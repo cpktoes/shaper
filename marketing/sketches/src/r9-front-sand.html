@@ -1,0 +1,32 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Shaper Assistant card — front</title><link rel="stylesheet" href="card.css">
+<style>
+  .slab { position:absolute; inset:0; background:var(--canvas); clip-path:polygon(0 2.3in,4.25in 1.24in,4.25in 3.56in,0 4.48in); }
+  /* the whole blank sits inside the cut: 3.72 in long at -14 degrees spans about 3.9 in across */
+  .hero { position:absolute; left:0.265in; top:2.17in; width:3.72in; transform:rotate(-14deg); }
+  .side { position:absolute; left:0.5in; top:3.01in; width:3.4in; transform:rotate(-14deg); }
+  .vol { position:absolute; left:2.59in; top:1.74in; width:0.62in; height:0.62in; border-radius:50%; border:1.5pt solid var(--ink); background:#fff;
+         box-shadow:0.02in 0.04in 0.1in rgba(31,42,59,.28); display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .vol .n { font-size:14pt; font-weight:700; letter-spacing:-0.03em; line-height:1; }
+  .vol .u { font-size:10pt; font-weight:650; letter-spacing:0; margin-top:0.01in; color:var(--ink-muted); }
+  /* Print: no blurred shadows. Chrome writes a soft shadow into the PDF as a masked picture that some
+     PDF software (macOS Quartz among them) draws as a grey square; a shadow with no blur is a plain shape. */
+  .ring, .vol { box-shadow: 0.022in 0.032in 0 rgba(31, 42, 59, 0.2) !important; }
+</style></head><body><div class="card">
+  <div class="slab"></div>
+  <img class="hero" src="img/dq-blank-contours-bold-clear.png">
+  <img class="side" src="img/dq-rocker-clear.png">
+  <div class="ring" style="left:0.56in;top:1.86in;width:1.2in;height:1.2in"><img src="img/dq-rail-center.png" style="height:72%;right:4%;top:15%"></div>
+  <div class="chip" style="left:0.68in;top:2.97in">RAIL BANDS</div>
+  <div class="ring" style="left:2.34in;top:2.9in;width:1.6in;height:1.6in"><img src="img/dq-fins-phone390-bold.png" style="width:136%;left:-15%;top:-13%"></div>
+  <div class="chip" style="left:2.47in;top:4.3in">FIN PLACEMENT</div>
+  <!-- 28.7 is the app's own VOLUME figure for this board (phone menu tile and VOLUME page); the app spells the unit "litres" -->
+  <div class="vol"><div class="n">28.7</div><div class="u">L</div></div>
+  <div class="abs wordmark" style="left:0.375in;top:0.375in;width:1.65in">{{WORDMARK}}</div>
+  <h1 class="h3big" style="top:0.66in">Plan your board<br>before you touch<br>the blank.</h1>
+  <div class="left3" style="width:2.13in">
+    <p class="sub" style="font-size:10pt;line-height:1.26">Full Sized Template, rocker, bottom contours, rail bands, fin placement and volume, calculated from real shaping formulas. Right in your browser.</p>
+    <div class="scan">Scan to start your board</div>
+    <div class="url">shaperassistant.com</div>
+  </div>
+  <div class="qr3" style="right:0.223in;bottom:0.223in">{{QR}}</div>
+</div></body></html>

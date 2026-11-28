@@ -1,0 +1,29 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Front 4 — Callouts</title><link rel="stylesheet" href="card.css">
+<style>
+  h1 { position:absolute; left:0.375in; top:0.68in; width:3.5in; margin:0; font-size:24pt; }
+  .sub { position:absolute; left:0.375in; top:1.5in; width:3.45in; margin:0; }
+  .hero { position:absolute; width:1.01in; left:1.62in; top:0.75in; transform: rotate(90deg); }
+  .disc { position:absolute; top:3.2in; width:0.78in; height:0.78in; border-radius:50%; border:1.5pt solid var(--ink); overflow:hidden; background:#fff; }
+  .disc img { width:100%; height:100%; object-fit:cover; }
+  .lab { position:absolute; top:4.03in; width:0.78in; text-align:center; font-size:9pt; font-weight:800; letter-spacing:var(--tracking); }
+</style></head><body><div class="card">
+  <div class="abs" style="inset:0;background:var(--canvas);clip-path:polygon(0 1.98in,4.25in 2.1in,4.25in 4.22in,0 4.22in)"></div>
+  <img class="hero mult" src="img/sb-board.png">
+  <svg class="abs" style="inset:0" viewBox="0 0 4.25 6.25" width="4.25in" height="6.25in" fill="none" stroke="#1f2a3b" stroke-width="0.01">
+    <path d="M0.765 3.2 L0.82 2.78"/><path d="M1.775 3.2 L1.9 2.98"/><path d="M2.785 3.2 L2.55 2.6"/><path d="M3.795 3.2 L3.86 2.58"/>
+    <g fill="#ff5722" stroke="none"><circle cx="0.82" cy="2.78" r="0.03"/><circle cx="1.9" cy="2.98" r="0.03"/><circle cx="2.55" cy="2.6" r="0.03"/><circle cx="3.86" cy="2.58" r="0.03"/></g>
+  </svg>
+  <div class="disc" style="left:0.375in"><img src="img/sb-fins.png" style="object-position:55% 55%;transform:scale(1.3)"></div>
+  <div class="disc" style="left:1.385in"><img src="img/sb-rail-center.png" style="object-position:100% 50%;transform:scale(1.5);transform-origin:96% 55%"></div>
+  <div class="disc" style="left:2.395in"><img src="img/tile-volume.png" style="object-fit:contain;padding:0.16in 0.1in"></div>
+  <div class="disc" style="left:3.405in"><img src="img/sb-rocker.png" style="object-fit:contain;transform:scale(2.3);transform-origin:2% 46%"></div>
+  <div class="lab" style="left:0.375in">FINS</div>
+  <div class="lab" style="left:1.385in">RAILS</div>
+  <div class="lab" style="left:2.395in">VOLUME</div>
+  <div class="lab" style="left:3.405in">ROCKER</div>
+  <div class="abs wordmark" style="left:0.375in;top:0.375in;width:1.45in">{{WORDMARK}}</div>
+  <h1 class="headline">Every number, before the first cut.</h1>
+  <p class="sub">Full Sized Template, rocker, rail bands, fin placement and volume, calculated from real shaping formulas. Right in your browser.</p>
+  <div class="cta"><div class="scan">Scan to start<br>your board</div><div class="rule"></div><div class="url">shaperassistant.com</div></div>
+  <div class="qr">{{QR}}</div>
+</div></body></html>

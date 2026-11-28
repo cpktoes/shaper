@@ -1,0 +1,52 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Shaper Assistant card — back</title><link rel="stylesheet" href="card.css">
+<style>
+  /* the bar runs 1 in past each side of the sheet (cut off on the 4 x 6), its lower edge on the same slope
+     from 1.12 in at the left edge to 0.92 in at the right, so a wider display sheet still gets it edge to edge */
+  .head { position:absolute; left:-1in; right:-1in; top:0; height:1.2in; background:var(--fill); clip-path:polygon(0 0,6.25in 0,6.25in 0.87294in,0 1.16706in); }
+  .kicker { position:absolute; right:0.375in; top:0.39in; font-size:9pt; font-weight:700; letter-spacing:var(--tracking); color:var(--accent-ink); }
+  h2 { position:absolute; left:0.375in; top:0.66in; margin:0; font-size:16pt; font-weight:800; letter-spacing:-0.02em; }
+  .spine { position:absolute; left:0.778in; top:1.22in; width:2.4pt; height:3.6in; background:var(--accent); }
+  .list { position:absolute; left:0.435in; top:1.07in; width:3.44in; }
+  .step { position:relative; display:grid; grid-template-columns: 0.72in 1fr; column-gap:0.08in; margin-bottom:0.045in; }
+  .lead { display:flex; flex-direction:column; align-items:center; gap:0.02in; }
+  .lead .name { margin:0; letter-spacing:0.06em; }
+  .node { position:relative; width:0.56in; height:0.26in; background:#fff; border:1pt solid var(--line); border-radius:0.06in; display:flex; align-items:center; justify-content:center; padding:0.03in; }
+  .node img { max-width:100%; max-height:100%; }
+  .num { position:absolute; left:-0.06in; top:-0.06in; width:0.19in; height:0.19in; border-radius:50%; background:var(--ink); color:#fff; font-size:9pt; font-weight:800; display:flex; align-items:center; justify-content:center; }
+  .name { font-size:9pt; font-weight:800; letter-spacing:var(--tracking); margin:0.005in 0 0.015in; }
+  .item { display:grid; grid-template-columns: 0.17in 1fr; column-gap:0.04in; font-size:9pt; line-height:1.15; margin:0.008in 0; }
+  .box { width:0.12in; height:0.12in; border:1.2pt solid var(--ink); border-radius:1.5pt; margin-top:0.01in; background:#fff; }
+  .url { position:absolute; left:0.375in; bottom:0.4in; font-size:11pt; font-weight:800; letter-spacing:-0.01em; line-height:1; }
+  /* 1/2 in of code (25 squares, each about 0.5 mm) + a 4-square quiet zone; the code's own corner sits on the safe line's corner */
+  .qrs { position:absolute; width:0.66in; height:0.66in; right:0.295in; bottom:0.295in; background:#fff; }
+  .qrs svg { width:100%; height:100%; display:block; }
+</style></head><body><div class="card">
+  <div class="head"></div>
+  <div class="abs wordmark" style="left:0.375in;top:0.375in;width:1.65in">{{WORDMARK}}</div>
+  <div class="kicker">BAY REFERENCE</div>
+  <h2 style="font-size:15pt;white-space:nowrap">Blank to board, with your assistant</h2>
+  <div class="spine"></div>
+  <div class="list">
+    <div class="step"><div class="lead"><div class="node"><span class="num">1</span><img src="img/dq-tile-template.png"></div><div class="name">TEMPLATE</div></div><div>
+      <div class="item"><i class="box"></i><span>Full Sized Template printed; 2" x 2" square measured before taping</span></div>
+      <div class="item"><i class="box"></i><span>Length marked on the stringer, both tips squared</span></div></div></div>
+    <div class="step"><div class="lead"><div class="node"><span class="num">2</span><img src="img/dq-tile-rocker.png"></div><div class="name">ROCKER</div></div><div>
+      <div class="item"><i class="box"></i><span>Blank's rocker checked with a straightedge, tip to tip</span></div>
+      <div class="item"><i class="box"></i><span>Deck Skin off; Center Thickness read with calipers</span></div>
+      <div class="item"><i class="box"></i><span>Tips tapered from the Thinning Starts lines</span></div></div></div>
+    <div class="step"><div class="lead"><div class="node"><span class="num">3</span><img src="img/dq-tile-bottom.png"></div><div class="name">BOTTOM</div></div><div>
+      <div class="item"><i class="box"></i><span>Contours checked with a straightedge every 6"</span></div></div></div>
+    <div class="step"><div class="lead"><div class="node"><span class="num">4</span><img src="img/dq-tile-rails.png"></div><div class="name">RAILS</div></div><div>
+      <div class="item"><i class="box"></i><span>Thickness checked at the 12" stations and the centre</span></div>
+      <div class="item"><i class="box"></i><span>Band marks pencilled from DATA: deck, rail and bottom</span></div></div></div>
+    <div class="step"><div class="lead"><div class="node"><span class="num">5</span><img src="img/dq-tile-volume.png"></div><div class="name">VOLUME</div></div><div>
+      <div class="item"><i class="box"></i><span>Litres compared with the blank's catalogue volume</span></div></div></div>
+    <div class="step"><div class="lead"><div class="node"><span class="num">6</span><img src="img/dq-tile-fins.png"></div><div class="name">FINS</div></div><div>
+      <div class="item"><i class="box"></i><span>Trailing edges marked first: Off-Tail, then Off-Rail</span></div>
+      <div class="item"><i class="box"></i><span>Toe-In set; both sides measure the same</span></div></div></div>
+    <div class="step"><div class="lead"><div class="node"><span class="num">7</span><img src="img/dq-tile-summary.png"></div><div class="name">SUMMARY</div></div><div>
+      <div class="item"><i class="box"></i><span>Order Form printed and pinned up in the bay</span></div></div></div>
+  </div>
+  <div class="url">shaperassistant.com</div>
+  <div class="qrs">{{QR_SMALL}}</div>
+</div></body></html>

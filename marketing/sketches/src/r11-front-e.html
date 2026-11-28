@@ -1,0 +1,38 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Shaper Assistant card — front</title><link rel="stylesheet" href="card.css">
+<style>
+  /* The band behind the board is no colour, only its two edges: thin lines in the app's sand line colour
+     (#897c58, --ramp-daylight-line in app/globals.css), run on into the bleed. The drawings are see-through around the
+     board (sketches.mjs clearOutside), so the lines pass behind them and the board keeps its own colours.
+     data-flatten: build-final.mjs merges these three layers into one solid picture before the PDF is made,
+     because Ghostscript (the CMYK step) drops see-through pictures. */
+  .band { position:absolute; }
+  /* the whole blank sits inside the cut: 3.72 in long at -14 degrees spans about 3.9 in across */
+  .hero { position:absolute; left:0.265in; top:2.17in; width:3.72in; transform:rotate(-14deg); }
+  .side { position:absolute; left:0.5in; top:3.01in; width:3.4in; transform:rotate(-14deg); }
+  .vol { position:absolute; left:2.59in; top:1.74in; width:0.62in; height:0.62in; border-radius:50%; border:1.5pt solid var(--ink); background:#fff;
+         box-shadow:0.02in 0.04in 0.1in rgba(31,42,59,.28); display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .vol .n { font-size:14pt; font-weight:700; letter-spacing:-0.03em; line-height:1; }
+  .vol .u { font-size:10pt; font-weight:650; letter-spacing:0; margin-top:0.01in; color:var(--ink-muted); }
+  /* Print: no blurred shadows. Chrome writes a soft shadow into the PDF as a masked picture that some
+     PDF software (macOS Quartz among them) draws as a grey square; a shadow with no blur is a plain shape. */
+  .ring, .vol { box-shadow: 0.022in 0.032in 0 rgba(31, 42, 59, 0.2) !important; }
+</style></head><body><div class="card">
+  <!-- the lines run 1 in past each edge of the sheet (cut off on the 4 x 6), so a wider display sheet still gets them edge to edge -->
+  <svg class="band" data-flatten viewBox="-1 0 6.25 6.25" width="6.25in" height="6.25in" style="left:-1in;top:0"><path d="M-1 2.54945 L5.25 0.99055 M-1 4.69644 L5.25 3.34356" stroke="#897c58" stroke-width="0.017" fill="none"/></svg>
+  <img class="hero" data-flatten src="img/dq-blank-contours-bold-clear.png">
+  <img class="side" data-flatten src="img/dq-rocker-clear.png">
+  <div class="ring" style="left:0.56in;top:1.86in;width:1.2in;height:1.2in"><img src="img/dq-rail-center.png" style="height:72%;right:4%;top:15%"></div>
+  <div class="chip" style="left:0.68in;top:2.97in">RAIL BANDS</div>
+  <div class="ring" style="left:2.34in;top:2.9in;width:1.6in;height:1.6in"><img src="img/dq-fins-phone390-bold.png" style="width:136%;left:-15%;top:-13%"></div>
+  <div class="chip" style="left:2.47in;top:4.3in">FIN PLACEMENT</div>
+  <!-- 28.7 is the app's own VOLUME figure for this board (phone menu tile and VOLUME page); the app spells the unit "litres" -->
+  <div class="vol"><div class="n">28.7</div><div class="u">L</div></div>
+  <div class="abs wordmark" style="left:0.375in;top:0.375in;width:1.65in">{{WORDMARK}}</div>
+  <h1 class="h3big" style="top:0.66in;font-size:28pt;white-space:nowrap">Your planer’s<br>new assistant.</h1>
+  <div class="left3" style="width:2.13in">
+    <p class="sub" style="font-size:10pt;line-height:1.26">Full Sized Template, rocker, bottom contours, rail bands, fin placement and volume, calculated from real shaping formulas. Right in your browser.</p>
+    <div class="scan">Scan to start your board</div>
+    <div class="url">shaperassistant.com</div>
+  </div>
+  <div class="qr3" style="right:0.223in;bottom:0.223in">{{QR}}</div>
+</div></body></html>

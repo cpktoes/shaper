@@ -1,0 +1,32 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Back 1 — Order of operations</title><link rel="stylesheet" href="card.css">
+<style>
+  .top { position:absolute; left:0.375in; top:0.375in; width:3.5in; }
+  h2 { position:absolute; left:0.375in; top:0.66in; margin:0; font-size:15pt; font-weight:800; letter-spacing:-0.02em; }
+  .kicker { position:absolute; right:0.375in; top:0.39in; font-size:9pt; font-weight:700; letter-spacing:var(--tracking); color:var(--accent-ink); }
+  ol { position:absolute; left:0.375in; top:1.06in; width:3.5in; margin:0; padding:0; list-style:none; }
+  li { position:relative; display:grid; grid-template-columns: 0.62in 1fr; column-gap:0.1in; align-items:center; height:0.555in; border-top:0.75pt solid var(--line); }
+  li:last-child { border-bottom:0.75pt solid var(--line); }
+  .n { position:absolute; left:-0.05in; top:0.04in; z-index:2; width:0.19in; height:0.19in; border-radius:50%; background:var(--ink); color:#fff; font-size:9pt; font-weight:800; display:flex; align-items:center; justify-content:center; }
+  .pic { height:0.42in; display:flex; align-items:center; justify-content:center; background:#fff; border:0.75pt solid var(--line); border-radius:0.06in; padding:0.03in; }
+  .pic img { max-width:100%; max-height:100%; }
+  .t { font-size:9pt; line-height:1.22; }
+  .t b { font-weight:800; letter-spacing:var(--tracking); margin-right:0.04in; }
+  .foot { position:absolute; left:0.375in; bottom:0.375in; width:3.5in; font-size:9pt; line-height:1.25; color:var(--ink-muted); }
+  .foot b { color:var(--ink); }
+</style></head><body><div class="card">
+  <div class="abs" style="left:0;right:0;top:0;height:0.98in;background:var(--canvas);clip-path:polygon(0 0,4.25in 0,4.25in 0.78in,0 0.98in)"></div>
+  <div class="abs wordmark" style="left:0.375in;top:0.375in;width:1.35in">{{WORDMARK}}</div>
+  <div class="kicker">BAY REFERENCE</div>
+  <h2>Blank to board, in order</h2>
+  <ol>
+    <li><span class="n">1</span><span class="pic"><img src="img/tile-template.png"></span><span class="t"><b>TEMPLATE</b>Print the Full Sized Template; measure its 2" x 2" square before taping. Measure every station from the tail tip.</span></li>
+    <li><span class="n">2</span><span class="pic"><img src="img/tile-rocker.png"></span><span class="t"><b>ROCKER</b>Pick a blank a little longer than the board; check its rocker tip to tip with a straightedge. Plane to Center Thickness.</span></li>
+    <li><span class="n">3</span><span class="pic"><img src="img/tile-bottom.png"></span><span class="t"><b>BOTTOM</b>Plane the bottom true, pencil the cut from DATA, and check it with a straightedge every 6".</span></li>
+    <li><span class="n">4</span><span class="pic"><img src="img/tile-rails.png"></span><span class="t"><b>RAILS</b>Pencil the band marks from DATA. Cut the deck bands down to Rail Mark 1 and the tucks up to Rail Tuck 1.</span></li>
+    <li><span class="n">5</span><span class="pic"><img src="img/tile-volume.png"></span><span class="t"><b>VOLUME</b>Compare the litres with the blank's catalogue volume — the foam off should be the difference.</span></li>
+    <li><span class="n">6</span><span class="pic"><img src="img/tile-fins.png"></span><span class="t"><b>FINS</b>Trailing edge first: Off-Tail along the stringer, squared across, then Off-Rail. Lay the leading edge with the Toe-In.</span></li>
+    <li><span class="n">7</span><span class="pic"><img src="img/tile-summary.png"></span><span class="t"><b>SUMMARY</b>Print Order Form: rider info, dims, rocker and rail sections on one sheet.</span></li>
+    <li><span class="n">8</span><span class="pic"><img src="img/tile-3d.png"></span><span class="t"><b>3D</b>Turn the finished board under shaping bay lighting. Export .brd File for AkuShaper or Shape3D.</span></li>
+  </ol>
+  <div class="foot">TEMPLATE to FINS: each <b>GUIDE</b> tab shows how to shape every setting.</div>
+</div></body></html>

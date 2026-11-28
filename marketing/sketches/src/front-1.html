@@ -1,0 +1,23 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Front 1 — Diagonal</title><link rel="stylesheet" href="card.css">
+<style>
+  .band { position:absolute; inset:0; background: var(--canvas); clip-path: polygon(0 2.42in, 4.25in 1.9in, 4.25in 4.0in, 0 4.5in); }
+  .board { position:absolute; width:1.236in; left:1.53in; top:0.85in; transform: rotate(82deg); }
+  .fins { left:0.22in; top:3.3in; width:1.6in; height:1.25in; transform: rotate(-6deg); }
+  .rails { left:2.7in; top:2.02in; width:1.45in; height:0.66in; transform: rotate(5deg); }
+  .t1 { left:0.3in; top:3.26in; transform: rotate(-20deg); }
+  .t2 { left:3.7in; top:1.98in; transform: rotate(22deg); width:0.42in; }
+  h1 { position:absolute; left:0.375in; top:0.66in; width:3.4in; margin:0; font-size:23pt; }
+  .sub { position:absolute; left:0.375in; top:1.7in; width:2.2in; margin:0; }
+</style></head><body><div class="card">
+  <div class="band"></div>
+  <svg class="abs" style="inset:0" viewBox="0 0 4.25 6.25" width="4.25in" height="6.25in"><path d="M0 2.42 L4.25 1.9 M0 4.5 L4.25 4.0" stroke="#897c58" stroke-width="0.012" fill="none"/></svg>
+  <img class="board mult" src="img/sb-board.png">
+  <div class="panel shadow fins"><img src="img/sb-fins.png"></div>
+  <div class="panel shadow rails"><img src="img/sb-rail-center.png" style="object-fit:contain;padding:0.03in"></div>
+  <div class="tape t1"></div><div class="tape t2"></div>
+  <div class="abs wordmark" style="left:0.375in;top:0.375in;width:1.45in">{{WORDMARK}}</div>
+  <h1 class="headline">Plan your board<br>before you touch<br>the blank.</h1>
+  <p class="sub">Full Sized Template, rocker, rail bands, fin placement and volume, calculated from real shaping formulas. Right in your browser.</p>
+  <div class="cta"><div class="scan">Scan to start<br>your board</div><div class="rule"></div><div class="url">shaperassistant.com</div></div>
+  <div class="qr">{{QR}}</div>
+</div></body></html>

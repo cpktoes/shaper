@@ -1,0 +1,29 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Front C, round 5</title><link rel="stylesheet" href="card.css">
+<style>
+  .slab { position:absolute; inset:0; background:var(--fill); clip-path:polygon(0 2.3in,4.25in 1.24in,4.25in 3.56in,0 4.48in); }
+  /* the whole blank sits inside the cut: 3.72 in long at -14 degrees spans about 3.9 in across */
+  .hero { position:absolute; left:0.265in; top:2.17in; width:3.72in; transform:rotate(-14deg); }
+  .side { position:absolute; left:0.5in; top:3.01in; width:3.4in; transform:rotate(-14deg); }
+  .vol { position:absolute; left:2.52in; top:1.64in; width:0.76in; height:0.76in; border-radius:50%; border:2pt solid var(--ink); background:#fff;
+         box-shadow:0.02in 0.04in 0.1in rgba(31,42,59,.28); display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .vol .n { font-size:17pt; font-weight:850; letter-spacing:-0.03em; line-height:1; }
+  .vol .u { font-size:9pt; font-weight:800; letter-spacing:0.12em; margin-top:0.03in; color:var(--ink-muted); }
+</style></head><body><div class="card">
+  <div class="slab"></div>
+  <img class="hero mult" src="img/dq-blank-contours.png">
+  <img class="side mult" src="img/dq-rocker.png">
+  <div class="ring" style="left:0.56in;top:2.06in;width:1.2in;height:1.2in"><img src="img/dq-rail-center.png" style="height:72%;right:4%;top:15%"></div>
+  <div class="chip" style="left:0.68in;top:3.17in">RAIL BANDS</div>
+  <div class="ring" style="left:2.42in;top:2.98in;width:1.45in;height:1.45in"><img src="img/dq-fins-phone.png" style="width:122%;left:-11%;top:-9%"></div>
+  <div class="chip" style="left:2.47in;top:4.27in">FIN PLACEMENT</div>
+  <!-- 28.7 is the app's own VOLUME figure for this board (phone menu tile and VOLUME page); the app spells the unit "litres" -->
+  <div class="vol"><div class="n">28.7</div><div class="u">LITRES</div></div>
+  <div class="abs wordmark" style="left:0.375in;top:0.375in;width:1.65in">{{WORDMARK}}</div>
+  <h1 class="h3big" style="top:0.66in">Plan your board<br>before you touch<br>the blank.</h1>
+  <div class="left3" style="width:2.13in">
+    <p class="sub" style="font-size:10pt;line-height:1.26">Full Sized Template, rocker, bottom contours, rail bands, fin placement and volume, calculated from real shaping formulas. Right in your browser.</p>
+    <div class="scan">Scan to start your board</div>
+    <div class="url">shaperassistant.com</div>
+  </div>
+  <div class="qr3" style="right:0.223in;bottom:0.223in">{{QR}}</div>
+</div></body></html>

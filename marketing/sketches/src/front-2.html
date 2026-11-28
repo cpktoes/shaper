@@ -1,0 +1,27 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Front 2 — Magazine collage</title><link rel="stylesheet" href="card.css">
+<style>
+  .bg { position:absolute; inset:0; background: var(--canvas); }
+  .white { position:absolute; inset:0; background:#fff; clip-path: polygon(0 4.5in, 1.1in 4.38in, 2.2in 4.48in, 3.2in 4.32in, 4.25in 4.42in, 4.25in 6.25in, 0 6.25in); }
+  h1 { position:absolute; left:0.375in; top:0.68in; width:3.5in; margin:0; font-size:23pt; }
+  .sub { position:absolute; left:0.375in; top:1.6in; width:3.3in; margin:0; }
+  .fins { left:0.22in; top:2.28in; width:2.35in; height:1.9in; transform: rotate(-4deg); }
+  .tmpl { left:2.66in; top:2.1in; width:1.36in; height:2.25in; transform: rotate(6deg); }
+  .rocker { left:-0.3in; top:3.7in; width:4.9in; height:0.62in; transform: rotate(-7deg); border-left:none; border-right:none; }
+  .rail { left:1.62in; top:3.0in; width:1.45in; height:0.72in; transform: rotate(3deg); }
+  .ta { left:0.3in; top:2.22in; transform: rotate(-24deg); }
+  .tb { left:3.28in; top:2.04in; transform: rotate(14deg); width:0.4in; }
+  .tc { left:2.66in; top:2.98in; transform: rotate(-30deg); width:0.34in; }
+</style></head><body><div class="card">
+  <div class="bg"></div>
+  <div class="abs wordmark" style="left:0.375in;top:0.375in;width:1.45in">{{WORDMARK}}</div>
+  <h1 class="headline">Know where your fins go before you cut.</h1>
+  <p class="sub">Full Sized Template, rocker, rail bands, fin placement and volume, calculated from real shaping formulas. Right in your browser.</p>
+  <div class="panel shadow tmpl"><img src="img/fish-template.png" style="object-fit:contain;padding:0.05in"></div>
+  <div class="panel shadow fins"><img src="img/sb-fins.png"></div>
+  <div class="panel shadow rail"><img src="img/sb-rail-center.png" style="object-fit:contain;padding:0.04in"></div>
+  <div class="panel shadow rocker"><img src="img/sb-rocker.png" style="object-fit:cover;object-position:50% 40%"></div>
+  <div class="tape ta"></div><div class="tape tb"></div><div class="tape tc"></div>
+  <div class="white"></div>
+  <div class="cta"><div class="scan">Scan to start<br>your board</div><div class="rule"></div><div class="url">shaperassistant.com</div></div>
+  <div class="qr">{{QR}}</div>
+</div></body></html>
