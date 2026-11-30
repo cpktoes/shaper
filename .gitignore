@@ -64,3 +64,6 @@ client_secret_*.json
 
 # dev-only review pages written by scripts (quick 261013-uoj): served by the dev server, never shipped
 /public/__dev/
+
+# quick 261130-iq0: every saved board with its owner's account id; never committed
+/board-exports/
