@@ -19,6 +19,7 @@ import {
   defaultExportFileName,
   type BoardExportRow,
 } from "./board-export";
+import { readDesignsFileText } from "@/lib/account/import-designs";
 
 /** Quick 261130-iq0 (D-07): the shape of the saved-boards export file, pinned without a database. */
 
@@ -62,7 +63,7 @@ describe("boardExportRecord", () => {
       "updatedAt",
       "opens",
       "summary",
-      "snapshot",
+      "design",
     ]);
     expect(record.id).toBe("a");
     expect(record.clerkUserId).toBe("user_test_owner");
@@ -105,15 +106,15 @@ describe("boardExportRecord", () => {
       expect(record.createdAt).toBe(CREATED.toISOString());
       expect(record.updatedAt).toBe(UPDATED.toISOString());
       expect(record.locked).toBe(true);
-      expect(record.snapshot).toBe(snapshot);
+      expect(record.design).toBe(snapshot);
     }
   });
 
-  it("exports the stored snapshot itself and leaves it unchanged", () => {
+  it("exports the stored design itself, as `design`, and leaves it unchanged", () => {
     const snapshot = stored(FIELDS);
     const before = structuredClone(snapshot);
     const record = boardExportRecord(row("a", snapshot));
-    expect(record.snapshot).toBe(snapshot);
+    expect(record.design).toBe(snapshot);
     expect(snapshot).toEqual(before);
   });
 
@@ -148,6 +149,21 @@ describe("boardExportFile", () => {
     expect(file.boardCount).toBe(0);
     expect(file.openCount).toBe(0);
     expect(file.boards).toEqual([]);
+  });
+
+  it("is a file Import my designs accepts: the boards that open are read, the one that does not is listed (fast 223)", () => {
+    const good = stored(FIELDS);
+    const ids = ["0b9c3f7e-1d2a-4c5b-8e6f-7a8b9c0d1e2f", "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f", "2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a"];
+    const file = boardExportFile(
+      [row(ids[0], good), row(ids[1], { version: 5, design: "not a board" }), row(ids[2], good)],
+      exportedAt,
+    );
+    expect(file.fileVersion).toBe(1);
+    const read = readDesignsFileText(`${JSON.stringify(file, null, 2)}\n`, {});
+    if (!read.ok) throw new Error(`refused: ${read.problem}`);
+    expect(read.boards.map((board) => board.id)).toEqual([ids[0], ids[2]]);
+    expect(read.boards.map((board) => board.name)).toEqual([`Board ${ids[0]}`, `Board ${ids[2]}`]);
+    expect(read.unreadable).toHaveLength(1);
   });
 
   it("loses nothing when written out as JSON", () => {

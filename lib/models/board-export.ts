@@ -7,6 +7,10 @@
  * it does, and its design exactly as stored. A board that does not open is kept, never dropped — it just has
  * `opens: false` and no summary.
  *
+ * The file is also one Import my designs accepts (fast 223, the founder tried it 2026-11-30): `fileVersion: 1` and
+ * each board's design under `design`, the two keys the importer reads (`lib/models/board-file.ts`), as an Export my
+ * designs file has them. The importer reads `id`, `name` and `design` and nothing else.
+ *
  * The four numbers are the Board Rack card's own: `rackBoardFigures(parseSnapshot(...)).summary`, so "opens"
  * means what the rack means by keeping a card. Metric like everything stored (millimetres and litres), unrounded
  * — a board keeps its actual values; rounding is only for display.
@@ -47,12 +51,14 @@ export interface BoardExportRecord {
   opens: boolean;
   /** Null exactly when `opens` is false. */
   summary: BoardExportSummary | null;
-  /** The stored value itself, untouched. */
-  snapshot: unknown;
+  /** The stored design itself, untouched — named `design`, as an Export my designs file names it. */
+  design: unknown;
 }
 
 export interface BoardExportFile {
   about: string;
+  /** The Export my designs file version, so Import my designs accepts this file. */
+  fileVersion: 1;
   exportedAt: string;
   boardCount: number;
   openCount: number;
@@ -66,8 +72,8 @@ const ABOUT =
   "Every board saved on the site, one entry each, in the order first saved. Each entry has the owner's account id " +
   "(clerkUserId), the board's name, whether it is locked, when it was first saved and last changed (UTC), and " +
   "whether it opens in the app today (opens). Lengths and thicknesses are in millimetres and volume is in litres, " +
-  "worked out the way the Board Rack works them out. snapshot is the whole design exactly as stored. A board that " +
-  "does not open is kept, with opens false and no summary.";
+  "worked out the way the Board Rack works them out. design is the whole design exactly as stored. A board that " +
+  "does not open is kept, with opens false and no summary. Import my designs (Your data) accepts this file.";
 
 /** One saved board as one export record; a board that does not open is kept with `opens: false`. */
 export function boardExportRecord(row: BoardExportRow): BoardExportRecord {
@@ -94,7 +100,7 @@ export function boardExportRecord(row: BoardExportRow): BoardExportRecord {
     updatedAt: row.updatedAt.toISOString(),
     opens,
     summary,
-    snapshot: row.snapshot,
+    design: row.snapshot,
   };
 }
 
@@ -103,6 +109,7 @@ export function boardExportFile(rows: readonly BoardExportRow[], exportedAt: Dat
   const boards = rows.map(boardExportRecord);
   return {
     about: ABOUT,
+    fileVersion: 1,
     exportedAt: exportedAt.toISOString(),
     boardCount: boards.length,
     openCount: boards.filter((board) => board.opens).length,

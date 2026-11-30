@@ -14,6 +14,10 @@
  * Mac's date and time. Git ignores that folder, and the file is readable only by you. Keep it private: it holds
  * every owner's account id. `--out <file>` puts it somewhere else instead.
  *
+ * Import my designs (Your data) accepts the file (fast 223): it adds every board that opens to the account you
+ * are signed in to, as your own copies. The owners' boards are never touched, and a board already on your account
+ * is left as it is.
+ *
  * One thing worth knowing: a board saved before Phase 12 with no Tip Style of its own is opened here with the
  * out-of-the-box Tip Style (its owner's own is not looked up), exactly as scripts/check-saved-boards.ts reads it.
  * The design in the file is exactly as stored either way.
