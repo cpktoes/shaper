@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { readSeedCatalog } from "@/lib/blanks/seed-files";
 import { DEFAULT_BLANK_CUT } from "@/lib/geometry/blank";
 import { DEFAULT_BOARD_SPEC } from "@/lib/geometry/board";
@@ -11,8 +13,10 @@ import { DEFAULT_VOLUME_SPEC } from "@/lib/geometry/volume";
 import { buildSnapshot, parseSnapshot, type DesignSnapshotFields } from "./design-snapshot";
 import { rackBoardFigures } from "./rack-models";
 import {
+  BOARD_EXPORT_DIR,
   boardExportFile,
   boardExportRecord,
+  defaultExportFileName,
   type BoardExportRow,
 } from "./board-export";
 
@@ -150,5 +154,18 @@ describe("boardExportFile", () => {
     const good = stored(FIELDS);
     const file = boardExportFile([row("a", good, true), row("b", { version: 5, design: "x" })], exportedAt);
     expect(JSON.parse(JSON.stringify(file))).toEqual(file);
+  });
+});
+
+describe("the export's private default location", () => {
+  it("names the file with the Mac's local date and time, zero-padded", () => {
+    expect(defaultExportFileName(new Date(2026, 10, 30, 14, 5))).toBe("saved-boards-2026-11-30-1405.json");
+    expect(defaultExportFileName(new Date(2027, 0, 2, 9, 7))).toBe("saved-boards-2027-01-02-0907.json");
+  });
+
+  it("goes in a folder git ignores", () => {
+    expect(BOARD_EXPORT_DIR).toBe("board-exports");
+    const lines = readFileSync(path.join(process.cwd(), ".gitignore"), "utf8").split(/\r?\n/);
+    expect(lines).toContain("/board-exports/");
   });
 });

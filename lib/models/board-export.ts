@@ -59,6 +59,9 @@ export interface BoardExportFile {
   boards: BoardExportRecord[];
 }
 
+/** The folder the export lands in by default; git ignores it (`/board-exports/` in .gitignore). */
+export const BOARD_EXPORT_DIR = "board-exports";
+
 const ABOUT =
   "Every board saved on the site, one entry each, in the order first saved. Each entry has the owner's account id " +
   "(clerkUserId), the board's name, whether it is locked, when it was first saved and last changed (UTC), and " +
@@ -105,4 +108,11 @@ export function boardExportFile(rows: readonly BoardExportRow[], exportedAt: Dat
     openCount: boards.filter((board) => board.opens).length,
     boards,
   };
+}
+
+/** `saved-boards-YYYY-MM-DD-HHMM.json` in the Mac's local time, zero-padded — a minute in the name so two exports never overwrite. */
+export function defaultExportFileName(at: Date): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  const date = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+  return `saved-boards-${date}-${two(at.getHours())}${two(at.getMinutes())}.json`;
 }
