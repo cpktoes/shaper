@@ -1,0 +1,62 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Shaper Assistant card — back</title><link rel="stylesheet" href="card.css">
+<style>
+  /* the bar runs 1 in past each side of the sheet (cut off on the 4 x 6), its lower edge on the same slope
+     from 1.12 in at the left edge to 0.92 in at the right, so a wider display sheet still gets it edge to edge */
+  .head { position:absolute; left:-1in; right:-1in; top:0; height:1.2in; background:var(--fill); clip-path:polygon(0 0,6.25in 0,6.25in 0.87294in,0 1.16706in); }
+  .kicker { position:absolute; right:0.375in; top:0.39in; font-size:9pt; font-weight:700; letter-spacing:0.1em; /* tighter than the usual 0.15em so SHAPER'S CHECKLIST clears the logo */ color:var(--accent-ink); }
+  h2 { position:absolute; left:0.375in; top:0.66in; margin:0; font-size:16pt; font-weight:800; letter-spacing:-0.02em; }
+  /* the spine runs through the centres of the first and last step tiles (measured: x 0.745, y 1.29 to 5.024) */
+  .spine { position:absolute; left:0.728in; top:1.29in; width:2.4pt; height:3.73in; background:var(--accent); }
+  /* 2026-11-28: the list starts 1/16" below the green bar (the founder's ask) and runs the full safe width,
+     with the step names' column just wide enough for TEMPLATE, so the longer checklist fits above the QR code */
+  .list { position:absolute; left:0.375in; top:1.16in; width:3.5in; }
+  .step { position:relative; display:grid; grid-template-columns: 0.74in 1fr; column-gap:0.04in; margin-bottom:0.12in; }
+  .lead { display:flex; flex-direction:column; align-items:center; gap:0.02in; }
+  .lead .name { margin:0; letter-spacing:0.06em; }
+  .node { position:relative; width:0.56in; height:0.26in; background:#fff; border:1pt solid var(--line); border-radius:0.06in; display:flex; align-items:center; justify-content:center; padding:0.03in; }
+  .node img { max-width:100%; max-height:100%; }
+  .num { position:absolute; left:-0.06in; top:-0.06in; width:0.19in; height:0.19in; border-radius:50%; background:var(--ink); color:#fff; font-size:9pt; font-weight:800; display:flex; align-items:center; justify-content:center; }
+  .name { font-size:9pt; font-weight:800; letter-spacing:var(--tracking); margin:0.005in 0 0.015in; }
+  .item { display:grid; grid-template-columns: 0.15in 1fr; column-gap:0.035in; font-size:9pt; line-height:1.15; margin:0.008in 0; }
+  .nb { font-weight:inherit; white-space:nowrap; } /* off-tail, off-rail, toe-in never break at their hyphen */
+  .box { width:0.12in; height:0.12in; border:1.2pt solid var(--ink); border-radius:1.5pt; margin-top:0.01in; background:#fff; }
+  /* the same size and spacing as the front's web address (card.css .left3 .url) */
+  .url { position:absolute; left:0.375in; bottom:0.4in; font-size:12.5pt; font-weight:800; letter-spacing:-0.015em; line-height:1; white-space:nowrap; }
+  /* 1/2 in of code (25 squares, each about 0.5 mm) + a 4-square quiet zone; the code's own corner sits on the safe line's corner */
+  .qrs { position:absolute; width:0.66in; height:0.66in; right:0.295in; bottom:0.295in; background:#fff; }
+  .qrs svg { width:100%; height:100%; display:block; }
+</style><style>/* Slate, the app's dark scheme (app/globals.css --ramp-slate-*) */ :root{--ink:#f2f4f7;--ink-muted:#a1a8b4;--line:#6a707c;--accent:#18526d;--accent-ink:#3490bc;--fill:#1a2732;} html,body,.card{background:#12141a !important;} .ring,.vol,.node{background:#12141a !important;} .chip{background:var(--ink);color:#12141a;} .num{color:#12141a;} .box{background:transparent;}</style></head><body><div class="card">
+  <div class="head"></div>
+  <div class="abs wordmark" style="left:0.375in;top:0.375in;width:1.65in">{{WORDMARK}}</div>
+  <div class="kicker">SHAPER'S CHECKLIST</div>
+  <h2 style="font-size:15.5pt;white-space:nowrap">Assisted, from blank to board.</h2>
+  <div class="spine"></div>
+  <!-- the founder's checklist, 2026-11-28; PREPARE wears SUMMARY's tile and FINISH wears VOLUME's, at his request -->
+  <div class="list">
+    <div class="step"><div class="lead"><div class="node"><span class="num">1</span><img src="img/dq-slate-tile-summary.png"></div><div class="name">PREPARE</div></div><div>
+      <div class="item"><i class="box"></i><span>Design board in ShaperAssistant.com.</span></div>
+      <div class="item"><i class="box"></i><span>Print the order form; pin it up in the bay.</span></div>
+      <div class="item"><i class="box"></i><span>Print, tape, and cut out full sized template.</span></div></div></div>
+    <div class="step"><div class="lead"><div class="node"><span class="num">2</span><img src="img/dq-slate-tile-template.png"></div><div class="name">TEMPLATE</div></div><div>
+      <div class="item"><i class="box"></i><span>Mark length and stations on blank.</span></div>
+      <div class="item"><i class="box"></i><span>Trace template, cut outline, true up edges.</span></div></div></div>
+    <div class="step"><div class="lead"><div class="node"><span class="num">3</span><img src="img/dq-slate-tile-rocker.png"></div><div class="name">ROCKER</div></div><div>
+      <div class="item"><i class="box"></i><span>Skin the deck and plane bottom to center thickness.</span></div>
+      <div class="item"><i class="box"></i><span>Taper the foil by thinning the nose and tail.</span></div></div></div>
+    <div class="step"><div class="lead"><div class="node"><span class="num">4</span><img src="img/dq-slate-tile-bottom.png"></div><div class="name">BOTTOM</div></div><div>
+      <div class="item"><i class="box"></i><span>Pencil in cuts from bottom contour data.</span></div>
+      <div class="item"><i class="box"></i><span>Check depth and position with a straightedge.</span></div></div></div>
+    <div class="step"><div class="lead"><div class="node"><span class="num">5</span><img src="img/dq-slate-tile-rails.png"></div><div class="name">RAILS</div></div><div>
+      <div class="item"><i class="box"></i><span>Thickness checked at the 12" stations and the center/wide point.</span></div>
+      <div class="item"><i class="box"></i><span>Pencil rail band marks at each station.</span></div>
+      <div class="item"><i class="box"></i><span>Blend rail bands from tip to tip, through each station.</span></div></div></div>
+    <div class="step"><div class="lead"><div class="node"><span class="num">6</span><img src="img/dq-slate-tile-fins.png"></div><div class="name">FINS</div></div><div>
+      <div class="item"><i class="box"></i><span>Mark trailing edges first: <b class="nb">off-tail</b>, <b class="nb">off-rail</b>.</span></div>
+      <div class="item"><i class="box"></i><span>Mark leading edges: based on base length and <b class="nb">toe-in</b>.</span></div></div></div>
+    <div class="step"><div class="lead"><div class="node"><span class="num">7</span><img src="img/dq-slate-tile-volume.png"></div><div class="name">FINISH</div></div><div>
+      <div class="item"><i class="box"></i><span>Compare volume to the blank's catalogue.</span></div>
+      <div class="item"><i class="box"></i><span>Sign, number, and add dims to the board.</span></div></div></div>
+  </div>
+  <div class="url">ShaperAssistant.com</div>
+  <div class="qrs">{{QR_SMALL}}</div>
+</div></body></html>

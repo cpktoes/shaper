@@ -12,6 +12,10 @@
 //               Deep Single Concave in the center running into a Spiral Vee in the tail
 //   shortboard  the Shortboard preset as it comes
 //   fish        the Fish preset as it comes
+//
+// COLOR_SCHEME=dark draws every screen in the app's dark scheme (Slate, which the app picks for a dark
+// system setting when nobody has chosen a scheme); those captures are saved as <board>-slate-*.png.
+// FINS_WIDTHS (default "390") lists the phone widths for the FINS close-ups.
 import { chromium } from "playwright";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -20,6 +24,8 @@ const SITE = process.env.SITE ?? "https://www.shaperassistant.com";
 const SCALE = Number(process.env.SCALE ?? 4);
 const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "captures");
 const BOARDS = (process.env.BOARDS ?? "dq").split(",");
+const SCHEME = process.env.COLOR_SCHEME === "dark" ? "dark" : "light";
+const FINS_WIDTHS = (process.env.FINS_WIDTHS ?? "390").split(",").map(Number);
 
 async function settle(page, ms = 1500) {
   await page.waitForLoadState("networkidle").catch(() => {});
@@ -186,7 +192,7 @@ async function captureBoard(page, slug) {
  * handed over from the desktop page through the app's own saved open board (localStorage
  * `shaper-open-board`), so the phone page shows exactly the board the desktop page built. */
 async function captureTiles(browser, slug, openBoard) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 6, colorScheme: "light", isMobile: true, hasTouch: true });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 6, colorScheme: SCHEME, isMobile: true, hasTouch: true });
   await ctx.addInitScript((board) => { try { localStorage.setItem("shaper-open-board", board); } catch {} }, openBoard);
   const page = await ctx.newPage();
   await go(page, "/design/outline");
@@ -199,7 +205,7 @@ async function captureTiles(browser, slug, openBoard) {
 /** ROCKER's top view: the picked blank seen from above with the board's outline in it. Below the
  * 820-dot line the app gives it its own TOP tab, drawn larger than the desktop's corner plate. */
 async function captureTopView(browser, slug, openBoard) {
-  const ctx = await browser.newContext({ viewport: { width: 800, height: 1000 }, deviceScaleFactor: 6, colorScheme: "light" });
+  const ctx = await browser.newContext({ viewport: { width: 800, height: 1000 }, deviceScaleFactor: 6, colorScheme: SCHEME });
   await ctx.addInitScript((board) => { try { localStorage.setItem("shaper-open-board", board); } catch {} }, openBoard);
   const page = await ctx.newPage();
   await go(page, "/design/rocker");
@@ -218,7 +224,7 @@ async function captureTopView(browser, slug, openBoard) {
 
 /** FINS at phone width: the same callouts drawn round a smaller board, so the numbers sit closer to it. */
 async function captureFinsNarrow(browser, slug, openBoard, width = 390) {
-  const ctx = await browser.newContext({ viewport: { width, height: 844 }, deviceScaleFactor: 8, colorScheme: "light", isMobile: width < 600, hasTouch: width < 600 });
+  const ctx = await browser.newContext({ viewport: { width, height: 844 }, deviceScaleFactor: 8, colorScheme: SCHEME, isMobile: width < 600, hasTouch: width < 600 });
   await ctx.addInitScript((board) => { try { localStorage.setItem("shaper-open-board", board); } catch {} }, openBoard);
   const page = await ctx.newPage();
   await go(page, "/design/fins");
@@ -250,17 +256,18 @@ const builders = {
 };
 
 const browser = await chromium.launch();
-for (const slug of BOARDS) {
-  const build = builders[slug];
-  if (!build) throw new Error(`unknown board "${slug}"`);
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: SCALE, colorScheme: "light" });
+for (const board of BOARDS) {
+  const build = builders[board];
+  if (!build) throw new Error(`unknown board "${board}"`);
+  const slug = SCHEME === "dark" ? `${board}-slate` : board;
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: SCALE, colorScheme: SCHEME });
   const page = await ctx.newPage();
   await build(page);
   if (process.env.ONLY === "bottom") { await captureBottom(page, slug); await ctx.close(); continue; }
   if (process.env.ONLY === "fins") {
     const ob = await page.evaluate(() => localStorage.getItem("shaper-open-board"));
     await ctx.close();
-    for (const w of [430, 480]) await captureFinsNarrow(browser, slug, ob, w);
+    for (const w of FINS_WIDTHS) await captureFinsNarrow(browser, slug, ob, w);
     continue;
   }
   if (process.env.ONLY === "topview") {
@@ -275,5 +282,6 @@ for (const slug of BOARDS) {
   await ctx.close();
   await captureTiles(browser, slug, openBoard);
   await captureTopView(browser, slug, openBoard);
+  for (const w of FINS_WIDTHS) await captureFinsNarrow(browser, slug, openBoard, w);
 }
 await browser.close();

@@ -82,6 +82,10 @@ Three of the pictures are touched up for the card, and only these three:
 - The big blank-with-contours drawing is two of the app's drawings stacked: ROCKER's view of the blank
   with the outline in it, and BOTTOM's view of the contours, lined up by the board's nose and tail tips.
   Its darkest ink lines are thickened by 3 pixels so the board reads a little heavier than the bubbles.
+  The contour shading BOTTOM brings across is deepened a little for print (`CONTOUR_STRENGTH` 1.4 in
+  `scripts/sketches.mjs`, the founder's pick of 2026-11-28 over 1.8): the lightest shading moves least and
+  the deepest most, so the concave and vee keep the app's own shapes and depths (still 28.7 L). 1 would be
+  the app's shading exactly.
 - The FIN PLACEMENT bubble is the app's FINS drawing as it draws on a 390-wide phone (where the numbers
   sit closer to the tail), with its dark lines thickened slightly.
 
@@ -106,7 +110,8 @@ node marketing/scripts/build-cmyk.mjs
 ```
 
 `capture.mjs` re-photographs the live site; run it again after the app changes so the card shows the
-current screens. `sketches.mjs` re-crops the pictures and redraws the sketches. `build-final.mjs` makes
+current screens. `sketches.mjs` re-crops the pictures and redraws the sketches (`IMAGES_ONLY=1` in front
+of it re-crops the pictures and leaves the past sketch rounds as they were drawn). `build-final.mjs` makes
 everything in `print/` (the 4x6 card and the display) and stops with an error if any of the checks above
 fails. `build-cmyk.mjs` makes
 the GotPrint CMYK pair from it; it needs Ghostscript, which is installed for this user at

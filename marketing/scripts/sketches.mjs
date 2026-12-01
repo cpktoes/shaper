@@ -113,12 +113,22 @@ if (existsSync(path.join(CAP, "dq-topview.png")) && existsSync(path.join(IMG, "d
   const base = await sharp(path.join(IMG, "dq-blank.png")).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const out = Buffer.from(base.data);
   const MINT = [217, 242, 237];
+  // CONTOUR_STRENGTH darkens the shading the BOTTOM drawing brings across: 1 is the app's own shading;
+  // above 1 each shade is deepened (the ratio to plain mint is raised to that power), so the lightest
+  // shading moves least and the deepest most. The contours' shapes stay the app's.
+  // 1.4 is the founder's pick (2026-11-28, "a little darker"), chosen over 1.8 in sketch round 19.
+  const CONTOUR_STRENGTH = Number(process.env.CONTOUR_STRENGTH ?? 1.4);
+  const plain = Buffer.from(base.data); // the same overlay at strength 1, for choosing which ink to thicken
   const ox = Math.max(0, left), oy = Math.max(0, topY);
   for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
     const bi = ((y + oy) * base.info.width + (x + ox)) * 3, pi = (y * cw + x) * 3;
     const r = base.data[bi], g = base.data[bi + 1], b = base.data[bi + 2];
     if (Math.abs(r - MINT[0]) + Math.abs(g - MINT[1]) + Math.abs(b - MINT[2]) > 18) continue;
-    for (let c = 0; c < 3; c++) out[bi + c] = Math.round(base.data[bi + c] * Math.min(1, piece[pi + c] / MINT[c]));
+    for (let c = 0; c < 3; c++) {
+      const f = Math.min(1, piece[pi + c] / MINT[c]);
+      out[bi + c] = Math.round(base.data[bi + c] * f ** CONTOUR_STRENGTH);
+      plain[bi + c] = Math.round(base.data[bi + c] * f);
+    }
   }
   await sharp(out, { raw: base.info }).png().toFile(path.join(IMG, "dq-blank-contours.png"));
   // The card's main drawing reads a touch heavier than the bubbles: only the darkest ink (the board's
@@ -128,7 +138,7 @@ if (existsSync(path.join(CAP, "dq-topview.png")) && existsSync(path.join(IMG, "d
   const INK_GROW = 3, INK = [31, 42, 59];
   const { width: w0, height: h0 } = base.info;
   const dark = new Uint8Array(w0 * h0);
-  for (let i = 0; i < w0 * h0; i++) dark[i] = out[i * 3] < 100 && out[i * 3 + 1] < 100 && out[i * 3 + 2] < 100 ? 1 : 0;
+  for (let i = 0; i < w0 * h0; i++) dark[i] = plain[i * 3] < 100 && plain[i * 3 + 1] < 100 && plain[i * 3 + 2] < 100 ? 1 : 0;
   const horiz = new Uint8Array(w0 * h0);
   for (let y = 0; y < h0; y++) for (let x = 0; x < w0; x++) {
     let m = 0; for (let k = -INK_GROW; k <= INK_GROW && !m; k++) { const xx = x + k; if (xx >= 0 && xx < w0 && dark[y * w0 + xx]) m = 1; }
@@ -140,7 +150,7 @@ if (existsSync(path.join(CAP, "dq-topview.png")) && existsSync(path.join(IMG, "d
     if (m && !dark[y * w0 + x]) { const i = (y * w0 + x) * 3; bold[i] = INK[0]; bold[i + 1] = INK[1]; bold[i + 2] = INK[2]; }
   }
   await sharp(bold, { raw: base.info }).png().toFile(path.join(IMG, "dq-blank-contours-bold.png"));
-  console.log("blank + contours: scale", k.toFixed(4), "tips", JSON.stringify(top), JSON.stringify(bot));
+  console.log("blank + contours: strength", CONTOUR_STRENGTH, "scale", k.toFixed(4), "tips", JSON.stringify(top), JSON.stringify(bot));
 }
 
 // The FIN PLACEMENT bubble's drawing, a touch bolder: the same capture with every dark line and number
@@ -199,6 +209,9 @@ for (const [sheet, prefix] of [["tiles-sheet.png", "tile-"], ["dq-tiles-sheet.pn
 }
 
 // Logo and QR code, inlined into each page.
+// IMAGES_ONLY=1 stops here: the pictures are rebuilt, the past sketch rounds are left as they were drawn.
+if (process.env.IMAGES_ONLY) { console.log("pictures rebuilt; sketch rounds left as they were"); process.exit(0); }
+
 const wordmark = readFileSync(path.join(ROOT, "..", "brand", "wordmark.svg"), "utf8").replace(/<\?xml[^>]*>/, "");
 const qr = readFileSync(path.join(ROOT, "qr", "qr.svg"), "utf8");
 const qrSmall = readFileSync(path.join(ROOT, "qr", "qr-small.svg"), "utf8");
