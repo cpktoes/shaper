@@ -407,7 +407,7 @@ function fitOutline(lines: BrdLines): OutlineFit {
       wideAt = x;
     }
   }
-  // The width and offset the controls can make for THIS length: up to 31" from 8'0" and 25" under it, and an offset window
+  // The width and offset the controls can make for THIS length: up to 31" from 7'0" and 25" under it, and an offset window
   // that stops where the outline stops the wide point on a board under 4'8" (quick 261113-si7). `length` is already the
   // clamped length the fit is made at.
   const widthRange = widePointWidthRangeIn(mm(length));

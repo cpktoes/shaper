@@ -1295,7 +1295,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   // always writes the list as shown — stores a wing 2 where it was pushed.
   //
   // Quick 261113-si7 (the founder's 4'0"–12'0" and 31" rulings, calls 2 and 3): the same place holds a
-  // board's Width and Offset to its length. A board 28" wide that is then shortened under 8'0" reads,
+  // board's Width and Offset to its length. A board 28" wide that is then shortened under 7'0" reads,
   // draws and saves 25"; one shortened under 4'8" has its Offset held to where the wide point can
   // really go. What was stored is kept in `state.outline`, so lengthening the board again brings the
   // wider Width back until the Width slider itself is moved. The SAME object comes back for every

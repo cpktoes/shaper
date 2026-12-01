@@ -96,7 +96,8 @@ export interface OutlineSpec {
 
 /**
  * The range of boards this app will draw, in inches — 4'0" to 12'0" long; 16" to 25" at the
- * widepoint under 8'0", to 31" from 8'0" (the founder, 2026-11-13, quick 261113-si7; until then it
+ * widepoint under 7'0", to 31" from 7'0" (the founder, 2026-11-13, quick 261113-si7, at 8'0" then; 7'0" since
+ * 2026-11-30, fast 224; until si7 it
  * was 5'0" to 10'0" and 16" to 25" for every board).
  *
  * These are the bounds the outline editor's sliders have always clamped to; they live here now

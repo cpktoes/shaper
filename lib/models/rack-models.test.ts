@@ -158,7 +158,7 @@ describe("rackBoardFigures", () => {
   });
 
   // The go-live review of 2026-11-14, IN-04: a hand-made board file can carry a board too wide for its length (31" is
-  // allowed from 8'0" up, 25" below it). The design pages hold such a board in (quick 261113-si7); the rack card must
+  // allowed from 7'0" up since fast 224, 25" below it). The design pages hold such a board in (quick 261113-si7); the rack card must
   // read and draw the held board too, never a wider one than the pages show.
   it("a board too wide for its length reads and draws on the rack as the design pages hold it", () => {
     const wide: DesignSummaryFields = { ...FIELDS, blank: null, outline: { ...FIELDS.outline, length: inchesToMm(72), widePointWidth: inchesToMm(31) } };

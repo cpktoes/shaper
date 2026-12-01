@@ -3,9 +3,9 @@
  * Offset sliders, the drag, the guide cards and the board-file fit all read (quick 261113-si7).
  *
  * The founder, 2026-11-13: boards go from 4'0" to 12'0", and "width extended to 31 inches for boards
- * over 8 ft", with "8'0" included in the wider range". So the widest a board may be depends on its
- * length, and that dependency lives in ONE function here (`widePointWidthRangeIn`) — never a second
- * literal 25 or 31 beside a slider.
+ * over 8 ft", with "8'0" included in the wider range" — moved down to 7'0" and longer on 2026-11-30
+ * (fast 224). So the widest a board may be depends on its length, and that dependency lives in ONE
+ * function here (`widePointWidthRangeIn`) — never a second literal 25 or 31 beside a slider.
  *
  * Pure TypeScript with no heavy imports on purpose: `outline.ts` needs the end margin below, and
  * `board.ts` (which re-exports all of this) reaches `outline.ts` through `rocker.ts`, so these rules
@@ -18,16 +18,19 @@ import type { OutlineSpec } from "./board";
 import { type Mm, inchesToMm, mm, mmToInches } from "./units";
 
 /**
- * The widest a board UNDER 8'0" can be, and the narrowest any board can be, at the widepoint, in
- * inches. (Until quick si7 this was every board's range; a board of 8'0" or longer may reach
+ * The widest a board UNDER 7'0" can be, and the narrowest any board can be, at the widepoint, in
+ * inches. (Until quick si7 this was every board's range; a board of 7'0" or longer may reach
  * `WIDE_BOARD_WIDEPOINT_MAX_IN` — ask `widePointWidthRangeIn`, never read this for a particular board.)
  * Its readers (`drag-spacing`, the template and print tests, the outline viewer's frame) mean "the
  * widest a short board can be", which is why the constant keeps its value.
  */
 export const WIDEPOINT_WIDTH_RANGE_IN = { min: 16, max: 25 } as const;
 
-/** A board this long or longer — 8'0", itself included (the founder, 2026-11-13) — may be wider. */
-export const WIDE_BOARD_FROM_LENGTH_IN = 96;
+/**
+ * A board this long or longer — 7'0", itself included — may be wider. (The founder set 8'0" on 2026-11-13 and moved it
+ * down to 7'0" on 2026-11-30, fast 224.)
+ */
+export const WIDE_BOARD_FROM_LENGTH_IN = 84;
 
 /** The widest a board of `WIDE_BOARD_FROM_LENGTH_IN` or longer can be at the widepoint, in inches. */
 export const WIDE_BOARD_WIDEPOINT_MAX_IN = 31;
@@ -42,14 +45,14 @@ export const WIDEPOINT_END_MARGIN_IN = 16;
 export const WIDEPOINT_OFFSET_MAX_IN = 12;
 export const WIDEPOINT_OFFSET_STEP_IN = 0.25;
 
-/** Float slack when asking "is this board 8'0" or longer": 8'0" itself is 2438.4 mm and must count. */
+/** Float slack when asking "is this board 7'0" or longer": 7'0" itself is 2133.6 mm and must count. */
 const LENGTH_SLACK_MM = 1e-6;
 /** The same slack for "is this width/offset past its limit". */
 const VALUE_SLACK_MM = 1e-6;
 
 /**
- * The Width range for a board of this length, in inches: 16" up to 25" under 8'0", up to 31" from
- * 8'0" (96", included) on. A non-finite length reads as a board under 8'0".
+ * The Width range for a board of this length, in inches: 16" up to 25" under 7'0", up to 31" from
+ * 7'0" (84", included) on. A non-finite length reads as a board under 7'0".
  */
 export function widePointWidthRangeIn(length: Mm): { min: number; max: number } {
   const wide = Number.isFinite(length) && length >= inchesToMm(WIDE_BOARD_FROM_LENGTH_IN) - LENGTH_SLACK_MM;
@@ -81,7 +84,7 @@ export function widePointOffsetRangeIn(length: Mm): { min: number; max: number }
  * outside the window comes back at its edge (quick 261113-si7, the founder's call 2 and 3).
  *
  * The board keeps what was stored; this is how the stored board is READ. The store applies it where
- * it resolves wings, so a 7'0" board that was 28" wide as a 9'0" board draws, labels and saves 25",
+ * it resolves wings, so a 6'0" board that was 28" wide as a 9'0" board draws, labels and saves 25",
  * and gets its 28" back the moment it is lengthened again — until the shaper moves the Width slider
  * itself. A width is never raised, and an Offset on a board of 4'8" or longer is never touched
  * (today's boards draw exactly as before). Returns the SAME object when nothing moves, which is every

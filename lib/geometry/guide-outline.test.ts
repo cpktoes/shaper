@@ -297,12 +297,13 @@ describe("TEMPLATE's Width and Offset cards follow the board's own size (quick 2
     return { ...base, outline, outlineGeometry: buildOutline(outline) };
   }
 
-  it("never pushes the Width past the board's own top: 31\" from 8'0\", 25\" under", () => {
+  it("never pushes the Width past the board's own top: 31\" from 7'0\", 25\" under", () => {
     for (const system of UNITS_SYSTEMS) {
       for (const [lengthIn, widthIn] of [
         [144, 30.9],
         [96, 30.9],
-        [84, 24.9],
+        [84, 30.9],
+        [83, 24.9],
         [60, 24.95],
       ] as const) {
         const input = sizedInput(lengthIn, widthIn);
@@ -312,9 +313,9 @@ describe("TEMPLATE's Width and Offset cards follow the board's own size (quick 2
         expect(pushed!.widePointWidth).toBeLessThanOrEqual(inchesToMm(widePointWidthRangeIn(input.outline.length).max) + 1e-6);
         expect(pushed!.widePointWidth).toBeGreaterThanOrEqual(inchesToMm(widePointWidthRangeIn(input.outline.length).min) - 1e-6);
       }
-      // A 12'0" board at 30" can be pushed UP past 25" (31" is its top); a 7'0" board at 25" can only be pushed down.
+      // A 12'0" board at 30" can be pushed UP past 25" (31" is its top); a 6'11" board at 25" can only be pushed down.
       expect(templateGuideVariants(sizedInput(144, 30), system)[ids.width].push!.widePointWidth).toBeGreaterThan(inchesToMm(30));
-      expect(templateGuideVariants(sizedInput(84, 25), system)[ids.width].push!.widePointWidth).toBeLessThan(inchesToMm(25));
+      expect(templateGuideVariants(sizedInput(83, 25), system)[ids.width].push!.widePointWidth).toBeLessThan(inchesToMm(25));
     }
   });
 

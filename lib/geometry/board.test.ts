@@ -29,34 +29,35 @@ describe("the range of boards the app makes (quick 261113-si7)", () => {
     expect(BOARD_LENGTH_RANGE_IN).toEqual({ min: 48, max: 144 });
   });
 
-  it("keeps 25\" as the widest a board under 8'0\" can be, and 16\" as the narrowest of all", () => {
+  it("keeps 25\" as the widest a board under 7'0\" can be, and 16\" as the narrowest of all", () => {
     expect(WIDEPOINT_WIDTH_RANGE_IN).toEqual({ min: 16, max: 25 });
-    expect(WIDE_BOARD_FROM_LENGTH_IN).toBe(96);
+    expect(WIDE_BOARD_FROM_LENGTH_IN).toBe(84);
     expect(WIDE_BOARD_WIDEPOINT_MAX_IN).toBe(31);
   });
 });
 
 describe("widePointWidthRangeIn — the widest a board can be depends on its length", () => {
-  it("is 16\"-25\" under 8'0\", up to a hair under it", () => {
-    expect(widePointWidthRangeIn(IN(95.9375))).toEqual({ min: 16, max: 25 });
+  it("is 16\"-25\" under 7'0\", up to a hair under it", () => {
+    expect(widePointWidthRangeIn(IN(83.9375))).toEqual({ min: 16, max: 25 });
     expect(widePointWidthRangeIn(IN(48))).toEqual({ min: 16, max: 25 });
     expect(widePointWidthRangeIn(IN(60))).toEqual({ min: 16, max: 25 });
   });
 
-  it("is 16\"-31\" from 8'0\" up — 8'0\" itself included (the founder's ruling)", () => {
+  it("is 16\"-31\" from 7'0\" up — 7'0\" itself included (the founder's ruling)", () => {
+    expect(widePointWidthRangeIn(IN(84))).toEqual({ min: 16, max: 31 });
     expect(widePointWidthRangeIn(IN(96))).toEqual({ min: 16, max: 31 });
     expect(widePointWidthRangeIn(IN(120))).toEqual({ min: 16, max: 31 });
     expect(widePointWidthRangeIn(IN(144))).toEqual({ min: 16, max: 31 });
   });
 
-  it("holds the line at 8'0\" for a Metric board too: 243.8 cm is under it, 243.9 cm is over", () => {
-    expect(widePointWidthRangeIn(mm(2438)).max).toBe(25);
-    expect(widePointWidthRangeIn(mm(2439)).max).toBe(31);
-    // 8'0" is 2438.4 mm — float slack must not push it under.
-    expect(widePointWidthRangeIn(mm(8 * 12 * 25.4)).max).toBe(31);
+  it("holds the line at 7'0\" for a Metric board too: 213.3 cm is under it, 213.4 cm is over", () => {
+    expect(widePointWidthRangeIn(mm(2133)).max).toBe(25);
+    expect(widePointWidthRangeIn(mm(2134)).max).toBe(31);
+    // 7'0" is 2133.6 mm — float slack must not push it under.
+    expect(widePointWidthRangeIn(mm(7 * 12 * 25.4)).max).toBe(31);
   });
 
-  it("reads a length that is not a number as a board under 8'0\"", () => {
+  it("reads a length that is not a number as a board under 7'0\"", () => {
     expect(widePointWidthRangeIn(mm(Number.NaN)).max).toBe(25);
     expect(widePointWidthRangeIn(mm(Number.POSITIVE_INFINITY)).max).toBe(25);
   });
@@ -119,27 +120,27 @@ describe("holdOutlineToLength — a stored board is read for the length it has",
     }
   });
 
-  it("hands back the same object for a 12'0\" × 31\" and an 8'0\" × 31\" board", () => {
+  it("hands back the same object for a 12'0\" × 31\" and a 7'0\" × 31\" board", () => {
     const a = board(144, 31);
-    const b = board(96, 31);
+    const b = board(84, 31);
     expect(holdOutlineToLength(a)).toBe(a);
     expect(holdOutlineToLength(b)).toBe(b);
   });
 
-  it("brings a 7'0\" board that is 31\" wide back 25\" wide, and moves nothing else", () => {
-    const spec = board(84, 31, 3);
+  it("brings a 6'11\" board that is 31\" wide back 25\" wide, and moves nothing else", () => {
+    const spec = board(83, 31, 3);
     const held = holdOutlineToLength(spec);
     expect(held).not.toBe(spec);
     expect(held.widePointWidth).toBe(IN(25));
     expect(held).toEqual({ ...spec, widePointWidth: IN(25) });
     // The stored board itself is untouched — lengthening it brings the width back.
     expect(spec.widePointWidth).toBe(IN(31));
-    expect(holdOutlineToLength({ ...spec, length: IN(96) }).widePointWidth).toBe(IN(31));
+    expect(holdOutlineToLength({ ...spec, length: IN(84) }).widePointWidth).toBe(IN(31));
   });
 
-  it("holds a width just over 25\" on a board a hair under 8'0\", and lets 8'0\" keep it", () => {
-    expect(holdOutlineToLength(board(95.9375, 28)).widePointWidth).toBe(IN(25));
-    expect(holdOutlineToLength(board(96, 28)).widePointWidth).toBe(IN(28));
+  it("holds a width just over 25\" on a board a hair under 7'0\", and lets 7'0\" keep it", () => {
+    expect(holdOutlineToLength(board(83.9375, 28)).widePointWidth).toBe(IN(25));
+    expect(holdOutlineToLength(board(84, 28)).widePointWidth).toBe(IN(28));
   });
 
   it("never raises a width", () => {

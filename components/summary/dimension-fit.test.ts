@@ -76,7 +76,7 @@ function allDimensionCellStrings(): string[] {
   const { nose, tail } = noseAndTailStrings();
   return [
     ...lengthStrings(),
-    // Up to 31" now (quick 261113-si7: a board of 8'0" or longer): the Widepoint cell reads `30 15/16"` and `78.7 cm`.
+    // Up to 31" now (quick 261113-si7: a board of 7'0" or longer since fast 224): the Widepoint cell reads `30 15/16"` and `78.7 cm`.
     ...dimStrings(WIDEPOINT_WIDTH_RANGE_IN.min, WIDE_BOARD_WIDEPOINT_MAX_IN),
     ...offsetStrings(),
     ...dimStrings(CENTER_THICKNESS_RANGE_IN.min, CENTER_THICKNESS_RANGE_IN.max),

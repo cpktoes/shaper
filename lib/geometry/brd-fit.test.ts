@@ -176,8 +176,8 @@ describe("fitBoardToBrd at the new sizes: a width and an offset the controls can
     expectInsideRanges(fit);
   });
 
-  it("fits a 7'0\" file whose widest point is 28\" at 25\" wide (a short board's top)", () => {
-    const fit = fitBoardToBrd(linesOf(84, 28, 0));
+  it("fits a 6'11\" file whose widest point is 28\" at 25\" wide (a short board's top)", () => {
+    const fit = fitBoardToBrd(linesOf(83, 28, 0));
     expect(fit.outline.widePointWidth).toBeCloseTo(inchesToMm(25), 6);
     expectInsideRanges(fit);
   });
@@ -266,7 +266,7 @@ function expectInsideRanges(fit: BrdFit) {
     expect(value).toBeLessThanOrEqual(max + 1e-9);
   };
   within(o.length, inchesToMm(BOARD_LENGTH_RANGE_IN.min), inchesToMm(BOARD_LENGTH_RANGE_IN.max));
-  // The width and the offset a board of THIS length can have (quick 261113-si7): 31" from 8'0" and 25" under, and an offset
+  // The width and the offset a board of THIS length can have (quick 261113-si7): 31" from 7'0" and 25" under, and an offset
   // window that stops where the outline stops the wide point on a board under 4'8".
   const widthRange = widePointWidthRangeIn(o.length);
   within(o.widePointWidth, inchesToMm(widthRange.min), inchesToMm(widthRange.max));
