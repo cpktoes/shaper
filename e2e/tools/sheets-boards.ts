@@ -9,7 +9,13 @@
  */
 import { expect, type Page } from "@playwright/test";
 import { boardWithBottom, openOnBoard, type BoardWithBottom, type BottomPicks } from "../helpers/bottom-print";
+import { designFinPlacement } from "../../lib/geometry/design";
+import type { FinPlacementSpec } from "../../lib/geometry/fins";
 import { formatLength } from "../../lib/geometry/measure-display";
+import { buildOutline } from "../../lib/geometry/outline";
+import type { OutlineSpec } from "../../lib/geometry/board";
+import { resolveWingStations, wingFinEdges } from "../../lib/geometry/wing-lock";
+import { nextWing, outlineWithoutWings } from "../../lib/geometry/wings";
 import { inchesToMm, type UnitsSystem } from "../../lib/geometry/units";
 
 export interface ToolBoard {
@@ -34,6 +40,23 @@ function withDesign(board: BoardWithBottom, change: (design: Record<string, unkn
 
 function stock(preset: string, picks: BottomPicks = {}, size?: { lengthIn: number; widthIn: number }): BoardWithBottom {
   return boardWithBottom(preset, picks, size);
+}
+
+/**
+ * A stock board with `count` wings put on it the way "+ Add a wing" does (the first at the front fins' trailing edge, the next
+ * where TEMPLATE's rule stands it), worked out with the app's own maths. As `e2e/bottom-wings.spec.ts` builds its winged preset.
+ */
+function winged(board: BoardWithBottom, count: number): BoardWithBottom {
+  return withDesign(board, (design) => {
+    let outline = design.outline as OutlineSpec;
+    const fins = design.fins as FinPlacementSpec;
+    for (let n = 0; n < count; n += 1) {
+      const edges = wingFinEdges(designFinPlacement({ outline, fins, finsImportTemplate: true }).marks);
+      const wing = nextWing(outline.wings ?? [], edges, buildOutline(outlineWithoutWings(outline)), "imperial");
+      outline = resolveWingStations({ ...outline, wings: [...(outline.wings ?? []), wing] }, fins, true).outline;
+    }
+    design.outline = outline;
+  });
 }
 
 const EVERY_CUT: BottomPicks = { nose: "Teardrop Nose Concave", center: "Early Double Concave", tail: "Spiral Vee", channels: 8 };
@@ -77,6 +100,20 @@ export function toolBoards(): ToolBoard[] {
       board: withDesign(stock("fish"), (design) => {
         (design.fins as Record<string, unknown>).finSetup = "quad";
       }),
+      instructions: false,
+    },
+    {
+      name: "fish-swallow",
+      note: "a Fish on its stock blank, with its swallow tail",
+      systems: BOTH,
+      board: stock("fish"),
+      instructions: false,
+    },
+    {
+      name: "winged",
+      note: "a Shortboard with two wings",
+      systems: BOTH,
+      board: winged(stock("shortboard"), 2),
       instructions: false,
     },
     {

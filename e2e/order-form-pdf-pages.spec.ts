@@ -271,6 +271,96 @@ const PAGE_1_BOARDS: { name: string; systems: UnitsSystem[] }[] = [
   { name: "bottom-split-12ft", systems: ["imperial", "metric"] },
 ];
 
+/**
+ * The Color Design & Logos drawings are today's (quick 261202-v6c, plan 04): for a Shortboard, a Fish with its swallow tail, a
+ * winged board and a quad, each drawing's fin marks counted, and the widepoint line and every fin mark's centre found as a share
+ * of the board's own drawn box, on today's SUMMARY and on the preview page. A share is scale-free, so it holds whatever size each
+ * draws at; it must agree to within 0.4% of the board's height, which is half a millimetre on paper.
+ */
+const DRAWING_BOARDS: { name: string; systems: UnitsSystem[] }[] = [
+  { name: "shortboard-flat", systems: ["imperial", "metric"] },
+  { name: "fish-swallow", systems: ["imperial"] },
+  { name: "winged", systems: ["imperial", "metric"] },
+  { name: "quad", systems: ["imperial", "metric"] },
+];
+
+interface DrawingFacts {
+  /** The board's own drawn box's aspect (width over height), which says both draw it at one shape. */
+  aspect: number;
+  /** The widepoint line's height as a share of the board's drawn height from its top. */
+  widepoint: number;
+  /** Each fin mark's centre as shares of the board's drawn width and height. */
+  fins: { x: number; y: number }[];
+}
+
+test.describe("page 1's Color Design & Logos drawings are today's", () => {
+  for (const { name, systems } of DRAWING_BOARDS) {
+    for (const system of systems) {
+      test(`${name} (${system}): fin marks and the widepoint line stand where today's do`, async ({ page, browser }, testInfo) => {
+        test.skip(testInfo.project.name !== "desktop", "reads two layouts of the same board; one engine is enough");
+        const entry = toolBoards().find((b) => b.name === name);
+        if (!entry) throw new Error(`no board ${name}`);
+
+        await openSummaryForPrint(page, entry, system);
+        await page.emulateMedia({ media: "print" });
+        await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+        await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+        await page.waitForTimeout(400);
+        const today: DrawingFacts[] = await page.evaluate(() => {
+          const sheet = document.querySelector("[data-order-form-sheet]");
+          const svgs = [...(sheet?.querySelectorAll("svg") ?? [])].filter((svg) => svg.querySelector('path[data-board-silhouette="outline"]'));
+          return svgs.map((svg) => {
+            const board = svg.querySelector('path[data-board-silhouette="outline"]')!.getBoundingClientRect();
+            const widepoint = svg.querySelector('line[stroke="var(--outline-widepoint-line)"]')!.getBoundingClientRect();
+            return {
+              aspect: board.width / board.height,
+              widepoint: (widepoint.y - board.y) / board.height,
+              fins: [...svg.querySelectorAll("g[data-fin-mark]")].map((g) => {
+                const r = g.getBoundingClientRect();
+                return { x: (r.x + r.width / 2 - board.x) / board.width, y: (r.y + r.height / 2 - board.y) / board.height };
+              }),
+            };
+          });
+        });
+        expect(today).toHaveLength(2);
+        expect(today[0].fins, "today's DECK has no fin marks").toHaveLength(0);
+        expect(today[1].fins.length, "today's BOTTOM has fin marks").toBeGreaterThan(0);
+
+        const fresh = await openPreview(browser, entry, system);
+        const facts = (side: "deck" | "bottom"): Promise<DrawingFacts> =>
+          fresh.evaluate((which) => {
+            const part = (name: string) => document.querySelector(`svg[data-sheet-page] [data-sheet-part="${name}"]`);
+            const board = part(`outline-${which}-board`)!.getBoundingClientRect();
+            const widepoint = part(`outline-${which}-widepoint`)!.getBoundingClientRect();
+            return {
+              aspect: board.width / board.height,
+              widepoint: (widepoint.y - board.y) / board.height,
+              fins: [...document.querySelectorAll('svg[data-sheet-page] [data-sheet-part="fin-mark"]')]
+                .filter((g) => which === "bottom" && g.closest('[data-sheet-part="outline-bottom"]'))
+                .map((g) => {
+                  const r = g.getBoundingClientRect();
+                  return { x: (r.x + r.width / 2 - board.x) / board.width, y: (r.y + r.height / 2 - board.y) / board.height };
+                }),
+            };
+          }, side);
+        const sides = [await facts("deck"), await facts("bottom")];
+        sides.forEach((now, i) => {
+          const was = today[i];
+          const label = i === 0 ? "DECK" : "BOTTOM";
+          expect(now.fins.length, `${label}: fin marks`).toBe(was.fins.length);
+          expect(Math.abs(now.aspect - was.aspect), `${label}: board shape ${now.aspect} against ${was.aspect}`).toBeLessThan(0.004);
+          expect(Math.abs(now.widepoint - was.widepoint), `${label}: widepoint line at ${now.widepoint} against ${was.widepoint}`).toBeLessThan(0.004);
+          now.fins.forEach((fin, n) => {
+            expect(Math.abs(fin.x - was.fins[n].x), `${label}: fin ${n} across`).toBeLessThan(0.004);
+            expect(Math.abs(fin.y - was.fins[n].y), `${label}: fin ${n} along`).toBeLessThan(0.004);
+          });
+        });
+        await fresh.context().close();
+      });
+    }
+  }
+});
+
 test.describe("page 1 holds what today's page 1 holds", () => {
   for (const { name, systems } of PAGE_1_BOARDS) {
     for (const system of systems) {
