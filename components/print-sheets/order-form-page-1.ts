@@ -14,6 +14,7 @@
 import { WORDMARK_BASELINE, WORDMARK_HEIGHT, WORDMARK_WIDTH } from "@/components/wordmark-path";
 import { dimensionValueFitStep } from "@/components/summary/dimension-fit";
 import { baselineBelowLineTopMm, lineHeightMm } from "./browser-text-line";
+import { drawOutlinePlan } from "./drawings/outline-plan";
 import { drawRailSection } from "./drawings/rail-section";
 import { drawRockerStrip } from "./drawings/rocker-strip";
 import { wordmarkItem } from "./drawings/wordmark";
@@ -520,6 +521,8 @@ export function buildPage1(input: OrderFormSheetInput, page: number, of: number)
       ...formBoxItems(frame.rocker, words.rocker.caption, words.rocker.note, "box-rocker", undefined, BOX_LOOK),
       ...drawRockerStrip(input.sideProfile, input.system, frame.rockerDrawing).items,
       ...formBoxItems(frame.colorDesign, words.colorDesign.caption, words.colorDesign.note, "box-color-design", undefined, BOX_LOOK),
+      ...drawOutlinePlan(input.outlineGeometry, "deck", input.finPlacement.marks, frame.colorHalves.deck.drawing).items,
+      ...drawOutlinePlan(input.outlineGeometry, "bottom", input.finPlacement.marks, frame.colorHalves.bottom.drawing).items,
       ...colorHalfCaptionItems(frame),
       ...formBoxItems(frame.laminating, words.laminating.caption, null, "box-laminating", undefined, BOX_LOOK),
       ...laminatingItems(frame),

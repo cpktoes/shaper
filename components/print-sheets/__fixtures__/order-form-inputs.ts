@@ -23,6 +23,7 @@ import {
   deriveTemplateValues,
   designBottomBoard,
   designCrossSectionInput,
+  designFinPlacement,
   designSideProfile,
   LIVE_DESIGN_RULES,
   railAnchorStations,
@@ -36,8 +37,8 @@ import { BOARD_PRESETS, type BoardPreset } from "@/lib/geometry/presets";
 import { computeRailBands } from "@/lib/geometry/rail-bands";
 import { inchesToMm, type UnitsSystem } from "@/lib/geometry/units";
 import { computeCrossSectionVolume, computeVolume, DEFAULT_VOLUME_SPEC } from "@/lib/geometry/volume";
-import { outlineForFins } from "@/lib/geometry/wings";
-import { resolveWingStations } from "@/lib/geometry/wing-lock";
+import { nextWing, outlineForFins, outlineWithoutWings } from "@/lib/geometry/wings";
+import { resolveWingStations, wingFinEdges } from "@/lib/geometry/wing-lock";
 import type { OrderFormSheetInput } from "../order-form-input";
 
 export interface OrderFormInputOptions {
@@ -49,6 +50,8 @@ export interface OrderFormInputOptions {
   finSetup?: FinSetup;
   /** An outline to use instead of the preset's own (a different length, tail). */
   outline?: OutlineSpec;
+  /** How many wings "+ Add a wing" has put on the board (one or two), placed where TEMPLATE's own rule stands them. */
+  wings?: 1 | 2;
   /** A bottom with cuts, instead of the flat one every board opens with. */
   bottom?: BoardBottom;
   boardName?: string;
@@ -68,7 +71,13 @@ export function orderFormInput(options: OrderFormInputOptions = {}): OrderFormSh
   const blank = pickedBlank && options.customRocker ? { ...pickedBlank, rocker: options.customRocker } : pickedBlank;
   const bottom = options.bottom ?? DEFAULT_BOTTOM;
 
-  const resolvedOutline = resolveWingStations(holdOutlineToLength(options.outline ?? fields.outline), fins, true).outline;
+  let startOutline = holdOutlineToLength(options.outline ?? fields.outline);
+  for (let n = 0; n < (options.wings ?? 0); n += 1) {
+    const edges = wingFinEdges(designFinPlacement({ outline: startOutline, fins, finsImportTemplate: true }).marks);
+    const wing = nextWing(startOutline.wings ?? [], edges, buildOutline(outlineWithoutWings(startOutline)), "imperial");
+    startOutline = resolveWingStations({ ...startOutline, wings: [...(startOutline.wings ?? []), wing] }, fins, true).outline;
+  }
+  const resolvedOutline = resolveWingStations(startOutline, fins, true).outline;
   const outlineGeometry = buildOutline(resolvedOutline);
   const sideProfile = designSideProfile({ outline: resolvedOutline, rocker: fields.rocker, foil: fields.foil, blank }, LIVE_DESIGN_RULES);
   const effectiveRails = deriveEffectiveRails(fields.rails, sideProfile.effectiveFoil, true);

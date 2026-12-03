@@ -20,13 +20,13 @@ import { inchesToMm, mmToInches } from "@/lib/geometry/units";
  * hold both halves: every board the window was made for is bit for bit what it was, and the new short, wide one
  * is whole.
  *
- * `outline-viewer.tsx` keeps its frame constants module-private; they are read off the real source as text, the
+ * `outline-frame.ts` (moved out of `outline-viewer.tsx`, quick 261202-v6c) holds the frame constants; they are read off the real source as text, the
  * idiom `drag-spacing.test.ts` uses, so this can never drift from what the viewer draws.
  */
-const SOURCE = readFileSync(new URL("../outline/outline-viewer.tsx", import.meta.url), "utf8");
+const SOURCE = readFileSync(new URL("../outline/outline-frame.ts", import.meta.url), "utf8");
 function readModuleConst(name: string): number {
   const match = SOURCE.match(new RegExp(`const ${name}\\s*=\\s*(\\d+(?:\\.\\d+)?)`));
-  if (!match) throw new Error(`could not find "const ${name} = <number>" in outline-viewer.tsx — has it moved?`);
+  if (!match) throw new Error(`could not find "const ${name} = <number>" in outline-frame.ts — has it moved?`);
   return Number(match[1]);
 }
 const VIEW_W = readModuleConst("VIEW_W");
