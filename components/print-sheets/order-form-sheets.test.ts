@@ -356,33 +356,31 @@ describe("page 1 opens the order form", () => {
     }
   });
 
-  it("the Center rail plot lies inside its box, and its axis numbers are the ones the viewer's grid gives, in order", () => {
+  it("each rail plot is clipped to its own box, lies inside it, and its axis numbers are the ones the viewer's grid gives, in order", () => {
     const frame = page1Frame();
-    const slot = frame.plots.find((s) => s.key === "center");
-    if (!slot) throw new Error("no centre slot");
-    const plotItems = flattenItems(page.items).filter((item) => "part" in item && typeof item.part === "string" && item.part.startsWith("rail-plot"));
-    const inside = (x: number, y: number) =>
-      x >= slot.plot.x - 1e-6 && x <= slot.plot.x + slot.plot.w + 1e-6 && y >= slot.plot.y - 1e-6 && y <= slot.plot.y + slot.plot.h + 1e-6;
-    // Every number and every mark's dot is inside the box. (A band's line may run on past the plot's edge, as the viewer's own
-    // lines do; the whole drawing is clipped to the box, exactly as the viewer's svg clips it.)
-    for (const item of plotItems) {
-      if (item.kind === "path" && item.part === "rail-plot-dot") {
-        for (const c of item.d) if (c.op !== "Z") expect(inside(c.x, c.y), "a mark's dot").toBe(true);
-      } else if (item.kind === "text" && item.part === "rail-plot-label") {
-        expect(inside(item.x, item.y), `label ${item.text}`).toBe(true);
-      }
-    }
-    const group = page.items.find((item) => item.kind === "group" && item.part === "rail-plot");
-    expect(group && group.kind === "group" ? group.clip : null).toEqual(slot.plot);
-    // The numbers: the bottom axis first, then the left axis, exactly as the viewer's own grid labels them.
+    const groups = page.items.filter((item) => item.kind === "group" && item.part === "rail-plot");
+    expect(groups).toHaveLength(3);
     const xAxisMin = sharedPlotAxisMin(input);
-    const section = input.railBandsOnBottom.center;
-    const drawing = drawRailSection(section, xAxisMin, input.system, slot.plot);
-    const bounds = computeRailPlotBounds(section, xAxisMin);
-    const expected = chooseRailPlotGrid(bounds, input.system, drawing.mmPerUnit / DOT_MM);
-    const labels = [...expected.grid.xTicks, ...expected.grid.yTicks].map((t) => t.label).filter((l) => l.length > 0);
-    expect(drawing.axisLabels).toEqual(labels);
-    const drawn = texts(page.items).filter((t) => t.part === "rail-plot-label").map((t) => t.text);
-    expect(drawn).toEqual(labels);
+    const allLabels: string[] = [];
+    frame.plots.forEach((slot, i) => {
+      const group = groups[i];
+      expect(group.kind === "group" ? group.clip : null, `${slot.key} clip`).toEqual(slot.plot);
+      const section = input.railBandsOnBottom[slot.key];
+      const drawing = drawRailSection(section, xAxisMin, input.system, slot.plot);
+      // Every number is inside the box. (A band, or a mark's dot, may lie past the plot's cropped edge, as the viewer's own do:
+      // the whole drawing is clipped to the box, exactly as the viewer's svg clips it.)
+      const inside = (x: number, y: number) =>
+        x >= slot.plot.x - 1e-6 && x <= slot.plot.x + slot.plot.w + 1e-6 && y >= slot.plot.y - 1e-6 && y <= slot.plot.y + slot.plot.h + 1e-6;
+      for (const item of flattenItems(drawing.items)) {
+        if (item.kind === "text" && item.part === "rail-plot-label") expect(inside(item.x, item.y), `${slot.key} label ${item.text}`).toBe(true);
+      }
+      // The numbers: the bottom axis first, then the left axis, exactly as the viewer's own grid labels them.
+      const bounds = computeRailPlotBounds(section, xAxisMin);
+      const expected = chooseRailPlotGrid(bounds, input.system, drawing.mmPerUnit / DOT_MM);
+      const labels = [...expected.grid.xTicks, ...expected.grid.yTicks].map((t) => t.label).filter((l) => l.length > 0);
+      expect(drawing.axisLabels, slot.key).toEqual(labels);
+      allLabels.push(...labels);
+    });
+    expect(texts(page.items).filter((t) => t.part === "rail-plot-label").map((t) => t.text)).toEqual(allLabels);
   });
 });

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { presetDesignFields } from "@/lib/blanks/preset-blanks";
+import { BOARD_LENGTH_RANGE_IN, WIDEPOINT_WIDTH_RANGE_IN, WIDE_BOARD_WIDEPOINT_MAX_IN } from "@/lib/geometry/board";
 import { FIN_SYSTEMS } from "@/lib/geometry/fins";
+import { formatDim, formatLength, formatSignedDim } from "@/lib/geometry/measure-display";
 import { BOARD_PRESETS } from "@/lib/geometry/presets";
 import { inchesToMm, mm } from "@/lib/geometry/units";
 import { dimensionValueFitStep } from "@/components/summary/dimension-fit";
@@ -11,7 +13,7 @@ import { sheetContentBox } from "./order-form-page-2";
 import { buildOrderFormSheets } from "./order-form-sheets";
 import { ORDER_FORM_WORDS, dimensionsRow, finSystemNote, volumeLitresText } from "./order-form-words";
 import { flattenItems, type SheetItem } from "./sheet-page";
-import { capHeightMm, missingGlyphs, textWidthMm } from "./sheet-text";
+import { capHeightMm, missingGlyphs, pointsToMm, textWidthMm } from "./sheet-text";
 
 const L = ORDER_FORM_LAYOUT;
 const P1 = L.page1;
@@ -37,7 +39,7 @@ function one<T extends SheetItem>(items: readonly SheetItem[], name: string): T 
 function twelveFoot(system: "imperial" | "metric") {
   const preset = BOARD_PRESETS.find((p) => p.id === "longboard");
   if (!preset) throw new Error("no longboard");
-  const outline = { ...presetDesignFields(preset).outline, length: mm(inchesToMm(143.9)) };
+  const outline = { ...presetDesignFields(preset).outline, length: mm(inchesToMm(143 + 15 / 16)) };
   return orderFormInput({ preset: "longboard", outline, system });
 }
 
@@ -88,6 +90,24 @@ describe("page 1's dimensions row", () => {
     expect(imperial[0].sizePt).toBe(P1.type.dimPt[2]);
     expect(metric[0].text).toMatch(/^\d{3}\.\d cm$/);
     expect(metric[0].sizePt).toBe(P1.type.dimPt[0]);
+  });
+
+  it("every length, width and offset the app can print fits its cell at the size its step gives, in both systems", () => {
+    const cellW = page1DimCells(page1Frame())[0].textW;
+    const strings: string[] = [];
+    for (let inches = BOARD_LENGTH_RANGE_IN.min; inches <= BOARD_LENGTH_RANGE_IN.max + 1e-9; inches += 1 / 16) {
+      for (const system of ["imperial", "metric"] as const) strings.push(formatLength(mm(inchesToMm(inches)), system));
+    }
+    for (let inches = WIDEPOINT_WIDTH_RANGE_IN.min; inches <= WIDE_BOARD_WIDEPOINT_MAX_IN + 1e-9; inches += 1 / 16) {
+      for (const system of ["imperial", "metric"] as const) strings.push(formatDim(mm(inchesToMm(inches)), system));
+    }
+    for (let inches = -12; inches <= 12 + 1e-9; inches += 1 / 16) {
+      for (const system of ["imperial", "metric"] as const) strings.push(formatSignedDim(mm(inchesToMm(inches)), system));
+    }
+    for (const value of strings) {
+      const sizePt = P1.type.dimPt[dimensionValueFitStep(value)];
+      expect(textWidthMm(value, sizePt, 800), `${value} at ${sizePt} pt`).toBeLessThanOrEqual(cellW + EPS);
+    }
   });
 
   it("the cells are today's: seven, six ink dividers between them, a rounded ink box round the lot", () => {
@@ -145,7 +165,7 @@ describe("page 1's header band", () => {
     expect(rules[1].x2).toBeCloseTo(content.x + content.w, 9);
     expect(rules[3].x2).toBeCloseTo(content.x + content.w, 9);
     // The ruled lines (the value spans' bottoms, measured): Name 10.97, Ph # 20.10, Height and Weight 29.23 mm.
-    [10.97, 20.1, 29.23, 29.23].forEach((y, i) => expect(Math.abs(rules[i].y1 - P1.header.fieldRuleMm / 2 - sy(y)), `rule ${i}`).toBeLessThan(0.1));
+    [10.97, 20.1, 29.23, 29.23].forEach((y, i) => expect(Math.abs(rules[i].y1 + P1.header.fieldRuleMm / 2 - sy(y)), `rule ${i}`).toBeLessThan(0.1));
   });
 
   it("spreads the three lines evenly down the band: the same space above Name and between each pair of lines", () => {
@@ -218,8 +238,10 @@ describe("the Rocker and Color Design & Logos boxes stand empty, captions in pla
     expect(frame.colorHalves.bottom.drawing.x - (frame.colorHalves.deck.drawing.x + frame.colorHalves.deck.drawing.w)).toBeCloseTo(P1.colorDesign.halfGapMm, 9);
     const [deck, bottom] = byPart(page.items, "color-half-caption");
     expect(deck.align).toBe("center");
-    expect(deck.x).toBeCloseTo(frame.colorHalves.deck.caption.x + frame.colorHalves.deck.caption.w / 2, 9);
-    expect(bottom.x).toBeCloseTo(frame.colorHalves.bottom.caption.x + frame.colorHalves.bottom.caption.w / 2, 9);
+    // A browser centres a tracked word's box, which includes the space after its last letter, so the letters sit half of it left of centre.
+    const trailing = pointsToMm(P1.type.captionPt * L.captionTrackingEm);
+    expect(deck.x).toBeCloseTo(frame.colorHalves.deck.caption.x + frame.colorHalves.deck.caption.w / 2 - trailing / 2, 9);
+    expect(bottom.x).toBeCloseTo(frame.colorHalves.bottom.caption.x + frame.colorHalves.bottom.caption.w / 2 - trailing / 2, 9);
   });
 });
 
@@ -233,7 +255,8 @@ describe("the Glassing band", () => {
     expect(rules).toHaveLength(2);
     // Measured: the Deck rule starts at 25.14 mm, the Bottom rule at 31.26 mm (sheet-relative), both ending at 65.41.
     expect(Math.abs(rules[0].x1 - sx(25.14))).toBeLessThan(0.15);
-    expect(Math.abs(rules[1].x1 - sx(31.26))).toBeLessThan(0.15);
+    // (A browser kerns letter pairs and the PDF does not, so a rule that follows a word can start up to a quarter of a millimetre apart.)
+    expect(Math.abs(rules[1].x1 - sx(31.26))).toBeLessThan(0.25);
     expect(Math.abs(rules[0].x2 - sx(65.41))).toBeLessThan(0.1);
   });
 

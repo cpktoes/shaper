@@ -89,18 +89,20 @@ import { SiteFooter } from "@/components/site-footer";
 import { bottomHasCut } from "@/lib/geometry/bottom";
 import { FIN_SYSTEMS, type FinSystem } from "@/lib/geometry/fins";
 import { planingTable } from "@/lib/geometry/planing";
-import { formatDim, formatLength, formatSignedDim } from "@/lib/geometry/measure-display";
 import { inchesToMm, mm } from "@/lib/geometry/units";
 // The sentences this sheet composes live in one pure module the new printed pages read too (quick 261202-v6c, P-09),
 // so the two can never say different things while both exist.
 import {
   BOARD_NAME_PLACEHOLDER,
+  ORDER_FORM_WORDS,
   PAGE_MARK_SITE,
   PAGE_TITLES,
   RAIL_SECTION_KEYS,
   RAIL_SECTION_TITLES,
   blankLineText,
+  dimensionsRow,
   finNotesText,
+  finSystemNote,
   finSetupLabel as finSetupLabelOf,
   formatFinValue,
   identificationStrip,
@@ -313,9 +315,6 @@ export function OrderForm() {
   // prints as a ruled line for the shop to write in.
   const blankLabel = blankLineText(blank, sideProfile.blank, system);
 
-  // The board's headline thickness is the planed figure, never the rail the bottom leaves (Phase 17, Pitfall 6).
-  const thicknessDisplay = formatDim(railBands.center.boardThickness, system);
-
   // The PLANING table's words, read off the same side profile and Planer Max Depth ROCKER uses.
   const planing = planingTable(sideProfile, defaults.planerMaxDepth, system);
 
@@ -395,7 +394,7 @@ export function OrderForm() {
               <LogoBlock />
             </div>
 
-            <RailLabel>Rider Info</RailLabel>
+            <RailLabel>{ORDER_FORM_WORDS.riderInfo}</RailLabel>
 
             {/* Each field's ruled line is that field's OWN bottom edge (see OrderFormField — the
                 line is the value span's `border-b`), so spacing the three field boxes evenly is
@@ -415,52 +414,35 @@ export function OrderForm() {
                 entirely inside this column — `.order-form-band-header`'s 12% share, and everything
                 below it, is untouched. */}
             <div className="flex min-w-0 flex-1 flex-col justify-evenly">
-              <OrderFormField label="Name" />
-              <OrderFormField label="Ph #" />
+              <OrderFormField label={ORDER_FORM_WORDS.fields.name} />
+              <OrderFormField label={ORDER_FORM_WORDS.fields.phone} />
               <div className="flex gap-3">
-                <OrderFormField label="Height" className="flex-1" />
-                <OrderFormField label="Weight" className="flex-1" />
+                <OrderFormField label={ORDER_FORM_WORDS.fields.height} className="flex-1" />
+                <OrderFormField label={ORDER_FORM_WORDS.fields.weight} className="flex-1" />
               </div>
             </div>
           </div>
 
           {/* ─── BAND 2 — surfboard shape and design ────────────────────────────────────── */}
           <div className="flex min-h-0 flex-1 gap-1">
-            <RailLabel>Surfboard Shape and Design</RailLabel>
+            <RailLabel>{ORDER_FORM_WORDS.surfboardShape}</RailLabel>
 
             <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1">
               {/* Dimensions. Volume rides along at the end of the row: it is this app's headline
                   calculated number and a shaper reads it in exactly the same breath as the
                   thickness, even though the paper muse has no cell for it. */}
               <div className="flex flex-none rounded-[3px] border border-surf-ink order-form-band-dims">
-                <DimensionCell label="Length" value={formatLength(outline.length, system)} />
-                <DimensionCell
-                  label="Nose"
-                  value={formatDim(outlineGeometry.noseWidthAt12in, system)}
-                />
-                {/* Widepoint and its offset, not a "center width". The muse's `CENTER` cell assumes
-                    the widest point IS the middle of the board, which is only true of a board whose
-                    offset happens to be zero — and the offset is an input a shaper sets deliberately.
-                    Reporting the width without saying where along the board it was measured leaves
-                    the sheet's most-used marking number ambiguous. Both come straight from the
-                    outline spec, in the same signed form the outline editor's Offset slider shows. */}
-                <DimensionCell
-                  label="Widepoint"
-                  value={formatDim(outline.widePointWidth, system)}
-                />
-                <DimensionCell
-                  label="Offset"
-                  value={formatSignedDim(outline.widePointOffset, system)}
-                />
-                <DimensionCell
-                  label="Tail"
-                  value={formatDim(outlineGeometry.tailWidthAt12in, system)}
-                />
-                <DimensionCell label="Thickness" value={thicknessDisplay} />
-                <DimensionCell
-                  label="Volume"
-                  value={`${quotedVolumeLitres.toFixed(1)} L`}
-                />
+                {/* The seven values and their captions are said once, in the words module the printed pages read too. */}
+                {dimensionsRow({
+                  outline,
+                  outlineGeometry,
+                  // The board's headline thickness is the planed figure, never the rail the bottom leaves (Phase 17, Pitfall 6).
+                  thickness: railBands.center.boardThickness,
+                  volume: quotedVolumeLitres,
+                  system,
+                }).map((cell) => (
+                  <DimensionCell key={cell.label} label={cell.label} value={cell.value} />
+                ))}
               </div>
 
               {/* The drawings row: the rail cross-sections down the left third, the template
@@ -471,8 +453,8 @@ export function OrderForm() {
                     gets its own caption since they are no longer read left-to-right. Their numbers
                     are on page 2. */}
                 <FormBox
-                  caption="Rail Sections"
-                  captionRight="overleaf"
+                  caption={ORDER_FORM_WORDS.railSections.caption}
+                  captionRight={ORDER_FORM_WORDS.railSections.note}
                   className="order-form-left-col min-w-0"
                   bodyClassName="gap-1 p-1"
                 >
@@ -517,8 +499,8 @@ export function OrderForm() {
                       panel it belongs over is the one showing the board from above. Narrowing it also
                       let the rail plots take the full height of the row beside it. */}
                   <FormBox
-                    caption="Rocker"
-                    captionRight="Thickness above, rocker below"
+                    caption={ORDER_FORM_WORDS.rocker.caption}
+                    captionRight={ORDER_FORM_WORDS.rocker.note}
                     className="flex-none order-form-rocker"
                     bodyClassName="p-0"
                   >
@@ -571,8 +553,8 @@ export function OrderForm() {
                    * the tokens are for, and that component already carries five display gates.
                    */}
                   <FormBox
-                    caption="Color Design &amp; Logos"
-                    captionRight="dimensions above"
+                    caption={ORDER_FORM_WORDS.colorDesign.caption}
+                    captionRight={ORDER_FORM_WORDS.colorDesign.note}
                     variant="flush"
                     className="min-h-0 min-w-0 flex-1"
                     bodyClassName="p-1.5"
@@ -585,7 +567,7 @@ export function OrderForm() {
                     }
                   >
                     <div className="flex min-h-0 min-w-0 flex-1 flex-row gap-3">
-                      <OutlineHalf label="Deck">
+                      <OutlineHalf label={ORDER_FORM_WORDS.colorDesign.deck}>
                         <OutlineViewer
                           geometry={outlineGeometry}
                           outline={outline}
@@ -601,7 +583,7 @@ export function OrderForm() {
                         />
                       </OutlineHalf>
 
-                      <OutlineHalf label="Bottom">
+                      <OutlineHalf label={ORDER_FORM_WORDS.colorDesign.bottom}>
                         <OutlineViewer
                           geometry={outlineGeometry}
                           outline={outline}
@@ -621,26 +603,26 @@ export function OrderForm() {
 
         {/* ─── BAND 3 — glassing ──────────────────────────────────────────────────────── */}
           <div className="flex flex-none gap-1 order-form-band-glassing">
-            <RailLabel>Glassing</RailLabel>
+            <RailLabel>{ORDER_FORM_WORDS.glassing}</RailLabel>
 
             {/* The boxes sit in a content column rather than directly in the band, so this row has
                 the drawings row's inner width and `order-form-left-col` means the same number of
                 pixels in both — which is what puts Laminating's right edge under Rail Sections'. */}
             <div className="flex min-w-0 flex-1 gap-1">
               <FormBox
-                caption="Laminating"
+                caption={ORDER_FORM_WORDS.laminating.caption}
                 className="order-form-left-col min-w-0"
                 bodyClassName="justify-center gap-2 p-2"
               >
-                <OrderFormField label="Deck" placeholder="Choose weight" />
-                <OrderFormField label="Bottom" placeholder="Choose weight" />
+                <OrderFormField label={ORDER_FORM_WORDS.laminating.deck} placeholder="Choose weight" />
+                <OrderFormField label={ORDER_FORM_WORDS.laminating.bottom} placeholder="Choose weight" />
               </FormBox>
 
               {/* The muse's FIN SETUP checkboxes are gone: which fins go on the board is designed on
                   the fins screen and drawn on the Bottom panel above. What is left is the box
                   hardware the glasser installs, which is genuinely an ordering choice. */}
               <FormBox
-                caption="Fin System"
+                caption={ORDER_FORM_WORDS.finSystem.caption}
                 className="min-w-0 flex-1"
                 bodyClassName="justify-center gap-1 p-2"
               >
@@ -658,7 +640,7 @@ export function OrderForm() {
                   ))}
                 </select>
                 <div className="text-surf-ink-muted order-form-micro">
-                  {finSetupLabel} · from the fins screen
+                  {finSystemNote(effectiveFins.finSetup)}
                 </div>
               </FormBox>
 
@@ -666,21 +648,21 @@ export function OrderForm() {
                   one is hardware set into the blank, the other is how the glass gets taken down —
                   and at a third of the row there is no width for two ticks across anyway. */}
               <FormBox
-                caption="Leash"
+                caption={ORDER_FORM_WORDS.leash.caption}
                 className="min-w-0 flex-1"
                 bodyClassName="justify-center gap-2 p-2"
               >
-                <OrderFormTick label="Leash Cup" />
-                <OrderFormTick label="Drill Hole" />
+                <OrderFormTick label={ORDER_FORM_WORDS.leash.cup} />
+                <OrderFormTick label={ORDER_FORM_WORDS.leash.drillHole} />
               </FormBox>
 
               <FormBox
-                caption="Finish"
+                caption={ORDER_FORM_WORDS.finish.caption}
                 className="min-w-0 flex-1"
                 bodyClassName="justify-center gap-2 p-2"
               >
-                <OrderFormTick label="Sanded" />
-                <OrderFormTick label="Gloss &amp; Polish" />
+                <OrderFormTick label={ORDER_FORM_WORDS.finish.sanded} />
+                <OrderFormTick label={ORDER_FORM_WORDS.finish.glossAndPolish} />
               </FormBox>
             </div>
           </div>

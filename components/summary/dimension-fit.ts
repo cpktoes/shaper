@@ -61,8 +61,14 @@ export const DIMENSION_FIT_STEPS: readonly DimensionFitStep[] = [
  * regardless of which system produced it, because it sits in the identical CSS box either way.
  */
 export function dimensionValueFitClass(value: string): string {
-  // DIMENSION_FIT_STEPS's last entry has an Infinity ceiling, so this always finds a match — the
-  // non-null assertion documents that guarantee rather than working around a real gap.
-  const step = DIMENSION_FIT_STEPS.find((candidate) => value.length <= candidate.maxLength)!;
-  return step.className;
+  return DIMENSION_FIT_STEPS[dimensionValueFitStep(value)].className;
+}
+
+/**
+ * Which step of the fit rule a dimension cell's value takes: 0 is the base size, 1 one size down, 2 two sizes down. The one
+ * rule both today's cell (through `dimensionValueFitClass`) and the printed page's cell read, so the two step down together.
+ */
+export function dimensionValueFitStep(value: string): number {
+  // DIMENSION_FIT_STEPS's last entry has an Infinity ceiling, so this always finds a match.
+  return DIMENSION_FIT_STEPS.findIndex((candidate) => value.length <= candidate.maxLength);
 }

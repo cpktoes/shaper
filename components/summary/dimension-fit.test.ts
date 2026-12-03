@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DIMENSION_FIT_STEPS, dimensionValueFitClass } from "./dimension-fit";
+import { DIMENSION_FIT_STEPS, dimensionValueFitClass, dimensionValueFitStep } from "./dimension-fit";
 import { BOARD_LENGTH_RANGE_IN, DEFAULT_BOARD_SPEC, WIDEPOINT_WIDTH_RANGE_IN, WIDE_BOARD_WIDEPOINT_MAX_IN } from "@/lib/geometry/board";
 import { buildOutline } from "@/lib/geometry/outline";
 import { formatDim, formatLength, formatSignedDim } from "@/lib/geometry/measure-display";
@@ -147,6 +147,26 @@ describe("dimensionValueFitClass", () => {
         dimensionValueFitClass(value),
         `Metric value "${value}" (${value.length} chars) unexpectedly needed a step-down`,
       ).toBe("order-form-dim");
+    }
+  });
+});
+
+describe("dimensionValueFitStep", () => {
+  it("gives 0 for the base size, 1 one size down and 2 two sizes down, by the same ceilings the class uses", () => {
+    expect(dimensionValueFitStep("40.6 cm")).toBe(0);
+    expect(dimensionValueFitStep("24 15/16\"")).toBe(1);
+    expect(dimensionValueFitStep("5'10 11/16\"")).toBe(2);
+  });
+
+  it("a string exactly at a step's ceiling stays in that step", () => {
+    DIMENSION_FIT_STEPS.forEach((step, index) => {
+      if (Number.isFinite(step.maxLength)) expect(dimensionValueFitStep("x".repeat(step.maxLength))).toBe(index);
+    });
+  });
+
+  it("is the one rule: the class is always the class of the step, for every string a cell can print", () => {
+    for (const value of allDimensionCellStrings()) {
+      expect(dimensionValueFitClass(value), value).toBe(DIMENSION_FIT_STEPS[dimensionValueFitStep(value)].className);
     }
   });
 });

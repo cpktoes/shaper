@@ -119,6 +119,30 @@ const PRINT_SURFACE_OUT_OF_SCOPE_FILES: { file: string; reason: string }[] = [
       "never a raw factor) — type on a sheet, not a board dimension.",
   },
   {
+    file: "components/print-sheets/browser-text-line.ts",
+    reason:
+      "Turns a type size in points into the millimetres a line of type measures on the paper (through inchesToMm, never a " +
+      "raw factor) — type on a sheet, not a board dimension.",
+  },
+  {
+    file: "components/print-sheets/order-form-layout.ts",
+    reason:
+      "The sheet's own layout: one screen dot in millimetres (through inchesToMm) for the hairlines and gaps of a page — " +
+      "paper geometry, not a board dimension.",
+  },
+  {
+    file: "components/print-sheets/order-form-page-1.ts",
+    reason:
+      "Holds the rail plots' -6.5 in crop (through inchesToMm), a drawing choice shared with today's sheet; every board number " +
+      "page 1 prints is worded by order-form-words.ts, which reads through the boundary.",
+  },
+  {
+    file: "components/print-sheets/drawings/rail-section.ts",
+    reason:
+      "Places a rail plot in its box through the viewer's own inch-domain projection (mmToInches, as the RAILS viewer does); " +
+      "every axis number is the one rail-plot-frame.ts chose through the boundary.",
+  },
+  {
     file: "components/print-sheets/order-form-input.ts",
     reason:
       "A type only: it names the board's own (metric) values and the shaper's chosen system that the pages read, and " +
@@ -188,7 +212,10 @@ function importsDisplayBoundary(source: string): boolean {
     /@\/lib\/geometry\/blank-browse/.test(source) ||
     // Quick 261016-mkb: the Customize Rocker popup's words and its drawing's figures (tested below).
     /@\/lib\/geometry\/custom-rocker-text/.test(source) ||
-    /@\/lib\/geometry\/custom-rocker-art/.test(source)
+    /@\/lib\/geometry\/custom-rocker-art/.test(source) ||
+    // Quick 261202-v6c plan 03: the order form's shared words module (the dimensions row's seven values, the page's captions),
+    // itself on the converted list above, so it is checked to import the boundary.
+    /@\/components\/print-sheets\/order-form-words/.test(source)
   );
 }
 
@@ -388,7 +415,9 @@ describe("the design screens read every measurement through the display boundary
     { file: "components/rails/rail-data-table.tsx", converted: true },
     { file: "components/rails/rail-instructions.tsx", converted: true },
     { file: "components/rails/rail-plan-side-figure.tsx", converted: true },
-    { file: "components/rails/rail-section-plot.tsx", converted: true },
+    // Quick 261202-v6c plan 03: the plot's pure frame (its grid and axis numbers) moved out of the component into
+    // rail-plot-frame.ts, where every axis number still reads through the boundary; the component keeps only pixel math.
+    { file: "components/rails/rail-plot-frame.ts", converted: true },
     { file: "components/rails/view-full-sized-dialog.tsx", converted: true },
     { file: "components/fins/fin-controls.tsx", converted: true },
     { file: "components/fins/fin-viewer.tsx", converted: true },
@@ -448,6 +477,12 @@ describe("the design screens read every measurement through the display boundary
       file: "components/fins/fin-placement-editor.tsx",
       reason:
         "Dev-only 'copy preset values' builder — serialises inchesToMm(...) source text for presets.ts, not a display site.",
+    },
+    {
+      file: "components/rails/rail-section-plot.tsx",
+      reason:
+        "Draws the plot in its own inch-domain pixel space (mmToInches into the viewBox); every axis number it prints is " +
+        "chosen and worded by rail-plot-frame.ts, which reads through the display boundary.",
     },
   ];
 
