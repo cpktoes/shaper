@@ -574,20 +574,19 @@ test.describe("a locked board's controls are greyed on a computer (quick 261008-
     await expectControlsBack(controls);
   });
 
-  test("s-summary. SUMMARY: the Board Name can't be typed in, the Fin System is greyed on screen but prints in full ink, printing still works, and Unlock brings it back", async ({
+  test("s-summary. SUMMARY: the Board Name can't be typed in, the pages stay in full ink, printing still works, and Unlock brings it back", async ({
     page,
   }) => {
     await openLockedBoard(page, 1);
     await goToScreen(page, "SUMMARY");
     const form = page.locator("[data-order-form-page]");
     await expect(form).toBeVisible();
-    // Nothing on the sheet that changes the board is live: the name is read-only, the Fin System disabled.
+    // Nothing on the screen that changes the board is live: the name is read-only (the pages themselves are pictures).
     expect(await liveBoardControls(form), "controls still live on a locked order form").toEqual([]);
     const boardName = form.getByRole("textbox", { name: /Board Name/ });
     await expect(boardName).toHaveAttribute("readonly", "");
     await expect(form.locator('input[type="text"]:not([readonly]):not([disabled])')).toHaveCount(0);
-    const finSystem = form.locator("select");
-    await expect(finSystem).toBeDisabled();
+    await expect(form.locator("select")).toHaveCount(0);
     // Typing into the read-only name changes nothing.
     const nameBefore = await boardName.inputValue();
     await boardName.click({ force: true });
@@ -597,36 +596,20 @@ test.describe("a locked board's controls are greyed on a computer (quick 261008-
     await expect(page.getByRole("button", { name: "Print Order Form" })).toBeEnabled();
     await expect(page.getByRole("button", { name: "Print Template" })).toBeEnabled();
 
-    const look = () =>
-      finSystem.evaluate((el) => {
-        const cs = getComputedStyle(el);
-        const fill = (cs as unknown as Record<string, string>).webkitTextFillColor ?? "";
-        return { opacity: cs.opacity, color: cs.color, fill, border: cs.borderTopColor, background: cs.backgroundColor };
-      });
-    // On screen it is greyed; on paper it is full ink.
-    const onScreen = await look();
-    expect(Number(onScreen.opacity)).toBeLessThan(1);
+    // On screen the box is greyed. What prints is the pages, and they are full ink: neither a page nor any ancestor is dimmed.
     expect(await boardName.evaluate((el) => Number(getComputedStyle(el.closest("label") ?? el).opacity))).toBeLessThanOrEqual(0.6);
-    await page.emulateMedia({ media: "print" });
-    const lockedPrint = await look();
-    expect(lockedPrint.opacity).toBe("1");
-    // The locked Board Name prints in full ink too: neither it nor any ancestor is dimmed in print.
-    expect(
-      await boardName.evaluate((el) => {
-        let o = 1;
-        for (let n: Element | null = el; n; n = n.parentElement) o *= Number(getComputedStyle(n).opacity);
-        return o;
-      }),
-    ).toBe(1);
-    await page.emulateMedia({ media: "screen" });
+    const pagesOpacity = () =>
+      form.locator("svg[data-sheet-page]").evaluateAll((pages) =>
+        pages.map((el) => {
+          let o = 1;
+          for (let n: Element | null = el; n; n = n.parentElement) o *= Number(getComputedStyle(n).opacity);
+          return o;
+        }),
+      );
+    expect(await pagesOpacity()).toEqual([1, 1]);
 
-    // After Unlock the same select prints with exactly the same colours.
+    // After Unlock the box types again.
     await pressUnlock(page);
-    await expect(finSystem).toBeEnabled();
-    await page.emulateMedia({ media: "print" });
-    const unlockedPrint = await look();
-    expect(lockedPrint).toEqual(unlockedPrint);
-    await page.emulateMedia({ media: "screen" });
     await expect(boardName).not.toHaveAttribute("readonly", "");
     expect(await boardName.evaluate((el) => Number(getComputedStyle(el.closest("label") ?? el).opacity))).toBe(1);
   });
@@ -738,7 +721,7 @@ test.describe("a locked board reads as greyed, label and all, on every screen (f
     });
   }
 
-  test("look-summary. the Board Name and Fin System read as greyed on the sheet", async ({ page }) => {
+  test("look-summary. the Board Name reads as greyed, label and all, among SUMMARY's controls", async ({ page }) => {
     await openLockedBoard(page, 1);
     await goToScreen(page, "SUMMARY");
     const form = page.locator("[data-order-form-page]");
@@ -748,7 +731,6 @@ test.describe("a locked board reads as greyed, label and all, on every screen (f
       return o;
     });
     expect(await opacity(form.getByRole("textbox", { name: /Board Name/ }))).toBeLessThanOrEqual(0.6);
-    expect(await opacity(form.locator("select"))).toBeLessThanOrEqual(0.6);
   });
 });
 
@@ -866,17 +848,37 @@ test.describe("a locked board still exports and prints exactly as an unlocked on
 
     const print = page.getByRole("button", { name: "Print Order Form" });
     await expect(print).toBeEnabled();
-    await print.click();
-    await expect.poll(() => printCount(page)).toBe(1);
+    // Print Order Form hands the PDF to each device's own path — never the page's own print, which a Home Screen app ignores.
+    if (testInfo.project.name === "android") {
+      const [file] = await Promise.all([page.waitForEvent("download"), print.click()]);
+      expect(file.suggestedFilename(), "the order form downloads its PDF on Android").toMatch(/-order-form\.pdf$/);
+    } else if (testInfo.project.name === "desktop") {
+      await print.click();
+      const frame = page.locator("iframe[data-print-pdf]");
+      await expect(frame).toHaveCount(1, { timeout: 60_000 });
+      const head = await frame.evaluate(async (el) => {
+        const bytes = await (await fetch((el as HTMLIFrameElement).src)).arrayBuffer();
+        return new TextDecoder().decode(bytes.slice(0, 5));
+      });
+      expect(head, "the order form prints a PDF").toBe("%PDF-");
+    } else {
+      const [tab] = await Promise.all([page.waitForEvent("popup"), print.click()]);
+      await expect.poll(() => tab.url(), { message: "the order form opens its PDF in a tab to print" }).toMatch(/^blob:/);
+      await tab.close();
+    }
+    expect(await printCount(page), "the page's own print is never called").toBe(0);
+    await expect(print).toHaveText("Print Order Form");
 
-    // The whole form, element by element, in print media: opacity, ink, fill and background.
+    // The pages, element by element, in print media: opacity, ink, fill and background. They are what the PDF is drawn from.
     const printLook = () =>
       form.evaluate((root) =>
-        [root, ...root.querySelectorAll("*")].map((el) => {
-          const cs = getComputedStyle(el);
-          const fill = (cs as unknown as Record<string, string>).webkitTextFillColor ?? "";
-          return `${el.tagName}|${cs.opacity}|${cs.color}|${fill}|${cs.backgroundColor}|${cs.borderTopColor}`;
-        }),
+        [...root.querySelectorAll("svg[data-sheet-page]")].flatMap((page) =>
+          [page, ...page.querySelectorAll("*")].map((el) => {
+            const cs = getComputedStyle(el);
+            const fill = (cs as unknown as Record<string, string>).webkitTextFillColor ?? "";
+            return `${el.tagName}|${cs.opacity}|${cs.color}|${fill}|${cs.backgroundColor}|${cs.borderTopColor}`;
+          }),
+        ),
       );
     if (testInfo.project.name === "desktop") {
       await page.emulateMedia({ media: "print" });
@@ -890,7 +892,7 @@ test.describe("a locked board still exports and prints exactly as an unlocked on
       const unlockedPrint = await printLook();
       await page.emulateMedia({ media: "screen" });
       expect(lockedPrint.length).toBeGreaterThan(200);
-      expect(lockedPrint, "a locked board's printed form looks exactly like an unlocked one's").toEqual(unlockedPrint);
+      expect(lockedPrint, "a locked board's printed pages look exactly like an unlocked one's").toEqual(unlockedPrint);
     } else {
       expect(await form.innerText()).toBe(before);
       expect(saves, "printing must never send a save").toEqual([]);

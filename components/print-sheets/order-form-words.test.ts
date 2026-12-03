@@ -16,6 +16,7 @@ import {
   orderFormFileName,
   orderFormSheetCount,
   pageOfText,
+  printHint,
   UNNAMED_BOARD,
   volumeLitresText,
 } from "./order-form-words";
@@ -90,6 +91,14 @@ describe("the page mark's words and the sheet count", () => {
     expect(orderFormSheetCount(1, false)).toBe(3);
     expect(orderFormSheetCount(2, true)).toBe(5);
     expect(orderFormSheetCount(3, true)).toBe(6);
+  });
+
+  it("the print hint under SUMMARY's buttons says what comes off the printer, as the old sheet did word for word", () => {
+    expect(printHint(false, 0)).toBe("Two portrait pages — print double-sided for a front-and-back form.");
+    expect(printHint(true, 0)).toBe("Two portrait pages, printed double-sided — plus a single-sided Rail Band Instructions page.");
+    expect(printHint(false, 1)).toBe("Two portrait pages, printed double-sided — plus a Bottom Contours page.");
+    expect(printHint(false, 2)).toBe("Two portrait pages, printed double-sided — plus two Bottom Contours pages.");
+    expect(printHint(true, 3)).toBe("Two portrait pages, printed double-sided — plus three Bottom Contours pages and a Rail Band Instructions page.");
   });
 });
 

@@ -97,19 +97,17 @@ test.describe("the whole trip, walked once by machine before the founder is hand
 
 /** Step 4 of the trip, on the summary screen: no sideways scroll, and the Print Order Form control
  * sits fully inside the viewport — the two gross-layout facts this spec owns; the summary's own
- * per-element sizing already lives in e2e/summary-preview.spec.ts and is not repeated here. */
+ * phone fit (every page inside the width, 44-dot touch boxes) lives in e2e/summary-print-pdf.spec.ts. */
 async function expectSummaryReadsClean(page: Page) {
-  await expect(page.locator("[data-order-form-sheet]").first()).toBeVisible();
+  await expect(page.locator("[data-sheet-page]").first()).toBeVisible();
 
   const viewportSize = page.viewportSize();
   if (!viewportSize) throw new Error("no viewport size");
   const scrollWidth = await page.evaluate(() => document.scrollingElement?.scrollWidth ?? 0);
   expect(scrollWidth).toBe(viewportSize.width);
 
-  // The button sits well down a portrait order form and is reached by scrolling, same as
-  // e2e/summary-preview.spec.ts's own "sits fully on the screen" test — its own bounding-box
-  // check is horizontal only (x/width), for the same reason: the page scrolls vertically by
-  // design, only sideways scroll (Fact 6 in that file) is the regression this guards against.
+  // The button sits well down the stack of pages and is reached by scrolling: the page scrolls vertically by
+  // design, only sideways scroll is the regression this guards against.
   // Scrolled into view, it must sit fully within the viewport on BOTH axes at that moment.
   const printButton = page.getByRole("button", { name: "Print Order Form" });
   await printButton.scrollIntoViewIfNeeded();

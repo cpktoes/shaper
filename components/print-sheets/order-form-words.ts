@@ -94,6 +94,23 @@ export function orderFormSheetCount(bottomSheets: number, printRailInstructions:
   return 2 + bottomSheets + (printRailInstructions ? 1 : 0);
 }
 
+/**
+ * What comes off the printer, said under SUMMARY's print buttons. A flat bottom's two sentences are the form's own, word for
+ * word; a bottom with a cut adds its page (or two, when its tables take a sheet of their own, or three, when each table does).
+ * `bottomSheets` is how many Bottom Contours sheets the board prints (0 for a flat bottom).
+ */
+export function printHint(railInstructions: boolean, bottomSheets: number): string {
+  if (bottomSheets === 0) {
+    return railInstructions
+      ? "Two portrait pages, printed double-sided — plus a single-sided Rail Band Instructions page."
+      : "Two portrait pages — print double-sided for a front-and-back form.";
+  }
+  const bottomPages = bottomSheets === 1 ? "a Bottom Contours page" : bottomSheets === 2 ? "two Bottom Contours pages" : "three Bottom Contours pages";
+  return railInstructions
+    ? `Two portrait pages, printed double-sided — plus ${bottomPages} and a Rail Band Instructions page.`
+    : `Two portrait pages, printed double-sided — plus ${bottomPages}.`;
+}
+
 /** The fin setup's own name as the FINS screen words it (`Thruster`, `2+1`), for the Fin Placement box. */
 export function finSetupLabel(finSetup: FinSetup): string {
   return FIN_SETUPS.find((s) => s.value === finSetup)?.label ?? finSetup;

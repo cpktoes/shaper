@@ -40,7 +40,7 @@ const LOCKABLE_FILES = [
   // checks that box says data-lock-exempt, so the file is read there and not listed here.)
   "components/fins/fin-controls.tsx",
   "components/volume/volume-controls.tsx",
-  "components/summary/order-form.tsx",
+  "components/summary/order-form-pages.tsx",
   // Phase 16 (16-07): the 3D panel — its view buttons only change what is seen, so each is data-lock-exempt.
   "components/3d/three-d-controls.tsx",
   // Phase 16 (16-17, D-35): the corner's picture switches only change what is seen, so each is data-lock-exempt.
@@ -140,6 +140,8 @@ describe("board-lock-scope — the control inventory", () => {
     const offenders = tags
       .filter(({ tag }) => {
         if (/\bdata-lock-exempt\b/.test(tag)) return false;
+        // A typed box is tied to the lock by being read-only while locked (SUMMARY's Board Name).
+        if (/^<(input|Input)\b/.test(tag) && /\breadOnly=\{locked\}/.test(tag)) return false;
         const expr = disabledExpression(tag);
         return !(expr !== null && /\blocked\b/.test(expr));
       })
@@ -168,8 +170,10 @@ describe("board-lock-scope — the control inventory", () => {
   });
 
   it("the SUMMARY Board Name field is read-only while locked", () => {
-    const source = stripComments(read("components/summary/order-form.tsx"));
-    expect(source).toMatch(/label="Board Name"[^>]*readOnly=\{locked\}/);
+    // The box sits among SUMMARY's controls (the pages are pictures now): a labelled text box that is read-only on a lock.
+    const source = stripComments(read("components/summary/order-form-pages.tsx"));
+    expect(source).toMatch(/Board Name\s*<Input[^>]*readOnly=\{locked\}/);
+    expect(source).toMatch(/placeholder=\{BOARD_NAME_PLACEHOLDER\}/);
   });
 
   it("a blank card's pick is tied to the lock, while its star and a saved blank's Remove are not (quick 261016-mkb)", () => {

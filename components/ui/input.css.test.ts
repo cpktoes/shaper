@@ -96,7 +96,7 @@ describe("Input (components/ui/input.tsx) — the shared field's two touch rules
     }
   });
 
-  it("edge case: exactly the five known consumers of Input exist — a sixth would be a deliberate decision, not an accident (WR-02)", () => {
+  it("edge case: exactly the six known consumers of Input exist — a seventh would be a deliberate decision, not an accident (WR-02)", () => {
     const consumers = [
       "components/design/measure-field.tsx",
       "components/setup/rename-dialog.tsx",
@@ -109,6 +109,10 @@ describe("Input (components/ui/input.tsx) — the shared field's two touch rules
       // Quick 260929-u1t, deliberately — the Contact form's email and name boxes keep Input's
       // 44px / 16px touch rules.
       "components/contact/contact-form.tsx",
+      // Quick 261202-v6c plan 07, deliberately — SUMMARY's Board Name box. The name used to be typed straight onto the
+      // paper at the sheet's own small type; the pages are pictures now, so the box sits among the controls and keeps
+      // Input's 44px / 16px touch rules (16px text is what stops an iPhone zooming the page when the box is tapped).
+      "components/summary/order-form-pages.tsx",
     ];
 
     // Built from parts, never one literal, so this test file can never match its own search

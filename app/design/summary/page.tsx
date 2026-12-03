@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import { OrderForm } from "@/components/summary/order-form";
-import "./order-form.css";
+import { OrderFormPages } from "@/components/summary/order-form-pages";
 
 export const metadata: Metadata = {
   title: "Board Order Form — Shaper Assistant",
@@ -8,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function BoardSummaryPage() {
-  return <OrderForm />;
+  return <OrderFormPages />;
 }
