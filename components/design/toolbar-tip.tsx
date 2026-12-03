@@ -8,7 +8,10 @@
  * trick that would (a web app manifest with `display: standalone`, opening the site as a
  * Home-Screen app) silently breaks `window.print()` on iOS — the confirmed diagnosis of the
  * founder's own "print buttons dont do anything" report
- * (.planning/debug/phone-print-button-does-nothing.md). A manifest does exist now
+ * (.planning/debug/phone-print-button-does-nothing.md). That is still true of the browser's own
+ * print call, but the app no longer depends on it: since quick 261202-v6c every print — the order
+ * form, the template, the overview sheet and RAILS' full-sized rail — is a PDF handed to
+ * `components/template/print-pdf.ts`, which works in a Home Screen app too. A manifest does exist now
  * (app/manifest.ts, quick 261010-km7, there only so Android's Add to Home screen carries the
  * founder's circle logo), but it asks for display "browser", never standalone, so the diagnosis
  * stands and nothing about this tip changes. So this
@@ -29,10 +32,10 @@
  *   depending on the switch at all. The consequence is intended: on a touch device in the desktop
  *   layout — a phone held sideways, or a tablet — the tip now appears, and that is when the extra
  *   height is most wanted.
- * - iOS/iPadOS only — CSS, `supports-[-webkit-touch-callout:none]:`, the same iOS-only
- *   feature-detection guard `components/rails/view-full-sized-dialog.tsx` already ships, kept in
- *   the same variant order (coarse: first, then supports-[...]:) already proven to compile in
- *   this Tailwind v4 setup.
+ * - iOS/iPadOS only — CSS, `supports-[-webkit-touch-callout:none]:`, the iOS-only
+ *   feature-detection guard (the RAILS full-size dialog used the same one for its Home Screen
+ *   note until that note went in quick 261202-v6c), in the variant order (coarse: first, then
+ *   supports-[...]:) proven to compile in this Tailwind v4 setup.
  * - Not yet dismissed — React, `useSyncExternalStore` over `lib/models/toolbar-tip.ts`'s
  *   permanent localStorage key.
  *

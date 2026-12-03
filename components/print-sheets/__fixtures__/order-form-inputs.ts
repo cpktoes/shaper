@@ -95,6 +95,8 @@ export interface OrderFormInputOptions {
   bottomPicks?: BottomPicks;
   /** The stock board at another length and wide-point width, in inches (4'0" to 12'0"); it carries no blank, as a hand-set board does. */
   size?: { lengthIn: number; widthIn: number };
+  /** With `size`: every foil station set to this thickness, in inches (the thickest and thinnest boards the editor allows). */
+  foilThicknessIn?: number;
   boardName?: string;
   printRailInstructions?: boolean;
   /** The blank carries this custom rocker (the changes the Customize Rocker card writes), instead of its natural one. */
@@ -105,7 +107,17 @@ export interface OrderFormInputOptions {
 export function orderFormInput(options: OrderFormInputOptions = {}): OrderFormSheetInput {
   const preset = BOARD_PRESETS.find((p) => p.id === (options.preset ?? "shortboard"));
   if (!preset) throw new Error(`no preset ${options.preset}`);
-  const fields = presetDesignFields(preset);
+  const presetFields = presetDesignFields(preset);
+  const fields =
+    options.size && options.foilThicknessIn !== undefined
+      ? {
+          ...presetFields,
+          foil: (() => {
+            const t = inchesToMm(options.foilThicknessIn);
+            return { ...presetFields.foil, noseTip: t, nose12: t, center: t, tail12: t, tailTip: t };
+          })(),
+        }
+      : presetFields;
   const system = options.system ?? "imperial";
   const fins = options.finSetup ? { ...fields.fins, finSetup: options.finSetup } : fields.fins;
   const pickedBlank = options.blank === false || options.size ? null : fields.blank;

@@ -2,7 +2,9 @@
 
 /**
  * The "View Full Sized" dialog (RAIL-04, D-12–D-16): the VIEWER tab's rail cross-section drawn at
- * true, physical scale, so a shaper can hold a ruler or a scrap of foam against the screen. One
+ * true, physical scale, so a shaper can hold a ruler or a scrap of foam against the screen — and Print puts the same rail on
+ * paper at true size as a PDF (`components/print-sheets/rail-full-size-sheet.ts`, quick 261202-v6c, D-06), through the app's one
+ * print path, never the page's own print (a Home Screen web app silently ignores that). One
  * toolbar button opens it (`rail-band-editor.tsx`); Nose/Center/Tail tabs inside let a shaper flip
  * between rails without closing the dialog. It always offers all three tabs — a rail's band data
  * is computed even when its plot is hidden on VIEWER — opening on the first section whose sidebar
@@ -15,10 +17,12 @@
  * true size exceeds the dialog's available area, the plot's own container scrolls instead.
  */
 
-import { useCallback, useState, type CSSProperties } from "react";
+import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { TabbedPanel, type PanelTab } from "@/components/viewer/tabbed-panel";
+import { printRailFullSize } from "@/components/print-sheets/print-rail-full-size";
+import { openPrintTab } from "@/components/template/print-pdf";
 import { useUnits } from "@/components/units-provider";
 import { formatCalibrationMark } from "@/lib/geometry/measure-display";
 import type { RailBandsOutput, RailSectionKey } from "@/lib/geometry/rail-bands";
@@ -122,6 +126,28 @@ export function ViewFullSizedDialog({
 
   const [pxPerInch, measureRef] = useMeasuredPxPerInch();
 
+  // Print builds the open section's page as a PDF at true size and hands it to the app's one print path: a print window on a
+  // computer, a tab holding the PDF on an iPhone or iPad (Share, then Print), a download on Android. The tab is opened inside the
+  // tap itself, before anything is awaited — an iPhone blocks one opened later — and closed again if the PDF cannot be built.
+  const [preparing, setPreparing] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  async function print() {
+    const tab = openPrintTab();
+    setPreparing(true);
+    setFailed(null);
+    try {
+      await printRailFullSize(
+        { section: activeSection, output: bands[activeSection], sharedXAxisMin, system, finishedRail, ghostBands },
+        tab,
+      );
+    } catch (error) {
+      if (tab && !tab.closed) tab.close();
+      setFailed(error instanceof Error ? error.message : "The full-sized rail could not be printed. Please try again.");
+    } finally {
+      setPreparing(false);
+    }
+  }
+
   const output = bands[activeSection];
   const bounds = computeRailPlotBounds(output, sharedXAxisMin);
   // The plot's own viewBox width/height are expressed in SCALE units per real inch (chrome
@@ -149,90 +175,36 @@ export function ViewFullSizedDialog({
          * there and nothing on a phone moves. */
         className="max-w-[95vw] shell:w-auto shell:max-w-[95vw] max-h-[90dvh] overflow-y-auto border-surf-line-faint bg-surf-panel text-surf-ink"
       >
-        {/* A page shaped to fit the drawing without shrinking it (G-08-5). The true-size rail
-         * can run 8.69in wide for the default board — wider than portrait Letter or A4's
-         * printable width — and an over-wide page makes Chrome auto-shrink the WHOLE page
-         * (measured at 82%), which no print-dialog setting turns off. Landscape gives 10.37in
-         * on Letter and 11.06in on A4 at this 8mm margin, comfortably clear of 8.69in.
-         *
-         * `@page` cannot be scoped by a CSS selector, so it can't live in actual-size.css
-         * without making every rails-screen print landscape (breaking WR-01's closed-dialog
-         * no-op). Rendered here instead: Base UI mounts this popup only while the dialog is
-         * open, so this rule exists in the document exactly as long as the dialog does.
-         *
-         * Deliberately a plain, unadorned style element — no `href`, no stylesheet-precedence
-         * prop. Either one would make React 19 hoist this into the document head and leave it
-         * there after the dialog unmounts, silently turning every LATER rails print landscape
-         * too. An ordinary in-place element unmounts with the dialog, taking the rule with it.
-         *
-         * The second rule undoes the popup's on-screen centring for print. components/ui/dialog.tsx
-         * centres the popup with Tailwind's `-translate-x-1/2 -translate-y-1/2`, which Tailwind v4
-         * compiles to the CSS `translate` property, not `transform` — so actual-size.css's
-         * `transform: none` alone leaves the popup half its own width and height off the page
-         * (measured on the as-shipped print at x −417px / y −124px). The reset can't live in
-         * actual-size.css either: the CSS pipeline that compiles that stylesheet (Lightning CSS)
-         * folds `translate: none` into `transform: translate(0, 0)` — measured in both the dev and
-         * the production output — so the browser never sees a `translate` declaration and the
-         * offset stays. This string reaches the browser verbatim, untouched by that pipeline. */}
-        <style>
-          {[
-            "@page { size: landscape; margin: 8mm; }",
-            "@media print { [data-view-full-sized-dialog] { translate: none !important; } }",
-          ].join("\n")}
-        </style>
-
-        {/* Prints deliberately, unlike everything else in this header/footer/chrome group — the
-         * shaper asked for this on 2026-09-08: three printed rails on a bench are indistinguishable
-         * without a name, and this heading is the only place any printed output says which section
-         * it is. The DialogFooter below KEEPS its own data-print-hide (the print note and the Print
-         * button do not belong on paper) — do not "tidy" the two into agreeing with each other. */}
+        {/* The printed page carries this name too (the shaper asked for it on 2026-09-08: three printed rails on a
+         * bench are indistinguishable without a name) — `rail-full-size-sheet.ts` writes the same words. */}
         <DialogHeader>
           <DialogTitle className="text-surf-ink">
             {SECTION_TITLE[activeSection]} Rail
-            {/* The desktop/print "— Actual Size" suffix (D-13): on a phone the drawing below is
+            {/* The desktop "— Actual Size" suffix (D-13): on a phone the drawing below is
              * shrunk to fit, not true size, so saying "Actual Size" there would be a lie. Kept
-             * on the desktop screen and on paper exactly as Phase 8 built it. */}
-            <span className="max-shell:hidden print:inline"> — Actual Size</span>
+             * on the desktop screen exactly as Phase 8 built it; the printed page always says it. */}
+            <span className="max-shell:hidden"> — Actual Size</span>
           </DialogTitle>
         </DialogHeader>
 
         <TabbedPanel tabs={tabs} active={activeSection} onSelect={setActiveSection} panelClassName="gap-4">
-          {/* Removed on a phone screen, kept on the desktop screen and kept on paper (D-05's
-           * second exception, D-13): once the drawing below is no longer true size, both the
-           * caveat sentence and the check bar would mislead. Each piece below is gated
-           * individually with the literal `max-shell:hidden print:block` pair so a narrow print
-           * viewport can never accidentally inherit the phone hide; the row itself carries the
-           * matching `print:flex` so the two pieces still sit side by side on paper exactly as
-           * Phase 8 drew them. The check bar's own internal layout (svg above its caption,
-           * centred) is untouched — it sits inside a plain neutral wrapper that carries the
-           * print/phone gating instead of being gated directly, so a `print:block` here can never
-           * fight that div's own `flex flex-col` and turn it into unstacked inline content. */}
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-surf-line-faint pb-3 max-shell:hidden print:flex">
-            <p className="max-w-md text-sm text-surf-ink-muted max-shell:hidden print:block">
+          {/* Removed on a phone screen, kept on the desktop screen (D-05's second exception, D-13): once the
+           * drawing below is no longer true size, both the caveat sentence and the check bar would mislead.
+           * The printed page has its own copy of both (`rail-full-size-sheet.ts`), always at true size. */}
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-surf-line-faint pb-3 max-shell:hidden">
+            <p className="max-w-md text-sm text-surf-ink-muted max-shell:hidden">
               {"This assumes a standard screen at 100% zoom — check it against the bar below."}
             </p>
-            <div className="max-shell:hidden print:block">
+            <div className="max-shell:hidden">
               <div className="flex flex-none flex-col items-center gap-1">
-                {/* Drawn as SVG paint (a `<rect fill>`), not a painted-on background colour. A
-                 * background colour is dropped from the printed page by default in Chrome and
-                 * Safari — a shaper has to tick "Background graphics" / "Print backgrounds" for it
-                 * to survive, which is off by default and is the whole reason this bar printed as
-                 * caption-only-no-bar until the shaper reported it on 2026-09-08. A `fill` is
-                 * foreground ink, so it prints unconditionally. app/design/summary/order-form.css
-                 * takes the other route (`print-color-adjust: exact`) for its page shading; that
-                 * route is deliberately not used here, because a scale-check reference a shaper
-                 * measures with a ruler must not depend on a property a print pipeline may ignore. */}
+                {/* Drawn as SVG paint (a `<rect fill>`), not a painted-on background colour: the plain, foreground-ink way
+                 * to draw a bar a shaper measures with a ruler. */}
                 <svg
                   data-actual-size-box="check-bar"
                   ref={measureRef}
                   className="block h-1.5 text-surf-ink"
                   aria-hidden
-                  style={
-                    {
-                      width: `${checkBarWidthIn * pxPerInch}px`,
-                      "--vfs-w-in": checkBarWidthIn,
-                    } as CSSProperties
-                  }
+                  style={{ width: `${checkBarWidthIn * pxPerInch}px` }}
                 >
                   <rect x="0" y="0" width="100%" height="100%" rx="3" ry="3" fill="currentColor" />
                 </svg>
@@ -243,34 +215,22 @@ export function ViewFullSizedDialog({
 
           {/* Phone only (D-13): the drawing is not true size here — no ruler check applies, so
            * neither the check bar above nor the drawing below claim to be one. One line instead,
-           * naming what a shaper can still do: print it. Whole in every context, the iPhone
-           * Home-Screen app included (the founder, 2026-10-17 — printing works there; the one
-           * softened note in the footer is where that context is mentioned). No width variant
-           * needed here — the <p> itself is already phone-only. */}
-          <p className="hidden text-sm text-surf-ink-muted max-shell:block print:hidden">
+           * naming what a shaper can still do: print it — the PDF is true size, in the iPhone Home-Screen
+           * app too. No width variant needed here — the <p> itself is already phone-only. */}
+          <p className="hidden text-sm text-surf-ink-muted max-shell:block">
             Shown smaller than actual size — tap Print for the full-sized rail.
           </p>
 
           <div className="flex min-h-0 flex-1 flex-col items-center gap-3 overflow-auto py-3">
-            {/* True size on a desktop screen and on paper (D-13's kept case): explicit CSS pixels
-             * from the measured px-per-inch, unchanged from Phase 8 — actual-size.css's own
-             * !important rules on this box already take over entirely on paper, so nothing here
-             * needs a print variant. On a phone screen the same box is shrunk to
-             * fit the dialog's own width instead — a true-size view there would misrepresent a
-             * size no shaper is measuring against — via `max-shell:` overrides on this wrapper
-             * alone; the plot inside still renders through the same RailSectionPlot, fitted to
-             * whichever width this wrapper resolves to. */}
+            {/* True size on a desktop screen (D-13's kept case): explicit CSS pixels from the measured px-per-inch,
+             * unchanged from Phase 8. On a phone screen the same box is shrunk to fit the dialog's own width instead
+             * — a true-size view there would misrepresent a size no shaper is measuring against — via `max-shell:`
+             * overrides on this wrapper alone; the plot inside still renders through the same RailSectionPlot,
+             * fitted to whichever width this wrapper resolves to. */}
             <div
               data-actual-size-box="plot"
               className="max-shell:!h-auto max-shell:!w-full"
-              style={
-                {
-                  width: `${plotWidthIn * pxPerInch}px`,
-                  height: `${plotHeightIn * pxPerInch}px`,
-                  "--vfs-w-in": plotWidthIn,
-                  "--vfs-h-in": plotHeightIn,
-                } as CSSProperties
-              }
+              style={{ width: `${plotWidthIn * pxPerInch}px`, height: `${plotHeightIn * pxPerInch}px` }}
             >
               <RailSectionPlot
                 sectionKey={activeSection}
@@ -295,41 +255,27 @@ export function ViewFullSizedDialog({
           </div>
         </TabbedPanel>
 
-        <DialogFooter data-print-hide className="sm:justify-between">
-          {/* The two notes sit together in one column, Fit-to-page first, then the Print button. The
-           * footer is column-reverse under 640 dots, so on a phone the button draws on top and the
-           * Home-Screen note is the last line, under the others; side by side above that, and on a
-           * computer the Home-Screen note never draws, so the footer looks as it always did. */}
+        <DialogFooter className="sm:justify-between">
+          {/* The Fit-to-page note comes first, then the Print button. The footer is column-reverse under 640 dots, so on a phone
+           * the button draws on top and the note under it. The note still applies: the PDF is true size only if it is printed at
+           * 100% / Actual Size. A failed print says so in one short line under it. */}
           <div className="flex flex-col gap-2">
             <p className="text-sm text-surf-ink-muted">
               {"In your print dialog, turn off 'Fit to page' — scaling to fit would break the true size."}
             </p>
-            {/* iOS opens a site added to the Home Screen as its own standalone web app (iOS 26 does
-             * this by default), and inside one the browser's own print call was a documented,
-             * silent no-op — the tap landed, the call fired, and nothing came back
-             * (.planning/debug/phone-print-button-does-nothing.md). That is why the Print button
-             * and the notes about it used to be hidden there. The founder has since found that
-             * printing works from his phone (2026-10-17), so nothing is hidden in that context any
-             * more: the button, the Fit-to-page note and the phone line all show, exactly as in
-             * Safari. This one note only warns that printing MAY not be available there, and
-             * points at Safari. It keeps its two guards, because it is the only thing in the
-             * dialog that is about that context: `-webkit-touch-callout` is implemented only by
-             * iOS/iPadOS WebKit — never by desktop Safari, Chromium or Firefox — so
-             * `@supports (-webkit-touch-callout: none)` is the standard CSS-only way to ask "is
-             * this iOS Safari/WebKit" without reading the UA string, and it combines with
-             * `display-mode: standalone` (a Home-Screen launch; desktop Chrome/Edge's "open as
-             * window" install and an Android launch report it too, and must not see a warning
-             * about iOS) and the shell width (a phone). */}
-            <p className="hidden text-sm text-surf-ink-muted max-shell:supports-[-webkit-touch-callout:none]:[@media(display-mode:standalone)]:block">
-              {"Printing may not be available from the Home-Screen app — open this page in Safari to print the full-sized rail."}
-            </p>
+            {failed && (
+              <p role="alert" className="text-sm text-surf-ink-muted">
+                {failed}
+              </p>
+            )}
           </div>
           <Button
             type="button"
-            onClick={() => window.print()}
+            disabled={preparing}
+            onClick={print}
             className="border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85"
           >
-            Print
+            {preparing ? "Preparing…" : "Print"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -77,6 +77,8 @@ export const ORDER_FORM_LAYOUT = {
     placeholder: "#9aa0aa",
     /** The ink the rail plot's first band (the accent hue) prints in: the Daylight accent ink. */
     accentInk: "#48605c",
+    /** The board's own colour, which the full-sized rail's finished shape is filled with: the Daylight board fill. */
+    boardFill: "#d9f2ed",
     /** The rail plot's grid (12% of the muted ink on white), its reference and apex lines (30%) and its stringer (36%), as solid colours. */
     plotGrid: "#ebecee",
     plotReference: "#ccd0d4",
@@ -477,6 +479,8 @@ export const ORDER_FORM_LAYOUT = {
       hairMm: DOT_MM,
       /** A band's line is two dots wide. */
       bandMm: 2 * DOT_MM,
+      /** The finished rail's ink line (the full-sized rail's Finished Rail switch) is three dots wide. */
+      finishedMm: 3 * DOT_MM,
       /** The dot on a mark, as a radius in the plot's own view-box units. */
       dotRadiusUnits: 2.75,
       /** The dashes, in dots: the two reference lines, the apex line, and the stringer's long-short pattern. */
@@ -505,6 +509,51 @@ export const ORDER_FORM_LAYOUT = {
         tickStrokeUnits: 1.1,
         baselineBelowMiddleEm: 0.27,
       },
+    },
+  },
+
+  /**
+   * RAILS' View Full Sized printout: one landscape page holding one section's rail at true size (one inch of the board is one inch
+   * on the paper). The page is as wide as the shorter of Letter's and A4's long sides and as tall as the shorter of their short
+   * sides, so it prints at 100% on either paper; the printed rail is never shrunk to fit, so whatever does not fit is a fault to
+   * report, never to scale away. The figures are what the dialog prints today (its heading, the line with the scale check, the plot,
+   * the key under it), each written as the screen dots today's browser lays them out in.
+   */
+  railFullSize: {
+    /** The paper turned sideways: the shorter long side across, the shorter short side down. */
+    paper: { widthMm: PAPER_HEIGHT_MM, heightMm: PAPER_WIDTH_MM },
+    /** Blank paper left round the content on all four sides (today's 8 mm print margin). */
+    marginMm: MARGIN_MM,
+    /** The heading (`Nose Rail — Actual Size`): its type size and weight, and its line's height as a multiple of the type (a line as tall as the type). */
+    heading: { sizePt: 12, weight: 500, lineHeight: 1 },
+    /** The air between the heading and the line with the scale check under it. */
+    headingGapMm: 16 * DOT_MM,
+    /** The sentence at the left of that line: its type size, its line height as a multiple of the type, and the widest it runs before it wraps (448 dots). */
+    caveat: { sizePt: 10.5, lineHeight: 20 / 14, maxWidthMm: 448 * DOT_MM },
+    /**
+     * The check bar at the right of that line: an ink bar exactly two inches long (its length is `inchesToMm(2)`, never a figure
+     * here), this tall, with its ends rounded this much, and its caption under it: the air between, the caption's type size and its line.
+     */
+    checkBar: { heightMm: 6 * DOT_MM, radiusMm: 3 * DOT_MM, captionGapMm: 4 * DOT_MM, captionPt: 9, captionLineHeight: 16 / 12 },
+    /** Under that line: the air before the faint rule that closes it, and the rule's weight (a dot). */
+    rowPadBottomMm: 12 * DOT_MM,
+    rowRuleMm: DOT_MM,
+    /** The air between that rule and the plot (the panel's gap and the plot's own padding), and between the plot and its key. */
+    plotGapAboveMm: 28 * DOT_MM,
+    keyGapAboveMm: 12 * DOT_MM,
+    /**
+     * The key under the plot: names in this type size on this line height (a multiple of the type), each with its swatch — a round dot,
+     * or for the finished rail a short heavy line — then the air between a swatch and its name, between one entry and the next
+     * along a line, and between lines.
+     */
+    key: {
+      sizePt: 7.5,
+      lineHeight: 1.5,
+      dotMm: 9 * DOT_MM,
+      lineSwatchMm: { w: 14 * DOT_MM, h: 3 * DOT_MM },
+      swatchGapMm: 6 * DOT_MM,
+      entryGapMm: 24 * DOT_MM,
+      lineGapMm: 8 * DOT_MM,
     },
   },
 

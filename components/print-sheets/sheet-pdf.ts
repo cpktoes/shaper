@@ -165,7 +165,13 @@ function drawPage(pdf: jsPDF, page: SheetPage, images: SheetImageFiles): void {
 export function renderSheetDoc(doc: SheetDoc, fonts: SheetFontFiles, images: SheetImageFiles = {}): jsPDF {
   const first = doc.pages[0];
   if (!first) throw new Error("There is nothing to print.");
-  const pdf = new jsPDF({ unit: "mm", format: [first.widthMm, first.heightMm], orientation: "portrait", compress: true });
+  // A sideways page (the full-sized rail) must say so up front: jsPDF turns a wide page back upright when told "portrait".
+  const pdf = new jsPDF({
+    unit: "mm",
+    format: [first.widthMm, first.heightMm],
+    orientation: first.widthMm > first.heightMm ? "landscape" : "portrait",
+    compress: true,
+  });
   for (const weight of SHEET_FONT_WEIGHTS) {
     const { file, name } = FAMILY[weight];
     pdf.addFileToVFS(file, fonts[weight]);

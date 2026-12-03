@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -13,12 +13,15 @@ import { describe, expect, it } from "vitest";
  * `formatCalibrationMark` rather than a hand-typed string (RESEARCH.md Pitfall 6), and D-13/D-16
  * hold only if the dialog never invents its own conversion factor, never reads the browser's own
  * device pixel ratio, and never asks a shaper to calibrate anything.
+ *
+ * Since quick 261202-v6c plan 09 (D-06) the dialog's Print builds a PDF of the section at true size and prints it through the
+ * app's one print path; it never calls the page's own print (which a Home Screen web app ignores), so there is no print-only
+ * styling left in the dialog or the route, and no Home Screen note.
  */
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const DIALOG_PATH = "components/rails/view-full-sized-dialog.tsx";
-const ACTUAL_SIZE_CSS_PATH = "app/design/rails/actual-size.css";
-const SIGN_IN_BANNER_PATH = "components/auth/sign-in-banner.tsx";
+const RAILS_PAGE_PATH = "app/design/rails/page.tsx";
 
 /** Strips `//` line comments and `/* *\/` block comments — the same helper
  * `lib/units-isolation.test.ts` already copies from `lib/theme.test.ts`. */
@@ -109,11 +112,11 @@ describe("view-full-sized-dialog.tsx (RAIL-04, D-12–D-16)", () => {
     );
   });
 
-  it("derives the check bar's printed width from CHECK_BAR_MM with no viewBox to insert a scale factor", () => {
+  it("derives the check bar's width from CHECK_BAR_MM with no viewBox to insert a scale factor", () => {
     const source = readStripped(DIALOG_PATH);
     const slice = checkBarSvgSlice(source);
     expect(slice, "check-bar svg carries a viewBox — this would insert a scale factor").not.toMatch(/viewBox/);
-    expect(slice, "check-bar block does not carry --vfs-w-in").toContain("--vfs-w-in");
+    expect(slice, "check-bar block does not size itself from checkBarWidthIn").toContain("checkBarWidthIn * pxPerInch");
     expect(source, "CHECK_BAR_MM is not derived with inchesToMm(2)").toMatch(/CHECK_BAR_MM[\s\S]{0,40}inchesToMm\(2\)/);
     expect(source, "checkBarWidthIn is not derived with mmToInches(CHECK_BAR_MM)").toMatch(
       /checkBarWidthIn[\s\S]{0,40}mmToInches\(CHECK_BAR_MM\)/,
@@ -150,177 +153,71 @@ describe("view-full-sized-dialog.tsx (RAIL-04, D-12–D-16)", () => {
     expect(source, "no longer creates the probe element").toContain("document.createElement(");
   });
 
-  it("hides the rails screen from print only while the dialog is open (WR-01)", () => {
-    const css = readStripped(ACTUAL_SIZE_CSS_PATH);
-    expect(css, "does not scope [data-print-hide] to the dialog being present").toContain(
-      'body:has([data-view-full-sized-dialog]) [data-print-hide]',
-    );
-    const printHideLines = css.split("\n").filter((line) => line.includes("[data-print-hide]"));
-    expect(printHideLines.length, "no line names [data-print-hide]").toBeGreaterThanOrEqual(1);
-    for (const line of printHideLines) {
-      expect(line, `[data-print-hide] rule is not guarded on the dialog being open: "${line.trim()}"`).toContain(
-        ":has([data-view-full-sized-dialog])",
-      );
-    }
-  });
-
-  it("prints the rail's name — the DialogHeader carrying the title is not print-hidden (the shaper's 2026-09-08 print report)", () => {
+  it("keeps the rail's name in the heading, composed once, with `— Actual Size` once", () => {
     const source = readStripped(DIALOG_PATH);
     const headerIndex = source.indexOf("<DialogHeader");
-    // "{SECTION_TITLE[activeSection]} Rail" rather than the old "Rail — Actual Size": on a phone
-    // (09-04, D-13) the " — Actual Size" suffix moves into its own print-only span right after
-    // this text, so the two are no longer one contiguous string — this locator still finds the
-    // one place the rail's own name is composed, unaffected by that phone-only split.
     const titleIndex = source.indexOf("{SECTION_TITLE[activeSection]} Rail");
     expect(headerIndex, "no <DialogHeader carrying the title found").toBeGreaterThanOrEqual(0);
     expect(titleIndex, "no title text found").toBeGreaterThan(headerIndex);
-    const headerToTitle = source.slice(headerIndex, titleIndex);
-    // Same attribute name the WR-01 case above asserts about the stylesheet: the stylesheet
-    // still hides chrome, and this header is no longer chrome.
-    expect(headerToTitle, "the title's own DialogHeader is still print-hidden").not.toContain("data-print-hide");
-  });
-
-  it("still hides the footer's print note and Print button from paper (companion to the header no longer being hidden)", () => {
-    const source = readStripped(DIALOG_PATH);
-    const footerIndex = source.indexOf("<DialogFooter");
-    expect(footerIndex, "no <DialogFooter found").toBeGreaterThanOrEqual(0);
-    const footerLine = source.slice(footerIndex, source.indexOf(">", footerIndex) + 1);
-    expect(footerLine, "DialogFooter no longer carries data-print-hide").toContain("data-print-hide");
-  });
-
-  it("composes the printed title from SECTION_TITLE[activeSection], appearing exactly once in the source", () => {
-    const source = readStripped(DIALOG_PATH);
-    expect(source, "does not interpolate SECTION_TITLE[activeSection] into the title").toContain(
-      "{SECTION_TITLE[activeSection]} Rail",
-    );
     const titleOccurrences = source.split("{SECTION_TITLE[activeSection]} Rail").length - 1;
     expect(titleOccurrences, "'{SECTION_TITLE[activeSection]} Rail' appears more than once — risk of drift").toBe(1);
-    // 09-04/D-13: " — Actual Size" is no longer part of the same contiguous string — it moves into
-    // its own span right after the title text, hidden on a phone screen and print-only there, so
-    // this suffix is checked for the same no-duplication property on its own.
+    // On a phone the drawing is shrunk to fit, so the suffix is hidden there; it is written once, in its own span.
     expect(source, "does not carry the — Actual Size suffix").toContain("— Actual Size");
-    const suffixOccurrences = source.split("— Actual Size").length - 1;
-    expect(suffixOccurrences, "the '— Actual Size' suffix appears more than once — risk of drift").toBe(1);
+    expect(source.split("— Actual Size").length - 1, "the '— Actual Size' suffix appears more than once — risk of drift").toBe(1);
   });
 
-  it("resets the CSS translate property for print from its own verbatim style element, not the stylesheet (G-08-5)", () => {
-    // Tailwind v4 compiles the dialog's centring classes to `translate`, not `transform` — a
-    // future edit that keeps only `transform: none` silently reintroduces the off-page offset.
-    // And the reset cannot live in actual-size.css: the CSS pipeline that compiles it (Lightning
-    // CSS) folds `translate: none` into `transform: translate(0, 0)`, so the browser never sees
-    // it — measured on both the dev and the production stylesheet. Only a raw style element
-    // rendered by the component reaches the browser untouched.
+  it("prints a PDF through the app's one print path: the tab is opened inside the tap, then the page is built and printed (D-06)", () => {
     const source = readStripped(DIALOG_PATH);
-    const printReset =
-      /@media print\s*\{\s*\[data-view-full-sized-dialog\]\s*\{\s*translate:\s*none\s*!important;?\s*\}\s*\}/;
-    expect(source, "does not carry the print-scoped translate reset in its own style element").toMatch(
-      printReset,
+    expect(source, "does not import the full-size print function").toMatch(
+      /from\s+["']@\/components\/print-sheets\/print-rail-full-size["']/,
     );
-    const css = readStripped(ACTUAL_SIZE_CSS_PATH);
-    expect(css, "declares `translate` in actual-size.css, where the CSS pipeline folds it away").not.toMatch(
-      /^\s*translate\s*:/m,
-    );
+    expect(source, "does not import openPrintTab").toMatch(/openPrintTab/);
+    const openAt = source.indexOf("openPrintTab()");
+    const printAt = source.indexOf("printRailFullSize(");
+    expect(openAt, "never opens the print tab").toBeGreaterThanOrEqual(0);
+    expect(printAt, "never builds the full-size page").toBeGreaterThanOrEqual(0);
+    expect(openAt, "the tab must be opened inside the tap, before the PDF is built").toBeLessThan(printAt);
+    // The busy label, the failure line, and the tab closed again on a failure.
+    expect(source).toContain("Preparing…");
+    expect(source, "no failure line").toMatch(/role="alert"/);
+    expect(source, "a failed print leaves its tab open").toMatch(/tab\.close\(\)/);
+    // The Print button runs that function, never the page's own print.
+    expect(source).toMatch(/onClick=\{print\}/);
+    expect(source, "calls the page's own print").not.toMatch(/(?:\.|\?\.)print\s*\(/);
   });
 
-  it("names an @page rule asking for landscape, so the true-size rail prints unshrunk (G-08-5)", () => {
+  it("draws the section at the open section's own page: the open section, the VIEWER's axis and both switches go to the print", () => {
     const source = readStripped(DIALOG_PATH);
-    expect(source, "does not declare an @page rule").toMatch(/@page/);
-    expect(source, "does not ask for a landscape page").toMatch(/landscape/);
+    const call = source.slice(source.indexOf("printRailFullSize("), source.indexOf("tab,\n", source.indexOf("printRailFullSize(")));
+    for (const field of ["section: activeSection", "bands[activeSection]", "sharedXAxisMin", "system", "finishedRail", "ghostBands"]) {
+      expect(call, `the print does not pass ${field}`).toContain(field);
+    }
   });
 
-  it("declares no @page rule of its own, so the landscape page can never leak to a plain rails print (WR-01)", () => {
-    const css = readStripped(ACTUAL_SIZE_CSS_PATH);
-    expect(css, "declares an @page rule in the route-wide stylesheet — this would leak landscape to every rails print").not.toMatch(
-      /@page/,
-    );
-  });
-
-  it("the sign-in banner carries data-print-hide, so a signed-out print carries no account nudge (G-08-5, D-15)", () => {
-    const source = readStripped(SIGN_IN_BANNER_PATH);
-    expect(source, "does not carry data-print-hide on the banner").toMatch(/data-print-hide/);
-  });
-
-  it("carries the exact softened Home-Screen note sentence (G-09-6, softened by the founder 2026-10-17)", () => {
+  it("carries no print-only styling any more: no @page, no @media print, no print: variant, no style element, no data-print-hide", () => {
     const source = readStripped(DIALOG_PATH);
-    expect(source).toContain(
-      "Printing may not be available from the Home-Screen app — open this page in Safari to print the full-sized rail.",
-    );
-    expect(source, "the old, flatly-worded sentence is back").not.toContain("Printing isn't available");
+    expect(source, "declares an @page rule").not.toMatch(/@page/);
+    expect(source, "declares an @media print rule").not.toMatch(/@media print/);
+    expect(source, "carries a print: variant").not.toMatch(/\bprint:/);
+    expect(source, "renders an in-place style element").not.toMatch(/<style[\s>]/);
+    expect(source, "still marks chrome print-hidden").not.toContain("data-print-hide");
+    expect(source, "still hands the print CSS its inch variables").not.toContain("--vfs-");
+  });
+
+  it("the route no longer carries a print stylesheet", () => {
+    expect(existsSync(join(REPO_ROOT, "app/design/rails/actual-size.css")), "actual-size.css is back").toBe(false);
+    expect(readStripped(RAILS_PAGE_PATH), "the rails page still imports a print stylesheet").not.toMatch(/\.css/);
+  });
+
+  it("carries no Home-Screen note: printing works there now, because it is a PDF (D-06)", () => {
+    const source = readStripped(DIALOG_PATH);
+    expect(source).not.toContain("Printing may not be available");
+    expect(source, "still gates something on the Home-Screen app").not.toContain("display-mode:standalone");
+    expect(source, "still gates something on iOS").not.toContain("-webkit-touch-callout");
   });
 
   it("carries the phone line as one plain sentence, in full (the founder, 2026-10-17)", () => {
     const source = readStripped(DIALOG_PATH);
     expect(source).toContain("Shown smaller than actual size — tap Print for the full-sized rail.");
-  });
-
-  it("detects the Home-Screen launch context in CSS only, never in JavaScript (G-09-6)", () => {
-    const source = readStripped(DIALOG_PATH);
-    expect(source, "gates the Print button and its note on display-mode:standalone").toMatch(
-      /display-mode:standalone/,
-    );
-    // Built from parts so this assertion's own text can never match itself.
-    const standaloneNeedle = ["navigator", ".standalone"].join("");
-    expect(source, `reads ${standaloneNeedle} in JavaScript`).not.toContain(standaloneNeedle);
-    const matchMediaNeedle = ["match", "Media"].join("");
-    expect(source, `calls ${matchMediaNeedle} in JavaScript`).not.toContain(matchMediaNeedle);
-    const displayModeNeedle = ["display", "Mode"].join("");
-    expect(source, `reads a JavaScript ${displayModeNeedle} property`).not.toContain(displayModeNeedle);
-  });
-
-  it("gates the standalone swap on max-shell (width) before the iOS supports guard (gap-closure CR-01)", () => {
-    const source = readStripped(DIALOG_PATH);
-    expect(
-      source,
-      "no line pairs max-shell: with the iOS supports guard ahead of the display-mode media query",
-    ).toMatch(/max-shell:supports-\[-webkit-touch-callout:none\]:\[@media\(display-mode:standalone\)\]:/);
-  });
-
-  it("the one display-mode:standalone condition left is the note's own, and it carries the -webkit-touch-callout iOS guard (gap-closure CR-01)", () => {
-    // -webkit-touch-callout is implemented only by iOS/iPadOS WebKit — never by desktop Safari,
-    // Chromium or Firefox — so `supports-[-webkit-touch-callout:none]:` is the CSS-only signal
-    // that keeps the Home-Screen note scoped to the one platform that had the defect
-    // (.planning/debug/phone-print-button-does-nothing.md). A standalone condition missing this
-    // guard would show the warning on a desktop Chrome/Edge "installed app" window or an Android
-    // Home-Screen launch, both of which also report display-mode:standalone and print fine — so
-    // this asserts every occurrence carries the guard. Since quick 261017-vdh (the founder found
-    // printing works from his phone) nothing is hidden in that context any more, so the note is
-    // the only occurrence: the Print button, the Fit-to-page note and the phone line show everywhere.
-    const source = readStripped(DIALOG_PATH);
-    const standaloneOccurrences = source.match(/\[@media\(display-mode:standalone\)\]:/g) ?? [];
-    const guardedOccurrences =
-      source.match(/supports-\[-webkit-touch-callout:none\]:\[@media\(display-mode:standalone\)\]:/g) ?? [];
-    expect(standaloneOccurrences.length, "expected exactly the Home-Screen note's own occurrence").toBe(1);
-    expect(
-      guardedOccurrences.length,
-      `only ${guardedOccurrences.length} of ${standaloneOccurrences.length} display-mode:standalone occurrences carry the -webkit-touch-callout guard`,
-    ).toBe(standaloneOccurrences.length);
-  });
-
-  it("hides nothing in the Home-Screen app: the Print button, the Fit-to-page note and the phone line carry no display-mode:standalone", () => {
-    const source = readStripped(DIALOG_PATH);
-    // The Print button's whole opening tag, from `<Button` to the `>` that ends it (the onClick
-    // arrow's `=>` is skipped).
-    const buttonStart = source.indexOf("onClick={() => window.print()}");
-    expect(buttonStart, "no Print button found").toBeGreaterThanOrEqual(0);
-    const buttonTagStart = source.lastIndexOf("<Button", buttonStart);
-    const buttonTagEnd = source.indexOf(">\n", buttonStart);
-    expect(source.slice(buttonTagStart, buttonTagEnd), "the Print button is gated on the Home-Screen app").not.toContain(
-      "display-mode:standalone",
-    );
-    // The Fit-to-page note's <p>.
-    const fitStart = source.indexOf("turn off 'Fit to page'");
-    expect(fitStart, "no Fit-to-page note found").toBeGreaterThanOrEqual(0);
-    const fitTagStart = source.lastIndexOf("<p", fitStart);
-    expect(source.slice(fitTagStart, fitStart), "the Fit-to-page note is gated on the Home-Screen app").not.toContain(
-      "display-mode:standalone",
-    );
-    // The phone line and the text just before it (its <p> and any span in it).
-    const phoneStart = source.indexOf("Shown smaller than actual size");
-    expect(phoneStart, "no phone line found").toBeGreaterThanOrEqual(0);
-    const phoneTagStart = source.lastIndexOf("<p", phoneStart);
-    const phoneEnd = source.indexOf("</p>", phoneStart);
-    expect(source.slice(phoneTagStart, phoneEnd), "the phone line is gated on the Home-Screen app").not.toContain(
-      "display-mode:standalone",
-    );
   });
 });

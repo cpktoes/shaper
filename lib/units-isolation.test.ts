@@ -138,8 +138,16 @@ const PRINT_SURFACE_OUT_OF_SCOPE_FILES: { file: string; reason: string }[] = [
   {
     file: "components/print-sheets/drawings/rail-section.ts",
     reason:
-      "Places a rail plot in its box through the viewer's own inch-domain projection (mmToInches, as the RAILS viewer does); " +
+      "Places a rail plot in its box through the viewer's own inch-domain projection (mmToInches, as the RAILS viewer does), " +
+      "or at true scale (one inch of board to inchesToMm(1) on the paper, never a raw factor); " +
       "every axis number is the one rail-plot-frame.ts chose through the boundary.",
+  },
+  {
+    file: "components/print-sheets/rail-full-size-sheet.ts",
+    reason:
+      "RAILS' full-sized rail page: a plot unit is inchesToMm(1 / SCALE) millimetres and the check bar is inchesToMm(2) long " +
+      "(through inchesToMm, never a raw factor — a ruler on the paper must read the board's own inches); its caption is " +
+      "worded by formatCalibrationMark, through the display boundary.",
   },
   {
     file: "components/print-sheets/drawings/rocker-strip.ts",
