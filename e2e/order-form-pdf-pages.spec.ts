@@ -257,3 +257,60 @@ test.describe("page 2 holds what today's page 2 holds", () => {
     }
   }
 });
+
+/**
+ * The new page 1 says what today's page 1 says (quick 261202-v6c, plan 03): the dimensions row's seven captions and values and
+ * the three rail plots' axis numbers, read from today's SUMMARY at the computer's print size (print media, `beforeprint`, as the
+ * measuring tool does) and from the preview page, then compared. This check lives only while today's sheets do (plan 07 retires
+ * it with them).
+ */
+const PAGE_1_BOARDS: { name: string; systems: UnitsSystem[] }[] = [
+  // The stock Shortboard carries a signed offset (-1").
+  { name: "shortboard-flat", systems: ["imperial", "metric"] },
+  // A 12'0" x 31" board: its Imperial length is long enough to step its type down twice.
+  { name: "bottom-split-12ft", systems: ["imperial", "metric"] },
+];
+
+test.describe("page 1 holds what today's page 1 holds", () => {
+  for (const { name, systems } of PAGE_1_BOARDS) {
+    for (const system of systems) {
+      test(`${name} (${system}): the dimensions row and the rail plots' numbers are today's`, async ({ page, browser }, testInfo) => {
+        test.skip(testInfo.project.name !== "desktop", "reads two layouts of the same board; one engine is enough");
+        const entry = toolBoards().find((b) => b.name === name);
+        if (!entry) throw new Error(`no board ${name}`);
+
+        await openSummaryForPrint(page, entry, system);
+        // At the computer's print size, as a real print settles it: the rail plots' numbers thin themselves against it.
+        await page.emulateMedia({ media: "print" });
+        await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+        await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+        await page.waitForTimeout(400);
+        const today = await page.evaluate(() => {
+          const text = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
+          const row = document.querySelector(".order-form-band-dims");
+          if (!row) throw new Error("no dimensions row on today's page 1");
+          const cells = [...row.children];
+          const sheet = document.querySelector("[data-order-form-sheet]");
+          const plots = [...(sheet?.querySelectorAll("svg[data-rail-section-plot]") ?? [])];
+          return {
+            captions: cells.map((c) => text(c.children[0]).toUpperCase()),
+            values: cells.map((c) => text(c.children[1])),
+            // The Rail Sections svgs' text, in drawing order, plot after plot.
+            plotKeys: plots.map((p) => p.getAttribute("data-rail-section-plot")),
+            plotLabels: plots.flatMap((p) => [...p.querySelectorAll("text")].map((tx) => text(tx))),
+          };
+        });
+        expect(today.values.length).toBe(7);
+        expect(today.plotKeys).toEqual(["nose", "center", "tail"]);
+        expect(today.plotLabels.length).toBeGreaterThan(10);
+
+        const fresh = await openPreview(browser, entry, system);
+        expect(await newPartTexts(fresh, "dims-caption")).toEqual(today.captions);
+        expect(await newPartTexts(fresh, "dims-value")).toEqual(today.values);
+        expect(await newPartTexts(fresh, "rail-plot-title")).toEqual(["NOSE", "CENTER", "TAIL"]);
+        expect(await newPartTexts(fresh, "rail-plot-label")).toEqual(today.plotLabels);
+        await fresh.context().close();
+      });
+    }
+  }
+});
