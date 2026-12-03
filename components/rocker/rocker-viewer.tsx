@@ -109,8 +109,8 @@ import { ZoomGrid } from "@/components/viewer/zoom-grid";
 import { thinningMarksSentence } from "@/lib/geometry/blank-reasons";
 import { blankDisplayName, rockerSpecOf } from "@/lib/geometry/custom-rocker";
 import type { BlankSideView, BoardSideProfile } from "@/lib/geometry/board-profile";
-import { FOIL_THICKNESS_RANGE_IN, type FoilStationKey } from "@/lib/geometry/foil";
-import { formatDim, formatMark, stationLabel } from "@/lib/geometry/measure-display";
+import { FOIL_THICKNESS_RANGE_IN } from "@/lib/geometry/foil";
+import { formatDim, formatMark } from "@/lib/geometry/measure-display";
 import { ROCKER_LIFT_RANGE_IN } from "@/lib/geometry/rocker";
 import { inchesToMm, mm, type Mm, mmToInches } from "@/lib/geometry/units";
 import {
@@ -121,6 +121,8 @@ import {
   COMPACT_LEADER_WIDTH,
   COMPACT_TICK_SIZE,
   COMPACT_VALUE_SIZE,
+  closedProfilePath,
+  compactMaxDeckIn,
   compactRailReadingXs,
   compactValueWidth,
   KNOT_DOT_PX,
@@ -131,12 +133,11 @@ import {
   type RockerCardType,
   type RockerCompactRow,
   type RockerViewLayoutInput,
+  rockerStationReadings,
   rockerViewLayout,
+  sampleBoardProfile,
 } from "./rocker-view-frame";
 
-/** Board sampling density — enough to read as smooth at this frame's scale, well past the five
- * stations the profile's curves are built through. A drawing parameter only (R15). */
-const SAMPLES = 60;
 /** Blank silhouette sampling density, along the blank's own length — denser than the board's
  * because the blank is longer and its catalogue curve carries more stations. A drawing parameter
  * only (R15): raising it never changes how the blank's curves are interpolated. */
@@ -486,20 +487,6 @@ function CompactReading({
   );
 }
 
-/** A closed silhouette path: the bottom curve in the order given, then the deck curve back the
- * other way, then an implicit closing edge — the deck-over-bottom construction (D-01). */
-function closedProfilePath(bottom: { x: number; y: number }[], deck: { x: number; y: number }[]): string {
-  return [
-    `M ${bottom[0].x.toFixed(2)} ${bottom[0].y.toFixed(2)}`,
-    ...bottom.slice(1).map((p) => `L ${p.x.toFixed(2)} ${p.y.toFixed(2)}`),
-    ...deck
-      .slice()
-      .reverse()
-      .map((p) => `L ${p.x.toFixed(2)} ${p.y.toFixed(2)}`),
-    "Z",
-  ].join(" ");
-}
-
 export function RockerViewer({
   profile,
   blank,
@@ -519,15 +506,7 @@ export function RockerViewer({
   // the deck envelope (`"compact"` mode's own `maxDeckIn`) can be derived BEFORE the layout, and
   // therefore the scale, is built. The deck is the profile's own `deckAt` — rocker plus thickness,
   // never a third curve (R10).
-  const samples: { stationIn: number; rockerLiftIn: number; deckIn: number }[] = [];
-  for (let i = 0; i <= SAMPLES; i++) {
-    const station = mm((length * i) / SAMPLES);
-    samples.push({
-      stationIn: mmToInches(station),
-      rockerLiftIn: mmToInches(profile.rockerAt(station)),
-      deckIn: mmToInches(profile.deckAt(station)),
-    });
-  }
+  const samples = sampleBoardProfile(profile);
 
   // The blank's own side silhouette (D-15), sampled along the blank from its tail tip to its nose
   // tip in the board's own coordinates — so it may run past either end of the board. Its bottom is
@@ -564,10 +543,7 @@ export function RockerViewer({
   // back to the worst-case constant on a corrupt/non-finite envelope (threat T-VUS-01), mirroring
   // `rocker-view-frame.ts`'s own `resolveEffectiveLengthIn` fallback.
   let maxDeckIn = worstCaseDeckIn;
-  if (callouts === "compact") {
-    const deckEnvelopeIn = Math.max(...samples.map((s) => s.deckIn));
-    maxDeckIn = Number.isFinite(deckEnvelopeIn) && deckEnvelopeIn > 0 ? deckEnvelopeIn : worstCaseDeckIn;
-  }
+  if (callouts === "compact") maxDeckIn = compactMaxDeckIn(samples);
 
   // Frame pass: the same pure layout function, evaluated first only to read the frame dimensions
   // `useSvgFitScale` measures against. Safe to read before the card scale is even known because
@@ -656,29 +632,7 @@ export function RockerViewer({
    * the shaper sets) or a plain reading (one computed for them) per UI-SPEC section 9, and depend
    * on whether the board sits in a blank at all (`profile.blank`), not on whether this drawing was
    * handed the blank's silhouette to draw. */
-  const inBlank = profile.blank !== null;
-  const stationNames: Record<FoilStationKey, string> = {
-    tailTip: "Tail Tip",
-    tail12: `Tail @ ${stationLabel(system)}`,
-    center: "Center",
-    nose12: `Nose @ ${stationLabel(system)}`,
-    noseTip: "Nose Tip",
-  };
-  const stations = profile.stations.map(({ key, station }) => {
-    const twelve = key === "tail12" || key === "nose12";
-    return {
-      key,
-      name: stationNames[key],
-      stationIn: mmToInches(station),
-      // The Center rocker is the curve's own zero reference, never printed as a number.
-      rockerValue: key === "center" ? null : formatMark(profile.stationRocker[key], system),
-      thicknessValue: formatMark(profile.effectiveFoil[key], system),
-      rockerKind: (key !== "center" && !inBlank ? "input" : "derived") as "input" | "derived",
-      thicknessKind: (inBlank && twelve ? "derived" : "input") as "input" | "derived",
-      rockerHeightIn: mmToInches(profile.rockerAt(station)),
-      deckHeightIn: mmToInches(profile.deckAt(station)),
-    };
-  });
+  const stations = rockerStationReadings(profile, system);
 
   // `"compact"` mode's two reading rows (quick task 260829-vus). `pxX` puts the nose at the
   // frame's left, so ascending x runs nose to tail — the reverse of `stations`' own tail-to-nose

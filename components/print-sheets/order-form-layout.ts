@@ -81,6 +81,12 @@ export const ORDER_FORM_LAYOUT = {
     plotGrid: "#ebecee",
     plotReference: "#ccd0d4",
     plotStringer: "#c2c6cc",
+    /**
+     * The construction lines on the rocker strip and the two outline drawings (the stringer, the station lines, the widepoint
+     * line, the leaders and the dashed baseline): the muted ink at 65% on white, the strength today's print raises them to so a
+     * home printer does not drop them. The widepoint line prints in the same ink as the stations (today's sheet sets it so).
+     */
+    stationLine: "#9198a3",
   },
 
   /**
@@ -394,10 +400,46 @@ export const ORDER_FORM_LAYOUT = {
       titleBaselineMm: 3.44,
     },
 
-    /** The Rocker box: the air round the drawing inside it (the drawing itself arrives in plan 04). */
+    /** The Rocker box: the air round the drawing inside it. */
     rocker: { padXMm: 1.587, padYMm: 1.058 },
 
-    /** The Color Design & Logos box: two outline drawings side by side, each captioned beneath (the drawings arrive in plan 04). */
+    /**
+     * The rocker strip's drawing: the board's side profile and nine readings, laid out in the ROCKER screen's own units
+     * (`rocker-view-frame.ts` sets the type size, the leaders, the baseline and the tick) and scaled to fit the box. What is
+     * set here is what the viewer draws inline: how heavy the profile's own line is and how heavy a reading's tick, in those
+     * same units, and how bold a reading is set. Because they are units they grow and shrink with the fit, as on screen.
+     */
+    rockerStrip: {
+      /** The profile's outline: this many units wide. */
+      profileStrokeUnits: 2,
+      /** A reading's small 45-degree tick on the curve: this many units wide. */
+      tickStrokeUnits: 1.1,
+      /** A reading's weight (bold). */
+      readingWeight: 700,
+    },
+
+    /**
+     * The two outline drawings of the board from above (Deck and Bottom), in the TEMPLATE screen's own units
+     * (`outline-frame.ts` sets the frame and the scale) fitted to each half's box. What is set here is what the viewer draws
+     * inline or reads from its dash tokens: the board's line, every faint line, their dashes (long-short for the stringer and
+     * the mid-length centreline, short for the 12" stations, dotted for the widepoint), and the fin marks — a line each,
+     * with a dot at both ends. All in the viewer's units, so they scale with the fit.
+     */
+    outlines: {
+      /** The board's outline: this many units wide. */
+      boardStrokeUnits: 2,
+      /** Every faint line (the stringer, the stations, the widepoint line): this many units wide. */
+      hairUnits: 1,
+      /** The stringer and mid-length centreline's long-short dash, the 12" stations' dash and the widepoint line's dots, as `[dash, gap, ...]` units. */
+      stringerDashUnits: [16, 4, 4, 4],
+      stationDashUnits: [5, 4],
+      widepointDashUnits: [2, 3],
+      /** A fin mark's line width, and the radius of the dot at each of its ends. */
+      finStrokeUnits: 2,
+      finDotRadiusUnits: 3.5,
+    },
+
+    /** The Color Design & Logos box: two outline drawings side by side, each captioned beneath (`drawings/outline-plan.ts` draws them). */
     colorDesign: {
       /** Air between the box's body edge and the two halves. */
       padMm: 1.587,

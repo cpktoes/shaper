@@ -24,6 +24,11 @@
  */
 
 import { BOARD_LENGTH_RANGE_IN } from "@/lib/geometry/board";
+import type { BoardSideProfile } from "@/lib/geometry/board-profile";
+import { FOIL_THICKNESS_RANGE_IN, type FoilStationKey } from "@/lib/geometry/foil";
+import { formatMark, stationLabel } from "@/lib/geometry/measure-display";
+import { ROCKER_LIFT_RANGE_IN } from "@/lib/geometry/rocker";
+import { mm, mmToInches, type UnitsSystem } from "@/lib/geometry/units";
 
 /** Which way the rocker drawing is currently turned — mirrors `ViewerOrientation` in
  * `callout-primitives.tsx`, kept as its own literal union here so this module carries no
@@ -1173,4 +1178,113 @@ export function stationCardRect(
     width: layout.cardWidth,
     height: layout.cardHeight,
   };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// The board's side profile as the drawing reads it: sampled points, the closed silhouette, the five stations' readings.
+//
+// Moved here, unchanged, out of `rocker-viewer.tsx` (quick 261202-v6c, plan 04) so the printed order form can draw the same
+// profile and place the same nine readings without importing a React component file. The viewer imports every name back.
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Board sampling density — enough to read as smooth at this frame's scale, well past the five
+ * stations the profile's curves are built through. A drawing parameter only (R15). */
+export const SAMPLES = 60;
+
+/** One sampled point of the board's side profile, in inches: the station from the tail, the bottom's rocker lift and the deck. */
+export interface ProfileSample {
+  stationIn: number;
+  rockerLiftIn: number;
+  deckIn: number;
+}
+
+/**
+ * The board, sampled in pure inches with no projection yet — split out from the drawing so the deck envelope (`"compact"`
+ * mode's own `maxDeckIn`) can be derived BEFORE the layout, and therefore the scale, is built. The deck is the profile's own
+ * `deckAt` — rocker plus thickness, never a third curve (R10).
+ */
+export function sampleBoardProfile(profile: BoardSideProfile): ProfileSample[] {
+  const { length } = profile;
+  const samples: ProfileSample[] = [];
+  for (let i = 0; i <= SAMPLES; i++) {
+    const station = mm((length * i) / SAMPLES);
+    samples.push({
+      stationIn: mmToInches(station),
+      rockerLiftIn: mmToInches(profile.rockerAt(station)),
+      deckIn: mmToInches(profile.deckAt(station)),
+    });
+  }
+  return samples;
+}
+
+/**
+ * The deck height `"compact"` mode reserves on the frame's cross axis: only the LOADED board's own deck envelope, because the
+ * order form's box is short and wide, so an empty reserved unit comes straight out of the printed type. Falls back to the
+ * worst-case constant (the highest rocker lift plus the thickest foil) on a corrupt/non-finite envelope (threat T-VUS-01),
+ * mirroring `resolveEffectiveLengthIn`'s own fallback.
+ */
+export function compactMaxDeckIn(samples: readonly ProfileSample[]): number {
+  const worstCaseDeckIn = ROCKER_LIFT_RANGE_IN.max + FOIL_THICKNESS_RANGE_IN.max;
+  const deckEnvelopeIn = Math.max(...samples.map((s) => s.deckIn));
+  return Number.isFinite(deckEnvelopeIn) && deckEnvelopeIn > 0 ? deckEnvelopeIn : worstCaseDeckIn;
+}
+
+/** A closed silhouette path: the bottom curve in the order given, then the deck curve back the
+ * other way, then an implicit closing edge — the deck-over-bottom construction (D-01). */
+export function closedProfilePath(bottom: { x: number; y: number }[], deck: { x: number; y: number }[]): string {
+  return [
+    `M ${bottom[0].x.toFixed(2)} ${bottom[0].y.toFixed(2)}`,
+    ...bottom.slice(1).map((p) => `L ${p.x.toFixed(2)} ${p.y.toFixed(2)}`),
+    ...deck
+      .slice()
+      .reverse()
+      .map((p) => `L ${p.x.toFixed(2)} ${p.y.toFixed(2)}`),
+    "Z",
+  ].join(" ");
+}
+
+/** One of the board's five stations as the drawing reads it: the figures printed at it and where it stands on the curve. */
+export interface RockerStationReading {
+  key: FoilStationKey;
+  name: string;
+  stationIn: number;
+  /** The Center rocker is the curve's own zero reference, never printed as a number: `null` there. */
+  rockerValue: string | null;
+  thicknessValue: string;
+  rockerKind: "input" | "derived";
+  thicknessKind: "input" | "derived";
+  rockerHeightIn: number;
+  deckHeightIn: number;
+}
+
+/**
+ * The five stations' rail entries, read straight off the profile — the same numbers RAILS and the DATASHEET read, never
+ * re-derived here. `rockerKind`/`thicknessKind` pick a card (a number the shaper sets) or a plain reading (one computed for
+ * them) per UI-SPEC section 9, and depend on whether the board sits in a blank at all (`profile.blank`), not on whether
+ * the drawing was handed the blank's silhouette to draw. Tail to nose, as the profile lists them.
+ */
+export function rockerStationReadings(profile: BoardSideProfile, system: UnitsSystem): RockerStationReading[] {
+  const inBlank = profile.blank !== null;
+  const stationNames: Record<FoilStationKey, string> = {
+    tailTip: "Tail Tip",
+    tail12: `Tail @ ${stationLabel(system)}`,
+    center: "Center",
+    nose12: `Nose @ ${stationLabel(system)}`,
+    noseTip: "Nose Tip",
+  };
+  return profile.stations.map(({ key, station }) => {
+    const twelve = key === "tail12" || key === "nose12";
+    return {
+      key,
+      name: stationNames[key],
+      stationIn: mmToInches(station),
+      // The Center rocker is the curve's own zero reference, never printed as a number.
+      rockerValue: key === "center" ? null : formatMark(profile.stationRocker[key], system),
+      thicknessValue: formatMark(profile.effectiveFoil[key], system),
+      rockerKind: (key !== "center" && !inBlank ? "input" : "derived") as "input" | "derived",
+      thicknessKind: (inBlank && twelve ? "derived" : "input") as "input" | "derived",
+      rockerHeightIn: mmToInches(profile.rockerAt(station)),
+      deckHeightIn: mmToInches(profile.deckAt(station)),
+    };
+  });
 }

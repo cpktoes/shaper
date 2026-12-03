@@ -298,17 +298,22 @@ test.describe("page 1 holds what today's page 1 holds", () => {
             // The Rail Sections svgs' text, in drawing order, plot after plot.
             plotKeys: plots.map((p) => p.getAttribute("data-rail-section-plot")),
             plotLabels: plots.flatMap((p) => [...p.querySelectorAll("text")].map((tx) => text(tx))),
+            // The Rocker box's svg text, in drawing order: five thickness readings, then four rocker readings.
+            rockerReadings: [...(document.querySelector(".order-form-rocker svg")?.querySelectorAll("text") ?? [])].map((tx) => text(tx)),
           };
         });
         expect(today.values.length).toBe(7);
         expect(today.plotKeys).toEqual(["nose", "center", "tail"]);
         expect(today.plotLabels.length).toBeGreaterThan(10);
+        expect(today.rockerReadings.length).toBe(9);
 
         const fresh = await openPreview(browser, entry, system);
         expect(await newPartTexts(fresh, "dims-caption")).toEqual(today.captions);
         expect(await newPartTexts(fresh, "dims-value")).toEqual(today.values);
         expect(await newPartTexts(fresh, "rail-plot-title")).toEqual(["NOSE", "CENTER", "TAIL"]);
         expect(await newPartTexts(fresh, "rail-plot-label")).toEqual(today.plotLabels);
+        // The Rocker box: the same nine readings, in the same order.
+        expect(await newPartTexts(fresh, "rocker-reading")).toEqual(today.rockerReadings);
         await fresh.context().close();
       });
     }

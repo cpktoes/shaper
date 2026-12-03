@@ -143,6 +143,19 @@ const PRINT_SURFACE_OUT_OF_SCOPE_FILES: { file: string; reason: string }[] = [
       "every axis number is the one rail-plot-frame.ts chose through the boundary.",
   },
   {
+    file: "components/print-sheets/drawings/rocker-strip.ts",
+    reason:
+      "Places the rocker strip in its box through the viewer's own inch-domain frame (mmToInches, as the ROCKER viewer does) and " +
+      "turns the strip's own scale into a type size; all nine readings are worded by formatMark inside rocker-view-frame.ts, " +
+      "through the display boundary.",
+  },
+  {
+    file: "components/print-sheets/drawings/outline-plan.ts",
+    reason:
+      "Places the board from above in its box through the TEMPLATE viewer's own inch-domain frame (mmToInches, as the viewer does); " +
+      "it prints no number, only lines.",
+  },
+  {
     file: "components/print-sheets/order-form-input.ts",
     reason:
       "A type only: it names the board's own (metric) values and the shaper's chosen system that the pages read, and " +
