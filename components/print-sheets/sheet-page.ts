@@ -87,6 +87,8 @@ export type SheetItem =
       items: SheetItem[];
       /** Nothing inside the group draws outside this box. */
       clip?: { x: number; y: number; w: number; h: number };
+      /** Or: nothing inside the group draws outside this closed shape (the board's own outline, for the shade inside it). */
+      clipPath?: SheetPathCommand[];
       opacity?: number;
       part?: string;
     };

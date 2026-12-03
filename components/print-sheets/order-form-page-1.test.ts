@@ -11,7 +11,7 @@ import { ORDER_FORM_LAYOUT } from "./order-form-layout";
 import { page1DimCells, page1Frame, sharedPlotAxisMin } from "./order-form-page-1";
 import { sheetContentBox } from "./order-form-page-2";
 import { buildOrderFormSheets } from "./order-form-sheets";
-import { ORDER_FORM_WORDS, dimensionsRow, finSystemNote, volumeLitresText } from "./order-form-words";
+import { ORDER_FORM_WORDS, dimensionsRow, volumeLitresText } from "./order-form-words";
 import { flattenItems, type SheetItem } from "./sheet-page";
 import { capHeightMm, missingGlyphs, pointsToMm, textWidthMm } from "./sheet-text";
 
@@ -273,26 +273,26 @@ describe("the Glassing band", () => {
     expect(Math.abs(squares[0].y - P1.glassing.tick.squareBorderMm / 2 - sy(236.71))).toBeLessThan(0.1);
   });
 
-  it("Fin System prints its caption, an empty ruled line to write on, and the muted fin setup line - no drop-down, no stored system", () => {
+  it("Fin System prints its caption and an empty ruled line to write on, nothing else - no drop-down, no stored system, no fin setup note (LOOK B)", () => {
     expect(one<TextItem>(page.items, "box-fin-system-caption").text).toBe("FIN SYSTEM");
-    const note = byPart(page.items, "fin-system-note").map((t) => t.text).join(" ");
-    expect(note).toBe(finSystemNote("thruster"));
-    expect(note).toBe("Thruster · from the fins screen");
-    one<LineItem>(page.items, "fin-system-rule");
-    // The ruled line is above the note.
-    expect(one<LineItem>(page.items, "fin-system-rule").y1).toBeLessThan(byPart(page.items, "fin-system-note")[0].y);
+    const rule = one<LineItem>(page.items, "fin-system-rule");
+    // The muted "Thruster · from the fins screen" line is gone, for every fin setup the FINS screen offers.
+    for (const finSetup of ["single", "twin", "thruster", "2plus1", "quad"] as const) {
+      const items = buildOrderFormSheets(orderFormInput({ finSetup })).pages[0].items;
+      expect(byPart(items, "fin-system-note"), finSetup).toHaveLength(0);
+      expect(texts(items).map((t) => t.text).join("\n"), finSetup).not.toContain("from the fins screen");
+    }
+    // The rule stands inside the box, centred in the box's body, and spans the body less its padding.
+    const frame = page1Frame();
+    const room = frame.finSystem.body.w - 2 * P1.glassing.bodyPadMm;
+    expect(rule.x2 - rule.x1).toBeCloseTo(room, 9);
+    expect(rule.y1).toBeGreaterThan(frame.finSystem.body.y);
+    expect(rule.y1).toBeLessThan(frame.finSystem.body.y + frame.finSystem.body.h);
+    const centre = frame.finSystem.body.y + frame.finSystem.body.h / 2;
+    expect(Math.abs(rule.y1 + P1.glassing.finSystem.ruleMm / 2 - (centre + P1.glassing.finSystem.ruledRowMm / 2))).toBeLessThan(EPS);
     // Nothing on the page names a fin system (FCS II, Futures, Lokbox ...): the stored finSystem is never read.
     const everyWord = texts(page.items).map((t) => t.text).join("\n");
     for (const system of FIN_SYSTEMS) expect(everyWord, system.label).not.toContain(system.label);
-    // Every fin setup the FINS screen offers gives a note that fits its box in the lines the layout allows.
-    const frame = page1Frame();
-    for (const finSetup of ["single", "twin", "thruster", "2plus1", "quad"] as const) {
-      const lines = byPart(buildOrderFormSheets(orderFormInput({ finSetup })).pages[0].items, "fin-system-note");
-      expect(lines.length, finSetup).toBeGreaterThan(0);
-      expect(lines.length, finSetup).toBeLessThanOrEqual(P1.glassing.finSystem.noteMaxLines);
-      const room = frame.finSystem.body.w - 2 * P1.glassing.bodyPadMm;
-      for (const line of lines) expect(textWidthMm(line.text, line.sizePt, line.weight), line.text).toBeLessThanOrEqual(room + EPS);
-    }
   });
 
   it("the four boxes' captions are Laminating, Fin System, Leash and Finish", () => {

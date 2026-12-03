@@ -89,6 +89,9 @@ const PRINT_SURFACE_DISPLAY_FILES: { file: string; converted: boolean }[] = [
   // stations in centimetres for a Metric shaper — so the print-specific checks below run over them too.
   { file: "components/summary/bottom-contours-sheet.tsx", converted: true },
   { file: "components/summary/bottom-sheet-fit.ts", converted: true },
+  // Quick 261202-v6c plan 05: the Bottom Contours page's words and the drawings' arithmetic, moved out of bottom-contours-sheet.tsx
+  // unchanged and read by both that page and the printed PDF pages. Every depth, mark, station and gauge reading goes through the boundary.
+  { file: "components/summary/bottom-sheet-draw.ts", converted: true },
   // Quick 261202-v6c: the order form's printed PDF pages (a page description drawn by jsPDF and as SVG). The words every board
   // number is said in come from one module, which reads through the boundary.
   { file: "components/print-sheets/order-form-words.ts", converted: true },
@@ -154,6 +157,12 @@ const PRINT_SURFACE_OUT_OF_SCOPE_FILES: { file: string; reason: string }[] = [
     reason:
       "Places the board from above in its box through the TEMPLATE viewer's own inch-domain frame (mmToInches, as the viewer does); " +
       "it prints no number, only lines.",
+  },
+  {
+    file: "components/print-sheets/drawings/bottom-section.ts",
+    reason:
+      "Places a cut's cross-section in its box (millimetres on the paper from the picture's own dots) and takes the station and the system " +
+      "only as types and to hand on; every number it prints is worded in bottom-sheet-draw.ts, which reads through the boundary.",
   },
   {
     file: "components/print-sheets/order-form-input.ts",

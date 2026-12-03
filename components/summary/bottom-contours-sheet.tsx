@@ -30,74 +30,32 @@
  */
 
 import { useId, useMemo, type CSSProperties } from "react";
-import { BOTTOM_COPY, bottomDepthCell, layoutMarkColumnName, wingWords } from "@/components/bottom/bottom-copy";
+import { BOTTOM_COPY, wingWords } from "@/components/bottom/bottom-copy";
 import { useDesign } from "@/components/design/design-store";
 import { useUnits } from "@/components/units-provider";
 import { DimensionLine, ViewerZoomUnitProvider } from "@/components/viewer/callout-primitives";
-import type { BottomDataRow } from "@/lib/geometry/bottom";
-import {
-  bottomContourLines,
-  bottomFinLines,
-  bottomPencilLines,
-  bottomSection,
-  bottomShadeBands,
-  placeRailLabels,
-  polylinesPathData,
-  sectionGauges,
-  sectionHeightLabel,
-  SECTION_WORDS_MIN_BOX,
-  shadePathData,
-  topViewFrame,
-  topViewMarks,
-  topViewX,
-  topViewY,
-  type BoardToDrawing,
-  type Gauge,
-} from "@/lib/geometry/bottom-draw";
-import { BOTTOM_PRINT_CHANNELS, BOTTOM_PRINT_SECTION, type BottomPrintCut } from "@/lib/geometry/bottom-print";
-import { columnUnitSuffix, formatDimBare, formatLength, formatMark, formatMarkBare } from "@/lib/geometry/measure-display";
-import { silhouette } from "@/lib/geometry/screen-tiles";
-import { mm, type UnitsSystem } from "@/lib/geometry/units";
+import { bottomSection, sectionGauges, sectionHeightLabel, SECTION_WORDS_MIN_BOX } from "@/lib/geometry/bottom-draw";
+import type { BottomPrintCut } from "@/lib/geometry/bottom-print";
+import { formatLength } from "@/lib/geometry/measure-display";
 import { placedWings } from "@/lib/geometry/wings";
 import { cn } from "@/lib/utils";
 import {
-  BOTTOM_SECTION_BOX,
-  BOTTOM_TOP_VIEW,
-  bottomSheetStationsLine,
-  bottomTopViewBox,
-  placeSheetGaugeLabels,
-  type BottomSheetLayout,
-} from "./bottom-sheet-fit";
+  BOTTOM_SHEET_HEIGHT_LABEL_BASELINE as HEIGHT_LABEL_BASELINE,
+  BOTTOM_SHEET_LABEL_DOTS as LABEL_DOTS,
+  BOTTOM_SHEET_SHADE_OPACITY as SHADE_OPACITY,
+  BOTTOM_SHEET_VALUE_DOTS as VALUE_DOTS,
+  BOTTOM_SHEET_COPY,
+  bottomDepthsTableText,
+  bottomMarksTableText,
+  bottomSectionLabels,
+  bottomSheetRowName as rowName,
+  bottomTopViewPlan,
+} from "./bottom-sheet-draw";
+import { BOTTOM_SECTION_BOX, BOTTOM_TOP_VIEW, type BottomSheetLayout } from "./bottom-sheet-fit";
 import { FormBox } from "./order-form-primitives";
 
-/** The page's own few words — everything else on it is the BOTTOM screen's wording or the GUIDE's. */
-export const BOTTOM_SHEET_COPY = {
-  /** Before a section's gauge readings. */
-  atTheDeepest: "At the deepest:",
-  /** The How to shape box's caption — the GUIDE cards' own heading. */
-  howToShape: "How to shape",
-  /** The page mark's title for the page, for the tables' own sheet, and for the two sheets of a board too long for one. */
-  pageTitle: "Bottom Contours",
-  tablesPageTitle: "Bottom Contours · Tables",
-  depthsPageTitle: "Bottom Contours · Depths",
-  marksPageTitle: "Bottom Contours · Layout Marks",
-  /** The page mark's title for the tables' notes when they take the sheet after the tables (quick 261114-l6s). */
-  notesPageTitle: "Bottom Contours · Reading the Tables",
-} as const;
-
-/**
- * The drawings' words, in the pictures' own dots: a name 10, a value 11.5 — a touch over the BOTTOM screen's 9 and 11,
- * because paper is read at arm's length in a shaping bay and a picture's dots print close to one for one here.
- */
-const LABEL_DOTS = 10;
-const VALUE_DOTS = 11.5;
-/** The first line of gauge values sits this many dots under the straightedge (`sectionGauges`' own 2 + 13). */
-const GAUGE_LINE_ONE = 15;
-/** Where `HEIGHT ×4` sits on a section, in the picture's own dots: above the slab's break line, which peaks 11 dots
- * down in the shortest box. */
-const HEIGHT_LABEL_BASELINE = 8;
-/** The shade's strength per 1/32" level, as on the screen's top view. */
-const SHADE_OPACITY = 0.04;
+/** The page's own few words live with the shared pure pieces (`bottom-sheet-draw.ts`), so the printed pages read the same ones. */
+export { BOTTOM_SHEET_COPY };
 
 /** A name on a drawing: small spaced capitals. */
 const LABEL_STYLE = {
@@ -113,70 +71,18 @@ const VALUE_STYLE = { fontWeight: 500, letterSpacing: 0, fontSize: VALUE_DOTS, f
 /** The drawings print hollow, as the order form's own outline does: no fill inside the board's line. */
 const HOLLOW = { "--outline-board-fill": "transparent" } as CSSProperties;
 
-/**
- * A label's width in dots, for keeping two labels apart (`placeRailLabels`) — the screen's own estimate, 6.4 dots a
- * letter of a spaced capital name at 9 dots and 6.2 a figure at 11, scaled to this page's sizes; never a browser
- * measurement, so every paint and every printer lays the labels out the same way.
- */
-function labelWidth(name: string, value: string): number {
-  return name.length * 6.4 * (LABEL_DOTS / 9) + (value.length + 1) * 6.2 * (VALUE_DOTS / 11);
-}
-
-/** A cut's row name under the board. */
-function rowName(cut: BottomPrintCut): string {
-  return (cut.key === "channels" ? BOTTOM_PRINT_CHANNELS : BOTTOM_PRINT_SECTION[cut.key]).toUpperCase();
-}
-
 /** Part 1: the bottom from above. */
 function TopView({ layout }: { layout: BottomSheetLayout }) {
   const { system } = useUnits();
   const { bottomBoard: board, resolvedBottom: resolved, outlineGeometry, finPlacement, outline } = useDesign();
   const clipId = useId();
-  const cuts = layout.cuts;
 
-  // The board's room is the layout's (quick 261125-v2j): the room the fit rule counted, a few dots under the natural
-  // room only on a page whose own parts would otherwise run over the sheet.
-  const box = useMemo(() => bottomTopViewBox(board, cuts.length, layout.topViewRoom), [board, cuts.length, layout.topViewRoom]);
-  const frame = useMemo(() => topViewFrame(board, box.boardBoxWidth, box.frameHeight), [board, box]);
-  // The board's millimetres to this picture's dots: the screen's own frame, read in dots and set right of the gutter.
-  const X = (station: number) => BOTTOM_TOP_VIEW.gutter + topViewX(frame, station) / frame.px;
-  const Y = (across: number) => topViewY(frame, across) / frame.px;
-  const paths = useMemo(() => {
-    const map: BoardToDrawing = (s, y) => ({
-      x: BOTTOM_TOP_VIEW.gutter + topViewX(frame, s) / frame.px,
-      y: topViewY(frame, y) / frame.px,
-    });
-    const edge = silhouette(outlineGeometry).map(({ station: s, w }) => [s, w] as const);
-    return {
-      board: `${polylinesPathData([edge], map)}Z`,
-      shade: bottomShadeBands(resolved, board).map((level) => ({ index: level.index, d: shadePathData(level.rects, map) })),
-      contours: bottomContourLines(resolved, board).map((level) => ({ index: level.index, d: polylinesPathData(level.lines, map) })),
-      // No cut is "live" on paper: every pencil line is drawn alike.
-      pencil: bottomPencilLines(resolved, board, null).map((line) => ({
-        key: `${line.column}:${line.kind}`,
-        kind: line.kind,
-        d: polylinesPathData(line.runs, map),
-      })),
-    };
-  }, [frame, outlineGeometry, resolved, board]);
-  const fins = useMemo(() => bottomFinLines(finPlacement), [finPlacement]);
-  const upperMarks = useMemo(() => topViewMarks(board, resolved, null, finPlacement, system).upper, [board, resolved, finPlacement, system]);
-  // Each cut's Start, Deepest and End, taped from its own nearest tip — the screen's lower rail, once per cut.
-  const rows = useMemo(
-    () =>
-      cuts.flatMap((cut) => {
-        const lower = topViewMarks(board, resolved, cut.key, finPlacement, system).lower;
-        return lower ? [{ cut, lower }] : [];
-      }),
-    [cuts, board, resolved, finPlacement, system],
-  );
-
-  const edgeAt = (station: number) => board.railAt(mm(station));
-  const yRail = frame.padTop / frame.px - 6;
-  const upper = placeRailLabels(
-    upperMarks.map((m) => ({ x: X(m.station) - BOTTOM_TOP_VIEW.gutter, text: `${m.name} · ${m.value}` })),
-    box.boardBoxWidth,
-    (text) => labelWidth(text, ""),
+  // Everything the picture draws, worked out once in the picture's own dots (`bottom-sheet-draw.ts`, shared with the
+  // printed pages' description): the board's room is the layout's (quick 261125-v2j), the shade and lines are
+  // `bottom-draw.ts`'s, and each cut gets one lower row taped from its own nearest tip.
+  const { box, X, Y, paths, fins, upperMarks, upper, yRail, rows, edgeAt } = useMemo(
+    () => bottomTopViewPlan({ board, resolved, outlineGeometry, finPlacement, system, layout }),
+    [board, resolved, outlineGeometry, finPlacement, system, layout],
   );
 
   return (
@@ -298,14 +204,8 @@ function TopView({ layout }: { layout: BottomSheetLayout }) {
             </g>
           ))}
           {/* Under the board: a row for each cut, its span ruled from Start to End and the three stations ticked. */}
-          {rows.map(({ cut, lower }, r) => {
+          {rows.map(({ cut, lower, xs, placed }, r) => {
             const y = box.rowsTop + r * BOTTOM_TOP_VIEW.row;
-            const xs = lower.marks.map((m) => X(m.station));
-            const placed = placeRailLabels(
-              lower.marks.map((m, i) => ({ x: xs[i] - BOTTOM_TOP_VIEW.gutter, text: m.name })),
-              box.boardBoxWidth,
-              (text) => labelWidth(text, lower.marks.find((m) => m.name === text)!.value),
-            );
             return (
               <g key={cut.key} data-bottom-sheet-row={cut.key}>
                 <text x={0} y={y + 8} style={LABEL_STYLE}>
@@ -331,23 +231,6 @@ function TopView({ layout }: { layout: BottomSheetLayout }) {
   );
 }
 
-/** A gauge reading in the screen's own words: `1/4" at the stringer`, `3/8" in the channel`. */
-function gaugeWords(gauge: Gauge, system: UnitsSystem): string {
-  const value = formatMark(gauge.value, system);
-  switch (gauge.kind) {
-    case "stringer":
-      return BOTTOM_COPY.gaugeAtStringer(value);
-    case "railLift":
-      return BOTTOM_COPY.gaugeRailLift(value);
-    case "stringerLeft":
-      return BOTTOM_COPY.gaugeStringerLeft(value);
-    case "channel":
-      return BOTTOM_COPY.gaugeInChannel(value);
-    case "trough":
-      return BOTTOM_COPY.gaugeInTrough(value);
-  }
-}
-
 /** Part 2, one of: the cross-section at a cut's deepest station, and the same numbers in words under it. */
 function SectionFigure({ cut, lone }: { cut: BottomPrintCut; lone: boolean }) {
   const { system } = useUnits();
@@ -362,26 +245,12 @@ function SectionFigure({ cut, lone }: { cut: BottomPrintCut; lone: boolean }) {
   // dots, with the screen's shapes scaled into it, so a dashed line's pattern is its token's own, in dots.
   const { px } = drawing;
   const dot = 1 / px;
-  const spec = cut.key === "channels" ? resolved.channels : resolved[cut.key];
-  const stationsLine = bottomSheetStationsLine(cut.key, { start: spec.start, deepest: spec.deepest, end: spec.end }, board, system);
-  const readings = [...new Set(gauges.map((gauge) => gaugeWords(gauge, system)))];
-  // Each gauge's value, settled where it stands clear in this box (`placeSheetGaugeLabels`): the screen's own place
-  // first, else the number alone beside its tick, else the words under the picture alone.
-  const values = useMemo(() => {
-    const inputs = gauges.flatMap((gauge) => {
-      const bare = formatMark(gauge.value, system);
-      return gauge.labels.map((label) => ({
-        x: label.x * dot,
-        y: label.y * dot,
-        anchor: label.anchor,
-        text: label.words ? gaugeWords(gauge, system) : bare,
-        bare,
-        tickX: gauge.lines.reduce((near, line) => (Math.abs(line.x - label.x) < Math.abs(near - label.x) ? line.x : near), gauge.lines[0].x) * dot,
-      }));
-    });
-    const lineOne = drawing.y0 * dot + GAUGE_LINE_ONE;
-    return placeSheetGaugeLabels(inputs, { width: box.width, height: drawing.height * dot }, lineOne, VALUE_DOTS);
-  }, [gauges, system, dot, drawing.y0, drawing.height, box.width]);
+  // The words around the picture and where each gauge value stands clear in this box (`bottom-sheet-draw.ts`, shared with
+  // the printed pages' description).
+  const { stationsLine, readings, values } = useMemo(
+    () => bottomSectionLabels({ cut, lone, drawing, gauges, resolved, board, system }),
+    [cut, lone, drawing, gauges, resolved, board, system],
+  );
   const valueStyle = {
     fontFamily: "var(--font-body)",
     fontWeight: 500,
@@ -475,13 +344,6 @@ function SectionFigure({ cut, lone }: { cut: BottomPrintCut; lone: boolean }) {
   );
 }
 
-/** DATA's own row label (`components/bottom/bottom-data.tsx`); the depth cells are DATA's one function, `bottomDepthCell`. */
-function rowLabel(row: BottomDataRow, system: UnitsSystem): string {
-  if (row.label === "tail") return BOTTOM_COPY.rowTail;
-  if (row.label === "nose") return BOTTOM_COPY.rowNoseTip;
-  return formatDimBare(row.station, system);
-}
-
 /** The order form's table dress — the PLANING table's own classes, with a heading free to wrap on a narrow table. */
 const TABLE = "w-full border-collapse tabular-nums";
 const HEAD_CELL = "pb-0.5 pl-1.5 text-right align-bottom font-extrabold text-surf-ink leading-tight";
@@ -506,13 +368,9 @@ const ROW_STYLE = { fontSize: "var(--summary-font-row, 11px)" } as const;
 /** The depths under a straightedge: DATA's first table. */
 function DepthsTable({ layout, beside = false, tight = false }: { layout: BottomSheetLayout; beside?: boolean; tight?: boolean }) {
   const { system } = useUnits();
-  const columns = BOTTOM_COPY.depthsColumns;
-  const headers = [
-    `${columns.width}${columnUnitSuffix("dim", system)}`,
-    `${columns.deepest}${columnUnitSuffix("mark", system)}`,
-    `${columns.railLift}${columnUnitSuffix("mark", system)}`,
-    `${columns.stringerLeft}${columnUnitSuffix("mark", system)}`,
-  ];
+  // Every word and number in the table is `bottom-sheet-draw.ts`'s, the same the printed pages' description reads.
+  const text = bottomDepthsTableText(layout, system);
+  const [stationHead, ...headers] = text.head;
   return (
     <FormBox
       caption={BOTTOM_COPY.depthsHeading}
@@ -527,7 +385,7 @@ function DepthsTable({ layout, beside = false, tight = false }: { layout: Bottom
         <thead>
           <tr className="border-b-2 border-surf-line-faint" style={HEAD_ROW_STYLE}>
             <th scope="col" className={HEAD_STATION} style={beside ? TWO_LINE_HEAD : undefined}>
-              {`${columns.station}${columnUnitSuffix("dim", system)}`}
+              {stationHead}
             </th>
             {headers.map((header) => (
               <th key={header} scope="col" className={HEAD_CELL} style={beside ? TWO_LINE_HEAD : undefined}>
@@ -537,18 +395,20 @@ function DepthsTable({ layout, beside = false, tight = false }: { layout: Bottom
           </tr>
         </thead>
         <tbody>
-          {layout.dataRows.map((row) => {
+          {layout.dataRows.map((row, r) => {
             // The rows a shaper measures from — within reach of the wide point and the front fins — in full ink.
-            const cell = cn(tight ? CELL_TIGHT : CELL, row.reference !== null ? "font-bold text-surf-ink" : "text-surf-ink-muted");
+            const cell = cn(tight ? CELL_TIGHT : CELL, text.rows[r].reference ? "font-bold text-surf-ink" : "text-surf-ink-muted");
+            const [station, ...cells] = text.rows[r].cells;
             return (
               <tr key={row.station} data-bottom-sheet-row-at={row.label} className={ROW} style={ROW_STYLE}>
                 <th scope="row" className={tight ? STATION_CELL_TIGHT : STATION_CELL}>
-                  {rowLabel(row, system)}
+                  {station}
                 </th>
-                <td className={cell}>{row.width === null ? BOTTOM_COPY.emptyCell : formatDimBare(row.width, system)}</td>
-                <td className={cell}>{bottomDepthCell(row.deepest, system)}</td>
-                <td className={cell}>{bottomDepthCell(row.railLift, system)}</td>
-                <td className={cell}>{row.stringerLeft === null ? BOTTOM_COPY.emptyCell : formatMarkBare(row.stringerLeft, system)}</td>
+                {cells.map((value, c) => (
+                  <td key={c} className={cell}>
+                    {value}
+                  </td>
+                ))}
               </tr>
             );
           })}
@@ -561,37 +421,39 @@ function DepthsTable({ layout, beside = false, tight = false }: { layout: Bottom
 /** The layout marks off the stringer: DATA's second table, a column for each line a shaper rules. */
 function MarksTable({ layout, beside = false, tight = false }: { layout: BottomSheetLayout; beside?: boolean; tight?: boolean }) {
   const { system } = useUnits();
-  const { marks, dataRows } = layout;
+  const { marks } = layout;
   // DATA's heading is `Layout marks · off the stringer` (with `(mm)` in Metric): the name is the box's caption, the rest
-  // sits opposite it, where a unit keeps its own lower case.
-  const [name, ...rest] = BOTTOM_COPY.marksHeading(system === "metric").split(" · ");
+  // sits opposite it, where a unit keeps its own lower case. Every word and number is `bottom-sheet-draw.ts`'s, the same the
+  // printed pages' description reads.
+  const text = bottomMarksTableText(layout, system);
+  const [stationHead, ...headers] = text.head;
   return (
-    <FormBox caption={name} captionRight={rest.join(" · ")} variant="flush" className="flex-none" bodyClassName="px-1.5 py-1">
+    <FormBox caption={text.caption} captionRight={text.captionRight} variant="flush" className="flex-none" bodyClassName="px-1.5 py-1">
       <table data-bottom-sheet-marks className={TABLE}>
         <thead>
           <tr className="border-b-2 border-surf-line-faint" style={HEAD_ROW_STYLE}>
             <th scope="col" className={HEAD_STATION} style={beside ? TWO_LINE_HEAD : undefined}>
-              {`${BOTTOM_COPY.depthsColumns.station}${columnUnitSuffix("dim", system)}`}
+              {stationHead}
             </th>
-            {marks.columns.map((column) => (
+            {marks.columns.map((column, c) => (
               <th key={column.key} scope="col" className={HEAD_CELL} style={beside ? TWO_LINE_HEAD : undefined}>
-                {layoutMarkColumnName(column)}
+                {headers[c]}
               </th>
             ))}
           </tr>
         </thead>
         <tbody>
           {marks.rows.map((markRow, r) => {
-            const row = dataRows[r];
-            const cell = cn(tight ? CELL_TIGHT : CELL, row.reference !== null ? "font-bold text-surf-ink" : "text-surf-ink-muted");
+            const cell = cn(tight ? CELL_TIGHT : CELL, text.rows[r].reference ? "font-bold text-surf-ink" : "text-surf-ink-muted");
+            const [station, ...cells] = text.rows[r].cells;
             return (
               <tr key={markRow.station} className={ROW} style={ROW_STYLE}>
                 <th scope="row" className={tight ? STATION_CELL_TIGHT : STATION_CELL}>
-                  {rowLabel(row, system)}
+                  {station}
                 </th>
-                {markRow.cells.map((value, c) => (
+                {cells.map((value, c) => (
                   <td key={marks.columns[c].key} className={cell}>
-                    {value === null ? BOTTOM_COPY.emptyCell : formatMarkBare(value, system)}
+                    {value}
                   </td>
                 ))}
               </tr>

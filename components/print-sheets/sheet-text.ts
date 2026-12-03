@@ -56,6 +56,19 @@ export function textWidthMm(text: string, sizePt: number, weight: SheetWeight, l
   return pointsToMm(ems * sizePt);
 }
 
+/**
+ * How wide `text` is when its figures are set tabular (every digit as wide as the widest digit of the weight), as a browser sets a
+ * table under `font-variant-numeric: tabular-nums`. Only used to work out how wide a table's column asks to be — the page itself
+ * draws every figure at its ordinary width, right-aligned in its column.
+ */
+export function tabularTextWidthMm(text: string, sizePt: number, weight: SheetWeight): number {
+  const font = metricsFor(weight);
+  const digit = Math.max(...Array.from("0123456789").map((d) => font.advances[String(d.codePointAt(0))] ?? 0));
+  let units = 0;
+  for (const char of characters(text)) units += char >= "0" && char <= "9" ? digit : (font.advances[String(char.codePointAt(0))] ?? 0);
+  return pointsToMm((units / font.unitsPerEm) * sizePt);
+}
+
 /** The characters in `text` the font has no letter for (each reported once). A sheet never prints one. */
 export function missingGlyphs(text: string, weight: SheetWeight): string[] {
   const font = metricsFor(weight);
@@ -173,4 +186,60 @@ export function wrapAtSpaces(text: string, maxWidthMm: number, sizePt: number, w
   }
   if (current.length > 0) lines.push(current);
   return lines.map((line) => line.replace(/ /g, " "));
+}
+
+/** A stretch of words set in one weight. */
+export interface StyledRun {
+  text: string;
+  weight: SheetWeight;
+}
+
+/** One wrapped line of a mixed-weight paragraph: its stretches, each with where it starts along the line, and the line's width. */
+export interface StyledLine {
+  segments: { text: string; weight: SheetWeight; offsetMm: number }[];
+  widthMm: number;
+}
+
+/**
+ * Breaks a paragraph made of stretches in different weights (a bold heading run into regular words) into lines no wider than
+ * `maxWidthMm`, at ordinary spaces, as a browser wraps it — a figure (`23 1/2"`, `59.7 cm`, `6 mm`) is never broken, and a word wider
+ * than a line stays whole on a line of its own. The space before a word is in that word's own weight, so the space after a bold
+ * heading is the regular words' space. Each line comes back as stretches with the distance each starts along the line, so a
+ * drawing can set one stretch after the next with no leading space for a renderer to drop.
+ */
+export function wrapStyledRuns(runs: readonly StyledRun[], maxWidthMm: number, sizePt: number): StyledLine[] {
+  const NBSP = " ";
+  const words: { text: string; weight: SheetWeight }[] = [];
+  for (const run of runs) {
+    for (const word of run.text.replace(INSIDE_A_FIGURE, `$1${NBSP}`).split(" ")) {
+      if (word.length > 0) words.push({ text: word, weight: run.weight });
+    }
+  }
+  const wordWidth = (word: { text: string; weight: SheetWeight }) => textWidthMm(word.text.replaceAll(NBSP, " "), sizePt, word.weight);
+  const spaceWidth = (word: { weight: SheetWeight }) => textWidthMm(" ", sizePt, word.weight);
+  type Placed = { word: { text: string; weight: SheetWeight }; offsetMm: number };
+  const lines: StyledLine[] = [];
+  let current: Placed[] = [];
+  let width = 0;
+  const flush = () => {
+    if (current.length === 0) return;
+    const segments: StyledLine["segments"] = [];
+    for (const { word, offsetMm } of current) {
+      const last = segments[segments.length - 1];
+      if (last && last.weight === word.weight) last.text = `${last.text} ${word.text}`;
+      else segments.push({ text: word.text, weight: word.weight, offsetMm });
+    }
+    lines.push({ segments: segments.map((s) => ({ ...s, text: s.text.replaceAll(NBSP, " ") })), widthMm: width });
+    current = [];
+    width = 0;
+  };
+  for (const word of words) {
+    const start = current.length > 0 ? width + spaceWidth(word) : 0;
+    if (current.length > 0 && start + wordWidth(word) > maxWidthMm) flush();
+    const at = current.length > 0 ? width + spaceWidth(word) : 0;
+    current.push({ word, offsetMm: at });
+    width = at + wordWidth(word);
+  }
+  flush();
+  return lines;
 }

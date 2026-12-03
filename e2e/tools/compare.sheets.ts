@@ -21,6 +21,7 @@ import { dismissChrome, openOnToolBoard, openSummaryForPrint, toolBoards, type T
  * - `SHEETS_NN` — the plan's number, the picture's first two characters (default 01).
  * - `SHEETS_BOARDS` — `board:system` pairs from `sheets-boards.ts` (default: the Shortboard and the quad, Imperial).
  * - `SHEETS_FIRST_NEW_PAGE` — which printed page the new PDF's first page is (2 while only page 2 is built; 1 once page 1 is).
+ * - `SHEETS_PAGES` — only write the pictures for these printed pages, e.g. `3,4,5` (default: every page the new PDF has).
  * - `SHEETS_OUT` — where the pictures go (default: the plan folder's `pictures/`).
  *
  * The PDF splitting and drawing is a small helper outside the repository (pypdf for the pages, `sips` for the pictures),
@@ -30,6 +31,8 @@ import { dismissChrome, openOnToolBoard, openSummaryForPrint, toolBoards, type T
 const PLAN_FOLDER = join(__dirname, "../../.planning/quick/261202-v6c-summary-s-order-form-prints-as-a-pdf-and");
 const NN = process.env.SHEETS_NN ?? "01";
 const FIRST_NEW_PAGE = Number(process.env.SHEETS_FIRST_NEW_PAGE ?? 2);
+/** The printed pages to make pictures of, or every page when unset. */
+const ONLY_PAGES = process.env.SHEETS_PAGES?.split(",").map(Number);
 const OUT = process.env.SHEETS_OUT ?? join(PLAN_FOLDER, "pictures");
 /** Where the page-splitting helper lives (outside the repository). */
 const HELPER = process.env.SHEETS_HELPER ?? join(tmpdir(), "sheets-shoot", "split_scale.py");
@@ -65,7 +68,7 @@ async function todaysPdf(page: Page, format: "Letter" | "A4"): Promise<Buffer> {
 async function newPdf(page: Page): Promise<Buffer> {
   await page.getByRole("button", { name: /^Print PDF$/ }).click();
   const frame = page.locator("iframe[data-print-pdf]");
-  await expect(frame).toHaveCount(1);
+  await expect(frame).toHaveCount(1, { timeout: 60_000 });
   const base64 = await frame.evaluate(async (el) => {
     const bytes = new Uint8Array(await (await fetch((el as HTMLIFrameElement).src)).arrayBuffer());
     let binary = "";
@@ -125,6 +128,7 @@ test.describe("today's printed page beside the new PDF's", () => {
       mkdirSync(OUT, { recursive: true });
       for (let i = 0; i < fromNew.length; i++) {
         const pageNumber = FIRST_NEW_PAGE + i;
+        if (ONLY_PAGES && !ONLY_PAGES.includes(pageNumber)) continue;
         const out = join(OUT, `${NN}-${name}-${system}-page${pageNumber}.png`);
         await compose(
           page,

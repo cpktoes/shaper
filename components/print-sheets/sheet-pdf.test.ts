@@ -1,3 +1,4 @@
+import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { orderFormInput } from "./__fixtures__/order-form-inputs";
 import { sheetFontsFromDisk } from "./__fixtures__/sheet-fonts-from-disk";
@@ -40,5 +41,44 @@ describe("renderSheetDoc: pages 1 and 2 for the Shortboard", () => {
 
   it("carries the title", () => {
     expect(text).toContain(`/Title (${doc.title})`);
+  });
+});
+
+/** Every compressed stream in a PDF, opened and joined: the page contents' own drawing operators. */
+function pdfContents(doc: SheetDoc): string {
+  const bytes = Buffer.from(renderSheetDoc(doc, fonts).output("arraybuffer"));
+  const raw = bytes.toString("latin1");
+  const out: string[] = [];
+  for (const match of raw.matchAll(/stream\r?\n/g)) {
+    const start = (match.index ?? 0) + match[0].length;
+    const end = raw.indexOf("endstream", start);
+    try {
+      out.push(inflateSync(bytes.subarray(start, end)).toString("latin1"));
+    } catch {
+      // A font file or a stream that is not deflated: not a page's contents.
+    }
+  }
+  return out.join("\n");
+}
+
+describe("renderSheetDoc: the Bottom Contours pages", () => {
+  const doc = buildOrderFormSheets(orderFormInput({ boardName: "Daily Driver", bottomPicks: { center: "Deep Single Concave" } }));
+  const text = pdfText(doc);
+
+  it("is three pages: the order form, the reference and the Bottom Contours sheet", () => {
+    expect(text.match(/\/Type\s*\/Page\b(?!s)/g)).toHaveLength(3);
+    expect(doc.pages[2].label).toContain("Bottom Contours");
+  });
+
+  it("clips the shade and lines to the board's own outline, and washes each level of shade at its own strength", () => {
+    const contents = pdfContents(doc);
+    // A clip to a path: a closed shape's operators, then W n (clip, no paint), inside a saved state.
+    expect(contents).toMatch(/h\s+W\s+n/);
+    // The shade's strength, set through a graphics state (one per level of shade).
+    expect(text).toContain("/ca 0.04");
+  });
+
+  it("has one link on each page, three in all", () => {
+    expect(text.match(/\/Subtype\s*\/Link/g)).toHaveLength(3);
   });
 });
