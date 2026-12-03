@@ -95,6 +95,44 @@ export const RAIL_SEGMENT_COLORS: Record<RailSegmentKey, string> = {
  * it the same. */
 export const RAIL_APEX_CENTER_COLOR = "#a8425f";
 
+/** The finished rail's ink (quick 261102-gec plan 02, PC22): the board's own edge colour, like the hard
+ * edge and the connectors — it is the board's shape, not a band, so it takes no data hue.
+ * (Moved here unchanged from `rail-section-plot.tsx`, quick 261202-v6c plan 09, so the printed full-size rail reads the same copy.) */
+export const FINISHED_RAIL_COLOR = "var(--color-surf-ink)";
+
+/** How faint the cut bands, their connectors and their mark dots draw under the VIEWER's Ghost Bands
+ * switch (fast task, 2026-11-02 — the founder: "ghosts the bands so that the finished rail is clearly
+ * seen"): one group opacity over the lot, so where two bands meet the join does not darken. Exported so
+ * the browser test can check the drawn value against it. (Moved here unchanged, plan 09.) */
+export const GHOST_BANDS_OPACITY = 0.3;
+
+/** The two connector bands the key never names. */
+const LEGEND_HIDDEN_KEYS = new Set<RailSegmentKey>(["bottomConn", "railConn"]);
+
+export interface RailLegendEntry {
+  label: string;
+  color: string;
+  /** How the key draws this entry's swatch: a 9px dot (left out — every mark and band) or a short
+   * heavy line, for the one entry that names a curve rather than a mark, the finished rail (fast task
+   * 187, 2026-11-02 — the founder, after plan 02: its dot and Board Thickness's were the same ink dot). */
+  swatch?: "line";
+}
+
+/** Apex Center, then each segment's label except the two hidden connectors, then Tapered Rail
+ * Thickness when the section is domed — built from whichever section's output is passed in. With
+ * `finishedRail` (the VIEWER's Finished Rail switch on, quick 261102-gec plan 02), "Finished Rail" joins
+ * the key last, in ink. (Moved here unchanged from `rail-section-plot.tsx`, plan 09.) */
+export function buildRailLegend(output: RailSectionOutput, options?: { finishedRail?: boolean }): RailLegendEntry[] {
+  const legend: RailLegendEntry[] = [{ label: "Apex Center", color: RAIL_APEX_CENTER_COLOR }];
+  for (const seg of output.segments) {
+    if (LEGEND_HIDDEN_KEYS.has(seg.key)) continue;
+    legend.push({ label: seg.label, color: RAIL_SEGMENT_COLORS[seg.key] });
+  }
+  if (output.domed) legend.push({ label: "Tapered Rail Thickness", color: "#6b8e4e" });
+  if (options?.finishedRail) legend.push({ label: "Finished Rail", color: FINISHED_RAIL_COLOR, swatch: "line" });
+  return legend;
+}
+
 /**
  * The left edge a section's plot actually draws to (quick 261116-tqs, D-12, the founder, 2026-11-16: "stop the plot at the
  * stringer"): the shared axis minimum, held to the stringer when the section knows where it stands (`output.stringer`), so a plot

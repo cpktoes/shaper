@@ -37,7 +37,7 @@ export function loadSheetFonts(): Promise<SheetFontFiles> {
       return fonts;
     } catch {
       cached = null;
-      throw new Error("The order form's printing fonts could not be loaded. Check your connection and try again.");
+      throw new Error("The printing fonts could not be loaded. Check your connection and try again.");
     }
   })();
   cached = attempt;

@@ -12,17 +12,10 @@ import { importedReadout } from "./helpers/imported-readout";
  * D-04: the rocker DATASHEET, the rails DATA table and the fins data panel keep every column and
  * scroll sideways inside their own box, never the page. PHON-05: none of it moves a desktop pixel.
  *
- * The Home-Screen web-app print note (G-09-6, softened 2026-10-17) is gated in CSS only, on an
- * iOS-only `@supports (-webkit-touch-callout: none)` guard alongside `display-mode: standalone`
- * (gap-closure CR-01) — see the comment in view-full-sized-dialog.tsx. Since quick 261017-vdh
- * (the founder found printing works from his phone) that note only warns "Printing may not be
- * available" and hides nothing else: the Print button, the Fit-to-page note and the phone line show
- * in the Home-Screen app too. No Chromium build (this project's `android`, or any future one) can
- * render the note, and an e2e cannot exercise a real iOS Home-Screen launch at all, so the
- * Home-Screen appearance is proved by view-full-sized-dialog.test.ts's source-contract tests and
- * its compiled-CSS companion (WR-01: it compiles the real class chain through the app's own
- * Tailwind pipeline and asserts the emitted `@supports` + `@media (display-mode: standalone)`
- * nesting), and by the on-device UAT check (.planning/debug/phone-print-button-does-nothing.md).
+ * Printing (quick 261202-v6c plan 09, D-06): View Full Sized's Print builds a PDF of the open section at true size and sends it
+ * down the device's own path — a tab holding the PDF on an iPhone, a download on Android — and never calls the browser's own
+ * print, which an iPhone Home Screen web app silently ignores. That is why the dialog no longer carries a Home-Screen note or any
+ * print-only styling. e2e/rails-full-size-print.spec.ts proves the paths; the test below proves a phone's tap on this screen.
  */
 
 const BANNER_DISMISSAL_KEY = "shaper-sign-in-banner-dismissed";
@@ -47,16 +40,21 @@ async function dismissSignInBanner(page: Page) {
 
 const PRINT_COUNT_KEY = "__shaperPrintCallCount";
 
-/** G-09-6's recurrence guard: a counting replacement for the browser's own print, installed in
- * the same addInitScript shape as dismissSignInBanner above. Init scripts only apply to
- * SUBSEQUENT navigations, so every case using this helper does its own page.goto after installing
- * it, even when beforeEach already navigated once. Turns the debug session's throwaway measurement
- * (a stubbed print counted 3/3 on both phone projects) into a kept test. */
-async function stubPrintCounter(page: Page) {
+/** A recorder installed before the page runs (the same addInitScript shape as dismissSignInBanner above): it counts every call of
+ * the browser's own print, which Print must never make, and keeps every blob the page makes, so a test can see the PDF. Init
+ * scripts only apply to SUBSEQUENT navigations, so every case using this helper does its own page.goto after installing it. */
+async function recordPrints(page: Page) {
   await page.addInitScript((key) => {
-    (window as unknown as Record<string, number>)[key] = 0;
+    const w = window as unknown as Record<string, number> & { __blobs: Blob[] };
+    w[key] = 0;
+    w.__blobs = [];
     window.print = () => {
-      (window as unknown as Record<string, number>)[key] += 1;
+      w[key] += 1;
+    };
+    const original = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (object: Blob | MediaSource) => {
+      if (object instanceof Blob) w.__blobs.push(object);
+      return original(object);
     };
   }, PRINT_COUNT_KEY);
 }
@@ -410,26 +408,36 @@ test.describe("RAILS on a phone — one rail at a time, nothing scrolling sidewa
     await expect(page.getByRole("button", { name: "Print" })).toBeVisible();
   });
 
-  test("View Full Sized: tapping Print in Safari really calls the browser's print, exactly once (G-09-6)", async ({
+  test("View Full Sized: tapping Print hands over a PDF (a tab on an iPhone, a download on Android) and never calls the page's own print (D-06)", async ({
     page,
-  }) => {
-    await stubPrintCounter(page);
-    // The stub is only live for navigations after this point (init scripts apply to SUBSEQUENT
-    // loads) — beforeEach's own goto already happened before the stub was installed above, so this
+  }, testInfo) => {
+    await recordPrints(page);
+    // The recorder is only live for navigations after this point (init scripts apply to SUBSEQUENT
+    // loads) — beforeEach's own goto already happened before it was installed above, so this
     // case does its own fresh navigation.
     await page.goto("/design/rails");
 
     await page.getByRole("button", { name: "View Full Sized" }).click();
-    await expect(page.getByRole("button", { name: "Print" })).toBeVisible();
-    await expect(
-      page.getByText(
-        "Printing may not be available from the Home-Screen app — open this page in Safari to print the full-sized rail.",
-      ),
-    ).not.toBeVisible();
+    const print = page.getByRole("button", { name: "Print", exact: true });
+    await expect(print).toBeVisible();
+    // The Home-Screen note is gone: printing works there now, because it is a PDF.
+    await expect(page.getByText(/Printing may not be available/)).toHaveCount(0);
 
     // tap(), not click() — these are touch devices, and a tap is what a shaper does.
-    await page.getByRole("button", { name: "Print" }).tap();
-    await expect.poll(() => readPrintCount(page)).toBe(1);
+    if (testInfo.project.name === "android") {
+      const [download] = await Promise.all([page.waitForEvent("download"), print.tap()]);
+      expect(download.suggestedFilename()).toMatch(/-rail-full-size\.pdf$/);
+    } else {
+      const [tab] = await Promise.all([page.waitForEvent("popup"), print.tap()]);
+      await expect.poll(() => tab.url(), { message: "the PDF opens in a tab to print from" }).toMatch(/^blob:/);
+      const blobs = await page.evaluate(async () => {
+        const recorded = (window as unknown as { __blobs: Blob[] }).__blobs;
+        return Promise.all(recorded.map(async (blob) => ({ type: blob.type, head: await blob.slice(0, 5).text() })));
+      });
+      expect(blobs.some((blob) => blob.type === "application/pdf" && blob.head === "%PDF-")).toBe(true);
+      await tab.close();
+    }
+    expect(await readPrintCount(page), "the page's own print is never called").toBe(0);
   });
 
   // 10-11: the shaper's own words on 2026-09-11 — "rails keeps the controls under all 3 tabs."
@@ -708,17 +716,13 @@ test.describe("RAILS on a desktop — unchanged (PHON-05)", () => {
     expect(titleText).toContain("Actual Size");
   });
 
-  test("View Full Sized: the Print button is visible, and the Home-Screen note is not (G-09-6, PHON-05)", async ({
-    page,
-  }) => {
+  test("View Full Sized: the Print button is visible, with the Fit-to-page note beside it (PHON-05)", async ({ page }) => {
     await page.getByRole("button", { name: "View Full Sized" }).click();
 
     await expect(page.getByRole("button", { name: "Print" })).toBeVisible();
     await expect(
-      page.getByText(
-        "Printing may not be available from the Home-Screen app — open this page in Safari to print the full-sized rail.",
-      ),
-    ).not.toBeVisible();
+      page.getByText("In your print dialog, turn off 'Fit to page' — scaling to fit would break the true size."),
+    ).toBeVisible();
   });
 
   // 10-11: the phone fix above is gated on the phone layout (a class that only takes effect under

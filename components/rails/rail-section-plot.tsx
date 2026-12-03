@@ -19,7 +19,7 @@ import { useViewerZoom, ViewerZoomControl, ViewerZoomProvider } from "@/componen
 import { ZoomGrid } from "@/components/viewer/zoom-grid";
 import { cn } from "@/lib/utils";
 import { useUnits } from "@/components/units-provider";
-import { railPlotDots, type RailSectionKey, type RailSectionOutput, type RailSegmentKey } from "@/lib/geometry/rail-bands";
+import { railPlotDots, type RailSectionKey, type RailSectionOutput } from "@/lib/geometry/rail-bands";
 import { finishedRailOnBottom, railBottomLineToBand, railBottomLowest, railPointOnBottom } from "@/lib/geometry/rail-bottom";
 import { mm, type Mm, mmToInches } from "@/lib/geometry/units";
 import {
@@ -27,9 +27,12 @@ import {
   CALLOUT_RIGHT_PAD,
   LEFT_PAD,
   RAIL_APEX_CENTER_COLOR,
+  FINISHED_RAIL_COLOR,
+  GHOST_BANDS_OPACITY,
   RAIL_SEGMENT_COLORS,
   SCALE,
   Y_TICK_LABEL_GAP,
+  buildRailLegend,
   buildRailPlotGrid,
   chooseRailPlotGrid,
   computeRailPlotBounds,
@@ -38,6 +41,7 @@ import {
   railPlotProjection,
   railPlotStackedLabelsFit,
   railPlotTicksFit,
+  type RailLegendEntry,
   type RailPlotGrid,
   type RailPlotGridOptions,
   type RailPlotTick,
@@ -49,9 +53,12 @@ import {
 export {
   CALLOUT_BOTTOM_PAD,
   CALLOUT_RIGHT_PAD,
+  FINISHED_RAIL_COLOR,
+  GHOST_BANDS_OPACITY,
   RAIL_APEX_CENTER_COLOR,
   RAIL_SEGMENT_COLORS,
   SCALE,
+  buildRailLegend,
   buildRailPlotGrid,
   computeRailPlotBounds,
   railPlotAxisMin,
@@ -60,18 +67,7 @@ export {
   railPlotStackedLabelsFit,
   railPlotTicksFit,
 };
-export type { RailPlotGrid, RailPlotGridOptions, RailPlotTick };
-
-const LEGEND_HIDDEN_KEYS = new Set<RailSegmentKey>(["bottomConn", "railConn"]);
-
-export interface RailLegendEntry {
-  label: string;
-  color: string;
-  /** How the key draws this entry's swatch: a 9px dot (left out — every mark and band) or a short
-   * heavy line, for the one entry that names a curve rather than a mark, the finished rail (fast task
-   * 187, 2026-11-02 — the founder, after plan 02: its dot and Board Thickness's were the same ink dot). */
-  swatch?: "line";
-}
+export type { RailLegendEntry, RailPlotGrid, RailPlotGridOptions, RailPlotTick };
 
 /** The key's swatch for one entry, drawn the same on the VIEWER tab and in View Full Sized: a round
  * dot in the entry's colour, or — `swatch: "line"` — a 14px line at the finished rail's own 3px
@@ -83,31 +79,6 @@ export function RailKeySwatch({ entry }: { entry: RailLegendEntry }) {
       style={{ background: entry.color }}
     />
   );
-}
-
-/** The finished rail's ink (quick 261102-gec plan 02, PC22): the board's own edge colour, like the hard
- * edge and the connectors — it is the board's shape, not a band, so it takes no data hue. */
-export const FINISHED_RAIL_COLOR = "var(--color-surf-ink)";
-
-/** How faint the cut bands, their connectors and their mark dots draw under the VIEWER's Ghost Bands
- * switch (fast task, 2026-11-02 — the founder: "ghosts the bands so that the finished rail is clearly
- * seen"): one group opacity over the lot, so where two bands meet the join does not darken. Exported so
- * the browser test can check the drawn value against it. */
-export const GHOST_BANDS_OPACITY = 0.3;
-
-/** Apex Center, then each segment's label except the two hidden connectors, then Tapered Rail
- * Thickness when the section is domed — built from whichever section's output is passed in. With
- * `finishedRail` (the VIEWER's Finished Rail switch on, quick 261102-gec plan 02), "Finished Rail" joins
- * the key last, in ink. */
-export function buildRailLegend(output: RailSectionOutput, options?: { finishedRail?: boolean }): RailLegendEntry[] {
-  const legend: RailLegendEntry[] = [{ label: "Apex Center", color: RAIL_APEX_CENTER_COLOR }];
-  for (const seg of output.segments) {
-    if (LEGEND_HIDDEN_KEYS.has(seg.key)) continue;
-    legend.push({ label: seg.label, color: RAIL_SEGMENT_COLORS[seg.key] });
-  }
-  if (output.domed) legend.push({ label: "Tapered Rail Thickness", color: "#6b8e4e" });
-  if (options?.finishedRail) legend.push({ label: "Finished Rail", color: FINISHED_RAIL_COLOR, swatch: "line" });
-  return legend;
 }
 
 interface RailSectionPlotProps {

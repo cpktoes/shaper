@@ -10,10 +10,10 @@ import { describe, expect, it } from "vitest";
  * the app's one print path (`components/template/print-pdf.ts`): an invisible frame that prints itself on a computer, a new
  * tab on an iPhone, a download on Android.
  *
- * Two places are allowed a call to `print()`, and this test names both:
+ * Exactly one place is allowed a call to `print()`, and this test names it:
  *   - `components/template/print-pdf.ts` — it calls its own frame's `contentWindow.print()`, the PDF's frame, never the page's.
- *   - `components/rails/view-full-sized-dialog.tsx` — RAILS' View Full Sized Print still calls the page's own print.
- *     Plan 09 of this job turns that into a PDF too and removes this allowance.
+ * RAILS' View Full Sized Print was the last one to call the page's own print; since plan 09 of this job it builds a PDF of the
+ * section at true size and prints it through that same path, so its allowance is gone.
  *
  * Source-contract idiom, as `lib/units-isolation.test.ts`: read every source file, strip comments (so a sentence that mentions
  * `window.print()` can never trip it), and look for a call.
@@ -50,7 +50,6 @@ const PRINT_CALL = /(?:\.|\?\.)print\s*\(/;
 /** Where a call of the page's or a frame's own print is allowed, with the reason. */
 const ALLOWED: Record<string, string> = {
   "components/template/print-pdf.ts": "prints its own PDF frame, never the page",
-  "components/rails/view-full-sized-dialog.tsx": "RAILS' View Full Sized Print until plan 09 of quick 261202-v6c makes it a PDF",
 };
 
 describe("no source outside the PDF path calls the browser's own print", () => {
@@ -60,6 +59,7 @@ describe("no source outside the PDF path calls the browser's own print", () => {
     expect(files.length).toBeGreaterThan(200);
     expect(files).toContain("components/template/print-pdf.ts");
     expect(files).toContain("components/summary/order-form-pages.tsx");
+    expect(files).toContain("components/rails/view-full-sized-dialog.tsx");
   });
 
   it("only the allowed places call print()", () => {
@@ -71,6 +71,13 @@ describe("no source outside the PDF path calls the browser's own print", () => {
     const source = stripComments(readFileSync(join(REPO_ROOT, "components/summary/order-form-pages.tsx"), "utf8"));
     expect(source).not.toMatch(PRINT_CALL);
     expect(source).toMatch(/printOrderFormPdf\(/);
+    expect(source).toMatch(/openPrintTab\(\)/);
+  });
+
+  it("RAILS' View Full Sized prints through the PDF path and never through the page's own print", () => {
+    const source = stripComments(readFileSync(join(REPO_ROOT, "components/rails/view-full-sized-dialog.tsx"), "utf8"));
+    expect(source).not.toMatch(PRINT_CALL);
+    expect(source).toMatch(/printRailFullSize\(/);
     expect(source).toMatch(/openPrintTab\(\)/);
   });
 
