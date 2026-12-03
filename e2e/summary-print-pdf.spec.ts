@@ -75,6 +75,13 @@ test.describe("SUMMARY shows the PDF's pages, and Print Order Form prints them",
     await expect(pages).toHaveCount(2);
     await expect(pages.nth(0)).toHaveAttribute("aria-label", /Page 1 of 2 — Custom Surfboard Order/);
     await expect(pages.nth(1)).toHaveAttribute("aria-label", /Page 2 of 2 — Shaper Reference/);
+    // A computer shows each page at the 880-dot design width, the pages stacked one under the other.
+    const first = await pages.nth(0).boundingBox();
+    const second = await pages.nth(1).boundingBox();
+    if (!first || !second) throw new Error("the pages have no boxes");
+    expect(first.width).toBeCloseTo(880, 0);
+    expect(second.width).toBeCloseTo(880, 0);
+    expect(second.y).toBeGreaterThan(first.y + first.height);
     const button = page.getByRole("button", PRINT_BUTTON);
     await expect(button).toHaveText("Print Order Form");
 

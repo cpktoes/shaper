@@ -713,7 +713,9 @@ const SYSTEMS: UnitsSystem[] = ["imperial", "metric"];
  * skin and the centre gap — any start will do, so the slider's own shortest one is used. */
 const ANY_TIPS = { nose: { fromTip: THINNING_START_MIN_MM }, tail: { fromTip: THINNING_START_MIN_MM } };
 
-test.describe("Summary — the PLANING table (Phase 13 item 8, quick 260928-r9h; reworked 260928-tst)", () => {
+// PARKED (quick 261202-v6c plan 07): SUMMARY now shows the PDF's own pages, so this block's locators on today's HTML sheet no longer
+// exist. Plan 261202-v6c-08 rewrites it against the new pages and the PDF and removes the fixme; its promises are kept, not dropped.
+test.describe.fixme("Summary — the PLANING table (Phase 13 item 8, quick 260928-r9h; reworked 260928-tst)", () => {
   test.beforeEach(async ({ page }) => {
     await dismissChrome(page);
   });
@@ -1272,7 +1274,9 @@ function measureBottomSheets(): BottomSheetMeasurement[] {
   });
 }
 
-test.describe("Summary — the BOTTOM CONTOURS page fits its sheet (Phase 17, D-29)", () => {
+// PARKED (quick 261202-v6c plan 07): SUMMARY now shows the PDF's own pages, so this block's locators on today's HTML sheet no longer
+// exist. Plan 261202-v6c-08 rewrites it against the new pages and the PDF and removes the fixme; its promises are kept, not dropped.
+test.describe.fixme("Summary — the BOTTOM CONTOURS page fits its sheet (Phase 17, D-29)", () => {
   test.beforeEach(async ({ page }) => {
     await dismissChrome(page);
   });

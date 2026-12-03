@@ -43,7 +43,9 @@ function readStripped(relativePath: string): string {
  * rather than a second mechanism, per CONTEXT.md's own instruction. Every one of these files'
  * *options interfaces* carries a required `system` field (Plan 01), but this ledger tracks
  * whether the file's own display strings route through the boundary and ban the imperial
- * formatters. Plan 04 converted `components/summary/order-form.tsx`; Plan 05 closed the ledger
+ * formatters. Plan 04 converted the old HTML order form (`components/summary/order-form.tsx`, deleted in
+ * quick 261202-v6c plan 07 along with its sibling sheets — the printed PDF pages in
+ * `components/print-sheets` took over, and they read through the same boundary); Plan 05 closed the ledger
  * on the remaining four — including two small fixes it made along the way to keep this list
  * honest: `build-template-pdf.ts`'s name block and `build-overview-pdf.ts`'s length callout each
  * named `formatFeetInches`/`formatInchesFraction` directly for an Imperial-only string with no
@@ -66,8 +68,6 @@ function readStripped(relativePath: string): string {
  * `view-full-sized-dialog.tsx`.
  */
 const PRINT_SURFACE_DISPLAY_FILES: { file: string; converted: boolean }[] = [
-  { file: "components/summary/order-form.tsx", converted: true },
-  { file: "components/summary/rail-instructions-sheet.tsx", converted: true },
   { file: "components/template/build-template-pdf.ts", converted: true },
   { file: "components/template/build-strip-pdf.ts", converted: true },
   { file: "components/template/build-overview-pdf.ts", converted: true },
@@ -87,34 +87,30 @@ const PRINT_SURFACE_DISPLAY_FILES: { file: string; converted: boolean }[] = [
   // 17-15 (D-29): the order form's BOTTOM CONTOURS page and the rule that decides what it holds. Every
   // depth, mark and station they print reads through the boundary — marks in whole millimetres and
   // stations in centimetres for a Metric shaper — so the print-specific checks below run over them too.
-  { file: "components/summary/bottom-contours-sheet.tsx", converted: true },
   { file: "components/summary/bottom-sheet-fit.ts", converted: true },
-  // Quick 261202-v6c plan 05: the Bottom Contours page's words and the drawings' arithmetic, moved out of bottom-contours-sheet.tsx
-  // unchanged and read by both that page and the printed PDF pages. Every depth, mark, station and gauge reading goes through the boundary.
+  // Quick 261202-v6c plan 05: the Bottom Contours page's words and the drawings' arithmetic, moved out of the old HTML sheet
+  // (since deleted, plan 07) and read by the printed PDF pages. Every depth, mark, station and gauge reading goes through the boundary.
   { file: "components/summary/bottom-sheet-draw.ts", converted: true },
-  // Quick 261202-v6c: the order form's printed PDF pages (a page description drawn by jsPDF and as SVG). The words every board
-  // number is said in come from one module, which reads through the boundary.
+  // Quick 261202-v6c: the order form's printed PDF pages (a page description drawn by jsPDF and as SVG), which SUMMARY shows and
+  // prints since plan 07 deleted the old HTML sheets. The words every board number is said in come from one module, which reads
+  // through the boundary.
   { file: "components/print-sheets/order-form-words.ts", converted: true },
+  // Quick 261202-v6c plan 07: SUMMARY's screen (the stacked pages, the Board Name box, the print buttons). It shows no board number
+  // of its own — every figure is on a page drawn from the description — but it is where the order form is printed, so it is walked.
+  { file: "components/summary/order-form-pages.tsx", converted: true },
 ];
 
 /**
- * The one file under the print-surface folders that legitimately reads a raw conversion factor
- * without ever becoming a display site this phase converts — the print-surface sibling of
- * `OUT_OF_SCOPE_UNITS_FILES` below. `use-print-fit.ts` scales the printed PAGE to fit paper
- * (Letter/A4) rather than a BOARD dimension, so it is not a units-system display site at all,
- * and CLAUDE.md Rule 2 names it as the one sanctioned exception to "every conversion goes
- * through lib/geometry/units.ts." It does not even import `lib/geometry/units` (it carries its
- * own `MM_PER_INCH` constant), so the completeness walk below would never flag it on its own —
- * it is named here anyway, per this plan's own instruction, so a human reading this ledger sees
- * the one deliberate exception spelled out rather than having to already know about it.
+ * The files under the print-surface folders that legitimately handle paper and type rather than a
+ * board dimension, so they are not units-system display sites at all — the print-surface sibling
+ * of `OUT_OF_SCOPE_UNITS_FILES` below. Until quick 261202-v6c plan 07 this list also held
+ * `components/summary/use-print-fit.ts`, the old sheet's paper-fitting code with its own
+ * `MM_PER_INCH`; it is deleted. The one place the sheets' paper and type sizes now live is
+ * `components/print-sheets/order-form-layout.ts`, built from `PAPER_MM` and `inchesToMm` with no
+ * raw factor, and it is named here with the other files that turn points or dots into millimetres,
+ * each with its reason, so a human reading this ledger sees the deliberate exceptions spelled out.
  */
 const PRINT_SURFACE_OUT_OF_SCOPE_FILES: { file: string; reason: string }[] = [
-  {
-    file: "components/summary/use-print-fit.ts",
-    reason:
-      "Scales the printed PAGE to fit paper (Letter/A4), not a board dimension — CLAUDE.md's " +
-      "one named exception to the display boundary.",
-  },
   {
     file: "components/print-sheets/sheet-text.ts",
     reason:
@@ -768,8 +764,9 @@ describe("no production call site is silently imperial by omission (T-07-06)", (
 
   /**
    * No print surface restates 25.4 (or its inverse, 2.54) — CLAUDE.md Rule 2's "don't reach for
-   * 25.4 anywhere else," with `use-print-fit.ts` excluded by name and with its reason recorded
-   * (`PRINT_SURFACE_OUT_OF_SCOPE_FILES` above — it scales paper, not board dimensions).
+   * 25.4 anywhere else." The sheets' paper and type sizes all live in `components/print-sheets/order-form-layout.ts`, built
+   * from `PAPER_MM` and `inchesToMm` with no raw factor; any file that must handle paper rather than a board dimension is
+   * named, with its reason, in `PRINT_SURFACE_OUT_OF_SCOPE_FILES` above.
    */
   it("no print surface names a conversion factor of its own", () => {
     const outOfScope = new Set(PRINT_SURFACE_OUT_OF_SCOPE_FILES.map((entry) => entry.file));
@@ -792,9 +789,9 @@ describe("no production call site is silently imperial by omission (T-07-06)", (
    * formatter.
    */
   it("no print surface composes a litres figure on a line that also names the units system or a display formatter", () => {
-    // "Litres" rather than "volumeLitres" — order-form.tsx and export-preview-dialog.tsx carry
+    // "Litres" rather than "volumeLitres" — the order form's input and export-preview-dialog.tsx carry
     // this value as `quotedVolumeLitres` (capital V mid-name), so a lowercase-`v` needle would
-    // silently skip every line in those two files and this guard would only ever see
+    // silently skip every line in those files and this guard would only ever see
     // build-template-pdf.ts's own `dims.volumeLitres`.
     const litresNeedle = ["Li", "tres"].join("");
     let checked = 0;
@@ -815,8 +812,8 @@ describe("no production call site is silently imperial by omission (T-07-06)", (
         ).not.toMatch(/\bformat[A-Z]/);
       }
     }
-    // Must find at least the print surfaces already known to carry this value (order-form.tsx's
-    // two render sites, export-preview-dialog.tsx's destructure and dims field, and
+    // Must find at least the print surfaces already known to carry this value (the printed pages' input and
+    // volume text, export-preview-dialog.tsx's destructure and dims field, and
     // build-template-pdf.ts's dims type and Volume line) — an empty scan would otherwise pass this
     // test vacuously.
     expect(checked).toBeGreaterThanOrEqual(4);
@@ -856,14 +853,14 @@ describe("the Summary's flash-free path is structural (D-12 backstop)", () => {
     );
   });
 
-  it("components/summary/order-form.tsx is a client component", () => {
+  it("components/summary/order-form-pages.tsx is a client component", () => {
     // Read raw (not stripped): "use client" must be the file's literal leading directive, not
     // merely a string that survives comment-stripping somewhere else in the file.
-    const source = readFileSync(join(REPO_ROOT, "components/summary/order-form.tsx"), "utf8");
+    const source = readFileSync(join(REPO_ROOT, "components/summary/order-form-pages.tsx"), "utf8");
     const firstStatement = source.trimStart().slice(0, 20);
     expect(
       firstStatement.startsWith('"use client"') || firstStatement.startsWith("'use client'"),
-      "components/summary/order-form.tsx does not open with a \"use client\" directive",
+      "components/summary/order-form-pages.tsx does not open with a \"use client\" directive",
     ).toBe(true);
   });
 });

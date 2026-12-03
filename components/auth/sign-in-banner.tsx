@@ -28,13 +28,10 @@
  *
  * The outer div carries `data-print-hide` (G-08-5, D-15): signed out, this banner sits above
  * every design screen, so without it a printed actual-size rail would carry an invitation to
- * make an account at the top of a shop drawing. One attribute is the whole fix — both print
- * stylesheets that already hide chrome (app/design/rails/actual-size.css and
- * app/design/summary/order-form.css) pick it up on their own. A deliberate knock-on: order-
- * form.css hides `[data-print-hide]` unconditionally in print, so this same attribute also
- * takes the banner off the printed order form — wanted, and plan 08-09 depends on it to get
- * Letter down to two pages, but worth naming since it means one attribute changes two printed
- * surfaces.
+ * make an account at the top of a shop drawing. One attribute is the whole fix — the print
+ * stylesheet that hides chrome (app/design/rails/actual-size.css) picks it up on its own. (The
+ * order form used to be the second printed surface that read it; since quick 261202-v6c the order
+ * form prints as a PDF built from its own page description, so no page chrome can reach it.)
  */
 
 import { useState, useSyncExternalStore } from "react";

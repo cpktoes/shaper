@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { exampleRailCallouts, exampleRailOutput, exampleRailThickness } from "@/components/rails/example-rail";
 import { RAIL_REFERENCE_LEGEND } from "@/components/rails/rail-plan-side-frame";
@@ -274,11 +272,12 @@ describe("nothing on the page runs past the sheet or onto the page mark", () => 
 
 /* --------------------------------------------------------------------------------------------- the words, pinned to today's */
 
-describe("the heading's words are today's sheet's own", () => {
-  const sheet = readFileSync(join(process.cwd(), "components/summary/rail-instructions-sheet.tsx"), "utf8");
-  it("today's sheet carries the same heading and the same line under it", () => {
-    expect(sheet).toContain(RAIL_INSTRUCTIONS_WORDS.heading);
-    expect(sheet).toContain(RAIL_INSTRUCTIONS_WORDS.subline);
+describe("the heading's words are the Copywriting Contract's own, verbatim", () => {
+  // The old HTML sheet (which carried these two strings and whose own test read them from its source) is gone; the words
+  // are pinned here as the contract wrote them.
+  it("the heading and the line under it", () => {
+    expect(RAIL_INSTRUCTIONS_WORDS.heading).toBe("Rail Band Instructions");
+    expect(RAIL_INSTRUCTIONS_WORDS.subline).toBe("Example rail with mark definitions");
   });
 });
 

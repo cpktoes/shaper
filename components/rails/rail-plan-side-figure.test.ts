@@ -179,3 +179,23 @@ describe("RailPlanSideFigure's height-driven fit (quick 260910-kz2)", () => {
     expect(source).toMatch(/flex:\s*`0 1 \$\{FIGURE_MAX_RENDERED_WIDTH\}px`/);
   });
 });
+
+/**
+ * Carried over from the old HTML Rail Band Instructions sheet's own test file, deleted when SUMMARY began showing the printed PDF
+ * pages (quick 261202-v6c, plan 07): these two promises were about the RAILS tab, not the sheet, so they stay true and stay here.
+ */
+describe("the RAILS tab does NOT ask for a second, unclickable copy of the key (quick 260910-jfp)", () => {
+  const railsTabSource = readStripped("components/rails/rail-instructions.tsx");
+
+  it("its own RailPlanSideFigure call carries no showLineKey — the nine lines already sit there as tick boxes", () => {
+    const callMatch = railsTabSource.match(/<RailPlanSideFigure\b[\s\S]*?\/>/);
+    expect(callMatch).not.toBeNull();
+    expect(callMatch![0]).not.toMatch(/showLineKey/);
+  });
+
+  it("its own RailPlanSideFigure call carries no fit — the height-driven fit was only ever for the printed sheet (quick 260910-kz2)", () => {
+    const callMatch = railsTabSource.match(/<RailPlanSideFigure\b[\s\S]*?\/>/);
+    expect(callMatch).not.toBeNull();
+    expect(callMatch![0]).not.toMatch(/fit=/);
+  });
+});

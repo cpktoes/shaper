@@ -208,9 +208,16 @@ describe("design-store.tsx — one side profile feeds RAILS and VOLUME (Pattern 
     const { object, deps } = memo("bottomSectionAt");
     expect(object).toMatch(/\(station: Mm\)\s*=>\s*builtSectionAt\(\s*crossSectionInput,\s*station\s*\)/);
     expect(deps).toMatch(/^\[\s*crossSectionInput\s*\]/);
-    for (const file of ["../bottom/bottom-section.tsx", "../summary/bottom-contours-sheet.tsx"]) {
+    // The screen's section takes the seam from the store in a memo; the printed page's drawing (the order form's PDF pages,
+    // quick 261202-v6c) takes it from the very same function handed in as `bottomSectionAt`. Both pass it on as `seam`.
+    const screen = "../bottom/bottom-section.tsx";
+    const printed = "../print-sheets/drawings/bottom-section.ts";
+    for (const [file, seamPattern] of [
+      [screen, /const seam = useMemo\(\s*\(\)\s*=>[^;]*\bbottomSectionAt\(/],
+      [printed, /const seam = input\.bottomSectionAt\(/],
+    ] as const) {
       const source = stripComments(readFileSync(new URL(file, import.meta.url), "utf8"));
-      expect(source, file).toMatch(/const seam = useMemo\(\s*\(\)\s*=>[^;]*\bbottomSectionAt\(/);
+      expect(source, file).toMatch(seamPattern);
       const calls = [...source.matchAll(/\bbottomSection\(/g)].map((m) => balancedFrom(source, m.index));
       expect(calls.length, file).toBeGreaterThan(0);
       for (const call of calls) expect(call, file).toMatch(/\{\s*live(?::\s*null)?,\s*seam\s*\}\s*\)$/);

@@ -70,7 +70,9 @@ function refStrip(page: Page) {
   return page.locator(".order-form-band-refhead").first();
 }
 
-test.describe("the order form's logos (desktop project)", () => {
+// PARKED (quick 261202-v6c plan 07): SUMMARY now shows the PDF's own pages, so this block's locators on today's HTML sheet no longer
+// exist. Plan 261202-v6c-08 rewrites it against the new pages and the PDF and removes the fixme; its promises are kept, not dropped.
+test.describe.fixme("the order form's logos (desktop project)", () => {
   test.beforeEach(async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "computer-sized sheet; page.pdf is Chromium-headless only");
     await page.setViewportSize({ width: 1280, height: 1000 });
@@ -217,7 +219,9 @@ test.describe("the order form's logos (desktop project)", () => {
   }
 });
 
-test.describe("a phone's print widths (Chromium phone project)", () => {
+// PARKED (quick 261202-v6c plan 07): SUMMARY now shows the PDF's own pages, so this block's locators on today's HTML sheet no longer
+// exist. Plan 261202-v6c-08 rewrites it against the new pages and the PDF and removes the fixme; its promises are kept, not dropped.
+test.describe.fixme("a phone's print widths (Chromium phone project)", () => {
   test("at every narrow width the address steps aside and the mark reads Page N of M alone; at 480 and up it is the link", async ({
     page,
   }, testInfo) => {

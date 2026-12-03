@@ -123,11 +123,14 @@ Litres read the same in both systems.
 
 Every conversion of a *design value* — in from a control, out to a label — goes through
 `lib/geometry/units.ts`, including imperial-fraction formatting and the cm/mm rules above.
-Don't reach for 25.4 (or 10) anywhere else. (`components/summary/use-print-fit.ts` has its own
-copy on purpose: it scales paper sizes, not board dimensions. `app/design/summary/order-form.css`'s
-`@media print` block is the second place allowed its own inch and millimetre figures, for the same
-reason — it sizes a sheet of paper, not a surfboard. The numbers there are deliberately the same
-four constants `use-print-fit.ts` uses, and a test fails if the two ever disagree.)
+Don't reach for 25.4 (or 10) anywhere else. (The one other place with paper in it is the printed
+order form. SUMMARY shows and prints the order form as one PDF built in the browser, the way the
+template prints: `components/print-sheets` describes every page once, in millimetres, and draws that
+same description with jsPDF for the printer and as SVG on the screen, so what you see is what
+prints. Every paper size and type size on those pages — a sheet of paper, not a surfboard — lives
+in one file, `components/print-sheets/order-form-layout.ts`, built from the template's `PAPER_MM`
+and `inchesToMm` with no raw conversion factor, and `lib/units-isolation.test.ts` walks the print
+surfaces for a stray 25.4. The old HTML sheets and their `@media print` stylesheet are gone.)
 
 **The preference is display-only.** Switching systems changes how numbers are shown and typed
 and nothing else — no saved board is ever rewritten, and switching back reproduces every value
@@ -187,6 +190,9 @@ step reads in Imperial exactly as it always did.
   ☰ sheet's tiles and Back + Next alike
 - `components/design/design-store.tsx` — the shared board-design state
 - `components/{outline,rocker,bottom,rails,volume,fins,summary,3d}/` — per-screen UI
+- `components/print-sheets/` — the order form's pages (SUMMARY's screen and its Print Order Form): a pure page
+  description built from the board (`order-form-sheets.ts`, one module per page, one layout file),
+  drawn by `sheet-pdf.ts` for the PDF and `sheet-page-svg.tsx` for the screen
 - `reference/project/` — the original Claude Design prototype; source of truth for formulas
 - `brand/` — the founder's logo sources and the traced single-colour logo (not served; `brand/README.md` says how every derived file was made); `components/wordmark.tsx` draws the logo in whatever ink surrounds it
 - `.planning/` — GSD roadmap, phase plans and quick-task log
