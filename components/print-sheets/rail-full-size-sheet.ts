@@ -68,7 +68,8 @@ export interface RailFullSizeFrame {
   key: Rect;
   /**
    * How far the page's boxes run past the content box on each side (millimetres; zero or negative when everything fits). The plot is
-   * centred and never shrunk, so a rail wider than the page runs past BOTH its left and right by the same amount.
+   * never shrunk. One wider than the page is stood against the right edge, so the rail itself (the apex, at the plot's right) is
+   * always whole and only the far inboard end of the plot runs past the LEFT.
    */
   overrun: { left: number; right: number; bottom: number };
   /** The plot's inches on the page: view-box units times millimetres per unit, divided by an inch, per axis. A true-size page reads exactly `SCALE`. */
@@ -195,13 +196,14 @@ export function railFullSizeFrame(input: RailFullSizeInput): RailFullSizeFrame {
   );
   const row: Rect = { x: content.x, y: rowTop, w: content.w, h: ruleY + F.rowRuleMm - rowTop };
 
-  // The plot, at true size, centred across the page.
+  // The plot, at true size, centred across the page. A plot wider than the page is stood against the right edge instead, so the rail
+  // (the apex, at the plot's right end) is never the part cut off; only the empty inboard end of the plot runs past the left.
   const bounds = computeRailPlotBounds(output, sharedXAxisMin);
   const mmPerPlotUnit = inchesToMm(1 / SCALE);
   const plotW = bounds.width * mmPerPlotUnit;
   const plotH = bounds.height * mmPerPlotUnit;
   const plotTop = row.y + row.h + F.plotGapAboveMm;
-  const plotLeft = content.x + (content.w - plotW) / 2;
+  const plotLeft = plotW > content.w ? content.x + content.w - plotW : content.x + (content.w - plotW) / 2;
   const drawing = drawRailSection(
     output,
     sharedXAxisMin,

@@ -316,9 +316,9 @@ describe("the full-sized rail on the page for every board the editor can make, n
 
   // KNOWN GAP, awaiting the founder's decision (plan 09's SUMMARY): a very thick board on a wide one — a rail 4" or more thick on a
   // board at the wide end of its length's range — has a Domed Deck Band so long that its true-size plot is wider than the page's
-  // 263 mm of content. Nothing is shrunk (that would break the ruler), so the plot runs past the page equally on both sides. This test
-  // pins exactly which boards those are and how far, so the gap is neither hidden nor silently changed; when the decision is made,
-  // this is the test that changes with it.
+  // 263 mm of content. Nothing is shrunk (that would break the ruler), so the plot is stood against the page's right edge: the rail
+  // itself is whole and the far inboard end of the plot runs past the left. This test pins exactly which boards those are and how far,
+  // so the gap is neither hidden nor silently changed; when the decision is made, this is the test that changes with it.
   it("pins the one known gap: only rails 4\" or thicker on the widest boards are wider than the page, by this much", { timeout: 240_000 }, () => {
     const wider: { label: string; key: string; overrunMm: number }[] = [];
     for (const { label, thicknessIn, board } of cornerBoards("imperial")) {
@@ -326,17 +326,23 @@ describe("the full-sized rail on the page for every board the editor can make, n
         const frame = railFullSizeFrame(pageInput(board, key, { finishedRail: true, ghostBands: true }));
         if (frame.plot.w > frame.content.w + 1e-6) {
           expect(thicknessIn, `${label} ${key}`).toBeGreaterThanOrEqual(4);
-          expect(frame.overrun.left).toBeCloseTo(frame.overrun.right, 6);
-          wider.push({ label, key, overrunMm: frame.overrun.right });
+          // The rail's own end (the plot's right) and the check bar stay on the page; only the inboard end is cut.
+          expect(frame.overrun.right, `${label} ${key}`).toBeLessThanOrEqual(1e-6);
+          expect(frame.overrun.left).toBeCloseTo(frame.plot.w - frame.content.w, 6);
+          const apex = parts<LineItem>(flattenItems(frame.page.items), "full-rail-apex")[0];
+          expect(apex.x1, `${label} ${key}: the apex line stays on the page`).toBeLessThanOrEqual(frame.content.x + frame.content.w);
+          expect(apex.x1).toBeGreaterThanOrEqual(frame.content.x);
+          wider.push({ label, key, overrunMm: frame.overrun.left });
         }
       }
     }
     expect(wider.length, "at least one board in the range is wider than the page").toBeGreaterThan(0);
-    // The worst: a 31" wide board 5" thick, its Center rail, about 14.7 in across against the page's 10.4 in.
+    // The worst: a 31" wide board 5" thick, its Center rail, about 14.7 in across against the page's 10.4 in: 4.3 in (110 mm) of
+    // the empty inboard end is cut.
     const worst = wider.reduce((a, b) => (b.overrunMm > a.overrunMm ? b : a));
     expect(worst.key).toBe("center");
-    expect(worst.overrunMm).toBeGreaterThan(54);
-    expect(worst.overrunMm).toBeLessThan(56);
+    expect(worst.overrunMm).toBeGreaterThan(109);
+    expect(worst.overrunMm).toBeLessThan(111);
     // Every rail of an ordinary thickness is whole on the page: the boards above are all 4" or thicker (checked per board above).
     expect(wider.every((entry) => /x [45]"/.test(entry.label))).toBe(true);
   });
