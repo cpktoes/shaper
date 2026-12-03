@@ -133,6 +133,18 @@ function Item({ item, index }: { item: SheetItem; index: string }): ReactNode {
         />
       );
     }
+    case "image":
+      return (
+        <image
+          href={item.src}
+          x={item.x}
+          y={item.y}
+          width={item.w}
+          height={item.h}
+          preserveAspectRatio="none"
+          data-sheet-part={item.part}
+        />
+      );
     case "group": {
       const clipId = item.clip || item.clipPath ? `sheet-clip-${index}` : undefined;
       return (
