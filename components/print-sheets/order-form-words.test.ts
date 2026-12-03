@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formatDim, formatDimBare, formatLength, formatMark, formatMarkBare } from "@/lib/geometry/measure-display";
 import { inchesToMm, litres, UNITS_SYSTEMS } from "@/lib/geometry/units";
+import { formatPlacement } from "@/lib/geometry/blank-reasons";
 import { blankDisplayName, rockerSpecOf } from "@/lib/geometry/custom-rocker";
 import { FIN_SETUPS, finRoundingNote } from "@/lib/geometry/fins";
 import { orderFormInput } from "./__fixtures__/order-form-inputs";
@@ -129,6 +130,21 @@ describe("the rail table's cells, the fin numbers, the fin notes and the Blank l
       expect(blankLineText(none.blank, none.sideProfile.blank, system)).toBeUndefined();
     }
   });
+});
+
+describe("the Blank line says where the board sits on the blank, in ROCKER's own words", () => {
+  for (const system of UNITS_SYSTEMS) {
+    it(`${system}: slid toward the nose or the tail it reads the placement slider's words after the blank's name`, () => {
+      const input = orderFormInput({ system });
+      const view = input.sideProfile.blank!;
+      const name = blankDisplayName(input.blank!.copy, rockerSpecOf(view.onBlank.prepared), { vendor: true });
+      for (const placement of [inchesToMm(1 / 4), inchesToMm(-1 / 2), inchesToMm(3)]) {
+        const text = blankLineText(input.blank, { ...view, placement }, system);
+        expect(text).toBe(`${name} — center ${formatPlacement(placement, system)}`);
+        expect(text).toMatch(/toward (nose|tail)$/);
+      }
+    });
+  }
 });
 
 describe("finSetupLabel and orderFormFileName", () => {
