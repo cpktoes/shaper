@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DIMENSION_FIT_STEPS, dimensionValueFitClass, dimensionValueFitStep } from "./dimension-fit";
+import { DIMENSION_FIT_STEPS, dimensionValueFitStep } from "./dimension-fit";
 import { BOARD_LENGTH_RANGE_IN, DEFAULT_BOARD_SPEC, WIDEPOINT_WIDTH_RANGE_IN, WIDE_BOARD_WIDEPOINT_MAX_IN } from "@/lib/geometry/board";
 import { buildOutline } from "@/lib/geometry/outline";
 import { formatDim, formatLength, formatSignedDim } from "@/lib/geometry/measure-display";
@@ -85,68 +85,57 @@ function allDimensionCellStrings(): string[] {
   ];
 }
 
-describe("dimensionValueFitClass", () => {
-  it("returns the base class for a string short enough to fit at the sheet's normal size", () => {
-    expect(dimensionValueFitClass("40.6 cm")).toBe("order-form-dim");
+describe("dimensionValueFitStep — the step-down rule", () => {
+  it("takes the base step for a string short enough to fit at the sheet's normal size", () => {
+    expect(dimensionValueFitStep("40.6 cm")).toBe(0);
   });
 
-  it("returns a stepped-down class for a string long enough to overrun", () => {
-    expect(dimensionValueFitClass("24 15/16\"")).not.toBe("order-form-dim");
+  it("takes a stepped-down step for a string long enough to overrun", () => {
+    expect(dimensionValueFitStep("24 15/16\"")).toBeGreaterThan(0);
   });
 
-  it("returns a further step for a string longer still", () => {
-    const firstStep = dimensionValueFitClass("24 15/16\"");
-    const secondStep = dimensionValueFitClass("5'10 11/16\"");
-    expect(secondStep).not.toBe(firstStep);
-    expect(secondStep).not.toBe("order-form-dim");
+  it("takes a further step for a string longer still", () => {
+    expect(dimensionValueFitStep("5'10 11/16\"")).toBeGreaterThan(dimensionValueFitStep("24 15/16\""));
   });
 
-  it("never returns a step whose floor can fall below the sheet's 12px print-legibility minimum", () => {
-    for (const step of DIMENSION_FIT_STEPS) {
-      expect(step.minPx, `${step.className}'s floor is below the 12px print minimum`).toBeGreaterThanOrEqual(12);
-    }
+  it("never has a step whose floor can fall below the sheet's 12px print-legibility minimum", () => {
+    DIMENSION_FIT_STEPS.forEach((step, index) => {
+      expect(step.minPx, `step ${index}'s floor is below the 12px print minimum`).toBeGreaterThanOrEqual(12);
+    });
   });
 
-  it("a string exactly at the base step's fit limit still returns the base class, not a stepped-down one", () => {
-    const baseStep = DIMENSION_FIT_STEPS[0];
-    const exactlyAtLimit = "x".repeat(baseStep.maxLength);
-    expect(dimensionValueFitClass(exactlyAtLimit)).toBe(baseStep.className);
+  it("a string exactly at the base step's fit limit still takes the base step, not a stepped-down one", () => {
+    expect(dimensionValueFitStep("x".repeat(DIMENSION_FIT_STEPS[0].maxLength))).toBe(0);
   });
 
   it("is a pure function of the string alone — its own signature takes no units system", () => {
-    expect(dimensionValueFitClass.length).toBe(1);
+    expect(dimensionValueFitStep.length).toBe(1);
     const value = "24 15/16\"";
-    expect(dimensionValueFitClass(value)).toBe(dimensionValueFitClass(value));
+    expect(dimensionValueFitStep(value)).toBe(dimensionValueFitStep(value));
   });
 
-  it("two strings of equal length select the same class regardless of which system produced them", () => {
-    // "63.5 cm" (metric widepoint) and "24 15/16\"" differ in length and are expected to differ in
-    // class; two SAME-length strings from different systems must not.
+  it("two strings of equal length take the same step regardless of which system produced them", () => {
     const metricOffset = formatSignedDim(mm(inchesToMm(-6)), "metric"); // "-15.2 cm" (8 chars)
     const metricLength = formatLength(mm(inchesToMm(60)), "metric"); // "152.4 cm" (8 chars)
     expect(metricOffset.length).toBe(metricLength.length);
-    expect(dimensionValueFitClass(metricOffset)).toBe(dimensionValueFitClass(metricLength));
+    expect(dimensionValueFitStep(metricOffset)).toBe(dimensionValueFitStep(metricLength));
   });
 
-  it("keeps every real dimension-cell string this app can produce within a defined step's ceiling", () => {
+  it("keeps every real dimension-cell string this app can produce within its step's ceiling", () => {
     for (const value of allDimensionCellStrings()) {
-      const cls = dimensionValueFitClass(value);
-      const step = DIMENSION_FIT_STEPS.find((s) => s.className === cls);
-      expect(step, `dimensionValueFitClass returned an unrecognised class "${cls}" for "${value}"`).toBeDefined();
+      const step = DIMENSION_FIT_STEPS[dimensionValueFitStep(value)];
+      expect(step, `no step for "${value}"`).toBeDefined();
       expect(
         value.length,
-        `"${value}" (${value.length} chars) overruns its own step "${cls}"'s ${step!.maxLength}-character ceiling`,
-      ).toBeLessThanOrEqual(step!.maxLength);
+        `"${value}" (${value.length} chars) overruns its own step's ${step.maxLength}-character ceiling`,
+      ).toBeLessThanOrEqual(step.maxLength);
     }
   });
 
-  it("every Metric dimension-cell string fits the base class (no Metric string needs a step-down)", () => {
+  it("every Metric dimension-cell string takes the base step (no Metric string needs a step-down)", () => {
     const metricValues = allDimensionCellStrings().filter((_, i) => i % SYSTEMS.length === SYSTEMS.indexOf("metric"));
     for (const value of metricValues) {
-      expect(
-        dimensionValueFitClass(value),
-        `Metric value "${value}" (${value.length} chars) unexpectedly needed a step-down`,
-      ).toBe("order-form-dim");
+      expect(dimensionValueFitStep(value), `Metric value "${value}" (${value.length} chars) unexpectedly needed a step-down`).toBe(0);
     }
   });
 });
@@ -164,11 +153,6 @@ describe("dimensionValueFitStep", () => {
     });
   });
 
-  it("is the one rule: the class is always the class of the step, for every string a cell can print", () => {
-    for (const value of allDimensionCellStrings()) {
-      expect(dimensionValueFitClass(value), value).toBe(DIMENSION_FIT_STEPS[dimensionValueFitStep(value)].className);
-    }
-  });
 });
 
 /**
@@ -233,13 +217,12 @@ describe("the Metric print audit's automatable half — extremes of the app's ow
           `${volume.volumeLitres.toFixed(1)} L`,
         ];
         for (const value of cellValues) {
-          const cls = dimensionValueFitClass(value);
-          const step = DIMENSION_FIT_STEPS.find((s) => s.className === cls);
-          expect(step, `dimensionValueFitClass returned an unrecognised class "${cls}" for "${value}"`).toBeDefined();
+          const step = DIMENSION_FIT_STEPS[dimensionValueFitStep(value)];
+          expect(step, `no step for "${value}"`).toBeDefined();
           expect(
             value.length,
-            `"${value}" (${value.length} chars, ${system}) overruns "${cls}"'s ${step!.maxLength}-character ceiling`,
-          ).toBeLessThanOrEqual(step!.maxLength);
+            `"${value}" (${value.length} chars, ${system}) overruns its step's ${step.maxLength}-character ceiling`,
+          ).toBeLessThanOrEqual(step.maxLength);
         }
       }
     },

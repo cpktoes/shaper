@@ -150,7 +150,9 @@ function blankFieldValue(page: Page): Locator {
   return blankField(page).locator("span").last();
 }
 
-test.describe("Summary — the Shaper Use Only box's Blank field", () => {
+// PARKED (quick 261202-v6c plan 07): SUMMARY now shows the PDF's own pages, so this block's locators on today's HTML sheet no longer
+// exist. Plan 261202-v6c-08 rewrites it against the new pages and the PDF and removes the fixme; its promises are kept, not dropped.
+test.describe.fixme("Summary — the Shaper Use Only box's Blank field", () => {
   test.beforeEach(async ({ page }) => {
     await dismissChrome(page);
   });

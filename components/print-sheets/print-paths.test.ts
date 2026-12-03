@@ -1,0 +1,82 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+/**
+ * Nothing prints through the browser's own print call any more (quick 261202-v6c).
+ *
+ * Why it matters: an iPhone Home Screen web app silently ignores the page's own `window.print()`, which is exactly how the
+ * order form's Print button came to do nothing there. Every printed sheet is now a PDF built in the browser and handed to
+ * the app's one print path (`components/template/print-pdf.ts`): an invisible frame that prints itself on a computer, a new
+ * tab on an iPhone, a download on Android.
+ *
+ * Two places are allowed a call to `print()`, and this test names both:
+ *   - `components/template/print-pdf.ts` — it calls its own frame's `contentWindow.print()`, the PDF's frame, never the page's.
+ *   - `components/rails/view-full-sized-dialog.tsx` — RAILS' View Full Sized Print still calls the page's own print.
+ *     Plan 09 of this job turns that into a PDF too and removes this allowance.
+ *
+ * Source-contract idiom, as `lib/units-isolation.test.ts`: read every source file, strip comments (so a sentence that mentions
+ * `window.print()` can never trip it), and look for a call.
+ */
+
+const REPO_ROOT = join(__dirname, "..", "..");
+
+/** Strips `/* *\/` block comments and `//` line comments that start a line or follow a space (so a web address survives). */
+function stripComments(source: string): string {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, " "))
+    .split("\n")
+    .map((line) => line.replace(/(^|\s)\/\/.*$/, "$1"))
+    .join("\n");
+}
+
+/** Every non-test `.ts` / `.tsx` file under a folder of the repository, as a path from the repository's root. */
+function sourceFiles(folder: string): string[] {
+  const found: string[] = [];
+  for (const entry of readdirSync(join(REPO_ROOT, folder))) {
+    const relative = `${folder}/${entry}`;
+    if (statSync(join(REPO_ROOT, relative)).isDirectory()) {
+      found.push(...sourceFiles(relative));
+    } else if (/\.tsx?$/.test(entry) && !/\.test\.tsx?$/.test(entry)) {
+      found.push(relative);
+    }
+  }
+  return found;
+}
+
+/** A call of something's `print` method: `window.print()`, `frame.contentWindow?.print()`. `printPdf(`, `autoPrint(` are not it. */
+const PRINT_CALL = /(?:\.|\?\.)print\s*\(/;
+
+/** Where a call of the page's or a frame's own print is allowed, with the reason. */
+const ALLOWED: Record<string, string> = {
+  "components/template/print-pdf.ts": "prints its own PDF frame, never the page",
+  "components/rails/view-full-sized-dialog.tsx": "RAILS' View Full Sized Print until plan 09 of quick 261202-v6c makes it a PDF",
+};
+
+describe("no source outside the PDF path calls the browser's own print", () => {
+  const files = [...sourceFiles("components"), ...sourceFiles("app")];
+
+  it("walks the whole source tree (an empty walk would pass vacuously)", () => {
+    expect(files.length).toBeGreaterThan(200);
+    expect(files).toContain("components/template/print-pdf.ts");
+    expect(files).toContain("components/summary/order-form-pages.tsx");
+  });
+
+  it("only the allowed places call print()", () => {
+    const callers = files.filter((file) => PRINT_CALL.test(stripComments(readFileSync(join(REPO_ROOT, file), "utf8"))));
+    expect(callers.sort()).toEqual(Object.keys(ALLOWED).sort());
+  });
+
+  it("SUMMARY prints through the PDF path and never through the page's own print", () => {
+    const source = stripComments(readFileSync(join(REPO_ROOT, "components/summary/order-form-pages.tsx"), "utf8"));
+    expect(source).not.toMatch(PRINT_CALL);
+    expect(source).toMatch(/printOrderFormPdf\(/);
+    expect(source).toMatch(/openPrintTab\(\)/);
+  });
+
+  it("print-pdf.ts calls print on its own frame's window, not the page's", () => {
+    const source = stripComments(readFileSync(join(REPO_ROOT, "components/template/print-pdf.ts"), "utf8"));
+    expect(source).toMatch(/frame\.contentWindow\?\.print\(/);
+    expect(source).not.toMatch(/\bwindow\.print\(/);
+  });
+});

@@ -3,8 +3,8 @@
 /**
  * The board's name at the right end of the tab band above the drawing (quick 261008-raw — the
  * founder, 2026-10-08: "we need to know what board we're on"). TEMPLATE, ROCKER, RAILS, VOLUME and
- * FINS each pass this to their tab strip; SUMMARY does not, because its order form already shows and
- * edits the name.
+ * FINS each pass this to their tab strip; SUMMARY does not, because its own Board Name box among the print
+ * controls already edits the name and the order form's pages show it.
  *
  * What a shaper sees: the name in small semibold muted type, right-aligned on the same line as the
  * VIEWER / DATA tabs, on a computer, an upright phone and a phone held sideways. A name that does not

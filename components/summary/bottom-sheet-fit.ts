@@ -18,10 +18,13 @@
  * rather than one dot at a time, and never under half the picture's own room (quick 261126-czw, D-04).
  *
  * Pure and the same on the server and in the browser: nothing here measures a screen. The heights below are the
- * page's own parts as they measured on the two sheets this form prints on — a computer's printed sheet and a phone's —
- * written down as arithmetic and checked against the real pages by `e2e/summary-planing.spec.ts`'s fit sweep, on both
- * papers and at every phone sheet width. They are sizes of things on paper — rows of type, picture boxes — never a
- * board's own measurement, so no inch or millimetre figure appears here (CLAUDE.md Rule 2).
+ * page's own parts as they measured on the two sheets the old HTML form printed on — a computer's printed sheet and a
+ * phone's — written down as arithmetic. They are kept exactly as they were when the order form moved to PDF pages (quick
+ * 261202-v6c, plan 07): the pages' decisions — how many sheets, tables on their own sheet, split tables, notes moved, rows
+ * tight, how much the top view gives up — are the ones the founder approved at LOOK C, and the new pages are checked
+ * against them by `components/print-sheets/order-form-bottom-pages.test.ts`'s sweep. They are sizes of things on paper —
+ * rows of type, picture boxes — never a board's own measurement, so no inch or millimetre figure appears here (CLAUDE.md
+ * Rule 2).
  */
 import { BOTTOM_COPY, layoutMarksNote, referenceRowsNote } from "@/components/bottom/bottom-copy";
 import { BOTTOM_GUIDE_WORDS, guideHowOnPaper } from "@/components/bottom/bottom-guide-words";
@@ -182,7 +185,7 @@ interface SheetSizes {
 
 /**
  * The two sheets the page is counted on. A computer prints the sheet at its own fixed size; a phone prints one a
- * little shorter for its width, in type a little smaller (`order-form.css`). Neither is always the tighter — a page of
+ * little shorter for its width, in type a little smaller (the old `order-form.css`, since deleted). Neither is always the tighter — a page of
  * pictures is tighter on the phone's, a page of words on the computer's — so a page fits only when it fits both. A
  * phone's narrower sheets and the sheet on the screen measured as roomy as these two or within a dot or two of them.
  */

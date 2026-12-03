@@ -8,7 +8,6 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { flushSync } from "react-dom";
 import { CALLOUT_CHAR_PX, CALLOUT_PX, CALLOUT_TICK_SIZE, MIN_PINNED_FIT_SCALE } from "./callout-sizes";
 import {
   FIXED_FRAME_REFERENCE,
@@ -127,16 +126,14 @@ export function pinnedCalloutSizes(fitScale: number): CalloutSizes {
  * entry's content box once it delivers — which is the box the drawing's own units are fitted to.
  *
  * Deliberately NOT `getBoundingClientRect()`, which both hooks below read until 260909-wrz. That
- * reports the box AFTER every ancestor `transform`, and the Summary's phone preview draws the whole
- * order form under `transform: scale(0.39)` (see `app/design/summary/order-form.css`). Measured that
- * way, a rail plot on an iPhone read 0.39 of its laid-out width, so `useSvgFitScale` handed back a
- * fit 2.6 times too small and every axis number and pinned callout was drawn 2.6 times too large in
- * the drawing's own units: the right size on the shrunken picture, huge in the drawing itself — and
- * huge on paper, since a phone's print snapshot is taken from exactly that state, before anything
- * re-measures. The client box and the observer's content box are both reported before any transform
- * on every engine (probed: 400 laid-out against 160 painted under `scale(0.4)`, on Safari 26.5.2,
- * WebKit 26.6 and Chromium 153 alike). The one thing the client box lacks is sub-pixel precision —
- * it is an integer — which the observer's first delivery, a moment later, restores.
+ * reports the box AFTER every ancestor `transform` — the Summary's phone preview once drew the whole
+ * order form under `transform: scale(0.39)` — so measured that way a rail plot on an iPhone read 0.39
+ * of its laid-out width, and `useSvgFitScale` handed back a fit 2.6 times too small: every axis number
+ * and pinned callout drawn 2.6 times too large in the drawing's own units. The client box and the
+ * observer's content box are both reported before any transform on every engine (probed: 400 laid-out
+ * against 160 painted under `scale(0.4)`, on Safari 26.5.2, WebKit 26.6 and Chromium 153 alike), which
+ * is what a viewer under its own zoom needs too. The one thing the client box lacks is sub-pixel
+ * precision — it is an integer — which the observer's first delivery, a moment later, restores.
  */
 function svgLayoutSize(el: SVGSVGElement, entry?: ResizeObserverEntry): { width: number; height: number } {
   const box = entry?.contentBoxSize?.[0];
@@ -150,23 +147,6 @@ function svgLayoutSize(el: SVGSVGElement, entry?: ResizeObserverEntry): { width:
   const rect = el.getBoundingClientRect();
   return { width: rect.width, height: rect.height };
 }
-
-/**
- * The event the printed order form sends once it has sized its sheets for the paper (`use-print-fit.ts`,
- * inside `beforeprint`), telling every pinned drawing to measure itself again NOW — synchronously, the
- * render flushed — rather than when its ResizeObserver next delivers (quick 261115-e0c).
- *
- * Why: the observer delivers at the next rendering opportunity, and a print snapshot is taken right
- * after `beforeprint` returns. Which came first was a coin toss, so the same board printed its axis
- * numbers at 9pt one time (measured after the sheet was pinned to the paper's 733px) and at 11pt the
- * next (still measured against the 880px screen sheet) — 160 PDFs compared on 2026-11-14 found nine such
- * pairs, on pages the change under test never touched. A `beforeprint` listener of the hook's own would
- * not do: a child's effect runs before its parent's, so the drawing would hear the event before the form
- * had pinned anything. The form speaks last, after its own sizing, and the drawings answer in the same
- * call. Dispatched on `window`; a drawing that is not printed re-measures its own box, which changes
- * nothing.
- */
-export const PRINT_FIT_EVENT = "shaper:print-fit";
 
 /**
  * The px-per-user-unit an svg's `preserveAspectRatio="…meet"` fit is currently applying — px of the
@@ -198,13 +178,7 @@ export function useSvgFitScale(
     measure();
     const observer = new ResizeObserver((entries) => measure(entries[0]));
     observer.observe(el);
-    // The print snapshot cannot wait for the observer (see PRINT_FIT_EVENT): measure and render now.
-    const onPrintFit = () => flushSync(() => measure());
-    window.addEventListener(PRINT_FIT_EVENT, onPrintFit);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener(PRINT_FIT_EVENT, onPrintFit);
-    };
+    return () => observer.disconnect();
   }, [ref, viewBoxWidth, viewBoxHeight]);
 
   return scale;
@@ -242,12 +216,7 @@ export function useSvgClientSize(ref: RefObject<SVGSVGElement | null>): { width:
     measure();
     const observer = new ResizeObserver((entries) => measure(entries[0]));
     observer.observe(el);
-    const onPrintFit = () => flushSync(() => measure());
-    window.addEventListener(PRINT_FIT_EVENT, onPrintFit);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener(PRINT_FIT_EVENT, onPrintFit);
-    };
+    return () => observer.disconnect();
   }, [ref]);
 
   return size;

@@ -1,8 +1,8 @@
 /**
  * The sentences and labels the order form composes out of a board — said once, here.
  *
- * Today's HTML sheet (`components/summary/order-form.tsx`) and the new printed pages both import these, so the two cannot
- * disagree about what a line says while they live side by side. Nothing here draws anything: it only decides the words.
+ * The printed pages and SUMMARY's own screen (`components/summary/order-form-pages.tsx`, for the line under the buttons) both
+ * import these, so the two cannot disagree about what a line says. Nothing here draws anything: it only decides the words.
  *
  * Every board number goes through the one boundary formatters (`lib/geometry/measure-display.ts`), in the shaper's own
  * system: dims in centimetres to one decimal, marks in whole millimetres, litres the same in both.
@@ -94,6 +94,23 @@ export function orderFormSheetCount(bottomSheets: number, printRailInstructions:
   return 2 + bottomSheets + (printRailInstructions ? 1 : 0);
 }
 
+/**
+ * What comes off the printer, said under SUMMARY's print buttons. A flat bottom's two sentences are the form's own, word for
+ * word; a bottom with a cut adds its page (or two, when its tables take a sheet of their own, or three, when each table does).
+ * `bottomSheets` is how many Bottom Contours sheets the board prints (0 for a flat bottom).
+ */
+export function printHint(railInstructions: boolean, bottomSheets: number): string {
+  if (bottomSheets === 0) {
+    return railInstructions
+      ? "Two portrait pages, printed double-sided — plus a single-sided Rail Band Instructions page."
+      : "Two portrait pages — print double-sided for a front-and-back form.";
+  }
+  const bottomPages = bottomSheets === 1 ? "a Bottom Contours page" : bottomSheets === 2 ? "two Bottom Contours pages" : "three Bottom Contours pages";
+  return railInstructions
+    ? `Two portrait pages, printed double-sided — plus ${bottomPages} and a Rail Band Instructions page.`
+    : `Two portrait pages, printed double-sided — plus ${bottomPages}.`;
+}
+
 /** The fin setup's own name as the FINS screen words it (`Thruster`, `2+1`), for the Fin Placement box. */
 export function finSetupLabel(finSetup: FinSetup): string {
   return FIN_SETUPS.find((s) => s.value === finSetup)?.label ?? finSetup;
@@ -158,8 +175,7 @@ export function orderFormFileName(boardName: string): string {
 }
 
 /**
- * The captions, field names and option names on page 1 of the order form, said once: today's sheet (`order-form.tsx`) and the
- * printed page both read them.
+ * The captions, field names and option names on page 1 of the order form, said once, for the printed page to read.
  */
 export const ORDER_FORM_WORDS = {
   riderInfo: "Rider Info",
@@ -179,8 +195,7 @@ export const ORDER_FORM_WORDS = {
 } as const;
 
 /**
- * The Rail Band Instructions page's heading and the line under it, said once: today's sheet (`rail-instructions-sheet.tsx`) and
- * the printed page both read them. (The example's thickness at the right of that line is the shaper's own system, through
+ * The Rail Band Instructions page's heading and the line under it, said once, for the printed page to read. (The example's thickness at the right of that line is the shaper's own system, through
  * `formatMark`; it is not a fixed word.)
  */
 export const RAIL_INSTRUCTIONS_WORDS = {

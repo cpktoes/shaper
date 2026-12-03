@@ -1029,9 +1029,9 @@
        cyan or green rather than black on a colour printer), dark enough to divide the sheet
        into sections. Deriving rather than pinning four literals means a re-picked accent
        carries onto paper with it; freezing values here is how a palette and its print path
-       drift apart. Its one consumer is the order form's spine labels — see
-       `app/design/summary/order-form.css`. Anyone who would rather spend no colour at all ticks
-       black-and-white in the print dialog. */
+       drift apart. Its one consumer is the order form's spine labels — the printed pages read it
+       from the chosen theme in `components/summary/use-order-form-sheet-input.ts`. Anyone who would
+       rather spend no colour at all ticks black-and-white in the print dialog. */
   }
 
   /* TEMPLATE's last-edit ghost (O-4, quick 260930-lia) is a screen aid, exactly like the board's

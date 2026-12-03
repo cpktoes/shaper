@@ -1,8 +1,8 @@
 /**
  * The order form's dimension-cell step-down rule (D-09).
  *
- * The seven dimension cells (`DimensionCell` in `order-form.tsx`) used to truncate an overrunning
- * value with CSS `text-overflow: ellipsis`. A shaper cuts foam to these numbers, so an ellipsis
+ * The seven dimension cells on the printed order form (`components/print-sheets/order-form-page-1.ts`) once truncated an
+ * overrunning value with CSS `text-overflow: ellipsis`. A shaper cuts foam to these numbers, so an ellipsis
  * that silently drops a digit is a correctness bug, not a cosmetic one (threat T-07-09). This
  * module replaces truncation with a step-down: a value that would overrun its cell at the sheet's
  * normal dimension type size prints one size down instead, and a value long enough to overrun
@@ -29,44 +29,33 @@
  * - The longest string of all is the Length cell in Imperial, at 12 characters
  *   (`"11'11 15/16""`, a hair under 12'0") — the second step down.
  *
- * The CSS classes these names select are declared in `app/design/summary/order-form.css`, each
- * derived from `--order-form-dim` and each floored with the same `clamp()` minimum the rest of the
- * sheet's type scale uses.
+ * The printed page reads the step through `dimensionValueFitStep` and sets each step's type size in its own layout
+ * (`order-form-layout.ts`), floored at the same 12px print-legibility minimum.
  */
 
 /** One step of the fit rule: every string of `maxLength` characters or fewer that has not already
- * matched an earlier (smaller) step in `DIMENSION_FIT_STEPS` receives `className`. `minPx` mirrors
- * that class's own `clamp()` floor in `order-form.css`, recorded here so a test can pin the
- * legibility guarantee without reading CSS (there is no DOM in this vitest config). */
+ * matched an earlier (smaller) step in `DIMENSION_FIT_STEPS` takes this step. `minPx` is the step's type-size floor,
+ * recorded here so a test can pin the legibility guarantee without a DOM. */
 export interface DimensionFitStep {
   maxLength: number;
-  className: string;
   minPx: number;
 }
 
 /**
- * Ordered smallest-overrun-first. `dimensionValueFitClass` returns the first step whose
+ * Ordered smallest-overrun-first. `dimensionValueFitStep` returns the first step whose
  * `maxLength` the value's length does not exceed, so a string exactly at a step's ceiling gets
  * that step's class rather than stepping down further (D-09's "adjacency" edge case).
  */
 export const DIMENSION_FIT_STEPS: readonly DimensionFitStep[] = [
-  { maxLength: 8, className: "order-form-dim", minPx: 14 },
-  { maxLength: 10, className: "order-form-dim-step-1", minPx: 12 },
-  { maxLength: Infinity, className: "order-form-dim-step-2", minPx: 12 },
+  { maxLength: 8, minPx: 14 },
+  { maxLength: 10, minPx: 12 },
+  { maxLength: Infinity, minPx: 12 },
 ];
 
 /**
- * Which CSS class a dimension cell's value should print at, decided from the string alone. Never
- * receives, and must never need, the units system — the same string prints at the same size
- * regardless of which system produced it, because it sits in the identical CSS box either way.
- */
-export function dimensionValueFitClass(value: string): string {
-  return DIMENSION_FIT_STEPS[dimensionValueFitStep(value)].className;
-}
-
-/**
- * Which step of the fit rule a dimension cell's value takes: 0 is the base size, 1 one size down, 2 two sizes down. The one
- * rule both today's cell (through `dimensionValueFitClass`) and the printed page's cell read, so the two step down together.
+ * Which step of the fit rule a dimension cell's value takes: 0 is the base size, 1 one size down, 2 two sizes down. A pure
+ * function of the string alone — it never receives, and must never need, the units system: the same string takes the same
+ * step whichever system produced it, because it sits in the identical box either way.
  */
 export function dimensionValueFitStep(value: string): number {
   // DIMENSION_FIT_STEPS's last entry has an Infinity ceiling, so this always finds a match.
