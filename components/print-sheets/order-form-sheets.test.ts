@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { LONG_BOARD_NAME, orderFormInput, orderFormTestBoards } from "./__fixtures__/order-form-inputs";
-import { ORDER_FORM_LAYOUT } from "./order-form-layout";
-import { page2Frame, shaperUseNaturalHeightMm } from "./order-form-page-2";
+import { chooseRailPlotGrid, computeRailPlotBounds } from "@/components/rails/rail-plot-frame";
+import { drawRailSection } from "./drawings/rail-section";
+import { DOT_MM, ORDER_FORM_LAYOUT } from "./order-form-layout";
+import { page1Frame, sharedPlotAxisMin } from "./order-form-page-1";
+import { page2Frame, shaperUseNaturalHeightMm, sheetContentBox } from "./order-form-page-2";
 import { buildOrderFormSheets } from "./order-form-sheets";
 import { identificationStrip, orderFormSheetCount, pageOfText } from "./order-form-words";
 import { flattenItems, type SheetItem } from "./sheet-page";
@@ -21,6 +24,13 @@ function part(items: readonly SheetItem[], name: string) {
 }
 
 type TextItem = Extract<SheetItem, { kind: "text" }>;
+
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 
 /** The box a text run covers: its measured width along its direction, its cap height across. */
 function extent(item: TextItem) {
@@ -58,10 +68,10 @@ describe("page 2's frame, for the Shortboard in both systems", () => {
   for (const system of ["imperial", "metric"] as const) {
     const input = orderFormInput({ system, boardName: "Daily Driver" });
     const doc = buildOrderFormSheets(input);
-    const page = doc.pages[0];
+    const page = doc.pages[1];
 
     it(`${system}: one page, 210 x 279.4 mm, the sheet box inside the margin`, () => {
-      expect(doc.pages).toHaveLength(1);
+      expect(doc.pages).toHaveLength(2);
       expect(page.widthMm).toBe(210);
       expect(page.heightMm).toBe(279.4);
       expect(page.sheet.x).toBeGreaterThanOrEqual(8);
@@ -103,7 +113,7 @@ describe("page 2's frame, for the Shortboard in both systems", () => {
 
   it("reads Page 2 of 3 with the Rail Band Instructions ticked", () => {
     const doc = buildOrderFormSheets(orderFormInput({ printRailInstructions: true }));
-    expect((part(doc.pages[0].items, "page-mark-page") as { text: string }).text).toBe(`· ${pageOfText(2, 3)}`);
+    expect((part(doc.pages[1].items, "page-mark-page") as { text: string }).text).toBe(`· ${pageOfText(2, 3)}`);
     expect(orderFormSheetCount(0, true)).toBe(3);
   });
 
@@ -116,7 +126,7 @@ describe("page 2's frame, for the Shortboard in both systems", () => {
 describe("every text item lies inside the sheet box", () => {
   for (const { label, input } of orderFormTestBoards()) {
     it(label, () => {
-      const page = buildOrderFormSheets(input).pages[0];
+      const page = buildOrderFormSheets(input).pages[1];
       const { x, y, w, h } = page.sheet;
       for (const item of texts(page.items)) {
         const box = extent(item);
@@ -131,7 +141,7 @@ describe("every text item lies inside the sheet box", () => {
 
 describe("page 2's frame: the logo, the spine and the four captioned boxes", () => {
   for (const { label, input } of orderFormTestBoards()) {
-    const page = buildOrderFormSheets(input).pages[0];
+    const page = buildOrderFormSheets(input).pages[1];
     const frame = page2Frame();
 
     it(`${label}: the logo sits inside the strip, on the name's baseline`, () => {
@@ -231,7 +241,7 @@ describe("page 2's frame: the logo, the spine and the four captioned boxes", () 
 
   it("the page mark's capitals clear the last box", () => {
     const frame = page2Frame();
-    const page = buildOrderFormSheets(orderFormInput({})).pages[0];
+    const page = buildOrderFormSheets(orderFormInput({})).pages[1];
     const title = part(page.items, "page-mark-title") as TextItem;
     const bottom = frame.shaperUse.box.y + frame.shaperUse.box.h;
     expect(title.y - ascentMm(title.sizePt, title.weight)).toBeGreaterThan(bottom);
@@ -240,12 +250,137 @@ describe("page 2's frame: the logo, the spine and the four captioned boxes", () 
 
 describe("a name too long for the strip", () => {
   it("ends in an ellipsis and never runs under the figures", () => {
-    const page = buildOrderFormSheets(orderFormInput({ boardName: LONG_BOARD_NAME })).pages[0];
+    const page = buildOrderFormSheets(orderFormInput({ boardName: LONG_BOARD_NAME })).pages[1];
     const name = part(page.items, "strip-name") as Extract<SheetItem, { kind: "text" }>;
     const figures = part(page.items, "strip-figures") as Extract<SheetItem, { kind: "text" }>;
     expect(name.text.endsWith("…")).toBe(true);
     const nameRight = name.x + textWidthMm(name.text, name.sizePt, name.weight);
     const figuresLeft = figures.x - textWidthMm(figures.text, figures.sizePt, figures.weight);
     expect(nameRight).toBeLessThanOrEqual(figuresLeft - L.strip.nameToFiguresGapMm + EPS);
+  });
+});
+
+describe("page 1 opens the order form", () => {
+  const input = orderFormInput({ boardName: "Daily Driver" });
+  const doc = buildOrderFormSheets(input);
+  const page = doc.pages[0];
+
+  it("the form has two pages, page 1 first, each counting both", () => {
+    expect(doc.pages).toHaveLength(2);
+    expect(page.label).toBe("Page 1 of 2 — Custom Surfboard Order");
+    expect(doc.pages[1].label).toBe("Page 2 of 2 — Shaper Reference");
+    expect((part(page.items, "page-mark-title") as TextItem).text).toBe("CUSTOM SURFBOARD ORDER");
+    expect((part(page.items, "page-mark-page") as TextItem).text).toBe(`· ${pageOfText(1, 2)}`);
+    const links = texts(page.items).filter((item) => item.link);
+    expect(links).toHaveLength(1);
+    expect(links[0].link).toBe("https://www.ShaperAssistant.com");
+  });
+
+  it("every page mark counts page 1: the Rail Band Instructions tick makes it Page 1 of 3", () => {
+    const three = buildOrderFormSheets(orderFormInput({ printRailInstructions: true }));
+    expect((part(three.pages[0].items, "page-mark-page") as TextItem).text).toBe(`· ${pageOfText(1, 3)}`);
+    expect((part(three.pages[1].items, "page-mark-page") as TextItem).text).toBe(`· ${pageOfText(2, 3)}`);
+  });
+
+  it("building twice gives an identical description", () => {
+    expect(JSON.stringify(buildOrderFormSheets(input))).toBe(JSON.stringify(doc));
+  });
+
+  it("the bands fill the sheet in today's shares: header 12%, Glassing 11%, the page mark its own line, the body the rest", () => {
+    const frame = page1Frame();
+    const content = sheetContentBox();
+    expect(frame.header.h / content.h).toBeCloseTo(0.12, 9);
+    expect(frame.glassing.h / content.h).toBeCloseTo(0.11, 9);
+    expect(frame.dims.h / frame.bodySpine.h).toBeCloseTo(0.074, 9);
+    // Header, body, glassing and the page mark stack with the sheet's one band gap between, top to bottom, with no spare.
+    const markH = L.page1.pageMark.padTopMm + L.page1.pageMark.rowHeightMm;
+    expect(frame.bodySpine.y).toBeCloseTo(frame.header.y + frame.header.h + L.bandGapMm, 9);
+    expect(frame.glassing.y).toBeCloseTo(frame.bodySpine.y + frame.bodySpine.h + L.bandGapMm, 9);
+    expect(frame.glassing.y + frame.glassing.h + L.bandGapMm + markH).toBeCloseTo(content.y + content.h, 9);
+    // And they are today's measured boxes: header 31.00, body 190.49, Glassing 28.42 mm (within a few hundredths).
+    expect(Math.abs(frame.header.h - 31.0)).toBeLessThan(0.02);
+    expect(Math.abs(frame.bodySpine.h - 190.49)).toBeLessThan(0.02);
+    expect(Math.abs(frame.glassing.h - 28.42)).toBeLessThan(0.02);
+  });
+
+  it("the left column is 32% of the body column, the Rocker strip 18% of the right column's height", () => {
+    const frame = page1Frame();
+    expect(frame.railSections.box.w / frame.dims.w).toBeCloseTo(0.32, 9);
+    expect(frame.rocker.box.h / frame.railSections.box.h).toBeCloseTo(0.18, 9);
+    // Today's measured boxes (sheet-relative 58.54 x 175.34, rocker 123.35 x 31.56, colour design 123.35 x 142.72 mm).
+    expect(Math.abs(frame.railSections.box.w - 58.54)).toBeLessThan(0.05);
+    expect(Math.abs(frame.railSections.box.h - 175.34)).toBeLessThan(0.02);
+    expect(Math.abs(frame.rocker.box.w - 123.35)).toBeLessThan(0.05);
+    expect(Math.abs(frame.rocker.box.h - 31.56)).toBeLessThan(0.02);
+    expect(Math.abs(frame.colorDesign.box.h - 142.72)).toBeLessThan(0.02);
+  });
+
+  it("the logo block's, Rail Sections' and Laminating's right edges line up", () => {
+    const frame = page1Frame();
+    const edge = (r: Rect) => r.x + r.w;
+    expect(edge(frame.railSections.box)).toBeCloseTo(edge(frame.logoBox), 9);
+    expect(edge(frame.laminating.box)).toBeCloseTo(edge(frame.logoBox), 9);
+  });
+
+  it("no two boxes overlap and every box lies inside the sheet's content", () => {
+    const frame = page1Frame();
+    const content = sheetContentBox();
+    const boxes: Rect[] = [
+      frame.logoBox,
+      frame.riderSpine,
+      frame.riderFields,
+      frame.bodySpine,
+      frame.dims,
+      frame.railSections.box,
+      frame.rocker.box,
+      frame.colorDesign.box,
+      frame.glassingSpine,
+      frame.laminating.box,
+      frame.finSystem.box,
+      frame.leash.box,
+      frame.finish.box,
+    ];
+    for (const b of boxes) {
+      expect(b.x).toBeGreaterThanOrEqual(content.x - EPS);
+      expect(b.y).toBeGreaterThanOrEqual(content.y - EPS);
+      expect(b.x + b.w).toBeLessThanOrEqual(content.x + content.w + EPS);
+      expect(b.y + b.h).toBeLessThanOrEqual(content.y + content.h + EPS);
+    }
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i];
+        const b = boxes[j];
+        const apart = a.x + a.w <= b.x + EPS || b.x + b.w <= a.x + EPS || a.y + a.h <= b.y + EPS || b.y + b.h <= a.y + EPS;
+        expect(apart, `box ${i} and box ${j} overlap`).toBe(true);
+      }
+    }
+  });
+
+  it("each rail plot is clipped to its own box, lies inside it, and its axis numbers are the ones the viewer's grid gives, in order", () => {
+    const frame = page1Frame();
+    const groups = page.items.filter((item) => item.kind === "group" && item.part === "rail-plot");
+    expect(groups).toHaveLength(3);
+    const xAxisMin = sharedPlotAxisMin(input);
+    const allLabels: string[] = [];
+    frame.plots.forEach((slot, i) => {
+      const group = groups[i];
+      expect(group.kind === "group" ? group.clip : null, `${slot.key} clip`).toEqual(slot.plot);
+      const section = input.railBandsOnBottom[slot.key];
+      const drawing = drawRailSection(section, xAxisMin, input.system, slot.plot);
+      // Every number is inside the box. (A band, or a mark's dot, may lie past the plot's cropped edge, as the viewer's own do:
+      // the whole drawing is clipped to the box, exactly as the viewer's svg clips it.)
+      const inside = (x: number, y: number) =>
+        x >= slot.plot.x - 1e-6 && x <= slot.plot.x + slot.plot.w + 1e-6 && y >= slot.plot.y - 1e-6 && y <= slot.plot.y + slot.plot.h + 1e-6;
+      for (const item of flattenItems(drawing.items)) {
+        if (item.kind === "text" && item.part === "rail-plot-label") expect(inside(item.x, item.y), `${slot.key} label ${item.text}`).toBe(true);
+      }
+      // The numbers: the bottom axis first, then the left axis, exactly as the viewer's own grid labels them.
+      const bounds = computeRailPlotBounds(section, xAxisMin);
+      const expected = chooseRailPlotGrid(bounds, input.system, drawing.mmPerUnit / DOT_MM);
+      const labels = [...expected.grid.xTicks, ...expected.grid.yTicks].map((t) => t.label).filter((l) => l.length > 0);
+      expect(drawing.axisLabels, slot.key).toEqual(labels);
+      allLabels.push(...labels);
+    });
+    expect(texts(page.items).filter((t) => t.part === "rail-plot-label").map((t) => t.text)).toEqual(allLabels);
   });
 });

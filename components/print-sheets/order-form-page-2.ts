@@ -112,20 +112,28 @@ export function identificationStripItems(input: OrderFormSheetInput): SheetItem[
   ];
 }
 
+/** What sets a page mark's size: the air above its line, its height and baseline, and its type size. Page 2's own by default. */
+export interface PageMarkLook {
+  mark: { padTopMm: number; rowHeightMm: number; baselineFromTopMm: number };
+  microPt: number;
+}
+
+const PAGE2_MARK_LOOK: PageMarkLook = { mark: L.pageMark, microPt: L.page2Type.microPt };
+
 /** How tall the page mark is: the air above its line, and its line. */
-export function pageMarkHeightMm(): number {
-  return L.pageMark.padTopMm + L.pageMark.rowHeightMm;
+export function pageMarkHeightMm(look: PageMarkLook = PAGE2_MARK_LOOK): number {
+  return look.mark.padTopMm + look.mark.rowHeightMm;
 }
 
 /**
  * The page mark at the foot of a sheet: the page's title in tracked capitals at the left; at the right the site address
  * (a link, one per page) then `Page N of M`. `of` is the sheet count actually about to print.
  */
-export function pageMarkItems(title: string, page: number, of: number): SheetItem[] {
+export function pageMarkItems(title: string, page: number, of: number, look: PageMarkLook = PAGE2_MARK_LOOK): SheetItem[] {
   const content = sheetContentBox();
-  const type = L.page2Type;
-  const top = content.y + content.h - pageMarkHeightMm();
-  const baseline = top + L.pageMark.padTopMm + L.pageMark.baselineFromTopMm;
+  const type = { microPt: look.microPt };
+  const top = content.y + content.h - pageMarkHeightMm(look);
+  const baseline = top + look.mark.padTopMm + look.mark.baselineFromTopMm;
   const right = content.x + content.w;
   const addressWidth = textWidthMm(PAGE_MARK_SITE.text, type.microPt, 400);
   const spaceWidth = textWidthMm(" ", type.microPt, 400);
@@ -253,11 +261,19 @@ export function page2Frame(floors: Page2ContentFloors = { railRowMm: 0, finPlace
   };
 }
 
+/** What sets a spine's look: its outline and where its label stands, and the label's type size. Page 2's own by default. */
+export interface SpineLook {
+  spine: { borderMm: number; radiusMm: number; labelBaselineFromLeftMm: number };
+  captionPt: number;
+}
+
+const PAGE2_SPINE_LOOK: SpineLook = { spine: L.page2.spine, captionPt: L.page2Type.captionPt };
+
 /** The spine: a box filled with the theme's print shade, its label reading bottom to top, centred. */
-function spineItems(spine: Rect, label: string, shade: string): SheetItem[] {
-  const edge = L.page2.spine;
+export function spineItems(spine: Rect, label: string, shade: string, look: SpineLook = PAGE2_SPINE_LOOK, part = "spine"): SheetItem[] {
+  const edge = look.spine;
   const half = edge.borderMm / 2;
-  const type = L.page2Type;
+  const type = { captionPt: look.captionPt };
   // Letter-spaced text carries one space after its last letter; read bottom to top that space is at the top of the run, so the
   // letters themselves sit half a space below the box's centre.
   const trailing = pointsToMm(type.captionPt * L.captionTrackingEm);
@@ -271,7 +287,7 @@ function spineItems(spine: Rect, label: string, shade: string): SheetItem[] {
       stroke: L.palette.ink,
       fill: shade,
       radiusMm: edge.radiusMm,
-      part: "spine",
+      part,
     }),
     textItem({
       x: spine.x + edge.labelBaselineFromLeftMm,
@@ -283,19 +299,42 @@ function spineItems(spine: Rect, label: string, shade: string): SheetItem[] {
       letterSpacingEm: L.captionTrackingEm,
       align: "center",
       rotate: -90,
-      part: "spine-label",
+      part: `${part}-label`,
     }),
   ];
 }
+
+/** What sets a boxed panel's look: its outline, its caption row and the two type sizes in it. Page 2's own by default. */
+export interface BoxLook {
+  box: { borderMm: number; radiusMm: number };
+  caption: {
+    padXMm: number;
+    baselineWithNoteMm: number;
+    baselineAloneMm: number;
+    ruleMm: number;
+    noteGapMm: number;
+  };
+  captionPt: number;
+  microPt: number;
+}
+
+const PAGE2_BOX_LOOK: BoxLook = { box: L.page2.box, caption: L.page2.caption, captionPt: L.page2Type.captionPt, microPt: L.page2Type.microPt };
 
 /**
  * A hairline-boxed panel with its caption: the outline (with rounded corners, filled when `fill` is given), the caption in
  * tracked capitals at the left, the right-hand note (bold, muted, cut with an ellipsis if it would overrun) and the rule under
  * the caption row. `part` names the pieces for tests (`<part>`, `<part>-caption`, `<part>-note`).
  */
-export function formBoxItems(frame: FrameBox, caption: string, note: string | null, part: string, fill?: string): SheetItem[] {
-  const { box: edge, caption: row } = L.page2;
-  const type = L.page2Type;
+export function formBoxItems(
+  frame: FrameBox,
+  caption: string,
+  note: string | null,
+  part: string,
+  fill?: string,
+  look: BoxLook = PAGE2_BOX_LOOK,
+): SheetItem[] {
+  const { box: edge, caption: row } = look;
+  const type = { captionPt: look.captionPt, microPt: look.microPt };
   const { box } = frame;
   const half = edge.borderMm / 2;
   const captionText = caption.toUpperCase();

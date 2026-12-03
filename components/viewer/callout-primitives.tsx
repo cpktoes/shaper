@@ -9,7 +9,12 @@ import {
   type RefObject,
 } from "react";
 import { flushSync } from "react-dom";
+import { CALLOUT_CHAR_PX, CALLOUT_PX } from "./callout-sizes";
 import { chipValueFontSize } from "./chip-value-fit";
+
+// The two pinned-size constants live in `callout-sizes.ts` (a plain module the printed order form reads too); re-exported so
+// every existing import of them from here is unchanged.
+export { CALLOUT_CHAR_PX, CALLOUT_PX };
 
 /**
  * Shared callout-system primitives for the plan-view board viewers (outline-viewer.tsx,
@@ -55,38 +60,9 @@ export const CALLOUT_FONT_DIM = 14;
 export const CALLOUT_STACK_NAME_DY = -CALLOUT_FONT_VALUE * 0.34;
 export const CALLOUT_STACK_VALUE_DY = CALLOUT_FONT_VALUE * 0.76;
 
-/**
- * Target on-screen sizes, in CSS pixels, for a viewer that pins its callout text.
- *
- * The board outline is geometry and must scale with the drawing — a template cannot fake
- * proportion. A dimension *label* is not geometry, it is UI, and should read the same
- * whether the drawing is large or small. Sizes in SVG user units cannot do that: what
- * lands on screen is `units x fitScale`, and each viewer has a different fit scale that
- * moves with window height. Measured at 1280x800 the same callout rendered 18.4px on the
- * outline, 23.9px on fins and 11.2px on the rail plots.
- *
- * `value` matches the data in the tables (`text-sm`), which is what the founder asked
- * these to equal; `name` sits a step below so a chip does not become the loudest thing on
- * the drawing. Both stay under the 18px screen title.
- */
-export const CALLOUT_PX = { value: 14, name: 11, dim: 14, chipW: 104, chipH: 32 } as const;
 
-/**
- * Estimated viewBox width of one character at the pinned 11px bold callout face (`CALLOUT_PX.name`
- * above), measured against "Domed Taper" (11 characters, 83 viewBox px at render scale 0.893, i.e.
- * about 74 px at scale 1) — roughly 6.7 viewBox px per character. Safe to use as an estimate at any
- * render scale: the face is pinned in *screen* px (`pinnedCalloutSizes`, below), so a label's
- * viewBox width shrinks as the plot renders larger, making this scale-1 calibration conservative
- * (over-wide, never under-wide) on bigger renders, such as the order form's third sheet at roughly
- * scale 2.3 — and conservative again for the rail plot's non-bold axis-tick face, which is narrower
- * than the bold callout face this was measured against.
- *
- * Lives here, not with any one caller, because both the rail plot's own axis-tick labels
- * (`components/rails/rail-section-plot.tsx`) and the mark-name callouts
- * (`components/rails/rail-callouts.ts`) draw the same pinned face and need the same estimate — one
- * shared constant, not a second copy that could drift (08-08).
- */
-export const CALLOUT_CHAR_PX = 6.7;
+
+
 
 /** Callout metrics in SVG user units, resolved for one viewer's current fit. */
 export interface CalloutSizes {
