@@ -31,6 +31,9 @@ function readStripped(relativePath: string): string {
 
 const SHEET_PATH = "components/summary/rail-instructions-sheet.tsx";
 const ORDER_FORM_PATH = "components/summary/order-form.tsx";
+// The page marks' titles moved out of order-form.tsx into the words module the printed PDF pages read too (quick 261202-v6c,
+// P-09), so today's sheet and the new pages can never word a title differently. order-form.tsx now reads them by name.
+const WORDS_PATH = "components/print-sheets/order-form-words.ts";
 
 describe("RailInstructionsSheet — the Flat example rail with the shaper's own chosen lines (D-01, D-08)", () => {
   const sheetSource = readStripped(SHEET_PATH);
@@ -80,11 +83,12 @@ describe("RailInstructionsSheet — the Flat example rail with the shaper's own 
   });
 
   it("order-form.tsx carries the page-mark title string from the Copywriting Contract, verbatim", () => {
-    expect(orderFormSource).toContain("Rail Band Reference");
+    expect(readStripped(WORDS_PATH)).toContain('railInstructions: "Rail Band Reference"');
+    expect(orderFormSource).toContain("PAGE_TITLES.railInstructions");
   });
 
   it("order-form.tsx renders RailInstructionsSheet inside a conditional keyed on the preference, after page 2's closing tag", () => {
-    const page2CloseIndex = orderFormSource.indexOf('title="Shaper Reference"');
+    const page2CloseIndex = orderFormSource.indexOf("title={PAGE_TITLES.reference}");
     expect(page2CloseIndex).toBeGreaterThan(-1);
     const thirdSheetIndex = orderFormSource.indexOf("<RailInstructionsSheet", page2CloseIndex);
     expect(thirdSheetIndex).toBeGreaterThan(page2CloseIndex);

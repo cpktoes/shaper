@@ -1,0 +1,142 @@
+/**
+ * Measuring words before they are drawn.
+ *
+ * A page description has to know how wide a piece of text will be: to put it flush against the right edge, to break a
+ * long note into lines, to cut a too-long board name with an ellipsis. The widths come from Inter's own letter widths
+ * (`sheet-font-metrics.json`, made from the committed font files), so a unit test, the screen and the PDF all agree.
+ *
+ * Both the PDF and the screen draw one letter after the next with no kerning and no ligatures, which is exactly what
+ * these sums assume. A tracked run (the wide ALL-CAPS captions) has its extra space after every letter but the last.
+ *
+ * Pure: no React, no browser, no jsPDF.
+ */
+import { inchesToMm } from "@/lib/geometry/units";
+import metricsFile from "./sheet-font-metrics.json";
+import type { SheetWeight } from "./sheet-page";
+
+interface WeightMetrics {
+  unitsPerEm: number;
+  ascender: number;
+  descender: number;
+  lineGap: number;
+  capHeight: number;
+  xHeight: number;
+  advances: Record<string, number>;
+}
+
+const WEIGHTS = (metricsFile as unknown as { weights: Record<string, WeightMetrics> }).weights;
+
+function metricsFor(weight: SheetWeight): WeightMetrics {
+  return WEIGHTS[String(weight)];
+}
+
+/** The width of one printed point, in millimetres: a point is 1/72 of an inch. */
+export function pointsToMm(points: number): number {
+  return inchesToMm(points / 72);
+}
+
+/** Splits into whole characters (an emoji or a symbol outside the basic range is one character, not two halves). */
+function characters(text: string): string[] {
+  return Array.from(text);
+}
+
+/** How wide `text` draws, in millimetres, at `sizePt` points in the given weight with the given tracking. */
+export function textWidthMm(text: string, sizePt: number, weight: SheetWeight, letterSpacingEm = 0): number {
+  const font = metricsFor(weight);
+  const chars = characters(text);
+  if (chars.length === 0) return 0;
+  let units = 0;
+  for (const char of chars) units += font.advances[String(char.codePointAt(0))] ?? 0;
+  const ems = units / font.unitsPerEm + letterSpacingEm * (chars.length - 1);
+  return pointsToMm(ems * sizePt);
+}
+
+/** The characters in `text` the font has no letter for (each reported once). A sheet never prints one. */
+export function missingGlyphs(text: string, weight: SheetWeight): string[] {
+  const font = metricsFor(weight);
+  const missing = new Set<string>();
+  for (const char of characters(text)) {
+    if (font.advances[String(char.codePointAt(0))] === undefined) missing.add(char);
+  }
+  return [...missing];
+}
+
+/** How tall a capital letter stands, in millimetres, at `sizePt` points. */
+export function capHeightMm(sizePt: number, weight: SheetWeight): number {
+  const font = metricsFor(weight);
+  return pointsToMm((font.capHeight / font.unitsPerEm) * sizePt);
+}
+
+/** How far the letters rise above the baseline (the font's ascender), in millimetres. */
+export function ascentMm(sizePt: number, weight: SheetWeight): number {
+  const font = metricsFor(weight);
+  return pointsToMm((font.ascender / font.unitsPerEm) * sizePt);
+}
+
+/** How far the letters hang below the baseline (the font's descender), in millimetres, as a positive number. */
+export function descentMm(sizePt: number, weight: SheetWeight): number {
+  const font = metricsFor(weight);
+  return pointsToMm((-font.descender / font.unitsPerEm) * sizePt);
+}
+
+/**
+ * Cuts `text` so it fits `maxWidthMm`, ending in `…` when anything was cut. Text that already fits comes back whole.
+ * Trailing spaces before the ellipsis are dropped so it never reads "name …".
+ */
+export function fitWithEllipsis(
+  text: string,
+  maxWidthMm: number,
+  sizePt: number,
+  weight: SheetWeight,
+  letterSpacingEm = 0,
+): string {
+  if (textWidthMm(text, sizePt, weight, letterSpacingEm) <= maxWidthMm) return text;
+  const ellipsis = "…";
+  const chars = characters(text);
+  let keep = chars.length;
+  while (keep > 0) {
+    keep -= 1;
+    const candidate = `${chars.slice(0, keep).join("").trimEnd()}${ellipsis}`;
+    if (textWidthMm(candidate, sizePt, weight, letterSpacingEm) <= maxWidthMm) return candidate;
+  }
+  return ellipsis;
+}
+
+/**
+ * Breaks `text` into lines no wider than `maxWidthMm`, at the spaces. A single word wider than a line is cut where it
+ * fills one (a figure is never dropped). An empty string gives no lines.
+ */
+export function wrapToWidth(
+  text: string,
+  maxWidthMm: number,
+  sizePt: number,
+  weight: SheetWeight,
+  letterSpacingEm = 0,
+): string[] {
+  const width = (value: string) => textWidthMm(value, sizePt, weight, letterSpacingEm);
+  const lines: string[] = [];
+  let current = "";
+  for (const word of text.split(" ")) {
+    let rest = word;
+    while (width(rest) > maxWidthMm && characters(rest).length > 1) {
+      if (current.length > 0) {
+        lines.push(current);
+        current = "";
+      }
+      const chars = characters(rest);
+      let cut = chars.length - 1;
+      while (cut > 1 && width(chars.slice(0, cut).join("")) > maxWidthMm) cut -= 1;
+      lines.push(chars.slice(0, cut).join(""));
+      rest = chars.slice(cut).join("");
+    }
+    const candidate = current.length > 0 ? `${current} ${rest}` : rest;
+    if (current.length > 0 && width(candidate) > maxWidthMm) {
+      lines.push(current);
+      current = rest;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current.length > 0) lines.push(current);
+  return lines;
+}

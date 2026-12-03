@@ -1,0 +1,39 @@
+/*
+ * Inter, as the printed pages draw it on screen.
+ *
+ * The same four weights the PDF embeds (public/fonts/sheet/, see FONTS.md), here as WOFF2 files, under a family name of
+ * their own so nothing else on the site can change how a page's letters are shaped. `font-display: block` holds the letters
+ * back for a moment rather than flashing a different face, because a page measured in Inter would otherwise first appear in
+ * a face with other widths.
+ *
+ * The page drawing (sheet-page-svg.tsx) switches kerning and ligatures off, which is exactly how the PDF advances its
+ * letters, so a word is the same width on the screen as on paper.
+ */
+@font-face {
+  font-family: "Sheet Inter";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("/fonts/sheet/Inter-Regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Sheet Inter";
+  font-style: normal;
+  font-weight: 500;
+  font-display: block;
+  src: url("/fonts/sheet/Inter-Medium.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Sheet Inter";
+  font-style: normal;
+  font-weight: 700;
+  font-display: block;
+  src: url("/fonts/sheet/Inter-Bold.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Sheet Inter";
+  font-style: normal;
+  font-weight: 800;
+  font-display: block;
+  src: url("/fonts/sheet/Inter-ExtraBold.woff2") format("woff2");
+}

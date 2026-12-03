@@ -87,12 +87,11 @@ import { cn } from "@/lib/utils";
 import { StepNav } from "@/components/design/step-nav";
 import { SiteFooter } from "@/components/site-footer";
 import { bottomHasCut } from "@/lib/geometry/bottom";
-import { FIN_SETUPS, FIN_SYSTEMS, finRoundingNote, type FinSystem } from "@/lib/geometry/fins";
+import { FIN_SYSTEMS, finRoundingNote, type FinSystem } from "@/lib/geometry/fins";
 import { planingTable } from "@/lib/geometry/planing";
 import type { RailSectionKey } from "@/lib/geometry/rail-bands";
 import {
   formatDim,
-  formatDimBare,
   formatLength,
   formatMark,
   formatSignedDim,
@@ -101,20 +100,16 @@ import {
 import { inchesToMm, mm, type Mm, type UnitsSystem } from "@/lib/geometry/units";
 import { formatPlacement } from "@/lib/geometry/blank-reasons";
 import { blankDisplayName, rockerSpecOf } from "@/lib/geometry/custom-rocker";
-
-/**
- * The page-2 identification strip's own length figure (D-06's rule): a bare centimetre number on
- * Metric — this line carries its unit once, at the end, on the thickness figure — but the existing
- * feet-and-inches form on Imperial, byte-identical to what this line printed before this phase
- * (`formatLength`'s own imperial branch is exactly `formatFeetInches`, so this reproduces the old
- * string without this file naming that formatter itself). No single boundary formatter does both
- * bare-metric and feet-and-inches, so this composition lives here rather than in
- * `lib/geometry/measure-display.ts` — it restates no factor and adds no formatter, calling only
- * boundary formatters (CLAUDE.md Rule 2).
- */
-function identificationLengthText(length: Mm, system: UnitsSystem): string {
-  return system === "metric" ? formatDimBare(length, system) : formatLength(length, system);
-}
+// The sentences this sheet composes live in one pure module the new printed pages read too (quick 261202-v6c, P-09),
+// so the two can never say different things while both exist.
+import {
+  PAGE_MARK_SITE,
+  PAGE_TITLES,
+  finSetupLabel as finSetupLabelOf,
+  identificationStrip,
+  orderFormSheetCount,
+  pageOfText,
+} from "@/components/print-sheets/order-form-words";
 
 /** Dispatches a fin placement row's value through the formatter its own `family` field names,
  * rather than deciding the family here — so a later reclassification of a row (as already
@@ -186,12 +181,12 @@ function PageMark({ page, of, title }: { page: number; of: number; title: string
           Every normal-size print keeps it. */}
       <span className="whitespace-nowrap">
         <span className="order-form-mark-site">
-          <a href="https://www.ShaperAssistant.com" target="_blank" rel="noopener noreferrer">
-            www.ShaperAssistant.com
+          <a href={PAGE_MARK_SITE.href} target="_blank" rel="noopener noreferrer">
+            {PAGE_MARK_SITE.text}
           </a>{" "}
           ·{" "}
         </span>
-        Page {page} of {of}
+        {pageOfText(page, of)}
       </span>
     </div>
   );
@@ -302,7 +297,7 @@ export function OrderForm() {
     [bottomCut, resolvedBottom, bottomBoard, system, finPlacement],
   );
   const bottomSheets = bottomLayout ? bottomLayout.sheets : 0;
-  const sheetCount = 2 + bottomSheets + (printRailInstructions ? 1 : 0);
+  const sheetCount = orderFormSheetCount(bottomSheets, printRailInstructions);
 
   const sections = SECTION_KEYS.map((key) => ({
     key,
@@ -318,8 +313,7 @@ export function OrderForm() {
   const rawSharedXAxisMinMm = Math.min(...SECTION_KEYS.map((key) => railBandsOnBottom[key].bounds.xAxisMin));
   const sharedXAxisMin = mm(Math.max(rawSharedXAxisMinMm, inchesToMm(-6.5)));
 
-  const finSetupLabel =
-    FIN_SETUPS.find((s) => s.value === effectiveFins.finSetup)?.label ?? effectiveFins.finSetup;
+  const finSetupLabel = finSetupLabelOf(effectiveFins.finSetup);
 
   // The blank the board was designed on, named the way ROCKER names it — vendor, then the blank's
   // own name, then its rocker: `Natural`, or the note as ordered from the maker (quick 261016-mkb,
@@ -352,6 +346,14 @@ export function OrderForm() {
   // and the four numbers that identify a board — nothing a shaper would have to cross-check
   // against page 1.
   // The BOTTOM CONTOURS page is a loose sheet too, so it carries the same strip.
+  const strip = identificationStrip({
+    boardName,
+    length: outline.length,
+    widePointWidth: outline.widePointWidth,
+    thickness: railBands.center.boardThickness,
+    volume: quotedVolumeLitres,
+    system,
+  });
   const sheetHead = (
     <div className="flex flex-none items-baseline justify-between gap-3 border-b-[1.5px] border-surf-ink pb-1 order-form-band-refhead">
       <div className="flex min-w-0 items-baseline gap-2">
@@ -369,15 +371,9 @@ export function OrderForm() {
           baseline
           className="-mt-[0.1em] h-auto w-[8.7em] min-w-[7.16em] text-surf-ink order-form-wordmark"
         />
-        <span className="truncate font-bold text-surf-ink order-form-value">
-          {boardName || "Unnamed board"}
-        </span>
+        <span className="truncate font-bold text-surf-ink order-form-value">{strip.name}</span>
       </div>
-      <span className="flex-none font-bold text-surf-ink-muted order-form-value">
-        {identificationLengthText(outline.length, system)} ·{" "}
-        {formatDimBare(outline.widePointWidth, system)} · {thicknessDisplay} ·{" "}
-        {quotedVolumeLitres.toFixed(1)} L
-      </span>
+      <span className="flex-none font-bold text-surf-ink-muted order-form-value">{strip.figures}</span>
     </div>
   );
 
@@ -711,7 +707,7 @@ export function OrderForm() {
             </div>
           </div>
 
-          <PageMark page={1} of={sheetCount} title="Custom Surfboard Order" />
+          <PageMark page={1} of={sheetCount} title={PAGE_TITLES.orderForm} />
         </Sheet>
 
         {/* ══════════ PAGE 2 — the shaper's reference ══════════════════════════════════════ */}
@@ -993,7 +989,7 @@ export function OrderForm() {
             </div>
           </div>
 
-          <PageMark page={2} of={sheetCount} title="Shaper Reference" />
+          <PageMark page={2} of={sheetCount} title={PAGE_TITLES.reference} />
         </Sheet>
 
         {/* ══════════ PAGE 3 — Bottom Contours, only when the bottom has a cut ═══════════════ */}
@@ -1050,7 +1046,7 @@ export function OrderForm() {
         {printRailInstructions && (
           <Sheet variant="instructions">
             <RailInstructionsSheet />
-            <PageMark page={sheetCount} of={sheetCount} title="Rail Band Reference" />
+            <PageMark page={sheetCount} of={sheetCount} title={PAGE_TITLES.railInstructions} />
           </Sheet>
         )}
         </div>
