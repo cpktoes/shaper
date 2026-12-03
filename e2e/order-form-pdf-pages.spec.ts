@@ -152,6 +152,10 @@ test.describe("the order form's printed pages", () => {
     await expect(pages.nth(0).locator('[data-sheet-part="page-mark-page"]')).toHaveText("· Page 1 of 3");
     await expect(pages.nth(2).locator('[data-sheet-part="instructions-heading"]')).toHaveText("RAIL BAND INSTRUCTIONS");
     await expect(pages.nth(2).locator('[data-sheet-part="instructions-thickness"]')).toHaveText(`3 1/2"`);
+    // The example rail names its ten marks, and the figure's key its nine lines; the plan view's picture is on the page.
+    await expect(pages.nth(2).locator('[data-sheet-part="example-rail-callout"]')).toHaveCount(10);
+    await expect(pages.nth(2).locator('[data-sheet-part="rail-figure-key-name"]')).toHaveCount(9);
+    await expect(pages.nth(2).locator('image[href="/rail-bands-plan-bg.png"]')).toHaveCount(1);
 
     await page.getByRole("button", PRINT_BUTTON).click();
     const frame = page.locator("iframe[data-print-pdf]");
@@ -162,6 +166,8 @@ test.describe("the order form's printed pages", () => {
     });
     expect(pdf.match(/\/Type \/Page\b(?!s)/g)).toHaveLength(3);
     expect(pdf.match(/\/URI \(https:\/\/www\.ShaperAssistant\.com\)/g)).toHaveLength(3);
+    // The plan view's picture travels inside the file.
+    expect(pdf).toMatch(/\/Subtype \/Image/);
   });
 });
 

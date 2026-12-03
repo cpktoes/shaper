@@ -53,20 +53,26 @@ function extractFigureColumns(source: string): { plan: number; label: number; si
 }
 
 const FIGURE_PATH = "components/rails/rail-plan-side-figure.tsx";
+// The figure's sizes, columns and key figures live in a plain module the printed Rail Band Instructions page reads too (quick
+// 261202-v6c, plan 06); the component imports them back. The class literals and the JSX stay in the component.
+const FRAME_PATH = "components/rails/rail-plan-side-frame.ts";
 
 describe("RailPlanSideFigure's line key (quick 260910-jfp)", () => {
-  const source = readStripped(FIGURE_PATH);
+  const component = readStripped(FIGURE_PATH);
+  const frame = readStripped(FRAME_PATH);
+  // Where a test names a size, it reads the frame; where it names a class or a prop, it reads the component.
+  const source = component;
 
   it("the derived threshold and the literal Tailwind class agree", () => {
-    const figureHeight = extractNumber(source, "FIGURE_HEIGHT");
-    const figureGap = extractNumber(source, "FIGURE_GAP");
-    const figureMaxRenderedHeight = extractNumber(source, "FIGURE_MAX_RENDERED_HEIGHT");
-    const columns = extractFigureColumns(source);
+    const figureHeight = extractNumber(frame, "FIGURE_HEIGHT");
+    const figureGap = extractNumber(frame, "FIGURE_GAP");
+    const figureMaxRenderedHeight = extractNumber(frame, "FIGURE_MAX_RENDERED_HEIGHT");
+    const columns = extractFigureColumns(frame);
     const figureContentWidth = columns.plan + columns.label + columns.side + columns.note + figureGap * 3;
     const figureMaxRenderedWidth = (figureMaxRenderedHeight * figureContentWidth) / figureHeight;
 
-    const keyGapPx = extractNumber(source, "KEY_GAP_PX");
-    const keyMinColumnPx = extractNumber(source, "KEY_MIN_COLUMN_PX");
+    const keyGapPx = extractNumber(frame, "KEY_GAP_PX");
+    const keyMinColumnPx = extractNumber(frame, "KEY_MIN_COLUMN_PX");
     const expectedThreshold = Math.ceil(figureMaxRenderedWidth + keyGapPx + keyMinColumnPx);
 
     expect(expectedThreshold).toBe(486);
@@ -74,24 +80,26 @@ describe("RailPlanSideFigure's line key (quick 260910-jfp)", () => {
   });
 
   it("the threshold is computed with Math.ceil from the three named constants, never typed as a bare 486", () => {
-    expect(source).toMatch(
+    expect(frame).toMatch(
       /KEY_ROW_MIN_WIDTH_PX\s*=\s*Math\.ceil\(\s*FIGURE_MAX_RENDERED_WIDTH\s*\+\s*KEY_GAP_PX\s*\+\s*KEY_MIN_COLUMN_PX\s*\)/,
     );
     const withoutClassLiteral = source.replace(/@min-\[486px\]\/rail-key:block/g, "");
     expect(withoutClassLiteral).not.toMatch(/\b486\b/);
+    expect(frame).not.toMatch(/\b486\b/);
   });
 
   it("the key's type size is derived from the same two constants the station labels use", () => {
-    expect(source).toContain("FIGURE_MAX_RENDERED_WIDTH * (LABEL_FONT_CQW / 100)");
+    expect(frame).toContain("FIGURE_MAX_RENDERED_WIDTH * (LABEL_FONT_CQW / 100)");
   });
 
   it("the clamp() percentage coefficient appears exactly once in the whole file, on LABEL_FONT_CQW's own declaration", () => {
-    const matches = source.match(/3\.2/g) ?? [];
+    const matches = `${frame}\n${source}`.match(/3\.2/g) ?? [];
     expect(matches.length).toBe(1);
+    expect(frame).toMatch(/const LABEL_FONT_CQW\s*=\s*3\.2/);
   });
 
   it("RAIL_REFERENCE_LEGEND's nine entries carry no hex literal of their own", () => {
-    const legendBlock = source.match(/RAIL_REFERENCE_LEGEND[\s\S]*?\n\];/);
+    const legendBlock = frame.match(/RAIL_REFERENCE_LEGEND[\s\S]*?\n\];/);
     expect(legendBlock).not.toBeNull();
     expect(legendBlock![0]).not.toMatch(/#[0-9a-fA-F]{3,6}/);
   });
@@ -134,17 +142,18 @@ describe("RailPlanSideFigure's line key (quick 260910-jfp)", () => {
  */
 describe("RailPlanSideFigure's height-driven fit (quick 260910-kz2)", () => {
   const source = readStripped(FIGURE_PATH);
+  const frame = readStripped(FRAME_PATH);
 
   it("the card's chrome constant is derived, in the source, from two named factors that agree with the card's own Tailwind classes (p-3.5 twice, border twice)", () => {
-    const paddingMatch = source.match(/const FIGURE_CARD_PADDING_PX\s*=\s*([\d.]+)/);
+    const paddingMatch = frame.match(/const FIGURE_CARD_PADDING_PX\s*=\s*([\d.]+)/);
     expect(paddingMatch, "expected a numeric const FIGURE_CARD_PADDING_PX in the source").not.toBeNull();
     expect(Number(paddingMatch![1])).toBe(14);
 
-    const borderMatch = source.match(/const FIGURE_CARD_BORDER_PX\s*=\s*([\d.]+)/);
+    const borderMatch = frame.match(/const FIGURE_CARD_BORDER_PX\s*=\s*([\d.]+)/);
     expect(borderMatch, "expected a numeric const FIGURE_CARD_BORDER_PX in the source").not.toBeNull();
     expect(Number(borderMatch![1])).toBe(1);
 
-    expect(source).toMatch(
+    expect(frame).toMatch(
       /const FIGURE_CARD_CHROME_PX\s*=\s*FIGURE_CARD_PADDING_PX\s*\*\s*2\s*\+\s*FIGURE_CARD_BORDER_PX\s*\*\s*2/,
     );
     expect(source).toMatch(/p-3\.5/);
@@ -152,7 +161,7 @@ describe("RailPlanSideFigure's height-driven fit (quick 260910-kz2)", () => {
   });
 
   it("FIGURE_MAX_CARD_HEIGHT_PX is exported and composed from FIGURE_MAX_RENDERED_HEIGHT and the chrome constant, not typed as a literal", () => {
-    expect(source).toMatch(
+    expect(frame).toMatch(
       /export const FIGURE_MAX_CARD_HEIGHT_PX\s*=\s*FIGURE_MAX_RENDERED_HEIGHT\s*\+\s*FIGURE_CARD_CHROME_PX/,
     );
   });

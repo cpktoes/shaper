@@ -14,8 +14,9 @@
  *
  * Pure: no React, no browser.
  */
-import { exampleRailOutput, exampleRailThickness } from "@/components/rails/example-rail";
+import { exampleRailCallouts, exampleRailOutput, exampleRailThickness } from "@/components/rails/example-rail";
 import { formatMark } from "@/lib/geometry/measure-display";
+import { drawRailPlanSide } from "./drawings/rail-plan-side";
 import { drawRailSection } from "./drawings/rail-section";
 import type { OrderFormSheetInput } from "./order-form-input";
 import { ORDER_FORM_LAYOUT } from "./order-form-layout";
@@ -46,6 +47,15 @@ export interface RailInstructionsFrame {
   figureCard: Rect;
 }
 
+/**
+ * How tall the plan and side figure's card is in a column `columnHeightMm` tall: its own natural height (the prototype's drawing in
+ * a card with its border and padding), or at most 85% of the column, whichever is smaller. The example rail keeps the rest.
+ */
+export function figureCardHeightMm(columnHeightMm: number): number {
+  const chrome = 2 * (I.figure.cardBorderMm + I.figure.cardPaddingMm);
+  return Math.min(I.figure.drawingHeightMm + chrome, I.figure.maxColumnShare * columnHeightMm);
+}
+
 /** The page's frame: from the sheet's content, the heading block, then the column split between the example rail and the figure. */
 export function railInstructionsFrame(): RailInstructionsFrame {
   const content = sheetContentBox();
@@ -56,8 +66,7 @@ export function railInstructionsFrame(): RailInstructionsFrame {
   const limit = content.y + content.h - pageMarkHeightMm() - L.bandGapMm;
   const column = { x: content.x, y: columnTop, w: content.w, h: limit - columnTop };
 
-  const cardChromeMm = 2 * (I.figure.cardBorderMm + I.figure.cardPaddingMm);
-  const cardHeight = Math.min(I.figure.drawingHeightMm + cardChromeMm, I.figure.maxColumnShare * column.h);
+  const cardHeight = figureCardHeightMm(column.h);
   const figureCard = { x: column.x, y: column.y + column.h - cardHeight, w: column.w, h: cardHeight };
   const example = { x: column.x, y: column.y, w: column.w, h: Math.max(0, column.h - I.gapMm - cardHeight) };
   return { headingTop, sublineTop, column, example, figureCard };
@@ -105,12 +114,24 @@ export function buildRailInstructionsPage(input: OrderFormSheetInput, page: numb
   const frame = railInstructionsFrame();
   // Hard-set to the Flat rail (D-08), never the RAILS tab's own Flat/Domed toggle, so ticking the box always prints the same rail.
   const output = exampleRailOutput(false);
-  const example = drawRailSection(output, output.bounds.xAxisMin, input.system, frame.example, { part: "example-rail" });
+  // Every mark's name, never a value, pushed apart so no two overlap — as the RAILS screen's INSTRUCTIONS tab shows them.
+  const example = drawRailSection(output, output.bounds.xAxisMin, input.system, frame.example, {
+    part: "example-rail",
+    callouts: exampleRailCallouts(output),
+  });
+  // Only the lines the shaper left ticked (shared with RAILS -> INSTRUCTIONS), with the key naming them in the legend's order.
+  const figure = drawRailPlanSide(frame.figureCard, input.railLegendVisible, input.system);
   return {
     widthMm: L.paper.widthMm,
     heightMm: L.paper.heightMm,
     sheet: { ...L.sheet },
     label: `${pageOfText(page, of)} — ${PAGE_TITLES.railInstructions}`,
-    items: [sheetBorderItem(), ...headingItems(input, frame), ...example.items, ...pageMarkItems(PAGE_TITLES.railInstructions, page, of)],
+    items: [
+      sheetBorderItem(),
+      ...headingItems(input, frame),
+      ...example.items,
+      ...figure.items,
+      ...pageMarkItems(PAGE_TITLES.railInstructions, page, of),
+    ],
   };
 }

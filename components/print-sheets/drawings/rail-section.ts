@@ -9,11 +9,14 @@
  * through the planed line. All of that comes from `components/rails/rail-plot-frame.ts` and `lib/geometry`; nothing here is a
  * second copy of the plot's maths.
  *
- * What is NOT drawn here yet: the finished rail, the ghosted bands and the mark-name callouts (the order form never shows them);
- * plans 06 and 09 add what they need. `fit` is `"height"` for now.
+ * With `callouts` (the Rail Band Instructions page's example rail) it also draws every mark's name, never a value, with its leader
+ * line or tick, exactly as the viewer's INSTRUCTIONS tab draws them, at the same pinned size; the box then has the room the viewer
+ * gives them. What is NOT drawn here yet: the finished rail and the ghosted bands (the order form never shows them); plan 09 adds
+ * what it needs. `fit` is `"height"` for now.
  *
  * Pure: no React, no browser.
  */
+import type { RailCallout } from "@/components/rails/rail-callouts";
 import {
   LEFT_PAD,
   RAIL_APEX_CENTER_COLOR,
@@ -23,6 +26,7 @@ import {
   computeRailPlotBounds,
   railPlotAxisMin,
 } from "@/components/rails/rail-plot-frame";
+import { CALLOUT_PX, CALLOUT_TICK_SIZE, MIN_PINNED_FIT_SCALE } from "@/components/viewer/callout-sizes";
 import { railPlotDots, type RailSectionOutput } from "@/lib/geometry/rail-bands";
 import { railBottomLineToBand, railBottomLowest, railPointOnBottom } from "@/lib/geometry/rail-bottom";
 import type { Point2D } from "@/lib/geometry/board";
@@ -30,7 +34,7 @@ import { mmToInches, type Mm, type UnitsSystem } from "@/lib/geometry/units";
 import { DOT_MM, ORDER_FORM_LAYOUT } from "../order-form-layout";
 import { boxItem, ruleItem, textItem, type SheetItem, type SheetPathCommand } from "../sheet-page";
 import { circlePath } from "../sheet-path";
-import { capHeightMm, textWidthMm } from "../sheet-text";
+import { capHeightMm, mmToPoints, pointsToMm, textWidthMm } from "../sheet-text";
 
 const L = ORDER_FORM_LAYOUT;
 const P = L.page1.railPlot;
@@ -75,13 +79,14 @@ export function drawRailSection(
   sharedXAxisMin: Mm,
   system: UnitsSystem,
   box: Rect,
-  options: { fit?: "height"; part?: string } = {},
+  options: { fit?: "height"; part?: string; callouts?: readonly RailCallout[] } = {},
 ): RailSectionDrawing {
   const part = options.part ?? "rail-plot";
   const xAxisMin = railPlotAxisMin(output, sharedXAxisMin);
   const { result, segments, domed, boardThickness, thicknessEff } = output;
   const blankThicknessIn = domed ? mmToInches(boardThickness) : mmToInches(thicknessEff);
-  const { minX, minY, maxY, width, height } = computeRailPlotBounds(output, sharedXAxisMin);
+  const callouts = options.callouts ?? [];
+  const { minX, minY, maxY, width, height } = computeRailPlotBounds(output, sharedXAxisMin, { calloutRoom: callouts.length > 0 });
 
   // The viewer's own fit: the whole view box scaled to sit inside the box, centred.
   const k = Math.min(box.w / width, box.h / height);
@@ -261,6 +266,56 @@ export function drawRailSection(
       }
       items.push(
         textItem({ x, y, text: tick.label, sizePt: axisPt, weight: 400, color: L.palette.inkMuted, align, part: `${part}-label` }),
+      );
+    }
+  }
+
+  // The mark names (D-17), pinned to the same on-paper size at any fit, each with the leader or tick the viewer draws.
+  if (callouts.length > 0) {
+    const C = P.callout;
+    const fit = k / DOT_MM;
+    const namePt = mmToPoints((CALLOUT_PX.name / Math.max(fit, MIN_PINNED_FIT_SCALE)) * k);
+    for (const c of callouts) {
+      const color = printColor(c.color);
+      const below = c.side === 0;
+      if (below) {
+        // A name below the axis hangs from its own mark by a thin leader line.
+        items.push(
+          ruleItem({
+            x1: X(c.anchorX ?? c.x),
+            y1: Y((c.anchorY ?? c.y) + C.leaderStartGapUnits),
+            x2: X(c.x),
+            y2: Y(c.y - C.leaderEndGapUnits),
+            widthMm: P.hairMm,
+            color,
+            part: `${part}-callout-leader`,
+          }),
+        );
+      } else {
+        // Any other name has a 45-degree drafting tick at its own point.
+        items.push(
+          ruleItem({
+            x1: X(c.x - CALLOUT_TICK_SIZE),
+            y1: Y(c.y + CALLOUT_TICK_SIZE),
+            x2: X(c.x + CALLOUT_TICK_SIZE),
+            y2: Y(c.y - CALLOUT_TICK_SIZE),
+            widthMm: C.tickStrokeUnits * k,
+            color,
+            part: `${part}-callout-tick`,
+          }),
+        );
+      }
+      const align = below ? "center" : c.side > 0 ? "left" : "right";
+      const x = below ? X(c.x) : c.side > 0 ? X(c.x + C.textGapUnits) : X(c.x - C.textGapUnits);
+      // The name is centred on its point's height (the viewer's `dominant-baseline: middle`), so its baseline stands a little under it.
+      const baseline = Y(c.y) + C.baselineBelowMiddleEm * pointsToMm(namePt);
+      const w = textWidthMm(c.name, namePt, 700, C.trackingEm);
+      const left = align === "center" ? x - w / 2 : align === "left" ? x : x - w;
+      const high = capHeightMm(namePt, 700);
+      // The clear paper under a name keeps the grid and the bands off it, standing in for the soft white glow the screen gives it.
+      items.push(
+        boxItem({ x: left - P.haloMm, y: baseline - high - P.haloMm, w: w + 2 * P.haloMm, h: high + 2 * P.haloMm, fill: L.palette.paper, part: `${part}-callout-halo` }),
+        textItem({ x, y: baseline, text: c.name, sizePt: namePt, weight: 700, color, align, letterSpacingEm: C.trackingEm, part: `${part}-callout` }),
       );
     }
   }

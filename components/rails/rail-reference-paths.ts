@@ -89,6 +89,10 @@ export const SIDE_REF_PATHS: RailReferencePath[] = [
  * `rail-bands-plan-bg.png`'s crop; load-bearing (RESEARCH.md Pitfall 5). */
 export const PLAN_REF_VIEWBOX = "0 0 3.7135 10.4996";
 
+/** Where the plan view's background artwork is served from (a file under `public/`): the board's outline, centre line and
+ * station lines the plan marks sit over. The figure on screen and the printed Rail Band Instructions page both draw this file. */
+export const PLAN_REF_IMAGE_SRC = "/rail-bands-plan-bg.png";
+
 /** The side-view's own SVG `viewBox` (Rails.dc.html line 432). */
 export const SIDE_REF_VIEWBOX = "3.98 0.32 1.09 9.87";
 

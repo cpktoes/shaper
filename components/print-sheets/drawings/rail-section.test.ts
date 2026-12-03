@@ -8,12 +8,15 @@ import {
   railPlotAxisMin,
   railPlotProjection,
 } from "@/components/rails/rail-plot-frame";
+import { exampleRailCallouts, exampleRailOutput } from "@/components/rails/example-rail";
+import { RAIL_CALLOUT_ANCHORS } from "@/components/rails/rail-callouts";
 import { railPlotDots } from "@/lib/geometry/rail-bands";
 import { mmToInches } from "@/lib/geometry/units";
 import { orderFormInput } from "../__fixtures__/order-form-inputs";
 import { DOT_MM, ORDER_FORM_LAYOUT } from "../order-form-layout";
 import { sharedPlotAxisMin } from "../order-form-page-1";
 import { flattenItems, type SheetItem } from "../sheet-page";
+import { capHeightMm, textWidthMm } from "../sheet-text";
 import { drawRailSection } from "./rail-section";
 
 const L = ORDER_FORM_LAYOUT;
@@ -175,5 +178,93 @@ describe("drawRailSection: the plot as the RAILS screen draws it, fitted to its 
     );
     expect(halos.length > 0).toBe(leftLabelsInside);
     for (const halo of halos) expect((halo as Extract<SheetItem, { kind: "rect" }>).fill).toBe(L.palette.paper);
+  });
+});
+
+describe("drawRailSection with callouts: the example rail's mark names, as RAILS' INSTRUCTIONS tab shows them", () => {
+  const output = exampleRailOutput(false);
+  const callouts = exampleRailCallouts(output);
+  const BIG = { x: 9.85, y: 26.8, w: 190.41, h: 98.77 };
+  const drawing = drawRailSection(output, output.bounds.xAxisMin, "imperial", BIG, { part: "example-rail", callouts });
+  const names = flattenItems(drawing.items).filter((item): item is TextItem => item.kind === "text" && item.part === "example-rail-callout");
+
+  it("draws every mark's name, in the viewer's order, and never a value", () => {
+    expect(names.map((n) => n.text)).toEqual(callouts.map((c) => c.name));
+    expect(names).toHaveLength(10);
+    // Every word is one of the ten marks' fixed names: no number a shaper could read as a measurement.
+    const known = RAIL_CALLOUT_ANCHORS.map((a) => a.name);
+    for (const n of names) expect(known, n.text).toContain(n.text);
+  });
+
+  it("pins every name to the screen's own 11-dot size (8.25 pt), bold, with the viewer's 2% letter spacing", () => {
+    for (const n of names) {
+      expect(n.sizePt).toBeCloseTo(L.page1.type.axisPt, 3);
+      expect(n.weight).toBe(700);
+      expect(n.letterSpacingEm).toBe(L.page1.railPlot.callout.trackingEm);
+    }
+  });
+
+  it("places each name where the viewer does: a name beside its point, a below-axis name centred under its mark with a leader line up", () => {
+    const k = drawing.mmPerUnit;
+    const C = L.page1.railPlot.callout;
+    for (const c of callouts) {
+      const item = names.find((n) => n.text === c.name)!;
+      const x = drawing.drawn.x + c.x * k;
+      if (c.side === 0) {
+        expect(item.align).toBe("center");
+        expect(item.x).toBeCloseTo(x, 9);
+      } else if (c.side > 0) {
+        expect(item.align).toBe("left");
+        expect(item.x).toBeCloseTo(x + C.textGapUnits * k, 9);
+      } else {
+        expect(item.align).toBe("right");
+        expect(item.x).toBeCloseTo(x - C.textGapUnits * k, 9);
+      }
+      // The name stands centred on its height, its baseline a little under it.
+      expect(item.y).toBeGreaterThan(drawing.drawn.y + c.y * k);
+      expect(item.y - (drawing.drawn.y + c.y * k)).toBeLessThan(item.sizePt * 0.3527778);
+    }
+    const leaders = flattenItems(drawing.items).filter((item) => item.kind === "line" && item.part === "example-rail-callout-leader");
+    const ticks = flattenItems(drawing.items).filter((item) => item.kind === "line" && item.part === "example-rail-callout-tick");
+    expect(leaders).toHaveLength(callouts.filter((c) => c.side === 0).length);
+    expect(ticks).toHaveLength(callouts.filter((c) => c.side !== 0).length);
+  });
+
+  it("no two names overlap, and every name stands inside the box", () => {
+    const boxes = names.map((n) => {
+      const w = textWidthMm(n.text, n.sizePt, n.weight, n.letterSpacingEm);
+      const x0 = n.align === "center" ? n.x - w / 2 : n.align === "left" ? n.x : n.x - w;
+      const high = capHeightMm(n.sizePt, n.weight);
+      return { text: n.text, x0, x1: x0 + w, y0: n.y - high, y1: n.y };
+    });
+    for (const b of boxes) {
+      expect(b.x0, b.text).toBeGreaterThanOrEqual(BIG.x);
+      expect(b.x1, b.text).toBeLessThanOrEqual(BIG.x + BIG.w);
+      expect(b.y0, b.text).toBeGreaterThanOrEqual(BIG.y);
+      expect(b.y1, b.text).toBeLessThanOrEqual(BIG.y + BIG.h);
+    }
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i];
+        const b = boxes[j];
+        const apart = a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0;
+        expect(apart, `${a.text} and ${b.text} overlap`).toBe(true);
+      }
+    }
+  });
+
+  it("each name stands on clear paper, so the grid and the bands stay off it", () => {
+    const halos = flattenItems(drawing.items).filter((item) => item.kind === "rect" && item.part === "example-rail-callout-halo");
+    expect(halos).toHaveLength(names.length);
+    for (const halo of halos) expect((halo as Extract<SheetItem, { kind: "rect" }>).fill).toBe(L.palette.paper);
+  });
+
+  it("asking for no names leaves the plot exactly as page 1 draws it: no name, no extra room", () => {
+    const plain = drawRailSection(output, output.bounds.xAxisMin, "imperial", BIG, { part: "example-rail" });
+    expect(flattenItems(plain.items).some((item) => "part" in item && item.part?.includes("callout"))).toBe(false);
+    // The names' room only widens the box the plot is fitted to, so the plot with names is the smaller of the two.
+    expect(drawing.mmPerUnit).toBeLessThan(plain.mmPerUnit);
+    const bounds = computeRailPlotBounds(output, output.bounds.xAxisMin);
+    expect(plain.mmPerUnit).toBeCloseTo(Math.min(BIG.w / bounds.width, BIG.h / bounds.height), 9);
   });
 });

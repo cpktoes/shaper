@@ -491,6 +491,20 @@ export const ORDER_FORM_LAYOUT = {
       yLabelGapUnits: 8,
       /** The clear paper behind a number read inside the plot, standing in for the soft white glow today's screen gives it: the air round the number. */
       haloMm: 1.5 * DOT_MM,
+      /**
+       * The mark names on the Rail Band Instructions page's example rail, as the RAILS viewer draws them: letter-spacing as a share
+       * of the type size; the gap between a mark and the start of its name, and the leader line's start and end gaps, in view-box
+       * units; the width of a drafting tick, in view-box units; and how far a name's baseline stands under the height it is
+       * centred on, as a share of the type size.
+       */
+      callout: {
+        trackingEm: 0.02,
+        textGapUnits: 4,
+        leaderStartGapUnits: 2,
+        leaderEndGapUnits: 7,
+        tickStrokeUnits: 1.1,
+        baselineBelowMiddleEm: 0.27,
+      },
     },
   },
 
@@ -516,8 +530,15 @@ export const ORDER_FORM_LAYOUT = {
     figure: {
       cardBorderMm: DOT_MM,
       cardPaddingMm: 14 * DOT_MM,
+      cardRadiusMm: 10 * DOT_MM,
       drawingHeightMm: 472 * DOT_MM,
       maxColumnShare: 0.85,
+      /** The station labels and the taper note: their type is 3.2% of the drawing's width, held between these two sizes; a label's line is 1.5 times its type. */
+      labelFontMm: { min: 9 * DOT_MM, max: 20 * DOT_MM },
+      labelLineHeight: 1.5,
+      /** The key beside the drawing: its round swatch's width, and the gap between a swatch and its line's name. */
+      keySwatchMm: 9 * DOT_MM,
+      keySwatchGapMm: 6 * DOT_MM,
     },
   },
 
