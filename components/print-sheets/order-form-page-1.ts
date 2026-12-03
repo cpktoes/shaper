@@ -37,11 +37,10 @@ import {
   RAIL_SECTION_KEYS,
   RAIL_SECTION_TITLES,
   dimensionsRow,
-  finSystemNote,
   pageOfText,
 } from "./order-form-words";
 import { boxItem, ruleItem, textItem, type SheetItem, type SheetPage } from "./sheet-page";
-import { fitWithEllipsis, pointsToMm, textWidthMm, wrapAtSpaces } from "./sheet-text";
+import { pointsToMm, textWidthMm } from "./sheet-text";
 import { inchesToMm, mm } from "@/lib/geometry/units";
 
 const L = ORDER_FORM_LAYOUT;
@@ -433,36 +432,18 @@ function laminatingItems(frame: Page1Frame): SheetItem[] {
 
 /**
  * Fin System: where today's sheet has a drop-down there is an empty ruled line, for the box system to be written in by hand
- * (the founder's ruling, D-04), and under it the muted line saying which fin setup the FINS screen chose. The stored fin system
- * is never read. The two are centred in the box together.
+ * (the founder's ruling, D-04) — and nothing under it (the founder dropped the muted fin setup note at LOOK B, 2026-12-03).
+ * The stored fin system is never read. The ruled row is centred in the box.
  */
-function finSystemItems(input: OrderFormSheetInput, frame: Page1Frame): SheetItem[] {
+function finSystemItems(frame: Page1Frame): SheetItem[] {
   const f = P1.glassing.finSystem;
   const { body } = frame.finSystem;
   const pad = P1.glassing.bodyPadMm;
   const room = body.w - 2 * pad;
-  const wrapped = wrapAtSpaces(finSystemNote(input.finSetup), room, P1.type.microPt, 400);
-  // A note longer than the lines the box allows ends in an ellipsis rather than running out of the box.
-  const lines = wrapped.slice(0, f.noteMaxLines);
-  if (wrapped.length > f.noteMaxLines) lines[lines.length - 1] = fitWithEllipsis(`${lines[lines.length - 1]} …`, room, P1.type.microPt, 400);
-  const content = f.ruledRowMm + f.noteGapMm + lines.length * f.noteLineMm;
-  const top = body.y + pad + (body.h - 2 * pad - content) / 2;
+  const top = body.y + pad + (body.h - 2 * pad - f.ruledRowMm) / 2;
   const x = body.x + pad;
   const ruleY = top + f.ruledRowMm - f.ruleMm / 2;
-  return [
-    ruleItem({ x1: x, y1: ruleY, x2: x + room, y2: ruleY, widthMm: f.ruleMm, color: L.palette.ink, part: "fin-system-rule" }),
-    ...lines.map((line, i) =>
-      textItem({
-        x,
-        y: top + f.ruledRowMm + f.noteGapMm + i * f.noteLineMm + f.noteBaselineMm,
-        text: line,
-        sizePt: P1.type.microPt,
-        weight: 400,
-        color: L.palette.inkMuted,
-        part: "fin-system-note",
-      }),
-    ),
-  ];
+  return [ruleItem({ x1: x, y1: ruleY, x2: x + room, y2: ruleY, widthMm: f.ruleMm, color: L.palette.ink, part: "fin-system-rule" })];
 }
 
 /** Leash and Finish: two ticked options each, a small ink square and the bold capital name beside it, centred in the box. */
@@ -527,7 +508,7 @@ export function buildPage1(input: OrderFormSheetInput, page: number, of: number)
       ...formBoxItems(frame.laminating, words.laminating.caption, null, "box-laminating", undefined, BOX_LOOK),
       ...laminatingItems(frame),
       ...formBoxItems(frame.finSystem, words.finSystem.caption, null, "box-fin-system", undefined, BOX_LOOK),
-      ...finSystemItems(input, frame),
+      ...finSystemItems(frame),
       ...formBoxItems(frame.leash, words.leash.caption, null, "box-leash", undefined, BOX_LOOK),
       ...tickItems([words.leash.cup, words.leash.drillHole], frame.leash),
       ...formBoxItems(frame.finish, words.finish.caption, null, "box-finish", undefined, BOX_LOOK),

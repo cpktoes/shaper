@@ -460,10 +460,10 @@ export const ORDER_FORM_LAYOUT = {
       tick: { squareMm: 3.6, squareBorderMm: 0.265, squareGapMm: 1.588, lineMm: 5.24, baselineMm: 3.704 },
       /**
        * The Fin System box: where the drop-down used to be there is an empty ruled line to write the box system on (the
-       * founder's ruling, D-04), then the muted line naming the fin setup the FINS screen chose. The ruled row's height, the
-       * rule's weight, the air between it and the note, the note's line height and baseline, and the most lines the note may take.
+       * founder's ruling, D-04) and nothing else: the muted "which fin setup the FINS screen chose" note was dropped at LOOK B
+       * (2026-12-03). The ruled row's height and the rule's weight.
        */
-      finSystem: { ruledRowMm: 5.5, ruleMm: 0.265, noteGapMm: 1.058, noteLineMm: 4.762, noteBaselineMm: 3.44, noteMaxLines: 3 },
+      finSystem: { ruledRowMm: 5.5, ruleMm: 0.265 },
     },
 
     /**

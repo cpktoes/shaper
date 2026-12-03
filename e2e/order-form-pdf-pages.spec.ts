@@ -404,6 +404,10 @@ test.describe("page 1 holds what today's page 1 holds", () => {
         expect(await newPartTexts(fresh, "rail-plot-label")).toEqual(today.plotLabels);
         // The Rocker box: the same nine readings, in the same order.
         expect(await newPartTexts(fresh, "rocker-reading")).toEqual(today.rockerReadings);
+        // The Fin System box prints its caption and a blank ruled line only (LOOK B): no fin setup note under it.
+        expect(await newPartTexts(fresh, "box-fin-system-caption")).toEqual(["FIN SYSTEM"]);
+        expect(await newPartTexts(fresh, "fin-system-note")).toEqual([]);
+        await expect(fresh.locator('svg[data-sheet-page] [data-sheet-part="fin-system-rule"]')).toHaveCount(1);
         await fresh.context().close();
       });
     }
