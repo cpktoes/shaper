@@ -213,7 +213,8 @@ describe("a label and the lines around it", () => {
   const label = (x: number, y: number, text: string): GuidePrim => ({ kind: "text", role: "value", x, y, parts: [guideText(text)], anchor: "start" });
 
   it("draws a dimension's end tick the size the viewers draw theirs", () => {
-    const source = readFileSync(join(__dirname, "../../components/viewer/callout-primitives.tsx"), "utf8");
+    // The viewers' tick size lives in `callout-sizes.ts` (a plain module; `callout-primitives.tsx` re-exports it).
+    const source = readFileSync(join(__dirname, "../../components/viewer/callout-sizes.ts"), "utf8");
     const size = /export const CALLOUT_TICK_SIZE = (\d+(?:\.\d+)?);/.exec(source);
     expect(size).not.toBeNull();
     expect(GUIDE_TICK_REACH).toBe(Number(size![1]));

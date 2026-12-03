@@ -165,6 +165,13 @@ const PRINT_SURFACE_OUT_OF_SCOPE_FILES: { file: string; reason: string }[] = [
       "only as types and to hand on; every number it prints is worded in bottom-sheet-draw.ts, which reads through the boundary.",
   },
   {
+    file: "components/print-sheets/drawings/rail-plan-side.ts",
+    reason:
+      "Places the plan and side reference figure in its card (millimetres on the paper from the figure's own dot shares) and takes the " +
+      "system only to hand on; the station labels and the taper note are worded by measure-display.ts / rail-plan-side-frame.ts, " +
+      "through the display boundary.",
+  },
+  {
     file: "components/print-sheets/order-form-input.ts",
     reason:
       "A type only: it names the board's own (metric) values and the shaper's chosen system that the pages read, and " +
