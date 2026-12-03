@@ -6,9 +6,9 @@
  * layout figure of its own). Everything is millimetres on the paper, or points for type, and each entry says in plain
  * English what it moves on the printed sheet.
  *
- * The figures started as what today's HTML sheets print (the founder's rule, D-01: "match today's sheets"), worked out from
- * the sheets' own stylesheet. A measuring pass then reads them off the real printed sheet
- * (`261202-v6c-MEASUREMENTS.md`) and this file is corrected to what it found.
+ * The figures are what today's HTML sheets print (the founder's rule, D-01: "match today's sheets"), read off the real
+ * printed sheet at the computer's print size by a measuring pass (`261202-v6c-MEASUREMENTS.md`). Where this file and the
+ * HTML differ, it is on purpose and said so in the entry's note.
  *
  * Pure: no React, no browser. A paper size is read from the one place the app keeps it (`PAPER_MM`).
  */
@@ -35,8 +35,9 @@ export const ORDER_FORM_LAYOUT = {
   marginMm: MARGIN_MM,
 
   /**
-   * The printed sheet's box on the paper: as wide as the paper less both margins and as tall as the printable height less
-   * half a percent spare. It starts at the margin, top and left.
+   * The printed sheet's box on the paper: as wide as the paper less both margins (194 mm; today's HTML sheet is 8.27 in less
+   * the margins, 0.06 mm wider than A4, which is the same sheet to a fortieth of a millimetre), and as tall as the printable
+   * height less half a percent spare (262.08 mm, as measured). It starts at the margin, top and left.
    */
   sheet: {
     x: MARGIN_MM,
@@ -45,8 +46,11 @@ export const ORDER_FORM_LAYOUT = {
     h: (PAPER_HEIGHT_MM - 2 * MARGIN_MM) * (1 - SPARE_HEIGHT_SHARE),
   },
 
-  /** The ink border drawn round the whole sheet. */
-  sheetBorderMm: 0.397,
+  /**
+   * The ink border drawn round the whole sheet. The HTML asks for 1.5 dots but the browser lays a border out at a whole
+   * dot, so what prints (and what every box inside is positioned from) is 1 dot.
+   */
+  sheetBorderMm: 0.265,
   /** Air between the sheet's border and what is inside it, all four sides. */
   sheetPaddingMm: 1.588,
   /** The gap between the bands stacked inside a sheet (the strip, the body, the page mark). */
@@ -54,7 +58,7 @@ export const ORDER_FORM_LAYOUT = {
 
   /** The ink, in the print's own (Daylight) colours: every theme prints the same ink on white paper (P-05). */
   palette: {
-    /** Titles, figures and rules. */
+    /** Titles, figures, borders and rules. */
     ink: "#1f2a3b",
     /** Secondary words and numbers (labels, notes, the page mark). */
     inkMuted: "#566171",
@@ -66,7 +70,7 @@ export const ORDER_FORM_LAYOUT = {
 
   /**
    * Type sizes, in points, on page 2 (the shaper's reference). Page 2 has few, big elements so its type is larger than
-   * page 1's. Each one is a size today's sheet prints at the computer's print width.
+   * page 1's. Each one is the size today's sheet prints at the computer's print width.
    */
   page2Type: {
     /** CAPTIONS: a box's title, a field's label, the spine label. Extrabold capitals, tracked wide. */
@@ -88,12 +92,12 @@ export const ORDER_FORM_LAYOUT = {
   strip: {
     /** The height of the line the name and figures sit on. */
     rowHeightMm: 6.258,
-    /** Where the baseline of the name and figures falls below the top of that line. */
-    baselineFromTopMm: 4.647,
+    /** Where the baseline of the name, the figures and the logo falls below the top of that line. */
+    baselineFromTopMm: 4.498,
     /** Air between the line and the rule under it. */
     padBottomMm: 1.058,
-    /** The rule under the strip. */
-    ruleMm: 0.397,
+    /** The rule under the strip (laid out at a whole dot, like the sheet's border). */
+    ruleMm: 0.265,
     /** The logo's width in the strip (it stands on the same baseline as the name). */
     wordmarkWidthMm: 47.272,
     /** The gap between the logo and the board's name. */
@@ -109,7 +113,54 @@ export const ORDER_FORM_LAYOUT = {
     /** The height of its line. */
     rowHeightMm: 5.094,
     /** Where its baseline falls below the top of that line. */
-    baselineFromTopMm: 3.783,
+    baselineFromTopMm: 3.704,
+  },
+
+  /**
+   * The body of page 2, under the strip: the `Shaping Data` spine at the left, and beside it a column of four boxes
+   * (PLANING and Rail Bands side by side, then Fin Placement, then Shaper Use Only).
+   */
+  page2: {
+    /** The shaded spine down the left edge: its width, its outline and the rounding of its corners. */
+    spine: {
+      widthMm: 6.35,
+      borderMm: 0.265,
+      radiusMm: 0.794,
+      /**
+       * Where the spine label's baseline stands, measured from the spine's left edge: the label reads bottom to top, and the
+       * browser sets its letters this far in.
+       */
+      labelBaselineFromLeftMm: 4.38,
+    },
+    /** The gap between the spine and the column, and between the column's boxes. */
+    gapMm: 1.058,
+    /** A box's outline and the rounding of its corners (a box is a hairline-boxed panel with a caption). */
+    box: { borderMm: 0.265, radiusMm: 0.794 },
+    /** A box's caption row: the air at its sides and above and below the caption, and its height with and without a right-hand note. */
+    caption: {
+      padXMm: 1.588,
+      /** The row's height from the box's inner edge to the rule under it (the rule included), with a note at the right. */
+      rowWithNoteMm: 6.09,
+      /** The same row with no note, which is a touch shorter. */
+      rowAloneMm: 5.54,
+      /** Where the caption's baseline falls below the box's top edge, with a note beside it. */
+      baselineWithNoteMm: 4.235,
+      /** Where the caption's baseline falls below the box's top edge, alone in its row. */
+      baselineAloneMm: 3.97,
+      /** The rule under the caption row. */
+      ruleMm: 0.265,
+    },
+    /** How the column shares its height: Rail Bands' row takes 1.6 shares and Fin Placement 1; Shaper Use Only keeps its natural height. */
+    columnGrow: { railRow: 1.6, finPlacement: 1 },
+    /** PLANING's share of the column's width; Rail Bands takes the rest. */
+    planingWidthShare: 0.28,
+    /** The Shaper Use Only box: three ruled fields in its body, each this tall, with this air round and between them. */
+    shaperUse: {
+      bodyPadMm: 2.117,
+      fieldHeightMm: 6.52,
+      fieldGapMm: 2.117,
+      fieldCount: 3,
+    },
   },
 } as const;
 
