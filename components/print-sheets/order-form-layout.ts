@@ -149,6 +149,8 @@ export const ORDER_FORM_LAYOUT = {
       baselineAloneMm: 3.97,
       /** The rule under the caption row. */
       ruleMm: 0.265,
+      /** The least gap between a caption and the right-hand note beside it; a note that would crowd closer is cut with an ellipsis. */
+      noteGapMm: 2.117,
     },
     /** How the column shares its height: Rail Bands' row takes 1.6 shares and Fin Placement 1; Shaper Use Only keeps its natural height. */
     columnGrow: { railRow: 1.6, finPlacement: 1 },
