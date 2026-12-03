@@ -178,6 +178,16 @@ export const ORDER_FORM_WORDS = {
   finish: { caption: "Finish", sanded: "Sanded", glossAndPolish: "Gloss & Polish" },
 } as const;
 
+/**
+ * The Rail Band Instructions page's heading and the line under it, said once: today's sheet (`rail-instructions-sheet.tsx`) and
+ * the printed page both read them. (The example's thickness at the right of that line is the shaper's own system, through
+ * `formatMark`; it is not a fixed word.)
+ */
+export const RAIL_INSTRUCTIONS_WORDS = {
+  heading: "Rail Band Instructions",
+  subline: "Example rail with mark definitions",
+} as const;
+
 /** The Fin System box's muted line: which fin setup the FINS screen chose (`Thruster · from the fins screen`). */
 export function finSystemNote(finSetup: FinSetup): string {
   return `${finSetupLabel(finSetup)} · from the fins screen`;

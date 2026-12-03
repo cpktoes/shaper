@@ -9,7 +9,7 @@ import {
   type RefObject,
 } from "react";
 import { flushSync } from "react-dom";
-import { CALLOUT_CHAR_PX, CALLOUT_PX } from "./callout-sizes";
+import { CALLOUT_CHAR_PX, CALLOUT_PX, CALLOUT_TICK_SIZE, MIN_PINNED_FIT_SCALE } from "./callout-sizes";
 import {
   FIXED_FRAME_REFERENCE,
   OUTLINE_CHIP_RIGHT_X,
@@ -29,7 +29,7 @@ import { chipValueFontSize } from "./chip-value-fit";
 
 // The two pinned-size constants live in `callout-sizes.ts` (a plain module the printed order form reads too); re-exported so
 // every existing import of them from here is unchanged.
-export { CALLOUT_CHAR_PX, CALLOUT_PX };
+export { CALLOUT_CHAR_PX, CALLOUT_PX, CALLOUT_TICK_SIZE, MIN_PINNED_FIT_SCALE };
 // The outline drawing's frame lives in `outline-frame-math.ts` (a plain module the printed order form reads too); re-exported likewise.
 export {
   FIXED_FRAME_REFERENCE,
@@ -269,8 +269,6 @@ export function useViewerZoomUnit(): number {
   return useContext(ViewerZoomUnitContext);
 }
 
-/** Half-length of a `DimensionTick`'s 45-degree slash, in SVG user units. */
-export const CALLOUT_TICK_SIZE = 4;
 /** Gap left between an extension line's far end and where its value text begins. */
 export const CALLOUT_VALUE_GAP = 6;
 
@@ -324,14 +322,6 @@ export function useViewerOrientation(): ViewerOrientation {
 }
 
 
-/**
- * Floor on the fit scale used for pinning. Below this a pinned chip would outgrow even the
- * widened gutter above; in a window that short the drawing is small anyway, so letting the
- * callouts scale down with it is a better failure mode than clipping one. Derived from the
- * gutter budget: OUTLINE_CHIP_RIGHT_X - OUTLINE_VIEW_MIN_X, less a small margin, against
- * CALLOUT_PX.chipW.
- */
-export const MIN_PINNED_FIT_SCALE = 0.66;
 
 
 

@@ -140,6 +140,29 @@ test.describe("the order form's printed pages", () => {
     // The label comes back once the PDF has been handed over.
     await expect(button).toHaveText("Print PDF");
   });
+
+  test("ticking Include Rail Band Instructions in Print adds the instructions page, last, on screen and in the PDF", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "the page's own content is the same on every device; one engine is enough");
+    // The tick is the shaper's shared preference (the SUMMARY box and RAILS' box write it); set it the way they do.
+    await page.addInitScript(() => window.localStorage.setItem("shaper-print-rail-instructions", "true"));
+    await page.goto(PAGE);
+    const pages = page.locator("svg[data-sheet-page]");
+    await expect(pages).toHaveCount(3);
+    await expect(pages.nth(2)).toHaveAttribute("aria-label", /Page 3 of 3 — Rail Band Reference/);
+    await expect(pages.nth(0).locator('[data-sheet-part="page-mark-page"]')).toHaveText("· Page 1 of 3");
+    await expect(pages.nth(2).locator('[data-sheet-part="instructions-heading"]')).toHaveText("RAIL BAND INSTRUCTIONS");
+    await expect(pages.nth(2).locator('[data-sheet-part="instructions-thickness"]')).toHaveText(`3 1/2"`);
+
+    await page.getByRole("button", PRINT_BUTTON).click();
+    const frame = page.locator("iframe[data-print-pdf]");
+    await expect(frame).toHaveCount(1, { timeout: 60_000 });
+    const pdf = await frame.evaluate(async (el) => {
+      const bytes = new Uint8Array(await (await fetch((el as HTMLIFrameElement).src)).arrayBuffer());
+      return new TextDecoder("latin1").decode(bytes);
+    });
+    expect(pdf.match(/\/Type \/Page\b(?!s)/g)).toHaveLength(3);
+    expect(pdf.match(/\/URI \(https:\/\/www\.ShaperAssistant\.com\)/g)).toHaveLength(3);
+  });
 });
 
 /**

@@ -495,6 +495,33 @@ export const ORDER_FORM_LAYOUT = {
   },
 
   /**
+   * The Rail Band Instructions page (the last sheet, when "Include Rail Band Instructions in Print" is ticked): a heading and a
+   * line under it, then one column holding the Flat example rail above the plan and side reference figure. It has no
+   * identification strip; its page mark is page 2's. The figures are what today's sheet prints (`261202-v6c-MEASUREMENTS.md`,
+   * "The Rail Band Instructions page"), each written as the screen dots today's browser lays them out in.
+   */
+  instructionsPage: {
+    /** The heading: extrabold tracked capitals, on a line this tall with its baseline this far below the line's top. */
+    heading: { sizePt: 13.5, lineMm: 28 * DOT_MM, baselineMm: 20 * DOT_MM },
+    /** The line under the heading (`Example rail with mark definitions` left, the example's thickness right): its air above, height and baseline. */
+    subline: { sizePt: 10.5, gapAboveMm: 4 * DOT_MM, lineMm: 20 * DOT_MM, baselineMm: 15 * DOT_MM },
+    /** The gap between the heading block and the column of drawings, and between the example rail and the figure under it. */
+    gapMm: 12 * DOT_MM,
+    /**
+     * The plan and side reference figure's card: it takes at most the smaller of its own natural height (the prototype's drawing,
+     * 472 dots tall, in a card with a dot of border and 14 dots of padding all round) and `maxColumnShare` of the column the two
+     * drawings share. The example rail keeps the rest (quick 260910-kz2: the two drawings shrink together on a small page, never
+     * one of them to nothing).
+     */
+    figure: {
+      cardBorderMm: DOT_MM,
+      cardPaddingMm: 14 * DOT_MM,
+      drawingHeightMm: 472 * DOT_MM,
+      maxColumnShare: 0.85,
+    },
+  },
+
+  /**
    * The Bottom Contours pages (one to three loose sheets for a board whose bottom has a cut): the strip and page mark are page
    * 1's smaller type, boxes and captions are page 1's too (`page1.box`, `page1.caption`, `page1.type`), and what is new is set here.
    * The figures are what today's sheet prints (`261202-v6c-MEASUREMENTS.md`, "Bottom Contours").
