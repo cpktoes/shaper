@@ -87,46 +87,31 @@ import { cn } from "@/lib/utils";
 import { StepNav } from "@/components/design/step-nav";
 import { SiteFooter } from "@/components/site-footer";
 import { bottomHasCut } from "@/lib/geometry/bottom";
-import { FIN_SYSTEMS, finRoundingNote, type FinSystem } from "@/lib/geometry/fins";
+import { FIN_SYSTEMS, type FinSystem } from "@/lib/geometry/fins";
 import { planingTable } from "@/lib/geometry/planing";
-import type { RailSectionKey } from "@/lib/geometry/rail-bands";
-import {
-  formatDim,
-  formatLength,
-  formatMark,
-  formatSignedDim,
-  type MeasureFamily,
-} from "@/lib/geometry/measure-display";
-import { inchesToMm, mm, type Mm, type UnitsSystem } from "@/lib/geometry/units";
-import { formatPlacement } from "@/lib/geometry/blank-reasons";
-import { blankDisplayName, rockerSpecOf } from "@/lib/geometry/custom-rocker";
+import { formatDim, formatLength, formatSignedDim } from "@/lib/geometry/measure-display";
+import { inchesToMm, mm } from "@/lib/geometry/units";
 // The sentences this sheet composes live in one pure module the new printed pages read too (quick 261202-v6c, P-09),
 // so the two can never say different things while both exist.
 import {
+  BOARD_NAME_PLACEHOLDER,
   PAGE_MARK_SITE,
   PAGE_TITLES,
+  RAIL_SECTION_KEYS,
+  RAIL_SECTION_TITLES,
+  blankLineText,
+  finNotesText,
   finSetupLabel as finSetupLabelOf,
+  formatFinValue,
   identificationStrip,
   orderFormSheetCount,
   pageOfText,
 } from "@/components/print-sheets/order-form-words";
 
-/** Dispatches a fin placement row's value through the formatter its own `family` field names,
- * rather than deciding the family here — so a later reclassification of a row (as already
- * happened once, UAT gaps G-06-12 / G-06-15) follows automatically instead of silently printing
- * in the wrong unit. Every row is the `mark` family today, so this reproduces Task 1's
- * unconditional `formatMark` call exactly; the dispatch is what makes a future reclassification
- * safe. */
-function formatFinValue(value: Mm, family: MeasureFamily, system: UnitsSystem): string {
-  return family === "mark" ? formatMark(value, system) : formatDim(value, system);
-}
-
-const SECTION_KEYS: RailSectionKey[] = ["nose", "center", "tail"];
-const SECTION_TITLE: Record<RailSectionKey, string> = {
-  nose: "Nose",
-  center: "Center",
-  tail: "Tail",
-};
+// The fin value dispatch, the rail section names, the blank line and the fin notes are said once, in the module the new
+// printed pages read too (quick 261202-v6c, P-09).
+const SECTION_KEYS = RAIL_SECTION_KEYS;
+const SECTION_TITLE = RAIL_SECTION_TITLES;
 
 /**
  * One sheet of paper. Both pages share the border, the padding and the `data-order-form-sheet` hook
@@ -326,14 +311,7 @@ export function OrderForm() {
   // ROCKER's Placement label shows — and is worded by the same `formatPlacement`, so the Summary
   // and ROCKER always say the same thing, `centered` included. No blank, no text: the field then
   // prints as a ruled line for the shop to write in.
-  const blankView = sideProfile.blank;
-  const blankPlacementWords = blankView ? formatPlacement(blankView.placement, system) : undefined;
-  const blankLabel =
-    blank && blankView
-      ? `${blankDisplayName(blank.copy, rockerSpecOf(blankView.onBlank.prepared), { vendor: true })} — ${
-          blankPlacementWords === "centered" ? "centered" : `center ${blankPlacementWords}`
-        }`
-      : undefined;
+  const blankLabel = blankLineText(blank, sideProfile.blank, system);
 
   // The board's headline thickness is the planed figure, never the rail the bottom leaves (Phase 17, Pitfall 6).
   const thicknessDisplay = formatDim(railBands.center.boardThickness, system);
@@ -938,7 +916,7 @@ export function OrderForm() {
                   data-fin-notes
                   className="flex-none border-t border-surf-line-faint pt-1 text-surf-ink-muted order-form-micro"
                 >
-                  {[...finPlacement.notes, finRoundingNote(system)].map((note) => (
+                  {finNotesText(finPlacement.notes, system).map((note) => (
                     <div key={note}>{note}</div>
                   ))}
                 </div>
@@ -968,7 +946,7 @@ export function OrderForm() {
                   value={boardName}
                   onChange={setBoardName}
                   readOnly={locked}
-                  placeholder="Name this board"
+                  placeholder={BOARD_NAME_PLACEHOLDER}
                 />
                 {/* Blank takes a line of its own, the whole width of the box, above the row that
                     keeps Board # and Price. The widest blank in the catalogue needs about 297px on

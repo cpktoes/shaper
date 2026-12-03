@@ -205,7 +205,10 @@ describe("page 2's frame: the logo, the spine and the four captioned boxes", () 
     const frame = page2Frame();
     expect(frame.shaperUse.box.h).toBeCloseTo(shaperUseNaturalHeightMm(), 9);
     expect(frame.planing.box.h).toBeCloseTo(frame.railBands.box.h, 9);
-    expect(frame.planing.box.h / frame.finPlacement.box.h).toBeCloseTo(1.6, 9);
+    // 1.6 : 1 of what is left once Fin Placement's own two borders are kept — the measured 126.97 and 79.88 mm of today's print.
+    expect(frame.planing.box.h / (frame.finPlacement.box.h - 2 * L.page2.box.borderMm)).toBeCloseTo(1.6, 9);
+    expect(Math.abs(frame.planing.box.h - 126.97)).toBeLessThan(0.02);
+    expect(Math.abs(frame.finPlacement.box.h - 79.88)).toBeLessThan(0.02);
     // The column fills the body: rows and gaps add up to the space between the strip and the page mark.
     const top = frame.planing.box.y;
     const bottom = frame.shaperUse.box.y + frame.shaperUse.box.h;

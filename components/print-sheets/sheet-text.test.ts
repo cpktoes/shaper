@@ -4,6 +4,7 @@ import {
   fitWithEllipsis,
   missingGlyphs,
   textWidthMm,
+  wrapAtSpaces,
   wrapToWidth,
 } from "./sheet-text";
 import type { SheetWeight } from "./sheet-page";
@@ -71,6 +72,42 @@ describe("fitWithEllipsis and wrapToWidth", () => {
 
   it("an empty string wraps to no lines", () => {
     expect(wrapToWidth("", 25, 10, 400)).toEqual([]);
+  });
+});
+
+describe("wrapAtSpaces", () => {
+  const SIZE = 9.626;
+
+  it("an empty string gives no lines, and a line that fits comes back whole", () => {
+    expect(wrapAtSpaces("", 50, SIZE, 400)).toEqual([]);
+    expect(wrapAtSpaces("Pick a blank", 50, SIZE, 400)).toEqual(["Pick a blank"]);
+  });
+
+  it("breaks at ordinary spaces so no line is wider than the room, and the words come back unchanged", () => {
+    const text = 'At the center, at 1/8" a pass — your Planer Max Depth.';
+    const room = 40;
+    const lines = wrapAtSpaces(text, room, SIZE, 400);
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.join(" ")).toBe(text);
+    for (const line of lines) expect(textWidthMm(line, SIZE, 400)).toBeLessThanOrEqual(room);
+  });
+
+  it('never breaks inside a figure: 23 1/2", 59.7 cm and 6 mm each stay on one line', () => {
+    for (const figure of ['23 1/2"', "59.7 cm", "6 mm"]) {
+      const text = `Thinning starts from the tip: nose 12", tail ${figure}.`;
+      // Every room from barely wider than the figure up to the whole sentence: the figure is never split.
+      const whole = textWidthMm(text, SIZE, 400);
+      for (let room = textWidthMm(`${figure}.`, SIZE, 400); room < whole; room += 0.7) {
+        const lines = wrapAtSpaces(text, room, SIZE, 400);
+        expect(lines.some((line) => line.includes(figure)), `${figure} at room ${room.toFixed(1)}: ${JSON.stringify(lines)}`).toBe(true);
+        expect(lines.join(" ")).toBe(text);
+      }
+    }
+  });
+
+  it("a word wider than the room stays whole on a line of its own, never cut", () => {
+    const lines = wrapAtSpaces("a Supercalifragilisticexpialidocious b", 10, SIZE, 400);
+    expect(lines).toEqual(["a", "Supercalifragilisticexpialidocious", "b"]);
   });
 });
 

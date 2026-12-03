@@ -140,3 +140,32 @@ export function wrapToWidth(
   if (current.length > 0) lines.push(current);
   return lines;
 }
+
+/** The space inside one figure — between a whole number and its fraction (`23 1/2"`), or a number and its unit (`59.7 cm`,
+ * `6 mm`) — where a wrapped line must not break. The rule `build-overview-pdf.ts`'s `wrapSpecLine` follows. */
+const INSIDE_A_FIGURE = /(\d) (?=\d+\/\d+"|mm\b|cm\b)/g;
+
+/**
+ * Breaks `text` into lines no wider than `maxWidthMm`, at ordinary spaces only, the way a browser wraps a paragraph — except
+ * that a figure is never broken (`23 1/2"`, `59.7 cm` and `6 mm` stay whole on one line). A single word (or figure) wider than
+ * a line stays whole on a line of its own and runs past the edge rather than being cut: a number is never dropped or split.
+ * The words come back unchanged. An empty string gives no lines.
+ */
+export function wrapAtSpaces(text: string, maxWidthMm: number, sizePt: number, weight: SheetWeight, letterSpacingEm = 0): string[] {
+  const held = text.replace(INSIDE_A_FIGURE, "$1 ");
+  const width = (value: string) => textWidthMm(value.replace(/ /g, " "), sizePt, weight, letterSpacingEm);
+  const lines: string[] = [];
+  let current = "";
+  for (const word of held.split(" ")) {
+    if (word.length === 0) continue;
+    const candidate = current.length > 0 ? `${current} ${word}` : word;
+    if (current.length > 0 && width(candidate) > maxWidthMm) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current.length > 0) lines.push(current);
+  return lines.map((line) => line.replace(/ /g, " "));
+}

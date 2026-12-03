@@ -48,6 +48,17 @@ describe("shareColumn", () => {
     expect(heights).toEqual([40, 40]);
   });
 
+  it("a part's own outline is kept before the rest is shared: the bordered one ends up a little taller than its share", () => {
+    const heights = shareColumn(100, 0, [
+      { kind: "grow", grow: 1.6, minMm: 0 },
+      { kind: "grow", grow: 1, minMm: 0, baseMm: 0.5 },
+    ]);
+    // 100 less the 0.5 outline is shared 1.6 : 1, and the bordered part keeps its 0.5 on top.
+    expect(heights[0]).toBeCloseTo((99.5 * 1.6) / 2.6, 10);
+    expect(heights[1]).toBeCloseTo(0.5 + 99.5 / 2.6, 10);
+    expect(sum(heights)).toBeCloseTo(100, 10);
+  });
+
   it("a column of one fixed part takes its own height", () => {
     expect(shareColumn(100, 5, [{ kind: "fixed", heightMm: 12 }])).toEqual([12]);
   });

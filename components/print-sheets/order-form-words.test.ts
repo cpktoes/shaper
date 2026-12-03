@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { formatDim, formatDimBare, formatLength } from "@/lib/geometry/measure-display";
+import { formatDim, formatDimBare, formatLength, formatMark, formatMarkBare } from "@/lib/geometry/measure-display";
 import { inchesToMm, litres, UNITS_SYSTEMS } from "@/lib/geometry/units";
-import { FIN_SETUPS } from "@/lib/geometry/fins";
+import { blankDisplayName, rockerSpecOf } from "@/lib/geometry/custom-rocker";
+import { FIN_SETUPS, finRoundingNote } from "@/lib/geometry/fins";
+import { orderFormInput } from "./__fixtures__/order-form-inputs";
 import {
+  blankLineText,
+  finNotesText,
   finSetupLabel,
+  formatFinValue,
+  railCellText,
   identificationLengthText,
   identificationStrip,
   orderFormFileName,
@@ -83,6 +89,45 @@ describe("the page mark's words and the sheet count", () => {
     expect(orderFormSheetCount(1, false)).toBe(3);
     expect(orderFormSheetCount(2, true)).toBe(5);
     expect(orderFormSheetCount(3, true)).toBe(6);
+  });
+});
+
+describe("the rail table's cells, the fin numbers, the fin notes and the Blank line", () => {
+  it("a rail cell is a bare mark, a dash for a mark that is not there, or Hard Edge", () => {
+    const value = inchesToMm(1 + 5 / 16);
+    expect(railCellText(value, "imperial")).toBe(formatMarkBare(value, "imperial"));
+    expect(railCellText(value, "metric")).toBe(formatMarkBare(value, "metric"));
+    expect(railCellText(null, "imperial")).toBe("—");
+    expect(railCellText("hard-edge", "metric")).toBe("Hard Edge");
+  });
+
+  it("a fin number goes through the formatter its own family names", () => {
+    const value = inchesToMm(3 + 3 / 8);
+    for (const system of UNITS_SYSTEMS) {
+      expect(formatFinValue(value, "mark", system)).toBe(formatMark(value, system));
+      expect(formatFinValue(value, "dim", system)).toBe(formatDim(value, system));
+    }
+  });
+
+  it("the fin notes end with the rounding line worded for the system", () => {
+    for (const system of UNITS_SYSTEMS) {
+      const lines = finNotesText(["a model note", "another"], system);
+      expect(lines.slice(0, 2)).toEqual(["a model note", "another"]);
+      expect(lines[2]).toBe(finRoundingNote(system));
+    }
+  });
+
+  it("the Blank line is empty with no blank, and a blank prints its vendor, name, rocker and where the board sits", () => {
+    for (const system of UNITS_SYSTEMS) {
+      const input = orderFormInput({ system });
+      const text = blankLineText(input.blank, input.sideProfile.blank, system);
+      expect(text).toBe(
+        `${blankDisplayName(input.blank!.copy, rockerSpecOf(input.sideProfile.blank!.onBlank.prepared), { vendor: true })} — centered`,
+      );
+      expect(blankLineText(null, null, system)).toBeUndefined();
+      const none = orderFormInput({ system, blank: false });
+      expect(blankLineText(none.blank, none.sideProfile.blank, system)).toBeUndefined();
+    }
   });
 });
 

@@ -9,6 +9,7 @@
  */
 import { GATEABLE_RAIL_REFERENCE_GROUPS } from "@/components/rails/rail-reference-paths";
 import { presetDesignFields } from "@/lib/blanks/preset-blanks";
+import type { BlankRockerSpec } from "@/lib/geometry/custom-rocker";
 import { holdOutlineToLength } from "@/lib/geometry/board-size";
 import type { OutlineSpec } from "@/lib/geometry/board";
 import { DEFAULT_BOTTOM, resolveBottom, type BoardBottom } from "@/lib/geometry/bottom";
@@ -52,6 +53,8 @@ export interface OrderFormInputOptions {
   bottom?: BoardBottom;
   boardName?: string;
   printRailInstructions?: boolean;
+  /** The blank carries this custom rocker (the changes the Customize Rocker card writes), instead of its natural one. */
+  customRocker?: BlankRockerSpec;
 }
 
 /** The input for a board, built as the store builds it. */
@@ -61,7 +64,8 @@ export function orderFormInput(options: OrderFormInputOptions = {}): OrderFormSh
   const fields = presetDesignFields(preset);
   const system = options.system ?? "imperial";
   const fins = options.finSetup ? { ...fields.fins, finSetup: options.finSetup } : fields.fins;
-  const blank = options.blank === false ? null : fields.blank;
+  const pickedBlank = options.blank === false ? null : fields.blank;
+  const blank = pickedBlank && options.customRocker ? { ...pickedBlank, rocker: options.customRocker } : pickedBlank;
   const bottom = options.bottom ?? DEFAULT_BOTTOM;
 
   const resolvedOutline = resolveWingStations(holdOutlineToLength(options.outline ?? fields.outline), fins, true).outline;
