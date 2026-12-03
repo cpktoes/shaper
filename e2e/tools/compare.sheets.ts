@@ -6,6 +6,9 @@ import { join } from "node:path";
 import type { UnitsSystem } from "../../lib/geometry/units";
 import { dismissChrome, openOnToolBoard, openSummaryForPrint, toolBoards, type ToolBoard } from "./sheets-boards";
 
+/** The shaper's "Include Rail Band Instructions in Print" preference, as the app stores it in the browser. */
+const PRINT_RAIL_INSTRUCTIONS_STORAGE_KEY = "shaper-print-rail-instructions";
+
 /**
  * Today's printed page beside the new PDF's page, in one picture (quick 261202-v6c, S-09).
  *
@@ -22,6 +25,9 @@ import { dismissChrome, openOnToolBoard, openSummaryForPrint, toolBoards, type T
  * - `SHEETS_BOARDS` — `board:system` pairs from `sheets-boards.ts` (default: the Shortboard and the quad, Imperial).
  * - `SHEETS_FIRST_NEW_PAGE` — which printed page the new PDF's first page is (2 while only page 2 is built; 1 once page 1 is).
  * - `SHEETS_PAGES` — only write the pictures for these printed pages, e.g. `3,4,5` (default: every page the new PDF has).
+ * - `SHEETS_UNTICK` — with a board whose Rail Band Instructions are ticked: untick these plan/side lines first (`;`-separated names,
+ *   e.g. `Deck Mark 3;Rail Mark 1`) on today's SUMMARY, and read the new PDF from the same window (a client-side step to the preview
+ *   page, so the session's ticks carry across, as they do between RAILS and SUMMARY). The pictures are named `...-unticked-pageN`.
  * - `SHEETS_OUT` — where the pictures go (default: the plan folder's `pictures/`).
  *
  * The PDF splitting and drawing is a small helper outside the repository (pypdf for the pages, `sips` for the pictures),
@@ -33,6 +39,8 @@ const NN = process.env.SHEETS_NN ?? "01";
 const FIRST_NEW_PAGE = Number(process.env.SHEETS_FIRST_NEW_PAGE ?? 2);
 /** The printed pages to make pictures of, or every page when unset. */
 const ONLY_PAGES = process.env.SHEETS_PAGES?.split(",").map(Number);
+/** Plan/side lines to untick before shooting, or none. */
+const UNTICK = (process.env.SHEETS_UNTICK ?? "").split(";").filter((name) => name.length > 0);
 const OUT = process.env.SHEETS_OUT ?? join(PLAN_FOLDER, "pictures");
 /** Where the page-splitting helper lives (outside the repository). */
 const HELPER = process.env.SHEETS_HELPER ?? join(tmpdir(), "sheets-shoot", "split_scale.py");
@@ -106,19 +114,32 @@ test.describe("today's printed page beside the new PDF's", () => {
 
       // TODAY: SUMMARY's own print, Letter and A4.
       await openSummaryForPrint(page, entry, system);
+      for (const label of UNTICK) {
+        await page.locator("[data-print-hide]").getByText(label, { exact: true }).click();
+      }
       const letter = join(scratch, "letter.pdf");
       const a4 = join(scratch, "a4.pdf");
       writeFileSync(letter, await todaysPdf(page, "Letter"));
       writeFileSync(a4, await todaysPdf(page, "A4"));
 
-      // NEW: the preview page for the same board (a second page, so the first one's print media is not carried over).
-      const fresh = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
-      await dismissChrome(fresh);
-      await openOnToolBoard(fresh, entry, system, "/design/summary/pdf-pages");
-      await expect(fresh.locator("svg[data-sheet-page]").first()).toBeVisible();
+      // NEW: the preview page for the same board (a second page, so the first one's print media is not carried over). The
+      // Rail Band Instructions tick is the shared preference, so a board that ticks it gets it in that window too.
       const created = join(scratch, "new.pdf");
-      writeFileSync(created, await newPdf(fresh));
-      await fresh.context().close();
+      if (UNTICK.length > 0) {
+        // Today's window carries the session's ticks; step to the preview page client-side so the new pages read the same ticks.
+        await page.evaluate(() => (window as unknown as { next: { router: { push: (href: string) => void } } }).next.router.push("/design/summary/pdf-pages"));
+        await expect(page.locator("svg[data-sheet-page]").first()).toBeVisible({ timeout: 60_000 });
+        await expect(page.locator('svg[data-sheet-page] [data-sheet-part="rail-figure-key-name"]')).toHaveCount(9 - UNTICK.length, { timeout: 60_000 });
+        writeFileSync(created, await newPdf(page));
+      } else {
+        const fresh = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+        await dismissChrome(fresh);
+        if (entry.instructions) await fresh.addInitScript((key) => window.localStorage.setItem(key, "true"), PRINT_RAIL_INSTRUCTIONS_STORAGE_KEY);
+        await openOnToolBoard(fresh, entry, system, "/design/summary/pdf-pages");
+        await expect(fresh.locator("svg[data-sheet-page]").first()).toBeVisible();
+        writeFileSync(created, await newPdf(fresh));
+        await fresh.context().close();
+      }
 
       const todayLetter = rasterise(letter, join(scratch, "letter"));
       const todayA4 = rasterise(a4, join(scratch, "a4"));
@@ -129,7 +150,7 @@ test.describe("today's printed page beside the new PDF's", () => {
       for (let i = 0; i < fromNew.length; i++) {
         const pageNumber = FIRST_NEW_PAGE + i;
         if (ONLY_PAGES && !ONLY_PAGES.includes(pageNumber)) continue;
-        const out = join(OUT, `${NN}-${name}-${system}-page${pageNumber}.png`);
+        const out = join(OUT, `${NN}-${name}-${system}${UNTICK.length > 0 ? "-unticked" : ""}-page${pageNumber}.png`);
         await compose(
           page,
           [
@@ -139,7 +160,7 @@ test.describe("today's printed page beside the new PDF's", () => {
           ],
           out,
         );
-        expect(readdirSync(OUT)).toContain(`${NN}-${name}-${system}-page${pageNumber}.png`);
+        expect(readdirSync(OUT)).toContain(`${NN}-${name}-${system}${UNTICK.length > 0 ? "-unticked" : ""}-page${pageNumber}.png`);
       }
     });
   }

@@ -309,14 +309,8 @@ export function drawRailSection(
       const x = below ? X(c.x) : c.side > 0 ? X(c.x + C.textGapUnits) : X(c.x - C.textGapUnits);
       // The name is centred on its point's height (the viewer's `dominant-baseline: middle`), so its baseline stands a little under it.
       const baseline = Y(c.y) + C.baselineBelowMiddleEm * pointsToMm(namePt);
-      const w = textWidthMm(c.name, namePt, 700, C.trackingEm);
-      const left = align === "center" ? x - w / 2 : align === "left" ? x : x - w;
-      const high = capHeightMm(namePt, 700);
-      // The clear paper under a name keeps the grid and the bands off it, standing in for the soft white glow the screen gives it.
-      items.push(
-        boxItem({ x: left - P.haloMm, y: baseline - high - P.haloMm, w: w + 2 * P.haloMm, h: high + 2 * P.haloMm, fill: L.palette.paper, part: `${part}-callout-halo` }),
-        textItem({ x, y: baseline, text: c.name, sizePt: namePt, weight: 700, color, align, letterSpacingEm: C.trackingEm, part: `${part}-callout` }),
-      );
+      // No clear paper under a name: today's print lets a band run on under its label, and so does this.
+      items.push(textItem({ x, y: baseline, text: c.name, sizePt: namePt, weight: 700, color, align, letterSpacingEm: C.trackingEm, part: `${part}-callout` }));
     }
   }
 

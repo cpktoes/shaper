@@ -253,10 +253,8 @@ describe("drawRailSection with callouts: the example rail's mark names, as RAILS
     }
   });
 
-  it("each name stands on clear paper, so the grid and the bands stay off it", () => {
-    const halos = flattenItems(drawing.items).filter((item) => item.kind === "rect" && item.part === "example-rail-callout-halo");
-    expect(halos).toHaveLength(names.length);
-    for (const halo of halos) expect((halo as Extract<SheetItem, { kind: "rect" }>).fill).toBe(L.palette.paper);
+  it("a name has no clear paper under it: a band runs on under its label, as today's print shows it", () => {
+    expect(flattenItems(drawing.items).some((item) => "part" in item && item.part === "example-rail-callout-halo")).toBe(false);
   });
 
   it("asking for no names leaves the plot exactly as page 1 draws it: no name, no extra room", () => {
