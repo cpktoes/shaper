@@ -12,8 +12,12 @@
 export type ColumnPart =
   /** Takes exactly `heightMm`. */
   | { kind: "fixed"; heightMm: number }
-  /** Takes a share of the free height by `grow`, but never less than `minMm` (its own content's height; 0 when it has none). */
-  | { kind: "grow"; grow: number; minMm: number };
+  /**
+   * Takes a share of the free height by `grow`, but never less than `minMm` (its own content's height; 0 when it has none).
+   * `baseMm` is the height its own outline takes before any sharing (a box's top and bottom border: a browser's `flex: 1`
+   * starts every box from zero content, so a bordered box keeps its borders and the rest is shared) — 0 for a part with none.
+   */
+  | { kind: "grow"; grow: number; minMm: number; baseMm?: number };
 
 /**
  * The height each part takes, top to bottom, in a column `heightMm` tall with `gapMm` between neighbours. The heights and
@@ -29,7 +33,10 @@ export function shareColumn(heightMm: number, gapMm: number, parts: readonly Col
   for (;;) {
     const total = sharing.reduce((sum, i) => sum + (parts[i] as Extract<ColumnPart, { kind: "grow" }>).grow, 0);
     if (sharing.length === 0 || total <= 0) break;
-    const shares = sharing.map((i) => (remaining * (parts[i] as Extract<ColumnPart, { kind: "grow" }>).grow) / total);
+    // What is left after every sharing part has taken its own outline is split by `grow`; each part keeps its outline too.
+    const bases = sharing.map((i) => (parts[i] as Extract<ColumnPart, { kind: "grow" }>).baseMm ?? 0);
+    const spare = remaining - bases.reduce((sum, b) => sum + b, 0);
+    const shares = sharing.map((i, k) => bases[k] + (spare * (parts[i] as Extract<ColumnPart, { kind: "grow" }>).grow) / total);
     const short = sharing.filter((i, k) => shares[k] < (parts[i] as Extract<ColumnPart, { kind: "grow" }>).minMm);
     if (short.length === 0) {
       sharing.forEach((i, k) => {

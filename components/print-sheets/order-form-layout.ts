@@ -66,6 +66,11 @@ export const ORDER_FORM_LAYOUT = {
     ruleFaint: "#897c58",
     /** The paper. */
     paper: "#ffffff",
+    /**
+     * The faint grey a field's prompt is printed in when nothing has been typed (`Name this board`): the muted ink at 60% on
+     * white, which is what today's sheet prints (its `placeholder:text-surf-ink-muted/60`).
+     */
+    placeholder: "#9aa0aa",
   },
 
   /**
@@ -162,6 +167,114 @@ export const ORDER_FORM_LAYOUT = {
       fieldHeightMm: 6.52,
       fieldGapMm: 2.117,
       fieldCount: 3,
+      /** The air between a field's label and what follows it (the value's line, or the `$`). */
+      labelGapMm: 1.058,
+      /** Where the label and the value stand: this far below the top of the field's own line. */
+      baselineFromFieldTopMm: 4.498,
+      /** The air between Board # and Price, side by side on the last line. */
+      pairGapMm: 6.35,
+      /** The rule the shop writes on, under the value. */
+      ruleMm: 0.265,
+    },
+
+    /**
+     * The PLANING table (how much foam comes off, and how many planer passes): a small Deck / Bottom table at the left of the
+     * rail row, with a footnote under it. All figures are read off today's print.
+     */
+    planing: {
+      /** Air at the left and right of the table inside its box. */
+      padXMm: 1.058,
+      /** Air between the caption row's rule and the table's header. */
+      padTopMm: 2.117,
+      /** Air under the last line, above the box's bottom edge. */
+      padBottomMm: 2.117,
+      /** The air at the left of each number column (it sets how far `Deck` sits from the label column). */
+      columnPadMm: 1.587,
+      /** The header row (`Deck`, `Bottom`): its height with its rule, where its words stand, and the rule's weight under it. */
+      headerHeightMm: 6.86,
+      headerBaselineMm: 3.97,
+      headerRuleMm: 0.53,
+      /** The first row (Foam Off) is taller than the rest, which gives it its breathing room under the header. */
+      firstRowHeightMm: 6.75,
+      firstRowBaselineMm: 5.02,
+      /** The other row: its height, where its words stand, and the faint rule at its foot. */
+      rowHeightMm: 5.56,
+      rowBaselineMm: 3.84,
+      rowRuleMm: 0.265,
+      /** The air between the table and the footnote under it. */
+      footnoteGapMm: 1.2,
+      /** The footnote's line spacing, and where a line's words stand below the top of the line. */
+      noteLineMm: 4.245,
+      noteBaselineMm: 3.17,
+      /** The air between the footnote and the thinning line under it. */
+      thinningGapMm: 1.058,
+    },
+
+    /**
+     * The Rail Bands table (one column of numbers each for Nose, Center and Tail), beside PLANING. Its label column takes
+     * 1.75 shares to each number column's 1.
+     */
+    railTable: {
+      /** Air round the table inside its box. */
+      padMm: 2.117,
+      /** The header row (`Nose`, `Center`, `Tail`): its height with its rule, where its words stand, the rule's weight. */
+      headerHeightMm: 7.12,
+      headerBaselineMm: 3.97,
+      headerRuleMm: 0.53,
+      /** The air between the header and the first group. */
+      headerGapMm: 1.058,
+      /** The air between the columns, and the label column's share against 1 for each number column. */
+      columnGapMm: 2.117,
+      labelShare: 1.75,
+      /** A group's heading (`RAIL SIDE`): its height and where its capitals stand, and the air under it. */
+      groupHeadingMm: 5.53,
+      groupHeadingBaselineMm: 3.97,
+      groupHeadingGapMm: 0.529,
+      /** A row: its pitch, where its words stand below its top, and the faint rule at its foot. */
+      rowMm: 5.564,
+      rowBaselineMm: 3.705,
+      rowRuleMm: 0.265,
+      /** The air between one group and the next. */
+      groupGapMm: 1.587,
+    },
+
+    /**
+     * The Fin Placement panel: one column per fin section (at most three), each with its heading, its groups and rows, then
+     * the notes under everything.
+     */
+    finTable: {
+      /** Air round the panel's content inside its box. */
+      padMm: 2.117,
+      /** The air between the columns. */
+      columnGapMm: 6.35,
+      /** The most columns across; a fourth fin section would be too narrow for its numbers. */
+      maxColumns: 3,
+      /** The air under a section, which a taller neighbour's height counts (it is a margin below every section but the last). */
+      sectionGapBelowMm: 2.117,
+      /** A section's heading (`FRONT FINS`): its height with the ink rule under it, where its capitals stand, the rule's weight. */
+      sectionHeadingMm: 5.8,
+      sectionHeadingBaselineMm: 3.97,
+      sectionRuleMm: 0.265,
+      /** The air between that rule and the first group. */
+      sectionHeadingGapMm: 0.529,
+      /** A group's heading (`TRAILING EDGE`): its height and where its capitals stand. */
+      groupHeadingMm: 5.094,
+      groupHeadingBaselineMm: 3.7,
+      /** A row: its pitch, where its words stand below its top, and the faint rule at its foot. */
+      rowMm: 4.509,
+      rowBaselineMm: 3.17,
+      rowRuleMm: 0.265,
+      /** The air between one group and the next. */
+      groupGapMm: 1.058,
+      /** The least air between a row's label and its number: a label too long for the room is cut with an ellipsis. */
+      labelGapMm: 1.058,
+      /** The notes under the columns: the air above them, the faint rule over them and its weight, the air under the rule. */
+      notesGapAboveMm: 1.058,
+      notesRuleMm: 0.265,
+      notesPadTopMm: 1.058,
+      /** A note's line spacing and where a line's words stand below the top of the line. */
+      noteLineMm: 5.094,
+      noteBaselineMm: 3.7,
     },
   },
 } as const;

@@ -22,6 +22,16 @@ import {
   identificationStrip,
   pageOfText,
 } from "./order-form-words";
+import {
+  finPlacementContentMm,
+  finPlacementItems,
+  planingContentMm,
+  planingItems,
+  planingMinBoxWidthMm,
+  railBandsContentMm,
+  railTableItems,
+  shaperUseItems,
+} from "./order-form-page-2-tables";
 import { shareColumn } from "./sheet-flex";
 import { boxItem, ruleItem, textItem, type SheetItem, type SheetPage } from "./sheet-page";
 import { fitWithEllipsis, pointsToMm, textWidthMm } from "./sheet-text";
@@ -172,6 +182,8 @@ export interface Page2ContentFloors {
   railRowMm: number;
   /** The Fin Placement box is never shorter than this. */
   finPlacementMm: number;
+  /** The PLANING box is never narrower than this (its table's own minimum): a column's 28% share gives way to it. */
+  planingColumnMm?: number;
 }
 
 /** Where every part of page 2's body sits. */
@@ -220,15 +232,18 @@ export function page2Frame(floors: Page2ContentFloors = { railRowMm: 0, finPlace
   const columnX = content.x + spine.widthMm + gapMm;
   const columnWidth = content.w - spine.widthMm - gapMm;
 
+  // A browser starts every flexing box from nothing but its own outline and shares what is left: Fin Placement's two borders
+  // are kept first, which is why it ends up a hair taller than its 1-in-2.6 share (79.88 mm, not 79.55, on every measured board).
   const [railRow, fin, shaper] = shareColumn(bodyHeight, gapMm, [
     { kind: "grow", grow: columnGrow.railRow, minMm: floors.railRowMm },
-    { kind: "grow", grow: columnGrow.finPlacement, minMm: floors.finPlacementMm },
+    { kind: "grow", grow: columnGrow.finPlacement, minMm: floors.finPlacementMm, baseMm: 2 * L.page2.box.borderMm },
     { kind: "fixed", heightMm: shaperUseNaturalHeightMm() },
   ]);
   const railTop = bodyTop;
   const finTop = railTop + railRow + gapMm;
   const shaperTop = finTop + fin + gapMm;
-  const planingWidth = columnWidth * planingWidthShare;
+  // PLANING takes 28% of the column, but never less than its own table needs (so no planing number is ever cut off).
+  const planingWidth = Math.max(columnWidth * planingWidthShare, floors.planingColumnMm ?? 0);
   return {
     spine: { x: content.x, y: bodyTop, w: spine.widthMm, h: bodyHeight },
     planing: frameBox({ x: columnX, y: railTop, w: planingWidth, h: railRow }, true),
@@ -342,6 +357,20 @@ export function formBoxItems(frame: FrameBox, caption: string, note: string | nu
   return items;
 }
 
+/** How tall each of page 2's boxes must be for what the board puts in it. */
+export function page2FloorsFor(input: OrderFormSheetInput): Page2ContentFloors {
+  const content = sheetContentBox();
+  const columnWidth = content.w - L.page2.spine.widthMm - L.page2.gapMm;
+  const planingMin = planingMinBoxWidthMm(input);
+  const planingWidth = Math.max(columnWidth * L.page2.planingWidthShare, planingMin);
+  return {
+    // The rail row is as tall as the taller of its two boxes' content; PLANING's footnote wraps to the width it ends up with.
+    railRowMm: Math.max(railBandsContentMm(input), planingContentMm(input, planingWidth)),
+    finPlacementMm: finPlacementContentMm(input, columnWidth),
+    planingColumnMm: planingMin,
+  };
+}
+
 /** Page 2's body as items: the spine and the four boxes with their captions and empty bodies. */
 export function page2BodyItems(input: OrderFormSheetInput, frame: Page2Frame): SheetItem[] {
   return [
@@ -349,8 +378,12 @@ export function page2BodyItems(input: OrderFormSheetInput, frame: Page2Frame): S
     // A non-breaking space as PLANING's note: it keeps this caption row as tall as Rail Bands' beside it.
     ...formBoxItems(frame.planing, "Planing", " ", "box-planing"),
     ...formBoxItems(frame.railBands, "Rail Bands", "plots overleaf", "box-rail-bands"),
+    ...planingItems(input, frame.planing.body),
+    ...railTableItems(input, frame.railBands.body),
     ...formBoxItems(frame.finPlacement, "Fin Placement", finSetupLabel(input.finSetup), "box-fin-placement"),
+    ...finPlacementItems(input, frame.finPlacement.body),
     ...formBoxItems(frame.shaperUse, "Shaper Use Only", null, "box-shaper-use", L.palette.paper),
+    ...shaperUseItems(input, frame.shaperUse.body),
   ];
 }
 
@@ -364,7 +397,7 @@ export function buildPage2(input: OrderFormSheetInput, page: number, of: number)
     items: [
       sheetBorderItem(),
       ...identificationStripItems(input),
-      ...page2BodyItems(input, page2Frame()),
+      ...page2BodyItems(input, page2Frame(page2FloorsFor(input))),
       ...pageMarkItems(PAGE_TITLES.reference, page, of),
     ],
   };

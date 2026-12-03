@@ -9,8 +9,20 @@
  *
  * Pure: no React, no browser.
  */
-import { FIN_SETUPS, type FinSetup } from "@/lib/geometry/fins";
-import { formatDim, formatDimBare, formatLength } from "@/lib/geometry/measure-display";
+import type { BoardBlank } from "@/lib/geometry/blank";
+import { formatPlacement } from "@/lib/geometry/blank-reasons";
+import type { BoardSideProfile } from "@/lib/geometry/board-profile";
+import { blankDisplayName, rockerSpecOf } from "@/lib/geometry/custom-rocker";
+import { FIN_SETUPS, finRoundingNote, type FinSetup } from "@/lib/geometry/fins";
+import {
+  formatDim,
+  formatDimBare,
+  formatLength,
+  formatMark,
+  formatMarkBare,
+  type MeasureFamily,
+} from "@/lib/geometry/measure-display";
+import type { RailDataValue, RailSectionKey } from "@/lib/geometry/rail-bands";
 import type { Litres, Mm, UnitsSystem } from "@/lib/geometry/units";
 import { SITE_ADDRESS } from "./order-form-layout";
 
@@ -84,6 +96,54 @@ export function orderFormSheetCount(bottomSheets: number, printRailInstructions:
 /** The fin setup's own name as the FINS screen words it (`Thruster`, `2+1`), for the Fin Placement box. */
 export function finSetupLabel(finSetup: FinSetup): string {
   return FIN_SETUPS.find((s) => s.value === finSetup)?.label ?? finSetup;
+}
+
+/**
+ * A fin placement row's number, through the formatter its own `family` field names rather than a choice made here — so a later
+ * reclassification of a row (as already happened once, UAT gaps G-06-12 / G-06-15) follows automatically instead of printing
+ * in the wrong unit. Every row is the `mark` family today.
+ */
+export function formatFinValue(value: Mm, family: MeasureFamily, system: UnitsSystem): string {
+  return family === "mark" ? formatMark(value, system) : formatDim(value, system);
+}
+
+/** The notes under the Fin Placement columns: the fin model's own notes, then the closing line worded for the shaper's system. */
+export function finNotesText(notes: readonly string[], system: UnitsSystem): string[] {
+  return [...notes, finRoundingNote(system)];
+}
+
+/** What the Shaper Use Only box's Board Name line prompts with when no name has been typed (printed in faint grey). */
+export const BOARD_NAME_PLACEHOLDER = "Name this board";
+
+/**
+ * The Shaper Use Only box's Blank line: the blank the board was designed on, named the way ROCKER names it — vendor, the blank's
+ * own name, then its rocker (`Natural`, or the note as ordered from the maker) — and where the board's centre sits on it, in
+ * ROCKER's own words, so the shop can lay the board on the blank from the sheet alone (`US Blanks 9'4"B Natural — centered`,
+ * `— center 1/4" toward nose`). The name is read from the board's own copy of the blank, so the shop's record names the blank the
+ * numbers were cut from even if the catalogue is corrected later. A board with no blank has no text: the field then prints as a
+ * ruled line to write on. The rocker note is always in inches, in Metric too — it is the maker's order code.
+ */
+export function blankLineText(blank: BoardBlank | null, view: BoardSideProfile["blank"], system: UnitsSystem): string | undefined {
+  if (!blank || !view) return undefined;
+  const placement = formatPlacement(view.placement, system);
+  return `${blankDisplayName(blank.copy, rockerSpecOf(view.onBlank.prepared), { vendor: true })} — ${
+    placement === "centered" ? "centered" : `center ${placement}`
+  }`;
+}
+
+/** The Rail Bands table's three column titles, nose to tail. */
+export const RAIL_SECTION_KEYS: readonly RailSectionKey[] = ["nose", "center", "tail"];
+export const RAIL_SECTION_TITLES: Record<RailSectionKey, string> = { nose: "Nose", center: "Center", tail: "Tail" };
+
+/**
+ * One cell of the Rail Bands table as it prints: a real mark as a bare mark (whole millimetres in Metric, inches with their
+ * fraction in Imperial), `—` for a mark that is not there, and `Hard Edge` for the one cell where the bottom tuck is a hard
+ * edge. Today's table (`components/rails/rail-data-table.tsx`) reads this same function.
+ */
+export function railCellText(value: RailDataValue, system: UnitsSystem): string {
+  if (value === "hard-edge") return "Hard Edge";
+  if (value === null) return "—";
+  return formatMarkBare(value, system);
 }
 
 /** The PDF's file name: the board's name as letters, digits and dashes, then `-order-form.pdf`; `board-order-form.pdf` with no name. */

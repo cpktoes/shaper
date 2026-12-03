@@ -1,4 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { formatDimBare, formatLength } from "../lib/geometry/measure-display";
+import type { UnitsSystem } from "../lib/geometry/units";
+import { openOnToolBoard, openSummaryForPrint, toolBoards, type ToolBoard } from "./tools/sheets-boards";
 
 /**
  * The printed order form's own pages, on the temporary preview page `/design/summary/pdf-pages` (quick 261202-v6c).
@@ -125,4 +128,120 @@ test.describe("the order form's printed pages", () => {
     // The label comes back once the PDF has been handed over.
     await expect(button).toHaveText("Print PDF");
   });
+});
+
+/**
+ * The new page 2 says what today's page 2 says (quick 261202-v6c, plan 02): the same board opened on today's SUMMARY and on
+ * the preview page, every table cell read from each and compared. This check lives only while today's sheets do (plan 07
+ * retires it with them).
+ */
+const BOARDS: { name: string; systems: UnitsSystem[] }[] = [
+  { name: "shortboard-flat", systems: ["imperial", "metric"] },
+  { name: "quad", systems: ["imperial", "metric"] },
+  { name: "shortboard-blank", systems: ["imperial", "metric"] },
+  { name: "shortboard-custom-rocker", systems: ["imperial"] },
+];
+
+/**
+ * The preview page on a board, in a fresh browser window (the app keeps the board it last showed, so a second visit in the
+ * same window could show that one), read once the strip carries the board's own length — the page draws the stock board for
+ * a moment before the kept one.
+ */
+async function openPreview(browser: Browser, entry: ToolBoard, system: UnitsSystem): Promise<Page> {
+  const fresh = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+  await openOnToolBoard(fresh, entry, system, PAGE);
+  const length = system === "metric" ? formatDimBare(entry.board.board.length, system) : formatLength(entry.board.board.length, system);
+  await expect(fresh.locator('svg[data-sheet-page] [data-sheet-part="strip-figures"]')).toContainText(length, { timeout: 60_000 });
+  await fontsReady(fresh);
+  return fresh;
+}
+
+/** The new page's texts with a part name, in drawing order. */
+async function newPartTexts(page: Page, part: string): Promise<string[]> {
+  return page.locator(`svg[data-sheet-page] [data-sheet-part="${part}"]`).allTextContents();
+}
+
+test.describe("page 2 holds what today's page 2 holds", () => {
+  for (const { name, systems } of BOARDS) {
+    for (const system of systems) {
+      test(`${name} (${system}): the tables, notes and fields are today's, word for word`, async ({ page, browser }, testInfo) => {
+        test.skip(testInfo.project.name !== "desktop", "reads two layouts of the same board; one engine is enough");
+        const entry = toolBoards().find((b) => b.name === name);
+        if (!entry) throw new Error(`no board ${name}`);
+
+        await openSummaryForPrint(page, entry, system);
+        const today = await page.evaluate(() => {
+          const text = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
+          // Today's rail table: the rows under the Rail Bands box (`border-b` rows of a label and three numbers).
+          const row = document.querySelector("[data-rail-bands-row]");
+          // The table itself, not the box's caption row above it.
+          const rail = row?.children[1]?.querySelector("[data-print-unfold]");
+          if (!rail) throw new Error("no rail table on today's page 2");
+          const rows = [...rail.querySelectorAll<HTMLElement>("div.flex.border-b")];
+
+          // PLANING: its two header words, row labels, four cells, footnote and (with a blank) thinning line.
+          const planing = document.querySelector("[data-planing]");
+          if (!planing) throw new Error("no PLANING table on today's page 2");
+
+          // Fin Placement: each section's heading, then every row's label and number, then the notes.
+          const grid = document.querySelector("[data-print-unfold].grid");
+          if (!grid) throw new Error("no Fin Placement panel on today's page 2");
+          const sections = [...grid.children];
+          const finRows = [...grid.querySelectorAll("div.flex.justify-between")];
+
+          // The Shaper Use Only fields: the Board Name box (a typed name, or its prompt) and the Blank line.
+          const nameInput = document.querySelector<HTMLInputElement>("[data-order-form-sheet] input[type=text]");
+          const blankLabel = [...document.querySelectorAll("label")].find((l) => text(l.firstElementChild) === "Blank:");
+          return {
+            labels: rows.map((r) => text(r.children[0])),
+            cells: rows.flatMap((r) => [...r.children].slice(1).map((c) => text(c))),
+            headers: [...(rail.querySelector("div.border-b-2")?.children ?? [])].slice(1).map((c) => text(c)),
+            planingHeaders: [...planing.querySelectorAll("[data-planing-header]")].map((c) => text(c)),
+            planingLabels: [...planing.querySelectorAll("[data-planing-label]")].map((c) => text(c)),
+            planingCells: [...planing.querySelectorAll("[data-planing-cell]")].map((c) => text(c)),
+            planingFootnote: text(planing.querySelector("[data-planing-footnote]")),
+            planingThinning: text(planing.querySelector("[data-planing-thinning]")),
+            finSections: sections.map((s) => text(s.firstElementChild).toUpperCase()),
+            finGroups: sections.flatMap((s) => [...s.children].slice(1).map((g) => text(g.firstElementChild).toUpperCase())),
+            finLabels: finRows.map((r) => text(r.children[0])),
+            finValues: finRows.map((r) => text(r.children[1])),
+            finNotes: [...document.querySelectorAll("[data-fin-notes] > div")].map((n) => text(n)),
+            boardName: nameInput ? nameInput.value || nameInput.placeholder : "",
+            blank: text(blankLabel?.lastElementChild).replace(/ /g, ""),
+          };
+        });
+        expect(today.cells.length).toBe(13 * 3);
+        expect(today.planingCells.length).toBe(4);
+        expect(today.finValues.length).toBeGreaterThan(3);
+        // The flat board has no blank (a ruled line); every other board is on one, so its line says so (and the custom
+        // rocker's note shows where `Natural` would be).
+        expect(today.blank.length > 0, `${name}: the Blank line`).toBe(name !== "shortboard-flat");
+        if (name === "shortboard-custom-rocker") expect(today.blank).toContain(`-1/4"N18" +1/8"T36"`);
+
+        const fresh = await openPreview(browser, entry, system);
+        const joined = async (part: string) => (await newPartTexts(fresh, part)).join(" ");
+        // Rail Bands.
+        expect(await newPartTexts(fresh, "rail-bands-cell")).toEqual(today.cells);
+        expect(await newPartTexts(fresh, "rail-bands-label")).toEqual(today.labels);
+        expect(await newPartTexts(fresh, "rail-bands-header")).toEqual(today.headers);
+        // PLANING: the cells and headers as printed, the footnote and thinning line as running text (the new page wraps its own).
+        expect(await newPartTexts(fresh, "planing-header")).toEqual(today.planingHeaders);
+        expect(await newPartTexts(fresh, "planing-label")).toEqual(today.planingLabels);
+        expect(await newPartTexts(fresh, "planing-cell")).toEqual(today.planingCells);
+        expect(await joined("planing-footnote")).toBe(today.planingFootnote);
+        expect(await joined("planing-thinning")).toBe(today.planingThinning);
+        // Fin Placement: every heading, row and note, in order.
+        expect(await newPartTexts(fresh, "fin-section")).toEqual(today.finSections);
+        expect(await newPartTexts(fresh, "fin-group")).toEqual(today.finGroups);
+        expect(await newPartTexts(fresh, "fin-label")).toEqual(today.finLabels);
+        expect(await newPartTexts(fresh, "fin-value")).toEqual(today.finValues);
+        expect(await joined("fin-note")).toBe(today.finNotes.join(" "));
+        // Shaper Use Only: the Board Name box (typed name or prompt) and the Blank line (empty when no blank).
+        const newName = [...(await newPartTexts(fresh, "shaper-name")), ...(await newPartTexts(fresh, "shaper-name-placeholder"))];
+        expect(newName).toEqual([today.boardName]);
+        expect((await newPartTexts(fresh, "shaper-blank")).join("")).toBe(today.blank);
+        await fresh.context().close();
+      });
+    }
+  }
 });
