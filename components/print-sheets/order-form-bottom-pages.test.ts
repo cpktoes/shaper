@@ -346,6 +346,8 @@ describe("the tables' own sheet, the split sheets and the notes' own sheet carry
     expect(rects(sheet, "bottom-marks-box")[0].y).toBeGreaterThan(rects(sheet, "bottom-depths-box")[0].y + rects(sheet, "bottom-depths-box")[0].h);
     expect(rects(sheet, /^bottom-section-box-/)).toHaveLength(0);
     expect(rects(sheet, "bottom-top-box")).toHaveLength(0);
+    // A depth between sixteenths reads to its 64th, as the page always read it (non-vacuity for S-02).
+    expect(texts(sheet, "bottom-depths-cell").some((cell) => /^\d+\/64"$/.test(cell.text))).toBe(true);
   });
 
   it("a Longboard whose notes would not fit tightens the rows two dots and still keeps every row and note", () => {
@@ -363,21 +365,35 @@ describe("the tables' own sheet, the split sheets and the notes' own sheet carry
     }
   });
 
-  it("the split: a 12'0\" board's depths sheet and layout marks sheet each hold one table, Tail to Nose tip, with their notes", () => {
-    const input = orderFormInput({ bottomPicks: SETS.every8, size: { lengthIn: 144, widthIn: 31 } });
-    const layout = bottomLayoutOf(input)!;
-    expect(layout.tablesSplit).toBe(true);
-    const [, depths, marks] = bottomPages(input);
-    expect(texts(depths, "bottom-depths-station")).toHaveLength(layout.dataRows.length);
-    expect(texts(depths, "bottom-marks-station")).toHaveLength(0);
-    expect(texts(marks, "bottom-marks-station")).toHaveLength(layout.dataRows.length);
-    expect(texts(marks, "bottom-depths-station")).toHaveLength(0);
-    expect(texts(depths, "bottom-depths-station")[0].text).toBe("Tail");
-    expect(texts(depths, "bottom-depths-station").at(-1)!.text).toBe("Nose tip");
-    expect(texts(marks, "bottom-marks-station").at(-1)!.text).toBe("Nose tip");
-    expect(texts(depths, "bottom-table-note").map((t) => t.text).join(" ")).toBe(layout.splitNotes.depths.join(" "));
-    expect(texts(marks, "bottom-table-note").map((t) => t.text).join(" ")).toBe(layout.splitNotes.marks.join(" "));
-  });
+  for (const system of ["imperial", "metric"] as const) {
+    it(`the split (${system}): a 12'0" board's depths sheet and layout marks sheet each hold one table, Tail to Nose tip, with their notes`, () => {
+      const input = inSystem(orderFormInput({ bottomPicks: SETS.every8, size: { lengthIn: 144, widthIn: 31 } }), system);
+      const layout = bottomLayoutOf(input)!;
+      expect(layout.tablesSplit).toBe(true);
+      const [, depths, marks] = bottomPages(input);
+      expect(texts(depths, "bottom-depths-station")).toHaveLength(layout.dataRows.length);
+      expect(texts(depths, "bottom-marks-station")).toHaveLength(0);
+      expect(texts(marks, "bottom-marks-station")).toHaveLength(layout.dataRows.length);
+      expect(texts(marks, "bottom-depths-station")).toHaveLength(0);
+      expect(texts(depths, "bottom-depths-station")[0].text).toBe("Tail");
+      expect(texts(depths, "bottom-depths-station").at(-1)!.text).toBe("Nose tip");
+      expect(texts(marks, "bottom-marks-station").at(-1)!.text).toBe("Nose tip");
+      expect(texts(depths, "bottom-table-note").map((t) => t.text).join(" ")).toBe(layout.splitNotes.depths.join(" "));
+      expect(texts(marks, "bottom-table-note").map((t) => t.text).join(" ")).toBe(layout.splitNotes.marks.join(" "));
+      // Every number is the board's own, in the shaper's system.
+      expect(texts(depths, "bottom-depths-cell").map((t) => t.text)).toEqual(
+        layout.dataRows.flatMap((row) => [
+          row.width === null ? BOTTOM_COPY.emptyCell : formatDimBare(row.width, system),
+          bottomDepthCell(row.deepest, system),
+          bottomDepthCell(row.railLift, system),
+          row.stringerLeft === null ? BOTTOM_COPY.emptyCell : formatMarkBare(row.stringerLeft, system),
+        ]),
+      );
+      expect(texts(marks, "bottom-marks-cell").map((t) => t.text)).toEqual(
+        layout.marks.rows.flatMap((row) => row.cells.map((value) => (value === null ? BOTTOM_COPY.emptyCell : formatMarkBare(value, system)))),
+      );
+    });
+  }
 
   it("the notes' own sheet (a 9'10\" board with channels) holds DATA's notes, every one, and nothing else", () => {
     const input = orderFormInput({ bottomPicks: SETS.every8, size: { lengthIn: 118, widthIn: 23 } });

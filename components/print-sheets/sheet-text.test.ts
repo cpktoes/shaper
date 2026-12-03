@@ -3,8 +3,10 @@ import {
   capHeightMm,
   fitWithEllipsis,
   missingGlyphs,
+  tabularTextWidthMm,
   textWidthMm,
   wrapAtSpaces,
+  wrapStyledRuns,
   wrapToWidth,
 } from "./sheet-text";
 import type { SheetWeight } from "./sheet-page";
@@ -117,5 +119,70 @@ describe("capHeightMm", () => {
     const ratio = capHeightMm(10, 400) / ((10 / 72) * 25.4);
     expect(ratio).toBeGreaterThan(0.7);
     expect(ratio).toBeLessThan(0.76);
+  });
+});
+
+describe("tabularTextWidthMm", () => {
+  it("sets every digit as wide as the weight's widest, and every other letter as it is", () => {
+    for (const weight of WEIGHTS) {
+      const eight = tabularTextWidthMm("8", 10, weight);
+      for (const digit of "0123456789") expect(tabularTextWidthMm(digit, 10, weight)).toBeCloseTo(eight, 12);
+      // The widest digit is at least as wide as the narrowest proportional one ("1"), and no digit is narrower than any proportional digit.
+      expect(eight).toBeGreaterThanOrEqual(textWidthMm("1", 10, weight));
+      for (const digit of "0123456789") expect(eight).toBeGreaterThanOrEqual(textWidthMm(digit, 10, weight) - 1e-12);
+      expect(tabularTextWidthMm("Tail ·—\"/", 10, weight)).toBeCloseTo(textWidthMm("Tail ·—\"/", 10, weight), 12);
+    }
+  });
+});
+
+describe("wrapStyledRuns", () => {
+  const runs = [
+    { text: "Center: Deep Single Concave.", weight: 700 as const },
+    { text: "Pencil the edge at Off Rail from Start to End. Check the gap every 6\" and 23 1/2\" in from the tail, 59.7 cm and 6 mm.", weight: 400 as const },
+  ];
+
+  it("gives back the words unchanged, in order, whatever the width", () => {
+    const words = runs.map((run) => run.text).join(" ");
+    for (const width of [30, 60, 120, 400]) {
+      const lines = wrapStyledRuns(runs, width, 9);
+      expect(lines.map((line) => line.segments.map((s) => s.text).join(" ")).join(" ")).toBe(words);
+    }
+  });
+
+  it("never sets a line wider than the room, except one unbreakable word alone on its line", () => {
+    for (const width of [40, 60, 90, 150]) {
+      for (const line of wrapStyledRuns(runs, width, 9)) {
+        const count = line.segments.reduce((sum, s) => sum + s.text.split(" ").length, 0);
+        if (count > 1) expect(line.widthMm).toBeLessThanOrEqual(width + 1e-9);
+      }
+    }
+  });
+
+  it("starts each stretch where the one before it ends, a space between, the heading in bold and the words regular", () => {
+    const [first] = wrapStyledRuns(runs, 400, 9);
+    expect(first.segments.map((s) => s.weight)).toEqual([700, 400]);
+    expect(first.segments[0].offsetMm).toBe(0);
+    const headEnd = textWidthMm(first.segments[0].text, 9, 700);
+    expect(first.segments[1].offsetMm).toBeCloseTo(headEnd + textWidthMm(" ", 9, 400), 9);
+    expect(first.widthMm).toBeCloseTo(first.segments[1].offsetMm + textWidthMm(first.segments[1].text, 9, 400), 9);
+  });
+
+  it("never breaks a figure: a number and its fraction or its unit stay on one line", () => {
+    let checked = 0;
+    for (let width = 20; width < 200; width += 3) {
+      const lines = wrapStyledRuns(runs, width, 9).map((line) => line.segments.map((s) => s.text).join(" "));
+      lines.slice(0, -1).forEach((line, i) => {
+        const next = lines[i + 1];
+        expect(line.endsWith(" 23") && next.startsWith("1/2"), `23 1/2" split at width ${width}`).toBe(false);
+        expect(line.endsWith(" 59.7") && next.startsWith("cm"), `59.7 cm split at width ${width}`).toBe(false);
+        expect(line.endsWith(" 6") && next.startsWith("mm"), `6 mm split at width ${width}`).toBe(false);
+        checked += 1;
+      });
+    }
+    expect(checked, "line breaks checked (non-vacuity)").toBeGreaterThan(50);
+  });
+
+  it("an empty paragraph gives no lines", () => {
+    expect(wrapStyledRuns([{ text: "", weight: 400 }], 100, 9)).toEqual([]);
   });
 });
