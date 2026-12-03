@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  GHOST_BANDS_OPACITY,
   LEFT_PAD,
   RAIL_APEX_CENTER_COLOR,
   SCALE,
@@ -10,8 +11,9 @@ import {
 } from "@/components/rails/rail-plot-frame";
 import { exampleRailCallouts, exampleRailOutput } from "@/components/rails/example-rail";
 import { RAIL_CALLOUT_ANCHORS } from "@/components/rails/rail-callouts";
+import { finishedRail } from "@/lib/geometry/finished-rail";
 import { railPlotDots } from "@/lib/geometry/rail-bands";
-import { mmToInches } from "@/lib/geometry/units";
+import { inchesToMm, mmToInches } from "@/lib/geometry/units";
 import { orderFormInput } from "../__fixtures__/order-form-inputs";
 import { DOT_MM, ORDER_FORM_LAYOUT } from "../order-form-layout";
 import { sharedPlotAxisMin } from "../order-form-page-1";
@@ -264,5 +266,108 @@ describe("drawRailSection with callouts: the example rail's mark names, as RAILS
     expect(drawing.mmPerUnit).toBeLessThan(plain.mmPerUnit);
     const bounds = computeRailPlotBounds(output, output.bounds.xAxisMin);
     expect(plain.mmPerUnit).toBeCloseTo(Math.min(BIG.w / bounds.width, BIG.h / bounds.height), 9);
+  });
+});
+
+describe("drawRailSection at true scale, with the finished rail and the ghosted bands (the full-sized rail, plan 09)", () => {
+  const input = orderFormInput({});
+  const section = input.railBandsOnBottom.center;
+  const axisMin = sharedPlotAxisMin(input);
+  const corner = { x: 30, y: 40, w: 1, h: 1 };
+
+  it("places the plot at one inch to the inch from the corner it is given, never fitted to a box", () => {
+    const { drawn, mmPerUnit } = drawRailSection(section, axisMin, "imperial", corner, { fit: "trueScale" });
+    expect(mmPerUnit * SCALE).toBeCloseTo(inchesToMm(1), 9);
+    const bounds = computeRailPlotBounds(section, axisMin);
+    expect(drawn.x).toBe(corner.x);
+    expect(drawn.y).toBe(corner.y);
+    expect(drawn.w).toBeCloseTo((bounds.width / SCALE) * inchesToMm(1), 9);
+    expect(drawn.h).toBeCloseTo((bounds.height / SCALE) * inchesToMm(1), 9);
+    // The box's own size means nothing at true scale: a tiny one and a huge one give the same drawing.
+    const huge = drawRailSection(section, axisMin, "imperial", { ...corner, w: 5000, h: 5000 }, { fit: "trueScale" });
+    expect(huge.drawn).toEqual(drawn);
+  });
+
+  it("clips to the plot's own box, so nothing draws outside it", () => {
+    const { items, drawn } = drawRailSection(section, axisMin, "imperial", corner, { fit: "trueScale" });
+    const group = items[0];
+    if (group.kind !== "group" || !group.clip) throw new Error("no clipped group");
+    expect(group.clip).toEqual(drawn);
+  });
+
+  it("in Metric a plot unit is still 1/SCALE of an inch, so ten millimetres on the board is ten on the paper", () => {
+    const { mmPerUnit } = drawRailSection(section, axisMin, "metric", corner, { fit: "trueScale" });
+    expect(mmPerUnit * SCALE).toBeCloseTo(inchesToMm(1), 9);
+  });
+
+  it("draws no finished rail and no fade unless asked", () => {
+    const parts = flattenItems(drawRailSection(section, axisMin, "imperial", BOX).items).map((item) => ("part" in item ? item.part : undefined));
+    expect(parts).not.toContain("rail-plot-finished");
+    expect(parts).not.toContain("rail-plot-finished-fill");
+    expect(parts).not.toContain("rail-plot-bands-ghosted");
+  });
+
+  it("draws the finished rail the way the viewer does: the filled shape under the grid, the ink line over the bands", () => {
+    const flat = flattenItems(drawRailSection(section, axisMin, "imperial", BOX, { finishedRail: true }).items);
+    const fill = flat.filter((item): item is PathItem => item.kind === "path" && item.part === "rail-plot-finished-fill");
+    const line = flat.filter((item): item is PathItem => item.kind === "path" && item.part === "rail-plot-finished");
+    expect(fill).toHaveLength(1);
+    expect(line).toHaveLength(1);
+    expect(fill[0].fill).toBe(L.palette.boardFill);
+    expect(fill[0].stroke).toBeUndefined();
+    expect(line[0].stroke).toBe(L.palette.ink);
+    expect(line[0].fill).toBeUndefined();
+    expect(line[0].strokeMm).toBeCloseTo(3 * DOT_MM, 9);
+    // The closed shape closes along the drawing's left edge; the line itself is open.
+    expect(fill[0].d[0].op).toBe("M");
+    expect(fill[0].d.at(-1)).toEqual({ op: "Z" });
+    expect(line[0].d.at(-1)).not.toEqual({ op: "Z" });
+    const at = (part: string) => flat.findIndex((item) => "part" in item && item.part === part);
+    expect(at("rail-plot-finished-fill")).toBeLessThan(at("rail-plot-grid"));
+    expect(at("rail-plot-finished")).toBeGreaterThan(at("rail-plot-band"));
+    expect(at("rail-plot-finished")).toBeLessThan(at("rail-plot-dot"));
+  });
+
+  it("the finished rail's line starts where the viewer's own finished rail does", () => {
+    const drawing = drawRailSection(section, axisMin, "imperial", BOX, { finishedRail: true });
+    const line = flattenItems(drawing.items).find((item): item is PathItem => item.kind === "path" && item.part === "rail-plot-finished");
+    if (!line) throw new Error("no finished rail");
+    const rail = finishedRail(section, railPlotAxisMin(section, axisMin));
+    const { px, py } = railPlotProjection(section, axisMin);
+    const start = line.d[0];
+    if (start.op !== "M") throw new Error("the line does not start with a move");
+    expect(start.x).toBeCloseTo(drawing.drawn.x + px(mmToInches(rail.start.x)) * drawing.mmPerUnit, 6);
+    expect(start.y).toBeCloseTo(drawing.drawn.y + py(mmToInches(rail.start.y)) * drawing.mmPerUnit, 6);
+  });
+
+  it("fades the bands and every dot but the Apex Center's under Ghost Bands, and only while the finished rail is on", () => {
+    const ghost = drawRailSection(section, axisMin, "imperial", BOX, { finishedRail: true, ghostBands: true });
+    const all = flattenItems(ghost.items);
+    const groups = all.filter((item): item is Extract<SheetItem, { kind: "group" }> => item.kind === "group" && item.opacity !== undefined);
+    expect(groups.length).toBeGreaterThan(1);
+    for (const group of groups) expect(group.opacity).toBe(GHOST_BANDS_OPACITY);
+    const bands = groups.find((g) => g.part === "rail-plot-bands-ghosted");
+    expect(bands?.items.length).toBeGreaterThan(3);
+    expect(all.filter((item) => "part" in item && item.part === "rail-plot-band")).toHaveLength(bands?.items.length ?? -1);
+    const dots = all.filter((item) => "part" in item && item.part === "rail-plot-dot");
+    expect(groups.filter((g) => g.part === "rail-plot-dot-ghosted")).toHaveLength(dots.length - 1);
+    // Ghost Bands alone does nothing: with the finished rail off the plot is the plain plot.
+    const alone = drawRailSection(section, axisMin, "imperial", BOX, { ghostBands: true });
+    expect(flattenItems(alone.items).some((item) => item.kind === "group" && item.opacity !== undefined)).toBe(false);
+  });
+
+  it("on a rail standing on a belly and a vee the finished rail is drawn through the same planed-bottom map as the bands", () => {
+    const lifted = orderFormInput({ bottomPicks: { center: "Continuous Belly / Rolled Mid", tail: "Panel Vee" } });
+    for (const key of ["center", "tail"] as const) {
+      const output = lifted.railBandsOnBottom[key];
+      expect(output.bottom, `${key} stands on the planed bottom`).toBeDefined();
+      const flat = flattenItems(drawRailSection(output, sharedPlotAxisMin(lifted), "imperial", BOX, { finishedRail: true }).items);
+      const line = flat.find((item): item is PathItem => item.kind === "path" && item.part === "rail-plot-finished");
+      expect(line, key).toBeDefined();
+      // On a lifted rail the finished curve is not the flat board's: it differs from the same section drawn with no bottom.
+      const plain = flattenItems(drawRailSection({ ...output, bottom: undefined }, sharedPlotAxisMin(lifted), "imperial", BOX, { finishedRail: true }).items);
+      const plainLine = plain.find((item): item is PathItem => item.kind === "path" && item.part === "rail-plot-finished");
+      expect(JSON.stringify(line?.d), `${key}: the lifted finished rail is moved onto the bottom`).not.toBe(JSON.stringify(plainLine?.d));
+    }
   });
 });
