@@ -22,6 +22,7 @@ import {
   identificationStrip,
   pageOfText,
 } from "./order-form-words";
+import { railBandsContentMm, railTableItems } from "./order-form-page-2-tables";
 import { shareColumn } from "./sheet-flex";
 import { boxItem, ruleItem, textItem, type SheetItem, type SheetPage } from "./sheet-page";
 import { fitWithEllipsis, pointsToMm, textWidthMm } from "./sheet-text";
@@ -342,6 +343,11 @@ export function formBoxItems(frame: FrameBox, caption: string, note: string | nu
   return items;
 }
 
+/** How tall each of page 2's boxes must be for what the board puts in it. */
+export function page2FloorsFor(input: OrderFormSheetInput): Page2ContentFloors {
+  return { railRowMm: railBandsContentMm(input), finPlacementMm: 0 };
+}
+
 /** Page 2's body as items: the spine and the four boxes with their captions and empty bodies. */
 export function page2BodyItems(input: OrderFormSheetInput, frame: Page2Frame): SheetItem[] {
   return [
@@ -349,6 +355,7 @@ export function page2BodyItems(input: OrderFormSheetInput, frame: Page2Frame): S
     // A non-breaking space as PLANING's note: it keeps this caption row as tall as Rail Bands' beside it.
     ...formBoxItems(frame.planing, "Planing", " ", "box-planing"),
     ...formBoxItems(frame.railBands, "Rail Bands", "plots overleaf", "box-rail-bands"),
+    ...railTableItems(input, frame.railBands.body),
     ...formBoxItems(frame.finPlacement, "Fin Placement", finSetupLabel(input.finSetup), "box-fin-placement"),
     ...formBoxItems(frame.shaperUse, "Shaper Use Only", null, "box-shaper-use", L.palette.paper),
   ];
@@ -364,7 +371,7 @@ export function buildPage2(input: OrderFormSheetInput, page: number, of: number)
     items: [
       sheetBorderItem(),
       ...identificationStripItems(input),
-      ...page2BodyItems(input, page2Frame()),
+      ...page2BodyItems(input, page2Frame(page2FloorsFor(input))),
       ...pageMarkItems(PAGE_TITLES.reference, page, of),
     ],
   };

@@ -12,10 +12,10 @@
  * byte-identical: cells keep their inch marks and headers carry no suffix.
  */
 
-import { mergeRailDataTable, type RailDataGroup, type RailDataValue, type RailSectionKey } from "@/lib/geometry/rail-bands";
-import { columnUnitSuffix, formatMarkBare } from "@/lib/geometry/measure-display";
+import { mergeRailDataTable, type RailDataGroup, type RailSectionKey } from "@/lib/geometry/rail-bands";
+import { columnUnitSuffix } from "@/lib/geometry/measure-display";
+import { railCellText } from "@/components/print-sheets/order-form-words";
 import { useUnits } from "@/components/units-provider";
-import type { UnitsSystem } from "@/lib/geometry/units";
 
 interface RailDataTableSection {
   key: RailSectionKey;
@@ -32,11 +32,8 @@ interface RailDataTableProps {
   compact?: boolean;
 }
 
-function formatCell(value: RailDataValue, system: UnitsSystem): string {
-  if (value === "hard-edge") return "Hard Edge";
-  if (value === null) return "—";
-  return formatMarkBare(value, system);
-}
+// The cell's words are said once, in the module the printed order form's pages read too (quick 261202-v6c, P-09).
+const formatCell = railCellText;
 
 export function RailDataTable({ sections, compact = false }: RailDataTableProps) {
   const { system } = useUnits();

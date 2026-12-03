@@ -1,4 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { formatDimBare, formatLength } from "../lib/geometry/measure-display";
+import type { UnitsSystem } from "../lib/geometry/units";
+import { openOnToolBoard, openSummaryForPrint, toolBoards, type ToolBoard } from "./tools/sheets-boards";
 
 /**
  * The printed order form's own pages, on the temporary preview page `/design/summary/pdf-pages` (quick 261202-v6c).
@@ -125,4 +128,68 @@ test.describe("the order form's printed pages", () => {
     // The label comes back once the PDF has been handed over.
     await expect(button).toHaveText("Print PDF");
   });
+});
+
+/**
+ * The new page 2 says what today's page 2 says (quick 261202-v6c, plan 02): the same board opened on today's SUMMARY and on
+ * the preview page, every table cell read from each and compared. This check lives only while today's sheets do (plan 07
+ * retires it with them).
+ */
+const BOARDS: { name: string; systems: UnitsSystem[] }[] = [
+  { name: "shortboard-flat", systems: ["imperial", "metric"] },
+  { name: "quad", systems: ["imperial", "metric"] },
+  { name: "shortboard-blank", systems: ["imperial", "metric"] },
+];
+
+/**
+ * The preview page on a board, in a fresh browser window (the app keeps the board it last showed, so a second visit in the
+ * same window could show that one), read once the strip carries the board's own length — the page draws the stock board for
+ * a moment before the kept one.
+ */
+async function openPreview(browser: Browser, entry: ToolBoard, system: UnitsSystem): Promise<Page> {
+  const fresh = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+  await openOnToolBoard(fresh, entry, system, PAGE);
+  const length = system === "metric" ? formatDimBare(entry.board.board.length, system) : formatLength(entry.board.board.length, system);
+  await expect(fresh.locator('svg[data-sheet-page] [data-sheet-part="strip-figures"]')).toContainText(length, { timeout: 60_000 });
+  await fontsReady(fresh);
+  return fresh;
+}
+
+/** The new page's texts with a part name, in drawing order. */
+async function newPartTexts(page: Page, part: string): Promise<string[]> {
+  return page.locator(`svg[data-sheet-page] [data-sheet-part="${part}"]`).allTextContents();
+}
+
+test.describe("page 2 holds what today's page 2 holds", () => {
+  for (const { name, systems } of BOARDS) {
+    for (const system of systems) {
+      test(`${name} (${system}): the Rail Bands table's cells are today's, cell for cell`, async ({ page, browser }, testInfo) => {
+        test.skip(testInfo.project.name !== "desktop", "reads two layouts of the same board; one engine is enough");
+        const entry = toolBoards().find((b) => b.name === name);
+        if (!entry) throw new Error(`no board ${name}`);
+
+        await openSummaryForPrint(page, entry, system);
+        // Today's rail table: the rows under the Rail Bands box (`border-b` rows of a label and three numbers).
+        const today = await page.evaluate(() => {
+          const row = document.querySelector("[data-rail-bands-row]");
+          // The table itself, not the box's caption row above it.
+          const rail = row?.children[1]?.querySelector("[data-print-unfold]");
+          if (!rail) throw new Error("no rail table on today's page 2");
+          const rows = [...rail.querySelectorAll<HTMLElement>("div.flex.border-b")];
+          return {
+            labels: rows.map((r) => (r.children[0].textContent ?? "").trim()),
+            cells: rows.flatMap((r) => [...r.children].slice(1).map((c) => (c.textContent ?? "").trim())),
+            headers: [...(rail.querySelector("div.border-b-2")?.children ?? [])].slice(1).map((c) => (c.textContent ?? "").trim()),
+          };
+        });
+        expect(today.cells.length).toBe(13 * 3);
+
+        const fresh = await openPreview(browser, entry, system);
+        expect(await newPartTexts(fresh, "rail-bands-cell")).toEqual(today.cells);
+        expect(await newPartTexts(fresh, "rail-bands-label")).toEqual(today.labels);
+        expect(await newPartTexts(fresh, "rail-bands-header")).toEqual(today.headers);
+        await fresh.context().close();
+      });
+    }
+  }
 });

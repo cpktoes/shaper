@@ -10,7 +10,8 @@
  * Pure: no React, no browser.
  */
 import { FIN_SETUPS, type FinSetup } from "@/lib/geometry/fins";
-import { formatDim, formatDimBare, formatLength } from "@/lib/geometry/measure-display";
+import { formatDim, formatDimBare, formatLength, formatMarkBare } from "@/lib/geometry/measure-display";
+import type { RailDataValue, RailSectionKey } from "@/lib/geometry/rail-bands";
 import type { Litres, Mm, UnitsSystem } from "@/lib/geometry/units";
 import { SITE_ADDRESS } from "./order-form-layout";
 
@@ -84,6 +85,21 @@ export function orderFormSheetCount(bottomSheets: number, printRailInstructions:
 /** The fin setup's own name as the FINS screen words it (`Thruster`, `2+1`), for the Fin Placement box. */
 export function finSetupLabel(finSetup: FinSetup): string {
   return FIN_SETUPS.find((s) => s.value === finSetup)?.label ?? finSetup;
+}
+
+/** The Rail Bands table's three column titles, nose to tail. */
+export const RAIL_SECTION_KEYS: readonly RailSectionKey[] = ["nose", "center", "tail"];
+export const RAIL_SECTION_TITLES: Record<RailSectionKey, string> = { nose: "Nose", center: "Center", tail: "Tail" };
+
+/**
+ * One cell of the Rail Bands table as it prints: a real mark as a bare mark (whole millimetres in Metric, inches with their
+ * fraction in Imperial), `—` for a mark that is not there, and `Hard Edge` for the one cell where the bottom tuck is a hard
+ * edge. Today's table (`components/rails/rail-data-table.tsx`) reads this same function.
+ */
+export function railCellText(value: RailDataValue, system: UnitsSystem): string {
+  if (value === "hard-edge") return "Hard Edge";
+  if (value === null) return "—";
+  return formatMarkBare(value, system);
 }
 
 /** The PDF's file name: the board's name as letters, digits and dashes, then `-order-form.pdf`; `board-order-form.pdf` with no name. */
