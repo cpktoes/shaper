@@ -26,9 +26,20 @@ async function fontsReady(page: Page) {
 }
 
 test.describe("the order form's printed pages", () => {
-  test("the page is drawn from the description: border, strip and page mark", async ({ page }) => {
+  test("the preview shows two pages, page 1 the order form and page 2 the shaper's reference", async ({ page }) => {
     await page.goto(PAGE);
-    const sheet = page.locator("svg[data-sheet-page]").first();
+    const pages = page.locator("svg[data-sheet-page]");
+    await expect(pages).toHaveCount(2);
+    await expect(pages.nth(0)).toHaveAttribute("aria-label", /Page 1 of 2 — Custom Surfboard Order/);
+    await expect(pages.nth(1)).toHaveAttribute("aria-label", /Page 2 of 2 — Shaper Reference/);
+    await expect(pages.nth(0).locator('[data-sheet-part="page-mark-title"]')).toHaveText("CUSTOM SURFBOARD ORDER");
+    await expect(pages.nth(0).locator('[data-sheet-part="page-mark-page"]')).toHaveText("· Page 1 of 2");
+    await expect(pages.nth(0).locator("a")).toHaveCount(1);
+  });
+
+  test("page 2 is drawn from the description: border, strip and page mark", async ({ page }) => {
+    await page.goto(PAGE);
+    const sheet = page.locator("svg[data-sheet-page]").nth(1);
     await expect(sheet).toBeVisible();
     await expect(sheet).toHaveAttribute("aria-label", /Page 2 of 2 — Shaper Reference/);
     await fontsReady(page);
@@ -117,9 +128,10 @@ test.describe("the order form's printed pages", () => {
         return new TextDecoder("latin1").decode(bytes);
       });
       expect(pdf.slice(0, 5)).toBe("%PDF-");
-      expect(pdf.match(/\/Type \/Page\b(?!s)/g)).toHaveLength(1);
+      expect(pdf.match(/\/Type \/Page\b(?!s)/g)).toHaveLength(2);
       expect(pdf).toContain("/FontFile2");
-      expect(pdf.match(/\/URI \(https:\/\/www\.ShaperAssistant\.com\)/g)).toHaveLength(1);
+      // One link on each page.
+      expect(pdf.match(/\/URI \(https:\/\/www\.ShaperAssistant\.com\)/g)).toHaveLength(2);
       const box = /MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/.exec(pdf);
       if (!box) throw new Error("the PDF has no MediaBox");
       expect(Number(box[1])).toBeCloseTo(595.28, 1);

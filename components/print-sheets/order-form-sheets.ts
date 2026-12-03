@@ -9,6 +9,7 @@
 import { bottomSheetLayout } from "@/components/summary/bottom-sheet-fit";
 import { bottomHasCut } from "@/lib/geometry/bottom";
 import type { OrderFormSheetInput } from "./order-form-input";
+import { buildPage1 } from "./order-form-page-1";
 import { buildPage2 } from "./order-form-page-2";
 import { orderFormFileName, orderFormSheetCount } from "./order-form-words";
 import type { SheetDoc } from "./sheet-page";
@@ -24,12 +25,15 @@ export function bottomSheetCount(input: OrderFormSheetInput): number {
   ).sheets;
 }
 
-/** The printout for a board. Until the other pages are built it holds page 2 alone, numbered with the real count. */
+/**
+ * The printout for a board. Until the other pages are built it holds page 1 (the order form) and page 2 (the shaper's
+ * reference), each numbered with the real sheet count.
+ */
 export function buildOrderFormSheets(input: OrderFormSheetInput): SheetDoc {
   const count = orderFormSheetCount(bottomSheetCount(input), input.printRailInstructions);
   return {
     title: `${input.boardName.trim() || "Board"} order form`,
     fileName: orderFormFileName(input.boardName),
-    pages: [buildPage2(input, 2, count)],
+    pages: [buildPage1(input, 1, count), buildPage2(input, 2, count)],
   };
 }

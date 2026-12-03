@@ -1,0 +1,286 @@
+/**
+ * A rail section plot as page-description items, placed in a box on the paper.
+ *
+ * This is the drawing page 1 prints three times (Nose, Center, Tail), and the one page 3's example rail and the full-sized rail
+ * print are built on. It draws exactly what the RAILS viewer's `RailSectionPlot` draws when it is fitted to its height
+ * (`fit="height"`): the same box, the same projection, the same grid, the same axis numbers (with the viewer's own Metric
+ * thinning, asked at the size the plot prints at), the two reference lines, the apex line, the dashed stringer where the plot
+ * reaches it, and every band in its colour — moved onto the planed bottom the way the viewer moves them, the bottom itself drawn
+ * through the planed line. All of that comes from `components/rails/rail-plot-frame.ts` and `lib/geometry`; nothing here is a
+ * second copy of the plot's maths.
+ *
+ * What is NOT drawn here yet: the finished rail, the ghosted bands and the mark-name callouts (the order form never shows them);
+ * plans 06 and 09 add what they need. `fit` is `"height"` for now.
+ *
+ * Pure: no React, no browser.
+ */
+import {
+  LEFT_PAD,
+  RAIL_APEX_CENTER_COLOR,
+  RAIL_SEGMENT_COLORS,
+  SCALE,
+  chooseRailPlotGrid,
+  computeRailPlotBounds,
+  railPlotAxisMin,
+} from "@/components/rails/rail-plot-frame";
+import { railPlotDots, type RailSectionOutput } from "@/lib/geometry/rail-bands";
+import { railBottomLineToBand, railBottomLowest, railPointOnBottom } from "@/lib/geometry/rail-bottom";
+import type { Point2D } from "@/lib/geometry/board";
+import { mmToInches, type Mm, type UnitsSystem } from "@/lib/geometry/units";
+import { DOT_MM, ORDER_FORM_LAYOUT } from "../order-form-layout";
+import { boxItem, ruleItem, textItem, type SheetItem, type SheetPathCommand } from "../sheet-page";
+import { capHeightMm, textWidthMm } from "../sheet-text";
+
+const L = ORDER_FORM_LAYOUT;
+const P = L.page1.railPlot;
+
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface RailSectionDrawing {
+  /** Everything the plot draws, in the order it draws, inside one group clipped to the box. */
+  items: SheetItem[];
+  /** The axis numbers in the order they are drawn: the bottom axis first, then the left axis (blank ones left out). */
+  axisLabels: string[];
+  /** Millimetres on the paper per view-box unit of the plot. */
+  mmPerUnit: number;
+  /** The part of the box the plot's own drawing fills (the box less any room the fit leaves round it). */
+  drawn: Rect;
+}
+
+/** The colour a plot's stroke prints in: the viewer's theme tokens become the print ink, the data hues stay as they are. */
+function printColor(css: string): string {
+  switch (css) {
+    case "var(--color-surf-ink)":
+      return L.palette.ink;
+    case "var(--color-surf-accent-ink)":
+      return L.palette.accentInk;
+    default:
+      return css;
+  }
+}
+
+/** A circle as four curves (the page description has no circle). */
+function circlePath(cx: number, cy: number, r: number): SheetPathCommand[] {
+  const k = 0.5522847498 * r;
+  return [
+    { op: "M", x: cx + r, y: cy },
+    { op: "C", x1: cx + r, y1: cy + k, x2: cx + k, y2: cy + r, x: cx, y: cy + r },
+    { op: "C", x1: cx - k, y1: cy + r, x2: cx - r, y2: cy + k, x: cx - r, y: cy },
+    { op: "C", x1: cx - r, y1: cy - k, x2: cx - k, y2: cy - r, x: cx, y: cy - r },
+    { op: "C", x1: cx + k, y1: cy - r, x2: cx + r, y2: cy - k, x: cx + r, y: cy },
+    { op: "Z" },
+  ];
+}
+
+/**
+ * One rail section plot, fitted into `box` (millimetres on the paper) the way the viewer fits it to its height: the whole
+ * drawing as large as the box allows, centred in it. `sharedXAxisMin` is the smallest axis minimum across the three sections,
+ * so the three plots on a sheet share one axis.
+ */
+export function drawRailSection(
+  output: RailSectionOutput,
+  sharedXAxisMin: Mm,
+  system: UnitsSystem,
+  box: Rect,
+  options: { fit?: "height"; part?: string } = {},
+): RailSectionDrawing {
+  const part = options.part ?? "rail-plot";
+  const xAxisMin = railPlotAxisMin(output, sharedXAxisMin);
+  const { result, segments, domed, boardThickness, thicknessEff } = output;
+  const blankThicknessIn = domed ? mmToInches(boardThickness) : mmToInches(thicknessEff);
+  const { minX, minY, maxY, width, height } = computeRailPlotBounds(output, sharedXAxisMin);
+
+  // The viewer's own fit: the whole view box scaled to sit inside the box, centred.
+  const k = Math.min(box.w / width, box.h / height);
+  const drawn = { x: box.x + (box.w - width * k) / 2, y: box.y + (box.h - height * k) / 2, w: width * k, h: height * k };
+  const px = (xIn: number) => (xIn - minX) * SCALE + LEFT_PAD;
+  const py = (yIn: number) => (maxY - yIn) * SCALE;
+  const X = (u: number) => drawn.x + u * k;
+  const Y = (u: number) => drawn.y + u * k;
+
+  // The axis numbers thin themselves (in Metric) against the size the plot prints at: drawn dots per view-box unit.
+  const { grid, leftLabelsInside } = chooseRailPlotGrid({ minX, minY, maxY }, system, k / DOT_MM);
+
+  const items: SheetItem[] = [];
+
+  // The faint grid: a vertical line at every whole inch (10 mm), and a horizontal line at every one.
+  for (const i of grid.xGridPositions) {
+    items.push(ruleItem({ x1: X(px(i)), y1: Y(py(minY)), x2: X(px(i)), y2: Y(py(maxY)), widthMm: P.hairMm, color: L.palette.plotGrid, part: `${part}-grid` }));
+  }
+  for (const j of grid.yGridPositions) {
+    items.push(ruleItem({ x1: X(px(grid.xGridMin)), y1: Y(py(j)), x2: X(px(0)), y2: Y(py(j)), widthMm: P.hairMm, color: L.palette.plotGrid, part: `${part}-grid` }));
+  }
+
+  // The two dashed reference lines (the bottom, and the rail's blank thickness) and the dashed apex line.
+  const dash = (dots: readonly number[]) => dots.map((d) => d * DOT_MM);
+  for (const y of [0, blankThicknessIn]) {
+    items.push(
+      ruleItem({
+        x1: X(px(minX)),
+        y1: Y(py(y)),
+        x2: X(px(0.1)),
+        y2: Y(py(y)),
+        widthMm: P.hairMm,
+        color: L.palette.plotReference,
+        dash: dash(P.refDashDots),
+        part: `${part}-reference`,
+      }),
+    );
+  }
+  items.push(
+    ruleItem({
+      x1: X(px(0)),
+      y1: Y(py(-0.35)),
+      x2: X(px(0)),
+      y2: Y(py(blankThicknessIn + 0.35)),
+      widthMm: P.hairMm,
+      color: L.palette.plotReference,
+      dash: dash(P.apexDashDots),
+      part: `${part}-apex`,
+    }),
+  );
+
+  // The stringer, top to bottom, wherever the plot reaches it (a plot that stops short of it draws none).
+  const stringerIn = output.stringer !== undefined && output.stringer > 0 ? mmToInches(output.stringer) : null;
+  if (stringerIn !== null && -stringerIn >= mmToInches(xAxisMin) - 1e-9) {
+    items.push(
+      ruleItem({
+        x1: X(px(-stringerIn)),
+        y1: Y(py(maxY)),
+        x2: X(px(-stringerIn)),
+        y2: Y(py(minY)),
+        widthMm: P.hairMm,
+        color: L.palette.plotStringer,
+        dash: dash(P.stringerDashDots),
+        part: `${part}-stringer`,
+      }),
+    );
+  }
+
+  // Every band, moved onto the planed bottom the way the viewer moves it, the bottom itself drawn through the planed line.
+  const { bottom } = output;
+  const onBottom = (p: Point2D): Point2D => (bottom ? railPointOnBottom(bottom, boardThickness, p) : p);
+  const bottomConn = segments.find((seg) => seg.key === "bottomConn");
+  const bandFromLastMark = bottomConn
+    ? segments.find((seg) => (seg.key === "tuck1" || seg.key === "tuck2") && seg.p2.x === bottomConn.p2.x && seg.p2.y === bottomConn.p2.y)
+    : undefined;
+  for (const seg of segments) {
+    const p1 = onBottom(seg.p1);
+    const p2 = onBottom(seg.p2);
+    const color = printColor(RAIL_SEGMENT_COLORS[seg.key]);
+    if (bottom && seg.key === "bottomConn") {
+      const line = railBottomLineToBand(bottom, seg.p1.x, seg.p2.x, p2, bandFromLastMark ? onBottom(bandFromLastMark.p1) : p2);
+      items.push({
+        kind: "path",
+        d: line.map((p, i): SheetPathCommand => ({
+          op: i === 0 ? "M" : "L",
+          x: X(px(mmToInches(p.x))),
+          y: Y(py(mmToInches(p.y))),
+        })),
+        stroke: color,
+        strokeMm: P.bandMm,
+        join: "round",
+        part: `${part}-band`,
+      });
+    } else {
+      items.push(
+        ruleItem({
+          x1: X(px(mmToInches(p1.x))),
+          y1: Y(py(mmToInches(p1.y))),
+          x2: X(px(mmToInches(p2.x))),
+          y2: Y(py(mmToInches(p2.y))),
+          widthMm: P.bandMm,
+          color,
+          part: `${part}-band`,
+        }),
+      );
+    }
+  }
+
+  // A dot on every mark, and on the apex centre.
+  for (const dot of railPlotDots(segments, result, domed)) {
+    const at = onBottom({ x: dot.x, y: dot.y });
+    items.push({
+      kind: "path",
+      d: circlePath(X(px(mmToInches(at.x))), Y(py(mmToInches(at.y))), P.dotRadiusUnits * k),
+      fill: dot.key === "apexCenter" ? RAIL_APEX_CENTER_COLOR : printColor(RAIL_SEGMENT_COLORS[dot.key]),
+      part: `${part}-dot`,
+    });
+  }
+
+  // The axis: a short tick at every step, and a number where the step is labelled. Under a lifted rail the numbers read just
+  // under the bottom's lowest point, so the falling bottom never runs through them.
+  const axisLabels: string[] = [];
+  const tickLabelBaseY = bottom ? py(Math.min(0, mmToInches(railBottomLowest(bottom, xAxisMin)))) : py(0);
+  const axisPt = L.page1.type.axisPt;
+  for (const tick of grid.xTicks) {
+    items.push(
+      ruleItem({
+        x1: X(px(tick.value)),
+        y1: Y(py(0) - P.tickHalfUnits),
+        x2: X(px(tick.value)),
+        y2: Y(py(0) + P.tickHalfUnits),
+        widthMm: P.hairMm,
+        color: L.palette.inkMuted,
+        part: `${part}-tick`,
+      }),
+    );
+    if (tick.label) {
+      axisLabels.push(tick.label);
+      items.push(
+        textItem({
+          x: X(px(tick.value)),
+          y: Y(tickLabelBaseY + P.xLabelDropUnits),
+          text: tick.label,
+          sizePt: axisPt,
+          weight: 400,
+          color: L.palette.inkMuted,
+          align: "center",
+          part: `${part}-label`,
+        }),
+      );
+    }
+  }
+  for (const tick of grid.yTicks) {
+    items.push(
+      ruleItem({
+        x1: X(px(minX) - P.tickHalfUnits),
+        y1: Y(py(tick.value)),
+        x2: X(px(minX) + P.tickHalfUnits),
+        y2: Y(py(tick.value)),
+        widthMm: P.hairMm,
+        color: L.palette.inkMuted,
+        part: `${part}-tick`,
+      }),
+    );
+    if (tick.label) {
+      axisLabels.push(tick.label);
+      const x = leftLabelsInside ? X(px(minX) + P.tickHalfUnits + P.yLabelGapUnits) : X(px(minX) - P.yLabelGapUnits);
+      const y = leftLabelsInside ? Y(py(tick.value) - P.yLabelDropUnits) : Y(py(tick.value) + P.yLabelDropUnits);
+      const align = leftLabelsInside ? "left" : "right";
+      if (leftLabelsInside) {
+        // A number read inside the plot sits on clear paper, so the grid line it stands on does not run through it.
+        const w = textWidthMm(tick.label, axisPt, 400);
+        const high = capHeightMm(axisPt, 400);
+        items.push(
+          boxItem({ x: x - P.haloMm, y: y - high - P.haloMm, w: w + 2 * P.haloMm, h: high + 2 * P.haloMm, fill: L.palette.paper, part: `${part}-label-halo` }),
+        );
+      }
+      items.push(
+        textItem({ x, y, text: tick.label, sizePt: axisPt, weight: 400, color: L.palette.inkMuted, align, part: `${part}-label` }),
+      );
+    }
+  }
+
+  return {
+    items: [{ kind: "group", items, clip: { ...box }, part }],
+    axisLabels,
+    mmPerUnit: k,
+    drawn,
+  };
+}

@@ -20,6 +20,7 @@ import {
   formatLength,
   formatMark,
   formatMarkBare,
+  formatSignedDim,
   type MeasureFamily,
 } from "@/lib/geometry/measure-display";
 import type { RailDataValue, RailSectionKey } from "@/lib/geometry/rail-bands";
@@ -154,4 +155,58 @@ export function orderFormFileName(boardName: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
   return slug.length > 0 ? `${slug}-order-form.pdf` : "board-order-form.pdf";
+}
+
+/**
+ * The captions, field names and option names on page 1 of the order form, said once: today's sheet (`order-form.tsx`) and the
+ * printed page both read them.
+ */
+export const ORDER_FORM_WORDS = {
+  riderInfo: "Rider Info",
+  surfboardShape: "Surfboard Shape and Design",
+  glassing: "Glassing",
+  /** The four write-in lines in the header band. */
+  fields: { name: "Name", phone: "Ph #", height: "Height", weight: "Weight" },
+  /** The captions over the dimensions row's seven values. */
+  dims: { length: "Length", nose: "Nose", widepoint: "Widepoint", offset: "Offset", tail: "Tail", thickness: "Thickness", volume: "Volume" },
+  railSections: { caption: "Rail Sections", note: "overleaf" },
+  rocker: { caption: "Rocker", note: "Thickness above, rocker below" },
+  colorDesign: { caption: "Color Design & Logos", note: "dimensions above", deck: "Deck", bottom: "Bottom" },
+  laminating: { caption: "Laminating", deck: "Deck", bottom: "Bottom" },
+  finSystem: { caption: "Fin System" },
+  leash: { caption: "Leash", cup: "Leash Cup", drillHole: "Drill Hole" },
+  finish: { caption: "Finish", sanded: "Sanded", glossAndPolish: "Gloss & Polish" },
+} as const;
+
+/** The Fin System box's muted line: which fin setup the FINS screen chose (`Thruster · from the fins screen`). */
+export function finSystemNote(finSetup: FinSetup): string {
+  return `${finSetupLabel(finSetup)} · from the fins screen`;
+}
+
+export interface DimensionsRowInput {
+  outline: { length: Mm; widePointWidth: Mm; widePointOffset: Mm };
+  outlineGeometry: { noseWidthAt12in: Mm; tailWidthAt12in: Mm };
+  /** The planed headline thickness. */
+  thickness: Mm;
+  volume: Litres;
+  system: UnitsSystem;
+}
+
+/**
+ * The dimensions row's seven cells, in print order: the caption over each value, the value as the row prints it — the board's
+ * length as feet and inches (Imperial) or centimetres, the nose and tail widths at 12 inches in from each tip, the widest width,
+ * the signed offset of the widest point, the thickness (all dims), and the litres to one decimal in both systems.
+ */
+export function dimensionsRow(input: DimensionsRowInput): { label: string; value: string }[] {
+  const { system } = input;
+  const label = ORDER_FORM_WORDS.dims;
+  return [
+    { label: label.length, value: formatLength(input.outline.length, system) },
+    { label: label.nose, value: formatDim(input.outlineGeometry.noseWidthAt12in, system) },
+    { label: label.widepoint, value: formatDim(input.outline.widePointWidth, system) },
+    { label: label.offset, value: formatSignedDim(input.outline.widePointOffset, system) },
+    { label: label.tail, value: formatDim(input.outlineGeometry.tailWidthAt12in, system) },
+    { label: label.thickness, value: formatDim(input.thickness, system) },
+    { label: label.volume, value: volumeLitresText(input.volume) },
+  ];
 }

@@ -13,6 +13,7 @@
  * Pure: no React, no browser. A paper size is read from the one place the app keeps it (`PAPER_MM`).
  */
 import { PAPER_MM } from "@/lib/geometry/template";
+import { inchesToMm } from "@/lib/geometry/units";
 
 /** The paper the order form is cut for: A4's width by Letter's height, the smaller of the two papers on each side (P-02). */
 const PAPER_WIDTH_MM: number = Math.min(PAPER_MM.letter.width, PAPER_MM.a4.width);
@@ -26,6 +27,9 @@ const MARGIN_MM = 8;
  * a rounding hair never tips it onto a second page.
  */
 const SPARE_HEIGHT_SHARE = 0.005;
+
+/** One screen dot (a CSS pixel, 1/96 inch) in millimetres: the unit today's browser print lays its hairlines and gaps out in. */
+export const DOT_MM = inchesToMm(1 / 96);
 
 export const ORDER_FORM_LAYOUT = {
   /** The paper: every page of the PDF is this size, so it prints at 100% on Letter or A4 with no paper choice. */
@@ -71,6 +75,12 @@ export const ORDER_FORM_LAYOUT = {
      * white, which is what today's sheet prints (its `placeholder:text-surf-ink-muted/60`).
      */
     placeholder: "#9aa0aa",
+    /** The ink the rail plot's first band (the accent hue) prints in: the Daylight accent ink. */
+    accentInk: "#48605c",
+    /** The rail plot's grid (12% of the muted ink on white), its reference and apex lines (30%) and its stringer (36%), as solid colours. */
+    plotGrid: "#ebecee",
+    plotReference: "#ccd0d4",
+    plotStringer: "#c2c6cc",
   },
 
   /**
@@ -275,6 +285,168 @@ export const ORDER_FORM_LAYOUT = {
       /** A note's line spacing and where a line's words stand below the top of the line. */
       noteLineMm: 5.094,
       noteBaselineMm: 3.7,
+    },
+  },
+
+  /**
+   * Page 1 — the order form: the logo block and rider fields across the top, the `Surfboard Shape and Design` body (the
+   * dimensions row, then the rail section plots beside the rocker strip and the colour-design panel) and the `Glassing` band
+   * across the foot. Every figure is what today's sheet prints at the computer's print width (read off the measuring pass);
+   * where a figure is worked out rather than read, its note says how.
+   */
+  page1: {
+    /**
+     * Type sizes in points. Page 1 is dense, so its type is smaller than page 2's. The dimensions row's value steps down
+     * through three sizes when a value is too long for its cell (`dimensionValueFitStep`): the base size, then one and two
+     * steps smaller — the three sizes today's three classes print at.
+     */
+    type: {
+      /** Captions: a box's title, a field's label, the spine labels, the small capitals over a plot. Extrabold, tracked wide. */
+      captionPt: 9,
+      /** The small notes: a box's right-hand note, the Fin System note, the page mark. */
+      microPt: 9,
+      /** Written-in and printed values: a ticked option's name. Bold capitals. */
+      valuePt: 9.9,
+      /** The dimensions row's values, by step: the base size, one step down, two steps down. Extrabold. */
+      dimPt: [12.65, 10.75, 9],
+      /** The axis numbers on a rail plot (the same 11-dot size every callout in the app is pinned to). Regular. */
+      axisPt: 8.25,
+    },
+
+    /** How the bands share the sheet: each as a share of the height of what it sits in (the body band takes what is left). */
+    share: {
+      /** The header band (logo block and rider fields) takes this share of the sheet's inner height. */
+      header: 0.12,
+      /** The Glassing band takes this share of the sheet's inner height. */
+      glassing: 0.11,
+      /** The dimensions row takes this share of the body band's height. */
+      dims: 0.074,
+      /** The left column (the logo block, Rail Sections, Laminating) is this share of the width the body column has. */
+      leftColumn: 0.32,
+      /** The Rocker strip takes this share of the right column's height; Color Design & Logos has the rest. */
+      rocker: 0.18,
+    },
+
+    /** The shaded spines (`Rider Info`, `Surfboard Shape and Design`, `Glassing`): width, outline, rounding, and where the label's baseline stands from the left edge (its line is centred in the spine; worked from Inter's rounded ascent and descent). */
+    spine: { widthMm: 6.35, borderMm: 0.265, radiusMm: 0.794, labelBaselineFromLeftMm: 4.235 },
+
+    /** A box's outline and the rounding of its corners. */
+    box: { borderMm: 0.265, radiusMm: 0.794 },
+
+    /** A box's caption row. The same parts as page 2's, in page 1's smaller type. */
+    caption: {
+      /** Air at the left and right of the caption. */
+      padXMm: 1.588,
+      /** The row's height (rule included) with a right-hand note beside the caption, and with the caption alone. */
+      rowWithNoteMm: 5.82,
+      rowAloneMm: 5.03,
+      /** Where the caption's baseline falls below the box's top edge, with a note and alone. */
+      baselineWithNoteMm: 4.234,
+      baselineAloneMm: 3.704,
+      /** The rule under the caption row. */
+      ruleMm: 0.265,
+      /** The least gap between a caption and its note; a note that would crowd closer is cut with an ellipsis. */
+      noteGapMm: 2.117,
+    },
+
+    /** The page mark at the foot of page 1: the air above its line, its height and where its baseline falls below its top. */
+    pageMark: { padTopMm: 0.529, rowHeightMm: 4.762, baselineFromTopMm: 3.44 },
+
+    /** The header band: the logo block at the left, the `Rider Info` spine, then the write-in fields. */
+    header: {
+      /** The air between the logo block's border and the logo at the left and right. */
+      logoPadXMm: 3.175,
+      /** A write-in field (`Name:` and a ruled line): its height, where its words stand below its top, and the rule's weight. */
+      fieldHeightMm: 5.5,
+      fieldBaselineMm: 3.704,
+      fieldRuleMm: 0.265,
+      /** The air between a field's label and its ruled line. */
+      fieldLabelGapMm: 1.058,
+      /** The air between Height and Weight on the last line. */
+      pairGapMm: 3.175,
+      /** How many lines of fields stack (Name, Ph #, then Height and Weight side by side); the band spreads them evenly. */
+      lineCount: 3,
+    },
+
+    /** The dimensions row: a rounded ink box of seven cells divided by ink rules, each a caption over its value. */
+    dims: {
+      /** The air at a cell's left and right, and above and below its two lines. */
+      cellPadXMm: 2.117,
+      cellPadYMm: 1.587,
+      /** The caption's line height (it is set tight) and where its baseline stands below that line's top. */
+      captionLineMm: 3.175,
+      captionBaselineMm: 2.646,
+      /** The air between the caption and the value under it. */
+      captionGapMm: 0.794,
+      /** The value's line height as a multiple of its type size. */
+      valueLineHeight: 1.15,
+      /** The rule between two cells. */
+      dividerMm: 0.265,
+    },
+
+    /** The Rail Sections box: the three plots stacked, each under a small title. */
+    railSections: {
+      /** Air between the box's body edge and the plots, and between one plot's slot and the next. */
+      padMm: 1.058,
+      gapMm: 1.058,
+      /** A plot's title line (`NOSE`): its height and where its baseline stands below the line's top. */
+      titleLineMm: 4.762,
+      titleBaselineMm: 3.44,
+    },
+
+    /** The Rocker box: the air round the drawing inside it (the drawing itself arrives in plan 04). */
+    rocker: { padXMm: 1.587, padYMm: 1.058 },
+
+    /** The Color Design & Logos box: two outline drawings side by side, each captioned beneath (the drawings arrive in plan 04). */
+    colorDesign: {
+      /** Air between the box's body edge and the two halves. */
+      padMm: 1.587,
+      /** The air between the two halves. */
+      halfGapMm: 3.175,
+      /** The caption under a half: the air above it, its line height and where its baseline stands below that line's top. */
+      captionPadTopMm: 0.529,
+      captionLineMm: 4.762,
+      captionBaselineMm: 3.44,
+    },
+
+    /** The Glassing band's boxes: Laminating (two write-in lines), Fin System, Leash and Finish (two ticked options each). */
+    glassing: {
+      /** The air inside a box's body, and between the lines of its content. */
+      bodyPadMm: 2.117,
+      lineGapMm: 2.117,
+      /** A ticked option: the little ink square's size and outline, the air between it and its name, the name's line height and baseline. */
+      tick: { squareMm: 3.6, squareBorderMm: 0.265, squareGapMm: 1.588, lineMm: 5.24, baselineMm: 3.704 },
+      /**
+       * The Fin System box: where the drop-down used to be there is an empty ruled line to write the box system on (the
+       * founder's ruling, D-04), then the muted line naming the fin setup the FINS screen chose. The ruled row's height, the
+       * rule's weight, the air between it and the note, the note's line height and baseline, and the most lines the note may take.
+       */
+      finSystem: { ruledRowMm: 5.5, ruleMm: 0.265, noteGapMm: 1.058, noteLineMm: 4.762, noteBaselineMm: 3.44, noteMaxLines: 3 },
+    },
+
+    /**
+     * A rail section plot, at the size today's sheet draws it. The drawing is laid out in its own view-box units (the viewer's
+     * own, from `rail-plot-frame.ts`) and scaled into its box; what is measured here is what does not scale with it.
+     */
+    railPlot: {
+      /** One hairline: the grid, the reference lines, the apex line, the stringer and every tick are one screen dot wide. */
+      hairMm: DOT_MM,
+      /** A band's line is two dots wide. */
+      bandMm: 2 * DOT_MM,
+      /** The dot on a mark, as a radius in the plot's own view-box units. */
+      dotRadiusUnits: 2.75,
+      /** The dashes, in dots: the two reference lines, the apex line, and the stringer's long-short pattern. */
+      refDashDots: [3, 3],
+      apexDashDots: [2, 3],
+      stringerDashDots: [16, 4, 4, 4],
+      /** A tick's half length, and how far below the axis an x-axis number's baseline stands, in view-box units. */
+      tickHalfUnits: 4,
+      xLabelDropUnits: 16,
+      /** A y-axis number's baseline sits this far below its line; one standing outside the plot ends this far left of it. */
+      yLabelDropUnits: 3,
+      yLabelGapUnits: 8,
+      /** The clear paper behind a number read inside the plot, standing in for the soft white glow today's screen gives it: the air round the number. */
+      haloMm: 1.5 * DOT_MM,
     },
   },
 } as const;
