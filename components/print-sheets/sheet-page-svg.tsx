@@ -134,12 +134,16 @@ function Item({ item, index }: { item: SheetItem; index: string }): ReactNode {
       );
     }
     case "group": {
-      const clipId = item.clip ? `sheet-clip-${index}` : undefined;
+      const clipId = item.clip || item.clipPath ? `sheet-clip-${index}` : undefined;
       return (
         <g opacity={item.opacity} clipPath={clipId ? `url(#${clipId})` : undefined} data-sheet-part={item.part}>
-          {item.clip && clipId && (
+          {clipId && (
             <clipPath id={clipId}>
-              <rect x={item.clip.x} y={item.clip.y} width={item.clip.w} height={item.clip.h} />
+              {item.clipPath ? (
+                <path d={pathData(item.clipPath)} />
+              ) : item.clip ? (
+                <rect x={item.clip.x} y={item.clip.y} width={item.clip.w} height={item.clip.h} />
+              ) : null}
             </clipPath>
           )}
           {item.items.map((child, i) => (

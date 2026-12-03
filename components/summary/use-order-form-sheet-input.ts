@@ -82,6 +82,7 @@ export function useOrderFormSheetInput(): OrderFormSheetInput {
     bottom,
     bottomBoard,
     resolvedBottom,
+    bottomSectionAt,
   } = design;
 
   return useMemo(
@@ -100,6 +101,7 @@ export function useOrderFormSheetInput(): OrderFormSheetInput {
       bottom,
       bottomBoard,
       resolvedBottom,
+      bottomSectionAt,
       planerMaxDepth: defaults.planerMaxDepth,
       printRailInstructions,
       railLegendVisible: GATEABLE_RAIL_REFERENCE_GROUPS.filter((group) => visibleGroups.has(group)),
@@ -120,6 +122,7 @@ export function useOrderFormSheetInput(): OrderFormSheetInput {
       bottom,
       bottomBoard,
       resolvedBottom,
+      bottomSectionAt,
       defaults.planerMaxDepth,
       printRailInstructions,
       visibleGroups,

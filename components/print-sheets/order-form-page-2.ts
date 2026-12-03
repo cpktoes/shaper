@@ -66,9 +66,18 @@ export function sheetBorderItem(): SheetItem {
   });
 }
 
+/** What sets a strip's size: the height of its line, where its baseline stands, and the type size. Page 2's own by default. */
+export interface StripLook {
+  rowHeightMm: number;
+  baselineFromTopMm: number;
+  valuePt: number;
+}
+
+const PAGE2_STRIP_LOOK: StripLook = { rowHeightMm: L.strip.rowHeightMm, baselineFromTopMm: L.strip.baselineFromTopMm, valuePt: L.page2Type.valuePt };
+
 /** How tall the identification strip is: its line, the air under it, and its rule. */
-export function stripHeightMm(): number {
-  return L.strip.rowHeightMm + L.strip.padBottomMm + L.strip.ruleMm;
+export function stripHeightMm(look: StripLook = PAGE2_STRIP_LOOK): number {
+  return look.rowHeightMm + L.strip.padBottomMm + L.strip.ruleMm;
 }
 
 /**
@@ -76,9 +85,9 @@ export function stripHeightMm(): number {
  * identify a board at the right, and a rule under both. A back page comes off the printer as a loose sheet, so it says which
  * board it belongs to without the front in hand. The logo stands on the same baseline as the name.
  */
-export function identificationStripItems(input: OrderFormSheetInput): SheetItem[] {
+export function identificationStripItems(input: OrderFormSheetInput, look: StripLook = PAGE2_STRIP_LOOK): SheetItem[] {
   const content = sheetContentBox();
-  const type = L.page2Type;
+  const type = { valuePt: look.valuePt };
   const words = identificationStrip({
     boardName: input.boardName,
     length: input.outline.length,
@@ -87,14 +96,14 @@ export function identificationStripItems(input: OrderFormSheetInput): SheetItem[
     volume: input.quotedVolumeLitres,
     system: input.system,
   });
-  const baseline = content.y + L.strip.baselineFromTopMm;
+  const baseline = content.y + look.baselineFromTopMm;
   const right = content.x + content.w;
   const figuresWidth = textWidthMm(words.figures, type.valuePt, 700);
   const nameX = content.x + L.strip.wordmarkWidthMm + L.strip.wordmarkGapMm;
   // The name takes what the logo and the figures leave; a name too long for it ends in an ellipsis, never under the figures.
   const nameRoom = right - figuresWidth - L.strip.nameToFiguresGapMm - nameX;
   const name = fitWithEllipsis(words.name, nameRoom, type.valuePt, 700);
-  const ruleY = content.y + L.strip.rowHeightMm + L.strip.padBottomMm + L.strip.ruleMm / 2;
+  const ruleY = content.y + look.rowHeightMm + L.strip.padBottomMm + L.strip.ruleMm / 2;
   return [
     wordmarkItem(content.x, baseline, L.strip.wordmarkWidthMm, L.palette.ink, "strip-logo"),
     textItem({ x: nameX, y: baseline, text: name, sizePt: type.valuePt, weight: 700, color: L.palette.ink, part: "strip-name" }),

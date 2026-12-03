@@ -17,6 +17,7 @@ import type { FinPlacementResult, FinSetup } from "@/lib/geometry/fins";
 import type { OutlineGeometry } from "@/lib/geometry/outline";
 import type { RailBandsOutput } from "@/lib/geometry/rail-bands";
 import type { Litres, Mm, UnitsSystem } from "@/lib/geometry/units";
+import type { BoardSection } from "@/lib/geometry/volume";
 
 export interface OrderFormSheetInput {
   /** The shaper's chosen system: how every number prints. */
@@ -39,6 +40,11 @@ export interface OrderFormSheetInput {
   bottom: BoardBottom;
   bottomBoard: BottomBoard;
   resolvedBottom: ResolvedBottom;
+  /**
+   * The litres' own section at one station (`builtSectionAt`, the design store's `bottomSectionAt`): the Bottom Contours
+   * cross-sections end their foam where it ends (D-40). Null where nothing is cut.
+   */
+  bottomSectionAt: (station: Mm) => BoardSection | null;
   /** The Planer Max Depth the shaper set in App Default Settings (the PLANING table reads it). */
   planerMaxDepth: Mm;
   /** The "Include Rail Band Instructions in Print" tick. */

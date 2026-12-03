@@ -87,6 +87,8 @@ export const ORDER_FORM_LAYOUT = {
      * home printer does not drop them. The widepoint line prints in the same ink as the stations (today's sheet sets it so).
      */
     stationLine: "#9198a3",
+    /** The pencil lines on the Bottom Contours top view (a concave's edge, a double's flat, a channel wall): the muted ink at 78% on white. */
+    pencilLine: "#7b8490",
   },
 
   /**
@@ -489,6 +491,118 @@ export const ORDER_FORM_LAYOUT = {
       yLabelGapUnits: 8,
       /** The clear paper behind a number read inside the plot, standing in for the soft white glow today's screen gives it: the air round the number. */
       haloMm: 1.5 * DOT_MM,
+    },
+  },
+
+  /**
+   * The Bottom Contours pages (one to three loose sheets for a board whose bottom has a cut): the strip and page mark are page
+   * 1's smaller type, boxes and captions are page 1's too (`page1.box`, `page1.caption`, `page1.type`), and what is new is set here.
+   * The figures are what today's sheet prints (`261202-v6c-MEASUREMENTS.md`, "Bottom Contours").
+   */
+  bottomPages: {
+    /** The strip across the top of each sheet: smaller type than page 2's (so a shorter line), the same logo and rule. */
+    strip: {
+      /** The height of the line the name and figures sit on, where their baseline stands below its top, and their type size. */
+      rowHeightMm: 5.277,
+      baselineFromTopMm: 3.744,
+      valuePt: 9.9,
+    },
+    /** The air between a box's caption row and its content (above and below), and at its left and right. */
+    bodyPadXMm: 1.587,
+    bodyPadYMm: 1.058,
+    /** The gap between the parts stacked down a sheet (the picture, the sections, the tables, the notes), and between two sections side by side. */
+    gapMm: 1.058,
+    /** The tables' type: a heading word (extrabold) and a row's words, in points. */
+    type: { headPt: 9, rowPt: 9.35 },
+    /** One line of small running text (9 pt on a tight line): its height and where its baseline stands below the line's top. */
+    microLine: { heightMm: 3.969, baselineMm: 3.175 },
+    /** The air above the line of stations under a section's picture. */
+    stationsGapMm: 0.529,
+    /** The air between two How to shape notes, or two table notes. */
+    noteGapMm: 0.794,
+    /** The tables' notes under a table: the air at their left and right, and above the first one. */
+    tableNotes: { padXMm: 0.529, padTopMm: 0.529 },
+    /**
+     * Two tables side by side share the page's width by these shares: the depths table takes `depths`, the marks table one share
+     * per layout-mark column and `marksExtra` more (today's flex ratios: 5.5 to columns + 1.5).
+     */
+    tablesBeside: { depths: 5.5, marksExtra: 1.5 },
+
+    /**
+     * A table, as today's HTML table sets it: columns as wide as their words ask, the spare shared out by their widths; a
+     * heading wraps at its spaces when its column is narrow. Rows are 4.92 mm (4.39 mm with their dot of padding taken off, on the
+     * tables' own sheet when its notes need the room); the first row is a hair taller where the heading's rule meets it.
+     */
+    table: {
+      /** The air at the left of a number column and at the right of the station column. */
+      cellPadMm: 1.587,
+      /** A heading row: one line tall, each further wrapped line adds a line, and side by side every heading is held two lines tall. */
+      headOneLineMm: 4.762,
+      headLineStepMm: 3.969,
+      headBesideMm: 8.73,
+      /** A heading's last line stands this far above the heading row's foot. */
+      headBaselineAboveFootMm: 1.587,
+      /** The rule under the heading row. */
+      headRuleMm: 0.529,
+      /** A row: its height, the tight height, the extra the first row takes, and where its words stand below its top (tight, and first row's extra, move with it). */
+      rowMm: 4.921,
+      rowTightMm: 4.392,
+      firstRowExtraMm: 0.132,
+      rowBaselineMm: 3.572,
+      rowTightBaselineMm: 3.307,
+      /** The faint rule under every row. */
+      rowRuleMm: 0.265,
+    },
+
+    /**
+     * The bottom from above, in the picture's own dots (660 across; one dot is 0.283 mm on paper). Every width is a share of a dot,
+     * so it scales with the picture. The labels' sizes are today's (a name 10 dots, a value 11.5).
+     */
+    topView: {
+      labelDots: 10,
+      valueDots: 11.5,
+      labelTrackingEm: 0.12,
+      /** The shade's strength per 1/32" level, each level a wash over the last. */
+      shadeOpacity: 0.04,
+      /** The board's outline, every faint line and pencil line, and the fins: widths in dots. */
+      boardStrokeDots: 1.1,
+      hairDots: 1,
+      finStrokeDots: 2.5,
+      /** Dashes in dots: the stringer's long-short, the 12" front-fin line's, the widepoint's and a trough's dots. */
+      stringerDashDots: [16, 4, 4, 4],
+      stationDashDots: [5, 4],
+      widepointDashDots: [2, 3],
+      troughDashDots: [1, 3],
+      /** A tick above the board runs this far past the board's edge and the label rail. */
+      upperTickOverDots: 3,
+      /** A cut's row: where its name's baseline stands below the row's top, the ruled span's height, the ticks' top and foot, and the labels' baseline. */
+      rowNameBaselineDots: 8,
+      rowRuleDots: 5,
+      rowTickTopDots: 1,
+      rowTickFootDots: 9,
+      rowLabelBaselineDots: 19,
+    },
+
+    /** A cross-section, in the picture's own dots (650 across for one cut alone, 322 for two side by side). */
+    section: {
+      labelDots: 10,
+      valueDots: 11.5,
+      labelTrackingEm: 0.12,
+      /** Where `HEIGHT ×4` and `PLANED BOTTOM` stand (baselines, in dots from the picture's top and from the straightedge). */
+      heightBaselineDots: 8,
+      plannedBottomBelowDots: 13,
+      /** The slab's outline, the break line's white wash and its ink line, the hairlines (stringer, extension lines, straightedge): widths in dots. */
+      pieceStrokeDots: 1.1,
+      breakWashDots: 7,
+      breakInkDots: 1,
+      hairDots: 1,
+      /** A gauge's dimension line: the width of the line, the half length and width of its 45-degree tick. */
+      dimensionDots: 1,
+      tickHalfDots: 4,
+      tickStrokeDots: 1.1,
+      /** The stringer's long-short dash and the straightedge's short dash, in dots. */
+      stringerDashDots: [16, 4, 4, 4],
+      straightedgeDashDots: [5, 4],
     },
   },
 } as const;

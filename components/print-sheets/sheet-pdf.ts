@@ -130,6 +130,11 @@ function drawItem(pdf: jsPDF, item: SheetItem): void {
         pdf.clip();
         pdf.discardPath();
       }
+      if (item.clipPath) {
+        pdf.path(pathOps(item.clipPath));
+        pdf.clip();
+        pdf.discardPath();
+      }
       if (item.opacity !== undefined) pdf.setGState(new GState({ opacity: item.opacity, "stroke-opacity": item.opacity }));
       for (const child of item.items) drawItem(pdf, child);
       pdf.restoreGraphicsState();

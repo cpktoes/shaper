@@ -163,7 +163,7 @@ async function openPreview(browser: Browser, entry: ToolBoard, system: UnitsSyst
   const fresh = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
   await openOnToolBoard(fresh, entry, system, PAGE);
   const length = system === "metric" ? formatDimBare(entry.board.board.length, system) : formatLength(entry.board.board.length, system);
-  await expect(fresh.locator('svg[data-sheet-page] [data-sheet-part="strip-figures"]')).toContainText(length, { timeout: 60_000 });
+  await expect(fresh.locator('svg[data-sheet-page] [data-sheet-part="strip-figures"]').first()).toContainText(length, { timeout: 60_000 });
   await fontsReady(fresh);
   return fresh;
 }
@@ -408,6 +408,170 @@ test.describe("page 1 holds what today's page 1 holds", () => {
         expect(await newPartTexts(fresh, "box-fin-system-caption")).toEqual(["FIN SYSTEM"]);
         expect(await newPartTexts(fresh, "fin-system-note")).toEqual([]);
         await expect(fresh.locator('svg[data-sheet-page] [data-sheet-part="fin-system-rule"]')).toHaveCount(1);
+        await fresh.context().close();
+      });
+    }
+  }
+});
+
+/**
+ * The new Bottom Contours pages say what today's say (quick 261202-v6c, plan 05): for one board of each shape the page count,
+ * the page titles, every depth and layout-mark cell, the headings, the How to shape notes, the tables' notes, the stations and
+ * readings under each cross-section, every gauge value and the words on the bottom from above — read from today's SUMMARY at
+ * the computer's print size and from the preview page, then compared word for word. This check lives only while today's sheets
+ * do (plan 07 retires it with them).
+ *
+ * Today's sheets are the ones carrying `order-form-sheet-bottom`; the new pages are the ones the preview labels
+ * `... — Bottom Contours ...` (the Rail Band Instructions sheet is plan 06's).
+ */
+const BOTTOM_BOARDS: { name: string; systems: UnitsSystem[]; shape: string }[] = [
+  { name: "bottom-one-cut", systems: ["imperial", "metric"], shape: "one cut: the tables beside each other on the page" },
+  { name: "bottom-tables-own-sheet", systems: ["imperial"], shape: "the tables on a sheet of their own" },
+  { name: "bottom-notes-own-sheet", systems: ["imperial"], shape: "the tables' notes on a sheet of their own" },
+  { name: "bottom-split-12ft", systems: ["imperial", "metric"], shape: "the tables split over two sheets" },
+];
+
+/** The words both layouts have, read the same way from each (every run in the order it stands, whitespace folded). */
+interface SharedBottomFacts {
+  title: string;
+  depthsHead: string;
+  marksHead: string;
+  notes: string;
+  tableNotes: string;
+  stations: string[];
+  readings: string[];
+  heights: string[];
+  gaugeValues: string[];
+  topLabels: string[];
+}
+
+/** Today's sheet: its tables as rows (a station, then its cells). */
+interface TodayBottomFacts extends SharedBottomFacts {
+  depthsRows: string[][];
+  marksRows: string[][];
+  marksColumns: number;
+}
+
+/** The new page: its tables as the stations and cells it draws, to be cut into rows. */
+interface NewBottomFacts extends SharedBottomFacts {
+  depthsStations: string[];
+  depthsCells: string[];
+  marksStations: string[];
+  marksCells: string[];
+}
+
+test.describe("the Bottom Contours pages hold what today's hold", () => {
+  for (const { name, systems, shape } of BOTTOM_BOARDS) {
+    for (const system of systems) {
+      test(`${name} (${system}) — ${shape}: the same pages, tables, notes, readings and labels`, async ({ page, browser }, testInfo) => {
+        test.skip(testInfo.project.name !== "desktop", "reads two layouts of the same board; one engine is enough");
+        test.setTimeout(240_000);
+        const entry = toolBoards().find((b) => b.name === name);
+        if (!entry) throw new Error(`no board ${name}`);
+
+        await openSummaryForPrint(page, entry, system);
+        await page.emulateMedia({ media: "print" });
+        await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+        await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+        await page.waitForTimeout(400);
+        const today: TodayBottomFacts[] = await page.evaluate(() => {
+          const text = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
+          const all = (root: Element, selector: string) => [...root.querySelectorAll(selector)];
+          const sheets = [...document.querySelectorAll("[data-order-form-sheet]")].filter((sheet) => sheet.classList.contains("order-form-sheet-bottom"));
+          return sheets.map((sheet) => {
+            const marksHead = all(sheet, "table[data-bottom-sheet-marks] thead th").map(text);
+            return {
+              // The page mark is the sheet's last child; its first span is the title.
+              title: text(sheet.lastElementChild?.firstElementChild),
+              depthsHead: all(sheet, "table[data-bottom-sheet-depths] thead th").map(text).join(" "),
+              depthsRows: all(sheet, "table[data-bottom-sheet-depths] tbody tr").map((tr) => [...tr.children].map(text)),
+              marksHead: marksHead.join(" "),
+              marksRows: all(sheet, "table[data-bottom-sheet-marks] tbody tr").map((tr) => [...tr.children].map(text)),
+              marksColumns: marksHead.length,
+              notes: all(sheet, '[data-bottom-sheet-part="notes"] p').map(text).join(" "),
+              tableNotes: all(sheet, '[data-bottom-sheet-part="table-notes"] p').map(text).join(" "),
+              stations: all(sheet, "[data-bottom-sheet-stations]").map(text),
+              readings: all(sheet, "[data-bottom-sheet-readings]").map(text),
+              heights: all(sheet, "[data-bottom-sheet-height]").map(text),
+              gaugeValues: all(sheet, "[data-bottom-sheet-gauge-value]").map(text),
+              topLabels: all(sheet, "svg[data-bottom-sheet-top-view] text").map(text),
+            };
+          });
+        });
+        expect(today.length, "today's bottom sheets").toBeGreaterThan(0);
+
+        const fresh = await openPreview(browser, entry, system);
+        const now: NewBottomFacts[] = await fresh.evaluate(() => {
+          const fold = (value: string | null | undefined) => (value ?? "").replace(/\s+/g, " ").trim();
+          const pages = [...document.querySelectorAll("svg[data-sheet-page]")].filter((svg) => /— Bottom Contours/.test(svg.getAttribute("data-sheet-label") ?? ""));
+          return pages.map((svg) => {
+            const matching = (selector: string) => [...svg.querySelectorAll(selector)].map((el) => fold(el.textContent));
+            const exact = (part: string) => matching(`[data-sheet-part="${part}"]`);
+            // Words that stand per cut (stations, readings): the lines of each cut's own part, joined.
+            const perCut = (prefix: string) => {
+              const groups = new Map<string, string[]>();
+              for (const el of svg.querySelectorAll(`[data-sheet-part^="${prefix}"]`)) {
+                const key = el.getAttribute("data-sheet-part") ?? "";
+                groups.set(key, [...(groups.get(key) ?? []), el.textContent ?? ""]);
+              }
+              return [...groups.values()].map((lines) => fold(lines.join(" ")));
+            };
+            // The bottom from above's words in drawing order: an upper label whole, a row's name, a mark's name run with its value run.
+            const topLabels: string[] = [];
+            for (const el of svg.querySelectorAll(
+              '[data-sheet-part="bottom-top-upper-label"], [data-sheet-part="bottom-top-row-name"], [data-sheet-part="bottom-top-row-label-name"], [data-sheet-part="bottom-top-row-label-value"]',
+            )) {
+              if (el.getAttribute("data-sheet-part") === "bottom-top-row-label-value") topLabels[topLabels.length - 1] += el.textContent ?? "";
+              else topLabels.push(el.textContent ?? "");
+            }
+            return {
+              title: fold((svg.getAttribute("data-sheet-label") ?? "").split("— ")[1]),
+              depthsHead: exact("bottom-depths-head").join(" "),
+              marksHead: exact("bottom-marks-head").join(" "),
+              notes: fold(matching('[data-sheet-part="bottom-note-head"], [data-sheet-part="bottom-note"]').join(" ")),
+              tableNotes: exact("bottom-table-note").join(" "),
+              stations: perCut("bottom-section-stations-"),
+              readings: perCut("bottom-section-readings-"),
+              heights: matching('[data-sheet-part$="-height"]'),
+              gaugeValues: matching('[data-sheet-part$="-gauge-value"]'),
+              topLabels: topLabels.map(fold),
+              depthsStations: exact("bottom-depths-station"),
+              depthsCells: exact("bottom-depths-cell"),
+              marksStations: exact("bottom-marks-station"),
+              marksCells: exact("bottom-marks-cell"),
+            };
+          });
+        });
+        // Rows: a station, then its cells (today's depths table has four number columns; the marks table one per mark).
+        const rowsOf = (stations: string[], cells: string[], columns: number) => stations.map((station, r) => [station, ...cells.slice(r * columns, (r + 1) * columns)]);
+
+        expect(now.map((sheet) => sheet.title), "the same pages, in the same order, with the same titles").toEqual(today.map((sheet) => sheet.title));
+        today.forEach((was, i) => {
+          const sheet = now[i];
+          const label = `sheet ${i + 1} (${was.title})`;
+          if (was.depthsRows.length > 0) {
+            expect(sheet.depthsHead, `${label}: the depths' headings`).toBe(was.depthsHead);
+            expect(rowsOf(sheet.depthsStations, sheet.depthsCells, 4), `${label}: every depths row, cell for cell`).toEqual(was.depthsRows);
+            // Tail to Nose tip, none dropped.
+            expect(sheet.depthsStations[0]).toBe("Tail");
+            expect(sheet.depthsStations.at(-1)).toBe("Nose tip");
+          } else {
+            expect(sheet.depthsStations, `${label}: no depths table here`).toEqual([]);
+          }
+          if (was.marksRows.length > 0) {
+            expect(sheet.marksHead, `${label}: the layout marks' headings`).toBe(was.marksHead);
+            expect(rowsOf(sheet.marksStations, sheet.marksCells, was.marksColumns - 1), `${label}: every layout-mark row, cell for cell`).toEqual(was.marksRows);
+          } else {
+            expect(sheet.marksStations, `${label}: no layout marks here`).toEqual([]);
+          }
+          expect(sheet.notes, `${label}: How to shape`).toBe(was.notes);
+          expect(sheet.tableNotes, `${label}: the tables' notes`).toBe(was.tableNotes);
+          expect(sheet.stations, `${label}: each section's stations`).toEqual(was.stations);
+          expect(sheet.readings, `${label}: each section's readings`).toEqual(was.readings);
+          expect(sheet.heights, `${label}: each section's height`).toEqual(was.heights);
+          expect(sheet.gaugeValues, `${label}: every gauge value`).toEqual(was.gaugeValues);
+          expect(sheet.topLabels, `${label}: the words on the bottom from above`).toEqual(was.topLabels);
+        });
         await fresh.context().close();
       });
     }

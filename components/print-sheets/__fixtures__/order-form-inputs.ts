@@ -12,7 +12,20 @@ import { presetDesignFields } from "@/lib/blanks/preset-blanks";
 import type { BlankRockerSpec } from "@/lib/geometry/custom-rocker";
 import { holdOutlineToLength } from "@/lib/geometry/board-size";
 import type { OutlineSpec } from "@/lib/geometry/board";
-import { DEFAULT_BOTTOM, resolveBottom, type BoardBottom } from "@/lib/geometry/bottom";
+import {
+  BOTTOM_SECTIONS,
+  DEFAULT_BOTTOM,
+  pickCut,
+  resolveBottom,
+  startingChannels,
+  tidyRailRoll,
+  type BoardBottom,
+  type BottomBoard,
+  type BottomCutName,
+  type BottomSectionKey,
+  type ChannelCount,
+} from "@/lib/geometry/bottom";
+import { builtSectionAt } from "@/lib/geometry/bottom-draw";
 import {
   bottomRailLift,
   deriveEffectiveFins,
@@ -41,6 +54,30 @@ import { nextWing, outlineForFins, outlineWithoutWings } from "@/lib/geometry/wi
 import { resolveWingStations, wingFinEdges } from "@/lib/geometry/wing-lock";
 import type { OrderFormSheetInput } from "../order-form-input";
 
+/** Which cut each section of the bottom carries (a section left out stays flat), and how many channels — as the BOTTOM screen's own menus pick them. */
+export interface BottomPicks {
+  nose?: BottomCutName;
+  center?: BottomCutName;
+  tail?: BottomCutName;
+  channels?: ChannelCount;
+  /** The nose concave's Rail Roll, in inches, set as BOTTOM's slider sets it. */
+  noseRailRollIn?: number;
+}
+
+/** A bottom with these cuts picked, each at the starting numbers BOTTOM gives it on this board (`pickCut`, `startingChannels`) — never a typed figure. */
+export function bottomFromPicks(picks: BottomPicks, board: BottomBoard): BoardBottom {
+  let bottom: BoardBottom = DEFAULT_BOTTOM;
+  for (const section of BOTTOM_SECTIONS) {
+    const name = picks[section as BottomSectionKey];
+    if (name) bottom = pickCut(bottom, section, name, board);
+  }
+  if (picks.noseRailRollIn !== undefined) {
+    bottom = { ...bottom, nose: tidyRailRoll("nose", { ...bottom.nose, railRoll: inchesToMm(picks.noseRailRollIn) }) };
+  }
+  if (picks.channels) bottom = { ...bottom, channels: startingChannels(picks.channels, board, bottom.channels) };
+  return bottom;
+}
+
 export interface OrderFormInputOptions {
   preset?: BoardPreset["id"];
   system?: UnitsSystem;
@@ -54,6 +91,10 @@ export interface OrderFormInputOptions {
   wings?: 1 | 2;
   /** A bottom with cuts, instead of the flat one every board opens with. */
   bottom?: BoardBottom;
+  /** Or: the cuts picked as BOTTOM's menus pick them, on this board (worked out once the board's own figures are known). */
+  bottomPicks?: BottomPicks;
+  /** The stock board at another length and wide-point width, in inches (4'0" to 12'0"); it carries no blank, as a hand-set board does. */
+  size?: { lengthIn: number; widthIn: number };
   boardName?: string;
   printRailInstructions?: boolean;
   /** The blank carries this custom rocker (the changes the Customize Rocker card writes), instead of its natural one. */
@@ -67,11 +108,13 @@ export function orderFormInput(options: OrderFormInputOptions = {}): OrderFormSh
   const fields = presetDesignFields(preset);
   const system = options.system ?? "imperial";
   const fins = options.finSetup ? { ...fields.fins, finSetup: options.finSetup } : fields.fins;
-  const pickedBlank = options.blank === false ? null : fields.blank;
+  const pickedBlank = options.blank === false || options.size ? null : fields.blank;
   const blank = pickedBlank && options.customRocker ? { ...pickedBlank, rocker: options.customRocker } : pickedBlank;
-  const bottom = options.bottom ?? DEFAULT_BOTTOM;
+  const stockOutline = options.size
+    ? { ...fields.outline, length: inchesToMm(options.size.lengthIn), widePointWidth: inchesToMm(options.size.widthIn) }
+    : fields.outline;
 
-  let startOutline = holdOutlineToLength(options.outline ?? fields.outline);
+  let startOutline = holdOutlineToLength(options.outline ?? stockOutline);
   for (let n = 0; n < (options.wings ?? 0); n += 1) {
     const edges = wingFinEdges(designFinPlacement({ outline: startOutline, fins, finsImportTemplate: true }).marks);
     const wing = nextWing(startOutline.wings ?? [], edges, buildOutline(outlineWithoutWings(startOutline)), "imperial");
@@ -95,10 +138,10 @@ export function orderFormInput(options: OrderFormInputOptions = {}): OrderFormSh
   const finPlacement = computeFinPlacement(effectiveFins, importedFinTailFromOutline(finGeometry));
 
   const bottomBoard = designBottomBoard(resolvedOutline, outlineGeometry, sideProfile, finPlacement);
+  const bottom = options.bottom ?? (options.bottomPicks ? bottomFromPicks(options.bottomPicks, bottomBoard) : DEFAULT_BOTTOM);
   const resolvedBottom = resolveBottom(bottom, bottomBoard);
-  const crossSection = computeCrossSectionVolume(
-    designCrossSectionInput(outlineGeometry, sideProfile, effectiveRails, resolvedOutline.length, { bottom, board: bottomBoard }),
-  );
+  const crossSectionInput = designCrossSectionInput(outlineGeometry, sideProfile, effectiveRails, resolvedOutline.length, { bottom, board: bottomBoard });
+  const crossSection = computeCrossSectionVolume(crossSectionInput);
   const quotedVolumeLitres = deriveQuotedVolumeLitres(volumeResult, crossSection, volumeResult.importingTemplate);
 
   const railsOnBottom = railsOnTheBottom(effectiveRails, bottomRailLift(resolvedBottom, bottomBoard), railAnchors);
@@ -124,6 +167,7 @@ export function orderFormInput(options: OrderFormInputOptions = {}): OrderFormSh
     bottom,
     bottomBoard,
     resolvedBottom,
+    bottomSectionAt: (station) => builtSectionAt(crossSectionInput, station),
     planerMaxDepth: inchesToMm(0.125),
     printRailInstructions: options.printRailInstructions ?? false,
     railLegendVisible: [...GATEABLE_RAIL_REFERENCE_GROUPS],
