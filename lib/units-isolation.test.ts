@@ -89,6 +89,9 @@ const PRINT_SURFACE_DISPLAY_FILES: { file: string; converted: boolean }[] = [
   // stations in centimetres for a Metric shaper — so the print-specific checks below run over them too.
   { file: "components/summary/bottom-contours-sheet.tsx", converted: true },
   { file: "components/summary/bottom-sheet-fit.ts", converted: true },
+  // Quick 261202-v6c: the order form's printed PDF pages (a page description drawn by jsPDF and as SVG). The words every board
+  // number is said in come from one module, which reads through the boundary.
+  { file: "components/print-sheets/order-form-words.ts", converted: true },
 ];
 
 /**
@@ -109,6 +112,18 @@ const PRINT_SURFACE_OUT_OF_SCOPE_FILES: { file: string; reason: string }[] = [
       "Scales the printed PAGE to fit paper (Letter/A4), not a board dimension — CLAUDE.md's " +
       "one named exception to the display boundary.",
   },
+  {
+    file: "components/print-sheets/sheet-text.ts",
+    reason:
+      "Turns a type size in points into the millimetres a piece of text measures on the paper (through inchesToMm, " +
+      "never a raw factor) — type on a sheet, not a board dimension.",
+  },
+  {
+    file: "components/print-sheets/order-form-input.ts",
+    reason:
+      "A type only: it names the board's own (metric) values and the shaper's chosen system that the pages read, and " +
+      "prints nothing itself.",
+  },
 ];
 
 /** The two print-surface folders every print display file lives under — the sibling of
@@ -116,7 +131,13 @@ const PRINT_SURFACE_OUT_OF_SCOPE_FILES: { file: string; reason: string }[] = [
  * jsPDF builders are plain `.ts`) and explicitly skipping `*.test.ts(x)` files, which import
  * `lib/geometry/units` freely to build test fixtures without being display sites themselves.
  * `lib/geometry/template.ts` lives outside both folders and is appended separately. */
-const PRINT_SURFACE_FOLDERS = ["components/summary", "components/template"];
+const PRINT_SURFACE_FOLDERS = [
+  "components/summary",
+  "components/template",
+  // Quick 261202-v6c: the printed order form's page description and its drawings.
+  "components/print-sheets",
+  "components/print-sheets/drawings",
+];
 
 /** Every non-test `.ts`/`.tsx` file under the print-surface folders, plus
  * `lib/geometry/template.ts` — walked fresh each run so a new print-surface file is caught the

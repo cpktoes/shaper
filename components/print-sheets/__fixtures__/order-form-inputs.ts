@@ -1,0 +1,133 @@
+/**
+ * Test boards for the printed order form: an `OrderFormSheetInput` for a preset, in either system, worked out with the
+ * very same library calls the design store makes (`components/design/design-store.tsx`'s memos, in the store's order) —
+ * nothing here is a typed number, every figure comes out of the app's own maths (CLAUDE.md Rule 1).
+ *
+ * A preset opens as its card opens it (`presetDesignFields`: the preset's own blank, rocker, foil, rails and fins), with
+ * options for: dropping the blank, a different fin setup, a different outline, a bottom with cuts, the Rail Band
+ * Instructions tick and a board name.
+ */
+import { GATEABLE_RAIL_REFERENCE_GROUPS } from "@/components/rails/rail-reference-paths";
+import { presetDesignFields } from "@/lib/blanks/preset-blanks";
+import { holdOutlineToLength } from "@/lib/geometry/board-size";
+import type { OutlineSpec } from "@/lib/geometry/board";
+import { DEFAULT_BOTTOM, resolveBottom, type BoardBottom } from "@/lib/geometry/bottom";
+import {
+  bottomRailLift,
+  deriveEffectiveFins,
+  deriveEffectiveRails,
+  deriveEffectiveVolume,
+  deriveQuotedVolumeLitres,
+  deriveRailValues,
+  deriveTemplateValues,
+  designBottomBoard,
+  designCrossSectionInput,
+  designSideProfile,
+  LIVE_DESIGN_RULES,
+  railAnchorStations,
+  railBandsOnTheBottom,
+  railStringerDistances,
+  railsOnTheBottom,
+} from "@/lib/geometry/design";
+import { computeFinPlacement, importedFinTailFromOutline, type FinSetup } from "@/lib/geometry/fins";
+import { buildOutline } from "@/lib/geometry/outline";
+import { BOARD_PRESETS, type BoardPreset } from "@/lib/geometry/presets";
+import { computeRailBands } from "@/lib/geometry/rail-bands";
+import { inchesToMm, type UnitsSystem } from "@/lib/geometry/units";
+import { computeCrossSectionVolume, computeVolume, DEFAULT_VOLUME_SPEC } from "@/lib/geometry/volume";
+import { outlineForFins } from "@/lib/geometry/wings";
+import { resolveWingStations } from "@/lib/geometry/wing-lock";
+import type { OrderFormSheetInput } from "../order-form-input";
+
+export interface OrderFormInputOptions {
+  preset?: BoardPreset["id"];
+  system?: UnitsSystem;
+  /** `false` takes the blank off (a hand-set board). The preset's own blank by default. */
+  blank?: boolean;
+  /** The fin setup the FINS screen chose, instead of the preset's own. */
+  finSetup?: FinSetup;
+  /** An outline to use instead of the preset's own (a different length, tail). */
+  outline?: OutlineSpec;
+  /** A bottom with cuts, instead of the flat one every board opens with. */
+  bottom?: BoardBottom;
+  boardName?: string;
+  printRailInstructions?: boolean;
+}
+
+/** The input for a board, built as the store builds it. */
+export function orderFormInput(options: OrderFormInputOptions = {}): OrderFormSheetInput {
+  const preset = BOARD_PRESETS.find((p) => p.id === (options.preset ?? "shortboard"));
+  if (!preset) throw new Error(`no preset ${options.preset}`);
+  const fields = presetDesignFields(preset);
+  const system = options.system ?? "imperial";
+  const fins = options.finSetup ? { ...fields.fins, finSetup: options.finSetup } : fields.fins;
+  const blank = options.blank === false ? null : fields.blank;
+  const bottom = options.bottom ?? DEFAULT_BOTTOM;
+
+  const resolvedOutline = resolveWingStations(holdOutlineToLength(options.outline ?? fields.outline), fins, true).outline;
+  const outlineGeometry = buildOutline(resolvedOutline);
+  const sideProfile = designSideProfile({ outline: resolvedOutline, rocker: fields.rocker, foil: fields.foil, blank }, LIVE_DESIGN_RULES);
+  const effectiveRails = deriveEffectiveRails(fields.rails, sideProfile.effectiveFoil, true);
+  const railAnchors = railAnchorStations(sideProfile.effectiveFoil, resolvedOutline.length);
+  const railStringers = railStringerDistances(outlineGeometry, railAnchors);
+  const railBands = computeRailBands(effectiveRails, "sixteenths", railStringers);
+  const templateValues = deriveTemplateValues(resolvedOutline, outlineGeometry);
+  const railValues = deriveRailValues(computeRailBands(effectiveRails, "exact"));
+  const effectiveVolume = deriveEffectiveVolume(DEFAULT_VOLUME_SPEC, templateValues, railValues);
+  const volumeResult = computeVolume(effectiveVolume, templateValues, railValues);
+
+  const finOutline = outlineForFins(resolvedOutline);
+  const finGeometry = finOutline === resolvedOutline ? outlineGeometry : buildOutline(finOutline);
+  const effectiveFins = deriveEffectiveFins(fins, true, finOutline, finGeometry);
+  const finPlacement = computeFinPlacement(effectiveFins, importedFinTailFromOutline(finGeometry));
+
+  const bottomBoard = designBottomBoard(resolvedOutline, outlineGeometry, sideProfile, finPlacement);
+  const resolvedBottom = resolveBottom(bottom, bottomBoard);
+  const crossSection = computeCrossSectionVolume(
+    designCrossSectionInput(outlineGeometry, sideProfile, effectiveRails, resolvedOutline.length, { bottom, board: bottomBoard }),
+  );
+  const quotedVolumeLitres = deriveQuotedVolumeLitres(volumeResult, crossSection, volumeResult.importingTemplate);
+
+  const railsOnBottom = railsOnTheBottom(effectiveRails, bottomRailLift(resolvedBottom, bottomBoard), railAnchors);
+  const railBandsOnBottom = railBandsOnTheBottom(
+    railsOnBottom === effectiveRails ? railBands : computeRailBands(railsOnBottom, "sixteenths", railStringers),
+    resolvedBottom,
+    bottomBoard,
+    railAnchors,
+  );
+
+  return {
+    system,
+    boardName: options.boardName ?? "",
+    outline: resolvedOutline,
+    outlineGeometry,
+    sideProfile,
+    boardThickness: railBands.center.boardThickness,
+    railBandsOnBottom,
+    finPlacement,
+    finSetup: effectiveFins.finSetup,
+    quotedVolumeLitres,
+    blank,
+    bottom,
+    bottomBoard,
+    resolvedBottom,
+    planerMaxDepth: inchesToMm(0.125),
+    printRailInstructions: options.printRailInstructions ?? false,
+    railLegendVisible: [...GATEABLE_RAIL_REFERENCE_GROUPS],
+    printShade: "#e8f3f1",
+  };
+}
+
+/** A board name far too long for the strip. */
+export const LONG_BOARD_NAME = "The Everything Board For Long Slow Wintry Mornings At The Point, Version Seventeen Of Twenty";
+
+/** The boards the page tests walk: the Shortboard, a quad (the Fish with four fins) and a long-named board, each in both systems. */
+export function orderFormTestBoards(): { label: string; input: OrderFormSheetInput }[] {
+  const boards: { label: string; input: OrderFormSheetInput }[] = [];
+  for (const system of ["imperial", "metric"] as const) {
+    boards.push({ label: `shortboard ${system}`, input: orderFormInput({ system, boardName: "Daily Driver" }) });
+    boards.push({ label: `quad ${system}`, input: orderFormInput({ system, preset: "fish", finSetup: "quad", boardName: "Quad Fish" }) });
+    boards.push({ label: `long name ${system}`, input: orderFormInput({ system, boardName: LONG_BOARD_NAME }) });
+  }
+  return boards;
+}
