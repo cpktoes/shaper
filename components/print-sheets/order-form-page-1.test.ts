@@ -328,6 +328,46 @@ describe("nothing on page 1 runs outside the sheet, and every character is in In
   }
 });
 
+describe("page 1's Rocker box and Color Design & Logos box carry their drawings", () => {
+  const within = (item: SheetItem, box: { x: number; y: number; w: number; h: number }) => {
+    const points: [number, number][] = [];
+    if (item.kind === "line") points.push([item.x1, item.y1], [item.x2, item.y2]);
+    if (item.kind === "path") for (const c of item.d) if (c.op !== "Z") points.push([c.x, c.y]);
+    return points.every(([x, y]) => x >= box.x - EPS && x <= box.x + box.w + EPS && y >= box.y - EPS && y <= box.y + box.h + EPS);
+  };
+
+  for (const { label, input } of orderFormTestBoards()) {
+    it(`${label}: nine rocker readings inside the Rocker box, Deck without fin marks and Bottom with every one`, () => {
+      const page = buildOrderFormSheets(input).pages[0];
+      const frame = page1Frame();
+      const readings = byPart(page.items, "rocker-reading");
+      expect(readings).toHaveLength(9);
+      // Each reading's centre is inside the box the strip is drawn in.
+      for (const r of readings) {
+        expect(r.x).toBeGreaterThanOrEqual(frame.rockerDrawing.x);
+        expect(r.x).toBeLessThanOrEqual(frame.rockerDrawing.x + frame.rockerDrawing.w);
+        expect(r.y).toBeGreaterThan(frame.rockerDrawing.y);
+        expect(r.y).toBeLessThan(frame.rockerDrawing.y + frame.rockerDrawing.h);
+      }
+      const deck = flattenItems(page.items).filter((i) => "part" in i && i.part === "outline-deck");
+      const bottom = flattenItems(page.items).filter((i) => "part" in i && i.part === "outline-bottom");
+      expect(deck).toHaveLength(1);
+      expect(bottom).toHaveLength(1);
+      const finMarks = flattenItems(page.items).filter((i) => "part" in i && i.part === "fin-mark");
+      expect(finMarks).toHaveLength(input.finPlacement.marks.length);
+      // Every mark is on the Bottom's side of the box, none on the Deck's.
+      const deckBox = frame.colorHalves.deck.drawing;
+      for (const mark of finMarks) {
+        if (mark.kind !== "group") throw new Error("a fin mark is a group");
+        const line = mark.items[0] as LineItem;
+        expect(line.x1).toBeGreaterThan(deckBox.x + deckBox.w);
+      }
+      for (const item of flattenItems((deck[0] as Extract<SheetItem, { kind: "group" }>).items)) expect(within(item, deckBox)).toBe(true);
+      for (const item of flattenItems((bottom[0] as Extract<SheetItem, { kind: "group" }>).items)) expect(within(item, frame.colorHalves.bottom.drawing)).toBe(true);
+    });
+  }
+});
+
 describe("words", () => {
   it("the captions page 1 prints are the shared words module's", () => {
     expect(ORDER_FORM_WORDS.railSections.caption).toBe("Rail Sections");

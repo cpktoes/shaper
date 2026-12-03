@@ -10,7 +10,7 @@
  *
  * Pure: no React, no browser, no jsPDF.
  */
-import { inchesToMm } from "@/lib/geometry/units";
+import { inchesToMm, mm, mmToInches } from "@/lib/geometry/units";
 import metricsFile from "./sheet-font-metrics.json";
 import type { SheetWeight } from "./sheet-page";
 
@@ -33,6 +33,11 @@ function metricsFor(weight: SheetWeight): WeightMetrics {
 /** The width of one printed point, in millimetres: a point is 1/72 of an inch. */
 export function pointsToMm(points: number): number {
   return inchesToMm(points / 72);
+}
+
+/** How many printed points a length in millimetres is: the type size a drawing's own text comes to when it is scaled onto the paper. */
+export function mmToPoints(lengthMm: number): number {
+  return mmToInches(mm(lengthMm)) * 72;
 }
 
 /** Splits into whole characters (an emoji or a symbol outside the basic range is one character, not two halves). */

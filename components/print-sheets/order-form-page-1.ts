@@ -8,12 +8,15 @@
  * What page 1 holds, top to bottom: a header band (the logo block, the `Rider Info` spine and the lines a customer writes on);
  * the `Surfboard Shape and Design` body — a dimensions row, then the Rail Sections box with the three plots on the left and, on
  * the right, the Rocker strip over the Color Design & Logos panel; the `Glassing` band (Laminating, Fin System, Leash, Finish);
- * and the page mark. The Rocker and Color Design boxes stand empty here, captions in place: their drawings come next.
+ * and the page mark. The Rocker box carries the board's side profile with its nine readings (`drawings/rocker-strip.ts`), and the
+ * Color Design & Logos box the board from above twice, Deck and Bottom (`drawings/outline-plan.ts`).
  */
 import { WORDMARK_BASELINE, WORDMARK_HEIGHT, WORDMARK_WIDTH } from "@/components/wordmark-path";
 import { dimensionValueFitStep } from "@/components/summary/dimension-fit";
 import { baselineBelowLineTopMm, lineHeightMm } from "./browser-text-line";
+import { drawOutlinePlan } from "./drawings/outline-plan";
 import { drawRailSection } from "./drawings/rail-section";
+import { drawRockerStrip } from "./drawings/rocker-strip";
 import { wordmarkItem } from "./drawings/wordmark";
 import { ORDER_FORM_LAYOUT } from "./order-form-layout";
 import type { OrderFormSheetInput } from "./order-form-input";
@@ -399,7 +402,7 @@ function dimsItems(input: OrderFormSheetInput, frame: Page1Frame): SheetItem[] {
 
 /* ------------------------------------------------------------------------------------------------- the colour design */
 
-/** The `DECK` and `BOTTOM` captions under the two outline drawings (the drawings themselves are plan 04's). */
+/** The `DECK` and `BOTTOM` captions under the two outline drawings. */
 function colorHalfCaptionItems(frame: Page1Frame): SheetItem[] {
   const cd = P1.colorDesign;
   const words = ORDER_FORM_WORDS.colorDesign;
@@ -516,7 +519,10 @@ export function buildPage1(input: OrderFormSheetInput, page: number, of: number)
       ...railPlotItems(input, frame, RAIL_SECTION_KEYS),
       ...spineItems(frame.glassingSpine, words.glassing, input.printShade, SPINE_LOOK, "spine-glassing"),
       ...formBoxItems(frame.rocker, words.rocker.caption, words.rocker.note, "box-rocker", undefined, BOX_LOOK),
+      ...drawRockerStrip(input.sideProfile, input.system, frame.rockerDrawing).items,
       ...formBoxItems(frame.colorDesign, words.colorDesign.caption, words.colorDesign.note, "box-color-design", undefined, BOX_LOOK),
+      ...drawOutlinePlan(input.outlineGeometry, "deck", input.finPlacement.marks, frame.colorHalves.deck.drawing).items,
+      ...drawOutlinePlan(input.outlineGeometry, "bottom", input.finPlacement.marks, frame.colorHalves.bottom.drawing).items,
       ...colorHalfCaptionItems(frame),
       ...formBoxItems(frame.laminating, words.laminating.caption, null, "box-laminating", undefined, BOX_LOOK),
       ...laminatingItems(frame),

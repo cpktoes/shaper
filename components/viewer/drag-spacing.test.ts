@@ -42,20 +42,20 @@ import { MM_PER_INCH, inchesToMm, mmToInches } from "@/lib/geometry/units";
 import { outlineViewFrame } from "@/components/viewer/callout-primitives";
 
 /**
- * `outline-viewer.tsx` keeps its own frame constants module-private (`VIEW_W`/`VIEW_H`/`PAD_Y`),
+ * `outline-frame.ts` keeps the outline drawing's frame constants (`VIEW_W`/`VIEW_H`/`PAD_Y`, moved there out of `outline-viewer.tsx` in quick 261202-v6c) (`VIEW_W`/`VIEW_H`/`PAD_Y`),
  * unlike the rocker frame's exported ones — read straight off the real source file instead of
  * hand-mirroring the numbers, so this measurement can never quietly drift from what the viewer
  * actually draws. The same idiom `components/viewer/toolbar-button.test.ts` already uses to guard
  * source text without importing the (React-heavy) module.
  */
 const OUTLINE_VIEWER_SOURCE = readFileSync(
-  new URL("../outline/outline-viewer.tsx", import.meta.url),
+  new URL("../outline/outline-frame.ts", import.meta.url),
   "utf8",
 );
 function readModuleConst(source: string, name: string): number {
   const match = source.match(new RegExp(`const ${name}\\s*=\\s*(\\d+(?:\\.\\d+)?)`));
   if (!match) {
-    throw new Error(`could not find "const ${name} = <number>" in outline-viewer.tsx — has it moved?`);
+    throw new Error(`could not find "const ${name} = <number>" in outline-frame.ts — has it moved?`);
   }
   return Number(match[1]);
 }

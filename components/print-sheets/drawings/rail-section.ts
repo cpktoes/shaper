@@ -29,6 +29,7 @@ import type { Point2D } from "@/lib/geometry/board";
 import { mmToInches, type Mm, type UnitsSystem } from "@/lib/geometry/units";
 import { DOT_MM, ORDER_FORM_LAYOUT } from "../order-form-layout";
 import { boxItem, ruleItem, textItem, type SheetItem, type SheetPathCommand } from "../sheet-page";
+import { circlePath } from "../sheet-path";
 import { capHeightMm, textWidthMm } from "../sheet-text";
 
 const L = ORDER_FORM_LAYOUT;
@@ -62,19 +63,6 @@ function printColor(css: string): string {
     default:
       return css;
   }
-}
-
-/** A circle as four curves (the page description has no circle). */
-function circlePath(cx: number, cy: number, r: number): SheetPathCommand[] {
-  const k = 0.5522847498 * r;
-  return [
-    { op: "M", x: cx + r, y: cy },
-    { op: "C", x1: cx + r, y1: cy + k, x2: cx + k, y2: cy + r, x: cx, y: cy + r },
-    { op: "C", x1: cx - k, y1: cy + r, x2: cx - r, y2: cy + k, x: cx - r, y: cy },
-    { op: "C", x1: cx - r, y1: cy - k, x2: cx - k, y2: cy - r, x: cx, y: cy - r },
-    { op: "C", x1: cx + k, y1: cy - r, x2: cx + r, y2: cy - k, x: cx + r, y: cy },
-    { op: "Z" },
-  ];
 }
 
 /**

@@ -39,6 +39,15 @@ import type { OutlineGeometry } from "@/lib/geometry/outline";
 import { sampleOutline } from "@/lib/geometry/outline";
 import { inchesToMm, mm, mmToInches } from "@/lib/geometry/units";
 import { readoutRowShiftsLeftPx } from "./readout-clear";
+import {
+  FIXED_FRAME_HALF_W,
+  STRINGER_OVERHANG,
+  VIEW_H,
+  VIEW_W,
+  outlineSilhouettePath,
+  outlineStationFigures,
+  outlineViewMetrics,
+} from "./outline-frame";
 import { formatControlNumber, formatDim, formatLength, formatMark, formatSignedDim, stationLabel } from "@/lib/geometry/measure-display";
 import { placedWings } from "@/lib/geometry/wings";
 import { spreadApart } from "./wing-view-layout";
@@ -61,10 +70,7 @@ import {
   CalloutChipFrame,
   MIN_PINNED_FIT_SCALE,
   OUTLINE_CHIP_HEIGHT,
-  fixedFrameHalfWidth,
-  fixedFrameScale,
   OutputRail,
-  outlineViewFrame,
   CalloutSizeProvider,
   UNPINNED_CALLOUT_SIZES,
   pinnedCalloutSizes,
@@ -78,31 +84,12 @@ import { parseViewBox, rectInContentFrame } from "@/components/viewer/zoom-math"
 import { ZoomGrid } from "@/components/viewer/zoom-grid";
 import { useEditHold } from "@/components/design/edit-hold";
 
-const VIEW_W = 340;
-const VIEW_H = 620;
-const PAD_Y = 24;
+// The frame's numbers and the closed-path construction live in `outline-frame.ts` (a plain module the printed order form reads
+// too); `outlineViewMetrics` stays importable from here, as every consumer already does.
+export { outlineViewMetrics };
+
 /** The air kept between a station read-out and the toolbar it slides clear of, in screen dots (quick 261114-loa). */
 const READOUT_CLEAR_GAP_PX = 10;
-/** The board's own historic half-width bound (from the centreline), used only when the callout
- * system is hidden entirely (`hideCallouts`) — this keeps preset-card thumbnails pixel-identical
- * to their pre-callout-system rendering; nothing about the board's own coordinate space changed. */
-const LEGACY_MAX_HALF_WIDTH_PX = VIEW_W / 2 - 30;
-/** Breathing room left either side of the board inside `fixedFrame`, in view units. */
-const CROP_PAD_X = 14;
-
-/**
- * Half the `fixedFrame` viewBox, in view units — the widest half-width any board of the sizes it was made
- * for can DRAW at.
- *
- * Note which extreme this is taken from. The per-board scale fits the board to the view's height,
- * so it is highest for the SHORTEST board; the widest thing ever rendered is therefore the
- * shortest-and-widest board, not the widest one. Sizing from `max` length instead would produce a
- * frame that a 5'0" x 25" board overflows. Since quick 261113-si7 the window is still sized from that
- * 5'0" x 25" (`FIXED_FRAME_REFERENCE`) rather than from the new shortest board, 4'0": a 4'0" x 25" would
- * have grown it and drawn every board smaller on every order form. Instead a board wider for its length
- * than the reference draws a little shorter in the window (`fixedFrameScale`, in `outlineViewMetrics`).
- */
-const FIXED_FRAME_HALF_W = fixedFrameHalfWidth(VIEW_H, PAD_Y, CROP_PAD_X);
 /** Vertical gap between the Widepoint chip and the leaderless WP Offset chip stacked beneath it. */
 const CHIP_STACK_GAP = 6;
 /** Which rail the construction overlay draws on: -1 is the left, the input side (see the overlay
@@ -136,9 +123,6 @@ const KNOT_DOT_PX = 3;
 const READOUT_GAP_PX = 24;
 const READOUT_ROW_PX = 18;
 const READOUT_PAD_PX = 8;
-/** How far the static stringer/centreline overhangs the board's own tip/tail — a drafting nicety
- * (sketch 004's reference render), not load-bearing geometry. */
-const STRINGER_OVERHANG = 8;
 /** The last-edit ghost's stroke width (P-6, quick 260930-lia) — thinner than the live outline's 2,
  * heavier than the 1-unit station lines, so it reads as a real shape rather than a stray guide
  * line. Scales with the drawing exactly like the live line, since both are drawn in the same SVG
@@ -284,39 +268,6 @@ interface OutlineViewerProps {
    * than by a guard anyone could forget to add.
    */
   orientation?: ViewerOrientation;
-}
-
-/**
- * The drawing's scale and frame, for a given board.
- *
- * Exported because the containers that host this SVG have to size themselves to the same frame —
- * a wide board produces a wider viewBox (see `outlineViewFrame`), so a hardcoded aspect ratio would
- * letterbox or squash it. One definition, called by the component and by its consumers.
- *
- * **Two different fits, deliberately.** The `hideCallouts` path (preset-card thumbnails) keeps the
- * original two-way fit so those renders stay pixel-identical. Every other render fits on LENGTH
- * alone and lets the frame widen instead: fitting on width too meant a 25" board drew 24% shorter
- * than a 19" one, because the gutters' share of a fixed frame grew with the board.
- */
-export function outlineViewMetrics(geometry: OutlineGeometry, hideCallouts = false, fixedFrame = false) {
-  const lengthIn = mmToInches(geometry.length);
-  const cwIn = mmToInches(geometry.halfWidePointWidth);
-  const centerlineX = VIEW_W / 2;
-  const lengthFitScale = (VIEW_H - PAD_Y * 2) / lengthIn;
-  const twoWayScale = hideCallouts
-    ? Math.min(LEGACY_MAX_HALF_WIDTH_PX / cwIn, lengthFitScale)
-    : lengthFitScale;
-  // The order form's template window never resizes, so a board wider for its length than the board it was sized
-  // from (5'0" x 25") is held to fit it whole (quick 261113-si7, B4); no other board's scale moves.
-  const scale = hideCallouts && fixedFrame ? fixedFrameScale(twoWayScale, cwIn, FIXED_FRAME_HALF_W, CROP_PAD_X) : twoWayScale;
-  return {
-    lengthIn,
-    centerlineX,
-    scale,
-    frame: outlineViewFrame(cwIn * scale, centerlineX),
-    tailPy: VIEW_H - PAD_Y,
-    tipPy: PAD_Y,
-  };
 }
 
 /**
@@ -471,18 +422,7 @@ export function OutlineViewer({
   // and frame), rather than refitting a ghost to its own scale — which is what makes a change of
   // length between the two shapes show up as a real difference in size, not just shape. Moving the
   // code, not rewriting it: `outlinePath` below is byte-identical to what this file always built.
-  const silhouettePath = (g: OutlineGeometry): string => {
-    const rightPx = g.points.map((p) => [pxX(mmToInches(p.halfWidth)), lenToY(mmToInches(p.station))]);
-    const leftPx = g.points
-      .slice()
-      .reverse()
-      .map((p) => [pxX(-mmToInches(p.halfWidth)), lenToY(mmToInches(p.station))]);
-    const centerCloseIn = mmToInches(g.centreCloseStation);
-    const centerClosePx = `${pxX(0).toFixed(2)} ${lenToY(centerCloseIn).toFixed(2)}`;
-    return `M ${rightPx.map((p) => p.map((v) => v.toFixed(2)).join(" ")).join(" L ")} L ${leftPx
-      .map((p) => p.map((v) => v.toFixed(2)).join(" "))
-      .join(" L ")} L ${centerClosePx} Z`;
-  };
+  const silhouettePath = (g: OutlineGeometry): string => outlineSilhouettePath(g, pxX, lenToY);
   const outlinePath = silhouettePath(geometry);
   // Ignored under `hideCallouts` (the order form, preset-card thumbnails never receive this prop
   // anyway, but the guard holds even if a future guard ever did) — see `ghostGeometry`'s own doc
@@ -492,16 +432,16 @@ export function OutlineViewer({
   // drag bounds calculation below still needs the LIVE board's own tail-close station, in inches.
   const centerCloseIn = mmToInches(geometry.centreCloseStation);
 
-  const xAtStationIn = (stationIn: number) =>
-    mmToInches(sampleOutline(geometry, inchesToMm(stationIn)));
-
-  const wpYIn = mmToInches(geometry.widePointStation);
-  const wpHalfWidthIn = xAtStationIn(wpYIn);
-  const midHalfWidthIn = xAtStationIn(lengthIn / 2);
-  const noseStationIn = lengthIn - 12;
-  const tailStationIn = 12;
-  const noseHalfWidthIn = xAtStationIn(noseStationIn);
-  const tailHalfWidthIn = xAtStationIn(tailStationIn);
+  const {
+    xAtStationIn,
+    wpYIn,
+    wpHalfWidthIn,
+    midHalfWidthIn,
+    noseStationIn,
+    tailStationIn,
+    noseHalfWidthIn,
+    tailHalfWidthIn,
+  } = outlineStationFigures(geometry);
 
   const centerWidthAtStationIn = 2 * midHalfWidthIn;
   const wpFromCenterIn = wpYIn - lengthIn / 2;
