@@ -9,7 +9,7 @@ import type { SheetWeight } from "./sheet-page";
 let cached: Promise<SheetFontFiles> | null = null;
 
 /** Bytes to base64 in slices, so a 400 KB font never overruns the call stack. */
-function toBase64(bytes: Uint8Array): string {
+export function toBase64(bytes: Uint8Array): string {
   let binary = "";
   const slice = 0x8000;
   for (let i = 0; i < bytes.length; i += slice) {

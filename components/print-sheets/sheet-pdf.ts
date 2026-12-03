@@ -16,6 +16,9 @@ import { ascentMm, descentMm, pointsToMm, textWidthMm } from "./sheet-text";
 /** The four Inter TrueType files, each as base64, by weight. */
 export type SheetFontFiles = Record<SheetWeight, string>;
 
+/** The picture files a page draws (an `image` item), each as base64, by the address the item names. */
+export type SheetImageFiles = Record<string, string>;
+
 const FAMILY: Record<SheetWeight, { file: string; name: string }> = {
   400: { file: "Inter-Regular.ttf", name: "Inter-Regular" },
   500: { file: "Inter-Medium.ttf", name: "Inter-Medium" },
@@ -84,7 +87,7 @@ function pathOps(d: readonly SheetPathCommand[]): { op: string; c: number[] }[] 
   });
 }
 
-function drawItem(pdf: jsPDF, item: SheetItem): void {
+function drawItem(pdf: jsPDF, item: SheetItem, images: SheetImageFiles): void {
   switch (item.kind) {
     case "text":
       drawText(pdf, item);
@@ -123,6 +126,13 @@ function drawItem(pdf: jsPDF, item: SheetItem): void {
       }
       return;
     }
+    case "image": {
+      const file = images[item.src];
+      if (file === undefined) throw new Error(`The picture ${item.src} was not loaded for the PDF.`);
+      // The address doubles as the picture's name in the file, so a picture used on several pages is stored once.
+      pdf.addImage(`data:image/png;base64,${file}`, "PNG", item.x, item.y, item.w, item.h, item.src);
+      return;
+    }
     case "group": {
       pdf.saveGraphicsState();
       if (item.clip) {
@@ -136,19 +146,23 @@ function drawItem(pdf: jsPDF, item: SheetItem): void {
         pdf.discardPath();
       }
       if (item.opacity !== undefined) pdf.setGState(new GState({ opacity: item.opacity, "stroke-opacity": item.opacity }));
-      for (const child of item.items) drawItem(pdf, child);
+      for (const child of item.items) drawItem(pdf, child, images);
       pdf.restoreGraphicsState();
       return;
     }
   }
 }
 
-function drawPage(pdf: jsPDF, page: SheetPage): void {
-  for (const item of page.items) drawItem(pdf, item);
+function drawPage(pdf: jsPDF, page: SheetPage, images: SheetImageFiles): void {
+  for (const item of page.items) drawItem(pdf, item, images);
 }
 
-/** A `SheetDoc` drawn with jsPDF: one PDF page per description page, each at its own size, Inter embedded. */
-export function renderSheetDoc(doc: SheetDoc, fonts: SheetFontFiles): jsPDF {
+/**
+ * A `SheetDoc` drawn with jsPDF: one PDF page per description page, each at its own size, Inter embedded. `images` holds the
+ * picture files an `image` item names (none of today's pages but the Rail Band Instructions draws one); an item whose file is
+ * missing is an error, never a silent blank.
+ */
+export function renderSheetDoc(doc: SheetDoc, fonts: SheetFontFiles, images: SheetImageFiles = {}): jsPDF {
   const first = doc.pages[0];
   if (!first) throw new Error("There is nothing to print.");
   const pdf = new jsPDF({ unit: "mm", format: [first.widthMm, first.heightMm], orientation: "portrait", compress: true });
@@ -160,7 +174,7 @@ export function renderSheetDoc(doc: SheetDoc, fonts: SheetFontFiles): jsPDF {
   pdf.setDocumentProperties({ title: doc.title });
   doc.pages.forEach((page, index) => {
     if (index > 0) pdf.addPage([page.widthMm, page.heightMm], page.widthMm > page.heightMm ? "landscape" : "portrait");
-    drawPage(pdf, page);
+    drawPage(pdf, page, images);
   });
   return pdf;
 }

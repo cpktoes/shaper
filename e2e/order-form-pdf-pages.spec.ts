@@ -140,6 +140,35 @@ test.describe("the order form's printed pages", () => {
     // The label comes back once the PDF has been handed over.
     await expect(button).toHaveText("Print PDF");
   });
+
+  test("ticking Include Rail Band Instructions in Print adds the instructions page, last, on screen and in the PDF", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "the page's own content is the same on every device; one engine is enough");
+    // The tick is the shaper's shared preference (the SUMMARY box and RAILS' box write it); set it the way they do.
+    await page.addInitScript(() => window.localStorage.setItem("shaper-print-rail-instructions", "true"));
+    await page.goto(PAGE);
+    const pages = page.locator("svg[data-sheet-page]");
+    await expect(pages).toHaveCount(3);
+    await expect(pages.nth(2)).toHaveAttribute("aria-label", /Page 3 of 3 — Rail Band Reference/);
+    await expect(pages.nth(0).locator('[data-sheet-part="page-mark-page"]')).toHaveText("· Page 1 of 3");
+    await expect(pages.nth(2).locator('[data-sheet-part="instructions-heading"]')).toHaveText("RAIL BAND INSTRUCTIONS");
+    await expect(pages.nth(2).locator('[data-sheet-part="instructions-thickness"]')).toHaveText(`3 1/2"`);
+    // The example rail names its ten marks, and the figure's key its nine lines; the plan view's picture is on the page.
+    await expect(pages.nth(2).locator('[data-sheet-part="example-rail-callout"]')).toHaveCount(10);
+    await expect(pages.nth(2).locator('[data-sheet-part="rail-figure-key-name"]')).toHaveCount(9);
+    await expect(pages.nth(2).locator('image[href="/rail-bands-plan-bg.png"]')).toHaveCount(1);
+
+    await page.getByRole("button", PRINT_BUTTON).click();
+    const frame = page.locator("iframe[data-print-pdf]");
+    await expect(frame).toHaveCount(1, { timeout: 60_000 });
+    const pdf = await frame.evaluate(async (el) => {
+      const bytes = new Uint8Array(await (await fetch((el as HTMLIFrameElement).src)).arrayBuffer());
+      return new TextDecoder("latin1").decode(bytes);
+    });
+    expect(pdf.match(/\/Type \/Page\b(?!s)/g)).toHaveLength(3);
+    expect(pdf.match(/\/URI \(https:\/\/www\.ShaperAssistant\.com\)/g)).toHaveLength(3);
+    // The plan view's picture travels inside the file.
+    expect(pdf).toMatch(/\/Subtype \/Image/);
+  });
 });
 
 /**
@@ -575,5 +604,65 @@ test.describe("the Bottom Contours pages hold what today's hold", () => {
         await fresh.context().close();
       });
     }
+  }
+});
+
+/**
+ * The new Rail Band Instructions page says what today's says (quick 261202-v6c, plan 06): with two plan/side lines unticked on
+ * today's SUMMARY (the session's ticks, shared with RAILS), the key on today's sheet and the new page list the same names in the
+ * same order; the example's thickness line reads the same; and the example rail's axis numbers and mark names are the same words
+ * in the same order. The new page is read in the same window after a client-side step to the preview page, so the ticks carry
+ * across. This check lives only while today's sheets do (plan 07 retires it with them).
+ */
+test.describe("the Rail Band Instructions page holds what today's holds", () => {
+  for (const system of ["imperial", "metric"] as const) {
+    test(`bottom-one-cut (${system}): the key, the thickness line and the example rail's words are today's, with two lines unticked`, async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== "desktop", "reads two layouts of the same board; one engine is enough");
+      const entry = toolBoards().find((b) => b.name === "bottom-one-cut");
+      if (!entry || !entry.instructions) throw new Error("no instructions board");
+
+      await openSummaryForPrint(page, entry, system);
+      for (const label of ["Deck Mark 3", "Rail Mark 1"]) await page.locator("[data-print-hide]").getByText(label, { exact: true }).click();
+      await page.emulateMedia({ media: "print" });
+      await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+      await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      await page.waitForTimeout(400);
+      const today = await page.evaluate(() => {
+        const text = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
+        const sheets = [...document.querySelectorAll("[data-order-form-sheet]")];
+        const sheet = sheets[sheets.length - 1];
+        const plot = sheet.querySelector("svg[data-rail-section-plot]");
+        const heading = [...sheet.querySelectorAll("div")].find((d) => text(d) === "Rail Band Instructions");
+        const subline = heading?.nextElementSibling;
+        return {
+          heading: text(heading),
+          subline: [...(subline?.children ?? [])].map((c) => text(c)),
+          key: [...sheet.querySelectorAll("[data-rail-line-key] li")].map((li) => text(li)),
+          plotWords: [...(plot?.querySelectorAll("text") ?? [])].map((t) => text(t)),
+          stations: [...sheet.querySelectorAll("[data-rail-figure] .absolute.inset-x-0")].map((s) => text(s)),
+        };
+      });
+      expect(today.heading).toBe("Rail Band Instructions");
+      expect(today.key).toHaveLength(7);
+      expect(today.plotWords.length).toBeGreaterThan(20);
+
+      // Step to the preview page without a reload, so the ticks (and the board) carry over.
+      await page.emulateMedia({ media: "screen" });
+      await page.evaluate(() => (window as unknown as { next: { router: { push: (href: string) => void } } }).next.router.push("/design/summary/pdf-pages"));
+      const sheet = page.locator("svg[data-sheet-page]").last();
+      await expect(sheet.locator('[data-sheet-part="rail-figure-key-name"]')).toHaveCount(7, { timeout: 60_000 });
+      await fontsReady(page);
+      const words = async (part: string) => sheet.locator(`[data-sheet-part="${part}"]`).allTextContents();
+      expect(await words("rail-figure-key-name")).toEqual(today.key);
+      expect((await words("instructions-heading"))[0].toLowerCase()).toBe(today.heading.toLowerCase());
+      expect([(await words("instructions-subline"))[0], (await words("instructions-thickness"))[0]]).toEqual(today.subline);
+      // The example rail: its axis numbers then its mark names, in drawing order (the viewer draws them in that order too).
+      const plotWords = await sheet.evaluate((svg) =>
+        [...svg.querySelectorAll('[data-sheet-part="example-rail-label"], [data-sheet-part="example-rail-callout"]')].map((t) => (t.textContent ?? "").trim()),
+      );
+      expect(plotWords).toEqual(today.plotWords);
+      // The station labels: the 12" station above and below, @Center between.
+      expect([...(await words("rail-figure-station")), ...(await words("rail-figure-center"))].sort()).toEqual([...today.stations.filter((s) => s !== "" && !s.startsWith("Taper"))].sort());
+    });
   }
 });

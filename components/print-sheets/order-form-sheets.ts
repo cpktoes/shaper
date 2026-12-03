@@ -10,6 +10,7 @@ import type { OrderFormSheetInput } from "./order-form-input";
 import { bottomLayoutOf, buildBottomPages } from "./order-form-bottom-pages";
 import { buildPage1 } from "./order-form-page-1";
 import { buildPage2 } from "./order-form-page-2";
+import { buildRailInstructionsPage } from "./order-form-rail-instructions";
 import { orderFormFileName, orderFormSheetCount } from "./order-form-words";
 import type { SheetDoc } from "./sheet-page";
 
@@ -19,14 +20,17 @@ export function bottomSheetCount(input: OrderFormSheetInput): number {
 }
 
 /**
- * The printout for a board. Until the other pages are built it holds page 1 (the order form), page 2 (the shaper's reference)
- * and, for a board whose bottom has a cut, the Bottom Contours sheets (page 3 on), each numbered with the real sheet count.
+ * The printout for a board: page 1 (the order form), page 2 (the shaper's reference), the Bottom Contours sheets for a board
+ * whose bottom has a cut (page 3 on) and, when "Include Rail Band Instructions in Print" is ticked, the Rail Band Instructions
+ * as the last sheet — every sheet numbered with the real sheet count.
  */
 export function buildOrderFormSheets(input: OrderFormSheetInput): SheetDoc {
   const count = orderFormSheetCount(bottomSheetCount(input), input.printRailInstructions);
+  const pages = [buildPage1(input, 1, count), buildPage2(input, 2, count), ...buildBottomPages(input, 3, count)];
+  if (input.printRailInstructions) pages.push(buildRailInstructionsPage(input, pages.length + 1, count));
   return {
     title: `${input.boardName.trim() || "Board"} order form`,
     fileName: orderFormFileName(input.boardName),
-    pages: [buildPage1(input, 1, count), buildPage2(input, 2, count), ...buildBottomPages(input, 3, count)],
+    pages,
   };
 }

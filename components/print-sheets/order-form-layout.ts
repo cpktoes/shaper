@@ -491,6 +491,54 @@ export const ORDER_FORM_LAYOUT = {
       yLabelGapUnits: 8,
       /** The clear paper behind a number read inside the plot, standing in for the soft white glow today's screen gives it: the air round the number. */
       haloMm: 1.5 * DOT_MM,
+      /**
+       * The mark names on the Rail Band Instructions page's example rail, as the RAILS viewer draws them: letter-spacing as a share
+       * of the type size; the gap between a mark and the start of its name, and the leader line's start and end gaps, in view-box
+       * units; the width of a drafting tick, in view-box units; and how far a name's baseline stands under the height it is
+       * centred on, as a share of the type size.
+       */
+      callout: {
+        trackingEm: 0.02,
+        textGapUnits: 4,
+        leaderStartGapUnits: 2,
+        leaderEndGapUnits: 7,
+        tickStrokeUnits: 1.1,
+        baselineBelowMiddleEm: 0.27,
+      },
+    },
+  },
+
+  /**
+   * The Rail Band Instructions page (the last sheet, when "Include Rail Band Instructions in Print" is ticked): a heading and a
+   * line under it, then one column holding the Flat example rail above the plan and side reference figure. It has no
+   * identification strip; its page mark is page 2's. The figures are what today's sheet prints (`261202-v6c-MEASUREMENTS.md`,
+   * "The Rail Band Instructions page"), each written as the screen dots today's browser lays them out in.
+   */
+  instructionsPage: {
+    /** The heading: extrabold tracked capitals, on a line this tall with its baseline this far below the line's top. */
+    heading: { sizePt: 13.5, lineMm: 28 * DOT_MM, baselineMm: 20 * DOT_MM },
+    /** The line under the heading (`Example rail with mark definitions` left, the example's thickness right): its air above, height and baseline. */
+    subline: { sizePt: 10.5, gapAboveMm: 4 * DOT_MM, lineMm: 20 * DOT_MM, baselineMm: 15 * DOT_MM },
+    /** The gap between the heading block and the column of drawings, and between the example rail and the figure under it. */
+    gapMm: 12 * DOT_MM,
+    /**
+     * The plan and side reference figure's card: it takes at most the smaller of its own natural height (the prototype's drawing,
+     * 472 dots tall, in a card with a dot of border and 14 dots of padding all round) and `maxColumnShare` of the column the two
+     * drawings share. The example rail keeps the rest (quick 260910-kz2: the two drawings shrink together on a small page, never
+     * one of them to nothing).
+     */
+    figure: {
+      cardBorderMm: DOT_MM,
+      cardPaddingMm: 14 * DOT_MM,
+      cardRadiusMm: 10 * DOT_MM,
+      drawingHeightMm: 472 * DOT_MM,
+      maxColumnShare: 0.85,
+      /** The station labels and the taper note: their type is 3.2% of the drawing's width, held between these two sizes; a label's line is 1.5 times its type. */
+      labelFontMm: { min: 9 * DOT_MM, max: 20 * DOT_MM },
+      labelLineHeight: 1.5,
+      /** The key beside the drawing: its round swatch's width, and the gap between a swatch and its line's name. */
+      keySwatchMm: 9 * DOT_MM,
+      keySwatchGapMm: 6 * DOT_MM,
     },
   },
 

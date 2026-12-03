@@ -34,7 +34,7 @@
  */
 
 import { CALLOUT_CHAR_PX } from "@/components/viewer/callout-primitives";
-import { RAIL_SEGMENT_COLORS } from "./rail-section-plot";
+import { RAIL_SEGMENT_COLORS } from "./rail-plot-frame";
 import type { RailSectionOutput } from "@/lib/geometry/rail-bands";
 import { mmToInches, type Mm } from "@/lib/geometry/units";
 

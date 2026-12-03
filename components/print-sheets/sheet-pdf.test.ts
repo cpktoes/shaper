@@ -2,6 +2,7 @@ import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { orderFormInput } from "./__fixtures__/order-form-inputs";
 import { sheetFontsFromDisk } from "./__fixtures__/sheet-fonts-from-disk";
+import { sheetImagesFromDisk } from "./__fixtures__/sheet-images-from-disk";
 import { buildOrderFormSheets } from "./order-form-sheets";
 import { renderSheetDoc } from "./sheet-pdf";
 import type { SheetDoc } from "./sheet-page";
@@ -80,5 +81,34 @@ describe("renderSheetDoc: the Bottom Contours pages", () => {
 
   it("has one link on each page, three in all", () => {
     expect(text.match(/\/Subtype\s*\/Link/g)).toHaveLength(3);
+  });
+});
+
+describe("renderSheetDoc: the Rail Band Instructions page", () => {
+  const doc = buildOrderFormSheets(orderFormInput({ boardName: "Daily Driver", printRailInstructions: true }));
+  const images = sheetImagesFromDisk(doc);
+  const bytes = Buffer.from(renderSheetDoc(doc, fonts, images).output("arraybuffer"));
+  const text = bytes.toString("latin1");
+
+  it("is three pages, the instructions last, with one link on each", () => {
+    expect(text.match(/\/Type\s*\/Page\b(?!s)/g)).toHaveLength(3);
+    expect(doc.pages[2].label).toContain("Rail Band Reference");
+    expect(text.match(/\/Subtype\s*\/Link/g)).toHaveLength(3);
+  });
+
+  it("carries the plan view's picture inside the file, once", () => {
+    expect(text.match(/\/Subtype\s*\/Image/g)?.filter(Boolean).length).toBeGreaterThanOrEqual(1);
+    // The picture is named by its address, so a picture drawn twice would still be stored once.
+    expect(Object.keys(images)).toEqual(["/rail-bands-plan-bg.png"]);
+  });
+
+  it("a page that names a picture which was not loaded stops with a plain message, never a silent blank", () => {
+    expect(() => renderSheetDoc(doc, fonts)).toThrow(/rail-bands-plan-bg\.png/);
+  });
+
+  it("the three pages without the instructions need no pictures", () => {
+    const plain = buildOrderFormSheets(orderFormInput({ boardName: "Daily Driver" }));
+    expect(() => renderSheetDoc(plain, fonts)).not.toThrow();
+    expect(Buffer.from(renderSheetDoc(plain, fonts).output("arraybuffer")).toString("latin1")).not.toMatch(/\/Subtype\s*\/Image/);
   });
 });

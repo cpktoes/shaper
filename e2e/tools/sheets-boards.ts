@@ -124,6 +124,13 @@ export function toolBoards(): ToolBoard[] {
       instructions: true,
     },
     {
+      name: "bottom-split-12ft-instructions",
+      note: "the 12'0\" x 31\" Longboard whose two tables split onto a sheet each, with the Rail Band Instructions ticked (last page)",
+      systems: ["imperial"],
+      board: stock("longboard", EVERY_CUT, { lengthIn: 144, widthIn: 31 }),
+      instructions: true,
+    },
+    {
       name: "bottom-tables-own-sheet",
       note: "a Longboard whose bottom tables take a sheet of their own",
       systems: ["imperial"],

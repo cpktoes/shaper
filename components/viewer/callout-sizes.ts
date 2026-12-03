@@ -38,3 +38,18 @@ export const CALLOUT_PX = { value: 14, name: 11, dim: 14, chipW: 104, chipH: 32 
  * shared constant, not a second copy that could drift (08-08).
  */
 export const CALLOUT_CHAR_PX = 6.7;
+
+/**
+ * Floor on the fit scale used for pinning. Below this a pinned chip would outgrow even the
+ * widened gutter above; in a window that short the drawing is small anyway, so letting the
+ * callouts scale down with it is a better failure mode than clipping one. Derived from the
+ * gutter budget: OUTLINE_CHIP_RIGHT_X - OUTLINE_VIEW_MIN_X, less a small margin, against
+ * CALLOUT_PX.chipW.
+ *
+ * Moved here, unchanged, out of `callout-primitives.tsx` (quick 261202-v6c, plan 06) so the printed Rail Band Instructions page
+ * can pin its mark names to the same size the RAILS screen does; `callout-primitives.tsx` re-exports it.
+ */
+export const MIN_PINNED_FIT_SCALE = 0.66;
+
+/** Half-length of a `DimensionTick`'s 45-degree slash, in SVG user units (moved here, unchanged, with the constant above). */
+export const CALLOUT_TICK_SIZE = 4;

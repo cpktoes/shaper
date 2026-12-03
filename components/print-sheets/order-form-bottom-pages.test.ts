@@ -40,8 +40,11 @@ function lines(page: SheetPage, part: string | RegExp): LineItem[] {
   );
 }
 
-/** The bottom pages of a board (everything after page 2). */
-const bottomPages = (input: OrderFormSheetInput) => buildOrderFormSheets(input).pages.slice(2);
+/** The bottom pages of a board (everything after page 2 but the Rail Band Instructions, which is the last page when ticked). */
+const bottomPages = (input: OrderFormSheetInput) =>
+  buildOrderFormSheets(input)
+    .pages.slice(2)
+    .filter((page) => !page.label.includes("Rail Band Reference"));
 
 /* ------------------------------------------------------------------------------------------------------ boards */
 
@@ -74,7 +77,9 @@ const inSystem = (input: OrderFormSheetInput, system: UnitsSystem): OrderFormShe
 describe("which pages a bottom adds, titled and numbered (D-01)", () => {
   it("a flat board is two pages, three with the Rail Band Instructions ticked, and prints no Bottom Contours page", () => {
     expect(buildOrderFormSheets(orderFormInput()).pages).toHaveLength(2);
-    expect(buildOrderFormSheets(orderFormInput({ printRailInstructions: true })).pages).toHaveLength(2);
+    const ticked = buildOrderFormSheets(orderFormInput({ printRailInstructions: true })).pages;
+    expect(ticked).toHaveLength(3);
+    expect(ticked[2].label).toBe(`${pageOfText(3, 3)} — Rail Band Reference`);
     expect(bottomLayoutOf(orderFormInput())).toBeNull();
     expect(buildBottomPages(orderFormInput(), 3, 3)).toEqual([]);
   });
@@ -82,11 +87,12 @@ describe("which pages a bottom adds, titled and numbered (D-01)", () => {
   it("a Deep Single Concave adds page 3, Bottom Contours, and the Rail Band Instructions count after it", () => {
     const input = orderFormInput({ bottomPicks: SETS.single, printRailInstructions: true });
     const doc = buildOrderFormSheets(input);
-    expect(doc.pages).toHaveLength(3);
+    expect(doc.pages).toHaveLength(4);
     expect(doc.pages[2].label).toBe(`${pageOfText(3, 4)} — ${BOTTOM_SHEET_COPY.pageTitle}`);
     expect(texts(doc.pages[2], "page-mark-title")[0].text).toBe("BOTTOM CONTOURS");
-    // Every page counts the bottom's sheet and the instructions' sheet, which comes last (plan 06 builds it).
-    expect(doc.pages.map((p) => texts(p, "page-mark-page")[0].text)).toEqual(["· Page 1 of 4", "· Page 2 of 4", "· Page 3 of 4"]);
+    // Every page counts the bottom's sheet and the instructions' sheet, which comes last.
+    expect(doc.pages[3].label).toBe(`${pageOfText(4, 4)} — Rail Band Reference`);
+    expect(doc.pages.map((p) => texts(p, "page-mark-page")[0].text)).toEqual(["· Page 1 of 4", "· Page 2 of 4", "· Page 3 of 4", "· Page 4 of 4"]);
   });
 
   it("without the instructions the same board counts three pages", () => {

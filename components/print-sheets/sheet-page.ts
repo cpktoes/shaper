@@ -83,6 +83,16 @@ export type SheetItem =
       part?: string;
     }
   | {
+      /** A picture file served from the site (`src` is its address under `public/`, e.g. `/rail-bands-plan-bg.png`), stretched to this box. */
+      kind: "image";
+      src: string;
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      part?: string;
+    }
+  | {
       kind: "group";
       items: SheetItem[];
       /** Nothing inside the group draws outside this box. */
@@ -140,4 +150,15 @@ export function flattenItems(items: readonly SheetItem[]): SheetItem[] {
     if (item.kind === "group") out.push(...flattenItems(item.items));
   }
   return out;
+}
+
+/** Every picture address a printout names (an `image` item), once each, in the order the pages meet them. */
+export function sheetImageSources(doc: SheetDoc): string[] {
+  const sources: string[] = [];
+  for (const page of doc.pages) {
+    for (const item of flattenItems(page.items)) {
+      if (item.kind === "image" && !sources.includes(item.src)) sources.push(item.src);
+    }
+  }
+  return sources;
 }
