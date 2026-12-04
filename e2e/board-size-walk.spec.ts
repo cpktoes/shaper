@@ -114,10 +114,40 @@ async function lookForClipping(page: Page): Promise<string[]> {
       return shown(svg) && box.width > 200 && box.height > 100 && !svg.closest("header, nav, button, [role=dialog], [role=menu]");
     });
     if (svgs.length === 0) problems.push("no drawing on the screen");
+    // SUMMARY's pages (the order form's printed pages, drawn as SVG, quick 261202-v6c) are not one panel-sized drawing but a stack
+    // that scrolls (the founder's ruling, "Pages shown stacked"): each page sits inside the stack's width, the stack inside its
+    // scroller's width with no sideways scroll, and no page touches the one above it. Their height is the scroller's to carry.
+    const sheetPages = svgs.filter((svg) => svg.matches("svg[data-sheet-page]"));
+    let previous: DOMRect | null = null;
+    for (const svg of sheetPages) {
+      const box = svg.getBoundingClientRect();
+      const stack = svg.closest("[data-order-form-pages]");
+      const scroller = svg.closest("[data-order-form-page]");
+      if (!stack || !scroller) {
+        problems.push("a page of the order form is outside its stack");
+        continue;
+      }
+      const st = stack.getBoundingClientRect();
+      const sc = scroller.getBoundingClientRect();
+      if (box.left < st.left - 1 || box.right > st.right + 1) {
+        problems.push(`an order-form page sticks out of the stack's width (page ${Math.round(box.left)}-${Math.round(box.right)}, stack ${Math.round(st.left)}-${Math.round(st.right)})`);
+      }
+      if (st.left < sc.left - 1 || st.right > sc.right + 1) {
+        problems.push(`the stack of order-form pages sticks out of its scroller's width (stack ${Math.round(st.left)}-${Math.round(st.right)}, scroller ${Math.round(sc.left)}-${Math.round(sc.right)})`);
+      }
+      if (scroller.scrollWidth > scroller.clientWidth + 1) {
+        problems.push(`the order-form pages scroll sideways (${scroller.scrollWidth} > ${scroller.clientWidth})`);
+      }
+      if (previous && box.top < previous.bottom - 1) {
+        problems.push(`an order-form page crosses the one above it (page top ${Math.round(box.top)}, the one above ends ${Math.round(previous.bottom)})`);
+      }
+      previous = box;
+    }
+
     for (const svg of svgs) {
       const box = svg.getBoundingClientRect();
-      // Its panel: the nearest ancestor that clips what is drawn past its own edge.
-      let panel: Element | null = svg.parentElement;
+      // Its panel: the nearest ancestor that clips what is drawn past its own edge. (A page of the order form is checked above.)
+      let panel: Element | null = svg.matches("svg[data-sheet-page]") ? null : svg.parentElement;
       while (panel && panel !== document.body) {
         const style = getComputedStyle(panel);
         if (style.overflowX !== "visible" || style.overflowY !== "visible") break;

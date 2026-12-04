@@ -26,8 +26,12 @@ import { textWidthMm, wrapAtSpaces } from "./sheet-text";
 const L = ORDER_FORM_LAYOUT;
 const F = L.railFullSize;
 
-/** The scale-check sentence beside the bar, word for word what the dialog says on screen and on paper. */
-export const RAIL_FULL_SIZE_CAVEAT = "This assumes a standard screen at 100% zoom — check it against the bar below.";
+/**
+ * The sentence beside the bar on the printed page. It speaks to paper (the founder, LOOK E, 2026-12-03): the dialog's own sentence
+ * on screen is about a screen at 100% zoom ("This assumes a standard screen at 100% zoom — check it against the bar below."), which
+ * means nothing once the page is on a sheet, so the page says how to print it and how to check it instead.
+ */
+export const RAIL_FULL_SIZE_CAVEAT = "Print at 100% (Actual Size), then check the bar with a ruler.";
 
 /** The check bar's length: two inches, from the one conversion (never a typed figure). */
 export const CHECK_BAR_MM: Mm = inchesToMm(2);

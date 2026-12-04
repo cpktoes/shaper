@@ -469,9 +469,16 @@ test.describe("the ghost rule, on every project — O-1, off paper, off every ot
     // Never `page.goto` — that reloads and wipes the in-memory board, which would make this proof
     // empty. Walk the way a shaper does instead (the desktop nav, or the phone menu's screen
     // tiles), the way e2e/summary-blank.spec.ts does — both are client-side moves.
+    // SUMMARY draws the order form as the very pages that print (SVG, plan 08): the board's outline there is the Deck and
+    // Bottom drawings' `outline-*-board` parts. Wait for those, so "no ghost" is read off pages that are really drawn.
     await goToScreen(page, "SUMMARY");
-    await expect(page.locator("[data-board-silhouette='outline']").first()).toBeVisible();
+    const pages = page.locator("svg[data-sheet-page]");
+    await expect(pages.first()).toBeVisible({ timeout: 30_000 });
+    await expect(pages.locator("[data-sheet-part='outline-deck-board']")).toHaveCount(1);
+    await expect(pages.locator("[data-sheet-part='outline-bottom-board']")).toHaveCount(1);
     await expect(page.locator("[data-outline-ghost]")).toHaveCount(0);
+    // And nothing on the pages is a ghost under any name: the printed outlines are one hollow line each.
+    await expect(pages.locator("[data-sheet-part*='ghost' i]")).toHaveCount(0);
 
     // The board kept it: the ghost is back, with the same shape, proof its absence on SUMMARY was
     // real and not merely "the page hasn't rendered a ghost yet."
