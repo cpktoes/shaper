@@ -19,6 +19,7 @@ import {
 } from "./rail-full-size-sheet";
 import { flattenItems, type SheetItem } from "./sheet-page";
 import { renderSheetDoc } from "./sheet-pdf";
+import { textWidthMm } from "./sheet-text";
 
 const L = ORDER_FORM_LAYOUT;
 const KEYS: RailSectionKey[] = ["nose", "center", "tail"];
@@ -94,10 +95,27 @@ describe("the full-sized rail's page", () => {
     }
   });
 
-  it("carries the dialog's own sentence about checking the screen, word for word", () => {
-    expect(RAIL_FULL_SIZE_CAVEAT).toBe("This assumes a standard screen at 100% zoom — check it against the bar below.");
+  it("carries a sentence that speaks to paper (Print at 100%, check the bar with a ruler), not the dialog's sentence about a screen", () => {
+    expect(RAIL_FULL_SIZE_CAVEAT).toBe("Print at 100% (Actual Size), then check the bar with a ruler.");
+    expect(RAIL_FULL_SIZE_CAVEAT).not.toContain("screen");
     const lines = parts<TextItem>(itemsOf(pageInput(SHORTBOARD.imperial, "center")), "rail-full-size-caveat").map((t) => t.text);
     expect(lines.join(" ")).toBe(RAIL_FULL_SIZE_CAVEAT);
+  });
+
+  it("the printed sentence stays whole inside its line, wrapped no wider than its allowance and clear of the check bar, in both systems", () => {
+    for (const system of SYSTEMS) {
+      const input = pageInput(SHORTBOARD[system], "center");
+      const frame = railFullSizeFrame(input);
+      const texts = parts<TextItem>(itemsOf(input), "rail-full-size-caveat");
+      expect(texts.length, `${system}: the sentence is drawn`).toBeGreaterThan(0);
+      for (const text of texts) {
+        const width = textWidthMm(text.text, text.sizePt, text.weight ?? 400);
+        expect(width, `${system}: "${text.text}" fits its allowance`).toBeLessThanOrEqual(L.railFullSize.caveat.maxWidthMm + 1e-6);
+        expect(text.x + width, `${system}: "${text.text}" ends before the check bar`).toBeLessThan(frame.checkBar.x);
+        expect(text.y, `${system}: "${text.text}" is inside the heading-to-rule row`).toBeGreaterThan(frame.row.y);
+        expect(text.y, `${system}: "${text.text}" is inside the heading-to-rule row`).toBeLessThan(frame.row.y + frame.row.h);
+      }
+    }
   });
 });
 
