@@ -84,13 +84,14 @@ async function assertThinBar(page: Page, width: number, height: number) {
   expect(Math.abs(bannerBox.height - 48)).toBeLessThanOrEqual(1);
 
   // Quick 261010-km7: the logo replaces the name, and on a short screen it is drawn at its full
-  // computer size, 175.4 x 21.8 dots (a logo cannot wrap, so the old line-count check became this).
+  // computer size, 175.4 dots wide (a logo cannot wrap, so the old line-count check became this). Since the founder's Inter logo
+  // (quick 261123-dn6, 2026-11-23) it stands 20.3 dots tall, about 1.5 shorter than the first logo's 21.8 (see e2e/wordmark.spec.ts).
   const logo = banner.getByRole("img", { name: "Shaper Assistant", exact: true });
   await expect(logo).toBeVisible();
   const logoBox = await logo.boundingBox();
   if (!logoBox) throw new Error("the logo has no bounding box");
   expect(Math.abs(logoBox.width - 175.4)).toBeLessThanOrEqual(0.5);
-  expect(Math.abs(logoBox.height - 21.8)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(logoBox.height - 20.3)).toBeLessThanOrEqual(0.5);
 
   await expect(banner.getByRole("button", { name: "Menu" })).toBeVisible();
 
