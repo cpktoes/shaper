@@ -900,9 +900,9 @@ test.describe("a locked board still exports and prints exactly as an unlocked on
     }
   });
 
-  test("x-rails. RAILS' View Full Sized opens and its Print button prints, the print tick and App Default Settings stay usable, and nothing saves or changes", async ({
+  test("x-rails. RAILS' View Full Sized opens and its Print button prints the section's PDF, the print tick and App Default Settings stay usable, and nothing saves or changes", async ({
     page,
-  }) => {
+  }, testInfo) => {
     const saves = await watchPrintsAndSaves(page);
     await openLockedBoard(page, 1);
     await goToScreen(page, "RAILS");
@@ -915,8 +915,27 @@ test.describe("a locked board still exports and prints exactly as an unlocked on
     await expect(dialog).toBeVisible();
     const print = dialog.getByRole("button", { name: "Print", exact: true });
     await expect(print).toBeEnabled();
-    await print.click();
-    await expect.poll(() => printCount(page)).toBe(1);
+    // Print builds the open section's PDF (plan 09) and hands it to each device's own path — never the page's own print, which a
+    // Home Screen app ignores. A locked board prints it exactly like an unlocked one: the lock only greys what changes the board.
+    if (testInfo.project.name === "android") {
+      const [file] = await Promise.all([page.waitForEvent("download"), print.click()]);
+      expect(file.suggestedFilename(), "the full-sized rail downloads its PDF on Android").toMatch(/^(nose|center|tail)-rail-full-size\.pdf$/);
+    } else if (testInfo.project.name === "desktop") {
+      await print.click();
+      const frame = page.locator("iframe[data-print-pdf]");
+      await expect(frame).toHaveCount(1, { timeout: 60_000 });
+      const head = await frame.evaluate(async (el) => {
+        const bytes = await (await fetch((el as HTMLIFrameElement).src)).arrayBuffer();
+        return new TextDecoder().decode(bytes.slice(0, 5));
+      });
+      expect(head, "the full-sized rail prints a PDF").toBe("%PDF-");
+    } else {
+      const [tab] = await Promise.all([page.waitForEvent("popup"), print.click()]);
+      await expect.poll(() => tab.url(), { message: "the full-sized rail opens its PDF in a tab to print" }).toMatch(/^blob:/);
+      await tab.close();
+    }
+    expect(await printCount(page), "the page's own print is never called").toBe(0);
+    await expect(print).toHaveText("Print");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(saves, "printing must never send a save").toEqual([]);
