@@ -82,14 +82,18 @@ test.describe("ROCKER — a real blank from the list", () => {
     await expect(drawing).toBeVisible();
     await expect(drawing).toHaveAttribute("aria-label", /: .+ from the nose tip and .+ from the tail tip$/);
 
-    // The order form's compact drawing is never handed the blank, so it draws no mark.
+    // The order form's compact drawing is never handed the blank, so it draws no mark. SUMMARY draws the order form as the very
+    // pages that print (SVG, plan 08), and its rocker drawing is the page's `rocker-strip-*` parts: the board's profile line and
+    // its readings, with no blank behind it and no thinning mark across it.
     await goToScreen(page, "SUMMARY");
     // The first visit builds the page on the test's dev server, which can take longer than 5 s.
     await expect(page).toHaveURL(/\/design\/summary/, { timeout: 30_000 });
-    await expect(
-      page.getByRole("img", { name: "Side profile of the board, showing the rocker line and deck thickness" }).first(),
-    ).toBeAttached({ timeout: 30_000 });
+    const pages = page.locator("svg[data-sheet-page]");
+    await expect(pages.first()).toBeVisible({ timeout: 30_000 });
+    await expect(pages.locator("[data-sheet-part='rocker-strip-profile']")).toHaveCount(1);
     await expect(page.locator("[data-thinning-mark]")).toHaveCount(0);
+    // (The PLANING box's `planing-thinning` is a line of words about where thinning starts, not a mark on the drawing.)
+    await expect(pages.locator("[data-sheet-part^='rocker-strip'][data-sheet-part*='thinning' i], [data-sheet-part^='rocker-strip'][data-sheet-part*='blank' i]")).toHaveCount(0);
   });
 
   test("the popup's search narrows the cards, says when nothing matches, and Clear Search brings them back", async ({ page }) => {
