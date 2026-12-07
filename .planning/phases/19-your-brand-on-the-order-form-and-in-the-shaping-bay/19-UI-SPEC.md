@@ -146,9 +146,11 @@ coarse pointer, so `e2e/app-settings.spec.ts:282-323`'s every-control-44 check e
 | Brand name | 8 pt (2.822 mm) | 700 | 1.2 × size = 3.387 mm to the next baseline | `palette.ink` #1f2a3b | The company or shaper name, first line of the block |
 | Brand line | 7 pt (2.469 mm) | 400 | 1.2 × size = 2.963 mm | `palette.ink` #1f2a3b | Phone, Address Line 1, Address Line 2, Email or Website |
 
-- **7 pt is the floor.** Nothing in the brand block prints smaller; today's smallest sheet type is 8.25 pt (axis numbers,
-  `order-form-layout.ts:323`). A line too long for its room is cut, never shrunk (§ 7). 7 pt Inter has a 1.80 mm cap
-  height — business-card size, legible from any home printer.
+- **8 pt and 7 pt are the block's full size.** A block whose widest line does not fit its room is drawn smaller as a
+  whole (§ 7, the founder's ruling of 2026-12-07), the name and the lines keeping their 8:7 ratio and 1.2 pitch, down to a
+  floor of **5 pt** for the lines (5.714 pt for the name); below that the overflow is cut with `…`. Today's smallest
+  sheet type is 8.25 pt (axis numbers, `order-form-layout.ts:323`); 7 pt Inter has a 1.80 mm cap height, 5 pt 1.29 mm —
+  business-card fine print, still legible from a home printer.
 - **The page-mark credit inherits** the page mark's own `microPt` (9 pt on page 1, 9.626 pt on page 2, 9 pt on the
   bottom pages), weight 400, `inkMuted` — the size of the address it sits beside (`order-form-page-2.ts:141-184`).
 
@@ -260,7 +262,8 @@ which describe a picture file, not a board. Nothing here goes through `lib/geome
 | Tile 2 visible / spoken name | `Logo at Left` / `Logo at Left: your logo beside your lines` |
 | Preview block label | `On the Order Form` |
 | Preview's spoken name (`aria-label` of its SVG) | `Your logo box as it prints on the order form` |
-| Note under the preview, only when a line was cut (§ 7) | `A line too long for the box ends in “…”. Shorten it, or try the other layout.` |
+| Note under the preview, only when the block was drawn smaller to fit (§ 7) | `Your lines are drawn smaller so the longest fits the box. Shorten it, or try the other layout.` |
+| Note under the preview, only when a line was cut at the 5 pt floor (§ 7) | `A line too long for the box ends in “…”. Shorten it, or try the other layout.` |
 | Note under the preview, only when a typed character can't be printed (§ 7) | `These characters can't be printed and are left off: ☎ 📞` (the characters themselves, space-separated, in typed order, each once) |
 | Note under the preview, only with no logo | `Upload a logo to put your brand on the order form and in the 3D bay.` |
 
@@ -550,8 +553,9 @@ Without a name the block starts at 7 pt's ascent (2.392) instead, a little short
   are **left-aligned**; the block is centred vertically in the room.
 - Line room = 61.168 − logo width − 2.117: **37.05 mm** beside a square logo, 45.93 mm beside a 1:2 logo. Beside a
   square logo every line of the measured example set fits (the longest, `orders@saltlinesurfboards.com`, 36.67 mm); the
-  31-character name (46.01 mm) and the 40-character address (49.41 mm) do not, and are cut (§ 7) — the note under the
-  preview says so and points to the other layout.
+  31-character name (46.01 mm) and the 40-character address (49.41 mm) do not, so the block shrinks to fit (§ 7: the
+  address at 49.41 → 37.05 mm is a factor of 0.75, the lines at 5.25 pt) — the note under the preview says so and points
+  to the other layout.
 - **Five lines fit with room to spare**: 15.61 mm of block in 26.24 mm.
 
 **No lines typed, a logo stored:** both layouts draw the same — the logo fitted into the whole 61.168 × 26.241 mm room,
@@ -563,17 +567,24 @@ wordmark's `logo` part is absent on a branded page 1.
 
 ### 7. Fitting rules (question G)
 
-- **One rule: cut, never shrink.** A line wider than its room ends in `…` through `fitWithEllipsis`
-  (`sheet-text.ts:104-121`) at its own size and weight — the strip's board-name rule (`order-form-page-2.ts:104-105`).
-  Not the dimension row's step-down (`dimensionValueFitStep`): mixed sizes inside a five-line address look ragged, and
-  any step down from 7 pt crosses the floor. *(Claude's discretion.)*
+- **One rule: the block shrinks as a whole to fit, then cuts at the floor.** *(The founder's ruling, 2026-12-07, over
+  Claude's cut-never-shrink recommendation.)* The block is measured at full size (name 8 pt, lines 7 pt). If its widest
+  line is wider than its room — the full 61.168 mm in Logo on Top, the room beside the logo in Logo at Left — one factor
+  = room ÷ widest line (never above 1) scales every line's size and pitch together, so the name stays 8:7 to the lines
+  and nothing inside the block reads ragged (not the dimension row's per-value `dimensionValueFitStep`). The factor
+  stops at the **5 pt floor** for the lines (factor 5 ÷ 7 = 0.714); a line still too wide at the floor ends in `…`
+  through `fitWithEllipsis` (`sheet-text.ts:104-121`) at the floor size — the strip's board-name rule
+  (`order-form-page-2.ts:104-105`). In Logo on Top the shrunk block is shorter, so the logo gains the height it frees
+  (§ 6's table is the full-size case). The factor is one number the pure builder returns beside the items, so the preview
+  can show its note.
 - **An empty line closes up** (D-11): an empty or all-space field draws nothing and takes no pitch; the next line moves
   up. The block is built from the non-empty lines only.
 - **Characters the sheet cannot print** (no glyph in Inter: `missingGlyphs`, `sheet-text.ts:73-80`; e.g. `☎`, emoji,
   CJK) are **left off** the printed line before it is measured, so `textWidthMm` never counts a zero-width ghost
   (`:49-57`) and `order-form-sheets.test.ts:210`'s no-missing-glyph promise holds for any typed text. The stored line
   keeps what was typed; the settings preview shows the stripped line and the note naming what was left off.
-- **The settings preview shows both truths**: whenever the chosen layout cut any line, the cut-line note appears under it.
+- **The settings preview shows both truths**: whenever the chosen layout drew the block smaller, the drawn-smaller note
+  appears under it; whenever a line was cut at the floor, the cut-line note appears too.
 
 ### 8. The preview in the section (question E)
 
@@ -724,7 +735,7 @@ with it (D-15). The dev-only bare-room hook (`:763`) hides `logos` exactly as to
 
 ### 16. The pure functions this contract implies (Rule 1 spirit; the planner writes the tests)
 
-- In `components/print-sheets/`: the brand block's items for a layout (fit, close-up, cut, glyph strip, centring), and
+- In `components/print-sheets/`: the brand block's items for a layout (fit, close-up, the shrink factor and the floor cut, glyph strip, centring), and
   the strip's logo slot from an aspect — pure, no React, measured with `sheet-text.ts`, tested against the numbers in § 6
   and § 10.
 - The pre-selection rule (aspect ≥ 2 → top) and the line clean-up (trim, length cap) in the brand preference's reader,
@@ -755,17 +766,17 @@ want to see on one card.
 
 | # | Call | Made | Alternative |
 |---|------|------|-------------|
-| 1 ★ | Credit on a branded sheet's page mark | `Made with www.ShaperAssistant.com` | The address as it stands |
+| 1 ★ | Credit on a branded sheet's page mark | `Made with www.ShaperAssistant.com` — **the founder agreed, 2026-12-07** | The address as it stands |
 | 2 ★ | Pre-selected layout before the shaper picks | Logo on Top when the logo is ≥ 2× as wide as tall, else Logo at Left; Top with no logo | A different threshold (1.5, 2.5), or always Top |
-| 3 ★ | A premium shaper with lines but no logo | Nothing prints and the bay keeps the founder's logos until a logo is uploaded | A lines-only block in the box |
-| 4 ★ | Side walls with a wide logo | Fitted into the 800.4 mm square (a 4:1 logo is 800 × 200 mm there, 2304 × 576 on the end walls) | Widen the side place to 2304 mm so a wide logo matches the end walls |
+| 3 ★ | A premium shaper with lines but no logo | Nothing prints and the bay keeps the founder's logos until a logo is uploaded — **the founder agreed, 2026-12-07** | A lines-only block in the box |
+| 4 ★ | Side walls with a wide logo | Fitted into the 800.4 mm square (a 4:1 logo is 800 × 200 mm there, 2304 × 576 on the end walls) — **the founder agreed, 2026-12-07** | Widen the side place to 2304 mm so a wide logo matches the end walls |
 | 5 | End walls with a tall or square logo | Height capped at 800.4 mm (the side square), top kept at 2160 mm, ≥ 399.6 mm above the shelves | Cap at the full 1200 mm to the shelf tops |
 | 6 ★ | Where YOUR BRAND sits in the dialog | Last, after the fit groups, behind a hairline | First, above UNITS |
 | 7 | The locked line | One line for free, signed-out and lapsed shapers | A second line for a lapsed shaper ("your brand is kept") |
-| 8 ★ | Paper type | Name 8 pt bold, other lines 7 pt regular, all in ink; 7 pt the floor | Larger type with fewer lines allowed |
+| 8 ★ | Paper type | Name 8 pt bold, other lines 7 pt regular, all in ink, at full size; the block shrinks together to a 5 pt floor when a line is too wide (row 11) | Larger type with fewer lines allowed |
 | 9 | Logo on Top behaviour | Logo grows into room the lines leave; lines centred under it | A fixed logo band; left-aligned lines |
 | 10 | Logo at Left | Logo at most 22 mm wide; lines left-aligned beside its actual edge | A wider logo square (24 mm leaves 35.05 mm for the lines) |
-| 11 | A line too long for the box | Cut with `…`, never shrunk; a note in settings says so | Step the size down below 7 pt |
+| 11 ★ | A line too long for the box | **The founder ruled, 2026-12-07: shrink the whole block to fit** (one factor, 5 pt floor, then `…`); a note in settings says so | Claude had recommended cut with `…`, never shrunk |
 | 12 | Characters with no letter in the sheet's typeface | Left off the print, named in a note | Refused while typing |
 | 13 | The stored picture | PNG, long side ≤ 1024 px (never enlarged), ladder to 768 and 512, cap 500,000 characters, 20 MB raw cap, small-logo note under 512 px | Other bounds |
 | 14 | Remove Logo | Confirms in place (Keep Logo / Remove Logo, accent fill) | No confirmation; or a second dialog |
@@ -892,7 +903,7 @@ _Kinds: form._ Company or Shaper Name, Phone, Address Line 1, Address Line 2 and
 | Loading / in-flight | explicit | The saved values arrive with the page (the root layout's preference handoff), so the fields are filled on first paint with no spinner; while a save is in flight the field keeps what was typed (§ 3, § 4). |
 | Error / failure | explicit | A line's save retries silently through the preference write queue like Units and the fit defaults; no error line is shown for a line (§ 3). The server refuses a non-premium write quietly (D-05). |
 | Partial / incomplete | explicit | Any subset of the five lines prints: only non-empty lines are drawn, in their fixed order, with no blank band where a missing one would be (§ 6, § 7). |
-| Long text | explicit | `maxLength` 60 / 30 / 60 / 60 / 80 caps what is stored; on paper a line wider than its room ends in `…` through `fitWithEllipsis` at its own size and the preview's cut-line note names it (§ 4, § 7). |
+| Long text | explicit | `maxLength` 60 / 30 / 60 / 60 / 80 caps what is stored; on paper a line wider than its room shrinks the whole block to fit, to a 5 pt floor, then ends in `…`; the preview's drawn-smaller and cut-line notes name it (§ 4, § 7). |
 
 ### E07 — The layout tiles
 
@@ -904,11 +915,11 @@ _Kinds: interactive-control, media._ two pressed-button tiles, Logo on Top and L
 | Loading / in-flight | explicit | While a picture is being read the tiles keep the previous logo; they redraw in one frame when the new PNG is ready (§ 15). |
 | Error / failure | explicit | A refused upload leaves both tiles unchanged (§ 15, row 'upload refused'). |
 | Populated | explicit | Each tile's picture is the real brand block drawn by `SheetPageSvg`: 173 × 86px on a computer, 145 × 72px on a 360 phone; the pressed one carries `ring-2 ring-surf-accent-ink` and the tick badge (§ 5). |
-| Long text | explicit | Tile labels are fixed (`Logo on Top` 65.9px, `Logo at Left` 62.4px under a 145px tile); typed lines inside the picture follow the paper's ellipsis rule, so no text can grow a tile (§ 5, § 7). |
+| Long text | explicit | Tile labels are fixed (`Logo on Top` 65.9px, `Logo at Left` 62.4px under a 145px tile); typed lines inside the picture follow the paper's shrink-then-cut rule, so no text can grow a tile (§ 5, § 7). |
 
 ### E08 — The order-form preview and its notes
 
-_Kinds: media, static-content._ the chosen layout's box drawn by the sheet's own renderer at the section's width, with the cut-line, missing-character and no-logo notes.
+_Kinds: media, static-content._ the chosen layout's box drawn by the sheet's own renderer at the section's width, with the drawn-smaller, cut-line, missing-character and no-logo notes.
 
 | Consideration | Tier | Resolution |
 |---|---|---|
@@ -917,7 +928,7 @@ _Kinds: media, static-content._ the chosen layout's box drawn by the sheet's own
 | Error / failure | explicit | A refused upload leaves the preview unchanged; a failed line save never shows in the preview (lines retry silently) (§ 3, § 15). |
 | Populated | explicit | The chosen layout's box, 352 × 174px on a computer and 296 × 146px on a 360 phone, drawn by the same builder and renderer as the sheet so 7 pt reads at 12.6px (§ 8). |
 | Overflow / truncation | explicit | The SVG is `width: 100%` inside an `overflow-hidden rounded-md` wrapper and scales to it; the box's contents are fitted by the paper rules, so nothing can overflow the preview (§ 8). |
-| Long text | explicit | A cut line shows its `…` in the preview and the note `A line too long for the box ends in “…”. Shorten it, or try the other layout.` appears beneath; unprintable characters are stripped and named in a second note (§ 7, § 8). |
+| Long text | explicit | A block drawn smaller shows so in the preview with the drawn-smaller note beneath; a line cut at the 5 pt floor shows its `…` with the cut-line note; unprintable characters are stripped and named in a third note (§ 7, § 8). |
 
 ### E09 — Page 1's brand block, Logo on Top
 
@@ -930,7 +941,7 @@ _Kinds: media, static-content._ the shaper's logo above up to five centred lines
 | Error / failure | backstop | A logo that cannot be fetched for the PDF falls under `loadSheetImages`' existing failure line on SUMMARY; the planner decides whether the PDF should then print with the lines alone or stop — the contract prefers stopping with the existing line, never a sheet with a silently missing logo. |
 | Populated | explicit | Logo on Top with five lines: the logo at most 61.168 mm wide and 9.05 mm tall, a 1.588 mm gap, the name at 8 pt bold then four 7 pt lines, the whole block centred in the room (§ 6, measured table). |
 | Overflow / truncation | explicit | The logo is fitted by proportion inside the room the lines leave (never stretched, never enlarged) and each line's room is the full 61.168 mm; the `logo-box` rect is unchanged, so nothing crosses it (§ 6). |
-| Long text | explicit | A line wider than 61.168 mm is cut with `…` at its own size — the 40-character address (49.41 mm) fits, so cutting is rare in this layout (§ 6, § 7). |
+| Long text | explicit | A line wider than 61.168 mm shrinks the block to fit (5 pt floor, then `…`) — the 40-character address (49.41 mm) fits at full size, so shrinking is rare in this layout (§ 6, § 7). |
 
 ### E10 — Page 1's brand block, Logo at Left
 
@@ -943,7 +954,7 @@ _Kinds: media, static-content._ the shaper's logo at the box's left with up to f
 | Error / failure | backstop | Same as Logo on Top: `loadSheetImages`' existing failure line; the planner decides stop-or-print-without, with the contract preferring the existing line. |
 | Populated | explicit | The logo at most 22 mm wide and 26.241 mm tall at the room's left, the lines 2.117 mm right of its actual edge, left-aligned, the block centred vertically; 37.05 mm of line room beside a square logo (§ 6). |
 | Overflow / truncation | explicit | The logo never exceeds 22 × 26.241 mm; the lines take only the room beside it, so the box's border is never crossed (§ 6). |
-| Long text | explicit | Beside a square logo the 31-character name (46.01 mm) and the 40-character address (49.41 mm) are cut with `…`; the preview's note points to the other layout (§ 6, § 7). |
+| Long text | explicit | Beside a square logo the 31-character name (46.01 mm) and the 40-character address (49.41 mm) shrink the block to a factor of 0.75 (lines at 5.25 pt, above the floor); the preview's note points to the other layout (§ 6, § 7). |
 
 ### E11 — The strip's brand logo
 
@@ -1016,7 +1027,7 @@ _Kinds: static-content._ the new **Your brand.** paragraph in /privacy § 2 and 
 - E05 — The logo's status line — kinds: static-content — one polite live line for reading, four refusals, the small-logo note and a failed save.
 - E06 — The five brand fields — kinds: form — Company or Shaper Name, Phone, Address Line 1, Address Line 2 and Email or Website, free text with length caps, saved on blur, Enter or close.
 - E07 — The layout tiles — kinds: interactive-control, media — two pressed-button tiles, Logo on Top and Logo at Left, each drawing the shaper's block in that layout.
-- E08 — The order-form preview and its notes — kinds: media, static-content — the chosen layout's box drawn by the sheet's own renderer at the section's width, with the cut-line, missing-character and no-logo notes.
+- E08 — The order-form preview and its notes — kinds: media, static-content — the chosen layout's box drawn by the sheet's own renderer at the section's width, with the drawn-smaller, cut-line, missing-character and no-logo notes.
 - E09 — Page 1's brand block, Logo on Top — kinds: media, static-content — the shaper's logo above up to five centred lines inside today's logo box on the printed form and SUMMARY's page.
 - E10 — Page 1's brand block, Logo at Left — kinds: media, static-content — the shaper's logo at the box's left with up to five left-aligned lines beside it.
 - E11 — The strip's brand logo — kinds: media — the shaper's logo in the wordmark's 47.272 × 5.475 mm slot on page 2 and every bottom-contour page, the board's name moving left to follow it.
@@ -1048,7 +1059,7 @@ This phase adds no npm package.
 - [x] Dimension 5 Spacing: PASS
 - [x] Dimension 6 Registry Safety: PASS
 
-**Approval:** approved 2026-12-07 (checker: APPROVED, no BLOCKs; two non-blocking FLAGs on typography and spacing, both answered in their sections)
+**Approval:** approved 2026-12-07 (checker: APPROVED, no BLOCKs; two non-blocking FLAGs on typography and spacing, both answered in their sections). The founder ruled on the four starred calls the same day: credit, lines-without-a-logo and the side walls as recommended; long lines shrink the block (row 11, § 7).
 
 ---
 
@@ -1058,7 +1069,7 @@ This phase adds no npm package.
 - Premium shapers upload a logo (PNG, JPG or SVG), see it on white paper and on the bay's wall colour, and type up to five lines.
 - Two picture tiles pick Logo on Top or Logo at Left; a picture under them shows the box exactly as it prints.
 - On the form the box keeps its size and border; the logo grows into whatever room the lines leave.
-- A line too long for the box ends in "…" and the settings say so; nothing prints smaller than 7 point.
+- A line too long for the box makes the whole block a little smaller so it fits (down to 5 point, then it ends in "…"), and the settings say so.
 - Their logo takes the wordmark's place in the strip on page 2 and the bottom pages; each page's foot reads "Made with www.ShaperAssistant.com".
 - In the 3D bay their logo hangs where yours do, on all four walls, and stays on the back wall with the room hidden.
 - Until a logo is uploaded, and for every free shaper, the sheet and the bay look exactly as they do today.
