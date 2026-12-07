@@ -51,3 +51,7 @@ Open questions to settle when this is planned, not now:
 - **Units interaction: none.** This is identity, not measurement, so nothing here goes through
   the display boundary — but the branding block must not disturb the seven dimension cells or the
   page-2 layout that Phase 7 verified as clip-free in both systems.
+
+## Outcome
+
+Folded into Phase 19 — Your Brand on the Order Form and in the Shaping Bay (milestone v1.6, opened 2026-12-07 on branch `premium-branding`). The brief is `.planning/phases/19-your-brand-on-the-order-form-and-in-the-shaping-bay/19-SPEC.md`; the open questions above are its ambiguity rows A, B, E and F. The files named in the frontmatter were replaced by `components/print-sheets/` in quick 261202-v6c.

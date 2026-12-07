@@ -141,7 +141,11 @@ verified geometry math, live volume, printable full-size templates, and the rock
 
 Archives: [v1.5](milestones/v1.5-ROADMAP.md) · [v1.4](milestones/v1.4-ROADMAP.md) · [v1.3](milestones/v1.3-ROADMAP.md) · [v1.2](milestones/v1.2-ROADMAP.md) · [v1.1](milestones/v1.1-ROADMAP.md) · [v1.0 phases](milestones/v1.0-phases/)
 
-## Current Milestone: none open
+## Current Milestone: v1.6 — Premium: Your Brand and Pro Files (opened 2026-12-07)
+
+The first premium features, built on branch `premium-branding` before billing (M5) switches on. **Phase 19** — a shaper's own logo, company or shaper name, phone number and address, entered once on the account, printed on the order form in one of two layouts (wide logo above the lines; tall or square logo beside them) and hung on all four walls of the 3D shaping bay; a free shaper's sheet and room unchanged. **Phase 20** — the full-size template as one long single sheet for a roll printer, and 3D files in `.dxf` and `.shp` for CAD programs. The founder's words are in each phase's SPEC.md.
+
+## Before it: v1.5 closed, no milestone open (2026-11-14 to 2026-12-07)
 
 v1.5 closed on 2026-11-14 at the founder's word. The next milestone is his to open with `/gsd-new-milestone`; the
 build guide's next step is M5, going public with tiered subscriptions, and 26 to-dos are carried forward in

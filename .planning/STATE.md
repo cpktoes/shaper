@@ -1,20 +1,20 @@
 ---
 gsd_state_version: 1.0
-milestone: v1.5
-milestone_name: Ready for the Shapers
-status: Awaiting next milestone
-stopped_at: "Milestone v1.5 (Ready for the Shapers) CLOSED 2026-11-14 at the founder's word and archived: six phases (13–18), tagged v1.5; the last work — opening a .brd as a board, fins in the .brd export, boards 4 ft to 12 ft — went live as main ce73ff35; the evening’s backlog work (fast 208–212, quicks ko2, l2p, l6s, loa, lym, and the founder’s rulings on the rest) went live as main 0a6c9ca0; three more rulings built in parallel sessions and merged the same night (quicks vwy the ghost held still, vwo the blank’s catalog page, vyl the board-file preview’s four calls) are live as main 49386aef, 2026-11-15. 3 to-dos carried forward (built and pushed 2026-11-15 as main d592e995 after the full gate: the thin-board steer line, quick 261115-dhq; every slider’s spoken name and value, quick 261115-dv3; the visible-only BLANK button helpers, fast 213; the printed axis numbers on one size, quick 261115-evi). Of the 3, two are the next milestones’ (a community Board Rack in place of photo uploads, fast 215; a branded order form), none needs the founder’s hands any more (the BOTTOM numbers kept, fast 216; the Arctic check dropped and the Shape3D and AkuShaper checks passed, fast 217) (the blank dims to-do closed 2026-11-15, fast 214: his 2026-10-14 review was it), and the quad/five-fin .brd waits on a real quad file from a licensed AkuShaper. No milestone is open."
-last_updated: "2026-11-14T18:00:00.000Z"
-last_activity: 2026-11-14
-last_activity_desc: Milestone v1.5 closed and archived at the founder's word; records tidied, tagged v1.5
+milestone: v1.6
+milestone_name: "Premium: Your Brand and Pro Files"
+status: Discussing Phase 19
+stopped_at: "Milestone v1.6 (Premium: Your Brand and Pro Files) opened 2026-12-07 on branch premium-branding at the founder's word; Phases 19 and 20 added, 19-SPEC.md and 20-SPEC.md written from his message, the 2026-09-06 branding to-do folded into Phase 19. Next: /gsd-discuss-phase 19, then /gsd-ui-phase 19 and /gsd-plan-phase 19; no code before he approves a plan."
+last_updated: "2026-12-07T18:00:00.000Z"
+last_activity: 2026-12-07
+last_activity_desc: Opened milestone v1.6 and Phases 19–20 on branch premium-branding; SPECs written; branding to-do folded
 progress:
-  total_phases: 6
-  completed_phases: 6
-  total_plans: 82
-  completed_plans: 82
-  percent: 100
-current_phase: 13
-current_phase_name: Ready for the Shapers
+  total_phases: 2
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
+current_phase: 19
+current_phase_name: Your Brand on the Order Form and in the Shaping Bay
 ---
 
 # Project State
@@ -24,7 +24,7 @@ current_phase_name: Ready for the Shapers
 See: .planning/PROJECT.md (updated 2026-11-14)
 
 **Core value:** The rail-band and fin-placement calculators produce numbers a shaper trusts enough to cut foam to — everything else supports that.
-**Current focus:** No milestone is open. v1.5 — Ready for the Shapers — closed 2026-11-14; the next milestone is the founder's to open (`/gsd-new-milestone`; the build guide's next step is M5, going public with tiered subscriptions). What is left from v1.5 is filed as to-dos
+**Current focus:** Milestone v1.6 — Premium: Your Brand and Pro Files — opened 2026-12-07 on branch `premium-branding`; Phase 19 (a shaper's own logo and contact details on the order form and the shaping bay's walls) is in discussion, Phase 20 (one long sheet and 3D CAD files) waits behind it. Before it: no milestone was open. v1.5 — Ready for the Shapers — closed 2026-11-14; the next milestone is the founder's to open (`/gsd-new-milestone`; the build guide's next step is M5, going public with tiered subscriptions). What is left from v1.5 is filed as to-dos
 
 ## Current Position
 
@@ -34,10 +34,10 @@ Archived: the roadmap as shipped in [milestones/v1.5-ROADMAP.md](milestones/v1.5
 
 Before this: v1.4 — Foil the Way a Shaper Cuts It — closed 2026-09-27, archived and tagged `v1.4`; v1.0–v1.3 sit alongside.
 
-Phase: none — no milestone open
-Plan: —
-Status: Awaiting the next milestone
-Last activity: 2026-12-03 - Pushed: main 9e5b2a5b is live (the founder: “push it”) — Vercel success; the live SUMMARY draws its PDF pages, the sheet font is served, and Print Order Form on an Android profile downloads board-order-form.pdf. Before it: 2026-12-03 - Completed quick task 261202-v6c: the order form and the full-sized rail print as PDFs, so printing works from an iPhone Home Screen app (main 78215812, not pushed). Before it: 2026-11-30 - Pushed: main 5a067dde is live (the founder: “push it”) — fast 224 (boards from 7'0" up can be 31" wide), fast 223 and quick 261130-iq0 (the saved-boards export script, run locally only) and the two marketing-card commits (marketing/ only, not served). Gate: unit (all), tsc, lint, board-size-range browser spec on all three profiles, 24 e2e:prod; Vercel success; the live TEMPLATE reads Width 31" on a 7'0" and 25" on a 6'11". Before it: 2026-11-30 - Fast 224: boards from 7'0" up can be 31" wide (35243e2b, not pushed). Before it: 2026-11-30 - Fast 223: the saved-boards export is a file Import my designs accepts (99749cc2, not pushed). Before it: 2026-11-30 - Completed quick task 261130-iq0: a read-only script that saves every saved board, owner ids included, into one private JSON file (merged defca6f9, not pushed). Before it: 2026-11-27 - Pushed: main 16631925 is live (fast 222, ae4535a6, the founder: “push it”) — RAILS’ GUIDE intro says one card draws the nose; gate: tsc, lint, unit (one load timeout in volume.test.ts, passed alone), the GUIDE browser specs, e2e:prod; Vercel success and the sentence found in the live RAILS page’s scripts. Before it: Pushed: main fba6fc0b is live (fast 221, 73c8dc00, the founder: “push it”) — a rail blend slider with nowhere to go is greyed and says why, nose and tail, RAILS and 3D. Gate: unit (one timing miss in brd-fit under load, passing alone), tsc, lint, the RAILS and 3D blend browser tests, 24 e2e:prod; Vercel’s deployment complete and the line in the live RAILS page’s scripts. Before it: Pushed: main 43a306c8 is live (quick 261127-kkw, the founder: “push it”) — Nose Rail Blends From and Nose Rail Ends At on RAILS and the 3D page, a GUIDE card (85 in all), every untouched board identical. Gate on main: unit (one load timeout in blank-fit passed alone), tsc, lint, 127 browser tests, 24 e2e:prod; Vercel’s deployment complete and the card’s name in the live RAILS page’s scripts. Before it the same day: main b4e90aa4 live (fast 220, a greyed Rail Roll says why).
+Phase: 19 — Your Brand on the Order Form and in the Shaping Bay (branch `premium-branding`, opened 2026-12-07; Phase 20 — Pro Files — behind it)
+Plan: — (not yet planned)
+Status: Discussing Phase 19 (`/gsd-discuss-phase 19`), then `/gsd-ui-phase 19` and `/gsd-plan-phase 19`; no code before the founder approves a plan
+Last activity: 2026-12-07 - Opened milestone v1.6 (Premium: Your Brand and Pro Files) and Phases 19–20 on branch `premium-branding` at the founder's word; 19-SPEC.md and 20-SPEC.md written from his message; the 2026-09-06 branding to-do folded into Phase 19. Before it: 2026-12-03 - Pushed: main 9e5b2a5b is live (the founder: “push it”) — Vercel success; the live SUMMARY draws its PDF pages, the sheet font is served, and Print Order Form on an Android profile downloads board-order-form.pdf. Before it: 2026-12-03 - Completed quick task 261202-v6c: the order form and the full-sized rail print as PDFs, so printing works from an iPhone Home Screen app (main 78215812, not pushed). Before it: 2026-11-30 - Pushed: main 5a067dde is live (the founder: “push it”) — fast 224 (boards from 7'0" up can be 31" wide), fast 223 and quick 261130-iq0 (the saved-boards export script, run locally only) and the two marketing-card commits (marketing/ only, not served). Gate: unit (all), tsc, lint, board-size-range browser spec on all three profiles, 24 e2e:prod; Vercel success; the live TEMPLATE reads Width 31" on a 7'0" and 25" on a 6'11". Before it: 2026-11-30 - Fast 224: boards from 7'0" up can be 31" wide (35243e2b, not pushed). Before it: 2026-11-30 - Fast 223: the saved-boards export is a file Import my designs accepts (99749cc2, not pushed). Before it: 2026-11-30 - Completed quick task 261130-iq0: a read-only script that saves every saved board, owner ids included, into one private JSON file (merged defca6f9, not pushed). Before it: 2026-11-27 - Pushed: main 16631925 is live (fast 222, ae4535a6, the founder: “push it”) — RAILS’ GUIDE intro says one card draws the nose; gate: tsc, lint, unit (one load timeout in volume.test.ts, passed alone), the GUIDE browser specs, e2e:prod; Vercel success and the sentence found in the live RAILS page’s scripts. Before it: Pushed: main fba6fc0b is live (fast 221, 73c8dc00, the founder: “push it”) — a rail blend slider with nowhere to go is greyed and says why, nose and tail, RAILS and 3D. Gate: unit (one timing miss in brd-fit under load, passing alone), tsc, lint, the RAILS and 3D blend browser tests, 24 e2e:prod; Vercel’s deployment complete and the line in the live RAILS page’s scripts. Before it: Pushed: main 43a306c8 is live (quick 261127-kkw, the founder: “push it”) — Nose Rail Blends From and Nose Rail Ends At on RAILS and the 3D page, a GUIDE card (85 in all), every untouched board identical. Gate on main: unit (one load timeout in blank-fit passed alone), tsc, lint, 127 browser tests, 24 e2e:prod; Vercel’s deployment complete and the card’s name in the live RAILS page’s scripts. Before it the same day: main b4e90aa4 live (fast 220, a greyed Rail Roll says why).
 
 ## Performance Metrics
 

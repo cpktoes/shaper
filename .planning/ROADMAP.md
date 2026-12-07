@@ -14,6 +14,8 @@ Shaper started from a working prototype (built in Claude Design) that already pr
 
 **Milestone v1.5 (Phases 13–18, complete 2026-11-14)** got the app ready for a room of shapers and then built what the room asked for. Phase 13 made it safe, tidy and credible for the founder's showing on Saturday 2026-10-10: the security patch, the founder's open decisions, the order form's planer table, a contact page, a privacy page and a link preview. Phase 14 redrew every curve by the rule that follows real foam most closely and ran each tip down in a steady taper. Phase 15 turned "Your Boards" into the Board Rack. Phase 16 drew the board as a solid in a shaping room and exported it for a CNC program. Phase 17 added BOTTOM, where a shaper maps, measures and cuts bottom contours. Phase 18 put a GUIDE on every page. Between and after the phases, quick tasks added Rails v2, wings, the blank picker with a fourth maker and custom rocker, board files both ways, the AkuShaper / Shape3D `.brd` export, and in the last two days opening a `.brd` as a board and boards from 4'0" to 12'0". Going public with tiered subscriptions (the build guide's M5) is the next milestone.
 
+**Milestone v1.6 (Phases 19–20, opened 2026-12-07)** builds the first premium features, ahead of billing. Phase 19 puts a shaper's own brand on the two things that leave the app: their logo, name, phone and address on the printed order form (one layout for a wide logo, one for a tall or square one) and their logo on all four walls of the 3D shaping bay. Phase 20 adds the files a working shaper has asked for: the full-size template as one long sheet for a roll printer, and 3D files in `.dxf` and `.shp` for CAD programs. Both are premium: a free shaper's sheet and room do not change.
+
 ## Milestones
 
 - ✅ **v1.0 — the design tool, in inches** — Phases 1–4 (shipped 2026-08-29)
@@ -22,6 +24,7 @@ Shaper started from a working prototype (built in Claude Design) that already pr
 - ✅ **v1.3 — Rocker from Real Blanks** — Phase 11 (shipped 2026-09-26)
 - ✅ **v1.4 — Foil the Way a Shaper Cuts It** — Phase 12 (shipped 2026-09-27)
 - ✅ **v1.5 — Ready for the Shapers** — Phases 13–18 (shipped 2026-11-14)
+- 🚧 **v1.6 — Premium: Your Brand and Pro Files** — Phases 19–20 (opened 2026-12-07 on branch `premium-branding`)
 
 ## Phases
 
@@ -67,6 +70,11 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 16: 3D Board and CNC Export** - The board drawn as a realistic 3D surface on its own 3D screen, spun and moved in every direction under shaping-room lighting that shows its contours, built from the same cross-sections the litres count; and that surface exported as a file a CNC shaping program (Shape3D, AkuShaper) can take in as a 3D guide (completed 2026-11-06; opened 2026-11-03 on branch `board-3d`; the Shape3D test left open by the founder)
 - [x] **Phase 17: BOTTOM — Bottom Contours a Shaper Can Map, Measure and Cut** - A BOTTOM screen between ROCKER and RAILS: Nose, Center and Tail each take one of six named cuts (flat, belly, vee, single or double concave) and the tail 4, 6 or 8 channels cut last; the bottom seen from above as a shade with a line every 1/16" of depth, a cross-section at a sliding station with gauge-style depths, DATA every 6" and a GUIDE card per cut; one foam-off number read by VOLUME, the 3D board, the CNC files and RAILS (opened 2026-11-08 from sketches 019–021) (completed 2026-11-11)
 - [x] **Phase 18: A GUIDE on Every Page** - A GUIDE tab, last on each of TEMPLATE, ROCKER, RAILS, VOLUME and FINS: one card per control or named choice with the board's own value, a cartoon of the open board with that one setting pushed through the app's own maths, two sentences and a How to shape note; FINS by setup with the MODEL INFO notes on the cards and that tab gone (opened 2026-11-09 from sketch 022 on branch `page-guides`; live 2026-11-10 as main `79110e41`)
+
+**Milestone v1.6 — Premium: Your Brand and Pro Files (open)**
+
+- [ ] **Phase 19: Your Brand on the Order Form and in the Shaping Bay** - A premium shaper uploads their logo and enters a company or shaper name, phone number and address once on their account; the order form carries them in one of two layouts (a wide logo above the lines, a tall or square logo beside them) and the logo hangs on all four walls of the 3D shaping bay; a free shaper's sheet and room stay as they are (opened 2026-12-07 on branch `premium-branding`)
+- [ ] **Phase 20: Pro Files — One Long Sheet and 3D CAD Files** - Premium file outputs: the full-size template as one long single sheet for a roll printer or print shop, and 3D files in `.dxf` and `.shp` for CAD programs
 
 ## Phase Details
 
@@ -187,10 +195,38 @@ founder's word. Full phase detail archived in
 [`.planning/milestones/v1.5-REQUIREMENTS.md`](milestones/v1.5-REQUIREMENTS.md); phase artifacts in
 [`.planning/milestones/v1.5-phases/`](milestones/v1.5-phases/).
 
+---
+
+### Milestone v1.6: Premium: Your Brand and Pro Files (Phases 19–20, open)
+
+Opened 2026-12-07 on branch `premium-branding` at the founder's word: "Let's start a GSD phase on its own branch for a user uploading their own logo and contact info for personalized branding. This will be a premium feature." The first paid features, built before billing (the build guide's M5) so there is something worth paying for when it switches on.
+
+### Phase 19: Your Brand on the Order Form and in the Shaping Bay
+
+**Goal:** A premium shaper's order form and shaping bay carry their own brand. They upload a logo and type a company or shaper name (optional), a phone number and an address once, on their account; the printed order form shows the logo with those lines under it when the logo is wide, or the logo at the left of the box with the lines to its right when it is tall or square; and the logo hangs on all four walls of the 3D shaping bay. A free shaper sees exactly today's sheet and room.
+**Requirements**: `19-SPEC.md` (the founder's words, 2026-12-07) and the to-do of 2026-09-06, folded in
+**Depends on:** Phase 18
+**Plans:** 0 plans
+
+Plans:
+
+- [ ] TBD (run /gsd-plan-phase 19 to break down)
+
+### Phase 20: Pro Files — One Long Sheet and 3D CAD Files
+
+**Goal:** Premium file outputs beside the ones every shaper has: the full-size template as one long single sheet of paper (a roll printer's or a print shop's), and 3D files in `.dxf` and `.shp` that CAD programs open.
+**Requirements**: `20-SPEC.md` (the founder's words, 2026-12-07)
+**Depends on:** Phase 19 (the premium mark)
+**Plans:** 0 plans
+
+Plans:
+
+- [ ] TBD (run /gsd-plan-phase 20 to break down)
+
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 6 → 7 (v1.1, complete) → 8 → 9 → 10 (v1.2, complete) → 11 (v1.3, complete) → 12 (v1.4, complete) → 13 → 14 → 15 → 16 → 17 → 18 (v1.5, complete; 18 went live first, 2026-11-10, while 17 was still building on its branch)
+Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 6 → 7 (v1.1, complete) → 8 → 9 → 10 (v1.2, complete) → 11 (v1.3, complete) → 12 (v1.4, complete) → 13 → 14 → 15 → 16 → 17 → 18 (v1.5, complete; 18 went live first, 2026-11-10, while 17 was still building on its branch) → 19 → 20 (v1.6, open)
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
@@ -212,3 +248,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 16. 3D Board and CNC Export | 18/18 | Complete    | 2026-11-06 |
 | 17. BOTTOM — Bottom Contours | 23/23 | Complete    | 2026-11-11 |
 | 18. A GUIDE on Every Page | 10/10 | Complete    | 2026-11-10 |
+| 19. Your Brand on the Order Form and in the Shaping Bay | 0/0 | Discussing | — |
+| 20. Pro Files — One Long Sheet and 3D CAD Files | 0/0 | Not started | — |
