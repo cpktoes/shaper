@@ -856,6 +856,19 @@ Read with the sections above; where the two differ, this block wins (19-RESEARCH
 12. **Open item 7:** the browser suite's premium seam is a dev-only `SHAPER_BRAND_STAND_IN` flag plus a `shaper-brand-stand-in` cookie read by the layout's resolver for a signed-out caller only (the practice rack's pattern), proven dead in a production build by an `e2e/prod` spec.
 13. **Open item 11 (D-21):** the Neon row of the privacy table reads "Your designs, your brand, account ID".
 
+### Added by the planning (2026-12-07, the eight plans)
+
+Text only; each is already written into the plan named.
+
+14. **E01–E16, test hooks (19-06, 19-07, 19-05):** the browser tests read `data-app-settings-brand`, `data-brand-locked`, `data-brand-logo-box`, `data-brand-field`, `data-brand-preview`, `data-brand-note`, `data-brand-logo-status` and `data-brand-remove-confirm` in the settings, and `data-bay-logo-source="brand" | "founder"` on the 3D host. None is styling; none changes what a shaper sees.
+15. **Open item 7, the stand-in (19-01):** beyond the research's four choices the dev-only stand-in also offers `wide-left`, `square-long`, `too-long`, `tall` and `very-wide`, and a second dev-only cookie `shaper-brand-stand-in-save=fail` makes a save fail on purpose so E02's and E04's save-failed line can be proven. All of it is dead in a production build (`e2e/prod/brand-stand-in.spec.ts`).
+16. **E08, the preview (19-06):** two sheet parts exist for the settings preview alone, `brand-placeholder` and `brand-placeholder-label`, drawn where the logo will sit until one is uploaded. They never reach the printed form.
+17. **E04, a failed remove (19-07):** when removing the logo fails to save, the status line reuses the upload's save-failed sentence. No new copy.
+18. **E03, split across plans:** 19-06 covers no logo, logo shown and the broken-picture backstop; 19-07 covers the loading state while a picture is resized.
+19. **E05, the status line (19-07):** the `role="status"` line is always in the page, empty when there is nothing to say, so a screen reader hears each change. When a picked file carries no MIME type, its extension (.png, .jpg, .jpeg or .svg) decides whether it is accepted.
+20. **E16, the privacy page's date (19-02, 19-08):** the effective date stays "October 10, 2026" when the paragraph is written; 19-08's last checkpoint asks the founder whether it should move.
+21. **§ 6 figures, corrected by research § K:** one line reads 3.41 mm of block and leaves 21.24 mm for the logo (not 3.33 / 21.32); the 8.63:1 wordmark at one line fits 61.17 × 7.08 mm (not 7.09). The table in § 6 already carries the corrected figures.
+
 ---
 
 ## UI Considerations
@@ -1027,7 +1040,7 @@ _Kinds: nav._ the gear menu's and ☰ sheet's row whose subtitle now names the b
 | Loading / in-flight | explicit | The row's subtitle is a static string in `settings-menu.tsx`; nothing loads (§ Copywriting, Elsewhere). |
 | Error / failure | explicit | No data behind the row; it cannot fail. Opening the dialog is the existing menu action, unchanged. |
 | Overflow / truncation | explicit | `Units, theme, makers, fit, tips, brand` measures 188.3px in the row's 202px of text room (today's subtitle is 202.3), so it stays on one line (§ Copywriting, Elsewhere). |
-| Long text | explicit | Fixed copy, measured to fit; three specs pin it and are updated with it (§ Open items 8). |
+| Long text | explicit | Fixed copy, measured to fit; two specs pin it (`e2e/app-settings.spec.ts:36`, `e2e/fit-defaults.spec.ts:109`) and two comments quote it (`e2e/phone-sideways-top-bar.spec.ts:267`, `components/design/phone-menu.tsx:12`); all four are updated with it (§ Open items 8). |
 
 ### E16 — The privacy paragraph and Your data's settings line
 

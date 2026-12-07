@@ -206,11 +206,36 @@ Opened 2026-12-07 on branch `premium-branding` at the founder's word: "Let's sta
 **Goal:** A premium shaper's order form and shaping bay carry their own brand. They upload a logo and type a company or shaper name (optional), a phone number and an address once, on their account; the printed order form shows the logo with those lines under it when the logo is wide, or the logo at the left of the box with the lines to its right when it is tall or square; and the logo hangs on all four walls of the 3D shaping bay. A free shaper sees exactly today's sheet and room.
 **Requirements**: R1–R5 (`19-SPEC.md`, the founder's words of 2026-12-07, locked in the discussion; the to-do of 2026-09-06 folded in; decisions D-01–D-25 in `19-CONTEXT.md`; the approved `19-UI-SPEC.md`)
 **Depends on:** Phase 18
-**Plans:** 0 plans
+**Plans:** 0/8 plans executed (planned 2026-12-07, six waves)
 
 Plans:
+**Wave 1**
 
-- [ ] TBD (run /gsd-plan-phase 19 to break down)
+- [ ] 19-01-PLAN.md — the first end-to-end slice: a premium shaper's logo and five lines print in the order form's top-left box, on SUMMARY's screen and in the PDF; a dev-only stand-in lets the browser tests play a premium shaper; a free shaper's form stays identical down to the last item
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 19-02-PLAN.md — the brand kept on the account: nine empty places beside the shaper's other settings (migrated on the development database only), read back safely, left out of Export my designs, and named on the privacy page
+- [ ] 19-03-PLAN.md — the rest of a branded form: any lines fit the box (the whole block shrinks together, a line is cut only past 5 pt), the shaper's logo takes the wordmark's place in the strip on page 2 and the bottom pages, and each page's foot reads "Made with www.ShaperAssistant.com"
+- [ ] 19-05-PLAN.md — the shaper's own logo on all four walls of the 3D bay, fitted by its shape, and alone on the back wall when the room is hidden
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 19-04-PLAN.md — saving the brand: the server re-checks premium on every write, each field saves on its own so two devices never wipe each other's lines, and a logo save that fails can say so
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 19-06-PLAN.md — YOUR BRAND in App Default Settings: a free shaper sees it locked with one line; a premium shaper gets the five lines, two layout tiles that draw their own block, and a live preview of the box as it prints; the menu row now names the brand
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
+- [ ] 19-07-PLAN.md — Upload, Replace and Remove Logo: a PNG, JPG or SVG is resized in the browser to a bounded PNG or refused with a plain reason; Esc on the remove question keeps the settings open; the order form and the bay follow at once
+
+**Wave 6** *(blocked on Wave 5 completion)*
+
+- [ ] 19-08-PLAN.md — go live: the gate first; then the founder's three hand steps as checkpoints (Clerk on both instances, the production migration read back as 15 of 15 columns, and his word); then the push, the deploy marker ("Your brand." on /privacy) and his checks on the live site, his iPhone and his printer
+
+Cross-cutting constraints: the premium mark is Clerk public metadata `{"plan":"pro"}` carried in the session token (D-20), read by one pure check on the server for every write; nothing prints or hangs until a logo is stored (D-23); every production step — Clerk, `npm run db:migrate:prod`, the push — is the founder's own hand at a blocking checkpoint, never an executor's action; the stand-in that lets tests play a premium shaper is dead in a production build; nothing on `premium-branding` pushes without the founder's word.
 
 ### Phase 20: Pro Files — One Long Sheet and 3D CAD Files
 
@@ -248,5 +273,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 16. 3D Board and CNC Export | 18/18 | Complete    | 2026-11-06 |
 | 17. BOTTOM — Bottom Contours | 23/23 | Complete    | 2026-11-11 |
 | 18. A GUIDE on Every Page | 10/10 | Complete    | 2026-11-10 |
-| 19. Your Brand on the Order Form and in the Shaping Bay | 0/0 | Discussing | — |
+| 19. Your Brand on the Order Form and in the Shaping Bay | 0/8 | Planned | — |
 | 20. Pro Files — One Long Sheet and 3D CAD Files | 0/0 | Not started | — |
