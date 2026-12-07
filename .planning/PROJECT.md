@@ -143,7 +143,7 @@ Archives: [v1.5](milestones/v1.5-ROADMAP.md) · [v1.4](milestones/v1.4-ROADMAP.m
 
 ## Current Milestone: v1.6 — Premium: Your Brand and Pro Files (opened 2026-12-07)
 
-The first premium features, built on branch `premium-branding` before billing (M5) switches on. **Phase 19** — a shaper's own logo, company or shaper name, phone number and address, entered once on the account, printed on the order form in one of two layouts (wide logo above the lines; tall or square logo beside them) and hung on all four walls of the 3D shaping bay; a free shaper's sheet and room unchanged. **Phase 20** — the full-size template as one long single sheet for a roll printer, and 3D files in `.dxf` and `.shp` for CAD programs. The founder's words are in each phase's SPEC.md.
+The first premium features, built on branch `premium-branding` before billing (M5) switches on. **Phase 19** — a shaper's own logo, company or shaper name, phone number and address, entered once on the account, printed on the order form in one of two layouts (wide logo above the lines; tall or square logo beside them) and hung on all four walls of the 3D shaping bay; a free shaper's sheet and room unchanged. **Phase 20** — the full-size template as one long single sheet for a roll printer, and 3D files in `.dxf` and STEP (`.step` / `.stp`) for CAD programs. The founder's words are in each phase's SPEC.md.
 
 ## Before it: v1.5 closed, no milestone open (2026-11-14 to 2026-12-07)
 

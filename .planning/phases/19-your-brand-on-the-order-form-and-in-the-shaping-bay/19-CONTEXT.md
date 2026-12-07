@@ -31,7 +31,7 @@ Downstream agents MUST read `19-SPEC.md` before planning or implementing. Requir
 
 **In scope (from SPEC.md):** the brand entered once on the account; the logo and lines on the order form; two
 layouts by the logo's shape; the logo on all four bay walls; premium only, free shapers unchanged.
-**Out of scope (from SPEC.md):** Phase 20's files (one long sheet, 3D `.dxf` / `.shp`); billing; Rule 2 is untouched
+**Out of scope (from SPEC.md):** Phase 20's files (one long sheet, 3D `.dxf` / STEP); billing; Rule 2 is untouched
 (identity, not measurement).
 
 </spec_lock>
@@ -229,7 +229,7 @@ layouts by the logo's shape; the logo on all four bay walls; premium only, free 
 <deferred>
 ## Deferred Ideas
 
-- **Phase 20 — Pro Files** (one long sheet; 3D `.dxf` and `.shp`): its own SPEC, its own discussion once the premium
+- **Phase 20 — Pro Files** (one long sheet; 3D `.dxf` and STEP (`.step` / `.stp`)): its own SPEC, its own discussion once the premium
   reader (D-01) exists.
 - **Billing (M5):** Clerk Billing replaces the hand-set flag inside the one reader; the Your Brand lock line can then
   link to the upgrade.

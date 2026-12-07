@@ -14,7 +14,7 @@ Shaper started from a working prototype (built in Claude Design) that already pr
 
 **Milestone v1.5 (Phases 13–18, complete 2026-11-14)** got the app ready for a room of shapers and then built what the room asked for. Phase 13 made it safe, tidy and credible for the founder's showing on Saturday 2026-10-10: the security patch, the founder's open decisions, the order form's planer table, a contact page, a privacy page and a link preview. Phase 14 redrew every curve by the rule that follows real foam most closely and ran each tip down in a steady taper. Phase 15 turned "Your Boards" into the Board Rack. Phase 16 drew the board as a solid in a shaping room and exported it for a CNC program. Phase 17 added BOTTOM, where a shaper maps, measures and cuts bottom contours. Phase 18 put a GUIDE on every page. Between and after the phases, quick tasks added Rails v2, wings, the blank picker with a fourth maker and custom rocker, board files both ways, the AkuShaper / Shape3D `.brd` export, and in the last two days opening a `.brd` as a board and boards from 4'0" to 12'0". Going public with tiered subscriptions (the build guide's M5) is the next milestone.
 
-**Milestone v1.6 (Phases 19–20, opened 2026-12-07)** builds the first premium features, ahead of billing. Phase 19 puts a shaper's own brand on the two things that leave the app: their logo, name, phone and address on the printed order form (one layout for a wide logo, one for a tall or square one) and their logo on all four walls of the 3D shaping bay. Phase 20 adds the files a working shaper has asked for: the full-size template as one long sheet for a roll printer, and 3D files in `.dxf` and `.shp` for CAD programs. Both are premium: a free shaper's sheet and room do not change.
+**Milestone v1.6 (Phases 19–20, opened 2026-12-07)** builds the first premium features, ahead of billing. Phase 19 puts a shaper's own brand on the two things that leave the app: their logo, name, phone and address on the printed order form (one layout for a wide logo, one for a tall or square one) and their logo on all four walls of the 3D shaping bay. Phase 20 adds the files a working shaper has asked for: the full-size template as one long sheet for a roll printer, and 3D files in `.dxf` and STEP (`.step` / `.stp`) for CAD programs. Both are premium: a free shaper's sheet and room do not change.
 
 ## Milestones
 
@@ -74,7 +74,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 **Milestone v1.6 — Premium: Your Brand and Pro Files (open)**
 
 - [ ] **Phase 19: Your Brand on the Order Form and in the Shaping Bay** - A premium shaper uploads their logo and enters a company or shaper name, phone number and address once on their account; the order form carries them in one of two layouts (a wide logo above the lines, a tall or square logo beside them) and the logo hangs on all four walls of the 3D shaping bay; a free shaper's sheet and room stay as they are (opened 2026-12-07 on branch `premium-branding`)
-- [ ] **Phase 20: Pro Files — One Long Sheet and 3D CAD Files** - Premium file outputs: the full-size template as one long single sheet for a roll printer or print shop, and 3D files in `.dxf` and `.shp` for CAD programs
+- [ ] **Phase 20: Pro Files — One Long Sheet and 3D CAD Files** - Premium file outputs: the full-size template as one long single sheet for a roll printer or print shop, and 3D files in `.dxf` and STEP (`.step` / `.stp`) for CAD programs
 
 ## Phase Details
 
@@ -214,7 +214,7 @@ Plans:
 
 ### Phase 20: Pro Files — One Long Sheet and 3D CAD Files
 
-**Goal:** Premium file outputs beside the ones every shaper has: the full-size template as one long single sheet of paper (a roll printer's or a print shop's), and 3D files in `.dxf` and `.shp` that CAD programs open.
+**Goal:** Premium file outputs beside the ones every shaper has: the full-size template as one long single sheet of paper (a roll printer's or a print shop's), and 3D files in `.dxf` and STEP (`.step` / `.stp`) that CAD programs open.
 **Requirements**: `20-SPEC.md` (the founder's words, 2026-12-07)
 **Depends on:** Phase 19 (the premium mark)
 **Plans:** 0 plans

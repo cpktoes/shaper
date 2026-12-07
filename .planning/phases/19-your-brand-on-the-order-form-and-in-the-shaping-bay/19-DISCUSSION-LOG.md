@@ -144,6 +144,6 @@
 
 ## Deferred Ideas
 
-- Phase 20 (one long sheet; 3D .dxf / .shp) — its own SPEC and discussion.
+- Phase 20 (one long sheet; 3D .dxf / STEP) — its own SPEC and discussion.
 - Billing (M5) inside the one premium reader.
 - Vercel Blob / photo uploads — not needed for a resized logo in the database.

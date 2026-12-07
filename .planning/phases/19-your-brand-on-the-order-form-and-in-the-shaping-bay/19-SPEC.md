@@ -14,7 +14,7 @@
 > should display on all 4 walls of the 3D shaping bay.
 
 The rest of the same message — "additional file format outputs … a file that allows printing on a long single
-sheet of paper … 3D files in .dxf and .shp files for CAD programs" — is Phase 20's brief (`20-SPEC.md`).
+sheet of paper … 3D files in .dxf and .shp files for CAD programs [.shp was a slip: "i meant STEP file." — the founder, 2026-12-07]" — is Phase 20's brief (`20-SPEC.md`).
 
 ## Requirements
 
