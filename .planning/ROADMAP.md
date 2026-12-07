@@ -204,7 +204,7 @@ Opened 2026-12-07 on branch `premium-branding` at the founder's word: "Let's sta
 ### Phase 19: Your Brand on the Order Form and in the Shaping Bay
 
 **Goal:** A premium shaper's order form and shaping bay carry their own brand. They upload a logo and type a company or shaper name (optional), a phone number and an address once, on their account; the printed order form shows the logo with those lines under it when the logo is wide, or the logo at the left of the box with the lines to its right when it is tall or square; and the logo hangs on all four walls of the 3D shaping bay. A free shaper sees exactly today's sheet and room.
-**Requirements**: `19-SPEC.md` (the founder's words, 2026-12-07) and the to-do of 2026-09-06, folded in
+**Requirements**: R1–R5 (`19-SPEC.md`, the founder's words of 2026-12-07, locked in the discussion; the to-do of 2026-09-06 folded in; decisions D-01–D-25 in `19-CONTEXT.md`; the approved `19-UI-SPEC.md`)
 **Depends on:** Phase 18
 **Plans:** 0 plans
 

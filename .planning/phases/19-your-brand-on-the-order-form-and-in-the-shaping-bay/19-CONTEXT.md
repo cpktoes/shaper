@@ -113,6 +113,15 @@ layouts by the logo's shape; the logo on all four bay walls; premium only, free 
 - **D-18:** `/privacy` names the new stored data (a logo and business contact details, on the account, deleted with
   it) in one sentence, as the saved-board file work did.
 
+### Rulings from planning research (2026-12-07)
+- **D-19:** A phone photo picked as a logo is refused rather than stored soft — the size ladder stays 1024 → 768 → 512 pixels with the 500,000-character cap (UI-SPEC § 2), and a picture still over the cap at 512 gets the "too much detail" line. The founder declined a 384-pixel rung (research Open Question 1). — **Reversibility:** two-way (one constant).
+- **D-20:** The premium mark is Clerk public metadata `{"plan": "pro"}`, carried into the session token as a `metadata` claim and read on the server by one pure function (`isPremiumClaims` in `lib/premium.ts`); the founder adds the session-token claim once per Clerk instance and marks accounts by hand in the dashboard (research Pattern 1). Chosen over a `premium: true` flag so the later Clerk Billing switch changes that one function's body. — **Reversibility:** two-way (one function).
+- **D-21:** The privacy page's services table names the brand in Neon's row — "Your designs, your brand, account ID" — beside the new "Your brand." paragraph (D-18). — **Reversibility:** two-way (copy).
+- **D-22:** On a branded sheet the page mark's credit reads `Made with www.ShaperAssistant.com`; a free shaper's page mark is byte-for-byte today's (ruled on the UI-SPEC's starred call 1, 2026-12-07). — **Reversibility:** two-way (copy).
+- **D-23:** The brand is active only when the account is premium AND a logo is stored — typed lines with no logo print nothing, and the bay keeps the founder's logos until a logo arrives (UI-SPEC call 3, 2026-12-07). — **Reversibility:** two-way.
+- **D-24:** On the bay's side walls a logo is fitted inside today's 800.4 mm square, so a wide logo is smaller there than on the end walls, where it takes `bayEndLogo`'s width with its height capped at 800.4 mm (UI-SPEC call 4, 2026-12-07). — **Reversibility:** two-way (two pure fits).
+- **D-25:** A line too wide for the logo box shrinks the whole brand block to fit — one factor on every line's size and pitch, the name kept at 8:7 to the lines — down to a 5 pt floor for the lines; only past the floor is the overflow cut with "…" (the founder overruled cut-never-shrink, UI-SPEC call 11, 2026-12-07; the cut must never fire at a factor the block was fitted to — research Pitfall 1). — **Reversibility:** two-way (one pure rule).
+
 ### Claude's Discretion
 - The Clerk metadata key and value, and the reader's name and home (one file).
 - The resize bound and byte cap; the data-URL vs base64 storage detail; the upload's error wording when a file is

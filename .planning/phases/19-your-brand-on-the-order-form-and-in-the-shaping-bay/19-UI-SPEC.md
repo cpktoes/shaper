@@ -307,6 +307,7 @@ A free shaper's sheet prints **byte-for-byte today's** page mark: `www.ShaperAss
 |-------|------|
 | App Default Settings menu row's subtitle, gear menu and ☰ sheet (`components/settings-menu.tsx:93`) | `Units, theme, makers, fit, tips, brand` (188.3px in the row's 202px of text room; today's `Units, theme, blank makers, fit and tips` is 202.3) |
 | `/privacy`, a new paragraph in § 2 "What we collect" after **Your designs.** (`content/legal/privacy.md:16`) | `**Your brand.** If you add a logo and business contact details for your order forms — a company or shaper name, phone number, address, and email or website — we store them on your account, use them only on your own order forms and 3D bay, and delete them when you remove them or close your account.` |
+| `/privacy`, the services table's Neon row (`content/legal/privacy.md:42`) | `Your designs, your brand, account ID` (D-21, the founder 2026-12-07) |
 | Your data page, the delete confirmation's settings line (`components/account/your-data-copy.ts:110`) | `Your settings are deleted: units, fit and tip defaults, blank makers, starred blanks, your rack order and your brand.` |
 
 ---
@@ -528,8 +529,8 @@ descent of 7 pt regular 0.596.
 
 | Lines printed (name first) | 0 | 1 | 2 | 3 | 4 | 5 |
 |----------------------------|---|---|---|---|---|---|
-| Block height (mm) | — | 3.33 | 6.72 | 9.68 | 12.64 | **15.61** |
-| Logo on Top: room left for the logo's height (mm) | 26.24 | 21.32 | 17.94 | 14.97 | 12.01 | **9.05** |
+| Block height (mm) | — | 3.41 | 6.72 | 9.68 | 12.64 | **15.61** |
+| Logo on Top: room left for the logo's height (mm) | 26.24 | 21.24 | 17.94 | 14.97 | 12.01 | **9.05** |
 
 Without a name the block starts at 7 pt's ascent (2.392) instead, a little shorter.
 
@@ -542,7 +543,7 @@ Without a name the block starts at 7 pt's ascent (2.392) instead, a little short
 - The logo, the 1.588 mm gap and the lines form one block, **centred vertically** in the room; the logo is centred
   across it; the lines are **centred** under it (`align: "center"` at the room's middle, `sheet-page.ts:35`).
 - Measured, five lines: a square logo prints 9.05 × 9.05 mm; 2:1, 18.09 × 9.05; 4:1, 36.19 × 9.05; the founder's
-  wordmark proportions (8.63:1), 61.17 × 7.09. Two lines: square 17.94; 4:1, 61.17 × 15.29.
+  wordmark proportions (8.63:1), 61.17 × 7.08. Two lines: square 17.94; 4:1, 61.17 × 15.29.
 - Each line's room is the full 61.168 mm; the 40-character address line (49.41 mm) fits with 11.76 mm to spare.
 
 **Logo at Left** (`data-brand-layout="left"`):
@@ -822,8 +823,9 @@ None blocks the plan; each needs a code decision.
    handoff override) so `brand-logo`, `strip-brand-logo`, `page-mark-credit` and the bay's walls are provable; the free
    path is provable today and must stay byte-identical (`e2e/summary-logo.spec.ts:88-116`,
    `order-form-page-1.test.ts:147-149`, `:180`).
-8. **Three specs pin today's menu subtitle**: `e2e/app-settings.spec.ts`, `e2e/fit-defaults.spec.ts`,
-   `e2e/phone-sideways-top-bar.spec.ts` (with `components/settings-menu.tsx:93`).
+8. **Two specs pin today's menu subtitle**: `e2e/app-settings.spec.ts:36` and `e2e/fit-defaults.spec.ts:109` (with
+   `components/settings-menu.tsx:93`); `e2e/phone-sideways-top-bar.spec.ts:267` and `components/design/phone-menu.tsx:12`
+   only quote it in comments (corrected by the planning research, 2026-12-07).
 9. **Bundle weight:** the dialog mounts on every page (`app/layout.tsx:154`). The premium section's previews pull the
    page-1 builder, `sheet-font-metrics.json` (32 KB) and `sheet-fonts.css` into it; load that part on demand so free
    shapers and every page do not carry it.
@@ -835,6 +837,24 @@ None blocks the plan; each needs a code decision.
 12. **Real-device checks:** an iPhone's Photo Library pick arrives as a JPEG (HEIC transcoded) and the right way up; the
     picker opens from inside the dialog on iPhone Safari and the Home Screen app; a 1024-pixel logo prints crisp on the
     founder's printer.
+
+## Amended by the planning research (2026-12-07)
+
+Read with the sections above; where the two differ, this block wins (19-RESEARCH.md has the measurements).
+
+1. **§ 7, the shrink rule (D-25):** the cut must fire only when the raw factor is below the 5 ÷ 7 floor. A naive builder that shrinks and then always calls `fitWithEllipsis` cuts the very line it fitted (a 7 × 10⁻¹⁵ mm float overshoot, measured) — research Pitfall 1.
+2. **§ 2, the ladder (D-19):** stays 1024 → 768 → 512 with the 500,000-character cap; a phone photo still over at 512 is refused with the too-much-detail line. The rungs are not monotonic (a 900-px square logo encodes larger at 768 than at its own size), so every distinct rung is measured and the first under the cap wins; a rung whose pixel size equals the previous is skipped.
+3. **§ 2, SVG:** never `createImageBitmap` (throws in both engines); the aspect comes from `viewBox` (else `width`/`height`) and the picture is drawn through `<img>` at the rung's size, so a vector stays crisp; an SVG with neither gets the couldn't-be-opened line, never a 300 × 150 guess.
+4. **§ 2, the picker:** `accept="image/jpeg,image/png,image/svg+xml"` — JPEG first, so an iPhone's HEIC photo is transcoded to a JPEG rather than a PNG (cited WebKit behaviour; the real-device check stays).
+5. **§ 3, the write queue:** `createPreferenceWriteQueue` gains an optional `onGiveUp` so the logo's save-failed line can show; every other caller is unchanged.
+6. **§ 3, storage:** nine nullable columns on `user_preferences` (migration 0014): `brand_logo`, `brand_logo_width`, `brand_logo_height`, `brand_layout`, `brand_name`, `brand_phone`, `brand_address_1`, `brand_address_2`, `brand_contact` — the logo and its size written in one statement by `saveBrandLogo`, the rest as per-field patches by `saveBrandPreference` (both in `app/actions/brand.ts`). The brand reaches the client as a sixth root-layout handoff and provider (`BrandProvider`), with `activeBrand` = premium and a logo stored (D-23).
+7. **§ 8, § 9, the preview's weight:** the brand block lives in its own light module (`components/print-sheets/order-form-brand.ts`, built only on `sheet-text`, `sheet-page` and `order-form-layout`: about 39 KB minified) and the premium section loads through `next/dynamic`; pulling the page-1 builder into the always-mounted dialog would cost about 370 KB.
+8. **§ 2, Esc during the confirmation:** handled through Base UI's own `onOpenChange(open, details)` — `details.reason === "escape-key"` → `details.cancel()` — proven headless; an inner `stopPropagation` is not reliable under Next's document-level React root.
+9. **§ 9, the PDF:** the logo's data URL is the `image` item's `src` itself; jsPDF keeps the transparency (an SMask), stores the picture once across pages, and the on-screen SVG renderer needs no change. The test twin `sheet-images-from-disk.ts` gains a `data:` branch.
+10. **§ 12, the bay:** the initial brand is passed into `mountBoardScene` (no flash of the founder's logos) and a generation token guards each loader callback; a change of aspect rebuilds the logo planes rather than swapping only the material's map.
+11. **Open item 1 (D-20):** `isPremiumClaims(sessionClaims)` in `lib/premium.ts` reads `metadata.plan === "pro"`; the founder's dashboard steps are in research Pattern 1.
+12. **Open item 7:** the browser suite's premium seam is a dev-only `SHAPER_BRAND_STAND_IN` flag plus a `shaper-brand-stand-in` cookie read by the layout's resolver for a signed-out caller only (the practice rack's pattern), proven dead in a production build by an `e2e/prod` spec.
+13. **Open item 11 (D-21):** the Neon row of the privacy table reads "Your designs, your brand, account ID".
 
 ---
 
