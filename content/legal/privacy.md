@@ -15,6 +15,8 @@ Christopher Kontoes, operator of Shaper Assistant. Contact: chris@shaperassistan
 
 **Your designs.** The boards you design — dimensions, rocker, blank choices, names and notes — are stored so you can come back to them. **On a free account, your designs and your display name are public:** anyone using the Service can see them and make a copy. On a paid plan they are private unless you share them. Your email address is never shown publicly. Choose a display name you're comfortable having next to your designs.
 
+**Your brand.** If you add a logo and business contact details for your order forms — a company or shaper name, phone number, address, and email or website — we store them on your account, use them only on your own order forms and 3D bay, and delete them when you remove them or close your account.
+
 **Usage information.** Like most websites, our hosting provider records technical details when you visit: your IP address, browser type, pages viewed and timestamps. We use this to keep the Service running and to understand which features are used.
 
 **Payment information.** If you buy a paid plan, our payment provider collects your card details. We never see or store your full card number; we receive only confirmation that you paid and the last four digits.
@@ -39,7 +41,7 @@ We rely on a few services to run Shaper Assistant. Each one sees only what it ne
 | Service | What it does | What it sees |
 |---|---|---|
 | Clerk | Login and accounts | Email, name, login activity |
-| Neon | Database | Your designs, account ID |
+| Neon | Database | Your designs, your brand, account ID |
 | Vercel | Hosting | Technical visit data (IP address, browser) |
 | [PAYMENT PROVIDER] | Payments | Billing details for paid plans |
 | Zoho | Sends account email | Email address |
