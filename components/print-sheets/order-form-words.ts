@@ -81,6 +81,13 @@ export const PAGE_TITLES = {
 /** The site address printed (as a link) to the left of every page number. */
 export const PAGE_MARK_SITE = SITE_ADDRESS;
 
+/**
+ * The credit before the site address on a branded sheet (Phase 19, D-22): the page mark then reads
+ * `Made with www.ShaperAssistant.com · Page N of M`, so a shop's sheet does not read the address as the shop's own. A free
+ * shaper's sheet never prints it.
+ */
+export const PAGE_MARK_CREDIT = "Made with";
+
 /** `Page 2 of 3`. */
 export function pageOfText(page: number, of: number): string {
   return `Page ${page} of ${of}`;

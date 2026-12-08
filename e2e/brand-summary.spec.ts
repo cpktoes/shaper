@@ -1,7 +1,17 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { SALT_LINE_LINES } from "../lib/brand/brand-stand-in";
+import { KONTOES_LINES, SALT_LINE_LINES } from "../lib/brand/brand-stand-in";
 import { brandStandIn } from "./helpers/brand";
-import { clean, dismissChrome, instructionsPreference, partsOn, printedPdf, sheetPages } from "./helpers/sheet-pages";
+import {
+  clean,
+  dismissChrome,
+  instructionsPreference,
+  partsOn,
+  pdfLinks,
+  pdfPageCount,
+  printedPdf,
+  sheetPages,
+  SITE_LINK,
+} from "./helpers/sheet-pages";
 
 /**
  * A premium shaper's brand on SUMMARY's page 1 (Phase 19, R2, R5). The suite runs signed out, so a premium shaper is played
@@ -92,6 +102,49 @@ test.describe("a premium shaper's brand on SUMMARY's page 1", () => {
     const phone = await box(partsOn(first, "brand-phone"));
     expect(phone.x, "the lines stand right of the logo").toBeGreaterThan(l.x + l.width);
     await expect(partsOn(first, "logo")).toHaveCount(0);
+  });
+
+  test("page 2's strip carries the shaper's logo and every page's foot credits Shaper Assistant (D-12, D-13)", async ({ page }) => {
+    await brandStandIn(page, "wide");
+    await openSummary(page);
+    const second = sheetPages(page).nth(1);
+    await expect(partsOn(second, "strip-brand-logo")).toHaveCount(1);
+    expect(await partsOn(second, "strip-brand-logo").getAttribute("href")).toMatch(/^data:image\/png;base64,/);
+    await expect(partsOn(second, "strip-logo")).toHaveCount(0);
+    for (const index of [0, 1]) {
+      const sheet = sheetPages(page).nth(index);
+      await expect(partsOn(sheet, "page-mark-credit")).toHaveCount(1);
+      expect(clean(await partsOn(sheet, "page-mark-credit").textContent())).toBe("Made with");
+      await expect(partsOn(sheet, "page-mark-site")).toHaveCount(1);
+    }
+  });
+
+  test("a branded PDF still has one link on each page, all to the site", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "the computer's print frame is the one whose bytes are read here");
+    await brandStandIn(page, "wide");
+    await openSummary(page);
+    const pdf = await printedPdf(page);
+    expect(pdfPageCount(pdf)).toBe(2);
+    const addresses = pdfLinks(pdf);
+    expect(addresses).toHaveLength(2);
+    for (const address of addresses) expect(address.toLowerCase().replace(/\/$/, "")).toBe(SITE_LINK.toLowerCase());
+  });
+
+  test("a long address beside a square logo prints whole, the block drawn smaller, never cut (D-25)", async ({ page }) => {
+    await brandStandIn(page, "square-long");
+    const first = await openSummary(page);
+    expect(clean(await partsOn(first, "brand-address-1").textContent())).toBe(KONTOES_LINES.address1);
+    expect(clean(await partsOn(first, "brand-name").textContent())).toBe(KONTOES_LINES.name);
+    for (const part of ["brand-name", "brand-phone", "brand-address-1", "brand-address-2", "brand-contact"]) {
+      expect(await partsOn(first, part).textContent()).not.toContain("…");
+    }
+  });
+
+  test("a free visitor's strip keeps the wordmark and no page has the credit", async ({ page }) => {
+    await openSummary(page);
+    await expect(partsOn(sheetPages(page).nth(1), "strip-logo")).toHaveCount(1);
+    await expect(page.locator('[data-sheet-part="page-mark-credit"]')).toHaveCount(0);
+    await expect(page.locator('[data-sheet-part="strip-brand-logo"]')).toHaveCount(0);
   });
 
   for (const [name, choice] of [

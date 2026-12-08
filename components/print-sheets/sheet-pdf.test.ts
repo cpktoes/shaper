@@ -156,3 +156,36 @@ describe("renderSheetDoc: a premium shaper's logo on page 1 (Phase 19)", () => {
     expect(loaded).toEqual(images);
   });
 });
+
+describe("renderSheetDoc: the shaper's logo on every page with a strip, stored once (Phase 19, T-19-17)", () => {
+  const logo = brandFixtureLogo("wide");
+  const brand = { logo, layout: "top" as const, lines: SALT_LINE_LINES };
+  const input = {
+    boardName: "Every Page",
+    printRailInstructions: true,
+    bottomPicks: { nose: "Teardrop Nose Concave", center: "Early Double Concave", tail: "Spiral Vee", channels: 8 },
+  } as const;
+  const doc = buildOrderFormSheets(orderFormInput({ ...input, brand }));
+  const freeDoc = buildOrderFormSheets(orderFormInput(input));
+  const images = sheetImagesFromDisk(doc);
+  const text = Buffer.from(renderSheetDoc(doc, fonts, images).output("arraybuffer")).toString("latin1");
+  const freeText = Buffer.from(renderSheetDoc(freeDoc, fonts, sheetImagesFromDisk(freeDoc)).output("arraybuffer")).toString("latin1");
+  const drawsLogo = doc.pages.filter((page) => JSON.stringify(page.items).includes(logo.src)).length;
+
+  it("draws the logo on page 1, page 2 and every Bottom Contours sheet", () => {
+    expect(doc.pages.length).toBeGreaterThanOrEqual(4);
+    expect(drawsLogo).toBe(doc.pages.length - 1);
+  });
+
+  it("stores the picture and its see-through mask once, however many pages draw it", () => {
+    expect(Object.keys(images).filter((src) => src === logo.src)).toHaveLength(1);
+    expect(text.match(/\/SMask/g)).toHaveLength(1 + (freeText.match(/\/SMask/g)?.length ?? 0));
+    // The logo and its mask: two image objects more than the free sheet's, not two per page.
+    expect(text.match(/\/Subtype\s*\/Image/g)).toHaveLength(2 + (freeText.match(/\/Subtype\s*\/Image/g)?.length ?? 0));
+  });
+
+  it("still has exactly one link on each page", () => {
+    expect(text.match(/\/Type\s*\/Page\b(?!s)/g)).toHaveLength(doc.pages.length);
+    expect(text.match(/\/Subtype\s*\/Link/g)).toHaveLength(doc.pages.length);
+  });
+});

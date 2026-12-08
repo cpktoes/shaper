@@ -320,7 +320,7 @@ function sheet(input: OrderFormSheetInput, title: string, page: number, of: numb
     heightMm: L.paper.heightMm,
     sheet: { ...L.sheet },
     label: `${pageOfText(page, of)} — ${title}`,
-    items: [sheetBorderItem(), ...identificationStripItems(input, STRIP_LOOK), ...body, ...pageMarkItems(title, page, of, MARK_LOOK)],
+    items: [sheetBorderItem(), ...identificationStripItems(input, STRIP_LOOK), ...body, ...pageMarkItems(title, page, of, MARK_LOOK, input.brand !== null)],
   };
 }
 

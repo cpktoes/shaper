@@ -6,14 +6,23 @@
 import { describe, expect, it } from "vitest";
 import { WORDMARK_HEIGHT, WORDMARK_WIDTH } from "@/components/wordmark-path";
 import { BRAND_FIXTURE_LOGOS, brandFixtureLogo, type BrandFixtureLogoKey } from "@/lib/brand/__fixtures__/brand-fixture-logos";
-import { SALT_LINE_LINES } from "@/lib/brand/brand-stand-in";
+import { KONTOES_LINES, SALT_LINE_LINES } from "@/lib/brand/brand-stand-in";
 import { BRAND_LINE_KEYS, EMPTY_BRAND_LINES, type BrandLayout, type BrandLines, type SheetBrand } from "@/lib/brand-preference";
 import { orderFormInput } from "./__fixtures__/order-form-inputs";
-import { BRAND_LINE_PARTS, brandBlockItems, logoBoxRect } from "./order-form-brand";
+import {
+  BRAND_FLOOR_FACTOR,
+  BRAND_FLOOR_PT,
+  BRAND_LINE_PARTS,
+  BRAND_PLACEHOLDER_WORDS,
+  brandBlockItems,
+  fitBrandBlock,
+  logoBoxRect,
+  type BrandBlockInput,
+} from "./order-form-brand";
 import { ORDER_FORM_LAYOUT } from "./order-form-layout";
 import { buildPage1, page1Frame } from "./order-form-page-1";
 import { flattenItems, type SheetItem } from "./sheet-page";
-import { ascentMm, descentMm, pointsToMm, textWidthMm } from "./sheet-text";
+import { ascentMm, descentMm, missingGlyphs, pointsToMm, textWidthMm } from "./sheet-text";
 
 const P1 = ORDER_FORM_LAYOUT.page1;
 const B = P1.brand;
@@ -222,5 +231,212 @@ describe("page 1 with a brand", () => {
     const items = flattenItems(buildPage1(orderFormInput(), 1, 2).items);
     expect(items.some((item) => item.part === "logo")).toBe(true);
     expect(items.some((item) => item.part?.startsWith("brand-"))).toBe(false);
+  });
+});
+
+describe("fitBrandBlock — any line a shaper types fits the box (D-25)", () => {
+  type PathItem = Extract<SheetItem, { kind: "path" }>;
+  const sizeOf = (isName: boolean) => (isName ? B.namePt : B.linePt);
+
+  it("the floor is 5 pt for the lines, so the factor stops at 5 ÷ 7", () => {
+    expect(BRAND_FLOOR_PT).toBe(5);
+    expect(BRAND_FLOOR_FACTOR).toBe(BRAND_FLOOR_PT / B.linePt);
+  });
+
+  it("brandBlockItems is fitBrandBlock's items", () => {
+    for (const layout of ["top", "left"] as const) {
+      const brand = brandOf("square", layout, KONTOES_LINES);
+      expect(brandBlockItems(brand, box)).toEqual(fitBrandBlock(brand, box).items);
+    }
+  });
+
+  it("Pitfall 1: the Kontoes set beside a square logo shrinks to fit and prints the address whole, no …", () => {
+    const fit = fitBrandBlock(brandOf("square", "left", KONTOES_LINES), box);
+    const logo = logoOf(fit.items);
+    const lineRoom = room.w - logo.w - B.leftGapMm;
+    const widest = Math.max(
+      textWidthMm(KONTOES_LINES.name, B.namePt, 700),
+      ...(["phone", "address1", "address2", "contact"] as const).map((k) => textWidthMm(KONTOES_LINES[k], B.linePt, 400)),
+    );
+    expect(widest).toBe(textWidthMm(KONTOES_LINES.address1, B.linePt, 400));
+    expect(fit.factor).toBe(lineRoom / widest);
+    expect(fit.factor).toBeGreaterThanOrEqual(BRAND_FLOOR_FACTOR);
+    expect(fit.factor).toBeLessThan(1);
+    expect(fit.cut).toBe(false);
+    const texts = textsOf(fit.items);
+    for (const t of texts) expect(t.text).not.toContain("…");
+    expect(texts.find((t) => t.part === "brand-address-1")?.text).toBe(KONTOES_LINES.address1);
+    expect(texts.map((t) => t.text)).toEqual(Object.values(KONTOES_LINES));
+    // One factor for every line: the name stays 8:7 to the lines.
+    expect(texts.map((t) => t.sizePt)).toEqual([B.namePt * fit.factor, ...Array.from({ length: 4 }, () => B.linePt * fit.factor)]);
+    expectInsideRoom(fit.items);
+  });
+
+  it("the floor: a 60-W name and a 60-M contact stop at 5 ÷ 7 and end in …, each inside the room", () => {
+    const lines = { ...EMPTY_BRAND_LINES, name: "W".repeat(60), contact: "M".repeat(60) };
+    const fit = fitBrandBlock(brandOf("wide", "top", lines), box);
+    expect(fit.factor).toBe(BRAND_FLOOR_FACTOR);
+    expect(fit.cut).toBe(true);
+    const texts = textsOf(fit.items);
+    expect(texts.map((t) => t.part)).toEqual(["brand-name", "brand-contact"]);
+    for (const t of texts) {
+      expect(t.text.endsWith("…")).toBe(true);
+      expect(textWidthMm(t.text, t.sizePt, t.weight)).toBeLessThanOrEqual(room.w);
+    }
+    expect(texts[0].sizePt).toBe(B.namePt * BRAND_FLOOR_FACTOR);
+    expect(Math.abs(texts[1].sizePt - BRAND_FLOOR_PT)).toBeLessThan(EPS);
+    expectInsideRoom(fit.items);
+  });
+
+  it("the Salt Line set prints full size in both layouts with the wide logo", () => {
+    for (const layout of ["top", "left"] as const) {
+      const fit = fitBrandBlock(brandOf("wide", layout), box);
+      expect(fit.factor).toBe(1);
+      expect(fit.cut).toBe(false);
+      expect(fit.missing).toEqual([]);
+      expect(textsOf(fit.items).map((t) => t.sizePt)).toEqual([B.namePt, B.linePt, B.linePt, B.linePt, B.linePt]);
+    }
+  });
+
+  it("Logo on Top: a block drawn smaller gives a height-bound logo the room it frees", () => {
+    const long = { ...EMPTY_BRAND_LINES, name: "W".repeat(60), contact: "M".repeat(60) };
+    const short = { ...EMPTY_BRAND_LINES, name: "W", contact: "M" };
+    let compared = 0;
+    for (const key of Object.keys(BRAND_FIXTURE_LOGOS) as BrandFixtureLogoKey[]) {
+      const aspect = BRAND_FIXTURE_LOGOS[key].width / BRAND_FIXTURE_LOGOS[key].height;
+      const shortLogo = logoOf(fitBrandBlock(brandOf(key, "top", short), box).items);
+      const longFit = fitBrandBlock(brandOf(key, "top", long), box);
+      const longLogo = logoOf(longFit.items);
+      expectInsideRoom(longFit.items);
+      if (shortLogo.h * aspect < room.w - EPS) {
+        expect(longLogo.h).toBeGreaterThan(shortLogo.h);
+        compared += 1;
+      }
+    }
+    expect(compared).toBeGreaterThan(0);
+  });
+
+  it("characters Inter lacks are left off, named once each in typed order, and the gap closes up", () => {
+    const lines = { ...SALT_LINE_LINES, name: "Salt Line ☎ Surfboards 📞", phone: "東京 555" };
+    for (const layout of ["top", "left"] as const) {
+      const fit = fitBrandBlock(brandOf("square", layout, lines), box);
+      expect(fit.missing).toEqual(["☎", "📞", "東", "京"]);
+      const texts = textsOf(fit.items);
+      expect(texts.find((t) => t.part === "brand-name")?.text).toBe("Salt Line Surfboards");
+      expect(texts.find((t) => t.part === "brand-phone")?.text).toBe("555");
+      for (const t of texts) expect(missingGlyphs(t.text, t.weight)).toEqual([]);
+    }
+  });
+
+  it("a line of only characters Inter lacks closes up like an empty line", () => {
+    const stripped = fitBrandBlock(brandOf("square", "left", { ...SALT_LINE_LINES, phone: "☎ 📞" }), box);
+    const empty = fitBrandBlock(brandOf("square", "left", { ...SALT_LINE_LINES, phone: "" }), box);
+    expect(stripped.items).toEqual(empty.items);
+    expect(stripped.missing).toEqual(["☎", "📞"]);
+  });
+
+  it("block heights for one to five lines, name first, are ascent + pitches + descent at full size", () => {
+    const order = ["name", "phone", "address1", "address2", "contact"] as const;
+    for (let n = 1; n <= 5; n += 1) {
+      const lines = { ...EMPTY_BRAND_LINES };
+      for (const key of order.slice(0, n)) lines[key] = SALT_LINE_LINES[key];
+      const sizes = order.slice(0, n).map((key) => ({ sizePt: sizeOf(key === "name"), weight: key === "name" ? (700 as const) : (400 as const) }));
+      let expected = ascentMm(sizes[0].sizePt, sizes[0].weight) + descentMm(sizes[n - 1].sizePt, sizes[n - 1].weight);
+      for (let i = 0; i < n - 1; i += 1) expected += pointsToMm(sizes[i].sizePt * B.leading);
+      const fit = fitBrandBlock(brandOf("square", "left", lines), box);
+      expect(fit.factor).toBe(1);
+      const texts = textsOf(fit.items);
+      expect(texts).toHaveLength(n);
+      const measured =
+        texts[n - 1].y + descentMm(texts[n - 1].sizePt, texts[n - 1].weight) - (texts[0].y - ascentMm(texts[0].sizePt, texts[0].weight));
+      expect(Math.abs(measured - expected)).toBeLessThan(EPS);
+    }
+  });
+
+  it("a block with no name starts at a 7 pt line's ascent", () => {
+    const lines = { ...SALT_LINE_LINES, name: "" };
+    const four = FIVE.slice(1);
+    const texts = textsOf(fitBrandBlock(brandOf("square", "left", lines), box).items);
+    expect(texts[0].part).toBe("brand-phone");
+    const blockTop = room.y + (room.h - blockHeight(four)) / 2;
+    expect(Math.abs(texts[0].y - (blockTop + ascentMm(B.linePt, 400)))).toBeLessThan(EPS);
+  });
+
+  it("a 1:2 logo at left stands the room's full height, the lines beside its actual edge; on top it is height-bound", () => {
+    const { width, height } = BRAND_FIXTURE_LOGOS.tall;
+    expect(width / height).toBe(1 / 2);
+    const left = fitBrandBlock(brandOf("tall", "left"), box);
+    const logo = logoOf(left.items);
+    expect(Math.abs(logo.h - room.h)).toBeLessThan(EPS);
+    expect(Math.abs(logo.w - logo.h / 2)).toBeLessThan(EPS);
+    for (const t of textsOf(left.items)) expect(Math.abs(t.x - (logo.x + logo.w + B.leftGapMm))).toBeLessThan(EPS);
+    const top = logoOf(fitBrandBlock(brandOf("tall", "top"), box).items);
+    expect(Math.abs(top.h - (room.h - B.topGapMm - blockHeight(FIVE)))).toBeLessThan(EPS);
+    expect(top.w).toBeLessThan(room.w);
+  });
+
+  it("a very wide logo on top with five lines is width-bound at the room's full width", () => {
+    const brand: BrandBlockInput = {
+      logo: { src: "data:image/png;base64,AAAA", width: WORDMARK_WIDTH, height: WORDMARK_HEIGHT },
+      layout: "top",
+      lines: SALT_LINE_LINES,
+    };
+    const logo = logoOf(fitBrandBlock(brand, box).items);
+    expect(Math.abs(logo.w - room.w)).toBeLessThan(EPS);
+    expect(Math.abs(logo.h - logo.w / (WORDMARK_WIDTH / WORDMARK_HEIGHT))).toBeLessThan(EPS);
+    expect(logo.h).toBeLessThan(room.h - B.topGapMm - blockHeight(FIVE));
+  });
+
+  describe("before a logo: the preview's placeholder", () => {
+    const pathBox = (item: PathItem) => {
+      const pts = item.d.filter((c): c is { op: "M" | "L"; x: number; y: number } => c.op === "M" || c.op === "L");
+      const xs = pts.map((p) => p.x);
+      const ys = pts.map((p) => p.y);
+      return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+    };
+
+    for (const [layout, aspect] of [
+      ["top", 4],
+      ["left", 1],
+    ] as const) {
+      it(`${layout}: a dashed ${aspect}:1 box in placeholder grey with "Your logo" centred in it`, () => {
+        const input: BrandBlockInput = { logo: null, layout, lines: SALT_LINE_LINES };
+        const fit = fitBrandBlock(input, box, { placeholder: true });
+        const frames = fit.items.filter((item): item is PathItem => item.kind === "path" && item.part === "brand-placeholder");
+        expect(frames).toHaveLength(1);
+        const frame = frames[0];
+        expect(frame.stroke).toBe(ORDER_FORM_LAYOUT.palette.placeholder);
+        expect(frame.strokeMm).toBe(P1.box.borderMm);
+        expect(frame.dash?.length ?? 0).toBeGreaterThan(0);
+        expect(frame.fill).toBeUndefined();
+        const rect = pathBox(frame);
+        expect(Math.abs(rect.w / rect.h - aspect)).toBeLessThan(EPS);
+        // Exactly where a logo of that proportion would sit.
+        const stand = fitBrandBlock({ ...input, logo: { src: "data:image/png;base64,AAAA", width: aspect, height: 1 } }, box);
+        const standLogo = logoOf(stand.items);
+        for (const side of ["x", "y", "w", "h"] as const) expect(Math.abs(rect[side] - standLogo[side])).toBeLessThan(EPS);
+        const labels = textsOf(fit.items).filter((t) => t.part === "brand-placeholder-label");
+        expect(labels).toHaveLength(1);
+        const label = labels[0];
+        expect(BRAND_PLACEHOLDER_WORDS).toBe("Your logo");
+        expect(label.text).toBe(BRAND_PLACEHOLDER_WORDS);
+        expect([label.sizePt, label.weight, label.color, label.align]).toEqual([B.linePt, 400, ORDER_FORM_LAYOUT.palette.placeholder, "center"]);
+        expect(Math.abs(label.x - (rect.x + rect.w / 2))).toBeLessThan(EPS);
+        const inkTop = label.y - ascentMm(label.sizePt, 400);
+        const inkBottom = label.y + descentMm(label.sizePt, 400);
+        expect(Math.abs(inkTop - rect.y - (rect.y + rect.h - inkBottom))).toBeLessThan(EPS);
+        // The lines are the same as beside a logo of that shape.
+        expect(textsOf(fit.items).filter((t) => t.part !== "brand-placeholder-label")).toEqual(textsOf(stand.items));
+      });
+    }
+
+    it("without the flag neither part exists", () => {
+      for (const layout of ["top", "left"] as const) {
+        const fit = fitBrandBlock({ logo: null, layout, lines: SALT_LINE_LINES }, box);
+        expect(fit.items.some((item) => item.part === "brand-placeholder" || item.part === "brand-placeholder-label")).toBe(false);
+        expect(fit.items.some((item) => item.part === "brand-logo")).toBe(false);
+        expect(textsOf(fit.items)).toHaveLength(5);
+      }
+    });
   });
 });
