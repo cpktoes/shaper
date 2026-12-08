@@ -87,6 +87,7 @@ import {
 } from "@/lib/geometry/shaping-bay";
 import { BOARD_TO_ROOM, quatMultiply, REST_TURN, ROOM_CAMERA, type Quat } from "@/lib/geometry/view-3d";
 import { WORDMARK_HEIGHT, WORDMARK_WIDTH } from "@/components/wordmark-path";
+import { logoLoadFailure } from "./bay-logo-fallback";
 
 /** The theme's colours the scene paints with, read from the page's tokens (any CSS colour three can parse). */
 export interface SceneColours {
@@ -578,8 +579,10 @@ interface DrawnBay {
   /**
    * Takes down whatever logos hang and hangs the shaper's (Phase 19), or the founder's two for `null`: new planes at the
    * new sizes, never a picture swapped onto the old ones. `onLogos` fires once both pictures of this hanging have come.
+   * A shaper's picture that fails to load hangs the founder's two instead (code review IN-06), and `onFellBack` is told
+   * first so the host stops saying the shaper's logo is up.
    */
-  setBrandLogo(brand: BayBrandLogo | null, onLogos: () => void): void;
+  setBrandLogo(brand: BayBrandLogo | null, onLogos: () => void, onFellBack: () => void): void;
   dispose(): void;
 }
 
@@ -684,7 +687,7 @@ function buildBay(treatment: BayTreatment, sharpestAtAnAngle: number): DrawnBay 
     for (const d of hung.owned) d.dispose();
     hung = { meshes: [], owned: [] };
   };
-  const hangLogos = (brand: BayBrandLogo | null, onLogos: () => void) => {
+  const hangLogos = (brand: BayBrandLogo | null, onLogos: () => void, onFellBack: () => void) => {
     takeDown();
     generation += 1;
     const mine = generation;
@@ -714,6 +717,19 @@ function buildBay(treatment: BayTreatment, sharpestAtAnAngle: number): DrawnBay 
         material.map = texture;
         material.visible = true;
         material.needsUpdate = true;
+        logosToCome -= 1;
+        if (logosToCome === 0) onLogos();
+      }, undefined, () => {
+        // A picture that will not decode must never leave bare walls (code review IN-06): the shaper's falls back to the
+        // founder's two through this same guard (the first failure bumps the generation, so the second is ignored), and
+        // a founder's own counts as settled, so the bay still reports its logos ready.
+        const outcome = logoLoadFailure({ gone, current: mine === generation, shapers: brand !== null });
+        if (outcome === "ignore") return;
+        if (outcome === "founders") {
+          onFellBack();
+          hangLogos(null, onLogos, onFellBack);
+          return;
+        }
         logosToCome -= 1;
         if (logosToCome === 0) onLogos();
       });
@@ -776,9 +792,9 @@ function buildBay(treatment: BayTreatment, sharpestAtAnAngle: number): DrawnBay 
       (wall.uniforms.albedo.value as Color).set(wallColour);
       ceiling.color.set(ceilingColour);
     },
-    setBrandLogo(brand, onLogos) {
+    setBrandLogo(brand, onLogos, onFellBack) {
       if (gone) return;
-      hangLogos(brand, onLogos);
+      hangLogos(brand, onLogos, onFellBack);
     },
     dispose() {
       gone = true;
@@ -831,7 +847,8 @@ export function mountBoardScene(
    * Hangs the shaper's logo, or the founder's two (Phase 19). The host says whose is up (`data-bay-logo-source`) and, for
    * the shaper's, which of their two logos (`data-bay-brand-logo`: `paper` or `wall`, D-26; absent while the founder's
    * hang) from the start of each hanging, and `data-bay-logos` turns `ready` again once both of its pictures have come.
-   * A logo with no usable shape hangs the founder's two.
+   * A logo with no usable shape hangs the founder's two, and so does one whose picture fails to load (code review IN-06:
+   * the host then says `founder` and drops `data-bay-brand-logo`, and `data-bay-logos` still turns `ready`).
    */
   const hangLogos = (brand: BayBrandLogo | null) => {
     const usable = brand && Number.isFinite(brand.aspect) && brand.aspect > 0 ? brand : null;
@@ -839,10 +856,17 @@ export function mountBoardScene(
     if (usable) host.dataset.bayBrandLogo = usable.kind;
     else delete host.dataset.bayBrandLogo;
     delete host.dataset.bayLogos;
-    bay.setBrandLogo(usable, () => {
-      host.dataset.bayLogos = "ready";
-      schedule();
-    });
+    bay.setBrandLogo(
+      usable,
+      () => {
+        host.dataset.bayLogos = "ready";
+        schedule();
+      },
+      () => {
+        host.dataset.bayLogoSource = "founder";
+        delete host.dataset.bayBrandLogo;
+      },
+    );
   };
   // The first logos hung are the ones the screen opened with, so a shaper's bay never shows the founder's first.
   hangLogos(options?.brandLogo ?? null);
