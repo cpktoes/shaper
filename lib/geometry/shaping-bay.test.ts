@@ -826,16 +826,16 @@ describe("the shaper's own logo on the walls (Phase 19, D-14, D-24)", () => {
   const threshold = bayEndLogo(1).widthMm / baySideLogo().sizeMm;
   const keptTopMm = BAY.heightMm * (1 - BAY.endLogoDropShare);
   const aspects: [string, number][] = [
-    ["8:1", 8],
-    ["4:1", 4],
-    ["the threshold", threshold],
-    ["2:1", 2],
-    ["1:1", 1],
-    ["1:2", 0.5],
+    ["an 8:1 logo", 8],
+    ["a 4:1 logo", 4],
+    ["a logo exactly at the threshold", threshold],
+    ["a 2:1 logo", 2],
+    ["a 1:1 logo", 1],
+    ["a 1:2 logo", 0.5],
   ];
 
   for (const [name, aspect] of aspects) {
-    it(`a ${name} logo on a side wall: inside the circle's square, at its own shape, where the circle is`, () => {
+    it(`${name} on a side wall: inside the circle's square, at its own shape, where the circle is`, () => {
       const fit = bayBrandSideLogo(aspect);
       const side = baySideLogo();
       expect(fit.widthMm / fit.heightMm).toBeCloseTo(aspect, 9);
@@ -843,7 +843,7 @@ describe("the shaper's own logo on the walls (Phase 19, D-14, D-24)", () => {
       expect(fit.centreYMm).toBeCloseTo(side.centreYMm, 9);
     });
 
-    it(`a ${name} logo on an end wall: the line logo's width or the side square's height, its top kept`, () => {
+    it(`${name} on an end wall: the line logo's width or the side square's height, its top kept`, () => {
       const fit = bayBrandEndLogo(aspect);
       const line = bayEndLogo(aspect);
       expect(fit.widthMm / fit.heightMm).toBeCloseTo(aspect, 9);
