@@ -25,7 +25,12 @@ const YourBrandSection = dynamic(() => import("./your-brand-section").then((mod)
   loading: () => null,
 });
 
-export function YourBrand() {
+export function YourBrand({
+  onConfirmingChange,
+}: {
+  /** Passed to the premium section: told when Remove Logo…'s in-place question opens and closes (UI-SPEC Amended 8). */
+  onConfirmingChange?: (close: (() => void) | null) => void;
+} = {}) {
   const { handoff } = useBrand();
   const premium = handoff.kind === "premium";
 
@@ -46,7 +51,7 @@ export function YourBrand() {
           {line}
         </p>
       </div>
-      {premium && <YourBrandSection />}
+      {premium && <YourBrandSection onConfirmingChange={onConfirmingChange} />}
     </section>
   );
 }

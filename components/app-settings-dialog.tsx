@@ -34,6 +34,7 @@
 
 import { useId, useRef } from "react";
 import { CheckIcon } from "lucide-react";
+import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import type { AppSettingsPlace } from "@/components/app-settings-provider";
 import { useBlankMakers } from "@/components/blank-makers-provider";
 import { useFitDefaults } from "@/components/fit-defaults-provider";
@@ -147,6 +148,8 @@ export function AppSettingsDialog({
   const { system, setSystem } = useUnits();
   const { hidden, setMakerShown } = useBlankMakers();
   const popupRef = useRef<HTMLDivElement>(null);
+  // Set while YOUR BRAND's Remove Logo… question shows: the function that closes the question.
+  const brandConfirmClose = useRef<(() => void) | null>(null);
   const fitHeadingRef = useRef<HTMLHeadingElement>(null);
   const fitHeadingId = useId();
   const makersHintId = useId();
@@ -187,8 +190,20 @@ export function AppSettingsDialog({
     return coarse ? popup : true;
   }
 
+  // Esc while YOUR BRAND's Remove Logo… question shows closes the question and keeps the settings open (UI-SPEC
+  // Amended 8, research Pattern 7). Base UI asks `onOpenChange` before it closes and stops when told to cancel; an inner
+  // key handler can't be relied on, because Base UI also listens for Escape on the document. Every other close is today's.
+  function handleOpenChange(next: boolean, details: DialogPrimitive.Root.ChangeEventDetails) {
+    if (!next && details.reason === "escape-key" && brandConfirmClose.current) {
+      details.cancel();
+      brandConfirmClose.current();
+      return;
+    }
+    onOpenChange(next);
+  }
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         ref={popupRef}
         initialFocus={initialFocus}
@@ -353,7 +368,11 @@ export function AppSettingsDialog({
         {/* YOUR BRAND (Phase 19, D-16): the dialog's last section, behind a second hairline. */}
         <div aria-hidden className="border-t border-surf-line-faint" />
 
-        <YourBrand />
+        <YourBrand
+          onConfirmingChange={(close) => {
+            brandConfirmClose.current = close;
+          }}
+        />
 
         <DialogFooter className="flex-row items-center justify-between border-surf-line-faint bg-surf-panel sm:justify-between">
           <button
