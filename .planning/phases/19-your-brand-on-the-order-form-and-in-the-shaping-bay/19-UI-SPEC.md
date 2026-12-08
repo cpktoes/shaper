@@ -869,6 +869,94 @@ Text only; each is already written into the plan named.
 20. **E16, the privacy page's date (19-02, 19-08):** the effective date stays "October 10, 2026" when the paragraph is written; 19-08's last checkpoint asks the founder whether it should move.
 21. **§ 6 figures, corrected by research § K:** one line reads 3.41 mm of block and leaves 21.24 mm for the logo (not 3.33 / 21.32); the 8.63:1 wordmark at one line fits 61.17 × 7.08 mm (not 7.09). The table in § 6 already carries the corrected figures.
 
+### Added at 19-07's look (2026-12-08, plan 19-09)
+
+The founder approved 19-07's logo controls as built and asked for two more things, ruled as D-26 (a second, optional
+logo for the walls) and D-27 (a note under the five lines). This block is the contract for both and wins over § 2, § 12,
+§ 13 and the Copywriting Contract where they differ. Every string below is shown character for character: Title Case
+buttons, the `…` character (U+2026), straight apostrophes, American spelling. Widths are measured with the app's own text
+metrics (`textWidthMm`, 13.33 px per 10 pt) at the type sizes 19-07 shipped.
+
+22. **§ 2, the logo block becomes two rows (D-26).** Under the `Logo` label: the **Paper row**, then the **Wall row**,
+    each `flex flex-wrap items-start gap-3` holding (a) a column with the 64-px swatch and its caption under it — `Paper`
+    or `Wall`, shown in every state, the dashed `No logo` box included; (b) the row's buttons, or its question when open;
+    (c) the row's hidden picker; (d) the row's own status line across the row's full width (`basis-full`, empty when there
+    is nothing to say). The Paper row is 19-07's in every behaviour: its swatch shows the paper logo on white, or `No logo`.
+    The Wall row is at most 64 + 12 + 158.5 = 234.5 px wide (with `Replace Wall Logo…`), inside a 360 phone's 296 px.
+23. **The Wall swatch (D-26).** On the wall colour (`bg-(--surf-3d-room-wall)`): the wall logo when one is stored (its
+    `alt` is `Your wall logo`); otherwise the paper logo, as 19-06 drew it (`alt=""`, `aria-hidden`); otherwise the dashed
+    `No logo` box. A wall logo that fails to show falls back the same way (the backstop of E03, for the wall).
+24. **The Wall row's buttons.** `Upload Wall Logo…` while no wall logo is stored — even while the swatch shows the paper
+    logo — and `Replace Wall Logo…` once one is; the same outline button, opening the picker inside the tap. `Remove Wall
+    Logo…` (a wall logo stored only), the same warning-ink text button as `Remove Logo…`. The same picker (`accept`
+    JPEG first, no `capture`), the same resize ladder and cap (D-19), the same four refusals (D-07). A wall logo applies
+    at once to the swatch and the bay and saves behind (D-16).
+25. **Remove Wall Logo…'s question (in place, like 19-07's).** Question `Remove your wall logo?`. Line, chosen by what the
+    walls go back to: with a paper logo stored, `The 3D bay's walls go back to your paper logo. Your order forms don't
+    change.`; with none, `The 3D bay's walls go back to Shaper Assistant's own logo. Your order forms don't change.`
+    Buttons `Keep Wall Logo` (outline, first, focused when the question opens) · `Remove Wall Logo` (the accent fill).
+    Keep returns focus to `Remove Wall Logo…`; Remove clears the wall logo — the swatch shows the paper logo or `No logo` —
+    and moves focus to `Upload Wall Logo…`. Esc closes the question and keeps the settings open (Amended 8). One question
+    at a time: opening one row's question closes the other's. The two buttons measure 126.7 + 8 + 146.5 = 281.2 px, so in
+    their `flex flex-wrap gap-2` row they sit on two lines on a phone and beside the swatch on a computer where the
+    question's column allows, never overflowing (E04's rule).
+26. **Remove Logo…'s line while a wall logo is stored.** `Your order forms go back to Shaper Assistant's own logo. Your
+    wall logo stays in the 3D bay, and your lines are kept.` With no wall logo, 19-07's line is unchanged.
+27. **The bay (D-26 with D-14, D-15, D-23, D-24).** For a premium shaper the walls hang the **wall logo** whenever one is
+    stored — on all four walls in both rooms, and alone on the back wall with the room hidden (§ 13) — else the **paper
+    logo** exactly as 19-05 built it, else the **founder's logos** (D-23). A free, signed-out or lapsed shaper's bay is
+    today's whatever is stored (R5). The fits in § 12 do not change (D-24): a wall logo is fitted by its own shape, as a
+    paper logo is. **Only a wall logo stored, no paper logo:** the walls hang the wall logo and the order form prints
+    today's free page 1 — the paper brand draws only with a paper logo (D-23 as built) — shown in the pictures
+    `19-09-bay-wall-only-desktop.png` and `19-09-summary-wall-only-desktop.png`.
+28. **The preview's no-logo note while only a wall logo is stored.** `Upload a logo to put your brand on the order form.`
+    (the bay already carries the wall logo). Otherwise the note is unchanged.
+29. **The note under the five lines (D-27).** `All five lines are optional. Lines that fit the box print at full size;
+    with Logo on Top, fewer lines leave more room for the logo.` — 12 px in muted ink (`text-xs text-surf-ink-muted`),
+    the last item of the five fields' column: under `Email or Website`, above `Layout`. Every premium shaper sees it, in
+    every logo state; the locked and unreadable sections never show it. 131 characters, 697.9 px at 12 px: two lines in
+    the computer's 352 px, three in a 360 phone's 296 px.
+30. **Unchanged by the wall logo:** the hint under `YOUR BRAND`, the two layout tiles, the preview (the paper logo), the
+    printed order form, the strip and page mark, and the privacy paragraph (E16: "If you add a logo …" stays true of each
+    logo, and both are used only on the shaper's own order forms and 3D bay).
+31. **Test hooks.** `data-brand-logo-row="paper" | "wall"`; the Paper row keeps `data-brand-logo-box` (`empty` | `stored`,
+    now on the Paper box alone), `data-brand-logo-input`, `data-brand-logo-status` and `data-brand-remove-confirm`; the
+    Wall row has `data-brand-wall-logo-box` (`empty` | `paper` | `stored`), `data-brand-wall-logo-input`,
+    `data-brand-wall-logo-status` and `data-brand-wall-remove-confirm`; the note `data-brand-lines-note`; the 3D host
+    `data-bay-brand-logo="paper" | "wall"` beside `data-bay-logo-source="brand"`, absent while the founder's logos hang.
+    None is styling.
+32. **The stand-in.** Two more dev-only choices: `wide-white-wall` (the wide paper logo and a white 1024 × 512 wall logo
+    with a see-through bar, `lib/brand/__fixtures__/logo-wall-white.png`) and `wall-only` (that wall logo, no paper logo).
+    Dead in a production build like the rest (`e2e/prod/brand-stand-in.spec.ts`).
+
+33. **The Wall row's hint line (D-28, the founder at the plan's approval, 2026-12-08).** `A simple white logo on a see-through background looks best on the walls.` — 12 px in muted ink (`text-xs text-surf-ink-muted`), the last item of the Wall row (`basis-full`, under its buttons and its status line), `data-brand-wall-note`. Every premium shaper sees it in every wall-logo state — empty, paper shown, or a wall logo stored; the locked and unreadable sections never show it. 72 characters, one line on a computer, two on a 360 phone. The Paper row has no such line.
+
+**Copywriting Contract rows added by this block** (the section, top to bottom, premium):
+
+| Place | Copy |
+|-------|------|
+| Wall swatch `alt` (a wall logo stored) | `Your wall logo` |
+| Wall row's upload button | `Upload Wall Logo…` / `Replace Wall Logo…` |
+| Wall row's remove trigger (a wall logo stored) | `Remove Wall Logo…` |
+| Wall confirmation, question | `Remove your wall logo?` |
+| Wall confirmation, line (a paper logo stored) | `The 3D bay's walls go back to your paper logo. Your order forms don't change.` |
+| Wall confirmation, line (no paper logo) | `The 3D bay's walls go back to Shaper Assistant's own logo. Your order forms don't change.` |
+| Wall confirmation, buttons | `Keep Wall Logo` (outline, first, takes focus) · `Remove Wall Logo` (accent fill) |
+| Paper confirmation, line (a wall logo stored) | `Your order forms go back to Shaper Assistant's own logo. Your wall logo stays in the 3D bay, and your lines are kept.` |
+| Wall row's hint line (D-28) | `A simple white logo on a see-through background looks best on the walls.` |
+| Note under the five lines (D-27) | `All five lines are optional. Lines that fit the box print at full size; with Logo on Top, fewer lines leave more room for the logo.` |
+| Note under the preview, only with no paper logo and a wall logo stored | `Upload a logo to put your brand on the order form.` |
+
+**The Wall row's status line** (its own `role="status" aria-live="polite"` line, the same place and ink rules as § "The
+logo's status line"):
+
+| When | Copy | Ink |
+|------|------|-----|
+| A picked file is being read and resized | `Getting your wall logo ready…` | muted |
+| Not a PNG, JPG or SVG; over 20 MB; couldn't be opened; too much detail at 512 pixels | the paper row's four lines, word for word (§ "The logo's status line") | warning |
+| Stored, but the picture's long side was under 512 pixels | `This logo is small, so it may look a little soft on the walls. A picture at least 1024 pixels across looks sharper.` | muted |
+| The account write failed after the retry ladder (also for a removal) | `Your wall logo couldn't be saved. Check your connection and try again.` | warning |
+
 ---
 
 ## UI Considerations

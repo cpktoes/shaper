@@ -62,10 +62,15 @@ created: 2026-12-07
 | 19-07-02 | 07 | 5 | R1, R3 | T-19-31, T-19-33, T-19-34 | an SVG only ever drawn through `<img>` to a PNG; metadata dropped by the re-encode; server re-validates | unit (source contract) + e2e | `npx vitest run components/brand/brand-source.test.ts && npm test && PW_PORT=3109 IS_WEBPACK_TEST=1 npx playwright test e2e/brand-settings.spec.ts e2e/app-settings.spec.ts` | ✅ | ⬜ pending |
 | 19-07-03 | 07 | 5 | R1, R3, R4 | T-19-35 | a failed save is said out loud; every refusal leaves the previous logo | e2e | `PW_PORT=3109 IS_WEBPACK_TEST=1 npx playwright test e2e/brand-upload.spec.ts e2e/brand-settings.spec.ts e2e/brand-bay.spec.ts e2e/brand-summary.spec.ts` | ❌ W0 (brand-upload) | ⬜ pending |
 | 19-07-04 | 07 | 5 | R1, R3 | — | N/A | manual (pictures) | the founder's look at `pictures/19-07-*` | — | ⬜ pending |
-| 19-08-01 | 08 | 6 | R1–R5 | T-19-37, T-19-38 | the stand-in dead in production; the marker proven locally | gate | `npm test`, `npx tsc --noEmit`, `npm run lint`, `npm run build`, `npm run test:e2e:prod`, the touched specs with `PW_PORT=3120`, `curl -s http://localhost:3121/privacy \| grep -c "Your brand."` | ✅ | ⬜ pending |
-| 19-08-02 | 08 | 6 | R1, R5 | T-19-36, T-19-39, T-19-40 | production migrated before the push; claims hold `plan` only | manual (founder) | the production column check reads `(15 of 15 columns)` | — | ⬜ pending |
-| 19-08-03 | 08 | 6 | R1–R5 | T-19-36, T-19-37 | no push without the migration and the founder's go | live marker | `curl -s https://www.shaperassistant.com/privacy \| grep -c "Your brand."` | — | ⬜ pending |
-| 19-08-04 | 08 | 6 | R1–R5 | — | N/A | manual (founder, live + real devices) | the seven checks in 19-08 Task 4 | — | ⬜ pending |
+| 19-09-01 | 09 | 6 | R3, R5 | T-19-48 | the walls hang a wall logo only for a premium shaper; the order form keeps the paper logo (D-26, D-23) | unit (TDD) + e2e (tracer) | `npx vitest run lib/brand-preference.test.ts lib/brand/brand-stand-in.test.ts components/brand/brand-preview.test.ts && PW_PORT=3109 IS_WEBPACK_TEST=1 npx playwright test e2e/brand-bay.spec.ts e2e/brand-summary.spec.ts` | ✅ | ⬜ pending |
+| 19-09-02 | 09 | 6 | R1 | T-19-42, T-19-44, T-19-45 | the wall column holds a bounded PNG or nothing; Export leaves it out; development migrated to 0015 and proven `(18 of 18 columns)` | unit (TDD) + DB check | `npx vitest run lib/brand-preference.test.ts lib/account/account-data.test.ts`, and the column check by 19-09's ruling 4 route | ✅ | ⬜ pending |
+| 19-09-03 | 09 | 6 | R1, R5 | T-19-43, T-19-47 | the wall save re-checks premium on the server; the two logos save apart; a failed wall save is said | unit (TDD) + source contract | `npx vitest run lib/brand/logo-saves.test.ts lib/db/ownership.test.ts && npm test` | ❌ W0 (logo-saves.test) | ⬜ pending |
+| 19-09-04 | 09 | 6 | R1, R3 | T-19-46, T-19-49 | an SVG wall logo is drawn to a PNG; every refusal keeps the previous logo; the D-27 note shows for premium only | e2e | `PW_PORT=3109 IS_WEBPACK_TEST=1 npx playwright test e2e/brand-wall-logo.spec.ts e2e/brand-settings.spec.ts e2e/brand-upload.spec.ts e2e/app-settings.spec.ts e2e/brand-bay.spec.ts e2e/brand-summary.spec.ts` | ❌ W0 (brand-wall-logo) | ⬜ pending |
+| 19-09-05 | 09 | 6 | R1, R3, R5 | — | N/A | manual (pictures) | the founder's look at `pictures/19-09-*` | — | ⬜ pending |
+| 19-08-01 | 08 | 7 | R1–R5 | T-19-37, T-19-38 | the stand-in dead in production; the marker proven locally | gate | `npm test`, `npx tsc --noEmit`, `npm run lint`, `npm run build`, `npm run test:e2e:prod`, the touched specs with `PW_PORT=3120`, `curl -s http://localhost:3121/privacy \| grep -c "Your brand."` | ✅ | ⬜ pending |
+| 19-08-02 | 08 | 7 | R1, R5 | T-19-36, T-19-39, T-19-40 | production migrated (0014 and 0015) before the push; claims hold `plan` only | manual (founder) | the production column check reads `(18 of 18 columns)` | — | ⬜ pending |
+| 19-08-03 | 08 | 7 | R1–R5 | T-19-36, T-19-37 | no push without the migration and the founder's go | live marker | `curl -s https://www.shaperassistant.com/privacy \| grep -c "Your brand."` | — | ⬜ pending |
+| 19-08-04 | 08 | 7 | R1–R5 | — | N/A | manual (founder, live + real devices) | the seven checks in 19-08 Task 4 | — | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -86,6 +91,7 @@ Wave 0 is folded into the plans that need it (each task writes its tests first);
 - [ ] the "shaper's own logo on the walls" describe in `lib/geometry/shaping-bay.test.ts` (19-05)
 - [ ] `components/brand/brand-preview.test.ts` (19-06)
 - [ ] `lib/brand/logo-size.test.ts` and `e2e/helpers/brand-pictures.ts` (19-07)
+- [ ] `lib/brand/logo-saves.test.ts`, the white wall logo `lib/brand/__fixtures__/logo-wall-white.png` (drawn by `scripts/make-brand-fixture-logos.ts`) and `e2e/brand-wall-logo.spec.ts` (19-09)
 
 ---
 
@@ -95,7 +101,7 @@ Wave 0 is folded into the plans that need it (each task writes its tests first);
 |----------|-------------|------------|-------------------|
 | The founder approves each plan's pictures before its merge (D-17) | R1–R5 | a shaper's eye on the look, by project rule | each plan's last task: the `pictures/19-0N-*` files and the plan's how-to-verify list |
 | Clerk session-token claim and `{"plan": "pro"}` on each Clerk instance (D-20) | R5 | only the founder has the Clerk dashboard | 19-08 Task 2, step 1 (research Pattern 1) |
-| `npm run db:migrate:prod` and the production column check `(15 of 15 columns)` before the push | R1 | production is the founder's terminal only (CLAUDE.md Database) | 19-08 Task 2, step 2 |
+| `npm run db:migrate:prod` (migrations 0014 and 0015) and the production column check `(18 of 18 columns)` before the push | R1 | production is the founder's terminal only (CLAUDE.md Database) | 19-08 Task 2, step 2 |
 | A real premium round trip through the database (upload, reload, still there) | R1 | the browser suite runs on fake Clerk keys, so every request is signed out | optional in 19-07 Task 4 on the Development instance; required live in 19-08 Task 4 |
 | An iPhone Photo Library pick arrives upright as a JPEG; the picker opens from the dialog in iPhone Safari and the Home Screen app | R1 | cannot be measured headless (WebKit's HEIC transcoding is device behaviour) | 19-08 Task 4, step 4 |
 | A 1024-pixel logo prints crisp on the founder's printer | R2 | paper | 19-08 Task 4, step 5 |
