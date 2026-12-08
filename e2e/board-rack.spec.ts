@@ -1,7 +1,13 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { RACK_COPY, rackHeadingLine } from "../components/setup/rack-config";
 import { drawnSpan } from "../lib/geometry/rack-art";
-import { HOVER_MULTI_ROW_HEIGHT, HOVER_ROW_BAND, HOVER_ROW_TOP_ROOM, HOVER_SLOT } from "../lib/geometry/rack-layout";
+import {
+  HOVER_MULTI_ROW_HEIGHT,
+  HOVER_ONE_ROW_HEIGHT,
+  HOVER_ROW_BAND,
+  HOVER_ROW_TOP_ROOM,
+  HOVER_SLOT,
+} from "../lib/geometry/rack-layout";
 import { BANNER_DISMISSAL_KEY } from "../lib/models/banner-dismissal";
 import { IN_PROGRESS_KEY } from "../lib/models/rack-order";
 import { rackBoardFigures, rackModelsFromRows } from "../lib/models/rack-models";
@@ -979,5 +985,187 @@ test.describe("the Board Rack on a computer — reduced motion", () => {
         (await Promise.all([board(3).id, board(4).id].map((key) => boardArt(page, key).getAttribute("data-turn")))).sort(),
       )
       .toEqual(["0", "90"]);
+  });
+});
+
+/**
+ * The Board Rack on a wide window (quick 261208-ktp, the founder, 2026-12-08): on a big monitor the rack
+ * alone takes the screen's width, up to 1,600 dots centred, so every board stands in one row at the
+ * taller height; the heading, the four preset cards, Open a board file and the footer keep their
+ * 960-dot centre column. On a window no wider than the old 1,024-dot column nothing moves.
+ */
+
+/** The widest the home page's content box (and so the rack, less its gutters) ever grows. */
+const WIDE_RACK_CAP = 1600;
+/** The home page's side gutter on a computer, each side. */
+const DESKTOP_GUTTER = 32;
+/** The old column the whole page sat in, gutters included. */
+const OLD_COLUMN = 1024;
+/** The old column's content width: the widest the heading and cards ever are on a computer. */
+const CARD_COLUMN = OLD_COLUMN - 2 * DESKTOP_GUTTER;
+/** One row's whole height on a rack of one row: its top room, its drawing and its band. */
+const ONE_ROW_BLOCK = HOVER_ROW_TOP_ROOM + HOVER_ONE_ROW_HEIGHT + HOVER_ROW_BAND;
+
+/** The home page's scroller width — the room the page's content box is centred in. */
+async function scrollerWidth(page: Page) {
+  return page
+    .locator("[data-setup-content]")
+    .evaluate((content) => (content.parentElement as HTMLElement).clientWidth);
+}
+
+/** The number of boards in each row, top row first. */
+async function rowCounts(page: Page) {
+  const byTop = new Map<number, number>();
+  for (const top of await boardTops(page)) byTop.set(top, (byTop.get(top) ?? 0) + 1);
+  return [...byTop.values()];
+}
+
+/** A thing's box on the page, or a failure naming what had none. */
+async function boxOf(locator: Locator, what: string) {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error(`no box for ${what}`);
+  return box;
+}
+
+const homeHeading = (page: Page) => page.getByRole("heading", { level: 1, name: "Shape a New Board" });
+
+/**
+ * A picture of the home page, only when LOOK_SHOTS names a folder. `lengthen` makes the window tall
+ * enough to hold the whole page in one picture, then puts the window back: only for computer windows
+ * taller than 500 dots, where nothing in the layout reads the window's height.
+ */
+async function homePicture(page: Page, name: string, lengthen: boolean) {
+  const folder = process.env.LOOK_SHOTS;
+  if (!folder) return;
+  const nominal = page.viewportSize();
+  const twoFrames = () =>
+    page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    );
+  if (lengthen && nominal) {
+    const wanted = await page.locator("[data-setup-content]").evaluate((content) => {
+      const scroller = content.parentElement as HTMLElement;
+      return window.innerHeight - scroller.clientHeight + scroller.scrollHeight;
+    });
+    await page.setViewportSize({ width: nominal.width, height: Math.max(nominal.height, Math.ceil(wanted)) });
+    await twoFrames();
+  }
+  await page.screenshot({ path: `${folder}/${name}.png` });
+  if (lengthen && nominal) {
+    await page.setViewportSize(nominal);
+    await twoFrames();
+  }
+}
+
+test.describe("the Board Rack on a wide window (261208-ktp)", () => {
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "the wide window is a computer's");
+    await dismissBannerAndTip(page);
+  });
+
+  for (const { id, width, height } of [
+    { id: "w1", width: 1600, height: 900 },
+    { id: "w2", width: 1920, height: 1080 },
+  ]) {
+    test(`${id}. on a ${width}-dot monitor all 19 boards stand in one row, and the cards keep their centre column`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await openRack(page, `${RACK_STAND_IN_ROUTE}?boards=19`, 19);
+      await homePicture(page, `home-19-boards-${width}x${height}`, true);
+
+      const scroller = await scrollerWidth(page);
+      const rack = await boxOf(page.locator('[data-rack-kind="hover"]'), "the rack");
+      expect(await rowCounts(page)).toEqual([19]);
+      expect(rack.height).toBeCloseTo(ONE_ROW_BLOCK, 0);
+      expect(rack.width).toBeCloseTo(Math.min(WIDE_RACK_CAP, scroller) - 2 * DESKTOP_GUTTER, 0);
+      expect(Math.abs(rack.x + rack.width / 2 - scroller / 2)).toBeLessThanOrEqual(1);
+
+      const heading = await boxOf(homeHeading(page), "the heading");
+      const column = Math.min(CARD_COLUMN, scroller - 2 * DESKTOP_GUTTER);
+      expect(heading.width).toBeCloseTo(column, 0);
+      expect(Math.abs(heading.x + heading.width / 2 - scroller / 2)).toBeLessThanOrEqual(1);
+
+      const cards = page.getByRole("button").filter({ hasText: "Start Shaping" });
+      await expect(cards).toHaveCount(4);
+      const cardBoxes = await Promise.all([0, 1, 2, 3].map((i) => boxOf(cards.nth(i), `card ${i + 1}`)));
+      const left = Math.min(...cardBoxes.map((box) => box.x));
+      const right = Math.max(...cardBoxes.map((box) => box.x + box.width));
+      expect(right - left).toBeCloseTo(column, 0);
+
+      const footer = await boxOf(page.locator("[data-site-footer]"), "the footer");
+      expect(Math.round(left)).toBe(Math.round(heading.x));
+      expect(Math.round(footer.x)).toBe(Math.round(heading.x));
+    });
+  }
+
+  test("w3. on a smaller 1280-dot computer window the 19 boards now also stand in one row, while the cards stay 960 wide", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openRack(page, `${RACK_STAND_IN_ROUTE}?boards=19`, 19);
+    await homePicture(page, "home-19-boards-1280x800", true);
+
+    const scroller = await scrollerWidth(page);
+    const rack = await boxOf(page.locator('[data-rack-kind="hover"]'), "the rack");
+    expect(await rowCounts(page)).toEqual([19]);
+    expect(rack.height).toBeCloseTo(ONE_ROW_BLOCK, 0);
+    expect(rack.width).toBeCloseTo(Math.min(WIDE_RACK_CAP, scroller) - 2 * DESKTOP_GUTTER, 0);
+    expect((await boxOf(homeHeading(page), "the heading")).width).toBeCloseTo(CARD_COLUMN, 0);
+  });
+
+  test("w4. on a 1000-dot window, narrower than the old column, nothing moves: 10 + 9 boards and the rack as wide as the cards", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await openRack(page, `${RACK_STAND_IN_ROUTE}?boards=19`, 19);
+    await homePicture(page, "home-19-boards-1000x800", true);
+
+    const scroller = await scrollerWidth(page);
+    const rack = await boxOf(page.locator('[data-rack-kind="hover"]'), "the rack");
+    const heading = await boxOf(homeHeading(page), "the heading");
+    expect(await rowCounts(page)).toEqual([10, 9]);
+    expect(rack.height).toBeCloseTo(2 * MULTI_ROW_BLOCK, 0);
+    expect(rack.width).toBeCloseTo(scroller - 2 * DESKTOP_GUTTER, 0);
+    expect(heading.width).toBeCloseTo(rack.width, 0);
+  });
+
+  test("w5. on a short wide window the heading and cards keep the short screen's 992-dot column", async ({ page }) => {
+    await page.setViewportSize({ width: 1200, height: 450 });
+    await openRack(page, `${RACK_STAND_IN_ROUTE}?boards=19`, 19);
+    await homePicture(page, "home-19-boards-1200x450", false);
+
+    // The old column less the short screen's two 16-dot gutters.
+    expect((await boxOf(homeHeading(page), "the heading")).width).toBeCloseTo(OLD_COLUMN - 2 * 16, 0);
+  });
+});
+
+test.describe("the Board Rack on an upright phone (261208-ktp)", () => {
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "desktop", "an upright phone's own swipe rack");
+    await dismissBannerAndTip(page);
+  });
+
+  test("p1. on an upright phone the swipe rack is unchanged: as wide as the heading, and the page never scrolls sideways", async ({
+    page,
+  }, testInfo) => {
+    await openRack(page, `${RACK_STAND_IN_ROUTE}?boards=19`, 19);
+    await homePicture(page, `home-19-boards-${testInfo.project.name}-upright`, false);
+
+    await expect(page.locator('[data-rack-kind="swipe"]')).toHaveCount(1);
+    const scroller = await scrollerWidth(page);
+    const section = await boxOf(
+      page.locator("section").filter({ has: page.getByRole("heading", { name: RACK_COPY.heading }) }),
+      "the rack's section",
+    );
+    const heading = await boxOf(homeHeading(page), "the heading");
+    // The phone's two 16-dot gutters, as before.
+    expect(section.width).toBeCloseTo(scroller - 32, 0);
+    expect(heading.width).toBeCloseTo(scroller - 32, 0);
+    const sideways = await page.evaluate(() => ({
+      scroll: (document.scrollingElement as HTMLElement).scrollWidth,
+      window: window.innerWidth,
+    }));
+    expect(sideways.scroll).toBe(sideways.window);
   });
 });

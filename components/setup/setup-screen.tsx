@@ -145,10 +145,17 @@ export function SetupScreen({ models, rackOrder = null }: SetupScreenProps) {
           below the last one — the scale's section-padding and stacked-block steps).
           Phase 15 (D-06): on a short screen — a phone held sideways, by height alone — the page's
           gutters tighten to the phone chrome's own values at any width (16 across, 8 above, 32
-          below), written inline as CLAUDE.md's short-screen rule is; never a third switch. */}
+          below), written inline as CLAUDE.md's short-screen rule is; never a third switch.
+          Quick 261208-ktp (the founder, 2026-12-08): on a wide window the Board Rack alone takes
+          the screen's width, up to 1,600 dots centred, so a big monitor stands every board in one
+          row at the taller height. The heading, the preset cards and Open a board file keep the
+          old 960-dot column in the inner `data-setup-column` below (the old 1,024-dot column less
+          its gutters, under each gutter rule), so they sit exactly where they did; on a window no
+          wider than 1,024 dots nothing moves at all. The hook stays on this outer box, with every
+          gutter unchanged, because the phone tests read its gutters and its scroller. */}
       <div
         data-setup-content
-        className="mx-auto max-w-5xl px-8 pt-16 pb-16 max-shell:px-4 max-shell:pt-6 max-shell:pb-8 [@media(max-height:500px)]:px-4 [@media(max-height:500px)]:pt-2 [@media(max-height:500px)]:pb-8"
+        className="mx-auto max-w-[100rem] px-8 pt-16 pb-16 max-shell:px-4 max-shell:pt-6 max-shell:pb-8 [@media(max-height:500px)]:px-4 [@media(max-height:500px)]:pt-2 [@media(max-height:500px)]:pb-8"
       >
         <BoardRack
           entries={rackEntries}
@@ -156,22 +163,24 @@ export function SetupScreen({ models, rackOrder = null }: SetupScreenProps) {
           onSelectModel={handleSelectModel}
           onContinue={goToEditor}
         />
-        {/* The phone-width headline size below is already an app size (the rack heading and
-            every card name use it) — no new size introduced. At the desktop size, with the app's
-            wide all-caps tracking, "Shape a New Board" doesn't fit one line on a 360px phone. */}
-        <h1 className="text-3xl max-shell:text-xl leading-[1.2] font-display text-surf-ink uppercase tracking-architectural font-extrabold">
-          Shape a New Board
-        </h1>
-        {/* A phone-width override brings the gap above and between cards down to 16px (the
-            scale's card-gap step); the column rule itself is left completely alone — it already
-            gives one card per row at every real phone width, and forcing a single column up to
-            the shell breakpoint would waste a rotated phone's screen. */}
-        <div className="mt-12 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 max-shell:mt-4 max-shell:gap-4">
-          {BOARD_PRESETS.map((preset) => (
-            <PresetCard key={preset.id} preset={preset} onSelect={handleSelectPreset} />
-          ))}
+        <div data-setup-column className="mx-auto max-w-[60rem] max-shell:max-w-[62rem] [@media(max-height:500px)]:max-w-[62rem]">
+          {/* The phone-width headline size below is already an app size (the rack heading and
+              every card name use it) — no new size introduced. At the desktop size, with the app's
+              wide all-caps tracking, "Shape a New Board" doesn't fit one line on a 360px phone. */}
+          <h1 className="text-3xl max-shell:text-xl leading-[1.2] font-display text-surf-ink uppercase tracking-architectural font-extrabold">
+            Shape a New Board
+          </h1>
+          {/* A phone-width override brings the gap above and between cards down to 16px (the
+              scale's card-gap step); the column rule itself is left completely alone — it already
+              gives one card per row at every real phone width, and forcing a single column up to
+              the shell breakpoint would waste a rotated phone's screen. */}
+          <div className="mt-12 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 max-shell:mt-4 max-shell:gap-4">
+            {BOARD_PRESETS.map((preset) => (
+              <PresetCard key={preset.id} preset={preset} onSelect={handleSelectPreset} />
+            ))}
+          </div>
+          <OpenBoardFile onOpen={handleOpenFile} />
         </div>
-        <OpenBoardFile onOpen={handleOpenFile} />
       </div>
       {/* The site footer (quick 261006-fom, D-02/D-03): the last thing in the home page's scroller,
           in the column's own width and side padding (including the short-screen gutter), so its
