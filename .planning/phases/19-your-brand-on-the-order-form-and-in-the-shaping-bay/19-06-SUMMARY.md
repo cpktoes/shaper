@@ -155,10 +155,12 @@ picture. Width, pointer and device are the project's own.
 
 `19-06-pictures-source.tar.gz` holds the picture script (it ran once from `e2e/` and was removed).
 
-## Founder's look: Pending
+## Founder's look: Approved (2026-12-08)
 
-Waiting on the founder's answer to the plan's five checks: the locked line with nothing to press; the premium pictures;
-the no-logo placeholder and upload line; the three notes in the contract's words; and the phone's tiles side by side.
+The founder saw the eight pictures (YOUR BRAND locked on a computer and an iPhone, the premium section with the logo on
+paper and on the wall, the five lines, the tiles and the live preview on both, the no-logo placeholder, the three notes
+for a long name and a ☎, the failed-to-load line, and the gear menu's row) and answered **"Approved"**. Merged to
+`premium-branding` as e564c04c.
 
 ## Tasks and commits
 
