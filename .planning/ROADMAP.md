@@ -206,12 +206,12 @@ Opened 2026-12-07 on branch `premium-branding` at the founder's word: "Let's sta
 **Goal:** A premium shaper's order form and shaping bay carry their own brand. They upload a logo and type a company or shaper name (optional), a phone number and an address once, on their account; the printed order form shows the logo with those lines under it when the logo is wide, or the logo at the left of the box with the lines to its right when it is tall or square; and the logo hangs on all four walls of the 3D shaping bay. A free shaper sees exactly today's sheet and room.
 **Requirements**: R1–R5 (`19-SPEC.md`, the founder's words of 2026-12-07, locked in the discussion; the to-do of 2026-09-06 folded in; decisions D-01–D-25 in `19-CONTEXT.md`; the approved `19-UI-SPEC.md`)
 **Depends on:** Phase 18
-**Plans:** 0/8 plans executed (planned 2026-12-07, six waves)
+**Plans:** 1/8 plans executed (planned 2026-12-07, six waves)
 
 Plans:
 **Wave 1**
 
-- [ ] 19-01-PLAN.md — the first end-to-end slice: a premium shaper's logo and five lines print in the order form's top-left box, on SUMMARY's screen and in the PDF; a dev-only stand-in lets the browser tests play a premium shaper; a free shaper's form stays identical down to the last item
+- [x] 19-01-PLAN.md — the first end-to-end slice: a premium shaper's logo and five lines print in the order form's top-left box, on SUMMARY's screen and in the PDF; a dev-only stand-in lets the browser tests play a premium shaper; a free shaper's form stays identical down to the last item
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -273,5 +273,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 16. 3D Board and CNC Export | 18/18 | Complete    | 2026-11-06 |
 | 17. BOTTOM — Bottom Contours | 23/23 | Complete    | 2026-11-11 |
 | 18. A GUIDE on Every Page | 10/10 | Complete    | 2026-11-10 |
-| 19. Your Brand on the Order Form and in the Shaping Bay | 0/8 | Planned | — |
+| 19. Your Brand on the Order Form and in the Shaping Bay | 1/8 | In Progress|  |
 | 20. Pro Files — One Long Sheet and 3D CAD Files | 0/0 | Not started | — |

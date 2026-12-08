@@ -133,9 +133,12 @@ Under `.planning/phases/19-your-brand-on-the-order-form-and-in-the-shaping-bay/p
 Every picture was looked at before it was committed: the logo sits inside the rounded logo box in all four screen
 pictures, the free picture is today's page 1, and the PDF render shows white through the logo's transparent corners.
 
-## Founder's look: Pending
+## Founder's look: Approved (2026-12-07)
 
-The founder's answer (and his word on the payload) is recorded here after the merge.
+The founder saw the five pictures (page 1 with the wide test logo on a computer and an iPhone, the square logo at the
+left, a free visitor's page 1, and the printed PDF's first page) and answered **"Approved"**. On the payload he chose
+**"Keep it inline"**: the logo rides inside every page a premium shaper opens and every save that refreshes the page;
+no separate logo address is added before plan 19-04. Merged to `premium-branding` as 9d40918a.
 
 ## Tasks and commits
 
