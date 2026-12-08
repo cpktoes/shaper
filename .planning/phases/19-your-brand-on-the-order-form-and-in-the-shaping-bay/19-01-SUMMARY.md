@@ -155,7 +155,7 @@ The founder's answer (and his word on the payload) is recorded here after the me
 - `npx tsc --noEmit` clean; `npm run lint` 0 errors (one pre-existing warning in `lib/db/import-designs-action.test.ts`).
 - `npx vitest run components/print-sheets/ lib/units-isolation.test.ts lib/brand/ lib/premium.test.ts lib/brand-preference.test.ts`:
   24 files, 718 tests passed; `components/brand/brand-source.test.ts` 7 tests passed.
-- `npm test` (the whole unit suite): still running when this SUMMARY was first committed; its result is added in the next commit.
+- `npm test` (the whole unit suite): 266 files, 15,065 tests passed, 2 skipped, exit 0 (run before commit 2e22eb15, whose one changed test file, `lib/brand/brand-stand-in.test.ts`, was re-run alone and passed).
 - `PW_PORT=3101 IS_WEBPACK_TEST=1 npx playwright test e2e/brand-summary.spec.ts e2e/summary-logo.spec.ts`: 24 passed,
   15 skipped (device-specific skips), on iphone, android and desktop.
 - `npx playwright test --config playwright.prod.config.ts --list e2e/prod/brand-stand-in.spec.ts` lists the spec on all
