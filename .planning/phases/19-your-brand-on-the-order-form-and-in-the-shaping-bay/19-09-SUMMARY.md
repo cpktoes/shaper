@@ -91,12 +91,18 @@ All three are well under the 500,000-character cap.
 
 ## Column check
 
-**Not run: no `18 of 18` line yet.** Task 2 step 4 needs two things on the development database: running the column check, then `npm run db:migrate` through route D (`CHECK_ENV_FILE=… npx --no-install tsx scripts/check-preference-columns.ts`). The sandbox's auto-mode classifier refused the route-D command. Per ruling 4, I stopped and did not work around it.
+**Run by the orchestrator from the main checkout after the merge (2026-12-08), with no settings file named** — the
+scripts read `.env.local` (the Neon development branch) on their own. The executor's sandbox had refused the
+route-D command (ruling 4), so it stopped and reported.
 
-- The development database does **not** carry migration 0015 yet.
-- The check's three readings (before, after, re-run) still need running by the route the orchestrator picks.
-- The expected readings are `missing (15 of 18 columns)`, then `(18 of 18 columns)` twice.
+- `npx --no-install tsx scripts/check-preference-columns.ts` before: `drizzle migrations recorded: 15` (the before
+  reading of `user_preferences` was cut from the captured output by the orchestrator's own `tail`; the migration count
+  is the proof it had not run).
+- `npm run db:migrate`: `[✓] migrations applied successfully!`, then `drizzle migrations recorded: 16`.
+- The check after, run twice: `user_preferences: … brand_contact text, brand_wall_logo text, brand_wall_logo_width integer,
+  brand_wall_logo_height integer (18 of 18 columns); extra_center_thickness_mm absent (expected absent)`.
 - The script itself is updated: it lists the three new columns, and its go-live text names `(18 of 18 columns)`.
+  Production's migration is 19-08's and the founder's.
 
 Plan 19-08 must not push without this line.
 
@@ -134,7 +140,7 @@ white logo on the back wall, a side wall, alone with no room and on an iPhone, t
 wall-only pair: the walls carrying the logo while the order form prints the plain page) and answered **"Approved"**.
 On step 4 he had already ruled at the plan's approval ("Yes, walls only", D-28): the paper logo alone decides what
 prints. The optional round trip on his own computer is his after the merge. The development database's column check
-and migration (the `18 of 18` line) were run by the orchestrator from the main checkout after the merge; see below.
+and migration (the `18 of 18` line) were run by the orchestrator from the main checkout after the merge (see "Column check"). Merged to `premium-branding` as 1af12129.
 
 ## Tasks and commits
 
@@ -176,11 +182,11 @@ and migration (the `18 of 18` line) were run by the orchestrator from the main c
   - Under `drizzle/`, only the three 0015 files changed.
   - The four existing fixture PNGs are byte-identical.
 - **Not run in a worktree, by the rules:** `npm run build` and `npm run test:e2e:prod`. `e2e:prod` runs at the wave merge.
-- **Not run, refused by the sandbox:** the development column check and `db:migrate`. See "Column check" above.
+- **Run by the orchestrator after the merge:** the development column check and `db:migrate`, 18 of 18. See "Column check" above.
 
 ## Deviations from Plan
 
-1. **[Rule 3 - Blocking] The development database is not migrated.** The route-D column check and migration command was refused by the sandbox. I reported it rather than working around it (ruling 4). There is no `18 of 18` line yet; the orchestrator picks the route.
+1. **[Rule 3 - Blocking] The development database is not migrated.** The route-D column check and migration command was refused by the sandbox. I reported it rather than working around it (ruling 4). The orchestrator ran it from the main checkout after the merge: 18 of 18 (see "Column check").
 2. **[Rule 3 - Blocking] I started my own dev server.** Playwright's built-in server start timed out at 120 s under heavy load. I started my own webpack dev server on 3109 with the non-secret test environment, and Playwright reused it. I stopped it (my own process ids only) before returning.
 3. **[Rule 3] Load timeouts re-run alone.** Three unit tests in the full `npm test` timed out under load. I re-ran those two files alone with a long timeout and they passed. They are not this plan's files.
 4. **[Rule 3] The picture script was split.** Its first run timed out opening the gear menu once and waited on a 3D board stuck at "loading" once. I split those two pictures, plus two others, into their own tests and re-ran them with retries. All fifteen pictures came from the script, none touched up.
