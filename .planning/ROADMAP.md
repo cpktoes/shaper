@@ -73,7 +73,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 
 **Milestone v1.6 — Premium: Your Brand and Pro Files (open)**
 
-- [ ] **Phase 19: Your Brand on the Order Form and in the Shaping Bay** - A premium shaper uploads their logo and enters a company or shaper name, phone number and address once on their account; the order form carries them in one of two layouts (a wide logo above the lines, a tall or square logo beside them) and the logo hangs on all four walls of the 3D shaping bay; a free shaper's sheet and room stay as they are (opened 2026-12-07 on branch `premium-branding`)
+- [x] **Phase 19: Your Brand on the Order Form and in the Shaping Bay** - A premium shaper uploads their logo and enters a company or shaper name, phone number and address once on their account; the order form carries them in one of two layouts (a wide logo above the lines, a tall or square logo beside them) and the logo hangs on all four walls of the 3D shaping bay; a free shaper's sheet and room stay as they are (opened 2026-12-07 on branch `premium-branding`) (completed 2026-12-08)
 - [ ] **Phase 20: Pro Files — One Long Sheet and 3D CAD Files** - Premium file outputs: the full-size template as one long single sheet for a roll printer or print shop, and 3D files in `.dxf` and STEP (`.step` / `.stp`) for CAD programs
 
 ## Phase Details
@@ -206,7 +206,7 @@ Opened 2026-12-07 on branch `premium-branding` at the founder's word: "Let's sta
 **Goal:** A premium shaper's order form and shaping bay carry their own brand. They upload a logo and type a company or shaper name (optional), a phone number and an address once, on their account; the printed order form shows the logo with those lines under it when the logo is wide, or the logo at the left of the box with the lines to its right when it is tall or square; and the logo hangs on all four walls of the 3D shaping bay. A free shaper sees exactly today's sheet and room.
 **Requirements**: R1–R5 (`19-SPEC.md`, the founder's words of 2026-12-07, locked in the discussion; the to-do of 2026-09-06 folded in; decisions D-01–D-25 in `19-CONTEXT.md`; the approved `19-UI-SPEC.md`)
 **Depends on:** Phase 18
-**Plans:** 8/9 plans executed (planned 2026-12-07, six waves; a seventh added 2026-12-08 at the founder's ask)
+**Plans:** 9/9 plans complete
 
 Plans:
 **Wave 1**
@@ -237,7 +237,7 @@ Plans:
 
 **Wave 7** *(blocked on Wave 6 completion)*
 
-- [ ] 19-08-PLAN.md — go live: the gate first; then the founder's three hand steps as checkpoints (Clerk on both instances, the production migrations (0014 and 0015) read back as 18 of 18 columns, and his word); then the push, the deploy marker ("Your brand." on /privacy) and his checks on the live site, his iPhone and his printer
+- [x] 19-08-PLAN.md — go live: the gate first; then the founder's three hand steps as checkpoints (Clerk on both instances, the production migrations (0014 and 0015) read back as 18 of 18 columns, and his word); then the push, the deploy marker ("Your brand." on /privacy) and his checks on the live site, his iPhone and his printer
 
 Cross-cutting constraints: the premium mark is Clerk public metadata `{"plan":"pro"}` carried in the session token (D-20), read by one pure check on the server for every write; nothing prints or hangs until a logo is stored (D-23); every production step — Clerk, `npm run db:migrate:prod`, the push — is the founder's own hand at a blocking checkpoint, never an executor's action; the stand-in that lets tests play a premium shaper is dead in a production build; nothing on `premium-branding` pushes without the founder's word.
 
@@ -277,5 +277,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 16. 3D Board and CNC Export | 18/18 | Complete    | 2026-11-06 |
 | 17. BOTTOM — Bottom Contours | 23/23 | Complete    | 2026-11-11 |
 | 18. A GUIDE on Every Page | 10/10 | Complete    | 2026-11-10 |
-| 19. Your Brand on the Order Form and in the Shaping Bay | 8/9 | In Progress|  |
+| 19. Your Brand on the Order Form and in the Shaping Bay | 9/9 | Complete    | 2026-12-08 |
 | 20. Pro Files — One Long Sheet and 3D CAD Files | 0/0 | Not started | — |

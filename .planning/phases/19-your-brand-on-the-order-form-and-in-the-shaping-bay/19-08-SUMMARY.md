@@ -1,10 +1,10 @@
 ---
 phase: 19-your-brand-on-the-order-form-and-in-the-shaping-bay
 plan: 19-08
-status: in-progress
+status: complete
 started: 2026-12-08
-completed:
-summary: "Go-live: the gate on the merged branch is green and the deploy marker proven on a production build (Task 1); the founder's three hand steps and the push follow."
+completed: 2026-12-08
+summary: "Go-live: the gate green on the merged branch, Clerk marked on both instances, production migrated to 18 of 18 columns in the founder's Terminal panel, premium-branding pushed to main as 927851ea, the marker live after 80 seconds, and the founder's six live checks all passed (the optional lapse check skipped)."
 requirements: [R1, R2, R3, R4, R5]
 ---
 
@@ -76,4 +76,19 @@ The go-live records written after this (this file's Tasks 3 and 4, the tracking)
 
 ## Task 4 — the founder's live checks
 
-Pending.
+2026-12-08, on the live site, his premium account, a free account, his iPhone and his printer — the founder's words:
+**"all passed not sure what the lapse is"**.
+
+| # | Check | His word |
+|---|-------|----------|
+| 1 | Premium account: YOUR BRAND unlocked, logo + lines + layout saved and still there after a reload; the order form's box and strip carry them | passed |
+| 2 | Free account / signed out: YOUR BRAND locked with one line; SUMMARY and 3D unchanged | passed |
+| 3 | iPhone, Safari and the Home Screen app: Upload Logo… opens the picker; a Photo Library picture arrives the right way up | passed |
+| 4 | Home Screen app opens the order form PDF | passed |
+| 5 | A logo at least 1024 pixels across prints crisp on his printer | passed |
+| 6 | D-26: a wall logo hangs on all four walls (and alone on the back wall with the room hidden); the order form still prints the paper logo | passed |
+| 7 | Optional, D-03: clear the premium mark, the brand hides and YOUR BRAND locks; put it back, everything returns | skipped — he asked what the lapse is; explained in the closing message, left for any day he likes. The e2e suite covers the same rule with the stand-in (`brand-locked`), so nothing in the code is unproven. |
+
+No follow-up asked for. The privacy page's effective date still reads "October 10, 2026"; he did not ask for it to change.
+No temporary checkout was made for this plan (his dev server was not holding the lock), so nothing to remove.
+

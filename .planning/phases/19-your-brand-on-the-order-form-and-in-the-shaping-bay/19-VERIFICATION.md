@@ -1,9 +1,15 @@
 ---
 phase: 19-your-brand-on-the-order-form-and-in-the-shaping-bay
 verified: 2026-12-08T19:45:00Z
-status: human_needed
-score: 5/5 requirements verified in code (R1-R5); 0 gaps; 4 items only a person, a real Clerk instance, a printer or a phone can settle
+status: passed
+score: 5/5 requirements verified in code (R1-R5); 0 gaps; 4 human items — 3 settled by the founder on the live site 2026-12-08 (19-UAT.md: 6 passes), 1 accepted open (the D-03 lapse by un-marking a real account; the Firefox SVG upload, IN-07, filed)
 behavior_unverified: 1
+overrides_applied: 1
+overrides:
+  - must_have: "D-03 On lapse the brand is kept, not shown: un-marking a real premium account hides the brand from the sheet and the bay within about a minute and locks YOUR BRAND; re-marking restores it with nothing re-entered"
+    reason: "NOT TESTED on a real Clerk account. The rule is proven in code and by the dev-only stand-in (resolveBrandHandoff's locked branch, brandWriteAllowed on every write, e2e/brand-settings locked case, e2e/prod/brand-stand-in). The founder's optional check 7 was skipped ('not sure what the lapse is'); he can run it any day from his Clerk dashboard. 19-UAT.md test 7."
+    accepted_by: "the founder"
+    accepted_at: "2026-12-08T22:45:00Z"
 re_verification: none (initial verification)
 scope_note: "Plan 19-08 (go-live) is NOT executed and is out of scope; its production steps (Clerk claim on both instances, npm run db:migrate:prod for 0014 and 0015, the push, live checks) are the founder's own and come after this report."
 gaps: []
@@ -105,3 +111,15 @@ None. All five requirements and all decisions D-01..D-28 that I checked are impl
 
 _Verified: 2026-12-08T19:45:00Z_
 _Verifier: Claude (gsd-verifier)_
+
+## Close-out (the orchestrator, 2026-12-08)
+
+The verifier returned human_needed with no gaps. Plan 19-08 then ran: the gate green on the merged branch, the Clerk
+session-token claim added on both instances by the founder ("Done on both"), production migrated to 18 of 18 columns in
+his Terminal panel (migrations 0014 and 0015, recorded 14 → 16), `premium-branding` pushed to `main` as 927851ea on his
+"go", the deploy marker live after about 80 seconds. His live checks — his premium account's round trip, a free account
+unchanged, the iPhone Photo Library pick in Safari and the Home Screen app, the Home Screen app's PDF, a 1024-pixel logo
+on his printer, and a wall logo uploaded live and hanging in the bay — all passed ("all passed"). The status above moved
+to passed on that. The one override is the optional D-03 lapse check on a real account, accepted open and not tested;
+the Firefox SVG upload (IN-07) stays in the code-review to-do. 19-UAT.md holds 6 passes and 2 skipped with reasons.
+
