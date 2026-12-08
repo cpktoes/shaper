@@ -206,7 +206,7 @@ Opened 2026-12-07 on branch `premium-branding` at the founder's word: "Let's sta
 **Goal:** A premium shaper's order form and shaping bay carry their own brand. They upload a logo and type a company or shaper name (optional), a phone number and an address once, on their account; the printed order form shows the logo with those lines under it when the logo is wide, or the logo at the left of the box with the lines to its right when it is tall or square; and the logo hangs on all four walls of the 3D shaping bay. A free shaper sees exactly today's sheet and room.
 **Requirements**: R1–R5 (`19-SPEC.md`, the founder's words of 2026-12-07, locked in the discussion; the to-do of 2026-09-06 folded in; decisions D-01–D-25 in `19-CONTEXT.md`; the approved `19-UI-SPEC.md`)
 **Depends on:** Phase 18
-**Plans:** 1/8 plans executed (planned 2026-12-07, six waves)
+**Plans:** 4/8 plans executed (planned 2026-12-07, six waves)
 
 Plans:
 **Wave 1**
@@ -215,9 +215,9 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 19-02-PLAN.md — the brand kept on the account: nine empty places beside the shaper's other settings (migrated on the development database only), read back safely, left out of Export my designs, and named on the privacy page
-- [ ] 19-03-PLAN.md — the rest of a branded form: any lines fit the box (the whole block shrinks together, a line is cut only past 5 pt), the shaper's logo takes the wordmark's place in the strip on page 2 and the bottom pages, and each page's foot reads "Made with www.ShaperAssistant.com"
-- [ ] 19-05-PLAN.md — the shaper's own logo on all four walls of the 3D bay, fitted by its shape, and alone on the back wall when the room is hidden
+- [x] 19-02-PLAN.md — the brand kept on the account: nine empty places beside the shaper's other settings (migrated on the development database only), read back safely, left out of Export my designs, and named on the privacy page
+- [x] 19-03-PLAN.md — the rest of a branded form: any lines fit the box (the whole block shrinks together, a line is cut only past 5 pt), the shaper's logo takes the wordmark's place in the strip on page 2 and the bottom pages, and each page's foot reads "Made with www.ShaperAssistant.com"
+- [x] 19-05-PLAN.md — the shaper's own logo on all four walls of the 3D bay, fitted by its shape, and alone on the back wall when the room is hidden
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
@@ -273,5 +273,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 16. 3D Board and CNC Export | 18/18 | Complete    | 2026-11-06 |
 | 17. BOTTOM — Bottom Contours | 23/23 | Complete    | 2026-11-11 |
 | 18. A GUIDE on Every Page | 10/10 | Complete    | 2026-11-10 |
-| 19. Your Brand on the Order Form and in the Shaping Bay | 1/8 | In Progress|  |
+| 19. Your Brand on the Order Form and in the Shaping Bay | 4/8 | In Progress|  |
 | 20. Pro Files — One Long Sheet and 3D CAD Files | 0/0 | Not started | — |

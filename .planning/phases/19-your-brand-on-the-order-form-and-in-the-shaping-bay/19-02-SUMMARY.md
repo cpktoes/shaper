@@ -150,10 +150,13 @@ Both were looked at before committing: the paragraph sits right after "Your desi
 and the Neon row reads as ruled. The scratch picture spec and the stitching script are in
 `19-02-pictures-source.tar.gz`; the spec was in `e2e/` only for the run and has been removed.
 
-## Founder's look: Pending
+## Founder's look: Approved (2026-12-07)
 
-Waiting on the founder: (1) the two pictures, (2) whether the effective date changes at go-live, (3) the 15 of 15
-check above.
+The founder saw the two pictures (the privacy page's "Your brand." paragraph after "Your designs.", and the Neon row
+reading "Your designs, your brand, account ID", on a computer and an iPhone) and answered **"Approved"**. On the
+effective date he chose **"Leave it"**: the privacy page keeps "Effective date: October 10, 2026", and plan 19-08
+does not touch it. The 15 of 15 column check above stands as the development-database proof; production's migration
+is his own step at 19-08. Merged to `premium-branding` as d4ce9359.
 
 ## Tasks and commits
 

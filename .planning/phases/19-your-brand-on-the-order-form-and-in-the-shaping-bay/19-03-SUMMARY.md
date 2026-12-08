@@ -126,9 +126,12 @@ Under `.planning/phases/19-your-brand-on-the-order-form-and-in-the-shaping-bay/p
 6. `19-03-pdf-page2.png`: the printed PDF's page 2 rendered on white paper with macOS Quick Look. The logo's rounded
    corners show white paper, with no grey or black box, and the foot carries the credit.
 
-## Founder's look: Pending
+## Founder's look: Approved (2026-12-07)
 
-Waiting on the founder's answer to Task 3's checkpoint ("approved", or what should change).
+The founder saw the six pictures (the Logo at Left box with the long Kontoes lines shrunk whole, a 59-character shop
+name cut at the 5 pt floor, page 2's strip with a wide logo on a computer and a tall one on an iPhone, the
+"Made with www.ShaperAssistant.com · Page 1 of 2" credit, and the PDF's page 2) and answered **"Approved"**.
+Merged to `premium-branding` as cfcfcf85.
 
 ## Tasks and commits
 

@@ -102,9 +102,11 @@ Each was looked at before it was committed: the logo is on the wall it names, ri
 white with the wall showing round it; inside the circle's square on the side wall; alone with the room hidden; the free
 picture is today's bay.
 
-## Founder's look: Pending
+## Founder's look: Approved (2026-12-07)
 
-Task 3 is a blocking human check. Waiting on the founder's "approved" or the changes he asks for.
+The founder saw the six pictures (a wide logo across the back wall, a tall one capped and no lower, a square one in
+the circle's place on the side wall, the logo alone on the back wall with the room hidden, the bay on an iPhone, and
+a free shaper's bay unchanged) and answered **"Approved"**. Merged to `premium-branding` as d1b6f6c3.
 
 ## Tasks and commits
 
