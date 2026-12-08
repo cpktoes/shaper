@@ -19,7 +19,9 @@
  *   save would vanish on the next load (UI-SPEC Amended 5).
  *
  * A save the server declines (`{ saved: false }`: signed out, no longer premium, payload refused; code review WR-01) is
- * terminal for that write: no retries, the unsent change is kept, and a logo's own save-failed line shows at once.
+ * terminal for that write: no retries, the unsent change is kept, and the row's own save-failed line shows at once — a
+ * logo's `logoSaveFailed` / `wallLogoSaveFailed`, the typed lines' `linesSaveFailed` (WR-02, which a network failure
+ * past the ladder turns on too).
  *
  * The setters do nothing unless the server said premium; the actions check premium again on every write (D-05). Nothing
  * is kept in the browser — no storage and no mirror of any kind — so a shared computer that signs out keeps nothing.
@@ -67,6 +69,12 @@ interface BrandContextValue {
   /** True once the last wall-logo change could not be saved after every retry; cleared by the next wall-logo change. */
   wallLogoSaveFailed: boolean;
   clearWallLogoSaveFailed: () => void;
+  /**
+   * True once the last change to the lines or the layout could not be saved — declined by the server at once, or the
+   * retries ran out (code review WR-02); cleared by the next change to either.
+   */
+  linesSaveFailed: boolean;
+  clearLinesSaveFailed: () => void;
 }
 
 const BrandContext = createContext<BrandContextValue | null>(null);
@@ -81,6 +89,7 @@ export function BrandProvider({ handoff, children }: { handoff: BrandHandoff; ch
   const [seenHandoff, setSeenHandoff] = useState(handoff);
   const [logoSaveFailed, setLogoSaveFailed] = useState(false);
   const [wallLogoSaveFailed, setWallLogoSaveFailed] = useState(false);
+  const [linesSaveFailed, setLinesSaveFailed] = useState(false);
 
   // A new handoff from the server (a sign-in, a sign-out, a page refresh after another save) is taken as the brand —
   // unless it is still premium and the shaper has already changed the brand here, where this tab's own changes are the
@@ -108,7 +117,7 @@ export function BrandProvider({ handoff, children }: { handoff: BrandHandoff; ch
         save: saveBrandPreference,
         setTimer: (callback, delayMs) => setTimeout(callback, delayMs),
         clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-        onGiveUp: () => {},
+        onGiveUp: () => setLinesSaveFailed(true),
       });
     }
     return linesSavesRef.current;
@@ -137,10 +146,14 @@ export function BrandProvider({ handoff, children }: { handoff: BrandHandoff; ch
 
   const saveLinesPatch = useCallback(
     (patch: BrandPatch) => {
+      // Each change starts the line over: it shows again only if this save is declined or runs out of retries.
+      setLinesSaveFailed(false);
       getLinesSaves().request(patch);
     },
     [getLinesSaves],
   );
+
+  const clearLinesSaveFailed = useCallback(() => setLinesSaveFailed(false), []);
 
   /* -- the setters: each applies at once, then saves behind; nothing at all unless premium -------------------- */
   const setBrandLine = useCallback(
@@ -216,6 +229,8 @@ export function BrandProvider({ handoff, children }: { handoff: BrandHandoff; ch
       setBrandWallLogo,
       wallLogoSaveFailed,
       clearWallLogoSaveFailed,
+      linesSaveFailed,
+      clearLinesSaveFailed,
     }),
     [
       handoff,
@@ -231,6 +246,8 @@ export function BrandProvider({ handoff, children }: { handoff: BrandHandoff; ch
       setBrandWallLogo,
       wallLogoSaveFailed,
       clearWallLogoSaveFailed,
+      linesSaveFailed,
+      clearLinesSaveFailed,
     ],
   );
   return <BrandContext.Provider value={value}>{children}</BrandContext.Provider>;

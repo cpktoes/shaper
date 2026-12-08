@@ -58,6 +58,12 @@ describe("YOUR BRAND's wall-logo words are the contract's, character for charact
     expect(YOUR_BRAND_COPY.fieldsNote).toHaveLength(131);
   });
 
+  it("the lines' own save-failed line (code review WR-02, UI-SPEC item 34)", () => {
+    expect(YOUR_BRAND_COPY.linesStatus.saveFailed).toBe(
+      "Your lines couldn't be saved. Check your connection and try again.",
+    );
+  });
+
   it("uses straight apostrophes and the one-character ellipsis throughout the new words", () => {
     const words = [
       ...Object.values(YOUR_BRAND_COPY.wallLogo),
@@ -66,6 +72,7 @@ describe("YOUR BRAND's wall-logo words are the contract's, character for charact
       YOUR_BRAND_COPY.remove.lineWallStays,
       YOUR_BRAND_COPY.preview.notes.noLogoWallOnly,
       YOUR_BRAND_COPY.fieldsNote,
+      YOUR_BRAND_COPY.linesStatus.saveFailed,
     ];
     for (const line of words) {
       expect(line, line).not.toMatch(/[‘’]/);
