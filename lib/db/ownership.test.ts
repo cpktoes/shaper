@@ -175,10 +175,10 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
   });
 
   it("app/actions/brand.ts exports exactly the expected actions and no others", () => {
-    // Mirrors the assertion above for app/actions/starred-blanks.ts (Phase 19, D-05, D-06): the logo with its size, and
-    // the layout and lines.
+    // Mirrors the assertion above for app/actions/starred-blanks.ts (Phase 19, D-05, D-06, D-26): the logo with its
+    // size, the layout and lines, and the wall logo with its size.
     const fns = exportedAsyncFunctions(brandActionsSource).map((fn) => fn.name).sort();
-    expect(fns).toEqual(["saveBrandLogo", "saveBrandPreference"]);
+    expect(fns).toEqual(["saveBrandLogo", "saveBrandPreference", "saveBrandWallLogo"]);
   });
 
   it("app/actions/account.ts exports exactly the expected actions and no others", () => {
@@ -258,7 +258,8 @@ describe("every brand write re-checks premium on the server (Phase 19, D-05)", (
 
   it("each brand action asks brandWriteAllowed after await auth() and before any database call", () => {
     const fns = exportedAsyncFunctions(brandSource);
-    expect(fns.map((fn) => fn.name).sort()).toEqual(["saveBrandLogo", "saveBrandPreference"]);
+    // The wall logo's save too (plan 19-09, D-26, T-19-43).
+    expect(fns.map((fn) => fn.name).sort()).toEqual(["saveBrandLogo", "saveBrandPreference", "saveBrandWallLogo"]);
     for (const fn of fns) {
       const authIndex = fn.body.indexOf("await auth()");
       const gateIndex = fn.body.search(/\bbrandWriteAllowed\s*\(/);
