@@ -12,6 +12,7 @@ import {
   type PointerEvent,
 } from "react";
 import { PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
+import { useBrand } from "@/components/brand-provider";
 import { BoardNameTab } from "@/components/design/board-name-tab";
 import { bandBoardName } from "@/components/design/board-name-copy";
 import { DesignScreenShell } from "@/components/design/design-screen-shell";
@@ -83,7 +84,7 @@ import {
 } from "@/lib/geometry/shaping-bay";
 import { cameraAxes, dragTurn, framePointsOf, glideAt, keyTurn, quatMultiply, REST_TURN, slerpShortest, VIEW_TURN_MS, type Quat, type ViewName } from "@/lib/geometry/view-3d";
 import { cn } from "@/lib/utils";
-import type { BoardSceneHandle, BoardSceneInput, BoardSceneState, SceneColours } from "./board-scene";
+import type { BayBrandLogo, BoardSceneHandle, BoardSceneInput, BoardSceneState, SceneColours } from "./board-scene";
 import { ThreeDControls, ThreeDRailBlend, type ExportState } from "./three-d-controls";
 import {
   ThreeDModeSwitch,
@@ -429,6 +430,17 @@ export function ThreeDScreen() {
   const roomRef = useRef(true);
   /** Which room the scene paints, for a scene that mounts after the Room icon has been pressed. */
   const lookRef = useRef<BayLook>("theme");
+  // A premium shaper's own logo on the walls (Phase 19, D-14): the picture and its shape, or null for the founder's two.
+  // The scene hangs it from the moment it mounts, so a shaper's bay never shows the founder's logos first (Pitfall 9).
+  const { activeBrand } = useBrand();
+  const brandSrc = activeBrand?.logo.src ?? null;
+  const brandAspect = activeBrand ? activeBrand.logo.width / activeBrand.logo.height : null;
+  const brandLogo = useMemo<BayBrandLogo | null>(
+    () => (brandSrc !== null && brandAspect !== null ? { src: brandSrc, aspect: brandAspect } : null),
+    [brandSrc, brandAspect],
+  );
+  /** The logo the scene mounts with, and the one it last hung. */
+  const brandRef = useRef(brandLogo);
   /** The glide or move under way, if any: its animation frame. */
   const motionRef = useRef(0);
   /** How the move under way lands: a slider, a drag or a key finishes it at once rather than stranding it halfway. */
@@ -610,7 +622,7 @@ export function ThreeDScreen() {
         // ground and foam. By the time the import has resolved, every effect of that first pass has run.
         const colours = readSceneColours();
         coloursRef.current = colours;
-        handle = mountBoardScene(host, { ...board, colours }, { onState: report });
+        handle = mountBoardScene(host, { ...board, colours }, { onState: report }, { brandLogo: brandRef.current });
         sceneRef.current = handle;
         handle.setFins(finsRef.current.fins, finsRef.current.visible);
         handle.setGhost(ghostRef.current.ghost, ghostRef.current.visible);
@@ -642,6 +654,14 @@ export function ThreeDScreen() {
       setSceneState("loading");
     };
   }, [buildable, pushCrop]);
+
+  // A logo changed after the bay opened (a shaper uploading or removing theirs): the scene re-hangs the walls in place.
+  // The first render's logo is the one the scene mounts with, so it is never hung twice.
+  useEffect(() => {
+    if (brandRef.current === brandLogo) return;
+    brandRef.current = brandLogo;
+    sceneRef.current?.setBrandLogo(brandLogo);
+  }, [brandLogo]);
 
   // ------------------------------------------------------------------------------------------------------------
   // Turning the board by hand (16-07, UI-SPEC §5): a drag turns it like a ball under the hand, and letting go of a
