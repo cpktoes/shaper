@@ -97,7 +97,8 @@ export function nextPreferenceWriteRetryDelayMs(attempt: number): number | null 
  * - Only when the desired value still equals the value that just failed does the bounded retry
  *   ladder apply, on its own timer.
  * - Once the ladder is exhausted for a value that is still desired, the write is abandoned
- *   silently for the shaper but logged once for an operator.
+ *   silently for the shaper but logged once for an operator — and `onGiveUp`, when given, is
+ *   called once with that value.
  */
 export interface PreferenceWriteQueueDeps<T> {
   /** The Server Action call itself, or a fake promise-returning function in tests. */
@@ -107,6 +108,12 @@ export interface PreferenceWriteQueueDeps<T> {
   setTimer: (callback: () => void, delayMs: number) => unknown;
   /** `clearTimeout` in production, paired with whatever handle `setTimer` returned. */
   clearTimer: (handle: unknown) => void;
+  /**
+   * Optional: called once when the retry ladder is exhausted for a value still wanted. The brand's logo passes one and
+   * shows a line then (Phase 19, UI-SPEC Amended 5), because a logo that silently failed to save would vanish on the
+   * next load; every other preference passes nothing and stays silent, exactly as before.
+   */
+  onGiveUp?: (value: T) => void;
 }
 
 export interface PreferenceWriteQueue<T> {
@@ -119,7 +126,7 @@ export interface PreferenceWriteQueue<T> {
 }
 
 export function createPreferenceWriteQueue<T>(deps: PreferenceWriteQueueDeps<T>): PreferenceWriteQueue<T> {
-  const { save, setTimer, clearTimer } = deps;
+  const { save, setTimer, clearTimer, onGiveUp } = deps;
 
   let desired: T | null = null;
   let hasDesired = false;
@@ -162,6 +169,7 @@ export function createPreferenceWriteQueue<T>(deps: PreferenceWriteQueueDeps<T>)
           // but an operator needs something to grep for if this keeps happening outside the
           // expected pre-migration window.
           console.error("Shaper: failed to save preference after exhausting retries", error);
+          onGiveUp?.(value);
           return;
         }
         pendingTimer = setTimer(() => {

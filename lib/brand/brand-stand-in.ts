@@ -73,6 +73,18 @@ export const BRAND_STAND_IN_CHOICES = {
 
 export type BrandStandInChoice = keyof typeof BRAND_STAND_IN_CHOICES;
 
+/**
+ * The stand-in's save switch (the practice rack's `RACK_STAND_IN_SAVE_COOKIE`): with the stand-in on, a signed-out
+ * caller carrying this cookie set to `fail` gets an error from either brand action, so a test can watch the write queue
+ * retry and give up. It can only make a save fail — nothing is ever written for a signed-out caller.
+ */
+export const BRAND_STAND_IN_SAVE_COOKIE = "shaper-brand-stand-in-save";
+
+/** True for exactly `fail`; no cookie, or any other value, is a quiet signed-out save that writes nothing. */
+export function brandStandInSaveFails(raw: string | undefined): boolean {
+  return raw === "fail";
+}
+
 /** The choice a cookie names, or `null` (a free visitor) for no cookie or anything that is not exactly a choice's name. */
 export function brandStandInChoice(raw: string | undefined): BrandStandInChoice | null {
   if (raw === undefined) return null;

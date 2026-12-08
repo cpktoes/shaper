@@ -208,7 +208,7 @@ describe("generic preference handoff (used by both units and print-instructions)
     });
 
     it("calls onGiveUp exactly once, with the value, when the ladder is exhausted for a value still wanted", async () => {
-      const save = vi.fn((_value: string) => Promise.reject(new Error("still down")));
+      const save = vi.fn((value: string) => Promise.reject(new Error(`still down: ${value}`)));
       const onGiveUp = vi.fn();
       const { setTimer, clearTimer, scheduled, runNext } = createFakeScheduler();
       const queue = createPreferenceWriteQueue<string>({ save, setTimer, clearTimer, onGiveUp });
@@ -245,7 +245,7 @@ describe("generic preference handoff (used by both units and print-instructions)
     });
 
     it("a value requested after a give-up starts a fresh ladder", async () => {
-      const save = vi.fn((_value: string) => Promise.reject(new Error("down")));
+      const save = vi.fn((value: string) => Promise.reject(new Error(`down: ${value}`)));
       const onGiveUp = vi.fn();
       const { setTimer, clearTimer, scheduled, runNext } = createFakeScheduler();
       const queue = createPreferenceWriteQueue<string>({ save, setTimer, clearTimer, onGiveUp });
