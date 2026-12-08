@@ -9,7 +9,7 @@
  *
  * `AppSettingsMenuItem` is `settings-menu.tsx`'s own "App Default Settings" row (quick
  * 261003-uwi), reused here rather than copied, so the row that opens the App Default Settings pop-up
- * — Imperial or Metric, theme, blank makers, fit and tips — can never drift between the desktop gear
+ * — Imperial or Metric, theme, blank makers, fit and tips, and the brand — can never drift between the desktop gear
  * menu and this one.
  * `NavAuthControl` is the same account control the desktop nav renders — either a plain "Sign in"
  * button or Clerk's own self-contained account button, both safe to mount inside another popup's

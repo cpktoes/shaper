@@ -12,6 +12,9 @@ import { appSettingsDialog, appSettingsRow, openAppSettings, openSettingsMenu, s
 const BANNER_DISMISSAL_KEY = "shaper-sign-in-banner-dismissed";
 const TOOLBAR_TIP_DISMISSAL_KEY = "shaper-toolbar-tip-dismissed";
 
+/** The App Default Settings row's subtitle (Phase 19 added the brand). */
+const MENU_SUBTITLE = "Units, theme, makers, fit, tips, brand";
+
 /** Set before navigation so neither strip ever sits over the menu or the pop-up. */
 async function dismissBannerAndTip(page: Page) {
   await page.addInitScript((key) => {
@@ -33,7 +36,17 @@ async function expectOneRowMenu(page: Page, phoneSheet: boolean) {
   const menu = await openSettingsMenu(page);
   const row = appSettingsRow(page);
   await expect(row).toBeVisible();
-  await expect(row).toContainText("Units, theme, blank makers, fit and tips");
+  await expect(row).toContainText(MENU_SUBTITLE);
+  // The subtitle stays on one line, never clipped (Phase 19, UI E15): one line tall, nothing past its box.
+  const subtitle = row.getByText(MENU_SUBTITLE, { exact: true });
+  const fit = await subtitle.evaluate((el) => ({
+    scroll: el.scrollWidth,
+    client: el.clientWidth,
+    height: el.getBoundingClientRect().height,
+    line: parseFloat(getComputedStyle(el).lineHeight),
+  }));
+  expect(fit.scroll).toBeLessThanOrEqual(fit.client);
+  expect(fit.height).toBeLessThan(fit.line * 1.5);
   await expect(menu.getByRole("menuitemradio", { name: /^Imperial/ })).toHaveCount(0);
   await expect(menu.getByRole("menuitemradio", { name: /^Metric/ })).toHaveCount(0);
   await expect(menu.getByRole("menuitem", { name: /Fit & Tip Defaults/ })).toHaveCount(0);
