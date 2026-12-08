@@ -14,6 +14,7 @@
  * The fin box system the board stores is deliberately NOT read here (D-04): that cell prints blank.
  */
 import { useMemo, useSyncExternalStore } from "react";
+import { useBrand } from "@/components/brand-provider";
 import { useDesign } from "@/components/design/design-store";
 import { useFitDefaults } from "@/components/fit-defaults-provider";
 import { usePrintRailInstructions } from "@/components/print-instructions-provider";
@@ -67,6 +68,8 @@ export function useOrderFormSheetInput(): OrderFormSheetInput {
   const { included: printRailInstructions } = usePrintRailInstructions();
   const { visibleGroups } = useRailLegend();
   const printShade = useSyncExternalStore(subscribeToThemeClass, currentPrintShade, () => FALLBACK_PRINT_SHADE);
+  // A premium shaper's logo and lines (Phase 19): set only when the server said premium and a logo is stored (D-23).
+  const { activeBrand } = useBrand();
 
   const {
     outline,
@@ -106,6 +109,7 @@ export function useOrderFormSheetInput(): OrderFormSheetInput {
       printRailInstructions,
       railLegendVisible: GATEABLE_RAIL_REFERENCE_GROUPS.filter((group) => visibleGroups.has(group)),
       printShade,
+      brand: activeBrand,
     }),
     [
       system,
@@ -127,6 +131,7 @@ export function useOrderFormSheetInput(): OrderFormSheetInput {
       printRailInstructions,
       visibleGroups,
       printShade,
+      activeBrand,
     ],
   );
 }

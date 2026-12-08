@@ -18,6 +18,7 @@ import { drawOutlinePlan } from "./drawings/outline-plan";
 import { drawRailSection } from "./drawings/rail-section";
 import { drawRockerStrip } from "./drawings/rocker-strip";
 import { wordmarkItem } from "./drawings/wordmark";
+import { brandBlockItems } from "./order-form-brand";
 import { ORDER_FORM_LAYOUT } from "./order-form-layout";
 import type { OrderFormSheetInput } from "./order-form-input";
 import {
@@ -270,8 +271,8 @@ function fieldItems(label: string, x: number, top: number, right: number, part: 
 }
 
 /**
- * The header band: the logo block (a rounded ink box with the logo centred in it, as wide as its inside), the `Rider Info`
- * spine and the four write-in lines. The lines are spread evenly down the band — the same space above Name and between each
+ * The header band: the logo block (a rounded ink box with the logo centred in it, as wide as its inside — or, on a premium
+ * shaper's sheet, their own logo and lines, `order-form-brand.ts`), the `Rider Info` spine and the four write-in lines. The lines are spread evenly down the band — the same space above Name and between each
  * pair of lines — with Height and Weight sharing the last line.
  */
 function headerItems(input: OrderFormSheetInput, frame: Page1Frame): SheetItem[] {
@@ -300,7 +301,7 @@ function headerItems(input: OrderFormSheetInput, frame: Page1Frame): SheetItem[]
       radiusMm: P1.box.radiusMm,
       part: "logo-box",
     }),
-    wordmarkItem(logoBox.x + inner, baseline, logoW, L.palette.ink, "logo"),
+    ...(input.brand ? brandBlockItems(input.brand, logoBox) : [wordmarkItem(logoBox.x + inner, baseline, logoW, L.palette.ink, "logo")]),
     ...spineItems(frame.riderSpine, ORDER_FORM_WORDS.riderInfo, input.printShade, SPINE_LOOK, "spine-rider"),
     ...fieldItems(f.name, riderFields.x, lineTop(0), right, "rider"),
     ...fieldItems(f.phone, riderFields.x, lineTop(1), right, "rider"),

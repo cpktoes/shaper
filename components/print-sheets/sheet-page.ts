@@ -83,7 +83,10 @@ export type SheetItem =
       part?: string;
     }
   | {
-      /** A picture file served from the site (`src` is its address under `public/`, e.g. `/rail-bands-plan-bg.png`), stretched to this box. */
+      /**
+       * A picture, stretched to this box: a file served from the site (`src` is its address under `public/`, e.g.
+       * `/rail-bands-plan-bg.png`), or the shaper's logo as a PNG data URL (`data:image/png;base64,…`, Phase 19).
+       */
       kind: "image";
       src: string;
       x: number;

@@ -19,6 +19,12 @@ export type SheetFontFiles = Record<SheetWeight, string>;
 /** The picture files a page draws (an `image` item), each as base64, by the address the item names. */
 export type SheetImageFiles = Record<string, string>;
 
+/**
+ * The one plain line a shaper sees when a picture cannot be put on the printout (a file that will not load, or a logo the
+ * PDF cannot carry). Never a message carrying a logo's data URL, which can run to half a million characters.
+ */
+export const SHEET_PICTURES_FAILED = "The order form's pictures could not be loaded. Check your connection and try again.";
+
 const FAMILY: Record<SheetWeight, { file: string; name: string }> = {
   400: { file: "Inter-Regular.ttf", name: "Inter-Regular" },
   500: { file: "Inter-Medium.ttf", name: "Inter-Medium" },
@@ -128,9 +134,18 @@ function drawItem(pdf: jsPDF, item: SheetItem, images: SheetImageFiles): void {
     }
     case "image": {
       const file = images[item.src];
-      if (file === undefined) throw new Error(`The picture ${item.src} was not loaded for the PDF.`);
+      const inline = item.src.startsWith("data:");
+      if (file === undefined) {
+        // A shaper's logo is never named in the message: it is its whole data URL.
+        throw new Error(inline ? SHEET_PICTURES_FAILED : `The picture ${item.src} was not loaded for the PDF.`);
+      }
       // The address doubles as the picture's name in the file, so a picture used on several pages is stored once.
-      pdf.addImage(`data:image/png;base64,${file}`, "PNG", item.x, item.y, item.w, item.h, item.src);
+      try {
+        pdf.addImage(`data:image/png;base64,${file}`, "PNG", item.x, item.y, item.w, item.h, item.src);
+      } catch (error) {
+        if (inline) throw new Error(SHEET_PICTURES_FAILED);
+        throw error;
+      }
       return;
     }
     case "group": {

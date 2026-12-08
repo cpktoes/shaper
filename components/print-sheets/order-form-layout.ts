@@ -378,6 +378,28 @@ export const ORDER_FORM_LAYOUT = {
       lineCount: 3,
     },
 
+    /**
+     * A premium shaper's own brand inside the logo box (Phase 19), drawn in place of the wordmark on a branded sheet: their
+     * logo and up to five lines (name, phone, two address lines, contact). Every figure is a whole number of the sheet's
+     * dots (2.117 mm = 8 dots, 1.588 mm = 6 dots).
+     */
+    brand: {
+      /** Air between the logo box's border and the brand block, all four sides (8 dots). */
+      padMm: 2.117,
+      /** The company or shaper name, in bold. */
+      namePt: 8,
+      /** The other four lines, in regular. */
+      linePt: 7,
+      /** A line's pitch (its baseline to the next line's baseline) as a multiple of its own type size. */
+      leading: 1.2,
+      /** Logo on Top: the gap between the logo and the first line (6 dots). */
+      topGapMm: 1.588,
+      /** Logo at Left: the widest the logo may print. */
+      leftLogoMaxWidthMm: 22,
+      /** Logo at Left: the gap between the logo's right edge and the lines (8 dots). */
+      leftGapMm: 2.117,
+    },
+
     /** The dimensions row: a rounded ink box of seven cells divided by ink rules, each a caption over its value. */
     dims: {
       /** The air at a cell's left and right, and above and below its two lines. */

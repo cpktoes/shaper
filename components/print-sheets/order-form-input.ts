@@ -9,6 +9,7 @@
  * Pure type: no React, no browser, no database.
  */
 import type { RailReferenceGroup } from "@/components/rails/rail-reference-paths";
+import type { SheetBrand } from "@/lib/brand-preference";
 import type { BoardBlank } from "@/lib/geometry/blank";
 import type { OutlineSpec } from "@/lib/geometry/board";
 import type { BoardSideProfile } from "@/lib/geometry/board-profile";
@@ -53,4 +54,9 @@ export interface OrderFormSheetInput {
   railLegendVisible: RailReferenceGroup[];
   /** The chosen theme's print shade as `#rrggbb` (the spine labels' fill, P-05). */
   printShade: string;
+  /**
+   * A premium shaper's own logo and lines, printed in page 1's logo box in place of the wordmark (Phase 19). Set only when
+   * the server said the account is premium and a logo is stored (D-05, D-23); `null` prints today's sheet byte for byte.
+   */
+  brand: SheetBrand | null;
 }

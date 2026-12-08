@@ -1,0 +1,80 @@
+/**
+ * The premium stand-in for the browser suite (Phase 19, research Pattern 8; the practice rack's seam,
+ * `lib/models/rack-stand-in.ts`). The suite runs signed out under fake Clerk keys, so no page there is ever premium; this
+ * lets a test say which brand a signed-out visitor should be handed, through the real server handoff and the real
+ * provider, so the order form and the bay are tested as a premium shaper sees them.
+ *
+ * It is honoured only outside a production build AND with `SHAPER_BRAND_STAND_IN` exactly "1". That flag is set only in
+ * `playwright.config.ts`'s `webServer.env`, which `playwright.prod.config.ts` strips, and never in Vercel or any env
+ * file. `lib/brand-server.ts` passes the literal `process.env.NODE_ENV` (never through a variable), because that literal
+ * property access is what Next inlines as the string `"production"` at build time — which is what makes the stand-in
+ * provably dead on the live site, proven by `e2e/prod/brand-stand-in.spec.ts`. A test picks the brand with the
+ * `shaper-brand-stand-in` cookie; no cookie (or an unknown value) is a free visitor.
+ *
+ * Pure: no React, browser, database or disk access. The fixture logos are read from disk by the server, only on this
+ * path.
+ */
+import type { BrandFixtureLogoKey } from "@/lib/brand/__fixtures__/brand-fixture-logos";
+import type { BrandLayout, BrandLines } from "@/lib/brand-preference";
+
+export const BRAND_STAND_IN_ENV = "SHAPER_BRAND_STAND_IN";
+
+export const BRAND_STAND_IN_COOKIE = "shaper-brand-stand-in";
+
+/**
+ * True only when BOTH are true: `nodeEnv` is not the literal `"production"` string, and `flag` is exactly `"1"`. Every
+ * other combination — including a real production build with the flag somehow set — is false.
+ */
+export function brandStandInEnabled(input: { nodeEnv: string | undefined; flag: string | undefined }): boolean {
+  return input.nodeEnv !== "production" && input.flag === "1";
+}
+
+/** A made-up shop's five lines (UI-SPEC's measured example set). */
+export const SALT_LINE_LINES: BrandLines = {
+  name: "Salt Line Surfboards",
+  phone: "(805) 555-0123",
+  address1: "120 Harbor Way, Unit 4",
+  address2: "Santa Cruz, CA 95060",
+  contact: "www.saltlinesurfboards.com",
+};
+
+/** A longer set (UI-SPEC's measured long example): a long name and a long first address line. */
+export const KONTOES_LINES: BrandLines = {
+  name: "Kontoes Surfboards & Design Co.",
+  phone: "(805) 555-0123",
+  address1: "1234 Pacific Coast Highway, Suite 200 CA",
+  address2: "Santa Cruz, CA 95060",
+  contact: "orders@saltlinesurfboards.com",
+};
+
+/** A stand-in brand: which fixture logo (none for a premium shaper who has not uploaded one), the stored layout and the lines. */
+export interface BrandStandInBrand {
+  logo: BrandFixtureLogoKey | null;
+  layout: BrandLayout | null;
+  lines: BrandLines;
+}
+
+/** Every brand a test can ask for, by cookie value; `unreadable` stands in for a premium account whose brand could not be read. */
+export const BRAND_STAND_IN_CHOICES = {
+  wide: { logo: "wide", layout: null, lines: SALT_LINE_LINES },
+  "wide-left": { logo: "wide", layout: "left", lines: SALT_LINE_LINES },
+  square: { logo: "square", layout: null, lines: SALT_LINE_LINES },
+  "square-long": { logo: "square", layout: "left", lines: KONTOES_LINES },
+  "too-long": {
+    logo: "square",
+    layout: "left",
+    lines: { ...SALT_LINE_LINES, name: "Pacific Coast Custom Surfboards, Glassing & Design Workshop" },
+  },
+  tall: { logo: "tall", layout: "left", lines: SALT_LINE_LINES },
+  "very-wide": { logo: "veryWide", layout: null, lines: SALT_LINE_LINES },
+  "lines-only": { logo: null, layout: null, lines: SALT_LINE_LINES },
+  unreadable: "unreadable",
+} as const satisfies Record<string, BrandStandInBrand | "unreadable">;
+
+export type BrandStandInChoice = keyof typeof BRAND_STAND_IN_CHOICES;
+
+/** The choice a cookie names, or `null` (a free visitor) for no cookie or anything that is not exactly a choice's name. */
+export function brandStandInChoice(raw: string | undefined): BrandStandInChoice | null {
+  if (raw === undefined) return null;
+  return Object.hasOwn(BRAND_STAND_IN_CHOICES, raw) ? (raw as BrandStandInChoice) : null;
+}
