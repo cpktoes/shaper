@@ -147,6 +147,10 @@ Info items. The unit suites named in `files_reviewed_list` were run at review ti
 
 ### WR-01: A save the server quietly refuses is treated as a success — typed lines and a picked logo can vanish on reload with no notice
 
+**Status: fixed in `f8cce320`.** The three actions answer `{ saved: true }` or `{ saved: false, reason: "signed-out" | "locked" | "refused" }`
+(`lib/brand/brand-save-result.ts`); a refusal is terminal (no retry ladder, the unsent patch is kept) and shows the row's
+save-failed line at once. Thrown errors keep the ladder and `onGiveUp`. The stand-in's save cookie also takes `refuse`.
+
 **File:** `app/actions/brand.ts:55-56`, `:79-80`, `:101-102`, `:105`; `components/brand-provider.tsx:104-110`, `:171-179`, `:184-193`
 **Issue:** Each action returns a resolved promise, writing nothing, when the caller is signed out, when `brandWriteAllowed`
 says the session is no longer premium, or when the parser refuses the payload. The provider's line queue treats any
@@ -184,6 +188,10 @@ the handoff to `locked` so the dialog locks at once instead of after reload.
 
 ### WR-02: The lines' queue gives up in silence — a shaper offline for twenty seconds loses what they typed with no line to say so
 
+**Status: fixed in `61cd9d06`.** `linesSaveFailed` / `clearLinesSaveFailed` in the brand provider; one status line under the
+five fields (`data-brand-lines-status`, warning ink) reading "Your lines couldn't be saved. Check your connection and try
+again."; written into 19-UI-SPEC.md as item 34 ("Added at the code review (2026-12-08)"). The optional `online` retry was not added.
+
 **File:** `components/brand-provider.tsx:101-115`
 **Issue:** The lines-and-layout queue is built without `onGiveUp`, so after the 1 s / 4 s / 15 s ladder a failed save of
 the name, phone, address or contact line is abandoned (`lib/preference-handoff.ts:167-174` logs for an operator only).
@@ -200,6 +208,8 @@ on the next successful save. Optionally let the queue retry once more when the b
 
 ### IN-01: `handlePick` awaits `prepareLogo` with no catch — an unexpected throw leaves "Getting your logo ready…" on screen forever
 
+**Status: fixed in `2dfd437d`.**
+
 **File:** `components/brand/brand-logo-row.tsx:113-115`
 **Issue:** `prepareLogo` wraps the known throwers (`createImageBitmap`, `file.text()`, `image.decode()`, `toDataURL`), but
 not `URL.createObjectURL`, `new Image()` in a hostile environment, or any future exception. If it rejects, `setStatus`
@@ -207,6 +217,8 @@ stays at `"reading"`, the rejection is unhandled, and the row never recovers unt
 **Fix:** Wrap the await: `const prepared = await prepareLogo(file).catch((): PreparedLogo => ({ ok: false, problem: "cannot-open" }));`.
 
 ### IN-02: A production server bundle imports a test fixture module that reads PNGs from disk
+
+**Status: fixed in `72dc1462`.** Lazy `await import(...)` inside `standInHandoff()`; a source test forbids any static value import of a `__fixtures__` module.
 
 **File:** `lib/brand-server.ts:26`, `lib/brand/__fixtures__/brand-fixture-logos.ts:9-30`
 **Issue:** `app/layout.tsx` → `brand-server.ts` statically imports `brandFixtureLogo`, so `node:fs`, `node:path` and the
@@ -217,6 +229,8 @@ off). `brand-source.test.ts` skips `__fixtures__` and cannot see it. If anyone l
 
 ### IN-03: Circular import between the dialog and its last section
 
+**Status: filed as to-do.**
+
 **File:** `components/brand/your-brand.tsx:20`, `components/app-settings-dialog.tsx:42`
 **Issue:** `your-brand.tsx` imports `GROUP_LABEL_CLASS` from `app-settings-dialog.tsx`, which imports `YourBrand` from
 `your-brand.tsx`. It works today because the constant is read inside render, not at module evaluation, but a future
@@ -226,6 +240,8 @@ neighbour) and import it in both.
 
 ### IN-04: The "can't be printed" note can name invisible characters
 
+**Status: filed as to-do.**
+
 **File:** `components/print-sheets/order-form-brand.ts:120-122`; `components/brand/brand-preview.ts:96`
 **Issue:** An `<input type="text">` strips line breaks but keeps a pasted tab (U+0009), which Inter has no glyph for.
 Measured: a name with `\t` yields `missing: ["\t"]`, so the note prints "These characters can't be printed and are left
@@ -234,6 +250,8 @@ off: " followed by nothing visible. (A newline, reachable only by a crafted call
 in `brandPreviewNotes` drop entries matching `/^\s$/` (or show a visible name such as `tab`).
 
 ### IN-05: The server validates only a PNG's first 24 bytes — a crafted body breaks every print for that account until replaced
+
+**Status: filed as to-do.**
 
 **File:** `lib/brand-preference.ts:124-147`; `components/print-sheets/sheet-pdf.ts:143-148`
 **Issue:** A valid signature and IHDR with a corrupt IDAT passes `parseStoredLogo`. The `<img onError>` backstop hides it
@@ -246,6 +264,9 @@ instead of failing the print.
 
 ### IN-06: `loader.load` has no error callback — a picture that fails to decode leaves the walls bare and `data-bay-logos` never "ready"
 
+**Status: fixed in `8def2141`.** `components/3d/bay-logo-fallback.ts` holds the pure rule (ignore a stale failure, fall back to
+the founder's two for a shaper's picture, settle a founder's own so the bay still reports ready); `e2e/brand-bay.spec.ts` breaks the picture on purpose.
+
 **File:** `components/3d/board-scene.ts:706-720`
 **Issue:** On a failed load the hanging never completes, `onLogos` never fires, the four planes stay invisible and there
 is no fall-back to the founder's logos. Same reachability as IN-05 (a stored logo always passed the PNG header check);
@@ -255,6 +276,8 @@ and a bare wall is the third state nobody designed.
 (the founder's two) through the same `generation` guard.
 
 ### IN-07: SVG drawing through `drawImage` is verified in Chromium and WebKit only
+
+**Status: filed as to-do.**
 
 **File:** `components/brand/logo-picture.ts:88-100`
 **Issue:** An SVG with a `viewBox` but no `width`/`height` is drawn by `context.drawImage(img, 0, 0, w, h)` at the rung
@@ -267,6 +290,8 @@ keeping it.
 
 ### IN-08: The lines a shaper types are kept untrimmed on the client until blur, trimmed on the server — one visible difference after reload
 
+**Status: filed as to-do.**
+
 **File:** `lib/brand-preference.ts:370-373`; `components/brand/your-brand-section.tsx:131-141`
 **Issue:** `applyBrandEdit` keeps a line "as typed, spaces and all", and `commit` sends `draft.trim()`, so the normal path is
 consistent. But the unmount path (`your-brand-section.tsx:143-153`) and `setBrandLine` itself accept any string; a caller
@@ -276,6 +301,8 @@ preview and the printed sheet differ until reload. Not reachable from the curren
 server will hold.
 
 ### IN-09: Two decodes of the same 500 KB data URL per hanging
+
+**Status: filed as to-do.**
 
 **File:** `components/3d/board-scene.ts:731-736`
 **Issue:** The side and end logos each call `loader.load(brand.src, …)`, so the same picture is decoded twice and uploaded
