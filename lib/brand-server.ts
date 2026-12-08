@@ -3,8 +3,15 @@
  *
  * `app/layout.tsx` awaits this beside the other account handoffs and passes the result to `BrandProvider`. Premium is
  * decided HERE, on the server, by the one reader `isPremiumClaims` (`lib/premium.ts`) on the session's own claims — no
- * network call, and the browser never decides. A free, lapsed or signed-out page is handed `{ kind: "locked" }` and
- * nothing else (`brandHandoffFor` never reads a free account's brand).
+ * network call, and the browser never decides.
+ *
+ * - Signed out: `{ kind: "locked" }` (or, in the browser suite only, the stand-in below).
+ * - Signed in, free or lapsed: `{ kind: "locked" }`, and the account's brand columns are never read (D-05). A lapsed
+ *   account's brand is kept, not shown: nothing here or anywhere on a lapse writes or clears a column (D-03), so marking
+ *   the account premium again hands the same stored brand back.
+ * - Signed in, premium: `{ kind: "premium", brand }` from `readBrandPreference` (plan 19-02), read with the session's own
+ *   `userId`; or `{ kind: "unreadable" }` when that read fails (a database hiccup, or the columns not there yet between a
+ *   deploy and the production migration) — never an empty brand (the starred-blanks P-3 rule), and never a broken page.
  *
  * The premium stand-in (`lib/brand/brand-stand-in.ts`): only for a signed-out caller, only outside a production build and
  * only with `SHAPER_BRAND_STAND_IN` exactly "1" (set in `playwright.config.ts`'s `webServer.env` alone), the
@@ -18,7 +25,8 @@ import { auth } from "@clerk/nextjs/server";
 import { cookies } from "next/headers";
 import { brandFixtureLogo } from "./brand/__fixtures__/brand-fixture-logos";
 import { BRAND_STAND_IN_CHOICES, BRAND_STAND_IN_COOKIE, brandStandInChoice, brandStandInEnabled } from "./brand/brand-stand-in";
-import { brandHandoffFor, type BrandHandoff } from "./brand-preference";
+import { brandHandoffFor, readBrandOrUnreadable, type BrandHandoff } from "./brand-preference";
+import { readBrandPreference } from "./db/queries";
 import { isPremiumClaims } from "./premium";
 
 /** The handoff the stand-in's cookie asks for, or `locked` with no cookie (or an unknown one). */
@@ -41,7 +49,7 @@ export async function resolveBrandHandoff(): Promise<BrandHandoff> {
     }
     return { kind: "locked" };
   }
-  // The account's brand columns arrive in plan 19-02, whose read replaces this function argument; until then a premium
-  // account honestly reads as unreadable — never as "no brand".
-  return brandHandoffFor(isPremiumClaims(sessionClaims), async () => "unreadable");
+  // A free or lapsed account's brand columns are never read (D-05); a premium account's are read with the session's own
+  // id, and a failed read answers unreadable — never an empty brand (P-3). Nothing here writes or clears a column (D-03).
+  return brandHandoffFor(isPremiumClaims(sessionClaims), () => readBrandOrUnreadable(() => readBrandPreference(userId)));
 }

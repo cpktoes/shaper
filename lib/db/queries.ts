@@ -21,6 +21,7 @@ import {
 import { parseHiddenBlankMakersColumn } from "@/lib/blank-makers-preference";
 import { parseRackOrderColumn } from "@/lib/models/rack-order";
 import { parseStarredBlanksText, type StarredBlank } from "@/lib/starred-blanks-preference";
+import { brandFromRow, type StoredBrand } from "@/lib/brand-preference";
 import type { BlankVendor } from "@/lib/blanks/vendors";
 import type { UnitsSystem } from "@/lib/geometry/units";
 
@@ -183,4 +184,35 @@ export async function readStarredBlanksPreference(clerkId: string): Promise<Star
     .from(userPreferences)
     .where(eq(userPreferences.clerkUserId, clerkId));
   return parseStarredBlanksText(row?.starredBlanks ?? null);
+}
+
+/**
+ * A premium shaper's own brand (Phase 19, D-06): their logo, its size, its layout and the five lines,
+ * read through `brandFromRow`'s allow-list, so a missing row reads as the empty brand and only a real
+ * PNG logo of the stored size ever comes back out (T-19-08). A failed read is NOT turned into "no
+ * brand" here — it throws, and `lib/brand-server.ts` reports it as unreadable (P-3).
+ *
+ * Called only for a premium account, with the session's own `userId` (D-05, T-19-09). Selects
+ * exactly the nine brand columns and nothing else — no other read selects the logo, and this one
+ * never asks for the other settings.
+ *
+ * Read-only contract, same register as `listModels`: one `select`, no counters, no last-seen
+ * stamp, no write of any kind.
+ */
+export async function readBrandPreference(clerkId: string): Promise<StoredBrand> {
+  const rows = await db.select({
+    brandLogo: userPreferences.brandLogo,
+    brandLogoWidth: userPreferences.brandLogoWidth,
+    brandLogoHeight: userPreferences.brandLogoHeight,
+    brandLayout: userPreferences.brandLayout,
+    brandName: userPreferences.brandName,
+    brandPhone: userPreferences.brandPhone,
+    brandAddress1: userPreferences.brandAddress1,
+    brandAddress2: userPreferences.brandAddress2,
+    brandContact: userPreferences.brandContact,
+  })
+    .from(userPreferences)
+    .where(eq(userPreferences.clerkUserId, clerkId))
+    .limit(1);
+  return brandFromRow(rows[0]);
 }
