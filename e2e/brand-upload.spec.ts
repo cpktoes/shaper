@@ -464,6 +464,26 @@ test.describe("a logo that can't be saved says so", () => {
   });
 });
 
+test.describe("a picture the page cannot read for a reason nobody foresaw (code review IN-01)", () => {
+  test("the reading line clears and the couldn't-be-opened line shows, with the logo kept", async ({ page }) => {
+    // `URL.createObjectURL` is outside the picture code's own guards; making it throw stands in for any surprise.
+    await page.addInitScript(() => {
+      URL.createObjectURL = () => {
+        throw new Error("a surprise nobody foresaw");
+      };
+    });
+    await brandStandIn(page, "wide");
+    const section = await openYourBrand(page);
+    const before = await paper(section).getAttribute("src");
+
+    await pickLogo(page, svgText("sized"));
+    await expect(status(section)).toHaveAttribute("data-brand-logo-status", "cannot-open", { timeout: 20_000 });
+    await expect(status(section)).toHaveText(COPY.status.couldNotOpen);
+    await expectInk(status(section), "warning");
+    expect(await paper(section).getAttribute("src")).toBe(before);
+  });
+});
+
 test.describe("a logo the server declines says so at once (code review WR-01)", () => {
   test("a refused save shows the save-failed line within seconds, with no retry ladder, and a new pick clears it", async ({
     page,
