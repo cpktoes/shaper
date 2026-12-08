@@ -1,0 +1,112 @@
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+/**
+ * The brand's privacy and weight rules, pinned on the source (Phase 19, R1, R5; T-19-02, T-19-04). Source-contract tests in
+ * the idiom of `lib/db/ownership.test.ts` and `lib/units-isolation.test.ts`: read the real files, strip comments (so a doc
+ * comment can never trip an assertion), and check a structural property. The forbidden words are named only here.
+ */
+
+const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
+
+function stripComments(source: string): string {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .split("\n")
+    .map((line) => line.replace(/\/\/.*$/, ""))
+    .join("\n");
+}
+
+function read(relativePath: string): string {
+  return readFileSync(join(REPO_ROOT, relativePath), "utf8");
+}
+
+const SKIP_DIRS = new Set(["node_modules", ".next", "__fixtures__", "test-results", "playwright-report"]);
+
+/** Every `.ts`/`.tsx` source file under these folders, test files left out, as repository-relative paths. */
+function sourceFiles(...folders: string[]): string[] {
+  const out: string[] = [];
+  const walk = (dir: string) => {
+    if (!existsSync(dir)) return;
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) {
+        if (!SKIP_DIRS.has(name)) walk(path);
+      } else if (/\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) && !name.endsWith(".d.ts")) {
+        out.push(relative(REPO_ROOT, path));
+      }
+    }
+  };
+  for (const folder of folders) walk(join(REPO_ROOT, folder));
+  return out;
+}
+
+/** True when a file's first statement is the `"use client"` directive (it runs in the browser). */
+function isClientFile(source: string): boolean {
+  return /^\s*(?:\/\*[\s\S]*?\*\/\s*|\/\/[^\n]*\n\s*)*["']use client["']/.test(source);
+}
+
+/** Every module a file imports (or re-exports from), as written. */
+function importsOf(source: string): string[] {
+  const stripped = stripComments(source);
+  return [...stripped.matchAll(/(?:^|\n)\s*(?:import|export)\s[^;]*?from\s+["']([^"']+)["']/g), ...stripped.matchAll(/(?:^|\n)\s*import\s+["']([^"']+)["']/g)].map(
+    (m) => m[1],
+  );
+}
+
+const BROWSER_STORAGE = /\b(?:localStorage|sessionStorage|indexedDB)\b|document\s*\.\s*cookie/;
+const PUBLIC_METADATA = /\bpublicMetadata\b|\bpublic_metadata\b/;
+const METADATA_WRITE = /\bupdateUserMetadata\b|\bupdateUser\s*\(|\bunsafeMetadata\b|\bprivateMetadata\b/;
+
+describe("the brand keeps nothing in the browser (R1, T-19-04)", () => {
+  it("the brand provider and every file under components/brand/ use no web storage and no document cookie", () => {
+    const files = ["components/brand-provider.tsx", ...sourceFiles("components/brand")];
+    for (const file of files) expect(stripComments(read(file)), file).not.toMatch(BROWSER_STORAGE);
+  });
+});
+
+describe("premium is decided on the server only (R5, D-05, T-19-02)", () => {
+  it("no browser file imports the premium reader or reads the account's public metadata", () => {
+    const clientFiles = sourceFiles("app", "components").filter((file) => isClientFile(read(file)));
+    expect(clientFiles.length).toBeGreaterThan(10);
+    for (const file of clientFiles) {
+      const source = read(file);
+      expect(importsOf(source).filter((spec) => /(?:^|\/)lib\/premium$|^@\/lib\/premium$/.test(spec)), file).toEqual([]);
+      expect(stripComments(source), file).not.toMatch(PUBLIC_METADATA);
+    }
+  });
+
+  it("the server's brand handoff is reached from no component", () => {
+    for (const file of sourceFiles("components")) {
+      expect(importsOf(read(file)).filter((spec) => /brand-server$/.test(spec)), file).toEqual([]);
+    }
+  });
+
+  it("the premium reader imports nothing", () => {
+    expect(importsOf(read("lib/premium.ts"))).toEqual([]);
+  });
+});
+
+describe("the brand is never put in Clerk metadata (R1)", () => {
+  it("no source file under app/, lib/ or components/ writes a user's metadata", () => {
+    for (const file of sourceFiles("app", "lib", "components")) {
+      expect(stripComments(read(file)), file).not.toMatch(METADATA_WRITE);
+    }
+  });
+});
+
+describe("the brand block stays light (UI-SPEC § 8)", () => {
+  it("order-form-brand.ts imports only the sheet's text and page modules, the layout file, the wordmark and the brand's types", () => {
+    const allowed = new Set(["./sheet-text", "./sheet-page", "./order-form-layout", "@/components/wordmark-path", "@/lib/brand-preference"]);
+    const source = read("components/print-sheets/order-form-brand.ts");
+    const imports = importsOf(source);
+    expect(imports.length).toBeGreaterThan(0);
+    for (const spec of imports) expect(allowed.has(spec), spec).toBe(true);
+    // The brand's own module is read for its types alone.
+    expect(stripComments(source)).toMatch(/import\s+type\s+\{[^}]*\}\s+from\s+["']@\/lib\/brand-preference["']/);
+    expect(stripComments(source)).not.toMatch(/import\s+\{[^}]*\}\s+from\s+["']@\/lib\/brand-preference["']/);
+    expect(source).not.toMatch(/lib\/geometry\/units/);
+  });
+});

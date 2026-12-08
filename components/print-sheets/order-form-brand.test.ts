@@ -7,9 +7,9 @@ import { describe, expect, it } from "vitest";
 import { WORDMARK_HEIGHT, WORDMARK_WIDTH } from "@/components/wordmark-path";
 import { BRAND_FIXTURE_LOGOS, brandFixtureLogo, type BrandFixtureLogoKey } from "@/lib/brand/__fixtures__/brand-fixture-logos";
 import { SALT_LINE_LINES } from "@/lib/brand/brand-stand-in";
-import { EMPTY_BRAND_LINES, type BrandLayout, type BrandLines, type SheetBrand } from "@/lib/brand-preference";
+import { BRAND_LINE_KEYS, EMPTY_BRAND_LINES, type BrandLayout, type BrandLines, type SheetBrand } from "@/lib/brand-preference";
 import { orderFormInput } from "./__fixtures__/order-form-inputs";
-import { brandBlockItems, logoBoxRect } from "./order-form-brand";
+import { BRAND_LINE_PARTS, brandBlockItems, logoBoxRect } from "./order-form-brand";
 import { ORDER_FORM_LAYOUT } from "./order-form-layout";
 import { buildPage1, page1Frame } from "./order-form-page-1";
 import { flattenItems, type SheetItem } from "./sheet-page";
@@ -72,6 +72,12 @@ function expectInsideRoom(items: SheetItem[]) {
     }
   }
 }
+
+describe("the lines' parts", () => {
+  it("print in the brand's own line order", () => {
+    expect(Object.keys(BRAND_LINE_PARTS)).toEqual([...BRAND_LINE_KEYS]);
+  });
+});
 
 describe("logoBoxRect — page 1's logo box from the layout file alone", () => {
   it("is exactly where page1Frame puts it", () => {

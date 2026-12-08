@@ -11,7 +11,7 @@
  * so App Default Settings' preview (a later plan) can draw the very same block without loading the whole order form.
  * Every figure is read from `ORDER_FORM_LAYOUT`; nothing here is a layout number of its own.
  */
-import { BRAND_LINE_KEYS, type BrandLineKey, type SheetBrand } from "@/lib/brand-preference";
+import type { BrandLineKey, SheetBrand } from "@/lib/brand-preference";
 import { ORDER_FORM_LAYOUT } from "./order-form-layout";
 import { textItem, type SheetItem, type SheetWeight } from "./sheet-page";
 import { ascentMm, descentMm, pointsToMm } from "./sheet-text";
@@ -27,8 +27,8 @@ interface Rect {
   h: number;
 }
 
-/** The sheet part each line prints as. */
-const LINE_PARTS: Record<BrandLineKey, string> = {
+/** The sheet part each line prints as, in the order the lines print (`BRAND_LINE_KEYS`' order; the test holds them equal). */
+export const BRAND_LINE_PARTS: Record<BrandLineKey, string> = {
   name: "brand-name",
   phone: "brand-phone",
   address1: "brand-address-1",
@@ -61,11 +61,11 @@ interface BrandLine {
 /** The lines that print, in order: every typed line, trimmed; an empty or all-space line is left out (D-11). */
 function printedLines(brand: SheetBrand): BrandLine[] {
   const lines: BrandLine[] = [];
-  for (const key of BRAND_LINE_KEYS) {
+  for (const key of Object.keys(BRAND_LINE_PARTS) as BrandLineKey[]) {
     const text = brand.lines[key].trim();
     if (text.length === 0) continue;
     const isName = key === "name";
-    lines.push({ text, sizePt: isName ? B.namePt : B.linePt, weight: isName ? 700 : 400, part: LINE_PARTS[key] });
+    lines.push({ text, sizePt: isName ? B.namePt : B.linePt, weight: isName ? 700 : 400, part: BRAND_LINE_PARTS[key] });
   }
   return lines;
 }
