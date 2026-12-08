@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BRAND_FIXTURE_LOGOS } from "./__fixtures__/brand-fixture-logos";
 import {
@@ -29,7 +31,8 @@ describe("brandStandInEnabled — the test switch is dead in a production build"
   });
 
   it("names its switch and its cookie", () => {
-    expect(BRAND_STAND_IN_ENV).toBe("SHAPER_BRAND_STAND_IN");
+    // The switch is turned on in the browser suite's dev-server settings alone (never an env file or Vercel).
+    expect(readFileSync(join(process.cwd(), "playwright.config.ts"), "utf8")).toContain(`${BRAND_STAND_IN_ENV}: "1"`);
     expect(BRAND_STAND_IN_COOKIE).toBe("shaper-brand-stand-in");
   });
 });
