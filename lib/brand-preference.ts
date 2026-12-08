@@ -33,7 +33,13 @@ export interface BrandLogo {
 
 /** The brand as kept on a premium account: the logo (none yet is `null`), the layout (`null` = not chosen yet) and the five lines. */
 export interface StoredBrand {
+  /** The paper logo: the one the order form prints (D-23). */
   logo: BrandLogo | null;
+  /**
+   * A second, optional logo for the 3D bay's walls only (D-26) — a white one that reads on the dark wall, say. The
+   * walls hang it whenever one is stored (`bayLogoOf`); the paper logo stays the order form's, and this one never prints.
+   */
+  wallLogo: BrandLogo | null;
   layout: BrandLayout | null;
   lines: BrandLines;
 }
@@ -135,6 +141,7 @@ export function parseStoredLogo(src: unknown, width: unknown, height: unknown): 
 /** No logo, no layout chosen, five empty lines: an account with nothing entered. */
 export const EMPTY_STORED_BRAND: StoredBrand = Object.freeze({
   logo: null,
+  wallLogo: null,
   layout: null,
   lines: Object.freeze({ ...EMPTY_BRAND_LINES }),
 }) as StoredBrand;
@@ -150,12 +157,13 @@ function lineFrom(value: unknown, key: BrandLineKey): string {
  * trimmed and cut to its cap, and anything that is not text reads as empty. A fresh object every time.
  */
 export function brandFromRow(row: BrandRow | undefined): StoredBrand {
-  if (!row) return { logo: null, layout: null, lines: { ...EMPTY_BRAND_LINES } };
+  if (!row) return { logo: null, wallLogo: null, layout: null, lines: { ...EMPTY_BRAND_LINES } };
   const layout: unknown = row.brandLayout;
   const lines = { ...EMPTY_BRAND_LINES };
   for (const key of BRAND_LINE_KEYS) lines[key] = lineFrom(row[BRAND_LINE_COLUMN[key]], key);
   return {
     logo: parseStoredLogo(row.brandLogo, row.brandLogoWidth, row.brandLogoHeight),
+    wallLogo: null,
     layout: layout === "top" || layout === "left" ? layout : null,
     lines,
   };
@@ -205,6 +213,29 @@ export function activeBrandOf(handoff: BrandHandoff): SheetBrand | null {
   const { logo, layout, lines } = handoff.brand;
   if (!logo) return null;
   return { logo, layout: layout ?? preselectedLayout(logo), lines };
+}
+
+/** Which of a shaper's two logos: the paper logo the order form prints, or the wall logo for the bay (D-26). */
+export type BrandLogoKind = "paper" | "wall";
+
+/** The logo the bay's walls hang, and which of the two it is. */
+export interface BayLogo {
+  logo: BrandLogo;
+  kind: BrandLogoKind;
+}
+
+/**
+ * The logo the 3D bay's walls hang, or `null` for the founder's two (D-26, D-23, D-14, D-15). Only for a premium shaper
+ * (R5: a locked or unreadable handoff hangs the founder's, whatever was stored): the wall logo whenever one is stored,
+ * else the paper logo — the very one `activeBrandOf` hands the order form — else nothing. The order form's own rule,
+ * `activeBrandOf`, is untouched: a shaper with only a wall logo gets it on the walls and today's plain page 1.
+ */
+export function bayLogoOf(handoff: BrandHandoff): BayLogo | null {
+  if (handoff.kind !== "premium") return null;
+  const { logo, wallLogo } = handoff.brand;
+  if (wallLogo) return { logo: wallLogo, kind: "wall" };
+  if (logo) return { logo, kind: "paper" };
+  return null;
 }
 
 /** The five line columns. */
