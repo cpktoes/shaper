@@ -65,6 +65,8 @@ import {
   BAY,
   BAY_PAINT,
   BAY_TREATMENTS,
+  bayBrandEndLogo,
+  bayBrandSideLogo,
   bayEndLogo,
   bayLens,
   baySideLogo,
@@ -119,6 +121,15 @@ export interface BoardSceneInput {
 /** What the scene tells the screen. `lost` is a drawing context gone for a moment; it may come back. */
 export type BoardSceneState = "ready" | "lost" | "no-webgl";
 
+/**
+ * A premium shaper's own logo for the walls (Phase 19, D-14): the picture, and how many times wider than tall it is. The
+ * scene hangs it as uploaded, in the four places the founder's logos hang, each fitted to its place by `aspect`.
+ */
+export interface BayBrandLogo {
+  src: string;
+  aspect: number;
+}
+
 export interface BoardSceneHandle {
   setBoard(input: BoardSceneInput): void;
   /** Turns the board (16-07): its group alone, resting on the racks. The racks and the strips never move. */
@@ -134,6 +145,13 @@ export interface BoardSceneHandle {
    * the canvas clears to the theme's ground. The strips' light on the board stays, so the board reads the same.
    */
   setRoom(look: BayLook): void;
+  /**
+   * The shaper's own logo on all four walls (Phase 19, D-14, D-24), or `null` for the founder's two. It hangs in the four
+   * places the founder's logos do — inside the circle's square on the side walls, across the end walls with its height
+   * capped at that square — the back wall's staying with no room (D-15). The hung pictures are replaced in place, planes
+   * and all; the view, the room and the board are kept.
+   */
+  setBrandLogo(logo: BayBrandLogo | null): void;
   /**
    * How much the board floats free of its racks, 0 to 1: at 1 it turns about its home in any direction (the Room
    * switch off); a glide down to 0 settles it back onto the racks.
@@ -364,6 +382,7 @@ const NOOP_HANDLE: BoardSceneHandle = {
   setTurn() {},
   setViewer() {},
   setRoom() {},
+  setBrandLogo() {},
   setFree() {},
   setCrop() {},
   setFins() {},
@@ -542,7 +561,10 @@ const LOGO_STANDOFF_MM = 5;
 /** The drawn bay and what the scene needs to keep hold of. */
 interface DrawnBay {
   room: Group;
-  /** Beside the room, not in it: the back wall's line logo alone, which stays with no room (the founder, 2026-11-06). */
+  /**
+   * Beside the room, not in it: the back wall's logo alone — the line logo, or a premium shaper's own (D-15) — which stays
+   * with no room (the founder, 2026-11-06).
+   */
   logos: Group;
   racks: Group;
   light: BayLightUniforms;
@@ -550,6 +572,11 @@ interface DrawnBay {
   setRacks(seat: RackSeat): void;
   /** Paints the walls and ceiling in place (quick 261106-ni6): nothing is rebuilt. */
   setPaint(wall: string, ceiling: string): void;
+  /**
+   * Takes down whatever logos hang and hangs the shaper's (Phase 19), or the founder's two for `null`: new planes at the
+   * new sizes, never a picture swapped onto the old ones. `onLogos` fires once both pictures of this hanging have come.
+   */
+  setBrandLogo(brand: BayBrandLogo | null, onLogos: () => void): void;
   dispose(): void;
 }
 
@@ -559,7 +586,7 @@ interface DrawnBay {
  * walls; and two racks, which never move. The scene paints the walls and ceiling for the look in force, the theme's or
  * the bright blue room's (the founder, 2026-11-06); the floor, shelves, strips and racks are the bay's own in every theme.
  */
-function buildBay(treatment: BayTreatment, sharpestAtAnAngle: number, onLogos: () => void): DrawnBay {
+function buildBay(treatment: BayTreatment, sharpestAtAnAngle: number): DrawnBay {
   const { lengthMm: L, widthMm: W, heightMm: H } = BAY;
   const owned: { dispose(): void }[] = [];
   const room = new Group();
@@ -642,40 +669,76 @@ function buildBay(treatment: BayTreatment, sharpestAtAnAngle: number, onLogos: (
   }
 
   // The logos are pictures, so each one stays hidden until its file has come, and a wall that never gets one stays bare.
-  // White and unlit, like the strips, whatever the light on the wall around them.
+  // Unlit, like the strips, whatever the light on the wall around them, and drawn as the file draws them (D-08).
   let gone = false;
-  let logosToCome = 2;
   const loader = new TextureLoader();
-  // Each place names its group, so one material per picture file is shared across the room and `logos`.
-  const logo = (url: string, width: number, height: number, places: readonly { at: Vec3; turn: Vec3; parent?: Group }[]) => {
-    const material = new MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, visible: false });
-    owned.push(material);
-    for (const { at, turn, parent } of places) plane(width, height, material, at, turn, parent);
-    loader.load(url, (texture) => {
-      if (gone) {
-        texture.dispose();
-        return;
-      }
-      texture.colorSpace = SRGBColorSpace;
-      texture.anisotropy = sharpestAtAnAngle;
-      owned.push(texture);
-      material.map = texture;
-      material.visible = true;
-      material.needsUpdate = true;
-      logosToCome -= 1;
-      if (logosToCome === 0) onLogos();
-    });
+  /** What the logos hung now are made of, to take down whole when another logo goes up. */
+  let hung: { meshes: Mesh[]; owned: { dispose(): void }[] } = { meshes: [], owned: [] };
+  /** Which hanging is current: a picture that comes after a newer hanging has begun is dropped, never hung (Pitfall 9). */
+  let generation = 0;
+  const takeDown = () => {
+    for (const mesh of hung.meshes) mesh.removeFromParent();
+    for (const d of hung.owned) d.dispose();
+    hung = { meshes: [], owned: [] };
   };
-  const side = baySideLogo();
-  logo(CIRCLE_LOGO_URL, side.sizeMm, side.sizeMm, [
-    { at: [0, side.centreYMm, -(W / 2 - LOGO_STANDOFF_MM)], turn: [0, 0, 0] },
-    { at: [0, side.centreYMm, W / 2 - LOGO_STANDOFF_MM], turn: [0, Math.PI, 0] },
-  ]);
-  const end = bayEndLogo(LINE_LOGO_ASPECT);
-  logo(LINE_LOGO_URL, end.widthMm, end.heightMm, [
-    { at: [-(L / 2 - LOGO_STANDOFF_MM), end.centreYMm, 0], turn: [0, Math.PI / 2, 0], parent: logos },
-    { at: [L / 2 - LOGO_STANDOFF_MM, end.centreYMm, 0], turn: [0, -Math.PI / 2, 0] },
-  ]);
+  const hangLogos = (brand: BayBrandLogo | null, onLogos: () => void) => {
+    takeDown();
+    generation += 1;
+    const mine = generation;
+    const record = hung;
+    let logosToCome = 2;
+    // Each place names its group, so one material per picture is shared across the room and `logos`.
+    const logo = (url: string, width: number, height: number, places: readonly { at: Vec3; turn: Vec3; parent?: Group }[]) => {
+      const material = new MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, visible: false });
+      record.owned.push(material);
+      for (const { at, turn, parent = room } of places) {
+        const geometry = new PlaneGeometry(width, height);
+        const mesh = new Mesh(geometry, material);
+        mesh.position.set(...at);
+        mesh.rotation.set(...turn);
+        parent.add(mesh);
+        record.meshes.push(mesh);
+        record.owned.push(geometry);
+      }
+      loader.load(url, (texture) => {
+        if (gone || mine !== generation) {
+          texture.dispose();
+          return;
+        }
+        texture.colorSpace = SRGBColorSpace;
+        texture.anisotropy = sharpestAtAnAngle;
+        record.owned.push(texture);
+        material.map = texture;
+        material.visible = true;
+        material.needsUpdate = true;
+        logosToCome -= 1;
+        if (logosToCome === 0) onLogos();
+      });
+    };
+    // The side places: centred along each side wall; the end places: the -X back wall's in `logos`, so it stays with no
+    // room (the founder, 2026-11-06, and D-15), the +X wall's in the room.
+    const sidePlaces = (centreYMm: number) => [
+      { at: [0, centreYMm, -(W / 2 - LOGO_STANDOFF_MM)] as Vec3, turn: [0, 0, 0] as Vec3 },
+      { at: [0, centreYMm, W / 2 - LOGO_STANDOFF_MM] as Vec3, turn: [0, Math.PI, 0] as Vec3 },
+    ];
+    const endPlaces = (centreYMm: number) => [
+      { at: [-(L / 2 - LOGO_STANDOFF_MM), centreYMm, 0] as Vec3, turn: [0, Math.PI / 2, 0] as Vec3, parent: logos },
+      { at: [L / 2 - LOGO_STANDOFF_MM, centreYMm, 0] as Vec3, turn: [0, -Math.PI / 2, 0] as Vec3 },
+    ];
+    if (brand) {
+      // The shaper's one logo in all four places, fitted to each by its own shape (D-14, D-24).
+      const side = bayBrandSideLogo(brand.aspect);
+      logo(brand.src, side.widthMm, side.heightMm, sidePlaces(side.centreYMm));
+      const end = bayBrandEndLogo(brand.aspect);
+      logo(brand.src, end.widthMm, end.heightMm, endPlaces(end.centreYMm));
+    } else {
+      // The founder's two, white on nothing: the circle on the side walls, the line logo on the end walls.
+      const side = baySideLogo();
+      logo(CIRCLE_LOGO_URL, side.sizeMm, side.sizeMm, sidePlaces(side.centreYMm));
+      const end = bayEndLogo(LINE_LOGO_ASPECT);
+      logo(LINE_LOGO_URL, end.widthMm, end.heightMm, endPlaces(end.centreYMm));
+    }
+  };
 
   const racks = new Group();
   room.add(racks);
@@ -710,8 +773,13 @@ function buildBay(treatment: BayTreatment, sharpestAtAnAngle: number, onLogos: (
       (wall.uniforms.albedo.value as Color).set(wallColour);
       ceiling.color.set(ceilingColour);
     },
+    setBrandLogo(brand, onLogos) {
+      if (gone) return;
+      hangLogos(brand, onLogos);
+    },
     dispose() {
       gone = true;
+      takeDown();
       for (const d of owned) d.dispose();
     },
   };
@@ -727,6 +795,7 @@ export function mountBoardScene(
   host: HTMLElement,
   input: BoardSceneInput,
   events: { onState(state: BoardSceneState): void },
+  options?: { brandLogo?: BayBrandLogo | null },
 ): BoardSceneHandle {
   const canvas = document.createElement("canvas");
   canvas.setAttribute("aria-hidden", "true");
@@ -752,12 +821,25 @@ export function mountBoardScene(
   const camera = new PerspectiveCamera(ROOM_CAMERA.fovDeg, 1, CAMERA_NEAR_MM, CAMERA_FAR_MM);
 
   // The room and its light, placed once (D-10, D-43). The strips never move; the fill stands for the room's own light.
-  const bay = buildBay(treatment, renderer.capabilities.getMaxAnisotropy(), () => {
-    host.dataset.bayLogos = "ready";
-    schedule();
-  });
+  const bay = buildBay(treatment, renderer.capabilities.getMaxAnisotropy());
   scene.add(bay.room);
   scene.add(bay.logos);
+  /**
+   * Hangs the shaper's logo, or the founder's two (Phase 19). The host says whose is up (`data-bay-logo-source`) from the
+   * start of each hanging, and `data-bay-logos` turns `ready` again once both of its pictures have come. A logo with no
+   * usable shape hangs the founder's two.
+   */
+  const hangLogos = (brand: BayBrandLogo | null) => {
+    const usable = brand && Number.isFinite(brand.aspect) && brand.aspect > 0 ? brand : null;
+    host.dataset.bayLogoSource = usable ? "brand" : "founder";
+    delete host.dataset.bayLogos;
+    bay.setBrandLogo(usable, () => {
+      host.dataset.bayLogos = "ready";
+      schedule();
+    });
+  };
+  // The first logos hung are the ones the screen opened with, so a shaper's bay never shows the founder's first.
+  hangLogos(options?.brandLogo ?? null);
   // The specs that find the board by what differs from the plain ground start with the room off through this hook, and
   // leave the back wall's logo out with it. The Room icon never does, and a production build never reads it.
   if (process.env.NODE_ENV !== "production" && (globalThis as { __shaper3dBareRoom?: unknown }).__shaper3dBareRoom === true) {
@@ -1100,6 +1182,11 @@ export function mountBoardScene(
       look = next;
       bay.room.visible = next !== "none";
       paintRoom();
+      schedule();
+    },
+    setBrandLogo(next) {
+      if (disposed) return;
+      hangLogos(next);
       schedule();
     },
     setFree(share) {

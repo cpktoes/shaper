@@ -12,6 +12,8 @@ import {
   BAY,
   BAY_PAINT,
   BAY_TREATMENTS,
+  bayBrandEndLogo,
+  bayBrandSideLogo,
   bayEndLogo,
   bayLens,
   baySideLogo,
@@ -815,6 +817,52 @@ describe("the logos on the walls (the founder, 2026-11-06)", () => {
     expect(widthMm).toBeCloseTo(0.576 * BAY.widthMm, 9);
     expect(widthMm / heightMm).toBeCloseTo(aspect, 9);
     expect(BAY.heightMm - (centreYMm + heightMm / 2)).toBeCloseTo(0.2 * BAY.heightMm, 9);
+  });
+});
+
+describe("the shaper's own logo on the walls (Phase 19, D-14, D-24)", () => {
+  // Where a logo is exactly as wide on the end wall as the side wall's square: wider than this, the end wall takes the
+  // line logo's width; narrower, its height is capped at the side square.
+  const threshold = bayEndLogo(1).widthMm / baySideLogo().sizeMm;
+  const keptTopMm = BAY.heightMm * (1 - BAY.endLogoDropShare);
+  const aspects: [string, number][] = [
+    ["an 8:1 logo", 8],
+    ["a 4:1 logo", 4],
+    ["a logo exactly at the threshold", threshold],
+    ["a 2:1 logo", 2],
+    ["a 1:1 logo", 1],
+    ["a 1:2 logo", 0.5],
+  ];
+
+  for (const [name, aspect] of aspects) {
+    it(`${name} on a side wall: inside the circle's square, at its own shape, where the circle is`, () => {
+      const fit = bayBrandSideLogo(aspect);
+      const side = baySideLogo();
+      expect(fit.widthMm / fit.heightMm).toBeCloseTo(aspect, 9);
+      expect(Math.max(fit.widthMm, fit.heightMm)).toBeCloseTo(side.sizeMm, 9);
+      expect(fit.centreYMm).toBeCloseTo(side.centreYMm, 9);
+    });
+
+    it(`${name} on an end wall: the line logo's width or the side square's height, its top kept`, () => {
+      const fit = bayBrandEndLogo(aspect);
+      const line = bayEndLogo(aspect);
+      expect(fit.widthMm / fit.heightMm).toBeCloseTo(aspect, 9);
+      if (aspect >= threshold) {
+        expect(fit.widthMm).toBeCloseTo(line.widthMm, 9);
+        expect(fit.heightMm).toBeCloseTo(line.heightMm, 9);
+      } else {
+        expect(fit.heightMm).toBeCloseTo(baySideLogo().sizeMm, 9);
+      }
+      expect(fit.centreYMm + fit.heightMm / 2).toBeCloseTo(keptTopMm, 9);
+      expect(fit.centreYMm - fit.heightMm / 2).toBeGreaterThan(BAY.benchTopMm);
+    });
+  }
+
+  it("a square logo is the same size on all four walls", () => {
+    const side = bayBrandSideLogo(1);
+    const end = bayBrandEndLogo(1);
+    expect(end.widthMm).toBeCloseTo(side.widthMm, 9);
+    expect(end.heightMm).toBeCloseTo(side.heightMm, 9);
   });
 });
 

@@ -496,6 +496,30 @@ export function bayEndLogo(aspect: number): { widthMm: number; heightMm: number;
   return { widthMm, heightMm, centreYMm: topMm - heightMm / 2 };
 }
 
+/**
+ * A premium shaper's one logo on each side wall (Phase 19, D-14, D-24), for a logo `aspect` times as wide as it is tall:
+ * inside the circle's square, by its longer side, and centred where the circle is. So a wide logo hangs smaller here than
+ * on the end walls (the founder's ruling, 2026-12-07).
+ */
+export function bayBrandSideLogo(aspect: number): { widthMm: number; heightMm: number; centreYMm: number } {
+  const { sizeMm, centreYMm } = baySideLogo();
+  if (aspect >= 1) return { widthMm: sizeMm, heightMm: sizeMm / aspect, centreYMm };
+  return { widthMm: sizeMm * aspect, heightMm: sizeMm, centreYMm };
+}
+
+/**
+ * A premium shaper's one logo on each end wall (Phase 19, D-14, D-24): the line logo's width, with its height capped at
+ * the side wall's square — so a square logo is the same size on all four walls — and its top kept where the line logo's
+ * is. A logo narrower than the cap allows takes the cap's height and its own width.
+ */
+export function bayBrandEndLogo(aspect: number): { widthMm: number; heightMm: number; centreYMm: number } {
+  const end = bayEndLogo(aspect);
+  const capMm = baySideLogo().sizeMm;
+  if (end.heightMm <= capMm) return end;
+  const topMm = end.centreYMm + end.heightMm / 2;
+  return { widthMm: capMm * aspect, heightMm: capMm, centreYMm: topMm - capMm / 2 };
+}
+
 /** How far Look Down the Rail shifts the eye either way: past the widest rail's own line from anywhere the viewer stands. */
 export const SIGHT_LIMIT_DEG = 25;
 /** Look Down the Rail's step: about 13 mm of eye at the end of the room, finer than a rail's line needs. */
