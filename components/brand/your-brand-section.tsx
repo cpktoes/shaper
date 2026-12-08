@@ -14,16 +14,23 @@
  * ("only a real change counts"). A layout tile stores at once when it differs from the one shown pressed. Every change goes
  * through the brand provider's setters, which apply it at once and save it behind (19-04).
  *
- * The logo's own controls — upload, replace, remove and the status line — are plan 19-07's; this section shows the logo
- * the account already has, on white paper and on the bay's wall colour. If a stored picture ever fails to show, the
- * section behaves as "no logo" until a new one is stored (UI E03's backstop).
+ * The logo shows on white paper and on the bay's wall colour. If a stored picture ever fails to show, the section behaves
+ * as "no logo" until a new one is stored (UI E03's backstop).
+ *
+ * The logo's own controls (plan 19-07; D-06, D-07, D-16, D-19; UI-SPEC § 2, § 3, § 15, Amended 4 and 8): Upload Logo… —
+ * Replace Logo… once a logo is stored — opens the picker inside the tap; the picked picture is resized to a PNG in the
+ * browser (`logo-picture.ts`) while the old logo stays on screen, then stored at once through the provider, which saves it
+ * behind. Remove Logo… asks first, in place, never in a second dialog. One polite status line under the buttons says what
+ * is happening or what went wrong, in the contract's words, and is empty otherwise.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CheckIcon } from "lucide-react";
 import { useBrand } from "@/components/brand-provider";
 import { SheetPageSvg } from "@/components/print-sheets/sheet-page-svg";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { LOGO_ACCEPT } from "@/lib/brand/logo-size";
 import {
   BRAND_LINE_KEYS,
   BRAND_LINE_MAX,
@@ -34,6 +41,7 @@ import {
   type BrandLines,
 } from "@/lib/brand-preference";
 import { BRAND_PREVIEW_PAGE_INDEX, BRAND_TILE_PAGE_INDEX, brandDraftInput, brandPreviewNotes, brandPreviewPage } from "./brand-preview";
+import { prepareLogo, type LogoProblem } from "./logo-picture";
 import { YOUR_BRAND_COPY } from "./your-brand-copy";
 
 const COPY = YOUR_BRAND_COPY;
@@ -56,9 +64,38 @@ const BLOCK_CLASS = "flex flex-col gap-2";
 const BLOCK_LABEL_CLASS = "text-sm text-surf-ink";
 const SWATCH_CLASS = "size-16 overflow-hidden rounded-md border border-surf-line";
 const CAPTION_CLASS = "text-[11px] text-surf-ink-muted";
+/** Remove Logo…: the Restore button's text-button class, in warning ink (UI-SPEC § 2). */
+const REMOVE_LINK_CLASS =
+  "focus-ring-accent cursor-pointer text-left text-[11px] font-bold text-surf-warning-ink coarse:flex coarse:min-h-11 coarse:items-center";
+/** The confirm button's accent fill, the house's (`remove-blank-dialog.tsx`). */
+const ACCENT_FILL_CLASS = "border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85";
 
-export function YourBrandSection() {
-  const { stored: storedOrNull, setBrandLine, setBrandLayout } = useBrand();
+/** What the logo's status line is saying (UI-SPEC § "The logo's status line"); the DOM's `data-brand-logo-status`. */
+type LogoStatus = "reading" | LogoProblem | "small" | "save-failed";
+
+const STATUS_TEXT: Record<LogoStatus, string> = {
+  reading: COPY.status.reading,
+  "not-a-picture": COPY.status.notAPicture,
+  "too-big": COPY.status.tooBig,
+  "cannot-open": COPY.status.couldNotOpen,
+  "too-much-detail": COPY.status.tooMuchDetail,
+  small: COPY.status.small,
+  "save-failed": COPY.status.saveFailed,
+};
+
+/** The two lines in muted ink; every other line is a refusal or a failure, in warning ink. */
+const MUTED_STATUS: ReadonlySet<LogoStatus> = new Set<LogoStatus>(["reading", "small"]);
+
+export function YourBrandSection({
+  onConfirmingChange,
+}: {
+  /**
+   * Told when Remove Logo…'s confirmation opens (with the function that closes it) and when it closes (null), so the
+   * dialog can turn an Esc into "close the confirmation" rather than "close the settings" (UI-SPEC Amended 8).
+   */
+  onConfirmingChange?: (close: (() => void) | null) => void;
+} = {}) {
+  const { stored: storedOrNull, setBrandLine, setBrandLayout, setBrandLogo, logoSaveFailed, clearLogoSaveFailed } = useBrand();
   // The section is mounted only for a premium handoff, where the provider always holds a brand.
   const stored = storedOrNull ?? EMPTY_STORED_BRAND;
 
@@ -110,6 +147,83 @@ export function YourBrandSection() {
   const markBroken = useCallback(() => {
     if (logo !== null) setBrokenSrc(logo.src);
   }, [logo]);
+
+  /* -- picking a picture: Upload Logo… / Replace Logo… ----------------------------------------------------- */
+  const inputRef = useRef<HTMLInputElement>(null);
+  const uploadRef = useRef<HTMLButtonElement>(null);
+  const removeRef = useRef<HTMLButtonElement>(null);
+  const keepRef = useRef<HTMLButtonElement>(null);
+  const [status, setStatus] = useState<LogoStatus | null>(null);
+  // Counts picks, so a picture that finishes after a newer pick (or a removal) began is dropped, never stored over it.
+  const pickRef = useRef(0);
+
+  const handlePick = async (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    // Emptied at once, so picking the very same file again still counts as a pick.
+    input.value = "";
+    setStatus(null);
+    clearLogoSaveFailed();
+    // A cancelled picker: everything stays as it was (UI E02).
+    if (!file) return;
+    const id = ++pickRef.current;
+    // The old logo (or the No logo box) stays on screen until the new picture is ready (UI E03, E07, E08).
+    setStatus("reading");
+    const prepared = await prepareLogo(file);
+    if (id !== pickRef.current) return;
+    if (!prepared.ok) {
+      setStatus(prepared.problem);
+      return;
+    }
+    // D-16: the swatches, tiles, preview, SUMMARY and the bay follow at once; the account write runs behind.
+    setBrandLogo(prepared.logo);
+    setStatus(prepared.small ? "small" : null);
+  };
+
+  /* -- Remove Logo…, confirmed in place --------------------------------------------------------------------- */
+  const [confirming, setConfirming] = useState(false);
+  const showConfirm = confirming && shownLogo !== null;
+  // Where focus goes once the confirmation closes: back to Remove Logo… (kept), or to Upload Logo… (removed).
+  const focusAfterRef = useRef<"remove" | "upload" | null>(null);
+
+  const keepLogo = useCallback(() => {
+    focusAfterRef.current = "remove";
+    setConfirming(false);
+  }, []);
+
+  const removeLogo = () => {
+    focusAfterRef.current = "upload";
+    pickRef.current += 1; // a picture still being read never lands after the removal
+    setStatus(null);
+    setBrandLogo(null);
+    setConfirming(false);
+  };
+
+  // Keep Logo takes focus when the question opens, so an accidental Enter keeps the logo; focus moves on when it closes.
+  useEffect(() => {
+    if (showConfirm) {
+      keepRef.current?.focus();
+      return;
+    }
+    const target = focusAfterRef.current;
+    focusAfterRef.current = null;
+    if (target === "remove") removeRef.current?.focus();
+    else if (target === "upload") uploadRef.current?.focus();
+  }, [showConfirm]);
+
+  // The dialog hears of the open question (and how to close it), so an Esc closes the question rather than the settings.
+  const onConfirmingChangeRef = useRef(onConfirmingChange);
+  useEffect(() => {
+    onConfirmingChangeRef.current = onConfirmingChange;
+  });
+  useEffect(() => {
+    if (!showConfirm) return;
+    onConfirmingChangeRef.current?.(keepLogo);
+    return () => onConfirmingChangeRef.current?.(null);
+  }, [showConfirm, keepLogo]);
+
+  // A failed save is said until a newer pick or removal clears it (19-04's onGiveUp, UI-SPEC Amended 5).
+  const shownStatus: LogoStatus | null = logoSaveFailed ? "save-failed" : status;
 
   /* -- the tiles and the preview, redrawn from the drafts --------------------------------------------------- */
   const pressed: BrandLayout = stored.layout ?? preselectedLayout(shownLogo);
@@ -163,6 +277,54 @@ export function YourBrandSection() {
               </div>
             </div>
           )}
+          {showConfirm ? (
+            // Beside the swatches where there is room, under them on a phone; never a second dialog over this one.
+            <div data-brand-remove-confirm className="flex min-w-0 flex-1 basis-48 flex-col items-start gap-1">
+              <p className="text-sm text-surf-ink">{COPY.remove.question}</p>
+              <p className="text-xs text-surf-ink-muted">{COPY.remove.line}</p>
+              <div className="mt-1 flex flex-wrap gap-2">
+                <Button ref={keepRef} type="button" variant="outline" onClick={keepLogo}>
+                  {COPY.remove.keep}
+                </Button>
+                <Button type="button" onClick={removeLogo} className={ACCENT_FILL_CLASS}>
+                  {COPY.remove.confirm}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col items-start gap-1">
+              {/* Opens the picker inside the tap itself: Safari opens it from nowhere else. */}
+              <Button ref={uploadRef} type="button" variant="outline" onClick={() => inputRef.current?.click()}>
+                {shownLogo === null ? COPY.logo.upload : COPY.logo.replace}
+              </Button>
+              {shownLogo !== null && (
+                <button ref={removeRef} type="button" className={REMOVE_LINK_CLASS} onClick={() => setConfirming(true)}>
+                  {COPY.logo.remove}
+                </button>
+              )}
+            </div>
+          )}
+          {/* JPEG first, so an iPhone hands a HEIC photo over as a JPEG; no `capture`, so the camera is offered, never forced. */}
+          <input
+            ref={inputRef}
+            type="file"
+            hidden
+            accept={LOGO_ACCEPT}
+            data-brand-logo-input
+            onChange={(event) => void handlePick(event)}
+          />
+          {/* Always in the page, so a screen reader hears each change; across the row's full width, under the buttons.
+              When empty it gives back the row gap above it, so an empty line adds no height. */}
+          <p
+            role="status"
+            aria-live="polite"
+            data-brand-logo-status={shownStatus ?? ""}
+            className={`basis-full text-xs empty:-mt-3 ${
+              shownStatus !== null && MUTED_STATUS.has(shownStatus) ? "text-surf-ink-muted" : "text-surf-warning-ink"
+            }`}
+          >
+            {shownStatus === null ? null : STATUS_TEXT[shownStatus]}
+          </p>
         </div>
       </div>
 
