@@ -90,7 +90,7 @@ export function AppSettingsMenuItem() {
       <SlidersHorizontalIcon aria-hidden className="size-4 shrink-0 text-surf-ink-muted" />
       <span className="flex-1 leading-tight">
         <span className="block text-sm text-surf-ink">App Default Settings</span>
-        <span className="block text-[11px] text-surf-ink-muted">Units, theme, blank makers, fit and tips</span>
+        <span className="block text-[11px] text-surf-ink-muted">Units, theme, makers, fit, tips, brand</span>
       </span>
     </Menu.Item>
   );

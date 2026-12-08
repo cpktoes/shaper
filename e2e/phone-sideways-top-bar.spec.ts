@@ -264,7 +264,7 @@ test.describe("a Pixel 7 held sideways gets the phone's thin bar, not the deskto
       await row.scrollIntoViewIfNeeded();
       await expect(row).toBeVisible();
     }
-    // Units, theme, blank makers and the fit and tip defaults all live behind this one row.
+    // Units, theme, blank makers, the fit and tip defaults and the brand all live behind this one row.
     const appSettings = popup.getByRole("menuitem", { name: /^App Default Settings/ });
     await appSettings.scrollIntoViewIfNeeded();
     await expect(appSettings).toBeVisible();

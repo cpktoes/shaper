@@ -106,7 +106,7 @@ test.describe("Fit & Tip Defaults — the fit part of App Default Settings", () 
     await page.goto("/design/outline");
     await openSettingsMenu(page);
     const row = appSettingsRow(page);
-    await expect(row).toContainText("Units, theme, blank makers, fit and tips");
+    await expect(row).toContainText("Units, theme, makers, fit, tips, brand");
     await row.click();
 
     const dialog = appSettingsDialog(page);

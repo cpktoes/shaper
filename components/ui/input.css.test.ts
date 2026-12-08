@@ -96,7 +96,7 @@ describe("Input (components/ui/input.tsx) — the shared field's two touch rules
     }
   });
 
-  it("edge case: exactly the six known consumers of Input exist — a seventh would be a deliberate decision, not an accident (WR-02)", () => {
+  it("edge case: exactly the seven known consumers of Input exist — an eighth would be a deliberate decision, not an accident (WR-02)", () => {
     const consumers = [
       "components/design/measure-field.tsx",
       "components/setup/rename-dialog.tsx",
@@ -113,6 +113,9 @@ describe("Input (components/ui/input.tsx) — the shared field's two touch rules
       // paper at the sheet's own small type; the pages are pictures now, so the box sits among the controls and keeps
       // Input's 44px / 16px touch rules (16px text is what stops an iPhone zooming the page when the box is tapped).
       "components/summary/order-form-pages.tsx",
+      // Phase 19 (19-06), deliberately — YOUR BRAND's five lines in App Default Settings (UI-SPEC § 4 names the Input),
+      // keeping its 44px / 16px touch rules.
+      "components/brand/your-brand-section.tsx",
     ];
 
     // Built from parts, never one literal, so this test file can never match its own search

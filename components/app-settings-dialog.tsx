@@ -38,6 +38,7 @@ import type { AppSettingsPlace } from "@/components/app-settings-provider";
 import { useBlankMakers } from "@/components/blank-makers-provider";
 import { useFitDefaults } from "@/components/fit-defaults-provider";
 import { ThemeTiles } from "@/components/theme-tiles";
+import { YourBrand } from "@/components/brand/your-brand";
 import { useUnits } from "@/components/units-provider";
 import { MeasureField } from "@/components/design/measure-field";
 import { Button } from "@/components/ui/button";
@@ -60,8 +61,8 @@ import type { Mm, UnitsSystem } from "@/lib/geometry/units";
 import { isLastShownMaker } from "@/lib/blank-makers-preference";
 import { KNOWN_BLANK_VENDORS } from "@/lib/blanks/vendors";
 
-/** The menus' old group-label type, kept for every group heading in the pop-up. */
-const GROUP_LABEL_CLASS = "text-[10px] font-bold tracking-architectural text-surf-ink-muted uppercase";
+/** The menus' old group-label type, kept for every group heading in the pop-up (YOUR BRAND's too). */
+export const GROUP_LABEL_CLASS = "text-[10px] font-bold tracking-architectural text-surf-ink-muted uppercase";
 
 /**
  * The live example board under each Units button (D-06) — a fixed reference (Shortboard) run
@@ -348,6 +349,11 @@ export function AppSettingsDialog({
             </section>
           ))}
         </div>
+
+        {/* YOUR BRAND (Phase 19, D-16): the dialog's last section, behind a second hairline. */}
+        <div aria-hidden className="border-t border-surf-line-faint" />
+
+        <YourBrand />
 
         <DialogFooter className="flex-row items-center justify-between border-surf-line-faint bg-surf-panel sm:justify-between">
           <button
