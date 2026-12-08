@@ -13,9 +13,11 @@
  * what goes inside them is the next plan's work (`page2Frame` hands each box's body rectangle over).
  */
 import { wordmarkItem } from "./drawings/wordmark";
+import { stripBrandSlot } from "./order-form-brand";
 import { ORDER_FORM_LAYOUT } from "./order-form-layout";
 import type { OrderFormSheetInput } from "./order-form-input";
 import {
+  PAGE_MARK_CREDIT,
   PAGE_MARK_SITE,
   PAGE_TITLES,
   finSetupLabel,
@@ -84,6 +86,9 @@ export function stripHeightMm(look: StripLook = PAGE2_STRIP_LOOK): number {
  * The identification strip across the top of a loose page: the logo and the board's name at the left, the four figures that
  * identify a board at the right, and a rule under both. A back page comes off the printer as a loose sheet, so it says which
  * board it belongs to without the front in hand. The logo stands on the same baseline as the name.
+ *
+ * On a branded sheet (Phase 19, D-13) the shaper's logo takes the wordmark's slot, fitted by its proportions, and the board's
+ * name starts the same gap right of the logo's actual edge — so a narrow logo leaves the name more room. Nothing else moves.
  */
 export function identificationStripItems(input: OrderFormSheetInput, look: StripLook = PAGE2_STRIP_LOOK): SheetItem[] {
   const content = sheetContentBox();
@@ -99,13 +104,19 @@ export function identificationStripItems(input: OrderFormSheetInput, look: Strip
   const baseline = content.y + look.baselineFromTopMm;
   const right = content.x + content.w;
   const figuresWidth = textWidthMm(words.figures, type.valuePt, 700);
-  const nameX = content.x + L.strip.wordmarkWidthMm + L.strip.wordmarkGapMm;
+  const brandSlot = input.brand !== null ? stripBrandSlot(input.brand.logo, content.x, baseline) : null;
+  const logo: SheetItem =
+    input.brand !== null && brandSlot !== null
+      ? { kind: "image", src: input.brand.logo.src, ...brandSlot, part: "strip-brand-logo" }
+      : wordmarkItem(content.x, baseline, L.strip.wordmarkWidthMm, L.palette.ink, "strip-logo");
+  const nameX =
+    brandSlot !== null ? brandSlot.x + brandSlot.w + L.strip.wordmarkGapMm : content.x + L.strip.wordmarkWidthMm + L.strip.wordmarkGapMm;
   // The name takes what the logo and the figures leave; a name too long for it ends in an ellipsis, never under the figures.
   const nameRoom = right - figuresWidth - L.strip.nameToFiguresGapMm - nameX;
   const name = fitWithEllipsis(words.name, nameRoom, type.valuePt, 700);
   const ruleY = content.y + look.rowHeightMm + L.strip.padBottomMm + L.strip.ruleMm / 2;
   return [
-    wordmarkItem(content.x, baseline, L.strip.wordmarkWidthMm, L.palette.ink, "strip-logo"),
+    logo,
     textItem({ x: nameX, y: baseline, text: name, sizePt: type.valuePt, weight: 700, color: L.palette.ink, part: "strip-name" }),
     textItem({
       x: right,
@@ -127,7 +138,7 @@ export interface PageMarkLook {
   microPt: number;
 }
 
-const PAGE2_MARK_LOOK: PageMarkLook = { mark: L.pageMark, microPt: L.page2Type.microPt };
+export const PAGE2_MARK_LOOK: PageMarkLook = { mark: L.pageMark, microPt: L.page2Type.microPt };
 
 /** How tall the page mark is: the air above its line, and its line. */
 export function pageMarkHeightMm(look: PageMarkLook = PAGE2_MARK_LOOK): number {
@@ -137,8 +148,18 @@ export function pageMarkHeightMm(look: PageMarkLook = PAGE2_MARK_LOOK): number {
 /**
  * The page mark at the foot of a sheet: the page's title in tracked capitals at the left; at the right the site address
  * (a link, one per page) then `Page N of M`. `of` is the sheet count actually about to print.
+ *
+ * `credit` is a branded sheet's (Phase 19, D-12, D-22): `Made with` ends one space left of the address, in the mark's own
+ * size and grey, with no link of its own — so the page still carries exactly one link and reads
+ * `Made with www.ShaperAssistant.com · Page N of M`. Without it the mark is exactly today's.
  */
-export function pageMarkItems(title: string, page: number, of: number, look: PageMarkLook = PAGE2_MARK_LOOK): SheetItem[] {
+export function pageMarkItems(
+  title: string,
+  page: number,
+  of: number,
+  look: PageMarkLook = PAGE2_MARK_LOOK,
+  credit = false,
+): SheetItem[] {
   const content = sheetContentBox();
   const type = { microPt: look.microPt };
   const top = content.y + content.h - pageMarkHeightMm(look);
@@ -160,6 +181,20 @@ export function pageMarkItems(title: string, page: number, of: number, look: Pag
       letterSpacingEm: L.captionTrackingEm,
       part: "page-mark-title",
     }),
+    ...(credit
+      ? [
+          textItem({
+            x: addressX - spaceWidth,
+            y: baseline,
+            text: PAGE_MARK_CREDIT,
+            sizePt: type.microPt,
+            weight: 400,
+            color: L.palette.inkMuted,
+            align: "right",
+            part: "page-mark-credit",
+          }),
+        ]
+      : []),
     textItem({
       x: addressX,
       y: baseline,
@@ -446,7 +481,7 @@ export function buildPage2(input: OrderFormSheetInput, page: number, of: number)
       sheetBorderItem(),
       ...identificationStripItems(input),
       ...page2BodyItems(input, page2Frame(page2FloorsFor(input))),
-      ...pageMarkItems(PAGE_TITLES.reference, page, of),
+      ...pageMarkItems(PAGE_TITLES.reference, page, of, PAGE2_MARK_LOOK, input.brand !== null),
     ],
   };
 }

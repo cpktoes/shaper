@@ -20,6 +20,7 @@
  * Every figure is read from `ORDER_FORM_LAYOUT`; nothing here is a layout number of its own.
  */
 import type { BrandLayout, BrandLineKey, BrandLines, BrandLogo, SheetBrand } from "@/lib/brand-preference";
+import { WORDMARK_BASELINE, WORDMARK_HEIGHT, WORDMARK_WIDTH } from "@/components/wordmark-path";
 import { DOT_MM, ORDER_FORM_LAYOUT } from "./order-form-layout";
 import { textItem, type SheetItem, type SheetWeight } from "./sheet-page";
 import { ascentMm, descentMm, fitWithEllipsis, missingGlyphs, pointsToMm, textWidthMm } from "./sheet-text";
@@ -265,6 +266,23 @@ export function fitBrandBlock(brand: BrandBlockInput, box: Rect, options: { plac
     cut,
     missing,
   };
+}
+
+/**
+ * Where the shaper's logo stands in a loose page's identification strip (D-13, UI-SPEC § 10): the wordmark's own slot — its
+ * left edge at `x`, its top at the wordmark's top (as far above `baselineY` as the wordmark rises), as tall as the wordmark
+ * and at most as wide. The logo is fitted by its proportions: a logo of the wordmark's height when that is no wider than the
+ * slot, else the slot's full width, centred in the slot's height. Derived from the strip's wordmark width and the wordmark's
+ * own proportions; no layout figure of its own.
+ */
+export function stripBrandSlot(logo: { width: number; height: number }, x: number, baselineY: number): Rect {
+  const slotW = L.strip.wordmarkWidthMm;
+  const slotH = (slotW * WORDMARK_HEIGHT) / WORDMARK_WIDTH;
+  const slotTop = baselineY - (WORDMARK_BASELINE * slotW) / WORDMARK_WIDTH;
+  const aspect = logo.width / logo.height;
+  const w = Math.min(aspect * slotH, slotW);
+  const h = w / aspect;
+  return { x, y: slotTop + (slotH - h) / 2, w, h };
 }
 
 /** The brand block's items inside `box` (page 1's logo box): `fitBrandBlock`'s, for the order form's page builder. */

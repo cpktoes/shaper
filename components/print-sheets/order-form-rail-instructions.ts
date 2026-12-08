@@ -20,7 +20,7 @@ import { drawRailPlanSide } from "./drawings/rail-plan-side";
 import { drawRailSection } from "./drawings/rail-section";
 import type { OrderFormSheetInput } from "./order-form-input";
 import { ORDER_FORM_LAYOUT } from "./order-form-layout";
-import { pageMarkHeightMm, pageMarkItems, sheetBorderItem, sheetContentBox } from "./order-form-page-2";
+import { PAGE2_MARK_LOOK, pageMarkHeightMm, pageMarkItems, sheetBorderItem, sheetContentBox } from "./order-form-page-2";
 import { PAGE_TITLES, RAIL_INSTRUCTIONS_WORDS, pageOfText } from "./order-form-words";
 import { textItem, type SheetItem, type SheetPage } from "./sheet-page";
 
@@ -131,7 +131,7 @@ export function buildRailInstructionsPage(input: OrderFormSheetInput, page: numb
       ...headingItems(input, frame),
       ...example.items,
       ...figure.items,
-      ...pageMarkItems(PAGE_TITLES.railInstructions, page, of),
+      ...pageMarkItems(PAGE_TITLES.railInstructions, page, of, PAGE2_MARK_LOOK, input.brand !== null),
     ],
   };
 }
