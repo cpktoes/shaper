@@ -4,6 +4,7 @@ import { pngBytes } from "./brand/__fixtures__/png-bytes";
 import {
   activeBrandOf,
   applyBrandEdit,
+  bayLogoOf,
   brandUpdateSet,
   parseBrandLogoUpload,
   parseBrandPatch,
@@ -63,28 +64,74 @@ describe("activeBrandOf — the brand prints only when premium and a logo is sto
   });
 
   it("is nothing for a premium shaper with no logo yet", () => {
-    expect(activeBrandOf({ kind: "premium", brand: { logo: null, layout: "top", lines: LINES } })).toBeNull();
+    expect(activeBrandOf({ kind: "premium", brand: { logo: null, wallLogo: null, layout: "top", lines: LINES } })).toBeNull();
   });
 
   it("is the brand with its chosen layout, or the pre-selected one when not chosen", () => {
-    expect(activeBrandOf({ kind: "premium", brand: { logo: LOGO, layout: "left", lines: LINES } })).toEqual({
+    expect(activeBrandOf({ kind: "premium", brand: { logo: LOGO, wallLogo: null, layout: "left", lines: LINES } })).toEqual({
       logo: LOGO,
       layout: "left",
       lines: LINES,
     });
-    expect(activeBrandOf({ kind: "premium", brand: { logo: LOGO, layout: null, lines: LINES } })).toEqual({
+    expect(activeBrandOf({ kind: "premium", brand: { logo: LOGO, wallLogo: null, layout: null, lines: LINES } })).toEqual({
       logo: LOGO,
       layout: "top",
       lines: LINES,
     });
     const square = { ...LOGO, width: 100, height: 100 };
-    expect(activeBrandOf({ kind: "premium", brand: { logo: square, layout: null, lines: LINES } })?.layout).toBe("left");
+    expect(activeBrandOf({ kind: "premium", brand: { logo: square, wallLogo: null, layout: null, lines: LINES } })?.layout).toBe("left");
+  });
+});
+
+describe("bayLogoOf — the walls hang the wall logo, else the paper logo, else the founder's (D-26, D-23)", () => {
+  const WALL = { src: "data:image/png;base64,BBBB", width: 1024, height: 512 };
+  const brand = (logo: typeof LOGO | null, wallLogo: typeof WALL | null): StoredBrand => ({
+    logo,
+    wallLogo,
+    layout: null,
+    lines: LINES,
+  });
+
+  it("is nothing for a locked or unreadable handoff, whatever was stored (R5)", () => {
+    expect(bayLogoOf({ kind: "locked" })).toBeNull();
+    expect(bayLogoOf({ kind: "unreadable" })).toBeNull();
+  });
+
+  it("is nothing for a premium shaper with neither logo, so the founder's logos stay (D-23)", () => {
+    expect(bayLogoOf({ kind: "premium", brand: brand(null, null) })).toBeNull();
+  });
+
+  it("is the paper logo when only a paper logo is stored — the very one the order form prints", () => {
+    const handoff = { kind: "premium", brand: brand(LOGO, null) } as const;
+    const bay = bayLogoOf(handoff);
+    expect(bay).toEqual({ logo: LOGO, kind: "paper" });
+    expect(bay?.logo).toBe(activeBrandOf(handoff)?.logo);
+  });
+
+  it("is the wall logo when only a wall logo is stored, while the order form prints nothing of a brand", () => {
+    const handoff = { kind: "premium", brand: brand(null, WALL) } as const;
+    expect(bayLogoOf(handoff)).toEqual({ logo: WALL, kind: "wall" });
+    expect(bayLogoOf(handoff)?.logo).toBe(WALL);
+    expect(activeBrandOf(handoff)).toBeNull();
+  });
+
+  it("is the wall logo when both are stored, while the order form still prints the paper logo", () => {
+    const handoff = { kind: "premium", brand: brand(LOGO, WALL) } as const;
+    expect(bayLogoOf(handoff)).toEqual({ logo: WALL, kind: "wall" });
+    expect(activeBrandOf(handoff)?.logo).toBe(LOGO);
+  });
+
+  it("carries no wall logo in the empty brand, and a paper-logo edit leaves the wall logo alone", () => {
+    expect(EMPTY_STORED_BRAND.wallLogo).toBeNull();
+    expect(brandFromRow(undefined).wallLogo).toBeNull();
+    const both = brand(LOGO, WALL);
+    expect(applyBrandEdit(both, { kind: "logo", logo: null }).wallLogo).toBe(WALL);
   });
 });
 
 describe("brandHandoffFor — the server's handoff (D-05)", () => {
   it("hands a free account only `locked`, and never reads its brand", async () => {
-    const read = vi.fn(async (): Promise<StoredBrand> => ({ logo: LOGO, layout: null, lines: LINES }));
+    const read = vi.fn(async (): Promise<StoredBrand> => ({ logo: LOGO, wallLogo: null, layout: null, lines: LINES }));
     const handoff = await brandHandoffFor(false, read);
     expect(Object.keys(handoff)).toEqual(["kind"]);
     expect(handoff).toEqual({ kind: "locked" });
@@ -96,7 +143,7 @@ describe("brandHandoffFor — the server's handoff (D-05)", () => {
   });
 
   it("hands a premium account its stored brand", async () => {
-    const brand: StoredBrand = { logo: LOGO, layout: null, lines: LINES };
+    const brand: StoredBrand = { logo: LOGO, wallLogo: null, layout: null, lines: LINES };
     await expect(brandHandoffFor(true, async () => brand)).resolves.toEqual({ kind: "premium", brand });
   });
 });
@@ -219,7 +266,7 @@ describe("parseStoredLogo — only a real PNG of the stored size is ever let thr
 
 describe("brandFromRow — the account's columns read through the allow-list (R1)", () => {
   it("reads no row, and a row of nine nulls, as the empty brand", () => {
-    const empty: StoredBrand = { logo: null, layout: null, lines: { ...EMPTY_BRAND_LINES } };
+    const empty: StoredBrand = { logo: null, wallLogo: null, layout: null, lines: { ...EMPTY_BRAND_LINES } };
     expect(EMPTY_STORED_BRAND).toEqual(empty);
     expect(brandFromRow(undefined)).toEqual(EMPTY_STORED_BRAND);
     expect(brandFromRow(ROW_OF_NULLS)).toEqual(EMPTY_STORED_BRAND);
@@ -240,6 +287,7 @@ describe("brandFromRow — the account's columns read through the allow-list (R1
     };
     expect(brandFromRow(row)).toEqual({
       logo,
+      wallLogo: null,
       layout: "left",
       lines: {
         name: "Salt Line Surfboards",
@@ -465,6 +513,7 @@ describe("applyBrandEdit — a change applies to one field and leaves the rest a
   const logo = brandFixtureLogo("square");
   const stored: StoredBrand = {
     logo,
+    wallLogo: null,
     layout: "top",
     lines: { ...EMPTY_BRAND_LINES, name: "Salt Line Surfboards", phone: "(805) 555-0123" },
   };

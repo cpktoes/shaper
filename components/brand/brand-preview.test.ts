@@ -71,7 +71,7 @@ describe("brandPreviewPage: the preview is the order form's own logo box", () =>
 });
 
 describe("brandDraftInput: what the preview draws while the shaper types", () => {
-  const stored: StoredBrand = { logo: brandFixtureLogo("square"), layout: null, lines: SALT_LINE_LINES };
+  const stored: StoredBrand = { logo: brandFixtureLogo("square"), wallLogo: null, layout: null, lines: SALT_LINE_LINES };
 
   it("lets each draft override its own stored line, and keeps the others", () => {
     const input = brandDraftInput(stored, { phone: "555 0000", name: "" }, {});
@@ -84,7 +84,7 @@ describe("brandDraftInput: what the preview draws while the shaper types", () =>
     expect(brandDraftInput({ ...stored, layout: "top" }, {}, {}).layout).toBe("top");
     expect(brandDraftInput(stored, {}, {}).layout).toBe(preselectedLayout(stored.logo));
     expect(brandDraftInput(stored, {}, {}).layout).toBe("left");
-    expect(brandDraftInput({ logo: null, layout: null, lines: EMPTY_BRAND_LINES }, {}, {}).layout).toBe("top");
+    expect(brandDraftInput({ logo: null, wallLogo: null, layout: null, lines: EMPTY_BRAND_LINES }, {}, {}).layout).toBe("top");
   });
 
   it("draws a logo that failed to show as no logo", () => {

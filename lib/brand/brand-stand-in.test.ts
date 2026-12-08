@@ -14,7 +14,19 @@ import {
   SALT_LINE_LINES,
 } from "./brand-stand-in";
 
-const NAMES = ["wide", "wide-left", "square", "square-long", "too-long", "tall", "very-wide", "lines-only", "unreadable"];
+const NAMES = [
+  "wide",
+  "wide-left",
+  "square",
+  "square-long",
+  "too-long",
+  "tall",
+  "very-wide",
+  "lines-only",
+  "wide-white-wall",
+  "wall-only",
+  "unreadable",
+];
 
 describe("brandStandInEnabled — the test switch is dead in a production build", () => {
   it("is on only outside production with the flag exactly 1", () => {
@@ -40,7 +52,7 @@ describe("brandStandInEnabled — the test switch is dead in a production build"
 });
 
 describe("brandStandInChoice", () => {
-  it("knows exactly the nine choices", () => {
+  it("knows exactly the eleven choices, in order", () => {
     expect(Object.keys(BRAND_STAND_IN_CHOICES)).toEqual(NAMES);
     for (const name of NAMES) expect(brandStandInChoice(name)).toBe(name);
   });
@@ -53,11 +65,28 @@ describe("brandStandInChoice", () => {
     expect(brandStandInChoice("__proto__")).toBeNull();
   });
 
-  it("names a fixture logo that exists for every choice with a logo", () => {
+  it("names a fixture logo that exists for every choice with a logo, and for every wall logo (D-26)", () => {
     for (const choice of Object.values(BRAND_STAND_IN_CHOICES)) {
-      if (choice === "unreadable" || choice.logo === null) continue;
-      expect(BRAND_FIXTURE_LOGOS[choice.logo]).toBeDefined();
+      if (choice === "unreadable") continue;
+      if (choice.logo !== null) expect(BRAND_FIXTURE_LOGOS[choice.logo]).toBeDefined();
+      if (choice.wallLogo !== null) expect(BRAND_FIXTURE_LOGOS[choice.wallLogo]).toBeDefined();
     }
+  });
+
+  it("has a white wall logo beside the wide paper logo, and a white wall logo alone (D-26)", () => {
+    expect(BRAND_STAND_IN_CHOICES["wide-white-wall"]).toEqual({
+      logo: "wide",
+      wallLogo: "wallWhite",
+      layout: null,
+      lines: SALT_LINE_LINES,
+    });
+    expect(BRAND_STAND_IN_CHOICES["wall-only"]).toEqual({
+      logo: null,
+      wallLogo: "wallWhite",
+      layout: null,
+      lines: SALT_LINE_LINES,
+    });
+    expect(BRAND_STAND_IN_CHOICES.wide.wallLogo).toBeNull();
   });
 
   it("carries the measured example sets, and a name too long for the box", () => {
