@@ -22,15 +22,20 @@
  * browser (`logo-picture.ts`) while the old logo stays on screen, then stored at once through the provider, which saves it
  * behind. Remove Logo… asks first, in place, never in a second dialog. One polite status line under the buttons says what
  * is happening or what went wrong, in the contract's words, and is empty otherwise.
+ *
+ * Plan 19-09 (D-26, D-27, D-28; UI-SPEC items 22–33): the logo block is two rows, each a `BrandLogoRow`. The Paper row is
+ * 19-07's — the logo the order form prints. The Wall row is the optional second logo for the 3D bay's walls, with its own
+ * Upload Wall Logo… / Replace Wall Logo…, Remove Wall Logo… and its own question and status line; its swatch shows the
+ * wall logo on the wall colour, else the paper logo there as 19-06 drew it, else `No logo`, and its hint line says what
+ * reads best on the walls. One question at a time: opening one row's closes the other's. Under the five lines, one muted
+ * note says they are optional and what fewer lines do (D-27).
  */
 
-import { type ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CheckIcon } from "lucide-react";
 import { useBrand } from "@/components/brand-provider";
 import { SheetPageSvg } from "@/components/print-sheets/sheet-page-svg";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { LOGO_ACCEPT } from "@/lib/brand/logo-size";
 import {
   BRAND_LINE_KEYS,
   BRAND_LINE_MAX,
@@ -39,9 +44,10 @@ import {
   type BrandLayout,
   type BrandLineKey,
   type BrandLines,
+  type BrandLogoKind,
 } from "@/lib/brand-preference";
+import { BrandLogoRow, EMPTY_SWATCH_CLASS, SWATCH_CLASS, type BrandLogoRowWords, type LogoStatus } from "./brand-logo-row";
 import { BRAND_PREVIEW_PAGE_INDEX, BRAND_TILE_PAGE_INDEX, brandDraftInput, brandPreviewNotes, brandPreviewPage } from "./brand-preview";
-import { prepareLogo, type LogoProblem } from "./logo-picture";
 import { YOUR_BRAND_COPY } from "./your-brand-copy";
 
 const COPY = YOUR_BRAND_COPY;
@@ -62,17 +68,9 @@ const LAYOUTS: readonly BrandLayout[] = ["top", "left"];
 
 const BLOCK_CLASS = "flex flex-col gap-2";
 const BLOCK_LABEL_CLASS = "text-sm text-surf-ink";
-const SWATCH_CLASS = "size-16 overflow-hidden rounded-md border border-surf-line";
-const CAPTION_CLASS = "text-[11px] text-surf-ink-muted";
-/** Remove Logo…: the Restore button's text-button class, in warning ink (UI-SPEC § 2). */
-const REMOVE_LINK_CLASS =
-  "focus-ring-accent cursor-pointer text-left text-[11px] font-bold text-surf-warning-ink coarse:flex coarse:min-h-11 coarse:items-center";
-/** The confirm button's accent fill, the house's (`remove-blank-dialog.tsx`). */
-const ACCENT_FILL_CLASS = "border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85";
+const LOGO_IMG_CLASS = "size-full object-contain p-1";
 
-/** What the logo's status line is saying (UI-SPEC § "The logo's status line"); the DOM's `data-brand-logo-status`. */
-type LogoStatus = "reading" | LogoProblem | "small" | "save-failed";
-
+/** The Paper row's status lines (UI-SPEC § "The logo's status line"). */
 const STATUS_TEXT: Record<LogoStatus, string> = {
   reading: COPY.status.reading,
   "not-a-picture": COPY.status.notAPicture,
@@ -83,8 +81,13 @@ const STATUS_TEXT: Record<LogoStatus, string> = {
   "save-failed": COPY.status.saveFailed,
 };
 
-/** The two lines in muted ink; every other line is a refusal or a failure, in warning ink. */
-const MUTED_STATUS: ReadonlySet<LogoStatus> = new Set<LogoStatus>(["reading", "small"]);
+/** The Wall row's status lines: its own reading, small and save-failed lines, and the paper row's four refusals word for word. */
+const WALL_STATUS_TEXT: Record<LogoStatus, string> = {
+  ...STATUS_TEXT,
+  reading: COPY.wallStatus.reading,
+  small: COPY.wallStatus.small,
+  "save-failed": COPY.wallStatus.saveFailed,
+};
 
 export function YourBrandSection({
   onConfirmingChange,
@@ -95,7 +98,17 @@ export function YourBrandSection({
    */
   onConfirmingChange?: (close: (() => void) | null) => void;
 } = {}) {
-  const { stored: storedOrNull, setBrandLine, setBrandLayout, setBrandLogo, logoSaveFailed, clearLogoSaveFailed } = useBrand();
+  const {
+    stored: storedOrNull,
+    setBrandLine,
+    setBrandLayout,
+    setBrandLogo,
+    logoSaveFailed,
+    clearLogoSaveFailed,
+    setBrandWallLogo,
+    wallLogoSaveFailed,
+    clearWallLogoSaveFailed,
+  } = useBrand();
   // The section is mounted only for a premium handoff, where the provider always holds a brand.
   const stored = storedOrNull ?? EMPTY_STORED_BRAND;
 
@@ -139,7 +152,7 @@ export function YourBrandSection({
     };
   }, []);
 
-  /* -- the logo, and the backstop for a picture that fails to show ----------------------------------------- */
+  /* -- the two logos, and the backstop for a picture that fails to show (one each) ------------------------- */
   const [brokenSrc, setBrokenSrc] = useState<string | null>(null);
   const logo = stored.logo;
   const logoBroken = logo !== null && brokenSrc === logo.src;
@@ -148,82 +161,49 @@ export function YourBrandSection({
     if (logo !== null) setBrokenSrc(logo.src);
   }, [logo]);
 
-  /* -- picking a picture: Upload Logo… / Replace Logo… ----------------------------------------------------- */
-  const inputRef = useRef<HTMLInputElement>(null);
-  const uploadRef = useRef<HTMLButtonElement>(null);
-  const removeRef = useRef<HTMLButtonElement>(null);
-  const keepRef = useRef<HTMLButtonElement>(null);
-  const [status, setStatus] = useState<LogoStatus | null>(null);
-  // Counts picks, so a picture that finishes after a newer pick (or a removal) began is dropped, never stored over it.
-  const pickRef = useRef(0);
+  const [brokenWallSrc, setBrokenWallSrc] = useState<string | null>(null);
+  const wallLogo = stored.wallLogo;
+  const shownWallLogo = wallLogo !== null && brokenWallSrc === wallLogo.src ? null : wallLogo;
+  const markWallBroken = useCallback(() => {
+    if (wallLogo !== null) setBrokenWallSrc(wallLogo.src);
+  }, [wallLogo]);
 
-  const handlePick = async (event: ChangeEvent<HTMLInputElement>) => {
-    const input = event.currentTarget;
-    const file = input.files?.[0];
-    // Emptied at once, so picking the very same file again still counts as a pick.
-    input.value = "";
-    setStatus(null);
-    clearLogoSaveFailed();
-    // A cancelled picker: everything stays as it was (UI E02).
-    if (!file) return;
-    const id = ++pickRef.current;
-    // The old logo (or the No logo box) stays on screen until the new picture is ready (UI E03, E07, E08).
-    setStatus("reading");
-    const prepared = await prepareLogo(file);
-    if (id !== pickRef.current) return;
-    if (!prepared.ok) {
-      setStatus(prepared.problem);
-      return;
-    }
-    // D-16: the swatches, tiles, preview, SUMMARY and the bay follow at once; the account write runs behind.
-    setBrandLogo(prepared.logo);
-    setStatus(prepared.small ? "small" : null);
-  };
-
-  /* -- Remove Logo…, confirmed in place --------------------------------------------------------------------- */
-  const [confirming, setConfirming] = useState(false);
-  const showConfirm = confirming && shownLogo !== null;
-  // Where focus goes once the confirmation closes: back to Remove Logo… (kept), or to Upload Logo… (removed).
-  const focusAfterRef = useRef<"remove" | "upload" | null>(null);
-
-  const keepLogo = useCallback(() => {
-    focusAfterRef.current = "remove";
-    setConfirming(false);
-  }, []);
-
-  const removeLogo = () => {
-    focusAfterRef.current = "upload";
-    pickRef.current += 1; // a picture still being read never lands after the removal
-    setStatus(null);
-    setBrandLogo(null);
-    setConfirming(false);
-  };
-
-  // Keep Logo takes focus when the question opens, so an accidental Enter keeps the logo; focus moves on when it closes.
-  useEffect(() => {
-    if (showConfirm) {
-      keepRef.current?.focus();
-      return;
-    }
-    const target = focusAfterRef.current;
-    focusAfterRef.current = null;
-    if (target === "remove") removeRef.current?.focus();
-    else if (target === "upload") uploadRef.current?.focus();
-  }, [showConfirm]);
+  /* -- Remove…'s question: one row's at a time ---------------------------------------------------------------- */
+  const [asking, setAsking] = useState<BrandLogoKind | null>(null);
+  const askPaper = useCallback(() => setAsking("paper"), []);
+  const askWall = useCallback(() => setAsking("wall"), []);
+  const doneAsking = useCallback(() => setAsking(null), []);
 
   // The dialog hears of the open question (and how to close it), so an Esc closes the question rather than the settings.
+  // Switching rows runs the closing row's cleanup before the opening row's effect, so the open one stays registered.
   const onConfirmingChangeRef = useRef(onConfirmingChange);
   useEffect(() => {
     onConfirmingChangeRef.current = onConfirmingChange;
   });
-  useEffect(() => {
-    if (!showConfirm) return;
-    onConfirmingChangeRef.current?.(keepLogo);
-    return () => onConfirmingChangeRef.current?.(null);
-  }, [showConfirm, keepLogo]);
+  const forwardQuestion = useCallback((keep: (() => void) | null) => onConfirmingChangeRef.current?.(keep), []);
 
-  // A failed save is said until a newer pick or removal clears it (19-04's onGiveUp, UI-SPEC Amended 5).
-  const shownStatus: LogoStatus | null = logoSaveFailed ? "save-failed" : status;
+  const paperWords: BrandLogoRowWords = {
+    upload: COPY.logo.upload,
+    replace: COPY.logo.replace,
+    remove: COPY.logo.remove,
+    question: COPY.remove.question,
+    // With a wall logo up, the walls keep it: the line says so (UI-SPEC item 26).
+    line: shownWallLogo !== null ? COPY.remove.lineWallStays : COPY.remove.line,
+    keep: COPY.remove.keep,
+    confirm: COPY.remove.confirm,
+    status: STATUS_TEXT,
+  };
+  const wallWords: BrandLogoRowWords = {
+    upload: COPY.wallLogo.upload,
+    replace: COPY.wallLogo.replace,
+    remove: COPY.wallLogo.remove,
+    question: COPY.wallRemove.question,
+    // Says what the walls go back to: the paper logo, or Shaper Assistant's own (UI-SPEC item 25).
+    line: shownLogo !== null ? COPY.wallRemove.lineToPaper : COPY.wallRemove.lineToOwn,
+    keep: COPY.wallRemove.keep,
+    confirm: COPY.wallRemove.confirm,
+    status: WALL_STATUS_TEXT,
+  };
 
   /* -- the tiles and the preview, redrawn from the drafts --------------------------------------------------- */
   const pressed: BrandLayout = stored.layout ?? preselectedLayout(shownLogo);
@@ -238,7 +218,7 @@ export function YourBrandSection({
     () => brandPreviewPage(brandDraftInput(stored, drafts, { logoBroken }), COPY.preview.spokenName),
     [stored, drafts, logoBroken],
   );
-  const notes = brandPreviewNotes(preview.fit, shownLogo !== null);
+  const notes = brandPreviewNotes(preview.fit, shownLogo !== null, shownWallLogo !== null);
 
   const typedName = (drafts.name ?? stored.lines.name).trim();
 
@@ -246,86 +226,73 @@ export function YourBrandSection({
     <>
       <div className={BLOCK_CLASS}>
         <div className={BLOCK_LABEL_CLASS}>{COPY.logo.label}</div>
-        <div className="flex flex-wrap items-start gap-3">
-          {shownLogo === null ? (
-            <div
-              data-brand-logo-box="empty"
-              className="flex size-16 items-center justify-center rounded-md border border-dashed border-surf-line text-center text-[11px] text-surf-ink-muted"
-            >
-              {COPY.logo.empty}
-            </div>
-          ) : (
-            <div data-brand-logo-box="stored" className="flex gap-2">
-              <div className="flex flex-col items-center gap-1">
-                <div className={`${SWATCH_CLASS} bg-white`}>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- a data URL from the account, never optimised */}
-                  <img
-                    src={shownLogo.src}
-                    alt={typedName.length > 0 ? typedName : COPY.logo.alt}
-                    onError={markBroken}
-                    className="size-full object-contain p-1"
-                  />
-                </div>
-                <span className={CAPTION_CLASS}>{COPY.logo.paper}</span>
+        <BrandLogoRow
+          kind="paper"
+          logo={shownLogo}
+          swatch={
+            shownLogo === null ? (
+              <div data-brand-logo-box="empty" className={EMPTY_SWATCH_CLASS}>
+                {COPY.logo.empty}
               </div>
-              <div className="flex flex-col items-center gap-1">
-                <div className={`${SWATCH_CLASS} bg-(--surf-3d-room-wall)`}>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- the same picture, a second look */}
-                  <img src={shownLogo.src} alt="" aria-hidden onError={markBroken} className="size-full object-contain p-1" />
-                </div>
-                <span className={CAPTION_CLASS}>{COPY.logo.wall}</span>
+            ) : (
+              <div data-brand-logo-box="stored" className={`${SWATCH_CLASS} bg-white`}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- a data URL from the account, never optimised */}
+                <img
+                  src={shownLogo.src}
+                  alt={typedName.length > 0 ? typedName : COPY.logo.alt}
+                  onError={markBroken}
+                  className={LOGO_IMG_CLASS}
+                />
               </div>
-            </div>
-          )}
-          {showConfirm ? (
-            // Beside the swatches where there is room, under them on a phone; never a second dialog over this one.
-            <div data-brand-remove-confirm className="flex min-w-0 flex-1 basis-48 flex-col items-start gap-1">
-              <p className="text-sm text-surf-ink">{COPY.remove.question}</p>
-              <p className="text-xs text-surf-ink-muted">{COPY.remove.line}</p>
-              <div className="mt-1 flex flex-wrap gap-2">
-                <Button ref={keepRef} type="button" variant="outline" onClick={keepLogo}>
-                  {COPY.remove.keep}
-                </Button>
-                <Button type="button" onClick={removeLogo} className={ACCENT_FILL_CLASS}>
-                  {COPY.remove.confirm}
-                </Button>
+            )
+          }
+          caption={COPY.logo.paper}
+          words={paperWords}
+          setLogo={setBrandLogo}
+          saveFailed={logoSaveFailed}
+          clearSaveFailed={clearLogoSaveFailed}
+          asking={asking === "paper"}
+          onAsk={askPaper}
+          onDone={doneAsking}
+          onQuestionChange={forwardQuestion}
+        />
+        <BrandLogoRow
+          kind="wall"
+          logo={shownWallLogo}
+          swatch={
+            shownWallLogo !== null ? (
+              <div data-brand-wall-logo-box="stored" className={`${SWATCH_CLASS} bg-(--surf-3d-room-wall)`}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- a data URL from the account, never optimised */}
+                <img src={shownWallLogo.src} alt={COPY.wallLogo.alt} onError={markWallBroken} className={LOGO_IMG_CLASS} />
               </div>
-            </div>
-          ) : (
-            <div className="flex flex-col items-start gap-1">
-              {/* Opens the picker inside the tap itself: Safari opens it from nowhere else. */}
-              <Button ref={uploadRef} type="button" variant="outline" onClick={() => inputRef.current?.click()}>
-                {shownLogo === null ? COPY.logo.upload : COPY.logo.replace}
-              </Button>
-              {shownLogo !== null && (
-                <button ref={removeRef} type="button" className={REMOVE_LINK_CLASS} onClick={() => setConfirming(true)}>
-                  {COPY.logo.remove}
-                </button>
-              )}
-            </div>
-          )}
-          {/* JPEG first, so an iPhone hands a HEIC photo over as a JPEG; no `capture`, so the camera is offered, never forced. */}
-          <input
-            ref={inputRef}
-            type="file"
-            hidden
-            accept={LOGO_ACCEPT}
-            data-brand-logo-input
-            onChange={(event) => void handlePick(event)}
-          />
-          {/* Always in the page, so a screen reader hears each change; across the row's full width, under the buttons.
-              When empty it gives back the row gap above it, so an empty line adds no height. */}
-          <p
-            role="status"
-            aria-live="polite"
-            data-brand-logo-status={shownStatus ?? ""}
-            className={`basis-full text-xs empty:-mt-3 ${
-              shownStatus !== null && MUTED_STATUS.has(shownStatus) ? "text-surf-ink-muted" : "text-surf-warning-ink"
-            }`}
-          >
-            {shownStatus === null ? null : STATUS_TEXT[shownStatus]}
-          </p>
-        </div>
+            ) : shownLogo !== null ? (
+              // No wall logo: the walls hang the paper logo, so the swatch shows it there, as 19-06 drew it.
+              <div data-brand-wall-logo-box="paper" className={`${SWATCH_CLASS} bg-(--surf-3d-room-wall)`}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- the paper logo, a second look */}
+                <img src={shownLogo.src} alt="" aria-hidden onError={markBroken} className={LOGO_IMG_CLASS} />
+              </div>
+            ) : (
+              <div data-brand-wall-logo-box="empty" className={EMPTY_SWATCH_CLASS}>
+                {COPY.logo.empty}
+              </div>
+            )
+          }
+          caption={COPY.logo.wall}
+          words={wallWords}
+          setLogo={setBrandWallLogo}
+          saveFailed={wallLogoSaveFailed}
+          clearSaveFailed={clearWallLogoSaveFailed}
+          asking={asking === "wall"}
+          onAsk={askWall}
+          onDone={doneAsking}
+          onQuestionChange={forwardQuestion}
+          note={
+            // D-28: what reads best on the dark walls, in every wall-logo state.
+            <p className="basis-full text-xs text-surf-ink-muted" data-brand-wall-note>
+              {COPY.wallLogo.hint}
+            </p>
+          }
+        />
       </div>
 
       <div className="flex flex-col gap-3">
@@ -358,6 +325,10 @@ export function YourBrandSection({
             </label>
           );
         })}
+        {/* D-27: the five lines are optional, and what fewer lines do; under Email or Website, above Layout. */}
+        <p className="text-xs text-surf-ink-muted" data-brand-lines-note>
+          {COPY.fieldsNote}
+        </p>
       </div>
 
       <div className={BLOCK_CLASS}>
