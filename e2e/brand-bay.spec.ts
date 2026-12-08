@@ -8,9 +8,12 @@ import { brandStandIn } from "./helpers/brand";
 /**
  * A premium shaper's own logo on the four walls of the 3D bay (Phase 19, plan 05, D-14, D-15, D-23, D-24, R4, R5).
  *
- * The host says whose logos hang (`data-bay-logo-source`: `brand` or `founder`) and when both of a hanging's pictures have
- * come (`data-bay-logos="ready"`). The test logos are the stand-in's fixtures: a teal field (rgb 12, 84, 92) with a white
- * shape inside, see-through around it, so the shaper's logo is counted by its teal and the founder's by its white.
+ * The host says whose logos hang (`data-bay-logo-source`: `brand` or `founder`), which of the shaper's two logos it is
+ * (`data-bay-brand-logo`: `paper` or `wall`, plan 19-09, D-26; absent for the founder's) and when both of a hanging's
+ * pictures have come (`data-bay-logos="ready"`). The test logos are the stand-in's fixtures: a teal field (rgb 12, 84, 92) with a white
+ * shape inside, see-through around it, so the shaper's logo is counted by its teal and the founder's by its white. The
+ * white wall logo (`wide-white-wall`, `wall-only`) is white with a see-through bar: counted by its white, with no teal
+ * up high to show the wide paper logo is not what hangs.
  *
  * The helpers are copies of `e2e/three-d-bay.spec.ts`'s, which this spec leaves untouched.
  */
@@ -120,6 +123,7 @@ test.describe("a premium shaper's logo on the bay's walls", () => {
     await page.goto("/design/3d");
     const host = await waitForBoard(page);
     await expect(host).toHaveAttribute("data-bay-logo-source", "brand");
+    await expect(host).toHaveAttribute("data-bay-brand-logo", "paper");
     await expect(host).toHaveAttribute("data-bay-logos", "ready", { timeout: FIRST_FRAME_MS });
     const tealUpHigh = () => countIn(host, UP_HIGH, isTeal);
     await expect.poll(tealUpHigh).toBeGreaterThan(100);
@@ -139,9 +143,38 @@ test.describe("a premium shaper's logo on the bay's walls", () => {
       await page.goto("/design/3d");
       const host = await waitForBoard(page);
       await expect(host).toHaveAttribute("data-bay-logo-source", "brand");
+      await expect(host).toHaveAttribute("data-bay-brand-logo", "paper");
       await expect(host).toHaveAttribute("data-bay-logos", "ready", { timeout: FIRST_FRAME_MS });
     });
   }
+
+  test("a white wall logo hangs on the back wall in place of the paper logo, and alone with no room (D-26)", async ({
+    page,
+  }) => {
+    await brandStandIn(page, "wide-white-wall");
+    await page.goto("/design/3d");
+    const host = await waitForBoard(page);
+    await expect(host).toHaveAttribute("data-bay-logo-source", "brand");
+    await expect(host).toHaveAttribute("data-bay-brand-logo", "wall");
+    await expect(host).toHaveAttribute("data-bay-logos", "ready", { timeout: FIRST_FRAME_MS });
+    // White up high, and none of the wide paper logo's teal: the wall logo hangs, not the paper one.
+    await expect.poll(() => countIn(host, UP_HIGH, isWhite)).toBeGreaterThan(100);
+    expect(await countIn(host, UP_HIGH, isTeal)).toBeLessThan(20);
+    await toNoRoom(page, host);
+    await settled(host);
+    await expect.poll(() => countIn(host, UP_HIGH, isWhite)).toBeGreaterThan(100);
+    expect(await countIn(host, UP_HIGH, isTeal)).toBeLessThan(20);
+    await expect(host).toHaveAttribute("data-bay-brand-logo", "wall");
+  });
+
+  test("a wall logo with no paper logo hangs on the walls too (D-26)", async ({ page }) => {
+    await brandStandIn(page, "wall-only");
+    await page.goto("/design/3d");
+    const host = await waitForBoard(page);
+    await expect(host).toHaveAttribute("data-bay-logo-source", "brand");
+    await expect(host).toHaveAttribute("data-bay-brand-logo", "wall");
+    await expect(host).toHaveAttribute("data-bay-logos", "ready", { timeout: FIRST_FRAME_MS });
+  });
 
   for (const [name, choice] of [
     ["a free visitor", null],
@@ -152,6 +185,7 @@ test.describe("a premium shaper's logo on the bay's walls", () => {
       await page.goto("/design/3d");
       const host = await waitForBoard(page);
       await expect(host).toHaveAttribute("data-bay-logo-source", "founder");
+      await expect(host).not.toHaveAttribute("data-bay-brand-logo");
       await expect(host).toHaveAttribute("data-bay-logos", "ready", { timeout: FIRST_FRAME_MS });
       await expect.poll(() => countIn(host, UP_HIGH, isWhite)).toBeGreaterThan(100);
     });
@@ -189,5 +223,21 @@ test.describe("a premium shaper's logo on the bay's walls", () => {
     expect(farNoRoom).toBeLessThan(farWithRoom / 10);
     expect(sideWithRoom).toBeGreaterThan(100);
     expect(sideNoRoom).toBeLessThan(sideWithRoom / 10);
+  });
+
+  test("a white wall logo hangs on the side wall with the room, and no teal paper logo there (D-26)", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "one computer has the dots to count a logo by");
+    await brandStandIn(page, "wide-white-wall");
+    await page.goto("/design/3d");
+    const host = await waitForBoard(page);
+    await expect(host).toHaveAttribute("data-bay-logos", "ready", { timeout: FIRST_FRAME_MS });
+    await expect(host).toHaveAttribute("data-bay-brand-logo", "wall");
+    await modeButton(page, THREE_D_COPY.modeWalk).click();
+    await view(page, THREE_D_COPY.views.side).click();
+    await settled(host);
+    expect(await countIn(host, SIDE_WALL, isWhite)).toBeGreaterThan(100);
+    expect(await countIn(host, SIDE_WALL, isTeal)).toBeLessThan(20);
   });
 });

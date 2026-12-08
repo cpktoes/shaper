@@ -26,7 +26,9 @@ import { saveBrandLogo, saveBrandPreference } from "@/app/actions/brand";
 import {
   activeBrandOf,
   applyBrandEdit,
+  bayLogoOf,
   BRAND_LINE_MAX,
+  type BayLogo,
   type BrandHandoff,
   type BrandLayout,
   type BrandLineKey,
@@ -45,6 +47,11 @@ interface BrandContextValue {
   /** The premium shaper's brand as it stands now, every change included; `null` unless the server said premium. */
   stored: StoredBrand | null;
   activeBrand: SheetBrand | null;
+  /**
+   * The logo the 3D bay's walls hang (D-26): the wall logo whenever one is stored, else the paper logo, else `null` for
+   * the founder's two. Only for a premium shaper.
+   */
+  bayLogo: BayLogo | null;
   setBrandLine: (key: BrandLineKey, value: string) => void;
   setBrandLayout: (layout: BrandLayout) => void;
   setBrandLogo: (logo: BrandLogo | null) => void;
@@ -171,18 +178,24 @@ export function BrandProvider({ handoff, children }: { handoff: BrandHandoff; ch
     [premium, stored],
   );
 
+  const bayLogo = useMemo(
+    () => (premium && stored ? bayLogoOf({ kind: "premium", brand: stored }) : null),
+    [premium, stored],
+  );
+
   const value = useMemo(
     () => ({
       handoff,
       stored: premium ? stored : null,
       activeBrand,
+      bayLogo,
       setBrandLine,
       setBrandLayout,
       setBrandLogo,
       logoSaveFailed,
       clearLogoSaveFailed,
     }),
-    [handoff, premium, stored, activeBrand, setBrandLine, setBrandLayout, setBrandLogo, logoSaveFailed, clearLogoSaveFailed],
+    [handoff, premium, stored, activeBrand, bayLogo, setBrandLine, setBrandLayout, setBrandLogo, logoSaveFailed, clearLogoSaveFailed],
   );
   return <BrandContext.Provider value={value}>{children}</BrandContext.Provider>;
 }

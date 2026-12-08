@@ -47,27 +47,38 @@ export const KONTOES_LINES: BrandLines = {
   contact: "orders@saltlinesurfboards.com",
 };
 
-/** A stand-in brand: which fixture logo (none for a premium shaper who has not uploaded one), the stored layout and the lines. */
+/**
+ * A stand-in brand: which fixture logo (none for a premium shaper who has not uploaded one), which wall logo for the 3D
+ * bay (none for nearly every choice; D-26), the stored layout and the lines.
+ */
 export interface BrandStandInBrand {
   logo: BrandFixtureLogoKey | null;
+  wallLogo: BrandFixtureLogoKey | null;
   layout: BrandLayout | null;
   lines: BrandLines;
 }
 
-/** Every brand a test can ask for, by cookie value; `unreadable` stands in for a premium account whose brand could not be read. */
+/**
+ * Every brand a test can ask for, by cookie value; `unreadable` stands in for a premium account whose brand could not be
+ * read. `wide-white-wall` is the wide paper logo with a white wall logo beside it, and `wall-only` the white wall logo
+ * with no paper logo (D-26): the walls hang the white logo for both, and the order form prints the wide logo or nothing.
+ */
 export const BRAND_STAND_IN_CHOICES = {
-  wide: { logo: "wide", layout: null, lines: SALT_LINE_LINES },
-  "wide-left": { logo: "wide", layout: "left", lines: SALT_LINE_LINES },
-  square: { logo: "square", layout: null, lines: SALT_LINE_LINES },
-  "square-long": { logo: "square", layout: "left", lines: KONTOES_LINES },
+  wide: { logo: "wide", wallLogo: null, layout: null, lines: SALT_LINE_LINES },
+  "wide-left": { logo: "wide", wallLogo: null, layout: "left", lines: SALT_LINE_LINES },
+  square: { logo: "square", wallLogo: null, layout: null, lines: SALT_LINE_LINES },
+  "square-long": { logo: "square", wallLogo: null, layout: "left", lines: KONTOES_LINES },
   "too-long": {
     logo: "square",
+    wallLogo: null,
     layout: "left",
     lines: { ...SALT_LINE_LINES, name: "Pacific Coast Custom Surfboards, Glassing & Design Workshop" },
   },
-  tall: { logo: "tall", layout: "left", lines: SALT_LINE_LINES },
-  "very-wide": { logo: "veryWide", layout: null, lines: SALT_LINE_LINES },
-  "lines-only": { logo: null, layout: null, lines: SALT_LINE_LINES },
+  tall: { logo: "tall", wallLogo: null, layout: "left", lines: SALT_LINE_LINES },
+  "very-wide": { logo: "veryWide", wallLogo: null, layout: null, lines: SALT_LINE_LINES },
+  "lines-only": { logo: null, wallLogo: null, layout: null, lines: SALT_LINE_LINES },
+  "wide-white-wall": { logo: "wide", wallLogo: "wallWhite", layout: null, lines: SALT_LINE_LINES },
+  "wall-only": { logo: null, wallLogo: "wallWhite", layout: null, lines: SALT_LINE_LINES },
   unreadable: "unreadable",
 } as const satisfies Record<string, BrandStandInBrand | "unreadable">;
 

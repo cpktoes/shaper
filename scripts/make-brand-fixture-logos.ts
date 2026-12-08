@@ -1,14 +1,16 @@
 /**
- * GENERATED FILE PRODUCER — draws the brand's four test logos into lib/brand/__fixtures__/ (logo-wide.png,
- * logo-square.png, logo-tall.png, logo-very-wide.png), at the sizes `BRAND_FIXTURE_LOGOS` names.
+ * GENERATED FILE PRODUCER — draws the brand's five test logos into lib/brand/__fixtures__/ (logo-wide.png,
+ * logo-square.png, logo-tall.png, logo-very-wide.png, logo-wall-white.png), at the sizes `BRAND_FIXTURE_LOGOS` names.
  *
  *   npx tsx --tsconfig ./tsconfig.json scripts/make-brand-fixture-logos.ts
  *
- * run from the repository root. Each logo is a teal (#0c545c) rounded shape with one white shape inside it — a rounded bar
- * across the wide ones, a disc in the square one, an upright capsule in the tall one — on a fully see-through background
- * (every corner pixel's alpha is 0), so a picture of the printed sheet shows whether the see-through part reached the
- * paper. Edges are smoothed by sampling each pixel four times. No randomness and no clock: running it twice writes the
- * same bytes, and no logo is ever pasted into a test as text.
+ * run from the repository root. The four paper logos are each a teal (#0c545c) rounded shape with one white shape inside
+ * it — a rounded bar across the wide ones, a disc in the square one, an upright capsule in the tall one — on a fully
+ * see-through background (every corner pixel's alpha is 0), so a picture of the printed sheet shows whether the
+ * see-through part reached the paper. The fifth is for the 3D bay's walls (Phase 19, D-26): a white rounded shape with a
+ * see-through rounded bar inside it (the wide logos' bar proportions), on a see-through background, so a picture of the
+ * bay shows the wall's own colour through the bar. Edges are smoothed by sampling each pixel four times. No randomness
+ * and no clock: running it twice writes the same bytes, and no logo is ever pasted into a test as text.
  */
 import { writeFileSync } from "node:fs";
 import path from "node:path";
@@ -58,7 +60,19 @@ const SAMPLES = [0.25, 0.75];
 for (const key of Object.keys(BRAND_FIXTURE_LOGOS) as BrandFixtureLogoKey[]) {
   const { file, width, height } = BRAND_FIXTURE_LOGOS[key];
   const { outer, inner } = shapes(key, width, height);
-  const bytes = pngBytes(width, height, (x, y) => {
+  // The wall logo: white wherever the outer shape is and the bar is not; the bar and the background are see-through.
+  const bytes = key === "wallWhite" ? pngBytes(width, height, (x, y) => {
+    let white = 0;
+    for (const sy of SAMPLES) {
+      for (const sx of SAMPLES) {
+        const px = x + sx;
+        const py = y + sy;
+        if (!inside(inner, px, py) && inside(outer, px, py)) white += 1;
+      }
+    }
+    if (white === 0) return [0, 0, 0, 0];
+    return [WHITE[0], WHITE[1], WHITE[2], Math.round((255 * white) / SAMPLES.length ** 2)];
+  }) : pngBytes(width, height, (x, y) => {
     let teal = 0;
     let white = 0;
     for (const sy of SAMPLES) {

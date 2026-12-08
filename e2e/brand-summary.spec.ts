@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { brandFixtureLogo } from "../lib/brand/__fixtures__/brand-fixture-logos";
 import { KONTOES_LINES, SALT_LINE_LINES } from "../lib/brand/brand-stand-in";
 import { brandStandIn } from "./helpers/brand";
 import {
@@ -147,8 +148,18 @@ test.describe("a premium shaper's brand on SUMMARY's page 1", () => {
     await expect(page.locator('[data-sheet-part="strip-brand-logo"]')).toHaveCount(0);
   });
 
+  test("with a wall logo stored too, page 1 prints the paper logo, never the wall logo (D-26)", async ({ page }) => {
+    await brandStandIn(page, "wide-white-wall");
+    const first = await openSummary(page);
+    const logo = partsOn(first, "brand-logo");
+    await expect(logo).toHaveCount(1);
+    expect(await logo.getAttribute("href")).toBe(brandFixtureLogo("wide").src);
+    expect(await logo.getAttribute("href")).not.toBe(brandFixtureLogo("wallWhite").src);
+  });
+
   for (const [name, choice] of [
     ["lines typed but no logo", "lines-only"],
+    ["only a wall logo", "wall-only"],
     ["a brand that could not be read", "unreadable"],
     ["a free visitor", null],
   ] as const) {
