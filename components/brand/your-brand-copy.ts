@@ -6,6 +6,12 @@
  * Plan 19-06 draws the section, the fields, the tiles, the preview and its notes. Plan 19-07 uses the logo's buttons
  * (`logo.upload`, `logo.replace`, `logo.remove`), the removal's in-place confirmation (`remove`) and the seven status lines
  * (`status`).
+ *
+ * Plan 19-09 adds the Wall row's words (D-26: `wallLogo`, `wallRemove`, `wallStatus`, `remove.lineWallStays` and
+ * `preview.notes.noLogoWallOnly`), the Wall row's hint line (D-28, `wallLogo.hint`) and the note under the five lines
+ * (D-27, `fieldsNote`), from 19-UI-SPEC.md § "Added at 19-07's look (2026-12-08, plan 19-09)";
+ * `your-brand-copy.test.ts` holds each to the contract character for character. The Wall row's four refusals are the
+ * paper row's own lines (`status`), word for word.
  */
 import type { BrandLayout, BrandLineKey } from "@/lib/brand-preference";
 
@@ -47,8 +53,36 @@ export const YOUR_BRAND_COPY = Object.freeze({
   remove: Object.freeze({
     question: "Remove your logo?",
     line: "Your order forms and the 3D bay go back to Shaper Assistant's own logo. Your lines are kept.",
+    /** The paper question's line while a wall logo is stored (UI-SPEC item 26). */
+    lineWallStays:
+      "Your order forms go back to Shaper Assistant's own logo. Your wall logo stays in the 3D bay, and your lines are kept.",
     keep: "Keep Logo",
     confirm: "Remove Logo",
+  }),
+  /** The Wall row (D-26, UI-SPEC items 22–25 and 33). */
+  wallLogo: Object.freeze({
+    upload: "Upload Wall Logo…",
+    replace: "Replace Wall Logo…",
+    remove: "Remove Wall Logo…",
+    /** The Wall swatch's `alt` while a wall logo is stored. */
+    alt: "Your wall logo",
+    /** The Wall row's hint line, its last item, in every wall-logo state (D-28). */
+    hint: "A simple white logo on a see-through background looks best on the walls.",
+  }),
+  wallRemove: Object.freeze({
+    question: "Remove your wall logo?",
+    /** With a paper logo stored. */
+    lineToPaper: "The 3D bay's walls go back to your paper logo. Your order forms don't change.",
+    /** With no paper logo. */
+    lineToOwn: "The 3D bay's walls go back to Shaper Assistant's own logo. Your order forms don't change.",
+    keep: "Keep Wall Logo",
+    confirm: "Remove Wall Logo",
+  }),
+  /** The Wall row's own status lines; its four refusals are `status`'s, word for word. */
+  wallStatus: Object.freeze({
+    reading: "Getting your wall logo ready…",
+    small: "This logo is small, so it may look a little soft on the walls. A picture at least 1024 pixels across looks sharper.",
+    saveFailed: "Your wall logo couldn't be saved. Check your connection and try again.",
   }),
   fields: Object.freeze({
     name: Object.freeze({ label: "Company or Shaper Name", placeholder: "Your company or your own name" }),
@@ -57,6 +91,9 @@ export const YOUR_BRAND_COPY = Object.freeze({
     address2: Object.freeze({ label: "Address Line 2", placeholder: "City, state and ZIP code" }),
     contact: Object.freeze({ label: "Email or Website", placeholder: "Email address or website" }),
   }) satisfies Record<BrandLineKey, FieldCopy>,
+  /** The muted note under the five fields, above Layout, for every premium shaper (D-27, UI-SPEC item 29). */
+  fieldsNote:
+    "All five lines are optional. Lines that fit the box print at full size; with Logo on Top, fewer lines leave more room for the logo.",
   layout: Object.freeze({
     label: "Layout",
     top: Object.freeze({ name: "Logo on Top", spoken: "Logo on Top: your logo above your lines" }),
@@ -72,6 +109,8 @@ export const YOUR_BRAND_COPY = Object.freeze({
       /** Followed by the characters themselves, space-separated, each once, in the order typed. */
       missingPrefix: "These characters can't be printed and are left off: ",
       noLogo: "Upload a logo to put your brand on the order form and in the 3D bay.",
+      /** With no paper logo but a wall logo stored: the bay already carries the wall logo (UI-SPEC item 28). */
+      noLogoWallOnly: "Upload a logo to put your brand on the order form.",
     }),
   }),
   status: Object.freeze({
