@@ -38,6 +38,9 @@ function createFakeScheduler() {
   return { setTimer, clearTimer, scheduled, runNext };
 }
 
+/** A logo save, as the provider passes one in. */
+type SaveFn = (sent: LogoUpload) => Promise<void>;
+
 const PAPER = brandFixtureLogo("wide");
 const WALL = brandFixtureLogo("wallWhite");
 
@@ -61,7 +64,7 @@ describe("logoUploadFrom — a logo as a save sends it", () => {
 });
 
 describe("createBrandLogoSaves — the paper logo and the wall logo never cross (D-26)", () => {
-  function setup(savePaper = vi.fn(async (_sent: LogoUpload) => {}), saveWall = vi.fn(async (_sent: LogoUpload) => {})) {
+  function setup(savePaper = vi.fn<SaveFn>(async () => {}), saveWall = vi.fn<SaveFn>(async () => {})) {
     const scheduler = createFakeScheduler();
     const onGiveUp = vi.fn();
     const saves = createBrandLogoSaves({
@@ -104,7 +107,7 @@ describe("createBrandLogoSaves — the paper logo and the wall logo never cross 
   });
 
   it("a wall save that keeps failing gives up once for the wall alone, while a paper save meanwhile lands", async () => {
-    const saveWall = vi.fn(async (_sent: LogoUpload) => {
+    const saveWall = vi.fn<SaveFn>(async () => {
       throw new Error("down");
     });
     const { saves, savePaper, onGiveUp, scheduled, runNext } = setup(undefined, saveWall);
@@ -132,7 +135,7 @@ describe("createBrandLogoSaves — the paper logo and the wall logo never cross 
   });
 
   it("a paper save that keeps failing gives up for the paper alone", async () => {
-    const savePaper = vi.fn(async (_sent: LogoUpload) => {
+    const savePaper = vi.fn<SaveFn>(async () => {
       throw new Error("down");
     });
     const { saves, saveWall, onGiveUp, runNext } = setup(savePaper);
@@ -148,8 +151,8 @@ describe("createBrandLogoSaves — the paper logo and the wall logo never cross 
 
   it("two quick wall requests while the first is in flight: the newest lands, and the paper logo is never sent", async () => {
     const resolvers: Array<() => void> = [];
-    const saveWall = vi.fn(
-      (_sent: LogoUpload) =>
+    const saveWall = vi.fn<SaveFn>(
+      () =>
         new Promise<void>((resolve) => {
           resolvers.push(resolve);
         }),
@@ -171,10 +174,10 @@ describe("createBrandLogoSaves — the paper logo and the wall logo never cross 
   });
 
   it("dispose clears both queues' timers, and nothing is sent after it", async () => {
-    const savePaper = vi.fn(async (_sent: LogoUpload) => {
+    const savePaper = vi.fn<SaveFn>(async () => {
       throw new Error("down");
     });
-    const saveWall = vi.fn(async (_sent: LogoUpload) => {
+    const saveWall = vi.fn<SaveFn>(async () => {
       throw new Error("down");
     });
     const { saves, scheduled, clearTimer } = setup(savePaper, saveWall);
