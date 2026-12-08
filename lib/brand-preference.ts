@@ -38,6 +38,35 @@ export interface StoredBrand {
   lines: BrandLines;
 }
 
+/**
+ * The nine columns the brand is kept in on the account's settings row (migration 0014, D-06), by their schema names. The
+ * brand stays on the account: Export my designs skips these keys (`lib/account/account-data.ts`).
+ */
+export const BRAND_PREFERENCE_KEYS = [
+  "brandLogo",
+  "brandLogoWidth",
+  "brandLogoHeight",
+  "brandLayout",
+  "brandName",
+  "brandPhone",
+  "brandAddress1",
+  "brandAddress2",
+  "brandContact",
+] as const;
+
+/** The nine brand columns as the database hands them back; every one may be null (not entered yet). */
+export interface BrandRow {
+  brandLogo: string | null;
+  brandLogoWidth: number | null;
+  brandLogoHeight: number | null;
+  brandLayout: string | null;
+  brandName: string | null;
+  brandPhone: string | null;
+  brandAddress1: string | null;
+  brandAddress2: string | null;
+  brandContact: string | null;
+}
+
 /** The brand the order form prints: a logo always, the layout decided. */
 export interface SheetBrand {
   logo: BrandLogo;

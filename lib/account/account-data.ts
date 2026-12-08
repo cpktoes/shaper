@@ -1,3 +1,4 @@
+import { BRAND_PREFERENCE_KEYS } from "@/lib/brand-preference";
 import type { ModelRow, UserPreferenceRow } from "@/lib/db/schema";
 
 /**
@@ -21,10 +22,14 @@ export type ExportedBoard = {
   design: unknown;
 };
 
-/** The shaper's App Default Settings row as stored, every column except the account id, with its
- * two dates as ISO strings. A future settings column is carried without being listed here. */
+/** The shaper's App Default Settings row as stored, every column except the account id and the nine
+ * brand columns (Phase 19: the brand stays on the account), with its two dates as ISO strings. A
+ * future settings column is carried without being listed here. */
 export type ExportedSettings = {
-  [Key in Exclude<keyof UserPreferenceRow, "clerkUserId">]: UserPreferenceRow[Key] extends Date
+  [Key in Exclude<
+    keyof UserPreferenceRow,
+    "clerkUserId" | (typeof BRAND_PREFERENCE_KEYS)[number]
+  >]: UserPreferenceRow[Key] extends Date
     ? string
     : UserPreferenceRow[Key];
 };
@@ -47,11 +52,14 @@ export const DESIGNS_EXPORT_ABOUT =
   "as stored; a blank (null) setting means you never changed it from the app's own default.";
 
 function settingsForExport(preferences: UserPreferenceRow): ExportedSettings {
-  // Copy the row whole and drop only the account id, so a column added later travels too.
+  // Copy the row whole and drop only the account id, so a column added later travels too, except the
+  // brand, which stays on the account (Phase 19).
   const { clerkUserId: _dropped, ...rest } = preferences;
   void _dropped;
+  const brandKeys: ReadonlySet<string> = new Set(BRAND_PREFERENCE_KEYS);
   const copy: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(rest)) {
+    if (brandKeys.has(key)) continue;
     copy[key] = value instanceof Date ? value.toISOString() : value;
   }
   return copy as ExportedSettings;
