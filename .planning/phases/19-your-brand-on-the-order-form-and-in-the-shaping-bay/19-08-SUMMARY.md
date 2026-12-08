@@ -43,7 +43,21 @@ No desktop baseline changed.
 
 ## Task 2 — the founder's three hand steps
 
-Pending: see the checkpoint.
+Answered at the checkpoint card (2026-12-08):
+
+1. **Clerk session-token claim** (`{"metadata": "{{user.public_metadata}}"}` on both the Development and the
+   Production instance) — the founder: **"Done on both"**.
+2. **Production database migration** — the founder chose "Run them in my Terminal panel", so the orchestrator
+   typed the three commands into his Terminal panel (tabs c15, c16, c17), with him present, and read each back:
+   - Before: `user_preferences: … brand_logo missing, … brand_wall_logo_height missing (6 of 18 columns)`;
+     `drizzle migrations recorded: 14`.
+   - `npm run db:migrate:prod` — pulled the production settings, `applying migrations...`, returned clean.
+   - After: `user_preferences: … brand_logo text, brand_logo_width integer, brand_logo_height integer, brand_layout
+     text, brand_name text, brand_phone text, brand_address_1 text, brand_address_2 text, brand_contact text,
+     brand_wall_logo text, brand_wall_logo_width integer, brand_wall_logo_height integer (18 of 18 columns)`;
+     `models: locked boolean (1 of 1 columns)`; `drizzle migrations recorded: 16` (0014 and 0015 applied).
+   The temporary production settings file was removed by each command's own tail.
+3. **The word** — the founder typed **"go"**.
 
 ## Task 3 — the push and the deploy marker
 
