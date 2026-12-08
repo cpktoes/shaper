@@ -128,6 +128,17 @@ describe("brandPreviewNotes: the notes under the preview say what the box had to
     expect(notes[notes.length - 1]).toEqual({ kind: "no-logo", text: NOTES.noLogo });
   });
 
+  it("with only a wall logo stored, the upload note speaks of the order form alone (D-26, UI-SPEC item 28)", () => {
+    const input: BrandBlockInput = { logo: null, layout: "top", lines: SALT_LINE_LINES };
+    const fit = brandPreviewPage(input, LABEL).fit;
+    expect(brandPreviewNotes(fit, false, true)).toEqual([{ kind: "no-logo", text: NOTES.noLogoWallOnly }]);
+    expect(brandPreviewNotes(fit, false, false)).toEqual([{ kind: "no-logo", text: NOTES.noLogo }]);
+    expect(brandPreviewNotes(fit, false)).toEqual([{ kind: "no-logo", text: NOTES.noLogo }]);
+    // A paper logo stored: no upload note, wall logo or not.
+    expect(brandPreviewNotes(brandPreviewPage(wideTop(), LABEL).fit, true, true)).toEqual([]);
+    expect(NOTES.noLogoWallOnly).toBe("Upload a logo to put your brand on the order form.");
+  });
+
   it("every note's words are the copy contract's", () => {
     expect(NOTES.smaller).toBe("Your lines are drawn smaller so the longest fits the box. Shorten it, or try the other layout.");
     expect(NOTES.cut).toBe("A line too long for the box ends in “…”. Shorten it, or try the other layout.");
