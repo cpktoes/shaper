@@ -110,3 +110,46 @@ describe("the brand block stays light (UI-SPEC § 8)", () => {
     expect(source).not.toMatch(/lib\/geometry\/units/);
   });
 });
+
+describe("App Default Settings stays light: the premium section loads on demand (P16, research Pitfall 5)", () => {
+  const SHEET_DRAWING = [
+    /(?:^|\/)your-brand-section$/,
+    /(?:^|\/)brand-preview$/,
+    /(?:^|\/)sheet-page-svg$/,
+    /(?:^|\/)order-form-brand$/,
+    /(?:^|\/)order-form-page-1$/,
+    /(?:^|\/)order-form-page-2$/,
+    /(?:^|\/)order-form-sheets$/,
+  ];
+
+  it("the always-mounted dialog and YOUR BRAND's light part import nothing that draws a sheet", () => {
+    for (const file of ["components/app-settings-dialog.tsx", "components/brand/your-brand.tsx"]) {
+      const imports = importsOf(read(file));
+      expect(imports.length, file).toBeGreaterThan(0);
+      for (const spec of imports) {
+        for (const pattern of SHEET_DRAWING) expect(spec, `${file} imports ${spec}`).not.toMatch(pattern);
+      }
+    }
+  });
+
+  it("YOUR BRAND reaches the premium section only through one next/dynamic import()", () => {
+    const source = stripComments(read("components/brand/your-brand.tsx"));
+    expect(importsOf(source)).toContain("next/dynamic");
+    const inDynamic = source.match(/dynamic\(\s*\(\)\s*=>\s*import\(\s*["']\.\/your-brand-section["']\s*\)/g) ?? [];
+    expect(inDynamic).toHaveLength(1);
+    // The only other mention is the preload, an import() call too: never a static import.
+    expect(source).not.toMatch(/(?:^|\n)\s*import\s[^;]*?from\s+["']\.\/your-brand-section["']/);
+  });
+
+  it("the premium section and the preview import neither page builder nor the whole order form", () => {
+    for (const file of ["components/brand/your-brand-section.tsx", "components/brand/brand-preview.ts"]) {
+      const imports = importsOf(read(file));
+      expect(imports.length, file).toBeGreaterThan(0);
+      for (const spec of imports) {
+        expect(spec, `${file} imports ${spec}`).not.toMatch(
+          /(?:^|\/)order-form-page-1$|(?:^|\/)order-form-page-2$|(?:^|\/)order-form-sheets$/,
+        );
+      }
+    }
+  });
+});

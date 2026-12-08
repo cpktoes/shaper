@@ -2,6 +2,8 @@ import { expect, test } from "@playwright/test";
 import { BANNER_DISMISSAL_KEY } from "../../lib/models/banner-dismissal";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../../lib/models/toolbar-tip";
 import { BRAND_STAND_IN_COOKIE } from "../../lib/brand/brand-stand-in";
+import { YOUR_BRAND_COPY } from "../../components/brand/your-brand-copy";
+import { openAppSettings } from "../helpers/settings";
 
 /**
  * Production-build proof (Phase 19, D-02, T-19-01) that runs against a real `next start`, never the dev server — the same
@@ -10,7 +12,8 @@ import { BRAND_STAND_IN_COOKIE } from "../../lib/brand/brand-stand-in";
  * The premium stand-in (a fixture brand handed to a signed-out visitor, so the browser suite can see a premium shaper's
  * order form) is dead in a production build: `playwright.prod.config.ts` strips the dev-only flag, and `lib/brand-server.ts`
  * reads the literal `process.env.NODE_ENV`, which Next inlines as "production" at build time. So even with the stand-in's
- * cookie set, SUMMARY's page 1 keeps today's wordmark and draws nothing of a brand.
+ * cookie set, SUMMARY's page 1 keeps today's wordmark and draws nothing of a brand, and App Default Settings' YOUR BRAND
+ * shows the locked line a free shaper sees (19-06).
  */
 
 async function dismissPhoneBanners(page: import("@playwright/test").Page) {
@@ -35,5 +38,18 @@ test.describe("the premium stand-in (production build)", () => {
     await expect(first.locator('[data-sheet-part="logo"]')).toHaveCount(1);
     await expect(first.locator('[data-sheet-part="logo-box"]')).toHaveCount(1);
     await expect(first.locator('[data-sheet-part^="brand-"]')).toHaveCount(0);
+  });
+
+  test("the stand-in's cookie changes nothing: App Default Settings' YOUR BRAND stays locked", async ({ page }) => {
+    test.setTimeout(90_000);
+    const baseURL = test.info().project.use.baseURL;
+    if (!baseURL) throw new Error("the Playwright project has no baseURL");
+    await page.context().addCookies([{ name: BRAND_STAND_IN_COOKIE, value: "wide", url: baseURL }]);
+
+    await page.goto("/design/outline");
+    const dialog = await openAppSettings(page);
+    const section = dialog.locator("[data-app-settings-brand]");
+    await expect(section.locator("[data-brand-locked]")).toHaveText(YOUR_BRAND_COPY.locked.notPremium);
+    await expect(section.locator("input, button, svg, img")).toHaveCount(0);
   });
 });
