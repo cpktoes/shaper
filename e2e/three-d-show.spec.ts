@@ -421,7 +421,16 @@ test.describe("Contour Stripes, the theme and the loading picture (plan 11)", ()
     });
     await page.goto("/design/3d");
     await waitForBoard(page);
-    const scene = scripts.filter((url) => url.includes("board-scene"));
+    // Every file the drawing's code arrives in: the scene module's own, the `components/3d` chunk the
+    // bundler folds it into with its helpers (named by a hash once it holds more than one file — since
+    // the Phase 19 code-review fix added `bay-logo-fallback.ts` beside it), and three.js itself. The
+    // screen's own chunk (`three-d-screen`) stays out, or the held-back hydration would hide the line.
+    const carriesTheDrawing = (url: string) =>
+      url.includes("board-scene") ||
+      url.includes("three_build") ||
+      url.includes("three/build") ||
+      (url.includes("components_3d") && !url.includes("three-d-screen"));
+    const scene = scripts.filter(carriesTheDrawing);
     expect(scene.length).toBeGreaterThan(0);
 
     // Hold it back for 2.5 s, and load the screen again.
