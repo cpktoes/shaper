@@ -7,10 +7,16 @@
  * last, retries at 1 s, 4 s and 15 s). When a queue's ladder gives up, `onGiveUp` is told which logo, so the screen shows
  * that row's own save-failed line and leaves the other row's alone.
  *
+ * A save the server declines (`{ saved: false }`: signed out, no longer premium, or the payload refused; code review
+ * WR-01) is terminal for that write: it is told to `onGiveUp` at once, with no retries, because a lapsed session does not
+ * recover by trying again. It is told only while it is still the logo the shaper wants — a refused pick already replaced
+ * by a newer one is dropped, as a thrown failure's ladder drops it.
+ *
  * Pure: no React, no browser API and no database. The provider passes the two Server Actions in as `savePaper` and
  * `saveWall`, and `setTimeout` / `clearTimeout` as the timers.
  */
 import type { BrandLogo, BrandLogoKind } from "@/lib/brand-preference";
+import type { BrandSaveResult } from "@/lib/brand/brand-save-result";
 import { createPreferenceWriteQueue, type PreferenceWriteQueueDeps } from "@/lib/preference-handoff";
 
 /** A logo as a save sends it: the PNG data URL and its size, or `null` to remove it. */
@@ -29,25 +35,35 @@ export interface BrandLogoSaves {
 }
 
 export interface BrandLogoSavesDeps {
-  savePaper(sent: LogoUpload): Promise<void>;
-  saveWall(sent: LogoUpload): Promise<void>;
+  /** Resolves `{ saved: false }` when the server declined the write; throws only when the network failed. */
+  savePaper(sent: LogoUpload): Promise<BrandSaveResult>;
+  saveWall(sent: LogoUpload): Promise<BrandSaveResult>;
   setTimer: PreferenceWriteQueueDeps<LogoUpload>["setTimer"];
   clearTimer: PreferenceWriteQueueDeps<LogoUpload>["clearTimer"];
-  /** Called once when a logo's retries run out, naming which logo could not be saved. */
+  /** Called once when a logo's retries run out, or at once when the server declined it, naming which logo is not saved. */
   onGiveUp(kind: BrandLogoKind): void;
 }
 
 export function createBrandLogoSaves(deps: BrandLogoSavesDeps): BrandLogoSaves {
   const { setTimer, clearTimer, onGiveUp } = deps;
+  // The upload each kind's shaper wants now: a refusal is told only while it is still this one.
+  const wanted: Record<BrandLogoKind, LogoUpload | undefined> = { paper: undefined, wall: undefined };
+  function saving(kind: BrandLogoKind, save: (sent: LogoUpload) => Promise<BrandSaveResult>) {
+    return async (sent: LogoUpload): Promise<void> => {
+      const result = await save(sent);
+      // Terminal: resolving lets the queue settle the write with no retry, and the screen hears of it at once.
+      if (!result.saved && wanted[kind] === sent) onGiveUp(kind);
+    };
+  }
   const queues = {
     paper: createPreferenceWriteQueue<LogoUpload>({
-      save: (sent) => deps.savePaper(sent),
+      save: saving("paper", (sent) => deps.savePaper(sent)),
       setTimer,
       clearTimer,
       onGiveUp: () => onGiveUp("paper"),
     }),
     wall: createPreferenceWriteQueue<LogoUpload>({
-      save: (sent) => deps.saveWall(sent),
+      save: saving("wall", (sent) => deps.saveWall(sent)),
       setTimer,
       clearTimer,
       onGiveUp: () => onGiveUp("wall"),
@@ -55,7 +71,9 @@ export function createBrandLogoSaves(deps: BrandLogoSavesDeps): BrandLogoSaves {
   };
   return {
     request(kind, logo) {
-      queues[kind].request(logoUploadFrom(logo));
+      const upload = logoUploadFrom(logo);
+      wanted[kind] = upload;
+      queues[kind].request(upload);
     },
     dispose() {
       queues.paper.dispose();

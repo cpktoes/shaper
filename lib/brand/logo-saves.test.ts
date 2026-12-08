@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PREFERENCE_WRITE_RETRY_DELAYS_MS } from "@/lib/preference-handoff";
+import { BRAND_SAVED, brandRefused, type BrandSaveResult } from "./brand-save-result";
 import { brandFixtureLogo } from "./__fixtures__/brand-fixture-logos";
 import { createBrandLogoSaves, logoUploadFrom, type LogoUpload } from "./logo-saves";
 
@@ -39,7 +40,7 @@ function createFakeScheduler() {
 }
 
 /** A logo save, as the provider passes one in. */
-type SaveFn = (sent: LogoUpload) => Promise<void>;
+type SaveFn = (sent: LogoUpload) => Promise<BrandSaveResult>;
 
 const PAPER = brandFixtureLogo("wide");
 const WALL = brandFixtureLogo("wallWhite");
@@ -64,7 +65,10 @@ describe("logoUploadFrom — a logo as a save sends it", () => {
 });
 
 describe("createBrandLogoSaves — the paper logo and the wall logo never cross (D-26)", () => {
-  function setup(savePaper = vi.fn<SaveFn>(async () => {}), saveWall = vi.fn<SaveFn>(async () => {})) {
+  function setup(
+    savePaper = vi.fn<SaveFn>(async () => BRAND_SAVED),
+    saveWall = vi.fn<SaveFn>(async () => BRAND_SAVED),
+  ) {
     const scheduler = createFakeScheduler();
     const onGiveUp = vi.fn();
     const saves = createBrandLogoSaves({
@@ -153,8 +157,8 @@ describe("createBrandLogoSaves — the paper logo and the wall logo never cross 
     const resolvers: Array<() => void> = [];
     const saveWall = vi.fn<SaveFn>(
       () =>
-        new Promise<void>((resolve) => {
-          resolvers.push(resolve);
+        new Promise<BrandSaveResult>((resolve) => {
+          resolvers.push(() => resolve(BRAND_SAVED));
         }),
     );
     const { saves, savePaper } = setup(undefined, saveWall);
@@ -171,6 +175,52 @@ describe("createBrandLogoSaves — the paper logo and the wall logo never cross 
     await flushMicrotasks();
     expect(saveWall).toHaveBeenCalledTimes(2);
     expect(savePaper).not.toHaveBeenCalled();
+  });
+
+  it("a refused wall save is terminal: no retry is scheduled, and onGiveUp names the wall at once (WR-01)", async () => {
+    const saveWall = vi.fn<SaveFn>(async () => brandRefused("locked"));
+    const { saves, savePaper, onGiveUp, scheduled } = setup(undefined, saveWall);
+    saves.request("wall", WALL);
+    await flushMicrotasks();
+    expect(saveWall).toHaveBeenCalledTimes(1);
+    expect(scheduled).toHaveLength(0);
+    expect(onGiveUp).toHaveBeenCalledTimes(1);
+    expect(onGiveUp).toHaveBeenCalledWith("wall");
+    expect(savePaper).not.toHaveBeenCalled();
+  });
+
+  it("a refused paper save is terminal too, for every reason, and a refused removal says so as well", async () => {
+    for (const reason of ["signed-out", "locked", "refused"] as const) {
+      const savePaper = vi.fn<SaveFn>(async () => brandRefused(reason));
+      const { saves, saveWall, onGiveUp, scheduled } = setup(savePaper);
+      saves.request("paper", null);
+      await flushMicrotasks();
+      expect(savePaper, reason).toHaveBeenCalledTimes(1);
+      expect(scheduled, reason).toHaveLength(0);
+      expect(onGiveUp, reason).toHaveBeenCalledTimes(1);
+      expect(onGiveUp, reason).toHaveBeenCalledWith("paper");
+      expect(saveWall, reason).not.toHaveBeenCalled();
+    }
+  });
+
+  it("a save that lands says nothing, and a refusal of a pick already replaced by a newer one is not reported", async () => {
+    const answers: Array<(result: BrandSaveResult) => void> = [];
+    const savePaper = vi.fn<SaveFn>(
+      () =>
+        new Promise<BrandSaveResult>((resolve) => {
+          answers.push(resolve);
+        }),
+    );
+    const { saves, onGiveUp } = setup(savePaper);
+    saves.request("paper", PAPER);
+    saves.request("paper", null); // newer, waiting behind the one in flight
+    answers.shift()!(brandRefused("locked"));
+    await flushMicrotasks();
+    expect(onGiveUp).not.toHaveBeenCalled(); // the refused pick is no longer the wanted one
+    expect(savePaper).toHaveBeenCalledTimes(2);
+    answers.shift()!(BRAND_SAVED);
+    await flushMicrotasks();
+    expect(onGiveUp).not.toHaveBeenCalled();
   });
 
   it("dispose clears both queues' timers, and nothing is sent after it", async () => {

@@ -96,6 +96,20 @@ export function brandStandInSaveFails(raw: string | undefined): boolean {
   return raw === "fail";
 }
 
+/**
+ * What a stand-in save does (Phase 19 code review, WR-01): `fail` throws (the network down: the queue retries and gives
+ * up), `refuse` answers `{ saved: false }` at once (the server declining a lapsed session: terminal, no retries), and
+ * anything else lands quietly — nothing written, but answered as saved, so the premium stand-in's own saves behave as a
+ * premium shaper's do.
+ */
+export type BrandStandInSaveMode = "fail" | "refuse" | "land";
+
+export function brandStandInSaveMode(raw: string | undefined): BrandStandInSaveMode {
+  if (raw === "fail") return "fail";
+  if (raw === "refuse") return "refuse";
+  return "land";
+}
+
 /** The choice a cookie names, or `null` (a free visitor) for no cookie or anything that is not exactly a choice's name. */
 export function brandStandInChoice(raw: string | undefined): BrandStandInChoice | null {
   if (raw === undefined) return null;

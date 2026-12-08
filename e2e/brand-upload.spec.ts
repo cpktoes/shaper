@@ -463,3 +463,28 @@ test.describe("a logo that can't be saved says so", () => {
     await expect(status(section)).toHaveText(COPY.status.saveFailed);
   });
 });
+
+test.describe("a logo the server declines says so at once (code review WR-01)", () => {
+  test("a refused save shows the save-failed line within seconds, with no retry ladder, and a new pick clears it", async ({
+    page,
+  }, testInfo) => {
+    await brandStandIn(page, "wide");
+    await page.context().addCookies([
+      { name: BRAND_STAND_IN_SAVE_COOKIE, value: "refuse", url: testInfo.project.use.baseURL! },
+    ]);
+    const section = await openYourBrand(page);
+    const before = await paper(section).getAttribute("src");
+
+    // The pick shows at once; the server declines it, and the line shows long before the ladder's 1 + 4 + 15 seconds
+    // could have run out (a network failure takes about 20 s to say the same).
+    await pickLogo(page, logoPng(1024, 256));
+    await expect.poll(async () => (await paper(section).getAttribute("src")) !== before).toBe(true);
+    await expect(status(section)).toHaveAttribute("data-brand-logo-status", "save-failed", { timeout: 8_000 });
+    await expect(status(section)).toHaveText(COPY.status.saveFailed);
+    await expectInk(status(section), "warning");
+
+    // A new pick clears the line at once.
+    await pickLogo(page, logoPng(800, 200));
+    await expect(status(section)).not.toHaveAttribute("data-brand-logo-status", "save-failed");
+  });
+});

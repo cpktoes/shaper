@@ -10,6 +10,7 @@ import {
   brandStandInChoice,
   brandStandInEnabled,
   brandStandInSaveFails,
+  brandStandInSaveMode,
   KONTOES_LINES,
   SALT_LINE_LINES,
 } from "./brand-stand-in";
@@ -107,6 +108,14 @@ describe("brandStandInSaveFails — the stand-in's save switch", () => {
     expect(brandStandInSaveFails("fail")).toBe(true);
     for (const raw of [undefined, "", "slow", "FAIL", " fail", "fail ", "wide"]) {
       expect(brandStandInSaveFails(raw), String(raw)).toBe(false);
+    }
+  });
+
+  it("brandStandInSaveMode: fail throws, refuse is a declined save, anything else lands quietly", () => {
+    expect(brandStandInSaveMode("fail")).toBe("fail");
+    expect(brandStandInSaveMode("refuse")).toBe("refuse");
+    for (const raw of [undefined, "", "slow", "FAIL", " refuse", "refuse ", "wide"]) {
+      expect(brandStandInSaveMode(raw), String(raw)).toBe("land");
     }
   });
 });

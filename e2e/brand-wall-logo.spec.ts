@@ -401,3 +401,20 @@ test.describe("a wall logo that can't be saved says so", () => {
     await expect(wallStatus(section)).not.toHaveAttribute("data-brand-wall-logo-status", "save-failed");
   });
 });
+
+test.describe("a wall logo the server declines says so at once (code review WR-01)", () => {
+  test("a refused wall save shows the wall's save-failed line within seconds, and the paper line stays empty", async ({
+    page,
+  }, testInfo) => {
+    await brandStandIn(page, "wide-white-wall");
+    await page.context().addCookies([{ name: BRAND_STAND_IN_SAVE_COOKIE, value: "refuse", url: testInfo.project.use.baseURL! }]);
+    const section = await openYourBrand(page);
+    const before = await wallImg(section).getAttribute("src");
+
+    await pickWallLogo(page, logoPng(1024, 512));
+    await expect.poll(async () => (await wallImg(section).getAttribute("src")) !== before).toBe(true);
+    await expect(wallStatus(section)).toHaveAttribute("data-brand-wall-logo-status", "save-failed", { timeout: 8_000 });
+    await expect(wallStatus(section)).toHaveText(COPY.wallStatus.saveFailed);
+    await expect(paperStatus(section)).toHaveAttribute("data-brand-logo-status", "");
+  });
+});
