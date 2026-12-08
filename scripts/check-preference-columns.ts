@@ -12,6 +12,11 @@
  * the shaper has locked a saved board so it can't be changed by accident). And it checks that the
  * `user_blanks` table exists with its six columns, migration 0011 (quick 261016-mkb: the blanks a
  * shaper saves as their own, each a catalogue blank with its rocker as ordered from the maker).
+ * And line 1 also checks the nine brand columns, migration 0014 (Phase 19, D-06: a premium shaper's
+ * own logo, its pixel size, its layout and five lines of name and address for the order form, kept
+ * on their account): `brand_logo` text, `brand_logo_width` integer, `brand_logo_height` integer,
+ * `brand_layout` text, `brand_name` text, `brand_phone` text, `brand_address_1` text,
+ * `brand_address_2` text and `brand_contact` text.
  *
  * By default the retired column is expected ABSENT: from migration 0008 on, "gone" is the normal
  * state everywhere the check runs. Pass `--before-drop` for the one case where PRESENT is expected
@@ -23,7 +28,7 @@
  * when it applied nothing, so that line proves nothing on its own. This script asks the database.
  *
  * It writes nothing. It prints exactly four lines:
- *   user_preferences: planer_max_depth_mm double precision, deck_skin_mm double precision, tip_style text, hidden_blank_makers text, rack_order text, starred_blanks text (6 of 6 columns); extra_center_thickness_mm absent (expected absent)
+ *   user_preferences: planer_max_depth_mm double precision, deck_skin_mm double precision, tip_style text, hidden_blank_makers text, rack_order text, starred_blanks text, brand_logo text, brand_logo_width integer, brand_logo_height integer, brand_layout text, brand_name text, brand_phone text, brand_address_1 text, brand_address_2 text, brand_contact text (15 of 15 columns); extra_center_thickness_mm absent (expected absent)
  *   models: locked boolean (1 of 1 columns)
  *   user_blanks: id uuid, clerk_user_id text, copy jsonb, rocker jsonb, created_at timestamp with time zone, updated_at timestamp with time zone (6 of 6 columns)
  *   drizzle migrations recorded: <n>
@@ -32,7 +37,7 @@
  * `absent (expected present)`. Line 2 reads `models: locked missing (0 of 1 columns)` when the column
  * is not there. Line 3 reads `missing` in place of any `user_blanks` column it did not find, and
  * `user_blanks missing (0 of 6 columns)` when the table is not there at all. Exits 1 when fewer than
- * 6 of the 6 columns match their types, when `locked` is not a boolean, when fewer than 6 of the 6
+ * 15 of the 15 columns match their types, when `locked` is not a boolean, when fewer than 6 of the 6
  * `user_blanks` columns match theirs, or when the retired column's actual state differs from the
  * expected one. Only column names, their types
  * and a count are ever printed — never the connection string, never row data. When the check itself
@@ -97,6 +102,12 @@
  *     npm run db:migrate:prod
  *     bash -c 'trap "rm -f .env.production.pull" EXIT INT TERM; npx vercel env pull --yes --environment=production .env.production.pull && CHECK_ENV_FILE=.env.production.pull npx --no-install tsx scripts/check-preference-columns.ts'
  *
+ *   production — Phase 19 go-live (plan 19-08), the founder only, from the main checkout. Adding the
+ *   nine brand columns (migration 0014) is ADDITIVE, so it runs BEFORE the push (CLAUDE.md Database):
+ *   check first (expected the nine `brand_…` columns `missing (6 of 15 columns)`, exit 1), then
+ *   migrate, then check again (expected `(15 of 15 columns)`, exit 0, one more migration recorded).
+ *   The same three commands as the go-lives above.
+ *
  * Which env file is read is controlled by `CHECK_ENV_FILE` (default `.env.local`, resolved from the
  * current directory), mirroring `SEED_ENV_FILE` in scripts/seed-blanks.ts: when the file exists, any
  * DATABASE_URL / DATABASE_URL_UNPOOLED already in the shell is dropped first, because
@@ -109,7 +120,7 @@ import path from "node:path";
 
 /**
  * The Phase 12 columns, then quick task 260926-wmf's, then Phase 15's, then quick task 261016-usz's,
- * and the type each must have.
+ * then Phase 19's, and the type each must have.
  */
 const NEW_COLUMNS = [
   { name: "planer_max_depth_mm", type: "double precision" },
@@ -120,6 +131,16 @@ const NEW_COLUMNS = [
   { name: "rack_order", type: "text" },
   // Quick task 261016-usz, migration 0011: the blanks a shaper starred in ROCKER's PICK A BLANK popup.
   { name: "starred_blanks", type: "text" },
+  // Phase 19 D-06, migration 0014: a premium shaper's own brand for the order form.
+  { name: "brand_logo", type: "text" },
+  { name: "brand_logo_width", type: "integer" },
+  { name: "brand_logo_height", type: "integer" },
+  { name: "brand_layout", type: "text" },
+  { name: "brand_name", type: "text" },
+  { name: "brand_phone", type: "text" },
+  { name: "brand_address_1", type: "text" },
+  { name: "brand_address_2", type: "text" },
+  { name: "brand_contact", type: "text" },
 ] as const;
 
 /**
@@ -175,7 +196,9 @@ async function main(): Promise<void> {
     select column_name, data_type
     from information_schema.columns
     where table_name = 'user_preferences'
-      and column_name in ('planer_max_depth_mm', 'deck_skin_mm', 'tip_style', 'hidden_blank_makers', 'rack_order', 'starred_blanks', 'extra_center_thickness_mm')
+      and column_name in ('planer_max_depth_mm', 'deck_skin_mm', 'tip_style', 'hidden_blank_makers', 'rack_order', 'starred_blanks',
+        'brand_logo', 'brand_logo_width', 'brand_logo_height', 'brand_layout', 'brand_name', 'brand_phone',
+        'brand_address_1', 'brand_address_2', 'brand_contact', 'extra_center_thickness_mm')
   `);
   const found = new Map<string, string>();
   for (const row of columnResult.rows as Array<{ column_name: string; data_type: string }>) {

@@ -1,5 +1,8 @@
 import { getTableColumns } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { BRAND_PREFERENCE_KEYS } from "@/lib/brand-preference";
+import { brandFixtureLogo } from "@/lib/brand/__fixtures__/brand-fixture-logos";
+import { SALT_LINE_LINES } from "@/lib/brand/brand-stand-in";
 import { userPreferences, type ModelRow, type UserPreferenceRow } from "@/lib/db/schema";
 import {
   buildDesignsExport,
@@ -39,6 +42,9 @@ const newerRow: ModelRow = {
   locked: null,
 };
 
+// Phase 19: a stored brand on the row, every column filled, so a test can prove none of it reaches the file.
+const BRAND_LOGO = brandFixtureLogo("square");
+
 const preferencesRow: UserPreferenceRow = {
   clerkUserId: FAKE_ID,
   units: "metric",
@@ -54,6 +60,15 @@ const preferencesRow: UserPreferenceRow = {
   rackOrder: '["22222222-2222-4222-8222-222222222222","11111111-1111-4111-8111-111111111111"]',
   // Quick 261016-usz: the shaper's starred blanks, made-up [maker, name] pairs.
   starredBlanks: '[["Maker A","One"],["Maker B","Two"]]',
+  brandLogo: BRAND_LOGO.src,
+  brandLogoWidth: BRAND_LOGO.width,
+  brandLogoHeight: BRAND_LOGO.height,
+  brandLayout: "left",
+  brandName: SALT_LINE_LINES.name,
+  brandPhone: SALT_LINE_LINES.phone,
+  brandAddress1: SALT_LINE_LINES.address1,
+  brandAddress2: SALT_LINE_LINES.address2,
+  brandContact: SALT_LINE_LINES.contact,
   createdAt: new Date("2026-09-01T10:05:00.000Z"),
   updatedAt: new Date("2026-10-03T07:00:00.000Z"),
 };
@@ -83,8 +98,9 @@ describe("buildDesignsExport (D-02)", () => {
 
   it("carries every settings column except the account id, values exactly as stored", () => {
     const result = buildDesignsExport([olderRow], preferencesRow, NOW);
+    const brandKeys: ReadonlySet<string> = new Set(BRAND_PREFERENCE_KEYS);
     const expectedKeys = Object.keys(getTableColumns(userPreferences))
-      .filter((key) => key !== "clerkUserId")
+      .filter((key) => key !== "clerkUserId" && !brandKeys.has(key))
       .sort();
 
     expect(result.settings).not.toBeNull();
@@ -99,6 +115,29 @@ describe("buildDesignsExport (D-02)", () => {
     expect(result.settings!.units).toBe("metric");
     expect(result.settings!.createdAt).toBe("2026-09-01T10:05:00.000Z");
     expect(result.settings!.updatedAt).toBe("2026-10-03T07:00:00.000Z");
+  });
+
+  it("never puts the shaper's brand in the file: no key starting brand at any depth, no data: address (Phase 19)", () => {
+    const result = buildDesignsExport([newerRow, olderRow], preferencesRow, NOW);
+    const keys: string[] = [];
+    const walk = (value: unknown): void => {
+      if (Array.isArray(value)) {
+        value.forEach(walk);
+      } else if (value !== null && typeof value === "object") {
+        for (const [key, inner] of Object.entries(value)) {
+          keys.push(key);
+          walk(inner);
+        }
+      }
+    };
+    walk(result);
+    expect(keys.length).toBeGreaterThan(0);
+    expect(keys.filter((key) => key.toLowerCase().startsWith("brand"))).toEqual([]);
+    const text = JSON.stringify(result);
+    expect(text).not.toContain("data:");
+    expect(text).not.toContain(SALT_LINE_LINES.name);
+    // Every brand column was filled on the row, so this is not passing on empty columns.
+    for (const key of BRAND_PREFERENCE_KEYS) expect(preferencesRow[key]).not.toBeNull();
   });
 
   it("never puts the account id anywhere in the file", () => {

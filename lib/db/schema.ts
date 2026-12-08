@@ -121,6 +121,27 @@ export const userPreferences = pgTable("user_preferences", {
   // account. Read through lib/starred-blanks-preference.ts's allow-list, so a drifted value keeps only
   // well-formed pairs and malformed text reads as no stars.
   starredBlanks: text("starred_blanks"),
+  // Phase 19 (D-06): the premium shaper's own brand, kept on the account and read only for a premium
+  // account (lib/brand-preference.ts's allow-list, so only a real PNG ever comes back out). Every column
+  // is nullable and nothing is filled in for existing rows.
+  // The shaper's logo as a PNG data URL of at most 500,000 characters; null = no logo uploaded.
+  brandLogo: text("brand_logo"),
+  // The logo's width in pixels, written together with brand_logo.
+  brandLogoWidth: integer("brand_logo_width"),
+  // The logo's height in pixels, written together with brand_logo.
+  brandLogoHeight: integer("brand_logo_height"),
+  // Where the logo sits on page 1's logo box: `top` or `left`; null = not chosen yet.
+  brandLayout: text("brand_layout"),
+  // The company or shaper name, trimmed; null = not typed.
+  brandName: text("brand_name"),
+  // The phone line, trimmed; null = not typed.
+  brandPhone: text("brand_phone"),
+  // The first address line, trimmed; null = not typed.
+  brandAddress1: text("brand_address_1"),
+  // The second address line, trimmed; null = not typed.
+  brandAddress2: text("brand_address_2"),
+  // The email or website line, trimmed; null = not typed.
+  brandContact: text("brand_contact"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
