@@ -157,4 +157,23 @@ describe("App Default Settings stays light: the premium section loads on demand 
       }
     }
   });
+
+  it("no shipped source file imports a __fixtures__ module as a value: the stand-in loads its logos from disk lazily (IN-02)", () => {
+    // `lib/brand-server.ts` reads the fixture PNGs with node:fs, so a static import would put them in every page's server
+    // bundle and in production's import graph. A type-only import is erased and is fine; `import()` on the stand-in path
+    // alone is the way in.
+    const offenders: string[] = [];
+    for (const file of sourceFiles("app", "components", "lib")) {
+      const stripped = stripComments(read(file));
+      const valueImports = [
+        ...stripped.matchAll(/(?:^|\n)\s*(?:import|export)\s+(?!type\b)[^;]*?from\s+["']([^"']+)["']/g),
+        ...stripped.matchAll(/(?:^|\n)\s*import\s+["']([^"']+)["']/g),
+      ].map((m) => m[1]);
+      for (const spec of valueImports) if (spec.includes("__fixtures__")) offenders.push(`${file} imports ${spec}`);
+    }
+    expect(offenders).toEqual([]);
+    expect(stripComments(read("lib/brand-server.ts"))).toMatch(
+      /await\s+import\(\s*["']\.\/brand\/__fixtures__\/brand-fixture-logos["']\s*\)/,
+    );
+  });
 });
