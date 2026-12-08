@@ -61,7 +61,18 @@ Answered at the checkpoint card (2026-12-08):
 
 ## Task 3 — the push and the deploy marker
 
-Pending.
+2026-12-08, after the 18-of-18 line and the founder's "go":
+
+- `git fetch origin main` — `origin/main` 9e5b2a5b still an ancestor of the branch; 98 commits to publish.
+- `git push origin premium-branding:main` — `9e5b2a5b..927851ea  premium-branding -> main`; `premium-branding`
+  pushed as its own remote branch too.
+- **Live `origin/main`: `927851ea72f311c6182976063431f98cb823f8fc`** (`git log origin/main -1 --format=%H`).
+- Deploy marker: `curl -s https://www.shaperassistant.com/privacy | grep -c "Your brand."` read 0 at 14:37:09 and
+  **2 at 14:38:28** — Vercel built and switched in about 80 seconds.
+- Live pages answer 200: `/`, `/design/outline`, `/design/3d`, `/design/summary`, `/privacy`; the old
+  `shaper-coral.vercel.app` address still redirects (307) to `www.shaperassistant.com`.
+
+The go-live records written after this (this file's Tasks 3 and 4, the tracking) follow on `main` as docs commits.
 
 ## Task 4 — the founder's live checks
 
