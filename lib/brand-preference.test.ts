@@ -3,6 +3,10 @@ import { brandFixtureLogo } from "./brand/__fixtures__/brand-fixture-logos";
 import { pngBytes } from "./brand/__fixtures__/png-bytes";
 import {
   activeBrandOf,
+  applyBrandEdit,
+  brandUpdateSet,
+  parseBrandLogoUpload,
+  parseBrandPatch,
   BRAND_LINE_COLUMN,
   BRAND_LINE_KEYS,
   BRAND_LINE_MAX,
@@ -327,5 +331,180 @@ describe("readBrandOrUnreadable — a failed read is unreadable, never an empty 
     expect(await brandHandoffFor(false, () => readBrandOrUnreadable(neverRead))).toEqual({ kind: "locked" });
     expect(neverRead).not.toHaveBeenCalled();
     logged.mockRestore();
+  });
+});
+
+describe("parseBrandPatch — a line or layout save is whole or nothing, one field at a time (T-19-24, WR-02)", () => {
+  it("names only the columns the patch carries, each line trimmed", () => {
+    expect(parseBrandPatch({ phone: "  (805) 555-0123 " })).toEqual({ brandPhone: "(805) 555-0123" });
+    expect(Object.keys(parseBrandPatch({ phone: "  (805) 555-0123 " }) ?? {})).toEqual(["brandPhone"]);
+    expect(parseBrandPatch({ layout: "left" })).toEqual({ brandLayout: "left" });
+    expect(parseBrandPatch({ layout: "top", name: "Salt Line Surfboards", contact: "www.saltline.com" })).toEqual({
+      brandLayout: "top",
+      brandName: "Salt Line Surfboards",
+      brandContact: "www.saltline.com",
+    });
+  });
+
+  it("keeps every one of the five lines in its own column", () => {
+    for (const key of BRAND_LINE_KEYS) {
+      expect(parseBrandPatch({ [key]: "x" })).toEqual({ [BRAND_LINE_COLUMN[key]]: "x" });
+    }
+  });
+
+  it("writes a line cleared to nothing (or only spaces) as an empty column", () => {
+    expect(parseBrandPatch({ name: "   " })).toEqual({ brandName: null });
+    expect(parseBrandPatch({ address2: "" })).toEqual({ brandAddress2: null });
+  });
+
+  it("keeps a line of exactly its cap, after trimming", () => {
+    expect(parseBrandPatch({ name: ` ${"n".repeat(60)} ` })).toEqual({ brandName: "n".repeat(60) });
+    expect(parseBrandPatch({ phone: "p".repeat(30) })).toEqual({ brandPhone: "p".repeat(30) });
+    expect(parseBrandPatch({ contact: "c".repeat(80) })).toEqual({ brandContact: "c".repeat(80) });
+  });
+
+  it("refuses the whole write for a line over its cap after trimming", () => {
+    expect(BRAND_LINE_MAX).toEqual({ name: 60, phone: 30, address1: 60, address2: 60, contact: 80 });
+    expect(parseBrandPatch({ name: "n".repeat(61) })).toBeNull();
+    expect(parseBrandPatch({ phone: "p".repeat(31) })).toBeNull();
+    expect(parseBrandPatch({ contact: "c".repeat(81) })).toBeNull();
+    expect(parseBrandPatch({ phone: "(805) 555-0123", name: "n".repeat(61) })).toBeNull();
+  });
+
+  it("refuses anything that is not a plain object, and an empty one", () => {
+    for (const bad of [null, undefined, "name", 42, true, [], [{ name: "x" }], {}]) {
+      expect(parseBrandPatch(bad), JSON.stringify(bad)).toBeNull();
+    }
+  });
+
+  it("refuses the whole write for a key it does not know — the logo, an owner, a column name", () => {
+    expect(parseBrandPatch({ logo: "data:image/png;base64,AAAA" })).toBeNull();
+    expect(parseBrandPatch({ clerkUserId: "user_123" })).toBeNull();
+    expect(parseBrandPatch({ brandName: "Salt Line" })).toBeNull();
+    expect(parseBrandPatch({ name: "Salt Line", brandLogo: "x" })).toBeNull();
+  });
+
+  it("refuses a layout that is not top or left, and a line that is not text", () => {
+    for (const bad of ["wide", "TOP", "", null, 1, undefined]) {
+      expect(parseBrandPatch({ layout: bad }), String(bad)).toBeNull();
+    }
+    for (const bad of [null, 42, undefined, ["x"], { text: "x" }, true]) {
+      expect(parseBrandPatch({ name: bad }), String(bad)).toBeNull();
+      expect(parseBrandPatch({ phone: "(805) 555-0123", address1: bad }), String(bad)).toBeNull();
+    }
+  });
+});
+
+describe("parseBrandLogoUpload — the logo, its width and its height are one write, and only a real PNG (D-06, T-19-23)", () => {
+  it("clears all three columns for a removal", () => {
+    expect(parseBrandLogoUpload(null)).toEqual({ brandLogo: null, brandLogoWidth: null, brandLogoHeight: null });
+  });
+
+  it("keeps a real PNG with the size its header says, in all three columns", () => {
+    for (const key of ["wide", "square", "tall", "veryWide"] as const) {
+      const logo = brandFixtureLogo(key);
+      expect(parseBrandLogoUpload({ dataUrl: logo.src, width: logo.width, height: logo.height })).toEqual({
+        brandLogo: logo.src,
+        brandLogoWidth: logo.width,
+        brandLogoHeight: logo.height,
+      });
+    }
+  });
+
+  it("refuses a claimed size that disagrees with the PNG", () => {
+    const wide = brandFixtureLogo("wide");
+    expect(parseBrandLogoUpload({ dataUrl: wide.src, width: 1023, height: 256 })).toBeNull();
+    expect(parseBrandLogoUpload({ dataUrl: wide.src, width: 256, height: 1024 })).toBeNull();
+  });
+
+  it("refuses a JPEG, an SVG, or a PNG over 1024 pixels a side", () => {
+    const body = brandFixtureLogo("wide").src.slice(BRAND_LOGO_PREFIX.length);
+    expect(parseBrandLogoUpload({ dataUrl: `data:image/jpeg;base64,${body}`, width: 1024, height: 256 })).toBeNull();
+    expect(
+      parseBrandLogoUpload({ dataUrl: `data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>`, width: 1024, height: 256 }),
+    ).toBeNull();
+    expect(parseBrandLogoUpload({ dataUrl: pngDataUrl(1025, 10), width: 1025, height: 10 })).toBeNull();
+  });
+
+  it("refuses extra keys, a missing size, and anything that is not an object or null", () => {
+    const wide = brandFixtureLogo("wide");
+    expect(parseBrandLogoUpload({ dataUrl: wide.src, width: 1024, height: 256, clerkUserId: "user_123" })).toBeNull();
+    expect(parseBrandLogoUpload({ dataUrl: wide.src, height: 256 })).toBeNull();
+    expect(parseBrandLogoUpload({ dataUrl: wide.src, width: 1024 })).toBeNull();
+    expect(parseBrandLogoUpload({ src: wide.src, width: 1024, height: 256 })).toBeNull();
+    for (const bad of [undefined, wide.src, 42, [], [wide.src, 1024, 256], {}]) {
+      expect(parseBrandLogoUpload(bad), typeof bad).toBeNull();
+    }
+  });
+});
+
+describe("brandUpdateSet — an update names only the columns it was given, plus updatedAt", () => {
+  const now = new Date("2026-12-07T12:00:00Z");
+
+  it("sets one line and the time, nothing else", () => {
+    expect(brandUpdateSet({ brandPhone: "(805) 555-0123" }, now)).toEqual({ brandPhone: "(805) 555-0123", updatedAt: now });
+  });
+
+  it("sets the logo's three columns together", () => {
+    expect(brandUpdateSet({ brandLogo: null, brandLogoWidth: null, brandLogoHeight: null }, now)).toEqual({
+      brandLogo: null,
+      brandLogoWidth: null,
+      brandLogoHeight: null,
+      updatedAt: now,
+    });
+  });
+
+  it("keeps a column cleared to null, and drops a key that is not a brand column", () => {
+    const set = brandUpdateSet({ brandName: null, brandLayout: "left", clerkUserId: "user_123" } as never, now);
+    expect(set).toEqual({ brandName: null, brandLayout: "left", updatedAt: now });
+    expect(Object.keys(set).sort()).toEqual(["brandLayout", "brandName", "updatedAt"]);
+  });
+});
+
+describe("applyBrandEdit — a change applies to one field and leaves the rest alone (D-16)", () => {
+  const logo = brandFixtureLogo("square");
+  const stored: StoredBrand = {
+    logo,
+    layout: "top",
+    lines: { ...EMPTY_BRAND_LINES, name: "Salt Line Surfboards", phone: "(805) 555-0123" },
+  };
+
+  it("sets one line and nothing else, the logo the very same object", () => {
+    const next = applyBrandEdit(stored, { kind: "line", key: "phone", value: "(831) 555-0199" });
+    expect(next.lines).toEqual({ ...stored.lines, phone: "(831) 555-0199" });
+    expect(next.logo).toBe(stored.logo);
+    expect(next.layout).toBe("top");
+    expect(stored.lines.phone).toBe("(805) 555-0123");
+  });
+
+  it("keeps a line as typed, spaces and all, while it is being typed", () => {
+    expect(applyBrandEdit(stored, { kind: "line", key: "name", value: "Salt Line " }).lines.name).toBe("Salt Line ");
+    expect(applyBrandEdit(stored, { kind: "line", key: "name", value: "" }).lines.name).toBe("");
+  });
+
+  it("never holds a line longer than its cap", () => {
+    expect(applyBrandEdit(stored, { kind: "line", key: "name", value: "n".repeat(70) }).lines.name).toBe("n".repeat(60));
+  });
+
+  it("sets the layout and nothing else", () => {
+    const next = applyBrandEdit(stored, { kind: "layout", layout: "left" });
+    expect(next).toEqual({ ...stored, layout: "left" });
+    expect(next.logo).toBe(stored.logo);
+    expect(next.lines).toBe(stored.lines);
+  });
+
+  it("sets or removes the logo and nothing else", () => {
+    const wide = brandFixtureLogo("wide");
+    const replaced = applyBrandEdit(stored, { kind: "logo", logo: wide });
+    expect(replaced).toEqual({ ...stored, logo: wide });
+    expect(replaced.lines).toBe(stored.lines);
+    const removed = applyBrandEdit(stored, { kind: "logo", logo: null });
+    expect(removed).toEqual({ ...stored, logo: null });
+  });
+
+  it("starts from the empty brand without changing it", () => {
+    const next = applyBrandEdit(EMPTY_STORED_BRAND, { kind: "line", key: "contact", value: "orders@saltline.com" });
+    expect(next.lines.contact).toBe("orders@saltline.com");
+    expect(EMPTY_STORED_BRAND.lines.contact).toBe("");
   });
 });
