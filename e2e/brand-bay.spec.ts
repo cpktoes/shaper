@@ -241,3 +241,32 @@ test.describe("a premium shaper's logo on the bay's walls", () => {
     expect(await countIn(host, SIDE_WALL, isTeal)).toBeLessThan(20);
   });
 });
+
+test.describe("a stored picture that will not decode never leaves bare walls (code review IN-06)", () => {
+  test("the bay falls back to the founder's logos, says so, and still reports its logos ready", async ({ page }) => {
+    // The stand-in's logo is a data URL; the scene's texture loader sets it as an <img> src. Handing the loader a data
+    // URL that is no picture at all (only for the long ones, the logos') makes that one fail to decode, as a stored picture
+    // with a good header and a bad body would.
+    await page.addInitScript(() => {
+      const proto = HTMLImageElement.prototype;
+      const descriptor = Object.getOwnPropertyDescriptor(proto, "src");
+      if (!descriptor || !descriptor.set) return;
+      Object.defineProperty(proto, "src", {
+        ...descriptor,
+        set(value: string) {
+          const broken = typeof value === "string" && value.startsWith("data:image/png;base64,") && value.length > 1000;
+          descriptor.set!.call(this, broken ? "data:image/png;base64,AAAA" : value);
+        },
+      });
+    });
+    await brandStandIn(page, "square");
+    await page.goto("/design/3d");
+    const host = await waitForBoard(page);
+    await expect(host).toHaveAttribute("data-bay-logos", "ready", { timeout: FIRST_FRAME_MS });
+    await expect(host).toHaveAttribute("data-bay-logo-source", "founder");
+    await expect(host).not.toHaveAttribute("data-bay-brand-logo");
+    // The founder's white logo hangs up high, and none of the shaper's teal.
+    await expect.poll(() => countIn(host, UP_HIGH, isWhite)).toBeGreaterThan(100);
+    expect(await countIn(host, UP_HIGH, isTeal)).toBeLessThan(20);
+  });
+});

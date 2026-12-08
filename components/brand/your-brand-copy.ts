@@ -12,6 +12,8 @@
  * (D-27, `fieldsNote`), from 19-UI-SPEC.md § "Added at 19-07's look (2026-12-08, plan 19-09)";
  * `your-brand-copy.test.ts` holds each to the contract character for character. The Wall row's four refusals are the
  * paper row's own lines (`status`), word for word.
+ *
+ * The code review (2026-12-08) adds the lines' save-failed line (`linesStatus`, UI-SPEC item 34).
  */
 import type { BrandLayout, BrandLineKey } from "@/lib/brand-preference";
 
@@ -91,6 +93,14 @@ export const YOUR_BRAND_COPY = Object.freeze({
     address2: Object.freeze({ label: "Address Line 2", placeholder: "City, state and ZIP code" }),
     contact: Object.freeze({ label: "Email or Website", placeholder: "Email address or website" }),
   }) satisfies Record<BrandLineKey, FieldCopy>,
+  /**
+   * The five lines' own status line, under the fields and above the note below, in warning ink, shown only once a save of
+   * the lines or the layout could not be kept (a refused save at once, or the retries run out; code review WR-02,
+   * UI-SPEC item 34).
+   */
+  linesStatus: Object.freeze({
+    saveFailed: "Your lines couldn't be saved. Check your connection and try again.",
+  }),
   /** The muted note under the five fields, above Layout, for every premium shaper (D-27, UI-SPEC item 29). */
   fieldsNote:
     "All five lines are optional. Lines that fit the box print at full size; with Logo on Top, fewer lines leave more room for the logo.",

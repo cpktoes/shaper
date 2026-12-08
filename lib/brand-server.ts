@@ -23,7 +23,6 @@
 
 import { auth } from "@clerk/nextjs/server";
 import { cookies } from "next/headers";
-import { brandFixtureLogo } from "./brand/__fixtures__/brand-fixture-logos";
 import { BRAND_STAND_IN_CHOICES, BRAND_STAND_IN_COOKIE, brandStandInChoice, brandStandInEnabled } from "./brand/brand-stand-in";
 import { brandHandoffFor, readBrandOrUnreadable, type BrandHandoff } from "./brand-preference";
 import { readBrandPreference } from "./db/queries";
@@ -35,6 +34,10 @@ async function standInHandoff(): Promise<BrandHandoff> {
   if (choice === null) return { kind: "locked" };
   const picked = BRAND_STAND_IN_CHOICES[choice];
   if (picked === "unreadable") return { kind: "unreadable" };
+  // The fixture logos are read from disk (node:fs), so they are imported here, on the stand-in's path alone — never at
+  // the top of the file, which would put the fixtures module in every page's server bundle and in production's import
+  // graph (code review IN-02). Only a signed-out caller outside a production build with the flag on ever reaches this.
+  const { brandFixtureLogo } = await import("./brand/__fixtures__/brand-fixture-logos");
   return {
     kind: "premium",
     brand: {

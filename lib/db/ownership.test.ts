@@ -269,6 +269,18 @@ describe("every brand write re-checks premium on the server (Phase 19, D-05)", (
     }
   });
 
+  it("each brand action answers { saved } and never resolves with nothing: a declined save must not look like a landed one (WR-01)", () => {
+    const sourceWithComments = readFileSync(BRAND_ACTIONS_PATH, "utf8");
+    for (const fn of exportedAsyncFunctions(brandSource)) {
+      expect(sourceWithComments, `${fn.name} must be typed Promise<BrandSaveResult>`).toMatch(
+        new RegExp(`export\\s+async\\s+function\\s+${fn.name}\\s*\\([^)]*\\)\\s*:\\s*Promise<BrandSaveResult>`),
+      );
+      expect(fn.body, `${fn.name} has a bare return: a declined save would look saved`).not.toMatch(/\breturn\s*;/);
+      expect(fn.body, `${fn.name} never answers saved: true`).toMatch(/\bBRAND_SAVED\b|saved:\s*true/);
+      expect(fn.body, `${fn.name} never answers a refusal`).toMatch(/\bbrandRefused\s*\(|saved:\s*false/);
+    }
+  });
+
   it("no brand action refreshes a page or a cache", () => {
     expect(brandSource).not.toMatch(/\brevalidate(Path|Tag)\b|\brefresh\s*\(/);
   });

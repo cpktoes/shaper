@@ -18,7 +18,7 @@ import { type ChangeEvent, type ReactNode, useCallback, useEffect, useRef, useSt
 import { Button } from "@/components/ui/button";
 import type { BrandLogo, BrandLogoKind } from "@/lib/brand-preference";
 import { LOGO_ACCEPT } from "@/lib/brand/logo-size";
-import { prepareLogo, type LogoProblem } from "./logo-picture";
+import { prepareLogo, type LogoProblem, type PreparedLogo } from "./logo-picture";
 
 /** What a row's status line is saying (UI-SPEC § "The logo's status line" and its wall table). */
 export type LogoStatus = "reading" | LogoProblem | "small" | "save-failed";
@@ -111,7 +111,9 @@ export function BrandLogoRow({
     const id = ++pickRef.current;
     // The old logo (or the No logo box) stays on screen until the new picture is ready (UI E03, E07, E08).
     setStatus("reading");
-    const prepared = await prepareLogo(file);
+    // `prepareLogo` guards the throwers it knows of; anything else it did not foresee must still end in the contract's
+    // "couldn't be opened" line, never leave "Getting your logo ready…" on screen for good (code review IN-01).
+    const prepared = await prepareLogo(file).catch((): PreparedLogo => ({ ok: false, problem: "cannot-open" }));
     if (id !== pickRef.current) return;
     if (!prepared.ok) {
       setStatus(prepared.problem);

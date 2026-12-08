@@ -29,6 +29,9 @@
  * wall logo on the wall colour, else the paper logo there as 19-06 drew it, else `No logo`, and its hint line says what
  * reads best on the walls. One question at a time: opening one row's closes the other's. Under the five lines, one muted
  * note says they are optional and what fewer lines do (D-27).
+ *
+ * Code review WR-02 (UI-SPEC item 34): one more polite status line sits under the five fields, above that note, and says
+ * `Your lines couldn't be saved…` in warning ink once a save of the lines or the layout is declined or runs out of retries.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -108,6 +111,7 @@ export function YourBrandSection({
     setBrandWallLogo,
     wallLogoSaveFailed,
     clearWallLogoSaveFailed,
+    linesSaveFailed,
   } = useBrand();
   // The section is mounted only for a premium handoff, where the provider always holds a brand.
   const stored = storedOrNull ?? EMPTY_STORED_BRAND;
@@ -325,6 +329,16 @@ export function YourBrandSection({
             </label>
           );
         })}
+        {/* Code review WR-02: always in the page so a screen reader hears it; empty (and gives back its gap) until a save of
+            the lines or the layout is declined or runs out of retries; the next change clears it. Warning ink, as the logo's. */}
+        <p
+          role="status"
+          aria-live="polite"
+          data-brand-lines-status={linesSaveFailed ? "save-failed" : ""}
+          className="text-xs text-surf-warning-ink empty:-mt-3"
+        >
+          {linesSaveFailed ? COPY.linesStatus.saveFailed : null}
+        </p>
         {/* D-27: the five lines are optional, and what fewer lines do; under Email or Website, above Layout. */}
         <p className="text-xs text-surf-ink-muted" data-brand-lines-note>
           {COPY.fieldsNote}

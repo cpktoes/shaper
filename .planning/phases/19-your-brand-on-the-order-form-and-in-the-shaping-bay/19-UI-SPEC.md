@@ -957,6 +957,31 @@ logo's status line"):
 | Stored, but the picture's long side was under 512 pixels | `This logo is small, so it may look a little soft on the walls. A picture at least 1024 pixels across looks sharper.` | muted |
 | The account write failed after the retry ladder (also for a removal) | `Your wall logo couldn't be saved. Check your connection and try again.` | warning |
 
+### Added at the code review (2026-12-08)
+
+The phase's code review (19-REVIEW.md, WR-01 and WR-02) found that a typed line could fail to save, or be refused by the
+server, with nothing said, as a logo's save-failed line already says. This block adds the lines' own line and the rule
+that a refused save is not retried. Text only; the strings are character for character, straight apostrophe, American
+spelling.
+
+34. **The lines' save-failed line (WR-02).** `Your lines couldn't be saved. Check your connection and try again.` — one
+    status line under the five fields (under `Email or Website`), above the D-27 note, `role="status" aria-live="polite"`,
+    12 px in warning ink (`text-xs text-surf-warning-ink`, the logo's save-failed ink), test hook
+    `data-brand-lines-status` (`save-failed` while shown, empty otherwise). Always in the page and empty when there is
+    nothing to say, so a screen reader hears it appear; an empty line adds no height. It shows when a save of the lines or
+    the layout could not be kept — after the retry ladder runs out on a network failure, **or at once when the server
+    refuses the save** (the shaper's plan lapsed, the sign-in ended, or the payload was refused: a refused save shows the
+    save-failed line at once, with no retries, because trying again will not change the answer) — and clears the next time
+    any line or the layout changes. The unsent lines are kept and are sent with the next change. The same rule holds for
+    the two logo rows: a refused logo save shows that row's save-failed line (`Your logo couldn't be saved…` /
+    `Your wall logo couldn't be saved…`) at once. The locked and unreadable sections never show it.
+
+**Copywriting Contract row added by this block** (the section, premium):
+
+| Place | Copy |
+|-------|------|
+| The lines' save-failed line (under the five fields, above the D-27 note; warning ink) | `Your lines couldn't be saved. Check your connection and try again.` |
+
 ---
 
 ## UI Considerations

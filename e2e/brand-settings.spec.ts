@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { SALT_LINE_LINES } from "../lib/brand/brand-stand-in";
+import { BRAND_STAND_IN_SAVE_COOKIE, SALT_LINE_LINES } from "../lib/brand/brand-stand-in";
 import { BRAND_LINE_KEYS } from "../lib/brand-preference";
 import { YOUR_BRAND_COPY } from "../components/brand/your-brand-copy";
 import { brandStandIn } from "./helpers/brand";
@@ -344,6 +344,79 @@ test.describe("YOUR BRAND in App Default Settings", () => {
     });
   }
 
+  /* -- code review WR-02: the lines' own save-failed line (UI-SPEC item 34) ---------------------- */
+
+  test("the lines' status line is in the page and empty until a save fails, under the fields and above the note", async ({
+    page,
+  }) => {
+    await brandStandIn(page, "wide");
+    const section = await openYourBrand(page);
+    await premiumLoaded(section);
+    const line = section.locator("[data-brand-lines-status]");
+    await expect(line).toHaveCount(1);
+    await expect(line).toHaveAttribute("role", "status");
+    await expect(line).toHaveAttribute("aria-live", "polite");
+    await expect(line).toHaveAttribute("data-brand-lines-status", "");
+    await expect(line).toHaveText("");
+    const order = await section.evaluate((root) => {
+      const status = root.querySelector("[data-brand-lines-status]")!;
+      const contact = root.querySelector('[data-brand-field="contact"]')!;
+      const noteEl = root.querySelector("[data-brand-lines-note]")!;
+      const follows = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+      return { afterContact: follows(contact, status), beforeNote: follows(status, noteEl) };
+    });
+    expect(order).toEqual({ afterContact: true, beforeNote: true });
+  });
+
+  test("a line the server declines shows the lines' save-failed line at once, in warning ink, and the next change clears it", async ({
+    page,
+  }, testInfo) => {
+    await brandStandIn(page, "wide");
+    await page.context().addCookies([
+      { name: BRAND_STAND_IN_SAVE_COOKIE, value: "refuse", url: testInfo.project.use.baseURL! },
+    ]);
+    const section = await openYourBrand(page);
+    await premiumLoaded(section);
+    const line = section.locator("[data-brand-lines-status]");
+    const name = field(section, "name");
+
+    // The edit shows on the sheet at once; the declined save says so long before the retry ladder (20 s) could.
+    await name.fill("Kai Surfboards");
+    await name.press("Enter");
+    await expect(preview(section).locator('[data-sheet-part="brand-name"]')).toHaveText("Kai Surfboards");
+    await expect(line).toHaveAttribute("data-brand-lines-status", "save-failed", { timeout: 8_000 });
+    await expect(line).toHaveText(COPY.linesStatus.saveFailed);
+    await expect(line).toHaveClass(/text-surf-warning-ink/);
+
+    // A declined layout tile says it too.
+    await tile(section, "left").click();
+    await expect(line).toHaveText(COPY.linesStatus.saveFailed, { timeout: 8_000 });
+
+    // Once saves are accepted again, the next change that lands clears the line.
+    await page.context().clearCookies({ name: BRAND_STAND_IN_SAVE_COOKIE });
+    await field(section, "phone").fill("555 0100");
+    await field(section, "phone").press("Enter");
+    await expect(line).toHaveAttribute("data-brand-lines-status", "", { timeout: 8_000 });
+    await expect(line).toHaveText("");
+  });
+
+  test("a line that can't be sent for good shows the same line once the retries run out", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "one computer waits out the retries");
+    test.setTimeout(150_000);
+    await brandStandIn(page, "wide");
+    await page.context().addCookies([
+      { name: BRAND_STAND_IN_SAVE_COOKIE, value: "fail", url: testInfo.project.use.baseURL! },
+    ]);
+    const section = await openYourBrand(page);
+    await premiumLoaded(section);
+    const line = section.locator("[data-brand-lines-status]");
+
+    await field(section, "contact").fill("kai@example.com");
+    await field(section, "contact").press("Enter");
+    await expect(line).toHaveAttribute("data-brand-lines-status", "save-failed", { timeout: 40_000 });
+    await expect(line).toHaveText(COPY.linesStatus.saveFailed);
+  });
+
   for (const [name, choice] of [
     ["a free visitor", null],
     ["a premium shaper whose brand couldn't be read", "unreadable"],
@@ -352,6 +425,7 @@ test.describe("YOUR BRAND in App Default Settings", () => {
       if (choice) await brandStandIn(page, choice);
       const section = await openYourBrand(page);
       await expect(section.locator("[data-brand-locked]")).toHaveCount(1);
+      await expect(section.locator("[data-brand-lines-status]")).toHaveCount(0);
       await expect(section.locator("[data-brand-lines-note]")).toHaveCount(0);
       await expect(section.locator("[data-brand-logo-row]")).toHaveCount(0);
       await expect(section.locator("[data-brand-wall-note]")).toHaveCount(0);
