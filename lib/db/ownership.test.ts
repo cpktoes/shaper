@@ -21,6 +21,8 @@ const RACK_ORDER_ACTIONS_PATH = join(REPO_ROOT, "app/actions/rack-order.ts");
 // Quick 261016-usz (2026-10-16): the shaper's starred blanks, saved on their account.
 const STARRED_BLANKS_ACTIONS_PATH = join(REPO_ROOT, "app/actions/starred-blanks.ts");
 const ACCOUNT_ACTIONS_PATH = join(REPO_ROOT, "app/actions/account.ts");
+// Phase 19 (2026-12-07): the premium shaper's brand, saved on their account.
+const BRAND_ACTIONS_PATH = join(REPO_ROOT, "app/actions/brand.ts");
 const USER_BLANKS_ACTIONS_PATH = join(REPO_ROOT, "app/actions/user-blanks.ts");
 const BLANKS_READ_PATH = join(REPO_ROOT, "lib/db/blanks.ts");
 const SCHEMA_PATH = join(REPO_ROOT, "lib/db/schema.ts");
@@ -75,12 +77,13 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
   const blankMakersActionsSource = stripComments(readFileSync(BLANK_MAKERS_ACTIONS_PATH, "utf8"));
   const rackOrderActionsSource = stripComments(readFileSync(RACK_ORDER_ACTIONS_PATH, "utf8"));
   const starredBlanksActionsSource = stripComments(readFileSync(STARRED_BLANKS_ACTIONS_PATH, "utf8"));
+  const brandActionsSource = stripComments(readFileSync(BRAND_ACTIONS_PATH, "utf8"));
   // Quick 261006-g4u (2026-10-06, D-07): the Your data page's Export and Delete actions.
   const accountActionsSource = stripComments(readFileSync(ACCOUNT_ACTIONS_PATH, "utf8"));
   // Quick 261016-mkb (2026-10-16, D-09): a shaper's saved blanks — read, save, update, remove.
   const userBlanksActionsSource = stripComments(readFileSync(USER_BLANKS_ACTIONS_PATH, "utf8"));
 
-  it("every exported async function in app/design/actions.ts, app/actions/units.ts, app/actions/print-instructions.ts, app/actions/fit-defaults.ts, app/actions/blank-makers.ts, app/actions/rack-order.ts and app/actions/starred-blanks.ts awaits auth() before any database call", () => {
+  it("every exported async function in app/design/actions.ts, app/actions/units.ts, app/actions/print-instructions.ts, app/actions/fit-defaults.ts, app/actions/blank-makers.ts, app/actions/rack-order.ts, app/actions/starred-blanks.ts and app/actions/brand.ts awaits auth() before any database call", () => {
     const fns = [
       ...exportedAsyncFunctions(actionsSource),
       ...exportedAsyncFunctions(unitsActionsSource),
@@ -89,6 +92,7 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
       ...exportedAsyncFunctions(blankMakersActionsSource),
       ...exportedAsyncFunctions(rackOrderActionsSource),
       ...exportedAsyncFunctions(starredBlanksActionsSource),
+      ...exportedAsyncFunctions(brandActionsSource),
       ...exportedAsyncFunctions(accountActionsSource),
       ...exportedAsyncFunctions(userBlanksActionsSource),
     ];
@@ -106,7 +110,7 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
     }
   });
 
-  it("no exported function signature (including app/actions/starred-blanks.ts's) accepts a caller-supplied owner parameter", () => {
+  it("no exported function signature (including app/actions/starred-blanks.ts's and app/actions/brand.ts's) accepts a caller-supplied owner parameter", () => {
     const signatures = [
       ...exportedFunctionSignatures(actionsSource),
       ...exportedFunctionSignatures(queriesSource),
@@ -116,6 +120,7 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
       ...exportedFunctionSignatures(blankMakersActionsSource),
       ...exportedFunctionSignatures(rackOrderActionsSource),
       ...exportedFunctionSignatures(starredBlanksActionsSource),
+      ...exportedFunctionSignatures(brandActionsSource),
       ...exportedFunctionSignatures(accountActionsSource),
       ...exportedFunctionSignatures(userBlanksActionsSource),
     ];
@@ -169,6 +174,13 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
     expect(fns).toEqual(["saveStarredBlanksPreference"]);
   });
 
+  it("app/actions/brand.ts exports exactly the expected actions and no others", () => {
+    // Mirrors the assertion above for app/actions/starred-blanks.ts (Phase 19, D-05, D-06): the logo with its size, and
+    // the layout and lines.
+    const fns = exportedAsyncFunctions(brandActionsSource).map((fn) => fn.name).sort();
+    expect(fns).toEqual(["saveBrandLogo", "saveBrandPreference"]);
+  });
+
   it("app/actions/account.ts exports exactly the expected actions and no others", () => {
     // Mirrors the assertion above for app/actions/rack-order.ts (quick 261006-g4u, D-07): the Your
     // data page's Export my designs and Delete my account — and, since quick 261103-k8o, Import my
@@ -193,7 +205,7 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
     }
   });
 
-  it("every Drizzle statement touching an owned table constrains on the owning-user column", () => {
+  it("every Drizzle statement touching an owned table (app/actions/brand.ts's included) constrains on the owning-user column", () => {
     for (const [label, source] of [
       ["app/design/actions.ts", actionsSource],
       ["lib/db/queries.ts", queriesSource],
@@ -203,6 +215,7 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
       ["app/actions/blank-makers.ts", blankMakersActionsSource],
       ["app/actions/rack-order.ts", rackOrderActionsSource],
       ["app/actions/starred-blanks.ts", starredBlanksActionsSource],
+      ["app/actions/brand.ts", brandActionsSource],
       ["app/actions/account.ts", accountActionsSource],
       ["app/actions/user-blanks.ts", userBlanksActionsSource],
     ] as const) {
@@ -232,6 +245,31 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
         }
       });
     }
+  });
+});
+
+/**
+ * The brand actions (Phase 19, D-05, T-19-21): premium is decided on the server on every write. Each action asks
+ * `brandWriteAllowed` right after `await auth()` and before any database call, and neither refreshes a page — the
+ * provider already shows the change, and a refresh would only send the logo back down (research Pitfall 8).
+ */
+describe("every brand write re-checks premium on the server (Phase 19, D-05)", () => {
+  const brandSource = stripComments(readFileSync(BRAND_ACTIONS_PATH, "utf8"));
+
+  it("each brand action asks brandWriteAllowed after await auth() and before any database call", () => {
+    const fns = exportedAsyncFunctions(brandSource);
+    expect(fns.map((fn) => fn.name).sort()).toEqual(["saveBrandLogo", "saveBrandPreference"]);
+    for (const fn of fns) {
+      const authIndex = fn.body.indexOf("await auth()");
+      const gateIndex = fn.body.search(/\bbrandWriteAllowed\s*\(/);
+      const dbCallIndex = fn.body.search(/\bdb\.(select|insert|update|delete)\s*\(/);
+      expect(gateIndex, `${fn.name} in ${BRAND_ACTIONS_PATH} never asks brandWriteAllowed`).toBeGreaterThan(authIndex);
+      expect(dbCallIndex, `${fn.name} in ${BRAND_ACTIONS_PATH} writes nothing`).toBeGreaterThan(gateIndex);
+    }
+  });
+
+  it("no brand action refreshes a page or a cache", () => {
+    expect(brandSource).not.toMatch(/\brevalidate(Path|Tag)\b|\brefresh\s*\(/);
   });
 });
 
