@@ -141,8 +141,13 @@ describe("App Default Settings stays light: the premium section loads on demand 
     expect(source).not.toMatch(/(?:^|\n)\s*import\s[^;]*?from\s+["']\.\/your-brand-section["']/);
   });
 
-  it("the premium section and the preview import neither page builder nor the whole order form", () => {
-    for (const file of ["components/brand/your-brand-section.tsx", "components/brand/brand-preview.ts"]) {
+  it("the premium section, its logo rows and the preview import neither page builder nor the whole order form", () => {
+    // Plan 19-09: the Paper and Wall rows (components/brand/brand-logo-row.tsx) are held to the same rule.
+    for (const file of [
+      "components/brand/your-brand-section.tsx",
+      "components/brand/brand-logo-row.tsx",
+      "components/brand/brand-preview.ts",
+    ]) {
       const imports = importsOf(read(file));
       expect(imports.length, file).toBeGreaterThan(0);
       for (const spec of imports) {

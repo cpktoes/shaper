@@ -143,3 +143,14 @@ export async function pickLogo(page: Page, files: string | FilePayload | FilePay
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), button.click()]);
   await chooser.setFiles(files);
 }
+
+/**
+ * Picks files through YOUR BRAND's Wall row (plan 19-09, D-26): Upload Wall Logo… (or Replace Wall Logo…), exactly as
+ * `pickLogo` does for the paper logo. Each pattern is anchored, so neither helper ever taps the other row's button.
+ */
+export async function pickWallLogo(page: Page, files: string | FilePayload | FilePayload[]): Promise<void> {
+  const dialog = page.getByRole("dialog", { name: "App Default Settings" });
+  const button = dialog.getByRole("button", { name: /^(?:Upload|Replace) Wall Logo…$/ });
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), button.click()]);
+  await chooser.setFiles(files);
+}
