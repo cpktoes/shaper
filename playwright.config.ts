@@ -78,6 +78,12 @@ export default defineConfig({
       // process.env.NODE_ENV). playwright.prod.config.ts strips this whole env block, so it never
       // reaches a production server either.
       SHAPER_RACK_STAND_IN: "1",
+      // Phase 19: the premium stand-in — this suite runs signed out, so no page is ever premium; with this on, the
+      // shaper-brand-stand-in cookie (e2e/helpers/brand.ts) picks the fixture brand a signed-out visitor is handed, through
+      // the real server handoff (lib/brand-server.ts). Test-only, never set in Vercel or in any env file, honoured only
+      // outside a production build (lib/brand-server.ts reads the literal process.env.NODE_ENV).
+      // playwright.prod.config.ts strips this whole env block, so it never reaches a production server either.
+      SHAPER_BRAND_STAND_IN: "1",
     },
   },
   use: {
