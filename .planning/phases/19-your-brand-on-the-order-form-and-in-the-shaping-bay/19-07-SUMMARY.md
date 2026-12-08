@@ -144,10 +144,16 @@ before commit. As in 19-06, the window was made taller than the device's own so 
 
 `19-07-pictures-source.tar.gz` holds the picture script. It ran once from `e2e/` and was then removed.
 
-## Founder's look: Pending
+## Founder's look: Approved as built (2026-12-08)
 
-Waiting on the founder's answer to the checkpoint. The optional round trip on his own account (Clerk's Development
-instance, item 4) is his to do after the merge, and is not recorded yet.
+The founder saw the eight pictures (before and after an upload on a computer and an iPhone, a picture refused for too
+much detail with the old logo kept, the small-logo note, the remove question with Keep Logo first on both, and the
+save-failed line) and answered **"Approved as built"**, with two requests he ruled are separate work, both folded into a
+new plan 19-09 before go-live: a second, optional **wall logo** (a white one, for the bay's dark walls) uploaded beside
+the paper logo, and a **note under the five fields** that the lines are optional, worded to what the fit rule actually
+does (lines that fit print at full size; in Logo on Top fewer lines leave more room for the logo) — he chose the note
+over changing the rule. The optional round trip on his own account (Clerk's Development instance, item 4) is his to do
+and is not recorded here. Merged to `premium-branding` as 021cc495.
 
 ## Tasks and commits
 

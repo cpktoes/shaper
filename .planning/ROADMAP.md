@@ -206,7 +206,7 @@ Opened 2026-12-07 on branch `premium-branding` at the founder's word: "Let's sta
 **Goal:** A premium shaper's order form and shaping bay carry their own brand. They upload a logo and type a company or shaper name (optional), a phone number and an address once, on their account; the printed order form shows the logo with those lines under it when the logo is wide, or the logo at the left of the box with the lines to its right when it is tall or square; and the logo hangs on all four walls of the 3D shaping bay. A free shaper sees exactly today's sheet and room.
 **Requirements**: R1–R5 (`19-SPEC.md`, the founder's words of 2026-12-07, locked in the discussion; the to-do of 2026-09-06 folded in; decisions D-01–D-25 in `19-CONTEXT.md`; the approved `19-UI-SPEC.md`)
 **Depends on:** Phase 18
-**Plans:** 6/8 plans executed (planned 2026-12-07, six waves)
+**Plans:** 7/9 plans executed (planned 2026-12-07, six waves; a seventh added 2026-12-08 at the founder's ask)
 
 Plans:
 **Wave 1**
@@ -229,11 +229,15 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
-- [ ] 19-07-PLAN.md — Upload, Replace and Remove Logo: a PNG, JPG or SVG is resized in the browser to a bounded PNG or refused with a plain reason; Esc on the remove question keeps the settings open; the order form and the bay follow at once
+- [x] 19-07-PLAN.md — Upload, Replace and Remove Logo: a PNG, JPG or SVG is resized in the browser to a bounded PNG or refused with a plain reason; Esc on the remove question keeps the settings open; the order form and the bay follow at once
 
 **Wave 6** *(blocked on Wave 5 completion)*
 
-- [ ] 19-08-PLAN.md — go live: the gate first; then the founder's three hand steps as checkpoints (Clerk on both instances, the production migration read back as 15 of 15 columns, and his word); then the push, the deploy marker ("Your brand." on /privacy) and his checks on the live site, his iPhone and his printer
+- [ ] 19-09-PLAN.md — a second, optional wall logo (the founder's ask at 19-07's look, D-26): its own Upload, Replace and Remove Wall Logo row under the Paper row, the same picture rules; the bay's walls hang it when stored, else the paper logo; the order form always prints the paper logo; three more nullable columns (migration 0015, development only); and the note under the five lines that they are optional (D-27)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+
+- [ ] 19-08-PLAN.md — go live: the gate first; then the founder's three hand steps as checkpoints (Clerk on both instances, the production migrations (0014 and 0015) read back as 18 of 18 columns, and his word); then the push, the deploy marker ("Your brand." on /privacy) and his checks on the live site, his iPhone and his printer
 
 Cross-cutting constraints: the premium mark is Clerk public metadata `{"plan":"pro"}` carried in the session token (D-20), read by one pure check on the server for every write; nothing prints or hangs until a logo is stored (D-23); every production step — Clerk, `npm run db:migrate:prod`, the push — is the founder's own hand at a blocking checkpoint, never an executor's action; the stand-in that lets tests play a premium shaper is dead in a production build; nothing on `premium-branding` pushes without the founder's word.
 
@@ -273,5 +277,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 16. 3D Board and CNC Export | 18/18 | Complete    | 2026-11-06 |
 | 17. BOTTOM — Bottom Contours | 23/23 | Complete    | 2026-11-11 |
 | 18. A GUIDE on Every Page | 10/10 | Complete    | 2026-11-10 |
-| 19. Your Brand on the Order Form and in the Shaping Bay | 6/8 | In Progress|  |
+| 19. Your Brand on the Order Form and in the Shaping Bay | 7/9 | In Progress|  |
 | 20. Pro Files — One Long Sheet and 3D CAD Files | 0/0 | Not started | — |
