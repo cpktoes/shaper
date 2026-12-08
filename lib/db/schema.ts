@@ -142,6 +142,13 @@ export const userPreferences = pgTable("user_preferences", {
   brandAddress2: text("brand_address_2"),
   // The email or website line, trimmed; null = not typed.
   brandContact: text("brand_contact"),
+  // Phase 19 (D-26), migration 0015: the shaper's optional second logo, for the 3D bay's walls only, as a PNG data URL
+  // of at most 500,000 characters; null = none (the walls hang the paper logo). Written together with its size.
+  brandWallLogo: text("brand_wall_logo"),
+  // The wall logo's width in pixels, written together with brand_wall_logo.
+  brandWallLogoWidth: integer("brand_wall_logo_width"),
+  // The wall logo's height in pixels, written together with brand_wall_logo.
+  brandWallLogoHeight: integer("brand_wall_logo_height"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });

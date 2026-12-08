@@ -85,14 +85,15 @@ export type BrandPreviewNote = { kind: "smaller" | "cut" | "missing" | "no-logo"
 /**
  * The notes under the preview, only those that apply, in this order (UI-SPEC § 7, § 8; D-25, D-23): the lines were drawn
  * smaller to fit; a line was cut with `…` at the 5 pt floor; characters the sheet can't print were left off (named, each
- * once, in the order typed); there is no logo yet.
+ * once, in the order typed); there is no logo yet — worded for the order form alone when a wall logo is already on the
+ * bay's walls (`hasWallLogo`, D-26, UI-SPEC item 28).
  */
-export function brandPreviewNotes(fit: BrandBlockFit, hasLogo: boolean): BrandPreviewNote[] {
+export function brandPreviewNotes(fit: BrandBlockFit, hasLogo: boolean, hasWallLogo = false): BrandPreviewNote[] {
   const words = YOUR_BRAND_COPY.preview.notes;
   const notes: BrandPreviewNote[] = [];
   if (fit.factor < 1) notes.push({ kind: "smaller", text: words.smaller });
   if (fit.cut) notes.push({ kind: "cut", text: words.cut });
   if (fit.missing.length > 0) notes.push({ kind: "missing", text: `${words.missingPrefix}${fit.missing.join(" ")}` });
-  if (!hasLogo) notes.push({ kind: "no-logo", text: words.noLogo });
+  if (!hasLogo) notes.push({ kind: "no-logo", text: hasWallLogo ? words.noLogoWallOnly : words.noLogo });
   return notes;
 }

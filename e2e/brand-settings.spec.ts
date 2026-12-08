@@ -145,13 +145,17 @@ test.describe("YOUR BRAND in App Default Settings", () => {
     const section = await openYourBrand(page);
     await premiumLoaded(section);
 
-    const swatches = section.locator('[data-brand-logo-box="stored"] img');
-    await expect(swatches).toHaveCount(2);
-    for (const src of await swatches.evaluateAll((els) => els.map((el) => el.getAttribute("src") ?? ""))) {
-      expect(src.startsWith("data:image/png;base64,")).toBe(true);
-    }
-    await expect(swatches.nth(0)).toHaveAttribute("alt", SALT_LINE_LINES.name);
-    await expect(swatches.nth(1)).toHaveAttribute("aria-hidden", "true");
+    // Plan 19-09: the Paper row's box holds the paper logo; the Wall row's, with no wall logo stored, shows the same
+    // picture on the wall colour, hidden from a screen reader.
+    const paperSwatch = section.locator('[data-brand-logo-box="stored"] img');
+    await expect(paperSwatch).toHaveCount(1);
+    const paperSrc = (await paperSwatch.getAttribute("src")) ?? "";
+    expect(paperSrc.startsWith("data:image/png;base64,")).toBe(true);
+    await expect(paperSwatch).toHaveAttribute("alt", SALT_LINE_LINES.name);
+    const wallSwatch = section.locator('[data-brand-wall-logo-box="paper"] img');
+    await expect(wallSwatch).toHaveCount(1);
+    await expect(wallSwatch).toHaveAttribute("src", paperSrc);
+    await expect(wallSwatch).toHaveAttribute("aria-hidden", "true");
     await expect(section.getByText(COPY.logo.paper, { exact: true })).toBeVisible();
     await expect(section.getByText(COPY.logo.wall, { exact: true })).toBeVisible();
 
@@ -306,4 +310,51 @@ test.describe("YOUR BRAND in App Default Settings", () => {
     const heights = await controls.evaluateAll((els) => els.map((el) => (el as HTMLElement).offsetHeight));
     for (const height of heights) expect(height).toBeGreaterThanOrEqual(44);
   });
+
+  /* -- plan 19-09: the note under the five lines (D-27) --------------------------------------- */
+
+  for (const choice of ["wide", "lines-only", "wall-only"] as const) {
+    test(`the note under the five lines reads as D-27 wrote it, under Email or Website and above Layout (${choice})`, async ({
+      page,
+    }) => {
+      await brandStandIn(page, choice);
+      const section = await openYourBrand(page);
+      await premiumLoaded(section);
+      const linesNote = section.locator("[data-brand-lines-note]");
+      await expect(linesNote).toHaveCount(1);
+      await expect(linesNote).toHaveText(COPY.fieldsNote);
+      await expect(linesNote).toHaveClass(/text-surf-ink-muted/);
+      const order = await section.evaluate((root) => {
+        const noteEl = root.querySelector("[data-brand-lines-note]")!;
+        const contact = root.querySelector('[data-brand-field="contact"]')!;
+        const layoutLabel = [...root.querySelectorAll("div")].find(
+          (el) => el.textContent === "Layout" && el.children.length === 0,
+        )!;
+        const follows = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+        return {
+          afterContact: follows(contact, noteEl),
+          beforeLayout: follows(noteEl, layoutLabel),
+          noteTop: noteEl.getBoundingClientRect().top,
+          contactBottom: contact.getBoundingClientRect().bottom,
+        };
+      });
+      expect(order.afterContact).toBe(true);
+      expect(order.beforeLayout).toBe(true);
+      expect(order.noteTop).toBeGreaterThanOrEqual(order.contactBottom - 0.5);
+    });
+  }
+
+  for (const [name, choice] of [
+    ["a free visitor", null],
+    ["a premium shaper whose brand couldn't be read", "unreadable"],
+  ] as const) {
+    test(`${name} never sees the note under the lines or the Wall row`, async ({ page }) => {
+      if (choice) await brandStandIn(page, choice);
+      const section = await openYourBrand(page);
+      await expect(section.locator("[data-brand-locked]")).toHaveCount(1);
+      await expect(section.locator("[data-brand-lines-note]")).toHaveCount(0);
+      await expect(section.locator("[data-brand-logo-row]")).toHaveCount(0);
+      await expect(section.locator("[data-brand-wall-note]")).toHaveCount(0);
+    });
+  }
 });

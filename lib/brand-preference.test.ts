@@ -4,9 +4,11 @@ import { pngBytes } from "./brand/__fixtures__/png-bytes";
 import {
   activeBrandOf,
   applyBrandEdit,
+  bayLogoOf,
   brandUpdateSet,
   parseBrandLogoUpload,
   parseBrandPatch,
+  parseBrandWallLogoUpload,
   BRAND_LINE_COLUMN,
   BRAND_LINE_KEYS,
   BRAND_LINE_MAX,
@@ -63,28 +65,74 @@ describe("activeBrandOf — the brand prints only when premium and a logo is sto
   });
 
   it("is nothing for a premium shaper with no logo yet", () => {
-    expect(activeBrandOf({ kind: "premium", brand: { logo: null, layout: "top", lines: LINES } })).toBeNull();
+    expect(activeBrandOf({ kind: "premium", brand: { logo: null, wallLogo: null, layout: "top", lines: LINES } })).toBeNull();
   });
 
   it("is the brand with its chosen layout, or the pre-selected one when not chosen", () => {
-    expect(activeBrandOf({ kind: "premium", brand: { logo: LOGO, layout: "left", lines: LINES } })).toEqual({
+    expect(activeBrandOf({ kind: "premium", brand: { logo: LOGO, wallLogo: null, layout: "left", lines: LINES } })).toEqual({
       logo: LOGO,
       layout: "left",
       lines: LINES,
     });
-    expect(activeBrandOf({ kind: "premium", brand: { logo: LOGO, layout: null, lines: LINES } })).toEqual({
+    expect(activeBrandOf({ kind: "premium", brand: { logo: LOGO, wallLogo: null, layout: null, lines: LINES } })).toEqual({
       logo: LOGO,
       layout: "top",
       lines: LINES,
     });
     const square = { ...LOGO, width: 100, height: 100 };
-    expect(activeBrandOf({ kind: "premium", brand: { logo: square, layout: null, lines: LINES } })?.layout).toBe("left");
+    expect(activeBrandOf({ kind: "premium", brand: { logo: square, wallLogo: null, layout: null, lines: LINES } })?.layout).toBe("left");
+  });
+});
+
+describe("bayLogoOf — the walls hang the wall logo, else the paper logo, else the founder's (D-26, D-23)", () => {
+  const WALL = { src: "data:image/png;base64,BBBB", width: 1024, height: 512 };
+  const brand = (logo: typeof LOGO | null, wallLogo: typeof WALL | null): StoredBrand => ({
+    logo,
+    wallLogo,
+    layout: null,
+    lines: LINES,
+  });
+
+  it("is nothing for a locked or unreadable handoff, whatever was stored (R5)", () => {
+    expect(bayLogoOf({ kind: "locked" })).toBeNull();
+    expect(bayLogoOf({ kind: "unreadable" })).toBeNull();
+  });
+
+  it("is nothing for a premium shaper with neither logo, so the founder's logos stay (D-23)", () => {
+    expect(bayLogoOf({ kind: "premium", brand: brand(null, null) })).toBeNull();
+  });
+
+  it("is the paper logo when only a paper logo is stored — the very one the order form prints", () => {
+    const handoff = { kind: "premium", brand: brand(LOGO, null) } as const;
+    const bay = bayLogoOf(handoff);
+    expect(bay).toEqual({ logo: LOGO, kind: "paper" });
+    expect(bay?.logo).toBe(activeBrandOf(handoff)?.logo);
+  });
+
+  it("is the wall logo when only a wall logo is stored, while the order form prints nothing of a brand", () => {
+    const handoff = { kind: "premium", brand: brand(null, WALL) } as const;
+    expect(bayLogoOf(handoff)).toEqual({ logo: WALL, kind: "wall" });
+    expect(bayLogoOf(handoff)?.logo).toBe(WALL);
+    expect(activeBrandOf(handoff)).toBeNull();
+  });
+
+  it("is the wall logo when both are stored, while the order form still prints the paper logo", () => {
+    const handoff = { kind: "premium", brand: brand(LOGO, WALL) } as const;
+    expect(bayLogoOf(handoff)).toEqual({ logo: WALL, kind: "wall" });
+    expect(activeBrandOf(handoff)?.logo).toBe(LOGO);
+  });
+
+  it("carries no wall logo in the empty brand, and a paper-logo edit leaves the wall logo alone", () => {
+    expect(EMPTY_STORED_BRAND.wallLogo).toBeNull();
+    expect(brandFromRow(undefined).wallLogo).toBeNull();
+    const both = brand(LOGO, WALL);
+    expect(applyBrandEdit(both, { kind: "logo", logo: null }).wallLogo).toBe(WALL);
   });
 });
 
 describe("brandHandoffFor — the server's handoff (D-05)", () => {
   it("hands a free account only `locked`, and never reads its brand", async () => {
-    const read = vi.fn(async (): Promise<StoredBrand> => ({ logo: LOGO, layout: null, lines: LINES }));
+    const read = vi.fn(async (): Promise<StoredBrand> => ({ logo: LOGO, wallLogo: null, layout: null, lines: LINES }));
     const handoff = await brandHandoffFor(false, read);
     expect(Object.keys(handoff)).toEqual(["kind"]);
     expect(handoff).toEqual({ kind: "locked" });
@@ -96,7 +144,7 @@ describe("brandHandoffFor — the server's handoff (D-05)", () => {
   });
 
   it("hands a premium account its stored brand", async () => {
-    const brand: StoredBrand = { logo: LOGO, layout: null, lines: LINES };
+    const brand: StoredBrand = { logo: LOGO, wallLogo: null, layout: null, lines: LINES };
     await expect(brandHandoffFor(true, async () => brand)).resolves.toEqual({ kind: "premium", brand });
   });
 });
@@ -118,10 +166,13 @@ const ROW_OF_NULLS: BrandRow = {
   brandAddress1: null,
   brandAddress2: null,
   brandContact: null,
+  brandWallLogo: null,
+  brandWallLogoWidth: null,
+  brandWallLogoHeight: null,
 };
 
-describe("the brand's nine columns", () => {
-  it("are the nine schema keys, and every line has its own column", () => {
+describe("the brand's twelve columns", () => {
+  it("are the twelve schema keys, the three wall-logo keys last, and every line has its own column", () => {
     expect(BRAND_PREFERENCE_KEYS).toEqual([
       "brandLogo",
       "brandLogoWidth",
@@ -132,7 +183,11 @@ describe("the brand's nine columns", () => {
       "brandAddress1",
       "brandAddress2",
       "brandContact",
+      "brandWallLogo",
+      "brandWallLogoWidth",
+      "brandWallLogoHeight",
     ]);
+    expect(BRAND_PREFERENCE_KEYS).toHaveLength(12);
     expect(Object.keys(BRAND_LINE_COLUMN)).toEqual([...BRAND_LINE_KEYS]);
     for (const column of Object.values(BRAND_LINE_COLUMN)) expect(BRAND_PREFERENCE_KEYS).toContain(column);
   });
@@ -219,7 +274,7 @@ describe("parseStoredLogo — only a real PNG of the stored size is ever let thr
 
 describe("brandFromRow — the account's columns read through the allow-list (R1)", () => {
   it("reads no row, and a row of nine nulls, as the empty brand", () => {
-    const empty: StoredBrand = { logo: null, layout: null, lines: { ...EMPTY_BRAND_LINES } };
+    const empty: StoredBrand = { logo: null, wallLogo: null, layout: null, lines: { ...EMPTY_BRAND_LINES } };
     expect(EMPTY_STORED_BRAND).toEqual(empty);
     expect(brandFromRow(undefined)).toEqual(EMPTY_STORED_BRAND);
     expect(brandFromRow(ROW_OF_NULLS)).toEqual(EMPTY_STORED_BRAND);
@@ -237,9 +292,13 @@ describe("brandFromRow — the account's columns read through the allow-list (R1
       brandAddress1: "120 Harbor Way, Unit 4",
       brandAddress2: "Santa Cruz, CA 95060",
       brandContact: "www.saltlinesurfboards.com",
+      brandWallLogo: null,
+      brandWallLogoWidth: null,
+      brandWallLogoHeight: null,
     };
     expect(brandFromRow(row)).toEqual({
       logo,
+      wallLogo: null,
       layout: "left",
       lines: {
         name: "Salt Line Surfboards",
@@ -465,6 +524,7 @@ describe("applyBrandEdit — a change applies to one field and leaves the rest a
   const logo = brandFixtureLogo("square");
   const stored: StoredBrand = {
     logo,
+    wallLogo: null,
     layout: "top",
     lines: { ...EMPTY_BRAND_LINES, name: "Salt Line Surfboards", phone: "(805) 555-0123" },
   };
@@ -506,5 +566,129 @@ describe("applyBrandEdit — a change applies to one field and leaves the rest a
     const next = applyBrandEdit(EMPTY_STORED_BRAND, { kind: "line", key: "contact", value: "orders@saltline.com" });
     expect(next.lines.contact).toBe("orders@saltline.com");
     expect(EMPTY_STORED_BRAND.lines.contact).toBe("");
+  });
+});
+
+// ─── Plan 19-09: the wall logo kept on the account and read back (D-26, D-06, T-19-42) ──────────────────────────────────
+
+describe("the wall logo read back from the account (D-26, T-19-42)", () => {
+  const wall = brandFixtureLogo("wallWhite");
+
+  it("reads a valid wall logo with its size", () => {
+    const brand = brandFromRow({
+      ...ROW_OF_NULLS,
+      brandWallLogo: wall.src,
+      brandWallLogoWidth: wall.width,
+      brandWallLogoHeight: wall.height,
+    });
+    expect(brand.wallLogo).toEqual(wall);
+    expect(brand.logo).toBeNull();
+  });
+
+  it("reads an SVG, a wrong size or a damaged PNG in the wall columns as no wall logo, keeping the rest", () => {
+    const paper = brandFixtureLogo("wide");
+    const base = {
+      ...ROW_OF_NULLS,
+      brandLogo: paper.src,
+      brandLogoWidth: paper.width,
+      brandLogoHeight: paper.height,
+      brandLayout: "top",
+      brandName: "Salt Line Surfboards",
+    };
+    const body = wall.src.slice(BRAND_LOGO_PREFIX.length);
+    const damaged = Buffer.from(body, "base64");
+    damaged[1] = 0x51;
+    for (const [what, src, width, height] of [
+      ["an SVG", `data:image/svg+xml;base64,${body}`, wall.width, wall.height],
+      ["a wrong size", wall.src, wall.width - 1, wall.height],
+      ["a damaged PNG", `${BRAND_LOGO_PREFIX}${damaged.toString("base64")}`, wall.width, wall.height],
+    ] as const) {
+      const brand = brandFromRow({ ...base, brandWallLogo: src, brandWallLogoWidth: width, brandWallLogoHeight: height });
+      expect(brand.wallLogo, what).toBeNull();
+      expect(brand.logo, what).toEqual(paper);
+      expect(brand.layout, what).toBe("top");
+      expect(brand.lines.name, what).toBe("Salt Line Surfboards");
+    }
+  });
+
+  it("reads a row of twelve nulls as the empty brand", () => {
+    expect(brandFromRow(ROW_OF_NULLS)).toEqual(EMPTY_STORED_BRAND);
+  });
+});
+
+describe("parseBrandWallLogoUpload — the wall logo, its width and its height are one write, and only a real PNG (D-26, T-19-42)", () => {
+  const wall = brandFixtureLogo("wallWhite");
+
+  it("clears the three wall columns for a removal", () => {
+    expect(parseBrandWallLogoUpload(null)).toEqual({
+      brandWallLogo: null,
+      brandWallLogoWidth: null,
+      brandWallLogoHeight: null,
+    });
+  });
+
+  it("keeps a real PNG with the size its header says, in the three wall columns", () => {
+    expect(parseBrandWallLogoUpload({ dataUrl: wall.src, width: wall.width, height: wall.height })).toEqual({
+      brandWallLogo: wall.src,
+      brandWallLogoWidth: 1024,
+      brandWallLogoHeight: 512,
+    });
+  });
+
+  it("refuses everything the paper logo's upload refuses", () => {
+    const body = wall.src.slice(BRAND_LOGO_PREFIX.length);
+    const tooLong = wall.src.replace(/=+$/, "") + "A".repeat(BRAND_LOGO_MAX_CHARS);
+    const refused: unknown[] = [
+      { dataUrl: wall.src, width: 1024, height: 512, clerkUserId: "user_123" },
+      { dataUrl: wall.src, height: 512 },
+      { dataUrl: wall.src, width: 1024 },
+      { src: wall.src, width: 1024, height: 512 },
+      { dataUrl: `data:image/svg+xml;base64,${body}`, width: 1024, height: 512 },
+      { dataUrl: `data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>`, width: 1024, height: 512 },
+      { dataUrl: wall.src, width: 1023, height: 512 },
+      { dataUrl: pngDataUrl(1025, 10), width: 1025, height: 10 },
+      { dataUrl: tooLong, width: 1024, height: 512 },
+      undefined,
+      wall.src,
+      42,
+      [],
+      {},
+    ];
+    for (const bad of refused) {
+      expect(parseBrandLogoUpload(bad), JSON.stringify(bad)?.slice(0, 80)).toBeNull();
+      expect(parseBrandWallLogoUpload(bad), JSON.stringify(bad)?.slice(0, 80)).toBeNull();
+    }
+  });
+
+  it("a wall save sets only the three wall columns, and a paper save only the three paper columns", () => {
+    const now = new Date("2026-12-08T12:00:00Z");
+    const paper = brandFixtureLogo("wide");
+    const wallSet = brandUpdateSet(parseBrandWallLogoUpload({ dataUrl: wall.src, width: 1024, height: 512 })!, now);
+    expect(Object.keys(wallSet).sort()).toEqual(["brandWallLogo", "brandWallLogoHeight", "brandWallLogoWidth", "updatedAt"]);
+    const paperSet = brandUpdateSet(parseBrandLogoUpload({ dataUrl: paper.src, width: 1024, height: 256 })!, now);
+    expect(Object.keys(paperSet).sort()).toEqual(["brandLogo", "brandLogoHeight", "brandLogoWidth", "updatedAt"]);
+    const removal = brandUpdateSet(parseBrandWallLogoUpload(null)!, now);
+    expect(removal).toEqual({ brandWallLogo: null, brandWallLogoWidth: null, brandWallLogoHeight: null, updatedAt: now });
+  });
+});
+
+describe("applyBrandEdit — the wall logo (D-26)", () => {
+  const paper = brandFixtureLogo("wide");
+  const wall = brandFixtureLogo("wallWhite");
+  const stored: StoredBrand = { logo: paper, wallLogo: null, layout: "top", lines: LINES };
+
+  it("sets the wall logo and nothing else", () => {
+    const next = applyBrandEdit(stored, { kind: "wallLogo", logo: wall });
+    expect(next).toEqual({ ...stored, wallLogo: wall });
+    expect(next.logo).toBe(paper);
+    expect(next.lines).toBe(stored.lines);
+  });
+
+  it("clears the wall logo and keeps the paper logo, the layout and the lines", () => {
+    const next = applyBrandEdit({ ...stored, wallLogo: wall }, { kind: "wallLogo", logo: null });
+    expect(next.wallLogo).toBeNull();
+    expect(next.logo).toBe(paper);
+    expect(next.layout).toBe("top");
+    expect(next.lines).toBe(stored.lines);
   });
 });

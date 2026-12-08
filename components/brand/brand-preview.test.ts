@@ -71,7 +71,7 @@ describe("brandPreviewPage: the preview is the order form's own logo box", () =>
 });
 
 describe("brandDraftInput: what the preview draws while the shaper types", () => {
-  const stored: StoredBrand = { logo: brandFixtureLogo("square"), layout: null, lines: SALT_LINE_LINES };
+  const stored: StoredBrand = { logo: brandFixtureLogo("square"), wallLogo: null, layout: null, lines: SALT_LINE_LINES };
 
   it("lets each draft override its own stored line, and keeps the others", () => {
     const input = brandDraftInput(stored, { phone: "555 0000", name: "" }, {});
@@ -84,7 +84,7 @@ describe("brandDraftInput: what the preview draws while the shaper types", () =>
     expect(brandDraftInput({ ...stored, layout: "top" }, {}, {}).layout).toBe("top");
     expect(brandDraftInput(stored, {}, {}).layout).toBe(preselectedLayout(stored.logo));
     expect(brandDraftInput(stored, {}, {}).layout).toBe("left");
-    expect(brandDraftInput({ logo: null, layout: null, lines: EMPTY_BRAND_LINES }, {}, {}).layout).toBe("top");
+    expect(brandDraftInput({ logo: null, wallLogo: null, layout: null, lines: EMPTY_BRAND_LINES }, {}, {}).layout).toBe("top");
   });
 
   it("draws a logo that failed to show as no logo", () => {
@@ -126,6 +126,17 @@ describe("brandPreviewNotes: the notes under the preview say what the box had to
     const notes = notesFor({ logo: null, layout: "left", lines: { ...SALT_LINE_LINES, phone: "☎ 555" } });
     expect(notes.map((note) => note.kind)).toEqual(["missing", "no-logo"]);
     expect(notes[notes.length - 1]).toEqual({ kind: "no-logo", text: NOTES.noLogo });
+  });
+
+  it("with only a wall logo stored, the upload note speaks of the order form alone (D-26, UI-SPEC item 28)", () => {
+    const input: BrandBlockInput = { logo: null, layout: "top", lines: SALT_LINE_LINES };
+    const fit = brandPreviewPage(input, LABEL).fit;
+    expect(brandPreviewNotes(fit, false, true)).toEqual([{ kind: "no-logo", text: NOTES.noLogoWallOnly }]);
+    expect(brandPreviewNotes(fit, false, false)).toEqual([{ kind: "no-logo", text: NOTES.noLogo }]);
+    expect(brandPreviewNotes(fit, false)).toEqual([{ kind: "no-logo", text: NOTES.noLogo }]);
+    // A paper logo stored: no upload note, wall logo or not.
+    expect(brandPreviewNotes(brandPreviewPage(wideTop(), LABEL).fit, true, true)).toEqual([]);
+    expect(NOTES.noLogoWallOnly).toBe("Upload a logo to put your brand on the order form.");
   });
 
   it("every note's words are the copy contract's", () => {

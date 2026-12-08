@@ -430,14 +430,19 @@ export function ThreeDScreen() {
   const roomRef = useRef(true);
   /** Which room the scene paints, for a scene that mounts after the Room icon has been pressed. */
   const lookRef = useRef<BayLook>("theme");
-  // A premium shaper's own logo on the walls (Phase 19, D-14): the picture and its shape, or null for the founder's two.
-  // The scene hangs it from the moment it mounts, so a shaper's bay never shows the founder's logos first (Pitfall 9).
-  const { activeBrand } = useBrand();
-  const brandSrc = activeBrand?.logo.src ?? null;
-  const brandAspect = activeBrand ? activeBrand.logo.width / activeBrand.logo.height : null;
+  // A premium shaper's own logo on the walls (Phase 19, D-14, D-26): the wall logo whenever one is stored, else the
+  // paper logo — its picture, its shape and which of the two it is — or null for the founder's two. The scene hangs it
+  // from the moment it mounts, so a shaper's bay never shows the founder's logos first (Pitfall 9).
+  const { bayLogo } = useBrand();
+  const brandSrc = bayLogo?.logo.src ?? null;
+  const brandAspect = bayLogo ? bayLogo.logo.width / bayLogo.logo.height : null;
+  const brandKind = bayLogo?.kind ?? null;
   const brandLogo = useMemo<BayBrandLogo | null>(
-    () => (brandSrc !== null && brandAspect !== null ? { src: brandSrc, aspect: brandAspect } : null),
-    [brandSrc, brandAspect],
+    () =>
+      brandSrc !== null && brandAspect !== null && brandKind !== null
+        ? { src: brandSrc, aspect: brandAspect, kind: brandKind }
+        : null,
+    [brandSrc, brandAspect, brandKind],
   );
   /** The logo the scene mounts with, and the one it last hung. */
   const brandRef = useRef(brandLogo);

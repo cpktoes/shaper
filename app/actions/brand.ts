@@ -1,8 +1,8 @@
 "use server";
 
 /**
- * Server Actions for saving a premium shaper's own brand to their account (Phase 19): the logo with its size, and the
- * layout and five lines. Copies `app/actions/fit-defaults.ts`'s shape: `await auth()` runs before any database
+ * Server Actions for saving a premium shaper's own brand to their account (Phase 19): the logo with its size, the
+ * optional wall logo for the 3D bay with its size (plan 19-09, D-26), and the layout and five lines. Copies `app/actions/fit-defaults.ts`'s shape: `await auth()` runs before any database
  * statement, and the parameter list never accepts a user id, owner id or Clerk id from the client — the writing identity
  * always comes from the session. Mechanically enforced by `lib/db/ownership.test.ts`.
  *
@@ -11,7 +11,8 @@
  * quietly — a resolved promise, exactly as `app/actions/units.ts` refuses a signed-out caller — and nothing is written.
  *
  * D-06: the logo, its width and its height are written in one statement (or all three cleared), so they can never
- * disagree, and no line or layout save ever re-sends the logo.
+ * disagree, and no line or layout save ever re-sends the logo. The wall logo is the same, in its own three columns: a
+ * wall-logo save never names the paper logo's columns, and a paper-logo save never names the wall logo's (D-26).
  *
  * No path or cache revalidation of any kind: the brand provider already shows the change, and a refresh would only send
  * the logo back down in the page (research Pitfall 8).
@@ -26,7 +27,13 @@ import { auth } from "@clerk/nextjs/server";
 import { cookies } from "next/headers";
 import { brandStandInEnabled, brandStandInSaveFails, BRAND_STAND_IN_SAVE_COOKIE } from "@/lib/brand/brand-stand-in";
 import { brandWriteAllowed } from "@/lib/brand/brand-write";
-import { brandUpdateSet, parseBrandLogoUpload, parseBrandPatch, type BrandPatch } from "@/lib/brand-preference";
+import {
+  brandUpdateSet,
+  parseBrandLogoUpload,
+  parseBrandPatch,
+  parseBrandWallLogoUpload,
+  type BrandPatch,
+} from "@/lib/brand-preference";
 import { db } from "@/lib/db/client";
 import { userPreferences } from "@/lib/db/schema";
 
@@ -49,6 +56,30 @@ export async function saveBrandLogo(logo: { dataUrl: string; width: number; heig
   if (!brandWriteAllowed({ userId, sessionClaims })) return;
 
   const columns = parseBrandLogoUpload(logo);
+  if (columns === null) return;
+
+  await db.insert(userPreferences)
+    .values({ clerkUserId: userId, ...columns })
+    .onConflictDoUpdate({
+      target: userPreferences.clerkUserId,
+      set: brandUpdateSet(columns, new Date()),
+    });
+}
+
+/**
+ * Saves the shaper's optional wall logo for the 3D bay (D-26) with its width and height, or removes it (`null`) so the
+ * walls go back to the paper logo. The same gate in the same order as `saveBrandLogo`: `await auth()`, a signed-out
+ * caller refused quietly (the stand-in's fail cookie fails it too), then premium re-checked on the server before any
+ * database call (T-19-43). `logo` arrives over the wire, so it is checked whole by `parseBrandWallLogoUpload` — the paper
+ * logo's very rules, a PNG data URL of at most 500,000 characters whose header says the same size, each side at most
+ * 1024 pixels (T-19-42) — and written to the three wall columns alone, in one statement; anything else writes nothing.
+ */
+export async function saveBrandWallLogo(logo: { dataUrl: string; width: number; height: number } | null): Promise<void> {
+  const { userId, sessionClaims } = await auth();
+  if (!userId) return signedOutBrandSave();
+  if (!brandWriteAllowed({ userId, sessionClaims })) return;
+
+  const columns = parseBrandWallLogoUpload(logo);
   if (columns === null) return;
 
   await db.insert(userPreferences)

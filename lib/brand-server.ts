@@ -37,7 +37,12 @@ async function standInHandoff(): Promise<BrandHandoff> {
   if (picked === "unreadable") return { kind: "unreadable" };
   return {
     kind: "premium",
-    brand: { logo: picked.logo === null ? null : brandFixtureLogo(picked.logo), layout: picked.layout, lines: { ...picked.lines } },
+    brand: {
+      logo: picked.logo === null ? null : brandFixtureLogo(picked.logo),
+      wallLogo: picked.wallLogo === null ? null : brandFixtureLogo(picked.wallLogo),
+      layout: picked.layout,
+      lines: { ...picked.lines },
+    },
   };
 }
 

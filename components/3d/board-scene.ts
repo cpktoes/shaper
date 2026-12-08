@@ -57,6 +57,7 @@ import {
   WebGLRenderer,
   type Material,
 } from "three";
+import type { BrandLogoKind } from "@/lib/brand-preference";
 import type { BlankGhost } from "@/lib/geometry/blank-ghost";
 import type { Vec3 } from "@/lib/geometry/board-surface";
 import { FIN_ROOT_SINK, type PlacedFin } from "@/lib/geometry/fin-outline";
@@ -122,12 +123,14 @@ export interface BoardSceneInput {
 export type BoardSceneState = "ready" | "lost" | "no-webgl";
 
 /**
- * A premium shaper's own logo for the walls (Phase 19, D-14): the picture, and how many times wider than tall it is. The
- * scene hangs it as uploaded, in the four places the founder's logos hang, each fitted to its place by `aspect`.
+ * A premium shaper's own logo for the walls (Phase 19, D-14, D-26): the picture, how many times wider than tall it is,
+ * and which of their two logos it is — the wall logo when one is stored, else the paper logo. The scene hangs it as
+ * uploaded, in the four places the founder's logos hang, each fitted to its place by `aspect` whichever kind it is (D-24).
  */
 export interface BayBrandLogo {
   src: string;
   aspect: number;
+  kind: BrandLogoKind;
 }
 
 export interface BoardSceneHandle {
@@ -825,13 +828,16 @@ export function mountBoardScene(
   scene.add(bay.room);
   scene.add(bay.logos);
   /**
-   * Hangs the shaper's logo, or the founder's two (Phase 19). The host says whose is up (`data-bay-logo-source`) from the
-   * start of each hanging, and `data-bay-logos` turns `ready` again once both of its pictures have come. A logo with no
-   * usable shape hangs the founder's two.
+   * Hangs the shaper's logo, or the founder's two (Phase 19). The host says whose is up (`data-bay-logo-source`) and, for
+   * the shaper's, which of their two logos (`data-bay-brand-logo`: `paper` or `wall`, D-26; absent while the founder's
+   * hang) from the start of each hanging, and `data-bay-logos` turns `ready` again once both of its pictures have come.
+   * A logo with no usable shape hangs the founder's two.
    */
   const hangLogos = (brand: BayBrandLogo | null) => {
     const usable = brand && Number.isFinite(brand.aspect) && brand.aspect > 0 ? brand : null;
     host.dataset.bayLogoSource = usable ? "brand" : "founder";
+    if (usable) host.dataset.bayBrandLogo = usable.kind;
+    else delete host.dataset.bayBrandLogo;
     delete host.dataset.bayLogos;
     bay.setBrandLogo(usable, () => {
       host.dataset.bayLogos = "ready";

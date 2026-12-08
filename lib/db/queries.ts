@@ -188,12 +188,13 @@ export async function readStarredBlanksPreference(clerkId: string): Promise<Star
 
 /**
  * A premium shaper's own brand (Phase 19, D-06): their logo, its size, its layout and the five lines,
- * read through `brandFromRow`'s allow-list, so a missing row reads as the empty brand and only a real
- * PNG logo of the stored size ever comes back out (T-19-08). A failed read is NOT turned into "no
+ * and their optional wall logo for the 3D bay with its size (plan 19-09, D-26), read through
+ * `brandFromRow`'s allow-list, so a missing row reads as the empty brand and only a real
+ * PNG logo of the stored size ever comes back out, paper or wall (T-19-08, T-19-42). A failed read is NOT turned into "no
  * brand" here — it throws, and `lib/brand-server.ts` reports it as unreadable (P-3).
  *
  * Called only for a premium account, with the session's own `userId` (D-05, T-19-09). Selects
- * exactly the nine brand columns and nothing else — no other read selects the logo, and this one
+ * exactly the twelve brand columns and nothing else — no other read selects the logo, and this one
  * never asks for the other settings.
  *
  * Read-only contract, same register as `listModels`: one `select`, no counters, no last-seen
@@ -210,6 +211,9 @@ export async function readBrandPreference(clerkId: string): Promise<StoredBrand>
     brandAddress1: userPreferences.brandAddress1,
     brandAddress2: userPreferences.brandAddress2,
     brandContact: userPreferences.brandContact,
+    brandWallLogo: userPreferences.brandWallLogo,
+    brandWallLogoWidth: userPreferences.brandWallLogoWidth,
+    brandWallLogoHeight: userPreferences.brandWallLogoHeight,
   })
     .from(userPreferences)
     .where(eq(userPreferences.clerkUserId, clerkId))

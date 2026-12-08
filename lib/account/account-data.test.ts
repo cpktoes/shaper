@@ -44,6 +44,7 @@ const newerRow: ModelRow = {
 
 // Phase 19: a stored brand on the row, every column filled, so a test can prove none of it reaches the file.
 const BRAND_LOGO = brandFixtureLogo("square");
+const WALL_LOGO = brandFixtureLogo("wallWhite");
 
 const preferencesRow: UserPreferenceRow = {
   clerkUserId: FAKE_ID,
@@ -69,6 +70,10 @@ const preferencesRow: UserPreferenceRow = {
   brandAddress1: SALT_LINE_LINES.address1,
   brandAddress2: SALT_LINE_LINES.address2,
   brandContact: SALT_LINE_LINES.contact,
+  // Plan 19-09 (D-26): the wall logo too, filled so the no-brand test proves it never reaches the file either.
+  brandWallLogo: WALL_LOGO.src,
+  brandWallLogoWidth: WALL_LOGO.width,
+  brandWallLogoHeight: WALL_LOGO.height,
   createdAt: new Date("2026-09-01T10:05:00.000Z"),
   updatedAt: new Date("2026-10-03T07:00:00.000Z"),
 };
