@@ -8,21 +8,25 @@
  * premium shaper the stored brand is held here, and every change applies to it at once — so `activeBrand`, what the
  * order form prints and the bay shows, follows the moment a line is typed or a logo picked — then saves behind on the
  * account through the house's write queue and its retry ladder (1 s, 4 s, 15 s; `lib/preference-handoff.ts`), like
- * Units and the fit defaults (D-16). Two queues:
+ * Units and the fit defaults (D-16). Three queues:
  *
  * - the lines and layout: each save a per-field patch of only what changed (WR-02), gathered while a save is in flight
  *   exactly as `fit-defaults-provider.tsx` gathers, so a phone changing its phone line can't wipe an address another
  *   device just typed; a failure retries silently;
- * - the logo, with its width and height in the same write (D-06): when its ladder gives up, `logoSaveFailed` turns on,
- *   because a logo that silently failed to save would vanish on the next load (UI-SPEC Amended 5).
+ * - the paper logo and the wall logo (D-26), each on its own queue (`lib/brand/logo-saves.ts`), each with its width and
+ *   height in the same write (D-06), so a wall-logo save never re-sends the paper logo or the other way round: when a
+ *   logo's ladder gives up, `logoSaveFailed` or `wallLogoSaveFailed` turns on, because a logo that silently failed to
+ *   save would vanish on the next load (UI-SPEC Amended 5).
  *
  * The setters do nothing unless the server said premium; the actions check premium again on every write (D-05). Nothing
  * is kept in the browser — no storage and no mirror of any kind — so a shared computer that signs out keeps nothing.
- * `activeBrand` is set only for a premium shaper with a logo stored (D-23), else `null` and today's sheet prints.
+ * `activeBrand` is set only for a premium shaper with a paper logo stored (D-23), else `null` and today's sheet prints;
+ * `bayLogo` is the wall logo, else the paper logo, for a premium shaper (D-26), else `null` and the founder's hang.
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { saveBrandLogo, saveBrandPreference } from "@/app/actions/brand";
+import { saveBrandLogo, saveBrandPreference, saveBrandWallLogo } from "@/app/actions/brand";
+import { createBrandLogoSaves, type BrandLogoSaves } from "@/lib/brand/logo-saves";
 import {
   activeBrandOf,
   applyBrandEdit,
@@ -38,9 +42,6 @@ import {
   type StoredBrand,
 } from "@/lib/brand-preference";
 import { createPreferenceWriteQueue, type PreferenceWriteQueue } from "@/lib/preference-handoff";
-
-/** A logo as the logo save sends it: the PNG data URL and its size, or `null` to remove it. */
-type LogoUpload = { dataUrl: string; width: number; height: number } | null;
 
 interface BrandContextValue {
   handoff: BrandHandoff;
@@ -58,6 +59,11 @@ interface BrandContextValue {
   /** True once the last logo change could not be saved after every retry; cleared by the next logo change. */
   logoSaveFailed: boolean;
   clearLogoSaveFailed: () => void;
+  /** Sets or removes the wall logo for the 3D bay (D-26): applies at once, saves behind; nothing unless premium. */
+  setBrandWallLogo: (logo: BrandLogo | null) => void;
+  /** True once the last wall-logo change could not be saved after every retry; cleared by the next wall-logo change. */
+  wallLogoSaveFailed: boolean;
+  clearWallLogoSaveFailed: () => void;
 }
 
 const BrandContext = createContext<BrandContextValue | null>(null);
@@ -71,6 +77,7 @@ export function BrandProvider({ handoff, children }: { handoff: BrandHandoff; ch
   const [edited, setEdited] = useState(false);
   const [seenHandoff, setSeenHandoff] = useState(handoff);
   const [logoSaveFailed, setLogoSaveFailed] = useState(false);
+  const [wallLogoSaveFailed, setWallLogoSaveFailed] = useState(false);
 
   // A new handoff from the server (a sign-in, a sign-out, a page refresh after another save) is taken as the brand —
   // unless it is still premium and the shaper has already changed the brand here, where this tab's own changes are the
@@ -89,7 +96,7 @@ export function BrandProvider({ handoff, children }: { handoff: BrandHandoff; ch
   /* -- the background account writes ------------------------------------------------------------------------- */
   const unsavedPatchRef = useRef<BrandPatch>({});
   const linesQueueRef = useRef<PreferenceWriteQueue<BrandPatch> | null>(null);
-  const logoQueueRef = useRef<PreferenceWriteQueue<LogoUpload> | null>(null);
+  const logoSavesRef = useRef<BrandLogoSaves | null>(null);
 
   const getLinesQueue = useCallback((): PreferenceWriteQueue<BrandPatch> => {
     if (linesQueueRef.current === null) {
@@ -109,23 +116,24 @@ export function BrandProvider({ handoff, children }: { handoff: BrandHandoff; ch
     return linesQueueRef.current;
   }, []);
 
-  const getLogoQueue = useCallback((): PreferenceWriteQueue<LogoUpload> => {
-    if (logoQueueRef.current === null) {
-      logoQueueRef.current = createPreferenceWriteQueue<LogoUpload>({
-        save: (sent) => saveBrandLogo(sent),
+  const getLogoSaves = useCallback((): BrandLogoSaves => {
+    if (logoSavesRef.current === null) {
+      logoSavesRef.current = createBrandLogoSaves({
+        savePaper: saveBrandLogo,
+        saveWall: saveBrandWallLogo,
         setTimer: (callback, delayMs) => setTimeout(callback, delayMs),
         clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-        onGiveUp: () => setLogoSaveFailed(true),
+        onGiveUp: (kind) => (kind === "wall" ? setWallLogoSaveFailed(true) : setLogoSaveFailed(true)),
       });
     }
-    return logoQueueRef.current;
+    return logoSavesRef.current;
   }, []);
 
   // Nothing keeps firing after the provider is gone.
   useEffect(() => {
     return () => {
       linesQueueRef.current?.dispose();
-      logoQueueRef.current?.dispose();
+      logoSavesRef.current?.dispose();
     };
   }, []);
 
@@ -166,12 +174,26 @@ export function BrandProvider({ handoff, children }: { handoff: BrandHandoff; ch
       setStored((current) => (current ? applyBrandEdit(current, { kind: "logo", logo }) : current));
       setEdited(true);
       setLogoSaveFailed(false);
-      getLogoQueue().request(logo ? { dataUrl: logo.src, width: logo.width, height: logo.height } : null);
+      getLogoSaves().request("paper", logo);
     },
-    [premium, getLogoQueue],
+    [premium, getLogoSaves],
   );
 
   const clearLogoSaveFailed = useCallback(() => setLogoSaveFailed(false), []);
+
+  const setBrandWallLogo = useCallback(
+    (logo: BrandLogo | null) => {
+      if (!premium) return;
+      setStored((current) => (current ? applyBrandEdit(current, { kind: "wallLogo", logo }) : current));
+      // Marked edited like the lines, so a refresh drawn before this save landed never puts the old wall logo back.
+      setEdited(true);
+      setWallLogoSaveFailed(false);
+      getLogoSaves().request("wall", logo);
+    },
+    [premium, getLogoSaves],
+  );
+
+  const clearWallLogoSaveFailed = useCallback(() => setWallLogoSaveFailed(false), []);
 
   const activeBrand = useMemo(
     () => (premium && stored ? activeBrandOf({ kind: "premium", brand: stored }) : null),
@@ -194,8 +216,25 @@ export function BrandProvider({ handoff, children }: { handoff: BrandHandoff; ch
       setBrandLogo,
       logoSaveFailed,
       clearLogoSaveFailed,
+      setBrandWallLogo,
+      wallLogoSaveFailed,
+      clearWallLogoSaveFailed,
     }),
-    [handoff, premium, stored, activeBrand, bayLogo, setBrandLine, setBrandLayout, setBrandLogo, logoSaveFailed, clearLogoSaveFailed],
+    [
+      handoff,
+      premium,
+      stored,
+      activeBrand,
+      bayLogo,
+      setBrandLine,
+      setBrandLayout,
+      setBrandLogo,
+      logoSaveFailed,
+      clearLogoSaveFailed,
+      setBrandWallLogo,
+      wallLogoSaveFailed,
+      clearWallLogoSaveFailed,
+    ],
   );
   return <BrandContext.Provider value={value}>{children}</BrandContext.Provider>;
 }
