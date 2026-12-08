@@ -1,16 +1,22 @@
 /**
  * Fetches the picture files a printout draws (an `image` item names one by its address) — in the browser, only when a PDF is about
  * to be built, once each. They are same-site files from `public/`; after the first fetch the browser's own cache and this module's
- * remembered promises make every later print instant. Today only the Rail Band Instructions page draws one (the plan view's
- * outline, `/rail-bands-plan-bg.png`).
+ * remembered promises make every later print instant. The Rail Band Instructions page draws one (the plan view's outline,
+ * `/rail-bands-plan-bg.png`), and a premium shaper's page 1 draws their logo, which is already inline as a PNG data URL: it
+ * is read straight from its address, never fetched and never remembered here (so a replaced logo is not kept for the tab's
+ * life).
  */
 import { toBase64 } from "./sheet-fonts";
 import { sheetImageSources, type SheetDoc } from "./sheet-page";
-import type { SheetImageFiles } from "./sheet-pdf";
+import { SHEET_PICTURES_FAILED, type SheetImageFiles } from "./sheet-pdf";
 
 const cached = new Map<string, Promise<string>>();
 
 function fetchImage(src: string): Promise<string> {
+  if (src.startsWith("data:")) {
+    const comma = src.indexOf(",");
+    return comma < 0 ? Promise.reject(new Error(SHEET_PICTURES_FAILED)) : Promise.resolve(src.slice(comma + 1));
+  }
   const found = cached.get(src);
   if (found) return found;
   const attempt = (async () => {
@@ -20,7 +26,7 @@ function fetchImage(src: string): Promise<string> {
       return toBase64(new Uint8Array(await response.arrayBuffer()));
     } catch {
       cached.delete(src);
-      throw new Error("The order form's pictures could not be loaded. Check your connection and try again.");
+      throw new Error(SHEET_PICTURES_FAILED);
     }
   })();
   cached.set(src, attempt);

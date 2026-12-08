@@ -3,8 +3,11 @@ import { describe, expect, it } from "vitest";
 import { orderFormInput } from "./__fixtures__/order-form-inputs";
 import { sheetFontsFromDisk } from "./__fixtures__/sheet-fonts-from-disk";
 import { sheetImagesFromDisk } from "./__fixtures__/sheet-images-from-disk";
+import { brandFixtureLogo } from "@/lib/brand/__fixtures__/brand-fixture-logos";
+import { SALT_LINE_LINES } from "@/lib/brand/brand-stand-in";
 import { buildOrderFormSheets } from "./order-form-sheets";
-import { renderSheetDoc } from "./sheet-pdf";
+import { loadSheetImages } from "./sheet-images";
+import { renderSheetDoc, SHEET_PICTURES_FAILED } from "./sheet-pdf";
 import type { SheetDoc } from "./sheet-page";
 
 const fonts = sheetFontsFromDisk();
@@ -110,5 +113,46 @@ describe("renderSheetDoc: the Rail Band Instructions page", () => {
     const plain = buildOrderFormSheets(orderFormInput({ boardName: "Daily Driver" }));
     expect(() => renderSheetDoc(plain, fonts)).not.toThrow();
     expect(Buffer.from(renderSheetDoc(plain, fonts).output("arraybuffer")).toString("latin1")).not.toMatch(/\/Subtype\s*\/Image/);
+  });
+});
+
+describe("renderSheetDoc: a premium shaper's logo on page 1 (Phase 19)", () => {
+  const logo = brandFixtureLogo("wide");
+  const brand = { logo, layout: "top" as const, lines: SALT_LINE_LINES };
+  const doc = buildOrderFormSheets(orderFormInput({ boardName: "Daily Driver", brand }));
+  const images = sheetImagesFromDisk(doc);
+  const text = Buffer.from(renderSheetDoc(doc, fonts, images).output("arraybuffer")).toString("latin1");
+
+  it("reads the logo straight from its data URL, never from a file", () => {
+    expect(Object.keys(images)).toEqual([logo.src]);
+    expect(images[logo.src]).toBe(logo.src.slice("data:image/png;base64,".length));
+  });
+
+  it("carries the logo once, with its see-through background kept (an SMask)", () => {
+    expect(text.match(/\/SMask/g)).toHaveLength(1);
+    // The picture and its transparency mask: two image objects, stored once.
+    expect(text.match(/\/Subtype\s*\/Image/g)).toHaveLength(2);
+    // The data URL itself is never written into the file as a name.
+    expect(text).not.toContain("data:image/png;base64");
+  });
+
+  it("a logo the PDF was not handed stops the print with the plain line, never the data URL", () => {
+    let message = "";
+    try {
+      renderSheetDoc(doc, fonts, {});
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toBe(SHEET_PICTURES_FAILED);
+    expect(message).not.toContain("data:");
+  });
+
+  it("a logo the PDF cannot read stops the print with the same plain line", () => {
+    expect(() => renderSheetDoc(doc, fonts, { [logo.src]: "bm90IGEgcG5n" })).toThrow(SHEET_PICTURES_FAILED);
+  });
+
+  it("loadSheetImages hands the logo over from its own address, with no fetch", async () => {
+    const loaded = await loadSheetImages(doc);
+    expect(loaded).toEqual(images);
   });
 });
