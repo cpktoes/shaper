@@ -8,6 +8,7 @@
  * Instructions tick and a board name.
  */
 import { GATEABLE_RAIL_REFERENCE_GROUPS } from "@/components/rails/rail-reference-paths";
+import type { SheetBrand } from "@/lib/brand-preference";
 import { presetDesignFields } from "@/lib/blanks/preset-blanks";
 import type { BlankRockerSpec } from "@/lib/geometry/custom-rocker";
 import { holdOutlineToLength } from "@/lib/geometry/board-size";
@@ -101,6 +102,8 @@ export interface OrderFormInputOptions {
   printRailInstructions?: boolean;
   /** The blank carries this custom rocker (the changes the Customize Rocker card writes), instead of its natural one. */
   customRocker?: BlankRockerSpec;
+  /** A premium shaper's brand on page 1 (Phase 19); none by default, which prints today's sheet. */
+  brand?: SheetBrand | null;
 }
 
 /** The input for a board, built as the store builds it. */
@@ -184,6 +187,7 @@ export function orderFormInput(options: OrderFormInputOptions = {}): OrderFormSh
     printRailInstructions: options.printRailInstructions ?? false,
     railLegendVisible: [...GATEABLE_RAIL_REFERENCE_GROUPS],
     printShade: "#e8f3f1",
+    brand: options.brand ?? null,
   };
 }
 
