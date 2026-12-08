@@ -6,8 +6,10 @@ import {
   BRAND_STAND_IN_CHOICES,
   BRAND_STAND_IN_COOKIE,
   BRAND_STAND_IN_ENV,
+  BRAND_STAND_IN_SAVE_COOKIE,
   brandStandInChoice,
   brandStandInEnabled,
+  brandStandInSaveFails,
   KONTOES_LINES,
   SALT_LINE_LINES,
 } from "./brand-stand-in";
@@ -63,5 +65,19 @@ describe("brandStandInChoice", () => {
     expect(BRAND_STAND_IN_CHOICES["square-long"].lines).toEqual(KONTOES_LINES);
     expect(BRAND_STAND_IN_CHOICES["too-long"].lines.name).toHaveLength(59);
     expect(BRAND_STAND_IN_CHOICES["lines-only"].logo).toBeNull();
+  });
+});
+
+describe("brandStandInSaveFails — the stand-in's save switch", () => {
+  it("names its own cookie", () => {
+    expect(BRAND_STAND_IN_SAVE_COOKIE).toBe("shaper-brand-stand-in-save");
+    expect(BRAND_STAND_IN_SAVE_COOKIE).not.toBe(BRAND_STAND_IN_COOKIE);
+  });
+
+  it("fails a save for exactly fail, and for nothing else", () => {
+    expect(brandStandInSaveFails("fail")).toBe(true);
+    for (const raw of [undefined, "", "slow", "FAIL", " fail", "fail ", "wide"]) {
+      expect(brandStandInSaveFails(raw), String(raw)).toBe(false);
+    }
   });
 });

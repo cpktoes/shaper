@@ -206,5 +206,101 @@ describe("generic preference handoff (used by both units and print-instructions)
       expect(clearTimer).toHaveBeenCalledTimes(1);
       expect(scheduled).toHaveLength(0);
     });
+
+    it("calls onGiveUp exactly once, with the value, when the ladder is exhausted for a value still wanted", async () => {
+      const save = vi.fn((value: string) => Promise.reject(new Error(`still down: ${value}`)));
+      const onGiveUp = vi.fn();
+      const { setTimer, clearTimer, scheduled, runNext } = createFakeScheduler();
+      const queue = createPreferenceWriteQueue<string>({ save, setTimer, clearTimer, onGiveUp });
+
+      queue.request("logo-a");
+      await flushMicrotasks();
+      await runNext();
+      await runNext();
+      expect(onGiveUp).not.toHaveBeenCalled(); // two retries in, one still to come
+      await runNext();
+
+      expect(save).toHaveBeenCalledTimes(4);
+      expect(scheduled).toHaveLength(0);
+      expect(onGiveUp).toHaveBeenCalledTimes(1);
+      expect(onGiveUp).toHaveBeenCalledWith("logo-a");
+      expect(consoleErrorSpy).toHaveBeenCalledTimes(1); // the operator log is kept beside it
+    });
+
+    it("without onGiveUp, an exhausted ladder behaves exactly as before: no throw, the operator log kept", async () => {
+      const save = vi.fn(() => Promise.reject(new Error("still down")));
+      const { setTimer, clearTimer, scheduled, runNext } = createFakeScheduler();
+      const queue = createPreferenceWriteQueue<boolean>({ save, setTimer, clearTimer });
+
+      queue.request(true);
+      await flushMicrotasks();
+      await runNext();
+      await runNext();
+      await expect(runNext()).resolves.toBeUndefined();
+      expect(scheduled).toHaveLength(0);
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        "Shaper: failed to save preference after exhausting retries",
+        expect.any(Error),
+      );
+    });
+
+    it("a value requested after a give-up starts a fresh ladder", async () => {
+      const save = vi.fn((value: string) => Promise.reject(new Error(`down: ${value}`)));
+      const onGiveUp = vi.fn();
+      const { setTimer, clearTimer, scheduled, runNext } = createFakeScheduler();
+      const queue = createPreferenceWriteQueue<string>({ save, setTimer, clearTimer, onGiveUp });
+
+      queue.request("logo-a");
+      await flushMicrotasks();
+      await runNext();
+      await runNext();
+      await runNext();
+      expect(onGiveUp).toHaveBeenCalledTimes(1);
+
+      queue.request("logo-b");
+      await flushMicrotasks();
+      expect(save).toHaveBeenCalledTimes(5);
+      expect(save).toHaveBeenLastCalledWith("logo-b");
+      expect(scheduled).toHaveLength(1);
+      expect(scheduled[0].delay).toBe(PREFERENCE_WRITE_RETRY_DELAYS_MS[0]);
+
+      await runNext();
+      await runNext();
+      expect(onGiveUp).toHaveBeenCalledTimes(1); // the new ladder is not exhausted yet
+      await runNext();
+      expect(onGiveUp).toHaveBeenCalledTimes(2);
+      expect(onGiveUp).toHaveBeenLastCalledWith("logo-b");
+    });
+
+    it("a failing value superseded while in flight never calls onGiveUp", async () => {
+      const rejecters: Array<() => void> = [];
+      const save = vi.fn((value: string) =>
+        value === "logo-a"
+          ? new Promise<void>((_resolve, reject) => {
+              rejecters.push(() => reject(new Error("down")));
+            })
+          : Promise.resolve(),
+      );
+      const onGiveUp = vi.fn();
+      const { setTimer, clearTimer, scheduled } = createFakeScheduler();
+      const queue = createPreferenceWriteQueue<string>({ save, setTimer, clearTimer, onGiveUp });
+
+      queue.request("logo-a");
+      for (let retry = 0; retry < PREFERENCE_WRITE_RETRY_DELAYS_MS.length; retry++) {
+        rejecters.shift()!();
+        await flushMicrotasks();
+        const handle = scheduled.shift()!;
+        handle.cb(); // the next attempt for logo-a is now in flight
+      }
+      expect(save).toHaveBeenCalledTimes(4); // the last rung's attempt, still in flight
+
+      queue.request("logo-b"); // superseded while that last attempt is in flight
+      rejecters.shift()!();
+      await flushMicrotasks();
+
+      expect(save).toHaveBeenLastCalledWith("logo-b");
+      expect(onGiveUp).not.toHaveBeenCalled();
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+    });
   });
 });

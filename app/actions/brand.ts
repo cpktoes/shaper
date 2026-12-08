@@ -1,0 +1,82 @@
+"use server";
+
+/**
+ * Server Actions for saving a premium shaper's own brand to their account (Phase 19): the logo with its size, and the
+ * layout and five lines. Copies `app/actions/fit-defaults.ts`'s shape: `await auth()` runs before any database
+ * statement, and the parameter list never accepts a user id, owner id or Clerk id from the client — the writing identity
+ * always comes from the session. Mechanically enforced by `lib/db/ownership.test.ts`.
+ *
+ * D-05: premium is decided on the server, on every write. Right after `await auth()` each action asks
+ * `brandWriteAllowed` (signed in AND the session's claims say premium); a signed-out, free or lapsed caller is refused
+ * quietly — a resolved promise, exactly as `app/actions/units.ts` refuses a signed-out caller — and nothing is written.
+ *
+ * D-06: the logo, its width and its height are written in one statement (or all three cleared), so they can never
+ * disagree, and no line or layout save ever re-sends the logo.
+ *
+ * No path or cache revalidation of any kind: the brand provider already shows the change, and a refresh would only send
+ * the logo back down in the page (research Pitfall 8).
+ *
+ * The dev-only stand-in's save switch: with the stand-in on (never in a production build — `process.env.NODE_ENV` is
+ * read as a literal property access, which Next inlines), a signed-out caller whose `shaper-brand-stand-in-save` cookie
+ * is `fail` gets an error, so the browser suite can watch the write queue retry and give up. It can only make a save
+ * fail; nothing is ever written for a signed-out caller.
+ */
+
+import { auth } from "@clerk/nextjs/server";
+import { cookies } from "next/headers";
+import { brandStandInEnabled, brandStandInSaveFails, BRAND_STAND_IN_SAVE_COOKIE } from "@/lib/brand/brand-stand-in";
+import { brandWriteAllowed } from "@/lib/brand/brand-write";
+import { brandUpdateSet, parseBrandLogoUpload, parseBrandPatch, type BrandPatch } from "@/lib/brand-preference";
+import { db } from "@/lib/db/client";
+import { userPreferences } from "@/lib/db/schema";
+
+/** A signed-out save: throws only for the stand-in's `fail` cookie, otherwise does nothing. */
+async function signedOutBrandSave(): Promise<void> {
+  if (!brandStandInEnabled({ nodeEnv: process.env.NODE_ENV, flag: process.env.SHAPER_BRAND_STAND_IN })) return;
+  if (brandStandInSaveFails((await cookies()).get(BRAND_STAND_IN_SAVE_COOKIE)?.value)) {
+    throw new Error("Shaper: the stand-in's brand save failed on purpose");
+  }
+}
+
+/**
+ * Saves the shaper's logo with its width and height, or removes it (`null`). `logo` arrives over the wire, so it is
+ * checked whole (`parseBrandLogoUpload`): only a PNG data URL of at most 500,000 characters whose header says the same
+ * width and height, each at most 1024 pixels, is ever written (T-19-23); anything else writes nothing.
+ */
+export async function saveBrandLogo(logo: { dataUrl: string; width: number; height: number } | null): Promise<void> {
+  const { userId, sessionClaims } = await auth();
+  if (!userId) return signedOutBrandSave();
+  if (!brandWriteAllowed({ userId, sessionClaims })) return;
+
+  const columns = parseBrandLogoUpload(logo);
+  if (columns === null) return;
+
+  await db.insert(userPreferences)
+    .values({ clerkUserId: userId, ...columns })
+    .onConflictDoUpdate({
+      target: userPreferences.clerkUserId,
+      set: brandUpdateSet(columns, new Date()),
+    });
+}
+
+/**
+ * Saves a CHANGE to the shaper's layout and lines: only the fields `patch` carries are written, so a phone changing the
+ * phone line can't wipe an address another device just typed (WR-02). `patch` arrives over the wire, so it is checked
+ * whole (`parseBrandPatch`, T-19-24): an unknown key, a layout that is not top or left, or a line that is not text or is
+ * over its cap writes nothing at all. A line cleared to nothing clears its column.
+ */
+export async function saveBrandPreference(patch: BrandPatch): Promise<void> {
+  const { userId, sessionClaims } = await auth();
+  if (!userId) return signedOutBrandSave();
+  if (!brandWriteAllowed({ userId, sessionClaims })) return;
+
+  const columns = parseBrandPatch(patch);
+  if (columns === null || Object.keys(columns).length === 0) return;
+
+  await db.insert(userPreferences)
+    .values({ clerkUserId: userId, ...columns })
+    .onConflictDoUpdate({
+      target: userPreferences.clerkUserId,
+      set: brandUpdateSet(columns, new Date()),
+    });
+}

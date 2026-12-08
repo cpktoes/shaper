@@ -207,6 +207,108 @@ export function activeBrandOf(handoff: BrandHandoff): SheetBrand | null {
   return { logo, layout: layout ?? preselectedLayout(logo), lines };
 }
 
+/** The five line columns. */
+type BrandLineColumn = (typeof BRAND_LINE_COLUMN)[BrandLineKey];
+
+/**
+ * A change to the lines and layout as the provider sends it to the server: only the fields that changed (WR-02), so a
+ * phone saving the phone line never wipes an address another device just typed. The logo is never part of it (D-06).
+ */
+export type BrandPatch = Partial<{ layout: BrandLayout } & Record<BrandLineKey, string>>;
+
+/** The columns a line-and-layout save writes: only the ones its patch carried. */
+export type BrandPatchColumns = Partial<Pick<BrandRow, "brandLayout" | BrandLineColumn>>;
+
+/** The three columns a logo save writes, always together (D-06). */
+export type BrandLogoColumns = Pick<BrandRow, "brandLogo" | "brandLogoWidth" | "brandLogoHeight">;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * A line-and-layout patch as it arrived over the wire, checked whole (T-19-24), or `null` to refuse the whole write — the
+ * way `parseFitDefaultsPatch` refuses, so a crafted call can't write arbitrary content and a half-valid call writes
+ * nothing. Allowed keys are `layout` (exactly `top` or `left`) and the five lines (text, trimmed, at most its cap after
+ * trimming; trimmed to nothing it clears the column). An empty patch, an unknown key, or any wrong value is `null`.
+ */
+export function parseBrandPatch(raw: unknown): BrandPatchColumns | null {
+  if (!isPlainObject(raw)) return null;
+  const keys = Object.keys(raw);
+  if (keys.length === 0) return null;
+  const columns: BrandPatchColumns = {};
+  for (const key of keys) {
+    const value = raw[key];
+    if (key === "layout") {
+      if (value !== "top" && value !== "left") return null;
+      columns.brandLayout = value;
+      continue;
+    }
+    if (!(BRAND_LINE_KEYS as readonly string[]).includes(key)) return null;
+    const lineKey = key as BrandLineKey;
+    if (typeof value !== "string") return null;
+    const line = value.trim();
+    if (line.length > BRAND_LINE_MAX[lineKey]) return null;
+    columns[BRAND_LINE_COLUMN[lineKey]] = line === "" ? null : line;
+  }
+  return columns;
+}
+
+/**
+ * A logo upload as it arrived over the wire (D-06, T-19-23), or `null` to refuse the write. `null` itself is a removal:
+ * all three columns cleared together. Otherwise it must be exactly `{ dataUrl, width, height }` and pass
+ * `parseStoredLogo` — a PNG data URL of at most 500,000 characters whose header says the same width and height, each at
+ * most 1024 pixels — so the logo, its width and its height are always written as one and can never disagree.
+ */
+export function parseBrandLogoUpload(raw: unknown): BrandLogoColumns | null {
+  if (raw === null) return { brandLogo: null, brandLogoWidth: null, brandLogoHeight: null };
+  if (!isPlainObject(raw)) return null;
+  const keys = Object.keys(raw).sort();
+  if (keys.length !== 3 || keys[0] !== "dataUrl" || keys[1] !== "height" || keys[2] !== "width") return null;
+  const logo = parseStoredLogo(raw.dataUrl, raw.width, raw.height);
+  if (!logo) return null;
+  return { brandLogo: logo.src, brandLogoWidth: logo.width, brandLogoHeight: logo.height };
+}
+
+/**
+ * The columns an upsert's UPDATE sets: only the brand columns it was given, plus `updatedAt`. A column not given is never
+ * named, so the update can't touch it; anything that is not one of the nine brand columns is dropped.
+ */
+export function brandUpdateSet(
+  columns: BrandPatchColumns | BrandLogoColumns,
+  now: Date,
+): Partial<BrandRow> & { updatedAt: Date } {
+  const set: Partial<BrandRow> & { updatedAt: Date } = { updatedAt: now };
+  const given = columns as Record<string, unknown>;
+  const target = set as Record<string, unknown>;
+  for (const key of BRAND_PREFERENCE_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(given, key)) target[key] = given[key];
+  }
+  return set;
+}
+
+/** One change a premium shaper makes in App Default Settings: a line, the layout, or the logo (or its removal). */
+export type BrandEdit =
+  | { kind: "line"; key: BrandLineKey; value: string }
+  | { kind: "layout"; layout: BrandLayout }
+  | { kind: "logo"; logo: BrandLogo | null };
+
+/**
+ * The stored brand with one change laid over it (D-16: a change applies as it is made). Everything the edit does not
+ * name is kept as the very same object. A line is kept as typed — spaces and all, so typing a space between two words
+ * works — but never longer than its cap; the server trims it when it saves.
+ */
+export function applyBrandEdit(stored: StoredBrand, edit: BrandEdit): StoredBrand {
+  switch (edit.kind) {
+    case "line":
+      return { ...stored, lines: { ...stored.lines, [edit.key]: edit.value.slice(0, BRAND_LINE_MAX[edit.key]) } };
+    case "layout":
+      return { ...stored, layout: edit.layout };
+    case "logo":
+      return { ...stored, logo: edit.logo };
+  }
+}
+
 /**
  * The handoff for an account (D-05): a free account gets `{ kind: "locked" }` and its brand is never read; a premium one
  * gets its stored brand, or `{ kind: "unreadable" }` when the read fails.
