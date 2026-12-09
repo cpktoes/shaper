@@ -143,14 +143,18 @@ coarse pointer, so `e2e/app-settings.spec.ts:282-323`'s every-control-44 check e
 
 | Role | Size | Weight | Line pitch | Colour | Usage |
 |------|------|--------|-----------|--------|-------|
-| Brand name | 8 pt (2.822 mm) | 700 | 1.2 × size = 3.387 mm to the next baseline | `palette.ink` #1f2a3b | The company or shaper name, first line of the block |
-| Brand line | 7 pt (2.469 mm) | 400 | 1.2 × size = 2.963 mm | `palette.ink` #1f2a3b | Phone, Address Line 1, Address Line 2, Email or Website |
+| Brand name | 9 pt (3.175 mm) — the Rider Info labels' `captionPt` | 700 | 1.2 × size = 3.81 mm to the next baseline | `palette.ink` #1f2a3b | The company or shaper name, first line of the block |
+| Brand line | 9 pt (3.175 mm), the same | 400 | 1.2 × size = 3.81 mm | `palette.ink` #1f2a3b | Phone, Address Line 1, Address Line 2, Email or Website |
 
-- **8 pt and 7 pt are the block's full size.** A block whose widest line does not fit its room is drawn smaller as a
-  whole (§ 7, the founder's ruling of 2026-12-07), the name and the lines keeping their 8:7 ratio and 1.2 pitch, down to a
-  floor of **5 pt** for the lines (5.714 pt for the name); below that the overflow is cut with `…`. Today's smallest
-  sheet type is 8.25 pt (axis numbers, `order-form-layout.ts:323`); 7 pt Inter has a 1.80 mm cap height, 5 pt 1.29 mm —
-  business-card fine print, still legible from a home printer.
+- **Changed 2026-12-08 (fast 226, the founder after go-live):** "The your brand text needs to be as large as possible,
+  filling all available space, Font shrinks when it would start to wrap. Default starting font for the name/company line
+  should be as large as the Rider name field. rest of the lines not bold, but just as big. All fonts in this box shrink to
+  whatever the smallest font that is needed." So every line starts at 9 pt (the Rider Info labels' size), the name bold
+  and the rest regular, and the whole block is drawn smaller by one factor only when its widest line would wrap OR its
+  lines would not stand in the room's height — beside the logo at the left, or on top under a logo kept at least 6.35 mm
+  (24 dots, `topLogoMinHeightMm`) tall — down to the same **5 pt** floor for every line; below that the overflow is cut
+  with `…`. The preview's "drawn smaller" note now speaks only when a long line set the size (`widthBound`), not when five
+  lines merely share the room. (Before: 8 pt bold name, 7 pt lines in an 8:7 ratio, width-bound only.)
 - **The page-mark credit inherits** the page mark's own `microPt` (9 pt on page 1, 9.626 pt on page 2, 9 pt on the
   bottom pages), weight 400, `inkMuted` — the size of the address it sits beside (`order-form-page-2.ts:141-184`).
 

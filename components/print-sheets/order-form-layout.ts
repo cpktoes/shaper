@@ -386,14 +386,23 @@ export const ORDER_FORM_LAYOUT = {
     brand: {
       /** Air between the logo box's border and the brand block, all four sides (8 dots). */
       padMm: 2.117,
-      /** The company or shaper name, in bold. */
-      namePt: 8,
-      /** The other four lines, in regular. */
-      linePt: 7,
+      /**
+       * The company or shaper name, in bold, and the other four lines, in regular: every line starts at the size of the
+       * Rider Info fields' labels (`type.captionPt`, 9 pt) and the whole block shrinks by one factor only when its widest
+       * line would wrap or its lines would not stand in the room (the founder, 2026-12-08, fast 226: "as large as
+       * possible, filling all available space … the rest of the lines not bold, but just as big").
+       */
+      namePt: 9,
+      linePt: 9,
       /** A line's pitch (its baseline to the next line's baseline) as a multiple of its own type size. */
       leading: 1.2,
       /** Logo on Top: the gap between the logo and the first line (6 dots). */
       topGapMm: 1.588,
+      /**
+       * Logo on Top: the least height the logo keeps (24 dots) — the lines shrink before they would push the logo below it,
+       * so a five-line brand still shows its picture.
+       */
+      topLogoMinHeightMm: 6.35,
       /** Logo at Left: the widest the logo may print. */
       leftLogoMaxWidthMm: 22,
       /** Logo at Left: the gap between the logo's right edge and the lines (8 dots). */

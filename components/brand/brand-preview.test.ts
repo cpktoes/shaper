@@ -123,8 +123,9 @@ describe("brandPreviewNotes: the notes under the preview say what the box had to
   });
 
   it("with no logo, the upload note comes last", () => {
+    // Beside the square placeholder the five 9 pt lines are width-bound, so the smaller note leads (fast 226).
     const notes = notesFor({ logo: null, layout: "left", lines: { ...SALT_LINE_LINES, phone: "☎ 555" } });
-    expect(notes.map((note) => note.kind)).toEqual(["missing", "no-logo"]);
+    expect(notes.map((note) => note.kind)).toEqual(["smaller", "missing", "no-logo"]);
     expect(notes[notes.length - 1]).toEqual({ kind: "no-logo", text: NOTES.noLogo });
   });
 

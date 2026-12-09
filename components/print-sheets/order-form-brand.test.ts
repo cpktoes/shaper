@@ -21,7 +21,7 @@ import {
 } from "./order-form-brand";
 import { ORDER_FORM_LAYOUT } from "./order-form-layout";
 import { buildPage1, page1Frame } from "./order-form-page-1";
-import { flattenItems, type SheetItem } from "./sheet-page";
+import { flattenItems, type SheetItem, type SheetWeight } from "./sheet-page";
 import { ascentMm, descentMm, missingGlyphs, pointsToMm, textWidthMm } from "./sheet-text";
 
 const P1 = ORDER_FORM_LAYOUT.page1;
@@ -50,10 +50,15 @@ function textsOf(items: SheetItem[]): TextItem[] {
 }
 
 /** The lines' block height, from the first line's ascent through each pitch to the last line's descent. */
-function blockHeight(lines: { sizePt: number; weight: 400 | 700 }[]): number {
+function blockHeight(lines: { sizePt: number; weight: SheetWeight }[]): number {
   let h = ascentMm(lines[0].sizePt, lines[0].weight) + descentMm(lines[lines.length - 1].sizePt, lines[lines.length - 1].weight);
   for (let i = 0; i < lines.length - 1; i += 1) h += pointsToMm(lines[i].sizePt * B.leading);
   return h;
+}
+
+/** The block height the drawn lines actually stand, from their own sizes. */
+function drawnHeight(texts: { sizePt: number; weight: SheetWeight }[]): number {
+  return blockHeight(texts.map((t) => ({ sizePt: t.sizePt, weight: t.weight })));
 }
 
 const FIVE = [
@@ -112,21 +117,23 @@ describe("brandBlockItems — the logo and five lines, in either layout", () => 
       const logo = logoOf(items);
       expect(Math.abs(logo.w / logo.h - aspect)).toBeLessThan(EPS);
       expectInsideRoom(items);
-      const maxH = room.h - B.topGapMm - blockHeight(FIVE);
-      if (maxH * aspect <= room.w) expect(Math.abs(logo.h - maxH)).toBeLessThan(EPS);
-      else expect(Math.abs(logo.w - room.w)).toBeLessThan(EPS);
-      expect(Math.abs(logo.x + logo.w / 2 - (room.x + room.w / 2))).toBeLessThan(EPS);
       const texts = textsOf(items);
       expect(texts).toHaveLength(5);
+      const maxH = room.h - B.topGapMm - drawnHeight(texts);
+      if (maxH * aspect <= room.w) expect(Math.abs(logo.h - maxH)).toBeLessThan(EPS);
+      else expect(Math.abs(logo.w - room.w)).toBeLessThan(EPS);
+      // The lines shrink before the logo would fall below its least height (fast 226).
+      expect(logo.h).toBeGreaterThanOrEqual(B.topLogoMinHeightMm - EPS);
+      expect(Math.abs(logo.x + logo.w / 2 - (room.x + room.w / 2))).toBeLessThan(EPS);
       for (const t of texts) {
         expect(t.align).toBe("center");
         expect(Math.abs(t.x - (room.x + room.w / 2))).toBeLessThan(EPS);
       }
       // The first line stands the gap under the logo.
-      expect(Math.abs(texts[0].y - ascentMm(B.namePt, 700) - (logo.y + logo.h + B.topGapMm))).toBeLessThan(EPS);
+      expect(Math.abs(texts[0].y - ascentMm(texts[0].sizePt, 700) - (logo.y + logo.h + B.topGapMm))).toBeLessThan(EPS);
       // The whole block is centred in the room.
       const blockTop = logo.y;
-      const blockBottom = texts[4].y + descentMm(B.linePt, 400);
+      const blockBottom = texts[4].y + descentMm(texts[4].sizePt, 400);
       expect(Math.abs(blockTop - room.y - (room.y + room.h - blockBottom))).toBeLessThan(1e-6);
     });
 
@@ -144,17 +151,17 @@ describe("brandBlockItems — the logo and five lines, in either layout", () => 
         expect(t.align).toBe("left");
         expect(Math.abs(t.x - (logo.x + logo.w + B.leftGapMm))).toBeLessThan(EPS);
       }
-      const blockTop = texts[0].y - ascentMm(B.namePt, 700);
-      expect(Math.abs(blockTop - (room.y + (room.h - blockHeight(FIVE)) / 2))).toBeLessThan(EPS);
+      const blockTop = texts[0].y - ascentMm(texts[0].sizePt, 700);
+      expect(Math.abs(blockTop - (room.y + (room.h - drawnHeight(texts)) / 2))).toBeLessThan(EPS);
       expectInsideRoom(items);
     });
   }
 
-  it("draws the founder's wordmark proportions across the full room width on top", () => {
+  it("draws the founder's wordmark proportions across the full room width on top, with the name alone under it", () => {
     const brand: SheetBrand = {
       logo: { src: "data:image/png;base64,AAAA", width: WORDMARK_WIDTH, height: WORDMARK_HEIGHT },
       layout: "top",
-      lines: SALT_LINE_LINES,
+      lines: { ...EMPTY_BRAND_LINES, name: SALT_LINE_LINES.name },
     };
     const logo = logoOf(brandBlockItems(brand, box));
     expect(Math.abs(logo.w - room.w)).toBeLessThan(EPS);
@@ -173,9 +180,11 @@ describe("brandBlockItems — the logo and five lines, in either layout", () => 
         "brand-contact",
       ]);
       expect(textsOf(items).map((t) => t.text)).toEqual(Object.values(SALT_LINE_LINES));
+      // One size for every line (the name in bold, the rest regular), the block's one factor applied to all.
+      const { factor } = fitBrandBlock(brandOf("square", layout), box);
       expect(textsOf(items).map((t) => [t.sizePt, t.weight, t.color])).toEqual([
-        [B.namePt, 700, ORDER_FORM_LAYOUT.palette.ink],
-        ...Array.from({ length: 4 }, () => [B.linePt, 400, ORDER_FORM_LAYOUT.palette.ink]),
+        [B.namePt * factor, 700, ORDER_FORM_LAYOUT.palette.ink],
+        ...Array.from({ length: 4 }, () => [B.linePt * factor, 400, ORDER_FORM_LAYOUT.palette.ink]),
       ]);
       expect(items.some((item) => item.part === "logo")).toBe(false);
       expect(logoOf(items).src).toBe(brandFixtureLogo("square").src);
@@ -184,13 +193,13 @@ describe("brandBlockItems — the logo and five lines, in either layout", () => 
 
   it("closes up an empty line: lines 2 and 4 empty leave three lines and three lines' height (D-11)", () => {
     const lines = { ...SALT_LINE_LINES, phone: "", address2: "   " };
-    const three = [FIVE[0], FIVE[1], FIVE[2]];
     for (const layout of ["top", "left"] as const) {
       const items = brandBlockItems(brandOf("square", layout, lines), box);
       const texts = textsOf(items);
       expect(texts.map((t) => t.part)).toEqual(["brand-name", "brand-address-1", "brand-contact"]);
-      const height = texts[2].y + descentMm(B.linePt, 400) - (texts[0].y - ascentMm(B.namePt, 700));
-      expect(Math.abs(height - blockHeight(three))).toBeLessThan(EPS);
+      expect(texts).toHaveLength(3);
+      const height = texts[2].y + descentMm(texts[2].sizePt, 400) - (texts[0].y - ascentMm(texts[0].sizePt, 700));
+      expect(Math.abs(height - drawnHeight(texts))).toBeLessThan(EPS);
       expectInsideRoom(items);
     }
   });
@@ -238,7 +247,13 @@ describe("fitBrandBlock — any line a shaper types fits the box (D-25)", () => 
   type PathItem = Extract<SheetItem, { kind: "path" }>;
   const sizeOf = (isName: boolean) => (isName ? B.namePt : B.linePt);
 
-  it("the floor is 5 pt for the lines, so the factor stops at 5 ÷ 7", () => {
+  it("every line starts at the Rider Info labels' size, the name bold and the rest regular (fast 226)", () => {
+    expect(B.namePt).toBe(P1.type.captionPt);
+    expect(B.linePt).toBe(P1.type.captionPt);
+    expect(B.topLogoMinHeightMm).toBe(6.35);
+  });
+
+  it("the floor is 5 pt for every line, so the factor stops at 5 ÷ 9", () => {
     expect(BRAND_FLOOR_PT).toBe(5);
     expect(BRAND_FLOOR_FACTOR).toBe(BRAND_FLOOR_PT / B.linePt);
   });
@@ -267,7 +282,7 @@ describe("fitBrandBlock — any line a shaper types fits the box (D-25)", () => 
     for (const t of texts) expect(t.text).not.toContain("…");
     expect(texts.find((t) => t.part === "brand-address-1")?.text).toBe(KONTOES_LINES.address1);
     expect(texts.map((t) => t.text)).toEqual(Object.values(KONTOES_LINES));
-    // One factor for every line: the name stays 8:7 to the lines.
+    // One factor for every line, and one size.
     expect(texts.map((t) => t.sizePt)).toEqual([B.namePt * fit.factor, ...Array.from({ length: 4 }, () => B.linePt * fit.factor)]);
     expectInsideRoom(fit.items);
   });
@@ -288,13 +303,40 @@ describe("fitBrandBlock — any line a shaper types fits the box (D-25)", () => 
     expectInsideRoom(fit.items);
   });
 
-  it("the Salt Line set prints full size in both layouts with the wide logo", () => {
-    for (const layout of ["top", "left"] as const) {
-      const fit = fitBrandBlock(brandOf("wide", layout), box);
-      expect(fit.factor).toBe(1);
+  it("the Salt Line set with the wide logo: five 9 pt lines are height-bound on top and width-bound at the left, never cut", () => {
+    const fullH = blockHeight(FIVE);
+    const top = fitBrandBlock(brandOf("wide", "top"), box);
+    expect(Math.abs(top.factor - (room.h - B.topGapMm - B.topLogoMinHeightMm) / fullH)).toBeLessThan(EPS);
+    expect(Math.abs(logoOf(top.items).h - B.topLogoMinHeightMm)).toBeLessThan(EPS);
+    const left = fitBrandBlock(brandOf("wide", "left"), box);
+    const leftLogo = logoOf(left.items);
+    const widest = Math.max(
+      textWidthMm(SALT_LINE_LINES.name, B.namePt, 700),
+      ...(["phone", "address1", "address2", "contact"] as const).map((k) => textWidthMm(SALT_LINE_LINES[k], B.linePt, 400)),
+    );
+    expect(Math.abs(left.factor - (room.w - leftLogo.w - B.leftGapMm) / widest)).toBeLessThan(EPS);
+    expect(top.widthBound).toBe(false);
+    expect(left.widthBound).toBe(true);
+    for (const fit of [top, left]) {
+      expect(fit.factor).toBeLessThan(1);
+      expect(fit.factor).toBeGreaterThan(BRAND_FLOOR_FACTOR);
       expect(fit.cut).toBe(false);
       expect(fit.missing).toEqual([]);
-      expect(textsOf(fit.items).map((t) => t.sizePt)).toEqual([B.namePt, B.linePt, B.linePt, B.linePt, B.linePt]);
+      const sizes = textsOf(fit.items).map((t) => t.sizePt);
+      expect(sizes).toEqual(Array.from({ length: 5 }, () => B.linePt * fit.factor));
+      expectInsideRoom(fit.items);
+    }
+  });
+
+  it("the name alone, or a short set, prints at the full 9 pt", () => {
+    for (const layout of ["top", "left"] as const) {
+      const fit = fitBrandBlock(brandOf("wide", layout, { ...EMPTY_BRAND_LINES, name: SALT_LINE_LINES.name, phone: SALT_LINE_LINES.phone }), box);
+      expect(fit.factor).toBe(1);
+      expect(fit.widthBound).toBe(false);
+      expect(textsOf(fit.items).map((t) => [t.sizePt, t.weight])).toEqual([
+        [B.namePt, 700],
+        [B.linePt, 400],
+      ]);
     }
   });
 
@@ -335,7 +377,7 @@ describe("fitBrandBlock — any line a shaper types fits the box (D-25)", () => 
     expect(stripped.missing).toEqual(["☎", "📞"]);
   });
 
-  it("block heights for one to five lines, name first, are ascent + pitches + descent at full size", () => {
+  it("block heights for one to five lines, name first, are ascent + pitches + descent at the drawn size", () => {
     const order = ["name", "phone", "address1", "address2", "contact"] as const;
     for (let n = 1; n <= 5; n += 1) {
       const lines = { ...EMPTY_BRAND_LINES };
@@ -344,22 +386,23 @@ describe("fitBrandBlock — any line a shaper types fits the box (D-25)", () => 
       let expected = ascentMm(sizes[0].sizePt, sizes[0].weight) + descentMm(sizes[n - 1].sizePt, sizes[n - 1].weight);
       for (let i = 0; i < n - 1; i += 1) expected += pointsToMm(sizes[i].sizePt * B.leading);
       const fit = fitBrandBlock(brandOf("square", "left", lines), box);
-      expect(fit.factor).toBe(1);
+      expect(fit.factor).toBeLessThanOrEqual(1);
+      expect(fit.factor).toBeGreaterThan(BRAND_FLOOR_FACTOR);
       const texts = textsOf(fit.items);
       expect(texts).toHaveLength(n);
       const measured =
         texts[n - 1].y + descentMm(texts[n - 1].sizePt, texts[n - 1].weight) - (texts[0].y - ascentMm(texts[0].sizePt, texts[0].weight));
-      expect(Math.abs(measured - expected)).toBeLessThan(EPS);
+      expect(Math.abs(measured - expected * fit.factor)).toBeLessThan(EPS);
     }
   });
 
-  it("a block with no name starts at a 7 pt line's ascent", () => {
+  it("a block with no name starts at a regular line's ascent", () => {
     const lines = { ...SALT_LINE_LINES, name: "" };
-    const four = FIVE.slice(1);
     const texts = textsOf(fitBrandBlock(brandOf("square", "left", lines), box).items);
     expect(texts[0].part).toBe("brand-phone");
-    const blockTop = room.y + (room.h - blockHeight(four)) / 2;
-    expect(Math.abs(texts[0].y - (blockTop + ascentMm(B.linePt, 400)))).toBeLessThan(EPS);
+    expect(texts[0].weight).toBe(400);
+    const blockTop = room.y + (room.h - drawnHeight(texts)) / 2;
+    expect(Math.abs(texts[0].y - (blockTop + ascentMm(texts[0].sizePt, 400)))).toBeLessThan(EPS);
   });
 
   it("a 1:2 logo at left stands the room's full height, the lines beside its actual edge; on top it is height-bound", () => {
@@ -370,21 +413,31 @@ describe("fitBrandBlock — any line a shaper types fits the box (D-25)", () => 
     expect(Math.abs(logo.h - room.h)).toBeLessThan(EPS);
     expect(Math.abs(logo.w - logo.h / 2)).toBeLessThan(EPS);
     for (const t of textsOf(left.items)) expect(Math.abs(t.x - (logo.x + logo.w + B.leftGapMm))).toBeLessThan(EPS);
-    const top = logoOf(fitBrandBlock(brandOf("tall", "top"), box).items);
-    expect(Math.abs(top.h - (room.h - B.topGapMm - blockHeight(FIVE)))).toBeLessThan(EPS);
+    const topFit = fitBrandBlock(brandOf("tall", "top"), box);
+    const top = logoOf(topFit.items);
+    expect(Math.abs(top.h - (room.h - B.topGapMm - drawnHeight(textsOf(topFit.items))))).toBeLessThan(EPS);
     expect(top.w).toBeLessThan(room.w);
   });
 
-  it("a very wide logo on top with five lines is width-bound at the room's full width", () => {
-    const brand: BrandBlockInput = {
-      logo: { src: "data:image/png;base64,AAAA", width: WORDMARK_WIDTH, height: WORDMARK_HEIGHT },
-      layout: "top",
-      lines: SALT_LINE_LINES,
+  it("a very wide logo on top with five lines keeps its least height, the lines shrunk to leave it; with two lines it spans the room", () => {
+    const logoOfLines = (lines: typeof SALT_LINE_LINES) => {
+      const brand: BrandBlockInput = {
+        logo: { src: "data:image/png;base64,AAAA", width: WORDMARK_WIDTH, height: WORDMARK_HEIGHT },
+        layout: "top",
+        lines,
+      };
+      return fitBrandBlock(brand, box);
     };
-    const logo = logoOf(fitBrandBlock(brand, box).items);
-    expect(Math.abs(logo.w - room.w)).toBeLessThan(EPS);
-    expect(Math.abs(logo.h - logo.w / (WORDMARK_WIDTH / WORDMARK_HEIGHT))).toBeLessThan(EPS);
-    expect(logo.h).toBeLessThan(room.h - B.topGapMm - blockHeight(FIVE));
+    const five = logoOfLines(SALT_LINE_LINES);
+    const fiveLogo = logoOf(five.items);
+    expect(Math.abs(fiveLogo.h - B.topLogoMinHeightMm)).toBeLessThan(EPS);
+    expect(fiveLogo.w).toBeLessThan(room.w);
+    expect(five.factor).toBeLessThan(1);
+    const two = logoOfLines({ ...EMPTY_BRAND_LINES, name: SALT_LINE_LINES.name, phone: SALT_LINE_LINES.phone });
+    const twoLogo = logoOf(two.items);
+    expect(Math.abs(twoLogo.w - room.w)).toBeLessThan(EPS);
+    expect(Math.abs(twoLogo.h - twoLogo.w / (WORDMARK_WIDTH / WORDMARK_HEIGHT))).toBeLessThan(EPS);
+    expect(two.factor).toBe(1);
   });
 
   describe("before a logo: the preview's placeholder", () => {

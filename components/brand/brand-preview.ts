@@ -91,7 +91,8 @@ export type BrandPreviewNote = { kind: "smaller" | "cut" | "missing" | "no-logo"
 export function brandPreviewNotes(fit: BrandBlockFit, hasLogo: boolean, hasWallLogo = false): BrandPreviewNote[] {
   const words = YOUR_BRAND_COPY.preview.notes;
   const notes: BrandPreviewNote[] = [];
-  if (fit.factor < 1) notes.push({ kind: "smaller", text: words.smaller });
+  // Only a long line earns the note: five lines sharing the room's height are simply as large as they can be (fast 226).
+  if (fit.widthBound) notes.push({ kind: "smaller", text: words.smaller });
   if (fit.cut) notes.push({ kind: "cut", text: words.cut });
   if (fit.missing.length > 0) notes.push({ kind: "missing", text: `${words.missingPrefix}${fit.missing.join(" ")}` });
   if (!hasLogo) notes.push({ kind: "no-logo", text: hasWallLogo ? words.noLogoWallOnly : words.noLogo });
