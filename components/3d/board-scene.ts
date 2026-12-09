@@ -580,7 +580,7 @@ interface DrawnBay {
   setPaint(wall: string, ceiling: string): void;
   /**
    * Takes down whatever logos hang and hangs the shaper's (Phase 19), or the founder's two for `null`: new planes at the
-   * new sizes, never a picture swapped onto the old ones. `onLogos` fires once both pictures of this hanging have come.
+   * new sizes, never a picture swapped onto the old ones. `onLogos` fires once every picture of this hanging has come (one for a shaper's logo, two for the founder's).
    * A shaper's picture that fails to load hangs the founder's two instead (code review IN-06), and `onFellBack` is told
    * first so the host stops saying the shaper's logo is up.
    */
@@ -694,19 +694,28 @@ function buildBay(treatment: BayTreatment, sharpestAtAnAngle: number): DrawnBay 
     generation += 1;
     const mine = generation;
     const record = hung;
-    let logosToCome = 2;
-    // Each place names its group, so one material per picture is shared across the room and `logos`.
-    const logo = (url: string, width: number, height: number, places: readonly { at: Vec3; turn: Vec3; parent?: Group }[]) => {
-      const material = new MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, visible: false });
-      record.owned.push(material);
-      for (const { at, turn, parent = room } of places) {
-        const geometry = new PlaneGeometry(width, height);
-        const mesh = new Mesh(geometry, material);
-        mesh.position.set(...at);
-        mesh.rotation.set(...turn);
-        parent.add(mesh);
-        record.meshes.push(mesh);
-        record.owned.push(geometry);
+    // One load per picture: the shaper's one logo shared by the side and end walls, or the founder's two (code review IN-09).
+    let picturesToCome = brand ? 1 : 2;
+    // One picture, loaded once, on every fit that wants it: each fit sizes its own planes (and its own material), and each
+    // place names its group, so a picture is shared across the room and `logos`.
+    const picture = (
+      url: string,
+      fits: readonly { widthMm: number; heightMm: number; places: readonly { at: Vec3; turn: Vec3; parent?: Group }[] }[],
+    ) => {
+      const materials: MeshBasicMaterial[] = [];
+      for (const { widthMm, heightMm, places } of fits) {
+        const material = new MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, visible: false });
+        record.owned.push(material);
+        materials.push(material);
+        for (const { at, turn, parent = room } of places) {
+          const geometry = new PlaneGeometry(widthMm, heightMm);
+          const mesh = new Mesh(geometry, material);
+          mesh.position.set(...at);
+          mesh.rotation.set(...turn);
+          parent.add(mesh);
+          record.meshes.push(mesh);
+          record.owned.push(geometry);
+        }
       }
       loader.load(url, (texture) => {
         if (gone || mine !== generation) {
@@ -716,11 +725,13 @@ function buildBay(treatment: BayTreatment, sharpestAtAnAngle: number): DrawnBay 
         texture.colorSpace = SRGBColorSpace;
         texture.anisotropy = sharpestAtAnAngle;
         record.owned.push(texture);
-        material.map = texture;
-        material.visible = true;
-        material.needsUpdate = true;
-        logosToCome -= 1;
-        if (logosToCome === 0) onLogos();
+        for (const material of materials) {
+          material.map = texture;
+          material.visible = true;
+          material.needsUpdate = true;
+        }
+        picturesToCome -= 1;
+        if (picturesToCome === 0) onLogos();
       }, undefined, () => {
         // A picture that will not decode must never leave bare walls (code review IN-06): the shaper's falls back to the
         // founder's two through this same guard (the first failure bumps the generation, so the second is ignored), and
@@ -732,8 +743,8 @@ function buildBay(treatment: BayTreatment, sharpestAtAnAngle: number): DrawnBay 
           hangLogos(null, onLogos, onFellBack);
           return;
         }
-        logosToCome -= 1;
-        if (logosToCome === 0) onLogos();
+        picturesToCome -= 1;
+        if (picturesToCome === 0) onLogos();
       });
     };
     // The side places: centred along each side wall; the end places: the -X back wall's in `logos`, so it stays with no
@@ -749,15 +760,17 @@ function buildBay(treatment: BayTreatment, sharpestAtAnAngle: number): DrawnBay 
     if (brand) {
       // The shaper's one logo in all four places, fitted to each by its own shape (D-14, D-24).
       const side = bayBrandSideLogo(brand.aspect);
-      logo(brand.src, side.widthMm, side.heightMm, sidePlaces(side.centreYMm));
       const end = bayBrandEndLogo(brand.aspect);
-      logo(brand.src, end.widthMm, end.heightMm, endPlaces(end.centreYMm));
+      picture(brand.src, [
+        { widthMm: side.widthMm, heightMm: side.heightMm, places: sidePlaces(side.centreYMm) },
+        { widthMm: end.widthMm, heightMm: end.heightMm, places: endPlaces(end.centreYMm) },
+      ]);
     } else {
       // The founder's two, white on nothing: the circle on the side walls, the line logo on the end walls.
       const side = baySideLogo();
-      logo(CIRCLE_LOGO_URL, side.sizeMm, side.sizeMm, sidePlaces(side.centreYMm));
+      picture(CIRCLE_LOGO_URL, [{ widthMm: side.sizeMm, heightMm: side.sizeMm, places: sidePlaces(side.centreYMm) }]);
       const end = bayEndLogo(LINE_LOGO_ASPECT);
-      logo(LINE_LOGO_URL, end.widthMm, end.heightMm, endPlaces(end.centreYMm));
+      picture(LINE_LOGO_URL, [{ widthMm: end.widthMm, heightMm: end.heightMm, places: endPlaces(end.centreYMm) }]);
     }
   };
 
@@ -848,7 +861,7 @@ export function mountBoardScene(
   /**
    * Hangs the shaper's logo, or the founder's two (Phase 19). The host says whose is up (`data-bay-logo-source`) and, for
    * the shaper's, which of their two logos (`data-bay-brand-logo`: `paper` or `wall`, D-26; absent while the founder's
-   * hang) from the start of each hanging, and `data-bay-logos` turns `ready` again once both of its pictures have come.
+   * hang) from the start of each hanging, and `data-bay-logos` turns `ready` again once every picture of the hanging has come (one for a shaper's logo, two for the founder's).
    * A logo with no usable shape hangs the founder's two, and so does one whose picture fails to load (code review IN-06:
    * the host then says `founder` and drops `data-bay-brand-logo`, and `data-bay-logos` still turns `ready`).
    */

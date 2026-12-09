@@ -9,8 +9,8 @@ import { brandStandIn } from "./helpers/brand";
  * A premium shaper's own logo on the four walls of the 3D bay (Phase 19, plan 05, D-14, D-15, D-23, D-24, R4, R5).
  *
  * The host says whose logos hang (`data-bay-logo-source`: `brand` or `founder`), which of the shaper's two logos it is
- * (`data-bay-brand-logo`: `paper` or `wall`, plan 19-09, D-26; absent for the founder's) and when both of a hanging's
- * pictures have come (`data-bay-logos="ready"`). The test logos are the stand-in's fixtures: a teal field (rgb 12, 84, 92) with a white
+ * (`data-bay-brand-logo`: `paper` or `wall`, plan 19-09, D-26; absent for the founder's) and when every picture of a hanging has come
+ * (`data-bay-logos="ready"`). The test logos are the stand-in's fixtures: a teal field (rgb 12, 84, 92) with a white
  * shape inside, see-through around it, so the shaper's logo is counted by its teal and the founder's by its white. The
  * white wall logo (`wide-white-wall`, `wall-only`) is white with a see-through bar: counted by its white, with no teal
  * up high to show the wide paper logo is not what hangs.
@@ -138,7 +138,7 @@ test.describe("a premium shaper's logo on the bay's walls", () => {
   });
 
   for (const choice of ["tall", "very-wide"] as const) {
-    test(`a ${choice} logo hangs too, both of its pictures come`, async ({ page }) => {
+    test(`a ${choice} logo hangs too, and its picture comes`, async ({ page }) => {
       await brandStandIn(page, choice);
       await page.goto("/design/3d");
       const host = await waitForBoard(page);

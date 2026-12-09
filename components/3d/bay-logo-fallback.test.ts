@@ -26,3 +26,20 @@ describe("logoLoadFailure — a picture that fails to load never leaves bare wal
     expect(source).toMatch(/loader\.load\([\s\S]*?logoLoadFailure\(/);
   });
 });
+
+/** The scene's source with its block and line comments taken out, so only code is counted. */
+function codeOf(source: string): string {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .split("\n")
+    .map((line) => line.replace(/\/\/.*$/, ""))
+    .join("\n");
+}
+
+describe("one load per picture (code review IN-09)", () => {
+  it("the scene loads each picture once: one loader.load, and a shaper's logo named once for all four places", () => {
+    const code = codeOf(readFileSync(fileURLToPath(new URL("./board-scene.ts", import.meta.url)), "utf8"));
+    expect(code.match(/loader\.load\(/g)).toHaveLength(1);
+    expect(code.match(/brand\.src/g)).toHaveLength(1);
+  });
+});
