@@ -38,3 +38,21 @@ Then, the same day: "i meant STEP file." — so `.shp` reads as STEP (`.step` / 
 | B | **"3D .dxf".** A 3D mesh (3DFACE entities) or the Phase 16 wireframe polylines brought back to the 3D page; which CAD program it is checked in (Fusion 360, Rhino, SolidWorks). | Phase 16's wireframe exists; a mesh DXF is new. |
 | C | **The long sheet's paper.** Roll widths of 24", 36" or 42" (plotters misprint at the roll's full width; 35.5" on a 36" roll); whether the sheet is the outline alone, half the outline (the template a shaper cuts), or the outline with the rail and rocker; the scale check square. | Decides the page's width and what a print shop is told. |
 | D | **Where the buttons live.** SUMMARY beside Print Order Form, the TEMPLATE page, or the 3D page's export. | The 3D page already has one export button and a preview. |
+
+*(Planning note, 2026-12-09: the four numbered requirements above are cited as R1–R4 by the roadmap, the research and the plans — R1 the long sheet, R2 the 3D .dxf, R3 the STEP file, R4 premium only. The locked text is unchanged.)*
+
+## Edge Coverage
+
+To be filled by the planning research (2026-12-09); the placeholder row is replaced by the research's table.
+
+| Category | Requirement | Status | Resolution / Reason |
+|---|---|---|---|
+| (placeholder — the research fills this table) | R1–R4 | unresolved | pending the planning research |
+
+## Prohibitions
+
+To be filled by the planning research (2026-12-09); the placeholder row is replaced by the research's table.
+
+| Prohibition (must-NOT statement) | Requirement | Status | Verification / Reason |
+|---|---|---|---|
+| (placeholder — the research fills this table) | R1–R4 | unresolved | pending the planning research |
