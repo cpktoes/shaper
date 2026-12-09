@@ -428,7 +428,7 @@ test.describe("the 3D screen", () => {
     }
   });
 
-  test("10b. each step of the Room icon paints the room: the theme's, then the bright blue, then no room, then the theme's", async ({ page }, testInfo) => {
+  test("10b. each step of the Room icon paints the room: the theme's, then the bright blue, then no room, then no logo either, then the theme's", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "one computer proves the paint");
     await page.addInitScript(([key, value]) => window.localStorage.setItem(key, value), [THEME_STORAGE_KEY, "daylight"] as const);
     await page.goto("/design/3d");
@@ -456,6 +456,12 @@ test.describe("the 3D screen", () => {
     await roomIcon(page).click();
     await expect(host).toHaveAttribute("data-bay", "off");
     await expect(host).toHaveAttribute("data-bay-look", "none");
+    await settle(host);
+    await expectCornerIs(host, await threeDGround(page));
+
+    await roomIcon(page).click();
+    await expect(host).toHaveAttribute("data-bay", "off");
+    await expect(host).toHaveAttribute("data-bay-look", "bare");
     await settle(host);
     await expectCornerIs(host, await threeDGround(page));
 
@@ -496,6 +502,8 @@ test.describe("the 3D screen", () => {
 
     await roomIcon(page).click();
     await expect(host).toHaveAttribute("data-bay-look", "none");
+    await roomIcon(page).click();
+    await expect(host).toHaveAttribute("data-bay-look", "bare");
     await roomIcon(page).click();
     await expect(host).toHaveAttribute("data-bay-look", "theme");
     await settle(host);

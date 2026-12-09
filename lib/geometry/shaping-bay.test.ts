@@ -29,6 +29,7 @@ import {
   isRaised,
   liftOfRaise,
   lookOfSwing,
+  bayRoomOn,
   nextBayLook,
   overPad,
   rackAngles,
@@ -197,16 +198,24 @@ describe("the room", () => {
     expect(BAY_PAINT.ceiling).toBe("#04142e");
   });
 
-  it("the Room icon goes theme room, blue room, no room, and round again", () => {
+  it("the Room icon goes theme room, blue room, no room, no room and no logo, and round again (fast 227)", () => {
     expect(nextBayLook("theme")).toBe("blue");
     expect(nextBayLook("blue")).toBe("none");
-    expect(nextBayLook("none")).toBe("theme");
+    expect(nextBayLook("none")).toBe("bare");
+    expect(nextBayLook("bare")).toBe("theme");
   });
 
-  it("three presses from any step land where they began", () => {
-    for (const look of ["theme", "blue", "none"] as const) {
-      expect(nextBayLook(nextBayLook(nextBayLook(look)))).toBe(look);
+  it("four presses from any step land where they began", () => {
+    for (const look of ["theme", "blue", "none", "bare"] as const) {
+      expect(nextBayLook(nextBayLook(nextBayLook(nextBayLook(look))))).toBe(look);
     }
+  });
+
+  it("only the two rooms draw the room", () => {
+    expect(bayRoomOn("theme")).toBe(true);
+    expect(bayRoomOn("blue")).toBe(true);
+    expect(bayRoomOn("none")).toBe(false);
+    expect(bayRoomOn("bare")).toBe(false);
   });
 });
 

@@ -209,6 +209,9 @@ test.describe("a premium shaper's logo on the bay's walls", () => {
     await settled(host);
     const farNoRoom = await countIn(host, FAR_WALL, isTeal);
 
+    // Two presses back to the theme room: the first is the fourth step, no room and no logo (fast 227).
+    await cornerSwitch(page, THREE_D_COPY.room).click();
+    await expect(host).toHaveAttribute("data-bay-look", "bare");
     await cornerSwitch(page, THREE_D_COPY.room).click();
     await expect(host).toHaveAttribute("data-bay-look", "theme");
     await settled(host);

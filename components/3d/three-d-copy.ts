@@ -158,7 +158,8 @@ export const THREE_D_COPY = {
   roomTip: {
     theme: "Room — click for the bright blue room.",
     blue: "Room — click for no room: a plain background and a free spin.",
-    none: "Room — click for the room in this theme's colours.",
+    none: "Room — click for no logo either: a plain background alone.",
+    bare: "Room — click for the room in this theme's colours.",
   },
 
   // On the canvas: each message is two lines.

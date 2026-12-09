@@ -77,6 +77,7 @@ import {
   walkGlideAt,
   walkKey,
   WALK_VIEWS,
+  bayRoomOn,
   type BayLens,
   type BayLook,
   type RackAngles,
@@ -567,12 +568,13 @@ export function ThreeDScreen() {
   }, [wire]);
 
   // The Room icon (the founder, 2026-11-05: "we also need a toggle to turn the room off (plain background)"; three steps
-  // since 2026-11-06, quick 261106-ni6): the theme room when the screen opens, then the bright blue room, then no room, and
-  // never saved. A view switch only, like the other three, and Walk Around has no meaning with no room.
+  // since 2026-11-06, quick 261106-ni6; a fourth since 2026-12-08, fast 227): the theme room when the screen opens, then the
+  // bright blue room, then no room with the back wall's logo, then no room and no logo, and never saved. A view switch
+  // only, like the other three, and Walk Around has no meaning with no room.
   const bareRoom = useSyncExternalStore(subscribeNever, readBareRoom, isServerPaint);
   const [lookPick, setLookPick] = useState<BayLook | null>(null);
-  const bayLook: BayLook = lookPick ?? (bareRoom ? "none" : "theme");
-  const roomOn = bayLook !== "none";
+  const bayLook: BayLook = lookPick ?? (bareRoom ? "bare" : "theme");
+  const roomOn = bayRoomOn(bayLook);
   const [mode, setMode] = useState<DragMode>("turn");
   const dragMode: DragMode = roomOn ? mode : "turn";
 

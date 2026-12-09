@@ -63,6 +63,7 @@ import type { Vec3 } from "@/lib/geometry/board-surface";
 import { FIN_ROOT_SINK, type PlacedFin } from "@/lib/geometry/fin-outline";
 import type { renderMesh, stringerLines } from "@/lib/geometry/board-surface-render";
 import {
+  bayRoomOn,
   BAY,
   BAY_PAINT,
   BAY_TREATMENTS,
@@ -141,12 +142,13 @@ export interface BoardSceneHandle {
   /** Stands the viewer (D-43): the camera's place and axes inside the room. One frame per call. */
   setViewer(viewer: Viewer): void;
   /**
-   * The Room icon's three steps (the founder, 2026-11-05 and 2026-11-06, quick 261106-ni6). `"theme"` paints the walls and
-   * ceiling in the theme's colours and `"blue"` in the bright blue room's; nothing else about the room changes between
-   * the two, and neither touches the board. In either room all four logos show. `"none"` hides the walls, floor, ceiling,
-   * strips, shelves and racks and three of the logos, the back wall's line logo alone staying where it is ("with no room,
-   * just keep the one linear logo in the back", the founder, 2026-11-06), and
-   * the canvas clears to the theme's ground. The strips' light on the board stays, so the board reads the same.
+   * The Room icon's four steps (the founder, 2026-11-05 and 2026-11-06, quick 261106-ni6; the fourth 2026-12-08, fast
+   * 227). `"theme"` paints the walls and ceiling in the theme's colours and `"blue"` in the bright blue room's; nothing
+   * else about the room changes between the two, and neither touches the board. In either room all four logos show.
+   * `"none"` hides the walls, floor, ceiling, strips, shelves and racks and three of the logos, the back wall's line logo
+   * alone staying where it is ("with no room, just keep the one linear logo in the back", the founder, 2026-11-06), and
+   * the canvas clears to the theme's ground. `"bare"` takes that last logo away too: the plain background alone. The
+   * strips' light on the board stays throughout, so the board reads the same.
    */
   setRoom(look: BayLook): void;
   /**
@@ -868,13 +870,10 @@ export function mountBoardScene(
       },
     );
   };
-  // The first logos hung are the ones the screen opened with, so a shaper's bay never shows the founder's first.
+  // The first logos hung are the ones the screen opened with, so a shaper's bay never shows the founder's first. (The
+  // specs that find the board by what differs from the plain ground open on the `"bare"` step through the screen's
+  // development hook, which `setRoom` draws with no logo at all — since fast 227 the Room icon reaches it too.)
   hangLogos(options?.brandLogo ?? null);
-  // The specs that find the board by what differs from the plain ground start with the room off through this hook, and
-  // leave the back wall's logo out with it. The Room icon never does, and a production build never reads it.
-  if (process.env.NODE_ENV !== "production" && (globalThis as { __shaper3dBareRoom?: unknown }).__shaper3dBareRoom === true) {
-    bay.logos.visible = false;
-  }
   scene.add(new AmbientLight(treatment.fillColour, treatment.fill));
   scene.add(new HemisphereLight(BAY_PAINT.hemisphereSky, BAY_PAINT.hemisphereGround, treatment.bounce * 3));
 
@@ -1210,7 +1209,9 @@ export function mountBoardScene(
     setRoom(next) {
       if (disposed) return;
       look = next;
-      bay.room.visible = next !== "none";
+      bay.room.visible = bayRoomOn(next);
+      // The back wall's logo stands beside the room and stays through "none"; only "bare" takes it down (fast 227).
+      bay.logos.visible = next !== "bare";
       paintRoom();
       schedule();
     },

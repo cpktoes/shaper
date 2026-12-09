@@ -79,16 +79,27 @@ export const BAY = {
 } as const;
 
 /**
- * Which room the 3D screen is showing (quick 261106-ni6, the founder, 2026-11-06): the room in the theme's colours, which
- * it opens on; the bright blue room; or no room, a plain background and a free spin. A view setting, never saved.
+ * Which room the 3D screen is showing (quick 261106-ni6, the founder, 2026-11-06; fast 227, 2026-12-08): the room in the
+ * theme's colours, which it opens on; the bright blue room; no room — a plain background and a free spin, the back wall's
+ * logo alone kept; or `"bare"`, the plain background with no logo either. A view setting, never saved.
  */
-export type BayLook = "theme" | "blue" | "none";
+export type BayLook = "theme" | "blue" | "none" | "bare";
 
-/** What a press of the Room icon goes to: the theme room, then the bright blue room, then no room, and round again. */
+/**
+ * What a press of the Room icon goes to: the theme room, then the bright blue room, then no room, then no room and no
+ * logo (the founder, 2026-12-08: "one more toggle … that removes the logo (plain background) before cycling back to the
+ * accent colored room with logo"), and round again.
+ */
 export function nextBayLook(look: BayLook): BayLook {
   if (look === "theme") return "blue";
   if (look === "blue") return "none";
+  if (look === "none") return "bare";
   return "theme";
+}
+
+/** Whether a look draws the room at all: the two rooms do, the two plain backgrounds do not. */
+export function bayRoomOn(look: BayLook): boolean {
+  return look === "theme" || look === "blue";
 }
 
 /**

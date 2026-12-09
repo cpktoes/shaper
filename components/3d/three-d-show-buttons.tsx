@@ -4,7 +4,7 @@ import { HashIcon, WarehouseIcon } from "lucide-react";
 import { FinPlacementIcon } from "@/components/outline/fin-placement-icon";
 import { BlankTopViewIcon, ContourStripesIcon, ViewerToolbarButton } from "@/components/viewer/toolbar-button";
 import { COARSE_TOUCH_BOX } from "@/components/viewer/zoom-viewport";
-import { nextBayLook, type BayLook } from "@/lib/geometry/shaping-bay";
+import { bayRoomOn, nextBayLook, type BayLook } from "@/lib/geometry/shaping-bay";
 import { cn } from "@/lib/utils";
 import { THREE_D_COPY } from "./three-d-copy";
 
@@ -116,7 +116,7 @@ export function ThreeDShowButtons({
       <ViewerToolbarButton
         label={THREE_D_COPY.room}
         title={THREE_D_COPY.roomTip[roomLook]}
-        pressed={roomLook !== "none"}
+        pressed={bayRoomOn(roomLook)}
         disabled={disabled}
         onClick={() => onRoomLook(nextBayLook(roomLook))}
         data-three-d-show="room"

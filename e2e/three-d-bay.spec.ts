@@ -13,7 +13,7 @@ import { countDifferent, decodePng } from "./helpers/canvas-pixels";
  * The host reports what the tests read: `data-turn` (the board's turn), `data-room` (the camera and the strips' ends,
  * read back from the scene after every frame), `data-place` (the board's centre in the room), `data-racks` (the racks'
  * own turn, read back from the scene: always none), `data-viewer` (azimuth, elevation, sight), `data-mode`, `data-bay`
- * (on or off) and `data-bay-look` (which step of the Room icon: theme, blue or none).
+ * (on or off) and `data-bay-look` (which step of the Room icon: theme, blue, none or bare — the last with no logo either).
  */
 
 /** WebKit draws its first frame more slowly on the suite's development server. */
@@ -828,6 +828,11 @@ test.describe("the Room switch (the founder, 2026-11-05)", () => {
     await expect.poll(async () => Math.abs(rackAngles((await turnOf(host)) as unknown as Quat).lift)).toBeGreaterThan(BAY.liftLimitDeg + 5);
     await expect(host).toHaveAttribute("data-place", place ?? "");
 
+    // The next press takes the last logo down too, the board still free; the one after brings the room back.
+    await room.click();
+    await expect(host).toHaveAttribute("data-bay-look", "bare");
+    await expect(host).toHaveAttribute("data-bay", "off");
+    await expect(modeButton(page, THREE_D_COPY.modeWalk)).toBeDisabled();
     await room.click();
     await expect(host).toHaveAttribute("data-bay", "on");
     await expect.poll(async () => Math.abs(rackAngles((await turnOf(host)) as unknown as Quat).lift), { timeout: 10_000 }).toBeLessThanOrEqual(BAY.liftLimitDeg + 0.05);
@@ -853,6 +858,9 @@ test.describe("the Room switch (the founder, 2026-11-05)", () => {
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("ArrowDown");
       await expect.poll(async () => Math.abs(rackAngles((await turnOf(host)) as unknown as Quat).lift)).toBeGreaterThan(20);
+      // On to the fourth step, so the press under test is the one that brings the room back.
+      await cornerSwitch(page, THREE_D_COPY.room).click();
+      await expect(host).toHaveAttribute("data-bay-look", "bare");
 
       await pressDuringMove(page, THREE_D_COPY.room, press);
       await expect(host).toHaveAttribute("data-bay", "on");
@@ -863,6 +871,8 @@ test.describe("the Room switch (the founder, 2026-11-05)", () => {
       // The truth: the same lie, settled with nothing pressed.
       await toNoRoom(page, host);
       await expect(host).toHaveAttribute("data-bay", "off");
+      await cornerSwitch(page, THREE_D_COPY.room).click();
+      await expect(host).toHaveAttribute("data-bay-look", "bare");
       await cornerSwitch(page, THREE_D_COPY.room).click();
       await expect(host).toHaveAttribute("data-bay", "on");
       // This settle moves the place alone, so it is the place that is waited for.
@@ -983,6 +993,9 @@ test.describe("the shaping bay under reduced motion", () => {
     await settled(host);
     const farNoRoom = await farLogo();
 
+    // Two presses back to the theme room: the first is the fourth step, no room and no logo.
+    await cornerSwitch(page, THREE_D_COPY.room).click();
+    await expect(host).toHaveAttribute("data-bay-look", "bare");
     await cornerSwitch(page, THREE_D_COPY.room).click();
     await expect(host).toHaveAttribute("data-bay-look", "theme");
     await settled(host);
@@ -994,25 +1007,46 @@ test.describe("the shaping bay under reduced motion", () => {
     await settled(host);
     const circleNoRoom = await circle();
 
+    // Tail to the back wall: its line logo stays with no room and goes on the fourth step (fast 227).
+    await cornerSwitch(page, THREE_D_COPY.room).click();
+    await cornerSwitch(page, THREE_D_COPY.room).click();
+    await expect(host).toHaveAttribute("data-bay-look", "theme");
+    await settled(host);
+    await view(page, THREE_D_COPY.views.tail).click();
+    await settled(host);
+    const backLogo = () => whiteIn(0.3, 0.7, 0, 0.3);
+    const backWithRoom = await backLogo();
+    await toNoRoom(page, host);
+    await settled(host);
+    const backNoRoom = await backLogo();
+    await cornerSwitch(page, THREE_D_COPY.room).click();
+    await expect(host).toHaveAttribute("data-bay-look", "bare");
+    await settled(host);
+    const backBare = await backLogo();
+
     expect(farWithRoom).toBeGreaterThan(100);
     expect(farNoRoom).toBeLessThan(farWithRoom / 10);
     expect(circleWithRoom).toBeGreaterThan(100);
     expect(circleNoRoom).toBeLessThan(circleWithRoom / 10);
+    expect(backWithRoom).toBeGreaterThan(100);
+    expect(backNoRoom).toBeGreaterThan(backWithRoom / 2);
+    expect(backBare).toBeLessThan(backWithRoom / 10);
   });
 
-  test("21. the Room icon's three steps: what it says, what it presses, and when Walk Around is there", async ({ page }) => {
+  test("21. the Room icon's four steps: what it says, what it presses, and when Walk Around is there", async ({ page }) => {
     await page.goto("/design/3d");
     const host = await waitForBoard(page);
     const room = cornerSwitch(page, THREE_D_COPY.room);
     const walk = modeButton(page, THREE_D_COPY.modeWalk);
-    for (const [index, look] of (["theme", "blue", "none", "theme"] as const).entries()) {
+    for (const [index, look] of (["theme", "blue", "none", "bare", "theme"] as const).entries()) {
       if (index > 0) await room.click();
+      const roomOn = look === "theme" || look === "blue";
       await expect(host).toHaveAttribute("data-bay-look", look);
-      await expect(host).toHaveAttribute("data-bay", look === "none" ? "off" : "on");
-      await expect(room).toHaveAttribute("aria-pressed", String(look !== "none"));
+      await expect(host).toHaveAttribute("data-bay", roomOn ? "on" : "off");
+      await expect(room).toHaveAttribute("aria-pressed", String(roomOn));
       await expect(room).toHaveAttribute("title", THREE_D_COPY.roomTip[look]);
-      if (look === "none") await expect(walk).toBeDisabled();
-      else await expect(walk).toBeEnabled();
+      if (roomOn) await expect(walk).toBeEnabled();
+      else await expect(walk).toBeDisabled();
     }
   });
 

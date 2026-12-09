@@ -82,7 +82,8 @@ async function settled(host: Locator) {
 /**
  * Takes the board to a view and waits for it to come to rest. With the room off this suite stays on Turn the Board, where
  * Deck, Bottom, Nose and Tail move the board. Side lives on Walk Around, so that one puts the room on to walk there and
- * takes it off again, keeping the view: one press of the Room icon reaches the theme room, and two more reach no room.
+ * takes it off again, keeping the view: one press of the Room icon reaches the theme room, and three more reach the plain
+ * background with no logo it began on (bright blue, no room with the back wall's logo, then no logo either).
  */
 async function showView(page: Page, host: Locator, name: ViewName) {
   const views = page.getByRole("group", { name: THREE_D_COPY.viewsGroup, exact: true });
@@ -97,6 +98,8 @@ async function showView(page: Page, host: Locator, name: ViewName) {
     await settled(host);
     await room.click();
     await room.click();
+    await room.click();
+    await expect(host).toHaveAttribute("data-bay-look", "bare");
     await settled(host);
     return;
   }
