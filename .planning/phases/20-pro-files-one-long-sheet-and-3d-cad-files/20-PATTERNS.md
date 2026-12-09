@@ -108,7 +108,7 @@ function download(name: string, data: Uint8Array, type: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 ```
-**Saver shape** (lines 61-64): `export function saveBrdExport(file) { download(...); return { fileName: file.name, sliceCount: file.sectionCount }; }`. Mirror it for the STEP and `.dxf` with the counts the writers return, so the done line quotes only what was counted (D-14). Keep the "synchronous, inside the tap, nothing awaited" comment (Safari rule). If the bytes are built in a worker, the download cannot start in the tap; Open Question 1 must settle this before the plan chooses a worker.
+**Saver shape** (lines 61-64): `export function saveBrdExport(file) { download(...); return { fileName: file.name, sliceCount: file.sectionCount }; }`. Mirror it for the STEP and `.dxf` with the counts the writers return, so the done line quotes only what was counted (D-14). Keep the "synchronous, inside the tap, nothing awaited" comment (Safari rule). D-19 settles the worker: the bytes are built AHEAD in a Worker and cached; the tap then calls `download` on them synchronously, so the inside-the-tap rule holds.
 
 ---
 
