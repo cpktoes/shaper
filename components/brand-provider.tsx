@@ -37,7 +37,7 @@ import {
   activeBrandOf,
   applyBrandEdit,
   bayLogoOf,
-  BRAND_LINE_MAX,
+  keptBrandLine,
   type BayLogo,
   type BrandHandoff,
   type BrandLayout,
@@ -159,8 +159,9 @@ export function BrandProvider({ handoff, children }: { handoff: BrandHandoff; ch
   const setBrandLine = useCallback(
     (key: BrandLineKey, value: string) => {
       if (!premium) return;
-      // Kept within its cap here, so the server never refuses a line the screen is showing.
-      const kept = value.slice(0, BRAND_LINE_MAX[key]);
+      // Trimmed and kept within its cap here exactly as the server stores it, so the screen shows what the account holds and
+      // the server never refuses a line the screen is showing (code review IN-08).
+      const kept = keptBrandLine(key, value);
       setStored((current) => (current ? applyBrandEdit(current, { kind: "line", key, value: kept }) : current));
       setEdited(true);
       saveLinesPatch({ [key]: kept } as BrandPatch);

@@ -135,6 +135,33 @@ export function svgIntrinsicSize(text: string): LogoPixelSize | null {
   return positive(width) && positive(height) ? { width, height } : null;
 }
 
+/**
+ * An SVG's text with its root `<svg>` tag carrying an explicit `width` and `height` — the size already read from it — so
+ * every browser draws it at its own proportions rather than at a guess (code review IN-07: a root with a `viewBox` and no
+ * width or height can be drawn as nothing by an engine that sizes it from the parent). Comments are removed (the same rule
+ * `svgIntrinsicSize` reads by); any `width` or `height` on the root is replaced, never doubled, and `stroke-width` and
+ * every nested element are untouched. Null when the text has no `<svg>` root.
+ */
+export function svgWithSize(text: string, size: LogoPixelSize): string | null {
+  const clean = text.replace(/<!--[\s\S]*?-->/g, "");
+  const root = /<svg\b([^>]*?)(\/?)>/i.exec(clean);
+  if (!root) return null;
+  const attributes = root[1].replace(/(^|\s)(?:width|height)\s*=\s*(?:"[^"]*"|'[^']*')/gi, "$1").trimEnd();
+  const tag = `<svg${attributes} width="${String(size.width)}" height="${String(size.height)}"${root[2]}>`;
+  return clean.slice(0, root.index) + tag + clean.slice(root.index + root[0].length);
+}
+
+/**
+ * Whether a drawn rung's pixels (RGBA, four bytes each) are all fully transparent — a picture a browser drew as nothing, which
+ * would be stored as an invisible logo and is refused instead (code review IN-07).
+ */
+export function isFullyTransparent(rgba: ArrayLike<number>): boolean {
+  for (let alpha = 3; alpha < rgba.length; alpha += 4) {
+    if (rgba[alpha] !== 0) return false;
+  }
+  return true;
+}
+
 /** Whether a stored logo is small enough to show the "may print a little soft" note: its long side below 512 pixels. */
 export function logoIsSmall(width: number, height: number): boolean {
   return Math.max(width, height) < LOGO_SOFT_BELOW_PX;

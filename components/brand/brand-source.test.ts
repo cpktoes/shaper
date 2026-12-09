@@ -67,6 +67,12 @@ describe("the brand keeps nothing in the browser (R1, T-19-04)", () => {
   });
 });
 
+describe("the provider keeps what the server keeps (code review IN-08)", () => {
+  it("the provider keeps a typed line through keptBrandLine before applying or sending it", () => {
+    expect(stripComments(read("components/brand-provider.tsx"))).toMatch(/const setBrandLine = useCallback\([\s\S]*?keptBrandLine\(key, value\)/);
+  });
+});
+
 describe("premium is decided on the server only (R5, D-05, T-19-02)", () => {
   it("no browser file imports the premium reader or reads the account's public metadata", () => {
     const clientFiles = sourceFiles("app", "components").filter((file) => isClientFile(read(file)));
@@ -129,6 +135,16 @@ describe("App Default Settings stays light: the premium section loads on demand 
       for (const spec of imports) {
         for (const pattern of SHEET_DRAWING) expect(spec, `${file} imports ${spec}`).not.toMatch(pattern);
       }
+    }
+  });
+
+  it("YOUR BRAND and the settings dialog never import each other: the group-label type lives in its own file (code review IN-03)", () => {
+    for (const file of sourceFiles("components/brand")) {
+      expect(importsOf(read(file)).filter((spec) => /(?:^|\/)app-settings-dialog$/.test(spec)), file).toEqual([]);
+    }
+    expect(importsOf(read("components/app-settings-styles.ts"))).toEqual([]);
+    for (const file of ["components/app-settings-dialog.tsx", "components/brand/your-brand.tsx"]) {
+      expect(importsOf(read(file)), file).toContain("@/components/app-settings-styles");
     }
   });
 

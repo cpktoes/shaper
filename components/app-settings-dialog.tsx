@@ -61,9 +61,7 @@ import { BOARD_PRESETS } from "@/lib/geometry/presets";
 import type { Mm, UnitsSystem } from "@/lib/geometry/units";
 import { isLastShownMaker } from "@/lib/blank-makers-preference";
 import { KNOWN_BLANK_VENDORS } from "@/lib/blanks/vendors";
-
-/** The menus' old group-label type, kept for every group heading in the pop-up (YOUR BRAND's too). */
-export const GROUP_LABEL_CLASS = "text-[10px] font-bold tracking-architectural text-surf-ink-muted uppercase";
+import { GROUP_LABEL_CLASS } from "@/components/app-settings-styles";
 
 /**
  * The live example board under each Units button (D-06) — a fixed reference (Shortboard) run

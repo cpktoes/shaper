@@ -19,6 +19,7 @@ import {
   BRAND_TOP_FROM_ASPECT,
   brandFromRow,
   brandHandoffFor,
+  keptBrandLine,
   EMPTY_BRAND_LINES,
   EMPTY_STORED_BRAND,
   parseStoredLogo,
@@ -690,5 +691,26 @@ describe("applyBrandEdit — the wall logo (D-26)", () => {
     expect(next.logo).toBe(paper);
     expect(next.layout).toBe("top");
     expect(next.lines).toBe(stored.lines);
+  });
+});
+
+describe("keptBrandLine — the provider keeps a line exactly as the server will store it (code review IN-08)", () => {
+  it("trims both ends", () => {
+    expect(keptBrandLine("name", "  Salt Line Surfboards  ")).toBe("Salt Line Surfboards");
+  });
+
+  it("cuts to the cap and trims what the cut leaves at the end", () => {
+    expect(keptBrandLine("name", "A".repeat(59) + " B")).toBe("A".repeat(59));
+  });
+
+  it("agrees with parseBrandPatch for every line", () => {
+    for (const key of BRAND_LINE_KEYS) {
+      for (const typed of ["  x  ", "   ", "", "y".repeat(BRAND_LINE_MAX[key]) + "  z"]) {
+        const kept = keptBrandLine(key, typed);
+        const columns = parseBrandPatch({ [key]: kept });
+        expect(columns, `${key} ${JSON.stringify(typed)}`).not.toBeNull();
+        expect(columns![BRAND_LINE_COLUMN[key]], `${key} ${JSON.stringify(typed)}`).toBe(kept === "" ? null : kept);
+      }
+    }
   });
 });

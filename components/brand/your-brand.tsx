@@ -17,7 +17,7 @@
 
 import dynamic from "next/dynamic";
 import { useEffect } from "react";
-import { GROUP_LABEL_CLASS } from "@/components/app-settings-dialog";
+import { GROUP_LABEL_CLASS } from "@/components/app-settings-styles";
 import { useBrand } from "@/components/brand-provider";
 import { YOUR_BRAND_COPY } from "./your-brand-copy";
 

@@ -9,7 +9,8 @@
  * - An SVG is never handed to `createImageBitmap` (it throws in both engines). Its size is read from its own text
  *   (`viewBox`, else `width` and `height`); one with neither is "couldn't be opened", never a 300 × 150 guess. It is drawn
  *   through an `<img>` from a blob URL, which runs no script and loads nothing from outside (T-19-31), at each rung's size,
- *   so a vector stays crisp.
+ *   so a vector stays crisp. It is drawn from a copy of its text with its own width and height written on its root, and a
+ *   rung that comes out fully transparent is refused as "couldn't be opened" (code review IN-07).
  * - Each rung is drawn on a fresh canvas with nothing painted underneath, so transparency is kept, and encoded as a PNG;
  *   the first within the cap is kept. Re-encoding drops every metadata block, so no EXIF location or camera data is ever
  *   kept (T-19-34). The file's name is never read for anything but its ending.
@@ -20,7 +21,9 @@ import {
   logoIsSmall,
   logoRungSizes,
   pickStoredRung,
+  isFullyTransparent,
   svgIntrinsicSize,
+  svgWithSize,
   type LogoPixelSize,
 } from "@/lib/brand/logo-size";
 
@@ -48,6 +51,8 @@ function encodeRung(source: Drawable, size: LogoPixelSize): string | null {
     context.imageSmoothingQuality = "high";
     // Nothing is painted first, so whatever the picture leaves clear stays clear.
     context.drawImage(source, 0, 0, size.width, size.height);
+    // A rung with nothing to see is refused, never stored as an invisible logo (code review IN-07).
+    if (isFullyTransparent(context.getImageData(0, 0, size.width, size.height).data)) return null;
     const src = canvas.toDataURL("image/png");
     return src.startsWith(BRAND_LOGO_PREFIX) ? src : null;
   } catch {
@@ -85,7 +90,11 @@ async function prepareSvg(file: File): Promise<PreparedLogo> {
   const own = svgIntrinsicSize(text);
   if (own === null) return { ok: false, problem: "cannot-open" };
 
-  const url = URL.createObjectURL(file);
+  // Drawn from a copy of its own text whose root carries its size (code review IN-07), still a blob URL of type image/svg+xml.
+  const sized = svgWithSize(text, own);
+  if (sized === null) return { ok: false, problem: "cannot-open" };
+
+  const url = URL.createObjectURL(new Blob([sized], { type: "image/svg+xml" }));
   try {
     const image = new Image();
     image.src = url;

@@ -154,9 +154,17 @@ export const EMPTY_STORED_BRAND: StoredBrand = Object.freeze({
   lines: Object.freeze({ ...EMPTY_BRAND_LINES }),
 }) as StoredBrand;
 
+/**
+ * The one rule for a brand line as kept — in the provider's state and in what the server stores: trimmed at both ends, cut
+ * to its cap, and trimmed again where the cut left a space (code review IN-08).
+ */
+export function keptBrandLine(key: BrandLineKey, value: string): string {
+  return value.trim().slice(0, BRAND_LINE_MAX[key]).trimEnd();
+}
+
 function lineFrom(value: unknown, key: BrandLineKey): string {
   if (typeof value !== "string") return "";
-  return value.trim().slice(0, BRAND_LINE_MAX[key]).trimEnd();
+  return keptBrandLine(key, value);
 }
 
 /**

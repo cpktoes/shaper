@@ -12,7 +12,9 @@ import {
   logoIsSmall,
   logoRungSizes,
   pickStoredRung,
+  isFullyTransparent,
   svgIntrinsicSize,
+  svgWithSize,
 } from "./logo-size";
 
 /**
@@ -179,6 +181,74 @@ describe("svgIntrinsicSize: how big an SVG says it is", () => {
 
   it("gives nothing for text that is not an SVG", () => {
     expect(svgIntrinsicSize("hello")).toBeNull();
+  });
+});
+
+describe("svgWithSize: an SVG given its own width and height before it is drawn (code review IN-07)", () => {
+  const rootTag = (text: string) => /<svg\b[^>]*>/i.exec(text.replace(/<!--[\s\S]*?-->/g, ""))![0];
+  const count = (text: string, pattern: RegExp) => text.match(pattern)?.length ?? 0;
+
+  it("writes the size on a viewBox-only root and keeps everything else", () => {
+    const body = '<ellipse cx="200" cy="50" rx="180" ry="40"/></svg>';
+    const text = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 100">${body}`;
+    const result = svgWithSize(text, { width: 400, height: 100 })!;
+    expect(rootTag(result)).toContain('width="400"');
+    expect(rootTag(result)).toContain('height="100"');
+    expect(rootTag(result)).toContain('viewBox="0 0 400 100"');
+    expect(result.endsWith(body)).toBe(true);
+    expect(svgIntrinsicSize(result)).toEqual({ width: 400, height: 100 });
+  });
+
+  it("replaces a percentage width and height rather than adding a second", () => {
+    const text = '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height=\'100%\' viewBox="0 0 400 100"><rect/></svg>';
+    const root = rootTag(svgWithSize(text, { width: 400, height: 100 })!);
+    expect(count(root, /(?:^|\s)width\s*=/g)).toBe(1);
+    expect(count(root, /(?:^|\s)height\s*=/g)).toBe(1);
+    expect(root).toContain('width="400"');
+    expect(root).toContain('height="100"');
+    expect(root).not.toContain("100%");
+  });
+
+  it("leaves stroke-width on the root and every nested width alone", () => {
+    const text = '<svg viewBox="0 0 40 10" stroke-width="2"><rect width="10" height="5"/></svg>';
+    const result = svgWithSize(text, { width: 40, height: 10 })!;
+    expect(rootTag(result)).toContain('stroke-width="2"');
+    expect(result).toContain('<rect width="10" height="5"/>');
+  });
+
+  it("rewrites the real root, never an svg inside a comment", () => {
+    const text = '<!-- <svg width="1"> --><svg viewBox="0 0 40 10"><rect/></svg>';
+    const result = svgWithSize(text, { width: 40, height: 10 })!;
+    expect(rootTag(result)).toContain('width="40"');
+    expect(svgIntrinsicSize(result)).toEqual({ width: 40, height: 10 });
+  });
+
+  it("keeps a self-closing root well-formed", () => {
+    const result = svgWithSize('<svg viewBox="0 0 4 2"/>', { width: 4, height: 2 })!;
+    expect(result).toMatch(/\/>$/);
+    expect(result).toContain('width="4"');
+    expect(result).toContain('height="2"');
+    expect(result).toContain('viewBox="0 0 4 2"');
+  });
+
+  it("gives nothing for text with no svg root", () => {
+    expect(svgWithSize("hello", { width: 4, height: 2 })).toBeNull();
+  });
+});
+
+describe("isFullyTransparent: a drawn rung with nothing to see is refused (code review IN-07)", () => {
+  it("all-zero bytes, and colour with every alpha 0, are fully transparent", () => {
+    expect(isFullyTransparent(new Uint8ClampedArray(16))).toBe(true);
+    expect(isFullyTransparent(new Uint8ClampedArray([255, 0, 0, 0, 0, 255, 0, 0]))).toBe(true);
+  });
+
+  it("one pixel with alpha 1 anywhere is not", () => {
+    // Three pixels: the first, the middle and the last one's alpha byte.
+    for (const pixel of [0, 1, 2]) {
+      const pixels = new Uint8ClampedArray(12);
+      pixels[pixel * 4 + 3] = 1;
+      expect(isFullyTransparent(pixels)).toBe(false);
+    }
   });
 });
 
