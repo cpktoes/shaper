@@ -5,9 +5,10 @@ import { describe, expect, it } from "vitest";
 import { phase16WingBoards } from "@/lib/geometry/__fixtures__/phase16-boards";
 import { pinnedOutline } from "@/lib/geometry/__fixtures__/pinned-preset-outlines";
 import type { OutlineSpec } from "@/lib/geometry/board";
-import { buildOutline } from "@/lib/geometry/outline";
+import { buildOutline, sampleOutline } from "@/lib/geometry/outline";
 import { BOARD_PRESETS } from "@/lib/geometry/presets";
 import {
+  NAME_BOX_CLEARANCE_MM,
   NAME_BOX_WIDTH_MM,
   computeLongSheetLayout,
   computeTemplateLayout,
@@ -38,6 +39,8 @@ import {
 import {
   SHOP_SLOT_HEIGHT_MM,
   SHOP_SLOT_WIDTH_MM,
+  SQUARE_BLOCK_HEIGHT_MM,
+  SQUARE_BLOCK_WIDTH_MM,
   buildLongSheetPdf,
   longSheetFileName,
   longSheetFurniture,
@@ -102,6 +105,12 @@ const CASES: { id: string; options: BuildLongSheetPdfOptions }[] = [
   { id: "Fish (swallow)", options: optionsFor(FISH, FISH.outline, "Fish 5'10\"", "imperial") },
   { id: "Winged shortboard", options: optionsFor(SHORTBOARD, WINGED.fields.outline, "Winged", "imperial") },
   { id: "Longest name", options: optionsFor(SHORTBOARD, SHORTBOARD.outline, LONGEST_NAME, "imperial") },
+  // D-25: the shortboard outline stretched to 9'6" — the first spot under the name block lands on the
+  // Nose 12" line, so the square steps over it.
+  {
+    id: "Shortboard outline at 9'6\"",
+    options: optionsFor(SHORTBOARD, { ...SHORTBOARD.outline, length: inchesToMm(114) }, "Stretched", "imperial"),
+  },
 ];
 
 /** The file as text — jsPDF writes Helvetica text uncompressed, so its ASCII fragments can be searched. */
@@ -127,7 +136,8 @@ function furnitureRects(options: BuildLongSheetPdfOptions) {
   const margin = layout.margin;
   const doc = new jsPDF({ unit: "mm", format: [layout.widthMm, layout.heightMm], orientation: "portrait" });
   const content = nameBlockContent(doc, options.dims, options.system);
-  const furniture = longSheetFurniture(layout, options.geometry, content.height);
+  const placements = markPlacements(layout, options.marks, options.geometry, options.system);
+  const furniture = longSheetFurniture(layout, options.geometry, content.height, placements);
   const rect = (name: string, station: number, halfWidth: number, width: number, height: number): TemplateFurnitureRect => ({
     name,
     x: halfWidthToX(halfWidth, page, margin),
@@ -158,7 +168,14 @@ function furnitureRects(options: BuildLongSheetPdfOptions) {
     width: layout.widthMm - 2 * margin,
     height: layout.heightMm - 2 * margin,
   };
-  return { layout, page, doc, furniture, nameBlock, shopSlot, square, captions, printable };
+  const block = rect(
+    "measurement-block",
+    furniture.block.topStation,
+    furniture.block.halfWidthStart,
+    SQUARE_BLOCK_WIDTH_MM,
+    SQUARE_BLOCK_HEIGHT_MM,
+  );
+  return { layout, page, margin, doc, placements, furniture, nameBlock, shopSlot, square, captions, printable, block };
 }
 
 describe("buildLongSheetPdf — one page, true size, for a 24-inch roll (Phase 20, R1)", () => {
@@ -190,10 +207,48 @@ describe("buildLongSheetPdf — one page, true size, for a 24-inch roll (Phase 2
           expect(rectContains(square, caption), caption.name).toBe(true);
           expect(rectsOverlap(caption, shopSlot), caption.name).toBe(false);
         }
-        // Beside the nose, outside the curve, on every board the app allows (the corner and the slot
-        // only move inside the outline on a board whose curve reaches them).
-        expect(furniture.shopSlot.position).toBe("outboard");
-        expect(furniture.square.position).toBe("corner");
+        // D-25: the square, its caption and the shop lines are one block, under the name block.
+        expect(furniture.square.topStation).toBe(furniture.block.topStation);
+        expect(furniture.shopSlot.topStation).toBeCloseTo(furniture.square.topStation - SCALE_SQUARE_FOOTPRINT_HEIGHT_MM, 9);
+        expect(furniture.square.halfWidthStart).toBe(NAME_BOX_CLEARANCE_MM);
+        expect(furniture.shopSlot.halfWidthStart).toBe(NAME_BOX_CLEARANCE_MM);
+      });
+
+      it("puts the square and its shop lines inside the outline, under the name block, off the curve (D-25)", () => {
+        const { furniture, nameBlock, block, square, shopSlot } = furnitureRects(options);
+        expect(furniture.block.insideOutline).toBe(true);
+        expect(furniture.square.position).toBe("interior");
+        expect(furniture.shopSlot.position).toBe("interior");
+        // Under the name block, with its 4 mm of daylight.
+        expect(block.y).toBeGreaterThanOrEqual(nameBlock.y + nameBlock.height + NAME_BOX_CLEARANCE_MM - 1e-6);
+        expect(rectContains(block, square)).toBe(true);
+        expect(rectContains(block, shopSlot)).toBe(true);
+        // The curve clears the block's outboard edge by 4 mm at every millimetre of its height.
+        const top = furniture.block.topStation;
+        for (let station = top - SQUARE_BLOCK_HEIGHT_MM; station <= top; station += 1) {
+          expect(sampleOutline(options.geometry, mm(station))).toBeGreaterThanOrEqual(
+            furniture.block.halfWidthStart + SQUARE_BLOCK_WIDTH_MM + NAME_BOX_CLEARANCE_MM - 1e-6,
+          );
+        }
+      });
+
+      it("never prints a station mark's line or label through the square or its shop lines", () => {
+        const { page, margin, doc: measure, placements, block } = furnitureRects(options);
+        for (const placement of placements) {
+          const lineY = stationToY(placement.station, page, margin);
+          expect(lineY > block.y && lineY < block.y + block.height, `${placement.mark} line`).toBe(false);
+          const label = markLabelRect(measure, page, margin, placement, options.system);
+          expect(rectsOverlap(label, block), `${placement.mark} label`).toBe(false);
+        }
+      });
+
+      it("fits both shop lines in the slot on one line each", () => {
+        const { doc: measure } = furnitureRects(options);
+        measure.setFont("helvetica", "normal");
+        measure.setFontSize(9);
+        for (const line of longSheetShopLines(SCALE_SQUARE_MM, options.system)) {
+          expect(measure.getTextWidth(line), line).toBeLessThanOrEqual(SHOP_SLOT_WIDTH_MM);
+        }
       });
 
       it("keeps every mark's label inside the page", () => {

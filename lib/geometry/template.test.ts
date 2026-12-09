@@ -56,6 +56,7 @@ import {
   LONG_SHEET_ROLL_WIDTH_MM,
   LONG_SHEET_WIDTH_MM,
   computeLongSheetLayout,
+  longSheetSquareBlockPlacement,
   longSheetCaption,
   longSheetPreviewCaption,
   longSheetShopLines,
@@ -2910,5 +2911,68 @@ describe("long sheet (Phase 20)", () => {
       expect(longSheetPreviewCaption("metric")).toBe("1 page — 584 mm wide, as long as the board.");
       expect(LONG_SHEET_PREVIEW_NAME).toBe("1 page, as long as the board, nose at the top");
     });
+  });
+});
+
+// Phase 20, D-25 (the founder, 2026-12-09: "Let's move the measurement square to inside the template"): the
+// long sheet's square, caption and shop lines go inside the outline, stacked under the name block.
+describe("longSheetSquareBlockPlacement — the measurement square inside the outline (Phase 20, D-25)", () => {
+  const SHORTBOARD = BOARD_PRESETS.find((p) => p.id === "shortboard")!;
+  const LONGBOARD = BOARD_PRESETS.find((p) => p.id === "longboard")!;
+  const FISH = BOARD_PRESETS.find((p) => p.id === "fish")!;
+  // The block as the builder sizes it: the shop slot's 80 mm, and the square, its caption band and two shop lines.
+  const BLOCK_WIDTH_MM = 80;
+  const BLOCK_HEIGHT_MM = inchesToMm(2) + 8 + 10;
+  const NAME_HEIGHT_MM = 26;
+
+  const BOARDS: { id: string; geometry: OutlineGeometry }[] = [
+    { id: "Shortboard at 4'0\"", geometry: buildOutline({ ...SHORTBOARD.outline, length: inchesToMm(48) }) },
+    { id: "Shortboard", geometry: buildOutline(SHORTBOARD.outline) },
+    { id: "Fish", geometry: buildOutline(FISH.outline) },
+    { id: "Longboard at 12'0\"", geometry: buildOutline({ ...LONGBOARD.outline, length: inchesToMm(144) }) },
+    {
+      id: "12'0\" x 31\"",
+      geometry: buildOutline({ ...pinnedOutline("longboard"), length: inchesToMm(144), widePointWidth: inchesToMm(31) }),
+    },
+  ];
+
+  for (const { id, geometry } of BOARDS) {
+    it(`${id}: under the name block, 4 mm off the stringer, the curve 4 mm clear the whole height`, () => {
+      const layout = computeLongSheetLayout(geometry);
+      const nameBlock = nameBlockPlacement(layout, geometry, NAME_BOX_WIDTH_MM, NAME_HEIGHT_MM, NAME_BOX_CLEARANCE_MM);
+      const block = longSheetSquareBlockPlacement(layout, geometry, nameBlock, NAME_HEIGHT_MM, BLOCK_WIDTH_MM, BLOCK_HEIGHT_MM);
+      expect(block.pageIndex).toBe(0);
+      expect(block.insideOutline).toBe(true);
+      expect(block.halfWidthStart).toBe(NAME_BOX_CLEARANCE_MM);
+      expect(block.topStation).toBeLessThanOrEqual(nameBlock.topStation - NAME_HEIGHT_MM - NAME_BOX_CLEARANCE_MM);
+      expect(block.topStation - BLOCK_HEIGHT_MM).toBeGreaterThanOrEqual(0);
+      for (let station = block.topStation - BLOCK_HEIGHT_MM; station <= block.topStation; station += 1) {
+        expect(sampleOutline(geometry, mm(station))).toBeGreaterThanOrEqual(
+          block.halfWidthStart + BLOCK_WIDTH_MM + NAME_BOX_CLEARANCE_MM - TOLERANCE_MM,
+        );
+      }
+    });
+  }
+
+  it("steps over a band it must keep out of, to the next clear spot toward the tail", () => {
+    const geometry = BOARDS[1].geometry;
+    const layout = computeLongSheetLayout(geometry);
+    const nameBlock = nameBlockPlacement(layout, geometry, NAME_BOX_WIDTH_MM, NAME_HEIGHT_MM, NAME_BOX_CLEARANCE_MM);
+    const free = longSheetSquareBlockPlacement(layout, geometry, nameBlock, NAME_HEIGHT_MM, BLOCK_WIDTH_MM, BLOCK_HEIGHT_MM);
+    const band = { top: free.topStation - 10, bottom: free.topStation - 20 };
+    const stepped = longSheetSquareBlockPlacement(layout, geometry, nameBlock, NAME_HEIGHT_MM, BLOCK_WIDTH_MM, BLOCK_HEIGHT_MM, [band]);
+    expect(stepped.insideOutline).toBe(true);
+    expect(stepped.topStation).toBeLessThanOrEqual(band.bottom);
+    expect(stepped.topStation).toBeGreaterThan(band.bottom - 2);
+  });
+
+  it("says so when nothing fits (a block wider than the board), and still stays on the page under the name block", () => {
+    const geometry = BOARDS[0].geometry;
+    const layout = computeLongSheetLayout(geometry);
+    const nameBlock = nameBlockPlacement(layout, geometry, NAME_BOX_WIDTH_MM, NAME_HEIGHT_MM, NAME_BOX_CLEARANCE_MM);
+    const block = longSheetSquareBlockPlacement(layout, geometry, nameBlock, NAME_HEIGHT_MM, inchesToMm(30), BLOCK_HEIGHT_MM);
+    expect(block.insideOutline).toBe(false);
+    expect(block.topStation - BLOCK_HEIGHT_MM).toBeGreaterThanOrEqual(0);
+    expect(block.topStation).toBeLessThanOrEqual(nameBlock.topStation - NAME_HEIGHT_MM - NAME_BOX_CLEARANCE_MM);
   });
 });

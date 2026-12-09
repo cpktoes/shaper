@@ -1210,6 +1210,71 @@ export function scaleSquarePlacement(
   };
 }
 
+/** Where the One Long Sheet's measurement block goes — the two-inch square, its caption and the two
+ * shop lines under it, as one box (Phase 20, D-25). */
+export interface LongSheetSquareBlockPlacement {
+  pageIndex: number;
+  /** The block's nose-most (top) edge — the square's own top — in the board's station frame. */
+  topStation: Mm;
+  /** The block's left edge, out from the stringer: the square and the shop lines both start here. */
+  halfWidthStart: Mm;
+  /** True when the outline clears the block by `clearanceMm` on both sides over its whole height —
+   * false only on the last-resort fallback, which no board the app allows reaches (tested 4'0" to
+   * 12'0" x 31"). */
+  insideOutline: boolean;
+}
+
+/**
+ * Places the One Long Sheet's measurement block inside the board's outline (Phase 20, D-25 — the
+ * founder, 2026-12-09: "Let's move the measurement square to inside the template"), so it stays with
+ * the template when the waste paper is cut away, as the name block already does.
+ *
+ * The name block is placed first (`nameBlockPlacement`, unchanged); this block stacks under it on the
+ * stringer side, `clearanceMm` below the name block's bottom edge and `clearanceMm` off the stringer,
+ * then scans toward the tail in the name block's own 1 mm steps until the outline clears the block by
+ * `clearanceMm` on both sides over its whole height — the same rule, and the same fine half-width
+ * sampler, that keep the tiled template's how-to box and square off the curve. On a narrow nose that
+ * walks the block further down the board.
+ *
+ * `keepOut` lists station bands the block must not cross — the caller passes each station mark's
+ * line and the label drawn above it, so a mark is never printed through the square (on a shortboard
+ * outline stretched past about 8'10" the first spot under the name block lands on the Nose 12" line;
+ * the block steps over it to the next clear spot).
+ *
+ * Last resort (a board no real size reaches): the deepest band on the page, clamped under the name
+ * block, flagged `insideOutline: false`.
+ */
+export function longSheetSquareBlockPlacement(
+  layout: PlacementLayout,
+  geometry: OutlineGeometry,
+  nameBlock: NameBlockPlacement,
+  nameBlockHeightMm: number,
+  blockWidthMm: number,
+  blockHeightMm: number,
+  keepOut: readonly { top: number; bottom: number }[] = [],
+  clearanceMm: number = NAME_BOX_CLEARANCE_MM,
+): LongSheetSquareBlockPlacement {
+  const page = layout.pages.find((p) => p.index === 0) ?? layout.pages[0];
+  const halfWidthStart = clearanceMm;
+  const requiredHalfWidth = clearanceMm + blockWidthMm + clearanceMm;
+  const overlapReserve = layout.rows > 1 ? layout.overlap : 0;
+  const searchFloor = page.stationRange[0] + overlapReserve;
+  const pageCeiling = Math.min(page.stationRange[1], geometry.length);
+  const searchCeiling = Math.min(nameBlock.topStation - nameBlockHeightMm - clearanceMm, pageCeiling);
+
+  for (let top = searchCeiling; top - blockHeightMm >= searchFloor; top -= NAME_BLOCK_SEARCH_STEP_MM) {
+    const bottom = top - blockHeightMm;
+    if (keepOut.some((band) => band.bottom < top && band.top > bottom)) continue;
+    const { min } = minMaxHalfWidthOverStationSpanFine(geometry, top, bottom);
+    if (min >= requiredHalfWidth) {
+      return { pageIndex: page.index, topStation: mm(top), halfWidthStart: mm(halfWidthStart), insideOutline: true };
+    }
+  }
+
+  const fallbackTop = Math.min(searchFloor + blockHeightMm, searchCeiling);
+  return { pageIndex: page.index, topStation: mm(fallbackTop), halfWidthStart: mm(halfWidthStart), insideOutline: false };
+}
+
 /**
  * Paper Saver strip layout math (quick task 260902-cj5).
  *

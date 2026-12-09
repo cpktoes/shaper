@@ -8,8 +8,9 @@
  * with the tiled builder's own drawing helpers (`build-template-pdf.ts`), on a one-page layout from
  * `lib/geometry/template.ts`'s `computeLongSheetLayout`, placed by that file's own placement rules.
  * In the tiled sheet's how-to box's place it carries the two-inch scale square with the caption
- * "measure before cutting" and a two-line shop note (D-11); it has no page box, no page label and no
- * tape-together instructions, because nothing is taped.
+ * "measure before cutting" and a two-line shop note (D-11), inside the outline under the name block
+ * (D-25), so they stay with the template when the waste is cut away; it has no page box, no page
+ * label and no tape-together instructions, because nothing is taped.
  *
  * Helvetica, pure black, like its three siblings in the Print Template popup (UI-SPEC § 13), and
  * built synchronously with nothing fetched, so the dialog can build and download it inside the tap
@@ -25,22 +26,23 @@ import {
   NAME_BOX_WIDTH_MM,
   computeLongSheetLayout,
   computeTailClosure,
-  howToBoxPlacement,
   longSheetShopLines,
+  longSheetSquareBlockPlacement,
   longSheetSquareCaption,
   markLineSegments,
   markPlacements,
   nameBlockPlacement,
-  scaleSquarePlacement,
   tailClosureSegments,
   type HowToBoxPlacement,
   type LongSheetLayout,
+  type LongSheetSquareBlockPlacement,
   type NameBlockPlacement,
   type ScaleSquarePlacement,
+  type TemplateMarkPlacement,
   type TemplateMarks,
   type TemplatePage,
 } from "@/lib/geometry/template";
-import type { UnitsSystem } from "@/lib/geometry/units";
+import { mm, type UnitsSystem } from "@/lib/geometry/units";
 import { boardFileStem } from "@/lib/models/board-file";
 import {
   SCALE_SQUARE_FOOTPRINT_HEIGHT_MM,
@@ -75,52 +77,74 @@ export interface BuildLongSheetPdfOptions {
 export const SHOP_SLOT_WIDTH_MM = 80;
 /** Two lines, 5 mm apart. */
 export const SHOP_SLOT_HEIGHT_MM = 10;
-/** From the square's bottom edge to the slot's top: the square's caption band, as the tiled how-to
- * box's own gap below the square (`SCALE_SQUARE_MM + SHOP_GAP_MM` is the square's whole footprint). */
-export const SHOP_GAP_MM = 8;
 /** The shop note's type — 9 pt regular, a quieter weight than the square's bold caption above it. */
 const SHOP_LINE_FONT_SIZE_PT = 9;
 /** Each shop line's baseline, measured down from the slot's top edge: 5 mm apart. */
 const SHOP_LINE_BASELINES_MM = [4, 9] as const;
+/** The measurement block's width: the shop slot, the widest thing in it (the square is 50.8 mm). */
+export const SQUARE_BLOCK_WIDTH_MM = SHOP_SLOT_WIDTH_MM;
+/** The measurement block's height: the square with its caption band, then the two shop lines. */
+export const SQUARE_BLOCK_HEIGHT_MM = SCALE_SQUARE_FOOTPRINT_HEIGHT_MM + SHOP_SLOT_HEIGHT_MM;
+/** How far a station mark's label can reach above its line, as `drawMarks` draws it: 2 mm off the
+ * line, a second line 4 mm higher when the first won't fit, 3.5 mm of 9 pt text. */
+const MARK_LABEL_REACH_MM = 2 + 4 + 3.5;
+
+/** The station bands the measurement block keeps out of (D-25): each mark's line and the label above
+ * it, with the furniture's 4 mm of daylight either side — so no mark is ever printed through the square. */
+export function markKeepOutBands(placements: readonly TemplateMarkPlacement[]): { top: number; bottom: number }[] {
+  return placements.map((p) => {
+    const labelLine = p.station - p.labelOffsetMm;
+    return {
+      top: labelLine + MARK_LABEL_REACH_MM + NAME_BOX_CLEARANCE_MM,
+      bottom: Math.min(p.station, labelLine) - NAME_BOX_CLEARANCE_MM,
+    };
+  });
+}
 
 /**
- * The long sheet's three pieces of furniture, placed by the tiled template's own rules in the order
- * they depend on each other: the name-and-dims block inside the outline near the nose; the shop
- * slot under the square's corner spot, against the right margin; then the square in the
- * top-outward corner. On every board the app allows the slot and the square sit beside the nose,
- * clear of the curve; on a board whose curve reached that corner they would stack inside the
- * outline under the block, exactly as on the tiled template.
+ * The long sheet's furniture, all inside the board's outline (D-25 — the founder, 2026-12-09: "Let's
+ * move the measurement square to inside the template"): the name-and-dims block first, near the nose
+ * exactly as before (`nameBlockPlacement`); then, under it on the stringer side, one measurement block
+ * — the square, its caption, and the two shop lines under the caption — placed off the curve by
+ * `longSheetSquareBlockPlacement`, which walks it further down the board when the nose is too narrow
+ * and steps it over any station mark (`placements`, the marks as `drawMarks` draws them). The square
+ * and the shop slot are handed back in the tiled template's own placement shapes, so
+ * `drawScaleSquare` draws the square exactly as it draws it there.
  */
 export function longSheetFurniture(
   layout: LongSheetLayout,
   geometry: OutlineGeometry,
   nameBlockHeightMm: number,
-): { nameBlock: NameBlockPlacement; shopSlot: HowToBoxPlacement; square: ScaleSquarePlacement } {
-  const page = layout.pages[0];
-  const top = page.stationRange[1];
-  const right = page.halfWidthRange[1];
+  placements: readonly TemplateMarkPlacement[],
+): {
+  nameBlock: NameBlockPlacement;
+  block: LongSheetSquareBlockPlacement;
+  square: ScaleSquarePlacement;
+  shopSlot: HowToBoxPlacement;
+} {
   const nameBlock = nameBlockPlacement(layout, geometry, NAME_BOX_WIDTH_MM, nameBlockHeightMm, NAME_BOX_CLEARANCE_MM);
-  const shopSlot = howToBoxPlacement(
+  const block = longSheetSquareBlockPlacement(
     layout,
     geometry,
-    { topStation: top - SCALE_SQUARE_MM - SHOP_GAP_MM, halfWidthStart: right - SHOP_SLOT_WIDTH_MM },
-    SHOP_SLOT_WIDTH_MM,
-    SHOP_SLOT_HEIGHT_MM,
     nameBlock,
     nameBlockHeightMm,
+    SQUARE_BLOCK_WIDTH_MM,
+    SQUARE_BLOCK_HEIGHT_MM,
+    markKeepOutBands(placements),
   );
-  const square = scaleSquarePlacement(
-    layout,
-    geometry,
-    { topStation: top, halfWidthStart: right - SCALE_SQUARE_MM },
-    SCALE_SQUARE_MM,
-    SCALE_SQUARE_FOOTPRINT_HEIGHT_MM,
-    shopSlot,
-    SHOP_SLOT_HEIGHT_MM,
-    nameBlock,
-    nameBlockHeightMm,
-  );
-  return { nameBlock, shopSlot, square };
+  const square: ScaleSquarePlacement = {
+    pageIndex: block.pageIndex,
+    topStation: block.topStation,
+    halfWidthStart: block.halfWidthStart,
+    position: "interior",
+  };
+  const shopSlot: HowToBoxPlacement = {
+    pageIndex: block.pageIndex,
+    topStation: mm(block.topStation - SCALE_SQUARE_FOOTPRINT_HEIGHT_MM),
+    halfWidthStart: block.halfWidthStart,
+    position: "interior",
+  };
+  return { nameBlock, block, square, shopSlot };
 }
 
 /** The board's centreline, dashed as the tiled template dashes it, down the page's left margin from
@@ -166,7 +190,7 @@ export function buildLongSheetPdf(options: BuildLongSheetPdfOptions): jsPDF {
   const tailClosure = computeTailClosure(geometry);
   const tailClosureSeg = tailClosure ? tailClosureSegments(layout, tailClosure) : [];
   const content = nameBlockContent(doc, dims, system);
-  const furniture = longSheetFurniture(layout, geometry, content.height);
+  const furniture = longSheetFurniture(layout, geometry, content.height, placements);
 
   drawStringer(doc, geometry, page, margin);
   drawOutlineCurve(doc, geometry, page, margin);
