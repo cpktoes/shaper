@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBoardSurface, type BoardSurface } from "../geometry/board-surface";
+import { boardSlices, buildBoardSurface, type BoardSurface } from "../geometry/board-surface";
 import { DEFAULT_BOTTOM } from "../geometry/bottom";
 import {
   designBottomBoard,
@@ -13,11 +13,11 @@ import {
 import { buildOutline } from "../geometry/outline";
 import { phase16Boards } from "../geometry/__fixtures__/phase16-boards";
 import { boardFileStem } from "../models/board-file";
-import { cadStep } from "./cad-files";
+import { cadDxf, cadFiles, cadStep } from "./cad-files";
 import { readStep } from "./step";
 
 /**
- * The CAD files' layer (Phase 20, R3; D-17, T-16-10): every file named through `boardFileStem` with a fixed suffix, its
+ * The CAD files' layer (Phase 20, R2, R3; D-17, T-16-10): every file named through `boardFileStem` with a fixed suffix, its
  * count the writer's own, its bytes a file the writer's reader reads as one solid.
  */
 
@@ -71,4 +71,43 @@ describe("the STEP file's name never names a folder (T-16-10)", () => {
     expect(fileName.startsWith(".")).toBe(false);
     expect(fileName).toBe(`${boardFileStem(name)}.step`);
   });
+});
+
+describe("the 3D .dxf (cadDxf)", () => {
+  const file = cadDxf(fish, FISH_NAME);
+
+  it("is named through boardFileStem: Fish 5'10\" saves as Fish 5'10-3d.dxf", () => {
+    expect(file.name).toBe("Fish 5'10-3d.dxf");
+    expect(file.name).toBe(`${boardFileStem(FISH_NAME)}-3d.dxf`);
+  });
+
+  it("an empty name saves as Untitled Board-3d.dxf", () => {
+    expect(cadDxf(fish, "").name).toBe("Untitled Board-3d.dxf");
+  });
+
+  it("its counts are the surface's own: the litres' slices and every screen triangle", () => {
+    expect(file.sliceCount).toBe(boardSlices(fish).length);
+    expect(file.faceCount).toBe(fish.indices.length / 3);
+  });
+});
+
+describe("the 3D .dxf's name never names a folder (T-16-10)", () => {
+  it.each([["../../etc/passwd"], ["a/b"], ["C:\\x"], [".hidden"]])("%j", (name) => {
+    const { name: fileName } = cadDxf(fish, name);
+    expect(fileName).not.toMatch(/[/\\:]/);
+    expect(fileName.startsWith(".")).toBe(false);
+    expect(fileName).toBe(`${boardFileStem(name)}-3d.dxf`);
+  });
+});
+
+describe("both CAD files for one board (cadFiles)", () => {
+  it("makes the STEP and the 3D .dxf, named {stem}.step and {stem}-3d.dxf, each the same as made alone", () => {
+    const both = cadFiles(fish, FISH_NAME);
+    const stem = boardFileStem(FISH_NAME);
+    expect(both.step.name).toBe(`${stem}.step`);
+    expect(both.dxf.name).toBe(`${stem}-3d.dxf`);
+    expect(Buffer.from(both.step.data).equals(Buffer.from(cadStep(fish, FISH_NAME).data))).toBe(true);
+    expect(Buffer.from(both.dxf.data).equals(Buffer.from(cadDxf(fish, FISH_NAME).data))).toBe(true);
+    expect(both.dxf.sliceCount).toBe(boardSlices(fish).length);
+  }, 180_000);
 });

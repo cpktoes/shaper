@@ -145,6 +145,14 @@ export const THREE_D_COPY = {
    */
   exportStepDone: (file: string, sections: number) =>
     `Downloaded ${file}. One solid from ${sections.toLocaleString("en-US")} cross-sections, in millimetres.`,
+  /** The premium 3D .dxf button under Export STEP File (Phase 20, D-05, D-13): the curves plus every triangle as a mesh. */
+  exportDxfButton: "Export 3D .dxf File",
+  /**
+   * The 3D .dxf button's done line (D-14 as amended by D-19): the file saved, how many slices its curves carry and how many
+   * faces its mesh has — the writer's own counts, with a thousands comma, never typed. Nothing about anything left out.
+   */
+  exportDxfDone: (file: string, slices: number, faces: number) =>
+    `Downloaded ${file}. The curves, ${slices.toLocaleString("en-US")} slices and ${faces.toLocaleString("en-US")} faces, in millimetres.`,
   /** The one line under a free, signed-out or lapsed shaper's greyed CAD buttons (D-15). */
   exportCadLocked: "CAD files are a premium feature.",
 
