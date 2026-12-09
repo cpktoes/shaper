@@ -265,10 +265,23 @@ None.
 
 None.
 
-## Founder's look: Pending
+## Founder's look: Approved
 
-Task 3 (blocking): the six pictures above, the 12'0" .dxf's size and face count, and, if he tries it, what Fusion 360
-shows for `Shortboard-3d.dxf` (the four curve layers and the mesh).
+2026-12-09. The founder approved the six pictures on the look card.
+
+**Fusion 360 (D-07).** Fusion's Upload of `Longboard-12ft-3d.dxf` brought in the four curve layers (OUTLINE,
+PROFILE-DECK, PROFILE-BOTTOM, SLICES) as sketches. It brought in no mesh. In his words: "The outline line, along the
+string (rocker curve), and the slices came through. I did not see a surface mesh layer."
+
+**The mesh is in the file.** A free web DXF viewer (InnerScene's Universal Viewer) opened `Shortboard-3d.dxf` and drew
+the whole surface: "AutoCAD DXF (ascii) ... 84,446 entities". In his words: "Another free viewer shows the mesh."
+So the `3DFACE` records are sound. Fusion's Upload simply does not import that kind of record.
+
+**Still open.** The orchestrator hand-made a test copy with the same faces written as R12 polyface meshes (POLYLINE
+flag 64, in blocks of at most 32,000 corners and 32,000 faces), outside the repo. The founder has not yet tried it in
+Fusion. If Fusion reads it, switching `writeDxf`'s mesh to polyface blocks is a small follow-up. If not, the
+3D .dxf's surface is for other CAD and CAM programs, and the STEP is the 3D file for Fusion. The go-live plan's Fusion
+check settles which.
 
 ## Self-Check: PASSED
 
