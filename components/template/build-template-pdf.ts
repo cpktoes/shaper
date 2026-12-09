@@ -90,12 +90,15 @@ export interface BuildTemplatePdfOptions {
   };
 }
 
+// Phase 20 (plan 20-03): these constants and the drawing helpers below (stationToY, halfWidthToX, drawOutlineCurve, drawMarks,
+// drawTailClosure, drawScaleSquare, drawNameBlock, ResolvedNameBlock) are exported, unchanged, so the One Long Sheet
+// (`build-long-sheet-pdf.ts`) draws with the very same hands and the two printouts cannot drift.
 /** Exactly 2in x 2in (D-07) — the printed scale check the whole export rests on. Derived through
  * `inchesToMm`, never a bare millimetre literal, per CLAUDE.md Rule 2. */
-const SCALE_SQUARE_MM = inchesToMm(2);
+export const SCALE_SQUARE_MM = inchesToMm(2);
 const OUTLINE_LINE_WEIGHT_MM = 0.5;
-const STRINGER_LINE_WEIGHT_MM = 0.35;
-const STRINGER_DASH_PATTERN = [16, 4, 4, 4];
+export const STRINGER_LINE_WEIGHT_MM = 0.35;
+export const STRINGER_DASH_PATTERN = [16, 4, 4, 4];
 const SCALE_SQUARE_LINE_WEIGHT_MM = 0.35;
 /** Room reserved below the scale square for its own caption text (round 3 post-checkpoint fix,
  * defect 2: "the 2in box and instructions are not inside the margin/line up lines") — split into a
@@ -135,9 +138,9 @@ const CAPTION_DESCENT_EM = 0.207;
 /** The square's own full vertical footprint on the page — its own height plus the caption's
  * reserved space below it — named once here rather than repeated at every call site that needs the
  * square's whole reserved band, not just the drawn square itself (quick task 260903-h7t). */
-const SCALE_SQUARE_FOOTPRINT_HEIGHT_MM = SCALE_SQUARE_MM + SCALE_SQUARE_CAPTION_GAP_MM + SCALE_SQUARE_CAPTION_HEIGHT_MM;
+export const SCALE_SQUARE_FOOTPRINT_HEIGHT_MM = SCALE_SQUARE_MM + SCALE_SQUARE_CAPTION_GAP_MM + SCALE_SQUARE_CAPTION_HEIGHT_MM;
 const NAME_BOX_LINE_WEIGHT_MM = 0.25;
-const NAME_BOX_PADDING_MM = 3;
+export const NAME_BOX_PADDING_MM = 3;
 /** The name block's own text width budget — Print Artifact Contract #6: a name too long for the
  * box truncates with an ellipsis rather than wrapping into or overlapping the outline curve. */
 const NAME_TEXT_WIDTH_LIMIT_MM = NAME_BOX_WIDTH_MM - 2 * NAME_BOX_PADDING_MM;
@@ -210,14 +213,14 @@ export const HOWTO_BOX_TEXT_WIDTH_LIMIT_MM = HOWTO_BOX_WIDTH_MM - 2 * HOWTO_BOX_
 /** Converts a page-local station to a page-local y (mm from the page's top edge): the page's own
  * nose-most edge (`stationRange[1]`) sits at the top, and y grows toward the tail — matching how
  * the pages tape together top-to-bottom, nose to tail. */
-function stationToY(station: number, page: TemplatePage, margin: number): number {
+export function stationToY(station: number, page: TemplatePage, margin: number): number {
   return margin + (page.stationRange[1] - station);
 }
 
 /** Converts a page-local half-width to a page-local x (mm from the page's left edge): the
  * stringer (half-width 0) sits at column 0's own left edge, and x grows outward, matching the
  * column reading order. */
-function halfWidthToX(halfWidth: number, page: TemplatePage, margin: number): number {
+export function halfWidthToX(halfWidth: number, page: TemplatePage, margin: number): number {
   return margin + (halfWidth - page.halfWidthRange[0]);
 }
 
@@ -240,7 +243,7 @@ function pointsForPage(points: OutlineGeometry["points"], page: TemplatePage): O
   return points.slice(firstIndex, lastIndex + 1);
 }
 
-function drawOutlineCurve(doc: jsPDF, geometry: OutlineGeometry, page: TemplatePage, margin: number): void {
+export function drawOutlineCurve(doc: jsPDF, geometry: OutlineGeometry, page: TemplatePage, margin: number): void {
   const pagePoints = pointsForPage(geometry.points, page);
   if (pagePoints.length < 2) return;
   doc.setDrawColor(0);
@@ -353,12 +356,14 @@ export function scaleSquareCaptionText(system: UnitsSystem): string {
   return `${mark} x ${mark} — measure before taping`;
 }
 
-function drawScaleSquare(
+export function drawScaleSquare(
   doc: jsPDF,
   page: TemplatePage,
   margin: number,
   scaleSquare: { placement: ScaleSquarePlacement; squareMm: number; footprintHeightMm: number },
   system: UnitsSystem,
+  // Phase 20: the One Long Sheet's caption ends "measure before cutting"; defaulted to today's so the tiled bytes never move.
+  caption: string = scaleSquareCaptionText(system),
 ): void {
   if (page.index !== scaleSquare.placement.pageIndex) return;
   const { x, y } = scaleSquareRect(scaleSquare, page, margin);
@@ -366,7 +371,7 @@ function drawScaleSquare(
   doc.setDrawColor(0);
   doc.setLineWidth(SCALE_SQUARE_LINE_WEIGHT_MM);
   doc.rect(x, y, squareMm, squareMm, "S");
-  drawScaleSquareCaption(doc, scaleSquareCaptionText(system), x, y, squareMm);
+  drawScaleSquareCaption(doc, caption, x, y, squareMm);
 }
 
 /** One printed line of the scale square's caption. */
@@ -481,7 +486,7 @@ export function templateMarkLabelText(placement: TemplateMarkPlacement, system: 
  * `getTextWidth` against the room actually available before the curve — split onto two stacked
  * lines rather than let either run past the tick's own outer end when a narrower station doesn't
  * have room for one (post-checkpoint fix, defects 2 and 4). */
-function drawMarks(
+export function drawMarks(
   doc: jsPDF,
   page: TemplatePage,
   margin: number,
@@ -569,7 +574,7 @@ export function markLabelRect(
  * shape rather than the old single-station straight tick. Solid, at the outline curve's own line
  * weight, matching the old tick's own weight — it is a real cut edge, not a measurement
  * reference. */
-function drawTailClosure(doc: jsPDF, page: TemplatePage, margin: number, segments: TailClosureSegment[]): void {
+export function drawTailClosure(doc: jsPDF, page: TemplatePage, margin: number, segments: TailClosureSegment[]): void {
   const pageSegments = segments.filter((segment) => segment.pageIndex === page.index);
   if (pageSegments.length === 0) return;
 
@@ -908,7 +913,7 @@ export function nameBlockContent(
  * the drawing path and a second, independently computed placement ever disagreed, the printed box
  * and the tested box could silently drift apart. `buildTemplatePdf` computes this once per page 0,
  * before its page loop, and passes the same object to both `drawHowToBox` and `drawNameBlock`. */
-interface ResolvedNameBlock {
+export interface ResolvedNameBlock {
   placement: NameBlockPlacement;
   content: { dimsLines: string[]; height: number };
 }
@@ -1018,7 +1023,7 @@ function resolvePageZeroFurniture(
  * Takes the already-`resolvePageZeroNameBlock`-resolved block (quick task 260903-fqv) rather than
  * computing its own — the how-to box shares this exact same computation, so the drawn block and
  * the box stacked beneath it can never silently disagree about where the block's bottom edge is. */
-function drawNameBlock(
+export function drawNameBlock(
   doc: jsPDF,
   page: TemplatePage,
   margin: number,
