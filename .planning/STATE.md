@@ -4,9 +4,9 @@ milestone: v1.6
 milestone_name: "Premium: Your Brand and Pro Files"
 current_phase: 20
 current_phase_name: Pro Files — One Long Sheet and 3D CAD Files
-status: Phase 19 complete and live; Phase 20 waits for the founder's word to discuss and plan it
-stopped_at: Quick 261208-ssq LIVE 2026-12-08 as main 96b4eb91 on the founder's "push" — Phase 19 has nothing open; next at his word: /gsd-discuss-phase 20 (planner on Fable)
-last_updated: "2026-12-08T22:57:45.425Z"
+status: Phase 19 complete and live; Phase 20 discussed (20-CONTEXT.md, 2026-12-08) and waits for the founder's word to spec its screens and plan it
+stopped_at: "Phase 20 context gathered 2026-12-08 (18 decisions, 20-CONTEXT.md); next at the founder's word: /gsd-ui-phase 20 then /gsd-plan-phase 20 (planner on Fable)"
+last_updated: "2026-12-09T06:25:19.918Z"
 last_activity: 2026-12-08
 last_activity_desc: "Pushed: main 96b4eb91 is live (the founder: push) — quick 261208-ssq, the Phase 19 code review's six notes; Vercel's production deployment was created at 21:43:30, two seconds after the push reached main at 21:43:28, and reads Ready"
 progress:
@@ -676,10 +676,10 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-07T21:43:13.344Z
-Stopped at: Phase 19 UI-SPEC approved with the founder's rulings; next /gsd-plan-phase 19
-Resume file: .planning/phases/19-your-brand-on-the-order-form-and-in-the-shaping-bay/19-UI-SPEC.md
-Next action: the founder opens the next milestone when he is ready (`/gsd-new-milestone`); until then the to-dos in Pending Todos are the list — a real quad `.brd` unlocks the first of them
+Last session: 2026-12-09T06:25:19.852Z
+Stopped at: Phase 20 context gathered 2026-12-08 (18 decisions, 20-CONTEXT.md); next at the founder's word: /gsd-ui-phase 20 then /gsd-plan-phase 20 (planner on Fable)
+Resume file: .planning/phases/20-pro-files-one-long-sheet-and-3d-cad-files/20-CONTEXT.md
+Next action: at the founder's word, `/gsd-ui-phase 20` (the fourth Print Template card, the two 3D buttons, the locked free view) then `/gsd-plan-phase 20` with the planner on Fable; the branch is decided then (a new one from main unless he says otherwise)
 
 ## Operator Next Steps
 
