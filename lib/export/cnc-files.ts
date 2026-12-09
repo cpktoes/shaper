@@ -35,12 +35,16 @@ export interface CncFile {
   data: Uint8Array;
 }
 
-/** The DXF's layers, one per family of curve. */
+/**
+ * The DXF's layers, one per family of curve — and `MESH`, which only the 3D .dxf carries (Phase 20, D-05): every triangle
+ * the screen draws, after the four curve layers.
+ */
 export const CNC_LAYERS = {
   outline: "OUTLINE",
   deck: "PROFILE-DECK",
   bottom: "PROFILE-BOTTOM",
   slices: "SLICES",
+  mesh: "MESH",
 } as const;
 
 /**
@@ -49,6 +53,23 @@ export const CNC_LAYERS = {
  */
 export function sliceFileName(stem: string, index: number, count: number): string {
   return `${stem}-slice-${String(index + 1).padStart(count > 99 ? 3 : 2, "0")}.txt`;
+}
+
+/**
+ * The wireframe's curves, in the order the DXF writes them: the outline, the stringer's deck and bottom lines, then every
+ * slice's loops from the tail. The zip's `{stem}.dxf` is these alone; the 3D .dxf (Phase 20, `cad-files.ts`) is these
+ * followed by the mesh — one list for both, so the wireframe can never differ between the two files.
+ */
+export function wireframePolylines(surface: BoardSurface): DxfPolyline[] {
+  const outline = boardFileOutlineLoop(surface);
+  const profile = boardProfileLines(surface);
+  const slices = boardSlices(surface);
+  return [
+    { layer: CNC_LAYERS.outline, points: outline, closed: true },
+    { layer: CNC_LAYERS.deck, points: profile.deck, closed: false },
+    { layer: CNC_LAYERS.bottom, points: profile.bottom, closed: false },
+    ...slices.flatMap((slice) => slice.loops.map((loop) => ({ layer: CNC_LAYERS.slices, points: loop, closed: true }))),
+  ];
 }
 
 /**
@@ -62,15 +83,8 @@ export function cncFiles(surface: BoardSurface, boardName: string): { files: Cnc
   const slices = boardSlices(surface);
   const encoder = new TextEncoder();
 
-  const polylines: DxfPolyline[] = [
-    { layer: CNC_LAYERS.outline, points: outline, closed: true },
-    { layer: CNC_LAYERS.deck, points: profile.deck, closed: false },
-    { layer: CNC_LAYERS.bottom, points: profile.bottom, closed: false },
-    ...slices.flatMap((slice) => slice.loops.map((loop) => ({ layer: CNC_LAYERS.slices, points: loop, closed: true }))),
-  ];
-
   const files: CncFile[] = [
-    { name: `${stem}.dxf`, data: encoder.encode(writeDxf(polylines)) },
+    { name: `${stem}.dxf`, data: encoder.encode(writeDxf(wireframePolylines(surface))) },
     { name: `${stem}.stl`, data: writeStl(surface.positions, surface.indices, stlHeader(stem)) },
     { name: `${stem}-outline.txt`, data: encoder.encode(writeXyz([outline])) },
     { name: `${stem}-profile.txt`, data: encoder.encode(writeXyz([profile.deck, profile.bottom])) },
