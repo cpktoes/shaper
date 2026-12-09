@@ -29,6 +29,15 @@
  * and the dialog gained a max-height + scroll so the taller picker can never push the Print
  * button off a laptop-height screen.
  *
+ * Phase 20 (D-10, D-12, D-14, D-15, D-19, D-23) added a fourth card, last: "Full Sized Template - One Long
+ * Sheet", the half board drawn once, true size, on a single 23"-wide page as long as the board, for a print
+ * shop's or plotter's 24" roll (`build-long-sheet-pdf.ts`). It is the one card that does not print: picking it
+ * hides the paper-size buttons (the page has one width whatever the home printer takes), draws one tall page
+ * in the preview, and turns the accent button into Download PDF, which saves the sheet as a file. It is a
+ * premium printout: `useBrand().proFiles`, the server's premium answer, is the only thing read to decide it.
+ * A free, signed-out or lapsed shaper sees the card greyed with one line saying so, and their page never
+ * fetches the sheet's builder. Full Sized Template is still the card picked when the window opens.
+ *
  * Reads `useDesign()` itself rather than taking design props — the Summary screen and the
  * Template screen share the same live design store, so no prop threading is needed to reach
  * either screen. The paper pick and the artifact pick are both local `useState`, never
@@ -41,7 +50,7 @@
  * (`aria-expanded:...`) without this component threading its open state back out.
  */
 
-import { useMemo, useRef, useState, type CSSProperties, type ReactElement } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from "react";
 import {
   Dialog,
   DialogClose,
@@ -53,6 +62,8 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { useBrand } from "@/components/brand-provider";
+import { download, PDF_MIME } from "@/components/download";
 import { useDesign } from "@/components/design/design-store";
 import { wingFigures } from "@/lib/geometry/wing-figures";
 import { placedWings } from "@/lib/geometry/wings";
@@ -66,7 +77,12 @@ import {
   PAPER_MM,
   computeStripLayout,
   computeTemplateLayout,
+  computeLongSheetLayout,
   computeTemplateMarks,
+  LONG_SHEET_LOCKED_CAPTION,
+  LONG_SHEET_PREVIEW_NAME,
+  longSheetCaption,
+  longSheetPreviewCaption,
   paperSaverCaption,
   type PaperSize,
   type StripLayout,
@@ -76,30 +92,80 @@ import { cn } from "@/lib/utils";
 import { PrinterIcon } from "lucide-react";
 
 /** Which printable artifact the dialog is currently building — "full" is the default so the
- * dialog's pre-existing single-artifact behavior stays the path of least surprise. */
-type ExportArtifact = "overview" | "full" | "strip";
+ * dialog's pre-existing single-artifact behavior stays the path of least surprise. "long-sheet" is
+ * the One Long Sheet (Phase 20), the one artifact that downloads rather than prints. */
+type ExportArtifact = "overview" | "full" | "strip" | "long-sheet";
 
-/** The picker's own three cards — stacked one per row (quick task 260902-cj5: a two-up grid
- * shredded "Paper Saver" onto two lines and squeezed every description at three columns). Never
- * "segments" for the strip's own name — it is a continuous strip, not cut-apart pieces. */
-function artifactCards(system: Parameters<typeof paperSaverCaption>[0]): { value: ExportArtifact; title: string; description: string }[] {
+/** The long-sheet builder's module as the dialog fetches it — named here only as a type, so a free
+ * page never loads it (D-15, `lib/export/pro-files-source.test.ts`). */
+type LongSheetModule = typeof import("./build-long-sheet-pdf");
+
+/** Whether the long-sheet builder's code is in hand: still arriving, arrived, or its fetch failed. */
+type LongSheetStatus = "loading" | "ready" | "failed";
+
+/** The window's opening line. The three printouts open the browser's print window, so the line tells a
+ * shaper how to keep a file from there. The One Long Sheet saves a file itself and never opens a print
+ * window, so with it picked the line is the first sentence alone (the founder, 2026-12-09, at the 20-04
+ * look: "and choose what to print sounds good"). */
+const PRINT_INTRO = "Choose what to print. To keep a file, pick Save as PDF in the print window.";
+const LONG_SHEET_INTRO = "Choose what to print.";
+
+/** The failure line under the three printouts' previews when their pages could not be made. */
+const PRINT_FAILED = "Couldn't get the pages ready to print — try again.";
+/** The failure line with the One Long Sheet picked (UI-SPEC § 4, open item 5): the sheet could not be
+ * drawn, or its builder's code did not arrive. Pressing Download PDF again is the retry. */
+const LONG_SHEET_FAILED = "Couldn't make the sheet — try again.";
+/** The accent button's words with the One Long Sheet picked, and while its builder's code arrives. */
+const DOWNLOAD_PDF_LABEL = "Download PDF";
+const PREPARING_LABEL = "Preparing…";
+
+/** The picker's cards — stacked one per row (quick task 260902-cj5: a two-up grid shredded "Paper
+ * Saver" onto two lines and squeezed every description at three columns). Never "segments" for the
+ * strip's own name — it is a continuous strip, not cut-apart pieces. The fourth, last, is the One
+ * Long Sheet (D-12): its words come from `lib/geometry/template.ts`, the roll's width in the chosen
+ * system; for a shaper without premium files it is `locked`, and its description is the one line
+ * saying why (D-15). */
+function artifactCards(
+  system: Parameters<typeof paperSaverCaption>[0],
+  proFiles: boolean,
+): { value: ExportArtifact; title: string; description: string; locked: boolean }[] {
   return [
     {
       value: "overview",
       title: "Overview Sheet",
       description: "Every input value and the outline, one page.",
+      locked: false,
     },
     {
       value: "full",
       title: "Full Sized Template",
       description: "True-size, full-length half board template.",
+      locked: false,
     },
     {
       value: "strip",
       title: "Full Sized Template - Paper Saver",
       description: paperSaverCaption(system),
+      locked: false,
+    },
+    {
+      value: "long-sheet",
+      title: "Full Sized Template - One Long Sheet",
+      description: proFiles ? longSheetCaption(system) : LONG_SHEET_LOCKED_CAPTION,
+      locked: !proFiles,
     },
   ];
+}
+
+/** The One Long Sheet's preview (UI-SPEC § 14): one tall page at the sheet's own proportions, from the
+ * same page size the PDF is drawn on, so the picture can never disagree with the file. As wide as the
+ * other previews' widest cell unless that would make it taller than their height budget, and never
+ * narrower than their narrowest cell. */
+function computeLongSheetCell(geometry: Parameters<typeof computeLongSheetLayout>[0]): DiagramSizing {
+  const layout = computeLongSheetLayout(geometry);
+  const aspect = layout.heightMm / layout.widthMm; // > 1: the page is as long as the board.
+  const cellWidth = Math.max(DIAGRAM_MIN_CELL_WIDTH_PX, Math.min(DIAGRAM_MAX_CELL_WIDTH_PX, DIAGRAM_MAX_HEIGHT_PX / aspect));
+  return { cellWidth, cellHeight: cellWidth * aspect };
 }
 
 /** Selected state is an accent BORDER, not the accent FILL the Print button carries — the
@@ -203,23 +269,80 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
   const { outline, outlineGeometry, boardName, templateValues, railValues, quotedVolumeLitres, wingFinEdges, resolvedBottom, bottomBoard } =
     useDesign();
   const { system } = useUnits();
+  // The server's premium answer, and the only thing read to decide whether the One Long Sheet is
+  // live (D-23): true for a premium shaper, a premium one whose brand could not be read included.
+  const { proFiles } = useBrand();
   const [open, setOpen] = useState(false);
   const [artifact, setArtifact] = useState<ExportArtifact>("full");
   const [paperSize, setPaperSize] = useState<PaperSize>("letter");
   const [generating, setGenerating] = useState(false);
-  const [error, setError] = useState(false);
+  // The failure line's words when a press failed, or null.
+  const [error, setError] = useState<string | null>(null);
   // Synchronous guard against a second Print press landing before React has committed the
   // disabled-button re-render — `generating` state alone can't prevent that, since both clicks
   // could fire inside the same event-loop turn.
   const generatingRef = useRef(false);
 
+  // The One Long Sheet's builder, fetched when a premium shaper opens this window and kept here, so
+  // the Download PDF tap has it in hand and calls it at once (D-14 as amended by D-19). Never fetched
+  // on a free page: the effect below is gated on `proFiles`, and nothing in this file imports the
+  // builder except through `import()` (D-15).
+  const longSheetModule = useRef<LongSheetModule | null>(null);
+  const longSheetFetching = useRef(false);
+  const [longSheetStatus, setLongSheetStatus] = useState<LongSheetStatus>("loading");
+
   // Re-arms every time the dialog is freshly opened, same render-phase reset pattern as
   // delete-confirm-dialog.tsx / rename-dialog.tsx: a stale error from a previous attempt never
-  // bleeds into the next open.
+  // bleeds into the next open. A long-sheet fetch that failed on an earlier open is tried again
+  // by the effect below, so it reads as arriving again too.
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) setError(false);
+    if (open) {
+      setError(null);
+      if (longSheetStatus === "failed") setLongSheetStatus("loading");
+    }
+  }
+
+  /** Fetches the long-sheet builder's code once; a second call while it is arriving, or after it
+   * has arrived, does nothing. A failed fetch is logged and leaves Download PDF pressable, so the
+   * next press tries again. */
+  const fetchLongSheet = useCallback(() => {
+    if (longSheetModule.current || longSheetFetching.current) return;
+    longSheetFetching.current = true;
+    import("./build-long-sheet-pdf").then(
+      (mod) => {
+        longSheetFetching.current = false;
+        longSheetModule.current = mod;
+        setLongSheetStatus("ready");
+      },
+      (failure: unknown) => {
+        longSheetFetching.current = false;
+        console.error("The One Long Sheet's builder could not be fetched:", failure);
+        setLongSheetStatus("failed");
+      },
+    );
+  }, []);
+
+  useEffect(() => {
+    if (proFiles && open) fetchLongSheet();
+  }, [proFiles, open, fetchLongSheet]);
+
+  /** A press of Download PDF after the builder's fetch failed: fetch it again. The press itself
+   * cannot save the sheet (the save has to happen inside the tap, and the code is not in hand), so
+   * once the code arrives the button reads Download PDF again and the next tap saves. */
+  function retryLongSheet() {
+    setError(null);
+    setLongSheetStatus("loading");
+    fetchLongSheet();
+  }
+
+  /** Picks a card; a locked card cannot be picked. Any failure line belongs to the card it was shown
+   * under, so picking a card clears it (UI E06). */
+  function pickArtifact(value: ExportArtifact, locked: boolean) {
+    if (locked) return;
+    setArtifact(value);
+    setError(null);
   }
 
   // Pure geometry, no IO — recomputed synchronously whenever the paper pick changes, so the page
@@ -245,6 +368,7 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
   // sheet prints as it always has. The Full Sized Template and the Paper Saver are never handed them: a template is
   // an outline to cut around, and a contour drawn on it would be a line to cut by mistake.
   const bottomLines = useMemo(() => bottomPrintLines(resolvedBottom, bottomBoard, system), [resolvedBottom, bottomBoard, system]);
+  const longSheetCell = useMemo(() => computeLongSheetCell(outlineGeometry), [outlineGeometry]);
   const pageCount = layout.pages.length;
   const stripPageCount = stripLayout.pages.length;
 
@@ -269,7 +393,7 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
     if (generatingRef.current) return;
     generatingRef.current = true;
     setGenerating(true);
-    setError(false);
+    setError(null);
     // On a finger the PDF opens in a new tab to print from, and that tab has to open inside the tap
     // itself or the browser blocks it — so it opens now, empty, and is filled once the PDF is built.
     // On a mouse or trackpad nothing opens (`print-pdf.ts`).
@@ -317,10 +441,44 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
         tab?.close();
         generatingRef.current = false;
         setGenerating(false);
-        setError(true);
+        setError(PRINT_FAILED);
       }
     }, 0);
   }
+
+  /**
+   * Download PDF, with the One Long Sheet picked (D-10): draws the sheet and saves it, all inside the
+   * tap. Nothing is awaited and nothing deferred between the press and the save, because Safari — an
+   * iPhone's, and the Home Screen app's above all — refuses a download that starts once the tap has gone
+   * stale. That is why the builder's code is fetched when the window opens rather than here, and why
+   * this path never goes near `handlePrint`'s one-tick deferral or the print tab: nothing prints, the
+   * file is handed to the one shared `download()`. The sheet is drawn in jsPDF's built-in Helvetica,
+   * so there is no font to wait for either. On success the window closes, as it does after Print; the
+   * browser's own download tray names the file.
+   */
+  function handleDownloadLongSheet() {
+    const mod = longSheetModule.current;
+    if (!mod) {
+      retryLongSheet();
+      return;
+    }
+    try {
+      const doc = mod.buildLongSheetPdf({ geometry: outlineGeometry, marks, boardName, system, dims });
+      const fileName = mod.longSheetFileName(boardName);
+      // The PDF's own title is the file's name, as every printout's is (`print-pdf.ts`).
+      doc.setDocumentProperties({ title: fileName.replace(/\.pdf$/i, "") });
+      download(fileName, new Uint8Array(doc.output("arraybuffer")), PDF_MIME);
+      setOpen(false);
+    } catch (failure) {
+      console.error("The One Long Sheet could not be made:", failure);
+      setError(LONG_SHEET_FAILED);
+    }
+  }
+
+  const longSheetPicked = artifact === "long-sheet";
+  // With the One Long Sheet picked, a builder that failed to arrive shows the same line a failed
+  // drawing does; the next press retries.
+  const failureLine = error ?? (longSheetPicked && longSheetStatus === "failed" ? LONG_SHEET_FAILED : null);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -328,47 +486,65 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
       <DialogContent className="max-h-[85dvh] overflow-y-auto border-surf-line-faint bg-surf-panel text-surf-ink sm:max-w-sm">
         <DialogHeader>
           <DialogTitle className="text-surf-ink">Print Template</DialogTitle>
-          <DialogDescription>Choose what to print. To keep a file, pick Save as PDF in the print window.</DialogDescription>
+          <DialogDescription>{longSheetPicked ? LONG_SHEET_INTRO : PRINT_INTRO}</DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col gap-4">
           <div className="grid grid-cols-1 gap-2" role="group" aria-label="What to print">
-            {artifactCards(system).map((card) => (
+            {artifactCards(system, proFiles).map((card) => (
+              // A locked card (D-15) stays in its place and in the Tab order, so a screen reader hears its
+              // title and the premium line inside it: `aria-disabled`, never `disabled`; it takes no pointer
+              // and its click is ignored. Only the title dims, so the focus ring keeps its full strength.
               <button
                 key={card.value}
                 type="button"
-                aria-pressed={artifact === card.value}
-                onClick={() => setArtifact(card.value)}
-                className={ARTIFACT_CARD_CLASS}
+                data-export-card={card.value}
+                aria-pressed={card.locked ? false : artifact === card.value}
+                aria-disabled={card.locked ? "true" : undefined}
+                onClick={() => pickArtifact(card.value, card.locked)}
+                className={cn(ARTIFACT_CARD_CLASS, card.locked && "pointer-events-none")}
               >
-                <span className="text-sm font-semibold text-surf-ink">{card.title}</span>
+                <span className={cn("text-sm font-semibold text-surf-ink", card.locked && "opacity-50")}>{card.title}</span>
                 <span className="text-xs text-surf-ink-muted">{card.description}</span>
               </button>
             ))}
           </div>
 
-          <div className="flex gap-2" role="group" aria-label="Paper size">
-            <Button
-              type="button"
-              variant="outline"
-              aria-pressed={paperSize === "letter"}
-              onClick={() => setPaperSize("letter")}
-              className="flex-1 aria-pressed:bg-muted aria-pressed:text-foreground"
-            >
-              Letter
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              aria-pressed={paperSize === "a4"}
-              onClick={() => setPaperSize("a4")}
-              className="flex-1 aria-pressed:bg-muted aria-pressed:text-foreground"
-            >
-              A4
-            </Button>
-          </div>
+          {/* The One Long Sheet has one page width whatever the home printer takes, so there is no paper to pick. */}
+          {!longSheetPicked && (
+            <div className="flex gap-2" role="group" aria-label="Paper size">
+              <Button
+                type="button"
+                variant="outline"
+                aria-pressed={paperSize === "letter"}
+                onClick={() => setPaperSize("letter")}
+                className="flex-1 aria-pressed:bg-muted aria-pressed:text-foreground"
+              >
+                Letter
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                aria-pressed={paperSize === "a4"}
+                onClick={() => setPaperSize("a4")}
+                className="flex-1 aria-pressed:bg-muted aria-pressed:text-foreground"
+              >
+                A4
+              </Button>
+            </div>
+          )}
 
-          {artifact === "full" ? (
+          {longSheetPicked ? (
+            <>
+              <div className="flex justify-center">
+                <div role="img" aria-label={LONG_SHEET_PREVIEW_NAME} data-long-sheet-preview="">
+                  <PreviewPage index={0} style={{ width: longSheetCell.cellWidth, height: longSheetCell.cellHeight }} />
+                </div>
+              </div>
+
+              <p className="text-sm text-surf-ink-muted">{longSheetPreviewCaption(system)}</p>
+            </>
+          ) : artifact === "full" ? (
             <>
               <div className="flex justify-center">
                 <div
@@ -437,22 +613,33 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
             </>
           )}
 
-          {error && (
-            <p className="text-sm text-destructive">{"Couldn't get the pages ready to print — try again."}</p>
-          )}
+          {failureLine && <p className="text-sm text-destructive">{failureLine}</p>}
         </div>
 
         <DialogFooter>
           <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-          <Button
-            type="button"
-            onClick={handlePrint}
-            disabled={generating}
-            className="border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85"
-          >
-            <PrinterIcon aria-hidden="true" />
-            {generating ? "Preparing…" : "Print"}
-          </Button>
+          {longSheetPicked ? (
+            // The sheet leaves as a file, so the button says so, with no printer on it. Dimmed and reading
+            // Preparing… only while the builder's code is still arriving; a failed fetch leaves it pressable.
+            <Button
+              type="button"
+              onClick={handleDownloadLongSheet}
+              disabled={longSheetStatus === "loading"}
+              className="border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85"
+            >
+              {longSheetStatus === "loading" ? PREPARING_LABEL : DOWNLOAD_PDF_LABEL}
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              onClick={handlePrint}
+              disabled={generating}
+              className="border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85"
+            >
+              <PrinterIcon aria-hidden="true" />
+              {generating ? PREPARING_LABEL : "Print"}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
