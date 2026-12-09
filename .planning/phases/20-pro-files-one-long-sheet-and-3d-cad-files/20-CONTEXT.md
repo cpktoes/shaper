@@ -134,6 +134,7 @@ The research (`20-RESEARCH.md`) proved a hand-written STEP AP214 solid in OpenCa
 
 ### Rulings at the founder's looks (execution, 2026-12-09)
 - **D-25:** **The long sheet's measurement square sits INSIDE the board's outline**, not in the page's top-right corner outside the curve (the founder at the 20-03 look: "Let's move the measurement square to inside the template"). The square keeps its caption (D-11) and the two shop lines stay with it; it is placed off the curve by the same placement helpers that keep the name block off it, under the name block on the stringer side, on every board from 4'0" to 12'0". Amends D-08/D-11's "nose-end corner" placement; the two-inch size and the Metric `50.8 mm` caption are unchanged. — **Reversibility:** reversible — one placement call in the builder.
+- **D-22 answered (2026-12-09):** the founder opened four STEP files from 20-01's writer (Shortboard, Fish, Shortboard with four channels, 12'0" Longboard) in Fusion 360: "All 4 open and look great in Fusion 360." No gap plan; 20-05 repeats the check on the live files.
 
 ### Claude's Discretion
 - The STEP flavour's technicalities: AP214 or AP242, how the surfaces are fitted (B-spline surfaces through the rings, how many

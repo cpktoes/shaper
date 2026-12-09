@@ -246,12 +246,12 @@ Cross-cutting constraints: the premium mark is Clerk public metadata `{"plan":"p
 **Goal:** Premium file outputs beside the ones every shaper has: the full-size template as one long single sheet of paper (a roll printer's or a print shop's), and 3D files in `.dxf` and STEP (`.step` / `.stp`) that CAD programs open.
 **Requirements**: R1–R4 (`20-SPEC.md`, the founder's words of 2026-12-07, locked in the discussion; decisions D-01–D-24 in `20-CONTEXT.md`; the approved `20-UI-SPEC.md`)
 **Depends on:** Phase 19 (the premium mark)
-**Plans:** 5 plans in 3 waves (planned 2026-12-09; research 20-RESEARCH.md, rulings D-19–D-24)
+**Plans:** 1/5 plans executed in 3 waves (planned 2026-12-09; research 20-RESEARCH.md, rulings D-19–D-24)
 
 Plans:
 
 **Wave 1** *(two plans that share no file — run side by side)*
-- [ ] **20-01:** The tracer — a premium shaper's 3D page gets Export STEP File: the board as one smooth closed STEP solid, built ahead in a Worker (`Preparing…`), saved by one tap; a free shaper sees it locked with one line; the `proFiles` flag and the one shared download behind it
+- [x] **20-01:** The tracer — a premium shaper's 3D page gets Export STEP File: the board as one smooth closed STEP solid, built ahead in a Worker (`Preparing…`), saved by one tap; a free shaper sees it locked with one line; the `proFiles` flag and the one shared download behind it
 - [ ] **20-03:** The long sheet as pure code — one page 23" wide for a 24" roll, as long as the board, drawn with the tiled template's own helpers (the two-inch square recaptioned, a two-line note for the shop); the tiled templates byte-identical
 
 **Wave 2** *(blocked on Wave 1)*
@@ -289,4 +289,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 17. BOTTOM — Bottom Contours | 23/23 | Complete    | 2026-11-11 |
 | 18. A GUIDE on Every Page | 10/10 | Complete    | 2026-11-10 |
 | 19. Your Brand on the Order Form and in the Shaping Bay | 9/9 | Complete    | 2026-12-08 |
-| 20. Pro Files — One Long Sheet and 3D CAD Files | 0/5 | Planned | — |
+| 20. Pro Files — One Long Sheet and 3D CAD Files | 1/5 | In Progress | — |

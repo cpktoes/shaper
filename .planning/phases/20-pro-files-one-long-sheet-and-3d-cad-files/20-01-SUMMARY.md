@@ -285,7 +285,9 @@ None.
 20-02 adds `cadDxf` / `cadFiles` beside `cadStep`, `dxf` beside `step` in the worker reply, a `.dxf` button in
 `CadExportSection`, and moves the locked line under the pair. `pro-files-source.test.ts` already scans `lib/export/dxf.ts`.
 
-## Founder's look: Pending
+## Founder's look: Approved
+
+2026-12-09 — the founder answered "Approved" on the card (the six pictures and the build times; the Preparing… wait accepted). Four STEP files from this plan's writer (the 6'2" Shortboard, the Fish with its swallow, a Shortboard with four channels, the 12'0" Longboard) were sent to him the same day; his word: "All 4 open and look great in Fusion 360." D-22 is settled for the STEP: no parameter-space-curve gap plan is needed. Plan 20-05 still repeats the check on the live site's files. Merged into premium-branding as 7c113812.
 
 Task 4 (blocking): the six pictures above, the timings, and his Fusion 360 word on the research samples if he has one.
 
