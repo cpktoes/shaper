@@ -103,6 +103,13 @@ const longSheetCard = (page: Page) => dialogOf(page).locator('[data-export-card=
 const previewOf = (page: Page) => dialogOf(page).locator("[data-long-sheet-preview]");
 const downloadButton = (page: Page) => dialogOf(page).getByRole("button", { name: /^(Download PDF|Preparing…)$/ });
 
+/** The window's opening line: the three printouts open the print window, so it says how to keep a file from there;
+ * the One Long Sheet saves a file itself, so with it picked the line is the first sentence alone (the founder,
+ * 2026-12-09). */
+const PRINT_INTRO = "Choose what to print. To keep a file, pick Save as PDF in the print window.";
+const LONG_SHEET_INTRO = "Choose what to print.";
+const introOf = (page: Page, text: string) => dialogOf(page).getByText(text, { exact: true });
+
 /** Waits until React owns the element, so a tap right after the page loads never lands on server HTML. */
 async function waitForReactOwned(locator: Locator) {
   await expect
@@ -181,6 +188,7 @@ test.describe("the One Long Sheet in the Print Template window", () => {
     await expect(dialogOf(page).getByRole("group", { name: "Paper size" })).toBeVisible();
     await expect(dialogOf(page).getByRole("button", { name: "Print", exact: true })).toBeVisible();
     await expect(previewOf(page)).toHaveCount(0);
+    await expect(introOf(page, PRINT_INTRO)).toBeVisible();
     // A moment more for anything late, then: the builder was never asked for.
     await page.waitForTimeout(2_000);
     expect(urls.filter(isBuilderRequest)).toEqual([]);
@@ -196,7 +204,12 @@ test.describe("the One Long Sheet in the Print Template window", () => {
     const card = longSheetCard(page);
     await expect(card).not.toHaveAttribute("aria-disabled");
     await expect(card).toContainText(longSheetCaption("imperial"));
+    // Full Sized Template is picked: the line says how to keep a file from the print window.
+    await expect(introOf(page, PRINT_INTRO)).toBeVisible();
     const liveMs = await pickLongSheet(page, openedAt);
+    // The long sheet is picked: it saves a file itself, so the line is the first sentence alone.
+    await expect(introOf(page, LONG_SHEET_INTRO)).toBeVisible();
+    await expect(introOf(page, PRINT_INTRO)).toHaveCount(0);
     console.log(`[long-sheet] ${info.project.name}: dialog open → Download PDF live in ${liveMs} ms`);
 
     // Four cards, one long sheet, and no chooser of paper, roll or page width (D-09).
@@ -288,8 +301,11 @@ test.describe("the One Long Sheet in the Print Template window", () => {
     // The line belongs to the long sheet: it is gone under another card and back under this one.
     await cardsOf(page).getByRole("button", { name: /^Full Sized Template(?! - )/ }).click();
     await expect(failure).toHaveCount(0);
+    // Back on a printout, the opening line says how to keep a file again.
+    await expect(introOf(page, PRINT_INTRO)).toBeVisible();
     await longSheetCard(page).click();
     await expect(failure).toBeVisible();
+    await expect(introOf(page, LONG_SHEET_INTRO)).toBeVisible();
 
     await page.unroute(pattern);
     await downloadButton(page).click();
