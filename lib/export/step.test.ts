@@ -1,0 +1,238 @@
+import { describe, expect, it } from "vitest";
+import { buildBoardSurface, type BoardSurface } from "../geometry/board-surface";
+import { DEFAULT_BOTTOM } from "../geometry/bottom";
+import {
+  designBottomBoard,
+  designCrossSectionInput,
+  designFinPlacement,
+  designSideProfile,
+  deriveEffectiveRails,
+  LIVE_DESIGN_RULES,
+  type DesignSummaryFields,
+} from "../geometry/design";
+import { buildOutline } from "../geometry/outline";
+import { inchesToMm } from "../geometry/units";
+import { phase16Boards, phase16WingBoards } from "../geometry/__fixtures__/phase16-boards";
+import { phase17ChannelBoards } from "../geometry/__fixtures__/phase17-channel-boards";
+import { readStep, STEP_SCHEMA, writeStep, type StepRead, type V3 } from "./step";
+
+/**
+ * The STEP solid (Phase 20, R3; D-01, D-03, D-04, D-17, D-20). Every expected figure is the app's own — the surface's
+ * rings, its vertices, its box — read back from the file through the writer's own reader; never a typed number (Rule 1).
+ * Each case is named with its board first, so `vitest run lib/export/step.test.ts -t Shortboard` samples one board.
+ */
+
+/** A board's surface, built exactly as the 3D screen builds `built.surface` (three-d-screen.tsx), its bottom included. */
+function surfaceOf(fields: DesignSummaryFields): BoardSurface {
+  const geometry = buildOutline(fields.outline);
+  const profile = designSideProfile(fields, LIVE_DESIGN_RULES);
+  const rails = deriveEffectiveRails(fields.rails, profile.effectiveFoil, fields.railsImportFoilThickness);
+  const board = designBottomBoard(fields.outline, geometry, profile, designFinPlacement(fields));
+  const bottom = fields.bottom ?? DEFAULT_BOTTOM;
+  const sections = designCrossSectionInput(geometry, profile, rails, fields.outline.length, { bottom, board });
+  return buildBoardSurface({ sections, geometry, rockerAt: profile.rockerAt });
+}
+
+const ALL = [...phase16Boards(), ...phase16WingBoards(), ...phase17ChannelBoards()];
+const fieldsOf = (label: string): DesignSummaryFields => {
+  const board = ALL.find((b) => b.label === label);
+  if (!board) throw new Error(`no board ${label}`);
+  return board.fields;
+};
+/** A preset stretched to another length, as TEMPLATE's length control sets `outline.length`. */
+const stretched = (label: string, inches: number): DesignSummaryFields => {
+  const fields = fieldsOf(label);
+  return { ...fields, outline: { ...fields.outline, length: inchesToMm(inches) } };
+};
+
+/** The boards, by their plain names. */
+const BOARDS: { name: string; fields: () => DesignSummaryFields }[] = [
+  { name: "Shortboard (squash tail)", fields: () => fieldsOf("shortboard|asis|hard") },
+  { name: "Fish (swallow tail)", fields: () => fieldsOf("fish|asis|hard") },
+  { name: "Longboard", fields: () => fieldsOf("longboard|asis|soft") },
+  { name: "Midlength", fields: () => fieldsOf("midlength|asis|hard") },
+  { name: "Shortboard diamond tail", fields: () => fieldsOf("shortboard|diamond|hard") },
+  { name: "Shortboard pin tail", fields: () => fieldsOf("shortboard|pin|hard") },
+  { name: "Shortboard 4 channels", fields: () => fieldsOf("shortboard|hard|flat|4") },
+  { name: "Fish 8 channels rolled vee", fields: () => fieldsOf("fish|hard|rolled-vee|8") },
+  { name: "Shortboard one wing", fields: () => fieldsOf("wing|shortboard|one") },
+  { name: "Shortboard square wing", fields: () => fieldsOf("wing|shortboard|square") },
+  { name: "Longboard 12ft", fields: () => stretched("longboard|asis|soft", 144) },
+  { name: "Shortboard 4ft", fields: () => stretched("shortboard|asis|hard", 48) },
+];
+
+const surfaces = new Map<string, BoardSurface>();
+const surfaceNamed = (name: string): BoardSurface => {
+  let surface = surfaces.get(name);
+  if (!surface) {
+    const board = BOARDS.find((b) => b.name === name);
+    if (!board) throw new Error(`no board ${name}`);
+    surface = surfaceOf(board.fields());
+    surfaces.set(name, surface);
+  }
+  return surface;
+};
+
+const TOL = 1e-6;
+
+/** Every vertex index a ring uses: both halves and, inside a swallow's notch, both walls. */
+function ringVertices(surface: BoardSurface): number[] {
+  const out: number[] = [];
+  for (const ring of surface.rings) {
+    out.push(...ring.right, ...ring.left);
+    if (ring.walls) out.push(...ring.walls.right, ...ring.walls.left);
+  }
+  return [...new Set(out)];
+}
+
+/** The surface's own box: the vertices' least and greatest x, y and z. */
+function positionBox(surface: BoardSurface): { min: V3; max: V3 } {
+  const min: V3 = [Infinity, Infinity, Infinity];
+  const max: V3 = [-Infinity, -Infinity, -Infinity];
+  for (let v = 0; v < surface.positions.length; v += 3)
+    for (let i = 0; i < 3; i++) {
+      min[i] = Math.min(min[i], surface.positions[v + i]);
+      max[i] = Math.max(max[i], surface.positions[v + i]);
+    }
+  return { min, max };
+}
+
+const CELL = 0.01;
+const cellKey = (p: readonly number[], d: readonly number[] = [0, 0, 0]) =>
+  `${Math.floor(p[0] / CELL) + d[0]} ${Math.floor(p[1] / CELL) + d[1]} ${Math.floor(p[2] / CELL) + d[2]}`;
+const dist = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+/** The distance from `p` to the segment `a`–`b`. */
+function toSegment(p: readonly number[], a: readonly number[], b: readonly number[]): number {
+  const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const len2 = ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2;
+  const s = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1] + (p[2] - a[2]) * ab[2]) / len2));
+  return dist(p, [a[0] + s * ab[0], a[1] + s * ab[1], a[2] + s * ab[2]]);
+}
+
+/**
+ * The ring vertices the solid does not pass through within `TOL` (D-04). Each is first looked for among the points the
+ * file's surfaces pass through at their knots; a tip's vertex — its row's repeated slots spread evenly along the tip's
+ * straight edge before fitting (research pitfall 1) — is then looked for on the straight run between two of them.
+ */
+function verticesOffTheSolid(surface: BoardSurface, read: StepRead): number[] {
+  const grid = new Map<string, V3[]>();
+  for (const row of read.surfaceRows)
+    for (const p of row) {
+      const key = cellKey(p);
+      const bucket = grid.get(key);
+      if (bucket) bucket.push(p);
+      else grid.set(key, [p]);
+    }
+  const near = (p: V3) => {
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dz = -1; dz <= 1; dz++)
+          for (const q of grid.get(cellKey(p, [dx, dy, dz])) ?? []) if (dist(p, q) <= TOL) return true;
+    return false;
+  };
+  const at = (v: number): V3 => [surface.positions[3 * v], surface.positions[3 * v + 1], surface.positions[3 * v + 2]];
+  const misses = ringVertices(surface).filter((v) => !near(at(v)));
+  return misses.filter((v) => {
+    const p = at(v);
+    return !read.surfaceRows.some((row) => row.some((q, j) => j > 0 && toSegment(p, row[j - 1], q) <= TOL));
+  });
+}
+
+describe.each(BOARDS)("$name", ({ name }) => {
+  it(`${name}: one closed solid through every ring, in millimetres`, () => {
+    const surface = surfaceNamed(name);
+    const step = writeStep(surface, name);
+    const read = readStep(step.text);
+
+    // one solid on one closed shell, every face in it
+    expect(read.solids).toBe(1);
+    expect(read.shells).toBe(1);
+    expect(read.shellFaces).toBe(step.faceCount);
+    expect(read.faces).toBe(step.faceCount);
+    expect(read.danglingRefs).toBe(0);
+    // closed and consistently wound: every edge used by exactly two faces, once each way
+    expect(read.edgeUse.edges).toBe(step.edgeCount);
+    expect(read.edgeUse.usedOtherwise).toBe(0);
+    expect(read.edgeUse.usedTwiceOppositely).toBe(read.edgeUse.edges);
+    // a well-formed file
+    expect(read.knotsNonDecreasing).toBe(true);
+    expect(read.realsHaveDecimal).toBe(true);
+    expect(read.unitMm).toBe(true);
+    expect(read.schema).toBe(STEP_SCHEMA);
+    // through every ring (D-04), the count in the file's own header
+    expect(step.sectionCount).toBe(surface.rings.length);
+    expect(read.sectionCount).toBe(surface.rings.length);
+    // the control net never leaves the board's own box
+    const box = positionBox(surface);
+    for (let i = 0; i < 3; i++) {
+      expect(read.controlBox.min[i]).toBeGreaterThanOrEqual(box.min[i] - TOL);
+      expect(read.controlBox.max[i]).toBeLessThanOrEqual(box.max[i] + TOL);
+    }
+    // every vertex of every ring is on the solid, within 1e-6 mm
+    expect(verticesOffTheSolid(surface, read)).toEqual([]);
+
+    if (name === "Longboard 12ft") console.log(`12'0" Longboard STEP: ${step.text.length} bytes, ${step.sectionCount} cross-sections, ${step.faceCount} faces`);
+  }, 120_000);
+});
+
+describe("the solid's shape follows the board", { timeout: 120_000 }, () => {
+  const facesOf = (name: string) => writeStep(surfaceNamed(name), name).faceCount;
+
+  it("Fish (swallow tail): the notch walls are carried and the crotch split — more faces than the squash Shortboard", () => {
+    expect(facesOf("Fish (swallow tail)")).toBeGreaterThan(facesOf("Shortboard (squash tail)"));
+  });
+
+  it("Shortboard 4 channels: the wall strips are in the file (never the .brd's no-channels board)", () => {
+    expect(facesOf("Shortboard 4 channels")).toBeGreaterThan(facesOf("Shortboard (squash tail)"));
+  });
+
+  it("Fish 8 channels rolled vee: more faces than the flat Fish", () => {
+    expect(facesOf("Fish 8 channels rolled vee")).toBeGreaterThan(facesOf("Fish (swallow tail)"));
+  });
+
+  it("Shortboard pin tail: closed at the tip with no cap", () => {
+    const read = readStep(writeStep(surfaceNamed("Shortboard pin tail"), "Pin").text);
+    expect(read.counts.PLANE ?? 0).toBe(0);
+  });
+
+  it("Shortboard (squash tail): one flat cap, facing back along the board", () => {
+    const { text } = writeStep(surfaceNamed("Shortboard (squash tail)"), "Squash");
+    const read = readStep(text);
+    expect(read.counts.PLANE).toBe(1);
+    const plane = text.match(/^#\d+=PLANE\('',#(\d+)\);$/m);
+    expect(plane).not.toBeNull();
+    const place = text.match(new RegExp(`^#${plane![1]}=AXIS2_PLACEMENT_3D\\('',#\\d+,#(\\d+),#\\d+\\);$`, "m"));
+    expect(place).not.toBeNull();
+    expect(text).toMatch(new RegExp(`^#${place![1]}=DIRECTION\\('',\\(-1\\.,0\\.,0\\.\\)\\);$`, "m"));
+  });
+
+  it("Shortboard (squash tail): the same board is the same file every time", () => {
+    const surface = surfaceNamed("Shortboard (squash tail)");
+    expect(writeStep(surface, "Same").text).toBe(writeStep(surface, "Same").text);
+  });
+});
+
+describe("the board's name inside the file (T-20-01)", { timeout: 120_000 }, () => {
+  const surface = () => surfaceNamed("Fish (swallow tail)");
+
+  it(`Fish 5'10": cut to the safe letters`, () => {
+    const read = readStep(writeStep(surface(), `Fish 5'10"`).text);
+    expect(read.product).toBe("Fish 510");
+  });
+
+  it("a board with no name is Board", () => {
+    expect(readStep(writeStep(surface(), "").text).product).toBe("Board");
+  });
+
+  it("a long name is cut to 80 characters", () => {
+    expect(readStep(writeStep(surface(), "x".repeat(200)).text).product).toHaveLength(80);
+  });
+
+  it("every quoted string carries only safe characters", () => {
+    const { text } = writeStep(surface(), `Fish 5'10" <a/b>\\c:"d"`);
+    const read = readStep(text);
+    expect(read.solids).toBe(1);
+    expect(read.product).toMatch(/^[A-Za-z0-9 .\-_]{1,80}$/);
+  });
+});
