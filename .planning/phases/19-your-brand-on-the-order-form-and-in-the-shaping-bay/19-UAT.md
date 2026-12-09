@@ -42,7 +42,7 @@ result: pass
 ### 7. Optional, D-03 — clear {"plan":"pro"} from the account's public metadata, wait a minute, reload: the brand hides from the form and the bay and YOUR BRAND locks; put it back: everything returns with nothing re-entered
 expected: Lapse reverts; re-mark restores
 result: skipped
-reason: Optional in the plan. The founder asked what the lapse is; the rule is explained in the closing message and left for any day he likes. The same rule is proven by code: the dev-only stand-in's locked case in e2e/brand-settings and e2e/prod/brand-stand-in, resolveBrandHandoff's `locked` branch and the actions' brandWriteAllowed gate (19-VERIFICATION R5). What is untested is only a real Clerk account's un-marking on the live site.
+reason: The founder ruled 2026-12-08, closing the phase: "Lapsed premium accounts degrade to free" — what is built (the brand kept in the account but hidden from the sheet and the bay, YOUR BRAND locked, the free sheet and room) is the intended behaviour, and no test on a real account is wanted. Optional in the plan. The founder asked what the lapse is; the rule is explained in the closing message and left for any day he likes. The same rule is proven by code: the dev-only stand-in's locked case in e2e/brand-settings and e2e/prod/brand-stand-in, resolveBrandHandoff's `locked` branch and the actions' brandWriteAllowed gate (19-VERIFICATION R5). What is untested is only a real Clerk account's un-marking on the live site.
 
 ### 8. Code review IN-07 — a desktop Firefox SVG-with-viewBox upload does not store a blank transparent PNG
 expected: The SVG is drawn with its size before it is stored

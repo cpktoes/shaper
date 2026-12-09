@@ -7,7 +7,7 @@ behavior_unverified: 1
 overrides_applied: 1
 overrides:
   - must_have: "D-03 On lapse the brand is kept, not shown: un-marking a real premium account hides the brand from the sheet and the bay within about a minute and locks YOUR BRAND; re-marking restores it with nothing re-entered"
-    reason: "NOT TESTED on a real Clerk account. The rule is proven in code and by the dev-only stand-in (resolveBrandHandoff's locked branch, brandWriteAllowed on every write, e2e/brand-settings locked case, e2e/prod/brand-stand-in). The founder's optional check 7 was skipped ('not sure what the lapse is'); he can run it any day from his Clerk dashboard. 19-UAT.md test 7."
+    reason: "The founder ruled 2026-12-08, closing the phase: lapsed premium accounts degrade to free — what is built is the intended behaviour. NOT TESTED on a real Clerk account. The rule is proven in code and by the dev-only stand-in (resolveBrandHandoff's locked branch, brandWriteAllowed on every write, e2e/brand-settings locked case, e2e/prod/brand-stand-in). The founder's optional check 7 was skipped ('not sure what the lapse is'); he can run it any day from his Clerk dashboard. 19-UAT.md test 7."
     accepted_by: "the founder"
     accepted_at: "2026-12-08T22:45:00Z"
 re_verification: none (initial verification)
