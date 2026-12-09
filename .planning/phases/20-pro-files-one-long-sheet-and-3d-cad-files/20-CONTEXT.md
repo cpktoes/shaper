@@ -132,6 +132,9 @@ The research (`20-RESEARCH.md`) proved a hand-written STEP AP214 solid in OpenCa
 - **D-23:** **The premium flag the TEMPLATE picker and the 3D controls read is `proFiles` on `useBrand()`**, true for the `premium` and `unreadable` hand-offs (UI-SPEC § 6's flag under a name of its own — `premium` already exists in `components/brand-provider.tsx` meaning the premium hand-off alone, a research correction). — **Reversibility:** reversible.
 - **D-24:** **Phase 20 is built on `premium-branding`**, the milestone's branch, kept equal to main after each push (the founder, 2026-12-09). [informational]
 
+### Rulings at the founder's looks (execution, 2026-12-09)
+- **D-25:** **The long sheet's measurement square sits INSIDE the board's outline**, not in the page's top-right corner outside the curve (the founder at the 20-03 look: "Let's move the measurement square to inside the template"). The square keeps its caption (D-11) and the two shop lines stay with it; it is placed off the curve by the same placement helpers that keep the name block off it, under the name block on the stringer side, on every board from 4'0" to 12'0". Amends D-08/D-11's "nose-end corner" placement; the two-inch size and the Metric `50.8 mm` caption are unchanged. — **Reversibility:** reversible — one placement call in the builder.
+
 ### Claude's Discretion
 - The STEP flavour's technicalities: AP214 or AP242, how the surfaces are fitted (B-spline surfaces through the rings, how many
   along the board, how the nose and tail close), how channels' straight walls are carried, and the file's unit and product
