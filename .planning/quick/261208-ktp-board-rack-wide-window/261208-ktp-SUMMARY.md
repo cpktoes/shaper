@@ -288,5 +288,5 @@ Merged as 144be816 with the bounded cleanup helper (`worktree.cleanup-wave`), th
 passed, 2 skipped; `npm run test:e2e:prod` 30 passed, 3 skipped; the rack, home and phone-home browser specs
 (board-rack, board-rack-turn, test-rack, board-rack-phone, phone-home, phone-setup-landscape, brd-home-weight,
 home-screen-icon) on the computer and both phones, `--retries=0`: 129 passed, 165 skipped, 0 failed. No desktop
-baseline changed. Not pushed: the founder said "Approved" and did not ask for a push.
+baseline changed. Pushed on the founder's "push it" (2026-12-08): `premium-branding` → `main` 55cc0a97..57060d7a; the live home page carried the new `data-setup-column` hook about 45 seconds later (0 at 18:32:50, 1 at 18:33:37). Live as main 57060d7a.
 
