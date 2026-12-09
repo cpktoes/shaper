@@ -115,7 +115,6 @@ export const YOUR_BRAND_COPY = Object.freeze({
     spokenName: "Your logo box as it prints on the order form",
     notes: Object.freeze({
       smaller: "Your lines are drawn smaller so the longest fits the box. Shorten it, or try the other layout.",
-      cut: "A line too long for the box ends in “…”. Shorten it, or try the other layout.",
       /** Followed by the characters themselves, space-separated, each once, in the order typed. */
       missingPrefix: "These characters can't be printed and are left off: ",
       noLogo: "Upload a logo to put your brand on the order form and in the 3D bay.",

@@ -102,27 +102,23 @@ describe("brandPreviewNotes: the notes under the preview say what the box had to
     expect(notesFor(wideTop())).toEqual([]);
   });
 
-  it("the Kontoes lines beside the square logo stop at the 7 pt floor and are cut, and both notes say so (fast 228)", () => {
+  it("the Kontoes lines beside the square logo are drawn smaller, and say so once", () => {
     const notes = notesFor({ logo: brandFixtureLogo("square"), layout: "left", lines: KONTOES_LINES });
-    expect(notes).toEqual([
-      { kind: "smaller", text: NOTES.smaller },
-      { kind: "cut", text: NOTES.cut },
-    ]);
+    expect(notes).toEqual([{ kind: "smaller", text: NOTES.smaller }]);
   });
 
-  it("the Kontoes lines with Logo on Top need no note but none", () => {
+  it("the Kontoes lines with Logo on Top are drawn a little smaller for the room's width, and say so once", () => {
     const notes = notesFor({ logo: brandFixtureLogo("square"), layout: "top", lines: KONTOES_LINES });
-    expect(notes).toEqual([]);
+    expect(notes).toEqual([{ kind: "smaller", text: NOTES.smaller }]);
   });
 
-  it("a 59-character name beside the square logo is drawn smaller and cut", () => {
+  it("a 59-character name beside the square logo is drawn smaller, whole, and says so once — nothing is ever cut (fast 229)", () => {
     const name = "Pacific Coast Custom Surfboards, Glassing & Design Workshop";
     expect(name).toHaveLength(59);
-    const notes = notesFor({ logo: brandFixtureLogo("square"), layout: "left", lines: { ...SALT_LINE_LINES, name } });
-    expect(notes).toEqual([
-      { kind: "smaller", text: NOTES.smaller },
-      { kind: "cut", text: NOTES.cut },
-    ]);
+    const input = { logo: brandFixtureLogo("square"), layout: "left" as const, lines: { ...SALT_LINE_LINES, name } };
+    expect(notesFor(input)).toEqual([{ kind: "smaller", text: NOTES.smaller }]);
+    const drawnName = brandPreviewPage(input, LABEL).fit.items.find((item) => item.kind === "text" && item.part === "brand-name");
+    expect(drawnName && drawnName.kind === "text" ? drawnName.text : null).toBe(name);
   });
 
   it("names each character the sheet can't print once, in the order typed", () => {
@@ -150,7 +146,6 @@ describe("brandPreviewNotes: the notes under the preview say what the box had to
 
   it("every note's words are the copy contract's", () => {
     expect(NOTES.smaller).toBe("Your lines are drawn smaller so the longest fits the box. Shorten it, or try the other layout.");
-    expect(NOTES.cut).toBe("A line too long for the box ends in “…”. Shorten it, or try the other layout.");
     expect(NOTES.missingPrefix).toBe("These characters can't be printed and are left off: ");
     expect(NOTES.noLogo).toBe("Upload a logo to put your brand on the order form and in the 3D bay.");
   });

@@ -146,18 +146,20 @@ coarse pointer, so `e2e/app-settings.spec.ts:282-323`'s every-control-44 check e
 | Brand name | 9 pt (3.175 mm) — the Rider Info labels' `captionPt` | 700 | 1.2 × size = 3.81 mm to the next baseline | `palette.ink` #1f2a3b | The company or shaper name, first line of the block |
 | Brand line | 9 pt (3.175 mm), the same | 400 | 1.2 × size = 3.81 mm | `palette.ink` #1f2a3b | Phone, Address Line 1, Address Line 2, Email or Website |
 
-- **Changed 2026-12-08 (fast 226, the founder after go-live):** "The your brand text needs to be as large as possible,
-  filling all available space, Font shrinks when it would start to wrap. Default starting font for the name/company line
-  should be as large as the Rider name field. rest of the lines not bold, but just as big. All fonts in this box shrink to
-  whatever the smallest font that is needed." So every line starts at 9 pt (the Rider Info labels' size), the name bold
-  and the rest regular, and the whole block is drawn smaller by one factor only when its widest line would wrap OR its
-  lines would not stand in the room's height — beside the logo at the left, or on top under a logo kept at least 6.35 mm
-  (24 dots, `topLogoMinHeightMm`) tall — down to a floor for every line; below that the overflow is cut with `…`. **The
-  floor is 7 pt since fast 228 (2026-12-08, the founder: "make the minimum font size … two sizes larger, it's still not
-  big enough for me")**; every "5 pt floor" below this line is the rule as it stood before. At 7 pt the stand-in's
-  31-character name and 40-character address no longer fit beside a left-hand logo (37.05 mm of room) and end in `…`;
-  with Logo on Top they print whole. The preview's "drawn smaller" note now speaks only when a long line set the size (`widthBound`), not when five
-  lines merely share the room. (Before: 8 pt bold name, 7 pt lines in an 8:7 ratio, width-bound only.)
+- **Changed 2026-12-08, three times, the founder after go-live.** Fast 226: "The your brand text needs to be as large as
+  possible, filling all available space, Font shrinks when it would start to wrap. Default starting font for the
+  name/company line should be as large as the Rider name field. rest of the lines not bold, but just as big. All fonts in
+  this box shrink to whatever the smallest font that is needed." Fast 228 raised the floor to 7 pt; fast 229 the same
+  evening replaced both: "Let's make the starting size 11pt. Do not cut, just reduce the font size to fit how ever many
+  lines or characters are needed. The user can choose to use less characters to get a larger font. Reduce margins to a
+  minimum near the text to make the most space." **The rule now:** every line starts at **11 pt**, the name bold and the
+  rest regular, all one size; the whole block is drawn smaller by one factor when its widest line would wrap OR its lines
+  would not stand in the room's height — beside the logo at the left, or on top under a logo kept at least 6.35 mm (24
+  dots, `topLogoMinHeightMm`) tall — to whatever size fits. **There is no floor and no line is ever cut**; the cut-line
+  note is gone, and the preview's "drawn smaller" note speaks only when a long line set the size (`widthBound`). The air
+  round the block (`padMm`), the gap under a logo on top (`topGapMm`) and the gap beside a logo at left (`leftGapMm`) are
+  all **2 dots (0.529 mm)**, down from 8, 6 and 8. Every "5 pt floor", "8 pt / 7 pt" or `…` cut below this line is the
+  rule as it stood before.
 - **The page-mark credit inherits** the page mark's own `microPt` (9 pt on page 1, 9.626 pt on page 2, 9 pt on the
   bottom pages), weight 400, `inkMuted` — the size of the address it sits beside (`order-form-page-2.ts:141-184`).
 
@@ -270,7 +272,7 @@ which describe a picture file, not a board. Nothing here goes through `lib/geome
 | Preview block label | `On the Order Form` |
 | Preview's spoken name (`aria-label` of its SVG) | `Your logo box as it prints on the order form` |
 | Note under the preview, only when the block was drawn smaller to fit (§ 7) | `Your lines are drawn smaller so the longest fits the box. Shorten it, or try the other layout.` |
-| Note under the preview, only when a line was cut at the 5 pt floor (§ 7) | `A line too long for the box ends in “…”. Shorten it, or try the other layout.` |
+| Note under the preview, only when a line was cut at the 5 pt floor (§ 7) — RETIRED 2026-12-08, fast 229: no line is ever cut | `A line too long for the box ends in “…”. Shorten it, or try the other layout.` |
 | Note under the preview, only when a typed character can't be printed (§ 7) | `These characters can't be printed and are left off: ☎ 📞` (the characters themselves, space-separated, in typed order, each once) |
 | Note under the preview, only with no logo | `Upload a logo to put your brand on the order form and in the 3D bay.` |
 

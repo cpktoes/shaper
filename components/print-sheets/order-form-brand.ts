@@ -8,12 +8,13 @@
  * the logo fills the whole room, centred. A line left empty prints nothing and takes no room (the next one moves up).
  *
  * Any line a shaper types fits (D-25, the founder's rule; UI-SPEC § 7), and the lines print as large as the room allows
- * (the founder, 2026-12-08, fast 226): every line starts at the Rider Info fields' label size — the name in bold, the rest
- * in regular, all the same size — and when the widest line would wrap, or the lines would not stand in the room's height
- * (beside the logo at the left, or under a logo kept at least `topLogoMinHeightMm` tall on top), the WHOLE block is drawn
- * smaller by one factor, down to a 7 pt floor (5 pt until fast 228, 2026-12-08: "still not big enough"); only a line still
- * too wide at the floor ends in `…`. Characters the sheet's
- * typeface has no letter for are left off and named, so the preview can say so.
+ * (the founder, 2026-12-08, fast 226 and 229): every line starts at 11 pt — the name in bold, the rest in regular, all the
+ * same size — and when the widest line would wrap, or the lines would not stand in the room's height (beside the logo at
+ * the left, or under a logo kept at least `topLogoMinHeightMm` tall on top), the WHOLE block is drawn smaller by one
+ * factor to whatever fits. There is no floor and no line is ever cut (fast 229: "Do not cut, just reduce the font size to
+ * fit how ever many lines or characters are needed. The user can choose to use less characters to get a larger font."; a
+ * 5 pt, then 7 pt, floor with an `…` cut below it stood from Phase 19 to that evening). Characters the sheet's typeface
+ * has no letter for are left off and named, so the preview can say so.
  *
  * The same module gives the identification strip its logo slot (D-13, UI-SPEC § 10): the shaper's logo stands where the
  * wordmark stood on page 2 and the bottom-contour pages.
@@ -26,7 +27,7 @@ import type { BrandLayout, BrandLineKey, BrandLines, BrandLogo, SheetBrand } fro
 import { WORDMARK_BASELINE, WORDMARK_HEIGHT, WORDMARK_WIDTH } from "@/components/wordmark-path";
 import { DOT_MM, ORDER_FORM_LAYOUT } from "./order-form-layout";
 import { textItem, type SheetItem, type SheetWeight } from "./sheet-page";
-import { ascentMm, descentMm, fitWithEllipsis, missingGlyphs, pointsToMm, textWidthMm } from "./sheet-text";
+import { ascentMm, descentMm, missingGlyphs, pointsToMm, textWidthMm } from "./sheet-text";
 
 const L = ORDER_FORM_LAYOUT;
 const P1 = L.page1;
@@ -49,16 +50,6 @@ export const BRAND_LINE_PARTS: Record<BrandLineKey, string> = {
 };
 
 /**
- * The smallest any line is ever drawn, in points (D-25) — the name too, since every line shares one size. 5 pt until the
- * founder raised it two sizes (2026-12-08, fast 228: "it's still not big enough for me"): a line that will not fit at 7 pt
- * is cut with `…` rather than drawn smaller.
- */
-export const BRAND_FLOOR_PT = 7;
-
-/** The smallest the block is ever drawn, as a share of its full size: a line is cut with `…` only below it. */
-export const BRAND_FLOOR_FACTOR = BRAND_FLOOR_PT / B.linePt;
-
-/**
  * The words in the settings preview's dashed box before a logo is uploaded (UI-SPEC § 8). Kept here, not in
  * `order-form-words.ts`, because this light module may not import the order form's words.
  */
@@ -73,7 +64,7 @@ export interface BrandBlockInput {
 
 /**
  * The drawn block, and what the preview's notes need: the one factor every line was drawn at (1 = full size), whether any
- * line was cut with `…` at the floor, and the characters left off because the sheet's typeface has no letter for them (each
+ * characters left off because the sheet's typeface has no letter for them (each
  * once, in the order typed).
  */
 export interface BrandBlockFit {
@@ -82,7 +73,6 @@ export interface BrandBlockFit {
   /** True when a long line set the factor (the room's width), so shortening it or the other layout would help; false when
    * the lines only share the room's height (fast 226) or print at full size. */
   widthBound: boolean;
-  cut: boolean;
   missing: string[];
 }
 
@@ -108,7 +98,7 @@ interface BrandLine {
   part: string;
 }
 
-/** A line as drawn: its words (cut at the floor when they must be) and the size it is drawn at. */
+/** A line as drawn: its words, whole, and the size it is drawn at. */
 interface DrawnLine {
   text: string;
   sizePt: number;
@@ -141,37 +131,21 @@ function printedLines(lines: BrandLines): { lines: BrandLine[]; missing: string[
 
 /**
  * The block's one factor and the lines as drawn, for a room `roomW` wide and `roomH` tall (D-25, research Pitfall 1). The
- * raw factor is the smaller of the room's width over the widest line and the room's height over the lines' full-size block,
- * never above 1 — so the lines are as large as they can be without wrapping or overflowing. At or above the floor it is
- * used as it is and no line is ever cut: every line is at most the widest, so at that factor it fits by construction —
- * cutting anyway would cut the very line the factor was worked from (a float overshoot of 10⁻¹⁵ mm). Only below the floor
- * is the factor set to the floor and each line cut with `…` at that size.
+ * factor is the smaller of the room's width over the widest line and the room's height over the lines' full-size block,
+ * never above 1 — so the lines are as large as they can be without wrapping or overflowing, and as small as they must be
+ * to fit whatever was typed. No line is ever cut: every line is at most the widest, so at that factor it fits by
+ * construction (a float overshoot of 10⁻¹⁵ mm is all that could ever be over).
  */
-function fitLines(
-  lines: readonly BrandLine[],
-  roomW: number,
-  roomH: number,
-): { drawn: DrawnLine[]; factor: number; widthBound: boolean; cut: boolean } {
-  if (lines.length === 0) return { drawn: [], factor: 1, widthBound: false, cut: false };
+function fitLines(lines: readonly BrandLine[], roomW: number, roomH: number): { drawn: DrawnLine[]; factor: number; widthBound: boolean } {
+  if (lines.length === 0) return { drawn: [], factor: 1, widthBound: false };
   const widest = Math.max(...lines.map((line) => textWidthMm(line.text, line.fullPt, line.weight)));
   const fullH = blockHeightMm(lines.map((line) => ({ text: line.text, sizePt: line.fullPt, weight: line.weight, part: line.part })));
   const byWidth = widest > 0 ? Math.max(0, roomW) / widest : 1;
   const byHeight = fullH > 0 ? Math.max(0, roomH) / fullH : 1;
-  const raw = Math.min(1, byWidth, byHeight);
+  const factor = Math.min(1, byWidth, byHeight);
   const widthBound = byWidth < 1 && byWidth <= byHeight;
-  const atFloor = raw < BRAND_FLOOR_FACTOR;
-  const factor = atFloor ? BRAND_FLOOR_FACTOR : raw;
-  let cut = false;
-  const drawn = lines.map((line) => {
-    const sizePt = line.fullPt * factor;
-    let text = line.text;
-    if (atFloor) {
-      text = fitWithEllipsis(line.text, Math.max(0, roomW), sizePt, line.weight);
-      if (text !== line.text) cut = true;
-    }
-    return { text, sizePt, weight: line.weight, part: line.part };
-  });
-  return { drawn, factor, widthBound, cut };
+  const drawn = lines.map((line) => ({ text: line.text, sizePt: line.fullPt * factor, weight: line.weight, part: line.part }));
+  return { drawn, factor, widthBound };
 }
 
 /** Baseline to the next line's baseline, after this line, at its drawn size. */
@@ -258,11 +232,11 @@ export function fitBrandBlock(brand: BrandBlockInput, box: Rect, options: { plac
   if (lines.length === 0) {
     const size = fitAspect(aspect, room.w, room.h);
     const rect = { x: room.x + (room.w - size.w) / 2, y: room.y + (room.h - size.h) / 2, ...size };
-    return { items: logoSlotItems(brand.logo, placeholder, rect), factor: 1, widthBound: false, cut: false, missing };
+    return { items: logoSlotItems(brand.logo, placeholder, rect), factor: 1, widthBound: false, missing };
   }
 
   if (brand.layout === "top") {
-    const { drawn, factor, widthBound, cut } = fitLines(lines, room.w, room.h - B.topGapMm - B.topLogoMinHeightMm);
+    const { drawn, factor, widthBound } = fitLines(lines, room.w, room.h - B.topGapMm - B.topLogoMinHeightMm);
     const blockH = blockHeightMm(drawn);
     const size = fitAspect(aspect, room.w, room.h - B.topGapMm - blockH);
     const top = room.y + (room.h - (size.h + B.topGapMm + blockH)) / 2;
@@ -271,20 +245,18 @@ export function fitBrandBlock(brand: BrandBlockInput, box: Rect, options: { plac
       items: [...logoSlotItems(brand.logo, placeholder, rect), ...lineItems(drawn, room.x + room.w / 2, top + size.h + B.topGapMm, "center")],
       factor,
       widthBound,
-      cut,
       missing,
     };
   }
 
   const size = fitAspect(aspect, Math.min(B.leftLogoMaxWidthMm, room.w), room.h);
-  const { drawn, factor, widthBound, cut } = fitLines(lines, room.w - size.w - B.leftGapMm, room.h);
+  const { drawn, factor, widthBound } = fitLines(lines, room.w - size.w - B.leftGapMm, room.h);
   const blockH = blockHeightMm(drawn);
   const rect = { x: room.x, y: room.y + (room.h - size.h) / 2, ...size };
   return {
     items: [...logoSlotItems(brand.logo, placeholder, rect), ...lineItems(drawn, room.x + size.w + B.leftGapMm, room.y + (room.h - blockH) / 2, "left")],
     factor,
     widthBound,
-    cut,
     missing,
   };
 }

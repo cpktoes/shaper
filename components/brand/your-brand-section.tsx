@@ -3,7 +3,7 @@
 /**
  * YOUR BRAND for a premium shaper (Phase 19, D-10, D-11, D-16, D-23; UI-SPEC § 2, § 4, § 5, § 8): the logo the account
  * already has, the five lines, the two layout tiles and the order-form box exactly as it prints, with a note whenever the
- * box drew the lines smaller, cut one, left a character off, or has no logo yet.
+ * box drew the lines smaller, left a character off, or has no logo yet.
  *
  * Loaded on demand by `your-brand.tsx` (`next/dynamic`), because it draws the order form's own logo box through the sheet's
  * own renderer and fonts, which every other page must not carry.

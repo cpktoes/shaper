@@ -48,7 +48,7 @@ export function brandDraftInput(
 /**
  * The logo box as it prints, as a page of its own: the sheet is the box grown by the sheet's padding on every side; the
  * items are page 1's `logo-box` rect, then the brand block fitted inside it — with the dashed `Your logo` placeholder
- * where the logo goes when there is none yet (never on the order form itself). `fit` carries the factor, the cut and the
+ * where the logo goes when there is none yet (never on the order form itself). `fit` carries the factor and the
  * characters left off, for the notes.
  */
 export function brandPreviewPage(input: BrandBlockInput, label: string): { page: SheetPage; fit: BrandBlockFit } {
@@ -80,11 +80,11 @@ export function brandPreviewPage(input: BrandBlockInput, label: string): { page:
 }
 
 /** One note under the preview. */
-export type BrandPreviewNote = { kind: "smaller" | "cut" | "missing" | "no-logo"; text: string };
+export type BrandPreviewNote = { kind: "smaller" | "missing" | "no-logo"; text: string };
 
 /**
  * The notes under the preview, only those that apply, in this order (UI-SPEC § 7, § 8; D-25, D-23): the lines were drawn
- * smaller to fit; a line was cut with `…` at the 7 pt floor; characters the sheet can't print were left off (named, each
+ * smaller to fit (no line is ever cut since fast 229); characters the sheet can't print were left off (named, each
  * once, in the order typed); there is no logo yet — worded for the order form alone when a wall logo is already on the
  * bay's walls (`hasWallLogo`, D-26, UI-SPEC item 28).
  */
@@ -93,7 +93,6 @@ export function brandPreviewNotes(fit: BrandBlockFit, hasLogo: boolean, hasWallL
   const notes: BrandPreviewNote[] = [];
   // Only a long line earns the note: five lines sharing the room's height are simply as large as they can be (fast 226).
   if (fit.widthBound) notes.push({ kind: "smaller", text: words.smaller });
-  if (fit.cut) notes.push({ kind: "cut", text: words.cut });
   if (fit.missing.length > 0) notes.push({ kind: "missing", text: `${words.missingPrefix}${fit.missing.join(" ")}` });
   if (!hasLogo) notes.push({ kind: "no-logo", text: hasWallLogo ? words.noLogoWallOnly : words.noLogo });
   return notes;

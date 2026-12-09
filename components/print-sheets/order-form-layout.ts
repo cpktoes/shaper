@@ -381,23 +381,27 @@ export const ORDER_FORM_LAYOUT = {
     /**
      * A premium shaper's own brand inside the logo box (Phase 19), drawn in place of the wordmark on a branded sheet: their
      * logo and up to five lines (name, phone, two address lines, contact). Every figure is a whole number of the sheet's
-     * dots (2.117 mm = 8 dots, 1.588 mm = 6 dots).
+     * dots (0.529 mm = 2 dots, 6.35 mm = 24 dots).
      */
     brand: {
-      /** Air between the logo box's border and the brand block, all four sides (8 dots). */
-      padMm: 2.117,
       /**
-       * The company or shaper name, in bold, and the other four lines, in regular: every line starts at the size of the
-       * Rider Info fields' labels (`type.captionPt`, 9 pt) and the whole block shrinks by one factor only when its widest
-       * line would wrap or its lines would not stand in the room (the founder, 2026-12-08, fast 226: "as large as
-       * possible, filling all available space … the rest of the lines not bold, but just as big").
+       * Air between the logo box's border and the brand block, all four sides: 2 dots, the least that keeps the ink off
+       * the border (8 dots until the founder, 2026-12-08, fast 229: "Reduce margins to a minimum near the text to make the
+       * most space").
        */
-      namePt: 9,
-      linePt: 9,
+      padMm: 0.529,
+      /**
+       * The company or shaper name, in bold, and the other four lines, in regular: every line starts at 11 pt (the founder,
+       * 2026-12-08, fast 229: "make the starting size 11pt"; 9 pt, the Rider Info labels' size, from fast 226 that morning)
+       * and the whole block shrinks by one factor to whatever fits — however many lines and characters are typed, never
+       * cut: "The user can choose to use less characters to get a larger font."
+       */
+      namePt: 11,
+      linePt: 11,
       /** A line's pitch (its baseline to the next line's baseline) as a multiple of its own type size. */
       leading: 1.2,
-      /** Logo on Top: the gap between the logo and the first line (6 dots). */
-      topGapMm: 1.588,
+      /** Logo on Top: the gap between the logo and the first line (2 dots; 6 until fast 229). */
+      topGapMm: 0.529,
       /**
        * Logo on Top: the least height the logo keeps (24 dots) — the lines shrink before they would push the logo below it,
        * so a five-line brand still shows its picture.
@@ -405,8 +409,8 @@ export const ORDER_FORM_LAYOUT = {
       topLogoMinHeightMm: 6.35,
       /** Logo at Left: the widest the logo may print. */
       leftLogoMaxWidthMm: 22,
-      /** Logo at Left: the gap between the logo's right edge and the lines (8 dots). */
-      leftGapMm: 2.117,
+      /** Logo at Left: the gap between the logo's right edge and the lines (2 dots; 8 until fast 229). */
+      leftGapMm: 0.529,
     },
 
     /** The dimensions row: a rounded ink box of seven cells divided by ink rules, each a caption over its value. */
