@@ -280,3 +280,13 @@ None.
   components/setup/hover-rack.tsx
 - FOUND: w6 and w7 tagged 261208-ktp, and `ROW_BLOCK`, in e2e/board-rack.spec.ts
 - FOUND: 9 PNGs in pictures/revised
+
+## Gate on `premium-branding` after the merge (the orchestrator, 2026-12-08)
+
+Merged as 144be816 with the bounded cleanup helper (`worktree.cleanup-wave`), then on the merged checkout:
+`npx next typegen`, `npx tsc --noEmit`, `npm run lint`, `npm run build` — all exit 0; `npm test` 274 files, 15,392
+passed, 2 skipped; `npm run test:e2e:prod` 30 passed, 3 skipped; the rack, home and phone-home browser specs
+(board-rack, board-rack-turn, test-rack, board-rack-phone, phone-home, phone-setup-landscape, brd-home-weight,
+home-screen-icon) on the computer and both phones, `--retries=0`: 129 passed, 165 skipped, 0 failed. No desktop
+baseline changed. Not pushed: the founder said "Approved" and did not ask for a push.
+

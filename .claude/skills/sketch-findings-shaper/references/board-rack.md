@@ -38,9 +38,21 @@ rail edge to the centre. The turning board's vertical words fade out, because it
   name, card line, CONTINUE THIS BOARD, and no ⋯ (as today).
 - Click a board to open it. On the keyboard, arrows walk the rack, Enter opens, and Alt + arrow moves the
   turned board.
-- Rows: 48-dot slots. The rack is 380 dots tall for one row, 290 when it wraps to two or more rows. A row
-  holds as many boards as fit beside a reserve for the widest turned outline. Rows are balanced (30 boards
-  make 15 + 15).
+- Rows: 48-dot slots. Every row stands 380 dots tall — the boards never shrink when the rack wraps (the
+  founder, 2026-12-08, quick 261208-ktp: "lets not shrink them when there's more than 1 row"; the 290-dot
+  multi-row height is gone). A row holds as many boards as fit beside a reserve for the widest turned
+  outline, and the top row is filled before the next starts: the first board that does not fit stands alone
+  on the second row, the next joins it, and so on — every row full but the last (his words: "Fully fill top
+  row before adding a single then second board in second row"; the balanced 15 + 15 split of Phase 15 is
+  retired). The window's width decides how many fit a row.
+- **The rack is a centred block only as wide as its boards need** (261208-ktp: "center the rack on the
+  screen and just grow it until it overflows to the next row"). The home page's outer box caps at 1,600
+  dots; the rack lays out at that room and then draws a block of its widest row's width, never narrower
+  than the cards' 960-dot column (so a small quiver keeps today's look with the heading lined up with the
+  cards) and never wider than the room. Measured from two zero-height sizers (`data-rack-room`,
+  `data-rack-floor`), never from the block itself, so the measure cannot feed back. The heading row, the
+  dashed foot lines and the caption live in the block and centre with it; the cards, heading and footer keep
+  their 960-dot column at every width.
 
 **Phone and iPad (009 B).**
 - The rack is a sideways scroller, edge to edge, that snaps one board to the middle. **Every board turns
