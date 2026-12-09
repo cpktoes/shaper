@@ -769,6 +769,9 @@ test.describe("a locked board still exports and prints exactly as an unlocked on
     for (const [card, cardName] of cards) {
       await trigger.click();
       await expect(dialog).toBeVisible();
+      // Phase 20, D-15: the fourth card, the One Long Sheet, is drawn locked for this free visitor and is never clicked.
+      await expect(dialog.locator('[data-export-card="long-sheet"]')).toBeVisible();
+      await expect(dialog.locator('[data-export-card="long-sheet"]')).toHaveAttribute("aria-disabled", "true");
       const cardButton = dialog.getByRole("group", { name: "What to print" }).getByRole("button", { name: cardName });
       await expect(cardButton).toBeEnabled();
       await cardButton.click();
