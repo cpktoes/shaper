@@ -86,14 +86,15 @@ export type BrandPreviewNote = { kind: "smaller" | "missing" | "no-logo"; text: 
  * The notes under the preview, only those that apply, in this order (UI-SPEC § 7, § 8; D-25, D-23): the lines were drawn
  * smaller to fit (no line is ever cut since fast 229); characters the sheet can't print were left off (named, each
  * once, in the order typed); there is no logo yet — worded for the order form alone when a wall logo is already on the
- * bay's walls (`hasWallLogo`, D-26, UI-SPEC item 28).
+ * bay's walls (`hasWallLogo`, D-26, UI-SPEC item 28). An invisible entry (a tab, a space) is never named (code review IN-04).
  */
 export function brandPreviewNotes(fit: BrandBlockFit, hasLogo: boolean, hasWallLogo = false): BrandPreviewNote[] {
   const words = YOUR_BRAND_COPY.preview.notes;
   const notes: BrandPreviewNote[] = [];
   // Only a long line earns the note: five lines sharing the room's height are simply as large as they can be (fast 226).
   if (fit.widthBound) notes.push({ kind: "smaller", text: words.smaller });
-  if (fit.missing.length > 0) notes.push({ kind: "missing", text: `${words.missingPrefix}${fit.missing.join(" ")}` });
+  const named = fit.missing.filter((char) => !/^\s+$/.test(char));
+  if (named.length > 0) notes.push({ kind: "missing", text: `${words.missingPrefix}${named.join(" ")}` });
   if (!hasLogo) notes.push({ kind: "no-logo", text: hasWallLogo ? words.noLogoWallOnly : words.noLogo });
   return notes;
 }

@@ -371,6 +371,17 @@ describe("fitBrandBlock — any line a shaper types fits the box (D-25)", () => 
     }
   });
 
+  it("a pasted tab or run of whitespace prints as one word-space and is never named as missing (code review IN-04)", () => {
+    const lines = { ...SALT_LINE_LINES, name: "Salt\tLine Surfboards\t", phone: "(805)  555\t\t0123" };
+    for (const layout of ["top", "left"] as const) {
+      const fit = fitBrandBlock(brandOf("square", layout, lines), box);
+      expect(fit.missing).toEqual([]);
+      const texts = textsOf(fit.items);
+      expect(texts.find((t) => t.part === "brand-name")?.text).toBe("Salt Line Surfboards");
+      expect(texts.find((t) => t.part === "brand-phone")?.text).toBe("(805) 555 0123");
+    }
+  });
+
   it("a line of only characters Inter lacks closes up like an empty line", () => {
     const stripped = fitBrandBlock(brandOf("square", "left", { ...SALT_LINE_LINES, phone: "☎ 📞" }), box);
     const empty = fitBrandBlock(brandOf("square", "left", { ...SALT_LINE_LINES, phone: "" }), box);

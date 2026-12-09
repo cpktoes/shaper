@@ -126,6 +126,13 @@ describe("brandPreviewNotes: the notes under the preview say what the box had to
     expect(notes).toEqual([{ kind: "missing", text: `${NOTES.missingPrefix}☎ 📞` }]);
   });
 
+  it("never names a character you can't see: a tab prints as a space, and a whitespace entry is dropped (code review IN-04)", () => {
+    expect(notesFor({ ...wideTop(), lines: { ...SALT_LINE_LINES, name: "Salt\tLine Surfboards" } })).toEqual([]);
+    const fit = { items: [], factor: 1, widthBound: false };
+    expect(brandPreviewNotes({ ...fit, missing: ["\t", "☎", " "] }, true)).toEqual([{ kind: "missing", text: `${NOTES.missingPrefix}☎` }]);
+    expect(brandPreviewNotes({ ...fit, missing: ["\t", "\n"] }, true)).toEqual([]);
+  });
+
   it("with no logo, the upload note comes last", () => {
     // Beside the square placeholder the five 9 pt lines are width-bound, so the smaller note leads (fast 226).
     const notes = notesFor({ logo: null, layout: "left", lines: { ...SALT_LINE_LINES, phone: "☎ 555" } });

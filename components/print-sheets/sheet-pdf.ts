@@ -20,8 +20,8 @@ export type SheetFontFiles = Record<SheetWeight, string>;
 export type SheetImageFiles = Record<string, string>;
 
 /**
- * The one plain line a shaper sees when a picture cannot be put on the printout (a file that will not load, or a logo the
- * PDF cannot carry). Never a message carrying a logo's data URL, which can run to half a million characters.
+ * The one plain line a shaper sees when a picture cannot be put on the printout (a file that will not load, or a picture
+ * that never reached the PDF). Never a message carrying a logo's data URL, which can run to half a million characters.
  */
 export const SHEET_PICTURES_FAILED = "The order form's pictures could not be loaded. Check your connection and try again.";
 
@@ -143,7 +143,9 @@ function drawItem(pdf: jsPDF, item: SheetItem, images: SheetImageFiles): void {
       try {
         pdf.addImage(`data:image/png;base64,${file}`, "PNG", item.x, item.y, item.w, item.h, item.src);
       } catch (error) {
-        if (inline) throw new Error(SHEET_PICTURES_FAILED);
+        // A shaper's logo whose picture will not decode is left off and the brand lines still print, exactly as SUMMARY's
+        // screen draws nothing for a picture the browser cannot read (code review IN-05); a file picture still stops the print.
+        if (inline) return;
         throw error;
       }
       return;
@@ -175,7 +177,8 @@ function drawPage(pdf: jsPDF, page: SheetPage, images: SheetImageFiles): void {
 /**
  * A `SheetDoc` drawn with jsPDF: one PDF page per description page, each at its own size, Inter embedded. `images` holds the
  * picture files an `image` item names (none of today's pages but the Rail Band Instructions draws one); an item whose file is
- * missing is an error, never a silent blank.
+ * missing is an error, never a silent blank. A premium shaper's logo the PDF cannot read is left off rather than failing the
+ * print (code review IN-05).
  */
 export function renderSheetDoc(doc: SheetDoc, fonts: SheetFontFiles, images: SheetImageFiles = {}): jsPDF {
   const first = doc.pages[0];

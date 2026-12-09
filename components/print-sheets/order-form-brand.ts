@@ -108,7 +108,9 @@ interface DrawnLine {
 
 /**
  * The lines that print, in order, and the characters left off. Every character the typeface lacks in that line's weight is
- * removed, the gap it leaves closes to one space, and the line is trimmed; a line left empty is left out (D-11).
+ * removed, the gap it leaves closes to one space, and the line is trimmed; a line left empty is left out (D-11). Any run of
+ * whitespace — a pasted tab, a no-break space — first folds to one plain space, so it is never measured as a missing
+ * character (code review IN-04).
  */
 function printedLines(lines: BrandLines): { lines: BrandLine[]; missing: string[] } {
   const out: BrandLine[] = [];
@@ -116,10 +118,10 @@ function printedLines(lines: BrandLines): { lines: BrandLine[]; missing: string[
   for (const key of Object.keys(BRAND_LINE_PARTS) as BrandLineKey[]) {
     const isName = key === "name";
     const weight: SheetWeight = isName ? 700 : 400;
-    const typed = lines[key];
-    const lacking = missingGlyphs(typed, weight);
+    const folded = lines[key].replace(/\s+/g, " ");
+    const lacking = missingGlyphs(folded, weight);
     for (const char of lacking) if (!missing.includes(char)) missing.push(char);
-    const kept = Array.from(typed)
+    const kept = Array.from(folded)
       .filter((char) => !lacking.includes(char))
       .join("");
     const text = kept.replace(/ {2,}/g, " ").trim();

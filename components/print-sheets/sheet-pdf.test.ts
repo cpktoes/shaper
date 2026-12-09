@@ -4,11 +4,13 @@ import { orderFormInput } from "./__fixtures__/order-form-inputs";
 import { sheetFontsFromDisk } from "./__fixtures__/sheet-fonts-from-disk";
 import { sheetImagesFromDisk } from "./__fixtures__/sheet-images-from-disk";
 import { brandFixtureLogo } from "@/lib/brand/__fixtures__/brand-fixture-logos";
+import { pngBytes } from "@/lib/brand/__fixtures__/png-bytes";
+import { BRAND_LOGO_PREFIX, parseStoredLogo } from "@/lib/brand-preference";
 import { SALT_LINE_LINES } from "@/lib/brand/brand-stand-in";
 import { buildOrderFormSheets } from "./order-form-sheets";
 import { loadSheetImages } from "./sheet-images";
 import { renderSheetDoc, SHEET_PICTURES_FAILED } from "./sheet-pdf";
-import type { SheetDoc } from "./sheet-page";
+import { flattenItems, type SheetDoc } from "./sheet-page";
 
 const fonts = sheetFontsFromDisk();
 
@@ -147,8 +149,10 @@ describe("renderSheetDoc: a premium shaper's logo on page 1 (Phase 19)", () => {
     expect(message).not.toContain("data:");
   });
 
-  it("a logo the PDF cannot read stops the print with the same plain line", () => {
-    expect(() => renderSheetDoc(doc, fonts, { [logo.src]: "bm90IGEgcG5n" })).toThrow(SHEET_PICTURES_FAILED);
+  it("a logo the PDF cannot read is left off and the page still prints (code review IN-05)", () => {
+    const bad = Buffer.from(renderSheetDoc(doc, fonts, { [logo.src]: "bm90IGEgcG5n" }).output("arraybuffer")).toString("latin1");
+    expect(bad.startsWith("%PDF-")).toBe(true);
+    expect(bad).not.toMatch(/\/Subtype\s*\/Image/);
   });
 
   it("loadSheetImages hands the logo over from its own address, with no fetch", async () => {
@@ -187,5 +191,49 @@ describe("renderSheetDoc: the shaper's logo on every page with a strip, stored o
   it("still has exactly one link on each page", () => {
     expect(text.match(/\/Type\s*\/Page\b(?!s)/g)).toHaveLength(doc.pages.length);
     expect(text.match(/\/Subtype\s*\/Link/g)).toHaveLength(doc.pages.length);
+  });
+});
+
+describe("renderSheetDoc: a stored logo whose picture will not decode (code review IN-05)", () => {
+  const real = pngBytes(64, 32, () => [12, 84, 92, 255]);
+  const bytes = Buffer.concat([real.subarray(0, 33), Buffer.from("not a picture, only words. ".repeat(40), "latin1")]);
+  const logo = { src: BRAND_LOGO_PREFIX + bytes.toString("base64"), width: 64, height: 32 };
+  const brand = { logo, layout: "top" as const, lines: SALT_LINE_LINES };
+  const count = (text: string, pattern: RegExp) => text.match(pattern)?.length ?? 0;
+  const bytesOf = (doc: SheetDoc) =>
+    Buffer.from(renderSheetDoc(doc, fonts, sheetImagesFromDisk(doc)).output("arraybuffer")).toString("latin1");
+
+  it("passes the server's check: its signature and header are a real PNG's", () => {
+    expect(parseStoredLogo(logo.src, 64, 32)).toEqual(logo);
+  });
+
+  it("prints every page with the brand lines and no picture, never the pictures-failed line", () => {
+    const doc = buildOrderFormSheets(orderFormInput({ boardName: "Daily Driver", brand }));
+    const text = bytesOf(doc);
+    expect(count(text, /\/Type\s*\/Page\b(?!s)/g)).toBe(doc.pages.length);
+    expect(count(text, /\/Subtype\s*\/Link/g)).toBe(doc.pages.length);
+    expect(text).not.toMatch(/\/Subtype\s*\/Image/);
+    // What the screen draws is unchanged: the brand's name and its logo picture are still on page 1.
+    const items = flattenItems(doc.pages[0].items);
+    expect(items.some((item) => item.kind === "text" && item.part === "brand-name")).toBe(true);
+    expect(items.some((item) => item.kind === "image" && item.part === "brand-logo")).toBe(true);
+  });
+
+  it("with the instructions and Bottom Contours pages too, only the logo is left off", () => {
+    const input = {
+      boardName: "Daily Driver",
+      printRailInstructions: true,
+      bottomPicks: { nose: "Teardrop Nose Concave", center: "Early Double Concave", tail: "Spiral Vee", channels: 8 },
+    } as const;
+    const doc = buildOrderFormSheets(orderFormInput({ ...input, brand }));
+    const plain = buildOrderFormSheets(orderFormInput(input));
+    const withBrand = count(bytesOf(doc), /\/Subtype\s*\/Image/g);
+    expect(withBrand).toBe(count(bytesOf(plain), /\/Subtype\s*\/Image/g));
+    expect(withBrand).toBeGreaterThan(0);
+  }, 60_000);
+
+  it("a picture file the PDF cannot read still stops the print", () => {
+    const doc = buildOrderFormSheets(orderFormInput({ boardName: "Daily Driver", printRailInstructions: true }));
+    expect(() => renderSheetDoc(doc, fonts, { "/rail-bands-plan-bg.png": "bm90IGEgcG5n" })).toThrow();
   });
 });
