@@ -11,7 +11,8 @@
  * (the founder, 2026-12-08, fast 226): every line starts at the Rider Info fields' label size — the name in bold, the rest
  * in regular, all the same size — and when the widest line would wrap, or the lines would not stand in the room's height
  * (beside the logo at the left, or under a logo kept at least `topLogoMinHeightMm` tall on top), the WHOLE block is drawn
- * smaller by one factor, down to a 5 pt floor; only a line still too wide at the floor ends in `…`. Characters the sheet's
+ * smaller by one factor, down to a 7 pt floor (5 pt until fast 228, 2026-12-08: "still not big enough"); only a line still
+ * too wide at the floor ends in `…`. Characters the sheet's
  * typeface has no letter for are left off and named, so the preview can say so.
  *
  * The same module gives the identification strip its logo slot (D-13, UI-SPEC § 10): the shaper's logo stands where the
@@ -47,8 +48,12 @@ export const BRAND_LINE_PARTS: Record<BrandLineKey, string> = {
   contact: "brand-contact",
 };
 
-/** The smallest any line is ever drawn, in points (D-25) — the name too, since every line shares one size. */
-export const BRAND_FLOOR_PT = 5;
+/**
+ * The smallest any line is ever drawn, in points (D-25) — the name too, since every line shares one size. 5 pt until the
+ * founder raised it two sizes (2026-12-08, fast 228: "it's still not big enough for me"): a line that will not fit at 7 pt
+ * is cut with `…` rather than drawn smaller.
+ */
+export const BRAND_FLOOR_PT = 7;
 
 /** The smallest the block is ever drawn, as a share of its full size: a line is cut with `…` only below it. */
 export const BRAND_FLOOR_FACTOR = BRAND_FLOOR_PT / B.linePt;

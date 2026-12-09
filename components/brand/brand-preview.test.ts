@@ -102,9 +102,17 @@ describe("brandPreviewNotes: the notes under the preview say what the box had to
     expect(notesFor(wideTop())).toEqual([]);
   });
 
-  it("the Kontoes lines beside the square logo are drawn smaller, and say so once", () => {
+  it("the Kontoes lines beside the square logo stop at the 7 pt floor and are cut, and both notes say so (fast 228)", () => {
     const notes = notesFor({ logo: brandFixtureLogo("square"), layout: "left", lines: KONTOES_LINES });
-    expect(notes).toEqual([{ kind: "smaller", text: NOTES.smaller }]);
+    expect(notes).toEqual([
+      { kind: "smaller", text: NOTES.smaller },
+      { kind: "cut", text: NOTES.cut },
+    ]);
+  });
+
+  it("the Kontoes lines with Logo on Top need no note but none", () => {
+    const notes = notesFor({ logo: brandFixtureLogo("square"), layout: "top", lines: KONTOES_LINES });
+    expect(notes).toEqual([]);
   });
 
   it("a 59-character name beside the square logo is drawn smaller and cut", () => {

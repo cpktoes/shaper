@@ -131,14 +131,14 @@ test.describe("a premium shaper's brand on SUMMARY's page 1", () => {
     for (const address of addresses) expect(address.toLowerCase().replace(/\/$/, "")).toBe(SITE_LINK.toLowerCase());
   });
 
-  test("a long address beside a square logo prints whole, the block drawn smaller, never cut (D-25)", async ({ page }) => {
+  test("a long address beside a square logo stops at the 7 pt floor: the two long lines end in …, the three others print whole (D-25, fast 228)", async ({ page }) => {
     await brandStandIn(page, "square-long");
     const first = await openSummary(page);
-    expect(clean(await partsOn(first, "brand-address-1").textContent())).toBe(KONTOES_LINES.address1);
-    expect(clean(await partsOn(first, "brand-name").textContent())).toBe(KONTOES_LINES.name);
-    for (const part of ["brand-name", "brand-phone", "brand-address-1", "brand-address-2", "brand-contact"]) {
-      expect(await partsOn(first, part).textContent()).not.toContain("…");
-    }
+    expect(clean(await partsOn(first, "brand-address-1").textContent())).toMatch(/…$/);
+    expect(clean(await partsOn(first, "brand-name").textContent())).toMatch(/…$/);
+    expect(clean(await partsOn(first, "brand-phone").textContent())).toBe(KONTOES_LINES.phone);
+    expect(clean(await partsOn(first, "brand-address-2").textContent())).toBe(KONTOES_LINES.address2);
+    expect(clean(await partsOn(first, "brand-contact").textContent())).toBe(KONTOES_LINES.contact);
   });
 
   test("a free visitor's strip keeps the wordmark and no page has the credit", async ({ page }) => {

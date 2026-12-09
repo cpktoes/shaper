@@ -152,8 +152,11 @@ coarse pointer, so `e2e/app-settings.spec.ts:282-323`'s every-control-44 check e
   whatever the smallest font that is needed." So every line starts at 9 pt (the Rider Info labels' size), the name bold
   and the rest regular, and the whole block is drawn smaller by one factor only when its widest line would wrap OR its
   lines would not stand in the room's height — beside the logo at the left, or on top under a logo kept at least 6.35 mm
-  (24 dots, `topLogoMinHeightMm`) tall — down to the same **5 pt** floor for every line; below that the overflow is cut
-  with `…`. The preview's "drawn smaller" note now speaks only when a long line set the size (`widthBound`), not when five
+  (24 dots, `topLogoMinHeightMm`) tall — down to a floor for every line; below that the overflow is cut with `…`. **The
+  floor is 7 pt since fast 228 (2026-12-08, the founder: "make the minimum font size … two sizes larger, it's still not
+  big enough for me")**; every "5 pt floor" below this line is the rule as it stood before. At 7 pt the stand-in's
+  31-character name and 40-character address no longer fit beside a left-hand logo (37.05 mm of room) and end in `…`;
+  with Logo on Top they print whole. The preview's "drawn smaller" note now speaks only when a long line set the size (`widthBound`), not when five
   lines merely share the room. (Before: 8 pt bold name, 7 pt lines in an 8:7 ratio, width-bound only.)
 - **The page-mark credit inherits** the page mark's own `microPt` (9 pt on page 1, 9.626 pt on page 2, 9 pt on the
   bottom pages), weight 400, `inkMuted` — the size of the address it sits beside (`order-form-page-2.ts:141-184`).

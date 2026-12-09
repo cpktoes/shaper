@@ -243,12 +243,13 @@ test.describe("YOUR BRAND in App Default Settings", () => {
     await expect(preview(section).locator('[data-sheet-part="brand-phone"]')).toHaveText("(805) 555-0123");
   });
 
-  test("long lines beside a square logo are drawn smaller, and say so", async ({ page }) => {
+  test("long lines beside a square logo stop at the 7 pt floor and are cut, and both notes say so (fast 228)", async ({ page }) => {
     await brandStandIn(page, "square-long");
     const section = await openYourBrand(page);
     await premiumLoaded(section);
     await expect(note(section, "smaller")).toHaveText(COPY.preview.notes.smaller);
-    await expect(section.locator("[data-brand-note]")).toHaveCount(1);
+    await expect(note(section, "cut")).toHaveText(COPY.preview.notes.cut);
+    await expect(section.locator("[data-brand-note]")).toHaveCount(2);
   });
 
   test("a name too long even at the smallest size is cut, and both notes say so", async ({ page }) => {

@@ -253,8 +253,8 @@ describe("fitBrandBlock — any line a shaper types fits the box (D-25)", () => 
     expect(B.topLogoMinHeightMm).toBe(6.35);
   });
 
-  it("the floor is 5 pt for every line, so the factor stops at 5 ÷ 9", () => {
-    expect(BRAND_FLOOR_PT).toBe(5);
+  it("the floor is 7 pt for every line (fast 228), so the factor stops at 7 ÷ 9", () => {
+    expect(BRAND_FLOOR_PT).toBe(7);
     expect(BRAND_FLOOR_FACTOR).toBe(BRAND_FLOOR_PT / B.linePt);
   });
 
@@ -265,7 +265,7 @@ describe("fitBrandBlock — any line a shaper types fits the box (D-25)", () => 
     }
   });
 
-  it("Pitfall 1: the Kontoes set beside a square logo shrinks to fit and prints the address whole, no …", () => {
+  it("Pitfall 1, at the 7 pt floor: the Kontoes set beside a square logo stops at the floor, its two long lines cut, the three others whole", () => {
     const fit = fitBrandBlock(brandOf("square", "left", KONTOES_LINES), box);
     const logo = logoOf(fit.items);
     const lineRoom = room.w - logo.w - B.leftGapMm;
@@ -274,20 +274,33 @@ describe("fitBrandBlock — any line a shaper types fits the box (D-25)", () => 
       ...(["phone", "address1", "address2", "contact"] as const).map((k) => textWidthMm(KONTOES_LINES[k], B.linePt, 400)),
     );
     expect(widest).toBe(textWidthMm(KONTOES_LINES.address1, B.linePt, 400));
-    expect(fit.factor).toBe(lineRoom / widest);
-    expect(fit.factor).toBeGreaterThanOrEqual(BRAND_FLOOR_FACTOR);
-    expect(fit.factor).toBeLessThan(1);
-    expect(fit.cut).toBe(false);
+    // The room over the widest line would be about 0.58 — below the floor — so the floor wins and the cut fires.
+    expect(lineRoom / widest).toBeLessThan(BRAND_FLOOR_FACTOR);
+    expect(fit.factor).toBe(BRAND_FLOOR_FACTOR);
+    expect(fit.widthBound).toBe(true);
+    expect(fit.cut).toBe(true);
     const texts = textsOf(fit.items);
-    for (const t of texts) expect(t.text).not.toContain("…");
-    expect(texts.find((t) => t.part === "brand-address-1")?.text).toBe(KONTOES_LINES.address1);
-    expect(texts.map((t) => t.text)).toEqual(Object.values(KONTOES_LINES));
-    // One factor for every line, and one size.
-    expect(texts.map((t) => t.sizePt)).toEqual([B.namePt * fit.factor, ...Array.from({ length: 4 }, () => B.linePt * fit.factor)]);
+    const byPart = (part: string) => texts.find((t) => t.part === part)!;
+    for (const part of ["brand-name", "brand-address-1"]) {
+      expect(byPart(part).text.endsWith("…")).toBe(true);
+      expect(textWidthMm(byPart(part).text, byPart(part).sizePt, byPart(part).weight)).toBeLessThanOrEqual(lineRoom + EPS);
+    }
+    expect(byPart("brand-phone").text).toBe(KONTOES_LINES.phone);
+    expect(byPart("brand-address-2").text).toBe(KONTOES_LINES.address2);
+    expect(byPart("brand-contact").text).toBe(KONTOES_LINES.contact);
+    // One size for every line: the floor.
+    expect(texts.map((t) => t.sizePt)).toEqual(Array.from({ length: 5 }, () => BRAND_FLOOR_PT));
     expectInsideRoom(fit.items);
   });
 
-  it("the floor: a 60-W name and a 60-M contact stop at 5 ÷ 7 and end in …, each inside the room", () => {
+  it("the Kontoes set with Logo on Top prints whole, no …, well above the floor", () => {
+    const fit = fitBrandBlock(brandOf("square", "top", KONTOES_LINES), box);
+    expect(fit.cut).toBe(false);
+    expect(fit.factor).toBeGreaterThan(BRAND_FLOOR_FACTOR);
+    expect(textsOf(fit.items).map((t) => t.text)).toEqual(Object.values(KONTOES_LINES));
+  });
+
+  it("the floor: a 60-W name and a 60-M contact stop at 7 ÷ 9 and end in …, each inside the room", () => {
     const lines = { ...EMPTY_BRAND_LINES, name: "W".repeat(60), contact: "M".repeat(60) };
     const fit = fitBrandBlock(brandOf("wide", "top", lines), box);
     expect(fit.factor).toBe(BRAND_FLOOR_FACTOR);

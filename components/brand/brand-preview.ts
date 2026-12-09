@@ -84,7 +84,7 @@ export type BrandPreviewNote = { kind: "smaller" | "cut" | "missing" | "no-logo"
 
 /**
  * The notes under the preview, only those that apply, in this order (UI-SPEC § 7, § 8; D-25, D-23): the lines were drawn
- * smaller to fit; a line was cut with `…` at the 5 pt floor; characters the sheet can't print were left off (named, each
+ * smaller to fit; a line was cut with `…` at the 7 pt floor; characters the sheet can't print were left off (named, each
  * once, in the order typed); there is no logo yet — worded for the order form alone when a wall logo is already on the
  * bay's walls (`hasWallLogo`, D-26, UI-SPEC item 28).
  */
