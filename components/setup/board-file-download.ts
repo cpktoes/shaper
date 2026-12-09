@@ -1,5 +1,6 @@
 import { boardFileName, boardFileText, buildBoardFile } from "@/lib/models/board-file";
 import type { DesignSnapshotFields } from "@/lib/models/design-snapshot";
+import { download } from "@/components/download";
 
 /**
  * Save board as file… (quick 261103-k8o, PC5/PC6): downloads one board as a small file named after it
@@ -10,21 +11,13 @@ import type { DesignSnapshotFields } from "@/lib/models/design-snapshot";
  * It lives in its own file, never in a rack file: `components/setup/rack-source.test.ts` forbids every
  * rack file from making a browser address for a file (its "no picture is stored or exported" rule), and
  * a file with no "rack" in its name is outside that contract by its own design. The download is the
- * Your data page's own hidden-link pattern (`components/account/your-data-page.tsx`): the file's text in
- * a Blob, a browser address for it, a hidden link that names the file, clicked once and removed. Safari
- * needs the address alive while the download starts, so it is let go a minute later.
+ * Your data page's own hidden-link pattern (`components/account/your-data-page.tsx`), started through the
+ * one shared `download` (`components/download.ts`): the file's text in a Blob, a browser address for it, a
+ * hidden link that names the file, clicked once and removed. Safari needs the address alive while the
+ * download starts, so it is let go a minute later.
  */
 export function downloadBoardFile(name: string, fields: DesignSnapshotFields, now: Date = new Date()): string {
   const fileName = boardFileName(name);
-  const blob = new Blob([boardFileText(buildBoardFile(name, fields, now))], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = fileName;
-  link.hidden = true;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  download(fileName, boardFileText(buildBoardFile(name, fields, now)), "application/json");
   return fileName;
 }
