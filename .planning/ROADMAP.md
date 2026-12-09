@@ -244,7 +244,7 @@ Cross-cutting constraints: the premium mark is Clerk public metadata `{"plan":"p
 ### Phase 20: Pro Files — One Long Sheet and 3D CAD Files
 
 **Goal:** Premium file outputs beside the ones every shaper has: the full-size template as one long single sheet of paper (a roll printer's or a print shop's), and 3D files in `.dxf` and STEP (`.step` / `.stp`) that CAD programs open.
-**Requirements**: R1–R4 (`20-SPEC.md`, the founder's words of 2026-12-07, locked in the discussion; decisions D-01–D-18 in `20-CONTEXT.md`; the approved `20-UI-SPEC.md`)
+**Requirements**: R1–R4 (`20-SPEC.md`, the founder's words of 2026-12-07, locked in the discussion; decisions D-01–D-24 in `20-CONTEXT.md`; the approved `20-UI-SPEC.md`)
 **Depends on:** Phase 19 (the premium mark)
 **Plans:** 0 plans
 

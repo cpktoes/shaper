@@ -757,6 +757,27 @@ None blocks the plan; each needs a code decision.
 14. **`e2e/prod/phone-controls-clear-undo.spec.ts`**: the pair is now the last row of the 3D column; extend the spec to it.
 15. **Counts.** The STEP writer returns the cross-sections it fitted through; the .dxf writer returns slices and faces; the done lines quote only those.
 
+## Amended by the planning research (2026-12-09)
+
+Read with `20-RESEARCH.md` and CONTEXT's D-19–D-24. Where a line below differs from the sections above, this block wins.
+
+1. **§ 12 "While a build runs" is superseded by D-19.** The CAD files are built ahead in a module Worker when the premium 3D page has its surface
+   (a 12'0" board: STEP about 0.5 s, DXF about 0.9 s in Node; an estimated 1.5–3 s on an iPhone), and the tap only downloads cached bytes,
+   synchronously, inside the gesture. The "Premium, code still arriving" row of § 12 extends to **"Premium, file still being made"**: both
+   buttons `disabled` with the label `Preparing…` (the dialog's own word), no status line; `THREE_D_COPY.exportWorking` stays unused. The
+   long sheet is unchanged: synchronous inside its tap (under 6 ms measured). § 5's "makes and saves" for the pair becomes "saves what the Worker
+   made"; the done lines and counts are unchanged (the Worker returns them with the bytes).
+2. **§ 6's flag is named `proFiles`, not `premium`** (D-23): `premium` is already a local in `components/brand-provider.tsx:106` meaning the
+   premium hand-off alone. `proFiles` is true for `handoff.kind === "premium"` and `"unreadable"`, as § 6 defines it.
+3. **Paths corrected:** `YourBrand` and its dynamic-import pattern live at `components/brand/your-brand.tsx` (not `components/settings/`);
+   the premium source test is `components/brand/brand-source.test.ts`; `useBrand` is in `components/brand-provider.tsx`.
+4. **Downloads are provable on all three Playwright profiles**, the iPhone (WebKit) one included: `e2e/three-d-export.spec.ts:36` and `:150-153`
+   already await `page.waitForEvent("download")` there. Open item 7's "desktop and Android" reads "all three profiles".
+5. **File sizes are accepted as measured** (D-20): STEP 9–21 MB, 3D .dxf 11–24 MB, every ring and every screen triangle. Nothing on screen
+   quotes a size.
+6. **The Fusion 360 volume tolerance is 0.5%** (D-21); the founder's first Fusion look happens on the research's sample files at his
+   convenience (D-22), the plan's go-live checkpoint repeats it on the built files.
+
 ---
 
 ## UI Considerations

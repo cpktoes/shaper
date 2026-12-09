@@ -57,6 +57,7 @@ is the board's own millimetres, and the sheet's labels follow the chosen system 
   Fusion 360 on the founder's Mac as one solid body with no repair, its length, width and thickness read as the board's, and
   its volume agrees with VOLUME's litres to the tolerance the planner names. The plan's verification names this check and the
   founder does it before go-live.
+  *(Planning note, 2026-12-09: the tolerance is 0.5%, D-21; the research's sample files let him do a first check before the code exists, D-22.)*
 - **D-03:** The STEP carries **the bare shaped foam only**: no fins, no fin boxes, no stringer plane (Phase 16's D-16 carried
   to every CAD file). A CAD user adds their own boxes.
 - **D-04:** The STEP is **true to the board in every detail**: a swallow's notch, the wings, and every BOTTOM cut — concaves,
@@ -106,6 +107,7 @@ is the board's own millimetres, and the sheet's labels follow the chosen system 
 - **D-14:** The CAD files **download at once inside the tap**, with no preview: the 3D page itself is the picture of what the
   file holds, and the done line under each button names the file saved (as the `.brd`'s done line does), quoting nothing it
   did not count. The STEP and mesh-DXF readers exist for the tests, not for a screen.
+  *(Planning note, 2026-12-09: amended by D-19 — the bytes are built ahead in a Worker and the tap saves them; "at once inside the tap" is still true of the download.)*
 - **D-15:** A free shaper sees **the fourth card and the two CAD buttons locked and labelled**: greyed, nothing pressable, with
   one short line saying each is a premium feature — Phase 19's D-04 treatment of Your Brand carried to the files. Premium is
   decided on the server by the one reader `isPremiumClaims` (`lib/premium.ts`, Phase 19 D-01/D-20) where the TEMPLATE and 3D
@@ -120,6 +122,15 @@ is the board's own millimetres, and the sheet's labels follow the chosen system 
   (Rule 2); `lib/units-isolation.test.ts` walks the print surfaces and must stay green with the new sheet added to its walk.
 - **D-18:** `/privacy` needs no new sentence: the files are made in the browser from the board on screen and nothing new is
   stored. The planner confirms this and says so.
+
+### Rulings from planning research (2026-12-09)
+The research (`20-RESEARCH.md`) proved a hand-written STEP AP214 solid in OpenCascade on eleven sample boards and brought four questions; the founder took every recommendation.
+- **D-19:** **The CAD files are built ahead, in a module Worker, and the tap saves cached bytes.** As soon as a premium shaper's 3D page has its surface, the STEP and the 3D .dxf are built in a Worker (the .brd import's own idiom, `components/setup/brd-look.worker.ts`), keyed on the surface; the two buttons read `Preparing…` and are disabled until the bytes are in hand, then a tap calls `download` on them synchronously inside the gesture — Safari's rule kept, with no build in the tap (a 12'0" board's STEP takes about 0.5 s and its .dxf about 0.9 s in Node, an estimated 1.5–3 s on an iPhone). The long sheet stays synchronous inside its tap (under 6 ms). This amends D-14's "download at once inside the tap" — the download is, the build is not — and settles UI-SPEC § 12's reserved working state. — **Reversibility:** reversible — the writers are pure either way; only where they are called moves.
+- **D-20:** **The files' sizes are accepted as measured — a STEP of 9–21 MB and a 3D .dxf of 11–24 MB** — because they pass through every ring and every screen triangle, so every wing step and channel end stays true (D-04, D-06); no coarser fit, no option. — **Reversibility:** reversible.
+- **D-21:** **The Fusion 360 volume check allows 0.5% of VOLUME's litres** (D-02's "tolerance the planner names"; the research measured −0.28% to +0.31% across the samples, the worst at 12'0"). — **Reversibility:** reversible.
+- **D-22:** **The founder tries the research's sample files in Fusion 360 at his convenience, before go-live; planning does not wait.** If Fusion refuses a STEP that OpenCascade accepted while the OpenCascade-rewritten control opens, the writer gains parameter-space curves (the research's bounded fix) as a gap plan before the STEP plan executes; the plan's go-live checkpoint repeats the Fusion checks on the built files (D-02, D-07). — **Reversibility:** reversible.
+- **D-23:** **The premium flag the TEMPLATE picker and the 3D controls read is `proFiles` on `useBrand()`**, true for the `premium` and `unreadable` hand-offs (UI-SPEC § 6's flag under a name of its own — `premium` already exists in `components/brand-provider.tsx` meaning the premium hand-off alone, a research correction). — **Reversibility:** reversible.
+- **D-24:** **Phase 20 is built on `premium-branding`**, the milestone's branch, kept equal to main after each push (the founder, 2026-12-09). [informational]
 
 ### Claude's Discretion
 - The STEP flavour's technicalities: AP214 or AP242, how the surfaces are fitted (B-spline surfaces through the rings, how many
