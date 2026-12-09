@@ -70,6 +70,9 @@ function readStripped(relativePath: string): string {
 const PRINT_SURFACE_DISPLAY_FILES: { file: string; converted: boolean }[] = [
   { file: "components/template/build-template-pdf.ts", converted: true },
   { file: "components/template/build-strip-pdf.ts", converted: true },
+  // Phase 20 (D-17): the One Long Sheet — the tiled template drawn once on a page for a 24-inch roll; its marks, dims, square
+  // caption and shop note all read through the boundary.
+  { file: "components/template/build-long-sheet-pdf.ts", converted: true },
   { file: "components/template/build-overview-pdf.ts", converted: true },
   { file: "lib/geometry/template.ts", converted: true },
   // 08-04 (RAIL-04, D-15): the "View Full Sized" dialog's own @media print rules put the same
@@ -248,7 +251,10 @@ function importsDisplayBoundary(source: string): boolean {
     /@\/lib\/geometry\/custom-rocker-art/.test(source) ||
     // Quick 261202-v6c plan 03: the order form's shared words module (the dimensions row's seven values, the page's captions),
     // itself on the converted list above, so it is checked to import the boundary.
-    /@\/components\/print-sheets\/order-form-words/.test(source)
+    /@\/components\/print-sheets\/order-form-words/.test(source) ||
+    // Phase 20 (plan 20-03): the One Long Sheet's words (its square caption and shop note) are composed in
+    // lib/geometry/template.ts, itself on the converted list above, so it is checked to import the boundary.
+    /@\/lib\/geometry\/template["']/.test(source)
   );
 }
 
@@ -711,6 +717,8 @@ describe("no production call site is silently imperial by omission (T-07-06)", (
     "components/template/build-template-pdf.ts",
     "components/template/build-strip-pdf.ts",
     "components/template/build-overview-pdf.ts",
+    // Phase 20: the One Long Sheet calls markPlacements / markLineSegments too.
+    "components/template/build-long-sheet-pdf.ts",
   ];
 
   /** `lib/geometry/template.ts`'s five defaulted label-composing functions — built from parts so

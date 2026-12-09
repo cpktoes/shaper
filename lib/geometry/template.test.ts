@@ -47,6 +47,23 @@ import { formatMark, stationLabel } from "./measure-display";
 import { formatDim } from "./measure-display";
 import { PAPER_SAVER_SUITS_WIDTH_IN, isWingMark, markLabel, paperSaverCaption, wingMarkDistanceText } from "./template";
 import { degrees, formatInchesFraction, inchesToMm, mm } from "./units";
+// Phase 20 (plan 20-03): the One Long Sheet's layout and words. Imported on their own lines so no
+// line above changes.
+import {
+  LONG_SHEET_LOCKED_CAPTION,
+  LONG_SHEET_MARGIN_MM,
+  LONG_SHEET_PREVIEW_NAME,
+  LONG_SHEET_ROLL_WIDTH_MM,
+  LONG_SHEET_WIDTH_MM,
+  computeLongSheetLayout,
+  longSheetSquareBlockPlacement,
+  longSheetCaption,
+  longSheetPreviewCaption,
+  longSheetShopLines,
+  longSheetSquareCaption,
+} from "./template";
+import { phase16WingBoards } from "./__fixtures__/phase16-boards";
+import { placedWings } from "./wings";
 
 const PAPERS: PaperSize[] = ["letter", "a4"];
 const TOLERANCE_MM = 1e-6;
@@ -2733,5 +2750,229 @@ describe("paperSaverCaption — the Paper Saver card names the width it suits in
   it("Metric reads the same width as a dim in centimetres", () => {
     expect(paperSaverCaption("metric")).toBe("True-size, full-length landscape print. Great for boards ≤52.1 cm wide.");
     expect(paperSaverCaption("metric")).toContain(formatDim(inchesToMm(PAPER_SAVER_SUITS_WIDTH_IN), "metric"));
+  });
+});
+
+// Phase 20 (plan 20-03, 2026-12-09): the One Long Sheet — the whole half template on one page for a
+// 24-inch roll. Added below every frozen pin; no line above changed. Sizes come from `inchesToMm`,
+// `geometry.length` and the layout; the only typed expectations are the Copywriting Contract's words.
+describe("long sheet (Phase 20)", () => {
+  const SHORTBOARD = BOARD_PRESETS.find((p) => p.id === "shortboard")!;
+  const LONGBOARD = BOARD_PRESETS.find((p) => p.id === "longboard")!;
+  const FISH = BOARD_PRESETS.find((p) => p.id === "fish")!;
+
+  const BOARDS: { id: string; geometry: OutlineGeometry }[] = [
+    { id: "Shortboard", geometry: buildOutline(SHORTBOARD.outline) },
+    { id: "Longboard at 12'0\"", geometry: buildOutline({ ...LONGBOARD.outline, length: inchesToMm(144) }) },
+    { id: "Shortboard at 4'0\"", geometry: buildOutline({ ...SHORTBOARD.outline, length: inchesToMm(48) }) },
+    {
+      id: "12'0\" x 31\"",
+      geometry: buildOutline({ ...pinnedOutline("longboard"), length: inchesToMm(144), widePointWidth: inchesToMm(31) }),
+    },
+  ];
+
+  /** The widest the half outline reaches anywhere along the board. */
+  const maxHalfWidth = (geometry: OutlineGeometry) => Math.max(...geometry.points.map((p) => p.halfWidth));
+
+  it("takes the board's outline and nothing else — one sheet width, no roll chooser (D-09)", () => {
+    expect(computeLongSheetLayout.length).toBe(1);
+  });
+
+  for (const { id, geometry } of BOARDS) {
+    describe(id, () => {
+      const layout = computeLongSheetLayout(geometry);
+
+      it("is one page as long as the board plus a margin at each end, 23 inches wide, with no overlap", () => {
+        expect(layout.pages).toHaveLength(1);
+        expect(layout.rows).toBe(1);
+        expect(layout.columns).toBe(1);
+        const [page] = layout.pages;
+        expect(page.index).toBe(0);
+        expect(page.stationRange).toEqual([0, geometry.length]);
+        expect(page.halfWidthRange).toEqual([0, LONG_SHEET_WIDTH_MM - 2 * LONG_SHEET_MARGIN_MM]);
+        expect(layout.heightMm).toBe(geometry.length + 2 * LONG_SHEET_MARGIN_MM);
+        expect(layout.widthMm).toBe(inchesToMm(23));
+        expect(layout.widthMm).toBe(LONG_SHEET_WIDTH_MM);
+        expect(layout.margin).toBe(TEMPLATE_MARGIN_MM);
+        expect(layout.overlap).toBe(0);
+      });
+
+      it("places every station mark on the one page, each label inside the page, in both systems", () => {
+        const marks = computeTemplateMarks(geometry);
+        for (const system of ["imperial", "metric"] as const) {
+          const placements = markPlacements(layout, marks, geometry, system);
+          const placedNames = new Set(placements.map((p) => p.mark));
+          expect([...placedNames].sort()).toEqual(Object.keys(marks).sort());
+          for (const p of placements) {
+            expect(p.pageIndex).toBe(0);
+            // The label's baseline, in the page's own millimetres, as the drawing module draws it:
+            // 2 mm above its tick, and on a narrow station a second line 4 mm higher, 3.5 mm tall.
+            const baseline = layout.margin + (geometry.length - p.station) + p.labelOffsetMm - 2;
+            expect(baseline - 4 - 3.5).toBeGreaterThanOrEqual(0);
+            expect(baseline).toBeLessThanOrEqual(layout.heightMm);
+            expect(layout.margin + p.halfWidthExtent).toBeLessThan(layout.widthMm);
+          }
+          const segments = markLineSegments(layout, marks, geometry, system);
+          expect(segments.every((s) => s.pageIndex === 0)).toBe(true);
+        }
+      });
+
+      it("puts the name-and-dims block inside the outline near the nose, on the page", () => {
+        const height = NAME_BOX_HEIGHT_MM;
+        const block = nameBlockPlacement(layout, geometry, NAME_BOX_WIDTH_MM, height, NAME_BOX_CLEARANCE_MM);
+        expect(block.pageIndex).toBe(0);
+        expect(block.topStation).toBeLessThanOrEqual(geometry.length);
+        expect(block.topStation - height).toBeGreaterThanOrEqual(0);
+        expect(block.halfWidthStart).toBeGreaterThanOrEqual(0);
+        expect(block.halfWidthStart + NAME_BOX_WIDTH_MM).toBeLessThanOrEqual(layout.pages[0].halfWidthRange[1]);
+        // Off the curve: the outline clears the box's outboard edge at its top and bottom.
+        for (const station of [block.topStation, block.topStation - height]) {
+          expect(sampleOutline(geometry, mm(station))).toBeGreaterThanOrEqual(
+            block.halfWidthStart + NAME_BOX_WIDTH_MM + NAME_BOX_CLEARANCE_MM - TOLERANCE_MM,
+          );
+        }
+      });
+    });
+  }
+
+  it("fits the widest, longest board's half outline inside the 23-inch page with its margins", () => {
+    const geometry = BOARDS[3].geometry;
+    expect(geometry.length).toBe(inchesToMm(144));
+    expect(maxHalfWidth(geometry) + 2 * LONG_SHEET_MARGIN_MM).toBeLessThan(LONG_SHEET_WIDTH_MM);
+    expect(computeLongSheetLayout(geometry).widthMm).toBe(LONG_SHEET_WIDTH_MM);
+  });
+
+  it("draws the Fish's swallow tail closure on the one page", () => {
+    const geometry = buildOutline(FISH.outline);
+    expect(FISH.outline.tail?.kind).toBe("swallow");
+    const closure = computeTailClosure(geometry);
+    expect(closure).toBeDefined();
+    const segments = tailClosureSegments(computeLongSheetLayout(geometry), closure!);
+    expect(segments.length).toBeGreaterThan(0);
+    expect(segments.every((s) => s.pageIndex === 0)).toBe(true);
+  });
+
+  it("places a winged board's wing mark on the one page with its distance from the tail", () => {
+    const board = phase16WingBoards().find((b) => b.label === "wing|shortboard|square")!;
+    const geometry = buildOutline(board.fields.outline);
+    const placed = placedWings(board.fields.outline.wings ?? [], geometry);
+    expect(placed.length).toBeGreaterThan(0);
+    const marks = computeTemplateMarks(geometry, placed);
+    const layout = computeLongSheetLayout(geometry);
+    for (const system of ["imperial", "metric"] as const) {
+      const wing = markPlacements(layout, marks, geometry, system).filter((p) => p.mark === "wing1");
+      expect(wing).toHaveLength(1);
+      expect(wing[0].pageIndex).toBe(0);
+      expect(wing[0].label).toBe("Wing 1");
+      expect(wingMarkDistanceText(wing[0].station, system)).toBe(`${formatDim(placed[0].station, system)} from tail`);
+    }
+  });
+
+  it("keeps the page under the PDF reader's 200-inch limit at the longest board", () => {
+    const layout = computeLongSheetLayout(BOARDS[1].geometry);
+    expect(layout.heightMm).toBeLessThan(inchesToMm(200));
+  });
+
+  describe("the sheet's words (Copywriting Contract)", () => {
+    const SQUARE = inchesToMm(2);
+
+    it("the picker card's description names the roll", () => {
+      expect(longSheetCaption("imperial")).toBe(
+        'True-size on one page, for a 24" roll. Downloads as a PDF for a print shop or plotter.',
+      );
+      expect(longSheetCaption("metric")).toBe(
+        "True-size on one page, for a 610 mm roll. Downloads as a PDF for a print shop or plotter.",
+      );
+      expect(longSheetCaption("metric")).toContain(formatMark(LONG_SHEET_ROLL_WIDTH_MM, "metric"));
+    });
+
+    it("the locked card's line", () => {
+      expect(LONG_SHEET_LOCKED_CAPTION).toBe("One long sheet for a plotter is a premium feature.");
+    });
+
+    it("the scale square's caption says measure before cutting", () => {
+      expect(longSheetSquareCaption(SQUARE, "imperial")).toBe('2" x 2" — measure before cutting');
+      expect(longSheetSquareCaption(SQUARE, "metric")).toBe("50.8 mm x 50.8 mm — measure before cutting");
+    });
+
+    it("the two shop lines", () => {
+      expect(longSheetShopLines(SQUARE, "imperial")).toEqual([
+        'Print at 100% on a 24" roll — turn off "Fit to page."',
+        'Check the 2" x 2" square with a ruler.',
+      ]);
+      expect(longSheetShopLines(SQUARE, "metric")).toEqual([
+        'Print at 100% on a 610 mm roll — turn off "Fit to page."',
+        "Check the 50.8 mm square with a ruler.",
+      ]);
+    });
+
+    it("the preview cell's caption and spoken name", () => {
+      expect(longSheetPreviewCaption("imperial")).toBe('1 page — 23" wide, as long as the board.');
+      expect(longSheetPreviewCaption("metric")).toBe("1 page — 584 mm wide, as long as the board.");
+      expect(LONG_SHEET_PREVIEW_NAME).toBe("1 page, as long as the board, nose at the top");
+    });
+  });
+});
+
+// Phase 20, D-25 (the founder, 2026-12-09: "Let's move the measurement square to inside the template"): the
+// long sheet's square, caption and shop lines go inside the outline, stacked under the name block.
+describe("longSheetSquareBlockPlacement — the measurement square inside the outline (Phase 20, D-25)", () => {
+  const SHORTBOARD = BOARD_PRESETS.find((p) => p.id === "shortboard")!;
+  const LONGBOARD = BOARD_PRESETS.find((p) => p.id === "longboard")!;
+  const FISH = BOARD_PRESETS.find((p) => p.id === "fish")!;
+  // The block as the builder sizes it: the shop slot's 80 mm, and the square, its caption band and two shop lines.
+  const BLOCK_WIDTH_MM = 80;
+  const BLOCK_HEIGHT_MM = inchesToMm(2) + 8 + 10;
+  const NAME_HEIGHT_MM = 26;
+
+  const BOARDS: { id: string; geometry: OutlineGeometry }[] = [
+    { id: "Shortboard at 4'0\"", geometry: buildOutline({ ...SHORTBOARD.outline, length: inchesToMm(48) }) },
+    { id: "Shortboard", geometry: buildOutline(SHORTBOARD.outline) },
+    { id: "Fish", geometry: buildOutline(FISH.outline) },
+    { id: "Longboard at 12'0\"", geometry: buildOutline({ ...LONGBOARD.outline, length: inchesToMm(144) }) },
+    {
+      id: "12'0\" x 31\"",
+      geometry: buildOutline({ ...pinnedOutline("longboard"), length: inchesToMm(144), widePointWidth: inchesToMm(31) }),
+    },
+  ];
+
+  for (const { id, geometry } of BOARDS) {
+    it(`${id}: under the name block, 4 mm off the stringer, the curve 4 mm clear the whole height`, () => {
+      const layout = computeLongSheetLayout(geometry);
+      const nameBlock = nameBlockPlacement(layout, geometry, NAME_BOX_WIDTH_MM, NAME_HEIGHT_MM, NAME_BOX_CLEARANCE_MM);
+      const block = longSheetSquareBlockPlacement(layout, geometry, nameBlock, NAME_HEIGHT_MM, BLOCK_WIDTH_MM, BLOCK_HEIGHT_MM);
+      expect(block.pageIndex).toBe(0);
+      expect(block.insideOutline).toBe(true);
+      expect(block.halfWidthStart).toBe(NAME_BOX_CLEARANCE_MM);
+      expect(block.topStation).toBeLessThanOrEqual(nameBlock.topStation - NAME_HEIGHT_MM - NAME_BOX_CLEARANCE_MM);
+      expect(block.topStation - BLOCK_HEIGHT_MM).toBeGreaterThanOrEqual(0);
+      for (let station = block.topStation - BLOCK_HEIGHT_MM; station <= block.topStation; station += 1) {
+        expect(sampleOutline(geometry, mm(station))).toBeGreaterThanOrEqual(
+          block.halfWidthStart + BLOCK_WIDTH_MM + NAME_BOX_CLEARANCE_MM - TOLERANCE_MM,
+        );
+      }
+    });
+  }
+
+  it("steps over a band it must keep out of, to the next clear spot toward the tail", () => {
+    const geometry = BOARDS[1].geometry;
+    const layout = computeLongSheetLayout(geometry);
+    const nameBlock = nameBlockPlacement(layout, geometry, NAME_BOX_WIDTH_MM, NAME_HEIGHT_MM, NAME_BOX_CLEARANCE_MM);
+    const free = longSheetSquareBlockPlacement(layout, geometry, nameBlock, NAME_HEIGHT_MM, BLOCK_WIDTH_MM, BLOCK_HEIGHT_MM);
+    const band = { top: free.topStation - 10, bottom: free.topStation - 20 };
+    const stepped = longSheetSquareBlockPlacement(layout, geometry, nameBlock, NAME_HEIGHT_MM, BLOCK_WIDTH_MM, BLOCK_HEIGHT_MM, [band]);
+    expect(stepped.insideOutline).toBe(true);
+    expect(stepped.topStation).toBeLessThanOrEqual(band.bottom);
+    expect(stepped.topStation).toBeGreaterThan(band.bottom - 2);
+  });
+
+  it("says so when nothing fits (a block wider than the board), and still stays on the page under the name block", () => {
+    const geometry = BOARDS[0].geometry;
+    const layout = computeLongSheetLayout(geometry);
+    const nameBlock = nameBlockPlacement(layout, geometry, NAME_BOX_WIDTH_MM, NAME_HEIGHT_MM, NAME_BOX_CLEARANCE_MM);
+    const block = longSheetSquareBlockPlacement(layout, geometry, nameBlock, NAME_HEIGHT_MM, inchesToMm(30), BLOCK_HEIGHT_MM);
+    expect(block.insideOutline).toBe(false);
+    expect(block.topStation - BLOCK_HEIGHT_MM).toBeGreaterThanOrEqual(0);
+    expect(block.topStation).toBeLessThanOrEqual(nameBlock.topStation - NAME_HEIGHT_MM - NAME_BOX_CLEARANCE_MM);
   });
 });

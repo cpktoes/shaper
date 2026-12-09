@@ -11,7 +11,7 @@
  * actual PDF is `components/template/build-template-pdf.ts`; this file only produces the numbers.
  */
 
-import { formatDim, formatMark, stationLabel } from "./measure-display";
+import { formatCalibrationMark, formatDim, formatMark, stationLabel } from "./measure-display";
 import { MEASURE_STATION_MM, type OutlineGeometry, sampleOutline } from "./outline";
 import { type Mm, type UnitsSystem, inchesToMm, mm } from "./units";
 
@@ -54,6 +54,17 @@ export const TEMPLATE_MARGIN_MM = mm(10);
  * discretion; named here so it is never inlined as a magic number at a call site. */
 export const TEMPLATE_OVERLAP_MM = inchesToMm(0.5);
 
+/** The roll the One Long Sheet is made for (Phase 20, D-09): a 24-inch plotter or print-shop roll. A
+ * paper stock size read with a tape, so it is shown as a mark (`formatMark`: Imperial inches, Metric
+ * whole millimetres) on the picker's card and in the sheet's shop line (D-11, Rule 2). */
+export const LONG_SHEET_ROLL_WIDTH_MM: Mm = inchesToMm(24);
+/** The One Long Sheet's page width (D-09): an inch narrower than the roll, half an inch each side, so
+ * a plotter never prints to the roll's own edges. The one width the sheet has — there is no roll
+ * chooser (the SPEC's prohibition), and `computeLongSheetLayout` takes no width argument. */
+export const LONG_SHEET_WIDTH_MM: Mm = inchesToMm(23);
+/** The One Long Sheet's margin on all four sides — the tiled template's own, reused (D-09). */
+export const LONG_SHEET_MARGIN_MM: Mm = TEMPLATE_MARGIN_MM;
+
 /** One page of the tile grid — the station and half-width range of the board it covers, in the
  * reading order the shaper tapes them in. */
 export interface TemplatePage {
@@ -81,6 +92,25 @@ export interface TemplateLayout {
   paper: PaperSize;
   margin: Mm;
   overlap: Mm;
+}
+
+/** The three fields of a layout every page-0 placement reads — its pages, how many rows they make
+ * and the overlap between them (Phase 20). `markPlacements`, `markLineSegments`,
+ * `nameBlockPlacement`, `howToBoxPlacement` and `scaleSquarePlacement` take this slice rather than
+ * the whole `TemplateLayout`, so the One Long Sheet's single page is placed on by the very same
+ * functions as the tiled template. None of them reads `paper`; their bodies are unchanged. */
+export type PlacementLayout = Pick<TemplateLayout, "pages" | "rows" | "overlap">;
+
+/** The One Long Sheet's layout (Phase 20, D-09): one page, one row, no overlap, and the page's own
+ * size in millimetres. */
+export interface LongSheetLayout extends PlacementLayout {
+  columns: 1;
+  rows: 1;
+  margin: Mm;
+  /** Always `LONG_SHEET_WIDTH_MM`. */
+  widthMm: Mm;
+  /** The board's length plus a margin at each end. */
+  heightMm: Mm;
 }
 
 /** The working marks a print draws onto the template (D-09) — computed here because they come
@@ -193,6 +223,41 @@ export function computeTemplateLayout(
   }
 
   return { pages, columns, rows, paper, margin, overlap };
+}
+
+/**
+ * The One Long Sheet (Phase 20, D-08, D-09): the whole half template on one page, for a print shop
+ * or a plotter on a 24-inch roll. The page is `LONG_SHEET_WIDTH_MM` wide and as long as the board
+ * plus `LONG_SHEET_MARGIN_MM` at each end, so the nose tip sits one margin below the top edge and
+ * the tail one margin above the bottom.
+ *
+ * One `TemplatePage` covers the board's whole length, station 0 (the tail) to `geometry.length`
+ * (the nose). The drawing module's `stationToY` puts a page's `stationRange[1]` at its top edge, so
+ * the nose is at the top of the page — the start of the roll — exactly as the tiled pages read nose
+ * to tail. The half-width range is the paper's whole printable width, so the widest board the app
+ * allows (31", a 15.5" half) fits with room to spare for the square and the shop line beside the
+ * nose. One row and no overlap, so the placements reserve no taping band. Takes the geometry and
+ * nothing else: the sheet has one width (D-09).
+ */
+export function computeLongSheetLayout(geometry: OutlineGeometry): LongSheetLayout {
+  const margin = LONG_SHEET_MARGIN_MM;
+  const page: TemplatePage = {
+    index: 0,
+    row: 0,
+    col: 0,
+    stationRange: [mm(0), geometry.length],
+    halfWidthRange: [mm(0), mm(LONG_SHEET_WIDTH_MM - 2 * margin)],
+    label: "",
+  };
+  return {
+    pages: [page],
+    columns: 1,
+    rows: 1,
+    overlap: mm(0),
+    margin,
+    widthMm: LONG_SHEET_WIDTH_MM,
+    heightMm: mm(geometry.length + 2 * margin),
+  };
 }
 
 /** The four measuring-station marks, expressed on this board's own station axis — plus the
@@ -312,7 +377,7 @@ const MARK_LABEL_COINCIDENT_EPSILON_MM = 1e-6;
  * `<discretion_decisions>` note in this phase's plan for why it must never be dropped.
  */
 export function markPlacements(
-  layout: TemplateLayout,
+  layout: PlacementLayout,
   marks: TemplateMarks,
   geometry: OutlineGeometry,
   system: UnitsSystem = "imperial",
@@ -547,7 +612,7 @@ export interface TemplateMarkLineSegment {
  * must keep producing a byte-identical result.
  */
 export function markLineSegments(
-  layout: TemplateLayout,
+  layout: PlacementLayout,
   marks: TemplateMarks,
   geometry: OutlineGeometry,
   system: UnitsSystem = "imperial",
@@ -819,7 +884,7 @@ export interface NameBlockPlacement {
 }
 
 export function nameBlockPlacement(
-  layout: TemplateLayout,
+  layout: PlacementLayout,
   geometry: OutlineGeometry,
   boxWidthMm: number = NAME_BOX_WIDTH_MM,
   boxHeightMm: number = NAME_BOX_HEIGHT_MM,
@@ -942,7 +1007,7 @@ export interface HowToBoxPlacement {
  * does not prove containment — only that the box stays on the sheet and below the name block.
  */
 export function howToBoxPlacement(
-  layout: TemplateLayout,
+  layout: PlacementLayout,
   geometry: OutlineGeometry,
   candidate: { topStation: number; halfWidthStart: number },
   boxWidthMm: number,
@@ -1067,7 +1132,7 @@ export interface ScaleSquarePlacement {
  * that the square stays on the sheet and below the furniture already above it.
  */
 export function scaleSquarePlacement(
-  layout: TemplateLayout,
+  layout: PlacementLayout,
   geometry: OutlineGeometry,
   candidate: { topStation: number; halfWidthStart: number },
   squareMm: number,
@@ -1145,6 +1210,71 @@ export function scaleSquarePlacement(
   };
 }
 
+/** Where the One Long Sheet's measurement block goes — the two-inch square, its caption and the two
+ * shop lines under it, as one box (Phase 20, D-25). */
+export interface LongSheetSquareBlockPlacement {
+  pageIndex: number;
+  /** The block's nose-most (top) edge — the square's own top — in the board's station frame. */
+  topStation: Mm;
+  /** The block's left edge, out from the stringer: the square and the shop lines both start here. */
+  halfWidthStart: Mm;
+  /** True when the outline clears the block by `clearanceMm` on both sides over its whole height —
+   * false only on the last-resort fallback, which no board the app allows reaches (tested 4'0" to
+   * 12'0" x 31"). */
+  insideOutline: boolean;
+}
+
+/**
+ * Places the One Long Sheet's measurement block inside the board's outline (Phase 20, D-25 — the
+ * founder, 2026-12-09: "Let's move the measurement square to inside the template"), so it stays with
+ * the template when the waste paper is cut away, as the name block already does.
+ *
+ * The name block is placed first (`nameBlockPlacement`, unchanged); this block stacks under it on the
+ * stringer side, `clearanceMm` below the name block's bottom edge and `clearanceMm` off the stringer,
+ * then scans toward the tail in the name block's own 1 mm steps until the outline clears the block by
+ * `clearanceMm` on both sides over its whole height — the same rule, and the same fine half-width
+ * sampler, that keep the tiled template's how-to box and square off the curve. On a narrow nose that
+ * walks the block further down the board.
+ *
+ * `keepOut` lists station bands the block must not cross — the caller passes each station mark's
+ * line and the label drawn above it, so a mark is never printed through the square (on a shortboard
+ * outline stretched past about 8'10" the first spot under the name block lands on the Nose 12" line;
+ * the block steps over it to the next clear spot).
+ *
+ * Last resort (a board no real size reaches): the deepest band on the page, clamped under the name
+ * block, flagged `insideOutline: false`.
+ */
+export function longSheetSquareBlockPlacement(
+  layout: PlacementLayout,
+  geometry: OutlineGeometry,
+  nameBlock: NameBlockPlacement,
+  nameBlockHeightMm: number,
+  blockWidthMm: number,
+  blockHeightMm: number,
+  keepOut: readonly { top: number; bottom: number }[] = [],
+  clearanceMm: number = NAME_BOX_CLEARANCE_MM,
+): LongSheetSquareBlockPlacement {
+  const page = layout.pages.find((p) => p.index === 0) ?? layout.pages[0];
+  const halfWidthStart = clearanceMm;
+  const requiredHalfWidth = clearanceMm + blockWidthMm + clearanceMm;
+  const overlapReserve = layout.rows > 1 ? layout.overlap : 0;
+  const searchFloor = page.stationRange[0] + overlapReserve;
+  const pageCeiling = Math.min(page.stationRange[1], geometry.length);
+  const searchCeiling = Math.min(nameBlock.topStation - nameBlockHeightMm - clearanceMm, pageCeiling);
+
+  for (let top = searchCeiling; top - blockHeightMm >= searchFloor; top -= NAME_BLOCK_SEARCH_STEP_MM) {
+    const bottom = top - blockHeightMm;
+    if (keepOut.some((band) => band.bottom < top && band.top > bottom)) continue;
+    const { min } = minMaxHalfWidthOverStationSpanFine(geometry, top, bottom);
+    if (min >= requiredHalfWidth) {
+      return { pageIndex: page.index, topStation: mm(top), halfWidthStart: mm(halfWidthStart), insideOutline: true };
+    }
+  }
+
+  const fallbackTop = Math.min(searchFloor + blockHeightMm, searchCeiling);
+  return { pageIndex: page.index, topStation: mm(fallbackTop), halfWidthStart: mm(halfWidthStart), insideOutline: false };
+}
+
 /**
  * Paper Saver strip layout math (quick task 260902-cj5).
  *
@@ -1179,6 +1309,44 @@ export function paperSaverCaption(system: UnitsSystem): string {
       : `${PAPER_SAVER_SUITS_WIDTH_IN}"`;
   return `True-size, full-length landscape print. Great for boards ≤${width} wide.`;
 }
+
+/** The One Long Sheet card's description in the Print Template popup (Phase 20, D-09, D-12), the
+ * roll through `formatMark` — a paper stock size read with a tape, so a mark (Rule 2). */
+export function longSheetCaption(system: UnitsSystem): string {
+  const roll = formatMark(LONG_SHEET_ROLL_WIDTH_MM, system);
+  return `True-size on one page, for a ${roll} roll. Downloads as a PDF for a print shop or plotter.`;
+}
+
+/** The One Long Sheet card's description when the shaper has no premium plan (Phase 20, D-15). */
+export const LONG_SHEET_LOCKED_CAPTION = "One long sheet for a plotter is a premium feature.";
+
+/** The caption under the long sheet's scale square (Phase 20, D-11): the tiled template's figure —
+ * `formatCalibrationMark`, the Rule 2 calibration exception, so `50.8 mm` keeps its decimal — with
+ * new last words, because a sheet that is never taped is measured before it is cut. The square's
+ * side is the drawing module's `SCALE_SQUARE_MM`, handed in. */
+export function longSheetSquareCaption(squareMm: Mm, system: UnitsSystem): string {
+  const mark = formatCalibrationMark(squareMm, system);
+  return `${mark} x ${mark} — measure before cutting`;
+}
+
+/** The long sheet's two-line shop note, in the tiled how-to box's place (Phase 20, D-11, D-17):
+ * print at 100% on the roll (a mark), and check the square (the calibration figure). Metric names
+ * the square by its single figure, as the tiled how-to's own Metric line does. */
+export function longSheetShopLines(squareMm: Mm, system: UnitsSystem): [string, string] {
+  const roll = formatMark(LONG_SHEET_ROLL_WIDTH_MM, system);
+  const mark = formatCalibrationMark(squareMm, system);
+  const square = system === "metric" ? mark : `${mark} x ${mark}`;
+  return [`Print at 100% on a ${roll} roll — turn off "Fit to page."`, `Check the ${square} square with a ruler.`];
+}
+
+/** The caption under the long sheet's one preview cell in the Print Template popup (Phase 20,
+ * UI-SPEC § 14): the page's width as a mark (Rule 2). */
+export function longSheetPreviewCaption(system: UnitsSystem): string {
+  return `1 page — ${formatMark(LONG_SHEET_WIDTH_MM, system)} wide, as long as the board.`;
+}
+
+/** The long sheet's preview cell's spoken name (Phase 20, UI-SPEC § 14). */
+export const LONG_SHEET_PREVIEW_NAME = "1 page, as long as the board, nose at the top";
 
 /** Minimum station distance kept between any two printed label rows on one strip page — below
  * this, two rows of text read as one smear rather than two legible lines. Named the same way
