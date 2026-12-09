@@ -135,6 +135,18 @@ export const THREE_D_COPY = {
   exportWorking: "Making the file…",
   exportFailed: "Couldn't make the file — try again.",
   exportNothingYet: "There's nothing to export until the board can be drawn.",
+  /** The premium STEP button under Export .brd File (Phase 20, D-13): the board as one solid for a CAD program. */
+  exportStepButton: "Export STEP File",
+  /** A CAD button's label while the file is made in the background (D-19, the dialog's own word); the button is dimmed. */
+  exportPreparing: "Preparing…",
+  /**
+   * The STEP button's done line (D-14 as amended by D-19): the file saved, and how many cross-sections the solid passes
+   * through — the writer's own count, with a thousands comma, never typed. Nothing about anything left out: nothing is.
+   */
+  exportStepDone: (file: string, sections: number) =>
+    `Downloaded ${file}. One solid from ${sections.toLocaleString("en-US")} cross-sections, in millimetres.`,
+  /** The one line under a free, signed-out or lapsed shaper's greyed CAD buttons (D-15). */
+  exportCadLocked: "CAD files are a premium feature.",
 
   // The corner switches (D-35), each drawn as an icon over the canvas: these are their spoken names and tooltips.
   /** The Fins switch. */

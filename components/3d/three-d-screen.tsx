@@ -86,7 +86,7 @@ import {
 import { cameraAxes, dragTurn, framePointsOf, glideAt, keyTurn, quatMultiply, REST_TURN, slerpShortest, VIEW_TURN_MS, type Quat, type ViewName } from "@/lib/geometry/view-3d";
 import { cn } from "@/lib/utils";
 import type { BayBrandLogo, BoardSceneHandle, BoardSceneInput, BoardSceneState, SceneColours } from "./board-scene";
-import { ThreeDControls, ThreeDRailBlend, type ExportState } from "./three-d-controls";
+import { ThreeDControls, ThreeDRailBlend, type CadAvailability, type CadLineState, type ExportState } from "./three-d-controls";
 import {
   ThreeDModeSwitch,
   ThreeDOnTheRacks,
@@ -97,6 +97,8 @@ import {
 import { THREE_D_COPY } from "./three-d-copy";
 import { ThreeDShowButtons } from "./three-d-show-buttons";
 import { makeBrdExport, saveBrdExport } from "./export-cnc";
+import { useCadFiles } from "./use-cad-files";
+import { download, STEP_MIME } from "@/components/download";
 import { BrdPreviewDialog } from "./brd-preview-dialog";
 import type { BrdFileWithPreview } from "@/lib/export/brd-preview";
 import { brdBottomStations, brdFileBottom, brdLeavesChannelsOut, brdTailWrittenSquare } from "@/lib/export/brd";
@@ -434,7 +436,7 @@ export function ThreeDScreen() {
   // A premium shaper's own logo on the walls (Phase 19, D-14, D-26): the wall logo whenever one is stored, else the
   // paper logo — its picture, its shape and which of the two it is — or null for the founder's two. The scene hangs it
   // from the moment it mounts, so a shaper's bay never shows the founder's logos first (Pitfall 9).
-  const { bayLogo } = useBrand();
+  const { bayLogo, proFiles } = useBrand();
   const brandSrc = bayLogo?.logo.src ?? null;
   const brandAspect = bayLogo ? bayLogo.logo.width / bayLogo.logo.height : null;
   const brandKind = bayLogo?.kind ?? null;
@@ -517,6 +519,36 @@ export function ThreeDScreen() {
       setExportResult({ kind: "failed" });
     }
     setPrepared(null);
+  };
+
+  // Export STEP File (Phase 20, D-13, D-14 as amended by D-19, D-15): for a premium shaper the board's solid is made in a
+  // background worker as soon as the surface is drawn — from `built.surface`, the drawn board with its notch, wings and
+  // every cut, never the .brd's square-tail, no-channels board — and the tap only saves those bytes, inside the tap with
+  // nothing awaited (Safari's rule). `proFiles` is the server's answer (D-23); a free page starts no worker and loads no
+  // writer. A failed build leaves the button live, so a press tries again.
+  const cad = useCadFiles(built.ok ? built.surface : null, boardName, proFiles && built.ok);
+  const cadAvailability: CadAvailability = !proFiles
+    ? "locked"
+    : !built.ok
+      ? "cant-build"
+      : cad.state.kind === "ready" || cad.state.kind === "failed"
+        ? "ready"
+        : "preparing";
+  const [stepResult, setStepResult] = useState<CadLineState>({ kind: "idle" });
+  const stepLine: CadLineState = cad.state.kind === "failed" ? { kind: "failed" } : stepResult;
+  const onExportStep = () => {
+    if (cad.state.kind !== "ready") {
+      cad.retry();
+      return;
+    }
+    const { step } = cad.state;
+    try {
+      download(step.name, step.data, STEP_MIME);
+      setStepResult({ kind: "done", fileName: step.name, sections: step.sectionCount });
+    } catch (error) {
+      console.error("The STEP file could not be saved:", error);
+      setStepResult({ kind: "failed" });
+    }
   };
 
   /** Shows a crop in the scene for the canvas's size now. */
@@ -1338,6 +1370,9 @@ export function ThreeDScreen() {
           exportChannelsNote={built.ok && brdLeavesChannelsOut(bottom)}
           exportButtonRef={exportButtonRef}
           onExport={onExport}
+          cadAvailability={cadAvailability}
+          stepLine={stepLine}
+          onExportStep={onExportStep}
         >
           <ThreeDOnTheRacks
             store={rackStore}

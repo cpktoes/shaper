@@ -39,6 +39,9 @@ export function ThreeDControls({
   exportChannelsNote,
   exportButtonRef,
   onExport,
+  cadAvailability,
+  stepLine,
+  onExportStep,
 }: {
   children?: ReactNode;
   /** One of the five buttons: what each does depends on the mode (the founder, 2026-11-05). */
@@ -61,6 +64,12 @@ export function ThreeDControls({
   exportButtonRef?: RefObject<HTMLButtonElement | null>;
   /** Makes the board file and opens its preview; nothing is downloaded until the preview's Save. */
   onExport: () => void;
+  /** Whether the premium CAD buttons are locked, waiting for a board, being made, or ready to save (Phase 20, D-15, D-19). */
+  cadAvailability: CadAvailability;
+  /** What the STEP button's own status line says: nothing yet, the done line, or the failed line. */
+  stepLine: CadLineState;
+  /** Saves the STEP file made in the background, or tries again when making it failed. */
+  onExportStep: () => void;
 }) {
   return (
     <div className="flex flex-col gap-5" data-three-d-controls>
@@ -78,13 +87,16 @@ export function ThreeDControls({
         disabled={drawingUnavailable}
       />
       {children}
-      <ExportSection
-        state={exportState}
-        swallowNote={exportSwallowNote}
-        channelsNote={exportChannelsNote}
-        buttonRef={exportButtonRef}
-        onExport={onExport}
-      />
+      <div className="flex flex-col gap-2">
+        <ExportSection
+          state={exportState}
+          swallowNote={exportSwallowNote}
+          channelsNote={exportChannelsNote}
+          buttonRef={exportButtonRef}
+          onExport={onExport}
+        />
+        <CadExportSection availability={cadAvailability} stepLine={stepLine} onExportStep={onExportStep} />
+      </div>
     </div>
   );
 }
@@ -98,6 +110,16 @@ export type ExportState =
   | { kind: "done"; fileName: string; sliceCount: number }
   | { kind: "failed" }
   | { kind: "cant-build" };
+
+/**
+ * Where the premium CAD buttons stand (Phase 20): `locked` for a free, signed-out or lapsed shaper (D-15); `cant-build`
+ * when the board can't be drawn (the line under Export .brd File says why); `preparing` while the background worker makes
+ * the file (D-19); `ready` once it is made — or when making it failed, so a press can try again.
+ */
+export type CadAvailability = "locked" | "cant-build" | "preparing" | "ready";
+
+/** A CAD button's own status line: nothing yet, the done line with the file saved and the writer's count, or failed. */
+export type CadLineState = { kind: "idle" } | { kind: "done"; fileName: string; sections: number } | { kind: "failed" };
 
 /** A ruled section heading, the sidebars' own (`fin-controls.tsx`'s `SectionHeading`). */
 export function ThreeDSectionHeading({ children }: { children: ReactNode }) {
@@ -371,6 +393,96 @@ function ExportStatus({ state }: { state: ExportState }) {
         <>
           {before}
           <span className="text-surf-ink">{state.fileName}</span>
+          {after}
+        </>
+      );
+    }
+  }
+}
+
+/**
+ * The premium CAD files under Export .brd File (Phase 20, UI-SPEC § 5, § 6, § 9): its own block, a sibling after the
+ * `.brd`'s, so the `.brd`'s one status line stays the only one in that block. Export STEP File is the quieter outline button
+ * (the `.brd` keeps the one accent fill), `data-lock-exempt` because saving a file changes nothing on a locked board, with
+ * its own status line under it. Nothing under it says anything about something left out: the solid carries the notch, the
+ * wings and every BOTTOM cut, channels included.
+ *
+ * Locked (D-15): the same button, greyed by its label alone (so its border and focus ring stay at full strength), with
+ * `aria-disabled` rather than `disabled` so Tab still reaches it and a screen reader hears the one line under it, which
+ * says why; a press does nothing and there is no status line. While the file is made the button reads `Preparing…`,
+ * `disabled`; on a board that can't be drawn it is `disabled` with no line of its own.
+ */
+function CadExportSection({
+  availability,
+  stepLine,
+  onExportStep,
+}: {
+  availability: CadAvailability;
+  stepLine: CadLineState;
+  onExportStep: () => void;
+}) {
+  const locked = availability === "locked";
+  return (
+    <div className="flex flex-col gap-2" data-three-d-cad-export>
+      <div>
+        <Button
+          type="button"
+          variant="outline"
+          data-lock-exempt
+          data-three-d-step
+          disabled={availability === "cant-build" || availability === "preparing"}
+          aria-disabled={locked ? "true" : undefined}
+          aria-describedby={locked ? "three-d-cad-locked" : undefined}
+          onClick={() => {
+            if (!locked) onExportStep();
+          }}
+          className="w-full whitespace-nowrap aria-disabled:pointer-events-none"
+        >
+          {locked ? (
+            <span className="opacity-50">{THREE_D_COPY.exportStepButton}</span>
+          ) : availability === "preparing" ? (
+            THREE_D_COPY.exportPreparing
+          ) : (
+            THREE_D_COPY.exportStepButton
+          )}
+        </Button>
+        {locked ? null : (
+          <div
+            role="status"
+            aria-live="polite"
+            data-three-d-step-status={stepLine.kind}
+            className={cn(
+              "mt-2 text-xs font-normal empty:mt-0",
+              stepLine.kind === "failed" ? "text-surf-warning-ink" : "text-surf-ink-muted",
+            )}
+          >
+            <CadStepStatus line={stepLine} />
+          </div>
+        )}
+      </div>
+      {locked ? (
+        <div id="three-d-cad-locked" data-three-d-cad-locked className="text-xs text-surf-ink-muted font-normal">
+          {THREE_D_COPY.exportCadLocked}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** The STEP button's line: the copy's own done line, split where the file's name goes so it alone is in ink. */
+function CadStepStatus({ line }: { line: CadLineState }) {
+  switch (line.kind) {
+    case "idle":
+      return null;
+    case "failed":
+      return THREE_D_COPY.exportFailed;
+    case "done": {
+      const marker = "\u0000";
+      const [before, after] = THREE_D_COPY.exportStepDone(marker, line.sections).split(marker);
+      return (
+        <>
+          {before}
+          <span className="text-surf-ink">{line.fileName}</span>
           {after}
         </>
       );
