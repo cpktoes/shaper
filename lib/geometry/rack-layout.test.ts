@@ -3,7 +3,6 @@ import { BOARD_PRESETS } from "./presets";
 import { SPINE_ANCHOR_GAP, SPINE_DESCENDER_EM } from "./rack-art";
 import {
   DROP_STRIP,
-  HOVER_MULTI_ROW_HEIGHT,
   HOVER_ONE_ROW_HEIGHT,
   HOVER_ROW_BAND,
   HOVER_ROW_TOP_ROOM,
@@ -132,7 +131,7 @@ describe("Edge: 30 or more boards (R2, R5, R6) — the hover rack's rows", () =>
     expect(wide.rackHeight).toBe(HOVER_ONE_ROW_HEIGHT);
     const mid = layoutFor(15, 756);
     expect(mid.rows).toBe(2);
-    expect(mid.rackHeight).toBe(HOVER_MULTI_ROW_HEIGHT);
+    expect(mid.rackHeight).toBe(HOVER_ONE_ROW_HEIGHT);
     expect(mid.perRow).toBe(14);
     const narrow = layoutFor(15, 568);
     expect(narrow.rows).toBe(2);
@@ -148,25 +147,25 @@ describe("Edge: 30 or more boards (R2, R5, R6) — the hover rack's rows", () =>
   it("the first board that does not fit starts the second row alone (the founder, 2026-12-08)", () => {
     const layout = layoutFor(19, 960);
     expect(layout.rows).toBe(2);
-    expect(layout.rackHeight).toBe(HOVER_MULTI_ROW_HEIGHT);
+    expect(layout.rackHeight).toBe(HOVER_ONE_ROW_HEIGHT);
     expect(layout.perRow).toBe(18);
     expect(hoverSlotPosition(layout, 17)).toMatchObject({ row: 0, col: 17 });
     expect(hoverSlotPosition(layout, 18)).toMatchObject({ row: 1, col: 0 });
   });
 
-  it("a quiver that just misses one row at 380 but fits one row at 288 stands as one row at 288", () => {
+  it("every row stands at the tall height, however many rows there are (the founder, 2026-12-08: \"lets not shrink them when there's more than 1 row\")", () => {
     const fits = layoutFor(23, 1216);
     expect(fits.rows).toBe(1);
     expect(fits.rackHeight).toBe(HOVER_ONE_ROW_HEIGHT);
-    const shorter = layoutFor(24, 1216);
-    expect(shorter.rows).toBe(1);
-    expect(shorter.rackHeight).toBe(HOVER_MULTI_ROW_HEIGHT);
-    expect(shorter.perRow).toBe(24);
-    const overflow = layoutFor(25, 1216);
+    // The very next board starts the second row, and the rack keeps its height.
+    const overflow = layoutFor(24, 1216);
     expect(overflow.rows).toBe(2);
-    expect(overflow.rackHeight).toBe(HOVER_MULTI_ROW_HEIGHT);
-    expect(overflow.perRow).toBe(24);
-    expect(hoverSlotPosition(overflow, 24)).toMatchObject({ row: 1, col: 0 });
+    expect(overflow.perRow).toBe(23);
+    expect(overflow.rackHeight).toBe(HOVER_ONE_ROW_HEIGHT);
+    expect(overflow.scale).toBe(fits.scale);
+    expect(overflow.rowBlock).toBe(HOVER_ROW_TOP_ROOM + HOVER_ONE_ROW_HEIGHT + HOVER_ROW_BAND);
+    expect(hoverSlotPosition(overflow, 23)).toMatchObject({ row: 1, col: 0 });
+    expect(hoverRackHeight(layoutFor(100, 568))).toBe(10 * (HOVER_ROW_TOP_ROOM + HOVER_ONE_ROW_HEIGHT + HOVER_ROW_BAND));
   });
 
   it.each(cases)("fills $count boards at $width row by row: every row full but the last, and every row inside the width", ({ count, width }) => {
@@ -192,9 +191,8 @@ describe("Edge: 30 or more boards (R2, R5, R6) — the hover rack's rows", () =>
       expect(layout.gutter + layout.reserve + (layout.perRow + 1) * layout.slot).toBeGreaterThan(width);
     }
 
-    // Two or more rows stand at 288; a rack at 380 is one row.
-    if (layout.rows >= 2) expect(layout.rackHeight).toBe(HOVER_MULTI_ROW_HEIGHT);
-    if (layout.rackHeight === HOVER_ONE_ROW_HEIGHT) expect(layout.rows).toBe(1);
+    // Every row stands at the tall height, however many rows there are.
+    expect(layout.rackHeight).toBe(HOVER_ONE_ROW_HEIGHT);
   });
 
   it.each(cases)("finds every one of $count boards at $width from its own slot", ({ count, width }) => {
@@ -212,21 +210,13 @@ describe("Edge: 30 or more boards (R2, R5, R6) — the hover rack's rows", () =>
   it("never gives fewer rows at a narrower width", () => {
     for (const count of [1, 5, 15, 30, 100]) {
       let previousRows = 0;
-      let dropped = false;
       for (let width = 1024; width >= 320; width -= 2) {
         const layout = layoutFor(count, width);
         expect(layout.rows).toBeGreaterThanOrEqual(previousRows);
         previousRows = layout.rows;
-        // A rack at 380 is always one row, and once the height has dropped to 288 it never goes
-        // back to 380 at a narrower width (a quiver that just misses one row at 380 may stand as
-        // one row at 288 — the founder's fill-the-top-row rule, 2026-12-08).
-        if (layout.rackHeight === HOVER_ONE_ROW_HEIGHT) {
-          expect(layout.rows).toBe(1);
-          expect(dropped).toBe(false);
-        } else {
-          expect(layout.rackHeight).toBe(HOVER_MULTI_ROW_HEIGHT);
-          dropped = true;
-        }
+        // One height at every width and every row count (the founder, 2026-12-08: the boards are
+        // never shrunk once there is more than one row).
+        expect(layout.rackHeight).toBe(HOVER_ONE_ROW_HEIGHT);
         expect(layout.gutter + layout.reserve + layout.perRow * layout.slot).toBeLessThanOrEqual(width);
       }
     }

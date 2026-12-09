@@ -32,10 +32,9 @@ export const HOVER_SLOT = 48;
 export const SWIPE_SLOT = 40;
 /** Room at the left of the floor for the height-line labels. */
 export const LABEL_GUTTER = 28;
-/** The tallest board's drawn height when every board fits in one row. */
+/** The tallest board's drawn height, in every row: the boards are never shrunk once the rack wraps
+ * to a second row (the founder, 2026-12-08). */
 export const HOVER_ONE_ROW_HEIGHT = 380;
-/** The tallest board's drawn height once the rack wraps to two or more rows. */
-export const HOVER_MULTI_ROW_HEIGHT = 288;
 /** Room above each row's tallest board (the carried board lifts into it). */
 export const HOVER_ROW_TOP_ROOM = 24;
 /** The band under each row's floor line: the 24-dot drop-mark strip plus the 92-dot caption. Every
@@ -114,14 +113,13 @@ export interface HoverRackLayout {
 }
 
 /**
- * Lays the hover rack out in two steps. If every board fits one row at the 380-dot height, they
- * stand in one row at 380. Otherwise every row stands at the 288-dot height, each row holds as many
- * boards as fit at 288, and the rows fill one at a time — the founder, 2026-12-08: "No, not balanced
- * rows. Fully fill top row before adding a single then second board in second row." So the first
- * board that does not fit starts the second row on its own, and every row is full but the last.
- * A quiver that just misses one row at 380 but fits one row at 288 stands as ONE row at 288: sending
- * its last board down alone would leave a top row that is not full. A row holds as many 48-dot slots
- * as fit beside the label gutter and the room the widest board needs to turn fully — exactly the
+ * Lays the hover rack out. Every row stands at the 380-dot height, however many rows there are — the
+ * founder, 2026-12-08: "lets not shrink them when there's more than 1 row". Each row holds as many
+ * boards as fit at that height, and the rows fill one at a time — the founder, the same day: "No, not
+ * balanced rows. Fully fill top row before adding a single then second board in second row." So the
+ * first board that does not fit starts the second row on its own, and every row is full but the last.
+ * A row holds as many 48-dot slots as fit beside the label gutter and the room the widest board needs
+ * to turn fully — exactly the
  * `boardExtra` it opens fully turned, so `widestHalfMm` is how far the widest board reaches from its
  * axis turned (`halfExtent` at a full turn, in millimetres) and `wordColumnPx` is the
  * `spineWordColumn` the rack opens around every turning board.
@@ -145,8 +143,7 @@ export function hoverRackLayout(input: {
     return { rackHeight, scale, reserve, cap };
   };
 
-  const tall = fit(HOVER_ONE_ROW_HEIGHT);
-  const chosen = count <= tall.cap ? tall : fit(HOVER_MULTI_ROW_HEIGHT);
+  const chosen = fit(HOVER_ONE_ROW_HEIGHT);
   const perRow = Math.max(1, Math.min(count, chosen.cap));
   const rows = Math.max(1, Math.ceil(count / perRow));
 

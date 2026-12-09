@@ -2,7 +2,6 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { RACK_COPY, rackHeadingLine } from "../components/setup/rack-config";
 import { drawnSpan, halfExtent } from "../lib/geometry/rack-art";
 import {
-  HOVER_MULTI_ROW_HEIGHT,
   HOVER_ONE_ROW_HEIGHT,
   HOVER_ROW_BAND,
   HOVER_ROW_TOP_ROOM,
@@ -68,8 +67,11 @@ async function centreOf(page: Page, key: string) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
-/** Points at a board, then rests long enough for it to finish turning. */
+/** Points at a board, then rests long enough for it to finish turning. The board is scrolled into
+ * view first, as a shaper would: with every row at the tall height (quick 261208-ktp) a second row can
+ * sit below the window's edge, where a pointer can't reach it. A board already in view doesn't move. */
 async function restOn(page: Page, key: string) {
+  await boardButton(page, key).scrollIntoViewIfNeeded();
   const { x, y } = await centreOf(page, key);
   await page.mouse.move(x, y, { steps: 8 });
   await expect(boardArt(page, key)).toHaveAttribute("data-turn", "90");
@@ -272,18 +274,18 @@ test.describe("the Board Rack on a computer — rows, holding still, and touch-s
     await dismissBannerAndTip(page);
   });
 
-  test("7. thirty boards fill a top row of 24, the other 6 stand in a second row at one height, and resting on row 2 hands it the turn", async ({
+  test("7. thirty boards fill a top row of 23, the other 7 stand in a second row at the same tall height, and resting on row 2 hands it the turn", async ({
     page,
   }) => {
     const rows = standInRackRows(30);
     await openRack(page, `${RACK_STAND_IN_ROUTE}?boards=30`, 30);
     const byTop = new Map<number, number>();
     for (const top of await boardTops(page)) byTop.set(top, (byTop.get(top) ?? 0) + 1);
-    expect([...byTop.values()]).toEqual([24, 6]);
+    expect([...byTop.values()]).toEqual([23, 7]);
 
     const rackBox = await page.locator('[data-rack-kind="hover"]').boundingBox();
     if (!rackBox) throw new Error("no box for the rack");
-    expect(rackBox.height).toBeCloseTo(2 * (HOVER_ROW_TOP_ROOM + HOVER_MULTI_ROW_HEIGHT + HOVER_ROW_BAND), 0);
+    expect(rackBox.height).toBeCloseTo(2 * (HOVER_ROW_TOP_ROOM + HOVER_ONE_ROW_HEIGHT + HOVER_ROW_BAND), 0);
 
     await restOn(page, rows[26].id);
     await expect(boardArt(page, rows[0].id)).toHaveAttribute("data-turn", "0");
@@ -420,8 +422,9 @@ async function heightLabels(page: Page) {
   return labels;
 }
 
-/** One row's whole height on a rack of two or more rows: its top room, its drawing and its band. */
-const MULTI_ROW_BLOCK = HOVER_ROW_TOP_ROOM + HOVER_MULTI_ROW_HEIGHT + HOVER_ROW_BAND;
+/** One row's whole height, the same in every row however many there are: its top room, its drawing
+ * and its band. */
+const ROW_BLOCK = HOVER_ROW_TOP_ROOM + HOVER_ONE_ROW_HEIGHT + HOVER_ROW_BAND;
 
 /**
  * The first board's slot centre, read while it stands on its slot — on arrival, when it is the one
@@ -566,18 +569,18 @@ test.describe("the Board Rack on a computer — moving boards (15-11, sketch 010
     const third = rows[2];
     const start = await restOnPlace(page, 2);
     await page.mouse.down();
-    await page.mouse.move(start.x, start.y + MULTI_ROW_BLOCK, { steps: 12 });
+    await page.mouse.move(start.x, start.y + ROW_BLOCK, { steps: 12 });
     await expect(boardArt(page, third.id)).toHaveAttribute("data-carrying", "true");
     await page.mouse.up();
 
-    // Row 2 starts at place 24 (the top row holds 24 at 1280), so the same column one row down is
-    // place 26.
+    // Row 2 starts at place 23 (the top row holds 23 at 1280), so the same column one row down is
+    // place 25.
     await expect(statusRegion(page)).toHaveText(RACK_COPY.moved(third.name));
-    await expect.poll(() => rackKeys(page)).toEqual(movedOrder(before, third.id, 26));
+    await expect.poll(() => rackKeys(page)).toEqual(movedOrder(before, third.id, 25));
     // Once it has landed (a 120 ms descent) it stands in row 2, level with that row's last board.
     await expect.poll(async () => {
       const tops = await boardTops(page);
-      return tops[26] > tops[0] && tops[26] === tops[29];
+      return tops[25] > tops[0] && tops[25] === tops[29];
     }).toBe(true);
     await expect(boardArt(page, third.id)).toHaveAttribute("data-turn", "90");
     await expect(captionFor(page, third.name)).toBeVisible();
@@ -748,17 +751,17 @@ test.describe("the Board Rack on a computer — moving boards (15-11, sketch 010
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
     await expect(boardButton(page, rows[2].id)).toBeFocused();
-    // The top row holds 24 at 1280, so the board below place 2 is place 26.
+    // The top row holds 23 at 1280, so the board below place 2 is place 25.
     await page.keyboard.press("ArrowDown");
-    await expect(boardButton(page, rows[26].id)).toBeFocused();
-    await expect(boardArt(page, rows[26].id)).toHaveAttribute("data-turn", "90");
+    await expect(boardButton(page, rows[25].id)).toBeFocused();
+    await expect(boardArt(page, rows[25].id)).toHaveAttribute("data-turn", "90");
     await page.keyboard.press("ArrowUp");
     await expect(boardButton(page, rows[2].id)).toBeFocused();
     // The end of row 1 continues at the start of row 2.
     await page.keyboard.press("End");
     await page.keyboard.press("Home");
-    for (let step = 0; step < 24; step++) await page.keyboard.press("ArrowRight");
-    await expect(boardButton(page, rows[24].id)).toBeFocused();
+    for (let step = 0; step < 23; step++) await page.keyboard.press("ArrowRight");
+    await expect(boardButton(page, rows[23].id)).toBeFocused();
   });
 
   test("m19. with a ⋯ menu open, the rack holds still: the cursor over another board turns nothing", async ({ page }) => {
@@ -1013,8 +1016,6 @@ const DESKTOP_GUTTER = 32;
 const OLD_COLUMN = 1024;
 /** The old column's content width: the widest the heading and cards ever are on a computer. */
 const CARD_COLUMN = OLD_COLUMN - 2 * DESKTOP_GUTTER;
-/** One row's whole height on a rack of one row: its top room, its drawing and its band. */
-const ONE_ROW_BLOCK = HOVER_ROW_TOP_ROOM + HOVER_ONE_ROW_HEIGHT + HOVER_ROW_BAND;
 
 /** The home page's scroller width — the room the page's content box is centred in. */
 async function scrollerWidth(page: Page) {
@@ -1138,7 +1139,7 @@ test.describe("the Board Rack on a wide window (261208-ktp)", () => {
 
       const scroller = await scrollerWidth(page);
       expect(await rowCounts(page)).toEqual([19]);
-      expect((await boxOf(hoverRoot(page), "the rack")).height).toBeCloseTo(ONE_ROW_BLOCK, 0);
+      expect((await boxOf(hoverRoot(page), "the rack")).height).toBeCloseTo(ROW_BLOCK, 0);
       const { roomWidth, floorWidth } = await rackRoom(page);
       expect(roomWidth).toBeCloseTo(Math.min(WIDE_RACK_CAP, scroller) - 2 * DESKTOP_GUTTER, 0);
       expect(floorWidth).toBeCloseTo(Math.min(CARD_COLUMN, roomWidth), 0);
@@ -1170,12 +1171,12 @@ test.describe("the Board Rack on a wide window (261208-ktp)", () => {
     await homePicture(page, "home-19-boards-1280x800", true);
 
     expect(await rowCounts(page)).toEqual([19]);
-    expect((await boxOf(hoverRoot(page), "the rack")).height).toBeCloseTo(ONE_ROW_BLOCK, 0);
+    expect((await boxOf(hoverRoot(page), "the rack")).height).toBeCloseTo(ROW_BLOCK, 0);
     await expectBlockFor(page, 19);
     expect((await boxOf(homeHeading(page), "the heading")).width).toBeCloseTo(CARD_COLUMN, 0);
   });
 
-  test("w4. on a 1000-dot window the top row fills before the 19th board starts a second row, and the rack is the cards' column", async ({
+  test("w4. on a 1000-dot window the top row fills with 17 before the 18th board starts a second row, at the same tall height, and the rack is the cards' column", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1000, height: 800 });
@@ -1186,8 +1187,8 @@ test.describe("the Board Rack on a wide window (261208-ktp)", () => {
     const block = await boxOf(rackBlock(page), "the rack's block");
     const root = await boxOf(hoverRoot(page), "the rack");
     const heading = await boxOf(homeHeading(page), "the heading");
-    expect(await rowCounts(page)).toEqual([18, 1]);
-    expect(root.height).toBeCloseTo(2 * MULTI_ROW_BLOCK, 0);
+    expect(await rowCounts(page)).toEqual([17, 2]);
+    expect(root.height).toBeCloseTo(2 * ROW_BLOCK, 0);
     expect(heading.width).toBeCloseTo(scroller - 2 * DESKTOP_GUTTER, 0);
     expect(block.width).toBeCloseTo(heading.width, 0);
     expect(root.width).toBeCloseTo(heading.width, 0);
@@ -1207,8 +1208,8 @@ test.describe("the Board Rack on a wide window (261208-ktp)", () => {
   });
 
   for (const { count, rows, rackHeight } of [
-    { count: 30, rows: [30], rackHeight: ONE_ROW_BLOCK },
-    { count: 31, rows: [30, 1], rackHeight: 2 * MULTI_ROW_BLOCK },
+    { count: 30, rows: [30], rackHeight: ROW_BLOCK },
+    { count: 31, rows: [30, 1], rackHeight: 2 * ROW_BLOCK },
   ]) {
     test(`w6. on a 1920-dot monitor ${count} boards stand ${rows.join(" + ")}: the top row full before the next board goes below, centred`, async ({
       page,

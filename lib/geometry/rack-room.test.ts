@@ -72,7 +72,7 @@ function rackCase(label: string, count: number, keep: (art: RackBoardArt) => boo
 
 const CASES: RackCase[] = [
   rackCase("fifteen boards in one row at 380", 15),
-  rackCase("thirty boards in two rows at 288", 30),
+  rackCase("thirty boards in two rows at 380", 30),
   // Only boards up to 7'0" — the 7'0" reference then sets the scale, the largest the rack draws.
   rackCase("the boards up to 7'0\" in one row at the largest scale", 15, (art) => art.length <= RACK_REFERENCE_LENGTH_MM),
 ];
