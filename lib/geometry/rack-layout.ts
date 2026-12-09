@@ -4,7 +4,8 @@
  * Every board is drawn at ONE true scale on one floor line, so a shaper sees their quiver the way
  * it stands against a wall — the tallest board sets that scale, and it is never set below a 7'0"
  * reference, so a lone 5'2" fish still looks short. On a computer (the hover rack) the boards stand
- * in balanced rows of 48-dot slots; on a phone (the swipe rack) they stand on one long sideways
+ * in rows of 48-dot slots, the top row filled before the next is started; on a phone (the swipe
+ * rack) they stand on one long sideways
  * track of 40-dot slots that snaps a board to the middle. Dashed height lines mark every foot from
  * 4' (every 50 cm from 150 cm in Metric) behind them.
  *
@@ -31,10 +32,9 @@ export const HOVER_SLOT = 48;
 export const SWIPE_SLOT = 40;
 /** Room at the left of the floor for the height-line labels. */
 export const LABEL_GUTTER = 28;
-/** The tallest board's drawn height when every board fits in one row. */
+/** The tallest board's drawn height, in every row: the boards are never shrunk once the rack wraps
+ * to a second row (the founder, 2026-12-08). */
 export const HOVER_ONE_ROW_HEIGHT = 380;
-/** The tallest board's drawn height once the rack wraps to two or more rows. */
-export const HOVER_MULTI_ROW_HEIGHT = 288;
 /** Room above each row's tallest board (the carried board lifts into it). */
 export const HOVER_ROW_TOP_ROOM = 24;
 /** The band under each row's floor line: the 24-dot drop-mark strip plus the 92-dot caption. Every
@@ -93,7 +93,7 @@ export interface HoverRackLayout {
   count: number;
   /** How many rows they stand in. */
   rows: number;
-  /** How many boards stand in the fullest row; the rows differ by at most one board. */
+  /** How many boards stand in the top row; every row but the last holds exactly this many. */
   perRow: number;
   /** The tallest board's drawn height, in dots. */
   rackHeight: number;
@@ -113,9 +113,13 @@ export interface HoverRackLayout {
 }
 
 /**
- * Lays the hover rack out: one row at the 380-dot height if every board fits, else balanced rows
- * at the 288-dot height (30 boards make 15 + 15, never 19 + 11). A row holds as many 48-dot slots
- * as fit beside the label gutter and the room the widest board needs to turn fully — exactly the
+ * Lays the hover rack out. Every row stands at the 380-dot height, however many rows there are — the
+ * founder, 2026-12-08: "lets not shrink them when there's more than 1 row". Each row holds as many
+ * boards as fit at that height, and the rows fill one at a time — the founder, the same day: "No, not
+ * balanced rows. Fully fill top row before adding a single then second board in second row." So the
+ * first board that does not fit starts the second row on its own, and every row is full but the last.
+ * A row holds as many 48-dot slots as fit beside the label gutter and the room the widest board needs
+ * to turn fully — exactly the
  * `boardExtra` it opens fully turned, so `widestHalfMm` is how far the widest board reaches from its
  * axis turned (`halfExtent` at a full turn, in millimetres) and `wordColumnPx` is the
  * `spineWordColumn` the rack opens around every turning board.
@@ -139,16 +143,9 @@ export function hoverRackLayout(input: {
     return { rackHeight, scale, reserve, cap };
   };
 
-  let chosen = fit(HOVER_ONE_ROW_HEIGHT);
-  let rows = 1;
-  if (chosen.cap < count) {
-    chosen = fit(HOVER_MULTI_ROW_HEIGHT);
-    // The 288 height belongs to two or more rows: a quiver that just misses one row at 380 is
-    // split in two rather than drawn as one shrunken row (UI-SPEC "380 for one row, 288 for two or
-    // more").
-    rows = Math.max(2, Math.ceil(count / chosen.cap));
-  }
-  const perRow = Math.max(1, Math.ceil(count / rows));
+  const chosen = fit(HOVER_ONE_ROW_HEIGHT);
+  const perRow = Math.max(1, Math.min(count, chosen.cap));
+  const rows = Math.max(1, Math.ceil(count / perRow));
 
   return {
     count,
@@ -165,21 +162,34 @@ export function hoverRackLayout(input: {
 }
 
 /**
- * How many boards stand in `row`. The rows are balanced: they differ by at most one board, the
- * fuller rows first (100 boards in six rows are 17, 17, 17, 17, 16, 16 — never five of 17 and a
- * last row of 15).
+ * How many boards stand in `row`. Every row is full but the last, which holds what is left (100
+ * boards with room for 18 a row are 18, 18, 18, 18, 18 and 10).
  */
 function hoverRowCount(layout: HoverRackLayout, row: number): number {
-  const base = Math.floor(layout.count / layout.rows);
-  const fuller = layout.count - base * layout.rows;
-  return row < fuller ? base + 1 : base;
+  return Math.max(0, Math.min(layout.perRow, layout.count - row * layout.perRow));
 }
 
 /** The index of the first board in `row`. */
 function hoverRowStart(layout: HoverRackLayout, row: number): number {
-  const base = Math.floor(layout.count / layout.rows);
-  const fuller = layout.count - base * layout.rows;
-  return row * base + Math.min(row, fuller);
+  return row * layout.perRow;
+}
+
+/**
+ * How wide the rack's top row is, its widest: the label gutter, the room for the widest board to
+ * turn fully, and one slot per board in the top row.
+ */
+export function hoverRackUsedWidth(layout: HoverRackLayout): number {
+  return layout.gutter + layout.reserve + layout.perRow * layout.slot;
+}
+
+/**
+ * How wide the rack is drawn on a computer (quick 261208-ktp): as wide as its top row needs, never
+ * narrower than `floor` (the preset cards' column, so a short rack lines up with them) and never
+ * wider than the room the rack was laid out in. Where the room is narrower than the floor, the room.
+ */
+export function hoverRackBlockWidth(layout: HoverRackLayout, floor: number): number {
+  const room = layout.contentWidth;
+  return Math.min(room, Math.max(Math.min(floor, room), hoverRackUsedWidth(layout)));
 }
 
 /** Where board `index` stands: its row and column, the centre of its slot, its row's floor line
