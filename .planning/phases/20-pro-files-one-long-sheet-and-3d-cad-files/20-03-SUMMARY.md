@@ -123,7 +123,9 @@ All in `.planning/phases/20-pro-files-one-long-sheet-and-3d-cad-files/pictures/`
 
 The scripts that made them, and the 68-PDF digest proof, are in `pictures/20-03-pictures-source.tar.gz`.
 
-## Founder's look: Pending
+## Founder's look: Approved
+
+2026-12-09 — first look: "Let's move the measurement square to inside the template." (ruled D-25); the square, its caption and the two shop lines moved inside the outline under the name block and all eight boards were re-drawn. Second look, the same day: "approved newest version of long sheet". Merged into premium-branding as 12cec2e3.
 
 - First look (2026-12-09): "Let's move the measurement square to inside the template" — ruling **D-25**. Done (71459bbd); the eight pictures are re-made. Awaiting his look at them.
 
