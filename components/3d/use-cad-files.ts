@@ -1,0 +1,144 @@
+"use client";
+
+/**
+ * The premium CAD files, made ahead of the tap (Phase 20, D-19): as soon as a premium 3D page has its board's surface,
+ * a module worker (`cad-files.worker.ts`) writes the STEP solid in the background, and the page holds the bytes so the
+ * Export STEP File tap only hands them to the one shared download — synchronous, instant, inside the gesture Safari
+ * needs. A 12'0" board's solid is about 20 MB and takes about half a second on a computer, longer on a phone; while it
+ * is made the button reads `Preparing…`.
+ *
+ * Keyed on the surface and the board's name: when either changes the old worker is ended and a new one started, and an
+ * answer that comes back for an older board is dropped by its id. Where a worker cannot be made, or one fails, the same
+ * work runs on the page, after a frame has painted `Preparing…`, with the writers fetched by a dynamic import and kept,
+ * so a second fallback never fetches them again.
+ *
+ * A free page's file (D-15): it names the writers only as types and through `import()`, and it starts nothing unless
+ * `enabled` — the server's premium answer (`useBrand().proFiles`) — is true, so a free page never loads them
+ * (`lib/export/pro-files-source.test.ts`).
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CadStepFile } from "@/lib/export/cad-files";
+import type { BoardSurface } from "@/lib/geometry/board-surface";
+import type { CadFilesReply, CadFilesRequest } from "./cad-files.worker";
+
+/** Where the files stand: not wanted (a free page, or no board), being made, ready to save, or failed. */
+export type CadFilesState =
+  | { kind: "off" }
+  | { kind: "preparing" }
+  | { kind: "ready"; step: CadStepFile }
+  | { kind: "failed" };
+
+/** The writers' module, as the page's fallback fetches it. */
+type CadFilesModule = typeof import("@/lib/export/cad-files");
+
+/** Resolves once the browser has painted (two frames), or after a quarter second where frames don't run (a hidden tab). */
+function afterPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(resolve, 250);
+    window.requestAnimationFrame(() =>
+      window.requestAnimationFrame(() => {
+        window.clearTimeout(timer);
+        resolve();
+      }),
+    );
+  });
+}
+
+/** One build: the surface and name it is for, and which try this is (a retry is a new build of the same board). */
+interface CadBuild {
+  surface: BoardSurface;
+  boardName: string;
+  attempt: number;
+}
+
+export function useCadFiles(
+  surface: BoardSurface | null,
+  boardName: string,
+  enabled: boolean,
+): { state: CadFilesState; retry: () => void } {
+  const [attempt, setAttempt] = useState(0);
+  const build = useMemo<CadBuild | null>(
+    () => (enabled && surface ? { surface, boardName, attempt } : null),
+    [enabled, surface, boardName, attempt],
+  );
+  // The last answer, and the build it answers: an answer for any other build reads as still being made.
+  const [answer, setAnswer] = useState<{ build: CadBuild; state: CadFilesState } | null>(null);
+  const idRef = useRef(0);
+  const moduleRef = useRef<CadFilesModule | null>(null);
+
+  useEffect(() => {
+    if (!build) return;
+    const id = ++idRef.current;
+    const current = () => id === idRef.current;
+    const finish = (state: CadFilesState) => {
+      if (current()) setAnswer({ build, state });
+    };
+
+    /** The same work on the page itself: where no worker can be made, or one fails. */
+    const onPage = async () => {
+      await afterPaint();
+      if (!current()) return;
+      try {
+        const writers = moduleRef.current ?? (await import("@/lib/export/cad-files"));
+        moduleRef.current = writers;
+        if (!current()) return;
+        finish({ kind: "ready", step: writers.cadStep(build.surface, build.boardName) });
+      } catch (error) {
+        console.error("The CAD files could not be made:", error);
+        finish({ kind: "failed" });
+      }
+    };
+
+    let worker: Worker | null = null;
+    try {
+      worker = new Worker(new URL("./cad-files.worker.ts", import.meta.url), { type: "module" });
+    } catch {
+      worker = null;
+    }
+    if (!worker) {
+      void onPage();
+      return () => {
+        idRef.current += 1;
+      };
+    }
+    const release = () => {
+      worker?.terminate();
+      worker = null;
+    };
+    worker.onmessage = (event: MessageEvent<CadFilesReply>) => {
+      if (event.data.id !== id) return;
+      release();
+      if (event.data.result.ok) finish({ kind: "ready", step: event.data.result.step });
+      else {
+        console.error("The CAD files could not be made in the background worker.");
+        finish({ kind: "failed" });
+      }
+    };
+    worker.onerror = (event) => {
+      event.preventDefault();
+      release();
+      void onPage();
+    };
+    // A reply that cannot be read takes the same road as a worker that fails, so the page is never left waiting.
+    worker.onmessageerror = () => {
+      release();
+      void onPage();
+    };
+    try {
+      const request: CadFilesRequest = { id, surface: build.surface, boardName: build.boardName };
+      worker.postMessage(request);
+    } catch {
+      release();
+      void onPage();
+    }
+    return () => {
+      idRef.current += 1;
+      release();
+    };
+  }, [build]);
+
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+
+  const state: CadFilesState = !build ? { kind: "off" } : answer?.build === build ? answer.state : { kind: "preparing" };
+  return { state, retry };
+}

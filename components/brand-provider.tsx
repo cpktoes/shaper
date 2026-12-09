@@ -58,6 +58,12 @@ interface BrandContextValue {
    * the founder's two. Only for a premium shaper.
    */
   bayLogo: BayLogo | null;
+  /**
+   * Whether the premium files are open to this visitor (Phase 20, D-23): true for the premium and unreadable hand-offs (a
+   * paying shaper whose brand failed to load is not locked out of the files, which never needed the brand), false for
+   * locked. Phase 20's one gate on the client; the server has already decided.
+   */
+  proFiles: boolean;
   setBrandLine: (key: BrandLineKey, value: string) => void;
   setBrandLayout: (layout: BrandLayout) => void;
   setBrandLogo: (logo: BrandLogo | null) => void;
@@ -222,6 +228,7 @@ export function BrandProvider({ handoff, children }: { handoff: BrandHandoff; ch
       stored: premium ? stored : null,
       activeBrand,
       bayLogo,
+      proFiles: handoff.kind !== "locked",
       setBrandLine,
       setBrandLayout,
       setBrandLogo,
