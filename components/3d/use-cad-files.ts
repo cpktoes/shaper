@@ -2,10 +2,10 @@
 
 /**
  * The premium CAD files, made ahead of the tap (Phase 20, D-19): as soon as a premium 3D page has its board's surface,
- * a module worker (`cad-files.worker.ts`) writes the STEP solid in the background, and the page holds the bytes so the
- * Export STEP File tap only hands them to the one shared download — synchronous, instant, inside the gesture Safari
- * needs. A 12'0" board's solid is about 20 MB and takes about half a second on a computer, longer on a phone; while it
- * is made the button reads `Preparing…`.
+ * a module worker (`cad-files.worker.ts`) writes both files in the background — the STEP solid and the 3D .dxf, in one
+ * message — and the page holds the bytes so each button's tap only hands its file to the one shared download —
+ * synchronous, instant, inside the gesture Safari needs. A 12'0" board's two files are about 20 MB and 24 MB and take
+ * about a second and a half on a computer, longer on a phone; while they are made both buttons read `Preparing…`.
  *
  * Keyed on the surface and the board's name: when either changes the old worker is ended and a new one started, and an
  * answer that comes back for an older board is dropped by its id. Where a worker cannot be made, or one fails, the same
@@ -17,7 +17,7 @@
  * (`lib/export/pro-files-source.test.ts`).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CadStepFile } from "@/lib/export/cad-files";
+import type { CadDxfFile, CadStepFile } from "@/lib/export/cad-files";
 import type { BoardSurface } from "@/lib/geometry/board-surface";
 import type { CadFilesReply, CadFilesRequest } from "./cad-files.worker";
 
@@ -25,7 +25,7 @@ import type { CadFilesReply, CadFilesRequest } from "./cad-files.worker";
 export type CadFilesState =
   | { kind: "off" }
   | { kind: "preparing" }
-  | { kind: "ready"; step: CadStepFile }
+  | { kind: "ready"; step: CadStepFile; dxf: CadDxfFile }
   | { kind: "failed" };
 
 /** The writers' module, as the page's fallback fetches it. */
@@ -82,7 +82,8 @@ export function useCadFiles(
         const writers = moduleRef.current ?? (await import("@/lib/export/cad-files"));
         moduleRef.current = writers;
         if (!current()) return;
-        finish({ kind: "ready", step: writers.cadStep(build.surface, build.boardName) });
+        const { step, dxf } = writers.cadFiles(build.surface, build.boardName);
+        finish({ kind: "ready", step, dxf });
       } catch (error) {
         console.error("The CAD files could not be made:", error);
         finish({ kind: "failed" });
@@ -108,7 +109,8 @@ export function useCadFiles(
     worker.onmessage = (event: MessageEvent<CadFilesReply>) => {
       if (event.data.id !== id) return;
       release();
-      if (event.data.result.ok) finish({ kind: "ready", step: event.data.result.step });
+      const { result } = event.data;
+      if (result.ok) finish({ kind: "ready", step: result.step, dxf: result.dxf });
       else {
         console.error("The CAD files could not be made in the background worker.");
         finish({ kind: "failed" });

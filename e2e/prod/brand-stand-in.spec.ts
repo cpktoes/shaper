@@ -55,17 +55,25 @@ test.describe("the premium stand-in (production build)", () => {
     await expect(section.locator("input, button, svg, img")).toHaveCount(0);
   });
 
-  test("the stand-in's cookie changes nothing: the 3D page's Export STEP File stays locked (Phase 20, D-15)", async ({ page }) => {
+  test("the stand-in's cookie changes nothing: the 3D page's two CAD buttons stay locked (Phase 20, D-15)", async ({ page }) => {
     test.setTimeout(90_000);
     const baseURL = test.info().project.use.baseURL;
     if (!baseURL) throw new Error("the Playwright project has no baseURL");
     await page.context().addCookies([{ name: BRAND_STAND_IN_COOKIE, value: "wide", url: baseURL }]);
 
     await page.goto("/design/3d");
-    const button = page.locator("[data-three-d-step]");
-    await expect(button).toBeVisible({ timeout: 60_000 });
-    await expect(button).toHaveText(THREE_D_COPY.exportStepButton);
-    await expect(button).toHaveAttribute("aria-disabled", "true");
+    const step = page.locator("[data-three-d-step]");
+    const dxf = page.locator("[data-three-d-dxf]");
+    await expect(step).toBeVisible({ timeout: 60_000 });
+    await expect(step).toHaveText(THREE_D_COPY.exportStepButton);
+    await expect(dxf).toHaveText(THREE_D_COPY.exportDxfButton);
+    for (const button of [step, dxf]) {
+      await expect(button).toHaveAttribute("aria-disabled", "true");
+      await expect(button).toHaveAttribute("aria-describedby", "three-d-cad-locked");
+    }
+    // One line for the pair, and no status lines.
+    await expect(page.locator("[data-three-d-cad-locked]")).toHaveCount(1);
     await expect(page.locator("[data-three-d-cad-locked]")).toHaveText(THREE_D_COPY.exportCadLocked);
+    await expect(page.locator("[data-three-d-cad-export] [role='status']")).toHaveCount(0);
   });
 });

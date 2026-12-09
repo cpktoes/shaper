@@ -32,6 +32,11 @@ import { SCREENS, goToScreen } from "../helpers/screens";
  * above it, the 8 dots of daylight each screen's end room is sized for); the second is the named
  * case, taken with a real tap. The screens are walked the way a shaper on a phone does, through the
  * top bar's menu and its screen tiles (`e2e/helpers/screens.ts`).
+ *
+ * Since Phase 20 (plan 20-02) the 3D screen's EXPORT section ends with a pair of CAD buttons, Export STEP File then Export
+ * 3D .dxf File, so the general test also checks that the .dxf button is on the 3D screen before measuring: a free
+ * visitor's pair is locked but still two controls in the pair's column, and with its one premium line under it the pair
+ * is now the last row of controls there, which the same 7.5-dot rule must clear.
  */
 
 async function dismissPhoneBanners(page: Page) {
@@ -171,6 +176,7 @@ test.describe("on a phone, the last control always clears the floating Undo/Redo
         await setAStartByHand(page, "Nose");
         await setAStartByHand(page, "Tail");
       }
+      if (screen.label === "3D") await expect(page.locator("[data-three-d-dxf]")).toHaveCount(1);
       await scrollEverythingToItsEnd(page);
       expect(await controlsUnderThePair(page), `${screen.label}: controls under the Undo/Redo pair`).toEqual([]);
       const smallest = await smallestGapAboveThePair(page);

@@ -86,7 +86,14 @@ import {
 import { cameraAxes, dragTurn, framePointsOf, glideAt, keyTurn, quatMultiply, REST_TURN, slerpShortest, VIEW_TURN_MS, type Quat, type ViewName } from "@/lib/geometry/view-3d";
 import { cn } from "@/lib/utils";
 import type { BayBrandLogo, BoardSceneHandle, BoardSceneInput, BoardSceneState, SceneColours } from "./board-scene";
-import { ThreeDControls, ThreeDRailBlend, type CadAvailability, type CadLineState, type ExportState } from "./three-d-controls";
+import {
+  ThreeDControls,
+  ThreeDRailBlend,
+  type CadAvailability,
+  type CadDxfLineState,
+  type CadLineState,
+  type ExportState,
+} from "./three-d-controls";
 import {
   ThreeDModeSwitch,
   ThreeDOnTheRacks,
@@ -98,7 +105,7 @@ import { THREE_D_COPY } from "./three-d-copy";
 import { ThreeDShowButtons } from "./three-d-show-buttons";
 import { makeBrdExport, saveBrdExport } from "./export-cnc";
 import { useCadFiles } from "./use-cad-files";
-import { download, STEP_MIME } from "@/components/download";
+import { download, DXF_MIME, STEP_MIME } from "@/components/download";
 import { BrdPreviewDialog } from "./brd-preview-dialog";
 import type { BrdFileWithPreview } from "@/lib/export/brd-preview";
 import { brdBottomStations, brdFileBottom, brdLeavesChannelsOut, brdTailWrittenSquare } from "@/lib/export/brd";
@@ -521,11 +528,11 @@ export function ThreeDScreen() {
     setPrepared(null);
   };
 
-  // Export STEP File (Phase 20, D-13, D-14 as amended by D-19, D-15): for a premium shaper the board's solid is made in a
-  // background worker as soon as the surface is drawn — from `built.surface`, the drawn board with its notch, wings and
+  // Export STEP File and Export 3D .dxf File (Phase 20, D-05, D-13, D-14 as amended by D-19, D-15): for a premium shaper
+  // both files — the board's solid and its curves plus mesh — are made in one background worker as soon as the surface is drawn — from `built.surface`, the drawn board with its notch, wings and
   // every cut, never the .brd's square-tail, no-channels board — and the tap only saves those bytes, inside the tap with
   // nothing awaited (Safari's rule). `proFiles` is the server's answer (D-23); a free page starts no worker and loads no
-  // writer. A failed build leaves the button live, so a press tries again.
+  // writer. A failed build sets both buttons' lines and leaves both live, so a press on either tries again.
   const cad = useCadFiles(built.ok ? built.surface : null, boardName, proFiles && built.ok);
   const cadAvailability: CadAvailability = !proFiles
     ? "locked"
@@ -548,6 +555,22 @@ export function ThreeDScreen() {
     } catch (error) {
       console.error("The STEP file could not be saved:", error);
       setStepResult({ kind: "failed" });
+    }
+  };
+  const [dxfResult, setDxfResult] = useState<CadDxfLineState>({ kind: "idle" });
+  const dxfLine: CadDxfLineState = cad.state.kind === "failed" ? { kind: "failed" } : dxfResult;
+  const onExportDxf = () => {
+    if (cad.state.kind !== "ready") {
+      cad.retry();
+      return;
+    }
+    const { dxf } = cad.state;
+    try {
+      download(dxf.name, dxf.data, DXF_MIME);
+      setDxfResult({ kind: "done", fileName: dxf.name, slices: dxf.sliceCount, faces: dxf.faceCount });
+    } catch (error) {
+      console.error("The 3D .dxf could not be saved:", error);
+      setDxfResult({ kind: "failed" });
     }
   };
 
@@ -1373,6 +1396,8 @@ export function ThreeDScreen() {
           cadAvailability={cadAvailability}
           stepLine={stepLine}
           onExportStep={onExportStep}
+          dxfLine={dxfLine}
+          onExportDxf={onExportDxf}
         >
           <ThreeDOnTheRacks
             store={rackStore}
