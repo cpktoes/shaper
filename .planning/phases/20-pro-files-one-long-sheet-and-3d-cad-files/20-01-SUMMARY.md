@@ -254,6 +254,9 @@ call is re-indented and its function body is untouched (`[data-three-d-export] [
 - `vitest run lib/export/step.test.ts lib/export/cad-files.test.ts lib/export/cnc-files.test.ts lib/export/brd.test.ts` — 158 passed
 - `vitest run components/brand/brand-source.test.ts components/setup/rack-source.test.ts lib/export/` — 625 passed
 - `vitest run lib/export/pro-files-source.test.ts` — 7 passed
+- `npm test` (whole suite, under load) — 15,453 passed, 2 failed on the 5 s default timeout in files this plan does not
+  touch (`components/template/build-brd-overview-pdf.test.ts`, `lib/geometry/rack-art.test.ts`); both files re-run
+  alone with `--testTimeout=180000`: 630 passed
 - `npx next typegen && npx tsc --noEmit` — exit 0; `npm run lint` — 0 errors
 - `PW_PORT=3101 IS_WEBPACK_TEST=1 npx playwright test e2e/pro-files.spec.ts e2e/three-d-export.spec.ts` — 58 passed,
   11 skipped (three-d-export's own per-project skips), exit 0; pro-files 18/18 on iphone, android, desktop
