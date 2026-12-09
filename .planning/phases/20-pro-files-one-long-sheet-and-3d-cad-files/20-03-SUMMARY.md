@@ -36,7 +36,7 @@ metrics:
 actuals:
   tokens: 9700    # chars/4 over the added lines of the six code and test files (38,744 chars)
   tasks: 2        # of 3; Task 3 is the founder's look, pending
-  commits: 4      # three task/picture commits + this SUMMARY
+  commits: 7      # three task/picture commits, the SUMMARY, the D-25 change, its pictures and this SUMMARY update
 ---
 
 # Phase 20 Plan 03: The One Long Sheet — layout, words and builder Summary
@@ -47,7 +47,7 @@ actuals:
 
 Nothing on screen yet. This plan builds the sheet itself, as code and as pictures; plan 20-04 adds the fourth card to the Print Template popup and the Download PDF button.
 
-What the sheet will be when he gets it: one long page that a print shop or plotter prints at 100% on a 24" roll. Nose at the top (the start of the roll), the dashed stringer down the left edge, the half outline out to the rail, the four station marks with their widths (`Nose 12" — 11 1/4"`), the tail's closing cut (including a swallow's diagonal), any wing step with its distance from the tail, and the name-and-dims block inside the outline near the nose. In the top-right corner is the exact two-inch square, captioned `2" x 2" — measure before cutting`, with two lines under it for the shop: `Print at 100% on a 24" roll — turn off "Fit to page."` and `Check the 2" x 2" square with a ruler.` Metric reads `50.8 mm x 50.8 mm — measure before cutting` (on two lines), `610 mm roll`, and every mark in centimetres. There is no page border, no page number and no taping instruction, because nothing gets taped. The file is named for the board, e.g. `Fish 5'10-long-sheet.pdf`.
+What the sheet will be when he gets it: one long page that a print shop or plotter prints at 100% on a 24" roll. Nose at the top (the start of the roll), the dashed stringer down the left edge, the half outline out to the rail, the four station marks with their widths (`Nose 12" — 11 1/4"`), the tail's closing cut (including a swallow's diagonal), any wing step with its distance from the tail, and the name-and-dims block inside the outline near the nose. Inside the outline, directly under the name block on the stringer side (the founder's D-25), is the exact two-inch square, captioned `2" x 2" — measure before cutting`, with two lines under it for the shop: `Print at 100% on a 24" roll — turn off "Fit to page."` and `Check the 2" x 2" square with a ruler.` Metric reads `50.8 mm x 50.8 mm — measure before cutting` (on two lines), `610 mm roll`, and every mark in centimetres. The square and its note stay with the template when the waste paper is cut away; they keep 4 mm off the stringer, the name block and the curve, slide further down the board on a narrow nose, and never sit on a station mark. There is no page border, no page number and no taping instruction, because nothing gets taped. The file is named for the board, e.g. `Fish 5'10-long-sheet.pdf`.
 
 The printouts he already has (Full Sized Template, Paper Saver, Overview Sheet) do not change.
 
@@ -60,11 +60,13 @@ The printouts he already has (Full Sized Template, Paper Saver, Overview Sheet) 
 | 1 | The one-page layout and the sheet's words, pure and tested; placement functions opened to it | d586bd52 | lib/geometry/template.ts, lib/geometry/template.test.ts |
 | 2 | Tiled builder's helpers exported in place; the long sheet drawn with them; ledger entry | aedfac92 | components/template/build-template-pdf.ts, build-long-sheet-pdf.ts, build-long-sheet-pdf.test.ts, lib/units-isolation.test.ts |
 | 3 | Eight pictures for the founder's look (checkpoint) | 367ac5a9 | pictures/20-03-*.png, pictures/20-03-pictures-source.tar.gz |
+| 3a | D-25: the square, caption and shop lines moved inside the outline under the name block | 71459bbd | lib/geometry/template.ts (`longSheetSquareBlockPlacement`), template.test.ts, build-long-sheet-pdf.ts, build-long-sheet-pdf.test.ts |
+| 3b | The eight pictures re-made after D-25 | 4bca9945 | pictures/20-03-*.png, pictures/20-03-pictures-source.tar.gz |
 
 ## Verification
 
 - `lib/geometry/template.test.ts`: 608 passed (586 before, plus 22 new "long sheet (Phase 20)" cases). Every frozen digest passed untouched, and `git diff -U0` shows no removed line.
-- `components/template/build-long-sheet-pdf.test.ts`: 47 passed across eight boards: the Shortboard in Imperial and Metric, 4'0", 12'0", 12'0" × 31" in Metric, the swallow Fish, a square-winged shortboard, and an 80-letter name. Each was checked for one page, the `%PDF-` header, the MediaBox read back within 0.05 pt of the layout, height under 14,400 pt, the name block, shop slot, square and caption lines inside the printable area with none overlapping another, the shop slot "outboard" and the square in its "corner", every mark's label inside the page, the contract strings present in the file, no tape-together sentence and no `Page 1`. The tests also cover the file names (`Fish 5'10-long-sheet.pdf`, `Untitled Board-long-sheet.pdf`, the 80-letter stem) and a source check: no `async`, `await`, `loadSheetFonts`, `print-pdf`, `printPdf`, `drawPageBox` or `templateHowToLines`.
+- `components/template/build-long-sheet-pdf.test.ts`: 47 passed across eight boards: the Shortboard in Imperial and Metric, 4'0", 12'0", 12'0" × 31" in Metric, the swallow Fish, a square-winged shortboard, and an 80-letter name. Each was checked for one page, the `%PDF-` header, the MediaBox read back within 0.05 pt of the layout, height under 14,400 pt, the name block, shop slot, square and caption lines inside the printable area with none overlapping another, (first round: the shop slot "outboard" and the square in its "corner"; after D-25: both inside the outline under the name block, see deviation 6), every mark's label inside the page, the contract strings present in the file, no tape-together sentence and no `Page 1`. The tests also cover the file names (`Fish 5'10-long-sheet.pdf`, `Untitled Board-long-sheet.pdf`, the 80-letter stem) and a source check: no `async`, `await`, `loadSheetFonts`, `print-pdf`, `printPdf`, `drawPageBox` or `templateHowToLines`.
 - `build-template-pdf.test.ts`, `units-isolation.test.ts`, `print-paths.test.ts`: green. `build-template-pdf.test.ts` and `print-paths.test.ts` are unchanged (`git diff --stat` empty).
 - **Byte-identical proof (T-20-05):** a scratch script built 68 tiled PDFs: all four presets, each at 4'0", the 12'0" × 31", and the two- and square-wing boards; Letter and A4; Imperial and Metric; Full Sized Template and Paper Saver. Creation date and file ID were fixed so the output is deterministic. Their sha256 digests were captured before any edit, again after the exports, and again after Task 2. All three runs were identical. The script is in the pictures archive (`tiled-digest.ts`).
 - `npx tsc --noEmit` clean; `npm run lint` 0 errors (one warning in `lib/db/import-designs-action.test.ts`, which predates this plan and is out of scope).
@@ -96,6 +98,12 @@ The printouts he already has (Full Sized Template, Paper Saver, Overview Sheet) 
 
 **5. [Environment] The worktree had no `node_modules`.** It is now a symlink to the main checkout's packages, ignored by `/node_modules` in `.gitignore` and not committed.
 
+**6. [Founder's ruling D-25] The square, its caption and the shop lines moved inside the outline**
+- **Asked:** "Let's move the measurement square to inside the template" (after the first eight pictures).
+- **Done:** a new pure placement in `lib/geometry/template.ts`, `longSheetSquareBlockPlacement`, places the square, its caption band and the two shop lines as one 80 × 68.8 mm block. It goes under the name block, 4 mm below it and 4 mm off the stringer, then scans toward the tail 1 mm at a time until the curve clears the block by 4 mm over its whole height. That is the same rule and the same fine half-width sampler that keep the tiled template's how-to box and square off the curve. The name block placement, the stringer, the marks and the tail closure are unchanged. No existing placement function's body changed, and the tiled printouts are still byte-identical (68 PDFs). The units ledger is unchanged.
+- **Found while doing it:** a sweep of 898 boards (every preset at every inch from 4'0" to 12'0", plus the 31"-wide boards from 7'0", both systems) put the block inside the outline every time. In 75 cases, though, all a shortboard outline stretched past about 8'10", the first clear spot lay across the Nose 12" line and its label. The placement therefore takes `keepOut` station bands, and the builder passes each mark's line plus the label above it (`markKeepOutBands`, 4 mm of daylight either side). After that, all 898 cases land inside the outline, none on a mark, and the block's bottom is at most 378 mm (about 15") from the nose tip. The sweep script is in the pictures archive (`sweep-d25.ts`).
+- **Tests:** `template.test.ts` +7 (five boards 4'0" to 12'0" × 31" inside the outline and under the name block; stepping over a keep-out band; the fallback flag). `build-long-sheet-pdf.test.ts` now has 79 cases over nine boards, adding a shortboard outline at 9'6" that has to step over the Nose 12" line. Per board, the suite asserts the block is inside the outline at every millimetre of its height, under the name block, never crossed by a mark's line or label, and that both shop lines fit the 80 mm slot.
+
 Otherwise the plan was executed as written. The placement functions' bodies were unchanged and read only `pages`, `rows` and `overlap`, as the plan said.
 
 ## Pictures (Task 3 — the founder's look)
@@ -105,10 +113,10 @@ All in `.planning/phases/20-pro-files-one-long-sheet-and-3d-cad-files/pictures/`
 | Picture | Board | What to look at |
 |---------|-------|-----------------|
 | `20-03-long-sheet-shortboard-imperial.png` | Shortboard 6'2", Imperial | One tall page, nose at the top, dashed stringer the whole length, marks labelled on the stringer side, no border or page label |
-| `20-03-long-sheet-shortboard-nose-corner.png` | the same sheet's top 400 mm | The square, `2" x 2" — measure before cutting` in bold, the two shop lines with `"Fit to page."` whole, the name block inside the outline |
+| `20-03-long-sheet-shortboard-nose-corner.png` | the same sheet's top-left 260 × 330 mm | The square inside the outline directly under the name block, `2" x 2" — measure before cutting` in bold, the two shop lines with `"Fit to page."` whole, the curve clear, the Nose 12" line below |
 | `20-03-long-sheet-shortboard-metric.png` | Shortboard, Metric | Caption on two lines, `610 mm roll`, `Check the 50.8 mm square with a ruler.`, marks in cm |
-| `20-03-long-sheet-4ft.png` | Shortboard at 4'0" | The shortest board: the furniture still fits beside and inside the nose |
-| `20-03-long-sheet-12ft-31in.png` | Longboard 12'0" × 31" | The longest and widest: the 15.5" half fits the 23" page with room; labels on the stringer side |
+| `20-03-long-sheet-4ft.png` | Shortboard at 4'0" | The tight one: the name block, then the square and its lines under it, all inside the nose's outline |
+| `20-03-long-sheet-12ft-31in.png` | Longboard 12'0" × 31" | The longest and widest: the 15.5" half fits the 23" page with room; the square under the name block near the nose; labels on the stringer side |
 | `20-03-long-sheet-fish-swallow.png` | Fish 5'8" (swallow) | The swallow's diagonal closing cut at the bottom |
 | `20-03-long-sheet-winged.png` | Shortboard with a square wing | The wing's step and `Wing 1 — 11" from tail`; the wing line in the name block |
 | `20-03-long-sheet-longest-name.png` | Shortboard, 80-letter name | The name cut with an ellipsis in the block, exactly as the tiled template does it |
@@ -116,6 +124,8 @@ All in `.planning/phases/20-pro-files-one-long-sheet-and-3d-cad-files/pictures/`
 The scripts that made them, and the 68-PDF digest proof, are in `pictures/20-03-pictures-source.tar.gz`.
 
 ## Founder's look: Pending
+
+- First look (2026-12-09): "Let's move the measurement square to inside the template" — ruling **D-25**. Done (71459bbd); the eight pictures are re-made. Awaiting his look at them.
 
 Awaiting the founder's answer on the eight pictures: "approved", or what should move.
 
@@ -128,6 +138,8 @@ None. The builder is complete. It is not yet called from the screen; plan 20-04 
 None. No new endpoint, auth path, file access or schema. The board's name reaches only the drawn text and `boardFileStem` (T-20-01, mitigated as planned).
 
 ## Self-Check: PASSED
+
+- After D-25: `template.test.ts`, `build-long-sheet-pdf.test.ts`, `build-template-pdf.test.ts`, `units-isolation.test.ts`, `print-paths.test.ts` — 5 files, 937 passed, 1 skipped; `tsc --noEmit` clean; lint 0 errors (the same old warning); 68 tiled PDFs byte-identical; nothing removed from `template.test.ts`; `units-isolation.test.ts` and `build-template-pdf.ts` untouched this round.
 
 - FOUND: components/template/build-long-sheet-pdf.ts, components/template/build-long-sheet-pdf.test.ts, the eight `pictures/20-03-*.png`, `pictures/20-03-pictures-source.tar.gz`.
 - FOUND commits: d586bd52, aedfac92, 367ac5a9.
