@@ -32,13 +32,14 @@ key-decisions:
   - "The fetch failure line shows only while the long sheet is picked (derived from the fetch's state), so it never sits under another card"
   - "Every card carries data-export-card={its value}, not only the fourth"
   - "The saved PDF's own title is its file name without .pdf, as every printout's is"
+  - "The founder (2026-12-09): with the One Long Sheet picked the window's opening line is just 'Choose what to print.'; the Save-as-PDF tip stays on the three cards that open the print window"
 metrics:
   duration: "about 75 minutes to the checkpoint (12:10 to 13:25 local, 2026-12-09), most of it waiting on browser runs under heavy machine load"
   completed: 2026-12-09
 actuals:
   tokens: 8400    # chars/4 over the added lines of the dialog and the three specs (33,477 chars)
-  tasks: 2        # of 3; Task 3 is the founder's look, pending
-  commits: 4      # the card, the tests, the pictures, this SUMMARY
+  tasks: 3        # Task 3, the founder's look: approved with one wording change
+  commits: 8      # the card, the tests, the pictures, the SUMMARY, the wording, its test, the re-taken pictures, this update
 requirements-completed: [R1, R4]
 ---
 
@@ -54,6 +55,8 @@ requirements-completed: [R1, R4]
 - Pick the new card and three things change: the Letter / A4 buttons go away (the sheet is 23" wide whatever the home
   printer takes), the picture becomes one tall page marked `1` at the sheet's true proportions with "1 page — 23" wide,
   as long as the board." under it (Metric "584 mm"), and the accent button reads **Download PDF** with no printer on it.
+  The window's opening line becomes just "Choose what to print." — its Save-as-PDF tip is only for the three cards
+  that open the print window (the founder, 2026-12-09).
 - One tap saves the file straight away — `Shortboard-long-sheet.pdf`, or `Fish 5'10-long-sheet.pdf` for a board called
   `Fish 5'10"` — and the window closes. The browser's own downloads list names the file. Nothing prints, no tab opens.
 - For a moment after the window opens the button may read **Preparing…**, dimmed, while the sheet's code arrives
@@ -117,6 +120,9 @@ page (UI-SPEC § 14), and the e2e reads back only the page count, the page's wid
 | 1 | The fourth card, the tall preview, the download in the tap and the lock | 1ed4dfe4 | components/template/export-preview-dialog.tsx |
 | 2 | The browser proof on three profiles, the lock spec's fourth card, the production proof | a1c88ab0 | e2e/long-sheet.spec.ts, e2e/board-lock-screens.spec.ts, e2e/prod/long-sheet-locked.spec.ts |
 | 3 | Pictures for the founder's look (checkpoint) | 8028e542 | pictures/20-04-*.png, pictures/20-04-pictures-source.tar.gz |
+| 3a | His wording: "Choose what to print." with the long sheet picked | 4122a833 | components/template/export-preview-dialog.tsx |
+| 3b | Both readings checked in the browser | 5622aa61 | e2e/long-sheet.spec.ts |
+| 3c | Premium pictures re-taken with the new line | 858a5518 | pictures/20-04-*.png, pictures/20-04-pictures-source.tar.gz |
 
 ## Verification
 
@@ -198,14 +204,32 @@ None.
 None. No new endpoint, auth path or file access. The board's name reaches only the file name, through `boardFileStem`
 (T-20-01); `proFiles` comes from the server's hand-off alone (T-20-03); the three printouts' path is untouched (T-20-05).
 
-## Founder's look: Pending
+## Founder's look: Approved
 
-Awaiting the founder's answer on the eight pictures and the saved PDF: "approved", or what should change.
+2026-12-09 — the founder, on the eight pictures and the saved PDF: **"and choose what to print sounds good. approved."**
+
+**The wording change he asked for** (the orchestrator's reading of his answer): with the One Long Sheet picked, the Print
+Template window's opening line reads exactly **"Choose what to print."** — the Save-as-PDF tip does not apply, because
+that card saves a file itself and never opens a print window. **The tip is kept on the other three cards**: with
+Overview Sheet, Full Sized Template or Paper Saver picked the line still reads "Choose what to print. To keep a file,
+pick Save as PDF in the print window.", because those still open the browser's print window. This amends UI-SPEC's
+"Dialog title, description — Unchanged" row for the fourth card.
+
+- `4122a833` — the line follows the picked card (`PRINT_INTRO` / `LONG_SHEET_INTRO` in the dialog, beside its other
+  strings).
+- `5622aa61` — `e2e/long-sheet.spec.ts` checks both readings: the full line for a free visitor and with Full Sized
+  Template picked, the short line with the long sheet picked (and the full one gone), and the full line back after
+  switching to Full Sized Template. 24 of 24 on iphone, android and desktop. The first case on the iPhone profile
+  timed out once waiting for the page to come alive on a cold server, and passed alone on the re-run. Download PDF
+  went live 173 ms (computer), 164 ms (iPhone profile) and 196 ms (Android) after the window opened.
+- `858a5518` — the premium desktop, Android, Metric, 12'0" and Preparing… pictures re-taken with the new line. The
+  iPhone picture came out byte-identical: it is scrolled to Download PDF, so the opening line sits above the top of
+  its screen. The free pictures are unchanged (a free visitor's line never changes). The source archive is refreshed.
 
 ## Self-Check: PASSED
 
 - FOUND: e2e/long-sheet.spec.ts, e2e/prod/long-sheet-locked.spec.ts, the eight `pictures/20-04-*.png`,
   `pictures/20-04-pictures-source.tar.gz`; the saved PDF in scratch.
-- FOUND commits: 1ed4dfe4, a1c88ab0, 8028e542.
+- FOUND commits: 1ed4dfe4, a1c88ab0, 8028e542, fe3b3e2a, 4122a833, 5622aa61, 858a5518.
 - `git status --porcelain e2e .planning | grep -E '\.(ts|js|cjs|mjs)$'` prints nothing (the picture script was removed
   from `e2e/` after its run and lives only in the archive). STATE.md, ROADMAP.md and REQUIREMENTS.md untouched.
