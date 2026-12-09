@@ -103,6 +103,13 @@ type LongSheetModule = typeof import("./build-long-sheet-pdf");
 /** Whether the long-sheet builder's code is in hand: still arriving, arrived, or its fetch failed. */
 type LongSheetStatus = "loading" | "ready" | "failed";
 
+/** The window's opening line. The three printouts open the browser's print window, so the line tells a
+ * shaper how to keep a file from there. The One Long Sheet saves a file itself and never opens a print
+ * window, so with it picked the line is the first sentence alone (the founder, 2026-12-09, at the 20-04
+ * look: "and choose what to print sounds good"). */
+const PRINT_INTRO = "Choose what to print. To keep a file, pick Save as PDF in the print window.";
+const LONG_SHEET_INTRO = "Choose what to print.";
+
 /** The failure line under the three printouts' previews when their pages could not be made. */
 const PRINT_FAILED = "Couldn't get the pages ready to print — try again.";
 /** The failure line with the One Long Sheet picked (UI-SPEC § 4, open item 5): the sheet could not be
@@ -479,7 +486,7 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
       <DialogContent className="max-h-[85dvh] overflow-y-auto border-surf-line-faint bg-surf-panel text-surf-ink sm:max-w-sm">
         <DialogHeader>
           <DialogTitle className="text-surf-ink">Print Template</DialogTitle>
-          <DialogDescription>Choose what to print. To keep a file, pick Save as PDF in the print window.</DialogDescription>
+          <DialogDescription>{longSheetPicked ? LONG_SHEET_INTRO : PRINT_INTRO}</DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col gap-4">
