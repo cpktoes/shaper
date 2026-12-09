@@ -70,3 +70,15 @@ None. (The `e2e/brand-bay.spec.ts` edit is words only, as planned.) `npm run bui
 ## Known Stubs
 
 None.
+
+## Orchestrator's gate on the merged branch (2026-12-08, premium-branding 3aaaf283, fast-forward)
+
+- `npm run build`: exit 0.
+- `npm run lint`: exit 0.
+- `npx tsc --noEmit`: exit 0.
+- `npx vitest run` (the whole suite): 274 files, 15,416 tests passed, 2 skipped, no load flakes.
+- `npm run test:e2e:prod`: 30 passed.
+- The executor's own run of the six touched browser specs on the desktop (110 passed) and the upload spec on the iPhone (21 passed) stands; nothing visible changed, so no pictures and no founder's look.
+
+The to-do `.planning/todos/pending/2026-12-08-phase-19-code-review-notes.md` moved to `done/`. With it, and the founder's
+ruling that a lapsed premium account degrades to free (19-UAT item 7, 19-VERIFICATION), Phase 19 has nothing open.
