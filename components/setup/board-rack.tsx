@@ -34,7 +34,16 @@
  * holds still, as it does under a dialog.
  */
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { deleteModel, duplicateModel, renameModel, setModelLocked } from "@/app/design/actions";
 import { BOARD_LOCK_COPY } from "@/components/design/board-lock-copy";
 import { useDesign } from "@/components/design/design-store";
@@ -132,8 +141,8 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
   // board back (the hook does) and says so here.
   const { order, commit, flushAndSettle } = useRackOrder(rackOrder ?? null, () => announce(RACK_COPY.saveFailed));
 
-  // The server can't know the pointer or the width, and the rack measures its own width, so the
-  // rack itself mounts on the client only (server: false, client: true).
+  // The server can't know the pointer or the width, and the rack's room is measured in the browser,
+  // so the rack itself mounts on the client only (server: false, client: true).
   const mounted = useSyncExternalStore(
     subscribeToNothing,
     () => true,
@@ -181,6 +190,36 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
     if (turnState.turned !== null && !keys.includes(turnState.turned) && turnedKey !== null) requestFocus(turnedKey);
     setTurnState({ joined, keys, turned: turnedKey });
   }
+
+  // Quick 261208-ktp (the founder, 2026-12-08): "Can we center the rack on the screen and just grow
+  // it until it overflows to the next row"; "Fully fill top row before adding a single then second
+  // board in second row"; "screen sizes dictate how many fit on a row. Phones may act differently, a
+  // single row that scrolls thru the available screen space." On a computer the rack is one centred
+  // block as wide as its top row needs, between the cards' column and the room the page gives it.
+  // The room and that floor are read here, from two zero-height sizers that span the section, and
+  // never from the block itself: a block sized from a measure of its own box would keep resizing the
+  // box it measures. The hover rack lays out in the room and reports the width it draws at.
+  const roomRef = useRef<HTMLDivElement>(null);
+  const floorRef = useRef<HTMLDivElement>(null);
+  const [rackRoom, setRackRoom] = useState({ roomWidth: 0, floorWidth: 0 });
+  const [blockWidth, setBlockWidth] = useState<number | null>(null);
+  const hasBoards = boards.length > 0;
+  useLayoutEffect(() => {
+    const roomSizer = roomRef.current;
+    const floorSizer = floorRef.current;
+    if (!roomSizer || !floorSizer) return;
+    const read = () => {
+      const roomWidth = Math.round(roomSizer.getBoundingClientRect().width * 100) / 100;
+      const floorWidth = Math.round(floorSizer.getBoundingClientRect().width * 100) / 100;
+      setRackRoom((prev) =>
+        prev.roomWidth === roomWidth && prev.floorWidth === floorWidth ? prev : { roomWidth, floorWidth },
+      );
+    };
+    const observer = new ResizeObserver(read);
+    observer.observe(roomSizer);
+    observer.observe(floorSizer);
+    return () => observer.disconnect();
+  }, [hasBoards]);
 
   if (boards.length === 0) return null;
 
@@ -397,63 +436,91 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
     // A phone-width override brings this section's bottom gap down to 32px (the scale's step
     // for a gap between major stacked blocks), replacing the desktop's 48px.
     <section ref={sectionRef} aria-labelledby={headingId} className="mb-12 max-shell:mb-8">
-      {/* The count and hint sit to the right of the heading on one muted line, and wrap under it on
-          a very narrow screen rather than squeezing it. */}
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
-        {/* The phone-width heading size below is one step smaller than the headline's own
-            phone-width size in setup-screen.tsx, keeping the two sizes' order — both already
-            exist in the app. */}
-        <h2
-          id={headingId}
-          className="text-xl max-shell:text-base leading-[1.2] font-display text-surf-ink uppercase tracking-architectural font-bold"
-        >
-          {RACK_COPY.heading}
-        </h2>
-        <p className="text-xs leading-[1.4] font-semibold text-surf-ink-muted">
-          <span className="coarse:hidden">{rackHeadingLine(boards.length, "hover")}</span>
-          <span className="hidden coarse:inline">{rackHeadingLine(boards.length, "swipe")}</span>
-        </p>
-      </div>
-      {/* On a short screen (D-06, height alone) the gap under the heading is 8, so the rack takes the
-          screen; the swipe rack's own 16-dot top room tucks up into whichever gap applies. */}
-      <div className="mt-6 max-shell:mt-4 [@media(max-height:500px)]:mt-2">
-        {mounted ? (
-          kind === "swipe" ? (
-            <SwipeRack
-              boards={boards}
-              turnedKey={turnedKey}
-              openKey={openKey}
-              frozen={frozen}
-              onTurn={setTurned}
-              onOpen={handleOpenKey}
-              caption={renderCaption}
-              focusRequest={focusRequest}
-              onMove={handleMove}
-              onMoveOneStep={handleMoveOneStep}
-              holdEnabled={holdToMoveEnabled(kind)}
-              onCarry={setCarrying}
-            />
+      {/* The two sizers (quick 261208-ktp), zero height and no margins so nothing below moves: the
+          room is the section's whole width; the floor carries the same three caps as the cards'
+          column, `data-setup-column` in setup-screen.tsx (64rem less its gutters, under every gutter
+          rule), so a short rack lines up with the cards. Tests w4, w5 and w7 in
+          e2e/board-rack.spec.ts pin the two in step. */}
+      <div ref={roomRef} aria-hidden="true" data-rack-room className="h-0" />
+      <div
+        ref={floorRef}
+        aria-hidden="true"
+        data-rack-floor
+        className="mx-auto h-0 max-w-[60rem] max-shell:max-w-[62rem] [@media(max-height:500px)]:max-w-[62rem]"
+      />
+      {/* The rack's block: centred, as wide as the hover rack draws. Before the rack has drawn (the
+          server and the first pass) and for the swipe rack, the cards' column — the room the rack
+          had before the page widened. */}
+      <div
+        data-rack-block
+        className={
+          mounted && kind === "hover" && blockWidth !== null
+            ? "mx-auto"
+            : "mx-auto max-w-[60rem] max-shell:max-w-[62rem] [@media(max-height:500px)]:max-w-[62rem]"
+        }
+        style={mounted && kind === "hover" && blockWidth !== null ? { width: blockWidth } : undefined}
+      >
+        {/* The count and hint sit to the right of the heading on one muted line, and wrap under it on
+            a very narrow screen rather than squeezing it. */}
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+          {/* The phone-width heading size below is one step smaller than the headline's own
+              phone-width size in setup-screen.tsx, keeping the two sizes' order — both already
+              exist in the app. */}
+          <h2
+            id={headingId}
+            className="text-xl max-shell:text-base leading-[1.2] font-display text-surf-ink uppercase tracking-architectural font-bold"
+          >
+            {RACK_COPY.heading}
+          </h2>
+          <p className="text-xs leading-[1.4] font-semibold text-surf-ink-muted">
+            <span className="coarse:hidden">{rackHeadingLine(boards.length, "hover")}</span>
+            <span className="hidden coarse:inline">{rackHeadingLine(boards.length, "swipe")}</span>
+          </p>
+        </div>
+        {/* On a short screen (D-06, height alone) the gap under the heading is 8, so the rack takes the
+            screen; the swipe rack's own 16-dot top room tucks up into whichever gap applies. */}
+        <div className="mt-6 max-shell:mt-4 [@media(max-height:500px)]:mt-2">
+          {mounted ? (
+            kind === "swipe" ? (
+              <SwipeRack
+                boards={boards}
+                turnedKey={turnedKey}
+                openKey={openKey}
+                frozen={frozen}
+                onTurn={setTurned}
+                onOpen={handleOpenKey}
+                caption={renderCaption}
+                focusRequest={focusRequest}
+                onMove={handleMove}
+                onMoveOneStep={handleMoveOneStep}
+                holdEnabled={holdToMoveEnabled(kind)}
+                onCarry={setCarrying}
+              />
+            ) : (
+              <HoverRack
+                boards={boards}
+                turnedKey={turnedKey}
+                openKey={openKey}
+                frozen={frozen}
+                onTurn={setTurned}
+                onOpen={handleOpenKey}
+                caption={renderCaption}
+                focusRequest={focusRequest}
+                onMove={handleMove}
+                onMoveOneStep={handleMoveOneStep}
+                roomWidth={rackRoom.roomWidth}
+                floorWidth={rackRoom.floorWidth}
+                onBlockWidth={setBlockWidth}
+              />
+            )
           ) : (
-            <HoverRack
-              boards={boards}
-              turnedKey={turnedKey}
-              openKey={openKey}
-              frozen={frozen}
-              onTurn={setTurned}
-              onOpen={handleOpenKey}
-              caption={renderCaption}
-              focusRequest={focusRequest}
-              onMove={handleMove}
-              onMoveOneStep={handleMoveOneStep}
-            />
-          )
-        ) : (
-          // The first-paint box, the rack's own height for each pointer, chosen in CSS because the
-          // server can't know the pointer (UI-SPEC E11): one hover row on a computer, the swipe rack's
-          // whole box on a touch screen — its 16-dot top room tucked into the gap, as the rack does —
-          // so a phone's "Shape a New Board" never jumps when the rack draws in.
-          <div aria-hidden="true" className="h-[520px] coarse:-mt-4 coarse:h-(--rack-swipe-h)" />
-        )}
+            // The first-paint box, the rack's own height for each pointer, chosen in CSS because the
+            // server can't know the pointer (UI-SPEC E11): one hover row on a computer, the swipe rack's
+            // whole box on a touch screen — its 16-dot top room tucked into the gap, as the rack does —
+            // so a phone's "Shape a New Board" never jumps when the rack draws in.
+            <div aria-hidden="true" className="h-[520px] coarse:-mt-4 coarse:h-(--rack-swipe-h)" />
+          )}
+        </div>
       </div>
       <RenameDialog
         open={renamingModel !== null}

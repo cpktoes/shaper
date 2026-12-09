@@ -69,6 +69,7 @@ import {
   boardExtra,
   fitSpineWords,
   hoverPointerZone,
+  hoverRackBlockWidth,
   hoverRackHeight,
   hoverRackLayout,
   hoverSlotAt,
@@ -107,7 +108,7 @@ const LABEL_SIZE = 10;
 const CAPTION_DROP = 16;
 /** The drop mark's centre, this far under the floor line (inside the drop strip). */
 const DROP_MARK_DROP = 7;
-/** The rack's first-paint height before it has measured its width: one row (24 + 380 + 116). */
+/** The rack's first-paint height before its room is known: one row (24 + 380 + 116). */
 const FIRST_PAINT_HEIGHT = 520;
 /** A click that arrives this soon after a carried board was let go is the end of that carry, never a
  * click that opens a board. */
@@ -137,6 +138,15 @@ interface HoverRackProps {
   onMove?: (key: string, toRackIndex: number) => MoveResult;
   /** Alt + ← / Alt + → on a focused board: move it one place left (`-1`) or right (`1`). */
   onMoveOneStep?: (key: string, direction: -1 | 1) => void;
+  /** The room the page gives the rack, in dots (quick 261208-ktp): the rack lays its rows out in it.
+   * Measured by the rack's owner from a sizer that spans the section, never from this rack's own box;
+   * 0 until it has been measured. */
+  roomWidth: number;
+  /** The narrowest the rack is ever drawn, in dots: the preset cards' column, so a short rack lines up
+   * with the cards beneath it. */
+  floorWidth: number;
+  /** Told the width the rack is drawn at, so its owner can centre a block exactly that wide. */
+  onBlockWidth: (width: number) => void;
 }
 
 /** The elements the frame loop writes to, one set per board. */
@@ -530,11 +540,13 @@ export function HoverRack({
   focusRequest = null,
   onMove = refuseMoves,
   onMoveOneStep = ignoreOneStep,
+  roomWidth,
+  floorWidth,
+  onBlockWidth,
 }: HoverRackProps) {
   const { system } = useUnits();
   const reduced = useReducedMotion();
   const rootRef = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
   const [fontFamily, setFontFamily] = useState("sans-serif");
   /** True while a board is carried: the caption band empties and the cursor reads "grabbing". Set
    * once at the lift and once at the drop — never per frame. */
@@ -553,32 +565,35 @@ export function HoverRack({
   const stopRefusalListener = useRef<(() => void) | null>(null);
   const instructionsId = useId();
 
-  // The rack's own width, measured (it lays itself out in whatever room the page gives it).
+  // The words' font, read once the room is known (the rack no longer measures its own box: its
+  // owner reads the room, quick 261208-ktp).
   useLayoutEffect(() => {
     const root = rootRef.current;
-    if (!root) return;
-    const observer = new ResizeObserver((entries) => {
-      const next = entries[0]?.contentRect.width ?? root.clientWidth;
-      setWidth(Math.round(next * 100) / 100);
-      setFontFamily(getComputedStyle(root).fontFamily || "sans-serif");
-    });
-    observer.observe(root);
-    return () => observer.disconnect();
-  }, []);
+    if (!root || roomWidth <= 0) return;
+    setFontFamily(getComputedStyle(root).fontFamily || "sans-serif");
+  }, [roomWidth]);
 
   const layout = useMemo(
     () =>
       hoverRackLayout({
         count: boards.length,
-        contentWidth: width,
+        contentWidth: roomWidth,
         longestMm: Math.max(0, ...boards.map((board) => board.art.length)),
         // How far each board reaches from its axis fully turned, in millimetres (a scale of 1):
         // the very figure the room is worked from, so the reserve holds it exactly.
         widestHalfMm: Math.max(0, ...boards.map((board) => halfExtent(board.art, HALF_TURN, 1))),
         wordColumnPx: WORD_COLUMN,
       }),
-    [boards, width],
+    [boards, roomWidth],
   );
+  // The width the rack is drawn at — worked out, never measured: as wide as its top row needs,
+  // between the cards' column and the room (quick 261208-ktp). The height lines, the floor lines and
+  // the caption's clamp all span this.
+  const width = roomWidth > 0 ? hoverRackBlockWidth(layout, floorWidth) : 0;
+  // Told to the owner before the browser paints, so the centred block takes this width at once.
+  useLayoutEffect(() => {
+    if (width > 0) onBlockWidth(width);
+  }, [width, onBlockWidth]);
   const positions = useMemo(() => boards.map((_, k) => hoverSlotPosition(layout, k)), [boards, layout]);
   const lines = useMemo(() => boards.map((board) => formatSummaryLine(board.summary, system)), [boards, system]);
   // Measured again once the web font has loaded (`fontsReady`), so a long name is fitted in the font

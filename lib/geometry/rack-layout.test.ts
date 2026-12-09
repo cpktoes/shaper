@@ -21,8 +21,10 @@ import {
   boardExtra,
   fitSpineWords,
   hoverPointerZone,
+  hoverRackBlockWidth,
   hoverRackHeight,
   hoverRackLayout,
+  hoverRackUsedWidth,
   hoverSlotAt,
   hoverSlotPosition,
   rackHeightLines,
@@ -124,29 +126,54 @@ describe("Edge: 30 or more boards (R2, R5, R6) — the hover rack's rows", () =>
     { count: 100, width: 568 },
   ];
 
-  it("fifteen boards stand in one row at 960 and in two rows of up to 8 at 756 and 568", () => {
+  it("fifteen boards stand in one row at 960; at 756 the top row takes 14 and the 15th starts the second row alone; at 568, 10 + 5", () => {
     const wide = layoutFor(15, 960);
     expect(wide.rows).toBe(1);
     expect(wide.rackHeight).toBe(HOVER_ONE_ROW_HEIGHT);
     const mid = layoutFor(15, 756);
     expect(mid.rows).toBe(2);
     expect(mid.rackHeight).toBe(HOVER_MULTI_ROW_HEIGHT);
-    expect(mid.perRow).toBe(8);
-    expect(layoutFor(15, 568).rows).toBe(2);
+    expect(mid.perRow).toBe(14);
+    const narrow = layoutFor(15, 568);
+    expect(narrow.rows).toBe(2);
+    expect(narrow.perRow).toBe(10);
   });
 
-  it("thirty boards at 960 stand in two balanced rows of 15", () => {
+  it("thirty boards at 960 fill a top row of 18 and stand the other 12 in the second", () => {
     const layout = layoutFor(30, 960);
     expect(layout.rows).toBe(2);
-    expect(layout.perRow).toBe(15);
+    expect(layout.perRow).toBe(18);
   });
 
-  it.each(cases)("balances $count boards at $width and fits every row inside the width", ({ count, width }) => {
+  it("the first board that does not fit starts the second row alone (the founder, 2026-12-08)", () => {
+    const layout = layoutFor(19, 960);
+    expect(layout.rows).toBe(2);
+    expect(layout.rackHeight).toBe(HOVER_MULTI_ROW_HEIGHT);
+    expect(layout.perRow).toBe(18);
+    expect(hoverSlotPosition(layout, 17)).toMatchObject({ row: 0, col: 17 });
+    expect(hoverSlotPosition(layout, 18)).toMatchObject({ row: 1, col: 0 });
+  });
+
+  it("a quiver that just misses one row at 380 but fits one row at 288 stands as one row at 288", () => {
+    const fits = layoutFor(23, 1216);
+    expect(fits.rows).toBe(1);
+    expect(fits.rackHeight).toBe(HOVER_ONE_ROW_HEIGHT);
+    const shorter = layoutFor(24, 1216);
+    expect(shorter.rows).toBe(1);
+    expect(shorter.rackHeight).toBe(HOVER_MULTI_ROW_HEIGHT);
+    expect(shorter.perRow).toBe(24);
+    const overflow = layoutFor(25, 1216);
+    expect(overflow.rows).toBe(2);
+    expect(overflow.rackHeight).toBe(HOVER_MULTI_ROW_HEIGHT);
+    expect(overflow.perRow).toBe(24);
+    expect(hoverSlotPosition(overflow, 24)).toMatchObject({ row: 1, col: 0 });
+  });
+
+  it.each(cases)("fills $count boards at $width row by row: every row full but the last, and every row inside the width", ({ count, width }) => {
     const layout = layoutFor(count, width);
-    expect(layout.perRow).toBe(Math.ceil(count / layout.rows));
     expect(layout.gutter + layout.reserve + layout.perRow * layout.slot).toBeLessThanOrEqual(width);
 
-    // Rows within one board of each other, and every board in exactly one slot.
+    // Every board in exactly one slot, and the boards counted row by row.
     const perRowCounts = Array.from({ length: layout.rows }, () => 0);
     const seen = new Set<string>();
     for (let k = 0; k < count; k++) {
@@ -155,11 +182,19 @@ describe("Edge: 30 or more boards (R2, R5, R6) — the hover rack's rows", () =>
       seen.add(`${pos.row}:${pos.col}`);
     }
     expect(seen.size).toBe(count);
-    expect(Math.max(...perRowCounts) - Math.min(...perRowCounts)).toBeLessThanOrEqual(1);
+    for (const held of perRowCounts.slice(0, -1)) expect(held).toBe(layout.perRow);
+    const last = perRowCounts[perRowCounts.length - 1];
+    expect(last).toBeGreaterThanOrEqual(1);
+    expect(last).toBeLessThanOrEqual(layout.perRow);
 
-    // One row at the 380 height whenever every board fits, else the 288 height.
-    if (layout.rows === 1) expect(layout.rackHeight).toBe(HOVER_ONE_ROW_HEIGHT);
-    else expect(layout.rackHeight).toBe(HOVER_MULTI_ROW_HEIGHT);
+    // With a second row, the top row is full: one more slot would not fit.
+    if (layout.rows >= 2) {
+      expect(layout.gutter + layout.reserve + (layout.perRow + 1) * layout.slot).toBeGreaterThan(width);
+    }
+
+    // Two or more rows stand at 288; a rack at 380 is one row.
+    if (layout.rows >= 2) expect(layout.rackHeight).toBe(HOVER_MULTI_ROW_HEIGHT);
+    if (layout.rackHeight === HOVER_ONE_ROW_HEIGHT) expect(layout.rows).toBe(1);
   });
 
   it.each(cases)("finds every one of $count boards at $width from its own slot", ({ count, width }) => {
@@ -177,13 +212,21 @@ describe("Edge: 30 or more boards (R2, R5, R6) — the hover rack's rows", () =>
   it("never gives fewer rows at a narrower width", () => {
     for (const count of [1, 5, 15, 30, 100]) {
       let previousRows = 0;
+      let dropped = false;
       for (let width = 1024; width >= 320; width -= 2) {
         const layout = layoutFor(count, width);
         expect(layout.rows).toBeGreaterThanOrEqual(previousRows);
         previousRows = layout.rows;
-        // The 288 height is only ever for two or more rows: a quiver that misses one row at 380
-        // by a board never draws as a single shrunken row at 288.
-        expect(layout.rackHeight).toBe(layout.rows === 1 ? HOVER_ONE_ROW_HEIGHT : HOVER_MULTI_ROW_HEIGHT);
+        // A rack at 380 is always one row, and once the height has dropped to 288 it never goes
+        // back to 380 at a narrower width (a quiver that just misses one row at 380 may stand as
+        // one row at 288 — the founder's fill-the-top-row rule, 2026-12-08).
+        if (layout.rackHeight === HOVER_ONE_ROW_HEIGHT) {
+          expect(layout.rows).toBe(1);
+          expect(dropped).toBe(false);
+        } else {
+          expect(layout.rackHeight).toBe(HOVER_MULTI_ROW_HEIGHT);
+          dropped = true;
+        }
         expect(layout.gutter + layout.reserve + layout.perRow * layout.slot).toBeLessThanOrEqual(width);
       }
     }
@@ -202,6 +245,31 @@ describe("Edge: 30 or more boards (R2, R5, R6) — the hover rack's rows", () =>
       expect(hoverRackHeight(layout)).toBe(layout.rows * layout.rowBlock);
     }
     expect(hoverRackHeight(layoutFor(15, 960))).toBe(520);
+  });
+
+  it("hoverRackUsedWidth is the top row's slots with the label gutter and the turn room", () => {
+    for (const { count, width } of cases) {
+      const layout = layoutFor(count, width);
+      expect(hoverRackUsedWidth(layout)).toBe(layout.gutter + layout.reserve + layout.perRow * layout.slot);
+    }
+    const full = hoverRackUsedWidth(layoutFor(30, 960));
+    expect(full).toBeLessThanOrEqual(960);
+    expect(full).toBeGreaterThan(960 - HOVER_SLOT);
+  });
+
+  it("hoverRackBlockWidth is never narrower than the floor and never wider than the room", () => {
+    // A few boards: the floor (the cards' column).
+    expect(hoverRackBlockWidth(layoutFor(3, 1536), 960)).toBe(960);
+    // Between the floor and the room: exactly what the top row needs.
+    const nineteen = layoutFor(19, 1536);
+    const used = hoverRackUsedWidth(nineteen);
+    expect(used).toBeGreaterThan(960);
+    expect(used).toBeLessThan(1536);
+    expect(hoverRackBlockWidth(nineteen, 960)).toBe(used);
+    // A floor wider than the room gives the room.
+    expect(hoverRackBlockWidth(layoutFor(3, 600), 960)).toBe(600);
+    // A room too small for even one board gives the room.
+    expect(hoverRackBlockWidth(layoutFor(1, 60), 960)).toBe(60);
   });
 });
 

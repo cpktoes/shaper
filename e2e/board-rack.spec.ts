@@ -1,12 +1,16 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { RACK_COPY, rackHeadingLine } from "../components/setup/rack-config";
-import { drawnSpan } from "../lib/geometry/rack-art";
+import { drawnSpan, halfExtent } from "../lib/geometry/rack-art";
 import {
   HOVER_MULTI_ROW_HEIGHT,
   HOVER_ONE_ROW_HEIGHT,
   HOVER_ROW_BAND,
   HOVER_ROW_TOP_ROOM,
   HOVER_SLOT,
+  HOVER_WORD_SIZE,
+  hoverRackBlockWidth,
+  hoverRackLayout,
+  spineWordColumn,
 } from "../lib/geometry/rack-layout";
 import { BANNER_DISMISSAL_KEY } from "../lib/models/banner-dismissal";
 import { IN_PROGRESS_KEY } from "../lib/models/rack-order";
@@ -268,22 +272,22 @@ test.describe("the Board Rack on a computer — rows, holding still, and touch-s
     await dismissBannerAndTip(page);
   });
 
-  test("7. thirty boards stand in two balanced rows of fifteen at one height, and resting on row 2 hands it the turn", async ({
+  test("7. thirty boards fill a top row of 24, the other 6 stand in a second row at one height, and resting on row 2 hands it the turn", async ({
     page,
   }) => {
     const rows = standInRackRows(30);
     await openRack(page, `${RACK_STAND_IN_ROUTE}?boards=30`, 30);
     const byTop = new Map<number, number>();
     for (const top of await boardTops(page)) byTop.set(top, (byTop.get(top) ?? 0) + 1);
-    expect([...byTop.values()]).toEqual([15, 15]);
+    expect([...byTop.values()]).toEqual([24, 6]);
 
     const rackBox = await page.locator('[data-rack-kind="hover"]').boundingBox();
     if (!rackBox) throw new Error("no box for the rack");
     expect(rackBox.height).toBeCloseTo(2 * (HOVER_ROW_TOP_ROOM + HOVER_MULTI_ROW_HEIGHT + HOVER_ROW_BAND), 0);
 
-    await restOn(page, rows[19].id);
+    await restOn(page, rows[26].id);
     await expect(boardArt(page, rows[0].id)).toHaveAttribute("data-turn", "0");
-    await expect(captionFor(page, rows[19].name)).toBeVisible();
+    await expect(captionFor(page, rows[26].name)).toBeVisible();
   });
 
   test("8. below the floor line the rack holds still, so the cursor can reach the caption", async ({ page }) => {
@@ -380,11 +384,12 @@ test.describe("the Board Rack on a computer — rows, holding still, and touch-s
 
     const rows = standInRackRows(30);
     await openRack(page, `${RACK_STAND_IN_ROUTE}?boards=30`, 30);
-    await restOn(page, rows[19].id);
+    // At 1440 the top row holds 27, so board 29 stands second in row 2.
+    await restOn(page, rows[28].id);
     await waitForTurnsToFinish(page);
     const secondRow = await wordsAcrossBoards(page);
-    expect(secondRow.turns[rows[19].id]).toBe(90);
-    expect.soft(secondRow.crossings, "thirty boards, resting on board 20 in row 2").toEqual([]);
+    expect(secondRow.turns[rows[28].id]).toBe(90);
+    expect.soft(secondRow.crossings, "thirty boards, resting on board 29 in row 2").toEqual([]);
   });
 });
 
@@ -565,13 +570,14 @@ test.describe("the Board Rack on a computer — moving boards (15-11, sketch 010
     await expect(boardArt(page, third.id)).toHaveAttribute("data-carrying", "true");
     await page.mouse.up();
 
-    // Row 2 starts at place 15, so the same column one row down is place 17.
+    // Row 2 starts at place 24 (the top row holds 24 at 1280), so the same column one row down is
+    // place 26.
     await expect(statusRegion(page)).toHaveText(RACK_COPY.moved(third.name));
-    await expect.poll(() => rackKeys(page)).toEqual(movedOrder(before, third.id, 17));
+    await expect.poll(() => rackKeys(page)).toEqual(movedOrder(before, third.id, 26));
     // Once it has landed (a 120 ms descent) it stands in row 2, level with that row's last board.
     await expect.poll(async () => {
       const tops = await boardTops(page);
-      return tops[17] > tops[0] && tops[17] === tops[29];
+      return tops[26] > tops[0] && tops[26] === tops[29];
     }).toBe(true);
     await expect(boardArt(page, third.id)).toHaveAttribute("data-turn", "90");
     await expect(captionFor(page, third.name)).toBeVisible();
@@ -742,16 +748,17 @@ test.describe("the Board Rack on a computer — moving boards (15-11, sketch 010
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
     await expect(boardButton(page, rows[2].id)).toBeFocused();
+    // The top row holds 24 at 1280, so the board below place 2 is place 26.
     await page.keyboard.press("ArrowDown");
-    await expect(boardButton(page, rows[17].id)).toBeFocused();
-    await expect(boardArt(page, rows[17].id)).toHaveAttribute("data-turn", "90");
+    await expect(boardButton(page, rows[26].id)).toBeFocused();
+    await expect(boardArt(page, rows[26].id)).toHaveAttribute("data-turn", "90");
     await page.keyboard.press("ArrowUp");
     await expect(boardButton(page, rows[2].id)).toBeFocused();
     // The end of row 1 continues at the start of row 2.
     await page.keyboard.press("End");
     await page.keyboard.press("Home");
-    for (let step = 0; step < 15; step++) await page.keyboard.press("ArrowRight");
-    await expect(boardButton(page, rows[15].id)).toBeFocused();
+    for (let step = 0; step < 24; step++) await page.keyboard.press("ArrowRight");
+    await expect(boardButton(page, rows[24].id)).toBeFocused();
   });
 
   test("m19. with a ⋯ menu open, the rack holds still: the cursor over another board turns nothing", async ({ page }) => {
@@ -989,13 +996,16 @@ test.describe("the Board Rack on a computer — reduced motion", () => {
 });
 
 /**
- * The Board Rack on a wide window (quick 261208-ktp, the founder, 2026-12-08): on a big monitor the rack
- * alone takes the screen's width, up to 1,600 dots centred, so every board stands in one row at the
- * taller height; the heading, the four preset cards, Open a board file and the footer keep their
- * 960-dot centre column. On a window no wider than the old 1,024-dot column nothing moves.
+ * The Board Rack on a wide window (quick 261208-ktp, the founder, 2026-12-08): "Can we center the rack
+ * on the screen and just grow it until it overflows to the next row"; "Fully fill top row before adding
+ * a single then second board in second row"; "screen sizes dictate how many fit on a row. Phones may act
+ * differently, a single row that scrolls thru the available screen space." On a computer the rack is
+ * one centred block as wide as its top row needs — never narrower than the cards' column, never wider
+ * than the room the page gives it (up to 1,536 dots) — and its rows fill one at a time. The heading,
+ * the four preset cards, Open a board file and the footer keep their 960-dot centre column.
  */
 
-/** The widest the home page's content box (and so the rack, less its gutters) ever grows. */
+/** The widest the home page's content box (and so the rack's room, less its gutters) ever grows. */
 const WIDE_RACK_CAP = 1600;
 /** The home page's side gutter on a computer, each side. */
 const DESKTOP_GUTTER = 32;
@@ -1028,6 +1038,58 @@ async function boxOf(locator: Locator, what: string) {
 }
 
 const homeHeading = (page: Page) => page.getByRole("heading", { level: 1, name: "Shape a New Board" });
+const rackHeading = (page: Page) => page.getByRole("heading", { level: 2, name: RACK_COPY.heading });
+const rackBlock = (page: Page) => page.locator("[data-rack-block]");
+const hoverRoot = (page: Page) => page.locator('[data-rack-kind="hover"]');
+
+/** The rack's room and its floor (the cards' column), read from the two sizers in its section. */
+async function rackRoom(page: Page) {
+  const room = await boxOf(page.locator("[data-rack-room]"), "the room sizer");
+  const floor = await boxOf(page.locator("[data-rack-floor]"), "the floor sizer");
+  return { roomWidth: room.width, floorWidth: floor.width };
+}
+
+/**
+ * How wide the practice rack of `count` boards should draw in this room over this floor, worked out
+ * in node from the very inputs the hover rack passes the layout: the stand-in boards' own art, how far
+ * the widest reaches turned, and the 12-dot words' column.
+ */
+function expectedBlockWidth(count: number, roomWidth: number, floorWidth: number) {
+  const arts = rackModelsFromRows(standInRackRows(count)).map((model) => rackBoardFigures(model.snapshot).art);
+  const layout = hoverRackLayout({
+    count,
+    contentWidth: roomWidth,
+    longestMm: Math.max(0, ...arts.map((art) => art.length)),
+    widestHalfMm: Math.max(0, ...arts.map((art) => halfExtent(art, Math.PI / 2, 1))),
+    wordColumnPx: spineWordColumn(HOVER_WORD_SIZE),
+  });
+  return hoverRackBlockWidth(layout, floorWidth);
+}
+
+/** The rack's block sits in the middle of the page: its left and right margins within 2 dots. */
+async function expectCentred(page: Page, box: { x: number; width: number }) {
+  const scroller = await scrollerWidth(page);
+  const left = box.x;
+  const right = scroller - (box.x + box.width);
+  expect(Math.abs(left - right), `left margin ${left}, right margin ${right}`).toBeLessThanOrEqual(2);
+}
+
+/**
+ * The rack's block is as wide as the boards need, the hover rack fills it, it is centred, and the
+ * rack's own heading starts at its left edge.
+ */
+async function expectBlockFor(page: Page, count: number) {
+  const { roomWidth, floorWidth } = await rackRoom(page);
+  const expected = expectedBlockWidth(count, roomWidth, floorWidth);
+  const block = await boxOf(rackBlock(page), "the rack's block");
+  const root = await boxOf(hoverRoot(page), "the rack");
+  expect(block.width).toBeCloseTo(expected, 0);
+  expect(root.width).toBeCloseTo(expected, 0);
+  await expectCentred(page, block);
+  const heading = await boxOf(rackHeading(page), "the rack's heading");
+  expect(Math.abs(heading.x - block.x)).toBeLessThanOrEqual(1);
+  return block;
+}
 
 /**
  * A picture of the home page, only when LOOK_SHOTS names a folder. `lengthen` makes the window tall
@@ -1067,7 +1129,7 @@ test.describe("the Board Rack on a wide window (261208-ktp)", () => {
     { id: "w1", width: 1600, height: 900 },
     { id: "w2", width: 1920, height: 1080 },
   ]) {
-    test(`${id}. on a ${width}-dot monitor all 19 boards stand in one row, and the cards keep their centre column`, async ({
+    test(`${id}. on a ${width}-dot monitor all 19 boards stand in one row, centred, as wide as they need, over the cards' column`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height });
@@ -1075,11 +1137,12 @@ test.describe("the Board Rack on a wide window (261208-ktp)", () => {
       await homePicture(page, `home-19-boards-${width}x${height}`, true);
 
       const scroller = await scrollerWidth(page);
-      const rack = await boxOf(page.locator('[data-rack-kind="hover"]'), "the rack");
       expect(await rowCounts(page)).toEqual([19]);
-      expect(rack.height).toBeCloseTo(ONE_ROW_BLOCK, 0);
-      expect(rack.width).toBeCloseTo(Math.min(WIDE_RACK_CAP, scroller) - 2 * DESKTOP_GUTTER, 0);
-      expect(Math.abs(rack.x + rack.width / 2 - scroller / 2)).toBeLessThanOrEqual(1);
+      expect((await boxOf(hoverRoot(page), "the rack")).height).toBeCloseTo(ONE_ROW_BLOCK, 0);
+      const { roomWidth, floorWidth } = await rackRoom(page);
+      expect(roomWidth).toBeCloseTo(Math.min(WIDE_RACK_CAP, scroller) - 2 * DESKTOP_GUTTER, 0);
+      expect(floorWidth).toBeCloseTo(Math.min(CARD_COLUMN, roomWidth), 0);
+      await expectBlockFor(page, 19);
 
       const heading = await boxOf(homeHeading(page), "the heading");
       const column = Math.min(CARD_COLUMN, scroller - 2 * DESKTOP_GUTTER);
@@ -1099,22 +1162,20 @@ test.describe("the Board Rack on a wide window (261208-ktp)", () => {
     });
   }
 
-  test("w3. on a smaller 1280-dot computer window the 19 boards now also stand in one row, while the cards stay 960 wide", async ({
+  test("w3. on a smaller 1280-dot computer window the 19 boards stand in one centred row too, while the cards stay 960 wide", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await openRack(page, `${RACK_STAND_IN_ROUTE}?boards=19`, 19);
     await homePicture(page, "home-19-boards-1280x800", true);
 
-    const scroller = await scrollerWidth(page);
-    const rack = await boxOf(page.locator('[data-rack-kind="hover"]'), "the rack");
     expect(await rowCounts(page)).toEqual([19]);
-    expect(rack.height).toBeCloseTo(ONE_ROW_BLOCK, 0);
-    expect(rack.width).toBeCloseTo(Math.min(WIDE_RACK_CAP, scroller) - 2 * DESKTOP_GUTTER, 0);
+    expect((await boxOf(hoverRoot(page), "the rack")).height).toBeCloseTo(ONE_ROW_BLOCK, 0);
+    await expectBlockFor(page, 19);
     expect((await boxOf(homeHeading(page), "the heading")).width).toBeCloseTo(CARD_COLUMN, 0);
   });
 
-  test("w4. on a 1000-dot window, narrower than the old column, nothing moves: 10 + 9 boards and the rack as wide as the cards", async ({
+  test("w4. on a 1000-dot window the top row fills before the 19th board starts a second row, and the rack is the cards' column", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1000, height: 800 });
@@ -1122,21 +1183,59 @@ test.describe("the Board Rack on a wide window (261208-ktp)", () => {
     await homePicture(page, "home-19-boards-1000x800", true);
 
     const scroller = await scrollerWidth(page);
-    const rack = await boxOf(page.locator('[data-rack-kind="hover"]'), "the rack");
+    const block = await boxOf(rackBlock(page), "the rack's block");
+    const root = await boxOf(hoverRoot(page), "the rack");
     const heading = await boxOf(homeHeading(page), "the heading");
-    expect(await rowCounts(page)).toEqual([10, 9]);
-    expect(rack.height).toBeCloseTo(2 * MULTI_ROW_BLOCK, 0);
-    expect(rack.width).toBeCloseTo(scroller - 2 * DESKTOP_GUTTER, 0);
-    expect(heading.width).toBeCloseTo(rack.width, 0);
+    expect(await rowCounts(page)).toEqual([18, 1]);
+    expect(root.height).toBeCloseTo(2 * MULTI_ROW_BLOCK, 0);
+    expect(heading.width).toBeCloseTo(scroller - 2 * DESKTOP_GUTTER, 0);
+    expect(block.width).toBeCloseTo(heading.width, 0);
+    expect(root.width).toBeCloseTo(heading.width, 0);
   });
 
-  test("w5. on a short wide window the heading and cards keep the short screen's 992-dot column", async ({ page }) => {
+  test("w5. on a short wide window the heading and cards keep the short screen's 992-dot column, and the rack is at least that wide", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1200, height: 450 });
     await openRack(page, `${RACK_STAND_IN_ROUTE}?boards=19`, 19);
     await homePicture(page, "home-19-boards-1200x450", false);
 
     // The old column less the short screen's two 16-dot gutters.
-    expect((await boxOf(homeHeading(page), "the heading")).width).toBeCloseTo(OLD_COLUMN - 2 * 16, 0);
+    const heading = await boxOf(homeHeading(page), "the heading");
+    expect(heading.width).toBeCloseTo(OLD_COLUMN - 2 * 16, 0);
+    expect((await boxOf(rackBlock(page), "the rack's block")).width).toBeCloseTo(heading.width, 0);
+  });
+
+  for (const { count, rows, rackHeight } of [
+    { count: 30, rows: [30], rackHeight: ONE_ROW_BLOCK },
+    { count: 31, rows: [30, 1], rackHeight: 2 * MULTI_ROW_BLOCK },
+  ]) {
+    test(`w6. on a 1920-dot monitor ${count} boards stand ${rows.join(" + ")}: the top row full before the next board goes below, centred`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      await openRack(page, `${RACK_STAND_IN_ROUTE}?boards=${count}`, count);
+      await homePicture(page, `home-${count}-boards-1920x1080`, true);
+
+      expect(await rowCounts(page)).toEqual(rows);
+      expect((await boxOf(hoverRoot(page), "the rack")).height).toBeCloseTo(rackHeight, 0);
+      await expectBlockFor(page, count);
+    });
+  }
+
+  test("w7. on a 1920-dot monitor a short rack of 15 is exactly the cards' column, lined up with the heading below", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await openRack(page, RACK_STAND_IN_ROUTE, 15);
+    await homePicture(page, "home-15-boards-1920x1080", true);
+
+    const block = await boxOf(rackBlock(page), "the rack's block");
+    const heading = await boxOf(homeHeading(page), "the heading");
+    expect(block.width).toBeCloseTo(CARD_COLUMN, 0);
+    expect(block.width).toBeCloseTo(heading.width, 0);
+    expect(Math.abs(block.x - heading.x)).toBeLessThanOrEqual(1);
+    await expectBlockFor(page, 15);
   });
 });
 
