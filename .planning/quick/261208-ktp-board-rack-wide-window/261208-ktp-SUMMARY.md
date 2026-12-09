@@ -206,10 +206,20 @@ the other seven are byte-identical to Task 4's.
 Absolute folder:
 `/Users/kontoes/Code/shaper/.claude/worktrees/agent-a546ec674433de04f/.planning/quick/261208-ktp-board-rack-wide-window/pictures/revised/`
 
-## Founder's look: Pending
+## Founder's look: Approved (2026-12-08)
 
-The checkpoint for Task 5 is open again with the fourth ruling built in: he looks at the revised pictures and says
-"approved" or describes a change. The first build's look (Task 3) was not approved, and the four rulings above
+The founder looked at the revised pictures — 19 boards centred in one tall row at 1920, 30 in one row, 31 with the top
+row full and one board below at the same height, 19 on a 1000-dot window as 17 + 2, 15 boards sitting on the cards'
+column, the iPhone unchanged — and answered **"Approved"**. He was told that a full-height board needs a little more
+room to turn, so a 1000-dot window holds 17 + 2 rather than 18 + 1 and a 1280 laptop with 30 boards shows 23 + 7
+with the second row below the fold; he approved with that. He did not ask for a push.
+
+His four rulings at this task, in order: "Can we center the rack on the screen and just grow it until it overflows
+to the next row"; "No, not balanced rows. Fully fill top row before adding a single then second board in second row";
+"Yes, screen sizes dictate how many fit on a row. Phones may act differently, a single row that scrolls thru the
+available screen space"; "lets not shrink them when there's more than 1 row". Earlier, asked whether the heading
+moves inward with only three boards: no — the block never shrinks below the cards' column, so a small quiver keeps
+today's look; he did not ask to change that. The first build's look (Task 3) was not approved, and the rulings
 replaced it.
 
 ## The first build (Tasks 1-3, the record)
