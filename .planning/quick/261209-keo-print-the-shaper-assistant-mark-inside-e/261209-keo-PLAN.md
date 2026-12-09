@@ -42,19 +42,19 @@ estimate:
   confidence: low
   # estimate-calibration: factor 1, 0 samples. Task 1 (about 95k): the QR module and its reader test, the pure
   # composition and placement module with a 248-board sweep, the jsPDF drawing helper, the tiled builder and its tests.
-  # Task 2 (about 85k): four more sheets on the same helpers, the rail page's description, two dialogs, two browser
-  # specs and the gate. Task 3 (about 40k): rendering about twenty pictures, the Vision QR read-back, the SUMMARY.
+  # Task 2 (about 85k): four more sheets on the same helpers (the Overview by a fixed corner box and an 18,656-case sweep), the rail page's description, two dialogs, two browser
+  # specs and the gate. Task 3 (about 40k): rendering about thirty pictures, the Vision QR read-back, the SUMMARY.
 
 must_haves:
   truths:
-    - "KEO-R1: a free shaper's Full Sized Template (Letter and A4), Paper Saver, One Long Sheet and Overview Sheet each print, inside the board's outline, one block: the QR code that opens https://www.shaperassistant.com, the shaperassistant.com wordmark beside it, and under the wordmark the line 'Designed and printed with www.ShaperAssistant.com'"
+    - "KEO-R1: a free shaper's Full Sized Template (Letter and A4), Paper Saver and One Long Sheet each print, inside the board's outline, one block: the QR code that opens https://www.shaperassistant.com, the shaperassistant.com wordmark beside it, and under the wordmark the line 'Designed and printed with www.ShaperAssistant.com'; the Overview Sheet and the full-sized rail page print the same three things on the page, outside the drawing"
     - "KEO-R1: on the three full-size sheets the wordmark's tall letters (the h, ascender to baseline) measure exactly 1/2 inch (12.7 mm) and the wordmark 142.26 mm (5.60 in) long; the QR's squares are 1 mm, the code 25 mm across inside a 4 mm blank quiet zone"
-    - "KEO-R1: the QR matrix lives in the app's own code (lib/site/shaper-qr.ts), nothing under marketing/ is imported, and a unit test decodes it back to SITE_URL with an independent reader; the Mac's Vision reader reads the URL off every rendered full-size and rail page"
-    - "KEO-R2: a premium shaper with a stored logo (useBrand().activeBrand) gets their logo in the wordmark's place, fitted into the wordmark's own 142.26 x 16.48 mm box at the wordmark's height; the line and the QR code still print; a logo the PDF cannot read is left off and the line and QR still print"
+    - "KEO-R1: the QR matrix lives in the app's own code (lib/site/shaper-qr.ts), nothing under marketing/ is imported, and a unit test decodes it back to SITE_URL with an independent reader; the Mac's Vision reader reads the URL off every rendered page that carries the block, the Overview's corner and the 5-inch rail included"
+    - "KEO-R2 (answer A4, 2026-12-09): a premium shaper with a stored logo (useBrand().activeBrand) gets their logo in the wordmark's place, as large as fits a box 1 inch (25.4 mm) tall and 142.26 mm (the wordmark's 5.6 in) long, left-aligned, its top on the QR's top row of squares, its shape kept (a square logo prints 1 x 1 in, a 4:1 logo 4 x 1 in); under a logo taller than 19.83 mm the line drops to stand 2 mm below it, so the block is 35.63 mm tall instead of 33; the line and the QR code still print; a logo the PDF cannot read is left off and the line and QR still print"
     - "KEO-R3: on the Full Sized Template and the Paper Saver the block lies wholly inside one page's own box, 4 mm off every box line and outside every overlap strip, so it never crosses a page seam or prints twice"
     - "KEO-R3: on the One Long Sheet the block sits under the D-25 measurement block (square, caption, shop lines) and clear of it and of the name block"
-    - "KEO-R3: on the Overview Sheet the block sits inside one half of the small outline, turned a quarter turn to read tail to nose, scaled down as one piece as large as fits"
-    - "KEO-R3: on the full-sized rail page the block prints at full size on the same page, under the rail drawing and its key and clear of both; on a rail too thick to leave room (thicker than about 4 inches) it is drawn smaller as one piece to fit (provisional, the founder's question 2)"
+    - "KEO-R3 (answer A3, the founder's principle): sheets that get cut out carry the mark inside the outline, because a cut-out template is kept and seen by others; the Overview Sheet is never cut out, so its block sits in the page's bottom-right corner inside the 10 mm margins, in the fixed 46.8 x 15.8 mm corner box that clears the drawn outline, every dashed station line and its labels, the spec list and the length label by 2 mm on every board (Letter and A4, with and without a name, Imperial and Metric) — the wordmark over the QR and the line, scaled as one piece to fit that box (free 0.32 of full size; a premium logo 1 inch tall 0.27), its QR squares never under 0.25 mm"
+    - "KEO-R3 (answers A1 and A2): on the full-sized rail page the block prints at full size, centred at the foot of the same page under the rail drawing and its key and clear of both; on a rail too thick to leave room (from about 3.95 in free, about 3.85 in with a 1-inch premium logo) the block and the air above it shrink together as one piece, so the QR squares stay at least 0.27 mm up to the slider's 5-inch limit"
     - "KEO-R4: the block keeps 4 mm (2 mm on the Overview) of daylight from the stringer, the curve, every station and wing mark line and its label, the tail closure, the name block, the how-to box, the scale square, the Paper Saver's numeral and label rows; every existing piece of furniture prints exactly where it printed before"
     - "KEO-R4: every placement and composition figure is computed in lib/geometry/print-mark.ts (pure, tested); the block's paper and type sizes live in lib/geometry/template.ts and order-form-layout.ts, built with inchesToMm; lib/units-isolation.test.ts stays green"
     - "KEO-R5: the founder has looked at free and premium pictures of every sheet, rendered from the real PDFs, and said approved, before the orchestrator merges into premium-branding"
@@ -63,10 +63,13 @@ must_haves:
       provides: "SHAPER_QR_ROWS (25 rows, 334 dark squares), SHAPER_QR_SIZE, SHAPER_QR_QUIET_MODULES, shaperQrDarkRuns()"
       contains: "SHAPER_QR_ROWS"
     - path: "lib/geometry/print-mark.ts"
-      provides: "markBlockLayout, logoInSlot, markBlockPlacement, tiledMarkWindows, stripMarkWindows, stripMarkKeepOutBands, longSheetMarkWindows, tailClosureKeepOutBand, overviewMarkBlockFit, footMarkRect"
-      contains: "markBlockPlacement"
+      provides: "markBlockLayout (row and stacked arrangements), logoInBox, markBlockPlacement, tiledMarkWindows, stripMarkWindows, stripMarkKeepOutBands, longSheetMarkWindows, tailClosureKeepOutBand, overviewMarkCorner, footMarkRect"
+      contains: "overviewMarkCorner"
+    - path: "components/print-sheets/drawings/wordmark.ts"
+      provides: "markLogoSlotMm (the wordmark at 1/2-inch letters) and markBlockFor(brandLogo, arrangement), the one place a sheet gets its block"
+      contains: "markBlockFor"
     - path: "components/template/draw-mark-block.ts"
-      provides: "drawMarkBlock: the block drawn with jsPDF, upright or a quarter turn, at any scale, wordmark or logo"
+      provides: "drawMarkBlock: the block drawn with jsPDF at any scale, wordmark or logo"
       contains: "drawMarkBlock"
     - path: "components/print-sheets/drawings/mark-block.ts"
       provides: "markBlockItems: the same block as page-description items for the full-sized rail page"
@@ -83,7 +86,7 @@ must_haves:
     - from: "every builder"
       to: "lib/geometry/print-mark.ts"
       via: "the block placed after the sheet's own furniture, from that furniture's rects and the marks' keep-out bands"
-      pattern: "markBlockPlacement|overviewMarkBlockFit|footMarkRect"
+      pattern: "markBlockPlacement|overviewMarkCorner|footMarkRect"
     - from: "components/template/draw-mark-block.ts and components/print-sheets/drawings/mark-block.ts"
       to: "lib/site/shaper-qr.ts"
       via: "shaperQrDarkRuns(), drawn as one path filled once"
@@ -98,10 +101,26 @@ Print the Shaper Assistant mark inside every printed template and beside the ful
   wordmark with its tall letters exactly 1/2" high, the line "Designed and printed with www.ShaperAssistant.com", and the
   marketing card's small QR code, carried into the app's own code and proven to decode to the site.
 - **KEO-R2** — premium with a Phase 19 brand (the `SheetBrand` the order form already receives): their logo takes the
-  wordmark's place at a matching height; our line and the QR still print.
+  wordmark's place, up to 1" tall (answer A4 below); our line and the QR still print.
 - **KEO-R3** — the five sheets: Full Sized Template tiled on Letter or A4 (never across a page seam), Paper Saver, One
-  Long Sheet (clear of D-25's square, caption, shop lines and the name block), Overview Sheet (inside the small outline,
-  scaled down; smaller than 1/2" accepted), and the full-sized rail page ("Beside the rail": same page, clear of it).
+  Long Sheet (clear of D-25's square, caption, shop lines and the name block), Overview Sheet (its bottom-right corner,
+  answer A3 below), and the full-sized rail page (under the rail, answers A1 and A2 below).
+
+The founder answered the first plan's four questions on 2026-12-09 (relayed by the orchestrator; locked):
+
+- **A1 — rail page: "Under the rail (Recommended)".** Full size, centred at the foot of the same page, under the drawing
+  and its key.
+- **A2 — thick rails: "Shrink to fit (Recommended)".** Past about 4" thick the block prints smaller, on those pages only.
+- **A3 — Overview Sheet: "The logo, note, and QR can sit outside of this Overview sheet template. How about bottom right
+  corner on that sheet? the reason for inside the template on the others is because they get cut out and people may
+  keep those and others may see them."** The principle, recorded in the code and the SUMMARY: **sheets that get cut out
+  carry the mark inside the outline; the Overview is never cut out, so its mark sits in the page's corner.** Full size
+  does not fit that corner on any ordinary board (measurements), so — as the orchestrator relayed — the block prints at
+  the largest size that fits every board, with its QR squares kept above the smallest size the Mac's Vision reader read.
+  No quarter turn, no search inside the outline.
+- **A4 — premium logo: "Bigger, 1" tall".** The logo may stand up to `inchesToMm(1)` tall, in a box no longer than the
+  free wordmark's 5.6", left-aligned, its shape kept. A taller logo makes a taller block, so "free and premium land in
+  the same spot" now holds only where the block's height is the same (measurements say where it differs).
 - **KEO-R4** — inside the outline and clear of the stringer, station marks, labels and every other printed mark;
   placement maths pure and tested in `lib/geometry/` (CLAUDE.md Rule 1); no raw inch factor, units-isolation green
   (Rule 2); paper and type sizes in the existing layout files, built with `inchesToMm`.
@@ -110,7 +129,7 @@ Print the Shaper Assistant mark inside every printed template and beside the ful
 
 Purpose: every template a shaper prints carries the app with it — on the foam, after the waste paper is cut away.
 Output: the QR matrix module, one pure composition-and-placement module, one jsPDF drawing helper and one
-page-description helper, the five sheets wired for free and premium, tests, about twenty pictures and the saved PDFs.
+page-description helper, the five sheets wired for free and premium, tests, about thirty pictures and the saved PDFs.
 
 Related earlier decisions honoured: Phase 20 D-25 (the long sheet's measurement block inside the outline under the name
 block — the mark goes under it, never moves it); Phase 19 D-09..D-13 and D-23 (a brand prints only for a premium shaper
@@ -189,7 +208,8 @@ Existing code the tasks build on (read, do not re-derive):
 
 <measurements>
 Measured at plan time with `npx tsx` scratch scripts (in `/private/tmp/claude-501/s/247806814685/scratchpad/keo/`,
-m1–m8, qr.mjs, qrpdf.mjs) on the real builders' own furniture, marks and outlines, with a prototype of the placement
+m1–m9g, qr.mjs, qrpdf.mjs; the 2026-12-09 revision re-ran m2, m3 and m6 with the premium block and added m9g for the
+Overview's corner) on the real builders' own furniture, marks and outlines, with a prototype of the placement
 rule in Task 1. Re-measure; these are the numbers the tests and pictures should agree with.
 
 **The wordmark at 1/2" letters.** The h's top is at y = 2.44 units, the baseline at 147.95, so its tall letters stand
@@ -211,13 +231,26 @@ over a blank on the stands, and leaves margin for what paper on foam goes throug
 curl in the sheet). Error correction L repairs only about 7%, so the square size is the safety margin. A whole millimetre
 also lands every edge on exact PDF coordinates, so the squares print crisp.
 
-**The block (one composition everywhere): the QR at the left, the wordmark (or logo) to its right, the line under the
-wordmark.** In block millimetres from its top-left: the QR's quiet-zone box 0..33 x 0..33, its dark squares 4..29; the
-logo slot x 33 → 175.26, y 4 → 20.48 (the wordmark fills it; its top lines up with the QR's top row of squares); the line's
-baseline at y 29 (the QR's bottom row), x 33. Block: **175.26 x 33.00 mm (6.90" x 1.30")**. Inside the outline it needs a
-half-width of 4 + 175.26 + 4 = **183.26 mm (7.21")** — the board at least 14.43" wide — over its 33 mm. A stacked
-version (wordmark over QR + line, 146.26 x 49.48) also fits every full-size sheet, but on the 12'0" Overview's narrow
-outline it reaches only 0.27 of full size where this one reaches 0.37, so one composition everywhere is this one.
+**The row block (the three full-size sheets and the rail page): the QR at the left, the wordmark (or logo) to its
+right, the line under it.** In block millimetres from its top-left: the QR's quiet-zone box 0..33 x 0..33, its dark
+squares 4..29; the wordmark at x 33 → 175.26, y 4 → 20.48 (its top on the QR's top row of squares); the line's baseline
+at x 33, y = max(29 — the QR's bottom row, the logo's bottom + 2 mm gap + 3.175 mm — three quarters of the 12 pt em);
+block height = max(33, baseline + 1.058 mm — a quarter em, the descenders). Free: **175.26 x 33.00 mm (6.90" x 1.30")**.
+Inside the outline it needs a half-width of 4 + 175.26 + 4 = **183.26 mm (7.21")** — the board at least 14.43" wide —
+over its height.
+
+**A premium logo (answer A4)** fits a box 142.26 mm long and 25.4 mm (1") tall, left-aligned, top at y 4, shape kept.
+The four fixtures: `logo-square.png` (600 x 600) 25.4 x 25.4; `logo-tall.png` (300 x 600) 12.7 x 25.4; `logo-wide.png`
+(1024 x 256) 101.6 x 25.4; `logo-very-wide.png` (1024 x 119) 142.26 x 16.53. A logo up to 19.83 mm tall leaves the line
+on the QR's bottom row and the block exactly the free 175.26 x 33; a logo a full inch tall puts the line's baseline at
+34.575 and makes the block **175.26 x 35.63 mm** — the tallest block any sheet places. Most real logos are less than
+5.6 times as long as they are tall, so most print the full inch tall and take the taller block.
+
+**The stacked block (the Overview's corner only): the wordmark (or logo) on top, the QR under its left end, the line
+beside the QR.** Logo at x 4 → 146.26 (its left on the QR's left column of squares), y 0 → logo height; the QR's box at
+(0, logo height); the line's baseline at (33, logo height + 29). Free **146.26 x 49.48 mm**; a 1"-tall premium logo
+**146.26 x 58.40 mm**. The corner the Overview leaves is narrow and short (below), and this arrangement fills it at
+0.32 of full size where the row block reaches only 0.27 (free), so the Overview uses it; everywhere else the row block.
 
 **Where it lands** — the first spot from the nose, under the sheet's own furniture, inside the outline with 4 mm all
 round, clear of every mark band (prototype of Task 1's rule):
@@ -232,27 +265,46 @@ round, clear of every mark band (prototype of Task 1's rule):
 
 Sweep: every preset outline at every 6" from 4'0" to 12'0", widths 16", 20.5", 25" (and 31" from 7'0") — 248 boards —
 on Letter and A4: the block found a spot inside the outline on the Full Sized Template, the Paper Saver and the One Long
-Sheet every time (0 misses; 5.8 s for the whole sweep).
+Sheet every time (0 misses; 5.8 s for the whole sweep). Re-run with the tallest premium block (175.26 x 35.63): 0 misses
+again. On the named boards the premium block lands exactly where the free one does on every sheet but one — the Fish
+5'6" Full Sized Template on Letter, where the taller block moves from 257 to 309 mm from the nose (still page 3 of 14).
+That is the only measured place the "same spot free or premium" rule gives way (answer A4).
 
-**Overview Sheet.** Its outline is drawn small (the 6'2" is 57.9 x 228.4 mm, a half of 28.9 mm), so the block is turned a
-quarter turn to run along the board and scaled down as one piece. Largest scale that fits one half, 2 mm clear of the
-stringer, the curve and the dashed stations (Letter):
+**Overview Sheet — the bottom-right corner (answer A3).** The drawing fills the page's height (the 6'2" on Letter is
+57.9 x 228.4 mm, its tail on the bottom margin), so the corner is the strip between the tail's rail, the lowest dashed
+station's labels and the 10 mm margins. Measured over **18,656 cases** — each preset outline at every 2" from 4'0" to
+12'0", widths every 1" from 16" to 25" plus 27", 29" and 31" from 7'0", on Letter and A4, with and without a board name,
+Imperial and Metric — 2 mm clear of the drawn outline (sampled every 1 mm of station), every dashed station line, its
+width figure on the left, its name and the WP OFFSET line on the right, the spec list and the length label:
 
-| Board | Scale | Letters | QR (square) | Line | Read the other way (across) |
-|-------|-------|---------|-------------|------|------------------------------|
-| Fish 5'6" | 0.39 | 5.0 mm | 9.7 mm (0.39) | 4.7 pt | 0.175 |
-| Shortboard 6'2" | 0.415 | 5.3 mm | 10.4 mm (0.41) | 5.0 pt | 0.14 |
-| Longboard 12'0" | 0.37 | 4.7 mm | 9.2 mm (0.37) | 4.4 pt | 0.075 |
+- Full size fits in the corner only on short boards drawn width-limited (176 of 18,656 cases for the stacked free
+  block, 952 for the row) — never on an ordinary board.
+- The largest rectangle anchored in the corner that is clear on every case is **46.8 x 15.8 mm** (46.8 x 16.1 already
+  touches the 12'0" Shortboard's tail-station label in Metric on Letter; the width is set by the 5'0" x 16" Fish on A4,
+  whose wide tail fills the drawing box). Ten seconds for the whole sweep with a search; one fixed box checks faster.
+- The block is scaled as one piece to fit that box, anchored to its bottom-right:
 
-Across the 496-case sweep (both papers) the median scale is 0.405 and 32 cases fall under 0.25, all stubby or extreme
-boards (4'0"–5'0" at 20.5"–25" wide; 11'6"–12'0" at 16"); the smallest is 0.157 (4'0" x 25" on A4: QR 3.9 mm, squares
-0.16 mm — the size Vision could not read). That is the founder's question 3.
+| Overview block | Scale | Letters / logo | QR, with its squares | Line | Drawn size |
+|----------------|-------|----------------|----------------------|------|------------|
+| Free (stacked 146.26 x 49.48) | 0.319 | letters 4.05 mm, wordmark 45.4 mm long | 8.0 mm, 0.32 mm squares | 3.8 pt | 46.7 x 15.8 mm |
+| Premium, a logo 1" tall (146.26 x 58.40) | 0.271 | logo up to 6.9 mm tall | 6.8 mm, 0.27 mm squares | 3.2 pt | 39.6 x 15.8 mm |
+| Premium, a logo 16.4 mm (0.64") tall or less | 0.320 | logo up to 5.2 mm tall | 8.0 mm, 0.32 mm squares | 3.8 pt | 46.8 x 15.8 or less |
 
-**Full-sized rail page.** The rail drawing is centred and nearly page-wide: the room BESIDE it is 4–51 mm on every
-board measured (a 175 mm block cannot sit there). The room UNDER the key is 61–104 mm on every normal board (the 12'0"
-centre section, 3" thick, is the least at 61 mm) — and by rail thickness: 2.5" 74 mm, 3" 61, 3.5" 49, 4" 36, 4.5" 23,
-5" 11 (the FOIL slider allows 5"). The 33 mm block plus 4.23 mm of air fits under the key up to about 4" thick. Founder's
-questions 1 and 2.
+The same box and scale on every board — the largest that fits all of them, per the orchestrator's relay. The Vision
+reader read 0.20 mm squares and missed 0.16 mm, so the premium corner keeps 1.35 times the smallest read and the free
+corner 1.6 times; `OVERVIEW_MARK_MIN_QR_MODULE_MM = 0.25` is held by a test. The credit line at 3.2–3.8 pt is fine print
+(about the size of a phone's terms-and-conditions text); that is the new conflict reported to the orchestrator with this
+plan, not a change this plan makes.
+
+**Full-sized rail page (answers A1, A2).** The rail drawing is centred and nearly page-wide: the room BESIDE it is 4–51
+mm, so the block sits UNDER the key, centred at the foot of the content box (A1). The room under the key is 61–104 mm on
+every normal board (the 12'0" centre section, 3" thick, is the least at 61 mm) and, by rail thickness, the same on every
+board: 2.5" 74 mm, 3" 61, 3.5" 49, 4" 36, 4.5" 23, 5" 11 (the FOIL slider stops at 5"). With 4.23 mm of air above it the
+free block (33) prints full size up to about 3.95" thick and the 1"-premium block (35.63) up to about 3.85" (A2 shrinks
+it beyond). Shrinking the block alone and keeping the 4.23 mm air whole would leave it 0.205 of full size free and 0.19
+premium at 5" — QR squares at or under the smallest Vision read — so **the block and its air shrink together as one
+piece**: scale = min(1, room / (block height + air)), giving 0.295 free (QR 7.4 mm) and 0.276 premium (6.9 mm) at 5", and
+1.25 mm of air left above it there.
 </measurements>
 
 <tasks>
@@ -262,11 +314,11 @@ questions 1 and 2.
   <files>lib/site/shaper-qr.ts, lib/site/shaper-qr.test.ts, lib/geometry/template.ts, lib/geometry/print-mark.ts, lib/geometry/print-mark.test.ts, components/print-sheets/drawings/wordmark.ts, components/print-sheets/drawings/mark-block.test.ts, components/template/draw-mark-block.ts, components/template/build-template-pdf.ts, components/template/build-template-pdf.test.ts, components/template/build-long-sheet-pdf.ts, components/template/export-preview-dialog.tsx</files>
   <behavior>
     - shaper-qr: SHAPER_QR_ROWS is 25 strings of 25, 334 dark squares, the three finder patterns in place; an independent version-2 reader written in the test (format information, unmasking, the zigzag codeword read, a Reed-Solomon check with every syndrome zero, the byte-mode parse) decodes it to SITE_URL exactly; shaperQrDarkRuns() covers every dark square once and nothing else.
-    - wordmark helpers: the h's ascender-to-baseline, measured from parsePath's own commands at markLogoSlotMm()'s scale, is inchesToMm(0.5) within 0.01 mm; the slot is 142.26 x 16.48 mm (to 0.01).
-    - markBlockLayout(slot) gives a 175.26 x 33 block, the QR box 33 x 33 at the block's left with its dark squares 4 mm in, the slot at (33, 4), the line's baseline at (33, 29); logoInSlot fits a wide, a square and a very wide logo inside the slot, left-aligned, at the slot's height unless the logo is wider than 142.26 / 16.48.
+    - wordmark helpers: the h's ascender-to-baseline, measured from parsePath's own commands at markLogoSlotMm()'s scale, is inchesToMm(0.5) within 0.01 mm; the slot is 142.26 x 16.48 mm (to 0.01); markBlockFor(null, arrangement) is the free block and markBlockFor(logo, arrangement) the premium one, from the same two functions below.
+    - markBlockLayout(logo, "row") with the wordmark (142.26 x 16.48) gives a 175.26 x 33 block, the QR box 33 x 33 at the block's left with its dark squares 4 mm in, the logo at (33, 4), the line's baseline at (33, 29); with a 25.4 mm-tall logo the block is 175.26 x 35.63 and the baseline 34.575; a logo 19.83 mm tall still gives 33. "stacked" gives 146.26 x 49.48 free and 146.26 x 58.40 with a 25.4 mm logo, the logo at (4, 0), the QR box at (0, logo height), the line's baseline at (33, logo height + 29). logoInBox fits the four fixtures (square, tall, wide, very wide) into 142.26 x 25.4 at exactly the sizes in the measurements (to 0.01), left-aligned, top on the box's top, shape kept.
     - markBlockPlacement: on synthetic windows and keep-outs, the first fit from the nose; never inside a keep-out band or within clearance of a keep-out rect; always inside its window shrunk by clearance; the outline clears the block's outboard edge by clearance over its whole height; insideOutline false only on the last-resort fallback.
-    - Tiled sheet, the sweep (every preset outline at every 6" from 4'0" to 12'0", widths 16, 20.5, 25 and 31 from 7'0", Letter and A4, plus phase16WingBoards): the block is insideOutline, wholly inside its page's box 4 mm off every box line, clear of every page-0 furniture rect, every mark band and the tail closure band; the three named boards land on the page and station in the measurements table (within 1 mm).
-    - Tiled PDF: free prints the credit line once and no image; premium (logo-wide.png) prints exactly one image and the credit line; a logo whose bytes will not decode leaves the image off and still prints the line; every existing furniture placement is identical with and without a logo.
+    - Tiled sheet, the sweep (every preset outline at every 6" from 4'0" to 12'0", widths 16, 20.5, 25 and 31 from 7'0", Letter and A4, plus phase16WingBoards), run twice — the free block and the tallest premium block (175.26 x 35.63): the block is insideOutline, wholly inside its page's box 4 mm off every box line, clear of every page-0 furniture rect, every mark band and the tail closure band; the three named boards land on the page and station in the measurements table (within 1 mm).
+    - Tiled PDF: free prints the credit line once and no image; premium (logo-wide.png) prints exactly one image, drawn 101.6 x 25.4 mm, and the credit line; a logo whose bytes will not decode leaves the image off and still prints the line; every existing furniture placement is identical with and without a logo.
   </behavior>
   <action>
 **1. The QR code in the app's own code (KEO-R1).** With a scratch script (never committed), read the main checkout's
@@ -293,8 +345,14 @@ that many bytes; the string must equal `SITE_URL` imported from `lib/site/metada
 file, beside `NAME_BOX_*`, each with a one-line plain-English doc: `MARK_LETTER_HEIGHT_MM = inchesToMm(0.5)` (the
 founder's 1/2" tall letters), `MARK_QR_MODULE_MM = 1` (one QR square on paper — the reason from the measurements, in
 two sentences), `MARK_LINE_FONT_SIZE_PT = 12`, `MARK_CREDIT_LINE = "Designed and printed with www.ShaperAssistant.com"`,
-`MARK_CLEARANCE_MM = NAME_BOX_CLEARANCE_MM` (the 4 mm daylight rule), `OVERVIEW_MARK_CLEARANCE_MM = 2` (the small
-drawing's daylight, in paper millimetres). Export the existing fine sampler `minMaxHalfWidthOverStationSpanFine` and
+`MARK_CLEARANCE_MM = NAME_BOX_CLEARANCE_MM` (the 4 mm daylight rule), `MARK_BRAND_LOGO_MAX_HEIGHT_MM = inchesToMm(1)`
+(a premium logo stands up to an inch tall — the founder's "Bigger, 1" tall", A4), `MARK_LINE_GAP_MM = 2` (the air
+between a tall logo and the line under it), `OVERVIEW_MARK_CLEARANCE_MM = 2` (the Overview's daylight, in paper
+millimetres), `OVERVIEW_MARK_BOX_MM = { width: 46.8, height: 15.8 }` (the bottom-right corner the Overview leaves clear
+on every board — its doc names the 18,656-case sweep that proves it and the test that holds it, and records the
+founder's principle in one sentence: cut-out sheets carry the mark inside the outline, the Overview is never cut out),
+`OVERVIEW_MARK_MIN_QR_MODULE_MM = 0.25` (the smallest QR square any shrunk block may print — the Vision reader read 0.20
+and missed 0.16). Export the existing fine sampler `minMaxHalfWidthOverStationSpanFine` and
 `NAME_BLOCK_SEARCH_STEP_MM` unchanged (one word each) so the new module scans exactly as `longSheetSquareBlockPlacement`
 does. Change nothing else in template.ts: its characterisation snapshots must not move.
 
@@ -302,20 +360,29 @@ does. Change nothing else in template.ts: its characterisation snapshots must no
 h's top, about 2.44 units — take the exact value from the h's own outline points: the second subpath of
 `parsePath(WORDMARK_PATH)`, the smallest y among its points), `wordmarkScaleForLetterHeight(letterMm)` = letterMm /
 (WORDMARK_BASELINE − WORDMARK_ASCENDER_TOP), and `markLogoSlotMm()` → `{ widthMm, heightMm }` = WORDMARK_WIDTH and
-WORDMARK_HEIGHT at that scale for `MARK_LETTER_HEIGHT_MM` (142.26 x 16.48). Test in
-`components/print-sheets/drawings/mark-block.test.ts`: the constant equals the smallest y of every subpath taller than
-50 units except the i's dot, and the drawn h measures inchesToMm(0.5).
+WORDMARK_HEIGHT at that scale for `MARK_LETTER_HEIGHT_MM` (142.26 x 16.48). Add `markBlockFor(brandLogo: BrandLogo |
+null, arrangement: "row" | "stacked")` → `MarkBlockLayout`: free = `markBlockLayout(markLogoSlotMm(), arrangement)`;
+premium = `markBlockLayout(logoInBox(logo, markLogoSlotMm().widthMm, MARK_BRAND_LOGO_MAX_HEIGHT_MM), arrangement)` —
+the one place every sheet gets its block, so no sheet can size a logo differently (lib/geometry stays free of
+component imports: the slot's size is passed in). Test in `components/print-sheets/drawings/mark-block.test.ts`: the
+constant equals the smallest y of every subpath taller than 50 units except the i's dot, the drawn h measures
+inchesToMm(0.5), and markBlockFor gives the free and premium block sizes in the measurements.
 
 **4. The pure composition and placement module (KEO-R4, Rule 1)** — create `lib/geometry/print-mark.ts`, pure (no
 jsPDF, React, browser or components import), each export with a plain-English doc comment:
-- `markBlockLayout(slot, moduleMm = MARK_QR_MODULE_MM, size = 25, quiet = 4)` → `MarkBlockLayout { widthMm, heightMm,
-  qr: { x, y, boxMm, moduleMm, quiet }, logoSlot: { x, y, w, h }, line: { x, baselineY } }` exactly as in the
-  measurements (QR box at the left; slot to its right with its top on the QR's top row of squares; the line's baseline
-  on the QR's bottom row of squares, starting at the slot's left). The footprint never depends on the logo, so a free
-  and a premium sheet place the block in the same spot (discretion, recorded in the SUMMARY).
-- `logoInSlot(slot, { width, height })` → the contained rect: as tall as the slot (the wordmark's height — "a matching
-  height", KEO-R2) unless that makes it wider than the slot, then as wide as the slot; left-aligned; centred in the
-  slot's height.
+- `markBlockLayout(logo: { widthMm, heightMm }, arrangement: "row" | "stacked", slotWidthMm = logo.widthMm)` →
+  `MarkBlockLayout { widthMm, heightMm, qr: { x, y, boxMm, moduleMm, quiet }, logo: { x, y, w, h }, line: { x,
+  baselineY } }` exactly as in the measurements. Row: QR box at the left; the logo to its right, top on the QR's top row
+  of squares; the line's baseline at max(the QR's bottom row, the logo's bottom + `MARK_LINE_GAP_MM` + 0.75 em); height
+  max(QR box, baseline + 0.25 em); width QR box + the slot's length (142.26 — fixed, whatever the logo's length). Stacked:
+  the logo on top at the QR's left column of squares, the QR box under it, the line beside the QR on its bottom row;
+  width 4 + the slot's length, height logo height + QR box. The em is `inchesToMm(MARK_LINE_FONT_SIZE_PT / 72)`. The
+  callers pass `markLogoSlotMm().widthMm` as the slot length (through `markBlockFor`). A free block and a premium block
+  with a logo up to 19.83 mm tall have the same footprint and so land in the same spot; a taller logo makes a taller
+  block that may land further from the nose (A4; recorded in the SUMMARY).
+- `logoInBox(logo: { width, height }, boxWidthMm, boxHeightMm)` → `{ widthMm, heightMm }`: the logo as large as fits the
+  box with its shape kept (min of the two ratios); the layout places it left-aligned with its top on the box's top
+  (answer A4).
 - `markBlockPlacement(geometry, windows, blockWidthMm, blockHeightMm, keepOut, clearanceMm = MARK_CLEARANCE_MM)` →
   `MarkBlockPlacement { pageIndex, topStation, halfWidthStart, insideOutline }`. `windows` is `MarkWindow[]`
   (`{ pageIndex, stationRange: [bottom, top], halfWidthRange: [left, right] }`, in reading order), `keepOut(pageIndex)`
@@ -331,20 +398,19 @@ jsPDF, React, browser or components import), each export with a plain-English do
   block never appears on two sheets), half-width left edge max(0, box left).
 - `tailClosureKeepOutBand(geometry, clearanceMm)` → `{ top: max(corner, tip station) + clearance, bottom: −Infinity }`
   or none for a tail without a closure.
-- Tests in `lib/geometry/print-mark.test.ts`: the composition numbers, logoInSlot, the scan's rules on synthetic
-  windows and keep-outs, and the three named boards' tiled windows (Letter and A4) landing inside the outline.
+- Tests in `lib/geometry/print-mark.test.ts`: both arrangements' numbers, logoInBox on the four fixtures' sizes, the
+  scan's rules on synthetic windows and keep-outs, and the three named boards' tiled windows (Letter and A4) landing
+  inside the outline.
 
 **5. Drawing it with jsPDF** — create `components/template/draw-mark-block.ts` with
-`drawMarkBlock(doc, origin: { x, y }, block: MarkBlockLayout, options: { brandLogo: BrandLogo | null; scale: number;
-quarterTurn: boolean })` returning `"wordmark" | "logo" | "logo-left-off"`. All ink pure black (the template sheets'
-ink). It maps a block point (u along its width, v down its height) to the page as x = origin.x + u·scale, y = origin.y +
-v·scale upright; turned a quarter turn (used by the Overview in Task 2) it reads tail to nose: x = origin.x + v·scale,
-y = origin.y + W·scale − u·scale (W = block width), text drawn with jsPDF's `angle: 90`. The QR: every run from
-`shaperQrDarkRuns()` as one closed rectangle in ONE `doc.path(...)` filled once with the nonzero rule, so no hairline
-seams appear between squares. The wordmark: `parsePath(WORDMARK_PATH, ...)` at the slot's scale, converted to jsPDF
-path ops locally (M→m, L→l, C→c, Z→h; do not import sheet-pdf.ts into the template builders), `fillEvenOdd()` so the
-letters' holes stay open; turned, map every point through the rotation instead of the scale-and-offset. A premium logo:
-`logoInSlot`, then `doc.addImage(logo.src, "PNG", x, y, w, h, ...)` inside try/catch — if jsPDF cannot read it the logo
+`drawMarkBlock(doc, origin: { x, y }, block: MarkBlockLayout, options: { brandLogo: BrandLogo | null; scale: number })`
+returning `"wordmark" | "logo" | "logo-left-off"`. All ink pure black (the template sheets' ink). It maps a block point
+(u along its width, v down its height) to the page as x = origin.x + u·scale, y = origin.y + v·scale — always upright
+(the Overview's corner needs no turn, A3). The QR: every run from `shaperQrDarkRuns()` as one closed rectangle in ONE
+`doc.path(...)` filled once with the nonzero rule, so no hairline seams appear between squares. The wordmark:
+`parsePath(WORDMARK_PATH, ...)` scaled into `block.logo`, converted to jsPDF path ops locally (M→m, L→l, C→c, Z→h; do
+not import sheet-pdf.ts into the template builders), `fillEvenOdd()` so the letters' holes stay open. A premium logo:
+`doc.addImage(logo.src, "PNG", x, y, w, h, ...)` at `block.logo` (already fitted by `markBlockFor`) inside try/catch — if jsPDF cannot read it the logo
 is left off and the line and QR still print (mirrors Phase 19's IN-05). The line: Helvetica normal at
 `MARK_LINE_FONT_SIZE_PT · scale`. Import sizes from template.ts and print-mark.ts; no units import, so the
 units-isolation ledger needs no new entry (if its "every print-surface file that imports units is named" test names this
@@ -355,11 +421,10 @@ to `BuildTemplatePdfOptions` (required, never defaulted, like `system`: a caller
 `markKeepOutBands` and its label-reach constant here from `build-long-sheet-pdf.ts` (they describe `drawMarks`, which
 lives here) and re-export them from `build-long-sheet-pdf.ts` so its test imports keep working. Resolve the block ONCE
 beside the page-0 furniture (extend `resolvePageZeroFurniture`'s result, the same once-only rule as quick 260903-h7t):
-block = `markBlockLayout(markLogoSlotMm())`; windows = `tiledMarkWindows(layout)`; keep-out bands = `markKeepOutBands`
-of the placements plus `tailClosureKeepOutBand`; keep-out rects on page 0 = the name block (NAME_BOX_WIDTH_MM x its
-content height), the how-to box (its width x height) and the scale square (square x footprint height), each from its
-resolved placement, in the board frame. In the page loop draw it on its own page only, at `halfWidthToX` /
-`stationToY` of its placement, after everything else. Export `templateMarkBlock(options)` → `{ pageIndex, rect }` (page
+block = `markBlockFor(options.brandLogo, "row")` (its height follows the logo, A4); windows = `tiledMarkWindows(layout)`;
+keep-out bands = `markKeepOutBands` of the placements plus `tailClosureKeepOutBand`; keep-out rects on page 0 = the name
+block (NAME_BOX_WIDTH_MM x its content height), the how-to box (its width x height) and the scale square (square x
+footprint height), each from its resolved placement, in the board frame. In the page loop draw it on its own page only, at `halfWidthToX` / `stationToY` of its placement, after everything else. Export `templateMarkBlock(options)` → `{ pageIndex, rect }` (page
 mm) and the placement, built from the same resolved object, for tests. Nothing that is already on any page moves.
 
 **7. The dialog.** In `export-preview-dialog.tsx` read `activeBrand` from the existing `useBrand()` call and pass
@@ -391,8 +456,9 @@ premium shaper's logo takes the wordmark's place".
   <behavior>
     - Paper Saver, the sweep (Letter and A4): the block is insideOutline on one strip page, outside that page's overlap bands, 4 mm off its printable edges, clear of the name block, the scale square, every label row by STRIP_FURNITURE_ROW_GAP_MM, the page numeral's station by STRIP_FURNITURE_NUMERAL_GAP_MM, every mark line and the tail closure; on a slid page it starts 4 mm off the page's left edge (the 12'0" x 31" Letter case, 18 mm off the stringer).
     - One Long Sheet, the sweep: the block sits below the D-25 measurement block and clear of it, the name block, every mark band and the tail closure, insideOutline; the existing longSheetFurniture placements (name block, square block) are unchanged.
-    - Overview, the sweep (Letter and A4): the block is turned a quarter turn, inside the right half of the drawn outline, 2 mm clear of the stringer, the curve and every dashed station line; its scale is the largest that fits (to 0.005), never above 1; the three named boards give about 0.39, 0.415 and 0.37 on Letter.
-    - Rail page, every board in orderFormTestBoards plus thickness 2.5–5": the block is centred at the content box's foot, at least the layout's gap below the key and the plot, inside the content box; scale 1 whenever the room allows (up to about 4" thick), otherwise the largest scale that fits.
+    - overviewMarkCorner: on Letter and A4 the box's right and bottom edges sit on the 10 mm margins; the free stacked block scales to 0.319 and the 1"-premium stacked block to 0.271 (to 0.001), never above 1, drawn wholly inside the box and anchored to its bottom-right; the QR square (scale x MARK_QR_MODULE_MM) is at least OVERVIEW_MARK_MIN_QR_MODULE_MM for both.
+    - Overview, the corner sweep (the measurements' 18,656 cases: each preset at every 2" from 4'0" to 12'0", widths every 1" from 16" to 25" plus 27/29/31" from 7'0", Letter and A4, with and without a board name, Imperial and Metric): OVERVIEW_MARK_BOX_MM at the bottom-right stays OVERVIEW_MARK_CLEARANCE_MM clear of the drawn outline (sampled every 1 mm of station over the box's height), every dashed station line, its width figure, its name and the WP OFFSET line, every spec row and the length label. Each text's rect is its jsPDF width by 0.8 em centred on its middle (the station labels, drawn with baseline middle) or from 0.75 em above to 0.25 em below its baseline (the spec rows, the length label) — the model the measurements used. If that model finds a case the box does not clear, the box shrinks to the largest that clears every case (never the clearance) and the new size is reported. Nothing the sheet already prints moves.
+    - Rail page, every board in orderFormTestBoards plus thickness 2.5–5" in 0.25" steps, free and with the 1"-premium logo: the block is centred at the content box's foot, its air (scaled with it) below the key and the plot, inside the content box; scale 1 whenever the room allows (up to about 3.95" free, 3.85" premium), otherwise room / (block height + air); the QR square never under OVERVIEW_MARK_MIN_QR_MODULE_MM (0.295 free and 0.276 premium at 5").
     - Every sheet: free prints the wordmark and the line and no image (the rail page's PDF has no image when free); premium prints exactly one image (the logo) and the line; a broken logo leaves only the image off.
   </behavior>
   <action>
@@ -406,15 +472,15 @@ premium shaper's logo takes the wordmark's place".
   the name block already is).
 - `longSheetMarkWindows(layout, ceilingStation)` — the one page, its top at the ceiling the builder passes (the square
   block's bottom), the page's full half-width range.
-- `overviewMarkBlockFit(geometry, stationLines, outlineScale, blockWidthMm, blockHeightMm, clearancePageMm =
-  OVERVIEW_MARK_CLEARANCE_MM)` → `{ scale, topStation, halfWidthStart, insideOutline }`, in board millimetres: the block
-  turned a quarter turn, so it runs blockWidth·scale / outlineScale along the board and blockHeight·scale / outlineScale
-  across; clearance is clearancePageMm / outlineScale in the board's frame; one window (the whole length, the right
-  half from the stringer); keep-out bands are the dashed stations ± clearance. Binary-search the scale between 0 and 1
-  (twelve halvings, then rounded down to 0.005) for the largest at which `markBlockPlacement` finds a spot; the spot is
-  that call's first fit from the nose.
-- `footMarkRect(content: {x, y, w, h}, occupiedBottomMm, blockWidthMm, blockHeightMm, minGapMm)` → `{ x, y, scale }`:
-  scale = min(1, (content bottom − occupiedBottom − minGap) / blockHeight, content width / blockWidth); the block
+- `overviewMarkCorner(paperWidthMm, paperHeightMm, marginMm, block: { widthMm, heightMm }, box =
+  OVERVIEW_MARK_BOX_MM)` → `{ box: { x, y, w, h }, x, y, scale }` in page millimetres (answer A3): the box's bottom-right
+  corner on the page's margins; scale = min(1, box width / block width, box height / block height); the block anchored to
+  the box's bottom-right (x = right margin − block width·scale, y = bottom margin − block height·scale). No search and no
+  board input: the box is the same on every board, and the sweep test in `build-overview-pdf.test.ts` is what proves
+  it clear (pure here; the text widths it needs come from jsPDF, which lib/geometry may not import).
+- `footMarkRect(content: {x, y, w, h}, occupiedBottomMm, blockWidthMm, blockHeightMm, gapMm)` → `{ x, y, scale }` (answers
+  A1, A2): scale = min(1, (content bottom − occupiedBottom) / (blockHeight + gapMm), content width / blockWidth) — the
+  block and its air shrink together, so a 5" rail still prints QR squares of 0.27 mm or more (measurements); the block
   centred across the content box with its bottom on the content box's bottom edge.
 
 **2. Paper Saver** (`build-strip-pdf.ts`): REQUIRED `brandLogo: BrandLogo | null` on `BuildStripPdfOptions`; resolve
@@ -428,34 +494,46 @@ station)` with the name block and square block as rects and `markKeepOutBands` +
 three results are computed exactly as now (D-25 untouched). Draw it after the shop lines. Update its header comment's
 list of what the sheet carries.
 
-**4. Overview Sheet** (`build-overview-pdf.ts`): REQUIRED `brandLogo` on `BuildOverviewPdfOptions`. Pull the drawing's
-frame (content top, drawing top, drawing box, scale, outline left and top, centre x — all of it decided before any spec
-line is drawn) into one private function used by both `buildOverviewPdf` and a new exported `overviewMarkBlock(options)`
-→ `{ scale, rect (page mm), placement }`, so the drawn block and the tested block cannot disagree. Call
-`overviewMarkBlockFit` with the stations from `overviewStationLines(geometry, system)`; draw with `drawMarkBlock`,
-`quarterTurn: true`, at the block's page rect: x from the centre line + halfWidthStart·outlineScale, y from the station
-mapping of its top. jsPDF's `addImage` rotation pivot is not documented the same in every version: read it in
-`node_modules/jspdf` and prove the premium logo lands in its slot with the premium Overview picture in Task 3.
+**4. Overview Sheet — the bottom-right corner** (`build-overview-pdf.ts`, answer A3): REQUIRED `brandLogo` on
+`BuildOverviewPdfOptions`. Export one `overviewFrame(options, doc)` holding everything the page's layout decides before
+it draws — content top, the wrapped spec rows and their pitch, drawing top, drawing box, outline scale, outline left
+and top, centre x, the station mapping — and make `buildOverviewPdf` draw from it, so the test's frame and the printed
+frame cannot disagree (the page's own bytes do not change: the existing overview tests stay green untouched). Export the
+label constants the test needs to measure text (`STATION_TEXT_GAP_MM`, the three label font sizes, the spec font size)
+rather than copying their numbers. Block = `markBlockFor(options.brandLogo, "stacked")`; place it with
+`overviewMarkCorner(paper width, paper height, margin, block)`; draw it LAST with `drawMarkBlock` at its (x, y, scale).
+Export `overviewMarkBlock(options)` → `{ box, rect, scale }` for tests. Add the founder's principle to the file's
+header comment in his terms: cut-out sheets carry the mark inside the outline because they are kept and seen; the
+Overview is never cut out, so its mark sits in the corner (2026-12-09). In `build-overview-pdf.test.ts`, the corner
+sweep in the behaviour: for each case build the frame, then the rects of the outline over the box's height (the fine
+outline half-width × scale either side of the centre line), each dashed station line, each station's width figure
+(right-aligned at `STATION_TEXT_GAP_MM` left of the line, bold 9 pt), name (left-aligned right of the line, bold 7 pt)
+and secondary WP OFFSET line (6.5 pt, 4 mm below), each spec row (Courier 9 pt at its pitch) and the length label,
+measuring widths with a jsPDF doc at the builder's fonts; assert `OVERVIEW_MARK_CLEARANCE_MM` of daylight from all of
+them. Measuring one fixed box per case is quick; if the 18,656 cases run past about 20 s on the loaded machine, keep
+every case on the worst rows the measurements name (5'0"–5'6" x 16" on A4; 11'6"–12'0" at 16"–31" in Metric on
+Letter) and thin the rest to every 6", saying so in the test's comment.
 
 **5. Full-sized rail page.** In `order-form-layout.ts` `railFullSize`, add `mark: { minGapAboveMm: 16 * DOT_MM }` (the air
 kept between the key or the plot and the block, about 4.2 mm) with a plain-English note. Create
 `components/print-sheets/drawings/mark-block.ts` with `markBlockItems(origin, block, scale, brandLogo, ink)` → `SheetItem[]`
 — the same block as page-description items: the QR as one `path` item filled with the ink (one rectangle per dark run),
-the wordmark through `wordmarkItem` filling the slot (or the logo as an `image` item at `logoInSlot`), the line as a
+the wordmark through `wordmarkItem` filling `block.logo` (or the logo as an `image` item at `block.logo`), the line as a
 `textItem` at 12 pt · scale, weight 400, the ink; parts `mark-qr`, `mark-wordmark` / `mark-logo`, `mark-line`. In
-`rail-full-size-sheet.ts`: REQUIRED `brandLogo` on `RailFullSizeInput`; after the key, `footMarkRect(content, max(plot
-bottom, key bottom), block width, block height, F.mark.minGapAboveMm)`; push `markBlockItems`; add `mark: Rect & { scale }`
-to `RailFullSizeFrame` and fold it into the overrun sums. This reads "Beside the rail" as "on the same page, under the
-drawing and its key" because the room beside it is 4–51 mm (founder's question 1), and draws the block smaller on a rail
-thicker than about 4" (question 2) — both provisional until his answer at Task 3, and each a one-call change.
+`rail-full-size-sheet.ts`: REQUIRED `brandLogo` on `RailFullSizeInput`; block = `markBlockFor(input.brandLogo, "row")`;
+after the key, `footMarkRect(content, max(plot bottom, key bottom), block width, block height, F.mark.minGapAboveMm)`;
+push `markBlockItems`; add `mark: Rect & { scale }` to `RailFullSizeFrame` and fold it into the overrun sums. The
+founder ruled both halves on 2026-12-09: under the rail at full size, centred at the page's foot (A1), and shrunk to fit
+on a rail too thick for it (A2) — the block and its air together, so the QR stays readable at 5".
 `view-full-sized-dialog.tsx`: read `activeBrand` from `useBrand()` and pass `brandLogo: activeBrand?.logo ?? null` into
 `printRailFullSize`.
 
 **6. The dialog's other three calls** — `printStripPdf`, `printOverviewPdf` and `buildLongSheetPdf` in
 `export-preview-dialog.tsx` each get `brandLogo: activeBrand?.logo ?? null`.
 
-**7. Unit tests** for every behaviour above, in the builders' own test files (the sweeps reuse Task 1's board list; the
-Overview sweep binary-searches 496 cases, give it a generous timeout). Update count-of-drawn-things tests deliberately,
+**7. Unit tests** for every behaviour above, in the builders' own test files (the strip and long-sheet sweeps reuse Task
+1's board list and run free and with the tallest premium block; the Overview's corner sweep is its own 18,656 cases;
+give the sweeps a generous timeout). Update count-of-drawn-things tests deliberately,
 never loosen a containment rule. If `lib/units-isolation.test.ts`'s ledger names a new file, add it with its reason.
 
 **8. Browser specs** (the PDFs are uncompressed, so their bytes can be searched): `e2e/long-sheet.spec.ts` — the
@@ -469,8 +547,9 @@ stand-in, `/Subtype /Image`; with `unreadable` (premium, brand failed to load) t
 test e2e/long-sheet.spec.ts e2e/rails-full-size-print.spec.ts` and `PW_PORT=3105 IS_WEBPACK_TEST=1 npx playwright test
 e2e/board-lock-screens.spec.ts -g "x-template|x-rails"` (all three profiles). A browser test that fails under load is
 re-run alone before it counts. Commit: "The Shaper Assistant mark now prints on the Paper Saver, the One Long Sheet (under
-the measurement square), the Overview Sheet (turned along the small board) and the full-sized rail page (under the
-rail), with a premium shaper's logo in the wordmark's place".
+the measurement square), the Overview Sheet (small, in the page's bottom-right corner — that sheet is never cut out) and
+the full-sized rail page (under the rail, smaller on a rail over about 4 inches thick), with a premium shaper's logo up
+to an inch tall in the wordmark's place".
   </action>
   <verify>
     <automated>npx vitest run lib/geometry/print-mark.test.ts components/template components/print-sheets/rail-full-size-sheet.test.ts components/print-sheets/drawings/mark-block.test.ts lib/site/shaper-qr.test.ts lib/units-isolation.test.ts && npx next typegen && npx tsc --noEmit && npm run lint && PW_PORT=3105 IS_WEBPACK_TEST=1 npx playwright test e2e/long-sheet.spec.ts e2e/rails-full-size-print.spec.ts && PW_PORT=3105 IS_WEBPACK_TEST=1 npx playwright test e2e/board-lock-screens.spec.ts -g "x-template|x-rails"</automated>
@@ -482,8 +561,9 @@ rail), with a premium shaper's logo in the wordmark's place".
   <name>Task 3: The founder looks at every sheet, free and premium, before the merge</name>
   <what-built>
 First make the pictures and the PDFs (a scratch script through the real builders and `renderSheetDoc` / the rail
-page's own PDF path, never hand-drawn). Premium uses `lib/brand/__fixtures__/logo-wide.png` (and `logo-square.png` for
-one close-up), its width and height read from the PNG header. Save every PDF to
+page's own PDF path, never hand-drawn). Premium uses `lib/brand/__fixtures__/logo-wide.png` (4:1, so it prints the
+full inch tall, 4" x 1" — the tallest block), with `logo-square.png` and `logo-very-wide.png` for two close-ups, each
+one's width and height read from its PNG header. Save every PDF to
 `/private/tmp/claude-501/s/247806814685/scratchpad/keo-pdfs/` (the orchestrator's scratchpad; if it cannot be written,
 your own scratchpad, and say which). Render with the page-number copy of `render-pdf.swift` from Task 1 (full pages at
 about 3000 px on the long side; the One Long Sheet as its top 700 mm, cut from the page as 20-03 did, so the block is
@@ -493,71 +573,79 @@ readable) into the worktree's `.planning/quick/261209-keo-print-the-shaper-assis
 2. `keo-full-a4-shortboard-free.png` — the same on A4 (the page box lines show the block clear of the seams).
 3. `keo-paper-saver-letter-shortboard-free.png` and `-premium.png` — the block's strip page.
 4. `keo-long-sheet-shortboard-free.png` and `-premium.png` — the top 700 mm: name block, square block, then the mark.
-5. `keo-overview-letter-shortboard-free.png` and `-premium.png` — the whole page.
-6. `keo-rail-center-shortboard-free.png` and `-premium.png` — the centre section.
-7. `keo-closeup-free.png` and `keo-closeup-premium-square-logo.png` — the block alone at about 12 px/mm, from the 6'2"
-   Full Sized page (the half-inch letters and the QR legible; the square logo shows a square logo's size at the
-   wordmark's height).
+5. `keo-overview-letter-shortboard-free.png` and `-premium.png` — the whole page, the block in its bottom-right corner;
+   and `keo-overview-corner-free.png` / `keo-overview-corner-premium.png` — that corner alone at about 12 px/mm, so the
+   small type and QR can be judged at their printed size.
+6. `keo-rail-center-shortboard-free.png` and `-premium.png` — the centre section, the block under the key.
+7. `keo-closeup-free.png`, `keo-closeup-premium-wide-logo.png`, `keo-closeup-premium-square-logo.png` and
+   `keo-closeup-premium-very-wide-logo.png` — the block alone at about 12 px/mm, from the 6'2" Full Sized page (the
+   half-inch letters and the QR legible; a 4:1 logo at 4" x 1", a square one at 1" x 1", a very wide one at the full
+   5.6" and about 0.65" tall).
 8. Free, the other two boards: `keo-full-letter-fish.png`, `keo-long-sheet-fish.png`, `keo-overview-letter-fish.png`
    (5'6" x 20.25"); `keo-full-letter-longboard-12ft.png`, `keo-long-sheet-longboard-12ft.png`,
-   `keo-overview-letter-longboard-12ft.png`, `keo-rail-center-longboard-12ft.png` (12'0" x 22.5").
-9. For the questions: `keo-rail-center-4.5in-thick.png` (a 4.5" rail: the block drawn smaller under the key) and
-   `keo-overview-4ft-25in.png` (the smallest Overview block in the sweep).
+   `keo-overview-letter-longboard-12ft.png`, `keo-rail-center-longboard-12ft.png` (12'0" x 22.5"); and
+   `keo-full-letter-fish-premium.png` (the one measured sheet where the inch-tall logo moves the block: 309 mm from the
+   nose instead of 257).
+9. The tight cases: `keo-rail-center-4.5in-thick.png` and `keo-rail-center-5in-thick-premium.png` (the block shrunk
+   under the key, A2 — the 5" premium one is the smallest rail mark); `keo-overview-a4-fish-5ft-16in.png` (the
+   narrowest Overview corner) and `keo-overview-letter-longboard-12ft-31in-metric-premium.png` (the shortest corner, the
+   smallest premium Overview block).
 
 Then run the Vision reader on a 300 dpi render of every page that carries the block (crop the long sheet; the full
 Overview page is fine): `swift /Users/kontoes/Code/shaper/marketing/scripts/check-qr.swift
-https://www.shaperassistant.com <png...>`. Expect OK everywhere except, perhaps, the 4'0" x 25" Overview; record every
-line in the SUMMARY. Commit the pictures (only the pictures folder): "Pictures of the Shaper Assistant mark on every
+https://www.shaperassistant.com <png...>`. Expect OK everywhere — the premium Overview corner (0.27 mm squares) and the
+5" rail (0.276 mm) are the closest to the 0.20 mm the reader managed at plan time; a miss on either is reported to the
+founder in the message below, plainly, before anything else. Record every line in the SUMMARY. Commit the pictures (only the pictures folder): "Pictures of the Shaper Assistant mark on every
 printed sheet, for the founder's look".
 
 Then stop and hand the orchestrator this summary, in these words or very close, with the absolute paths of the
 pictures and of the PDF folder:
 
-"Every template you print now carries the Shaper Assistant mark inside the board's outline, so it stays on the template
-when you cut the waste paper away. It is one block about 6.9" long and 1.3" tall: a QR code about an inch square at the
-left that opens www.shaperassistant.com, the shaperassistant.com wordmark beside it with its tall letters exactly half
-an inch high, and under the wordmark the line 'Designed and printed with www.ShaperAssistant.com'. It sits on the
-stringer side, under everything already printed near the nose, at least 4 mm from the stringer, the curve and every
-line or label; on the taped pages it is always whole on one page, never across a join (6'2": page 3 of 16; 5'6" fish:
-page 3; 12'0": page 1). On the One Long Sheet it sits under your measurement square. If you are premium and have
-uploaded a logo, your logo takes the wordmark's place at the wordmark's height; the line and the QR code stay. The QR
-squares are 1 mm, so a phone reads it from about half a metre — standing over a blank — and it survives pencil and dust.
-Nothing else on any sheet has moved.
+"Every template you cut out now carries the Shaper Assistant mark inside the board's outline, so it stays on the
+template when you cut the waste paper away — the Full Sized Template, the Paper Saver and the One Long Sheet. It is one
+block about 6.9" long and 1.3" tall: a QR code about an inch square at the left that opens www.shaperassistant.com, the
+shaperassistant.com wordmark beside it with its tall letters exactly half an inch high, and under the wordmark the line
+'Designed and printed with www.ShaperAssistant.com'. It sits on the stringer side, under everything already printed
+near the nose, at least 4 mm from the stringer, the curve and every line or label; on the taped pages it is always whole
+on one page, never across a join (6'2": page 3 of 16; 5'6" fish: page 3; 12'0": page 1). On the One Long Sheet it sits
+under your measurement square. The QR squares are 1 mm, so a phone reads it from about half a metre — standing over a
+blank — and it survives pencil and dust. Nothing else on any sheet has moved.
 
-Four things need your eye or your answer:
-1. Full-sized rail: there is no room beside the rail drawing (4 to 51 mm on every board), so the mark sits under the
-   drawing and its key, at the foot of the same page, full size (picture 6). Is that what you meant by 'beside the rail'?
-2. A rail thicker than about 4" leaves less room under the drawing than the mark needs, so there it is drawn smaller to
-   fit (picture: 4.5" thick). Keep that, or something else?
-3. Overview Sheet: the board is drawn small, so the mark is turned to run along the board inside one half and shrunk to
-   fit — about 4/10 of full size on most boards (QR about 1 cm). On short, very wide boards it gets tiny: a 4'0" x 25"
-   prints it at about 1/6 (QR 4 mm, which a phone probably cannot read; picture: 4ft 25in). Fine as it is?
-4. A premium logo is fitted to the wordmark's height, about 0.65"; a square logo therefore prints as a 0.65" square
-   (close-up picture). Is that the size you want?"
+As you asked: on the full-sized rail page it prints full size, centred at the foot of the page under the rail and its
+key, and on a rail over about 4" thick it prints smaller to fit (pictures: 4.5" and 5" thick — even at 5" the QR still
+reads). A premium logo now stands up to an inch tall, as long as the wordmark at most, left-aligned, its shape kept: a
+4:1 logo prints 4" x 1", a square one 1" x 1" (close-ups). An inch-tall logo makes the block a little taller, so on one
+board measured — the 5'6" fish's Full Sized Template on Letter — the premium block sits 2" further down page 3 than the
+free one; everywhere else it lands in the same spot.
+
+The Overview Sheet, as you suggested, carries it in the bottom-right corner, since that sheet is never cut out. The
+board drawing fills the page from top to bottom, so the corner only has room for about a third of full size: the QR
+about 8 mm square (about 7 mm under an inch-tall premium logo), the wordmark's letters about 4 mm, and the line in very
+small type (corner close-ups). It is the same size on every board, the largest that clears every board's drawing and
+labels. The Mac's reader read every QR code off the rendered pages [or: say plainly which did not]."
   </what-built>
   <how-to-verify>
-    1. Open keo-full-letter-shortboard-free.png and -premium.png: the block inside the outline, on the stringer side, clear of the curve and the Nose 12" line; the premium page shows the logo in the wordmark's place.
-    2. Open keo-closeup-free.png: the letters read, the QR scans with your phone off the screen.
+    1. Open keo-full-letter-shortboard-free.png and -premium.png: the block inside the outline, on the stringer side, clear of the curve and the Nose 12" line; the premium page shows the logo in the wordmark's place, an inch tall.
+    2. Open keo-closeup-free.png and the three premium close-ups: the letters read, the logos keep their shape, the QR scans with your phone off the screen.
     3. Open keo-full-a4-shortboard-free.png: the block well inside the page's box lines.
-    4. Open the Paper Saver, One Long Sheet, Overview and rail pictures, free and premium: the block inside the outline (beside the rail on the rail page), clear of everything.
-    5. Optionally print one PDF from the scratch folder at 100% and scan the QR code off the paper.
-    6. Answer the four questions.
+    4. Open the Paper Saver and One Long Sheet pictures, free and premium: the block inside the outline, clear of everything.
+    5. Open the Overview pictures and the two corner close-ups: the block in the bottom-right corner, clear of the drawing and its labels; judge whether the small type is acceptable.
+    6. Open the rail pictures, including 4.5" and 5" thick: the block under the key, smaller on the thick rails.
+    7. Optionally print one PDF from the scratch folder at 100% and scan the QR codes off the paper, the Overview's corner included.
   </how-to-verify>
-  <resume-signal>Type "approved" (answers to the four questions included, or "as built"), or describe what to change</resume-signal>
+  <resume-signal>Type "approved", or describe what to change</resume-signal>
   <action>
-On "approved" with every question answered "as built": write the SUMMARY and finish; the orchestrator merges into
-premium-branding.
+On "approved": write the SUMMARY and finish; the orchestrator merges into premium-branding.
 
-On an answer that changes question 1 or 2 (the rail page), question 3 (the Overview) or question 4 (the logo's height):
-make only that change — `footMarkRect`'s call or rule, `overviewMarkBlockFit`'s rule or the Overview call, or
-`logoInSlot`'s rule — with its tests, re-run Task 2's gate, re-render only the affected pictures, commit in plain
-English, and come back to this checkpoint with the new pictures. On anything else: make the change he describes, re-run
-the gate and the pictures it touches, and come back here.
+On a change: make only the change he describes — for the Overview's size or place, `OVERVIEW_MARK_BOX_MM`, the
+`overviewMarkCorner` rule or the Overview call; for the rail, `footMarkRect`'s rule or call; for a logo's size,
+`MARK_BRAND_LOGO_MAX_HEIGHT_MM` or `logoInBox` — with its tests, re-run Task 2's gate, re-render only the pictures it
+touches, commit in plain English, and come back to this checkpoint with the new pictures.
   </action>
   <verify>
     <automated>swift /Users/kontoes/Code/shaper/marketing/scripts/check-qr.swift https://www.shaperassistant.com .planning/quick/261209-keo-print-the-shaper-assistant-mark-inside-e/pictures/keo-closeup-free.png</automated>
   </verify>
-  <done>The founder has said "approved" with his answers recorded in the SUMMARY.</done>
+  <done>The founder has said "approved" to the pictures, recorded in the SUMMARY.</done>
 </task>
 
 </tasks>
@@ -578,7 +666,8 @@ the gate and the pictures it touches, and come back here.
 | T-keo-01 | Tampering | `lib/site/shaper-qr.ts` | high | mitigate | `shaper-qr.test.ts` decodes the matrix with an independent reader and requires exactly `SITE_URL`; any edit that points the code elsewhere fails the suite; Vision reads the URL off the rendered pages in Task 3 |
 | T-keo-02 | Denial of service | `drawMarkBlock` / `markBlockItems` logo | medium | mitigate | `addImage` in try/catch on the template sheets and sheet-pdf's existing inline-image rule on the rail page: a logo that will not decode is left off, the line and QR still print, the print never fails (tested) |
 | T-keo-03 | Information disclosure / Elevation | brand on a free sheet | low | mitigate | the logo comes only from `activeBrand` (server-decided premium + stored logo); free, signed-out, lapsed and unreadable all print our wordmark (tested through the dialogs' single source) |
-| T-keo-04 | Tampering | placement off the outline (a mark cut through when the template is cut) | medium | mitigate | `insideOutline` asserted true across the 248-board sweep on every sheet, both papers; the fallback is flagged and unreachable |
+| T-keo-04 | Tampering | placement off the outline (a mark cut through when the template is cut) | medium | mitigate | `insideOutline` asserted true across the 248-board sweep on the three cut-out sheets, both papers, free and with the tallest premium block; the fallback is flagged and unreachable; the Overview's corner box asserted clear of the drawing and its labels on all 18,656 cases |
+| T-keo-05 | Denial of service | a QR shrunk past reading (the Overview's corner, a 5" rail) | medium | mitigate | `OVERVIEW_MARK_MIN_QR_MODULE_MM = 0.25` held by tests on the Overview (free 0.32, inch-tall premium 0.27) and the rail page to 5" (0.295 / 0.276, block and air shrinking together); Vision reads both off the rendered pages in Task 3 |
 | T-keo-SC | Tampering | npm installs | low | accept | nothing is installed; jsQR and the Swift scripts in the main checkout's marketing folder are used only in scratch checks, never imported by the app |
 </threat_model>
 
@@ -586,22 +675,25 @@ the gate and the pictures it touches, and come back here.
 - `npx vitest run lib/site/shaper-qr.test.ts lib/geometry/print-mark.test.ts lib/geometry/template.test.ts components/template components/print-sheets/rail-full-size-sheet.test.ts components/print-sheets/drawings/mark-block.test.ts lib/units-isolation.test.ts components/wordmark.test.ts` green (a timeout re-run alone).
 - `npx next typegen && npx tsc --noEmit` and `npm run lint` clean.
 - `PW_PORT=3105 IS_WEBPACK_TEST=1 npx playwright test e2e/long-sheet.spec.ts e2e/rails-full-size-print.spec.ts` and the two `board-lock-screens` print cases green on all three profiles.
-- Vision reads `https://www.shaperassistant.com` off every rendered page carrying the block (the 4'0" x 25" Overview reported either way).
+- Vision reads `https://www.shaperassistant.com` off every rendered page carrying the block, the premium Overview corner and the 5" premium rail included (a miss reported to the founder first).
 - `git status` shows nothing under `marketing/` staged or committed by this task.
 - The orchestrator runs `npm run test:e2e:prod` after the merge.
 </verification>
 
 <success_criteria>
-- Every printed template — Full Sized (Letter, A4), Paper Saver, One Long Sheet, Overview — carries the QR, the wordmark (or a premium shaper's logo) and the credit line inside the board's outline, clear of everything already printed, never across a page seam; the full-sized rail page carries it on the same page clear of the rail.
-- Full-size letters measure exactly 1/2"; the QR is 25 mm of 1 mm squares and decodes to the site in a unit test and off the rendered paper.
+- Every template that gets cut out — Full Sized (Letter, A4), Paper Saver, One Long Sheet — carries the QR, the wordmark (or a premium shaper's logo, up to an inch tall) and the credit line inside the board's outline, clear of everything already printed, never across a page seam; the Overview Sheet carries it in its bottom-right corner, clear of the drawing (the founder's principle: cut-out sheets inside the outline, the Overview never cut out); the full-sized rail page carries it under the rail, smaller only on a rail too thick for it.
+- Full-size letters measure exactly 1/2"; the QR is 25 mm of 1 mm squares and decodes to the site in a unit test and off the rendered paper; no shrunk QR prints squares under 0.25 mm.
 - All placement maths is pure and tested in `lib/geometry/print-mark.ts`; sizes in the layout files through `inchesToMm`; units-isolation green; nothing imported from `marketing/`.
-- The founder approved the pictures and answered the four questions before the merge.
+- The founder approved the pictures before the merge.
 </success_criteria>
 
 <output>
 Create `.planning/quick/261209-keo-print-the-shaper-assistant-mark-inside-e/261209-keo-SUMMARY.md` when done: what each
 sheet now prints in plain English, the measured placements for the three named boards (page and distance from the nose
-per sheet; Overview scale), the QR square size and its reason, the Vision read-back lines, the founder's four answers,
-the discretion calls (one composition everywhere; a fixed footprint so free and premium land in the same spot; the logo
-contained in the wordmark's box; the Overview turned to read tail to nose in the right half), and the commits.
+per sheet, free and premium; the Overview's corner box and scales), the QR square size and its reason, the Vision
+read-back lines, the founder's four answers of 2026-12-09 (A1–A4) with his principle for the Overview in his words, the
+discretion calls (the row block on the cut-out sheets and the rail page, the stacked block in the Overview's corner;
+the block's height following the logo, so "same spot free or premium" holds only up to a 19.83 mm logo — the Fish 5'6"
+Letter case; the line dropping under a tall logo; one corner size on every Overview; the rail's air shrinking with the
+block), and the commits.
 </output>
