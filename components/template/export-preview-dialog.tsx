@@ -271,7 +271,10 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
   const { system } = useUnits();
   // The server's premium answer, and the only thing read to decide whether the One Long Sheet is
   // live (D-23): true for a premium shaper, a premium one whose brand could not be read included.
-  const { proFiles } = useBrand();
+  // `activeBrand` is set only when the server said premium and a paper logo is stored (D-23): that logo takes our
+  // wordmark's place in the Shaper Assistant mark every printout carries (quick 261209-keo); otherwise our wordmark prints.
+  const { proFiles, activeBrand } = useBrand();
+  const brandLogo = activeBrand?.logo ?? null;
   const [open, setOpen] = useState(false);
   const [artifact, setArtifact] = useState<ExportArtifact>("full");
   const [paperSize, setPaperSize] = useState<PaperSize>("letter");
@@ -432,6 +435,7 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
             boardName,
             dims,
             system,
+            brandLogo,
           }, tab);
         }
         generatingRef.current = false;

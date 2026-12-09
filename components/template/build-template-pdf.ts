@@ -41,6 +41,18 @@ import {
 import { inchesToMm, mm, type Litres, type Mm, type UnitsSystem } from "@/lib/geometry/units";
 import { wingPrintName, type WingFigures } from "@/lib/geometry/wing-figures";
 import { printPdf } from "@/components/template/print-pdf";
+import type { BrandLogo } from "@/lib/brand-preference";
+import {
+  markBlockPlacement,
+  tailClosureKeepOutBand,
+  tiledMarkWindows,
+  type MarkBand,
+  type MarkBlockLayout,
+  type MarkBlockPlacement,
+  type MarkRect,
+} from "@/lib/geometry/print-mark";
+import { markBlockFor } from "@/components/print-sheets/drawings/wordmark";
+import { drawMarkBlock } from "@/components/template/draw-mark-block";
 import {
   formatCalibrationMark,
   formatDim,
@@ -66,6 +78,10 @@ export interface BuildTemplatePdfOptions {
    * `export-preview-dialog.tsx` -> this field -> `markPlacements`/`markLineSegments` and every
    * `templateMarkLabelText`/`templateMarkDimensionText` call site below. */
   system: UnitsSystem;
+  /** A premium shaper's paper logo, printed in the Shaper Assistant mark in place of our wordmark (quick 261209-keo, D-23's
+   * `activeBrandOf`), or `null` — a free shaper, a premium one with no logo stored, or a brand that could not be read — and
+   * the mark prints our wordmark. Required, never defaulted, like `system`: a caller that forgets it fails to compile. */
+  brandLogo: BrandLogo | null;
   /** The page 1 name block's own dims row — every value the Summary order form's core dimensions
    * row carries (`components/summary/order-form.tsx`'s `DimensionCell` strip), read from the same
    * design state and formatted with the same `lib/geometry/units.ts` functions, so the printed
@@ -185,6 +201,22 @@ const MARK_LABEL_LINE_GAP_MM = 4;
  * post-checkpoint fix, defect 1), not by the actual `doc.text()` draw call, which needs no height
  * (jsPDF text is drawn from a baseline, not a box). */
 const MARK_LABEL_TEXT_HEIGHT_MM = 3.5;
+/** How far a station mark's label can reach above its line, as `drawMarks` draws it: 2 mm off the line, a second line 4 mm
+ * higher when the first won't fit, 3.5 mm of 9 pt text. */
+const MARK_LABEL_REACH_MM = MARK_LABEL_OFFSET_MM + MARK_LABEL_LINE_GAP_MM + MARK_LABEL_TEXT_HEIGHT_MM;
+
+/** The station bands furniture placed inside the outline keeps out of: each mark's line and the label above it, with the
+ * furniture's 4 mm of daylight either side — so no mark is ever printed through the One Long Sheet's square (D-25) or the
+ * Shaper Assistant mark (quick 261209-keo). Moved here from `build-long-sheet-pdf.ts`, beside `drawMarks`, which it describes. */
+export function markKeepOutBands(placements: readonly TemplateMarkPlacement[]): { top: number; bottom: number }[] {
+  return placements.map((p) => {
+    const labelLine = p.station - p.labelOffsetMm;
+    return {
+      top: labelLine + MARK_LABEL_REACH_MM + NAME_BOX_CLEARANCE_MM,
+      bottom: Math.min(p.station, labelLine) - NAME_BOX_CLEARANCE_MM,
+    };
+  });
+}
 
 /** Every page's own alignment box (D-09, round 2 post-checkpoint fix, defect 2) — a plain thin
  * trim line, matching the how-to box's own weight; the stringer-side edge on a column-0 page is
@@ -1012,6 +1044,51 @@ function resolvePageZeroFurniture(
   return { nameBlock, howToBox, scaleSquare };
 }
 
+/** The Shaper Assistant mark on the Full Sized Template (quick 261209-keo): its block (free or premium, `markBlockFor`) and
+ * where it goes — the first spot from the nose, page by page, inside the outline and whole on one page's box, 4 mm clear of
+ * the stringer, the curve, every box line, every station and wing mark with its label, the tail closure and page 1's name
+ * block, how-to box and scale square (`markBlockPlacement`). Resolved once from the already-resolved page-1 furniture, so
+ * the drawn block and the tested block are the same block. */
+export interface ResolvedTemplateMark {
+  block: MarkBlockLayout;
+  placement: MarkBlockPlacement;
+}
+
+/** Page 1's furniture as keep-out rectangles in the board's own frame — the name block, the how-to box and the scale square
+ * with its caption band, each from its resolved placement and size. */
+function pageZeroKeepOutRects(furniture: ResolvedPageZeroFurniture): MarkRect[] {
+  const { nameBlock, howToBox, scaleSquare } = furniture;
+  const rect = (top: number, left: number, width: number, height: number): MarkRect => ({
+    top,
+    bottom: top - height,
+    left,
+    right: left + width,
+  });
+  return [
+    rect(nameBlock.placement.topStation, nameBlock.placement.halfWidthStart, NAME_BOX_WIDTH_MM, nameBlock.content.height),
+    rect(howToBox.placement.topStation, howToBox.placement.halfWidthStart, howToBox.boxWidthMm, howToBox.boxHeightMm),
+    rect(scaleSquare.placement.topStation, scaleSquare.placement.halfWidthStart, scaleSquare.squareMm, scaleSquare.footprintHeightMm),
+  ];
+}
+
+function resolveTemplateMark(
+  options: BuildTemplatePdfOptions,
+  furniture: ResolvedPageZeroFurniture,
+  placements: readonly TemplateMarkPlacement[],
+): ResolvedTemplateMark {
+  const { layout, geometry, brandLogo } = options;
+  const block = markBlockFor(brandLogo, "row");
+  const bands: MarkBand[] = [...markKeepOutBands(placements)];
+  const tail = tailClosureKeepOutBand(geometry);
+  if (tail) bands.push(tail);
+  const pageZeroRects = pageZeroKeepOutRects(furniture);
+  const placement = markBlockPlacement(geometry, tiledMarkWindows(layout), block.widthMm, block.heightMm, (pageIndex) => ({
+    bands,
+    rects: pageIndex === 0 ? pageZeroRects : [],
+  }));
+  return { block, placement };
+}
+
 /** D-08's board name + dims block: a bordered box on page 1 (the nose page), positioned by
  * `nameBlockPlacement` so it's fully contained inside the outline's own interior there —
  * post-checkpoint fix, defect 3: "the Board Name and dimension box needs to be contained INSIDE
@@ -1081,6 +1158,7 @@ export function buildTemplatePdf(options: BuildTemplatePdfOptions): jsPDF {
   // templateHowToWrappedLines and nameBlockContent each set their own font family and size before
   // measuring, so neither depends on the other's leftover font state.
   const furniture = resolvePageZeroFurniture(doc, layout, geometry, boxes[0], dims, system);
+  const mark = resolveTemplateMark(options, furniture, placements);
 
   layout.pages.forEach((page, i) => {
     if (i > 0) doc.addPage(paper, "portrait");
@@ -1094,6 +1172,14 @@ export function buildTemplatePdf(options: BuildTemplatePdfOptions): jsPDF {
     drawPageLabel(doc, page, margin, paperDims.width, paperDims.height);
     if (page.index === 0) {
       drawNameBlock(doc, page, margin, furniture.nameBlock, boardName);
+    }
+    // The Shaper Assistant mark, last, on its own page only (quick 261209-keo).
+    if (page.index === mark.placement.pageIndex) {
+      const origin = {
+        x: halfWidthToX(mark.placement.halfWidthStart, page, margin),
+        y: stationToY(mark.placement.topStation, page, margin),
+      };
+      drawMarkBlock(doc, origin, mark.block, { brandLogo: options.brandLogo, scale: 1 });
     }
   });
 
@@ -1144,6 +1230,30 @@ export function templatePageZeroFurnitureRects(options: BuildTemplatePdfOptions)
   });
 
   return rects;
+}
+
+/** The Shaper Assistant mark on the Full Sized Template — its block, its placement in the board's frame, and the page and
+ * page-local rectangle it is drawn in — from the same resolved furniture and marks `buildTemplatePdf` draws with. Exported
+ * for testability (quick 261209-keo). */
+export function templateMarkBlock(
+  options: BuildTemplatePdfOptions,
+): ResolvedTemplateMark & { pageIndex: number; rect: TemplateFurnitureRect } {
+  const { layout, marks, geometry, dims, paper, system } = options;
+  const doc = new jsPDF({ unit: "mm", format: paper, orientation: "portrait" });
+  const furniture = resolvePageZeroFurniture(doc, layout, geometry, templatePageBoxes(layout)[0], dims, system);
+  const mark = resolveTemplateMark(options, furniture, markPlacements(layout, marks, geometry, system));
+  const page = layout.pages[mark.placement.pageIndex];
+  return {
+    ...mark,
+    pageIndex: mark.placement.pageIndex,
+    rect: {
+      name: "shaper-assistant-mark",
+      x: halfWidthToX(mark.placement.halfWidthStart, page, layout.margin),
+      y: stationToY(mark.placement.topStation, page, layout.margin),
+      width: mark.block.widthMm,
+      height: mark.block.heightMm,
+    },
+  };
 }
 
 /** The how-to box's placement, box width, box height and wrapped lines, in the board's own

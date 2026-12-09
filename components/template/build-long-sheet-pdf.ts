@@ -55,6 +55,7 @@ import {
   drawScaleSquare,
   drawTailClosure,
   halfWidthToX,
+  markKeepOutBands,
   nameBlockContent,
   stationToY,
   type BuildTemplatePdfOptions,
@@ -85,21 +86,10 @@ const SHOP_LINE_BASELINES_MM = [4, 9] as const;
 export const SQUARE_BLOCK_WIDTH_MM = SHOP_SLOT_WIDTH_MM;
 /** The measurement block's height: the square with its caption band, then the two shop lines. */
 export const SQUARE_BLOCK_HEIGHT_MM = SCALE_SQUARE_FOOTPRINT_HEIGHT_MM + SHOP_SLOT_HEIGHT_MM;
-/** How far a station mark's label can reach above its line, as `drawMarks` draws it: 2 mm off the
- * line, a second line 4 mm higher when the first won't fit, 3.5 mm of 9 pt text. */
-const MARK_LABEL_REACH_MM = 2 + 4 + 3.5;
-
-/** The station bands the measurement block keeps out of (D-25): each mark's line and the label above
- * it, with the furniture's 4 mm of daylight either side — so no mark is ever printed through the square. */
-export function markKeepOutBands(placements: readonly TemplateMarkPlacement[]): { top: number; bottom: number }[] {
-  return placements.map((p) => {
-    const labelLine = p.station - p.labelOffsetMm;
-    return {
-      top: labelLine + MARK_LABEL_REACH_MM + NAME_BOX_CLEARANCE_MM,
-      bottom: Math.min(p.station, labelLine) - NAME_BOX_CLEARANCE_MM,
-    };
-  });
-}
+/** The station bands the measurement block keeps out of (D-25) — each mark's line and its label. It lives beside
+ * `drawMarks` in `build-template-pdf.ts` now (quick 261209-keo: the Shaper Assistant mark keeps out of them too) and is
+ * re-exported here, unchanged, for this sheet's tests. */
+export { markKeepOutBands };
 
 /**
  * The long sheet's furniture, all inside the board's outline (D-25 — the founder, 2026-12-09: "Let's
