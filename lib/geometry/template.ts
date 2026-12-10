@@ -36,6 +36,43 @@ export const NAME_BOX_HEIGHT_MM = 20;
  * `scanPagesForNameBlock` (the Paper Saver strip). */
 export const NAME_BOX_CLEARANCE_MM = 4;
 
+/*
+ * The Shaper Assistant mark (quick 261209-keo, the founder, 2026-12-09): the QR code that opens the site, the
+ * shaperassistant.com wordmark (or a premium shaper's own logo) and the line "Designed and printed with
+ * www.ShaperAssistant.com", printed inside the outline of every template that gets cut out, so it stays on the template
+ * after the waste paper is cut away. Where it goes is worked out in `print-mark.ts`; these are its paper and type sizes.
+ */
+
+/** How tall the wordmark's tall letters stand (the h, from its top to the baseline) at the mark's DESIGN size: half an inch. Since
+ * the founder's second look (2026-12-09) every sheet prints the design-size block shrunk to the Overview corner's size
+ * (`markPrintScale`), so the letters print about 6.8 mm. */
+export const MARK_LETTER_HEIGHT_MM: Mm = inchesToMm(0.5);
+/** One square of the printed QR code. A phone reads a printed square of about half a millimetre from arm's length, so a whole
+ * millimetre reads from a shaper standing over a blank and survives pencil, dust and toner spread; it also puts every edge of
+ * the code on an exact millimetre, so the squares print crisp. */
+export const MARK_QR_MODULE_MM = 1;
+/** The credit line's type size, in points — the template sheets' own 12 pt. */
+export const MARK_LINE_FONT_SIZE_PT = 12;
+/** The credit line, word for word as the founder wrote it. */
+export const MARK_CREDIT_LINE = "Designed and printed with www.ShaperAssistant.com";
+/** The mark keeps the same 4 mm of daylight every other piece of template furniture keeps — off the stringer, the curve,
+ * every line and label, and a page's box lines. */
+export const MARK_CLEARANCE_MM = NAME_BOX_CLEARANCE_MM;
+/** A premium shaper's logo stands up to an inch tall in the wordmark's place (the founder, 2026-12-09: "Bigger, 1" tall"). */
+export const MARK_BRAND_LOGO_MAX_HEIGHT_MM: Mm = inchesToMm(1);
+/** The air between a tall logo's foot and the credit line under it. */
+export const MARK_LINE_GAP_MM = 2;
+/** On the Overview Sheet the mark keeps 2 mm of daylight, in paper millimetres, from the drawing and every label. */
+export const OVERVIEW_MARK_CLEARANCE_MM = 2;
+/** The Overview Sheet's bottom-left corner the mark sits in, the same on every board: clear of the drawn outline, every dashed
+ * station line and its figures, the spec list and the length label by `OVERVIEW_MARK_CLEARANCE_MM`, on Letter and A4, named
+ * or not, Imperial and Metric — 18,656 boards, proved by the corner sweep in `build-overview-pdf.test.ts`. The founder's
+ * principle (2026-12-09): sheets that get cut out carry the mark inside the outline, because they are kept and seen by others;
+ * the Overview is never cut out, so its mark sits in this corner as one column — logo, line, QR. */
+export const OVERVIEW_MARK_BOX_MM = { width: 76, height: 30 } as const;
+/** The smallest QR square any shrunk mark may print: the Mac's reader read 0.20 mm and missed 0.16 mm. */
+export const OVERVIEW_MARK_MIN_QR_MODULE_MM = 0.25;
+
 /** Paper sizes this phase supports — a closed compile-time union, never a validated free string
  * (RESEARCH.md V5). */
 export type PaperSize = "letter" | "a4";
@@ -848,7 +885,7 @@ export function templatePageBoxes(layout: TemplateLayout): TemplatePageBox[] {
   });
 }
 
-const NAME_BLOCK_SEARCH_STEP_MM = 1;
+export const NAME_BLOCK_SEARCH_STEP_MM = 1;
 /** Interior samples checked across the box's own height, so a non-monotonic taper can't sneak a
  * narrow point between two endpoint samples. */
 const NAME_BLOCK_HEIGHT_SAMPLES = 5;
@@ -947,7 +984,7 @@ const HOWTO_BOX_FINE_SAMPLE_STEP_MM = 1;
  * skipping the exact sample a maximum check depends on. Used by `howToBoxPlacement` and
  * `scaleSquarePlacement` (quick task 260903-h7t); the existing `minHalfWidthOverStationSpan` above
  * keeps its original 5-sample coarseness for `nameBlockPlacement`, unmodified. */
-function minMaxHalfWidthOverStationSpanFine(
+export function minMaxHalfWidthOverStationSpanFine(
   geometry: OutlineGeometry,
   top: number,
   bottom: number,

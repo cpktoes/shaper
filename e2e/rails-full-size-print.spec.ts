@@ -1,5 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { dismissChrome, pdfPageCount } from "./helpers/sheet-pages";
+import { brandStandIn } from "./helpers/brand";
+
+/** How many pictures a PDF holds: a picture with a see-through background is stored as the picture and its mask. */
+function pdfPictures(pdf: string): number {
+  const count = (pattern: RegExp) => pdf.match(pattern)?.length ?? 0;
+  return count(/\/Subtype\s*\/Image/g) - count(/\/SMask\s+\d+/g);
+}
 
 /**
  * RAILS' View Full Sized, on the real Print button (quick 261202-v6c, plan 09, D-06).
@@ -71,10 +78,22 @@ test.describe("RAILS' View Full Sized prints a PDF of the open section", () => {
     if (!box) throw new Error("the PDF has no MediaBox");
     expect(Number(box[1])).toBeCloseTo(792, 1);
     expect(Number(box[2])).toBeCloseTo(595.28, 1);
+    // The Shaper Assistant mark under the rail prints our wordmark for a free shaper: no picture (quick 261209-keo).
+    expect(pdf).not.toMatch(/\/Subtype\s*\/Image/);
     // The label comes back once the PDF has been handed over.
     await expect(print).toHaveText("Print");
     await expect(dialog.getByRole("alert")).toHaveCount(0);
     expect(await printCalls(page)).toBe(0);
+  });
+
+  test("a premium shaper's logo takes our wordmark's place in the mark under the rail: exactly one picture", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "the computer's print frame is the one whose bytes are read here");
+    await brandStandIn(page, "wide");
+    const { print } = await openDialog(page);
+    await print.click();
+    const pdf = await framePdf(page);
+    expect(pdf.slice(0, 5)).toBe("%PDF-");
+    expect(pdfPictures(pdf)).toBe(1);
   });
 
   test("the Print button reads Preparing… while the PDF is built, and the dialog stays as it was", async ({ page }, testInfo) => {

@@ -24,6 +24,7 @@ import { TabbedPanel, type PanelTab } from "@/components/viewer/tabbed-panel";
 import { printRailFullSize } from "@/components/print-sheets/print-rail-full-size";
 import { openPrintTab } from "@/components/template/print-pdf";
 import { useUnits } from "@/components/units-provider";
+import { useBrand } from "@/components/brand-provider";
 import { formatCalibrationMark } from "@/lib/geometry/measure-display";
 import type { RailBandsOutput, RailSectionKey } from "@/lib/geometry/rail-bands";
 import { inchesToMm, mmToInches, type Mm } from "@/lib/geometry/units";
@@ -113,6 +114,10 @@ export function ViewFullSizedDialog({
   ghostBands = false,
 }: ViewFullSizedDialogProps) {
   const { system } = useUnits();
+  // The Shaper Assistant mark at the printed page's foot carries a premium shaper's logo in our wordmark's place (quick
+  // 261209-keo); with no brand switched on it is our wordmark.
+  const { activeBrand } = useBrand();
+  const brandLogo = activeBrand?.logo ?? null;
   const [activeSection, setActiveSection] = useState<RailSectionKey>(() => firstOpenSection(sectionOpen));
 
   // Re-picks the default tab every time the dialog transitions from closed to open — a render-
@@ -137,7 +142,7 @@ export function ViewFullSizedDialog({
     setFailed(null);
     try {
       await printRailFullSize(
-        { section: activeSection, output: bands[activeSection], sharedXAxisMin, system, finishedRail, ghostBands },
+        { section: activeSection, output: bands[activeSection], sharedXAxisMin, system, finishedRail, ghostBands, brandLogo },
         tab,
       );
     } catch (error) {

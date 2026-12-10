@@ -9,8 +9,10 @@
  * `lib/geometry/template.ts`'s `computeLongSheetLayout`, placed by that file's own placement rules.
  * In the tiled sheet's how-to box's place it carries the two-inch scale square with the caption
  * "measure before cutting" and a two-line shop note (D-11), inside the outline under the name block
- * (D-25), so they stay with the template when the waste is cut away; it has no page box, no page
- * label and no tape-together instructions, because nothing is taped.
+ * (D-25), so they stay with the template when the waste is cut away; under them, still inside the
+ * outline, the Shaper Assistant mark — the QR code, the wordmark (or a premium shaper's logo) and the
+ * line "Designed and printed with www.ShaperAssistant.com" (quick 261209-keo). It has no page box, no
+ * page label and no tape-together instructions, because nothing is taped.
  *
  * Helvetica, pure black, like its three siblings in the Print Template popup (UI-SPEC § 13), and
  * built synchronously with nothing fetched, so the dialog can build and download it inside the tap
@@ -55,10 +57,22 @@ import {
   drawScaleSquare,
   drawTailClosure,
   halfWidthToX,
+  markKeepOutBands,
   nameBlockContent,
   stationToY,
   type BuildTemplatePdfOptions,
 } from "./build-template-pdf";
+import type { BrandLogo } from "@/lib/brand-preference";
+import {
+  longSheetMarkWindows,
+  markBlockPlacement,
+  tailClosureKeepOutBand,
+  type MarkBand,
+  type MarkBlockLayout,
+  type MarkBlockPlacement,
+} from "@/lib/geometry/print-mark";
+import { markBlockFor } from "@/components/print-sheets/drawings/wordmark";
+import { drawMarkBlock } from "./draw-mark-block";
 
 /** Everything the long sheet needs — the tiled builder's inputs without the layout and the paper,
  * which the sheet works out for itself (one width, D-09). */
@@ -70,6 +84,9 @@ export interface BuildLongSheetPdfOptions {
   /** Required, never defaulted, so a caller that forgets it fails to compile rather than printing Imperial. */
   system: UnitsSystem;
   dims: BuildTemplatePdfOptions["dims"];
+  /** A premium shaper's paper logo for the Shaper Assistant mark, or `null` for our wordmark (quick 261209-keo) — required,
+   * never defaulted, mirroring `BuildTemplatePdfOptions.brandLogo`. */
+  brandLogo: BrandLogo | null;
 }
 
 /** The shop note's slot, in paper millimetres: wide enough for its widest line — Metric's first
@@ -85,21 +102,10 @@ const SHOP_LINE_BASELINES_MM = [4, 9] as const;
 export const SQUARE_BLOCK_WIDTH_MM = SHOP_SLOT_WIDTH_MM;
 /** The measurement block's height: the square with its caption band, then the two shop lines. */
 export const SQUARE_BLOCK_HEIGHT_MM = SCALE_SQUARE_FOOTPRINT_HEIGHT_MM + SHOP_SLOT_HEIGHT_MM;
-/** How far a station mark's label can reach above its line, as `drawMarks` draws it: 2 mm off the
- * line, a second line 4 mm higher when the first won't fit, 3.5 mm of 9 pt text. */
-const MARK_LABEL_REACH_MM = 2 + 4 + 3.5;
-
-/** The station bands the measurement block keeps out of (D-25): each mark's line and the label above
- * it, with the furniture's 4 mm of daylight either side — so no mark is ever printed through the square. */
-export function markKeepOutBands(placements: readonly TemplateMarkPlacement[]): { top: number; bottom: number }[] {
-  return placements.map((p) => {
-    const labelLine = p.station - p.labelOffsetMm;
-    return {
-      top: labelLine + MARK_LABEL_REACH_MM + NAME_BOX_CLEARANCE_MM,
-      bottom: Math.min(p.station, labelLine) - NAME_BOX_CLEARANCE_MM,
-    };
-  });
-}
+/** The station bands the measurement block keeps out of (D-25) — each mark's line and its label. It lives beside
+ * `drawMarks` in `build-template-pdf.ts` now (quick 261209-keo: the Shaper Assistant mark keeps out of them too) and is
+ * re-exported here, unchanged, for this sheet's tests. */
+export { markKeepOutBands };
 
 /**
  * The long sheet's furniture, all inside the board's outline (D-25 — the founder, 2026-12-09: "Let's
@@ -116,11 +122,15 @@ export function longSheetFurniture(
   geometry: OutlineGeometry,
   nameBlockHeightMm: number,
   placements: readonly TemplateMarkPlacement[],
+  markBlock: MarkBlockLayout = markBlockFor(null, "row"),
 ): {
   nameBlock: NameBlockPlacement;
   block: LongSheetSquareBlockPlacement;
   square: ScaleSquarePlacement;
   shopSlot: HowToBoxPlacement;
+  /** The Shaper Assistant mark (quick 261209-keo): under the measurement block, inside the outline, clear of it, the name
+   * block, every station mark with its label and the tail cut — placed after the first three, which it never moves. */
+  mark: MarkBlockPlacement;
 } {
   const nameBlock = nameBlockPlacement(layout, geometry, NAME_BOX_WIDTH_MM, nameBlockHeightMm, NAME_BOX_CLEARANCE_MM);
   const block = longSheetSquareBlockPlacement(
@@ -144,7 +154,31 @@ export function longSheetFurniture(
     halfWidthStart: block.halfWidthStart,
     position: "interior",
   };
-  return { nameBlock, block, square, shopSlot };
+  const bands: MarkBand[] = [...markKeepOutBands(placements)];
+  const tail = tailClosureKeepOutBand(geometry);
+  if (tail) bands.push(tail);
+  const rects = [
+    {
+      top: nameBlock.topStation,
+      bottom: nameBlock.topStation - nameBlockHeightMm,
+      left: nameBlock.halfWidthStart,
+      right: nameBlock.halfWidthStart + NAME_BOX_WIDTH_MM,
+    },
+    {
+      top: block.topStation,
+      bottom: block.topStation - SQUARE_BLOCK_HEIGHT_MM,
+      left: block.halfWidthStart,
+      right: block.halfWidthStart + SQUARE_BLOCK_WIDTH_MM,
+    },
+  ];
+  const mark = markBlockPlacement(
+    geometry,
+    longSheetMarkWindows(layout, block.topStation - SQUARE_BLOCK_HEIGHT_MM),
+    markBlock.widthMm,
+    markBlock.heightMm,
+    () => ({ bands, rects }),
+  );
+  return { nameBlock, block, square, shopSlot, mark };
 }
 
 /** The board's centreline, dashed as the tiled template dashes it, down the page's left margin from
@@ -190,7 +224,8 @@ export function buildLongSheetPdf(options: BuildLongSheetPdfOptions): jsPDF {
   const tailClosure = computeTailClosure(geometry);
   const tailClosureSeg = tailClosure ? tailClosureSegments(layout, tailClosure) : [];
   const content = nameBlockContent(doc, dims, system);
-  const furniture = longSheetFurniture(layout, geometry, content.height, placements);
+  const markBlock = markBlockFor(options.brandLogo, "row");
+  const furniture = longSheetFurniture(layout, geometry, content.height, placements, markBlock);
 
   drawStringer(doc, geometry, page, margin);
   drawOutlineCurve(doc, geometry, page, margin);
@@ -206,6 +241,13 @@ export function buildLongSheetPdf(options: BuildLongSheetPdfOptions): jsPDF {
   );
   drawShopLines(doc, page, margin, furniture.shopSlot, longSheetShopLines(SCALE_SQUARE_MM, system));
   drawNameBlock(doc, page, margin, { placement: furniture.nameBlock, content }, boardName);
+  // The Shaper Assistant mark, under the measurement block (quick 261209-keo).
+  drawMarkBlock(
+    doc,
+    { x: halfWidthToX(furniture.mark.halfWidthStart, page, margin), y: stationToY(furniture.mark.topStation, page, margin) },
+    markBlock,
+    { brandLogo: options.brandLogo, scale: 1 },
+  );
 
   return doc;
 }

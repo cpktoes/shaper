@@ -43,7 +43,17 @@ import {
   templateScaleSquareCaptionRects,
   templateScaleSquarePlacement,
   wrapTextToWidth,
+  templateMarkBlock,
+  markKeepOutBands,
+  type BuildTemplatePdfOptions,
 } from "./build-template-pdf";
+import { markNamedBoard, markSweepBoards, type MarkSweepBoard } from "@/lib/geometry/__fixtures__/mark-sweep-boards";
+import { brandFixtureLogo } from "@/lib/brand/__fixtures__/brand-fixture-logos";
+import { pngBytes } from "@/lib/brand/__fixtures__/png-bytes";
+import { BRAND_LOGO_PREFIX, type BrandLogo } from "@/lib/brand-preference";
+import { MARK_CLEARANCE_MM, MARK_CREDIT_LINE, templatePageBoxes } from "@/lib/geometry/template";
+import { tailClosureKeepOutBand } from "@/lib/geometry/print-mark";
+import { markBlockFor } from "@/components/print-sheets/drawings/wordmark";
 
 function buildOptions(paper: "letter" | "a4" = "letter") {
   return buildOptionsFor(BOARD_PRESETS[0], paper);
@@ -74,6 +84,7 @@ function buildOptionsForOutline(
     paper,
     boardName,
     system: "imperial" as const,
+    brandLogo: null,
     dims: {
       length: geometry.length,
       widePointWidth: geometry.halfWidePointWidth,
@@ -191,6 +202,7 @@ describe("buildTemplatePdf", () => {
           paper,
           boardName: "",
           system: "imperial",
+          brandLogo: null,
           dims: {
             length: geometry.length,
             widePointWidth: geometry.halfWidePointWidth,
@@ -616,6 +628,7 @@ describe(
           paper,
           boardName: "Diamond Test",
           system: "imperial",
+          brandLogo: null,
           dims: {
             length: geometry.length,
             widePointWidth: geometry.halfWidePointWidth,
@@ -866,6 +879,7 @@ describe("page-0 furniture never overlaps (post-checkpoint fix, defect 4: scale 
       paper: "letter" as const,
       boardName: preset.name,
       system: "imperial" as const,
+      brandLogo: null,
       dims: {
         length: geometry.length,
         widePointWidth: geometry.halfWidePointWidth,
@@ -922,6 +936,7 @@ describe(
         paper: "letter" as const,
         boardName: preset.name,
         system: "imperial" as const,
+        brandLogo: null,
         dims: {
           length: geometry.length,
           widePointWidth: geometry.halfWidePointWidth,
@@ -1293,6 +1308,7 @@ describe("a wing's mark line and label (quick 261015-sei)", () => {
         boardName: print.preset.name,
         dims: print.dims,
         system: "imperial",
+        brandLogo: null,
       });
       expect(doc.getNumberOfPages()).toBe(print.layout.pages.length);
       const text = String(doc.output());
@@ -1493,5 +1509,158 @@ describe("scale-square caption stays inside the page box (fast task, 2026-10-15)
     const metric = scaleSquareCaptionLines(scaleSquareCaptionText("metric"), squareMm, doc);
     expect(metric.map((line) => line.text)).toEqual(["50.8 mm x 50.8 mm", "measure before taping"]);
     expect(metric[1].baselineMm).toBeGreaterThan(metric[0].baselineMm);
+  });
+});
+
+/* ---------------------------------------------------------------------------------------------------------------------
+ * The Shaper Assistant mark on the Full Sized Template (quick 261209-keo, the founder, 2026-12-09): the QR code, the
+ * wordmark (or a premium shaper's logo) and the credit line, inside the board's outline, whole on one page.
+ * ------------------------------------------------------------------------------------------------------------------- */
+
+/** The tallest premium block any sheet places: a 4:1 logo an inch tall (175.26 x 35.63 mm). */
+const WIDE_LOGO = brandFixtureLogo("wide");
+
+/** A stored logo that passes the server's check (a real PNG's signature and header) but will not decode. */
+function unreadableLogo(): BrandLogo {
+  const real = pngBytes(64, 32, () => [12, 84, 92, 255]);
+  const bytes = Buffer.concat([real.subarray(0, 33), Buffer.from("not a picture, only words. ".repeat(40), "latin1")]);
+  return { src: BRAND_LOGO_PREFIX + bytes.toString("base64"), width: 64, height: 32 };
+}
+
+function markOptions(board: MarkSweepBoard, paper: PaperSize, brandLogo: BrandLogo | null): BuildTemplatePdfOptions {
+  return {
+    layout: computeTemplateLayout(board.geometry, paper),
+    marks: board.marks,
+    geometry: board.geometry,
+    paper,
+    boardName: board.label,
+    system: "imperial",
+    brandLogo,
+    dims: board.dims,
+  };
+}
+
+/** The outline's narrowest half-width over a station span, sampled every half millimetre and at both ends. */
+function minHalfWidth(board: MarkSweepBoard, top: number, bottom: number): number {
+  let min = Math.min(sampleOutline(board.geometry, mm(top)), sampleOutline(board.geometry, mm(bottom)));
+  for (let s = bottom; s < top; s += 0.5) min = Math.min(min, sampleOutline(board.geometry, mm(s)));
+  return min;
+}
+
+/** Every rule the block keeps on one tiled sheet; returns the first broken one, or null. */
+function brokenTiledRule(board: MarkSweepBoard, paper: PaperSize, brandLogo: BrandLogo | null): string | null {
+  const options = markOptions(board, paper, brandLogo);
+  const { placement, block, rect } = templateMarkBlock(options);
+  const c = MARK_CLEARANCE_MM;
+  const eps = 1e-6;
+  if (!placement.insideOutline) return "fell back outside the outline";
+  const top = placement.topStation;
+  const bottom = top - block.heightMm;
+  const left = placement.halfWidthStart;
+  const right = left + block.widthMm;
+  const box = templatePageBoxes(options.layout)[placement.pageIndex];
+  if (top > box.stationRange[1] - c + eps || bottom < box.stationRange[0] + c - eps) return "crosses its page's box (station)";
+  if (left < Math.max(0, box.halfWidthRange[0]) + c - eps || right > box.halfWidthRange[1] - c + eps) return "crosses its page's box (width)";
+  if (minHalfWidth(board, top, bottom) < right + c - 0.05) return "the curve comes within 4 mm of its outboard edge";
+  const bands = markKeepOutBands(markPlacements(options.layout, board.marks, board.geometry, "imperial"));
+  const tail = tailClosureKeepOutBand(board.geometry);
+  if (tail) bands.push(tail);
+  if (bands.some((band) => band.bottom < top - eps && band.top > bottom + eps)) return "crosses a mark or the tail closure";
+  if (placement.pageIndex === 0) {
+    for (const f of templatePageZeroFurnitureRects(options)) {
+      const grown = { ...f, x: f.x - c, y: f.y - c, width: f.width + 2 * c, height: f.height + 2 * c };
+      if (rectsOverlap(grown, rect)) return `within 4 mm of the ${f.name}`;
+    }
+  }
+  return null;
+}
+
+describe("the Shaper Assistant mark on the Full Sized Template (quick 261209-keo)", () => {
+  const boards = markSweepBoards();
+
+  it("sweeps 248 preset boards and 28 winged ones", () => {
+    expect(boards).toHaveLength(276);
+  });
+
+  for (const [label, logo] of [
+    ["free (the wordmark)", null],
+    ["premium (the tallest block, a 4:1 logo an inch tall)", WIDE_LOGO],
+  ] as const) {
+    it(`${label}: inside the outline, whole on one page's box, clear of every mark and every piece of page-1 furniture, on every board, Letter and A4`, () => {
+      const broken: string[] = [];
+      for (const board of boards) {
+        for (const paper of ["letter", "a4"] as const) {
+          const rule = brokenTiledRule(board, paper, logo);
+          if (rule) broken.push(`${board.label} ${paper}: ${rule}`);
+        }
+      }
+      expect(broken).toEqual([]);
+    }, 240_000);
+  }
+
+  // Measured at the Overview corner's size (the founder's second look, 2026-12-09): the smaller block fits on page 1 near the
+  // nose on all three. (At half-inch letters it sat on page 3 of the fish and the shortboard.)
+  it("lands where it was measured on the three named boards (page, and distance from the nose to within 1 mm)", () => {
+    const cases: [MarkSweepBoard, PaperSize, BrandLogo | null, number, number, number][] = [
+      [markNamedBoard("fish", 66), "letter", null, 1, 14, 92],
+      [markNamedBoard("fish", 66), "letter", WIDE_LOGO, 1, 14, 92],
+      [markNamedBoard("fish", 66), "a4", null, 1, 14, 142],
+      [markNamedBoard("shortboard"), "letter", null, 1, 16, 188],
+      [markNamedBoard("shortboard"), "letter", WIDE_LOGO, 1, 16, 172],
+      [markNamedBoard("shortboard"), "a4", null, 1, 16, 188],
+      [markNamedBoard("longboard", 144), "letter", null, 1, 30, 105],
+      [markNamedBoard("longboard", 144), "a4", null, 1, 28, 105],
+    ];
+    for (const [board, paper, logo, page, pages, fromNose] of cases) {
+      const options = markOptions(board, paper, logo);
+      const { placement } = templateMarkBlock(options);
+      expect(options.layout.pages).toHaveLength(pages);
+      expect(placement.pageIndex + 1).toBe(page);
+      expect(Math.abs(board.geometry.length - placement.topStation - fromNose)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  describe("the printed file", () => {
+    const board = markNamedBoard("shortboard");
+    const text = (logo: BrandLogo | null) =>
+      Buffer.from(buildTemplatePdf(markOptions(board, "letter", logo)).output("arraybuffer")).toString("latin1");
+    const count = (s: string, pattern: RegExp) => s.match(pattern)?.length ?? 0;
+    // A picture with a see-through background is stored as the picture and its mask: count the pictures, not the masks.
+    const pictures = (s: string) => count(s, /\/Subtype\s*\/Image/g) - count(s, /\/SMask\s+\d+/g);
+    const line = `(${MARK_CREDIT_LINE}) Tj`;
+
+    it("free: the credit line once, our wordmark, and no picture", () => {
+      const free = text(null);
+      expect(free.split(line)).toHaveLength(2);
+      expect(free).not.toMatch(/\/Subtype\s*\/Image/);
+    });
+
+    it("premium: exactly one picture, the logo, drawn at the block's logo size (4:1, at the Overview corner's size), and the credit line", () => {
+      const premium = text(WIDE_LOGO);
+      expect(pictures(premium)).toBe(1);
+      // jsPDF places a picture with its size in points: the block's logo box (50.27 x 12.57 mm) is about 142.50 x 35.62 pt.
+      const { logo } = markBlockFor(WIDE_LOGO, "row");
+      const pt = (v: number) => (v / inchesToMm(1)) * 72;
+      expect(logo.w / logo.h).toBeCloseTo(4, 6);
+      const placed = premium.match(/([\d.]+) 0 0 ([\d.]+) [\d.]+ [\d.]+ cm/);
+      expect(placed).not.toBeNull();
+      expect(Number(placed![1])).toBeCloseTo(pt(logo.w), 6);
+      expect(Number(placed![2])).toBeCloseTo(pt(logo.h), 6);
+      expect(premium.split(line)).toHaveLength(2);
+    });
+
+    it("a logo the PDF cannot read is left off; the line and the QR code still print", () => {
+      const broken = text(unreadableLogo());
+      expect(broken).not.toMatch(/\/Subtype\s*\/Image/);
+      expect(broken.split(line)).toHaveLength(2);
+    });
+
+    it("every piece of furniture already on the sheet prints exactly where it did, with or without a logo", () => {
+      for (const paper of ["letter", "a4"] as const) {
+        expect(templatePageZeroFurnitureRects(markOptions(board, paper, WIDE_LOGO))).toEqual(
+          templatePageZeroFurnitureRects(markOptions(board, paper, null)),
+        );
+      }
+    });
   });
 });

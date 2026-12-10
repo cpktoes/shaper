@@ -14,6 +14,12 @@
  * (`centreCloseStation`) `components/outline/outline-viewer.tsx`'s own closed-path construction
  * reads — no curve math is duplicated here, only the coordinate transform into this page's own
  * millimetre space differs (jsPDF `unit: "mm"` instead of an SVG viewBox).
+ *
+ * The Shaper Assistant mark (quick 261209-keo) sits in the page's bottom-left corner, outside the
+ * drawing, as one column — the wordmark (or a premium shaper's logo), the line "Designed and printed
+ * with www.ShaperAssistant.com", the QR code. The founder's principle (2026-12-09): sheets that get
+ * cut out carry the mark inside the outline, because they are kept and others see them; this sheet
+ * is never cut out, so its mark sits in the corner — "Logo, line, QR stacked on eachother".
  */
 
 import jsPDF from "jspdf";
@@ -26,6 +32,10 @@ import { mm, squareMmToSquareInches, type Mm, type UnitsSystem } from "@/lib/geo
 import { wingPrintName, type WingFigures } from "@/lib/geometry/wing-figures";
 import { wrapTextToWidth } from "@/components/template/build-template-pdf";
 import { printPdf } from "@/components/template/print-pdf";
+import type { BrandLogo } from "@/lib/brand-preference";
+import { overviewMarkCorner, overviewSpecFloorMm, type MarkBlockLayout } from "@/lib/geometry/print-mark";
+import { markBlockFor } from "@/components/print-sheets/drawings/wordmark";
+import { drawMarkBlock } from "@/components/template/draw-mark-block";
 
 export interface BuildOverviewPdfOptions {
   geometry: OutlineGeometry;
@@ -44,6 +54,9 @@ export interface BuildOverviewPdfOptions {
    * them, read off the open board. Absent or empty on a board whose bottom is flat, so the sheet prints exactly as
    * before. */
   bottomLines?: readonly string[];
+  /** A premium shaper's paper logo for the Shaper Assistant mark, or `null` for our wordmark (quick 261209-keo) — required,
+   * never defaulted, mirroring `BuildTemplatePdfOptions.brandLogo`. */
+  brandLogo: BrandLogo | null;
 }
 
 const TITLE_FONT_SIZE_PT = 18;
@@ -52,8 +65,8 @@ const BOARD_NAME_FONT_SIZE_PT = 11;
 const BOARD_NAME_GAP_MM = 7;
 const CONTENT_TOP_GAP_MM = 8;
 
-const SPEC_FONT_SIZE_PT = 9;
-const SPEC_LINE_HEIGHT_MM = 5;
+export const SPEC_FONT_SIZE_PT = 9;
+export const SPEC_LINE_HEIGHT_MM = 5;
 /** Narrowed from an original 85mm (round 3 post-checkpoint fix, defect 4: "the board can be
  * larger on the page") — the spec list is only 11 lines of plain text, none of them close to
  * needing 85mm at 9pt courier; `wrapTextToWidth` still wraps anything that doesn't fit, so
@@ -72,17 +85,17 @@ const STRINGER_LINE_WEIGHT_MM = 0.35;
 const STRINGER_DASH_PATTERN = [10, 3];
 const STATION_LINE_WEIGHT_MM = 0.3;
 const STATION_DASH_PATTERN = [4, 3];
-const STATION_VALUE_FONT_SIZE_PT = 9;
-const STATION_LABEL_FONT_SIZE_PT = 7;
-const STATION_TEXT_GAP_MM = 2;
+export const STATION_VALUE_FONT_SIZE_PT = 9;
+export const STATION_LABEL_FONT_SIZE_PT = 7;
+export const STATION_TEXT_GAP_MM = 2;
 /** Vertical gap between a station line's own name label and its second, smaller line (round 3
  * post-checkpoint fix, defect 3: the WIDEPOINT line's own "WP OFFSET — ..." distance label,
  * stacked beneath its name the same way `drawMarks` already stacks a name above a dimension when
  * one line doesn't have room for both). */
-const STATION_SECONDARY_LABEL_GAP_MM = 4;
-const STATION_SECONDARY_LABEL_FONT_SIZE_PT = 6.5;
+export const STATION_SECONDARY_LABEL_GAP_MM = 4;
+export const STATION_SECONDARY_LABEL_FONT_SIZE_PT = 6.5;
 
-const LENGTH_LABEL_FONT_SIZE_PT = 11;
+export const LENGTH_LABEL_FONT_SIZE_PT = 11;
 /** Vertical room reserved above the drawn outline for the length label — post-checkpoint addition
  * (03-04): "the length label at the top" (e.g. `6'0" - 72"`), never overlapping the nose tip. */
 const LENGTH_LABEL_TOP_RESERVE_MM = 9;
@@ -204,7 +217,9 @@ export function wrapSpecLine(line: string, doc: jsPDF): string[] {
  * How far apart the spec list's rows are drawn: 5 mm, as on every sheet printed so far, for any list that fits above
  * the page's bottom margin at that pitch — every list without a bottom does. Only a list too long for the page (a
  * board with two wings and every section of its bottom cut) is drawn tighter, by exactly as much as it takes for its
- * last row to stand on the margin, so no line of it is ever lost off the foot of the sheet.
+ * last row to stand on the margin, so no line of it is ever lost off the foot of the sheet. Since quick 261209-keo the
+ * sheet passes the Shaper Assistant mark's floor (`overviewSpecFloorMm`) as `pageHeight` with a zero margin, so the list
+ * stops above the mark's corner; the rule itself is unchanged.
  */
 export function specLinePitch(rows: number, contentTop: number, pageHeight: number, margin: number): number {
   const room = pageHeight - margin - contentTop;
@@ -379,47 +394,54 @@ function drawClosedOutline(
 }
 
 /**
- * Builds the one-page Overview Sheet: title, board name (when set), the full spec list, and the
- * scaled outline with its three labeled dashed stations. Every number drawn here comes from
- * `geometry`, `outline`, or a fixed drawing constant above — nothing in this function computes
- * outline geometry of its own, matching `buildTemplatePdf`'s own contract.
+ * Everything the Overview Sheet's layout decides before it draws (quick 261209-keo): where the content starts, the spec
+ * list's wrapped rows and their pitch, the drawing's box, the outline's scale and place, and the station mapping.
+ * `buildOverviewPdf` draws from this one frame, and the corner sweep in the tests measures the same frame, so the printed
+ * page and the tested page cannot disagree. Leaves `doc`'s font at the spec list's.
  */
-export function buildOverviewPdf(options: BuildOverviewPdfOptions): jsPDF {
+export interface OverviewFrame {
+  margin: number;
+  titleY: number;
+  /** The board name as printed (trimmed), or "" when none is set. */
+  boardNameText: string;
+  contentTop: number;
+  specRows: string[];
+  specPitch: number;
+  drawingTop: number;
+  drawingBox: { x0: number; width: number; height: number };
+  scale: number;
+  boardWidthPage: number;
+  boardHeightPage: number;
+  outlineLeft: number;
+  centerX: number;
+  outlineTop: number;
+  stationToY: (station: number) => number;
+  halfWidthToX: (halfWidth: number, side: 1 | -1) => number;
+}
+
+export function overviewFrame(options: BuildOverviewPdfOptions, doc: jsPDF): OverviewFrame {
   const { geometry, outline, paper, boardName, system } = options;
   const paperDims = PAPER_MM[paper];
   const margin = TEMPLATE_MARGIN_MM;
-
-  const doc = new jsPDF({ unit: "mm", format: paper, orientation: "portrait" });
-  doc.setDrawColor(0);
-  doc.setTextColor(0);
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(TITLE_FONT_SIZE_PT);
   const titleY = margin + TITLE_TOP_GAP_MM;
-  doc.text("Surfboard Template Specs", margin, titleY);
 
   let contentTop = titleY + CONTENT_TOP_GAP_MM;
-  const trimmedName = boardName.trim();
-  if (trimmedName.length > 0) {
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(BOARD_NAME_FONT_SIZE_PT);
-    doc.text(trimmedName, margin, contentTop);
-    contentTop += BOARD_NAME_GAP_MM;
-  }
+  const boardNameText = boardName.trim();
+  if (boardNameText.length > 0) contentTop += BOARD_NAME_GAP_MM;
 
   // Spec column — courier, matching the prototype's own monospace <pre> block, so every line's
   // label and value stay column-aligned the way a shaper reads a spec sheet.
   doc.setFont("courier", "normal");
   doc.setFontSize(SPEC_FONT_SIZE_PT);
-  const wrappedSpecLines = overviewSpecLines(outline, geometry, system, options.wings ?? [], options.bottomLines ?? []).flatMap(
+  const specRows = overviewSpecLines(outline, geometry, system, options.wings ?? [], options.bottomLines ?? []).flatMap(
     (line) => wrapSpecLine(line, doc),
   );
   doc.setFont("courier", "normal");
   doc.setFontSize(SPEC_FONT_SIZE_PT);
-  const specPitch = specLinePitch(wrappedSpecLines.length, contentTop, paperDims.height, margin);
-  wrappedSpecLines.forEach((line, i) => {
-    doc.text(line, margin, contentTop + (i + 1) * specPitch);
-  });
+  // The list's last row stands no lower than the Shaper Assistant mark's corner allows (quick 261209-keo): its floor is the
+  // corner box's top less the 2 mm daylight and the rows' descenders, passed as the page edge with no margin. Every list of
+  // up to 40 rows (44 on A4) keeps its 5 mm pitch; only a longer one is drawn tighter.
+  const specPitch = specLinePitch(specRows.length, contentTop, overviewSpecFloorMm(paperDims.height, margin, SPEC_FONT_SIZE_PT), 0);
 
   // Outline drawing region — right of the spec column, filling the rest of the page (round 3
   // post-checkpoint fix, defect 4: "the board can be larger on the page" — the box math itself now
@@ -449,6 +471,77 @@ export function buildOverviewPdf(options: BuildOverviewPdfOptions): jsPDF {
 
   const stationToY = (station: number) => outlineTop + (geometry.length - station) * scale;
   const halfWidthToX = (halfWidth: number, side: 1 | -1) => centerX + side * halfWidth * scale;
+
+  return {
+    margin,
+    titleY,
+    boardNameText,
+    contentTop,
+    specRows,
+    specPitch,
+    drawingTop,
+    drawingBox,
+    scale,
+    boardWidthPage,
+    boardHeightPage,
+    outlineLeft,
+    centerX,
+    outlineTop,
+    stationToY,
+    halfWidthToX,
+  };
+}
+
+/** The Shaper Assistant mark on the Overview Sheet (quick 261209-keo): the column block (logo, line, QR), the corner box it
+ * sits in, its drawn rectangle on the page (the QR's quiet zone aside) and its scale. */
+export function overviewMarkBlock(options: BuildOverviewPdfOptions): {
+  block: MarkBlockLayout;
+  box: { x: number; y: number; w: number; h: number };
+  rect: { x: number; y: number; w: number; h: number };
+  scale: number;
+} {
+  const paperDims = PAPER_MM[options.paper];
+  const block = markBlockFor(options.brandLogo, "column");
+  const corner = overviewMarkCorner(paperDims.width, paperDims.height, TEMPLATE_MARGIN_MM, block);
+  return {
+    block,
+    box: corner.box,
+    rect: { x: corner.x, y: corner.y, w: block.widthMm * corner.scale, h: block.heightMm * corner.scale },
+    scale: corner.scale,
+  };
+}
+
+/**
+ * Builds the one-page Overview Sheet: title, board name (when set), the full spec list, and the
+ * scaled outline with its three labeled dashed stations. Every number drawn here comes from
+ * `geometry`, `outline`, or a fixed drawing constant above — nothing in this function computes
+ * outline geometry of its own, matching `buildTemplatePdf`'s own contract.
+ */
+export function buildOverviewPdf(options: BuildOverviewPdfOptions): jsPDF {
+  const { geometry, paper, system } = options;
+
+  const doc = new jsPDF({ unit: "mm", format: paper, orientation: "portrait" });
+  doc.setDrawColor(0);
+  doc.setTextColor(0);
+
+  const frame = overviewFrame(options, doc);
+  const { margin, titleY, contentTop, specPitch, outlineTop, centerX, boardHeightPage, stationToY, halfWidthToX } = frame;
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(TITLE_FONT_SIZE_PT);
+  doc.text("Surfboard Template Specs", margin, titleY);
+
+  if (frame.boardNameText.length > 0) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(BOARD_NAME_FONT_SIZE_PT);
+    doc.text(frame.boardNameText, margin, contentTop - BOARD_NAME_GAP_MM);
+  }
+
+  doc.setFont("courier", "normal");
+  doc.setFontSize(SPEC_FONT_SIZE_PT);
+  frame.specRows.forEach((line, i) => {
+    doc.text(line, margin, contentTop + (i + 1) * specPitch);
+  });
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(LENGTH_LABEL_FONT_SIZE_PT);
@@ -498,6 +591,11 @@ export function buildOverviewPdf(options: BuildOverviewPdfOptions): jsPDF {
       });
     }
   }
+
+  // The Shaper Assistant mark, last, in the page's bottom-left corner (quick 261209-keo): this sheet is never cut out, so
+  // the mark sits outside the drawing, one column — the wordmark or the shaper's logo, the line, the QR.
+  const mark = overviewMarkBlock(options);
+  drawMarkBlock(doc, { x: mark.rect.x, y: mark.rect.y }, mark.block, { brandLogo: options.brandLogo, scale: mark.scale });
 
   return doc;
 }

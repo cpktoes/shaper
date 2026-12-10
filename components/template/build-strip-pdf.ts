@@ -46,6 +46,18 @@ import {
   type TemplateFurnitureRect,
 } from "@/components/template/build-template-pdf";
 import { printPdf } from "@/components/template/print-pdf";
+import type { BrandLogo } from "@/lib/brand-preference";
+import {
+  markBlockPlacement,
+  stripMarkKeepOutBands,
+  stripMarkWindows,
+  tailClosureKeepOutBand,
+  type MarkBlockLayout,
+  type MarkBlockPlacement,
+  type MarkRect,
+} from "@/lib/geometry/print-mark";
+import { markBlockFor } from "@/components/print-sheets/drawings/wordmark";
+import { drawMarkBlock } from "@/components/template/draw-mark-block";
 
 /** Every input `buildStripPdf` needs, fixed complete now — `dims` is the SAME seven-value shape
  * `BuildTemplatePdfOptions.dims` carries, so the export dialog builds one object and hands it to
@@ -62,6 +74,9 @@ export interface BuildStripPdfOptions {
    * strip's own call sites (`stripMarkSegments`/`stripLabelRows`, still on their imperial default
    * here) flip to it in Plan 02. */
   system: UnitsSystem;
+  /** A premium shaper's paper logo for the Shaper Assistant mark, or `null` for our wordmark (quick 261209-keo) — required,
+   * never defaulted, mirroring `BuildTemplatePdfOptions.brandLogo`. */
+  brandLogo: BrandLogo | null;
 }
 
 const OUTLINE_LINE_WEIGHT_MM = 0.5;
@@ -359,6 +374,45 @@ function computeStripFurniture(
   return { scaleSquare: furniture.scaleSquare, nameBlock: furniture.nameBlock, nameBoxHeight };
 }
 
+/** The Shaper Assistant mark on the Paper Saver (quick 261209-keo): its block and where it goes — the first spot from the
+ * nose, page by page, inside the outline and inside one page's own room (clear of the overlap it shares with a neighbour),
+ * 4 mm off the stringer or a slid page's edge, clear of every label row, the page numeral, every mark line, the tail cut,
+ * the name block and the scale square. */
+export interface ResolvedStripMark {
+  block: MarkBlockLayout;
+  placement: MarkBlockPlacement;
+}
+
+function resolveStripMark(
+  options: BuildStripPdfOptions,
+  furniture: { scaleSquare: StripFurniturePlacement; nameBlock: StripFurniturePlacement; nameBoxHeight: number },
+): ResolvedStripMark {
+  const { layout, marks, geometry, system, brandLogo } = options;
+  const block = markBlockFor(brandLogo, "row");
+  const rows = stripLabelRows(layout, marks, geometry, system);
+  const segments = stripMarkSegments(layout, marks, geometry, system);
+  const tail = tailClosureKeepOutBand(geometry);
+  const rect = (p: StripFurniturePlacement, width: number, height: number): MarkRect => ({
+    top: p.topStation,
+    bottom: p.topStation - height,
+    left: p.halfWidthStart,
+    right: p.halfWidthStart + width,
+  });
+  const furnitureRects: { pageIndex: number; rect: MarkRect }[] = [
+    { pageIndex: furniture.nameBlock.pageIndex, rect: rect(furniture.nameBlock, NAME_BOX_WIDTH_MM, furniture.nameBoxHeight) },
+    {
+      pageIndex: furniture.scaleSquare.pageIndex,
+      rect: rect(furniture.scaleSquare, SCALE_SQUARE_MM, SCALE_SQUARE_MM + SCALE_SQUARE_CAPTION_GAP_MM + SCALE_SQUARE_CAPTION_HEIGHT_MM),
+    },
+  ];
+  const placement = markBlockPlacement(geometry, stripMarkWindows(layout), block.widthMm, block.heightMm, (pageIndex) => {
+    const bands = stripMarkKeepOutBands(layout.pages[pageIndex], rows, segments);
+    if (tail) bands.push(tail);
+    return { bands, rects: furnitureRects.filter((f) => f.pageIndex === pageIndex).map((f) => f.rect) };
+  });
+  return { block, placement };
+}
+
 /** Builds the multi-page jsPDF document for one `StripLayout` — a landscape page per station band,
  * each one slid sideways onto the curve. Iterates data handed to it; nothing in this function
  * computes strip geometry of its own. The scale square and the name block are each drawn on
@@ -378,7 +432,9 @@ export function buildStripPdf(options: BuildStripPdfOptions): jsPDF {
   const rows = stripLabelRows(layout, marks, geometry, system);
   const tailClosure = computeTailClosure(geometry);
   const tailClosureSeg = tailClosure ? tailClosureSegments(layout, tailClosure) : [];
-  const { scaleSquare, nameBlock } = computeStripFurniture(doc, layout, marks, geometry, dims, system);
+  const furniture = computeStripFurniture(doc, layout, marks, geometry, dims, system);
+  const { scaleSquare, nameBlock } = furniture;
+  const mark = resolveStripMark(options, furniture);
 
   layout.pages.forEach((page, i) => {
     if (i > 0) doc.addPage(paper, "landscape");
@@ -397,9 +453,38 @@ export function buildStripPdf(options: BuildStripPdfOptions): jsPDF {
     if (page.index === nameBlock.pageIndex) {
       drawNameBlock(doc, page, margin, nameBlock, boardName, dims, system);
     }
+    // The Shaper Assistant mark, last, on its own page only (quick 261209-keo).
+    if (page.index === mark.placement.pageIndex) {
+      const origin = {
+        x: halfWidthToX(mark.placement.halfWidthStart, page, margin),
+        y: stationToY(mark.placement.topStation, page, margin),
+      };
+      drawMarkBlock(doc, origin, mark.block, { brandLogo: options.brandLogo, scale: 1 });
+    }
   });
 
   return doc;
+}
+
+/** The Shaper Assistant mark on the Paper Saver — its block, its placement in the board's frame, and its page and page-local
+ * rectangle — from the same furniture `buildStripPdf` draws with. Exported for testability (quick 261209-keo). */
+export function stripMarkBlock(options: BuildStripPdfOptions): ResolvedStripMark & { pageIndex: number; rect: StripFurnitureRect } {
+  const { layout, marks, geometry, dims, paper, system } = options;
+  const doc = new jsPDF({ unit: "mm", format: paper, orientation: "landscape" });
+  const mark = resolveStripMark(options, computeStripFurniture(doc, layout, marks, geometry, dims, system));
+  const page = layout.pages[mark.placement.pageIndex];
+  return {
+    ...mark,
+    pageIndex: mark.placement.pageIndex,
+    rect: {
+      name: "shaper-assistant-mark",
+      pageIndex: mark.placement.pageIndex,
+      x: halfWidthToX(mark.placement.halfWidthStart, page, layout.margin),
+      y: stationToY(mark.placement.topStation, page, layout.margin),
+      width: mark.block.widthMm,
+      height: mark.block.heightMm,
+    },
+  };
 }
 
 /** A `TemplateFurnitureRect` that also carries the page it was projected onto — the strip's own

@@ -23,6 +23,30 @@ import jsPDF from "jspdf";
 import { wingFigures } from "@/lib/geometry/wing-figures";
 import { placedWings, wingRadiusTop, type Wing } from "@/lib/geometry/wings";
 import { wrapTextToWidth } from "@/components/template/build-template-pdf";
+import { sampleOutline } from "@/lib/geometry/outline";
+import {
+  MARK_CREDIT_LINE,
+  MARK_QR_MODULE_MM,
+  OVERVIEW_MARK_BOX_MM,
+  OVERVIEW_MARK_CLEARANCE_MM,
+  OVERVIEW_MARK_MIN_QR_MODULE_MM,
+} from "@/lib/geometry/template";
+import { overviewSpecFloorMm } from "@/lib/geometry/print-mark";
+import { markPrintScale } from "@/components/print-sheets/drawings/wordmark";
+import { brandFixtureLogo } from "@/lib/brand/__fixtures__/brand-fixture-logos";
+import { pngBytes } from "@/lib/brand/__fixtures__/png-bytes";
+import { BRAND_LOGO_PREFIX, type BrandLogo } from "@/lib/brand-preference";
+import {
+  LENGTH_LABEL_FONT_SIZE_PT,
+  SPEC_FONT_SIZE_PT,
+  STATION_LABEL_FONT_SIZE_PT,
+  STATION_SECONDARY_LABEL_FONT_SIZE_PT,
+  STATION_SECONDARY_LABEL_GAP_MM,
+  STATION_TEXT_GAP_MM,
+  STATION_VALUE_FONT_SIZE_PT,
+  overviewFrame,
+  overviewMarkBlock,
+} from "./build-overview-pdf";
 import {
   buildOverviewPdf,
   overviewFileName,
@@ -38,7 +62,7 @@ import {
 function buildOptions(paper: "letter" | "a4" = "letter", presetIndex = 0, system: UnitsSystem = "imperial") {
   const preset = BOARD_PRESETS[presetIndex];
   const geometry = buildOutline(preset.outline);
-  return { geometry, outline: preset.outline, paper, boardName: preset.name, system };
+  return { geometry, outline: preset.outline, paper, boardName: preset.name, system, brandLogo: null };
 }
 
 describe("buildOverviewPdf", () => {
@@ -59,7 +83,7 @@ describe("buildOverviewPdf", () => {
     for (const preset of BOARD_PRESETS) {
       const geometry = buildOutline(preset.outline);
       for (const paper of ["letter", "a4"] as const) {
-        const doc = buildOverviewPdf({ geometry, outline: preset.outline, paper, boardName: "", system: "imperial" });
+        const doc = buildOverviewPdf({ geometry, outline: preset.outline, paper, boardName: "", system: "imperial", brandLogo: null });
         expect(doc.getNumberOfPages()).toBe(1);
       }
     }
@@ -69,7 +93,7 @@ describe("buildOverviewPdf", () => {
     const preset = BOARD_PRESETS[0];
     const outline = { ...preset.outline, widePointWidth: inchesToMm(25) };
     const geometry = buildOutline(outline);
-    const doc = buildOverviewPdf({ geometry, outline, paper: "letter", boardName: preset.name, system: "imperial" });
+    const doc = buildOverviewPdf({ geometry, outline, paper: "letter", boardName: preset.name, system: "imperial", brandLogo: null });
     expect(doc.getNumberOfPages()).toBe(1);
   });
 
@@ -90,6 +114,7 @@ describe("buildOverviewPdf", () => {
       paper: "letter",
       boardName: "Diamond Test",
       system: "imperial",
+      brandLogo: null,
     });
     expect(diamondDoc.getNumberOfPages()).toBe(1);
 
@@ -100,6 +125,7 @@ describe("buildOverviewPdf", () => {
       paper: "a4",
       boardName: "",
       system: "imperial",
+      brandLogo: null,
     });
     expect(swallowDoc.getNumberOfPages()).toBe(1);
   });
@@ -562,7 +588,7 @@ describe("the Overview Sheet lists each wing (quick 261015-sei)", () => {
 
   it("builds one page whose own text carries the wing lines", () => {
     const { preset, outline, geometry, figures } = wingedFish("imperial");
-    const doc = buildOverviewPdf({ geometry, outline, paper: "letter", boardName: preset.name, system: "imperial", wings: figures });
+    const doc = buildOverviewPdf({ geometry, outline, paper: "letter", boardName: preset.name, system: "imperial", wings: figures, brandLogo: null });
     expect(doc.getNumberOfPages()).toBe(1);
     const text = String(doc.output());
     expect(text).toContain('Wing 2: 3/16" @ 4 1/2"');
@@ -729,7 +755,7 @@ describe("the Overview Sheet lists the bottom's cuts (Phase 17, D-26)", () => {
     for (const paper of ["letter", "a4"] as const) {
       const { preset, outline, geometry, board } = bottomBoards()[0];
       const bottomLines = bottomPrintLines(resolveBottom(cutBottom(board, { center: "Deep Single Concave" }, 6), board), board, "imperial");
-      const doc = buildOverviewPdf({ geometry, outline, paper, boardName: preset.name, system: "imperial", bottomLines });
+      const doc = buildOverviewPdf({ geometry, outline, paper, boardName: preset.name, system: "imperial", bottomLines, brandLogo: null });
       expect(doc.getNumberOfPages()).toBe(1);
       const text = String(doc.output());
       expect(text).toContain("Bottom:");
@@ -747,10 +773,209 @@ describe("the Overview Sheet lists the bottom's cuts (Phase 17, D-26)", () => {
     for (const paper of ["letter", "a4"] as const) {
       for (const { preset, outline, geometry } of bottomBoards()) {
         for (const system of ["imperial", "metric"] as const) {
-          const options = { geometry, outline, paper, boardName: preset.name, system };
+          const options = { geometry, outline, paper, boardName: preset.name, system, brandLogo: null };
           expect(pdfBody(buildOverviewPdf({ ...options, bottomLines: [] }))).toBe(pdfBody(buildOverviewPdf(options)));
         }
       }
     }
+  });
+});
+
+/* ---------------------------------------------------------------------------------------------------------------------
+ * The Shaper Assistant mark on the Overview Sheet (quick 261209-keo, the founder, 2026-12-09): this sheet is never cut out,
+ * so the mark sits in the page's bottom-left corner, outside the drawing, as one column — logo, line, QR.
+ * ------------------------------------------------------------------------------------------------------------------- */
+
+describe("the Shaper Assistant mark in the Overview Sheet's bottom-left corner (quick 261209-keo)", () => {
+  const WIDE_LOGO = brandFixtureLogo("wide");
+  const ptMm = (pt: number) => inchesToMm(pt / 72);
+  type Box = { x: number; y: number; w: number; h: number };
+  const hits = (a: Box, b: Box) => a.x < b.x + b.w - 1e-9 && b.x < a.x + a.w - 1e-9 && a.y < b.y + b.h - 1e-9 && b.y < a.y + a.h - 1e-9;
+
+  it("the corner box sits on the left and bottom margins of Letter and A4; the free column prints at 0.534 of the design size and an inch-tall logo's at 0.495", () => {
+    for (const paper of ["letter", "a4"] as const) {
+      const geometry = buildOutline(BOARD_PRESETS[0].outline);
+      const base = { geometry, outline: BOARD_PRESETS[0].outline, paper, boardName: "", system: "imperial" as const };
+      for (const [logo, size] of [[null, 0.534], [WIDE_LOGO, 0.495]] as const) {
+        const mark = overviewMarkBlock({ ...base, brandLogo: logo });
+        // The block comes already at its print size (`markBlockFor`), so the corner draws it at 1: its QR squares are the
+        // print scale times the 1 mm design square.
+        expect(mark.scale).toBeCloseTo(1, 9);
+        expect(mark.block.qr.moduleMm * mark.scale).toBeCloseTo(size * MARK_QR_MODULE_MM, 3);
+        expect(markPrintScale(logo)).toBeCloseTo(size, 3);
+        expect(mark.box.x).toBe(10);
+        expect(mark.box.y + mark.box.h).toBeCloseTo(PAPER_MM[paper].height - 10, 9);
+        expect(mark.box.w).toBe(OVERVIEW_MARK_BOX_MM.width);
+        expect(mark.box.h).toBe(OVERVIEW_MARK_BOX_MM.height);
+        // Anchored to the box's bottom-left and wholly inside it (the QR's quiet zone aside, which lies in the margin).
+        expect(mark.rect.x).toBe(mark.box.x);
+        expect(mark.rect.y + mark.rect.h).toBeCloseTo(mark.box.y + mark.box.h, 9);
+        expect(mark.rect.w).toBeLessThanOrEqual(mark.box.w + 1e-9);
+        expect(mark.rect.h).toBeLessThanOrEqual(mark.box.h + 1e-9);
+        expect(mark.block.qr.moduleMm * mark.scale).toBeGreaterThanOrEqual(OVERVIEW_MARK_MIN_QR_MODULE_MM);
+      }
+    }
+  });
+
+  // The measurements' 18,656 cases: each preset at every 2" from 4'0" to 12'0", every 1" from 16" to 25" wide and 27", 29" and
+  // 31" from 7'0", on Letter and A4, with and without a name, in Imperial and Metric. Each text is measured with jsPDF at the
+  // builder's own fonts: a station label as its width by 0.8 em centred on its line (drawn baseline-middle), a spec row and the
+  // length label from 0.75 em above to 0.25 em below the baseline.
+  it("the corner box stays 2 mm clear of the outline, every station line and its words, every spec row and the length label, on every board the editor can make", () => {
+    const doc = new jsPDF({ unit: "mm", format: "letter", orientation: "portrait" });
+    const misses: string[] = [];
+    let cases = 0;
+    for (const preset of BOARD_PRESETS) {
+      for (let lengthIn = 48; lengthIn <= 144; lengthIn += 2) {
+        const widths = [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, ...(lengthIn >= 84 ? [27, 29, 31] : [])];
+        for (const widthIn of widths) {
+          const outline = { ...preset.outline, length: inchesToMm(lengthIn), widePointWidth: inchesToMm(widthIn) };
+          const geometry = buildOutline(outline);
+          for (const paper of ["letter", "a4"] as const) {
+            for (const boardName of ["", preset.name]) {
+              for (const system of ["imperial", "metric"] as const) {
+                cases += 1;
+                const options = { geometry, outline, paper, boardName, system, brandLogo: null };
+                const frame = overviewFrame(options, doc);
+                const { box } = overviewMarkBlock(options);
+                const g = OVERVIEW_MARK_CLEARANCE_MM;
+                const keepOut: Box = { x: box.x - g, y: box.y - g, w: box.w + 2 * g, h: box.h + 2 * g };
+                const things: [string, Box][] = [];
+                // The outline, every 1 mm of station over the box's height.
+                for (let s = 0; s <= geometry.length; s += 1) {
+                  const y = frame.stationToY(s);
+                  if (y < keepOut.y || y > keepOut.y + keepOut.h) continue;
+                  const half = sampleOutline(geometry, mm(s)) * frame.scale;
+                  things.push(["the outline", { x: frame.centerX - half, y, w: 2 * half, h: 0.001 }]);
+                }
+                // The station lines and their words.
+                for (const line of overviewStationLines(geometry, system)) {
+                  const halfWidth = sampleOutline(geometry, line.station);
+                  const y = frame.stationToY(line.station);
+                  const xLeft = frame.halfWidthToX(halfWidth, -1);
+                  const xRight = frame.halfWidthToX(halfWidth, 1);
+                  things.push([`the ${line.label} line`, { x: xLeft, y: y - 0.1, w: xRight - xLeft, h: 0.2 }]);
+                  doc.setFont("helvetica", "bold");
+                  doc.setFontSize(STATION_VALUE_FONT_SIZE_PT);
+                  const value = overviewStationWidthText(halfWidth, system);
+                  const valueW = doc.getTextWidth(value);
+                  const valueEm = ptMm(STATION_VALUE_FONT_SIZE_PT);
+                  things.push([`the ${line.label} width`, { x: xLeft - STATION_TEXT_GAP_MM - valueW, y: y - 0.4 * valueEm, w: valueW, h: 0.8 * valueEm }]);
+                  doc.setFontSize(STATION_LABEL_FONT_SIZE_PT);
+                  const labelEm = ptMm(STATION_LABEL_FONT_SIZE_PT);
+                  things.push([`the ${line.label} name`, { x: xRight + STATION_TEXT_GAP_MM, y: y - 0.4 * labelEm, w: doc.getTextWidth(line.label), h: 0.8 * labelEm }]);
+                  if (line.secondaryLabel) {
+                    doc.setFont("helvetica", "normal");
+                    doc.setFontSize(STATION_SECONDARY_LABEL_FONT_SIZE_PT);
+                    const em = ptMm(STATION_SECONDARY_LABEL_FONT_SIZE_PT);
+                    const y2 = y + STATION_SECONDARY_LABEL_GAP_MM;
+                    things.push(["the WP OFFSET line", { x: xRight + STATION_TEXT_GAP_MM, y: y2 - 0.4 * em, w: doc.getTextWidth(line.secondaryLabel), h: 0.8 * em }]);
+                  }
+                }
+                // The spec rows.
+                doc.setFont("courier", "normal");
+                doc.setFontSize(SPEC_FONT_SIZE_PT);
+                const specEm = ptMm(SPEC_FONT_SIZE_PT);
+                frame.specRows.forEach((row, i) => {
+                  const baseline = frame.contentTop + (i + 1) * frame.specPitch;
+                  things.push([`spec row ${i + 1}`, { x: frame.margin, y: baseline - 0.75 * specEm, w: doc.getTextWidth(row), h: specEm }]);
+                });
+                // The length label.
+                doc.setFont("helvetica", "bold");
+                doc.setFontSize(LENGTH_LABEL_FONT_SIZE_PT);
+                const lengthText = overviewLengthLabelText(geometry.length, system);
+                const lengthW = doc.getTextWidth(lengthText);
+                const lengthEm = ptMm(LENGTH_LABEL_FONT_SIZE_PT);
+                const lengthBaseline = frame.outlineTop - 3;
+                things.push(["the length label", { x: frame.centerX - lengthW / 2, y: lengthBaseline - 0.75 * lengthEm, w: lengthW, h: lengthEm }]);
+                for (const [name, rect] of things) {
+                  if (hits(rect, keepOut)) {
+                    misses.push(`${preset.id} ${lengthIn}" x ${widthIn}" ${paper} ${boardName ? "named" : "unnamed"} ${system}: ${name}`);
+                    break;
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(cases).toBe(18_656);
+    expect(misses.slice(0, 20)).toEqual([]);
+  }, 600_000);
+
+  describe("the spec list stops above the corner", () => {
+    const doc = new jsPDF({ unit: "mm", format: "letter", orientation: "portrait" });
+
+    it("every preset's list and the winged Fish's keep their 5 mm pitch on Letter and A4 — the same rows in the same places", () => {
+      for (const paper of ["letter", "a4"] as const) {
+        for (const system of ["imperial", "metric"] as const) {
+          for (const { preset, outline, geometry } of bottomBoards()) {
+            for (const boardName of ["", preset.name]) {
+              expect(overviewFrame({ geometry, outline, paper, boardName, system, brandLogo: null }, doc).specPitch).toBe(5);
+            }
+          }
+          const { preset, outline, geometry, figures } = wingedFish(system);
+          expect(overviewFrame({ geometry, outline, paper, boardName: preset.name, system, wings: figures, brandLogo: null }, doc).specPitch).toBe(5);
+        }
+      }
+    });
+
+    it("the fullest list ends with its last row's descent 2 mm above the corner box, at a pitch over 4 mm", () => {
+      const fish = bottomBoards().find((b) => b.preset.id === "fish")!;
+      for (const paper of ["letter", "a4"] as const) {
+        for (const system of ["imperial", "metric"] as const) {
+          const { preset, outline, geometry, figures } = wingedFish(system);
+          const bottomLines = bottomPrintLines(resolveBottom(cutBottom(fish.board, EVERY_CUT, 8), fish.board), fish.board, system);
+          for (const boardName of ["", preset.name]) {
+            const options = { geometry, outline, paper, boardName, system, wings: figures, bottomLines, brandLogo: null };
+            const frame = overviewFrame(options, doc);
+            const { box } = overviewMarkBlock(options);
+            const lastDescent = frame.contentTop + frame.specRows.length * frame.specPitch + ptMm(SPEC_FONT_SIZE_PT) / 4;
+            expect(lastDescent).toBeLessThanOrEqual(box.y - OVERVIEW_MARK_CLEARANCE_MM + 1e-9);
+            expect(frame.specPitch).toBeGreaterThan(4);
+            expect(frame.specPitch).toBeLessThanOrEqual(5);
+          }
+        }
+      }
+    });
+
+    it("on Letter with a name, a 40-row list keeps 5 mm and a 41-row list is drawn tighter", () => {
+      const floor = overviewSpecFloorMm(PAPER_MM.letter.height, 10, SPEC_FONT_SIZE_PT);
+      const contentTop = 32; // the margin, the title and the board name
+      expect(specLinePitch(40, contentTop, floor, 0)).toBe(5);
+      expect(specLinePitch(41, contentTop, floor, 0)).toBeLessThan(5);
+    });
+  });
+
+  describe("the printed file", () => {
+    const preset = BOARD_PRESETS[0];
+    const geometry = buildOutline(preset.outline);
+    const text = (logo: BrandLogo | null) =>
+      Buffer.from(
+        buildOverviewPdf({ geometry, outline: preset.outline, paper: "letter", boardName: preset.name, system: "imperial", brandLogo: logo }).output("arraybuffer"),
+      ).toString("latin1");
+    const count = (s: string, pattern: RegExp) => s.match(pattern)?.length ?? 0;
+    const line = `(${MARK_CREDIT_LINE}) Tj`;
+
+    it("free: the credit line once and no picture", () => {
+      const free = text(null);
+      expect(free.split(line)).toHaveLength(2);
+      expect(free).not.toMatch(/\/Subtype\s*\/Image/);
+    });
+
+    it("premium: exactly one picture and the credit line", () => {
+      const premium = text(WIDE_LOGO);
+      expect(count(premium, /\/Subtype\s*\/Image/g) - count(premium, /\/SMask\s+\d+/g)).toBe(1);
+      expect(premium.split(line)).toHaveLength(2);
+    });
+
+    it("a logo the PDF cannot read is left off; the line still prints", () => {
+      const real = pngBytes(64, 32, () => [12, 84, 92, 255]);
+      const bytes = Buffer.concat([real.subarray(0, 33), Buffer.from("not a picture, only words. ".repeat(40), "latin1")]);
+      const broken = text({ src: BRAND_LOGO_PREFIX + bytes.toString("base64"), width: 64, height: 32 });
+      expect(broken).not.toMatch(/\/Subtype\s*\/Image/);
+      expect(broken.split(line)).toHaveLength(2);
+    });
   });
 });

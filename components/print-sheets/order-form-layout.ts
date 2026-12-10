@@ -590,6 +590,13 @@ export const ORDER_FORM_LAYOUT = {
       entryGapMm: 24 * DOT_MM,
       lineGapMm: 8 * DOT_MM,
     },
+    /**
+     * The Shaper Assistant mark at the page's foot, under the rail and its key (quick 261209-keo; the founder, 2026-12-09: "Under
+     * the rail", and on a rail too thick to leave room, "Shrink to fit"): the least air kept between the key (or the plot) and
+     * the block at its design size, about 4.2 mm. It shrinks with the block to the size the mark prints at (`markPrintScale`,
+     * the Overview corner's size since the founder's second look — about 2.3 mm free), and again with it on a thick rail.
+     */
+    mark: { minGapAboveMm: 16 * DOT_MM },
   },
 
   /**
