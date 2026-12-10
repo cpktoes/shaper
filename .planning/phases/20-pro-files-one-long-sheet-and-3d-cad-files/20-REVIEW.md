@@ -132,6 +132,8 @@ The D-02 and D-22 acceptance runs covered a Shortboard, a Fish, a Shortboard wit
 
 ### WR-03: The long sheet's Download PDF works whenever the card is picked, without re-checking `proFiles`
 
+**Status: FIXED** in `4215f20a` (browser proof in `4d3ffacc`). The long sheet counts as picked only while `proFiles` is true, Download PDF returns before saving when it is false, and a picked long sheet goes back to Full Sized Template through a render-phase reset. Pinned by `lib/export/pro-files-source.test.ts` and by `e2e/long-sheet.spec.ts` (premium turns off while the sheet is picked).
+
 **File:** `components/template/export-preview-dialog.tsx:465-482, 486, 541-552`
 
 **Issue:** Whether the card is locked is decided when the cards are drawn: `artifactCards(system, proFiles)` and `pickArtifact` ignoring a locked card. Downloading is not tied to that:
@@ -152,6 +154,8 @@ if (!proFiles) return;
 Also send `artifact` back to `"full"` when `proFiles` turns false, using the dialog's existing render-phase reset pattern.
 
 ### WR-04: When the background worker fails, both 40 MB files are rebuilt on the page's own thread without the shaper asking
+
+**Status: FIXED** in `331c4b60`. The page-thread fallback runs only where a Worker cannot be constructed; `onerror`, `onmessageerror` and a `postMessage` throw now finish as the existing failed state, and the next tap's `retry()` starts a fresh worker. Pinned by `lib/export/pro-files-source.test.ts`.
 
 **File:** `components/3d/use-cad-files.ts:119-128`
 
