@@ -52,6 +52,8 @@ The weaknesses are of two kinds:
 
 ### WR-01: A STEP failure now also takes away the 3D .dxf
 
+**Status:** fixed in `b08e512e` (2026-12-10). `cadFiles()` builds each file on its own and returns `{ ok, file }` per file; the worker reply, `use-cad-files.ts` and the 3D page's two buttons carry that per-file state, and only the failed file's button shows the (unchanged) failed line. Tests: a STEP failure still yields the .dxf, and the reverse (`lib/export/cad-files.test.ts`).
+
 **File:** `lib/export/step.ts:334`, `lib/export/step.ts:595` (and `lib/export/cad-files.ts:77`, `components/3d/cad-files.worker.ts:37-43`)
 
 **Issue:** This change adds two new `throw`s to `writeStep`:
@@ -75,6 +77,8 @@ export function cadFiles(surface: BoardSurface, boardName: string, stamp?: strin
 Then carry a per-file `ok` through `CadFilesReply` and `use-cad-files.ts`, so only the STEP button shows the failed line.
 
 ### WR-02: The writer re-derives the mesh's "nothing drawn here" rule from different numbers
+
+**Status:** fixed in `38af48bf` (2026-12-10). `BoardSurface.undrawnSpans` is the mesh's own decision; the writer reads it. A test checks it against the old writer rule on every fixture board and that the mesh draws nothing across an undrawn span. STEP bytes identical on all 129 boards.
 
 **File:** `lib/export/step.ts:516-528` (mirrors `lib/geometry/board-surface.ts:459-464`)
 
@@ -103,6 +107,8 @@ Add a test asserting that the writer and the mesh skip the same spans on every f
 
 ### WR-03: No test checks that a pcurve actually lies on its edge
 
+**Status:** fixed in `b6bc15c0` (2026-12-10). `readStep` now returns `pcurveGap` (and `pcurveGapEdge`), evaluating each LINE / 2D B-spline / plane placement from the file; every one of the 12 named boards is held to 1e-3 mm (worst measured about 1.4e-5 mm), and two deliberately corrupted files are shown to be caught.
+
 **File:** `lib/export/step.ts:825-863` (`readStep`), `lib/export/step.test.ts:258-263`, `e2e/pro-files.spec.ts:156-158`
 
 **Issue:** The fix rests on each pcurve, mapped through its face's surface, landing on the edge's 3D curve. That is what Fusion 360 trims by.
@@ -126,6 +132,8 @@ expect(read.pcurveGap).toBeLessThan(1e-3)
 1e-3 mm is the file's own declared uncertainty. Run it on every board.
 
 ### WR-04: Only 2 of the 49 channelled fixture boards run through the writer in CI
+
+**Status:** fixed in `dbbeff63` (2026-12-10). A closure-only pass (`readStep(text, { closureOnly: true })`) over a sample of 25 of the 49 channelled boards (every setup on two or more presets, plus the Off Stringer board) runs in about 45 s; all 49 passed in a full pass of about 85 s, switched on with `SHAPER_ALL_CHANNELLED=1`.
 
 **File:** `lib/export/step.test.ts:49-62`
 
@@ -161,6 +169,8 @@ describe.each(phase17ChannelBoards().map((b) => ({ label: b.label })))("channell
 
 ### WR-05: The vertex check now quietly excuses any undrawn vertex on every board
 
+**Status:** fixed in `327c0fbe` (2026-12-10). The exemption is pinned to the Fish 8 channels rolled vee board; every other board must have no undrawn ring vertex.
+
 **File:** `lib/export/step.test.ts:151-154`
 
 **Issue:** `verticesOffTheSolid` now asks only about ring vertices that the mesh's triangles use. The doc comment claims that "every other board draws every ring vertex, so there this asks for all of them, as before", but no assertion holds that claim.
@@ -177,6 +187,8 @@ Or return `undrawn.length` from the helper and assert on it per board.
 ## Info
 
 ### IN-01: Nothing stops NaN or Infinity from reaching the file
+
+**Status:** fixed in `5de54db4` (2026-12-10). `real()` throws on a non-finite number.
 
 **File:** `lib/export/step.ts:168-174`
 
