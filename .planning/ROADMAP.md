@@ -246,7 +246,7 @@ Cross-cutting constraints: the premium mark is Clerk public metadata `{"plan":"p
 **Goal:** Premium file outputs beside the ones every shaper has: the full-size template as one long single sheet of paper (a roll printer's or a print shop's), and 3D files in `.dxf` and STEP (`.step` / `.stp`) that CAD programs open.
 **Requirements**: R1–R4 (`20-SPEC.md`, the founder's words of 2026-12-07, locked in the discussion; decisions D-01–D-24 in `20-CONTEXT.md`; the approved `20-UI-SPEC.md`)
 **Depends on:** Phase 19 (the premium mark)
-**Plans:** 4/5 plans executed in 3 waves (planned 2026-12-09; research 20-RESEARCH.md, rulings D-19–D-24)
+**Plans:** 5/5 plans complete in 3 waves (planned 2026-12-09; research 20-RESEARCH.md, rulings D-19–D-24); live 2026-12-10 as main 263eb37f
 
 Plans:
 
@@ -259,7 +259,7 @@ Plans:
 - [x] **20-04:** The Print Template window's fourth card, Full Sized Template - One Long Sheet: a tall preview cell at the page's true proportions, Download PDF inside the tap, the card locked for a free shaper
 
 **Wave 3** *(blocked on Wave 2)*
-- [ ] **20-05:** Go-live — the scoped-then-full gate and the code review on the merged branch, the founder's Fusion 360 checks (one solid, volume within 0.5%, the .dxf's layers and mesh), the sheet at true size, the downloads on his iPhone, iPad, Home Screen app and Android, his typed "go", the push and the deploy marker, his live look
+- [x] **20-05:** Go-live — the scoped-then-full gate and the code review on the merged branch, the founder's Fusion 360 checks (one solid, volume within 0.5%, the .dxf's layers and mesh), the sheet at true size, the downloads on his iPhone, iPad, Home Screen app and Android, his typed "go", the push and the deploy marker, his live look
 
 Cross-cutting constraints: every file is the surface's own millimetres (D-17, Rule 2); the .brd, the tiled templates and the wireframe DXF layers are byte-identical to today; a free page never receives a way to make the files (D-15); nothing said under any button about omissions (D-04, D-06).
 
@@ -289,4 +289,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 17. BOTTOM — Bottom Contours | 23/23 | Complete    | 2026-11-11 |
 | 18. A GUIDE on Every Page | 10/10 | Complete    | 2026-11-10 |
 | 19. Your Brand on the Order Form and in the Shaping Bay | 9/9 | Complete    | 2026-12-08 |
-| 20. Pro Files — One Long Sheet and 3D CAD Files | 4/5 | In Progress | — |
+| 20. Pro Files — One Long Sheet and 3D CAD Files | 5/5 | Complete    | 2026-12-10 |
