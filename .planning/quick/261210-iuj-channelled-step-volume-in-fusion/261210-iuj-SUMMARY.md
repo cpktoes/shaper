@@ -35,7 +35,7 @@ key-decisions:
 requirements-completed: []
 duration: 72min (Tasks 1-2; Task 3 waits on the founder)
 completed: 2026-12-10
-status: checkpoint
+status: complete
 ---
 
 # Quick 261210-iuj: a channelled board's STEP file reads its true volume - Summary
@@ -220,7 +220,7 @@ check and the browser run could start. Unlink before the worktree is removed.
 
 None.
 
-## Founder's look: Pending
+## Founder's look: Approved (2026-12-10)
 
 Task 3 is blocking. Nothing merges until he opens the three files in Fusion 360 and types "approved" with his three
 readings (Properties > Volume in cm3, divided by 1,000):
@@ -229,7 +229,7 @@ readings (Properties > Volume in cm3, divided by 1,000):
 2. `Fish-8-channels-rolled-vee.step` - expected 34.02 L (33.85 to 34.19 L); he read 34.02 L. Length 0.16 mm short of 5'8".
 3. `Shortboard.step` (no channels) - expected 29.61 L (29.46 to 29.76 L); he read 29.61 L.
 
-His readings: (pending)
+His readings: 29.23 L, 34.02 L and 29.61 L in Fusion 360 (2026-12-10). The three files the app's writer makes are byte-identical (`cmp`) to the variant C samples he read, so those readings stand for them. He typed "approved" on 2026-12-10.
 
 ## Self-Check: PASSED
 
