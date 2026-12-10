@@ -233,3 +233,9 @@ The `.brd` line keeps its done line in the same way, but there a new export repl
 _Reviewed: 2026-12-10T04:52:45Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
+
+## Founder's dispositions (2026-12-10)
+
+- WR-01: shipped as is; the files move to the server before M5 (20-CONTEXT D-26 and the to-do).
+- WR-02: a square-wing Fish joins the founder's Fusion 360 check before the push (D-27).
+- IN-01 … IN-06: not fixed for this release.

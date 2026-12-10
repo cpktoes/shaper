@@ -97,10 +97,17 @@ approved in 20-01 and 20-02. The picture was re-recorded with `--update-snapshot
 re-run alone passed (EXIT 0, 1 passed), and it is committed as 2a800ded. With that and the known, already-live x-3d failure,
 the gate is green.
 
-## Code review: Pending
+## Code review: Done
 
-To be run by the orchestrator (`/gsd-code-review`) now that the gate is recorded; any fix is made as a gap or quick task and
-the gate's touched parts are re-run.
+The orchestrator's code review ran on Opus (Fable paused) over the 27 changed source files, including quick 261209-keo's
+mark: no blockers, 4 warnings, 6 notes (20-REVIEW.md, 068f1e18).
+- WR-03 (the long sheet's Download PDF didn't re-check premium): fixed in 4215f20a, with a browser proof in 4d3ffacc.
+- WR-04 (a failed background worker rebuilt both files on the page's thread): fixed in 331c4b60.
+- Their gates: tsc 0, lint 0, vitest (lib/export, components/3d, components/template) 1,221 passed, and pro-files,
+  long-sheet and three-d-export on three profiles 85 passed with no flakes.
+- WR-01 (the lock is on the buttons): the founder chose "Ship as is, fix before M5" (D-26, plus a to-do).
+- WR-02 (square-wing knots): the founder added a square-wing Fish to his Fusion check (D-27).
+- The IN-* notes are left for later.
 
 ## Founder's checks (Task 2): Pending
 

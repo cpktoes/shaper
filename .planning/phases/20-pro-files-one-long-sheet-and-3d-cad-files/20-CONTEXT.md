@@ -141,6 +141,13 @@ The research (`20-RESEARCH.md`) proved a hand-written STEP AP214 solid in OpenCa
   viewer shows the mesh."). A test copy with the same faces written as R12 polyface meshes did no better: "polyface worked
   in my other viewer too, but not Fusion." So the writer keeps `3DFACE` records, and the 3D .dxf's surface is for the other
   CAD and CAM programs that read it. The STEP file is the 3D file for Fusion. Nothing on the 3D page names Fusion for the .dxf.
+- **D-26 (2026-12-10, at the go-live code review's WR-01):** D-15's "a free account's page never receives a way to make the
+  file" is reworded for this release as **"a free page never shows, loads or runs the builders"**. The lock is on the
+  buttons; billing is not live, so nothing paid can be taken. The founder: "Ship as is, fix before M5". Before paid
+  tiers, the files are made on the server (to-do 2026-12-10-build-pro-files-on-the-server-before-paid-tiers).
+- **D-27 (2026-12-10, at WR-02):** square wings give the STEP two knots 0.000025 mm apart, under its declared 0.001 mm
+  tolerance. The founder adds **a Fish with square wings** to his Fusion 360 check before "go": "Add it to my check".
+  If Fusion opens it as one body, nothing changes. If it complains, the knot fix goes in before the push.
 
 ### Claude's Discretion
 - The STEP flavour's technicalities: AP214 or AP242, how the surfaces are fitted (B-spline surfaces through the rings, how many
