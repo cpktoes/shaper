@@ -532,7 +532,8 @@ export function ThreeDScreen() {
   // both files — the board's solid and its curves plus mesh — are made in one background worker as soon as the surface is drawn — from `built.surface`, the drawn board with its notch, wings and
   // every cut, never the .brd's square-tail, no-channels board — and the tap only saves those bytes, inside the tap with
   // nothing awaited (Safari's rule). `proFiles` is the server's answer (D-23); a free page starts no worker and loads no
-  // writer. A failed build sets both buttons' lines and leaves both live, so a press on either tries again.
+  // writer. Each file has its own outcome (quick 261210-iuj, WR-01): when the STEP solid cannot be made the 3D .dxf is
+  // still saved, and only the STEP button reads failed. A failed file's button stays live, so a press on it tries again.
   const cad = useCadFiles(built.ok ? built.surface : null, boardName, proFiles && built.ok);
   const cadAvailability: CadAvailability = !proFiles
     ? "locked"
@@ -542,13 +543,14 @@ export function ThreeDScreen() {
         ? "ready"
         : "preparing";
   const [stepResult, setStepResult] = useState<CadLineState>({ kind: "idle" });
-  const stepLine: CadLineState = cad.state.kind === "failed" ? { kind: "failed" } : stepResult;
+  const stepFailed = cad.state.kind === "failed" || (cad.state.kind === "ready" && !cad.state.step.ok);
+  const stepLine: CadLineState = stepFailed ? { kind: "failed" } : stepResult;
   const onExportStep = () => {
-    if (cad.state.kind !== "ready") {
+    if (cad.state.kind !== "ready" || !cad.state.step.ok) {
       cad.retry();
       return;
     }
-    const { step } = cad.state;
+    const { file: step } = cad.state.step;
     try {
       download(step.name, step.data, STEP_MIME);
       setStepResult({ kind: "done", fileName: step.name, sections: step.sectionCount });
@@ -558,13 +560,14 @@ export function ThreeDScreen() {
     }
   };
   const [dxfResult, setDxfResult] = useState<CadDxfLineState>({ kind: "idle" });
-  const dxfLine: CadDxfLineState = cad.state.kind === "failed" ? { kind: "failed" } : dxfResult;
+  const dxfFailed = cad.state.kind === "failed" || (cad.state.kind === "ready" && !cad.state.dxf.ok);
+  const dxfLine: CadDxfLineState = dxfFailed ? { kind: "failed" } : dxfResult;
   const onExportDxf = () => {
-    if (cad.state.kind !== "ready") {
+    if (cad.state.kind !== "ready" || !cad.state.dxf.ok) {
       cad.retry();
       return;
     }
-    const { dxf } = cad.state;
+    const { file: dxf } = cad.state.dxf;
     try {
       download(dxf.name, dxf.data, DXF_MIME);
       setDxfResult({ kind: "done", fileName: dxf.name, slices: dxf.sliceCount, faces: dxf.faceCount });

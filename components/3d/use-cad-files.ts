@@ -10,7 +10,7 @@
  * Keyed on the surface and the board's name: when either changes the old worker is ended and a new one started, and an
  * answer that comes back for an older board is dropped by its id. Only where a worker cannot be made at all does the
  * same work run on the page, after a frame has painted `Preparing…`, with the writers fetched by a dynamic import and
- * kept. A worker that starts and then fails (an error, a reply that cannot be read, a failed result) reads as failed,
+ * kept. A worker that starts and then fails (an error, a reply that cannot be read, both files failed) reads as failed,
  * and the shaper's next tap tries again with a fresh worker: the page's own thread never rebuilds both 40 MB files
  * unasked (the Phase 20 code review, WR-04).
  *
@@ -19,15 +19,19 @@
  * (`lib/export/pro-files-source.test.ts`).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CadDxfFile, CadStepFile } from "@/lib/export/cad-files";
+import type { CadDxfFile, CadMade, CadStepFile } from "@/lib/export/cad-files";
 import type { BoardSurface } from "@/lib/geometry/board-surface";
 import type { CadFilesReply, CadFilesRequest } from "./cad-files.worker";
 
-/** Where the files stand: not wanted (a free page, or no board), being made, ready to save, or failed. */
+/**
+ * Where the files stand: not wanted (a free page, or no board), being made, answered, or failed as a whole (the worker
+ * itself broke). An answered build carries each file's own outcome — one can be ready to save while the other failed
+ * (quick 261210-iuj, WR-01).
+ */
 export type CadFilesState =
   | { kind: "off" }
   | { kind: "preparing" }
-  | { kind: "ready"; step: CadStepFile; dxf: CadDxfFile }
+  | { kind: "ready"; step: CadMade<CadStepFile>; dxf: CadMade<CadDxfFile> }
   | { kind: "failed" };
 
 /** The writers' module, as the page's fallback fetches it. */
@@ -85,7 +89,8 @@ export function useCadFiles(
         moduleRef.current = writers;
         if (!current()) return;
         const { step, dxf } = writers.cadFiles(build.surface, build.boardName);
-        finish({ kind: "ready", step, dxf });
+        if (!step.ok && !dxf.ok) finish({ kind: "failed" });
+        else finish({ kind: "ready", step, dxf });
       } catch (error) {
         console.error("The CAD files could not be made:", error);
         finish({ kind: "failed" });
@@ -112,11 +117,10 @@ export function useCadFiles(
       if (event.data.id !== id) return;
       release();
       const { result } = event.data;
-      if (result.ok) finish({ kind: "ready", step: result.step, dxf: result.dxf });
-      else {
+      if (!result.step.ok && !result.dxf.ok) {
         console.error("The CAD files could not be made in the background worker.");
         finish({ kind: "failed" });
-      }
+      } else finish({ kind: "ready", step: result.step, dxf: result.dxf });
     };
     // A worker that fails once it is running reads as failed — the existing failed line, and the next tap retries.
     worker.onerror = (event) => {

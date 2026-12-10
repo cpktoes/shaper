@@ -66,13 +66,33 @@ export function cadDxf(surface: BoardSurface, boardName: string): CadDxfFile {
   };
 }
 
-/** Both CAD files for one board: what the 3D page's Worker makes in one message (D-19). */
+/** One of the two files, made or not: a file that could not be made is `{ ok: false }` and never takes the other with it. */
+export type CadMade<T> = { ok: true; file: T } | { ok: false };
+
+/** Both CAD files for one board: what the 3D page's Worker makes in one message (D-19), each file with its own outcome. */
 export interface CadFiles {
-  step: CadStepFile;
-  dxf: CadDxfFile;
+  step: CadMade<CadStepFile>;
+  dxf: CadMade<CadDxfFile>;
 }
 
-/** The board's STEP file and its 3D .dxf. `stamp` is the STEP header's time, as `cadStep` takes it. */
+/** Makes one file, answering a throw as `{ ok: false }` (logged, so the console says why). */
+function attempt<T>(label: string, make: () => T): CadMade<T> {
+  try {
+    return { ok: true, file: make() };
+  } catch (error) {
+    console.error(`The ${label} could not be made:`, error);
+    return { ok: false };
+  }
+}
+
+/**
+ * The board's STEP file and its 3D .dxf, built independently (quick 261210-iuj, WR-01): the STEP writer refuses a board
+ * whose solid it cannot close, and that refusal must not take away the .dxf, which has nothing to do with it — nor the
+ * other way round. `stamp` is the STEP header's time, as `cadStep` takes it.
+ */
 export function cadFiles(surface: BoardSurface, boardName: string, stamp?: string): CadFiles {
-  return { step: cadStep(surface, boardName, stamp), dxf: cadDxf(surface, boardName) };
+  return {
+    step: attempt("STEP file", () => cadStep(surface, boardName, stamp)),
+    dxf: attempt("3D .dxf", () => cadDxf(surface, boardName)),
+  };
 }

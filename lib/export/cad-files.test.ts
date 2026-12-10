@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { boardSlices, buildBoardSurface, type BoardSurface } from "../geometry/board-surface";
 import { DEFAULT_BOTTOM } from "../geometry/bottom";
 import {
@@ -104,10 +104,46 @@ describe("both CAD files for one board (cadFiles)", () => {
   it("makes the STEP and the 3D .dxf, named {stem}.step and {stem}-3d.dxf, each the same as made alone", () => {
     const both = cadFiles(fish, FISH_NAME);
     const stem = boardFileStem(FISH_NAME);
-    expect(both.step.name).toBe(`${stem}.step`);
-    expect(both.dxf.name).toBe(`${stem}-3d.dxf`);
-    expect(Buffer.from(both.step.data).equals(Buffer.from(cadStep(fish, FISH_NAME).data))).toBe(true);
-    expect(Buffer.from(both.dxf.data).equals(Buffer.from(cadDxf(fish, FISH_NAME).data))).toBe(true);
-    expect(both.dxf.sliceCount).toBe(boardSlices(fish).length);
+    if (!both.step.ok || !both.dxf.ok) throw new Error("both files should have been made");
+    expect(both.step.file.name).toBe(`${stem}.step`);
+    expect(both.dxf.file.name).toBe(`${stem}-3d.dxf`);
+    expect(Buffer.from(both.step.file.data).equals(Buffer.from(cadStep(fish, FISH_NAME).data))).toBe(true);
+    expect(Buffer.from(both.dxf.file.data).equals(Buffer.from(cadDxf(fish, FISH_NAME).data))).toBe(true);
+    expect(both.dxf.file.sliceCount).toBe(boardSlices(fish).length);
+  }, 180_000);
+});
+
+describe("one file failing never takes the other (quick 261210-iuj, WR-01)", () => {
+  const quiet = () => vi.spyOn(console, "error").mockImplementation(() => {});
+
+  it("a board the STEP writer refuses still yields its 3D .dxf, and the STEP reads as failed", () => {
+    const logged = quiet();
+    try {
+      // a surface whose list of undrawn spans the STEP writer cannot read; the .dxf never looks at it
+      const broken = { ...fish, undrawnSpans: 5 } as unknown as BoardSurface;
+      expect(() => cadStep(broken, FISH_NAME)).toThrow();
+      const both = cadFiles(broken, FISH_NAME);
+      expect(both.step.ok).toBe(false);
+      expect(both.dxf.ok).toBe(true);
+      if (both.dxf.ok) {
+        expect(both.dxf.file.name).toBe(`${boardFileStem(FISH_NAME)}-3d.dxf`);
+        expect(both.dxf.file.data.length).toBeGreaterThan(0);
+      }
+      expect(logged).toHaveBeenCalled();
+    } finally {
+      logged.mockRestore();
+    }
+  }, 180_000);
+
+  it("a board the .dxf cannot be made for still yields its STEP, and the .dxf reads as failed", () => {
+    const logged = quiet();
+    try {
+      const broken = { ...fish, indices: null } as unknown as BoardSurface;
+      const both = cadFiles(broken, FISH_NAME);
+      expect(both.dxf.ok).toBe(false);
+      expect(both.step.ok).toBe(true);
+    } finally {
+      logged.mockRestore();
+    }
   }, 180_000);
 });
