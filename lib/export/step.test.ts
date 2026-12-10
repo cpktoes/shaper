@@ -123,11 +123,22 @@ function toSegment(p: readonly number[], a: readonly number[], b: readonly numbe
 }
 
 /**
+ * The ring vertices no triangle of the 3D screen's mesh uses: on the Fish with eight channels on a Rolled Vee tail the
+ * channels cut right through the swallow prongs' flat tip edge (Phase 17 D-40) and the screen leaves that sliver undrawn.
+ * Every other board draws every ring vertex, and the first test below holds each of them to that (quick 261210-iuj, WR-05).
+ */
+function undrawnRingVertices(surface: BoardSurface): number[] {
+  const drawn = new Set(surface.indices);
+  return ringVertices(surface).filter((v) => !drawn.has(v));
+}
+
+/** The one board that has undrawn ring vertices, and so the one the vertex check excuses them for. */
+const BOARD_WITH_UNDRAWN_VERTICES = "Fish 8 channels rolled vee";
+
+/**
  * The ring vertices the 3D screen draws that the solid does not pass through within `TOL` (D-04: the solid is the board
- * as the 3D page draws it). Only the vertices the screen's own triangles use are asked for: on the Fish with eight
- * channels on a Rolled Vee tail the channels cut right through the swallow prongs' flat tip edge (Phase 17 D-40), the
- * screen leaves that sliver undrawn, and the solid leaves it out the same way, starting at the next ring. Every other
- * board draws every ring vertex, so there this asks for all of them, as before. Each is first looked for among the points
+ * as the 3D page draws it). Only the vertices the screen's own triangles use are asked for, since the solid leaves an
+ * undrawn sliver out the same way, starting at the next ring. Each is first looked for among the points
  * the file's surfaces pass through at their knots; a tip's vertex — its row's repeated slots spread evenly along the
  * tip's straight edge before fitting (research pitfall 1) — is then looked for on the straight run between two of them.
  */
@@ -148,9 +159,9 @@ function verticesOffTheSolid(surface: BoardSurface, read: StepRead): number[] {
     return false;
   };
   const at = (v: number): V3 => [surface.positions[3 * v], surface.positions[3 * v + 1], surface.positions[3 * v + 2]];
-  const drawn = new Set(surface.indices);
+  const undrawn = new Set(undrawnRingVertices(surface));
   const misses = ringVertices(surface)
-    .filter((v) => drawn.has(v))
+    .filter((v) => !undrawn.has(v))
     .filter((v) => !near(at(v)));
   return misses.filter((v) => {
     const p = at(v);
@@ -249,7 +260,9 @@ describe.each(BOARDS)("$name", ({ name }) => {
       expect(read.controlBox.min[i]).toBeGreaterThanOrEqual(box.min[i] - TOL);
       expect(read.controlBox.max[i]).toBeLessThanOrEqual(box.max[i] + TOL);
     }
-    // every vertex of every ring is on the solid, within 1e-6 mm
+    // every vertex of every ring is on the solid, within 1e-6 mm; only the one named board has a ring vertex the screen
+    // leaves undrawn, so on every other board this asks for all of them
+    if (name !== BOARD_WITH_UNDRAWN_VERTICES) expect(undrawnRingVertices(surface)).toEqual([]);
     expect(verticesOffTheSolid(surface, read)).toEqual([]);
 
     if (name === "Longboard 12ft") console.log(`12'0" Longboard STEP: ${step.text.length} bytes, ${step.sectionCount} cross-sections, ${step.faceCount} faces`);
