@@ -1,0 +1,102 @@
+---
+phase: 20-pro-files-one-long-sheet-and-3d-cad-files
+plan: 20-05
+status: in-progress
+started: 2026-12-09
+summary: "Go-live, Task 1 only: the gate run on the merged branch at 9dd14877. Unit, type, lint, build and the production-build browser specs are green; the marker is on the local production build and not on the live site; privacy and the database are untouched. The full browser suite has one open item: the 3D screen's desktop baseline picture now shows the two new CAD buttons (an expected change, held for a decision). Code review and the founder's checks follow."
+requirements: [R1, R2, R3, R4]
+---
+
+# Plan 20-05 — Go live: the gate, the founder's checks, the push
+
+## Task 1 — the gate on the merged branch (2026-12-09, main checkout, `premium-branding` at 9dd14877)
+
+**In plain English:** every automatic check was run on the finished Phase 20 branch, the way it will be served to shapers.
+Everything passed except two things that are explained below: a long-standing Room-button test that fails the same way on the
+live site's code, and the 3D screen's saved desktop picture, which now (rightly) shows the two new CAD buttons and needs a
+decision before the push.
+
+### Where the branch stands
+
+- `git fetch origin`: `origin/main` is 33583f11, an ancestor of `premium-branding` (nothing to merge in). The branch carries
+  61 commits over it; the whole phase's diff is 136 files, 12,795 additions, 201 deletions.
+- Merged since the plan was written: **quick 261209-keo**, the Shaper Assistant mark (the QR code, the wordmark and
+  "Designed and printed with www.ShaperAssistant.com") on every printed template and on the rail page, merged as 52a8e24e.
+  It ships in this push and was part of everything proven below. Its SUMMARY records "Founder's look: Approved" (and a
+  second look, 2026-12-09, "approved", every sheet at the Overview corner's size).
+- Picture approvals: 20-01, 20-02, 20-03 and 20-04 each carry `## Founder's look: Approved` in their SUMMARY.
+
+### The commands, each EXIT read in its own call
+
+| Step | Result |
+|---|---|
+| `npm test` (first run, machine under heavy load) | **EXIT 1**: 15,670 passed, 2 skipped, 1 failed of 15,673 (282 files). The one failure, `lib/geometry/finished-rail.test.ts` "drops that corner's blend for a straight run down the last tuck band…", was a 5,000 ms load timeout. Re-run alone with `--testTimeout=180000`: **EXIT 0, 28 of 28 passed**. |
+| `npx next typegen` | EXIT 0 |
+| `npx tsc --noEmit` | EXIT 0 |
+| `npm run lint` | EXIT 0 (0 errors; the one old warning, an unused `_calls` in `lib/db/import-designs-action.test.ts`, is a file this phase did not touch) |
+| `npm run build` | EXIT 0 |
+| `npm run test:e2e:prod` (builds again, then port 3107) | **EXIT 0**: 36 passed, 3 skipped. This includes `brand-stand-in.spec.ts` (the premium stand-in changes nothing in a production build, now also for the 3D page's two CAD buttons), `long-sheet-locked.spec.ts` (the One Long Sheet card stays locked) and `phone-controls-clear-undo.spec.ts`, on iPhone, Android and the computer. |
+| Full browser suite `PW_PORT=3120 npx playwright test` (Turbopack, no `IS_WEBPACK_TEST` needed; one worker) | **EXIT 1** after 2.4 h: **2,344 passed, 1,527 skipped, 5 failed** (3,876 tests). The five are listed next. |
+
+### The five full-suite failures, by name
+
+1. **`e2e/board-lock-screens.spec.ts:967` "x-3d" — three failures (iPhone, Android, computer). KNOWN FAILURE, ALREADY LIVE.**
+   When a locked board's Room switch is tapped twice, it does not switch back off (line 1027: expected `aria-pressed`
+   "true", received "false" on the 5th lock-exempt toolbar button, the Room switch). It is **not Phase 20's doing**: the
+   orchestrator ran the same test alone on a copy of `main` (33583f11, the code the live site is running) and it fails the
+   same way, same line, same button. Recorded, not chased; it should go on the to-do list as its own fix.
+2. **`e2e/fins-contour.spec.ts:401` "a fin move past the tail cut's Start shows Start pushed to Deepest At…" (computer)** —
+   a load flake: Start read 292.1 instead of 584.2 after a slider move while the machine was busy. Re-run alone:
+   `PW_PORT=3120 npx playwright test e2e/fins-contour.spec.ts:401 --project=desktop` — **EXIT 0, 1 passed**.
+3. **`e2e/desktop-baseline.spec.ts:476` "3D (/design/3d)" (computer) — a CHANGED DESKTOP BASELINE, open.** 2,021 pixels
+   (ratio 0.01) differ, and it fails the same way run alone (EXIT 1, 2,021 pixels), so it is real, not load. The picture was
+   viewed: the **only** difference is in the bottom-left of the 3D page's side panel. Under Export .brd File the saved
+   picture shows the Summary button; the board now shows **Export STEP File** and **Export 3D .dxf File** (both greyed,
+   because the test is signed out) pushing the Summary button below the 800-dot window. Nothing else in the picture moved.
+   That is precisely what 20-01 and 20-02 added to the 3D page and what the founder approved in their pictures, but neither
+   plan re-recorded this saved picture (no commit on the branch touches `e2e/desktop-baseline.spec.ts-snapshots`), and the
+   plan's rule says a changed baseline stops the gate unless its picture shows only what an approved picture shows. The
+   evidence says it does, so the fix is to re-record it (`PW_PORT=3120 npx playwright test e2e/desktop-baseline.spec.ts:476
+   --project=desktop --update-snapshots`, then commit the one PNG). I did **not** re-record it: it is a decision for the
+   orchestrator. The `three-d-desktop-diff.png` I read is kept in the session scratchpad at
+   `/private/tmp/claude-501/s/624570773938/scratchpad/base/`.
+
+`outline-ghost` (e), the load flake the orchestrator named in advance, did not fire this run. No other flake appeared and no
+other desktop baseline changed.
+
+### The deploy marker
+
+`npx next start -p 3121` on the freshly built checkout, then the marker walk (every `src="…/_next/static/….js"` the
+`/design/outline` page references, each fetched and searched for `Full Sized Template - One Long Sheet`):
+
+- `http://localhost:3121`: 35 scripts, **marker present** (count 1, in `/_next/static/chunks/2wyvnj808j9e2.js`).
+- `https://www.shaperassistant.com`: 33 scripts, **marker absent (0)** — the live site does not have it yet.
+- The server on 3121 was stopped (only the process I started); 3120 and 3121 are free.
+
+### Privacy and the database (D-18, no migration)
+
+- `git diff --stat 33583f11..HEAD -- content/legal/privacy.md app/privacy` printed nothing (0 lines).
+- `grep -c "Export your designs" content/legal/privacy.md` printed **1**. The line (59) reads: "**Export your designs:** from
+  the Service, where export is available, or email us. You can put a downloaded file back onto your account with Import my
+  designs." The new files are made in the browser from the shaper's own board and sent nowhere, so that existing sentence
+  already covers them; no new sentence is needed (the founder may still ask for one; it would be a to-do).
+- `git diff --stat 33583f11..HEAD -- lib/db drizzle app/api` printed nothing (0 lines): no database change, no migration, no
+  step before the push.
+
+### What the gate proved, in one breath
+
+The One Long Sheet, the STEP file and the 3D .dxf file, and the Shaper Assistant mark on every printed template, all build
+for production, the premium stand-in is dead there (a free shaper stays locked), the new card's title is in the TEMPLATE
+page's scripts only on the new build, and the privacy page and the database are untouched.
+
+## Code review: Pending
+
+To be run by the orchestrator (`/gsd-code-review`) now that the gate is recorded; any fix is made as a gap or quick task and
+the gate's touched parts are re-run.
+
+## Founder's checks (Task 2): Pending
+
+Fusion 360 on the four built STEP files (the volume pairs), the 3D .dxf Upload, the long sheet at true size, the three
+downloads on his real devices, the signed-out look, and his typed "go".
+
+<!-- Task 3 (the push and the marker) and Task 4 (his live checks) follow after his word. -->
