@@ -7,6 +7,9 @@ import { presetDesignFields } from "../lib/blanks/preset-blanks";
 import { CNC_LAYERS } from "../lib/export/cnc-files";
 import { DXF_MILLIMETRES, readDxf } from "../lib/export/dxf";
 import { readStep, STEP_SCHEMA } from "../lib/export/step";
+import { DEFAULT_BOTTOM, pickCut, startingChannels, type BoardBottom } from "../lib/geometry/bottom";
+import { LIVE_DESIGN_RULES, designBottomBoard, designFinPlacement, designSideProfile } from "../lib/geometry/design";
+import { buildOutline } from "../lib/geometry/outline";
 import { BOARD_PRESETS } from "../lib/geometry/presets";
 import { inchesToMm } from "../lib/geometry/units";
 import { DEFAULT_VOLUME_SPEC } from "../lib/geometry/volume";
@@ -51,8 +54,11 @@ async function dismissStrips(page: Page) {
   await hideDevBadge(page);
 }
 
-/** A preset as its card opens it, named, at its own length or another, kept in this browser as an earlier visit left it. */
-async function keepBoard(page: Page, presetName: string, boardName: string, lengthMm?: number) {
+/**
+ * A preset as its card opens it, named, at its own length or another, kept in this browser as an earlier visit left it;
+ * with a `bottom` of its own when one is given.
+ */
+async function keepBoard(page: Page, presetName: string, boardName: string, lengthMm?: number, bottom?: BoardBottom) {
   const preset = BOARD_PRESETS.find((p) => p.name === presetName);
   if (!preset) throw new Error(`no ${presetName} preset`);
   const base = presetDesignFields(preset);
@@ -64,9 +70,29 @@ async function keepBoard(page: Page, presetName: string, boardName: string, leng
     railsImportFoilThickness: true,
     boardName,
     finSystem: "fcs2",
+    ...(bottom ? { bottom } : {}),
   };
   const raw = openBoardCopyJson(fields, { modelId: null, ownerId: null, locked: false, dirty: true });
   await page.addInitScript(([key, value]) => window.localStorage.setItem(key, value), [OPEN_BOARD_STORAGE_KEY, raw] as const);
+}
+
+/**
+ * A preset's bottom with a Rolled Vee tail and eight channels on their starting numbers, built with the app's own helpers
+ * against the board the preset makes, in the order the channelled test boards use them
+ * (`lib/geometry/__fixtures__/phase17-channel-boards.ts`).
+ */
+function rolledVeeEightChannels(presetName: string): BoardBottom {
+  const preset = BOARD_PRESETS.find((p) => p.name === presetName);
+  if (!preset) throw new Error(`no ${presetName} preset`);
+  const fields = presetDesignFields(preset);
+  const board = designBottomBoard(
+    fields.outline,
+    buildOutline(fields.outline),
+    designSideProfile(fields, LIVE_DESIGN_RULES),
+    designFinPlacement(fields),
+  );
+  const cuts = pickCut(DEFAULT_BOTTOM, "tail", "Rolled Vee", board);
+  return { ...cuts, channels: startingChannels(8, board, cuts.channels) };
 }
 
 const stepButton = (page: Page) => page.locator("[data-three-d-step]");
@@ -127,6 +153,9 @@ async function saveStep(page: Page, boardName: string) {
   expect(back.unitMm).toBe(true);
   expect(back.schema).toBe(STEP_SCHEMA);
   expect(back.sectionCount).not.toBeNull();
+  // every edge tells a CAD program where it sits on its two faces (D-22): its two pcurves, one on each face
+  expect(back.edgePcurves.edges).toBeGreaterThan(0);
+  expect(back.edgePcurves.otherwise).toBe(0);
   return { fileName, back };
 }
 
@@ -307,6 +336,21 @@ test.describe("Export STEP File and Export 3D .dxf File on the 3D page", () => {
     const { back } = await saveStep(page, "Longboard 12ft");
     await expect(page.locator('[data-three-d-step-status="done"]')).toHaveText(
       THREE_D_COPY.exportStepDone("Longboard 12ft.step", back.sectionCount!),
+    );
+  });
+
+  test("premium, Fish with eight channels on a Rolled Vee tail: the channelled board is made in the background and saved as one solid", async ({ page }, info) => {
+    test.setTimeout(300_000);
+    await brandStandIn(page, "wide");
+    const workerStarted = watchWorkers(page);
+    await keepBoard(page, "Fish", "Fish 8 channels", undefined, rolledVeeEightChannels("Fish"));
+    await page.goto("/design/3d");
+    await waitForBoard(page);
+    const timing = await waitForStep(page, workerStarted);
+    console.log(`[pro-files] ${info.project.name} Fish 8 channels: STEP ready ${JSON.stringify(timing)}`);
+    const { back } = await saveStep(page, "Fish 8 channels");
+    await expect(page.locator('[data-three-d-step-status="done"]')).toHaveText(
+      THREE_D_COPY.exportStepDone("Fish 8 channels.step", back.sectionCount!),
     );
   });
 });

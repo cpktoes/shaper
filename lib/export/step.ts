@@ -5,20 +5,35 @@
  *
  * What the solid is. The surface's rings share their point slots, so every RUN of the half-section — the deck (stringer
  * to the outline's widest point), the rail (to the bottom edge), the bottom, each channel wall's two rows, a swallow's
- * notch wall — is one bicubic B-spline strip lofted along the board through every ring, on each side. A strip is cut
- * along the board only where the topology changes (a swallow's crotch, where a channel wall starts or stops having
- * height), so every sharp line the screen draws is an edge of the solid: the outline, the bottom edge, a channel wall's
- * top and foot, the notch's corners. A tail with width (a squash, a square) is closed by one flat cap; a tip with no
- * width (a pin, a diamond, a nose) closes by the strips' own rows meeting — the deck and the bottom at a point, the rail
- * along the tip's edge — with no cap and no degenerate edge written.
+ * notch wall — is one bicubic B-spline strip lofted along the board through the rings, on each side. A strip is cut
+ * along the board where the topology changes (a swallow's crotch, where a channel wall starts or stops having height),
+ * so every sharp line the screen draws is an edge of the solid: the outline, the bottom edge, a channel wall's top and
+ * foot, the notch's corners. A tail with width (a squash, a square) is closed by one flat cap; a tip with no width (a
+ * pin, a diamond, a nose) closes by the strips' own rows meeting — the deck and the bottom at a point, the rail along the
+ * tip's edge — with no cap and no degenerate edge written.
  *
  * The fit. A C1 piecewise-cubic Hermite (pchip, Fritsch–Carlson per component, so a wing's step never overshoots)
  * through every ring along the board (the parameter is the station, in mm) and through every slot across (the slot
- * index), written exactly as a degree-3 B-spline with double interior knots. Every edge curve is the same pchip of the
- * same mesh vertices, so a strip's boundary IS its edge curve; and the solid passes through every vertex of every ring
- * (D-04), so a wing's step and a channel's end are in the file exactly where the screen draws them. A tip's row, whose
- * slots repeat a few points, is first spread evenly along its own straight edge, so the surface never stands still there
- * (research pitfall 1); no PCURVE is written — a CAD kernel computes its own.
+ * index), written exactly as a degree-3 B-spline with double interior knots. Every edge curve is the same fit of the
+ * same mesh vertices, so a strip's boundary IS its edge curve; and the solid passes through every ring vertex the 3D
+ * screen draws (D-04), so a wing's step and a channel's end are in the file exactly where the screen draws them. A tip's
+ * row, whose slots repeat a few points, is first spread evenly along its own straight edge, so the surface never stands
+ * still there (research pitfall 1).
+ *
+ * Why a channelled board needs more (quick 261210-iuj; D-22, D-28). Fusion 360 read a channelled board's volume 4–33%
+ * wrong: a channel floor or wall that narrows to nothing part-way along the board stayed inside one face with its two
+ * edges lying on top of each other, and a CAD program that had to work out for itself where an edge sits on a face
+ * trimmed that face wrongly. So:
+ * - every edge carries its two parameter-space curves (PCURVEs), one on each face it joins, so no CAD program has to
+ *   guess where an edge sits on its faces — a strip's edge is a straight line in the strip's own (station, slot)
+ *   parameters, and a cap's edge is its own curve laid into the cap's flat plane;
+ * - the board is also cut across wherever any strip's width appears or vanishes (a channel floor, a channel wall, the
+ *   land between channels, a rail band), so no face runs on at zero width and no two different edges lie on each other;
+ * - along the board, a span next to a row whose points are welded together (a tip, a channel's run-out, the tail's
+ *   roll) is straight between its two rings, with a triple knot where it meets a curved span, so neighbouring slots can
+ *   never cross between rings;
+ * - the empty span between a swallow prong's tip edge and the point its cut-through half closes to, which the 3D screen
+ *   leaves undrawn (Phase 17 D-40), is left out of the solid too.
  *
  * The axes and the units are the surface's own (Shape3D's): millimetres, x along the board from the tail toward the
  * nose, y across, z up toward the deck, z = 0 at the lowest point of the bottom. The file declares millimetres and
@@ -26,7 +41,7 @@
  * so no fin, fin box or stringer can reach the file. Every ring is fitted and nothing is thinned (D-20).
  *
  * `readStep` is the writer's own reader, for the tests: it reads the entity graph back and proves the solid closed,
- * manifold, in millimetres and through every ring.
+ * manifold, in millimetres, through every ring, and every edge on its own two faces.
  *
  * Pure (CLAUDE.md Rule 1): no React, browser or database import.
  */
@@ -84,19 +99,63 @@ function pchipSlopes(t: readonly number[], y: readonly number[]): number[] {
  * `p[k]` at `t[k]` — the double knot puts it between the two control points either side.
  */
 export function pchipControl(t: readonly number[], p: readonly V3[]): V3[] {
+  return hermite(t, p).ctrl;
+}
+
+/**
+ * A cubic Hermite through `p` at `t`: pchip slopes, except that a span flagged in `linear` is straight (both its end
+ * slopes are its own secant). Written as a degree-3 B-spline: a double knot at a C1 ring, a triple knot (the ring's
+ * point itself a control point) where `triple` says so — which must hold wherever a straight span touches the ring.
+ */
+function hermite(
+  t: readonly number[],
+  p: readonly V3[],
+  linear?: readonly boolean[],
+  triple?: readonly boolean[],
+): { ctrl: V3[]; knots: number[]; mults: number[] } {
   const n = p.length;
   const slopes = [0, 1, 2].map((c) => pchipSlopes(t, p.map((q) => q[c])));
   const m = (k: number): V3 => [slopes[0][k], slopes[1][k], slopes[2][k]];
   const out: V3[] = [p[0]];
   for (let k = 0; k < n - 1; k++) {
     const h = t[k + 1] - t[k];
-    const mk = m(k);
-    const mk1 = m(k + 1);
+    let mk = m(k);
+    let mk1 = m(k + 1);
+    if (linear?.[k]) {
+      const d: V3 = [(p[k + 1][0] - p[k][0]) / h, (p[k + 1][1] - p[k][1]) / h, (p[k + 1][2] - p[k][2]) / h];
+      mk = d;
+      mk1 = d;
+    }
     out.push([p[k][0] + (h * mk[0]) / 3, p[k][1] + (h * mk[1]) / 3, p[k][2] + (h * mk[2]) / 3]);
     out.push([p[k + 1][0] - (h * mk1[0]) / 3, p[k + 1][1] - (h * mk1[1]) / 3, p[k + 1][2] - (h * mk1[2]) / 3]);
+    if (k < n - 2 && triple?.[k + 1]) out.push(p[k + 1]);
   }
   out.push(p[n - 1]);
-  return out;
+  const mults = t.map((_, k) => (k === 0 || k === n - 1 ? 4 : triple?.[k] ? 3 : 2));
+  return { ctrl: out, knots: [...t], mults };
+}
+
+/** A degree-3 B-spline from distinct knots and their multiplicities, evaluated at `u` (de Boor). */
+function evalBs(ctrl: readonly V3[], knots: readonly number[], mults: readonly number[], u: number): V3 {
+  const U: number[] = [];
+  knots.forEach((k, i) => {
+    for (let r = 0; r < mults[i]; r++) U.push(k);
+  });
+  const p = 3;
+  const n = ctrl.length;
+  let span = p;
+  if (u >= U[n]) span = n - 1;
+  else while (span < n - 1 && U[span + 1] <= u) span++;
+  const d: V3[] = [];
+  for (let j = 0; j <= p; j++) d.push([...ctrl[span - p + j]] as V3);
+  for (let r = 1; r <= p; r++)
+    for (let j = p; j >= r; j--) {
+      const i = span - p + j;
+      const den = U[i + p - r + 1] - U[i];
+      const a = den === 0 ? 0 : (u - U[i]) / den;
+      for (let c = 0; c < 3; c++) d[j][c] = (1 - a) * d[j - 1][c] + a * d[j][c];
+    }
+  return d[p];
 }
 
 /** The distinct knots (the parameters themselves) and their multiplicities: 4 at each end, 2 inside. */
@@ -114,7 +173,10 @@ function real(v: number): string {
   return s === "-0." ? "0." : s;
 }
 
-/** The file's entity table: each `add` is one `#n=…;` line, numbered in order. */
+/**
+ * The file's entity table: each `add` is one `#n=…;` line, numbered in order. `reserve` keeps a number whose line is
+ * written later by `set` — an edge's, whose pcurves are known only once both its faces are made.
+ */
 class Part21 {
   lines: string[] = [];
   next = 1;
@@ -122,6 +184,14 @@ class Part21 {
     const id = this.next++;
     this.lines.push(`#${id}=${body};`);
     return id;
+  }
+  reserve(): number {
+    const id = this.next++;
+    this.lines.push("");
+    return id;
+  }
+  set(id: number, body: string): void {
+    this.lines[id - 1] = `#${id}=${body};`;
   }
   point(p: readonly number[]): number {
     return this.add(`CARTESIAN_POINT('',(${real(p[0])},${real(p[1])},${real(p[2])}))`);
@@ -144,6 +214,28 @@ export interface StepResult {
   sectionCount: number;
   faceCount: number;
   edgeCount: number;
+}
+
+/**
+ * How a face sees one of its edges in the face's own parameters: a strip's iso-line (u0 + s·du, v0 + s·dv), a cap
+ * plane's two axes, or a dense polyline (a cross row a second strip reads at another speed).
+ */
+type PcurveSpec =
+  | { kind: "line"; surface: number; origin: [number, number]; dir: [number, number] }
+  | { kind: "plane"; surface: number; origin: V3; x: V3; y: V3 }
+  | { kind: "poly"; surface: number; params: number[]; uv: [number, number][] };
+
+/** One edge of the solid: its reserved EDGE_CURVE number, its two vertices, its 3D curve and the pcurves its faces add. */
+interface EdgeRec {
+  id: number;
+  v0: number;
+  v1: number;
+  curve: number;
+  ctrl: V3[];
+  knots: number[];
+  mults: number[];
+  pcurves: number[];
+  seq: string;
 }
 
 /**
@@ -171,44 +263,139 @@ export function writeStep(surface: BoardSurface, name: string, stamp: string = D
     return id;
   };
   const dedupe = (seq: readonly number[]) => seq.filter((v, i) => i === 0 || v !== seq[i - 1]);
-  const edges = new Map<string, number>();
+  const edges = new Map<string, EdgeRec>();
+  const edgeList: EdgeRec[] = [];
   let edgeCount = 0;
-  /** An oriented edge for the run `seq` of mesh vertices, its curve the pchip through them at `t`; null if degenerate. */
-  const orientedEdge = (seqIn: readonly number[], tIn: readonly number[], ptsIn?: readonly V3[]): number | null => {
+
+  // ---- pcurves: the geometry, then its DEFINITIONAL_REPRESENTATION, then the PCURVE ----------------------------------
+  let ctx2d = 0;
+  const pcurve = (spec: PcurveSpec, rec: EdgeRec): number => {
+    if (!ctx2d) ctx2d = f.add(`(GEOMETRIC_REPRESENTATION_CONTEXT(2)PARAMETRIC_REPRESENTATION_CONTEXT()REPRESENTATION_CONTEXT('2D SPACE',''))`);
+    let geom: number;
+    if (spec.kind === "poly") {
+      const cps = spec.uv.map((q) => f.add(`CARTESIAN_POINT('',(${real(q[0])},${real(q[1])}))`));
+      const mults = spec.params.map((_, k) => (k === 0 || k === spec.params.length - 1 ? 2 : 1));
+      geom = f.add(`B_SPLINE_CURVE_WITH_KNOTS('',1,(${refs(cps)}),.UNSPECIFIED.,.F.,.F.,(${ints(mults)}),(${reals(spec.params)}),.UNSPECIFIED.)`);
+    } else if (spec.kind === "line") {
+      const pt = f.add(`CARTESIAN_POINT('',(${real(spec.origin[0])},${real(spec.origin[1])}))`);
+      const d = f.add(`DIRECTION('',(${real(spec.dir[0])},${real(spec.dir[1])}))`);
+      const vec = f.add(`VECTOR('',#${d},1.)`);
+      geom = f.add(`LINE('',#${pt},#${vec})`);
+    } else {
+      const { origin: o, x, y } = spec;
+      const cps = rec.ctrl.map((c) => {
+        const r = [c[0] - o[0], c[1] - o[1], c[2] - o[2]];
+        const u = r[0] * x[0] + r[1] * x[1] + r[2] * x[2];
+        const v = r[0] * y[0] + r[1] * y[1] + r[2] * y[2];
+        return f.add(`CARTESIAN_POINT('',(${real(u)},${real(v)}))`);
+      });
+      geom = f.add(
+        `B_SPLINE_CURVE_WITH_KNOTS('',3,(${refs(cps)}),.UNSPECIFIED.,.F.,.F.,(${ints(rec.mults)}),(${reals(rec.knots)}),.UNSPECIFIED.)`,
+      );
+    }
+    const rep = f.add(`DEFINITIONAL_REPRESENTATION('',(#${geom}),#${ctx2d})`);
+    return f.add(`PCURVE('',#${spec.surface},#${rep})`);
+  };
+
+  /**
+   * An oriented edge for the run `seq` of mesh vertices, its curve the Hermite through them at `t` (straight in the spans
+   * `linear` flags, with a triple knot where `triple` says); null if degenerate. The edge is built in increasing parameter
+   * (so its knots never run backwards) and shared when it exists. `pc` is how the using face sees it, added to the edge's
+   * pcurves.
+   */
+  const orientedEdge = (
+    seqIn: readonly number[],
+    tIn: readonly number[],
+    ptsIn: readonly V3[] | undefined,
+    pcIn: PcurveSpec,
+    linearIn?: readonly boolean[],
+    tripleIn?: readonly boolean[],
+  ): number | null => {
+    let pc = pcIn;
     const flip = tIn[0] > tIn[tIn.length - 1];
     const seq = flip ? [...seqIn].reverse() : seqIn;
     const t = flip ? [...tIn].reverse() : tIn;
     const pts = ptsIn ? (flip ? [...ptsIn].reverse() : ptsIn) : seq.map(at);
-    const id0 = orientedEdgeForward(seq, t, pts);
-    if (id0 === null) return null;
-    const [edge, sense] = id0;
-    return f.add(`ORIENTED_EDGE('',*,*,#${edge},${sense !== flip ? ".T." : ".F."})`);
-  };
-  /** The edge through `seq` built in increasing parameter (so its knots never run backwards), shared when it exists. */
-  function orientedEdgeForward(seq: readonly number[], t: readonly number[], pts: readonly V3[]): [number, boolean] | null {
+    const linear = linearIn ? (flip ? [...linearIn].reverse() : linearIn) : undefined;
+    const triple = tripleIn ? (flip ? [...tripleIn].reverse() : tripleIn) : undefined;
     const d = dedupe(seq);
     if (d.length < 2) return null;
     const key = d.join(" ");
     const rkey = [...d].reverse().join(" ");
-    let id = edges.get(key);
+    let rec = edges.get(key);
     let sense = true;
-    if (id === undefined && edges.has(rkey)) {
-      id = edges.get(rkey)!;
+    const full = seq.join(" ");
+    if (rec === undefined && edges.has(rkey)) {
+      rec = edges.get(rkey)!;
       sense = false;
     }
-    if (id === undefined) {
-      const ctrl = pchipControl(t, pts);
-      const { knots, mults } = knotsFor(t);
-      const cps = ctrl.map((c) => f.point(c));
+    if (rec !== undefined && pc.kind === "line") {
+      const same = sense ? rec.seq === full : rec.seq === [...seq].reverse().join(" ");
+      if (pc.dir[0] !== 0 && !(sense && same)) throw new Error(`along-board edge ${key} reused backwards or with repeats`);
+      if (!(sense && same)) {
+        // a cross row seen by a second strip with its slots backwards (a tip's row read by the other side) or with its
+        // repeats elsewhere (a swallow tip: the rail's 32 slots on the notch wall's 6): the curve is this face's boundary
+        // traced at another speed, so its pcurve is (u, v(s)) with v(s) found by projecting the curve onto this face's own
+        // boundary row (pchip through `pts` at `t`, the face's own v), written as a dense polyline
+        const own = pchipControl(t, pts);
+        const ownK = knotsFor(t);
+        const R = (v: number) => evalBs(own, ownK.knots, ownK.mults, v);
+        const s0 = rec.knots[0];
+        const s1 = rec.knots[rec.knots.length - 1];
+        const N = Math.max(8, Math.round((s1 - s0) * 16));
+        const vMax = t[t.length - 1];
+        const grid = Array.from({ length: Math.round(vMax * 64) + 1 }, (_, i) => (vMax * i) / Math.round(vMax * 64));
+        const gridPts = grid.map(R);
+        const params: number[] = [];
+        const uv: [number, number][] = [];
+        for (let i = 0; i <= N; i++) {
+          const sv = s0 + ((s1 - s0) * i) / N;
+          const c = evalBs(rec.ctrl, rec.knots, rec.mults, sv);
+          let bi = 0;
+          let bd = Infinity;
+          gridPts.forEach((q, k) => {
+            const dd = Math.hypot(q[0] - c[0], q[1] - c[1], q[2] - c[2]);
+            if (dd < bd) {
+              bd = dd;
+              bi = k;
+            }
+          });
+          let lo = grid[Math.max(0, bi - 1)];
+          let hi = grid[Math.min(grid.length - 1, bi + 1)];
+          for (let it = 0; it < 60; it++) {
+            const a = lo + (hi - lo) / 3;
+            const b = hi - (hi - lo) / 3;
+            const da = Math.hypot(...(R(a).map((x, k) => x - c[k]) as V3));
+            const db = Math.hypot(...(R(b).map((x, k) => x - c[k]) as V3));
+            if (da < db) hi = b;
+            else lo = a;
+          }
+          let v = (lo + hi) / 2;
+          if (i === 0) v = sense ? 0 : vMax;
+          if (i === N) v = sense ? vMax : 0;
+          params.push(sv);
+          uv.push([(pc as { origin: [number, number] }).origin[0], v]);
+        }
+        pc = { kind: "poly", surface: pc.surface, params, uv };
+      }
+    }
+    if (rec === undefined) {
+      const fit = triple && triple.some(Boolean) ? hermite(t, pts, linear, triple) : { ctrl: pchipControl(t, pts), ...knotsFor(t) };
+      const cps = fit.ctrl.map((c) => f.point(c));
       const curve = f.add(
-        `B_SPLINE_CURVE_WITH_KNOTS('',3,(${refs(cps)}),.UNSPECIFIED.,.F.,.F.,(${ints(mults)}),(${reals(knots)}),.UNSPECIFIED.)`,
+        `B_SPLINE_CURVE_WITH_KNOTS('',3,(${refs(cps)}),.UNSPECIFIED.,.F.,.F.,(${ints(fit.mults)}),(${reals(fit.knots)}),.UNSPECIFIED.)`,
       );
-      id = f.add(`EDGE_CURVE('',#${vertex(seq[0])},#${vertex(seq[seq.length - 1])},#${curve},.T.)`);
-      edges.set(key, id);
+      const v0 = vertex(seq[0]);
+      const v1 = vertex(seq[seq.length - 1]);
+      const id = f.reserve();
+      rec = { id, v0, v1, curve, ctrl: fit.ctrl, knots: fit.knots, mults: fit.mults, pcurves: [], seq: full };
+      edges.set(key, rec);
+      edgeList.push(rec);
       edgeCount++;
     }
-    return [id, sense];
-  }
+    rec.pcurves.push(pcurve(pc, rec));
+    return f.add(`ORIENTED_EDGE('',*,*,#${rec.id},${sense !== flip ? ".T." : ".F."})`);
+  };
 
   const faces: number[] = [];
 
@@ -240,44 +427,79 @@ export function writeStep(surface: BoardSurface, name: string, stamp: string = D
     });
   };
 
-  /** One strip: grid[i][j] mesh vertices, i along the board (stations ts), j across (parameter j). */
-  const stripFace = (grid: number[][], ts: number[]) => {
+  const hasRepeat = (row: readonly number[]) => dedupe(row).length < row.length;
+  const noWidth = (grid: number[][]) => grid.every((row) => dedupe(row).length < 2);
+  const colKey = (grid: number[][], j: number) => grid.map((row) => row[j]).join(",");
+
+  /**
+   * One strip: grid[i][j] mesh vertices, i along the board (stations ts), j across. `linOf(j)` is column j's straight
+   * spans; `patchTriple` the patch's triple-knot rings.
+   */
+  const stripFace = (grid: number[][], ts: number[], linOf: (j: number) => boolean[] | undefined, patchTriple: boolean[]) => {
     const n = grid.length;
     const m = grid[0].length;
-    if (grid.every((row) => dedupe(row).length < 2)) return; // no width anywhere: nothing there
+    if (noWidth(grid)) return; // no width anywhere: nothing there
     const sj = Array.from({ length: m }, (_, j) => j);
+    const pts = grid.map(regularRow);
+    const lins = sj.map((j) => linOf(j));
+    // the patch's knots: triple wherever any column of the patch has a straight span touching the ring - the same on every
+    // face and every along-board edge of the patch, so a face's boundary and its edge have the very same control points
+    const triple = patchTriple.some(Boolean) ? patchTriple : undefined;
+    const anyLinear = triple !== undefined;
     // along the board, per slot, then across, per control row
     const along: V3[][] = []; // along[j][k]
-    const pts = grid.map(regularRow);
-    for (let j = 0; j < m; j++) along.push(pchipControl(ts, pts.map((row) => row[j])));
+    for (let j = 0; j < m; j++) {
+      const col = pts.map((row) => row[j]);
+      along.push(anyLinear ? hermite(ts, col, lins[j], triple).ctrl : pchipControl(ts, col));
+    }
     const K = along[0].length;
     const net: V3[][] = [];
     for (let k = 0; k < K; k++) net.push(pchipControl(sj, along.map((col) => col[k])));
-    const u = knotsFor(ts);
+    const u = anyLinear ? { knots: [...ts], mults: ts.map((_, k) => (k === 0 || k === n - 1 ? 4 : triple![k] ? 3 : 2)) } : knotsFor(ts);
     const v = knotsFor(sj);
     const rows = net.map((row) => `(${refs(row.map((c) => f.point(c)))})`).join(",");
     const surf = f.add(
       `B_SPLINE_SURFACE_WITH_KNOTS('',3,3,(${rows}),.UNSPECIFIED.,.F.,.F.,.F.,(${ints(u.mults)}),(${ints(v.mults)}),(${reals(u.knots)}),(${reals(v.knots)}),.UNSPECIFIED.)`,
     );
+    const line = (origin: [number, number], dir: [number, number]): PcurveSpec => ({ kind: "line", surface: surf, origin, dir });
     const loop = [
-      orientedEdge(grid.map((row) => row[0]), ts),
-      orientedEdge(grid[n - 1], sj, pts[n - 1]),
-      orientedEdge(grid.map((row) => row[m - 1]).reverse(), [...ts].reverse()),
-      orientedEdge([...grid[0]].reverse(), [...sj].reverse(), [...pts[0]].reverse()),
+      orientedEdge(grid.map((row) => row[0]), ts, undefined, line([0, 0], [1, 0]), lins[0], triple),
+      orientedEdge(grid[n - 1], sj, pts[n - 1], line([ts[n - 1], 0], [0, 1])),
+      orientedEdge(
+        grid.map((row) => row[m - 1]).reverse(),
+        [...ts].reverse(),
+        undefined,
+        line([0, m - 1], [1, 0]),
+        lins[m - 1] ? [...lins[m - 1]!].reverse() : undefined,
+        triple ? [...triple].reverse() : undefined,
+      ),
+      orientedEdge([...grid[0]].reverse(), [...sj].reverse(), [...pts[0]].reverse(), line([ts[0], 0], [0, 1])),
     ].filter((e): e is number => e !== null);
     const el = f.add(`EDGE_LOOP('',(${refs(loop)}))`);
     const bound = f.add(`FACE_OUTER_BOUND('',#${el},.T.)`);
     faces.push(f.add(`ADVANCED_FACE('',(#${bound}),#${surf},.T.)`));
   };
 
-  // ---- patches along the board: break where a span's topology changes ----------------------------------------------
+  // ---- patches along the board: break where a span's topology changes, or any strip's width appears or vanishes ------
   const wallRows = surface.channelWallRows;
+  // rows that split the half-section into strips
+  const splits = [...new Set([0, APEX, BOTTOM_EDGE, ...wallRows.flatMap((r) => [r, r + 1]), last])].sort((a, b) => a - b);
+  /** Which strips of a ring have width (right, left, then the notch walls), as one code. */
+  const widthCode = (ring: (typeof rings)[number]) => {
+    let s = "";
+    for (let k = 0; k < splits.length - 1; k++) {
+      s += dedupe(ring.right.slice(splits[k], splits[k + 1] + 1)).length >= 2 ? "1" : "0";
+      s += dedupe(ring.left.slice(splits[k], splits[k + 1] + 1)).length >= 2 ? "1" : "0";
+    }
+    if (ring.walls) s += (dedupe(ring.walls.right).length >= 2 ? "1" : "0") + (dedupe(ring.walls.left).length >= 2 ? "1" : "0");
+    return s;
+  };
   const spanSig = (i: number) => {
     const a = rings[i];
     const b = rings[i + 1];
     const notch = a.walls && b.walls && (a.pieces.length === 2 || b.pieces.length === 2) ? "N" : "-";
     const ch = wallRows.map((r) => (a.right[r] !== a.right[r + 1] || b.right[r] !== b.right[r + 1] ? "1" : "0")).join("");
-    return notch + ch;
+    return `${notch}${ch}|${widthCode(a)}|${widthCode(b)}`;
   };
   const patches: [number, number][] = [];
   let start = 0;
@@ -289,25 +511,50 @@ export function writeStep(surface: BoardSurface, name: string, stamp: string = D
   }
   patches.push([start, rings.length - 1]);
 
-  // rows that split the half-section into strips
-  const splits = [...new Set([0, APEX, BOTTOM_EDGE, ...wallRows.flatMap((r) => [r, r + 1]), last])].sort((a, b) => a - b);
-
+  // the mesh draws nothing between a swallow prong's tip edge and the point its cut-through half closes to (D-40,
+  // board-surface.ts `flatHalf`/`pole`), so neither does the solid — else the rail and the notch wall lie on each other there
+  const flatHalf = (ring: (typeof rings)[number]) => {
+    let a = 0;
+    const row = ring.right;
+    for (let k = 0; k < row.length; k++) {
+      const p = at(row[k]);
+      const q = at(row[(k + 1) % row.length]);
+      a += p[1] * q[2] - q[1] * p[2];
+    }
+    return Math.abs(a / 2) < 1e-9;
+  };
+  const isPole = (ring: (typeof rings)[number]) => ring.right.every((v) => v === ring.right[0]) && ring.left.every((v) => v === ring.left[0]);
   for (const [i0, i1] of patches) {
+    if (i1 - i0 === 1 && flatHalf(rings[i0]) && flatHalf(rings[i1]) && (isPole(rings[i0]) || isPole(rings[i1]))) continue;
     const idx = Array.from({ length: i1 - i0 + 1 }, (_, k) => i0 + k);
     // the stations exactly as the file writes its knots, so the fit and the file agree to the last decimal
     const ts = idx.map((i) => Number(real(rings[i].station)));
+    const strips: number[][][] = [];
     for (let s = 0; s < splits.length - 1; s++) {
       const [r0, r1] = [splits[s], splits[s + 1]];
       const slots = Array.from({ length: r1 - r0 + 1 }, (_, k) => r0 + k);
-      stripFace(idx.map((i) => slots.map((j) => rings[i].right[j])), ts);
-      stripFace(idx.map((i) => [...slots].reverse().map((j) => rings[i].left[j])), ts);
+      strips.push(idx.map((i) => slots.map((j) => rings[i].right[j])));
+      strips.push(idx.map((i) => [...slots].reverse().map((j) => rings[i].left[j])));
     }
-    const hasWalls = idx.every((i) => rings[i].walls);
-    if (hasWalls) {
+    if (idx.every((i) => rings[i].walls)) {
       const w = Array.from({ length: W + 2 }, (_, k) => k);
-      stripFace(idx.map((i) => w.map((j) => rings[i].walls!.right[j])), ts);
-      stripFace(idx.map((i) => [...w].reverse().map((j) => rings[i].walls!.left[j])), ts);
+      strips.push(idx.map((i) => w.map((j) => rings[i].walls!.right[j])));
+      strips.push(idx.map((i) => [...w].reverse().map((j) => rings[i].walls!.left[j])));
     }
+    // a column is straight in every span where any strip it bounds has a welded row at either ring
+    const colLinear = new Map<string, boolean[]>();
+    for (const grid of strips) {
+      if (noWidth(grid)) continue;
+      const ev = Array.from({ length: grid.length - 1 }, (_, k) => hasRepeat(grid[k]) || hasRepeat(grid[k + 1]));
+      if (!ev.some(Boolean)) continue;
+      for (let j = 0; j < grid[0].length; j++) {
+        const key = colKey(grid, j);
+        const cur = colLinear.get(key) ?? new Array<boolean>(ev.length).fill(false);
+        colLinear.set(key, cur.map((x, k) => x || ev[k]));
+      }
+    }
+    const patchTriple = Array.from({ length: idx.length }, (_, k) => [...colLinear.values()].some((l) => (l[k - 1] ?? false) || (l[k] ?? false)));
+    for (const grid of strips) stripFace(grid, ts, (j) => colLinear.get(colKey(grid, j)), patchTriple);
   }
 
   // ---- caps: a tail (or nose) with width gets a flat face on its ring ----------------------------------------------
@@ -323,20 +570,32 @@ export function writeStep(surface: BoardSurface, name: string, stamp: string = D
     if (Math.max(...ys) - Math.min(...ys) < 1e-9) return;
     let runs = capRuns(ring);
     if (nose) runs = runs.reverse().map((r) => [...r].reverse());
-    const loop = runs
-      .map((run) => orientedEdge(run, run.map((_, k) => k)))
-      .filter((e): e is number => e !== null);
-    const origin = f.point(at(ring.right[0]));
-    const axis = f.dir([nose ? 1 : -1, 0, 0]);
-    const ref = f.dir([0, 0, 1]);
+    const o = at(ring.right[0]);
+    const axisV: V3 = [nose ? 1 : -1, 0, 0];
+    const refV: V3 = [0, 0, 1];
+    const yV: V3 = [axisV[1] * refV[2] - axisV[2] * refV[1], axisV[2] * refV[0] - axisV[0] * refV[2], axisV[0] * refV[1] - axisV[1] * refV[0]];
+    // the plane first: its edges' pcurves name it
+    const origin = f.point(o);
+    const axis = f.dir(axisV);
+    const ref = f.dir(refV);
     const place = f.add(`AXIS2_PLACEMENT_3D('',#${origin},#${axis},#${ref})`);
     const plane = f.add(`PLANE('',#${place})`);
+    const loop = runs
+      .map((run) => orientedEdge(run, run.map((_, k) => k), undefined, { kind: "plane", surface: plane, origin: o, x: refV, y: yV }))
+      .filter((e): e is number => e !== null);
     const el = f.add(`EDGE_LOOP('',(${refs(loop)}))`);
     const bound = f.add(`FACE_OUTER_BOUND('',#${el},.T.)`);
     faces.push(f.add(`ADVANCED_FACE('',(#${bound}),#${plane},.T.)`));
   };
   cap(rings[0], false);
   cap(rings[rings.length - 1], true);
+
+  // ---- every edge's SURFACE_CURVE, once both its faces have said how they see it ------------------------------------
+  for (const rec of edgeList) {
+    if (rec.pcurves.length !== 2) throw new Error(`edge #${rec.id} has ${rec.pcurves.length} pcurves`);
+    const sc = f.add(`SURFACE_CURVE('',#${rec.curve},(${refs(rec.pcurves)}),.PCURVE_S1.)`);
+    f.set(rec.id, `EDGE_CURVE('',#${rec.v0},#${rec.v1},#${sc},.T.)`);
+  }
 
   // ---- the solid, the product and the context ----------------------------------------------------------------------
   const shell = f.add(`CLOSED_SHELL('',(${refs(faces)}))`);
@@ -378,10 +637,15 @@ export function writeStep(surface: BoardSurface, name: string, stamp: string = D
 
 /**
  * What `readStep` finds in a file. `edgeUse` counts, for every `EDGE_CURVE`, the `ORIENTED_EDGE`s that use it: a closed,
- * consistently wound solid uses each exactly twice, once each way. `vertices` are the `VERTEX_POINT`s' positions;
- * `controlBox` is the box of every `CARTESIAN_POINT`; `surfaceRows` are every B-spline surface evaluated at every pair
- * of its knots, one row across per knot along — the points the solid passes through, in order across. `sectionCount` is
- * the count the header's FILE_DESCRIPTION carries. `danglingRefs` counts `#n` references to no entity.
+ * consistently wound solid uses each exactly twice, once each way. `edgePcurves` counts the edges whose `SURFACE_CURVE`
+ * carries exactly two pcurves, one on each of the two faces whose loops use the edge (`onItsTwoFaces`), and every other
+ * edge, one with no `SURFACE_CURVE` included (`otherwise`). `vertices` are the `VERTEX_POINT`s' positions; `controlBox`
+ * is the box of every 3D `CARTESIAN_POINT` (a pcurve's two-number points are in a face's own parameters, not in the
+ * board's space, so they never enter it); `surfaceRows` are every B-spline surface evaluated at every pair of its knots,
+ * one row across per knot along — the points the solid passes through, in order across — and `surfaceGrids` the same
+ * rows grouped by surface. `edgePoints` is each edge's 3D curve evaluated at 16 evenly spaced parameters in every knot
+ * span, its ends included, one list per `EDGE_CURVE`. `sectionCount` is the count the header's FILE_DESCRIPTION
+ * carries. `danglingRefs` counts `#n` references to no entity.
  */
 export interface StepRead {
   counts: Record<string, number>;
@@ -391,9 +655,12 @@ export interface StepRead {
   shellFaces: number;
   faces: number;
   edgeUse: { edges: number; usedTwiceOppositely: number; usedOtherwise: number };
+  edgePcurves: { edges: number; onItsTwoFaces: number; otherwise: number };
+  edgePoints: V3[][];
   vertices: V3[];
   controlBox: { min: V3; max: V3 };
   surfaceRows: V3[][];
+  surfaceGrids: V3[][][];
   unitMm: boolean;
   product: string | null;
   schema: string | null;
@@ -407,6 +674,7 @@ export interface StepRead {
 const PART21_REAL = /^-?\d+\.\d*(E[-+]?\d+)?$/;
 
 const numberList = (s: string) => (s.trim() === "" ? [] : s.split(",").map(Number));
+const refList = (s: string) => (s.match(/#\d+/g) ?? []).map((r) => Number(r.slice(1)));
 
 /** The full knot vector from distinct knots and their multiplicities. */
 function fullKnots(knots: readonly number[], mults: readonly number[]): number[] {
@@ -456,7 +724,8 @@ export function readStep(text: string): StepRead {
   const shell = bodies.find((b) => b.startsWith("CLOSED_SHELL"));
   const shellFaces = shell ? (shell.match(/#\d+/g) ?? []).length : 0;
 
-  // points, and whether every real in them carries a decimal point
+  // points, and whether every real in them carries a decimal point; a two-number point is a pcurve's, in a face's own
+  // parameters, so it is checked but kept out of the board's points
   const points = new Map<number, V3>();
   let realsHaveDecimal = true;
   for (const [id, b] of body) {
@@ -464,7 +733,7 @@ export function readStep(text: string): StepRead {
     if (!m) continue;
     const tokens = m[2].split(",");
     for (const token of tokens) if (!PART21_REAL.test(token) || token === "-0.") realsHaveDecimal = false;
-    if (m[1] === "CARTESIAN_POINT") points.set(id, tokens.map(Number) as V3);
+    if (m[1] === "CARTESIAN_POINT" && tokens.length === 3) points.set(id, tokens.map(Number) as V3);
   }
   const box = { min: [Infinity, Infinity, Infinity] as V3, max: [-Infinity, -Infinity, -Infinity] as V3 };
   for (const p of points.values())
@@ -501,11 +770,17 @@ export function readStep(text: string): StepRead {
   // knots strictly increasing as written (so every full knot vector is non-decreasing); surfaces through their knots
   let knotsNonDecreasing = true;
   const increasing = (xs: readonly number[]) => xs.every((x, i) => i === 0 || x > xs[i - 1]);
+  const curves = new Map<number, { degree: number; ctrl: string[]; mults: number[]; knots: number[] }>();
   const surfaceRows: V3[][] = [];
-  for (const b of bodies) {
-    const curve = b.match(/^B_SPLINE_CURVE_WITH_KNOTS\('[^']*',\d+,\([^()]*\),\.[A-Z_]+\.,\.[TF]\.,\.[TF]\.,\(([^()]*)\),\(([^()]*)\),\.[A-Z_]+\.\)$/);
+  const surfaceGrids: V3[][][] = [];
+  for (const [id, b] of body) {
+    const curve = b.match(
+      /^B_SPLINE_CURVE_WITH_KNOTS\('[^']*',(\d+),\(([^()]*)\),\.[A-Z_]+\.,\.[TF]\.,\.[TF]\.,\(([^()]*)\),\(([^()]*)\),\.[A-Z_]+\.\)$/,
+    );
     if (curve) {
-      if (!increasing(numberList(curve[2]))) knotsNonDecreasing = false;
+      const knots = numberList(curve[4]);
+      if (!increasing(knots)) knotsNonDecreasing = false;
+      curves.set(id, { degree: Number(curve[1]), ctrl: curve[2].split(","), mults: numberList(curve[3]), knots });
       continue;
     }
     const surf = b.match(
@@ -524,10 +799,13 @@ export function readStep(text: string): StepRead {
     const nu = net.length;
     const nv = net[0].length;
     const vBasis = vKnots.map((v) => basisAt(V, pv, nv, v));
+    const grid: V3[][] = [];
+    surfaceGrids.push(grid);
     for (const u of uKnots) {
       const bu = basisAt(U, pu, nu, u);
       const row: V3[] = [];
       surfaceRows.push(row);
+      grid.push(row);
       for (const bv of vBasis) {
         const p: V3 = [0, 0, 0];
         for (let a = 0; a <= pu; a++)
@@ -544,6 +822,70 @@ export function readStep(text: string): StepRead {
     }
   }
 
+  // every edge's 3D curve and its pcurves: EDGE_CURVE → SURFACE_CURVE(curve, (PCURVE, …)) or straight to the curve
+  const pcurveSurface = new Map<number, number>();
+  for (const [id, b] of body) {
+    const m = b.match(/^PCURVE\('[^']*',#(\d+),#\d+\)$/);
+    if (m) pcurveSurface.set(id, Number(m[1]));
+  }
+  const edgeCurves: { id: number; curve: number; pcurves: number[] }[] = [];
+  for (const [id, b] of body) {
+    const m = b.match(/^EDGE_CURVE\('[^']*',#\d+,#\d+,#(\d+),\.[TF]\.\)$/);
+    if (!m) continue;
+    const c = Number(m[1]);
+    const sc = body.get(c)?.match(/^SURFACE_CURVE\('[^']*',#(\d+),\(([^()]*)\),\.[A-Z0-9_]+\.\)$/);
+    edgeCurves.push(sc ? { id, curve: Number(sc[1]), pcurves: refList(sc[2]) } : { id, curve: c, pcurves: [] });
+  }
+  // the surfaces of the faces whose loops use each edge: ADVANCED_FACE → bound → EDGE_LOOP → ORIENTED_EDGE → EDGE_CURVE
+  const edgeFaceSurfaces = new Map<number, number[]>();
+  for (const b of bodies) {
+    const face = b.match(/^ADVANCED_FACE\('[^']*',\(([^()]*)\),#(\d+),\.[TF]\.\)$/);
+    if (!face) continue;
+    const faceSurface = Number(face[2]);
+    for (const bound of refList(face[1])) {
+      const loop = body.get(bound)?.match(/^FACE(?:_OUTER)?_BOUND\('[^']*',#(\d+),\.[TF]\.\)$/);
+      if (!loop) continue;
+      const oriented = body.get(Number(loop[1]))?.match(/^EDGE_LOOP\('[^']*',\(([^()]*)\)\)$/);
+      if (!oriented) continue;
+      for (const oe of refList(oriented[1])) {
+        const edge = body.get(oe)?.match(/^ORIENTED_EDGE\('[^']*',\*,\*,#(\d+),\.[TF]\.\)$/);
+        if (!edge) continue;
+        const e = Number(edge[1]);
+        edgeFaceSurfaces.set(e, [...(edgeFaceSurfaces.get(e) ?? []), faceSurface]);
+      }
+    }
+  }
+  let onItsTwoFaces = 0;
+  for (const { id, pcurves } of edgeCurves) {
+    const onSurfaces = pcurves.map((p) => pcurveSurface.get(p) ?? -1).sort((a, b) => a - b);
+    const faceSurfaces = [...(edgeFaceSurfaces.get(id) ?? [])].sort((a, b) => a - b);
+    if (onSurfaces.length === 2 && faceSurfaces.length === 2 && onSurfaces.every((s, i) => s === faceSurfaces[i])) onItsTwoFaces++;
+  }
+  // each edge's 3D curve at 16 evenly spaced parameters in every knot span, its ends included
+  const edgePoints: V3[][] = edgeCurves.map(({ curve: c }) => {
+    const curve = curves.get(c);
+    if (!curve) return [];
+    const ctrl = curve.ctrl.map(pointOf);
+    const p = curve.degree;
+    const U = fullKnots(curve.knots, curve.mults);
+    const at = (u: number): V3 => {
+      const { span, N } = basisAt(U, p, ctrl.length, u);
+      const q: V3 = [0, 0, 0];
+      for (let a = 0; a <= p; a++) {
+        const c = ctrl[span - p + a];
+        q[0] += N[a] * c[0];
+        q[1] += N[a] * c[1];
+        q[2] += N[a] * c[2];
+      }
+      return q;
+    };
+    const out: V3[] = [];
+    const k = curve.knots;
+    for (let i = 0; i < k.length - 1; i++) for (let s = 0; s < 16; s++) out.push(at(k[i] + ((k[i + 1] - k[i]) * s) / 16));
+    out.push(at(k[k.length - 1]));
+    return out;
+  });
+
   const unitMm = bodies.some((b) => b.includes("LENGTH_UNIT()") && b.includes("SI_UNIT(.MILLI.,.METRE.)"));
   const product = bodies.find((b) => b.startsWith("PRODUCT("))?.match(/^PRODUCT\('([^']*)'/)?.[1] ?? null;
   const schema = text.match(/FILE_SCHEMA\(\('([^']*)'\)\)/)?.[1] ?? null;
@@ -557,9 +899,12 @@ export function readStep(text: string): StepRead {
     shellFaces,
     faces: counts.ADVANCED_FACE ?? 0,
     edgeUse: { edges: use.size, usedTwiceOppositely, usedOtherwise: use.size - usedTwiceOppositely },
+    edgePcurves: { edges: edgeCurves.length, onItsTwoFaces, otherwise: edgeCurves.length - onItsTwoFaces },
+    edgePoints,
     vertices,
     controlBox: box,
     surfaceRows,
+    surfaceGrids,
     unitMm,
     product,
     schema,
