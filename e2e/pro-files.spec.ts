@@ -153,6 +153,9 @@ async function saveStep(page: Page, boardName: string) {
   expect(back.unitMm).toBe(true);
   expect(back.schema).toBe(STEP_SCHEMA);
   expect(back.sectionCount).not.toBeNull();
+  // every edge tells a CAD program where it sits on its two faces (D-22): its two pcurves, one on each face
+  expect(back.edgePcurves.edges).toBeGreaterThan(0);
+  expect(back.edgePcurves.otherwise).toBe(0);
   return { fileName, back };
 }
 
