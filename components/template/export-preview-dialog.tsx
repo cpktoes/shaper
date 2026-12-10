@@ -307,6 +307,15 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
     }
   }
 
+  // The One Long Sheet is premium, and `proFiles` can turn false while the window holds it picked (the shaper
+  // signs out, or a lapse reaches the layout). Then the window behaves exactly as for a free visitor: back to
+  // the Full Sized Template, with its paper row and Print button, and no failure line from the sheet left over.
+  // Same render-phase reset as above (the Phase 20 code review, WR-03).
+  if (!proFiles && artifact === "long-sheet") {
+    setArtifact("full");
+    setError(null);
+  }
+
   /** Fetches the long-sheet builder's code once; a second call while it is arriving, or after it
    * has arrived, does nothing. A failed fetch is logged and leaves Download PDF pressable, so the
    * next press tries again. */
@@ -463,6 +472,8 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
    * browser's own download tray names the file.
    */
   function handleDownloadLongSheet() {
+    // The card was locked when the server's answer changed: nothing is saved, whatever the builder holds.
+    if (!proFiles) return;
     const mod = longSheetModule.current;
     if (!mod) {
       retryLongSheet();
@@ -481,7 +492,8 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
     }
   }
 
-  const longSheetPicked = artifact === "long-sheet";
+  // Never without the server's premium answer, even for the one render before the reset above lands.
+  const longSheetPicked = artifact === "long-sheet" && proFiles;
   // With the One Long Sheet picked, a builder that failed to arrive shows the same line a failed
   // drawing does; the next press retries.
   const failureLine = error ?? (longSheetPicked && longSheetStatus === "failed" ? LONG_SHEET_FAILED : null);

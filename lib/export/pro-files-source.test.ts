@@ -123,3 +123,24 @@ describe("the CAD writers carry no conversion (D-17)", () => {
     expect(imports.map((i) => i.module)).toEqual(["../geometry/board-surface"]);
   });
 });
+
+describe("a premium surface re-checks the server's answer where it saves (Phase 20 code review, WR-03)", () => {
+  const dialog = stripComments(read("components/template/export-preview-dialog.tsx"));
+
+  it("the long sheet counts as picked only while proFiles is true", () => {
+    expect(dialog).toMatch(/const longSheetPicked\s*=\s*artifact === "long-sheet"\s*&&\s*proFiles;/);
+  });
+
+  it("Download PDF returns before it saves whenever proFiles is false", () => {
+    const body = dialog.slice(dialog.indexOf("function handleDownloadLongSheet()"));
+    const guard = body.indexOf("if (!proFiles) return;");
+    expect(guard).toBeGreaterThan(-1);
+    // The guard comes before anything is built or handed to the shared download.
+    expect(guard).toBeLessThan(body.indexOf("longSheetModule.current"));
+    expect(guard).toBeLessThan(body.indexOf("download("));
+  });
+
+  it("a picked long sheet goes back to the Full Sized Template when proFiles turns false", () => {
+    expect(dialog).toMatch(/if \(!proFiles && artifact === "long-sheet"\) \{\s*setArtifact\("full"\);/);
+  });
+});
