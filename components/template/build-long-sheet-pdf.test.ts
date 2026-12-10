@@ -44,8 +44,16 @@ import {
   buildLongSheetPdf,
   longSheetFileName,
   longSheetFurniture,
+  markKeepOutBands,
   type BuildLongSheetPdfOptions,
 } from "./build-long-sheet-pdf";
+import { MARK_CLEARANCE_MM, MARK_CREDIT_LINE } from "@/lib/geometry/template";
+import { tailClosureKeepOutBand } from "@/lib/geometry/print-mark";
+import { markBlockFor } from "@/components/print-sheets/drawings/wordmark";
+import { markNamedBoard, markSweepBoards, type MarkSweepBoard } from "@/lib/geometry/__fixtures__/mark-sweep-boards";
+import { brandFixtureLogo } from "@/lib/brand/__fixtures__/brand-fixture-logos";
+import { pngBytes } from "@/lib/brand/__fixtures__/png-bytes";
+import { BRAND_LOGO_PREFIX, type BrandLogo } from "@/lib/brand-preference";
 
 /** The longest name the file stem keeps whole (`boardFileStem` cuts at 80). */
 const LONGEST_NAME = "Big Wave Gun for the Outer Reef on the North Shore of Oahu, Shaped by Hand Today";
@@ -64,6 +72,7 @@ function optionsFor(
     marks: computeTemplateMarks(geometry, placed),
     boardName,
     system,
+    brandLogo: null,
     dims: {
       length: geometry.length,
       widePointWidth: mm(2 * geometry.halfWidePointWidth),
@@ -336,5 +345,103 @@ describe("buildLongSheetPdf — one page, true size, for a 24-inch roll (Phase 2
     const built = buildLongSheetPdf(CASES[0].options);
     expect(built).not.toBeInstanceOf(Promise);
     expect(typeof built.output).toBe("function");
+  });
+});
+
+/* ---------------------------------------------------------------------------------------------------------------------
+ * The Shaper Assistant mark on the One Long Sheet (quick 261209-keo, the founder, 2026-12-09): inside the outline, under the
+ * measurement block (D-25), clear of it, the name block, every mark and the tail cut.
+ * ------------------------------------------------------------------------------------------------------------------- */
+
+describe("the Shaper Assistant mark on the One Long Sheet (quick 261209-keo)", () => {
+  const boards = markSweepBoards();
+  const WIDE_LOGO = brandFixtureLogo("wide");
+  const c = MARK_CLEARANCE_MM;
+  const eps = 1e-6;
+
+  function markLongOptions(board: MarkSweepBoard, brandLogo: BrandLogo | null): BuildLongSheetPdfOptions {
+    return { geometry: board.geometry, marks: board.marks, boardName: board.label, system: "imperial", dims: board.dims, brandLogo };
+  }
+
+  function brokenLongRule(board: MarkSweepBoard, brandLogo: BrandLogo | null): string | null {
+    const { geometry, marks } = board;
+    const layout = computeLongSheetLayout(geometry);
+    const page = layout.pages[0];
+    const doc = new jsPDF({ unit: "mm", format: [layout.widthMm, layout.heightMm], orientation: "portrait" });
+    const content = nameBlockContent(doc, board.dims, "imperial");
+    const placements = markPlacements(layout, marks, geometry, "imperial");
+    const block = markBlockFor(brandLogo, "row");
+    const furniture = longSheetFurniture(layout, geometry, content.height, placements, block);
+    // The first three pieces are placed exactly as before the mark.
+    const before = longSheetFurniture(layout, geometry, content.height, placements);
+    if (JSON.stringify([furniture.nameBlock, furniture.block, furniture.square, furniture.shopSlot]) !==
+      JSON.stringify([before.nameBlock, before.block, before.square, before.shopSlot])) return "moved the furniture";
+    const { mark } = furniture;
+    if (!mark.insideOutline) return "fell back outside the outline";
+    const top = mark.topStation;
+    const bottom = top - block.heightMm;
+    const left = mark.halfWidthStart;
+    const right = left + block.widthMm;
+    const squareBottom = furniture.block.topStation - SQUARE_BLOCK_HEIGHT_MM;
+    if (top > squareBottom - c + eps) return "not under the measurement block";
+    if (bottom < page.stationRange[0] + c - eps) return "off the page's tail end";
+    if (left < Math.max(0, page.halfWidthRange[0]) + c - eps || right > page.halfWidthRange[1] - c + eps) return "within 4 mm of the page's side";
+    let min = Math.min(sampleOutline(geometry, mm(top)), sampleOutline(geometry, mm(bottom)));
+    for (let s = bottom; s < top; s += 0.5) min = Math.min(min, sampleOutline(geometry, mm(s)));
+    if (min < right + c - 0.05) return "the curve comes within 4 mm of its outboard edge";
+    const bands = [...markKeepOutBands(placements)];
+    const tail = tailClosureKeepOutBand(geometry);
+    if (tail) bands.push(tail);
+    if (bands.some((band) => band.bottom < top - eps && band.top > bottom + eps)) return "crosses a mark or the tail";
+    const rects = [
+      { top: furniture.nameBlock.topStation, bottom: furniture.nameBlock.topStation - content.height, left: furniture.nameBlock.halfWidthStart, right: furniture.nameBlock.halfWidthStart + NAME_BOX_WIDTH_MM },
+      { top: furniture.block.topStation, bottom: squareBottom, left: furniture.block.halfWidthStart, right: furniture.block.halfWidthStart + SQUARE_BLOCK_WIDTH_MM },
+    ];
+    for (const r of rects) {
+      const clear = bottom >= r.top + c - eps || top <= r.bottom - c + eps || left >= r.right + c - eps || right <= r.left - c + eps;
+      if (!clear) return "within 4 mm of the name block or the measurement block";
+    }
+    return null;
+  }
+
+  for (const [label, logo] of [
+    ["free (the wordmark)", null],
+    ["premium (the tallest block)", WIDE_LOGO],
+  ] as const) {
+    it(`${label}: under the measurement block, inside the outline, clear of it, the name block, every mark and the tail, on every board`, () => {
+      const broken: string[] = [];
+      for (const board of boards) {
+        const rule = brokenLongRule(board, logo);
+        if (rule) broken.push(`${board.label}: ${rule}`);
+      }
+      expect(broken).toEqual([]);
+    }, 240_000);
+  }
+
+  describe("the printed file", () => {
+    const board = markNamedBoard("shortboard");
+    const text = (logo: BrandLogo | null) => Buffer.from(buildLongSheetPdf(markLongOptions(board, logo)).output("arraybuffer")).toString("latin1");
+    const count = (s: string, pattern: RegExp) => s.match(pattern)?.length ?? 0;
+    const line = `(${MARK_CREDIT_LINE}) Tj`;
+
+    it("free: the credit line once and no picture", () => {
+      const free = text(null);
+      expect(free.split(line)).toHaveLength(2);
+      expect(free).not.toMatch(/\/Subtype\s*\/Image/);
+    });
+
+    it("premium: exactly one picture and the credit line", () => {
+      const premium = text(WIDE_LOGO);
+      expect(count(premium, /\/Subtype\s*\/Image/g) - count(premium, /\/SMask\s+\d+/g)).toBe(1);
+      expect(premium.split(line)).toHaveLength(2);
+    });
+
+    it("a logo the PDF cannot read is left off; the line still prints", () => {
+      const real = pngBytes(64, 32, () => [12, 84, 92, 255]);
+      const bytes = Buffer.concat([real.subarray(0, 33), Buffer.from("not a picture, only words. ".repeat(40), "latin1")]);
+      const broken = text({ src: BRAND_LOGO_PREFIX + bytes.toString("base64"), width: 64, height: 32 });
+      expect(broken).not.toMatch(/\/Subtype\s*\/Image/);
+      expect(broken.split(line)).toHaveLength(2);
+    });
   });
 });

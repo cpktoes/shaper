@@ -157,8 +157,11 @@ async function saveLongSheet(page: Page, boardName: string) {
   const box = mediaBox(pdf);
   expect(Math.abs(box.width - mmToInches(LONG_SHEET_WIDTH_MM) * 72)).toBeLessThan(0.05);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  return { fileName, box };
+  return { fileName, box, pdf };
 }
+
+/** The Shaper Assistant mark's credit line, as jsPDF writes it into the saved file (quick 261209-keo). */
+const MARK_LINE_IN_PDF = "(Designed and printed with www.ShaperAssistant.com) Tj";
 
 test.beforeEach(async ({ page }) => {
   test.setTimeout(180_000);
@@ -229,8 +232,11 @@ test.describe("the One Long Sheet in the Print Template window", () => {
     expect(Math.abs((box?.height ?? 0) - cell.height)).toBeLessThanOrEqual(1);
     await expect(dialogOf(page).getByText(longSheetPreviewCaption("imperial"), { exact: true })).toBeVisible();
 
-    const { box: page1 } = await saveLongSheet(page, "Shortboard");
+    const { box: page1, pdf } = await saveLongSheet(page, "Shortboard");
     expect(Math.abs(page1.height - mmToInches(cell.layout.heightMm) * 72)).toBeLessThan(0.05);
+    // The Shaper Assistant mark (quick 261209-keo): the credit line, and the shaper's logo in our wordmark's place.
+    expect(pdf).toContain(MARK_LINE_IN_PDF);
+    expect(pdf).toMatch(/\/Subtype\s*\/Image/);
     // The page did ask for the builder (so the free case's watch would have seen it).
     expect(urls.some(isBuilderRequest), `requests: ${urls.filter((u) => /chunks/.test(u)).join(" ")}`).toBe(true);
   });
@@ -284,6 +290,10 @@ test.describe("the One Long Sheet in the Print Template window", () => {
     await expect(longSheetCard(page)).not.toHaveAttribute("aria-disabled");
     await expect(longSheetCard(page)).toContainText(longSheetCaption("imperial"));
     await pickLongSheet(page, openedAt);
+    // The Shaper Assistant mark still prints its line and our wordmark; no picture (quick 261209-keo).
+    const { pdf } = await saveLongSheet(page, "Shortboard");
+    expect(pdf).toContain(MARK_LINE_IN_PDF);
+    expect(pdf).not.toMatch(/\/Subtype\s*\/Image/);
   });
 
   test("premium: a builder that fails to arrive says so, and the next press fetches it again", async ({ page }) => {

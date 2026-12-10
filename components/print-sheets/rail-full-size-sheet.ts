@@ -11,6 +11,10 @@
  * The page is as wide as the shorter of Letter's and A4's long sides and as tall as the shorter of their short sides, so it prints
  * at 100% on either paper. The rail is never shrunk to fit: if a board's rail were larger than the page it would run past it, and
  * `railFullSizeFrame` reports every box so a test can say so. Pure: no React, no browser.
+ *
+ * At the page's foot, centred under the rail and its key, the Shaper Assistant mark (quick 261209-keo): the QR code, the wordmark
+ * (or a premium shaper's logo) and the line "Designed and printed with www.ShaperAssistant.com" — full size, and smaller on a rail
+ * too thick to leave room for it (the founder, 2026-12-09).
  */
 import { buildRailLegend, SCALE, computeRailPlotBounds, type RailLegendEntry } from "@/components/rails/rail-plot-frame";
 import type { RailSectionKey, RailSectionOutput } from "@/lib/geometry/rail-bands";
@@ -22,6 +26,10 @@ import { ORDER_FORM_LAYOUT } from "./order-form-layout";
 import { boxItem, ruleItem, textItem, type SheetDoc, type SheetItem, type SheetPage } from "./sheet-page";
 import { circlePath } from "./sheet-path";
 import { textWidthMm, wrapAtSpaces } from "./sheet-text";
+import type { BrandLogo } from "@/lib/brand-preference";
+import { footMarkRect } from "@/lib/geometry/print-mark";
+import { markBlockFor } from "./drawings/wordmark";
+import { markBlockItems } from "./drawings/mark-block";
 
 const L = ORDER_FORM_LAYOUT;
 const F = L.railFullSize;
@@ -48,6 +56,9 @@ export interface RailFullSizeInput {
   finishedRail: boolean;
   /** The VIEWER's Ghost Bands switch: fade the bands under the finished rail. */
   ghostBands: boolean;
+  /** A premium shaper's paper logo for the Shaper Assistant mark, or `null` for our wordmark (quick 261209-keo) — required, never
+   * defaulted, so a caller that forgets it fails to compile. */
+  brandLogo: BrandLogo | null;
 }
 
 interface Rect {
@@ -70,6 +81,11 @@ export interface RailFullSizeFrame {
   plot: Rect;
   /** The key under the plot (zero height when it names nothing). */
   key: Rect;
+  /**
+   * The Shaper Assistant mark at the page's foot, centred under the rail and its key (quick 261209-keo), as drawn (its scale
+   * applied): full size whenever there is room, smaller — with the air above it — on a rail too thick to leave it.
+   */
+  mark: Rect & { scale: number };
   /**
    * How far the page's boxes run past the content box on each side (millimetres; zero or negative when everything fits). The plot is
    * never shrunk. One wider than the page is stood against the right edge, so the rail itself (the apex, at the plot's right) is
@@ -254,6 +270,13 @@ export function railFullSizeFrame(input: RailFullSizeInput): RailFullSizeFrame {
   });
   const key: Rect = lines.length === 0 ? { x: content.x, y: keyTop, w: 0, h: 0 } : { x: keyLeft, y: keyTop, w: keyRight - keyLeft, h: keyBottom - keyTop };
 
+  // The Shaper Assistant mark, centred at the content box's foot under the plot and its key (A1); on a rail too thick to leave
+  // room the block and its air shrink together (A2).
+  const block = markBlockFor(input.brandLogo, "row");
+  const foot = footMarkRect(content, Math.max(plot.y + plot.h, key.y + key.h), block.widthMm, block.heightMm, F.mark.minGapAboveMm);
+  items.push(...markBlockItems({ x: foot.x, y: foot.y }, block, foot.scale, input.brandLogo, L.palette.ink));
+  const mark = { x: foot.x, y: foot.y, w: block.widthMm * foot.scale, h: block.heightMm * foot.scale, scale: foot.scale };
+
   const page: SheetPage = {
     widthMm: F.paper.widthMm,
     heightMm: F.paper.heightMm,
@@ -261,9 +284,9 @@ export function railFullSizeFrame(input: RailFullSizeInput): RailFullSizeFrame {
     label: railFullSizeHeading(section),
     items,
   };
-  const left = Math.min(heading.x, plot.x, key.w === 0 ? Infinity : key.x);
-  const right = Math.max(heading.x + heading.w, checkBar.x + checkBar.w, plot.x + plot.w, key.x + key.w);
-  const bottom = Math.max(heading.y + heading.h, row.y + row.h, plot.y + plot.h, key.y + key.h);
+  const left = Math.min(heading.x, plot.x, key.w === 0 ? Infinity : key.x, mark.x);
+  const right = Math.max(heading.x + heading.w, checkBar.x + checkBar.w, plot.x + plot.w, key.x + key.w, mark.x + mark.w);
+  const bottom = Math.max(heading.y + heading.h, row.y + row.h, plot.y + plot.h, key.y + key.h, mark.y + mark.h);
   return {
     page,
     content,
@@ -272,6 +295,7 @@ export function railFullSizeFrame(input: RailFullSizeInput): RailFullSizeFrame {
     checkBar,
     plot,
     key,
+    mark,
     overrun: { left: content.x - left, right: right - (content.x + content.w), bottom: bottom - (content.y + content.h) },
     mmPerPlotUnit,
   };

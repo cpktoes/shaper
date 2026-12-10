@@ -37,8 +37,16 @@ import {
   stripFurnitureRects,
   stripPrintableRect,
   stripScaleSquareCaptionRects,
+  stripMarkBlock,
   type BuildStripPdfOptions,
 } from "./build-strip-pdf";
+import { sampleOutline } from "@/lib/geometry/outline";
+import { MARK_CLEARANCE_MM, MARK_CREDIT_LINE } from "@/lib/geometry/template";
+import { stripMarkKeepOutBands, stripMarkWindows, tailClosureKeepOutBand } from "@/lib/geometry/print-mark";
+import { markNamedBoard, markSweepBoards, type MarkSweepBoard } from "@/lib/geometry/__fixtures__/mark-sweep-boards";
+import { brandFixtureLogo } from "@/lib/brand/__fixtures__/brand-fixture-logos";
+import { pngBytes } from "@/lib/brand/__fixtures__/png-bytes";
+import { BRAND_LOGO_PREFIX, type BrandLogo } from "@/lib/brand-preference";
 
 const PAPERS: PaperSize[] = ["letter", "a4"];
 
@@ -53,6 +61,7 @@ function buildOptionsFor(preset: (typeof BOARD_PRESETS)[number], paper: PaperSiz
     paper,
     boardName: preset.name,
     system: "imperial",
+    brandLogo: null,
     dims: {
       length: geometry.length,
       widePointWidth: geometry.halfWidePointWidth,
@@ -454,6 +463,7 @@ function seiWingedFish(system: UnitsSystem, paper: PaperSize): BuildStripPdfOpti
     paper,
     boardName: preset.name,
     system,
+    brandLogo: null,
     dims: {
       length: outline.length,
       widePointWidth: outline.widePointWidth,
@@ -605,5 +615,123 @@ describe("Paper Saver scale-square caption stays inside the printable area (fast
   it("Imperial prints one line and Metric two — the same lines the full-size template prints", () => {
     expect(stripScaleSquareCaptionRects({ ...buildOptionsFor(BOARD_PRESETS[0]), system: "imperial" })).toHaveLength(1);
     expect(stripScaleSquareCaptionRects({ ...buildOptionsFor(BOARD_PRESETS[0]), system: "metric" })).toHaveLength(2);
+  });
+});
+
+/* ---------------------------------------------------------------------------------------------------------------------
+ * The Shaper Assistant mark on the Paper Saver (quick 261209-keo, the founder, 2026-12-09): inside the outline on one strip
+ * page, clear of the overlap that page shares with a neighbour and of everything printed on it.
+ * ------------------------------------------------------------------------------------------------------------------- */
+
+describe("the Shaper Assistant mark on the Paper Saver (quick 261209-keo)", () => {
+  const boards = markSweepBoards();
+  const WIDE_LOGO = brandFixtureLogo("wide");
+  const c = MARK_CLEARANCE_MM;
+  const eps = 1e-6;
+
+  function markStripOptions(board: MarkSweepBoard, paper: PaperSize, brandLogo: BrandLogo | null): BuildStripPdfOptions {
+    return {
+      layout: computeStripLayout(board.geometry, paper),
+      marks: board.marks,
+      geometry: board.geometry,
+      paper,
+      boardName: board.label,
+      system: "imperial",
+      brandLogo,
+      dims: board.dims,
+    };
+  }
+
+  function brokenStripRule(board: MarkSweepBoard, paper: PaperSize, brandLogo: BrandLogo | null): string | null {
+    const options = markStripOptions(board, paper, brandLogo);
+    const { layout, geometry, marks } = options;
+    const { placement, block, rect, pageIndex } = stripMarkBlock(options);
+    if (!placement.insideOutline) return "fell back outside the outline";
+    const top = placement.topStation;
+    const bottom = top - block.heightMm;
+    const left = placement.halfWidthStart;
+    const right = left + block.widthMm;
+    const page = layout.pages[pageIndex];
+    const own = stripMarkWindows(layout)[pageIndex];
+    if (top > own.stationRange[1] - c + eps || bottom < own.stationRange[0] + c - eps) return "reaches into an overlap or off its page";
+    if (left < own.halfWidthRange[0] + c - eps || right > own.halfWidthRange[1] - c + eps) return "within 4 mm of its page's side";
+    if (!rectContains(stripPrintableRect(layout, pageIndex), rect)) return "outside its page's printable box";
+    let min = Math.min(sampleOutline(geometry, mm(top)), sampleOutline(geometry, mm(bottom)));
+    for (let s = bottom; s < top; s += 0.5) min = Math.min(min, sampleOutline(geometry, mm(s)));
+    if (min < right + c - 0.05) return "the curve comes within 4 mm of its outboard edge";
+    const bands = stripMarkKeepOutBands(
+      page,
+      stripLabelRows(layout, marks, geometry, "imperial"),
+      stripMarkSegments(layout, marks, geometry, "imperial"),
+    );
+    const tail = tailClosureKeepOutBand(geometry);
+    if (tail) bands.push(tail);
+    if (bands.some((band) => band.bottom < top - eps && band.top > bottom + eps)) return "crosses a label row, the numeral, a mark or the tail";
+    for (const f of stripFurnitureRects(options).filter((f) => f.pageIndex === pageIndex)) {
+      const grown = { ...f, x: f.x - c, y: f.y - c, width: f.width + 2 * c, height: f.height + 2 * c };
+      if (rectsOverlap(grown, rect)) return `within 4 mm of the ${f.name}`;
+    }
+    return null;
+  }
+
+  for (const [label, logo] of [
+    ["free (the wordmark)", null],
+    ["premium (the tallest block)", WIDE_LOGO],
+  ] as const) {
+    it(`${label}: inside the outline on one page, clear of its overlaps, its edges, every label row, the numeral, every mark, the tail, the name block and the scale square, on every board, Letter and A4`, () => {
+      const broken: string[] = [];
+      for (const board of boards) {
+        for (const paper of ["letter", "a4"] as const) {
+          const rule = brokenStripRule(board, paper, logo);
+          if (rule) broken.push(`${board.label} ${paper}: ${rule}`);
+        }
+      }
+      expect(broken).toEqual([]);
+    }, 240_000);
+  }
+
+  it("on a page slid off the stringer (a 12'0\" x 31\" board on Letter), it starts 4 mm in from that page's left edge", () => {
+    const options = markStripOptions(markNamedBoard("longboard", 144, 31), "letter", null);
+    const { placement, pageIndex } = stripMarkBlock(options);
+    const page = options.layout.pages[pageIndex];
+    expect(page.halfWidthRange[0]).toBeGreaterThan(0);
+    expect(placement.halfWidthStart).toBeCloseTo(page.halfWidthRange[0] + c, 6);
+    expect(placement.halfWidthStart).toBeCloseTo(18, 0);
+  });
+
+  describe("the printed file", () => {
+    const board = markNamedBoard("shortboard");
+    const text = (logo: BrandLogo | null) =>
+      Buffer.from(buildStripPdf(markStripOptions(board, "letter", logo)).output("arraybuffer")).toString("latin1");
+    const count = (s: string, pattern: RegExp) => s.match(pattern)?.length ?? 0;
+    const line = `(${MARK_CREDIT_LINE}) Tj`;
+
+    it("free: the credit line once and no picture", () => {
+      const free = text(null);
+      expect(free.split(line)).toHaveLength(2);
+      expect(free).not.toMatch(/\/Subtype\s*\/Image/);
+    });
+
+    it("premium: exactly one picture and the credit line", () => {
+      const premium = text(WIDE_LOGO);
+      expect(count(premium, /\/Subtype\s*\/Image/g) - count(premium, /\/SMask\s+\d+/g)).toBe(1);
+      expect(premium.split(line)).toHaveLength(2);
+    });
+
+    it("a logo the PDF cannot read is left off; the line still prints", () => {
+      const real = pngBytes(64, 32, () => [12, 84, 92, 255]);
+      const bytes = Buffer.concat([real.subarray(0, 33), Buffer.from("not a picture, only words. ".repeat(40), "latin1")]);
+      const broken = text({ src: BRAND_LOGO_PREFIX + bytes.toString("base64"), width: 64, height: 32 });
+      expect(broken).not.toMatch(/\/Subtype\s*\/Image/);
+      expect(broken.split(line)).toHaveLength(2);
+    });
+
+    it("the name block and the scale square print exactly where they did, with or without a logo", () => {
+      for (const paper of ["letter", "a4"] as const) {
+        expect(stripFurnitureRects(markStripOptions(board, paper, WIDE_LOGO))).toEqual(
+          stripFurnitureRects(markStripOptions(board, paper, null)),
+        );
+      }
+    });
   });
 });

@@ -59,6 +59,6 @@ export function markLogoSlotMm(): { widthMm: number; heightMm: number } {
  */
 export function markBlockFor(brandLogo: BrandLogo | null, arrangement: MarkArrangement): MarkBlockLayout {
   const slot = markLogoSlotMm();
-  const logo = brandLogo === null ? slot : logoInBox(brandLogo, slot.widthMm, MARK_BRAND_LOGO_MAX_HEIGHT_MM);
+  const logo = !brandLogo ? slot : logoInBox(brandLogo, slot.widthMm, MARK_BRAND_LOGO_MAX_HEIGHT_MM);
   return markBlockLayout(logo, arrangement, slot.widthMm);
 }

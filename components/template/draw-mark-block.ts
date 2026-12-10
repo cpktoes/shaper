@@ -70,7 +70,7 @@ export function drawMarkBlock(
   // The wordmark, or the shaper's logo in its place.
   const { logo } = block;
   let drawn: MarkBlockDrawn;
-  if (brandLogo === null) {
+  if (!brandLogo) {
     const s = (logo.w * scale) / WORDMARK_WIDTH;
     doc.path(pathOps(parsePath(WORDMARK_PATH, { scaleX: s, scaleY: s, offsetX: px(logo.x), offsetY: py(logo.y) })));
     doc.fillEvenOdd();

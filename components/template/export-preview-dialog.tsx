@@ -415,6 +415,7 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
             system,
             wings,
             bottomLines,
+            brandLogo,
           }, tab);
         } else if (artifact === "strip") {
           printStripPdf({
@@ -425,6 +426,7 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
             boardName,
             dims,
             system,
+            brandLogo,
           }, tab);
         } else {
           printTemplatePdf({
@@ -467,7 +469,7 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
       return;
     }
     try {
-      const doc = mod.buildLongSheetPdf({ geometry: outlineGeometry, marks, boardName, system, dims });
+      const doc = mod.buildLongSheetPdf({ geometry: outlineGeometry, marks, boardName, system, dims, brandLogo });
       const fileName = mod.longSheetFileName(boardName);
       // The PDF's own title is the file's name, as every printout's is (`print-pdf.ts`).
       doc.setDocumentProperties({ title: fileName.replace(/\.pdf$/i, "") });

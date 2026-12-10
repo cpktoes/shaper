@@ -20,6 +20,13 @@ import {
 import { flattenItems, type SheetItem } from "./sheet-page";
 import { renderSheetDoc } from "./sheet-pdf";
 import { textWidthMm } from "./sheet-text";
+import { orderFormTestBoards } from "./__fixtures__/order-form-inputs";
+import { sheetImagesFromDisk } from "./__fixtures__/sheet-images-from-disk";
+import { markBlockFor } from "./drawings/wordmark";
+import { brandFixtureLogo } from "@/lib/brand/__fixtures__/brand-fixture-logos";
+import { pngBytes } from "@/lib/brand/__fixtures__/png-bytes";
+import { BRAND_LOGO_PREFIX } from "@/lib/brand-preference";
+import { MARK_CREDIT_LINE, MARK_QR_MODULE_MM, OVERVIEW_MARK_MIN_QR_MODULE_MM } from "@/lib/geometry/template";
 
 const L = ORDER_FORM_LAYOUT;
 const KEYS: RailSectionKey[] = ["nose", "center", "tail"];
@@ -41,7 +48,7 @@ function viewerSharedAxisMin(board: BoardInput): Mm {
 function pageInput(
   board: BoardInput,
   section: RailFullSizeInput["section"],
-  extra: Partial<Pick<RailFullSizeInput, "finishedRail" | "ghostBands">> = {},
+  extra: Partial<Pick<RailFullSizeInput, "finishedRail" | "ghostBands" | "brandLogo">> = {},
 ): RailFullSizeInput {
   return {
     section,
@@ -50,6 +57,7 @@ function pageInput(
     system: board.system,
     finishedRail: extra.finishedRail ?? false,
     ghostBands: extra.ghostBands ?? false,
+    brandLogo: extra.brandLogo ?? null,
   };
 }
 
@@ -314,7 +322,7 @@ describe("the full-sized rail on the page for every board the editor can make, n
                 expect(frame.overrun.left, `${label} ${key}: runs past the left edge`).toBeLessThanOrEqual(1e-6);
                 expect(frame.overrun.right, `${label} ${key}: runs past the right edge`).toBeLessThanOrEqual(1e-6);
               }
-              const boxes = { heading: frame.heading, row: frame.row, plot: frame.plot, key: frame.key };
+              const boxes = { heading: frame.heading, row: frame.row, plot: frame.plot, key: frame.key, mark: frame.mark };
               const names = Object.keys(boxes) as (keyof typeof boxes)[];
               for (let i = 0; i < names.length; i += 1) {
                 for (let j = i + 1; j < names.length; j += 1) {
@@ -447,4 +455,120 @@ describe("the PDF's own numbers: what a ruler on the printed page reads", () => 
       });
     }
   }
+});
+
+// ── The Shaper Assistant mark at the page's foot (quick 261209-keo; the founder, 2026-12-09: A1 "Under the rail", A2 "Shrink to fit") ──
+
+describe("the Shaper Assistant mark under the full-sized rail (quick 261209-keo)", () => {
+  const WIDE_LOGO = brandFixtureLogo("wide");
+  const GAP = L.railFullSize.mark.minGapAboveMm;
+  const THICKNESSES_IN = Array.from({ length: 11 }, (_, i) => 2.5 + 0.25 * i);
+
+  /** The test boards, and a 6'2" x 20.5" and a 12'0" x 31" board at every thickness from 2.5" to 5" in 1/4" steps. */
+  function markBoards(): { label: string; thicknessIn: number | null; board: BoardInput }[] {
+    const boards: { label: string; thicknessIn: number | null; board: BoardInput }[] = orderFormTestBoards().map(({ label, input }) => ({
+      label,
+      thicknessIn: null,
+      board: input,
+    }));
+    for (const size of [{ lengthIn: 74, widthIn: 20.5 }, { lengthIn: 144, widthIn: 31 }]) {
+      for (const thicknessIn of THICKNESSES_IN) {
+        boards.push({
+          label: `${size.lengthIn}" x ${size.widthIn}" x ${thicknessIn}"`,
+          thicknessIn,
+          board: orderFormInput({ system: "imperial", size, foilThicknessIn: thicknessIn }),
+        });
+      }
+    }
+    return boards;
+  }
+
+  it("is centred at the page's foot under the rail and its key, full size wherever there is room, smaller with its air on a thick rail, its QR squares never under 0.25 mm", { timeout: 240_000 }, () => {
+    const smallest = { free: Infinity, premium: Infinity };
+    const fullUpTo = { free: 0, premium: 0 };
+    const shrunkFrom = { free: Infinity, premium: Infinity };
+    for (const { label, thicknessIn, board } of markBoards()) {
+      for (const key of KEYS) {
+        for (const [kind, logo] of [["free", null], ["premium", WIDE_LOGO]] as const) {
+          const frame = railFullSizeFrame(pageInput(board, key, { finishedRail: true, ghostBands: true, brandLogo: logo }));
+          const block = markBlockFor(logo, "row");
+          const { content, mark } = frame;
+          const name = `${label} ${key} ${kind}`;
+          // Centred across the content box, its foot on the content box's foot, inside it.
+          expect(mark.x + mark.w / 2, name).toBeCloseTo(content.x + content.w / 2, 6);
+          expect(mark.y + mark.h, name).toBeCloseTo(content.y + content.h, 6);
+          expect(mark.x, name).toBeGreaterThanOrEqual(content.x - 1e-6);
+          expect(mark.x + mark.w, name).toBeLessThanOrEqual(content.x + content.w + 1e-6);
+          expect(mark.w, name).toBeCloseTo(block.widthMm * mark.scale, 6);
+          expect(mark.h, name).toBeCloseTo(block.heightMm * mark.scale, 6);
+          // Its air, scaled with it, below the plot and the key.
+          const occupied = Math.max(frame.plot.y + frame.plot.h, frame.key.y + frame.key.h);
+          expect(mark.y - GAP * mark.scale, name).toBeGreaterThanOrEqual(occupied - 1e-6);
+          // Full size whenever the room allows; otherwise the block and its air shrink together to the room.
+          const room = content.y + content.h - occupied;
+          if (room >= block.heightMm + GAP) expect(mark.scale, name).toBe(1);
+          else expect(mark.scale, name).toBeCloseTo(room / (block.heightMm + GAP), 9);
+          // The QR's squares stay big enough to read.
+          expect(mark.scale * MARK_QR_MODULE_MM, name).toBeGreaterThanOrEqual(OVERVIEW_MARK_MIN_QR_MODULE_MM);
+          smallest[kind] = Math.min(smallest[kind], mark.scale * MARK_QR_MODULE_MM);
+          if (thicknessIn !== null) {
+            if (mark.scale === 1) fullUpTo[kind] = Math.max(fullUpTo[kind], thicknessIn);
+            else shrunkFrom[kind] = Math.min(shrunkFrom[kind], thicknessIn);
+          }
+        }
+      }
+    }
+    // Full size to 3.75" and smaller from 4" (the plan measured about 3.95" free and 3.85" with an inch-tall logo). At 5" the QR
+    // squares are 0.285 mm free and 0.266 mm with the logo, on every section, board width and switch — a touch under the plan's
+    // 0.295 and 0.276, still over the 0.25 mm floor, and the Mac's reader reads them off the rendered page.
+    expect(fullUpTo.free).toBe(3.75);
+    expect(fullUpTo.premium).toBe(3.75);
+    expect(shrunkFrom.free).toBe(4);
+    expect(shrunkFrom.premium).toBe(4);
+    expect(smallest.free).toBeCloseTo(0.285, 3);
+    expect(smallest.premium).toBeCloseTo(0.266, 3);
+  });
+
+  it("free: our wordmark and the line, no picture in the PDF", () => {
+    const doc = buildRailFullSizeSheet(pageInput(SHORTBOARD.imperial, "center"));
+    const items = flattenItems(doc.pages[0].items);
+    expect(parts(items, "mark-qr")).toHaveLength(1);
+    expect(parts(items, "mark-wordmark")).toHaveLength(1);
+    expect(parts(items, "mark-logo")).toHaveLength(0);
+    expect(parts<TextItem>(items, "mark-line").map((item) => item.text)).toEqual([MARK_CREDIT_LINE]);
+    const { raw } = pdfContents(doc);
+    expect(raw).not.toMatch(/\/Subtype\s*\/Image/);
+  });
+
+  it("premium: the shaper's logo in the wordmark's place, exactly one picture in the PDF, and the line", () => {
+    const doc = buildRailFullSizeSheet(pageInput(SHORTBOARD.imperial, "center", { brandLogo: WIDE_LOGO }));
+    const items = flattenItems(doc.pages[0].items);
+    expect(parts(items, "mark-wordmark")).toHaveLength(0);
+    expect(parts(items, "mark-logo")).toHaveLength(1);
+    expect(parts<TextItem>(items, "mark-line").map((item) => item.text)).toEqual([MARK_CREDIT_LINE]);
+    const raw = Buffer.from(renderSheetDoc(doc, sheetFontsFromDisk(), sheetImagesFromDisk(doc)).output("arraybuffer")).toString("latin1");
+    const count = (pattern: RegExp) => raw.match(pattern)?.length ?? 0;
+    expect(count(/\/Subtype\s*\/Image/g) - count(/\/SMask\s+\d+/g)).toBe(1);
+  });
+
+  it("a logo the PDF cannot read is left off; the QR code and the line still print", () => {
+    const real = pngBytes(64, 32, () => [12, 84, 92, 255]);
+    const bytes = Buffer.concat([real.subarray(0, 33), Buffer.from("not a picture, only words. ".repeat(40), "latin1")]);
+    const logo = { src: BRAND_LOGO_PREFIX + bytes.toString("base64"), width: 64, height: 32 };
+    const doc = buildRailFullSizeSheet(pageInput(SHORTBOARD.imperial, "center", { brandLogo: logo }));
+    const raw = Buffer.from(renderSheetDoc(doc, sheetFontsFromDisk(), sheetImagesFromDisk(doc)).output("arraybuffer")).toString("latin1");
+    expect(raw.startsWith("%PDF-")).toBe(true);
+    expect(raw).not.toMatch(/\/Subtype\s*\/Image/);
+    const items = flattenItems(doc.pages[0].items);
+    expect(parts(items, "mark-qr")).toHaveLength(1);
+    expect(parts(items, "mark-line")).toHaveLength(1);
+  });
+
+  it("nothing else on the page moves for the mark: the heading, the line, the plot and the key are where they were", () => {
+    for (const key of KEYS) {
+      const free = railFullSizeFrame(pageInput(SHORTBOARD.imperial, key, { finishedRail: true }));
+      const premium = railFullSizeFrame(pageInput(SHORTBOARD.imperial, key, { finishedRail: true, brandLogo: WIDE_LOGO }));
+      for (const box of ["heading", "row", "checkBar", "plot", "key"] as const) expect(premium[box]).toEqual(free[box]);
+    }
+  });
 });

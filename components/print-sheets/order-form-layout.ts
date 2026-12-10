@@ -590,6 +590,12 @@ export const ORDER_FORM_LAYOUT = {
       entryGapMm: 24 * DOT_MM,
       lineGapMm: 8 * DOT_MM,
     },
+    /**
+     * The Shaper Assistant mark at the page's foot, under the rail and its key (quick 261209-keo; the founder, 2026-12-09: "Under
+     * the rail", and on a rail too thick to leave room, "Shrink to fit"): the least air kept between the key (or the plot) and
+     * the block, about 4.2 mm. On a thick rail the block and this air shrink together.
+     */
+    mark: { minGapAboveMm: 16 * DOT_MM },
   },
 
   /**
