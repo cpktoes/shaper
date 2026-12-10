@@ -22,11 +22,11 @@ import { renderSheetDoc } from "./sheet-pdf";
 import { textWidthMm } from "./sheet-text";
 import { orderFormTestBoards } from "./__fixtures__/order-form-inputs";
 import { sheetImagesFromDisk } from "./__fixtures__/sheet-images-from-disk";
-import { markBlockFor } from "./drawings/wordmark";
+import { markBlockFor, markPrintScale } from "./drawings/wordmark";
 import { brandFixtureLogo } from "@/lib/brand/__fixtures__/brand-fixture-logos";
 import { pngBytes } from "@/lib/brand/__fixtures__/png-bytes";
 import { BRAND_LOGO_PREFIX } from "@/lib/brand-preference";
-import { MARK_CREDIT_LINE, MARK_QR_MODULE_MM, OVERVIEW_MARK_MIN_QR_MODULE_MM } from "@/lib/geometry/template";
+import { MARK_CREDIT_LINE, OVERVIEW_MARK_MIN_QR_MODULE_MM } from "@/lib/geometry/template";
 
 const L = ORDER_FORM_LAYOUT;
 const KEYS: RailSectionKey[] = ["nose", "center", "tail"];
@@ -461,7 +461,8 @@ describe("the PDF's own numbers: what a ruler on the printed page reads", () => 
 
 describe("the Shaper Assistant mark under the full-sized rail (quick 261209-keo)", () => {
   const WIDE_LOGO = brandFixtureLogo("wide");
-  const GAP = L.railFullSize.mark.minGapAboveMm;
+  /** The air above the block at the size it prints (the founder's second look: the Overview corner's size, air included). */
+  const gapFor = (logo: typeof WIDE_LOGO | null) => L.railFullSize.mark.minGapAboveMm * markPrintScale(logo);
   const THICKNESSES_IN = Array.from({ length: 11 }, (_, i) => 2.5 + 0.25 * i);
 
   /** The test boards, and a 6'2" x 20.5" and a 12'0" x 31" board at every thickness from 2.5" to 5" in 1/4" steps. */
@@ -483,7 +484,7 @@ describe("the Shaper Assistant mark under the full-sized rail (quick 261209-keo)
     return boards;
   }
 
-  it("is centred at the page's foot under the rail and its key, full size wherever there is room, smaller with its air on a thick rail, its QR squares never under 0.25 mm", { timeout: 240_000 }, () => {
+  it("is centred at the page's foot under the rail and its key, at its print size wherever there is room, smaller with its air on a thick rail, its QR squares never under 0.25 mm", { timeout: 240_000 }, () => {
     const smallest = { free: Infinity, premium: Infinity };
     const fullUpTo = { free: 0, premium: 0 };
     const shrunkFrom = { free: Infinity, premium: Infinity };
@@ -492,6 +493,7 @@ describe("the Shaper Assistant mark under the full-sized rail (quick 261209-keo)
         for (const [kind, logo] of [["free", null], ["premium", WIDE_LOGO]] as const) {
           const frame = railFullSizeFrame(pageInput(board, key, { finishedRail: true, ghostBands: true, brandLogo: logo }));
           const block = markBlockFor(logo, "row");
+          const GAP = gapFor(logo);
           const { content, mark } = frame;
           const name = `${label} ${key} ${kind}`;
           // Centred across the content box, its foot on the content box's foot, inside it.
@@ -504,13 +506,13 @@ describe("the Shaper Assistant mark under the full-sized rail (quick 261209-keo)
           // Its air, scaled with it, below the plot and the key.
           const occupied = Math.max(frame.plot.y + frame.plot.h, frame.key.y + frame.key.h);
           expect(mark.y - GAP * mark.scale, name).toBeGreaterThanOrEqual(occupied - 1e-6);
-          // Full size whenever the room allows; otherwise the block and its air shrink together to the room.
+          // At its print size whenever the room allows; otherwise the block and its air shrink together to the room.
           const room = content.y + content.h - occupied;
           if (room >= block.heightMm + GAP) expect(mark.scale, name).toBe(1);
           else expect(mark.scale, name).toBeCloseTo(room / (block.heightMm + GAP), 9);
           // The QR's squares stay big enough to read.
-          expect(mark.scale * MARK_QR_MODULE_MM, name).toBeGreaterThanOrEqual(OVERVIEW_MARK_MIN_QR_MODULE_MM);
-          smallest[kind] = Math.min(smallest[kind], mark.scale * MARK_QR_MODULE_MM);
+          expect(mark.scale * block.qr.moduleMm, name).toBeGreaterThanOrEqual(OVERVIEW_MARK_MIN_QR_MODULE_MM);
+          smallest[kind] = Math.min(smallest[kind], mark.scale * block.qr.moduleMm);
           if (thicknessIn !== null) {
             if (mark.scale === 1) fullUpTo[kind] = Math.max(fullUpTo[kind], thicknessIn);
             else shrunkFrom[kind] = Math.min(shrunkFrom[kind], thicknessIn);
@@ -518,13 +520,13 @@ describe("the Shaper Assistant mark under the full-sized rail (quick 261209-keo)
         }
       }
     }
-    // Full size to 3.75" and smaller from 4" (the plan measured about 3.95" free and 3.85" with an inch-tall logo). At 5" the QR
-    // squares are 0.285 mm free and 0.266 mm with the logo, on every section, board width and switch — a touch under the plan's
-    // 0.295 and 0.276, still over the 0.25 mm floor, and the Mac's reader reads them off the rendered page.
-    expect(fullUpTo.free).toBe(3.75);
-    expect(fullUpTo.premium).toBe(3.75);
-    expect(shrunkFrom.free).toBe(4);
-    expect(shrunkFrom.premium).toBe(4);
+    // At the Overview corner's size (0.534 mm squares free, 0.495 with an inch-tall logo) up to 4 1/2" thick, smaller from 4 3/4".
+    // At 5" the QR squares are 0.285 mm free and 0.266 mm with the logo, on every section, board width and switch — over the
+    // 0.25 mm floor, and the Mac's reader reads them off the rendered page.
+    expect(fullUpTo.free).toBe(4.5);
+    expect(fullUpTo.premium).toBe(4.5);
+    expect(shrunkFrom.free).toBe(4.75);
+    expect(shrunkFrom.premium).toBe(4.75);
     expect(smallest.free).toBeCloseTo(0.285, 3);
     expect(smallest.premium).toBeCloseTo(0.266, 3);
   });

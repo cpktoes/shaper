@@ -53,6 +53,7 @@ import { pngBytes } from "@/lib/brand/__fixtures__/png-bytes";
 import { BRAND_LOGO_PREFIX, type BrandLogo } from "@/lib/brand-preference";
 import { MARK_CLEARANCE_MM, MARK_CREDIT_LINE, templatePageBoxes } from "@/lib/geometry/template";
 import { tailClosureKeepOutBand } from "@/lib/geometry/print-mark";
+import { markBlockFor } from "@/components/print-sheets/drawings/wordmark";
 
 function buildOptions(paper: "letter" | "a4" = "letter") {
   return buildOptionsFor(BOARD_PRESETS[0], paper);
@@ -1597,16 +1598,18 @@ describe("the Shaper Assistant mark on the Full Sized Template (quick 261209-keo
     }, 240_000);
   }
 
-  it("lands where the plan measured it on the three named boards (page, and distance from the nose to within 1 mm)", () => {
+  // Measured at the Overview corner's size (the founder's second look, 2026-12-09): the smaller block fits on page 1 near the
+  // nose on all three. (At half-inch letters it sat on page 3 of the fish and the shortboard.)
+  it("lands where it was measured on the three named boards (page, and distance from the nose to within 1 mm)", () => {
     const cases: [MarkSweepBoard, PaperSize, BrandLogo | null, number, number, number][] = [
-      [markNamedBoard("fish", 66), "letter", null, 3, 14, 257],
-      [markNamedBoard("fish", 66), "letter", WIDE_LOGO, 3, 14, 309],
-      [markNamedBoard("fish", 66), "a4", null, 3, 14, 310],
-      [markNamedBoard("shortboard"), "letter", null, 3, 16, 456],
-      [markNamedBoard("shortboard"), "letter", WIDE_LOGO, 3, 16, 456],
-      [markNamedBoard("shortboard"), "a4", null, 3, 16, 457],
-      [markNamedBoard("longboard", 144), "letter", null, 1, 30, 182],
-      [markNamedBoard("longboard", 144), "a4", null, 1, 28, 182],
+      [markNamedBoard("fish", 66), "letter", null, 1, 14, 92],
+      [markNamedBoard("fish", 66), "letter", WIDE_LOGO, 1, 14, 92],
+      [markNamedBoard("fish", 66), "a4", null, 1, 14, 142],
+      [markNamedBoard("shortboard"), "letter", null, 1, 16, 188],
+      [markNamedBoard("shortboard"), "letter", WIDE_LOGO, 1, 16, 172],
+      [markNamedBoard("shortboard"), "a4", null, 1, 16, 188],
+      [markNamedBoard("longboard", 144), "letter", null, 1, 30, 105],
+      [markNamedBoard("longboard", 144), "a4", null, 1, 28, 105],
     ];
     for (const [board, paper, logo, page, pages, fromNose] of cases) {
       const options = markOptions(board, paper, logo);
@@ -1632,11 +1635,17 @@ describe("the Shaper Assistant mark on the Full Sized Template (quick 261209-keo
       expect(free).not.toMatch(/\/Subtype\s*\/Image/);
     });
 
-    it("premium: exactly one picture, the logo, drawn 4 x 1 inches (101.6 x 25.4 mm), and the credit line", () => {
+    it("premium: exactly one picture, the logo, drawn at the block's logo size (4:1, at the Overview corner's size), and the credit line", () => {
       const premium = text(WIDE_LOGO);
       expect(pictures(premium)).toBe(1);
-      // jsPDF places a picture with its size in points: 101.6 mm is 288 pt, 25.4 mm is 72 pt.
-      expect(premium).toMatch(/288\.?0* 0\.?0* 0\.?0* 72\.?0* [\d.]+ [\d.]+ cm/);
+      // jsPDF places a picture with its size in points: the block's logo box (50.27 x 12.57 mm) is about 142.50 x 35.62 pt.
+      const { logo } = markBlockFor(WIDE_LOGO, "row");
+      const pt = (v: number) => (v / inchesToMm(1)) * 72;
+      expect(logo.w / logo.h).toBeCloseTo(4, 6);
+      const placed = premium.match(/([\d.]+) 0 0 ([\d.]+) [\d.]+ [\d.]+ cm/);
+      expect(placed).not.toBeNull();
+      expect(Number(placed![1])).toBeCloseTo(pt(logo.w), 6);
+      expect(Number(placed![2])).toBeCloseTo(pt(logo.h), 6);
       expect(premium.split(line)).toHaveLength(2);
     });
 

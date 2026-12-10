@@ -12,7 +12,7 @@
 import type jsPDF from "jspdf";
 import type { BrandLogo } from "@/lib/brand-preference";
 import type { MarkBlockLayout } from "@/lib/geometry/print-mark";
-import { MARK_CREDIT_LINE, MARK_LINE_FONT_SIZE_PT } from "@/lib/geometry/template";
+import { MARK_CREDIT_LINE } from "@/lib/geometry/template";
 import { shaperQrDarkRuns } from "@/lib/site/shaper-qr";
 import { WORDMARK_PATH, WORDMARK_WIDTH } from "@/components/wordmark-path";
 import type { SheetPathCommand } from "@/components/print-sheets/sheet-page";
@@ -86,7 +86,7 @@ export function drawMarkBlock(
 
   // The credit line.
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(MARK_LINE_FONT_SIZE_PT * scale);
+  doc.setFontSize(block.lineSizePt * scale);
   doc.text(MARK_CREDIT_LINE, px(block.line.x), py(block.line.baselineY));
   return drawn;
 }

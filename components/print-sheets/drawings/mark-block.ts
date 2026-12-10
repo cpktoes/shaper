@@ -9,7 +9,7 @@
 
 import type { BrandLogo } from "@/lib/brand-preference";
 import type { MarkBlockLayout } from "@/lib/geometry/print-mark";
-import { MARK_CREDIT_LINE, MARK_LINE_FONT_SIZE_PT } from "@/lib/geometry/template";
+import { MARK_CREDIT_LINE } from "@/lib/geometry/template";
 import { shaperQrDarkRuns } from "@/lib/site/shaper-qr";
 import { WORDMARK_PATH, WORDMARK_WIDTH } from "@/components/wordmark-path";
 import { textItem, type SheetItem, type SheetPathCommand } from "../sheet-page";
@@ -63,7 +63,7 @@ export function markBlockItems(
       x: px(block.line.x),
       y: py(block.line.baselineY),
       text: MARK_CREDIT_LINE,
-      sizePt: MARK_LINE_FONT_SIZE_PT * scale,
+      sizePt: block.lineSizePt * scale,
       weight: 400,
       color: ink,
       part: "mark-line",

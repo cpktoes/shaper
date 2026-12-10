@@ -45,10 +45,13 @@ const QR_QUIET_SQUARES = 4;
  * stacked on eachother"). */
 export type MarkArrangement = "row" | "column";
 
-/** The block's parts, in millimetres from its own top-left corner, at full size. */
+/** The block's parts, in millimetres from its own top-left corner. `markBlockLayout` lays it out at the design size (letters
+ * half an inch, 1 mm QR squares, a 12 pt line); `scaleMarkBlock` shrinks it, line size included, to the size it prints at. */
 export interface MarkBlockLayout {
   widthMm: number;
   heightMm: number;
+  /** The credit line's type size, in points. */
+  lineSizePt: number;
   /** The QR code's box, quiet zone included: its top-left corner, its side, one square's size and the quiet zone in squares.
    * In the column arrangement the box reaches past the block's left and bottom edges by its quiet zone (into the page margin,
    * which is blank by rule). */
@@ -71,7 +74,7 @@ function lineEmMm(): number {
  *
  * Row: the QR's box at the left; the logo to its right with its top on the QR's top row of squares; the line under the logo
  * at the QR's bottom row of squares, or lower when a tall logo needs it (2 mm below the logo, plus three quarters of the em).
- * So a free block and a premium one with a logo up to 19.83 mm tall share one footprint, 175.26 x 33 mm; a logo an inch tall
+ * At the design size a free block and a premium one with a logo up to 19.83 mm tall share one footprint, 175.26 x 33 mm; a logo an inch tall
  * makes the block 35.63 mm tall.
  *
  * Column: the logo at the top-left; the line under it; the QR under the line, its squares on the same left edge, the line's
@@ -93,6 +96,7 @@ export function markBlockLayout(
     return {
       widthMm: boxMm + slotWidthMm,
       heightMm: Math.max(boxMm, baselineY + 0.25 * em),
+      lineSizePt: MARK_LINE_FONT_SIZE_PT,
       qr: { x: 0, y: 0, boxMm, moduleMm: square, quiet: QR_QUIET_SQUARES },
       logo: logoBox,
       line: { x: boxMm, baselineY },
@@ -103,10 +107,42 @@ export function markBlockLayout(
   return {
     widthMm: slotWidthMm,
     heightMm: squaresTop + QR_SQUARES * square,
+    lineSizePt: MARK_LINE_FONT_SIZE_PT,
     qr: { x: -quietMm, y: squaresTop - quietMm, boxMm, moduleMm: square, quiet: QR_QUIET_SQUARES },
     logo: { x: 0, y: 0, w: logo.widthMm, h: logo.heightMm },
     line: { x: 0, baselineY },
   };
+}
+
+/** The block shrunk (or grown) by `scale` as one piece: every distance, the QR's squares and the line's type size. */
+export function scaleMarkBlock(block: MarkBlockLayout, scale: number): MarkBlockLayout {
+  return {
+    widthMm: block.widthMm * scale,
+    heightMm: block.heightMm * scale,
+    lineSizePt: block.lineSizePt * scale,
+    qr: {
+      x: block.qr.x * scale,
+      y: block.qr.y * scale,
+      boxMm: block.qr.boxMm * scale,
+      moduleMm: block.qr.moduleMm * scale,
+      quiet: block.qr.quiet,
+    },
+    logo: { x: block.logo.x * scale, y: block.logo.y * scale, w: block.logo.w * scale, h: block.logo.h * scale },
+    line: { x: block.line.x * scale, baselineY: block.line.baselineY * scale },
+  };
+}
+
+/**
+ * The Overview corner's own size rule: the largest a block fits the fixed corner box, never above its design size —
+ * min(1, box width / block width, box height / block height). On the design-size column block that is 0.534 free and
+ * 0.495 with an inch-tall logo. Since the founder's second look (2026-12-09, "how about all of them get only as big as the
+ * Overview sheet") this one rule sizes the mark on every sheet (`markBlockFor`).
+ */
+export function overviewMarkScale(
+  block: { widthMm: number; heightMm: number },
+  box: { width: number; height: number } = OVERVIEW_MARK_BOX_MM,
+): number {
+  return Math.min(1, box.width / block.widthMm, box.height / block.heightMm);
 }
 
 /** A logo as large as fits a box, its shape kept (a square logo in a 142.26 x 25.4 box prints 25.4 x 25.4; a 4:1 one
@@ -301,7 +337,7 @@ export function overviewMarkCorner(
   box: { width: number; height: number } = OVERVIEW_MARK_BOX_MM,
 ): { box: { x: number; y: number; w: number; h: number }; x: number; y: number; scale: number } {
   const bottom = paperHeightMm - marginMm;
-  const scale = Math.min(1, box.width / block.widthMm, box.height / block.heightMm);
+  const scale = overviewMarkScale(block, box);
   return {
     box: { x: marginMm, y: bottom - box.height, w: box.width, h: box.height },
     x: marginMm,
@@ -319,7 +355,7 @@ export function overviewSpecFloorMm(paperHeightMm: number, marginMm: number, spe
 
 /**
  * The full-sized rail page's block (answers A1 and A2, 2026-12-09): centred across the content box with its foot on the
- * content box's foot, full size when the room under the drawing allows. On a rail too thick for it the block and the air
+ * content box's foot, at its print size when the room under the drawing allows. On a rail too thick for it the block and the air
  * above it shrink together as one piece — scale = room / (block height + air) — so even a 5" rail keeps QR squares of about
  * 0.28 mm, which the Mac's reader reads.
  */

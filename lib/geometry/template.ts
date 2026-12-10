@@ -43,7 +43,9 @@ export const NAME_BOX_CLEARANCE_MM = 4;
  * after the waste paper is cut away. Where it goes is worked out in `print-mark.ts`; these are its paper and type sizes.
  */
 
-/** How tall the wordmark's tall letters stand (the h, from its top to the baseline): exactly half an inch, the founder's call. */
+/** How tall the wordmark's tall letters stand (the h, from its top to the baseline) at the mark's DESIGN size: half an inch. Since
+ * the founder's second look (2026-12-09) every sheet prints the design-size block shrunk to the Overview corner's size
+ * (`markPrintScale`), so the letters print about 6.8 mm. */
 export const MARK_LETTER_HEIGHT_MM: Mm = inchesToMm(0.5);
 /** One square of the printed QR code. A phone reads a printed square of about half a millimetre from arm's length, so a whole
  * millimetre reads from a shaper standing over a blank and survives pencil, dust and toner spread; it also puts every edge of

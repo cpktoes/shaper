@@ -32,6 +32,7 @@ import {
   OVERVIEW_MARK_MIN_QR_MODULE_MM,
 } from "@/lib/geometry/template";
 import { overviewSpecFloorMm } from "@/lib/geometry/print-mark";
+import { markPrintScale } from "@/components/print-sheets/drawings/wordmark";
 import { brandFixtureLogo } from "@/lib/brand/__fixtures__/brand-fixture-logos";
 import { pngBytes } from "@/lib/brand/__fixtures__/png-bytes";
 import { BRAND_LOGO_PREFIX, type BrandLogo } from "@/lib/brand-preference";
@@ -791,23 +792,27 @@ describe("the Shaper Assistant mark in the Overview Sheet's bottom-left corner (
   type Box = { x: number; y: number; w: number; h: number };
   const hits = (a: Box, b: Box) => a.x < b.x + b.w - 1e-9 && b.x < a.x + a.w - 1e-9 && a.y < b.y + b.h - 1e-9 && b.y < a.y + a.h - 1e-9;
 
-  it("the corner box sits on the left and bottom margins of Letter and A4; the free column prints at 0.534 and an inch-tall logo's at 0.495", () => {
+  it("the corner box sits on the left and bottom margins of Letter and A4; the free column prints at 0.534 of the design size and an inch-tall logo's at 0.495", () => {
     for (const paper of ["letter", "a4"] as const) {
       const geometry = buildOutline(BOARD_PRESETS[0].outline);
       const base = { geometry, outline: BOARD_PRESETS[0].outline, paper, boardName: "", system: "imperial" as const };
-      for (const [logo, scale] of [[null, 0.534], [WIDE_LOGO, 0.495]] as const) {
+      for (const [logo, size] of [[null, 0.534], [WIDE_LOGO, 0.495]] as const) {
         const mark = overviewMarkBlock({ ...base, brandLogo: logo });
+        // The block comes already at its print size (`markBlockFor`), so the corner draws it at 1: its QR squares are the
+        // print scale times the 1 mm design square.
+        expect(mark.scale).toBeCloseTo(1, 9);
+        expect(mark.block.qr.moduleMm * mark.scale).toBeCloseTo(size * MARK_QR_MODULE_MM, 3);
+        expect(markPrintScale(logo)).toBeCloseTo(size, 3);
         expect(mark.box.x).toBe(10);
         expect(mark.box.y + mark.box.h).toBeCloseTo(PAPER_MM[paper].height - 10, 9);
         expect(mark.box.w).toBe(OVERVIEW_MARK_BOX_MM.width);
         expect(mark.box.h).toBe(OVERVIEW_MARK_BOX_MM.height);
-        expect(mark.scale).toBeCloseTo(scale, 3);
         // Anchored to the box's bottom-left and wholly inside it (the QR's quiet zone aside, which lies in the margin).
         expect(mark.rect.x).toBe(mark.box.x);
         expect(mark.rect.y + mark.rect.h).toBeCloseTo(mark.box.y + mark.box.h, 9);
         expect(mark.rect.w).toBeLessThanOrEqual(mark.box.w + 1e-9);
         expect(mark.rect.h).toBeLessThanOrEqual(mark.box.h + 1e-9);
-        expect(mark.scale * MARK_QR_MODULE_MM).toBeGreaterThanOrEqual(OVERVIEW_MARK_MIN_QR_MODULE_MM);
+        expect(mark.block.qr.moduleMm * mark.scale).toBeGreaterThanOrEqual(OVERVIEW_MARK_MIN_QR_MODULE_MM);
       }
     }
   });

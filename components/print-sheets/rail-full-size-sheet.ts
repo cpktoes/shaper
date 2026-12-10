@@ -13,7 +13,7 @@
  * `railFullSizeFrame` reports every box so a test can say so. Pure: no React, no browser.
  *
  * At the page's foot, centred under the rail and its key, the Shaper Assistant mark (quick 261209-keo): the QR code, the wordmark
- * (or a premium shaper's logo) and the line "Designed and printed with www.ShaperAssistant.com" — full size, and smaller on a rail
+ * (or a premium shaper's logo) and the line "Designed and printed with www.ShaperAssistant.com" — at the Overview corner's size, as on every sheet, and smaller on a rail
  * too thick to leave room for it (the founder, 2026-12-09).
  */
 import { buildRailLegend, SCALE, computeRailPlotBounds, type RailLegendEntry } from "@/components/rails/rail-plot-frame";
@@ -28,7 +28,7 @@ import { circlePath } from "./sheet-path";
 import { textWidthMm, wrapAtSpaces } from "./sheet-text";
 import type { BrandLogo } from "@/lib/brand-preference";
 import { footMarkRect } from "@/lib/geometry/print-mark";
-import { markBlockFor } from "./drawings/wordmark";
+import { markBlockFor, markPrintScale } from "./drawings/wordmark";
 import { markBlockItems } from "./drawings/mark-block";
 
 const L = ORDER_FORM_LAYOUT;
@@ -83,7 +83,7 @@ export interface RailFullSizeFrame {
   key: Rect;
   /**
    * The Shaper Assistant mark at the page's foot, centred under the rail and its key (quick 261209-keo), as drawn (its scale
-   * applied): full size whenever there is room, smaller — with the air above it — on a rail too thick to leave it.
+   * applied): at its print size whenever there is room, smaller — with the air above it — on a rail too thick to leave it.
    */
   mark: Rect & { scale: number };
   /**
@@ -272,8 +272,10 @@ export function railFullSizeFrame(input: RailFullSizeInput): RailFullSizeFrame {
 
   // The Shaper Assistant mark, centred at the content box's foot under the plot and its key (A1); on a rail too thick to leave
   // room the block and its air shrink together (A2).
+  // The block prints at the Overview corner's size (the founder's second look, 2026-12-09), and the air above it with it.
   const block = markBlockFor(input.brandLogo, "row");
-  const foot = footMarkRect(content, Math.max(plot.y + plot.h, key.y + key.h), block.widthMm, block.heightMm, F.mark.minGapAboveMm);
+  const gap = F.mark.minGapAboveMm * markPrintScale(input.brandLogo);
+  const foot = footMarkRect(content, Math.max(plot.y + plot.h, key.y + key.h), block.widthMm, block.heightMm, gap);
   items.push(...markBlockItems({ x: foot.x, y: foot.y }, block, foot.scale, input.brandLogo, L.palette.ink));
   const mark = { x: foot.x, y: foot.y, w: block.widthMm * foot.scale, h: block.heightMm * foot.scale, scale: foot.scale };
 

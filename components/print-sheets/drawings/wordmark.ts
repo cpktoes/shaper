@@ -9,7 +9,14 @@
  */
 import { WORDMARK_BASELINE, WORDMARK_HEIGHT, WORDMARK_PATH, WORDMARK_WIDTH } from "@/components/wordmark-path";
 import type { BrandLogo } from "@/lib/brand-preference";
-import { logoInBox, markBlockLayout, type MarkArrangement, type MarkBlockLayout } from "@/lib/geometry/print-mark";
+import {
+  logoInBox,
+  markBlockLayout,
+  overviewMarkScale,
+  scaleMarkBlock,
+  type MarkArrangement,
+  type MarkBlockLayout,
+} from "@/lib/geometry/print-mark";
 import { MARK_BRAND_LOGO_MAX_HEIGHT_MM, MARK_LETTER_HEIGHT_MM } from "@/lib/geometry/template";
 import type { SheetItem } from "../sheet-page";
 import { parsePath } from "../sheet-path";
@@ -46,19 +53,38 @@ export function wordmarkScaleForLetterHeight(letterMm: number): number {
   return letterMm / (WORDMARK_BASELINE - WORDMARK_ASCENDER_TOP);
 }
 
-/** The wordmark's whole box on a printed template, its tall letters exactly half an inch: 142.26 x 16.48 mm (5.60" long). */
+/** The wordmark's whole box at the mark's design size, its tall letters exactly half an inch: 142.26 x 16.48 mm (5.60" long).
+ * Every sheet prints it shrunk by `markPrintScale`. */
 export function markLogoSlotMm(): { widthMm: number; heightMm: number } {
   const scale = wordmarkScaleForLetterHeight(MARK_LETTER_HEIGHT_MM);
   return { widthMm: WORDMARK_WIDTH * scale, heightMm: WORDMARK_HEIGHT * scale };
 }
 
+/** The logo's size at the design size: the wordmark at half-inch letters, or the shaper's logo as large as fits a box an
+ * inch tall and the wordmark's 5.6" long, its shape kept (the founder, 2026-12-09, answer A4). */
+function designLogo(brandLogo: BrandLogo | null): { widthMm: number; heightMm: number } {
+  const slot = markLogoSlotMm();
+  return !brandLogo ? slot : logoInBox(brandLogo, slot.widthMm, MARK_BRAND_LOGO_MAX_HEIGHT_MM);
+}
+
 /**
- * The Shaper Assistant mark's block for one sheet — the one place every sheet gets it, so no sheet can size a logo
- * differently. Free (no logo): the wordmark at half-inch letters. Premium: the shaper's logo in the wordmark's place, as large
- * as fits a box an inch tall and the wordmark's 5.6" long, its shape kept (the founder, 2026-12-09, answer A4).
+ * The size every sheet prints the mark at, as a share of the design size: the Overview corner's own rule
+ * (`overviewMarkScale`) applied to the design-size column block for this logo. The founder's second look (2026-12-09): "Oh,
+ * the logo came out bigger than I expected. how about all of them get only as big as the Overview sheet." So free prints at
+ * 0.534 and an inch-tall logo at 0.495 on every sheet; a logo up to about 20.9 mm tall prints at the free size.
+ */
+export function markPrintScale(brandLogo: BrandLogo | null): number {
+  const logo = designLogo(brandLogo);
+  return overviewMarkScale(markBlockLayout(logo, "column", markLogoSlotMm().widthMm));
+}
+
+/**
+ * The Shaper Assistant mark's block for one sheet, at the size it prints — the one place every sheet gets it, so no sheet
+ * can size the mark or a logo differently. Laid out at the design size in this sheet's arrangement (a row on the cut-out
+ * sheets and the rail page, a column on the Overview), then shrunk as one piece by `markPrintScale`. The Overview's corner
+ * therefore draws its column at scale 1, and every sheet's QR, wordmark and line match it.
  */
 export function markBlockFor(brandLogo: BrandLogo | null, arrangement: MarkArrangement): MarkBlockLayout {
-  const slot = markLogoSlotMm();
-  const logo = !brandLogo ? slot : logoInBox(brandLogo, slot.widthMm, MARK_BRAND_LOGO_MAX_HEIGHT_MM);
-  return markBlockLayout(logo, arrangement, slot.widthMm);
+  const block = markBlockLayout(designLogo(brandLogo), arrangement, markLogoSlotMm().widthMm);
+  return scaleMarkBlock(block, markPrintScale(brandLogo));
 }
