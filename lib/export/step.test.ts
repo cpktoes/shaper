@@ -292,6 +292,34 @@ describe.each(BOARDS)("$name", ({ name }) => {
   }, 120_000);
 });
 
+/**
+ * The channelled fixture boards (quick 261210-iuj, WR-04). Channel topology changes with the count, the tail, the edge and
+ * Off Stringer, and every new branch of the writer follows it, so each board is written and held to the closure rules only
+ * — one closed solid, every edge on its two faces with its two pcurves, every number finite — and not to the heavier shape
+ * checks the twelve named boards above get. All 49 take about 85 s here, so by default the pass is a sample of 25: the
+ * fixture runs in preset order, then edge, tail and count (12 setups a preset), and the sample keeps every other board in
+ * a checkerboard of preset against setup — every one of the 12 setups appears on two presets, every preset on six setups —
+ * plus the last board, the Fish at Off Stringer 3". Set `SHAPER_ALL_CHANNELLED=1` to write all 49.
+ */
+const CHANNELLED = phase17ChannelBoards();
+const ALL_CHANNELLED = process.env.SHAPER_ALL_CHANNELLED === "1";
+const channelledSample = CHANNELLED.filter((_, i) => ALL_CHANNELLED || i === CHANNELLED.length - 1 || (Math.floor(i / 12) + (i % 12)) % 2 === 0);
+
+describe.each(channelledSample.map((b) => ({ label: b.label })))("channelled $label", ({ label }) => {
+  it("writes one closed solid, every edge on its two faces with its two pcurves, every number finite", () => {
+    const step = writeStep(surfaceOf(fieldsOf(label)), label);
+    const read = readStep(step.text, { closureOnly: true });
+    expect(read.solids).toBe(1);
+    expect(read.danglingRefs).toBe(0);
+    expect(read.edgeUse.edges).toBe(step.edgeCount);
+    expect(read.edgeUse.usedOtherwise).toBe(0);
+    expect(read.edgePcurves.otherwise).toBe(0);
+    expect(read.edgePcurves.onItsTwoFaces).toBe(read.edgePcurves.edges);
+    expect(read.realsHaveDecimal && read.knotsNonDecreasing).toBe(true);
+    expect(step.text).not.toMatch(/NaN|Infinity/);
+  }, 120_000);
+});
+
 describe("the solid's shape follows the board", { timeout: 120_000 }, () => {
   const facesOf = (name: string) => writeStep(surfaceNamed(name), name).faceCount;
 

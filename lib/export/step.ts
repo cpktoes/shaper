@@ -724,8 +724,14 @@ function evalCurve(ctrl: readonly (readonly number[])[], degree: number, U: read
   return q;
 }
 
-/** The writer's own reader, for the tests: the entity graph read back. */
-export function readStep(text: string): StepRead {
+/**
+ * The writer's own reader, for the tests: the entity graph read back. With `closureOnly` it reads only what proves the
+ * solid closed and well formed — the entities, edge use, edge pcurves, knots and numbers — and leaves out evaluating the
+ * surfaces and curves, so `surfaceRows`, `surfaceGrids` and `edgePoints` come back empty and `pcurveGap` is 0: the
+ * quick pass over every channelled board (quick 261210-iuj, WR-04) runs several times faster that way.
+ */
+export function readStep(text: string, options: { closureOnly?: boolean } = {}): StepRead {
+  const closureOnly = options.closureOnly === true;
   const counts: Record<string, number> = {};
   const body = new Map<number, string>();
   for (const m of text.matchAll(/^#(\d+)=(.*);$/gm)) {
@@ -821,6 +827,7 @@ export function readStep(text: string): StepRead {
     bsplineSurfaces.set(id, { pu, pv, net, U, V });
     const nu = net.length;
     const nv = net[0].length;
+    if (closureOnly) continue;
     const vBasis = vKnots.map((v) => basisAt(V, pv, nv, v));
     const grid: V3[][] = [];
     surfaceGrids.push(grid);
@@ -887,7 +894,7 @@ export function readStep(text: string): StepRead {
   // each edge's 3D curve at 16 evenly spaced parameters in every knot span, its ends included
   const edgePoints: V3[][] = edgeCurves.map(({ curve: c }) => {
     const curve = curves.get(c);
-    if (!curve) return [];
+    if (!curve || closureOnly) return [];
     const ctrl = curve.ctrl.map(pointOf);
     const U = fullKnots(curve.knots, curve.mults);
     const at = (u: number) => evalCurve(ctrl, curve.degree, U, u) as V3;
@@ -966,7 +973,7 @@ export function readStep(text: string): StepRead {
   };
   for (const { id, curve: c, pcurves } of edgeCurves) {
     const curve = curves.get(c);
-    if (!curve) continue;
+    if (!curve || closureOnly) continue;
     const ctrl = curve.ctrl.map(pointOf);
     const U = fullKnots(curve.knots, curve.mults);
     const k = curve.knots;
