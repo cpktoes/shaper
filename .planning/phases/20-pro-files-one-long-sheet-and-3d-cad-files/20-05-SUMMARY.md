@@ -109,9 +109,30 @@ mark: no blockers, 4 warnings, 6 notes (20-REVIEW.md, 068f1e18).
 - WR-02 (square-wing knots): the founder added a square-wing Fish to his Fusion check (D-27).
 - The IN-* notes are left for later.
 
-## Founder's checks (Task 2): Pending
+## Founder's checks (Task 2): Done — "Go live now, fix after" (2026-12-10)
 
-Fusion 360 on the four built STEP files (the volume pairs), the 3D .dxf Upload, the long sheet at true size, the three
-downloads on his real devices, the signed-out look, and his typed "go".
+Run on the development server from the main checkout, after the founder marked his Development Clerk account
+`{"plan": "pro"}`. The Phase 19 record was wrong on this point: until then his development user was not premium.
 
-<!-- Task 3 (the push and the marker) and Task 4 (his live checks) follow after his word. -->
+1. **STEP in Fusion 360.** Every file opened as one body. The Fusion and OpenCascade 8.0 volumes:
+
+   | Board (founder's file) | Fusion | OpenCascade | App VOLUME |
+   |---|---|---|---|
+   | Shortboard (`sb test`) | 30.28 L | 30.27 L | — |
+   | Fish (`fish test`) | 30.61 L | 30.61 L | — |
+   | Longboard 12'0", made wider (`12ft LB test`) | 186.9 L | 186.9 L | — |
+   | Fish, square wings (`fish w wings`, D-27) | 33.73 L | 33.86 L | 33.75 L (−0.06% Fusion, +0.33% OpenCascade) |
+   | Fish with channels, try 1 (`fish w channels`) | 19.46 L | 29.23 L | — |
+   | Fish with channels, try 2 from the base Fish (`fish w channels2`) | 34.98 L | 33.27 L | — |
+   | 20-01 sample `Shortboard-4-channels` | 27.93 L | 29.22 L | 29.217 L (research) |
+
+   On every board without channels, Fusion and OpenCascade agree within 0.2%, and the square-wing board passes D-21.
+   Fusion misreads the volume of every channelled board by 4–33%, while OpenCascade reads each as one valid closed solid
+   that agrees with the app. The founder chose **"Go live now, fix after"** (D-28): only hand-marked premium accounts
+   can export STEP. The fix is a to-do: 2026-12-10-channelled-step-reads-wrong-volume-in-fusion.
+2. **3D .dxf (D-07):** the founder: "ok". Curves in Fusion, mesh in another viewer (recorded 2026-12-09).
+3. **The long sheet at true size:** "all pass".
+4. **His real devices** (iPhone Safari, Home Screen app, iPad, Android; Download PDF, Export STEP File, Export 3D .dxf
+   File): "all work".
+5. **Signed out:** not walked by hand. It is proven by the browser suite on three profiles and by `e2e/prod`.
+6. **His word:** "Go live now, fix after", chosen on the card that put the push today.

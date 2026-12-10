@@ -148,6 +148,10 @@ The research (`20-RESEARCH.md`) proved a hand-written STEP AP214 solid in OpenCa
 - **D-27 (2026-12-10, at WR-02):** square wings give the STEP two knots 0.000025 mm apart, under its declared 0.001 mm
   tolerance. The founder adds **a Fish with square wings** to his Fusion 360 check before "go": "Add it to my check".
   If Fusion opens it as one body, nothing changes. If it complains, the knot fix goes in before the push.
+- **D-28 (2026-12-10, at the founder's Fusion check):** Fusion 360 misreads the volume of channelled boards' STEP files
+  (4–33%), while OpenCascade and the app agree. Boards without channels read right. The founder: **"Go live now, fix
+  after"**. Phase 20 ships as is, and the channel-wall fix follows as its own plan (to-do
+  2026-12-10-channelled-step-reads-wrong-volume-in-fusion), checked in his Fusion.
 
 ### Claude's Discretion
 - The STEP flavour's technicalities: AP214 or AP242, how the surfaces are fitted (B-spline surfaces through the rings, how many
