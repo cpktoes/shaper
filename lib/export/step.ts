@@ -164,8 +164,13 @@ function knotsFor(t: readonly number[]): { knots: number[]; mults: number[] } {
   return { knots: [...t], mults: t.map((_, k) => (k === 0 || k === n - 1 ? 4 : 2)) };
 }
 
-/** A real number as Part 21 wants it: always a decimal point, six places at most, never `-0`. */
+/**
+ * A real number as Part 21 wants it: always a decimal point, six places at most, never `-0`. A number that is not finite
+ * (NaN, an infinity) has no Part 21 spelling, so it stops the file being written rather than shipping one a CAD program
+ * rejects.
+ */
 function real(v: number): string {
+  if (!Number.isFinite(v)) throw new Error(`STEP: a number that is not finite (${v})`);
   let s = (Math.abs(v) < 5e-7 ? 0 : v).toFixed(6);
   s = s.replace(/0+$/, "");
   if (s.endsWith(".")) return s === "-0." ? "0." : s;

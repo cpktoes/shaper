@@ -308,6 +308,15 @@ describe("the solid's shape follows the board", { timeout: 120_000 }, () => {
   });
 });
 
+describe("a number that is not finite never reaches the file (quick 261210-iuj, IN-01)", { timeout: 120_000 }, () => {
+  it.each([[NaN], [Infinity], [-Infinity]])("a vertex at %s stops the writer instead of writing a malformed number", (bad) => {
+    const surface = surfaceNamed("Shortboard (squash tail)");
+    const positions = Float64Array.from(surface.positions);
+    positions[3 * surface.rings[0].right[0] + 1] = bad;
+    expect(() => writeStep({ ...surface, positions }, "Bad")).toThrow(/not finite/);
+  });
+});
+
 describe("the board's name inside the file (T-20-01)", { timeout: 120_000 }, () => {
   const surface = () => surfaceNamed("Fish (swallow tail)");
 
