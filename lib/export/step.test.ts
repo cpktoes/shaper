@@ -321,6 +321,65 @@ describe("the solid's shape follows the board", { timeout: 120_000 }, () => {
   });
 });
 
+describe("the writer and the mesh skip the same spans (quick 261210-iuj, WR-02)", { timeout: 180_000 }, () => {
+  /** The rule the writer used to work out for itself, from the placed positions: kept here as an independent check. */
+  function spansByTheOldWriterRule(surface: BoardSurface): number[] {
+    const { positions, rings } = surface;
+    const at = (v: number): V3 => [positions[3 * v], positions[3 * v + 1], positions[3 * v + 2]];
+    const flatHalf = (ring: (typeof rings)[number]) => {
+      let a = 0;
+      for (let k = 0; k < ring.right.length; k++) {
+        const p = at(ring.right[k]);
+        const q = at(ring.right[(k + 1) % ring.right.length]);
+        a += p[1] * q[2] - q[1] * p[2];
+      }
+      return Math.abs(a / 2) < 1e-9;
+    };
+    const isPole = (ring: (typeof rings)[number]) => ring.right.every((v) => v === ring.right[0]) && ring.left.every((v) => v === ring.left[0]);
+    const out: number[] = [];
+    for (let i = 0; i < rings.length - 1; i++) if (flatHalf(rings[i]) && flatHalf(rings[i + 1]) && (isPole(rings[i]) || isPole(rings[i + 1]))) out.push(i);
+    return out;
+  }
+
+  it("every fixture board: the surface's own list is the list the old writer rule finds", () => {
+    const boards = [...ALL.map((b) => ({ label: b.label, fields: b.fields })), ...BOARDS.map((b) => ({ label: b.name, fields: b.fields() }))];
+    let withUndrawn = 0;
+    for (const { label, fields } of boards) {
+      const surface = surfaceOf(fields);
+      expect(surface.undrawnSpans, label).toEqual(spansByTheOldWriterRule(surface));
+      if (surface.undrawnSpans.length > 0) withUndrawn++;
+    }
+    expect(withUndrawn).toBeGreaterThan(0);
+  });
+
+  it("Fish 8 channels rolled vee: the mesh draws nothing across an undrawn span, and the solid has no patch there", () => {
+    const surface = surfaceNamed("Fish 8 channels rolled vee");
+    expect(surface.undrawnSpans.length).toBeGreaterThan(0);
+    for (const i of surface.undrawnSpans) {
+      const a = new Set([...surface.rings[i].right, ...surface.rings[i].left, ...(surface.rings[i].walls?.right ?? []), ...(surface.rings[i].walls?.left ?? [])]);
+      const b = new Set([...surface.rings[i + 1].right, ...surface.rings[i + 1].left, ...(surface.rings[i + 1].walls?.right ?? []), ...(surface.rings[i + 1].walls?.left ?? [])]);
+      for (let t = 0; t < surface.indices.length; t += 3) {
+        const corners = [surface.indices[t], surface.indices[t + 1], surface.indices[t + 2]];
+        const onlyA = corners.some((v) => a.has(v) && !b.has(v));
+        const onlyB = corners.some((v) => b.has(v) && !a.has(v));
+        expect(onlyA && onlyB, `triangle ${t / 3} crosses undrawn span ${i}`).toBe(false);
+      }
+    }
+  });
+
+  it("the writer reads the surface's list: a surface that names no undrawn span gets a different solid", () => {
+    const surface = surfaceNamed("Fish 8 channels rolled vee");
+    const real = writeStep(surface, "Same");
+    let other: string | null = null;
+    try {
+      other = writeStep({ ...surface, undrawnSpans: [] }, "Same").text;
+    } catch {
+      other = null; // the extra span's edges then have one pcurve, and the writer refuses: also a different outcome
+    }
+    expect(other).not.toBe(real.text);
+  });
+});
+
 describe("a number that is not finite never reaches the file (quick 261210-iuj, IN-01)", { timeout: 120_000 }, () => {
   it.each([[NaN], [Infinity], [-Infinity]])("a vertex at %s stops the writer instead of writing a malformed number", (bad) => {
     const surface = surfaceNamed("Shortboard (squash tail)");

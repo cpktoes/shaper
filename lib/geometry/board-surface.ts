@@ -149,6 +149,13 @@ export interface BoardSurface {
    * without channels (quick 261110-veo: the board file keeps each wall's two points under fixed numbers).
    */
   channelWallRows: number[];
+  /**
+   * The spans between neighbouring rings that the loft leaves undrawn (Phase 17 D-40): each entry is the index `i` of the
+   * span from `rings[i]` to `rings[i + 1]`, in order. A swallow prong the bottom cuts right through ends in a tip edge with
+   * no width and, a ring on, a half that has closed to one point; between the two there is no foam. A file writer reads
+   * this list rather than working the rule out again from its own numbers (quick 261210-iuj, WR-02).
+   */
+  undrawnSpans: number[];
 }
 
 type P2 = [number, number];
@@ -458,10 +465,14 @@ export function buildBoardSurface(input: BoardSurfaceInput): BoardSurface {
   // rail's strip and the notch wall's would lay the same triangles twice, so nothing is drawn between them.
   const flatHalf = placed.map(({ half }) => Math.abs(halfPolygonArea(half)) < 1e-9);
   const pole = slots.map((slot) => slot.right.every((v) => v === slot.right[0]) && slot.left.every((v) => v === slot.left[0]));
+  const undrawnSpans: number[] = [];
   for (let i = 0; i < rings.length - 1; i++) {
     const A = slots[i];
     const B = slots[i + 1];
-    if (flatHalf[i] && flatHalf[i + 1] && (pole[i] || pole[i + 1])) continue;
+    if (flatHalf[i] && flatHalf[i + 1] && (pole[i] || pole[i + 1])) {
+      undrawnSpans.push(i);
+      continue;
+    }
     // a channel wall first, then the rail's faces down to the lower of the two rings' true bottom edges (G-17-6)
     const railRows = Math.min(placed[i].section.bottomEdgeRow ?? BOTTOM_EDGE, placed[i + 1].section.bottomEdgeRow ?? BOTTOM_EDGE);
     for (let j = 0; j < ringLength - 1; j++) {
@@ -509,6 +520,7 @@ export function buildBoardSurface(input: BoardSurfaceInput): BoardSurface {
     width: mm(2 * geometry.halfWidePointWidth),
     triangleCount: indices.length / 3,
     channelWallRows: [...channelWallRows].sort((a, b) => b - a),
+    undrawnSpans,
   };
 }
 

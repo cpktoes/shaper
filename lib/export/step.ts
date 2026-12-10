@@ -516,21 +516,12 @@ export function writeStep(surface: BoardSurface, name: string, stamp: string = D
   }
   patches.push([start, rings.length - 1]);
 
-  // the mesh draws nothing between a swallow prong's tip edge and the point its cut-through half closes to (D-40,
-  // board-surface.ts `flatHalf`/`pole`), so neither does the solid — else the rail and the notch wall lie on each other there
-  const flatHalf = (ring: (typeof rings)[number]) => {
-    let a = 0;
-    const row = ring.right;
-    for (let k = 0; k < row.length; k++) {
-      const p = at(row[k]);
-      const q = at(row[(k + 1) % row.length]);
-      a += p[1] * q[2] - q[1] * p[2];
-    }
-    return Math.abs(a / 2) < 1e-9;
-  };
-  const isPole = (ring: (typeof rings)[number]) => ring.right.every((v) => v === ring.right[0]) && ring.left.every((v) => v === ring.left[0]);
+  // the mesh draws nothing between a swallow prong's tip edge and the point its cut-through half closes to (Phase 17 D-40),
+  // so neither does the solid — else the rail and the notch wall lie on each other there. The surface names those spans
+  // itself (`undrawnSpans`); the writer reads that list and never works the rule out again from its own numbers
+  const undrawn = new Set(surface.undrawnSpans);
   for (const [i0, i1] of patches) {
-    if (i1 - i0 === 1 && flatHalf(rings[i0]) && flatHalf(rings[i1]) && (isPole(rings[i0]) || isPole(rings[i1]))) continue;
+    if (i1 - i0 === 1 && undrawn.has(i0)) continue;
     const idx = Array.from({ length: i1 - i0 + 1 }, (_, k) => i0 + k);
     // the stations exactly as the file writes its knots, so the fit and the file agree to the last decimal
     const ts = idx.map((i) => Number(real(rings[i].station)));

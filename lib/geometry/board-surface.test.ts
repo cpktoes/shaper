@@ -480,6 +480,19 @@ describe("a long fade on any board sits in the same band as every other (D-30, D
   }
 });
 
+describe("the spans the loft leaves undrawn are named by the surface (quick 261210-iuj, WR-02)", () => {
+  it("every board of the set lists them in order, each a real span between two neighbouring rings", () => {
+    for (const { label, surface } of BUILT) {
+      const spans = surface.undrawnSpans;
+      expect(Array.isArray(spans), label).toBe(true);
+      spans.forEach((i, k) => {
+        expect(Number.isInteger(i) && i >= 0 && i < surface.rings.length - 1, `${label} span ${i}`).toBe(true);
+        if (k > 0) expect(i, label).toBeGreaterThan(spans[k - 1]);
+      });
+    }
+  });
+});
+
 describe("a swallow's tail: two pieces from the notch wall to the rail, meeting at the crotch (D-05)", () => {
   const swallows = BUILT.filter((b) => isSwallow(b.geometry));
   it("checks every swallow of the set", () => {
