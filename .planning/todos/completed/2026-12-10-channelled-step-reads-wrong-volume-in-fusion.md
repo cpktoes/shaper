@@ -26,3 +26,7 @@ founder's Downloads and must never be committed.
 To fix: rework how `step.ts` writes the channel walls (exact shared edges, or the walls as their own faces with
 parameter-space curves) until Fusion's volume agrees. Each try needs the founder's Fusion, so send him sample files.
 Add a test on wall-edge tolerance.
+
+## Resolved 2026-12-10 — quick 261210-iuj
+
+Cause: zero-width strips kept as one face with no PCURVEs, so Fusion trimmed them wrong. Fixed by variant C (PCURVEs on every edge, plus the surface cut wherever a strip appears or vanishes). The founder read 29.23 / 34.02 / 29.61 L in Fusion, all right, and approved.

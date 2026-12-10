@@ -4,10 +4,10 @@ milestone: v1.6
 milestone_name: "Premium: Your Brand and Pro Files"
 current_phase: 20
 status: completed
-stopped_at: "Phase 20 complete and live 2026-12-10 (main 263eb37f), verified 12/12; v1.6 has both phases done. Next at the founder's word: the channelled-board STEP fix in Fusion (to-do), the locked-board Room switch (to-do), then the Community Board Shop"
+stopped_at: "Quick 261210-iuj merged on premium-branding 2026-12-10 (channelled STEP volume right in Fusion, the founder approved); not pushed — the push is his word. Next: the Community Board Shop"
 last_updated: "2026-12-10T19:12:11.937Z"
 last_activity: 2026-12-10
-last_activity_desc: Phase 20 complete
+last_activity_desc: Quick 261210-iuj — channelled STEP volume fix approved and merged
 progress:
   total_phases: 2
   completed_phases: 2
@@ -37,7 +37,7 @@ Before this: v1.4 — Foil the Way a Shaper Cuts It — closed 2026-09-27, archi
 Phase: 20 — Pro Files — One Long Sheet and 3D CAD Files — COMPLETE and LIVE 2026-12-10 (main 263eb37f)
 Plan: 5 of 5 complete (Phase 20); 9 of 9 (Phase 19)
 Status: Phase 20 complete — live 2026-12-10 as main 263eb37f with quick 261209-keo (the mark on every printed sheet); verified 12/12. Milestone v1.6 has both its phases done; closing it is the founder's call. Fable paused until 4 am Friday 2026-12-11.
-Last activity: 2026-12-10 — Phase 20 complete: the founder's Fusion 360 and device checks passed (channelled boards read the wrong volume in Fusion — D-28, fix after), main pushed as 263eb37f, live 80 s later, his live look "looks good", verified 12/12
+Last activity: 2026-12-10 — Quick 261210-iuj: channelled boards' STEP files now read their true volume in Fusion 360 (variant C); the founder approved his three readings; merged on premium-branding as e18267c7, not pushed
 
 ## Performance Metrics
 
@@ -520,6 +520,7 @@ Recent decisions affecting current work:
 | 261208-ssq | The Phase 19 code review's six notes fixed, each with a test: the settings pop-up and YOUR BRAND no longer import each other; a pasted tab in a brand line prints as a space and the can't-be-printed note never names an invisible character; a stored logo whose picture will not open no longer stops the print (the lines print, the logo's space left empty); an SVG logo is drawn at its own written size and a fully transparent result is refused; a typed line is kept trimmed as the server stores it; the 3D bay opens the logo picture once for all four walls. Gate green on the merged branch (build, lint, tsc, 15,416 unit, 30 e2e:prod, 131 browser tests in the worktree). With the founder's lapse ruling, Phase 19 has nothing open. Merged 3aaaf283, NOT pushed | 2026-12-08 | 3aaaf283 | .planning/quick/261208-ssq-phase-19-review-notes/ |
 | 261209-keo | The Shaper Assistant mark (wordmark or a premium shaper's own logo, "Designed and printed with www.ShaperAssistant.com" and the QR code) printed inside the outline of the Full Sized Template, Paper Saver and One Long Sheet, under the full-sized rail, and in the Overview's bottom-left corner — every sheet at the Overview corner's size (the founder's second look) | 2026-12-09 | 52a8e24e | [261209-keo-print-the-shaper-assistant-mark-inside-e](./quick/261209-keo-print-the-shaper-assistant-mark-inside-e/) |
 | 261210-fast | The locked-board 3D browser test (x-3d) brought up to date: it walks Room through all four steps (the accent room, blue room, no room, no room and no logo — the fourth since 2026-12-08) and finds the .brd done line above Phase 20's CAD buttons; the app was right, the test was stale; to-do closed; x-3d passes on iPhone, Android and desktop | 2026-12-10 | d34e5108 | (fast task — no plan dir) |
+| 261210-iuj | A board with bottom channels now reads its true volume in Fusion 360 from its STEP file: every edge carries where it sits on both its faces, and the surface is cut wherever a channel, wall or rail band starts or stops so no piece runs on with no width (the debugger's variant C, ported byte for byte); Fusion read 29.23 L / 34.02 L / 29.61 L, all right; OpenCascade 61 of 61 boards one valid solid within 0.02% | 2026-12-10 | 520f91a1 | [261210-iuj-channelled-step-volume-in-fusion](./quick/261210-iuj-channelled-step-volume-in-fusion/) |
 
 ## Deferred Items
 
