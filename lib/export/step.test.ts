@@ -86,6 +86,8 @@ const fileNamed = (name: string) => {
 };
 
 const TOL = 1e-6;
+/** How far a pcurve may stray from its edge: the file's own declared uncertainty, 1e-3 mm. */
+const PCURVE_TOL = 1e-3;
 
 /** Every vertex index a ring uses: both halves and, inside a swallow's notch, both walls. */
 function ringVertices(surface: BoardSurface): number[] {
@@ -275,6 +277,12 @@ describe.each(BOARDS)("$name", ({ name }) => {
     expect(read.edgePcurves.edges).toBe(step.edgeCount);
   }, 120_000);
 
+  it(`${name}: every pcurve, laid on its face, lands on its edge's 3D curve within 1e-3 mm (D-22, WR-03)`, () => {
+    const { read } = fileNamed(name);
+    expect(read.pcurveGapEdge === null ? 0 : read.pcurveGap, `worst edge #${read.pcurveGapEdge}`).toBeLessThan(PCURVE_TOL);
+    expect(read.edgePcurves.edges).toBeGreaterThan(0);
+  }, 120_000);
+
   it(`${name}: no two different edges run on top of each other`, () => {
     expect(edgesRunningTogether(fileNamed(name).read.edgePoints)).toEqual([]);
   }, 120_000);
@@ -386,6 +394,35 @@ describe("a number that is not finite never reaches the file (quick 261210-iuj, 
     const positions = Float64Array.from(surface.positions);
     positions[3 * surface.rings[0].right[0] + 1] = bad;
     expect(() => writeStep({ ...surface, positions }, "Bad")).toThrow(/not finite/);
+  });
+});
+
+describe("the pcurve check can see a pcurve that is wrong (quick 261210-iuj, WR-03)", { timeout: 120_000 }, () => {
+  const text = () => writeStep(surfaceNamed("Shortboard (squash tail)"), "Squash").text;
+
+  it("the untouched file's pcurves all lie on their edges", () => {
+    expect(readStep(text()).pcurveGap).toBeLessThan(PCURVE_TOL);
+  });
+
+  it("a LINE pcurve whose origin is moved 1 in the face's own parameters is caught", () => {
+    const t = text();
+    const line = t.match(/^#\d+=LINE\('',#(\d+),#\d+\);$/m)!;
+    const point = new RegExp(`^(#${line[1]}=CARTESIAN_POINT\\('',\\()([^,]+),`, "m");
+    const moved = t.replace(point, (_, head, x) => `${head}${Number(x) + 1}.,`);
+    expect(moved).not.toBe(t);
+    expect(readStep(moved).pcurveGap).toBeGreaterThan(PCURVE_TOL);
+  });
+
+  it("a cap whose plane axes are swapped is caught", () => {
+    const t = text();
+    const plane = t.match(/^#\d+=PLANE\('',#(\d+)\);$/m)!;
+    const place = t.match(new RegExp(`^#${plane[1]}=AXIS2_PLACEMENT_3D\\('',#(\\d+),#(\\d+),#(\\d+)\\);$`, "m"))!;
+    const swapped = t.replace(
+      new RegExp(`^(#${plane[1]}=AXIS2_PLACEMENT_3D\\('',#\\d+,)#\\d+,#\\d+\\);$`, "m"),
+      (_, head) => `${head}#${place[3]},#${place[2]});`,
+    );
+    expect(swapped).not.toBe(t);
+    expect(readStep(swapped).pcurveGap).toBeGreaterThan(PCURVE_TOL);
   });
 });
 

@@ -653,6 +653,16 @@ export interface StepRead {
   edgeUse: { edges: number; usedTwiceOppositely: number; usedOtherwise: number };
   edgePcurves: { edges: number; onItsTwoFaces: number; otherwise: number };
   edgePoints: V3[][];
+  /**
+   * The largest distance, in mm, between an edge's 3D curve and the same parameter's point on each of its pcurves mapped
+   * through that pcurve's surface (a strip's B-spline surface, or a cap's plane from its own placement), over every edge,
+   * every pcurve and 16 samples in every knot span of the edge's curve (offset, so they never sit on a pcurve's own knots).
+   * Nothing is trusted from the writer: the LINE's origin and direction, the 2D B-spline's points and the plane's axes are
+   * read back out of the file and evaluated. Fusion 360 trims a face by exactly this property (quick 261210-iuj, WR-03).
+   * `pcurveGapEdge` is the EDGE_CURVE entity that has the largest gap, for a failing test's message; null with no edge.
+   */
+  pcurveGap: number;
+  pcurveGapEdge: number | null;
   vertices: V3[];
   controlBox: { min: V3; max: V3 };
   surfaceRows: V3[][];
@@ -703,6 +713,17 @@ function basisAt(U: readonly number[], p: number, nCtrl: number, u: number): { s
   return { span, N };
 }
 
+/** A B-spline curve of any dimension (a 3D edge, a 2D pcurve) evaluated at `u`, from its control points and full knot vector. */
+function evalCurve(ctrl: readonly (readonly number[])[], degree: number, U: readonly number[], u: number): number[] {
+  const { span, N } = basisAt(U, degree, ctrl.length, u);
+  const q = new Array<number>(ctrl[0].length).fill(0);
+  for (let a = 0; a <= degree; a++) {
+    const c = ctrl[span - degree + a];
+    for (let k = 0; k < q.length; k++) q[k] += N[a] * c[k];
+  }
+  return q;
+}
+
 /** The writer's own reader, for the tests: the entity graph read back. */
 export function readStep(text: string): StepRead {
   const counts: Record<string, number> = {};
@@ -723,6 +744,8 @@ export function readStep(text: string): StepRead {
   // points, and whether every real in them carries a decimal point; a two-number point is a pcurve's, in a face's own
   // parameters, so it is checked but kept out of the board's points
   const points = new Map<number, V3>();
+  const points2 = new Map<number, [number, number]>();
+  const dirs = new Map<number, number[]>();
   let realsHaveDecimal = true;
   for (const [id, b] of body) {
     const m = b.match(/^(CARTESIAN_POINT|DIRECTION)\('[^']*',\(([^)]*)\)\)$/);
@@ -730,6 +753,8 @@ export function readStep(text: string): StepRead {
     const tokens = m[2].split(",");
     for (const token of tokens) if (!PART21_REAL.test(token) || token === "-0.") realsHaveDecimal = false;
     if (m[1] === "CARTESIAN_POINT" && tokens.length === 3) points.set(id, tokens.map(Number) as V3);
+    if (m[1] === "CARTESIAN_POINT" && tokens.length === 2) points2.set(id, tokens.map(Number) as [number, number]);
+    if (m[1] === "DIRECTION") dirs.set(id, tokens.map(Number));
   }
   const box = { min: [Infinity, Infinity, Infinity] as V3, max: [-Infinity, -Infinity, -Infinity] as V3 };
   for (const p of points.values())
@@ -769,6 +794,7 @@ export function readStep(text: string): StepRead {
   const curves = new Map<number, { degree: number; ctrl: string[]; mults: number[]; knots: number[] }>();
   const surfaceRows: V3[][] = [];
   const surfaceGrids: V3[][][] = [];
+  const bsplineSurfaces = new Map<number, { pu: number; pv: number; net: V3[][]; U: number[]; V: number[] }>();
   for (const [id, b] of body) {
     const curve = b.match(
       /^B_SPLINE_CURVE_WITH_KNOTS\('[^']*',(\d+),\(([^()]*)\),\.[A-Z_]+\.,\.[TF]\.,\.[TF]\.,\(([^()]*)\),\(([^()]*)\),\.[A-Z_]+\.\)$/,
@@ -792,6 +818,7 @@ export function readStep(text: string): StepRead {
     if (!increasing(uKnots) || !increasing(vKnots)) knotsNonDecreasing = false;
     const U = fullKnots(uKnots, uMults);
     const V = fullKnots(vKnots, vMults);
+    bsplineSurfaces.set(id, { pu, pv, net, U, V });
     const nu = net.length;
     const nv = net[0].length;
     const vBasis = vKnots.map((v) => basisAt(V, pv, nv, v));
@@ -862,25 +889,108 @@ export function readStep(text: string): StepRead {
     const curve = curves.get(c);
     if (!curve) return [];
     const ctrl = curve.ctrl.map(pointOf);
-    const p = curve.degree;
     const U = fullKnots(curve.knots, curve.mults);
-    const at = (u: number): V3 => {
-      const { span, N } = basisAt(U, p, ctrl.length, u);
-      const q: V3 = [0, 0, 0];
-      for (let a = 0; a <= p; a++) {
-        const c = ctrl[span - p + a];
-        q[0] += N[a] * c[0];
-        q[1] += N[a] * c[1];
-        q[2] += N[a] * c[2];
-      }
-      return q;
-    };
+    const at = (u: number) => evalCurve(ctrl, curve.degree, U, u) as V3;
     const out: V3[] = [];
     const k = curve.knots;
     for (let i = 0; i < k.length - 1; i++) for (let s = 0; s < 16; s++) out.push(at(k[i] + ((k[i + 1] - k[i]) * s) / 16));
     out.push(at(k[k.length - 1]));
     return out;
   });
+
+  // every pcurve laid on its surface must land on the edge's own 3D curve: PCURVE → DEFINITIONAL_REPRESENTATION → LINE or
+  // a 2D B-spline, in the face's parameters, then through the face's B-spline surface or its PLANE's placement
+  const pcurveParts = new Map<number, { surface: number; rep: number }>();
+  for (const [id, b] of body) {
+    const m = b.match(/^PCURVE\('[^']*',#(\d+),#(\d+)\)$/);
+    if (m) pcurveParts.set(id, { surface: Number(m[1]), rep: Number(m[2]) });
+  }
+  const planeAxes = (id: number): { o: V3; x: number[]; y: number[] } | null => {
+    const place = body.get(id)?.match(/^PLANE\('[^']*',#(\d+)\)$/);
+    if (!place) return null;
+    const a = body.get(Number(place[1]))?.match(/^AXIS2_PLACEMENT_3D\('[^']*',#(\d+),#(\d+),#(\d+)\)$/);
+    if (!a) return null;
+    const z = dirs.get(Number(a[2]));
+    const x = dirs.get(Number(a[3]));
+    const o = points.get(Number(a[1]));
+    if (!z || !x || !o) return null;
+    return { o, x, y: [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]] };
+  };
+  /** The point of a face at (u, v) in its own parameters, or null if the surface is neither a B-spline surface nor a plane. */
+  const surfacePoint = (surface: number, u: number, v: number): V3 | null => {
+    const bs = bsplineSurfaces.get(surface);
+    if (bs) {
+      const bu = basisAt(bs.U, bs.pu, bs.net.length, u);
+      const bv = basisAt(bs.V, bs.pv, bs.net[0].length, v);
+      const p: V3 = [0, 0, 0];
+      for (let a = 0; a <= bs.pu; a++)
+        for (let c = 0; c <= bs.pv; c++) {
+          const q = bs.net[bu.span - bs.pu + a][bv.span - bs.pv + c];
+          const w = bu.N[a] * bv.N[c];
+          p[0] += w * q[0];
+          p[1] += w * q[1];
+          p[2] += w * q[2];
+        }
+      return p;
+    }
+    const plane = planeAxes(surface);
+    if (!plane) return null;
+    return [0, 1, 2].map((k) => plane.o[k] + u * plane.x[k] + v * plane.y[k]) as V3;
+  };
+  /** The pcurve's (u, v) at the edge curve's parameter `s`, or null if its geometry is not one the writer writes. */
+  const pcurveAt = (rep: number, s: number): [number, number] | null => {
+    const geom = body.get(rep)?.match(/^DEFINITIONAL_REPRESENTATION\('[^']*',\(#(\d+)\),#\d+\)$/)?.[1];
+    if (!geom) return null;
+    const line = body.get(Number(geom))?.match(/^LINE\('[^']*',#(\d+),#(\d+)\)$/);
+    if (line) {
+      const o = points2.get(Number(line[1]));
+      const vec = body.get(Number(line[2]))?.match(/^VECTOR\('[^']*',#(\d+),([^)]*)\)$/);
+      const d = vec ? dirs.get(Number(vec[1])) : undefined;
+      if (!o || !vec || !d || d.length !== 2) return null;
+      const mag = Number(vec[2]);
+      return [o[0] + s * mag * d[0], o[1] + s * mag * d[1]];
+    }
+    const curve = curves.get(Number(geom));
+    if (!curve) return null;
+    const ctrl = curve.ctrl.map((r) => points2.get(Number(r.replace("#", ""))));
+    if (ctrl.some((c) => !c)) return null;
+    return evalCurve(ctrl as [number, number][], curve.degree, fullKnots(curve.knots, curve.mults), s) as [number, number];
+  };
+  let pcurveGap = 0;
+  let pcurveGapEdge: number | null = null;
+  const note = (edge: number, gap: number) => {
+    if (!(gap <= pcurveGap)) {
+      pcurveGap = gap; // NaN or an unreadable pcurve counts as the worst gap there is
+      pcurveGapEdge = edge;
+    }
+  };
+  for (const { id, curve: c, pcurves } of edgeCurves) {
+    const curve = curves.get(c);
+    if (!curve) continue;
+    const ctrl = curve.ctrl.map(pointOf);
+    const U = fullKnots(curve.knots, curve.mults);
+    const k = curve.knots;
+    const samples: number[] = [];
+    for (let i = 0; i < k.length - 1; i++) for (let j = 0; j < 16; j++) samples.push(k[i] + ((k[i + 1] - k[i]) * (j + 0.37)) / 16);
+    samples.push(k[0], k[k.length - 1]);
+    for (const pc of pcurves) {
+      const parts = pcurveParts.get(pc);
+      if (!parts) {
+        note(id, Infinity);
+        continue;
+      }
+      for (const s of samples) {
+        const uv = pcurveAt(parts.rep, s);
+        const onFace = uv ? surfacePoint(parts.surface, uv[0], uv[1]) : null;
+        if (!onFace) {
+          note(id, Infinity);
+          break;
+        }
+        const here = evalCurve(ctrl, curve.degree, U, s);
+        note(id, Math.hypot(onFace[0] - here[0], onFace[1] - here[1], onFace[2] - here[2]));
+      }
+    }
+  }
 
   const unitMm = bodies.some((b) => b.includes("LENGTH_UNIT()") && b.includes("SI_UNIT(.MILLI.,.METRE.)"));
   const product = bodies.find((b) => b.startsWith("PRODUCT("))?.match(/^PRODUCT\('([^']*)'/)?.[1] ?? null;
@@ -897,6 +1007,8 @@ export function readStep(text: string): StepRead {
     edgeUse: { edges: use.size, usedTwiceOppositely, usedOtherwise: use.size - usedTwiceOppositely },
     edgePcurves: { edges: edgeCurves.length, onItsTwoFaces, otherwise: edgeCurves.length - onItsTwoFaces },
     edgePoints,
+    pcurveGap,
+    pcurveGapEdge,
     vertices,
     controlBox: box,
     surfaceRows,
