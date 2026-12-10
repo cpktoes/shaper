@@ -136,3 +136,11 @@ Run on the development server from the main checkout, after the founder marked h
    File): "all work".
 5. **Signed out:** not walked by hand. It is proven by the browser suite on three profiles and by `e2e/prod`.
 6. **His word:** "Go live now, fix after", chosen on the card that put the push today.
+
+## Task 3 — live (2026-12-10)
+
+`main` fetched at 33583f11, unchanged since the gate. `git push origin premium-branding:main` was a fast-forward,
+33583f11..263eb37f, at 10:58:50. The live TEMPLATE page's scripts carried `Full Sized Template - One Long Sheet` at
+11:00:10, 80 seconds later, so Vercel's deploy of 263eb37f is live on www.shaperassistant.com.
+
+## Founder's live look (Task 4): Pending
