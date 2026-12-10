@@ -89,6 +89,14 @@ The One Long Sheet, the STEP file and the 3D .dxf file, and the Shaper Assistant
 for production, the premium stand-in is dead there (a free shaper stays locked), the new card's title is in the TEMPLATE
 page's scripts only on the new build, and the privacy page and the database are untouched.
 
+### The 3D baseline, settled by the orchestrator
+
+`desktop-baseline.spec.ts:476` "3D (/design/3d)": the orchestrator read the diff, and the only change is the Export STEP File
+and Export 3D .dxf File pair under Export .brd File, greyed for a signed-out visitor. That is exactly what the founder
+approved in 20-01 and 20-02. The picture was re-recorded with `--update-snapshots` (the one PNG changed), the test
+re-run alone passed (EXIT 0, 1 passed), and it is committed as 2a800ded. With that and the known, already-live x-3d failure,
+the gate is green.
+
 ## Code review: Pending
 
 To be run by the orchestrator (`/gsd-code-review`) now that the gate is recorded; any fix is made as a gap or quick task and
