@@ -325,6 +325,32 @@ test.describe("the One Long Sheet in the Print Template window", () => {
     await saveLongSheet(page, "Shortboard");
   });
 
+  test("premium turns off while the long sheet is picked: the window is the free window again, and nothing saves", async ({ page }) => {
+    await brandStandIn(page, "wide");
+    await keepBoard(page, "Shortboard", "Shortboard");
+    await page.goto("/design/outline");
+    const openedAt = await openPrintTemplate(page);
+    await pickLongSheet(page, openedAt);
+    await expect(downloadButton(page)).toBeEnabled();
+
+    // The server's answer changes under an open window (a sign-out or a lapse reaching the layout): the stand-in
+    // cookie goes and the layout is asked again, the way a refresh of the route's data does it.
+    const saved: Download[] = [];
+    page.on("download", (download) => saved.push(download));
+    await page.context().clearCookies();
+    await page.evaluate(() => (window as unknown as { next: { router: { refresh: () => void } } }).next.router.refresh());
+
+    // Exactly as for a free visitor: the card locked, the Full Sized Template picked, its paper row and Print button.
+    await expect(longSheetCard(page)).toHaveAttribute("aria-disabled", "true", { timeout: 30_000 });
+    await expect(longSheetCard(page)).toContainText(LONG_SHEET_LOCKED_CAPTION);
+    await expect(dialogOf(page).getByRole("group", { name: "Paper size" })).toBeVisible();
+    await expect(dialogOf(page).getByRole("button", { name: "Print", exact: true })).toBeVisible();
+    await expect(downloadButton(page)).toHaveCount(0);
+    await expect(introOf(page, PRINT_INTRO)).toBeVisible();
+    await expect(dialogOf(page).locator("[data-long-sheet-preview]")).toHaveCount(0);
+    expect(saved).toEqual([]);
+  });
+
   test("premium on a locked board: the long sheet still downloads", async ({ page }) => {
     await brandStandIn(page, "wide");
     await forgetOpenBoardOnEveryLoad(page);
