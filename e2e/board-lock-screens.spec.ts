@@ -1014,12 +1014,23 @@ test.describe("a locked board still exports and prints exactly as an unlocked on
     for (const button of await corner.all()) {
       await expect(button).toBeEnabled();
       const was = (await button.getAttribute("aria-pressed")) ?? "";
-      // The Room icon has three steps (quick 261106-ni6): the theme's room, the bright blue room, no room. Both rooms
-      // read as on, so its first press changes only its tooltip and its second turns it off.
+      // The Room icon has four steps (quick 261106-ni6, and the founder's fourth on 2026-12-08): the theme's room, the
+      // bright blue room, no room, then no room and no logo, and round to the theme's room. Both rooms read as on and
+      // both no-room steps as off, so it is walked all the way round, its tooltip proving each step.
       if ((await button.getAttribute("data-three-d-show")) === "room") {
         await button.click();
         await expect(button).toHaveAttribute("title", THREE_D_COPY.roomTip.blue);
         await expect(button).toHaveAttribute("aria-pressed", was);
+        await button.click();
+        await expect(button).toHaveAttribute("title", THREE_D_COPY.roomTip.none);
+        await expect(button).not.toHaveAttribute("aria-pressed", was);
+        await button.click();
+        await expect(button).toHaveAttribute("title", THREE_D_COPY.roomTip.bare);
+        await expect(button).not.toHaveAttribute("aria-pressed", was);
+        await button.click();
+        await expect(button).toHaveAttribute("title", THREE_D_COPY.roomTip.theme);
+        await expect(button).toHaveAttribute("aria-pressed", was);
+        continue;
       }
       await button.click();
       await expect(button).not.toHaveAttribute("aria-pressed", was);
@@ -1053,7 +1064,11 @@ test.describe("a locked board still exports and prints exactly as an unlocked on
     );
 
     // Only the status line changed; nothing was saved and the board is still locked.
-    expect(await panel.innerText()).toBe(`${before}\n${THREE_D_COPY.exportDone(`${stem}.brd`, slices)}`);
+    // The done line sits under Export .brd File's note, above Phase 20's two CAD buttons.
+    expect(before.split(THREE_D_COPY.exportNote).length, "the .brd note appears once").toBe(2);
+    expect(await panel.innerText()).toBe(
+      before.replace(THREE_D_COPY.exportNote, `${THREE_D_COPY.exportNote}\n${THREE_D_COPY.exportDone(`${stem}.brd`, slices)}`),
+    );
     expect(saves, "export must never send a save").toEqual([]);
     await expect(unlockButton(page)).toHaveCount(1);
   });
