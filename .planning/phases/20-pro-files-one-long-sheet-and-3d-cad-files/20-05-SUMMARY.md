@@ -143,4 +143,12 @@ Run on the development server from the main checkout, after the founder marked h
 33583f11..263eb37f, at 10:58:50. The live TEMPLATE page's scripts carried `Full Sized Template - One Long Sheet` at
 11:00:10, 80 seconds later, so Vercel's deploy of 263eb37f is live on www.shaperassistant.com.
 
-## Founder's live look (Task 4): Pending
+## Founder's live look (Task 4): Done
+
+2026-12-10. The founder walked the live site signed in and signed out (the long sheet's Download PDF, Export STEP File,
+Export 3D .dxf File, and the locked look) and said: **"looks good."** Phase 20 is live.
+
+Follow-ups, each its own task:
+- the channelled-board STEP volume in Fusion (D-28 and its to-do)
+- the pro files built on the server before M5 (D-26 and its to-do)
+- the Room switch on a locked board's 3D page (x-3d, already live before this phase)
