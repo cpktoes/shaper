@@ -14,7 +14,7 @@ import { buildOutline } from "../geometry/outline";
 import { inchesToMm } from "../geometry/units";
 import { phase16Boards, phase16WingBoards } from "../geometry/__fixtures__/phase16-boards";
 import { phase17ChannelBoards } from "../geometry/__fixtures__/phase17-channel-boards";
-import { readStep, STEP_SCHEMA, writeStep, type StepRead, type V3 } from "./step";
+import { readStep, STEP_SCHEMA, writeStep, type StepRead, type StepResult, type V3 } from "./step";
 
 /**
  * The STEP solid (Phase 20, R3; D-01, D-03, D-04, D-17, D-20). Every expected figure is the app's own — the surface's
@@ -73,6 +73,18 @@ const surfaceNamed = (name: string): BoardSurface => {
   return surface;
 };
 
+/** Each board's file, written once and read back once, for the checks that only read it. */
+const files = new Map<string, { step: StepResult; read: StepRead }>();
+const fileNamed = (name: string) => {
+  let file = files.get(name);
+  if (!file) {
+    const step = writeStep(surfaceNamed(name), name);
+    file = { step, read: readStep(step.text) };
+    files.set(name, file);
+  }
+  return file;
+};
+
 const TOL = 1e-6;
 
 /** Every vertex index a ring uses: both halves and, inside a swallow's notch, both walls. */
@@ -111,9 +123,13 @@ function toSegment(p: readonly number[], a: readonly number[], b: readonly numbe
 }
 
 /**
- * The ring vertices the solid does not pass through within `TOL` (D-04). Each is first looked for among the points the
- * file's surfaces pass through at their knots; a tip's vertex — its row's repeated slots spread evenly along the tip's
- * straight edge before fitting (research pitfall 1) — is then looked for on the straight run between two of them.
+ * The ring vertices the 3D screen draws that the solid does not pass through within `TOL` (D-04: the solid is the board
+ * as the 3D page draws it). Only the vertices the screen's own triangles use are asked for: on the Fish with eight
+ * channels on a Rolled Vee tail the channels cut right through the swallow prongs' flat tip edge (Phase 17 D-40), the
+ * screen leaves that sliver undrawn, and the solid leaves it out the same way, starting at the next ring. Every other
+ * board draws every ring vertex, so there this asks for all of them, as before. Each is first looked for among the points
+ * the file's surfaces pass through at their knots; a tip's vertex — its row's repeated slots spread evenly along the
+ * tip's straight edge before fitting (research pitfall 1) — is then looked for on the straight run between two of them.
  */
 function verticesOffTheSolid(surface: BoardSurface, read: StepRead): number[] {
   const grid = new Map<string, V3[]>();
@@ -132,11 +148,75 @@ function verticesOffTheSolid(surface: BoardSurface, read: StepRead): number[] {
     return false;
   };
   const at = (v: number): V3 => [surface.positions[3 * v], surface.positions[3 * v + 1], surface.positions[3 * v + 2]];
-  const misses = ringVertices(surface).filter((v) => !near(at(v)));
+  const drawn = new Set(surface.indices);
+  const misses = ringVertices(surface)
+    .filter((v) => drawn.has(v))
+    .filter((v) => !near(at(v)));
   return misses.filter((v) => {
     const p = at(v);
     return !read.surfaceRows.some((row) => row.some((q, j) => j > 0 && toSegment(p, row[j - 1], q) <= TOL));
   });
+}
+
+/** Two edges closer than this, in mm, lie on top of each other (the reference check's rule, `coincident.py`). */
+const RUN_TOL = 1e-3;
+/** …over more than this length, in mm: two edges leaving a shared vertex are that close only for a hair. */
+const RUN_MIN = 2;
+
+/**
+ * Every pair of different edges that run on top of each other: more than `RUN_MIN` of one edge's sampled curve within
+ * `RUN_TOL` of the other's. Two edges stacked like that bound a stretch of face with no width, which a CAD program that
+ * works out for itself where an edge sits on a face can trim wrongly (D-28: Fusion 360 read channelled boards' volume
+ * wrong). Segments are found through a grid whose cells are no smaller than half the longest sampled segment, so a point
+ * near a segment is always in a cell next to the cell of that segment's middle.
+ */
+function edgesRunningTogether(edgePoints: V3[][]): { a: number; b: number; mm: number }[] {
+  let longest = 0;
+  for (const pts of edgePoints) for (let i = 1; i < pts.length; i++) longest = Math.max(longest, dist(pts[i - 1], pts[i]));
+  const cell = longest / 2 + RUN_TOL;
+  const keyOf = (p: readonly number[], d: readonly number[] = [0, 0, 0]) =>
+    `${Math.floor(p[0] / cell) + d[0]} ${Math.floor(p[1] / cell) + d[1]} ${Math.floor(p[2] / cell) + d[2]}`;
+  const grid = new Map<string, [number, number][]>();
+  edgePoints.forEach((pts, e) => {
+    for (let i = 1; i < pts.length; i++) {
+      const key = keyOf([(pts[i - 1][0] + pts[i][0]) / 2, (pts[i - 1][1] + pts[i][1]) / 2, (pts[i - 1][2] + pts[i][2]) / 2]);
+      const bucket = grid.get(key);
+      if (bucket) bucket.push([e, i]);
+      else grid.set(key, [[e, i]]);
+    }
+  });
+  const out: { a: number; b: number; mm: number }[] = [];
+  edgePoints.forEach((pts, a) => {
+    const near = new Map<number, boolean[]>();
+    pts.forEach((p, i) => {
+      for (let dx = -1; dx <= 1; dx++)
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dz = -1; dz <= 1; dz++)
+            for (const [b, s] of grid.get(keyOf(p, [dx, dy, dz])) ?? []) {
+              if (b === a || near.get(b)?.[i]) continue;
+              if (toSegment(p, edgePoints[b][s - 1], edgePoints[b][s]) > RUN_TOL) continue;
+              const flags = near.get(b) ?? new Array<boolean>(pts.length).fill(false);
+              flags[i] = true;
+              near.set(b, flags);
+            }
+    });
+    for (const [b, flags] of near) {
+      let run = 0;
+      for (let i = 1; i < pts.length; i++) if (flags[i - 1] && flags[i]) run += dist(pts[i - 1], pts[i]);
+      if (run > RUN_MIN) out.push({ a, b, mm: Math.round(run * 10) / 10 });
+    }
+  });
+  return out;
+}
+
+/**
+ * The surfaces (by their order in the file) with a stretch of zero width: two rows in a row, at neighbouring knots
+ * along the board, each with every point within `RUN_TOL` of its first. One such row is a tip closing to a point; two
+ * mean the face runs on with no width, its two side edges on top of each other.
+ */
+function zeroWidthStretches(grids: V3[][][]): number[] {
+  const zero = (row: V3[]) => row.every((p) => dist(p, row[0]) <= RUN_TOL);
+  return grids.flatMap((rows, s) => (rows.some((row, i) => i > 0 && zero(row) && zero(rows[i - 1])) ? [s] : []));
 }
 
 describe.each(BOARDS)("$name", ({ name }) => {
@@ -173,6 +253,21 @@ describe.each(BOARDS)("$name", ({ name }) => {
     expect(verticesOffTheSolid(surface, read)).toEqual([]);
 
     if (name === "Longboard 12ft") console.log(`12'0" Longboard STEP: ${step.text.length} bytes, ${step.sectionCount} cross-sections, ${step.faceCount} faces`);
+  }, 120_000);
+
+  it(`${name}: every edge carries its two pcurves, one on each face it joins (D-22)`, () => {
+    const { step, read } = fileNamed(name);
+    expect(read.edgePcurves.otherwise).toBe(0);
+    expect(read.edgePcurves.onItsTwoFaces).toBe(read.edgePcurves.edges);
+    expect(read.edgePcurves.edges).toBe(step.edgeCount);
+  }, 120_000);
+
+  it(`${name}: no two different edges run on top of each other`, () => {
+    expect(edgesRunningTogether(fileNamed(name).read.edgePoints)).toEqual([]);
+  }, 120_000);
+
+  it(`${name}: no face runs on at zero width`, () => {
+    expect(zeroWidthStretches(fileNamed(name).read.surfaceGrids)).toEqual([]);
   }, 120_000);
 });
 
