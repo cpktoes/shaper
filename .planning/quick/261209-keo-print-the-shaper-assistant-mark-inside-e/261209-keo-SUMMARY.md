@@ -3,7 +3,7 @@ phase: quick
 plan: 261209-keo
 subsystem: printing
 tags: [print, template, overview, rails, brand, qr]
-status: checkpoint
+status: complete
 requires: [Phase 19 brand (useBrand().activeBrand.logo), Phase 20 One Long Sheet]
 provides: [the Shaper Assistant mark on every printed template and the full-sized rail page]
 affects: [Full Sized Template, Paper Saver, One Long Sheet, Overview Sheet, RAILS View Full Sized print]
@@ -55,7 +55,9 @@ with its tall letters exactly 1/2" high (a premium shaper's logo up to 1" tall i
 "Designed and printed with www.ShaperAssistant.com". The Overview Sheet carries it in its bottom-left corner as a column,
 and the full-sized rail page under the rail and its key.
 
-## Founder's look: Pending (second look)
+## Founder's look: Approved
+
+**Second look (2026-12-09), his word:** "approved" — every sheet at the Overview corner's size, as re-taken in 5b2d8d1e.
 
 **First look (2026-12-09), his words:** "Oh, the logo came out bigger than I expected. how about all of them get only as big
 as the Overview sheet."
