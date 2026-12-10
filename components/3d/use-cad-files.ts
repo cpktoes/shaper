@@ -8,9 +8,11 @@
  * about a second and a half on a computer, longer on a phone; while they are made both buttons read `Preparing…`.
  *
  * Keyed on the surface and the board's name: when either changes the old worker is ended and a new one started, and an
- * answer that comes back for an older board is dropped by its id. Where a worker cannot be made, or one fails, the same
- * work runs on the page, after a frame has painted `Preparing…`, with the writers fetched by a dynamic import and kept,
- * so a second fallback never fetches them again.
+ * answer that comes back for an older board is dropped by its id. Only where a worker cannot be made at all does the
+ * same work run on the page, after a frame has painted `Preparing…`, with the writers fetched by a dynamic import and
+ * kept. A worker that starts and then fails (an error, a reply that cannot be read, a failed result) reads as failed,
+ * and the shaper's next tap tries again with a fresh worker: the page's own thread never rebuilds both 40 MB files
+ * unasked (the Phase 20 code review, WR-04).
  *
  * A free page's file (D-15): it names the writers only as types and through `import()`, and it starts nothing unless
  * `enabled` — the server's premium answer (`useBrand().proFiles`) — is true, so a free page never loads them
@@ -74,7 +76,7 @@ export function useCadFiles(
       if (current()) setAnswer({ build, state });
     };
 
-    /** The same work on the page itself: where no worker can be made, or one fails. */
+    /** The same work on the page itself: only where no worker can be made at all. */
     const onPage = async () => {
       await afterPaint();
       if (!current()) return;
@@ -116,22 +118,26 @@ export function useCadFiles(
         finish({ kind: "failed" });
       }
     };
+    // A worker that fails once it is running reads as failed — the existing failed line, and the next tap retries.
     worker.onerror = (event) => {
       event.preventDefault();
       release();
-      void onPage();
+      console.error("The CAD files could not be made: the background worker failed.");
+      finish({ kind: "failed" });
     };
-    // A reply that cannot be read takes the same road as a worker that fails, so the page is never left waiting.
+    // A reply that cannot be read is the same, so the page is never left waiting.
     worker.onmessageerror = () => {
       release();
-      void onPage();
+      console.error("The CAD files could not be made: the background worker's reply could not be read.");
+      finish({ kind: "failed" });
     };
     try {
       const request: CadFilesRequest = { id, surface: build.surface, boardName: build.boardName };
       worker.postMessage(request);
     } catch {
       release();
-      void onPage();
+      console.error("The CAD files could not be made: the board could not be sent to the background worker.");
+      finish({ kind: "failed" });
     }
     return () => {
       idRef.current += 1;

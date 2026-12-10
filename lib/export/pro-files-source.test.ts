@@ -144,3 +144,38 @@ describe("a premium surface re-checks the server's answer where it saves (Phase 
     expect(dialog).toMatch(/if \(!proFiles && artifact === "long-sheet"\) \{\s*setArtifact\("full"\);/);
   });
 });
+
+describe("a CAD worker that fails is never answered by a rebuild on the page (Phase 20 code review, WR-04)", () => {
+  const hook = stripComments(read("components/3d/use-cad-files.ts"));
+
+  /** The text of one worker handler: from its assignment to the closing of its arrow function. */
+  const handler = (name: string) => {
+    const start = hook.indexOf(`worker.${name} = `);
+    expect(start, name).toBeGreaterThan(-1);
+    return hook.slice(start, hook.indexOf("};", start));
+  };
+
+  it("the page's own build starts from one place only: where no worker can be made", () => {
+    expect(hook.match(/\bonPage\(\)/g)).toHaveLength(1);
+    const call = hook.indexOf("onPage()");
+    const construct = hook.indexOf("new Worker(");
+    const afterNoWorker = hook.indexOf("if (!worker)");
+    expect(call).toBeGreaterThan(afterNoWorker);
+    expect(afterNoWorker).toBeGreaterThan(construct);
+    // That call sits inside the `if (!worker)` branch, which returns before any handler is attached.
+    expect(hook.indexOf("worker.onmessage")).toBeGreaterThan(call);
+  });
+
+  it.each(["onerror", "onmessageerror"])("worker.%s reads as failed, not as a rebuild", (name) => {
+    const text = handler(name);
+    expect(text).toContain('finish({ kind: "failed" })');
+    expect(text).not.toContain("onPage");
+  });
+
+  it("a board the worker cannot be sent reads as failed, and a failed result does too", () => {
+    const send = hook.slice(hook.indexOf("worker.postMessage(request)"), hook.indexOf("return () => {", hook.indexOf("worker.postMessage(request)")));
+    expect(send).toContain('finish({ kind: "failed" })');
+    expect(send).not.toContain("onPage");
+    expect(handler("onmessage")).toContain('finish({ kind: "failed" })');
+  });
+});
