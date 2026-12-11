@@ -27,7 +27,7 @@ The founder's words of 2026-12-09, recorded in memory as `shaper-community-board
 - **D-02:** After the Shop opens, every board a free shaper saves is public. **A free shaper cannot make a board private: privacy is the Pro perk.** The save box says so plainly, with one line pointing to Pro for private boards. A free shaper can still take a board out of the Shop by deleting it.
 - **D-03:** A Pro shaper's boards are private by default, and each can be made public, or private again, at any time.
 - **D-04:** A board in the Shop shows no maker by default. A shaper may choose a **display name** in settings to take credit; a Pro shaper's Phase 19 brand name is offered as theirs. An account name, email or user id is never shown or sent to the page.
-- **D-05:** A Pro shaper who drops back to free keeps the boards they saved as private private. Only boards saved from then on follow the free rule (D-02).
+- **D-05:** A Pro shaper who drops back to free keeps the boards they saved as private private. Only boards saved from then on follow the free rule (D-02). *(Planning note, 2026-12-11: the terms page as it stands says the opposite — "If a paid plan ends, your designs become public again" — and the research confirmed the UI-SPEC § L paragraphs replace it; the amended wording "your boards stay as they are" says exactly this rule.)*
 
 ### Stars: who rates, and what "top" means
 - **D-06:** Only signed-in shapers can rate: one rating per account per board, changeable later. Signed-out visitors see the stars and are asked to sign in to rate.
@@ -38,7 +38,7 @@ The founder's words of 2026-12-09, recorded in memory as `shaper-community-board
 ### Tapping a board in the Shop
 - **D-10:** Tapping a card opens a **preview** over the page. **Open as a copy** makes the board the shaper's own, and the original is never touched. The preview is modelled on the .brd Board file preview, but see D-14.
 - **D-11:** Stars are given **in the preview only**. The small card only shows them.
-- **D-12:** A copy quietly remembers which Shop board it came from: a small `Started from <name>` line on the copy, and the original keeps a count of its copies. The original's maker never learns who copied it.
+- **D-12:** A copy quietly remembers which Shop board it came from: a small `Started from <name>` line on the copy, and the original keeps a count of its copies. The original's maker never learns who copied it. *(Planning note, 2026-12-11: the line's form on the rack card is D-24 — folded into the Last touched line; the hidden-name rule is D-27.)*
 - **D-13:** A signed-out visitor can open a Shop board as a copy, kept in their browser like any signed-out board. Signing in is needed only to save it or to rate.
 - **D-14 (the founder's direction, 2026-12-10):** **The preview is mostly visual:**
   - the outline from above, the rocker profile from the side, the bottom contour, and so on, as in the .brd import preview;
@@ -50,7 +50,7 @@ The founder's words of 2026-12-09, recorded in memory as `shaper-community-board
 ### The small cards and bad names
 - **D-15:** Each small card draws the board's **outline from above**, small, beside its name, Length, Width, Volume and stars. It is drawn from the saved board, with no photos.
 - **D-16:** On an upright phone the home page shows the top 20 as **one row swiped sideways**. View all shows **3 cards a row**, 2 on the narrowest phones, scrolling down, 50 to a page. A computer shows up to 10 a row.
-- **D-17:** Bad names are handled three ways:
+- **D-17:** Bad names are handled three ways: *(Planning note, 2026-12-11: the list is D-25, the founder's identity for Hide is D-26, the report's contents D-28.)*
   - a **Report** button in the preview, for signed-in shapers, whose reports reach support@ by email through the existing Resend path;
   - a **Hide** control only the founder can use, which takes a board out of the Shop at once and leaves it private for its owner;
   - a **blocked-word filter** checked when a board goes public: a blocked name asks the shaper to rename it before it is shown.
@@ -62,6 +62,15 @@ These are the orchestrator's calls. The founder saw them listed and did not obje
 - **D-20:** Until paid tiers launch, "Pro" means the premium mark the founder sets by hand: Clerk public metadata `{"plan":"pro"}`, the one that unlocks the CAD files today.
 - **D-21:** The ratings, the visibility column, the display name and the origin link are **additive** database changes. Production is migrated **before** the deploy (CLAUDE.md's rule), with the founder typing `db:migrate:prod`.
 - **D-22:** The public read path returns only public, unhidden boards and only their design fields. It never returns an owner id, email or name, only the chosen display name.
+
+### Rulings from planning research (2026-12-11)
+The Fable researcher's open questions, put to the founder as one card on 2026-12-11; D-28 and D-29 are the orchestrator's calls from the same research, listed and not objected to.
+- **D-24:** **Started from rides on the Last touched line.** A copy's rack caption reads `Last touched Oct 4, 2026 · Started from Fish` on one truncating line, so the swipe rack's pinned budgets (118 caption dots, 306 phone chrome) do not move and no board draws shorter on a phone; the preview header keeps `Started from {name}` as its own line. Measured: a separate line would have cost 20.8 dots. — **Reversibility:** reversible (a string and a class).
+- **D-25:** **The blocked-word list is the LDNOOBW English list (CC-BY-4.0), pruned.** Entries that are also ordinary first names or mild words (`dick`, `butt`, `sexy`, the `hell` class) come off before it ships; matching is word-boundary after normalisation (case, accents, leet, repeats), never substring; the 82 real board and blank names the research checked are pinned in a test; the file is server-only and the founder's to edit. — **Reversibility:** reversible (a list).
+- **D-26:** **The founder is a Clerk role mark.** Public metadata `{"plan":"pro","role":"founder"}` on his account, read on the server by a pure twin of `isPremiumClaims`; the founder sets it by hand on both Clerk instances (Development and Production) at go-live, a blocking checkpoint like the `plan: pro` mark was; the page receives one boolean (`canHide`) and the Hide action re-checks the claim. — **Reversibility:** reversible (a claim and one reader).
+- **D-27:** **Hide also blanks the hidden name from copies.** Hiding a board for a bad name nulls `started_from_name` on every copy made from it, so the name is shown nowhere; the copies and their count stay. — **Reversibility:** one-way for the blanked names (they are not kept), by design.
+- **D-28:** **A report never names the reporter** (orchestrator's call from the research). The email to support@ carries the board's id, name and display name, a link and the time — never the reporter's Clerk id or email (the sign-up note's own rule); the 5-an-hour per-account limit stands in for traceability. — **Reversibility:** reversible.
+- **D-29:** **The save box links to `/privacy` plain** (orchestrator's call). The amended "Your designs" paragraph sits under the heading "2. What we collect", so a heading anchor would not land on it; no heading ids are added. — **Reversibility:** reversible.
 
 ### Process
 - **D-23:** Planning, research and the UI design contract for this phase run on **Fable**, once its pause ends after 4 am on Friday 2026-12-11 (the founder, 2026-12-10). Nothing for Phase 21 is planned before then.

@@ -240,7 +240,7 @@ Every string by surface:
 |-------|------|
 | `ReplaceBoardDialog` fourth mode `open-copy` (`replace-board-dialog.tsx:29-35` COPY table) | `{ title: "Open a copy of this board?", action: "Discard & Open", verb: "opening this copy" }` → description renders `This replaces your board in progress. It hasn't been saved — opening this copy will lose it.` (two lines at 296) |
 | Copy's name | unchanged — the original's name, no `Copy of` |
-| Copy's rack card | `Started from {original name}` as one muted line (§ F) |
+| Copy's rack card | `Last touched {date} · Started from {original name}` — folded into the Last touched line, truncating (§ F; D-24, 2026-12-11) |
 
 **Report**
 
@@ -280,7 +280,7 @@ Every string by surface:
 | Public | `Last touched Oct 4, 2026 · In the Shop` (205.5 at 12/400; fits the hover caption's 272) |
 | Hidden | `Last touched Oct 4, 2026 · Hidden from the Shop` (260.8; one line at 272 — measured) |
 | Private | unchanged |
-| A copy | one more muted line `Started from {name}` (§ F, § Open items 8) |
+| A copy | `· Started from {name}` appended to the Last touched line, no extra line (§ F; D-24, 2026-12-11) |
 
 **Save box** (`board-name-prompt.tsx:83-104`, under the field, signed in, not Pro, a NEW board only)
 
@@ -495,7 +495,7 @@ _Kinds: static-content._ In the Shop, Hidden from the Shop and Started from line
 
 | Consideration | Tier | Resolution |
 |---|---|---|
-| Overflow / truncation | backstop | `Last touched Oct 4, 2026 · Hidden from the Shop` is 260.8 at 12/400 — one line in the hover caption's 272 (measured); `Started from {name}` is its own `truncate` line and costs 16.8 dots on the swipe rack (§ Copywriting Rack caption, § F). Backstop: the planner re-measures `--rack-swipe-h`'s 118 caption budget and the pinned 306 phone-chrome figure (`e2e/board-rack-phone.spec.ts:190-215`) with the extra line on a card (Open item 8). |
+| Overflow / truncation | explicit | `Last touched Oct 4, 2026 · Hidden from the Shop` is 260.8 at 12/400 — one line in the hover caption's 272 (measured); `Started from {name}` rides on that same line (D-24, 2026-12-11), truncating with an ellipsis, so the caption stays 117.6 dots (measured by the research) and the pinned 118/306 budgets do not move (§ F). |
 | Long text | explicit | `· In the Shop` and `· Hidden from the Shop` are fixed suffixes on the `Last touched` line; `Started from {name}` truncates with an ellipsis in the caption's width (§ F). |
 
 ### E17 — Sign in to rate
@@ -673,7 +673,7 @@ _Kinds: static-content._ The gear menu's second line gaining `name`.
 
 Case `Open as a Copy` — the three footer buttons today are Title Case (`Open as a Board`, `Save .brd File`, `Print Order Form`). Runs `applyBoardFile(snapshot)` through the setup screen's `ReplaceBoardDialog` guard (`setup-screen.tsx:103-124, 191-196`) with mode `open-copy`. Signed-out shapers open a copy too (D-13) — the copy lives in the browser as any unsaved board. The copy's name is the original's, unchanged — `Copy of` (`lib/account/import-designs.ts:80-82`) is for a shaper's own duplicate; a Shop copy is a new board that happens to start from someone's. ★
 
-**`Started from {name}`.** Stored with the copy (`startedFrom: { modelId, name }` beside, not inside, the design snapshot — a fact about the record, as `locked` is, `schema.ts:87-90`), shown as one muted line on the copy's rack card after `Last touched` (`rack-caption.tsx:130-132` string, `mt-1 text-xs leading-[1.4] text-surf-ink-muted truncate`) and in the preview header if the copy is itself public. Plain text, not a link: the original may since be hidden or deleted, and the memory stays either way. The line costs one 12/1.4 row (16.8 dots): the swipe rack's caption budget is `118` inside `--rack-swipe-h` (`globals.css:212-222`) and the 306 phone-chrome figure is pinned by `e2e/board-rack-phone.spec.ts:190-215` — § Open items 8 carries the number. The original's record counts its copies (D-12) — a number the Shop holds for later; nothing in this phase shows it.
+**`Started from {name}`.** Stored with the copy (`startedFrom: { modelId, name }` beside, not inside, the design snapshot — a fact about the record, as `locked` is, `schema.ts:87-90`), shown as one muted line on the copy's rack card after `Last touched` (`rack-caption.tsx:130-132` string, `mt-1 text-xs leading-[1.4] text-surf-ink-muted truncate`) and in the preview header if the copy is itself public. **Amended 2026-12-11 (D-24):** the line rides on the `Last touched` line instead — `Last touched Oct 4, 2026 · Started from Fish`, one truncating line — so the swipe rack's 118 caption budget and the 306 phone-chrome guard do not move; the preview header keeps `Started from {name}` as its own line; a hidden original's name is blanked from the copies (D-27). Plain text, not a link: the original may since be hidden or deleted, and the memory stays either way. The line costs one 12/1.4 row (16.8 dots): the swipe rack's caption budget is `118` inside `--rack-swipe-h` (`globals.css:212-222`) and the 306 phone-chrome figure is pinned by `e2e/board-rack-phone.spec.ts:190-215` — § Open items 8 carries the number. The original's record counts its copies (D-12) — a number the Shop holds for later; nothing in this phase shows it.
 
 ### G. Report
 
@@ -810,7 +810,7 @@ Declared: two type roles (§ Typography); the lucide `Globe` icon for the Make p
 | ★ 12 | Menu subtitle drops `tips` to gain `name` | § Copywriting | Keep both and let the row widen |
 | ★ 13 | The editorial sentence: `Shared by a shaper like you. Take what works, change what doesn't, and pass it on.` | § D | Two candidates listed there |
 | ★ 14 | `VIEW ALL` shown only when more than twenty boards exist | § A | Always shown |
-| ★ 15 | `Started from` as its own caption line on a copy's rack card | § F | Folded into the `Last touched` line as `From …` |
+| ★ 15 | `Started from` folded into the `Last touched` line (the founder's ruling D-24, 2026-12-11, overruling the drafted separate line) | § F | Its own caption line (costs 20.8 dots on the swipe rack) |
 | 16 | Stars are Inter glyphs, not lucide `Star` | § Design System | lucide `Star` with fill |
 | 17 | No display name on the card | § B | A fifth line |
 | 18 | Suspense fallback: section absent | § A | Heading alone |
@@ -822,20 +822,31 @@ Declared: two type roles (§ Typography); the lucide `Globe` icon for the Make p
 
 ## Open items for the planner
 
-1. **Founder identity.** No founder/admin concept exists in code. Proposal: a sibling Clerk public-metadata claim `{"role":"founder"}` read server-side only (`lib/premium.ts:16-21`'s pattern), handed to the client as one boolean (`canHide`) on the Shop's page props — never a client-side check. The Hide action re-checks on the server.
-2. **Blocked-word list.** A server-only module `lib/shop/blocked-words.ts` with the list and `isBlockedName`; the list itself is the founder's to seed (CONTEXT says a filter, not which words). Checked on save, rename, Make public and the display name; the client never receives the list.
+1. **Founder identity.** No founder/admin concept exists in code. Proposal: a sibling Clerk public-metadata claim `{"role":"founder"}` read server-side only (`lib/premium.ts:16-21`'s pattern), handed to the client as one boolean (`canHide`) on the Shop's page props — never a client-side check. The Hide action re-checks on the server. — **Settled 2026-12-11 (D-26)**: exactly this; the founder sets `{"plan":"pro","role":"founder"}` on both Clerk instances at go-live.
+2. **Blocked-word list.** A server-only module `lib/shop/blocked-words.ts` with the list and `isBlockedName`; the list itself is the founder's to seed (CONTEXT says a filter, not which words). Checked on save, rename, Make public and the display name; the client never receives the list. — **Settled 2026-12-11 (D-25)**: the LDNOOBW English list (CC-BY-4.0) pruned of ordinary first names and mild words, word-boundary matching, the 82-name sample pinned.
 3. **Public read path.** One query returning, for public unhidden boards only, `{ id, name, displayName | null, outlinePoints, summary, ratingAverage, ratingCount, startedFromName | null, updatedAt }` — never `clerk_user_id` or an email (D-22) — and a second, by id, returning the snapshot for the preview. The side and bottom views are drawn from a `BottomBoard`/`BoardSideProfile` built by `designBottomBoard`/`designSideProfile` (`lib/geometry/design.ts:137-150, 560`) from that snapshot, so `bottom-side-view.tsx` and `bottom-top-view.tsx`'s drawing bodies need a props-fed variant (they read `useDesign()` today).
 4. **`SignInDialog` title prop.** It reads `Sign in to save your boards` (`sign-in-dialog.tsx:59-78`); the Shop needs `Sign in to rate boards`. Add an optional `title` prop; default unchanged.
 5. **Stand-in seam for browser tests.** A cookie-gated stand-in like `brandStandIn` (`e2e/helpers/brand.ts:11-15`, `lib/rack-stand-in-server.ts`) that makes the Shop read twenty fixture boards, none, or throw — and a founder stand-in for Hide.
 6. **`formatLitres`.** Add to `units.ts` and point the five inline sites at it (§ N) — or, at the planner's call, leave the five and add only the one the card needs.
-7. **Privacy anchor.** `legal-document.tsx:43-92` emits no heading ids. Either add `id`s to `h2` from their text (`rehype-slug`-style, in the renderer) so the save box can link `/privacy#…`, or link to `/privacy` plain. The contract links plain until this is settled.
-8. **The copy's extra caption line and the 306 figure.** `Started from {name}` adds 16.8 dots to a copy's caption on the swipe rack; `--rack-swipe-h`'s `118` (`globals.css:212-222`) and the 306 guard (`e2e/board-rack-phone.spec.ts:190-215`) must be re-measured with the line present on at least one card — or the line is shown on the hover rack and the preview only.
+7. **Privacy anchor.** `legal-document.tsx:43-92` emits no heading ids. Either add `id`s to `h2` from their text (`rehype-slug`-style, in the renderer) so the save box can link `/privacy#…`, or link to `/privacy` plain. The contract links plain until this is settled. — **Settled 2026-12-11 (D-29)**: plain `/privacy`; the paragraph sits under "2. What we collect", so a heading id would not land on it.
+8. **The copy's extra caption line and the 306 figure.** `Started from {name}` adds 16.8 dots to a copy's caption on the swipe rack; `--rack-swipe-h`'s `118` (`globals.css:212-222`) and the 306 guard (`e2e/board-rack-phone.spec.ts:190-215`) must be re-measured with the line present on at least one card — or the line is shown on the hover rack and the preview only. — **Settled 2026-12-11 (D-24)**: folded into the Last touched line; measured 117.6 today, 138.4 with a separate line; the budgets stay 118/306.
 9. **Stars primitive.** Hand-built `role="radio"` buttons (§ E) or a `components/ui/radio-group.tsx` wrapper over `@base-ui/react/radio-group` (`npx shadcn add radio-group`). Either satisfies the contract.
-10. **D-05 wording in § L.** The terms amendment writes the lapse rule as "boards stay as they are"; confirm against D-05's exact words in `21-CONTEXT.md` before it lands.
-11. **Report e-mail content.** Board id, name, reporter user id, time — through the Contact form's Resend path, skipped when `RESEND_API_KEY` is unset (then the action still answers success to the shaper, as the Clerk webhook does).
+10. **D-05 wording in § L.** The terms amendment writes the lapse rule as "boards stay as they are"; confirm against D-05's exact words in `21-CONTEXT.md` before it lands. — **Settled 2026-12-11**: confirmed; the standing `terms.md` sentence "If a paid plan ends, your designs become public again" is the opposite of D-05 and is replaced by the § L paragraph as written.
+11. **Report e-mail content.** Board id, name, reporter user id, time — through the Contact form's Resend path, skipped when `RESEND_API_KEY` is unset (then the action still answers success to the shaper, as the Clerk webhook does). — **Settled 2026-12-11 (D-28)**: the email carries the board's id, name and display name, a link and the time — never the reporter's id or email.
 12. **Migrations.** `models`: `visibility` (or `is_public boolean`), `hidden boolean`, `started_from_id uuid`, `started_from_name text`; a `ratings` table `(model_id, clerk_user_id, stars, created_at)` unique on the pair; `user_preferences.display_name text`. All nullable/additive — production first (D-21, `CLAUDE.md` § Database).
 
 ---
+
+## Amended by the planning research (2026-12-11)
+
+The research (`21-RESEARCH.md`) and the founder's rulings D-24–D-29 (`21-CONTEXT.md` § Rulings from planning research) change this contract in these places and nowhere else:
+
+- **§ F, E16, ★ 15, the Copywriting rows, the summary:** `Started from {name}` rides on the copy's `Last touched` line (D-24); the preview header keeps its own line; the 118/306 budgets stand.
+- **Open items 1, 2, 7, 8, 10, 11** are settled in place (D-26, D-25, D-29, D-24, the D-05 wording, D-28).
+- **§ H and E10 (Hide):** Hide also nulls `started_from_name` on every copy of the hidden board (D-27).
+- **§ G (Report):** the email never names the reporter (D-28).
+- **§ L:** the research found the standing terms sentence promises a lapsed plan's designs "become public again" — the § L paragraphs replace it; no heading ids are added to the legal renderer (D-29).
+- **Data facts for the planner (research § A, § B):** `is_public boolean NOT NULL DEFAULT false`, `hidden_at`, `started_from_id`, `started_from_name`, `copy_count` on `models`; a `model_ratings` table keyed (model_id, clerk_user_id); `user_preferences.display_name`; the card record carries the stored `OutlineSpec` (225 B) and the four numbers, not points; the public reads live in `lib/db/shop-queries.ts` / `shop-writes.ts` outside the ownership test's walk; `bottom-side-view.tsx` is already props-fed and only `bottom-top-view.tsx` needs its drawing split out.
 
 ## Registry Safety
 
@@ -868,7 +879,7 @@ No third-party registry declared; no `npx shadcn view` was needed.
 - ★ The View all page is `/shop`: fifty a page, a `Home` button with an arrow at the top, `Previous · Page 2 of 7 · Next` at the bottom. Three across on a 390-dot phone, two on narrower ones (a 360-dot Android included), ten on a wide computer — measured.
 - The preview is the .brd preview's shape: the name, `Shaped by …` if they chose a name, the dims line, the stars, one sentence — ★ *Shared by a shaper like you. Take what works, change what doesn't, and pass it on.* — then the board from above (fins on), ★ the side view fixed at twice its height (no buttons), and ★ the bottom seen from below with its concaves shaded, captioned `BOTTOM · 2 CUTS · 6 CHANNELS` or `BOTTOM · ALL FLAT`.
 - Stars: five you can press, your own in the accent colour, the community's average in ink beside them. Signed out, they're drawn but not pressable and `Sign in to rate` sits beside them. Changing your rating is one tap, no confirm.
-- ★ `Open as a Copy` keeps the original's name (no "Copy of") and the copy's rack card carries one extra line, `Started from {name}`. Report asks once, then says `Thanks — we'll have a look.` ★ Your Hide is a quiet red-ink button in the footer with a confirm.
+- ★ `Open as a Copy` keeps the original's name (no "Copy of") and the copy's rack card's Last touched line gains `· Started from {name}` (D-24). Report asks once, then says `Thanks — we'll have a look.` ★ Your Hide is a quiet red-ink button in the footer with a confirm.
 - On the rack's ⋯ menu: Pro shapers get `Make public` that switches both ways; everyone else gets `Make public…` on their old private boards with a box saying it can't be undone except by deleting. The card's `Last touched` line gains `· In the Shop` or `· Hidden from the Shop`.
 - ★ The save box gets one small line: *Saved boards join the Community Board Shop. Private boards are a premium feature.* with a link to how the Shop works — "premium feature" is how the app already words paid things, and it never says "free".
 - ★ `Display name` is a field in App Default Settings in a new COMMUNITY group just above Your Brand; empty by default, 32 letters at most, Pro shapers get a `Use my brand name` button. ★ The gear menu's second line becomes `Units, theme, makers, fit, name, brand` — `tips` goes, or the line no longer fits.

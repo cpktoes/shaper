@@ -682,10 +682,10 @@ const art = useMemo(() => outlineTileArt(buildOutline(card.outline), "lying"), [
 | Device | R4 | resolved | Upright phone: one swiped row (width rule); computer: up to 10 a row; the UI-SPEC names the breakpoints. |
 | Device | R5 | resolved | 3 a row on a phone, 2 on the narrowest — a width question answered in the grid's own CSS, never the pointer. |
 | Device | R6 | resolved | The preview takes `FULL_SCREEN_CLASS` on a phone and `LARGE_DIALOG_CLASS` on a computer, like Pick a Blank. |
-| Device | R6 | unresolved | The `Started from` caption line adds 20.8 dots to the pinned 118/306 phone budgets — Open Question 1 decides line vs fold. |
+| Device | R6 | resolved | Settled by D-24: `Started from {name}` rides on the Last touched line, so the pinned 118/306 phone budgets do not move; the preview header keeps its own line |
 | Data | R6 | resolved | Snapshot versions 1, 4 and 5 all exist on the dev branch; `parseSnapshot` reads each (the rack already proves it). |
 | Data | R4 | resolved | Names with `'` and `"` render as text nodes and attribute values (React escapes both); fixtures include them. |
-| Data | R8 | unresolved | The seed list blocks `dick`, `butt`, `sexy` as whole words — real names like "Dick Brewer Gun" are refused until the founder prunes (Open Question 2). |
+| Data | R8 | resolved | Settled by D-25: the seed list ships pruned of ordinary first names and mild words (`dick`, `butt`, `sexy`, the `hell` class), so "Dick Brewer Gun" passes; the 82-name sample is pinned in `blocked-words.test.ts` |
 | Data | R8 | resolved | Leet and punctuation (`Sh1t Stick`, `a$$ hat`) are caught by the normaliser; `Classic`, `Scunthorpe`, `Spoon` are not false positives with word-boundary matching. |
 
 ## Prohibitions (for the SPEC)
@@ -715,13 +715,24 @@ const art = useMemo(() => outlineTileArt(buildOutline(card.outline), "lying"), [
 | The preview must NOT show data tables or dense facts lines. | R6 | resolved | D-14; the UI-SPEC's word list; a browser test counts the preview's text nodes against the contract. |
 | A Dialog must NOT be mounted inside a `Menu.Popup`. | R1 | resolved | The Make public confirmation (if any) lifts beside `Menu.Root` (memory: typing lost otherwise). |
 
-## Open Questions
+## Open Questions (RESOLVED — the founder's rulings, 2026-12-11)
 
 1. **Where does `Started from <name>` go on the rack caption?** Recommended: a separate `mt-1 text-xs` line and re-pin the swipe rack's budgets 118 → 139 and 306 → 327 (`globals.css:204, 213, 221`; `e2e/board-rack-phone.spec.ts:206-215`), accepting boards drawn 21 dots shorter on an upright phone. The alternative costs nothing on screen: fold it into the last-touched line (`Last touched Oct 4, 2026 · Started from Fish`), truncating long names. Measured: 117.6 dots today, 138.4 with the line.
 2. **Which words stay on the blocked list?** Recommended: start from the LDNOOBW English list (403 entries, CC-BY-4.0), remove the entries that are also ordinary first names or mild words (`dick`, `butt`, `sexy`, `hell`-class), and commit the pruned list with the 82-name false-positive sample pinned. With the list as published, "Dick Brewer Gun" is refused; everything else real passed.
 3. **Does a report name the reporter?** Recommended: no — the email carries the board, its id, its display name, the link and the time; the 5-an-hour limit per account stands in for traceability, matching the sign-up note's rule of never emailing a Clerk id. If the founder wants to answer reporters, add their email (it is in the Clerk session, not the database) as an opt-in line.
 4. **Should Hide also blank the hidden name from copies' `Started from` lines?** Recommended: yes, cheaply — `hideModelById` nulls `started_from_name` where `started_from_id` matches — so a name hidden for being bad is not shown anywhere. Otherwise accept and document.
 5. **Does the stand-in's `founder` role need a real Clerk metadata mark in the dev instance too?** Recommended: yes — the founder sets `{"plan":"pro","role":"founder"}` on his account in **both** Clerk instances so the local dev server and the live site agree; the browser suite never signs in and uses the cookie instead.
+
+### Rulings (2026-12-11)
+
+| # | Question | Ruling | Decision |
+|---|---|---|---|
+| 1 | Where `Started from` goes on the rack caption | Folded into the Last touched line (`Last touched Oct 4, 2026 · Started from Fish`, truncating); budgets 118/306 unchanged; the preview header keeps its own line | D-24 |
+| 2 | Which words stay on the blocked list | LDNOOBW English pruned of ordinary first names and mild words; word-boundary matching; the 82-name sample pinned; the founder edits the file | D-25 |
+| 3 | Does a report name the reporter | No (orchestrator's call, not objected to): board id, name, display name, link, time; the 5-an-hour limit stands in | D-28 |
+| 4 | Does Hide blank the hidden name from copies | Yes: `hideModelById` nulls `started_from_name` where `started_from_id` matches | D-27 |
+| 5 | The founder's role mark in both Clerk instances | Yes: `{"plan":"pro","role":"founder"}` on both, set by his hand at go-live; the browser suite uses the stand-in cookie | D-26 |
+| — | The privacy anchor (UI-SPEC open item 7) | Link `/privacy` plain; the paragraph sits under "2. What we collect", so a heading id would not land on it | D-29 |
 
 ## Validation Architecture
 
