@@ -164,6 +164,11 @@ function designsFile(count: number): PickedFile {
     createdAt: new Date(Date.UTC(2026, 9, 1, 12 - i)),
     updatedAt: new Date(Date.UTC(2026, 9, 2)),
     locked: null,
+    isPublic: false,
+    hiddenAt: null,
+    startedFromId: null,
+    startedFromName: null,
+    copyCount: 0,
   }));
   const now = new Date();
   return { name: designsExportFileName(now), text: JSON.stringify(buildDesignsExport(rows, null, now), null, 2) };

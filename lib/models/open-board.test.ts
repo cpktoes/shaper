@@ -91,6 +91,31 @@ describe("the open board's copy — what is written", () => {
     expect(copy!.dirty).toBe(true);
   });
 
+  it("a Shop copy remembers the board it started from, by id and name (Phase 21, D-12)", () => {
+    const startedFromBoard = { id: "stand-in-shop-01", name: `Shortboard 6'0"` };
+    const json = openBoardCopyJson(FIXTURE, { modelId: null, ownerId: null, locked: false, dirty: true, startedFromBoard });
+    expect(JSON.parse(json).startedFromBoard).toEqual(startedFromBoard);
+    const copy = parseOpenBoardCopy(json);
+    expect(copy!.startedFromBoard).toEqual(startedFromBoard);
+    expect(copy!.modelId).toBeNull();
+    expect(copy!.dirty).toBe(true);
+  });
+
+  it("a copy written before the Shop, with no startedFromBoard, reads it as null", () => {
+    const written = JSON.parse(openBoardCopyJson(FIXTURE, SAVED_ROW));
+    delete written.startedFromBoard;
+    const copy = parseOpenBoardCopy(JSON.stringify(written));
+    expect(copy).not.toBeNull();
+    expect(copy!.startedFromBoard).toBeNull();
+    expect(parseOpenBoardCopy(openBoardCopyJson(FIXTURE, SAVED_ROW))!.startedFromBoard).toBeNull();
+  });
+
+  it("a startedFromBoard of the wrong shape reads as no copy", () => {
+    const written = JSON.parse(openBoardCopyJson(FIXTURE, SAVED_ROW));
+    expect(parseOpenBoardCopy(JSON.stringify({ ...written, startedFromBoard: { id: 7, name: "Fish" } }))).toBeNull();
+    expect(parseOpenBoardCopy(JSON.stringify({ ...written, startedFromBoard: { id: "a", name: "x".repeat(61) } }))).toBeNull();
+  });
+
   it("the key is app-named and never mentions zoom (viewer-zoom.spec.ts checks storage for it)", () => {
     expect(OPEN_BOARD_STORAGE_KEY.startsWith("shaper-")).toBe(true);
     expect(OPEN_BOARD_STORAGE_KEY).not.toMatch(/zoom/i);

@@ -55,6 +55,11 @@ function rowsFor(count: number): ModelRow[] {
     createdAt: row.updatedAt,
     updatedAt: row.updatedAt,
     locked: i % 3 === 0 ? true : null,
+    isPublic: false,
+    hiddenAt: null,
+    startedFromId: null,
+    startedFromName: null,
+    copyCount: 0,
   }));
 }
 

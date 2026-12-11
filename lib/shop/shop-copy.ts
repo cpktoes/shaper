@@ -1,0 +1,102 @@
+/**
+ * Every word the Community Board Shop shows a shaper (Phase 21), written once — verbatim from 21-UI-SPEC.md's
+ * Copywriting Contract. Later plans of the phase import keys and never edit the strings.
+ *
+ * One change from the contract, on the founder's ruling D-28: the Report body drops "with your account", because the
+ * report never names the reporter.
+ *
+ * The TOP VIEW caption is `THREE_D_COPY.previewTopView` (the .brd preview's own); the preview's title is `heading`,
+ * drawn in caps by its class.
+ */
+
+export const SHOP_COPY = {
+  heading: "Community Board Shop",
+  kicker: "Boards shared by other shapers — open one to look closer, rate it, or make it your own.",
+  viewAll: "VIEW ALL",
+  viewAllLabel: "View all boards in the Community Board Shop",
+  empty: "Nothing on the racks yet — the first boards shapers share will stand here.",
+  error: "The Shop couldn't be reached just now — try again in a moment.",
+  notRated: "☆ Not rated",
+  page: {
+    title: "Shaper Assistant — Community Board Shop",
+    back: "Home",
+    backLabel: "Back to the home page",
+    line: "The fifty boards shapers rate highest, fifty to a page.",
+    previous: "Previous",
+    next: "Next",
+    previousLabel: "Previous page",
+    nextLabel: "Next page",
+    pagesLabel: "Pages",
+    pageOf: (n: number, m: number) => `Page ${n} of ${m}`,
+  },
+  preview: {
+    shapedBy: (name: string) => `Shaped by ${name}`,
+    startedFrom: (name: string) => `Started from ${name}`,
+    sentence: "Shared by a shaper like you. Take what works, change what doesn't, and pass it on.",
+    sideView: "SIDE VIEW · 2× HEIGHT",
+    bottom: (line: string) => `BOTTOM · ${line}`,
+    loadFailed: "Couldn't load the rest of this board — try again.",
+    report: "Report Board",
+    hide: "Hide from the Shop",
+    close: "Close",
+    openCopy: "Open as a Copy",
+  },
+  rating: {
+    group: "Your rating",
+    star: (n: number) => (n === 1 ? "1 star" : `${n} stars`),
+    rate: "· Rate this board",
+    yours: (n: number) => `· Your rating ${n}`,
+    own: "· Your board",
+    signIn: "Sign in to rate",
+    signInTitle: "Sign in to rate boards",
+    failed: "Couldn't save your rating — try again.",
+  },
+  report: {
+    title: "Report this board?",
+    body: "Its name and number go to Shaper Assistant, and we'll have a look.",
+    cancel: "Cancel",
+    send: "Send Report",
+    done: "Thanks — we'll have a look.",
+    failed: "Couldn't send the report — try again.",
+    tooMany: "You've sent a few reports already — try again in an hour.",
+  },
+  hide: {
+    title: (name: string) => `Hide "${name}" from the Shop?`,
+    body: "It leaves the Shop at once and stays private for its owner.",
+    cancel: "Cancel",
+    confirm: "Hide Board",
+    failed: "Couldn't hide this board — try again.",
+  },
+  rack: {
+    makePublic: "Make public",
+    inShop: "In the Shop",
+    makePublicDots: "Make public…",
+    confirmTitle: (name: string) => `Make "${name}" public?`,
+    confirmBody:
+      "It joins the Community Board Shop, where any shaper can see it, rate it and open a copy. It can't be made private again — only deleted.",
+    keepPrivate: "Keep Private",
+    confirmAction: "Make Public",
+    publicFailed: "Couldn't make this board public — try again.",
+    toggleFailed: "Couldn't save — try again.",
+    captionInShop: " · In the Shop",
+    captionHidden: " · Hidden from the Shop",
+    captionStartedFrom: (name: string) => ` · Started from ${name}`,
+  },
+  blockedName: "Pick another name — this one can't be shown in the Shop.",
+  saveBox: {
+    lead: "Saved boards join the Community Board Shop. Private boards are a premium feature. ",
+    link: "How the Shop works",
+  },
+  settings: {
+    group: "COMMUNITY",
+    label: "Display name",
+    help: "Shown with your public boards. Leave it empty and no name is shown.",
+    useBrandName: "Use my brand name",
+    menuSubtitle: "Units, theme, makers, fit, name, brand",
+  },
+  openCopyMode: {
+    title: "Open a copy of this board?",
+    action: "Discard & Open",
+    verb: "opening this copy",
+  },
+} as const;

@@ -1,0 +1,88 @@
+/**
+ * A Community Board Shop card's record (Phase 21, D-14, D-15): what the server hands the browser for each board on the
+ * shelf and on `/shop`. Built from the public read's rows by `shopCardsFromRows`, on the server.
+ *
+ * A card carries the board's stored outline (about 225 bytes — the browser draws the lying board from it with
+ * `buildOutline` + `outlineTileArt`), its four numbers (`summary`, worked out by the rack's own `rackBoardFigures`, so a
+ * Shop card and a rack card quote one litres figure), its rating and a display name — never the snapshot, never an
+ * owner. The preview fetches the full board by id when it opens.
+ *
+ * A row whose snapshot will not parse, or whose figures cannot be worked out, is dropped and logged by id only — the
+ * rack's own rule (`rackModelsAndDrops`): one bad board never takes the Shop down.
+ *
+ * Pure: no React, browser or database import (the row type is a type only).
+ */
+
+import type { OutlineSpec } from "@/lib/geometry/board";
+import type { DesignSummary } from "@/lib/geometry/design";
+import type { ShopRow } from "@/lib/db/shop-queries";
+import { parseSnapshot } from "@/lib/models/design-snapshot";
+import { rackBoardFigures } from "@/lib/models/rack-models";
+
+/** One board on a Shop card. */
+export interface ShopCard {
+  id: string;
+  name: string;
+  outline: OutlineSpec;
+  summary: DesignSummary;
+  ratingAverage: number | null;
+  ratingCount: number;
+  /** The reader's own stars on this board, or null. */
+  myStars: number | null;
+  copyCount: number;
+  startedFromName: string | null;
+  displayName: string | null;
+  /** When the board was last saved, as an ISO string. */
+  updatedAt: string;
+  /** Whether the reader owns this board. */
+  own: boolean;
+}
+
+/** Who is looking, as the browser may know it: two booleans, never a claim. */
+export interface ShopViewer {
+  signedIn: boolean;
+  /** Only the founder can hide a board (D-17, D-26). */
+  canHide: boolean;
+}
+
+/** The home shelf's read: the cards and how many boards stand in the Shop, or a failure. */
+export type ShopRead = { ok: true; cards: ShopCard[]; total: number; viewer: ShopViewer } | { ok: false };
+
+/** One `/shop` page's read. */
+export type ShopPageRead =
+  | { ok: true; cards: ShopCard[]; total: number; page: number; pages: number; viewer: ShopViewer }
+  | { ok: false };
+
+/**
+ * The rows as cards, in their order, less any row that cannot be drawn. A Shop board is read with no Tip Style of the
+ * owner's: a Phase 11 blank on it is carried over as Pin deck (the owner's preference is not the reader's business).
+ */
+export function shopCardsFromRows(
+  rows: readonly ShopRow[],
+  log: (message: string, error: unknown) => void = (message, error) => console.error(message, error),
+): ShopCard[] {
+  return rows.flatMap((row) => {
+    try {
+      const fields = parseSnapshot(row.snapshot);
+      const { summary } = rackBoardFigures(fields);
+      const card: ShopCard = {
+        id: row.id,
+        name: row.name,
+        outline: fields.outline,
+        summary,
+        ratingAverage: row.ratingAverage,
+        ratingCount: row.ratingCount,
+        myStars: row.myStars,
+        copyCount: row.copyCount,
+        startedFromName: row.startedFromName,
+        displayName: row.displayName,
+        updatedAt: row.updatedAt.toISOString(),
+        own: row.own,
+      };
+      return [card];
+    } catch (error) {
+      log(`Shaper: dropped unreadable Shop board ${row.id}`, error);
+      return [];
+    }
+  });
+}
