@@ -3,18 +3,18 @@ gsd_state_version: 1.0
 milestone: v1.6
 milestone_name: "Premium: Your Brand and Pro Files"
 current_phase: 20
+current_phase_name: Pro Files — One Long Sheet and 3D CAD Files
 status: completed
-stopped_at: "Phase 21 (Community Board Shop) context gathered 2026-12-10 — 21-CONTEXT.md D-01..D-23; planning waits for Fable after 4 am Friday 2026-12-11 (the founder): next /gsd-ui-phase 21 then /gsd-plan-phase 21 on Fable"
-last_updated: "2026-12-10T19:12:11.937Z"
-last_activity: 2026-12-10
-last_activity_desc: Phase 21 context gathered
+stopped_at: "Phase 21 UI-SPEC approved 2026-12-11 (Fable researcher, sonnet checker 6/6 with 4 flags applied, probe 20 surfaces / 80 considerations); next at the founder's word: /gsd-plan-phase 21 (planner on Fable, D-23)"
+last_updated: "2026-12-11T16:26:38.421Z"
+last_activity: 2026-12-11
+last_activity_desc: Phase 21 UI design contract approved
 progress:
-  total_phases: 2
+  total_phases: 3
   completed_phases: 2
   total_plans: 14
   completed_plans: 14
-  percent: 100
-current_phase_name: Pro Files — One Long Sheet and 3D CAD Files
+  percent: 67
 ---
 
 # Project State
@@ -36,8 +36,8 @@ Before this: v1.4 — Foil the Way a Shaper Cuts It — closed 2026-09-27, archi
 
 Phase: 20 — Pro Files — One Long Sheet and 3D CAD Files — COMPLETE and LIVE 2026-12-10 (main 263eb37f)
 Plan: 5 of 5 complete (Phase 20); 9 of 9 (Phase 19)
-Status: Phase 20 complete — live 2026-12-10 as main 263eb37f with quick 261209-keo (the mark on every printed sheet); verified 12/12. Milestone v1.6 has both its phases done; closing it is the founder's call. Fable paused until 4 am Friday 2026-12-11.
-Last activity: 2026-12-10 — Quick 261210-iuj LIVE as main 4c240cce: channelled boards' STEP files read their true volume in Fusion 360; code review's six fixes in with the files byte-identical; touched specs 107 passed, e2e:prod 36 passed; Vercel deployed on the founder's "Go live"
+Status: Phase 21 (Community Board Shop) has its UI design contract, 21-UI-SPEC.md, approved 2026-12-11 — the shelf on the home page, the /shop page, the preview with stars and Open as a Copy, Report Board and Hide, the Make public rows, the save box's line, the Display name field and the two legal paragraphs, every number measured. Next: /gsd-plan-phase 21 on Fable (D-23), at the founder's word. Phase 20 is live 2026-12-10 as main 263eb37f; quick 261210-iuj live as main 4c240cce.
+Last activity: 2026-12-11 — Phase 21 UI-SPEC approved and committed (c137400e); before it, 2026-12-10 — Quick 261210-iuj LIVE as main 4c240cce: channelled boards' STEP files read their true volume in Fusion 360; code review's six fixes in with the files byte-identical; touched specs 107 passed, e2e:prod 36 passed; Vercel deployed on the founder's "Go live"
 
 ## Performance Metrics
 
@@ -681,9 +681,9 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-09T07:24:27.997Z
-Stopped at: Phase 20 UI-SPEC approved 2026-12-08 (checker 6/6, probe 13 surfaces / 50 considerations); next at the founder's word: /gsd-plan-phase 20 (planner on Fable)
-Resume file: .planning/phases/20-pro-files-one-long-sheet-and-3d-cad-files/20-UI-SPEC.md
+Last session: 2026-12-11T16:26:38.356Z
+Stopped at: Phase 21 UI-SPEC approved 2026-12-11 (checker 6/6, 4 flags applied; probe 20 surfaces / 80 considerations); next at the founder's word: /gsd-plan-phase 21 (planner on Fable)
+Resume file: .planning/phases/21-community-board-shop/21-UI-SPEC.md
 Next action: at the founder's word, `/gsd-plan-phase 20` with the planner on Fable (the UI-SPEC's eight starred discretion calls are his to overrule at plan approval); the branch is decided then (a new one from main unless he says otherwise)
 
 ## Operator Next Steps
