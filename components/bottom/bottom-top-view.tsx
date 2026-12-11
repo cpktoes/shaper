@@ -6,16 +6,10 @@ import { useUnits } from "@/components/units-provider";
 import { useSvgClientSize } from "@/components/viewer/callout-primitives";
 import { zoomDashToken } from "@/components/viewer/zoom-viewport";
 import {
-  bottomContourLines,
   bottomFinLines,
-  bottomPencilLines,
-  bottomShadeBands,
   placeRailLabels,
-  polylinesPathData,
-  shadePathData,
   stationAtPointer,
   topViewFrame,
-  topViewMap,
   topViewMarks,
   topViewX,
   topViewY,
@@ -24,12 +18,12 @@ import {
   type TopViewFrame,
 } from "@/lib/geometry/bottom-draw";
 import { formatLength } from "@/lib/geometry/measure-display";
-import { silhouette } from "@/lib/geometry/screen-tiles";
 import { mm, type Mm } from "@/lib/geometry/units";
 import { placedWings } from "@/lib/geometry/wings";
 import { BOTTOM_COPY, wingWords } from "./bottom-copy";
 import { useSectionStation } from "./section-station";
 import { useStationPress } from "./station-press";
+import { bottomTopViewLines, bottomTopViewPaths, type BottomTopViewPaths } from "./top-view-art";
 
 /** The shade's strength per 1/32" level on the top view (UI-SPEC § Color; a GUIDE cartoon's is 5%). */
 const SHADE_OPACITY = 0.04;
@@ -78,25 +72,15 @@ export function BottomTopView({ live, boardName, boxHeight }: BottomTopViewProps
   const box = useSvgClientSize(svgRef);
   const clipId = useId();
 
-  const shade = useMemo(() => bottomShadeBands(resolved, board), [resolved, board]);
-  const contours = useMemo(() => bottomContourLines(resolved, board), [resolved, board]);
-  const pencil = useMemo(() => bottomPencilLines(resolved, board, live), [resolved, board, live]);
+  // The bottom's lines once per bottom, the paths again only when the box changes (`top-view-art.ts`, shared with the
+  // Community Board Shop's preview since Phase 21).
+  const lines = useMemo(() => bottomTopViewLines(resolved, board, live), [resolved, board, live]);
   const fins = useMemo(() => bottomFinLines(finPlacement), [finPlacement]);
   const marks = useMemo(() => topViewMarks(board, resolved, live, finPlacement, system), [board, resolved, live, finPlacement, system]);
 
   const measured = box.width > 40 && box.height > 20;
   const frame = useMemo(() => (measured ? topViewFrame(board, box.width, box.height) : null), [measured, board, box.width, box.height]);
-  const paths = useMemo(() => {
-    if (!frame) return null;
-    const map = topViewMap(frame);
-    const edge = silhouette(outlineGeometry).map(({ station: s, w }) => [s, w] as const);
-    return {
-      board: `${polylinesPathData([edge], map)}Z`,
-      shade: shade.map((level) => ({ index: level.index, d: shadePathData(level.rects, map) })),
-      contours: contours.map((level) => ({ index: level.index, d: polylinesPathData(level.lines, map) })),
-      pencil: pencil.map((line) => ({ key: `${line.column}:${line.kind}`, kind: line.kind, live: line.live, d: polylinesPathData(line.runs, map) })),
-    };
-  }, [frame, outlineGeometry, shade, contours, pencil]);
+  const paths = useMemo(() => (frame ? bottomTopViewPaths(frame, outlineGeometry, lines) : null), [frame, outlineGeometry, lines]);
 
   /** The pointer's x in drawing units, from the drawing group's own screen matrix (TEMPLATE's `toBoardPoint`). */
   function pointerStation(event: ReactPointerEvent<HTMLDivElement>): Mm | null {
@@ -170,28 +154,29 @@ export function BottomTopView({ live, boardName, boxHeight }: BottomTopViewProps
 }
 
 /** Everything on the top view but the cutting line — memoised, so a drag (which moves only the line) never redraws the
- * shade, the lines or the names. */
-const TopViewDrawing = memo(function TopViewDrawing({
+ * shade, the lines or the names. Exported for the Community Board Shop's preview (Phase 21), which draws a board's
+ * bottom with no names on its rails (`marks` null) and its fins in ink (`finInk`). */
+export const TopViewDrawing = memo(function TopViewDrawing({
   frame,
   paths,
   clipId,
   board,
   marks,
   fins,
+  finInk = "var(--color-surf-accent-ink)",
 }: {
   frame: ReturnType<typeof topViewFrame>;
-  paths: {
-    board: string;
-    shade: { index: number; d: string }[];
-    contours: { index: number; d: string }[];
-    pencil: { key: string; kind: string; live: boolean; d: string }[];
-  };
+  paths: BottomTopViewPaths;
   clipId: string;
   board: ReturnType<typeof useDesign>["bottomBoard"];
-  marks: ReturnType<typeof topViewMarks>;
+  marks: ReturnType<typeof topViewMarks> | null;
   fins: ReturnType<typeof bottomFinLines>;
+  finInk?: string;
 }) {
   const { px, height } = frame;
+  // No marks (the Shop's preview): no names on either rail and no Deepest line.
+  const upperMarks = marks?.upper ?? [];
+  const lowerMarks = marks?.lower ?? null;
   const X = (s: number) => topViewX(frame, s);
   const Y = (y: number) => topViewY(frame, y);
   const edgeAt = (s: number) => board.railAt(mm(s));
@@ -209,15 +194,15 @@ const TopViewDrawing = memo(function TopViewDrawing({
   const yRail = frame.padTop - 6 * px;
   const yLow = height - frame.padBottom + 6 * px;
   const upper = placeRailLabels(
-    marks.upper.map((m) => ({ x: X(m.station) / px, text: `${m.name} · ${m.value}` })),
+    upperMarks.map((m) => ({ x: X(m.station) / px, text: `${m.name} · ${m.value}` })),
     boxWidth,
     (text) => labelWidth({ name: text, value: "" }, false),
   );
-  const lower = marks.lower
+  const lower = lowerMarks
     ? placeRailLabels(
-        marks.lower.marks.map((m) => ({ x: X(m.station) / px, text: m.name })),
+        lowerMarks.marks.map((m) => ({ x: X(m.station) / px, text: m.name })),
         boxWidth,
-        (text) => labelWidth({ name: text, value: marks.lower!.marks.find((m) => m.name === text)!.value }, false),
+        (text) => labelWidth({ name: text, value: lowerMarks!.marks.find((m) => m.name === text)!.value }, false),
       )
     : [];
 
@@ -295,12 +280,12 @@ const TopViewDrawing = memo(function TopViewDrawing({
           ),
         )}
         {/* The live cut's Deepest, dotted across the board. */}
-        {marks.lower && (
+        {lowerMarks && (
           <line
-            x1={X(marks.lower.deepest)}
-            y1={Y(-edgeAt(marks.lower.deepest))}
-            x2={X(marks.lower.deepest)}
-            y2={Y(edgeAt(marks.lower.deepest))}
+            x1={X(lowerMarks.deepest)}
+            y1={Y(-edgeAt(lowerMarks.deepest))}
+            x2={X(lowerMarks.deepest)}
+            y2={Y(edgeAt(lowerMarks.deepest))}
             stroke="var(--outline-station-line)"
             strokeWidth={px}
             strokeDasharray={dash("--outline-trough-dash")}
@@ -308,13 +293,13 @@ const TopViewDrawing = memo(function TopViewDrawing({
         )}
       </g>
       {/* The fins (D-31): FINS' own base lines, solid, no dots or dimensions. */}
-      <g data-bottom-fins stroke="var(--color-surf-accent-ink)" strokeWidth={2.5 * px} strokeLinecap="round">
+      <g data-bottom-fins stroke={finInk} strokeWidth={2.5 * px} strokeLinecap="round">
         {fins.map((fin, i) => (
           <line key={i} x1={X(fin.from[0])} y1={Y(fin.from[1])} x2={X(fin.to[0])} y2={Y(fin.to[1])} />
         ))}
       </g>
       {/* The upper rail: the wide point and the front fins, ticked from the board's edge. */}
-      {marks.upper.map((m, i) => (
+      {upperMarks.map((m, i) => (
         <g key={m.key} data-bottom-rail-mark={m.key}>
           <line
             x1={X(m.station)}
@@ -332,8 +317,8 @@ const TopViewDrawing = memo(function TopViewDrawing({
         </g>
       ))}
       {/* The lower rail: the live cut's START · DEEPEST · END, each from that cut's nearest tip, the value muted. */}
-      {marks.lower &&
-        marks.lower.marks.map((m, i) => (
+      {lowerMarks &&
+        lowerMarks.marks.map((m, i) => (
           <g key={m.key} data-bottom-rail-mark={m.key}>
             <line
               x1={X(m.station)}

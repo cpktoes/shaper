@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useState, type ReactNode, type RefObject } from "react";
 import { openShopBoard } from "@/app/actions/shop-board";
 import { BAND_PAD, CAPTION_CLASS, FOOTER_BUTTON_CLASS, PRIMARY_CLASS } from "@/components/3d/brd-preview-dialog";
 import { THREE_D_COPY } from "@/components/3d/three-d-copy";
+import { SignInDialog } from "@/components/auth/sign-in-dialog";
 import { FULL_SCREEN_CLASS, LARGE_DIALOG_CLASS } from "@/components/rocker/blank-picker-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -14,7 +15,10 @@ import type { ShopCard, ShopViewer } from "@/lib/shop/shop-board";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
 import { cn } from "@/lib/utils";
 import { RatingRow } from "./rating-row";
-import { ShopTopView } from "./shop-preview-drawings";
+import { shopBoardFacts, shopBottomLine, ShopBottomView, ShopSideView, ShopTopView } from "./shop-preview-drawings";
+
+/** `BOTTOM`, the caption's first word, standing alone until the board's bottom is known. */
+const BOTTOM_WORD = SHOP_COPY.preview.bottom("").split(" · ")[0];
 
 /** The board a copy is opened from, and the design it opens with. */
 export interface ShopCopyRequest {
@@ -86,6 +90,10 @@ function PreviewBody({ card, viewer, onOpenCopy }: { card: ShopCard; viewer: Sho
   }, [card.id]);
 
   const failed = full.status === "failed";
+  // The side and bottom drawings' facts, worked out once when the board lands.
+  const facts = useMemo(() => (full.status === "ready" ? shopBoardFacts(full.request.fields) : null), [full]);
+  // Sign in to rate (signed out): the sign-in popup, nested over the preview so closing it comes back here.
+  const [signInOpen, setSignInOpen] = useState(false);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -114,27 +122,29 @@ function PreviewBody({ card, viewer, onOpenCopy }: { card: ShopCard; viewer: Sho
 
       <div className={cn("min-h-0 flex-1 overflow-y-auto", BAND_PAD)} data-shop-preview-body>
         <div className="mx-auto flex w-full max-w-[760px] flex-col gap-3 [@media(max-height:500px)]:max-w-[560px]">
-          <RatingRow card={card} viewer={viewer} />
+          <RatingRow card={card} viewer={viewer} onSignIn={() => setSignInOpen(true)} />
           <p className="text-sm text-surf-ink">{SHOP_COPY.preview.sentence}</p>
           <div>
             <div data-shop-caption="top" className={cn(CAPTION_CLASS, "mb-1")}>
               {THREE_D_COPY.previewTopView}
             </div>
-            <ShopTopView outline={card.outline} />
+            <ShopTopView outline={card.outline} fins={facts?.placement ?? null} />
           </div>
+          {/* The side and the bottom: their boxes stand at their own shapes while the board is on its way, and collapse
+              if it cannot be loaded. */}
           {!failed && (
             <>
               <div>
                 <div data-shop-caption="side" className={cn(CAPTION_CLASS, "mb-1")}>
                   {SHOP_COPY.preview.sideView}
                 </div>
-                <div data-shop-drawing-box="side" />
+                <ShopSideView summary={card.summary} facts={facts} />
               </div>
               <div>
                 <div data-shop-caption="bottom" className={cn(CAPTION_CLASS, "mb-1")}>
-                  {SHOP_COPY.preview.bottom("")}
+                  {facts ? SHOP_COPY.preview.bottom(shopBottomLine(facts)) : BOTTOM_WORD}
                 </div>
-                <div data-shop-drawing-box="bottom" />
+                <ShopBottomView summary={card.summary} facts={facts} />
               </div>
             </>
           )}
@@ -164,6 +174,7 @@ function PreviewBody({ card, viewer, onOpenCopy }: { card: ShopCard; viewer: Sho
           </Button>
         </div>
       </div>
+      {!viewer.signedIn && <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title={SHOP_COPY.rating.signInTitle} />}
     </div>
   );
 }

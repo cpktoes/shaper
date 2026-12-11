@@ -54,9 +54,12 @@ import {
 interface SignInDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The popup's heading. Phase 21: the Community Board Shop's preview asks `Sign in to rate boards`; everywhere else
+   * keeps `Sign in to save your boards`. */
+  title?: string;
 }
 
-export function SignInDialog({ open, onOpenChange }: SignInDialogProps) {
+export function SignInDialog({ open, onOpenChange, title = "Sign in to save your boards" }: SignInDialogProps) {
   const { isSignedIn } = useUser();
 
   // Closes itself the moment Clerk reports a session — the shaper just watched the account get
@@ -69,7 +72,7 @@ export function SignInDialog({ open, onOpenChange }: SignInDialogProps) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[calc(100vh-4rem)] overflow-y-auto border-surf-line-faint bg-surf-panel text-surf-ink sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-surf-ink">Sign in to save your boards</DialogTitle>
+          <DialogTitle className="text-surf-ink">{title}</DialogTitle>
         </DialogHeader>
         <SignIn routing="hash" withSignUp />
         <SignUpConsent />
