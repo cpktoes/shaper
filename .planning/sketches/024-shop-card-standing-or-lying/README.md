@@ -4,7 +4,7 @@ name: shop-card-standing-or-lying
 question: "How should a Community Board Shop card carry its board and its four lines — lying in a card a little bigger (A), standing nose up with the name running up the card's side (B), or standing at one true scale on one floor like the Board Rack (C) — and should a rating read as five filled stars?"
 winner: null
 builds_on: 21-01
-tags: [shop, card, shelf, phone, stars, rack, themes, units]
+tags: [shop, card, shelf, preview, dialog, fit, phone, stars, rack, themes, units]
 ---
 
 # Sketch 024: The Shop card, standing or lying
@@ -48,6 +48,39 @@ the number and the count: `★★★★★ 4.8 (40)`; an unrated board shows fiv
 number stand alone — `★★★★★ 4.8`, five empty stars for an unrated board — because `5.0 (1,234)` after five stars does
 not fit 92. The bar's **One** restores today's `★ 4.8 (40)` for comparison.
 
+## Round two: the opened card's preview, fitted to the screen
+The founder, the same hour: *"can we get the opened card preview to fit on screens without scrolling?"* Press any card
+in the sketch and its preview opens, drawn as 21-01 draws it: the header (COMMUNITY BOARD SHOP, the name, who shaped it,
+what it started from, the dims line), the stars row, the one sentence, TOP VIEW with the fins, SIDE VIEW · 2× HEIGHT (the
+deck and the bottom at the stringer, the rail dashed where it parts — the Channel Bottom Thruster shows it) and BOTTOM
+with the wide point and the fins, then Close and Open as a Copy. The bar's **Preview** picks:
+
+- **Today.** 21-01's stack: 12-dot gaps, 44-dot star boxes on a phone, the 14px sentence, each drawing at the column's
+  full width (760 on a computer), the body scrolling when it must.
+- **Fitted.** The band above the drawings tightens — 32-dot star boxes on a phone too, the sentence at 12px muted, 8-dot
+  gaps — and the three drawings share what is left: if their natural heights at the column's width add up to more than
+  the room under the band, all three are drawn narrower by the same factor, centred, so the stack ends above the footer.
+  Never under 35% (a floor; below it the body scrolls as today).
+
+Measured in headless Chromium (`preview-shots.cjs`), the Shortboard 6'0" (the widest board for its length, so the tallest
+stack) and the Longboard 12'0":
+
+| Screen | Today | Fitted |
+|---|---|---|
+| iPhone 390 × 844 | fits, no scroll (the sketch's band is 115 dots; the app's wraps SIGN IN TO RATE and measures about 140) | fits at full width |
+| iPhone 390 × 664 (Safari's bar showing) | the Shortboard scrolls by a few dots in the sketch and by about a bottom drawing in 21-01's own picture | fits at full width, the band 94 dots |
+| Computer 1280 × 800 (dialog inset 32, column 760) | the Shortboard scrolls 208 dots; the Longboard fits | fits, drawings at 68% of the column (top and bottom 162 tall, side 78) |
+| Phone held sideways 844 × 390 | scrolls 412 | the floor: 35%, still scrolls 144 — a short screen has no room for three drawings and must scroll |
+
+So: on an upright phone the tightened band alone makes it fit; on a computer the fit rule does the work for wide boards;
+a phone held sideways keeps scrolling, which the app's own short-screen rule already allows.
+
+**Not the app's exact drawings.** Four boards (Shortboard 6'0", Fish, Longboard 12'0", Channel Bottom Thruster) carry
+their full design from the app's maths (`preview-data.ts` in the archive: `designSideProfile`, `sideProfileLines`,
+`designFinPlacement`); the other sixteen open with their own outline and the Shortboard's side profile stretched to their
+length, and no fins. The bottom view draws no contour lines (the Channel Bottom Thruster's caption says 2 cuts · 6
+channels but its bottom is drawn plain). None of that changes the fit question.
+
 ## What to Look For
 - Which pose reads as a board at a glance in a row of ten — the lying one (A) or the standing one (B, C)?
 - Does a name reading up the card's side (B, C) feel natural, or does a shaper want it horizontal (A)?
@@ -59,11 +92,17 @@ not fit 92. The bar's **One** restores today's `★ 4.8 (40)` for comparison.
   rule says.
 
 ## Pictures
+`pictures/preview-{today,fitted}-{shortboard,longboard}-iphone.png` (390 × 844), `…-iphone-safari.png` (390 × 664), `preview-{today,fitted}-channel-iphone.png`, `preview-{today,fitted}-shortboard-desktop.png` (1280 × 800) and `preview-{today,fitted}-longboard-sideways.png` (844 × 390).
+
 `pictures/desktop-{A,B,C}-home-1600.png` (the shelf, 1600 × 1000), `pictures/phone-{A,B,C}-home.png` (the swipe row on a
 390 iPhone), `pictures/phone-{A,B,C}-shop.png` (/shop at 390), plus `desktop-A-home-1600-one-star.png`,
 `desktop-B-home-1600-slate-metric.png` and `desktop-C-shop-1280.png` (seven a row). Taken with headless Chromium by
 `shots.cjs` in the archive, which also measured: cards per row, cards in view, and which lines truncate (only the two
 sixty-character names, on every variant).
+
+## Where it lives
+Published as a claude.ai Artifact to click through on a phone or a computer (the bar's Phone frame shows the phone layout on
+a computer): https://claude.ai/artifact/PjXNnr8F1je7S6DMW7hk6v
 
 ## Things to carry into the build
 - B and C set the vertical name with CSS `writing-mode: vertical-rl` turned 180°; the app's rack draws its vertical words
