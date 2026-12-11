@@ -182,6 +182,7 @@ Recent decisions affecting current work:
 - Phase 14 added (2026-10-02): Realistic Surfboard Flow — milestone v1.5, opened from the curve-flow todo on branch `surfboard-flow`; the founder wants it before the Oct 10 showing, curves and tips both; brief in `phases/14-realistic-surfboard-flow/14-SPEC.md`, research in the todo (now under `todos/completed/`)
 - Phase 17 added (2026-11-08): BOTTOM — bottom contours a shaper can map, measure and cut, from sketches 019–021 and the founder's rulings; brief in `phases/17-bottom-contours/17-SPEC.md`
 - Phase 18 added (2026-11-09): A GUIDE on Every Page — a GUIDE tab, last on each of TEMPLATE, ROCKER, RAILS, VOLUME and FINS, built from sketch 022 (decided as built, rounds one to three) at the founder's word, "Let's build this and go live"; brief in `phases/18-a-guide-on-every-page/18-SPEC.md`
+- Phase 21 added (2026-12-10): Community Board Shop — milestone v1.6, the founder's choice over a new milestone; public free boards, 1–5 stars, top 20 under Start a Board, View all by 50, premium boards private by default; folds in the 2026-11-15 community-board-rack to-do; next /gsd-discuss-phase 21
 
 ### Pending Todos
 
