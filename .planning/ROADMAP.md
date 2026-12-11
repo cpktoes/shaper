@@ -269,10 +269,28 @@ Cross-cutting constraints: every file is the surface's own millimetres (D-17, Ru
 **Goal:** Free shapers' boards are public, any public board can be rated 1–5 stars, the top 20 show as small cards under Start a Board on the home page, and a View all page (with Back) lists the top 50 at a time with a page turner, up to 10 small cards a row each showing the board's name, Length, Width, Volume and stars; a premium shaper's boards are private by default and can be made public. The founder's words of 2026-12-09; the earlier to-do `2026-11-15-community-board-rack.md` folds in.
 **Requirements**: R1–R8 (`21-SPEC.md`, the founder's words of 2026-12-09 and 2026-12-10, locked at planning 2026-12-11; decisions D-01–D-29 in `21-CONTEXT.md`; the approved `21-UI-SPEC.md`)
 **Depends on:** Phase 20 (the premium mark decides private-by-default)
-**Plans:** 0 plans
+**Plans:** 0/9 plans complete in 4 waves (planned 2026-12-11 on Fable; research 21-RESEARCH.md, pattern map 21-PATTERNS.md, rulings D-24–D-29; the checker passed with two accepted size warnings on 21-01 and 21-04 — the executor commits per task)
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 21 to break down)
+
+**Wave 1**
+- [ ] **21-01:** The tracer — the database learns about public boards (migration 0016: `is_public`, `hidden_at`, `started_from`, `copy_count`, the `model_ratings` table, `display_name`), the home page grows the Community Board Shop shelf of twenty cards, `/shop` lists fifty a page with Back and a page turner, a card opens the preview (TOP VIEW · SIDE VIEW · 2× HEIGHT · BOTTOM, the stars, Sign in to rate) and Open as a Copy puts the board on the TEMPLATE page — from stand-in boards dead in production, ending in the founder's first look at eight pictures
+- [ ] **21-02:** The blocked-word filter — the pruned LDNOOBW English list (CC-BY-4.0), the normaliser, word-boundary matching, 82 real shaper names pinned clean; server-only, for every plan that writes a name
+
+**Wave 2** *(blocked on Wave 1)*
+- [ ] **21-03:** The preview's three actions — pressable stars for a signed-in shaper (one rating per account, changeable, never on your own board), Report Board sending one email to support@ that never names the reporter (D-28), and Hide from the Shop for the founder alone, which also blanks the hidden name from every copy (D-26, D-27)
+- [ ] **21-04:** What saving means now — a free shaper's new board is public and the save box says so with a plain link to /privacy (D-29), a Pro shaper's is private, every board gets its Make public row (one-way without Pro, both ways with it), the rack caption reads In the Shop / Hidden from the Shop / Started from on the Last touched line (D-24), and a copy's first save counts on the original
+- [ ] **21-05:** The maker's name — a COMMUNITY group in App Default Settings with one Display name field, empty by default, checked against the blocked words, a premium shaper offered their brand name; shown as "Shaped by …" on their public boards and nowhere else
+- [ ] **21-06:** The Privacy and Terms pages tell the truth about the Shop — one rewritten paragraph each, in the founder's approved words, replacing the standing sentence that promised the opposite
+- [ ] **21-07:** Housekeeping the Shop made due — the five places that wrote a litres figure by hand now call the one formatter the Shop card uses, and the units ledger forbids a sixth; no pixel changes
+
+**Wave 3** *(blocked on Wave 2)*
+- [ ] **21-08:** The proofs that hold the Shop to its rules — the stand-in dead in a production build, `/shop` open to everyone and off the eight-screen row, no Shop component doing its own maths or units, the word list and the founder's claim never in the browser, the public reads' owners pinned, the ownership walk covering the new action
+
+**Wave 4** *(blocked on Wave 3)*
+- [ ] **21-09:** Go-live — the gate on the merged branch in the main checkout, the code review, the founder's three hand steps in order (the founder mark in both Clerk instances, the production migration read back, his typed "go"), the push, the deploy marker polled live, his live checks, the to-do closed
+
+Cross-cutting constraints: every number through `lib/geometry/units.ts` and every drawing from the geometry the design pages use (Rule 1, Rule 2); the three screen switches never conflated (width picks the layout, pointer the sizing, height the short screen); a public read never joins on the owner's account (D-11); the stand-in boards and the blocked-word list never reach a production bundle; nothing pushes without the founder's typed word.
 
 ## Progress
 
@@ -301,4 +319,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 18. A GUIDE on Every Page | 10/10 | Complete    | 2026-11-10 |
 | 19. Your Brand on the Order Form and in the Shaping Bay | 9/9 | Complete    | 2026-12-08 |
 | 20. Pro Files — One Long Sheet and 3D CAD Files | 5/5 | Complete    | 2026-12-10 |
-| 21. Community Board Shop | 0/0 | Not started | - |
+| 21. Community Board Shop | 0/9 | Planned | - |

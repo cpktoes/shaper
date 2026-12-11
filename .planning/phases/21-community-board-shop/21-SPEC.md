@@ -108,7 +108,7 @@ tiers and billing (M5); photo uploads (closed 2026-11-15); building the CAD file
   pressable; the Shop's order is the weighted score, then unrated newest first.
 - Open as a Copy leaves the original untouched, the copy's rack card reads `Started from {name}`, and the original's copy count
   grows by one.
-- `Report Board` reaches support@ (when Resend is configured) with the board id, name, reporter id and time and nothing typed; the
+- `Report Board` reaches support@ (when Resend is configured) with the board id, name, display name, a link and the time — never the reporter's identity (D-28) — and nothing typed; the
   founder's **Hide from the Shop** removes a board at once and its owner's card reads `Hidden from the Shop`.
 - No response from any public path carries a `clerk_user_id`, an email or an account name.
 - The Privacy and Terms pages carry the two amended paragraphs; `e2e/legal-pages.spec.ts` still passes.
@@ -124,7 +124,7 @@ Filled by the planning research (21-RESEARCH.md § Edge Coverage (for the SPEC),
 | Empty state | R5 | resolved | `?page=7` past the end → `redirect` to the last page (`clampPage`); `?page=0`, `?page=abc`, repeated `?page=` → 1 (`shopPageOf`). |
 | Boundary | R5 | resolved | Exactly 50 boards → one page, no turner; 51 → two; the turner shows only the pages that exist. |
 | Boundary | R3 | resolved | `stars` outside 1..5, non-integer, or a non-uuid id → zod refusal; a CHECK constraint backs it. |
-| Boundary | R4 | resolved | Rating average shown to one decimal (`4.95` → `5.0`), count as an integer; `count 0` → `☆ Not yet rated`. |
+| Boundary | R4 | resolved | Rating average shown to one decimal (`4.95` → `5.0`), count as an integer; `count 0` → `☆ Not rated`. |
 | Boundary | R7 | resolved | Display name trimmed, ≤ 32 chars, blocked-word checked; empty string clears it (NULL). |
 | Boundary | R6 | resolved | A 4′0″ and a 12′0″ board in the stand-in fixtures prove the card art and the preview at both ends of the size range. |
 | Boundary | R4 | resolved | A 60-character name truncates on the card with the full name in `title`/`aria-label`; the dev branch's longest real name is 52. |

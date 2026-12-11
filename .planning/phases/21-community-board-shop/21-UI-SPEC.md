@@ -247,7 +247,7 @@ Every string by surface:
 | Where | Copy |
 |-------|------|
 | Confirm (default `Dialog`, `sm:max-w-sm`) title | `Report this board?` |
-| Body (`text-sm`) | `Its name and number go to Shaper Assistant with your account, and we'll have a look.` (two lines at 352) |
+| Body (`text-sm`) | `Its name and number go to Shaper Assistant, and we'll have a look.` (two lines at 352; amended 2026-12-11 by D-28 — the report never names the reporter) |
 | Buttons | `Cancel` (outline) · `Send Report` (primary) |
 | Done (`role="status"`, muted, in the footer's status slot) | `Thanks — we'll have a look.`; the `Report Board` button is `disabled` for this board for the rest of the session |
 | Failed | `Couldn't send the report — try again.` (warning ink) |
