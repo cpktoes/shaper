@@ -4,10 +4,10 @@ milestone: v1.6
 milestone_name: "Premium: Your Brand and Pro Files"
 current_phase: 20
 status: completed
-stopped_at: "Quick 261210-iuj LIVE 2026-12-10 as main 4c240cce (channelled STEP volume right in Fusion; review fixes in; gates green). Next: the founder checks one of his own channel boards from the live site in Fusion, then the Community Board Shop"
+stopped_at: "Phase 21 (Community Board Shop) context gathered 2026-12-10 — 21-CONTEXT.md D-01..D-23; planning waits for Fable after 4 am Friday 2026-12-11 (the founder): next /gsd-ui-phase 21 then /gsd-plan-phase 21 on Fable"
 last_updated: "2026-12-10T19:12:11.937Z"
 last_activity: 2026-12-10
-last_activity_desc: Quick 261210-iuj live
+last_activity_desc: Phase 21 context gathered
 progress:
   total_phases: 2
   completed_phases: 2
