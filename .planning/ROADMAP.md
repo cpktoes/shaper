@@ -267,7 +267,7 @@ Cross-cutting constraints: every file is the surface's own millimetres (D-17, Ru
 ### Phase 21: Community Board Shop
 
 **Goal:** Free shapers' boards are public, any public board can be rated 1–5 stars, the top 20 show as small cards under Start a Board on the home page, and a View all page (with Back) lists the top 50 at a time with a page turner, up to 10 small cards a row each showing the board's name, Length, Width, Volume and stars; a premium shaper's boards are private by default and can be made public. The founder's words of 2026-12-09; the earlier to-do `2026-11-15-community-board-rack.md` folds in.
-**Requirements**: TBD (discuss-phase 21)
+**Requirements**: R1–R8 (`21-SPEC.md`, the founder's words of 2026-12-09 and 2026-12-10, locked at planning 2026-12-11; decisions D-01–D-23 in `21-CONTEXT.md`; the approved `21-UI-SPEC.md`)
 **Depends on:** Phase 20 (the premium mark decides private-by-default)
 **Plans:** 0 plans
 
