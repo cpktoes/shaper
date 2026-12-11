@@ -4,10 +4,10 @@ milestone: v1.6
 milestone_name: "Premium: Your Brand and Pro Files"
 current_phase: 20
 status: completed
-stopped_at: "Quick 261210-iuj merged on premium-branding 2026-12-10 (channelled STEP volume right in Fusion, the founder approved); not pushed — the push is his word. Next: the Community Board Shop"
+stopped_at: "Quick 261210-iuj LIVE 2026-12-10 as main 4c240cce (channelled STEP volume right in Fusion; review fixes in; gates green). Next: the founder checks one of his own channel boards from the live site in Fusion, then the Community Board Shop"
 last_updated: "2026-12-10T19:12:11.937Z"
 last_activity: 2026-12-10
-last_activity_desc: Quick 261210-iuj — channelled STEP volume fix approved and merged
+last_activity_desc: Quick 261210-iuj live
 progress:
   total_phases: 2
   completed_phases: 2
@@ -37,7 +37,7 @@ Before this: v1.4 — Foil the Way a Shaper Cuts It — closed 2026-09-27, archi
 Phase: 20 — Pro Files — One Long Sheet and 3D CAD Files — COMPLETE and LIVE 2026-12-10 (main 263eb37f)
 Plan: 5 of 5 complete (Phase 20); 9 of 9 (Phase 19)
 Status: Phase 20 complete — live 2026-12-10 as main 263eb37f with quick 261209-keo (the mark on every printed sheet); verified 12/12. Milestone v1.6 has both its phases done; closing it is the founder's call. Fable paused until 4 am Friday 2026-12-11.
-Last activity: 2026-12-10 — Quick 261210-iuj: channelled boards' STEP files now read their true volume in Fusion 360 (variant C); the founder approved his three readings; merged on premium-branding as e18267c7, not pushed
+Last activity: 2026-12-10 — Quick 261210-iuj LIVE as main 4c240cce: channelled boards' STEP files read their true volume in Fusion 360; code review's six fixes in with the files byte-identical; touched specs 107 passed, e2e:prod 36 passed; Vercel deployed on the founder's "Go live"
 
 ## Performance Metrics
 
