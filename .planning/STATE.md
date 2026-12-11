@@ -4,9 +4,9 @@ milestone: v1.6
 milestone_name: "Premium: Your Brand and Pro Files"
 current_phase: 21
 current_phase_name: Community Board Shop
-status: planned
+status: executing
 stopped_at: "Phase 21 planned 2026-12-11: nine plans in four waves (Fable researcher + planner, sonnet checker passed with two accepted size warnings), rulings D-24–D-29 written back; next at the founder's word, after he reads the plan list and the UI-SPEC's unseen calls: /gsd-execute-phase 21 — pictures first (21-01's gate)"
-last_updated: "2026-12-11T19:20:12.889Z"
+last_updated: "2026-12-11T20:18:49.432Z"
 last_activity: 2026-12-11
 last_activity_desc: Phase 21 planned — 9 plans in 4 waves, verification passed
 progress:
@@ -24,7 +24,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-14)
 
 **Core value:** The rail-band and fin-placement calculators produce numbers a shaper trusts enough to cut foam to — everything else supports that.
-**Current focus:** Milestone v1.6 — Premium: Your Brand and Pro Files — opened 2026-12-07 on branch `premium-branding`. Phase 21 (Community Board Shop) is PLANNED 2026-12-11, nine plans in four waves, waiting on the founder's word to execute — he reads the plan list in ROADMAP.md and the UI-SPEC's calls he has not yet seen (the board drawn above its words, 142-dot cards, a /shop page of fifty, ★/☆ stars) first; 21-01 ends in his look at pictures before anything else builds. Phase 20 is COMPLETE and LIVE 2026-12-10 as main 263eb37f. Before it, Phase 20 (one long sheet for a plotter, and the board as a STEP solid and a 3D .dxf for CAD programs — premium only) is EXECUTING since 2026-12-09: five plans in three waves, wave 1 (20-01 the tracer STEP + 20-03 the long sheet's code) running in two worktrees on opus; every plan ends in the founder's look at pictures before it merges; go-live (20-05) is his word. Before it: Phase 19 (a shaper's own logo, an optional wall logo and contact details on the order form and the shaping bay's walls) is COMPLETE and LIVE 2026-12-08 as main `927851ea`: nine plans in seven waves, a Fable code review with its warnings fixed, the verifier's five requirements, production migrated to 18 of 18 columns before the deploy, and the founder's six live checks all passed (the optional lapse check accepted open, 19-UAT.md). Next, at his word: the Board Rack wide-window quick task here on opus (filed 2026-12-08), the six code-review notes to-do, then Phase 20 (one long sheet and 3D CAD files) — `/gsd-discuss-phase 20`. Before it: v1.5 — Ready for the Shapers — closed 2026-11-14; what is left from v1.5 is filed as to-dos
+**Current focus:** Phase 21 — Community Board Shop
 
 ## Current Position
 
@@ -34,10 +34,10 @@ Archived: the roadmap as shipped in [milestones/v1.5-ROADMAP.md](milestones/v1.5
 
 Before this: v1.4 — Foil the Way a Shaper Cuts It — closed 2026-09-27, archived and tagged `v1.4`; v1.0–v1.3 sit alongside.
 
-Phase: 20 — Pro Files — One Long Sheet and 3D CAD Files — COMPLETE and LIVE 2026-12-10 (main 263eb37f)
-Plan: 5 of 5 complete (Phase 20); 9 of 9 (Phase 19)
-Status: Phase 21 (Community Board Shop) is PLANNED 2026-12-11 — nine plans in four waves (21-01 the tracer with the founder's first look at the shelf, /shop and the preview; 21-02 the blocked-word filter; wave 2 the preview's actions, the save side and Make public, the display name, the legal words, the litres tidy-up; 21-08 the rules as tests; 21-09 go-live with his three hand steps). Research on Fable settled the schema (migration 0016), the weighted score and the public reads; his four rulings and two of the orchestrator's became D-24–D-29; the checker passed with two accepted size warnings (21-01, 21-04 — the executor commits per task). Next, at his word: /gsd-execute-phase 21. Before it, the UI design contract, 21-UI-SPEC.md, was approved 2026-12-11 — the shelf on the home page, the /shop page, the preview with stars and Open as a Copy, Report Board and Hide, the Make public rows, the save box's line, the Display name field and the two legal paragraphs, every number measured. Next: /gsd-plan-phase 21 on Fable (D-23), at the founder's word. Phase 20 is live 2026-12-10 as main 263eb37f; quick 261210-iuj live as main 4c240cce.
-Last activity: 2026-12-11 — Phase 21 planned: SPEC, research, pattern map, nine plans, VALIDATION.md and the rulings D-24–D-29 committed; before it the same day, Phase 21 UI-SPEC approved and committed (c137400e); before it, 2026-12-10 — Quick 261210-iuj LIVE as main 4c240cce: channelled boards' STEP files read their true volume in Fusion 360; code review's six fixes in with the files byte-identical; touched specs 107 passed, e2e:prod 36 passed; Vercel deployed on the founder's "Go live"
+Phase: 21 (Community Board Shop) — EXECUTING
+Plan: 1 of 9
+Status: Executing Phase 21
+Last activity: 2026-12-11 — Phase 21 execution started
 
 ## Performance Metrics
 
