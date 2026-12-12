@@ -23,10 +23,12 @@ html, body { margin: 0; height: 100%; }
 body { display: flex; flex-direction: column; height: 100dvh; background: #c9c5ba; font-family: Inter, Roboto, system-ui, sans-serif; }
 
 /* ---- sketch chrome (not part of the design) ---- */
-#bar { flex: none; z-index: 10; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 8px 16px;
+/* one line that scrolls sideways, so the bar never takes a phone's whole screen (the founder, 2026-12-11) */
+#bar { flex: none; z-index: 10; display: flex; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; gap: 6px 14px; align-items: center; padding: 8px 16px;
   padding-top: max(8px, env(safe-area-inset-top)); background: #0d0f14; color: #cfd5de; font: 13px/1.2 system-ui, sans-serif; border-bottom: 1px solid #262a33; }
 #bar b { color: #fff; margin-right: 4px; }
-.grp { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.grp { display: inline-flex; flex: none; flex-wrap: nowrap; gap: 4px; align-items: center; white-space: nowrap; }
+#bar b { flex: none; white-space: nowrap; }
 .grp > span { color: #8a93a3; margin-right: 2px; }
 #bar button { font: inherit; color: #cfd5de; background: #1b1f28; border: 1px solid #333a47; border-radius: 6px; padding: 4px 9px; cursor: pointer; }
 #bar button.on { background: #3490bc; border-color: #3490bc; color: #fff; }
