@@ -91,7 +91,7 @@ export function AppSettingsMenuItem() {
       <SlidersHorizontalIcon aria-hidden className="size-4 shrink-0 text-surf-ink-muted" />
       <span className="flex-1 leading-tight">
         <span className="block text-sm text-surf-ink">App Default Settings</span>
-        {/* Phase 21 (UI E20): `name` joins and `tips` leaves, so the line stays one row in the menu's 202 dots. */}
+        {/* Phase 21 (UI E20): `name` joins and `tips` leaves, so the line stays one row in the menu's 202 dots; "defaults" replaced "makers" on the founder's word (2026-12-12). */}
         <span className="block text-[11px] text-surf-ink-muted">{SHOP_COPY.settings.menuSubtitle}</span>
       </span>
     </Menu.Item>
