@@ -323,6 +323,19 @@ it, nose up. Below 820 the preview stacks with the boards lying and no window. T
 `preview-r18-wireleft-window-shortboard-1280`, `-channel-1600`, `-longboard-1600-slate` and `-fish-900`. This closes
 the sketch for the second time; the ruling went to plan 21-01's executor.
 
+## Round nineteen: the seven standard dimensions on the preview
+The founder (2026-12-11): *"On the preview also show the full set of standard dimensions (L N WP C T thickness V)."*
+The preview's head now carries the order form's own dimensions row (`dimensionsRow` in
+`components/print-sheets/order-form-words.ts`, the seven cells the Full Sized Template prints): Length, Nose (12" in
+from the tip), Widepoint (the widest width), Offset (the widest point's signed distance from centre), Tail (12" in),
+Thickness and Volume — each as a tracked caption over its value, every value with its own unit as the order form's
+cells carry theirs (`6'0" · 11 7/16" · 18 3/4" · -1" · 14 5/16" · 2 1/4" · 27.9 L`; Metric `284.5 cm · 46.5 cm ·
+57.2 cm · +8.9 cm · 39.0 cm · 7.6 cm · 70.6 L`). It replaces the four-number summary line under the name. One row on a
+computer; on an iPhone it wraps to two (five cells, then Thickness and Volume) in both systems. The values come
+through the app's formatters, so a figure here is the figure the order form prints. The pictures:
+`preview-r19-dims-shortboard-1280`, `preview-r19-dims-longboard-1600-slate-metric`, `preview-r19-dims-channel-iphone`
+and `-metric`.
+
 ## What to Look For
 - Which pose reads as a board at a glance in a row of ten — the lying one (A) or the standing one (B, C)?
 - Does a name reading up the card's side (B, C) feel natural, or does a shaper want it horizontal (A)? (B, round three: the founder is liking B.)
