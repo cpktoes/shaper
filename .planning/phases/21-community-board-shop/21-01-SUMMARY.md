@@ -188,11 +188,15 @@ The real read path (`listPublicBoards`) ran against the development branch: no e
 | /shop (iPhone) | 320 | 2 (`p4`): a card is at least 160 wide, or half the row on the narrowest phone |
 | /shop (desktop) | 1600 | 10 (`p4`) |
 
-## Founder's look: second look pending (rounds 8–19 built)
+## Founder's look: approved 2026-12-11 (second look, rounds 8–19 built)
 
 ### First look (2026-12-11)
 
-The first eight pictures went to the founder with the checkpoint. He answered through sketch 024 (`.planning/sketches/024-shop-card-standing-or-lying/`) and sixteen rounds of rulings, relayed by the coordinator. The checkpoint stays open until he approves the new pictures below.
+The first eight pictures went to the founder with the checkpoint. He answered through sketch 024 (`.planning/sketches/024-shop-card-standing-or-lying/`) and sixteen rounds of rulings, relayed by the coordinator.
+
+### Second look (2026-12-11)
+
+Five of the new pictures went to the founder: the shelf at 1600, the preview on a computer, the preview on an iPhone, the phone's View All at two a row, and the preview in Slate. He was told the iPhone preview scrolls about 18 dots with Safari's bar showing (the seven dimensions take two lines) and that the whole unit suite and one Board Rack test still had to run on a quiet machine after the merge. His answer: **"approved"**. The checkpoint is closed; the merge and the quiet-machine gate follow in the coordinator's hands.
 
 #### The first look's gate (each EXIT read in its own call)
 
