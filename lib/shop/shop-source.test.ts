@@ -290,8 +290,9 @@ describe("the Shop's source contract (Phase 21, 21-08)", () => {
   });
 
   it("9. the Copywriting Contract's strings are the strings the Shop shows (21-UI-SPEC.md, typed once)", () => {
-    // The contract's own sentences, typed here once. `SHOP_COPY.settings.help` is NOT pinned in this file: plan 21-11 owns that
-    // string (D-36 shortens it to "Shown with your public boards."), and the orchestrator adds its pin after both plans merge.
+    // The contract's own sentences, typed here once. `SHOP_COPY.settings.help` was pinned last, by the orchestrator after 21-08 and
+    // 21-11 merged (D-36 shortened it to "Shown with your public boards." while 21-08 was being written).
+    expect(SHOP_COPY.settings.help).toBe("Shown with your public boards.");
     expect(SHOP_COPY.heading).toBe("Community Board Shop");
     expect(SHOP_COPY.kicker).toBe("Boards shared by other shapers — open one to look closer, rate it, or make it your own.");
     expect(SHOP_COPY.notRated).toBe("☆ Not rated");
