@@ -88,3 +88,16 @@ export async function reportTargetOf(id: string): Promise<ReportTarget | null> {
     .limit(1);
   return row ? { id: row.id, name: row.name, displayName: row.displayName ?? null } : null;
 }
+
+/**
+ * The founder's hide (D-26, D-27): the board leaves the Shop — `hidden_at` is set once, and a second hide changes nothing —
+ * and every copy that started from it stops naming it (`started_from_name` blanked). One `batch`, which Neon's HTTP driver
+ * sends as one request. Nothing else changes: the board's design and name stay its owner's, it is not deleted, and the
+ * copies, their link to it and its copy count stay.
+ */
+export async function hideModelById(id: string): Promise<void> {
+  await db.batch([
+    db.update(models).set({ hiddenAt: new Date() }).where(and(eq(models.id, id), isNull(models.hiddenAt))),
+    db.update(models).set({ startedFromName: null }).where(eq(models.startedFromId, id)),
+  ]);
+}

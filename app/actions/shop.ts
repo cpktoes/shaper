@@ -25,11 +25,12 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { resolveContactDeliveryForRequest } from "@/lib/contact-server";
 import { sendWithResend } from "@/lib/contact/delivery";
-import { ratingSummaryOf, reportTargetOf, shopWriteTargetOf, upsertRating } from "@/lib/db/shop-writes";
+import { hideModelById, ratingSummaryOf, reportTargetOf, shopWriteTargetOf, upsertRating } from "@/lib/db/shop-writes";
+import { isFounderClaims } from "@/lib/founder";
 import { buildReportNotice, SHOP_REPORT_LINK } from "@/lib/shop/report-notice";
 import type { ShopRefusal } from "@/lib/shop/shop-refusal";
 import { takeShopReportSlotForRequest } from "@/lib/shop-report-server";
-import { standInRateForRequest, standInReportForRequest } from "@/lib/shop-stand-in-server";
+import { standInHideForRequest, standInRateForRequest, standInReportForRequest } from "@/lib/shop-stand-in-server";
 
 const SIGNED_OUT: ShopRefusal = { ok: false, reason: "signed-out" };
 const NOT_PUBLIC: ShopRefusal = { ok: false, reason: "not-public" };
@@ -40,6 +41,8 @@ const boardInput = z.uuid();
 export type RateModelResult = { ok: true; average: number | null; count: number } | ShopRefusal;
 
 export type ReportModelResult = { ok: true; delivered: boolean } | ShopRefusal;
+
+export type HideModelResult = { ok: true } | ShopRefusal;
 
 /** The two pages the Shop stands on, read again so the new figures (and the Shop's order) show. */
 function refreshTheShop(): void {
@@ -96,4 +99,21 @@ export async function reportModel(modelId: unknown): Promise<ReportModelResult> 
   });
   const { ok } = await sendWithResend(body, delivery.apiKey, fetch, "Shop report");
   return { ok: true, delivered: ok };
+}
+
+/**
+ * Hides a board from the Shop — the founder alone (D-17, D-26), re-checked from the session's claims on every call; the
+ * browser only ever sees the server's `canHide` boolean. The board stays its owner's, private, its design and name
+ * untouched; every copy's `Started from` name is blanked (D-27). One-way by design: the founder un-hides by hand in the
+ * database, and the copies' lines do not come back.
+ */
+export async function hideModel(modelId: unknown): Promise<HideModelResult> {
+  const { userId, sessionClaims } = await auth();
+  if (!userId) return (await standInHideForRequest(modelId)) ?? SIGNED_OUT;
+  if (!isFounderClaims(sessionClaims)) return { ok: false, reason: "not-founder" };
+  const id = boardInput.safeParse(modelId);
+  if (!id.success) return NOT_PUBLIC;
+  await hideModelById(id.data);
+  refreshTheShop();
+  return { ok: true };
 }

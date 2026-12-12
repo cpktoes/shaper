@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useUser } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
-import { rateModel, reportModel } from "@/app/actions/shop";
+import { hideModel, rateModel, reportModel } from "@/app/actions/shop";
 import { openShopBoard } from "@/app/actions/shop-board";
 import { BAND_PAD, CAPTION_CLASS, FOOTER_BUTTON_CLASS, PRIMARY_CLASS } from "@/components/3d/brd-preview-dialog";
 import { SignInDialog } from "@/components/auth/sign-in-dialog";
@@ -20,6 +20,7 @@ import { PREVIEW_WIRE_LEAST, previewFitScale, previewWireFit } from "@/lib/shop/
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
 import { cn } from "@/lib/utils";
 import { RatingRow } from "./rating-row";
+import { HideDialog } from "./hide-dialog";
 import { ReportDialog } from "./report-dialog";
 import { shopBoardFacts, shopBottomLine, ShopBottomView, shopDrawingShapes, ShopRockerView } from "./shop-preview-drawings";
 import { ShopWireView, useShopWireModel } from "./shop-wire-view";
@@ -52,6 +53,8 @@ export interface ShopPreviewDialogProps {
   reportedIds: ReadonlySet<string>;
   /** A report was sent for this board. */
   onReported: (id: string) => void;
+  /** The founder hid this board: the preview closes and its card leaves the page at once. */
+  onHidden: (id: string) => void;
   /** A dialog that stands over the preview (the replace-board question), nested inside it so closing it returns here. */
   children?: ReactNode;
 }
@@ -73,6 +76,7 @@ export default function ShopPreviewDialog({
   finalFocus,
   reportedIds,
   onReported,
+  onHidden,
   children,
 }: ShopPreviewDialogProps) {
   return (
@@ -93,6 +97,7 @@ export default function ShopPreviewDialog({
             onOpenCopy={onOpenCopy}
             reported={reportedIds.has(card.id)}
             onReported={onReported}
+            onHidden={onHidden}
           />
         )}
         {children}
@@ -109,9 +114,10 @@ interface PreviewBodyProps {
   onOpenCopy: (request: ShopCopyRequest) => void;
   reported: boolean;
   onReported: (id: string) => void;
+  onHidden: (id: string) => void;
 }
 
-function PreviewBody({ card, viewer, onOpenCopy, reported, onReported }: PreviewBodyProps) {
+function PreviewBody({ card, viewer, onOpenCopy, reported, onReported, onHidden }: PreviewBodyProps) {
   const { system } = useUnits();
   const [full, setFull] = useState<FullBoard>({ status: "loading" });
 
@@ -166,6 +172,15 @@ function PreviewBody({ card, viewer, onOpenCopy, reported, onReported }: Preview
     } catch {
       setStatus({ text: SHOP_COPY.report.failed, tone: "warning" });
     }
+  };
+
+  // Hide from the Shop (UI-SPEC § H, E10): the founder's alone — `canHide` is the server's one boolean, and the server asks
+  // again on every hide. A refusal throws, which keeps the confirm open with its failed line.
+  const [hideOpen, setHideOpen] = useState(false);
+  const hide = async () => {
+    const result = await hideModel(card.id);
+    if (!result.ok) throw new Error(result.reason);
+    onHidden(card.id);
   };
 
   // The 3D wire model, built in the background once the board lands; a board whose surface can't be built leaves the 3D out.
@@ -350,6 +365,18 @@ function PreviewBody({ card, viewer, onOpenCopy, reported, onReported }: Preview
               >
                 {SHOP_COPY.preview.report}
               </Button>
+              {viewer.canHide && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  data-lock-exempt
+                  data-shop-preview-hide
+                  onClick={() => setHideOpen(true)}
+                  className={cn(FOOTER_BUTTON_CLASS, "whitespace-nowrap text-surf-warning-ink hover:text-surf-warning-ink")}
+                >
+                  {SHOP_COPY.preview.hide}
+                </Button>
+              )}
             </div>
           )}
           <DialogClose
@@ -371,6 +398,7 @@ function PreviewBody({ card, viewer, onOpenCopy, reported, onReported }: Preview
         </div>
       </div>
       {signedIn && <ReportDialog open={reportOpen} onOpenChange={setReportOpen} onSend={sendReport} />}
+      {viewer.canHide && <HideDialog open={hideOpen} onOpenChange={setHideOpen} boardName={card.name} onHide={hide} />}
       {!viewer.signedIn && <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title={SHOP_COPY.rating.signInTitle} />}
     </div>
   );

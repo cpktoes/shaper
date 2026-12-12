@@ -1,7 +1,9 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { formatRatingFigures } from "../lib/shop/rating";
 import { SHOP_COPY } from "../lib/shop/shop-copy";
+import { SHOP_STAND_IN_BROKEN_ID, SHOP_STAND_IN_FLAKY_ID, standInRowsFor } from "../lib/shop/shop-stand-in";
 import { forgetOpenBoardOnEveryLoad } from "./helpers/open-board";
-import { openShopCard, quietShopPage, shopCards, shopStandIn } from "./helpers/shop";
+import { openShopCard, quietShopPage, rateInPreview, ratingLine, shopCard, shopCards, shopStandIn } from "./helpers/shop";
 
 /**
  * The Community Board Shop's preview (Phase 21, 21-01; sketch 024, round sixteen): the header's words, the drawn stars, the
@@ -146,5 +148,228 @@ test.describe("the Community Board Shop's preview", () => {
     const preview = await openShopCard(page, "My Daily Driver");
     await expect(preview.locator("[data-shop-rating-line]")).toContainText(SHOP_COPY.rating.own);
     await expect(preview.locator("[data-shop-sign-in-to-rate]")).toHaveCount(0);
+  });
+});
+
+/**
+ * The preview's three actions (21-03): a signed-in shaper presses a star — it checks at once, one rating per board,
+ * changeable, never on their own board — reports a board in two taps, and the founder alone hides one. Every write lands in
+ * the dev-only stand-in's memory for this test's own session (`shopStandIn` starts a fresh one), never a database, and
+ * never an email. The figures after a rating are worked out here from the fixture's own, never typed.
+ */
+/** Each write is a Server Action and a fresh read of the page behind it, which a busy dev server can take seconds over. */
+const settled = expect.configure({ timeout: 60_000 });
+
+test.describe("the preview's rating, Report Board and Hide from the Shop", () => {
+  test.beforeEach(async ({ page }) => {
+    test.setTimeout(240_000);
+    await quietShopPage(page);
+    await forgetOpenBoardOnEveryLoad(page);
+  });
+
+  const FLAKY = standInRowsFor("pro").find((row) => row.id === SHOP_STAND_IN_FLAKY_ID)!.name;
+
+  /** A stand-in board's figures after one more rating of `stars`: the plain mean over the fixture's own count plus one. */
+  function figuresAfter(name: string, stars: number): string {
+    const row = standInRowsFor("pro").find((r) => r.name === name)!;
+    const count = row.ratingCount + 1;
+    const mean = ((row.ratingAverage ?? 0) * row.ratingCount + stars) / count;
+    return formatRatingFigures(mean, count)!;
+  }
+
+  async function openShelf(page: Page, count = 20): Promise<void> {
+    await page.goto("/");
+    await settled(shopCards(page)).toHaveCount(count, { timeout: 90_000 });
+  }
+
+  function previewStatus(preview: Locator): Locator {
+    return preview.locator("[data-shop-preview-status]");
+  }
+
+  function suffix(page: Page): Locator {
+    return ratingLine(page).locator("[data-shop-rating-suffix]");
+  }
+
+  test("a1. a press checks the star at once, the line reads Your rating, and the figures fold the rating in", async ({ page }) => {
+    await shopStandIn(page, "pro");
+    await openShelf(page);
+    const preview = await openShopCard(page, SHORTBOARD);
+    const stars = preview.locator('[data-shop-stars] [role="radio"]');
+    for (const star of await stars.all()) await settled(star).not.toHaveAttribute("aria-disabled", "true");
+    await settled(suffix(page)).toHaveText(SHOP_COPY.rating.rate);
+    await settled(preview.locator("[data-shop-sign-in-to-rate]")).toHaveCount(0);
+
+    await rateInPreview(page, 4);
+    await settled(preview.locator('[data-shop-stars] [role="radio"][aria-checked="true"]')).toHaveAttribute("data-shop-star", "4");
+    await settled(suffix(page)).toHaveText(SHOP_COPY.rating.yours(4));
+    await settled(ratingLine(page).locator("[data-shop-rating-figures]")).toHaveText(figuresAfter(SHORTBOARD, 4));
+    await settled(previewStatus(preview)).toBeEmpty();
+
+    // Changeable any time: the second press replaces the first, never adds a second rating.
+    await rateInPreview(page, 2);
+    await settled(suffix(page)).toHaveText(SHOP_COPY.rating.yours(2));
+    await settled(ratingLine(page).locator("[data-shop-rating-figures]")).toHaveText(figuresAfter(SHORTBOARD, 2));
+
+    // The rating sticks: closed and opened again, the preview still reads it, and so does the card.
+    await page.keyboard.press("Escape");
+    await settled(preview).toBeHidden();
+    await settled(shopCard(page, SHORTBOARD)).toContainText(figuresAfter(SHORTBOARD, 2));
+    const again = await openShopCard(page, SHORTBOARD);
+    await settled(again.locator('[data-shop-stars] [role="radio"][aria-checked="true"]')).toHaveAttribute("data-shop-star", "2");
+    await settled(suffix(page)).toHaveText(SHOP_COPY.rating.yours(2));
+  });
+
+  test("a2. the keyboard: one tab stop, the arrows step across the stars, Space gives the focused one", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "a keyboard is the computer's");
+    await shopStandIn(page, "pro");
+    await openShelf(page);
+    const preview = await openShopCard(page, "Fish");
+    const group = preview.locator("[data-shop-stars]");
+    await settled(group.locator('[tabindex="0"]')).toHaveCount(1);
+    await group.locator('[data-shop-star="1"]').focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await settled(group.locator('[data-shop-star="3"]')).toBeFocused();
+    await settled(group.locator('[aria-checked="true"]')).toHaveCount(0);
+    await page.keyboard.press("ArrowLeft");
+    await settled(group.locator('[data-shop-star="2"]')).toBeFocused();
+    await page.keyboard.press("Space");
+    await settled(group.locator('[data-shop-star="2"]')).toHaveAttribute("aria-checked", "true");
+    await settled(suffix(page)).toHaveText(SHOP_COPY.rating.yours(2));
+    await settled(group.locator('[tabindex="0"]')).toHaveCount(1);
+  });
+
+  test("a3. the reader's own board draws its stars and says Your board; they cannot be pressed", async ({ page }) => {
+    await shopStandIn(page, "pro");
+    await openShelf(page);
+    const preview = await openShopCard(page, "My Daily Driver");
+    await settled(suffix(page)).toHaveText(SHOP_COPY.rating.own);
+    for (const star of await preview.locator('[data-shop-stars] [role="radio"]').all()) {
+      await settled(star).toHaveAttribute("aria-disabled", "true");
+    }
+  });
+
+  test("a4. a save that fails puts the stars back and says so", async ({ page }) => {
+    await shopStandIn(page, "pro");
+    await openShelf(page);
+    const preview = await openShopCard(page, FLAKY);
+    await preview.locator('[data-shop-stars] [data-shop-star="4"]').click();
+    await settled(previewStatus(preview)).toHaveText(SHOP_COPY.rating.failed);
+    await settled(preview.locator('[data-shop-stars] [aria-checked="true"]')).toHaveCount(0);
+    await settled(suffix(page)).toHaveText(SHOP_COPY.rating.rate);
+  });
+
+  test("a5. Report Board asks once, then thanks the shaper and stays pressed; a report that can't go says so", async ({ page }) => {
+    await shopStandIn(page, "pro");
+    await openShelf(page);
+    let preview = await openShopCard(page, SHORTBOARD);
+    await settled(preview.locator("[data-shop-preview-hide]")).toHaveCount(0);
+    const report = preview.locator("[data-shop-preview-report]");
+    await settled(report).toHaveText(SHOP_COPY.preview.report);
+    await report.click();
+    const confirm = page.locator("[data-shop-report-dialog]");
+    await settled(confirm).toBeVisible();
+    await settled(confirm.getByRole("heading")).toHaveText(SHOP_COPY.report.title);
+    await settled(confirm).toContainText(SHOP_COPY.report.body);
+    await settled(confirm.locator("[data-shop-report-cancel]")).toHaveText(SHOP_COPY.report.cancel);
+    await confirm.locator("[data-shop-report-send]").click();
+    await settled(confirm).toBeHidden();
+    await settled(previewStatus(preview)).toHaveText(SHOP_COPY.report.done);
+    await settled(report).toBeDisabled();
+
+    // Closed and opened again on the same page, the board's Report Board stays pressed.
+    await page.keyboard.press("Escape");
+    await settled(preview).toBeHidden();
+    preview = await openShopCard(page, SHORTBOARD);
+    await settled(preview.locator("[data-shop-preview-report]")).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await settled(preview).toBeHidden();
+
+    preview = await openShopCard(page, FLAKY);
+    await preview.locator("[data-shop-preview-report]").click();
+    await page.locator("[data-shop-report-dialog] [data-shop-report-send]").click();
+    await settled(previewStatus(preview)).toHaveText(SHOP_COPY.report.failed);
+    await settled(preview.locator("[data-shop-preview-report]")).toBeEnabled();
+  });
+
+  test("a6. the sixth report inside an hour is turned away kindly", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "android", "the limit is the server's; the iPhone and the computer carry it");
+    await shopStandIn(page, "pro");
+    await openShelf(page);
+    const names = standInRowsFor("pro")
+      .filter((row) => row.id !== SHOP_STAND_IN_FLAKY_ID && row.id !== SHOP_STAND_IN_BROKEN_ID)
+      .slice(0, 6)
+      .map((row) => row.name);
+    for (const [i, name] of names.entries()) {
+      const preview = await openShopCard(page, name);
+      await preview.locator("[data-shop-preview-report]").click();
+      await page.locator("[data-shop-report-dialog] [data-shop-report-send]").click();
+      await settled(previewStatus(preview)).toHaveText(i < 5 ? SHOP_COPY.report.done : SHOP_COPY.report.tooMany);
+      await page.keyboard.press("Escape");
+      await settled(preview).toBeHidden();
+    }
+  });
+
+  test("a7. who sees what: signed out no Report and no Hide; a free shaper Report and no Hide", async ({ page }) => {
+    await openShelf(page);
+    let preview = await openShopCard(page, "Fish");
+    await settled(preview.locator("[data-shop-preview-report]")).toHaveCount(0);
+    await settled(preview.locator("[data-shop-preview-hide]")).toHaveCount(0);
+    await settled(preview.locator("[data-shop-sign-in-to-rate]")).toHaveText(SHOP_COPY.rating.signIn);
+    for (const star of await preview.locator('[data-shop-stars] [role="radio"]').all()) {
+      await settled(star).toHaveAttribute("aria-disabled", "true");
+    }
+
+    await shopStandIn(page, "free");
+    await openShelf(page);
+    preview = await openShopCard(page, "Fish");
+    await settled(preview.locator("[data-shop-preview-report]")).toBeVisible();
+    await settled(preview.locator("[data-shop-preview-hide]")).toHaveCount(0);
+  });
+
+  test("a8. the founder hides a board: one confirm, the preview closes and the card is gone; a failed hide stays open", async ({ page }) => {
+    await shopStandIn(page, "founder");
+    await openShelf(page);
+    let preview = await openShopCard(page, SHORTBOARD);
+    await settled(preview.locator("[data-shop-preview-report]")).toBeVisible();
+    const hide = preview.locator("[data-shop-preview-hide]");
+    await settled(hide).toHaveText(SHOP_COPY.preview.hide);
+    await hide.click();
+    const confirm = page.locator("[data-shop-hide-dialog]");
+    await settled(confirm.getByRole("heading")).toHaveText(SHOP_COPY.hide.title(SHORTBOARD));
+    await settled(confirm).toContainText(SHOP_COPY.hide.body);
+    await confirm.locator("[data-shop-hide-confirm]").click();
+    await settled(confirm).toBeHidden();
+    await settled(preview).toBeHidden();
+    await settled(shopCard(page, SHORTBOARD)).toHaveCount(0);
+    await settled(shopCards(page)).toHaveCount(19);
+
+    preview = await openShopCard(page, FLAKY);
+    await preview.locator("[data-shop-preview-hide]").click();
+    await page.locator("[data-shop-hide-dialog] [data-shop-hide-confirm]").click();
+    await settled(page.locator("[data-shop-hide-dialog] [data-shop-hide-error]")).toHaveText(SHOP_COPY.hide.failed);
+    await settled(page.locator("[data-shop-hide-dialog]")).toBeVisible();
+    await settled(shopCard(page, FLAKY)).toHaveCount(1);
+  });
+
+  test("a9. hiding a board blanks Started from on its copies (D-27)", async ({ page }) => {
+    await shopStandIn(page, "founder");
+    await openShelf(page);
+    let preview = await openShopCard(page, "Keel Twin");
+    await settled(preview.locator("[data-shop-preview-started-from]")).toHaveText(SHOP_COPY.preview.startedFrom("Fish"));
+    await page.keyboard.press("Escape");
+    await settled(preview).toBeHidden();
+
+    preview = await openShopCard(page, "Fish");
+    await preview.locator("[data-shop-preview-hide]").click();
+    await page.locator("[data-shop-hide-dialog] [data-shop-hide-confirm]").click();
+    await settled(preview).toBeHidden();
+    await settled(shopCard(page, "Fish")).toHaveCount(0);
+
+    // Read again from the server, the copy no longer names the hidden board.
+    await openShelf(page, 19);
+    preview = await openShopCard(page, "Keel Twin");
+    await settled(preview.locator("[data-shop-preview-name]")).toHaveText("Keel Twin");
+    await settled(preview.locator("[data-shop-preview-started-from]")).toHaveCount(0);
   });
 });

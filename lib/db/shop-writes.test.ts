@@ -164,6 +164,24 @@ describe("the Shop's writes (lib/db/shop-writes.ts)", () => {
     expect(upsert).toMatch(/set:\s*\{\s*stars\s*,\s*updatedAt:\s*new Date\(\)\s*\}/);
   });
 
+  it("the hide is one batch of two updates: hidden_at alone, then the copies' started_from_name alone (D-27)", () => {
+    const hide = bodyOf(writesSource, "hideModelById");
+    expect(hide).toMatch(/db\.batch\(\s*\[/);
+    const sets = [...hide.matchAll(/\.set\(\s*\{([^}]*)\}\s*\)/g)].map((m) => m[1].trim());
+    expect(sets).toEqual(["hiddenAt: new Date()", "startedFromName: null"]);
+    expect(hide).toMatch(/\.set\(\{ hiddenAt: new Date\(\) \}\)\.where\(and\(eq\(models\.id, id\), isNull\(models\.hiddenAt\)\)\)/);
+    expect(hide).toMatch(/\.set\(\{ startedFromName: null \}\)\.where\(eq\(models\.startedFromId, id\)\)/);
+    expect(hide.match(/db\.update\(/g)).toHaveLength(2);
+  });
+
+  it("deletes nothing, and the action writes the hide only after the founder's claim", () => {
+    expect(writesSource).not.toMatch(/\bdb\s*\.\s*delete\b|\.delete\(/);
+    const hide = bodyOf(actionSource, "hideModel");
+    expect(hide.indexOf("isFounderClaims(sessionClaims)")).toBeGreaterThan(-1);
+    expect(hide.indexOf("isFounderClaims(sessionClaims)")).toBeLessThan(hide.indexOf("hideModelById("));
+    expect(hide).toMatch(/!isFounderClaims\(sessionClaims\)\)\s*return\s*\{\s*ok:\s*false,\s*reason:\s*"not-founder"\s*\}/);
+  });
+
   it("a rating lands only on a public, unhidden board", () => {
     expect(writesSource).toMatch(/eq\(\s*models\.isPublic\s*,\s*true\s*\)/);
     expect(writesSource).toMatch(/isNull\(\s*models\.hiddenAt\s*\)/);
