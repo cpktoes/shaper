@@ -2,7 +2,7 @@
 phase: 21-community-board-shop
 plan: 10
 subsystem: community-board-shop
-status: checkpoint
+status: complete
 tags: [shop, brand, logo, premium, settings, migration, privacy, report]
 requires:
   - 21-01 (the Shop preview and its board read)
@@ -40,6 +40,7 @@ key-files:
     - lib/shop/report-model.test.ts
     - e2e/shop-logo.spec.ts
   modified:
+    - e2e/shop-preview.spec.ts
     - lib/db/schema.ts
     - drizzle/meta/_journal.json
     - scripts/check-preference-columns.ts
@@ -68,18 +69,29 @@ decisions:
 metrics:
   duration: "about 1 h 05 m from the first task commit (17:24Z) to the pictures commit (18:28Z) on 2026-12-12; the run's start time was lost in a context reset"
   completed: 2026-12-12
-  tasks_done: 5 of 6 (Task 5's founder look outstanding)
+  tasks_done: 6 of 6 (the founder approved 2026-12-12)
 actuals:
   tokens: 25400
   tasks: 6
-  commits: 8
+  commits: 10
 ---
 
 # Phase 21 Plan 10: A Pro shaper's logo on the Shop preview, with a switch to turn it off. Summary
 
 **A Pro shaper's order-form logo now sits on a white plate, 32 dots tall, beside "Shaped by …" when anyone opens the preview of one of their public boards. It is checked against the owner's plan on the server each time, and the shaper can untick "Show my logo in the Shop" in App Default Settings. Migration 0017 adds the one nullable column, the report email says when a board showed a logo, and the privacy page says where the logo appears.**
 
-STATUS: **checkpoint.** Tasks 1a–4 are committed, and so are Task 5's pictures. The founder's look and his answers to the two open questions below are outstanding. The final verdict waits for him.
+STATUS: **complete.** The founder approved the pictures and the two rulings below on 2026-12-12.
+
+## Founder's look: approved 2026-12-12
+
+After seeing all ten pictures (the first six, then the square, tall and very wide logos he asked about), the founder answered the checkpoint with one word:
+
+> "Approved"
+
+His approval covered the pictures and the orchestrator's recommendations for the two open questions, which stand as his rulings:
+
+1. **A logo with no display name stays as built.** It shows alone in the credit row, with the alt text "The maker's logo". Plan 21-11 gives every shaper a name, so this case goes away.
+2. **Option (a): accept the head that is 16 dots taller.** `e2e/shop-preview.spec.ts` v1's iPhone allowance went from 24 to 32 dots of scroll. A one-line comment beside it says why: the credit row is 32 dots with a logo and 16 with words, it measured 25 on a 390 × 664 iPhone on 2026-12-12, and this is the founder's ruling. That is commit 35691f53. A computer still has to fit the preview without scrolling.
 
 ## What changes for the shaper
 
@@ -100,7 +112,7 @@ STATUS: **checkpoint.** Tasks 1a–4 are committed, and so are Task 5's pictures
 | Report email line (after `Shaped by: …`) | `This board showed its maker's logo.` |
 | Privacy sentence (appended to **Your brand.**) | `Your logo is the one exception: while you're on a paid plan, it's shown small on the preview of each of your public boards in the Community Board Shop, unless you turn off Show my logo in the Shop in App Default Settings.` |
 
-## Open questions for the founder
+## The two questions put to the founder (answered above)
 
 1. **A logo with no display name shows alone.** On a Pro shaper's board with a logo and no display name (stand-in "Fish", the `alone` case), the credit row is the logo by itself with no "Shaped by" words. Its alt text reads "The maker's logo". The options are to keep it, or to show the logo only when there is a name beside it.
 2. **The preview's head grows when the logo arrives.** The credit row is 16 dots tall with words alone and 32 dots tall with the logo, so the head is 16 dots taller. A name-less board gets a row it did not have before, so its head is 32 dots taller. On a computer the preview still fits without scrolling (e2e l6, green). On an iPhone with Safari's bar showing (390 × 664), the preview now scrolls 25 dots. 21-01's spec allows at most 24, so **`e2e/shop-preview.spec.ts` v1 fails on the iPhone for Shortboard 6'0" and Longboard 12'0"** (see the gate below). With the address bar gone (390 × 844) it scrolls 0. Measured with the logo shown, then hidden:
@@ -181,7 +193,9 @@ Every other board is free. The viewer's own board (-11) follows the viewer's own
 | 3 | 45c51048 | A Pro shaper can untick "Show my logo in the Shop" in App Default Settings |
 | 4 | cda8945a | Report Board's email says when the board showed its maker's logo, and the privacy page says where the logo appears |
 | 5 | c1111d89 | Six pictures for the founder's look, with the scratch tests that took them kept in an archive beside them |
-| 5 (again) | see the next commit | Four more pictures, square, tall and very wide logos, with zoomed head crops (the founder's question) |
+| 5 (again) | 0d0adb5a | Four more pictures, square, tall and very wide logos, with zoomed head crops (the founder's question) |
+| SUMMARY | 03c81454 | The summary at the checkpoint |
+| Ruling 2 | 35691f53 | An iPhone's Shop preview may scroll 32 dots, now that a maker's logo can sit in its head (v1's allowance, the founder's answer to question 2) |
 
 ## Gate (scoped, run in the order the orchestrator set)
 
@@ -191,7 +205,9 @@ Every other board is free. The viewer's own board (-11) follows the viewer's own
 | `npx tsc --noEmit` | EXIT 0 |
 | `npm run lint` | EXIT 0. There is one warning, `'_calls' is defined but never used` in `lib/db/import-designs-action.test.ts`; that file was already there and this plan does not touch it. |
 | vitest on this plan's unit files (17 files: shop-logo, account-data, shop-logo-queries, shop-logo-server, shop-board, shop-stand-in, brand-in-shop-action, ownership, report-notice, report-model, shop-writes, shop-paragraphs, display-name, shop-queries, components/brand) | EXIT 0: 208 passed |
-| `PW_PORT=3110 npx playwright test e2e/shop-logo.spec.ts e2e/shop-preview.spec.ts e2e/shop-display-name.spec.ts e2e/legal-pages.spec.ts e2e/app-settings.spec.ts e2e/brand-settings.spec.ts e2e/fit-defaults.spec.ts` (iPhone, Android, desktop) | **EXIT 1: 224 passed, 20 skipped, 2 failed.** The two failures are `[iphone] shop-preview.spec.ts v1` for Shortboard 6'0" and Longboard 12'0": `expected <= 24, received 25` on the preview's scroll. This is a real layout effect of the logo row (open question 2), so it was not rerun as a timing failure and the test was not changed. |
+| `PW_PORT=3110 npx playwright test e2e/shop-logo.spec.ts e2e/shop-preview.spec.ts e2e/shop-display-name.spec.ts e2e/legal-pages.spec.ts e2e/app-settings.spec.ts e2e/brand-settings.spec.ts e2e/fit-defaults.spec.ts` (iPhone, Android, desktop) | **EXIT 1: 224 passed, 20 skipped, 2 failed.** The two failures are `[iphone] shop-preview.spec.ts v1` for Shortboard 6'0" and Longboard 12'0": `expected <= 24, received 25` on the preview's scroll. This is a real layout effect of the logo row (open question 2), so it was not rerun as a timing failure and the test was not changed at the time. The founder's ruling 2 then widened v1's phone allowance; see the row below. |
+| After the ruling: `PW_PORT=3110 npx playwright test e2e/shop-preview.spec.ts e2e/shop-logo.spec.ts` (iPhone, Android, desktop) | **EXIT 1: 76 passed, 13 skipped, 1 failed.** v1 passed on the iPhone for both Shortboard 6'0" and Longboard 12'0". The one failure was `[iphone] shop-logo.spec.ts l5`, `Navigation to /shop is interrupted by another navigation to /`: a load failure, the same one Task 3 saw. |
+| l5 rerun alone once (iPhone) | **EXIT 0: 1 passed (6.3 s)** |
 
 Earlier task runs:
 - Task 3's run of shop-logo plus shop-display-name on three profiles had one failure, `[iphone] l5`. Its navigation was interrupted while the dev server reloaded, so it was a load failure; rerun alone, it passed in 5.3 s.
