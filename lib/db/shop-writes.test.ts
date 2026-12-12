@@ -119,6 +119,20 @@ describe("the Shop's actions (app/actions/shop.ts)", () => {
     expect(rate.indexOf("safeParse")).toBeLessThan(rate.indexOf("shopWriteTargetOf"));
   });
 
+  it("a report is limited per account before anything is read, writes nothing, and never names the reporter", () => {
+    expect(actions.map((fn) => fn.name)).toContain("reportModel");
+    const report = bodyOf(actionSource, "reportModel");
+    expect(report.indexOf("takeShopReportSlotForRequest(userId)")).toBeGreaterThan(-1);
+    expect(report.indexOf("takeShopReportSlotForRequest(userId)")).toBeLessThan(report.indexOf("reportTargetOf"));
+    expect(report).toMatch(/kind === "none"\)\s*return\s*\{\s*ok:\s*true,\s*delivered:\s*false\s*\}/);
+    expect(report).toMatch(/sendWithResend\(/);
+    expect(report).not.toMatch(/upsertRating|hideModelById/);
+    // The email builder is handed the board's facts and the time — no user id, no email, no reply-to.
+    const call = report.slice(report.indexOf("buildReportNotice("), report.indexOf("sendWithResend("));
+    expect(call).not.toMatch(/userId|sessionClaims|email|reply/i);
+    expect(rawActionSource).not.toMatch(/RESEND_API_KEY/);
+  });
+
   it("refuses the reader's own board, and reads the Shop again after a rating", () => {
     const rate = bodyOf(actionSource, "rateModel");
     expect(rate).toMatch(/target\.own\)\s*return\s*\{\s*ok:\s*false,\s*reason:\s*"own-board"\s*\}/);

@@ -23,16 +23,23 @@
 import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { ratingSummaryOf, shopWriteTargetOf, upsertRating } from "@/lib/db/shop-writes";
+import { resolveContactDeliveryForRequest } from "@/lib/contact-server";
+import { sendWithResend } from "@/lib/contact/delivery";
+import { ratingSummaryOf, reportTargetOf, shopWriteTargetOf, upsertRating } from "@/lib/db/shop-writes";
+import { buildReportNotice, SHOP_REPORT_LINK } from "@/lib/shop/report-notice";
 import type { ShopRefusal } from "@/lib/shop/shop-refusal";
-import { standInRateForRequest } from "@/lib/shop-stand-in-server";
+import { takeShopReportSlotForRequest } from "@/lib/shop-report-server";
+import { standInRateForRequest, standInReportForRequest } from "@/lib/shop-stand-in-server";
 
 const SIGNED_OUT: ShopRefusal = { ok: false, reason: "signed-out" };
 const NOT_PUBLIC: ShopRefusal = { ok: false, reason: "not-public" };
 
 const rateInput = z.object({ id: z.uuid(), stars: z.number().int().min(1).max(5) });
+const boardInput = z.uuid();
 
 export type RateModelResult = { ok: true; average: number | null; count: number } | ShopRefusal;
+
+export type ReportModelResult = { ok: true; delivered: boolean } | ShopRefusal;
 
 /** The two pages the Shop stands on, read again so the new figures (and the Shop's order) show. */
 function refreshTheShop(): void {
@@ -61,4 +68,32 @@ export async function rateModel(modelId: unknown, stars: unknown): Promise<RateM
   const { average, count } = await ratingSummaryOf(target.id);
   refreshTheShop();
   return { ok: true, average, count };
+}
+
+/**
+ * Reports a board to support@ (D-17, D-28): one plain-text email naming the board — its name, its id, its shaper's
+ * display name, the Shop's link and the time — and never the shaper who reported it. Signed in only; five an hour per
+ * account (T-21-09). Nothing is written to the database. With no way to send on this server (no Resend key) the answer is
+ * `delivered: false`, never a throw; a failed send is logged by `sendWithResend` as its status and error name only.
+ */
+export async function reportModel(modelId: unknown): Promise<ReportModelResult> {
+  const { userId } = await auth();
+  if (!userId) return (await standInReportForRequest(modelId)) ?? SIGNED_OUT;
+  const id = boardInput.safeParse(modelId);
+  if (!id.success) return NOT_PUBLIC;
+  if (!takeShopReportSlotForRequest(userId)) return { ok: false, reason: "too-many-reports" };
+  const board = await reportTargetOf(id.data);
+  if (board === null) return NOT_PUBLIC;
+  const delivery = await resolveContactDeliveryForRequest();
+  if (delivery.kind === "none") return { ok: true, delivered: false };
+  if (delivery.kind === "stand-in") return { ok: true, delivered: delivery.outcome === "sent" };
+  const body = buildReportNotice({
+    boardId: board.id,
+    boardName: board.name,
+    displayName: board.displayName,
+    link: SHOP_REPORT_LINK,
+    now: new Date(),
+  });
+  const { ok } = await sendWithResend(body, delivery.apiKey, fetch, "Shop report");
+  return { ok: true, delivered: ok };
 }

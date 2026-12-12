@@ -63,6 +63,8 @@ export function ShopBoards({ cards, viewer, layout }: ShopBoardsProps) {
   // The open board as the page last read it: after a rating (or a sign-in) the page is read again, and the preview follows
   // the fresh card — its figures and the reader's own stars — while it stays open.
   const openCard = open === null ? null : (cards.find((card) => card.id === open.id) ?? open);
+  // The boards reported while this page is open: each one's Report Board stays pressed until the page is left (UI-SPEC § G).
+  const [reportedIds, setReportedIds] = useState<ReadonlySet<string>>(() => new Set());
 
   const goToEditor = () => router.push("/design/outline");
 
@@ -114,6 +116,8 @@ export function ShopBoards({ cards, viewer, layout }: ShopBoardsProps) {
               }
             }}
             onOpenCopy={handleOpenCopy}
+            reportedIds={reportedIds}
+            onReported={(id) => setReportedIds((ids) => new Set(ids).add(id))}
           >
             <ReplaceBoardDialog
               mode="open-copy"

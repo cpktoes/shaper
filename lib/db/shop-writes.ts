@@ -19,7 +19,7 @@
 
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "./client";
-import { modelRatings, models } from "./schema";
+import { modelRatings, models, userPreferences } from "./schema";
 
 /** The board a write would land on: its id, and whether the reader owns it. */
 export type ShopWriteTarget = { id: string; own: boolean };
@@ -70,4 +70,21 @@ export async function ratingSummaryOf(modelId: string): Promise<RatingSummary> {
     .where(eq(modelRatings.modelId, modelId));
   const count = Number(row?.count ?? 0) || 0;
   return { average: count > 0 && row?.average !== null && row?.average !== undefined ? Number(row.average) : null, count };
+}
+
+/** What a report names: the board's id and name and its shaper's display name — never the owner's id. */
+export type ReportTarget = { id: string; name: string; displayName: string | null };
+
+/**
+ * The board a report names, or null when it is not in the Shop. The shaper's display name comes through the settings
+ * join, as the Shop's own reads take it (`shop-queries.ts`); the owner's id is only the join's key.
+ */
+export async function reportTargetOf(id: string): Promise<ReportTarget | null> {
+  const [row] = await db
+    .select({ id: models.id, name: models.name, displayName: userPreferences.displayName })
+    .from(models)
+    .leftJoin(userPreferences, eq(userPreferences.clerkUserId, models.clerkUserId))
+    .where(and(eq(models.id, id), inTheShop()))
+    .limit(1);
+  return row ? { id: row.id, name: row.name, displayName: row.displayName ?? null } : null;
 }
