@@ -2,7 +2,7 @@
 sketch: 024
 name: shop-card-standing-or-lying
 question: "How should a Community Board Shop card carry its board and its four lines — lying in a card a little bigger (A), standing nose up with the name running up the card's side (B), or standing at one true scale on one floor like the Board Rack (C) — and should a rating read as five filled stars?"
-winner: "F — the Start a Board card's stack without its inner inset line, the board standing at 250 with its fins, name · dims · litres · five stars beneath; two a row on the phone's /shop; the preview as the spinnable 3D wire over the bottom drawing (with the fins) and the rocker (no fins) and Rate This Board as a pill button in the accent, the Open as a Copy button's colour, on every theme, solid white stars with a black edge that turn black when pressed, a soft green instead of white on Phosphor"
+winner: "F — the Start a Board card's stack without its inner inset line, the board standing at 250 with its fins, name · dims · litres · five stars beneath; two a row on the phone's /shop; the preview on a computer as the spinnable 3D wire in a faint-line window on the left with the bottom drawing (fins) and the rocker (no fins) standing on the right, stacked and lying below 820 and Rate This Board as a pill button in the accent, the Open as a Copy button's colour, on every theme, solid white stars with a black edge that turn black when pressed, a soft green instead of white on Phosphor"
 builds_on: 21-01
 tags: [shop, card, shelf, preview, dialog, fit, phone, stars, rack, themes, units]
 ---
@@ -312,6 +312,16 @@ right), so nothing is drawn twice. Measured (`r17-shots.cjs`): at 1280×800 the 
 iPhone stacks. Open between the two. The pictures: `preview-r17-drawleft-shortboard-1280`,
 `preview-r17-wireleft-shortboard-1280`, `preview-r17-drawleft-channel-1600`, `preview-r17-wireleft-longboard-1600-slate`,
 `preview-r17-drawleft-fish-900` and `preview-r17-stacked-channel-iphone`.
+
+## Round eighteen: decided — 3D on the left, in a faint-line window
+The founder (2026-12-11): *"3D on left and a faint line window around the 3D viewer."* **3D left · drawings right** is
+starred on the Computer layout switch and is the sketch's default. The 3D sits in a window drawn with the faint line
+(the app's `--surf-line-faint`; the sketch mixes its line at 45% because its own `--faint` is the line colour on the
+light themes), 10-dot corners, 8 to 10 dots of padding, its caption inside at the top; the window stands the row's full
+height and the 3D is sized within it so the row never scrolls. The bottom drawing and the rocker stand to the right of
+it, nose up. Below 820 the preview stacks with the boards lying and no window. The pictures:
+`preview-r18-wireleft-window-shortboard-1280`, `-channel-1600`, `-longboard-1600-slate` and `-fish-900`. This closes
+the sketch for the second time; the ruling went to plan 21-01's executor.
 
 ## What to Look For
 - Which pose reads as a board at a glance in a row of ten — the lying one (A) or the standing one (B, C)?
