@@ -206,7 +206,8 @@ h2 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 700; text-transf
 /* round eleven (the founder): "Dark themes look great. Light themes should use the dark accent color with unfilled white stars. Filled black."
    round twelve (the founder): "On the yellow button match the open copy button color. For all themes." — the pill is the Open as a Copy button's own colour (the accent) on every theme, its words and empty stars the button's ink; a pressed star fills black */
 .dlg.rateYellow .rateBtn { background: var(--accent); color: var(--ink); box-shadow: none; }
-.dlg.rateYellow .bigstars span { color: var(--ink); }
+/* round thirteen (the founder): "Empty white stars. Not outlines." — every star is the solid glyph: white until pressed, black once pressed */
+.dlg.rateYellow .bigstars span { color: #ffffff; }
 .dlg.rateYellow .bigstars span.filled { color: #000000; }
 .dlg .bigstars span { cursor: pointer; }
 #app.narrow .dlg.rateYellow .rateLabel { font-size: 12px; } #app.narrow .dlg.rateYellow .bigstars span { width: 28px; height: 28px; font-size: 22px; }
@@ -469,7 +470,7 @@ function renderPreview() {
   document.getElementById("pvFrom").textContent = b.startedFromName ? "Started from " + b.startedFromName : ""; document.getElementById("pvFrom").style.display = b.startedFromName ? "" : "none";
   document.getElementById("pvDims").textContent = b.summaryLine[state.units];
   document.getElementById("pvRating").innerHTML = starsHtml(b.ratingAverage, b.ratingCount);
-  document.querySelectorAll("#pvBand .bigstars span").forEach((el, i) => { const on = i < (state.myRating || 0); el.textContent = on ? "★" : "☆"; el.classList.toggle("filled", on); });
+  document.querySelectorAll("#pvBand .bigstars span").forEach((el, i) => { const on = i < (state.myRating || 0); el.textContent = state.rate === "yellow" ? "★" : (on ? "★" : "☆"); el.classList.toggle("filled", on); });
   document.getElementById("pvBotCap").textContent = "Bottom · " + (b.name === "Channel Bottom Thruster" ? "2 cuts · 6 channels" : "All flat");
   const top = lyingSvg(b, true, false), side = sideSvg(b, mode !== "today"), bot = lyingSvg(b, true, true);
   const draws = [["pvTop", top], ["pvSide", side], ["pvBot", bot]];
