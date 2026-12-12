@@ -34,8 +34,9 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
   const params = await searchParams;
   const page = shopPageOf(params.page);
   const read = await readShopPage(page);
-  // Past the last page: to the last one. Outside any try/catch, because `redirect` works by throwing.
-  if (read.ok && page > read.pages) redirect(`/shop?page=${read.pages}`);
+  // Past the last page: to the last one (the read has already landed there). Outside any try/catch, because `redirect`
+  // works by throwing.
+  if (read.ok && page > read.page) redirect(`/shop?page=${read.page}`);
 
   return (
     <main data-shop-page className="min-h-0 flex-1 overflow-y-auto bg-surf-ground">

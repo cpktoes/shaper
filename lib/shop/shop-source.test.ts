@@ -373,6 +373,21 @@ describe("the Shop's source contract (Phase 21, 21-08)", () => {
     expect(SHOP_COPY.preview.wire).toBe("3D · drag to spin · outline, rocker, rails, bottom and fins at once");
   });
 
+  it("9b. /shop counts the boards and clamps the page BEFORE it runs the page query, so no query runs at a far-off offset (review WR-05)", () => {
+    const server = stripComments(read("lib/shop-server.ts"));
+    const start = server.indexOf("export async function readShopPage(");
+    const body = server.slice(start, server.indexOf("export async function readShopBoard("));
+    const count = body.indexOf("countPublicBoards()");
+    const clamp = body.indexOf("clampPage(page, total)");
+    const list = body.indexOf("listPublicBoards(");
+    expect(count).toBeGreaterThan(-1);
+    expect(clamp).toBeGreaterThan(count);
+    expect(list).toBeGreaterThan(clamp);
+    // The offset comes from the clamped page, never from the raw one.
+    expect(body).not.toMatch(/\(\s*page\s*-\s*1\s*\)\s*\*/);
+    expect(body).not.toMatch(/Promise\.all/);
+  });
+
   it("10. no package is added or removed: both dependency maps equal origin/main's of 2026-12-12", () => {
     const pkg = JSON.parse(read("package.json")) as { dependencies: Record<string, string>; devDependencies: Record<string, string> };
     const listOf = (map: Record<string, string>) => Object.entries(map).map(([name, range]) => `${name}@${range}`).sort();
