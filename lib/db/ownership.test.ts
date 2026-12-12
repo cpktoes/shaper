@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -26,6 +26,8 @@ const BRAND_ACTIONS_PATH = join(REPO_ROOT, "app/actions/brand.ts");
 const USER_BLANKS_ACTIONS_PATH = join(REPO_ROOT, "app/actions/user-blanks.ts");
 // Phase 21 (21-10, D-31): a Pro shaper's Show my logo in the Shop switch, saved on their account.
 const BRAND_IN_SHOP_ACTIONS_PATH = join(REPO_ROOT, "app/actions/brand-in-shop.ts");
+// Phase 21 (21-05, D-04): the shaper's display name, saved on their account (21-08 walks it).
+const DISPLAY_NAME_ACTIONS_PATH = join(REPO_ROOT, "app/actions/display-name.ts");
 const BLANKS_READ_PATH = join(REPO_ROOT, "lib/db/blanks.ts");
 const SCHEMA_PATH = join(REPO_ROOT, "lib/db/schema.ts");
 
@@ -85,8 +87,9 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
   // Quick 261016-mkb (2026-10-16, D-09): a shaper's saved blanks — read, save, update, remove.
   const userBlanksActionsSource = stripComments(readFileSync(USER_BLANKS_ACTIONS_PATH, "utf8"));
   const brandInShopActionsSource = stripComments(readFileSync(BRAND_IN_SHOP_ACTIONS_PATH, "utf8"));
+  const displayNameActionsSource = stripComments(readFileSync(DISPLAY_NAME_ACTIONS_PATH, "utf8"));
 
-  it("every exported async function in app/design/actions.ts, app/actions/units.ts, app/actions/print-instructions.ts, app/actions/fit-defaults.ts, app/actions/blank-makers.ts, app/actions/rack-order.ts, app/actions/starred-blanks.ts, app/actions/brand.ts and app/actions/brand-in-shop.ts awaits auth() before any database call", () => {
+  it("every exported async function in app/design/actions.ts, app/actions/units.ts, app/actions/print-instructions.ts, app/actions/fit-defaults.ts, app/actions/blank-makers.ts, app/actions/rack-order.ts, app/actions/starred-blanks.ts, app/actions/brand.ts, app/actions/brand-in-shop.ts and app/actions/display-name.ts awaits auth() before any database call", () => {
     const fns = [
       ...exportedAsyncFunctions(actionsSource),
       ...exportedAsyncFunctions(unitsActionsSource),
@@ -99,6 +102,7 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
       ...exportedAsyncFunctions(accountActionsSource),
       ...exportedAsyncFunctions(userBlanksActionsSource),
       ...exportedAsyncFunctions(brandInShopActionsSource),
+      ...exportedAsyncFunctions(displayNameActionsSource),
     ];
     expect(fns.length).toBeGreaterThan(0);
     for (const fn of fns) {
@@ -128,6 +132,7 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
       ...exportedFunctionSignatures(accountActionsSource),
       ...exportedFunctionSignatures(userBlanksActionsSource),
       ...exportedFunctionSignatures(brandInShopActionsSource),
+      ...exportedFunctionSignatures(displayNameActionsSource),
     ];
     expect(signatures.length).toBeGreaterThan(0);
     const offenders = signatures.filter((fn) => /userId|ownerId|clerkUserId/.test(fn.params));
@@ -207,6 +212,13 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
     expect(fns).toEqual(["saveBrandInShopPreference"]);
   });
 
+  it("app/actions/display-name.ts exports exactly the expected action and no others", () => {
+    // Mirrors the assertion above for app/actions/brand-in-shop.ts (Phase 21, 21-05, D-04, D-22; walked since 21-08): the
+    // one write of the name public boards are credited with. Its upsert names clerkUserId from the session.
+    const fns = exportedAsyncFunctions(displayNameActionsSource).map((fn) => fn.name).sort();
+    expect(fns).toEqual(["saveDisplayName"]);
+  });
+
   it("app/actions/user-blanks.ts constrains every update and delete on BOTH the row id and the owner", () => {
     for (const verb of ["update", "delete"]) {
       const start = userBlanksActionsSource.search(new RegExp(`\\bdb\\.${verb}\\s*\\(`));
@@ -216,6 +228,11 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
     }
   });
 
+  // The walked list. Five Shop files are NOT in it, on purpose, and each is named with its own proof in "files kept out of
+  // the owner walk on purpose" below: a public read by a board's id (`lib/db/shop-queries.ts`, `lib/db/shop-logo-queries.ts`),
+  // a rating or a founder's hide landing on someone ELSE's board (`app/actions/shop.ts`, `lib/db/shop-writes.ts`), and the one
+  // cross-owner counter (`lib/db/copy-count.ts`). None of them can be scoped to the caller's own rows without breaking what
+  // it is for (21-RESEARCH.md Pattern 2).
   it("every Drizzle statement touching an owned table (app/actions/brand.ts's included) constrains on the owning-user column", () => {
     for (const [label, source] of [
       ["app/design/actions.ts", actionsSource],
@@ -230,6 +247,7 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
       ["app/actions/account.ts", accountActionsSource],
       ["app/actions/user-blanks.ts", userBlanksActionsSource],
       ["app/actions/brand-in-shop.ts", brandInShopActionsSource],
+      ["app/actions/display-name.ts", displayNameActionsSource],
     ] as const) {
       // Split on each db.<verb>( call so every statement is inspected against the text between
       // it and the NEXT db call (or end of source) — the statement's own where/values clause.
@@ -539,5 +557,48 @@ describe("the Community Board Shop's visibility (Phase 21, 21-04)", () => {
     expect(copyCountSource).toMatch(/\.where\(\s*eq\(\s*models\.id\s*,\s*originalId\s*\)\s*\)/);
     expect(copyCountSource).not.toMatch(/clerkUserId|userId/);
     expect(body(actionsSource, "saveModel")).toMatch(/db\.batch\(\[\s*insert\s*,\s*copyCountIncrement\(startedFromId\)\s*\]\)/);
+  });
+});
+
+/**
+ * The files kept OUT of the owner walk on purpose (Phase 21, 21-08; 21-RESEARCH.md Pattern 2). The walk above proves every
+ * statement is scoped to the caller's own rows; these five files cannot be, because what they do is cross a board's owner:
+ * a public read finds a board by its id for anyone, a rating or a report lands on a board somebody else made, the founder's
+ * hide updates a board he does not own, and a copy raises its original's count. Each is named here with the proof that
+ * stands in for the walk, so a new file in this family is a decision somebody had to make, not a gap nobody saw.
+ */
+describe("files kept out of the owner walk on purpose (Phase 21, 21-08)", () => {
+  const exists = (path: string) => existsSync(join(REPO_ROOT, path));
+  const readSource = (path: string) => readFileSync(join(REPO_ROOT, path), "utf8");
+
+  it("app/actions/shop.ts: lib/db/shop-writes.test.ts covers it, naming the action file", () => {
+    expect(exists("app/actions/shop.ts")).toBe(true);
+    expect(exists("lib/db/shop-writes.test.ts")).toBe(true);
+    expect(readSource("lib/db/shop-writes.test.ts")).toContain("app/actions/shop.ts");
+  });
+
+  it("lib/db/shop-writes.ts: lib/db/shop-writes.test.ts covers it, naming the write file", () => {
+    expect(exists("lib/db/shop-writes.ts")).toBe(true);
+    expect(readSource("lib/db/shop-writes.test.ts")).toContain("lib/db/shop-writes.ts");
+  });
+
+  it("lib/db/shop-queries.ts: lib/db/shop-queries.test.ts is its sibling, pinning the public predicate", () => {
+    expect(exists("lib/db/shop-queries.ts")).toBe(true);
+    expect(exists("lib/db/shop-queries.test.ts")).toBe(true);
+    expect(readSource("lib/db/shop-queries.test.ts")).toContain("shop-queries");
+  });
+
+  it("lib/db/shop-logo-queries.ts: the one Shop read that selects an owner's id (on the server, for the premium check, never returned); lib/db/shop-logo-queries.test.ts is its proof", () => {
+    expect(exists("lib/db/shop-logo-queries.ts")).toBe(true);
+    expect(exists("lib/db/shop-logo-queries.test.ts")).toBe(true);
+    expect(readSource("lib/db/shop-logo-queries.test.ts")).toContain("shop-logo-queries");
+  });
+
+  it("lib/db/copy-count.ts: one statement, one update of models, no owner named, no insert, no delete, no select (R6)", () => {
+    expect(exists("lib/db/copy-count.ts")).toBe(true);
+    const source = stripComments(readSource("lib/db/copy-count.ts"));
+    expect(source).not.toMatch(/clerkUserId/);
+    expect(source.match(/\bdb\.update\(models\)/g) ?? []).toHaveLength(1);
+    expect(source).not.toMatch(/\bdb\.(insert|delete|select)\s*\(/);
   });
 });

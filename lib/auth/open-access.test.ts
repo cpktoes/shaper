@@ -115,6 +115,29 @@ describe("open access (D-01)", () => {
     expect(proxySource).not.toContain("createRouteMatcher");
   });
 
+  it("the Shop page is a public route (Phase 21)", () => {
+    const shopPagePath = join(APP_DIR, "shop", "page.tsx");
+    expect(existsSync(shopPagePath)).toBe(true);
+
+    const stripped = stripComments(readFileSync(shopPagePath, "utf8"));
+    expect(stripped).not.toMatch(/\.protect\s*\(/);
+    expect(stripped).not.toMatch(/RedirectToSignIn/);
+    expect(stripped).not.toMatch(/\bnotFound\s*\(/);
+    expect(stripped).not.toMatch(/\bauth\s*\(/);
+    expect(stripped).not.toMatch(/\bcurrentUser\s*\(/);
+
+    // The one redirect a public page may carry is the page-clamp: a page number past the end goes to the last page,
+    // so a visitor never meets an error for a page number. It is a template string beginning `/shop?page=`.
+    const redirects = [...stripped.matchAll(/\bredirect\s*\(([^)]*)\)/g)];
+    expect(redirects.length).toBeLessThanOrEqual(1);
+    for (const match of redirects) {
+      expect(match[1]!.trim().startsWith("`/shop?page=")).toBe(true);
+    }
+
+    const proxySource = stripComments(readFileSync(PROXY_PATH, "utf8"));
+    expect(proxySource).not.toContain("createRouteMatcher");
+  });
+
   it("the Clerk webhook is a public route guarded only by Clerk's signature (quick 260930-ckm)", () => {
     const webhookRoutePath = join(APP_DIR, "api", "webhooks", "clerk", "route.ts");
     expect(existsSync(webhookRoutePath)).toBe(true);
