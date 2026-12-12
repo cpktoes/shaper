@@ -100,7 +100,9 @@ describe("the Shop preview's logo reads (lib/db/shop-logo-queries.ts)", () => {
     expect(columns).toMatch(/:\s*userPreferences\.brandLogo\s*,/);
     expect(columns).toMatch(/:\s*userPreferences\.brandLogoWidth\b/);
     expect(columns).toMatch(/:\s*userPreferences\.brandLogoHeight\b/);
-    // Every mention of the logo column: the three in the second select, and the one `is not null` test in the first.
+    // Every mention of the logo column ITSELF — two: the `is not null` test in the first select and the `src:` column in the
+    // second. `brandLogoWidth` and `brandLogoHeight` are not counted (`\b` fails before the `W` and the `H`). Raising this
+    // number means the column is read somewhere else too, which Phase 19 D-05 forbids: do not "fix" it to match a change.
     expect(source.match(/userPreferences\.brandLogo\b/g) ?? []).toHaveLength(2);
   });
 
