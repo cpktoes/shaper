@@ -188,6 +188,20 @@ Still open between the two standing cards: **B** (the name on two lines up the s
 pictures: `desktop-D-home-1600-250-litres`, `-metric`, `desktop-B-home-1600-250-litres`, `phone-D-home-250-litres`,
 `phone-D-shop-250-two-a-row-litres` and `phone-B-shop-250-two-a-row-litres`.
 
+## Round seven: E, the board centred with the least border, everything beneath it
+The founder (2026-12-11): *"Let's try B but now horizontal name, 1 line. Board centered with minimal border around it
+allowing the board to be as large as possible but card to be as small as possible. 5 stars. 250 size. Two to a row in
+the shop."* **E** is that card, and the sketch's default: the board stands centred in a 250-dot box with a 6-dot
+border (the card's padding, down from 8) and nothing beside it, its fins on it; beneath, the name across on one line,
+then length by width with the litres, then the five stars with the number and count. The card is 142 wide — the
+dimension line sets the floor (`243.8 × 54.0 cm · 52.2 L` is 123 dots at 10.5px) and 142 keeps ten a row at 1600 —
+and 318 tall, 3 dots between the lines. A 6'0" draws 60 wide in it, a 12'0" 36, the Grom Stick 71; the box's height is
+the one lever on the board's size, since every board but the Grom Stick is far narrower than the card. On the phone
+the shelf's swipe row keeps the 142 card and /shop draws two a row (173 wide), where the count sits after the number
+again (`★★★★★ 5.0 (1,234)`). Three of the twenty names end in an ellipsis on one line (`Uncle Bob's Over…`,
+`Channel Bottom T…`, `Big Wave Gun for t…`); at two a row on the phone, two. The pictures: `desktop-E-home-1600-250`,
+`-metric-slate`, `desktop-E-shop-1280-250`, `phone-E-home-250` and `phone-E-shop-250-two-a-row`.
+
 ## What to Look For
 - Which pose reads as a board at a glance in a row of ten — the lying one (A) or the standing one (B, C)?
 - Does a name reading up the card's side (B, C) feel natural, or does a shaper want it horizontal (A)? (B, round three: the founder is liking B.)
