@@ -38,7 +38,7 @@ import {
   type TemplatePageBox,
   templatePageBoxes,
 } from "@/lib/geometry/template";
-import { inchesToMm, mm, type Litres, type Mm, type UnitsSystem } from "@/lib/geometry/units";
+import { formatLitres, inchesToMm, mm, type Litres, type Mm, type UnitsSystem } from "@/lib/geometry/units";
 import { wingPrintName, type WingFigures } from "@/lib/geometry/wing-figures";
 import { printPdf } from "@/components/template/print-pdf";
 import type { BrandLogo } from "@/lib/brand-preference";
@@ -863,7 +863,7 @@ export function templateNameBlockDimsText(dims: BuildTemplatePdfOptions["dims"],
     `Offset ${offsetText}`,
     `Tail ${formatDimBare(dims.tailWidth12in, system)}`,
     `Thickness ${formatDim(dims.centerThickness, system)}`,
-    `Volume ${dims.volumeLitres.toFixed(1)} L`,
+    `Volume ${formatLitres(dims.volumeLitres)}`,
   ].join(NAME_BOX_DIMS_SEPARATOR);
 }
 

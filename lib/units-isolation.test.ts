@@ -816,13 +816,16 @@ describe("no production call site is silently imperial by omission (T-07-06)", (
       const litresLines = source.split("\n").filter((line) => line.includes(litresNeedle));
       for (const line of litresLines) {
         checked += 1;
+        // `formatLitres` (Phase 21) is the one litres formatter, and it takes no system — it is the very
+        // thing this guard wants a litres line to call — so its own name is set aside before the check.
+        const withoutLitresFormatter = line.replace(/\bformatLitres\b/g, "");
         expect(
           line,
           `${file}: this ${litresNeedle} line mentions the units system — litres must read the ` +
             `same in both systems: "${line.trim()}"`,
         ).not.toMatch(/\bsystem\b/);
         expect(
-          line,
+          withoutLitresFormatter,
           `${file}: this ${litresNeedle} line calls a display formatter — litres must read the ` +
             `same in both systems: "${line.trim()}"`,
         ).not.toMatch(/\bformat[A-Z]/);
@@ -1217,5 +1220,52 @@ describe("the GUIDE reads every figure through the display boundary (Phase 18)",
   it(`only ${PUSH_FILE} may call ${INCHES_TO_MM}`, () => {
     const users = guideFiles().filter((file) => new RegExp(`\\b${INCHES_TO_MM}\\b`).test(readStripped(file)));
     expect(users).toEqual([PUSH_FILE]);
+  });
+});
+
+describe("every litres figure is written by formatLitres (Phase 21, SPEC: no Shop surface formats a unit on its own)", () => {
+  // Five places used to write `${x.toFixed(1)} L` by hand: formatSummaryLine (lib/geometry/summary-line.ts), the
+  // Pick a Blank row volume (lib/geometry/blank-reasons.ts), the GUIDE's quick estimate (lib/geometry/guide-volume.ts),
+  // the order form's volume cell (components/print-sheets/order-form-words.ts) and the Full Sized Template's dims row
+  // (components/template/build-template-pdf.ts). They all call `formatLitres` in lib/geometry/units.ts now, as do the
+  // Shop's cards and preview — so a sixth hand-written litres figure fails here before it ships.
+  const FORMATTER_FILE = "lib/geometry/units.ts";
+  // Both spellings of a hand-written litres term: `${n.toFixed(1)} L` and `n.toFixed(1) + " L"`.
+  // The space before the L is what tells a litres figure from an SVG path's `L` command (`...toFixed(1)}L...`).
+  const HAND_WRITTEN_LITRES = /toFixed\(1\)\s*\}?\s*(\+\s*)?["'`]?\s+L\b/;
+
+  function walk(dir: string): string[] {
+    const out: string[] = [];
+    if (!existsSync(join(REPO_ROOT, dir))) return out;
+    for (const entry of readdirSync(join(REPO_ROOT, dir))) {
+      const rel = `${dir}/${entry}`;
+      if (statSync(join(REPO_ROOT, rel)).isDirectory()) out.push(...walk(rel));
+      else if (/\.tsx?$/.test(entry) && !/\.test\.tsx?$/.test(entry)) out.push(rel);
+    }
+    return out;
+  }
+
+  const files = ["lib", "components", "app"].flatMap((dir) => walk(dir));
+
+  it("walks the app's files, the formatter's own among them", () => {
+    expect(files).toContain(FORMATTER_FILE);
+    expect(files).toContain("components/shop/shop-card.tsx");
+    expect(files).toContain("lib/geometry/summary-line.ts");
+  });
+
+  it("the pattern catches both spellings of a hand-written litres figure", () => {
+    expect("`${litres.toFixed(1)} L`").toMatch(HAND_WRITTEN_LITRES);
+    expect('litres.toFixed(1) + " L"').toMatch(HAND_WRITTEN_LITRES);
+    expect("formatLitres(litres)").not.toMatch(HAND_WRITTEN_LITRES);
+    expect("`M${x.toFixed(1)} ${y.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}`").not.toMatch(HAND_WRITTEN_LITRES);
+  });
+
+  it("no file other than lib/geometry/units.ts writes a litres figure by hand", () => {
+    const offenders = files.filter((file) => file !== FORMATTER_FILE && HAND_WRITTEN_LITRES.test(readStripped(file)));
+    expect(offenders).toEqual([]);
+  });
+
+  it("the formatter itself is where the one-decimal rule lives", () => {
+    expect(readStripped(FORMATTER_FILE)).toMatch(HAND_WRITTEN_LITRES);
   });
 });

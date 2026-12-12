@@ -49,7 +49,7 @@ import { GUIDE_FRAME, guidePush } from "./guide-push";
 import { formatArea, formatDim, formatLength, formatMark } from "./measure-display";
 import { buildOutline, type OutlineGeometry } from "./outline";
 import { computeRailSectionOutput, type RailBandSpec, type RailBandsOutput } from "./rail-bands";
-import { mm, type Litres, type Mm, type UnitsSystem } from "./units";
+import { formatLitres, mm, type Litres, type Mm, type UnitsSystem } from "./units";
 import {
   AREA_FACTORS,
   BOARD_TYPE_LABELS,
@@ -123,8 +123,6 @@ export function volumeGuideVariants(input: VolumeGuideInput, system: UnitsSystem
   return out;
 }
 
-/** Litres as the page prints a quick estimate: one decimal, the same in both systems. */
-const quickLitres = (litres: number) => `${litres.toFixed(1)} L`;
 /** A step's litres on Board Type's scale: one decimal, and whole litres from 100 L up, where seven figures with
  * a decimal would run into each other on the narrowest card (the picked step's own label keeps its decimal). */
 const stepLitres = (litres: number) => (litres.toFixed(1).length > 4 ? litres.toFixed(0) : litres.toFixed(1));
@@ -290,7 +288,7 @@ function typesFigure(input: VolumeGuideInput, system: UnitsSystem): GuideFigure 
         role: "value",
         x,
         y: y - 14,
-        parts: [guideText(`${BOARD_TYPE_LABELS[i]} · `), guideFigure(quickLitres(litres))],
+        parts: [guideText(`${BOARD_TYPE_LABELS[i]} · `), guideFigure(formatLitres(litres))],
         anchor,
       });
     }
@@ -319,7 +317,7 @@ function typesFigure(input: VolumeGuideInput, system: UnitsSystem): GuideFigure 
 function pushCaption(figure: string, litres: number): GuideCaption {
   return {
     kind: "dashed",
-    parts: [guideFigure(figure), guideText(" → "), guideFigure(quickLitres(litres)), guideText(" quick estimate")],
+    parts: [guideFigure(figure), guideText(" → "), guideFigure(formatLitres(litres)), guideText(" quick estimate")],
   };
 }
 

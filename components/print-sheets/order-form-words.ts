@@ -24,7 +24,7 @@ import {
   type MeasureFamily,
 } from "@/lib/geometry/measure-display";
 import type { RailDataValue, RailSectionKey } from "@/lib/geometry/rail-bands";
-import type { Litres, Mm, UnitsSystem } from "@/lib/geometry/units";
+import { formatLitres, type Litres, type Mm, type UnitsSystem } from "@/lib/geometry/units";
 import { SITE_ADDRESS } from "./order-form-layout";
 
 /**
@@ -40,7 +40,7 @@ export const UNNAMED_BOARD = "Unnamed board";
 
 /** The litres figure as the sheet prints it: one decimal and a trailing ` L`, the same in both systems. */
 export function volumeLitresText(volume: Litres): string {
-  return `${volume.toFixed(1)} L`;
+  return formatLitres(volume);
 }
 
 export interface IdentificationStripInput {
