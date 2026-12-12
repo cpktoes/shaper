@@ -1,0 +1,98 @@
+import { expect, test, type Page } from "@playwright/test";
+import { BANNER_DISMISSAL_KEY } from "../../lib/models/banner-dismissal";
+import { TOOLBAR_TIP_DISMISSAL_KEY } from "../../lib/models/toolbar-tip";
+import { SHOP_STAND_IN_COOKIE, type ShopStandInChoice } from "../../lib/shop/shop-stand-in";
+import { openAppSettings } from "../helpers/settings";
+
+/**
+ * Production-build proof (Phase 21, D-22, T-21-03) that runs against a real `next start`, never the dev server — the same
+ * reason `e2e/prod/brand-stand-in.spec.ts` and `e2e/prod/test-rack.spec.ts` exist.
+ *
+ * The Community Board Shop's stand-in (twenty made-up boards, a made-up signed-in shaper, a made-up founder, a made-up
+ * failure, a made-up 51-board shelf) is dead in a production build: `playwright.prod.config.ts` strips the dev-only
+ * `SHAPER_SHOP_STAND_IN` flag, and `lib/shop-stand-in-server.ts` and `lib/community-server.ts` read the literal
+ * `process.env.NODE_ENV`, which Next inlines as "production" at build time. So even with the stand-in's cookie set to each
+ * of its values, a visitor to the live site sees only what the real database holds — no board whose id starts
+ * `stand-in-shop-`, no made-up error, no made-up founder's Hide button, no COMMUNITY group in App Default Settings for a
+ * visitor who is not signed in, and a page number past the end lands on a page that exists.
+ *
+ * The real read runs against the development branch the machine's own environment points at: it holds few or no public
+ * boards, so every case below is written to hold whether the Shop is empty or not.
+ */
+
+async function dismissPhoneBanners(page: Page) {
+  await page.addInitScript((key) => window.sessionStorage.setItem(key, "true"), BANNER_DISMISSAL_KEY);
+  await page.addInitScript((key) => window.localStorage.setItem(key, "true"), TOOLBAR_TIP_DISMISSAL_KEY);
+}
+
+async function playStandIn(page: Page, choice: ShopStandInChoice) {
+  const baseURL = test.info().project.use.baseURL;
+  if (!baseURL) throw new Error("the Playwright project has no baseURL");
+  await page.context().addCookies([{ name: SHOP_STAND_IN_COOKIE, value: choice, url: baseURL }]);
+}
+
+const STAND_IN_CARDS = '[data-shop-card-id^="stand-in-shop-"]';
+
+test.describe("the Shop's stand-in (production build)", () => {
+  test.beforeEach(async ({ page }) => {
+    await dismissPhoneBanners(page);
+  });
+
+  test("the cookie `many` changes nothing: no stand-in board on the home page or on /shop", async ({ page }) => {
+    test.setTimeout(90_000);
+    await playStandIn(page, "many");
+
+    await page.goto("/");
+    await expect(page.locator("[data-shop-section]").first()).toBeAttached({ timeout: 60_000 });
+    await expect(page.locator(STAND_IN_CARDS)).toHaveCount(0);
+
+    await page.goto("/shop");
+    await expect(page.locator("[data-shop-page]")).toBeAttached({ timeout: 60_000 });
+    await expect(page.locator(STAND_IN_CARDS)).toHaveCount(0);
+  });
+
+  test("the cookie `error` changes nothing: the real read ran, so /shop shows no made-up failure", async ({ page }) => {
+    test.setTimeout(90_000);
+    await playStandIn(page, "error");
+
+    await page.goto("/shop");
+    await expect(page.locator("[data-shop-page]")).toBeAttached({ timeout: 60_000 });
+    await expect(page.locator("[data-shop-error]")).toHaveCount(0);
+    // Either real boards or the honest empty line: the read itself happened.
+    await expect(page.locator("[data-shop-grid], [data-shop-empty]").first()).toBeAttached();
+  });
+
+  test("the cookie `founder` changes nothing: a visitor never gets the founder's Hide button", async ({ page }) => {
+    test.setTimeout(90_000);
+    await playStandIn(page, "founder");
+
+    await page.goto("/shop");
+    await expect(page.locator("[data-shop-page]")).toBeAttached({ timeout: 60_000 });
+    const cards = page.locator("[data-shop-card]");
+    if ((await cards.count()) > 0) {
+      await cards.first().click();
+      await expect(page.locator("[data-shop-preview]")).toBeVisible({ timeout: 60_000 });
+      await expect(page.locator("[data-shop-preview-hide]")).toHaveCount(0);
+    } else {
+      await expect(page.locator("[data-shop-empty]")).toBeVisible();
+    }
+  });
+
+  test("the cookie `free` changes nothing: App Default Settings has no COMMUNITY group", async ({ page }) => {
+    test.setTimeout(90_000);
+    await playStandIn(page, "free");
+
+    await page.goto("/");
+    const dialog = await openAppSettings(page);
+    await expect(dialog.locator("[data-display-name-group]")).toHaveCount(0);
+  });
+
+  test("a page number past the end lands on a page that exists", async ({ page }) => {
+    test.setTimeout(90_000);
+    await playStandIn(page, "many");
+
+    await page.goto("/shop?page=999");
+    await expect(page.locator("[data-shop-page]")).toBeAttached({ timeout: 60_000 });
+    await expect(page).toHaveURL(/\/shop(\?page=1)?$/);
+  });
+});
