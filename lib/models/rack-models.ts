@@ -30,7 +30,16 @@ export interface RackRow {
   updatedAt: Date;
   /** Whether the shaper locked this board (quick 261008-lsy); null, false or missing means unlocked. */
   locked?: boolean | null;
+  /** Phase 21 (D-01): whether the board stands in the Community Board Shop; null, false or missing means private. */
+  isPublic?: boolean | null;
+  /** Phase 21 (D-17): when the founder hid the board from the Shop; null or missing means not hidden. */
+  hiddenAt?: Date | null;
+  /** Phase 21 (D-12, D-24): the Shop board this one was copied from, by name; null or missing means none. */
+  startedFromName?: string | null;
 }
+
+/** Where a saved board stands with the Community Board Shop (Phase 21): hidden wins over public. */
+export type RackShopState = "private" | "public" | "hidden";
 
 /** A stored board ready to be a rack card. */
 export interface RackModel {
@@ -40,6 +49,16 @@ export interface RackModel {
   updatedAt: Date;
   /** True only when the stored value is exactly true: a locked board can't be changed by accident. */
   locked: boolean;
+  /** Phase 21: `hidden` when the founder hid it, else `public` when it stands in the Shop, else `private`. */
+  shop: RackShopState;
+  /** Phase 21 (D-24): the Shop board this one was copied from, by name, or null. */
+  startedFromName: string | null;
+}
+
+/** A row's Shop state: a hidden board reads `hidden` even while it is public. */
+export function rackShopState(row: Pick<RackRow, "isPublic" | "hiddenAt">): RackShopState {
+  if (row.hiddenAt !== null && row.hiddenAt !== undefined) return "hidden";
+  return row.isPublic === true ? "public" : "private";
 }
 
 /** A board's card numbers and its rack art, worked out together. */
@@ -97,7 +116,17 @@ export function rackModelsAndDrops(
     try {
       const snapshot = parseSnapshot(row.snapshot, options);
       rackBoardFigures(snapshot);
-      return [{ id: row.id, name: row.name, snapshot, updatedAt: row.updatedAt, locked: row.locked === true }];
+      return [
+        {
+          id: row.id,
+          name: row.name,
+          snapshot,
+          updatedAt: row.updatedAt,
+          locked: row.locked === true,
+          shop: rackShopState(row),
+          startedFromName: typeof row.startedFromName === "string" ? row.startedFromName : null,
+        },
+      ];
     } catch (error) {
       log(`Shaper: dropped unparsable saved board ${row.id}`, error);
       dropped.push(row.id);

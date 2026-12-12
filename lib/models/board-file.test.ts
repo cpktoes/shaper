@@ -65,6 +65,11 @@ function fakeRows(count: number): ModelRow[] {
     createdAt: new Date(NOW.getTime() - (i + 1) * 60_000),
     updatedAt: NOW,
     locked: null,
+    isPublic: false,
+    hiddenAt: null,
+    startedFromId: null,
+    startedFromName: null,
+    copyCount: 0,
   }));
 }
 

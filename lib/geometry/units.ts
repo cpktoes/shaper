@@ -48,6 +48,15 @@ export function cubicMmToLitres(volumeMm3: number): Litres {
 }
 
 /**
+ * A volume as a shaper reads it: litres to one decimal, then ` L` — `29.5 L` — the same in both
+ * systems (CLAUDE.md Rule 2: litres read the same in Imperial and Metric). The Community Board
+ * Shop's cards read through it (Phase 21); the same string `formatSummaryLine` builds inline.
+ */
+export function formatLitres(value: Litres | number): string {
+  return `${value.toFixed(1)} L`;
+}
+
+/**
  * The app's two measuring systems. Imperial is one variant of this type, not the app's
  * privileged default — every display site that reads a design value takes a `UnitsSystem`
  * argument rather than defaulting to inches with a metric branch bolted alongside (v1.1

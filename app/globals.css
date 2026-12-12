@@ -268,6 +268,7 @@
   --ramp-daylight-line-faint: #897c58;
   --ramp-daylight-accent: #8ec1b8;
   --ramp-daylight-on-accent: #1f2a3b;
+  --ramp-daylight-rate-star: #ffffff; /* the Rate This Board pill's empty stars (sketch 024) */
   --ramp-daylight-accent-ink: #48605c;
   /* The rail band reference figure's two data hues that could not survive a dark ground as the
      prototype drew them (#C00000 read 2.84:1 on Slate, #7030A0 2.30:1): the light ramps keep the
@@ -312,6 +313,7 @@
   --ramp-chalk-line-faint: #897c58;
   --ramp-chalk-accent: #3490bc;
   --ramp-chalk-on-accent: #090e16;
+  --ramp-chalk-rate-star: #ffffff; /* the Rate This Board pill's empty stars (sketch 024) */
   --ramp-chalk-accent-ink: #2b424c;
   --ramp-chalk-rail-mark: #C00000;
   --ramp-chalk-rail-tuck: #7030A0;
@@ -346,6 +348,7 @@
   --ramp-slate-line-faint: #333842;
   --ramp-slate-accent: #18526d;
   --ramp-slate-on-accent: #f2f4f7;
+  --ramp-slate-rate-star: #ffffff; /* the Rate This Board pill's empty stars (sketch 024) */
   --ramp-slate-accent-ink: #3490bc;
   --ramp-slate-rail-mark: #e05050;
   --ramp-slate-rail-tuck: #a874e0;
@@ -381,6 +384,9 @@
   --ramp-phosphor-line-faint: #3e783e;
   --ramp-phosphor-accent: #2ca62c;
   --ramp-phosphor-on-accent: #050805;
+  /* The Shop's Rate This Board pill (sketch 024, round fifteen): a pale mint label and empty stars on the green accent. */
+  --ramp-phosphor-rate-label: #c8ffc8;
+  --ramp-phosphor-rate-star: #c8ffc8;
   --ramp-phosphor-accent-ink: #52ab52;
   --ramp-phosphor-rail-mark: #e05050;
   --ramp-phosphor-rail-tuck: #a874e0;
@@ -432,6 +438,8 @@
   --surf-line-faint: var(--ramp-daylight-line-faint);
   --surf-accent: var(--ramp-daylight-accent);
   --surf-on-accent: var(--ramp-daylight-on-accent);
+  --surf-rate-label: var(--ramp-daylight-on-accent);
+  --surf-rate-star: var(--ramp-daylight-rate-star);
   --surf-accent-ink: var(--ramp-daylight-accent-ink);
   --surf-rail-mark: var(--ramp-daylight-rail-mark);
   --surf-rail-tuck: var(--ramp-daylight-rail-tuck);
@@ -470,6 +478,8 @@
     --surf-line-faint: var(--ramp-slate-line-faint);
     --surf-accent: var(--ramp-slate-accent);
     --surf-on-accent: var(--ramp-slate-on-accent);
+    --surf-rate-label: var(--ramp-slate-on-accent);
+    --surf-rate-star: var(--ramp-slate-rate-star);
     --surf-accent-ink: var(--ramp-slate-accent-ink);
     --surf-rail-mark: var(--ramp-slate-rail-mark);
     --surf-rail-tuck: var(--ramp-slate-rail-tuck);
@@ -508,6 +518,8 @@
   --surf-line-faint: var(--ramp-daylight-line-faint);
   --surf-accent: var(--ramp-daylight-accent);
   --surf-on-accent: var(--ramp-daylight-on-accent);
+  --surf-rate-label: var(--ramp-daylight-on-accent);
+  --surf-rate-star: var(--ramp-daylight-rate-star);
   --surf-accent-ink: var(--ramp-daylight-accent-ink);
   --surf-rail-mark: var(--ramp-daylight-rail-mark);
   --surf-rail-tuck: var(--ramp-daylight-rail-tuck);
@@ -545,6 +557,8 @@
   --surf-line-faint: var(--ramp-chalk-line-faint);
   --surf-accent: var(--ramp-chalk-accent);
   --surf-on-accent: var(--ramp-chalk-on-accent);
+  --surf-rate-label: var(--ramp-chalk-on-accent);
+  --surf-rate-star: var(--ramp-chalk-rate-star);
   --surf-accent-ink: var(--ramp-chalk-accent-ink);
   --surf-rail-mark: var(--ramp-chalk-rail-mark);
   --surf-rail-tuck: var(--ramp-chalk-rail-tuck);
@@ -582,6 +596,8 @@
   --surf-line-faint: var(--ramp-slate-line-faint);
   --surf-accent: var(--ramp-slate-accent);
   --surf-on-accent: var(--ramp-slate-on-accent);
+  --surf-rate-label: var(--ramp-slate-on-accent);
+  --surf-rate-star: var(--ramp-slate-rate-star);
   --surf-accent-ink: var(--ramp-slate-accent-ink);
   --surf-rail-mark: var(--ramp-slate-rail-mark);
   --surf-rail-tuck: var(--ramp-slate-rail-tuck);
@@ -619,6 +635,8 @@
   --surf-line-faint: var(--ramp-phosphor-line-faint);
   --surf-accent: var(--ramp-phosphor-accent);
   --surf-on-accent: var(--ramp-phosphor-on-accent);
+  --surf-rate-label: var(--ramp-phosphor-rate-label);
+  --surf-rate-star: var(--ramp-phosphor-rate-star);
   --surf-accent-ink: var(--ramp-phosphor-accent-ink);
   --surf-rail-mark: var(--ramp-phosphor-rail-mark);
   --surf-rail-tuck: var(--ramp-phosphor-rail-tuck);
@@ -724,6 +742,8 @@
   --color-surf-line-faint: var(--surf-line-faint);
   --color-surf-accent: var(--surf-accent);
   --color-surf-on-accent: var(--surf-on-accent);
+  --color-surf-rate-label: var(--surf-rate-label);
+  --color-surf-rate-star: var(--surf-rate-star);
   --color-surf-on-ink: var(--surf-on-ink);
   --color-surf-accent-ink: var(--surf-accent-ink);
   --color-surf-rail-mark: var(--surf-rail-mark);
@@ -1008,6 +1028,8 @@
     --surf-line-faint: var(--ramp-daylight-line-faint);
     --surf-accent: var(--ramp-daylight-accent);
     --surf-on-accent: var(--ramp-daylight-on-accent);
+    --surf-rate-label: var(--ramp-daylight-on-accent);
+    --surf-rate-star: var(--ramp-daylight-rate-star);
     --surf-accent-ink: var(--ramp-daylight-accent-ink);
     --surf-rail-mark: var(--ramp-daylight-rail-mark);
     --surf-rail-tuck: var(--ramp-daylight-rail-tuck);

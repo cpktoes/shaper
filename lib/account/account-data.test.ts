@@ -30,6 +30,11 @@ const olderRow: ModelRow = {
   createdAt: new Date("2026-09-01T10:00:00.000Z"),
   updatedAt: new Date("2026-09-20T12:30:00.000Z"),
   locked: null,
+  isPublic: false,
+  hiddenAt: null,
+  startedFromId: null,
+  startedFromName: null,
+  copyCount: 0,
 };
 
 const newerRow: ModelRow = {
@@ -40,6 +45,11 @@ const newerRow: ModelRow = {
   createdAt: new Date("2026-10-01T08:00:00.000Z"),
   updatedAt: new Date("2026-10-02T09:15:00.000Z"),
   locked: null,
+  isPublic: false,
+  hiddenAt: null,
+  startedFromId: null,
+  startedFromName: null,
+  copyCount: 0,
 };
 
 // Phase 19: a stored brand on the row, every column filled, so a test can prove none of it reaches the file.
@@ -74,6 +84,7 @@ const preferencesRow: UserPreferenceRow = {
   brandWallLogo: WALL_LOGO.src,
   brandWallLogoWidth: WALL_LOGO.width,
   brandWallLogoHeight: WALL_LOGO.height,
+  displayName: null,
   createdAt: new Date("2026-09-01T10:05:00.000Z"),
   updatedAt: new Date("2026-10-03T07:00:00.000Z"),
 };

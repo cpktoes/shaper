@@ -65,11 +65,17 @@ export interface OpenBoardBookkeeping {
   locked: boolean;
   /** Whether the board on screen has changes the account has not received yet. */
   dirty: boolean;
+  /**
+   * Phase 21 (D-12, D-13): the Community Board Shop board this one was opened from as a copy, by id and name, or null.
+   * Optional, so a copy written before the Shop still reads (as null).
+   */
+  startedFromBoard?: { id: string; name: string } | null;
 }
 
 /** A copy read back: the board itself, and its bookkeeping. */
 export interface OpenBoardCopy extends OpenBoardBookkeeping {
   snapshot: DesignSnapshotFields;
+  startedFromBoard: { id: string; name: string } | null;
 }
 
 /** The saved-board link the owner rule looks at: which saved board, whose, and its lock. */
@@ -89,6 +95,11 @@ const envelopeSchema = z.object({
   ownerId: idSchema,
   locked: z.boolean(),
   dirty: z.boolean(),
+  // Phase 21: optional, so a copy written before the Shop still reads. The name is a board name (60 characters at most).
+  startedFromBoard: z
+    .object({ id: z.string().min(1).max(MAX_ID_LENGTH), name: z.string().max(60) })
+    .nullable()
+    .optional(),
 });
 
 /** The copy as text, ready to store: a save's own snapshot plus the bookkeeping. */
@@ -100,6 +111,7 @@ export function openBoardCopyJson(fields: DesignSnapshotFields, bookkeeping: Ope
     ownerId: bookkeeping.ownerId,
     locked: bookkeeping.locked,
     dirty: bookkeeping.dirty,
+    startedFromBoard: bookkeeping.startedFromBoard ?? null,
   });
 }
 
@@ -127,10 +139,11 @@ export function parseOpenBoardCopy(raw: string | null, options?: ParseSnapshotOp
     return null;
   }
   const { modelId, ownerId, locked, dirty } = envelope.data;
+  const startedFromBoard = envelope.data.startedFromBoard ?? null;
   const trusted = typeof modelId === "string" && modelId !== "" && typeof ownerId === "string" && ownerId !== "";
   return trusted
-    ? { snapshot, modelId, ownerId, locked, dirty }
-    : { snapshot, modelId: null, ownerId: null, locked: false, dirty };
+    ? { snapshot, modelId, ownerId, locked, dirty, startedFromBoard }
+    : { snapshot, modelId: null, ownerId: null, locked: false, dirty, startedFromBoard };
 }
 
 /** Where the copy lives for the rest of this page's life when the browser refuses storage. */

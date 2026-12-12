@@ -84,6 +84,12 @@ export default defineConfig({
       // outside a production build (lib/brand-server.ts reads the literal process.env.NODE_ENV).
       // playwright.prod.config.ts strips this whole env block, so it never reaches a production server either.
       SHAPER_BRAND_STAND_IN: "1",
+      // Phase 21 (D-21): the Community Board Shop's stand-in — twenty fixture boards on the home page's shelf and on /shop,
+      // so the Shop can be seen with no database. The shaper-shop-stand-in cookie (e2e/helpers/shop.ts) picks the viewer
+      // (free, pro, founder) or what the Shop does (empty, error, many). Test-only, never set in Vercel or in any env file,
+      // honoured only outside a production build (lib/shop-stand-in-server.ts reads the literal process.env.NODE_ENV).
+      // playwright.prod.config.ts strips this whole env block, so it never reaches a production server either.
+      SHAPER_SHOP_STAND_IN: "1",
     },
   },
   use: {

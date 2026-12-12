@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { BoardRack, type BoardRackEntry } from "@/components/setup/board-rack";
 import { OpenBoardFile } from "@/components/setup/open-board-file";
@@ -21,6 +21,9 @@ interface SetupScreenProps {
    * arranged them. Null or absent means they never have, and the rack keeps today's automatic
    * order. Read in `app/page.tsx` from 15-08; `BoardRack` applies it through `applyStoredOrder`. */
   rackOrder?: readonly string[] | null;
+  /** Phase 21 (D-16): the Community Board Shop's home section — `app/page.tsx` passes its server-rendered
+   * shelf inside a `Suspense`; the practice rack (`app/test-rack`) passes nothing. */
+  shop?: ReactNode;
 }
 
 /** Each kind of thing D-07/D-10's shared confirm can be about to replace the board with — a preset, a
@@ -46,7 +49,7 @@ type PendingReplacement =
  * from a file opens straight away as a new, unsaved board (`applyBoardFile`) when nothing is in
  * progress, and otherwise waits behind the same confirm, in its own words ("Open this board file?").
  */
-export function SetupScreen({ models, rackOrder = null }: SetupScreenProps) {
+export function SetupScreen({ models, rackOrder = null, shop = null }: SetupScreenProps) {
   const { applyPreset, applyModel, applyBoardFile, hasBoardInProgress, modelId } = useDesign();
   const router = useRouter();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -181,6 +184,10 @@ export function SetupScreen({ models, rackOrder = null }: SetupScreenProps) {
           </div>
           <OpenBoardFile onOpen={handleOpenFile} />
         </div>
+        {/* Phase 21 (D-16, UI-SPEC § A): the Community Board Shop's shelf — a server-rendered section
+            handed in by app/page.tsx, standing after the preset grid in the 100rem box's full width (ten
+            cards a row at 1600 dots, one swiped row on an upright phone). Absent while it loads. */}
+        {shop}
       </div>
       {/* The site footer (quick 261006-fom, D-02/D-03): the last thing in the home page's scroller,
           in the column's own width and side padding (including the short-screen gutter), so its

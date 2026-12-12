@@ -15,6 +15,7 @@ import {
   formatInchesFraction,
   formatInchesFractionOrLess,
   formatInchesFractionUp,
+  formatLitres,
   formatSignedInchesFraction,
   formatWholeFeet,
   formatWholeInches,
@@ -760,3 +761,11 @@ function parseFractionIn(text: string): number {
   const inches = m[5] ? Number(m[2]) / Number(m[5]) : (m[2] ? Number(m[2]) : 0) + (m[3] ? Number(m[3]) / Number(m[4]) : 0);
   return (m[1] === "-" ? -1 : 1) * inches;
 }
+
+describe("formatLitres (Phase 21: the Shop card's litres line, the same in both systems)", () => {
+  it("reads litres to one decimal, then L", () => {
+    expect(formatLitres(cubicMmToLitres(29_460_000))).toBe("29.5 L");
+    expect(formatLitres(34)).toBe("34.0 L");
+    expect(formatLitres(120.46)).toBe("120.5 L");
+  });
+});

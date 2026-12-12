@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import type { NeonHttpDatabase } from "drizzle-orm/neon-http";
 import type { AccountDataDeleted } from "@/lib/clerk-webhook";
 import * as schema from "./schema";
-import { models, userBlanks, userPreferences } from "./schema";
+import { modelRatings, models, userBlanks, userPreferences } from "./schema";
 
 /**
  * Phase 13 item 11a: the atomic delete a signed Clerk `user.deleted` message triggers. Every
@@ -39,6 +39,12 @@ export function accountDeletionStatements(database: ShaperDatabase, clerkUserId:
       .where(eq(userPreferences.clerkUserId, clerkUserId))
       .returning({ clerkUserId: userPreferences.clerkUserId }),
     database.delete(userBlanks).where(eq(userBlanks.clerkUserId, clerkUserId)).returning({ id: userBlanks.id }),
+    // Phase 21: the stars this shaper gave other shapers' Shop boards. (Ratings on their own boards go with the boards,
+    // through the table's ON DELETE CASCADE.)
+    database
+      .delete(modelRatings)
+      .where(eq(modelRatings.clerkUserId, clerkUserId))
+      .returning({ modelId: modelRatings.modelId }),
   ] as const;
 }
 

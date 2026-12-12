@@ -305,6 +305,12 @@ interface DesignState {
    * of the open board (quick 261019-ep5), so a locked board comes back locked after a reload; it is
    * dropped with the row when a different account signs in. */
   locked: boolean;
+  /** Phase 21 (D-12, D-13): the Community Board Shop board this board was opened from with `Open as a Copy`, by id and
+   * name, or null. Set only by `applyBoardFile`'s second argument; `applyPreset` and `applyModel` reset it (their
+   * wholesale replace spreads `DEFAULT_DESIGN_STATE`). Session bookkeeping like `modelId`: in neither
+   * `designSnapshotFields` nor the undo history, kept in the browser's copy so a signed-out copy keeps its memory across
+   * a reload. 21-04 hands it to the first save, which writes the copy's `Started from` line. */
+  startedFromBoard: { id: string; name: string } | null;
 }
 
 const DEFAULT_DESIGN_STATE: DesignState = {
@@ -325,6 +331,7 @@ const DEFAULT_DESIGN_STATE: DesignState = {
   dirty: false,
   saveStatus: "idle",
   locked: false,
+  startedFromBoard: null,
 };
 
 /** The gear menu's two tip defaults (Fit & Tip Defaults, 11-08), as a new board's foil tips. */
@@ -494,8 +501,12 @@ interface DesignContextValue {
   applyModel: (id: string, snapshot: DesignSnapshotFields, locked: boolean) => void;
   /** Opens a board from a file (quick 261103-k8o, Open a board file… on the home page) as a NEW,
    * unsaved board under the file's name: never saved, never locked, ready for Save like any new
-   * board. Wholesale replace, like `applyPreset`, with its resets. */
-  applyBoardFile: (snapshot: DesignSnapshotFields) => void;
+   * board. Wholesale replace, like `applyPreset`, with its resets. Phase 21: `Open as a Copy` in the
+   * Community Board Shop opens its board the same way, passing the original as `startedFrom` so the copy
+   * remembers where it came from (`startedFromBoard`). */
+  applyBoardFile: (snapshot: DesignSnapshotFields, startedFrom?: { id: string; name: string } | null) => void;
+  /** See `DesignState.startedFromBoard`'s doc comment. */
+  startedFromBoard: { id: string; name: string } | null;
   updateRailSection: (key: RailSectionKey, patch: Partial<RailSectionSpec>) => void;
   /** BOTTOM's Cut menu (Phase 17, D-08, D-42): sets the section to the name's starting numbers on this board — a tail
    * pick re-seating a center single still on its starting numbers — in one undo step. Nothing on a locked board. */
@@ -1034,7 +1045,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   // history and the kept browser copy, replaced at once) and applyModel's failure-count reset; the
   // copy's own write then carries it as an unsaved board (lib/models/open-board.ts). Like applyPreset
   // it starts a new board, so it never checks the lock, and the file's own tips are kept.
-  const applyBoardFile = (snapshot: DesignSnapshotFields) => {
+  const applyBoardFile = (snapshot: DesignSnapshotFields, startedFrom: { id: string; name: string } | null = null) => {
     consecutiveFailuresRef.current = 0;
     pendingEditKeyRef.current = undefined;
     setHistory(emptyHistory());
@@ -1043,7 +1054,15 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     openBoardPendingRef.current = null;
     openBoardRestoredRef.current = true;
     clearOpenBoardCopy();
-    setState(() => ({ ...DEFAULT_DESIGN_STATE, ...snapshot, modelId: null, locked: false, boardStarted: true, dirty: true }));
+    setState(() => ({
+      ...DEFAULT_DESIGN_STATE,
+      ...snapshot,
+      modelId: null,
+      locked: false,
+      boardStarted: true,
+      dirty: true,
+      startedFromBoard: startedFrom === null ? null : { id: startedFrom.id, name: startedFrom.name },
+    }));
   };
 
   const updateRailSection = (key: RailSectionKey, patch: Partial<RailSectionSpec>) => {
@@ -2082,6 +2101,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
         locked: copy.locked,
         dirty: copy.dirty,
         boardStarted: true,
+        startedFromBoard: copy.startedFromBoard,
       }));
     });
   }, []);
@@ -2123,12 +2143,13 @@ export function DesignProvider({ children }: { children: ReactNode }) {
       ownerId: openBoardOwnerRef.current,
       locked: state.locked,
       dirty: state.dirty,
+      startedFromBoard: state.startedFromBoard,
     });
     const timer = setTimeout(() => flushOpenBoardCopy(openBoardPendingRef), OPEN_BOARD_WRITE_DEBOUNCE_MS);
     return () => clearTimeout(timer);
     // `userId` is listed so that every commit in which the owner effect above may have changed the
     // owner also rewrites the copy with it (the owner lives in a ref, which no list can follow).
-  }, [state.boardStarted, designSnapshotFields, state.modelId, state.locked, state.dirty, userId]);
+  }, [state.boardStarted, designSnapshotFields, state.modelId, state.locked, state.dirty, state.startedFromBoard, userId]);
 
   // A phone puts a tab in the background without warning, and a reload or a new address makes the
   // page go away: either way, the copy still waiting for its short wait is written at once, so the
@@ -2239,6 +2260,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     blank: state.blank,
     modelId: state.modelId,
     locked: state.locked,
+    startedFromBoard: state.startedFromBoard,
     setOpenBoardLocked,
     noteRenamed,
     flushAutosave,

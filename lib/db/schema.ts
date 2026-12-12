@@ -62,13 +62,17 @@
 
 import type { BlankRecord, BlankStation } from "@/lib/geometry/blank";
 import type { BlankRockerSpec } from "@/lib/geometry/custom-rocker";
+import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   doublePrecision,
   index,
   integer,
   jsonb,
   pgTable,
+  primaryKey,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -88,11 +92,51 @@ export const models = pgTable(
     // it. Null or false means unlocked; true means locked. A setting about the saved record, never
     // part of the design, so it never touches `snapshot` and a copy can never carry it forward.
     locked: boolean("locked"),
+    // Phase 21 (D-01, D-21), migration 0016: the Community Board Shop. Every column below is additive.
+    // Whether the board stands in the Shop. Defaults false, so every board saved before the Shop stays
+    // private; the default also lets the old, still-deployed code insert a row without naming it.
+    isPublic: boolean("is_public").notNull().default(false),
+    // When the founder hid the board from the Shop (D-17); null = not hidden. Sticky: a hidden board
+    // stays out of the Shop even while it is public.
+    hiddenAt: timestamp("hidden_at", { withTimezone: true }),
+    // The Shop board this one was opened from as a copy (D-12). No foreign key: the name column below
+    // keeps the line after the original is deleted.
+    startedFromId: uuid("started_from_id"),
+    // The original's name at the time of the copy, for the `Started from {name}` line without a join.
+    startedFromName: text("started_from_name"),
+    // How many shapers have saved a copy of this board (D-12); counted, not yet shown.
+    copyCount: integer("copy_count").notNull().default(0),
   },
-  (table) => [index("models_clerk_user_id_idx").on(table.clerkUserId)],
+  (table) => [
+    index("models_clerk_user_id_idx").on(table.clerkUserId),
+    // The Shop's public read filters on the first two and orders unrated boards by the third.
+    index("models_shop_idx").on(table.isPublic, table.hiddenAt, table.updatedAt),
+  ],
 );
 
 export type ModelRow = typeof models.$inferSelect;
+
+/**
+ * Phase 21 (D-06, D-21), migration 0016: one rating per account per board. The primary key is the
+ * pair, which is also the upsert's target; `stars` is a whole number from 1 to 5, held by a check.
+ * Deleting a board deletes its ratings (ON DELETE CASCADE), so no rating outlives its board.
+ */
+export const modelRatings = pgTable(
+  "model_ratings",
+  {
+    modelId: uuid("model_id")
+      .notNull()
+      .references(() => models.id, { onDelete: "cascade" }),
+    clerkUserId: text("clerk_user_id").notNull(),
+    stars: smallint("stars").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.modelId, t.clerkUserId] }),
+    check("model_ratings_stars_check", sql`${t.stars} between 1 and 5`),
+  ],
+);
 
 export const userPreferences = pgTable("user_preferences", {
   clerkUserId: text("clerk_user_id").primaryKey(),
@@ -149,6 +193,9 @@ export const userPreferences = pgTable("user_preferences", {
   brandWallLogoWidth: integer("brand_wall_logo_width"),
   // The wall logo's height in pixels, written together with brand_wall_logo.
   brandWallLogoHeight: integer("brand_wall_logo_height"),
+  // Phase 21 (D-04), migration 0016: the name shown with the shaper's public boards in the Community
+  // Board Shop; null = none, and no name is shown.
+  displayName: text("display_name"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });

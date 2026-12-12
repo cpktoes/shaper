@@ -32,6 +32,12 @@ export interface ListedModel {
   updatedAt: Date;
   /** Whether the shaper has locked this board (quick 261008-lsy); null or false means unlocked. */
   locked: boolean | null;
+  /** Phase 21 (D-01): whether the board stands in the Community Board Shop. */
+  isPublic: boolean;
+  /** Phase 21 (D-17): when the founder hid the board from the Shop; null means not hidden. */
+  hiddenAt: Date | null;
+  /** Phase 21 (D-12, D-24): the Shop board this one was copied from, by name; null means none. */
+  startedFromName: string | null;
 }
 
 /**
@@ -51,6 +57,9 @@ export async function listModels(clerkId: string): Promise<ListedModel[]> {
       snapshot: models.snapshot,
       updatedAt: models.updatedAt,
       locked: models.locked,
+      isPublic: models.isPublic,
+      hiddenAt: models.hiddenAt,
+      startedFromName: models.startedFromName,
     })
     .from(models)
     .where(eq(models.clerkUserId, clerkId))

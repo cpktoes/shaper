@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { auth } from "@clerk/nextjs/server";
 import { SetupScreen } from "@/components/setup/setup-screen";
+import { ShopShelf } from "@/components/shop/shop-shelf";
 import { listModels, readRackOrder } from "@/lib/db/queries";
 import { resolveCarryOverTipStyle } from "@/lib/fit-defaults-server";
 import { rackModelsFromRows, rackNeedsTipStyle, type RackModel } from "@/lib/models/rack-models";
@@ -31,17 +32,27 @@ export const metadata: Metadata = {
 export default async function Home() {
   const { userId } = await auth();
 
+  // Phase 21 (D-16, D-18): the Community Board Shop's shelf, for everyone — signed in or not. It reads in its own
+  // Suspense boundary with no fallback, so the page above it never waits on it and nothing moves while it loads; the
+  // same node goes to the rack's fallback and to the rack itself, so the shelf never waits on the saved boards either
+  // (its read is cached per request, so the two never read twice).
+  const shop = (
+    <Suspense fallback={null}>
+      <ShopShelf />
+    </Suspense>
+  );
+
   // No bottom bar here since quick 261003-q2f removed the old bottom tab bar: on a phone the six
   // screens are reached from the top bar's menu, so the page is just the setup screen.
-  if (!userId) return <SetupScreen models={[]} />;
+  if (!userId) return <SetupScreen models={[]} shop={shop} />;
   return (
-    <Suspense fallback={<SetupScreen models={[]} />}>
-      <BoardRackData userId={userId} />
+    <Suspense fallback={<SetupScreen models={[]} shop={shop} />}>
+      <BoardRackData userId={userId} shop={shop} />
     </Suspense>
   );
 }
 
-async function BoardRackData({ userId }: { userId: string }) {
+async function BoardRackData({ userId, shop }: { userId: string; shop: ReactNode }) {
   let models: RackModel[] = [];
 
   // Phase 15 D-03: the shaper's own rack order, kept on their account so the rack stands the same
@@ -79,5 +90,5 @@ async function BoardRackData({ userId }: { userId: string }) {
   models = rackModelsFromRows(rows, undefined, { tipStyle });
   const rackOrder = await orderRead;
 
-  return <SetupScreen models={models} rackOrder={rackOrder} />;
+  return <SetupScreen models={models} rackOrder={rackOrder} shop={shop} />;
 }

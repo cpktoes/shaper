@@ -33,6 +33,12 @@ describe("accountDeletionStatements", () => {
       sql: 'delete from "user_blanks" where "user_blanks"."clerk_user_id" = $1 returning "id"',
       params: ["user_test"],
     });
+    // Phase 21: the stars the shaper gave other shapers' Shop boards go with the account.
+    const ratingsDelete = accountDeletionStatements(testDb, "user_test")[3];
+    expect(ratingsDelete.toSQL()).toEqual({
+      sql: 'delete from "model_ratings" where "model_ratings"."clerk_user_id" = $1 returning "model_id"',
+      params: ["user_test"],
+    });
   });
 
   it("10. covers every schema table with a clerk_user_id column, and no other — the blanks catalogue is never a target", () => {
@@ -46,6 +52,7 @@ describe("accountDeletionStatements", () => {
       .sort();
 
     expect(tablesWithOwner, "add the new owner-scoped table to accountDeletionStatements in lib/db/account-deletion.ts").toEqual([
+      "model_ratings",
       "models",
       "user_blanks",
       "user_preferences",
@@ -60,7 +67,7 @@ describe("accountDeletionStatements", () => {
 });
 
 describe("deleteAccountData", () => {
-  it("11. resolves { boards, settings, savedBlanks } from the three returned row arrays, batch called once with three statements", async () => {
+  it("11. resolves { boards, settings, savedBlanks } from the three returned row arrays, batch called once with four statements (the ratings too)", async () => {
     const batchSpy = vi
       .spyOn(testDb, "batch")
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -70,7 +77,7 @@ describe("deleteAccountData", () => {
 
     expect(result).toEqual({ boards: 2, settings: 1, savedBlanks: 3 });
     expect(batchSpy).toHaveBeenCalledTimes(1);
-    expect(batchSpy.mock.calls[0][0]).toHaveLength(3);
+    expect(batchSpy.mock.calls[0][0]).toHaveLength(4);
     batchSpy.mockRestore();
   });
 

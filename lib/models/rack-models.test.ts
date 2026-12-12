@@ -100,6 +100,29 @@ describe("rackModelsFromRows", () => {
     ]);
   });
 
+  it("reads where a board stands with the Shop: hidden wins over public; missing reads private (Phase 21)", () => {
+    const withShop = (id: string, extra: Partial<RackRow>): RackRow => ({ ...row(id, FIELDS), ...extra });
+    const result = rackModelsFromRows(
+      [
+        withShop("hidden", { isPublic: true, hiddenAt: new Date(1) }),
+        withShop("hidden-private", { isPublic: false, hiddenAt: new Date(1) }),
+        withShop("public", { isPublic: true, hiddenAt: null }),
+        withShop("private", { isPublic: false, hiddenAt: null }),
+        withShop("copy", { isPublic: false, startedFromName: "Fish" }),
+        row("none", FIELDS),
+      ],
+      vi.fn(),
+    );
+    expect(result.map((model) => [model.id, model.shop, model.startedFromName])).toEqual([
+      ["hidden", "hidden", null],
+      ["hidden-private", "hidden", null],
+      ["public", "public", null],
+      ["private", "private", null],
+      ["copy", "private", "Fish"],
+      ["none", "private", null],
+    ]);
+  });
+
   describe("a board saved under Phase 11 takes the Tip Style it is handed (D-14)", () => {
     /** An UNTYPED version-4 envelope with a Phase 11 blank — no cut on the blank — so no typed
      * literal is left without a cut once 12-09 makes the cut required. */

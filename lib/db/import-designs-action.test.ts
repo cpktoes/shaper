@@ -94,6 +94,11 @@ const ROWS: ModelRow[] = standInRackRows(12).map((row, i) => ({
   createdAt: row.updatedAt,
   updatedAt: row.updatedAt,
   locked: i % 4 === 0 ? true : null,
+  isPublic: false,
+  hiddenAt: null,
+  startedFromId: null,
+  startedFromName: null,
+  copyCount: 0,
 }));
 const FILE_TEXT = JSON.stringify(buildDesignsExport(ROWS, null, NOW), null, 2);
 
