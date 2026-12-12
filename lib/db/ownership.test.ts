@@ -563,7 +563,10 @@ describe("the Community Board Shop's visibility (Phase 21, 21-04)", () => {
 
   it("a copy's one write to its original is copy_count + 1 by id, naming no owner", () => {
     expect(copyCountSource).toMatch(/copyCount:\s*sql`\$\{models\.copyCount\}\s*\+\s*1`/);
-    expect(copyCountSource).toMatch(/\.where\(\s*eq\(\s*models\.id\s*,\s*originalId\s*\)\s*\)/);
+    // Only a board that is in the Shop counts (review WR-02): public and not hidden, beside the id.
+    expect(copyCountSource).toMatch(
+      /\.where\(\s*and\(\s*eq\(\s*models\.id\s*,\s*originalId\s*\)\s*,\s*eq\(\s*models\.isPublic\s*,\s*true\s*\)\s*,\s*isNull\(\s*models\.hiddenAt\s*\)\s*\)\s*\)/,
+    );
     expect(copyCountSource).not.toMatch(/clerkUserId|userId/);
     expect(body(actionsSource, "saveModel")).toMatch(/db\.batch\(\[\s*insert\s*,\s*copyCountIncrement\(startedFromId\)\s*\]\)/);
   });

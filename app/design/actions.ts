@@ -27,6 +27,7 @@ import { boardCopyName, boardIdOf } from "@/lib/account/import-designs";
 import { copyCountIncrement } from "@/lib/db/copy-count";
 import { db } from "@/lib/db/client";
 import { models, userPreferences } from "@/lib/db/schema";
+import { shopWriteTargetOf } from "@/lib/db/shop-writes";
 import { resolveCarryOverTipStyle } from "@/lib/fit-defaults-server";
 import {
   buildSnapshot,
@@ -158,7 +159,21 @@ export async function saveModel(
     // the id is a real one), and the original's count of copies goes up by one in the SAME batch — one
     // round trip, the database adding the one itself. An original deleted or hidden in the meantime
     // matches no row; the copy still saves. Nothing on the original names who copied it.
-    const startedFrom = validStartedFrom(startedFromBoard);
+    //
+    // The browser names the original, so the server checks it (review WR-02): an id that is not a board in the Shop
+    // (private, hidden or gone) is not believed — neither its id nor its name is stored, so a crafted request can
+    // neither raise a private board's count nor manufacture a "Started from" line. A dev stand-in's id was already
+    // dropped above and keeps its name.
+    let startedFrom = validStartedFrom(startedFromBoard);
+    if (startedFrom?.id) {
+      let inTheShop = false;
+      try {
+        inTheShop = (await shopWriteTargetOf(startedFrom.id, userId)) !== null;
+      } catch (error) {
+        console.error("Shaper: couldn't check the board this copy started from", error);
+      }
+      if (!inTheShop) startedFrom = null;
+    }
     const startedFromId = startedFrom?.id ?? null;
     const startedFromName = startedFrom && startedFrom.name !== "" ? startedFrom.name : null;
     const insert = db.insert(models)

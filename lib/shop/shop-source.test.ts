@@ -108,7 +108,8 @@ const SHOP_SERVER_FILES: Record<string, string[]> = {
   "lib/community-server.ts": ["app/actions/brand-in-shop.ts", "app/actions/display-name.ts", "app/layout.tsx", "lib/shop-logo-server.ts"],
   // `lib/shop/shop-board.ts` and `lib/shop/shop-stand-in.ts` take the row's TYPE only (`import type`), asserted below.
   "lib/db/shop-queries.ts": ["lib/shop-server.ts", "lib/shop/shop-board.ts", "lib/shop/shop-stand-in.ts"],
-  "lib/db/shop-writes.ts": ["app/actions/shop.ts"],
+  // `app/design/actions.ts` asks `shopWriteTargetOf` whether the board a copy started from is really in the Shop (review WR-02).
+  "lib/db/shop-writes.ts": ["app/actions/shop.ts", "app/design/actions.ts"],
   "lib/shop-logo-server.ts": ["app/actions/shop-board.ts", "app/actions/shop.ts"],
   "lib/db/shop-logo-queries.ts": ["lib/shop-logo-server.ts"],
 };
