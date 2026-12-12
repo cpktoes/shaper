@@ -272,7 +272,7 @@ Cross-cutting constraints: every file is the surface's own millimetres (D-17, Ru
 **Goal:** Free shapers' boards are public, any public board can be rated 1–5 stars, the top 20 show as small cards under Start a Board on the home page, and a View all page (with Back) lists the top 50 at a time with a page turner, up to 10 small cards a row each showing the board's name, Length, Width, Volume and stars; a premium shaper's boards are private by default and can be made public. The founder's words of 2026-12-09; the earlier to-do `2026-11-15-community-board-rack.md` folds in.
 **Requirements**: R1–R8 (`21-SPEC.md`, the founder's words of 2026-12-09 and 2026-12-10, locked at planning 2026-12-11; decisions D-01–D-40 in `21-CONTEXT.md` (D-30–D-35 added 2026-12-11 during execution: a Pro shaper's logo on the preview, with a switch; D-36–D-40 added 2026-12-12: every signed-in shaper picks a unique display name once, "Shaper Assistant" reserved); the approved `21-UI-SPEC.md`)
 **Depends on:** Phase 20 (the premium mark decides private-by-default)
-**Plans:** 7/11 plans executed in 5 waves (21-10 added 2026-12-11 during execution, planned on Opus, D-30–D-35; 21-11 added 2026-12-12 during execution, planned on Opus, D-36–D-40) (planned 2026-12-11 on Fable; research 21-RESEARCH.md, pattern map 21-PATTERNS.md, rulings D-24–D-29; the checker passed with two accepted size warnings on 21-01 and 21-04 — the executor commits per task)
+**Plans:** 8/11 plans executed in 5 waves (21-10 added 2026-12-11 during execution, planned on Opus, D-30–D-35; 21-11 added 2026-12-12 during execution, planned on Opus, D-36–D-40) (planned 2026-12-11 on Fable; research 21-RESEARCH.md, pattern map 21-PATTERNS.md, rulings D-24–D-29; the checker passed with two accepted size warnings on 21-01 and 21-04 — the executor commits per task)
 
 Plans:
 
@@ -285,7 +285,7 @@ Plans:
 - [x] 21-07-PLAN.md
 - [ ] 21-08-PLAN.md
 - [ ] 21-09-PLAN.md
-- [ ] 21-10-PLAN.md
+- [x] 21-10-PLAN.md
 - [ ] 21-11-PLAN.md
 
 **Wave 1**
@@ -303,7 +303,7 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2)*
 
-- [ ] **21-10:** A Pro shaper's logo on the preview of their public boards — the order form's logo beside "Shaped by" at 32 dots, read on the server by the board's owner (premium at read time, Phase 19's lapse rule), only on the opened preview's payload, never on the cards; a `Show my logo in the Shop` switch in the COMMUNITY group (on by default, one nullable column, migration 0017 applied with 0016 at go-live); the report email says when a logo showed; the founder's look at the checkpoint (D-30–D-35, the founder 2026-12-11: "Add it. But the user needs the option to turn it off if they want.")
+- [x] **21-10:** A Pro shaper's logo on the preview of their public boards — the order form's logo beside "Shaped by" at 32 dots, read on the server by the board's owner (premium at read time, Phase 19's lapse rule), only on the opened preview's payload, never on the cards; a `Show my logo in the Shop` switch in the COMMUNITY group (on by default, one nullable column, migration 0017 applied with 0016 at go-live); the report email says when a logo showed; the founder's look at the checkpoint (D-30–D-35, the founder 2026-12-11: "Add it. But the user needs the option to turn it off if they want.")
 
 **Wave 4** *(blocked on Wave 3)*
 
@@ -343,4 +343,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 18. A GUIDE on Every Page | 10/10 | Complete    | 2026-11-10 |
 | 19. Your Brand on the Order Form and in the Shaping Bay | 9/9 | Complete    | 2026-12-08 |
 | 20. Pro Files — One Long Sheet and 3D CAD Files | 5/5 | Complete    | 2026-12-10 |
-| 21. Community Board Shop | 7/11 | In Progress|  |
+| 21. Community Board Shop | 8/11 | In Progress|  |
