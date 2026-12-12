@@ -34,6 +34,10 @@ import {
   shopStandInViewer,
   standInShopMean,
   standInShopRows,
+  SHOP_STAND_IN_COUNT,
+  SHOP_STAND_IN_LOGOS,
+  shopStandInLogoBoardId,
+  type ShopStandInLogoCase,
 } from "./shop-stand-in";
 
 describe("the Shop stand-in is dev-only (T-21-03)", () => {
@@ -154,6 +158,57 @@ describe("the twenty stand-in boards", () => {
     };
     expect(lineOf("Channel Bottom Thruster")).toBe("2 cuts · 6 channels");
     expect(lineOf("Fish")).toBe("All flat");
+  });
+});
+
+describe("the stand-in's logo cases (21-10, D-30 to D-32)", () => {
+  const CASES: ShopStandInLogoCase[] = ["shown", "alone", "widest", "lapsed", "off", "free"];
+  // The board each entry's comment names: a shifted recipe fails here loudly, never quietly moves a case.
+  const NAMED: Record<ShopStandInLogoCase, string> = {
+    shown: `Shortboard 6'0"`,
+    alone: "Fish",
+    widest: `Longboard 12'0"`,
+    free: "Winged Step-Up",
+    lapsed: "Channel Bottom Thruster",
+    off: "Mid-length",
+  };
+  const rows = standInShopRows(SHOP_STAND_IN_COUNT);
+
+  it("every case appears exactly once, and shopStandInLogoBoardId answers it", () => {
+    const cases = Object.values(SHOP_STAND_IN_LOGOS).map((entry) => entry.case).sort();
+    expect(cases).toEqual([...CASES].sort());
+    for (const c of CASES) expect(SHOP_STAND_IN_LOGOS[shopStandInLogoBoardId(c)].case).toBe(c);
+  });
+
+  it("each keyed board is the one its comment names, on the shelf", () => {
+    for (const c of CASES) {
+      const row = rows.find((r) => r.id === shopStandInLogoBoardId(c));
+      expect(row?.name, c).toBe(NAMED[c]);
+      expect(row?.own, c).toBe(false);
+    }
+  });
+
+  it("shown and widest have a display name, widest the longest; alone has none", () => {
+    const named = (c: ShopStandInLogoCase) => rows.find((r) => r.id === shopStandInLogoBoardId(c))!.displayName;
+    expect(named("shown")).not.toBeNull();
+    expect(named("widest")).toBe(SHOP_STAND_IN_LONG_DISPLAY_NAME);
+    expect(named("alone")).toBeNull();
+    const longest = Math.max(...rows.map((r) => r.displayName?.length ?? 0));
+    expect(named("widest")!.length).toBe(longest);
+  });
+
+  it("each case's owner is what its name says", () => {
+    const entry = (c: ShopStandInLogoCase) => SHOP_STAND_IN_LOGOS[shopStandInLogoBoardId(c)];
+    for (const c of ["shown", "alone", "widest"] as const) {
+      expect(entry(c)).toMatchObject({ premium: true, brandInShop: true });
+      expect(entry(c).logo).not.toBeNull();
+    }
+    expect(entry("shown").logo).toBe("wide");
+    expect(entry("alone").logo).toBe("tall");
+    expect(entry("widest").logo).toBe("veryWide");
+    expect(entry("lapsed")).toMatchObject({ premium: false, logo: "wide", brandInShop: true });
+    expect(entry("off")).toMatchObject({ premium: true, logo: "wide", brandInShop: false });
+    expect(entry("free")).toMatchObject({ premium: false, logo: null });
   });
 });
 
