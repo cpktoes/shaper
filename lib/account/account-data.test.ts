@@ -85,6 +85,8 @@ const preferencesRow: UserPreferenceRow = {
   brandWallLogoWidth: WALL_LOGO.width,
   brandWallLogoHeight: WALL_LOGO.height,
   displayName: null,
+  // Plan 21-10 (D-31): the Show my logo in the Shop switch, never set (reads as on).
+  brandInShop: null,
   createdAt: new Date("2026-09-01T10:05:00.000Z"),
   updatedAt: new Date("2026-10-03T07:00:00.000Z"),
 };
@@ -148,7 +150,9 @@ describe("buildDesignsExport (D-02)", () => {
     };
     walk(result);
     expect(keys.length).toBeGreaterThan(0);
-    expect(keys.filter((key) => key.toLowerCase().startsWith("brand"))).toEqual([]);
+    // `brandInShop` (plan 21-10, D-31) is an App Default Setting — the Show my logo in the Shop tick box, a boolean — not
+    // the brand itself, so it travels with the other settings; every brand column stays out.
+    expect(keys.filter((key) => key.toLowerCase().startsWith("brand") && key !== "brandInShop")).toEqual([]);
     const text = JSON.stringify(result);
     expect(text).not.toContain("data:");
     expect(text).not.toContain(SALT_LINE_LINES.name);

@@ -19,7 +19,9 @@
  * `brand_address_2` text and `brand_contact` text. And the three wall-logo columns, migration 0015 (Phase 19, D-26: a
  * premium shaper's optional second logo for the 3D bay's walls, and its pixel size): `brand_wall_logo` text,
  * `brand_wall_logo_width` integer and `brand_wall_logo_height` integer. And `display_name` text, migration 0016 (Phase 21,
- * D-04: the name shown with a shaper's public boards in the Community Board Shop). Line 2 also checks the five
+ * D-04: the name shown with a shaper's public boards in the Community Board Shop), and `brand_in_shop` boolean, migration
+ * 0017 (Phase 21, D-31: whether a premium shaper's logo shows on their public boards' Shop preview; null reads as on).
+ * Line 2 also checks the five
  * Shop columns migration 0016 adds to `models` (Phase 21, D-01, D-12, D-17, D-21): `is_public` boolean,
  * `hidden_at` timestamp with time zone, `started_from_id` uuid, `started_from_name` text and `copy_count`
  * integer. And line 4 checks that the `model_ratings` table exists with its five columns, migration 0016
@@ -35,7 +37,7 @@
  * when it applied nothing, so that line proves nothing on its own. This script asks the database.
  *
  * It writes nothing. It prints exactly five lines:
- *   user_preferences: planer_max_depth_mm double precision, deck_skin_mm double precision, tip_style text, hidden_blank_makers text, rack_order text, starred_blanks text, brand_logo text, brand_logo_width integer, brand_logo_height integer, brand_layout text, brand_name text, brand_phone text, brand_address_1 text, brand_address_2 text, brand_contact text, brand_wall_logo text, brand_wall_logo_width integer, brand_wall_logo_height integer, display_name text (19 of 19 columns); extra_center_thickness_mm absent (expected absent)
+ *   user_preferences: planer_max_depth_mm double precision, deck_skin_mm double precision, tip_style text, hidden_blank_makers text, rack_order text, starred_blanks text, brand_logo text, brand_logo_width integer, brand_logo_height integer, brand_layout text, brand_name text, brand_phone text, brand_address_1 text, brand_address_2 text, brand_contact text, brand_wall_logo text, brand_wall_logo_width integer, brand_wall_logo_height integer, display_name text, brand_in_shop boolean (20 of 20 columns); extra_center_thickness_mm absent (expected absent)
  *   models: locked boolean, is_public boolean, hidden_at timestamp with time zone, started_from_id uuid, started_from_name text, copy_count integer (6 of 6 columns)
  *   user_blanks: id uuid, clerk_user_id text, copy jsonb, rocker jsonb, created_at timestamp with time zone, updated_at timestamp with time zone (6 of 6 columns)
  *   model_ratings: model_id uuid, clerk_user_id text, stars smallint, created_at timestamp with time zone, updated_at timestamp with time zone (5 of 5 columns)
@@ -46,7 +48,7 @@
  * (`models: locked boolean, is_public missing, … (1 of 6 columns)` before migration 0016). Line 3 reads `missing` in place of any `user_blanks` column it did not find, and
  * `user_blanks missing (0 of 6 columns)` when the table is not there at all; line 4 the same for
  * `model_ratings` (`model_ratings missing (0 of 5 columns)`). Exits 1 when fewer than
- * 19 of the 19 columns match their types, when fewer than 6 of the 6 `models` columns match theirs,
+ * 20 of the 20 columns match their types, when fewer than 6 of the 6 `models` columns match theirs,
  * when fewer than 6 of the 6 `user_blanks` columns match theirs, when fewer than 5 of the 5
  * `model_ratings` columns match theirs, or when the retired column's actual state differs from the
  * expected one. Only column names, their types
@@ -121,10 +123,13 @@
  *
  *   production — Phase 21 go-live (plan 21-09), the founder only, from the main checkout. Migration 0016 (the
  *   Community Board Shop: five `models` columns, the `model_ratings` table and `user_preferences.display_name`) is
- *   ADDITIVE, so it runs BEFORE the push (CLAUDE.md Database): check first (expected `display_name missing
- *   (18 of 19 columns)`, `models: locked boolean, is_public missing, … (1 of 6 columns)` and `model_ratings missing
- *   (0 of 5 columns)`, exit 1), then migrate, then check again (expected `(19 of 19 columns)`, `(6 of 6 columns)` and
- *   `(5 of 5 columns)`, exit 0, one more migration recorded). The same three commands as the go-lives above:
+ *   ADDITIVE, so it runs BEFORE the push (CLAUDE.md Database). Migration 0017 (plan 21-10, D-31:
+ *   `user_preferences.brand_in_shop`, the Show my logo in the Shop switch) is additive too and lands in the same one
+ *   `npm run db:migrate:prod`, so production goes straight from 0015 to 0017: check first (expected `display_name missing,
+ *   brand_in_shop missing (18 of 20 columns)`, `models: locked boolean, is_public missing, … (1 of 6 columns)` and
+ *   `model_ratings missing (0 of 5 columns)`, exit 1), then migrate, then check again (expected `(20 of 20 columns)`,
+ *   `(6 of 6 columns)` and `(5 of 5 columns)`, exit 0, two more migrations recorded). The same three commands as the
+ *   go-lives above:
  *     bash -c 'trap "rm -f .env.production.pull" EXIT INT TERM; npx vercel env pull --yes --environment=production .env.production.pull && CHECK_ENV_FILE=.env.production.pull npx --no-install tsx scripts/check-preference-columns.ts'
  *     npm run db:migrate:prod
  *     bash -c 'trap "rm -f .env.production.pull" EXIT INT TERM; npx vercel env pull --yes --environment=production .env.production.pull && CHECK_ENV_FILE=.env.production.pull npx --no-install tsx scripts/check-preference-columns.ts'
@@ -141,7 +146,7 @@ import path from "node:path";
 
 /**
  * The Phase 12 columns, then quick task 260926-wmf's, then Phase 15's, then quick task 261016-usz's,
- * then Phase 19's (migrations 0014 and 0015), and the type each must have.
+ * then Phase 19's (migrations 0014 and 0015), then Phase 21's (0016 and 0017), and the type each must have.
  */
 const NEW_COLUMNS = [
   { name: "planer_max_depth_mm", type: "double precision" },
@@ -168,6 +173,8 @@ const NEW_COLUMNS = [
   { name: "brand_wall_logo_height", type: "integer" },
   // Phase 21 D-04, migration 0016: the name shown with a shaper's public boards in the Shop.
   { name: "display_name", type: "text" },
+  // Phase 21 D-31, migration 0017: whether a premium shaper's logo shows on their public boards' Shop preview.
+  { name: "brand_in_shop", type: "boolean" },
 ] as const;
 
 /**
@@ -248,7 +255,7 @@ async function main(): Promise<void> {
       and column_name in ('planer_max_depth_mm', 'deck_skin_mm', 'tip_style', 'hidden_blank_makers', 'rack_order', 'starred_blanks',
         'brand_logo', 'brand_logo_width', 'brand_logo_height', 'brand_layout', 'brand_name', 'brand_phone',
         'brand_address_1', 'brand_address_2', 'brand_contact', 'brand_wall_logo', 'brand_wall_logo_width',
-        'brand_wall_logo_height', 'display_name', 'extra_center_thickness_mm')
+        'brand_wall_logo_height', 'display_name', 'brand_in_shop', 'extra_center_thickness_mm')
   `);
   const found = new Map<string, string>();
   for (const row of columnResult.rows as Array<{ column_name: string; data_type: string }>) {

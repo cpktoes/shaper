@@ -13,11 +13,12 @@
  * Pure: no React, browser or database import (the row type is a type only).
  */
 
+import type { BrandLogo } from "@/lib/brand-preference";
 import type { OutlineSpec } from "@/lib/geometry/board";
 import { designFinPlacement, type DesignSummary } from "@/lib/geometry/design";
 import type { FinMark } from "@/lib/geometry/fins";
 import type { ShopRow } from "@/lib/db/shop-queries";
-import { parseSnapshot } from "@/lib/models/design-snapshot";
+import { parseSnapshot, type DesignSnapshotFields } from "@/lib/models/design-snapshot";
 import { rackBoardFigures } from "@/lib/models/rack-models";
 
 /**
@@ -46,6 +47,18 @@ export interface ShopCard {
   updatedAt: string;
   /** Whether the reader owns this board. */
   own: boolean;
+}
+
+/**
+ * One board's preview, as `openShopBoard` answers it (D-10, D-30, D-33): the full design, the id and name a copy remembers
+ * as `Started from`, and — only for a Pro owner who has a logo and left `Show my logo in the Shop` on — that owner's
+ * paper logo, already through the order form's allow-list on the server. Never the owner's id. The cards (`ShopCard`)
+ * never carry a logo.
+ */
+export interface ShopBoardPreview {
+  fields: DesignSnapshotFields;
+  startedFrom: { id: string; name: string };
+  logo?: BrandLogo | null;
 }
 
 /** Who is looking, as the browser may know it: two booleans, never a claim. */

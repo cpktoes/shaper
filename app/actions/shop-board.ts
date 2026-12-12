@@ -11,26 +11,29 @@
  * Server Functions are reachable by a direct POST, so the id is checked here: a uuid (`boardIdOf`), or a stand-in id that
  * only the dev-only stand-in honours; anything else answers `not-public`, as does a board that is private, hidden, gone
  * or unreadable.
+ *
+ * The owner's logo (21-10, D-30, D-33) rides here and nowhere else — read by `readShopLogo` beside the board, through the
+ * order form's picture check, only for a Pro owner who left `Show my logo in the Shop` on — and never the owner's id.
  */
 
 import { boardIdOf } from "@/lib/account/import-designs";
-import { parseSnapshot, type DesignSnapshotFields } from "@/lib/models/design-snapshot";
+import { parseSnapshot } from "@/lib/models/design-snapshot";
+import { readShopLogo } from "@/lib/shop-logo-server";
 import { readShopBoard } from "@/lib/shop-server";
+import type { ShopBoardPreview } from "@/lib/shop/shop-board";
 import type { ShopRefusal } from "@/lib/shop/shop-refusal";
 import { shopStandInIdOf } from "@/lib/shop/shop-stand-in";
 
-export type OpenShopBoardResult =
-  | { ok: true; fields: DesignSnapshotFields; startedFrom: { id: string; name: string } }
-  | ShopRefusal;
+export type OpenShopBoardResult = ({ ok: true } & ShopBoardPreview) | ShopRefusal;
 
 export async function openShopBoard(id: unknown): Promise<OpenShopBoardResult> {
   const boardId = boardIdOf(id) ?? shopStandInIdOf(id);
   if (boardId === null) return { ok: false, reason: "not-public" };
   try {
-    const row = await readShopBoard(boardId);
+    const [row, logo] = await Promise.all([readShopBoard(boardId), readShopLogo(boardId)]);
     if (row === null) return { ok: false, reason: "not-public" };
     const fields = parseSnapshot(row.snapshot);
-    return { ok: true, fields, startedFrom: { id: row.id, name: row.name } };
+    return { ok: true, fields, startedFrom: { id: row.id, name: row.name }, logo };
   } catch (error) {
     console.error(`Shaper: the Shop board ${boardId} could not be opened`, error);
     return { ok: false, reason: "not-public" };

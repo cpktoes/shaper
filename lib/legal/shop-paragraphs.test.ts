@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { SHOP_COPY } from "@/lib/shop/shop-copy";
 import { LEGAL_DOCUMENTS, legalOutline } from "./documents";
 
 /**
@@ -122,6 +123,17 @@ describe("the Shop's paragraphs on the Privacy and Terms pages match 21-UI-SPEC.
     expect(terms).not.toContain("**Free accounts: designs are public.**");
     expect(terms).not.toContain("**Paid accounts: designs are private.**");
     expect(terms).not.toContain("become public again");
+  });
+
+  it("the Privacy page's Your brand paragraph ends with where a Pro shaper's logo appears, naming the setting (21-10)", () => {
+    const brand = linesOpening(readLegal("privacy"), "**Your brand.**");
+    expect(brand).toHaveLength(1);
+    expect(brand[0].endsWith(
+      " Your logo is the one exception: while you're on a paid plan, it's shown small on the preview of each of your public " +
+        "boards in the Community Board Shop, unless you turn off Show my logo in the Shop in App Default Settings.",
+    )).toBe(true);
+    // The setting's own name, so the page and the tick box can't drift apart.
+    expect(brand[0]).toContain(SHOP_COPY.logo.settingsLabel);
   });
 
   it("no heading moved: both pages keep the sections they had", () => {

@@ -101,7 +101,8 @@ test.describe("the Community Board Shop's preview", () => {
       // The preview fits the screen (a 1280 × 800 computer without scrolling; a 390 × 664 iPhone with Safari's bar by at most
       // a few dots, the 3D's least height).
       const body = preview.locator("[data-shop-preview-body]");
-      const most = testInfo.project.name === "iphone" ? 24 : 1;
+      // 32 on the iPhone, not 24: a Pro maker's logo makes the credit row 32 dots, not the words' 16 (measured 25 on a 390 × 664 iPhone, 2026-12-12; the founder's ruling, 21-10).
+      const most = testInfo.project.name === "iphone" ? 32 : 1;
       await expect.poll(async () => body.evaluate((el) => el.scrollHeight - el.clientHeight), { timeout: 10_000 }).toBeLessThanOrEqual(most);
     });
   }

@@ -13,11 +13,13 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } fr
 import { useBelowShellWidth } from "@/components/design/use-viewer-media";
 import { dimensionsRow } from "@/components/print-sheets/order-form-words";
 import { useUnits } from "@/components/units-provider";
+import type { BrandLogo } from "@/lib/brand-preference";
 import { buildOutline } from "@/lib/geometry/outline";
 import type { DesignSnapshotFields } from "@/lib/models/design-snapshot";
 import type { ShopCard, ShopViewer } from "@/lib/shop/shop-board";
 import { PREVIEW_WIRE_LEAST, previewFitScale, previewWireFit } from "@/lib/shop/preview-fit";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
+import { shopLogoBox } from "@/lib/shop/shop-logo";
 import { cn } from "@/lib/utils";
 import { RatingRow } from "./rating-row";
 import { HideDialog } from "./hide-dialog";
@@ -106,7 +108,11 @@ export default function ShopPreviewDialog({
   );
 }
 
-type FullBoard = { status: "loading" } | { status: "ready"; request: ShopCopyRequest } | { status: "failed" };
+/**
+ * The rest of the board, once fetched. The maker's logo (21-10, D-30) is kept beside the copy request, never inside it, so
+ * it can never travel into a copy or the open-board memory.
+ */
+type FullBoard = { status: "loading" } | { status: "ready"; request: ShopCopyRequest; logo: BrandLogo | null } | { status: "failed" };
 
 interface PreviewBodyProps {
   card: ShopCard;
@@ -128,7 +134,11 @@ function PreviewBody({ card, viewer, onOpenCopy, reported, onReported, onHidden 
     openShopBoard(card.id)
       .then((result) => {
         if (!live) return;
-        setFull(result.ok ? { status: "ready", request: { fields: result.fields, startedFrom: result.startedFrom } } : { status: "failed" });
+        setFull(
+          result.ok
+            ? { status: "ready", request: { fields: result.fields, startedFrom: result.startedFrom }, logo: result.logo ?? null }
+            : { status: "failed" },
+        );
       })
       .catch(() => {
         if (live) setFull({ status: "failed" });
@@ -139,6 +149,10 @@ function PreviewBody({ card, viewer, onOpenCopy, reported, onReported, onHidden 
   }, [card.id]);
 
   const failed = full.status === "failed";
+  // The maker's logo (D-30): only a Pro owner's, only once the board has landed, and gone if the picture won't draw.
+  const [logoBroken, setLogoBroken] = useState(false);
+  const logo = full.status === "ready" && !logoBroken ? full.logo : null;
+  const logoBox = logo ? shopLogoBox(logo) : null;
   // The side and bottom drawings' facts, worked out once when the board lands.
   const facts = useMemo(() => (full.status === "ready" ? shopBoardFacts(full.request.fields) : null), [full]);
   // Sign in to rate (signed out): the sign-in popup, nested over the preview so closing it comes back here.
@@ -268,10 +282,29 @@ function PreviewBody({ card, viewer, onOpenCopy, reported, onReported, onHidden 
         <p data-shop-preview-name className="line-clamp-2 text-[20px] leading-[1.2] font-semibold break-words text-surf-ink">
           {card.name}
         </p>
-        {card.displayName !== null && (
-          <p data-shop-preview-shaped-by className="text-xs text-surf-ink-muted">
-            {SHOP_COPY.preview.shapedBy(card.displayName)}
-          </p>
+        {/* The credit row: a Pro maker's logo, small on a white plate so a dark paper logo reads on every theme, then
+            "Shaped by …" (21-10, D-30). With neither, nothing — a free shaper's preview is exactly as it was. */}
+        {(card.displayName !== null || (logo && logoBox)) && (
+          <div data-shop-preview-credit className="flex items-center gap-2">
+            {logo && logoBox && (
+              // eslint-disable-next-line @next/next/no-img-element -- a data URL from the account, never optimised
+              <img
+                data-shop-preview-logo
+                src={logo.src}
+                width={logoBox.width}
+                height={logoBox.height}
+                style={{ width: `${logoBox.width}px`, height: `${logoBox.height}px` }}
+                alt={card.displayName ?? SHOP_COPY.logo.alt}
+                onError={() => setLogoBroken(true)}
+                className="flex-none rounded-sm bg-white"
+              />
+            )}
+            {card.displayName !== null && (
+              <p data-shop-preview-shaped-by className="min-w-0 text-xs text-surf-ink-muted">
+                {SHOP_COPY.preview.shapedBy(card.displayName)}
+              </p>
+            )}
+          </div>
         )}
         {card.startedFromName !== null && (
           <p data-shop-preview-started-from className="text-xs text-surf-ink-muted">

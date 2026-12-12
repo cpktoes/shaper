@@ -1,9 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import type { ShopRow } from "@/lib/db/shop-queries";
 import { designFinPlacement } from "@/lib/geometry/design";
 import { parseSnapshot } from "@/lib/models/design-snapshot";
 import { rackBoardFigures } from "@/lib/models/rack-models";
-import { shopCardsFromRows } from "./shop-board";
+import { shopCardsFromRows, type ShopBoardPreview, type ShopCard } from "./shop-board";
 import { standInShopRows } from "./shop-stand-in";
 
 describe("shopCardsFromRows — one bad board never takes the Shop down (Error R4)", () => {
@@ -45,5 +45,21 @@ describe("shopCardsFromRows — one bad board never takes the Shop down (Error R
   it("never carries the snapshot to the browser", () => {
     const [card] = shopCardsFromRows([good], vi.fn());
     expect(Object.keys(card)).not.toContain("snapshot");
+  });
+});
+
+describe("the maker's logo never rides on the shelf, the /shop page or a card (21-10, D-30, D-33)", () => {
+  it("the rows and the cards hold no data URL and no logo key", () => {
+    const rows = standInShopRows(51);
+    const cards = shopCardsFromRows(rows, vi.fn());
+    for (const text of [JSON.stringify(rows), JSON.stringify(cards)]) {
+      expect(text).not.toContain("data:image");
+      expect(text).not.toContain('"logo"');
+    }
+  }, 60_000);
+
+  it("a card has no logo property, and a preview may carry one", () => {
+    expectTypeOf<ShopCard>().not.toHaveProperty("logo");
+    expectTypeOf<ShopBoardPreview>().toHaveProperty("logo");
   });
 });

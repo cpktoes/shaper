@@ -101,6 +101,13 @@ export const SHOP_COPY = {
     useBrandName: "Use my brand name",
     menuSubtitle: "Units, theme, defaults, fit, name, brand",
   },
+  /** A Pro shaper's logo on their public boards' preview, and its switch in App Default Settings (21-10, D-30, D-31). */
+  logo: {
+    settingsLabel: "Show my logo in the Shop",
+    settingsHelp: "Your order form's logo, shown small on the preview of each of your public boards.",
+    saveFailed: "Your logo setting couldn't be saved. Check your connection and try again.",
+    alt: "The maker's logo",
+  },
   openCopyMode: {
     title: "Open a copy of this board?",
     action: "Discard & Open",

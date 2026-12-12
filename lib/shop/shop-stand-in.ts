@@ -16,6 +16,7 @@
  * Pure: no React, browser or database import, and never the blank catalogue's disk reader — the presets' own blanks
  * ship with the app in `preset-blanks`, which is all this reads. The rows carry no owner and no account id.
  */
+import type { BrandFixtureLogoKey } from "@/lib/brand/__fixtures__/brand-fixture-logos";
 import { presetDesignFields } from "@/lib/blanks/preset-blanks";
 import type { ShopRow } from "@/lib/db/shop-queries";
 import { DEFAULT_BOTTOM, startingChannels, startingCut, type BoardBottom } from "@/lib/geometry/bottom";
@@ -111,6 +112,47 @@ export function shopStandInViewer(
   if (choice === "pro") return { signedIn: true, canHide: false, userId: SHOP_STAND_IN_USER, premium: true };
   if (choice === "founder") return { signedIn: true, canHide: true, userId: SHOP_STAND_IN_USER, premium: true };
   return { signedIn: false, canHide: false, userId: null, premium: false };
+}
+
+/**
+ * The stand-in's logo cases (21-10, D-30 to D-32): which boards' previews show their maker's logo, and why the others
+ * don't. Tests and pictures find a board by its case (`shopStandInLogoBoardId`), never by a typed name.
+ */
+export type ShopStandInLogoCase = "shown" | "alone" | "widest" | "lapsed" | "off" | "free";
+
+/** One case's owner: whether they are premium, which fixture paper logo they hold (none = null) and their switch. */
+export interface ShopStandInLogo {
+  case: ShopStandInLogoCase;
+  premium: boolean;
+  logo: BrandFixtureLogoKey | null;
+  brandInShop: boolean;
+}
+
+/**
+ * The boards whose owners the logo cases stand in for, keyed by the first pass's ids (`stand-in-shop-01` is `RECIPES[0]`).
+ * Every board not here is a free shaper's, with no logo. The viewer's own board (`My Daily Driver`, the recipe marked
+ * `own`) is not here: its logo follows the stand-in viewer (`lib/shop-logo-server.ts`).
+ */
+export const SHOP_STAND_IN_LOGOS: Readonly<Record<string, ShopStandInLogo>> = {
+  // `Shortboard 6'0"`, shaped by Salt Line: a Pro owner with a display name and the wide logo — the logo shown.
+  "stand-in-shop-01": { case: "shown", premium: true, logo: "wide", brandInShop: true },
+  // `Fish`, no display name: a Pro owner with the tall logo — the logo standing alone in the row.
+  "stand-in-shop-02": { case: "alone", premium: true, logo: "tall", brandInShop: true },
+  // `Longboard 12'0"`, the longest display name: a Pro owner with the very wide logo — the 160-dot cap.
+  "stand-in-shop-03": { case: "widest", premium: true, logo: "veryWide", brandInShop: true },
+  // `Winged Step-Up`: a free shaper with no logo — nothing drawn.
+  "stand-in-shop-05": { case: "free", premium: false, logo: null, brandInShop: true },
+  // `Channel Bottom Thruster`: a lapsed plan with a logo still kept — nothing drawn, nothing cleared.
+  "stand-in-shop-06": { case: "lapsed", premium: false, logo: "wide", brandInShop: true },
+  // `Mid-length`: a Pro owner with a logo who switched Show my logo in the Shop off — nothing drawn.
+  "stand-in-shop-09": { case: "off", premium: true, logo: "wide", brandInShop: false },
+};
+
+/** The one stand-in board carrying a logo case. */
+export function shopStandInLogoBoardId(c: ShopStandInLogoCase): string {
+  const found = Object.entries(SHOP_STAND_IN_LOGOS).find(([, entry]) => entry.case === c);
+  if (!found) throw new Error(`no stand-in board for the logo case ${c}`);
+  return found[0];
 }
 
 type PresetId = BoardPreset["id"];
