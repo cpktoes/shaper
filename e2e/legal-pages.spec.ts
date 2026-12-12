@@ -86,4 +86,39 @@ test.describe("Terms and Privacy pages", () => {
       }
     });
   }
+
+  /**
+   * Phase 21 (D-19, D-05, D-29): each page carries the Community Board Shop's paragraph under its own
+   * bold lead — Privacy's "Your designs." and Terms' "Public and private boards." — whole, as one
+   * paragraph, with no heading added and the privacy table still six rows. The paragraph's words are
+   * read from the file (which `lib/legal/shop-paragraphs.test.ts` holds to 21-UI-SPEC.md § L); only the
+   * two leads are typed here.
+   */
+  const SHOP_LEADS = { privacy: "Your designs.", terms: "Public and private boards." } as const;
+
+  for (const slug of ["privacy", "terms"] as const) {
+    test(`${LEGAL_DOCUMENTS[slug].route} shows the Shop paragraph under its bold lead "${SHOP_LEADS[slug]}"`, async ({
+      page,
+    }) => {
+      const markdown = readDocument(slug);
+      const lead = SHOP_LEADS[slug];
+      const line = markdown.split(/\r?\n/).find((l) => l.startsWith(`**${lead}**`));
+      expect(line, `${LEGAL_DOCUMENTS[slug].file} should have a paragraph opening **${lead}**`).toBeTruthy();
+      const shown = line!.replaceAll("**", "");
+
+      await page.goto(LEGAL_DOCUMENTS[slug].route);
+      const legalPage = page.locator(`[data-legal-page="${slug}"]`);
+
+      const paragraph = legalPage.locator("p").filter({ has: page.locator("strong", { hasText: lead }) });
+      await expect(paragraph).toHaveCount(1);
+      await expect(paragraph.locator("strong").first()).toHaveText(lead);
+      await expect(paragraph).toHaveText(shown);
+      await paragraph.scrollIntoViewIfNeeded();
+      await expect(paragraph).toBeVisible();
+
+      await expect(legalPage).not.toContainText("become public again");
+      await expect(legalPage.getByRole("heading", { level: 2 })).toHaveText(legalOutline(markdown).sections);
+      if (slug === "privacy") await expect(legalPage.locator("table tbody tr")).toHaveCount(6);
+    });
+  }
 });
