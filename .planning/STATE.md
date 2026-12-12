@@ -5,16 +5,16 @@ milestone_name: "Premium: Your Brand and Pro Files"
 current_phase: 21
 current_phase_name: Community Board Shop
 status: executing
-stopped_at: "Phase 21 Wave 1 merged 2026-12-11: 21-02 (blocked words) and 21-01 (the tracer, rebuilt to sketch 024 — F card, 3D-in-a-window preview, pill rating, seven dimensions — approved by the founder: \"approved\"); gate green on a quiet machine (tsc, 292 unit files, build, Board Rack p1); next: Wave 2 (21-03..07) in worktrees"
-last_updated: "2026-12-12T07:48:37.000Z"
-last_activity: 2026-12-11
-last_activity_desc: Phase 21 Wave 1 merged (21-01 approved, 21-02) — 2 of 10 plans
+stopped_at: "Phase 21 Wave 2 merged 2026-12-12: 21-03, 21-04, 21-05 (makers → defaults, D-37), 21-06 approved by the founder, 21-07 complete; gate green (tsc, lint, build; 12 unit files that timed out at load 30 passed alone, 2268 tests; 15 Shop-related browser specs 375 passed); the display name re-ruled three times → D-36–D-40, plan 21-11 (Wave 4) written on Opus and checked; Wave 3 (21-10, the Pro logo) building in a worktree; next: 21-10 checkpoint, then Wave 4 (21-08 + 21-11), Wave 5 (21-09 go-live: 0016+0017+0018)"
+last_updated: "2026-12-12T10:00:00.000Z"
+last_activity: 2026-12-12
+last_activity_desc: Phase 21 Wave 2 merged (21-03..07, four approved by the founder); 21-11 planned (D-36–D-40); Wave 3 building — 7 of 11 plans
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 25
-  completed_plans: 16
-  percent: 64
+  completed_plans: 21
+  percent: 84
 ---
 
 # Project State
@@ -35,9 +35,9 @@ Archived: the roadmap as shipped in [milestones/v1.5-ROADMAP.md](milestones/v1.5
 Before this: v1.4 — Foil the Way a Shaper Cuts It — closed 2026-09-27, archived and tagged `v1.4`; v1.0–v1.3 sit alongside.
 
 Phase: 21 (Community Board Shop) — EXECUTING
-Plan: 2 of 11
+Plan: 7 of 11
 Status: Executing Phase 21
-Last activity: 2026-12-11 — Phase 21 Wave 1 merged (21-01 approved by the founder, 21-02); 21-10 (a Pro shaper's logo on the preview, D-30–D-35) added 2026-12-11 — 10 plans in 5 waves
+Last activity: 2026-12-12 — Phase 21 Wave 2 merged (21-03, 21-04, 21-05, 21-06 approved by the founder; 21-07 complete); the display name re-ruled three times (D-36–D-40: required, unique, no anonymous, "Shaper Assistant" reserved) and planned as 21-11 in Wave 4; Wave 3 (21-10, the Pro logo) building in a worktree
 
 ## Performance Metrics
 
