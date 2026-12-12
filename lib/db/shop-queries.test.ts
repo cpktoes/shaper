@@ -61,22 +61,27 @@ describe("the Shop's public reads (lib/db/shop-queries.ts)", () => {
     }
   });
 
+  // The ONE place a select may mention the owner's column: the `own` flag, which leaves the database as a boolean. Matched
+  // as a whole expression so nothing else can ride along inside it (review WT-05).
+  const OWN_FLAG =
+    /own:\s*viewerId === null\s*\?\s*sql<boolean>`false`\s*:\s*sql<boolean>`\(\$\{models\.clerkUserId\} = \$\{viewerId\}\)`/g;
+
   it("every select names its columns, and none names the owner", () => {
     expect(source).not.toMatch(/\.select\s*\(\s*\)/);
     const shapes = selectShapes(source);
     expect(shapes.length).toBeGreaterThanOrEqual(3);
-    for (const shape of shapes) expect(shape).not.toMatch(/clerkUserId\s*:/);
+    for (const shape of shapes) {
+      expect(shape).not.toMatch(/clerkUserId\s*:/);
+      // Whatever the select carries, take the own flag away and no owner column is left — whichever line it is written on.
+      expect(shape.replace(OWN_FLAG, ""), shape.slice(0, 80)).not.toMatch(/clerkUserId/);
+    }
   });
 
-  it("the owner column appears only in the display-name join and the own flag", () => {
-    const uses = source.match(/[^\n]*models\.clerkUserId[^\n]*/g) ?? [];
-    expect(uses.length).toBe(2);
-    for (const line of uses) {
-      expect(
-        /eq\(\s*userPreferences\.clerkUserId\s*,\s*models\.clerkUserId\s*\)/.test(line) || /\bown\s*:/.test(line),
-        line.trim(),
-      ).toBe(true);
-    }
+  it("the owner column appears only in the display-name join and inside the own flag — counted by occurrence, not by line", () => {
+    const uses = source.match(/models\.clerkUserId/g) ?? [];
+    expect(uses).toHaveLength(2);
+    expect(source.match(/eq\(\s*userPreferences\.clerkUserId\s*,\s*models\.clerkUserId\s*\)/g) ?? []).toHaveLength(1);
+    expect(source.match(OWN_FLAG) ?? []).toHaveLength(1);
   });
 
   it("writes nothing and asks no session itself", () => {

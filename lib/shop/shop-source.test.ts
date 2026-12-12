@@ -259,7 +259,7 @@ describe("the Shop's source contract (Phase 21, 21-08)", () => {
     });
   });
 
-  it("7. the public shape carries no owner: the stand-in's rows and cards, as JSON, hold no user_, no clerk, no @, no logo", () => {
+  it("7. the stand-in's rows and cards carry no owner: as JSON they hold no user_, no clerk, no @, no logo (the real query's shape is pinned by lib/db/shop-queries.test.ts)", () => {
     const rows = standInShopRows(51);
     expect(rows).toHaveLength(51);
     const cards = shopCardsFromRows(rows, () => {});
