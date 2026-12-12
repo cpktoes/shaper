@@ -12,7 +12,7 @@ last_activity_desc: Phase 21 planned — 9 plans in 4 waves, verification passed
 progress:
   total_phases: 3
   completed_phases: 2
-  total_plans: 23
+  total_plans: 24
   completed_plans: 15
   percent: 65
 ---
@@ -35,9 +35,9 @@ Archived: the roadmap as shipped in [milestones/v1.5-ROADMAP.md](milestones/v1.5
 Before this: v1.4 — Foil the Way a Shaper Cuts It — closed 2026-09-27, archived and tagged `v1.4`; v1.0–v1.3 sit alongside.
 
 Phase: 21 (Community Board Shop) — EXECUTING
-Plan: 1 of 9
+Plan: 1 of 10
 Status: Executing Phase 21
-Last activity: 2026-12-11 — Phase 21 execution started
+Last activity: 2026-12-11 — Phase 21 execution started; 21-10 (a Pro shaper's logo on the preview, D-30–D-35) added 2026-12-11 — 10 plans in 5 waves
 
 ## Performance Metrics
 
