@@ -183,6 +183,17 @@ export async function saveModel(
     return { ok: true, id: row.id };
   }
 
+  // Phase 21 (D-17, review WR-01): a public board's name is shown in the Shop, and `renameModel` refuses a name the
+  // Shop can't show — a save that CHANGES the name holds the same rule, because a server action is reachable by a
+  // crafted request as well as by the buttons. The row is read (owner-scoped) only when the name is blocked, so an
+  // ordinary save costs no extra read, and a board that already carries its name is saved as before.
+  if (isBlockedName(trimmed)) {
+    const [existing] = await db.select({ isPublic: models.isPublic, name: models.name })
+      .from(models)
+      .where(and(eq(models.id, modelId), eq(models.clerkUserId, userId)));
+    if (existing?.isPublic && existing.name !== trimmed) return { ok: false, reason: "blocked-name" };
+  }
+
   // A row that no longer belongs to this shaper (deleted from another tab/device, or a stale id
   // left over from some other desync) matches nothing here — the WHERE clause already stops the
   // write from touching someone else's board, but without checking the returned row this would

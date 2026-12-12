@@ -515,6 +515,15 @@ describe("the Community Board Shop's visibility (Phase 21, 21-04)", () => {
     expect(blocked).toBeLessThan(save.indexOf("db.insert("));
   });
 
+  it("saveModel's update path refuses a blocked new name on a public board before it writes (D-17, review WR-01)", () => {
+    const save = body(actionsSource, "saveModel");
+    const updateAt = save.indexOf("db.update(");
+    const refusals = [...save.matchAll(/isBlockedName\(/g)].map((m) => m.index!);
+    // One check for the first save (before the insert), one for the update (before the update).
+    expect(refusals.some((at) => at > save.indexOf("db.insert(") && at < updateAt)).toBe(true);
+    expect(save.slice(0, updateAt)).toMatch(/existing\?\.isPublic\s*&&\s*existing\.name\s*!==\s*trimmed\)\s*return\s*\{\s*ok:\s*false,\s*reason:\s*"blocked-name"/);
+  });
+
   it("no other update in app/design/actions.ts writes isPublic: only setModelPublic's", () => {
     for (const fn of exportedAsyncFunctions(actionsSource)) {
       if (fn.name === "setModelPublic") continue;
