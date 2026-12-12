@@ -151,6 +151,76 @@ test.describe("the Community Board Shop's preview", () => {
     await expect(preview.locator("[data-shop-rating-line]")).toContainText(SHOP_COPY.rating.own);
     await expect(preview.locator("[data-shop-sign-in-to-rate]")).toHaveCount(0);
   });
+
+  // The preview stays a picture and a few words (D-14, 21-08): no table, no definition list, and every piece of text outside
+  // the drawings is one of the contract's own — the name, the seven dimension captions over their values, `Shaped by`,
+  // `Started from`, the one sentence, the three drawing captions, the rating, the footer's buttons. Anything else (a facts
+  // line, a data row, a stray label) fails by its text. A computer's proof: the words do not change with the screen.
+  /** The order form's seven dimension captions, as `dimensionsRow` writes them. */
+  const DIMENSION_CAPTIONS = ["Length", "Nose", "Widepoint", "Offset", "Tail", "Thickness", "Volume"];
+  for (const viewer of ["signed-out", "founder"] as const) {
+    test(`v6. the preview holds no table and no facts line — only the contract's words (${viewer})`, async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== "desktop", "the words are the same on every screen; the computer proves them");
+      if (viewer === "founder") await shopStandIn(page, "founder");
+      await page.goto("/");
+      await expect(shopCards(page)).toHaveCount(20, { timeout: 30_000 });
+      const preview = await openShopCard(page, SHORTBOARD);
+      // The whole board has landed: the footer's last button is awake and the bottom's caption has its words.
+      await expect(preview.locator("[data-shop-preview-open-copy]")).toBeEnabled({ timeout: 30_000 });
+      await expect(preview.locator('[data-shop-caption="bottom"]')).toHaveText(/^BOTTOM · /);
+
+      await expect(preview.locator("table")).toHaveCount(0);
+      await expect(preview.locator("dl")).toHaveCount(0);
+
+      // Every text node outside an SVG, trimmed, in page order; the seven dimension cells read as caption + value pairs.
+      const { lines, dims } = await preview.evaluate((root) => {
+        const lines: string[] = [];
+        const dims: { label: string; value: string }[] = [];
+        const clean = (text: string | null) => (text ?? "").replace(/\s+/g, " ").trim();
+        for (const cell of root.querySelectorAll("[data-shop-preview-dim]")) {
+          const [label, value] = Array.from(cell.children);
+          dims.push({ label: clean(label?.textContent ?? null), value: clean(value?.textContent ?? null) });
+        }
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const text = clean(node.textContent);
+          const parent = node.parentElement;
+          if (text === "" || !parent || parent.closest("svg") || parent.closest("[data-shop-preview-dim]")) continue;
+          lines.push(text);
+        }
+        return { lines, dims };
+      });
+
+      expect(dims.map((cell) => cell.label)).toEqual(DIMENSION_CAPTIONS);
+      for (const cell of dims) expect(cell.value, `the ${cell.label} value`).toMatch(/^-?\d/);
+
+      const allowed: (string | RegExp)[] = [
+        SHOP_COPY.heading, // the dialog's title
+        "—", // the screen-reader-only lead-in's dash, after the name (two text nodes)
+        SHORTBOARD,
+        SHOP_COPY.preview.shapedBy("Salt Line"),
+        SHOP_COPY.rating.callToAction,
+        "★", // the five pressable stars
+        /^\d\.\d \([\d,]+\)$/, // the figures: 4.8 (40)
+        SHOP_COPY.notRatedWords,
+        SHOP_COPY.rating.signIn,
+        SHOP_COPY.rating.rate,
+        SHOP_COPY.preview.sentence,
+        SHOP_COPY.preview.wire,
+        /^BOTTOM · .+/,
+        SHOP_COPY.preview.rocker,
+        SHOP_COPY.preview.close,
+        SHOP_COPY.preview.openCopy,
+        ...(viewer === "founder" ? [SHOP_COPY.preview.report, SHOP_COPY.preview.hide] : []),
+      ];
+      const strays = lines.filter((line) => !allowed.some((ok) => (typeof ok === "string" ? ok === line : ok.test(line))));
+      expect(strays, `text in the preview that is not one of the contract's words: ${JSON.stringify(strays)}`).toEqual([]);
+      // A bound on the amount of text, so a new facts line cannot hide among the allowed words: the title, the sr-only lead-in
+      // (the name and its dash), the name, the credit, the pill's label and five stars, the figures, a suffix, the sentence,
+      // three captions and four buttons (the founder's) — twenty-one at most, and a signed-out reader's is two fewer.
+      expect(lines.length).toBeLessThanOrEqual(viewer === "founder" ? 21 : 19);
+    });
+  }
 });
 
 /**

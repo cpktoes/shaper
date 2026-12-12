@@ -1,0 +1,414 @@
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, normalize, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { shopCardsFromRows } from "./shop-board";
+import { SHOP_COPY } from "./shop-copy";
+import { standInShopRows } from "./shop-stand-in";
+
+/**
+ * The Community Board Shop's source contract (Phase 21, 21-08). The rules the Shop promised, written down as tests that read
+ * the real files — in the idiom of `lib/units-isolation.test.ts`, `lib/models/rack-stand-in.test.ts` and
+ * `components/brand/brand-source.test.ts`: strip comments (so a doc comment can never trip an assertion), then check one
+ * structural property. The forbidden things are named only here.
+ *
+ * Every importer list and allow-list below was filled from the tree at test-writing time (2026-12-12, by a scratch script
+ * that resolves every import specifier to a repository file) and pasted once. A new importer fails its test BY NAME, so the
+ * person adding it has to read why the list exists before extending it.
+ */
+
+const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
+
+function stripComments(source: string): string {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .split("\n")
+    .map((line) => line.replace(/\/\/.*$/, ""))
+    .join("\n");
+}
+
+function read(relativePath: string): string {
+  return readFileSync(join(REPO_ROOT, relativePath), "utf8");
+}
+
+const SKIP_DIRS = new Set(["node_modules", ".next", "__fixtures__", "test-results", "playwright-report"]);
+
+/** Every `.ts`/`.tsx` file under these folders (relative to the repo root), test and spec files left out, as repo-relative paths. */
+function sourceFiles(...folders: string[]): string[] {
+  const out: string[] = [];
+  const walk = (dir: string) => {
+    if (!existsSync(dir)) return;
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) {
+        if (!SKIP_DIRS.has(name)) walk(path);
+      } else if (/\.tsx?$/.test(name) && !/\.(test|spec)\.tsx?$/.test(name) && !name.endsWith(".d.ts")) {
+        out.push(relative(REPO_ROOT, path));
+      }
+    }
+  };
+  for (const folder of folders) walk(join(REPO_ROOT, folder));
+  return out.sort();
+}
+
+/** True when a file's first statement is the `"use client"` directive (it runs in the browser). */
+function isClientFile(source: string): boolean {
+  return /^\s*(?:\/\*[\s\S]*?\*\/\s*|\/\/[^\n]*\n\s*)*["']use client["']/.test(source);
+}
+
+/** Every module a file imports (or re-exports from, or imports dynamically), as written, with whether it was `import type`. */
+function importsOf(source: string): { specifier: string; typeOnly: boolean }[] {
+  const stripped = stripComments(source);
+  const found: { specifier: string; typeOnly: boolean }[] = [];
+  for (const m of stripped.matchAll(/(?:^|\n)\s*(import|export)(\s+type)?\s[^;]*?from\s+["']([^"']+)["']/g)) {
+    found.push({ specifier: m[3], typeOnly: m[1] === "import" && m[2] !== undefined });
+  }
+  for (const m of stripped.matchAll(/(?:^|\n)\s*import\s+["']([^"']+)["']/g)) found.push({ specifier: m[1], typeOnly: false });
+  for (const m of stripped.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)) found.push({ specifier: m[1], typeOnly: false });
+  return found;
+}
+
+/** The repo file an import specifier names (`@/…` or relative), or null for a package or an unresolvable name. */
+function resolveImport(from: string, specifier: string): string | null {
+  let base: string;
+  if (specifier.startsWith("@/")) base = specifier.slice(2);
+  else if (specifier.startsWith(".")) base = normalize(join(dirname(from), specifier));
+  else return null;
+  for (const candidate of [`${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")]) {
+    if (existsSync(join(REPO_ROOT, candidate))) return candidate;
+  }
+  return null;
+}
+
+/** Every non-test file that imports `target`, repo-relative and sorted, with whether every one of its imports of it is type-only. */
+function importersOf(target: string): { file: string; typeOnly: boolean }[] {
+  const files = [...sourceFiles("app", "components", "lib", "e2e", "scripts"), "proxy.ts"];
+  const out: { file: string; typeOnly: boolean }[] = [];
+  for (const file of files) {
+    const hits = importsOf(read(file)).filter((entry) => resolveImport(file, entry.specifier) === target);
+    if (hits.length > 0) out.push({ file, typeOnly: hits.every((hit) => hit.typeOnly) });
+  }
+  return out.sort((a, b) => a.file.localeCompare(b.file));
+}
+
+/** The folders whose files draw or hand off a Shop screen in the browser's reach (the plan's `SHOP_CLIENT_DIRS`). */
+const SHOP_CLIENT_DIRS = ["components/shop", "components/community", "app/shop"];
+
+/**
+ * The server-only files (the founder's mark, the Shop's reads and writes, the stand-in's server half, the report limiter, the
+ * display-name hand-off, the logo's owner read) and, for each, EXACTLY the non-test files that may import it. A client file
+ * importing one of these would carry a role, an owner id or a database read to the browser (T-21-01, T-21-12).
+ */
+const SHOP_SERVER_FILES: Record<string, string[]> = {
+  "lib/founder.ts": ["app/actions/shop.ts", "lib/shop-server.ts"],
+  // `components/shop/shop-shelf.tsx` is a SERVER component (no "use client"): the home page's shelf reads on the server.
+  "lib/shop-server.ts": ["app/actions/shop-board.ts", "app/shop/page.tsx", "components/shop/shop-shelf.tsx"],
+  "lib/shop-stand-in-server.ts": ["app/actions/brand-in-shop.ts", "app/actions/shop.ts", "lib/shop-logo-server.ts", "lib/shop-server.ts"],
+  "lib/shop-report-server.ts": ["app/actions/shop.ts"],
+  "lib/community-server.ts": ["app/actions/brand-in-shop.ts", "app/actions/display-name.ts", "app/layout.tsx", "lib/shop-logo-server.ts"],
+  // `lib/shop/shop-board.ts` and `lib/shop/shop-stand-in.ts` take the row's TYPE only (`import type`), asserted below.
+  "lib/db/shop-queries.ts": ["lib/shop-server.ts", "lib/shop/shop-board.ts", "lib/shop/shop-stand-in.ts"],
+  "lib/db/shop-writes.ts": ["app/actions/shop.ts"],
+  "lib/shop-logo-server.ts": ["app/actions/shop-board.ts", "app/actions/shop.ts"],
+  "lib/db/shop-logo-queries.ts": ["lib/shop-logo-server.ts"],
+};
+
+/** Server components under `components/` that may import a server file, by file: the only ones, and each is asserted not client. */
+const SERVER_COMPONENT_IMPORTERS: Record<string, string[]> = {
+  "lib/shop-server.ts": ["components/shop/shop-shelf.tsx"],
+};
+
+/** Every non-test file that may import the blocked-word checker: the three save paths that refuse a name, and the display-name reader. */
+const BLOCKED_WORDS_IMPORTERS = ["app/actions/account.ts", "app/design/actions.ts", "lib/shop/display-name.ts"];
+
+/**
+ * The names the Shop's screens may take from `lib/geometry/*`, by module (`GEOMETRY_IMPORTS_ALLOWED`): a function the
+ * calculators own, a constant they export, or a type. The Shop draws and words; it never works out a number of its own.
+ * Filled from `components/shop`'s own import lines.
+ */
+const GEOMETRY_IMPORTS_ALLOWED: Record<string, string[]> = {
+  bottom: ["BottomBoard", "DEFAULT_BOTTOM", "ResolvedBottom", "resolveBottom"],
+  "bottom-side-view": ["SIDE_VIEW_ROOM_ABOVE", "SIDE_VIEW_ROOM_BELOW", "sideProfileRise", "sideViewFrame", "sideViewPaths"],
+  "bottom-tile-art": ["bottomTileLine"],
+  design: ["DesignSummary", "LIVE_DESIGN_RULES", "designBottomBoard", "designFinPlacement", "designSideProfile"],
+  fins: ["FinPlacementResult"],
+  outline: ["OutlineGeometry", "buildOutline"],
+  "screen-tiles": ["outlineTileArt"],
+  "side-profile": ["SideProfileLines", "sideProfileLines"],
+  "summary-line": ["formatLengthByWidth"],
+  units: ["formatLitres"],
+  "wire-view": ["WIRE_OPENING", "WireModel", "dragWireView", "projectWire"],
+};
+
+describe("the Shop's source contract (Phase 21, 21-08)", () => {
+  it("1. /shop is not one of the eight screens: NAV_LINKS names no Shop page and the phone menu still counts eight tiles", () => {
+    const nav = stripComments(read("components/site-nav.tsx"));
+    const links = /export const NAV_LINKS = \[([\s\S]*?)\] as const/.exec(nav);
+    expect(links, "NAV_LINKS was not found in components/site-nav.tsx").not.toBeNull();
+    expect(links![1]).not.toMatch(/\/shop/);
+    expect([...links![1].matchAll(/href:\s*"([^"]+)"/g)].map((m) => m[1])).toEqual([
+      "/design/outline",
+      "/design/rocker",
+      "/design/bottom",
+      "/design/rails",
+      "/design/volume",
+      "/design/fins",
+      "/design/summary",
+      "/design/3d",
+    ]);
+    // The browser suite's own count of the ☰ sheet's tiles is still eight.
+    expect(read("e2e/helpers/screens.ts")).toContain("toHaveCount(8)");
+  });
+
+  it("2. Rule 2: no Shop screen formats a unit on its own (no 25.4, no toFixed(, no toLocaleString()", () => {
+    const offenders: string[] = [];
+    for (const file of sourceFiles(...SHOP_CLIENT_DIRS)) {
+      const stripped = stripComments(read(file));
+      if (/\b25\.4\b/.test(stripped)) offenders.push(`${file}: 25.4`);
+      if (/\.toFixed\s*\(/.test(stripped)) offenders.push(`${file}: toFixed(`);
+      if (/\.toLocaleString\s*\(/.test(stripped)) offenders.push(`${file}: toLocaleString(`);
+    }
+    expect(offenders, `a Shop screen formats a unit itself: ${offenders.join(", ")}`).toEqual([]);
+  });
+
+  it("3. Rule 1: no Shop screen computes geometry — only a few Math calls, and every geometry import is on the allow-list", () => {
+    const allowedMath = new Set(["max", "min", "round", "floor", "ceil", "abs"]);
+    const offenders: string[] = [];
+    for (const file of sourceFiles(...SHOP_CLIENT_DIRS)) {
+      const stripped = stripComments(read(file));
+      for (const m of stripped.matchAll(/\bMath\.(\w+)/g)) {
+        if (!allowedMath.has(m[1])) offenders.push(`${file}: Math.${m[1]}`);
+      }
+      for (const m of stripped.matchAll(/import\s+(type\s+)?([^;]*?)\s+from\s+["'](?:@\/)?lib\/geometry\/([^"']+)["']/g)) {
+        const geometryModule = m[3];
+        const clause = m[2].trim();
+        if (!clause.startsWith("{")) {
+          offenders.push(`${file}: a default or namespace import from lib/geometry/${geometryModule}`);
+          continue;
+        }
+        const names = clause
+          .replace(/^\{|\}$/g, "")
+          .split(",")
+          .map((part) => part.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0])
+          .filter((name) => name !== "");
+        const allowed = GEOMETRY_IMPORTS_ALLOWED[geometryModule];
+        if (!allowed) {
+          offenders.push(`${file}: lib/geometry/${geometryModule} is not on the allow-list`);
+          continue;
+        }
+        for (const name of names) if (!allowed.includes(name)) offenders.push(`${file}: ${name} from lib/geometry/${geometryModule}`);
+      }
+    }
+    expect(offenders, `a Shop screen does maths or takes a geometry name that is not on the list: ${offenders.join("; ")}`).toEqual([]);
+  });
+
+  it("4. the CAD and board-file writers are untouched by the Shop: no Shop file imports lib/export", () => {
+    const files = [
+      ...sourceFiles("components/shop", "components/community", "app/shop", "lib/shop"),
+      ...sourceFiles("lib/db").filter((file) => /^lib\/db\/shop-/.test(file)),
+      ...sourceFiles("lib").filter((file) => /^lib\/(?:shop-[^/]+|founder)\.tsx?$/.test(file)),
+    ];
+    expect(files.length).toBeGreaterThan(30);
+    const offenders = files.filter((file) => importsOf(read(file)).some((entry) => /(?:^|\/)lib\/export(?:\/|$)/.test(entry.specifier)));
+    expect(offenders, `a Shop file imports lib/export: ${offenders.join(", ")}`).toEqual([]);
+  });
+
+  it("5. the blocked-word list never reaches a browser: the checker's importers are exactly the pinned ones, the list's is the checker", () => {
+    const importers = importersOf("lib/shop/blocked-words.ts").map((entry) => entry.file);
+    expect(importers, "a new file imports lib/shop/blocked-words.ts — read why the list is server-only, then decide").toEqual(
+      BLOCKED_WORDS_IMPORTERS,
+    );
+    expect(importersOf("lib/shop/blocked-words.list.ts").map((entry) => entry.file)).toEqual(["lib/shop/blocked-words.ts"]);
+    // And not one of the importers is a client file.
+    for (const file of BLOCKED_WORDS_IMPORTERS) expect(isClientFile(read(file)), `${file} is a client file`).toBe(false);
+  });
+
+  describe("6. the server files stay on the server (T-21-01, T-21-12)", () => {
+    for (const [target, pinned] of Object.entries(SHOP_SERVER_FILES)) {
+      it(`${target}: its importers are exactly the pinned ones, none a client file`, () => {
+        const importers = importersOf(target);
+        expect(
+          importers.map((entry) => entry.file),
+          `the importers of ${target} changed — a new one must be a server file, and the list below its reason`,
+        ).toEqual(pinned);
+        for (const { file } of importers) {
+          expect(isClientFile(read(file)), `${file} is a client file and imports ${target}`).toBe(false);
+        }
+        // Under components/ only the named server components may import one (and they are not client files, just checked).
+        const allowedUnderComponents = SERVER_COMPONENT_IMPORTERS[target] ?? [];
+        const underComponents = importers.map((entry) => entry.file).filter((file) => file.startsWith("components/"));
+        expect(underComponents, `a component imports ${target}`).toEqual(allowedUnderComponents);
+      });
+    }
+
+    it("lib/db/shop-queries.ts is read by lib/shop/* for its row TYPE alone", () => {
+      for (const entry of importersOf("lib/db/shop-queries.ts")) {
+        if (entry.file.startsWith("lib/shop/")) expect(entry.typeOnly, `${entry.file} imports a value from lib/db/shop-queries.ts`).toBe(true);
+      }
+    });
+
+    it("the Shop's, the community's and the setup screens' components hold no session claim and no founder reader", () => {
+      const offenders: string[] = [];
+      for (const file of sourceFiles("components/shop", "components/community", "components/setup")) {
+        const stripped = stripComments(read(file));
+        if (/\bsessionClaims\b/.test(stripped)) offenders.push(`${file}: sessionClaims`);
+        if (/\bisFounderClaims\b/.test(stripped)) offenders.push(`${file}: isFounderClaims`);
+      }
+      expect(offenders).toEqual([]);
+    });
+  });
+
+  it("7. the public shape carries no owner: the stand-in's rows and cards, as JSON, hold no user_, no clerk, no @, no logo", () => {
+    const rows = standInShopRows(51);
+    expect(rows).toHaveLength(51);
+    const cards = shopCardsFromRows(rows, () => {});
+    expect(cards.length).toBe(51);
+    for (const [label, value] of [
+      ["the rows", rows],
+      ["the cards", cards],
+    ] as const) {
+      const text = JSON.stringify(value);
+      expect(text, `${label} carry a user_ id`).not.toMatch(/user_/);
+      expect(text, `${label} carry a clerk word`).not.toMatch(/clerk/i);
+      expect(text, `${label} carry an @`).not.toContain("@");
+      // The maker's logo rides on the opened preview alone (D-33): a shelf or /shop page never holds one.
+      expect(text, `${label} carry a picture`).not.toContain("data:image");
+      expect(text, `${label} carry a logo`).not.toMatch(/"logo"/);
+    }
+  });
+
+  it("8. the stars are hand-built glyphs and drawn shapes, never a library icon", () => {
+    const rating = stripComments(read("components/shop/rating-row.tsx"));
+    expect(rating).toContain("★");
+    // The unrated line's empty star lives in the copy, not in a component (sketch 024 drew the card's stars as shapes).
+    expect(SHOP_COPY.notRated.startsWith("☆")).toBe(true);
+    expect(stripComments(read("lib/shop/shop-copy.ts"))).toContain("☆");
+    const offenders = sourceFiles(...SHOP_CLIENT_DIRS).filter((file) =>
+      /import\s*\{[^}]*\bStar(?:Icon)?\b[^}]*\}\s*from\s*["']lucide-react["']/.test(stripComments(read(file))),
+    );
+    expect(offenders, `a Shop file imports a library star: ${offenders.join(", ")}`).toEqual([]);
+  });
+
+  it("9. the Copywriting Contract's strings are the strings the Shop shows (21-UI-SPEC.md, typed once)", () => {
+    // The contract's own sentences, typed here once. `SHOP_COPY.settings.help` is NOT pinned in this file: plan 21-11 owns that
+    // string (D-36 shortens it to "Shown with your public boards."), and the orchestrator adds its pin after both plans merge.
+    expect(SHOP_COPY.heading).toBe("Community Board Shop");
+    expect(SHOP_COPY.kicker).toBe("Boards shared by other shapers — open one to look closer, rate it, or make it your own.");
+    expect(SHOP_COPY.notRated).toBe("☆ Not rated");
+    expect(SHOP_COPY.page.line).toBe("The fifty boards shapers rate highest, fifty to a page.");
+    expect(SHOP_COPY.preview.sentence).toBe("Shared by a shaper like you. Take what works, change what doesn't, and pass it on.");
+    expect(SHOP_COPY.blockedName).toBe("Pick another name — this one can't be shown in the Shop.");
+    expect(SHOP_COPY.saveBox.lead).toBe("Saved boards join the Community Board Shop. Private boards are a premium feature. ");
+    expect(SHOP_COPY.saveBox.link).toBe("How the Shop works");
+    expect(SHOP_COPY.settings.group).toBe("COMMUNITY");
+    // D-37: "makers" became "defaults" at the founder's look, 2026-12-12 — the contract table carries the new line.
+    expect(SHOP_COPY.settings.menuSubtitle).toBe("Units, theme, defaults, fit, name, brand");
+  });
+
+  it("9b. the rest of the contract's words, typed once, hold too", () => {
+    expect(SHOP_COPY.viewAll).toBe("VIEW ALL");
+    expect(SHOP_COPY.viewAllLabel).toBe("View all boards in the Community Board Shop");
+    expect(SHOP_COPY.empty).toBe("Nothing on the racks yet — the first boards shapers share will stand here.");
+    expect(SHOP_COPY.error).toBe("The Shop couldn't be reached just now — try again in a moment.");
+    expect(SHOP_COPY.page.title).toBe("Shaper Assistant — Community Board Shop");
+    expect(SHOP_COPY.page.back).toBe("Home");
+    expect(SHOP_COPY.page.backLabel).toBe("Back to the home page");
+    expect(SHOP_COPY.page.previous).toBe("Previous");
+    expect(SHOP_COPY.page.next).toBe("Next");
+    expect(SHOP_COPY.page.previousLabel).toBe("Previous page");
+    expect(SHOP_COPY.page.nextLabel).toBe("Next page");
+    expect(SHOP_COPY.page.pagesLabel).toBe("Pages");
+    expect(SHOP_COPY.page.pageOf(2, 7)).toBe("Page 2 of 7");
+    expect(SHOP_COPY.preview.shapedBy("Salt Line")).toBe("Shaped by Salt Line");
+    expect(SHOP_COPY.preview.startedFrom("Fish")).toBe("Started from Fish");
+    expect(SHOP_COPY.preview.loadFailed).toBe("Couldn't load the rest of this board — try again.");
+    expect(SHOP_COPY.preview.report).toBe("Report Board");
+    expect(SHOP_COPY.preview.hide).toBe("Hide from the Shop");
+    expect(SHOP_COPY.preview.close).toBe("Close");
+    expect(SHOP_COPY.preview.openCopy).toBe("Open as a Copy");
+    expect(SHOP_COPY.preview.bottom("ALL FLAT")).toBe("BOTTOM · ALL FLAT");
+    expect(SHOP_COPY.rating.rate).toBe("· Rate this board");
+    expect(SHOP_COPY.rating.yours(4)).toBe("· Your rating 4");
+    expect(SHOP_COPY.rating.own).toBe("· Your board");
+    expect(SHOP_COPY.rating.signIn).toBe("Sign in to rate");
+    expect(SHOP_COPY.rating.signInTitle).toBe("Sign in to rate boards");
+    expect(SHOP_COPY.rating.failed).toBe("Couldn't save your rating — try again.");
+    // The Report body is the contract's as amended by D-28: the report never names the reporter.
+    expect(SHOP_COPY.report.title).toBe("Report this board?");
+    expect(SHOP_COPY.report.body).toBe("Its name and number go to Shaper Assistant, and we'll have a look.");
+    expect(SHOP_COPY.report.cancel).toBe("Cancel");
+    expect(SHOP_COPY.report.send).toBe("Send Report");
+    expect(SHOP_COPY.report.done).toBe("Thanks — we'll have a look.");
+    expect(SHOP_COPY.report.failed).toBe("Couldn't send the report — try again.");
+    expect(SHOP_COPY.report.tooMany).toBe("You've sent a few reports already — try again in an hour.");
+    expect(SHOP_COPY.hide.title("Fish")).toBe('Hide "Fish" from the Shop?');
+    expect(SHOP_COPY.hide.body).toBe("It leaves the Shop at once and stays private for its owner.");
+    expect(SHOP_COPY.hide.cancel).toBe("Cancel");
+    expect(SHOP_COPY.hide.confirm).toBe("Hide Board");
+    expect(SHOP_COPY.rack.makePublic).toBe("Make public");
+    expect(SHOP_COPY.rack.inShop).toBe("In the Shop");
+    expect(SHOP_COPY.rack.makePublicDots).toBe("Make public…");
+    expect(SHOP_COPY.rack.confirmTitle("Fish")).toBe('Make "Fish" public?');
+    expect(SHOP_COPY.rack.confirmBody).toBe(
+      "It joins the Community Board Shop, where any shaper can see it, rate it and open a copy. It can't be made private again — only deleted.",
+    );
+    expect(SHOP_COPY.rack.keepPrivate).toBe("Keep Private");
+    expect(SHOP_COPY.rack.confirmAction).toBe("Make Public");
+    expect(SHOP_COPY.rack.captionInShop).toBe(" · In the Shop");
+    expect(SHOP_COPY.rack.captionHidden).toBe(" · Hidden from the Shop");
+    expect(SHOP_COPY.rack.captionStartedFrom("Fish")).toBe(" · Started from Fish");
+    expect(SHOP_COPY.settings.label).toBe("Display name");
+    expect(SHOP_COPY.settings.useBrandName).toBe("Use my brand name");
+    expect(SHOP_COPY.openCopyMode.title).toBe("Open a copy of this board?");
+    expect(SHOP_COPY.openCopyMode.action).toBe("Discard & Open");
+    expect(SHOP_COPY.openCopyMode.verb).toBe("opening this copy");
+  });
+
+  it("9c. two preview captions follow sketch 024, not the contract's first draft (the founder's rounds nine and sixteen)", () => {
+    // The contract's row reads `SIDE VIEW · 2× HEIGHT`; sketch 024 named the side drawing the rocker and added the 3D, and the
+    // founder approved both. The class draws these in capitals.
+    expect(SHOP_COPY.preview.rocker).toBe("Rocker · 2× height");
+    expect(SHOP_COPY.preview.wire).toBe("3D · drag to spin · outline, rocker, rails, bottom and fins at once");
+  });
+
+  it("10. no package is added or removed: both dependency maps equal origin/main's of 2026-12-12", () => {
+    const pkg = JSON.parse(read("package.json")) as { dependencies: Record<string, string>; devDependencies: Record<string, string> };
+    const listOf = (map: Record<string, string>) => Object.entries(map).map(([name, range]) => `${name}@${range}`).sort();
+    expect(listOf(pkg.dependencies)).toEqual([
+      "@base-ui/react@^1.7.0",
+      "@clerk/nextjs@^7.8.2",
+      "@neondatabase/serverless@^1.1.0",
+      "@vercel/analytics@2.0.1",
+      "class-variance-authority@^0.7.1",
+      "clsx@^2.1.1",
+      "drizzle-orm@^0.45.2",
+      "jspdf@^4.2.1",
+      "lucide-react@^1.32.0",
+      "next@16.3.6",
+      "react-dom@19.2.8",
+      "react-markdown@10.1.0",
+      "react@19.2.8",
+      "remark-gfm@4.0.1",
+      "shadcn@^4.18.0",
+      "tailwind-merge@^3.6.0",
+      "three@0.186.1",
+      "tw-animate-css@^1.4.0",
+      "zod@^4.4.3",
+    ]);
+    expect(listOf(pkg.devDependencies)).toEqual([
+      "@playwright/test@^1.63.0",
+      "@tailwindcss/postcss@^4",
+      "@types/node@^20",
+      "@types/react-dom@^19",
+      "@types/react@^19",
+      "@types/three@0.186.0",
+      "drizzle-kit@^0.31.10",
+      "eslint-config-next@16.3.6",
+      "eslint@^9",
+      "tailwindcss@^4",
+      "tsx@^4.23.12",
+      "typescript@^5",
+      "vitest@^4.1.11",
+    ]);
+  });
+});
