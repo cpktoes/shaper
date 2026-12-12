@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { brandFixtureLogo } from "@/lib/brand/__fixtures__/brand-fixture-logos";
 
@@ -119,5 +122,34 @@ describe("readShopLogo — the owner's logo for one public board's preview", () 
     }
     expect(reads.shopLogoOwnerOf).not.toHaveBeenCalled();
     expect(clerk.getUser).not.toHaveBeenCalled();
+  });
+});
+
+describe("who may read the owner's logo (T-21-27)", () => {
+  const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
+
+  function sourceFiles(dir: string): string[] {
+    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) return entry.name === "node_modules" ? [] : sourceFiles(full);
+      return /\.(ts|tsx)$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [full] : [];
+    });
+  }
+
+  function stripComments(source: string): string {
+    return source
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .split("\n")
+      .map((line) => line.replace(/\/\/.*$/, ""))
+      .join("\n");
+  }
+
+  it("only the preview's fetch and Report Board import lib/shop-logo-server.ts", () => {
+    const importers = ["app", "components", "lib"]
+      .flatMap((dir) => sourceFiles(join(REPO_ROOT, dir)))
+      .filter((file) => /from\s+["'][^"']*shop-logo-server["']/.test(stripComments(readFileSync(file, "utf8"))))
+      .map((file) => relative(REPO_ROOT, file).split(sep).join("/"))
+      .sort();
+    expect(importers).toEqual(["app/actions/shop-board.ts", "app/actions/shop.ts"]);
   });
 });

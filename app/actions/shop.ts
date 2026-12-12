@@ -28,6 +28,7 @@ import { sendWithResend } from "@/lib/contact/delivery";
 import { hideModelById, ratingSummaryOf, reportTargetOf, shopWriteTargetOf, upsertRating } from "@/lib/db/shop-writes";
 import { isFounderClaims } from "@/lib/founder";
 import { buildReportNotice, SHOP_REPORT_LINK } from "@/lib/shop/report-notice";
+import { readShopLogo } from "@/lib/shop-logo-server";
 import type { ShopRefusal } from "@/lib/shop/shop-refusal";
 import { takeShopReportSlotForRequest } from "@/lib/shop-report-server";
 import { standInHideForRequest, standInRateForRequest, standInReportForRequest } from "@/lib/shop-stand-in-server";
@@ -87,6 +88,8 @@ export async function reportModel(modelId: unknown): Promise<ReportModelResult> 
   if (!takeShopReportSlotForRequest(userId)) return { ok: false, reason: "too-many-reports" };
   const board = await reportTargetOf(id.data);
   if (board === null) return NOT_PUBLIC;
+  // Whether the board's preview shows its maker's logo, worked out afresh here (21-10, D-34): never a flag from the browser.
+  const showedLogo = (await readShopLogo(board.id)) !== null;
   const delivery = await resolveContactDeliveryForRequest();
   if (delivery.kind === "none") return { ok: true, delivered: false };
   if (delivery.kind === "stand-in") return { ok: true, delivered: delivery.outcome === "sent" };
@@ -96,6 +99,7 @@ export async function reportModel(modelId: unknown): Promise<ReportModelResult> 
     displayName: board.displayName,
     link: SHOP_REPORT_LINK,
     now: new Date(),
+    showedLogo,
   });
   const { ok } = await sendWithResend(body, delivery.apiKey, fetch, "Shop report");
   return { ok: true, delivered: ok };

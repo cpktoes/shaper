@@ -4,7 +4,8 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { formatSignUpTime } from "@/lib/contact/sign-up-notice";
 import { CONTACT_RECIPIENT, CONTACT_SENDER } from "@/lib/contact/message";
-import { SHOP_REPORT_COPY, SHOP_REPORT_LINK, buildReportNotice } from "./report-notice";
+import { brandFixtureLogo } from "@/lib/brand/__fixtures__/brand-fixture-logos";
+import { SHOP_REPORT_COPY, SHOP_REPORT_LINK, SHOP_REPORT_LOGO_LINE, buildReportNotice } from "./report-notice";
 
 /**
  * Phase 21, 21-03 (D-17, D-28; T-21-10): the Report email names the board and never the shaper who sent it. The time is
@@ -21,6 +22,7 @@ function notice(overrides: Partial<Parameters<typeof buildReportNotice>[0]> = {}
     displayName: "Salt Line",
     link: SHOP_REPORT_LINK,
     now: NOW,
+    showedLogo: false,
     ...overrides,
   });
 }
@@ -68,6 +70,30 @@ describe("the Shop's report email", () => {
     const addresses = `${body.subject}\n${body.text}`.match(/\S+@\S+/g) ?? [];
     expect(addresses).toEqual([]);
     expect(JSON.stringify(body).match(/[^\s"<]+@[^\s">]+/g)).toEqual(["support@shaperassistant.com", "support@shaperassistant.com"]);
+  });
+
+  it("a board that showed its maker's logo says so, right after Shaped by; one that didn't has no such line (21-10, D-34)", () => {
+    expect(SHOP_REPORT_LOGO_LINE).toBe("This board showed its maker's logo.");
+    const lines = notice({ showedLogo: true }).text.split("\n");
+    const at = lines.indexOf("Shaped by: Salt Line");
+    expect(lines[at + 1]).toBe(SHOP_REPORT_LOGO_LINE);
+    expect(lines[at + 2]).toBe("Link: https://www.shaperassistant.com/shop");
+    const without = notice({ showedLogo: false }).text;
+    expect(without).not.toContain(SHOP_REPORT_LOGO_LINE);
+    // The other lines are exactly as before: the logo line is the only difference.
+    expect(lines.filter((line) => line !== SHOP_REPORT_LOGO_LINE)).toEqual(without.split("\n"));
+  });
+
+  it("either way, never a reporter, a picture or a reply-to", () => {
+    for (const showedLogo of [true, false]) {
+      const body = notice({ showedLogo });
+      const all = `${body.subject}\n${body.text}`;
+      expect(all).not.toMatch(/user_/);
+      expect(all).not.toContain("data:image");
+      expect(all).not.toContain(brandFixtureLogo("wide").src.slice(22, 86));
+      expect(all.match(/\S+@\S+/g) ?? []).toEqual([]);
+      expect("reply_to" in body).toBe(false);
+    }
   });
 
   it("takes no reporter at all", () => {
