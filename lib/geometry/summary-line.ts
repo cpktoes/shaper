@@ -11,7 +11,7 @@
 import { presetDesignFields } from "@/lib/blanks/preset-blanks";
 import { summarizeDesign, type DesignSummary } from "./design";
 import type { BoardPreset } from "./presets";
-import { formatCentimetres, formatFeetInches, formatInchesFraction, type Mm, type UnitsSystem } from "./units";
+import { formatCentimetres, formatFeetInches, formatInchesFraction, formatLitres, type Mm, type UnitsSystem } from "./units";
 import { DEFAULT_VOLUME_SPEC } from "./volume";
 
 /**
@@ -25,7 +25,7 @@ import { DEFAULT_VOLUME_SPEC } from "./volume";
  * family, D-03: the unit is carried once, at the end).
  */
 export function formatSummaryLine(summary: DesignSummary, system: UnitsSystem): string {
-  const litresPart = `${summary.volumeLitres.toFixed(1)} L`;
+  const litresPart = formatLitres(summary.volumeLitres);
   if (system === "metric") {
     const dims = [
       formatCentimetres(summary.length),

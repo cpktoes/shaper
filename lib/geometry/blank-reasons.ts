@@ -36,7 +36,7 @@ import {
   hardEdgeWindowOnGrid,
 } from "./rail-bands";
 import type { TipEnd, TipView } from "./tip-taper";
-import { inchesToMm, mm, mmToInches, type Mm, type UnitsSystem } from "./units";
+import { formatLitres, inchesToMm, mm, mmToInches, type Mm, type UnitsSystem } from "./units";
 
 /**
  * How close to a named place a failure must be to be called by that place's name — the widepoint,
@@ -705,7 +705,7 @@ export function matchesBlankSearch(record: Pick<BlankRecord, "vendor" | "name">,
  * systems (CLAUDE.md Rule 2). Null when the catalogue has no volume, so nothing takes its place.
  */
 export function blankRowVolume(record: Pick<BlankRecord, "volumeLitres">): string | null {
-  return record.volumeLitres === null ? null : `${record.volumeLitres.toFixed(1)} L`;
+  return record.volumeLitres === null ? null : formatLitres(record.volumeLitres);
 }
 
 /**
