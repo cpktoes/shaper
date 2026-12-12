@@ -53,7 +53,7 @@ metrics:
 actuals:
   tokens: 13000
   tasks: 3
-  commits: 4
+  commits: 5
 ---
 
 # Phase 21 Plan 05: The maker's display name Summary
@@ -96,7 +96,13 @@ The machine was shared with four other executors and another project's test runs
 | `npm test` (the whole unit suite) | Not completed. Started; after about 40 minutes it had finished two of some 290 files (`lib/geometry/finished-rail.test.ts` took 622 seconds and failed 11 tests, every one on time, 8 to 238 seconds against a 5-second limit). I stopped my own run (by its process ids, never another executor's). The whole suite needs one run on a quiet machine, the orchestrator's after the merge, as for 21-01 |
 | `vitest run` on every unit test that can see these changes (`lib/shop`, `components/brand`, `lib/brand`, `lib/db/ownership`, `shop-queries`, `fit-defaults-save`, `user-blanks-actions`, `import-designs-action`, the error-pages, legal and privacy wiring tests that read `app/layout.tsx`, `units-isolation`, `starred-blanks-account`, `contact/delivery`, `rack-stand-in`, `components/ui/input.css`, `preference-handoff`, `premium`), 32 files, `--testTimeout=600000` | 1: 593 of 595 passed. **One real failure:** `components/ui/input.css.test.ts` pins the list of every box that uses the app's text box, and the Display name box is a new one; the list now names it (`33e9cc9a`), and the file passes alone (4 of 4). **One time limit:** `lib/models/rack-stand-in.test.ts` "every count from 1 to 100" ran 488 seconds against its own 180-second limit; this plan touches nothing it reads |
 | `PW_PORT=3105 npx playwright test e2e/shop-display-name.spec.ts` (iphone, android, desktop) | 1, then **0**: 19 of 27 passed; the other 8 (6 on the iPhone, 2 on the Pixel 7) were every one `page.goto` timing out at 30 seconds. `--last-failed`: 8 of 8 passed |
-| `PW_PORT=3105 npx playwright test e2e/app-settings.spec.ts e2e/fit-defaults.spec.ts e2e/brand-settings.spec.ts` (iphone, android, desktop) | GATE-EXISTING-PENDING |
+| `PW_PORT=3105 npx playwright test e2e/app-settings.spec.ts e2e/fit-defaults.spec.ts e2e/brand-settings.spec.ts` (iphone, android, desktop) | 1: 66 passed, 7 skipped by design, 44 failed (35 iPhone, 6 Pixel 7, 3 computer). Of the 44, 42 were the page or a step running past 30 seconds, and 4 were a page load cut off by the one before it timing out. One (`brand-settings` :349 on the iPhone) found the dialog not open 5 seconds after the tap. |
+| the same, `--last-failed` | 1: 42 of 44 passed, `brand-settings` :349 among them. The two left (`app-settings` :81 and :108, iPhone) were a page load and a test running past 30 seconds |
+| `app-settings.spec.ts` :81 and :108 alone, iPhone | **0** (2 passed). :81 is the one that checks the menu's second line stays one line |
+| `node_modules/.bin/vitest run lib/shop/display-name.test.ts components/ui/input.css.test.ts --testTimeout=120000` (the unit files this plan added or changed, after the last change) | **0** (2 files, 15 tests) |
+| `npx eslint components/ui/input.css.test.ts` (the one file changed after the full lint) | 0 |
+
+**Full unit suite and the rest of the browser suite deferred to the orchestrator's post-merge gate on the merged tree** (the coordinator's ruling during this plan, which replaced ruling 11's `npm test`: the machine's load was over 180 with five executors' suites running at once). My full `npm test` had already been stopped when the ruling came; what it showed is in the table above.
 
 Earlier runs of the new spec on the computer alone found two things in the test, not the app: a reload that loaded the page twice (now one load), and a reload that left before the save had answered (the test now waits on the field's `data-display-name-status` leaving `saving`). Those three tests load the page two or three times and are marked slow.
 
@@ -166,4 +172,10 @@ None beyond the plan's register. `saveDisplayName` is a new Server Action at a t
 
 ## Self-Check
 
-SELF-CHECK-PENDING
+PASSED (up to the checkpoint)
+
+- Every file this plan created exists: the eight code and test files under `lib/`, `app/`, `components/` and `e2e/`, the four `pictures/21-05-*.png` and `21-05-pictures-source.tar.gz`.
+- The commits exist on `worktree-agent-a53fe14c55c363ad4`: `203b981e`, `6125ec67`, `33e9cc9a`, `b5491117`, and the one carrying this gate update.
+- No loose `.ts` is left under `e2e/` or `.planning/` (`git status --porcelain` shows only this SUMMARY before its commit).
+- `STATE.md`, `ROADMAP.md` and `REQUIREMENTS.md` were not touched; `lib/db/schema.ts`, `drizzle/`, `lib/shop/shop-copy.ts`, `components/brand-provider.tsx` and `lib/db/ownership.test.ts` were not touched.
+- The founder's look is still to come.
