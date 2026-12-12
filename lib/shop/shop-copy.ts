@@ -99,7 +99,7 @@ export const SHOP_COPY = {
     label: "Display name",
     help: "Shown with your public boards. Leave it empty and no name is shown.",
     useBrandName: "Use my brand name",
-    menuSubtitle: "Units, theme, makers, fit, name, brand",
+    menuSubtitle: "Units, theme, defaults, fit, name, brand",
   },
   openCopyMode: {
     title: "Open a copy of this board?",

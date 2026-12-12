@@ -40,6 +40,7 @@ import { useBlankMakers } from "@/components/blank-makers-provider";
 import { useFitDefaults } from "@/components/fit-defaults-provider";
 import { ThemeTiles } from "@/components/theme-tiles";
 import { YourBrand } from "@/components/brand/your-brand";
+import { DisplayNameField } from "@/components/community/display-name-field";
 import { useUnits } from "@/components/units-provider";
 import { MeasureField } from "@/components/design/measure-field";
 import { Button } from "@/components/ui/button";
@@ -363,8 +364,11 @@ export function AppSettingsDialog({
           ))}
         </div>
 
-        {/* YOUR BRAND (Phase 19, D-16): the dialog's last section, behind a second hairline. */}
+        {/* COMMUNITY (Phase 21, D-04) and YOUR BRAND (Phase 19, D-16): the two account groups at the foot, behind a
+            second hairline. COMMUNITY renders nothing for a signed-out visitor. */}
         <div aria-hidden className="border-t border-surf-line-faint" />
+
+        <DisplayNameField />
 
         <YourBrand
           onConfirmingChange={(close) => {

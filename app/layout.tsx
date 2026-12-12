@@ -13,6 +13,7 @@ import { FitDefaultsProvider } from "@/components/fit-defaults-provider";
 import { BlankMakersProvider } from "@/components/blank-makers-provider";
 import { StarredBlanksProvider } from "@/components/starred-blanks-provider";
 import { BrandProvider } from "@/components/brand-provider";
+import { CommunityProvider } from "@/components/community-provider";
 import { AppSettingsProvider } from "@/components/app-settings-provider";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import { resolveUnitsHandoff } from "@/lib/units-server";
@@ -21,6 +22,7 @@ import { resolveFitDefaultsHandoff } from "@/lib/fit-defaults-server";
 import { resolveBlankMakersHandoff } from "@/lib/blank-makers-server";
 import { resolveStarredBlanksHandoff } from "@/lib/starred-blanks-server";
 import { resolveBrandHandoff } from "@/lib/brand-server";
+import { resolveCommunityHandoff } from "@/lib/community-server";
 import { PRIVACY_ROUTE } from "@/lib/privacy/copy";
 import { TERMS_ROUTE } from "@/lib/legal/documents";
 
@@ -66,15 +68,16 @@ export const viewport: Viewport = {
  * `app/page.tsx` already renders dynamically today for the same reason (its own `auth()` +
  * model-list read).
  *
- * Six handoffs are resolved this way — units, the print-instructions tick, the shaper's fit and
+ * Seven handoffs are resolved this way — units, the print-instructions tick, the shaper's fit and
  * tip defaults (D-09), which blank makers they have switched off (quick task 260926-wmf), the
- * account's list of starred blanks (quick task 261016-usz), and the shaper's brand (Phase 19) — awaited together in one `Promise.all` rather than one after the other, so each extra one costs no
+ * account's list of starred blanks (quick task 261016-usz), the shaper's brand (Phase 19) and their
+ * display name for the Community Board Shop (Phase 21) — awaited together in one `Promise.all` rather than one after the other, so each extra one costs no
  * extra wait; the fit-defaults provider mounts above the design store so a brand-new board's tips
  * can come from it (D-09/D-19), and the blank makers provider sits just inside it so the nav's gear
  * menu, the phone menu and the ROCKER blank list can all read it.
  */
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const [unitsHandoff, printInstructionsHandoff, fitDefaultsHandoff, blankMakersHandoff, starredBlanksHandoff, brandHandoff] =
+  const [unitsHandoff, printInstructionsHandoff, fitDefaultsHandoff, blankMakersHandoff, starredBlanksHandoff, brandHandoff, communityHandoff] =
     await Promise.all([
       resolveUnitsHandoff(),
       resolvePrintRailInstructionsHandoff(),
@@ -82,6 +85,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       resolveBlankMakersHandoff(),
       resolveStarredBlanksHandoff(),
       resolveBrandHandoff(),
+      resolveCommunityHandoff(),
     ]);
   return (
     // ClerkProvider is the outermost app-level provider — it owns nothing about the theme or
@@ -153,18 +157,21 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                   <StarredBlanksProvider handoff={starredBlanksHandoff}>
                     {/* A premium shaper's own brand (Phase 19), read by App Default Settings, SUMMARY and 3D. */}
                     <BrandProvider handoff={brandHandoff}>
-                      <ThemeProvider>
-                        {/* Inside all four settings providers, so the one App Default Settings pop-up
-                            it renders can read units, fit and tip defaults, blank makers and theme. */}
-                        <AppSettingsProvider>
-                          <Provider>
-                            <div className="flex min-h-0 flex-1 flex-col">
-                              <SiteNav />
-                              {children}
-                            </div>
-                          </Provider>
-                        </AppSettingsProvider>
-                      </ThemeProvider>
+                      {/* The shaper's own display name (Phase 21), read by App Default Settings' COMMUNITY group. */}
+                      <CommunityProvider handoff={communityHandoff}>
+                        <ThemeProvider>
+                          {/* Inside all four settings providers, so the one App Default Settings pop-up
+                              it renders can read units, fit and tip defaults, blank makers and theme. */}
+                          <AppSettingsProvider>
+                            <Provider>
+                              <div className="flex min-h-0 flex-1 flex-col">
+                                <SiteNav />
+                                {children}
+                              </div>
+                            </Provider>
+                          </AppSettingsProvider>
+                        </ThemeProvider>
+                      </CommunityProvider>
                     </BrandProvider>
                   </StarredBlanksProvider>
                 </BlankMakersProvider>

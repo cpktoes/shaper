@@ -12,8 +12,8 @@ import { appSettingsDialog, appSettingsRow, openAppSettings, openSettingsMenu, s
 const BANNER_DISMISSAL_KEY = "shaper-sign-in-banner-dismissed";
 const TOOLBAR_TIP_DISMISSAL_KEY = "shaper-toolbar-tip-dismissed";
 
-/** The App Default Settings row's subtitle (Phase 19 added the brand). */
-const MENU_SUBTITLE = "Units, theme, makers, fit, tips, brand";
+/** The App Default Settings row's subtitle (Phase 19 added the brand; Phase 21 the display name in place of tips, and "defaults" for "makers" on the founder's word). */
+const MENU_SUBTITLE = "Units, theme, defaults, fit, name, brand";
 
 /** Set before navigation so neither strip ever sits over the menu or the pop-up. */
 async function dismissBannerAndTip(page: Page) {
