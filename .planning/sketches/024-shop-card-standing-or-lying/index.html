@@ -10,13 +10,13 @@
 <style>
 /* ===== the app's four palettes, copied from app/globals.css (--ramp-*) on 2026-11-06 (sketch 023) ===== */
 .theme-daylight { --ground:#ffffff; --canvas:#dfdcd3; --tab-active:#ffffff; --panel:#ffffff; --well:#dfdcd3;
-  --ink:#1f2a3b; --muted:#566171; --line:#897c58; --faint:#897c58; --accent:#8ec1b8; --accent-ink:#48605c; --fill:#d9f2ed; --warning:#ff5722; --on-warning:#1f2a3b; --warning-ink:#ac3811; color-scheme:light; }
+  --ink:#1f2a3b; --muted:#566171; --line:#897c58; --faint:#897c58; --accent:#8ec1b8; --accent-ink:#48605c; --fill:#d9f2ed; --warning:#ff5722; --on-warning:#1f2a3b; --warning-ink:#ac3811; --rate-yellow:#ffd43b; --on-yellow:#1f2a3b; color-scheme:light; }
 .theme-chalk { --ground:#ffffff; --canvas:#dfdcd3; --tab-active:#ffffff; --panel:#ffffff; --well:#dfdcd3;
-  --ink:#1f2a3b; --muted:#566171; --line:#897c58; --faint:#897c58; --accent:#3490bc; --accent-ink:#2b424c; --fill:#d8ebf2; --warning:#ff5722; --on-warning:#1f2a3b; --warning-ink:#ac3811; color-scheme:light; }
+  --ink:#1f2a3b; --muted:#566171; --line:#897c58; --faint:#897c58; --accent:#3490bc; --accent-ink:#2b424c; --fill:#d8ebf2; --warning:#ff5722; --on-warning:#1f2a3b; --warning-ink:#ac3811; --rate-yellow:#ffd43b; --on-yellow:#1f2a3b; color-scheme:light; }
 .theme-slate { --ground:#12141a; --canvas:#1a1d25; --tab-active:#12141a; --panel:#12141a; --well:#1b1f26;
-  --ink:#f2f4f7; --muted:#a1a8b4; --line:#6a707c; --faint:#333842; --accent:#18526d; --accent-ink:#3490bc; --fill:#1a2732; --warning:#ff5722; --on-warning:#111111; --warning-ink:#ff9670; color-scheme:dark; }
+  --ink:#f2f4f7; --muted:#a1a8b4; --line:#6a707c; --faint:#333842; --accent:#18526d; --accent-ink:#3490bc; --fill:#1a2732; --warning:#ff5722; --on-warning:#111111; --warning-ink:#ff9670; --rate-yellow:#ffd43b; --on-yellow:#111111; color-scheme:dark; }
 .theme-phosphor { --ground:#050805; --canvas:#142414; --tab-active:#050805; --panel:#050805; --well:#050805;
-  --ink:#26d026; --muted:#2ca62c; --line:#3e783e; --faint:#3e783e; --accent:#2ca62c; --accent-ink:#52ab52; --fill:#142414; --warning:#5eff5e; --on-warning:#050805; --warning-ink:#a6ffa6; color-scheme:dark; }
+  --ink:#26d026; --muted:#2ca62c; --line:#3e783e; --faint:#3e783e; --accent:#2ca62c; --accent-ink:#52ab52; --fill:#142414; --warning:#5eff5e; --on-warning:#050805; --warning-ink:#a6ffa6; --rate-yellow:#5eff5e; --on-yellow:#050805; color-scheme:dark; }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -197,6 +197,13 @@ h2 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 700; text-transf
 .dlg .rate { display: flex; flex-direction: column; gap: 4px; }
 .dlg .rateLabel { display: none; }
 .dlg.rateWarn .rate { padding: 10px 12px; border: 2px solid var(--warning); border-radius: 10px; background: color-mix(in srgb, var(--warning) 10%, transparent); }
+.dlg .rateBtn { display: contents; }
+.dlg.rateWarn .rrow { row-gap: 4px; } .dlg.rateWarn .rateLabel { flex-basis: 100%; }
+/* round ten (the founder): "Or put the rating stars in a yellow background button" — a pill of its own yellow, the label and the five stars in ink inside it, the present rating and the sign-in beside */
+.dlg.rateYellow .rateBtn { display: inline-flex; align-items: center; gap: 10px; padding: 6px 16px 6px 18px; border-radius: 999px; background: var(--rate-yellow); color: var(--on-yellow); box-shadow: 0 1px 0 color-mix(in srgb, var(--on-yellow) 25%, transparent); }
+.dlg.rateYellow .rateLabel { display: block; font-size: 13px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; color: inherit; }
+.dlg.rateYellow .bigstars span { color: var(--on-yellow); font-size: 24px; width: 30px; height: 30px; }
+#app.narrow .dlg.rateYellow .rateLabel { font-size: 12px; } #app.narrow .dlg.rateYellow .bigstars span { width: 28px; height: 28px; font-size: 22px; }
 .dlg.rateWarn .rateLabel { display: block; font-size: 13px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; color: var(--warning-ink); }
 .dlg.rateWarn .bigstars span { color: var(--warning); font-size: 24px; }
 .dlg.rateWarn .signin { color: var(--warning-ink); }
@@ -223,7 +230,7 @@ h2 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 700; text-transf
   <span class="grp"><span>Board</span><button data-sz="s">170 · today</button><button data-sz="m">210</button><button data-sz="l" class="on">250</button></span>
   <span class="grp"><span>Phone /shop</span><button data-pg="3">Three a row</button><button data-pg="2" class="on">Two a row</button></span>
   <span class="grp"><span>Litres</span><button data-lt="own">Own line</button><button data-lt="dims" class="on">On the dims line</button></span>
-  <span class="grp"><span>Rate</span><button data-rt="plain">As built</button><button data-rt="warning" class="on">Warning call</button></span>
+  <span class="grp"><span>Rate</span><button data-rt="plain">As built</button><button data-rt="warning" class="on">Warning call</button><button data-rt="yellow">Yellow button</button></span>
   <span class="grp"><span>Preview</span><button data-pv="today">Today</button><button data-pv="fitted">Fitted</button><button data-pv="rails">Fitted + rails</button><button data-pv="wire">3D wire</button><button data-pv="wirebot" class="on">3D + bottom</button></span>
   <span class="grp"><span>Page</span><button data-p="home" class="on">Home shelf</button><button data-p="shop">/shop</button></span>
   <span class="grp"><span>Stars</span><button data-s="five" class="on">Five</button><button data-s="one">One</button></span>
@@ -272,7 +279,7 @@ h2 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 700; text-transf
   <div id="scrim" class="scrim"><div id="dlg" class="dlg" role="dialog" aria-modal="true">
     <div class="band head"><div class="kick">Community Board Shop</div><div id="pvName" class="bname"></div><div id="pvBy" class="sm"></div><div id="pvFrom" class="sm"></div><div id="pvDims" class="sm"></div></div>
     <div id="pvBody" class="body"><div class="col">
-      <div id="pvBand"><div class="rate"><div class="rateLabel">Rate this board</div><div class="rrow"><span class="bigstars"><span>☆</span><span>☆</span><span>☆</span><span>☆</span><span>☆</span></span><span id="pvRating" class="rtext"></span><a class="eyebrow signin" href="#">Sign in to rate</a></div></div>
+      <div id="pvBand"><div class="rate"><div class="rrow"><span class="rateBtn"><span class="rateLabel">Rate this board</span><span class="bigstars"><span>☆</span><span>☆</span><span>☆</span><span>☆</span><span>☆</span></span></span><span id="pvRating" class="rtext"></span><a class="eyebrow signin" href="#">Sign in to rate</a></div></div>
       <p class="sentence" style="margin-top:12px">Shared by a shaper like you. Take what works, change what doesn't, and pass it on.</p></div>
       <div id="pvTopBox"><div class="cap">Top view</div><svg id="pvTop" class="draw" preserveAspectRatio="xMidYMid meet"></svg></div>
       <div id="pvSideBox"><div id="pvSideCap" class="cap">Side view · 2× height</div><svg id="pvSide" class="draw" preserveAspectRatio="xMidYMid meet"></svg></div>
@@ -445,7 +452,7 @@ function renderPreview() {
   if (state.open === null || !DATA[state.open]) { scrim.classList.remove("open"); return; }
   const b = DATA[state.open]; const full = PREVIEW[b.name];
   const mode = state.preview;
-  scrim.classList.add("open"); dlg.classList.toggle("fitted", mode !== "today"); const wire = mode === "wire" || mode === "wirebot"; dlg.classList.toggle("wire", wire); dlg.classList.toggle("today", mode === "today"); dlg.classList.toggle("rateWarn", state.rate === "warning");
+  scrim.classList.add("open"); dlg.classList.toggle("fitted", mode !== "today"); const wire = mode === "wire" || mode === "wirebot"; dlg.classList.toggle("wire", wire); dlg.classList.toggle("today", mode === "today"); dlg.classList.toggle("rateWarn", state.rate === "warning"); dlg.classList.toggle("rateYellow", state.rate === "yellow");
   document.getElementById("pvSideCap").textContent = mode === "today" ? "Side view · 2× height" : "Rocker · 2× height · fins";
   for (const [id, on] of [["pvTopBox", !wire], ["pvSideBox", !wire || mode === "wirebot"], ["pvBotBox", !wire || mode === "wirebot"], ["pvRailsBox", mode === "rails"], ["pvWireBox", wire]])
     document.getElementById(id).style.display = on ? "" : "none";

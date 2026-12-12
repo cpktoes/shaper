@@ -242,6 +242,16 @@ rocker) fits both. The pictures: `preview-r9-wirebot-shortboard-desktop`, `previ
 `preview-r9-wirebot-shortboard-iphone-safari`, `preview-r9-fitted-fish-desktop`,
 `preview-r9-fitted-shortboard-iphone-safari` and `preview-r9-rate-plain-shortboard-desktop`.
 
+## Round ten: the rating stars in a yellow button
+The founder (2026-12-11): *"Or put the rating stars in a yellow background button."* The bar's **Rate** switch gained
+**Yellow button**: one pill in a warm yellow of its own (`#ffd43b` — the palette has no yellow; Phosphor keeps its
+green) holding `RATE THIS BOARD` and the five big stars, both in ink on the yellow, with the present rating
+(`★★★★★ 4.8 (40)`) and SIGN IN TO RATE beside it in the band's usual colours. On the phone the pill takes the first
+line (label 12px, 28-dot star boxes) and the rating and sign-in wrap under it. Beside it on the switch: **Warning
+call**, the two-dot orange box of round nine. Open between the two. The pictures:
+`preview-r10-rate-yellow-shortboard-desktop`, `-slate-desktop`, `preview-r10-rate-yellow-channel-iphone` and
+`preview-r10-rate-warning-channel-iphone`.
+
 ## What to Look For
 - Which pose reads as a board at a glance in a row of ten — the lying one (A) or the standing one (B, C)?
 - Does a name reading up the card's side (B, C) feel natural, or does a shaper want it horizontal (A)? (B, round three: the founder is liking B.)
