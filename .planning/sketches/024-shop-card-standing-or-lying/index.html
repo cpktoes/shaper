@@ -203,9 +203,10 @@ h2 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 700; text-transf
 .dlg.rateYellow .rateBtn { display: inline-flex; align-items: center; gap: 10px; padding: 6px 16px 6px 18px; border-radius: 999px; background: var(--rate-yellow); color: var(--on-yellow); box-shadow: 0 1px 0 color-mix(in srgb, var(--on-yellow) 25%, transparent); }
 .dlg.rateYellow .rateLabel { display: block; font-size: 13px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; color: inherit; }
 .dlg.rateYellow .bigstars span { color: var(--on-yellow); font-size: 24px; width: 30px; height: 30px; }
-/* round eleven (the founder): "Dark themes look great. Light themes should use the dark accent color with unfilled white stars. Filled black." */
-.theme-daylight .dlg.rateYellow .rateBtn, .theme-chalk .dlg.rateYellow .rateBtn { background: var(--accent-ink); color: #ffffff; box-shadow: none; }
-.theme-daylight .dlg.rateYellow .bigstars span, .theme-chalk .dlg.rateYellow .bigstars span { color: #ffffff; }
+/* round eleven (the founder): "Dark themes look great. Light themes should use the dark accent color with unfilled white stars. Filled black."
+   round twelve (the founder): "On the yellow button match the open copy button color. For all themes." — the pill is the Open as a Copy button's own colour (the accent) on every theme, its words and empty stars the button's ink; a pressed star fills black */
+.dlg.rateYellow .rateBtn { background: var(--accent); color: var(--ink); box-shadow: none; }
+.dlg.rateYellow .bigstars span { color: var(--ink); }
 .dlg.rateYellow .bigstars span.filled { color: #000000; }
 .dlg .bigstars span { cursor: pointer; }
 #app.narrow .dlg.rateYellow .rateLabel { font-size: 12px; } #app.narrow .dlg.rateYellow .bigstars span { width: 28px; height: 28px; font-size: 22px; }

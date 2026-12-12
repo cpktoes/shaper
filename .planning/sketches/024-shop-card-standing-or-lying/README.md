@@ -2,7 +2,7 @@
 sketch: 024
 name: shop-card-standing-or-lying
 question: "How should a Community Board Shop card carry its board and its four lines — lying in a card a little bigger (A), standing nose up with the name running up the card's side (B), or standing at one true scale on one floor like the Board Rack (C) — and should a rating read as five filled stars?"
-winner: "F — the Start a Board card's stack without its inner inset line, the board standing at 250 with its fins, name · dims · litres · five stars beneath; two a row on the phone's /shop; the preview with the rocker (fins in profile) under the bottom drawing and Rate This Board as a pill button — the dark accent on light themes with white stars, yellow on Slate; a pressed star fills black"
+winner: "F — the Start a Board card's stack without its inner inset line, the board standing at 250 with its fins, name · dims · litres · five stars beneath; two a row on the phone's /shop; the preview with the rocker (fins in profile) under the bottom drawing and Rate This Board as a pill button in the accent, the Open as a Copy button's colour, on every theme; a pressed star fills black"
 builds_on: 21-01
 tags: [shop, card, shelf, preview, dialog, fit, phone, stars, rack, themes, units]
 ---
@@ -261,6 +261,14 @@ stars now take a press in the sketch so the filled state can be seen (`?my=4` op
 the same star clears it). The present rating and SIGN IN TO RATE stay beside the pill as before. The pictures:
 `preview-r11-rate-daylight-desktop` (4 filled), `-chalk-desktop` (3), `-slate-desktop` (4) and
 `preview-r11-rate-daylight-iphone` (5).
+
+## Round twelve: the pill in the Open as a Copy button's colour, every theme
+The founder (2026-12-11): *"On the yellow button match the open copy button color. For all themes."* The pill is
+now the accent (`--surf-accent`, the Open as a Copy button's own fill) on every theme, with the label and the empty
+stars in the theme's ink, as the button's words are; a pressed star still fills black. The yellow is gone. On Slate
+that is the deep blue accent with black filled stars on it — they read, but only just; a ruling to watch. The
+pictures: `preview-r12-rate-daylight-desktop` (4 filled), `-chalk-desktop` (3), `-slate-desktop` (4) and
+`preview-r12-rate-daylight-iphone` (5).
 
 ## What to Look For
 - Which pose reads as a board at a glance in a row of ten — the lying one (A) or the standing one (B, C)?
