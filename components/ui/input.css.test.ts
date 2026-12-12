@@ -96,7 +96,7 @@ describe("Input (components/ui/input.tsx) — the shared field's two touch rules
     }
   });
 
-  it("edge case: exactly the seven known consumers of Input exist — an eighth would be a deliberate decision, not an accident (WR-02)", () => {
+  it("edge case: exactly the eight known consumers of Input exist — a ninth would be a deliberate decision, not an accident (WR-02)", () => {
     const consumers = [
       "components/design/measure-field.tsx",
       "components/setup/rename-dialog.tsx",
@@ -116,6 +116,9 @@ describe("Input (components/ui/input.tsx) — the shared field's two touch rules
       // Phase 19 (19-06), deliberately — YOUR BRAND's five lines in App Default Settings (UI-SPEC § 4 names the Input),
       // keeping its 44px / 16px touch rules.
       "components/brand/your-brand-section.tsx",
+      // Phase 21 (21-05), deliberately — COMMUNITY's Display name in App Default Settings (UI-SPEC § K: YOUR BRAND's field
+      // grammar, the same Input), keeping its 44px / 16px touch rules.
+      "components/community/display-name-field.tsx",
     ];
 
     // Built from parts, never one literal, so this test file can never match its own search
