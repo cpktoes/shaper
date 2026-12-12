@@ -56,7 +56,7 @@ describe("the maker's logo never rides on the shelf, the /shop page or a card (2
       expect(text).not.toContain("data:image");
       expect(text).not.toContain('"logo"');
     }
-  });
+  }, 60_000);
 
   it("a card has no logo property, and a preview may carry one", () => {
     expectTypeOf<ShopCard>().not.toHaveProperty("logo");

@@ -24,6 +24,8 @@ const ACCOUNT_ACTIONS_PATH = join(REPO_ROOT, "app/actions/account.ts");
 // Phase 19 (2026-12-07): the premium shaper's brand, saved on their account.
 const BRAND_ACTIONS_PATH = join(REPO_ROOT, "app/actions/brand.ts");
 const USER_BLANKS_ACTIONS_PATH = join(REPO_ROOT, "app/actions/user-blanks.ts");
+// Phase 21 (21-10, D-31): a Pro shaper's Show my logo in the Shop switch, saved on their account.
+const BRAND_IN_SHOP_ACTIONS_PATH = join(REPO_ROOT, "app/actions/brand-in-shop.ts");
 const BLANKS_READ_PATH = join(REPO_ROOT, "lib/db/blanks.ts");
 const SCHEMA_PATH = join(REPO_ROOT, "lib/db/schema.ts");
 
@@ -82,8 +84,9 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
   const accountActionsSource = stripComments(readFileSync(ACCOUNT_ACTIONS_PATH, "utf8"));
   // Quick 261016-mkb (2026-10-16, D-09): a shaper's saved blanks — read, save, update, remove.
   const userBlanksActionsSource = stripComments(readFileSync(USER_BLANKS_ACTIONS_PATH, "utf8"));
+  const brandInShopActionsSource = stripComments(readFileSync(BRAND_IN_SHOP_ACTIONS_PATH, "utf8"));
 
-  it("every exported async function in app/design/actions.ts, app/actions/units.ts, app/actions/print-instructions.ts, app/actions/fit-defaults.ts, app/actions/blank-makers.ts, app/actions/rack-order.ts, app/actions/starred-blanks.ts and app/actions/brand.ts awaits auth() before any database call", () => {
+  it("every exported async function in app/design/actions.ts, app/actions/units.ts, app/actions/print-instructions.ts, app/actions/fit-defaults.ts, app/actions/blank-makers.ts, app/actions/rack-order.ts, app/actions/starred-blanks.ts, app/actions/brand.ts and app/actions/brand-in-shop.ts awaits auth() before any database call", () => {
     const fns = [
       ...exportedAsyncFunctions(actionsSource),
       ...exportedAsyncFunctions(unitsActionsSource),
@@ -95,6 +98,7 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
       ...exportedAsyncFunctions(brandActionsSource),
       ...exportedAsyncFunctions(accountActionsSource),
       ...exportedAsyncFunctions(userBlanksActionsSource),
+      ...exportedAsyncFunctions(brandInShopActionsSource),
     ];
     expect(fns.length).toBeGreaterThan(0);
     for (const fn of fns) {
@@ -123,6 +127,7 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
       ...exportedFunctionSignatures(brandActionsSource),
       ...exportedFunctionSignatures(accountActionsSource),
       ...exportedFunctionSignatures(userBlanksActionsSource),
+      ...exportedFunctionSignatures(brandInShopActionsSource),
     ];
     expect(signatures.length).toBeGreaterThan(0);
     const offenders = signatures.filter((fn) => /userId|ownerId|clerkUserId/.test(fn.params));
@@ -196,6 +201,12 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
     expect(fns).toEqual(["listSavedBlanks", "removeUserBlank", "saveUserBlank", "updateUserBlank"]);
   });
 
+  it("app/actions/brand-in-shop.ts exports exactly the expected action and no others", () => {
+    // Mirrors the assertion above for app/actions/print-instructions.ts (Phase 21, 21-10, D-31).
+    const fns = exportedAsyncFunctions(brandInShopActionsSource).map((fn) => fn.name).sort();
+    expect(fns).toEqual(["saveBrandInShopPreference"]);
+  });
+
   it("app/actions/user-blanks.ts constrains every update and delete on BOTH the row id and the owner", () => {
     for (const verb of ["update", "delete"]) {
       const start = userBlanksActionsSource.search(new RegExp(`\\bdb\\.${verb}\\s*\\(`));
@@ -218,6 +229,7 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
       ["app/actions/brand.ts", brandActionsSource],
       ["app/actions/account.ts", accountActionsSource],
       ["app/actions/user-blanks.ts", userBlanksActionsSource],
+      ["app/actions/brand-in-shop.ts", brandInShopActionsSource],
     ] as const) {
       // Split on each db.<verb>( call so every statement is inspected against the text between
       // it and the NEXT db call (or end of source) — the statement's own where/values clause.

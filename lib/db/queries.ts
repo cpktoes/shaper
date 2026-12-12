@@ -246,3 +246,16 @@ export async function readDisplayNamePreference(clerkId: string): Promise<string
   const value = row?.displayName;
   return typeof value === "string" && value.trim() !== "" ? value : null;
 }
+
+/**
+ * A shaper's saved `Show my logo in the Shop` switch (Phase 21, plan 21-10, D-31), or `null` when the row is missing or
+ * the column was never set (both read as on, `brandInShopOf`). Follows `readPrintRailInstructionsPreference`: one
+ * `select` of one column, nothing written.
+ */
+export async function readBrandInShopPreference(clerkId: string): Promise<boolean | null> {
+  const [row] = await db.select({ brandInShop: userPreferences.brandInShop })
+    .from(userPreferences)
+    .where(eq(userPreferences.clerkUserId, clerkId));
+  const value = row?.brandInShop;
+  return typeof value === "boolean" ? value : null;
+}

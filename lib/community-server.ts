@@ -15,24 +15,37 @@
  * `process.env.NODE_ENV` and `process.env.SHAPER_SHOP_STAND_IN` are passed as literal property accesses, never through a
  * variable, because that literal form is what Next inlines at build time — so a production build reads `"production"`
  * and the stand-in is dead there. Nothing under `components/` imports this file.
+ *
+ * Since 21-10 (D-31) the hand-off also carries the shaper's `Show my logo in the Shop` switch (`brandInShop`, on unless
+ * they turned it off), read beside the display name; the stand-in keeps it per the same session cookie.
  */
 
 import { randomUUID } from "node:crypto";
 import { auth } from "@clerk/nextjs/server";
 import { cookies } from "next/headers";
-import { readDisplayNamePreference } from "./db/queries";
+import { readBrandInShopPreference, readDisplayNamePreference } from "./db/queries";
 import { isPremiumClaims } from "./premium";
+import { brandInShopOf } from "./shop/shop-logo";
 import { SHOP_STAND_IN_COOKIE, shopStandInChoice, shopStandInEnabled, shopStandInViewer } from "./shop/shop-stand-in";
 
 /** What the browser is told about the shaper's display name. Never a claim, never anyone else's name. */
 export type CommunityHandoff =
   | { kind: "signed-out" }
-  | { kind: "signed-in"; displayName: string | null; premium: boolean };
+  | { kind: "signed-in"; displayName: string | null; premium: boolean; brandInShop: boolean };
 
 /** The stand-in's session cookie: which in-memory display name this browser plays. */
 export const COMMUNITY_STAND_IN_SESSION_COOKIE = "shaper-community-stand-in-session";
 
 const STORE_KEY = "__shaperCommunityDisplayNames";
+
+const BRAND_IN_SHOP_KEY = "__shaperCommunityBrandInShop";
+
+/** Every stand-in session's `Show my logo in the Shop` switch, by session id; a missing entry reads as on. */
+function standInBrandInShopStore(): Map<string, boolean> {
+  const holder = globalThis as typeof globalThis & { [BRAND_IN_SHOP_KEY]?: Map<string, boolean> };
+  holder[BRAND_IN_SHOP_KEY] ??= new Map();
+  return holder[BRAND_IN_SHOP_KEY];
+}
 
 /** Every stand-in session's display name, by session id. */
 function standInDisplayNames(): Map<string, string> {
@@ -63,16 +76,31 @@ export async function resolveCommunityHandoff(): Promise<CommunityHandoff> {
     if (viewer === null) return { kind: "signed-out" };
     const session = standInSession((await cookies()).get(COMMUNITY_STAND_IN_SESSION_COOKIE)?.value);
     const displayName = session === null ? null : (standInDisplayNames().get(session) ?? null);
-    return { kind: "signed-in", displayName, premium: viewer.premium };
+    return { kind: "signed-in", displayName, premium: viewer.premium, brandInShop: await standInBrandInShop() };
   }
-  let displayName: string | null = null;
-  try {
-    displayName = await readDisplayNamePreference(userId);
-  } catch (error) {
-    console.error("Shaper: failed to read the display name", error);
-    displayName = null;
+  const [displayName, brandInShop] = await Promise.all([
+    readDisplayNamePreference(userId).catch((error: unknown) => {
+      console.error("Shaper: failed to read the display name", error);
+      return null;
+    }),
+    // A failed read (or the column not there yet between a deploy and the production migration) reads as on, the default.
+    readBrandInShopPreference(userId).catch((error: unknown) => {
+      console.error("Shaper: failed to read the Show my logo in the Shop setting", error);
+      return null;
+    }),
+  ]);
+  return { kind: "signed-in", displayName, premium: isPremiumClaims(sessionClaims), brandInShop: brandInShopOf(brandInShop) };
+}
+
+/** This browser's stand-in session, set on its first write. */
+async function standInSessionForWrite(): Promise<string> {
+  const cookieStore = await cookies();
+  let session = standInSession(cookieStore.get(COMMUNITY_STAND_IN_SESSION_COOKIE)?.value);
+  if (session === null) {
+    session = randomUUID();
+    cookieStore.set(COMMUNITY_STAND_IN_SESSION_COOKIE, session, { path: "/", httpOnly: true, sameSite: "lax" });
   }
-  return { kind: "signed-in", displayName, premium: isPremiumClaims(sessionClaims) };
+  return session;
 }
 
 /**
@@ -82,14 +110,30 @@ export async function resolveCommunityHandoff(): Promise<CommunityHandoff> {
  */
 export async function saveStandInDisplayName(name: string | null): Promise<boolean> {
   if ((await standInViewer()) === null) return false;
-  const cookieStore = await cookies();
-  let session = standInSession(cookieStore.get(COMMUNITY_STAND_IN_SESSION_COOKIE)?.value);
-  if (session === null) {
-    session = randomUUID();
-    cookieStore.set(COMMUNITY_STAND_IN_SESSION_COOKIE, session, { path: "/", httpOnly: true, sameSite: "lax" });
-  }
+  const session = await standInSessionForWrite();
   const names = standInDisplayNames();
   if (name === null) names.delete(session);
   else names.set(session, name);
+  return true;
+}
+
+/**
+ * The stand-in's `Show my logo in the Shop` for this browser's session (21-10): on unless this session turned it off, and on
+ * for a request with no stand-in session at all. Only meaningful under the stand-in; the logo read asks it for the
+ * viewer's own board.
+ */
+export async function standInBrandInShop(): Promise<boolean> {
+  const session = standInSession((await cookies()).get(COMMUNITY_STAND_IN_SESSION_COOKIE)?.value);
+  return session === null ? true : (standInBrandInShopStore().get(session) ?? true);
+}
+
+/**
+ * The stand-in's save of `Show my logo in the Shop` for a signed-out caller: true when the stand-in took it (kept for this
+ * browser's session), false when the stand-in is off or the cookie plays nobody signed in, so nothing was stored.
+ */
+export async function saveStandInBrandInShop(value: boolean): Promise<boolean> {
+  if ((await standInViewer()) === null) return false;
+  const session = await standInSessionForWrite();
+  standInBrandInShopStore().set(session, value);
   return true;
 }

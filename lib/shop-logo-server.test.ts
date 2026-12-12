@@ -12,7 +12,7 @@ const OWNER = "user_owner_secret_42";
 const BOARD = "11111111-1111-4111-8111-111111111111";
 
 const clerk = vi.hoisted(() => ({
-  getUser: vi.fn(async (_id: string): Promise<{ publicMetadata: unknown }> => ({ publicMetadata: {} })),
+  getUser: vi.fn<(id: string) => Promise<{ publicMetadata: unknown }>>(async () => ({ publicMetadata: {} })),
 }));
 vi.mock("@clerk/nextjs/server", () => ({
   auth: vi.fn(async () => ({ userId: null, sessionClaims: null })),
@@ -20,13 +20,16 @@ vi.mock("@clerk/nextjs/server", () => ({
 }));
 
 const reads = vi.hoisted(() => ({
-  shopLogoOwnerOf: vi.fn(async (_id: string): Promise<{ ownerId: string; brandInShop: boolean | null; hasLogo: boolean } | null> => null),
-  shopLogoColumnsOf: vi.fn(async (_id: string): Promise<{ src: string | null; width: number | null; height: number | null } | null> => null),
+  shopLogoOwnerOf: vi.fn<(id: string) => Promise<{ ownerId: string; brandInShop: boolean | null; hasLogo: boolean } | null>>(async () => null),
+  shopLogoColumnsOf: vi.fn<(id: string) => Promise<{ src: string | null; width: number | null; height: number | null } | null>>(
+    async () => null,
+  ),
 }));
 vi.mock("@/lib/db/shop-logo-queries", () => reads);
 
 const standIn = vi.hoisted(() => ({ shopStandInForRequest: vi.fn(async (): Promise<unknown> => null) }));
 vi.mock("@/lib/shop-stand-in-server", () => standIn);
+vi.mock("@/lib/community-server", () => ({ standInBrandInShop: vi.fn(async () => true) }));
 
 const { readShopLogo } = await import("./shop-logo-server");
 

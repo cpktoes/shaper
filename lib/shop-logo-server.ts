@@ -17,32 +17,67 @@
  * (never the owner's id), and never stops the preview from opening.
  *
  * The dev-only Shop stand-in (`shopStandInForRequest`, never in a production build) answers from
- * `SHOP_STAND_IN_LOGOS`; its fixture logos are read from disk, so they are imported with `await import(...)` on the
- * stand-in's path alone (Phase 19's IN-02).
+ * `SHOP_STAND_IN_LOGOS`, and the stand-in viewer's own board follows the viewer — the Shop cookie's premium, the brand
+ * stand-in's paper logo and the switch kept in the community stand-in's store — so the switch can be seen working end to
+ * end. Its fixture logos are read from disk, so they are imported with `await import(...)` on the stand-in's path alone
+ * (Phase 19's IN-02).
  */
 
 import { cache } from "react";
 import { clerkClient } from "@clerk/nextjs/server";
+import { cookies } from "next/headers";
 import { boardIdOf } from "./account/import-designs";
+import { BRAND_STAND_IN_CHOICES, BRAND_STAND_IN_COOKIE, brandStandInChoice, brandStandInEnabled } from "./brand/brand-stand-in";
+import type { BrandFixtureLogoKey } from "./brand/__fixtures__/brand-fixture-logos";
 import type { BrandLogo } from "./brand-preference";
+import { standInBrandInShop } from "./community-server";
 import { shopLogoColumnsOf, shopLogoOwnerOf } from "./db/shop-logo-queries";
 import { ownerIsPremium, shopLogoFor, shopLogoNeedsPremiumCheck } from "./shop/shop-logo";
-import { SHOP_STAND_IN_LOGOS, type ShopStandInChoice } from "./shop/shop-stand-in";
+import {
+  SHOP_STAND_IN_LOGOS,
+  shopStandInViewer,
+  standInRowsFor,
+  type ShopStandInChoice,
+  type ShopStandInState,
+} from "./shop/shop-stand-in";
 import { shopStandInForRequest } from "./shop-stand-in-server";
 
-/** The stand-in's answer for one board: the case table's owner, or no logo. */
-async function standInShopLogo(id: string, choice: ShopStandInChoice | null): Promise<BrandLogo | null> {
+/** The brand stand-in's paper logo for this signed-out browser, or null (the brand stand-in off, or no paper logo). */
+async function standInViewerPaperLogo(): Promise<BrandFixtureLogoKey | null> {
+  if (!brandStandInEnabled({ nodeEnv: process.env.NODE_ENV, flag: process.env.SHAPER_BRAND_STAND_IN })) return null;
+  const choice = brandStandInChoice((await cookies()).get(BRAND_STAND_IN_COOKIE)?.value);
+  if (choice === null) return null;
+  const picked = BRAND_STAND_IN_CHOICES[choice];
+  return picked === "unreadable" ? null : picked.logo;
+}
+
+/**
+ * The stand-in's answer for one board: the viewer's own board follows the viewer (premium from the Shop cookie, the logo
+ * from the brand stand-in, the switch from the community stand-in's store); a board in the case table answers its
+ * owner's case; any other board is a free shaper's, with no logo.
+ */
+async function standInShopLogo(id: string, choice: ShopStandInChoice | null, state: ShopStandInState): Promise<BrandLogo | null> {
   if (choice === "error") return null;
-  const entry = SHOP_STAND_IN_LOGOS[id];
-  if (entry === undefined || entry.logo === null) return null;
+  const own = standInRowsFor(choice, state).find((row) => row.id === id)?.own === true;
+  let owner: { premium: boolean; logo: BrandFixtureLogoKey | null; brandInShop: boolean } | undefined;
+  if (own) {
+    owner = {
+      premium: shopStandInViewer(choice).premium,
+      logo: await standInViewerPaperLogo(),
+      brandInShop: await standInBrandInShop(),
+    };
+  } else {
+    owner = SHOP_STAND_IN_LOGOS[id];
+  }
+  if (owner === undefined || owner.logo === null) return null;
   const { brandFixtureLogo } = await import("./brand/__fixtures__/brand-fixture-logos");
-  return shopLogoFor({ premium: entry.premium, brandInShop: entry.brandInShop, logo: brandFixtureLogo(entry.logo) });
+  return shopLogoFor({ premium: owner.premium, brandInShop: owner.brandInShop, logo: brandFixtureLogo(owner.logo) });
 }
 
 async function readShopLogoNow(id: string): Promise<BrandLogo | null> {
   try {
     const standIn = await shopStandInForRequest();
-    if (standIn) return await standInShopLogo(id, standIn.choice);
+    if (standIn) return await standInShopLogo(id, standIn.choice, standIn.state);
     const boardId = boardIdOf(id);
     if (boardId === null) return null;
     const owner = await shopLogoOwnerOf(boardId);

@@ -1,12 +1,14 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { BRAND_STAND_IN_SAVE_COOKIE } from "../lib/brand/brand-stand-in";
 import { BRAND_FIXTURE_LOGOS, brandFixtureLogo } from "../lib/brand/__fixtures__/brand-fixture-logos";
 import { OPEN_BOARD_STORAGE_KEY } from "../lib/models/open-board";
 import { SHOP_COPY } from "../lib/shop/shop-copy";
 import { SHOP_LOGO_HEIGHT, SHOP_LOGO_MAX_WIDTH, shopLogoBox } from "../lib/shop/shop-logo";
 import { SHOP_STAND_IN_COUNT, shopStandInLogoBoardId, standInShopRows, type ShopStandInLogoCase } from "../lib/shop/shop-stand-in";
+import { brandStandIn } from "./helpers/brand";
 import { forgetOpenBoardOnEveryLoad } from "./helpers/open-board";
 import { openAppSettings } from "./helpers/settings";
-import { openShopCard, quietShopPage, shopCards } from "./helpers/shop";
+import { openShopCard, quietShopPage, shopCards, shopStandIn } from "./helpers/shop";
 
 /**
  * A Pro shaper's logo on the Shop preview of their public boards (Phase 21, plan 21-10, D-30 to D-34): the logo shown
@@ -22,13 +24,34 @@ function caseRow(c: ShopStandInLogoCase) {
   return row;
 }
 
-/** Opens a case's board from the home shelf and waits for the full board (and with it any logo) to land. */
-async function openCase(page: Page, c: ShopStandInLogoCase): Promise<Locator> {
+/** The stand-in viewer's own board: the recipe marked own (seen as theirs only when the Shop cookie signs them in). */
+function ownRow() {
+  const row = standInShopRows(SHOP_STAND_IN_COUNT).find((r) => r.own);
+  if (!row) throw new Error("no own stand-in board");
+  return row;
+}
+
+/** Opens a board from the home shelf by name and waits for the full board (and with it any logo) to land. */
+async function openBoard(page: Page, name: string): Promise<Locator> {
   await page.goto("/");
   await expect(shopCards(page)).toHaveCount(SHOP_STAND_IN_COUNT, { timeout: 30_000 });
-  const preview = await openShopCard(page, caseRow(c).name);
+  const preview = await openShopCard(page, name);
   await expect(preview.locator("[data-shop-preview-open-copy]")).toBeEnabled({ timeout: 30_000 });
   return preview;
+}
+
+/** Opens a case's board (`shopStandInLogoBoardId`) from the home shelf. */
+async function openCase(page: Page, c: ShopStandInLogoCase): Promise<Locator> {
+  return openBoard(page, caseRow(c).name);
+}
+
+/** App Default Settings' COMMUNITY group on a fresh load, scrolled into view. */
+async function openCommunity(page: Page): Promise<{ dialog: Locator; group: Locator }> {
+  await page.goto("/design/outline");
+  const dialog = await openAppSettings(page);
+  const group = dialog.locator("[data-display-name-group]");
+  await group.scrollIntoViewIfNeeded();
+  return { dialog, group };
 }
 
 test.describe("a Pro shaper's logo on the Shop preview", () => {
@@ -143,5 +166,89 @@ test.describe("a Pro shaper's logo on the Shop preview", () => {
     const logo = preview.locator("[data-shop-preview-logo]");
     await expect(logo).toBeVisible({ timeout: 30_000 });
     expect(await logo.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(255, 255, 255)");
+  });
+});
+
+test.describe("Show my logo in the Shop, in App Default Settings", () => {
+  test.beforeEach(async ({ page }) => {
+    test.setTimeout(120_000);
+    await quietShopPage(page);
+    await forgetOpenBoardOnEveryLoad(page);
+  });
+
+  test("w1. a Pro with a logo: the box sits ticked under Display name, and unticking it takes the logo off their own board until ticked again", async ({ page }) => {
+    test.slow();
+    await shopStandIn(page, "pro");
+    await brandStandIn(page, "wide");
+    let { dialog, group } = await openCommunity(page);
+    const field = group.locator("[data-brand-in-shop-field]");
+    await expect(field).toHaveCount(1);
+    await expect(field).toContainText(SHOP_COPY.logo.settingsLabel);
+    await expect(group.getByText(SHOP_COPY.logo.settingsHelp, { exact: true })).toBeVisible();
+    // Below the Display name field.
+    const nameBox = (await group.locator("[data-display-name-field]").boundingBox())!;
+    const switchBox = (await field.boundingBox())!;
+    expect(switchBox.y).toBeGreaterThan(nameBox.y + nameBox.height);
+    const box = field.getByRole("checkbox");
+    await expect(box).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+
+    let preview = await openBoard(page, ownRow().name);
+    await expect(preview.locator("[data-shop-preview-logo]")).toBeVisible();
+
+    // Untick: kept across a reload; the own board shows no logo, while another Pro's still shows theirs.
+    ({ dialog, group } = await openCommunity(page));
+    await group.locator("[data-brand-in-shop-field]").getByRole("checkbox").click();
+    await expect(group.locator("[data-brand-in-shop-field]")).toHaveAttribute("data-brand-in-shop-field", "idle", { timeout: 60_000 });
+    await expect(group.locator("[data-brand-in-shop-field]").getByRole("checkbox")).toHaveAttribute("aria-checked", "false");
+    ({ dialog, group } = await openCommunity(page));
+    await expect(group.locator("[data-brand-in-shop-field]").getByRole("checkbox")).toHaveAttribute("aria-checked", "false");
+    preview = await openBoard(page, ownRow().name);
+    await expect(preview.locator("[data-shop-preview-logo]")).toHaveCount(0);
+    preview = await openCase(page, "shown");
+    await expect(preview.locator("[data-shop-preview-logo]")).toBeVisible();
+
+    // Tick again: the logo is back.
+    ({ dialog, group } = await openCommunity(page));
+    await group.locator("[data-brand-in-shop-field]").getByRole("checkbox").click();
+    await expect(group.locator("[data-brand-in-shop-field]")).toHaveAttribute("data-brand-in-shop-field", "idle", { timeout: 60_000 });
+    preview = await openBoard(page, ownRow().name);
+    await expect(preview.locator("[data-shop-preview-logo]")).toBeVisible();
+  });
+
+  test("w2. a Pro with no paper logo sees no switch", async ({ page }) => {
+    await shopStandIn(page, "pro");
+    await brandStandIn(page, "lines-only");
+    const { group } = await openCommunity(page);
+    await expect(group).toHaveCount(1);
+    await expect(group.locator("[data-brand-in-shop-field]")).toHaveCount(0);
+  });
+
+  test("w3. a free shaper sees no switch", async ({ page }) => {
+    await shopStandIn(page, "free");
+    const { group } = await openCommunity(page);
+    await expect(group).toHaveCount(1);
+    await expect(group.locator("[data-brand-in-shop-field]")).toHaveCount(0);
+  });
+
+  test("w4. signed out: no COMMUNITY group and so no switch", async ({ page }) => {
+    await page.goto("/design/outline");
+    const dialog = await openAppSettings(page);
+    await expect(dialog.locator("[data-display-name-group]")).toHaveCount(0);
+    await expect(dialog.locator("[data-brand-in-shop-field]")).toHaveCount(0);
+  });
+
+  test("w5. a save the server declines says so in the warning line", async ({ page }) => {
+    await shopStandIn(page, "pro");
+    await brandStandIn(page, "wide");
+    const baseURL = test.info().project.use.baseURL!;
+    await page.context().addCookies([{ name: BRAND_STAND_IN_SAVE_COOKIE, value: "refuse", url: baseURL }]);
+    const { group } = await openCommunity(page);
+    await group.locator("[data-brand-in-shop-field]").getByRole("checkbox").click();
+    const status = group.locator("[data-brand-in-shop-status]");
+    await expect(status).toBeVisible({ timeout: 30_000 });
+    await expect(status).toHaveText(SHOP_COPY.logo.saveFailed);
+    expect(await status.getAttribute("class")).toContain("text-surf-warning-ink");
   });
 });

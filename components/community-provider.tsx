@@ -18,9 +18,14 @@
  * once the server has said yes; until then the field holds the typed text as its own draft.
  *
  * Nothing is kept in the browser — no storage of any kind — so a shared computer that signs out keeps nothing.
+ *
+ * Since 21-10 (D-31) it also holds `Show my logo in the Shop` (`brandInShop`, on unless the shaper turned it off): a press
+ * sets it at once and a second write queue saves it (`saveBrandInShopPreference`); `brandInShopStatus` reads `failed` when
+ * the queue gives up or the server declines it.
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { saveBrandInShopPreference } from "@/app/actions/brand-in-shop";
 import { saveDisplayName } from "@/app/actions/display-name";
 import { createPreferenceWriteQueue, type PreferenceWriteQueue } from "@/lib/preference-handoff";
 
@@ -30,7 +35,7 @@ import { createPreferenceWriteQueue, type PreferenceWriteQueue } from "@/lib/pre
  */
 export type CommunityHandoff =
   | { kind: "signed-out" }
-  | { kind: "signed-in"; displayName: string | null; premium: boolean };
+  | { kind: "signed-in"; displayName: string | null; premium: boolean; brandInShop: boolean };
 
 export type DisplayNameSave = { ok: true } | { ok: false; reason: "blocked-name" | "failed" };
 
@@ -43,12 +48,21 @@ interface CommunityContextValue {
   /** Saves a typed name (trimmed; empty clears it). Resolves once the server has answered the first time. */
   save: (name: string) => Promise<DisplayNameSave>;
   status: CommunitySaveStatus;
+  /** `Show my logo in the Shop` (D-31): on unless the shaper turned it off. */
+  brandInShop: boolean;
+  /** Sets the switch at once and saves it to the account. */
+  setBrandInShop: (value: boolean) => void;
+  brandInShopStatus: CommunitySaveStatus;
 }
 
 const CommunityContext = createContext<CommunityContextValue | null>(null);
 
 function storedOf(handoff: CommunityHandoff): string | null {
   return handoff.kind === "signed-in" ? handoff.displayName : null;
+}
+
+function brandInShopOfHandoff(handoff: CommunityHandoff): boolean {
+  return handoff.kind === "signed-in" ? handoff.brandInShop : true;
 }
 
 /** A save waiting for the server's first answer about its name. */
@@ -62,6 +76,9 @@ export function CommunityProvider({ handoff, children }: { handoff: CommunityHan
   const [status, setStatus] = useState<CommunitySaveStatus>("idle");
   const [seenHandoff, setSeenHandoff] = useState(handoff);
   const [edited, setEdited] = useState(false);
+  const [brandInShop, setBrandInShopState] = useState<boolean>(() => brandInShopOfHandoff(handoff));
+  const [brandInShopStatus, setBrandInShopStatus] = useState<CommunitySaveStatus>("idle");
+  const [brandInShopEdited, setBrandInShopEdited] = useState(false);
 
   // A new hand-off from the server (a sign-in, a sign-out, a refresh after a save) is taken as the name — unless the
   // shaper is still signed in and has saved here, where this tab's own saves are the newest.
@@ -72,6 +89,11 @@ export function CommunityProvider({ handoff, children }: { handoff: CommunityHan
       setDisplayName(storedOf(handoff));
       setEdited(false);
       setStatus("idle");
+    }
+    if (!(stillSignedIn && brandInShopEdited)) {
+      setBrandInShopState(brandInShopOfHandoff(handoff));
+      setBrandInShopEdited(false);
+      setBrandInShopStatus("idle");
     }
   }
 
@@ -141,10 +163,34 @@ export function CommunityProvider({ handoff, children }: { handoff: CommunityHan
     return queueRef.current;
   }, [answer]);
 
+  const brandInShopQueueRef = useRef<PreferenceWriteQueue<boolean> | null>(null);
+  /** The switch the shaper asked for last: an older save's answer never overwrites a newer one's status. */
+  const wantedBrandInShopRef = useRef<boolean | null>(null);
+
+  const getBrandInShopQueue = useCallback((): PreferenceWriteQueue<boolean> => {
+    if (brandInShopQueueRef.current === null) {
+      brandInShopQueueRef.current = createPreferenceWriteQueue<boolean>({
+        save: async (value) => {
+          const result = await saveBrandInShopPreference(value);
+          if (wantedBrandInShopRef.current !== value) return;
+          // A decline (`saved: false`) is terminal, as the brand's own refused saves are: no retry, the line says so.
+          setBrandInShopStatus(result.saved ? "idle" : "failed");
+        },
+        setTimer: (callback, delayMs) => setTimeout(callback, delayMs),
+        clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+        onGiveUp: (value) => {
+          if (wantedBrandInShopRef.current === value) setBrandInShopStatus("failed");
+        },
+      });
+    }
+    return brandInShopQueueRef.current;
+  }, []);
+
   // Nothing keeps firing after the provider is gone.
   useEffect(() => {
     return () => {
       queueRef.current?.dispose();
+      brandInShopQueueRef.current?.dispose();
     };
   }, []);
 
@@ -163,9 +209,29 @@ export function CommunityProvider({ handoff, children }: { handoff: CommunityHan
     [signedIn, getQueue],
   );
 
+  const setBrandInShop = useCallback(
+    (next: boolean) => {
+      if (!signedIn) return;
+      wantedBrandInShopRef.current = next;
+      setBrandInShopState(next);
+      setBrandInShopEdited(true);
+      setBrandInShopStatus("saving");
+      getBrandInShopQueue().request(next);
+    },
+    [signedIn, getBrandInShopQueue],
+  );
+
   const value = useMemo(
-    () => ({ handoff, displayName: signedIn ? displayName : null, save, status }),
-    [handoff, signedIn, displayName, save, status],
+    () => ({
+      handoff,
+      displayName: signedIn ? displayName : null,
+      save,
+      status,
+      brandInShop: signedIn ? brandInShop : true,
+      setBrandInShop,
+      brandInShopStatus,
+    }),
+    [handoff, signedIn, displayName, save, status, brandInShop, setBrandInShop, brandInShopStatus],
   );
   return <CommunityContext.Provider value={value}>{children}</CommunityContext.Provider>;
 }

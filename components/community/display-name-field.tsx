@@ -14,6 +14,8 @@
  * A premium shaper whose brand has a name, with the field empty, is offered `Use my brand name` (the footer's text-button
  * grammar): one press fills the field with it and saves.
  *
+ * Under the field, a Pro shaper with a logo also gets `Show my logo in the Shop` (21-10, `brand-in-shop-field.tsx`).
+ *
  * Renders nothing for a signed-out visitor. Imports neither the word list nor anything server-side; the 32 is read from
  * `display-name-limit.ts`, which brings nothing in.
  */
@@ -22,6 +24,7 @@ import { useState } from "react";
 import { GROUP_LABEL_CLASS, BLOCK_LABEL_CLASS } from "@/components/app-settings-styles";
 import { useBrand } from "@/components/brand-provider";
 import { useCommunity } from "@/components/community-provider";
+import { BrandInShopField } from "@/components/community/brand-in-shop-field";
 import { Input } from "@/components/ui/input";
 import { DISPLAY_NAME_MAX } from "@/lib/shop/display-name-limit";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
@@ -128,6 +131,7 @@ export function DisplayNameField() {
             {COPY.useBrandName}
           </button>
         )}
+        <BrandInShopField />
       </div>
     </section>
   );
