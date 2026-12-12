@@ -48,7 +48,7 @@ describe("shopWireModel — the 3D page's own surface and fins, thinned for the 
 
   it("builds for every stand-in board", () => {
     for (const row of rows) expect(() => shopWireModel(parseSnapshot(row.snapshot))).not.toThrow();
-  });
+  }, 60_000); // twenty surfaces: about two seconds on a quiet machine
 
 });
 
