@@ -2,7 +2,7 @@
 phase: 21-community-board-shop
 plan: 05
 subsystem: community-board-shop
-status: checkpoint
+status: complete
 tags: [shop, settings, display-name, blocked-words, stand-in]
 requires:
   - "21-01: user_preferences.display_name, SHOP_COPY.settings / .blockedName, the Shop stand-in (shopStandInEnabled, shopStandInViewer)"
@@ -53,7 +53,7 @@ metrics:
 actuals:
   tokens: 13000
   tasks: 3
-  commits: 5
+  commits: 7
 ---
 
 # Phase 21 Plan 05: The maker's display name Summary
@@ -72,7 +72,7 @@ App Default Settings now has a COMMUNITY group with one Display name field. It i
 - **If a save fails** on the network, a small line says "Couldn't save — try again." while the app keeps trying behind (after 1, 4 and 15 seconds). The typed name stays in the box.
 - **A premium shaper** whose brand has a name, with the box empty, sees **Use my brand name** under the help line, in the same quiet style as Restore Fit & Tip Defaults. One press fills the box with the brand's name and saves it. Once the box holds anything, the button goes.
 - **Signed out**, the COMMUNITY heading is not there at all.
-- **The gear menu's second line** now reads **Units, theme, makers, fit, name, brand**. "tips" made way for "name" so the line still fits on one row.
+- **The gear menu's second line** now reads **Units, theme, defaults, fit, name, brand**. "tips" made way for "name" so the line still fits on one row, and "makers" became "defaults" on the founder's word at his look.
 - The name is credited **only** on the shaper's own public boards, as "Shaped by {name}" in the Shop's preview (21-01 draws it). It is never their account name or email.
 
 ## Tasks and commits
@@ -82,7 +82,10 @@ App Default Settings now has a COMMUNITY group with one Display name field. It i
 | 1 (tracer) | The reader and its test, the action, the query, the server hand-off with the stand-in, the provider, the layout | `203b981e` |
 | 2 | The COMMUNITY group, the brand-name offer, the menu line, `BLOCK_LABEL_CLASS` shared, the browser proof, the two specs that read the old menu line | `6125ec67` |
 | 3 (gate) | The Input-consumers test learns the new box (found by the gate) | `33e9cc9a` |
-| 3 (gate) | The pictures, the archive and this SUMMARY | (this commit) |
+| 3 (gate) | The pictures, the archive and this SUMMARY | `b5491117` |
+| 3 (gate) | The gate's results in this SUMMARY | `74ba0895` |
+| 3 (the founder's look) | "defaults" in place of "makers" in the gear menu's second line | `0e8577ce` |
+| 3 (the founder's look) | This SUMMARY records his answer | (this commit) |
 
 ## The gate (each EXIT read in its own call)
 
@@ -121,7 +124,21 @@ The browser runs used a dev server I started by hand on port 3105 with the suite
 
 ## Founder's look
 
-Waiting. The four pictures go to the founder with this checkpoint; his answer ("approved", or what should change) will be recorded here. Point 4 of the plan's look asks him whether `tips` should stay in the menu line and something else go instead.
+**Approved 2026-12-12**, with one change, relayed by the coordinator.
+
+- **His one change:** 'Change "makers" to defaults'. The gear menu's second line now reads **Units, theme, defaults, fit, name, brand** (`SHOP_COPY.settings.menuSubtitle`; ruling 8 was lifted for that one string). The two specs that read the line were updated too. Done in commit `0e8577ce`.
+- **The `tips` question (point 4 of the look):** answered. He kept the line without "tips", with "defaults" in place of "makers".
+- **The failed-save sentence** ("Couldn't save — try again.", reused from the Shop's own words): accepted.
+- **His second request is not this plan's:** "at first board save, prompt the user to create a display name for the public board shop. Otherwise we'll have too many anonymous." This touches 21-04's save box, so the orchestrator is making it its own plan, **21-11**, in Wave 3 after this wave merges. Look for it there, not here.
+
+### After the change (each EXIT read in its own call)
+
+| Command | EXIT |
+|---|---|
+| `npx next typegen` | 0 |
+| `npx tsc --noEmit` | 2 at first, every error `TS6053` about a `.next/dev/types` file that the dev server, starting at the same moment, was rewriting. Run again with the server up: **0** |
+| `PW_PORT=3105 npx playwright test e2e/app-settings.spec.ts e2e/fit-defaults.spec.ts e2e/shop-display-name.spec.ts` (iphone, android, desktop) | 1: 71 passed, 4 skipped by design, 3 failed (all iPhone, on a freshly started dev server compiling each page for the first time): `app-settings` :108 and :236 and `fit-defaults` :132, each running past 30 seconds |
+| the same, `--last-failed` | **0** (3 of 3 passed) |
 
 ## Deviations from Plan
 
@@ -149,7 +166,7 @@ Waiting. The four pictures go to the founder with this checkpoint; his answer ("
 - `components/ui/input.css.test.ts` keeps an exact list of the boxes that use the text box; the Display name box is added with its reason. Commit `33e9cc9a`.
 
 **7. The failed-save sentence**
-- The contract gives the field the brand section's warning-ink status line but no words. Ruling 8 forbids editing `shop-copy.ts`, so the line uses the Shop's own `SHOP_COPY.rack.toggleFailed`, "Couldn't save — try again." The founder may want words of his own.
+- The contract gives the field the brand section's warning-ink status line but no words. Ruling 8 forbids editing `shop-copy.ts`, so the line uses the Shop's own `SHOP_COPY.rack.toggleFailed`, "Couldn't save — try again." The founder accepted it at his look (2026-12-12).
 
 **8. The stand-in's session cookie is set on the first save**
 - `saveStandInDisplayName` sets `shaper-community-stand-in-session` (a random id, http-only) the first time a stand-in shaper saves, so each browser test has its own name. The practice rack's tests set their session cookie themselves; here no test helper is needed.
@@ -178,4 +195,4 @@ PASSED (up to the checkpoint)
 - The commits exist on `worktree-agent-a53fe14c55c363ad4`: `203b981e`, `6125ec67`, `33e9cc9a`, `b5491117`, and the one carrying this gate update.
 - No loose `.ts` is left under `e2e/` or `.planning/` (`git status --porcelain` shows only this SUMMARY before its commit).
 - `STATE.md`, `ROADMAP.md` and `REQUIREMENTS.md` were not touched; `lib/db/schema.ts`, `drizzle/`, `lib/shop/shop-copy.ts`, `components/brand-provider.tsx` and `lib/db/ownership.test.ts` were not touched.
-- The founder's look is still to come.
+- The founder approved on 2026-12-12; his one change is made.
