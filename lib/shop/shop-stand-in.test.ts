@@ -264,12 +264,12 @@ describe("boundary: the Shop stand-in stays on the server and off the live site"
     expect(offenders).toEqual([]);
   });
 
-  it("only lib/shop-server.ts (the reads) and app/actions/shop.ts (the writes, 21-03) import it", () => {
+  it("only lib/shop-server.ts (the reads), app/actions/shop.ts (the writes, 21-03) and lib/shop-logo-server.ts (the maker's logo, 21-10) import it", () => {
     const importers = [...sourceFiles(join(REPO_ROOT, "app")), ...sourceFiles(join(REPO_ROOT, "lib"))]
       .filter((file) => /from\s+["'][^"']*shop-stand-in-server["']/.test(readFileSync(file, "utf8")))
       .map((file) => relative(REPO_ROOT, file).split(sep).join("/"))
       .sort();
-    expect(importers).toEqual(["app/actions/shop.ts", "lib/shop-server.ts"]);
+    expect(importers).toEqual(["app/actions/shop.ts", "lib/shop-logo-server.ts", "lib/shop-server.ts"]);
   });
 
   it("only playwright.config.ts sets the flag", () => {
