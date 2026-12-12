@@ -81,9 +81,40 @@ their full design from the app's maths (`preview-data.ts` in the archive: `desig
 length, and no fins. The bottom view draws no contour lines (the Channel Bottom Thruster's caption says 2 cuts · 6
 channels but its bottom is drawn plain). None of that changes the fit question.
 
+## Round three: B, the board bigger and the name on two lines
+The founder, after clicking through (2026-12-11): *"I'm liking B but think the board need to be a little bigger and the
+vertical name could be two lines, seems like plenty of room for a long name."* Variant B now does both. The bar's
+**Board** switch sets the standing box: **170** (today's B), **210** or **250** dots tall; the card stays 142 wide, so the
+shelf keeps ten a row at 1600 and the card grows from 238 tall to 278 or 318. The name may run to two lines up the
+card's side, 31 dots for the two (two are always reserved, so every board stands in the same place whatever its name's
+length; a one-line name sits at the card's edge). Measured on the shelf's 142-dot card, the drawn board itself (the
+app's standing tile art keeps a margin round the board, so the board is narrower than its box):
+
+| Board box | 6'0" Shortboard | 12'0" Longboard | 4'0" Grom Stick | Card |
+|---|---|---|---|---|
+| 170 (today) | 41 wide | 25 wide | 61 wide | 238 tall |
+| 210 | 51 wide | 30 wide | 71 wide (the box's width) | 278 tall |
+| 250 | 60 wide | 36 wide | 71 wide (the box's width) | 318 tall |
+
+Of the twenty names only the fifty-nine-character `Big Wave Gun for the Biggest Day of the Long Winter Swell 9'` runs
+past two lines at 170; at 210 and 250 all twenty fit. `Uncle Bob's Overhead Point Break Rhino Chaser` takes two lines
+at every size.
+
+**The phone's /shop grid is the catch.** Three a row at 390 is a 111-dot card, and the two-line name leaves 56 dots
+for the board: the Shortboard draws 41 wide there at every box height, no bigger than today, and only a long board
+grows (the 12'0" to 30 and 36 wide). The bar's **Phone /shop** switch offers **Two a row** instead (173-dot cards, 118
+dots for the board): the Shortboard then draws 51 and 60 wide, as on the shelf. The home shelf's swipe row is
+untouched either way — its cards are 142 wide, as on a computer. The pictures: `desktop-B-home-1600-210`, `-250`,
+`phone-B-home-210`, `-250`, `phone-B-shop-210`, `-250`, `phone-B-shop-210-two-a-row` and `desktop-B-shop-1280-210`.
+
+A build note: the two-line clamp is CSS `-webkit-line-clamp: 2` inside `writing-mode: vertical-rl`; a third line would
+be cut without an ellipsis, so the build should trim the name itself or accept the plain cut (the card's `title` and
+its screen-reader label carry the whole name either way).
+
 ## What to Look For
 - Which pose reads as a board at a glance in a row of ten — the lying one (A) or the standing one (B, C)?
-- Does a name reading up the card's side (B, C) feel natural, or does a shaper want it horizontal (A)?
+- Does a name reading up the card's side (B, C) feel natural, or does a shaper want it horizontal (A)? (B, round three: the founder is liking B.)
+- B: 210 or 250 for the standing box? And on the phone's /shop, three a row with the Shortboard no bigger than today, or two a row?
 - C: is the honest scale worth the empty room, or should every board fill its box (B)?
 - The five stars: do they read better than `★ 4.8`? On the phone's /shop, is `★★★★★ 4.8` without the count enough?
 - A: eight a row at 1600 instead of ten; two a row on the phone's /shop instead of three. Worth it for the names?
