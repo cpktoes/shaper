@@ -34,12 +34,17 @@ import { BoardNamePrompt } from "@/components/setup/board-name-prompt";
 import { useDesign } from "@/components/design/design-store";
 import { BOARD_LOCK_COPY } from "@/components/design/board-lock-copy";
 import { setModelLocked } from "@/app/design/actions";
+import { SHOP_COPY } from "@/lib/shop/shop-copy";
+import { BlockedNameError } from "@/lib/shop/shop-refusal";
 
 export function SaveButton() {
   const { isSignedIn } = useUser();
   const { boardName, modelId, saveStatus, saveForFirstTime, requestSave, locked, setOpenBoardLocked } = useDesign();
   const [signInOpen, setSignInOpen] = useState(false);
   const [namePromptOpen, setNamePromptOpen] = useState(false);
+  // The name a skip-the-dialog save sent when the Shop refused it (Phase 21, D-17): the name prompt
+  // opens on that name with the refusal line, so the shaper picks another one there.
+  const [refusedName, setRefusedName] = useState<string | null>(null);
   // Only the button's own first-save request is "saving" here — once modelId exists, the
   // store's saveStatus is the single source of truth and this stays false.
   const [firstSaveInFlight, setFirstSaveInFlight] = useState(false);
@@ -104,6 +109,11 @@ export function SaveButton() {
     // has to live here instead of inside runFirstSave itself.
     setFirstSaveError(null);
     runFirstSave(trimmed).catch((error: unknown) => {
+      if (error instanceof BlockedNameError) {
+        setRefusedName(trimmed);
+        setNamePromptOpen(true);
+        return;
+      }
       console.error("Shaper: first save failed", error);
       setFirstSaveError("Couldn't save — check your connection and try again.");
     });
@@ -142,7 +152,16 @@ export function SaveButton() {
           </Button>
         )}
         <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} />
-        <BoardNamePrompt open={namePromptOpen} onOpenChange={setNamePromptOpen} onSave={runFirstSave} />
+        <BoardNamePrompt
+          open={namePromptOpen}
+          onOpenChange={(next) => {
+            setNamePromptOpen(next);
+            if (!next) setRefusedName(null);
+          }}
+          onSave={runFirstSave}
+          initialName={refusedName ?? ""}
+          initialError={refusedName === null ? null : SHOP_COPY.blockedName}
+        />
       </>
     );
   }

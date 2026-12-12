@@ -41,6 +41,8 @@ import {
   type ListMyBoardIdsResult,
 } from "@/lib/account/import-designs";
 import { buildSnapshot, hasPhase11Blank } from "@/lib/models/design-snapshot";
+import { isPremiumClaims } from "@/lib/premium";
+import { isBlockedName } from "@/lib/shop/blocked-words";
 import {
   parseRackOrderColumn,
   rackOrderColumnValue,
@@ -133,10 +135,15 @@ export async function listMyBoardIds(): Promise<ListMyBoardIdsResult> {
  *    update, never a delete.
  * 6. In a rack the shaper has arranged, everything added stands at the front (PC17); a failed
  *    placement never fails the import. Both dates are the database's own, now (PC14).
+ * 7. Phase 21 (D-02, D-17): an imported board is a new board, so it is public or private by the rule a
+ *    first save follows — public without the premium mark, private with it, decided from the session.
+ *    The import keeps every board: one whose name can't be shown in the Shop is saved PRIVATE instead
+ *    of being refused, and its ⋯ menu's Make public… is the way in once it is renamed.
  */
 export async function importMyDesigns(boards: unknown, includeCopies: unknown): Promise<ImportMyDesignsResult> {
-  const { userId } = await auth();
+  const { userId, sessionClaims } = await auth();
   if (!userId) return { imported: false, reason: "signed-out" };
+  const premium = isPremiumClaims(sessionClaims);
 
   const request = parseImportRequest(boards, includeCopies);
   if (request === null) return { imported: false, reason: "invalid" };
@@ -157,18 +164,19 @@ export async function importMyDesigns(boards: unknown, includeCopies: unknown): 
   let copies = 0;
   for (const write of plan.writes) {
     const snapshot = buildSnapshot({ ...write.board.fields, boardName: write.name });
+    const isPublic = premium ? false : !isBlockedName(write.name);
     try {
       let id: string | undefined;
       if (write.kind === "new" && write.keepId !== null) {
         const [kept] = await db.insert(models)
-          .values({ id: write.keepId, clerkUserId: userId, name: write.name, snapshot, locked: false })
+          .values({ id: write.keepId, clerkUserId: userId, name: write.name, snapshot, locked: false, isPublic })
           .onConflictDoNothing({ target: models.id })
           .returning({ id: models.id });
         id = kept?.id;
       }
       if (id === undefined) {
         const [fresh] = await db.insert(models)
-          .values({ clerkUserId: userId, name: write.name, snapshot, locked: false })
+          .values({ clerkUserId: userId, name: write.name, snapshot, locked: false, isPublic })
           .returning({ id: models.id });
         id = fresh.id;
       }
@@ -192,6 +200,7 @@ export async function importMyDesigns(boards: unknown, includeCopies: unknown): 
       console.error("Shaper: couldn't place imported boards first in the rack");
     }
     revalidatePath("/");
+    if (!premium) revalidatePath("/shop");
   }
 
   return { imported: true, added, alreadyThere: plan.alreadyThere.length, copies, failed };

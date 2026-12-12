@@ -22,6 +22,8 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SHOP_COPY } from "@/lib/shop/shop-copy";
+import { BlockedNameError } from "@/lib/shop/shop-refusal";
 
 interface RenameDialogProps {
   open: boolean;
@@ -61,8 +63,11 @@ export function RenameDialog({ open, onOpenChange, currentName, onRename }: Rena
     try {
       await onRename(trimmed);
       onOpenChange(false);
-    } catch {
-      setError("Couldn't save — check your connection and try again.");
+    } catch (caught) {
+      // A public board's new name the Shop can't show (Phase 21, D-17): the one sentence, the field kept.
+      setError(
+        caught instanceof BlockedNameError ? SHOP_COPY.blockedName : "Couldn't save — check your connection and try again.",
+      );
       setSaving(false);
     }
   };

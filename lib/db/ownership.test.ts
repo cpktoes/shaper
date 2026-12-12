@@ -129,12 +129,12 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
     expect(offenders, JSON.stringify(offenders)).toEqual([]);
   });
 
-  it("app/design/actions.ts exports exactly the five expected actions and no others", () => {
-    // Written before renameModel/duplicateModel/deleteModel exist (02-04's RED step) — a fifth
+  it("app/design/actions.ts exports exactly the six expected actions and no others", () => {
+    // Written before renameModel/duplicateModel/deleteModel exist (02-04's RED step) — a further
     // action added later without being named here fails this test loudly rather than silently
-    // skipping the ownership checks above.
+    // skipping the ownership checks above. Phase 21 (21-04) adds setModelPublic.
     const fns = exportedAsyncFunctions(actionsSource).map((fn) => fn.name).sort();
-    expect(fns).toEqual(["deleteModel", "duplicateModel", "renameModel", "saveModel", "setModelLocked"]);
+    expect(fns).toEqual(["deleteModel", "duplicateModel", "renameModel", "saveModel", "setModelLocked", "setModelPublic"]);
   });
 
   it("app/actions/units.ts exports exactly the expected action and no others", () => {
@@ -443,5 +443,89 @@ describe("Import my designs only adds (quick 261103-k8o)", () => {
     const found = statements(body("listMyBoardIds"));
     expect(found.map((statement) => statement.verb)).toEqual(["select"]);
     expect(found[0].text).toMatch(/eq\(\s*models\.clerkUserId\s*,\s*userId\s*\)/);
+  });
+});
+
+/**
+ * Who can see a board (Phase 21, 21-04; T-21-06, T-21-07, T-21-16): visibility is written once, at the insert, from the
+ * session's premium mark — never by an edit, never from the browser — and only `setModelPublic` changes it afterwards,
+ * on the shaper's own row. A copy's one write to its original is `copy_count + 1`, naming nobody.
+ */
+describe("the Community Board Shop's visibility (Phase 21, 21-04)", () => {
+  const actionsSource = stripComments(readFileSync(ACTIONS_PATH, "utf8"));
+  const accountSource = stripComments(readFileSync(ACCOUNT_ACTIONS_PATH, "utf8"));
+  const copyCountSource = stripComments(readFileSync(join(REPO_ROOT, "lib/db/copy-count.ts"), "utf8"));
+  const body = (source: string, name: string) => {
+    const fn = exportedAsyncFunctions(source).find((candidate) => candidate.name === name);
+    expect(fn, `${name} not found`).toBeDefined();
+    return fn!.body;
+  };
+  /** The `.set({ … })` or `.values({ … })` text of the first `db.<verb>(` statement at or after `from`. */
+  const clause = (source: string, verb: "update" | "insert", from = 0) => {
+    const start = source.indexOf(`db.${verb}(`, from);
+    expect(start, `no db.${verb}(`).toBeGreaterThanOrEqual(0);
+    const key = verb === "update" ? ".set(" : ".values(";
+    const open = source.indexOf(key, start);
+    return source.slice(open, source.indexOf("})", open) + 2);
+  };
+
+  it("saveModel's insert writes isPublic, and its update's .set never names it (D-01, D-05: an edit can't change visibility)", () => {
+    const save = body(actionsSource, "saveModel");
+    expect(clause(save, "insert")).toMatch(/\bisPublic\b/);
+    const update = clause(save, "update");
+    expect(update).toMatch(/name:\s*trimmed/);
+    expect(update).not.toMatch(/isPublic/);
+  });
+
+  it("saveModel decides public from the session's premium mark and checks the name before any insert", () => {
+    const save = body(actionsSource, "saveModel");
+    expect(save).toMatch(/const\s+isPublic\s*=\s*!isPremiumClaims\(sessionClaims\)/);
+    const blocked = save.indexOf("isBlockedName(");
+    expect(blocked).toBeGreaterThanOrEqual(0);
+    expect(blocked).toBeLessThan(save.indexOf("db.insert("));
+  });
+
+  it("no other update in app/design/actions.ts writes isPublic: only setModelPublic's", () => {
+    for (const fn of exportedAsyncFunctions(actionsSource)) {
+      if (fn.name === "setModelPublic") continue;
+      let from = 0;
+      while (fn.body.indexOf("db.update(", from) >= 0) {
+        const at = fn.body.indexOf("db.update(", from);
+        expect(clause(fn.body, "update", at), `${fn.name} writes isPublic in an update`).not.toMatch(/isPublic/);
+        from = at + 1;
+      }
+    }
+  });
+
+  it("setModelPublic writes isPublic alone, constrained on both the row id and the owner", () => {
+    const fn = body(actionsSource, "setModelPublic");
+    const update = fn.slice(fn.indexOf("db.update("));
+    expect(update.slice(0, update.indexOf(";"))).toMatch(/\.set\(\{\s*isPublic\s*\}\)/);
+    expect(update.slice(0, update.indexOf(";"))).toMatch(
+      /and\(\s*eq\(\s*models\.id\s*,\s*modelId\s*\)\s*,\s*eq\(\s*models\.clerkUserId\s*,\s*userId\s*\)\s*\)/,
+    );
+  });
+
+  it("setModelPublic refuses private without the premium mark, before any statement (D-02)", () => {
+    const fn = body(actionsSource, "setModelPublic");
+    const refusal = fn.search(/!isPublic\s*&&\s*!isPremiumClaims\(sessionClaims\)\)\s*return\s*\{\s*ok:\s*false,\s*reason:\s*"not-premium"/);
+    expect(refusal).toBeGreaterThanOrEqual(0);
+    expect(refusal).toBeLessThan(fn.search(/\bdb\.(select|update)\(/));
+  });
+
+  it("duplicateModel and importMyDesigns decide visibility from the session's premium mark", () => {
+    expect(body(actionsSource, "duplicateModel")).toMatch(/isPremiumClaims\(sessionClaims\)/);
+    const importer = body(accountSource, "importMyDesigns");
+    expect(importer).toMatch(/isPremiumClaims\(sessionClaims\)/);
+    for (const insert of importer.split("db.insert(").slice(1)) {
+      expect(insert.slice(0, insert.indexOf(".returning("))).toMatch(/\bisPublic\b/);
+    }
+  });
+
+  it("a copy's one write to its original is copy_count + 1 by id, naming no owner", () => {
+    expect(copyCountSource).toMatch(/copyCount:\s*sql`\$\{models\.copyCount\}\s*\+\s*1`/);
+    expect(copyCountSource).toMatch(/\.where\(\s*eq\(\s*models\.id\s*,\s*originalId\s*\)\s*\)/);
+    expect(copyCountSource).not.toMatch(/clerkUserId|userId/);
+    expect(body(actionsSource, "saveModel")).toMatch(/db\.batch\(\[\s*insert\s*,\s*copyCountIncrement\(startedFromId\)\s*\]\)/);
   });
 });
