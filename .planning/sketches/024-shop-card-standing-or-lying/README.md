@@ -2,7 +2,7 @@
 sketch: 024
 name: shop-card-standing-or-lying
 question: "How should a Community Board Shop card carry its board and its four lines — lying in a card a little bigger (A), standing nose up with the name running up the card's side (B), or standing at one true scale on one floor like the Board Rack (C) — and should a rating read as five filled stars?"
-winner: null
+winner: "F — the Start a Board card's stack without its inner inset line, the board standing at 250 with its fins, name · dims · litres · five stars beneath; two a row on the phone's /shop; the preview with the rocker (fins in profile) under the bottom drawing and Rate This Board in the warning colour"
 builds_on: 21-01
 tags: [shop, card, shelf, preview, dialog, fit, phone, stars, rack, themes, units]
 ---
@@ -215,6 +215,32 @@ litres, and the five stars on the sand beneath. The card is 325 tall. In Slate t
 the line is the theme's `--surf-line`, as the preset card's window is. The sketch's default; the pictures:
 `desktop-F-home-1600-250`, `-metric-slate`, `desktop-F-shop-1280-250`, `phone-F-home-250` and
 `phone-F-shop-250-two-a-row`.
+
+## Round nine: F for sure; the rocker under the bottom with fins; Rate This Board in the warning colour
+The founder (2026-12-11): *"F for sure. Preview needs a rocker profile under the bottom contour plot with fin marks.
+Rate this board need to stand out very strongly. Maybe use a warning color so it's a clear call to action."*
+
+**F is the card.** Marked ★ on the bar and in this README's frontmatter.
+
+**The rocker profile sits under the bottom drawing, with the fins on it.** In every preview but Today the side view
+moves beneath the bottom, captioned `Rocker · 2× height · fins`, and carries each fin in profile: the board's own
+placed fins (`placedFins`, the 3D page's) where the sketch has the surface, else a thruster's outline stood on the
+bottom at each FINS mark's station. The fins are stretched with the board's 2× height, so the drawing stays one
+picture; the drawing's box grows by the deepest fin so they are never cut. The order is now: 3D (when shown), top
+(when shown), bottom, rocker, rails (when shown). Today keeps 21-01's order for comparison.
+
+**Rate This Board as a call to action.** The band is a box with a 2-dot border in the app's warning colour
+(`--surf-warning`, `#ff5722` in Daylight, Chalk and Slate; Phosphor's green) on a 10% tint of it, `RATE THIS BOARD`
+in the warning ink (`--surf-warning-ink`) at 13px tracked caps, the five big stars in the warning colour at 24px, the
+present rating beside them and SIGN IN TO RATE in the warning ink. The bar's **Rate** switch shows it beside the band
+as built. A note for the build: CLAUDE.md's rule that the warning colour is never used for anything informational
+holds — this is an action, the founder's call, and the one place in the Shop the colour appears.
+
+Measured (`r9-shots.cjs`): 3D + bottom + rocker fits a 1280×800 window with the two flat drawings at 0.44 and the
+wire taking the rest; on an iPhone with Safari's bar (390×664) it scrolls 8 dots; the fitted stack (top, bottom,
+rocker) fits both. The pictures: `preview-r9-wirebot-shortboard-desktop`, `preview-r9-wirebot-channel-iphone`,
+`preview-r9-wirebot-shortboard-iphone-safari`, `preview-r9-fitted-fish-desktop`,
+`preview-r9-fitted-shortboard-iphone-safari` and `preview-r9-rate-plain-shortboard-desktop`.
 
 ## What to Look For
 - Which pose reads as a board at a glance in a row of ten — the lying one (A) or the standing one (B, C)?
