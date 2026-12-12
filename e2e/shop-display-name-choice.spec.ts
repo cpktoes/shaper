@@ -1,5 +1,7 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { COMMUNITY_STAND_IN_DEFAULT_NAME } from "../lib/shop/shop-stand-in";
+import { expect, test, type Browser, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { SALT_LINE_LINES } from "../lib/brand/brand-stand-in";
+import { DISPLAY_NAME_MAX } from "../lib/shop/display-name-limit";
+import { COMMUNITY_STAND_IN_DEFAULT_NAME, SHOP_STAND_IN_DISPLAY_NAMES } from "../lib/shop/shop-stand-in";
 import { SHOP_COPY } from "../lib/shop/shop-copy";
 import { brandStandIn } from "./helpers/brand";
 import { displayNameDialog, noDisplayName, projectName } from "./helpers/display-name";
@@ -17,17 +19,51 @@ import { quietShopPage, shopStandIn } from "./helpers/shop";
 
 const COPY = SHOP_COPY.displayNameChoice;
 
-/** App Default Settings' Display name box, opened on the current page. */
-async function settingsField(page: Page): Promise<Locator> {
+/** App Default Settings' Display name group, opened on the current page. */
+async function settingsGroup(page: Page): Promise<Locator> {
   const settings = await openAppSettings(page);
   const group = settings.locator("[data-display-name-group]");
   await group.scrollIntoViewIfNeeded();
-  return group.locator("[data-display-name-field]");
+  return group;
+}
+
+/** App Default Settings' Display name box, opened on the current page. */
+async function settingsField(page: Page): Promise<Locator> {
+  return (await settingsGroup(page)).locator("[data-display-name-field]");
 }
 
 /** Waits until the last Settings save has had its answer from the server. */
 async function landed(page: Page): Promise<void> {
   await expect(page.locator("[data-display-name-status]")).toHaveAttribute("data-display-name-status", "", { timeout: 60_000 });
+}
+
+/** The dialog's box, Save button and error line. */
+function parts(dialog: Locator): { field: Locator; save: Locator; error: Locator } {
+  return {
+    field: dialog.locator("[data-display-name-dialog-field]"),
+    save: dialog.locator("[data-display-name-dialog-save]"),
+    error: dialog.locator("[data-display-name-dialog-error]"),
+  };
+}
+
+/** A shaper of this kind with no name yet, on this page, with the dialog up. */
+async function askedOn(page: Page, viewer: "free" | "pro" | "founder", path = "/"): Promise<Locator> {
+  await shopStandIn(page, viewer);
+  await noDisplayName(page);
+  await page.goto(path);
+  const dialog = displayNameDialog(page);
+  // The dialog is drawn once the page has come alive in the browser, which a busy machine can take a while over.
+  await expect(dialog).toBeVisible({ timeout: 15_000 });
+  return dialog;
+}
+
+/** A second browser for this project's device: another account, with its own cookies. */
+async function secondPage(browser: Browser, testInfo: TestInfo): Promise<{ page: Page; close: () => Promise<void> }> {
+  const { baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = testInfo.project.use;
+  const context = await browser.newContext({ baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch });
+  const page = await context.newPage();
+  await quietShopPage(page);
+  return { page, close: () => context.close() };
 }
 
 test.describe("Pick a display name", () => {
@@ -49,24 +85,150 @@ test.describe("Pick a display name", () => {
 
   test("a shaper with no name is asked once, saves one, and is never asked again", async ({ page }, testInfo) => {
     test.slow();
-    await shopStandIn(page, "free");
-    await noDisplayName(page);
-    await page.goto("/");
-    const dialog = displayNameDialog(page);
-    await expect(dialog).toBeVisible();
+    const dialog = await askedOn(page, "free");
     await expect(dialog.getByText(COPY.dialogTitle, { exact: true })).toBeVisible();
     await expect(dialog.getByText(COPY.dialogLead, { exact: true })).toBeVisible();
 
     const name = projectName(testInfo, "Swell Rider");
-    await dialog.locator("[data-display-name-dialog-field]").fill(name);
-    await dialog.locator("[data-display-name-dialog-save]").click();
+    const { field, save } = parts(dialog);
+    await field.fill(name);
+    await save.click();
     await expect(dialog).toHaveCount(0);
 
-    const field = await settingsField(page);
-    await expect(field).toHaveValue(name);
+    await expect(await settingsField(page)).toHaveValue(name);
 
     await page.reload();
     await expect(await settingsField(page)).toHaveValue(name);
+    await expect(displayNameDialog(page)).toHaveCount(0);
+  });
+
+  test("it cannot be dismissed: Escape and a tap outside leave it open, and it has no close button", async ({ page }) => {
+    const dialog = await askedOn(page, "free");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeVisible();
+    await page.mouse.click(4, 4);
+    await expect(dialog).toBeVisible();
+    // One action, Save, and the founder's quiet Sign out line (2026-12-12) — no Close, no Cancel.
+    const buttons = dialog.getByRole("button");
+    await expect(buttons).toHaveCount(2);
+    await expect(dialog.getByRole("button", { name: COPY.save, exact: true })).toHaveCount(1);
+    await expect(dialog.locator("[data-display-name-dialog-sign-out]")).toHaveText(COPY.signOut);
+    await expect(dialog.getByRole("button", { name: "Close" })).toHaveCount(0);
+  });
+
+  test("Save is off while the box holds nothing but spaces", async ({ page }) => {
+    const { field, save } = parts(await askedOn(page, "free"));
+    await expect(field).toHaveValue("");
+    await expect(save).toBeDisabled();
+    await field.fill("   ");
+    await expect(save).toBeDisabled();
+    await field.fill("K");
+    await expect(save).toBeEnabled();
+  });
+
+  test("a name another shaper holds, in other capitals and spacing, is refused as taken and the box keeps it", async ({ page }) => {
+    const dialog = await askedOn(page, "free");
+    const { field, save, error } = parts(dialog);
+    const typed = `  ${SHOP_STAND_IN_DISPLAY_NAMES[0].toUpperCase().replace(/ /g, "  ")}  `;
+    await field.fill(typed);
+    await save.click();
+    await expect(dialog.locator('[data-display-name-dialog-error][data-reason="taken"]')).toHaveText(COPY.taken);
+    await expect(dialog).toBeVisible();
+    await expect(field).toHaveValue(typed);
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await field.press("End");
+    await expect(error).toHaveCount(1);
+    await field.pressSequentially("x");
+    await expect(error).toHaveCount(0);
+  });
+
+  test("a blocked word is refused in the house's one sentence", async ({ page }) => {
+    const dialog = await askedOn(page, "free");
+    const { field, save } = parts(dialog);
+    await field.fill("Sh1t");
+    await save.click();
+    await expect(dialog.locator('[data-display-name-dialog-error][data-reason="blocked-name"]')).toHaveText(
+      SHOP_COPY.blockedName,
+    );
+    await expect(dialog).toBeVisible();
+  });
+
+  test("one name, two accounts: the second is refused until the first moves to another name", async ({ page, browser }, testInfo) => {
+    test.slow();
+    const name = projectName(testInfo, "Twin Fin");
+    const a = parts(await askedOn(page, "free"));
+    await a.field.fill(name);
+    await a.save.click();
+    await expect(displayNameDialog(page)).toHaveCount(0);
+
+    const other = await secondPage(browser, testInfo);
+    try {
+      const dialogB = await askedOn(other.page, "free");
+      const b = parts(dialogB);
+      await b.field.fill(name.toLowerCase().replace(/ /g, "  "));
+      await b.save.click();
+      await expect(dialogB.locator('[data-display-name-dialog-error][data-reason="taken"]')).toHaveText(COPY.taken);
+
+      // A takes another name in App Default Settings, which lets the first one go.
+      const settings = await settingsField(page);
+      await settings.fill(projectName(testInfo, "Quad Fin"));
+      await settings.press("Enter");
+      await landed(page);
+      await expect(page.locator("[data-display-name-error]")).toHaveCount(0);
+
+      await b.save.click();
+      await expect(displayNameDialog(other.page)).toHaveCount(0);
+    } finally {
+      await other.close();
+    }
+  });
+
+  test("Shaper Assistant is reserved, and the founder's account takes it", async ({ page, browser }, testInfo) => {
+    test.slow();
+    const free = await askedOn(page, "free");
+    const { field, save } = parts(free);
+    await field.fill("Shaper-Assistant");
+    await save.click();
+    await expect(free.locator('[data-display-name-dialog-error][data-reason="reserved"]')).toHaveText(COPY.reserved);
+    await expect(free).toBeVisible();
+
+    const other = await secondPage(browser, testInfo);
+    try {
+      const founder = parts(await askedOn(other.page, "founder"));
+      await founder.field.fill(projectName(testInfo, "Shaper Assistant"));
+      await founder.save.click();
+      await expect(displayNameDialog(other.page)).toHaveCount(0);
+    } finally {
+      await other.close();
+    }
+  });
+
+  test("it asks on a design page as well as the home page", async ({ page }) => {
+    const dialog = await askedOn(page, "free", "/design/outline");
+    await expect(dialog.getByText(COPY.dialogTitle, { exact: true })).toBeVisible();
+  });
+
+  test("a Pro shaper finds their brand name already in the box; a free shaper's box is empty", async ({ page, browser }, testInfo) => {
+    await brandStandIn(page, "wide");
+    const pro = parts(await askedOn(page, "pro"));
+    await expect(pro.field).toHaveValue(SALT_LINE_LINES.name.slice(0, DISPLAY_NAME_MAX));
+    await expect(pro.save).toBeEnabled();
+
+    const other = await secondPage(browser, testInfo);
+    try {
+      await brandStandIn(other.page, "wide");
+      const free = parts(await askedOn(other.page, "free"));
+      await expect(free.field).toHaveValue("");
+    } finally {
+      await other.close();
+    }
+  });
+
+  test("a signed-out visitor is never asked", async ({ page }) => {
+    await noDisplayName(page);
+    await page.goto("/");
+    // App Default Settings opens, so the page is live and nothing modal covers it.
+    await openAppSettings(page);
     await expect(displayNameDialog(page)).toHaveCount(0);
   });
 });

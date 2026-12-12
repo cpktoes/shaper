@@ -14,6 +14,13 @@ import {
   shouldAskDisplayName,
   standInNameIsTaken,
 } from "./display-name-choice";
+import {
+  COMMUNITY_STAND_IN_DEFAULT_NAME,
+  SHOP_STAND_IN_COUNT,
+  SHOP_STAND_IN_DISPLAY_NAMES,
+  SHOP_STAND_IN_LONG_DISPLAY_NAME,
+  standInShopRows,
+} from "./shop-stand-in";
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -157,5 +164,33 @@ describe("wiring: the key rule and migration 0018 agree", () => {
 
   it("the rules file imports nothing", () => {
     expect(codeOf("lib/shop/display-name-choice.ts")).not.toMatch(/^\s*import\s/m);
+  });
+});
+
+describe("the stand-in's names (21-11)", () => {
+  it("SHOP_STAND_IN_DISPLAY_NAMES is the stand-in boards' distinct display names, read from the boards", () => {
+    const fromRows = [...new Set(standInShopRows(SHOP_STAND_IN_COUNT).flatMap((row) => (row.displayName === null ? [] : [row.displayName])))];
+    expect([...SHOP_STAND_IN_DISPLAY_NAMES].sort()).toEqual(fromRows.sort());
+    expect(SHOP_STAND_IN_DISPLAY_NAMES).toContain(SHOP_STAND_IN_LONG_DISPLAY_NAME);
+  });
+
+  it("the default name is nobody else's and is not reserved", () => {
+    const keys = SHOP_STAND_IN_DISPLAY_NAMES.map(displayNameKey);
+    expect(keys).not.toContain(displayNameKey(COMMUNITY_STAND_IN_DEFAULT_NAME));
+    expect(isReservedName(COMMUNITY_STAND_IN_DEFAULT_NAME)).toBe(false);
+  });
+});
+
+describe("wiring: the dialog is mounted once and cannot be dismissed (D-36)", () => {
+  it("app/layout.tsx imports DisplayNameDialog and renders it exactly once", () => {
+    const layout = codeOf("app/layout.tsx");
+    expect(layout).toMatch(/import\s*\{\s*DisplayNameDialog\s*\}\s*from\s*"@\/components\/community\/display-name-dialog"/);
+    expect(layout.split("<DisplayNameDialog").length - 1).toBe(1);
+  });
+
+  it("the dialog turns off the outside tap and the close button", () => {
+    const dialog = codeOf("components/community/display-name-dialog.tsx");
+    expect(dialog).toContain("disablePointerDismissal");
+    expect(dialog).toContain("showCloseButton={false}");
   });
 });
