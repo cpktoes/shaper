@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { openShopBoard } from "@/app/actions/shop-board";
 import { BAND_PAD, CAPTION_CLASS, FOOTER_BUTTON_CLASS, PRIMARY_CLASS } from "@/components/3d/brd-preview-dialog";
-import { THREE_D_COPY } from "@/components/3d/three-d-copy";
 import { SignInDialog } from "@/components/auth/sign-in-dialog";
 import { FULL_SCREEN_CLASS, LARGE_DIALOG_CLASS } from "@/components/rocker/blank-picker-dialog";
 import { Button } from "@/components/ui/button";
@@ -12,13 +11,18 @@ import { useUnits } from "@/components/units-provider";
 import { formatSummaryLine } from "@/lib/geometry/summary-line";
 import type { DesignSnapshotFields } from "@/lib/models/design-snapshot";
 import type { ShopCard, ShopViewer } from "@/lib/shop/shop-board";
+import { PREVIEW_WIRE_LEAST, previewFitScale, previewWireFit } from "@/lib/shop/preview-fit";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
 import { cn } from "@/lib/utils";
 import { RatingRow } from "./rating-row";
-import { shopBoardFacts, shopBottomLine, ShopBottomView, ShopSideView, ShopTopView } from "./shop-preview-drawings";
+import { shopBoardFacts, shopBottomLine, ShopBottomView, shopDrawingShapes, ShopRockerView } from "./shop-preview-drawings";
+import { ShopWireView, useShopWireModel } from "./shop-wire-view";
 
 /** `BOTTOM`, the caption's first word, standing alone until the board's bottom is known. */
 const BOTTOM_WORD = SHOP_COPY.preview.bottom("").split(" · ")[0];
+
+/** A few dots held back from the fit, so the drawings' rounding never tips the body into a scroll. */
+const FIT_SLACK = 4;
 
 /** The board a copy is opened from, and the design it opens with. */
 export interface ShopCopyRequest {
@@ -95,6 +99,46 @@ function PreviewBody({ card, viewer, onOpenCopy }: { card: ShopCard; viewer: Sho
   // Sign in to rate (signed out): the sign-in popup, nested over the preview so closing it comes back here.
   const [signInOpen, setSignInOpen] = useState(false);
 
+  // The 3D wire model, built in the background once the board lands; a board whose surface can't be built leaves the 3D out.
+  const wire = useShopWireModel(full.status === "ready" ? full.request.fields : null);
+  const showWire = !failed && wire.status !== "failed";
+
+  // The fit (sketch 024, rounds two, nine and sixteen): under the rating band, the sentence and the captions, the bottom and
+  // the rocker share one scale for at most 55% of the room the screen leaves, never under 35% of the column, and the 3D
+  // takes the rest — so the preview fits without scrolling. A phone held sideways, or an iPhone with Safari's bar by a few
+  // dots, may still scroll, which the short-screen rule already allows.
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const columnRef = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState({ width: 0, scale: 1, wireHeight: PREVIEW_WIRE_LEAST });
+  const shapes = useMemo(() => shopDrawingShapes(card.summary, facts), [card.summary, facts]);
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    const column = columnRef.current;
+    if (!body || !column) return;
+    const measure = () => {
+      const style = getComputedStyle(body);
+      const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      let drawn = 0;
+      for (const drawing of column.querySelectorAll("[data-shop-drawing]")) drawn += drawing.getBoundingClientRect().height;
+      // Everything in the column but the drawings: the rating band, the sentence, the captions and the gaps.
+      const others = column.getBoundingClientRect().height - drawn;
+      const width = column.clientWidth;
+      const room = body.clientHeight - padding - others - FIT_SLACK;
+      const next = showWire ? previewWireFit(room, width, shapes) : { scale: previewFitScale(room, width, shapes), wireHeight: 0 };
+      setFit((prev) =>
+        Math.abs(prev.scale - next.scale) < 0.002 && Math.abs(prev.width - width) < 0.5 && Math.abs(prev.wireHeight - next.wireHeight) < 0.5
+          ? prev
+          : { width, ...next },
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(() => measure());
+    observer.observe(body);
+    observer.observe(column);
+    return () => observer.disconnect();
+  }, [shapes, showWire]);
+  const fitWidth = fit.scale < 1 && fit.width > 0 ? fit.width * fit.scale : null;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className={cn("flex-none border-b border-surf-line-faint", BAND_PAD)}>
@@ -120,31 +164,37 @@ function PreviewBody({ card, viewer, onOpenCopy }: { card: ShopCard; viewer: Sho
         </DialogDescription>
       </div>
 
-      <div className={cn("min-h-0 flex-1 overflow-y-auto", BAND_PAD)} data-shop-preview-body>
-        <div className="mx-auto flex w-full max-w-[760px] flex-col gap-3 [@media(max-height:500px)]:max-w-[560px]">
+      <div ref={bodyRef} className={cn("min-h-0 flex-1 overflow-y-auto", BAND_PAD)} data-shop-preview-body>
+        <div
+          ref={columnRef}
+          data-shop-preview-fit={fit.scale}
+          className="mx-auto flex w-full max-w-[760px] flex-col gap-2 [@media(max-height:500px)]:max-w-[560px]"
+        >
           <RatingRow card={card} viewer={viewer} onSignIn={() => setSignInOpen(true)} />
-          <p className="text-sm text-surf-ink">{SHOP_COPY.preview.sentence}</p>
-          <div>
-            <div data-shop-caption="top" className={cn(CAPTION_CLASS, "mb-1")}>
-              {THREE_D_COPY.previewTopView}
+          <p className="text-xs leading-[1.4] text-surf-ink-muted">{SHOP_COPY.preview.sentence}</p>
+          {/* The 3D, then the bottom and the rocker under it: their boxes stand at their own shapes while the board is on
+              its way, and collapse if it cannot be loaded. */}
+          {showWire && (
+            <div>
+              <div data-shop-caption="wire" className={cn(CAPTION_CLASS, "mb-1")}>
+                {SHOP_COPY.preview.wire}
+              </div>
+              <ShopWireView model={wire.status === "ready" ? wire.model : null} height={fit.wireHeight} />
             </div>
-            <ShopTopView outline={card.outline} fins={facts?.placement ?? null} />
-          </div>
-          {/* The side and the bottom: their boxes stand at their own shapes while the board is on its way, and collapse
-              if it cannot be loaded. */}
+          )}
           {!failed && (
             <>
-              <div>
-                <div data-shop-caption="side" className={cn(CAPTION_CLASS, "mb-1")}>
-                  {SHOP_COPY.preview.sideView}
-                </div>
-                <ShopSideView summary={card.summary} facts={facts} />
-              </div>
               <div>
                 <div data-shop-caption="bottom" className={cn(CAPTION_CLASS, "mb-1")}>
                   {facts ? SHOP_COPY.preview.bottom(shopBottomLine(facts)) : BOTTOM_WORD}
                 </div>
-                <ShopBottomView summary={card.summary} facts={facts} />
+                <ShopBottomView summary={card.summary} facts={facts} fitWidth={fitWidth} />
+              </div>
+              <div>
+                <div data-shop-caption="rocker" className={cn(CAPTION_CLASS, "mb-1")}>
+                  {SHOP_COPY.preview.rocker}
+                </div>
+                <ShopRockerView summary={card.summary} facts={facts} fitWidth={fitWidth} />
               </div>
             </>
           )}

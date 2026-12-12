@@ -1,10 +1,11 @@
 "use client";
 
 import { useRef, type KeyboardEvent } from "react";
-import { formatRatingLine } from "@/lib/shop/rating";
+import { formatRatingFigures } from "@/lib/shop/rating";
 import type { ShopCard, ShopViewer } from "@/lib/shop/shop-board";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
 import { cn } from "@/lib/utils";
+import { FiveStars } from "./five-stars";
 
 const STAR_COUNT = 5;
 const STARS = [1, 2, 3, 4, 5] as const;
@@ -18,9 +19,11 @@ interface RatingStarsProps {
 }
 
 /**
- * Five drawn stars as a radio group (UI-SPEC § E): ★ for a star given, ☆ for one not, 20-dot glyphs in 32-dot boxes (44 on a
- * finger). One Tab enters the group; the arrow keys move the check. With no `onRate` every star is `aria-disabled` and takes
- * no pointer — a shaper sees the stars before they can give them.
+ * Five stars as a radio group (UI-SPEC § E; sketch 024, rounds ten to fourteen), standing in the Rate This Board pill: solid
+ * 24-dot ★ glyphs in 30-dot boxes (28 on an upright phone) — white with a thin black edge until pressed, black once
+ * pressed, on every theme. On a finger each star's hit area reaches 44 dots without growing the pill. One Tab enters the
+ * group; the arrow keys move the check. With no `onRate` every star is `aria-disabled` and takes no pointer — a shaper sees
+ * the stars before they can give them.
  */
 export function RatingStars({ value, onRate }: RatingStarsProps) {
   const groupRef = useRef<HTMLDivElement>(null);
@@ -66,11 +69,13 @@ export function RatingStars({ value, onRate }: RatingStarsProps) {
             tabIndex={n === tabStar ? 0 : -1}
             onClick={pressable ? () => onRate(n) : undefined}
             className={cn(
-              "focus-ring-accent inline-flex size-8 items-center justify-center rounded-sm text-[20px] leading-none coarse:size-11",
-              pressable ? (given ? "text-surf-accent-ink" : "text-surf-ink-muted") : "pointer-events-none text-surf-ink-muted",
+              "relative inline-flex size-[30px] items-center justify-center rounded-sm text-[24px] leading-none outline-none focus-visible:outline-2 focus-visible:outline-surf-on-accent max-shell:size-7",
+              "coarse:after:absolute coarse:after:-inset-2",
+              given ? "text-black" : "text-surf-rate-star [-webkit-text-stroke:1px_#000] [paint-order:stroke_fill]",
+              !pressable && "pointer-events-none",
             )}
           >
-            {given ? "★" : "☆"}
+            ★
           </button>
         );
       })}
@@ -88,8 +93,11 @@ interface RatingRowProps {
 }
 
 /**
- * The preview's rating row (UI-SPEC § E): the stars, the board's average and count (`★ 4.8 (40)` or `☆ Not rated`), a short
- * muted word after it, and — signed out — `Sign in to rate` last in the row.
+ * The preview's rating band (UI-SPEC § E as sketch 024's rounds ten to thirteen rule it — the founder wanted Rate This Board
+ * to stand out as a clear call to action): one pill in the Open as a Copy button's own colours on every theme, holding
+ * `RATE THIS BOARD` and the five big stars; beside it on the same line, wrapping under it on a phone, the board's present
+ * rating (`★★★★★ 4.8 (40)`, drawn as the card draws it, or five empty stars and `Not rated`) with a short muted word after
+ * it, and — signed out — `Sign in to rate` as an eyebrow link, last. No warning colour: the pill is the app's accent.
  */
 export function RatingRow({ card, viewer, onRate, onSignIn }: RatingRowProps) {
   const suffix = card.own
@@ -99,12 +107,25 @@ export function RatingRow({ card, viewer, onRate, onSignIn }: RatingRowProps) {
       : card.myStars === null
         ? SHOP_COPY.rating.rate
         : SHOP_COPY.rating.yours(card.myStars);
+  const figures = formatRatingFigures(card.ratingAverage, card.ratingCount);
   return (
     <div data-shop-rating-row className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <RatingStars value={card.myStars} onRate={card.own ? undefined : onRate} />
-      <p data-shop-rating-line className="text-xs font-semibold text-surf-ink">
-        {formatRatingLine(card.ratingAverage, card.ratingCount)}
-        {suffix !== null && <span className="font-normal text-surf-ink-muted"> {suffix}</span>}
+      <div data-shop-rate-pill className="inline-flex items-center gap-2.5 rounded-full bg-surf-accent px-4 py-1.5 text-surf-rate-label">
+        <span
+          data-shop-rate-label
+          className="text-[13px] leading-[1.3] font-extrabold tracking-architectural whitespace-nowrap uppercase max-shell:text-xs"
+        >
+          {SHOP_COPY.rating.callToAction}
+        </span>
+        <RatingStars value={card.myStars} onRate={card.own ? undefined : onRate} />
+      </div>
+      <p
+        data-shop-rating-line
+        className={cn("flex items-center gap-1 text-xs font-semibold", figures !== null ? "text-surf-ink" : "text-surf-ink-muted")}
+      >
+        <FiveStars average={card.ratingAverage} count={card.ratingCount} starClassName="size-3" />
+        <span>{figures ?? SHOP_COPY.notRatedWords}</span>
+        {suffix !== null && <span className="font-normal text-surf-ink-muted">{suffix}</span>}
       </p>
       {!viewer.signedIn && onSignIn && (
         <button

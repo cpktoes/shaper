@@ -5,27 +5,29 @@ import { railLineProps } from "@/components/bottom/side-profile-key";
 import { TopViewDrawing } from "@/components/bottom/bottom-top-view";
 import { bottomTopViewArt, sideViewBoxHeight, topViewBoxHeight, topViewKDots } from "@/components/bottom/top-view-art";
 import { useSvgClientSize } from "@/components/viewer/callout-primitives";
-import type { OutlineSpec } from "@/lib/geometry/board";
 import { DEFAULT_BOTTOM, resolveBottom, type BottomBoard, type ResolvedBottom } from "@/lib/geometry/bottom";
-import { sideProfileRise, sideViewFrame, sideViewPaths } from "@/lib/geometry/bottom-side-view";
+import { SIDE_VIEW_ROOM_ABOVE, SIDE_VIEW_ROOM_BELOW, sideProfileRise, sideViewFrame, sideViewPaths } from "@/lib/geometry/bottom-side-view";
 import { bottomTileLine } from "@/lib/geometry/bottom-tile-art";
 import { designBottomBoard, designFinPlacement, designSideProfile, LIVE_DESIGN_RULES, type DesignSummary } from "@/lib/geometry/design";
 import type { FinPlacementResult } from "@/lib/geometry/fins";
 import { buildOutline, type OutlineGeometry } from "@/lib/geometry/outline";
-import { outlineTileArt } from "@/lib/geometry/screen-tiles";
 import { sideProfileLines, type SideProfileLines } from "@/lib/geometry/side-profile";
 import type { DesignSnapshotFields } from "@/lib/models/design-snapshot";
+import type { PreviewDrawingShape } from "@/lib/shop/preview-fit";
 
 /**
- * The Community Board Shop preview's three drawings (Phase 21, D-14; UI-SPEC § D): TOP VIEW, SIDE VIEW · 2× HEIGHT and
- * BOTTOM. Every shape is `lib/geometry`'s — the outline, the side profile, the bottom and the fins — and the bottom is
+ * The Community Board Shop preview's two flat drawings (Phase 21, D-14; sketch 024, round sixteen), under the 3D wire
+ * drawing (`shop-wire-view.tsx`): the bottom with the fins' footprints, and under it the rocker — the side view at twice true
+ * height. Every shape is `lib/geometry`'s — the outline, the side profile, the bottom and FINS' placement — and the bottom is
  * painted by BOTTOM's own `TopViewDrawing`; this file only frames and paints (CLAUDE.md Rule 1).
  *
- * Each box is reserved at its picture's own shape before the board's full design arrives, so nothing jumps when it does.
+ * Each drawing takes a width to draw at (the preview's fit, `lib/shop/preview-fit.ts`) and says how tall it stands for a
+ * width (`shopDrawingShapes`), and each box is reserved at its picture's own shape before the board's full design arrives,
+ * so nothing jumps when it does.
  */
 
-/** The side view's height factor in the preview: fixed, no picker — a shortboard's rocker reads as a curve at ×2 and a
- * longboard's still fits. */
+/** The rocker drawing's height factor in the preview: fixed, no picker — a shortboard's rocker reads as a curve at ×2 and
+ * a longboard's still fits. */
 export const SHOP_SIDE_FACTOR = 2;
 
 /**
@@ -35,7 +37,7 @@ export const SHOP_SIDE_FACTOR = 2;
  */
 const RISE_GUESS_PER_THICKNESS = 2.4;
 
-/** Everything the side and bottom drawings read from a board's full design, worked out once per board. */
+/** Everything the bottom and rocker drawings read from a board's full design, worked out once per board. */
 export interface ShopBoardFacts {
   outlineGeometry: OutlineGeometry;
   board: BottomBoard;
@@ -59,6 +61,31 @@ export function shopBottomLine(facts: ShopBoardFacts): string {
   return bottomTileLine(facts.resolved);
 }
 
+/** The rocker's rise before and after the board lands. */
+function rockerRise(summary: DesignSummary, facts: ShopBoardFacts | null): number {
+  return facts ? sideProfileRise(facts.lines) : summary.centerThickness * RISE_GUESS_PER_THICKNESS;
+}
+
+/** The dots kept round the board in the preview's bottom drawing, above and below. */
+const BOTTOM_MARGIN = 6;
+
+/** The bottom drawing's height for a width: the board's widest point at the board from below's scale, and its margin. */
+function bottomCropHeight(summary: DesignSummary, width: number): number {
+  return Math.ceil(summary.widePointWidth * topViewKDots(summary.length, width)) + 2 * BOTTOM_MARGIN;
+}
+
+/**
+ * How tall each flat drawing stands for a width, top to bottom — the bottom (BOTTOM's board from below, cut down to the
+ * board) and the rocker (the rise at twice true height, with its room) — for the preview's fit.
+ */
+export function shopDrawingShapes(summary: DesignSummary, facts: ShopBoardFacts | null): PreviewDrawingShape[] {
+  const k = topViewKDots(summary.length, 1);
+  return [
+    { perWidth: summary.widePointWidth * k, fixed: 2 * BOTTOM_MARGIN + 1 },
+    { perWidth: rockerRise(summary, facts) * k * SHOP_SIDE_FACTOR, fixed: SIDE_VIEW_ROOM_ABOVE + SIDE_VIEW_ROOM_BELOW + 1 },
+  ];
+}
+
 /** Measures a drawing's own box: its width in dots, 0 until measured. */
 function useBoxWidth() {
   const ref = useRef<SVGSVGElement>(null);
@@ -66,75 +93,29 @@ function useBoxWidth() {
   return { ref, width: box.width };
 }
 
-interface ShopTopViewProps {
-  outline: OutlineSpec;
-  /** FINS' own placement, once the full design is in hand; null before. */
-  fins?: FinPlacementResult | null;
+/** A drawing's width: the fitted one, centred, or the column's whole width. */
+function fitStyle(fitWidth: number | null) {
+  return fitWidth === null ? undefined : { width: fitWidth };
 }
 
-/**
- * TOP VIEW: the board from above, nose left, at the column's full width — the lying outline the card draws, the stringer
- * dashed down its middle and, once the design lands, the fins as short ink lines along their bases. Drawn at once from the
- * card's own outline. The picture's height follows the board's own shape (its viewBox), so the box never jumps.
- */
-export function ShopTopView({ outline, fins }: ShopTopViewProps) {
-  const geometry = useMemo(() => buildOutline(outline), [outline]);
-  const art = useMemo(() => outlineTileArt(geometry, "lying"), [geometry]);
-  return (
-    <svg data-shop-drawing="top" aria-hidden="true" viewBox={art.viewBox} preserveAspectRatio="xMidYMid meet" className="block h-auto w-full">
-      <path
-        d={art.board}
-        fill="var(--outline-board-fill)"
-        stroke="var(--outline-ink)"
-        strokeWidth={1.1}
-        strokeLinejoin="round"
-        vectorEffect="non-scaling-stroke"
-      />
-      <line
-        x1={-geometry.length}
-        x2={0}
-        y1={0}
-        y2={0}
-        stroke="var(--outline-station-line)"
-        strokeWidth={1}
-        strokeDasharray="var(--outline-stringer-dash)"
-        vectorEffect="non-scaling-stroke"
-      />
-      {/* The fins along their bases, tail at the right: a station off the tail is `-station` across the lying board. */}
-      {fins && (
-        <g data-shop-fins stroke="var(--outline-ink)" strokeWidth={2.5} strokeLinecap="round" vectorEffect="non-scaling-stroke">
-          {fins.marks.map((mark, i) => (
-            <line
-              key={i}
-              x1={-mark.offTail}
-              y1={mark.lateral}
-              x2={-mark.leadingOffTail}
-              y2={mark.leadingLateral}
-              vectorEffect="non-scaling-stroke"
-            />
-          ))}
-        </g>
-      )}
-    </svg>
-  );
-}
-
-interface ShopSideViewProps {
+interface ShopDrawingProps {
   /** The card's numbers, to reserve the box before the design lands. */
   summary: DesignSummary;
   /** The board's facts once the design is in hand; null while it is on its way. */
   facts: ShopBoardFacts | null;
+  /** The width to draw at, or null for the column's whole width. */
+  fitWidth?: number | null;
 }
 
 /**
- * SIDE VIEW · 2× HEIGHT: the board from the side, nose left, at the board from below's own scale along the board and twice
- * true height — the deck and the bottom at the stringer filled, the bottom at the rail dashed where it parts from it, as
- * BOTTOM draws its side view. No picker, no marks: the preview is for looking.
+ * The rocker: the board from the side, nose left, at the board from below's own scale along the board and twice true
+ * height — the deck and the bottom at the stringer filled, the bottom at the rail dashed where it parts from it, as BOTTOM
+ * draws its side view. No fins (the founder, sketch 024 round sixteen) — they stand on the 3D drawing and on the bottom.
+ * No picker, no marks: the preview is for looking.
  */
-export function ShopSideView({ summary, facts }: ShopSideViewProps) {
+export function ShopRockerView({ summary, facts, fitWidth = null }: ShopDrawingProps) {
   const { ref, width } = useBoxWidth();
-  const rise = facts ? sideProfileRise(facts.lines) : summary.centerThickness * RISE_GUESS_PER_THICKNESS;
-  const height = width > 0 ? sideViewBoxHeight(rise, summary.length, width, SHOP_SIDE_FACTOR) : 0;
+  const height = width > 0 ? sideViewBoxHeight(rockerRise(summary, facts), summary.length, width, SHOP_SIDE_FACTOR) : 0;
   const frame = useMemo(
     () =>
       facts && width > 40 && height > 20
@@ -146,12 +127,12 @@ export function ShopSideView({ summary, facts }: ShopSideViewProps) {
   return (
     <svg
       ref={ref}
-      data-shop-drawing="side"
+      data-shop-drawing="rocker"
       aria-hidden="true"
       viewBox={frame ? `0 0 ${frame.width} ${frame.height}` : undefined}
       preserveAspectRatio="xMidYMid meet"
-      className="block w-full"
-      style={{ height }}
+      className="mx-auto block w-full"
+      style={{ ...fitStyle(fitWidth), height }}
     >
       {frame && paths && (
         <>
@@ -163,38 +144,37 @@ export function ShopSideView({ summary, facts }: ShopSideViewProps) {
   );
 }
 
-interface ShopBottomViewProps {
-  summary: DesignSummary;
-  facts: ShopBoardFacts | null;
-}
-
 /**
- * BOTTOM: the board from below in BOTTOM's own grammar — the shade, a contour at every 1/16", the pencil lines and the fins
- * in ink — with no names on its rails and no cutting line. A flat bottom draws the plain outline under `BOTTOM · ALL FLAT`.
+ * The bottom: the board from below in BOTTOM's own grammar — the shade, a contour at every 1/16", the pencil lines and the
+ * fins' footprints in ink, trailing dot to leading dot as FINS draws them — with no names on its rails and no cutting line.
+ * A flat bottom draws the plain outline under `BOTTOM · ALL FLAT`.
  */
-export function ShopBottomView({ summary, facts }: ShopBottomViewProps) {
+export function ShopBottomView({ summary, facts, fitWidth = null }: ShopDrawingProps) {
   const { ref, width } = useBoxWidth();
   const clipId = useId();
-  const height = width > 0 ? topViewBoxHeight(summary, width) : 0;
+  // BOTTOM's frame keeps room above and below the board for its rail names; the preview names nothing there, so the picture
+  // is cut down to the board and a few dots round it.
+  const frameHeight = width > 0 ? topViewBoxHeight(summary, width) : 0;
+  const height = width > 0 ? bottomCropHeight(summary, width) : 0;
   const art = useMemo(
     () =>
       facts
         ? bottomTopViewArt(
             { resolved: facts.resolved, board: facts.board, outlineGeometry: facts.outlineGeometry, finPlacement: facts.placement, live: null },
-            { width, height },
+            { width, height: frameHeight },
           )
         : null,
-    [facts, width, height],
+    [facts, width, frameHeight],
   );
   return (
     <svg
       ref={ref}
       data-shop-drawing="bottom"
       aria-hidden="true"
-      viewBox={art ? `0 0 ${art.frame.width} ${art.frame.height}` : undefined}
+      viewBox={art ? `0 ${art.frame.cy - (height * art.frame.px) / 2} ${art.frame.width} ${height * art.frame.px}` : undefined}
       preserveAspectRatio="xMidYMid meet"
-      className="block w-full"
-      style={{ height }}
+      className="mx-auto block w-full"
+      style={{ ...fitStyle(fitWidth), height }}
     >
       {art && facts && (
         <TopViewDrawing frame={art.frame} paths={art.paths} clipId={clipId} board={facts.board} marks={null} fins={art.fins} finInk="var(--outline-ink)" />
