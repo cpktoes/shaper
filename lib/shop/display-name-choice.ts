@@ -6,7 +6,9 @@
  * expression of the unique index in migration 0018 (`lower(regexp_replace(btrim(display_name), '\s+', ' ', 'g'))`), and
  * on the real path the database is the one authority: the save action writes and reads the index's answer, never this
  * function. `displayNameKey` serves the browser suite's stand-in and the tests. Whitespace other than ASCII, and capitals
- * outside English, may be folded differently by the database than by JavaScript, so the tests stay ASCII.
+ * outside English, may be folded differently by the database than by JavaScript, so the tests stay ASCII — and
+ * `readDisplayNameInput` makes every name it accepts ASCII-spaced before it is stored (review WR-03), so the index never
+ * meets a no-break space.
  *
  * D-40: "Shaper Assistant" belongs to the founder's own accounts. Its key is a separate, stricter fold — lower case, with
  * every space, dot, hyphen and underscore removed — so `Shaper-Assistant` and `the_shaper.assistant` are caught too. It is
