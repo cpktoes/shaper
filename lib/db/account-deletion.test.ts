@@ -67,11 +67,11 @@ describe("accountDeletionStatements", () => {
 });
 
 describe("deleteAccountData", () => {
-  it("11. resolves { boards, settings, savedBlanks } from the three returned row arrays, batch called once with four statements (the ratings too)", async () => {
+  it("11. resolves { boards, settings, savedBlanks } from the first three of the four returned row arrays (one per statement, the ratings last), batch called once with four statements (the ratings too)", async () => {
     const batchSpy = vi
       .spyOn(testDb, "batch")
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .mockResolvedValue([[{ id: "a" }, { id: "b" }], [{ clerkUserId: "user_test" }], [{ id: "c" }, { id: "d" }, { id: "e" }]] as any);
+      .mockResolvedValue([[{ id: "a" }, { id: "b" }], [{ clerkUserId: "user_test" }], [{ id: "c" }, { id: "d" }, { id: "e" }], [{ modelId: "m1" }]] as any);
 
     const result = await deleteAccountData(testDb, "user_test");
 
@@ -83,7 +83,7 @@ describe("deleteAccountData", () => {
 
   it("12. an empty repeat delivery resolves { boards: 0, settings: 0, savedBlanks: 0 }", async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const batchSpy = vi.spyOn(testDb, "batch").mockResolvedValue([[], [], []] as any);
+    const batchSpy = vi.spyOn(testDb, "batch").mockResolvedValue([[], [], [], []] as any);
 
     const result = await deleteAccountData(testDb, "user_test");
 
@@ -107,9 +107,9 @@ describe("deleteAccountData", () => {
     const batchSpy = vi
       .spyOn(testDb, "batch")
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .mockResolvedValueOnce([[{ id: "a" }, { id: "b" }], [{ clerkUserId: "user_test" }], [{ id: "c" }]] as any)
+      .mockResolvedValueOnce([[{ id: "a" }, { id: "b" }], [{ clerkUserId: "user_test" }], [{ id: "c" }], [{ modelId: "m1" }]] as any)
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .mockResolvedValueOnce([[], [], []] as any);
+      .mockResolvedValueOnce([[], [], [], []] as any);
 
     const first = await deleteAccountData(testDb, "user_test");
     const second = await deleteAccountData(testDb, "user_test");
