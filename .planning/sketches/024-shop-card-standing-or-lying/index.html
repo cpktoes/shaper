@@ -113,7 +113,8 @@ h2 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 700; text-transf
 .vB .card .art, .vC .card .art { display: flex; align-items: stretch; gap: 6px; height: var(--art-h, 170px); min-width: 0; }
 .vB .card .name, .vC .card .name { flex: none; writing-mode: vertical-rl; transform: rotate(180deg); height: 100%; line-height: 1.2; width: 1.2em; }
 /* B, round three (the founder, 2026-12-11): the name may run to two lines — two are always reserved so every board stands in the same place — and the box grows with the Board switch */
-.vB .card .name { width: 2.4em; white-space: normal; text-overflow: clip; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* no -webkit-box line clamp here: inside a vertical writing mode WebKit lays the clamped lines out horizontally and the turn stands them on their heads (seen on the founder's phone, 2026-12-11); the lines wrap along the box's height and a third is simply cut */
+.vB .card .name { width: 2.4em; white-space: normal; text-overflow: clip; overflow: hidden; }
 .vB .card .well { padding-left: 2px; }
 .size-m { --art-h: 210px; } .size-l { --art-h: 250px; }
 /* the phone's /shop grid: three a row (108 min, as 21-01) or two a row, which gives the standing board the room the two-line name takes */

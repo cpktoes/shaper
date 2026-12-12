@@ -107,9 +107,13 @@ dots for the board): the Shortboard then draws 51 and 60 wide, as on the shelf. 
 untouched either way — its cards are 142 wide, as on a computer. The pictures: `desktop-B-home-1600-210`, `-250`,
 `phone-B-home-210`, `-250`, `phone-B-shop-210`, `-250`, `phone-B-shop-210-two-a-row` and `desktop-B-shop-1280-210`.
 
-A build note: the two-line clamp is CSS `-webkit-line-clamp: 2` inside `writing-mode: vertical-rl`; a third line would
-be cut without an ellipsis, so the build should trim the name itself or accept the plain cut (the card's `title` and
-its screen-reader label carry the whole name either way).
+A build note, learned on the founder's phone: **never clamp lines with `-webkit-box` inside a vertical writing mode.**
+The first cut of this round did (`display: -webkit-box; -webkit-line-clamp: 2` on the `writing-mode: vertical-rl` name),
+and Chromium drew it as the pictures show, but WebKit — Safari, every iPhone — lays the clamped lines out horizontally
+and the 180° turn then stands every name on its head (*"B names are upside down."*). The name now wraps plainly along
+the box's height in a 2.4em-wide block with `overflow: hidden`; a third line is cut without an ellipsis, and the card's
+`title` and screen-reader label carry the whole name. `sketch-source.tar.gz`'s `wk.cjs` screenshots B in both engines;
+the build's own check should too (the browser suite already runs WebKit).
 
 ## Round four: D, the name across on one line, the stars up the side
 The founder, after round three (2026-12-11): *"Still B but how about one line of name horizontal, stars vertical."*
