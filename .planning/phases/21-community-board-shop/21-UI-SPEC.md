@@ -695,6 +695,28 @@ One line under the name field, `mt-1 text-xs text-surf-ink-muted`, only for a si
 
 A `COMMUNITY` group (`GROUP_LABEL_CLASS`) placed after the fit groups' hairline (`app-settings-dialog.tsx:367`) and before `<YourBrand>` (`:369-373`) — the two account-ish groups together at the foot. Field in the brand-field grammar (`your-brand-section.tsx:302-325`): `label.flex.flex-col.gap-1` > `BLOCK_LABEL_CLASS` `Display name` > `<Input maxLength={32} autoComplete="nickname" autoCapitalize="words" data-display-name-field>` committing on blur and Enter; the help line under it. Max 32: `Shaped by ` + 32 W's is 422.8 at 14/400 — two lines in the preview at 352, one at 760; a longer name would push the header to three. Blocked words refused with the refusal line. Pro offer: `Use my brand name` text button (`text-[11px] font-bold text-surf-accent-ink`) under the field when Pro, the brand's name is set and the field is empty — one tap copies it. Saved as a `user_preferences` upsert (`app/actions/units.ts:30-42`'s shape). The phone's ☰ opens the same dialog. ★ (placement; the alternative is a group after UNITS.)
 
+**Amended 2026-12-12 (D-36, D-38, D-39, D-40, D-04): the display name dialog, the unique name, never empty, the reserved name**
+
+Under D-36, every signed-in shaper has a display name. Under D-38, no two accounts share one. Under D-39, nothing new is stored: a null `display_name` means not chosen yet. Under D-40, "Shaper Assistant" is the founder's alone. Plan 21-11 builds this. The rows above stand as written except where this note says otherwise.
+
+- **The dialog.** `components/community/display-name-dialog.tsx`, mounted once in `app/layout.tsx` as a sibling of `<SiteNav />` under `CommunityProvider` — never inside a menu or another dialog (a `Menu.Popup` takes its keys).
+  - **When it opens.** On any page, when the community hand-off says signed in, read cleanly (`nameRead`) and no name stored. Never from the browser's own sign-in state, because Clerk's refresh after sign-in lands a moment later; never on a failed read; never for a signed-out visitor.
+  - **It cannot be dismissed.** The house `Dialog`, held open by `open`, with `disablePointerDismissal` and `showCloseButton={false}`: Escape and a tap outside do nothing, and it closes when a name is saved.
+  - **Contents, in order:**
+    - `DialogTitle` `Pick a display name`;
+    - `DialogDescription` `Every shaper in the Community Board Shop has one. It's shown with your public boards, and you can change it any time in App Default Settings.`;
+    - the field in § K's grammar (`BLOCK_LABEL_CLASS` `Display name` > `<Input maxLength={32} autoComplete="nickname" autoCapitalize="words">`). A Pro whose brand has a name finds it already in the box. No help line under the field: the description carries it;
+    - one error slot under the field: refusals in `text-sm text-destructive`, the failed save (`Couldn't save — try again.`) in `text-xs text-surf-warning-ink`;
+    - `DialogFooter` with one button, `Save`, in the primary colour (`border-surf-on-accent bg-surf-accent text-surf-on-accent`, as `make-public-dialog.tsx`), off while the box holds nothing but spaces. Enter in the box is Save.
+  - **Nothing else.** No Cancel, no ×, no Stay Anonymous.
+- **The unique name (D-38).** Names are compared with case folded and runs of spaces collapsed, so `Salt Line`, `salt line` and `Salt  Line` are one. The unique index `user_preferences_display_name_key_idx` (migration 0018, no column) enforces this. The refusal, in the dialog and in Settings: `That name is taken — pick another.` It names nobody. A shaper's own name in new capitals is never taken for them.
+- **The reserved name (D-40).** A name whose key, with spaces, dots, hyphens and underscores removed, contains `shaperassistant` is refused with `That name is reserved.` The one exception is an account whose primary, verified sign-in email is at exactly `shaperassistant.com`. The check is made on the server and the email is never shown.
+- **Never empty (D-36).** Settings keep § K's box. Clearing it and leaving it (blur or Enter) is refused under the box with `Every shaper in the Shop has a display name — this can't be left empty.`; the stored name stays. `Use my brand name` now reads the box: it shows when a Pro with a brand name empties the box, since the stored name is never empty again.
+- **The help line.** § Copywriting's App Default Settings help row reads `Shown with your public boards.` from 21-11 on. Its second sentence (`Leave it empty and no name is shown.`) stopped being true under D-36.
+- **D-04 amended.** Every board in the Shop shows its maker's chosen name. The preview's `Shaped by {name}` line (§ D) keeps its no-name branch for a board whose maker has not been asked yet.
+- **Hooks.** In the dialog: `data-display-name-dialog` (the popup), `data-display-name-dialog-field`, `data-display-name-dialog-error` (with `data-reason`: `blocked-name | taken | empty | reserved | failed`) and `data-display-name-dialog-save`. In Settings, § K's `data-display-name-error` gains `data-reason` (`blocked-name | taken | empty | reserved`).
+- **Copy.** `SHOP_COPY.displayNameChoice` holds `dialogTitle`, `dialogLead`, `taken`, `empty`, `reserved` and `save`. `settings.help` is the one existing string that changes.
+
 ### L. Privacy and terms — amendments
 
 A new `##` heading breaks `e2e/legal-pages.spec.ts:50-51` (level-2 headings asserted exactly); a paragraph does not. The renderer emits no heading ids (`legal-document.tsx:43-92`) — the save box links to `/privacy` until § Open items 7 is settled. The table stays six rows (`:52-56`).
