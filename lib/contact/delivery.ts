@@ -76,9 +76,12 @@ export function isContactFormAvailable(delivery: ContactDelivery): boolean {
  * `failureLabel` (quick 261010-j2f) names what failed in the one log line — "contact message" by
  * default, "sign-up email" for the founder's new-account note — so a server log says which email
  * did not go. Nothing else about the call changes.
+ *
+ * The body's `reply_to` is optional (Phase 21, 21-03): the Shop's report email carries none, because it must never name
+ * the shaper who sent it (D-28). The Contact form and the sign-up note still always set one.
  */
 export async function sendWithResend(
-  body: ResendSendBody,
+  body: Omit<ResendSendBody, "reply_to"> & { reply_to?: string },
   apiKey: string,
   fetchImpl: typeof fetch = fetch,
   failureLabel = "contact message",

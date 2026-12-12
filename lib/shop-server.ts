@@ -11,27 +11,12 @@
 import { cache } from "react";
 import { auth } from "@clerk/nextjs/server";
 import { boardIdOf } from "./account/import-designs";
-import { countPublicBoards, listPublicBoards, publicBoardById, type ShopBoardRow, type ShopRow } from "./db/shop-queries";
+import { countPublicBoards, listPublicBoards, publicBoardById, type ShopBoardRow } from "./db/shop-queries";
 import { isFounderClaims } from "./founder";
 import { SHOP_PAGE_SIZE, SHOP_SHELF_SIZE, pageCount } from "./shop/paging";
 import { shopCardsFromRows, type ShopPageRead, type ShopRead, type ShopViewer } from "./shop/shop-board";
-import {
-  SHOP_STAND_IN_BROKEN_ID,
-  SHOP_STAND_IN_COUNT,
-  SHOP_STAND_IN_MANY_COUNT,
-  shopStandInViewer,
-  standInShopRows,
-  type ShopStandInChoice,
-} from "./shop/shop-stand-in";
+import { SHOP_STAND_IN_BROKEN_ID, shopStandInViewer, standInRowsFor } from "./shop/shop-stand-in";
 import { shopStandInForRequest } from "./shop-stand-in-server";
-
-/** The stand-in's rows for a choice, as the viewer it stands in for would read them. */
-function standInRows(choice: ShopStandInChoice | null): ShopRow[] {
-  if (choice === "empty") return [];
-  const viewer = shopStandInViewer(choice);
-  const rows = standInShopRows(choice === "many" ? SHOP_STAND_IN_MANY_COUNT : SHOP_STAND_IN_COUNT);
-  return rows.map((row) => ({ ...row, own: row.own && viewer.signedIn }));
-}
 
 /** Who is looking, from the session: the id for the reads, and the two booleans the browser gets. */
 async function sessionViewer(): Promise<{ userId: string | null; viewer: ShopViewer }> {
@@ -51,7 +36,7 @@ async function readShopShelfNow(): Promise<ShopRead> {
     if (standIn) {
       if (standIn.choice === "error") throw new Error("the Shop stand-in was asked to fail");
       const { signedIn, canHide } = shopStandInViewer(standIn.choice);
-      const rows = standInRows(standIn.choice);
+      const rows = standInRowsFor(standIn.choice, standIn.state);
       return { ok: true, cards: shopCardsFromRows(rows.slice(0, SHOP_SHELF_SIZE)), total: rows.length, viewer: { signedIn, canHide } };
     }
     const { userId, viewer } = await sessionViewer();
@@ -77,7 +62,7 @@ export async function readShopPage(page: number): Promise<ShopPageRead> {
     if (standIn) {
       if (standIn.choice === "error") throw new Error("the Shop stand-in was asked to fail");
       const { signedIn, canHide } = shopStandInViewer(standIn.choice);
-      const rows = standInRows(standIn.choice);
+      const rows = standInRowsFor(standIn.choice, standIn.state);
       return {
         ok: true,
         cards: shopCardsFromRows(rows.slice(offset, offset + SHOP_PAGE_SIZE)),
@@ -104,7 +89,7 @@ export async function readShopBoard(id: string): Promise<ShopBoardRow | null> {
   const standIn = await shopStandInForRequest();
   if (standIn) {
     if (standIn.choice === "error" || id === SHOP_STAND_IN_BROKEN_ID) return null;
-    return standInRows(standIn.choice).find((row) => row.id === id) ?? null;
+    return standInRowsFor(standIn.choice, standIn.state).find((row) => row.id === id) ?? null;
   }
   const boardId = boardIdOf(id);
   if (boardId === null) return null;

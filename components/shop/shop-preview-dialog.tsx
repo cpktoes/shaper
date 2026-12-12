@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useUser } from "@clerk/nextjs";
+import { useRouter } from "next/navigation";
+import { hideModel, rateModel, reportModel } from "@/app/actions/shop";
 import { openShopBoard } from "@/app/actions/shop-board";
 import { BAND_PAD, CAPTION_CLASS, FOOTER_BUTTON_CLASS, PRIMARY_CLASS } from "@/components/3d/brd-preview-dialog";
 import { SignInDialog } from "@/components/auth/sign-in-dialog";
@@ -17,6 +20,8 @@ import { PREVIEW_WIRE_LEAST, previewFitScale, previewWireFit } from "@/lib/shop/
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
 import { cn } from "@/lib/utils";
 import { RatingRow } from "./rating-row";
+import { HideDialog } from "./hide-dialog";
+import { ReportDialog } from "./report-dialog";
 import { shopBoardFacts, shopBottomLine, ShopBottomView, shopDrawingShapes, ShopRockerView } from "./shop-preview-drawings";
 import { ShopWireView, useShopWireModel } from "./shop-wire-view";
 
@@ -44,6 +49,12 @@ export interface ShopPreviewDialogProps {
   onOpenCopy: (request: ShopCopyRequest) => void;
   /** Where focus goes when the preview closes: the card that opened it. */
   finalFocus: RefObject<HTMLButtonElement | null>;
+  /** The boards reported while this page is open: their Report Board stays pressed for the page's life. */
+  reportedIds: ReadonlySet<string>;
+  /** A report was sent for this board. */
+  onReported: (id: string) => void;
+  /** The founder hid this board: the preview closes and its card leaves the page at once. */
+  onHidden: (id: string) => void;
   /** A dialog that stands over the preview (the replace-board question), nested inside it so closing it returns here. */
   children?: ReactNode;
 }
@@ -57,7 +68,17 @@ export interface ShopPreviewDialogProps {
  * Loaded only when a card is first pressed (`lazy()` in `shop-boards.tsx`), so the home page's first load carries none of
  * the drawing code.
  */
-export default function ShopPreviewDialog({ card, viewer, onOpenChange, onOpenCopy, finalFocus, children }: ShopPreviewDialogProps) {
+export default function ShopPreviewDialog({
+  card,
+  viewer,
+  onOpenChange,
+  onOpenCopy,
+  finalFocus,
+  reportedIds,
+  onReported,
+  onHidden,
+  children,
+}: ShopPreviewDialogProps) {
   return (
     <Dialog open={card !== null} onOpenChange={onOpenChange}>
       <DialogContent
@@ -68,7 +89,17 @@ export default function ShopPreviewDialog({ card, viewer, onOpenChange, onOpenCo
         initialFocus={() => document.querySelector<HTMLElement>("[data-shop-preview-close]")}
         className={cn(LARGE_DIALOG_CLASS, FULL_SCREEN_CLASS)}
       >
-        {card && <PreviewBody key={card.id} card={card} viewer={viewer} onOpenCopy={onOpenCopy} />}
+        {card && (
+          <PreviewBody
+            key={card.id}
+            card={card}
+            viewer={viewer}
+            onOpenCopy={onOpenCopy}
+            reported={reportedIds.has(card.id)}
+            onReported={onReported}
+            onHidden={onHidden}
+          />
+        )}
         {children}
       </DialogContent>
     </Dialog>
@@ -77,7 +108,16 @@ export default function ShopPreviewDialog({ card, viewer, onOpenChange, onOpenCo
 
 type FullBoard = { status: "loading" } | { status: "ready"; request: ShopCopyRequest } | { status: "failed" };
 
-function PreviewBody({ card, viewer, onOpenCopy }: { card: ShopCard; viewer: ShopViewer; onOpenCopy: (request: ShopCopyRequest) => void }) {
+interface PreviewBodyProps {
+  card: ShopCard;
+  viewer: ShopViewer;
+  onOpenCopy: (request: ShopCopyRequest) => void;
+  reported: boolean;
+  onReported: (id: string) => void;
+  onHidden: (id: string) => void;
+}
+
+function PreviewBody({ card, viewer, onOpenCopy, reported, onReported, onHidden }: PreviewBodyProps) {
   const { system } = useUnits();
   const [full, setFull] = useState<FullBoard>({ status: "loading" });
 
@@ -103,6 +143,45 @@ function PreviewBody({ card, viewer, onOpenCopy }: { card: ShopCard; viewer: Sho
   const facts = useMemo(() => (full.status === "ready" ? shopBoardFacts(full.request.fields) : null), [full]);
   // Sign in to rate (signed out): the sign-in popup, nested over the preview so closing it comes back here.
   const [signInOpen, setSignInOpen] = useState(false);
+  // A sign-in through that popup makes the stars pressable at once, with no reload; the page is read again behind the
+  // preview so the viewer (and the reader's own rating, if any) come from the server (UI-SPEC E17).
+  const { isSignedIn } = useUser();
+  const router = useRouter();
+  const signedIn = viewer.signedIn || isSignedIn === true;
+  useEffect(() => {
+    if (isSignedIn === true && !viewer.signedIn) router.refresh();
+  }, [isSignedIn, viewer.signedIn, router]);
+  // The footer's one status line: a failed save, a sent or refused report (UI-SPEC § Copywriting, Rating and Report).
+  const [status, setStatus] = useState<{ text: string; tone: "muted" | "warning" } | null>(null);
+
+  // Report Board (UI-SPEC § G, E09): one confirm, then one email to support@ that never names the reader (D-28). A sent
+  // report leaves the button pressed for this board while the page is open; the answer reads in the status line.
+  const [reportOpen, setReportOpen] = useState(false);
+  const sendReport = async () => {
+    setStatus(null);
+    try {
+      const result = await reportModel(card.id);
+      if (result.ok && result.delivered) {
+        setStatus({ text: SHOP_COPY.report.done, tone: "muted" });
+        onReported(card.id);
+      } else if (!result.ok && result.reason === "too-many-reports") {
+        setStatus({ text: SHOP_COPY.report.tooMany, tone: "muted" });
+      } else {
+        setStatus({ text: SHOP_COPY.report.failed, tone: "warning" });
+      }
+    } catch {
+      setStatus({ text: SHOP_COPY.report.failed, tone: "warning" });
+    }
+  };
+
+  // Hide from the Shop (UI-SPEC § H, E10): the founder's alone — `canHide` is the server's one boolean, and the server asks
+  // again on every hide. A refusal throws, which keeps the confirm open with its failed line.
+  const [hideOpen, setHideOpen] = useState(false);
+  const hide = async () => {
+    const result = await hideModel(card.id);
+    if (!result.ok) throw new Error(result.reason);
+    onHidden(card.id);
+  };
 
   // The 3D wire model, built in the background once the board lands; a board whose surface can't be built leaves the 3D out.
   const wire = useShopWireModel(full.status === "ready" ? full.request.fields : null);
@@ -221,7 +300,13 @@ function PreviewBody({ card, viewer, onOpenCopy }: { card: ShopCard; viewer: Sho
           data-shop-preview-fit={row ? "row" : fit.scale}
           className="mx-auto flex w-full max-w-[760px] flex-col gap-2 shell:max-w-none max-shell:[@media(max-height:500px)]:max-w-[560px]"
         >
-          <RatingRow card={card} viewer={viewer} onSignIn={() => setSignInOpen(true)} />
+          <RatingRow
+            card={card}
+            viewer={{ ...viewer, signedIn }}
+            onRate={signedIn && !card.own ? (stars) => rateModel(card.id, stars) : undefined}
+            onStatus={(text) => setStatus(text === null ? null : { text, tone: "muted" })}
+            onSignIn={() => setSignInOpen(true)}
+          />
           <p className="text-xs leading-[1.4] text-surf-ink-muted">{SHOP_COPY.preview.sentence}</p>
           {/* The 3D, then the bottom, then the rocker: stacked and lying below 820 dots; on a computer one row, the 3D in its
               faint window on the left and the two standing on the right (the founder, sketch 024 round eighteen). Their boxes
@@ -257,10 +342,43 @@ function PreviewBody({ card, viewer, onOpenCopy }: { card: ShopCard; viewer: Sho
       </div>
 
       <div className={cn("flex flex-none flex-col gap-1 border-t border-surf-line-faint", BAND_PAD)}>
-        <p data-shop-preview-status role="status" aria-live="polite" className="text-xs text-surf-warning-ink empty:hidden">
-          {failed ? SHOP_COPY.preview.loadFailed : null}
+        <p
+          data-shop-preview-status
+          role="status"
+          aria-live="polite"
+          className={cn("text-xs empty:hidden", failed || status?.tone === "warning" ? "text-surf-warning-ink" : "text-surf-ink-muted")}
+        >
+          {failed ? SHOP_COPY.preview.loadFailed : (status?.text ?? null)}
         </p>
         <div className="flex flex-wrap items-center justify-end gap-2">
+          {/* Report Board (signed in) stands at the footer's left, as the .brd preview's Cancel does (UI-SPEC § D). */}
+          {signedIn && (
+            <div data-shop-preview-moderation className="mr-auto flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                data-lock-exempt
+                data-shop-preview-report
+                disabled={reported}
+                onClick={() => setReportOpen(true)}
+                className={cn(FOOTER_BUTTON_CLASS, "whitespace-nowrap")}
+              >
+                {SHOP_COPY.preview.report}
+              </Button>
+              {viewer.canHide && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  data-lock-exempt
+                  data-shop-preview-hide
+                  onClick={() => setHideOpen(true)}
+                  className={cn(FOOTER_BUTTON_CLASS, "whitespace-nowrap text-surf-warning-ink hover:text-surf-warning-ink")}
+                >
+                  {SHOP_COPY.preview.hide}
+                </Button>
+              )}
+            </div>
+          )}
           <DialogClose
             render={<Button type="button" variant="outline" data-lock-exempt data-shop-preview-close className={FOOTER_BUTTON_CLASS} />}
           >
@@ -279,6 +397,8 @@ function PreviewBody({ card, viewer, onOpenCopy }: { card: ShopCard; viewer: Sho
           </Button>
         </div>
       </div>
+      {signedIn && <ReportDialog open={reportOpen} onOpenChange={setReportOpen} onSend={sendReport} />}
+      {viewer.canHide && <HideDialog open={hideOpen} onOpenChange={setHideOpen} boardName={card.name} onHide={hide} />}
       {!viewer.signedIn && <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title={SHOP_COPY.rating.signInTitle} />}
     </div>
   );

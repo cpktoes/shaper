@@ -60,6 +60,14 @@ export function ShopBoards({ cards, viewer, layout }: ShopBoardsProps) {
   const [pending, setPending] = useState<ShopCopyRequest | null>(null);
   const cardRef = useRef<HTMLButtonElement | null>(null);
   const shape = LAYOUT[layout];
+  // The open board as the page last read it: after a rating (or a sign-in) the page is read again, and the preview follows
+  // the fresh card — its figures and the reader's own stars — while it stays open.
+  const openCard = open === null ? null : (cards.find((card) => card.id === open.id) ?? open);
+  // The boards reported while this page is open: each one's Report Board stays pressed until the page is left (UI-SPEC § G).
+  const [reportedIds, setReportedIds] = useState<ReadonlySet<string>>(() => new Set());
+  // The boards the founder hid from this page: gone at once, before the page is read again without them.
+  const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(() => new Set());
+  const shown = hiddenIds.size === 0 ? cards : cards.filter((card) => !hiddenIds.has(card.id));
 
   const goToEditor = () => router.push("/design/outline");
 
@@ -85,7 +93,7 @@ export function ShopBoards({ cards, viewer, layout }: ShopBoardsProps) {
         className={shape.list}
         style={layout === "shelf" ? { touchAction: "pan-x pan-y" } : undefined}
       >
-        {cards.map((card) => (
+        {shown.map((card) => (
           <ShopCard
             key={card.id}
             card={card}
@@ -101,7 +109,7 @@ export function ShopBoards({ cards, viewer, layout }: ShopBoardsProps) {
       {previewWanted && (
         <Suspense fallback={null}>
           <ShopPreviewDialog
-            card={open}
+            card={openCard}
             viewer={viewer}
             finalFocus={cardRef}
             onOpenChange={(next) => {
@@ -111,6 +119,13 @@ export function ShopBoards({ cards, viewer, layout }: ShopBoardsProps) {
               }
             }}
             onOpenCopy={handleOpenCopy}
+            reportedIds={reportedIds}
+            onReported={(id) => setReportedIds((ids) => new Set(ids).add(id))}
+            onHidden={(id) => {
+              setHiddenIds((ids) => new Set(ids).add(id));
+              setPending(null);
+              setOpen(null);
+            }}
           >
             <ReplaceBoardDialog
               mode="open-copy"
