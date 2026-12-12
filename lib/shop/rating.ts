@@ -69,6 +69,24 @@ export function orderForShop<T extends Orderable>(boards: readonly T[], shopMean
  * `☆ Not rated` when nobody has rated it.
  */
 export function formatRatingLine(average: number | null, count: number): string {
-  if (count <= 0 || average === null) return SHOP_COPY.notRated;
-  return `★ ${average.toFixed(1)} (${count.toLocaleString("en-US")})`;
+  const figures = formatRatingFigures(average, count);
+  return figures === null ? SHOP_COPY.notRated : `★ ${figures}`;
+}
+
+/**
+ * The figures after a card's five stars (sketch 024, round eight): `4.8 (40)` — one decimal always, the count with an en-US
+ * thousands separator — or null when nobody has rated the board (the card then reads five empty stars and `Not rated`).
+ */
+export function formatRatingFigures(average: number | null, count: number): string | null {
+  if (count <= 0 || average === null) return null;
+  return `${average.toFixed(1)} (${count.toLocaleString("en-US")})`;
+}
+
+/**
+ * How full each of a card's five stars is drawn, 0 to 1, left to right: the rating as it reads (one decimal), so the stars
+ * and the figure beside them agree — 4.8 fills four stars and four-fifths of the fifth. An unrated board's stars are empty.
+ */
+export function starFills(average: number | null, count: number): number[] {
+  const shown = count <= 0 || average === null ? 0 : Math.round(average * 10) / 10;
+  return [0, 1, 2, 3, 4].map((i) => Math.min(1, Math.max(0, shown - i)));
 }

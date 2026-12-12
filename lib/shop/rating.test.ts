@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatRatingFigures,
   formatRatingLine,
   orderForShop,
   SHOP_PRIOR_MEAN_FALLBACK,
   SHOP_PRIOR_VOTES,
+  starFills,
   weightedRating,
 } from "./rating";
 import { SHOP_COPY } from "./shop-copy";
@@ -116,5 +118,39 @@ describe("formatRatingLine — one decimal always, thousands separated", () => {
   it("reads Not rated when nobody has rated the board", () => {
     expect(formatRatingLine(null, 0)).toBe(SHOP_COPY.notRated);
     expect(SHOP_COPY.notRated).toBe("☆ Not rated");
+  });
+});
+
+describe("formatRatingFigures — the card's figures after its five stars (sketch 024, round eight)", () => {
+  it.each([
+    [4.75, 40, "4.8 (40)"],
+    [5, 1234, "5.0 (1,234)"],
+    [3, 1, "3.0 (1)"],
+  ])("%s from %s ratings reads %s", (average, count, figures) => {
+    expect(formatRatingFigures(average, count)).toBe(figures);
+    expect(formatRatingLine(average, count)).toBe(`★ ${figures}`);
+  });
+
+  it("is null when nobody has rated the board", () => {
+    expect(formatRatingFigures(null, 0)).toBeNull();
+    expect(formatRatingFigures(4, 0)).toBeNull();
+  });
+});
+
+describe("starFills — five stars filled to the rating as it reads", () => {
+  it("4.75 reads 4.8 and fills four stars and four-fifths of the fifth", () => {
+    const fills = starFills(4.75, 40);
+    expect(fills.slice(0, 4)).toEqual([1, 1, 1, 1]);
+    expect(fills[4]).toBeCloseTo(0.8, 9);
+  });
+
+  it("a whole number fills whole stars and leaves the rest empty", () => {
+    expect(starFills(3, 1)).toEqual([1, 1, 1, 0, 0]);
+    expect(starFills(5, 1234)).toEqual([1, 1, 1, 1, 1]);
+  });
+
+  it("an unrated board's five stars are empty", () => {
+    expect(starFills(null, 0)).toEqual([0, 0, 0, 0, 0]);
+    expect(starFills(4.2, 0)).toEqual([0, 0, 0, 0, 0]);
   });
 });

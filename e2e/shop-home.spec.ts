@@ -28,7 +28,7 @@ test.describe("the Community Board Shop on the home page", () => {
     await quietShopPage(page);
   });
 
-  test("s1. twenty cards stand after the preset cards, each spoken as its four lines, none saying Start Shaping", async ({ page }) => {
+  test("s1. twenty cards stand after the preset cards, each a standing board over three lines, none saying Start Shaping", async ({ page }) => {
     await page.goto("/");
     const section = page.locator("[data-shop-section]");
     await expect(section).toBeVisible({ timeout: 30_000 });
@@ -47,19 +47,32 @@ test.describe("the Community Board Shop on the home page", () => {
     // No card says Start Shaping — the preset cards keep that word to themselves.
     for (const text of await shopCards(page).allTextContents()) expect(text).not.toContain("Start Shaping");
 
-    // A card's spoken name is its four visible lines joined by ", ".
+    // Sketch 024's F: the board stands nose up in a 250-dot panel with its fins, and three lines sit beneath it — the name,
+    // the length by width with the litres, and five stars with the figure and the count.
     const card = shopCard(page, SHORTBOARD);
-    const lines = await card.locator("span[aria-hidden] > span").allTextContents();
-    expect(lines).toHaveLength(4);
-    expect(lines[0]).toBe(SHORTBOARD);
-    expect(lines[3]).toBe("★ 4.8 (40)");
-    await expect(card).toHaveAttribute("aria-label", lines.join(", "));
+    const panel = card.locator("[data-shop-card-panel]");
+    expect((await panel.boundingBox())?.height).toBeCloseTo(250, 0);
+    const board = await card.locator("[data-shop-card-board]").boundingBox();
+    expect(board!.height).toBeGreaterThan(board!.width * 2);
+    expect(await card.locator("[data-shop-card-fins] line").count()).toBeGreaterThan(0);
+    await expect(card.locator("[data-shop-card-name]")).toHaveText(SHORTBOARD);
+    const dims = (await card.locator("[data-shop-card-dims]").textContent()) ?? "";
+    expect(dims).toMatch(/^6'0" × .+" · \d+\.\d L$/);
+    const rating = card.locator("[data-shop-card-rating]");
+    await expect(rating.locator("[data-shop-five-stars] svg")).toHaveCount(5);
+    await expect(rating).toHaveText("4.8 (40)");
+    // Spoken: the name, the length by width, the litres and the rating, joined by ", ".
+    await expect(card).toHaveAttribute("aria-label", [SHORTBOARD, ...dims.split(" · "), "★ 4.8 (40)"].join(", "));
 
-    // The 60-character name is whole in the tooltip and the spoken name.
+    // The 60-character name is whole in the tooltip and the spoken name; nobody has rated it, so its stars are empty.
     const sixty = shopCard(page, SHOP_STAND_IN_SIXTY_NAME);
     await expect(sixty).toHaveAttribute("title", SHOP_STAND_IN_SIXTY_NAME);
     expect(await sixty.getAttribute("aria-label")).toContain(SHOP_STAND_IN_SIXTY_NAME);
-    expect(await sixty.locator("[data-shop-card-rating]").textContent()).toBe(SHOP_COPY.notRated);
+    await expect(sixty.locator("[data-shop-card-rating]")).toHaveText(SHOP_COPY.notRatedWords);
+    await expect(sixty.locator('[data-shop-card-rating] [data-shop-star-fill="0"]')).toHaveCount(5);
+    // One line each: the name never wraps, however long.
+    const nameBox = await sixty.locator("[data-shop-card-name]").boundingBox();
+    expect(nameBox!.height).toBeLessThan(13 * 1.45 * 1.5);
 
     // Twenty boards and no more: no VIEW ALL.
     await expect(page.locator("[data-shop-view-all]")).toHaveCount(0);

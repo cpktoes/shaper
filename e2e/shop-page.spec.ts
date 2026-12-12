@@ -77,13 +77,13 @@ test.describe("the Community Board Shop's View all page", () => {
     await expect(page.locator("[data-shop-error]")).toHaveText(SHOP_COPY.error);
   });
 
-  test("p4. the grid stands three a row on a 390-dot phone, two at 320, and ten on a 1600-dot computer", async ({ page }, testInfo) => {
+  test("p4. the grid stands two a row on a phone (173-dot cards at 390, sketch 024), and ten on a 1600-dot computer", async ({ page }, testInfo) => {
     const sizes: [number, number, number][] =
       testInfo.project.name === "desktop"
         ? [[1600, 1000, 10]]
         : testInfo.project.name === "iphone"
           ? [
-              [390, 844, 3],
+              [390, 844, 2],
               [320, 568, 2],
             ]
           : [];
@@ -93,6 +93,7 @@ test.describe("the Community Board Shop's View all page", () => {
       await page.goto("/shop");
       await expect(shopCards(page)).toHaveCount(20, { timeout: 30_000 });
       expect(await firstRowCount(page), `${width} dots`).toBe(perRow);
+      if (width === 390) expect(Math.abs((await shopCardBoxes(page))[0].width - 173)).toBeLessThanOrEqual(1);
     }
   });
 

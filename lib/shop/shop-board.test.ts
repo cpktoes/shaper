@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ShopRow } from "@/lib/db/shop-queries";
+import { designFinPlacement } from "@/lib/geometry/design";
 import { parseSnapshot } from "@/lib/models/design-snapshot";
 import { rackBoardFigures } from "@/lib/models/rack-models";
 import { shopCardsFromRows } from "./shop-board";
@@ -24,6 +25,21 @@ describe("shopCardsFromRows — one bad board never takes the Shop down (Error R
     expect(card.outline).toEqual(fields.outline);
     expect(card.name).toBe(good.name);
     expect(card.updatedAt).toBe(good.updatedAt.toISOString());
+  });
+
+  it("a card's fins are FINS' own marks, trailing dot to leading dot, and nothing more of them", () => {
+    const [card] = shopCardsFromRows([good], vi.fn());
+    const marks = designFinPlacement(parseSnapshot(good.snapshot)).marks;
+    expect(card.fins.length).toBe(marks.length);
+    expect(card.fins.length).toBeGreaterThan(0);
+    card.fins.forEach((fin, i) => {
+      expect(fin).toEqual({
+        offTail: marks[i].offTail,
+        lateral: marks[i].lateral,
+        leadingOffTail: marks[i].leadingOffTail,
+        leadingLateral: marks[i].leadingLateral,
+      });
+    });
   });
 
   it("never carries the snapshot to the browser", () => {

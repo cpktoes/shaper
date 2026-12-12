@@ -18,7 +18,8 @@ const ShopPreviewDialog = lazy(() => import("./shop-preview-dialog"));
  *
  * - `shelf` (the home page): at or above 820 dots a grid of cards at least 142 dots wide (ten a row at 1600); below it one
  *   row of fixed 142-dot cards, swiped sideways edge to edge, each snapping to the screen's 16-dot gutter.
- * - `page` (`/shop`): a grid at every width — cards at least 108 dots wide below 820 (two a row at 360, three at 390), 142
+ * - `page` (`/shop`): a grid at every width — below 820 cards at least 160 dots wide, or half the row on the narrowest
+ *   phone, so a phone gets two a row (173 dots each at 390; sketch 024, the founder's ruling of 2026-12-11), and 142
  *   at or above it.
  */
 const LAYOUT = {
@@ -32,7 +33,7 @@ const LAYOUT = {
     hook: { "data-shop-row": "" },
   },
   page: {
-    list: "mt-6 grid grid-cols-[repeat(auto-fill,minmax(108px,1fr))] gap-3 max-shell:mt-4 shell:grid-cols-[repeat(auto-fill,minmax(142px,1fr))]",
+    list: "mt-6 grid grid-cols-[repeat(auto-fill,minmax(min(160px,calc(50%_-_6px)),1fr))] gap-3 max-shell:mt-4 shell:grid-cols-[repeat(auto-fill,minmax(142px,1fr))]",
     card: undefined,
     hook: { "data-shop-grid": "" },
   },

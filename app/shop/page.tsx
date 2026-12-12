@@ -23,7 +23,7 @@ const FOOTER_FRAME = "mx-auto max-w-[100rem] px-8 pb-8 max-shell:px-4 max-shell:
 
 /**
  * The Community Board Shop's View all page, `/shop` (Phase 21, D-16, D-18; UI-SPEC § C): every board in the Shop, fifty
- * to a page in the Shop's own order, as a grid of the home shelf's cards — three a row on a phone (two on the narrowest),
+ * to a page in the Shop's own order, as a grid of the home shelf's cards — two a row on a phone (sketch 024),
  * up to ten on a big screen. Open to everyone, signed in or not: there is no sign-in gate here, and `proxy.ts` protects
  * nothing.
  *

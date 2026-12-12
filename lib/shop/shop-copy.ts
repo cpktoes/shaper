@@ -17,6 +17,8 @@ export const SHOP_COPY = {
   empty: "Nothing on the racks yet — the first boards shapers share will stand here.",
   error: "The Shop couldn't be reached just now — try again in a moment.",
   notRated: "☆ Not rated",
+  /** A card's rating line after five empty stars (sketch 024, round eight): the words alone, the stars drawn. */
+  notRatedWords: "Not rated",
   page: {
     title: "Shaper Assistant — Community Board Shop",
     back: "Home",
@@ -33,7 +35,10 @@ export const SHOP_COPY = {
     shapedBy: (name: string) => `Shaped by ${name}`,
     startedFrom: (name: string) => `Started from ${name}`,
     sentence: "Shared by a shaper like you. Take what works, change what doesn't, and pass it on.",
-    sideView: "SIDE VIEW · 2× HEIGHT",
+    /** The side view under the bottom (sketch 024, rounds nine and sixteen; drawn in caps by its class). */
+    rocker: "Rocker · 2× height",
+    /** The 3D drawing (sketch 024, round sixteen; drawn in caps by its class). */
+    wire: "3D · drag to spin · outline, rocker, rails, bottom and fins at once",
     bottom: (line: string) => `BOTTOM · ${line}`,
     loadFailed: "Couldn't load the rest of this board — try again.",
     report: "Report Board",
@@ -43,6 +48,8 @@ export const SHOP_COPY = {
   },
   rating: {
     group: "Your rating",
+    /** The rating box's call to action (sketch 024, round nine; drawn in caps by its class). */
+    callToAction: "Rate this board",
     star: (n: number) => (n === 1 ? "1 star" : `${n} stars`),
     rate: "· Rate this board",
     yours: (n: number) => `· Your rating ${n}`,

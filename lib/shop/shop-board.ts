@@ -14,10 +14,18 @@
  */
 
 import type { OutlineSpec } from "@/lib/geometry/board";
-import type { DesignSummary } from "@/lib/geometry/design";
+import { designFinPlacement, type DesignSummary } from "@/lib/geometry/design";
+import type { FinMark } from "@/lib/geometry/fins";
 import type { ShopRow } from "@/lib/db/shop-queries";
 import { parseSnapshot } from "@/lib/models/design-snapshot";
 import { rackBoardFigures } from "@/lib/models/rack-models";
+
+/**
+ * One fin on a card's board: FINS' own line from the trailing dot to the leading dot, in millimetres off the tail and
+ * across from the stringer (signed, so a left fin and a right fin are told apart). The four numbers a card needs to draw
+ * the fin and nothing more (sketch 024, round five: "Cards need fins").
+ */
+export type ShopCardFin = Pick<FinMark, "offTail" | "lateral" | "leadingOffTail" | "leadingLateral">;
 
 /** One board on a Shop card. */
 export interface ShopCard {
@@ -25,6 +33,8 @@ export interface ShopCard {
   name: string;
   outline: OutlineSpec;
   summary: DesignSummary;
+  /** The board's fins as FINS places them (`designFinPlacement`), for the card's standing board. */
+  fins: ShopCardFin[];
   ratingAverage: number | null;
   ratingCount: number;
   /** The reader's own stars on this board, or null. */
@@ -70,6 +80,12 @@ export function shopCardsFromRows(
         name: row.name,
         outline: fields.outline,
         summary,
+        fins: designFinPlacement(fields).marks.map(({ offTail, lateral, leadingOffTail, leadingLateral }) => ({
+          offTail,
+          lateral,
+          leadingOffTail,
+          leadingLateral,
+        })),
         ratingAverage: row.ratingAverage,
         ratingCount: row.ratingCount,
         myStars: row.myStars,
