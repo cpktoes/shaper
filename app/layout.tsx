@@ -14,6 +14,7 @@ import { BlankMakersProvider } from "@/components/blank-makers-provider";
 import { StarredBlanksProvider } from "@/components/starred-blanks-provider";
 import { BrandProvider } from "@/components/brand-provider";
 import { CommunityProvider } from "@/components/community-provider";
+import { DisplayNameDialog } from "@/components/community/display-name-dialog";
 import { AppSettingsProvider } from "@/components/app-settings-provider";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import { resolveUnitsHandoff } from "@/lib/units-server";
@@ -166,6 +167,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                             <Provider>
                               <div className="flex min-h-0 flex-1 flex-col">
                                 <SiteNav />
+                                {/* Every signed-in shaper with no display name is asked for one, once, on whichever
+                                    page they load first (Phase 21, D-36). Beside the nav, never inside a menu. */}
+                                <DisplayNameDialog />
                                 {children}
                               </div>
                             </Provider>

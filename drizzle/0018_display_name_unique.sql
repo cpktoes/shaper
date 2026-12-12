@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "user_preferences_display_name_key_idx" ON "user_preferences" USING btree (lower(regexp_replace(btrim(display_name), '\s+', ' ', 'g'))) WHERE display_name is not null;

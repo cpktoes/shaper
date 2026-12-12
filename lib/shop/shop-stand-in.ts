@@ -87,6 +87,16 @@ export const SHOP_STAND_IN_SIXTY_NAME = "Big Wave Gun for the Biggest Day of the
 /** The stand-in display name of exactly thirty-two characters, the field's longest. */
 export const SHOP_STAND_IN_LONG_DISPLAY_NAME = "Salt Line Surfboards Santa Cruz!";
 
+/**
+ * The community stand-in's no-name state (21-11, D-36): with this cookie set to `"1"` beside a signed-in Shop choice, the
+ * stand-in shaper has no display name until one is saved, so the dialog that asks for one opens. Without it every stand-in
+ * session starts named `COMMUNITY_STAND_IN_DEFAULT_NAME`, so no browser test written before the dialog ever meets it.
+ */
+export const COMMUNITY_STAND_IN_NO_NAME_COOKIE = "shaper-community-stand-in-no-name";
+
+/** The display name every stand-in session starts with, unless the no-name cookie is set (21-11). */
+export const COMMUNITY_STAND_IN_DEFAULT_NAME = "Stand-in Shaper";
+
 /** How many boards the shelf's stand-in holds with no cookie, and with `many`. */
 export const SHOP_STAND_IN_COUNT = 20;
 export const SHOP_STAND_IN_MANY_COUNT = 51;
@@ -204,6 +214,14 @@ const RECIPES: readonly ShopRecipe[] = [
   { preset: "longboard", name: `Noserider 8'8"`, inches: 104, ratingAverage: 4.7, ratingCount: 30 },
   { preset: "longboard", name: "Longboard", ratingAverage: null, ratingCount: 0 },
   { preset: "fish", name: `Twin Fish 5'8"`, inches: 68, ratingAverage: 3.8, ratingCount: 5, broken: true },
+];
+
+/**
+ * The stand-in boards' distinct display names, read from the recipe table above, never typed (21-11, D-38): the names
+ * other shapers already hold, so the stand-in refuses them as taken.
+ */
+export const SHOP_STAND_IN_DISPLAY_NAMES: readonly string[] = [
+  ...new Set(RECIPES.flatMap((recipe) => (recipe.displayName === undefined ? [] : [recipe.displayName]))),
 ];
 
 /** The newest stand-in board's save time; each later recipe is one hour older. */

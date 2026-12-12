@@ -97,9 +97,24 @@ export const SHOP_COPY = {
   settings: {
     group: "COMMUNITY",
     label: "Display name",
-    help: "Shown with your public boards. Leave it empty and no name is shown.",
+    help: "Shown with your public boards.",
     useBrandName: "Use my brand name",
     menuSubtitle: "Units, theme, defaults, fit, name, brand",
+  },
+  /**
+   * The display name every signed-in shaper picks once (21-11, D-36, D-38, D-40; UI-SPEC § K, "Amended 2026-12-12"): the
+   * dialog that asks for it, and the refusals it and App Default Settings share. `signOut` is the founder's ruling of
+   * 2026-12-12: a quiet way out of the dialog for a shaper who signed in by mistake on a shared computer.
+   */
+  displayNameChoice: {
+    dialogTitle: "Pick a display name",
+    dialogLead:
+      "Every shaper in the Community Board Shop has one. It's shown with your public boards, and you can change it any time in App Default Settings.",
+    taken: "That name is taken — pick another.",
+    empty: "Every shaper in the Shop has a display name — this can't be left empty.",
+    reserved: "That name is reserved.",
+    save: "Save",
+    signOut: "Sign out",
   },
   /** A Pro shaper's logo on their public boards' preview, and its switch in App Default Settings (21-10, D-30, D-31). */
   logo: {
