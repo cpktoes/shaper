@@ -131,9 +131,52 @@ its screen-reader label carry the whole name, and the preview shows it. With **O
 star over the number and the count. The pictures: `desktop-D-home-1600-210`, `-250`, `-210-one-star`,
 `phone-D-home-210`, `phone-D-shop-210` and `phone-D-shop-210-two-a-row`.
 
+## Round five: fins on the cards, and rails or a 3D board you can spin in the preview
+The founder (2026-12-11): *"Cards need fins. Preview should show fins on the contour plot. We also need to show rails.
+Or should we show a lightweight (don't want this to be an intensive process) isometric 3D board you can spin?"*
+
+**Every card's board now carries its fins**, on every variant: each fin is FINS' own line from its trailing dot to
+its leading dot (`designFinPlacement`'s marks, signed laterals, mapped into the tile's standing or lying frame), drawn
+at 1.6 dots in ink on the board's fill. A thruster, a quad, a twin, a 2+1 and a single all read at the shelf's size.
+
+**The preview's bottom drawing** already carried the fins in this sketch (its stand-in bottom view draws them); the
+build's own bottom view (`ShopBottomView`, 21-01) draws the contour lines without them, and the ruling is that it
+should: the fins' footprints on the contour drawing, as FINS' tail tile draws them.
+
+**Rails, two ways.** The bar's Preview switch gained three options beside Today and Fitted:
+
+- **Fitted + rails** adds a fourth drawing under the bottom: three cross-sections side by side at one scale, 12" off
+  the tail, the centre and 12" off the nose (`boardSlices` of the board's own surface — deck, rail and bottom, cuts
+  included). Honest but small: four drawings fitted to a 1280×800 window draw at 0.57 of the column, and the
+  sections are the flattest of them.
+- **3D wire** replaces the three drawings with the board's surface as lines — the rings every 1.5" and the long
+  lines every inch of width that the 3D page's own wire view draws (`buildBoardSurface` + `wireLines`, the very
+  builder, with the fins stood on the bottom by `placedFins`) — projected to SVG with a yaw and a pitch, spun by
+  dragging (a finger or a mouse; pitch past level shows the bottom). The deck is a filled polygon between the far
+  face's lines and the near face's, so the board reads solid from above and the fins hang below the rail; from the
+  side the rocker and the fins' rake are plain. No WebGL, no three.js: the drawing is about 6,000 line points in one
+  path, redrawn on each drag frame (the Longboard about twice that). The surface costs 55–180 ms to build in Node
+  (`time-surface.ts`, all twenty boards: `buildBoardSurface` 55–182 ms, `wireLines` 14–42 ms) — once per opened card,
+  in the same background worker the .brd fit uses, is not intensive.
+- **3D + bottom** keeps the bottom contour drawing above the wire. The reason: the bottom's cuts are 1/8"-deep
+  kinks in the rings and cannot be read in a wire at this size (`preview-wire-channel-below-desktop` shows the
+  Channel Bottom Thruster from below: the channels do not show), while the outline, rocker, rails and fins all do.
+
+Only the four boards the preview knows in full (Shortboard 6'0", Fish, Longboard 12'0", Channel Bottom Thruster)
+spin their own surface; every other card spins the Shortboard's stretched to its length and width, the sketch's
+stand-in. The pictures: `desktop-D-home-1600-210-fins`, `desktop-B-home-1600-210-fins`, `phone-D-shop-210-fins`,
+`preview-rails-shortboard-desktop`, `preview-rails-channel-iphone`, `preview-wire-{shortboard,channel}-desktop`,
+`preview-wire-channel-{below,side}-desktop`, `preview-wire-{fish,longboard}-iphone`, `preview-wirebot-channel-desktop`
+and `preview-wirebot-shortboard-iphone`.
+
+**Recommendation.** The wire 3D in place of the top and side views, with the bottom contour drawing (fins on it)
+kept beneath: the shaper gets outline, rocker, rails and fins in one drawing they can turn, the cuts in the one
+drawing that can show them, and the preview fits the screen with two drawings instead of four.
+
 ## What to Look For
 - Which pose reads as a board at a glance in a row of ten — the lying one (A) or the standing one (B, C)?
 - Does a name reading up the card's side (B, C) feel natural, or does a shaper want it horizontal (A)? (B, round three: the founder is liking B.)
+- The preview: four fitted drawings (top, side, bottom, rails), or the 3D wire with the bottom drawing beneath it?
 - B or D: the name up the side on two lines, or across on one line with the stars up the side? 210 or 250 for the standing box? And on the phone's /shop, three a row with the Shortboard no bigger than today, or two a row?
 - C: is the honest scale worth the empty room, or should every board fill its box (B)?
 - The five stars: do they read better than `★ 4.8`? On the phone's /shop, is `★★★★★ 4.8` without the count enough?
