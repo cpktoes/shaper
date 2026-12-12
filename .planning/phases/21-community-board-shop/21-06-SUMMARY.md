@@ -3,7 +3,7 @@ phase: 21-community-board-shop
 plan: 06
 subsystem: legal pages
 tags: [privacy, terms, community-board-shop, copy]
-status: checkpoint
+status: complete
 requires:
   - "21-01 (the Shop exists to be described)"
 provides:
@@ -131,3 +131,8 @@ None. The change is text only: no new endpoint, read path or renderer change. T-
 - FOUND: content/legal/privacy.md, content/legal/terms.md, lib/legal/shop-paragraphs.test.ts, e2e/legal-pages.spec.ts
 - FOUND: pictures/21-06-privacy-your-designs-iphone.png, pictures/21-06-terms-public-private-desktop.png, pictures/21-06-pictures-source.tar.gz
 - FOUND: commits b3014b0e, f6adaca3
+
+## Founder's look: approved 2026-12-12
+
+The pictures above went to the founder with the four other Wave 2 checkpoints. His answer, 2026-12-12, in one message
+with his notes on 21-04 and 21-05: **"Approve the others."** Nothing to change on this plan.
