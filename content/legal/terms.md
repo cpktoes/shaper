@@ -30,9 +30,7 @@ The Service is new and may change, break, lose data or go offline while we impro
 
 **You own them.** You own the board designs you create. By saving them in the Service you give us permission to store, display and process them so the Service can work for you. We won't sell your designs.
 
-**Free accounts: designs are public.** Designs saved on a free account are visible to anyone using the Service, along with your display name. By saving a design on a free account you give other users permission to view it and to make their own copy of it for their own use. You keep ownership; they may not claim your design as their own or sell it as a design. Copies that others have already made stay with them even if you later delete or make private the original.
-
-**Paid accounts: designs are private.** Designs saved on a paid plan are visible only to you unless you choose to share them. If you upgrade, your existing designs become private at that moment; copies others made before then are not affected. If a paid plan ends, your designs become public again, and we'll warn you before that happens.
+**Public and private boards.** Boards saved before the Community Board Shop opened are private unless you make one public, which can't be undone except by deleting it. New boards saved without a paid plan are public: anyone using the Service may view them, rate them and make their own copy, and by saving one you give them permission to. On a paid plan a board is private by default and can be made public or private at any time; if a paid plan ends, your boards stay as they are — the ones you made public stay public and your private ones stay private. Copies that others have already made stay with them even if you later hide, delete or make private the original. We may hide any board from the Shop. Names that can't be shown in the Shop are refused when you save.
 
 **Don't save what you can't share.** If a design belongs to someone else, or you're bound to keep it confidential, don't save it on a free account.
 
