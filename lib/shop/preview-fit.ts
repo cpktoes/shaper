@@ -53,3 +53,13 @@ export function previewWireFit(
   const wireHeight = Number.isFinite(room) && width > 0 ? Math.max(PREVIEW_WIRE_LEAST, room - used) : PREVIEW_WIRE_LEAST;
   return { scale, wireHeight };
 }
+
+/**
+ * A lying drawing's box turned a quarter to stand nose up (sketch 024, round seventeen's computer layout): the picture is
+ * drawn inside `rotate(90)`, which carries a point (x, y) to (-y, x), so the box `x y w h` becomes `-(y + h) x h w`. The
+ * standing drawing is the lying one turned, never drawn twice.
+ */
+export function standingViewBox(viewBox: string): string {
+  const [x, y, w, h] = viewBox.split(" ").map(Number);
+  return [-(y + h), x, h, w].join(" ");
+}

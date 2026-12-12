@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PREVIEW_FIT_FLOOR, PREVIEW_FLAT_SHARE, PREVIEW_WIRE_LEAST, previewFitScale, previewWireFit, type PreviewDrawingShape } from "./preview-fit";
+import { PREVIEW_FIT_FLOOR, PREVIEW_FLAT_SHARE, PREVIEW_WIRE_LEAST, previewFitScale, previewWireFit, standingViewBox, type PreviewDrawingShape } from "./preview-fit";
 
 const height = (shapes: readonly PreviewDrawingShape[], width: number) => shapes.reduce((sum, d) => sum + d.perWidth * width + d.fixed, 0);
 
@@ -56,5 +56,23 @@ describe("previewWireFit — the flat drawings take at most 55% of the room and 
   it("never draws the 3D under 120 dots", () => {
     expect(previewWireFit(100, 760, flat).wireHeight).toBe(PREVIEW_WIRE_LEAST);
     expect(PREVIEW_WIRE_LEAST).toBe(120);
+  });
+});
+
+describe("standingViewBox — a lying drawing turned a quarter to stand nose up", () => {
+  it("swaps the box's sides and carries its corners as rotate(90) carries a point", () => {
+    expect(standingViewBox("0 10 1000 120")).toBe("-130 0 120 1000");
+    const [sx, sy, sw, sh] = standingViewBox("-20 -60 900 80").split(" ").map(Number);
+    for (const [x, y] of [
+      [-20, -60],
+      [880, -60],
+      [-20, 20],
+      [880, 20],
+    ]) {
+      expect(-y).toBeGreaterThanOrEqual(sx);
+      expect(-y).toBeLessThanOrEqual(sx + sw);
+      expect(x).toBeGreaterThanOrEqual(sy);
+      expect(x).toBeLessThanOrEqual(sy + sh);
+    }
   });
 });

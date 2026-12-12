@@ -6,8 +6,9 @@ import { openShopCard, quietShopPage, shopCards, shopStandIn } from "./helpers/s
 /**
  * The Community Board Shop's preview (Phase 21, 21-01; sketch 024, round sixteen): the header's words, the drawn stars, the
  * one sentence and the three drawings in order once the full board lands — the 3D the shaper spins, the bottom with the fins'
- * footprints and the rocker with no fins — fitted to the screen; the failed load, and Sign in to rate. Every board is the
- * dev-only Shop stand-in's.
+ * footprints and the rocker with no fins — stacked and lying on a phone, and on a computer one row with the 3D in a faint
+ * window on the left and the two standing nose up on the right (round eighteen), fitted to the screen; the failed load, and
+ * Sign in to rate. Every board is the dev-only Shop stand-in's.
  */
 
 const SHORTBOARD = `Shortboard 6'0"`;
@@ -27,7 +28,14 @@ test.describe("the Community Board Shop's preview", () => {
       await expect(shopCards(page)).toHaveCount(20, { timeout: 30_000 });
       const preview = await openShopCard(page, name);
       await expect(preview.locator("[data-shop-preview-name]")).toHaveText(name);
-      await expect(preview.locator("[data-shop-preview-dims]")).not.toBeEmpty();
+      // The order form's seven dimensions, each caption over its value with its own unit (round nineteen): one row on a
+      // computer, two on an iPhone.
+      const dims = preview.locator("[data-shop-preview-dim]");
+      await expect(dims).toHaveCount(7);
+      await expect(dims.first()).toContainText(/Length/i);
+      await expect(dims.last()).toContainText(/ L$/);
+      const dimRows = new Set((await dims.evaluateAll((cells) => cells.map((c) => Math.round(c.getBoundingClientRect().top)))));
+      expect(dimRows.size).toBe(testInfo.project.name === "desktop" ? 1 : 2);
       await expect(preview).toContainText(SHOP_COPY.preview.sentence);
 
       // Rate This Board stands over the stars; the stars are drawn but not pressable yet; a signed-out reader is offered
@@ -46,15 +54,33 @@ test.describe("the Community Board Shop's preview", () => {
       await expect(wire.locator("[data-shop-wire-outline]")).toHaveAttribute("d", /\S/, { timeout: 30_000 });
       const captions = await preview.locator("[data-shop-caption]").allTextContents();
       expect(captions).toEqual([SHOP_COPY.preview.wire, SHOP_COPY.preview.bottom("All flat"), SHOP_COPY.preview.rocker]);
-      const tops: number[] = [];
+      const boxes = [];
       for (const which of ["wire", "bottom", "rocker"]) {
         const drawing = preview.locator(`[data-shop-drawing="${which}"]`);
         await expect(drawing.locator("path").first()).toHaveAttribute("d", /\S/);
-        const box = await drawing.boundingBox();
-        expect(box?.height ?? 0).toBeGreaterThan(20);
-        tops.push(box?.y ?? 0);
+        const box = (await drawing.boundingBox())!;
+        expect(box.height).toBeGreaterThan(20);
+        boxes.push(box);
       }
-      expect(tops).toEqual([...tops].sort((a, b) => a - b));
+      const [wireBox, bottomBox, rockerBox] = boxes;
+      if (testInfo.project.name === "desktop") {
+        // A computer: one row — the 3D's window on the left, then the bottom and the rocker standing nose up at one height.
+        expect(wireBox.x + wireBox.width).toBeLessThan(bottomBox.x);
+        expect(bottomBox.x + bottomBox.width).toBeLessThan(rockerBox.x);
+        for (const standing of [bottomBox, rockerBox]) expect(standing.height).toBeGreaterThan(2 * standing.width);
+        expect(Math.abs(bottomBox.height - rockerBox.height)).toBeLessThanOrEqual(1);
+        await expect(preview.locator('[data-shop-drawing="bottom"] > g[transform="rotate(90)"]')).toHaveCount(1);
+        await expect(preview.locator('[data-shop-drawing="rocker"] > g[transform="rotate(90)"]')).toHaveCount(1);
+        const window = preview.locator('[data-shop-drawing-box="wire"]');
+        expect(await window.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("1px");
+        expect(await window.evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe("10px");
+      } else {
+        // A phone: stacked and lying, the 3D first.
+        expect(wireBox.y).toBeLessThan(bottomBox.y);
+        expect(bottomBox.y).toBeLessThan(rockerBox.y);
+        for (const lying of [bottomBox, rockerBox]) expect(lying.width).toBeGreaterThan(lying.height);
+        await expect(preview.locator('[data-shop-drawing] > g[transform="rotate(90)"]')).toHaveCount(0);
+      }
       // The fins stand on the 3D and on the bottom; the rocker has none (the founder, round sixteen).
       expect(await wire.locator("[data-shop-wire-fins] path").count()).toBeGreaterThan(0);
       expect(await preview.locator("[data-bottom-fins] line").count()).toBeGreaterThan(0);

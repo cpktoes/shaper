@@ -7,8 +7,10 @@ import { SignInDialog } from "@/components/auth/sign-in-dialog";
 import { FULL_SCREEN_CLASS, LARGE_DIALOG_CLASS } from "@/components/rocker/blank-picker-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { useBelowShellWidth } from "@/components/design/use-viewer-media";
+import { dimensionsRow } from "@/components/print-sheets/order-form-words";
 import { useUnits } from "@/components/units-provider";
-import { formatSummaryLine } from "@/lib/geometry/summary-line";
+import { buildOutline } from "@/lib/geometry/outline";
 import type { DesignSnapshotFields } from "@/lib/models/design-snapshot";
 import type { ShopCard, ShopViewer } from "@/lib/shop/shop-board";
 import { PREVIEW_WIRE_LEAST, previewFitScale, previewWireFit } from "@/lib/shop/preview-fit";
@@ -23,6 +25,9 @@ const BOTTOM_WORD = SHOP_COPY.preview.bottom("").split(" · ")[0];
 
 /** A few dots held back from the fit, so the drawings' rounding never tips the body into a scroll. */
 const FIT_SLACK = 4;
+
+/** The least height of the computer's row of drawings, in dots: below it the body scrolls (a phone held sideways). */
+const ROW_LEAST = 160;
 
 /** The board a copy is opened from, and the design it opens with. */
 export interface ShopCopyRequest {
@@ -103,13 +108,29 @@ function PreviewBody({ card, viewer, onOpenCopy }: { card: ShopCard; viewer: Sho
   const wire = useShopWireModel(full.status === "ready" ? full.request.fields : null);
   const showWire = !failed && wire.status !== "failed";
 
-  // The fit (sketch 024, rounds two, nine and sixteen): under the rating band, the sentence and the captions, the bottom and
-  // the rocker share one scale for at most 55% of the room the screen leaves, never under 35% of the column, and the 3D
-  // takes the rest — so the preview fits without scrolling. A phone held sideways, or an iPhone with Safari's bar by a few
-  // dots, may still scroll, which the short-screen rule already allows.
+  // The fit (sketch 024, rounds two, nine, sixteen and eighteen).
+  // - Below 820 dots (the stack): under the rating band, the sentence and the captions, the bottom and the rocker lie along
+  //   the column at one scale in at most 55% of the room the screen leaves, never under 35% of the column, and the 3D takes
+  //   the rest — so the preview fits without scrolling.
+  // - At 820 and up (a computer's row, by width alone like every layout): the 3D in its window on the left, the bottom and
+  //   the rocker standing nose up on the right at the row's full height — the room under the band, the sentence and the
+  //   caption line — and the window takes every dot of width they leave.
+  // A phone held sideways, or an iPhone with Safari's bar by a few dots, may still scroll, which the short-screen rule allows.
+  const row = !useBelowShellWidth();
+  const dims = useMemo(
+    () =>
+      dimensionsRow({
+        outline: card.outline,
+        outlineGeometry: buildOutline(card.outline),
+        thickness: card.summary.centerThickness,
+        volume: card.summary.volumeLitres,
+        system,
+      }),
+    [card.outline, card.summary, system],
+  );
   const bodyRef = useRef<HTMLDivElement>(null);
   const columnRef = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState({ width: 0, scale: 1, wireHeight: PREVIEW_WIRE_LEAST });
+  const [fit, setFit] = useState({ width: 0, scale: 1, wireHeight: PREVIEW_WIRE_LEAST, rowHeight: 0, windowFrame: 0 });
   const shapes = useMemo(() => shopDrawingShapes(card.summary, facts), [card.summary, facts]);
   useLayoutEffect(() => {
     const body = bodyRef.current;
@@ -118,6 +139,23 @@ function PreviewBody({ card, viewer, onOpenCopy }: { card: ShopCard; viewer: Sho
     const measure = () => {
       const style = getComputedStyle(body);
       const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      const drawings = column.querySelector<HTMLElement>("[data-shop-drawings]");
+      if (row) {
+        // Everything above the row (the band, the sentence and their gaps) and one caption line come off the body's height.
+        const above = drawings ? drawings.getBoundingClientRect().top - column.getBoundingClientRect().top : 0;
+        const caption = column.querySelector<HTMLElement>("[data-shop-drawing-box] > [data-shop-caption]");
+        const captionLine = caption ? caption.getBoundingClientRect().height + parseFloat(getComputedStyle(caption).marginBottom) : 0;
+        const rowHeight = Math.max(ROW_LEAST, body.clientHeight - padding - above - captionLine - FIT_SLACK);
+        const windowBox = column.querySelector<HTMLElement>('[data-shop-drawing-box="wire"]');
+        const ws = windowBox ? getComputedStyle(windowBox) : null;
+        const windowFrame = ws
+          ? parseFloat(ws.paddingTop) + parseFloat(ws.paddingBottom) + parseFloat(ws.borderTopWidth) + parseFloat(ws.borderBottomWidth)
+          : 0;
+        setFit((prev) =>
+          Math.abs(prev.rowHeight - rowHeight) < 0.5 && Math.abs(prev.windowFrame - windowFrame) < 0.5 ? prev : { ...prev, rowHeight, windowFrame },
+        );
+        return;
+      }
       let drawn = 0;
       for (const drawing of column.querySelectorAll("[data-shop-drawing]")) drawn += drawing.getBoundingClientRect().height;
       // Everything in the column but the drawings: the rating band, the sentence, the captions and the gaps.
@@ -128,7 +166,7 @@ function PreviewBody({ card, viewer, onOpenCopy }: { card: ShopCard; viewer: Sho
       setFit((prev) =>
         Math.abs(prev.scale - next.scale) < 0.002 && Math.abs(prev.width - width) < 0.5 && Math.abs(prev.wireHeight - next.wireHeight) < 0.5
           ? prev
-          : { width, ...next },
+          : { ...prev, width, ...next },
       );
     };
     measure();
@@ -136,8 +174,10 @@ function PreviewBody({ card, viewer, onOpenCopy }: { card: ShopCard; viewer: Sho
     observer.observe(body);
     observer.observe(column);
     return () => observer.disconnect();
-  }, [shapes, showWire]);
-  const fitWidth = fit.scale < 1 && fit.width > 0 ? fit.width * fit.scale : null;
+  }, [shapes, showWire, row]);
+  const fitWidth = !row && fit.scale < 1 && fit.width > 0 ? fit.width * fit.scale : null;
+  const standingHeight = row && fit.rowHeight > 0 ? fit.rowHeight : null;
+  const wireHeight = row ? Math.max(0, fit.rowHeight - fit.windowFrame) : fit.wireHeight;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -159,44 +199,59 @@ function PreviewBody({ card, viewer, onOpenCopy }: { card: ShopCard; viewer: Sho
             {SHOP_COPY.preview.startedFrom(card.startedFromName)}
           </p>
         )}
-        <DialogDescription data-shop-preview-dims className="text-xs text-surf-ink-muted">
-          {formatSummaryLine(card.summary, system)}
+        {/* The order form's own seven dimensions, each caption over its value with its own unit (the founder, sketch 024
+            round nineteen): one row on a computer, wrapping to two on a phone. */}
+        <DialogDescription
+          data-shop-preview-dims
+          render={<div />}
+          className="mt-1.5 flex flex-wrap gap-x-[18px] gap-y-1 text-surf-ink max-shell:gap-x-3.5"
+        >
+          {dims.map((cell) => (
+            <span key={cell.label} data-shop-preview-dim className="flex flex-col">
+              <span className="text-[9px] leading-[1.3] font-bold tracking-architectural text-surf-ink-muted uppercase">{cell.label}</span>
+              <span className="text-[13px] leading-[1.3] font-semibold text-surf-ink tabular-nums">{cell.value}</span>
+            </span>
+          ))}
         </DialogDescription>
       </div>
 
       <div ref={bodyRef} className={cn("min-h-0 flex-1 overflow-y-auto", BAND_PAD)} data-shop-preview-body>
         <div
           ref={columnRef}
-          data-shop-preview-fit={fit.scale}
-          className="mx-auto flex w-full max-w-[760px] flex-col gap-2 [@media(max-height:500px)]:max-w-[560px]"
+          data-shop-preview-fit={row ? "row" : fit.scale}
+          className="mx-auto flex w-full max-w-[760px] flex-col gap-2 shell:max-w-none max-shell:[@media(max-height:500px)]:max-w-[560px]"
         >
           <RatingRow card={card} viewer={viewer} onSignIn={() => setSignInOpen(true)} />
           <p className="text-xs leading-[1.4] text-surf-ink-muted">{SHOP_COPY.preview.sentence}</p>
-          {/* The 3D, then the bottom and the rocker under it: their boxes stand at their own shapes while the board is on
-              its way, and collapse if it cannot be loaded. */}
-          {showWire && (
-            <div>
-              <div data-shop-caption="wire" className={cn(CAPTION_CLASS, "mb-1")}>
-                {SHOP_COPY.preview.wire}
-              </div>
-              <ShopWireView model={wire.status === "ready" ? wire.model : null} height={fit.wireHeight} />
-            </div>
-          )}
+          {/* The 3D, then the bottom, then the rocker: stacked and lying below 820 dots; on a computer one row, the 3D in its
+              faint window on the left and the two standing on the right (the founder, sketch 024 round eighteen). Their boxes
+              stand at their own shapes while the board is on its way, and collapse if it cannot be loaded. */}
           {!failed && (
-            <>
-              <div>
-                <div data-shop-caption="bottom" className={cn(CAPTION_CLASS, "mb-1")}>
+            <div data-shop-drawings className="flex flex-col gap-2 shell:flex-row shell:items-start shell:gap-6">
+              {showWire && (
+                <div
+                  data-shop-drawing-box="wire"
+                  className="shell:min-w-0 shell:flex-1 shell:self-stretch shell:rounded-[10px] shell:border shell:border-surf-line-faint shell:px-2.5 shell:pt-2 shell:pb-1.5"
+                >
+                  <div data-shop-caption="wire" className={cn(CAPTION_CLASS, "mb-1")}>
+                    {SHOP_COPY.preview.wire}
+                  </div>
+                  <ShopWireView model={wire.status === "ready" ? wire.model : null} height={wireHeight} />
+                </div>
+              )}
+              <div data-shop-drawing-box="bottom" className="shell:flex-none shell:text-center">
+                <div data-shop-caption="bottom" className={cn(CAPTION_CLASS, "mb-1 shell:whitespace-nowrap")}>
                   {facts ? SHOP_COPY.preview.bottom(shopBottomLine(facts)) : BOTTOM_WORD}
                 </div>
-                <ShopBottomView summary={card.summary} facts={facts} fitWidth={fitWidth} />
+                <ShopBottomView summary={card.summary} facts={facts} fitWidth={fitWidth} standingHeight={standingHeight} />
               </div>
-              <div>
-                <div data-shop-caption="rocker" className={cn(CAPTION_CLASS, "mb-1")}>
+              <div data-shop-drawing-box="rocker" className="shell:flex-none shell:text-center">
+                <div data-shop-caption="rocker" className={cn(CAPTION_CLASS, "mb-1 shell:whitespace-nowrap")}>
                   {SHOP_COPY.preview.rocker}
                 </div>
-                <ShopRockerView summary={card.summary} facts={facts} fitWidth={fitWidth} />
+                <ShopRockerView summary={card.summary} facts={facts} fitWidth={fitWidth} standingHeight={standingHeight} />
               </div>
-            </>
+            </div>
           )}
         </div>
       </div>
