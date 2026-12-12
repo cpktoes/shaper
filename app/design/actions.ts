@@ -378,7 +378,7 @@ export async function deleteModel(modelId: string): Promise<void> {
 
   const deleted = await db.delete(models)
     .where(and(eq(models.id, modelId), eq(models.clerkUserId, userId), sql`${models.locked} is not true`))
-    .returning({ id: models.id });
+    .returning({ id: models.id, isPublic: models.isPublic });
   if (deleted.length === 0) {
     const [current] = await db.select({ locked: models.locked })
       .from(models)
@@ -386,6 +386,8 @@ export async function deleteModel(modelId: string): Promise<void> {
     if (current?.locked === true) throw new Error("Unlock this board before deleting it.");
   }
   revalidatePath("/");
+  // A public board that is gone leaves the Shop too (review IN-05), as every other visibility-changing action says so.
+  if (deleted.some((row) => row.isPublic)) revalidatePath("/shop");
 }
 
 /** What `setModelLocked` answers: whether the lock was stored. */
