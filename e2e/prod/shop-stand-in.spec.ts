@@ -22,8 +22,9 @@ import { openAppSettings } from "../helpers/settings";
  * real server files) beside the pure table in `lib/shop/shop-stand-in.test.ts`, and the literal form is pinned by
  * `lib/shop/shop-stand-in.test.ts`'s boundary tests. This file does not claim it.
  *
- * The real read runs against the development branch the machine's own environment points at: it holds few or no public
- * boards, so every case below is written to hold whether the Shop is empty or not.
+ * The real read runs against the development branch the machine's own environment points at, which can hold any number
+ * of public boards (a "Reset from parent" copies production's across), so every case below is written to hold whether the
+ * Shop is empty, fits one page or fills several.
  */
 
 async function dismissPhoneBanners(page: Page) {
@@ -99,6 +100,15 @@ test.describe("the Shop's stand-in (production build)", () => {
 
     await page.goto("/shop?page=999");
     await expect(page.locator("[data-shop-page]")).toBeAttached({ timeout: 60_000 });
-    await expect(page).toHaveURL(/\/shop(\?page=1)?$/);
+    // The clamp, not a page number: however many public boards the development branch holds, the address lands on the
+    // LAST page — the figure the pager itself prints ("Page 2 of 2"), or page 1 when the Shop fits one page and draws no
+    // pager (the read failing would leave 999 in the address and fail this on purpose).
+    await expect(page.locator("[data-shop-error]")).toHaveCount(0);
+    await expect(page).toHaveURL(/\/shop(\?page=\d+)?$/);
+    const pager = page.locator("[data-shop-page-of]");
+    const lastPage = (await pager.count()) > 0 ? Number(/of (\d+)/.exec((await pager.textContent()) ?? "")?.[1]) : 1;
+    const landed = Number(new URL(page.url()).searchParams.get("page") ?? "1");
+    expect(landed).toBe(lastPage);
+    expect(landed).toBeLessThan(999);
   });
 });
