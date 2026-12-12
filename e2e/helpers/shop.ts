@@ -57,13 +57,23 @@ export function shopCard(page: Page, name: string): Locator {
   return page.locator(`[data-shop-card][title="${name.replace(/"/g, '\\"')}"]`);
 }
 
-/** Presses a board's card and returns the preview it opens. */
+/**
+ * Presses a board's card and returns the preview it opens. The card arrives as server-rendered HTML a moment before React
+ * owns it, and a press in that gap opens nothing — so the press waits until React owns the card (a `__reactFiber` key, the
+ * way `openSettingsMenu` waits) and is tried again until the preview shows, never tapping an open preview shut.
+ */
 export async function openShopCard(page: Page, name: string): Promise<Locator> {
   const card = shopCard(page, name);
-  await card.scrollIntoViewIfNeeded();
-  await card.click();
   const preview = page.locator("[data-shop-preview]");
-  await preview.waitFor({ state: "visible" });
+  await card.scrollIntoViewIfNeeded();
+  await expect(async () => {
+    if (await preview.isVisible()) return;
+    await card.evaluate((el) => {
+      if (!Object.keys(el).some((key) => key.startsWith("__reactFiber"))) throw new Error("the card is not hydrated yet");
+    });
+    await card.click({ timeout: 5_000 });
+    await expect(preview).toBeVisible({ timeout: 5_000 });
+  }).toPass({ timeout: 45_000 });
   return preview;
 }
 
