@@ -388,44 +388,23 @@ describe("the Shop's source contract (Phase 21, 21-08)", () => {
     expect(body).not.toMatch(/Promise\.all/);
   });
 
-  it("10. no package is added or removed: both dependency maps equal origin/main's of 2026-12-12", () => {
+  it("10. the Shop added no new package: every dependency name is one the phase started with (versions are free to move)", () => {
+    // The phase's promise (D-22 and the plan's own list): no new package name. Which version of a package is installed is
+    // nobody's business here — an unrelated bump must never fail this — so only NAMES are held, and only additions fail.
+    // The names are those of package.json at the phase's base (4c240cce). A new package added later for its own reason is
+    // a decision somebody makes: add its name here beside the reason.
+    const BASE_DEPENDENCIES = [
+      "@base-ui/react", "@clerk/nextjs", "@neondatabase/serverless", "@vercel/analytics", "class-variance-authority", "clsx",
+      "drizzle-orm", "jspdf", "lucide-react", "next", "react", "react-dom", "react-markdown", "remark-gfm", "shadcn",
+      "tailwind-merge", "three", "tw-animate-css", "zod",
+    ];
+    const BASE_DEV_DEPENDENCIES = [
+      "@playwright/test", "@tailwindcss/postcss", "@types/node", "@types/react", "@types/react-dom", "@types/three", "drizzle-kit",
+      "eslint", "eslint-config-next", "tailwindcss", "tsx", "typescript", "vitest",
+    ];
     const pkg = JSON.parse(read("package.json")) as { dependencies: Record<string, string>; devDependencies: Record<string, string> };
-    const listOf = (map: Record<string, string>) => Object.entries(map).map(([name, range]) => `${name}@${range}`).sort();
-    expect(listOf(pkg.dependencies)).toEqual([
-      "@base-ui/react@^1.7.0",
-      "@clerk/nextjs@^7.8.2",
-      "@neondatabase/serverless@^1.1.0",
-      "@vercel/analytics@2.0.1",
-      "class-variance-authority@^0.7.1",
-      "clsx@^2.1.1",
-      "drizzle-orm@^0.45.2",
-      "jspdf@^4.2.1",
-      "lucide-react@^1.32.0",
-      "next@16.3.6",
-      "react-dom@19.2.8",
-      "react-markdown@10.1.0",
-      "react@19.2.8",
-      "remark-gfm@4.0.1",
-      "shadcn@^4.18.0",
-      "tailwind-merge@^3.6.0",
-      "three@0.186.1",
-      "tw-animate-css@^1.4.0",
-      "zod@^4.4.3",
-    ]);
-    expect(listOf(pkg.devDependencies)).toEqual([
-      "@playwright/test@^1.63.0",
-      "@tailwindcss/postcss@^4",
-      "@types/node@^20",
-      "@types/react-dom@^19",
-      "@types/react@^19",
-      "@types/three@0.186.0",
-      "drizzle-kit@^0.31.10",
-      "eslint-config-next@16.3.6",
-      "eslint@^9",
-      "tailwindcss@^4",
-      "tsx@^4.23.12",
-      "typescript@^5",
-      "vitest@^4.1.11",
-    ]);
+    const added = (map: Record<string, string>, known: string[]) => Object.keys(map).filter((name) => !known.includes(name));
+    expect(added(pkg.dependencies, BASE_DEPENDENCIES), "a new runtime package: name it in this list with its reason").toEqual([]);
+    expect(added(pkg.devDependencies, BASE_DEV_DEPENDENCIES), "a new dev package: name it in this list with its reason").toEqual([]);
   });
 });
