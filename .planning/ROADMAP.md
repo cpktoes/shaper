@@ -270,9 +270,9 @@ Cross-cutting constraints: every file is the surface's own millimetres (D-17, Ru
 ### Phase 21: Community Board Shop
 
 **Goal:** Free shapers' boards are public, any public board can be rated 1–5 stars, the top 20 show as small cards under Start a Board on the home page, and a View all page (with Back) lists the top 50 at a time with a page turner, up to 10 small cards a row each showing the board's name, Length, Width, Volume and stars; a premium shaper's boards are private by default and can be made public. The founder's words of 2026-12-09; the earlier to-do `2026-11-15-community-board-rack.md` folds in.
-**Requirements**: R1–R8 (`21-SPEC.md`, the founder's words of 2026-12-09 and 2026-12-10, locked at planning 2026-12-11; decisions D-01–D-35 in `21-CONTEXT.md` (D-30–D-35 added 2026-12-11 during execution: a Pro shaper's logo on the preview, with a switch); the approved `21-UI-SPEC.md`)
+**Requirements**: R1–R8 (`21-SPEC.md`, the founder's words of 2026-12-09 and 2026-12-10, locked at planning 2026-12-11; decisions D-01–D-40 in `21-CONTEXT.md` (D-30–D-35 added 2026-12-11 during execution: a Pro shaper's logo on the preview, with a switch; D-36–D-40 added 2026-12-12: every signed-in shaper picks a unique display name once, "Shaper Assistant" reserved); the approved `21-UI-SPEC.md`)
 **Depends on:** Phase 20 (the premium mark decides private-by-default)
-**Plans:** 2/10 plans executed in 5 waves (21-10 added 2026-12-11 during execution, planned on Opus, D-30–D-35) (planned 2026-12-11 on Fable; research 21-RESEARCH.md, pattern map 21-PATTERNS.md, rulings D-24–D-29; the checker passed with two accepted size warnings on 21-01 and 21-04 — the executor commits per task)
+**Plans:** 2/11 plans executed in 5 waves (21-10 added 2026-12-11 during execution, planned on Opus, D-30–D-35; 21-11 added 2026-12-12 during execution, planned on Opus, D-36–D-40) (planned 2026-12-11 on Fable; research 21-RESEARCH.md, pattern map 21-PATTERNS.md, rulings D-24–D-29; the checker passed with two accepted size warnings on 21-01 and 21-04 — the executor commits per task)
 
 Plans:
 
@@ -286,6 +286,7 @@ Plans:
 - [ ] 21-08-PLAN.md
 - [ ] 21-09-PLAN.md
 - [ ] 21-10-PLAN.md
+- [ ] 21-11-PLAN.md
 
 **Wave 1**
 
@@ -307,6 +308,7 @@ Plans:
 **Wave 4** *(blocked on Wave 3)*
 
 - [ ] **21-08:** The proofs that hold the Shop to its rules — the stand-in dead in a production build, `/shop` open to everyone and off the eight-screen row, no Shop component doing its own maths or units, the word list and the founder's claim never in the browser, the public reads' owners pinned, the ownership walk covering the new action
+- [ ] **21-11:** Every signed-in shaper picks a display name once, in a box that can't be closed until a name is saved (a Pro's brand name ready in it); names are unique across accounts (migration 0018, an index alone), never empty, and "Shaper Assistant" is kept for shaperassistant.com accounts; the founder's look at the checkpoint (D-36, D-38–D-40, the founder 2026-12-12: "Let's not allow anonymous actually.")
 
 **Wave 5** *(blocked on Wave 4)*
 
