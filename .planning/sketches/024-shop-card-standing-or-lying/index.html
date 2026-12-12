@@ -242,7 +242,7 @@ h2 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 700; text-transf
   <span class="grp"><span>Phone /shop</span><button data-pg="3">Three a row</button><button data-pg="2" class="on">Two a row</button></span>
   <span class="grp"><span>Litres</span><button data-lt="own">Own line</button><button data-lt="dims" class="on">On the dims line</button></span>
   <span class="grp"><span>Rate</span><button data-rt="plain">As built</button><button data-rt="warning">Warning call</button><button data-rt="yellow" class="on">Yellow button</button></span>
-  <span class="grp"><span>Preview</span><button data-pv="today">Today</button><button data-pv="fitted">Fitted</button><button data-pv="rails">Fitted + rails</button><button data-pv="wire">3D wire</button><button data-pv="wirebot" class="on">3D + bottom</button></span>
+  <span class="grp"><span>Preview</span><button data-pv="today">Today</button><button data-pv="fitted">Fitted</button><button data-pv="rails">Fitted + rails</button><button data-pv="wire">3D wire</button><button data-pv="wirebot" class="on">★ 3D + bottom</button></span>
   <span class="grp"><span>Page</span><button data-p="home" class="on">Home shelf</button><button data-p="shop">/shop</button></span>
   <span class="grp"><span>Stars</span><button data-s="five" class="on">Five</button><button data-s="one">One</button></span>
   <span class="grp"><span>Theme</span><button data-t="daylight" class="on">Daylight</button><button data-t="chalk">Chalk</button><button data-t="slate">Slate</button><button data-t="phosphor">Phosphor</button></span>
@@ -465,7 +465,7 @@ function renderPreview() {
   const b = DATA[state.open]; const full = PREVIEW[b.name];
   const mode = state.preview;
   scrim.classList.add("open"); dlg.classList.toggle("fitted", mode !== "today"); const wire = mode === "wire" || mode === "wirebot"; dlg.classList.toggle("wire", wire); dlg.classList.toggle("today", mode === "today"); dlg.classList.toggle("rateWarn", state.rate === "warning"); dlg.classList.toggle("rateYellow", state.rate === "yellow");
-  document.getElementById("pvSideCap").textContent = mode === "today" ? "Side view · 2× height" : "Rocker · 2× height · fins";
+  document.getElementById("pvSideCap").textContent = mode === "today" ? "Side view · 2× height" : "Rocker · 2× height";
   for (const [id, on] of [["pvTopBox", !wire], ["pvSideBox", !wire || mode === "wirebot"], ["pvBotBox", !wire || mode === "wirebot"], ["pvRailsBox", mode === "rails"], ["pvWireBox", wire]])
     document.getElementById(id).style.display = on ? "" : "none";
   document.getElementById("pvRailsCap").textContent = state.units === "metric" ? "Rails · 30 cm off the tail · centre · 30 cm off the nose" : "Rails · 12\" off the tail · centre · 12\" off the nose";
@@ -476,7 +476,7 @@ function renderPreview() {
   document.getElementById("pvRating").innerHTML = starsHtml(b.ratingAverage, b.ratingCount);
   document.querySelectorAll("#pvBand .bigstars span").forEach((el, i) => { const on = i < (state.myRating || 0); el.textContent = state.rate === "yellow" ? "★" : (on ? "★" : "☆"); el.classList.toggle("filled", on); });
   document.getElementById("pvBotCap").textContent = "Bottom · " + (b.name === "Channel Bottom Thruster" ? "2 cuts · 6 channels" : "All flat");
-  const top = lyingSvg(b, true, false), side = sideSvg(b, mode !== "today"), bot = lyingSvg(b, true, true);
+  const top = lyingSvg(b, true, false), side = sideSvg(b, false /* round sixteen: no fins on the rocker */), bot = lyingSvg(b, true, true);
   const draws = [["pvTop", top], ["pvSide", side], ["pvBot", bot]];
   if (mode === "rails") draws.push(["pvRails", railsSvg(b)]);
   if (wire) { wireLoad(b); const inner = wireInner(); draws.push(["pvWire", { viewBox: wireState.viewBox, inner }]); }

@@ -2,7 +2,7 @@
 sketch: 024
 name: shop-card-standing-or-lying
 question: "How should a Community Board Shop card carry its board and its four lines — lying in a card a little bigger (A), standing nose up with the name running up the card's side (B), or standing at one true scale on one floor like the Board Rack (C) — and should a rating read as five filled stars?"
-winner: "F — the Start a Board card's stack without its inner inset line, the board standing at 250 with its fins, name · dims · litres · five stars beneath; two a row on the phone's /shop; the preview with the rocker (fins in profile) under the bottom drawing and Rate This Board as a pill button in the accent, the Open as a Copy button's colour, on every theme, solid white stars with a black edge that turn black when pressed, a soft green instead of white on Phosphor"
+winner: "F — the Start a Board card's stack without its inner inset line, the board standing at 250 with its fins, name · dims · litres · five stars beneath; two a row on the phone's /shop; the preview as the spinnable 3D wire over the bottom drawing (with the fins) and the rocker (no fins) and Rate This Board as a pill button in the accent, the Open as a Copy button's colour, on every theme, solid white stars with a black edge that turn black when pressed, a soft green instead of white on Phosphor"
 builds_on: 21-01
 tags: [shop, card, shelf, preview, dialog, fit, phone, stars, rack, themes, units]
 ---
@@ -289,6 +289,14 @@ mint (`#c8ffc8`), still with the black edge; the pressed stars stay black and ev
 Daylight picture proves it). The next step greener, if it still reads white on his screen, is `#b0ffb0`. The pictures:
 `preview-r15-rate-phosphor-desktop` (4 pressed), `-none-desktop` (none), `preview-r15-rate-phosphor-iphone` (5) and
 `preview-r15-rate-daylight-desktop`.
+
+## Round sixteen: decided — 3D with the bottom and the rocker, no fins on the rocker
+The founder (2026-12-11): *"I like it. 3D with bottom and rocker (no fins on rocker) and we're good."* The preview is
+the spinnable 3D wire (round five's recommendation, now ruled in), the bottom drawing with the fins' footprints beneath
+it, and the rocker profile at 2× height beneath that, with no fins on it. The sketch's rocker lost its fins and the
+caption reads `Rocker · 2× height`; the **3D + bottom + rocker** preview is starred on the bar. The pictures:
+`preview-r16-final-shortboard-desktop` and `preview-r16-final-channel-iphone`. The sketch is closed; every ruling
+went to plan 21-01's executor for the build.
 
 ## What to Look For
 - Which pose reads as a board at a glance in a row of ten — the lying one (A) or the standing one (B, C)?
