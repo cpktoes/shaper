@@ -202,6 +202,20 @@ again (`★★★★★ 5.0 (1,234)`). Three of the twenty names end in an ellip
 `Channel Bottom T…`, `Big Wave Gun for t…`); at two a row on the phone, two. The pictures: `desktop-E-home-1600-250`,
 `-metric-slate`, `desktop-E-shop-1280-250`, `phone-E-home-250` and `phone-E-shop-250-two-a-row`.
 
+## Round eight: F, the Start a Board card's own stack without its inner inset line
+The founder (2026-12-11): *"The cards should look more like the start a board cards, but without the extra inset
+line. The board should sit in a panel with just a thin border around it and the text frame below it."* The live
+preset card, measured on www.shaperassistant.com: a sand frame (`--surf-canvas`, 12-dot padding, 14-dot corners)
+holding a white window with a 1-dot `--surf-line` border and 10-dot corners, and inside that a second white well with
+a 1-dot `--surf-line-faint` border — the inset line he means — with the board in it, and the name, dims line,
+descriptor and START SHAPING on the sand beneath. **F** is that stack with the well left out: the sand frame (8-dot
+padding, so the card stays 142 wide and the dimension line fits; 14-dot corners), one white panel with a thin
+`--surf-line` border and 10-dot corners round the standing board at 250, and the name, length by width with the
+litres, and the five stars on the sand beneath. The card is 325 tall. In Slate the panel is the page's own dark and
+the line is the theme's `--surf-line`, as the preset card's window is. The sketch's default; the pictures:
+`desktop-F-home-1600-250`, `-metric-slate`, `desktop-F-shop-1280-250`, `phone-F-home-250` and
+`phone-F-shop-250-two-a-row`.
+
 ## What to Look For
 - Which pose reads as a board at a glance in a row of ten — the lying one (A) or the standing one (B, C)?
 - Does a name reading up the card's side (B, C) feel natural, or does a shaper want it horizontal (A)? (B, round three: the founder is liking B.)
