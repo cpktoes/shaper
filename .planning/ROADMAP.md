@@ -272,13 +272,24 @@ Cross-cutting constraints: every file is the surface's own millimetres (D-17, Ru
 **Goal:** Free shapers' boards are public, any public board can be rated 1–5 stars, the top 20 show as small cards under Start a Board on the home page, and a View all page (with Back) lists the top 50 at a time with a page turner, up to 10 small cards a row each showing the board's name, Length, Width, Volume and stars; a premium shaper's boards are private by default and can be made public. The founder's words of 2026-12-09; the earlier to-do `2026-11-15-community-board-rack.md` folds in.
 **Requirements**: R1–R8 (`21-SPEC.md`, the founder's words of 2026-12-09 and 2026-12-10, locked at planning 2026-12-11; decisions D-01–D-35 in `21-CONTEXT.md` (D-30–D-35 added 2026-12-11 during execution: a Pro shaper's logo on the preview, with a switch); the approved `21-UI-SPEC.md`)
 **Depends on:** Phase 20 (the premium mark decides private-by-default)
-**Plans:** 1/10 plans executed in 5 waves (21-10 added 2026-12-11 during execution, planned on Opus, D-30–D-35) (planned 2026-12-11 on Fable; research 21-RESEARCH.md, pattern map 21-PATTERNS.md, rulings D-24–D-29; the checker passed with two accepted size warnings on 21-01 and 21-04 — the executor commits per task)
+**Plans:** 2/10 plans executed in 5 waves (21-10 added 2026-12-11 during execution, planned on Opus, D-30–D-35) (planned 2026-12-11 on Fable; research 21-RESEARCH.md, pattern map 21-PATTERNS.md, rulings D-24–D-29; the checker passed with two accepted size warnings on 21-01 and 21-04 — the executor commits per task)
 
 Plans:
 
+- [x] 21-01-PLAN.md
+- [x] 21-02-PLAN.md
+- [ ] 21-03-PLAN.md
+- [ ] 21-04-PLAN.md
+- [ ] 21-05-PLAN.md
+- [ ] 21-06-PLAN.md
+- [ ] 21-07-PLAN.md
+- [ ] 21-08-PLAN.md
+- [ ] 21-09-PLAN.md
+- [ ] 21-10-PLAN.md
+
 **Wave 1**
 
-- [ ] **21-01:** The tracer — the database learns about public boards (migration 0016: `is_public`, `hidden_at`, `started_from`, `copy_count`, the `model_ratings` table, `display_name`), the home page grows the Community Board Shop shelf of twenty cards, `/shop` lists fifty a page with Back and a page turner, a card opens the preview (TOP VIEW · SIDE VIEW · 2× HEIGHT · BOTTOM, the stars, Sign in to rate) and Open as a Copy puts the board on the TEMPLATE page — from stand-in boards dead in production, ending in the founder's first look at eight pictures
+- [x] **21-01:** The tracer — the database learns about public boards (migration 0016: `is_public`, `hidden_at`, `started_from`, `copy_count`, the `model_ratings` table, `display_name`), the home page grows the Community Board Shop shelf of twenty cards, `/shop` lists fifty a page with Back and a page turner, a card opens the preview (TOP VIEW · SIDE VIEW · 2× HEIGHT · BOTTOM, the stars, Sign in to rate) and Open as a Copy puts the board on the TEMPLATE page — from stand-in boards dead in production, ending in the founder's first look at eight pictures
 - [x] **21-02:** The blocked-word filter — the pruned LDNOOBW English list (CC-BY-4.0), the normaliser, word-boundary matching, 82 real shaper names pinned clean; server-only, for every plan that writes a name
 
 **Wave 2** *(blocked on Wave 1)*
@@ -330,4 +341,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 18. A GUIDE on Every Page | 10/10 | Complete    | 2026-11-10 |
 | 19. Your Brand on the Order Form and in the Shaping Bay | 9/9 | Complete    | 2026-12-08 |
 | 20. Pro Files — One Long Sheet and 3D CAD Files | 5/5 | Complete    | 2026-12-10 |
-| 21. Community Board Shop | 1/9 | In Progress|  |
+| 21. Community Board Shop | 2/10 | In Progress|  |

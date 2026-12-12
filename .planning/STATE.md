@@ -5,16 +5,16 @@ milestone_name: "Premium: Your Brand and Pro Files"
 current_phase: 21
 current_phase_name: Community Board Shop
 status: executing
-stopped_at: "Phase 21 planned 2026-12-11: nine plans in four waves (Fable researcher + planner, sonnet checker passed with two accepted size warnings), rulings D-24–D-29 written back; next at the founder's word, after he reads the plan list and the UI-SPEC's unseen calls: /gsd-execute-phase 21 — pictures first (21-01's gate)"
-last_updated: "2026-12-11T20:18:49.432Z"
+stopped_at: "Phase 21 Wave 1 merged 2026-12-11: 21-02 (blocked words) and 21-01 (the tracer, rebuilt to sketch 024 — F card, 3D-in-a-window preview, pill rating, seven dimensions — approved by the founder: \"approved\"); gate green on a quiet machine (tsc, 292 unit files, build, Board Rack p1); next: Wave 2 (21-03..07) in worktrees"
+last_updated: "2026-12-12T07:48:37.000Z"
 last_activity: 2026-12-11
-last_activity_desc: Phase 21 planned — 9 plans in 4 waves, verification passed
+last_activity_desc: Phase 21 Wave 1 merged (21-01 approved, 21-02) — 2 of 10 plans
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 24
-  completed_plans: 15
-  percent: 65
+  completed_plans: 16
+  percent: 67
 ---
 
 # Project State
@@ -35,9 +35,9 @@ Archived: the roadmap as shipped in [milestones/v1.5-ROADMAP.md](milestones/v1.5
 Before this: v1.4 — Foil the Way a Shaper Cuts It — closed 2026-09-27, archived and tagged `v1.4`; v1.0–v1.3 sit alongside.
 
 Phase: 21 (Community Board Shop) — EXECUTING
-Plan: 1 of 10
+Plan: 2 of 10
 Status: Executing Phase 21
-Last activity: 2026-12-11 — Phase 21 execution started; 21-10 (a Pro shaper's logo on the preview, D-30–D-35) added 2026-12-11 — 10 plans in 5 waves
+Last activity: 2026-12-11 — Phase 21 Wave 1 merged (21-01 approved by the founder, 21-02); 21-10 (a Pro shaper's logo on the preview, D-30–D-35) added 2026-12-11 — 10 plans in 5 waves
 
 ## Performance Metrics
 
