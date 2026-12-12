@@ -2,7 +2,7 @@
 sketch: 024
 name: shop-card-standing-or-lying
 question: "How should a Community Board Shop card carry its board and its four lines — lying in a card a little bigger (A), standing nose up with the name running up the card's side (B), or standing at one true scale on one floor like the Board Rack (C) — and should a rating read as five filled stars?"
-winner: "F — the Start a Board card's stack without its inner inset line, the board standing at 250 with its fins, name · dims · litres · five stars beneath; two a row on the phone's /shop; the preview with the rocker (fins in profile) under the bottom drawing and Rate This Board as a pill button in the accent, the Open as a Copy button's colour, on every theme, solid white stars with a black edge that turn black when pressed"
+winner: "F — the Start a Board card's stack without its inner inset line, the board standing at 250 with its fins, name · dims · litres · five stars beneath; two a row on the phone's /shop; the preview with the rocker (fins in profile) under the bottom drawing and Rate This Board as a pill button in the accent, the Open as a Copy button's colour, on every theme, solid white stars with a black edge that turn black when pressed, a soft green instead of white on Phosphor"
 builds_on: 21-01
 tags: [shop, card, shelf, preview, dialog, fit, phone, stars, rack, themes, units]
 ---
@@ -281,6 +281,14 @@ the empty white stars carry a 1-dot black edge (`-webkit-text-stroke: 1px #000; 
 Chromium and WebKit at 4× (WebKit's edge a touch crisper, the same shape). The pressed black stars are unchanged. The
 pictures: `preview-r14-rate-daylight-desktop` (and `-webkit`), `-chalk-desktop`, `-slate-desktop` and
 `preview-r14-rate-daylight-iphone`.
+
+## Round fifteen: Phosphor's label and empty stars in a soft green
+The founder (2026-12-11): *"Stay sonnet. Phosphor can't be white. Use a really soft green for the stars and rate this
+board on that theme."* Done by the same sonnet agent: on Phosphor only, the pill's label and the empty stars are a pale
+mint (`#c8ffc8`), still with the black edge; the pressed stars stay black and every other theme is unchanged (the
+Daylight picture proves it). The next step greener, if it still reads white on his screen, is `#b0ffb0`. The pictures:
+`preview-r15-rate-phosphor-desktop` (4 pressed), `-none-desktop` (none), `preview-r15-rate-phosphor-iphone` (5) and
+`preview-r15-rate-daylight-desktop`.
 
 ## What to Look For
 - Which pose reads as a board at a glance in a row of ten — the lying one (A) or the standing one (B, C)?
