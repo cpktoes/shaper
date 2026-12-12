@@ -300,7 +300,7 @@ Every string by surface:
 | Help (`mt-1 text-xs text-surf-ink-muted`) | `Shown with your public boards. Leave it empty and no name is shown.` (two lines at 352) |
 | Pro offer (text button, `Restore…` string, only when Pro, brand name set, field empty) | `Use my brand name` |
 | Blocked word (field error, `text-sm text-destructive`) | `Pick another name — this one can't be shown in the Shop.` |
-| Menu row subtitle (`settings-menu.tsx:93`) | `Units, theme, makers, fit, name, brand` (186.5 at 11/400 of the row's 202; the current `…fit, tips, brand` is 192.1 of 202 per `19-UI-SPEC.md`; with `tips` kept the line is 209.7 — too wide) |
+| Menu row subtitle (`settings-menu.tsx:93`) | `Units, theme, defaults, fit, name, brand` (186.5 at 11/400 of the row's 202; the current `…fit, tips, brand` is 192.1 of 202 per `19-UI-SPEC.md`; with `tips` kept the line is 209.7 — too wide) |
 
 **Privacy and terms** — § L, verbatim.
 
@@ -533,7 +533,7 @@ _Kinds: static-content._ The gear menu's second line gaining `name`.
 
 | Consideration | Tier | Resolution |
 |---|---|---|
-| Overflow / truncation | explicit | `Units, theme, makers, fit, name, brand` is 186.5 dots at 11/400 in the row's 202 (the current line is 192.1; with `tips` kept it would be 209.7 and wrap) — one line (§ Copywriting App Default Settings, discretion 12). |
+| Overflow / truncation | explicit | `Units, theme, defaults, fit, name, brand` is 186.5 dots at 11/400 in the row's 202 (the current line is 192.1; with `tips` kept it would be 209.7 and wrap) — one line (§ Copywriting App Default Settings, discretion 12). |
 | Long text | explicit | Fixed copy on the `AppSettingsMenuItem`'s second line (`settings-menu.tsx:93`); nothing typed reaches it (§ Copywriting). |
 
 ---
@@ -882,6 +882,6 @@ No third-party registry declared; no `npx shadcn view` was needed.
 - ★ `Open as a Copy` keeps the original's name (no "Copy of") and the copy's rack card's Last touched line gains `· Started from {name}` (D-24). Report asks once, then says `Thanks — we'll have a look.` ★ Your Hide is a quiet red-ink button in the footer with a confirm.
 - On the rack's ⋯ menu: Pro shapers get `Make public` that switches both ways; everyone else gets `Make public…` on their old private boards with a box saying it can't be undone except by deleting. The card's `Last touched` line gains `· In the Shop` or `· Hidden from the Shop`.
 - ★ The save box gets one small line: *Saved boards join the Community Board Shop. Private boards are a premium feature.* with a link to how the Shop works — "premium feature" is how the app already words paid things, and it never says "free".
-- ★ `Display name` is a field in App Default Settings in a new COMMUNITY group just above Your Brand; empty by default, 32 letters at most, Pro shapers get a `Use my brand name` button. ★ The gear menu's second line becomes `Units, theme, makers, fit, name, brand` — `tips` goes, or the line no longer fits.
+- ★ `Display name` is a field in App Default Settings in a new COMMUNITY group just above Your Brand; empty by default, 32 letters at most, Pro shapers get a `Use my brand name` button. ★ The gear menu's second line becomes `Units, theme, defaults, fit, name, brand` — `tips` goes, or the line no longer fits.
 - The Privacy and Terms pages already promise public designs in words that aren't right any more; the two paragraphs are rewritten (text in § L) — no new headings, so nothing else on those pages changes.
 - Nothing new in colours, fonts or switches: the width line at 820 still picks the layout, a finger still gets 44-dot buttons, a short screen still gets the full-screen dialog.
