@@ -35,7 +35,7 @@ import {
   type DesignSnapshotFields,
 } from "@/lib/models/design-snapshot";
 import { isPremiumClaims } from "@/lib/premium";
-import { saveStandInLock, saveStandInName } from "@/lib/rack-stand-in-server";
+import { saveStandInLock, saveStandInName, saveStandInPublic, standInPublicContext } from "@/lib/rack-stand-in-server";
 import { isBlockedName } from "@/lib/shop/blocked-words";
 import type { ShopRefusal } from "@/lib/shop/shop-refusal";
 import {
@@ -417,7 +417,18 @@ export type SetModelPublicResult = { ok: true } | ShopRefusal;
  */
 export async function setModelPublic(modelId: string, isPublic: boolean): Promise<SetModelPublicResult> {
   const { userId, sessionClaims } = await auth();
-  if (!userId) return { ok: false, reason: "signed-out" };
+  if (!userId) {
+    // A signed-out caller never reaches the database. On the practice rack used by the browser tests
+    // (`/test-rack`, test servers only) the same three rules run against the practice rack's in-memory
+    // stand-in, the premium question answered by the brand stand-in's cookie; anywhere else nothing is
+    // written and the shaper is told to sign in.
+    const practice = await standInPublicContext(modelId);
+    if (practice.kind === "off") return { ok: false, reason: "signed-out" };
+    if (!isPublic && !practice.premium) return { ok: false, reason: "not-premium" };
+    if (isPublic && practice.name === null) return { ok: false, reason: "not-public" };
+    if (isPublic && practice.name !== null && isBlockedName(practice.name)) return { ok: false, reason: "blocked-name" };
+    return (await saveStandInPublic(modelId, isPublic)) ? { ok: true } : { ok: false, reason: "signed-out" };
+  }
 
   if (typeof isPublic !== "boolean" || typeof modelId !== "string" || modelId.length === 0) {
     return { ok: false, reason: "not-public" };

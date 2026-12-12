@@ -6,8 +6,11 @@ import { inchesToMm } from "@/lib/geometry/units";
 import { BOARD_PRESETS } from "@/lib/geometry/presets";
 import { rackModelsFromRows } from "./rack-models";
 import {
+  RACK_STAND_IN_COPY_ID,
+  RACK_STAND_IN_COPY_ORIGIN,
   RACK_STAND_IN_DEFAULT_COUNT,
   RACK_STAND_IN_ENV,
+  RACK_STAND_IN_HIDDEN_ID,
   RACK_STAND_IN_MAX_COUNT,
   RACK_STAND_IN_ROUTE,
   RACK_STAND_IN_SAVE_COOKIE,
@@ -22,6 +25,7 @@ import {
   standInRackRows,
   standInRowsWithLocks,
   standInRowsWithNames,
+  standInRowsWithPublic,
 } from "./rack-stand-in";
 
 /**
@@ -246,6 +250,57 @@ describe("standInRowsWithNames (quick 261008-raw)", () => {
   it("a renamed row still comes out of rackModelsFromRows as a rack card with the new name", () => {
     const [first] = rackModelsFromRows(standInRowsWithNames(standInRackRows(1), new Map([["stand-in-01", "Tracer Fish"]])), vi.fn());
     expect(first.name).toBe("Tracer Fish");
+  });
+});
+
+describe("the Community Board Shop's practice boards (Phase 21, 21-04)", () => {
+  it("on a rack of sixteen, board 15 is hidden from the Shop and board 16 a copy started from Fish", () => {
+    const rows = standInRackRows(16);
+    expect(RACK_STAND_IN_HIDDEN_ID).toBe("stand-in-15");
+    expect(RACK_STAND_IN_COPY_ID).toBe("stand-in-16");
+    expect(rows[14].id).toBe(RACK_STAND_IN_HIDDEN_ID);
+    expect(rows[14].hiddenAt).toBeInstanceOf(Date);
+    expect(rows[15].id).toBe(RACK_STAND_IN_COPY_ID);
+    expect(rows[15].startedFromName).toBe("Fish");
+    expect(RACK_STAND_IN_COPY_ORIGIN).toBe("Fish");
+    for (const row of rows.slice(0, 14)) {
+      expect(row.hiddenAt ?? null).toBeNull();
+      expect(row.startedFromName ?? null).toBeNull();
+      expect(row.isPublic ?? false).toBe(false);
+    }
+    const models = rackModelsFromRows(rows, vi.fn());
+    expect(models[14].shop).toBe("hidden");
+    expect(models[15].shop).toBe("private");
+    expect(models[15].startedFromName).toBe("Fish");
+  });
+
+  it("racks of fifteen or fewer carry neither fixture", () => {
+    for (const count of [1, 4, 15]) {
+      for (const row of standInRackRows(count)) {
+        expect(row.hiddenAt ?? null).toBeNull();
+        expect(row.startedFromName ?? null).toBeNull();
+      }
+    }
+  });
+
+  it("standInRowsWithPublic flips only the named boards, either way, and leaves every other row as it was", () => {
+    const rows = standInRackRows(16);
+    const result = standInRowsWithPublic(rows, { "stand-in-02": true, [RACK_STAND_IN_HIDDEN_ID]: false });
+    expect(result[1].isPublic).toBe(true);
+    expect(result[14].isPublic).toBe(false);
+    result.forEach((row, i) => {
+      if (i === 1 || i === 14) return;
+      expect(row).toBe(rows[i]);
+    });
+    const models = rackModelsFromRows(result, vi.fn());
+    expect(models[1].shop).toBe("public");
+    // A board the founder hid stays hidden, whatever its public flag says.
+    expect(models[14].shop).toBe("hidden");
+  });
+
+  it("an empty set of flags changes nothing", () => {
+    const rows = standInRackRows(3);
+    expect(standInRowsWithPublic(rows, {})).toEqual(rows);
   });
 });
 

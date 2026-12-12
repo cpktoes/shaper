@@ -10,6 +10,12 @@
  *
  * No character cap or truncation on what a shaper types here — the name column is unbounded
  * text; long names are handled by the rack card's own truncation, not by shortening the input.
+ *
+ * Phase 21 (D-17): a public board's new name is checked on the server, and a name the Shop can't
+ * show comes back as a refusal — resolved (`{ ok: false, reason: "blocked-name" }`) or thrown
+ * (`BlockedNameError`) — which the error slot reads as `Pick another name — this one can't be shown
+ * in the Shop.`, the field kept. The rack also opens this dialog straight after a refused Make
+ * public, with `initialError` holding that same line and the name already selected for retyping.
  */
 
 import { useState } from "react";
@@ -30,13 +36,15 @@ interface RenameDialogProps {
   onOpenChange: (open: boolean) => void;
   /** The board's current name — the field is pre-filled with this every time the dialog opens. */
   currentName: string;
-  /** Runs the actual rename; throws on failure. */
-  onRename: (name: string) => Promise<void>;
+  /** Runs the actual rename; throws on failure, or answers a refusal for a name the Shop can't show. */
+  onRename: (name: string) => Promise<void | { ok: true } | { ok: false; reason: "blocked-name" }>;
+  /** The line the dialog opens with (Phase 21): set after Make public was refused for the board's name. */
+  initialError?: string | null;
 }
 
-export function RenameDialog({ open, onOpenChange, currentName, onRename }: RenameDialogProps) {
+export function RenameDialog({ open, onOpenChange, currentName, onRename, initialError = null }: RenameDialogProps) {
   const [name, setName] = useState(currentName);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
   const [saving, setSaving] = useState(false);
   // Adjusted during render rather than in an effect (React's documented pattern for "reset
   // state when a prop changes" — see sign-in-dialog.tsx's identical `wasOpen` comparison): a
@@ -47,7 +55,7 @@ export function RenameDialog({ open, onOpenChange, currentName, onRename }: Rena
     setWasOpen(open);
     if (open) {
       setName(currentName);
-      setError(null);
+      setError(initialError);
       setSaving(false);
     }
   }
@@ -61,7 +69,12 @@ export function RenameDialog({ open, onOpenChange, currentName, onRename }: Rena
     setError(null);
     setSaving(true);
     try {
-      await onRename(trimmed);
+      const result = await onRename(trimmed);
+      if (result && !result.ok) {
+        setError(SHOP_COPY.blockedName);
+        setSaving(false);
+        return;
+      }
       onOpenChange(false);
     } catch (caught) {
       // A public board's new name the Shop can't show (Phase 21, D-17): the one sentence, the field kept.

@@ -17,14 +17,17 @@
 
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
+import { BRAND_STAND_IN_COOKIE, brandStandInChoice, brandStandInEnabled } from "./brand/brand-stand-in";
 import { parseRackOrderInput } from "./models/rack-order";
 import {
+  RACK_STAND_IN_MAX_COUNT,
   RACK_STAND_IN_ROUTE,
   RACK_STAND_IN_SAVE_COOKIE,
   RACK_STAND_IN_SESSION_COOKIE,
   rackStandInRouteEnabled,
   rackStandInSession,
   resolveRackStandInSave,
+  standInRackRows,
 } from "./models/rack-stand-in";
 
 const STORE_KEY = "__shaperPracticeRackOrders";
@@ -163,4 +166,67 @@ export async function standInNamesForRequest(): Promise<Map<string, string>> {
   const cookieStore = await cookies();
   const stored = practiceRackNames().get(rackStandInSession(cookieStore.get(RACK_STAND_IN_SESSION_COOKIE)?.value));
   return new Map(stored ?? []);
+}
+
+const PUBLIC_KEY = "__shaperPracticeRackPublic";
+
+/** Every practice-rack session's Shop visibility choices (Phase 21, 21-04), by session id: board id to public or not. */
+function practiceRackPublic(): Map<string, Record<string, boolean>> {
+  const holder = globalThis as typeof globalThis & { [PUBLIC_KEY]?: Map<string, Record<string, boolean>> };
+  holder[PUBLIC_KEY] ??= new Map();
+  return holder[PUBLIC_KEY];
+}
+
+/**
+ * The practice rack's answers for Make public (Phase 21, 21-04), for a signed-out caller on a test server: `off` outside
+ * one (the caller then says sign in), else whether this visitor plays a premium shaper — the brand stand-in's cookie,
+ * the very switch that hands the page a premium brand (`lib/brand-server.ts`), so the menu and the server agree — and
+ * the board's name as the practice rack shows it now (a rename from this session first, else the stand-in's own), or
+ * null for an id that is no practice board.
+ */
+export async function standInPublicContext(
+  modelId: string,
+): Promise<{ kind: "off" } | { kind: "on"; premium: boolean; name: string | null }> {
+  if (!rackStandInRouteEnabled({ nodeEnv: process.env.NODE_ENV, flag: process.env.SHAPER_RACK_STAND_IN })) return { kind: "off" };
+  const cookieStore = await cookies();
+  const premium =
+    brandStandInEnabled({ nodeEnv: process.env.NODE_ENV, flag: process.env.SHAPER_BRAND_STAND_IN }) &&
+    brandStandInChoice(cookieStore.get(BRAND_STAND_IN_COOKIE)?.value) !== null;
+  const session = rackStandInSession(cookieStore.get(RACK_STAND_IN_SESSION_COOKIE)?.value);
+  const renamed = practiceRackNames().get(session)?.get(modelId);
+  const own = standInRackRows(RACK_STAND_IN_MAX_COUNT).find((row) => row.id === modelId)?.name ?? null;
+  return { kind: "on", premium, name: renamed ?? own };
+}
+
+/**
+ * The practice rack's own Make public / private for a signed-out caller (Phase 21, 21-04), decided exactly as the lock
+ * save is: off outside a test server (false), a throw for the `fail` cookie, a wait for `slow`, otherwise the board's
+ * visibility is kept for this browser's session. Only an id of 1 to 64 letters, digits, `-` or `_` is kept; anything
+ * else stores nothing and answers false. Who may make a board private is `setModelPublic`'s decision, made first.
+ */
+export async function saveStandInPublic(modelId: string, isPublic: boolean): Promise<boolean> {
+  const cookieStore = await cookies();
+  const decision = resolveRackStandInSave({
+    nodeEnv: process.env.NODE_ENV,
+    flag: process.env.SHAPER_RACK_STAND_IN,
+    signedIn: false,
+    choice: cookieStore.get(RACK_STAND_IN_SAVE_COOKIE)?.value,
+    session: cookieStore.get(RACK_STAND_IN_SESSION_COOKIE)?.value,
+  });
+  if (decision.kind === "off") return false;
+  if (decision.kind === "fail") throw new Error("The practice rack's save failed on purpose (test cookie)");
+  if (typeof modelId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(modelId) || typeof isPublic !== "boolean") return false;
+  if (decision.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, decision.delayMs));
+  const all = practiceRackPublic();
+  all.set(decision.session, { ...(all.get(decision.session) ?? {}), [modelId]: isPublic });
+  revalidatePath(RACK_STAND_IN_ROUTE);
+  return true;
+}
+
+/** The Shop visibility this browser's practice-rack session has chosen, board id to public or not (empty when none, or
+ * when the practice rack is off). Read by `app/test-rack/page.tsx`. */
+export async function standInPublicForRequest(): Promise<Record<string, boolean>> {
+  if (!rackStandInRouteEnabled({ nodeEnv: process.env.NODE_ENV, flag: process.env.SHAPER_RACK_STAND_IN })) return {};
+  const cookieStore = await cookies();
+  return { ...(practiceRackPublic().get(rackStandInSession(cookieStore.get(RACK_STAND_IN_SESSION_COOKIE)?.value)) ?? {}) };
 }

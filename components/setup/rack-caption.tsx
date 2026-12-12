@@ -25,6 +25,7 @@ import { CardMetadataLine } from "@/components/setup/card-metadata-line";
 import { RackCardMenu, type RackCardMoves } from "@/components/setup/rack-card-menu";
 import { RACK_COPY, movesOffered } from "@/components/setup/rack-config";
 import type { RackBoard } from "@/components/setup/use-rack-boards";
+import type { RackShopState } from "@/lib/models/rack-models";
 import { cn } from "@/lib/utils";
 
 interface RackCaptionProps {
@@ -40,6 +41,15 @@ interface RackCaptionProps {
   onDelete?: () => void;
   /** The lock row of the ⋯ menu was chosen (quick 261008-lsy). */
   onToggleLock?: () => void;
+  /** Where the board stands with the Community Board Shop as the rack shows it (Phase 21): the row's own state, or the
+   * choice just made for it. */
+  shop?: RackShopState;
+  /** Whether the shaper carries the premium mark (`useBrand().premium`): which Make public row the ⋯ menu offers. */
+  premium?: boolean;
+  /** A premium shaper's Make public tick was chosen. */
+  onTogglePublic?: () => void;
+  /** `Make public…` was chosen: the rack opens its one-way confirm. */
+  onMakePublic?: () => void;
   /** Set after a Duplicate fails: shown under Open This Board until it is tried again (choosing
    * Duplicate again is the retry) or the page reloads. */
   duplicateError?: string | null;
@@ -66,6 +76,10 @@ export function RackCaption({
   onSaveAsFile = () => {},
   onDelete = () => {},
   onToggleLock = () => {},
+  shop = "private",
+  premium = false,
+  onTogglePublic = () => {},
+  onMakePublic = () => {},
   duplicateError = null,
   lockError = null,
   carrying = null,
@@ -118,6 +132,10 @@ export function RackCaption({
             onDelete={onDelete}
             locked={board.model?.locked ?? false}
             onToggleLock={onToggleLock}
+            shop={shop}
+            premium={premium}
+            onTogglePublic={onTogglePublic}
+            onMakePublic={onMakePublic}
             moves={menuMoves}
             onOpenChange={onMenuOpenChange}
           />
