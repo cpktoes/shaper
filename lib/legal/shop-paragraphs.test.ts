@@ -125,6 +125,14 @@ describe("the Shop's paragraphs on the Privacy and Terms pages match 21-UI-SPEC.
     expect(terms).not.toContain("become public again");
   });
 
+  it("the sentence calling a display name optional is gone from both pages — every shaper picks one (21-11, D-36, D-04 amended)", () => {
+    const optional =
+      "A display name is optional and unset by default — set one in App Default Settings only if you want it shown next to " +
+      "your public boards.";
+    expect(readLegal("privacy")).not.toContain(optional);
+    expect(readLegal("terms")).not.toContain(optional);
+  });
+
   it("the Privacy page's Your brand paragraph ends with where a Pro shaper's logo appears, naming the setting (21-10)", () => {
     const brand = linesOpening(readLegal("privacy"), "**Your brand.**");
     expect(brand).toHaveLength(1);

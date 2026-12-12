@@ -232,3 +232,72 @@ test.describe("Pick a display name", () => {
     await expect(displayNameDialog(page)).toHaveCount(0);
   });
 });
+
+test.describe("App Default Settings never keeps an empty name (D-36)", () => {
+  test.beforeEach(async ({ page }) => {
+    await quietShopPage(page);
+  });
+
+  test("clearing the name is refused on Enter and on leaving the box, and the name stays", async ({ page }) => {
+    test.slow();
+    await shopStandIn(page, "free");
+    await page.goto("/design/outline");
+    const group = await settingsGroup(page);
+    const field = group.locator("[data-display-name-field]");
+    const empty = group.locator('[data-display-name-error][data-reason="empty"]');
+    await expect(group.getByText(SHOP_COPY.settings.help, { exact: true })).toBeVisible();
+
+    await field.fill("");
+    await field.press("Enter");
+    await expect(empty).toHaveText(COPY.empty);
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+
+    // A key clears the line; cleared again and left with Tab, refused the same way.
+    await field.fill("x");
+    await expect(empty).toHaveCount(0);
+    await field.fill("");
+    await field.press("Tab");
+    await expect(empty).toHaveText(COPY.empty);
+
+    await page.reload();
+    await expect(await settingsField(page)).toHaveValue(COMMUNITY_STAND_IN_DEFAULT_NAME);
+  });
+
+  test("a name another shaper holds, and the reserved name, are refused there too", async ({ page }) => {
+    test.slow();
+    await shopStandIn(page, "free");
+    await page.goto("/design/outline");
+    const group = await settingsGroup(page);
+    const field = group.locator("[data-display-name-field]");
+
+    await field.fill(SHOP_STAND_IN_DISPLAY_NAMES[0]);
+    await field.press("Enter");
+    await expect(group.locator('[data-display-name-error][data-reason="taken"]')).toHaveText(COPY.taken);
+
+    await field.fill("Shaper Assistant");
+    await field.press("Enter");
+    await expect(group.locator('[data-display-name-error][data-reason="reserved"]')).toHaveText(COPY.reserved);
+
+    await page.reload();
+    await expect(await settingsField(page)).toHaveValue(COMMUNITY_STAND_IN_DEFAULT_NAME);
+  });
+
+  test("a shaper's own name in new capitals is theirs to keep", async ({ page }, testInfo) => {
+    test.slow();
+    const name = projectName(testInfo, "Long Board");
+    const { field: dialogField, save } = parts(await askedOn(page, "free"));
+    await dialogField.fill(name);
+    await save.click();
+    await expect(displayNameDialog(page)).toHaveCount(0);
+
+    const group = await settingsGroup(page);
+    const field = group.locator("[data-display-name-field]");
+    await field.fill(name.toUpperCase());
+    await field.press("Enter");
+    await landed(page);
+    await expect(group.locator("[data-display-name-error]")).toHaveCount(0);
+
+    await page.reload();
+    await expect(await settingsField(page)).toHaveValue(name.toUpperCase());
+  });
+});

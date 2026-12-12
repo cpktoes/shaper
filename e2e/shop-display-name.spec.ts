@@ -1,15 +1,20 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { SALT_LINE_LINES } from "../lib/brand/brand-stand-in";
 import { SHOP_COPY } from "../lib/shop/shop-copy";
+import { COMMUNITY_STAND_IN_DEFAULT_NAME } from "../lib/shop/shop-stand-in";
 import { brandStandIn } from "./helpers/brand";
 import { appSettingsRow, openAppSettings, openSettingsMenu } from "./helpers/settings";
 import { quietShopPage, shopStandIn } from "./helpers/shop";
 
 /**
  * The display name (Phase 21, plan 21-05; D-04, D-25; UI-SPEC § K, E14, E15, E20): App Default Settings' COMMUNITY group
- * with one Display name field, empty by default, checked on the server against the blocked words, and offered a premium
- * shaper's brand name. The suite is signed out on fake Clerk keys, so the Shop stand-in's `free` / `pro` cookie plays a
- * signed-in shaper, whose name lives in the dev server's memory (`lib/community-server.ts`). Proved on all three projects.
+ * with one Display name field, checked on the server against the blocked words, and offered a premium shaper's brand name.
+ * The suite is signed out on fake Clerk keys, so the Shop stand-in's `free` / `pro` cookie plays a signed-in shaper, whose
+ * name lives in the dev server's memory (`lib/community-server.ts`). Proved on all three projects.
+ *
+ * Since 21-11 (D-36) every signed-in shaper has a name: each stand-in session starts with
+ * `COMMUNITY_STAND_IN_DEFAULT_NAME`, and clearing the box is refused, so the offer cases clear the box first. The dialog
+ * that asks a shaper with no name for one is `shop-display-name-choice.spec.ts`'s.
  */
 
 const COPY = SHOP_COPY.settings;
@@ -51,13 +56,13 @@ test.describe("COMMUNITY's Display name in App Default Settings", () => {
     await expect(dialog.getByText(COPY.label, { exact: true })).toHaveCount(0);
   });
 
-  test("the group sits before YOUR BRAND with its label, field and help, empty by default", async ({ page }) => {
+  test("the group sits before YOUR BRAND with its label, the shaper's name in the field, and the help line", async ({ page }) => {
     await shopStandIn(page, "free");
     const { dialog, group, field } = await openCommunity(page);
     await expect(group.getByRole("heading", { name: COPY.group })).toBeVisible();
     await expect(group.getByText(COPY.label, { exact: true })).toBeVisible();
     await expect(group.getByText(COPY.help, { exact: true })).toBeVisible();
-    await expect(field).toHaveValue("");
+    await expect(field).toHaveValue(COMMUNITY_STAND_IN_DEFAULT_NAME);
     await expect(field).toHaveAttribute("maxlength", "32");
     await expect(group.locator("[data-display-name-error]")).toHaveCount(0);
     await expect(group.locator("[data-display-name-use-brand]")).toHaveCount(0);
@@ -70,7 +75,7 @@ test.describe("COMMUNITY's Display name in App Default Settings", () => {
     expect(order).toBeTruthy();
   });
 
-  test("a name typed and entered is kept on the account, and clearing it keeps no name", async ({ page }) => {
+  test("a name typed and entered is kept on the account, and clearing it is refused with the name kept", async ({ page }) => {
     test.slow();
     await shopStandIn(page, "free");
     const { field } = await openCommunity(page);
@@ -83,13 +88,13 @@ test.describe("COMMUNITY's Display name in App Default Settings", () => {
     const again = await reopenAfterReload(page);
     await expect(again).toHaveValue("Chris K");
 
-    // Cleared and left: no name, and still none after a reload.
+    // Cleared and left: refused (D-36), and the name is still there after a reload.
     await again.fill("");
     await again.blur();
-    await landed(page);
+    await expect(page.locator('[data-display-name-error][data-reason="empty"]')).toHaveText(SHOP_COPY.displayNameChoice.empty);
     await expect(again).toHaveValue("");
-    const cleared = await reopenAfterReload(page);
-    await expect(cleared).toHaveValue("");
+    const kept = await reopenAfterReload(page);
+    await expect(kept).toHaveValue("Chris K");
   });
 
   test("a blocked word is refused in the house's one sentence, and the typed text stays for fixing", async ({ page }) => {
@@ -100,6 +105,7 @@ test.describe("COMMUNITY's Display name in App Default Settings", () => {
     await field.press("Enter");
     const error = group.locator("[data-display-name-error]");
     await expect(error).toHaveText(SHOP_COPY.blockedName);
+    await expect(error).toHaveAttribute("data-reason", "blocked-name");
     await expect(field).toHaveValue("Sh1t");
 
     // The next keystroke clears the line.
@@ -107,25 +113,27 @@ test.describe("COMMUNITY's Display name in App Default Settings", () => {
     await field.pressSequentially("x");
     await expect(error).toHaveCount(0);
 
-    // Nothing was stored.
+    // Nothing was stored: the shaper's name is still the one they had.
     const after = await reopenAfterReload(page);
-    await expect(after).toHaveValue("");
+    await expect(after).toHaveValue(COMMUNITY_STAND_IN_DEFAULT_NAME);
   });
 
   test("the field holds 32 characters at most", async ({ page }) => {
     await shopStandIn(page, "free");
     const { field } = await openCommunity(page);
-    await field.click();
+    await field.fill("");
     await field.pressSequentially("W".repeat(40));
     await expect(field).toHaveValue("W".repeat(32));
   });
 
-  test("a premium shaper with a brand name and an empty field is offered it, and one press uses it", async ({ page }) => {
+  test("a premium shaper with a brand name who empties the field is offered it, and one press uses it", async ({ page }) => {
     test.slow();
     await shopStandIn(page, "pro");
     await brandStandIn(page, "wide");
     const { group, field } = await openCommunity(page);
     const offer = group.locator("[data-display-name-use-brand]");
+    await expect(offer).toHaveCount(0);
+    await field.fill("");
     await expect(offer).toHaveText(COPY.useBrandName);
     await offer.click();
     await landed(page);
@@ -137,21 +145,23 @@ test.describe("COMMUNITY's Display name in App Default Settings", () => {
     await expect(page.locator("[data-display-name-use-brand]")).toHaveCount(0);
   });
 
-  test("typing in the field hides the offer", async ({ page }) => {
+  test("typing in the emptied field hides the offer", async ({ page }) => {
     await shopStandIn(page, "pro");
     await brandStandIn(page, "wide");
     const { group, field } = await openCommunity(page);
     const offer = group.locator("[data-display-name-use-brand]");
+    await field.fill("");
     await expect(offer).toBeVisible();
     await field.pressSequentially("C");
     await expect(offer).toHaveCount(0);
   });
 
-  test("a shaper who is not premium is never offered a brand name", async ({ page }) => {
+  test("a shaper who is not premium is never offered a brand name, even with the field emptied", async ({ page }) => {
     await shopStandIn(page, "free");
     await brandStandIn(page, "wide");
-    const { group } = await openCommunity(page);
-    await expect(group.locator("[data-display-name-field]")).toHaveValue("");
+    const { group, field } = await openCommunity(page);
+    await field.fill("");
+    await expect(field).toHaveValue("");
     await expect(group.locator("[data-display-name-use-brand]")).toHaveCount(0);
   });
 

@@ -97,7 +97,7 @@ export const SHOP_COPY = {
   settings: {
     group: "COMMUNITY",
     label: "Display name",
-    help: "Shown with your public boards. Leave it empty and no name is shown.",
+    help: "Shown with your public boards.",
     useBrandName: "Use my brand name",
     menuSubtitle: "Units, theme, defaults, fit, name, brand",
   },
