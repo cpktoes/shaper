@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { formatRatingFigures } from "../lib/shop/rating";
 import { SHOP_COPY } from "../lib/shop/shop-copy";
 import { SHOP_STAND_IN_BROKEN_ID, SHOP_STAND_IN_FLAKY_ID, standInRowsFor } from "../lib/shop/shop-stand-in";
+import { hideDevBadge } from "./helpers/dev-badge";
 import { forgetOpenBoardOnEveryLoad } from "./helpers/open-board";
 import { openShopCard, quietShopPage, rateInPreview, ratingLine, shopCard, shopCards, shopStandIn } from "./helpers/shop";
 
@@ -163,6 +164,7 @@ const settled = expect.configure({ timeout: 60_000 });
 test.describe("the preview's rating, Report Board and Hide from the Shop", () => {
   test.beforeEach(async ({ page }) => {
     test.setTimeout(240_000);
+    await hideDevBadge(page);
     await quietShopPage(page);
     await forgetOpenBoardOnEveryLoad(page);
   });
