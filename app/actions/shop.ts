@@ -1,0 +1,64 @@
+"use server";
+
+/**
+ * The Community Board Shop's three actions on a board (Phase 21, 21-03): a signed-in shaper rates it, reports it, and —
+ * the founder alone — hides it.
+ *
+ * Server Functions are public POST endpoints, so every argument is untrusted and every right is decided here, from the
+ * session and the database, never from the browser (D-22): each action awaits `auth()` first; the arguments pass zod
+ * before any database call; no signature accepts an owner, a plan or a role. Every statement lives in
+ * `lib/db/shop-writes.ts` — this file holds no `db.` call of its own — and `lib/db/shop-writes.test.ts` pins all of it.
+ *
+ * This file is deliberately NOT in `lib/db/ownership.test.ts`'s walked list (21-RESEARCH.md Pattern 2): a rating and a
+ * report act on someone else's board by its id, and the founder's hide updates a board he does not own, so none of them
+ * can be scoped to the caller's own rows. The refusals stand in for that: `not-public` for a board outside the Shop,
+ * `own-board` for the reader's own, `not-founder` for anyone but the founder.
+ *
+ * A refusal is a value, never a throw (`ShopRefusal`), so the preview can show the right words.
+ *
+ * The dev-only stand-in (`lib/shop-stand-in-server.ts`) answers when there is no Clerk user and its cookie plays a
+ * signed-in reader — only ever outside a production build with the flag set by `playwright.config.ts` (T-21-03).
+ */
+
+import { auth } from "@clerk/nextjs/server";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { ratingSummaryOf, shopWriteTargetOf, upsertRating } from "@/lib/db/shop-writes";
+import type { ShopRefusal } from "@/lib/shop/shop-refusal";
+import { standInRateForRequest } from "@/lib/shop-stand-in-server";
+
+const SIGNED_OUT: ShopRefusal = { ok: false, reason: "signed-out" };
+const NOT_PUBLIC: ShopRefusal = { ok: false, reason: "not-public" };
+
+const rateInput = z.object({ id: z.uuid(), stars: z.number().int().min(1).max(5) });
+
+export type RateModelResult = { ok: true; average: number | null; count: number } | ShopRefusal;
+
+/** The two pages the Shop stands on, read again so the new figures (and the Shop's order) show. */
+function refreshTheShop(): void {
+  revalidatePath("/");
+  revalidatePath("/shop");
+}
+
+/**
+ * Rates a board 1 to 5 stars for the signed-in reader (D-06, D-07, D-08): one rating per account per board, changeable
+ * any time, never on the reader's own board. Answers the board's fresh plain mean and count, so the line beside the stars
+ * updates without a reload.
+ */
+export async function rateModel(modelId: unknown, stars: unknown): Promise<RateModelResult> {
+  const { userId } = await auth();
+  if (!userId) {
+    const standIn = await standInRateForRequest(modelId, stars);
+    if (standIn !== null && standIn.ok) refreshTheShop();
+    return standIn ?? SIGNED_OUT;
+  }
+  const input = rateInput.safeParse({ id: modelId, stars });
+  if (!input.success) return NOT_PUBLIC;
+  const target = await shopWriteTargetOf(input.data.id, userId);
+  if (target === null) return NOT_PUBLIC;
+  if (target.own) return { ok: false, reason: "own-board" };
+  await upsertRating({ modelId: target.id, userId, stars: input.data.stars });
+  const { average, count } = await ratingSummaryOf(target.id);
+  refreshTheShop();
+  return { ok: true, average, count };
+}

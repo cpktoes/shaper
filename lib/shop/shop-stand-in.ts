@@ -46,6 +46,35 @@ export const SHOP_STAND_IN_USER = "stand-in-shop-user";
 /** The card whose full board never arrives: its preview says it couldn't load the rest. */
 export const SHOP_STAND_IN_BROKEN_ID = "stand-in-shop-broken";
 
+/**
+ * The card that opens fully but whose rating, report and hide all fail (21-03), so the three failed lines can be seen and
+ * tested: a rating falls back, a report says it couldn't send, a hide keeps its confirm open.
+ */
+export const SHOP_STAND_IN_FLAKY_ID = "stand-in-shop-flaky";
+
+/**
+ * The cookie that keeps one browser's stand-in ratings, reports and hides apart from every other's (21-03, the practice
+ * rack's `shaper-rack-stand-in-session`): a random id each test sets, so no test sees another's stars or hidden boards.
+ */
+export const SHOP_STAND_IN_SESSION_COOKIE = "shaper-shop-stand-in-session";
+
+/** The session a visitor with no (or an unreadable) session cookie shares. */
+export const SHOP_STAND_IN_SHARED_SESSION = "shared";
+
+/** A session cookie's value when it is a plain id of 1 to 64 letters, digits, `-` or `_`; anything else is the shared one. */
+export function shopStandInSession(raw: string | undefined): string {
+  return raw !== undefined && /^[A-Za-z0-9_-]{1,64}$/.test(raw) ? raw : SHOP_STAND_IN_SHARED_SESSION;
+}
+
+/** One browser session's stand-in writes: its stars by board, and the boards the founder hid. */
+export interface ShopStandInState {
+  ratings: ReadonlyMap<string, number>;
+  hidden: ReadonlySet<string>;
+}
+
+/** A session that has rated nothing and hidden nothing. */
+export const EMPTY_SHOP_STAND_IN_STATE: ShopStandInState = { ratings: new Map(), hidden: new Set() };
+
 /** A stand-in board's id (`stand-in-shop-07`, `stand-in-shop-broken`), or null — only ever honoured under the stand-in. */
 export function shopStandInIdOf(value: unknown): string | null {
   return typeof value === "string" && /^stand-in-shop-[a-z0-9]{1,16}$/.test(value) ? value : null;
@@ -100,10 +129,15 @@ interface ShopRecipe {
   ratingCount: number;
   displayName?: string;
   startedFromName?: string;
+  /** The recipe this board was copied from (`startedFromName` is that recipe's name), so hiding the original blanks the
+   * copy's line (D-27). */
+  startedFromRecipe?: number;
   /** The stand-in viewer owns this one (seen only when the cookie signs them in). */
   own?: true;
   /** This card's full board never arrives. */
   broken?: true;
+  /** This card's rating, report and hide fail (`SHOP_STAND_IN_FLAKY_ID`). */
+  flaky?: true;
 }
 
 /** The twenty, in the order they were "saved" — newest first. The Shop's own order is worked out from their ratings. */
@@ -117,9 +151,9 @@ const RECIPES: readonly ShopRecipe[] = [
   { preset: "midlength", name: STAND_IN_LONG_NAME, ratingAverage: 5, ratingCount: 1234 },
   { preset: "longboard", name: SHOP_STAND_IN_SIXTY_NAME, ratingAverage: null, ratingCount: 0 },
   { preset: "midlength", name: "Mid-length", ratingAverage: 4.95, ratingCount: 20 },
-  { preset: "fish", name: "Keel Twin", inches: 66, ratingAverage: null, ratingCount: 0, startedFromName: "Fish" },
+  { preset: "fish", name: "Keel Twin", inches: 66, ratingAverage: null, ratingCount: 0, startedFromName: "Fish", startedFromRecipe: 1 },
   { preset: "shortboard", name: "My Daily Driver", inches: 70, ratingAverage: 3.5, ratingCount: 2, own: true },
-  { preset: "fish", name: "Groveler Fish", inches: 64, ratingAverage: 3.9, ratingCount: 9 },
+  { preset: "fish", name: "Groveler Fish", inches: 64, ratingAverage: 3.9, ratingCount: 9, flaky: true },
   { preset: "midlength", name: `Point Break Mid 7'8"`, inches: 92, ratingAverage: null, ratingCount: 0 },
   { preset: "longboard", name: `Log 9'4"`, inches: 112, ratingAverage: 4.4, ratingCount: 15 },
   { preset: "midlength", name: `Egg 8'0"`, inches: 96, ratingAverage: 2.5, ratingCount: 4 },
@@ -177,6 +211,27 @@ function recipeFields(recipe: ShopRecipe): DesignSnapshotFields {
   return fields;
 }
 
+/** Row `i`'s id: `stand-in-shop-01` onwards, but the first pass's broken and flaky recipes take their own ids. */
+function standInRowId(i: number): string {
+  const recipe = RECIPES[i % RECIPES.length];
+  const firstPass = i < RECIPES.length;
+  if (firstPass && recipe.broken) return SHOP_STAND_IN_BROKEN_ID;
+  if (firstPass && recipe.flaky) return SHOP_STAND_IN_FLAKY_ID;
+  return `stand-in-shop-${String(i + 1).padStart(2, "0")}`;
+}
+
+/** The id of the board stand-in row `id` was copied from, or null (not a copy). The original is in the copy's own pass. */
+export function standInStartedFromId(id: string, count: number): string | null {
+  for (let i = 0; i < count; i++) {
+    if (standInRowId(i) !== id) continue;
+    const recipe = RECIPES[i % RECIPES.length];
+    if (recipe.startedFromRecipe === undefined) return null;
+    const original = Math.floor(i / RECIPES.length) * RECIPES.length + recipe.startedFromRecipe;
+    return original < count ? standInRowId(original) : null;
+  }
+  return null;
+}
+
 /** Row `i`: the twenty recipes, then the same again with `#2`, `#3` on their names and new ids. */
 /** Each recipe's design, worked out once per server (the wing and the cut bottom take the app's own maths). */
 const RECIPE_FIELDS = new Map<number, DesignSnapshotFields>();
@@ -192,7 +247,7 @@ function standInRow(i: number): ShopRow {
     RECIPE_FIELDS.set(recipeIndex, base);
   }
   const fields = { ...base, boardName: name };
-  const id = recipe.broken && pass === 0 ? SHOP_STAND_IN_BROKEN_ID : `stand-in-shop-${String(i + 1).padStart(2, "0")}`;
+  const id = standInRowId(i);
   return {
     id,
     name,
@@ -228,4 +283,54 @@ export function standInShopMean(rows: readonly ShopRow[], fallback: number): num
 export function standInShopRows(count: number, fallbackMean = SHOP_PRIOR_MEAN_FALLBACK): ShopRow[] {
   const rows = Array.from({ length: Math.max(0, count) }, (_, i) => standInRow(i));
   return orderForShop(rows, standInShopMean(rows, fallbackMean));
+}
+
+/** A board's figures with one more rating folded in: the plain mean of its `count` ratings and the new one, over `count + 1`. */
+export function foldRating(average: number | null, count: number, stars: number): { ratingAverage: number; ratingCount: number } {
+  const rated = average !== null && count > 0;
+  const sum = rated ? average * count : 0;
+  const n = (rated ? count : 0) + 1;
+  return { ratingAverage: (sum + stars) / n, ratingCount: n };
+}
+
+/**
+ * One session's stand-in writes laid over the fixture's rows (21-03), as the real Shop reads them after the same writes:
+ *
+ * - a hidden board is gone, and every copy that started from it has its `Started from` name blanked (D-27);
+ * - a board the session rated carries the session's stars as `myStars`, and its figures fold that one rating into the
+ *   fixture's own (`foldRating`) — the session's later rating replaces its earlier one, never adds to it;
+ * - the rows are put back in the Shop's order (`orderForShop` over the new figures), as the SQL order reads them.
+ *
+ * The reader's own board never takes a stand-in rating (D-07). `count` is how many rows the stand-in holds, so a copy's
+ * original is found in the same pass.
+ */
+export function applyStandInState(
+  rows: readonly ShopRow[],
+  state: ShopStandInState,
+  count: number,
+  fallbackMean = SHOP_PRIOR_MEAN_FALLBACK,
+): ShopRow[] {
+  const kept = rows
+    .filter((row) => !state.hidden.has(row.id))
+    .map((row) => {
+      let next = row;
+      const original = standInStartedFromId(row.id, count);
+      if (original !== null && state.hidden.has(original)) next = { ...next, startedFromName: null };
+      const stars = state.ratings.get(row.id);
+      if (stars !== undefined && !row.own) next = { ...next, myStars: stars, ...foldRating(row.ratingAverage, row.ratingCount, stars) };
+      return next;
+    });
+  return orderForShop(kept, standInShopMean(kept, fallbackMean));
+}
+
+/**
+ * The stand-in's rows for a choice, as the viewer it stands in for reads them with this session's writes laid over:
+ * none for `empty`; fifty-one for `many`; twenty otherwise. The one own board is the reader's only when signed in.
+ */
+export function standInRowsFor(choice: ShopStandInChoice | null, state: ShopStandInState = EMPTY_SHOP_STAND_IN_STATE): ShopRow[] {
+  if (choice === "empty") return [];
+  const viewer = shopStandInViewer(choice);
+  const count = choice === "many" ? SHOP_STAND_IN_MANY_COUNT : SHOP_STAND_IN_COUNT;
+  const rows = standInShopRows(count).map((row) => ({ ...row, own: row.own && viewer.signedIn }));
+  return applyStandInState(rows, state, count);
 }

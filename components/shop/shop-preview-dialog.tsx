@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useUser } from "@clerk/nextjs";
+import { useRouter } from "next/navigation";
+import { rateModel } from "@/app/actions/shop";
 import { openShopBoard } from "@/app/actions/shop-board";
 import { BAND_PAD, CAPTION_CLASS, FOOTER_BUTTON_CLASS, PRIMARY_CLASS } from "@/components/3d/brd-preview-dialog";
 import { SignInDialog } from "@/components/auth/sign-in-dialog";
@@ -103,6 +106,16 @@ function PreviewBody({ card, viewer, onOpenCopy }: { card: ShopCard; viewer: Sho
   const facts = useMemo(() => (full.status === "ready" ? shopBoardFacts(full.request.fields) : null), [full]);
   // Sign in to rate (signed out): the sign-in popup, nested over the preview so closing it comes back here.
   const [signInOpen, setSignInOpen] = useState(false);
+  // A sign-in through that popup makes the stars pressable at once, with no reload; the page is read again behind the
+  // preview so the viewer (and the reader's own rating, if any) come from the server (UI-SPEC E17).
+  const { isSignedIn } = useUser();
+  const router = useRouter();
+  const signedIn = viewer.signedIn || isSignedIn === true;
+  useEffect(() => {
+    if (isSignedIn === true && !viewer.signedIn) router.refresh();
+  }, [isSignedIn, viewer.signedIn, router]);
+  // The footer's one status line: a failed save, a sent or refused report (UI-SPEC § Copywriting, Rating and Report).
+  const [status, setStatus] = useState<{ text: string; tone: "muted" | "warning" } | null>(null);
 
   // The 3D wire model, built in the background once the board lands; a board whose surface can't be built leaves the 3D out.
   const wire = useShopWireModel(full.status === "ready" ? full.request.fields : null);
@@ -221,7 +234,13 @@ function PreviewBody({ card, viewer, onOpenCopy }: { card: ShopCard; viewer: Sho
           data-shop-preview-fit={row ? "row" : fit.scale}
           className="mx-auto flex w-full max-w-[760px] flex-col gap-2 shell:max-w-none max-shell:[@media(max-height:500px)]:max-w-[560px]"
         >
-          <RatingRow card={card} viewer={viewer} onSignIn={() => setSignInOpen(true)} />
+          <RatingRow
+            card={card}
+            viewer={{ ...viewer, signedIn }}
+            onRate={signedIn && !card.own ? (stars) => rateModel(card.id, stars) : undefined}
+            onStatus={(text) => setStatus(text === null ? null : { text, tone: "muted" })}
+            onSignIn={() => setSignInOpen(true)}
+          />
           <p className="text-xs leading-[1.4] text-surf-ink-muted">{SHOP_COPY.preview.sentence}</p>
           {/* The 3D, then the bottom, then the rocker: stacked and lying below 820 dots; on a computer one row, the 3D in its
               faint window on the left and the two standing on the right (the founder, sketch 024 round eighteen). Their boxes
@@ -257,8 +276,13 @@ function PreviewBody({ card, viewer, onOpenCopy }: { card: ShopCard; viewer: Sho
       </div>
 
       <div className={cn("flex flex-none flex-col gap-1 border-t border-surf-line-faint", BAND_PAD)}>
-        <p data-shop-preview-status role="status" aria-live="polite" className="text-xs text-surf-warning-ink empty:hidden">
-          {failed ? SHOP_COPY.preview.loadFailed : null}
+        <p
+          data-shop-preview-status
+          role="status"
+          aria-live="polite"
+          className={cn("text-xs empty:hidden", failed || status?.tone === "warning" ? "text-surf-warning-ink" : "text-surf-ink-muted")}
+        >
+          {failed ? SHOP_COPY.preview.loadFailed : (status?.text ?? null)}
         </p>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <DialogClose

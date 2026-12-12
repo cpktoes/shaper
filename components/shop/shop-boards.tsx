@@ -60,6 +60,9 @@ export function ShopBoards({ cards, viewer, layout }: ShopBoardsProps) {
   const [pending, setPending] = useState<ShopCopyRequest | null>(null);
   const cardRef = useRef<HTMLButtonElement | null>(null);
   const shape = LAYOUT[layout];
+  // The open board as the page last read it: after a rating (or a sign-in) the page is read again, and the preview follows
+  // the fresh card — its figures and the reader's own stars — while it stays open.
+  const openCard = open === null ? null : (cards.find((card) => card.id === open.id) ?? open);
 
   const goToEditor = () => router.push("/design/outline");
 
@@ -101,7 +104,7 @@ export function ShopBoards({ cards, viewer, layout }: ShopBoardsProps) {
       {previewWanted && (
         <Suspense fallback={null}>
           <ShopPreviewDialog
-            card={open}
+            card={openCard}
             viewer={viewer}
             finalFocus={cardRef}
             onOpenChange={(next) => {

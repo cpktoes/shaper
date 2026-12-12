@@ -1,0 +1,158 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+/**
+ * Source-contract tests for the Community Board Shop's writes (Phase 21, 21-03; D-06, D-07, D-22, D-27; T-21-01, T-21-08,
+ * T-21-11) — the sibling of `ownership.test.ts` and `shop-queries.test.ts`.
+ *
+ * Why `app/actions/shop.ts` and `lib/db/shop-writes.ts` are NOT in `ownership.test.ts`'s walked list (21-RESEARCH.md
+ * Pattern 2): that test proves each statement is scoped to the caller's own rows, and these cannot be — a rating lands
+ * on someone else's board by its id, a report reads someone else's board, and the founder's hide updates a board he does
+ * not own. So this file pins the rules that stand in for it, from the source: `await auth()` comes first in every action;
+ * no action takes an owner, a plan or a role from the browser; the action holds no `db.` call of its own; no select hands
+ * back the owner's id; the rating is one upsert on the table's own composite key.
+ */
+
+const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
+
+function stripComments(source: string): string {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .split("\n")
+    .map((line) => line.replace(/\/\/.*$/, ""))
+    .join("\n");
+}
+
+/** Every `export async function NAME(params) {` with its brace-matched body (`ownership.test.ts`'s helper). */
+function exportedAsyncFunctions(source: string): { name: string; params: string; body: string }[] {
+  const results: { name: string; params: string; body: string }[] = [];
+  const re = /export\s+async\s+function\s+([A-Za-z0-9_]+)\s*\(([^)]*)\)[^{]*\{/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(source))) {
+    const [, name, params] = match;
+    const bodyStart = match.index + match[0].length;
+    let depth = 1;
+    let i = bodyStart;
+    for (; i < source.length && depth > 0; i++) {
+      if (source[i] === "{") depth++;
+      else if (source[i] === "}") depth--;
+    }
+    results.push({ name, params, body: source.slice(bodyStart, i - 1) });
+  }
+  return results;
+}
+
+/** Every exported function signature, async or not. */
+function exportedFunctionSignatures(source: string): { name: string; params: string }[] {
+  const results: { name: string; params: string }[] = [];
+  const re = /export\s+(?:async\s+)?function\s+([A-Za-z0-9_]+)\s*\(([^)]*)\)/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(source))) results.push({ name: match[1], params: match[2] });
+  return results;
+}
+
+/** Every `select({ … })` object literal, brace-matched. */
+function selectShapes(text: string): string[] {
+  const shapes: string[] = [];
+  const re = /\.select\s*\(\s*\{/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(text))) {
+    let depth = 1;
+    let i = match.index + match[0].length;
+    for (; i < text.length && depth > 0; i++) {
+      if (text[i] === "{") depth++;
+      else if (text[i] === "}") depth--;
+    }
+    shapes.push(text.slice(match.index, i));
+  }
+  return shapes;
+}
+
+/** The brace-matched body of `export async function NAME(...)` in `text`. */
+function bodyOf(text: string, name: string): string {
+  const found = exportedAsyncFunctions(text).find((fn) => fn.name === name);
+  if (!found) throw new Error(`no exported async function ${name}`);
+  return found.body;
+}
+
+const rawActionSource = readFileSync(join(REPO_ROOT, "app/actions/shop.ts"), "utf8");
+const actionSource = stripComments(rawActionSource);
+const rawWritesSource = readFileSync(join(REPO_ROOT, "lib/db/shop-writes.ts"), "utf8");
+const writesSource = stripComments(rawWritesSource);
+
+describe("the Shop's actions (app/actions/shop.ts)", () => {
+  const actions = exportedAsyncFunctions(actionSource);
+
+  it("is a Server Function file with the Shop's actions in it", () => {
+    expect(actionSource.trimStart().startsWith('"use server"')).toBe(true);
+    expect(actions.map((fn) => fn.name)).toContain("rateModel");
+  });
+
+  it("every exported action awaits auth() as its first awaited statement, before any write or read", () => {
+    for (const fn of actions) {
+      const firstAwait = fn.body.search(/\bawait\b/);
+      expect(firstAwait, `${fn.name} awaits nothing`).toBeGreaterThanOrEqual(0);
+      expect(fn.body.slice(firstAwait), `${fn.name}'s first await is not auth()`).toMatch(/^await\s+auth\(\)/);
+    }
+  });
+
+  it("no exported signature takes an owner, a plan or a role from the browser", () => {
+    const signatures = exportedFunctionSignatures(actionSource);
+    expect(signatures.length).toBeGreaterThan(0);
+    const offenders = signatures.filter((fn) => /owner|userId|clerkUserId|plan|role|premium|founder/i.test(fn.params));
+    expect(offenders, JSON.stringify(offenders)).toEqual([]);
+  });
+
+  it("holds no db. call of its own — every statement lives in lib/db/shop-writes.ts", () => {
+    expect(actionSource).not.toMatch(/\bdb\s*\./);
+    expect(actionSource).not.toMatch(/from\s+["']@\/lib\/db\/client["']/);
+    expect(actionSource).toMatch(/from\s+["']@\/lib\/db\/shop-writes["']/);
+  });
+
+  it("checks the arguments with zod before the database: a uuid, and a whole number of stars from 1 to 5", () => {
+    expect(actionSource).toMatch(/z\.uuid\(\)/);
+    expect(actionSource).toMatch(/z\.number\(\)\.int\(\)\.min\(1\)\.max\(5\)/);
+    const rate = bodyOf(actionSource, "rateModel");
+    expect(rate.indexOf("safeParse")).toBeGreaterThan(-1);
+    expect(rate.indexOf("safeParse")).toBeLessThan(rate.indexOf("shopWriteTargetOf"));
+  });
+
+  it("refuses the reader's own board, and reads the Shop again after a rating", () => {
+    const rate = bodyOf(actionSource, "rateModel");
+    expect(rate).toMatch(/target\.own\)\s*return\s*\{\s*ok:\s*false,\s*reason:\s*"own-board"\s*\}/);
+    expect(actionSource).toContain('revalidatePath("/")');
+    expect(actionSource).toContain('revalidatePath("/shop")');
+  });
+});
+
+describe("the Shop's writes (lib/db/shop-writes.ts)", () => {
+  it("says in its header why it is outside ownership.test.ts's walk", () => {
+    expect(rawWritesSource).toMatch(/outside `lib\/db\/ownership\.test\.ts`'s walk/);
+  });
+
+  it("every select names its columns, and none hands back the owner's id", () => {
+    const shapes = selectShapes(writesSource);
+    expect(shapes.length).toBeGreaterThan(0);
+    for (const shape of shapes) expect(shape, shape).not.toMatch(/clerkUserId\s*:/);
+    expect(writesSource).not.toMatch(/\.select\(\s*\)/);
+  });
+
+  it("compares the owner only inside SQL, as one boolean", () => {
+    expect(bodyOf(writesSource, "shopWriteTargetOf")).toMatch(/own:\s*sql<boolean>`\(\$\{models\.clerkUserId\}\s*=\s*\$\{viewerId\}\)`/);
+  });
+
+  it("a rating is one upsert on the table's composite key, so an account holds one rating per board", () => {
+    const upsert = bodyOf(writesSource, "upsertRating");
+    expect(upsert).toMatch(/\.insert\(\s*modelRatings\s*\)/);
+    expect(upsert).toMatch(/target:\s*\[\s*modelRatings\.modelId\s*,\s*modelRatings\.clerkUserId\s*\]/);
+    expect(upsert).toMatch(/set:\s*\{\s*stars\s*,\s*updatedAt:\s*new Date\(\)\s*\}/);
+  });
+
+  it("a rating lands only on a public, unhidden board", () => {
+    expect(writesSource).toMatch(/eq\(\s*models\.isPublic\s*,\s*true\s*\)/);
+    expect(writesSource).toMatch(/isNull\(\s*models\.hiddenAt\s*\)/);
+    expect(bodyOf(writesSource, "shopWriteTargetOf")).toContain("inTheShop()");
+  });
+});

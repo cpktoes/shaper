@@ -11,7 +11,17 @@ import { buildOutline } from "@/lib/geometry/outline";
 import { inchesToMm } from "@/lib/geometry/units";
 import { formatRatingLine, orderForShop } from "./rating";
 import { shopCardsFromRows } from "./shop-board";
+import type { ShopRow } from "@/lib/db/shop-queries";
 import {
+  EMPTY_SHOP_STAND_IN_STATE,
+  SHOP_STAND_IN_FLAKY_ID,
+  SHOP_STAND_IN_SESSION_COOKIE,
+  applyStandInState,
+  foldRating,
+  shopStandInSession,
+  standInRowsFor,
+  standInStartedFromId,
+  type ShopStandInState,
   SHOP_STAND_IN_BROKEN_ID,
   SHOP_STAND_IN_CHOICES,
   SHOP_STAND_IN_COOKIE,
@@ -147,6 +157,80 @@ describe("the twenty stand-in boards", () => {
   });
 });
 
+describe("a session's stand-in writes (21-03): stars, hidden boards and the flaky card", () => {
+  const rows = standInRowsFor("pro");
+  const byName = (list: readonly ShopRow[], name: string) => list.find((row) => row.name === name)!;
+  const state = (ratings: [string, number][] = [], hidden: string[] = []): ShopStandInState => ({
+    ratings: new Map(ratings),
+    hidden: new Set(hidden),
+  });
+
+  it("holds a flaky card that opens like any other, and a session id that is its own or the shared one", () => {
+    expect(rows.some((row) => row.id === SHOP_STAND_IN_FLAKY_ID)).toBe(true);
+    expect(shopStandInIdOf(SHOP_STAND_IN_FLAKY_ID)).toBe(SHOP_STAND_IN_FLAKY_ID);
+    expect(SHOP_STAND_IN_SESSION_COOKIE).toBe("shaper-shop-stand-in-session");
+    expect(shopStandInSession("abc-123_X")).toBe("abc-123_X");
+    expect(shopStandInSession(undefined)).toBe("shared");
+    expect(shopStandInSession("no spaces; please")).toBe("shared");
+  });
+
+  it("with nothing written, the rows are the fixture's own", () => {
+    expect(standInRowsFor("pro", EMPTY_SHOP_STAND_IN_STATE)).toEqual(rows);
+    expect(standInRowsFor(null).filter((row) => row.own)).toHaveLength(0);
+    expect(rows.filter((row) => row.own)).toHaveLength(1);
+  });
+
+  it("a session's rating sets myStars and folds into the fixture's own figures by the plain mean", () => {
+    const before = byName(rows, `Shortboard 6'0"`);
+    const after = byName(applyStandInState(rows, state([[before.id, 4]]), 20), `Shortboard 6'0"`);
+    const sum = before.ratingAverage! * before.ratingCount + 4;
+    expect(after.myStars).toBe(4);
+    expect(after.ratingCount).toBe(before.ratingCount + 1);
+    expect(after.ratingAverage).toBeCloseTo(sum / (before.ratingCount + 1), 12);
+    expect(formatRatingLine(after.ratingAverage, after.ratingCount)).toBe(
+      formatRatingLine(sum / (before.ratingCount + 1), before.ratingCount + 1),
+    );
+  });
+
+  it("a second rating replaces the first; an unrated board's first rating is the rating itself", () => {
+    const shortboard = byName(rows, `Shortboard 6'0"`);
+    const twice = byName(applyStandInState(rows, state([[shortboard.id, 2]]), 20), shortboard.name);
+    expect(twice.ratingCount).toBe(shortboard.ratingCount + 1);
+    expect(twice.ratingAverage).toBeCloseTo((shortboard.ratingAverage! * shortboard.ratingCount + 2) / (shortboard.ratingCount + 1), 12);
+    const grom = byName(rows, `Grom Stick 4'0"`);
+    expect(grom.ratingCount).toBe(0);
+    const rated = byName(applyStandInState(rows, state([[grom.id, 5]]), 20), grom.name);
+    expect(rated).toMatchObject({ myStars: 5, ratingAverage: 5, ratingCount: 1 });
+    expect(foldRating(null, 0, 3)).toEqual({ ratingAverage: 3, ratingCount: 1 });
+  });
+
+  it("never rates the reader's own board", () => {
+    const own = rows.find((row) => row.own)!;
+    const after = applyStandInState(rows, state([[own.id, 5]]), 20).find((row) => row.id === own.id)!;
+    expect(after).toEqual(own);
+  });
+
+  it("the Shop's order follows the new figures", () => {
+    const grom = byName(rows, `Grom Stick 4'0"`);
+    const after = applyStandInState(rows, state([[grom.id, 5]]), 20);
+    expect(after.map((row) => row.id)).toEqual(orderForShop(after, standInShopMean(after, 3.5)).map((row) => row.id));
+    expect(after.findIndex((row) => row.id === grom.id)).toBeLessThan(rows.findIndex((row) => row.id === grom.id));
+  });
+
+  it("a hidden board is gone, and its copy's Started from line goes blank (D-27)", () => {
+    const fish = byName(rows, "Fish");
+    const keel = byName(rows, "Keel Twin");
+    expect(keel.startedFromName).toBe("Fish");
+    expect(standInStartedFromId(keel.id, 20)).toBe(fish.id);
+    const after = applyStandInState(rows, state([], [fish.id]), 20);
+    expect(after.some((row) => row.id === fish.id)).toBe(false);
+    expect(after).toHaveLength(19);
+    expect(byName(after, "Keel Twin").startedFromName).toBeNull();
+    // Hiding any other board leaves the copy's line.
+    expect(byName(applyStandInState(rows, state([], [byName(rows, "Mid-length").id]), 20), "Keel Twin").startedFromName).toBe("Fish");
+  });
+});
+
 describe("boundary: the Shop stand-in stays on the server and off the live site", () => {
   const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -180,12 +264,12 @@ describe("boundary: the Shop stand-in stays on the server and off the live site"
     expect(offenders).toEqual([]);
   });
 
-  it("only lib/shop-server.ts imports it", () => {
+  it("only lib/shop-server.ts (the reads) and app/actions/shop.ts (the writes, 21-03) import it", () => {
     const importers = [...sourceFiles(join(REPO_ROOT, "app")), ...sourceFiles(join(REPO_ROOT, "lib"))]
       .filter((file) => /from\s+["'][^"']*shop-stand-in-server["']/.test(readFileSync(file, "utf8")))
       .map((file) => relative(REPO_ROOT, file).split(sep).join("/"))
       .sort();
-    expect(importers).toEqual(["lib/shop-server.ts"]);
+    expect(importers).toEqual(["app/actions/shop.ts", "lib/shop-server.ts"]);
   });
 
   it("only playwright.config.ts sets the flag", () => {
