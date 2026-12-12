@@ -9,12 +9,18 @@ import { openAppSettings } from "../helpers/settings";
  * reason `e2e/prod/brand-stand-in.spec.ts` and `e2e/prod/test-rack.spec.ts` exist.
  *
  * The Community Board Shop's stand-in (twenty made-up boards, a made-up signed-in shaper, a made-up founder, a made-up
- * failure, a made-up 51-board shelf) is dead in a production build: `playwright.prod.config.ts` strips the dev-only
- * `SHAPER_SHOP_STAND_IN` flag, and `lib/shop-stand-in-server.ts` and `lib/community-server.ts` read the literal
- * `process.env.NODE_ENV`, which Next inlines as "production" at build time. So even with the stand-in's cookie set to each
- * of its values, a visitor to the live site sees only what the real database holds — no board whose id starts
- * `stand-in-shop-`, no made-up error, no made-up founder's Hide button, no COMMUNITY group in App Default Settings for a
- * visitor who is not signed in, and a page number past the end lands on a page that exists.
+ * failure, a made-up 51-board shelf) is dead on the live site. What THIS spec proves is the first of its two locks:
+ * `playwright.prod.config.ts` strips the dev-only `SHAPER_SHOP_STAND_IN` flag, so under `next start` the flag is simply
+ * absent. With the flag absent and the stand-in's cookie set to each of its values, a visitor sees only what the real
+ * database holds — no board whose id starts `stand-in-shop-`, no made-up error, no made-up founder's Hide button, no
+ * COMMUNITY group in App Default Settings for a visitor who is not signed in, and a page number past the end lands on a
+ * page that exists. Every case here would pass just the same if the `NODE_ENV` comparison were deleted.
+ *
+ * The second lock — `lib/shop-stand-in-server.ts` and `lib/community-server.ts` read the literal `process.env.NODE_ENV`,
+ * which Next inlines as "production" at build time, so even a flag set by mistake on the live site changes nothing — is
+ * proven by `lib/shop-stand-in-server.test.ts` (the flag "1", the founder's cookie and NODE_ENV production, through the
+ * real server files) beside the pure table in `lib/shop/shop-stand-in.test.ts`, and the literal form is pinned by
+ * `lib/shop/shop-stand-in.test.ts`'s boundary tests. This file does not claim it.
  *
  * The real read runs against the development branch the machine's own environment points at: it holds few or no public
  * boards, so every case below is written to hold whether the Shop is empty or not.
