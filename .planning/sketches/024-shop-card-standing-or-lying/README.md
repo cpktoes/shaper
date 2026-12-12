@@ -173,11 +173,26 @@ and `preview-wirebot-shortboard-iphone`.
 kept beneath: the shaper gets outline, rocker, rails and fins in one drawing they can turn, the cuts in the one
 drawing that can show them, and the preview fits the screen with two drawings instead of four.
 
+## Round six: the founder's rulings, and the litres on the dimension line
+The founder (2026-12-11): *"I'm liking the vertical outlines best for the cards. 250 and 2 per row for view all on
+phone. Can L fit on dimension line?"* Three rulings taken as the sketch's defaults — the board standing, the 250 box,
+two a row on the phone's /shop — and the answer to the question is **yes**: `6'0" × 18 3/4" · 27.9 L` on one line.
+Measured with the app's own words for all twenty boards in both systems (`measure-dims.cjs`, Inter 600): every
+Imperial line fits the card's 126 dots at 11px (the widest 117), but eight Metric lines run to 129
+(`243.8 × 54.0 cm · 52.2 L`), so the merged line is set at 10.5px, where the widest is 123 and every line fits. The
+bar's **Litres** switch shows it beside the two-line form. On the phone's /shop at two a row (157 dots of text) it
+fits with room to spare. The card loses a line: D is 306 tall at 250, B 302.
+
+Still open between the two standing cards: **B** (the name on two lines up the side, the stars under the board) or
+**D** (the stars up the side, the name across on one line — four of the twenty shelf names end in an ellipsis). The
+pictures: `desktop-D-home-1600-250-litres`, `-metric`, `desktop-B-home-1600-250-litres`, `phone-D-home-250-litres`,
+`phone-D-shop-250-two-a-row-litres` and `phone-B-shop-250-two-a-row-litres`.
+
 ## What to Look For
 - Which pose reads as a board at a glance in a row of ten — the lying one (A) or the standing one (B, C)?
 - Does a name reading up the card's side (B, C) feel natural, or does a shaper want it horizontal (A)? (B, round three: the founder is liking B.)
 - The preview: four fitted drawings (top, side, bottom, rails), or the 3D wire with the bottom drawing beneath it?
-- B or D: the name up the side on two lines, or across on one line with the stars up the side? 210 or 250 for the standing box? And on the phone's /shop, three a row with the Shortboard no bigger than today, or two a row?
+- B or D: the name up the side on two lines, or across on one line with the stars up the side? (Ruled 2026-12-11: standing, the 250 box, two a row on the phone's /shop, the litres on the dimension line.)
 - C: is the honest scale worth the empty room, or should every board fill its box (B)?
 - The five stars: do they read better than `★ 4.8`? On the phone's /shop, is `★★★★★ 4.8` without the count enough?
 - A: eight a row at 1600 instead of ten; two a row on the phone's /shop instead of three. Worth it for the names?
