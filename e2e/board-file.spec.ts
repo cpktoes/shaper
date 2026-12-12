@@ -3,6 +3,7 @@ import { expect, test, type Download, type Page } from "@playwright/test";
 import { BOARD_LOCK_COPY } from "../components/design/board-lock-copy";
 import { BOARD_FILE_COPY } from "../components/setup/board-file-copy";
 import { RACK_COPY } from "../components/setup/rack-config";
+import { SHOP_COPY } from "../lib/shop/shop-copy";
 import { buildDesignsExport, designsExportFileName } from "../lib/account/account-data";
 import type { ModelRow } from "../lib/db/schema";
 import { BOARD_PRESETS } from "../lib/geometry/presets";
@@ -87,12 +88,14 @@ test.describe("Save board as file… on the Board Rack (quick 261103-k8o)", () =
   }) => {
     await openRack(page);
     const menu = await openBoardMenu(page, FIRST.name);
-    // Rename, Duplicate, Save board as file…, then Delete — whatever Move rows stand above them.
+    // Rename, Duplicate, Save board as file…, Make public… (Phase 21, 21-04: a private board, a visitor without the
+    // premium mark), then Delete — whatever Move rows stand above them.
     const rows = await menu.getByRole("menuitem").allTextContents();
     expect(rows.filter((row) => !/Move/.test(row)).map((row) => row.trim())).toEqual([
       "Rename",
       "Duplicate",
       RACK_COPY.saveAsFile,
+      SHOP_COPY.rack.makePublicDots,
       "Delete",
     ]);
     await page.keyboard.press("Escape");

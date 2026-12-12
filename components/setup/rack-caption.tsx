@@ -17,6 +17,12 @@
  *
  * Two shapes: `hover` (a computer, 272 wide under the turned board) and `swipe` (a phone, the full
  * width under the floor, used from 15-07).
+ *
+ * Phase 21 (the Community Board Shop, D-24; UI E16): the Last touched line also says where the board
+ * stands with the Shop — ` · In the Shop` for a public board, ` · Hidden from the Shop` for one the
+ * founder hid, then ` · Started from {name}` for a copy opened from the Shop — all on that one line,
+ * cut with an ellipsis when it must be (the whole line is its tooltip), so the caption never grows a
+ * line and the phone's pinned rack heights never move. A private board's line is unchanged.
  */
 
 import { LockIcon } from "lucide-react";
@@ -26,7 +32,17 @@ import { RackCardMenu, type RackCardMoves } from "@/components/setup/rack-card-m
 import { RACK_COPY, movesOffered } from "@/components/setup/rack-config";
 import type { RackBoard } from "@/components/setup/use-rack-boards";
 import type { RackShopState } from "@/lib/models/rack-models";
+import { SHOP_COPY } from "@/lib/shop/shop-copy";
 import { cn } from "@/lib/utils";
+
+/** The Last touched line with the board's Shop marks after it (D-24): one line, whatever the board's state. */
+function captionLine(updatedAt: Date, shop: RackShopState, startedFromName: string | null): string {
+  let mark = "";
+  if (shop === "public") mark = SHOP_COPY.rack.captionInShop;
+  else if (shop === "hidden") mark = SHOP_COPY.rack.captionHidden;
+  const started = startedFromName ? SHOP_COPY.rack.captionStartedFrom(startedFromName) : "";
+  return `${RACK_COPY.lastTouched(updatedAt)}${mark}${started}`;
+}
 
 interface RackCaptionProps {
   board: RackBoard;
@@ -145,8 +161,12 @@ export function RackCaption({
         <CardMetadataLine summary={board.summary} />
       </span>
       {saved && board.model && (
-        <span className="mt-1 text-xs leading-[1.4] text-surf-ink-muted">
-          {RACK_COPY.lastTouched(board.model.updatedAt)}
+        <span
+          data-rack-caption-line
+          title={captionLine(board.model.updatedAt, shop, board.model.startedFromName)}
+          className="mt-1 block truncate text-xs leading-[1.4] text-surf-ink-muted"
+        >
+          {captionLine(board.model.updatedAt, shop, board.model.startedFromName)}
         </span>
       )}
       <button
