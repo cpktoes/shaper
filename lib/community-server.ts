@@ -18,6 +18,12 @@
  *
  * Since 21-10 (D-31) the hand-off also carries the shaper's `Show my logo in the Shop` switch (`brandInShop`, on unless
  * they turned it off), read beside the display name; the stand-in keeps it per the same session cookie.
+ *
+ * Since 21-11 (D-36) the signed-in hand-off also says whether the name was read without error (`nameRead`): the dialog
+ * that asks for a name opens only on a clean read of none, never on a database hiccup, because it cannot be dismissed.
+ * The stand-in gives every session a name to start with (`COMMUNITY_STAND_IN_DEFAULT_NAME`), unless the request carries
+ * the no-name cookie, and refuses a name another stand-in shaper holds (D-38) or the reserved name (D-40) as the real
+ * database and the real action do.
  */
 
 import { randomUUID } from "node:crypto";
@@ -25,13 +31,23 @@ import { auth } from "@clerk/nextjs/server";
 import { cookies } from "next/headers";
 import { readBrandInShopPreference, readDisplayNamePreference } from "./db/queries";
 import { isPremiumClaims } from "./premium";
+import { displayNameKey, isReservedName, standInNameIsTaken } from "./shop/display-name-choice";
 import { brandInShopOf } from "./shop/shop-logo";
-import { SHOP_STAND_IN_COOKIE, shopStandInChoice, shopStandInEnabled, shopStandInViewer } from "./shop/shop-stand-in";
+import {
+  COMMUNITY_STAND_IN_DEFAULT_NAME,
+  COMMUNITY_STAND_IN_NO_NAME_COOKIE,
+  SHOP_STAND_IN_COOKIE,
+  SHOP_STAND_IN_DISPLAY_NAMES,
+  shopStandInChoice,
+  shopStandInEnabled,
+  shopStandInViewer,
+  type ShopStandInChoice,
+} from "./shop/shop-stand-in";
 
 /** What the browser is told about the shaper's display name. Never a claim, never anyone else's name. */
 export type CommunityHandoff =
   | { kind: "signed-out" }
-  | { kind: "signed-in"; displayName: string | null; premium: boolean; brandInShop: boolean };
+  | { kind: "signed-in"; nameRead: boolean; displayName: string | null; premium: boolean; brandInShop: boolean };
 
 /** The stand-in's session cookie: which in-memory display name this browser plays. */
 export const COMMUNITY_STAND_IN_SESSION_COOKIE = "shaper-community-stand-in-session";
@@ -45,6 +61,21 @@ function standInBrandInShopStore(): Map<string, boolean> {
   const holder = globalThis as typeof globalThis & { [BRAND_IN_SHOP_KEY]?: Map<string, boolean> };
   holder[BRAND_IN_SHOP_KEY] ??= new Map();
   return holder[BRAND_IN_SHOP_KEY];
+}
+
+const NAME_KEYS_KEY = "__shaperCommunityDisplayNameKeys";
+
+/**
+ * The stand-in's index (D-38) for sessions in the no-name state: each saved name's key, and the session holding it.
+ *
+ * Only no-name sessions share it. The three Playwright projects run one after another on one server (`workers: 1`), and
+ * 21-05's specs save the same fixed names, such as the brand stand-in's, once per project; sharing across every session
+ * would refuse the second project its own test. The dialog's specs therefore give each project its own names.
+ */
+function standInDisplayNameKeys(): Map<string, string> {
+  const holder = globalThis as typeof globalThis & { [NAME_KEYS_KEY]?: Map<string, string> };
+  holder[NAME_KEYS_KEY] ??= new Map();
+  return holder[NAME_KEYS_KEY];
 }
 
 /** Every stand-in session's display name, by session id. */
@@ -63,10 +94,23 @@ function standInSession(raw: string | undefined): string | null {
  * The signed-in viewer the Shop stand-in's cookie plays (`free`, `pro` or `founder`), or null when the stand-in is off
  * (a production build, the flag unset) or the cookie plays nobody signed in.
  */
-async function standInViewer(): Promise<{ premium: boolean } | null> {
+async function standInViewer(): Promise<{ premium: boolean; choice: ShopStandInChoice | null } | null> {
   if (!shopStandInEnabled({ nodeEnv: process.env.NODE_ENV, flag: process.env.SHAPER_SHOP_STAND_IN })) return null;
-  const viewer = shopStandInViewer(shopStandInChoice((await cookies()).get(SHOP_STAND_IN_COOKIE)?.value));
-  return viewer.signedIn ? { premium: viewer.premium } : null;
+  const choice = shopStandInChoice((await cookies()).get(SHOP_STAND_IN_COOKIE)?.value);
+  const viewer = shopStandInViewer(choice);
+  return viewer.signedIn ? { premium: viewer.premium, choice } : null;
+}
+
+/**
+ * A stand-in session's current name: the one it saved, else none when the request carries the no-name cookie, else
+ * `COMMUNITY_STAND_IN_DEFAULT_NAME`. The default exists so that no browser test written before the dialog (D-36) ever
+ * meets it; only the dialog's own specs set the no-name cookie.
+ */
+async function standInCurrentName(session: string | null): Promise<string | null> {
+  const stored = session === null ? undefined : standInDisplayNames().get(session);
+  if (stored !== undefined) return stored;
+  const noName = (await cookies()).get(COMMUNITY_STAND_IN_NO_NAME_COOKIE)?.value === "1";
+  return noName ? null : COMMUNITY_STAND_IN_DEFAULT_NAME;
 }
 
 export async function resolveCommunityHandoff(): Promise<CommunityHandoff> {
@@ -75,11 +119,14 @@ export async function resolveCommunityHandoff(): Promise<CommunityHandoff> {
     const viewer = await standInViewer();
     if (viewer === null) return { kind: "signed-out" };
     const session = standInSession((await cookies()).get(COMMUNITY_STAND_IN_SESSION_COOKIE)?.value);
-    const displayName = session === null ? null : (standInDisplayNames().get(session) ?? null);
-    return { kind: "signed-in", displayName, premium: viewer.premium, brandInShop: await standInBrandInShop() };
+    const displayName = await standInCurrentName(session);
+    return { kind: "signed-in", nameRead: true, displayName, premium: viewer.premium, brandInShop: await standInBrandInShop() };
   }
+  // A failed read shows no name and never opens the dialog that asks for one (D-36): `nameRead` says which it was.
+  let nameRead = true;
   const [displayName, brandInShop] = await Promise.all([
     readDisplayNamePreference(userId).catch((error: unknown) => {
+      nameRead = false;
       console.error("Shaper: failed to read the display name", error);
       return null;
     }),
@@ -89,7 +136,13 @@ export async function resolveCommunityHandoff(): Promise<CommunityHandoff> {
       return null;
     }),
   ]);
-  return { kind: "signed-in", displayName, premium: isPremiumClaims(sessionClaims), brandInShop: brandInShopOf(brandInShop) };
+  return {
+    kind: "signed-in",
+    nameRead,
+    displayName,
+    premium: isPremiumClaims(sessionClaims),
+    brandInShop: brandInShopOf(brandInShop),
+  };
 }
 
 /** This browser's stand-in session, set on its first write. */
@@ -104,17 +157,38 @@ async function standInSessionForWrite(): Promise<string> {
 }
 
 /**
- * The stand-in's save for a signed-out caller: true when the stand-in took it (the name, already read and checked by the
- * Server Action, is now kept for this browser's session; `null` clears it); false when the stand-in is off or the cookie
- * plays nobody signed in, so nothing was stored anywhere.
+ * The stand-in's save for a signed-out caller, of a name the Server Action has already read and checked:
+ *
+ * - `"off"` — the stand-in is off or the cookie plays nobody signed in; nothing was stored anywhere;
+ * - `"reserved"` — the name holds "Shaper Assistant" and the cookie is not `founder`, the stand-in's shaperassistant.com
+ *   account (D-40);
+ * - `"taken"` — a stand-in board's maker, the default name or, for a session in the no-name state, another such session
+ *   already holds it (D-38's index, played in memory); this session's own name in new capitals is never taken;
+ * - `"saved"` — kept for this browser's session, which is created on the first write.
  */
-export async function saveStandInDisplayName(name: string | null): Promise<boolean> {
-  if ((await standInViewer()) === null) return false;
+export async function saveStandInDisplayName(name: string): Promise<"saved" | "taken" | "reserved" | "off"> {
+  const viewer = await standInViewer();
+  if (viewer === null) return "off";
+  if (isReservedName(name) && viewer.choice !== "founder") return "reserved";
+
+  const cookieStore = await cookies();
+  const noName = cookieStore.get(COMMUNITY_STAND_IN_NO_NAME_COOKIE)?.value === "1";
+  const existing = standInSession(cookieStore.get(COMMUNITY_STAND_IN_SESSION_COOKIE)?.value);
+  const current = await standInCurrentName(existing);
+  const ownKey = current === null ? null : displayNameKey(current);
+  const key = displayNameKey(name);
+  const keys = standInDisplayNameKeys();
+  const fixedKeys = new Set([...SHOP_STAND_IN_DISPLAY_NAMES, COMMUNITY_STAND_IN_DEFAULT_NAME].map(displayNameKey));
+  const holder = noName ? keys.get(key) : undefined;
+  if (standInNameIsTaken({ key, ownKey, fixedKeys, holder, session: existing ?? "" })) return "taken";
+
   const session = await standInSessionForWrite();
-  const names = standInDisplayNames();
-  if (name === null) names.delete(session);
-  else names.set(session, name);
-  return true;
+  standInDisplayNames().set(session, name);
+  if (noName) {
+    if (ownKey !== null && keys.get(ownKey) === session) keys.delete(ownKey);
+    keys.set(key, session);
+  }
+  return "saved";
 }
 
 /**

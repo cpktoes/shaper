@@ -9,8 +9,9 @@
  * ladder (1 s, 4 s, 15 s; `lib/preference-handoff.ts`), like Units and the brand's lines. Two ways a save can fail, told
  * apart as `lib/brand/lines-saves.ts` tells them:
  *
- * - the server refused the name (`{ saved: false, reason: "blocked-name" }`): terminal — no retry, nothing stored, and the
- *   save answers `blocked-name` so the field can say the house's one sentence;
+ * - the server refused the name (`{ saved: false, reason }` with `blocked-name`, or since 21-11 `taken`, `empty` or
+ *   `reserved`): terminal — no retry, nothing stored, and the save answers that reason so the field or the dialog can say
+ *   its one sentence;
  * - anything else (the network threw, or the server declined with no reason): `failed`, and the queue retries behind;
  *   `status` reads `failed` until a later save lands.
  *
@@ -18,6 +19,9 @@
  * once the server has said yes; until then the field holds the typed text as its own draft.
  *
  * Nothing is kept in the browser — no storage of any kind — so a shared computer that signs out keeps nothing.
+ *
+ * Since 21-11 (D-36) the hand-off also says whether the name was read cleanly (`nameRead`), which the display-name dialog
+ * reads to decide whether to ask for one.
  *
  * Since 21-10 (D-31) it also holds `Show my logo in the Shop` (`brandInShop`, on unless the shaper turned it off): a press
  * sets it at once and a second write queue saves it (`saveBrandInShopPreference`); `brandInShopStatus` reads `failed` when
@@ -35,9 +39,12 @@ import { createPreferenceWriteQueue, type PreferenceWriteQueue } from "@/lib/pre
  */
 export type CommunityHandoff =
   | { kind: "signed-out" }
-  | { kind: "signed-in"; displayName: string | null; premium: boolean; brandInShop: boolean };
+  | { kind: "signed-in"; nameRead: boolean; displayName: string | null; premium: boolean; brandInShop: boolean };
 
-export type DisplayNameSave = { ok: true } | { ok: false; reason: "blocked-name" | "failed" };
+/** The server's refusals: terminal, nothing stored. */
+export type DisplayNameRefusal = "blocked-name" | "taken" | "empty" | "reserved";
+
+export type DisplayNameSave = { ok: true } | { ok: false; reason: DisplayNameRefusal | "failed" };
 
 export type CommunitySaveStatus = "idle" | "saving" | "failed";
 
@@ -143,10 +150,10 @@ export function CommunityProvider({ handoff, children }: { handoff: CommunityHan
             answer(name, { ok: true });
             return;
           }
-          if (result.reason === "blocked-name") {
+          if (result.reason !== undefined) {
             // Terminal: resolving settles this write with no retry; nothing was stored.
             if (wantedRef.current === name) setStatus("idle");
-            answer(name, { ok: false, reason: "blocked-name" });
+            answer(name, { ok: false, reason: result.reason });
             return;
           }
           if (wantedRef.current === name) setStatus("failed");
