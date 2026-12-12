@@ -298,6 +298,21 @@ caption reads `Rocker · 2× height`; the **3D + bottom + rocker** preview is st
 `preview-r16-final-shortboard-desktop` and `preview-r16-final-channel-iphone`. The sketch is closed; every ruling
 went to plan 21-01's executor for the build.
 
+## Round seventeen: on a computer, the drawings standing beside a larger 3D
+The founder (2026-12-11), after the close: *"On a computer screen (not phone) the preview could have a vertical
+bottom/template and rocker outline on the left, then a larger 3D window on the right. Or 3D on left and allow them to
+stack so it naturally collapses to a stacked view on narrow screens (and rotates the board horizontal when it does)."*
+The bar's **Computer layout** switch holds both, and Stacked for comparison. At 820 dots and up (the app's own layout
+line) the preview is one row under the rating band: the bottom drawing and the rocker stood on end, nose up, taking the
+row's full height, and the 3D taking every dot of width that is left — **Drawings left · 3D right** (his first) or
+**3D left · drawings right** (his second). Below 820 the preview stacks exactly as decided in round sixteen, the boards
+lying. A standing drawing is the lying one turned a quarter turn (`rotate(90)`, nose up, the rocker's deck to the
+right), so nothing is drawn twice. Measured (`r17-shots.cjs`): at 1280×800 the drawings stand 446 tall and the 3D gets
+922 dots of width; at 1600×900, 563 tall and 878 to 929 wide; a 900×700 window still fits with the 3D at 601 wide; the
+iPhone stacks. Open between the two. The pictures: `preview-r17-drawleft-shortboard-1280`,
+`preview-r17-wireleft-shortboard-1280`, `preview-r17-drawleft-channel-1600`, `preview-r17-wireleft-longboard-1600-slate`,
+`preview-r17-drawleft-fish-900` and `preview-r17-stacked-channel-iphone`.
+
 ## What to Look For
 - Which pose reads as a board at a glance in a row of ten — the lying one (A) or the standing one (B, C)?
 - Does a name reading up the card's side (B, C) feel natural, or does a shaper want it horizontal (A)? (B, round three: the founder is liking B.)
