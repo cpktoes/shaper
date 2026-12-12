@@ -2,7 +2,7 @@
 sketch: 024
 name: shop-card-standing-or-lying
 question: "How should a Community Board Shop card carry its board and its four lines — lying in a card a little bigger (A), standing nose up with the name running up the card's side (B), or standing at one true scale on one floor like the Board Rack (C) — and should a rating read as five filled stars?"
-winner: "F — the Start a Board card's stack without its inner inset line, the board standing at 250 with its fins, name · dims · litres · five stars beneath; two a row on the phone's /shop; the preview with the rocker (fins in profile) under the bottom drawing and Rate This Board as a pill button in the accent, the Open as a Copy button's colour, on every theme, solid white stars that turn black when pressed"
+winner: "F — the Start a Board card's stack without its inner inset line, the board standing at 250 with its fins, name · dims · litres · five stars beneath; two a row on the phone's /shop; the preview with the rocker (fins in profile) under the bottom drawing and Rate This Board as a pill button in the accent, the Open as a Copy button's colour, on every theme, solid white stars with a black edge that turn black when pressed"
 builds_on: 21-01
 tags: [shop, card, shelf, preview, dialog, fit, phone, stars, rack, themes, units]
 ---
@@ -274,6 +274,13 @@ pictures: `preview-r12-rate-daylight-desktop` (4 filled), `-chalk-desktop` (3), 
 The founder (2026-12-11): *"Empty white stars. Not outlines."* Every star on the pill is the solid glyph: white until
 pressed, black once pressed. The outline glyph is gone from the pill. The pictures: `preview-r13-rate-daylight-desktop`
 (4 pressed), `-chalk-desktop` (3), `-slate-desktop` (4) and `preview-r13-rate-daylight-iphone` (5).
+
+## Round fourteen: a black outline on the white stars
+The founder (2026-12-11): *"Use sonnet for adding black outline on the white stars."* Done by a sonnet agent as asked:
+the empty white stars carry a 1-dot black edge (`-webkit-text-stroke: 1px #000; paint-order: stroke fill`), checked in
+Chromium and WebKit at 4× (WebKit's edge a touch crisper, the same shape). The pressed black stars are unchanged. The
+pictures: `preview-r14-rate-daylight-desktop` (and `-webkit`), `-chalk-desktop`, `-slate-desktop` and
+`preview-r14-rate-daylight-iphone`.
 
 ## What to Look For
 - Which pose reads as a board at a glance in a row of ten — the lying one (A) or the standing one (B, C)?

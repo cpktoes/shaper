@@ -207,7 +207,8 @@ h2 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 700; text-transf
    round twelve (the founder): "On the yellow button match the open copy button color. For all themes." — the pill is the Open as a Copy button's own colour (the accent) on every theme, its words and empty stars the button's ink; a pressed star fills black */
 .dlg.rateYellow .rateBtn { background: var(--accent); color: var(--ink); box-shadow: none; }
 /* round thirteen (the founder): "Empty white stars. Not outlines." — every star is the solid glyph: white until pressed, black once pressed */
-.dlg.rateYellow .bigstars span { color: #ffffff; }
+/* round fourteen (the founder): a black outline on the white stars */
+.dlg.rateYellow .bigstars span { color: #ffffff; -webkit-text-stroke: 1px #000000; paint-order: stroke fill; }
 .dlg.rateYellow .bigstars span.filled { color: #000000; }
 .dlg .bigstars span { cursor: pointer; }
 #app.narrow .dlg.rateYellow .rateLabel { font-size: 12px; } #app.narrow .dlg.rateYellow .bigstars span { width: 28px; height: 28px; font-size: 22px; }
