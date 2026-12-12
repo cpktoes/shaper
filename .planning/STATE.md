@@ -5,16 +5,16 @@ milestone_name: "Premium: Your Brand and Pro Files"
 current_phase: 21
 current_phase_name: Community Board Shop
 status: executing
-stopped_at: "Phase 21 Wave 3 merged 2026-12-12 (b4c2d289): 21-10 (the Pro logo on the preview, migration 0017 on development) approved by the founder — \"Approved\" on ten pictures; logo alone stays until 21-11, the 16-dot taller head accepted (shop-preview v1 phone allowance 24 → 32); Wave 4 (21-08 proofs on sonnet, 21-11 required unique display name on opus) building in worktrees at base b4c2d289; next: 21-11 checkpoint, Wave 4 merge, full gate, Wave 5 (21-09 go-live: 0016+0017+0018)"
+stopped_at: "Phase 21 Wave 4 merged 2026-12-12 (437e4e91 + the help-line pin a7dd89c0): 21-08 (the proofs; the prod spec runs in the orchestrator's gate) and 21-11 (every signed-in shaper picks a unique display name once, Shaper Assistant reserved, migration 0018 = the index, on development) approved by the founder — \"Approved\"; the full gate (tsc, lint, npm test, build, test:e2e:prod, 15 Shop specs) running on the merged tree; next: Wave 5 = 21-09 go-live in the MAIN checkout (Task 1 gate → /gsd-code-review → the founder's hands: the founder mark in both Clerk instances, npm run db:migrate:prod for 0016+0017+0018 read back, his typed go → push → his live look)"
 last_updated: "2026-12-12T10:00:00.000Z"
 last_activity: 2026-12-12
-last_activity_desc: Phase 21 Wave 3 merged (21-10 approved); Wave 4 (21-08, 21-11) building — 8 of 11 plans
+last_activity_desc: Phase 21 Wave 4 merged (21-08, 21-11 approved) — 10 of 11 plans; the full gate running before 21-09 go-live
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 25
-  completed_plans: 22
-  percent: 88
+  completed_plans: 24
+  percent: 96
 ---
 
 # Project State
@@ -35,7 +35,7 @@ Archived: the roadmap as shipped in [milestones/v1.5-ROADMAP.md](milestones/v1.5
 Before this: v1.4 — Foil the Way a Shaper Cuts It — closed 2026-09-27, archived and tagged `v1.4`; v1.0–v1.3 sit alongside.
 
 Phase: 21 (Community Board Shop) — EXECUTING
-Plan: 8 of 11
+Plan: 10 of 11
 Status: Executing Phase 21
 Last activity: 2026-12-12 — Phase 21 Wave 2 merged (21-03, 21-04, 21-05, 21-06 approved by the founder; 21-07 complete); the display name re-ruled three times (D-36–D-40: required, unique, no anonymous, "Shaper Assistant" reserved) and planned as 21-11 in Wave 4; Wave 3 (21-10, the Pro logo) building in a worktree
 
