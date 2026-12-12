@@ -36,6 +36,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CheckIcon } from "lucide-react";
+import { BLOCK_LABEL_CLASS } from "@/components/app-settings-styles";
 import { useBrand } from "@/components/brand-provider";
 import { SheetPageSvg } from "@/components/print-sheets/sheet-page-svg";
 import { Input } from "@/components/ui/input";
@@ -70,7 +71,6 @@ const FIELD_INPUT: Record<
 const LAYOUTS: readonly BrandLayout[] = ["top", "left"];
 
 const BLOCK_CLASS = "flex flex-col gap-2";
-const BLOCK_LABEL_CLASS = "text-sm text-surf-ink";
 const LOGO_IMG_CLASS = "size-full object-contain p-1";
 
 /** The Paper row's status lines (UI-SPEC § "The logo's status line"). */

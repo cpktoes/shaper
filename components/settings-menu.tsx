@@ -23,6 +23,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useAppSettings } from "@/components/app-settings-provider";
 import { ShareMenuItem } from "@/components/share-menu-item";
 import { CONTACT_COPY, CONTACT_ROUTE } from "@/lib/contact/message";
+import { SHOP_COPY } from "@/lib/shop/shop-copy";
 
 /**
  * "Contact" and "Privacy" rows shared by the desktop gear menu and the phone menu (Contact:
@@ -90,7 +91,8 @@ export function AppSettingsMenuItem() {
       <SlidersHorizontalIcon aria-hidden className="size-4 shrink-0 text-surf-ink-muted" />
       <span className="flex-1 leading-tight">
         <span className="block text-sm text-surf-ink">App Default Settings</span>
-        <span className="block text-[11px] text-surf-ink-muted">Units, theme, makers, fit, tips, brand</span>
+        {/* Phase 21 (UI E20): `name` joins and `tips` leaves, so the line stays one row in the menu's 202 dots. */}
+        <span className="block text-[11px] text-surf-ink-muted">{SHOP_COPY.settings.menuSubtitle}</span>
       </span>
     </Menu.Item>
   );
