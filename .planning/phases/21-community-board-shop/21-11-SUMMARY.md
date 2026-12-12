@@ -2,7 +2,7 @@
 phase: 21-community-board-shop
 plan: 11
 subsystem: community-board-shop
-status: checkpoint
+status: complete
 tags: [shop, display-name, dialog, settings, migration, privacy, clerk]
 requires:
   - 21-04 (the confirm dialog's grammar and primary colour)
@@ -65,16 +65,16 @@ estimate:
   tokens: 160000
 actuals:
   tokens: 17800   # chars/4 over the added lines of the realized diff, the generated 0018 snapshot left out
-  tasks: 4        # of 5; Task 5 waits on the founder
-  commits: 5
+  tasks: 5
+  commits: 7
 ---
 
 # Phase 21 Plan 11: Every Shaper Picks a Display Name Summary
 
 **Every signed-in shaper now has a display name of their own: a box that cannot be dismissed asks for one on the first page
 they load, no two shapers can hold the same name (the database refuses the second), "Shaper Assistant" is kept for
-verified shaperassistant.com accounts, and App Default Settings lets a name change but never empty. Waiting on the
-founder's look.**
+verified shaperassistant.com accounts, and App Default Settings lets a name change but never empty. The founder
+approved it on 2026-12-12.**
 
 ## What changes for the shaper
 
@@ -132,7 +132,24 @@ save `Couldn't save — try again.`
    shown with your public boards — your account name and email are never shown."
 8. Say "approved", or say what should change.
 
-**The founder's answer:** _waiting._
+**The founder's answer:** "Approved" (2026-12-12) — see the section below.
+
+## Founder's look: approved 2026-12-12
+
+His word, on the five pictures and every word listed above: **"Approved"**. The orchestrator's readings of the questions
+stand as his rulings:
+
+1. **Yes.** The box closes only on a saved name; every account made before the Shop sees it once.
+2. **Yes, built.** The quiet `Sign out` line under Save (his ruling of 2026-12-12, in the pictures).
+3. **No.** No second help line under the field; the box's sentence carries it.
+4. **Yes.** A taken name never says whose it is. He signs in with a shaperassistant.com account to take "Shaper Assistant".
+5. **Yes.** A Pro's brand name is ready in the box, and one press of Save takes it.
+6. **Yes.** Settings refuse an emptied name, the help line reads `Shown with your public boards.`, and `Use my brand name`
+   shows whenever a Pro empties the box.
+7. **The privacy sentence as quoted:** "Every shaper picks a display name, and yours is the one name shown with your public
+   boards — your account name and email are never shown."
+
+Nothing changed after his look.
 
 ## Pictures
 
@@ -186,7 +203,7 @@ gets 0016, 0017 and 0018 in the founder's one `npm run db:migrate:prod` at 21-09
 | 2 | 5937524c | The action's three new refusals and the Clerk read, the hand-off's `nameRead`, the stand-in's default name and no-name state, the provider, the words, the dialog with its Sign out line, the mount |
 | 3 | 8b9613bd | The action's unit test (email kept in), the stand-in and wiring cases, the dialog's nine browser cases |
 | 4 | 8c6415a5 | Settings never empty, the help line, the privacy sentence and its pin, 21-05's spec brought up to date |
-| 5 | 111c9747 | The five pictures and their source |
+| 5 | 111c9747, 4d91f60d | The five pictures and their source; the summary at the checkpoint |
 
 ## The gate (scoped, orchestrator ruling 5; each EXIT recorded from its own call)
 
