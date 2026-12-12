@@ -1,0 +1,109 @@
+/**
+ * The rules behind a shaper's one display name (Phase 21, D-36, D-38, D-40; UI-SPEC § K, "Amended 2026-12-12").
+ *
+ * D-38: two accounts can never show the same name. Names are compared by their key — trimmed, every run of whitespace
+ * made one space, lower-cased — so `Salt Line`, `salt line` and `  Salt   Line ` are one name. That key must match the
+ * expression of the unique index in migration 0018 (`lower(regexp_replace(btrim(display_name), '\s+', ' ', 'g'))`), and
+ * on the real path the database is the one authority: the save action writes and reads the index's answer, never this
+ * function. `displayNameKey` serves the browser suite's stand-in and the tests. Whitespace other than ASCII, and capitals
+ * outside English, may be folded differently by the database than by JavaScript, so the tests stay ASCII.
+ *
+ * D-40: "Shaper Assistant" belongs to the founder's own accounts. Its key is a separate, stricter fold — lower case, with
+ * every space, dot, hyphen and underscore removed — so `Shaper-Assistant` and `the_shaper.assistant` are caught too. It is
+ * one reserved name kept here, beside the key rule, and not on the blocked-word list (D-40 keeps the two apart).
+ *
+ * D-36: the dialog that asks for a name opens from the server's hand-off alone (`shouldAskDisplayName`).
+ *
+ * Pure: imports nothing, so a browser component can read it without bringing the word list or the server along.
+ */
+
+/** The unique index on the folded name, created by migration 0018 (D-38). */
+export const DISPLAY_NAME_KEY_INDEX = "user_preferences_display_name_key_idx";
+
+/** D-38's key: trimmed, every whitespace run one space, lower case — the index's own expression, for ASCII input. */
+export function displayNameKey(name: string): string {
+  return name.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/** What the dialog needs to know from the community hand-off. */
+export type DisplayNameAskState =
+  | { kind: "signed-out" }
+  | { kind: "signed-in"; nameRead: boolean; displayName: string | null };
+
+/**
+ * D-36: ask only a signed-in shaper whose name was read without error and is not there. A failed read (`nameRead: false`)
+ * never asks, because the dialog cannot be dismissed and a database hiccup must not trap a shaper behind it.
+ */
+export function shouldAskDisplayName(state: DisplayNameAskState): boolean {
+  return state.kind === "signed-in" && state.nameRead && state.displayName === null;
+}
+
+/** The Postgres code for a unique violation. */
+const UNIQUE_VIOLATION = "23505";
+
+/** How far down an error's `.cause` chain to look; drizzle wraps the driver's error once. */
+const MAX_CAUSE_DEPTH = 5;
+
+/**
+ * True when a failed write was refused by D-38's index: somewhere in `error` or its `.cause` chain (at most five links,
+ * safe against a cycle) is an object whose `code` is `23505` and whose `constraint` is the index — or names no constraint.
+ *
+ * Why a 23505 with no `constraint` still reads as taken: the upsert's only other unique key, `clerk_user_id`, is its own
+ * conflict target, so it can never raise one. If the driver ever stops carrying `constraint`, a real clash still reads as
+ * taken instead of retrying for ever behind a dialog that cannot be closed. A 23505 that names another constraint is not
+ * this index's answer and reads as false. Never read from the message text.
+ */
+export function isDisplayNameTaken(error: unknown): boolean {
+  const seen = new Set<unknown>();
+  let link: unknown = error;
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH; depth += 1) {
+    if (link === null || typeof link !== "object" || seen.has(link)) return false;
+    seen.add(link);
+    const record = link as { code?: unknown; constraint?: unknown; cause?: unknown };
+    if (record.code === UNIQUE_VIOLATION) {
+      const constraint = record.constraint;
+      return constraint === undefined || constraint === null || constraint === "" || constraint === DISPLAY_NAME_KEY_INDEX;
+    }
+    link = record.cause;
+  }
+  return false;
+}
+
+/**
+ * The browser suite's stand-in for D-38's index: a name's key is taken when it is not the session's own current key and
+ * either a fixed stand-in name has it or another session holds it.
+ */
+export function standInNameIsTaken(input: {
+  key: string;
+  ownKey: string | null;
+  fixedKeys: ReadonlySet<string>;
+  holder: string | undefined;
+  session: string;
+}): boolean {
+  if (input.key === input.ownKey) return false;
+  if (input.fixedKeys.has(input.key)) return true;
+  return input.holder !== undefined && input.holder !== input.session;
+}
+
+/** D-40: the reserved name, as its key. */
+export const RESERVED_NAME_KEY = "shaperassistant";
+
+/** D-40's key: lower case, with every whitespace character, dot, hyphen and underscore removed. */
+export function reservedNameKey(name: string): string {
+  return name.toLowerCase().replace(/[\s._-]/g, "");
+}
+
+/** D-40: true when the name holds "Shaper Assistant" in any spelling the key folds. */
+export function isReservedName(name: string): boolean {
+  return reservedNameKey(name).includes(RESERVED_NAME_KEY);
+}
+
+/** D-40: the one domain whose accounts may take the reserved name. Never a look-alike, never a subdomain. */
+export const FOUNDER_EMAIL_DOMAIN = "shaperassistant.com";
+
+/** D-40: true when the text after the email's LAST `@`, lower-cased, is exactly `FOUNDER_EMAIL_DOMAIN`. */
+export function emailDomainAllowed(email: string): boolean {
+  const at = email.lastIndexOf("@");
+  if (at === -1) return false;
+  return email.slice(at + 1).toLowerCase() === FOUNDER_EMAIL_DOMAIN;
+}

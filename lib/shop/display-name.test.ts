@@ -13,13 +13,14 @@ describe("readDisplayNameInput (Phase 21, D-04, D-25)", () => {
     expect(readDisplayNameInput({ name: "Chris" })).toEqual({ ok: false, reason: "not-text" });
   });
 
-  it("reads blank text as no name, which clears the stored one", () => {
-    expect(readDisplayNameInput("  ")).toEqual({ ok: true, name: null });
-    expect(readDisplayNameInput("")).toEqual({ ok: true, name: null });
+  it("refuses blank text: every shaper has a name, so it can never be cleared (D-36)", () => {
+    expect(readDisplayNameInput("   ")).toEqual({ ok: false, reason: "empty" });
+    expect(readDisplayNameInput("")).toEqual({ ok: false, reason: "empty" });
   });
 
   it("trims", () => {
     expect(readDisplayNameInput(" Chris K ")).toEqual({ ok: true, name: "Chris K" });
+    expect(readDisplayNameInput(" Salt Line ")).toEqual({ ok: true, name: "Salt Line" });
   });
 
   it("keeps exactly 32 characters and refuses 33", () => {

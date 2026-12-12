@@ -21,6 +21,9 @@
  * `brand_wall_logo_width` integer and `brand_wall_logo_height` integer. And `display_name` text, migration 0016 (Phase 21,
  * D-04: the name shown with a shaper's public boards in the Community Board Shop), and `brand_in_shop` boolean, migration
  * 0017 (Phase 21, D-31: whether a premium shaper's logo shows on their public boards' Shop preview; null reads as on).
+ * Line 1 then reads `pg_indexes` for `user_preferences_display_name_key_idx`, migration 0018 (Phase 21, D-38: one display
+ * name per shaper, compared trimmed, space runs collapsed and case folded — an index, not a column, so the count of
+ * columns does not change).
  * Line 2 also checks the five
  * Shop columns migration 0016 adds to `models` (Phase 21, D-01, D-12, D-17, D-21): `is_public` boolean,
  * `hidden_at` timestamp with time zone, `started_from_id` uuid, `started_from_name` text and `copy_count`
@@ -37,21 +40,21 @@
  * when it applied nothing, so that line proves nothing on its own. This script asks the database.
  *
  * It writes nothing. It prints exactly five lines:
- *   user_preferences: planer_max_depth_mm double precision, deck_skin_mm double precision, tip_style text, hidden_blank_makers text, rack_order text, starred_blanks text, brand_logo text, brand_logo_width integer, brand_logo_height integer, brand_layout text, brand_name text, brand_phone text, brand_address_1 text, brand_address_2 text, brand_contact text, brand_wall_logo text, brand_wall_logo_width integer, brand_wall_logo_height integer, display_name text, brand_in_shop boolean (20 of 20 columns); extra_center_thickness_mm absent (expected absent)
+ *   user_preferences: planer_max_depth_mm double precision, deck_skin_mm double precision, tip_style text, hidden_blank_makers text, rack_order text, starred_blanks text, brand_logo text, brand_logo_width integer, brand_logo_height integer, brand_layout text, brand_name text, brand_phone text, brand_address_1 text, brand_address_2 text, brand_contact text, brand_wall_logo text, brand_wall_logo_width integer, brand_wall_logo_height integer, display_name text, brand_in_shop boolean (20 of 20 columns); extra_center_thickness_mm absent (expected absent); user_preferences_display_name_key_idx present (expected present)
  *   models: locked boolean, is_public boolean, hidden_at timestamp with time zone, started_from_id uuid, started_from_name text, copy_count integer (6 of 6 columns)
  *   user_blanks: id uuid, clerk_user_id text, copy jsonb, rocker jsonb, created_at timestamp with time zone, updated_at timestamp with time zone (6 of 6 columns)
  *   model_ratings: model_id uuid, clerk_user_id text, stars smallint, created_at timestamp with time zone, updated_at timestamp with time zone (5 of 5 columns)
  *   drizzle migrations recorded: <n>
  * with `missing` in place of any column it did not find, and the retired column's line-1 ending one
  * of `present (expected present)`, `absent (expected absent)`, `present (expected absent)` or
- * `absent (expected present)`. Line 2 reads `missing` in place of any `models` column it did not find
+ * `absent (expected present)`, followed by the index's `present (expected present)` or `missing (expected present)`. Line 2 reads `missing` in place of any `models` column it did not find
  * (`models: locked boolean, is_public missing, … (1 of 6 columns)` before migration 0016). Line 3 reads `missing` in place of any `user_blanks` column it did not find, and
  * `user_blanks missing (0 of 6 columns)` when the table is not there at all; line 4 the same for
  * `model_ratings` (`model_ratings missing (0 of 5 columns)`). Exits 1 when fewer than
  * 20 of the 20 columns match their types, when fewer than 6 of the 6 `models` columns match theirs,
  * when fewer than 6 of the 6 `user_blanks` columns match theirs, when fewer than 5 of the 5
- * `model_ratings` columns match theirs, or when the retired column's actual state differs from the
- * expected one. Only column names, their types
+ * `model_ratings` columns match theirs, when the retired column's actual state differs from the
+ * expected one, or when migration 0018's index is missing. Only column names, their types
  * and a count are ever printed — never the connection string, never row data. When the check itself
  * fails (the database can't be reached, say) it prints one fixed sentence with the error's kind and
  * code only — never the driver's message, which can name the database host — unless `--verbose` is
@@ -124,12 +127,14 @@
  *   production — Phase 21 go-live (plan 21-09), the founder only, from the main checkout. Migration 0016 (the
  *   Community Board Shop: five `models` columns, the `model_ratings` table and `user_preferences.display_name`) is
  *   ADDITIVE, so it runs BEFORE the push (CLAUDE.md Database). Migration 0017 (plan 21-10, D-31:
- *   `user_preferences.brand_in_shop`, the Show my logo in the Shop switch) is additive too and lands in the same one
- *   `npm run db:migrate:prod`, so production goes straight from 0015 to 0017: check first (expected `display_name missing,
- *   brand_in_shop missing (18 of 20 columns)`, `models: locked boolean, is_public missing, … (1 of 6 columns)` and
- *   `model_ratings missing (0 of 5 columns)`, exit 1), then migrate, then check again (expected `(20 of 20 columns)`,
- *   `(6 of 6 columns)` and `(5 of 5 columns)`, exit 0, two more migrations recorded). The same three commands as the
- *   go-lives above:
+ *   `user_preferences.brand_in_shop`, the Show my logo in the Shop switch) and migration 0018 (plan 21-11, D-38: the
+ *   unique index `user_preferences_display_name_key_idx` on the folded display name, no column) are additive too and
+ *   land in the same one `npm run db:migrate:prod`, so production goes straight from 0015 to 0018: check first
+ *   (expected `display_name missing, brand_in_shop missing (18 of 20 columns)` with
+ *   `user_preferences_display_name_key_idx missing (expected present)`, `models: locked boolean, is_public missing, …
+ *   (1 of 6 columns)` and `model_ratings missing (0 of 5 columns)`, exit 1), then migrate, then check again (expected
+ *   `(20 of 20 columns)` with the index `present (expected present)`, `(6 of 6 columns)` and `(5 of 5 columns)`, exit 0,
+ *   three more migrations recorded). The same three commands as the go-lives above:
  *     bash -c 'trap "rm -f .env.production.pull" EXIT INT TERM; npx vercel env pull --yes --environment=production .env.production.pull && CHECK_ENV_FILE=.env.production.pull npx --no-install tsx scripts/check-preference-columns.ts'
  *     npm run db:migrate:prod
  *     bash -c 'trap "rm -f .env.production.pull" EXIT INT TERM; npx vercel env pull --yes --environment=production .env.production.pull && CHECK_ENV_FILE=.env.production.pull npx --no-install tsx scripts/check-preference-columns.ts'
@@ -204,6 +209,9 @@ const MODEL_RATINGS_COLUMNS = [
  * absent unless `--before-drop`.
  */
 const RETIRED_COLUMN = "extra_center_thickness_mm";
+
+/** Phase 21 D-38, migration 0018: the unique index on the folded display name. Expected present. */
+const DISPLAY_NAME_INDEX = "user_preferences_display_name_key_idx";
 
 /** Quick 261016-mkb, migration 0011: the shaper's saved blanks, every column and its type. */
 const USER_BLANKS_COLUMNS = [
@@ -296,6 +304,15 @@ async function main(): Promise<void> {
   }
   const ratingsPresent = MODEL_RATINGS_COLUMNS.filter(({ name, type }) => ratingsFound.get(name) === type).length;
 
+  // Read-only, the index's name a bound parameter, in the register of the column reads above.
+  const indexResult = await db.execute(sql`
+    select indexname
+    from pg_indexes
+    where tablename = 'user_preferences'
+      and indexname = ${DISPLAY_NAME_INDEX}
+  `);
+  const indexPresent = indexResult.rows.length > 0;
+
   const countResult = await db.execute(sql`select count(*) as n from drizzle.__drizzle_migrations`);
   const recorded = String((countResult.rows[0] as { n: unknown } | undefined)?.n ?? "?");
 
@@ -307,7 +324,8 @@ async function main(): Promise<void> {
 
   console.log(
     `user_preferences: ${described.join(", ")} (${present} of ${NEW_COLUMNS.length} columns); ` +
-      `${RETIRED_COLUMN} ${actualWord} (${expectedWord})`,
+      `${RETIRED_COLUMN} ${actualWord} (${expectedWord}); ` +
+      `${DISPLAY_NAME_INDEX} ${indexPresent ? "present" : "missing"} (expected present)`,
   );
   console.log(
     `models: ${MODELS_COLUMNS.map(({ name }) => `${name} ${modelsFound.get(name) ?? "missing"}`).join(", ")} ` +
@@ -352,7 +370,8 @@ async function main(): Promise<void> {
     modelsPresent !== MODELS_COLUMNS.length ||
     userBlanksPresent !== USER_BLANKS_COLUMNS.length ||
     ratingsPresent !== MODEL_RATINGS_COLUMNS.length ||
-    retiredPresent !== expectPresent
+    retiredPresent !== expectPresent ||
+    !indexPresent
   ) {
     process.exitCode = 1;
   }

@@ -4,8 +4,9 @@
  *
  * - Anything but text is refused (`not-text`), and so is text holding a control character, which no keyboard types into
  *   a one-line field.
- * - The text is trimmed. Nothing left means "no name": `{ ok: true, name: null }`, which clears the stored name, so the
- *   shaper's public boards show no credit (D-04's default).
+ * - The text is trimmed. Nothing left is refused (`empty`): since D-36 (2026-12-12) every signed-in shaper has a display
+ *   name, chosen once in the dialog that cannot be dismissed, so a name can be changed but never cleared — an empty name
+ *   would put a board in the Shop with no maker, which the D-04 amendment rules out.
  * - More than 32 characters is refused (`too-long`); the field's own `maxLength` is a convenience, this is the rule.
  * - A name the blocked-word filter catches is refused (`blocked-name`), and the field says so in the house's one sentence.
  *
@@ -19,15 +20,15 @@ import { DISPLAY_NAME_MAX } from "./display-name-limit";
 export { DISPLAY_NAME_MAX };
 
 export type DisplayNameInputResult =
-  | { ok: true; name: string | null }
-  | { ok: false; reason: "not-text" | "too-long" | "blocked-name" };
+  | { ok: true; name: string }
+  | { ok: false; reason: "not-text" | "too-long" | "blocked-name" | "empty" };
 
 const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
 
 export function readDisplayNameInput(value: unknown): DisplayNameInputResult {
   if (typeof value !== "string") return { ok: false, reason: "not-text" };
   const trimmed = value.trim();
-  if (trimmed === "") return { ok: true, name: null };
+  if (trimmed === "") return { ok: false, reason: "empty" };
   if (CONTROL_CHARACTER.test(trimmed)) return { ok: false, reason: "not-text" };
   if (trimmed.length > DISPLAY_NAME_MAX) return { ok: false, reason: "too-long" };
   if (isBlockedName(trimmed)) return { ok: false, reason: "blocked-name" };
