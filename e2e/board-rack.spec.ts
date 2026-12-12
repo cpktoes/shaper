@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { RACK_COPY, rackHeadingLine } from "../components/setup/rack-config";
+import { SHOP_COPY } from "../lib/shop/shop-copy";
 import { drawnSpan, halfExtent } from "../lib/geometry/rack-art";
 import {
   HOVER_ONE_ROW_HEIGHT,
@@ -643,7 +644,7 @@ test.describe("the Board Rack on a computer — moving boards (15-11, sketch 010
     await page.waitForURL("**/design/outline");
   });
 
-  test("m17. ⋯ on the turned board: Move left, Move right, a line, Rename, Duplicate, Save board as file…, Lock board, Delete — and each Move is dimmed where it can't move", async ({
+  test("m17. ⋯ on the turned board: Move left, Move right, a line, Rename, Duplicate, Save board as file…, Make public…, Lock board, Delete — and each Move is dimmed where it can't move", async ({
     page,
   }) => {
     await openRack(page, RACK_STAND_IN_ROUTE, 15);
@@ -658,6 +659,8 @@ test.describe("the Board Rack on a computer — moving boards (15-11, sketch 010
       "menuitem:Duplicate",
       // Quick 261103-k8o: Save board as file… straight after Duplicate.
       `menuitem:${RACK_COPY.saveAsFile}`,
+      // Phase 21 (21-04): Make public… for a private board and a visitor without the premium mark.
+      `menuitem:${SHOP_COPY.rack.makePublicDots}`,
       "menuitemcheckbox:Lock board",
       "menuitem:Delete",
     ]);

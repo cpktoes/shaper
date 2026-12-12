@@ -4,6 +4,7 @@ import { SWIPE_SLOT } from "../lib/geometry/rack-layout";
 import { BANNER_DISMISSAL_KEY } from "../lib/models/banner-dismissal";
 import { IN_PROGRESS_KEY } from "../lib/models/rack-order";
 import { RACK_STAND_IN_ROUTE, standInRackRows } from "../lib/models/rack-stand-in";
+import { SHOP_COPY } from "../lib/shop/shop-copy";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
 import { freshPracticeRack } from "./helpers/practice-rack";
 
@@ -844,7 +845,7 @@ test.describe("the Board Rack on a phone — the ⋯ menu's rows and a keyboard'
     await dismissBannerAndTip(page);
   });
 
-  test("19p. with D-11's switch off, the swipe rack's ⋯ is Rename, Duplicate, Save board as file…, Lock board and Delete — no Move rows, and no Move button anywhere", async ({
+  test("19p. with D-11's switch off, the swipe rack's ⋯ is Rename, Duplicate, Save board as file…, Make public…, Lock board and Delete — no Move rows, and no Move button anywhere", async ({
     page,
   }) => {
     test.skip(PHONE_MOVE_VIA_MENU, "D-11's switch is on: the swipe rack's ⋯ offers the moves (20p)");
@@ -852,8 +853,15 @@ test.describe("the Board Rack on a phone — the ⋯ menu's rows and a keyboard'
     await page.getByRole("button", { name: `Board actions for ${board(1).name}` }).click();
     const menu = page.getByRole("menu");
     await expect(menu).toBeVisible();
-    // Quick 261103-k8o: Save board as file… straight after Duplicate.
-    await expect(menu.getByRole("menuitem")).toHaveText(["Rename", "Duplicate", RACK_COPY.saveAsFile, "Delete"]);
+    // Quick 261103-k8o: Save board as file… straight after Duplicate. Phase 21 (21-04): Make public… after it, for a
+    // shaper without the premium mark and a private board, as the practice rack's visitor and board are.
+    await expect(menu.getByRole("menuitem")).toHaveText([
+      "Rename",
+      "Duplicate",
+      RACK_COPY.saveAsFile,
+      SHOP_COPY.rack.makePublicDots,
+      "Delete",
+    ]);
     // The lock row (quick 261008-lsy) is a tick-box row, so it is not one of the menuitems above.
     await expect(menu.getByRole("menuitemcheckbox")).toHaveText(["Lock board"]);
     await expect(menu.getByRole("separator")).toHaveCount(0);

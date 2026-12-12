@@ -32,6 +32,12 @@
  * computer (15-11) a board is dragged, or moved one place from its ⋯ menu or with Alt + arrow
  * (`handleMoveOneStep`, which a keyboard on either rack reaches); while a ⋯ menu is open the rack
  * holds still, as it does under a dialog.
+ *
+ * Phase 21 (the Community Board Shop, D-01, D-03, D-17; UI § I): it also owns each board's Make public row. A premium
+ * shaper's tick goes both ways at once (`handleTogglePublic`); a shaper without the mark opens the one-way confirm
+ * (`MakePublicDialog`, mounted here beside the rack's other dialogs and never inside the ⋯ menu's popup). A name the
+ * Shop can't show is sent to Rename with the refusal line already in its slot. Whether the shaper carries the mark is
+ * `useBrand().premium`, the server's hand-off; `setModelPublic` decides again on the server either way.
  */
 
 import {
@@ -44,13 +50,15 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { deleteModel, duplicateModel, renameModel, setModelLocked } from "@/app/design/actions";
+import { deleteModel, duplicateModel, renameModel, setModelLocked, setModelPublic } from "@/app/design/actions";
+import { useBrand } from "@/components/brand-provider";
 import { BOARD_LOCK_COPY } from "@/components/design/board-lock-copy";
 import { useDesign } from "@/components/design/design-store";
 import { useCoarsePointer } from "@/components/design/use-viewer-media";
 import { downloadBoardFile } from "@/components/setup/board-file-download";
 import { DeleteConfirmDialog } from "@/components/setup/delete-confirm-dialog";
 import { HoverRack } from "@/components/setup/hover-rack";
+import { MakePublicDialog } from "@/components/setup/make-public-dialog";
 import { RackCaption } from "@/components/setup/rack-caption";
 import { RACK_COPY, holdToMoveEnabled, rackHeadingLine, type RackKind } from "@/components/setup/rack-config";
 import { RackStatus, useRackStatus, type RackStatusAvoid } from "@/components/setup/rack-status";
@@ -59,7 +67,8 @@ import { SwipeRack } from "@/components/setup/swipe-rack";
 import { useRackBoards, type RackBoard, type RackBoardEntry, type RackFocusRequest } from "@/components/setup/use-rack-boards";
 import { useRackOrder } from "@/components/setup/use-rack-order";
 import { DROP_STRIP } from "@/lib/geometry/rack-layout";
-import type { RackModel } from "@/lib/models/rack-models";
+import type { RackModel, RackShopState } from "@/lib/models/rack-models";
+import { SHOP_COPY } from "@/lib/shop/shop-copy";
 import {
   IN_PROGRESS_KEY,
   applyStoredOrder,
@@ -97,7 +106,16 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
   const { modelId, setModelId, setBoardName, setOpenBoardLocked, noteRenamed, flushAutosave, locked: openBoardLocked } =
     useDesign();
   const [renamingModel, setRenamingModel] = useState<RackModel | null>(null);
+  /** The line Rename opens with: set when Make public was refused for the board's name (Phase 21, D-17). */
+  const [renameError, setRenameError] = useState<string | null>(null);
   const [deletingModel, setDeletingModel] = useState<RackModel | null>(null);
+  /** The board whose one-way Make public confirm is open (Phase 21, D-03), and the confirm's failure line. */
+  const [makingPublic, setMakingPublic] = useState<RackModel | null>(null);
+  const [makePublicError, setMakePublicError] = useState<string | null>(null);
+  /** The Shop state just chosen for a board, against the row the rack holds now: the tick moves at once and the caption
+   * follows, until the page redraws with the saved state on a new row (as `chosenLocks` does for the lock). */
+  const [chosenShop, setChosenShop] = useState<Record<string, { model: RackModel; shop: RackShopState }>>({});
+  const { premium } = useBrand();
   const [duplicateErrors, setDuplicateErrors] = useState<Record<string, string>>({});
   /** A board's lock row failed (quick 261008-lsy): the words shown under its Open This Board. */
   const [lockErrors, setLockErrors] = useState<Record<string, string>>({});
@@ -224,7 +242,7 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
   if (boards.length === 0) return null;
 
   const openKey = hasInProgress ? IN_PROGRESS_KEY : modelId;
-  const frozen = renamingModel !== null || deletingModel !== null || menuOpen;
+  const frozen = renamingModel !== null || deletingModel !== null || makingPublic !== null || menuOpen;
   // The saved boards in the order they stand, from the boards the rack DRAWS: drop places and the
   // Move rows are worked out against those, so a board the browser couldn't draw (left out by
   // useRackBoards) never shifts a move by one place (code review IN-01).
@@ -249,7 +267,9 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
   const handleRenameConfirm = async (name: string) => {
     await flushAndSettle();
     if (!renamingModel) return;
-    await renameModel(renamingModel.id, name);
+    const result = await renameModel(renamingModel.id, name);
+    // A public board's new name the Shop can't show (Phase 21, D-17): the dialog shows the refusal and nothing changed.
+    if (!result.ok) return result;
     // The board being renamed may be the one open in the editor right now — the shared store
     // still holds its old name, and the next autosave would write that stale name straight back
     // over the rename we just confirmed. Keeping the store in sync is what stops that.
@@ -280,7 +300,13 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
     clearDuplicateError(model.id);
     await flushAndSettle();
     try {
-      await duplicateModel(model.id);
+      const result = await duplicateModel(model.id);
+      if (!result.saved) {
+        // A would-be-public copy whose name the Shop can't show (Phase 21, D-17): nothing was written.
+        setDuplicateErrors((prev) => ({ ...prev, [model.id]: SHOP_COPY.blockedName }));
+        announce(SHOP_COPY.blockedName, { visible: false });
+        return;
+      }
       // The copy stands beside its original (D-02, D-16) — said to a screen reader, no pill.
       announce(RACK_COPY.duplicated(model.name), { visible: false });
     } catch {
@@ -339,6 +365,78 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
     }
     if (model.id === openId.current) setOpenBoardLocked(next);
     announce(next ? BOARD_LOCK_COPY.locked(model.name) : BOARD_LOCK_COPY.unlocked(model.name), { visible: false });
+  };
+
+  /** Where a board stands with the Shop as the rack shows it: the choice just made for it, else its own row's state. */
+  const shopOf = (model: RackModel): RackShopState => {
+    const chosen = chosenShop[model.id];
+    return chosen && chosen.model === model ? chosen.shop : model.shop;
+  };
+  const chooseShop = (model: RackModel, shop: RackShopState | null) =>
+    setChosenShop((prev) => {
+      const next = { ...prev };
+      if (shop === null) delete next[model.id];
+      else next[model.id] = { model, shop };
+      return next;
+    });
+
+  /** Rename, opened on a board whose name the Shop refused, with the refusal already in its slot (D-17). */
+  const renameAfterRefusal = (model: RackModel) => {
+    setRenameError(SHOP_COPY.blockedName);
+    setRenamingModel(model);
+  };
+
+  /**
+   * A premium shaper's Make public tick (Phase 21, D-03; UI E12): public if private, private again if public. The tick
+   * moves at once and the caption follows; any order save still on its way lands first, like Lock. A refusal for the
+   * board's name opens Rename with the refusal line; any other failure puts the row back as it was and says so in the
+   * rack's status pill.
+   */
+  const handleTogglePublic = async (model: RackModel) => {
+    const next = shopOf(model) !== "public";
+    chooseShop(model, next ? "public" : "private");
+    await flushAndSettle();
+    try {
+      const result = await setModelPublic(model.id, next);
+      if (result.ok) return;
+      chooseShop(model, null);
+      if (result.reason === "blocked-name") renameAfterRefusal(model);
+      else announce(SHOP_COPY.rack.toggleFailed);
+    } catch {
+      chooseShop(model, null);
+      announce(SHOP_COPY.rack.toggleFailed);
+    }
+  };
+
+  /** `Make public…` (Phase 21, D-01; UI E11): the one-way confirm opens for this board. */
+  const handleMakePublic = (model: RackModel) => {
+    setMakePublicError(null);
+    setMakingPublic(model);
+  };
+
+  /** The confirm's Make Public: closes on success (the caption gains In the Shop and the row goes), sends a name the
+   * Shop can't show to Rename, and otherwise keeps the confirm open with its failure line. */
+  const handleMakePublicConfirm = async () => {
+    const model = makingPublic;
+    if (!model) return;
+    setMakePublicError(null);
+    await flushAndSettle();
+    try {
+      const result = await setModelPublic(model.id, true);
+      if (result.ok) {
+        chooseShop(model, "public");
+        setMakingPublic(null);
+        return;
+      }
+      if (result.reason === "blocked-name") {
+        setMakingPublic(null);
+        renameAfterRefusal(model);
+        return;
+      }
+    } catch {
+      // Shown below, like any other failure.
+    }
+    setMakePublicError(SHOP_COPY.rack.publicFailed);
   };
 
   /** Opens a board exactly as the old cards did: the saved board through the setup screen's
@@ -414,6 +512,10 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
         onSaveAsFile={model ? () => handleSaveAsFile(model) : undefined}
         onDelete={model ? () => setDeletingModel(model) : undefined}
         onToggleLock={model ? () => void handleToggleLock(model) : undefined}
+        shop={model ? shopOf(model) : "private"}
+        premium={premium}
+        onTogglePublic={model ? () => void handleTogglePublic(model) : undefined}
+        onMakePublic={model ? () => handleMakePublic(model) : undefined}
         duplicateError={model ? (duplicateErrors[model.id] ?? null) : null}
         lockError={model ? (lockErrors[model.id] ?? null) : null}
         carrying={kind === "swipe" ? carrying : null}
@@ -525,10 +627,23 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
       <RenameDialog
         open={renamingModel !== null}
         onOpenChange={(next) => {
-          if (!next) setRenamingModel(null);
+          if (!next) {
+            setRenamingModel(null);
+            setRenameError(null);
+          }
         }}
         currentName={renamingModel?.name ?? ""}
         onRename={handleRenameConfirm}
+        initialError={renameError}
+      />
+      <MakePublicDialog
+        open={makingPublic !== null}
+        onOpenChange={(next) => {
+          if (!next) setMakingPublic(null);
+        }}
+        boardName={makingPublic?.name ?? ""}
+        onConfirm={handleMakePublicConfirm}
+        error={makePublicError}
       />
       <DeleteConfirmDialog
         open={deletingModel !== null}

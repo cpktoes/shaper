@@ -70,6 +70,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { useAuth } from "@clerk/nextjs";
 import { saveModel } from "@/app/design/actions";
+import { BlockedNameError } from "@/lib/shop/shop-refusal";
 import {
   AUTOSAVE_DEBOUNCE_MS,
   decideAutosave,
@@ -1988,14 +1989,27 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   // (possibly still empty) boardName. `firstSaveRef` holds the save while it is on its way: the top
   // bar's Save and the tab band's "Untitled" can both be reached, and a second press must join the
   // first rather than insert a second board (T-raw-05).
+  //
+  // Phase 21 (D-12, D-13): a board opened from the Shop with Open as a Copy hands the server where it
+  // came from, as it stood at the press, so the copy remembers its original and the original's count
+  // of copies goes up by one. A signed-out visitor's copy carries the same memory in the browser's copy
+  // of the board and counts the same way once they sign in and save. A refusal for a name the Shop
+  // can't show (D-17) is thrown as `BlockedNameError`, which the name prompt turns into its one line.
   const firstSaveRef = useRef<Promise<void> | null>(null);
   const saveForFirstTime = (name: string): Promise<void> => {
     if (firstSaveRef.current) return firstSaveRef.current;
     if (state.modelId !== null) return Promise.resolve();
+    const startedFromAtPress = state.startedFromBoard;
     const running = (async () => {
       try {
-        const { id } = await saveModel(null, name, { ...designSnapshotFieldsRef.current, boardName: name });
-        markSaved(id, name);
+        const result = await saveModel(
+          null,
+          name,
+          { ...designSnapshotFieldsRef.current, boardName: name },
+          startedFromAtPress,
+        );
+        if (!result.ok) throw new BlockedNameError();
+        markSaved(result.id, name);
       } finally {
         firstSaveRef.current = null;
       }
@@ -2032,6 +2046,9 @@ export function DesignProvider({ children }: { children: ReactNode }) {
           // The server refused because the board was locked from another device (quick 261008-lsy):
           // nothing was written. This editor locks too, and the unsaved edit stays on screen — it is
           // saved only if the shaper presses Unlock.
+          // An update never answers a refusal (only a first save can be refused for its name), but the
+          // answer's type allows one: it is treated as the save not landing.
+          if (!result.ok) throw new Error("The save was refused.");
           if (result.locked) {
             lockedRef.current = true;
             setState((prev) => ({ ...prev, locked: true, saveStatus: "idle" }));

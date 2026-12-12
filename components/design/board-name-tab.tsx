@@ -40,6 +40,7 @@ import { bandBoardName, boardNameButtonLabel } from "@/components/design/board-n
 import { useDesign } from "@/components/design/design-store";
 import { BoardNamePrompt } from "@/components/setup/board-name-prompt";
 import { RenameDialog } from "@/components/setup/rename-dialog";
+import { BlockedNameError } from "@/lib/shop/shop-refusal";
 import { cn } from "@/lib/utils";
 
 /** The tabs' own touch box (same string as `tabbed-panel.tsx`): 44 dots tall, centred on the band. */
@@ -69,7 +70,10 @@ export function BoardNameTab({ touchClearance }: { touchClearance: boolean }) {
   // board refuses design changes in the store, so its name is kept in step without one.
   const handleRename = async (name: string) => {
     if (modelId === null) return;
-    await renameModel(modelId, name);
+    // A public board's new name is checked on the server (Phase 21, D-17); a refusal is shown in the
+    // rename box's own error place, and nothing changes.
+    const result = await renameModel(modelId, name);
+    if (!result.ok) throw new BlockedNameError();
     if (locked) noteRenamed(name);
     else setBoardName(name);
   };

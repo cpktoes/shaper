@@ -78,6 +78,18 @@ const HAND_SET_RECIPES: readonly { preset: number; inches: number; name: string 
 /** The row index that carries `STAND_IN_LONG_NAME`. */
 const LONG_NAME_ROW = 5;
 
+/**
+ * The Community Board Shop's two fixture boards (Phase 21, 21-04): on a rack of sixteen boards or more, board 15 is one
+ * the founder hid from the Shop and board 16 is a copy opened from the Shop board `Fish`. Racks of fifteen or fewer —
+ * the default and every older test's — are untouched.
+ */
+export const RACK_STAND_IN_HIDDEN_ID = "stand-in-15";
+export const RACK_STAND_IN_COPY_ID = "stand-in-16";
+/** The Shop board the copy fixture was opened from. */
+export const RACK_STAND_IN_COPY_ORIGIN = "Fish";
+/** The fewest boards a practice rack holds for the two Shop fixtures to stand on it. */
+const SHOP_FIXTURE_COUNT = 16;
+
 /** The newest stand-in board's save time; each later row is one hour older. */
 const NEWEST_SAVE_MS = Date.UTC(2026, 9, 4, 12);
 
@@ -121,12 +133,12 @@ function standInBoard(i: number): { name: string; fields: DesignSnapshotFields }
 export function standInRackRows(count: number): RackRow[] {
   return Array.from({ length: count }, (_, i) => {
     const { name, fields } = standInBoard(i);
-    return {
-      id: `stand-in-${String(i + 1).padStart(2, "0")}`,
-      name,
-      snapshot: JSON.parse(JSON.stringify(buildSnapshot(fields))),
-      updatedAt: new Date(NEWEST_SAVE_MS - i * HOUR_MS),
-    };
+    const id = `stand-in-${String(i + 1).padStart(2, "0")}`;
+    const updatedAt = new Date(NEWEST_SAVE_MS - i * HOUR_MS);
+    const row: RackRow = { id, name, snapshot: JSON.parse(JSON.stringify(buildSnapshot(fields))), updatedAt };
+    if (count >= SHOP_FIXTURE_COUNT && id === RACK_STAND_IN_HIDDEN_ID) return { ...row, isPublic: true, hiddenAt: updatedAt };
+    if (count >= SHOP_FIXTURE_COUNT && id === RACK_STAND_IN_COPY_ID) return { ...row, startedFromName: RACK_STAND_IN_COPY_ORIGIN };
+    return row;
   });
 }
 
@@ -158,6 +170,15 @@ export function standInRowsWithNames(rows: readonly RackRow[], names: ReadonlyMa
         : row.snapshot,
     };
   });
+}
+
+/**
+ * The practice rack's rows with each board's Shop visibility applied (Phase 21, 21-04): a row whose id is in `flags`
+ * takes that visibility, every other row comes out exactly as it went in. The flags themselves are kept per session by
+ * `lib/rack-stand-in-server.ts`, the way the locks are.
+ */
+export function standInRowsWithPublic(rows: readonly RackRow[], flags: Readonly<Record<string, boolean>>): RackRow[] {
+  return rows.map((row) => (Object.hasOwn(flags, row.id) ? { ...row, isPublic: flags[row.id] } : row));
 }
 
 /*

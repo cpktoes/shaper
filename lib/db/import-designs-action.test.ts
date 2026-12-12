@@ -23,9 +23,9 @@ import { standInRackRows } from "@/lib/models/rack-stand-in";
  * the actions write and answer — and that the page's preview says exactly what the import does.
  */
 
-const session = vi.hoisted(() => ({ userId: null as string | null }));
+const session = vi.hoisted(() => ({ userId: null as string | null, sessionClaims: null as unknown }));
 vi.mock("@clerk/nextjs/server", () => ({
-  auth: vi.fn(async () => ({ userId: session.userId })),
+  auth: vi.fn(async () => ({ userId: session.userId, sessionClaims: session.sessionClaims })),
   clerkClient: vi.fn(async () => ({ users: { deleteUser: vi.fn() } })),
 }));
 
@@ -158,6 +158,7 @@ const boardWrites = () =>
 
 beforeEach(() => {
   session.userId = null;
+  session.sessionClaims = null;
   fake.state.statements.length = 0;
   fake.state.respond = respond;
   account.boards = [];
@@ -233,12 +234,30 @@ describe("importMyDesigns", () => {
         name: fresh.name,
         snapshot: buildSnapshot(fieldsFor(fresh, fresh.name)),
         locked: false,
+        isPublic: true,
       },
     ]);
     expect(verbs()).not.toContain("update");
     expect(verbs()).not.toContain("delete");
-    expect(revalidatePath).toHaveBeenCalledTimes(1);
+    // Phase 21: a board imported without the premium mark is public, so the Shop's page is refreshed too.
+    expect(revalidatePath).toHaveBeenCalledTimes(2);
     expect(revalidatePath).toHaveBeenCalledWith("/");
+    expect(revalidatePath).toHaveBeenCalledWith("/shop");
+  });
+
+  it("Phase 21 (D-02): with the premium mark every imported board is private", async () => {
+    session.sessionClaims = { metadata: { plan: "pro" } };
+    const [fresh] = entriesOf([1]);
+    await importMyDesigns([fresh], false);
+    expect(boardWrites().map((values) => values.isPublic)).toEqual([false]);
+    expect(revalidatePath).not.toHaveBeenCalledWith("/shop");
+  });
+
+  it("Phase 21 (D-17): a board whose name can't be shown in the Shop is still imported, private", async () => {
+    const [fresh] = entriesOf([1]);
+    const rude = { ...fresh, name: "Sh1t Stick" };
+    expect(await importMyDesigns([rude], false)).toEqual({ imported: true, added: 1, alreadyThere: 0, copies: 0, failed: [] });
+    expect(boardWrites().map((values) => [values.name, values.isPublic])).toEqual([["Sh1t Stick", false]]);
   });
 
   it("with the box ticked, also adds the board already there as a copy, under a fresh id", async () => {
@@ -253,7 +272,7 @@ describe("importMyDesigns", () => {
     });
     const copyName = boardCopyName(there.name);
     expect(boardWrites()).toEqual([
-      { clerkUserId: SHAPER, name: copyName, snapshot: buildSnapshot(fieldsFor(there, copyName)), locked: false },
+      { clerkUserId: SHAPER, name: copyName, snapshot: buildSnapshot(fieldsFor(there, copyName)), locked: false, isPublic: true },
       expect.objectContaining({ id: fresh.id, name: fresh.name }),
     ]);
   });
@@ -270,6 +289,7 @@ describe("importMyDesigns", () => {
       name: fresh.name,
       snapshot: buildSnapshot(fieldsFor(fresh, fresh.name)),
       locked: false,
+      isPublic: true,
     });
     expect(account.boards.map((board) => board.name)).toEqual([fresh.name]);
   });
@@ -370,6 +390,7 @@ describe("the preview says exactly what the import does (the tracer, end to end)
     const again = await importMyDesigns(importBatches(read.boards)[0], false);
     expect(again).toEqual({ imported: true, added: 0, alreadyThere: 12, copies: 0, failed: [] });
     expect(boardWrites()).toEqual([]);
-    expect(revalidatePath).toHaveBeenCalledTimes(1);
+    // Once for the home page and once for the Shop, both from the first import; the second adds nothing.
+    expect(revalidatePath).toHaveBeenCalledTimes(2);
   });
 });

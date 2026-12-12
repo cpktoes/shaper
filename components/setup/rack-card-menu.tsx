@@ -16,6 +16,13 @@
  * works on a locked board too (saving a copy changes nothing). It downloads the one board as a small
  * file, to keep or to send to a friend — `board-rack.tsx`'s `handleSaveAsFile`.
  *
+ * Phase 21 (the Community Board Shop, D-01, D-03; UI § I): a Make public row sits between Save board as file… and the
+ * lock row. For a premium shaper it is a tick-box row in the lock row's own grammar — `Make public`, and ticked `In the
+ * Shop` with a small globe — that goes both ways. For a shaper without the mark, an old private board offers
+ * `Make public…`, whose ellipsis says a box follows: the rack's one-way confirm, mounted beside the rack and never inside
+ * this popup. A public board without the mark, and any board the founder hid, has no row — its caption says where it
+ * stands.
+ *
  * Phase 15 (the Move rows, D-12): given `moves`, the menu opens with `Move left` and `Move right`
  * above a divider, then today's three rows exactly as they were. A move that can't happen (the first
  * saved board's Move left, the last board's Move right) is dimmed and inert but keeps its place, so
@@ -25,9 +32,11 @@
  */
 
 import { Menu } from "@base-ui/react/menu";
-import { LockIcon, MoreVerticalIcon } from "lucide-react";
+import { GlobeIcon, LockIcon, MoreVerticalIcon } from "lucide-react";
 import { BOARD_LOCK_COPY } from "@/components/design/board-lock-copy";
 import { RACK_COPY } from "@/components/setup/rack-config";
+import type { RackShopState } from "@/lib/models/rack-models";
+import { SHOP_COPY } from "@/lib/shop/shop-copy";
 import { cn } from "@/lib/utils";
 
 // The minimum-row-height override below is the same idiom volume-controls.tsx, fin-controls.tsx
@@ -62,6 +71,14 @@ interface RackCardMenuProps {
   locked: boolean;
   /** The lock row was chosen: lock the board if it is open to change, unlock it if it is locked. */
   onToggleLock: () => void;
+  /** Where the board stands with the Community Board Shop (Phase 21): which Make public row, if any, it offers. */
+  shop: RackShopState;
+  /** Whether the shaper carries the premium mark, as the server handed it down (`useBrand().premium`). */
+  premium: boolean;
+  /** The premium tick-box row was chosen: public if private, private if public. */
+  onTogglePublic: () => void;
+  /** `Make public…` was chosen: the rack opens its one-way confirm. */
+  onMakePublic: () => void;
   /** Move left / Move right above a divider (the hover rack; the swipe rack only with D-11 on). */
   moves?: RackCardMoves;
   /** The menu opened or closed. */
@@ -77,6 +94,10 @@ export function RackCardMenu({
   onDelete,
   locked,
   onToggleLock,
+  shop,
+  premium,
+  onTogglePublic,
+  onMakePublic,
   moves,
   onOpenChange,
   className,
@@ -129,6 +150,23 @@ export function RackCardMenu({
             <Menu.Item onClick={onSaveAsFile} className={cn(ROW_CLASS, "text-surf-ink")}>
               {RACK_COPY.saveAsFile}
             </Menu.Item>
+            {premium && shop !== "hidden" && (
+              <Menu.CheckboxItem
+                data-rack-make-public
+                checked={shop === "public"}
+                closeOnClick
+                onCheckedChange={() => onTogglePublic()}
+                className={cn(ROW_CLASS, "text-surf-ink")}
+              >
+                {shop === "public" ? SHOP_COPY.rack.inShop : SHOP_COPY.rack.makePublic}
+                {shop === "public" && <GlobeIcon aria-hidden className="ml-auto size-4 text-surf-ink-muted" />}
+              </Menu.CheckboxItem>
+            )}
+            {!premium && shop === "private" && (
+              <Menu.Item data-rack-make-public onClick={onMakePublic} className={cn(ROW_CLASS, "text-surf-ink")}>
+                {SHOP_COPY.rack.makePublicDots}
+              </Menu.Item>
+            )}
             <Menu.CheckboxItem
               checked={locked}
               closeOnClick

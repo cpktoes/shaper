@@ -4,9 +4,19 @@
  * D-05's name prompt — opened by `SaveButton` when a signed-in shaper saves an unnamed board.
  * Built on the new shadcn `Dialog`/`Input` primitives, styled to match
  * `replace-board-dialog.tsx`'s surfaces. Copy is verbatim from the UI-SPEC Copywriting Contract.
+ *
+ * Phase 21 (the Community Board Shop): every board this prompt saves is a NEW board, and a shaper
+ * without the premium mark saves a public one, so under the field one muted line says so —
+ * `Saved boards join the Community Board Shop. Private boards are a premium feature.` — with
+ * `How the Shop works` a plain link to the Privacy page, in the legal pages' own link style (D-02,
+ * D-19, D-29). A premium shaper sees no line. Which is which is `useBrand().premium`, the server's
+ * hand-off, never a claim read in the browser. A name the Shop can't show is refused by the server
+ * (D-17): the store throws `BlockedNameError` and the error slot reads the one refusal sentence,
+ * the typed name kept in the field.
  */
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   Dialog,
   DialogContent,
@@ -16,6 +26,16 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useBrand } from "@/components/brand-provider";
+import { SHOP_COPY } from "@/lib/shop/shop-copy";
+import { BlockedNameError } from "@/lib/shop/shop-refusal";
+
+/** The legal pages' link style (`components/legal/legal-document.tsx`'s `LINK`), copied so the save box never
+ * pulls the Markdown renderer into the browser; `board-name-prompt.test.ts` holds the two strings equal. */
+const LINK = "font-bold text-surf-accent-ink underline-offset-4 hover:underline focus-ring-accent";
+
+/** The save box's failure line when the save itself did not land. */
+const SAVE_FAILED = "Couldn't save — check your connection and try again.";
 
 interface BoardNamePromptProps {
   open: boolean;
@@ -28,11 +48,23 @@ interface BoardNamePromptProps {
    * shaper wrote is lost. Omitted (the top bar's Save), the field starts empty as it always has.
    */
   initialName?: string;
+  /**
+   * The error line the prompt opens with (Phase 21): the top bar's Save sends a name already typed straight to the
+   * server, and when the Shop can't show it the prompt opens on that name with the refusal already in its slot.
+   */
+  initialError?: string | null;
 }
 
-export function BoardNamePrompt({ open, onOpenChange, onSave, initialName = "" }: BoardNamePromptProps) {
+export function BoardNamePrompt({
+  open,
+  onOpenChange,
+  onSave,
+  initialName = "",
+  initialError = null,
+}: BoardNamePromptProps) {
+  const { premium } = useBrand();
   const [name, setName] = useState(initialName);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
   const [saving, setSaving] = useState(false);
   // Re-filled on every open, adjusted during render (the same pattern as rename-dialog.tsx's
   // `wasOpen`): the existing reset on close below still clears a stale name for the no-initial case.
@@ -41,7 +73,7 @@ export function BoardNamePrompt({ open, onOpenChange, onSave, initialName = "" }
     setWasOpen(open);
     if (open) {
       setName(initialName);
-      setError(null);
+      setError(initialError);
       setSaving(false);
     }
   }
@@ -68,8 +100,8 @@ export function BoardNamePrompt({ open, onOpenChange, onSave, initialName = "" }
     try {
       await onSave(trimmed);
       handleOpenChange(false);
-    } catch {
-      setError("Couldn't save — check your connection and try again.");
+    } catch (caught) {
+      setError(caught instanceof BlockedNameError ? SHOP_COPY.blockedName : SAVE_FAILED);
       setSaving(false);
     }
   };
@@ -101,6 +133,14 @@ export function BoardNamePrompt({ open, onOpenChange, onSave, initialName = "" }
             }}
           />
           {error && <p className="text-sm text-destructive">{error}</p>}
+          {!premium && (
+            <p data-save-box-shop-line className="mt-1 text-xs text-surf-ink-muted">
+              {SHOP_COPY.saveBox.lead}
+              <Link href="/privacy" className={LINK}>
+                {SHOP_COPY.saveBox.link}
+              </Link>
+            </p>
+          )}
         </div>
         <DialogFooter>
           <Button onClick={() => void handleSubmit()} disabled={saving}>

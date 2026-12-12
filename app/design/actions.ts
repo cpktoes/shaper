@@ -10,12 +10,21 @@
  * (D-01), and a copy stands right after its original — which fixes the rack's order, even in a rack
  * never arranged (D-02, D-16). Renaming and every autosave never move a board (D-03), and deleting
  * one writes nothing to the order: the rack simply skips an id that has no board.
+ *
+ * Phase 21 (the Community Board Shop): whether a new board is public is decided here, on the server,
+ * from the session's premium mark alone (`isPremiumClaims(sessionClaims)`) and never from anything
+ * the browser sent — a shaper without the mark saves a public board, a premium shaper a private one
+ * (D-02, D-03, D-20). It is written once, at the insert: no update path names `isPublic` except
+ * `setModelPublic`'s, so an edit or an autosave can never change a board's visibility (D-01, D-05).
+ * A name that can't be shown in the Shop (`isBlockedName`, D-17) is refused before a board can go
+ * public: at a free shaper's first save, a rename of a public board, Make public and Duplicate.
  */
 
 import { auth } from "@clerk/nextjs/server";
 import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { boardCopyName } from "@/lib/account/import-designs";
+import { boardCopyName, boardIdOf } from "@/lib/account/import-designs";
+import { copyCountIncrement } from "@/lib/db/copy-count";
 import { db } from "@/lib/db/client";
 import { models, userPreferences } from "@/lib/db/schema";
 import { resolveCarryOverTipStyle } from "@/lib/fit-defaults-server";
@@ -25,7 +34,10 @@ import {
   parseSnapshot,
   type DesignSnapshotFields,
 } from "@/lib/models/design-snapshot";
-import { saveStandInLock, saveStandInName } from "@/lib/rack-stand-in-server";
+import { isPremiumClaims } from "@/lib/premium";
+import { saveStandInLock, saveStandInName, saveStandInPublic, standInPublicContext } from "@/lib/rack-stand-in-server";
+import { isBlockedName } from "@/lib/shop/blocked-words";
+import type { ShopRefusal } from "@/lib/shop/shop-refusal";
 import {
   orderAfterDuplicate,
   orderWithNewBoardFirst,
@@ -68,12 +80,26 @@ async function storeRackOrder(clerkId: string, ids: readonly string[]): Promise<
     });
 }
 
-export interface SaveModelResult {
-  id: string;
-  /** Present (and true) only when the board is locked: nothing was written (quick 261008-lsy). It
-   * happens when the board was locked from another device while this one still had it open; the
-   * editor then locks itself too, and the unsaved edit stays on screen. */
-  locked?: true;
+/**
+ * What `saveModel` answers. `ok: true` carries the row's id; `locked` is present (and true) only when
+ * the board is locked: nothing was written (quick 261008-lsy). It happens when the board was locked
+ * from another device while this one still had it open; the editor then locks itself too, and the
+ * unsaved edit stays on screen. `ok: false` is a first save refused before anything was written,
+ * because the board would be public and its name can't be shown in the Shop (Phase 21, D-17).
+ */
+export type SaveModelResult =
+  | { ok: true; id: string; locked?: true }
+  | { ok: false; reason: "blocked-name" };
+
+/** The Shop board a copy was opened from (21-01's `startedFromBoard`), read with suspicion: an id the
+ * database can hold (a dev stand-in's `stand-in-03` is dropped, its name kept) and a name cut at 60. */
+function validStartedFrom(startedFromBoard: unknown): { id: string | null; name: string } | null {
+  if (typeof startedFromBoard !== "object" || startedFromBoard === null) return null;
+  const { id, name } = startedFromBoard as { id?: unknown; name?: unknown };
+  const trimmed = typeof name === "string" ? name.trim().slice(0, 60) : "";
+  const validId = boardIdOf(id);
+  if (trimmed === "" && validId === null) return null;
+  return { id: validId, name: trimmed };
 }
 
 /**
@@ -91,8 +117,9 @@ export async function saveModel(
   modelId: string | null,
   name: string,
   snapshot: unknown,
+  startedFromBoard: { id: string; name: string } | null = null,
 ): Promise<SaveModelResult> {
-  const { userId } = await auth();
+  const { userId, sessionClaims } = await auth();
   if (!userId) throw new Error("Sign in to save a board.");
 
   const trimmed = name.trim();
@@ -121,9 +148,23 @@ export async function saveModel(
   const envelope = buildSnapshot({ ...design, boardName: trimmed });
 
   if (modelId === null) {
-    const [row] = await db.insert(models)
-      .values({ clerkUserId: userId, name: trimmed, snapshot: envelope })
+    // Phase 21 (D-02, D-03, D-20): public or private is the premium mark's answer and nothing the
+    // browser sent. A would-be-public board with a name the Shop can't show is refused here, before
+    // any statement runs, so nothing is saved (D-17); a premium shaper's private board is never checked.
+    const isPublic = !isPremiumClaims(sessionClaims);
+    if (isPublic && isBlockedName(trimmed)) return { ok: false, reason: "blocked-name" };
+
+    // A copy opened from the Shop (D-12): the new row remembers its original by name (and by id when
+    // the id is a real one), and the original's count of copies goes up by one in the SAME batch — one
+    // round trip, the database adding the one itself. An original deleted or hidden in the meantime
+    // matches no row; the copy still saves. Nothing on the original names who copied it.
+    const startedFrom = validStartedFrom(startedFromBoard);
+    const startedFromId = startedFrom?.id ?? null;
+    const startedFromName = startedFrom && startedFrom.name !== "" ? startedFrom.name : null;
+    const insert = db.insert(models)
+      .values({ clerkUserId: userId, name: trimmed, snapshot: envelope, isPublic, startedFromId, startedFromName })
       .returning({ id: models.id });
+    const [row] = startedFromId === null ? await insert : (await db.batch([insert, copyCountIncrement(startedFromId)]))[0];
 
     // D-01: in a rack the shaper has arranged, the new board stands first — right where the unsaved
     // board stood. With no stored order nothing is written: the automatic order already puts the
@@ -138,7 +179,8 @@ export async function saveModel(
     }
 
     revalidatePath("/");
-    return { id: row.id };
+    if (isPublic) revalidatePath("/shop");
+    return { ok: true, id: row.id };
   }
 
   // A row that no longer belongs to this shaper (deleted from another tab/device, or a stale id
@@ -155,12 +197,16 @@ export async function saveModel(
     const [current] = await db.select({ locked: models.locked })
       .from(models)
       .where(and(eq(models.id, modelId), eq(models.clerkUserId, userId)));
-    if (current?.locked === true) return { id: modelId, locked: true };
+    if (current?.locked === true) return { ok: true, id: modelId, locked: true };
     throw new Error("Couldn't find that board.");
   }
   revalidatePath("/");
-  return { id: row.id };
+  return { ok: true, id: row.id };
 }
+
+/** What `renameModel` answers: renamed, or refused because the board is public and the new name can't
+ * be shown in the Shop (Phase 21, D-17). A database failure still throws. */
+export type RenameModelResult = { ok: true } | { ok: false; reason: "blocked-name" };
 
 /**
  * Renames one board (D-13). Constrained on BOTH the row id AND the owning-user column, exactly
@@ -174,7 +220,7 @@ export async function saveModel(
  * name in the design screens' tab band (quick 261008-raw). Signed out, only the practice rack's
  * stand-in can take a rename (see above); the live site always asks for sign-in.
  */
-export async function renameModel(modelId: string, name: string): Promise<void> {
+export async function renameModel(modelId: string, name: string): Promise<RenameModelResult> {
   const { userId } = await auth();
 
   const trimmed = name.trim();
@@ -185,7 +231,7 @@ export async function renameModel(modelId: string, name: string): Promise<void> 
     // (`/test-rack`, test servers only) the new name goes to the practice rack's in-memory stand-in
     // (`lib/rack-stand-in-server.ts`, quick 261008-raw); anywhere else nothing is written and the
     // shaper is told to sign in, exactly as before.
-    if (await saveStandInName(modelId, trimmed)) return;
+    if (await saveStandInName(modelId, trimmed)) return { ok: true };
     throw new Error("Sign in to rename a board.");
   }
 
@@ -196,10 +242,13 @@ export async function renameModel(modelId: string, name: string): Promise<void> 
   // the embedded name never drift. The ownership-scoped read means a foreign row id reads
   // nothing and the action refuses (T-02-03), with duplicateModel's exact wording so the
   // message leaks nothing about whether the row exists.
-  const [source] = await db.select({ snapshot: models.snapshot })
+  const [source] = await db.select({ snapshot: models.snapshot, isPublic: models.isPublic })
     .from(models)
     .where(and(eq(models.id, modelId), eq(models.clerkUserId, userId)));
   if (!source) throw new Error("Couldn't find that board.");
+  // Phase 21 (D-17): a public board's new name is shown in the Shop, so a name the Shop can't show is
+  // refused before anything is written. A private board's name is the shaper's own business.
+  if (source.isPublic && isBlockedName(trimmed)) return { ok: false, reason: "blocked-name" };
 
   // A board still stored with a Phase 11 blank is carried over by its shape with the shaper's own
   // Tip Style (D-14, Pitfall 5), exactly as the rack reads it — and re-stored with the same five
@@ -213,10 +262,17 @@ export async function renameModel(modelId: string, name: string): Promise<void> 
     .set({ name: trimmed, snapshot: envelope, updatedAt: new Date() })
     .where(and(eq(models.id, modelId), eq(models.clerkUserId, userId)));
   revalidatePath("/");
+  if (source.isPublic) revalidatePath("/shop");
+  return { ok: true };
 }
 
 export interface DuplicateModelResult {
-  id: string;
+  /** The copy's id; absent when nothing was written. */
+  id?: string;
+  /** False only when the copy was refused before anything was written (Phase 21, D-17). */
+  saved: boolean;
+  /** Why the copy was refused: it would be public and its name can't be shown in the Shop. */
+  reason?: "blocked-name";
 }
 
 /**
@@ -235,7 +291,7 @@ export interface DuplicateModelResult {
  * of locked boards should be unlocked by default"): the source's lock is never read.
  */
 export async function duplicateModel(modelId: string): Promise<DuplicateModelResult> {
-  const { userId } = await auth();
+  const { userId, sessionClaims } = await auth();
   if (!userId) throw new Error("Sign in to duplicate a board.");
 
   const [source] = await db.select({ name: models.name, snapshot: models.snapshot })
@@ -253,8 +309,13 @@ export async function duplicateModel(modelId: string): Promise<DuplicateModelRes
   const copyName = boardCopyName(source.name);
   const envelope = buildSnapshot({ ...design, boardName: copyName });
 
+  // Phase 21 (D-02, D-17): a copy is a new board, public or private by the same rule as a first save;
+  // a would-be-public copy whose name can't be shown in the Shop is refused before it is written.
+  const isPublic = !isPremiumClaims(sessionClaims);
+  if (isPublic && isBlockedName(copyName)) return { saved: false, reason: "blocked-name" };
+
   const [row] = await db.insert(models)
-    .values({ clerkUserId: userId, name: copyName, snapshot: envelope, locked: false })
+    .values({ clerkUserId: userId, name: copyName, snapshot: envelope, locked: false, isPublic })
     .returning({ id: models.id });
 
   // D-02 / D-16: the copy stands right after its original, and the whole rack order is stored. A
@@ -270,7 +331,8 @@ export async function duplicateModel(modelId: string): Promise<DuplicateModelRes
   }
 
   revalidatePath("/");
-  return { id: row.id };
+  if (isPublic) revalidatePath("/shop");
+  return { id: row.id, saved: true };
 }
 
 /**
@@ -334,4 +396,59 @@ export async function setModelLocked(modelId: string, locked: boolean): Promise<
   if (!row) throw new Error("Couldn't find that board.");
   revalidatePath("/");
   return { saved: true };
+}
+
+/** What `setModelPublic` answers: stored, or a refusal the rack shows in words (Phase 21). */
+export type SetModelPublicResult = { ok: true } | ShopRefusal;
+
+/**
+ * Makes one of the shaper's own boards public, or (premium only) private again (Phase 21, D-01, D-02, D-03).
+ *
+ * - Who is asking, and whether they carry the premium mark, comes from the session alone (D-20); the browser only names
+ *   the board and the wish.
+ * - Without the mark a board can only go one way: asked to make one private, this refuses with `not-premium` before any
+ *   statement (D-02).
+ * - Going public, the board's OWN stored name is read and checked (D-17): a name the Shop can't show answers
+ *   `blocked-name`, and the rack sends the shaper to Rename. A board that is not this shaper's reads nothing and answers
+ *   `not-public` — it can't be made public by them.
+ * - The update writes `isPublic` and nothing else — not the design, not `updatedAt`, so "Last touched" keeps meaning
+ *   when the board itself last changed — constrained on both the row id and the owner, like every mutation here.
+ * - It never clears `hiddenAt`: a board the founder hid stays out of the Shop whatever this says.
+ */
+export async function setModelPublic(modelId: string, isPublic: boolean): Promise<SetModelPublicResult> {
+  const { userId, sessionClaims } = await auth();
+  if (!userId) {
+    // A signed-out caller never reaches the database. On the practice rack used by the browser tests
+    // (`/test-rack`, test servers only) the same three rules run against the practice rack's in-memory
+    // stand-in, the premium question answered by the brand stand-in's cookie; anywhere else nothing is
+    // written and the shaper is told to sign in.
+    const practice = await standInPublicContext(modelId);
+    if (practice.kind === "off") return { ok: false, reason: "signed-out" };
+    if (!isPublic && !practice.premium) return { ok: false, reason: "not-premium" };
+    if (isPublic && practice.name === null) return { ok: false, reason: "not-public" };
+    if (isPublic && practice.name !== null && isBlockedName(practice.name)) return { ok: false, reason: "blocked-name" };
+    return (await saveStandInPublic(modelId, isPublic)) ? { ok: true } : { ok: false, reason: "signed-out" };
+  }
+
+  if (typeof isPublic !== "boolean" || typeof modelId !== "string" || modelId.length === 0) {
+    return { ok: false, reason: "not-public" };
+  }
+  if (!isPublic && !isPremiumClaims(sessionClaims)) return { ok: false, reason: "not-premium" };
+
+  if (isPublic) {
+    const [board] = await db.select({ name: models.name })
+      .from(models)
+      .where(and(eq(models.id, modelId), eq(models.clerkUserId, userId)));
+    if (!board) return { ok: false, reason: "not-public" };
+    if (isBlockedName(board.name)) return { ok: false, reason: "blocked-name" };
+  }
+
+  const [row] = await db.update(models)
+    .set({ isPublic })
+    .where(and(eq(models.id, modelId), eq(models.clerkUserId, userId)))
+    .returning({ id: models.id });
+  if (!row) return { ok: false, reason: "not-public" };
+  revalidatePath("/");
+  revalidatePath("/shop");
+  return { ok: true };
 }

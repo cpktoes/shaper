@@ -64,6 +64,13 @@ interface BrandContextValue {
    * locked. Phase 20's one gate on the client; the server has already decided.
    */
   proFiles: boolean;
+  /**
+   * Whether this visitor carries the premium mark, as the server handed it down (Phase 21, D-02, D-19): the Community
+   * Board Shop's one premium question on the client — which Make public row a rack card's ⋯ menu offers, and whether
+   * the save box says new boards join the Shop. The same truth as `proFiles`, named for what it is; the server decides
+   * every save itself, so this only picks what is drawn.
+   */
+  premium: boolean;
   setBrandLine: (key: BrandLineKey, value: string) => void;
   setBrandLayout: (layout: BrandLayout) => void;
   setBrandLogo: (logo: BrandLogo | null) => void;
@@ -229,6 +236,7 @@ export function BrandProvider({ handoff, children }: { handoff: BrandHandoff; ch
       activeBrand,
       bayLogo,
       proFiles: handoff.kind !== "locked",
+      premium: handoff.kind !== "locked",
       setBrandLine,
       setBrandLayout,
       setBrandLogo,

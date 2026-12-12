@@ -8,8 +8,14 @@ import {
   standInRackRows,
   standInRowsWithLocks,
   standInRowsWithNames,
+  standInRowsWithPublic,
 } from "@/lib/models/rack-stand-in";
-import { standInLocksForRequest, standInNamesForRequest, standInRackOrderForRequest } from "@/lib/rack-stand-in-server";
+import {
+  standInLocksForRequest,
+  standInNamesForRequest,
+  standInPublicForRequest,
+  standInRackOrderForRequest,
+} from "@/lib/rack-stand-in-server";
 
 export const metadata: Metadata = {
   title: "Shaper Assistant — Practice Rack",
@@ -54,10 +60,15 @@ export default async function TestRackPage({
   const locks = await standInLocksForRequest();
   // The boards this session has renamed from the tab band (quick 261008-raw), kept the same way.
   const names = await standInNamesForRequest();
+  // The boards this session has made public or private from the ⋯ menu (Phase 21, 21-04), kept the same way.
+  const shop = await standInPublicForRequest();
   return (
     <SetupScreen
       models={rackModelsFromRows(
-        standInRowsWithLocks(standInRowsWithNames(standInRackRows(standInBoardCount(boards)), names), locks),
+        standInRowsWithPublic(
+          standInRowsWithLocks(standInRowsWithNames(standInRackRows(standInBoardCount(boards)), names), locks),
+          shop,
+        ),
       )}
       rackOrder={rackOrder}
     />
