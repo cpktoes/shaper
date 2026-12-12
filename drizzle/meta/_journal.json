@@ -120,6 +120,13 @@
       "when": 1797020527566,
       "tag": "0016_community_board_shop",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797096074501,
+      "tag": "0017_brand_in_shop",
+      "breakpoints": true
     }
   ]
 }

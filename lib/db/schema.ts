@@ -196,6 +196,9 @@ export const userPreferences = pgTable("user_preferences", {
   // Phase 21 (D-04), migration 0016: the name shown with the shaper's public boards in the Community
   // Board Shop; null = none, and no name is shown.
   displayName: text("display_name"),
+  // Phase 21 (D-31), migration 0017: whether a premium shaper's paper logo shows on their public boards' Shop preview —
+  // nullable on purpose, null reads as on (`brandInShopOf`), so every existing account starts with it on.
+  brandInShop: boolean("brand_in_shop"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
