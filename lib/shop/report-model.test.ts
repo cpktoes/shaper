@@ -96,4 +96,18 @@ describe("reportModel's email says when the board showed its maker's logo (D-34)
     expect(mocks.readShopLogo).not.toHaveBeenCalled();
     expect(mocks.sent).toHaveLength(0);
   });
+
+  it("a board that is not in the Shop does not use up one of the reporter's reports (review WR-04)", async () => {
+    mocks.reportTargetOf.mockResolvedValueOnce(null as never);
+    await reportModel(BOARD_ID);
+    expect(mocks.takeShopReportSlotForRequest).not.toHaveBeenCalled();
+  });
+
+  it("a real board takes one slot, and a refused slot sends nothing", async () => {
+    await reportModel(BOARD_ID);
+    expect(mocks.takeShopReportSlotForRequest).toHaveBeenCalledTimes(1);
+    mocks.takeShopReportSlotForRequest.mockReturnValueOnce(false);
+    await expect(reportModel(BOARD_ID)).resolves.toEqual({ ok: false, reason: "too-many-reports" });
+    expect(mocks.sent).toHaveLength(1);
+  });
 });

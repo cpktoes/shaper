@@ -119,11 +119,17 @@ describe("the Shop's actions (app/actions/shop.ts)", () => {
     expect(rate.indexOf("safeParse")).toBeLessThan(rate.indexOf("shopWriteTargetOf"));
   });
 
-  it("a report is limited per account before anything is read, writes nothing, and never names the reporter", () => {
+  it("a report is limited per account once the board is known to be in the Shop and before anything is sent, writes nothing, and never names the reporter", () => {
     expect(actions.map((fn) => fn.name)).toContain("reportModel");
     const report = bodyOf(actionSource, "reportModel");
-    expect(report.indexOf("takeShopReportSlotForRequest(userId)")).toBeGreaterThan(-1);
-    expect(report.indexOf("takeShopReportSlotForRequest(userId)")).toBeLessThan(report.indexOf("reportTargetOf"));
+    // The board is resolved first so a "not public" answer never burns a slot (review WR-04); the slot is taken before
+    // the logo read, the delivery and the send, so nothing leaves the server without one.
+    const slot = report.indexOf("takeShopReportSlotForRequest(userId)");
+    expect(slot).toBeGreaterThan(-1);
+    expect(report.indexOf("reportTargetOf")).toBeGreaterThan(-1);
+    expect(slot).toBeGreaterThan(report.indexOf("reportTargetOf"));
+    expect(slot).toBeLessThan(report.indexOf("readShopLogo"));
+    expect(slot).toBeLessThan(report.indexOf("sendWithResend("));
     expect(report).toMatch(/kind === "none"\)\s*return\s*\{\s*ok:\s*true,\s*delivered:\s*false\s*\}/);
     expect(report).toMatch(/sendWithResend\(/);
     expect(report).not.toMatch(/upsertRating|hideModelById/);
