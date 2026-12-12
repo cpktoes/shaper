@@ -67,7 +67,7 @@ describe("accountDeletionStatements", () => {
 });
 
 describe("deleteAccountData", () => {
-  it("11. resolves { boards, settings, savedBlanks } from the first three of the four returned row arrays (one per statement, the ratings last), batch called once with four statements (the ratings too)", async () => {
+  it("11. resolves { boards, settings, savedBlanks, ratings } from the four returned row arrays (one per statement, the ratings last), batch called once with four statements (the ratings too)", async () => {
     const batchSpy = vi
       .spyOn(testDb, "batch")
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -75,19 +75,19 @@ describe("deleteAccountData", () => {
 
     const result = await deleteAccountData(testDb, "user_test");
 
-    expect(result).toEqual({ boards: 2, settings: 1, savedBlanks: 3 });
+    expect(result).toEqual({ boards: 2, settings: 1, savedBlanks: 3, ratings: 1 });
     expect(batchSpy).toHaveBeenCalledTimes(1);
     expect(batchSpy.mock.calls[0][0]).toHaveLength(4);
     batchSpy.mockRestore();
   });
 
-  it("12. an empty repeat delivery resolves { boards: 0, settings: 0, savedBlanks: 0 }", async () => {
+  it("12. an empty repeat delivery resolves { boards: 0, settings: 0, savedBlanks: 0, ratings: 0 }", async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const batchSpy = vi.spyOn(testDb, "batch").mockResolvedValue([[], [], [], []] as any);
 
     const result = await deleteAccountData(testDb, "user_test");
 
-    expect(result).toEqual({ boards: 0, settings: 0, savedBlanks: 0 });
+    expect(result).toEqual({ boards: 0, settings: 0, savedBlanks: 0, ratings: 0 });
     batchSpy.mockRestore();
   });
 
@@ -114,8 +114,8 @@ describe("deleteAccountData", () => {
     const first = await deleteAccountData(testDb, "user_test");
     const second = await deleteAccountData(testDb, "user_test");
 
-    expect(first).toEqual({ boards: 2, settings: 1, savedBlanks: 1 });
-    expect(second).toEqual({ boards: 0, settings: 0, savedBlanks: 0 });
+    expect(first).toEqual({ boards: 2, settings: 1, savedBlanks: 1, ratings: 1 });
+    expect(second).toEqual({ boards: 0, settings: 0, savedBlanks: 0, ratings: 0 });
     expect(batchSpy).toHaveBeenCalledTimes(2);
     batchSpy.mockRestore();
   });

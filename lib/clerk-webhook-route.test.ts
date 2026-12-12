@@ -127,7 +127,7 @@ describe("POST /api/webhooks/clerk (the real route)", () => {
     const response = await POST(signedRequest(userDeletedBody(ROUTE_USER_ID)));
 
     expect(response.status).toBe(200);
-    expect(await response.text()).toBe("Deleted: saved boards 1, settings rows 1, saved blanks 2");
+    expect(await response.text()).toBe("Deleted: saved boards 1, settings rows 1, saved blanks 2, ratings 1");
     expect(batchSpy).toHaveBeenCalledTimes(1);
     const statements = batchSpy.mock.calls[0][0] as { toSQL: () => { sql: string; params: unknown[] } }[];
     expect(statements).toHaveLength(4);
