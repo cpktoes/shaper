@@ -2,7 +2,7 @@
 phase: 21-community-board-shop
 plan: 04
 subsystem: community-board-shop
-status: checkpoint
+status: complete
 tags: [shop, saving, board-rack, visibility, blocked-names, copy-count, stand-in]
 requires: [21-01, 21-02]
 provides:
@@ -75,7 +75,7 @@ mark; every board's ⋯ menu offers Make public (a one-way warning without the m
 rack card says In the Shop, Hidden from the Shop or Started from on its one Last touched line; a copy's first save
 adds one to the original's copy count; and a name the Shop can't show is refused at every way in, with one sentence.
 
-**Status: paused at the founder's look (Task 4, a blocking human-verify checkpoint).** Tasks 1–3 are committed and
+**Status: complete — the founder approved on 2026-12-12.** Tasks 1–3 are committed and
 the gate ran as the orchestrator scoped it (below); the five pictures are below.
 
 ## What changes for the shaper
@@ -210,9 +210,13 @@ dev-only stand-in switch is on and the visitor is signed out.
 
 None.
 
-## Founder's answer
+## Founder's answer: approved 2026-12-12
 
-Awaiting — Task 4 is a blocking human-verify checkpoint.
+The five pictures went to the founder with the other Wave 2 checkpoints. He asked one question first — *"21-04 without pro, the board
+is always public does it need the popup?"* — and was told the warning never shows on an everyday save: a free shaper's new board joins
+the Shop with only the save box's line, and the one-way warning fires only on a board saved private before the Shop opened (D-01) or an
+imported board kept private for a name the Shop can't show, the two cases where Make public… can't be undone. Given the choice of
+"approved" or "drop the popup", he answered **"Approved."** Nothing changes on this plan.
 
 ## Self-Check: PASSED
 
