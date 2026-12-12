@@ -2,7 +2,7 @@
 phase: 21-community-board-shop
 plan: 03
 subsystem: community-board-shop
-status: checkpoint
+status: complete
 tags: [shop, rating, report, moderation, server-actions, stand-in]
 requires: [21-01]
 provides:
@@ -169,3 +169,8 @@ None beyond the plan's threat model — three new server actions, each authentic
 
 All eight created source files, the eight pictures and their archived source exist; commits 09d35bd6,
 c516206e, 15384aee, c44ae432 and d84914ac are on this branch; no loose scratch spec under e2e/.
+
+## Founder's look: approved 2026-12-12
+
+The pictures above went to the founder with the four other Wave 2 checkpoints. His answer, 2026-12-12, in one message
+with his notes on 21-04 and 21-05: **"Approve the others."** Nothing to change on this plan.
