@@ -72,7 +72,7 @@ metrics:
 actuals:
   tokens: 25400
   tasks: 6
-  commits: 7
+  commits: 8
 ---
 
 # Phase 21 Plan 10: A Pro shaper's logo on the Shop preview, with a switch to turn it off. Summary
@@ -181,6 +181,7 @@ Every other board is free. The viewer's own board (-11) follows the viewer's own
 | 3 | 45c51048 | A Pro shaper can untick "Show my logo in the Shop" in App Default Settings |
 | 4 | cda8945a | Report Board's email says when the board showed its maker's logo, and the privacy page says where the logo appears |
 | 5 | c1111d89 | Six pictures for the founder's look, with the scratch tests that took them kept in an archive beside them |
+| 5 (again) | see the next commit | Four more pictures, square, tall and very wide logos, with zoomed head crops (the founder's question) |
 
 ## Gate (scoped, run in the order the orchestrator set)
 
@@ -211,9 +212,40 @@ All six are in `/Users/kontoes/Code/shaper/.claude/worktrees/agent-ae7611af9ddbf
 | 21-10-settings-switch-desktop.png | App Default Settings on a computer: COMMUNITY → Display name "Salt Line" → the ticked "Show my logo in the Shop" and its help line, above YOUR BRAND |
 | 21-10-settings-switch-iphone.png | The same on an iPhone; the tick row is a 44-dot touch row |
 
+### Square, tall and very wide logos (the founder's question, "What about square or tall logos vs horizontal ones?")
+
+Every logo is drawn 32 dots tall at its own shape, unless that would make it wider than 160 dots. A logo wider than that is drawn 160 dots wide and shrinks in height to keep its shape (`shopLogoBox`). The boxes each fixture logo gets:
+
+| Logo (fixture size) | Shape | Drawn box (width × height, dots) | Credit row's height |
+|---|---|---|---|
+| wide (1024 × 256), the first set's pictures | 4 : 1 | 128 × 32 | 32 |
+| square (600 × 600) | 1 : 1 | 32 × 32 | 32 |
+| tall (300 × 600) | 1 : 2 | 16 × 32 | 32 |
+| very wide (1024 × 119) | about 8.6 : 1 | 160 × 18.6 (the 160-dot cap) | 18.6 |
+
+So a square or tall logo is small, a 32-dot square or a 16-dot sliver, while a horizontal one gets up to 160 dots of width. A very wide logo hits the width cap and stands shorter than the 32-dot line, so it barely grows the head: its row is 18.6 dots against the words' 16. A square logo grows the head exactly as the wide one does. On an iPhone with Safari's bar (390 × 664), the square logo's preview scrolls 25 dots, the same as the wide one (open question 2).
+
+**How these four were taken:**
+- The board and name are the same as the wide picture's, Shortboard 6'0" "Shaped by Salt Line", so the shapes compare like for like.
+- The scratch test swaps the preview's drawn logo for each fixture's PNG in the browser and gives it the box `shopLogoBox` computes. No app code was changed.
+- A cross-check in the same test first proved the app's own path draws those exact boxes:
+  - Fish, the `alone` case with the tall logo: 16 × 32
+  - Longboard 12'0", the `widest` case with the very wide logo: 160 × 18.59
+  - the viewer's own board with the brand stand-in's `square` logo: 32 × 32
+- On a computer none of the four previews scrolls.
+
+| Picture | What it shows |
+|---|---|
+| 21-10-preview-logo-square-desktop.png (zoomed head: -head.png) | 1280 × 800: the square logo, 32 × 32, beside "Shaped by Salt Line" |
+| 21-10-preview-logo-tall-desktop.png (zoomed head: -head.png) | 1280 × 800: the tall logo, 16 × 32 |
+| 21-10-preview-logo-very-wide-desktop.png (zoomed head: -head.png) | 1280 × 800: the very wide logo at the 160-dot cap, 160 × 18.6, with a visibly shorter credit row |
+| 21-10-preview-logo-square-iphone.png (head crop: -head.png) | 390 × 844: the square logo on a phone |
+
+The desktop head crops are at twice the screen's sharpness. The full pictures are at the screen's own size, like the first set.
+
 The round "N" in the bottom-left corner of the preview pictures is the development server's own badge. It never appears on the live site.
 
-The scratch tests are archived as `21-10-pictures-source.tar.gz`. It holds `shop-logo-pictures.spec.ts` and the scroll measurement `measure-scroll.spec.ts`; neither is committed loose.
+The scratch tests are archived as `21-10-pictures-source.tar.gz`. It holds `shop-logo-pictures.spec.ts`, the scroll measurement `measure-scroll.spec.ts`, and `shop-logo-shapes.spec.ts` (the square, tall and very wide pictures and their cross-check); none is committed loose.
 
 ## Deviations from Plan
 
