@@ -123,6 +123,20 @@ h2 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 700; text-transf
 .vC .card .name { align-self: flex-end; height: auto; max-height: 100%; }
 .vC .card svg.board { max-width: 100%; }
 
+/* ---- D: standing, the name across on one line, the stars stacked up the side (the founder, round four) ---- */
+.vD { --card-min: 142px; --card-min-phone: 108px; --card-w: 142px; }
+.vD.two { --card-min-phone: 160px; }
+.vD .card .art { display: flex; align-items: stretch; gap: 6px; height: var(--art-h, 170px); min-width: 0; }
+.vD .card .rcol { flex: none; width: 31px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.vD .card .rcol .stars { flex-direction: column; gap: 2px; margin: 0; }
+.vD .card .rcol .stars svg { width: 12px; height: 12px; }
+.vD .card .rcol .num { margin-top: 3px; font-size: 11px; line-height: 1.3; font-weight: 600; color: var(--ink); }
+.vD .card .rcol .cnt { font-size: 10px; line-height: 1.2; font-weight: 600; color: var(--muted); }
+.vD .card .rcol.unrated { color: var(--muted); }
+.vD .card .rcol .one { font-size: 14px; line-height: 1; }
+.vD .card .well { flex: 1; min-width: 0; display: flex; justify-content: center; align-items: center; padding-left: 2px; }
+.vD .card svg.board { height: 100%; max-width: 100%; }
+
 /* ---- the preview (the opened card): today's stack, or fitted to the screen ---- */
 .scrim { position: absolute; inset: 0; background: rgba(0,0,0,.45); display: none; z-index: 5; }
 .scrim.open { display: block; }
@@ -162,7 +176,7 @@ h2 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 700; text-transf
 <body>
 <div id="bar">
   <b>024 Shop card</b>
-  <span class="grp"><span>Variant</span><button data-var="A" class="on">A · Lying, a little bigger</button><button data-var="B">B · Standing, name up the side</button><button data-var="C">C · Standing at one scale</button></span>
+  <span class="grp"><span>Variant</span><button data-var="A" class="on">A · Lying, a little bigger</button><button data-var="B">B · Standing, name up the side</button><button data-var="C">C · Standing at one scale</button><button data-var="D">D · Standing, name across, stars up the side</button></span>
   <span class="grp"><span>Board</span><button data-sz="s" class="on">170 · today</button><button data-sz="m">210</button><button data-sz="l">250</button></span>
   <span class="grp"><span>Phone /shop</span><button data-pg="3" class="on">Three a row</button><button data-pg="2">Two a row</button></span>
   <span class="grp"><span>Preview</span><button data-pv="today" class="on">Today</button><button data-pv="fitted">Fitted</button></span>
@@ -256,6 +270,19 @@ function starsHtml(avg, count) {
   s += "</span>";
   return s + (count > 0 ? `${avg.toFixed(1)}<span class="count"> (${count.toLocaleString("en-US")})</span>` : `<span class="count">Not rated</span>`);
 }
+function starsColumn(avg, count) {
+  const rated = count > 0;
+  const num = rated ? `<span class="num">${avg.toFixed(1)}</span><span class="cnt">${count.toLocaleString("en-US")}</span>` : "";
+  if (state.stars === "one") return `<span class="rcol ${rated ? "" : "unrated"}"><span class="one">${rated ? "★" : "☆"}</span>${num}</span>`;
+  let st = '<span class="stars">';
+  for (let i = 0; i < 5; i++) {
+    const f = Math.max(0, Math.min(1, (avg ?? 0) - i));
+    const id = "c" + (starId++);
+    st += `<svg viewBox="0 0 24 24"><path class="empty" d="${STAR}"/>` +
+      (f > 0 ? `<clipPath id="${id}"><rect x="0" y="0" width="${(24 * f).toFixed(1)}" height="24"/></clipPath><path class="full" clip-path="url(#${id})" d="${STAR}"/>` : "") + `</svg>`;
+  }
+  return `<span class="rcol ${rated ? "" : "unrated"}">${st}</span>${num}</span>`;
+}
 const maxLen = Math.max(...DATA.map((b) => b.lengthMm));
 function cardHtml(b, i) {
   const dims = b.dims[state.units];
@@ -266,6 +293,11 @@ function cardHtml(b, i) {
     return `<button type="button" class="card" data-i="${i}" title="${b.name.replace(/"/g, "&quot;")}" aria-label="${title.replace(/"/g, "&quot;")}">
       <svg class="board" viewBox="${b.lying.viewBox}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><path d="${b.lying.board}"/></svg>
       <span class="lines"><span class="name">${b.name}</span><span class="ln">${dims}</span><span class="ln">${b.litres}</span>${rating}</span></button>`;
+  }
+  if (state.variant === "D") {
+    return `<button type="button" class="card" data-i="${i}" title="${b.name.replace(/"/g, "&quot;")}" aria-label="${title.replace(/"/g, "&quot;")}">
+      <span class="art">${starsColumn(b.ratingAverage, b.ratingCount)}<span class="well"><svg class="board" viewBox="${b.standing.viewBox}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><path d="${b.standing.board}"/></svg></span></span>
+      <span class="lines"><span class="name">${b.name}</span><span class="ln">${dims}</span><span class="ln">${b.litres}</span></span></button>`;
   }
   const vb = b.standing.viewBox.split(" ").map(Number);
   const aspect = vb[2] / vb[3];
@@ -310,7 +342,7 @@ document.getElementById("bar").addEventListener("click", (e) => {
   else if (b.id === "noteBtn") { const n = document.getElementById("note"); n.style.display = n.style.display === "none" ? "" : "none"; return; }
   render();
 });
-document.getElementById("note").innerHTML = "<b>What this asks.</b> How a Community Board Shop card should carry its board and its four lines. <b>A</b> keeps the board lying, nose left, in a card a little bigger (188 dots, eight a row at 1600) with room for a name on two lines. <b>B</b> stands the board nose up, fitted to its box, with the name running up the card's side and the three number lines below. <b>C</b> is B with every board at one true scale on one floor, the Board Rack's rule: the 12'0\" fills the box and the 4'0\" stands short beside it. Stars: five filled stars with the number and count after them, or today's one star. Every board is one of the twenty stand-in boards the browser suite uses, drawn through the app's own outline maths and worded by its own formatters.";
+document.getElementById("note").innerHTML = "<b>What this asks.</b> How a Community Board Shop card should carry its board and its four lines. <b>A</b> keeps the board lying, nose left, in a card a little bigger (188 dots, eight a row at 1600) with room for a name on two lines. <b>B</b> stands the board nose up, fitted to its box, with the name running up the card's side and the three number lines below. <b>C</b> is B with every board at one true scale on one floor, the Board Rack's rule: the 12'0\" fills the box and the 4'0\" stands short beside it. <b>D</b> (round four) is B with the name across on one line under the board and the five stars stacked up the card's side, the number and count under them. Stars: five filled stars with the number and count after them, or today's one star. Every board is one of the twenty stand-in boards the browser suite uses, drawn through the app's own outline maths and worded by its own formatters.";
 // ---- the preview ----
 function lyingSvg(b, withFins, withWide) {
   const vb = b.lying.viewBox.split(" ").map(Number); const L = b.lengthMm; const full = PREVIEW[b.name];

@@ -111,10 +111,26 @@ A build note: the two-line clamp is CSS `-webkit-line-clamp: 2` inside `writing-
 be cut without an ellipsis, so the build should trim the name itself or accept the plain cut (the card's `title` and
 its screen-reader label carry the whole name either way).
 
+## Round four: D, the name across on one line, the stars up the side
+The founder, after round three (2026-12-11): *"Still B but how about one line of name horizontal, stars vertical."*
+**D** is that card: the board stands nose up in the same box as B (the **Board** switch still sets 170, 210 or 250),
+the five stars stand in a column up the card's left side, 12-dot glyphs filled from the top with the number under them
+and the count under that (`4.8` over `40`; an unrated board shows five empty stars and nothing else), and the name sits
+under the board on one horizontal line, then length by width, then litres. The card is 142 wide as B is (ten a row at
+1600, three a row on /shop at 390, the **Phone /shop** switch's two a row too) and 282 tall at 210, 322 at 250. The
+column is 31 dots, the width the two-line name took, so the boards draw at the sizes measured in round three.
+
+The cost is the name on one line. In 126 dots at 13px semibold four of the twenty shelf names end in an ellipsis
+(`Uncle Bob's Over…`, `Channel Bottom T…`, `Big Wave Gun for …`, `Point Break Mid 7…`), and on the phone's /shop at
+three a row (95 dots) ten do, `Shortboard …` among them; at two a row (157 dots) three do. The card's `title` and
+its screen-reader label carry the whole name, and the preview shows it. With **One** the column holds today's single
+star over the number and the count. The pictures: `desktop-D-home-1600-210`, `-250`, `-210-one-star`,
+`phone-D-home-210`, `phone-D-shop-210` and `phone-D-shop-210-two-a-row`.
+
 ## What to Look For
 - Which pose reads as a board at a glance in a row of ten — the lying one (A) or the standing one (B, C)?
 - Does a name reading up the card's side (B, C) feel natural, or does a shaper want it horizontal (A)? (B, round three: the founder is liking B.)
-- B: 210 or 250 for the standing box? And on the phone's /shop, three a row with the Shortboard no bigger than today, or two a row?
+- B or D: the name up the side on two lines, or across on one line with the stars up the side? 210 or 250 for the standing box? And on the phone's /shop, three a row with the Shortboard no bigger than today, or two a row?
 - C: is the honest scale worth the empty room, or should every board fill its box (B)?
 - The five stars: do they read better than `★ 4.8`? On the phone's /shop, is `★★★★★ 4.8` without the count enough?
 - A: eight a row at 1600 instead of ten; two a row on the phone's /shop instead of three. Worth it for the names?
