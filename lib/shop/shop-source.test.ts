@@ -168,6 +168,9 @@ describe("the Shop's source contract (Phase 21, 21-08)", () => {
       if (/\b25\.4\b/.test(stripped)) offenders.push(`${file}: 25.4`);
       if (/\.toFixed\s*\(/.test(stripped)) offenders.push(`${file}: toFixed(`);
       if (/\.toLocaleString\s*\(/.test(stripped)) offenders.push(`${file}: toLocaleString(`);
+      // A litre rounded by hand (review WT-11): `Math.round(` is allowed (test 3) for what is not a measurement — a wire
+      // view's yaw — but never on a line that handles litres or volume, which belong to `formatLitres`.
+      if (/Math\.round\s*\([^)]*(?:litre|volume)/i.test(stripped)) offenders.push(`${file}: Math.round( of a litre`);
     }
     expect(offenders, `a Shop screen formats a unit itself: ${offenders.join(", ")}`).toEqual([]);
   });
