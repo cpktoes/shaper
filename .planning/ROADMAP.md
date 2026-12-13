@@ -75,7 +75,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 19: Your Brand on the Order Form and in the Shaping Bay** - A premium shaper uploads their logo and enters a company or shaper name, phone number and address once on their account; the order form carries them in one of two layouts (a wide logo above the lines, a tall or square logo beside them) and the logo hangs on all four walls of the 3D shaping bay; a free shaper's sheet and room stay as they are (opened 2026-12-07 on branch `premium-branding`) (completed 2026-12-08)
 - [x] **Phase 20: Pro Files — One Long Sheet and 3D CAD Files** - Premium file outputs: the full-size template as one long single sheet for a roll printer or print shop, and 3D files in `.dxf` and STEP (`.step` / `.stp`) for CAD programs
-- [ ] **Phase 21: Community Board Shop** - Free shapers' boards are public, any public board can be rated 1–5 stars, the top 20 show as small cards under Start a Board on the home page, and a View all page (with Back) lists the top 50 at a time with a page turner, up to 10 small cards a row each showing the board's name, Length, Width, Volume and stars; a premium shaper's boards are private by default and can be made public (added 2026-12-10)
+- [x] **Phase 21: Community Board Shop** - Free shapers' boards are public, any public board can be rated 1–5 stars, the top 20 show as small cards under Start a Board on the home page, and a View all page (with Back) lists the top 50 at a time with a page turner, up to 10 small cards a row each showing the board's name, Length, Width, Volume and stars; a premium shaper's boards are private by default and can be made public (added 2026-12-10) (completed 2026-12-12 — live as main d962fa62)
 
 ## Phase Details
 
@@ -272,7 +272,7 @@ Cross-cutting constraints: every file is the surface's own millimetres (D-17, Ru
 **Goal:** Free shapers' boards are public, any public board can be rated 1–5 stars, the top 20 show as small cards under Start a Board on the home page, and a View all page (with Back) lists the top 50 at a time with a page turner, up to 10 small cards a row each showing the board's name, Length, Width, Volume and stars; a premium shaper's boards are private by default and can be made public. The founder's words of 2026-12-09; the earlier to-do `2026-11-15-community-board-rack.md` folds in.
 **Requirements**: R1–R8 (`21-SPEC.md`, the founder's words of 2026-12-09 and 2026-12-10, locked at planning 2026-12-11; decisions D-01–D-40 in `21-CONTEXT.md` (D-30–D-35 added 2026-12-11 during execution: a Pro shaper's logo on the preview, with a switch; D-36–D-40 added 2026-12-12: every signed-in shaper picks a unique display name once, "Shaper Assistant" reserved); the approved `21-UI-SPEC.md`)
 **Depends on:** Phase 20 (the premium mark decides private-by-default)
-**Plans:** 10/11 plans executed in 5 waves (21-10 added 2026-12-11 during execution, planned on Opus, D-30–D-35; 21-11 added 2026-12-12 during execution, planned on Opus, D-36–D-40) (planned 2026-12-11 on Fable; research 21-RESEARCH.md, pattern map 21-PATTERNS.md, rulings D-24–D-29; the checker passed with two accepted size warnings on 21-01 and 21-04 — the executor commits per task)
+**Plans:** 11/11 plans executed in 5 waves — LIVE 2026-12-12 22:47 PST as main d962fa62, the preview fix from the live look as 0fd1ecfe (quick 261212-w0v) (21-10 added 2026-12-11 during execution, planned on Opus, D-30–D-35; 21-11 added 2026-12-12 during execution, planned on Opus, D-36–D-40) (planned 2026-12-11 on Fable; research 21-RESEARCH.md, pattern map 21-PATTERNS.md, rulings D-24–D-29; the checker passed with two accepted size warnings on 21-01 and 21-04 — the executor commits per task)
 
 Plans:
 
@@ -284,7 +284,7 @@ Plans:
 - [x] 21-06-PLAN.md
 - [x] 21-07-PLAN.md
 - [x] 21-08-PLAN.md
-- [ ] 21-09-PLAN.md
+- [x] 21-09-PLAN.md
 - [x] 21-10-PLAN.md
 - [x] 21-11-PLAN.md
 
@@ -310,9 +310,9 @@ Plans:
 - [x] **21-08:** The proofs that hold the Shop to its rules — the stand-in dead in a production build, `/shop` open to everyone and off the eight-screen row, no Shop component doing its own maths or units, the word list and the founder's claim never in the browser, the public reads' owners pinned, the ownership walk covering the new action
 - [x] **21-11:** Every signed-in shaper picks a display name once, in a box that can't be closed until a name is saved (a Pro's brand name ready in it); names are unique across accounts (migration 0018, an index alone), never empty, and "Shaper Assistant" is kept for shaperassistant.com accounts; the founder's look at the checkpoint (D-36, D-38–D-40, the founder 2026-12-12: "Let's not allow anonymous actually.")
 
-**Wave 5** *(blocked on Wave 4)*
+**Wave 5**
 
-- [ ] **21-09:** Go-live — the gate on the merged branch in the main checkout, the code review, the founder's three hand steps in order (the founder mark in both Clerk instances, the production migration read back, his typed "go"), the push, the deploy marker polled live, his live checks, the to-do closed
+- [x] **21-09:** Go-live — the gate on the merged branch in the main checkout, the code review, the founder's three hand steps in order (the founder mark in both Clerk instances, the production migration read back, his typed "go"), the push, the deploy marker polled live, his live checks, the to-do closed
 
 Cross-cutting constraints: every number through `lib/geometry/units.ts` and every drawing from the geometry the design pages use (Rule 1, Rule 2); the three screen switches never conflated (width picks the layout, pointer the sizing, height the short screen); a public read never joins on the owner's account (D-11); the stand-in boards and the blocked-word list never reach a production bundle; nothing pushes without the founder's typed word.
 
@@ -343,4 +343,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 18. A GUIDE on Every Page | 10/10 | Complete    | 2026-11-10 |
 | 19. Your Brand on the Order Form and in the Shaping Bay | 9/9 | Complete    | 2026-12-08 |
 | 20. Pro Files — One Long Sheet and 3D CAD Files | 5/5 | Complete    | 2026-12-10 |
-| 21. Community Board Shop | 10/11 | In Progress|  |
+| 21. Community Board Shop | 11/11 | Complete    | 2026-12-12 |

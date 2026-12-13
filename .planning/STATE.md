@@ -5,16 +5,16 @@ milestone_name: "Premium: Your Brand and Pro Files"
 current_phase: 21
 current_phase_name: Community Board Shop
 status: executing
-stopped_at: "Phase 21 Wave 4 merged 2026-12-12 (437e4e91 + the help-line pin a7dd89c0): 21-08 (the proofs; the prod spec runs in the orchestrator's gate) and 21-11 (every signed-in shaper picks a unique display name once, Shaper Assistant reserved, migration 0018 = the index, on development) approved by the founder — \"Approved\"; the full gate (tsc, lint, npm test, build, test:e2e:prod, 15 Shop specs) running on the merged tree; next: Wave 5 = 21-09 go-live in the MAIN checkout (Task 1 gate → /gsd-code-review → the founder's hands: the founder mark in both Clerk instances, npm run db:migrate:prod for 0016+0017+0018 read back, his typed go → push → his live look)"
-last_updated: "2026-12-12T10:00:00.000Z"
-last_activity: 2026-12-12
-last_activity_desc: Phase 21 Wave 4 merged (21-08, 21-11 approved) — 10 of 11 plans; the full gate running before 21-09 go-live
+stopped_at: "Phase 21 LIVE 2026-12-12 22:47 PST as main d962fa62 (11 of 11 plans; 21-09 go-live: the gate green, the code review's 16 warnings fixed as 480ea3bd, production migrated by the founder 16 → 19 migrations, his typed go), then the preview fix from his live look as main 0fd1ecfe (quick 261212-w0v, 01:22 PST 2026-12-13); his verdict \"live\" 2026-12-13; quick 261212-w3q (install as an app) built and recorded on premium-branding (0e2b871c), awaiting his go to push; follow-ups to be made as to-dos: a remove-rating button, a founder-only Unhide (pending his ruling)"
+last_updated: "2026-12-13T10:00:00.000Z"
+last_activity: 2026-12-13
+last_activity_desc: Phase 21 LIVE as main d962fa62 (2026-12-12 22:47 PST), the preview fix as 0fd1ecfe; the founder said "live"; 261212-w3q awaiting his go
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 25
-  completed_plans: 24
-  percent: 96
+  completed_plans: 25
+  percent: 100
 ---
 
 # Project State
@@ -34,10 +34,10 @@ Archived: the roadmap as shipped in [milestones/v1.5-ROADMAP.md](milestones/v1.5
 
 Before this: v1.4 — Foil the Way a Shaper Cuts It — closed 2026-09-27, archived and tagged `v1.4`; v1.0–v1.3 sit alongside.
 
-Phase: 21 (Community Board Shop) — EXECUTING
-Plan: 10 of 11
-Status: Executing Phase 21
-Last activity: 2026-12-12 — Phase 21 Wave 2 merged (21-03, 21-04, 21-05, 21-06 approved by the founder; 21-07 complete); the display name re-ruled three times (D-36–D-40: required, unique, no anonymous, "Shaper Assistant" reserved) and planned as 21-11 in Wave 4; Wave 3 (21-10, the Pro logo) building in a worktree
+Phase: 21 (Community Board Shop) — LIVE
+Plan: 11 of 11
+Status: Phase 21 live on www.shaperassistant.com since 2026-12-12 22:47 PST (main d962fa62); the preview fix from the founder's live look live as 0fd1ecfe (quick 261212-w0v); quick 261212-w3q (install as an app) built and recorded on premium-branding, awaiting the founder's go to push
+Last activity: 2026-12-13 — Phase 21 go-live (21-09): the gate green on the merged branch, the code review's sixteen warnings fixed (480ea3bd), the founder's founder mark in both Clerk instances, production migrated and read back by him (16 → 19 migrations: 0016, 0017, 0018), his typed go, main pushed as d962fa62 at 22:45 PST and /shop live at 22:47; his live walk passed signed out, signed in and as founder — "live"; follow-ups to be made as to-dos: a remove-rating button, a founder-only Unhide (pending his ruling)
 
 ## Performance Metrics
 
@@ -183,6 +183,7 @@ Recent decisions affecting current work:
 - Phase 17 added (2026-11-08): BOTTOM — bottom contours a shaper can map, measure and cut, from sketches 019–021 and the founder's rulings; brief in `phases/17-bottom-contours/17-SPEC.md`
 - Phase 18 added (2026-11-09): A GUIDE on Every Page — a GUIDE tab, last on each of TEMPLATE, ROCKER, RAILS, VOLUME and FINS, built from sketch 022 (decided as built, rounds one to three) at the founder's word, "Let's build this and go live"; brief in `phases/18-a-guide-on-every-page/18-SPEC.md`
 - Phase 21 added (2026-12-10): Community Board Shop — milestone v1.6, the founder's choice over a new milestone; public free boards, 1–5 stars, top 20 under Start a Board, View all by 50, premium boards private by default; folds in the 2026-11-15 community-board-rack to-do; next /gsd-discuss-phase 21
+- Phase 21 LIVE (2026-12-12 22:47 PST, main d962fa62): the Community Board Shop, 11 plans; production migrated by the founder first (0016–0018); the preview fix from his live look as main 0fd1ecfe (quick 261212-w0v); the 2026-11-15 community-board-rack to-do closed 2026-12-13
 
 ### Pending Todos
 
@@ -190,7 +191,7 @@ Recent decisions affecting current work:
 
 - [major/export] Read and write quad and five-fin setups in a .brd (waits on a quad file saved from a licensed AkuShaper) — `.planning/todos/pending/2026-11-14-read-and-write-quad-and-five-fin-setups-in-a-brd.md`
 - [minor/general] Brand the order form with a shaper's own logo and contact details (paid tier, next milestone) — `.planning/todos/pending/2026-09-06-brand-the-order-form-for-paid-shapers.md`
-- [minor/community] A community Board Rack of boards other shapers have made public (replaces the photo-upload idea, next milestone) — `.planning/todos/pending/2026-11-15-community-board-rack.md`
+- ~~[minor/community] A community Board Rack of boards other shapers have made public~~ — closed 2026-12-13 by Phase 21, the Community Board Shop: `.planning/todos/completed/2026-11-15-community-board-rack.md`
 - [minor/export] Belly bottoms and Symmetrical (50/50) rails in the .brd import (the founder, 2026-11-16; set aside during quick 261116-jqz) — `.planning/todos/pending/2026-11-16-belly-bottoms-and-symmetrical-rails-in-the-brd-import.md`
 
 ### Blockers/Concerns
@@ -683,10 +684,10 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-11T16:26:38.356Z
-Stopped at: Phase 21 UI-SPEC approved 2026-12-11 (checker 6/6, 4 flags applied; probe 20 surfaces / 80 considerations); next at the founder's word: /gsd-plan-phase 21 (planner on Fable)
-Resume file: .planning/phases/21-community-board-shop/21-UI-SPEC.md
-Next action: at the founder's word, `/gsd-plan-phase 20` with the planner on Fable (the UI-SPEC's eight starred discretion calls are his to overrule at plan approval); the branch is decided then (a new one from main unless he says otherwise)
+Last session: 2026-12-13T10:00:00.000Z
+Stopped at: Phase 21 LIVE 2026-12-12 22:47 PST as main d962fa62 (11 of 11 plans; 21-09 go-live: the gate green, the code review's 16 warnings fixed as 480ea3bd, production migrated by the founder 16 → 19 migrations, his typed go), then the preview fix from his live look as main 0fd1ecfe (quick 261212-w0v, 01:22 PST 2026-12-13); his verdict "live" 2026-12-13; quick 261212-w3q (install as an app) built and recorded on premium-branding (0e2b871c), awaiting his go to push; follow-ups to be made as to-dos: a remove-rating button, a founder-only Unhide (pending his ruling)
+Resume file: .planning/phases/21-community-board-shop/21-09-SUMMARY.md
+Next action: the founder's go to push quick 261212-w3q (install as an app); the two follow-up to-dos (remove-rating button; founder-only Unhide, pending his ruling); Phase 21's verification and the v1.6 milestone close are his call
 
 ## Operator Next Steps
 

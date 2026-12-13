@@ -11,7 +11,8 @@ files:
   - lib/db/schema.ts
 source: the founder, 2026-11-15 — "Rather than uploading board photos, let make a community board rack from either people who choose to make a shape public or all boards created by free users (when we gate that)."
 supersedes: 2026-08-19-add-finished-board-photo-uploads-with-ratings.md
-resolves_phase:
+resolves_phase: 21
+resolved: 2026-12-13 — Phase 21, the Community Board Shop
 ---
 
 # A community Board Rack of boards other shapers have made public
@@ -55,3 +56,25 @@ choose a display name for it.
 ## Replaces
 
 The 2026-08-19 to-do, finished-board photo uploads with ratings, closed 2026-11-15 at the founder's word.
+
+## Resolved (2026-12-13)
+
+Shipped as Phase 21, the Community Board Shop, live on www.shaperassistant.com since 2026-12-12 at 22:47 PST (main d962fa62).
+It became a Shop, not a second Board Rack. Under the Board Rack on the home page there is a shelf of the twenty best-rated
+public boards. A VIEW ALL page, `/shop`, lists them fifty at a time with a page turner. Each small card shows the board's
+name, size, litres and stars. A card opens a preview with three drawings of the board, and from there anyone can
+open the board as their own copy.
+
+The open questions were answered by the founder:
+- **Which boards:** both of the ways above. A free shaper's boards are public, and the save box says so with a link to the
+  Privacy page. A Pro shaper's boards are private until made public from the board's menu.
+- **Boards saved before the Shop:** they stayed private unless their shaper makes them public.
+- **The maker's name:** every signed-in shaper picks a display name once, and no two share one. A Pro shaper's logo can sit
+  beside "Shaped by".
+- **"Started from":** a copy keeps a link back to the board it came from.
+- **Where it lives:** a home-page shelf plus its own page.
+
+Moderation is in too: a Report Board button that emails support@ without naming the reporter, and the founder's Hide from
+the Shop. Ratings are one to five stars, one per shaper, never on your own board.
+
+Left for later, from his live look: a remove-rating button, and a founder-only Unhide (pending his ruling).

@@ -3,25 +3,42 @@ phase: 21-community-board-shop
 plan: 09
 subsystem: go-live
 tags: [go-live, gate, migration, deploy]
-status: in-progress
+status: complete
+completed: 2026-12-13
 started: 2026-12-12
-summary: "Go-live, Task 1: the gate on the merged branch at 466d5ad6. Unit, type, lint, build and the production-build browser specs are green; the Shop page is on the local production build and not on the live site; the three migrations only add; exports and dependencies untouched. The full browser suite ran once on all three profiles: 2,557 passed, 1,551 skipped, 5 failed, and every one of the five passed run alone (four load flakes, one TEMPLATE picture that differed only because the control-points switch read off under load); no desktop picture changed. The code review found 0 critical and 16 warnings, all fixed and merged as 480ea3bd; the Shop's browser specs are green on the merged tree. The founder's three steps follow."
+summary: "Phase 21 is live. The gate went green on the merged branch, the code review's sixteen warnings were fixed and re-proven, the founder marked his account as founder in both Clerk instances, migrated production (16 → 19 migrations, read back green) and typed go; main went out as d962fa62 at 22:45 PST and /shop answered on www.shaperassistant.com at 22:47. His live walk passed signed out, signed in and as founder; his verdict: \"live\". One fix from the walk (the preview's 3D fill) shipped as quick 261212-w0v, main 0fd1ecfe; two follow-ups are to be made as to-dos."
 requirements: [R1, R2, R3, R4, R5, R6, R7, R8]
 requires: [21-01, 21-02, 21-03, 21-04, 21-05, 21-06, 21-07, 21-08, 21-10, 21-11]
 provides: [phase 21 live on https://www.shaperassistant.com]
 affects: [main, production database, both Clerk instances]
 key-files:
   created: [.planning/phases/21-community-board-shop/21-09-SUMMARY.md]
-  modified: []
-decisions: []
+  modified: [.planning/ROADMAP.md, .planning/STATE.md]
+  moved: [.planning/todos/pending/2026-11-15-community-board-rack.md → .planning/todos/completed/2026-11-15-community-board-rack.md]
+decisions:
+  - "Phase 21 went live in one push after the production migration, never in two (a half-Shop was the risk)"
+  - "A founder-hidden board stays out of the Shop and loses Make public, as built; a founder-only Unhide waits on the founder's ruling"
+metrics:
+  started: 2026-12-12T21:49:08Z
+  completed: 2026-12-13
+actuals:
+  tokens: 7500
+  tasks: 4
+  commits: 3
 ---
 
 # Phase 21 Plan 09: Go live — the gate, the founder's three steps, the push
 
 ## What changes for the shaper
 
-*(Filled in when the Shop is live.)* Nothing yet: everything below has been proven on the finished branch on this computer, and
-the live site still answers `/shop` with "not found".
+**The Community Board Shop is live on www.shaperassistant.com** (2026-12-12, 22:47 PST). Under the Board Rack on the home
+page there is now a shelf of boards other shapers have made public, and a VIEW ALL page, `/shop`, that lists them fifty at a
+time. Each card shows the board's name, size, litres and stars. Tapping one opens a preview with three drawings of the board, and anyone can open
+it as their own copy to look at or start from. A signed-in shaper can rate a board one to five stars (never their own),
+report one that shouldn't be there, and make their own saved boards public from the board's menu. A free shaper's new
+boards join the Shop and the save box says so; a Pro shaper's stay private unless they make them public. Every signed-in
+shaper picks a display name once, and no two shapers share one. A Pro shaper's logo can sit beside "Shaped by" on their
+own public boards. The founder can hide any board from the Shop. The Privacy and Terms pages describe all of it.
 
 ## Task 1 — the gate on the merged branch (2026-12-12, main checkout, `premium-branding` at 466d5ad6)
 
@@ -184,3 +201,60 @@ one-name rule was in place before any display name could be written (T-21-14).
 - **The marker**, polled every 30 seconds from 22:46:01 PST: `https://www.shaperassistant.com/shop` answered `404`, `404`,
   then **`200` with `grep -c "Community Board Shop"` = 1 at 22:47:03 PST** (third try, about two minutes after the push).
   The plan's verify (200, and the heading found) exited 0.
+
+## Task 4 — the founder's live look and the records
+
+**His live checks** on www.shaperassistant.com, 2026-12-12 into 2026-12-13, in his own words where quoted:
+
+1. **Signed out:** the shelf, `/shop`, a card's preview (the three drawings, the sentence, `Sign in to rate`) and Open as a
+   Copy all walked. He raised one thing: the preview's 3D drawing looked "paper thin" when tipped toward level. That became
+   **quick 261212-w0v**: the board is filled from any angle, the lines draw on the side that faces the eye, and at his word the
+   rocker column draws at true height, captioned `Rocker · true height`. It was built and gated, then went **live as main
+   0fd1ecfe at 01:22 PST**, and he confirmed it "looks right on the live site".
+2. **Signed in on his Pro account:** "box greeted me, brand name filled in, closed on Save."
+3. **Rating:** "star filled, Your rating 4, still there after reload. Needs a remove rating button though."
+4. **Make public:** "ticked Make public, caption says In the Shop, board's on the shelf, can't rate it as expected."
+5. **Report:** "all as described": the `Thanks — we'll have a look.` line on screen and the one email at support@.
+6. **As founder:** "hidden, gone from the shelf, still in my rack, but does not have make public as an option." The
+   orchestrator told him that is the rule as built: a founder-hidden board stays out of the Shop, its ⋯ menu loses Make public
+   and its caption reads `· Hidden from the Shop`. It offered a founder-only Unhide as a follow-up, and he has not yet ruled on it.
+7. **The free account's save line:** **not checked on the live site** (no answer). It is covered by the production-build
+   specs and by 21-04's browser proofs, and it is still the one surface with no live look (21-04 ruling 14).
+
+**His verdict: "live"** (2026-12-13, about 02:00 PST).
+
+**Follow-ups, to be made as to-dos** (quick-task candidates; neither is a revert):
+- **A remove-rating button.** A shaper can change their stars but not take them back ("Needs a remove rating button though").
+- **A founder-only Unhide**, pending his ruling. Today a hidden board stays hidden, and its owner loses Make public on it.
+
+**Also built since the push and recorded, not yet live:** quick 261212-w3q (install as an app: an INSTALL AS AN APP group in
+App Default Settings, a note in the Pick a display name box, the manifest standalone). It is on `premium-branding` at 0e2b871c,
+awaiting the founder's go to push.
+
+**The records** (one commit, on `premium-branding`, not pushed):
+- The to-do `2026-11-15-community-board-rack.md` was moved to `.planning/todos/completed/` with `resolves_phase: 21`, a
+  `resolved:` line and a `## Resolved (2026-12-13)` section; the pending copy was removed by `git rm` (ruling 7 needed no
+  fallback).
+- ROADMAP.md: 21-09 ticked in both lists, the plan count 11/11, Phase 21 ticked and marked live, its progress row complete.
+- STATE.md: Phase 21 at 11 of 11 plans, live 2026-12-12 22:47 PST as main d962fa62, then the preview fix as 0fd1ecfe;
+  261212-w3q awaiting the founder's go.
+
+## Deviations from Plan
+
+- **Task 1:** the Android `.brd` fit test (`brd-fit-preview.spec.ts:827`) was run alone twice, not once. The first lone run
+  overlapped another project's unit tests on the same machine and failed the same way; the second, on a quieter machine,
+  passed. Recorded under the gate.
+- **Task 1 / the review:** the gate ran at 466d5ad6, and the review's fixes merged after it as 480ea3bd. The parts of the gate
+  the fixes touch were re-proven on 480ea3bd (the orchestrator's typegen, tsc, lint, touched units, build and e2e:prod; this
+  plan's seven Shop files plus `board-rack.spec.ts` on all three profiles). The full suite was not re-run, at the orchestrator's
+  ruling: no geometry, print or export changed.
+- **Task 2:** the plan's expected reading "`0 of 5` and `model_ratings` missing" is, in the script's own words, `models … (1 of 6
+  columns)` and `model_ratings missing (0 of 5 columns)` before, then `6 of 6` and `5 of 5` after. The founder was given the
+  script's readings, and his outputs matched them.
+- **Tasks 2–3** were recorded together in one commit (46b12e3e), because the orchestrator relayed them in one message.
+
+## Self-Check: PASSED
+
+- Commits d962fa62 (Task 1, on main), 46b12e3e (Tasks 2–3) and this plan's Task 4 commit are on `premium-branding`.
+- `.planning/todos/completed/2026-11-15-community-board-rack.md` exists with `## Resolved`; the pending copy is gone.
+- `https://www.shaperassistant.com/shop` answered 200 with "Community Board Shop" (Task 3's verify, exit 0).
