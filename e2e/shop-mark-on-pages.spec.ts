@@ -301,6 +301,7 @@ test.describe("the mark follows the rack while the board is open", () => {
     await expect(eye).toBeVisible();
     await expect(eye).toHaveAttribute("title", SHOP_COPY.mark.pageHidden);
     await expect(eye).toHaveAttribute("data-shop-mark", "hidden");
+    await look(page, "template-hidden");
 
     await backToRack(page);
     await turnBoard(page, testInfo.project.name, HIDDEN.id);
