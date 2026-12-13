@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { STAND_IN_LONG_NAME } from "../lib/models/rack-stand-in";
 import { formatRatingFigures } from "../lib/shop/rating";
@@ -49,6 +50,22 @@ function figures(page: Page): Locator {
 
 function removeButton(page: Page): Locator {
   return page.locator("[data-shop-preview] [data-shop-rating-remove]");
+}
+
+/**
+ * Pictures for the founder's look (install-hint.spec.ts's shape): nothing unless `LOOK_SHOTS` names a folder; then, after
+ * two animation frames, the window as `${name}-${project}.png` and, given the rating row, that row alone as
+ * `${name}-row-${project}.png`.
+ */
+async function look(page: Page, name: string, row?: Locator): Promise<void> {
+  const folder = process.env.LOOK_SHOTS;
+  if (!folder) return;
+  await page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  );
+  const project = test.info().project.name;
+  await page.screenshot({ path: join(folder, `${name}-${project}.png`), animations: "disabled" });
+  if (row) await row.screenshot({ path: join(folder, `${name}-row-${project}.png`), animations: "disabled" });
 }
 
 function previewStatus(preview: Locator): Locator {
@@ -206,6 +223,16 @@ test.describe("Remove rating, in the preview (quick 261213-34o)", () => {
     } else {
       expect(facts.button.height).toBeGreaterThanOrEqual(44);
     }
+
+    const row = page.locator("[data-shop-preview] [data-shop-rating-row]");
+    // The 3D is drawn once the full board has arrived; the pictures wait for it, so the founder sees the whole preview.
+    await settled(page.locator("[data-shop-preview] [data-shop-wire-outline]")).toHaveAttribute("d", /\S/);
+    await look(page, "rated", row);
+    await removeButton(page).click();
+    await settled(suffix(page)).toHaveText(SHOP_COPY.rating.rate);
+    await settled(figures(page)).toHaveText(ownFigures(STAND_IN_LONG_NAME));
+    await settled(removeButton(page)).toHaveCount(0);
+    await look(page, "removed", row);
   });
 
   test("r6. the keyboard reaches Remove rating after the stars, and once it is pressed focus lands back on the stars", async ({ page }, testInfo) => {
