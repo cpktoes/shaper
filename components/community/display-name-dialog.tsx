@@ -17,6 +17,11 @@
  *   clears it; the typed name stays for fixing. A refusal never says who holds a name.
  * - **The way out.** A quiet `Sign out` line at the foot (the founder, 2026-12-12), in its own file so this one never
  *   imports Clerk.
+ * - **The install note (quick 261212-w3q).** Between the Display name box and the Save row, how to install the app on this
+ *   device and that a bigger screen helps (`components/install/install-note.tsx`, the words in
+ *   `lib/install/install-copy.ts`). It adds no button unless the browser has offered its own install, when an Install key
+ *   joins it (never submitting the name); the popup takes App Default Settings' height cap and scrolls inside itself, so
+ *   Save and Sign out can always be reached on a short screen.
  *
  * Mounted once in `app/layout.tsx`, a sibling of `<SiteNav />` under `CommunityProvider` — never inside a menu, whose
  * typeahead would take its keys. Imports neither the word list nor anything server-side.
@@ -27,6 +32,7 @@ import { BLOCK_LABEL_CLASS } from "@/components/app-settings-styles";
 import { useBrand } from "@/components/brand-provider";
 import { useCommunity, type DisplayNameSave } from "@/components/community-provider";
 import { DisplayNameSignOut } from "@/components/community/display-name-sign-out";
+import { InstallNote } from "@/components/install/install-note";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -71,7 +77,7 @@ export function DisplayNameDialog() {
         // D-36: Escape and a tap outside must do nothing; only a saved name closes this dialog.
       }}
     >
-      <DialogContent data-display-name-dialog showCloseButton={false}>
+      <DialogContent data-display-name-dialog showCloseButton={false} className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DisplayNameForm />
       </DialogContent>
     </Dialog>
@@ -136,6 +142,7 @@ function DisplayNameForm() {
           </p>
         )}
       </div>
+      <InstallNote place="name-box" />
       <DialogFooter className="flex-col sm:flex-col sm:items-end">
         <Button type="submit" data-display-name-dialog-save className={PRIMARY_CLASS} disabled={empty || busy}>
           {COPY.save}

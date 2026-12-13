@@ -8,6 +8,10 @@
  *   the bigger-screen sentence after it, the Install key where the browser has offered its own install, and Got it.
  *   Got it folds the group down to its heading and Show how to install (remembered in this browser), so the words can
  *   always be found again here.
+ * - `place="name-box"` — the Pick a display name box every signed-in shaper meets once: the same two sentences, quieter
+ *   than the box's own lead and set apart from the name question by a hairline, and the Install key only where a browser
+ *   offer is held. No Got it here (the box closes the moment a name is saved, and its grammar is one action plus the quiet
+ *   Sign out); it leaves the note out once Got it was tapped in App Default Settings on this browser.
  *
  * Which words show is decided by `useInstallAdvice` (the browser's own facts) and the pure picker behind it; every word
  * lives in `lib/install/install-copy.ts`. Nothing shows on a computer browser that cannot install, nor inside the
@@ -32,7 +36,34 @@ const TEXT_KEY_CLASS =
 export function InstallNote({ place }: { place: InstallNotePlace }) {
   const { way, biggerScreen, dismissed, install, dismiss, showAgain } = useInstallAdvice();
   if (way === "none") return null;
-  if (place === "name-box") return null;
+
+  if (place === "name-box") {
+    if (dismissed) return null;
+    return (
+      <div
+        data-install-note="name-box"
+        data-install-way={way}
+        className="flex flex-col gap-2 border-t border-surf-line-faint pt-3"
+      >
+        <p data-install-how className="text-xs text-surf-ink-muted">
+          {INSTALL_COPY.how[way]}
+        </p>
+        {biggerScreen && (
+          <p data-install-bigger-screen className="text-xs text-surf-ink-muted">
+            {INSTALL_COPY.biggerScreen}
+          </p>
+        )}
+        {way === "prompt" && (
+          <div>
+            {/* type="button": the box is a form, and this key must never send the name. */}
+            <Button type="button" variant="outline" data-install-key onClick={install}>
+              {INSTALL_COPY.install}
+            </Button>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <section
