@@ -79,8 +79,8 @@ interface ShopWireViewProps {
  * The 3D drawing (sketch 024, round sixteen — the founder: "3D with bottom and rocker"): the board's surface as lines, the
  * rings and the long lines the 3D page's wire view draws, with its fins, as one SVG the shaper turns by dragging — across to
  * spin it, up and down to tip it (from below past level). Opens turned a little and seen from above. The far face's lines
- * are drawn first, the deck's outline filled over them so the board reads solid, then the near face's lines and the outline
- * on top. No WebGL; the picture is worked out again on each frame of a drag.
+ * are drawn first, then the board's whole skin filled over them so the board reads solid from any turn (quick 261212-w0v),
+ * then the near face's lines and the outline on top. No WebGL; the picture is worked out again on each frame of a drag.
  */
 export function ShopWireView({ model, height }: ShopWireViewProps) {
   const [view, setView] = useState<{ yaw: number; pitch: number }>(WIRE_OPENING);
@@ -140,7 +140,7 @@ export function ShopWireView({ model, height }: ShopWireViewProps) {
         <>
           <path d={picture.far} fill="none" stroke="color-mix(in srgb, var(--color-surf-ink-muted) 42%, transparent)" strokeWidth={0.8} vectorEffect="non-scaling-stroke" />
           {picture.finsBehind && <WireFins fins={picture.fins} />}
-          <path d={picture.outline} fill="var(--outline-board-fill)" stroke="none" />
+          <path data-shop-wire-solid d={picture.solid} fill="var(--outline-board-fill)" fillRule="nonzero" stroke="none" />
           <path d={picture.near} fill="none" stroke="color-mix(in srgb, var(--color-surf-ink-muted) 42%, transparent)" strokeWidth={0.8} vectorEffect="non-scaling-stroke" />
           {!picture.finsBehind && <WireFins fins={picture.fins} />}
           <path

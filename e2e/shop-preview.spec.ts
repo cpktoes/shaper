@@ -55,6 +55,7 @@ test.describe("the Community Board Shop's preview", () => {
       await expect(preview.locator("[data-shop-preview-open-copy]")).toBeEnabled({ timeout: 30_000 });
       const wire = preview.locator('[data-shop-drawing="wire"]');
       await expect(wire.locator("[data-shop-wire-outline]")).toHaveAttribute("d", /\S/, { timeout: 30_000 });
+      await expect(wire.locator("[data-shop-wire-solid]")).toHaveAttribute("d", /^M-?\d/);
       const captions = await preview.locator("[data-shop-caption]").allTextContents();
       expect(captions).toEqual([SHOP_COPY.preview.wire, SHOP_COPY.preview.bottom("All flat"), SHOP_COPY.preview.rocker]);
       const boxes = [];

@@ -4,13 +4,15 @@
  * for a turn about the board's upright axis (yaw) and a tip toward or away from the eye (pitch). One SVG, no WebGL.
  *
  * The lines are split into the deck's and the bottom's, so the near face can be drawn over the far one: from above (pitch at
- * or over level) the bottom's lines and the fins lie behind the deck's fill; from below, the deck's do.
+ * or over level) the bottom's lines and the fins lie behind the board's fill; from below, the deck's do. The fill is the
+ * board's whole skin (quick 261212-w0v), so the board reads solid from any turn and tip, the lines on top.
  *
  * Pure (CLAUDE.md Rule 1): no React, browser or database import.
  */
 
 import type { BoardSurface, Vec3, WireLines } from "./board-surface";
 import type { PlacedFin } from "./fin-outline";
+import { SECTION_POINTS } from "./finished-rail";
 
 /** The thinned wire model: board millimetres, x along the board from its middle, y across, z up from mid-height. */
 export interface WireModel {
@@ -23,6 +25,14 @@ export interface WireModel {
   outline: Vec3[];
   /** Each fin's outline, stood on the bottom. */
   fins: Vec3[][];
+  /**
+   * The board's skin, for the fill that makes it read solid (quick 261212-w0v): sheets of rows — the right half's sheet,
+   * then the left's, split wherever the loft leaves a span undrawn. Each row is one kept ring's half-section, every row
+   * the same slots (inside edge on the deck, round the rail, to the inside edge on the bottom), so the patch between two
+   * neighbouring rows and two neighbouring slots is a piece of the board's surface. Rows run from the tail's end to the
+   * nose's tip.
+   */
+  skin: Vec3[][][];
 }
 
 /** Every `n`th point of a line, and always its last. */
@@ -34,6 +44,12 @@ function every<T>(line: readonly T[], n: number): T[] {
 export const WIRE_RING_EVERY = 4;
 export const WIRE_LINE_EVERY = 2;
 
+/** The skin's kept rings are never more than this many of the surface's rings apart (about 2 inches). */
+export const WIRE_SKIN_RING_GAP = 4;
+/** A ring is skipped only when its width, its highest point and its lowest all lie this close to the straight line
+ * between the kept rings either side of it, in millimetres. */
+export const WIRE_SKIN_TOLERANCE_MM = 0.5;
+
 /** A tenth of a millimetre: plenty for a picture, and a small message from the background worker. */
 const tenth = (v: number) => Math.round(v * 10) / 10;
 
@@ -42,7 +58,12 @@ const tenth = (v: number) => Math.round(v * 10) / 10;
  * its mid-height, each ring split at its mid-height into a deck half and a bottom half. Each fin is placed from its leading
  * root along its base and down square to the bottom (`n = (tan tilt, 0, -1)` normalised), as the 3D page stands it.
  */
-export function wireModel(surface: Pick<BoardSurface, "positions">, lines: WireLines, fins: readonly PlacedFin[], length: number): WireModel {
+export function wireModel(
+  surface: Pick<BoardSurface, "positions" | "rings" | "undrawnSpans">,
+  lines: WireLines,
+  fins: readonly PlacedFin[],
+  length: number,
+): WireModel {
   let zLow = Infinity;
   let zHigh = -Infinity;
   for (let i = 2; i < surface.positions.length; i += 3) {
@@ -90,7 +111,86 @@ export function wireModel(surface: Pick<BoardSurface, "positions">, lines: WireL
     bottom: [...bottomHalves, ...lines.bottom.map((line) => every(line, WIRE_LINE_EVERY).map(at))],
     outline: every(lines.outline, WIRE_LINE_EVERY).map(at),
     fins: finLines,
+    skin: wireSkin(surface, at),
   };
+}
+
+/**
+ * The board's skin from the surface's own rings (quick 261212-w0v), thinned for a small picture: every
+ * `WIRE_RING_EVERY`th slot of a half plus the rail's apex, the bottom edge and the last slot; and the rings kept where the
+ * board's width, top or bottom bends — never more than `WIRE_SKIN_RING_GAP` apart, always the tips, where a swallow's
+ * notch begins and ends, and both rings of a span the loft leaves undrawn. A sheet ends at an undrawn span, so no patch
+ * bridges foam that is not there.
+ */
+function wireSkin(surface: Pick<BoardSurface, "positions" | "rings" | "undrawnSpans">, at: (p: readonly number[]) => Vec3): Vec3[][][] {
+  const { positions, rings } = surface;
+  if (rings.length < 2) return [];
+  const vertex = (v: number) => at([positions[3 * v], positions[3 * v + 1], positions[3 * v + 2]]);
+
+  const half = rings[0].right.length;
+  const apex = SECTION_POINTS.deck - 1;
+  const edge = SECTION_POINTS.deck + SECTION_POINTS.rail - 2;
+  const slots = Array.from({ length: half }, (_, k) => k).filter(
+    (k) => k % WIRE_RING_EVERY === 0 || k === apex || k === edge || k === half - 1,
+  );
+
+  const undrawn = new Set(surface.undrawnSpans);
+  const last = rings.length - 1;
+  const always = rings.map(
+    (ring, i) =>
+      i === 0 ||
+      i === last ||
+      (i > 0 && ring.pieces.length !== rings[i - 1].pieces.length) ||
+      (i < last && ring.pieces.length !== rings[i + 1].pieces.length) ||
+      undrawn.has(i) ||
+      undrawn.has(i - 1),
+  );
+  // Each ring's width, highest point and lowest point.
+  const figures = rings.map((ring) => {
+    let [width, high, low] = [0, -Infinity, Infinity];
+    for (const piece of ring.pieces) {
+      for (let k = 0; k < piece.count; k++) {
+        const v = piece.first + k;
+        width = Math.max(width, Math.abs(positions[3 * v + 1]));
+        high = Math.max(high, positions[3 * v + 2]);
+        low = Math.min(low, positions[3 * v + 2]);
+      }
+    }
+    return [width, high, low];
+  });
+  // Whether every ring between `a` and `b` lies within the tolerance of the straight line between them, by station.
+  const straight = (a: number, b: number) => {
+    for (let j = a + 1; j < b; j++) {
+      const t = (rings[j].station - rings[a].station) / (rings[b].station - rings[a].station);
+      for (let q = 0; q < 3; q++) {
+        if (Math.abs(figures[a][q] + (figures[b][q] - figures[a][q]) * t - figures[j][q]) > WIRE_SKIN_TOLERANCE_MM) return false;
+      }
+    }
+    return true;
+  };
+  const kept = [0];
+  for (let a = 0; a < last; ) {
+    let b = a + 1;
+    while (b < last && b + 1 - a <= WIRE_SKIN_RING_GAP && !always[b] && straight(a, b + 1)) b++;
+    kept.push(b);
+    a = b;
+  }
+
+  const sheets: Vec3[][][] = [];
+  for (const side of ["right", "left"] as const) {
+    let sheet: Vec3[][] = [];
+    let previous = -1;
+    for (const i of kept) {
+      if (previous >= 0 && undrawn.has(previous)) {
+        if (sheet.length > 1) sheets.push(sheet);
+        sheet = [];
+      }
+      sheet.push(slots.map((k) => vertex(rings[i][side][k])));
+      previous = i;
+    }
+    if (sheet.length > 1) sheets.push(sheet);
+  }
+  return sheets;
 }
 
 /** Where the wire drawing opens: turned a little, looked at from above (sketch 024). */
@@ -115,9 +215,15 @@ export interface WireProjection {
   far: string;
   /** The fins, each a closed path. */
   fins: string[];
-  /** True when the fins lie behind the deck's fill (looking from above): drawn after the far lines, before the fill. */
+  /** True when the fins lie behind the board's fill (looking from above): drawn after the far lines, before the fill. */
   finsBehind: boolean;
-  /** The rail's apex, closed: filled to hide the far face, then stroked on top. */
+  /**
+   * The board's whole skin seen from here, filled to hide the far face (quick 261212-w0v). Every patch is wound the same
+   * way on the screen, so the nonzero fill joins them and none cancels another; a patch that turns both ways on the screen
+   * goes in as its two triangles.
+   */
+  solid: string;
+  /** The rail's apex, closed: stroked on top. */
   outline: string;
   /** The near face's lines. */
   near: string;
@@ -137,9 +243,11 @@ export function projectWire(model: WireModel, yaw: number, pitch: number): WireP
   let x1 = -Infinity;
   let y0 = Infinity;
   let y1 = -Infinity;
+  const screenX = (p: Vec3) => p[0] * c - p[1] * s;
+  const screenY = (p: Vec3) => -((p[0] * s + p[1] * c) * sp + p[2] * cp);
   const point = (p: Vec3) => {
-    const X = p[0] * c - p[1] * s;
-    const Y = -((p[0] * s + p[1] * c) * sp + p[2] * cp);
+    const X = screenX(p);
+    const Y = screenY(p);
     x0 = Math.min(x0, X);
     x1 = Math.max(x1, X);
     y0 = Math.min(y0, Y);
@@ -152,9 +260,47 @@ export function projectWire(model: WireModel, yaw: number, pitch: number): WireP
   const near = path(above ? model.deck : model.bottom);
   const outline = model.outline.length > 0 ? `${path([model.outline])}Z` : "";
   const fins = model.fins.filter((f) => f.length > 0).map((f) => `${path([f])}Z`);
-  if (!Number.isFinite(x0)) return { far, fins, finsBehind: above, outline, near, viewBox: "0 0 1 1" };
+  // The skin's points never move the box: the picture is framed by its lines, as it always was.
+  const solid = solidPath(model.skin, (p) => [Math.round(screenX(p)), Math.round(screenY(p))]);
+  if (!Number.isFinite(x0)) return { far, fins, finsBehind: above, solid, outline, near, viewBox: "0 0 1 1" };
   const padX = (x1 - x0) * 0.04;
   const padY = (y1 - y0) * 0.08;
   const box = [x0 - padX, y0 - padY, x1 - x0 + 2 * padX, y1 - y0 + 2 * padY].map((v) => Math.round(v));
-  return { far, fins, finsBehind: above, outline, near, viewBox: box.join(" ") };
+  return { far, fins, finsBehind: above, solid, outline, near, viewBox: box.join(" ") };
+}
+
+type ScreenPoint = readonly [number, number];
+
+/** The turn at `b` on the way from `a` to `c`: positive one way round, negative the other, 0 in a straight line. */
+const turnAt = (a: ScreenPoint, b: ScreenPoint, c: ScreenPoint) => (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+
+/**
+ * The skin's patches on the screen, each wound the positive way: a patch whose four corners all turn the same way is one
+ * piece (reversed if they all turn the negative way); any other (a bowtie, or a dart near the silhouette) goes in as its
+ * two triangles, each wound the positive way, and a triangle with no area goes in as nothing.
+ */
+function solidPath(skin: readonly (readonly (readonly Vec3[])[])[], project: (p: Vec3) => ScreenPoint): string {
+  const out: string[] = [];
+  const piece = (...corners: ScreenPoint[]) => out.push(`M${corners.map((q) => `${q[0]} ${q[1]}`).join("L")}Z`);
+  const triangle = (a: ScreenPoint, b: ScreenPoint, d: ScreenPoint) => {
+    const w = turnAt(a, b, d);
+    if (w > 0) piece(a, b, d);
+    else if (w < 0) piece(a, d, b);
+  };
+  for (const sheet of skin) {
+    const rows = sheet.map((row) => row.map(project));
+    for (let i = 0; i + 1 < rows.length; i++) {
+      for (let k = 0; k + 1 < rows[i].length; k++) {
+        const [a, b, c, d] = [rows[i][k], rows[i][k + 1], rows[i + 1][k + 1], rows[i + 1][k]];
+        const turns = [turnAt(d, a, b), turnAt(a, b, c), turnAt(b, c, d), turnAt(c, d, a)];
+        if (turns.every((t) => t > 0)) piece(a, b, c, d);
+        else if (turns.every((t) => t < 0)) piece(a, d, c, b);
+        else {
+          triangle(a, b, c);
+          triangle(a, c, d);
+        }
+      }
+    }
+  }
+  return out.join("");
 }
