@@ -2,7 +2,7 @@
 sketch: 025
 name: public-board-mark
 question: "How should the Board Rack's caption say a board is public in the Community Board Shop (or hidden from it) — a globe (A) or a shop-front (B) right after the name with a hover note, a small mark at the start of the Last touched line with the words kept (C), or today's words at the end of that line (D)?"
-winner: "A, words off (round one); design page placement pending"
+winner: "A, words off, on the rack card; P3 on the design pages — the globe (crossed eye when hidden) after the name in the tab band AND beside Save in the top bar, wherever the padlock goes (the founder, 2026-12-13: \"P3 looks nice since the lock is at both also\")"
 builds_on: 21-11
 tags: [rack, caption, shop, public, hidden, lock, icon, tooltip, truncation, phone, themes, top-bar, save, tab-band, design-page]
 ---
