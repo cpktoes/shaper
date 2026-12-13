@@ -6,7 +6,8 @@ import { SiteFooter } from "@/components/site-footer";
 import { ShopBoards } from "@/components/shop/shop-boards";
 import { SHOP_LINE_CLASS } from "@/components/shop/shop-shelf";
 import { buttonVariants } from "@/components/ui/button";
-import { readShopPage } from "@/lib/shop-server";
+import { readHiddenShopBoards, readShopPage } from "@/lib/shop-server";
+import type { ShopHiddenRead } from "@/lib/shop/shop-board";
 import { shopPageOf } from "@/lib/shop/paging";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
 import { cn } from "@/lib/utils";
@@ -29,11 +30,17 @@ const FOOTER_FRAME = "mx-auto max-w-[100rem] px-8 pb-8 max-shell:px-4 max-shell:
  *
  * A page number that is not a whole number of at least 1 reads as page 1; one past the end goes to the last page, so a
  * shaper never meets an error for a page number. The order is the database's, page by page — never re-sorted here.
+ *
+ * The founder's Hidden boards (quick 261213-363, the founder's ruling of 2026-12-13): at the foot of every /shop page, after
+ * the page turner, and at `/shop#hidden`, the boards he hid stand on the Shop's own cards, each opening the normal preview
+ * with Unhide in its footer. The section is the founder's alone: it is drawn only when the server says he is looking
+ * (`readHiddenShopBoards` answers null for everyone else, so their page carries none of it), and it is never part of the
+ * Shop's count or paging — the hidden boards come from their own read.
  */
 export default async function ShopPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
   const page = shopPageOf(params.page);
-  const read = await readShopPage(page);
+  const [read, hidden] = await Promise.all([readShopPage(page), readHiddenShopBoards()]);
   // Past the last page: to the last one (the read has already landed there). Outside any try/catch, because `redirect`
   // works by throwing.
   if (read.ok && page > read.page) redirect(`/shop?page=${read.page}`);
@@ -63,11 +70,47 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
             {read.pages > 1 && <PageTurner page={read.page} pages={read.pages} />}
           </>
         )}
+        {hidden !== null && <HiddenBoards read={hidden} />}
       </div>
       <div className={FOOTER_FRAME}>
         <SiteFooter className="mt-0" />
       </div>
     </main>
+  );
+}
+
+/**
+ * The founder's Hidden boards section (quick 261213-363): a faint hairline sets it apart from the Shop, its heading one step
+ * below the page's own in the same family, one lead line, then the hidden boards on the Shop's own cards — or the empty
+ * line, so he always knows where it lives, or the Shop's own error line when the read fails.
+ */
+function HiddenBoards({ read }: { read: ShopHiddenRead }) {
+  return (
+    <section
+      id="hidden"
+      data-shop-hidden
+      aria-labelledby="shop-hidden-heading"
+      className="mt-12 border-t border-surf-line-faint pt-8 max-shell:mt-8 max-shell:pt-6"
+    >
+      <h2
+        id="shop-hidden-heading"
+        className="font-display text-xl leading-[1.2] font-extrabold tracking-architectural text-surf-ink uppercase max-shell:text-base"
+      >
+        {SHOP_COPY.hidden.heading}
+      </h2>
+      <p className="mt-2 text-sm leading-relaxed text-surf-ink">{SHOP_COPY.hidden.lead}</p>
+      {!read.ok ? (
+        <p data-shop-hidden-error className={cn("mt-6 max-shell:mt-4", SHOP_LINE_CLASS)}>
+          {SHOP_COPY.error}
+        </p>
+      ) : read.cards.length === 0 ? (
+        <p data-shop-hidden-empty className={cn("mt-6 max-shell:mt-4", SHOP_LINE_CLASS)}>
+          {SHOP_COPY.hidden.empty}
+        </p>
+      ) : (
+        <ShopBoards cards={read.cards} viewer={read.viewer} layout="hidden" />
+      )}
+    </section>
   );
 }
 

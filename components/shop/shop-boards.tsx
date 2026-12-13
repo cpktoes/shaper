@@ -21,6 +21,8 @@ const ShopPreviewDialog = lazy(() => import("./shop-preview-dialog"));
  * - `page` (`/shop`): a grid at every width — below 820 cards at least 160 dots wide, or half the row on the narrowest
  *   phone, so a phone gets two a row (173 dots each at 390; sketch 024, the founder's ruling of 2026-12-11), and 142
  *   at or above it.
+ * - `hidden` (the founder's Hidden boards at the foot of `/shop`, quick 261213-363): the `page` grid exactly, under its own
+ *   hook, and each card's preview offers Unhide in place of Hide from the Shop.
  */
 const LAYOUT = {
   shelf: {
@@ -37,12 +39,17 @@ const LAYOUT = {
     card: undefined,
     hook: { "data-shop-grid": "" },
   },
+  hidden: {
+    list: "mt-6 grid grid-cols-[repeat(auto-fill,minmax(min(160px,calc(50%_-_6px)),1fr))] gap-3 max-shell:mt-4 shell:grid-cols-[repeat(auto-fill,minmax(142px,1fr))]",
+    card: undefined,
+    hook: { "data-shop-hidden-grid": "" },
+  },
 } as const;
 
 interface ShopBoardsProps {
   cards: readonly ShopCardRecord[];
   viewer: ShopViewer;
-  layout: "shelf" | "page";
+  layout: "shelf" | "page" | "hidden";
 }
 
 /**
@@ -65,9 +72,15 @@ export function ShopBoards({ cards, viewer, layout }: ShopBoardsProps) {
   const openCard = open === null ? null : (cards.find((card) => card.id === open.id) ?? open);
   // The boards reported while this page is open: each one's Report Board stays pressed until the page is left (UI-SPEC § G).
   const [reportedIds, setReportedIds] = useState<ReadonlySet<string>>(() => new Set());
-  // The boards the founder hid from this page: gone at once, before the page is read again without them.
-  const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(() => new Set());
-  const shown = hiddenIds.size === 0 ? cards : cards.filter((card) => !hiddenIds.has(card.id));
+  // Cards gone from this list at once, before the page is read again without them: a board the founder hid from the Shop's
+  // grid, or one he unhid from the Hidden boards list (quick 261213-363).
+  const [goneIds, setGoneIds] = useState<ReadonlySet<string>>(() => new Set());
+  // Once the page has been read again without a gone card, it is forgotten here (React's "adjust state while rendering"),
+  // so a board that comes back — unhidden, or hidden again — stands on this list again without a reload.
+  if (goneIds.size > 0 && [...goneIds].some((id) => !cards.some((card) => card.id === id))) {
+    setGoneIds(new Set([...goneIds].filter((id) => cards.some((card) => card.id === id))));
+  }
+  const shown = goneIds.size === 0 ? cards : cards.filter((card) => !goneIds.has(card.id));
 
   const goToEditor = () => router.push("/design/outline");
 
@@ -122,9 +135,18 @@ export function ShopBoards({ cards, viewer, layout }: ShopBoardsProps) {
             reportedIds={reportedIds}
             onReported={(id) => setReportedIds((ids) => new Set(ids).add(id))}
             onHidden={(id) => {
-              setHiddenIds((ids) => new Set(ids).add(id));
+              setGoneIds((ids) => new Set(ids).add(id));
               setPending(null);
               setOpen(null);
+            }}
+            fromHidden={layout === "hidden"}
+            onUnhidden={(id) => {
+              // The board leaves the Hidden boards list at once; the page is read again, so it stands back in the Shop's
+              // grid without a reload.
+              setGoneIds((ids) => new Set(ids).add(id));
+              setPending(null);
+              setOpen(null);
+              router.refresh();
             }}
           >
             <ReplaceBoardDialog

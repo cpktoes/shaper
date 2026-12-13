@@ -47,6 +47,7 @@ import {
   standInRateForRequest,
   standInRemoveRatingForRequest,
   standInReportForRequest,
+  standInUnhideForRequest,
 } from "@/lib/shop-stand-in-server";
 
 const SIGNED_OUT: ShopRefusal = { ok: false, reason: "signed-out" };
@@ -158,7 +159,13 @@ export async function reportModel(modelId: unknown): Promise<ReportModelResult> 
  */
 export async function hideModel(modelId: unknown): Promise<HideModelResult> {
   const { userId, sessionClaims } = await auth();
-  if (!userId) return (await standInHideForRequest(modelId)) ?? SIGNED_OUT;
+  if (!userId) {
+    // The stand-in's hide reads the Shop again too, as the real one does, so the founder's Hidden boards section shows the
+    // board at once (quick 261213-363).
+    const standIn = await standInHideForRequest(modelId);
+    if (standIn !== null && standIn.ok) refreshTheShop();
+    return standIn ?? SIGNED_OUT;
+  }
   if (!isFounderClaims(sessionClaims)) return { ok: false, reason: "not-founder" };
   const id = boardInput.safeParse(modelId);
   if (!id.success) return NOT_PUBLIC;
@@ -171,15 +178,17 @@ export async function hideModel(modelId: unknown): Promise<HideModelResult> {
  * Puts a hidden board back in the Shop — the founder alone (quick 261213-363, the founder's ruling of 2026-12-13), checked
  * from the session's claims on every call exactly as the hide is (D-26). The board's hidden mark goes and nothing else: it
  * stands in the Shop again with its ratings, copy count, design and name as they were, and its copies' `Started from`
- * lines stay blank (D-27 is one-way). Signed out, the practice rack's stand-in answers first (`lib/rack-stand-in-server.ts`,
- * only on a test server).
+ * lines stay blank (D-27 is one-way). Signed out, the practice rack's stand-in answers first (`lib/rack-stand-in-server.ts`),
+ * then the Shop's (`lib/shop-stand-in-server.ts`) — both only on a test server.
  */
 export async function unhideModel(modelId: unknown): Promise<UnhideModelResult> {
   const { userId, sessionClaims } = await auth();
   if (!userId) {
     const rack = await standInRackUnhideForRequest(modelId);
     if (rack !== null) return rack;
-    return SIGNED_OUT;
+    const shop = await standInUnhideForRequest(modelId);
+    if (shop !== null && shop.ok) refreshTheShop();
+    return shop ?? SIGNED_OUT;
   }
   if (!isFounderClaims(sessionClaims)) return { ok: false, reason: "not-founder" };
   const id = boardInput.safeParse(modelId);

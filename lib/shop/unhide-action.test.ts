@@ -116,5 +116,19 @@ describe("unhideModel (quick 261213-363)", () => {
     mocks.standInRackUnhideForRequest.mockResolvedValue({ ok: false, reason: "not-founder" });
     await expect(unhideModel("stand-in-15")).resolves.toEqual({ ok: false, reason: "not-founder" });
     expect(mocks.unhideModelById).not.toHaveBeenCalled();
+    expect(mocks.standInUnhideForRequest).not.toHaveBeenCalled();
+  });
+
+  it("signed out under the Shop's stand-in: it answers next, and / and /shop are read again only when it lands", async () => {
+    mocks.standInUnhideForRequest.mockResolvedValue({ ok: true });
+    await expect(unhideModel("stand-in-shop-02")).resolves.toEqual({ ok: true });
+    expect(mocks.standInRackUnhideForRequest).toHaveBeenCalledWith("stand-in-shop-02");
+    expect(mocks.standInUnhideForRequest).toHaveBeenCalledWith("stand-in-shop-02");
+    expect(mocks.calls).toEqual(["auth", "refresh:/", "refresh:/shop"]);
+    mocks.calls.length = 0;
+    mocks.standInUnhideForRequest.mockResolvedValue({ ok: false, reason: "not-founder" });
+    await expect(unhideModel("stand-in-shop-02")).resolves.toEqual({ ok: false, reason: "not-founder" });
+    expect(mocks.calls).toEqual(["auth"]);
+    expect(mocks.unhideModelById).not.toHaveBeenCalled();
   });
 });

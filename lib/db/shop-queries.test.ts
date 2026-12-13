@@ -100,6 +100,11 @@ describe("the Shop's public reads (lib/db/shop-queries.ts)", () => {
     }
   });
 
+  it("stays the public read: no isNotNull anywhere, and never the founder's read of hidden boards (quick 261213-363)", () => {
+    expect(source).not.toMatch(/\bisNotNull\b/);
+    expect(source).not.toMatch(/shop-hidden-queries/);
+  });
+
   it("orders rated boards first, then by score, count, date and id — a total order", () => {
     const order = source.slice(source.indexOf(".orderBy("));
     const tokens = ["> 0) desc", "${score} desc", "${count} desc", "desc(models.updatedAt)", "desc(models.id)"];

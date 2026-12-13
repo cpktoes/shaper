@@ -64,7 +64,7 @@ export interface ShopBoardPreview {
 /** Who is looking, as the browser may know it: two booleans, never a claim. */
 export interface ShopViewer {
   signedIn: boolean;
-  /** Only the founder can hide a board (D-17, D-26). */
+  /** Only the founder can hide or unhide a board (D-17, D-26; quick 261213-363). */
   canHide: boolean;
 }
 
@@ -75,6 +75,13 @@ export type ShopRead = { ok: true; cards: ShopCard[]; total: number; viewer: Sho
 export type ShopPageRead =
   | { ok: true; cards: ShopCard[]; total: number; page: number; pages: number; viewer: ShopViewer }
   | { ok: false };
+
+/**
+ * The founder's Hidden boards section's read (quick 261213-363): the hidden boards as the Shop's own cards, or a failure.
+ * Anyone but the founder is never handed this at all — the server answers null for them — so a failure here says nothing to
+ * anybody else.
+ */
+export type ShopHiddenRead = { ok: true; cards: ShopCard[]; viewer: ShopViewer } | { ok: false };
 
 /**
  * The rows as cards, in their order, less any row that cannot be drawn. A Shop board is read with no Tip Style of the

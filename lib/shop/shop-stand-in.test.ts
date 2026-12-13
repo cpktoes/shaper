@@ -19,6 +19,7 @@ import {
   applyStandInState,
   foldRating,
   shopStandInSession,
+  standInHiddenRowsFor,
   standInRowsFor,
   standInStartedFromId,
   type ShopStandInState,
@@ -215,9 +216,11 @@ describe("the stand-in's logo cases (21-10, D-30 to D-32)", () => {
 describe("a session's stand-in writes (21-03): stars, hidden boards and the flaky card", () => {
   const rows = standInRowsFor("pro");
   const byName = (list: readonly ShopRow[], name: string) => list.find((row) => row.name === name)!;
-  const state = (ratings: [string, number][] = [], hidden: string[] = []): ShopStandInState => ({
+  // `blanked` defaults to the hidden boards, as a hide sets both — so every case written before the Unhide keeps its meaning.
+  const state = (ratings: [string, number][] = [], hidden: string[] = [], blanked: string[] = hidden): ShopStandInState => ({
     ratings: new Map(ratings),
     hidden: new Set(hidden),
+    blanked: new Set(blanked),
   });
 
   it("holds a flaky card that opens like any other, and a session id that is its own or the shared one", () => {
@@ -284,6 +287,48 @@ describe("a session's stand-in writes (21-03): stars, hidden boards and the flak
     // Hiding any other board leaves the copy's line.
     expect(byName(applyStandInState(rows, state([], [byName(rows, "Mid-length").id]), 20), "Keel Twin").startedFromName).toBe("Fish");
   });
+
+  it("hide then Unhide brings the board back with the same figures and the session's own stars (quick 261213-363)", () => {
+    const fish = byName(rows, "Fish");
+    const rated = byName(standInRowsFor("founder", state([[fish.id, 5]])), "Fish");
+    expect(rated.myStars).toBe(5);
+    // Hidden: gone from the Shop. Unhidden (hidden no more, blanked kept): back with the very same figures.
+    expect(standInRowsFor("founder", state([[fish.id, 5]], [fish.id])).some((row) => row.id === fish.id)).toBe(false);
+    const back = byName(standInRowsFor("founder", state([[fish.id, 5]], [], [fish.id])), "Fish");
+    expect(back).toEqual(rated);
+  });
+
+  it("a copy that started from a hidden board keeps its blank Started from after the Unhide (D-27 is one-way)", () => {
+    const fish = byName(rows, "Fish");
+    const after = standInRowsFor("founder", state([], [], [fish.id]));
+    expect(after.some((row) => row.id === fish.id)).toBe(true);
+    expect(byName(after, "Keel Twin").startedFromName).toBeNull();
+  });
+
+  it("the Hidden boards are the founder's alone: none for every other cookie, whatever the session hid", () => {
+    const fish = byName(rows, "Fish");
+    const hid = state([], [fish.id]);
+    expect(standInHiddenRowsFor(null, hid)).toEqual([]);
+    for (const choice of ["free", "pro", "empty", "error", "many"] as const) expect(standInHiddenRowsFor(choice, hid), choice).toEqual([]);
+    expect(standInHiddenRowsFor("founder", EMPTY_SHOP_STAND_IN_STATE)).toEqual([]);
+  });
+
+  it("for the founder they are the session's hidden boards, newest-hidden first, with their figures and his own stars", () => {
+    const fish = byName(rows, "Fish");
+    const mid = byName(rows, "Mid-length");
+    const keel = byName(rows, "Keel Twin");
+    // Fish was hidden first and Mid-length after it; Keel Twin (a copy of Fish) last, so its line reads blank.
+    const hidden = standInHiddenRowsFor("founder", state([[fish.id, 5]], [fish.id, mid.id, keel.id]));
+    expect(hidden.map((row) => row.name)).toEqual(["Keel Twin", "Mid-length", "Fish"]);
+    const founderFish = byName(standInRowsFor("founder", state([[fish.id, 5]])), "Fish");
+    expect(byName(hidden, "Fish")).toEqual(founderFish);
+    expect(byName(hidden, "Fish")).toMatchObject({ myStars: 5, ...foldRating(fish.ratingAverage, fish.ratingCount, 5) });
+    expect(byName(hidden, "Mid-length")).toMatchObject({ ratingAverage: mid.ratingAverage, ratingCount: mid.ratingCount });
+    expect(byName(hidden, "Keel Twin").startedFromName).toBeNull();
+    // The founder's own board, hidden, still reads as his own.
+    const own = rows.find((row) => row.own)!;
+    expect(standInHiddenRowsFor("founder", state([], [own.id]))[0].own).toBe(true);
+  });
 });
 
 describe("boundary: the Shop stand-in stays on the server and off the live site", () => {
@@ -340,12 +385,18 @@ describe("boundary: the Shop stand-in stays on the server and off the live site"
     expect(offenders).toEqual([]);
   });
 
-  it("only lib/shop-server.ts (the reads), app/actions/shop.ts (the writes, 21-03), lib/shop-logo-server.ts (the maker's logo, 21-10) and app/actions/brand-in-shop.ts (its switch, 21-10) import it", () => {
+  it("only lib/shop-server.ts (the reads), app/actions/shop.ts (the writes, 21-03), lib/shop-logo-server.ts (the maker's logo, 21-10), app/actions/brand-in-shop.ts (its switch, 21-10) and lib/rack-stand-in-server.ts (the practice rack's founder, quick 261213-363) import it", () => {
     const importers = [...sourceFiles(join(REPO_ROOT, "app")), ...sourceFiles(join(REPO_ROOT, "lib"))]
       .filter((file) => /from\s+["'][^"']*shop-stand-in-server["']/.test(readFileSync(file, "utf8")))
       .map((file) => relative(REPO_ROOT, file).split(sep).join("/"))
       .sort();
-    expect(importers).toEqual(["app/actions/brand-in-shop.ts", "app/actions/shop.ts", "lib/shop-logo-server.ts", "lib/shop-server.ts"]);
+    expect(importers).toEqual([
+      "app/actions/brand-in-shop.ts",
+      "app/actions/shop.ts",
+      "lib/rack-stand-in-server.ts",
+      "lib/shop-logo-server.ts",
+      "lib/shop-server.ts",
+    ]);
   });
 
   it("only playwright.config.ts sets the flag — not the app, the libraries, the scripts, the specs, the root configs or the workflows", () => {

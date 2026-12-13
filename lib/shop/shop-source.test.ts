@@ -116,8 +116,11 @@ const SHOP_SERVER_FILES: Record<string, string[]> = {
   ],
   "lib/shop-report-server.ts": ["app/actions/shop.ts"],
   "lib/community-server.ts": ["app/actions/brand-in-shop.ts", "app/actions/display-name.ts", "app/layout.tsx", "lib/shop-logo-server.ts"],
-  // `lib/shop/shop-board.ts` and `lib/shop/shop-stand-in.ts` take the row's TYPE only (`import type`), asserted below.
-  "lib/db/shop-queries.ts": ["lib/shop-server.ts", "lib/shop/shop-board.ts", "lib/shop/shop-stand-in.ts"],
+  // `lib/shop/shop-board.ts`, `lib/shop/shop-stand-in.ts` and the founder's hidden read (`lib/db/shop-hidden-queries.ts`,
+  // quick 261213-363) take the row's TYPE only (`import type`), asserted below.
+  "lib/db/shop-queries.ts": ["lib/db/shop-hidden-queries.ts", "lib/shop-server.ts", "lib/shop/shop-board.ts", "lib/shop/shop-stand-in.ts"],
+  // The founder's read of the boards he hid (quick 261213-363): only the server reads, which call it after the founder check.
+  "lib/db/shop-hidden-queries.ts": ["lib/shop-server.ts"],
   // `app/design/actions.ts` asks `shopWriteTargetOf` whether the board a copy started from is really in the Shop (review WR-02).
   "lib/db/shop-writes.ts": ["app/actions/shop.ts", "app/design/actions.ts"],
   "lib/shop-logo-server.ts": ["app/actions/shop-board.ts", "app/actions/shop.ts"],
@@ -255,9 +258,11 @@ describe("the Shop's source contract (Phase 21, 21-08)", () => {
       });
     }
 
-    it("lib/db/shop-queries.ts is read by lib/shop/* for its row TYPE alone", () => {
+    it("lib/db/shop-queries.ts is read by lib/shop/* and the founder's hidden read for its row TYPE alone", () => {
       for (const entry of importersOf("lib/db/shop-queries.ts")) {
-        if (entry.file.startsWith("lib/shop/")) expect(entry.typeOnly, `${entry.file} imports a value from lib/db/shop-queries.ts`).toBe(true);
+        if (entry.file.startsWith("lib/shop/") || entry.file === "lib/db/shop-hidden-queries.ts") {
+          expect(entry.typeOnly, `${entry.file} imports a value from lib/db/shop-queries.ts`).toBe(true);
+        }
       }
     });
 

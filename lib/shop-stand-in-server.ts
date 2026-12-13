@@ -1,13 +1,14 @@
 /**
  * The Community Board Shop's stand-in, on the server (Phase 21, D-21): whether this request takes the stand-in path,
  * which choice its cookie asks for, and — since 21-03 — this browser session's stand-in ratings (and, since quick
- * 261213-34o, their removal), reports and hides. The
+ * 261213-34o, their removal), reports, hides and, since quick 261213-363, the founder's Unhide. The
  * rules are `lib/shop/shop-stand-in.ts`'s; this file only reads the request and keeps the session's writes.
  *
  * It passes the literal `process.env.NODE_ENV` and `process.env.SHAPER_SHOP_STAND_IN` property accesses, never through
  * a variable, because that literal form is what Next inlines at build time — so a production build reads
  * `"production"` and the stand-in is dead there (T-21-03). Nothing under `components/` imports this file; its importers
- * are `lib/shop-server.ts` (the reads) and `app/actions/shop.ts` (the four writes).
+ * are `lib/shop-server.ts` (the reads) and `app/actions/shop.ts` (the five writes), and a few readers of the founder's
+ * cookie pinned in `lib/shop/shop-source.test.ts`.
  *
  * The writes live in memory on the dev server (never a database — the browser suite has none), in maps hung on
  * `globalThis` keyed by the `shaper-shop-stand-in-session` cookie, so the Server Action and the page share them even
@@ -34,11 +35,13 @@ import {
 
 const RATINGS_KEY = "__shaperShopStandInRatings";
 const HIDDEN_KEY = "__shaperShopStandInHidden";
+const BLANKED_KEY = "__shaperShopStandInBlanked";
 const REPORTS_KEY = "__shaperShopStandInReports";
 
 type Holder = typeof globalThis & {
   [RATINGS_KEY]?: Map<string, Map<string, number>>;
   [HIDDEN_KEY]?: Map<string, Set<string>>;
+  [BLANKED_KEY]?: Map<string, Set<string>>;
   [REPORTS_KEY]?: ContactSendStore;
 };
 
@@ -66,6 +69,18 @@ function standInHidden(session: string): Set<string> {
   return hidden;
 }
 
+/** Every session's boards whose hide blanked their copies' lines (D-27): kept after an Unhide, because that is one-way. */
+function standInBlanked(session: string): Set<string> {
+  const holder = globalThis as Holder;
+  holder[BLANKED_KEY] ??= new Map();
+  let blanked = holder[BLANKED_KEY].get(session);
+  if (!blanked) {
+    blanked = new Set();
+    holder[BLANKED_KEY].set(session, blanked);
+  }
+  return blanked;
+}
+
 /** Every session's recent stand-in reports, limited as the real ones are (five an hour). */
 function standInReports(): ContactSendStore {
   const holder = globalThis as Holder;
@@ -81,7 +96,7 @@ export async function shopStandInForRequest(): Promise<{ choice: ShopStandInChoi
   const session = shopStandInSession(cookieStore.get(SHOP_STAND_IN_SESSION_COOKIE)?.value);
   return {
     choice: shopStandInChoice(cookieStore.get(SHOP_STAND_IN_COOKIE)?.value),
-    state: { ratings: standInRatings(session), hidden: standInHidden(session) },
+    state: { ratings: standInRatings(session), hidden: standInHidden(session), blanked: standInBlanked(session) },
     session,
   };
 }
@@ -169,5 +184,22 @@ export async function standInHideForRequest(modelId: unknown): Promise<{ ok: tru
   const row = standInRowsFor(standIn.choice, standIn.state).find((r) => r.id === id);
   if (!row || id === SHOP_STAND_IN_FLAKY_ID) return NOT_PUBLIC;
   standInHidden(standIn.session).add(id);
+  standInBlanked(standIn.session).add(id);
+  return { ok: true };
+}
+
+/**
+ * The stand-in's Unhide (quick 261213-363): null when this request is not a signed-in stand-in; else only the `founder`
+ * cookie may unhide (`not-founder` for `free` and `pro`). An id that is no stand-in board, or is not hidden in this session,
+ * is `not-public`; otherwise the board leaves the session's hidden set alone — its copies' lines stay blank (D-27).
+ */
+export async function standInUnhideForRequest(modelId: unknown): Promise<{ ok: true } | ShopRefusal | null> {
+  const standIn = await signedInStandIn();
+  if (!standIn) return null;
+  if (!shopStandInViewer(standIn.choice).canHide) return { ok: false, reason: "not-founder" };
+  const id = shopStandInIdOf(modelId);
+  const hidden = standInHidden(standIn.session);
+  if (id === null || !hidden.has(id)) return NOT_PUBLIC;
+  hidden.delete(id);
   return { ok: true };
 }

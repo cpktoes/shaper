@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useUser } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
-import { hideModel, rateModel, removeRating, reportModel } from "@/app/actions/shop";
+import { hideModel, rateModel, removeRating, reportModel, unhideModel } from "@/app/actions/shop";
 import { openShopBoard } from "@/app/actions/shop-board";
 import { BAND_PAD, CAPTION_CLASS, FOOTER_BUTTON_CLASS, PRIMARY_CLASS } from "@/components/3d/brd-preview-dialog";
 import { SignInDialog } from "@/components/auth/sign-in-dialog";
@@ -57,6 +57,10 @@ export interface ShopPreviewDialogProps {
   onReported: (id: string) => void;
   /** The founder hid this board: the preview closes and its card leaves the page at once. */
   onHidden: (id: string) => void;
+  /** Opened from the founder's Hidden boards (quick 261213-363): the footer offers Unhide in place of Hide from the Shop. */
+  fromHidden?: boolean;
+  /** The founder unhid this board: the preview closes and its card leaves the Hidden boards at once. */
+  onUnhidden?: (id: string) => void;
   /** A dialog that stands over the preview (the replace-board question), nested inside it so closing it returns here. */
   children?: ReactNode;
 }
@@ -79,6 +83,8 @@ export default function ShopPreviewDialog({
   reportedIds,
   onReported,
   onHidden,
+  fromHidden = false,
+  onUnhidden = () => {},
   children,
 }: ShopPreviewDialogProps) {
   return (
@@ -100,6 +106,8 @@ export default function ShopPreviewDialog({
             reported={reportedIds.has(card.id)}
             onReported={onReported}
             onHidden={onHidden}
+            fromHidden={fromHidden}
+            onUnhidden={onUnhidden}
           />
         )}
         {children}
@@ -121,9 +129,11 @@ interface PreviewBodyProps {
   reported: boolean;
   onReported: (id: string) => void;
   onHidden: (id: string) => void;
+  fromHidden: boolean;
+  onUnhidden: (id: string) => void;
 }
 
-function PreviewBody({ card, viewer, onOpenCopy, reported, onReported, onHidden }: PreviewBodyProps) {
+function PreviewBody({ card, viewer, onOpenCopy, reported, onReported, onHidden, fromHidden, onUnhidden }: PreviewBodyProps) {
   const { system } = useUnits();
   const [full, setFull] = useState<FullBoard>({ status: "loading" });
 
@@ -195,6 +205,27 @@ function PreviewBody({ card, viewer, onOpenCopy, reported, onReported, onHidden 
     const result = await hideModel(card.id);
     if (!result.ok) throw new Error(result.reason);
     onHidden(card.id);
+  };
+
+  // Unhide (quick 261213-363, the founder's ruling of 2026-12-13): on a board opened from the founder's Hidden boards, one
+  // press with no confirm (Hide, which undoes it, keeps its own) puts the board back in the Shop. Report Board and the stars'
+  // press are left out on a hidden board, because the server would refuse both. A refusal or a throw says so in the status
+  // line, in the warning ink, and the button can be pressed again.
+  const [unhiding, setUnhiding] = useState(false);
+  const unhide = async () => {
+    setStatus(null);
+    setUnhiding(true);
+    try {
+      const result = await unhideModel(card.id);
+      if (result.ok) {
+        onUnhidden(card.id);
+        return;
+      }
+    } catch {
+      // Said below, like a refusal.
+    }
+    setUnhiding(false);
+    setStatus({ text: SHOP_COPY.hidden.unhideFailed, tone: "warning" });
   };
 
   // The 3D wire model, built in the background once the board lands; a board whose surface can't be built leaves the 3D out.
@@ -336,8 +367,8 @@ function PreviewBody({ card, viewer, onOpenCopy, reported, onReported, onHidden 
           <RatingRow
             card={card}
             viewer={{ ...viewer, signedIn }}
-            onRate={signedIn && !card.own ? (stars) => rateModel(card.id, stars) : undefined}
-            onRemove={signedIn && !card.own ? () => removeRating(card.id) : undefined}
+            onRate={signedIn && !card.own && !fromHidden ? (stars) => rateModel(card.id, stars) : undefined}
+            onRemove={signedIn && !card.own && !fromHidden ? () => removeRating(card.id) : undefined}
             onStatus={(text) => setStatus(text === null ? null : { text, tone: "muted" })}
             onSignIn={() => setSignInOpen(true)}
           />
@@ -385,8 +416,25 @@ function PreviewBody({ card, viewer, onOpenCopy, reported, onReported, onHidden 
           {failed ? SHOP_COPY.preview.loadFailed : (status?.text ?? null)}
         </p>
         <div className="flex flex-wrap items-center justify-end gap-2">
+          {/* A hidden board's one moderation button, the founder's Unhide (quick 261213-363): plain ink, because it puts
+              something back and removes nothing. */}
+          {fromHidden && viewer.canHide && (
+            <div data-shop-preview-moderation className="mr-auto flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                data-lock-exempt
+                data-shop-preview-unhide
+                disabled={unhiding}
+                onClick={() => void unhide()}
+                className={cn(FOOTER_BUTTON_CLASS, "whitespace-nowrap")}
+              >
+                {SHOP_COPY.preview.unhide}
+              </Button>
+            </div>
+          )}
           {/* Report Board (signed in) stands at the footer's left, as the .brd preview's Cancel does (UI-SPEC § D). */}
-          {signedIn && (
+          {signedIn && !fromHidden && (
             <div data-shop-preview-moderation className="mr-auto flex flex-wrap items-center gap-2">
               <Button
                 type="button"
@@ -431,8 +479,8 @@ function PreviewBody({ card, viewer, onOpenCopy, reported, onReported, onHidden 
           </Button>
         </div>
       </div>
-      {signedIn && <ReportDialog open={reportOpen} onOpenChange={setReportOpen} onSend={sendReport} />}
-      {viewer.canHide && <HideDialog open={hideOpen} onOpenChange={setHideOpen} boardName={card.name} onHide={hide} />}
+      {signedIn && !fromHidden && <ReportDialog open={reportOpen} onOpenChange={setReportOpen} onSend={sendReport} />}
+      {viewer.canHide && !fromHidden && <HideDialog open={hideOpen} onOpenChange={setHideOpen} boardName={card.name} onHide={hide} />}
       {!viewer.signedIn && <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title={SHOP_COPY.rating.signInTitle} />}
     </div>
   );

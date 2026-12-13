@@ -70,11 +70,17 @@ export function shopStandInSession(raw: string | undefined): string {
 /** One browser session's stand-in writes: its stars by board, and the boards the founder hid. */
 export interface ShopStandInState {
   ratings: ReadonlyMap<string, number>;
+  /** The boards hidden now, in the order they were hidden. */
   hidden: ReadonlySet<string>;
+  /**
+   * The boards whose hide blanked their copies' `Started from` lines (D-27): every board ever hidden in the session, kept
+   * after an Unhide (quick 261213-363), because the blanking is one-way on purpose.
+   */
+  blanked: ReadonlySet<string>;
 }
 
 /** A session that has rated nothing and hidden nothing. */
-export const EMPTY_SHOP_STAND_IN_STATE: ShopStandInState = { ratings: new Map(), hidden: new Set() };
+export const EMPTY_SHOP_STAND_IN_STATE: ShopStandInState = { ratings: new Map(), hidden: new Set(), blanked: new Set() };
 
 /** A stand-in board's id (`stand-in-shop-07`, `stand-in-shop-broken`), or null — only ever honoured under the stand-in. */
 export function shopStandInIdOf(value: unknown): string | null {
@@ -356,7 +362,8 @@ export function foldRating(average: number | null, count: number, stars: number)
 /**
  * One session's stand-in writes laid over the fixture's rows (21-03), as the real Shop reads them after the same writes:
  *
- * - a hidden board is gone, and every copy that started from it has its `Started from` name blanked (D-27);
+ * - a hidden board is gone, and every copy that started from a board ever hidden has its `Started from` name blanked —
+ *   still after the founder's Unhide (D-27, one-way; quick 261213-363);
  * - a board the session rated carries the session's stars as `myStars`, and its figures fold that one rating into the
  *   fixture's own (`foldRating`) — the session's later rating replaces its earlier one, never adds to it;
  * - the rows are put back in the Shop's order (`orderForShop` over the new figures), as the SQL order reads them.
@@ -370,17 +377,18 @@ export function applyStandInState(
   count: number,
   fallbackMean = SHOP_PRIOR_MEAN_FALLBACK,
 ): ShopRow[] {
-  const kept = rows
-    .filter((row) => !state.hidden.has(row.id))
-    .map((row) => {
-      let next = row;
-      const original = standInStartedFromId(row.id, count);
-      if (original !== null && state.hidden.has(original)) next = { ...next, startedFromName: null };
-      const stars = state.ratings.get(row.id);
-      if (stars !== undefined && !row.own) next = { ...next, myStars: stars, ...foldRating(row.ratingAverage, row.ratingCount, stars) };
-      return next;
-    });
+  const kept = rows.filter((row) => !state.hidden.has(row.id)).map((row) => withStandInWrites(row, state, count));
   return orderForShop(kept, standInShopMean(kept, fallbackMean));
+}
+
+/** One row with the session's writes laid over it: its copies' blanked line and the session's own stars. */
+function withStandInWrites(row: ShopRow, state: ShopStandInState, count: number): ShopRow {
+  let next = row;
+  const original = standInStartedFromId(row.id, count);
+  if (original !== null && state.blanked.has(original)) next = { ...next, startedFromName: null };
+  const stars = state.ratings.get(row.id);
+  if (stars !== undefined && !row.own) next = { ...next, myStars: stars, ...foldRating(row.ratingAverage, row.ratingCount, stars) };
+  return next;
 }
 
 /**
@@ -393,4 +401,21 @@ export function standInRowsFor(choice: ShopStandInChoice | null, state: ShopStan
   const count = choice === "many" ? SHOP_STAND_IN_MANY_COUNT : SHOP_STAND_IN_COUNT;
   const rows = standInShopRows(count).map((row) => ({ ...row, own: row.own && viewer.signedIn }));
   return applyStandInState(rows, state, count);
+}
+
+/**
+ * The founder's Hidden boards (quick 261213-363), as the stand-in's founder reads them: none for anyone else — no cookie,
+ * `free`, `pro`, `empty`, `error`, `many` — and for `founder` the session's hidden boards, newest-hidden first (the set is
+ * kept in hide order and read backwards), each with its ratings and blanked line laid over as `applyStandInState` lays
+ * them, and its own flag resolved. The figures stay the board's own while it is hidden, so they come back with it.
+ */
+export function standInHiddenRowsFor(choice: ShopStandInChoice | null, state: ShopStandInState = EMPTY_SHOP_STAND_IN_STATE): ShopRow[] {
+  const viewer = shopStandInViewer(choice);
+  if (!viewer.canHide) return [];
+  const count = SHOP_STAND_IN_COUNT;
+  const byId = new Map(standInShopRows(count).map((row) => [row.id, { ...row, own: row.own && viewer.signedIn }]));
+  return [...state.hidden].reverse().flatMap((id) => {
+    const row = byId.get(id);
+    return row ? [withStandInWrites(row, state, count)] : [];
+  });
 }
