@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { BANNER_DISMISSAL_KEY } from "../../lib/models/banner-dismissal";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../../lib/models/toolbar-tip";
 import { SHOP_STAND_IN_COOKIE, SHOP_STAND_IN_SESSION_COOKIE, type ShopStandInChoice } from "../../lib/shop/shop-stand-in";
+import { stopBrowserInstallOffers } from "./install";
 
 /**
  * Plays a Community Board Shop state (Phase 21): sets the Shop stand-in's cookie, which the dev server's Shop reads honour
@@ -36,8 +37,13 @@ export async function rateInPreview(page: Page, n: number): Promise<void> {
   await expect(star).toHaveAttribute("aria-checked", "true");
 }
 
-/** Keeps the sign-in banner and the Hide Toolbar tip out of the way, as the board-file tests do. */
+/**
+ * Keeps the sign-in banner and the Hide Toolbar tip out of the way, as the board-file tests do — and any install offer the
+ * test browser makes by itself (quick 261212-w3q): the display-name dialog's "two buttons" case would otherwise count an
+ * Install key a real browser offer happened to bring.
+ */
 export async function quietShopPage(page: Page): Promise<void> {
+  await stopBrowserInstallOffers(page);
   await page.addInitScript(
     ([bannerKey, tipKey]) => {
       window.sessionStorage.setItem(bannerKey, "true");

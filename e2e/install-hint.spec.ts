@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { INSTALL_COPY } from "../lib/install/install-copy";
 import type { InstallWay } from "../lib/install/install-way";
-import { installNote, runAsInstalledApp } from "./helpers/install";
+import { appInstalled, installNote, installPromptOpened, offerInstall, runAsInstalledApp } from "./helpers/install";
 import { openAppSettings } from "./helpers/settings";
 import { quietShopPage } from "./helpers/shop";
 
@@ -12,7 +12,9 @@ import { quietShopPage } from "./helpers/shop";
  * sentence after it (the founder, 2026-12-12: "show it on computers too").
  *
  * Stand-ins, because a test browser cannot be installed: `runAsInstalledApp` answers the standalone display-mode query as
- * an installed app would (`page.emulateMedia` cannot set a display mode).
+ * an installed app would (`page.emulateMedia` cannot set a display mode); `offerInstall` makes the install offer Chrome or
+ * Edge would make, and `appInstalled` says the app was installed. `quietShopPage` stops any real offer the test browser
+ * makes by itself, so only the stand-in ever reaches the page.
  */
 
 /** The install sentence each project's own browser gets (lib/install/install-way.ts, its table of real agents). */
@@ -76,5 +78,92 @@ test.describe("Install as an app — App Default Settings", () => {
     await expect(dialog.getByRole("heading", { name: "BLANK MAKERS", exact: true })).toBeVisible();
     await expect(installNote(page, "settings")).toHaveCount(0);
     await expect(dialog.getByText(INSTALL_COPY.biggerScreen)).toHaveCount(0);
+  });
+});
+
+test.describe("Install as an app — Got it and the Install key", () => {
+  test.beforeEach(async ({ page }) => {
+    await quietShopPage(page);
+  });
+
+  test("Got it folds the group to its heading and Show how to install, through a reload, and Show how to install undoes it", async ({
+    page,
+  }, testInfo) => {
+    test.slow();
+    const way = menuWay(testInfo);
+    let { group } = await settingsGroup(page);
+    await group.scrollIntoViewIfNeeded();
+    await group.locator("[data-install-got-it]").click();
+    await expect(group.getByRole("heading", { name: INSTALL_COPY.group, exact: true })).toBeVisible();
+    await expect(group.locator("[data-install-show-how]")).toHaveText(INSTALL_COPY.showHow);
+    await expect(group.locator("[data-install-how]")).toHaveCount(0);
+    await expect(group.locator("[data-install-bigger-screen]")).toHaveCount(0);
+
+    ({ group } = await settingsGroup(page));
+    await expect(group.locator("[data-install-show-how]")).toBeVisible();
+    await expect(group.locator("[data-install-how]")).toHaveCount(0);
+
+    await group.locator("[data-install-show-how]").click();
+    await expect(group.locator("[data-install-how]")).toHaveText(INSTALL_COPY.how[way]);
+    await expect(group.locator("[data-install-bigger-screen]")).toHaveText(INSTALL_COPY.biggerScreen);
+    await expect(group.locator("[data-install-show-how]")).toHaveCount(0);
+
+    ({ group } = await settingsGroup(page));
+    await expect(group.locator("[data-install-how]")).toHaveText(INSTALL_COPY.how[way]);
+    await expect(group.locator("[data-install-got-it]")).toBeVisible();
+  });
+
+  test("a browser's own offer brings the Install key, which opens it once; installing takes the group away", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "iphone", "an iPhone installs through Share and never makes an offer");
+    const way = menuWay(testInfo);
+    const { group } = await settingsGroup(page);
+    await expect(group.locator("[data-install-key]")).toHaveCount(0);
+
+    await offerInstall(page);
+    await expect(group).toHaveAttribute("data-install-way", "prompt");
+    await expect(group.locator("[data-install-how]")).toHaveText(INSTALL_COPY.how.prompt);
+    await expect(group.locator("[data-install-bigger-screen]")).toHaveText(INSTALL_COPY.biggerScreen);
+    const key = group.locator("[data-install-key]");
+    await expect(key).toHaveText(INSTALL_COPY.install);
+    await key.scrollIntoViewIfNeeded();
+    await key.click();
+    expect(await installPromptOpened(page)).toBe(true);
+    // An offer opens once: the key goes and the words fall back to this browser's own menu sentence.
+    await expect(key).toHaveCount(0);
+    await expect(group.locator("[data-install-how]")).toHaveText(INSTALL_COPY.how[way]);
+
+    await appInstalled(page);
+    await expect(installNote(page, "settings")).toHaveCount(0);
+  });
+
+  test("on an iPhone a browser offer changes nothing: still Share, no key", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "iphone", "the iPhone's own case");
+    const { group } = await settingsGroup(page);
+    await offerInstall(page);
+    await expect(group).toHaveAttribute("data-install-way", "ios-share");
+    await expect(group.locator("[data-install-how]")).toHaveText(INSTALL_COPY.how["ios-share"]);
+    await expect(group.locator("[data-install-key]")).toHaveCount(0);
+  });
+
+  test("on a 360 x 640 phone every key is at least 44 dots tall", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "desktop", "touch sizing is a phone's question");
+    await page.setViewportSize({ width: 360, height: 640 });
+    const { group } = await settingsGroup(page);
+    if (testInfo.project.name === "android") {
+      await offerInstall(page);
+      const key = group.locator("[data-install-key]");
+      await key.scrollIntoViewIfNeeded();
+      expect((await key.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    }
+    const gotIt = group.locator("[data-install-got-it]");
+    await gotIt.scrollIntoViewIfNeeded();
+    expect((await gotIt.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await gotIt.click();
+    const showHow = group.locator("[data-install-show-how]");
+    await showHow.scrollIntoViewIfNeeded();
+    expect((await showHow.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    // Leave this browser as it was found.
+    await showHow.click();
+    await expect(group.locator("[data-install-got-it]")).toBeVisible();
   });
 });

@@ -34,3 +34,52 @@ export async function runAsInstalledApp(page: Page): Promise<void> {
     };
   });
 }
+
+/**
+ * Keeps a real install offer from the test browser away from the app, so no test meets an Install key by chance (a
+ * headless Chrome can fire `beforeinstallprompt` on its own now the manifest asks for standalone). A capturing listener,
+ * added before the app's own, stops any offer the browser itself made (`isTrusted`); the stand-in offers below are made
+ * by the test, so they still arrive. Call it before the first `goto`.
+ */
+export async function stopBrowserInstallOffers(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    window.addEventListener(
+      "beforeinstallprompt",
+      (event) => {
+        if (event.isTrusted) event.stopImmediatePropagation();
+      },
+      { capture: true },
+    );
+  });
+}
+
+/**
+ * Makes a stand-in install offer, as Chrome or Edge would. Its `prompt()` sets `window.__shaperInstallPromptOpened` and
+ * resolves. Call it once the page is alive (App Default Settings open, or the name box showing).
+ */
+export async function offerInstall(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const offer = new Event("beforeinstallprompt", { cancelable: true });
+    Object.assign(offer, {
+      prompt: () => {
+        (window as unknown as { __shaperInstallPromptOpened?: boolean }).__shaperInstallPromptOpened = true;
+        return Promise.resolve({ outcome: "dismissed" });
+      },
+    });
+    window.dispatchEvent(offer);
+  });
+}
+
+/** Whether the stand-in offer's prompt was opened. */
+export async function installPromptOpened(page: Page): Promise<boolean> {
+  return page.evaluate(
+    () => (window as unknown as { __shaperInstallPromptOpened?: boolean }).__shaperInstallPromptOpened === true,
+  );
+}
+
+/** The browser saying the app was installed from this page. */
+export async function appInstalled(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("appinstalled"));
+  });
+}

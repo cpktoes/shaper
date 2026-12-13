@@ -16,6 +16,12 @@
  */
 
 import { useSyncExternalStore } from "react";
+import {
+  INSTALL_NOTE_DISMISSAL_KEY,
+  clearInstallNoteDismissal,
+  readInstallNoteDismissal,
+  writeInstallNoteDismissal,
+} from "@/lib/install/install-dismissal";
 import { installAdvice, type InstallWay } from "@/lib/install/install-way";
 import { installOffer, noInstallOffer, openInstallOffer, subscribeInstallOffer } from "./install-offer";
 
@@ -66,12 +72,53 @@ function serverRunningInstalled(): boolean {
   return false;
 }
 
+/** Subscribers for a Got it or Show how to install tapped in this tab, as `components/design/toolbar-tip.tsx` keeps one. */
+const dismissalListeners = new Set<() => void>();
+
+function emitDismissalChange(): void {
+  for (const listener of dismissalListeners) listener();
+}
+
+/** This tab's own taps, and the `storage` event for a Got it tapped in another tab of the same browser. */
+function subscribeDismissal(onStoreChange: () => void): () => void {
+  dismissalListeners.add(onStoreChange);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === INSTALL_NOTE_DISMISSAL_KEY) onStoreChange();
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    dismissalListeners.delete(onStoreChange);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+/** The server cannot see localStorage: not dismissed. */
+function serverDismissed(): boolean {
+  return false;
+}
+
+function dismiss(): void {
+  writeInstallNoteDismissal();
+  emitDismissalChange();
+}
+
+function showAgain(): void {
+  clearInstallNoteDismissal();
+  emitDismissalChange();
+}
+
 export interface InstallAdviceState {
   way: InstallWay;
   /** The bigger-screen sentence follows the install sentence: wherever one shows (the founder, 2026-12-12). */
   biggerScreen: boolean;
+  /** Got it was tapped in this browser. */
+  dismissed: boolean;
   /** Opens the browser's own install offer, once. */
   install: () => void;
+  /** Got it: remembered in this browser. */
+  dismiss: () => void;
+  /** Show how to install: forgets Got it. */
+  showAgain: () => void;
 }
 
 export function useInstallAdvice(): InstallAdviceState {
@@ -79,6 +126,7 @@ export function useInstallAdvice(): InstallAdviceState {
   const userAgent = useSyncExternalStore(subscribeNever, readUserAgent, serverUserAgent);
   const maxTouchPoints = useSyncExternalStore(subscribeNever, readMaxTouchPoints, serverMaxTouchPoints);
   const runningInstalled = useSyncExternalStore(subscribeRunningInstalled, readRunningInstalled, serverRunningInstalled);
+  const dismissed = useSyncExternalStore(subscribeDismissal, readInstallNoteDismissal, serverDismissed);
 
   const { way, biggerScreen } = installAdvice({
     userAgent,
@@ -88,5 +136,5 @@ export function useInstallAdvice(): InstallAdviceState {
     installedHere: offer.installed,
   });
 
-  return { way, biggerScreen, install: openInstallOffer };
+  return { way, biggerScreen, dismissed, install: openInstallOffer, dismiss, showAgain };
 }

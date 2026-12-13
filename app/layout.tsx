@@ -5,6 +5,7 @@ import "./globals.css";
 import { ClerkProvider } from "@clerk/nextjs";
 import { SiteNav } from "@/components/site-nav";
 import { SiteAnalytics } from "@/components/site-analytics";
+import { InstallOfferKeeper } from "@/components/install/install-offer-keeper";
 import { DesignProvider as Provider } from "@/components/design/design-store";
 import { ThemeProvider } from "@/components/theme-provider";
 import { UnitsProvider } from "@/components/units-provider";
@@ -186,6 +187,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
               components/site-analytics.tsx. Renders no DOM of its own, so the body's flex column
               above is untouched. */}
           <SiteAnalytics />
+          {/* Chrome fires its install offer once per page load and only to whoever is listening then, so it is caught
+              from the first load of any page (quick 261212-w3q). Draws nothing. */}
+          <InstallOfferKeeper />
         </body>
       </html>
     </ClerkProvider>
