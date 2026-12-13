@@ -7,8 +7,9 @@
  * that is the exact form Next inlines as the string `"production"` in a real build — which is what
  * makes this stand-in provably unreachable on the live site, exactly like `/test-rack` itself.
  * `lib/models/rack-stand-in.test.ts`'s boundary block pins that literal, and pins that nothing under
- * `components/` imports this file: it is reached only from the `saveRackOrder` Server Action and the
- * `/test-rack` page, both on the server.
+ * `components/` imports this file: it is reached only from the Server Actions (`saveRackOrder`, the
+ * board actions and, since quick 261213-363, the founder's `unhideModel`) and the `/test-rack` page, all
+ * on the server.
  *
  * The orders live in memory on the dev server (never a database — the browser suite has none), in
  * one map hung on `globalThis` so the Server Action and the page share it even where the bundler
@@ -19,8 +20,12 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { BRAND_STAND_IN_COOKIE, brandStandInChoice, brandStandInEnabled } from "./brand/brand-stand-in";
 import { parseRackOrderInput } from "./models/rack-order";
+import { shopStandInForRequest } from "./shop-stand-in-server";
+import type { ShopRefusal } from "./shop/shop-refusal";
+import { shopStandInViewer } from "./shop/shop-stand-in";
 import {
   RACK_STAND_IN_MAX_COUNT,
+  RACK_STAND_IN_HIDDEN_ID,
   RACK_STAND_IN_ROUTE,
   RACK_STAND_IN_SAVE_COOKIE,
   RACK_STAND_IN_SESSION_COOKIE,
@@ -229,4 +234,61 @@ export async function standInPublicForRequest(): Promise<Record<string, boolean>
   if (!rackStandInRouteEnabled({ nodeEnv: process.env.NODE_ENV, flag: process.env.SHAPER_RACK_STAND_IN })) return {};
   const cookieStore = await cookies();
   return { ...(practiceRackPublic().get(rackStandInSession(cookieStore.get(RACK_STAND_IN_SESSION_COOKIE)?.value)) ?? {}) };
+}
+
+const UNHIDDEN_KEY = "__shaperPracticeRackUnhidden";
+
+/** Every practice-rack session's boards the founder unhid (quick 261213-363), by session id. */
+function practiceRackUnhidden(): Map<string, Set<string>> {
+  const holder = globalThis as typeof globalThis & { [UNHIDDEN_KEY]?: Map<string, Set<string>> };
+  holder[UNHIDDEN_KEY] ??= new Map();
+  return holder[UNHIDDEN_KEY];
+}
+
+/**
+ * Whether the practice rack's visitor plays the founder (quick 261213-363): true only when the practice rack is on AND the
+ * Shop stand-in's cookie plays the founder. The cookie is read through the Shop stand-in's own reader, so its production
+ * locks (`lib/shop-stand-in-server.ts`) stay the one guard on it. Read by `app/test-rack/page.tsx` for the rack's
+ * `canUnhide`, as `app/page.tsx` reads the real founder's mark.
+ */
+export async function standInRackFounderForRequest(): Promise<boolean> {
+  if (!rackStandInRouteEnabled({ nodeEnv: process.env.NODE_ENV, flag: process.env.SHAPER_RACK_STAND_IN })) return false;
+  const standIn = await shopStandInForRequest();
+  return standIn !== null && shopStandInViewer(standIn.choice).canHide;
+}
+
+/**
+ * The practice rack's own Unhide for a signed-out caller (quick 261213-363): null when the practice rack is off or the id
+ * is no practice board (so the Shop stand-in gets its turn); `not-founder` when the visitor does not play the founder;
+ * `not-public` for any practice board but the one the founder hid; a throw for the `fail` save cookie and a wait for
+ * `slow`, as the public save does; otherwise the board is kept as unhidden for this browser's session.
+ */
+export async function standInRackUnhideForRequest(modelId: unknown): Promise<{ ok: true } | ShopRefusal | null> {
+  if (!rackStandInRouteEnabled({ nodeEnv: process.env.NODE_ENV, flag: process.env.SHAPER_RACK_STAND_IN })) return null;
+  if (typeof modelId !== "string" || !standInRackRows(RACK_STAND_IN_MAX_COUNT).some((row) => row.id === modelId)) return null;
+  if (!(await standInRackFounderForRequest())) return { ok: false, reason: "not-founder" };
+  if (modelId !== RACK_STAND_IN_HIDDEN_ID) return { ok: false, reason: "not-public" };
+  const cookieStore = await cookies();
+  const decision = resolveRackStandInSave({
+    nodeEnv: process.env.NODE_ENV,
+    flag: process.env.SHAPER_RACK_STAND_IN,
+    signedIn: false,
+    choice: cookieStore.get(RACK_STAND_IN_SAVE_COOKIE)?.value,
+    session: cookieStore.get(RACK_STAND_IN_SESSION_COOKIE)?.value,
+  });
+  if (decision.kind === "off") return null;
+  if (decision.kind === "fail") throw new Error("The practice rack's save failed on purpose (test cookie)");
+  if (decision.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, decision.delayMs));
+  const all = practiceRackUnhidden();
+  all.set(decision.session, new Set([...(all.get(decision.session) ?? []), modelId]));
+  revalidatePath(RACK_STAND_IN_ROUTE);
+  return { ok: true };
+}
+
+/** The boards this browser's practice-rack session has unhid (empty when none, or when the practice rack is off). Read by
+ * `app/test-rack/page.tsx`. */
+export async function standInUnhiddenForRequest(): Promise<Set<string>> {
+  if (!rackStandInRouteEnabled({ nodeEnv: process.env.NODE_ENV, flag: process.env.SHAPER_RACK_STAND_IN })) return new Set();
+  const cookieStore = await cookies();
+  return new Set(practiceRackUnhidden().get(rackStandInSession(cookieStore.get(RACK_STAND_IN_SESSION_COOKIE)?.value)) ?? []);
 }

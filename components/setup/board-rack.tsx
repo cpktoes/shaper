@@ -38,6 +38,10 @@
  * (`MakePublicDialog`, mounted here beside the rack's other dialogs and never inside the ⋯ menu's popup). A name the
  * Shop can't show is sent to Rename with the refusal line already in its slot. Whether the shaper carries the mark is
  * `useBrand().premium`, the server's hand-off; `setModelPublic` decides again on the server either way.
+ *
+ * Quick 261213-363 (the founder's ruling of 2026-12-13): on the founder's own rack a board he hid offers Unhide, which puts
+ * it back in the Shop at once (`handleUnhide`). Whether this is the founder is `canUnhide`, one boolean the server decided;
+ * `unhideModel` decides again on the server.
  */
 
 import {
@@ -50,6 +54,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { unhideModel } from "@/app/actions/shop";
 import { deleteModel, duplicateModel, renameModel, setModelLocked, setModelPublic } from "@/app/design/actions";
 import { useBrand } from "@/components/brand-provider";
 import { BOARD_LOCK_COPY } from "@/components/design/board-lock-copy";
@@ -87,6 +92,9 @@ interface BoardRackProps {
   rackOrder?: readonly string[] | null;
   onSelectModel: (model: RackModel) => void;
   onContinue: () => void;
+  /** The founder's mark, decided on the server and handed down as one boolean (quick 261213-363): a board he hid offers
+   * Unhide in its ⋯ menu. */
+  canUnhide?: boolean;
 }
 
 const subscribeToNothing = () => () => {};
@@ -99,7 +107,7 @@ interface TurnState {
   turned: string | null;
 }
 
-export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue }: BoardRackProps) {
+export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue, canUnhide = false }: BoardRackProps) {
   // Read for delete (see handleDeleteConfirm below) and for rename (see handleRenameConfirm) —
   // renaming the board currently open in the editor changes the store's label too, or the next
   // autosave would silently write the old name back over the rename.
@@ -408,6 +416,25 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
     }
   };
 
+  /**
+   * The founder's Unhide (quick 261213-363, the founder's ruling of 2026-12-13): the caption reads In the Shop at once and
+   * the Make public row comes back; any order save still on its way lands first, like Lock. On success nothing more — the
+   * action's answer draws the page again with the real row. Any failure puts the caption back to Hidden from the Shop and
+   * says so in the rack's status pill.
+   */
+  const handleUnhide = async (model: RackModel) => {
+    chooseShop(model, "public");
+    await flushAndSettle();
+    try {
+      const result = await unhideModel(model.id);
+      if (result.ok) return;
+    } catch {
+      // Put back below, like a refusal.
+    }
+    chooseShop(model, null);
+    announce(SHOP_COPY.hidden.unhideFailed);
+  };
+
   /** `Make public…` (Phase 21, D-01; UI E11): the one-way confirm opens for this board. */
   const handleMakePublic = (model: RackModel) => {
     setMakePublicError(null);
@@ -516,6 +543,8 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
         premium={premium}
         onTogglePublic={model ? () => void handleTogglePublic(model) : undefined}
         onMakePublic={model ? () => handleMakePublic(model) : undefined}
+        canUnhide={canUnhide}
+        onUnhide={model ? () => void handleUnhide(model) : undefined}
         duplicateError={model ? (duplicateErrors[model.id] ?? null) : null}
         lockError={model ? (lockErrors[model.id] ?? null) : null}
         carrying={kind === "swipe" ? carrying : null}

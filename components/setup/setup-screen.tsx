@@ -24,6 +24,9 @@ interface SetupScreenProps {
   /** Phase 21 (D-16): the Community Board Shop's home section — `app/page.tsx` passes its server-rendered
    * shelf inside a `Suspense`; the practice rack (`app/test-rack`) passes nothing. */
   shop?: ReactNode;
+  /** The founder's mark, decided on the server (`app/page.tsx`, or the practice rack's stand-in) and only ever a boolean
+   * here (quick 261213-363): a board he hid offers Unhide in its ⋯ menu. */
+  canUnhide?: boolean;
 }
 
 /** Each kind of thing D-07/D-10's shared confirm can be about to replace the board with — a preset, a
@@ -49,7 +52,7 @@ type PendingReplacement =
  * from a file opens straight away as a new, unsaved board (`applyBoardFile`) when nothing is in
  * progress, and otherwise waits behind the same confirm, in its own words ("Open this board file?").
  */
-export function SetupScreen({ models, rackOrder = null, shop = null }: SetupScreenProps) {
+export function SetupScreen({ models, rackOrder = null, shop = null, canUnhide = false }: SetupScreenProps) {
   const { applyPreset, applyModel, applyBoardFile, hasBoardInProgress, modelId } = useDesign();
   const router = useRouter();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -165,6 +168,7 @@ export function SetupScreen({ models, rackOrder = null, shop = null }: SetupScre
           rackOrder={rackOrder}
           onSelectModel={handleSelectModel}
           onContinue={goToEditor}
+          canUnhide={canUnhide}
         />
         <div data-setup-column className="mx-auto max-w-[60rem] max-shell:max-w-[62rem] [@media(max-height:500px)]:max-w-[62rem]">
           {/* The phone-width headline size below is already an app size (the rack heading and

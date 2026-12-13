@@ -181,6 +181,15 @@ export function standInRowsWithPublic(rows: readonly RackRow[], flags: Readonly<
   return rows.map((row) => (Object.hasOwn(flags, row.id) ? { ...row, isPublic: flags[row.id] } : row));
 }
 
+/**
+ * The practice rack's rows with the founder's Unhide applied (quick 261213-363): a row whose id is in `unhiddenIds` loses
+ * its hidden mark and nothing else, as the real Unhide writes; every other row comes out exactly as it went in. The ids are
+ * kept per session by `lib/rack-stand-in-server.ts`, the way the public flags are.
+ */
+export function standInRowsWithUnhidden(rows: readonly RackRow[], unhiddenIds: ReadonlySet<string>): RackRow[] {
+  return rows.map((row) => (unhiddenIds.has(row.id) ? { ...row, hiddenAt: null } : row));
+}
+
 /*
  * The practice rack's saves (WR-04): a stand-in for the account a signed-in shaper's order is kept
  * on, so the browser suite — signed out, with no database — can prove the order survives Back, that

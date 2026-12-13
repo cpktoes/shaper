@@ -66,6 +66,10 @@ interface RackCaptionProps {
   onTogglePublic?: () => void;
   /** `Make public…` was chosen: the rack opens its one-way confirm. */
   onMakePublic?: () => void;
+  /** Whether this is the founder's rack, decided on the server (quick 261213-363): a board he hid offers Unhide. */
+  canUnhide?: boolean;
+  /** The founder's Unhide was chosen. */
+  onUnhide?: () => void;
   /** Set after a Duplicate fails: shown under Open This Board until it is tried again (choosing
    * Duplicate again is the retry) or the page reloads. */
   duplicateError?: string | null;
@@ -96,6 +100,8 @@ export function RackCaption({
   premium = false,
   onTogglePublic = () => {},
   onMakePublic = () => {},
+  canUnhide = false,
+  onUnhide = () => {},
   duplicateError = null,
   lockError = null,
   carrying = null,
@@ -152,6 +158,8 @@ export function RackCaption({
             premium={premium}
             onTogglePublic={onTogglePublic}
             onMakePublic={onMakePublic}
+            canUnhide={canUnhide}
+            onUnhide={onUnhide}
             moves={menuMoves}
             onOpenChange={onMenuOpenChange}
           />

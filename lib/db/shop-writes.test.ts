@@ -16,6 +16,10 @@ import { describe, expect, it } from "vitest";
  *
  * A shaper taking back their own rating (quick 261213-34o) is the Shop's one delete, and it is pinned here in the walk's own
  * form: `eq(modelRatings.clerkUserId, userId)`, beside the board's id — so a removal can only ever reach the reader's own row.
+ *
+ * The founder's Unhide (quick 261213-363, the founder's ruling of 2026-12-13) is pinned here beside the hide: the action
+ * `unhideModel` checks the founder's claim and the id before it writes, and the write `unhideModelById` empties the hidden
+ * mark alone — never the board's public setting, its copies' names, its copy count or its ratings.
  */
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -221,6 +225,32 @@ describe("the Shop's writes (lib/db/shop-writes.ts)", () => {
     expect(hide.indexOf("isFounderClaims(sessionClaims)")).toBeGreaterThan(-1);
     expect(hide.indexOf("isFounderClaims(sessionClaims)")).toBeLessThan(hide.indexOf("hideModelById("));
     expect(hide).toMatch(/!isFounderClaims\(sessionClaims\)\)\s*return\s*\{\s*ok:\s*false,\s*reason:\s*"not-founder"\s*\}/);
+  });
+
+  it("the Unhide is one update of the hidden mark alone, on a hidden board, and nothing else (quick 261213-363)", () => {
+    const unhide = bodyOf(writesSource, "unhideModelById");
+    expect(unhide.match(/db\.update\(/g)).toHaveLength(1);
+    expect(unhide).not.toMatch(/db\.(batch|insert|delete|select)\s*\(/);
+    const sets = [...unhide.matchAll(/\.set\(\s*\{([^}]*)\}\s*\)/g)].map((m) => m[1].trim());
+    expect(sets).toEqual(["hiddenAt: null"]);
+    expect(unhide).toMatch(/\.where\(and\(eq\(models\.id, id\), isNotNull\(models\.hiddenAt\)\)\)/);
+    // The board's public setting, its copies' blanked names (D-27, one-way), its copy count and its ratings stay as they are.
+    expect(unhide).not.toMatch(/startedFromName|copyCount|isPublic|modelRatings/);
+  });
+
+  it("the action writes the Unhide only after the founder's claim and the id's check (quick 261213-363)", () => {
+    const actions = exportedAsyncFunctions(actionSource).map((fn) => fn.name);
+    expect(actions).toContain("unhideModel");
+    const unhide = bodyOf(actionSource, "unhideModel");
+    const founder = unhide.indexOf("isFounderClaims(sessionClaims)");
+    const parse = unhide.indexOf("safeParse");
+    const write = unhide.indexOf("unhideModelById(");
+    expect(founder).toBeGreaterThan(-1);
+    expect(parse).toBeGreaterThan(founder);
+    expect(write).toBeGreaterThan(parse);
+    expect(unhide).toMatch(/!isFounderClaims\(sessionClaims\)\)\s*return\s*\{\s*ok:\s*false,\s*reason:\s*"not-founder"\s*\}/);
+    expect(unhide).toMatch(/unhideModelById\(id\.data\)/);
+    expect(unhide).toMatch(/refreshTheShop\(\)/);
   });
 
   it("a rating lands only on a public, unhidden board", () => {

@@ -594,7 +594,8 @@ describe("the Community Board Shop's visibility (Phase 21, 21-04)", () => {
  * The files kept OUT of the owner walk on purpose (Phase 21, 21-08; 21-RESEARCH.md Pattern 2). The walk above proves every
  * statement is scoped to the caller's own rows; these five files cannot be, because what they do is cross a board's owner:
  * a public read finds a board by its id for anyone, a rating or a report lands on a board somebody else made, the founder's
- * hide updates a board he does not own, and a copy raises its original's count. Each is named here with the proof that
+ * hide — and, like it, his Unhide (quick 261213-363) — updates a board he does not own, scoped by the founder check rather
+ * than the owner column, and a copy raises its original's count. Each is named here with the proof that
  * stands in for the walk, so a new file in this family is a decision somebody had to make, not a gap nobody saw. The Shop's
  * one delete — a shaper taking back their own rating (quick 261213-34o) — is held to the walk's own rule here.
  */
@@ -602,10 +603,13 @@ describe("files kept out of the owner walk on purpose (Phase 21, 21-08)", () => 
   const exists = (path: string) => existsSync(join(REPO_ROOT, path));
   const readSource = (path: string) => readFileSync(join(REPO_ROOT, path), "utf8");
 
-  it("app/actions/shop.ts: lib/db/shop-writes.test.ts covers it, naming the action file", () => {
+  it("app/actions/shop.ts: lib/db/shop-writes.test.ts covers it, naming the action file and the founder's Unhide", () => {
     expect(exists("app/actions/shop.ts")).toBe(true);
     expect(exists("lib/db/shop-writes.test.ts")).toBe(true);
-    expect(readSource("lib/db/shop-writes.test.ts")).toContain("app/actions/shop.ts");
+    const proof = readSource("lib/db/shop-writes.test.ts");
+    expect(proof).toContain("app/actions/shop.ts");
+    expect(proof).toContain("unhideModel");
+    expect(proof).toContain("unhideModelById");
   });
 
   it("lib/db/shop-writes.ts: lib/db/shop-writes.test.ts covers it, naming the write file", () => {

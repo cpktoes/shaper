@@ -100,10 +100,20 @@ const SHOP_CLIENT_DIRS = ["components/shop", "components/community", "app/shop"]
  * importing one of these would carry a role, an owner id or a database read to the browser (T-21-01, T-21-12).
  */
 const SHOP_SERVER_FILES: Record<string, string[]> = {
-  "lib/founder.ts": ["app/actions/shop.ts", "lib/shop-server.ts"],
+  // `app/page.tsx` is a SERVER component: it reads the founder's mark once and hands the rack one boolean, `canUnhide`
+  // (quick 261213-363) — the browser never reads a claim.
+  "lib/founder.ts": ["app/actions/shop.ts", "app/page.tsx", "lib/shop-server.ts"],
   // `components/shop/shop-shelf.tsx` is a SERVER component (no "use client"): the home page's shelf reads on the server.
   "lib/shop-server.ts": ["app/actions/shop-board.ts", "app/shop/page.tsx", "components/shop/shop-shelf.tsx"],
-  "lib/shop-stand-in-server.ts": ["app/actions/brand-in-shop.ts", "app/actions/shop.ts", "lib/shop-logo-server.ts", "lib/shop-server.ts"],
+  // `lib/rack-stand-in-server.ts` asks it whether the practice rack's visitor plays the founder (quick 261213-363), so the
+  // Shop stand-in's production locks stay the one guard on that cookie.
+  "lib/shop-stand-in-server.ts": [
+    "app/actions/brand-in-shop.ts",
+    "app/actions/shop.ts",
+    "lib/rack-stand-in-server.ts",
+    "lib/shop-logo-server.ts",
+    "lib/shop-server.ts",
+  ],
   "lib/shop-report-server.ts": ["app/actions/shop.ts"],
   "lib/community-server.ts": ["app/actions/brand-in-shop.ts", "app/actions/display-name.ts", "app/layout.tsx", "lib/shop-logo-server.ts"],
   // `lib/shop/shop-board.ts` and `lib/shop/shop-stand-in.ts` take the row's TYPE only (`import type`), asserted below.
@@ -369,6 +379,15 @@ describe("the Shop's source contract (Phase 21, 21-08)", () => {
     expect(SHOP_COPY.openCopyMode.title).toBe("Open a copy of this board?");
     expect(SHOP_COPY.openCopyMode.action).toBe("Discard & Open");
     expect(SHOP_COPY.openCopyMode.verb).toBe("opening this copy");
+    // The founder's Unhide (quick 261213-363, the founder's ruling of 2026-12-13).
+    expect(SHOP_COPY.rack.unhide).toBe("Unhide");
+    expect(SHOP_COPY.preview.unhide).toBe("Unhide");
+    expect(SHOP_COPY.hidden.heading).toBe("Hidden boards");
+    expect(SHOP_COPY.hidden.lead).toBe(
+      "Only you see these. Unhide puts a board back in the Shop, ratings and all — its copies' Started from lines stay blank.",
+    );
+    expect(SHOP_COPY.hidden.empty).toBe("No boards are hidden.");
+    expect(SHOP_COPY.hidden.unhideFailed).toBe("Couldn't unhide this board — try again.");
   });
 
   it("9c. two preview captions follow sketch 024, not the contract's first draft (the founder's rounds nine and sixteen)", () => {

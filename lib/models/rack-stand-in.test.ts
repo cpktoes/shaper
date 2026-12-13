@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { inchesToMm } from "@/lib/geometry/units";
 import { BOARD_PRESETS } from "@/lib/geometry/presets";
-import { rackModelsFromRows } from "./rack-models";
+import { rackModelsFromRows, rackShopState } from "./rack-models";
 import {
   RACK_STAND_IN_COPY_ID,
   RACK_STAND_IN_COPY_ORIGIN,
@@ -26,6 +26,7 @@ import {
   standInRowsWithLocks,
   standInRowsWithNames,
   standInRowsWithPublic,
+  standInRowsWithUnhidden,
 } from "./rack-stand-in";
 
 /**
@@ -302,6 +303,21 @@ describe("the Community Board Shop's practice boards (Phase 21, 21-04)", () => {
     const rows = standInRackRows(3);
     expect(standInRowsWithPublic(rows, {})).toEqual(rows);
   });
+
+  it("standInRowsWithUnhidden empties the hidden mark on exactly the named boards, and the unhidden board reads public (quick 261213-363)", () => {
+    const rows = standInRackRows(16);
+    const result = standInRowsWithUnhidden(rows, new Set([RACK_STAND_IN_HIDDEN_ID]));
+    expect(result[14].hiddenAt).toBeNull();
+    // Nothing else on the board changes: the hide never cleared its public setting, and the Unhide never writes it.
+    expect({ ...result[14], hiddenAt: rows[14].hiddenAt }).toEqual(rows[14]);
+    expect(rackShopState(result[14])).toBe("public");
+    result.forEach((row, i) => {
+      if (i === 14) return;
+      expect(row).toBe(rows[i]);
+    });
+    expect(standInRowsWithUnhidden(rows, new Set())).toEqual(rows);
+    expect(rackModelsFromRows(result, vi.fn())[14].shop).toBe("public");
+  });
 });
 
 describe("boundary: the practice rack's saves stay on the server and off the live site", () => {
@@ -328,11 +344,11 @@ describe("boundary: the practice rack's saves stay on the server and off the liv
     expect(offenders).toEqual([]);
   });
 
-  it("only the rack-order action, the board actions and the practice rack's page import it", () => {
+  it("only the rack-order action, the board actions, the Shop's actions (the founder's Unhide, quick 261213-363) and the practice rack's page import it", () => {
     const importers = [...sourceFiles(join(REPO_ROOT, "app")), ...sourceFiles(join(REPO_ROOT, "lib"))]
       .filter((file) => /from\s+["'][^"']*rack-stand-in-server["']/.test(readFileSync(file, "utf8")))
       .map((file) => relative(REPO_ROOT, file).split(sep).join("/"))
       .sort();
-    expect(importers).toEqual(["app/actions/rack-order.ts", "app/design/actions.ts", "app/test-rack/page.tsx"]);
+    expect(importers).toEqual(["app/actions/rack-order.ts", "app/actions/shop.ts", "app/design/actions.ts", "app/test-rack/page.tsx"]);
   });
 });

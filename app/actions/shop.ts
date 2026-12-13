@@ -1,8 +1,9 @@
 "use server";
 
 /**
- * The Community Board Shop's four actions on a board (Phase 21, 21-03; quick 261213-34o): a signed-in shaper rates it,
- * takes their rating back, reports it, and — the founder alone — hides it.
+ * The Community Board Shop's five actions on a board (Phase 21, 21-03; quicks 261213-34o and 261213-363): a signed-in
+ * shaper rates it, takes their rating back, reports it, and — the founder alone — hides it and, since the founder's ruling
+ * of 2026-12-13, unhides it.
  *
  * Server Functions are public POST endpoints, so every argument is untrusted and every right is decided here, from the
  * session and the database, never from the browser (D-22): each action awaits `auth()` first; the arguments pass zod
@@ -10,8 +11,8 @@
  * `lib/db/shop-writes.ts` — this file holds no `db.` call of its own — and `lib/db/shop-writes.test.ts` pins all of it.
  *
  * This file is deliberately NOT in `lib/db/ownership.test.ts`'s walked list (21-RESEARCH.md Pattern 2): a rating and a
- * report act on someone else's board by its id, and the founder's hide updates a board he does not own, so none of them
- * can be scoped to the caller's own rows. The refusals stand in for that: `not-public` for a board outside the Shop,
+ * report act on someone else's board by its id, and the founder's hide and Unhide update a board he does not own, so
+ * none of them can be scoped to the caller's own rows. The refusals stand in for that: `not-public` for a board outside the Shop,
  * `own-board` for the reader's own (when rating it or taking a rating back), `not-founder` for anyone but the founder. A
  * removal deletes only the reader's own row, by the board's id and the session's id together.
  *
@@ -26,8 +27,17 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { resolveContactDeliveryForRequest } from "@/lib/contact-server";
 import { sendWithResend } from "@/lib/contact/delivery";
-import { deleteRating, hideModelById, ratingSummaryOf, reportTargetOf, shopWriteTargetOf, upsertRating } from "@/lib/db/shop-writes";
+import {
+  deleteRating,
+  hideModelById,
+  ratingSummaryOf,
+  reportTargetOf,
+  shopWriteTargetOf,
+  unhideModelById,
+  upsertRating,
+} from "@/lib/db/shop-writes";
 import { isFounderClaims } from "@/lib/founder";
+import { standInRackUnhideForRequest } from "@/lib/rack-stand-in-server";
 import { buildReportNotice, SHOP_REPORT_LINK } from "@/lib/shop/report-notice";
 import { readShopLogo } from "@/lib/shop-logo-server";
 import type { ShopRefusal } from "@/lib/shop/shop-refusal";
@@ -50,6 +60,8 @@ export type RateModelResult = { ok: true; average: number | null; count: number 
 export type ReportModelResult = { ok: true; delivered: boolean } | ShopRefusal;
 
 export type HideModelResult = { ok: true } | ShopRefusal;
+
+export type UnhideModelResult = { ok: true } | ShopRefusal;
 
 /** The two pages the Shop stands on, read again so the new figures (and the Shop's order) show. */
 function refreshTheShop(): void {
@@ -141,8 +153,8 @@ export async function reportModel(modelId: unknown): Promise<ReportModelResult> 
 /**
  * Hides a board from the Shop — the founder alone (D-17, D-26), re-checked from the session's claims on every call; the
  * browser only ever sees the server's `canHide` boolean. The board stays its owner's, private, its design and name
- * untouched; every copy's `Started from` name is blanked (D-27). One-way by design: the founder un-hides by hand in the
- * database, and the copies' lines do not come back.
+ * untouched; every copy's `Started from` name is blanked (D-27). The founder can take it back with `unhideModel` (the
+ * founder's ruling of 2026-12-13), but the copies' lines still do not come back.
  */
 export async function hideModel(modelId: unknown): Promise<HideModelResult> {
   const { userId, sessionClaims } = await auth();
@@ -151,6 +163,28 @@ export async function hideModel(modelId: unknown): Promise<HideModelResult> {
   const id = boardInput.safeParse(modelId);
   if (!id.success) return NOT_PUBLIC;
   await hideModelById(id.data);
+  refreshTheShop();
+  return { ok: true };
+}
+
+/**
+ * Puts a hidden board back in the Shop — the founder alone (quick 261213-363, the founder's ruling of 2026-12-13), checked
+ * from the session's claims on every call exactly as the hide is (D-26). The board's hidden mark goes and nothing else: it
+ * stands in the Shop again with its ratings, copy count, design and name as they were, and its copies' `Started from`
+ * lines stay blank (D-27 is one-way). Signed out, the practice rack's stand-in answers first (`lib/rack-stand-in-server.ts`,
+ * only on a test server).
+ */
+export async function unhideModel(modelId: unknown): Promise<UnhideModelResult> {
+  const { userId, sessionClaims } = await auth();
+  if (!userId) {
+    const rack = await standInRackUnhideForRequest(modelId);
+    if (rack !== null) return rack;
+    return SIGNED_OUT;
+  }
+  if (!isFounderClaims(sessionClaims)) return { ok: false, reason: "not-founder" };
+  const id = boardInput.safeParse(modelId);
+  if (!id.success) return NOT_PUBLIC;
+  await unhideModelById(id.data);
   refreshTheShop();
   return { ok: true };
 }

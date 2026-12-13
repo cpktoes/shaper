@@ -16,6 +16,8 @@
  * No React import, so the browser tests can import this file to know which way the switch is set.
  */
 
+import type { RackShopState } from "@/lib/models/rack-models";
+
 /** D-11: false — phones and iPads hold a board to move it. True — they move it from the ⋯ menu. */
 export const PHONE_MOVE_VIA_MENU = false;
 
@@ -48,6 +50,31 @@ export function rackHintText(kind: RackKind, viaMenu: boolean = PHONE_MOVE_VIA_M
  * `15 boards · point to turn, drag to move`. */
 export function rackHeadingLine(count: number, kind: RackKind, viaMenu: boolean = PHONE_MOVE_VIA_MENU): string {
   return `${rackCountText(count)} · ${rackHintText(kind, viaMenu)}`;
+}
+
+/** The Shop row a saved board's ⋯ menu offers: the premium tick, the one-way `Make public…`, the founder's Unhide, or none. */
+export type RackShopRow = "tick" | "one-way" | "unhide" | null;
+
+/**
+ * Which Shop row a saved board's ⋯ menu offers — the one rule, read by `rack-card-menu.tsx`. Phase 21's rows are
+ * unchanged: a premium shaper's private or public board offers the tick that goes both ways (D-03); without the mark, a
+ * private board offers the one-way `Make public…` (D-01) and a public one offers nothing; a board the founder hid offers
+ * no Make public row to anyone (D-17, D-26). The one addition (quick 261213-363, the founder's ruling of 2026-12-13): on
+ * the founder's own rack, a board he hid offers Unhide in that place. `canUnhide` is the server's word on whether this is
+ * the founder, and it changes nothing for a board that is not hidden.
+ */
+export function rackShopRowOf({
+  shop,
+  premium,
+  canUnhide,
+}: {
+  shop: RackShopState;
+  premium: boolean;
+  canUnhide: boolean;
+}): RackShopRow {
+  if (shop === "hidden") return canUnhide ? "unhide" : null;
+  if (premium) return "tick";
+  return shop === "private" ? "one-way" : null;
 }
 
 /** How a card has always dated a board's last touch: `Oct 4, 2026`. */

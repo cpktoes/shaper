@@ -8,6 +8,7 @@ import {
   rackCountText,
   rackHeadingLine,
   rackHintText,
+  rackShopRowOf,
 } from "./rack-config";
 
 describe("D-11: the moves-offered matrix", () => {
@@ -133,5 +134,37 @@ describe("the rack's words file stays importable by the browser tests", () => {
     const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
     expect(code).not.toMatch(/from\s+["']react["']|require\(["']react["']\)/);
     expect(code).not.toMatch(/^\s*["']use client["']/m);
+  });
+});
+
+describe("rackShopRowOf: which Shop row a saved board's ⋯ menu offers (Phase 21; quick 261213-363)", () => {
+  // Every combination of where the board stands, the premium mark and the founder's mark: twelve rows.
+  const TABLE = [
+    { shop: "private", premium: false, canUnhide: false, row: "one-way" },
+    { shop: "private", premium: false, canUnhide: true, row: "one-way" },
+    { shop: "private", premium: true, canUnhide: false, row: "tick" },
+    { shop: "private", premium: true, canUnhide: true, row: "tick" },
+    { shop: "public", premium: false, canUnhide: false, row: null },
+    { shop: "public", premium: false, canUnhide: true, row: null },
+    { shop: "public", premium: true, canUnhide: false, row: "tick" },
+    { shop: "public", premium: true, canUnhide: true, row: "tick" },
+    { shop: "hidden", premium: false, canUnhide: false, row: null },
+    { shop: "hidden", premium: false, canUnhide: true, row: "unhide" },
+    { shop: "hidden", premium: true, canUnhide: false, row: null },
+    { shop: "hidden", premium: true, canUnhide: true, row: "unhide" },
+  ] as const;
+
+  for (const { shop, premium, canUnhide, row } of TABLE) {
+    it(`a ${shop} board, ${premium ? "premium" : "no premium mark"}, ${canUnhide ? "the founder" : "not the founder"}: ${row ?? "no row"}`, () => {
+      expect(rackShopRowOf({ shop, premium, canUnhide })).toBe(row);
+    });
+  }
+
+  it("the founder's mark changes nothing for a board that is not hidden", () => {
+    for (const shop of ["private", "public"] as const) {
+      for (const premium of [false, true]) {
+        expect(rackShopRowOf({ shop, premium, canUnhide: true })).toBe(rackShopRowOf({ shop, premium, canUnhide: false }));
+      }
+    }
   });
 });

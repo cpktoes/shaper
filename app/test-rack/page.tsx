@@ -9,12 +9,15 @@ import {
   standInRowsWithLocks,
   standInRowsWithNames,
   standInRowsWithPublic,
+  standInRowsWithUnhidden,
 } from "@/lib/models/rack-stand-in";
 import {
   standInLocksForRequest,
   standInNamesForRequest,
   standInPublicForRequest,
+  standInRackFounderForRequest,
   standInRackOrderForRequest,
+  standInUnhiddenForRequest,
 } from "@/lib/rack-stand-in-server";
 
 export const metadata: Metadata = {
@@ -62,15 +65,23 @@ export default async function TestRackPage({
   const names = await standInNamesForRequest();
   // The boards this session has made public or private from the ⋯ menu (Phase 21, 21-04), kept the same way.
   const shop = await standInPublicForRequest();
+  // The boards the founder has unhid from the ⋯ menu (quick 261213-363), kept the same way; and whether this visitor plays
+  // the founder at all — the Shop stand-in's founder cookie, read through its own guarded reader.
+  const unhidden = await standInUnhiddenForRequest();
+  const canUnhide = await standInRackFounderForRequest();
   return (
     <SetupScreen
       models={rackModelsFromRows(
-        standInRowsWithPublic(
-          standInRowsWithLocks(standInRowsWithNames(standInRackRows(standInBoardCount(boards)), names), locks),
-          shop,
+        standInRowsWithUnhidden(
+          standInRowsWithPublic(
+            standInRowsWithLocks(standInRowsWithNames(standInRackRows(standInBoardCount(boards)), names), locks),
+            shop,
+          ),
+          unhidden,
         ),
       )}
       rackOrder={rackOrder}
+      canUnhide={canUnhide}
     />
   );
 }

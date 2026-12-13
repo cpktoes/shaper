@@ -21,7 +21,8 @@
  * Shop` with a small globe — that goes both ways. For a shaper without the mark, an old private board offers
  * `Make public…`, whose ellipsis says a box follows: the rack's one-way confirm, mounted beside the rack and never inside
  * this popup. A public board without the mark, and any board the founder hid, has no row — its caption says where it
- * stands.
+ * stands — except on the founder's own rack, where a board he hid offers `Unhide` in that place, in plain ink (quick
+ * 261213-363, the founder's ruling of 2026-12-13). Which row shows is `rackShopRowOf`'s one rule.
  *
  * Phase 15 (the Move rows, D-12): given `moves`, the menu opens with `Move left` and `Move right`
  * above a divider, then today's three rows exactly as they were. A move that can't happen (the first
@@ -34,7 +35,7 @@
 import { Menu } from "@base-ui/react/menu";
 import { GlobeIcon, LockIcon, MoreVerticalIcon } from "lucide-react";
 import { BOARD_LOCK_COPY } from "@/components/design/board-lock-copy";
-import { RACK_COPY } from "@/components/setup/rack-config";
+import { RACK_COPY, rackShopRowOf } from "@/components/setup/rack-config";
 import type { RackShopState } from "@/lib/models/rack-models";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
 import { cn } from "@/lib/utils";
@@ -79,6 +80,10 @@ interface RackCardMenuProps {
   onTogglePublic: () => void;
   /** `Make public…` was chosen: the rack opens its one-way confirm. */
   onMakePublic: () => void;
+  /** Whether this is the founder's rack, as the server decided it (quick 261213-363): a board he hid offers Unhide. */
+  canUnhide?: boolean;
+  /** Unhide was chosen: the board goes back in the Shop. */
+  onUnhide?: () => void;
   /** Move left / Move right above a divider (the hover rack; the swipe rack only with D-11 on). */
   moves?: RackCardMoves;
   /** The menu opened or closed. */
@@ -98,10 +103,13 @@ export function RackCardMenu({
   premium,
   onTogglePublic,
   onMakePublic,
+  canUnhide = false,
+  onUnhide = () => {},
   moves,
   onOpenChange,
   className,
 }: RackCardMenuProps) {
+  const shopRow = rackShopRowOf({ shop, premium, canUnhide });
   return (
     <Menu.Root onOpenChange={onOpenChange ? (open) => onOpenChange(open) : undefined}>
       {/* Same fixed-square idiom phone-menu.tsx uses for its own icon-only trigger — 28px drawn
@@ -150,7 +158,7 @@ export function RackCardMenu({
             <Menu.Item onClick={onSaveAsFile} className={cn(ROW_CLASS, "text-surf-ink")}>
               {RACK_COPY.saveAsFile}
             </Menu.Item>
-            {premium && shop !== "hidden" && (
+            {shopRow === "tick" && (
               <Menu.CheckboxItem
                 data-rack-make-public
                 checked={shop === "public"}
@@ -162,9 +170,15 @@ export function RackCardMenu({
                 {shop === "public" && <GlobeIcon aria-hidden className="ml-auto size-4 text-surf-ink-muted" />}
               </Menu.CheckboxItem>
             )}
-            {!premium && shop === "private" && (
+            {shopRow === "one-way" && (
               <Menu.Item data-rack-make-public onClick={onMakePublic} className={cn(ROW_CLASS, "text-surf-ink")}>
                 {SHOP_COPY.rack.makePublicDots}
+              </Menu.Item>
+            )}
+            {/* The founder's own hidden board (quick 261213-363): Unhide puts something back, so it is plain ink. */}
+            {shopRow === "unhide" && (
+              <Menu.Item data-rack-unhide onClick={onUnhide} className={cn(ROW_CLASS, "text-surf-ink")}>
+                {SHOP_COPY.rack.unhide}
               </Menu.Item>
             )}
             <Menu.CheckboxItem

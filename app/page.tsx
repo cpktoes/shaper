@@ -4,6 +4,7 @@ import { auth } from "@clerk/nextjs/server";
 import { SetupScreen } from "@/components/setup/setup-screen";
 import { ShopShelf } from "@/components/shop/shop-shelf";
 import { listModels, readRackOrder } from "@/lib/db/queries";
+import { isFounderClaims } from "@/lib/founder";
 import { resolveCarryOverTipStyle } from "@/lib/fit-defaults-server";
 import { rackModelsFromRows, rackNeedsTipStyle, type RackModel } from "@/lib/models/rack-models";
 
@@ -30,7 +31,7 @@ export const metadata: Metadata = {
  * indistinguishable from "no boards yet" for the moment it takes to resolve.
  */
 export default async function Home() {
-  const { userId } = await auth();
+  const { userId, sessionClaims } = await auth();
 
   // Phase 21 (D-16, D-18): the Community Board Shop's shelf, for everyone — signed in or not. It reads in its own
   // Suspense boundary with no fallback, so the page above it never waits on it and nothing moves while it loads; the
@@ -47,12 +48,16 @@ export default async function Home() {
   if (!userId) return <SetupScreen models={[]} shop={shop} />;
   return (
     <Suspense fallback={<SetupScreen models={[]} shop={shop} />}>
-      <BoardRackData userId={userId} shop={shop} />
+      <BoardRackData userId={userId} shop={shop} canUnhide={isFounderClaims(sessionClaims)} />
     </Suspense>
   );
 }
 
-async function BoardRackData({ userId, shop }: { userId: string; shop: ReactNode }) {
+/**
+ * `canUnhide` is the founder's mark (quick 261213-363), read from the session's claims here on the server and handed down
+ * as one boolean: a board he hid offers Unhide in its ⋯ menu. `unhideModel` checks the claim again on every call.
+ */
+async function BoardRackData({ userId, shop, canUnhide }: { userId: string; shop: ReactNode; canUnhide: boolean }) {
   let models: RackModel[] = [];
 
   // Phase 15 D-03: the shaper's own rack order, kept on their account so the rack stands the same
@@ -90,5 +95,5 @@ async function BoardRackData({ userId, shop }: { userId: string; shop: ReactNode
   models = rackModelsFromRows(rows, undefined, { tipStyle });
   const rackOrder = await orderRead;
 
-  return <SetupScreen models={models} rackOrder={rackOrder} shop={shop} />;
+  return <SetupScreen models={models} rackOrder={rackOrder} shop={shop} canUnhide={canUnhide} />;
 }

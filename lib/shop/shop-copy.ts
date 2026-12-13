@@ -44,6 +44,9 @@ export const SHOP_COPY = {
     loadFailed: "Couldn't load the rest of this board — try again.",
     report: "Report Board",
     hide: "Hide from the Shop",
+    /** The founder's button on a hidden board's preview, in place of Hide from the Shop (quick 261213-363, the founder's
+     * ruling of 2026-12-13). */
+    unhide: "Unhide",
     close: "Close",
     openCopy: "Open as a Copy",
   },
@@ -81,6 +84,9 @@ export const SHOP_COPY = {
   },
   rack: {
     makePublic: "Make public",
+    /** The ⋯ menu's row on a board the founder hid, on his own rack, where Make public would stand (quick 261213-363, the
+     * founder's ruling of 2026-12-13). */
+    unhide: "Unhide",
     inShop: "In the Shop",
     makePublicDots: "Make public…",
     confirmTitle: (name: string) => `Make "${name}" public?`,
@@ -93,6 +99,20 @@ export const SHOP_COPY = {
     captionInShop: " · In the Shop",
     captionHidden: " · Hidden from the Shop",
     captionStartedFrom: (name: string) => ` · Started from ${name}`,
+  },
+  /**
+   * The founder's Hidden boards section at the foot of /shop (quick 261213-363, the founder's ruling of 2026-12-13): drawn
+   * for him alone, never for anyone else.
+   */
+  hidden: {
+    /** The section's heading, drawn in capitals by its class (reads HIDDEN BOARDS). */
+    heading: "Hidden boards",
+    /** The one line under the heading. */
+    lead: "Only you see these. Unhide puts a board back in the Shop, ratings and all — its copies' Started from lines stay blank.",
+    /** The section when nothing is hidden. */
+    empty: "No boards are hidden.",
+    /** An Unhide that did not land: the preview's status line, and the rack's status pill. */
+    unhideFailed: "Couldn't unhide this board — try again.",
   },
   blockedName: "Pick another name — this one can't be shown in the Shop.",
   saveBox: {
