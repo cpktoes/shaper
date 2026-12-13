@@ -292,8 +292,7 @@ export function wireTurnText(turn: Quat): string {
   return turn.map((v) => Math.round(v * 1e4) / 1e4 + 0).join(" ");
 }
 
-/** The projected picture: path data in screen millimetres, in the order they are painted. Its frame is `wireFrame`'s, one per
- * board. */
+/** The projected picture: path data in screen millimetres, in the order they are painted, and the box round them. */
 export interface WireProjection {
   /** The lines' pieces where the board's skin is turned away from the eye (or seen exactly edge-on): drawn first, under the
    * fill. */
@@ -313,6 +312,7 @@ export interface WireProjection {
   /** The lines' pieces where the board's skin faces the eye, drawn over the fill — all the way down the near rail at level;
    * a channel's or a concave's only from its own side. */
   near: string;
+  viewBox: string;
 }
 
 /**
@@ -354,44 +354,22 @@ export function wireFaces(model: WireModel, turn: Quat): { near: Vec3[][]; far: 
 }
 
 /**
- * The board's one frame (quick 261213-3ah): the box the board has as it opens — every ring, long line, the outline and the
- * fins at `WIRE_OPENING` (never the skin, so the fill never moves it), padded by 4% of its width and 8% of its height either
- * side, as `x y width height` in whole millimetres; `0 0 1 1` with nothing to frame. Held for every turn, so the drawing
- * never grows, shrinks or slides as the board turns: the board turns about its own middle, which stays where the opening
- * draws it, and a turn that reaches past the window (the board stood up, or turned across a short window) is cut at the
- * drawing's edge, never shrunk. A frame big enough for every turn was measured, and drew the board 41-67% smaller as it opens.
+ * The model seen at a turn (`wireScreenOf`: screen X the turned x, screen Y minus the turned z), and the box round
+ * everything, with a margin. The fins lie behind the fill, and a hollow's lines show from the deck's side, when the eye is
+ * above the board (`wireEye`'s z at or above 0).
  */
-export function wireFrame(model: WireModel): string {
-  const screen = wireScreenOf(WIRE_OPENING);
+export function projectWire(model: WireModel, turn: Quat): WireProjection {
+  const screen = wireScreenOf(turn);
   let x0 = Infinity;
   let x1 = -Infinity;
   let y0 = Infinity;
   let y1 = -Infinity;
-  const take = (p: Vec3) => {
+  const point = (p: Vec3) => {
     const [X, Y] = screen(p);
     x0 = Math.min(x0, X);
     x1 = Math.max(x1, X);
     y0 = Math.min(y0, Y);
     y1 = Math.max(y1, Y);
-  };
-  for (const line of [...model.rings, ...model.deck, ...model.bottom]) line.points.forEach(take);
-  model.outline.forEach(take);
-  for (const fin of model.fins) fin.forEach(take);
-  if (!Number.isFinite(x0)) return "0 0 1 1";
-  const padX = (x1 - x0) * 0.04;
-  const padY = (y1 - y0) * 0.08;
-  return [x0 - padX, y0 - padY, x1 - x0 + 2 * padX, y1 - y0 + 2 * padY].map((v) => Math.round(v)).join(" ");
-}
-
-/**
- * The model seen at a turn (`wireScreenOf`: screen X the turned x, screen Y minus the turned z), in the board's one frame
- * (`wireFrame`). The fins lie behind the fill, and a hollow's lines show from the deck's side, when the eye is above the
- * board (`wireEye`'s z at or above 0).
- */
-export function projectWire(model: WireModel, turn: Quat): WireProjection {
-  const screen = wireScreenOf(turn);
-  const point = (p: Vec3) => {
-    const [X, Y] = screen(p);
     return `${Math.round(X)} ${Math.round(Y)}`;
   };
   const path = (lines: readonly (readonly Vec3[])[]) => lines.filter((l) => l.length > 0).map((l) => `M${l.map(point).join("L")}`).join("");
@@ -401,11 +379,16 @@ export function projectWire(model: WireModel, turn: Quat): WireProjection {
   const near = path(faces.near);
   const outline = model.outline.length > 0 ? `${path([model.outline])}Z` : "";
   const fins = model.fins.filter((f) => f.length > 0).map((f) => `${path([f])}Z`);
+  // The skin's points never move the box: the picture is framed by its lines, as it always was.
   const solid = solidPath(model.skin, (p) => {
     const [X, Y] = screen(p);
     return [Math.round(X), Math.round(Y)];
   });
-  return { far, fins, finsBehind: above, solid, outline, near };
+  if (!Number.isFinite(x0)) return { far, fins, finsBehind: above, solid, outline, near, viewBox: "0 0 1 1" };
+  const padX = (x1 - x0) * 0.04;
+  const padY = (y1 - y0) * 0.08;
+  const box = [x0 - padX, y0 - padY, x1 - x0 + 2 * padX, y1 - y0 + 2 * padY].map((v) => Math.round(v));
+  return { far, fins, finsBehind: above, solid, outline, near, viewBox: box.join(" ") };
 }
 
 type ScreenPoint = readonly [number, number];

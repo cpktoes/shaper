@@ -7,7 +7,6 @@ import {
   GLIDE_SAMPLE_MS,
   projectWire,
   WIRE_OPENING,
-  wireFrame,
   wireGlideTurn,
   wireReleaseVelocity,
   wireTurnText,
@@ -108,7 +107,7 @@ function capture(svg: SVGSVGElement, pointerId: number) {
  * turned a little and seen from above, as it always has. The lines on the side of the board turned away from the eye are drawn first, then the
  * board's whole skin filled over them so the board reads solid from any turn (quick 261212-w0v), then the lines on the side
  * that faces the eye — all the way down the rail at level (the founder, 2026-12-13) — and the outline on top. No WebGL; the
- * picture is worked out again once per painted frame of a drag, in one frame per board that never moves.
+ * picture is worked out again once per painted frame of a drag.
  */
 export function ShopWireView({ model, height }: ShopWireViewProps) {
   const svgRef = useRef<SVGSVGElement>(null);
@@ -124,9 +123,6 @@ export function ShopWireView({ model, height }: ShopWireViewProps) {
   /** The turn last drawn. */
   const [shown, setShown] = useState<Turn>(WIRE_OPENING);
   const picture = useMemo(() => (model ? projectWire(model, shown) : null), [model, shown]);
-  /** The board's one frame, worked out once per board and never per turn: the board turns in place under the hand, never
-   * growing, shrinking or sliding, and whatever reaches past it is cut at the drawing's edge. */
-  const frame = useMemo(() => (model ? wireFrame(model) : undefined), [model]);
 
   // The drawing reports its turn from its first paint, as the 3D page's host does; a frame still asked for goes with it.
   useEffect(() => {
@@ -217,9 +213,9 @@ export function ShopWireView({ model, height }: ShopWireViewProps) {
       ref={svgRef}
       data-shop-drawing="wire"
       aria-hidden="true"
-      viewBox={frame}
+      viewBox={picture?.viewBox}
       preserveAspectRatio="xMidYMid meet"
-      className="block w-full cursor-grab touch-none overflow-hidden select-none active:cursor-grabbing"
+      className="block w-full cursor-grab touch-none select-none active:cursor-grabbing"
       style={{ height }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
