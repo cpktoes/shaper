@@ -22,6 +22,7 @@ import {
   projectWire,
   wireEye,
   wireFaces,
+  wireFrame,
   wireGlideTurn,
   wireModel,
   wireReleaseVelocity,
@@ -230,15 +231,20 @@ describe("projectWire — the wire drawing seen at a turn", () => {
     expect([near(1, 0.6), near(1, -0.6)]).toEqual([1, 0]);
   });
 
-  it("the box holds every point with a margin, and an empty model gets a unit box", () => {
-    const side = projectWire(model, wireTurnAt(0, 0)).viewBox.split(" ").map(Number);
-    expect(side[0]).toBeLessThan(-900);
-    expect(side[0] + side[2]).toBeGreaterThan(900);
-    const turned = projectWire(model, WIRE_OPENING).viewBox.split(" ").map(Number);
-    expect(turned.every(Number.isFinite)).toBe(true);
-    expect(turned[2]).toBeGreaterThan(0);
-    expect(turned[3]).toBeGreaterThan(0);
-    expect(projectWire({ length: 0, rings: [], deck: [], bottom: [], outline: [], skin: [], fins: [] }, wireTurnAt(0, 0)).viewBox).toBe("0 0 1 1");
+  it("the frame holds every point as the board opens with a margin, and an empty model gets a unit frame", () => {
+    const [x, y, w, h] = wireFrame(model).split(" ").map(Number);
+    expect([x, y, w, h].every(Number.isFinite)).toBe(true);
+    expect(w).toBeGreaterThan(0);
+    expect(h).toBeGreaterThan(0);
+    const screen = wireScreenOf(WIRE_OPENING);
+    for (const p of [...model.deck, ...model.bottom].flatMap((l) => l.points).concat(model.outline, model.fins.flat())) {
+      const [X, Y] = screen(p);
+      expect(X).toBeGreaterThan(x);
+      expect(X).toBeLessThan(x + w);
+      expect(Y).toBeGreaterThan(y);
+      expect(Y).toBeLessThan(y + h);
+    }
+    expect(wireFrame({ length: 0, rings: [], deck: [], bottom: [], outline: [], skin: [], fins: [] })).toBe("0 0 1 1");
   });
 });
 
@@ -347,11 +353,12 @@ describe("the real Shortboard's skin and solid (quick 261212-w0v)", { timeout: 6
 
   it("the fill moves nothing else: the lines, the outline, the fins and the frame are as they were with no skin", () => {
     const bare = { ...model, skin: [] };
+    expect(wireFrame(model)).toBe(wireFrame(bare));
     for (const turn of [WIRE_OPENING, wireTurnAt(-0.5, 0.02)]) {
       const [withSkin, without] = [projectWire(model, turn), projectWire(bare, turn)];
       expect(withSkin.solid).not.toBe("");
       expect(without.solid).toBe("");
-      for (const key of ["far", "near", "outline", "fins", "finsBehind", "viewBox"] as const) expect(withSkin[key]).toEqual(without[key]);
+      for (const key of ["far", "near", "outline", "fins", "finsBehind"] as const) expect(withSkin[key]).toEqual(without[key]);
     }
   });
 
@@ -472,7 +479,7 @@ describe("the drawing held as a turn of the board, like the 3D page's (quick 261
     expectSameTurn(back, WIRE_OPENING);
     const { model } = realBoard(fieldsOf(phase16Boards(), "shortboard|asis|hard"));
     const [was, now] = [projectWire(model, WIRE_OPENING), projectWire(model, back)];
-    for (const key of ["far", "near", "solid", "outline", "fins", "finsBehind", "viewBox"] as const) expect(now[key]).toEqual(was[key]);
+    for (const key of ["far", "near", "solid", "outline", "fins", "finsBehind"] as const) expect(now[key]).toEqual(was[key]);
   }, 60_000);
 
   it("nothing stops the tip: a drag up turns the board over to show its bottom, and a drag down looks straight down on the deck", () => {
@@ -484,6 +491,28 @@ describe("the drawing held as a turn of the board, like the 3D page's (quick 261
     const deck = wireEye(dragWireTurn(WIRE_OPENING, 0, ((Math.PI / 2 - 0.62) / Math.PI) * short, short));
     deck.forEach((v, i) => expect(Math.abs(v - [0, 0, 1][i])).toBeLessThanOrEqual(1e-9));
   }, 60_000);
+
+  it("one frame per board: the box the board has as it opens, 4% of its width and 8% of its height either side", () => {
+    const { model: real } = realBoard(fieldsOf(phase16Boards(), "shortboard|asis|hard"));
+    const screen = wireScreenOf(WIRE_OPENING);
+    const points = [...real.rings, ...real.deck, ...real.bottom].flatMap((l) => l.points).concat(real.outline, real.fins.flat());
+    const xs = points.map((p) => screen(p)[0]);
+    const ys = points.map((p) => screen(p)[1]);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const [padX, padY] = [(x1 - x0) * 0.04, (y1 - y0) * 0.08];
+    const want = [x0 - padX, y0 - padY, x1 - x0 + 2 * padX, y1 - y0 + 2 * padY].map((v) => Math.round(v));
+    expect(wireFrame(real).split(" ").map(Number)).toEqual(want);
+  }, 60_000);
+
+  it("the board turns about its own middle, so with one frame the middle never moves on the screen", () => {
+    for (const turn of [...TURNS.map(([, t]) => t), dragWireTurn(WIRE_OPENING, 137, -42, 400)]) {
+      expect(wireScreenOf(turn)([0, 0, 0]).map((v) => v + 0)).toEqual([0, 0]);
+    }
+  });
+
+  it("projectWire carries no frame of its own", () => {
+    expect(Object.keys(projectWire(model, WIRE_OPENING)).sort()).toEqual(["far", "fins", "finsBehind", "near", "outline", "solid"]);
+  });
 
   it("reports a turn as four numbers to 1e-4, minus zero written 0", () => {
     expect(wireTurnText([0.12344, -0.00004, 1, -0.5])).toBe("0.1234 0 1 -0.5");
@@ -530,6 +559,7 @@ describe("the glide on release, like the 3D page's (quick 261213-3ah)", () => {
       "projectWire",
       "wireEye",
       "wireFaces",
+      "wireFrame",
       "wireGlideTurn",
       "wireModel",
       "wireReleaseVelocity",

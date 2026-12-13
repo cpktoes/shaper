@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { designFinPlacement } from "@/lib/geometry/design";
 import { turnAngle } from "@/lib/geometry/view-3d";
-import { dragWireTurn, projectWire, wireTurnAt, WIRE_OPENING, type WireLine, type WireModel } from "@/lib/geometry/wire-view";
+import { dragWireTurn, projectWire, wireFrame, wireScreenOf, wireTurnAt, WIRE_OPENING, type WireLine, type WireModel } from "@/lib/geometry/wire-view";
 import { inchesToMm } from "@/lib/geometry/units";
 import { parseSnapshot } from "@/lib/models/design-snapshot";
 import { shopWireModel } from "./shop-wire";
@@ -85,12 +85,13 @@ describe("projectWire and dragWireTurn — the drawing turned in the hand", () =
     expect(above.fins).toHaveLength(model.fins.length);
   });
 
-  it("looked at side-on with no turn, the screen x is the board's own x and the box holds the whole board", () => {
-    const side = projectWire({ ...model, rings: [], deck: [], bottom: [], fins: [], outline: [[-900, 0, 0], [900, 0, 30]] }, wireTurnAt(0, 0));
-    expect(side.outline).toBe("M-900 0L900 -30Z");
-    const [x, , w] = side.viewBox.split(" ").map(Number);
-    expect(x).toBeLessThanOrEqual(-900);
-    expect(x + w).toBeGreaterThanOrEqual(900);
+  it("looked at side-on with no turn, the screen x is the board's own x; the frame holds the whole made-up board as it opens", () => {
+    const madeUp: WireModel = { ...model, rings: [], deck: [], bottom: [], fins: [], outline: [[-900, 0, 0], [900, 0, 30]] };
+    expect(projectWire(madeUp, wireTurnAt(0, 0)).outline).toBe("M-900 0L900 -30Z");
+    const [x, , w] = wireFrame(madeUp).split(" ").map(Number);
+    const xs = madeUp.outline.map((p) => wireScreenOf(WIRE_OPENING)(p)[0]);
+    expect(x).toBeLessThanOrEqual(Math.min(...xs));
+    expect(x + w).toBeGreaterThanOrEqual(Math.max(...xs));
   });
 
   it("a drag of the drawing's shorter side turns the board half a turn, and the same drag back lands where it began", () => {

@@ -138,7 +138,7 @@ const GEOMETRY_IMPORTS_ALLOWED: Record<string, string[]> = {
   "side-profile": ["SideProfileLines", "sideProfileLines"],
   "summary-line": ["formatLengthByWidth"],
   units: ["formatLitres"],
-  "wire-view": ["GLIDE_SAMPLE_MS", "WIRE_OPENING", "WireModel", "dragWireTurn", "projectWire", "wireGlideTurn", "wireReleaseVelocity", "wireTurnText"],
+  "wire-view": ["GLIDE_SAMPLE_MS", "WIRE_OPENING", "WireModel", "dragWireTurn", "projectWire", "wireFrame", "wireGlideTurn", "wireReleaseVelocity", "wireTurnText"],
 };
 
 describe("the Shop's source contract (Phase 21, 21-08)", () => {

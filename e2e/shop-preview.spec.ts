@@ -594,17 +594,21 @@ test.describe("the preview's 3D turns like the 3D page's board (quick 261213-3ah
     await page.waitForTimeout(1_000);
     await expect(wire).toHaveAttribute("data-shop-wire-view", wireTurnText(WIRE_OPENING));
     const opening = await outline.getAttribute("d");
+    const frame = await wire.getAttribute("viewBox");
+    expect(frame).toMatch(/\S/);
 
     const { x, y, short } = await wireGeometry(wire);
     await dragWire(page, testInfo.project.name, x - short / 2, y, short, 0);
     await expect.poll(async () => Math.abs(turnAngle((await turnOf(wire)) as unknown as Quat, WIRE_OPENING) - Math.PI)).toBeLessThan(0.02);
     expectSameTurn(await turnOf(wire), dragWireTurn(WIRE_OPENING, short, 0, short), 2e-3);
     await expect(outline).not.toHaveAttribute("d", opening!);
+    await expect(wire).toHaveAttribute("viewBox", frame!);
 
     await dragWire(page, testInfo.project.name, x + short / 2, y, -short, 0);
     // Read number by number: a turn this close is lost in acos's rounding of four-figure numbers.
     await expect.poll(async () => turnGap(await turnOf(wire), WIRE_OPENING)).toBeLessThanOrEqual(2e-4);
     await expect(outline).toHaveAttribute("d", opening!);
+    await expect(wire).toHaveAttribute("viewBox", frame!);
   });
 
   test("t2. a drag down of half the shorter side tips it a quarter turn, the near side going down with the hand", async ({ page }, testInfo) => {
@@ -636,6 +640,16 @@ test.describe("the preview's 3D turns like the 3D page's board (quick 261213-3ah
     // Let go of a press that never moved: no glide, its only sample being the press.
     expect(afterLetGo).toBe(atPress);
     expect(await wire.getAttribute("data-shop-wire-view")).toBe(atPress);
+  });
+
+  test("t6. the frame holds still: the drawing's viewBox never changes during a drag or a glide", async ({ page }) => {
+    const wire = await openWire(page);
+    const frame = await wire.getAttribute("viewBox");
+    expect(frame).toMatch(/\S/);
+    const { viewBoxChanges, turnChanges } = await flickWire(wire);
+    expect(viewBoxChanges).toEqual([]);
+    expect(turnChanges).toBeGreaterThan(0);
+    expect(await wire.getAttribute("viewBox")).toBe(frame);
   });
 });
 
