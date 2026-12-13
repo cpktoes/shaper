@@ -143,7 +143,44 @@ sixteen, and two of the seven notes, was fixed before any of this goes near the 
     `shop-preview`) plus `e2e/board-rack.spec.ts` (WT-01's hydration wait changed how the tests open a card) —
     **EXIT 0: 240 passed, 99 skipped, none failed, none flaky** (22.6 min).
 
-## Task 2 — the founder's three steps
+## Task 2 — the founder's three steps (2026-12-12, relayed by the orchestrator)
 
-Asked for on 2026-12-12 after the review was recorded: (a) the founder mark in both Clerk instances, (b) the production
-migration read back, (c) his typed `go`. Nothing has been pushed or migrated. His outputs and his word will be recorded here.
+**In plain English:** the founder marked his own account as the founder on both sign-in systems, grew the live database by
+the Shop's new columns, its ratings table and its one-name-per-shaper rule, read it back, and then said go.
+
+**(a) The founder mark.** `{"plan":"pro","role":"founder"}` saved in Public metadata on his own user in both Clerk instances,
+Development first, then Production. He signed out and back in on the live site ("ok, live site logged out/in"). The local
+development copy was not running, so that sign-in waits for his next local session.
+
+**(b) The production migration**, typed by him in his own Terminal (tab 4), in order:
+
+- The check BEFORE (exit non-zero, as expected):
+  - `display_name missing, brand_in_shop missing (18 of 20 columns); extra_center_thickness_mm absent (expected absent); user_preferences_display_name_key_idx missing (expected present)`
+  - `models: locked boolean, is_public missing, hidden_at missing, started_from_id missing, started_from_name missing, copy_count missing (1 of 6 columns)`
+  - `user_blanks … (6 of 6 columns)`
+  - `model_ratings missing (0 of 5 columns)`
+  - `drizzle migrations recorded: 16`
+- `npm run db:migrate:prod`: ran clean, no error (drizzle-kit silent, as on success).
+- The check AFTER (green):
+  - `… display_name text, brand_in_shop boolean (20 of 20 columns); extra_center_thickness_mm absent (expected absent); user_preferences_display_name_key_idx present (expected present)`
+  - `models: locked boolean, is_public boolean, hidden_at timestamp with time zone, started_from_id uuid, started_from_name text, copy_count integer (6 of 6 columns)`
+  - `user_blanks … (6 of 6)`
+  - `model_ratings: model_id uuid, clerk_user_id text, stars smallint, created_at timestamp with time zone, updated_at timestamp with time zone (5 of 5 columns)`
+  - `drizzle migrations recorded: 19` — three more (0016, 0017, 0018).
+
+Production was migrated before the push, so the live code never ran against a database without the Shop's columns, and the
+one-name rule was in place before any display name could be written (T-21-14).
+
+**(c) His word:** `go`, typed 2026-12-12 at about 22:44 PST, after (a) and (b).
+
+## Task 3 — the push and the deploy marker
+
+- **The push** (the orchestrator's, after his `go`): `git fetch origin` showed `origin/main` at 4c240cce, an ancestor of the
+  branch (nothing to merge). Then `git push origin premium-branding:main` → `4c240cce..d962fa62  premium-branding -> main`
+  at 22:45 PST, a fast-forward. `main` is **d962fa62**, which carries the review's fixes (480ea3bd) and Task 1's record.
+- **The Vercel deploy:** Production deployment 8508528607 for `d962fa62c1ce8264aa904f4ce735e1ba5475d659`, Vercel status
+  `success` at 2026-12-13T06:47:01Z (22:47:01 PST),
+  https://vercel.com/cpktoes1/shaper/2jxe9QL5KTZSzyZMHounWDSmCtho.
+- **The marker**, polled every 30 seconds from 22:46:01 PST: `https://www.shaperassistant.com/shop` answered `404`, `404`,
+  then **`200` with `grep -c "Community Board Shop"` = 1 at 22:47:03 PST** (third try, about two minutes after the push).
+  The plan's verify (200, and the heading found) exited 0.
