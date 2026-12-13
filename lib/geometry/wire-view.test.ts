@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBoardSurface, wireLines, type BoardSurface, type Vec3 } from "./board-surface";
+import { buildBoardSurface, wireLines, type BoardSurface, type SurfaceRing, type Vec3 } from "./board-surface";
 import { DEFAULT_BOTTOM } from "./bottom";
 import {
   designBottomBoard,
@@ -11,7 +11,9 @@ import {
   type DesignSummaryFields,
 } from "./design";
 import { buildOutline } from "./outline";
-import { phase16Boards } from "./__fixtures__/phase16-boards";
+import { inchesToMm, mm } from "./units";
+import { phase16Boards, phase16WingBoards } from "./__fixtures__/phase16-boards";
+import { phase17ChannelBoards } from "./__fixtures__/phase17-channel-boards";
 import { dragWireView, projectWire, wireModel, WIRE_OPENING, WIRE_PITCH_MOST, type WireModel } from "./wire-view";
 
 type Pt = [number, number];
@@ -64,6 +66,12 @@ function raster(pieces: readonly Pt[][]): Set<number> {
     }
   }
   return cells;
+}
+
+/** Whether a cell lies within `r` cells of any cell of the set. */
+function near(cells: Set<number>, key: number, r: number): boolean {
+  for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) if (cells.has(key + dx * 100_000 + dy)) return true;
+  return false;
 }
 
 /** Whether a point lies inside a closed loop, by the even-odd rule. */
@@ -223,7 +231,7 @@ describe("projectWire's solid — the board's whole skin filled, so it reads sol
   });
 });
 
-describe("the real Shortboard's skin and solid (quick 261212-w0v)", () => {
+describe("the real Shortboard's skin and solid (quick 261212-w0v)", { timeout: 60_000 }, () => {
   const { surface, model, length } = realBoard(fieldsOf(phase16Boards(), "shortboard|asis|hard"));
 
   it("is two sheets, right half and left half, closed round the board and running tip to tip", () => {
@@ -321,5 +329,111 @@ describe("dragWireView — a drag turns the board", () => {
     expect(dragWireView(WIRE_OPENING, 0, -50).pitch).toBeCloseTo(WIRE_OPENING.pitch + 0.3, 9);
     expect(dragWireView(WIRE_OPENING, 0, -10_000).pitch).toBe(WIRE_PITCH_MOST);
     expect(dragWireView(WIRE_OPENING, 0, 10_000).pitch).toBe(-WIRE_PITCH_MOST);
+  });
+});
+
+/**
+ * The 3D page's own full mesh seen from here: every triangle of the surface, centred as `wireModel` centres the board (on
+ * its middle along its length and on its mid-height), wound the positive way on the screen, a triangle seen edge-on left out.
+ */
+function meshOnScreen(surface: BoardSurface, length: number, yaw: number, pitch: number): Pt[][] {
+  const P = surface.positions;
+  let [zLow, zHigh] = [Infinity, -Infinity];
+  for (let i = 2; i < P.length; i += 3) [zLow, zHigh] = [Math.min(zLow, P[i]), Math.max(zHigh, P[i])];
+  const zMid = (zLow + zHigh) / 2;
+  const [c, s, cp, sp] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch)];
+  const out: Pt[][] = [];
+  for (let t = 0; t < surface.indices.length; t += 3) {
+    const tri = [0, 1, 2].map((j): Pt => {
+      const v = surface.indices[t + j];
+      const [x, y, z] = [P[3 * v] - length / 2, P[3 * v + 1], P[3 * v + 2] - zMid];
+      return [x * c - y * s, -((x * s + y * c) * sp + z * cp)];
+    });
+    const area = shoelace(tri);
+    if (area > 0) out.push(tri);
+    else if (area < 0) out.push([tri[0], tri[2], tri[1]]);
+  }
+  return out;
+}
+
+/** Every mesh cell the solid misses lies within two cells of a solid cell, and every solid cell off the mesh within two
+ * cells of a mesh cell: the fill matches the 3D page's surface to within 4 mm. */
+function expectMatchesMesh(surface: BoardSurface, model: WireModel, length: number, yaw: number, pitch: number) {
+  const fill = raster(piecesOf(projectWire(model, yaw, pitch).solid));
+  const mesh = raster(meshOnScreen(surface, length, yaw, pitch));
+  expect(mesh.size).toBeGreaterThan(1000);
+  const missed = [...mesh].filter((k) => !fill.has(k) && !near(fill, k, 2)).length;
+  const strayed = [...fill].filter((k) => !mesh.has(k) && !near(mesh, k, 2)).length;
+  expect({ yaw, pitch, missed, strayed }).toEqual({ yaw, pitch, missed: 0, strayed: 0 });
+}
+
+describe("the fill against the 3D page's full surface (quick 261212-w0v)", { timeout: 60_000 }, () => {
+  const FOUR: [string, number, number][] = TURNS.filter(([name]) => ["the opening", "the founder's", "side-on", "from below"].includes(name));
+
+  it("the Shortboard, from all seven turns", () => {
+    const { surface, model, length } = realBoard(fieldsOf(phase16Boards(), "shortboard|asis|hard"));
+    for (const [, yaw, pitch] of TURNS) expectMatchesMesh(surface, model, length, yaw, pitch);
+  });
+
+  it("the Fish: its swallow's notch stays open", () => {
+    const { surface, model, length } = realBoard(fieldsOf(phase16Boards(), "fish|asis|hard"));
+    expect(surface.rings.some((ring) => ring.pieces.length === 2)).toBe(true);
+    for (const [, yaw, pitch] of FOUR) expectMatchesMesh(surface, model, length, yaw, pitch);
+  });
+
+  it("a Shortboard with two wings: the wings' steps are followed", () => {
+    const { surface, model, length } = realBoard(fieldsOf(phase16WingBoards(), "wing|shortboard|two"));
+    expect(surface.rings.some((ring) => ring.wingTake > 0)).toBe(true);
+    for (const [, yaw, pitch] of FOUR) expectMatchesMesh(surface, model, length, yaw, pitch);
+  });
+
+  it("a channelled Fish whose loft leaves a span undrawn: the empty span is not bridged", () => {
+    const { surface, model, length } = realBoard(fieldsOf(phase17ChannelBoards(), "fish|hard|rolled-vee|8"));
+    expect(surface.undrawnSpans).toContain(0);
+    for (const [, yaw, pitch] of FOUR) expectMatchesMesh(surface, model, length, yaw, pitch);
+  });
+});
+
+describe("the skin never bridges a span the loft leaves undrawn (quick 261212-w0v)", () => {
+  it("a made-up surface of four rings, the middle span undrawn: four sheets of two rows, none across the gap", () => {
+    const positions: number[] = [];
+    const rings: SurfaceRing[] = [0, 100, 200, 300].map((station, i) => {
+      positions.push(station, 0, 10, station, 50, 5, station, 0, 0, station, -50, 5);
+      const first = 4 * i;
+      return {
+        station: mm(station),
+        pieces: [{ first, count: 4, inner: mm(0) }],
+        bottomEdge: [],
+        sharpness: 1,
+        walls: null,
+        isSlice: false,
+        right: [first, first + 1, first + 2],
+        left: [first, first + 3, first + 2],
+        wingTake: mm(0),
+      };
+    });
+    const surface = { positions: new Float64Array(positions), rings, undrawnSpans: [1] };
+    const empty = { ringStations: [], rings: [], deck: [], bottom: [], outline: [] };
+    const { skin } = wireModel(surface, empty, [], 300);
+    expect(skin).toHaveLength(4);
+    for (const sheet of skin) {
+      expect(sheet).toHaveLength(2);
+      const xs = sheet.map((row) => row[0][0]);
+      expect(xs.includes(-50) && xs.includes(50)).toBe(false);
+    }
+  });
+});
+
+describe("the fill stays light enough to redraw on every frame of a drag (quick 261212-w0v)", { timeout: 60_000 }, () => {
+  const corners = (model: WireModel) => (projectWire(model, WIRE_OPENING.yaw, WIRE_OPENING.pitch).solid.match(/-?\d+ -?\d+/g) ?? []).length;
+
+  it("a 12-foot Longboard and a Longboard with two wings each draw fewer than 25,000 corners", () => {
+    const twelve = fieldsOf(phase16Boards(), "longboard|asis|soft");
+    const stretched = { ...twelve, outline: { ...twelve.outline, length: inchesToMm(144) } };
+    for (const fields of [stretched, fieldsOf(phase16WingBoards(), "wing|longboard|two")]) {
+      const n = corners(realBoard(fields).model);
+      expect(n).toBeGreaterThan(1000);
+      expect(n).toBeLessThan(25_000);
+    }
   });
 });
