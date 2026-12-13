@@ -84,6 +84,69 @@ body.bare #bar, body.bare #note { display: none; }
 .phone .blk { margin-top: 8px; padding-bottom: 4px; }
 .phone .blk + .blk { border-top: 1px dashed color-mix(in srgb, var(--faint) 50%, transparent); padding-top: 6px; }
 .phone .sk-label { padding: 0 16px; }
+
+/* ===== round two: the design page (TEMPLATE / ROCKER), a mock of site-nav.tsx, phone-top-bar.tsx, the shell and the tab band ===== */
+.dp { display: flex; flex-direction: column; height: 100%; min-height: 100%; background: var(--ground); }
+#app.dp-host { display: flex; flex-direction: column; height: 100%; }
+#stage.framed #app.dp-host { height: 844px; }
+.wm { display: block; color: var(--ink); }
+.wm svg { display: block; width: 100%; height: auto; }
+/* the computer's row: DESKTOP_NAV_CLASS */
+.nav { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 40px; border-bottom: 1px solid var(--faint); background: var(--ground); padding: 24px 24px; }
+.nav.xl { padding: 24px 48px; }
+.nav .wm { width: 10.96rem; min-width: 6.26rem; flex: 0 1 auto; }
+.clu { display: flex; align-items: center; gap: 6px; flex: none; }
+.clu.lg { gap: 12px; } .clu.xl { gap: 20px; }
+.lnk { border-bottom: 2px solid transparent; padding-bottom: 2px; font-size: 12px; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.lnk.on { border-color: var(--accent); color: var(--ink); }
+.vr { width: 1px; height: 16px; background: var(--faint); flex: none; }
+.vr.ml { margin-left: 4px; }
+.chrome { display: flex; align-items: center; padding: 4px; margin-right: -4px; color: var(--muted); flex: none; }
+.chrome svg { width: 16px; height: 16px; }
+.saved { display: flex; min-width: 80px; align-items: center; gap: 4px; font-size: 14px; color: var(--ink); white-space: nowrap; flex: none; }
+.saved svg { width: 14px; height: 14px; color: var(--accent-ink); }
+.unlock { display: inline-flex; align-items: center; gap: 4px; height: 28px; min-width: 80px; padding: 0 10px; border: 1px solid var(--faint); border-radius: 6px; font-size: 12.8px; font-weight: 500; color: var(--ink); background: var(--ground); flex: none; justify-content: center; }
+.unlock svg { width: 14px; height: 14px; }
+.avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); flex: none; }
+.topmark { position: relative; display: inline-flex; color: var(--muted); flex: none; }
+.topmark svg { width: 16px; height: 16px; }
+.topmark .tip, .bandmark .tip { left: auto; right: -10px; transform: none; text-align: left; }
+/* the phone's bar: 48 tall, 16-dot sides, wordmark | [mark] Save | ☰ */
+.pbar { flex: none; display: flex; height: 48px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--faint); background: var(--ground); padding: 0 16px; }
+.pbar .wm { min-width: 5.37rem; }
+.pclu { display: flex; align-items: center; gap: 12px; flex: none; }
+.burger { display: flex; width: 32px; height: 32px; align-items: center; justify-content: center; color: var(--muted); }
+.burger svg { width: 20px; height: 20px; }
+@media (pointer: coarse) { .burger { width: 44px; height: 44px; } .unlock { height: 44px; } }
+/* the shell: sidebar 340 beside the drawing column; stacked below 820 */
+.shell { flex: 1; min-height: 0; display: flex; }
+.side { flex: 1 1 340px; max-width: 400px; border-right: 1px solid var(--faint); background: var(--ground); padding: 40px; overflow: hidden; }
+.side .gb { height: 10px; border-radius: 3px; background: var(--faint); opacity: .22; margin: 0 0 14px; }
+.side .gb.h { height: 8px; width: 40%; opacity: .4; margin-top: 22px; }
+.col2 { flex: 999 1 480px; min-width: 0; display: flex; flex-direction: column; background: var(--canvas); padding: 24px; }
+.strip { display: flex; flex: none; }
+.tabs { display: flex; flex: none; gap: 6px; }
+.tab { border: 1px solid transparent; border-radius: 10px 10px 0 0; padding: 6px 18px; font-size: 12px; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.tab.on { border-color: var(--line); border-bottom: 0; background: var(--ground); color: var(--ink); }
+.slot { container-type: inline-size; display: flex; flex: 1; min-width: 0; justify-content: flex-end; }
+.slot > div { display: flex; min-width: 0; padding-left: 6px; }
+@container (width < 50px) { .slot > div { display: none; } }
+.bandname { display: flex; min-width: 0; align-items: center; gap: 4px; padding: 6px 12px; font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--muted); }
+.bandname .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bandname .padl, .bandmark { position: relative; display: inline-flex; flex: none; color: var(--muted); }
+.bandname svg { width: 12px; height: 12px; }
+.cardd { flex: 1; min-height: 0; border: 1px solid var(--line); border-radius: 0 10px 10px 10px; background: var(--ground); margin-top: -1px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.cardd svg.ghost { opacity: .22; width: 92%; height: auto; max-height: 92%; }
+/* phone chrome (width under 820, or a short screen): slim band, 8-dot tab sides, tighter frame */
+.dp.ph .col2, .dp.short .col2 { padding: 4px 8px 8px; }
+.dp.ph .strip, .dp.short .strip { padding-top: 9px; }
+.dp.ph .tab, .dp.short .tab { padding: 2px 8px; }
+.dp.ph .bandname, .dp.short .bandname { padding: 2px 6px; }
+.dp.ph .shell { flex-direction: column; }
+.dp.ph .col2 { flex: none; height: 55%; }
+.dp.ph .side { order: 2; flex: 1; max-width: none; border-right: 0; border-top: 1px solid var(--faint); padding: 16px; }
+.dp.short .side { padding: 16px; }
+.facewords { color: var(--muted); }
 </style>
 </head>
 <body>
@@ -94,6 +157,11 @@ body.bare #bar, body.bare #note { display: none; }
     <button data-v="C">C Mark on the caption line</button><button data-v="D">D Today</button></div>
   <div class="grp" data-k="words"><span>Caption words</span><button data-v="off">Off</button><button data-v="on">On</button></div>
   <div class="grp" data-k="theme"><span>Theme</span><button data-v="daylight">Daylight</button><button data-v="slate">Slate</button><button data-v="phosphor">Phosphor</button></div>
+  <div class="grp" data-k="page"><span>Page</span><button data-v="rack">Rack</button><button data-v="design">Design page</button></div>
+  <div class="grp" data-k="place"><span>Placement</span><button data-v="P1">P1 Band</button><button data-v="P2">P2 Beside Save</button><button data-v="P3">P3 Both</button></div>
+  <div class="grp" data-k="screen"><span>Screen</span><button data-v="template">TEMPLATE</button><button data-v="rocker">ROCKER</button></div>
+  <div class="grp" data-k="board"><span>Board</span><button data-v="public">Public</button><button data-v="locked">Locked + public</button><button data-v="hidden">Hidden</button><button data-v="private">Private</button></div>
+  <div class="grp" data-k="face"><span>Save face</span><button data-v="mark">Mark</button><button data-v="words">Saved · In the Shop</button></div>
   <div class="grp" data-k="frame"><span>Frame</span><button data-v="auto">Auto</button><button data-v="phone">Phone</button></div>
 </div>
 <div id="note"></div>
@@ -135,7 +203,7 @@ const VNOTE = {
 };
 
 const q = new URLSearchParams(location.search);
-const S = { variant: q.get("variant") || "A", words: q.get("words") || "off", theme: q.get("theme") || "daylight", frame: q.get("frame") || "auto", tip: q.get("tip") };
+const S = { page: q.get("page") || "rack", place: q.get("place") || "P1", screen: q.get("screen") || "template", board: q.get("board") || "public", face: q.get("face") || "mark", variant: q.get("variant") || "A", words: q.get("words") || "off", theme: q.get("theme") || "daylight", frame: q.get("frame") || "auto", tip: q.get("tip") };
 if (q.get("bare") === "1") document.body.classList.add("bare");
 
 function markHTML(kind, note, where) {
@@ -210,6 +278,95 @@ function phoneGhost(b) {
   return s;
 }
 
+
+// ===== round two: the design page =====
+const WORDMARK_D = "M48.24 150.1Q35.06 150.1 24.9 146.34Q14.74 142.58 8.3 135.4Q1.85 128.22 0 118.07L27.24 113.38Q29.39 121 34.76 124.81Q40.13 128.61 49.12 128.61Q57.42 128.61 62.3 125.44Q67.18 122.27 67.18 117.38Q67.18 113.09 63.72 110.35Q60.25 107.62 53.12 106.15L34.27 102.25Q18.45 99.02 10.64 91.26Q2.83 83.5 2.83 71.29Q2.83 60.74 8.59 53.17Q14.35 45.61 24.61 41.5Q34.86 37.4 48.73 37.4Q61.62 37.4 71.09 40.97Q80.56 44.53 86.42 51.07Q92.28 57.62 94.24 66.5L68.26 71.09Q66.6 65.53 61.86 61.96Q57.13 58.4 49.12 58.4Q41.89 58.4 37.01 61.43Q32.13 64.45 32.13 69.43Q32.13 73.63 35.3 76.47Q38.47 79.3 46.19 80.86L65.82 84.77Q81.64 87.99 89.35 95.26Q97.07 102.54 97.07 114.26Q97.07 125 90.82 133.06Q84.57 141.11 73.58 145.61Q62.59 150.1 48.24 150.1ZM142.19 84.77V147.95H112.89V2.44H141.6V59.67Q145.7 50.49 152.25 44.92Q161.04 37.4 174.9 37.4Q186.23 37.4 194.68 42.33Q203.13 47.27 207.76 56.49Q212.4 65.72 212.4 78.52V147.95H183.11V83.59Q183.11 73.44 177.88 67.68Q172.66 61.91 163.38 61.91Q157.23 61.91 152.39 64.6Q147.56 67.29 144.87 72.36Q142.19 77.44 142.19 84.77ZM263.87 150.1Q253.52 150.1 245.27 146.44Q237.02 142.77 232.28 135.5Q227.54 128.22 227.54 117.38Q227.54 108.3 230.91 102.15Q234.28 96 240.09 92.29Q245.9 88.57 253.28 86.62Q260.65 84.67 268.76 83.89Q278.23 82.91 284.04 82.08Q289.85 81.25 292.53 79.44Q295.22 77.64 295.22 74.12V73.63Q295.22 68.95 293.27 65.72Q291.31 62.5 287.5 60.79Q283.7 59.08 278.13 59.08Q272.47 59.08 268.27 60.79Q264.07 62.5 261.43 65.33Q258.79 68.16 257.52 71.68L230.67 67.19Q233.5 57.72 240.04 51.07Q246.59 44.43 256.3 40.92Q266.02 37.4 278.13 37.4Q287.02 37.4 295.32 39.5Q303.62 41.6 310.21 46Q316.8 50.39 320.66 57.42Q324.52 64.45 324.52 74.41V147.95H296.78V132.81H295.81Q293.17 137.89 288.77 141.75Q284.38 145.61 278.18 147.85Q271.98 150.1 263.87 150.1ZM272.17 129.49Q279.11 129.49 284.33 126.76Q289.56 124.02 292.49 119.34Q295.42 114.65 295.42 108.89V97.07Q294.15 98.05 291.51 98.83Q288.87 99.61 285.65 100.2Q282.43 100.78 279.3 101.27Q276.18 101.76 273.74 102.05Q268.36 102.83 264.26 104.59Q260.16 106.35 257.92 109.23Q255.67 112.11 255.67 116.6Q255.67 120.8 257.82 123.68Q259.97 126.56 263.63 128.03Q267.29 129.49 272.17 129.49ZM345.52 188.77V38.77H374.33V57.13H375.69Q377.74 52.83 381.5 48.24Q385.26 43.65 391.42 40.53Q397.57 37.4 406.84 37.4Q418.95 37.4 429.01 43.65Q439.07 49.9 445.08 62.4Q451.08 74.9 451.08 93.56Q451.08 111.72 445.22 124.27Q439.36 136.82 429.31 143.31Q419.25 149.81 406.65 149.81Q397.76 149.81 391.61 146.78Q385.46 143.75 381.6 139.31Q377.74 134.86 375.69 130.47H374.81V188.77ZM397.67 126.27Q405.28 126.27 410.51 122.07Q415.73 117.87 418.42 110.45Q421.1 103.03 421.1 93.46Q421.1 83.89 418.42 76.56Q415.73 69.24 410.56 65.04Q405.38 60.84 397.67 60.84Q390.15 60.84 384.87 64.89Q379.6 68.95 376.86 76.22Q374.13 83.5 374.13 93.46Q374.13 103.32 376.91 110.69Q379.7 118.07 384.97 122.17Q390.24 126.27 397.67 126.27ZM516.91 150.1Q500.21 150.1 488.1 143.26Q475.99 136.43 469.5 123.83Q463 111.23 463 93.95Q463 77.05 469.45 64.36Q475.89 51.66 487.71 44.53Q499.52 37.4 515.44 37.4Q526.18 37.4 535.46 40.82Q544.74 44.24 551.77 51.12Q558.8 58.01 562.76 68.36Q566.71 78.71 566.71 92.77V100.98H492Q492.3 109.28 495.13 115.14Q498.35 121.58 504.07 124.81Q509.78 128.03 517.4 128.03Q522.57 128.03 526.77 126.56Q530.97 125.1 533.95 122.22Q536.93 119.34 538.49 115.14L565.05 120.12Q562.42 129.1 555.87 135.89Q549.33 142.68 539.51 146.39Q529.7 150.1 516.91 150.1ZM492.1 82.62H538.49Q537.9 77.05 536.15 72.66Q533.51 66.41 528.38 62.94Q523.26 59.47 515.69 59.47Q508.12 59.47 502.8 62.99Q497.47 66.5 494.74 72.56Q492.69 77.05 492.1 82.62ZM582.73 147.95V38.77H611.05V57.81H612.22Q615.25 47.66 622.33 42.48Q629.41 37.31 638.59 37.31Q640.84 37.31 643.42 37.55Q646.01 37.79 648.06 38.28V64.45Q646.11 63.77 642.4 63.38Q638.69 62.99 635.37 62.99Q628.73 62.99 623.36 65.87Q617.99 68.75 615.01 73.88Q612.03 79 612.03 85.84V147.95ZM697.09 150.39Q687.13 150.39 678.97 146.58Q670.82 142.77 665.98 135.35Q661.15 127.93 661.15 117.38Q661.15 109.28 664.18 103.76Q667.2 98.24 672.87 94.68Q678.53 91.11 686.2 89.06Q693.86 87.01 703.14 85.84Q712.22 84.67 718.57 83.84Q724.92 83.01 728.29 81.15Q731.66 79.3 731.66 75.2V72.66Q731.66 65.33 728.68 60.06Q725.7 54.79 719.99 51.95Q714.27 49.12 706.07 49.12Q698.36 49.12 692.5 51.51Q686.64 53.91 682.78 57.76Q678.92 61.62 676.97 66.21L664.27 61.91Q667.89 53.03 674.43 47.66Q680.97 42.29 689.18 39.8Q697.38 37.31 705.78 37.31Q712.22 37.31 719.06 39.01Q725.9 40.72 731.76 44.78Q737.61 48.83 741.23 55.91Q744.84 62.99 744.84 73.83V147.95H731.85V130.66H730.88Q728.53 135.65 723.94 140.19Q719.35 144.73 712.66 147.56Q705.97 150.39 697.09 150.39ZM699.04 138.57Q709 138.57 716.33 134.18Q723.65 129.79 727.65 122.36Q731.66 114.94 731.66 106.06V90.53Q730.19 91.9 726.87 92.97Q723.55 94.04 719.3 94.83Q715.06 95.61 710.76 96.19Q706.46 96.78 703.24 97.17Q694.16 98.24 687.66 100.68Q681.17 103.13 677.8 107.33Q674.43 111.52 674.43 117.97Q674.43 124.51 677.65 129.1Q680.88 133.69 686.44 136.13Q692.01 138.57 699.04 138.57ZM809 150.29Q798.26 150.29 789.96 147.02Q781.66 143.75 776.29 137.45Q770.92 131.15 768.97 121.97L781.66 118.95Q784 128.81 790.99 133.64Q797.97 138.48 808.81 138.48Q821.21 138.48 828.68 132.91Q836.15 127.34 836.15 119.04Q836.15 112.4 831.71 108.01Q827.27 103.61 818.38 101.47L800.61 97.17Q786.54 93.75 779.56 86.48Q772.58 79.2 772.58 68.16Q772.58 58.99 777.51 52.05Q782.44 45.12 791.09 41.21Q799.73 37.31 810.76 37.31Q821.11 37.31 828.54 40.48Q835.96 43.65 840.79 49.41Q845.63 55.18 848.07 63.09L835.96 66.21Q833.42 58.69 827.51 53.76Q821.6 48.83 810.86 48.83Q800.02 48.83 792.99 54Q785.96 59.18 785.96 67.38Q785.96 74.32 790.69 78.71Q795.43 83.11 805.49 85.55L822.19 89.55Q836.06 92.97 842.94 100.2Q849.83 107.42 849.83 118.26Q849.83 127.64 844.65 134.86Q839.47 142.09 830.25 146.19Q821.02 150.29 809 150.29ZM908.23 150.29Q897.49 150.29 889.18 147.02Q880.88 143.75 875.51 137.45Q870.14 131.15 868.19 121.97L880.88 118.95Q883.23 128.81 890.21 133.64Q897.19 138.48 908.03 138.48Q920.43 138.48 927.91 132.91Q935.38 127.34 935.38 119.04Q935.38 112.4 930.93 108.01Q926.49 103.61 917.6 101.47L899.83 97.17Q885.77 93.75 878.78 86.48Q871.8 79.2 871.8 68.16Q871.8 58.99 876.73 52.05Q881.67 45.12 890.31 41.21Q898.95 37.31 909.99 37.31Q920.34 37.31 927.76 40.48Q935.18 43.65 940.01 49.41Q944.85 55.18 947.29 63.09L935.18 66.21Q932.64 58.69 926.73 53.76Q920.83 48.83 910.08 48.83Q899.24 48.83 892.21 54Q885.18 59.18 885.18 67.38Q885.18 74.32 889.92 78.71Q894.65 83.11 904.71 85.55L921.41 89.55Q935.28 92.97 942.16 100.2Q949.05 107.42 949.05 118.26Q949.05 127.64 943.87 134.86Q938.7 142.09 929.47 146.19Q920.24 150.29 908.23 150.29ZM972.68 147.95V38.77H985.97V147.95ZM979.42 18.56Q975.42 18.56 972.59 15.82Q969.76 13.09 969.76 9.28Q969.76 5.37 972.59 2.69Q975.42 0 979.42 0Q983.43 0 986.26 2.69Q989.09 5.37 989.09 9.28Q989.09 13.09 986.26 15.82Q983.43 18.56 979.42 18.56ZM1050.13 150.29Q1039.39 150.29 1031.09 147.02Q1022.79 143.75 1017.42 137.45Q1012.04 131.15 1010.09 121.97L1022.79 118.95Q1025.13 128.81 1032.11 133.64Q1039.09 138.48 1049.93 138.48Q1062.34 138.48 1069.81 132.91Q1077.28 127.34 1077.28 119.04Q1077.28 112.4 1072.84 108.01Q1068.39 103.61 1059.5 101.47L1041.73 97.17Q1027.67 93.75 1020.69 86.48Q1013.7 79.2 1013.7 68.16Q1013.7 58.99 1018.64 52.05Q1023.57 45.12 1032.21 41.21Q1040.85 37.31 1051.89 37.31Q1062.24 37.31 1069.66 40.48Q1077.08 43.65 1081.92 49.41Q1086.75 55.18 1089.19 63.09L1077.08 66.21Q1074.54 58.69 1068.64 53.76Q1062.73 48.83 1051.99 48.83Q1041.15 48.83 1034.11 54Q1027.08 59.18 1027.08 67.38Q1027.08 74.32 1031.82 78.71Q1036.56 83.11 1046.61 85.55L1063.31 89.55Q1077.18 92.97 1084.07 100.2Q1090.95 107.42 1090.95 118.26Q1090.95 127.64 1085.77 134.86Q1080.6 142.09 1071.37 146.19Q1062.14 150.29 1050.13 150.29ZM1151.5 38.77V50.29H1129.04V122.17Q1129.04 130.27 1132.65 134.08Q1136.27 137.89 1143.69 137.11Q1145.06 137.11 1147.06 136.77Q1149.06 136.43 1150.82 136.04L1153.55 147.46Q1151.4 148.15 1148.82 148.54Q1146.23 148.93 1143.59 149.02Q1130.5 149.9 1123.13 142.82Q1115.76 135.74 1115.76 123.05V50.29H1099.55V38.77H1115.76V12.79H1129.04V38.77ZM1200.24 150.39Q1190.27 150.39 1182.12 146.58Q1173.97 142.77 1169.13 135.35Q1164.3 127.93 1164.3 117.38Q1164.3 109.28 1167.33 103.76Q1170.35 98.24 1176.02 94.68Q1181.68 91.11 1189.35 89.06Q1197.01 87.01 1206.29 85.84Q1215.37 84.67 1221.72 83.84Q1228.07 83.01 1231.44 81.15Q1234.81 79.3 1234.81 75.2V72.66Q1234.81 65.33 1231.83 60.06Q1228.85 54.79 1223.14 51.95Q1217.42 49.12 1209.22 49.12Q1201.5 49.12 1195.65 51.51Q1189.79 53.91 1185.93 57.76Q1182.07 61.62 1180.12 66.21L1167.42 61.91Q1171.04 53.03 1177.58 47.66Q1184.12 42.29 1192.33 39.8Q1200.53 37.31 1208.93 37.31Q1215.37 37.31 1222.21 39.01Q1229.04 40.72 1234.9 44.78Q1240.76 48.83 1244.38 55.91Q1247.99 62.99 1247.99 73.83V147.95H1235V130.66H1234.02Q1231.68 135.65 1227.09 140.19Q1222.5 144.73 1215.81 147.56Q1209.12 150.39 1200.24 150.39ZM1202.19 138.57Q1212.15 138.57 1219.47 134.18Q1226.8 129.79 1230.8 122.36Q1234.81 114.94 1234.81 106.06V90.53Q1233.34 91.9 1230.02 92.97Q1226.7 94.04 1222.45 94.83Q1218.2 95.61 1213.91 96.19Q1209.61 96.78 1206.39 97.17Q1197.31 98.24 1190.81 100.68Q1184.32 103.13 1180.95 107.33Q1177.58 111.52 1177.58 117.97Q1177.58 124.51 1180.8 129.1Q1184.02 133.69 1189.59 136.13Q1195.16 138.57 1202.19 138.57ZM1290.67 79.88V147.95H1277.39V38.77H1290.18L1290.28 58.79Q1294.67 48.73 1302.39 43.65Q1311.96 37.31 1324.36 37.31Q1335.49 37.31 1343.84 41.94Q1352.19 46.58 1356.93 55.47Q1361.67 64.36 1361.67 77.34V147.95H1348.48V78.32Q1348.48 64.94 1340.96 57.18Q1333.44 49.41 1320.84 49.41Q1312.25 49.41 1305.42 53.08Q1298.58 56.74 1294.62 63.62Q1290.67 70.51 1290.67 79.88ZM1427.98 38.77V50.29H1405.52V122.17Q1405.52 130.27 1409.13 134.08Q1412.74 137.89 1420.17 137.11Q1421.53 137.11 1423.53 136.77Q1425.54 136.43 1427.29 136.04L1430.03 147.46Q1427.88 148.15 1425.29 148.54Q1422.7 148.93 1420.07 149.02Q1406.98 149.9 1399.61 142.82Q1392.24 135.74 1392.24 123.05V50.29H1376.02V38.77H1392.24V12.79H1405.52V38.77ZM1452.17 148.45Q1450.28 148.45 1448.96 147.13Q1447.63 145.81 1447.63 143.92Q1447.63 142.03 1448.96 140.71Q1450.28 139.38 1452.17 139.38Q1454.06 139.38 1455.38 140.71Q1456.7 142.03 1456.7 143.92Q1456.7 145.81 1455.38 147.13Q1454.06 148.45 1452.17 148.45ZM1489.36 148.83Q1483.23 148.83 1478.57 145.77Q1473.91 142.7 1471.26 137.24Q1468.62 131.78 1468.62 124.69Q1468.62 117.46 1471.26 111.98Q1473.91 106.5 1478.57 103.44Q1483.23 100.37 1489.36 100.37Q1492.93 100.37 1495.91 101.42Q1498.9 102.47 1501.2 104.22Q1503.51 105.96 1505.05 108.08Q1506.58 110.2 1507.29 112.34L1501.88 114.02Q1501.5 112.72 1500.49 111.25Q1499.48 109.78 1497.91 108.48Q1496.33 107.18 1494.19 106.36Q1492.05 105.54 1489.36 105.54Q1484.58 105.54 1481.24 108.14Q1477.9 110.74 1476.14 115.07Q1474.37 119.4 1474.37 124.69Q1474.37 129.89 1476.14 134.22Q1477.9 138.54 1481.24 141.13Q1484.58 143.71 1489.36 143.71Q1492.09 143.71 1494.28 142.87Q1496.46 142.03 1498.08 140.71Q1499.69 139.38 1500.7 137.85Q1501.71 136.32 1502.09 134.97L1507.46 136.65Q1506.79 138.84 1505.24 140.98Q1503.68 143.12 1501.33 144.91Q1498.98 146.69 1495.96 147.76Q1492.93 148.83 1489.36 148.83ZM1537.01 148.96Q1530.88 148.96 1526.22 145.87Q1521.56 142.78 1518.92 137.3Q1516.27 131.83 1516.27 124.73Q1516.27 117.51 1518.92 112.03Q1521.56 106.55 1526.22 103.46Q1530.88 100.37 1537.01 100.37Q1543.1 100.37 1547.79 103.46Q1552.47 106.55 1555.11 112.03Q1557.76 117.51 1557.76 124.73Q1557.76 131.83 1555.13 137.3Q1552.51 142.78 1547.83 145.87Q1543.15 148.96 1537.01 148.96ZM1537.01 143.79Q1541.84 143.79 1545.2 141.19Q1548.56 138.59 1550.3 134.26Q1552.05 129.94 1552.05 124.73Q1552.05 119.48 1550.28 115.13Q1548.52 110.79 1545.16 108.16Q1541.8 105.54 1537.01 105.54Q1532.23 105.54 1528.89 108.16Q1525.55 110.79 1523.79 115.13Q1522.02 119.48 1522.02 124.73Q1522.02 129.94 1523.77 134.26Q1525.51 138.59 1528.85 141.19Q1532.19 143.79 1537.01 143.79ZM1569.25 147.95V101H1574.8L1574.84 109.65Q1575.76 107.09 1577.32 105.24Q1579.46 102.72 1582.33 101.46Q1585.21 100.2 1588.23 100.2Q1593.4 100.2 1596.76 103.4Q1599.49 106.04 1600.58 110.16Q1601.46 107.64 1603.1 105.66Q1605.28 103.06 1608.43 101.63Q1611.58 100.2 1615.32 100.2Q1619.52 100.2 1622.82 102.03Q1626.11 103.86 1628.02 107.45Q1629.93 111.04 1629.93 116.33V147.95H1624.26V116.5Q1624.26 110.83 1621.24 108.14Q1618.22 105.45 1613.81 105.45Q1610.45 105.45 1607.89 106.88Q1605.33 108.31 1603.88 110.91Q1602.43 113.52 1602.43 117V147.95H1596.76V115.99Q1596.76 111.12 1593.92 108.29Q1591.09 105.45 1586.6 105.45Q1583.45 105.45 1580.8 106.92Q1578.16 108.39 1576.56 111.12Q1574.97 113.85 1574.97 117.76V147.95Z";
+const wordmark = () => `<svg viewBox="0 0 1629.93 188.77" fill="currentColor" role="img" aria-label="shaperassistant.com"><path fill-rule="evenodd" d="${WORDMARK_D}"/></svg>`;
+ICON.house = '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>';
+ICON.gear = '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>';
+ICON.check = '<path d="M20 6 9 17l-5-5"/>';
+ICON.menu = '<path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/>';
+const PAGE_NOTE = { pub: "In the Shop — saving this board updates it there too.", hid: "Hidden from the Shop — only you see this board." };
+const NAV = ["TEMPLATE", "ROCKER", "BOTTOM", "RAILS", "VOLUME", "FINS", "SUMMARY", "3D"];
+const DP_BOARD = { name: "Summer Groveler" };
+
+function dpState() {
+  const shop = S.board === "hidden" ? "hidden" : S.board === "private" ? "private" : "public";
+  return { shop, locked: S.board === "locked" };
+}
+function pageMark(cls) {
+  const { shop } = dpState();
+  if (shop === "private") return "";
+  const k = shop === "public" ? "globe" : "eyeOff", note = shop === "public" ? PAGE_NOTE.pub : PAGE_NOTE.hid;
+  return `<span class="${cls} mark" data-mark="${k}" data-where="${cls}" role="img" tabindex="0" aria-label="${note}" title="${note}">${svg(k)}<span class="tip" aria-hidden="true">${note}</span></span>`;
+}
+function saveFace() {
+  const { shop, locked } = dpState();
+  if (locked) return `<span class="unlock" title="This board is locked so it can't be changed by accident. Unlock it to change it.">${svg("lock")}Unlock</span>`;
+  const words = S.face === "words" && S.place === "P2" && shop !== "private" ? `<span class="facewords">· ${shop === "public" ? "In the Shop" : "Hidden from the Shop"}</span>` : "";
+  return `<span class="saved" data-saved>${svg("check")}Saved${words}</span>`;
+}
+const topOn = () => (S.place === "P2" || S.place === "P3") && S.face !== "words";
+const bandOn = () => S.place === "P1" || S.place === "P3";
+
+function desktopNav(w) {
+  const xl = w >= 1280, lg = w >= 1024, active = S.screen === "rocker" ? "ROCKER" : "TEMPLATE";
+  return `<nav class="nav${xl ? " xl" : ""}" data-nav><span class="wm" data-wm>${wordmark()}</span>
+    <div class="clu${xl ? " xl" : lg ? " lg" : ""}" data-cluster>
+      ${NAV.map((l) => `<span class="lnk${l === active ? " on" : ""}">${l}</span>`).join("")}
+      <span class="vr ml"></span>
+      ${lg ? `<span class="chrome">${svg("house")}</span>` : ""}
+      <span class="chrome">${svg("gear")}</span>
+      <span class="vr"></span>
+      ${topOn() ? pageMark("topmark") : ""}${saveFace()}
+      <span class="avatar" aria-label="Account"></span>
+    </div></nav>`;
+}
+function phoneBar(w) {
+  // WORDMARK_CLASS: min(175.4, window − 201); with a mark in the cluster the 201 must grow by the mark and its gap (16 + 12)
+  const extra = topOn() && dpState().shop !== "private" ? 28 : 0;
+  const wmW = Math.max(85.92, Math.min(175.4, w - 201 - extra));
+  return `<header class="pbar" data-pbar><span class="wm" data-wm style="width:${wmW}px">${wordmark()}</span>
+    <div class="pclu" data-cluster>${topOn() ? pageMark("topmark") : ""}${saveFace()}<span class="vr"></span><span class="burger">${svg("menu")}</span></div></header>`;
+}
+function bandName() {
+  const { locked } = dpState();
+  return `<span class="bandname" data-band title="${DP_BOARD.name}"><span class="nm">${DP_BOARD.name}</span>${locked ? `<span class="padl" role="img" aria-label="Locked" title="Locked">${svg("lock")}</span>` : ""}${bandOn() ? pageMark("bandmark") : ""}</span>`;
+}
+function tabsFor(phone) {
+  if (S.screen === "rocker") return phone ? ["VIEWER", "TOP", "PLANING", "DATA", "GUIDE"] : ["VIEWER", "PLANING", "DATASHEET", "GUIDE"];
+  return ["VIEWER", "ADD WINGS", "GUIDE"];
+}
+function drawingGhost() {
+  if (S.screen === "rocker") {
+    // a side profile lying nose right, a ghost
+    const n = 40, top = [], bot = [];
+    for (let i = 0; i <= n; i++) { const t = i / n, x = 20 + t * 560, rock = 34 * Math.pow(Math.max(0, t - 0.6) / 0.4, 2.2) + 10 * Math.pow(Math.max(0, 0.2 - t) / 0.2, 2);
+      const th = 22 * Math.pow(Math.sin(Math.PI * Math.min(1, t * 0.96 + 0.02)), 0.6); bot.push([x, 120 - rock]); top.push([x, 120 - rock - th]); }
+    return `<svg class="ghost" viewBox="0 0 600 160" aria-hidden="true"><line class="foot" x1="10" x2="590" y1="120" y2="120"/><path class="board" d="M${[...top, ...bot.reverse()].map((p) => p.map((v) => v.toFixed(1)).join(",")).join("L")}Z"/></svg>`;
+  }
+  const g = standingBoard(0, 0, 70, 21, 4.2).replace(/(-?\d+\.?\d*),(-?\d+\.?\d*)/g, (m, x, y) => `${(-+y + 10).toFixed(1)},${(+x + 60).toFixed(1)}`);
+  return `<svg class="ghost" viewBox="0 0 320 120" aria-hidden="true"><line class="foot" x1="0" x2="320" y1="60" y2="60"/>${g}</svg>`;
+}
+function designPage() {
+  const vw = S.frame === "phone" && innerWidth >= 820 ? 390 : innerWidth;
+  const vh = S.frame === "phone" && innerWidth >= 820 ? 844 : innerHeight;
+  const phone = vw < 820, short = vh <= 500;
+  const bar = phone || short ? phoneBar(vw) : desktopNav(vw);
+  const tabs = tabsFor(phone);
+  const sideRows = Array.from({ length: 9 }, (_, i) => `<div class="gb${i % 3 === 0 ? " h" : ""}" style="width:${i % 3 === 0 ? 40 : 60 + ((i * 37) % 35)}%"></div>`).join("");
+  return `<div class="dp${phone ? " ph" : ""}${short ? " short" : ""}">${bar}
+    <div class="shell"><aside class="side">${sideRows}</aside>
+      <section class="col2"><div class="strip"><div class="tabs">${tabs.map((t, i) => `<span class="tab${i === 0 ? " on" : ""}">${t}</span>`).join("")}</div>
+        <div class="slot" data-slot><div>${bandName()}</div></div></div>
+        <div class="cardd">${drawingGhost()}</div></section></div></div>`;
+}
+const PNOTE = {
+  P1: "<b>P1 — In the tab band.</b> The globe (or crossed eye) after the board's name and its padlock, at the band's 12-dot icon size. Where the strip has no room for the name (ROCKER on an upright phone), there is no mark either.",
+  P2: "<b>P2 — Beside Save.</b> A muted 16-dot globe just left of Save in the top bar, on every page, on a computer and on the phone's compact bar.",
+  P3: "<b>P3 — Both.</b> The band and the top bar.",
+};
+
 function phoneLayout() {
   return innerWidth < 820 || S.frame === "phone";
 }
@@ -221,14 +378,17 @@ function render() {
   const framed = S.frame === "phone" && innerWidth >= 820;
   stage.classList.toggle("framed", framed);
   const app = document.getElementById("app");
-  if (phoneLayout()) {
+  app.classList.toggle("dp-host", S.page === "design");
+  if (S.page === "design") {
+    app.innerHTML = designPage();
+  } else if (phoneLayout()) {
     app.innerHTML = `<div class="phone"><div class="heading">Board Rack</div>${BOARDS.map((b) =>
       `<div class="blk"><div class="sk-label">${b.label}</div>${phoneGhost(b)}${captionHTML(b, "swipe")}</div>`).join("")}</div>`;
   } else {
     app.innerHTML = `<div class="desk"><div class="heading">Board Rack</div><div class="cols">${BOARDS.map((b) =>
       `<div class="col"><div class="sk-label">${b.label} — as it reads when turned</div>${deskGhost(b)}${captionHTML(b, "hover")}</div>`).join("")}</div></div>`;
   }
-  if (S.tip) { const m = app.querySelector(`.mark[data-mark="${S.tip}"]`); if (m) m.classList.add("show-tip"); }
+  if (S.tip) { const m = app.querySelector(q.get("tipAt") ? `.mark[data-where="${q.get("tipAt")}"]` : `.mark[data-mark="${S.tip}"]`); if (m) m.classList.add("show-tip"); }
   for (const g of document.querySelectorAll("#bar .grp")) {
     const k = g.dataset.k;
     for (const btn of g.querySelectorAll("button")) {
@@ -236,6 +396,7 @@ function render() {
       if (k === "words") btn.disabled = !(S.variant === "A" || S.variant === "B");
     }
   }
+  if (S.page === "design") { document.getElementById("note").innerHTML = PNOTE[S.place] + (S.face === "words" ? " Save face: <b>Saved · In the Shop</b> (P2 only, no globe)." : ""); return; }
   document.getElementById("note").innerHTML = VNOTE[S.variant] + (S.variant === "A" || S.variant === "B" ? ` Caption words: <b>${S.words}</b>.` : "");
 }
 for (const g of document.querySelectorAll("#bar .grp")) g.addEventListener("click", (e) => {
