@@ -35,8 +35,9 @@ export const SHOP_COPY = {
     shapedBy: (name: string) => `Shaped by ${name}`,
     startedFrom: (name: string) => `Started from ${name}`,
     sentence: "Shared by a shaper like you. Take what works, change what doesn't, and pass it on.",
-    /** The side view under the bottom (sketch 024, rounds nine and sixteen; drawn in caps by its class). */
-    rocker: "Rocker · 2× height",
+    /** The side view under the bottom (sketch 024, rounds nine and sixteen; true height since the founder's ruling of
+     * 2026-12-13; drawn in caps by its class). */
+    rocker: "Rocker · true height",
     /** The 3D drawing (sketch 024, round sixteen; drawn in caps by its class). */
     wire: "3D · drag to spin · outline, rocker, rails, bottom and fins at once",
     bottom: (line: string) => `BOTTOM · ${line}`,

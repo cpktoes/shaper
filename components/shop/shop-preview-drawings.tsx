@@ -17,7 +17,7 @@ import { standingViewBox, type PreviewDrawingShape } from "@/lib/shop/preview-fi
 
 /**
  * The Community Board Shop preview's two flat drawings (Phase 21, D-14; sketch 024, round sixteen), under the 3D wire
- * drawing (`shop-wire-view.tsx`): the bottom with the fins' footprints, and under it the rocker — the side view at twice true
+ * drawing (`shop-wire-view.tsx`): the bottom with the fins' footprints, and under it the rocker — the side view at true
  * height. Every shape is `lib/geometry`'s — the outline, the side profile, the bottom and FINS' placement — and the bottom is
  * painted by BOTTOM's own `TopViewDrawing`; this file only frames and paints (CLAUDE.md Rule 1).
  *
@@ -26,9 +26,9 @@ import { standingViewBox, type PreviewDrawingShape } from "@/lib/shop/preview-fi
  * so nothing jumps when it does.
  */
 
-/** The rocker drawing's height factor in the preview: fixed, no picker — a shortboard's rocker reads as a curve at ×2 and
- * a longboard's still fits. */
-export const SHOP_SIDE_FACTOR = 2;
+/** The rocker drawing's height factor in the preview: true height, fixed, no picker (the founder, 2026-12-13: "For rocker,
+ * just show 1x please"). */
+export const SHOP_SIDE_FACTOR = 1;
 
 /**
  * A first guess at the side view's rise — rocker and thickness together — from the card's centre thickness, used only to
@@ -76,7 +76,7 @@ function bottomCropHeight(summary: DesignSummary, width: number): number {
 
 /**
  * How tall each flat drawing stands for a width, top to bottom — the bottom (BOTTOM's board from below, cut down to the
- * board) and the rocker (the rise at twice true height, with its room) — for the preview's fit.
+ * board) and the rocker (the rise at true height, with its room) — for the preview's fit.
  */
 export function shopDrawingShapes(summary: DesignSummary, facts: ShopBoardFacts | null): PreviewDrawingShape[] {
   const k = topViewKDots(summary.length, 1);
@@ -128,7 +128,7 @@ interface ShopDrawingProps {
 }
 
 /**
- * The rocker: the board from the side, nose left, at the board from below's own scale along the board and twice true
+ * The rocker: the board from the side, nose left, at the board from below's own scale along the board and at true
  * height — the deck and the bottom at the stringer filled, the bottom at the rail dashed where it parts from it, as BOTTOM
  * draws its side view. No fins (the founder, sketch 024 round sixteen) — they stand on the 3D drawing and on the bottom.
  * No picker, no marks: the preview is for looking.

@@ -371,9 +371,14 @@ describe("the Shop's source contract (Phase 21, 21-08)", () => {
 
   it("9c. two preview captions follow sketch 024, not the contract's first draft (the founder's rounds nine and sixteen)", () => {
     // The contract's row reads `SIDE VIEW · 2× HEIGHT`; sketch 024 named the side drawing the rocker and added the 3D, and the
-    // founder approved both. The class draws these in capitals.
-    expect(SHOP_COPY.preview.rocker).toBe("Rocker · 2× height");
+    // founder approved both; on 2026-12-13 he changed the rocker to true height ("For rocker, just show 1x please", quick
+    // 261212-w0v). The class draws these in capitals.
+    expect(SHOP_COPY.preview.rocker).toBe("Rocker · true height");
     expect(SHOP_COPY.preview.wire).toBe("3D · drag to spin · outline, rocker, rails, bottom and fins at once");
+  });
+
+  it("9d. the preview's rocker is drawn at true height (the founder, 2026-12-13: \"For rocker, just show 1x please\")", () => {
+    expect(read("components/shop/shop-preview-drawings.tsx")).toContain("export const SHOP_SIDE_FACTOR = 1;");
   });
 
   it("9b. /shop counts the boards and clamps the page BEFORE it runs the page query, so no query runs at a far-off offset (review WR-05)", () => {
