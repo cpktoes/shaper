@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sketch 025 — the public-board mark on the Board Rack's caption</title>
+<meta name="claude:search" content="A design sketch of a surfboard design app's Board Rack captions: four saved boards' names, sizes and last-touched lines, comparing ways to mark a board that is public in the Community Board Shop — a globe or shop-front icon after the name, a small icon at the start of the caption line, or today's words — with a hover note, light and dark themes, computer and phone frames.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ===== the app's palettes, copied from app/globals.css (--ramp-*) — checked 2026-12-13 against globals.css for
+   ground, panel, canvas, ink, ink-muted, line-faint, accent, accent-ink and fill; unchanged since sketch 024 ===== */
+.theme-daylight { --ground:#ffffff; --canvas:#dfdcd3; --panel:#ffffff; --ink:#1f2a3b; --muted:#566171; --line:#897c58;
+  --faint:#897c58; --accent:#8ec1b8; --accent-ink:#48605c; --fill:#d9f2ed; color-scheme:light; }
+.theme-slate { --ground:#12141a; --canvas:#1a1d25; --panel:#12141a; --ink:#f2f4f7; --muted:#a1a8b4; --line:#6a707c;
+  --faint:#333842; --accent:#18526d; --accent-ink:#3490bc; --fill:#1a2732; color-scheme:dark; }
+.theme-phosphor { --ground:#050805; --canvas:#142414; --panel:#050805; --ink:#26d026; --muted:#2ca62c; --line:#3e783e;
+  --faint:#3e783e; --accent:#2ca62c; --accent-ink:#52ab52; --fill:#142414; color-scheme:dark; }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { display: flex; flex-direction: column; height: 100dvh; background: #c9c5ba; font-family: Inter, Roboto, system-ui, sans-serif; }
+
+/* ---- sketch chrome (not part of the design) ---- */
+#bar { flex: none; z-index: 10; display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 6px 14px; align-items: center; padding: 8px 16px;
+  padding-top: max(8px, env(safe-area-inset-top)); background: #0d0f14; color: #cfd5de; font: 13px/1.2 system-ui, sans-serif; border-bottom: 1px solid #262a33; }
+#bar b { flex: none; color: #fff; margin-right: 4px; white-space: nowrap; }
+.grp { display: inline-flex; flex: none; gap: 4px; align-items: center; white-space: nowrap; }
+.grp > span { color: #8a93a3; margin-right: 2px; }
+#bar button { font: inherit; color: #cfd5de; background: #1b1f28; border: 1px solid #333a47; border-radius: 6px; padding: 4px 9px; cursor: pointer; }
+#bar button.on { background: #3490bc; border-color: #3490bc; color: #fff; }
+#bar button:disabled { opacity: .35; cursor: default; }
+#note { flex: none; font: 12.5px/1.45 system-ui, sans-serif; color: #cfd5de; background: #15181f; padding: 6px 16px; border-bottom: 1px solid #262a33; }
+#note b { color: #fff; }
+body.bare #bar, body.bare #note { display: none; }
+#stage { flex: 1; min-height: 0; display: flex; justify-content: center; overflow: auto; }
+#app { width: 100%; min-height: 100%; background: var(--ground); color: var(--ink); }
+#stage.framed { padding: 24px 0; }
+#stage.framed #app { width: 390px; min-height: 844px; height: 844px; overflow: auto; flex: none; box-shadow: 0 10px 30px rgba(0,0,0,.3); border-radius: 18px; }
+.sk-label { font: 600 10px/1.3 system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); opacity: .55; }
+
+/* ---- the page around the rack (a ghost: not the question) ---- */
+.heading { font-size: 12px; line-height: 1.4; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; color: var(--muted); }
+.ghost { opacity: .35; }
+.ghost path.board { fill: var(--fill); stroke: var(--ink); stroke-width: 1.1; }
+.ghost line.floor { stroke: var(--line); stroke-width: 1; }
+.ghost line.foot { stroke: var(--faint); stroke-dasharray: 5 4; stroke-width: 1; }
+
+/* ---- the caption, as rack-caption.tsx draws it ---- */
+.cap { display: flex; flex-direction: column; text-align: left; }
+.cap.hover { width: 272px; }               /* w-68 */
+.cap.swipe { width: 100%; padding: 8px 16px 0; }
+.row { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.name { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 20px; line-height: 1.2; font-weight: 600; color: var(--ink); }
+.mark { position: relative; flex: none; display: inline-flex; color: var(--muted); cursor: default; }
+.mark svg { width: 16px; height: 16px; }
+.menu { margin-left: auto; flex: none; display: flex; align-items: center; justify-content: center; padding: 5px; border-radius: 6px;
+  border: 1px solid var(--faint); background: var(--canvas); color: var(--muted); }
+.menu svg { width: 16px; height: 16px; }
+.dims { margin-top: 4px; display: block; font-size: 12px; line-height: 1.4; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.line { margin-top: 4px; display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; line-height: 1.4; color: var(--muted); }
+.line .mark { vertical-align: -2px; margin-right: 4px; }
+.line .mark svg { width: 13px; height: 13px; }
+.open { margin-top: 8px; align-self: flex-start; font-size: 12px; line-height: 1.4; font-weight: 600; letter-spacing: .15em; text-transform: uppercase; color: var(--accent-ink); }
+@media (pointer: coarse) { .menu { width: 44px; height: 44px; } .open { min-height: 44px; } }
+
+/* the hover note: a visible tooltip for the sketch's pictures (the build would use the app's own tooltip) */
+.tip { display: none; position: absolute; z-index: 5; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 230px;
+  padding: 6px 9px; border-radius: 6px; border: 1px solid var(--faint); background: var(--panel); color: var(--ink);
+  font-size: 12px; line-height: 1.4; font-weight: 500; letter-spacing: 0; text-transform: none; white-space: normal; box-shadow: 0 6px 18px rgba(0,0,0,.18); }
+.mark:hover .tip, .mark:focus-visible .tip, .mark.show-tip .tip { display: block; }
+.line .tip { left: 0; transform: none; }
+.line { overflow: hidden; }
+.line:has(.show-tip), .line:has(.mark:hover) { overflow: visible; }
+
+/* computer layout: four captions in a row */
+.desk { max-width: 1600px; margin: 0 auto; padding: 40px 48px 64px; }
+.desk .cols { display: flex; justify-content: center; gap: 72px; margin-top: 18px; }
+.desk .col { display: flex; flex-direction: column; align-items: center; }
+.desk .col svg.ghost { display: block; }
+/* phone layout: four swipe-rack captions stacked */
+.phone { padding: 14px 0 8px; }
+.phone .heading { padding: 0 16px; }
+.phone .blk { margin-top: 8px; padding-bottom: 4px; }
+.phone .blk + .blk { border-top: 1px dashed color-mix(in srgb, var(--faint) 50%, transparent); padding-top: 6px; }
+.phone .sk-label { padding: 0 16px; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <b>Sketch 025</b>
+  <div class="grp" data-k="variant"><span>Variant</span>
+    <button data-v="A">A Globe after the name</button><button data-v="B">B Shop-front after the name</button>
+    <button data-v="C">C Mark on the caption line</button><button data-v="D">D Today</button></div>
+  <div class="grp" data-k="words"><span>Caption words</span><button data-v="off">Off</button><button data-v="on">On</button></div>
+  <div class="grp" data-k="theme"><span>Theme</span><button data-v="daylight">Daylight</button><button data-v="slate">Slate</button><button data-v="phosphor">Phosphor</button></div>
+  <div class="grp" data-k="frame"><span>Frame</span><button data-v="auto">Auto</button><button data-v="phone">Phone</button></div>
+</div>
+<div id="note"></div>
+<div id="stage"><div id="app"></div></div>
+
+<script>
+// lucide 1.32 icon nodes, inlined from node_modules/lucide-react/dist/esm/icons/*.mjs
+const ICON = {
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+  store: '<path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5"/><path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244"/><path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05"/>',
+  eyeOff: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
+  lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  moreV: '<circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/>',
+};
+const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
+
+// words: lib/shop/shop-copy.ts (rack.caption*), components/design/board-lock-copy.ts (padlock), the new hover notes
+const COPY = {
+  inShop: " · In the Shop", hidden: " · Hidden from the Shop", started: (n) => ` · Started from ${n}`,
+  padlock: "Locked",
+  publicNote: "In the Shop — anyone can see this board.",
+  hiddenNote: "Hidden from the Shop — only you see this.",
+  lastTouched: "Last touched Dec 12, 2026",  // the app's own formatRackDate (en-US), not 12 Dec 2026
+};
+
+// four boards; shop: public | hidden | private
+const BOARDS = [
+  { label: "Locked + public", name: "Uncle Bob's Overhead Point Break Rhino Chaser", dims: `8'0" × 20 1/4" × 3" · 52.1 L`, locked: true, shop: "public", started: null, L: 96, W: 20.25 },
+  { label: "Public, a copy", name: "Summer Groveler", dims: `5'10" × 21" × 2 1/2" · 33.8 L`, locked: false, shop: "public", started: "Fish", L: 70, W: 21 },
+  { label: "Hidden by the founder", name: "Step-Up Thruster", dims: `6'8" × 19 1/4" × 2 3/4" · 36.2 L`, locked: false, shop: "hidden", started: null, L: 80, W: 19.25 },
+  { label: "Private", name: "Shortboard", dims: `6'2" × 19 1/2" × 2 5/8" · 32.4 L`, locked: false, shop: "private", started: null, L: 74, W: 19.5 },
+];
+
+const VNOTE = {
+  A: "<b>A — Globe after the name.</b> lucide Globe, 16 dots, muted ink, after the padlock. Hidden = EyeOff. Private = nothing. Hover a mark for its note. Caption words Off drops ` · In the Shop` / ` · Hidden from the Shop`.",
+  B: "<b>B — Shop-front after the name.</b> As A with lucide Store for a public board (hidden stays EyeOff).",
+  C: "<b>C — The mark on the caption line.</b> Nothing by the name; the 12px line starts with a 13-dot globe or eye-off and keeps the words, the Shop state first so it is never what truncates.",
+  D: "<b>D — Today.</b> Words only, as shipped: ` · In the Shop` / ` · Hidden from the Shop` after Last touched — cut with an ellipsis on the computer's 272-dot caption.",
+};
+
+const q = new URLSearchParams(location.search);
+const S = { variant: q.get("variant") || "A", words: q.get("words") || "off", theme: q.get("theme") || "daylight", frame: q.get("frame") || "auto", tip: q.get("tip") };
+if (q.get("bare") === "1") document.body.classList.add("bare");
+
+function markHTML(kind, note, where) {
+  // a role="img" span with the note as its name and title, as the padlock is today; the visible .tip is the sketch's hover note
+  return `<span class="mark" data-mark="${kind}" role="img" tabindex="0" aria-label="${note}" title="${note}">${svg(kind)}<span class="tip" aria-hidden="true">${note}</span></span>`;
+}
+
+function captionHTML(b, shape) {
+  const v = S.variant;
+  const icons = v === "A" || v === "B";
+  const wordsKept = v === "C" || v === "D" || S.words === "on";
+  const pubIcon = v === "B" ? "store" : "globe";
+  let after = "";
+  if (b.locked) after += `<span class="mark" data-mark="lock" role="img" aria-label="${COPY.padlock}" title="${COPY.padlock}">${svg("lock")}</span>`;
+  if (icons && b.shop === "public") after += markHTML(pubIcon, COPY.publicNote);
+  if (icons && b.shop === "hidden") after += markHTML("eyeOff", COPY.hiddenNote);
+
+  let shopWords = "";
+  if (wordsKept && b.shop === "public") shopWords = COPY.inShop;
+  if (wordsKept && b.shop === "hidden") shopWords = COPY.hidden;
+  const started = b.started ? COPY.started(b.started) : "";
+  let line;
+  if (v === "C" && b.shop !== "private") {
+    const k = b.shop === "public" ? "globe" : "eyeOff";
+    const words = b.shop === "public" ? "In the Shop" : "Hidden from the Shop";
+    line = `${markHTML(k, b.shop === "public" ? COPY.publicNote : COPY.hiddenNote)}${words} · ${COPY.lastTouched}${started}`;
+  } else {
+    line = `${COPY.lastTouched}${shopWords}${started}`;
+  }
+  const lineTitle = line.replace(/<[^>]*>/g, "").replace(/(In the Shop|Hidden from the Shop) — [^.]*\./g, "");
+  return `<div class="cap ${shape}" role="group" aria-label="${b.name}">
+    <div class="row"><span class="name" title="${b.name}">${b.name}</span>${after}
+      <span class="menu" aria-label="Board actions for ${b.name}">${svg("moreV")}</span></div>
+    <span class="dims">${b.dims}</span>
+    <span class="line" data-line title="${lineTitle}">${line}</span>
+    <span class="open">Open This Board</span>
+  </div>`;
+}
+
+// a faint standing board (nose up), outline from a simple taper — a ghost, not the app's buildOutline
+function standingBoard(cx, floor, L, W, px) {
+  const h = L * px, hw = (W / 2) * px, n = 40; const pts = [];
+  for (let i = 0; i <= n; i++) { const t = i / n; const w = hw * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.85)), 0.62) * (t < 0.05 ? 0.75 + 5 * t : 1); pts.push([cx + Math.max(w, i === 0 ? hw * 0.32 : 0), floor - t * h]); }
+  const left = pts.map(([x, y]) => [2 * cx - x, y]).reverse();
+  return `<path class="board" d="M${[...pts, ...left].map((p) => p.map((v) => v.toFixed(1)).join(",")).join("L")}Z"/>`;
+}
+// a faint board on edge (side profile): a thin sliver with a little rocker
+function sideBoard(x, floor, L, px, t = 2.6) {
+  const h = L * px, th = t * px * 1.4, n = 24, a = [], b = [];
+  for (let i = 0; i <= n; i++) { const s = i / n; const rock = 6 * px * Math.pow(Math.max(0, s - 0.55) / 0.45, 2) + 1.5 * px * Math.pow(Math.max(0, 0.25 - s) / 0.25, 2);
+    const thick = th * Math.pow(Math.sin(Math.PI * Math.min(1, s * 0.94 + 0.03)), 0.55); a.push([x + rock, floor - s * h]); b.push([x + rock + thick, floor - s * h]); }
+  return `<path class="board" d="M${[...a, ...b.reverse()].map((p) => p.map((v) => v.toFixed(1)).join(",")).join("L")}Z"/>`;
+}
+
+function deskGhost(b) {
+  const w = 272, hgt = 230, floor = 220, px = 1.95;
+  let s = `<svg class="ghost" width="${w}" height="${hgt}" viewBox="0 0 ${w} ${hgt}" aria-hidden="true">`;
+  for (const ft of [4, 6, 8]) { const y = floor - ft * 12 * px * 0.9; if (y > 4) s += `<line class="foot" x1="0" x2="${w}" y1="${y}" y2="${y}"/>`; }
+  s += sideBoard(18, floor, 84, px * 0.9) + sideBoard(54, floor, 72, px * 0.9);
+  s += standingBoard(w / 2, floor, b.L, b.W, px * 0.9 * 1.0);
+  s += sideBoard(w - 66, floor, 76, px * 0.9) + sideBoard(w - 30, floor, 90, px * 0.9);
+  s += `<line class="floor" x1="0" x2="${w}" y1="${floor}" y2="${floor}"/></svg>`;
+  return s;
+}
+function phoneGhost(b) {
+  const w = 390, hgt = 64, floor = 60, px = 0.56;
+  let s = `<svg class="ghost" width="100%" height="${hgt}" viewBox="0 0 ${w} ${hgt}" preserveAspectRatio="xMidYMax meet" aria-hidden="true">`;
+  s += sideBoard(70, floor, 82, px) + sideBoard(118, floor, 74, px) + sideBoard(155, floor, 90, px);
+  s += standingBoard(w / 2, floor, b.L, b.W, px);
+  s += sideBoard(232, floor, 70, px) + sideBoard(272, floor, 86, px) + sideBoard(316, floor, 78, px);
+  s += `<line class="floor" x1="0" x2="${w}" y1="${floor}" y2="${floor}"/></svg>`;
+  return s;
+}
+
+function phoneLayout() {
+  return innerWidth < 820 || S.frame === "phone";
+}
+
+function render() {
+  document.documentElement.className = "theme-" + S.theme;
+  document.body.className = (q.get("bare") === "1" ? "bare " : "") + "theme-" + S.theme;
+  const stage = document.getElementById("stage");
+  const framed = S.frame === "phone" && innerWidth >= 820;
+  stage.classList.toggle("framed", framed);
+  const app = document.getElementById("app");
+  if (phoneLayout()) {
+    app.innerHTML = `<div class="phone"><div class="heading">Board Rack</div>${BOARDS.map((b) =>
+      `<div class="blk"><div class="sk-label">${b.label}</div>${phoneGhost(b)}${captionHTML(b, "swipe")}</div>`).join("")}</div>`;
+  } else {
+    app.innerHTML = `<div class="desk"><div class="heading">Board Rack</div><div class="cols">${BOARDS.map((b) =>
+      `<div class="col"><div class="sk-label">${b.label} — as it reads when turned</div>${deskGhost(b)}${captionHTML(b, "hover")}</div>`).join("")}</div></div>`;
+  }
+  if (S.tip) { const m = app.querySelector(`.mark[data-mark="${S.tip}"]`); if (m) m.classList.add("show-tip"); }
+  for (const g of document.querySelectorAll("#bar .grp")) {
+    const k = g.dataset.k;
+    for (const btn of g.querySelectorAll("button")) {
+      btn.classList.toggle("on", S[k] === btn.dataset.v);
+      if (k === "words") btn.disabled = !(S.variant === "A" || S.variant === "B");
+    }
+  }
+  document.getElementById("note").innerHTML = VNOTE[S.variant] + (S.variant === "A" || S.variant === "B" ? ` Caption words: <b>${S.words}</b>.` : "");
+}
+for (const g of document.querySelectorAll("#bar .grp")) g.addEventListener("click", (e) => {
+  const btn = e.target.closest("button"); if (!btn || btn.disabled) return;
+  S[g.dataset.k] = btn.dataset.v;
+  const u = new URLSearchParams(location.search); u.set(g.dataset.k, btn.dataset.v); history.replaceState(null, "", "?" + u);
+  render();
+});
+addEventListener("resize", render);
+render();
+</script>
+</body>
+</html>
