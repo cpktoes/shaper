@@ -622,8 +622,9 @@ interface DesignContextValue {
    * against). Sets `modelId`, `boardName`, `dirty: false` and `saveStatus: "saved"` in one
    * update, so the nav shows "Saved" immediately rather than passing back through the plain
    * "Save" button or an untouched "idle" status. Every later save goes through `requestSave` or
-   * the autosave effect instead, which manage `saveStatus` themselves. */
-  markSaved: (id: string, name: string) => void;
+   * the autosave effect instead, which manage `saveStatus` themselves. `shop` is where the new board stands with the
+   * Community Board Shop, as the server answered the first save (quick 261213-fah). */
+  markSaved: (id: string, name: string, shop: RackShopState) => void;
   /** The shaper's own first save of a never-saved board under `name` (quick 261008-raw): writes the
    * board to their account (`saveModel` with no id, the snapshot carrying `name` itself) and then
    * `markSaved`. The one first-save implementation shared by the top bar's Save and the tab band's
@@ -1290,8 +1291,10 @@ export function DesignProvider({ children }: { children: ReactNode }) {
 
   // Not a design-mutating action — pointing the store at a different (or no) saved row doesn't
   // change the board itself, so this deliberately does NOT set boardStarted, and does NOT
-  // noteEdit: it never changes historySnapshot's fields either.
-  const setModelId = (next: string | null) => setState((prev) => ({ ...prev, modelId: next }));
+  // noteEdit: it never changes historySnapshot's fields either. A board with no saved row has no Shop state either (quick
+  // 261213-fah): the rack deleting the open board takes its Shop's mark away with it.
+  const setModelId = (next: string | null) =>
+    setState((prev) => ({ ...prev, modelId: next, shop: next === null ? "private" : prev.shop }));
 
   // The open board's lock turned on or off (quick 261008-lsy). Bookkeeping like setModelId: no
   // noteEdit, no startedFrom, no dirty — locking a board is not a design change. The ref is set
@@ -1319,8 +1322,9 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   // (modelId, boardName, saveStatus), not a design change. A save does start the board, though
   // (D-19): an untouched board saved with the live tip defaults keeps those tips from here on —
   // `startedFrom` bakes exactly the tips the saved snapshot carried, so the undo snapshot's values
-  // do not change and no step is recorded.
-  const markSaved = (id: string, name: string) =>
+  // do not change and no step is recorded. `shop` is the server's own answer (quick 261213-fah): whether the new board
+  // joined the Community Board Shop, decided there from the session's premium mark (D-02, D-03, D-20) — never guessed here.
+  const markSaved = (id: string, name: string, shop: RackShopState) =>
     setState((prev) => ({
       ...startedFrom(prev, liveTipsRef.current),
       modelId: id,
@@ -1328,6 +1332,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
       boardStarted: true,
       dirty: false,
       saveStatus: "saved",
+      shop,
     }));
 
   // Wings (quick 261014-wii, P2): a wing locked to the front fin is placed where the store reads
@@ -2031,7 +2036,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
           startedFromAtPress,
         );
         if (!result.ok) throw new BlockedNameError();
-        markSaved(result.id, name);
+        markSaved(result.id, name, result.isPublic === true ? "public" : "private");
       } finally {
         firstSaveRef.current = null;
       }
@@ -2141,6 +2146,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
         dirty: copy.dirty,
         boardStarted: true,
         startedFromBoard: copy.startedFromBoard,
+        shop: copy.shop,
       }));
     });
   }, []);
@@ -2167,7 +2173,8 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     openBoardOwnerRef.current = next.ownerId;
     if (next.modelId !== null) return;
     lockedRef.current = false;
-    setState((prev) => ({ ...prev, modelId: null, locked: false }));
+    // The Shop state belongs to the dropped saved board too (quick 261213-fah): the board on screen is now unsaved.
+    setState((prev) => ({ ...prev, modelId: null, locked: false, shop: "private" }));
   }, [userId, state.modelId, state.locked]);
 
   // Keeps the copy in this browser current (quick 261019-ep5): a moment after the last change to
@@ -2183,12 +2190,13 @@ export function DesignProvider({ children }: { children: ReactNode }) {
       locked: state.locked,
       dirty: state.dirty,
       startedFromBoard: state.startedFromBoard,
+      shop: state.shop,
     });
     const timer = setTimeout(() => flushOpenBoardCopy(openBoardPendingRef), OPEN_BOARD_WRITE_DEBOUNCE_MS);
     return () => clearTimeout(timer);
     // `userId` is listed so that every commit in which the owner effect above may have changed the
     // owner also rewrites the copy with it (the owner lives in a ref, which no list can follow).
-  }, [state.boardStarted, designSnapshotFields, state.modelId, state.locked, state.dirty, state.startedFromBoard, userId]);
+  }, [state.boardStarted, designSnapshotFields, state.modelId, state.locked, state.dirty, state.startedFromBoard, state.shop, userId]);
 
   // A phone puts a tab in the background without warning, and a reload or a new address makes the
   // page go away: either way, the copy still waiting for its short wait is written at once, so the

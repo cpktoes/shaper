@@ -619,6 +619,47 @@ describe("design-store.tsx — the open board's Shop state, beside its lock (qui
   });
 });
 
+describe("design-store.tsx — the open board's Shop state is kept, dropped and answered (quick 261213-fah)", () => {
+  /** The whole `useEffect(…)` call that holds `token`. */
+  function effectHolding(token: string): string {
+    const at = SOURCE.indexOf(token);
+    expect(at, `${token} not found`).toBeGreaterThanOrEqual(0);
+    const start = SOURCE.lastIndexOf("useEffect(", at);
+    return balancedFrom(SOURCE, start);
+  }
+
+  it("the browser's copy carries the Shop state and is written again when it changes", () => {
+    const body = effectHolding("openBoardCopyJson(");
+    expect(body).toMatch(/shop:\s*state\.shop/);
+    expect(body.slice(body.lastIndexOf("["))).toContain("state.shop");
+  });
+
+  it("the read-back brings the Shop state back with the board", () => {
+    expect(effectHolding("readOpenBoardCopy(")).toMatch(/shop:\s*copy\.shop/);
+  });
+
+  it("the owner rule's drop makes the board private along with dropping its row and lock", () => {
+    expect(effectHolding("reconcileOpenBoardOwner(")).toMatch(/modelId:\s*null,\s*locked:\s*false,\s*shop:\s*"private"/);
+  });
+
+  it("a board whose saved row goes (setModelId(null)) has no Shop state", () => {
+    expect(handler("setModelId")).toMatch(/shop:\s*next === null \? "private" : prev\.shop/);
+  });
+
+  it("the first save takes the server's answer: saveForFirstTime hands result.isPublic to markSaved, which writes shop", () => {
+    expect(handler("saveForFirstTime")).toMatch(/markSaved\(result\.id,\s*name,\s*result\.isPublic === true \? "public" : "private"\)/);
+    expect(handler("markSaved")).toMatch(/const markSaved = \(id: string, name: string, shop: RackShopState\)/);
+    expect(handler("markSaved")).toMatch(/\n\s+shop,\s*\n/);
+  });
+
+  it("the server's first save answers whether the new board joined the Shop, and only its insert does", () => {
+    const actions = stripComments(readFileSync(new URL("../../app/design/actions.ts", import.meta.url), "utf8"));
+    expect(actions).toMatch(/\|\s*\{\s*ok:\s*true;\s*id:\s*string;\s*locked\?:\s*true;\s*isPublic\?:\s*boolean\s*\}/);
+    expect(actions).toContain("return { ok: true, id: row.id, isPublic };");
+    expect(actions.split("isPublic };").length - 1).toBe(1);
+  });
+});
+
 describe("design-store.tsx — the open board is kept in the browser (quick 261019-ep5)", () => {
   /** The whole `useEffect(…)` call that holds `token`. */
   function effectHolding(token: string): string {

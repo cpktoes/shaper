@@ -111,8 +111,16 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
   // Read for delete (see handleDeleteConfirm below) and for rename (see handleRenameConfirm) —
   // renaming the board currently open in the editor changes the store's label too, or the next
   // autosave would silently write the old name back over the rename.
-  const { modelId, setModelId, setBoardName, setOpenBoardLocked, noteRenamed, flushAutosave, locked: openBoardLocked } =
-    useDesign();
+  const {
+    modelId,
+    setModelId,
+    setBoardName,
+    setOpenBoardLocked,
+    setOpenBoardShop,
+    noteRenamed,
+    flushAutosave,
+    locked: openBoardLocked,
+  } = useDesign();
   const [renamingModel, setRenamingModel] = useState<RackModel | null>(null);
   /** The line Rename opens with: set when Make public was refused for the board's name (Phase 21, D-17). */
   const [renameError, setRenameError] = useState<string | null>(null);
@@ -398,7 +406,8 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
    * A premium shaper's Make public tick (Phase 21, D-03; UI E12): public if private, private again if public. The tick
    * moves at once and the caption follows; any order save still on its way lands first, like Lock. A refusal for the
    * board's name opens Rename with the refusal line; any other failure puts the row back as it was and says so in the
-   * rack's status pill.
+   * rack's status pill. Once the server says yes, the board open in the editor, if it is this one, takes the new state
+   * too, so its Shop's mark on the design pages follows (quick 261213-fah).
    */
   const handleTogglePublic = async (model: RackModel) => {
     const next = shopOf(model) !== "public";
@@ -406,7 +415,10 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
     await flushAndSettle();
     try {
       const result = await setModelPublic(model.id, next);
-      if (result.ok) return;
+      if (result.ok) {
+        if (model.id === openId.current) setOpenBoardShop(next ? "public" : "private");
+        return;
+      }
       chooseShop(model, null);
       if (result.reason === "blocked-name") renameAfterRefusal(model);
       else announce(SHOP_COPY.rack.toggleFailed);
@@ -420,14 +432,18 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
    * The founder's Unhide (quick 261213-363, the founder's ruling of 2026-12-13): the caption reads In the Shop at once and
    * the Make public row comes back; any order save still on its way lands first, like Lock. On success nothing more — the
    * action's answer draws the page again with the real row. Any failure puts the caption back to Hidden from the Shop and
-   * says so in the rack's status pill.
+   * says so in the rack's status pill. On success the board open in the editor, if it is this one, shows the globe in
+   * place of the crossed eye on the design pages (quick 261213-fah).
    */
   const handleUnhide = async (model: RackModel) => {
     chooseShop(model, "public");
     await flushAndSettle();
     try {
       const result = await unhideModel(model.id);
-      if (result.ok) return;
+      if (result.ok) {
+        if (model.id === openId.current) setOpenBoardShop("public");
+        return;
+      }
     } catch {
       // Put back below, like a refusal.
     }
@@ -441,8 +457,9 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
     setMakingPublic(model);
   };
 
-  /** The confirm's Make Public: closes on success (the caption gains In the Shop and the row goes), sends a name the
-   * Shop can't show to Rename, and otherwise keeps the confirm open with its failure line. */
+  /** The confirm's Make Public: closes on success (the caption gains the globe and the row goes), sends a name the
+   * Shop can't show to Rename, and otherwise keeps the confirm open with its failure line. On success the board open in
+   * the editor, if it is this one, shows the globe on the design pages too (quick 261213-fah). */
   const handleMakePublicConfirm = async () => {
     const model = makingPublic;
     if (!model) return;
@@ -452,6 +469,7 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
       const result = await setModelPublic(model.id, true);
       if (result.ok) {
         chooseShop(model, "public");
+        if (model.id === openId.current) setOpenBoardShop("public");
         setMakingPublic(null);
         return;
       }

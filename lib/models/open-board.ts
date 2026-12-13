@@ -9,9 +9,11 @@
  * copy of the open board in the browser's own storage so the next load brings the same board back.
  *
  * What is kept: exactly what a save stores (`buildSnapshot` from `design-snapshot.ts` — nothing is
- * written out by hand), plus four things a save does not hold: which saved board in the rack this
- * is (`modelId`), whose account that saved board belongs to (`ownerId`), whether it is locked, and
- * whether it has changes the account has not received yet (`dirty`). What is NOT kept: the undo
+ * written out by hand), plus the things a save does not hold: which saved board in the rack this
+ * is (`modelId`), whose account that saved board belongs to (`ownerId`), whether it is locked,
+ * whether it has changes the account has not received yet (`dirty`), the Shop board it was copied
+ * from (`startedFromBoard`, Phase 21) and where it stands with the Community Board Shop (`shop`,
+ * quick 261213-fah — it draws the Shop's mark on the design pages). What is NOT kept: the undo
  * history (it belongs to one visit, by design) and the Save button's Saving/Saved/Not saved status.
  *
  * Only a board somebody has started is ever written: an untouched board's foil tips follow the gear
@@ -38,6 +40,7 @@
  */
 
 import { z } from "zod";
+import type { RackShopState } from "./rack-models";
 import { buildSnapshot, parseSnapshot, type DesignSnapshotFields, type ParseSnapshotOptions } from "./design-snapshot";
 
 /** The one browser storage key the open board is kept under. */
@@ -55,7 +58,7 @@ export const OPEN_BOARD_WRITE_DEBOUNCE_MS = 250;
 /** The longest saved-board id or account id the reader accepts (anything longer is not ours). */
 const MAX_ID_LENGTH = 200;
 
-/** The four things kept beside the board that a save itself does not hold. */
+/** The things kept beside the board that a save itself does not hold. */
 export interface OpenBoardBookkeeping {
   /** The saved board in the rack this is, or null for a board never saved. */
   modelId: string | null;
@@ -70,12 +73,19 @@ export interface OpenBoardBookkeeping {
    * Optional, so a copy written before the Shop still reads (as null).
    */
   startedFromBoard?: { id: string; name: string } | null;
+  /**
+   * Where that saved board stands with the Community Board Shop (quick 261213-fah): `public`, `hidden` or `private`. It
+   * belongs to the saved board, like the lock, so no row, no Shop state. Optional, so a copy written before this change
+   * still reads (as private, and the board shows no mark until it is opened again from the rack).
+   */
+  shop?: RackShopState;
 }
 
 /** A copy read back: the board itself, and its bookkeeping. */
 export interface OpenBoardCopy extends OpenBoardBookkeeping {
   snapshot: DesignSnapshotFields;
   startedFromBoard: { id: string; name: string } | null;
+  shop: RackShopState;
 }
 
 /** The saved-board link the owner rule looks at: which saved board, whose, and its lock. */
@@ -100,6 +110,9 @@ const envelopeSchema = z.object({
     .object({ id: z.string().min(1).max(MAX_ID_LENGTH), name: z.string().max(60) })
     .nullable()
     .optional(),
+  // Quick 261213-fah: optional, so an older copy still reads; a value this reader does not recognise reads as absent
+  // (private) rather than costing the shaper their board.
+  shop: z.enum(["private", "public", "hidden"]).optional().catch(undefined),
 });
 
 /** The copy as text, ready to store: a save's own snapshot plus the bookkeeping. */
@@ -112,6 +125,7 @@ export function openBoardCopyJson(fields: DesignSnapshotFields, bookkeeping: Ope
     locked: bookkeeping.locked,
     dirty: bookkeeping.dirty,
     startedFromBoard: bookkeeping.startedFromBoard ?? null,
+    shop: bookkeeping.shop ?? "private",
   });
 }
 
@@ -120,7 +134,8 @@ export function openBoardCopyJson(fields: DesignSnapshotFields, bookkeeping: Ope
  * read through `parseSnapshot`, the same reader a saved board takes when it is reopened, so an older
  * saved-board version comes back by that reader's own rules and an out-of-range board is refused.
  * A saved board is kept only with its account; without one the board comes back unsaved (and
- * unlocked, since the lock belongs to the saved board), its unsaved changes still marked.
+ * unlocked and private, since the lock and the Shop state belong to the saved board), its unsaved
+ * changes still marked.
  */
 export function parseOpenBoardCopy(raw: string | null, options?: ParseSnapshotOptions): OpenBoardCopy | null {
   if (raw === null) return null;
@@ -140,10 +155,11 @@ export function parseOpenBoardCopy(raw: string | null, options?: ParseSnapshotOp
   }
   const { modelId, ownerId, locked, dirty } = envelope.data;
   const startedFromBoard = envelope.data.startedFromBoard ?? null;
+  const shop = envelope.data.shop ?? "private";
   const trusted = typeof modelId === "string" && modelId !== "" && typeof ownerId === "string" && ownerId !== "";
   return trusted
-    ? { snapshot, modelId, ownerId, locked, dirty, startedFromBoard }
-    : { snapshot, modelId: null, ownerId: null, locked: false, dirty, startedFromBoard };
+    ? { snapshot, modelId, ownerId, locked, dirty, startedFromBoard, shop }
+    : { snapshot, modelId: null, ownerId: null, locked: false, dirty, startedFromBoard, shop: "private" };
 }
 
 /** Where the copy lives for the rest of this page's life when the browser refuses storage. */

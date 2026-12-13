@@ -87,9 +87,13 @@ async function storeRackOrder(clerkId: string, ids: readonly string[]): Promise<
  * from another device while this one still had it open; the editor then locks itself too, and the
  * unsaved edit stays on screen. `ok: false` is a first save refused before anything was written,
  * because the board would be public and its name can't be shown in the Shop (Phase 21, D-17).
+ *
+ * `isPublic` is present on a first save only (quick 261213-fah): whether the new board joined the Community Board Shop,
+ * decided here from the session's premium mark (D-02, D-03, D-20) and reported so the editor can show the Shop's mark
+ * beside Save. The browser never sends it; it only reads the answer.
  */
 export type SaveModelResult =
-  | { ok: true; id: string; locked?: true }
+  | { ok: true; id: string; locked?: true; isPublic?: boolean }
   | { ok: false; reason: "blocked-name" };
 
 /** The Shop board a copy was opened from (21-01's `startedFromBoard`), read with suspicion: an id the
@@ -195,7 +199,7 @@ export async function saveModel(
 
     revalidatePath("/");
     if (isPublic) revalidatePath("/shop");
-    return { ok: true, id: row.id };
+    return { ok: true, id: row.id, isPublic };
   }
 
   // Phase 21 (D-17, review WR-01): a public board's name is shown in the Shop, and `renameModel` refuses a name the

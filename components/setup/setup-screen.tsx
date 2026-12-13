@@ -53,7 +53,7 @@ type PendingReplacement =
  * progress, and otherwise waits behind the same confirm, in its own words ("Open this board file?").
  */
 export function SetupScreen({ models, rackOrder = null, shop = null, canUnhide = false }: SetupScreenProps) {
-  const { applyPreset, applyModel, applyBoardFile, hasBoardInProgress, modelId } = useDesign();
+  const { applyPreset, applyModel, applyBoardFile, hasBoardInProgress, modelId, setOpenBoardShop } = useDesign();
   const router = useRouter();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pending, setPending] = useState<PendingReplacement | null>(null);
@@ -92,6 +92,10 @@ export function SetupScreen({ models, rackOrder = null, shop = null, canUnhide =
     // any edit newer than the last autosave flush — and confirming "replace your in-progress
     // board?" against itself is a nonsense question.
     if (model.id === modelId) {
+      // The rack's row is the server's latest word on where the board stands with the Shop, so a mark gone stale
+      // elsewhere (another tab, another device, the founder's Hide on /shop) is put right here (quick 261213-fah). The
+      // lock is left as it is.
+      setOpenBoardShop(model.shop);
       goToEditor();
       return;
     }

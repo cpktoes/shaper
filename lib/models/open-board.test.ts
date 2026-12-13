@@ -116,6 +116,46 @@ describe("the open board's copy — what is written", () => {
     expect(parseOpenBoardCopy(JSON.stringify({ ...written, startedFromBoard: { id: "a", name: "x".repeat(61) } }))).toBeNull();
   });
 
+  it("the saved board's Shop state comes back with it, public or hidden (quick 261213-fah)", () => {
+    for (const shop of ["public", "hidden", "private"] as const) {
+      const json = openBoardCopyJson(FIXTURE, { ...SAVED_ROW, shop });
+      expect(JSON.parse(json).shop, shop).toBe(shop);
+      const copy = parseOpenBoardCopy(json);
+      expect(copy, shop).not.toBeNull();
+      expect(copy!.shop, shop).toBe(shop);
+      expect(copy!.modelId, shop).toBe("m-1");
+    }
+    // Bookkeeping handed over with no Shop state is written as private.
+    expect(JSON.parse(openBoardCopyJson(FIXTURE, SAVED_ROW)).shop).toBe("private");
+  });
+
+  it("a copy written before the Shop's mark, with no shop, reads private and still brings the board back", () => {
+    const written = JSON.parse(openBoardCopyJson(FIXTURE, { ...SAVED_ROW, shop: "public" }));
+    delete written.shop;
+    const copy = parseOpenBoardCopy(JSON.stringify(written));
+    expect(copy).not.toBeNull();
+    expect(copy!.shop).toBe("private");
+    expect(copy!.modelId).toBe("m-1");
+    expect(copy!.snapshot.boardName).toBe("Reload test");
+  });
+
+  it("a shop this reader does not recognise reads private and still brings the board back — never no copy", () => {
+    const written = JSON.parse(openBoardCopyJson(FIXTURE, { ...SAVED_ROW, shop: "public" }));
+    for (const shop of ["famous", 3, null, { state: "public" }]) {
+      const copy = parseOpenBoardCopy(JSON.stringify({ ...written, shop }));
+      expect(copy, JSON.stringify(shop)).not.toBeNull();
+      expect(copy!.shop, JSON.stringify(shop)).toBe("private");
+      expect(copy!.modelId, JSON.stringify(shop)).toBe("m-1");
+    }
+  });
+
+  it("a copy whose saved-board link is not trusted (no owner) reads private: the Shop state belongs to the saved board", () => {
+    const copy = parseOpenBoardCopy(JSON.stringify({ ...envelope({ ...SAVED_ROW, shop: "public" }), ownerId: null }));
+    expect(copy).not.toBeNull();
+    expect(copy!.modelId).toBeNull();
+    expect(copy!.shop).toBe("private");
+  });
+
   it("the key is app-named and never mentions zoom (viewer-zoom.spec.ts checks storage for it)", () => {
     expect(OPEN_BOARD_STORAGE_KEY.startsWith("shaper-")).toBe(true);
     expect(OPEN_BOARD_STORAGE_KEY).not.toMatch(/zoom/i);
