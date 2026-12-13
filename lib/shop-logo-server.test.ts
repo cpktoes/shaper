@@ -125,6 +125,18 @@ describe("readShopLogo — the owner's logo for one public board's preview", () 
   });
 });
 
+describe("the stand-in's logo follows the real read for a hidden board (quick 261213-363)", () => {
+  const FISH = "stand-in-shop-02";
+  const state = (hidden: string[]) => ({ ratings: new Map(), hidden: new Set(hidden), blanked: new Set(hidden) });
+
+  it("a board in the Shop shows its owner's logo; the same board hidden in the session shows none", async () => {
+    standIn.shopStandInForRequest.mockResolvedValue({ choice: "founder", state: state([]), session: "s" });
+    await expect(readShopLogo(FISH)).resolves.not.toBeNull();
+    standIn.shopStandInForRequest.mockResolvedValue({ choice: "founder", state: state([FISH]), session: "s" });
+    await expect(readShopLogo(FISH)).resolves.toBeNull();
+  });
+});
+
 describe("who may read the owner's logo (T-21-27)", () => {
   const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 

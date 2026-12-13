@@ -54,10 +54,11 @@ async function standInViewerPaperLogo(): Promise<BrandFixtureLogoKey | null> {
 /**
  * The stand-in's answer for one board: the viewer's own board follows the viewer (premium from the Shop cookie, the logo
  * from the brand stand-in, the switch from the community stand-in's store); a board in the case table answers its
- * owner's case; any other board is a free shaper's, with no logo.
+ * owner's case; any other board is a free shaper's, with no logo. A board hidden in this session shows none, as the real
+ * read's public-only predicate gives none (quick 261213-363: the founder's preview of a hidden board).
  */
 async function standInShopLogo(id: string, choice: ShopStandInChoice | null, state: ShopStandInState): Promise<BrandLogo | null> {
-  if (choice === "error") return null;
+  if (choice === "error" || state.hidden.has(id)) return null;
   const own = standInRowsFor(choice, state).find((row) => row.id === id)?.own === true;
   let owner: { premium: boolean; logo: BrandFixtureLogoKey | null; brandInShop: boolean } | undefined;
   if (own) {
