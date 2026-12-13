@@ -9,7 +9,7 @@ files:
   - components/settings-menu.tsx
   - app/manifest.ts
 source: the founder, 2026-12-12, during Phase 21's Wave 2 checkpoints — "This can wait but… At first open, and in settings, provide instructions on encouraging user to and how to install app as a progressive web app on the users detected platform (iPhone, Mac, windows etc). Also make a note that the extra real estate on a larger screen is encouraged and helpful for a graphic program like this."
-resolves_phase:
+resolves_phase: quick-261212-w3q
 ---
 
 Two things, both words on the screen rather than new machinery:
