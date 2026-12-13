@@ -96,8 +96,6 @@ export const SHOP_COPY = {
     confirmAction: "Make Public",
     publicFailed: "Couldn't make this board public — try again.",
     toggleFailed: "Couldn't save — try again.",
-    captionInShop: " · In the Shop",
-    captionHidden: " · Hidden from the Shop",
     captionStartedFrom: (name: string) => ` · Started from ${name}`,
   },
   /**

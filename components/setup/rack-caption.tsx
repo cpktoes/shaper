@@ -18,30 +18,33 @@
  * Two shapes: `hover` (a computer, 272 wide under the turned board) and `swipe` (a phone, the full
  * width under the floor, used from 15-07).
  *
- * Phase 21 (the Community Board Shop, D-24; UI E16): the Last touched line also says where the board
- * stands with the Shop — ` · In the Shop` for a public board, ` · Hidden from the Shop` for one the
- * founder hid, then ` · Started from {name}` for a copy opened from the Shop — all on that one line,
- * cut with an ellipsis when it must be (the whole line is its tooltip), so the caption never grows a
- * line and the phone's pinned rack heights never move. A private board's line is unchanged.
+ * Phase 21 (the Community Board Shop, D-24; UI E16), as the founder chose in sketch 025 on 2026-12-13: where the board
+ * stands with the Shop is the Shop's mark right after the name — after the padlock when the board is locked too — a
+ * small muted globe for a board in the Shop and a crossed-out eye for one the founder hid, with its note on hover and
+ * for a screen reader (`rackShopMark`). A private board shows none. The padlock keeps the place a shaper already finds
+ * it; the Shop's mark sits next to the ⋯ menu where it is switched on and off, and it is the menu's own In the Shop
+ * globe. The Last touched line keeps Last touched and ` · Started from {name}` for a copy opened from the Shop, on one
+ * line cut with an ellipsis when it must be (the whole line is its tooltip), so the caption never grows a line and the
+ * phone's pinned rack heights never move.
  */
 
 import { LockIcon } from "lucide-react";
 import { BOARD_LOCK_COPY } from "@/components/design/board-lock-copy";
 import { CardMetadataLine } from "@/components/setup/card-metadata-line";
 import { RackCardMenu, type RackCardMoves } from "@/components/setup/rack-card-menu";
+import { ShopMark } from "@/components/shop/shop-mark";
 import { RACK_COPY, movesOffered } from "@/components/setup/rack-config";
 import type { RackBoard } from "@/components/setup/use-rack-boards";
 import type { RackShopState } from "@/lib/models/rack-models";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
+import { rackShopMark } from "@/lib/shop/shop-mark";
 import { cn } from "@/lib/utils";
 
-/** The Last touched line with the board's Shop marks after it (D-24): one line, whatever the board's state. */
-function captionLine(updatedAt: Date, shop: RackShopState, startedFromName: string | null): string {
-  let mark = "";
-  if (shop === "public") mark = SHOP_COPY.rack.captionInShop;
-  else if (shop === "hidden") mark = SHOP_COPY.rack.captionHidden;
+/** The Last touched line, with ` · Started from {name}` after it for a copy opened from the Shop (D-24): one line. The
+ * board's Shop state is the mark after its name, never words here (sketch 025). */
+function captionLine(updatedAt: Date, startedFromName: string | null): string {
   const started = startedFromName ? SHOP_COPY.rack.captionStartedFrom(startedFromName) : "";
-  return `${RACK_COPY.lastTouched(updatedAt)}${mark}${started}`;
+  return `${RACK_COPY.lastTouched(updatedAt)}${started}`;
 }
 
 interface RackCaptionProps {
@@ -144,6 +147,9 @@ export function RackCaption({
             <LockIcon aria-hidden className="size-4" />
           </span>
         )}
+        {/* The Shop's mark (sketch 025): after the padlock, a globe for a board in the Shop, a crossed eye for one the
+            founder hid, nothing for a private board — muted ink, like the padlock. */}
+        {saved && <ShopMark face={rackShopMark(shop)} iconClassName="size-4" />}
         {saved && (
           <RackCardMenu
             className="ml-auto"
@@ -171,10 +177,10 @@ export function RackCaption({
       {saved && board.model && (
         <span
           data-rack-caption-line
-          title={captionLine(board.model.updatedAt, shop, board.model.startedFromName)}
+          title={captionLine(board.model.updatedAt, board.model.startedFromName)}
           className="mt-1 block truncate text-xs leading-[1.4] text-surf-ink-muted"
         >
-          {captionLine(board.model.updatedAt, shop, board.model.startedFromName)}
+          {captionLine(board.model.updatedAt, board.model.startedFromName)}
         </span>
       )}
       <button

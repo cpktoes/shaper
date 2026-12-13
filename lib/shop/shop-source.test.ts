@@ -376,8 +376,9 @@ describe("the Shop's source contract (Phase 21, 21-08)", () => {
     );
     expect(SHOP_COPY.rack.keepPrivate).toBe("Keep Private");
     expect(SHOP_COPY.rack.confirmAction).toBe("Make Public");
-    expect(SHOP_COPY.rack.captionInShop).toBe(" · In the Shop");
-    expect(SHOP_COPY.rack.captionHidden).toBe(" · Hidden from the Shop");
+    // The rack card's Shop words left its Last touched line for the Shop's mark (quick 261213-fah, sketch 025).
+    expect(Object.keys(SHOP_COPY.rack)).not.toContain("captionInShop");
+    expect(Object.keys(SHOP_COPY.rack)).not.toContain("captionHidden");
     expect(SHOP_COPY.rack.captionStartedFrom("Fish")).toBe(" · Started from Fish");
     // The Shop's mark on the rack card and the design pages (quick 261213-fah, sketch 025, the founder's choice of 2026-12-13).
     expect(SHOP_COPY.mark.public).toBe("In the Shop — anyone can see this board.");

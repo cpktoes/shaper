@@ -28,6 +28,14 @@
  *   (TEMPLATE and VOLUME: the menu button sits right above and the drawing's own buttons right below).
  * - P-8 `data-lock-exempt`: renaming never changes the design, so the board lock's browser sweeps
  *   treat this as view-side.
+ *
+ * A board in the Community Board Shop shows the Shop's small muted globe after its name and padlock (a crossed-out eye
+ * for a board the founder hid; quick 261213-fah, sketch 025's P3, "the lock is at both also"), 12 dots like the
+ * padlock, with the page's note on hover. It gives way before the name does: it draws only when the strip's slot has 66
+ * dots of room (the name's 50 and the mark's 16), so where the slot fits the name alone the name keeps its whole box and
+ * the top bar's mark beside Save carries the reminder — a question about the room left on this one strip, never the
+ * window's width, the pointer or the height. The button's own screen-reader name is unchanged: the top bar's mark,
+ * there on every design screen at every width, carries the words for a screen reader.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -40,6 +48,7 @@ import { bandBoardName, boardNameButtonLabel } from "@/components/design/board-n
 import { useDesign } from "@/components/design/design-store";
 import { BoardNamePrompt } from "@/components/setup/board-name-prompt";
 import { RenameDialog } from "@/components/setup/rename-dialog";
+import { ShopMark, usePageShopMark } from "@/components/shop/shop-mark";
 import { BlockedNameError } from "@/lib/shop/shop-refusal";
 import { cn } from "@/lib/utils";
 
@@ -53,6 +62,7 @@ const SHORT_TOUCH_BOX =
 
 export function BoardNameTab({ touchClearance }: { touchClearance: boolean }) {
   const { boardName, modelId, locked, noteRenamed, setBoardName, saveForFirstTime } = useDesign();
+  const shopMark = usePageShopMark();
   const { isSignedIn } = useUser();
   const [renameOpen, setRenameOpen] = useState(false);
   const [signInOpen, setSignInOpen] = useState(false);
@@ -127,6 +137,8 @@ export function BoardNameTab({ touchClearance }: { touchClearance: boolean }) {
             <LockIcon aria-hidden className="size-3" />
           </span>
         )}
+        {/* The Shop's mark (quick 261213-fah): 12 dots like the padlock, hidden where the strip's slot has under 66 dots. */}
+        <ShopMark face={shopMark} iconClassName="size-3" className="@max-[66px]:hidden" />
       </button>
       <RenameDialog open={renameOpen} onOpenChange={setRenameOpen} currentName={boardName} onRename={handleRename} />
       {!saved && (

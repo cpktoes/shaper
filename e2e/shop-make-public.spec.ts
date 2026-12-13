@@ -18,8 +18,9 @@ import { freshPracticeRack } from "./helpers/practice-rack";
  *
  * A shaper without the premium mark (the suite's signed-out visitor) gets `Make public…` on a private board and the
  * one-way confirm; a premium shaper (the brand stand-in) gets a tick that goes both ways; a name the Shop can't show is
- * sent to Rename with the refusal line; each card's Last touched line says In the Shop, Hidden from the Shop or Started
- * from, on one line that never grows the caption. The save box's own line has no browser proof here — saving needs an
+ * sent to Rename with the refusal line; a public board's caption shows the Shop's globe after its name and a hidden
+ * board's the crossed-out eye (quick 261213-fah, sketch 025), while the Last touched line keeps Last touched and a copy's
+ * Started from, on one line that never grows the caption. The save box's own line has no browser proof here — saving needs an
  * account and the suite has none; `components/setup/board-name-prompt.test.ts` holds it on the source.
  */
 
@@ -53,6 +54,28 @@ async function openRack(page: Page) {
 const captionFor = (page: Page, name: string) => page.getByRole("group", { name: RACK_COPY.captionGroup(name) });
 const captionLine = (page: Page, name: string) => captionFor(page, name).locator("[data-rack-caption-line]");
 const lastTouched = (row: { updatedAt: Date }) => RACK_COPY.lastTouched(row.updatedAt);
+/** The Shop's mark after a caption's name (quick 261213-fah, sketch 025): the globe or the crossed eye, found by its words. */
+const captionMark = (page: Page, name: string, words: string) => captionFor(page, name).getByRole("img", { name: words });
+
+/** A caption holds the Shop's mark named `words`, with that note on hover, and its Last touched line reads Last touched
+ * alone — the Shop's words left that line for the mark (sketch 025). */
+async function expectCaptionShop(
+  page: Page,
+  name: string,
+  row: { updatedAt: Date },
+  words: string,
+  options?: { timeout: number },
+) {
+  const mark = captionMark(page, name, words);
+  await expect(mark).toBeVisible(options);
+  await expect(mark).toHaveAttribute("title", words);
+  await expect(captionLine(page, name)).toHaveText(lastTouched(row));
+}
+
+/** A private board's caption: no Shop mark after its name. */
+async function expectCaptionPrivate(page: Page, name: string, options?: { timeout: number }) {
+  await expect(captionFor(page, name).locator("[data-shop-mark]")).toHaveCount(0, options);
+}
 
 /** Turns a board so its caption shows: a finger's rack brings a focused board to the middle; a mouse rests on it. */
 async function turnBoard(page: Page, projectName: string, key: string) {
@@ -90,6 +113,7 @@ test.describe("Make public without the premium mark (UI E11)", () => {
   }) => {
     await openRack(page);
     await expect(captionLine(page, FIRST.name)).toHaveText(lastTouched(FIRST));
+    await expectCaptionPrivate(page, FIRST.name);
 
     let menu = await openMenu(page, FIRST.name);
     // Rename, Duplicate, Save board as file…, Make public…, then Delete — whatever Move rows stand above them.
@@ -111,12 +135,13 @@ test.describe("Make public without the premium mark (UI E11)", () => {
     await confirm.getByRole("button", { name: SHOP_COPY.rack.keepPrivate }).click();
     await expect(confirm).toHaveCount(0);
     await expect(captionLine(page, FIRST.name)).toHaveText(lastTouched(FIRST));
+    await expectCaptionPrivate(page, FIRST.name);
 
     menu = await openMenu(page, FIRST.name);
     await menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePublicDots }).click();
     await page.locator("[data-make-public-dialog]").getByRole("button", { name: SHOP_COPY.rack.confirmAction }).click();
     await expect(page.locator("[data-make-public-dialog]")).toHaveCount(0, SERVER);
-    await expect(captionLine(page, FIRST.name)).toHaveText(`${lastTouched(FIRST)}${SHOP_COPY.rack.captionInShop}`, SERVER);
+    await expectCaptionShop(page, FIRST.name, FIRST, SHOP_COPY.mark.public, SERVER);
 
     // One-way: the row is gone, and nothing offers to make the board private again.
     menu = await openMenu(page, FIRST.name);
@@ -164,7 +189,7 @@ test.describe("Make public without the premium mark (UI E11)", () => {
     await menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePublicDots }).click();
     await page.locator("[data-make-public-dialog]").getByRole("button", { name: SHOP_COPY.rack.confirmAction }).click();
     await expect(page.locator("[data-make-public-dialog]")).toHaveCount(0, SERVER);
-    await expect(captionLine(page, "Shortboard Two")).toHaveText(`${lastTouched(FIRST)}${SHOP_COPY.rack.captionInShop}`, SERVER);
+    await expectCaptionShop(page, "Shortboard Two", FIRST, SHOP_COPY.mark.public, SERVER);
   });
 });
 
@@ -185,7 +210,7 @@ test.describe("Make public with the premium mark (UI E12)", () => {
     await expect(menu.getByRole("menuitemcheckbox")).toHaveText([SHOP_COPY.rack.makePublic, "Lock board"]);
     await row.click();
     await expect(page.getByRole("menu")).toHaveCount(0);
-    await expect(captionLine(page, FIRST.name)).toHaveText(`${lastTouched(FIRST)}${SHOP_COPY.rack.captionInShop}`, SERVER);
+    await expectCaptionShop(page, FIRST.name, FIRST, SHOP_COPY.mark.public, SERVER);
 
     menu = await openMenu(page, FIRST.name);
     const ticked = menu.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.inShop });
@@ -193,6 +218,7 @@ test.describe("Make public with the premium mark (UI E12)", () => {
     await expect(ticked.locator("svg")).toHaveCount(1);
     await ticked.click();
     await expect(page.getByRole("menu")).toHaveCount(0);
+    await expectCaptionPrivate(page, FIRST.name, SERVER);
     await expect(captionLine(page, FIRST.name)).toHaveText(lastTouched(FIRST), SERVER);
 
     menu = await openMenu(page, FIRST.name);
@@ -208,7 +234,7 @@ test.describe("Make public with the premium mark (UI E12)", () => {
   }, testInfo) => {
     await openRack(page);
     await turnBoard(page, testInfo.project.name, HIDDEN.id);
-    await expect(captionLine(page, HIDDEN.name)).toHaveText(`${lastTouched(HIDDEN)}${SHOP_COPY.rack.captionHidden}`);
+    await expectCaptionShop(page, HIDDEN.name, HIDDEN, SHOP_COPY.mark.hidden);
     const menu = await openMenu(page, HIDDEN.name);
     await expect(menu.locator("[data-rack-make-public]")).toHaveCount(0);
     await closeMenu(page);
@@ -220,10 +246,10 @@ test.describe("the caption marks (UI E16, D-24)", () => {
     await quietRack(page);
   });
 
-  test("mp5. without the premium mark a hidden board shows Hidden from the Shop and no row", async ({ page }, testInfo) => {
+  test("mp5. without the premium mark a hidden board shows the crossed eye and no row", async ({ page }, testInfo) => {
     await openRack(page);
     await turnBoard(page, testInfo.project.name, HIDDEN.id);
-    await expect(captionLine(page, HIDDEN.name)).toHaveText(`${lastTouched(HIDDEN)}${SHOP_COPY.rack.captionHidden}`);
+    await expectCaptionShop(page, HIDDEN.name, HIDDEN, SHOP_COPY.mark.hidden);
     const menu = await openMenu(page, HIDDEN.name);
     await expect(menu.locator("[data-rack-make-public]")).toHaveCount(0);
     await closeMenu(page);

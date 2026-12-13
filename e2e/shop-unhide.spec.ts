@@ -65,6 +65,23 @@ async function openRack(page: Page) {
 const captionFor = (page: Page, name: string) => page.getByRole("group", { name: RACK_COPY.captionGroup(name) });
 const captionLine = (page: Page, name: string) => captionFor(page, name).locator("[data-rack-caption-line]");
 const lastTouched = (row: { updatedAt: Date }) => RACK_COPY.lastTouched(row.updatedAt);
+/** The Shop's mark after a caption's name (quick 261213-fah, sketch 025): the globe or the crossed eye, found by its words. */
+const captionMark = (page: Page, name: string, words: string) => captionFor(page, name).getByRole("img", { name: words });
+
+/** A caption holds the Shop's mark named `words`, with that note on hover, and its Last touched line reads Last touched
+ * alone — the Shop's words left that line for the mark (sketch 025). */
+async function expectCaptionShop(
+  page: Page,
+  name: string,
+  row: { updatedAt: Date },
+  words: string,
+  options?: { timeout: number },
+) {
+  const mark = captionMark(page, name, words);
+  await expect(mark).toBeVisible(options);
+  await expect(mark).toHaveAttribute("title", words);
+  await expect(captionLine(page, name)).toHaveText(lastTouched(row));
+}
 
 /** Turns a board so its caption shows: a finger's rack brings a focused board to the middle; a mouse rests on it. */
 async function turnBoard(page: Page, projectName: string, key: string) {
@@ -106,7 +123,7 @@ test.describe("the founder's own hidden board, from its ⋯ menu on his rack", (
   }, testInfo) => {
     await openRack(page);
     await turnBoard(page, testInfo.project.name, HIDDEN.id);
-    await expect(captionLine(page, HIDDEN.name)).toHaveText(`${lastTouched(HIDDEN)}${SHOP_COPY.rack.captionHidden}`);
+    await expectCaptionShop(page, HIDDEN.name, HIDDEN, SHOP_COPY.mark.hidden);
 
     let menu = await openMenu(page, HIDDEN.name);
     const unhide = menu.locator("[data-rack-unhide]");
@@ -120,7 +137,7 @@ test.describe("the founder's own hidden board, from its ⋯ menu on his rack", (
     await look(page, "rack-unhide-menu");
     await unhide.click();
     await expect(page.getByRole("menu")).toHaveCount(0);
-    await expect(captionLine(page, HIDDEN.name)).toHaveText(`${lastTouched(HIDDEN)}${SHOP_COPY.rack.captionInShop}`, SERVER);
+    await expectCaptionShop(page, HIDDEN.name, HIDDEN, SHOP_COPY.mark.public, SERVER);
     await look(page, "rack-after-unhide");
 
     menu = await openMenu(page, HIDDEN.name);
@@ -132,7 +149,7 @@ test.describe("the founder's own hidden board, from its ⋯ menu on his rack", (
     // The server kept it: after a reload the board still stands In the Shop with its tick.
     await openRack(page);
     await turnBoard(page, testInfo.project.name, HIDDEN.id);
-    await expect(captionLine(page, HIDDEN.name)).toHaveText(`${lastTouched(HIDDEN)}${SHOP_COPY.rack.captionInShop}`, SERVER);
+    await expectCaptionShop(page, HIDDEN.name, HIDDEN, SHOP_COPY.mark.public, SERVER);
     menu = await openMenu(page, HIDDEN.name);
     await expect(menu.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.inShop })).toHaveAttribute("aria-checked", "true");
     await expect(menu.locator("[data-rack-unhide]")).toHaveCount(0);
@@ -303,26 +320,26 @@ test.describe("on the rack, nobody but the founder gets Unhide", () => {
     await freshPracticeRack(page);
   });
 
-  test("n3. a signed-out visitor without the premium mark: Hidden from the Shop, and no Unhide or Make public row", async ({
+  test("n3. a signed-out visitor without the premium mark: the crossed eye, and no Unhide or Make public row", async ({
     page,
   }, testInfo) => {
     await openRack(page);
     await turnBoard(page, testInfo.project.name, HIDDEN.id);
-    await expect(captionLine(page, HIDDEN.name)).toHaveText(`${lastTouched(HIDDEN)}${SHOP_COPY.rack.captionHidden}`);
+    await expectCaptionShop(page, HIDDEN.name, HIDDEN, SHOP_COPY.mark.hidden);
     const menu = await openMenu(page, HIDDEN.name);
     await expect(menu.locator("[data-rack-unhide]")).toHaveCount(0);
     await expect(menu.locator("[data-rack-make-public]")).toHaveCount(0);
     await closeMenu(page);
   });
 
-  test("n4. a premium shaper who is not the founder: Hidden from the Shop, and no Unhide or Make public row", async ({
+  test("n4. a premium shaper who is not the founder: the crossed eye, and no Unhide or Make public row", async ({
     page,
   }, testInfo) => {
     await brandStandIn(page, "wide");
     await shopStandIn(page, "pro");
     await openRack(page);
     await turnBoard(page, testInfo.project.name, HIDDEN.id);
-    await expect(captionLine(page, HIDDEN.name)).toHaveText(`${lastTouched(HIDDEN)}${SHOP_COPY.rack.captionHidden}`);
+    await expectCaptionShop(page, HIDDEN.name, HIDDEN, SHOP_COPY.mark.hidden);
     const menu = await openMenu(page, HIDDEN.name);
     await expect(menu.locator("[data-rack-unhide]")).toHaveCount(0);
     await expect(menu.locator("[data-rack-make-public]")).toHaveCount(0);
@@ -364,7 +381,7 @@ test.describe("D-27 stays one-way", () => {
 });
 
 test.describe("an Unhide that does not land", () => {
-  test("f1. on the rack: the caption goes back to Hidden from the Shop and the status pill says so", async ({ page }, testInfo) => {
+  test("f1. on the rack: the caption's mark goes back to the crossed eye and the status pill says so", async ({ page }, testInfo) => {
     await quiet(page);
     await freshPracticeRack(page, "fail");
     await brandStandIn(page, "wide");
@@ -374,7 +391,8 @@ test.describe("an Unhide that does not land", () => {
     const menu = await openMenu(page, HIDDEN.name);
     await menu.locator("[data-rack-unhide]").click();
     await expect(page.locator("[data-rack-status]")).toHaveText(SHOP_COPY.hidden.unhideFailed, SERVER);
-    await expect(captionLine(page, HIDDEN.name)).toHaveText(`${lastTouched(HIDDEN)}${SHOP_COPY.rack.captionHidden}`);
+    await expectCaptionShop(page, HIDDEN.name, HIDDEN, SHOP_COPY.mark.hidden);
+    await expect(captionMark(page, HIDDEN.name, SHOP_COPY.mark.public)).toHaveCount(0);
     const again = await openMenu(page, HIDDEN.name);
     await expect(again.locator("[data-rack-unhide]")).toHaveText(SHOP_COPY.rack.unhide);
     await closeMenu(page);

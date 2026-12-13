@@ -31,6 +31,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SaveButton } from "@/components/design/save-button";
 import { PhoneMenu } from "@/components/design/phone-menu";
+import { ShopMark, usePageShopMark } from "@/components/shop/shop-mark";
 import type { NavLink } from "@/components/site-nav";
 import { Wordmark } from "@/components/wordmark";
 
@@ -54,9 +55,22 @@ import { Wordmark } from "@/components/wordmark";
  * ink follows with nothing else to say. */
 const WORDMARK_CLASS = "block w-[min(10.9625rem,100vw_-_12.5625rem)] min-w-[5.37rem] text-surf-ink";
 
+/** The logo while the Shop's mark draws before Save (quick 261213-fah, sketch 025): the window's width less 229 dots —
+ * today's 201 plus the mark's 16 and the cluster's 12-dot gap — so Save keeps its 20 dots of clear air with the mark in
+ * the cluster. Measured on the real bar with a public practice-rack board open: the logo is 161.0 dots wide at 390,
+ * 146.0 at 375 and 131.0 at 360, the air 20.0 at each; with Unlock showing on a locked public board the air is 17.3,
+ * above that button's 8-dot floor; held sideways (844 or 863 wide) the logo stays 175.4. The logo makes this room only
+ * while the mark draws, so the home page, a private board and an unsaved board keep `WORDMARK_CLASS` to the dot. Width
+ * alone sizes the logo here; the short-screen rule that shows this bar is untouched. Both branches of the logo below use
+ * the one chosen, so they still cannot drift. */
+const WORDMARK_WITH_SHOP_MARK_CLASS = "block w-[min(10.9625rem,100vw_-_14.3125rem)] min-w-[5.37rem] text-surf-ink";
+
 export function PhoneTopBar({ screens }: { screens: readonly NavLink[] }) {
   const pathname = usePathname();
   const onHomeScreen = pathname === "/";
+  // The Shop's mark before Save (quick 261213-fah), and the logo's room for it.
+  const shopMark = usePageShopMark();
+  const wordmarkClass = shopMark === null ? WORDMARK_CLASS : WORDMARK_WITH_SHOP_MARK_CLASS;
   // The menu's sheet hangs from this header's bottom edge and takes its width (quick 261003-q2f).
   const headerRef = useRef<HTMLElement>(null);
 
@@ -75,15 +89,16 @@ export function PhoneTopBar({ screens }: { screens: readonly NavLink[] }) {
       className="hidden max-shell:flex [@media(max-height:500px)]:flex h-(--phone-top-bar-h) flex-none items-center justify-between border-b border-surf-line-faint bg-surf-ground pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
     >
       {onHomeScreen ? (
-        <span className={WORDMARK_CLASS}>
+        <span className={wordmarkClass}>
           <Wordmark className="block h-auto w-full" />
         </span>
       ) : (
-        <Link href="/" className={`${WORDMARK_CLASS} transition-colors hover:text-surf-accent-ink`}>
+        <Link href="/" className={`${wordmarkClass} transition-colors hover:text-surf-accent-ink`}>
           <Wordmark className="block h-auto w-full" />
         </Link>
       )}
       <div className="flex items-center gap-3">
+        <ShopMark face={shopMark} iconClassName="size-4" />
         <SaveButton />
         <span aria-hidden className="h-4 w-px bg-surf-line-faint" />
         <PhoneMenu screens={screens} anchor={headerRef} />
