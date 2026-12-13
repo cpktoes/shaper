@@ -3,8 +3,9 @@ import { expect, test, type Page } from "@playwright/test";
 /**
  * The circle logo on the Home Screen (quick 261010-km7, D-03, D-10, D-15): what the page's head
  * says to an iPhone and to Android, and what the manifest and the three icon files serve. The
- * point to prove is as much what is NOT there: no tag that opens the site as a standalone app
- * (that mode breaks Print on an iPhone), and the browser tab still pointing at the board drawing.
+ * manifest asks for standalone (the founder's ruling, 2026-12-12, quick 261212-w3q), and it is the one
+ * switch for how the installed app opens — so the head still carries no "capable" tag of its own, and
+ * the browser tab still points at the board drawing.
  */
 
 async function head(page: Page, route: string) {
@@ -29,7 +30,7 @@ test.describe("the head of the page (desktop project)", () => {
   });
 
   for (const route of ["/", "/design/outline"]) {
-    test(`${route}: manifest link, apple-touch-icon 180, the iOS label, no standalone tag, the tab keeps the board`, async ({
+    test(`${route}: manifest link, apple-touch-icon 180, the iOS label, no capable tag beside the manifest, the tab keeps the board`, async ({
       page,
     }) => {
       const { links, metas } = await head(page, route);
@@ -53,11 +54,11 @@ test.describe("the head of the page (desktop project)", () => {
     });
   }
 
-  test("the manifest serves display browser, the name, and the two icons, each of which is a PNG", async ({ request }) => {
+  test("the manifest serves display standalone, the name, and the two icons, each of which is a PNG", async ({ request }) => {
     const response = await request.get("/manifest.webmanifest");
     expect(response.status()).toBe(200);
     const manifest = await response.json();
-    expect(manifest.display).toBe("browser");
+    expect(manifest.display).toBe("standalone");
     expect(manifest.name).toBe("Shaper Assistant");
     expect(manifest.short_name).toBe("Shaper Assistant");
     expect(manifest.theme_color).toBeUndefined();

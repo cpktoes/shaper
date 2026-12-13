@@ -69,10 +69,10 @@ describe("SITE_METADATA", () => {
     expect(SITE_METADATA.twitter).not.toHaveProperty("images");
   });
 
-  it("labels the Home Screen icon through apple-mobile-web-app-title, and never asks to open as a standalone app", () => {
+  it("labels the Home Screen icon through apple-mobile-web-app-title, and leaves how the app opens to the manifest alone", () => {
     expect(SITE_METADATA.other).toMatchObject({ "apple-mobile-web-app-title": SITE_NAME });
-    // Next's appleWebApp option defaults to "capable" and would write mobile-web-app-capable
-    // "yes", opening the icon as a standalone app, which breaks Print on an iPhone.
+    // The manifest is the one switch for how the installed app opens (standalone, quick
+    // 261212-w3q). Next's appleWebApp option would add the older "capable" tags as a second one.
     expect(SITE_METADATA).not.toHaveProperty("appleWebApp");
     expect(SITE_METADATA.other).not.toHaveProperty("mobile-web-app-capable");
     expect(SITE_METADATA.other).not.toHaveProperty("apple-mobile-web-app-capable");

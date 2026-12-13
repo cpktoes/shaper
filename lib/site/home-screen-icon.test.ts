@@ -28,9 +28,11 @@ describe("app/manifest.ts", () => {
     expect(result.short_name).toBe(SITE_NAME);
   });
 
-  it("opens at the home page in the ordinary browser, never as a standalone app", () => {
+  it("opens at the home page as an installed app, without the browser's bars", () => {
+    // The founder's ruling, 2026-12-12 ("yes, go standalone", quick 261212-w3q): every printout is a PDF
+    // built in the browser since quick 261202-v6c, so the installed app prints like any other page.
     expect(result.start_url).toBe("/");
-    expect(result.display).toBe("browser");
+    expect(result.display).toBe("standalone");
   });
 
   it("asks for no theme colour (that would recolour the browser's bar)", () => {

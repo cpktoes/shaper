@@ -4,18 +4,16 @@
  * The founder's own fallback for a request the web has no API for: "Can we 'hide toolbar' in the
  * phone browser by default. It really needs to be hidden to take advantage of the screens real
  * estate effectively. Maybe a popup reminder on first entry if we can't force a hide from our
- * side." There is no way for a website to hide Safari's or Chrome's own toolbar, and the one
- * trick that would (a web app manifest with `display: standalone`, opening the site as a
- * Home-Screen app) silently breaks `window.print()` on iOS — the confirmed diagnosis of the
- * founder's own "print buttons dont do anything" report
- * (.planning/debug/phone-print-button-does-nothing.md). That is still true of the browser's own
- * print call, but the app no longer depends on it: since quick 261202-v6c every print — the order
- * form, the template, the overview sheet and RAILS' full-sized rail — is a PDF handed to
- * `components/template/print-pdf.ts`, which works in a Home Screen app too. A manifest does exist now
- * (app/manifest.ts, quick 261010-km7, there only so Android's Add to Home screen carries the
- * founder's circle logo), but it asks for display "browser", never standalone, so the diagnosis
- * stands and nothing about this tip changes. So this
- * component tells a shaper, once, quietly, how to do it themselves.
+ * side." There is no way for a website to hide Safari's or Chrome's own toolbar from inside a
+ * browser tab. Installing the site as an app does it, and that used to be ruled out: a Home Screen
+ * app ignores the page's own `window.print()`, which once made every Print button on an iPhone do
+ * nothing (.planning/debug/phone-print-button-does-nothing.md). That reason is gone — since quick
+ * 261202-v6c every print (the order form, the template, the overview sheet and RAILS' full-sized
+ * rail) is a PDF handed to `components/template/print-pdf.ts`, which works in a Home Screen app too
+ * — so the manifest now asks for standalone (app/manifest.ts, quick 261212-w3q), and the invitation
+ * to install lives in `components/install/install-note.tsx` (App Default Settings and the Pick a
+ * display name box). This tip stays exactly as it was, because Hide Toolbar still helps a shaper
+ * who has not installed: it tells them, once, quietly, how to do it themselves.
  *
  * Mounted once in `app/design/layout.tsx`, immediately after `<SignInBanner />` and before
  * `props.children`, so it appears on every design screen and nowhere else.
@@ -102,9 +100,9 @@ export function ToolbarTip() {
             is going to scan a menu for those exact two words. */}
         {"For more drawing room, tap the page menu in Safari's address bar and choose Hide Toolbar."}
       </p>
-      {/* Deliberately does not mention adding the site to the Home Screen — that would remove the
-          toolbar but silently break every Print button on iOS
-          (.planning/debug/phone-print-button-does-nothing.md). */}
+      {/* The Home Screen invitation is not repeated here: it lives in the install note
+          (components/install/install-note.tsx, quick 261212-w3q), in App Default Settings and the
+          Pick a display name box. This tip is for a shaper still in the browser. */}
       <Button
         type="button"
         variant="outline"
