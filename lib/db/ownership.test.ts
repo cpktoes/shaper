@@ -463,7 +463,14 @@ describe("Import my designs only adds (quick 261103-k8o)", () => {
     expect(inserts.length).toBeGreaterThan(0);
     for (const insert of inserts) expect(insert.text).toMatch(/locked:\s*false/);
     // The values written, `.values({ … })` alone — never the `.returning({ id: … })` after it.
-    const valuesOf = (text: string) => text.slice(text.indexOf(".values("), text.indexOf("})", text.indexOf(".values(")));
+    const valuesOf = (text: string) => {
+      const open = text.indexOf(".values(");
+      const close = text.indexOf("})", open);
+      // A statement with no `.values(` (or one never closed) must fail loudly, not slice from -1 into the next statement.
+      expect(open, `no .values( in ${text.slice(0, 60)}`).toBeGreaterThanOrEqual(0);
+      expect(close, `.values( is never closed in ${text.slice(0, 60)}`).toBeGreaterThan(open);
+      return text.slice(open, close);
+    };
     const keepingId = inserts.filter((insert) => /[{,]\s*id:/.test(valuesOf(insert.text)));
     expect(keepingId).toHaveLength(1);
     expect(keepingId[0].text).toMatch(/\.onConflictDoNothing\(/);
@@ -515,6 +522,15 @@ describe("the Community Board Shop's visibility (Phase 21, 21-04)", () => {
     expect(blocked).toBeLessThan(save.indexOf("db.insert("));
   });
 
+  it("saveModel's update path refuses a blocked new name on a public board before it writes (D-17, review WR-01)", () => {
+    const save = body(actionsSource, "saveModel");
+    const updateAt = save.indexOf("db.update(");
+    const refusals = [...save.matchAll(/isBlockedName\(/g)].map((m) => m.index!);
+    // One check for the first save (before the insert), one for the update (before the update).
+    expect(refusals.some((at) => at > save.indexOf("db.insert(") && at < updateAt)).toBe(true);
+    expect(save.slice(0, updateAt)).toMatch(/existing\?\.isPublic\s*&&\s*existing\.name\s*!==\s*trimmed\)\s*return\s*\{\s*ok:\s*false,\s*reason:\s*"blocked-name"/);
+  });
+
   it("no other update in app/design/actions.ts writes isPublic: only setModelPublic's", () => {
     for (const fn of exportedAsyncFunctions(actionsSource)) {
       if (fn.name === "setModelPublic") continue;
@@ -547,14 +563,28 @@ describe("the Community Board Shop's visibility (Phase 21, 21-04)", () => {
     expect(body(actionsSource, "duplicateModel")).toMatch(/isPremiumClaims\(sessionClaims\)/);
     const importer = body(accountSource, "importMyDesigns");
     expect(importer).toMatch(/isPremiumClaims\(sessionClaims\)/);
-    for (const insert of importer.split("db.insert(").slice(1)) {
-      expect(insert.slice(0, insert.indexOf(".returning("))).toMatch(/\bisPublic\b/);
+    // Each insert is bounded to its OWN text — from its `db.insert(` to the next db call, and within that to the close of
+    // its `.values({ … })` — so a statement with no `.returning(` (or one that borrows an `isPublic` written in a later
+    // statement) can never pass by accident (review WT-07).
+    const inserts = importer
+      .split(/(?=\bdb\.(?:select|insert|update|delete)\s*\()/)
+      .filter((statement) => statement.startsWith("db.insert("));
+    expect(inserts.length).toBeGreaterThan(0);
+    for (const insert of inserts) {
+      const open = insert.indexOf(".values(");
+      expect(open, `no .values( in ${insert.slice(0, 60)}`).toBeGreaterThanOrEqual(0);
+      const close = insert.indexOf("})", open);
+      expect(close, `.values( is never closed in ${insert.slice(0, 60)}`).toBeGreaterThan(open);
+      expect(insert.slice(open, close + 2), insert.slice(0, 60)).toMatch(/\bisPublic\b/);
     }
   });
 
   it("a copy's one write to its original is copy_count + 1 by id, naming no owner", () => {
     expect(copyCountSource).toMatch(/copyCount:\s*sql`\$\{models\.copyCount\}\s*\+\s*1`/);
-    expect(copyCountSource).toMatch(/\.where\(\s*eq\(\s*models\.id\s*,\s*originalId\s*\)\s*\)/);
+    // Only a board that is in the Shop counts (review WR-02): public and not hidden, beside the id.
+    expect(copyCountSource).toMatch(
+      /\.where\(\s*and\(\s*eq\(\s*models\.id\s*,\s*originalId\s*\)\s*,\s*eq\(\s*models\.isPublic\s*,\s*true\s*\)\s*,\s*isNull\(\s*models\.hiddenAt\s*\)\s*\)\s*\)/,
+    );
     expect(copyCountSource).not.toMatch(/clerkUserId|userId/);
     expect(body(actionsSource, "saveModel")).toMatch(/db\.batch\(\[\s*insert\s*,\s*copyCountIncrement\(startedFromId\)\s*\]\)/);
   });

@@ -85,9 +85,12 @@ export async function reportModel(modelId: unknown): Promise<ReportModelResult> 
   if (!userId) return (await standInReportForRequest(modelId)) ?? SIGNED_OUT;
   const id = boardInput.safeParse(modelId);
   if (!id.success) return NOT_PUBLIC;
-  if (!takeShopReportSlotForRequest(userId)) return { ok: false, reason: "too-many-reports" };
+  // The board is looked up first, so a card that went private under a shaper's thumb (or an id that never was a board)
+  // answers "not public" without costing one of their five reports an hour (review WR-04). The limiter still bounds the
+  // emails that actually go out, which is what it is for.
   const board = await reportTargetOf(id.data);
   if (board === null) return NOT_PUBLIC;
+  if (!takeShopReportSlotForRequest(userId)) return { ok: false, reason: "too-many-reports" };
   // Whether the board's preview shows its maker's logo, worked out afresh here (21-10, D-34): never a flag from the browser.
   const showedLogo = (await readShopLogo(board.id)) !== null;
   const delivery = await resolveContactDeliveryForRequest();

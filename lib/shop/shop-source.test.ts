@@ -108,7 +108,8 @@ const SHOP_SERVER_FILES: Record<string, string[]> = {
   "lib/community-server.ts": ["app/actions/brand-in-shop.ts", "app/actions/display-name.ts", "app/layout.tsx", "lib/shop-logo-server.ts"],
   // `lib/shop/shop-board.ts` and `lib/shop/shop-stand-in.ts` take the row's TYPE only (`import type`), asserted below.
   "lib/db/shop-queries.ts": ["lib/shop-server.ts", "lib/shop/shop-board.ts", "lib/shop/shop-stand-in.ts"],
-  "lib/db/shop-writes.ts": ["app/actions/shop.ts"],
+  // `app/design/actions.ts` asks `shopWriteTargetOf` whether the board a copy started from is really in the Shop (review WR-02).
+  "lib/db/shop-writes.ts": ["app/actions/shop.ts", "app/design/actions.ts"],
   "lib/shop-logo-server.ts": ["app/actions/shop-board.ts", "app/actions/shop.ts"],
   "lib/db/shop-logo-queries.ts": ["lib/shop-logo-server.ts"],
 };
@@ -167,6 +168,9 @@ describe("the Shop's source contract (Phase 21, 21-08)", () => {
       if (/\b25\.4\b/.test(stripped)) offenders.push(`${file}: 25.4`);
       if (/\.toFixed\s*\(/.test(stripped)) offenders.push(`${file}: toFixed(`);
       if (/\.toLocaleString\s*\(/.test(stripped)) offenders.push(`${file}: toLocaleString(`);
+      // A litre rounded by hand (review WT-11): `Math.round(` is allowed (test 3) for what is not a measurement — a wire
+      // view's yaw — but never on a line that handles litres or volume, which belong to `formatLitres`.
+      if (/Math\.round\s*\([^)]*(?:litre|volume)/i.test(stripped)) offenders.push(`${file}: Math.round( of a litre`);
     }
     expect(offenders, `a Shop screen formats a unit itself: ${offenders.join(", ")}`).toEqual([]);
   });
@@ -258,7 +262,7 @@ describe("the Shop's source contract (Phase 21, 21-08)", () => {
     });
   });
 
-  it("7. the public shape carries no owner: the stand-in's rows and cards, as JSON, hold no user_, no clerk, no @, no logo", () => {
+  it("7. the stand-in's rows and cards carry no owner: as JSON they hold no user_, no clerk, no @, no logo (the real query's shape is pinned by lib/db/shop-queries.test.ts)", () => {
     const rows = standInShopRows(51);
     expect(rows).toHaveLength(51);
     const cards = shopCardsFromRows(rows, () => {});
@@ -372,44 +376,38 @@ describe("the Shop's source contract (Phase 21, 21-08)", () => {
     expect(SHOP_COPY.preview.wire).toBe("3D · drag to spin · outline, rocker, rails, bottom and fins at once");
   });
 
-  it("10. no package is added or removed: both dependency maps equal origin/main's of 2026-12-12", () => {
+  it("9b. /shop counts the boards and clamps the page BEFORE it runs the page query, so no query runs at a far-off offset (review WR-05)", () => {
+    const server = stripComments(read("lib/shop-server.ts"));
+    const start = server.indexOf("export async function readShopPage(");
+    const body = server.slice(start, server.indexOf("export async function readShopBoard("));
+    const count = body.indexOf("countPublicBoards()");
+    const clamp = body.indexOf("clampPage(page, total)");
+    const list = body.indexOf("listPublicBoards(");
+    expect(count).toBeGreaterThan(-1);
+    expect(clamp).toBeGreaterThan(count);
+    expect(list).toBeGreaterThan(clamp);
+    // The offset comes from the clamped page, never from the raw one.
+    expect(body).not.toMatch(/\(\s*page\s*-\s*1\s*\)\s*\*/);
+    expect(body).not.toMatch(/Promise\.all/);
+  });
+
+  it("10. the Shop added no new package: every dependency name is one the phase started with (versions are free to move)", () => {
+    // The phase's promise (D-22 and the plan's own list): no new package name. Which version of a package is installed is
+    // nobody's business here — an unrelated bump must never fail this — so only NAMES are held, and only additions fail.
+    // The names are those of package.json at the phase's base (4c240cce). A new package added later for its own reason is
+    // a decision somebody makes: add its name here beside the reason.
+    const BASE_DEPENDENCIES = [
+      "@base-ui/react", "@clerk/nextjs", "@neondatabase/serverless", "@vercel/analytics", "class-variance-authority", "clsx",
+      "drizzle-orm", "jspdf", "lucide-react", "next", "react", "react-dom", "react-markdown", "remark-gfm", "shadcn",
+      "tailwind-merge", "three", "tw-animate-css", "zod",
+    ];
+    const BASE_DEV_DEPENDENCIES = [
+      "@playwright/test", "@tailwindcss/postcss", "@types/node", "@types/react", "@types/react-dom", "@types/three", "drizzle-kit",
+      "eslint", "eslint-config-next", "tailwindcss", "tsx", "typescript", "vitest",
+    ];
     const pkg = JSON.parse(read("package.json")) as { dependencies: Record<string, string>; devDependencies: Record<string, string> };
-    const listOf = (map: Record<string, string>) => Object.entries(map).map(([name, range]) => `${name}@${range}`).sort();
-    expect(listOf(pkg.dependencies)).toEqual([
-      "@base-ui/react@^1.7.0",
-      "@clerk/nextjs@^7.8.2",
-      "@neondatabase/serverless@^1.1.0",
-      "@vercel/analytics@2.0.1",
-      "class-variance-authority@^0.7.1",
-      "clsx@^2.1.1",
-      "drizzle-orm@^0.45.2",
-      "jspdf@^4.2.1",
-      "lucide-react@^1.32.0",
-      "next@16.3.6",
-      "react-dom@19.2.8",
-      "react-markdown@10.1.0",
-      "react@19.2.8",
-      "remark-gfm@4.0.1",
-      "shadcn@^4.18.0",
-      "tailwind-merge@^3.6.0",
-      "three@0.186.1",
-      "tw-animate-css@^1.4.0",
-      "zod@^4.4.3",
-    ]);
-    expect(listOf(pkg.devDependencies)).toEqual([
-      "@playwright/test@^1.63.0",
-      "@tailwindcss/postcss@^4",
-      "@types/node@^20",
-      "@types/react-dom@^19",
-      "@types/react@^19",
-      "@types/three@0.186.0",
-      "drizzle-kit@^0.31.10",
-      "eslint-config-next@16.3.6",
-      "eslint@^9",
-      "tailwindcss@^4",
-      "tsx@^4.23.12",
-      "typescript@^5",
-      "vitest@^4.1.11",
-    ]);
+    const added = (map: Record<string, string>, known: string[]) => Object.keys(map).filter((name) => !known.includes(name));
+    expect(added(pkg.dependencies, BASE_DEPENDENCIES), "a new runtime package: name it in this list with its reason").toEqual([]);
+    expect(added(pkg.devDependencies, BASE_DEV_DEPENDENCIES), "a new dev package: name it in this list with its reason").toEqual([]);
   });
 });

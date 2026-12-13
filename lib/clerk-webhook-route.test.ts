@@ -122,11 +122,12 @@ function signedRequest(body: string, key: Buffer = signingKey): Request {
 
 describe("POST /api/webhooks/clerk (the real route)", () => {
   it("R1. a correctly signed user.deleted reaches the database through four owner-scoped deletes (Phase 21: the ratings too)", async () => {
-    batchSpy.mockResolvedValue([[{ id: "a" }], [{ clerkUserId: ROUTE_USER_ID }], [{ id: "b" }, { id: "c" }]]);
+    // One result array per statement, in the batch's order: boards, settings, saved blanks, ratings (what the driver returns).
+    batchSpy.mockResolvedValue([[{ id: "a" }], [{ clerkUserId: ROUTE_USER_ID }], [{ id: "b" }, { id: "c" }], [{ modelId: "m1" }]]);
     const response = await POST(signedRequest(userDeletedBody(ROUTE_USER_ID)));
 
     expect(response.status).toBe(200);
-    expect(await response.text()).toBe("Deleted: saved boards 1, settings rows 1, saved blanks 2");
+    expect(await response.text()).toBe("Deleted: saved boards 1, settings rows 1, saved blanks 2, ratings 1");
     expect(batchSpy).toHaveBeenCalledTimes(1);
     const statements = batchSpy.mock.calls[0][0] as { toSQL: () => { sql: string; params: unknown[] } }[];
     expect(statements).toHaveLength(4);

@@ -1230,9 +1230,17 @@ describe("every litres figure is written by formatLitres (Phase 21, SPEC: no Sho
   // (components/template/build-template-pdf.ts). They all call `formatLitres` in lib/geometry/units.ts now, as do the
   // Shop's cards and preview — so a sixth hand-written litres figure fails here before it ships.
   const FORMATTER_FILE = "lib/geometry/units.ts";
-  // Both spellings of a hand-written litres term: `${n.toFixed(1)} L` and `n.toFixed(1) + " L"`.
-  // The space before the L is what tells a litres figure from an SVG path's `L` command (`...toFixed(1)}L...`).
-  const HAND_WRITTEN_LITRES = /toFixed\(1\)\s*\}?\s*(\+\s*)?["'`]?\s+L\b/;
+  // Every spelling of a hand-written litres term (review WT-11): a rounding call — `toFixed(0)`, `toFixed(1)`, `toPrecision(n)` or
+  // `Math.round(…)` (alone or `/ 10`) — followed, through an optional `}`, `+` and quote, by an `L`, with or without a
+  // space: `${n.toFixed(1)} L`, `${n.toFixed(1)}L`, `n.toFixed(1) + " L"`, `${Math.round(n * 10) / 10} L`.
+  // `toFixed(2)` is left out on purpose: the VOLUME page's calculation card and the dev-only reports under lib/models/ show
+  // litres to TWO places as a measurement of the calculation itself, a different thing from the one-decimal figure a shaper
+  // quotes — and the Shop's screens may not call `toFixed(` at all (lib/shop/shop-source.test.ts, test 2).
+  // An SVG path's `L` command is carved out EXPLICITLY, by what follows the `L`: a path letter is followed at once by its
+  // coordinates (`${x}`, a digit, a minus sign), while a litres unit ends the token — a quote, a backtick, a brace or the
+  // line's end — so `M${x.toFixed(1)} ${y.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}` is not a litres figure.
+  const HAND_WRITTEN_LITRES =
+    /(?:toFixed\([01]\)|toPrecision\(\d\)|Math\.round\([^)]*\)(?:\s*\/\s*10)?)\s*\}?\s*(?:\+\s*)?["'`]?\s*L(?![\w$.\-]|\s+[\d$\-])/;
 
   function walk(dir: string): string[] {
     const out: string[] = [];
@@ -1258,6 +1266,21 @@ describe("every litres figure is written by formatLitres (Phase 21, SPEC: no Sho
     expect('litres.toFixed(1) + " L"').toMatch(HAND_WRITTEN_LITRES);
     expect("formatLitres(litres)").not.toMatch(HAND_WRITTEN_LITRES);
     expect("`M${x.toFixed(1)} ${y.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}`").not.toMatch(HAND_WRITTEN_LITRES);
+  });
+
+  it("and the other spellings a card could ship: no space, whole litres, a hand-rolled round, toPrecision — with the SVG carve-out explicit", () => {
+    expect("`${litres.toFixed(1)}L`").toMatch(HAND_WRITTEN_LITRES);
+    expect("`${litres.toFixed(0)} L`").toMatch(HAND_WRITTEN_LITRES);
+    expect("`${Math.round(litres * 10) / 10} L`").toMatch(HAND_WRITTEN_LITRES);
+    expect("`${Math.round(litres)} L`").toMatch(HAND_WRITTEN_LITRES);
+    expect("`${litres.toPrecision(3)} L`").toMatch(HAND_WRITTEN_LITRES);
+    expect('litres.toFixed(1) + "L"').toMatch(HAND_WRITTEN_LITRES);
+    expect("`${litres.toFixed(2)} L`").not.toMatch(HAND_WRITTEN_LITRES);
+    // SVG path commands: coordinates follow the L at once.
+    expect("`${x.toFixed(1)}L${y.toFixed(1)}`").not.toMatch(HAND_WRITTEN_LITRES);
+    expect("`${x.toFixed(1)}L-${y.toFixed(1)}`").not.toMatch(HAND_WRITTEN_LITRES);
+    expect("`${x.toFixed(1)} L ${y.toFixed(1)}`").not.toMatch(HAND_WRITTEN_LITRES);
+    expect("`M${Math.round(x)}L${Math.round(y)}`").not.toMatch(HAND_WRITTEN_LITRES);
   });
 
   it("no file other than lib/geometry/units.ts writes a litres figure by hand", () => {

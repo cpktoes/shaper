@@ -3,6 +3,7 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { DISPLAY_NAME_MAX, readDisplayNameInput } from "./display-name";
+import { displayNameKey } from "./display-name-choice";
 import { DISPLAY_NAME_MAX as LIMIT_FILE_MAX } from "./display-name-limit";
 
 describe("readDisplayNameInput (Phase 21, D-04, D-25)", () => {
@@ -21,6 +22,26 @@ describe("readDisplayNameInput (Phase 21, D-04, D-25)", () => {
   it("trims", () => {
     expect(readDisplayNameInput(" Chris K ")).toEqual({ ok: true, name: "Chris K" });
     expect(readDisplayNameInput(" Salt Line ")).toEqual({ ok: true, name: "Salt Line" });
+  });
+
+  it("folds every kind of space to one ASCII space, so a look-alike name is the same name (review WR-03)", () => {
+    // A no-break space (Option-Space on a Mac, or a paste from a web page), an ideographic space, a thin space.
+    expect(readDisplayNameInput("Chris K")).toEqual({ ok: true, name: "Chris K" });
+    expect(readDisplayNameInput("Chris　K")).toEqual({ ok: true, name: "Chris K" });
+    expect(readDisplayNameInput("Chris   K")).toEqual({ ok: true, name: "Chris K" });
+    // A leading or trailing no-break space is trimmed like any other space, and a name of nothing else is empty.
+    expect(readDisplayNameInput(" Chris K ")).toEqual({ ok: true, name: "Chris K" });
+    expect(readDisplayNameInput("  ")).toEqual({ ok: false, reason: "empty" });
+    // The folded name is what the blocked-word filter and the index's key see: the look-alike is the same name.
+    const folded = readDisplayNameInput("Chris K");
+    const plain = readDisplayNameInput("Chris K");
+    expect(folded).toEqual(plain);
+    expect(folded.ok && displayNameKey(folded.name)).toBe("chris k");
+    // Counted after the fold.
+    expect(readDisplayNameInput(`${"W".repeat(15)}  ${"W".repeat(16)}`)).toEqual({
+      ok: true,
+      name: `${"W".repeat(15)} ${"W".repeat(16)}`,
+    });
   });
 
   it("keeps exactly 32 characters and refuses 33", () => {

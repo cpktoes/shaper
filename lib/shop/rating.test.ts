@@ -31,14 +31,14 @@ describe("weightedRating — the Shop's order, never shown (D-08)", () => {
     expect(weightedRating(4.8, 100_000, 3.5)).toBeCloseTo(4.8, 3);
   });
 
-  it("one perfect vote scores the formula's own value and loses to forty 4.8s", () => {
+  it("one perfect vote scores what the research measured and loses to forty 4.8s", () => {
     const c = SHOP_PRIOR_MEAN_FALLBACK;
-    const m = SHOP_PRIOR_VOTES;
     const one = weightedRating(5, 1, c);
     const forty = weightedRating(4.8, 40, c);
-    expect(one).toBeCloseTo((1 / (1 + m)) * 5 + (m / (1 + m)) * c, 12);
-    expect(forty).toBeCloseTo((40 / (40 + m)) * 4.8 + (m / (40 + m)) * c, 12);
-    // The research measured 3.75 and 4.6556 with these constants; recomputed here, never transcribed.
+    // The research's own figures with these constants (m = 5, C = 3.5): pinned by their consequence, not by retyping the
+    // formula — a change to either constant moves these two numbers and fails here (review WT-10).
+    expect(one).toBeCloseTo(3.75, 2);
+    expect(forty).toBeCloseTo(4.6556, 3);
     expect(one).toBeLessThan(forty);
   });
 

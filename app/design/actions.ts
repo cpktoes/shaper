@@ -27,6 +27,7 @@ import { boardCopyName, boardIdOf } from "@/lib/account/import-designs";
 import { copyCountIncrement } from "@/lib/db/copy-count";
 import { db } from "@/lib/db/client";
 import { models, userPreferences } from "@/lib/db/schema";
+import { shopWriteTargetOf } from "@/lib/db/shop-writes";
 import { resolveCarryOverTipStyle } from "@/lib/fit-defaults-server";
 import {
   buildSnapshot,
@@ -158,7 +159,21 @@ export async function saveModel(
     // the id is a real one), and the original's count of copies goes up by one in the SAME batch — one
     // round trip, the database adding the one itself. An original deleted or hidden in the meantime
     // matches no row; the copy still saves. Nothing on the original names who copied it.
-    const startedFrom = validStartedFrom(startedFromBoard);
+    //
+    // The browser names the original, so the server checks it (review WR-02): an id that is not a board in the Shop
+    // (private, hidden or gone) is not believed — neither its id nor its name is stored, so a crafted request can
+    // neither raise a private board's count nor manufacture a "Started from" line. A dev stand-in's id was already
+    // dropped above and keeps its name.
+    let startedFrom = validStartedFrom(startedFromBoard);
+    if (startedFrom?.id) {
+      let inTheShop = false;
+      try {
+        inTheShop = (await shopWriteTargetOf(startedFrom.id, userId)) !== null;
+      } catch (error) {
+        console.error("Shaper: couldn't check the board this copy started from", error);
+      }
+      if (!inTheShop) startedFrom = null;
+    }
     const startedFromId = startedFrom?.id ?? null;
     const startedFromName = startedFrom && startedFrom.name !== "" ? startedFrom.name : null;
     const insert = db.insert(models)
@@ -181,6 +196,17 @@ export async function saveModel(
     revalidatePath("/");
     if (isPublic) revalidatePath("/shop");
     return { ok: true, id: row.id };
+  }
+
+  // Phase 21 (D-17, review WR-01): a public board's name is shown in the Shop, and `renameModel` refuses a name the
+  // Shop can't show — a save that CHANGES the name holds the same rule, because a server action is reachable by a
+  // crafted request as well as by the buttons. The row is read (owner-scoped) only when the name is blocked, so an
+  // ordinary save costs no extra read, and a board that already carries its name is saved as before.
+  if (isBlockedName(trimmed)) {
+    const [existing] = await db.select({ isPublic: models.isPublic, name: models.name })
+      .from(models)
+      .where(and(eq(models.id, modelId), eq(models.clerkUserId, userId)));
+    if (existing?.isPublic && existing.name !== trimmed) return { ok: false, reason: "blocked-name" };
   }
 
   // A row that no longer belongs to this shaper (deleted from another tab/device, or a stale id
@@ -352,7 +378,7 @@ export async function deleteModel(modelId: string): Promise<void> {
 
   const deleted = await db.delete(models)
     .where(and(eq(models.id, modelId), eq(models.clerkUserId, userId), sql`${models.locked} is not true`))
-    .returning({ id: models.id });
+    .returning({ id: models.id, isPublic: models.isPublic });
   if (deleted.length === 0) {
     const [current] = await db.select({ locked: models.locked })
       .from(models)
@@ -360,6 +386,8 @@ export async function deleteModel(modelId: string): Promise<void> {
     if (current?.locked === true) throw new Error("Unlock this board before deleting it.");
   }
   revalidatePath("/");
+  // A public board that is gone leaves the Shop too (review IN-05), as every other visibility-changing action says so.
+  if (deleted.some((row) => row.isPublic)) revalidatePath("/shop");
 }
 
 /** What `setModelLocked` answers: whether the lock was stored. */

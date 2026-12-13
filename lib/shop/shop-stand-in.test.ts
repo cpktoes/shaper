@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
@@ -297,12 +297,33 @@ describe("boundary: the Shop stand-in stays on the server and off the live site"
     });
   }
 
-  it("lib/shop-stand-in-server.ts reads the literal process.env.NODE_ENV, the form Next inlines in a real build", () => {
-    const source = readFileSync(join(REPO_ROOT, "lib/shop-stand-in-server.ts"), "utf8");
-    expect(source).toContain("nodeEnv: process.env.NODE_ENV");
-    expect(source).toContain("flag: process.env.SHAPER_SHOP_STAND_IN");
-    expect(source).not.toMatch(/const\s+\w+\s*=\s*process\.env\.NODE_ENV/);
-  });
+  /** Every file under `dir` whose name matches, skipping dependency and build folders; none when the folder is absent. */
+  function filesUnder(dir: string, pattern: RegExp): string[] {
+    if (!existsSync(dir)) return [];
+    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      if (entry.name === "node_modules" || entry.name === ".next" || entry.name === "test-results") return [];
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) return filesUnder(full, pattern);
+      return pattern.test(entry.name) ? [full] : [];
+    });
+  }
+
+  // Every server file that decides, on a request, whether a Shop stand-in is on (review WT-04): the Shop's own reads and
+  // writes, the community hand-off (the signed-in shaper the cookie plays), and the logo reader (the brand stand-in's flag
+  // beside the same NODE_ENV). Each must pass the LITERAL property accesses Next inlines at build time — never `const env =
+  // process.env` or a destructure, which a production build cannot replace.
+  it.each(["lib/shop-stand-in-server.ts", "lib/community-server.ts", "lib/shop-logo-server.ts"])(
+    "%s reads the literal process.env.NODE_ENV, the form Next inlines in a real build",
+    (file) => {
+      const source = readFileSync(join(REPO_ROOT, file), "utf8");
+      expect(source, file).toContain("nodeEnv: process.env.NODE_ENV");
+      expect(source, file).toMatch(/flag: process\.env\.SHAPER_(?:SHOP|BRAND)_STAND_IN/);
+      expect(source, file).not.toMatch(/const\s+\w+\s*=\s*process\.env\.NODE_ENV/);
+      // No hoisted copy of the whole environment, no destructuring out of it.
+      expect(source, file).not.toMatch(/=\s*process\.env\s*[;,)\n]/);
+      expect(source, file).not.toMatch(/\}\s*=\s*process\.env\b/);
+    },
+  );
 
   it("nothing under components/ imports lib/shop-stand-in-server.ts or the database reads", () => {
     const offenders = sourceFiles(join(REPO_ROOT, "components")).filter((file) =>
@@ -327,11 +348,30 @@ describe("boundary: the Shop stand-in stays on the server and off the live site"
     expect(importers).toEqual(["app/actions/brand-in-shop.ts", "app/actions/shop.ts", "lib/shop-logo-server.ts", "lib/shop-server.ts"]);
   });
 
-  it("only playwright.config.ts sets the flag", () => {
+  it("only playwright.config.ts sets the flag — not the app, the libraries, the scripts, the specs, the root configs or the workflows", () => {
     const config = readFileSync(join(REPO_ROOT, "playwright.config.ts"), "utf8");
     expect(config).toMatch(/SHAPER_SHOP_STAND_IN:\s*"1"/);
-    const setters = [...sourceFiles(join(REPO_ROOT, "app")), ...sourceFiles(join(REPO_ROOT, "lib")), ...sourceFiles(join(REPO_ROOT, "components"))]
-      .filter((file) => /SHAPER_SHOP_STAND_IN\s*[:=]\s*["']1["']/.test(readFileSync(file, "utf8")));
+    // Where an environment variable is actually set: code, scripts, the package's own script lines, the root configs and
+    // CI workflow folders (review WT-04). `playwright.config.ts` is the one allowed setter. The flag assigned to 1 in a
+    // command line, an object or a workflow file all count, quoted or not.
+    const exists = (path: string) => existsSync(join(REPO_ROOT, path));
+    const rootFiles = ["next.config.ts", "package.json", "vercel.json", "drizzle.config.ts", "vitest.config.ts", "playwright.prod.config.ts", "proxy.ts"]
+      .filter(exists)
+      .map((file) => join(REPO_ROOT, file));
+    const workflowFiles = [".github", "workflows"]
+      .filter(exists)
+      .flatMap((dir) => filesUnder(join(REPO_ROOT, dir), /\.(ya?ml|json|sh|mjs|cjs|js|ts)$/));
+    const setters = [
+      ...sourceFiles(join(REPO_ROOT, "app")),
+      ...sourceFiles(join(REPO_ROOT, "lib")),
+      ...sourceFiles(join(REPO_ROOT, "components")),
+      ...filesUnder(join(REPO_ROOT, "scripts"), /\.(ts|tsx|mjs|cjs|js|sh)$/),
+      ...filesUnder(join(REPO_ROOT, "e2e"), /\.(ts|tsx)$/),
+      ...rootFiles,
+      ...workflowFiles,
+    ]
+      .filter((file) => /SHAPER_SHOP_STAND_IN\s*[:=]\s*["']?1\b/.test(readFileSync(file, "utf8")))
+      .map((file) => relative(REPO_ROOT, file).split(sep).join("/"));
     expect(setters).toEqual([]);
   });
 });

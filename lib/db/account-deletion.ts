@@ -25,8 +25,8 @@ import { modelRatings, models, userBlanks, userPreferences } from "./schema";
 export type ShaperDatabase = NeonHttpDatabase<typeof schema>;
 
 /**
- * The three owner-scoped deletes, in the order `deleteAccountData` batches them: saved boards,
- * the settings row, and (quick 261016-mkb) the shaper's saved blanks. Every table in
+ * The four owner-scoped deletes, in the order `deleteAccountData` batches them: saved boards,
+ * the settings row, (quick 261016-mkb) the shaper's saved blanks and (Phase 21) the stars they gave. Every table in
  * lib/db/schema.ts with a clerk_user_id column belongs here — lib/db/account-deletion.test.ts's
  * schema scan fails the moment a future table joins that group without being added below. The
  * blanks catalogue has no owner column at all and is never a target.
@@ -52,8 +52,13 @@ export async function deleteAccountData(
   database: ShaperDatabase,
   clerkUserId: string,
 ): Promise<AccountDataDeleted> {
-  const [deletedModels, deletedPreferences, deletedBlanks] = await database.batch(
+  const [deletedModels, deletedPreferences, deletedBlanks, deletedRatings] = await database.batch(
     accountDeletionStatements(database, clerkUserId),
   );
-  return { boards: deletedModels.length, settings: deletedPreferences.length, savedBlanks: deletedBlanks.length };
+  return {
+    boards: deletedModels.length,
+    settings: deletedPreferences.length,
+    savedBlanks: deletedBlanks.length,
+    ratings: deletedRatings.length,
+  };
 }

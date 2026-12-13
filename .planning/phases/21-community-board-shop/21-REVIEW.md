@@ -213,6 +213,8 @@ No `<structural_findings>` block was supplied, so there is no fallow section.
 
 ### WR-01: `saveModel`'s update path renames a public board without the blocked-name check — WARNING
 
+**Fixed:** 4809b760 (2026-12-12, gsd-code-fixer)
+
 **File:** `app/design/actions.ts:192-195`
 **Issue:** The first-save branch (line 160) and `renameModel` (around line 264) both refuse a blocked name on a board
 that is or will be public (D-17). The update branch does not: it writes `name: trimmed` on any owned, unlocked row.
@@ -237,6 +239,8 @@ if (isBlockedName(trimmed)) {
 that test fences the update's shape.
 
 ### WR-02: The copy counter trusts a browser-supplied board id — any board's `copy_count` can be bumped — WARNING
+
+**Fixed:** 18f99c7d (2026-12-12, gsd-code-fixer)
 
 **File:** `lib/db/copy-count.ts:19-23`, `app/design/actions.ts:96-103,161-167`
 **Issue:** `validStartedFrom` validates only that `startedFromBoard.id` is shaped like a uuid and that the name is
@@ -268,6 +272,8 @@ started_from_name = null where id = row.id` (or run the public check with `publi
 
 ### WR-03: Display-name uniqueness folds whitespace differently in JS and in Postgres — WARNING
 
+**Fixed:** 7328d602 (2026-12-12, gsd-code-fixer)
+
 **File:** `lib/shop/display-name-choice.ts:24-26`, `lib/shop/display-name.ts:26`, `drizzle/0018_display_name_unique.sql`
 **Issue:** The migration's index key is `lower(regexp_replace(btrim(display_name), '\s+', ' ', 'g'))`. Postgres
 `btrim` with no character list strips ASCII spaces only, and its `\s` class does not include U+00A0 (no-break space) or
@@ -287,6 +293,8 @@ and store `name` (not the raw value), so the database only ever sees ASCII space
 `displayNameKey` agree. Add `"Chris K"` vs `"Chris K"` to `display-name-choice.test.ts` as a collision case.
 
 ### WR-04: A report burns a rate-limit slot before the board is checked — WARNING
+
+**Fixed:** 2da91043 (2026-12-12, gsd-code-fixer)
 
 **File:** `app/actions/shop.ts:88-90`
 **Issue:** `takeShopReportSlotForRequest(userId)` runs before `reportTargetOf(id.data)`, so a request for a private,
@@ -308,6 +316,8 @@ The database read is one indexed select on a public board; the limiter still bou
 which is what it is for.
 
 ### WR-05: `/shop?page=N` past the end runs the page query at an out-of-range offset before redirecting — WARNING
+
+**Fixed:** 70b3d240 (2026-12-12, gsd-code-fixer)
 
 **File:** `app/shop/page.tsx:35-38`, `lib/shop-server.ts:59-84`
 **Issue:** `readShopPage(page)` computes `offset = (page - 1) * SHOP_PAGE_SIZE` from the raw page number and runs the
@@ -335,6 +345,8 @@ cheap count read. Either way `clampPage` stops being dead code.
 
 ### IN-01: `accountDeletionStatements`'s comment and `deleteAccountData`'s result still count three deletes — INFO
 
+**Fixed:** 272bc664 (2026-12-12, gsd-code-fixer)
+
 **File:** `lib/db/account-deletion.ts:27-34,55-58`
 **Issue:** The doc comment opens "The three owner-scoped deletes" and `deleteAccountData` destructures three results,
 discarding the fourth (the ratings delete). The statement itself is correct; the words and the returned
@@ -343,6 +355,8 @@ discarding the fourth (the ratings delete). The statement itself is correct; the
 result type.
 
 ### IN-02: Full error objects logged on the Shop's server paths — INFO
+
+**Not fixed (orchestrator's choice)**
 
 **File:** `app/actions/shop-board.ts:38`, `lib/shop-server.ts:49,82`, `lib/community-server.ts:130,135`
 **Issue:** These log the whole error, while `lib/shop-logo-server.ts:91` in the same phase logs only `error.name` and
@@ -354,12 +368,16 @@ it to the four new sites.
 
 ### IN-03: Unused exports — INFO
 
+**Not fixed (orchestrator's choice)**
+
 **File:** `lib/shop/blocked-words.ts` (`normaliseName`, `BLOCKED_WORD_SOURCE`), `lib/shop/paging.ts:29` (`clampPage`)
 **Issue:** Exported but imported by no app code (tests only). `clampPage` is the fix for WR-05; the other two can be
 unexported or kept as test seams, but should say so.
 **Fix:** Wire `clampPage` in (WR-05); mark the blocked-words helpers `/** test seam */` or drop the export.
 
 ### IN-04: Two single-column selects of the same `user_preferences` row — INFO
+
+**Not fixed (orchestrator's choice)**
 
 **File:** `lib/community-server.ts:127-137`, `lib/db/queries.ts` (`readDisplayNamePreference`, `readBrandInShopPreference`)
 **Issue:** The hand-off reads `display_name` and `brand_in_shop` from the same row in two queries. The separate
@@ -370,6 +388,8 @@ given, but one select returning both columns can feed both outcomes.
 
 ### IN-05: `deleteModel` revalidates `/` but not `/shop` — INFO
 
+**Fixed:** 4d8795e2 (2026-12-12, gsd-code-fixer)
+
 **File:** `app/design/actions.ts:349-362`
 **Issue:** Every other visibility-changing action (`saveModel` first save, `renameModel`, `setModelPublic`,
 `hideModel`) revalidates both paths; `deleteModel` only `/`. `/shop` renders dynamically (it awaits `searchParams` and
@@ -377,6 +397,8 @@ the session), so nothing stale is actually served today — but the asymmetry wi
 **Fix:** `.returning({ isPublic: models.isPublic })` and `if (row?.isPublic) revalidatePath("/shop")`.
 
 ### IN-06: Drawing formulas living in components rather than `lib/geometry` — INFO
+
+**Not fixed (orchestrator's choice)**
 
 **File:** `components/shop/shop-preview-drawings.tsx:38,66`, `components/bottom/top-view-art.ts` (`topViewKDots`,
 `topViewBoxHeight`, `sideViewBoxHeight`)
@@ -388,6 +410,8 @@ it is a measured ratio or a guess.
 `top-view-art.ts` so a future change to the TOP VIEW's scale is caught.
 
 ### IN-07: Page-thread fallback's `afterPaint` waits on `requestAnimationFrame` — INFO
+
+**Not fixed (orchestrator's choice)**
 
 **File:** `components/shop/shop-wire-view.tsx:11`
 **Issue:** When no `Worker` is available the wire is built on the page after `afterPaint()`, which resolves only when
@@ -441,6 +465,8 @@ What the suite cannot prove, said once so nobody reads the green run as more tha
 
 #### WT-01: `openShopCard` clicks a server-rendered card with no hydration guard and no retry — a pre-hydration click is a 30-second timeout, not a retry
 
+**Fixed:** 3ddff711 (2026-12-12, gsd-code-fixer)
+
 **File:** `e2e/helpers/shop.ts:61-68` (used by every `shop-*.spec.ts`; e.g. `e2e/shop-home.spec.ts:149`, `e2e/shop-preview.spec.ts:32`, `e2e/shop-logo.spec.ts:38`)
 **Severity:** WARNING
 **Issue:** The cards are server-rendered HTML (`components/shop/shop-shelf.tsx` is a Server Component) and the preview opens from a client `onClick`. Every caller first waits for `shopCards(page).toHaveCount(20)`, which is satisfied the moment the server HTML lands — before React has attached the handler. `openShopCard` then does one `card.click()` and `preview.waitFor({ state: "visible" })`. If the click lands in the hydration gap, nothing opens and the helper waits out its full timeout and fails; there is no second attempt. The project already knows this race: `e2e/helpers/settings.ts:39-60` (`openSettingsMenu`) waits for a `__reactFiber` key on the button and wraps the tap in `expect(...).toPass()` for exactly this reason, and the memory note on the RAILS sideways cliff records a spec that "raced hydration". On the busy dev server the Shop specs themselves budget 90–240 s per test, so the gap is real.
@@ -465,6 +491,8 @@ export async function openShopCard(page: Page, name: string): Promise<Locator> {
 
 #### WT-02: The production spec proves "the flag is unset", not "the `NODE_ENV` guard works" — and its header claims both
 
+**Fixed:** 19e92e6e (2026-12-12, gsd-code-fixer)
+
 **File:** `e2e/prod/shop-stand-in.spec.ts:11-17` (header), `36-98` (every case)
 **Severity:** WARNING
 **Issue:** The header says the stand-in is dead in production because `playwright.prod.config.ts` strips `SHAPER_SHOP_STAND_IN` AND because the server files read the literal `process.env.NODE_ENV`. The spec can only ever observe the first: `playwright.prod.config.ts:31-35` drops the whole dev `env` block, so under `next start` the flag is simply absent and `shopStandInEnabled({ nodeEnv, flag: undefined })` is false for any `nodeEnv`. Every assertion in the file would pass identically if the `nodeEnv !== "production"` half of the guard were deleted. The `NODE_ENV` half is what protects the live site if the flag is ever set in Vercel by mistake, and it is covered only by the unit table in `shop-stand-in.test.ts:50-61` plus the source pin in WT-04 — not by this "production-build proof".
@@ -472,6 +500,8 @@ export async function openShopCard(page: Page, name: string): Promise<Locator> {
 **Fix:** Either (a) state plainly in the header that this spec proves the stripped-flag path and point at the unit table for the `NODE_ENV` path, or (b) add one case that runs the production server WITH the flag — a second `webServer` entry or a one-off `SHAPER_SHOP_STAND_IN=1 npx next start` step in the go-live recipe — and asserts `[data-shop-card-id^="stand-in-shop-"]` has count 0. (b) is the only thing that proves the sentence the header currently makes.
 
 #### WT-03: The page-clamp proof assumes the dev branch holds 50 or fewer public boards
+
+**Fixed:** b6078e78 (2026-12-12, gsd-code-fixer)
 
 **File:** `e2e/prod/shop-stand-in.spec.ts:90-97`
 **Severity:** WARNING
@@ -486,6 +516,8 @@ expect(landed).toBe(pages ? Number(/of (\d+)/.exec(pages)![1]) : 1);
 ```
 
 #### WT-04: The "literal `process.env`" pin covers one of the three files that read the Shop flag, and the "only playwright.config.ts sets the flag" walk skips the places a flag is actually set
+
+**Fixed:** 27081155 (2026-12-12, gsd-code-fixer)
 
 **File:** `lib/shop/shop-stand-in.test.ts:300-305`, `330-336`
 **Severity:** WARNING
@@ -505,6 +537,8 @@ const setters = [...sourceFiles("app"), ...sourceFiles("lib"), ...sourceFiles("c
 
 #### WT-05: "The public shape carries no owner" is proven on the stand-in's fixture rows, and the real guard has a same-line loophole
 
+**Fixed:** 3f24ce11 (2026-12-12, gsd-code-fixer)
+
 **File:** `lib/shop/shop-source.test.ts:261-278` (test 7); `lib/db/shop-queries.test.ts:71-80`
 **Severity:** WARNING
 **Issue:** Test 7 JSON-stringifies `standInShopRows(51)` and `shopCardsFromRows(...)` and asserts no `user_`, `clerk`, `@`, `data:image`, `"logo"`. Those are the stand-in author's own strings; the stand-in's one owner id is `SHOP_STAND_IN_USER = "stand-in-shop-user"`, which matches none of the patterns. If `ShopRow` gained `ownerId: string` tomorrow, the fixture would fill it with that string and test 7 would still pass while the real query handed every owner id to the browser. The real protection is `shop-queries.test.ts:71-80` (exactly two lines mention `models.clerkUserId`, each the join or the `own` flag) — but that check is per LINE: `own: viewerId === null ? sql\`false\` : sql\`(${models.clerkUserId} = ${viewerId})\`, ownerId: models.clerkUserId,` on one line passes the `/\bown\s*:/` test and the count of 2.
@@ -523,6 +557,8 @@ And rename test 7 to say what it proves ("the stand-in's rows and cards carry no
 
 #### WT-06: The `package.json` pin is a phase gate that outlives the phase
 
+**Fixed:** 1a376dd0 (2026-12-12, gsd-code-fixer)
+
 **File:** `lib/shop/shop-source.test.ts:375-414` (test 10)
 **Severity:** WARNING
 **Issue:** The test asserts both dependency maps equal a typed snapshot "of origin/main's of 2026-12-12". That proves Phase 21 added no package — a legitimate review question for this phase's go-live — but it ships as a permanent unit test. Every future `npm install x`, every Dependabot bump of a caret range (`next@16.3.6` → `16.3.7`, `@clerk/nextjs@^7.8.2` → `^7.9.0`) fails `npm test` with a 30-line diff and no sentence saying "update this list". `npm test` is the first gate in every go-live recipe in the project's memory, so the first unrelated bump after launch breaks it.
@@ -536,6 +572,8 @@ it("10. the Shop added no runtime package", () => {
 ```
 
 #### WT-07: `importMyDesigns`' visibility check passes trivially if an insert has no `.returning(`
+
+**Fixed:** 1778e092 (2026-12-12, gsd-code-fixer)
 
 **File:** `lib/db/ownership.test.ts:546-553`
 **Severity:** WARNING
@@ -553,6 +591,8 @@ for (const insert of inserts) {
 
 #### WT-08: The logo-column count's comment contradicts its own assertion
 
+**Fixed:** 257d71d1 (2026-12-12, gsd-code-fixer)
+
 **File:** `lib/db/shop-logo-queries.test.ts:103-104`
 **Severity:** WARNING
 **Issue:** The comment says "Every mention of the logo column: the three in the second select, and the one `is not null` test in the first" (four), and the assertion is `toHaveLength(2)`. The assertion is right — `/userPreferences\.brandLogo\b/` does not match `brandLogoWidth`/`brandLogoHeight` because `\b` fails before `W`/`H`, so the two matches are `brandLogo,` (line 46) and `${userPreferences.brandLogo} is not null` (line 30). The comment is wrong, and it is the comment a maintainer reads when the count changes. Anyone "fixing" the assertion to 4 to match the comment would make the test pass for a source that reads the logo column twice more (e.g. once in `shopLogoOwnerOf`, defeating Phase 19 D-05).
@@ -561,6 +601,8 @@ for (const insert of inserts) {
 
 #### WT-09: The webhook's batch mock returns three result arrays for four statements
 
+**Fixed:** 05ea881e (2026-12-12, gsd-code-fixer)
+
 **File:** `lib/clerk-webhook-route.test.ts:291-304`; the same shape in `lib/db/account-deletion.test.ts:68-78`
 **Severity:** WARNING
 **Issue:** R1 asserts the batch now carries FOUR statements (the `model_ratings` delete added) but `batchSpy.mockResolvedValue([...])` still answers THREE arrays. It passes only because `lib/db/account-deletion.ts:55` destructures three of the four results and never looks at `[3]`. The fixture no longer describes what the driver returns, so the test is no longer a faithful double: if `deleteAccountData` is later taught to report `ratings: deletedRatings.length` (the obvious next step for the "Deleted: …" line), reading `undefined.length` throws in the test and looks like a product bug when it is the mock.
@@ -568,12 +610,16 @@ for (const insert of inserts) {
 
 #### WT-10: Two assertions restate the formula under test
 
+**Fixed:** a60cd256 (2026-12-12, gsd-code-fixer)
+
 **File:** `lib/shop/rating.test.ts:39-40`
 **Severity:** WARNING
 **Issue:** `expect(one).toBeCloseTo((1 / (1 + m)) * 5 + (m / (1 + m)) * c)` and the `forty` line are the implementation of `weightedRating` typed out a second time with the same constants; they can only fail if the function stops being that expression, which is what line 24-28 and the crossing test at 45-55 already prove. The comment beside them says "The research measured 3.75 and 4.6556 … recomputed here, never transcribed" — the numbers the research actually measured are the one thing these lines do NOT check. CLAUDE.md Rule 1 is about geometry fixtures, and the Shop's score is not geometry, so this is not a Rule 1 breach; it is two lines of a test that cannot fail independently of the two lines above it.
 **Fix:** Keep the `toBeLessThan` (the real property) and either delete lines 39-40 or make them the research's figures with a tolerance, so the constants are pinned by their consequence rather than their formula: `expect(one).toBeCloseTo(3.75, 2); expect(forty).toBeCloseTo(4.6556, 3);`.
 
 #### WT-11: The hand-written-litres guard is narrower than its title
+
+**Fixed:** bfb7ddec (2026-12-12, gsd-code-fixer)
 
 **File:** `lib/units-isolation.test.ts:829`, `857-860`
 **Severity:** WARNING
@@ -604,3 +650,17 @@ For the orchestrator's record, these were checked and came up clean:
 _Reviewed: 2026-12-12_
 _Reviewer: Claude (gsd-code-reviewer, Fable 5.1)_
 _Depth: standard_
+
+
+---
+
+## Fixer's notes (gsd-code-fixer, 2026-12-12)
+
+Where a fix differs from the report's own suggestion, and why:
+
+- **WR-01**: the update path refuses only when the name CHANGES (`existing.name !== trimmed`) on a public board, so a board that already carries a name (an autosave of the same name) is never locked out of saving. The row is read only when the new name is blocked.
+- **WR-02**: besides the counter's `is_public` / `hidden_at` condition, the first save asks `shopWriteTargetOf` (the Shop's own "is this board in the Shop?" read) BEFORE the batch and drops both the id and the name of an original that is not in the Shop, instead of a follow-up update on the new row (which would have added a second `db.update` to `saveModel` and broken the ownership walk's first-update pin). `app/design/actions.ts` joined the pinned importers of `lib/db/shop-writes.ts`.
+- **WR-04**: `lib/db/shop-writes.test.ts` used to pin the slot BEFORE the board read; it now pins the board read first and the slot before the logo read, the delivery and the send.
+- **WR-05**: the read answers the page it actually read (`page` is the clamped page) and `/shop` redirects when that is below the requested one; the stand-in path clamps the same way.
+- **WT-11**: `toFixed(2)` is left outside the litres guard on purpose: the VOLUME calculation card and the dev-only reports under `lib/models/` show litres to two places as a measurement of the calculation. The guard now catches `toFixed(0|1)`, `toPrecision`, `Math.round(...)` and the no-space `L`, with the SVG path carve-out explicit.
+- **IN-01**: the webhook's answer body and log line also gained `, ratings N` (support-facing, never shown to a shaper).

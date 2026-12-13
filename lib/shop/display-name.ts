@@ -4,7 +4,7 @@
  *
  * - Anything but text is refused (`not-text`), and so is text holding a control character, which no keyboard types into
  *   a one-line field.
- * - The text is trimmed. Nothing left is refused (`empty`): since D-36 (2026-12-12) every signed-in shaper has a display
+ * - The text is trimmed, and every run of spaces of any kind (a no-break space included) becomes one ASCII space. Nothing left is refused (`empty`): since D-36 (2026-12-12) every signed-in shaper has a display
  *   name, chosen once in the dialog that cannot be dismissed, so a name can be changed but never cleared — an empty name
  *   would put a board in the Shop with no maker, which the D-04 amendment rules out.
  * - More than 32 characters is refused (`too-long`); the field's own `maxLength` is a convenience, this is the rule.
@@ -30,7 +30,12 @@ export function readDisplayNameInput(value: unknown): DisplayNameInputResult {
   const trimmed = value.trim();
   if (trimmed === "") return { ok: false, reason: "empty" };
   if (CONTROL_CHARACTER.test(trimmed)) return { ok: false, reason: "not-text" };
-  if (trimmed.length > DISPLAY_NAME_MAX) return { ok: false, reason: "too-long" };
-  if (isBlockedName(trimmed)) return { ok: false, reason: "blocked-name" };
-  return { ok: true, name: trimmed };
+  // Every run of spaces — a no-break space from Option-Space or a paste, an ideographic space, any Unicode space — becomes
+  // one plain space BEFORE the length, blocked-word and reserved checks and before anything is stored, so the name the
+  // database sees holds only ASCII spaces and migration 0018's index (which folds ASCII whitespace alone) agrees with
+  // `displayNameKey`: `Chris K` typed with a no-break space is the same name as `Chris K`, never a look-alike (review WR-03).
+  const name = trimmed.replace(/\s+/g, " ");
+  if (name.length > DISPLAY_NAME_MAX) return { ok: false, reason: "too-long" };
+  if (isBlockedName(name)) return { ok: false, reason: "blocked-name" };
+  return { ok: true, name };
 }

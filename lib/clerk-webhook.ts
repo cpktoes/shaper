@@ -36,8 +36,8 @@ import type { SignUpNoticeOutcome, SignUpUser } from "./contact/sign-up-notice";
  * identifying.
  */
 
-/** What deleting an account removed: saved boards, the settings row, and (quick 261016-mkb) saved blanks. */
-export type AccountDataDeleted = { boards: number; settings: number; savedBlanks: number };
+/** What deleting an account removed: saved boards, the settings row, (quick 261016-mkb) saved blanks and (Phase 21) the stars given to Shop boards. */
+export type AccountDataDeleted = { boards: number; settings: number; savedBlanks: number; ratings: number };
 
 export type ClerkWebhookLogLevel = "info" | "warn" | "error";
 
@@ -116,13 +116,13 @@ export async function handleClerkEvent(event: WebhookEvent, deps: ClerkWebhookDe
   }
 
   try {
-    const { boards, settings, savedBlanks } = await deps.deleteAccountData(clerkUserId);
+    const { boards, settings, savedBlanks, ratings } = await deps.deleteAccountData(clerkUserId);
     deps.log(
       "info",
-      `Clerk webhook: user.deleted — deleted saved boards ${boards}, settings rows ${settings}, saved blanks ${savedBlanks}`,
+      `Clerk webhook: user.deleted — deleted saved boards ${boards}, settings rows ${settings}, saved blanks ${savedBlanks}, ratings ${ratings}`,
     );
     return textResponse(
-      `Deleted: saved boards ${boards}, settings rows ${settings}, saved blanks ${savedBlanks}`,
+      `Deleted: saved boards ${boards}, settings rows ${settings}, saved blanks ${savedBlanks}, ratings ${ratings}`,
       200,
     );
   } catch {

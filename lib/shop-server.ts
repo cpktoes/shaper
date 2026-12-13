@@ -13,7 +13,7 @@ import { auth } from "@clerk/nextjs/server";
 import { boardIdOf } from "./account/import-designs";
 import { countPublicBoards, listPublicBoards, publicBoardById, type ShopBoardRow } from "./db/shop-queries";
 import { isFounderClaims } from "./founder";
-import { SHOP_PAGE_SIZE, SHOP_SHELF_SIZE, pageCount } from "./shop/paging";
+import { SHOP_PAGE_SIZE, SHOP_SHELF_SIZE, clampPage, pageCount } from "./shop/paging";
 import { shopCardsFromRows, type ShopPageRead, type ShopRead, type ShopViewer } from "./shop/shop-board";
 import { SHOP_STAND_IN_BROKEN_ID, shopStandInViewer, standInRowsFor } from "./shop/shop-stand-in";
 import { shopStandInForRequest } from "./shop-stand-in-server";
@@ -53,31 +53,33 @@ async function readShopShelfNow(): Promise<ShopRead> {
 
 /**
  * One `/shop` page, fifty boards from `(page - 1) * 50` in the Shop's order — the order is the query's, never a sort
- * here. The caller clamps `page` against `pages`; this reads what it is asked for.
+ * here. The boards are counted first and the page held inside 1 and the last page BEFORE the page is read, so a page far
+ * past the end never runs a query at a huge offset (review WR-05); the answer's `page` is the page that was actually read,
+ * and the caller sends the browser there when it differs from the address's.
  */
 export async function readShopPage(page: number): Promise<ShopPageRead> {
-  const offset = (page - 1) * SHOP_PAGE_SIZE;
   try {
     const standIn = await shopStandInForRequest();
     if (standIn) {
       if (standIn.choice === "error") throw new Error("the Shop stand-in was asked to fail");
       const { signedIn, canHide } = shopStandInViewer(standIn.choice);
       const rows = standInRowsFor(standIn.choice, standIn.state);
+      const landed = clampPage(page, rows.length);
+      const offset = (landed - 1) * SHOP_PAGE_SIZE;
       return {
         ok: true,
         cards: shopCardsFromRows(rows.slice(offset, offset + SHOP_PAGE_SIZE)),
         total: rows.length,
-        page,
+        page: landed,
         pages: pageCount(rows.length),
         viewer: { signedIn, canHide },
       };
     }
     const { userId, viewer } = await sessionViewer();
-    const [rows, total] = await Promise.all([
-      listPublicBoards({ limit: SHOP_PAGE_SIZE, offset, viewerId: userId }),
-      countPublicBoards(),
-    ]);
-    return { ok: true, cards: shopCardsFromRows(rows), total, page, pages: pageCount(total), viewer };
+    const total = await countPublicBoards();
+    const landed = clampPage(page, total);
+    const rows = await listPublicBoards({ limit: SHOP_PAGE_SIZE, offset: (landed - 1) * SHOP_PAGE_SIZE, viewerId: userId });
+    return { ok: true, cards: shopCardsFromRows(rows), total, page: landed, pages: pageCount(total), viewer };
   } catch (error) {
     console.error("Shaper: the Community Board Shop's page could not be read", error);
     return { ok: false };
