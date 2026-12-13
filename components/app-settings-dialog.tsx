@@ -30,6 +30,10 @@
  * (`family="mark"`) — whole millimetres in Metric, sixteenths in Imperial. Each field's typed bounds
  * come from the same `measureSlider` + `typedFieldBounds` pair every other typed field uses, over
  * the ranges declared beside the defaults themselves, so an out-of-range value clamps silently.
+ *
+ * INSTALL AS AN APP (quick 261212-w3q) closes the app-wide groups, after BLANK MAKERS and before the first hairline: how
+ * to install the app on the shaper's own device, from `components/install/install-note.tsx`, drawn only where there is
+ * a way to install and never inside the installed app.
  */
 
 import { useId, useRef } from "react";
@@ -63,6 +67,7 @@ import type { Mm, UnitsSystem } from "@/lib/geometry/units";
 import { isLastShownMaker } from "@/lib/blank-makers-preference";
 import { KNOWN_BLANK_VENDORS } from "@/lib/blanks/vendors";
 import { GROUP_LABEL_CLASS } from "@/components/app-settings-styles";
+import { InstallNote } from "@/components/install/install-note";
 
 /**
  * The live example board under each Units button (D-06) — a fixed reference (Shortboard) run
@@ -290,6 +295,8 @@ export function AppSettingsDialog({
             </p>
           )}
         </section>
+
+        <InstallNote place="settings" />
 
         <div aria-hidden className="border-t border-surf-line-faint" />
 
