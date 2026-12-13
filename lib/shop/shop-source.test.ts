@@ -379,6 +379,11 @@ describe("the Shop's source contract (Phase 21, 21-08)", () => {
     expect(SHOP_COPY.rack.captionInShop).toBe(" · In the Shop");
     expect(SHOP_COPY.rack.captionHidden).toBe(" · Hidden from the Shop");
     expect(SHOP_COPY.rack.captionStartedFrom("Fish")).toBe(" · Started from Fish");
+    // The Shop's mark on the rack card and the design pages (quick 261213-fah, sketch 025, the founder's choice of 2026-12-13).
+    expect(SHOP_COPY.mark.public).toBe("In the Shop — anyone can see this board.");
+    expect(SHOP_COPY.mark.hidden).toBe("Hidden from the Shop — only you see this.");
+    expect(SHOP_COPY.mark.pagePublic).toBe("In the Shop — saving this board updates it there too.");
+    expect(SHOP_COPY.mark.pageHidden).toBe("Hidden from the Shop — only you see this board.");
     expect(SHOP_COPY.settings.label).toBe("Display name");
     expect(SHOP_COPY.settings.useBrandName).toBe("Use my brand name");
     expect(SHOP_COPY.openCopyMode.title).toBe("Open a copy of this board?");

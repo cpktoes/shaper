@@ -509,7 +509,7 @@ describe("design-store.tsx — an untouched new board follows the live tip defau
   });
 
   it("no handler that sets state skips startedFrom except opening a preset or a saved board, the save bookkeeping and undo", () => {
-    const exempt = new Set(["applyPreset", "applyModel", "applyBoardFile", "setModelId", "setOpenBoardLocked", "noteRenamed", "flushAutosave", "performSave", "undoEdit", "redoEdit"]);
+    const exempt = new Set(["applyPreset", "applyModel", "applyBoardFile", "setModelId", "setOpenBoardLocked", "setOpenBoardShop", "noteRenamed", "flushAutosave", "performSave", "undoEdit", "redoEdit"]);
     for (const { name, body } of allHandlers()) {
       if (exempt.has(name)) continue;
       expect(body, `${name} edits the board without startedFrom`).toContain("startedFrom(");
@@ -571,7 +571,7 @@ describe("design-store.tsx — the board lock is the real guard (quick 261008-ls
   });
 
   it("the bookkeeping handlers never mark the board dirty", () => {
-    for (const name of ["setOpenBoardLocked", "noteRenamed", "flushAutosave"]) {
+    for (const name of ["setOpenBoardLocked", "setOpenBoardShop", "noteRenamed", "flushAutosave"]) {
       expect(handler(name), name).not.toMatch(/\bdirty:\s*true\b/);
     }
   });
@@ -580,6 +580,42 @@ describe("design-store.tsx — the board lock is the real guard (quick 261008-ls
     const body = handler("performSave");
     expect(body).toMatch(/result\.locked/);
     expect(body).toMatch(/lockedRef\.current = true/);
+  });
+});
+
+describe("design-store.tsx — the open board's Shop state, beside its lock (quick 261213-fah, sketch 025)", () => {
+  it("the Shop state is in neither the saved fields nor the undo history", () => {
+    expect(memo("designSnapshotFields").object).not.toMatch(/\bshop\b/);
+    expect(memo("designSnapshotFields").deps).not.toMatch(/\bshop\b/);
+    expect(memo("historySnapshot").object).not.toMatch(/\bshop\b/);
+    expect(memo("historySnapshot").deps).not.toMatch(/\bshop\b/);
+  });
+
+  it("a new board starts private", () => {
+    const start = SOURCE.indexOf("const DEFAULT_DESIGN_STATE: DesignState =");
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(balancedFrom(SOURCE, SOURCE.indexOf("{", start))).toMatch(/\bshop:\s*"private"/);
+  });
+
+  it("setOpenBoardShop is bookkeeping: it writes only the Shop state, never marks the board dirty and never starts it", () => {
+    const body = handler("setOpenBoardShop");
+    expect(body).toMatch(/shop:\s*next/);
+    expect(body).not.toMatch(/\bdirty:/);
+    expect(body).not.toContain("startedFrom(");
+    expect(body).not.toContain("noteEdit(");
+  });
+
+  it("applyModel writes the Shop state from its fourth argument", () => {
+    const body = handler("applyModel");
+    expect(body).toMatch(/const applyModel = \(id: string, snapshot: DesignSnapshotFields, locked: boolean, shop: RackShopState\)/);
+    expect(body).toMatch(/\n\s+locked,\s*\n\s+shop,\s*\n/);
+  });
+
+  it("the Shop state and its setter are on the context value", () => {
+    const start = SOURCE.search(/const value: DesignContextValue = \{/);
+    const value = balancedFrom(SOURCE, start + "const value: DesignContextValue =".length);
+    expect(value).toMatch(/\n\s+shop: state\.shop,/);
+    expect(value).toMatch(/\n\s+setOpenBoardShop,/);
   });
 });
 

@@ -178,6 +178,7 @@ import {
 } from "@/lib/geometry/volume";
 import { type Litres, type Mm, mm } from "@/lib/geometry/units";
 import type { DesignSnapshotFields } from "@/lib/models/design-snapshot";
+import type { RackShopState } from "@/lib/models/rack-models";
 import {
   OPEN_BOARD_WRITE_DEBOUNCE_MS,
   clearOpenBoardCopy,
@@ -306,6 +307,13 @@ interface DesignState {
    * of the open board (quick 261019-ep5), so a locked board comes back locked after a reload; it is
    * dropped with the row when a different account signs in. */
   locked: boolean;
+  /** Where the open saved board stands with the Community Board Shop (quick 261213-fah, sketch 025): `public`, `hidden`
+   * (the founder hid it) or `private`. Read from the board's row when it is opened (`applyModel`), given by the server at
+   * a board's first save (`markSaved`), changed by the Board Rack's Make public, premium tick and Unhide on the open
+   * board (`setOpenBoardShop`), and put right when the open board is opened again from the rack. Session bookkeeping like
+   * `modelId`: in neither `designSnapshotFields` nor the undo history. Display only — it draws the Shop's mark beside
+   * Save and in the tab band, and is never sent anywhere. */
+  shop: RackShopState;
   /** Phase 21 (D-12, D-13): the Community Board Shop board this board was opened from with `Open as a Copy`, by id and
    * name, or null. Set only by `applyBoardFile`'s second argument; `applyPreset` and `applyModel` reset it (their
    * wholesale replace spreads `DEFAULT_DESIGN_STATE`). Session bookkeeping like `modelId`: in neither
@@ -332,6 +340,7 @@ const DEFAULT_DESIGN_STATE: DesignState = {
   dirty: false,
   saveStatus: "idle",
   locked: false,
+  shop: "private",
   startedFromBoard: null,
 };
 
@@ -498,8 +507,9 @@ interface DesignContextValue {
    * shape exactly: spreads `DEFAULT_DESIGN_STATE`, then sets every field the snapshot carries
    * plus `modelId` and `boardStarted: true`. Wholesale replace, never a patch merge — D-11 says
    * reopening restores the design exactly, and a merge would let the board being replaced leak
-   * into the board being opened. */
-  applyModel: (id: string, snapshot: DesignSnapshotFields, locked: boolean) => void;
+   * into the board being opened. `locked` and `shop` come from the board's row: its lock, and where
+   * it stands with the Community Board Shop (quick 261213-fah). */
+  applyModel: (id: string, snapshot: DesignSnapshotFields, locked: boolean, shop: RackShopState) => void;
   /** Opens a board from a file (quick 261103-k8o, Open a board file… on the home page) as a NEW,
    * unsaved board under the file's name: never saved, never locked, ready for Save like any new
    * board. Wholesale replace, like `applyPreset`, with its resets. Phase 21: `Open as a Copy` in the
@@ -594,6 +604,12 @@ interface DesignContextValue {
   /** Turns the open board's lock on or off in the store — bookkeeping only, after the server has
    * stored the new lock (the rack's lock row, the top bar's Unlock). Changes nothing in the design. */
   setOpenBoardLocked: (next: boolean) => void;
+  /** Where the open saved board stands with the Community Board Shop (quick 261213-fah): draws the Shop's mark beside
+   * Save and in the tab band. */
+  shop: RackShopState;
+  /** Changes the open board's Shop state in the store — bookkeeping only, after the server has stored the change (the
+   * rack's Make public, premium tick and Unhide, or opening the open board again). Changes nothing in the design. */
+  setOpenBoardShop: (next: RackShopState) => void;
   /** The board open in the editor was renamed from the Board Rack: updates only the store's name
    * (no edit, no autosave, no undo step), so a locked board's name stays in step with the rack. */
   noteRenamed: (name: string) => void;
@@ -999,7 +1015,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   // sets boardStarted true (a board is in progress) but leaves dirty at DEFAULT_DESIGN_STATE's
   // false, because the store now matches the row exactly (D-09) — there is nothing to autosave
   // until the shaper changes something.
-  const applyModel = (id: string, snapshot: DesignSnapshotFields, locked: boolean) => {
+  const applyModel = (id: string, snapshot: DesignSnapshotFields, locked: boolean, shop: RackShopState) => {
     // A fresh row has no save-failure history of its own — carrying over a backoff earned by
     // whatever board was open before would slow its first autosave for no reason.
     consecutiveFailuresRef.current = 0;
@@ -1035,6 +1051,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
       modelId: id,
       boardStarted: true,
       locked,
+      shop,
     }));
   };
 
@@ -1283,6 +1300,11 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     lockedRef.current = next;
     setState((prev) => ({ ...prev, locked: next }));
   };
+
+  // The open board's Shop state changed (quick 261213-fah): the rack's Make public, premium tick or Unhide landed on the
+  // board open in the editor, or the open board was opened again from the rack. Bookkeeping after the server stored the
+  // change, like setOpenBoardLocked: no noteEdit, no startedFrom, no dirty — it only moves the Shop's mark.
+  const setOpenBoardShop = (next: RackShopState) => setState((prev) => ({ ...prev, shop: next }));
 
   // The board open in the editor was renamed from the Board Rack while it is locked (quick
   // 261008-lsy). Bookkeeping only — no dirty, no undo step — so the store never holds a stale name
@@ -2279,6 +2301,8 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     locked: state.locked,
     startedFromBoard: state.startedFromBoard,
     setOpenBoardLocked,
+    shop: state.shop,
+    setOpenBoardShop,
     noteRenamed,
     flushAutosave,
     hasBoardInProgress: state.boardStarted,

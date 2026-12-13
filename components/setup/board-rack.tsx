@@ -467,10 +467,16 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
   };
 
   /** Opens a board exactly as the old cards did: the saved board through the setup screen's
-   * `handleSelectModel` (with its replace-board check), the unsaved one straight to the editor. */
+   * `handleSelectModel` (with its replace-board check), the unsaved one straight to the editor. The board goes with its
+   * Shop state as the rack shows it (quick 261213-fah), so a Make public made a moment ago — before the server's redraw
+   * of the rack has landed — already shows its mark on the design pages. */
   const openBoard = (board: RackBoard) => {
     if (board.model) {
-      onSelectModel({ ...board.model, locked: chosenLocks.current.get(board.model) ?? board.model.locked });
+      onSelectModel({
+        ...board.model,
+        locked: chosenLocks.current.get(board.model) ?? board.model.locked,
+        shop: shopOf(board.model),
+      });
     } else {
       onContinue();
     }

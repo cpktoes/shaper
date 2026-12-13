@@ -22,6 +22,7 @@ import { NavAuthControl } from "@/components/auth/nav-auth-control";
 import { SaveButton } from "@/components/design/save-button";
 import { PhoneTopBar } from "@/components/design/phone-top-bar";
 import { Wordmark } from "@/components/wordmark";
+import { ShopMark, usePageShopMark } from "@/components/shop/shop-mark";
 
 /** The eight design screens, in order — the one copy every reader shares, so the labels and order can
  * never drift: the desktop row below, the phone menu's eight screen tiles (handed this same list as a
@@ -74,6 +75,8 @@ const DESKTOP_NAV_CLASS =
 
 export function SiteNav() {
   const pathname = usePathname();
+  // The Shop's mark beside Save (quick 261213-fah): a saved board in the Shop, or hidden from it, on a design screen.
+  const shopMark = usePageShopMark();
 
   return (
     <>
@@ -96,8 +99,21 @@ export function SiteNav() {
             from 1280 — so eight links, the chrome and `Sign in` fit at 820 without overflowing, and
             from 910 `Sign in` stays on one line (Phase 17 UI-SPEC §10, measured with BOTTOM added:
             with the old 12 / 16 / 20 the row overflowed by 63 dots at 820 and `Sign in` wrapped at
-            1024; 8 below 1024 still overflowed by 15). From 1280 up the gap is exactly as it was. */}
-        <div className="flex items-center gap-1.5 lg:gap-3 xl:gap-5">
+            1024; 8 below 1024 still overflowed by 15). From 1280 up the gap is exactly as it was.
+
+            While the Shop's mark draws beside Save (quick 261213-fah, sketch 025) the gap below 1024 is 4 dots instead of
+            6, and only then. The mark is 16 dots and one more gap; at 820 the logo is already at its 100.2-dot floor, so
+            nothing else can give. Measured on the real app (a practice-rack board, the suite's 28-dot account circle): at
+            820 with the mark and gaps of 6 the row ran 13 dots past the window and the page scrolled sideways; with gaps
+            of 4 it ends 13 dots inside it (a locked public board, with Unlock in place of Saved, 10.3). At 1024 (gaps
+            12) the logo gives 18 dots (175.4 to 157.1); at 1280 nothing gives. A page with no mark — the home page, a
+            private or never-saved board — keeps the row exactly as it was. Width alone picks this gap, as it always
+            has; nothing here reads the pointer or the height. */}
+        <div
+          className={
+            shopMark === null ? "flex items-center gap-1.5 lg:gap-3 xl:gap-5" : "flex items-center gap-1 lg:gap-3 xl:gap-5"
+          }
+        >
           {NAV_LINKS.map((link) => {
             const active = pathname === link.href || pathname?.startsWith(`${link.href}/`);
             return (
@@ -144,6 +160,8 @@ export function SiteNav() {
           {/* Save (D-05) and the auth control (D-02) share this cluster, both chrome rather than
               a design screen, in the order a shaper acts: save the work, then who's signed in. */}
           <span aria-hidden className="h-4 w-px bg-surf-line-faint" />
+          {/* The Shop's mark (quick 261213-fah): just left of Save, a reminder that saving this board changes the Shop. */}
+          <ShopMark face={shopMark} iconClassName="size-4" />
           <SaveButton />
           <NavAuthControl />
         </div>

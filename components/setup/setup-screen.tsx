@@ -96,7 +96,7 @@ export function SetupScreen({ models, rackOrder = null, shop = null, canUnhide =
       return;
     }
     if (!hasBoardInProgress) {
-      applyModel(model.id, model.snapshot, model.locked);
+      applyModel(model.id, model.snapshot, model.locked, model.shop);
       goToEditor();
       return;
     }
@@ -120,7 +120,7 @@ export function SetupScreen({ models, rackOrder = null, shop = null, canUnhide =
     if (pending?.kind === "preset") {
       applyPreset(pending.preset);
     } else if (pending?.kind === "model") {
-      applyModel(pending.model.id, pending.model.snapshot, pending.model.locked);
+      applyModel(pending.model.id, pending.model.snapshot, pending.model.locked, pending.model.shop);
     } else if (pending?.kind === "file") {
       applyBoardFile(pending.fields);
     }
