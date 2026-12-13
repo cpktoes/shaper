@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { INSTALL_COPY } from "../lib/install/install-copy";
 import type { InstallWay } from "../lib/install/install-way";
@@ -33,6 +34,19 @@ function menuWay(testInfo: TestInfo): Exclude<InstallWay, "none" | "prompt"> {
   return way;
 }
 
+/**
+ * A picture for the founder's look (the shape of `homePicture` in board-rack.spec.ts): nothing unless `LOOK_SHOTS` names a
+ * folder, and then the window as it stands, saved there as `${name}-${project}.png`.
+ */
+async function look(page: Page, name: string): Promise<void> {
+  const folder = process.env.LOOK_SHOTS;
+  if (!folder) return;
+  await page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  );
+  await page.screenshot({ path: join(folder, `${name}-${test.info().project.name}.png`), animations: "disabled" });
+}
+
 /** App Default Settings, opened on the home page, and its install group scrolled into view. */
 async function settingsGroup(page: Page): Promise<{ dialog: Locator; group: Locator }> {
   await page.goto("/");
@@ -61,6 +75,7 @@ test.describe("Install as an app — App Default Settings", () => {
       ),
     );
     expect(order).toEqual(["how", "bigger"]);
+    await look(page, "settings");
   });
 
   test("the group sits after BLANK MAKERS and before WHICH BLANKS FIT", async ({ page }) => {
@@ -101,6 +116,7 @@ test.describe("Install as an app — Got it and the Install key", () => {
     await expect(group.locator("[data-install-show-how]")).toHaveText(INSTALL_COPY.showHow);
     await expect(group.locator("[data-install-how]")).toHaveCount(0);
     await expect(group.locator("[data-install-bigger-screen]")).toHaveCount(0);
+    await look(page, "settings-folded");
 
     ({ group } = await settingsGroup(page));
     await expect(group.locator("[data-install-show-how]")).toBeVisible();
@@ -129,6 +145,7 @@ test.describe("Install as an app — Got it and the Install key", () => {
     const key = group.locator("[data-install-key]");
     await expect(key).toHaveText(INSTALL_COPY.install);
     await key.scrollIntoViewIfNeeded();
+    await look(page, "settings-install-key");
     await key.click();
     expect(await installPromptOpened(page)).toBe(true);
     // An offer opens once: the key goes and the words fall back to this browser's own menu sentence.
@@ -218,6 +235,7 @@ test.describe("Install as an app — the Pick a display name box", () => {
     await expect(dialog.getByRole("button")).toHaveCount(2);
     await expect(dialog.getByRole("button", { name: SHOP_COPY.displayNameChoice.save, exact: true })).toHaveCount(1);
     await expect(dialog.locator("[data-display-name-dialog-sign-out]")).toHaveCount(1);
+    await look(page, "name-box");
   });
 
   test("once Got it was tapped in this browser, the box leaves the note out", async ({ page }) => {
@@ -239,6 +257,7 @@ test.describe("Install as an app — the Pick a display name box", () => {
     const key = note.locator("[data-install-key]");
     await expect(key).toHaveText(INSTALL_COPY.install);
     await expect(dialog.getByRole("button")).toHaveCount(3);
+    await look(page, "name-box-install-key");
     await key.click();
     expect(await installPromptOpened(page)).toBe(true);
     await expect(key).toHaveCount(0);
@@ -255,6 +274,7 @@ test.describe("Install as an app — the Pick a display name box", () => {
     expect(await dialog.evaluate((el) => el.scrollTop)).toBe(0);
     expect(await whollyOnScreen(page, dialog.locator("[data-display-name-dialog-save]"))).toBe(true);
     expect(await whollyOnScreen(page, dialog.locator("[data-display-name-dialog-sign-out]"))).toBe(true);
+    await look(page, "name-box-360");
   });
 
   test("on an iPhone held sideways the box scrolls inside itself down to Save", async ({ page }, testInfo) => {
