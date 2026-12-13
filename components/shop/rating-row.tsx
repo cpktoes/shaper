@@ -143,6 +143,7 @@ export function RatingRow({ card, viewer, onRate, onRemove, onStatus, onSignIn }
   // What is in flight and not yet answered: undefined for nothing, a number for a star pressed, null for a removal.
   const [pending, setPending] = useState<number | null | undefined>(undefined);
   const latest = useRef(0);
+  const rowRef = useRef<HTMLDivElement>(null);
   const [seenCard, setSeenCard] = useState(card);
   if (seenCard !== card) {
     setSeenCard(card);
@@ -168,6 +169,9 @@ export function RatingRow({ card, viewer, onRate, onRemove, onStatus, onSignIn }
     if (onRemove === undefined) return;
     // The same count as a press, so of a star and a removal in flight only the last one's answer counts.
     const press = ++latest.current;
+    // The button leaves the line the moment it is pressed, so a keyboard's focus goes back to the stars' own tab stop
+    // rather than dropping to the top of the page; on a failed removal the button comes back and focus stays there.
+    rowRef.current?.querySelector<HTMLButtonElement>('[data-shop-stars] [tabindex="0"]')?.focus();
     setPending(null);
     onStatus?.(null);
     const settle = (answer: RateAnswer) => {
@@ -190,7 +194,7 @@ export function RatingRow({ card, viewer, onRate, onRemove, onStatus, onSignIn }
         : SHOP_COPY.rating.yours(mine);
   const shown = formatRatingFigures(figures.average, figures.count);
   return (
-    <div data-shop-rating-row className="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <div ref={rowRef} data-shop-rating-row className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <div data-shop-rate-pill className="inline-flex items-center gap-2.5 rounded-full bg-surf-accent px-4 py-1.5 text-surf-rate-label">
         <span
           data-shop-rate-label

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { STAND_IN_LONG_NAME } from "../lib/models/rack-stand-in";
 import { formatRatingFigures } from "../lib/shop/rating";
 import { SHOP_COPY } from "../lib/shop/shop-copy";
 import { standInRowsFor } from "../lib/shop/shop-stand-in";
@@ -105,5 +106,123 @@ test.describe("Remove rating, in the preview (quick 261213-34o)", () => {
   test("r2. on a board nobody else has rated, Remove rating leaves it Not rated again, card and all", async ({ page }) => {
     expect(ownFigures(GROM)).toBe(SHOP_COPY.notRatedWords);
     await rateThenRemove(page, GROM);
+  });
+
+  test("r3. a removal that can't reach the server puts the rating back and says so; pressed again once the connection is back, it goes", async ({ page }) => {
+    await shopStandIn(page, "pro");
+    await openShelf(page);
+    const preview = await openShopCard(page, "Fish");
+    await rateInPreview(page, 4);
+    await settled(suffix(page)).toHaveText(SHOP_COPY.rating.yours(4));
+    await settled(figures(page)).toHaveText(figuresAfter("Fish", 4));
+
+    // Every Server Action's POST is lost on the way, as a dropped connection would lose it (board-lock.spec.ts's shape).
+    const loseActions = async (route: Parameters<Parameters<Page["route"]>[1]>[0]) => {
+      const request = route.request();
+      if (request.method() === "POST" && (await request.allHeaders())["next-action"] !== undefined) {
+        await route.abort("connectionfailed");
+        return;
+      }
+      await route.fallback();
+    };
+    await page.route("**/*", loseActions);
+    await removeButton(page).click();
+    await settled(previewStatus(preview)).toHaveText(SHOP_COPY.rating.removeFailed);
+    await settled(preview.locator('[data-shop-stars] [role="radio"][aria-checked="true"]')).toHaveAttribute("data-shop-star", "4");
+    await settled(suffix(page)).toHaveText(SHOP_COPY.rating.yours(4));
+    await settled(removeButton(page)).toHaveText(SHOP_COPY.rating.remove);
+
+    await page.unroute("**/*", loseActions);
+    await removeButton(page).click();
+    await expectUnrated(page, preview, "Fish");
+    await settled(previewStatus(preview)).toBeEmpty();
+  });
+
+  test("r4. nobody sees Remove rating signed out, on their own board, or before they have rated", async ({ page }) => {
+    // Signed out: the stars are drawn, Sign in to rate is offered, and there is nothing to remove.
+    await openShelf(page);
+    const signedOut = await openShopCard(page, "Fish");
+    await settled(signedOut.locator("[data-shop-sign-in-to-rate]")).toHaveCount(1);
+    await settled(removeButton(page)).toHaveCount(0);
+
+    await shopStandIn(page, "pro");
+    await openShelf(page);
+    const own = await openShopCard(page, "My Daily Driver");
+    await settled(suffix(page)).toHaveText(SHOP_COPY.rating.own);
+    await settled(removeButton(page)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await settled(own).toBeHidden();
+
+    await openShopCard(page, "Fish");
+    await settled(suffix(page)).toHaveText(SHOP_COPY.rating.rate);
+    await settled(removeButton(page)).toHaveCount(0);
+  });
+
+  test("r5. on the board rated 1,234 times the line stays one line with the button on it, and the button is sized for the pointer", async ({ page }, testInfo) => {
+    await shopStandIn(page, "pro");
+    await openShelf(page);
+    await openShopCard(page, STAND_IN_LONG_NAME);
+    await rateInPreview(page, 4);
+    await settled(figures(page)).toHaveText(figuresAfter(STAND_IN_LONG_NAME, 4));
+    await settled(suffix(page)).toHaveText(SHOP_COPY.rating.yours(4));
+    await settled(removeButton(page)).toHaveText(SHOP_COPY.rating.remove);
+
+    const facts = await page.locator("[data-shop-preview] [data-shop-rating-row]").evaluate((row) => {
+      const pick = (selector: string) => row.querySelector<HTMLElement>(selector)!;
+      const lines = (el: HTMLElement) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getClientRects().length;
+      };
+      const box = (el: HTMLElement) => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, centre: (r.top + r.bottom) / 2, height: r.height };
+      };
+      const figures = pick("[data-shop-rating-figures]");
+      const suffix = pick("[data-shop-rating-suffix]");
+      const button = pick("[data-shop-rating-remove]");
+      return {
+        lines: { figures: lines(figures), suffix: lines(suffix), button: lines(button) },
+        figures: box(figures),
+        suffix: box(suffix),
+        button: box(button),
+        line: box(pick("[data-shop-rating-line]")),
+        pill: box(pick("[data-shop-rate-pill]")),
+        row: box(row as HTMLElement),
+        windowWidth: window.innerWidth,
+      };
+    });
+    expect(facts.lines).toEqual({ figures: 1, suffix: 1, button: 1 });
+    expect(Math.abs(facts.figures.centre - facts.suffix.centre)).toBeLessThanOrEqual(2);
+    expect(Math.abs(facts.button.centre - facts.suffix.centre)).toBeLessThanOrEqual(2);
+    expect(facts.button.right).toBeLessThanOrEqual(facts.row.right + 0.5);
+    expect(facts.button.right).toBeLessThanOrEqual(facts.windowWidth);
+    if (testInfo.project.name === "desktop") {
+      // Beside the pill on a computer: the line's centre inside the pill's height, its left past the pill's right.
+      expect(facts.line.centre).toBeGreaterThan(facts.pill.top);
+      expect(facts.line.centre).toBeLessThan(facts.pill.bottom);
+      expect(facts.line.left).toBeGreaterThan(facts.pill.right);
+      expect(facts.button.height).toBeLessThan(30);
+    } else {
+      expect(facts.button.height).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  test("r6. the keyboard reaches Remove rating after the stars, and once it is pressed focus lands back on the stars", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "a keyboard is the computer's");
+    await shopStandIn(page, "pro");
+    await openShelf(page);
+    const preview = await openShopCard(page, "Fish");
+    await rateInPreview(page, 4);
+    await settled(suffix(page)).toHaveText(SHOP_COPY.rating.yours(4));
+    await settled(removeButton(page)).toHaveCount(1);
+
+    await preview.locator('[data-shop-stars] [data-shop-star="4"]').focus();
+    await page.keyboard.press("Tab");
+    await settled(removeButton(page)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expectUnrated(page, preview, "Fish");
+    const onTheStars = await page.evaluate(() => document.activeElement?.closest("[data-shop-stars]") !== null);
+    expect(onTheStars).toBe(true);
   });
 });
