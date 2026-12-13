@@ -259,3 +259,46 @@ export function glideAt(angularVelocity: Vec3, elapsedMs: number): { turnSince: 
   const angle = ((speed * GLIDE_MS) / 3) * (1 - (1 - t) ** 3);
   return { turnSince: quatFromAxisAngle(angularVelocity, angle), done: !(elapsedMs < GLIDE_MS) };
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// The release's speed (quick 261213-3ah): the 3D page's own recipe as a pure function, so the Shop's preview glides
+// exactly as the 3D page's board does.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** How far back a release looks for the drag's speed (milliseconds): a board held still this long before letting go does
+ * not glide. */
+export const GLIDE_SAMPLE_MS = 80;
+
+/** One moment of a drag: when (milliseconds, `performance.now()`'s clock) and where the pointer was, in screen dots. */
+export interface DragSample {
+  t: number;
+  x: number;
+  y: number;
+}
+
+/**
+ * How fast the board was turning when it was let go: radians per millisecond about the very axis `dragTurn` turns about
+ * (the picture's up for a sideways drag, its right for an up-down one), from the drag's samples in its last
+ * `GLIDE_SAMPLE_MS`, with a drag of the shorter side counting as half a turn — or null when it should not glide (held
+ * still, a single sample, no motion, no canvas). A burst inside one millisecond is read as one millisecond long.
+ *
+ * `components/3d/three-d-screen.tsx` keeps its own copy of these lines on purpose: its rack and walk glides read the two
+ * speeds apart, before they become an axis.
+ */
+export function releaseVelocity(
+  samples: readonly DragSample[],
+  now: number,
+  shortSide: number,
+  axes: { right: Vec3; up: Vec3 } = roomCameraAxes(),
+): Vec3 | null {
+  const recent = samples.filter((s) => s.t >= now - GLIDE_SAMPLE_MS);
+  if (recent.length < 2 || !(shortSide > 0)) return null;
+  const first = recent[0];
+  const last = recent[recent.length - 1];
+  const k = Math.PI / shortSide / Math.max(1, now - first.t);
+  const vx = (last.x - first.x) * k;
+  const vy = (last.y - first.y) * k;
+  if ((vx === 0 && vy === 0) || !Number.isFinite(vx) || !Number.isFinite(vy)) return null;
+  const { right, up } = axes;
+  return [up[0] * vx + right[0] * vy, up[1] * vx + right[1] * vy, up[2] * vx + right[2] * vy];
+}

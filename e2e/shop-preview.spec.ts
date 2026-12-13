@@ -450,23 +450,90 @@ test.describe("the preview's rating, Report Board and Hide from the Shop", () =>
   });
 });
 
+/**
+ * A quick flick to the right on the preview's 3D, fired from inside the page in one go (as e2e/three-d-view.spec.ts's
+ * `flick`: a driven mouse's moves arrive far slower than any hand): a touch pressed at the drawing's centre, six moves to the
+ * right each a thirtieth of the drawing's shorter side, and let go. Records when `data-shop-wire-view` changed after the
+ * release (ms), how many times it changed at all and every change of the drawing's `viewBox`, over 2.5 s. With `pressAfterMs`
+ * a second press lands on the centre that long after the release, and the turn is read right after it, 400 ms later, and
+ * 300 ms after that press is let go.
+ */
+async function flickWire(wire: Locator, pressAfterMs?: number) {
+  return wire.evaluate(async (el, pressAfter) => {
+    const svg = el as SVGSVGElement;
+    const box = svg.getBoundingClientRect();
+    const short = svg.clientWidth > 0 && svg.clientHeight > 0 ? Math.min(svg.clientWidth, svg.clientHeight) : Math.min(box.width, box.height);
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    const fire = (type: string, at: number) =>
+      svg.dispatchEvent(
+        new PointerEvent(type, { pointerId: 41, pointerType: "touch", isPrimary: true, clientX: x + at, clientY: y, bubbles: true, cancelable: true }),
+      );
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const read = () => svg.getAttribute("data-shop-wire-view");
+    const changesAfterRelease: number[] = [];
+    const viewBoxChanges: string[] = [];
+    let turnChanges = 0;
+    let released = 0;
+    let atRelease = "";
+    let lastTurn = read() ?? "";
+    // The observer is told after the fact, so it compares values: only a turn unlike the last one counts.
+    const watch = new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.attributeName === "viewBox") viewBoxChanges.push(svg.getAttribute("viewBox") ?? "");
+      }
+      const now = read() ?? "";
+      if (now !== lastTurn) {
+        turnChanges++;
+        lastTurn = now;
+      }
+      if (released && now !== atRelease) {
+        changesAfterRelease.push(performance.now() - released);
+        atRelease = now;
+      }
+    });
+    watch.observe(svg, { attributes: true, attributeFilter: ["data-shop-wire-view", "viewBox"] });
+    fire("pointerdown", 0);
+    for (let i = 1; i <= 6; i++) fire("pointermove", (i * short) / 30);
+    fire("pointerup", short / 5);
+    released = performance.now();
+    atRelease = read() ?? "";
+    let atPress: string | null = null;
+    let afterHold: string | null = null;
+    let afterLetGo: string | null = null;
+    if (pressAfter !== undefined) {
+      await wait(pressAfter);
+      fire("pointerdown", 0);
+      atPress = read();
+      await wait(400);
+      afterHold = read();
+      fire("pointerup", 0);
+      await wait(300);
+      afterLetGo = read();
+    }
+    await wait(2_500);
+    watch.disconnect();
+    return { changesAfterRelease, turnChanges, viewBoxChanges, atPress, afterHold, afterLetGo };
+  }, pressAfterMs);
+}
+
+/** Opens the Shortboard's preview and waits for its 3D drawing. */
+async function openWire(page: Page): Promise<Locator> {
+  await page.goto("/");
+  await expect(shopCards(page)).toHaveCount(20, { timeout: 30_000 });
+  const preview = await openShopCard(page, SHORTBOARD);
+  await expect(preview.locator("[data-shop-preview-open-copy]")).toBeEnabled({ timeout: 30_000 });
+  const wire = preview.locator('[data-shop-drawing="wire"]');
+  await expect(wire.locator("[data-shop-wire-outline]")).toHaveAttribute("d", /\S/, { timeout: 30_000 });
+  return wire;
+}
+
 test.describe("the preview's 3D turns like the 3D page's board (quick 261213-3ah)", () => {
   test.beforeEach(async ({ page }) => {
     test.setTimeout(90_000);
     await quietShopPage(page);
     await forgetOpenBoardOnEveryLoad(page);
   });
-
-  /** Opens the Shortboard's preview and waits for its 3D drawing. */
-  async function openWire(page: Page): Promise<Locator> {
-    await page.goto("/");
-    await expect(shopCards(page)).toHaveCount(20, { timeout: 30_000 });
-    const preview = await openShopCard(page, SHORTBOARD);
-    await expect(preview.locator("[data-shop-preview-open-copy]")).toBeEnabled({ timeout: 30_000 });
-    const wire = preview.locator('[data-shop-drawing="wire"]');
-    await expect(wire.locator("[data-shop-wire-outline]")).toHaveAttribute("d", /\S/, { timeout: 30_000 });
-    return wire;
-  }
 
   /** The drawing's turn, as it reports it: four numbers. */
   const turnOf = async (wire: Locator): Promise<number[]> => ((await wire.getAttribute("data-shop-wire-view")) ?? "").split(" ").map(Number);
@@ -546,5 +613,50 @@ test.describe("the preview's 3D turns like the 3D page's board (quick 261213-3ah
     await dragWire(page, testInfo.project.name, x, y - short / 4, 0, short / 2);
     await expect.poll(async () => Math.abs(turnAngle((await turnOf(wire)) as unknown as Quat, WIRE_OPENING) - Math.PI / 2)).toBeLessThan(0.02);
     expectSameTurn(await turnOf(wire), dragWireTurn(WIRE_OPENING, 0, short / 2, short), 2e-3);
+  });
+
+  test("t3. let go of a moving drag and the board glides on, then comes to rest", async ({ page }) => {
+    const wire = await openWire(page);
+    const { changesAfterRelease } = await flickWire(wire);
+    expect(changesAfterRelease.length).toBeGreaterThan(0);
+    const lastChange = Math.max(...changesAfterRelease);
+    expect(lastChange).toBeGreaterThanOrEqual(100);
+    expect(lastChange).toBeLessThan(2_000);
+    const rest = await wire.getAttribute("data-shop-wire-view");
+    expect(rest).not.toBe(wireTurnText(WIRE_OPENING));
+    await page.waitForTimeout(300);
+    expect(await wire.getAttribute("data-shop-wire-view")).toBe(rest);
+  });
+
+  test("t4. a press stops a glide where it is", async ({ page }) => {
+    const wire = await openWire(page);
+    const { atPress, afterHold, afterLetGo } = await flickWire(wire, 150);
+    expect(atPress).not.toBe(wireTurnText(WIRE_OPENING));
+    expect(afterHold).toBe(atPress);
+    // Let go of a press that never moved: no glide, its only sample being the press.
+    expect(afterLetGo).toBe(atPress);
+    expect(await wire.getAttribute("data-shop-wire-view")).toBe(atPress);
+  });
+});
+
+test.describe("the preview's 3D under reduced motion (quick 261213-3ah)", () => {
+  test.use({ reducedMotion: "reduce" });
+
+  test.beforeEach(async ({ page }) => {
+    test.setTimeout(90_000);
+    await quietShopPage(page);
+    await forgetOpenBoardOnEveryLoad(page);
+  });
+
+  test("t5. with reduced motion the board stops dead where it was let go", async ({ page }) => {
+    const wire = await openWire(page);
+    const { changesAfterRelease } = await flickWire(wire);
+    expect(changesAfterRelease).toEqual([]);
+    const soon = await wire.getAttribute("data-shop-wire-view");
+    expect(soon).not.toBe(wireTurnText(WIRE_OPENING));
+    await page.waitForTimeout(100);
+    expect(await wire.getAttribute("data-shop-wire-view")).toBe(soon);
+    await page.waitForTimeout(700);
+    expect(await wire.getAttribute("data-shop-wire-view")).toBe(soon);
   });
 });

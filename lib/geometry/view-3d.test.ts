@@ -23,6 +23,8 @@ import {
   quatFromAxisAngle,
   quatMultiply,
   quatNormalize,
+  releaseVelocity,
+  GLIDE_SAMPLE_MS,
   REST_TURN,
   ROOM_CAMERA,
   roomCameraAxes,
@@ -303,6 +305,60 @@ describe("glideAt — a let-go board slows to rest", () => {
     const flick = glideAt([0, 1, 0], GLIDE_MS);
     expect(axisAngle(flick.turnSince).angle).toBeCloseTo((GLIDE_MAX_SPEED * GLIDE_MS) / 3, 12);
     expect(glideAt([0, 0, 0], 10)).toEqual({ turnSince: REST_TURN, done: true });
+  });
+});
+
+describe("releaseVelocity — how fast the board was turning when it was let go", () => {
+  const short = 480;
+  const { right, up } = cameraAxes();
+  const samples = [
+    { t: 0, x: 0, y: 0 },
+    { t: 40, x: 60, y: -20 },
+  ];
+
+  it("the drag's last moment, half a turn per shorter side, per millisecond, about the axis dragTurn turns about", () => {
+    const v = releaseVelocity(samples, 40, short);
+    const k = Math.PI / short / 40;
+    const want = [0, 1, 2].map((i) => up[i] * (60 * k) + right[i] * (-20 * k));
+    expect(v).not.toBeNull();
+    v!.forEach((c, i) => expect(Math.abs(c - want[i])).toBeLessThanOrEqual(1e-15));
+  });
+
+  it("held still before letting go, one sample, no motion or no canvas: no glide", () => {
+    expect(releaseVelocity(samples, 40 + GLIDE_SAMPLE_MS + 1, short)).toBeNull();
+    expect(releaseVelocity([samples[1]], 40, short)).toBeNull();
+    expect(
+      releaseVelocity(
+        [
+          { t: 0, x: 5, y: 5 },
+          { t: 30, x: 5, y: 5 },
+        ],
+        30,
+        short,
+      ),
+    ).toBeNull();
+    expect(releaseVelocity(samples, 40, 0)).toBeNull();
+  });
+
+  it("a burst inside one millisecond is read as one millisecond long", () => {
+    const v = releaseVelocity(
+      [
+        { t: 0, x: 0, y: 0 },
+        { t: 0.2, x: 10, y: 0 },
+      ],
+      0.2,
+      short,
+    );
+    const k = Math.PI / short;
+    expect(v).not.toBeNull();
+    v!.forEach((c, i) => expect(Math.abs(c - up[i] * 10 * k)).toBeLessThanOrEqual(1e-15));
+  });
+
+  it("the glide carries on the way the drag went: about dragTurn's own axis", () => {
+    const v = releaseVelocity(samples, 40, short)!;
+    const glide = axisAngle(glideAt(v, 100).turnSince).axis;
+    const step = axisAngle(dragTurn(REST_TURN, 60, -20, short)).axis;
+    close(glide, step, 1e-9);
   });
 });
 

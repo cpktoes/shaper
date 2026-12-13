@@ -15,13 +15,16 @@ import { inchesToMm, mm } from "./units";
 import { phase16Boards, phase16WingBoards } from "./__fixtures__/phase16-boards";
 import { phase17ChannelBoards } from "./__fixtures__/phase17-channel-boards";
 import { surfaceFacing } from "./wire-facing";
-import { cameraAxes, dragTurn, quatConjugate, quatMultiply, rotateVec, type Quat } from "./view-3d";
+import { cameraAxes, dragTurn, GLIDE_MAX_SPEED, GLIDE_MS, quatConjugate, quatMultiply, releaseVelocity, rotateVec, turnAngle, type Quat } from "./view-3d";
+import * as wireView from "./wire-view";
 import {
   dragWireTurn,
   projectWire,
   wireEye,
   wireFaces,
+  wireGlideTurn,
   wireModel,
+  wireReleaseVelocity,
   wireScreenOf,
   wireTurnAt,
   wireTurnText,
@@ -484,6 +487,56 @@ describe("the drawing held as a turn of the board, like the 3D page's (quick 261
 
   it("reports a turn as four numbers to 1e-4, minus zero written 0", () => {
     expect(wireTurnText([0.12344, -0.00004, 1, -0.5])).toBe("0.1234 0 1 -0.5");
+  });
+});
+
+describe("the glide on release, like the 3D page's (quick 261213-3ah)", () => {
+  const samples = [
+    { t: 0, x: 0, y: 0 },
+    { t: 40, x: 60, y: 0 },
+  ];
+
+  it("the release's speed is the 3D page's recipe, given the drawing's screen axes", () => {
+    expect(wireReleaseVelocity(samples, 40, 400)).toEqual(releaseVelocity(samples, 40, 400, WIRE_SCREEN_AXES));
+    expect(wireReleaseVelocity(samples, 400, 400)).toBeNull();
+  });
+
+  it("a glide starts at the turn at release, and by GLIDE_MS has turned a third of the (capped) speed times GLIDE_MS", () => {
+    const v = wireReleaseVelocity(samples, 40, 400)!;
+    expect(wireGlideTurn(WIRE_OPENING, v, 0)).toEqual({ turn: WIRE_OPENING, done: false });
+    const end = wireGlideTurn(WIRE_OPENING, v, GLIDE_MS);
+    expect(end.done).toBe(true);
+    const speed = Math.min(Math.hypot(...v), GLIDE_MAX_SPEED);
+    expect(Math.abs(turnAngle(end.turn, WIRE_OPENING) - (speed * GLIDE_MS) / 3)).toBeLessThanOrEqual(1e-12);
+  });
+
+  it("a glide from a drag to the right keeps the board's point nearest the eye moving right", () => {
+    const v = wireReleaseVelocity(samples, 40, 400)!;
+    const nearest = wireEye(WIRE_OPENING).map((c) => c * 100) as unknown as Vec3;
+    const xAt = (ms: number) => wireScreenOf(wireGlideTurn(WIRE_OPENING, v, ms).turn)(nearest)[0];
+    expect(xAt(300)).toBeGreaterThan(xAt(0));
+  });
+
+  it("the module's runtime exports are exactly these", () => {
+    expect(Object.keys(wireView).sort()).toEqual([
+      "GLIDE_SAMPLE_MS",
+      "WIRE_LINE_EVERY",
+      "WIRE_OPENING",
+      "WIRE_RING_EVERY",
+      "WIRE_SCREEN_AXES",
+      "WIRE_SKIN_RING_GAP",
+      "WIRE_SKIN_TOLERANCE_MM",
+      "dragWireTurn",
+      "projectWire",
+      "wireEye",
+      "wireFaces",
+      "wireGlideTurn",
+      "wireModel",
+      "wireReleaseVelocity",
+      "wireScreenOf",
+      "wireTurnAt",
+      "wireTurnText",
+    ]);
   });
 });
 

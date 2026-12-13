@@ -1,7 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { dragWireTurn, projectWire, WIRE_OPENING, wireTurnText, type WireModel } from "@/lib/geometry/wire-view";
+import { useReducedMotion } from "@/components/design/use-viewer-media";
+import {
+  dragWireTurn,
+  GLIDE_SAMPLE_MS,
+  projectWire,
+  WIRE_OPENING,
+  wireGlideTurn,
+  wireReleaseVelocity,
+  wireTurnText,
+  type WireModel,
+} from "@/lib/geometry/wire-view";
 import type { DesignSnapshotFields } from "@/lib/models/design-snapshot";
 
 /** The 3D model's state while it is built in the background. */
@@ -92,8 +102,9 @@ function capture(svg: SVGSVGElement, pointerId: number) {
  * The 3D drawing (sketch 024, round sixteen — the founder: "3D with bottom and rocker"): the board's surface as lines, the
  * rings and the long lines the 3D page's wire view draws, with its fins, as one SVG the shaper turns by dragging. A drag
  * turns the board like a ball under the hand, exactly as the 3D page's board turns (quick 261213-3ah): the spot grabbed
- * follows the finger, and a drag the length of the drawing's shorter side is half a turn. Opens turned a little and seen
- * from above, as it always has. The lines on the side of the board turned away from the eye are drawn first, then the
+ * follows the finger, and a drag the length of the drawing's shorter side is half a turn. Let go of a moving drag and it
+ * glides to rest, never under reduced motion; a press stops a glide where it is, and the board never turns by itself. Opens
+ * turned a little and seen from above, as it always has. The lines on the side of the board turned away from the eye are drawn first, then the
  * board's whole skin filled over them so the board reads solid from any turn (quick 261212-w0v), then the lines on the side
  * that faces the eye — all the way down the rail at level (the founder, 2026-12-13) — and the outline on top. No WebGL; the
  * picture is worked out again once per painted frame of a drag.
@@ -102,8 +113,13 @@ export function ShopWireView({ model, height }: ShopWireViewProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   /** The turn under the hand: ahead of the picture by at most one frame. */
   const turnRef = useRef<Turn>(WIRE_OPENING);
-  const dragRef = useRef<{ id: number; x: number; y: number; short: number } | null>(null);
+  const dragRef = useRef<{ id: number; x: number; y: number; short: number; samples: { t: number; x: number; y: number }[] } | null>(
+    null,
+  );
   const frameRef = useRef<number | null>(null);
+  /** The glide's next frame, while the board glides on after a let-go drag. */
+  const glideRef = useRef<number | null>(null);
+  const reducedMotion = useReducedMotion();
   /** The turn last drawn. */
   const [shown, setShown] = useState<Turn>(WIRE_OPENING);
   const picture = useMemo(() => (model ? projectWire(model, shown) : null), [model, shown]);
@@ -114,9 +130,17 @@ export function ShopWireView({ model, height }: ShopWireViewProps) {
     if (svg) svg.dataset.shopWireView = wireTurnText(turnRef.current);
     return () => {
       if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+      if (glideRef.current !== null) cancelAnimationFrame(glideRef.current);
       frameRef.current = null;
+      glideRef.current = null;
     };
   }, []);
+
+  /** Stops a glide where it is. */
+  const stopGlide = () => {
+    if (glideRef.current !== null) cancelAnimationFrame(glideRef.current);
+    glideRef.current = null;
+  };
 
   /** Holds a new turn, reports it at once, and draws it on the next painted frame — one picture per frame, however many
    * moves arrive. */
@@ -142,9 +166,11 @@ export function ShopWireView({ model, height }: ShopWireViewProps) {
     // One primary pointer turns the board: the mouse's left button, one finger or a pen.
     if (!event.isPrimary) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
+    stopGlide();
     const svg = event.currentTarget;
     capture(svg, event.pointerId);
-    dragRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, short: shortSide(svg) };
+    const press = { t: performance.now(), x: event.clientX, y: event.clientY };
+    dragRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, short: shortSide(svg), samples: [press] };
     event.preventDefault();
   };
   const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
@@ -155,14 +181,31 @@ export function ShopWireView({ model, height }: ShopWireViewProps) {
     if (dx === 0 && dy === 0) return;
     drag.x = event.clientX;
     drag.y = event.clientY;
+    // The drag's last moments, for the glide: at least two kept, none older than the release looks.
+    const t = performance.now();
+    drag.samples.push({ t, x: event.clientX, y: event.clientY });
+    while (drag.samples.length > 2 && drag.samples[0].t < t - GLIDE_SAMPLE_MS) drag.samples.shift();
     applyTurn(dragWireTurn(turnRef.current, dx, dy, drag.short));
   };
-  const onPointerEnd = (event: PointerEvent<SVGSVGElement>) => {
+  const endDrag = (event: PointerEvent<SVGSVGElement>, glide: boolean) => {
     const drag = dragRef.current;
     if (!drag || drag.id !== event.pointerId) return;
     dragRef.current = null;
     const svg = event.currentTarget;
     if (svg.hasPointerCapture(event.pointerId)) svg.releasePointerCapture(event.pointerId);
+    // The glide, as the 3D page's: the drag's speed over its last moment keeps the board turning, slowing to rest. Under
+    // reduced motion, or a drag held still before letting go, the board stops dead where it was let go.
+    if (!glide || reducedMotion) return;
+    const velocity = wireReleaseVelocity(drag.samples, performance.now(), drag.short);
+    if (velocity === null) return;
+    const start = turnRef.current;
+    const began = performance.now();
+    const tick = () => {
+      const { turn, done } = wireGlideTurn(start, velocity, performance.now() - began);
+      applyTurn(turn);
+      glideRef.current = done ? null : requestAnimationFrame(tick);
+    };
+    glideRef.current = requestAnimationFrame(tick);
   };
 
   return (
@@ -176,8 +219,8 @@ export function ShopWireView({ model, height }: ShopWireViewProps) {
       style={{ height }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerUp={onPointerEnd}
-      onPointerCancel={onPointerEnd}
+      onPointerUp={(event) => endDrag(event, true)}
+      onPointerCancel={(event) => endDrag(event, false)}
     >
       {picture && (
         <>

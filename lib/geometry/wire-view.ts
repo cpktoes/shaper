@@ -16,7 +16,17 @@
 import type { BoardSurface, Vec3, WireLines } from "./board-surface";
 import type { PlacedFin } from "./fin-outline";
 import { SECTION_POINTS } from "./finished-rail";
-import { dragTurn, quatConjugate, quatFromAxisAngle, quatMultiply, rotateVec, type Quat } from "./view-3d";
+import {
+  dragTurn,
+  glideAt,
+  quatConjugate,
+  quatFromAxisAngle,
+  quatMultiply,
+  releaseVelocity,
+  rotateVec,
+  type DragSample,
+  type Quat,
+} from "./view-3d";
 import type { FacingAt } from "./wire-facing";
 
 /**
@@ -259,6 +269,21 @@ export function wireEye(turn: Quat): Vec3 {
  */
 export function dragWireTurn(turn: Quat, dx: number, dy: number, shortSide: number): Quat {
   return dragTurn(turn, dx, dy, shortSide, WIRE_SCREEN_AXES);
+}
+
+export { GLIDE_SAMPLE_MS } from "./view-3d";
+
+/** How fast the board was turning when the drawing was let go (radians per millisecond about the axis `dragWireTurn` turns
+ * about), from the drag's last moments — the 3D page's own recipe — or null when it should not glide. */
+export function wireReleaseVelocity(samples: readonly DragSample[], now: number, shortSide: number): Vec3 | null {
+  return releaseVelocity(samples, now, shortSide, WIRE_SCREEN_AXES);
+}
+
+/** The board `elapsedMs` into a glide from the turn at release, slowing to rest by the 3D page's `GLIDE_MS`, as the 3D page's
+ * free-turn glide applies it; `done` once it has stopped. */
+export function wireGlideTurn(start: Quat, velocity: Vec3, elapsedMs: number): { turn: Quat; done: boolean } {
+  const { turnSince, done } = glideAt(velocity, elapsedMs);
+  return { turn: quatMultiply(turnSince, start), done };
 }
 
 /** How the drawing reports its turn to the tests on `data-shop-wire-view`, like the 3D page's `data-turn`: four numbers to
