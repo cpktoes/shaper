@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { BANNER_DISMISSAL_KEY } from "../../lib/models/banner-dismissal";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../../lib/models/toolbar-tip";
+import { SHOP_COPY } from "../../lib/shop/shop-copy";
 import { SHOP_STAND_IN_COOKIE, type ShopStandInChoice } from "../../lib/shop/shop-stand-in";
 import { openAppSettings } from "../helpers/settings";
 
@@ -82,6 +83,21 @@ test.describe("the Shop's stand-in (production build)", () => {
       await expect(page.locator("[data-shop-preview-hide]")).toHaveCount(0);
     } else {
       await expect(page.locator("[data-shop-empty]")).toBeVisible();
+    }
+  });
+
+  test("the cookie `founder` changes nothing: /shop and /shop#hidden carry no Hidden boards section (quick 261213-363)", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await playStandIn(page, "founder");
+
+    for (const address of ["/shop", "/shop#hidden"]) {
+      await page.goto(address);
+      await expect(page.locator("[data-shop-page]")).toBeAttached({ timeout: 60_000 });
+      await expect(page.locator("[data-shop-hidden]")).toHaveCount(0);
+      await expect(page.getByText(SHOP_COPY.hidden.heading, { exact: true })).toHaveCount(0);
+      await expect(page.locator("[data-shop-preview-unhide]")).toHaveCount(0);
     }
   });
 

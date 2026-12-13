@@ -94,6 +94,7 @@ async function closeMenu(page: Page) {
 
 test.describe("the founder's own hidden board, from its ⋯ menu on his rack", () => {
   test.beforeEach(async ({ page }) => {
+    await hideDevBadge(page);
     await quiet(page);
     await freshPracticeRack(page);
     await brandStandIn(page, "wide");
@@ -229,6 +230,8 @@ test.describe("the founder's Hidden boards at the foot of /shop", () => {
     await expect(unhide).toHaveText(SHOP_COPY.preview.unhide);
     await expect(preview.locator("[data-shop-preview-hide]")).toHaveCount(0);
     await expect(preview.locator("[data-shop-preview-report]")).toHaveCount(0);
+    // The picture waits for the 3D drawing, so it shows the whole preview the founder will see.
+    await settled(preview.locator("[data-shop-wire-solid]")).toHaveCount(1);
     await look(page, "hidden-preview");
 
     await unhide.click();
@@ -256,5 +259,162 @@ test.describe("the founder's Hidden boards at the foot of /shop", () => {
     const heading = hiddenSection(page).getByRole("heading", { name: SHOP_COPY.hidden.heading });
     await settled(heading).toBeVisible();
     await settled(heading).toBeInViewport();
+  });
+});
+
+test.describe("nobody but the founder sees any of it", () => {
+  test.beforeEach(async ({ page }) => {
+    test.setTimeout(240_000);
+    await hideDevBadge(page);
+    await quietShopPage(page);
+    await forgetOpenBoardOnEveryLoad(page);
+  });
+
+  for (const who of ["signed out", "free", "pro"] as const) {
+    test(`n1. ${who}: /shop and /shop#hidden carry no Hidden boards section and no Unhide`, async ({ page }) => {
+      if (who !== "signed out") await shopStandIn(page, who);
+      for (const address of ["/shop", "/shop#hidden"]) {
+        await page.goto(address);
+        await settled(page.locator("[data-shop-grid] [data-shop-card]")).toHaveCount(20, { timeout: 90_000 });
+        await expect(page.locator("[data-shop-hidden]")).toHaveCount(0);
+        await expect(page.getByText(SHOP_COPY.hidden.heading, { exact: true })).toHaveCount(0);
+        await expect(page.locator("[data-shop-hidden-grid]")).toHaveCount(0);
+      }
+      // And the HTML the server sent carries none of the section's words.
+      const html = await (await page.request.get("/shop")).text();
+      expect(html).not.toContain("data-shop-hidden");
+      expect(html).not.toContain(SHOP_COPY.hidden.lead);
+    });
+  }
+
+  test("n2. the founder's own preview of a board in the Shop offers Hide from the Shop and no Unhide", async ({ page }) => {
+    await shopStandIn(page, "founder");
+    await openShop(page);
+    const preview = await openCardIn(page, gridCard(page, "Fish"));
+    await settled(preview.locator("[data-shop-preview-hide]")).toHaveText(SHOP_COPY.preview.hide);
+    await expect(preview.locator("[data-shop-preview-report]")).toBeVisible();
+    await expect(preview.locator("[data-shop-preview-unhide]")).toHaveCount(0);
+  });
+});
+
+test.describe("on the rack, nobody but the founder gets Unhide", () => {
+  test.beforeEach(async ({ page }) => {
+    await quiet(page);
+    await freshPracticeRack(page);
+  });
+
+  test("n3. a signed-out visitor without the premium mark: Hidden from the Shop, and no Unhide or Make public row", async ({
+    page,
+  }, testInfo) => {
+    await openRack(page);
+    await turnBoard(page, testInfo.project.name, HIDDEN.id);
+    await expect(captionLine(page, HIDDEN.name)).toHaveText(`${lastTouched(HIDDEN)}${SHOP_COPY.rack.captionHidden}`);
+    const menu = await openMenu(page, HIDDEN.name);
+    await expect(menu.locator("[data-rack-unhide]")).toHaveCount(0);
+    await expect(menu.locator("[data-rack-make-public]")).toHaveCount(0);
+    await closeMenu(page);
+  });
+
+  test("n4. a premium shaper who is not the founder: Hidden from the Shop, and no Unhide or Make public row", async ({
+    page,
+  }, testInfo) => {
+    await brandStandIn(page, "wide");
+    await shopStandIn(page, "pro");
+    await openRack(page);
+    await turnBoard(page, testInfo.project.name, HIDDEN.id);
+    await expect(captionLine(page, HIDDEN.name)).toHaveText(`${lastTouched(HIDDEN)}${SHOP_COPY.rack.captionHidden}`);
+    const menu = await openMenu(page, HIDDEN.name);
+    await expect(menu.locator("[data-rack-unhide]")).toHaveCount(0);
+    await expect(menu.locator("[data-rack-make-public]")).toHaveCount(0);
+    await closeMenu(page);
+  });
+});
+
+test.describe("D-27 stays one-way", () => {
+  test.beforeEach(async ({ page }) => {
+    test.setTimeout(240_000);
+    await hideDevBadge(page);
+    await quietShopPage(page);
+    await forgetOpenBoardOnEveryLoad(page);
+    await shopStandIn(page, "founder");
+  });
+
+  test("d1. a copy's Started from line, blanked by the hide, stays blank after the Unhide", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "one walk of the rule is enough; the phones walk the same server");
+    await openShop(page);
+    let preview = await openCardIn(page, gridCard(page, "Keel Twin"));
+    await settled(preview.locator("[data-shop-preview-started-from]")).toHaveText(SHOP_COPY.preview.startedFrom("Fish"));
+    await page.keyboard.press("Escape");
+    await settled(preview).toBeHidden();
+
+    preview = await openCardIn(page, gridCard(page, "Fish"));
+    await hideFromPreview(page, preview);
+    preview = await openCardIn(page, hiddenCard(page, "Fish"));
+    await preview.locator("[data-shop-preview-unhide]").click();
+    await settled(preview).toBeHidden();
+    await settled(gridCard(page, "Fish")).toHaveCount(1);
+
+    // A fresh visit, read again from the server: Fish is back, and Keel Twin still names nothing.
+    await openShop(page);
+    preview = await openCardIn(page, gridCard(page, "Keel Twin"));
+    await settled(preview.locator("[data-shop-preview-name]")).toHaveText("Keel Twin");
+    await settled(preview.locator("[data-shop-preview-open-copy]")).toBeEnabled();
+    await expect(preview.locator("[data-shop-preview-started-from]")).toHaveCount(0);
+  });
+});
+
+test.describe("an Unhide that does not land", () => {
+  test("f1. on the rack: the caption goes back to Hidden from the Shop and the status pill says so", async ({ page }, testInfo) => {
+    await quiet(page);
+    await freshPracticeRack(page, "fail");
+    await brandStandIn(page, "wide");
+    await shopStandIn(page, "founder");
+    await openRack(page);
+    await turnBoard(page, testInfo.project.name, HIDDEN.id);
+    const menu = await openMenu(page, HIDDEN.name);
+    await menu.locator("[data-rack-unhide]").click();
+    await expect(page.locator("[data-rack-status]")).toHaveText(SHOP_COPY.hidden.unhideFailed, SERVER);
+    await expect(captionLine(page, HIDDEN.name)).toHaveText(`${lastTouched(HIDDEN)}${SHOP_COPY.rack.captionHidden}`);
+    const again = await openMenu(page, HIDDEN.name);
+    await expect(again.locator("[data-rack-unhide]")).toHaveText(SHOP_COPY.rack.unhide);
+    await closeMenu(page);
+  });
+
+  test("f2. in the preview: the status line says so, Unhide can be pressed again, and the board stays in the section", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "the preview's footer is the same on every screen; one walk is enough");
+    test.setTimeout(240_000);
+    await hideDevBadge(page);
+    await quietShopPage(page);
+    await forgetOpenBoardOnEveryLoad(page);
+    await shopStandIn(page, "founder");
+    await openShop(page);
+    let preview = await openCardIn(page, gridCard(page, "Fish"));
+    await hideFromPreview(page, preview);
+    preview = await openCardIn(page, hiddenCard(page, "Fish"));
+    await settled(preview.locator("[data-shop-preview-open-copy]")).toBeEnabled();
+
+    // The next Server Action call never reaches the server.
+    let aborted = 0;
+    await page.route("**/*", async (route) => {
+      const request = route.request();
+      if (aborted === 0 && request.method() === "POST" && "next-action" in request.headers()) {
+        aborted += 1;
+        await route.abort();
+        return;
+      }
+      await route.continue();
+    });
+    const unhide = preview.locator("[data-shop-preview-unhide]");
+    await unhide.click();
+    await settled(preview.locator("[data-shop-preview-status]")).toHaveText(SHOP_COPY.hidden.unhideFailed);
+    expect(aborted).toBe(1);
+    await expect(unhide).toBeEnabled();
+    await expect(preview).toBeVisible();
+    await page.unroute("**/*");
+    await page.keyboard.press("Escape");
+    await settled(preview).toBeHidden();
+    await expect(hiddenCard(page, "Fish")).toHaveCount(1);
   });
 });
