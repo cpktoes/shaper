@@ -1,7 +1,9 @@
 /**
  * A board's wire drawing turned in the hand (the Community Board Shop's 3D preview; sketch 024, rounds five and sixteen): the
  * 3D page's own wire lines (`wireLines`) and fins (`placedFins`), thinned for a small picture, and projected onto the screen
- * for a turn about the board's upright axis (yaw) and a tip toward or away from the eye (pitch). One SVG, no WebGL.
+ * for the board's turn. The turn is held as a quaternion, the way the 3D page holds its board, and a drag turns it with the
+ * 3D page's own `dragTurn`, like a ball under the hand (quick 261213-3ah, the founder's ruling of 2026-12-13: the preview gets
+ * the 3D page's exact drag). One SVG, no WebGL.
  *
  * The fill is the board's whole skin (quick 261212-w0v), so the board reads solid from any turn and tip. Each piece of each
  * line is drawn over the fill where the board's skin there faces the eye, and under it otherwise, so at level the rings run
@@ -14,6 +16,7 @@
 import type { BoardSurface, Vec3, WireLines } from "./board-surface";
 import type { PlacedFin } from "./fin-outline";
 import { SECTION_POINTS } from "./finished-rail";
+import { dragTurn, quatConjugate, quatFromAxisAngle, quatMultiply, rotateVec, type Quat } from "./view-3d";
 import type { FacingAt } from "./wire-facing";
 
 /**
@@ -211,20 +214,57 @@ function wireSkin(surface: Pick<BoardSurface, "positions" | "rings" | "undrawnSp
   return sheets;
 }
 
-/** Where the wire drawing opens: turned a little, looked at from above (sketch 024). */
-export const WIRE_OPENING = { yaw: -0.5, pitch: 0.62 } as const;
-/** How far the board tips toward or away from the eye, either way. */
-export const WIRE_PITCH_MOST = 1.25;
-/** Radians of turn per dot dragged across, and of tip per dot dragged up or down. */
-export const WIRE_YAW_PER_DOT = 0.01;
-export const WIRE_PITCH_PER_DOT = 0.006;
+/**
+ * The drawing's screen as the board's own axes see it at no turn (quick 261213-3ah): the picture's right is the board's +x
+ * (toward the nose) and its up is the board's +z (the deck), so the way toward the eye is right × up, the board's −y — at no
+ * turn the drawing is side-on, the −y rail nearest, nose right, deck up. Screen X is a turned point's x, and screen Y (down
+ * the screen, as an SVG reads it) is minus its z. Right-handed exactly like the 3D page's camera, whose right × up is the way
+ * toward the camera.
+ */
+export const WIRE_SCREEN_AXES: { right: Vec3; up: Vec3 } = { right: [1, 0, 0], up: [0, 0, 1] };
 
-/** A drag of `dx`, `dy` dots applied to a view: the yaw turns freely, the pitch stops at ±1.25. */
-export function dragWireView(view: { yaw: number; pitch: number }, dx: number, dy: number): { yaw: number; pitch: number } {
-  return {
-    yaw: view.yaw + dx * WIRE_YAW_PER_DOT,
-    pitch: Math.max(-WIRE_PITCH_MOST, Math.min(WIRE_PITCH_MOST, view.pitch - dy * WIRE_PITCH_PER_DOT)),
-  };
+/**
+ * The drawing's old two-number view as a turn: turned by `yaw` about the board's upright first, then tipped by `pitch` about
+ * the picture's left-right line. Kept so the opening and the tests can name a view by its old two numbers.
+ */
+export function wireTurnAt(yaw: number, pitch: number): Quat {
+  return quatMultiply(quatFromAxisAngle([1, 0, 0], pitch), quatFromAxisAngle([0, 0, 1], yaw));
+}
+
+/** Where the wire drawing opens: turned a little, looked at from above (sketch 024), unchanged — the old view (−0.5, 0.62)
+ * as a turn, about (0.2956, 0.0755, −0.2356, 0.9227). */
+export const WIRE_OPENING: Quat = wireTurnAt(-0.5, 0.62);
+
+/**
+ * A board point's place on the screen at this turn, in millimetres: where the turn sends the board's three axes is worked
+ * out once, so each point costs two dot products — screen X the turned point's x, screen Y minus its z.
+ */
+export function wireScreenOf(turn: Quat): (p: Vec3) => [number, number] {
+  const ax = rotateVec(turn, [1, 0, 0]);
+  const ay = rotateVec(turn, [0, 1, 0]);
+  const az = rotateVec(turn, [0, 0, 1]);
+  return (p) => [p[0] * ax[0] + p[1] * ay[0] + p[2] * az[0], -(p[0] * ax[2] + p[1] * ay[2] + p[2] * az[2])];
+}
+
+/** The way toward the eye in the board's own axes, at this turn: the screen's −y turned back by the opposite turn. */
+export function wireEye(turn: Quat): Vec3 {
+  return rotateVec(quatConjugate(turn), [0, -1, 0]);
+}
+
+/**
+ * The board after a drag of (dx, dy) dots on the drawing, like a ball under the hand — exactly as the 3D page's board turns:
+ * the side nearest the eye follows the finger, a sideways drag turns it about the picture's upright, an up-down drag about its
+ * left-right line, and a drag the length of the drawing's shorter side (`shortSide`) is half a turn. One turn about one axis,
+ * so dragging straight back undoes it exactly; nothing stops the tip, so the board turns right over.
+ */
+export function dragWireTurn(turn: Quat, dx: number, dy: number, shortSide: number): Quat {
+  return dragTurn(turn, dx, dy, shortSide, WIRE_SCREEN_AXES);
+}
+
+/** How the drawing reports its turn to the tests on `data-shop-wire-view`, like the 3D page's `data-turn`: four numbers to
+ * 1e-4, minus zero written 0. */
+export function wireTurnText(turn: Quat): string {
+  return turn.map((v) => Math.round(v * 1e4) / 1e4 + 0).join(" ");
 }
 
 /** The projected picture: path data in screen millimetres, in the order they are painted, and the box round them. */
@@ -252,19 +292,16 @@ export interface WireProjection {
 
 /**
  * Each line split into runs where the board's skin faces the eye (`near`, drawn over the fill) and where it does not
- * (`far`, under it). `e = (−sin yaw·cos pitch, −cos yaw·cos pitch, sin pitch)` is the direction toward the eye in the
- * model's axes (`projectWire`'s screen x crossed with its screen up; at yaw 0 and pitch 0 it is −y, so the −y rail is
- * near). A piece — two neighbouring points — faces the eye when the sum of its ends' normals has a positive part along
+ * (`far`, under it). `e` is the direction toward the eye in the model's axes, worked out from the turn (`wireEye`; at no
+ * turn it is −y, so the −y rail is near). A piece — two neighbouring points — faces the eye when the sum of its ends' normals has a positive part along
  * `e`; exactly edge-on counts as turned away. Its hollow is its first end's if not 0, else its second's: a piece in a hollow
  * is near only from that hollow's own side (the deck's, 1, from above and at level; the bottom's, −1, from below), because
  * there the board can hide its own facing pieces behind the rail. Neighbouring pieces of one kind join into one run; runs
  * come rings first, then the deck's long lines, then the bottom's.
  */
-export function wireFaces(model: WireModel, yaw: number, pitch: number): { near: Vec3[][]; far: Vec3[][] } {
-  const ex = -Math.sin(yaw) * Math.cos(pitch);
-  const ey = -Math.cos(yaw) * Math.cos(pitch);
-  const ez = Math.sin(pitch);
-  const shown = pitch >= 0 ? 1 : -1;
+export function wireFaces(model: WireModel, turn: Quat): { near: Vec3[][]; far: Vec3[][] } {
+  const [ex, ey, ez] = wireEye(turn);
+  const shown = ez >= 0 ? 1 : -1;
   const near: Vec3[][] = [];
   const far: Vec3[][] = [];
   const split = (line: WireLine) => {
@@ -292,23 +329,18 @@ export function wireFaces(model: WireModel, yaw: number, pitch: number): { near:
 }
 
 /**
- * The model seen at a yaw and a pitch: each point turned about the upright axis by the yaw, then tipped by the pitch —
- * screen X is the turned x, screen Y is `-(y·sin pitch + z·cos pitch)` — and the box round everything, with a margin.
+ * The model seen at a turn (`wireScreenOf`: screen X the turned x, screen Y minus the turned z), and the box round
+ * everything, with a margin. The fins lie behind the fill, and a hollow's lines show from the deck's side, when the eye is
+ * above the board (`wireEye`'s z at or above 0).
  */
-export function projectWire(model: WireModel, yaw: number, pitch: number): WireProjection {
-  const c = Math.cos(yaw);
-  const s = Math.sin(yaw);
-  const cp = Math.cos(pitch);
-  const sp = Math.sin(pitch);
+export function projectWire(model: WireModel, turn: Quat): WireProjection {
+  const screen = wireScreenOf(turn);
   let x0 = Infinity;
   let x1 = -Infinity;
   let y0 = Infinity;
   let y1 = -Infinity;
-  const screenX = (p: Vec3) => p[0] * c - p[1] * s;
-  const screenY = (p: Vec3) => -((p[0] * s + p[1] * c) * sp + p[2] * cp);
   const point = (p: Vec3) => {
-    const X = screenX(p);
-    const Y = screenY(p);
+    const [X, Y] = screen(p);
     x0 = Math.min(x0, X);
     x1 = Math.max(x1, X);
     y0 = Math.min(y0, Y);
@@ -316,14 +348,17 @@ export function projectWire(model: WireModel, yaw: number, pitch: number): WireP
     return `${Math.round(X)} ${Math.round(Y)}`;
   };
   const path = (lines: readonly (readonly Vec3[])[]) => lines.filter((l) => l.length > 0).map((l) => `M${l.map(point).join("L")}`).join("");
-  const above = pitch >= 0;
-  const faces = wireFaces(model, yaw, pitch);
+  const above = wireEye(turn)[2] >= 0;
+  const faces = wireFaces(model, turn);
   const far = path(faces.far);
   const near = path(faces.near);
   const outline = model.outline.length > 0 ? `${path([model.outline])}Z` : "";
   const fins = model.fins.filter((f) => f.length > 0).map((f) => `${path([f])}Z`);
   // The skin's points never move the box: the picture is framed by its lines, as it always was.
-  const solid = solidPath(model.skin, (p) => [Math.round(screenX(p)), Math.round(screenY(p))]);
+  const solid = solidPath(model.skin, (p) => {
+    const [X, Y] = screen(p);
+    return [Math.round(X), Math.round(Y)];
+  });
   if (!Number.isFinite(x0)) return { far, fins, finsBehind: above, solid, outline, near, viewBox: "0 0 1 1" };
   const padX = (x1 - x0) * 0.04;
   const padY = (y1 - y0) * 0.08;

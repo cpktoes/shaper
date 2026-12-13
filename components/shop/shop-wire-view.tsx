@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { dragWireView, projectWire, WIRE_OPENING, type WireModel } from "@/lib/geometry/wire-view";
+import { dragWireTurn, projectWire, WIRE_OPENING, wireTurnText, type WireModel } from "@/lib/geometry/wire-view";
 import type { DesignSnapshotFields } from "@/lib/models/design-snapshot";
 
 /** The 3D model's state while it is built in the background. */
@@ -75,59 +75,100 @@ interface ShopWireViewProps {
   height: number;
 }
 
+/** A turn of the board, as the geometry holds it: four numbers. */
+type Turn = ReturnType<typeof dragWireTurn>;
+
+/** Captures a pointer to the drawing, so a drag keeps working outside it. A pointer the browser no longer counts as active
+ * can't be captured; the drag still works inside the drawing (the 3D page's own rule). */
+function capture(svg: SVGSVGElement, pointerId: number) {
+  try {
+    svg.setPointerCapture(pointerId);
+  } catch {
+    // See above.
+  }
+}
+
 /**
  * The 3D drawing (sketch 024, round sixteen — the founder: "3D with bottom and rocker"): the board's surface as lines, the
- * rings and the long lines the 3D page's wire view draws, with its fins, as one SVG the shaper turns by dragging — across to
- * spin it, up and down to tip it (from below past level). Opens turned a little and seen from above. The lines on the side
- * of the board turned away from the eye are drawn first, then the board's whole skin filled over them so the board reads
- * solid from any turn (quick 261212-w0v), then the lines on the side that faces the eye — all the way down the rail at
- * level (the founder, 2026-12-13) — and the outline on top. No WebGL; the picture is worked out again on each frame of a
- * drag.
+ * rings and the long lines the 3D page's wire view draws, with its fins, as one SVG the shaper turns by dragging. A drag
+ * turns the board like a ball under the hand, exactly as the 3D page's board turns (quick 261213-3ah): the spot grabbed
+ * follows the finger, and a drag the length of the drawing's shorter side is half a turn. Opens turned a little and seen
+ * from above, as it always has. The lines on the side of the board turned away from the eye are drawn first, then the
+ * board's whole skin filled over them so the board reads solid from any turn (quick 261212-w0v), then the lines on the side
+ * that faces the eye — all the way down the rail at level (the founder, 2026-12-13) — and the outline on top. No WebGL; the
+ * picture is worked out again once per painted frame of a drag.
  */
 export function ShopWireView({ model, height }: ShopWireViewProps) {
-  const [view, setView] = useState<{ yaw: number; pitch: number }>(WIRE_OPENING);
-  const drag = useRef<{ x: number; y: number; frame: number | null; dx: number; dy: number } | null>(null);
-  const picture = useMemo(() => (model ? projectWire(model, view.yaw, view.pitch) : null), [model, view]);
+  const svgRef = useRef<SVGSVGElement>(null);
+  /** The turn under the hand: ahead of the picture by at most one frame. */
+  const turnRef = useRef<Turn>(WIRE_OPENING);
+  const dragRef = useRef<{ id: number; x: number; y: number; short: number } | null>(null);
+  const frameRef = useRef<number | null>(null);
+  /** The turn last drawn. */
+  const [shown, setShown] = useState<Turn>(WIRE_OPENING);
+  const picture = useMemo(() => (model ? projectWire(model, shown) : null), [model, shown]);
 
-  useEffect(
-    () => () => {
-      if (drag.current?.frame != null) cancelAnimationFrame(drag.current.frame);
-    },
-    [],
-  );
+  // The drawing reports its turn from its first paint, as the 3D page's host does; a frame still asked for goes with it.
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (svg) svg.dataset.shopWireView = wireTurnText(turnRef.current);
+    return () => {
+      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+      frameRef.current = null;
+    };
+  }, []);
+
+  /** Holds a new turn, reports it at once, and draws it on the next painted frame — one picture per frame, however many
+   * moves arrive. */
+  const applyTurn = (turn: Turn) => {
+    turnRef.current = turn;
+    const svg = svgRef.current;
+    if (svg) svg.dataset.shopWireView = wireTurnText(turn);
+    if (frameRef.current !== null) return;
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = null;
+      setShown(turnRef.current);
+    });
+  };
+
+  /** The drawing's shorter side in dots: half a turn's drag. */
+  const shortSide = (svg: SVGSVGElement) => {
+    if (svg.clientWidth > 0 && svg.clientHeight > 0) return Math.min(svg.clientWidth, svg.clientHeight);
+    const box = svg.getBoundingClientRect();
+    return Math.min(box.width, box.height);
+  };
 
   const onPointerDown = (event: PointerEvent<SVGSVGElement>) => {
-    drag.current = { x: event.clientX, y: event.clientY, frame: null, dx: 0, dy: 0 };
-    event.currentTarget.setPointerCapture(event.pointerId);
+    // One primary pointer turns the board: the mouse's left button, one finger or a pen.
+    if (!event.isPrimary) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    const svg = event.currentTarget;
+    capture(svg, event.pointerId);
+    dragRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, short: shortSide(svg) };
     event.preventDefault();
   };
   const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
-    const d = drag.current;
-    if (!d) return;
-    d.dx += event.clientX - d.x;
-    d.dy += event.clientY - d.y;
-    d.x = event.clientX;
-    d.y = event.clientY;
-    if (d.frame !== null) return;
-    // One new picture per painted frame, however many moves arrive.
-    d.frame = requestAnimationFrame(() => {
-      const now = drag.current;
-      if (!now) return;
-      const { dx, dy } = now;
-      now.dx = 0;
-      now.dy = 0;
-      now.frame = null;
-      setView((v) => dragWireView(v, dx, dy));
-    });
+    const drag = dragRef.current;
+    if (!drag || drag.id !== event.pointerId) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (dx === 0 && dy === 0) return;
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+    applyTurn(dragWireTurn(turnRef.current, dx, dy, drag.short));
   };
-  const onPointerEnd = () => {
-    drag.current = null;
+  const onPointerEnd = (event: PointerEvent<SVGSVGElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.id !== event.pointerId) return;
+    dragRef.current = null;
+    const svg = event.currentTarget;
+    if (svg.hasPointerCapture(event.pointerId)) svg.releasePointerCapture(event.pointerId);
   };
 
   return (
     <svg
+      ref={svgRef}
       data-shop-drawing="wire"
-      data-shop-wire-view={`${Math.round(view.yaw * 100) / 100} ${Math.round(view.pitch * 100) / 100}`}
       aria-hidden="true"
       viewBox={picture?.viewBox}
       preserveAspectRatio="xMidYMid meet"

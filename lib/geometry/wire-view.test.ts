@@ -15,7 +15,21 @@ import { inchesToMm, mm } from "./units";
 import { phase16Boards, phase16WingBoards } from "./__fixtures__/phase16-boards";
 import { phase17ChannelBoards } from "./__fixtures__/phase17-channel-boards";
 import { surfaceFacing } from "./wire-facing";
-import { dragWireView, projectWire, wireFaces, wireModel, WIRE_OPENING, WIRE_PITCH_MOST, type WireLine, type WireModel } from "./wire-view";
+import { cameraAxes, dragTurn, quatConjugate, quatMultiply, rotateVec, type Quat } from "./view-3d";
+import {
+  dragWireTurn,
+  projectWire,
+  wireEye,
+  wireFaces,
+  wireModel,
+  wireScreenOf,
+  wireTurnAt,
+  wireTurnText,
+  WIRE_OPENING,
+  WIRE_SCREEN_AXES,
+  type WireLine,
+  type WireModel,
+} from "./wire-view";
 
 type Pt = [number, number];
 
@@ -109,10 +123,10 @@ const fieldsOf = (boards: { label: string; fields: DesignSummaryFields }[], labe
   return board.fields;
 };
 
-/** The seven turns every real board is seen from: the opening, the founder's (tipped toward level), side-on, end-on, from
- * below, an oblique turn and the steepest tip. */
-const TURNS: [string, number, number][] = [
-  ["the opening", WIRE_OPENING.yaw, WIRE_OPENING.pitch],
+/** The seven views every real board is seen from, by the drawing's old two numbers (a turn about the board's upright, then a
+ * tip): the opening, the founder's (tipped toward level), side-on, end-on, from below, an oblique turn and the steepest tip. */
+const OLD_VIEWS: [string, number, number][] = [
+  ["the opening", -0.5, 0.62],
   ["the founder's", -0.5, 0.02],
   ["side-on", 0, 0],
   ["end-on", Math.PI / 2, 0],
@@ -121,8 +135,11 @@ const TURNS: [string, number, number][] = [
   ["steepest", 2, 1.25],
 ];
 
+/** The same seven views as turns of the board (quick 261213-3ah). */
+const TURNS: [string, Quat][] = OLD_VIEWS.map(([name, yaw, pitch]) => [name, wireTurnAt(yaw, pitch)]);
+
 /** The apex outline as the picture draws it, in screen millimetres. */
-const outlineOnScreen = (model: WireModel, yaw: number, pitch: number): Pt[] => piecesOf(projectWire(model, yaw, pitch).outline)[0];
+const outlineOnScreen = (model: WireModel, turn: Quat): Pt[] => piecesOf(projectWire(model, turn).outline)[0];
 
 /** A made-up line through these points, every one with this normal and this hollow. */
 const line = (points: Vec3[], normal: Vec3, hollow = 0): WireLine => ({ points, normals: points.map(() => normal), hollow: points.map(() => hollow) });
@@ -165,9 +182,9 @@ const model: WireModel = {
   ],
 };
 
-describe("projectWire — the wire drawing seen at a yaw and a pitch", () => {
+describe("projectWire — the wire drawing seen at a turn", () => {
   it("side-on with no turn, screen x is the board's own x and screen y is minus its height; a line seen edge-on is far", () => {
-    const side = projectWire(model, 0, 0);
+    const side = projectWire(model, wireTurnAt(0, 0));
     expect(side.near).toBe("");
     expect(side.far).toBe("M-900 -20L900 -20M-900 20L900 20");
     expect(side.outline).toBe("M-900 0L0 0L900 0L0 0Z");
@@ -175,16 +192,17 @@ describe("projectWire — the wire drawing seen at a yaw and a pitch", () => {
   });
 
   it("from above the deck's line faces the eye and the fins lie behind the fill; from below the other way round", () => {
-    const above = projectWire(model, 0, 0.6);
+    const [fromAbove, fromBelow] = [wireTurnAt(0, 0.6), wireTurnAt(0, -0.6)];
+    const above = projectWire(model, fromAbove);
     expect(above.finsBehind).toBe(true);
-    expect(above.near).toBe(projectWire({ ...model, bottom: [] }, 0, 0.6).near);
-    expect(above.far).toBe(projectWire({ ...model, deck: [] }, 0, 0.6).far);
+    expect(above.near).toBe(projectWire({ ...model, bottom: [] }, fromAbove).near);
+    expect(above.far).toBe(projectWire({ ...model, deck: [] }, fromAbove).far);
     expect(above.near).not.toBe("");
     expect(above.far).not.toBe("");
-    const below = projectWire(model, 0, -0.6);
+    const below = projectWire(model, fromBelow);
     expect(below.finsBehind).toBe(false);
-    expect(below.near).toBe(projectWire({ ...model, deck: [] }, 0, -0.6).near);
-    expect(below.far).toBe(projectWire({ ...model, bottom: [] }, 0, -0.6).far);
+    expect(below.near).toBe(projectWire({ ...model, deck: [] }, fromBelow).near);
+    expect(below.far).toBe(projectWire({ ...model, bottom: [] }, fromBelow).far);
   });
 
   it("a piece in a hollow is drawn over the fill only from the hollow's own side", () => {
@@ -203,21 +221,21 @@ describe("projectWire — the wire drawing seen at a yaw and a pitch", () => {
         ),
       ],
     });
-    const near = (hollow: number, pitch: number) => wireFaces(facingTheEye(hollow), 0, pitch).near.length;
+    const near = (hollow: number, pitch: number) => wireFaces(facingTheEye(hollow), wireTurnAt(0, pitch)).near.length;
     expect([near(0, 0.6), near(0, -0.6)]).toEqual([1, 1]);
     expect([near(-1, 0.6), near(-1, -0.6)]).toEqual([0, 1]);
     expect([near(1, 0.6), near(1, -0.6)]).toEqual([1, 0]);
   });
 
   it("the box holds every point with a margin, and an empty model gets a unit box", () => {
-    const side = projectWire(model, 0, 0).viewBox.split(" ").map(Number);
+    const side = projectWire(model, wireTurnAt(0, 0)).viewBox.split(" ").map(Number);
     expect(side[0]).toBeLessThan(-900);
     expect(side[0] + side[2]).toBeGreaterThan(900);
-    const turned = projectWire(model, WIRE_OPENING.yaw, WIRE_OPENING.pitch).viewBox.split(" ").map(Number);
+    const turned = projectWire(model, WIRE_OPENING).viewBox.split(" ").map(Number);
     expect(turned.every(Number.isFinite)).toBe(true);
     expect(turned[2]).toBeGreaterThan(0);
     expect(turned[3]).toBeGreaterThan(0);
-    expect(projectWire({ length: 0, rings: [], deck: [], bottom: [], outline: [], skin: [], fins: [] }, 0, 0).viewBox).toBe("0 0 1 1");
+    expect(projectWire({ length: 0, rings: [], deck: [], bottom: [], outline: [], skin: [], fins: [] }, wireTurnAt(0, 0)).viewBox).toBe("0 0 1 1");
   });
 });
 
@@ -236,19 +254,19 @@ describe("projectWire's solid — the board's whole skin filled, so it reads sol
   );
 
   it("with no skin, the solid is empty", () => {
-    expect(projectWire(model, 0, 0).solid).toBe("");
-    expect(projectWire(model, WIRE_OPENING.yaw, WIRE_OPENING.pitch).solid).toBe("");
+    expect(projectWire(model, wireTurnAt(0, 0)).solid).toBe("");
+    expect(projectWire(model, WIRE_OPENING).solid).toBe("");
   });
 
   it("side-on, a flat patch is one 4-corner piece wound the positive way", () => {
-    const pieces = piecesOf(projectWire(flat, 0, 0).solid);
+    const pieces = piecesOf(projectWire(flat, wireTurnAt(0, 0)).solid);
     expect(pieces).toHaveLength(1);
     expect(pieces[0]).toHaveLength(4);
     expect(shoelace(pieces[0])).toBe(72_000);
   });
 
   it("seen exactly edge-on, the patch draws nothing", () => {
-    expect(projectWire(flat, Math.PI / 2, 0).solid).toBe("");
+    expect(projectWire(flat, wireTurnAt(Math.PI / 2, 0)).solid).toBe("");
   });
 
   it("a patch that crosses itself on the screen goes in as its two triangles, each wound the positive way", () => {
@@ -262,7 +280,7 @@ describe("projectWire's solid — the board's whole skin filled, so it reads sol
         [900, 0, 20],
       ],
     );
-    const pieces = piecesOf(projectWire(bowtie, 0, 0).solid);
+    const pieces = piecesOf(projectWire(bowtie, wireTurnAt(0, 0)).solid);
     expect(pieces.map((p) => p.length)).toEqual([3, 3]);
     expect(pieces.map(shoelace)).toEqual([36_000, 36_000]);
   });
@@ -305,15 +323,16 @@ describe("the real Shortboard's skin and solid (quick 261212-w0v)", { timeout: 6
     for (let i = 1; i < surface.rings.length; i++) {
       profile += ((surface.rings[i].station - surface.rings[i - 1].station) * (thickness[i] + thickness[i - 1])) / 2;
     }
-    const side = raster(piecesOf(projectWire(model, 0, 0).solid)).size * CELL * CELL;
+    const side = raster(piecesOf(projectWire(model, wireTurnAt(0, 0)).solid)).size * CELL * CELL;
     expect(Math.abs(side / profile - 1)).toBeLessThan(0.03);
-    const founders = raster(piecesOf(projectWire(model, -0.5, 0.02).solid)).size * CELL * CELL;
-    expect(founders).toBeGreaterThan(4 * Math.abs(shoelace(outlineOnScreen(model, -0.5, 0.02))));
+    const foundersView = wireTurnAt(-0.5, 0.02);
+    const founders = raster(piecesOf(projectWire(model, foundersView).solid)).size * CELL * CELL;
+    expect(founders).toBeGreaterThan(4 * Math.abs(shoelace(outlineOnScreen(model, foundersView))));
   });
 
   it("from every turn, every piece has 3 or 4 corners and is wound the positive way, a 4-corner one at every corner", () => {
-    for (const [, yaw, pitch] of TURNS) {
-      const pieces = piecesOf(projectWire(model, yaw, pitch).solid);
+    for (const [, view] of TURNS) {
+      const pieces = piecesOf(projectWire(model, view).solid);
       expect(pieces.length).toBeGreaterThan(0);
       for (const piece of pieces) {
         expect([3, 4]).toContain(piece.length);
@@ -325,11 +344,8 @@ describe("the real Shortboard's skin and solid (quick 261212-w0v)", { timeout: 6
 
   it("the fill moves nothing else: the lines, the outline, the fins and the frame are as they were with no skin", () => {
     const bare = { ...model, skin: [] };
-    for (const [yaw, pitch] of [
-      [WIRE_OPENING.yaw, WIRE_OPENING.pitch],
-      [-0.5, 0.02],
-    ]) {
-      const [withSkin, without] = [projectWire(model, yaw, pitch), projectWire(bare, yaw, pitch)];
+    for (const turn of [WIRE_OPENING, wireTurnAt(-0.5, 0.02)]) {
+      const [withSkin, without] = [projectWire(model, turn), projectWire(bare, turn)];
       expect(withSkin.solid).not.toBe("");
       expect(without.solid).toBe("");
       for (const key of ["far", "near", "outline", "fins", "finsBehind", "viewBox"] as const) expect(withSkin[key]).toEqual(without[key]);
@@ -337,12 +353,9 @@ describe("the real Shortboard's skin and solid (quick 261212-w0v)", { timeout: 6
   });
 
   it("from above and from below, the fill covers everything inside the rail's apex", () => {
-    for (const [yaw, pitch] of [
-      [WIRE_OPENING.yaw, WIRE_OPENING.pitch],
-      [-0.5, -0.62],
-    ]) {
-      const cells = raster(piecesOf(projectWire(model, yaw, pitch).solid));
-      const loop = outlineOnScreen(model, yaw, pitch);
+    for (const turn of [WIRE_OPENING, wireTurnAt(-0.5, -0.62)]) {
+      const cells = raster(piecesOf(projectWire(model, turn).solid));
+      const loop = outlineOnScreen(model, turn);
       const xs = loop.map((p) => p[0]);
       const ys = loop.map((p) => p[1]);
       let [inside, covered] = [0, 0];
@@ -360,12 +373,117 @@ describe("the real Shortboard's skin and solid (quick 261212-w0v)", { timeout: 6
   });
 });
 
-describe("dragWireView — a drag turns the board", () => {
-  it("turns 0.01 a dot across, tips 0.006 a dot, and stops tipping at ±1.25", () => {
-    expect(dragWireView(WIRE_OPENING, 100, 0).yaw).toBeCloseTo(WIRE_OPENING.yaw + 1, 9);
-    expect(dragWireView(WIRE_OPENING, 0, -50).pitch).toBeCloseTo(WIRE_OPENING.pitch + 0.3, 9);
-    expect(dragWireView(WIRE_OPENING, 0, -10_000).pitch).toBe(WIRE_PITCH_MOST);
-    expect(dragWireView(WIRE_OPENING, 0, 10_000).pitch).toBe(-WIRE_PITCH_MOST);
+/** A quaternion's turn read back as an axis and an angle (view-3d.test.ts's own pattern). */
+function axisAngle(q: Quat): { axis: Vec3; angle: number } {
+  const [x, y, z, w] = q[3] < 0 ? q.map((v) => -v) : q;
+  const s = Math.hypot(x, y, z);
+  return { axis: s > 0 ? [x / s, y / s, z / s] : [0, 0, 0], angle: 2 * Math.atan2(s, w) };
+}
+
+/** The same turn within `tol` a number, either way round: a quaternion and its negative turn a board identically. */
+function expectSameTurn(a: Quat, b: Quat, tol = 1e-12) {
+  const sign = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -1 : 1;
+  a.forEach((v, i) => expect(Math.abs(v - sign * b[i])).toBeLessThanOrEqual(tol));
+}
+
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+describe("the drawing held as a turn of the board, like the 3D page's (quick 261213-3ah)", () => {
+  it("the seven old views as turns: the first is the opening, and no turn is side-on", () => {
+    expect(TURNS[0][1]).toEqual(WIRE_OPENING);
+    expect(wireTurnAt(0, 0)).toEqual([0, 0, 0, 1]);
+  });
+
+  it("every point lands where the old two-number view put it, and the eye is where it was, at all seven views", () => {
+    // How the drawing projected before quick 261213-3ah: turned by the yaw about the board's upright, then tipped by the
+    // pitch about the picture's left-right line.
+    const oldScreen = (p: Vec3, yaw: number, pitch: number) => [
+      p[0] * Math.cos(yaw) - p[1] * Math.sin(yaw),
+      -((p[0] * Math.sin(yaw) + p[1] * Math.cos(yaw)) * Math.sin(pitch) + p[2] * Math.cos(pitch)),
+    ];
+    const oldEye = (yaw: number, pitch: number): Vec3 => [-Math.sin(yaw) * Math.cos(pitch), -Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch)];
+    const steps = [0, 1, 2, 3, 4, 5, 6].map((i) => i / 6);
+    for (const [, yaw, pitch] of OLD_VIEWS) {
+      const turn = wireTurnAt(yaw, pitch);
+      const screen = wireScreenOf(turn);
+      for (const a of steps) {
+        for (const b of steps) {
+          for (const c of steps) {
+            const p: Vec3 = [-1900 + 3800 * a, -400 + 800 * b, -120 + 240 * c];
+            const [X, Y] = screen(p);
+            const [oldX, oldY] = oldScreen(p, yaw, pitch);
+            expect(Math.abs(X - oldX)).toBeLessThanOrEqual(1e-9);
+            expect(Math.abs(Y - oldY)).toBeLessThanOrEqual(1e-9);
+          }
+        }
+      }
+      const eye = wireEye(turn);
+      oldEye(yaw, pitch).forEach((v, i) => expect(Math.abs(eye[i] - v)).toBeLessThanOrEqual(1e-12));
+      expect(eye[2] >= 0).toBe(pitch >= 0);
+    }
+  });
+
+  it("the screen's frame is right-handed like the 3D page's: right × up is the way toward the eye", () => {
+    const { right, up } = WIRE_SCREEN_AXES;
+    cross(right, up).forEach((v, i) => expect(Math.abs(v - wireEye([0, 0, 0, 1])[i])).toBeLessThanOrEqual(1e-12));
+    expect(wireEye([0, 0, 0, 1]).map((v) => v + 0)).toEqual([0, -1, 0]);
+    const room = cameraAxes();
+    cross(room.right, room.up).forEach((v, i) => expect(Math.abs(v - room.toCamera[i])).toBeLessThanOrEqual(1e-12));
+  });
+
+  it("a drag is the 3D page's own ball turn, given the drawing's screen axes", () => {
+    const cases: [Quat, number, number, number][] = [
+      [WIRE_OPENING, 37, -12, 400],
+      [wireTurnAt(1, 0.3), -150, 80, 240],
+      [WIRE_OPENING, Number.NaN, 5, 400],
+      [WIRE_OPENING, 50, 50, 0],
+    ];
+    for (const [turn, dx, dy, short] of cases) expect(dragWireTurn(turn, dx, dy, short)).toEqual(dragTurn(turn, dx, dy, short, WIRE_SCREEN_AXES));
+  });
+
+  it("it grabs: the board's point nearest the eye moves right with a drag right and down with a drag down", () => {
+    for (const turn of [[0, 0, 0, 1] as Quat, WIRE_OPENING]) {
+      const nearest = wireEye(turn).map((v) => v * 100) as unknown as Vec3;
+      const [x0, y0] = wireScreenOf(turn)(nearest);
+      const [xr, yr] = wireScreenOf(dragWireTurn(turn, 10, 0, 400))(nearest);
+      expect(xr).toBeGreaterThan(x0);
+      expect(Math.abs(yr - y0)).toBeLessThanOrEqual(1e-9);
+      const [xd, yd] = wireScreenOf(dragWireTurn(turn, 0, 10, 400))(nearest);
+      expect(yd).toBeGreaterThan(y0);
+      expect(Math.abs(xd - x0)).toBeLessThanOrEqual(1e-9);
+    }
+  });
+
+  it("a drag of the shorter side across is half a turn about the upright; half of it down is a quarter turn about left-right", () => {
+    const short = 380;
+    const across = axisAngle(quatMultiply(dragWireTurn(WIRE_OPENING, short, 0, short), quatConjugate(WIRE_OPENING)));
+    expect(Math.abs(across.angle - Math.PI)).toBeLessThanOrEqual(1e-12);
+    across.axis.forEach((v, i) => expect(Math.abs(Math.abs(v) - [0, 0, 1][i])).toBeLessThanOrEqual(1e-12));
+    const down = axisAngle(quatMultiply(dragWireTurn(WIRE_OPENING, 0, short / 2, short), quatConjugate(WIRE_OPENING)));
+    expect(Math.abs(down.angle - Math.PI / 2)).toBeLessThanOrEqual(1e-12);
+    down.axis.forEach((v, i) => expect(Math.abs(v - [1, 0, 0][i])).toBeLessThanOrEqual(1e-12));
+  });
+
+  it("dragging straight back brings back the opening turn, and the very same picture", () => {
+    const back = dragWireTurn(dragWireTurn(WIRE_OPENING, 137, -42, 400), -137, 42, 400);
+    expectSameTurn(back, WIRE_OPENING);
+    const { model } = realBoard(fieldsOf(phase16Boards(), "shortboard|asis|hard"));
+    const [was, now] = [projectWire(model, WIRE_OPENING), projectWire(model, back)];
+    for (const key of ["far", "near", "solid", "outline", "fins", "finsBehind", "viewBox"] as const) expect(now[key]).toEqual(was[key]);
+  }, 60_000);
+
+  it("nothing stops the tip: a drag up turns the board over to show its bottom, and a drag down looks straight down on the deck", () => {
+    const short = 400;
+    const over = dragWireTurn(WIRE_OPENING, 0, -short / 2, short);
+    expect(wireEye(over)[2]).toBeLessThan(0);
+    const { model } = realBoard(fieldsOf(phase16Boards(), "shortboard|asis|hard"));
+    expect(projectWire(model, over).finsBehind).toBe(false);
+    const deck = wireEye(dragWireTurn(WIRE_OPENING, 0, ((Math.PI / 2 - 0.62) / Math.PI) * short, short));
+    deck.forEach((v, i) => expect(Math.abs(v - [0, 0, 1][i])).toBeLessThanOrEqual(1e-9));
+  }, 60_000);
+
+  it("reports a turn as four numbers to 1e-4, minus zero written 0", () => {
+    expect(wireTurnText([0.12344, -0.00004, 1, -0.5])).toBe("0.1234 0 1 -0.5");
   });
 });
 
@@ -373,18 +491,17 @@ describe("dragWireView — a drag turns the board", () => {
  * The 3D page's own full mesh seen from here: every triangle of the surface, centred as `wireModel` centres the board (on
  * its middle along its length and on its mid-height), wound the positive way on the screen, a triangle seen edge-on left out.
  */
-function meshOnScreen(surface: BoardSurface, length: number, yaw: number, pitch: number): Pt[][] {
+function meshOnScreen(surface: BoardSurface, length: number, turn: Quat): Pt[][] {
   const P = surface.positions;
   let [zLow, zHigh] = [Infinity, -Infinity];
   for (let i = 2; i < P.length; i += 3) [zLow, zHigh] = [Math.min(zLow, P[i]), Math.max(zHigh, P[i])];
   const zMid = (zLow + zHigh) / 2;
-  const [c, s, cp, sp] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch)];
   const out: Pt[][] = [];
   for (let t = 0; t < surface.indices.length; t += 3) {
     const tri = [0, 1, 2].map((j): Pt => {
       const v = surface.indices[t + j];
-      const [x, y, z] = [P[3 * v] - length / 2, P[3 * v + 1], P[3 * v + 2] - zMid];
-      return [x * c - y * s, -((x * s + y * c) * sp + z * cp)];
+      const turned = rotateVec(turn, [P[3 * v] - length / 2, P[3 * v + 1], P[3 * v + 2] - zMid]);
+      return [turned[0], -turned[2]];
     });
     const area = shoelace(tri);
     if (area > 0) out.push(tri);
@@ -395,39 +512,40 @@ function meshOnScreen(surface: BoardSurface, length: number, yaw: number, pitch:
 
 /** Every mesh cell the solid misses lies within two cells of a solid cell, and every solid cell off the mesh within two
  * cells of a mesh cell: the fill matches the 3D page's surface to within 4 mm. */
-function expectMatchesMesh(surface: BoardSurface, model: WireModel, length: number, yaw: number, pitch: number) {
-  const fill = raster(piecesOf(projectWire(model, yaw, pitch).solid));
-  const mesh = raster(meshOnScreen(surface, length, yaw, pitch));
+function expectMatchesMesh(surface: BoardSurface, model: WireModel, length: number, turn: Quat) {
+  const fill = raster(piecesOf(projectWire(model, turn).solid));
+  const mesh = raster(meshOnScreen(surface, length, turn));
   expect(mesh.size).toBeGreaterThan(1000);
   const missed = [...mesh].filter((k) => !fill.has(k) && !near(fill, k, 2)).length;
   const strayed = [...fill].filter((k) => !mesh.has(k) && !near(mesh, k, 2)).length;
-  expect({ yaw, pitch, missed, strayed }).toEqual({ yaw, pitch, missed: 0, strayed: 0 });
+  const view = wireTurnText(turn);
+  expect({ view, missed, strayed }).toEqual({ view, missed: 0, strayed: 0 });
 }
 
 describe("the fill against the 3D page's full surface (quick 261212-w0v)", { timeout: 60_000 }, () => {
-  const FOUR: [string, number, number][] = TURNS.filter(([name]) => ["the opening", "the founder's", "side-on", "from below"].includes(name));
+  const FOUR: [string, Quat][] = TURNS.filter(([name]) => ["the opening", "the founder's", "side-on", "from below"].includes(name));
 
   it("the Shortboard, from all seven turns", () => {
     const { surface, model, length } = realBoard(fieldsOf(phase16Boards(), "shortboard|asis|hard"));
-    for (const [, yaw, pitch] of TURNS) expectMatchesMesh(surface, model, length, yaw, pitch);
+    for (const [, turn] of TURNS) expectMatchesMesh(surface, model, length, turn);
   });
 
   it("the Fish: its swallow's notch stays open", () => {
     const { surface, model, length } = realBoard(fieldsOf(phase16Boards(), "fish|asis|hard"));
     expect(surface.rings.some((ring) => ring.pieces.length === 2)).toBe(true);
-    for (const [, yaw, pitch] of FOUR) expectMatchesMesh(surface, model, length, yaw, pitch);
+    for (const [, turn] of FOUR) expectMatchesMesh(surface, model, length, turn);
   });
 
   it("a Shortboard with two wings: the wings' steps are followed", () => {
     const { surface, model, length } = realBoard(fieldsOf(phase16WingBoards(), "wing|shortboard|two"));
     expect(surface.rings.some((ring) => ring.wingTake > 0)).toBe(true);
-    for (const [, yaw, pitch] of FOUR) expectMatchesMesh(surface, model, length, yaw, pitch);
+    for (const [, turn] of FOUR) expectMatchesMesh(surface, model, length, turn);
   });
 
   it("a channelled Fish whose loft leaves a span undrawn: the empty span is not bridged", () => {
     const { surface, model, length } = realBoard(fieldsOf(phase17ChannelBoards(), "fish|hard|rolled-vee|8"));
     expect(surface.undrawnSpans).toContain(0);
-    for (const [, yaw, pitch] of FOUR) expectMatchesMesh(surface, model, length, yaw, pitch);
+    for (const [, turn] of FOUR) expectMatchesMesh(surface, model, length, turn);
   });
 });
 
@@ -465,7 +583,7 @@ describe("the skin never bridges a span the loft leaves undrawn (quick 261212-w0
 });
 
 describe("the fill stays light enough to redraw on every frame of a drag (quick 261212-w0v)", { timeout: 60_000 }, () => {
-  const corners = (model: WireModel) => (projectWire(model, WIRE_OPENING.yaw, WIRE_OPENING.pitch).solid.match(/-?\d+ -?\d+/g) ?? []).length;
+  const corners = (model: WireModel) => (projectWire(model, WIRE_OPENING).solid.match(/-?\d+ -?\d+/g) ?? []).length;
 
   it("a 12-foot Longboard and a Longboard with two wings each draw fewer than 25,000 corners", () => {
     const twelve = fieldsOf(phase16Boards(), "longboard|asis|soft");
@@ -521,12 +639,9 @@ describe("lines all the way down: each piece drawn over the fill where the board
 
   it("wireFaces and projectWire agree, run for run", () => {
     const { model } = boards[0];
-    for (const [yaw, pitch] of [
-      [WIRE_OPENING.yaw, WIRE_OPENING.pitch],
-      [0, 0],
-    ]) {
-      const faces = wireFaces(model, yaw, pitch);
-      const picture = projectWire(model, yaw, pitch);
+    for (const turn of [WIRE_OPENING, wireTurnAt(0, 0)]) {
+      const faces = wireFaces(model, turn);
+      const picture = projectWire(model, turn);
       expect(faces.near.length).toBeGreaterThan(0);
       expect(picture.near.split("M").length - 1).toBe(faces.near.length);
       expect(picture.far.split("M").length - 1).toBe(faces.far.length);
@@ -535,7 +650,7 @@ describe("lines all the way down: each piece drawn over the fill where the board
 
   it("at level, every ring in the middle half runs down the near rail below its own mid-height", () => {
     for (const { name, model, length } of boards.slice(0, 2)) {
-      const near = piecesOfRuns(wireFaces(model, 0, 0).near);
+      const near = piecesOfRuns(wireFaces(model, wireTurnAt(0, 0)).near);
       const middle = model.rings.filter((ring) => Math.abs(ring.points[0][0]) < length / 4);
       expect(middle.length).toBeGreaterThan(10);
       const short = middle.filter((ring) => {
@@ -550,7 +665,7 @@ describe("lines all the way down: each piece drawn over the fill where the board
 
   it("at level, nothing from the far rail is drawn over the fill", () => {
     for (const { name, model, length } of boards) {
-      const stray = piecesOfRuns(wireFaces(model, 0, 0).near)
+      const stray = piecesOfRuns(wireFaces(model, wireTurnAt(0, 0)).near)
         .filter(awayFromTips(length))
         .filter((piece) => piece.every((p) => p[1] >= 0.9 * halfWidthNear(model, p[0])));
       expect({ name, stray }).toEqual({ name, stray: [] });
@@ -559,7 +674,7 @@ describe("lines all the way down: each piece drawn over the fill where the board
 
   it("from above as it opens, every line drawn on top before still is, and the only new ones are on the near rail", () => {
     for (const { name, model, length } of boards) {
-      const near = piecesOfRuns(wireFaces(model, WIRE_OPENING.yaw, WIRE_OPENING.pitch).near).filter(awayFromTips(length));
+      const near = piecesOfRuns(wireFaces(model, WIRE_OPENING).near).filter(awayFromTips(length));
       const nearKeys = new Set(near.map(pieceKey));
       const old = oldOnTop(model, true);
       const oldAway = [...model.rings, ...model.deck]
@@ -576,7 +691,7 @@ describe("lines all the way down: each piece drawn over the fill where the board
 
   it("from below, the mirror: only the far rail's turned-away pieces are lost, and only the near rail's are new", () => {
     for (const { name, model, length } of boards) {
-      const near = piecesOfRuns(wireFaces(model, -0.5, -0.62).near).filter(awayFromTips(length));
+      const near = piecesOfRuns(wireFaces(model, wireTurnAt(-0.5, -0.62)).near).filter(awayFromTips(length));
       const nearKeys = new Set(near.map(pieceKey));
       const old = oldOnTop(model, false);
       const oldAway = [...model.rings, ...model.bottom]

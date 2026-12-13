@@ -1,4 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { turnAngle, type Quat } from "../lib/geometry/view-3d";
+import { dragWireTurn, WIRE_OPENING, wireTurnText } from "../lib/geometry/wire-view";
 import { formatRatingFigures } from "../lib/shop/rating";
 import { SHOP_COPY } from "../lib/shop/shop-copy";
 import { SHOP_STAND_IN_BROKEN_ID, SHOP_STAND_IN_FLAKY_ID, standInRowsFor } from "../lib/shop/shop-stand-in";
@@ -445,5 +447,104 @@ test.describe("the preview's rating, Report Board and Hide from the Shop", () =>
     preview = await openShopCard(page, "Keel Twin");
     await settled(preview.locator("[data-shop-preview-name]")).toHaveText("Keel Twin");
     await settled(preview.locator("[data-shop-preview-started-from]")).toHaveCount(0);
+  });
+});
+
+test.describe("the preview's 3D turns like the 3D page's board (quick 261213-3ah)", () => {
+  test.beforeEach(async ({ page }) => {
+    test.setTimeout(90_000);
+    await quietShopPage(page);
+    await forgetOpenBoardOnEveryLoad(page);
+  });
+
+  /** Opens the Shortboard's preview and waits for its 3D drawing. */
+  async function openWire(page: Page): Promise<Locator> {
+    await page.goto("/");
+    await expect(shopCards(page)).toHaveCount(20, { timeout: 30_000 });
+    const preview = await openShopCard(page, SHORTBOARD);
+    await expect(preview.locator("[data-shop-preview-open-copy]")).toBeEnabled({ timeout: 30_000 });
+    const wire = preview.locator('[data-shop-drawing="wire"]');
+    await expect(wire.locator("[data-shop-wire-outline]")).toHaveAttribute("d", /\S/, { timeout: 30_000 });
+    return wire;
+  }
+
+  /** The drawing's turn, as it reports it: four numbers. */
+  const turnOf = async (wire: Locator): Promise<number[]> => ((await wire.getAttribute("data-shop-wire-view")) ?? "").split(" ").map(Number);
+
+  /** The drawing's centre and its shorter side in dots, the shorter side worked out as the drawing works it out. */
+  async function wireGeometry(wire: Locator) {
+    const box = (await wire.boundingBox())!;
+    const short = await wire.evaluate((el) => {
+      const svg = el as SVGSVGElement;
+      if (svg.clientWidth > 0 && svg.clientHeight > 0) return Math.min(svg.clientWidth, svg.clientHeight);
+      const r = svg.getBoundingClientRect();
+      return Math.min(r.width, r.height);
+    });
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2, short };
+  }
+
+  /** The largest gap between two turns' four numbers, either way round: a quaternion and its negative turn a board
+   * identically. */
+  const turnGap = (got: readonly number[], want: readonly number[]) =>
+    Math.min(Math.max(...got.map((v, i) => Math.abs(v - want[i]))), Math.max(...got.map((v, i) => Math.abs(v + want[i]))));
+
+  /** The same turn within `tol` a number, either way round. */
+  function expectSameTurn(got: readonly number[], want: readonly number[], tol: number) {
+    expect({ got, want, gap: turnGap(got, want) <= tol }).toEqual({ got, want, gap: true });
+  }
+
+  /**
+   * A drag from (x, y) by (dx, dy): a trusted finger on the Android phone (as e2e/three-d-view.spec.ts's dragBoard), the mouse
+   * elsewhere. Each makes one move that goes nowhere first (the iPhone profile drops a drag's first move) and holds still
+   * 200 ms before letting go, so the board does not glide.
+   */
+  async function dragWire(page: Page, projectName: string, x: number, y: number, dx: number, dy: number, steps = 10) {
+    if (projectName === "android") {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] });
+      for (let i = 1; i <= steps; i++) {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (dx * i) / steps, y: y + (dy * i) / steps }] });
+      }
+      await page.waitForTimeout(200);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await cdp.detach();
+      return;
+    }
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y);
+    await page.mouse.move(x + dx, y + dy, { steps });
+    await page.waitForTimeout(200);
+    await page.mouse.up();
+  }
+
+  test("t1. a drag of the drawing's shorter side turns the board half a turn, and the same drag back brings the opening back", async ({ page }, testInfo) => {
+    const wire = await openWire(page);
+    const outline = wire.locator("[data-shop-wire-outline]");
+    await expect(wire).toHaveAttribute("data-shop-wire-view", wireTurnText(WIRE_OPENING));
+    // The board never turns by itself.
+    await page.waitForTimeout(1_000);
+    await expect(wire).toHaveAttribute("data-shop-wire-view", wireTurnText(WIRE_OPENING));
+    const opening = await outline.getAttribute("d");
+
+    const { x, y, short } = await wireGeometry(wire);
+    await dragWire(page, testInfo.project.name, x - short / 2, y, short, 0);
+    await expect.poll(async () => Math.abs(turnAngle((await turnOf(wire)) as unknown as Quat, WIRE_OPENING) - Math.PI)).toBeLessThan(0.02);
+    expectSameTurn(await turnOf(wire), dragWireTurn(WIRE_OPENING, short, 0, short), 2e-3);
+    await expect(outline).not.toHaveAttribute("d", opening!);
+
+    await dragWire(page, testInfo.project.name, x + short / 2, y, -short, 0);
+    // Read number by number: a turn this close is lost in acos's rounding of four-figure numbers.
+    await expect.poll(async () => turnGap(await turnOf(wire), WIRE_OPENING)).toBeLessThanOrEqual(2e-4);
+    await expect(outline).toHaveAttribute("d", opening!);
+  });
+
+  test("t2. a drag down of half the shorter side tips it a quarter turn, the near side going down with the hand", async ({ page }, testInfo) => {
+    const wire = await openWire(page);
+    const { x, y, short } = await wireGeometry(wire);
+    await dragWire(page, testInfo.project.name, x, y - short / 4, 0, short / 2);
+    await expect.poll(async () => Math.abs(turnAngle((await turnOf(wire)) as unknown as Quat, WIRE_OPENING) - Math.PI / 2)).toBeLessThan(0.02);
+    expectSameTurn(await turnOf(wire), dragWireTurn(WIRE_OPENING, 0, short / 2, short), 2e-3);
   });
 });

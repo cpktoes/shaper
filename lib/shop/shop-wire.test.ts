@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { designFinPlacement } from "@/lib/geometry/design";
-import { dragWireView, projectWire, WIRE_OPENING, WIRE_PITCH_MOST, type WireLine, type WireModel } from "@/lib/geometry/wire-view";
+import { turnAngle } from "@/lib/geometry/view-3d";
+import { dragWireTurn, projectWire, wireTurnAt, WIRE_OPENING, type WireLine, type WireModel } from "@/lib/geometry/wire-view";
 import { inchesToMm } from "@/lib/geometry/units";
 import { parseSnapshot } from "@/lib/models/design-snapshot";
 import { shopWireModel } from "./shop-wire";
@@ -64,7 +65,7 @@ describe("shopWireModel — the 3D page's own surface and fins, thinned for the 
 const hollowPoints = (model: WireModel) =>
   [...model.rings, ...model.deck, ...model.bottom].flatMap((line) => line.points.map((p, i) => ({ p, hollow: line.hollow[i] })));
 
-describe("projectWire and dragWireView — the drawing turned in the hand", () => {
+describe("projectWire and dragWireTurn — the drawing turned in the hand", () => {
   const model = shopWireModel(fieldsOf("Channel Bottom Thruster"));
 
   it("finds the channels' hollows on the bottom's side, away from the tips", () => {
@@ -76,25 +77,28 @@ describe("projectWire and dragWireView — the drawing turned in the hand", () =
   });
 
   it("from above, draws the fins behind the fill; from below, in front", () => {
-    const above = projectWire(model, WIRE_OPENING.yaw, WIRE_OPENING.pitch);
+    const above = projectWire(model, WIRE_OPENING);
     expect(above.finsBehind).toBe(true);
-    const below = projectWire(model, WIRE_OPENING.yaw, -0.6);
+    const below = projectWire(model, wireTurnAt(-0.5, -0.6));
     expect(below.finsBehind).toBe(false);
     expect(above.outline.endsWith("Z")).toBe(true);
     expect(above.fins).toHaveLength(model.fins.length);
   });
 
   it("looked at side-on with no turn, the screen x is the board's own x and the box holds the whole board", () => {
-    const side = projectWire({ ...model, rings: [], deck: [], bottom: [], fins: [], outline: [[-900, 0, 0], [900, 0, 30]] }, 0, 0);
+    const side = projectWire({ ...model, rings: [], deck: [], bottom: [], fins: [], outline: [[-900, 0, 0], [900, 0, 30]] }, wireTurnAt(0, 0));
     expect(side.outline).toBe("M-900 0L900 -30Z");
     const [x, , w] = side.viewBox.split(" ").map(Number);
     expect(x).toBeLessThanOrEqual(-900);
     expect(x + w).toBeGreaterThanOrEqual(900);
   });
 
-  it("a drag turns freely across and stops tipping at ±1.25", () => {
-    expect(dragWireView(WIRE_OPENING, 100, 0).yaw).toBeCloseTo(WIRE_OPENING.yaw + 1, 9);
-    expect(dragWireView(WIRE_OPENING, 0, -10_000).pitch).toBe(WIRE_PITCH_MOST);
-    expect(dragWireView(WIRE_OPENING, 0, 10_000).pitch).toBe(-WIRE_PITCH_MOST);
+  it("a drag of the drawing's shorter side turns the board half a turn, and the same drag back lands where it began", () => {
+    const short = 380;
+    const turned = dragWireTurn(WIRE_OPENING, short, 0, short);
+    expect(Math.abs(turnAngle(turned, WIRE_OPENING) - Math.PI)).toBeLessThanOrEqual(1e-12);
+    const back = dragWireTurn(turned, -short, 0, short);
+    // Read number by number: an angle this small is lost in acos's rounding.
+    back.forEach((v, i) => expect(Math.abs(v - WIRE_OPENING[i])).toBeLessThanOrEqual(1e-12));
   });
 });
