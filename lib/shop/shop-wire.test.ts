@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { designFinPlacement } from "@/lib/geometry/design";
-import { dragWireView, projectWire, WIRE_OPENING, WIRE_PITCH_MOST } from "@/lib/geometry/wire-view";
+import { dragWireView, projectWire, WIRE_OPENING, WIRE_PITCH_MOST, type WireLine, type WireModel } from "@/lib/geometry/wire-view";
 import { inchesToMm } from "@/lib/geometry/units";
 import { parseSnapshot } from "@/lib/models/design-snapshot";
 import { shopWireModel } from "./shop-wire";
@@ -17,12 +17,17 @@ describe("shopWireModel — the 3D page's own surface and fins, thinned for the 
   const fields = fieldsOf(`Shortboard 6'0"`);
   const model = shopWireModel(fields);
 
-  it("carries the board's length, a fin for every FINS mark, and lines on the deck and the bottom", () => {
+  it("carries the board's length, a fin for every FINS mark, rings and lines on the deck and the bottom, each point with its facing", () => {
     expect(model.length).toBe(fields.outline.length);
     expect(model.fins).toHaveLength(designFinPlacement(fields).marks.length);
+    expect(model.rings.length).toBeGreaterThan(10);
     expect(model.deck.length).toBeGreaterThan(10);
     expect(model.bottom.length).toBeGreaterThan(10);
     expect(model.outline.length).toBeGreaterThan(20);
+    for (const line of [...model.rings, ...model.deck, ...model.bottom]) {
+      expect(line.normals).toHaveLength(line.points.length);
+      expect(line.hollow).toHaveLength(line.points.length);
+    }
   });
 
   it("is centred on the board's middle along its length, and the deck stands above the bottom", () => {
@@ -30,8 +35,8 @@ describe("shopWireModel — the 3D page's own surface and fins, thinned for the 
     // The rail's apex stops a little short of each tip, so within an inch.
     expect(Math.abs(Math.min(...xs) + fields.outline.length / 2)).toBeLessThan(inchesToMm(1));
     expect(Math.abs(Math.max(...xs) - fields.outline.length / 2)).toBeLessThan(inchesToMm(1));
-    const meanZ = (lines: readonly (readonly (readonly number[])[])[]) => {
-      const zs = lines.flat().map((p) => p[2]);
+    const meanZ = (lines: readonly WireLine[]) => {
+      const zs = lines.flatMap((line) => line.points).map((p) => p[2]);
       return zs.reduce((a, b) => a + b, 0) / zs.length;
     };
     expect(meanZ(model.deck)).toBeGreaterThan(meanZ(model.bottom));
@@ -40,7 +45,7 @@ describe("shopWireModel — the 3D page's own surface and fins, thinned for the 
   it("hangs every fin below the bottom, in the tail half", () => {
     for (const fin of model.fins) {
       const lowest = Math.min(...fin.map((p) => p[2]));
-      const bottomLow = Math.min(...model.bottom.flat().map((p) => p[2]));
+      const bottomLow = Math.min(...model.bottom.flatMap((line) => line.points).map((p) => p[2]));
       expect(lowest).toBeLessThan(bottomLow);
       for (const p of fin) expect(p[0]).toBeLessThan(0);
     }
@@ -50,24 +55,37 @@ describe("shopWireModel — the 3D page's own surface and fins, thinned for the 
     for (const row of rows) expect(() => shopWireModel(parseSnapshot(row.snapshot))).not.toThrow();
   }, 60_000); // twenty surfaces: about two seconds on a quiet machine
 
+  it("finds no hollow on a flat bottom", () => {
+    expect([...model.rings, ...model.deck, ...model.bottom].flatMap((line) => line.hollow).filter((h) => h !== 0)).toHaveLength(0);
+  });
 });
+
+/** Every point of the model's lines with its hollow. */
+const hollowPoints = (model: WireModel) =>
+  [...model.rings, ...model.deck, ...model.bottom].flatMap((line) => line.points.map((p, i) => ({ p, hollow: line.hollow[i] })));
 
 describe("projectWire and dragWireView — the drawing turned in the hand", () => {
   const model = shopWireModel(fieldsOf("Channel Bottom Thruster"));
 
-  it("from above, draws the bottom's lines behind the deck and the fins behind the fill; from below, the other way round", () => {
+  it("finds the channels' hollows on the bottom's side, away from the tips", () => {
+    const hollow = hollowPoints(model).filter(({ hollow }) => hollow !== 0);
+    expect(hollow.length).toBeGreaterThan(0);
+    const away = hollow.filter(({ p }) => Math.abs(p[0]) < model.length / 2 - inchesToMm(6));
+    expect(away.length).toBeGreaterThan(0);
+    for (const { hollow: h } of away) expect(h).toBe(-1);
+  });
+
+  it("from above, draws the fins behind the fill; from below, in front", () => {
     const above = projectWire(model, WIRE_OPENING.yaw, WIRE_OPENING.pitch);
     expect(above.finsBehind).toBe(true);
     const below = projectWire(model, WIRE_OPENING.yaw, -0.6);
     expect(below.finsBehind).toBe(false);
-    expect(above.far).toBe(projectWire({ ...model, deck: [] }, WIRE_OPENING.yaw, WIRE_OPENING.pitch).far);
-    expect(below.near).toBe(projectWire({ ...model, deck: [] }, WIRE_OPENING.yaw, -0.6).near);
     expect(above.outline.endsWith("Z")).toBe(true);
     expect(above.fins).toHaveLength(model.fins.length);
   });
 
   it("looked at side-on with no turn, the screen x is the board's own x and the box holds the whole board", () => {
-    const side = projectWire({ ...model, deck: [], bottom: [], fins: [], outline: [[-900, 0, 0], [900, 0, 30]] }, 0, 0);
+    const side = projectWire({ ...model, rings: [], deck: [], bottom: [], fins: [], outline: [[-900, 0, 0], [900, 0, 30]] }, 0, 0);
     expect(side.outline).toBe("M-900 0L900 -30Z");
     const [x, , w] = side.viewBox.split(" ").map(Number);
     expect(x).toBeLessThanOrEqual(-900);

@@ -20,10 +20,12 @@ import {
 import { placedFins } from "@/lib/geometry/fin-outline";
 import { DEFAULT_FIN_PLACEMENT_SPEC } from "@/lib/geometry/fins";
 import { buildOutline } from "@/lib/geometry/outline";
+import { surfaceFacing } from "@/lib/geometry/wire-facing";
 import { wireModel, type WireModel } from "@/lib/geometry/wire-view";
 import type { DesignSnapshotFields } from "@/lib/models/design-snapshot";
 
-/** The board's wire model: the 3D page's surface and fins, thinned and centred. */
+/** The board's wire model: the 3D page's surface and fins, thinned and centred, every line's points carrying which way the
+ * skin faces there (`surfaceFacing`, quick 261212-w0v) so the drawing can put each piece over or under the board's fill. */
 export function shopWireModel(fields: DesignSnapshotFields): WireModel {
   const geometry = buildOutline(fields.outline);
   const profile = designSideProfile(fields, LIVE_DESIGN_RULES);
@@ -37,5 +39,5 @@ export function shopWireModel(fields: DesignSnapshotFields): WireModel {
   const surface = buildBoardSurface({ sections, geometry, rockerAt: profile.rockerAt });
   const spec = fields.fins ?? DEFAULT_FIN_PLACEMENT_SPEC;
   const fins = placedFins(placement.marks, spec.finSetup, spec.twinTemplate, fields.outline.length, profile.rockerAt);
-  return wireModel(surface, wireLines(surface), fins, fields.outline.length);
+  return wireModel(surface, wireLines(surface), fins, fields.outline.length, surfaceFacing(surface));
 }

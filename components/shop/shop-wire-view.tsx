@@ -78,9 +78,11 @@ interface ShopWireViewProps {
 /**
  * The 3D drawing (sketch 024, round sixteen — the founder: "3D with bottom and rocker"): the board's surface as lines, the
  * rings and the long lines the 3D page's wire view draws, with its fins, as one SVG the shaper turns by dragging — across to
- * spin it, up and down to tip it (from below past level). Opens turned a little and seen from above. The far face's lines
- * are drawn first, then the board's whole skin filled over them so the board reads solid from any turn (quick 261212-w0v),
- * then the near face's lines and the outline on top. No WebGL; the picture is worked out again on each frame of a drag.
+ * spin it, up and down to tip it (from below past level). Opens turned a little and seen from above. The lines on the side
+ * of the board turned away from the eye are drawn first, then the board's whole skin filled over them so the board reads
+ * solid from any turn (quick 261212-w0v), then the lines on the side that faces the eye — all the way down the rail at
+ * level (the founder, 2026-12-13) — and the outline on top. No WebGL; the picture is worked out again on each frame of a
+ * drag.
  */
 export function ShopWireView({ model, height }: ShopWireViewProps) {
   const [view, setView] = useState<{ yaw: number; pitch: number }>(WIRE_OPENING);
