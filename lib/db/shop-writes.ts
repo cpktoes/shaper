@@ -1,5 +1,5 @@
 /**
- * The Community Board Shop's writes (Phase 21, 21-03): a rating, the facts a report names, and the founder's hide — every
+ * The Community Board Shop's writes (Phase 21, 21-03): a rating and its removal, the facts a report names, and the founder's hide — every
  * statement `app/actions/shop.ts` runs, and nothing else. The action itself holds no `db.` call.
  *
  * Why these live outside `lib/db/ownership.test.ts`'s walk (21-RESEARCH.md Pattern 2): that test proves every statement is
@@ -10,6 +10,8 @@
  * - every select names its columns and none carries the owner's id — the owner appears only inside the `own` comparison,
  *   which leaves as one boolean (T-21-01);
  * - the rating is one upsert on the table's own composite key, so an account holds one rating per board (D-06, D-08);
+ * - a removal deletes only the reader's own row, by both columns of the table's key — the board's id and the reader's
+ *   (quick 261213-34o), held to the owner walk's own rule there;
  * - the hide sets `hidden_at` and blanks the copies' `started_from_name`, and nothing else — no delete, no design or
  *   name touched (D-27).
  *
@@ -57,6 +59,14 @@ export async function upsertRating({ modelId, userId, stars }: { modelId: string
       target: [modelRatings.modelId, modelRatings.clerkUserId],
       set: { stars, updatedAt: new Date() },
     });
+}
+
+/**
+ * Takes back the reader's rating of one board (quick 261213-34o): the reader's own row on that board and nothing else —
+ * never a board, never another shaper's rating. A board the reader never rated deletes nothing, and that is a quiet ok.
+ */
+export async function deleteRating({ modelId, userId }: { modelId: string; userId: string }): Promise<void> {
+  await db.delete(modelRatings).where(and(eq(modelRatings.modelId, modelId), eq(modelRatings.clerkUserId, userId)));
 }
 
 /** A board's plain mean and count of ratings, or a null mean when nobody has rated it. */

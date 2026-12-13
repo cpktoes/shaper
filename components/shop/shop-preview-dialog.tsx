@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useUser } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
-import { hideModel, rateModel, reportModel } from "@/app/actions/shop";
+import { hideModel, rateModel, removeRating, reportModel } from "@/app/actions/shop";
 import { openShopBoard } from "@/app/actions/shop-board";
 import { BAND_PAD, CAPTION_CLASS, FOOTER_BUTTON_CLASS, PRIMARY_CLASS } from "@/components/3d/brd-preview-dialog";
 import { SignInDialog } from "@/components/auth/sign-in-dialog";
@@ -337,6 +337,7 @@ function PreviewBody({ card, viewer, onOpenCopy, reported, onReported, onHidden 
             card={card}
             viewer={{ ...viewer, signedIn }}
             onRate={signedIn && !card.own ? (stars) => rateModel(card.id, stars) : undefined}
+            onRemove={signedIn && !card.own ? () => removeRating(card.id) : undefined}
             onStatus={(text) => setStatus(text === null ? null : { text, tone: "muted" })}
             onSignIn={() => setSignInOpen(true)}
           />

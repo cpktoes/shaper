@@ -13,6 +13,9 @@ import { describe, expect, it } from "vitest";
  * not own. So this file pins the rules that stand in for it, from the source: `await auth()` comes first in every action;
  * no action takes an owner, a plan or a role from the browser; the action holds no `db.` call of its own; no select hands
  * back the owner's id; the rating is one upsert on the table's own composite key.
+ *
+ * A shaper taking back their own rating (quick 261213-34o) is the Shop's one delete, and it is pinned here in the walk's own
+ * form: `eq(modelRatings.clerkUserId, userId)`, beside the board's id — so a removal can only ever reach the reader's own row.
  */
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -88,6 +91,7 @@ describe("the Shop's actions (app/actions/shop.ts)", () => {
   it("is a Server Function file with the Shop's actions in it", () => {
     expect(actionSource.trimStart().startsWith('"use server"')).toBe(true);
     expect(actions.map((fn) => fn.name)).toContain("rateModel");
+    expect(actions.map((fn) => fn.name)).toContain("removeRating");
   });
 
   it("every exported action awaits auth() as its first awaited statement, before any write or read", () => {
@@ -132,7 +136,7 @@ describe("the Shop's actions (app/actions/shop.ts)", () => {
     expect(slot).toBeLessThan(report.indexOf("sendWithResend("));
     expect(report).toMatch(/kind === "none"\)\s*return\s*\{\s*ok:\s*true,\s*delivered:\s*false\s*\}/);
     expect(report).toMatch(/sendWithResend\(/);
-    expect(report).not.toMatch(/upsertRating|hideModelById/);
+    expect(report).not.toMatch(/upsertRating|hideModelById|deleteRating/);
     // The email builder is handed the board's facts and the time — no user id, no email, no reply-to.
     const call = report.slice(report.indexOf("buildReportNotice("), report.indexOf("sendWithResend("));
     expect(call).not.toMatch(/userId|sessionClaims|email|reply/i);
@@ -144,6 +148,24 @@ describe("the Shop's actions (app/actions/shop.ts)", () => {
     expect(rate).toMatch(/target\.own\)\s*return\s*\{\s*ok:\s*false,\s*reason:\s*"own-board"\s*\}/);
     expect(actionSource).toContain('revalidatePath("/")');
     expect(actionSource).toContain('revalidatePath("/shop")');
+  });
+
+  it("a removal checks the id, finds the board in the Shop, refuses the reader's own, then deletes (quick 261213-34o)", () => {
+    const remove = bodyOf(actionSource, "removeRating");
+    const parse = remove.indexOf("safeParse");
+    const target = remove.indexOf("shopWriteTargetOf");
+    const own = remove.search(/target\.own\)\s*return/);
+    const del = remove.indexOf("deleteRating(");
+    const summary = remove.indexOf("ratingSummaryOf(");
+    expect(parse).toBeGreaterThan(-1);
+    expect(parse).toBeLessThan(target);
+    expect(target).toBeLessThan(own);
+    expect(own).toBeLessThan(del);
+    expect(del).toBeLessThan(summary);
+    expect(remove).toMatch(/target\.own\)\s*return\s*\{\s*ok:\s*false,\s*reason:\s*"own-board"\s*\}/);
+    // The reader's id is the session's: the delete is handed `userId` from auth(), never an argument.
+    expect(remove).toMatch(/deleteRating\(\s*\{\s*modelId:\s*target\.id\s*,\s*userId\s*\}\s*\)/);
+    expect(remove).toMatch(/refreshTheShop\(\)/);
   });
 });
 
@@ -180,8 +202,21 @@ describe("the Shop's writes (lib/db/shop-writes.ts)", () => {
     expect(hide.match(/db\.update\(/g)).toHaveLength(2);
   });
 
-  it("deletes nothing, and the action writes the hide only after the founder's claim", () => {
-    expect(writesSource).not.toMatch(/\bdb\s*\.\s*delete\b|\.delete\(/);
+  it("the one delete is the reader's own rating, scoped by both columns of its key (quick 261213-34o)", () => {
+    expect(writesSource.match(/\.delete\(/g) ?? []).toHaveLength(1);
+    expect(writesSource.match(/\bdb\s*\.\s*delete\(\s*modelRatings\s*\)/g) ?? []).toHaveLength(1);
+    const remove = bodyOf(writesSource, "deleteRating");
+    expect(remove).toMatch(
+      /\.delete\(\s*modelRatings\s*\)\s*\.where\(\s*and\(\s*eq\(\s*modelRatings\.modelId\s*,\s*modelId\s*\)\s*,\s*eq\(\s*modelRatings\.clerkUserId\s*,\s*userId\s*\)\s*\)\s*\)/,
+    );
+    // The walk's own owner form (ownership.test.ts).
+    expect(remove).toMatch(/eq\(\s*modelRatings\.clerkUserId\s*,\s*userId\s*\)/);
+    // A board the reader never rated is a quiet ok: nothing counted, nothing thrown.
+    expect(remove).not.toMatch(/returning|rowCount|throw/);
+    expect(bodyOf(writesSource, "hideModelById")).not.toMatch(/delete/);
+  });
+
+  it("the action writes the hide only after the founder's claim", () => {
     const hide = bodyOf(actionSource, "hideModel");
     expect(hide.indexOf("isFounderClaims(sessionClaims)")).toBeGreaterThan(-1);
     expect(hide.indexOf("isFounderClaims(sessionClaims)")).toBeLessThan(hide.indexOf("hideModelById("));

@@ -104,6 +104,8 @@ interface RatingRowProps {
   viewer: ShopViewer;
   /** Saves the reader's rating (21-03); absent, the stars are drawn but not pressable. */
   onRate?: (stars: number) => Promise<RateAnswer>;
+  /** Takes the reader's rating back (quick 261213-34o); absent, Remove rating is never drawn. */
+  onRemove?: () => Promise<RateAnswer>;
   /** Writes a line in the preview's status slot, or clears it with null (a failed save's words). */
   onStatus?: (text: string | null) => void;
   /** Opens the sign-in dialog over the preview; shown to a signed-out reader as `Sign in to rate`. */
@@ -131,11 +133,15 @@ function figuresOf(card: ShopCard): Figures {
  * out — no spinner, nothing disabled. The save's answer replaces the figures; a failed save puts the stars back and says
  * so in the preview's status slot. Of two presses in flight only the last one's answer counts. When the card itself is
  * read again (the page refreshed after the save, or after a sign-in), the row follows it.
+ *
+ * Once the reader has rated the board, `Remove rating` stands at the end of the line (quick 261213-34o, the founder's ask
+ * of 2026-12-13): one press and the stars go white at once while the removal goes out, the line shows the board's figures
+ * without their vote, and a removal that fails puts the rating back and says so — the same optimistic grammar as a press.
  */
-export function RatingRow({ card, viewer, onRate, onStatus, onSignIn }: RatingRowProps) {
+export function RatingRow({ card, viewer, onRate, onRemove, onStatus, onSignIn }: RatingRowProps) {
   const [figures, setFigures] = useState<Figures>(() => figuresOf(card));
-  // The star pressed and not yet answered; undefined when nothing is in flight.
-  const [pending, setPending] = useState<number | undefined>(undefined);
+  // What is in flight and not yet answered: undefined for nothing, a number for a star pressed, null for a removal.
+  const [pending, setPending] = useState<number | null | undefined>(undefined);
   const latest = useRef(0);
   const [seenCard, setSeenCard] = useState(card);
   if (seenCard !== card) {
@@ -158,7 +164,23 @@ export function RatingRow({ card, viewer, onRate, onStatus, onSignIn }: RatingRo
     onRate(stars).then(settle, () => settle({ ok: false }));
   };
 
-  const mine = pending ?? figures.mine;
+  const remove = () => {
+    if (onRemove === undefined) return;
+    // The same count as a press, so of a star and a removal in flight only the last one's answer counts.
+    const press = ++latest.current;
+    setPending(null);
+    onStatus?.(null);
+    const settle = (answer: RateAnswer) => {
+      if (press !== latest.current) return;
+      setPending(undefined);
+      if (answer.ok) setFigures({ mine: null, average: answer.average, count: answer.count });
+      else onStatus?.(SHOP_COPY.rating.removeFailed);
+    };
+    onRemove().then(settle, () => settle({ ok: false }));
+  };
+
+  // A pending removal reads as no rating, so the check is for undefined alone (a `??` would read it as nothing in flight).
+  const mine = pending !== undefined ? pending : figures.mine;
   const suffix = card.own
     ? SHOP_COPY.rating.own
     : !pressable
@@ -185,9 +207,25 @@ export function RatingRow({ card, viewer, onRate, onStatus, onSignIn }: RatingRo
         <FiveStars average={figures.average} count={figures.count} starClassName="size-3" />
         <span data-shop-rating-figures>{shown ?? SHOP_COPY.notRatedWords}</span>
         {suffix !== null && (
-          <span data-shop-rating-suffix className="font-normal text-surf-ink-muted">
+          <span data-shop-rating-suffix className="font-normal whitespace-nowrap text-surf-ink-muted">
             {suffix}
           </span>
+        )}
+        {pressable && onRemove !== undefined && mine !== null && (
+          <>
+            <span aria-hidden="true" className="font-normal text-surf-ink-muted">
+              ·
+            </span>
+            <button
+              type="button"
+              data-shop-rating-remove
+              data-lock-exempt
+              onClick={remove}
+              className="focus-ring-accent inline-flex items-center rounded-sm font-normal whitespace-nowrap text-surf-ink-muted underline underline-offset-2 hover:text-surf-ink coarse:min-h-11"
+            >
+              {SHOP_COPY.rating.remove}
+            </button>
+          </>
         )}
       </p>
       {!viewer.signedIn && onSignIn && (

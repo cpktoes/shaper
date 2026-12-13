@@ -1,12 +1,13 @@
 /**
  * The Community Board Shop's stand-in, on the server (Phase 21, D-21): whether this request takes the stand-in path,
- * which choice its cookie asks for, and — since 21-03 — this browser session's stand-in ratings, reports and hides. The
+ * which choice its cookie asks for, and — since 21-03 — this browser session's stand-in ratings (and, since quick
+ * 261213-34o, their removal), reports and hides. The
  * rules are `lib/shop/shop-stand-in.ts`'s; this file only reads the request and keeps the session's writes.
  *
  * It passes the literal `process.env.NODE_ENV` and `process.env.SHAPER_SHOP_STAND_IN` property accesses, never through
  * a variable, because that literal form is what Next inlines at build time — so a production build reads
  * `"production"` and the stand-in is dead there (T-21-03). Nothing under `components/` imports this file; its importers
- * are `lib/shop-server.ts` (the reads) and `app/actions/shop.ts` (the three writes).
+ * are `lib/shop-server.ts` (the reads) and `app/actions/shop.ts` (the four writes).
  *
  * The writes live in memory on the dev server (never a database — the browser suite has none), in maps hung on
  * `globalThis` keyed by the `shaper-shop-stand-in-session` cookie, so the Server Action and the page share them even
@@ -113,6 +114,27 @@ export async function standInRateForRequest(
   standInRatings(standIn.session).set(id, stars);
   const rated = standInRowsFor(standIn.choice, standIn.state).find((r) => r.id === id);
   return { ok: true, average: rated?.ratingAverage ?? null, count: rated?.ratingCount ?? 0 };
+}
+
+/**
+ * The stand-in's removal of a rating (quick 261213-34o): null when this request is not a signed-in stand-in; else the
+ * rating's own refusals in the same order — `not-public` for a board not in the Shop or the flaky one, `own-board` for
+ * the reader's own — then this session's stars on the board are forgotten (a board never rated is a quiet ok) and the
+ * board's figures are answered as the Shop now reads them.
+ */
+export async function standInRemoveRatingForRequest(
+  modelId: unknown,
+): Promise<{ ok: true; average: number | null; count: number } | ShopRefusal | null> {
+  const standIn = await signedInStandIn();
+  if (!standIn) return null;
+  const id = shopStandInIdOf(modelId);
+  if (id === null) return NOT_PUBLIC;
+  const row = standInRowsFor(standIn.choice, standIn.state).find((r) => r.id === id);
+  if (!row || id === SHOP_STAND_IN_FLAKY_ID) return NOT_PUBLIC;
+  if (row.own) return { ok: false, reason: "own-board" };
+  standInRatings(standIn.session).delete(id);
+  const unrated = standInRowsFor(standIn.choice, standIn.state).find((r) => r.id === id);
+  return { ok: true, average: unrated?.ratingAverage ?? null, count: unrated?.ratingCount ?? 0 };
 }
 
 /**

@@ -338,6 +338,8 @@ describe("the Shop's source contract (Phase 21, 21-08)", () => {
     expect(SHOP_COPY.rating.signIn).toBe("Sign in to rate");
     expect(SHOP_COPY.rating.signInTitle).toBe("Sign in to rate boards");
     expect(SHOP_COPY.rating.failed).toBe("Couldn't save your rating — try again.");
+    expect(SHOP_COPY.rating.remove).toBe("Remove rating");
+    expect(SHOP_COPY.rating.removeFailed).toBe("Couldn't remove your rating — try again.");
     // The Report body is the contract's as amended by D-28: the report never names the reporter.
     expect(SHOP_COPY.report.title).toBe("Report this board?");
     expect(SHOP_COPY.report.body).toBe("Its name and number go to Shaper Assistant, and we'll have a look.");

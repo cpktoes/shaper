@@ -1,8 +1,8 @@
 "use server";
 
 /**
- * The Community Board Shop's three actions on a board (Phase 21, 21-03): a signed-in shaper rates it, reports it, and —
- * the founder alone — hides it.
+ * The Community Board Shop's four actions on a board (Phase 21, 21-03; quick 261213-34o): a signed-in shaper rates it,
+ * takes their rating back, reports it, and — the founder alone — hides it.
  *
  * Server Functions are public POST endpoints, so every argument is untrusted and every right is decided here, from the
  * session and the database, never from the browser (D-22): each action awaits `auth()` first; the arguments pass zod
@@ -12,7 +12,8 @@
  * This file is deliberately NOT in `lib/db/ownership.test.ts`'s walked list (21-RESEARCH.md Pattern 2): a rating and a
  * report act on someone else's board by its id, and the founder's hide updates a board he does not own, so none of them
  * can be scoped to the caller's own rows. The refusals stand in for that: `not-public` for a board outside the Shop,
- * `own-board` for the reader's own, `not-founder` for anyone but the founder.
+ * `own-board` for the reader's own (when rating it or taking a rating back), `not-founder` for anyone but the founder. A
+ * removal deletes only the reader's own row, by the board's id and the session's id together.
  *
  * A refusal is a value, never a throw (`ShopRefusal`), so the preview can show the right words.
  *
@@ -25,13 +26,18 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { resolveContactDeliveryForRequest } from "@/lib/contact-server";
 import { sendWithResend } from "@/lib/contact/delivery";
-import { hideModelById, ratingSummaryOf, reportTargetOf, shopWriteTargetOf, upsertRating } from "@/lib/db/shop-writes";
+import { deleteRating, hideModelById, ratingSummaryOf, reportTargetOf, shopWriteTargetOf, upsertRating } from "@/lib/db/shop-writes";
 import { isFounderClaims } from "@/lib/founder";
 import { buildReportNotice, SHOP_REPORT_LINK } from "@/lib/shop/report-notice";
 import { readShopLogo } from "@/lib/shop-logo-server";
 import type { ShopRefusal } from "@/lib/shop/shop-refusal";
 import { takeShopReportSlotForRequest } from "@/lib/shop-report-server";
-import { standInHideForRequest, standInRateForRequest, standInReportForRequest } from "@/lib/shop-stand-in-server";
+import {
+  standInHideForRequest,
+  standInRateForRequest,
+  standInRemoveRatingForRequest,
+  standInReportForRequest,
+} from "@/lib/shop-stand-in-server";
 
 const SIGNED_OUT: ShopRefusal = { ok: false, reason: "signed-out" };
 const NOT_PUBLIC: ShopRefusal = { ok: false, reason: "not-public" };
@@ -69,6 +75,30 @@ export async function rateModel(modelId: unknown, stars: unknown): Promise<RateM
   if (target === null) return NOT_PUBLIC;
   if (target.own) return { ok: false, reason: "own-board" };
   await upsertRating({ modelId: target.id, userId, stars: input.data.stars });
+  const { average, count } = await ratingSummaryOf(target.id);
+  refreshTheShop();
+  return { ok: true, average, count };
+}
+
+/**
+ * Takes back the signed-in reader's rating of a board (quick 261213-34o; D-06, D-07, D-11): their own row on this board
+ * goes, and nothing else — the reader's id is the session's, never an argument. The same checks as a rating, and the same
+ * answer: the board's fresh plain mean and count. A board the reader never rated is a quiet ok. It takes no rate-limit
+ * slot, as a rating takes none: a shaper can only ever delete their own one row, and nothing leaves the server.
+ */
+export async function removeRating(modelId: unknown): Promise<RateModelResult> {
+  const { userId } = await auth();
+  if (!userId) {
+    const standIn = await standInRemoveRatingForRequest(modelId);
+    if (standIn !== null && standIn.ok) refreshTheShop();
+    return standIn ?? SIGNED_OUT;
+  }
+  const id = boardInput.safeParse(modelId);
+  if (!id.success) return NOT_PUBLIC;
+  const target = await shopWriteTargetOf(id.data, userId);
+  if (target === null) return NOT_PUBLIC;
+  if (target.own) return { ok: false, reason: "own-board" };
+  await deleteRating({ modelId: target.id, userId });
   const { average, count } = await ratingSummaryOf(target.id);
   refreshTheShop();
   return { ok: true, average, count };

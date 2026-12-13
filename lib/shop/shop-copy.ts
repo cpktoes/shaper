@@ -58,6 +58,10 @@ export const SHOP_COPY = {
     signIn: "Sign in to rate",
     signInTitle: "Sign in to rate boards",
     failed: "Couldn't save your rating — try again.",
+    /** Takes back the reader's own rating, at the end of the line beside the pill (quick 261213-34o, the founder's ask of 2026-12-13). */
+    remove: "Remove rating",
+    /** A removal that could not reach the server, in the preview's status line (quick 261213-34o, the founder's ask of 2026-12-13). */
+    removeFailed: "Couldn't remove your rating — try again.",
   },
   report: {
     title: "Report this board?",

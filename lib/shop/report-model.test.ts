@@ -40,6 +40,7 @@ vi.mock("@/lib/shop-stand-in-server", () => ({
   standInReportForRequest: mocks.standInReportForRequest,
   standInRateForRequest: vi.fn(async () => null),
   standInHideForRequest: vi.fn(async () => null),
+  standInRemoveRatingForRequest: vi.fn(async () => null),
 }));
 vi.mock("@/lib/shop-report-server", () => ({ takeShopReportSlotForRequest: mocks.takeShopReportSlotForRequest }));
 vi.mock("@/lib/db/shop-writes", () => ({
@@ -48,6 +49,7 @@ vi.mock("@/lib/db/shop-writes", () => ({
   ratingSummaryOf: vi.fn(),
   shopWriteTargetOf: vi.fn(),
   upsertRating: vi.fn(),
+  deleteRating: vi.fn(),
 }));
 vi.mock("@/lib/contact-server", () => ({ resolveContactDeliveryForRequest: mocks.resolveContactDeliveryForRequest }));
 vi.mock("@/lib/contact/delivery", () => ({ sendWithResend: mocks.sendWithResend }));
