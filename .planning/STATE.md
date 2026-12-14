@@ -3,18 +3,18 @@ gsd_state_version: 1.0
 milestone: v1.6
 milestone_name: "Premium: Your Brand and Pro Files"
 current_phase: 21
-current_phase_name: Community Board Shop
-status: executing
-stopped_at: "Phase 21 LIVE 2026-12-12 22:47 PST as main d962fa62 (11 of 11 plans; 21-09 go-live: the gate green, the code review's 16 warnings fixed as 480ea3bd, production migrated by the founder 16 → 19 migrations, his typed go), then the preview fix from his live look as main 0fd1ecfe (quick 261212-w0v, 01:22 PST 2026-12-13); his verdict \"live\" 2026-12-13; quick 261212-w3q (install as an app) built and recorded on premium-branding (0e2b871c), awaiting his go to push; follow-ups to be made as to-dos: a remove-rating button, a founder-only Unhide (pending his ruling)"
-last_updated: "2026-12-13T10:00:00.000Z"
-last_activity: 2026-12-13
-last_activity_desc: Phase 21 LIVE as main d962fa62 (2026-12-12 22:47 PST), the preview fix as 0fd1ecfe; the founder said "live"; 261212-w3q awaiting his go
+status: completed
+stopped_at: "Phase 21 COMPLETE 2026-12-14: the founder's five live checks with a second account all passed (21-UAT.md), verification 14/14; live since 2026-12-12 as main d962fa62, every follow-up quick (w3q, 3ah, 34o, 363, btk, fah, nt3, f8t, i5g) live by 2026-12-14 as main 9dfe515f. Milestone v1.6 has all three phases done; closing it is the founder's call. Three quick tasks from the walk on his \"do all three\": the Shop score anchored at a fixed 3.5, Started from on its own caption line, a space inside a display name no longer a new name. Then v1.7 Turn on Pro at his word"
+last_updated: "2026-12-14T22:43:29.691Z"
+last_activity: 2026-12-14
+last_activity_desc: Phase 21 complete
 progress:
   total_phases: 3
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 25
   completed_plans: 25
   percent: 100
+current_phase_name: Community Board Shop
 ---
 
 # Project State
@@ -34,16 +34,16 @@ Archived: the roadmap as shipped in [milestones/v1.5-ROADMAP.md](milestones/v1.5
 
 Before this: v1.4 — Foil the Way a Shaper Cuts It — closed 2026-09-27, archived and tagged `v1.4`; v1.0–v1.3 sit alongside.
 
-Phase: 21 (Community Board Shop) — LIVE
-Plan: 11 of 11
-Status: Phase 21 live on www.shaperassistant.com since 2026-12-12 22:47 PST (main d962fa62); the preview fix from the founder's live look live as 0fd1ecfe (quick 261212-w0v); quick 261212-w3q (install as an app) built and recorded on premium-branding, awaiting the founder's go to push
-Last activity: 2026-12-13 — Phase 21 go-live (21-09): the gate green on the merged branch, the code review's sixteen warnings fixed (480ea3bd), the founder's founder mark in both Clerk instances, production migrated and read back by him (16 → 19 migrations: 0016, 0017, 0018), his typed go, main pushed as d962fa62 at 22:45 PST and /shop live at 22:47; his live walk passed signed out, signed in and as founder — "live"; follow-ups to be made as to-dos: a remove-rating button, a founder-only Unhide (pending his ruling)
+Phase: 21 — Community Board Shop — COMPLETE 2026-12-14 (live since 2026-12-12 as main d962fa62; verified 14/14)
+Plan: 11 of 11 complete (Phase 21); 5 of 5 (Phase 20); 9 of 9 (Phase 19)
+Status: Milestone v1.6 has all three phases done; closing it is the founder's call. Three quick tasks from the 2026-12-14 walk next (the Shop score's fixed 3.5 anchor, Started from on its own line, spaces inside a display name folded), then v1.7 Turn on Pro at his word
+Last activity: 2026-12-14 — Phase 21 complete: the founder walked the five human checks on the live site with a second account (name clash, a saved copy's Started from, Hide blanking it, the Pro logo switch, the Shop's order) — all passed; two things seen on the way became quick tasks (a one-vote board above a two-vote one at the same stars, the caption cutting the copied board's name) plus one tightening (spaces inside a name)
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 163
+- Total plans completed: 174
 - Average duration: - min
 - Total execution time: 0 hours
 
@@ -68,6 +68,7 @@ Last activity: 2026-12-13 — Phase 21 go-live (21-09): the gate green on the me
 | 17 | 23 | - | - |
 | 19 | 9 | - | - |
 | 20 | 5 | - | - |
+| 21 | 11 | - | - |
 
 **Recent Trend:**
 

@@ -1,9 +1,9 @@
 ---
 phase: 21-community-board-shop
 verified: 2026-12-13T10:30:00Z
-status: human_needed
-score: 10/14 must-haves verified
-behavior_unverified: 4
+status: passed
+score: 14/14 must-haves verified — 10 in code, 4 database behaviours settled by the founder on the live site 2026-12-14 (21-UAT.md: 5 passes)
+behavior_unverified: 0
 overrides_applied: 0
 re_verification: false
 gaps: []
@@ -37,7 +37,7 @@ human_verification:
 
 **Phase Goal:** Free shapers' boards are public, any public board can be rated 1–5 stars, the top 20 show as small cards under Start a Board on the home page, and a View all page (with Back) lists the top 50 at a time with a page turner, up to 10 small cards a row each showing the board's name, Length, Width, Volume and stars; a premium shaper's boards are private by default and can be made public.
 **Verified:** 2026-12-13T10:30:00Z (branch `premium-branding` at 09787859; live as main d962fa62, 0fd1ecfe)
-**Status:** human_needed
+**Status:** passed (human_needed on 2026-12-13; the founder's five live checks passed 2026-12-14, see Close-out)
 **Re-verification:** No — initial verification
 
 Nothing failed. Every promise in the roadmap goal exists in the code, is wired to a real database read or write, and carries no stub. Four truths are database behaviours that only SQL executes, and no test in the project runs SQL against a database. They are listed for a human check, not as gaps. The founder's own live walk on 2026-12-12/13 already covers the main paths.
@@ -193,3 +193,15 @@ No gaps. The goal is achieved in the code and was walked live by the founder. Th
 
 _Verified: 2026-12-13T10:30:00Z_
 _Verifier: Claude (gsd-verifier)_
+
+## Close-out (the orchestrator, 2026-12-14)
+
+The verifier returned human_needed with no gaps: four database behaviours and one live Clerk read that no test in the
+project can execute. The founder walked all five on the live site (main 9dfe515f) with a second throwaway account on
+2026-12-14, one step at a time, and every one read as written — 21-UAT.md holds his words. Two of them showed something
+worth changing, neither a gap in the phase: the Shop's weighted score leans on the Shop's live mean, so with the mean
+above 4 a board with one 4-star vote stood above a board with two (correct, but it reads wrong — the fix anchors the
+prior at the fixed 3.5), and the rack caption cuts a copy's "Started from" name off on a computer (its own line). A
+third tightening came out of check 1: a space inside a display name still makes a new name. All three are quick tasks
+on his "do all three". The status above moved to passed on his checks.
+
