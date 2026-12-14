@@ -32,7 +32,7 @@ The founder's words of 2026-12-09, recorded in memory as `shaper-community-board
 ### Stars: who rates, and what "top" means
 - **D-06:** Only signed-in shapers can rate: one rating per account per board, changeable later. Signed-out visitors see the stars and are asked to sign in to rate.
 - **D-07:** A shaper cannot rate their own board.
-- **D-08:** **"Top" is a weighted average** (a Bayesian or IMDb-style score), pulled toward the Shop's overall average until a board has enough ratings, so one 5-star vote cannot beat forty 4.8s. The card shows the plain average and the count, for example `★ 4.8 (40)`. The researcher proposes the constants.
+- **D-08:** **"Top" is a weighted average** (a Bayesian or IMDb-style score), pulled toward the Shop's overall average until a board has enough ratings, so one 5-star vote cannot beat forty 4.8s. The card shows the plain average and the count, for example `★ 4.8 (40)`. The researcher proposes the constants. *(The founder, 2026-12-14: anchored at a fixed 3.5 after a one-vote board outranked a two-vote one at the same stars — quick 261214-kh3. The pull is now toward a middling 3.5 board, as 21-RESEARCH.md § C first proposed, not toward the Shop's live average; one 5-star vote still cannot beat forty 4.8s, five 4s draw level with one 5 and win on their count.)*
 - **D-09:** The order is rated boards by weighted score, then unrated boards, newest first.
 
 ### Tapping a board in the Shop
