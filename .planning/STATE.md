@@ -9,7 +9,7 @@ last_updated: "2026-12-14T22:43:29.691Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 21 complete
 progress:
-  total_phases: 3
+  total_phases: 4
   completed_phases: 3
   total_plans: 25
   completed_plans: 25
@@ -36,7 +36,7 @@ Before this: v1.4 — Foil the Way a Shaper Cuts It — closed 2026-09-27, archi
 
 Phase: 21 — Community Board Shop — COMPLETE 2026-12-14 (live since 2026-12-12 as main d962fa62; verified 14/14)
 Plan: 11 of 11 complete (Phase 21); 5 of 5 (Phase 20); 9 of 9 (Phase 19)
-Status: Milestone v1.6 has all three phases done; closing it is the founder's call. Three quick tasks from the 2026-12-14 walk next (the Shop score's fixed 3.5 anchor, Started from on its own line, spaces inside a display name folded), then v1.7 Turn on Pro at his word
+Status: Phase 22 (High-Res Blanks from the Makers' Shape3D Files) added 2026-12-14 to v1.6 at the founder's word, in discussion; Phases 19–21 done. Three quick tasks from the 2026-12-14 walk next (the Shop score's fixed 3.5 anchor, Started from on its own line, spaces inside a display name folded), then v1.7 Turn on Pro at his word
 Last activity: 2026-12-14 — Phase 21 complete: the founder walked the five human checks on the live site with a second account (name clash, a saved copy's Started from, Hide blanking it, the Pro logo switch, the Shop's order) — all passed; two things seen on the way became quick tasks (a one-vote board above a two-vote one at the same stars, the caption cutting the copied board's name) plus one tightening (spaces inside a name)
 
 ## Performance Metrics
@@ -185,6 +185,7 @@ Recent decisions affecting current work:
 - Phase 18 added (2026-11-09): A GUIDE on Every Page — a GUIDE tab, last on each of TEMPLATE, ROCKER, RAILS, VOLUME and FINS, built from sketch 022 (decided as built, rounds one to three) at the founder's word, "Let's build this and go live"; brief in `phases/18-a-guide-on-every-page/18-SPEC.md`
 - Phase 21 added (2026-12-10): Community Board Shop — milestone v1.6, the founder's choice over a new milestone; public free boards, 1–5 stars, top 20 under Start a Board, View all by 50, premium boards private by default; folds in the 2026-11-15 community-board-rack to-do; next /gsd-discuss-phase 21
 - Phase 21 LIVE (2026-12-12 22:47 PST, main d962fa62): the Community Board Shop, 11 plans; production migrated by the founder first (0016–0018); the preview fix from his live look as main 0fd1ecfe (quick 261212-w0v); the 2026-11-15 community-board-rack to-do closed 2026-12-13
+- Phase 22 added (2026-12-14): High-Res Blanks from the Makers' Shape3D Files — milestone v1.6, the founder's word ("start /gsd-phase 22 for blank updates and begin the discussion steps"); the catalogue's curves from US Blanks', Marko's and Arctic's own Shape3D files (Millennium later), originals git-ignored and never shared, one generated file; folds in the 2026-12-14 to-do; before v1.7 Turn on Pro; next /gsd-discuss-phase 22
 
 ### Pending Todos
 

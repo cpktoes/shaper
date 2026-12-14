@@ -14,7 +14,7 @@ Shaper started from a working prototype (built in Claude Design) that already pr
 
 **Milestone v1.5 (Phases 13–18, complete 2026-11-14)** got the app ready for a room of shapers and then built what the room asked for. Phase 13 made it safe, tidy and credible for the founder's showing on Saturday 2026-10-10: the security patch, the founder's open decisions, the order form's planer table, a contact page, a privacy page and a link preview. Phase 14 redrew every curve by the rule that follows real foam most closely and ran each tip down in a steady taper. Phase 15 turned "Your Boards" into the Board Rack. Phase 16 drew the board as a solid in a shaping room and exported it for a CNC program. Phase 17 added BOTTOM, where a shaper maps, measures and cuts bottom contours. Phase 18 put a GUIDE on every page. Between and after the phases, quick tasks added Rails v2, wings, the blank picker with a fourth maker and custom rocker, board files both ways, the AkuShaper / Shape3D `.brd` export, and in the last two days opening a `.brd` as a board and boards from 4'0" to 12'0". Going public with tiered subscriptions (the build guide's M5) is the next milestone.
 
-**Milestone v1.6 (Phases 19–21, opened 2026-12-07)** builds the first premium features, ahead of billing. Phase 19 puts a shaper's own brand on the two things that leave the app: their logo, name, phone and address on the printed order form (one layout for a wide logo, one for a tall or square one) and their logo on all four walls of the 3D shaping bay. Phase 20 adds the files a working shaper has asked for: the full-size template as one long sheet for a roll printer, and 3D files in `.dxf` and STEP (`.step` / `.stp`) for CAD programs. Both are premium: a free shaper's sheet and room do not change.
+**Milestone v1.6 (Phases 19–22, opened 2026-12-07)** builds the first premium features, ahead of billing. Phase 19 puts a shaper's own brand on the two things that leave the app: their logo, name, phone and address on the printed order form (one layout for a wide logo, one for a tall or square one) and their logo on all four walls of the 3D shaping bay. Phase 20 adds the files a working shaper has asked for: the full-size template as one long sheet for a roll printer, and 3D files in `.dxf` and STEP (`.step` / `.stp`) for CAD programs. Both are premium: a free shaper's sheet and room do not change.
 
 ## Milestones
 
@@ -76,6 +76,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 19: Your Brand on the Order Form and in the Shaping Bay** - A premium shaper uploads their logo and enters a company or shaper name, phone number and address once on their account; the order form carries them in one of two layouts (a wide logo above the lines, a tall or square logo beside them) and the logo hangs on all four walls of the 3D shaping bay; a free shaper's sheet and room stay as they are (opened 2026-12-07 on branch `premium-branding`) (completed 2026-12-08)
 - [x] **Phase 20: Pro Files — One Long Sheet and 3D CAD Files** - Premium file outputs: the full-size template as one long single sheet for a roll printer or print shop, and 3D files in `.dxf` and STEP (`.step` / `.stp`) for CAD programs
 - [x] **Phase 21: Community Board Shop** - Free shapers' boards are public, any public board can be rated 1–5 stars, the top 20 show as small cards under Start a Board on the home page, and a View all page (with Back) lists the top 50 at a time with a page turner, up to 10 small cards a row each showing the board's name, Length, Width, Volume and stars; a premium shaper's boards are private by default and can be made public (added 2026-12-10) (completed 2026-12-12 — live as main d962fa62)
+- [ ] **Phase 22: High-Res Blanks from the Makers' Shape3D Files** - The blank catalogue's rocker, deck and outline curves read from US Blanks', Marko's and Arctic's own Shape3D files (Millennium when its files arrive), the originals git-ignored and never shared, one generated file only; catalogue links unchanged; PDFs and OLD files skipped (added 2026-12-14)
 
 ## Phase Details
 
@@ -196,9 +197,20 @@ founder's word. Full phase detail archived in
 [`.planning/milestones/v1.5-REQUIREMENTS.md`](milestones/v1.5-REQUIREMENTS.md); phase artifacts in
 [`.planning/milestones/v1.5-phases/`](milestones/v1.5-phases/).
 
+### Phase 22: High-Res Blanks from the Makers' Shape3D Files
+
+**Goal:** The blank catalogue's curves come from the makers' own Shape3D design files — US Blanks, Marko and Arctic now, Millennium when its files arrive — so ROCKER's blank, the blank seen from above, the custom rocker and the fit maths read the true rocker, deck and outline along the whole length instead of straight runs between the catalogue's stations every 6 or 12 inches. The files themselves stay on the founder's machine: the folder is git-ignored, a script reads it and writes one generated file the app ships, and no file bytes, licence strings or shaper names from inside them ever leave it; the files are never served, downloadable or written into any export. The Pick a Blank cards' catalogue links keep going to each maker's own PDF or web page. The two Arctic PDFs and any file marked OLD are skipped. (The founder, 2026-12-14: "I would like to do an update to the high res blank info first", before v1.7 Turn on Pro; his rulings in the to-do `.planning/todos/pending/2026-12-14-high-res-blanks-from-the-makers-shape3d-files.md`.)
+**Requirements**: to be written at /gsd-discuss-phase 22 (22-CONTEXT.md) — the file format read (Shape3D 8 and 9, .s3dx and .s3d, cubic Béziers for Otl / StrBot / StrDeck), what is stored per blank, how a file is matched to a catalogue blank, what the catalogue's printed station figures become, and the Millennium add later
+**Depends on:** Phase 21 (the catalogue, the blank picker and the .brd fit's blank suggestion as they stand); quick 261114-vwo (catalogue links)
+**Plans:** 0 plans — added 2026-12-14 at the founder's word ("start /gsd-phase 22 for blank updates and begin the discussion steps"); next /gsd-discuss-phase 22
+
+Plans:
+
+- [ ] TBD (run /gsd-plan-phase 22 to break down)
+
 ---
 
-### Milestone v1.6: Premium: Your Brand and Pro Files (Phases 19–21, open)
+### Milestone v1.6: Premium: Your Brand and Pro Files (Phases 19–22, open)
 
 Opened 2026-12-07 on branch `premium-branding` at the founder's word: "Let's start a GSD phase on its own branch for a user uploading their own logo and contact info for personalized branding. This will be a premium feature." The first paid features, built before billing (the build guide's M5) so there is something worth paying for when it switches on.
 
