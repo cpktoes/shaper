@@ -665,6 +665,32 @@ test.describe("the Shop's mark in the phone's bar", () => {
     await page.setViewportSize(testInfo.project.name === "iphone" ? { width: 390, height: 664 } : { width: 412, height: 839 });
     await look(page, "template-locked-public-phone");
   });
+
+  test("pm13. a tap on a mark opens no note: the phone's bar on both phones, and the swipe rack's caption on the iPhone (quick 261213-nt3)", async ({
+    page,
+  }, testInfo) => {
+    const project = testInfo.project.name;
+    await openRack(page);
+    await makePublic(page, FIRST.name);
+    await openFromCaption(page, FIRST.name);
+
+    // A finger, never a mouse: `hover()` would drive a mouse even on a phone.
+    await expect(barMark(page)).toBeVisible();
+    await barMark(page).tap();
+    await page.waitForTimeout(800);
+    await expect(markNote(page), `${project}: no note after a tap on the bar's globe`).toHaveCount(0);
+
+    if (project === "iphone") {
+      await backToRack(page);
+      await turnBoard(page, project, FIRST.id);
+      const globe = captionFor(page, FIRST.name).getByRole("img", { name: SHOP_COPY.mark.public });
+      await expect(globe).toBeVisible(SERVER);
+      await globe.tap();
+      await page.waitForTimeout(800);
+      await expect(markNote(page), "no note after a tap on the swipe rack's globe").toHaveCount(0);
+      await look(page, "no-note-after-tap");
+    }
+  });
 });
 
 test.describe("the Shop's mark on the rack card", () => {
@@ -774,5 +800,69 @@ test.describe("the Shop's mark on the rack card", () => {
     await page.mouse.move(2, 2);
     await expect(markNote(page)).toHaveCount(0);
     await expect(art, "the turned board stays turned after the pointer leaves").toHaveAttribute("data-turn", "90");
+  });
+
+  test("pm15. pictures of every note for the founder's look: the rack's padlock, globe and crossed eye, the top row at 1280 and 820, the band's globe and padlock, and Slate (quick 261213-nt3)", async ({
+    page,
+  }, testInfo) => {
+    const project = testInfo.project.name;
+    test.skip(project !== "desktop", "a mouse's rest; the iPhone's picture is pm13's, with no note");
+    test.setTimeout(240_000);
+
+    /** Rests the pointer on `mark`, proves its note's words, and takes the picture (when LOOK_SHOTS names a folder). */
+    async function noteShot(mark: Locator, words: string, name: string) {
+      await page.mouse.move(2, 2);
+      await expect(markNote(page)).toHaveCount(0);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await mark.hover();
+      await expect(markNote(page)).toHaveCount(1);
+      await expect(markNote(page)).toHaveText(words);
+      await look(page, name);
+    }
+
+    await openRack(page);
+    // Board 1: locked, then made public — its padlock's note, then its globe's.
+    await lockBoard(page, FIRST.name);
+    await makePublic(page, FIRST.name);
+    await turnBoard(page, project, FIRST.id);
+    await expect(captionMark(page, FIRST.name, SHOP_COPY.mark.public)).toBeVisible(SERVER);
+    await noteShot(captionMark(page, FIRST.name, BOARD_LOCK_COPY.padlock), BOARD_LOCK_COPY.padlock, "note-rack-locked-public-padlock");
+    await noteShot(captionMark(page, FIRST.name, SHOP_COPY.mark.public), SHOP_COPY.mark.public, "note-rack-locked-public-globe");
+
+    // Board 15, hidden by the founder: the crossed eye's note.
+    await turnBoard(page, project, HIDDEN.id);
+    await noteShot(captionMark(page, HIDDEN.name, SHOP_COPY.mark.hidden), SHOP_COPY.mark.hidden, "note-rack-hidden");
+
+    // Board 16, made public: its globe's note.
+    await turnBoard(page, project, COPY.id);
+    await makePublic(page, COPY.name);
+    await turnBoard(page, project, COPY.id);
+    await expect(captionMark(page, COPY.name, SHOP_COPY.mark.public)).toBeVisible(SERVER);
+    await noteShot(captionMark(page, COPY.name, SHOP_COPY.mark.public), SHOP_COPY.mark.public, "note-rack-public");
+
+    // Board 1 open on TEMPLATE at 1280: the top row's globe, the band's globe, the band's padlock.
+    await turnBoard(page, project, FIRST.id);
+    await openFromCaption(page, FIRST.name);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const band = page.locator("[data-board-name-band]").filter({ visible: true });
+    await noteShot(topRowMark(page, SHOP_COPY.mark.pagePublic), SHOP_COPY.mark.pagePublic, "note-template-top-1280");
+    await noteShot(band.locator('[data-shop-mark="public"]'), SHOP_COPY.mark.pagePublic, "note-template-band-globe-1280");
+    await noteShot(band.locator("[data-board-name-padlock]"), BOARD_LOCK_COPY.padlock, "note-template-band-padlock-1280");
+
+    // At 820 wide: the top row's globe.
+    await page.setViewportSize({ width: 820, height: 800 });
+    await noteShot(topRowMark(page, SHOP_COPY.mark.pagePublic), SHOP_COPY.mark.pagePublic, "note-template-top-820");
+
+    // Slate, the dark theme the app follows when the system is dark and no theme is chosen. The system turns dark in
+    // place (the theme is CSS that follows it): a reload would drop the practice rack's open board.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const ground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    const light = await ground();
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect.poll(ground, "the page has turned to Slate").not.toBe(light);
+    await expect(topRowMark(page, SHOP_COPY.mark.pagePublic)).toBeVisible();
+    await noteShot(topRowMark(page, SHOP_COPY.mark.pagePublic), SHOP_COPY.mark.pagePublic, "note-template-top-1280-slate");
+    await page.mouse.move(2, 2);
+    await expect(markNote(page)).toHaveCount(0);
   });
 });
