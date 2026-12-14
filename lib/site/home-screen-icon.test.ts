@@ -36,10 +36,10 @@ interface DecodedPng {
  * A small PNG reader for this test alone (node:zlib, no new dependency): the header, every IDAT joined and
  * inflated, then the five row filters undone. It reads only the two kinds the icons are saved as — 8-bit RGB
  * (colour type 2) and 8-bit RGBA (colour type 6), not interlaced — and throws on anything else, so a picture
- * saved some other way fails loudly instead of being misread.
+ * saved some other way fails loudly instead of being misread. `path` only labels the errors: the bytes may come
+ * from a file or from a frame inside favicon.ico.
  */
-function readPng(path: string): DecodedPng {
-  const bytes = readFileSync(path);
+function decodePng(bytes: Buffer, path: string): DecodedPng {
   const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   if (!bytes.subarray(0, 8).equals(signature)) throw new Error(`${path} is not a PNG`);
 
@@ -121,6 +121,11 @@ function readPng(path: string): DecodedPng {
       return [out[at], out[at + 1], out[at + 2], channels === 4 ? out[at + 3] : 255];
     },
   };
+}
+
+/** One PNG file decoded to its pixels. */
+function readPng(path: string): DecodedPng {
+  return decodePng(readFileSync(path), path);
 }
 
 /** The app's Daylight ink, #1f2a3b, that the ring and the words are drawn in. */
@@ -423,5 +428,141 @@ describe("the browser tab's icon (app/icon.svg): the ring and \"sa\" on a white 
         expect(Math.hypot(x - 16, y - 16), `(${x}, ${y}) from the centre`).toBeLessThanOrEqual(TAB_INK_RADIUS);
       }
     }
+  });
+});
+
+/** Opaque and within 6 levels of the Daylight ink on every channel. */
+function expectInk(png: DecodedPng, x: number, y: number, where: string) {
+  const [r, g, b, a] = png.pixel(x, y);
+  expect(a, `${where} (${x}, ${y}) alpha`).toBe(255);
+  for (const [i, v] of [r, g, b].entries()) expect(Math.abs(v - INK[i]), `${where} (${x}, ${y}) ink, channel ${i}`).toBeLessThanOrEqual(6);
+}
+
+/** Opaque with red between `low` and `high` (inclusive): partly covered by the ink. */
+function expectRed(png: DecodedPng, x: number, y: number, low: number, high: number, where: string) {
+  const [r, , , a] = png.pixel(x, y);
+  expect(a, `${where} (${x}, ${y}) alpha`).toBe(255);
+  expect(r, `${where} (${x}, ${y}) red`).toBeGreaterThanOrEqual(low);
+  expect(r, `${where} (${x}, ${y}) red`).toBeLessThanOrEqual(high);
+}
+
+/** Some pixel in row `y` with x from `x0` to `x1` is opaque with red under `under`. */
+function expectDarkInRow(png: DecodedPng, y: number, x0: number, x1: number, under: number, where: string) {
+  const hit = Array.from({ length: x1 - x0 + 1 }, (_, i) => png.pixel(x0 + i, y)).some(([r, , , a]) => a === 255 && r < under);
+  expect(hit, `${where}: a dark pixel in row ${y}, x ${x0} to ${x1}`).toBe(true);
+}
+
+/** One frame of an .ico file as its directory entry describes it. */
+interface IcoEntry {
+  width: number;
+  height: number;
+  colourCount: number;
+  reserved: number;
+  planes: number;
+  bitCount: number;
+  bytes: number;
+  offset: number;
+}
+
+/** An .ico's directory, read by hand: a 6-byte header (reserved, type, count), then one 16-byte entry per frame. */
+function readIco(bytes: Buffer): { reserved: number; type: number; entries: IcoEntry[] } {
+  const count = bytes.readUInt16LE(4);
+  const entries: IcoEntry[] = [];
+  for (let i = 0; i < count; i++) {
+    const at = 6 + 16 * i;
+    entries.push({
+      // A width or height byte of 0 means 256.
+      width: bytes[at] || 256,
+      height: bytes[at + 1] || 256,
+      colourCount: bytes[at + 2],
+      reserved: bytes[at + 3],
+      planes: bytes.readUInt16LE(at + 4),
+      bitCount: bytes.readUInt16LE(at + 6),
+      bytes: bytes.readUInt32LE(at + 8),
+      offset: bytes.readUInt32LE(at + 12),
+    });
+  }
+  return { reserved: bytes.readUInt16LE(0), type: bytes.readUInt16LE(2), entries };
+}
+
+/**
+ * `app/favicon.ico`, the tab icon for browsers that do not take the drawn one: three PNG frames, 16, 32 and 48,
+ * each Chromium's own drawing of `app/icon.svg` at that size, stored byte for byte. The favicon.ico it replaced
+ * (the board) was already PNG-framed at 16, 32 and 48 (checked at plan time), so the format is the one the site
+ * has served since September and only the drawing changes. The check points were measured on Chromium's drawing.
+ */
+describe("app/favicon.ico: the same tile as three PNG frames, 16, 32 and 48", () => {
+  const bytes = readFileSync(join(REPO_ROOT, "app", "favicon.ico"));
+  const ico = readIco(bytes);
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+  it("is an icon file (reserved 0, type 1) with three 32-bit frames of 16, 32 and 48, in that order", () => {
+    expect(ico.reserved).toBe(0);
+    expect(ico.type).toBe(1);
+    expect(ico.entries).toHaveLength(3);
+    expect(ico.entries.map((e) => e.width)).toEqual([16, 32, 48]);
+    for (const e of ico.entries) {
+      expect(e.height).toBe(e.width);
+      expect(e.colourCount).toBe(0);
+      expect(e.reserved).toBe(0);
+      expect(e.planes).toBe(1);
+      expect(e.bitCount).toBe(32);
+    }
+  });
+
+  it("holds each frame inside the file, never overlapping, each a PNG of its entry's size", () => {
+    const spans = ico.entries.map((e) => [e.offset, e.offset + e.bytes] as const).sort((a, b) => a[0] - b[0]);
+    expect(spans[0][0]).toBeGreaterThanOrEqual(6 + 16 * ico.entries.length);
+    for (let i = 0; i < spans.length; i++) {
+      expect(spans[i][1]).toBeLessThanOrEqual(bytes.length);
+      if (i > 0) expect(spans[i][0]).toBeGreaterThanOrEqual(spans[i - 1][1]);
+    }
+    for (const e of ico.entries) {
+      const frame = bytes.subarray(e.offset, e.offset + e.bytes);
+      expect(frame.subarray(0, 8).equals(signature), `frame ${e.width} starts with the PNG signature`).toBe(true);
+      expect({ width: frame.readUInt32BE(16), height: frame.readUInt32BE(20) }).toEqual({ width: e.width, height: e.height });
+    }
+  });
+
+  const frame = (size: number) => {
+    const e = ico.entries.find((entry) => entry.width === size)!;
+    return decodePng(Buffer.from(bytes.subarray(e.offset, e.offset + e.bytes)), `favicon.ico frame ${size}`);
+  };
+
+  it("16: see-through corners, the ring one dot wide down the middle, the bold s and the light a", () => {
+    const png = frame(16);
+    expect(png.colourType).toBe(6);
+    // The 3.52-dot corner leaves only a trace of white at the bottom corners.
+    for (const [x, y] of [[0, 0], [15, 0], [0, 15], [15, 15]]) expect(png.pixel(x, y)[3], `alpha at (${x}, ${y})`).toBeLessThanOrEqual(16);
+    // The one-dot ring sits half a dot off the pixel grid at 16, as it did in the approved sketch.
+    expectRed(png, 8, 0, 100, 200, "the ring's top");
+    expectRed(png, 8, 1, 100, 200, "the ring's top");
+    for (const y of [2, 3, 4]) expectWhite(png, 8, y, "inside the ring");
+    expectRed(png, 5, 8, 0, 127, "the s");
+    expectDarkInRow(png, 9, 11, 13, 128, "the a");
+  });
+
+  it("32: see-through corners, a unit of white air, the ring, white inside it, the s and the a", () => {
+    const png = frame(32);
+    expect(png.colourType).toBe(6);
+    for (const [x, y] of [[0, 0], [31, 0], [0, 31], [31, 31], [1, 1]]) expect(png.pixel(x, y)[3], `alpha at (${x}, ${y})`).toBe(0);
+    expectWhite(png, 16, 0, "the air outside the ring");
+    expectRed(png, 16, 1, 0, 63, "the ring's top");
+    expectInk(png, 16, 2, "the ring");
+    for (let y = 4; y <= 9; y++) expectWhite(png, 16, y, "inside the ring");
+    expectInk(png, 10, 16, "the s");
+    expectDarkInRow(png, 16, 23, 27, 64, "the a");
+  });
+
+  it("48: see-through corners, the air, the ring, white inside it, the s and the a", () => {
+    const png = frame(48);
+    expect(png.colourType).toBe(6);
+    for (const [x, y] of [[0, 0], [47, 0], [0, 47], [47, 47], [1, 1], [2, 2]]) expect(png.pixel(x, y)[3], `alpha at (${x}, ${y})`).toBe(0);
+    expectWhite(png, 24, 0, "the air outside the ring");
+    expectInk(png, 24, 2, "the ring");
+    expectInk(png, 24, 3, "the ring");
+    for (let y = 5; y <= 13; y++) expectWhite(png, 24, y, "inside the ring");
+    expectInk(png, 15, 24, "the s");
+    expectDarkInRow(png, 24, 34, 40, 64, "the a");
   });
 });

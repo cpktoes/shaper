@@ -111,4 +111,29 @@ test.describe("the head of the page (desktop project)", () => {
     expect(body).not.toContain("<text");
     expect(body).not.toContain("<style");
   });
+
+  test("/favicon.ico serves the same tile as three PNG frames, 16, 32 and 48", async ({ request }) => {
+    const response = await request.get("/favicon.ico");
+    expect(response.status()).toBe(200);
+    const bytes = await response.body();
+    // An .ico's directory: a 6-byte header (reserved, type, count), then one 16-byte entry per frame.
+    expect(bytes.readUInt16LE(0)).toBe(0);
+    expect(bytes.readUInt16LE(2)).toBe(1);
+    expect(bytes.readUInt16LE(4)).toBe(3);
+    const widths: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      const at = 6 + 16 * i;
+      const width = bytes[at] || 256;
+      widths.push(width);
+      expect(bytes[at + 1] || 256).toBe(width);
+      const length = bytes.readUInt32LE(at + 8);
+      const offset = bytes.readUInt32LE(at + 12);
+      expect(offset + length).toBeLessThanOrEqual(bytes.length);
+      // Every frame is a PNG of its entry's size (a PNG's width and height are its header's bytes 16 to 23).
+      expect(bytes.subarray(offset + 1, offset + 4).toString("latin1")).toBe("PNG");
+      expect(bytes.readUInt32BE(offset + 16)).toBe(width);
+      expect(bytes.readUInt32BE(offset + 20)).toBe(width);
+    }
+    expect(widths).toEqual([16, 32, 48]);
+  });
 });
