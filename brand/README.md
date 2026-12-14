@@ -44,10 +44,21 @@ moved by whole hundredths. No letter overlaps another, so filled even-odd every 
 - components/wordmark-path.ts is a verbatim copy of the path in wordmark.svg. A unit test fails if
   the two ever differ by a single character, and a second test re-makes the path from
   inter/plain/inline-transparent.svg and expects it equal.
-- app/apple-icon.png (180 square), public/home-screen-icon-192.png and public/home-screen-icon-512.png
-  are downscales of inter/plain/round-black-on-white.png. They are the Home Screen icons on iPhone,
-  iPad and Android. The browser tab keeps the board drawing (app/icon.svg and app/favicon.ico),
-  which is not made from anything here.
+- public/home-screen-icon-192.png and public/home-screen-icon-512.png are the installed app's icon on
+  a computer (the pair the manifest marks "any"; Chrome on a Mac shows them exactly as they are). Each
+  is the round logo's three word paths from inter/plain/round-black-on-white.svg in Daylight ink
+  #1f2a3b, inside a ring 10 wide on the 1024 canvas (the master's own 15.5, scaled, would be 4 and
+  vanishes at Launchpad size), the ring's outer edge at 78% of a white rounded square 824 of 1024 wide
+  with a superellipse corner and a soft shadow beneath it in a see-through margin. This is sketch 026's
+  A, the founder's pick of 2026-12-14.
+- public/home-screen-icon-maskable-192.png and public/home-screen-icon-maskable-512.png are Android's
+  pair (marked "maskable"): the same logo on white, edge to edge, the ring at 72% of the picture so it
+  sits inside the 80% safe circle Android keeps when it cuts its own shape.
+- app/apple-icon.png (180 square) is the iPhone and iPad icon: the same logo on white, edge to edge,
+  the ring at 78% of the picture. iOS rounds the corners itself.
+- From quick 261123-dn6 until quick 261214-f8t, these icons were downscales of
+  inter/plain/round-black-on-white.png. The browser tab keeps the board drawing (app/icon.svg and
+  app/favicon.ico), which is not made from anything here.
 - public/bay-logo-circle.png is the round logo drawn white on nothing, cut to the ring's outer edge,
   1024 square. It is the logo on the 3D room's side walls.
 - public/bay-logo-wordmark.png is wordmark.svg drawn white on nothing, 2048 by 237. It is the logo
@@ -58,8 +69,11 @@ moved by whole hundredths. No letter overlaps another, so filled even-odd every 
 The drawings were made by the scripts archived at
 .planning/quick/261123-dn6-put-the-inter-logos-on-the-site-in-place/logo-scripts.tar.gz (make2.py,
 compare.py, HOW-TO-RUN.txt). The joined shape and the site's pictures were made by the scripts in
-site-pictures-scripts.tar.gz in the same folder. They are kept as archives, not as loose scripts,
-because the project's type check and lint would read loose scripts.
+site-pictures-scripts.tar.gz in the same folder. The app's icons (quick 261214-f8t) were drawn by
+make-icons.py in .planning/quick/261214-f8t-app-icon-given-room/icon-scripts.tar.gz: each size is
+rendered directly by headless Chrome, never resized, and its pixels are checked; HOW-TO-RUN.txt is in
+the same archive. They are all kept as archives, not as loose scripts, because the project's type
+check and lint would read loose scripts.
 
 ## 6. The old Helvetica logo, kept for the record
 
