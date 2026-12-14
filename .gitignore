@@ -67,3 +67,6 @@ client_secret_*.json
 
 # quick 261130-iq0: every saved board with its owner's account id; never committed
 /board-exports/
+
+# The makers' Shape3D blank files (quick 261214 — the founder: originals stay out, a generated file only)
+/db/seed/blanks/3D_blank_files/
