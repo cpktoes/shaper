@@ -2,7 +2,7 @@
 sketch: 026
 name: app-icon
 question: "What should the installed app's icon look like so it sits among a Mac's other apps as a rounded square with room around it — today's ring logo given room in ink on white (A), the ring logo in white on an ink square (B), the sand-and-green logo on white (C), or the browser tab's board as a mark with no words (D, and D2 in one colour) — and how does each read in Launchpad, in the Dock and on a phone's home screen?"
-winner: ""
+winner: "A — today's ring logo in Daylight ink on white, given room inside the Mac's rounded square (the founder, 2026-12-14: \"A\")"
 builds_on: quick 261010-km7 (the Home Screen icons), quick 261123-dn6 (the Inter logos)
 tags: [icon, app-icon, pwa, manifest, launchpad, dock, macos, ios, android, maskable, logo, brand]
 ---
