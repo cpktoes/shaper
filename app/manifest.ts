@@ -2,10 +2,25 @@ import type { MetadataRoute } from "next";
 import { SITE_DESCRIPTION, SITE_NAME } from "@/lib/site/metadata";
 
 /**
- * The web app manifest (quick 261010-km7, D-03, D-10; standalone since quick 261212-w3q). It puts the
- * founder's circle logo on the shaper's Home Screen, labelled "Shaper Assistant", and decides how the
- * installed app opens. (An iPhone or iPad takes its icon from `app/apple-icon.png` and its label from
- * the page's own apple-mobile-web-app-title tag, see `lib/site/metadata.ts`.)
+ * The web app manifest (quick 261010-km7, D-03, D-10; standalone since quick 261212-w3q; the icons
+ * redrawn in quick 261214-f8t). It puts the founder's ring logo on the shaper's Home Screen and among
+ * his computer's apps, labelled "Shaper Assistant", and decides how the installed app opens. (An iPhone
+ * or iPad takes its label from the page's own apple-mobile-web-app-title tag, see `lib/site/metadata.ts`.)
+ *
+ * The icons are sketch 026's A, the founder's pick of 2026-12-14: the ring logo in Daylight ink #1f2a3b
+ * on white, given room.
+ * - The two purpose-"any" pictures are what Chrome and Edge store as the installed app's icon on a
+ *   computer, and Chrome on a Mac shows them as served with no mask of its own. So they carry Apple's
+ *   grid themselves: a white rounded square 824 of 1024 wide with the sketch's superellipse corner, a
+ *   soft shadow in a see-through margin, and the ring logo inside at 78% of the square.
+ * - The two purpose-"maskable" pictures are full bleed, for Android to cut to its own shape (a circle,
+ *   a rounded square); the ring sits at 72%, inside the 80% safe circle Android keeps. Following
+ *   Google's guidance, no picture is marked for both purposes.
+ * - The iPhone's and iPad's `app/apple-icon.png` (180) is a full-bleed white square with the ring at
+ *   78%, and iOS rounds its corners itself.
+ * Chrome keeps the icon it was given at install: an app installed before this change shows the new
+ * icon only after it is removed and installed again. How the pictures are drawn is in `brand/README.md`,
+ * sections 4 and 5.
  *
  * `display: "standalone"` — the founder's ruling, 2026-12-12: "yes, go standalone". It used to be
  * "browser", because an app opened from the Home Screen ignores the page's own print call, which once
@@ -35,6 +50,8 @@ export default function manifest(): MetadataRoute.Manifest {
     icons: [
       { src: "/home-screen-icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/home-screen-icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/home-screen-icon-maskable-192.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
+      { src: "/home-screen-icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
   };
 }

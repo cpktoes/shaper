@@ -7,9 +7,10 @@ import manifest from "../../app/manifest";
 import { SITE_NAME } from "./metadata";
 
 /**
- * The circle logo as the Home Screen icon (quick 261010-km7, D-03, D-10, D-15): the manifest Android
- * reads, the three icon files and their sizes, and the promise that the browser tab keeps the
- * board drawing. Pure file and object reading, no browser.
+ * The installed app's icons (quick 261010-km7, D-03, D-10, D-15; redrawn as sketch 026's A in quick
+ * 261214-f8t): the manifest's four icons, two for a computer and two for Android to cut, the five
+ * icon files' sizes and pixels, and the promise that the browser tab keeps the board drawing. Pure
+ * file and object reading, no browser.
  */
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -161,6 +162,19 @@ function expectRingTop(png: DecodedPng, top: number, startY: number) {
  */
 const MAC_RING_TOP = (512 - (0.78 * 824) / 2) / 1024;
 
+/**
+ * The phones' pictures are full bleed (sketch 026's A): the iPhone's with the ring's outer edge at 78% of the
+ * whole picture (iOS rounds the corners, which never reach the ring), Android's at 72%.
+ */
+const APPLE_RING_TOP = (512 - (0.78 * 1024) / 2) / 1024;
+const MASKABLE_RING_TOP = (512 - (0.72 * 1024) / 2) / 1024;
+
+/**
+ * Android keeps only the circle 80% as wide as a maskable picture when it cuts its own shape, so everything
+ * drawn must lie within 0.40 of the width from the centre.
+ */
+const SAFE_CIRCLE_RADIUS = 0.4;
+
 describe("app/manifest.ts", () => {
   const result = manifest();
 
@@ -180,18 +194,22 @@ describe("app/manifest.ts", () => {
     expect(result).not.toHaveProperty("theme_color");
   });
 
-  it("lists exactly the 192 and 512 circle icons", () => {
+  it("lists exactly four icons: two for a computer (any), then two for Android to cut (maskable)", () => {
     expect(result.icons).toEqual([
       { src: "/home-screen-icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/home-screen-icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/home-screen-icon-maskable-192.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
+      { src: "/home-screen-icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ]);
   });
 });
 
 describe("the icon files", () => {
-  it("are square PNGs of 192, 512 and 180", () => {
+  it("are square PNGs of 192, 512, 192, 512 and 180", () => {
     expect(pngSize(join(REPO_ROOT, "public", "home-screen-icon-192.png"))).toEqual({ width: 192, height: 192 });
     expect(pngSize(join(REPO_ROOT, "public", "home-screen-icon-512.png"))).toEqual({ width: 512, height: 512 });
+    expect(pngSize(join(REPO_ROOT, "public", "home-screen-icon-maskable-192.png"))).toEqual({ width: 192, height: 192 });
+    expect(pngSize(join(REPO_ROOT, "public", "home-screen-icon-maskable-512.png"))).toEqual({ width: 512, height: 512 });
     expect(pngSize(join(REPO_ROOT, "app", "apple-icon.png"))).toEqual({ width: 180, height: 180 });
   });
 });
@@ -228,6 +246,67 @@ describe("the computer's icon (the pair the manifest marks any): a white rounded
       it("draws the ring in ink with its outer edge at 78% of the square", () => {
         expectRingTop(png, MAC_RING_TOP, Math.round(0.14 * h));
       });
+    });
+  }
+});
+
+describe("the phones' pictures: full-bleed white squares the phone rounds or cuts itself", () => {
+  const files = [
+    { name: "app/apple-icon.png", path: join(REPO_ROOT, "app", "apple-icon.png"), size: 180, top: APPLE_RING_TOP, maskable: false },
+    {
+      name: "public/home-screen-icon-maskable-192.png",
+      path: join(REPO_ROOT, "public", "home-screen-icon-maskable-192.png"),
+      size: 192,
+      top: MASKABLE_RING_TOP,
+      maskable: true,
+    },
+    {
+      name: "public/home-screen-icon-maskable-512.png",
+      path: join(REPO_ROOT, "public", "home-screen-icon-maskable-512.png"),
+      size: 512,
+      top: MASKABLE_RING_TOP,
+      maskable: true,
+    },
+  ];
+  for (const file of files) {
+    describe(file.name, () => {
+      const png = readPng(file.path);
+      const w = png.width;
+      const h = png.height;
+
+      it("is an RGB picture (colour type 2, so nothing can be see-through) of its own size, square", () => {
+        expect(png.colourType).toBe(2);
+        expect({ width: w, height: h }).toEqual({ width: file.size, height: file.size });
+      });
+
+      it("is white at the four corners and in the top margin", () => {
+        for (const [x, y] of [
+          [0, 0],
+          [w - 1, 0],
+          [0, h - 1],
+          [w - 1, h - 1],
+          [Math.floor(w / 2), Math.round(0.06 * h)],
+        ]) {
+          expectWhite(png, x, y, "the margin");
+        }
+      });
+
+      it(`draws the ring in ink with its outer edge at ${file.maskable ? "72" : "78"}% of the picture`, () => {
+        expectRingTop(png, file.top, Math.round(0.06 * h));
+      });
+
+      if (file.maskable) {
+        it("draws everything inside Android's 80% safe circle", () => {
+          let farthest = 0;
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              const [r, g, b] = png.pixel(x, y);
+              if (Math.min(r, g, b) < 250) farthest = Math.max(farthest, Math.hypot(x + 0.5 - w / 2, y + 0.5 - h / 2));
+            }
+          }
+          expect(farthest / w).toBeLessThanOrEqual(SAFE_CIRCLE_RADIUS);
+        });
+      }
     });
   }
 });

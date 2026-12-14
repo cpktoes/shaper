@@ -1,11 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * The circle logo on the Home Screen (quick 261010-km7, D-03, D-10, D-15): what the page's head
- * says to an iPhone and to Android, and what the manifest and the three icon files serve. The
- * manifest asks for standalone (the founder's ruling, 2026-12-12, quick 261212-w3q), and it is the one
- * switch for how the installed app opens — so the head still carries no "capable" tag of its own, and
- * the browser tab still points at the board drawing.
+ * The installed app's icons (quick 261010-km7, D-03, D-10, D-15; redrawn as sketch 026's A in quick
+ * 261214-f8t): what the page's head says to an iPhone and to Android, and what the manifest and the
+ * five icon files serve — two pictures for a computer (purpose any), two for Android to cut (purpose
+ * maskable) and the iPhone's full-bleed apple-touch-icon. The manifest asks for standalone (the
+ * founder's ruling, 2026-12-12, quick 261212-w3q), and it is the one switch for how the installed app
+ * opens — so the head still carries no "capable" tag of its own, and the browser tab still points at
+ * the board drawing.
  */
 
 async function head(page: Page, route: string) {
@@ -54,7 +56,9 @@ test.describe("the head of the page (desktop project)", () => {
     });
   }
 
-  test("the manifest serves display standalone, the name, and the two icons, each of which is a PNG", async ({ request }) => {
+  test("the manifest serves display standalone, the name, and four icons — two any, two maskable — each a PNG of the size it states", async ({
+    request,
+  }) => {
     const response = await request.get("/manifest.webmanifest");
     expect(response.status()).toBe(200);
     const manifest = await response.json();
@@ -62,19 +66,32 @@ test.describe("the head of the page (desktop project)", () => {
     expect(manifest.name).toBe("Shaper Assistant");
     expect(manifest.short_name).toBe("Shaper Assistant");
     expect(manifest.theme_color).toBeUndefined();
-    expect(manifest.icons).toHaveLength(2);
+    expect(manifest.icons).toHaveLength(4);
+
+    const purposes = (manifest.icons as { purpose: string }[]).map((icon) => icon.purpose);
+    expect([...purposes].sort()).toEqual(["any", "any", "maskable", "maskable"]);
+    // No picture is marked for both purposes (Google's guidance): each purpose is one word.
+    for (const purpose of purposes) expect(purpose).not.toContain(" ");
+
     for (const icon of manifest.icons) {
       const png = await request.get(icon.src);
       expect(png.status(), icon.src).toBe(200);
       expect(png.headers()["content-type"]).toContain("image/png");
+      const bytes = await png.body();
+      // A PNG's width and height are its header's bytes 16 to 23.
+      expect(`${bytes.readUInt32BE(16)}x${bytes.readUInt32BE(20)}`, icon.src).toBe(icon.sizes);
     }
   });
 
-  test("the apple-touch-icon address serves a PNG", async ({ page, request }) => {
+  test("the apple-touch-icon address serves a 180 PNG with nothing see-through", async ({ page, request }) => {
     const { links } = await head(page, "/");
     const touch = links.find((l) => l.rel === "apple-touch-icon");
     const png = await request.get(touch!.href!);
     expect(png.status()).toBe(200);
     expect(png.headers()["content-type"]).toContain("image/png");
+    const bytes = await png.body();
+    expect({ width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) }).toEqual({ width: 180, height: 180 });
+    // Colour type 2 is RGB: no alpha channel, so iOS gets a full-bleed square with no see-through at all.
+    expect(bytes[25]).toBe(2);
   });
 });
