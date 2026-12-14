@@ -51,9 +51,12 @@ moved by whole hundredths. No letter overlaps another, so filled even-odd every 
   vanishes at Launchpad size), the ring's outer edge at 78% of a white rounded square 824 of 1024 wide
   with a superellipse corner and a soft shadow beneath it in a see-through margin. This is sketch 026's
   A, the founder's pick of 2026-12-14.
-- public/home-screen-icon-maskable-192.png and public/home-screen-icon-maskable-512.png are Android's
-  pair (marked "maskable"): the same logo on white, edge to edge, the ring at 72% of the picture so it
-  sits inside the 80% safe circle Android keeps when it cuts its own shape.
+- public/home-screen-icon-maskable-192.png and public/home-screen-icon-maskable-512.png are the pair
+  marked "maskable": the same logo on white, edge to edge, for the system to cut to its own shape.
+  Android keeps the middle 80% (its safe circle), and Chrome on a Mac also takes this pair and masks it
+  into the Mac's rounded square itself (seen in the install test of 2026-12-14). So the ring is drawn at
+  78% of that middle 80%, which is 62.4% of the picture, 9.94 wide on the 1024 canvas, and either way it
+  lands at 78% of the shape that is shown, at the same weight as sketch 026's A.
 - app/apple-icon.png (180 square) is the iPhone and iPad icon: the same logo on white, edge to edge,
   the ring at 78% of the picture. iOS rounds the corners itself.
 - From quick 261123-dn6 until quick 261214-f8t, these icons were downscales of

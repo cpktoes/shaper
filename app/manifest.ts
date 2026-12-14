@@ -14,8 +14,10 @@ import { SITE_DESCRIPTION, SITE_NAME } from "@/lib/site/metadata";
  *   grid themselves: a white rounded square 824 of 1024 wide with the sketch's superellipse corner, a
  *   soft shadow in a see-through margin, and the ring logo inside at 78% of the square.
  * - The two purpose-"maskable" pictures are full bleed, for Android to cut to its own shape (a circle,
- *   a rounded square); the ring sits at 72%, inside the 80% safe circle Android keeps. Following
- *   Google's guidance, no picture is marked for both purposes.
+ *   a rounded square), inside the 80% safe circle Android keeps. Chrome on a Mac also takes the maskable
+ *   picture and masks it into the rounded square itself (the install test of 2026-12-14), so the
+ *   maskable ring is drawn at 62.4% of the picture (78% of the middle 80%) to land at 78% of the tile.
+ *   Following Google's guidance, no picture is marked for both purposes.
  * - The iPhone's and iPad's `app/apple-icon.png` (180) is a full-bleed white square with the ring at
  *   78%, and iOS rounds its corners itself.
  * Chrome keeps the icon it was given at install: an app installed before this change shows the new

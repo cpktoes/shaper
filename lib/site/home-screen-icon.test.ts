@@ -163,11 +163,13 @@ function expectRingTop(png: DecodedPng, top: number, startY: number) {
 const MAC_RING_TOP = (512 - (0.78 * 824) / 2) / 1024;
 
 /**
- * The phones' pictures are full bleed (sketch 026's A): the iPhone's with the ring's outer edge at 78% of the
- * whole picture (iOS rounds the corners, which never reach the ring), Android's at 72%.
+ * The phones' pictures are full bleed (sketch 026's A). The iPhone's has the ring's outer edge at 78% of the
+ * whole picture (iOS rounds the corners, which never reach the ring). The maskable pair has it at 78% of the
+ * middle 80%, 62.4% of the whole: Chrome on a Mac masks that picture into its rounded square itself (the install
+ * test of 2026-12-14), and Android keeps the same middle 80%, so the ring lands at 78% of the shape shown.
  */
 const APPLE_RING_TOP = (512 - (0.78 * 1024) / 2) / 1024;
-const MASKABLE_RING_TOP = (512 - (0.72 * 1024) / 2) / 1024;
+const MASKABLE_RING_TOP = (512 - (0.78 * 0.8 * 1024) / 2) / 1024;
 
 /**
  * Android keeps only the circle 80% as wide as a maskable picture when it cuts its own shape, so everything
@@ -291,7 +293,7 @@ describe("the phones' pictures: full-bleed white squares the phone rounds or cut
         }
       });
 
-      it(`draws the ring in ink with its outer edge at ${file.maskable ? "72" : "78"}% of the picture`, () => {
+      it(`draws the ring in ink with its outer edge at ${file.maskable ? "62.4" : "78"}% of the picture`, () => {
         expectRingTop(png, file.top, Math.round(0.06 * h));
       });
 
