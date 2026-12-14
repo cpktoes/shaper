@@ -31,6 +31,12 @@ runs between stations.
   a script reads it and writes a committed generated file; the originals never leave his machine or the repo's ignore.
 - "Ignore the PDFs and any file that says 'OLD' when building the files" — the two Arctic PDFs and the three Arctic
   `*OLDNAT*` guns are skipped.
+- "page links to the catalogs are still supposed to go to their PDF/webpages" — the Pick a Blank cards' catalogue
+  links (quick 261114-vwo, `catalog_url` in the CSVs) keep pointing at each maker's own PDF or web page; nothing
+  changes there.
+- "DO NOT share the 3D files at all" — the Shape3D files are never served, never downloadable, never written into
+  any export (.brd, STEP, DXF), never shown as a file; the app ships only the generated curve figures the catalogue
+  needs, with no maker file bytes, licence strings or shaper (Author) names from the files.
 - Order: after the three 2026-12-14 quick tasks are pushed and before v1.7 Turn on Pro.
 
 ## Solution (rough shape — a phase, not a quick)
