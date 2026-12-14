@@ -92,12 +92,34 @@ describe("the Shop's public reads (lib/db/shop-queries.ts)", () => {
 
   it("writes the score from the two constants, never a typed number", () => {
     expect(source).toContain("SHOP_PRIOR_VOTES");
-    expect(source).toContain("SHOP_PRIOR_MEAN_FALLBACK");
+    expect(source).toContain("SHOP_PRIOR_MEAN");
     const sqlTemplates = source.match(/sql(?:<[^>]*>)?`[^`]*`/g) ?? [];
     for (const template of sqlTemplates) {
       expect(template, template).not.toMatch(/\b3\.5\b/);
       expect(template.replace(/\$\{[^}]*\}/g, ""), template).not.toMatch(/\b5\b/);
     }
+  });
+
+  it("leans on a fixed middling 3.5, never on an average of the Shop's ratings (quick 261214-kh3)", () => {
+    expect(source).toContain("SHOP_PRIOR_MEAN");
+    expect(source).toContain("SHOP_PRIOR_VOTES");
+    // The two names the live Shop-wide average went by, in one regex: neither may come back.
+    expect(source).not.toMatch(/SHOP_PRIOR_MEAN_FALLBACK|\bshopMean\b/);
+  });
+
+  it("averages only per board: one avg(, in the statement grouped by board (quick 261214-kh3)", () => {
+    expect(source.match(/avg\(/g) ?? []).toHaveLength(1);
+    const averaging = statements(source).filter((statement) => statement.includes("avg("));
+    expect(averaging).toHaveLength(1);
+    expect(averaging[0]).toContain(".groupBy(modelRatings.modelId)");
+  });
+
+  it("writes the score as rating.ts's weightedRating, one division, in the same order (quick 261214-kh3)", () => {
+    const match = source.match(/const score = sql<number>`([^`]*)`/);
+    expect(match).not.toBeNull();
+    expect(match![1].replace(/\s+/g, " ").trim()).toBe(
+      "((${count})::float * ${average} + ${SHOP_PRIOR_VOTES} * ${SHOP_PRIOR_MEAN}::float) / ((${count}) + ${SHOP_PRIOR_VOTES})",
+    );
   });
 
   it("stays the public read: no isNotNull anywhere, and never the founder's read of hidden boards (quick 261213-363)", () => {

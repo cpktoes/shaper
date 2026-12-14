@@ -33,7 +33,6 @@ import {
   shopStandInEnabled,
   shopStandInIdOf,
   shopStandInViewer,
-  standInShopMean,
   standInShopRows,
   SHOP_STAND_IN_COUNT,
   SHOP_STAND_IN_LOGOS,
@@ -108,7 +107,7 @@ describe("the twenty stand-in boards", () => {
   it("is deterministic, with unique ids, in the Shop's own order", () => {
     expect(standInShopRows(20)).toEqual(rows);
     expect(new Set(rows.map((row) => row.id)).size).toBe(20);
-    expect(orderForShop(rows, standInShopMean(rows, 3.5)).map((row) => row.id)).toEqual(rows.map((row) => row.id));
+    expect(orderForShop(rows).map((row) => row.id)).toEqual(rows.map((row) => row.id));
     const many = standInShopRows(51);
     expect(new Set(many.map((row) => row.id)).size).toBe(51);
     expect(new Set(many.map((row) => row.name)).size).toBe(51);
@@ -271,7 +270,7 @@ describe("a session's stand-in writes (21-03): stars, hidden boards and the flak
   it("the Shop's order follows the new figures", () => {
     const grom = byName(rows, `Grom Stick 4'0"`);
     const after = applyStandInState(rows, state([[grom.id, 5]]), 20);
-    expect(after.map((row) => row.id)).toEqual(orderForShop(after, standInShopMean(after, 3.5)).map((row) => row.id));
+    expect(after.map((row) => row.id)).toEqual(orderForShop(after).map((row) => row.id));
     expect(after.findIndex((row) => row.id === grom.id)).toBeLessThan(rows.findIndex((row) => row.id === grom.id));
   });
 

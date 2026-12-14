@@ -3,7 +3,7 @@ import {
   formatRatingFigures,
   formatRatingLine,
   orderForShop,
-  SHOP_PRIOR_MEAN_FALLBACK,
+  SHOP_PRIOR_MEAN,
   SHOP_PRIOR_VOTES,
   starFills,
   weightedRating,
@@ -11,30 +11,32 @@ import {
 import { SHOP_COPY } from "./shop-copy";
 
 describe("weightedRating — the Shop's order, never shown (D-08)", () => {
-  it("uses five votes and a 3.5 fallback", () => {
+  it("uses five votes and a fixed 3.5", () => {
     expect(SHOP_PRIOR_VOTES).toBe(5);
-    expect(SHOP_PRIOR_MEAN_FALLBACK).toBe(3.5);
+    expect(SHOP_PRIOR_MEAN).toBe(3.5);
   });
 
-  it("with no ratings is the Shop's mean", () => {
-    expect(weightedRating(5, 0, 4.2)).toBe(4.2);
-    expect(weightedRating(1, 0, SHOP_PRIOR_MEAN_FALLBACK)).toBe(SHOP_PRIOR_MEAN_FALLBACK);
+  it("with no ratings it is the middling 3.5", () => {
+    expect(weightedRating(5, 0)).toBe(SHOP_PRIOR_MEAN);
+    expect(weightedRating(1, 0)).toBe(SHOP_PRIOR_MEAN);
+  });
+
+  it("a second 4-star rating lifts a board above one with a single 4 (quick 261214-kh3)", () => {
+    expect(weightedRating(4, 2)).toBeGreaterThan(weightedRating(4, 1));
   });
 
   it("at m ratings the board's own mean counts for exactly half", () => {
     const mean = 4.6;
-    const shopMean = 3.5;
-    expect(weightedRating(mean, SHOP_PRIOR_VOTES, shopMean)).toBeCloseTo((mean + shopMean) / 2, 12);
+    expect(weightedRating(mean, SHOP_PRIOR_VOTES)).toBeCloseTo((mean + SHOP_PRIOR_MEAN) / 2, 12);
   });
 
   it("with many ratings it approaches the board's own mean", () => {
-    expect(weightedRating(4.8, 100_000, 3.5)).toBeCloseTo(4.8, 3);
+    expect(weightedRating(4.8, 100_000)).toBeCloseTo(4.8, 3);
   });
 
   it("one perfect vote scores what the research measured and loses to forty 4.8s", () => {
-    const c = SHOP_PRIOR_MEAN_FALLBACK;
-    const one = weightedRating(5, 1, c);
-    const forty = weightedRating(4.8, 40, c);
+    const one = weightedRating(5, 1);
+    const forty = weightedRating(4.8, 40);
     // The research's own figures with these constants (m = 5, C = 3.5): pinned by their consequence, not by retyping the
     // formula — a change to either constant moves these two numbers and fails here (review WT-10).
     expect(one).toBeCloseTo(3.75, 2);
@@ -43,19 +45,19 @@ describe("weightedRating — the Shop's order, never shown (D-08)", () => {
   });
 
   it("finds by loop the first count of perfect votes that beats forty 4.8s, and it is the formula's own crossing", () => {
-    const c = SHOP_PRIOR_MEAN_FALLBACK;
+    const c = SHOP_PRIOR_MEAN;
     const m = SHOP_PRIOR_VOTES;
-    const target = weightedRating(4.8, 40, c);
+    const target = weightedRating(4.8, 40);
     let n = 1;
-    while (weightedRating(5, n, c) <= target) n += 1;
+    while (weightedRating(5, n) <= target) n += 1;
     // Solve (n/(n+m))·5 + (m/(n+m))·c > target  ⇔  n > m·(target − c) / (5 − target).
     const crossing = Math.floor((m * (target - c)) / (5 - target)) + 1;
     expect(n).toBe(crossing);
-    expect(weightedRating(5, n - 1, c)).toBeLessThanOrEqual(target);
+    expect(weightedRating(5, n - 1)).toBeLessThanOrEqual(target);
   });
 
-  it("one 1-star vote against a 4.6 shop mean also sits under that mean", () => {
-    expect(weightedRating(1, 1, 4.6)).toBeLessThan(4.6);
+  it("one 1-star vote sits under the middling 3.5", () => {
+    expect(weightedRating(1, 1)).toBeLessThan(SHOP_PRIOR_MEAN);
   });
 });
 
@@ -75,24 +77,36 @@ describe("orderForShop — the oracle for the SQL ORDER BY (D-09)", () => {
       board("u-new", null, 0, "2026-06-01T00:00:00Z"),
       board("low", 2, 10, "2026-01-04T00:00:00Z"),
     ];
-    expect(orderForShop(boards, 4.6).map((b) => b.id)).toEqual(["forty", "one-five", "low", "u-new", "u-old"]);
+    expect(orderForShop(boards).map((b) => b.id)).toEqual(["forty", "one-five", "low", "u-new", "u-old"]);
+  });
+
+  it("the founder's walk, 2026-12-14: one 4 no longer stands above two 4s (quick 261214-kh3)", () => {
+    // His own 5, a board with one 4 (the newest, so the date tie-break alone would favour it) and a board with two 4s.
+    // Against the Shop's old live average (4.25 here) this read his-five, one-four, two-fours — what he saw on the live
+    // Shop. Against the fixed 3.5 every 4 lifts its board, so two 4s stand above one.
+    const boards = [
+      board("one-four", 4, 1, "2026-12-14T12:00:00Z"),
+      board("his-five", 5, 1, "2026-12-14T10:00:00Z"),
+      board("two-fours", 4, 2, "2026-12-14T09:00:00Z"),
+    ];
+    expect(orderForShop(boards).map((b) => b.id)).toEqual(["his-five", "two-fours", "one-four"]);
   });
 
   it("breaks a score tie by count, then by date, then by id", () => {
     const boards = [
-      board("a", 4, 2, "2026-01-01T00:00:00Z"),
-      board("b", 4, 4, "2026-01-01T00:00:00Z"),
-      board("c", 4, 2, "2026-02-01T00:00:00Z"),
-      board("d", 4, 2, "2026-02-01T00:00:00Z"),
+      board("a", 3.5, 2, "2026-01-01T00:00:00Z"),
+      board("b", 3.5, 4, "2026-01-01T00:00:00Z"),
+      board("c", 3.5, 2, "2026-02-01T00:00:00Z"),
+      board("d", 3.5, 2, "2026-02-01T00:00:00Z"),
     ];
-    // With the shop mean equal to every board's mean, every score is 4 — the tie-break decides alone.
-    expect(orderForShop(boards, 4).map((x) => x.id)).toEqual(["b", "d", "c", "a"]);
+    // Every board averages the anchor, so every score is exactly 3.5 — the tie-break decides alone.
+    expect(orderForShop(boards).map((x) => x.id)).toEqual(["b", "d", "c", "a"]);
   });
 
   it("does not change the list it was given", () => {
     const boards = [board("a", null, 0, "2026-01-01T00:00:00Z"), board("b", 5, 3, "2026-01-01T00:00:00Z")];
     const copy = [...boards];
-    orderForShop(boards, 3.5);
+    orderForShop(boards);
     expect(boards).toEqual(copy);
   });
 
@@ -101,7 +115,7 @@ describe("orderForShop — the oracle for the SQL ORDER BY (D-09)", () => {
       { id: "a", ratingAverage: null, ratingCount: 0, updatedAt: new Date("2026-01-01T00:00:00Z") },
       { id: "b", ratingAverage: null, ratingCount: 0, updatedAt: new Date("2026-03-01T00:00:00Z") },
     ];
-    expect(orderForShop(boards, 3.5).map((x) => x.id)).toEqual(["b", "a"]);
+    expect(orderForShop(boards).map((x) => x.id)).toEqual(["b", "a"]);
   });
 });
 

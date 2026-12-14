@@ -10,16 +10,16 @@
  * - every select names its columns, and no select shape names the owner's id — the owner column appears only inside
  *   a join predicate and inside the `own` flag, which reaches the page as one boolean (T-21-01);
  * - the order is the weighted score of `lib/shop/rating.ts`, written here once in SQL from the same two constants
- *   (`SHOP_PRIOR_VOTES`, `SHOP_PRIOR_MEAN_FALLBACK`), with the same tie-break, so fifty-a-page paging slices one
- *   total order (Pitfall 3). The Shop's mean is the mean of every rating on a public, unhidden board, or the
- *   fallback when there are none.
+ *   (`SHOP_PRIOR_VOTES`, `SHOP_PRIOR_MEAN`), in the same operation order and with the same tie-break, so fifty-a-page
+ *   paging slices one total order (Pitfall 3). The score leans on a fixed middling 3.5, never on an average of the
+ *   Shop's ratings (quick 261214-kh3), so a rating on one board never moves another board's place.
  *
  * Read-only: selects only. Every value reaches SQL as a bound parameter through Drizzle.
  */
 
 import { and, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { SHOP_PRIOR_MEAN_FALLBACK, SHOP_PRIOR_VOTES } from "@/lib/shop/rating";
+import { SHOP_PRIOR_MEAN, SHOP_PRIOR_VOTES } from "@/lib/shop/rating";
 import { db } from "./client";
 import { modelRatings, models, userPreferences } from "./schema";
 
@@ -59,16 +59,6 @@ function publicRatings() {
     .as("ratings");
 }
 
-/** The Shop's mean over every rating of a public, unhidden board, or the fallback when there are none. */
-function shopMean(): SQL<number> {
-  const mean = db
-    .select({ mean: sql<number>`coalesce(avg(${modelRatings.stars})::float, ${SHOP_PRIOR_MEAN_FALLBACK})` })
-    .from(modelRatings)
-    .innerJoin(models, eq(models.id, modelRatings.modelId))
-    .where(and(eq(models.isPublic, true), isNull(models.hiddenAt)));
-  return sql<number>`(${mean})`;
-}
-
 /**
  * The public boards, read with their figures, filtered by `extra` on top of the two public predicates, in the Shop's
  * order. `viewerId` is the reader's own id from the session (never from the browser), or null when signed out.
@@ -78,10 +68,9 @@ function publicBoards(viewerId: string | null, extra?: SQL) {
   const mine = alias(modelRatings, "mine");
   const count = sql<number>`coalesce(${ratings.count}, 0)`;
   const average = sql<number>`coalesce(${ratings.average}, 0)`;
-  const mean = shopMean();
-  // (v / (v + m)) · R + (m / (v + m)) · C — lib/shop/rating.ts's weightedRating.
-  const score = sql<number>`((${count})::float / ((${count}) + ${SHOP_PRIOR_VOTES})) * ${average}
-    + (${SHOP_PRIOR_VOTES}::float / ((${count}) + ${SHOP_PRIOR_VOTES})) * ${mean}`;
+  // (v · R + m · C) / (v + m) — lib/shop/rating.ts's weightedRating, in the same order.
+  const score = sql<number>`((${count})::float * ${average} + ${SHOP_PRIOR_VOTES} * ${SHOP_PRIOR_MEAN}::float)
+    / ((${count}) + ${SHOP_PRIOR_VOTES})`;
   return db
     .select({
       id: models.id,

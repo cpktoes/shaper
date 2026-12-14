@@ -3,9 +3,11 @@
  * its boards in.
  *
  * The order is the weighted score the film sites use (the "IMDb form"): a board's own average counts for more the more
- * ratings it has, and until then it leans on the Shop's mean. `m = SHOP_PRIOR_VOTES` is how many ratings it takes for a
- * board's own average to count for half; the Shop's mean is the mean of every rating on a public, unhidden board, or
- * `SHOP_PRIOR_MEAN_FALLBACK` when there are none yet. One perfect rating cannot beat forty good ones.
+ * ratings it has, and until then it leans on a middling 3.5 board. `m = SHOP_PRIOR_VOTES` is how many ratings it takes
+ * for a board's own average to count for half. The anchor is fixed (the founder, 2026-12-14, quick 261214-kh3): leaning
+ * on the Shop's live average, which stood above 4, a second 4-star rating pulled a board down, so a board with one 4
+ * stood above a board with two. Against a fixed 3.5, every rating above 3.5 lifts its board, rating one board never moves
+ * another, and one perfect rating still cannot beat forty good ones.
  *
  * The score is never shown. The SQL `ORDER BY` in `lib/db/shop-queries.ts` is the same formula and the same
  * tie-break, written from these constants; `orderForShop` is its oracle in TypeScript.
@@ -18,16 +20,21 @@ import { SHOP_COPY } from "./shop-copy";
 /** How many ratings it takes for a board's own average to count for half its score. */
 export const SHOP_PRIOR_VOTES = 5;
 
-/** The Shop's mean before anyone has rated anything: half a star above the middle of 1 to 5. */
-export const SHOP_PRIOR_MEAN_FALLBACK = 3.5;
+/**
+ * The middling board every board's score starts from and leans on until it has ratings of its own: half a star above
+ * the middle of 1 to 5. Fixed, never the Shop's live average (the founder, 2026-12-14, quick 261214-kh3).
+ */
+export const SHOP_PRIOR_MEAN = 3.5;
 
 /**
- * The weighted score: `(v / (v + m)) · R + (m / (v + m)) · C`, where R is the board's mean, v its count of ratings and
- * C the Shop's mean. With no ratings it is the Shop's mean.
+ * The weighted score: `(v · R + m · C) / (v + m)`, where R is the board's mean, v its count of ratings, m
+ * `SHOP_PRIOR_VOTES` and C `SHOP_PRIOR_MEAN`. It is the same number as `v/(v+m) · R + m/(v+m) · C`, written with one
+ * division, in the SQL's own order, so two boards whose scores are truly equal come out exactly equal and the tie-break
+ * decides. With no ratings it is the middling 3.5.
  */
-export function weightedRating(mean: number, count: number, shopMean: number, m: number = SHOP_PRIOR_VOTES): number {
-  if (count <= 0) return shopMean;
-  return (count / (count + m)) * mean + (m / (count + m)) * shopMean;
+export function weightedRating(mean: number, count: number): number {
+  if (count <= 0) return SHOP_PRIOR_MEAN;
+  return (count * mean + SHOP_PRIOR_VOTES * SHOP_PRIOR_MEAN) / (count + SHOP_PRIOR_VOTES);
 }
 
 interface Orderable {
@@ -45,12 +52,12 @@ function timeOf(value: string | Date): number {
  * The Shop's order: rated boards by score, highest first; then unrated boards, newest first. Ties go to the board with
  * more ratings, then the newer, then the larger id — a total order, so paging never repeats or drops a board.
  */
-export function orderForShop<T extends Orderable>(boards: readonly T[], shopMean: number): T[] {
+export function orderForShop<T extends Orderable>(boards: readonly T[]): T[] {
   const scored = boards.map((board) => ({
     board,
     rated: board.ratingCount > 0 && board.ratingAverage !== null,
     score: board.ratingCount > 0 && board.ratingAverage !== null
-      ? weightedRating(board.ratingAverage, board.ratingCount, shopMean)
+      ? weightedRating(board.ratingAverage, board.ratingCount)
       : 0,
     time: timeOf(board.updatedAt),
   }));

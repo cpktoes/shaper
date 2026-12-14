@@ -29,7 +29,7 @@ import { wingFinEdges } from "@/lib/geometry/wing-lock";
 import { nextWing } from "@/lib/geometry/wings";
 import { buildSnapshot, type DesignSnapshotFields } from "@/lib/models/design-snapshot";
 import { STAND_IN_LONG_NAME } from "@/lib/models/rack-stand-in";
-import { orderForShop, SHOP_PRIOR_MEAN_FALLBACK } from "./rating";
+import { orderForShop } from "./rating";
 import type { ShopViewer } from "./shop-board";
 
 export const SHOP_STAND_IN_ENV = "SHAPER_SHOP_STAND_IN";
@@ -329,26 +329,14 @@ function standInRow(i: number): ShopRow {
   };
 }
 
-/** The Shop's mean over the rows' ratings — every rating counted once — or the fallback when nobody has rated. */
-export function standInShopMean(rows: readonly ShopRow[], fallback: number): number {
-  let sum = 0;
-  let count = 0;
-  for (const row of rows) {
-    if (row.ratingAverage === null || row.ratingCount <= 0) continue;
-    sum += row.ratingAverage * row.ratingCount;
-    count += row.ratingCount;
-  }
-  return count > 0 ? sum / count : fallback;
-}
-
 /**
  * `count` stand-in Shop boards, in the Shop's own order (`orderForShop`, the oracle of the SQL order). Deterministic —
  * the same count always gives the same boards. Every row passes `shopCardsFromRows` (the rule a real public board
  * passes), proven for every count from 1 to 51 by `shop-stand-in.test.ts`.
  */
-export function standInShopRows(count: number, fallbackMean = SHOP_PRIOR_MEAN_FALLBACK): ShopRow[] {
+export function standInShopRows(count: number): ShopRow[] {
   const rows = Array.from({ length: Math.max(0, count) }, (_, i) => standInRow(i));
-  return orderForShop(rows, standInShopMean(rows, fallbackMean));
+  return orderForShop(rows);
 }
 
 /** A board's figures with one more rating folded in: the plain mean of its `count` ratings and the new one, over `count + 1`. */
@@ -375,10 +363,9 @@ export function applyStandInState(
   rows: readonly ShopRow[],
   state: ShopStandInState,
   count: number,
-  fallbackMean = SHOP_PRIOR_MEAN_FALLBACK,
 ): ShopRow[] {
   const kept = rows.filter((row) => !state.hidden.has(row.id)).map((row) => withStandInWrites(row, state, count));
-  return orderForShop(kept, standInShopMean(kept, fallbackMean));
+  return orderForShop(kept);
 }
 
 /** One row with the session's writes laid over it: its copies' blanked line and the session's own stars. */
