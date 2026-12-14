@@ -39,8 +39,8 @@ import { SITE_DESCRIPTION, SITE_NAME } from "@/lib/site/metadata";
  * WWDC25"), with or without a manifest.
  *
  * The 192 and 512 pictures live in `public/`, never as `icon*.png` under `app/`: Next would turn
- * those into the browser tab's icon, and the tab keeps the board drawing (`app/icon.svg`,
- * `app/favicon.ico`).
+ * those into the browser tab's icon, and the tab has its own icon, the ring and "sa" on a white
+ * rounded tile (`app/icon.svg`, `app/favicon.ico`, quick 261214-i5g).
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {

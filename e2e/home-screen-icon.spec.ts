@@ -6,8 +6,8 @@ import { expect, test, type Page } from "@playwright/test";
  * five icon files serve — two pictures for a computer (purpose any), two for Android to cut (purpose
  * maskable) and the iPhone's full-bleed apple-touch-icon. The manifest asks for standalone (the
  * founder's ruling, 2026-12-12, quick 261212-w3q), and it is the one switch for how the installed app
- * opens — so the head still carries no "capable" tag of its own, and the browser tab still points at
- * the board drawing.
+ * opens — so the head still carries no "capable" tag of its own. The browser tab shows its own icon, the
+ * ring and "sa" on a white rounded tile (sketch 027's E1, quick 261214-i5g), served as drawn shapes.
  */
 
 async function head(page: Page, route: string) {
@@ -32,7 +32,7 @@ test.describe("the head of the page (desktop project)", () => {
   });
 
   for (const route of ["/", "/design/outline"]) {
-    test(`${route}: manifest link, apple-touch-icon 180, the iOS label, no capable tag beside the manifest, the tab keeps the board`, async ({
+    test(`${route}: manifest link, apple-touch-icon 180, the iOS label, no capable tag beside the manifest, the tab shows the ring and "sa"`, async ({
       page,
     }) => {
       const { links, metas } = await head(page, route);
@@ -49,7 +49,7 @@ test.describe("the head of the page (desktop project)", () => {
       expect(metas.find((m) => m.name === "mobile-web-app-capable")).toBeUndefined();
       expect(metas.find((m) => m.name === "apple-mobile-web-app-capable")).toBeUndefined();
 
-      // The browser tab keeps today's board drawing.
+      // The browser tab shows its own icon (the ring and "sa" on a white tile), never an app picture.
       const tabIcons = links.filter((l) => l.rel === "icon");
       expect(tabIcons.some((l) => l.type === "image/svg+xml" && l.href?.includes("/icon.svg"))).toBe(true);
       expect(tabIcons.some((l) => l.href?.includes("home-screen-icon"))).toBe(false);
@@ -93,5 +93,22 @@ test.describe("the head of the page (desktop project)", () => {
     expect({ width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) }).toEqual({ width: 180, height: 180 });
     // Colour type 2 is RGB: no alpha channel, so iOS gets a full-bleed square with no see-through at all.
     expect(bytes[25]).toBe(2);
+  });
+
+  test('the tab\'s drawn icon address serves the white rounded tile with the ring and "sa" as shapes, no text or style', async ({
+    page,
+    request,
+  }) => {
+    const { links } = await head(page, "/");
+    const svgIcon = links.find((l) => l.rel === "icon" && l.type === "image/svg+xml");
+    expect(svgIcon, "an image/svg+xml icon link").toBeDefined();
+    const response = await request.get(svgIcon!.href!);
+    expect(response.status()).toBe(200);
+    expect(response.headers()["content-type"]).toContain("image/svg+xml");
+    const body = await response.text();
+    expect(body).toContain('rx="7.04"');
+    expect(body).toContain('r="14"');
+    expect(body).not.toContain("<text");
+    expect(body).not.toContain("<style");
   });
 });

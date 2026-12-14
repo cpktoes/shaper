@@ -8,9 +8,10 @@ import { SITE_NAME } from "./metadata";
 
 /**
  * The installed app's icons (quick 261010-km7, D-03, D-10, D-15; redrawn as sketch 026's A in quick
- * 261214-f8t): the manifest's four icons, two for a computer and two for Android to cut, the five
- * icon files' sizes and pixels, and the promise that the browser tab keeps the board drawing. Pure
- * file and object reading, no browser.
+ * 261214-f8t): the manifest's four icons, two for a computer and two for Android to cut, and the five
+ * icon files' sizes and pixels. The browser tab has its own icon, the ring and "sa" on a white tile
+ * (sketch 027's E1, quick 261214-i5g), and its drawing is pinned here too. Pure file and object
+ * reading, no browser.
  */
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -314,8 +315,113 @@ describe("the phones' pictures: full-bleed white squares the phone rounds or cut
 });
 
 describe("app/ and the browser tab", () => {
-  it("holds no icon picture besides favicon.ico and icon.svg, so the tab keeps the board", () => {
+  it("holds no icon picture besides favicon.ico and icon.svg, so the tab keeps its own icon", () => {
     const icons = readdirSync(join(REPO_ROOT, "app")).filter((name) => /^icon[^/]*\.(png|jpe?g|ico|svg)$/i.test(name) || /^favicon/i.test(name));
     expect(icons.sort()).toEqual(["favicon.ico", "icon.svg"]);
+  });
+});
+
+/**
+ * The browser tab's icon, `app/icon.svg`: sketch 027's E1, the founder's pick of 2026-12-14 with the ring at
+ * 2 units. On a 32 grid, a white rounded square filling the grid, the ring 2 wide one unit in from its sides,
+ * and "sa" inside in Daylight ink, drawn as outlines of Inter ("s" 700, "a" 300) at the size and place the
+ * sketch measured, with a quarter-unit hairline of the same ink so the outlines keep the live letters' weight.
+ */
+const TAB_TILE = '<rect width="32" height="32" rx="7.04" fill="#ffffff"/>';
+const TAB_RING = '<circle cx="16" cy="16" r="14" fill="none" stroke="#1f2a3b" stroke-width="2"/>';
+const TAB_LETTERS = '<g fill="#1f2a3b" stroke="#1f2a3b" stroke-width="0.25" stroke-linejoin="round">';
+/** The letters' ink box as the sketch measured it (Chromium's ink of the pair, scaled to the 32 grid). */
+const TAB_INK_BOX = { left: 5.512, top: 9.878, right: 26.488, bottom: 22.122 };
+/** How far a path point may stray outside that box: the outline's control points and rounding. */
+const TAB_INK_SLACK = 0.1;
+/** The farthest any letter point may lie from the centre: the farthest ink sits 1 unit inside the ring (12). */
+const TAB_INK_RADIUS = 12.5;
+
+/**
+ * Every point of a path's `d` (end points and control points), for the absolute commands an outline is written
+ * with — M, L, H, V, Q, C and Z. Any other letter (a relative command, an arc) throws, so a path written some
+ * other way fails loudly instead of being misread.
+ */
+function pathPoints(d: string): [number, number][] {
+  const tokens = d.match(/[A-Za-z]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g) ?? [];
+  const points: [number, number][] = [];
+  let x = 0;
+  let y = 0;
+  let command = "";
+  let i = 0;
+  const take = () => {
+    const token = tokens[i++];
+    const value = Number(token);
+    if (token === undefined || Number.isNaN(value)) throw new Error(`path ended or broke at token ${i}: ${token}`);
+    return value;
+  };
+  while (i < tokens.length) {
+    if (/[A-Za-z]/.test(tokens[i])) {
+      command = tokens[i++];
+      if (!"MLHVQCZ".includes(command)) throw new Error(`path command ${command} is not one of M L H V Q C Z`);
+      if (command === "Z") continue;
+    }
+    const pairs = command === "M" || command === "L" ? 1 : command === "Q" ? 2 : command === "C" ? 3 : 0;
+    if (command === "H") {
+      x = take();
+      points.push([x, y]);
+    } else if (command === "V") {
+      y = take();
+      points.push([x, y]);
+    } else if (pairs > 0) {
+      for (let p = 0; p < pairs; p++) {
+        x = take();
+        y = take();
+        points.push([x, y]);
+      }
+    } else {
+      throw new Error(`number ${tokens[i]} after ${command || "nothing"}`);
+    }
+  }
+  return points;
+}
+
+describe("the browser tab's icon (app/icon.svg): the ring and \"sa\" on a white rounded tile", () => {
+  const svg = readFileSync(join(REPO_ROOT, "app", "icon.svg"), "utf8").replace(/<!--[\s\S]*?-->/g, "");
+
+  it("is drawn shapes only: no text, no font, no style, nothing that loads or runs", () => {
+    expect(svg).not.toMatch(/<(text|tspan|style|image|use|script|foreignObject)\b/i);
+    expect(svg).not.toMatch(/@import|url\(|href/i);
+    expect(svg).not.toMatch(/font/i);
+  });
+
+  it("is the 32 grid holding exactly the tile, the ring and the two letters in one hairline group", () => {
+    expect(svg).toMatch(/^\s*<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 32 32">/);
+    expect(svg.match(/<rect\b/g)).toHaveLength(1);
+    expect(svg).toContain(TAB_TILE);
+    expect(svg.match(/<circle\b/g)).toHaveLength(1);
+    expect(svg).toContain(TAB_RING);
+    expect(svg.match(/<g\b/g)).toHaveLength(1);
+    expect(svg).toContain(TAB_LETTERS);
+    expect(svg.match(/<path\b/g)).toHaveLength(2);
+    const group = svg.slice(svg.indexOf(TAB_LETTERS), svg.indexOf("</g>"));
+    expect(group.match(/<path d="[^"]+"\/>/g)).toHaveLength(2);
+  });
+
+  it("uses only white and the Daylight ink", () => {
+    const colours = new Set((svg.match(/#[0-9a-f]{3,8}\b/gi) ?? []).map((c) => c.toLowerCase()));
+    expect([...colours].sort()).toEqual(["#1f2a3b", "#ffffff"]);
+    expect(svg).not.toMatch(/rgb|hsl/i);
+  });
+
+  it("puts every letter point inside the sketch's measured ink box and within 12.5 of the centre", () => {
+    const paths = [...svg.matchAll(/<path d="([^"]+)"\/>/g)].map((m) => m[1]);
+    expect(paths).toHaveLength(2);
+    for (const d of paths) {
+      const points = pathPoints(d);
+      expect(points.length).toBeGreaterThan(20);
+      for (const [x, y] of points) {
+        expect(x, `x of (${x}, ${y})`).toBeGreaterThanOrEqual(TAB_INK_BOX.left - TAB_INK_SLACK);
+        expect(x, `x of (${x}, ${y})`).toBeLessThanOrEqual(TAB_INK_BOX.right + TAB_INK_SLACK);
+        expect(y, `y of (${x}, ${y})`).toBeGreaterThanOrEqual(TAB_INK_BOX.top - TAB_INK_SLACK);
+        expect(y, `y of (${x}, ${y})`).toBeLessThanOrEqual(TAB_INK_BOX.bottom + TAB_INK_SLACK);
+        expect(Math.hypot(x - 16, y - 16), `(${x}, ${y}) from the centre`).toBeLessThanOrEqual(TAB_INK_RADIUS);
+      }
+    }
   });
 });

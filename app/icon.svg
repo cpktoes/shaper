@@ -1,9 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!-- The site's tab icon: a shortboard outline and its stringer, turned 45° nose-up. The board is
-       filled white so it still shows in a dark browser tab bar; the line is the site's daylight ink.
-       favicon.ico and apple-icon.png beside this file are the same drawing, rendered to pixels. -->
-  <g transform="rotate(-45 16 16)" fill="none" stroke="#1f2a3b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-    <path fill="#fff" d="M34.84 16C29.08 21.19 24.17 24 15.44 24C8.69 24 4.8 22.24 .44 19.3V12.7C4.8 9.76 8.69 8 15.44 8C24.17 8 29.08 10.81 34.84 16Z"/>
-    <path d="M34.84 16H.44"/>
+  <!-- The site's tab icon (quick 261214-i5g, sketch 027's E1, the founder's pick of 2026-12-14): the ring of the
+       round logo with "sa" inside, "s" Inter Bold 700 and "a" Inter Light 300, in Daylight ink on a white rounded
+       square, the ring one unit in from the square's sides. The letters are outlines of the app's own Inter
+       (marketing/fonts/inter-latin-var.woff2), placed where the sketch measured them, with a quarter-unit hairline
+       of the same ink so they carry the weight Chrome gave the live letters in the sketch. favicon.ico beside this
+       file is this drawing rendered by Chrome at 16, 32 and 48; apple-icon.png is the installed app's own icon
+       (quick 261214-f8t), a different drawing. -->
+  <rect width="32" height="32" rx="7.04" fill="#ffffff"/>
+  <circle cx="16" cy="16" r="14" fill="none" stroke="#1f2a3b" stroke-width="2"/>
+  <g fill="#1f2a3b" stroke="#1f2a3b" stroke-width="0.25" stroke-linejoin="round">
+    <path d="M10.741 22.093Q9.313 22.093 8.212 21.684Q7.111 21.276 6.414 20.5Q5.718 19.725 5.512 18.629L8.469 18.121Q8.7 18.946 9.281 19.358Q9.862 19.77 10.834 19.77Q11.741 19.77 12.268 19.424Q12.795 19.078 12.795 18.548Q12.795 18.082 12.42 17.786Q12.046 17.491 11.265 17.329L9.228 16.91Q7.517 16.557 6.672 15.718Q5.826 14.88 5.826 13.551Q5.826 12.415 6.446 11.595Q7.066 10.774 8.181 10.33Q9.296 9.885 10.789 9.885Q12.194 9.885 13.22 10.273Q14.246 10.661 14.878 11.366Q15.509 12.072 15.728 13.039L12.912 13.535Q12.726 12.929 12.214 12.545Q11.702 12.161 10.839 12.161Q10.056 12.161 9.526 12.49Q8.997 12.82 8.997 13.361Q8.997 13.805 9.339 14.113Q9.681 14.422 10.518 14.596L12.643 15.02Q14.36 15.366 15.198 16.156Q16.036 16.947 16.036 18.215Q16.036 19.377 15.357 20.25Q14.679 21.122 13.486 21.608Q12.293 22.093 10.741 22.093Z"/>
+    <path d="M21.312 22.13Q20.24 22.13 19.355 21.714Q18.47 21.298 17.944 20.497Q17.419 19.697 17.419 18.554Q17.419 17.676 17.75 17.076Q18.082 16.476 18.692 16.09Q19.302 15.704 20.136 15.48Q20.97 15.256 21.975 15.133Q22.956 15.009 23.642 14.919Q24.328 14.829 24.693 14.627Q25.058 14.424 25.058 13.983V13.708Q25.058 12.907 24.737 12.34Q24.416 11.772 23.799 11.463Q23.182 11.154 22.293 11.154Q21.45 11.154 20.815 11.414Q20.18 11.673 19.762 12.093Q19.344 12.512 19.133 13.01L17.757 12.544Q18.156 11.578 18.863 10.994Q19.57 10.41 20.457 10.144Q21.344 9.878 22.258 9.878Q22.952 9.878 23.693 10.061Q24.434 10.245 25.069 10.685Q25.703 11.126 26.097 11.893Q26.49 12.66 26.49 13.835V21.862H25.079V19.993H24.973Q24.719 20.532 24.226 21.023Q23.732 21.513 23.005 21.821Q22.279 22.13 21.312 22.13ZM21.531 20.846Q22.61 20.846 23.4 20.368Q24.19 19.89 24.624 19.086Q25.058 18.282 25.058 17.326V15.641Q24.906 15.785 24.545 15.902Q24.183 16.018 23.723 16.106Q23.263 16.194 22.799 16.256Q22.335 16.318 21.983 16.36Q20.995 16.477 20.293 16.741Q19.591 17.006 19.225 17.459Q18.858 17.912 18.858 18.617Q18.858 19.323 19.207 19.82Q19.556 20.317 20.161 20.582Q20.766 20.846 21.531 20.846Z"/>
   </g>
 </svg>
