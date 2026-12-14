@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { BOARD_LOCK_COPY } from "../components/design/board-lock-copy";
 import { RACK_COPY } from "../components/setup/rack-config";
 import { BANNER_DISMISSAL_KEY } from "../lib/models/banner-dismissal";
@@ -67,6 +67,46 @@ async function lockFromMenu(page: Page, name: string) {
 
 /** The band's name button, whatever it reads (found by what it is, visible one only). */
 const bandName = (page: Page) => page.locator("[data-board-name-band]").filter({ visible: true });
+
+/** The note the app draws under a mark when the pointer rests on it (quick 261213-nt3). */
+const markNote = (page: Page) => page.locator("[data-mark-note]");
+
+/**
+ * Hovers `mark` and returns how long, in milliseconds measured inside the page, its note reading `words` took to appear
+ * after the pointer arrived. Only a note with these words counts, so a note still open from another mark never does.
+ */
+async function noteDelayMs(page: Page, mark: Locator, words: string): Promise<number> {
+  await mark.evaluate((el, text) => {
+    const w = window as unknown as { __noteArrived?: number; __noteShown?: number };
+    w.__noteArrived = undefined;
+    w.__noteShown = undefined;
+    el.addEventListener(
+      "pointerenter",
+      () => {
+        if (w.__noteArrived === undefined) w.__noteArrived = performance.now();
+      },
+      { once: true },
+    );
+    const seen = () =>
+      Array.from(document.querySelectorAll("[data-mark-note]")).some((n) => n.textContent === text);
+    const observer = new MutationObserver(() => {
+      if (w.__noteShown === undefined && seen()) {
+        w.__noteShown = performance.now();
+        observer.disconnect();
+      }
+    });
+    observer.observe(document.body, { childList: true, characterData: true, subtree: true });
+  }, words);
+  await mark.hover();
+  await expect(markNote(page).filter({ hasText: words })).toBeVisible();
+  const { arrived, shown } = await page.evaluate(() => {
+    const w = window as unknown as { __noteArrived?: number; __noteShown?: number };
+    return { arrived: w.__noteArrived, shown: w.__noteShown };
+  });
+  expect(arrived, "the pointer arrived on the mark").toBeDefined();
+  expect(shown, "the note appeared").toBeDefined();
+  return shown! - arrived!;
+}
 
 test.describe("the board's name in the tab band on a computer (quick 261008-raw)", () => {
   test.beforeEach(async ({ page }, testInfo) => {
@@ -193,7 +233,8 @@ test.describe("the board's name in the tab band on a computer (quick 261008-raw)
     await expect(name).toHaveAccessibleName(`Board name: ${first.name}, locked — rename`);
     const padlock = name.locator("[data-board-name-padlock]");
     await expect(padlock).toBeVisible();
-    await expect(padlock).toHaveAttribute("title", BOARD_LOCK_COPY.padlock);
+    // The padlock's note is drawn by the app (quick 261213-nt3): its own native title is empty.
+    await expect(padlock).toHaveAttribute("title", "");
 
     await name.click();
     const dialog = page.getByRole("dialog", { name: "Rename board" });
@@ -210,6 +251,75 @@ test.describe("the board's name in the tab band on a computer (quick 261008-raw)
     const caption = captionFor(page, "Locked Fish");
     await expect(caption).toBeVisible();
     await expect(caption.getByRole("img", { name: BOARD_LOCK_COPY.padlock })).toBeVisible();
+  });
+
+  test("e3b. resting the pointer on the band's padlock shows Locked at once, drawn by the app, and only that note (quick 261213-nt3)", async ({
+    page,
+  }) => {
+    const messages: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "warning" || message.type() === "error") messages.push(message.text());
+    });
+    const first = board(1);
+    await openRack(page);
+    await lockFromMenu(page, first.name);
+    await openFromCaption(page, first.name);
+
+    const name = bandName(page);
+    await expect(name).toHaveText(first.name);
+    const padlock = name.locator("[data-board-name-padlock]");
+    await expect(padlock).toBeVisible();
+    await expect(padlock).toHaveAttribute("title", "");
+    expect(await padlock.getAttribute("tabindex"), "the padlock is no stop on the Tab path").toBeNull();
+    expect(await padlock.getAttribute("type"), "the padlock is a picture, never a button").toBeNull();
+
+    const delay = await noteDelayMs(page, padlock, BOARD_LOCK_COPY.padlock);
+    console.log(`e3b: the band padlock's note appeared ${delay.toFixed(1)} ms after the pointer arrived`);
+    expect(delay).toBeLessThan(500);
+    await expect(markNote(page)).toHaveCount(1);
+    await expect(markNote(page)).toHaveText(BOARD_LOCK_COPY.padlock);
+    const padBox = (await padlock.boundingBox())!;
+    const noteBox = (await markNote(page).boundingBox())!;
+    const view = page.viewportSize()!;
+    expect(noteBox.y, "the note sits under the padlock").toBeGreaterThanOrEqual(padBox.y + padBox.height - 0.5);
+    expect(noteBox.x).toBeGreaterThanOrEqual(0);
+    expect(noteBox.y).toBeGreaterThanOrEqual(0);
+    expect(noteBox.x + noteBox.width).toBeLessThanOrEqual(view.width);
+    expect(noteBox.y + noteBox.height).toBeLessThanOrEqual(view.height);
+
+    // Which native note would the browser show? The nearest element (itself or an ancestor) with a title attribute.
+    const titles = await page.evaluate(() => {
+      const nearest = (x: number, y: number) => {
+        const hit = document.elementFromPoint(x, y)?.closest("[title]");
+        return hit ? { title: hit.getAttribute("title"), band: hit.hasAttribute("data-board-name-band") } : null;
+      };
+      const button = Array.from(document.querySelectorAll<HTMLElement>("[data-board-name-band]")).find(
+        (b) => b.offsetParent !== null,
+      )!;
+      const mark = button.querySelector("[data-board-name-padlock]")!.getBoundingClientRect();
+      const text = button.querySelector("span")!.getBoundingClientRect();
+      return {
+        atMark: nearest(mark.x + mark.width / 2, mark.y + mark.height / 2),
+        atName: nearest(text.x + text.width / 2, text.y + text.height / 2),
+      };
+    });
+    console.log(`e3b: nearest title at the padlock ${JSON.stringify(titles.atMark)}, at the name ${JSON.stringify(titles.atName)}`);
+    expect(titles.atMark?.title, "no native note over the padlock").toBe("");
+    expect(titles.atName).toEqual({ title: first.name, band: true });
+
+    await page.mouse.move(2, 2);
+    await expect(markNote(page)).toHaveCount(0);
+
+    await padlock.click();
+    await expect(page.getByRole("dialog", { name: "Rename board" })).toHaveCount(1);
+    await expect(markNote(page)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Rename board" })).toHaveCount(0);
+
+    const nested = messages.filter((m) => /descendant of <button>|validateDOMNesting/.test(m));
+    expect(nested, "no button nested in a button").toEqual([]);
+    const baseUi = messages.filter((m) => /base[- ]?ui/i.test(m));
+    console.log(`e3b: console messages naming Base UI: ${baseUi.length === 0 ? "none" : JSON.stringify(baseUi)}`);
   });
 });
 

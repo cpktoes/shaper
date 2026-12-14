@@ -36,6 +36,9 @@
  * the top bar's mark beside Save carries the reminder — a question about the room left on this one strip, never the
  * window's width, the pointer or the height. The button's own screen-reader name is unchanged: the top bar's mark,
  * there on every design screen at every width, carries the words for a screen reader.
+ *
+ * On a computer the padlock's note (and the Shop mark's) is drawn by the app the moment the pointer rests on it (quick
+ * 261213-nt3, `NotedMark`), and a mark's empty title keeps this button's own name note from showing over it.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -46,6 +49,7 @@ import { SignInDialog } from "@/components/auth/sign-in-dialog";
 import { BOARD_LOCK_COPY } from "@/components/design/board-lock-copy";
 import { bandBoardName, boardNameButtonLabel } from "@/components/design/board-name-copy";
 import { useDesign } from "@/components/design/design-store";
+import { NotedMark } from "@/components/noted-mark";
 import { BoardNamePrompt } from "@/components/setup/board-name-prompt";
 import { RenameDialog } from "@/components/setup/rename-dialog";
 import { ShopMark, usePageShopMark } from "@/components/shop/shop-mark";
@@ -127,15 +131,14 @@ export function BoardNameTab({ touchClearance }: { touchClearance: boolean }) {
       >
         <span className="min-w-0 truncate">{shown}</span>
         {locked && (
-          <span
+          <NotedMark
+            note={BOARD_LOCK_COPY.padlock}
+            align="end"
             data-board-name-padlock
-            role="img"
-            aria-label={BOARD_LOCK_COPY.padlock}
-            title={BOARD_LOCK_COPY.padlock}
             className="shrink-0 text-surf-ink-muted"
           >
             <LockIcon aria-hidden className="size-3" />
-          </span>
+          </NotedMark>
         )}
         {/* The Shop's mark (quick 261213-fah): 12 dots like the padlock, hidden where the strip's slot has under 66 dots. */}
         <ShopMark face={shopMark} iconClassName="size-3" className="@max-[66px]:hidden" />

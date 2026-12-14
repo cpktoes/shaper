@@ -17,6 +17,7 @@ import { BrandProvider } from "@/components/brand-provider";
 import { CommunityProvider } from "@/components/community-provider";
 import { DisplayNameDialog } from "@/components/community/display-name-dialog";
 import { AppSettingsProvider } from "@/components/app-settings-provider";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import { resolveUnitsHandoff } from "@/lib/units-server";
 import { resolvePrintRailInstructionsHandoff } from "@/lib/print-instructions-server";
@@ -166,13 +167,19 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                               it renders can read units, fit and tip defaults, blank makers and theme. */}
                           <AppSettingsProvider>
                             <Provider>
-                              <div className="flex min-h-0 flex-1 flex-col">
-                                <SiteNav />
-                                {/* Every signed-in shaper with no display name is asked for one, once, on whichever
-                                    page they load first (Phase 21, D-36). Beside the nav, never inside a menu. */}
-                                <DisplayNameDialog />
-                                {children}
-                              </div>
+                              {/* The marks' drawn notes (quick 261213-nt3): this draws no element, so the column below
+                                  is untouched. It groups the notes of the Shop's mark and the padlock, so moving from
+                                  the padlock to the globe hands the note over at once; each mark keeps its own 150 ms
+                                  rest. */}
+                              <TooltipProvider>
+                                <div className="flex min-h-0 flex-1 flex-col">
+                                  <SiteNav />
+                                  {/* Every signed-in shaper with no display name is asked for one, once, on whichever
+                                      page they load first (Phase 21, D-36). Beside the nav, never inside a menu. */}
+                                  <DisplayNameDialog />
+                                  {children}
+                                </div>
+                              </TooltipProvider>
                             </Provider>
                           </AppSettingsProvider>
                         </ThemeProvider>
