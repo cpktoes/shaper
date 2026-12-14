@@ -2,7 +2,7 @@
 sketch: 027
 name: tab-favicon
 question: "What should the browser tab's icon be, now the cartoon board looks a little cheesy — the ring of the brand's round logo with just \"sa\" inside (\"s\" Inter 700, \"a\" Inter 300), the letters as large as the ring allows: ink on a white disc (A), white on an ink disc (B), the letters alone at 16 with the ring from 32 up (C), or ink on nothing (D) — and, round two, A on a white rounded square instead of the disc (E, E1 with air round the ring, E2 with tighter corners) — and does it read at 16 dots in light and dark tab bars?"
-winner: ""
+winner: "E1 — the 2-unit ring and \"sa\" (s Inter 700, a Inter 300) in Daylight ink on a white rounded-corner tile, the ring with one unit of air inside the tile (the founder, 2026-12-14: \"E1\")"
 builds_on: sketch 026 (the app icon, A approved), quick 261123-dn6 (the Inter logos)
 tags: [icon, favicon, tab, browser, chrome, safari, bookmarks, logo, brand, inter, small-sizes]
 ---
