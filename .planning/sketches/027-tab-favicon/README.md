@@ -93,11 +93,15 @@ The icons are drawn as SVG at 16 CSS dots and left to the browser to scale, the 
 - Nowhere did the letters smear into a blob, so no size change was needed after looking. The thin "a" (Inter 300) is the
   weakest stroke at 1×; it is the brand's weight, kept.
 
-## What the build would touch (not done)
-- `app/icon.svg` — the chosen drawing, with the letters as **outline paths** (fontTools from the app's Inter, as
-  quick 261123-dn6 made the logos) so no font is needed. The sketch's SVGs use the live font, embedded, and are **not
-  yet outlined**.
-- `app/favicon.ico` — 16 and 32 frames rendered from it (C: a different 16).
+## What the build touched (quick 261214-i5g)
+- `app/icon.svg` — E1, with the letters as **outline paths** of the app's Inter (fontTools, as quick 261123-dn6 made
+  the logos) at exactly the size and place this sketch measured, so no font is needed, and a **hairline of the same
+  ink a quarter of a unit wide** round them: Chrome darkens a live font's edges and a drawn outline gets no such help,
+  so without it the letters came out lighter (mean difference from this sketch's E1 drawn by Chromium, largest
+  channel: 4.42 at 16 and 3.96 at 32 plain, 3.25 and 2.68 with the hairline; the tile and the ring identical pixels).
+  The sketch's SVGs in `pictures/` still use the live font, embedded.
+- `app/favicon.ico` — 16, 32 and 48 frames, each Chromium's own drawing of `app/icon.svg` at that size, stored byte
+  for byte.
 - Browsers cache tab icons hard: a reload may still show the board for a while.
 
 ## Pictures (`pictures/`)

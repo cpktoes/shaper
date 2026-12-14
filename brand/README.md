@@ -60,8 +60,16 @@ moved by whole hundredths. No letter overlaps another, so filled even-odd every 
 - app/apple-icon.png (180 square) is the iPhone and iPad icon: the same logo on white, edge to edge,
   the ring at 78% of the picture. iOS rounds the corners itself.
 - From quick 261123-dn6 until quick 261214-f8t, these icons were downscales of
-  inter/plain/round-black-on-white.png. The browser tab keeps the board drawing (app/icon.svg and
-  app/favicon.ico), which is not made from anything here.
+  inter/plain/round-black-on-white.png.
+- app/icon.svg is the browser tab's icon, sketch 027's E1, the founder's pick of 2026-12-14. On a 32
+  grid it is a white rounded square filling the grid (corners 7.04, 22% of the width, no outline), the
+  ring 2 wide one unit in from the square's sides, and "sa" inside it in Daylight ink, "s" Inter 700 and
+  "a" Inter 300. The letters are the app's own Inter 4.001 (marketing/fonts/inter-latin-var.woff2)
+  outlined with fontTools at the size and place the sketch measured (Chromium's ink of the pair, the
+  farthest ink one unit inside the ring), with a hairline of the same ink a quarter of a unit wide so
+  the outlines carry the weight Chrome gives the live font. app/favicon.ico is the same drawing as three
+  frames, 16, 32 and 48, each drawn by Chromium at its own size and stored byte for byte. Until quick
+  261214-i5g the tab showed a cartoon shortboard drawn by hand.
 - public/bay-logo-circle.png is the round logo drawn white on nothing, cut to the ring's outer edge,
   1024 square. It is the logo on the 3D room's side walls.
 - public/bay-logo-wordmark.png is wordmark.svg drawn white on nothing, 2048 by 237. It is the logo
@@ -75,7 +83,9 @@ compare.py, HOW-TO-RUN.txt). The joined shape and the site's pictures were made 
 site-pictures-scripts.tar.gz in the same folder. The app's icons (quick 261214-f8t) were drawn by
 make-icons.py in .planning/quick/261214-f8t-app-icon-given-room/icon-scripts.tar.gz: each size is
 rendered directly by headless Chrome, never resized, and its pixels are checked; HOW-TO-RUN.txt is in
-the same archive. They are all kept as archives, not as loose scripts, because the project's type
+the same archive. The tab icon (quick 261214-i5g) was drawn by the scripts in
+.planning/quick/261214-i5g-tab-icon-ring-sa/tab-icon-scripts.tar.gz (make-tab-icon.py, render.cjs,
+compare.py, make-favicon.py), with HOW-TO-RUN.txt in the same archive. They are all kept as archives, not as loose scripts, because the project's type
 check and lint would read loose scripts.
 
 ## 6. The old Helvetica logo, kept for the record
