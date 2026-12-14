@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import manifest from "../../app/manifest";
 import { SITE_NAME } from "./metadata";
@@ -19,6 +20,146 @@ function pngSize(path: string): { width: number; height: number } {
   expect(bytes.subarray(1, 4).toString("latin1")).toBe("PNG");
   return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
 }
+
+/** One PNG decoded to its pixels: its size, its colour type and a reader for one pixel. */
+interface DecodedPng {
+  width: number;
+  height: number;
+  colourType: number;
+  /** Red, green, blue and alpha at (x, y); alpha is 255 on a picture with no see-through (colour type 2). */
+  pixel(x: number, y: number): [number, number, number, number];
+}
+
+/**
+ * A small PNG reader for this test alone (node:zlib, no new dependency): the header, every IDAT joined and
+ * inflated, then the five row filters undone. It reads only the two kinds the icons are saved as — 8-bit RGB
+ * (colour type 2) and 8-bit RGBA (colour type 6), not interlaced — and throws on anything else, so a picture
+ * saved some other way fails loudly instead of being misread.
+ */
+function readPng(path: string): DecodedPng {
+  const bytes = readFileSync(path);
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  if (!bytes.subarray(0, 8).equals(signature)) throw new Error(`${path} is not a PNG`);
+
+  let width = 0;
+  let height = 0;
+  let bitDepth = 0;
+  let colourType = -1;
+  let interlace = 0;
+  const idat: Buffer[] = [];
+  let offset = 8;
+  while (offset < bytes.length) {
+    const length = bytes.readUInt32BE(offset);
+    const type = bytes.subarray(offset + 4, offset + 8).toString("latin1");
+    const data = bytes.subarray(offset + 8, offset + 8 + length);
+    if (type === "IHDR") {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      bitDepth = data[8];
+      colourType = data[9];
+      interlace = data[12];
+    } else if (type === "IDAT") {
+      idat.push(data);
+    } else if (type === "IEND") {
+      break;
+    }
+    offset += 12 + length;
+  }
+  if (bitDepth !== 8) throw new Error(`${path}: bit depth ${bitDepth}, expected 8`);
+  if (interlace !== 0) throw new Error(`${path}: interlaced, expected not`);
+  if (colourType !== 2 && colourType !== 6) throw new Error(`${path}: colour type ${colourType}, expected 2 (RGB) or 6 (RGBA)`);
+
+  const channels = colourType === 6 ? 4 : 3;
+  const stride = width * channels;
+  const raw = inflateSync(Buffer.concat(idat));
+  if (raw.length !== (stride + 1) * height) throw new Error(`${path}: ${raw.length} bytes of pixels, expected ${(stride + 1) * height}`);
+  const out = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    for (let i = 0; i < stride; i++) {
+      const value = raw[y * (stride + 1) + 1 + i];
+      const left = i >= channels ? out[y * stride + i - channels] : 0;
+      const up = y > 0 ? out[(y - 1) * stride + i] : 0;
+      const upLeft = i >= channels && y > 0 ? out[(y - 1) * stride + i - channels] : 0;
+      let predictor: number;
+      switch (filter) {
+        case 0:
+          predictor = 0;
+          break;
+        case 1:
+          predictor = left;
+          break;
+        case 2:
+          predictor = up;
+          break;
+        case 3:
+          predictor = (left + up) >> 1;
+          break;
+        case 4: {
+          const p = left + up - upLeft;
+          const pa = Math.abs(p - left);
+          const pb = Math.abs(p - up);
+          const pc = Math.abs(p - upLeft);
+          predictor = pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
+          break;
+        }
+        default:
+          throw new Error(`${path}: row ${y} has filter ${filter}, expected 0 to 4`);
+      }
+      out[y * stride + i] = (value + predictor) & 0xff;
+    }
+  }
+
+  return {
+    width,
+    height,
+    colourType,
+    pixel(x, y) {
+      const at = y * stride + x * channels;
+      return [out[at], out[at + 1], out[at + 2], channels === 4 ? out[at + 3] : 255];
+    },
+  };
+}
+
+/** The app's Daylight ink, #1f2a3b, that the ring and the words are drawn in. */
+const INK = [0x1f, 0x2a, 0x3b] as const;
+
+/** Opaque and white to within 5 levels on every channel. */
+function expectWhite(png: DecodedPng, x: number, y: number, where: string) {
+  const [r, g, b, a] = png.pixel(x, y);
+  expect(a, `${where} (${x}, ${y}) alpha`).toBe(255);
+  expect(Math.min(r, g, b), `${where} (${x}, ${y}) white`).toBeGreaterThanOrEqual(250);
+}
+
+/**
+ * Down the middle column from `startY` toward the centre, the ring's first solid pixel (opaque, red under 128)
+ * lies within 1.5 px of `top` of the height, and solid ink (within 6 levels a channel) sits on it or just below.
+ */
+function expectRingTop(png: DecodedPng, top: number, startY: number) {
+  const x = Math.floor(png.width / 2);
+  let found = -1;
+  for (let y = startY; y < png.height / 2; y++) {
+    const [r, , , a] = png.pixel(x, y);
+    if (a === 255 && r < 128) {
+      found = y;
+      break;
+    }
+  }
+  expect(found, "the ring's first solid pixel down the middle").toBeGreaterThan(0);
+  expect(Math.abs(found - top * png.height), `ring at ${found}, expected about ${(top * png.height).toFixed(2)}`).toBeLessThanOrEqual(1.5);
+  const inkOnIt = [0, 1, 2].some((d) => {
+    const [r, g, b, a] = png.pixel(x, found + d);
+    return a === 255 && [r, g, b].every((v, i) => Math.abs(v - INK[i]) <= 6);
+  });
+  expect(inkOnIt, "solid ink #1f2a3b on the ring").toBe(true);
+}
+
+/**
+ * The computer's icon is sketch 026's A, the founder's pick of 2026-12-14: on a 1024 canvas a white rounded
+ * square 824 wide and centred, the ring's outer edge at 78% of that square. So the ring's outer top sits at
+ * (512 − 0.78 × 824 / 2) / 1024 of the picture's height.
+ */
+const MAC_RING_TOP = (512 - (0.78 * 824) / 2) / 1024;
 
 describe("app/manifest.ts", () => {
   const result = manifest();
@@ -53,6 +194,42 @@ describe("the icon files", () => {
     expect(pngSize(join(REPO_ROOT, "public", "home-screen-icon-512.png"))).toEqual({ width: 512, height: 512 });
     expect(pngSize(join(REPO_ROOT, "app", "apple-icon.png"))).toEqual({ width: 180, height: 180 });
   });
+});
+
+describe("the computer's icon (the pair the manifest marks any): a white rounded square with room around it", () => {
+  for (const size of [192, 512]) {
+    describe(`home-screen-icon-${size}.png`, () => {
+      const png = readPng(join(REPO_ROOT, "public", `home-screen-icon-${size}.png`));
+      const w = png.width;
+      const h = png.height;
+
+      it("is an RGBA picture (colour type 6) of its own size, square", () => {
+        expect(png.colourType).toBe(6);
+        expect({ width: w, height: h }).toEqual({ width: size, height: size });
+      });
+
+      it("is see-through at the four corners, at the rounded corner's cut and in the left margin", () => {
+        for (const [x, y] of [
+          [0, 0],
+          [w - 1, 0],
+          [0, h - 1],
+          [w - 1, h - 1],
+          [Math.round(0.107 * w), Math.round(0.107 * h)],
+          [Math.round(0.03 * w), Math.floor(h / 2)],
+        ]) {
+          expect(png.pixel(x, y)[3], `alpha at (${x}, ${y})`).toBe(0);
+        }
+      });
+
+      it("is opaque white just inside the tile's top edge", () => {
+        expectWhite(png, Math.floor(w / 2), Math.round(0.14 * h), "the tile's top");
+      });
+
+      it("draws the ring in ink with its outer edge at 78% of the square", () => {
+        expectRingTop(png, MAC_RING_TOP, Math.round(0.14 * h));
+      });
+    });
+  }
 });
 
 describe("app/ and the browser tab", () => {
