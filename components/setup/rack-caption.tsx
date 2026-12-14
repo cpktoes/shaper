@@ -26,10 +26,14 @@
  * globe. The Last touched line keeps Last touched and ` · Started from {name}` for a copy opened from the Shop, on one
  * line cut with an ellipsis when it must be (the whole line is its tooltip), so the caption never grows a line and the
  * phone's pinned rack heights never move.
+ *
+ * On a computer the padlock's note and the Shop mark's are drawn by the app the moment the pointer rests on them, centred
+ * under the mark as sketch 025 drew them (quick 261213-nt3, `NotedMark`); the Last touched line keeps its own title.
  */
 
 import { LockIcon } from "lucide-react";
 import { BOARD_LOCK_COPY } from "@/components/design/board-lock-copy";
+import { NotedMark } from "@/components/noted-mark";
 import { CardMetadataLine } from "@/components/setup/card-metadata-line";
 import { RackCardMenu, type RackCardMoves } from "@/components/setup/rack-card-menu";
 import { ShopMark } from "@/components/shop/shop-mark";
@@ -143,13 +147,13 @@ export function RackCaption({
         {/* A locked board's padlock (quick 261008-lsy): small, right after the name, in muted ink —
             a lock is information, never the warning colour. */}
         {board.model?.locked && (
-          <span role="img" aria-label={BOARD_LOCK_COPY.padlock} title={BOARD_LOCK_COPY.padlock} className="shrink-0 text-surf-ink-muted">
+          <NotedMark note={BOARD_LOCK_COPY.padlock} align="center" className="shrink-0 text-surf-ink-muted">
             <LockIcon aria-hidden className="size-4" />
-          </span>
+          </NotedMark>
         )}
         {/* The Shop's mark (sketch 025): after the padlock, a globe for a board in the Shop, a crossed eye for one the
             founder hid, nothing for a private board — muted ink, like the padlock. */}
-        {saved && <ShopMark face={rackShopMark(shop)} iconClassName="size-4" />}
+        {saved && <ShopMark face={rackShopMark(shop)} iconClassName="size-4" noteAlign="center" />}
         {saved && (
           <RackCardMenu
             className="ml-auto"

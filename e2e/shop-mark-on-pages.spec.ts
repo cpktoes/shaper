@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { BOARD_LOCK_COPY } from "../components/design/board-lock-copy";
 import { RACK_COPY } from "../components/setup/rack-config";
 import { BANNER_DISMISSAL_KEY } from "../lib/models/banner-dismissal";
@@ -146,6 +146,68 @@ async function backToRack(page: Page) {
   await expect(page.locator("[data-rack-board]")).toHaveCount(COUNT, SERVER);
 }
 
+/** The note the app draws under a mark when the pointer rests on it (quick 261213-nt3). */
+const markNote = (page: Page) => page.locator("[data-mark-note]");
+
+/**
+ * Hovers `mark` and returns how long, in milliseconds measured inside the page, its note reading `words` took to appear
+ * after the pointer arrived (e2e/board-name-band.spec.ts's own, copied). Only a note with these words counts, so a note
+ * still open from another mark never does.
+ */
+async function noteDelayMs(page: Page, mark: Locator, words: string): Promise<number> {
+  await mark.evaluate((el, text) => {
+    const w = window as unknown as { __noteArrived?: number; __noteShown?: number };
+    w.__noteArrived = undefined;
+    w.__noteShown = undefined;
+    el.addEventListener(
+      "pointerenter",
+      () => {
+        if (w.__noteArrived === undefined) w.__noteArrived = performance.now();
+      },
+      { once: true },
+    );
+    const seen = () =>
+      Array.from(document.querySelectorAll("[data-mark-note]")).some((n) => n.textContent === text);
+    const observer = new MutationObserver(() => {
+      if (w.__noteShown === undefined && seen()) {
+        w.__noteShown = performance.now();
+        observer.disconnect();
+      }
+    });
+    observer.observe(document.body, { childList: true, characterData: true, subtree: true });
+  }, words);
+  await mark.hover();
+  await expect(markNote(page).filter({ hasText: words })).toBeVisible();
+  const { arrived, shown } = await page.evaluate(() => {
+    const w = window as unknown as { __noteArrived?: number; __noteShown?: number };
+    return { arrived: w.__noteArrived, shown: w.__noteShown };
+  });
+  expect(arrived, "the pointer arrived on the mark").toBeDefined();
+  expect(shown, "the note appeared").toBeDefined();
+  return shown! - arrived!;
+}
+
+/** On a computer, resting the pointer on `mark` shows exactly one drawn note with `words`, gone when the pointer leaves.
+ * A phone has no hover: nothing to do there. */
+async function expectDrawnNote(page: Page, mark: Locator, words: string) {
+  if (test.info().project.name !== "desktop") return;
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await mark.hover();
+  await expect(markNote(page)).toHaveCount(1);
+  await expect(markNote(page)).toHaveText(words);
+  await page.mouse.move(2, 2);
+  await expect(markNote(page)).toHaveCount(0);
+}
+
+/** Whether a box lies wholly inside the window. */
+function expectInsideWindow(page: Page, box: { x: number; y: number; width: number; height: number }, what: string) {
+  const view = page.viewportSize()!;
+  expect(box.x, `${what}: left edge`).toBeGreaterThanOrEqual(0);
+  expect(box.y, `${what}: top edge`).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width, `${what}: right edge`).toBeLessThanOrEqual(view.width);
+  expect(box.y + box.height, `${what}: bottom edge`).toBeLessThanOrEqual(view.height);
+}
+
 /** Moves to another design screen by the computer's top row, the way a shaper does. */
 async function goToScreen(page: Page, label: string, path: string) {
   await topRow(page).getByRole("link", { name: label, exact: true }).click();
@@ -173,8 +235,10 @@ test.describe("the Shop's mark beside Save on a computer", () => {
       if (label !== "TEMPLATE") await goToScreen(page, label, path);
       const mark = topRowMark(page, SHOP_COPY.mark.pagePublic);
       await expect(mark, label).toBeVisible();
-      await expect(mark, label).toHaveAttribute("title", SHOP_COPY.mark.pagePublic);
+      // The note is drawn by the app (quick 261213-nt3): the mark's own native title is empty.
+      await expect(mark, label).toHaveAttribute("title", "");
       await expect(mark, label).toHaveAttribute("data-shop-mark", "public");
+      if (label === "TEMPLATE") await expectDrawnNote(page, mark, SHOP_COPY.mark.pagePublic);
       const markBox = await mark.boundingBox();
       const savedBox = await savedFace(page).boundingBox();
       if (!markBox || !savedBox) throw new Error(`no box for the mark or Saved on ${label}`);
@@ -231,6 +295,81 @@ test.describe("the Shop's mark beside Save on a computer", () => {
       expect(fit.scrollWidth, `${size.width}`).toBe(size.width);
       expect(inside, `${size.width}`).toBeGreaterThanOrEqual(size.width === 820 ? 8 : 0);
     }
+  });
+
+  test("pm11. resting the pointer on the top row's globe and the band's shows the note at once, under the mark and inside the window; nothing moves at 820 (quick 261213-nt3)", async ({
+    page,
+  }) => {
+    await openRack(page);
+    await makePublic(page, FIRST.name);
+    await openFromCaption(page, FIRST.name);
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    // The top row's globe.
+    const mark = topRowMark(page, SHOP_COPY.mark.pagePublic);
+    await expect(mark).toBeVisible();
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    const delay = await noteDelayMs(page, mark, SHOP_COPY.mark.pagePublic);
+    console.log(`[pm11] the top row's globe: its note appeared ${delay.toFixed(1)} ms after the pointer arrived`);
+    expect(delay).toBeLessThan(500);
+    await expect(markNote(page)).toHaveCount(1);
+    await expect(markNote(page)).toHaveText(SHOP_COPY.mark.pagePublic);
+    const markBox = (await mark.boundingBox())!;
+    const noteBox = (await markNote(page).boundingBox())!;
+    expect(noteBox.y, "the note sits under the globe").toBeGreaterThanOrEqual(markBox.y + markBox.height - 0.5);
+    expectInsideWindow(page, noteBox, "the top row's note");
+    console.log(
+      `[pm11] the top row's note: ${noteBox.width.toFixed(1)} × ${noteBox.height.toFixed(1)}, its right edge ${(noteBox.x + noteBox.width - (markBox.x + markBox.width)).toFixed(1)} from the globe's, ${(noteBox.y - markBox.y - markBox.height).toFixed(1)} under it`,
+    );
+    await page.mouse.move(2, 2);
+    await expect(markNote(page)).toHaveCount(0);
+
+    // The band's globe: the drawn note, and no native note at its centre (the rename button's own name note included).
+    const bandMark = page.locator("[data-board-name-band]").filter({ visible: true }).locator('[data-shop-mark="public"]');
+    await expect(bandMark).toBeVisible();
+    // Past the provider's 400 ms window, so this is a first note of its own, not a hand-over from the top row's.
+    await page.waitForTimeout(600);
+    const bandDelay = await noteDelayMs(page, bandMark, SHOP_COPY.mark.pagePublic);
+    console.log(`[pm11] the band's globe: its note appeared ${bandDelay.toFixed(1)} ms after the pointer arrived`);
+    expect(bandDelay).toBeLessThan(500);
+    await page.mouse.move(2, 2);
+    await expect(markNote(page)).toHaveCount(0);
+    await expectDrawnNote(page, bandMark, SHOP_COPY.mark.pagePublic);
+    const nearest = await bandMark.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest("[title]");
+      return hit ? hit.getAttribute("title") : null;
+    });
+    console.log(`[pm11] the nearest title at the band's globe: ${JSON.stringify(nearest)}`);
+    expect(nearest, "no native note over the band's globe").toBe("");
+    await bandMark.click();
+    await expect(page.getByRole("dialog", { name: "Rename board" })).toHaveCount(1);
+    await expect(markNote(page)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Rename board" })).toHaveCount(0);
+
+    // At 820 the open note moves nothing in the row: the cluster's right edge and the page's width stay where they were.
+    await page.setViewportSize({ width: 820, height: 800 });
+    await page.mouse.move(2, 2);
+    await expect(mark).toBeVisible();
+    const measure = () =>
+      page.evaluate(() => {
+        const cluster = document.querySelector("nav:not([aria-label]) > div");
+        if (!cluster) throw new Error("no top row");
+        return { clusterRight: cluster.getBoundingClientRect().right, scrollWidth: document.scrollingElement!.scrollWidth };
+      });
+    const before = await measure();
+    await mark.hover();
+    await expect(markNote(page)).toHaveText(SHOP_COPY.mark.pagePublic);
+    const after = await measure();
+    console.log(
+      `[pm11] 820: the cluster ends ${(820 - before.clusterRight).toFixed(2)} dots inside the window before the note, ${(820 - after.clusterRight).toFixed(2)} with it open; scroll width ${before.scrollWidth} → ${after.scrollWidth}`,
+    );
+    expect(Math.abs(after.clusterRight - before.clusterRight)).toBeLessThanOrEqual(0.01);
+    expect(Math.abs(after.scrollWidth - before.scrollWidth)).toBeLessThanOrEqual(0.01);
+    expectInsideWindow(page, (await markNote(page).boundingBox())!, "the note at 820");
+    await page.mouse.move(2, 2);
+    await expect(markNote(page)).toHaveCount(0);
   });
 });
 
@@ -299,8 +438,9 @@ test.describe("the mark follows the rack while the board is open", () => {
     await openFromCaption(page, HIDDEN.name);
     const eye = topRowMark(page, SHOP_COPY.mark.pageHidden);
     await expect(eye).toBeVisible();
-    await expect(eye).toHaveAttribute("title", SHOP_COPY.mark.pageHidden);
+    await expect(eye).toHaveAttribute("title", "");
     await expect(eye).toHaveAttribute("data-shop-mark", "hidden");
+    await expectDrawnNote(page, eye, SHOP_COPY.mark.pageHidden);
     await look(page, "template-hidden");
 
     await backToRack(page);
@@ -343,7 +483,7 @@ test.describe("the mark comes back with the board kept in the browser", () => {
     await page.goto("/design/outline");
     const mark = visibleBar(page).getByRole("img", { name: SHOP_COPY.mark.pagePublic });
     await expect(mark).toBeVisible({ timeout: 15_000 });
-    await expect(mark).toHaveAttribute("title", SHOP_COPY.mark.pagePublic);
+    await expect(mark).toHaveAttribute("title", "");
   });
 
   test("pm7b. the same kept board with no Shop state (written before this change) comes back saved, with no mark", async ({
@@ -375,7 +515,8 @@ test.describe("the Shop's mark in the tab band on a computer", () => {
 
     const mark = bandMark(page);
     await expect(mark).toBeVisible();
-    await expect(mark).toHaveAttribute("title", SHOP_COPY.mark.pagePublic);
+    await expect(mark).toHaveAttribute("title", "");
+    await expectDrawnNote(page, mark, SHOP_COPY.mark.pagePublic);
     const markBox = await mark.boundingBox();
     const nameBox = await band(page).locator("span").first().boundingBox();
     if (!markBox || !nameBox) throw new Error("no box for the band's name or mark");
@@ -469,7 +610,7 @@ test.describe("the Shop's mark in the phone's bar", () => {
     await openFromCaption(page, FIRST.name);
 
     await expect(barMark(page)).toBeVisible();
-    await expect(barMark(page)).toHaveAttribute("title", SHOP_COPY.mark.pagePublic);
+    await expect(barMark(page)).toHaveAttribute("title", "");
     const markBox = await barMark(page).boundingBox();
     const savedBox = await bar(page).getByText("Saved", { exact: true }).boundingBox();
     const logoBox = await logo(page).boundingBox();
@@ -546,7 +687,7 @@ test.describe("the Shop's mark on the rack card", () => {
     await makePublic(page, FIRST.name);
     const globe = captionMark(page, FIRST.name, SHOP_COPY.mark.public);
     await expect(globe).toBeVisible(SERVER);
-    await expect(globe).toHaveAttribute("title", SHOP_COPY.mark.public);
+    await expect(globe).toHaveAttribute("title", "");
     await expect(globe).toHaveAttribute("data-shop-mark", "public");
     await expect(captionLine(page, FIRST.name)).toHaveText(RACK_COPY.lastTouched(FIRST.updatedAt));
     const padlockBox = await captionMark(page, FIRST.name, BOARD_LOCK_COPY.padlock).boundingBox();
@@ -555,16 +696,20 @@ test.describe("the Shop's mark on the rack card", () => {
     expect(globeBox.x).toBeGreaterThanOrEqual(padlockBox.x + padlockBox.width);
     await look(page, "rack-locked-public");
     if (project === "desktop") {
-      // The pointer resting on the globe: the browser's own note shows outside the page, so no picture holds it.
+      // The pointer resting on the globe: the app draws its note under it (quick 261213-nt3), so the picture holds it.
+      await expectDrawnNote(page, globe, SHOP_COPY.mark.public);
       await globe.hover();
+      await expect(markNote(page)).toHaveText(SHOP_COPY.mark.public);
       await look(page, "rack-globe-hover");
+      await page.mouse.move(2, 2);
     }
 
     // Board 15, hidden by the founder: the crossed eye, and Last touched alone.
     await turnBoard(page, project, HIDDEN.id);
     const eye = captionMark(page, HIDDEN.name, SHOP_COPY.mark.hidden);
     await expect(eye).toBeVisible();
-    await expect(eye).toHaveAttribute("title", SHOP_COPY.mark.hidden);
+    await expect(eye).toHaveAttribute("title", "");
+    await expectDrawnNote(page, eye, SHOP_COPY.mark.hidden);
     await expect(captionLine(page, HIDDEN.name)).toHaveText(RACK_COPY.lastTouched(HIDDEN.updatedAt));
     await look(page, "rack-hidden");
 
@@ -583,5 +728,51 @@ test.describe("the Shop's mark on the rack card", () => {
     await expect(captionFor(page, SECOND.name).locator("[data-shop-mark]")).toHaveCount(0);
     await expect(captionLine(page, SECOND.name)).toHaveText(RACK_COPY.lastTouched(SECOND.updatedAt));
     await look(page, "rack-private");
+  });
+
+  test("pm12. on the computer's rack the padlock's note sits centred under it, moving to the globe hands the note over at once, and the turned board never moves (quick 261213-nt3)", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "a mouse's rest on the hover rack; a phone has no hover");
+    await openRack(page);
+    await lockBoard(page, FIRST.name);
+    await makePublic(page, FIRST.name);
+    await turnBoard(page, testInfo.project.name, FIRST.id);
+    const art = page.locator(`[data-rack-art="${FIRST.id}"]`);
+    await expect(art).toHaveAttribute("data-turn", "90");
+
+    const padlock = captionMark(page, FIRST.name, BOARD_LOCK_COPY.padlock);
+    const globe = captionMark(page, FIRST.name, SHOP_COPY.mark.public);
+    await expect(globe).toBeVisible(SERVER);
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    const first = await noteDelayMs(page, padlock, BOARD_LOCK_COPY.padlock);
+    console.log(`[pm12] the rack's padlock: its note appeared ${first.toFixed(1)} ms after the pointer arrived`);
+    expect(first).toBeLessThan(500);
+    await expect(markNote(page)).toHaveCount(1);
+    await expect(markNote(page)).toHaveText(BOARD_LOCK_COPY.padlock);
+    const padBox = (await padlock.boundingBox())!;
+    const lockNote = (await markNote(page).boundingBox())!;
+    const offCentre = lockNote.x + lockNote.width / 2 - (padBox.x + padBox.width / 2);
+    console.log(`[pm12] the padlock's note is ${offCentre.toFixed(2)} dots off the padlock's centre`);
+    expect(Math.abs(offCentre)).toBeLessThanOrEqual(2);
+    expect(lockNote.y).toBeGreaterThanOrEqual(padBox.y + padBox.height - 0.5);
+
+    // From the padlock straight to the globe, the padlock's note still open: only the globe's own note is timed.
+    const handOver = await noteDelayMs(page, globe, SHOP_COPY.mark.public);
+    console.log(`[pm12] padlock → globe: the globe's note appeared ${handOver.toFixed(1)} ms after the pointer arrived`);
+    expect(handOver).toBeLessThan(500);
+    await expect(markNote(page)).toHaveCount(1);
+    await expect(art, "the turned board stays turned with a note open").toHaveAttribute("data-turn", "90");
+    const placed = await markNote(page).evaluate((note) => ({
+      inRack: note.closest("[data-rack-kind]") !== null,
+      zIndex: getComputedStyle(note.parentElement!).zIndex,
+    }));
+    expect(placed.inRack, "the note is drawn outside the rack").toBe(false);
+    expect(placed.zIndex, "the note's positioner sits at the popup tier").toBe("50");
+    expectInsideWindow(page, (await markNote(page).boundingBox())!, "the rack's note");
+
+    await page.mouse.move(2, 2);
+    await expect(markNote(page)).toHaveCount(0);
+    await expect(art, "the turned board stays turned after the pointer leaves").toHaveAttribute("data-turn", "90");
   });
 });

@@ -68,7 +68,15 @@ async function expectCaptionShop(
 ) {
   const mark = captionMark(page, name, words);
   await expect(mark).toBeVisible(options);
-  await expect(mark).toHaveAttribute("title", words);
+  // The note is drawn by the app on a computer's hover (quick 261213-nt3): the mark's own native title is empty.
+  await expect(mark).toHaveAttribute("title", "");
+  if (test.info().project.name === "desktop") {
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await mark.hover();
+    await expect(page.locator("[data-mark-note]")).toHaveCount(1);
+    await expect(page.locator("[data-mark-note]")).toHaveText(words);
+    await page.mouse.move(2, 2);
+  }
   await expect(captionLine(page, name)).toHaveText(lastTouched(row));
 }
 
