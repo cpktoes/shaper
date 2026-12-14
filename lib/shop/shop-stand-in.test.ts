@@ -113,6 +113,33 @@ describe("the twenty stand-in boards", () => {
     expect(new Set(many.map((row) => row.name)).size).toBe(51);
   });
 
+  it("the shelf reads as the live Shop would: same stars with more ratings first, a middling 3.5 underneath (quick 261214-kh3)", () => {
+    // Under the old live average (4.94 over these rows) Winged Step-Up stood above Log 9'4" and My Daily Driver above
+    // Longboard 12'0", so this pin fails if an average of the Shop's ratings ever comes back into the order.
+    expect(rows.map((row) => row.name)).toEqual([
+      STAND_IN_LONG_NAME,
+      "Mid-length",
+      "Channel Bottom Thruster",
+      `Shortboard 6'0"`,
+      `Noserider 8'8"`,
+      "Fish",
+      `Log 9'4"`,
+      `Longboard 12'0"`,
+      "Groveler Fish",
+      "Winged Step-Up",
+      `Twin Fish 5'8"`,
+      "My Daily Driver",
+      `Step-Up 6'6"`,
+      `Egg 8'0"`,
+      `Grom Stick 4'0"`,
+      SHOP_STAND_IN_SIXTY_NAME,
+      "Keel Twin",
+      `Point Break Mid 7'8"`,
+      `Summer Board 6'2"`,
+      "Longboard",
+    ]);
+  });
+
   it("carries no owner and no account id", () => {
     const text = JSON.stringify(standInShopRows(51));
     expect(text).not.toMatch(/user_/);

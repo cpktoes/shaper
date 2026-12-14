@@ -53,6 +53,8 @@ describe("weightedRating — the Shop's order, never shown (D-08)", () => {
     // Solve (n/(n+m))·5 + (m/(n+m))·c > target  ⇔  n > m·(target − c) / (5 − target).
     const crossing = Math.floor((m * (target - c)) / (5 - target)) + 1;
     expect(n).toBe(crossing);
+    // Seventeen perfect votes are the first to pass forty 4.8s, as the research measured (21-RESEARCH.md § C).
+    expect(n).toBe(17);
     expect(weightedRating(5, n - 1)).toBeLessThanOrEqual(target);
   });
 
@@ -116,6 +118,74 @@ describe("orderForShop — the oracle for the SQL ORDER BY (D-09)", () => {
       { id: "b", ratingAverage: null, ratingCount: 0, updatedAt: new Date("2026-03-01T00:00:00Z") },
     ];
     expect(orderForShop(boards).map((x) => x.id)).toEqual(["b", "a"]);
+  });
+});
+
+describe("the fixed 3.5 anchor (the founder, 2026-12-14, quick 261214-kh3)", () => {
+  const board = (id: string, ratingAverage: number, ratingCount: number, updatedAt: string) => ({
+    id,
+    ratingAverage,
+    ratingCount,
+    updatedAt,
+  });
+
+  it("a board with two 4-star ratings stands above a board with one", () => {
+    expect(weightedRating(4, 2)).toBeCloseTo(3.642857, 6);
+    expect(weightedRating(4, 1)).toBeCloseTo(3.583333, 6);
+    expect(weightedRating(4, 2)).toBeGreaterThan(weightedRating(4, 1));
+  });
+
+  it("one 5 still stands above two 4s", () => {
+    expect(weightedRating(5, 1)).toBe(3.75);
+    expect(weightedRating(5, 1)).toBeGreaterThan(weightedRating(4, 2));
+  });
+
+  it("five 4s draw level with one 5, and level scores go to the board with more ratings (D-09)", () => {
+    expect(weightedRating(4, 5)).toBe(3.75);
+    expect(weightedRating(5, 1)).toBe(3.75);
+    // The one 5 is the newer board and has the larger id, so only the count tie-break can put the five 4s first.
+    const boards = [
+      board("z-one-five", 5, 1, "2026-12-14T12:00:00Z"),
+      board("a-five-fours", 4, 5, "2026-12-01T12:00:00Z"),
+    ];
+    expect(orderForShop(boards).map((b) => b.id)).toEqual(["a-five-fours", "z-one-five"]);
+  });
+
+  it("six 4s beat one 5 outright", () => {
+    expect(weightedRating(4, 6)).toBeCloseTo(3.772727, 6);
+    expect(weightedRating(4, 6)).toBeGreaterThan(3.75);
+    const boards = [
+      board("one-five", 5, 1, "2026-12-14T12:00:00Z"),
+      board("six-fours", 4, 6, "2026-12-01T12:00:00Z"),
+    ];
+    expect(orderForShop(boards).map((b) => b.id)).toEqual(["six-fours", "one-five"]);
+  });
+
+  it("a board averaging exactly 3.5 scores exactly 3.5 at every count, so more ratings win the tie", () => {
+    for (let count = 1; count <= 200; count += 1) expect(weightedRating(3.5, count), `${count}`).toBe(SHOP_PRIOR_MEAN);
+    // The old two-part form put ten ratings at 3.5 a hair under 3.5, below the same average at two.
+    const boards = [
+      board("two", 3.5, 2, "2026-12-14T12:00:00Z"),
+      board("ten", 3.5, 10, "2026-12-01T12:00:00Z"),
+    ];
+    expect(orderForShop(boards).map((b) => b.id)).toEqual(["ten", "two"]);
+  });
+
+  it("at a whole- or half-star average, each further rating lifts a board above 3.5 and sinks one below it", () => {
+    for (let half = 2; half <= 10; half += 1) {
+      const average = half / 2;
+      for (let count = 1; count <= 99; count += 1) {
+        const before = weightedRating(average, count);
+        const after = weightedRating(average, count + 1);
+        const label = `${average} × ${count} → ${count + 1}`;
+        if (average > SHOP_PRIOR_MEAN) expect(after, label).toBeGreaterThan(before);
+        else if (average < SHOP_PRIOR_MEAN) expect(after, label).toBeLessThan(before);
+        else {
+          expect(before, label).toBe(SHOP_PRIOR_MEAN);
+          expect(after, label).toBe(SHOP_PRIOR_MEAN);
+        }
+      }
+    }
   });
 });
 
