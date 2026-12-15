@@ -205,6 +205,12 @@ describe("wiring: the key rule, the schema and migration 0019 agree (quick 26121
     expect(at("0019_display_name_key_no_spaces")).toBeDefined();
     expect(at("0019_display_name_key_no_spaces")!.when).toBeGreaterThan(at("0018_display_name_unique")!.when);
   });
+
+  it("the database check reads the same expression and the same index", () => {
+    const code = codeOf("scripts/check-preference-columns.ts");
+    expect(code).toContain(expressionInSource);
+    expect(code).toContain(DISPLAY_NAME_KEY_INDEX);
+  });
 });
 
 describe("the stand-in's names (21-11)", () => {

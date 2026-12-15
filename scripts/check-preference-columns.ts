@@ -22,8 +22,9 @@
  * D-04: the name shown with a shaper's public boards in the Community Board Shop), and `brand_in_shop` boolean, migration
  * 0017 (Phase 21, D-31: whether a premium shaper's logo shows on their public boards' Shop preview; null reads as on).
  * Line 1 then reads `pg_indexes` for `user_preferences_display_name_key_idx`, migration 0018 (Phase 21, D-38: one display
- * name per shaper, compared trimmed, space runs collapsed and case folded — an index, not a column, so the count of
- * columns does not change).
+ * name per shaper — an index, not a column, so the count of columns does not change), rebuilt under the same name by
+ * migration 0019 (quick 261214-kh5, the founder's ruling of 2026-12-14) so names are compared with every space ignored and
+ * case folded; it reads the index's own definition and says whether it ignores every space.
  * Line 2 also checks the five
  * Shop columns migration 0016 adds to `models` (Phase 21, D-01, D-12, D-17, D-21): `is_public` boolean,
  * `hidden_at` timestamp with time zone, `started_from_id` uuid, `started_from_name` text and `copy_count`
@@ -39,22 +40,29 @@
  * Why a separate check at all: `drizzle-kit migrate` prints "migrations applied successfully" even
  * when it applied nothing, so that line proves nothing on its own. This script asks the database.
  *
- * It writes nothing. It prints exactly five lines:
- *   user_preferences: planer_max_depth_mm double precision, deck_skin_mm double precision, tip_style text, hidden_blank_makers text, rack_order text, starred_blanks text, brand_logo text, brand_logo_width integer, brand_logo_height integer, brand_layout text, brand_name text, brand_phone text, brand_address_1 text, brand_address_2 text, brand_contact text, brand_wall_logo text, brand_wall_logo_width integer, brand_wall_logo_height integer, display_name text, brand_in_shop boolean (20 of 20 columns); extra_center_thickness_mm absent (expected absent); user_preferences_display_name_key_idx present (expected present)
+ * It writes nothing. It prints exactly six lines:
+ *   user_preferences: planer_max_depth_mm double precision, deck_skin_mm double precision, tip_style text, hidden_blank_makers text, rack_order text, starred_blanks text, brand_logo text, brand_logo_width integer, brand_logo_height integer, brand_layout text, brand_name text, brand_phone text, brand_address_1 text, brand_address_2 text, brand_contact text, brand_wall_logo text, brand_wall_logo_width integer, brand_wall_logo_height integer, display_name text, brand_in_shop boolean (20 of 20 columns); extra_center_thickness_mm absent (expected absent); user_preferences_display_name_key_idx present, every space ignored (expected present, every space ignored)
  *   models: locked boolean, is_public boolean, hidden_at timestamp with time zone, started_from_id uuid, started_from_name text, copy_count integer (6 of 6 columns)
  *   user_blanks: id uuid, clerk_user_id text, copy jsonb, rocker jsonb, created_at timestamp with time zone, updated_at timestamp with time zone (6 of 6 columns)
  *   model_ratings: model_id uuid, clerk_user_id text, stars smallint, created_at timestamp with time zone, updated_at timestamp with time zone (5 of 5 columns)
+ *   display name key: 7 of 7 spellings of Salt Line fold to saltline here, as the app folds them; this database's \s alone takes out a no-break space: yes
  *   drizzle migrations recorded: <n>
  * with `missing` in place of any column it did not find, and the retired column's line-1 ending one
  * of `present (expected present)`, `absent (expected absent)`, `present (expected absent)` or
- * `absent (expected present)`, followed by the index's `present (expected present)` or `missing (expected present)`. Line 2 reads `missing` in place of any `models` column it did not find
+ * `absent (expected present)`, followed by the index's `present, every space ignored (expected present, every space ignored)`, `present, spaces counted
+ * (expected present, every space ignored)` (still migration 0018's key) or `missing (expected present, every space ignored)`.
+ * Line 5 runs the index's own expression over seven spellings of `Salt Line` (a no-break space and a tab among them) and
+ * counts those whose key equals both the app's `displayNameKey` and `saltline`; it also says whether this database's bare
+ * `\s` takes out a no-break space (`yes` or `no`, a fact about its collation provider — the index names the no-break
+ * space either way). Line 2 reads `missing` in place of any `models` column it did not find
  * (`models: locked boolean, is_public missing, … (1 of 6 columns)` before migration 0016). Line 3 reads `missing` in place of any `user_blanks` column it did not find, and
  * `user_blanks missing (0 of 6 columns)` when the table is not there at all; line 4 the same for
  * `model_ratings` (`model_ratings missing (0 of 5 columns)`). Exits 1 when fewer than
  * 20 of the 20 columns match their types, when fewer than 6 of the 6 `models` columns match theirs,
  * when fewer than 6 of the 6 `user_blanks` columns match theirs, when fewer than 5 of the 5
  * `model_ratings` columns match theirs, when the retired column's actual state differs from the
- * expected one, or when migration 0018's index is missing. Only column names, their types
+ * expected one, when migration 0018's index is missing, when the index still counts spaces (migration 0019 not
+ * applied), or when fewer than 7 of the 7 spellings agree on line 5. Only column names, their types
  * and a count are ever printed — never the connection string, never row data. When the check itself
  * fails (the database can't be reached, say) it prints one fixed sentence with the error's kind and
  * code only — never the driver's message, which can name the database host — unless `--verbose` is
@@ -139,6 +147,19 @@
  *     npm run db:migrate:prod
  *     bash -c 'trap "rm -f .env.production.pull" EXIT INT TERM; npx vercel env pull --yes --environment=production .env.production.pull && CHECK_ENV_FILE=.env.production.pull npx --no-install tsx scripts/check-preference-columns.ts'
  *
+ *   production — quick 261214-kh5, the founder only, from the main checkout. Migration 0019 rebuilds the display-name
+ *   index under the same name so a space never makes a different name; it fails as a whole, changing nothing, if two
+ *   accounts already hold names that differ only in spaces. So first run the clash query in the quick task's SUMMARY in
+ *   Neon's console (it only reads) and change the throwaway account's name in the app until it lists no rows. Then the
+ *   same three commands as the go-lives above, BEFORE the push: check first (expected the index
+ *   `present, spaces counted (expected present, every space ignored)`, exit 1 — line 5 already reads 7 of 7, since it runs
+ *   the new key itself, not the index), then
+ *   `npm run db:migrate:prod`, then check again (expected `present, every space ignored (expected present, every space
+ *   ignored)`, line 5 `7 of 7`, exit 0, one more migration recorded).
+ *     bash -c 'trap "rm -f .env.production.pull" EXIT INT TERM; npx vercel env pull --yes --environment=production .env.production.pull && CHECK_ENV_FILE=.env.production.pull npx --no-install tsx scripts/check-preference-columns.ts'
+ *     npm run db:migrate:prod
+ *     bash -c 'trap "rm -f .env.production.pull" EXIT INT TERM; npx vercel env pull --yes --environment=production .env.production.pull && CHECK_ENV_FILE=.env.production.pull npx --no-install tsx scripts/check-preference-columns.ts'
+ *
  * Which env file is read is controlled by `CHECK_ENV_FILE` (default `.env.local`, resolved from the
  * current directory), mirroring `SEED_ENV_FILE` in scripts/seed-blanks.ts: when the file exists, any
  * DATABASE_URL / DATABASE_URL_UNPOOLED already in the shell is dropped first, because
@@ -213,6 +234,16 @@ const RETIRED_COLUMN = "extra_center_thickness_mm";
 /** Phase 21 D-38, migration 0018: the unique index on the folded display name. Expected present. */
 const DISPLAY_NAME_INDEX = "user_preferences_display_name_key_idx";
 
+/** Quick 261214-kh5, migration 0019: the index's key, every space taken out, then lower case — the schema's own text. */
+const DISPLAY_NAME_KEY_EXPRESSION = "lower(regexp_replace(display_name, '[\\s\\u00a0]', '', 'g'))";
+
+/** The part of the index's definition, as Postgres prints it, that carries 0019's fold: the pattern and its empty replacement. */
+const DISPLAY_NAME_KEY_FOLD = "'[\\s\\u00a0]'::text, ''::text";
+
+/** Seven spellings of one name, a no-break space and a tab among them, and the one key they must all fold to. */
+const DISPLAY_NAME_SPELLINGS = ["Salt Line", "SaltLine", "SALT LINE", "  Salt   Line  ", "S a l t L i n e", "Salt\u00a0Line", "Salt\tLine"];
+const DISPLAY_NAME_FOLDED = "saltline";
+
 /** Quick 261016-mkb, migration 0011: the shaper's saved blanks, every column and its type. */
 const USER_BLANKS_COLUMNS = [
   { name: "id", type: "uuid" },
@@ -254,6 +285,7 @@ async function main(): Promise<void> {
   const { db } = await import("../lib/db/client");
   const { FIT_EPSILON_MM, MIN_FOIL_THICKNESS_MM } = await import("../lib/geometry/blank-fit");
   const { formatMark } = await import("../lib/geometry/measure-display");
+  const { displayNameKey } = await import("../lib/shop/display-name-choice");
 
   // Read-only: selects only, nothing else.
   const columnResult = await db.execute(sql`
@@ -306,12 +338,27 @@ async function main(): Promise<void> {
 
   // Read-only, the index's name a bound parameter, in the register of the column reads above.
   const indexResult = await db.execute(sql`
-    select indexname
+    select indexname, indexdef
     from pg_indexes
     where tablename = 'user_preferences'
       and indexname = ${DISPLAY_NAME_INDEX}
   `);
   const indexPresent = indexResult.rows.length > 0;
+  const indexDef = String((indexResult.rows[0] as { indexdef?: unknown } | undefined)?.indexdef ?? "");
+  const indexIgnoresSpaces = indexPresent && indexDef.includes(DISPLAY_NAME_KEY_FOLD);
+  const indexState = !indexPresent ? "missing" : indexIgnoresSpaces ? "present, every space ignored" : "present, spaces counted";
+
+  // Read-only: the index's own expression over each spelling, bound as a one-row derived table's display_name.
+  let spellingsAgreeing = 0;
+  for (const spelling of DISPLAY_NAME_SPELLINGS) {
+    const keyResult = await db.execute(
+      sql`select ${sql.raw(DISPLAY_NAME_KEY_EXPRESSION)} as k from (select ${spelling}::text as display_name) as probe`,
+    );
+    const databaseKey = (keyResult.rows[0] as { k?: unknown } | undefined)?.k;
+    if (databaseKey === displayNameKey(spelling) && databaseKey === DISPLAY_NAME_FOLDED) spellingsAgreeing += 1;
+  }
+  const bareResult = await db.execute(sql`select regexp_replace('a' || chr(160) || 'b', '\\s', '', 'g') = 'ab' as bare`);
+  const bareTakesNoBreakSpace = (bareResult.rows[0] as { bare?: unknown } | undefined)?.bare === true;
 
   const countResult = await db.execute(sql`select count(*) as n from drizzle.__drizzle_migrations`);
   const recorded = String((countResult.rows[0] as { n: unknown } | undefined)?.n ?? "?");
@@ -325,7 +372,7 @@ async function main(): Promise<void> {
   console.log(
     `user_preferences: ${described.join(", ")} (${present} of ${NEW_COLUMNS.length} columns); ` +
       `${RETIRED_COLUMN} ${actualWord} (${expectedWord}); ` +
-      `${DISPLAY_NAME_INDEX} ${indexPresent ? "present" : "missing"} (expected present)`,
+      `${DISPLAY_NAME_INDEX} ${indexState} (expected present, every space ignored)`,
   );
   console.log(
     `models: ${MODELS_COLUMNS.map(({ name }) => `${name} ${modelsFound.get(name) ?? "missing"}`).join(", ")} ` +
@@ -342,6 +389,11 @@ async function main(): Promise<void> {
       ? `model_ratings missing (0 of ${MODEL_RATINGS_COLUMNS.length} columns)`
       : `model_ratings: ${MODEL_RATINGS_COLUMNS.map(({ name }) => `${name} ${ratingsFound.get(name) ?? "missing"}`).join(", ")} ` +
           `(${ratingsPresent} of ${MODEL_RATINGS_COLUMNS.length} columns)`,
+  );
+  console.log(
+    `display name key: ${spellingsAgreeing} of ${DISPLAY_NAME_SPELLINGS.length} spellings of Salt Line fold to ` +
+      `${DISPLAY_NAME_FOLDED} here, as the app folds them; this database's \\s alone takes out a no-break space: ` +
+      `${bareTakesNoBreakSpace ? "yes" : "no"}`,
   );
   console.log(`drizzle migrations recorded: ${recorded}`);
 
@@ -371,7 +423,8 @@ async function main(): Promise<void> {
     userBlanksPresent !== USER_BLANKS_COLUMNS.length ||
     ratingsPresent !== MODEL_RATINGS_COLUMNS.length ||
     retiredPresent !== expectPresent ||
-    !indexPresent
+    !indexIgnoresSpaces ||
+    spellingsAgreeing !== DISPLAY_NAME_SPELLINGS.length
   ) {
     process.exitCode = 1;
   }

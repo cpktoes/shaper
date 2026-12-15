@@ -31,9 +31,10 @@ export function readDisplayNameInput(value: unknown): DisplayNameInputResult {
   if (trimmed === "") return { ok: false, reason: "empty" };
   if (CONTROL_CHARACTER.test(trimmed)) return { ok: false, reason: "not-text" };
   // Every run of spaces — a no-break space from Option-Space or a paste, an ideographic space, any Unicode space — becomes
-  // one plain space BEFORE the length, blocked-word and reserved checks and before anything is stored, so the name the
-  // database sees holds only ASCII spaces and migration 0018's index (which folds ASCII whitespace alone) agrees with
-  // `displayNameKey`: `Chris K` typed with a no-break space is the same name as `Chris K`, never a look-alike (review WR-03).
+  // one plain space BEFORE the length, blocked-word and reserved checks and before anything is stored, so names are stored
+  // with plain spaces. They are compared with every space taken out (migration 0019, quick 261214-kh5, matching
+  // `displayNameKey`), so a no-break space can never make a look-alike either way: `Chris K` typed with one is the same
+  // name as `Chris K`, and as `ChrisK` (review WR-03).
   const name = trimmed.replace(/\s+/g, " ");
   if (name.length > DISPLAY_NAME_MAX) return { ok: false, reason: "too-long" };
   if (isBlockedName(name)) return { ok: false, reason: "blocked-name" };

@@ -10,10 +10,10 @@
  * anything is written: text only, trimmed, never empty (D-36: every shaper has a name), at most 32 characters, and no
  * blocked word (the list stays on the server).
  *
- * D-38: no two shapers share a name. The action never pre-checks one: it writes, and the unique index of migration 0018
- * answers. A unique violation on that index (Postgres 23505, read by `isDisplayNameTaken` from the error's code and
- * constraint, never its message) is the refusal `taken`. A re-save of the shaper's own name in new capitals updates their
- * own row, so the index allows it. Two shapers typing one name at the same moment cannot both win.
+ * D-38: no two shapers share a name. The action never pre-checks one: it writes, and the unique index (migration 0018,
+ * rebuilt by 0019 under the same name so spaces never count, quick 261214-kh5) answers. A unique violation on that index
+ * (Postgres 23505, read by `isDisplayNameTaken` from the error's code and constraint, never its message) is the refusal
+ * `taken`. A re-save of the shaper's own name in new capitals or new spacing updates their own row, so the index allows it. Two shapers typing one name at the same moment cannot both win.
  *
  * D-40: a name holding "Shaper Assistant" in any spelling is kept for accounts whose primary sign-in email is verified
  * and at exactly shaperassistant.com. Clerk is asked only for a name that hits that pattern, and only about the session's

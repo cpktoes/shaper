@@ -142,6 +142,29 @@ test.describe("Pick a display name", () => {
     await expect(error).toHaveCount(0);
   });
 
+  test("a name another shaper holds, with its spaces taken out or moved, is refused as taken (quick 261214-kh5)", async ({ page }) => {
+    const held = SHOP_STAND_IN_DISPLAY_NAMES.find((name) => name.includes(" "));
+    expect(held, "a stand-in name with a space in it").toBeDefined();
+    const dialog = await askedOn(page, "free");
+    const { field, save, error } = parts(dialog);
+    const taken = dialog.locator('[data-display-name-dialog-error][data-reason="taken"]');
+
+    const spacesOut = held!.replace(/ /g, "");
+    await field.fill(spacesOut);
+    await save.click();
+    await expect(taken).toHaveText(COPY.taken);
+    await expect(dialog).toBeVisible();
+    await expect(field).toHaveValue(spacesOut);
+
+    const spaceMoved = `${spacesOut.slice(0, 2)} ${spacesOut.slice(2)}`;
+    await field.fill(spaceMoved);
+    await expect(error).toHaveCount(0);
+    await save.click();
+    await expect(taken).toHaveText(COPY.taken);
+    await expect(dialog).toBeVisible();
+    await expect(field).toHaveValue(spaceMoved);
+  });
+
   test("a blocked word is refused in the house's one sentence", async ({ page }) => {
     const dialog = await askedOn(page, "free");
     const { field, save } = parts(dialog);
@@ -271,6 +294,13 @@ test.describe("App Default Settings never keeps an empty name (D-36)", () => {
     const field = group.locator("[data-display-name-field]");
 
     await field.fill(SHOP_STAND_IN_DISPLAY_NAMES[0]);
+    await field.press("Enter");
+    await expect(group.locator('[data-display-name-error][data-reason="taken"]')).toHaveText(COPY.taken);
+
+    // Quick 261214-kh5: the held name with its spaces taken out is the same name.
+    const held = SHOP_STAND_IN_DISPLAY_NAMES.find((name) => name.includes(" "));
+    expect(held, "a stand-in name with a space in it").toBeDefined();
+    await field.fill(held!.replace(/ /g, ""));
     await field.press("Enter");
     await expect(group.locator('[data-display-name-error][data-reason="taken"]')).toHaveText(COPY.taken);
 
