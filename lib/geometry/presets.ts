@@ -571,8 +571,11 @@ export const BOARD_PRESETS: readonly BoardPreset[] = [
     },
     // Rocker and 12" foil retired (Phase 11, D-03) — they come from this preset's blank.
     // The founder's own pick, changed 2026-10-03 from the 9'3"Y (the founder's pick of 2026-09-28,
-    // Phase 13 item 5) to the 9'4"B, centred.
-    blank: { vendor: "US Blanks", name: "9'4\"B", placement: inchesToMm(0) },
+    // Phase 13 item 5) to the 9'4"B, centred. Moved 1/4" toward the nose with Phase 22 (D-21, plan
+    // 22-06, awaiting the founder's word): the 9'4"B read from its maker's file is about 1/4" too
+    // narrow at this board's tail centred, and 1/4" toward the nose is where the fit search lands —
+    // `scripts/report-preset-litres.ts` prints both.
+    blank: { vendor: "US Blanks", name: "9'4\"B", placement: inchesToMm(0.25) },
     foil: {
       noseTip: inchesToMm(0.875),
       center: inchesToMm(3),
