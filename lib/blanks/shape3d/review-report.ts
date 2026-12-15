@@ -77,6 +77,14 @@ export interface DisagreementRow {
   fileMm: number;
 }
 
+/** One thing the founder can ask a maker for (the files that are missing, unreadable or unclear). */
+export interface AskRow {
+  vendor: string;
+  name: string;
+  /** What to ask for, in a sentence a maker can act on. */
+  ask: string;
+}
+
 export interface ReviewReport {
   /** The day the generator ran, `YYYY-MM-DD`. */
   date: string;
@@ -84,6 +92,8 @@ export interface ReviewReport {
   totals: string;
   /** Extra Length the length moves were judged with, in millimetres. */
   extraLengthMm: number;
+  /** What to ask each maker for, first on the page: every blank whose file is missing, unreadable, unnamed, without a Natural, or without a volume. */
+  asks: AskRow[];
   matches: MatchRow[];
   newBlanks: NewBlankRow[];
   skips: SkipRow[];
@@ -143,6 +153,17 @@ export function renderReviewReport(report: ReviewReport): string {
       "```\n" +
       `${report.totals}\n` +
       "```\n",
+  );
+  parts.push(
+    section(
+      "To ask the makers for",
+      report.asks.length,
+      "Everything a maker could still send, by blank — a design file where the catalogue has none, a Natural " +
+        "rocker where only plugs came, an unprotected copy, a name for an unnamed file, a corrected file, a current " +
+        "re-save of an older one, or a catalogue page for a blank the print does not list. Each row is one request; " +
+        "the sections below carry the detail.",
+      table(["Maker", "Blank", "Ask for"], report.asks.map((row) => [row.vendor, row.name, row.ask])),
+    ),
   );
   parts.push(
     section(

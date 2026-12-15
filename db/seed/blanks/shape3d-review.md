@@ -8,6 +8,135 @@ The generator's totals:
 files 208, matched 135 blanks, new 7, file-backed 142 (US 80 / Arctic 34 / Marko 28), 197 variants, held 1 blank + 1 for a name, skipped 3 OLD + 3 protected, duplicates 3, printed litres kept 18, length moves 124, disagreements 634
 ```
 
+## To ask the makers for (122)
+
+Everything a maker could still send, by blank — a design file where the catalogue has none, a Natural rocker where only plugs came, an unprotected copy, a name for an unnamed file, a corrected file, a current re-save of an older one, or a catalogue page for a blank the print does not list. Each row is one request; the sections below carry the detail.
+
+| Maker | Blank | Ask for |
+| --- | --- | --- |
+| Arctic Foam | 5'10" MF | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
+| Arctic Foam | 5'10" MF | the TIF file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
+| Arctic Foam | 6'0" SB | the Natural rocker's file — only plug rockers came (COLE66, HG9, MO6); the chooser leads with COLE66 |
+| Arctic Foam | 6'1" SBP | the Natural rocker's file — only plug rockers came (MO6); the chooser leads with MO6 |
+| Arctic Foam | 6'2" F | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
+| Arctic Foam | 6'2" MF | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
+| Arctic Foam | 6'4" MF | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
+| Arctic Foam | 6'4" SBM | the Natural rocker's file — only plug rockers came (R-64 Rocker, Banzaii, MO6, MO7, R3); the chooser leads with R-64 Rocker |
+| Arctic Foam | 6'4" SBM | the R-64 Rocker file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
+| Arctic Foam | 6'4" SBM | the Banzaii file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
+| Arctic Foam | 6'8" F | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
+| Arctic Foam | 6'8" MF | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
+| Arctic Foam | 6'8" SBM | the Natural rocker's file — only plug rockers came (R68 Rocker, HG9, MO6, MO7, ROR-10); the chooser leads with R68 Rocker |
+| Arctic Foam | 6'8" SBM | the R68 Rocker file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
+| Arctic Foam | 7'0" SB | the Natural rocker's file — only plug rockers came (HG9, FBC); the chooser leads with HG9 |
+| Arctic Foam | 7'2" F | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
+| Arctic Foam | 7'2" MF | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
+| Arctic Foam | 7'4" SB | the Natural rocker's file — only plug rockers came (HG9, T1); the chooser leads with HG9 |
+| Arctic Foam | 7'8" E | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
+| Arctic Foam | 7'8" SB | the Natural rocker's file — only plug rockers came (HG9); the chooser leads with HG9 |
+| Arctic Foam | 7'8" SB | its catalogue page and store link — the file names a blank the printed catalogue does not list |
+| Arctic Foam | 8'0" SB | the rocker's name for another Natural (a file named with no rocker) entry — its file is named with no rocker, beside the Natural-named file, and its curves differ — held for a name |
+| Arctic Foam | 8'2" E | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
+| Arctic Foam | 8'8" E | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
+| Arctic Foam | 8'8" G | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
+| Arctic Foam | 9'3" LB | the Natural (a file named with no rocker) file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
+| Arctic Foam | 9'9" LB | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
+| Marko Foam | 10'2" M | an unprotected copy of the file — the one received is protected and its curves cannot be read |
+| Marko Foam | 10'2" M Thick | an unprotected copy of the file — the one received is protected and its curves cannot be read |
+| Marko Foam | 10'2" M Thick (wide, not in the catalogue) | an unprotected copy of the file — the one received is protected and its curves cannot be read |
+| Marko Foam | 12'0" Gun | its catalogue page and store link — the file names a blank the printed catalogue does not list |
+| Marko Foam | 7'5" Machine All | a design file — the catalogue lists this blank but no file was received |
+| Marko Foam | 9'0" Gun | its catalogue page and store link — the file names a blank the printed catalogue does not list |
+| Marko Foam | Wakesurf Thick | its catalogue page and store link — the file names a blank the printed catalogue does not list |
+| Millennium Foam | 10'2"P | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 10'3"CT | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 10'3"G | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 10'7"G | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 11'3"P | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 11'9"P | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 12'2"P | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 5'0"WS | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 5'10"F | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 5'2"WS | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 5'3"G | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 5'8"R | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 6'0"DE | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 6'1"A | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 6'1"B | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 6'1"DG | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 6'10"M | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 6'11"F | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 6'11"M | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 6'11"MT | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 6'11"P | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 6'2"DT | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 6'2"F | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 6'3"DG | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 6'3"S | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 6'4"A | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 6'4"CT | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 6'4"P | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 6'5"DE | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 6'5"F | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 6'6"DG | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 6'8"DG | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 6'9"A | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 7'1"DG | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 7'10"DG | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 7'11"CB | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 7'11"CT | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 7'3"DG | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 7'3"F | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 7'4"P | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 7'5"HS | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 7'7"B | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 7'9"P | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 7'9"PT | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 8'10"M | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 8'10"MT | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 8'3" | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 8'4"CB | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 8'4"P | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 8'4"PT | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 8'5"B | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 8'8"DG | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 9'3"G | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 9'3"P | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 9'4"M | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 9'4"MT | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 9'5" | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 9'5"P | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 9'7"G | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 9'9"P | a Shape3D design file — no files from this maker have been received yet |
+| Millennium Foam | 9'9"Y | a Shape3D design file — no files from this maker have been received yet |
+| US Blanks | 10'0" EPS | a design file — the catalogue lists this blank but no file was received |
+| US Blanks | 10'4"A SUP EPS | a design file — the catalogue lists this blank but no file was received |
+| US Blanks | 10'4"B SUP EPS | a design file — the catalogue lists this blank but no file was received |
+| US Blanks | 10'6"AX | a corrected file — the file's outline is 9.4 cm narrower than its own stated width and the print (D-19); keeps its printed stations |
+| US Blanks | 11'2"A SUP EPS | a design file — the catalogue lists this blank but no file was received |
+| US Blanks | 11'2"B SUP EPS | a design file — the catalogue lists this blank but no file was received |
+| US Blanks | 12'1" EPS | a design file — the catalogue lists this blank but no file was received |
+| US Blanks | 12'6" EPS | a design file — the catalogue lists this blank but no file was received |
+| US Blanks | 6'5" EPS | a design file — the catalogue lists this blank but no file was received |
+| US Blanks | 6'5"X EPS | a design file — the catalogue lists this blank but no file was received |
+| US Blanks | 6'8" EPS | a design file — the catalogue lists this blank but no file was received |
+| US Blanks | 6'8"P | a design file — the catalogue lists this blank but no file was received |
+| US Blanks | 6'8"X EPS | a design file — the catalogue lists this blank but no file was received |
+| US Blanks | 7'2" EPS | a design file — the catalogue lists this blank but no file was received |
+| US Blanks | 7'2"X EPS | a design file — the catalogue lists this blank but no file was received |
+| US Blanks | 7'3"AX | its catalogue page and store link — the file names a blank the printed catalogue does not list |
+| US Blanks | 7'8" EPS | a design file — the catalogue lists this blank but no file was received |
+| US Blanks | 7'8"X EPS | a design file — the catalogue lists this blank but no file was received |
+| US Blanks | 8'1"EAX | its catalogue page and store link — the file names a blank the printed catalogue does not list |
+| US Blanks | 8'6" EPS | a design file — the catalogue lists this blank but no file was received |
+| US Blanks | 8'6"EAX | its catalogue page and store link — the file names a blank the printed catalogue does not list |
+| US Blanks | 8'8" EPS | a design file — the catalogue lists this blank but no file was received |
+| US Blanks | 8'8"X EPS | a design file — the catalogue lists this blank but no file was received |
+| US Blanks | 9'6" EPS | a design file — the catalogue lists this blank but no file was received |
+| US Blanks | 9'8" EPS | a design file — the catalogue lists this blank but no file was received |
+| US Blanks | 9'8"X EPS | a design file — the catalogue lists this blank but no file was received |
+| US Blanks | 9'8"XX EPS | a design file — the catalogue lists this blank but no file was received |
+
 ## Matches (202)
 
 Every readable file, by the blank it belongs to and what it became: the Natural rocker, a plug rocker under its maker's name, or an entry held or dropped (see the sections below). The default is the entry first in the chooser.

@@ -263,6 +263,7 @@ function main() {
     date: today(),
     totals: "",
     extraLengthMm: DEFAULT_FIT_DEFAULTS.extraLength,
+    asks: [],
     matches: [],
     newBlanks: [],
     skips: [],
@@ -542,6 +543,54 @@ function main() {
     `printed litres kept ${report.printedLitresKept.length}, length moves ${report.lengthMoves.length}, ` +
     `disagreements ${report.disagreements.length}`;
   report.totals = totals;
+
+  // What the founder can still ask each maker for (D-14): one row per blank, from the decisions above.
+  const asked = new Set<string>();
+  const ask = (vendor: string, name: string, what: string) => {
+    const key = `${vendor} ${name}: ${what}`;
+    if (asked.has(key)) return;
+    asked.add(key);
+    report.asks.push({ vendor, name, ask: what });
+  };
+  for (const record of catalogue) {
+    if (!isPickable(record)) continue;
+    const label = `${record.vendor} ${record.name}`;
+    const maker = MAKERS.find((m) => m.vendor === record.vendor);
+    if (!maker) {
+      ask(record.vendor, record.name, "a Shape3D design file — no files from this maker have been received yet");
+      continue;
+    }
+    if (shipped.has(label) || heldKeys.has(label)) continue;
+    if (report.skips.some((row) => row.vendor === record.vendor && row.name === record.name && row.reason.includes("protected"))) continue;
+    ask(record.vendor, record.name, "a design file — the catalogue lists this blank but no file was received");
+  }
+  for (const { group, ordered } of shipped.values()) {
+    const first = ordered[0];
+    if (first.rockerName !== null) {
+      const plugs = ordered.map((variant) => variant.rockerName as string).join(", ");
+      ask(group.vendor, group.name, `the Natural rocker's file — only plug rockers came (${plugs}); the chooser leads with ${first.rockerName}`);
+    }
+  }
+  for (const row of report.skips) {
+    if (row.reason.includes("protected")) ask(row.vendor, row.name, "an unprotected copy of the file — the one received is protected and its curves cannot be read");
+  }
+  for (const row of report.holds) {
+    ask(
+      row.vendor,
+      row.name,
+      row.what === "the whole blank"
+        ? `a corrected file — ${row.reason}`
+        : `the rocker's name for ${row.what} — ${row.reason}`,
+    );
+  }
+  for (const row of report.printedLitresKept) {
+    ask(row.vendor, row.name, `the ${row.rocker} file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept`);
+  }
+  for (const row of report.newBlanks) {
+    ask(row.vendor, row.name, "its catalogue page and store link — the file names a blank the printed catalogue does not list");
+  }
+  report.asks.sort(byVendorThenName);
+
   const byBlank = <T extends { vendor: string; name: string }>(rows: T[]) => rows.sort(byVendorThenName);
   byBlank(report.newBlanks);
   byBlank(report.skips);

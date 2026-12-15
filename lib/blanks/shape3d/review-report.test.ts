@@ -7,6 +7,10 @@ function tiny(): ReviewReport {
     date: "2026-12-14",
     totals: "files 3, matched 1 blanks, new 1",
     extraLengthMm: inchesToMm(2),
+    asks: [
+      { vendor: "US Blanks", name: `6'2"A`, ask: "a design file — the catalogue lists this blank but no file was received" },
+      { vendor: "Arctic Foam", name: `6'4" SBF`, ask: "the Natural rocker's file — only plug rockers came (MO6)" },
+    ],
     matches: [
       { vendor: "Arctic Foam", name: `6'4" SBF`, became: "Natural", isDefault: true },
       { vendor: "Arctic Foam", name: `6'4" SBF`, became: "MO6", isDefault: false },
@@ -31,8 +35,10 @@ describe("renderReviewReport (Phase 22, D-14)", () => {
     expect(text).toContain("files 3, matched 1 blanks, new 1");
   });
 
-  it("writes all eight sections with their counts", () => {
+  it("writes all nine sections with their counts, the asks first", () => {
+    expect(text.indexOf("## To ask the makers for (2)")).toBeLessThan(text.indexOf("## Matches (2)"));
     for (const heading of [
+      "## To ask the makers for (2)",
       "## Matches (2)",
       "## New blanks (1)",
       "## Skipped (1)",
@@ -47,6 +53,7 @@ describe("renderReviewReport (Phase 22, D-14)", () => {
   });
 
   it("writes one row of each section in figures and catalogue names", () => {
+    expect(text).toContain(`| US Blanks | 6'2"A | a design file — the catalogue lists this blank but no file was received |`);
     expect(text).toContain(`| Arctic Foam 6'4" SBF | MO6 |  |`);
     expect(text).toContain(`| Marko Foam 9'0" Gun | Natural | none yet — founder |`);
     expect(text).toContain(`| Arctic Foam 6'2" MF | Natural | MO6 |`);
