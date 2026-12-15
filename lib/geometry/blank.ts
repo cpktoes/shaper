@@ -48,7 +48,7 @@ export interface BlankCurves {
   width: Knot[];
 }
 
-/** The most knots one of a blank's curves may carry. The makers' files thin to at most about 46. */
+/** The most knots one of a blank's curves may carry. The makers' files thin to at most about 110 knots a curve (the width curves most). */
 export const BLANK_CURVE_KNOTS_MAX = 200;
 
 /**

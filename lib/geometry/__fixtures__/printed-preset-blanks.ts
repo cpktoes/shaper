@@ -1,6 +1,6 @@
 /**
  * The presets' blanks as the printed catalogue gives them, and the four presets as they opened before Phase 22
- * moved them onto the makers' Shape3D files (D-21, D-22, plan 22-06).
+ * moved them onto the makers' Shape3D files (D-21, D-25, D-26, plan 22-06).
  *
  * Test-only. A test whose subject is a PRINTED blank — the round nose drawn inside a tip printed 0 wide, the top
  * view through the printed widths, the custom-rocker sketch's golden drawn on two blanks' printed rows — reads the

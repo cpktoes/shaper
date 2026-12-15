@@ -60,7 +60,10 @@ export function BlankRockerChooser({ vendor, name, entries, chosen, onChoose }: 
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const from = Number((event.target as HTMLElement).getAttribute("data-rocker-index"));
+    // A keydown on the group itself carries no index (`Number(null)` would read as pill 0), so it moves
+    // from the checked pill.
+    const raw = (event.target as HTMLElement).getAttribute("data-rocker-index");
+    const from = raw === null ? Number.NaN : Number(raw);
     const at = Number.isInteger(from) ? from : chosen;
     let to: number | null = null;
     if (event.key === "ArrowRight" || event.key === "ArrowDown") to = (at + 1) % count;

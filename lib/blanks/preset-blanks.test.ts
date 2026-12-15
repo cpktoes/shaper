@@ -112,7 +112,7 @@ describe("the rule and the picks (D-03, D-08)", () => {
   });
 
   it.each(BOARD_PRESETS)(
-    "$id: its blank passes both of ROCKER's floors — at least Extra Length longer than the board, and room at the centre (Phase 22, D-22)",
+    "$id: its blank passes both of ROCKER's floors — at least Extra Length longer than the board, and room at the centre (Phase 22, D-27)",
     (preset) => {
       // The foam fit above is not the whole verdict ROCKER gives: a blank 1/2" short of the spare length opens a
       // new board under "This blank doesn't fit your board" (the 6'3"RP from its maker's file, 22-06's look).
