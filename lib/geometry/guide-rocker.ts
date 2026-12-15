@@ -494,6 +494,8 @@ const LABEL_GAP = 1;
 /** A window's labels: what is drawn there, and the labels already set. */
 class LabelRoom {
   private placed: GuideBox[] = [];
+  /** How clear the least clear label set so far sits (`PLACE.clear` while every one is). */
+  worst: number = PLACE.clear;
   private readonly strokes: GuideStroke[];
   private readonly shapes: GuideShape[];
   /** `drawn` is everything the window draws that a label must keep off: the board, its blank, the pushes,
@@ -547,6 +549,7 @@ class LabelRoom {
         }
       }
     }
+    this.worst = Math.max(this.worst, bestScore);
     return this.take(best);
   }
 }
@@ -708,6 +711,11 @@ interface DetailContext {
  * detail, then each detail closer, side by side, all at one scale so a pair reads together.
  */
 function rockerFigure(base: BoardSideProfile, details: readonly DetailSpec[]): GuideFigure {
+  return laidRockerFigure(base, details).figure;
+}
+
+/** The figure, and for each detail window whether every label in it found a clear place. */
+function laidRockerFigure(base: BoardSideProfile, details: readonly DetailSpec[]): { figure: GuideFigure; clear: boolean[] } {
   const L = base.length;
   const view = base.blank;
   const sMin = Math.min(0, view?.start ?? 0);
@@ -751,6 +759,7 @@ function rockerFigure(base: BoardSideProfile, details: readonly DetailSpec[]): G
   const n = details.length;
   const wBox = n === 1 ? GUIDE_STRIP_BAND : (GUIDE_STRIP_BAND - 8 * (n - 1)) / n;
   const top = STRIP_H + GUIDE_DETAIL_GAP;
+  const clear: boolean[] = [];
   const windows: GuideWindow[] = details.map((d, i) => {
     const { s0, s1 } = ranges[i];
     const box: GuideBox = { x: GUIDE_STRIP_MARGIN + i * (wBox + 8), y: top, w: wBox, h: DETAIL_H };
@@ -778,9 +787,10 @@ function rockerFigure(base: BoardSideProfile, details: readonly DetailSpec[]): G
     const room = new LabelRoom(box, [...prims, ...drafts.map((draft) => (isPending(draft) ? draft.line : draft))]);
     const name = room.take(guideWindowName(box, [guideText(d.where.name)]));
     prims.push(...drafts.map((draft) => (isPending(draft) ? room.place(draft) : draft)), name);
+    clear.push(room.worst === PLACE.clear);
     return { box, prims };
   });
-  return { height: FIGURE_H, strip: stripPrims, windows };
+  return { figure: { height: FIGURE_H, strip: stripPrims, windows }, clear };
 }
 
 /* The dimensions each card reads, the way VIEWER reads them. */
@@ -997,23 +1007,47 @@ export function buildRockerGuide(input: RockerGuideInput, system: UnitsSystem): 
     // A board well short of its blank (a longboard cut down in its own blank) leaves more foam past a tip
     // than a pair window shows past it; the window then moves out until the blank's own end, and a little
     // foam beyond it, is inside, so the spare's dimension and its figure stay in the window (plan 18-08).
-    const placementWin = (end: TipEnd): WindowAt => {
+    // Where the spare's figure still finds no clear place (a blunt nose, its foam standing tall at the very
+    // end, leaves no room under the tip, and over it the window's name is in the way), the window moves on
+    // out past the tip an inch at a time, at most half its span, until the figure has clear room by its
+    // dimension, out past the foam. A window whose figure is already clear never moves.
+    const placementWin = (end: TipEnd, past: number): WindowAt => {
       const win = pairTip(end);
       if (!view) return win;
       const { s0, s1 } = rockerWindowRange(win, L);
       const reach = frame.markReach;
-      if (end === "nose" && view.end + reach > s1) return { ...win, at: mm(view.end + reach - win.span / 2) };
-      if (end === "tail" && view.start - reach < s0) return { ...win, at: mm(view.start - reach + win.span / 2) };
-      return win;
+      let at: WindowAt = win;
+      if (end === "nose" && view.end + reach > s1) at = { ...win, at: mm(view.end + reach - win.span / 2) };
+      if (end === "tail" && view.start - reach < s0) at = { ...win, at: mm(view.start - reach + win.span / 2) };
+      if (past === 0) return at;
+      const r = rockerWindowRange(at, L);
+      const mid = (r.s0 + r.s1) / 2;
+      return { ...at, at: mm(end === "nose" ? mid + past : mid - past) };
     };
+    const ends = ["nose", "tail"] as const;
+    const laid = (past: readonly number[]) =>
+      laidRockerFigure(
+        base,
+        ends.map((end, i) => one(placementWin(end, past[i]), pushes, (ctx) => spareDim(ctx, end, system), true)),
+      );
+    const past = [0, 0];
+    let placed = laid(past);
+    for (let step = 1; step * frame.markReach <= frame.pairSpan / 2 && placed.clear.includes(false); step++) {
+      const next = past.map((p, i) => (placed.clear[i] ? p : step * frame.markReach));
+      const tried = laid(next);
+      // Keep each move only where it clears the window, so the figure is never worse for a step out.
+      if (tried.clear.some((ok, i) => ok && !placed.clear[i])) {
+        tried.clear.forEach((ok, i) => {
+          if (ok) past[i] = next[i];
+        });
+        placed = laid(past);
+      }
+    }
     cards.push({
       id: ids.placement,
       tag: view ? valueTag(formatPlacement(view.placement, system)) : GUIDE_NO_TAG,
       caption: pushPlan[ids.placement].caption,
-      figure: figure(base, [
-        one(placementWin("nose"), pushes, (ctx) => spareDim(ctx, "nose", system), true),
-        one(placementWin("tail"), pushes, (ctx) => spareDim(ctx, "tail", system), true),
-      ]),
+      figure: placed.figure,
     });
   }
   {
