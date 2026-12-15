@@ -121,6 +121,17 @@ decisions).
 - **D-24 (same look):** The three plug names that carry a shaper's surname (Doyle Rocker, Yater, Marty05) are shown as
   the maker names them ("Show them"); the seven new blanks ship with no store link for now, to be added in a quick
   task when he has them ("Leave the links off for now"); the Arctic 8'0" SB file with no rocker name stays held.
+- **D-25 (the founder at 22-06's look, 2026-12-15):** The Shortboard preset moves from the US Blanks 6'3"RP to the
+  US Blanks 6'4"MB from its file ("Move it to the 6'4"MB") — the file's 6'3"RP is 75 1/2" long, 1/2" short of the
+  2" spare length a 6'2" board asks for, so a fresh Shortboard opened with ROCKER's doesn't-fit warning. The
+  6'4"MB is the app's nearest fitting US Blanks blank: 76 1/8", centred, 29.44 L.
+- **D-26 (same look):** The Longboard preset sits 1/4" toward the nose on the file's 9'4"B ("Keep it 1/4" toward
+  the nose") — centred, the blank is about 1/4" too narrow at the tail; where the app's own fit search lands it fits
+  and reads 73.63 L. A captured preset value changed on his word.
+- **D-27 (same look):** The presets' litres pass as tabled ("Passes, build on"): Fish 34.64 → 34.80 L, Mid-length
+  49.40 → 49.82 L, Longboard 72.32 → 73.63 L; the ROCKER desktop baseline's only change is the blank count line.
+  Every preset's blank must pass ROCKER's spare-length and centre checks, held by a test, so a preset can never again
+  open with a doesn't-fit warning unnoticed.
 
 ### Claude's Discretion
 - How the generated file is shaped and where it lives (beside the CSVs under `db/seed/blanks/`, a sibling of
