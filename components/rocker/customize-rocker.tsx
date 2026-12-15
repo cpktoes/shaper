@@ -17,6 +17,7 @@ import { useRef, useState, type Ref } from "react";
 import { useDesign } from "@/components/design/design-store";
 import { useControlsLocked } from "@/components/design/use-controls-locked";
 import { Button } from "@/components/ui/button";
+import type { BlankRecord } from "@/lib/geometry/blank";
 import { isNaturalSpec } from "@/lib/geometry/custom-rocker";
 import { customizeButtonLabel } from "@/lib/geometry/custom-rocker-text";
 import { CustomizeRockerDialog } from "./customize-rocker-dialog";
@@ -50,8 +51,10 @@ export function CustomizeRockerButton({ ref, custom, waiting = false, onOpen }: 
   );
 }
 
-/** The button and its popup — rendered by `BlankPickerHost` right after the BLANK button. */
-export function CustomizeRockerSection() {
+/** The button and its popup — rendered by `BlankPickerHost` right after the BLANK button. On a board
+ * picked on a plug rocker, `naturalCopy` is the catalogue's Natural entry for its blank (Phase 22,
+ * D-10): the popup opens on it and every Apply swaps to it, since a bend always starts from Natural. */
+export function CustomizeRockerSection({ naturalCopy }: { naturalCopy?: BlankRecord }) {
   const { blank } = useDesign();
   const [open, setOpen] = useState(false);
   // Each opening is its own session: the popup's draft re-seeds from the board every time.
@@ -68,7 +71,13 @@ export function CustomizeRockerSection() {
           setOpen(true);
         }}
       />
-      <CustomizeRockerDialog open={open} onOpenChange={setOpen} session={session} buttonRef={buttonRef} />
+      <CustomizeRockerDialog
+        open={open}
+        onOpenChange={setOpen}
+        session={session}
+        buttonRef={buttonRef}
+        naturalCopy={naturalCopy}
+      />
     </>
   );
 }

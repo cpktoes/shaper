@@ -44,7 +44,7 @@ import {
   bendStartText,
   CUSTOM_ROCKER_FIT_LINE,
   endHeading,
-  NATURAL_ROCKER_LABEL,
+  resetRockerLabel,
   REMOVE_CHANGE_LABEL,
   ROCKER_SLIDER_LABEL,
   rockerAmountText,
@@ -78,13 +78,18 @@ export interface CustomRockerRowsProps {
   draft: RockerDraft;
   onDraftChange: (draft: RockerDraft) => void;
   system: UnitsSystem;
+  /**
+   * The name of the rocker being bent, for the reset link: null (or left out) for a Natural, the
+   * first-listed file's name on a blank whose maker sent no Natural (Phase 22, D-18).
+   */
+  bentRockerName?: string | null;
 }
 
 function EndHeading({ children }: { children: ReactNode }) {
   return <div className="text-[11px] font-extrabold tracking-architectural text-surf-ink-muted uppercase">{children}</div>;
 }
 
-export function CustomRockerRows({ prepared, draft, onDraftChange, system }: CustomRockerRowsProps) {
+export function CustomRockerRows({ prepared, draft, onDraftChange, system, bentRockerName = null }: CustomRockerRowsProps) {
   const locked = useControlsLocked();
   const stepMm = rockerStepMm(system);
   const L = prepared.lengthMm;
@@ -197,7 +202,7 @@ export function CustomRockerRows({ prepared, draft, onDraftChange, system }: Cus
           onClick={() => onDraftChange(NATURAL_DRAFT)}
           className={cn(TEXT_LINK_CLASS, "self-start text-surf-ink")}
         >
-          {NATURAL_ROCKER_LABEL}
+          {resetRockerLabel(bentRockerName)}
         </button>
         <p className="text-xs text-surf-ink-muted">{CUSTOM_ROCKER_FIT_LINE}</p>
       </div>

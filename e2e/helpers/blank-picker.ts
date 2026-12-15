@@ -255,6 +255,110 @@ export function fileBackedBlankNames(): { vendor: string; name: string; lengthMm
   return file.blanks.map(({ vendor, name, lengthMm }) => ({ vendor, name, lengthMm }));
 }
 
+/**
+ * Every rocker the generated file gives a blank, in the chooser's order (Phase 22, D-09, D-18): the
+ * blank's own figures first, named by its `rockerName` (null = Natural), then its plug rockers as the
+ * file lists them — each with its own length. Read from the committed file, never typed.
+ */
+export function fileBackedRockers(): {
+  vendor: string;
+  name: string;
+  entries: { name: string | null; lengthMm: number }[];
+}[] {
+  const file = JSON.parse(
+    readFileSync(join(__dirname, "..", "..", "db", "seed", "blanks", "shape3d-blanks.generated.json"), "utf8"),
+  ) as {
+    blanks: {
+      vendor: string;
+      name: string;
+      lengthMm: number;
+      rockerName?: string;
+      rockers?: { name: string; lengthMm: number }[];
+    }[];
+  };
+  return file.blanks.map((blank) => ({
+    vendor: blank.vendor,
+    name: blank.name,
+    entries: [
+      { name: blank.rockerName ?? null, lengthMm: blank.lengthMm },
+      ...(blank.rockers ?? []).map((rocker) => ({ name: rocker.name as string | null, lengthMm: rocker.lengthMm })),
+    ],
+  }));
+}
+
+/** A card's rocker chooser (Phase 22, D-09): the radiogroup inside its band. */
+export function rockerChooser(card: Locator): Locator {
+  return card.locator("[data-rocker-chooser] [role=radiogroup]");
+}
+
+/** One pill of a card's rocker chooser, by the words it shows (`Natural`, `R-Fish`). */
+export function rockerOption(card: Locator, name: string): Locator {
+  return card.locator(`[data-rocker-option=${JSON.stringify(name)}]`);
+}
+
+/** A card's `From the printed catalog` note (D-15). */
+export function printedNote(card: Locator): Locator {
+  return card.locator("[data-blank-printed-note]");
+}
+
+/** ROCKER's maker's-curve offer line under Customize Rocker (D-08). */
+export function curveOffer(page: Page): Locator {
+  return page.locator("[data-blank-curve-offer]").filter({ visible: true });
+}
+
+/** The offer line's Use It button. */
+export function curveOfferUse(page: Page): Locator {
+  return curveOffer(page).locator("[data-blank-curve-offer-use]");
+}
+
+/** The Customize Rocker popup's note on a board picked on a plug rocker (D-10). */
+export function customizePlugNote(dialog: Locator): Locator {
+  return dialog.locator("[data-customize-rocker-plug-note]");
+}
+
+/** The sessionStorage flag that lets `forgetCurvesOnOpenBoard`'s edit run on exactly one load. */
+const FORGET_CURVES_ONCE = "e2e-forget-curves-once";
+
+/**
+ * Makes the board this browser keeps (`shaper-open-board`) look like one saved before its blank's
+ * maker's file arrived — its blank copy with no `curves` (and no `rockers`) — and reloads onto it.
+ * The page going away writes its own copy as it leaves, so the edit is made at the start of the next
+ * load (an init script, armed for that one load by a session flag), after the old page has gone and
+ * before the app reads the copy. Waits for the BLANK button again.
+ *
+ * `locked: true` also makes it a locked saved board (a saved board's link, owner and lock, as the rack
+ * leaves them in the kept copy; signed out, the owner rule keeps them), for the lock's own checks.
+ */
+export async function forgetCurvesOnOpenBoard(page: Page, options: { locked?: boolean } = {}): Promise<void> {
+  await page.addInitScript(
+    ([key, flag, locked]) => {
+      try {
+        if (window.sessionStorage.getItem(flag) !== "armed") return;
+        window.sessionStorage.setItem(flag, "done");
+        const raw = window.localStorage.getItem(key);
+        if (raw === null) return;
+        const stored = JSON.parse(raw);
+        const copy = stored?.snapshot?.design?.blank?.copy;
+        if (!copy) return;
+        delete copy.curves;
+        delete copy.rockers;
+        if (locked) {
+          stored.modelId = "e2e-locked-board";
+          stored.ownerId = "e2e-shaper";
+          stored.locked = true;
+        }
+        window.localStorage.setItem(key, JSON.stringify(stored));
+      } catch {
+        // Storage refused: the board stays as it was, and the test that needed the edit says so.
+      }
+    },
+    ["shaper-open-board", FORGET_CURVES_ONCE, options.locked === true] as const,
+  );
+  await page.evaluate((flag) => window.sessionStorage.setItem(flag, "armed"), FORGET_CURVES_ONCE);
+  await page.reload();
+  await waitForBlankButton(page);
+}
+
 /** The DATASHEET's BLANK rows' station cells (Rocker, Thickness, Width), as the page shows them. */
 export async function datasheetBlankRows(page: Page): Promise<string[]> {
   // The first cell of each row is its label; the five after it are the stations, nose to tail.

@@ -31,7 +31,9 @@ import type { BlankRecord } from "./blank";
 import { blankTipRockers, type PreparedBlank } from "./blank-fit";
 import { blankRowVolume } from "./blank-reasons";
 import { printedBlankStations } from "./board-profile";
+import type { BlankRockerEntry } from "./blank-rockers";
 import {
+  blankDisplayLines,
   customPrintedStations,
   isNaturalSpec,
   orderedTipRockers,
@@ -172,3 +174,35 @@ export function compactLine(prepared: PreparedBlank, system: UnitsSystem, rocker
   const thickness = orDash(printed.center.thickness, (v) => formatMark(v, system));
   return `${width} × ${thickness} center · ${formatMark(cardTips(prepared, rocker).nose, system)} nose`;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Phase 22 — a blank's rockers, the printed-catalog note and the maker's-curve offer (22-UI-SPEC
+// §A, §C, §D; the founder's rulings from the mock-ups, 2026-12-14). Words only: no number is
+// formatted here, since a plug's name is a name (Rule 2, §I).
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The one quiet line on a card whose blank has no maker's file (D-15): a fragment like `Saved by you`
+ * and `Currently selected`, so no full stop, and the product's `catalog` spelling.
+ */
+export const PRINTED_CATALOG_NOTE = "From the printed catalog";
+
+/** The rocker chooser's accessible name (§A): `Rocker for Arctic Foam 6'4" MF`. */
+export function rockerChooserLabel(vendor: string, name: string): string {
+  return `Rocker for ${vendor} ${name}`;
+}
+
+/**
+ * One pill's words: the maker's own name for the rocker, or `Natural` for the Natural — through the
+ * one naming helper, so a pill and every other line that names a rocker can never disagree (D-12).
+ */
+export function rockerOptionLabel(entry: Pick<BlankRockerEntry, "name">): string {
+  return blankDisplayLines({ vendor: "", name: "", rockerName: entry.name ?? undefined })[1];
+}
+
+/** The offer line under Customize Rocker (D-08) and its button, drawn `USE IT` in tracked caps. */
+export const CURVE_OFFER_WORDS = {
+  line: "This blank's maker's curve is now available.",
+  use: "Use It",
+  useLabel: (vendor: string, name: string) => `Use the maker's curve for ${vendor} ${name}`,
+} as const;

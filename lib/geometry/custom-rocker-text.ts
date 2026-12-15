@@ -182,6 +182,39 @@ export const FOOTER_WORDS = {
   useNatural: "Use the natural rocker",
 } as const;
 
+/**
+ * The Customize Rocker popup's note on a board picked on a plug rocker (Phase 22, D-10, UI-SPEC §F; the
+ * founder approved the words 2026-12-14): the bend starts from the Natural, and the plug is set aside.
+ */
+export function plugSetAsideNote(name: string): string {
+  return bendSetAsideNote(null, name);
+}
+
+/**
+ * The same note, naming what is bent (Phase 22, the founder 2026-12-14: "Bend the first-listed plug,
+ * worded truthfully"): `null` is the blank's Natural rocker; a name is the first-listed file of a blank
+ * whose maker sent no Natural (D-18), e.g. `Bends the R-64 Rocker. MO6 is set aside.`
+ */
+export function bendSetAsideNote(bent: string | null, setAside: string): string {
+  return bent === null ? `Bends the Natural rocker. ${setAside} is set aside.` : `Bends the ${bent}. ${setAside} is set aside.`;
+}
+
+/**
+ * The link that clears every change, naming the rocker it goes back to: `↺ Natural rocker`, or on a
+ * blank with no Natural file the first-listed file being bent, e.g. `↺ R-64 Rocker`.
+ */
+export function resetRockerLabel(bent: string | null): string {
+  return bent === null ? NATURAL_ROCKER_LABEL : `↺ ${bent}`;
+}
+
+/**
+ * The footer button that puts the board on the unbent rocker: `Use the natural rocker`, or on a blank
+ * with no Natural file the first-listed file being bent, e.g. `Use the R-64 Rocker`.
+ */
+export function bentRockerUseLabel(bent: string | null): string {
+  return bent === null ? FOOTER_WORDS.useNatural : `Use the ${bent}`;
+}
+
 /** A Rocker slider's accessible name: `Nose rocker change`, `Second tail rocker change`. */
 export function rockerSliderName(end: End, index: number): string {
   return index === 0 ? `${END_TITLE[end]} rocker change` : `Second ${END_WORD[end]} rocker change`;
