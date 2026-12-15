@@ -22,7 +22,7 @@
 
 import path from "node:path";
 import { isPickable, isWellFormedBlankRecord } from "@/lib/blanks/catalog";
-import type { BlankRecord, BlankStation } from "@/lib/geometry/blank";
+import type { BlankCurves, BlankRecord, BlankRockerOption, BlankStation } from "@/lib/geometry/blank";
 import { litres, mm, type Mm } from "@/lib/geometry/units";
 import { blanks, type BlankRow } from "./schema";
 
@@ -52,14 +52,52 @@ export function blankRecordToRow(record: BlankRecord): BlankInsertRow {
     pdfPage: record.pdfPage,
     catalogUrl: record.catalogUrl ?? null,
     stations: record.stations.map((station) => ({ ...station })),
+    // Phase 22 (D-09, D-18, D-20): null on a blank with no Shape3D file — never an empty object or list.
+    curves: record.curves ?? null,
+    rockerName: record.rockerName ?? null,
+    rockers: record.rockers ?? null,
   };
 }
 
 const optionalMm = (value: number | null): Mm | null => (value === null ? null : mm(value));
 
-/** A stored row back as a catalogue record, lengths re-branded as millimetres and litres. */
+/** A stored station, its keys named one by one in the catalogue's own order. */
+const stationFromRow = (station: BlankStation): BlankStation => ({
+  label: station.label,
+  fromTailMm: mm(station.fromTailMm),
+  rockerMm: optionalMm(station.rockerMm),
+  thicknessMm: optionalMm(station.thicknessMm),
+  widthMm: optionalMm(station.widthMm),
+  flag: station.flag,
+});
+
+/**
+ * A stored set of curves with its keys named one by one. Postgres hands a jsonb object's keys back in ITS
+ * order (shortest first, then alphabetical — `rocker, width, thickness`), not the order they went in, and the
+ * seed's read-back compares JSON text, so the order is rebuilt here rather than trusted.
+ */
+const curvesFromRow = (curves: BlankCurves): BlankCurves => ({
+  rocker: curves.rocker.map(([at, value]): [number, number] => [at, value]),
+  thickness: curves.thickness.map(([at, value]): [number, number] => [at, value]),
+  width: curves.width.map(([at, value]): [number, number] => [at, value]),
+});
+
+/** One stored plug rocker, rebuilt key by key the same way. */
+const rockerOptionFromRow = (option: BlankRockerOption): BlankRockerOption => ({
+  name: option.name,
+  lengthMm: mm(option.lengthMm),
+  volumeLitres: option.volumeLitres,
+  stations: option.stations.map(stationFromRow),
+  curves: curvesFromRow(option.curves),
+});
+
+/**
+ * A stored row back as a catalogue record, lengths re-branded as millimetres and litres. The three Phase 22
+ * fields are set only when the row holds them (a null column is an absent field, never `undefined`-valued),
+ * and in the shipped catalogue's key order, so `JSON.stringify` of the record matches the overlay's byte for byte.
+ */
 export function blankRowToRecord(row: BlankReadRow): BlankRecord {
-  return {
+  const record: BlankRecord = {
     vendor: row.vendor,
     name: row.name,
     catalogSlug: row.catalogSlug,
@@ -68,17 +106,12 @@ export function blankRowToRecord(row: BlankReadRow): BlankRecord {
     lengthMm: mm(row.lengthMm),
     deckLengthMm: optionalMm(row.deckLengthMm),
     volumeLitres: row.volumeLitres === null ? null : litres(row.volumeLitres),
-    stations: row.stations.map(
-      (station): BlankStation => ({
-        label: station.label,
-        fromTailMm: mm(station.fromTailMm),
-        rockerMm: optionalMm(station.rockerMm),
-        thicknessMm: optionalMm(station.thicknessMm),
-        widthMm: optionalMm(station.widthMm),
-        flag: station.flag,
-      }),
-    ),
+    stations: row.stations.map(stationFromRow),
   };
+  if (row.curves) record.curves = curvesFromRow(row.curves);
+  if (row.rockerName !== null && row.rockerName !== undefined) record.rockerName = row.rockerName;
+  if (row.rockers) record.rockers = row.rockers.map(rockerOptionFromRow);
+  return record;
 }
 
 const isFiniteNumber = (value: unknown): value is number =>
@@ -111,6 +144,11 @@ function isStation(value: unknown): boolean {
 function isUsableRow(value: unknown): value is BlankReadRow {
   if (typeof value !== "object" || value === null) return false;
   const row = value as Record<string, unknown>;
+  // The Phase 22 columns are null where a blank has no file; the shape rule names them as absent fields.
+  const candidate: Record<string, unknown> = { ...row };
+  for (const column of ["curves", "rockerName", "rockers"]) {
+    if (candidate[column] === null) delete candidate[column];
+  }
   return (
     typeof row.vendor === "string" &&
     typeof row.name === "string" &&
@@ -122,7 +160,7 @@ function isUsableRow(value: unknown): value is BlankReadRow {
     isFiniteOrNull(row.volumeLitres) &&
     Array.isArray(row.stations) &&
     row.stations.every(isStation) &&
-    isWellFormedBlankRecord(row)
+    isWellFormedBlankRecord(candidate)
   );
 }
 
@@ -164,6 +202,9 @@ async function readBlankRows(): Promise<BlankReadRow[]> {
       pdfPage: blanks.pdfPage,
       catalogUrl: blanks.catalogUrl,
       stations: blanks.stations,
+      curves: blanks.curves,
+      rockerName: blanks.rockerName,
+      rockers: blanks.rockers,
     })
     .from(blanks);
 }

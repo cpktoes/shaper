@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isPickable } from "@/lib/blanks/catalog";
-import { readSeedCatalog } from "@/lib/blanks/seed-files";
+import { readShippedCatalog } from "@/lib/blanks/shipped-catalog";
 import type { BlankRecord } from "@/lib/geometry/blank";
 import {
   blankRecordToRow,
@@ -10,26 +10,55 @@ import {
 } from "./blanks";
 
 /**
- * The blank catalogue's database boundary (11-05). Every expected count and every expected blank
- * comes from the committed CSVs through the tested reader (`readSeedCatalog`) — never typed in
- * (RESEARCH Pitfall 12) — so a catalogue correction moves these expectations with it.
+ * The blank catalogue's database boundary (11-05, Phase 22). Every expected count and every expected blank
+ * comes from the shipped catalogue — the CSV catalogues with the makers' Shape3D figures laid over them —
+ * through its tested reader (`readShippedCatalog`), never typed in (RESEARCH Pitfall 12), so a catalogue
+ * correction moves these expectations with it.
  */
 
-const catalog = readSeedCatalog();
+const catalog = readShippedCatalog();
 const pickable = catalog.filter(isPickable);
+
+/**
+ * What Postgres does to a jsonb object: it hands its keys back shortest first, then alphabetical — not the
+ * order they went in. Applied to every object inside a row's jsonb columns, so the round trip below proves the
+ * mapping rebuilds the catalogue's key order instead of trusting the database's.
+ */
+function jsonbKeyOrder<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(jsonbKeyOrder) as T;
+  if (typeof value === "object" && value !== null) {
+    const entries = Object.entries(value as Record<string, unknown>).sort(
+      ([a], [b]) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0),
+    );
+    return Object.fromEntries(entries.map(([key, inner]) => [key, jsonbKeyOrder(inner)])) as T;
+  }
+  return value;
+}
 
 /** What jsonb and float8 hand back: the row after one trip through JSON text. */
 function throughJson<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
-/** A stored row as the database returns it — the insert shape through JSON. */
+/** A stored row as the database returns it — the insert shape through JSON, its jsonb columns in jsonb's key order. */
 function storedRow(record: BlankRecord): BlankReadRow {
-  return throughJson(blankRecordToRow(record)) as BlankReadRow;
+  const row = throughJson(blankRecordToRow(record)) as BlankReadRow;
+  return { ...row, stations: jsonbKeyOrder(row.stations), curves: jsonbKeyOrder(row.curves), rockers: jsonbKeyOrder(row.rockers) };
+}
+
+/** A blank nobody can pick: its centre station's thickness taken away (the rule is in `isPickable`). */
+function unpickableBlank(record: BlankRecord): BlankRecord {
+  return {
+    ...record,
+    stations: record.stations.map((station) => (station.label === "C" ? { ...station, thicknessMm: null } : station)),
+  };
 }
 
 describe("blankRecordToRow / blankRowToRecord", () => {
-  it("round-trips every seeded blank unchanged, through JSON as jsonb stores it", () => {
+  it("round-trips every shipped blank unchanged, through JSON as jsonb stores it", () => {
+    // 230 blanks: the four CSV catalogues' 223 plus seven new ones from the makers' files (US Blanks 7'3"AX,
+    // 8'1"EAX and 8'6"EAX; Arctic Foam 7'8" SB; Marko Foam 9'0" Gun, 12'0" Gun and Wakesurf Thick).
+    expect(catalog.length).toBe(230);
     const mismatches = catalog.filter(
       (record) => JSON.stringify(blankRowToRecord(storedRow(record))) !== JSON.stringify(record),
     );
@@ -39,19 +68,42 @@ describe("blankRecordToRow / blankRowToRecord", () => {
     }
   });
 
-  it("round-trips a 5-station blank and a 15-station blank station for station", () => {
+  it("round-trips the blank with the fewest stations and the one with the most, station for station", () => {
     const counts = catalog.map((record) => record.stations.length);
-    const five = catalog.find((record) => record.stations.length === Math.min(...counts));
-    const fifteen = catalog.find((record) => record.stations.length === Math.max(...counts));
-    expect(five?.stations.length).toBe(5);
-    expect(fifteen?.stations.length).toBe(15);
-    for (const record of [five!, fifteen!]) {
+    const fewest = catalog.find((record) => record.stations.length === Math.min(...counts));
+    const most = catalog.find((record) => record.stations.length === Math.max(...counts));
+    expect(Math.min(...counts)).toBeLessThan(Math.max(...counts));
+    for (const record of [fewest!, most!]) {
       const back = blankRowToRecord(storedRow(record));
       expect(back).toEqual(record);
       expect(back.stations.map((station) => station.label)).toEqual(
         record.stations.map((station) => station.label),
       );
     }
+  });
+
+  it("stores a file-backed blank's curves and plug rockers, and a printed-only blank's as null", () => {
+    const fileBacked = catalog.filter((record) => record.curves);
+    const printedOnly = catalog.filter((record) => !record.curves);
+    expect(fileBacked.length).toBeGreaterThan(0);
+    expect(printedOnly.length).toBeGreaterThan(0);
+    for (const record of fileBacked) {
+      const row = storedRow(record);
+      expect(row.curves).not.toBeNull();
+      expect(row.rockers === null).toBe(record.rockers === undefined);
+      expect(row.rockerName === null).toBe(record.rockerName === undefined);
+    }
+    for (const record of printedOnly) {
+      const row = storedRow(record);
+      expect(row.curves).toBeNull();
+      expect(row.rockerName).toBeNull();
+      expect(row.rockers).toBeNull();
+      const back = blankRowToRecord(row);
+      expect("curves" in back || "rockerName" in back || "rockers" in back).toBe(false);
+    }
+    // The shipped catalogue has all three kinds: a plug-rocker list, and a default plug's own name.
+    expect(fileBacked.some((record) => record.rockers !== undefined)).toBe(true);
+    expect(fileBacked.some((record) => record.rockerName !== undefined)).toBe(true);
   });
 
   it("keeps an empty catalogue cell as null, never 0", () => {
@@ -76,8 +128,11 @@ describe("blankRecordToRow / blankRowToRecord", () => {
         "catalogUrl",
         "deckLengthMm",
         "lengthMm",
+        "curves",
         "name",
         "pdfPage",
+        "rockerName",
+        "rockers",
         "stations",
         "vendor",
         "volumeLitres",
@@ -97,20 +152,24 @@ describe("loadPickableBlanks", () => {
     vi.restoreAllMocks();
   });
 
-  it("reads the committed CSVs when the browser-test source is switched on", async () => {
+  it("reads the shipped catalogue when the browser-test source is switched on", async () => {
     vi.stubEnv("SHAPER_BLANKS_SOURCE", "seed-csv");
     const result = await loadPickableBlanks();
     expect(result.status).toBe("ok");
     if (result.status !== "ok") return;
-    expect(result.blanks.length).toBe(pickable.length);
-    expect(result.blanks.length).toBeLessThan(catalog.length);
+    // With the makers' files laid over the CSVs every blank — the four stand-up paddleboard blanks that
+    // had no printed thickness included — can be picked, so the stand-in hands back all 230.
+    expect(pickable.length).toBe(catalog.length);
+    expect(result.blanks.length).toBe(catalog.length);
     expect(result.blanks.every(isPickable)).toBe(true);
     expect(result.blanks).toEqual(pickable);
   });
 
   it("returns only the pickable blanks from the rows it reads", async () => {
     vi.stubEnv("SHAPER_BLANKS_SOURCE", "");
-    const rows = catalog.map(storedRow);
+    const oneNobodyCanPick = unpickableBlank(catalog[0]);
+    expect(isPickable(oneNobodyCanPick)).toBe(false);
+    const rows = [...catalog, { ...oneNobodyCanPick, name: "Nobody Can Pick This" }].map(storedRow);
     const result = await loadPickableBlanks({ readRows: async () => rows });
     expect(result).toEqual({ status: "ok", blanks: pickable });
   });
@@ -195,6 +254,33 @@ describe("loadPickableBlanks", () => {
     expect(console.warn).not.toHaveBeenCalled();
   });
 
+  it("drops a row whose curves or plug rockers fail the blank rule, keeps the good ones and names it", async () => {
+    vi.stubEnv("SHAPER_BLANKS_SOURCE", "");
+    const withPlugs = catalog.find((record) => record.curves && record.rockers && record.rockers.length > 0)!;
+    const plain = catalog.find((record) => record.curves && !record.rockers)!;
+    const good = storedRow(plain);
+    const goodPlugs = storedRow(withPlugs);
+    // Knots no longer strictly from tail to nose: the blank's curve could not be fitted.
+    const backwards = { ...good, name: "backwards knots", curves: { ...good.curves!, rocker: [...good.curves!.rocker].reverse() } };
+    const oneKnot = { ...good, name: "one knot", curves: { ...good.curves!, width: [good.curves!.width[0]] } };
+    const noCurve = { ...good, name: "missing curve", curves: { rocker: good.curves!.rocker, width: good.curves!.width } };
+    const badName = { ...good, name: "bad plug name", rockerName: "not a plug name!!" };
+    const badPlug = {
+      ...goodPlugs,
+      name: "bad plug rocker",
+      rockers: goodPlugs.rockers!.map((option, i) => (i === 0 ? { ...option, name: "x".repeat(21) } : option)),
+    };
+    const notAList = { ...goodPlugs, name: "rockers not a list", rockers: {} };
+    const broken = [backwards, oneKnot, noCurve, badName, badPlug, notAList];
+    const result = await loadPickableBlanks({
+      readRows: async () => [...broken, good, goodPlugs] as unknown as BlankReadRow[],
+    });
+    expect(result).toEqual({ status: "ok", blanks: [plain, withPlugs].map((record) => blankRowToRecord(storedRow(record))) });
+    const warnings = vi.mocked(console.warn).mock.calls.map((call) => String(call[0]));
+    expect(warnings.length).toBe(broken.length);
+    for (const row of broken) expect(warnings.some((line) => line.includes(row.name))).toBe(true);
+  });
+
   it("is unavailable when every row is malformed", async () => {
     vi.stubEnv("SHAPER_BLANKS_SOURCE", "");
     const good = storedRow(pickable[0]);
@@ -206,8 +292,8 @@ describe("loadPickableBlanks", () => {
 
   it("is unavailable when every row it reads is a blank nobody can pick", async () => {
     vi.stubEnv("SHAPER_BLANKS_SOURCE", "");
-    const unpickable = catalog.filter((record) => !isPickable(record));
-    expect(unpickable.length).toBeGreaterThan(0);
+    const unpickable = catalog.slice(0, 5).map(unpickableBlank);
+    expect(unpickable.every((record) => !isPickable(record))).toBe(true);
     const result = await loadPickableBlanks({ readRows: async () => unpickable.map(storedRow) });
     expect(result).toEqual({ status: "unavailable" });
   });

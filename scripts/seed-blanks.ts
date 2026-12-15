@@ -151,6 +151,9 @@ async function main(): Promise<void> {
       pdfPage: blanks.pdfPage,
       catalogUrl: blanks.catalogUrl,
       stations: blanks.stations,
+      curves: blanks.curves,
+      rockerName: blanks.rockerName,
+      rockers: blanks.rockers,
     })
     .from(blanks);
   const stored = rows.map(blankRowToRecord);
