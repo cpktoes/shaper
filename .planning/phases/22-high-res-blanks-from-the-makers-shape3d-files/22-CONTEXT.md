@@ -104,11 +104,16 @@ decisions).
 - **D-21:** The presets' move to the file-backed blanks (all four captured preset blanks have files, which re-pins the
   Board Rack's litres and the Phase 14/16 goldens) is its own plan at the end of the phase, after a look.
 
-- **D-22 (the founder at 22-05's look, 2026-12-14):** On a blank with no Natural file (the seven Arctic blanks whose
-  first rocker is the plug closest to the print: 6'0" SB, 6'1" SBP, 6'4" SBM, 6'8" SBM, 7'0" SB, 7'4" SB, 7'8" SB),
-  Customize Rocker bends the blank's PRINTED catalogue rocker — the five printed figures, no curves — never a plug, not
-  even the default one; the plug in use is set aside as on a Natural blank, and the note and the dialog's header name
-  what is bent. ("Bend the printed-catalog rocker.")
+- **D-22 (the founder at 22-05's look, 2026-12-14, amended the same hour):** On a blank with no Natural file (the
+  seven Arctic blanks whose first rocker is the plug closest to the print: 6'0" SB, 6'1" SBP, 6'4" SBM, 6'8" SBM,
+  7'0" SB, 7'4" SB, 7'8" SB), his first answer was "Bend the printed-catalog rocker." The executor then showed that the
+  printed figures of those blanks are not in the app at all — a maker's file replaces a blank's printed length, litres
+  and stations, so "the printed rocker" would have to be carried through the generator, the seed and the maths first.
+  Shown that, he ruled: **"Bend the first-listed plug, worded truthfully"** — Customize bends the blank's default file
+  entry and the note names what is bent and what is set aside (`Bends the R-64 Rocker. MO6 is set aside.`; on the
+  default plug itself no note, the header names the plug). For the 7'8" SB, a new blank with one HG9 file and no
+  printed row: "Bend its one file, and say so." Carrying the printed figures stays a later task (22-05's SUMMARY,
+  "Found, not changed").
 - **D-23 (same look):** The screens pass as pictured — the rocker buttons on the cards, the printed-catalog note, the
   offer line with USE IT, Customize on a plug opening on Natural, the BLANK button and the order form line. ("Looks right,
   build on.") A file-backed card draws a dot at every six-inch station (about twenty, where a printed card draws five);
