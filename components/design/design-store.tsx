@@ -98,6 +98,7 @@ import {
   type TipStyle,
 } from "@/lib/geometry/blank";
 import { thinningStartsOf, type PreparedBlank } from "@/lib/geometry/blank-fit";
+import { entryRecord } from "@/lib/geometry/blank-rockers";
 import {
   isNaturalSpec,
   normalizeSpec,
@@ -1759,10 +1760,12 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     if (lockedRef.current) return;
     const ordered = rocker && !isNaturalSpec(rocker) ? normalizeSpec(rocker, record.lengthMm) : undefined;
     noteEdit(null);
+    // A board carries only the one rocker it was picked with — never the catalogue's other plugs.
+    const copy = entryRecord(record, 0);
     setState((prev) => ({
       ...startedFrom(prev, liveTipsRef.current),
       blank: {
-        copy: record,
+        copy,
         placement,
         // Switching blanks keeps the shaper's fine-tunes (D-11); a first pick starts at 0.
         nose12Offset: prev.blank?.nose12Offset ?? mm(0),

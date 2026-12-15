@@ -326,6 +326,15 @@ describe("design-store.tsx — nothing but the shaper's own pick or removal chan
     expect(body).not.toMatch(/\.\.\.prev\.blank\b/);
   });
 
+  it("pickBlank stores the record less its other plug rockers, so a board never carries them (Phase 22 review WR-01)", () => {
+    const body = handler("pickBlank");
+    // The stored copy is entry 0 of the record — `entryRecord` drops `rockers` key for key (its own
+    // behaviour is proven in lib/geometry/blank-rockers.test.ts) — never the record itself.
+    expect(body).toMatch(/const copy = entryRecord\(record,\s*0\);/);
+    expect(body).toMatch(/blank:\s*\{\s*copy,/);
+    expect(body).not.toMatch(/copy:\s*record\b/);
+  });
+
   it("no other state-setting handler assigns `blank:` — not the foil, outline, rocker, rails, fins, volume or a setting", () => {
     const handlers = allHandlers();
     // The lookup itself must find the ordinary mutators, or this test would pass vacuously.

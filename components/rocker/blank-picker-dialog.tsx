@@ -342,7 +342,11 @@ export function BlankPickerDialog({ open, onOpenChange, buttonRef, state, browse
   const shownEntry = (row: BrowseRow): { chosen: number; record: BlankRecord; verdict: BlankVerdict } => {
     const key = rowKey(row);
     const chosen = row.saved ? 0 : (chosenByRow[key] ?? openingEntry(row, blank));
-    if (chosen === 0 || chosen >= row.entries.length) return { chosen: 0, record: row.record, verdict: row.verdict };
+    // The default entry is the record less its other plug rockers (a board carries only the one
+    // rocker it was picked with); a saved blank's record never carries any.
+    if (chosen === 0 || chosen >= row.entries.length) {
+      return { chosen: 0, record: row.saved ? row.record : preparedEntry(row.record, 0).record, verdict: row.verdict };
+    }
     const entry = preparedEntry(row.record, chosen);
     const verdict = entryVerdict(entry.prepared, `${key}#${chosen}`, ctx, { extraLength, planerMaxDepth, widthMargin });
     return { chosen, record: entry.record, verdict };
