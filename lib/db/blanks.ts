@@ -180,9 +180,10 @@ export async function loadPickableBlanks(
     if (process.env.SHAPER_BLANKS_SOURCE === "seed-csv") {
       // Browser tests only. Imported lazily so Node's `fs` stays out of every other path, and
       // given its directory from the working directory: inside the Next server bundle
-      // `import.meta.url` points at the built chunk, not the source file.
-      const { readSeedCatalog } = await import("@/lib/blanks/seed-files");
-      records = usableRecords(readSeedCatalog(path.join(process.cwd(), "db", "seed", "blanks")));
+      // `import.meta.url` points at the built chunk, not the source file. The shipped catalogue —
+      // the CSVs with the makers' Shape3D figures laid over them (Phase 22).
+      const { readShippedCatalog } = await import("@/lib/blanks/shipped-catalog");
+      records = usableRecords(readShippedCatalog(path.join(process.cwd(), "db", "seed", "blanks")));
     } else {
       const rows: unknown[] = await (options.readRows ?? readBlankRows)();
       records = usableRecords(rows);

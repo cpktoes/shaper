@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { BLANK_CSV_COLUMNS, isPickable } from "@/lib/blanks/catalog";
 import { parseCsv } from "@/lib/blanks/csv";
 import { readSeedCatalog, SEED_CSV_DIR } from "@/lib/blanks/seed-files";
+import { readShippedCatalog } from "@/lib/blanks/shipped-catalog";
 import { DEFAULT_FIT_DEFAULTS, toFitSettings } from "@/lib/fit-defaults-preference";
 import golden from "./__fixtures__/phase11-foil-golden.json";
 import { phase11GoldenBlank } from "./__fixtures__/phase11-golden-blank";
@@ -2030,5 +2031,67 @@ describe("a Deck fine-tune bigger than the Deck Skin fits nowhere, and is read a
     const ctx = overSkin("deck");
     const result = listBlanks(PREPARED_ALL, ctx, DEFAULT_SETTINGS);
     expect(result.wontFit.length).toBeGreaterThan(100);
+  });
+});
+
+describe("prepareBlank from a maker's curves (Phase 22, D-05, D-16, D-20)", () => {
+  // The committed generated file laid over the CSVs — every figure read from committed files.
+  const shipped = readShippedCatalog();
+  const fileBacked = shipped.filter((record) => record.curves !== undefined);
+
+  it("draws each station's three figures from the knots within 0.06 mm", () => {
+    expect(fileBacked.length).toBeGreaterThan(0);
+    for (const record of fileBacked) {
+      const prepared = prepareBlank(record);
+      for (const s of record.stations) {
+        const where = `${record.vendor} ${record.name} ${s.label}`;
+        expect(Math.abs(prepared.rocker.curve.sample(s.fromTailMm) - s.rockerMm!), where).toBeLessThanOrEqual(0.06);
+        expect(Math.abs(prepared.thickness.sample(s.fromTailMm) - s.thicknessMm!), where).toBeLessThanOrEqual(0.06);
+        expect(Math.abs(prepared.width.sample(s.fromTailMm) - s.widthMm!), where).toBeLessThanOrEqual(0.06);
+      }
+    }
+  });
+
+  it("keeps the maker's tail: the width at the tail tip is the tail knot's, and a blunt tail reads wide", () => {
+    for (const record of fileBacked) {
+      expect(prepareBlank(record).width.sample(0)).toBe(record.curves!.width[0][1]);
+    }
+    expect(fileBacked.some((record) => prepareBlank(record).width.sample(0) > 0)).toBe(true);
+  });
+
+  it("levels the rocker over the whole blank, its lowest point at 0", () => {
+    for (const record of fileBacked) {
+      const prepared = prepareBlank(record);
+      let lowest = Infinity;
+      for (let x = 0; x <= record.lengthMm; x += 1) lowest = Math.min(lowest, prepared.rocker.sample(x));
+      expect(lowest, `${record.vendor} ${record.name}`).toBeGreaterThanOrEqual(-1e-9);
+      expect(lowest, `${record.vendor} ${record.name}`).toBeLessThan(0.01);
+    }
+  });
+
+  it("owns its knots: changing the record afterwards changes nothing", () => {
+    const record = structuredClone(fileBacked[0]);
+    const prepared = prepareBlank(record);
+    const before = prepared.width.sample(record.lengthMm / 2);
+    record.curves!.width.forEach((knot) => (knot[1] = 0));
+    expect(prepared.width.sample(record.lengthMm / 2)).toBe(before);
+    expect(prepared.record.curves!.width[1][1]).not.toBe(0);
+  });
+
+  it("draws a blank with no curves exactly as before", () => {
+    // The same CSV record, with and without an absent `curves` key: the same curves, and no curves
+    // on the prepared copy — so every golden that prepares a CSV blank reads unchanged.
+    const csv = readSeedCatalog().filter(isPickable)[0];
+    const plain = prepareBlank(csv);
+    const keyed = prepareBlank({ ...csv, curves: undefined });
+    expect("curves" in plain.record).toBe(false);
+    for (let x = 0; x <= csv.lengthMm; x += 25) {
+      expect(keyed.rocker.sample(x)).toBe(plain.rocker.sample(x));
+      expect(keyed.thickness.sample(x)).toBe(plain.thickness.sample(x));
+      expect(keyed.width.sample(x)).toBe(plain.width.sample(x));
+    }
+    // And the curves are what decide it: the same stations with knots draw the knots.
+    const knotted = prepareBlank({ ...csv, curves: fileBacked[0].curves });
+    expect(knotted.width.sample(0)).toBe(fileBacked[0].curves!.width[0][1]);
   });
 });

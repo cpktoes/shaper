@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
@@ -239,4 +241,24 @@ export async function pickSavedBlank(page: Page, vendor: string, displayName: st
   await expect(button).toHaveCount(1);
   await button.click();
   await expect(dialog).toBeHidden();
+}
+
+/**
+ * The blanks the app reads from their makers' own Shape3D files (Phase 22): each one's maker, name and
+ * length, read from the committed generated file — the same way `new-board.spec.ts` reads the presets'
+ * generated file — so no spec types a name or a figure.
+ */
+export function fileBackedBlankNames(): { vendor: string; name: string; lengthMm: number }[] {
+  const file = JSON.parse(
+    readFileSync(join(__dirname, "..", "..", "db", "seed", "blanks", "shape3d-blanks.generated.json"), "utf8"),
+  ) as { blanks: { vendor: string; name: string; lengthMm: number }[] };
+  return file.blanks.map(({ vendor, name, lengthMm }) => ({ vendor, name, lengthMm }));
+}
+
+/** The DATASHEET's BLANK rows' station cells (Rocker, Thickness, Width), as the page shows them. */
+export async function datasheetBlankRows(page: Page): Promise<string[]> {
+  // The first cell of each row is its label; the five after it are the stations, nose to tail.
+  return page
+    .locator("[data-datasheet-blank-row] > div:not(:first-child)")
+    .evaluateAll((cells) => cells.map((cell) => (cell.textContent ?? "").trim()));
 }
