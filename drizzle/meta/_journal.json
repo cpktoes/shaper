@@ -141,6 +141,13 @@
       "when": 1797295579591,
       "tag": "0019_display_name_key_no_spaces",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797308759708,
+      "tag": "0020_blank_curves",
+      "breakpoints": true
     }
   ]
 }

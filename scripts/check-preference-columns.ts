@@ -40,11 +40,12 @@
  * Why a separate check at all: `drizzle-kit migrate` prints "migrations applied successfully" even
  * when it applied nothing, so that line proves nothing on its own. This script asks the database.
  *
- * It writes nothing. It prints exactly six lines:
+ * It writes nothing. It prints exactly seven lines:
  *   user_preferences: planer_max_depth_mm double precision, deck_skin_mm double precision, tip_style text, hidden_blank_makers text, rack_order text, starred_blanks text, brand_logo text, brand_logo_width integer, brand_logo_height integer, brand_layout text, brand_name text, brand_phone text, brand_address_1 text, brand_address_2 text, brand_contact text, brand_wall_logo text, brand_wall_logo_width integer, brand_wall_logo_height integer, display_name text, brand_in_shop boolean (20 of 20 columns); extra_center_thickness_mm absent (expected absent); user_preferences_display_name_key_idx present, every space ignored (expected present, every space ignored)
  *   models: locked boolean, is_public boolean, hidden_at timestamp with time zone, started_from_id uuid, started_from_name text, copy_count integer (6 of 6 columns)
  *   user_blanks: id uuid, clerk_user_id text, copy jsonb, rocker jsonb, created_at timestamp with time zone, updated_at timestamp with time zone (6 of 6 columns)
  *   model_ratings: model_id uuid, clerk_user_id text, stars smallint, created_at timestamp with time zone, updated_at timestamp with time zone (5 of 5 columns)
+ *   blanks: curves jsonb, rocker_name text, rockers jsonb (3 of 3 columns)
  *   display name key: 7 of 7 spellings of Salt Line fold to saltline here, as the app folds them; this database's \s alone takes out a no-break space: yes
  *   drizzle migrations recorded: <n>
  * with `missing` in place of any column it did not find, and the retired column's line-1 ending one
@@ -57,10 +58,12 @@
  * space either way). Line 2 reads `missing` in place of any `models` column it did not find
  * (`models: locked boolean, is_public missing, … (1 of 6 columns)` before migration 0016). Line 3 reads `missing` in place of any `user_blanks` column it did not find, and
  * `user_blanks missing (0 of 6 columns)` when the table is not there at all; line 4 the same for
- * `model_ratings` (`model_ratings missing (0 of 5 columns)`). Exits 1 when fewer than
+ * `model_ratings` (`model_ratings missing (0 of 5 columns)`). Line 5 (`blanks:`, migration 0020, Phase 22) reads `missing` in
+ * place of any of the three new `blanks` columns it did not find (`blanks: curves missing, rocker_name missing, rockers missing
+ * (0 of 3 columns)` before the migration). Exits 1 when fewer than
  * 20 of the 20 columns match their types, when fewer than 6 of the 6 `models` columns match theirs,
  * when fewer than 6 of the 6 `user_blanks` columns match theirs, when fewer than 5 of the 5
- * `model_ratings` columns match theirs, when the retired column's actual state differs from the
+ * `model_ratings` columns match theirs, when fewer than 3 of the 3 `blanks` curve columns match theirs, when the retired column's actual state differs from the
  * expected one, when migration 0018's index is missing, when the index still counts spaces (migration 0019 not
  * applied), or when fewer than 7 of the 7 spellings agree on line 5. Only column names, their types
  * and a count are ever printed — never the connection string, never row data. When the check itself
@@ -82,83 +85,27 @@
  *     npx --no-install tsx scripts/check-preference-columns.ts --thin-tips
  *   development, from a worktree (names the main checkout's env file):
  *     CHECK_ENV_FILE=/Users/kontoes/Code/shaper/.env.local npx --no-install tsx scripts/check-preference-columns.ts
- *   production — quick task 260927-qrn, run once, in the founder's terminal, from the main checkout,
- *   only AFTER the deploy that stops naming the column is live: it pulls the production settings to
- *   a temporary file, checks the column is still there, runs the drop, checks it is gone, and
- *   deletes the file on exit. Any failed step stops the rest.
- *     bash -c 'trap "rm -f .env.production.pull" EXIT INT TERM; npx vercel env pull --yes --environment=production .env.production.pull && CHECK_ENV_FILE=.env.production.pull npx --no-install tsx scripts/check-preference-columns.ts --before-drop && MIGRATE_ENV_FILE=.env.production.pull npx --no-install drizzle-kit migrate && CHECK_ENV_FILE=.env.production.pull npx --no-install tsx scripts/check-preference-columns.ts'
- *   Earlier production runs (plan 12-10, quick 260926-wmf) used the check on its own, after
- *   `npm run db:migrate:prod`.
- *   production — Phase 15 go-live, the founder only (plan 15-13), from the main checkout. Adding
- *   rack_order is ADDITIVE, so it runs BEFORE the push (CLAUDE.md Database): check first (expected
- *   `rack_order missing (4 of 5 columns)`, exit 1), then migrate, then check again (expected
- *   `rack_order text (5 of 5 columns)`, exit 0, one more migration recorded).
- *     bash -c 'trap "rm -f .env.production.pull" EXIT INT TERM; npx vercel env pull --yes --environment=production .env.production.pull && CHECK_ENV_FILE=.env.production.pull npx --no-install tsx scripts/check-preference-columns.ts'
- *     npm run db:migrate:prod
- *     bash -c 'trap "rm -f .env.production.pull" EXIT INT TERM; npx vercel env pull --yes --environment=production .env.production.pull && CHECK_ENV_FILE=.env.production.pull npx --no-install tsx scripts/check-preference-columns.ts'
+ *   production — the founder only, from the main checkout. THE RECIPE CHANGED (December 2026): Vercel now marks
+ *   DATABASE_URL and every other Postgres URL Secret, so `npx vercel env pull --environment=production` writes
+ *   `[SENSITIVE]` placeholders instead of the real settings, and `npm run db:migrate:prod` — which pulls that way —
+ *   silently applies nothing. Instead the founder writes a small settings file by hand, from the connection details
+ *   on Neon's console for the production branch (DATABASE_URL, and DATABASE_URL_UNPOOLED for the migration), keeps
+ *   it out of git (the `.env*` pattern already is) and deletes it when the run is done. Name that file in the one
+ *   variable each step reads, from the main checkout:
+ *     CHECK_ENV_FILE=<that file> npx --no-install tsx scripts/check-preference-columns.ts      (this check)
+ *     MIGRATE_ENV_FILE=<that file> npx --no-install drizzle-kit migrate                         (the migration)
+ *     SEED_ENV_FILE=<that file> npx --no-install tsx scripts/seed-blanks.ts                     (the blank catalogue)
+ *   No connection string is ever written into the repository, a plan or a message. An ADDITIVE migration runs
+ *   BEFORE the push (CLAUDE.md, Database): check first (expect the new columns `missing` and exit 1), then migrate,
+ *   then check again (expect every column present, exit 0, one more migration recorded). A removal waits for the
+ *   deploy and uses `--before-drop` for the check just before its own DROP. Every earlier go-live (the account
+ *   settings, the board lock, starred blanks, saved blanks, the brand columns, the Community Board Shop and the
+ *   display-name index) followed that order and is in production; their expected lines are the ones this
+ *   script now prints.
  *
- *   production — quick task 261008-lsy (the board lock), the founder only, from the main checkout.
- *   Adding `models.locked` is ADDITIVE, so it runs BEFORE the push (CLAUDE.md Database): check first
- *   (expected `locked missing (0 of 1 columns)`, exit 1), then migrate, then check again (expected
- *   `locked boolean (1 of 1 columns)`, exit 0, one more migration recorded). The same three commands
- *   as the Phase 15 go-live above:
- *     bash -c 'trap "rm -f .env.production.pull" EXIT INT TERM; npx vercel env pull --yes --environment=production .env.production.pull && CHECK_ENV_FILE=.env.production.pull npx --no-install tsx scripts/check-preference-columns.ts'
- *     npm run db:migrate:prod
- *     bash -c 'trap "rm -f .env.production.pull" EXIT INT TERM; npx vercel env pull --yes --environment=production .env.production.pull && CHECK_ENV_FILE=.env.production.pull npx --no-install tsx scripts/check-preference-columns.ts'
- *
- *   production — quick task 261016-usz (starred blanks on the shaper's account), the founder only,
- *   from the checkout that carries migration 0011 and the Vercel link (the main checkout). Adding
- *   `user_preferences.starred_blanks` is ADDITIVE, so it runs BEFORE the push (CLAUDE.md Database —
- *   every insert into user_preferences names every column, so code that knew the column before
- *   production had it would break every account setting's save): check first (expected
- *   `starred_blanks missing (5 of 6 columns)`, exit 1), then migrate, then check again (expected
- *   `starred_blanks text (6 of 6 columns)`, exit 0, one more migration recorded). The same three
- *   commands as above.
- *
- *   production — quick 261016-mkb (saved blanks with a custom rocker), the founder only, from the
- *   main checkout, at go-live (plan 03), AFTER 261016-usz's column above — the table is migration 0012, numbered
- *   behind that task's 0011. Adding the `user_blanks` table is ADDITIVE, so it runs BEFORE
- *   the push (CLAUDE.md Database): check first (expected `user_blanks missing (0 of 6 columns)`,
- *   exit 1), then migrate, then check again (expected `user_blanks: id uuid, … (6 of 6 columns)`,
- *   exit 0, one more migration recorded). The same three commands as the go-lives above:
- *     bash -c 'trap "rm -f .env.production.pull" EXIT INT TERM; npx vercel env pull --yes --environment=production .env.production.pull && CHECK_ENV_FILE=.env.production.pull npx --no-install tsx scripts/check-preference-columns.ts'
- *     npm run db:migrate:prod
- *     bash -c 'trap "rm -f .env.production.pull" EXIT INT TERM; npx vercel env pull --yes --environment=production .env.production.pull && CHECK_ENV_FILE=.env.production.pull npx --no-install tsx scripts/check-preference-columns.ts'
- *
- *   production — Phase 19 go-live (plan 19-08), the founder only, from the main checkout. Adding the
- *   twelve brand columns (the nine of migration 0014 and the three wall-logo columns of migration 0015)
- *   is ADDITIVE, so it runs BEFORE the push (CLAUDE.md Database): check first (expected the twelve
- *   `brand_…` columns `missing (6 of 18 columns)`, exit 1), then migrate, then check again (expected
- *   `(18 of 18 columns)`, exit 0, two more migrations recorded). The same three commands as the
- *   go-lives above.
- *
- *   production — Phase 21 go-live (plan 21-09), the founder only, from the main checkout. Migration 0016 (the
- *   Community Board Shop: five `models` columns, the `model_ratings` table and `user_preferences.display_name`) is
- *   ADDITIVE, so it runs BEFORE the push (CLAUDE.md Database). Migration 0017 (plan 21-10, D-31:
- *   `user_preferences.brand_in_shop`, the Show my logo in the Shop switch) and migration 0018 (plan 21-11, D-38: the
- *   unique index `user_preferences_display_name_key_idx` on the folded display name, no column) are additive too and
- *   land in the same one `npm run db:migrate:prod`, so production goes straight from 0015 to 0018: check first
- *   (expected `display_name missing, brand_in_shop missing (18 of 20 columns)` with
- *   `user_preferences_display_name_key_idx missing (expected present)`, `models: locked boolean, is_public missing, …
- *   (1 of 6 columns)` and `model_ratings missing (0 of 5 columns)`, exit 1), then migrate, then check again (expected
- *   `(20 of 20 columns)` with the index `present (expected present)`, `(6 of 6 columns)` and `(5 of 5 columns)`, exit 0,
- *   three more migrations recorded). The same three commands as the go-lives above:
- *     bash -c 'trap "rm -f .env.production.pull" EXIT INT TERM; npx vercel env pull --yes --environment=production .env.production.pull && CHECK_ENV_FILE=.env.production.pull npx --no-install tsx scripts/check-preference-columns.ts'
- *     npm run db:migrate:prod
- *     bash -c 'trap "rm -f .env.production.pull" EXIT INT TERM; npx vercel env pull --yes --environment=production .env.production.pull && CHECK_ENV_FILE=.env.production.pull npx --no-install tsx scripts/check-preference-columns.ts'
- *
- *   production — quick 261214-kh5, the founder only, from the main checkout. Migration 0019 rebuilds the display-name
- *   index under the same name so a space never makes a different name; it fails as a whole, changing nothing, if two
- *   accounts already hold names that differ only in spaces. So first run the clash query in the quick task's SUMMARY in
- *   Neon's console (it only reads) and change the throwaway account's name in the app until it lists no rows. Then the
- *   same three commands as the go-lives above, BEFORE the push: check first (expected the index
- *   `present, spaces counted (expected present, every space ignored)`, exit 1 — line 5 already reads 7 of 7, since it runs
- *   the new key itself, not the index), then
- *   `npm run db:migrate:prod`, then check again (expected `present, every space ignored (expected present, every space
- *   ignored)`, line 5 `7 of 7`, exit 0, one more migration recorded).
- *     bash -c 'trap "rm -f .env.production.pull" EXIT INT TERM; npx vercel env pull --yes --environment=production .env.production.pull && CHECK_ENV_FILE=.env.production.pull npx --no-install tsx scripts/check-preference-columns.ts'
- *     npm run db:migrate:prod
- *     bash -c 'trap "rm -f .env.production.pull" EXIT INT TERM; npx vercel env pull --yes --environment=production .env.production.pull && CHECK_ENV_FILE=.env.production.pull npx --no-install tsx scripts/check-preference-columns.ts'
+ *   Phase 22 (migration 0020, the blank catalogue's curves) — ADDITIVE, so before the push: the three new columns
+ *   on `blanks` read `curves missing, rocker_name missing, rockers missing (0 of 3 columns)` and exit 1 first, then
+ *   `curves jsonb, rocker_name text, rockers jsonb (3 of 3 columns)` and exit 0 after the migration.
  *
  * Which env file is read is controlled by `CHECK_ENV_FILE` (default `.env.local`, resolved from the
  * current directory), mirroring `SEED_ENV_FILE` in scripts/seed-blanks.ts: when the file exists, any
@@ -243,6 +190,17 @@ const DISPLAY_NAME_KEY_FOLD = "'[\\s\\u00a0]'::text, ''::text";
 /** Seven spellings of one name, a no-break space and a tab among them, and the one key they must all fold to. */
 const DISPLAY_NAME_SPELLINGS = ["Salt Line", "SaltLine", "SALT LINE", "  Salt   Line  ", "S a l t L i n e", "Salt\u00a0Line", "Salt\tLine"];
 const DISPLAY_NAME_FOLDED = "saltline";
+
+/**
+ * Phase 22 (D-09, D-18, D-20), migration 0020: the blank catalogue's three new columns — a blank's default
+ * entry's curves (jsonb), the name of its default plug when it has no Natural file (text) and its other plug
+ * rockers (jsonb) — and the type each must have.
+ */
+const BLANKS_COLUMNS = [
+  { name: "curves", type: "jsonb" },
+  { name: "rocker_name", type: "text" },
+  { name: "rockers", type: "jsonb" },
+] as const;
 
 /** Quick 261016-mkb, migration 0011: the shaper's saved blanks, every column and its type. */
 const USER_BLANKS_COLUMNS = [
@@ -336,6 +294,19 @@ async function main(): Promise<void> {
   }
   const ratingsPresent = MODEL_RATINGS_COLUMNS.filter(({ name, type }) => ratingsFound.get(name) === type).length;
 
+  // Read-only: the three columns Phase 22 adds to the blank catalogue, found by name.
+  const blanksResult = await db.execute(sql`
+    select column_name, data_type
+    from information_schema.columns
+    where table_name = 'blanks'
+      and column_name in ('curves', 'rocker_name', 'rockers')
+  `);
+  const blanksFound = new Map<string, string>();
+  for (const row of blanksResult.rows as Array<{ column_name: string; data_type: string }>) {
+    blanksFound.set(String(row.column_name), String(row.data_type));
+  }
+  const blanksPresent = BLANKS_COLUMNS.filter(({ name, type }) => blanksFound.get(name) === type).length;
+
   // Read-only, the index's name a bound parameter, in the register of the column reads above.
   const indexResult = await db.execute(sql`
     select indexname, indexdef
@@ -391,6 +362,10 @@ async function main(): Promise<void> {
           `(${ratingsPresent} of ${MODEL_RATINGS_COLUMNS.length} columns)`,
   );
   console.log(
+    `blanks: ${BLANKS_COLUMNS.map(({ name }) => `${name} ${blanksFound.get(name) ?? "missing"}`).join(", ")} ` +
+      `(${blanksPresent} of ${BLANKS_COLUMNS.length} columns)`,
+  );
+  console.log(
     `display name key: ${spellingsAgreeing} of ${DISPLAY_NAME_SPELLINGS.length} spellings of Salt Line fold to ` +
       `${DISPLAY_NAME_FOLDED} here, as the app folds them; this database's \\s alone takes out a no-break space: ` +
       `${bareTakesNoBreakSpace ? "yes" : "no"}`,
@@ -422,6 +397,7 @@ async function main(): Promise<void> {
     modelsPresent !== MODELS_COLUMNS.length ||
     userBlanksPresent !== USER_BLANKS_COLUMNS.length ||
     ratingsPresent !== MODEL_RATINGS_COLUMNS.length ||
+    blanksPresent !== BLANKS_COLUMNS.length ||
     retiredPresent !== expectPresent ||
     !indexIgnoresSpaces ||
     spellingsAgreeing !== DISPLAY_NAME_SPELLINGS.length

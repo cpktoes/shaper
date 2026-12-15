@@ -60,7 +60,7 @@
  * through `app/actions/user-blanks.ts`, scoped to the session's own id.
  */
 
-import type { BlankRecord, BlankStation } from "@/lib/geometry/blank";
+import type { BlankCurves, BlankRecord, BlankRockerOption, BlankStation } from "@/lib/geometry/blank";
 import type { BlankRockerSpec } from "@/lib/geometry/custom-rocker";
 import { sql } from "drizzle-orm";
 import {
@@ -228,6 +228,24 @@ export const blanks = pgTable(
     /** The maker's own page for the blank, in full, or null where it has none (quick 261114-vwo, migration 0013). */
     catalogUrl: text("catalog_url"),
     stations: jsonb("stations").$type<BlankStation[]>().notNull(),
+    /**
+     * Phase 22 (D-09, D-20), migration 0020: the blank's default rocker entry's own curves, read from the
+     * maker's Shape3D file — a rocker, a thickness and a width curve as a few dozen knots each. Null on a
+     * blank that has no file (it keeps its printed stations alone).
+     */
+    curves: jsonb("curves").$type<BlankCurves>(),
+    /**
+     * Phase 22 (D-18), migration 0020: the maker's name for the default entry's plug rocker, set only on a blank
+     * whose file set has no Natural file — its closest plug stands first under its own name (`MO6`, `HG9`). Null
+     * everywhere else, where the default entry is the blank's Natural.
+     */
+    rockerName: text("rocker_name"),
+    /**
+     * Phase 22 (D-09, D-20), migration 0020: the blank's OTHER plug rockers, each a whole record of its own
+     * (its own length, litres, stations and curves), in the chooser's order after the default. Null where
+     * the blank has only its default.
+     */
+    rockers: jsonb("rockers").$type<BlankRockerOption[]>(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
