@@ -104,6 +104,19 @@ decisions).
 - **D-21:** The presets' move to the file-backed blanks (all four captured preset blanks have files, which re-pins the
   Board Rack's litres and the Phase 14/16 goldens) is its own plan at the end of the phase, after a look.
 
+- **D-22 (the founder at 22-05's look, 2026-12-14):** On a blank with no Natural file (the seven Arctic blanks whose
+  first rocker is the plug closest to the print: 6'0" SB, 6'1" SBP, 6'4" SBM, 6'8" SBM, 7'0" SB, 7'4" SB, 7'8" SB),
+  Customize Rocker bends the blank's PRINTED catalogue rocker — the five printed figures, no curves — never a plug, not
+  even the default one; the plug in use is set aside as on a Natural blank, and the note and the dialog's header name
+  what is bent. ("Bend the printed-catalog rocker.")
+- **D-23 (same look):** The screens pass as pictured — the rocker buttons on the cards, the printed-catalog note, the
+  offer line with USE IT, Customize on a plug opening on Natural, the BLANK button and the order form line. ("Looks right,
+  build on.") A file-backed card draws a dot at every six-inch station (about twenty, where a printed card draws five);
+  he saw it and did not object.
+- **D-24 (same look):** The three plug names that carry a shaper's surname (Doyle Rocker, Yater, Marty05) are shown as
+  the maker names them ("Show them"); the seven new blanks ship with no store link for now, to be added in a quick
+  task when he has them ("Leave the links off for now"); the Arctic 8'0" SB file with no rocker name stays held.
+
 ### Claude's Discretion
 - How the generated file is shaped and where it lives (beside the CSVs under `db/seed/blanks/`, a sibling of
   `preset-blanks.generated.json`), how many points per curve it stores (sampled stations at a fine step or the curve's
