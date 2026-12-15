@@ -28,6 +28,7 @@ import {
   NATURAL_ROCKER_LABEL,
   naturalRockerRowLabel,
   OVERLAY_KEY,
+  plugSetAsideNote,
   rockerAmountText,
   rockerChangeLabel,
   rockerSliderName,
@@ -200,5 +201,13 @@ describe("the one drawing's words (quick 261017-ojc)", () => {
     expect(on.startsWith(off)).toBe(true);
     expect(on).toContain("your board drawn inside it");
     expect(blankViewName(copy, undefined, false)).toContain(blankDisplayName(copy, undefined, { vendor: true }));
+  });
+});
+
+// Phase 22 (D-10, UI-SPEC §F): the note on a plug board, the founder's words of 2026-12-14 pinned exactly.
+describe("the note on a board picked on a plug rocker (Phase 22)", () => {
+  it("says the bend starts from Natural and names the plug set aside", () => {
+    expect(plugSetAsideNote("R-Fish")).toBe("Bends the Natural rocker. R-Fish is set aside.");
+    expect(plugSetAsideNote("Reverse Rocker")).toBe("Bends the Natural rocker. Reverse Rocker is set aside.");
   });
 });

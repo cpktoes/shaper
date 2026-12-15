@@ -182,6 +182,14 @@ export const FOOTER_WORDS = {
   useNatural: "Use the natural rocker",
 } as const;
 
+/**
+ * The Customize Rocker popup's note on a board picked on a plug rocker (Phase 22, D-10, UI-SPEC §F; the
+ * founder approved the words 2026-12-14): the bend starts from the Natural, and the plug is set aside.
+ */
+export function plugSetAsideNote(name: string): string {
+  return `Bends the Natural rocker. ${name} is set aside.`;
+}
+
 /** A Rocker slider's accessible name: `Nose rocker change`, `Second tail rocker change`. */
 export function rockerSliderName(end: End, index: number): string {
   return index === 0 ? `${END_TITLE[end]} rocker change` : `Second ${END_WORD[end]} rocker change`;

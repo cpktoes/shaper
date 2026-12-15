@@ -34,6 +34,16 @@
  *
  * Each opening re-seeds the draft from the board (`draftFromSpec`) and starts with Show my board off:
  * the body is keyed on the opening's `session`, so it mounts fresh every time.
+ *
+ * Phase 22 (D-10, 22-UI-SPEC §F; the founder, 2026-12-14: "it should never bend a plug rocker like
+ * R-fish"): on a board picked on one of the maker's plug rockers, the popup opens ON the blank's
+ * Natural (`naturalCopy`, the catalogue's default entry, handed in by `BlankPickerHost`) — rows, floor,
+ * drawing and header all read it — and says so above the rows: `Bends the Natural rocker. R-Fish is set
+ * aside.` Every footer action is `applyCustomRocker(spec, naturalCopy)`, so the swap to Natural and the
+ * bend are one Undo step; `Use the natural rocker` on an untouched draft puts the board on Natural. On
+ * a Natural board, on a blank with no Natural file still on its default entry (D-18), or when the blank
+ * has left the catalogue, there is no `naturalCopy`: no note, and the board's own copy is bent as
+ * before, the header naming that copy's rocker.
  */
 
 import { useMemo, useState, type RefObject } from "react";
@@ -45,18 +55,21 @@ import { useStarredBlanks } from "@/components/starred-blanks-provider";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useUnits } from "@/components/units-provider";
+import type { BlankRecord } from "@/lib/geometry/blank";
 import {
+  blankDisplayLines,
   blankStarIdentity,
   draftFromSpec,
   isNaturalSpec,
   NATURAL_DRAFT,
+  prepareBoardBlank,
   rockerNoteParts,
   specFromDraft,
   withCustomRocker,
   type BlankRockerSpec,
   type RockerDraft,
 } from "@/lib/geometry/custom-rocker";
-import { customizeTitle, FOOTER_WORDS } from "@/lib/geometry/custom-rocker-text";
+import { customizeTitle, FOOTER_WORDS, plugSetAsideNote } from "@/lib/geometry/custom-rocker-text";
 import { starKey } from "@/lib/starred-blanks-preference";
 import { cn } from "@/lib/utils";
 import { FULL_SCREEN_CLASS, LARGE_DIALOG_CLASS } from "./blank-picker-dialog";
@@ -76,9 +89,11 @@ export interface CustomizeRockerDialogProps {
   /** Bumped on every opening, so the draft re-seeds from the board each time. */
   session: number;
   buttonRef: RefObject<HTMLButtonElement | null>;
+  /** On a board picked on a plug rocker, the catalogue's Natural entry for its blank (Phase 22, D-10). */
+  naturalCopy?: BlankRecord;
 }
 
-export function CustomizeRockerDialog({ open, onOpenChange, session, buttonRef }: CustomizeRockerDialogProps) {
+export function CustomizeRockerDialog({ open, onOpenChange, session, buttonRef, naturalCopy }: CustomizeRockerDialogProps) {
   const { blank } = useDesign();
   if (!blank) return null;
   return (
@@ -89,19 +104,29 @@ export function CustomizeRockerDialog({ open, onOpenChange, session, buttonRef }
         finalFocus={buttonRef}
         className={cn(LARGE_DIALOG_CLASS, FULL_SCREEN_CLASS)}
       >
-        <CustomizeRockerBody key={session} onClose={() => onOpenChange(false)} />
+        <CustomizeRockerBody key={session} naturalCopy={naturalCopy} onClose={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function CustomizeRockerBody({ onClose }: { onClose: () => void }) {
+function CustomizeRockerBody({ naturalCopy, onClose }: { naturalCopy?: BlankRecord; onClose: () => void }) {
   const { system } = useUnits();
-  const { blank, preparedBlank, setBlankRocker } = useDesign();
+  const { blank, preparedBlank: boardPrepared, applyCustomRocker } = useDesign();
   const { saveBlank, updateBlank, findSaved } = useSavedBlanks();
   const { setStarred } = useStarredBlanks();
   const locked = useControlsLocked();
-  const [draft, setDraft] = useState<RockerDraft>(() => (blank ? draftFromSpec(blank.rocker, blank.copy.lengthMm) : NATURAL_DRAFT));
+  // Phase 22 (D-10, UI-SPEC §F): on a board picked on a plug rocker the popup opens ON the blank's
+  // Natural at once — the rows, the floor and the drawing read it from the first frame, so a plug is
+  // never drawn and then jumps — and every Apply swaps the board to it and bends it in one Undo step.
+  // Held for this opening (the body is keyed on it), fitted once.
+  const [plugNatural] = useState(naturalCopy);
+  const naturalPrepared = useMemo(() => (plugNatural ? prepareBoardBlank({ copy: plugNatural }) : null), [plugNatural]);
+  const preparedBlank = naturalPrepared ?? boardPrepared;
+  const bentCopy = plugNatural ?? blank?.copy;
+  const [draft, setDraft] = useState<RockerDraft>(() =>
+    blank && bentCopy ? draftFromSpec(plugNatural ? undefined : blank.rocker, bentCopy.lengthMm) : NATURAL_DRAFT,
+  );
   const [showBoard, setShowBoard] = useState(false);
   // The phone's Dimensions switch (quick 261017-ojc, D-07, P-10): On every time the popup opens, like
   // Show my board is Off — this body is keyed on each opening, so neither is remembered.
@@ -110,18 +135,21 @@ function CustomizeRockerBody({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
 
   // THE one spec (one spec in, one drawing out): the draft's, normalised once per change.
-  const lengthMm = blank?.copy.lengthMm;
+  const lengthMm = bentCopy?.lengthMm;
   const draftSpec = useMemo(
     () => (lengthMm === undefined ? NATURAL_SPEC : specFromDraft(draft, lengthMm)),
     [draft, lengthMm],
   );
   const bent = useMemo(() => (preparedBlank ? withCustomRocker(preparedBlank, draftSpec) : null), [preparedBlank, draftSpec]);
 
-  if (!blank || !preparedBlank || !bent) return null;
-  const copy = blank.copy;
+  if (!blank || !bentCopy || !preparedBlank || !bent) return null;
+  /** The blank being bent: the Natural on a plug board, the board's own copy on every other. */
+  const copy = bentCopy;
   const natural = isNaturalSpec(draftSpec);
   const custom = !isNaturalSpec(blank.rocker);
   const parts = rockerNoteParts(draftSpec);
+  // The plug the board carries, set aside by any Apply — named in the note above the rows.
+  const setAside = plugNatural ? blank.copy.rockerName : undefined;
 
   /** Runs a save, then — only once it succeeded — the stars and the board. */
   async function run(write: () => Promise<{ ok: true } | { ok: false; message: string }>, after: () => void) {
@@ -134,7 +162,7 @@ function CustomizeRockerBody({ onClose }: { onClose: () => void }) {
       return;
     }
     after();
-    setBlankRocker(draftSpec);
+    applyCustomRocker(draftSpec, plugNatural);
     onClose();
   }
 
@@ -157,8 +185,9 @@ function CustomizeRockerBody({ onClose }: { onClose: () => void }) {
     );
   };
 
+  // On an untouched plug draft this is not a no-op: it puts the board on its Natural (§F).
   const useNatural = () => {
-    setBlankRocker(undefined);
+    applyCustomRocker(undefined, plugNatural);
     onClose();
   };
 
@@ -186,7 +215,8 @@ function CustomizeRockerBody({ onClose }: { onClose: () => void }) {
           <DialogDescription data-customize-rocker-note className="text-xs text-surf-ink-muted max-shell:basis-full">
             {`${copy.vendor} ${copy.name} · `}
             {natural ? (
-              "Natural"
+              // `Natural` — or, on a blank with no Natural file, its default entry's own name (D-18).
+              blankDisplayLines(copy)[1]
             ) : (
               parts.map((part, i) => (
                 <span key={i} data-rocker-note-part={part.order} className={NOTE_TONE[part.order]}>
@@ -207,6 +237,11 @@ function CustomizeRockerBody({ onClose }: { onClose: () => void }) {
           data-customize-rocker-rows
           className="w-[340px] shrink-0 overflow-y-auto pr-1 max-shell:min-h-0 max-shell:w-auto max-shell:flex-1 max-shell:overflow-y-auto [@media(max-height:500px)]:w-[300px]"
         >
+          {setAside !== undefined && (
+            <p data-customize-rocker-plug-note className="mb-2 text-xs text-surf-ink-muted">
+              {plugSetAsideNote(setAside)}
+            </p>
+          )}
           <CustomRockerRows prepared={preparedBlank} draft={draft} onDraftChange={setDraft} system={system} />
         </div>
         <div

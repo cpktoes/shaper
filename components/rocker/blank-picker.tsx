@@ -31,6 +31,12 @@
  * visit (D-13). Nothing here ever clears the pick
  * on its own — only the shaper's own tap on Remove Blank in that popup, or on another blank, does (D-08).
  *
+ * Phase 22 (D-08, D-10; 22-UI-SPEC §D, §F): once the catalogue is here, a board saved before its
+ * blank's maker's file arrived gets one muted line under Customize Rocker — `This blank's maker's curve
+ * is now available.` and `Use It` (`blank-curve-offer.tsx`) — which takes the curve under the board's
+ * own placement and bend in one Undo step and hands focus to the BLANK button. And on a board picked on
+ * a plug rocker, Customize Rocker is handed the blank's Natural entry, so a bend never starts from a plug.
+ *
  * Every number goes through `lib/geometry/measure-display.ts` by way of the sentences in
  * `lib/geometry/blank-reasons.ts` (CLAUDE.md Rule 2). Catalogue text is rendered as React text only
  * (T-11-32).
@@ -40,7 +46,7 @@
  * width or height; the popup's size does (`blank-picker-dialog.tsx`).
  */
 
-import { Suspense, use, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Suspense, use, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useDesign } from "@/components/design/design-store";
 import { useControlsLocked } from "@/components/design/use-controls-locked";
 import { useBlankMakers } from "@/components/blank-makers-provider";
@@ -52,6 +58,7 @@ import { blankMakersNote, catalogsPhrase } from "@/lib/blanks/vendors";
 import type { BlankCatalogResult } from "@/lib/db/blanks";
 import type { BlankRecord } from "@/lib/geometry/blank";
 import { catalogueExtremes } from "@/lib/geometry/blank-fit";
+import { curveOfferFor, naturalEntryFor } from "@/lib/geometry/blank-rockers";
 import { blankDisplayLines, isNaturalSpec } from "@/lib/geometry/custom-rocker";
 import type { SavedBlanksAccount } from "@/lib/saved-blanks-preference";
 import { EMPTY_BROWSE_FILTERS, type BlankBrowseFilters, type BlankSort, type RangeKind } from "@/lib/geometry/blank-browse";
@@ -59,6 +66,7 @@ import { blankRowMeta, blankRowVolume, emptyListMessage, pickBlankSummary } from
 import { cn } from "@/lib/utils";
 import { BlankThumbnail } from "./blank-card";
 import { BlankCatalogLink } from "./blank-catalog-link";
+import { BlankCurveOffer } from "./blank-curve-offer";
 import { BlankFlag } from "./blank-flag";
 import { RemoveBlankDialog } from "./remove-blank-dialog";
 import { BlankPickerDialog, type BlankBrowseState } from "./blank-picker-dialog";
@@ -196,6 +204,22 @@ function UnavailableDialog({ open, setOpen, buttonRef }: Pick<HostProps, "open" 
 function BlankPickerHost({ catalog, savedBlanks, open, setOpen, buttonRef, browse, onChangeFitRules }: HostProps) {
   const result = use(catalog);
   const saved = use(savedBlanks);
+  const { blank, pickBlank } = useDesign();
+  const locked = useControlsLocked();
+  const blanks = result.status === "unavailable" ? null : result.blanks;
+  const copy = blank?.copy ?? null;
+  // The maker's curve on offer for a board saved before its blank's file arrived (Phase 22, D-08): only
+  // once the catalogue is here, and gone once taken, swapped or removed — it reads the board's own copy.
+  const offer = useMemo(() => (copy && blanks ? curveOfferFor(copy, blanks) : null), [copy, blanks]);
+  // Customize Rocker always bends the Natural, never a plug (D-10, the founder 2026-12-14: "it should
+  // never bend a plug rocker like R-fish"): on a board picked on a plug, the catalogue's default entry
+  // for its blank. None on a Natural board, nor on a blank with no Natural file whose board is still on
+  // its default entry (D-18), nor when the blank has left the catalogue — those bend their own copy.
+  const naturalCopy = useMemo(() => {
+    if (!copy || !blanks || copy.rockerName === undefined) return undefined;
+    const natural = naturalEntryFor(copy, blanks);
+    return natural === null || natural.rockerName === copy.rockerName ? undefined : natural;
+  }, [copy, blanks]);
   return (
     <SavedBlanksProvider account={saved}>
       {result.status === "unavailable" ? (
@@ -221,7 +245,19 @@ function BlankPickerHost({ catalog, savedBlanks, open, setOpen, buttonRef, brows
           onChangeFitRules={onChangeFitRules}
         />
       )}
-      <CustomizeRockerSection />
+      <CustomizeRockerSection naturalCopy={naturalCopy} />
+      {offer !== null && blank && (
+        <BlankCurveOffer
+          offer={offer}
+          locked={locked}
+          onUse={() => {
+            // The maker's curve under the board's own placement and bend — one Undo step — then focus
+            // on the BLANK button, which now reads the new figures (§D).
+            pickBlank(offer, blank.placement, blank.rocker);
+            buttonRef.current?.focus();
+          }}
+        />
+      )}
     </SavedBlanksProvider>
   );
 }

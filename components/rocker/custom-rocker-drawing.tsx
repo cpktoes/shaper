@@ -82,12 +82,17 @@ export function CustomRockerDrawing({
   // With the board on: the draft's own side profile — the board's outline, rocker and foil, its blank
   // bent by the draft (measured at plan time: 2–8 ms a change, well under a frame) — carried into the
   // blank's frame so the board draws inside the same picture (quick 261017-ojc, P-3).
+  // The blank is the one the popup bends (`bent.record`) — on a board picked on a plug rocker that is
+  // the Natural the popup opened on, not the plug (Phase 22, D-10); on every other board, the board's own.
+  const bentRecord = bent.record;
   const board = useMemo(
     () =>
       showBoard && blank
-        ? boardInBlankFrame(designSideProfile({ outline, rocker, foil, blank: { ...blank, rocker: draftSpec } }, LIVE_DESIGN_RULES))
+        ? boardInBlankFrame(
+            designSideProfile({ outline, rocker, foil, blank: { ...blank, copy: bentRecord, rocker: draftSpec } }, LIVE_DESIGN_RULES),
+          )
         : null,
-    [showBoard, outline, rocker, foil, blank, draftSpec],
+    [showBoard, outline, rocker, foil, blank, bentRecord, draftSpec],
   );
 
   return (
