@@ -32,15 +32,20 @@ decisions).
 - **D-03:** The Pick a Blank cards' catalogue links keep going to each maker's own PDF or web page (quick 261114-vwo's
   `catalog_url`); nothing changes there.
 - **D-04:** The two Arctic PDFs and any file whose name says OLD (`94_Gun OLDNAT`, `99_Gun OLDNAT`, `106_Gun OLDNAT`)
-  are skipped. One Marko 10'2 M file is a protected Shape3D file with no readable curves and is skipped too.
+  are skipped. All three Marko 10'2 M files are protected Shape3D files with no readable curves and are skipped too
+  (research 2026-12-14 found three, not one); that blank keeps its printed stations and the report says so.
 
 ### What the file's figures replace
 - **D-05:** For a blank with a maker's file, the file's figures are what the app quotes everywhere: the DATASHEET's
   blank rows, the Pick a Blank card, the BLANK button, Customize Rocker's stations. The October 2026 hand corrections
   of the printed figures are superseded for those blanks. (His pick: "The file's figures everywhere".)
 - **D-06:** The file's headline wins too: length, widest width, thickest point and the tip rockers come from the file's
-  curves; litres are worked out from the file's own shape by the app's volume maths, so the card's litres agree with
-  the drawing. The catalogue's printed litres are only cross-checked (D-14's report).
+  curves. **Litres are the file's own Volume figure** (Shape3D's, in decilitres, divided to litres — it matches the
+  printed litres to a mean ratio of 0.998), not an estimate of the app's own: the app has no blank-litres formula and
+  the best one tried is only within ±4%. The 17 older (version 8) files carry no Volume and keep the printed litres,
+  flagged in D-14's report. (The founder, 2026-12-14, on the research's question.) **Length is the file's plan length**,
+  even though US Blanks prints the developed length and file-backed US blanks read about 0.7" shorter; the report lists
+  every blank that moves in or out of "long enough" (his pick: "Use the file's length").
 - **D-07:** A file-backed blank lists stations every 6 inches for every maker — tail, 6, 12, 18 … to the centre and
   the same from the nose, as US Blanks print — whatever its maker printed. A blank without a file keeps exactly the
   stations its maker printed.
@@ -65,9 +70,12 @@ decisions).
   blank name. Natural prints nothing extra, as today.
 
 ### Unmatched blanks and files
-- **D-13:** A maker's file with no blank in the catalogue becomes a new catalogue blank, named from the file (the seven
-  Marko files: 8'0, 9'0, 10'0 and 11'0 SUP, 9'0 and 12'0 GUN, 5'2.5 Wake Thick). Its catalogue link points at the
-  maker's store page for the model where one exists, else none.
+- **D-13:** A maker's file with no blank in the catalogue becomes a new catalogue blank, named from the file. Research
+  (2026-12-14) corrected the list: seven new blanks in all — three US Blanks (`7'3"AX`, `8'1"EAX`, `8'6"EAX`), one
+  Arctic (`7'8" SB`) and three Marko (`9'0" Gun`, `12'0" Gun`, the wake-surf Thick); the five Marko SUP files match the
+  existing MK-SUP-STD blanks and fix four of them that were unpickable for a missing thickness. A new blank's catalogue
+  link points at the maker's store page for the model where one exists, else none; names and links are listed in the
+  report for the founder's eye.
 - **D-14:** The build writes a review report into the repo, like the October audit's, listing every station where the
   file and the printed catalogue disagree by more than a quarter inch, so the founder can raise it with the maker; the
   file still wins (D-05). Where one blank has two files (`64_SBM_MO7` and `64_SBM_MO7_1`; a dated `… 2022` beside an
@@ -80,8 +88,21 @@ decisions).
 - **D-16:** The blank seen from above (ROCKER's TOP VIEW tab and the corner drawing on a computer) draws the maker's
   real outline from the file, nose and tail included, with the board's outline laid on it. A blank with no file keeps
   today's parabola-from-the-tip drawing.
-- **D-17:** No names from the files: nothing on screen says who designed a blank (the files' Author fields — Pat Rawson,
-  Larry Mabile / Skip Frye, Jon Pyzel …) or that a file exists. Only the curve's figures leave a file (D-02).
+- **D-17:** No names from the files: nothing on screen says who designed a blank (the files' Author fields) or that a
+  file exists. Only the curve's figures leave a file (D-02). **Exception, the founder 2026-12-14:** a plug rocker whose
+  maker's model name carries a shaper's surname (three Arctic plugs) is listed under that name — it is the product's
+  name as the maker sells it, like the blank's own name, not a credit read from inside the file.
+
+### Research rulings (the founder, 2026-12-14, after 22-RESEARCH.md)
+- **D-18:** For the 8 Arctic blanks that have plug files but no Natural file, the file whose rocker lies closest to the
+  printed rocker stands first in the chooser as the default, under its own name; no entry called Natural on that blank.
+  (His pick over keeping the printed stations as Natural.)
+- **D-19:** US Blanks `10'6"AX`, whose file's outline is 9.4 cm narrower than its own header and the print, stays on its
+  printed stations and is listed in the report (the research's recommendation, taken as Claude's discretion).
+- **D-20:** A plug rocker is a whole record (its own bottom, deck and outline — they differ by up to about 2"), stored
+  per variant, not a rocker patch on the Natural; Natural first in every chooser (D-09).
+- **D-21:** The presets' move to the file-backed blanks (all four captured preset blanks have files, which re-pins the
+  Board Rack's litres and the Phase 14/16 goldens) is its own plan at the end of the phase, after a look.
 
 ### Claude's Discretion
 - How the generated file is shaped and where it lives (beside the CSVs under `db/seed/blanks/`, a sibling of
