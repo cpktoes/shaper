@@ -85,6 +85,29 @@ orders, and getting them the wrong way round breaks the live site both times:
 Either way the development branch is migrated during the work itself, so what production
 receives has already been applied and re-applied at least once.
 
+**Production's connection string comes from a file the founder writes by hand — since
+2026-12-14 `npm run db:migrate:prod` no longer reaches production.** Vercel now marks
+`DATABASE_URL` and every other Postgres URL as Secret, so `vercel env pull
+--environment=production` writes the word `[SENSITIVE]` where each string used to be, and
+the script that pulls that file quietly connects to nothing. So the founder opens the
+production branch's connection details in Neon's console, writes the string into a small
+file of his own at the repo root, and names it for the one command that needs it —
+`MIGRATE_ENV_FILE=<file> npx --no-install drizzle-kit migrate` to migrate,
+`CHECK_ENV_FILE=<file> npx --no-install tsx scripts/check-preference-columns.ts` to read the
+columns back, `SEED_ENV_FILE=<file> npx --no-install tsx scripts/seed-blanks.ts` (then
+`--check`) to seed the blank catalogue. Drizzle's success line proves little on its own, so
+the read-back is the proof: the column check names every column it expects and the
+`drizzle migrations recorded:` count rises by one per migration, and the seed's `--check`
+reads every row back against the shipped catalogue. Agents never type any of these, never
+read or name the file, and never push; the order stays as above (additive migration first,
+then the deploy, then the seed). Phase 22 went live this way on 2026-12-15 (migration
+0020, then the 230-blank seed). The file is deleted when the last command is done, and it
+must not sit in the folder in the meantime beyond those minutes: Next.js itself reads any
+file named `.env.production*` whenever it builds or serves a production build on this
+machine (`npm run build`, `next start`, `npm run test:e2e:prod`), and that file outranks
+`.env.local`, so a forgotten one would quietly point a local production build at the real
+shapers' boards instead of the development copy.
+
 ## Rule 1 — geometry math lives in `lib/geometry/`, pure and tested
 
 The calculators *are* the product: a shaper has to trust these numbers enough to cut foam
