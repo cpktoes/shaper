@@ -4,11 +4,11 @@ milestone: v1.6
 milestone_name: "Premium: Your Brand and Pro Files"
 current_phase: 22
 current_phase_name: High-Res Blanks from the Makers' Shape3D Files
-status: discussed
+status: planning
 stopped_at: "Phase 22 context gathered 2026-12-14 (D-01–D-17); next /gsd-plan-phase 22 (research first: Shape3D decoding, name matching, the generated file)"
 last_updated: "2026-12-15T00:26:58.185Z"
 last_activity: 2026-12-14
-last_activity_desc: Phase 22 context gathered (17 decisions); the Shop-score fix live as main c01a7ad1
+last_activity_desc: Phase 22 researched + UI contract approved; planning on Fable; the three walk fixes live
 progress:
   total_phases: 3
   completed_phases: 3
@@ -36,8 +36,8 @@ Before this: v1.4 — Foil the Way a Shaper Cuts It — closed 2026-09-27, archi
 
 Phase: 22 — High-Res Blanks from the Makers' Shape3D Files — DISCUSSED 2026-12-14 (Phase 21 COMPLETE 2026-12-14, live since 2026-12-12 as main d962fa62, verified 14/14)
 Plan: 11 of 11 complete (Phase 21); 5 of 5 (Phase 20); 9 of 9 (Phase 19)
-Status: Phase 22 context gathered 2026-12-14 (22-CONTEXT.md, D-01–D-17: the makers' curves win everywhere, stations every 6", a rocker chooser in Pick a Blank with Natural first, unmatched files become blanks, a review report, no names from the files); next /gsd-plan-phase 22. Of the three quick tasks from the walk, the Shop score's fixed anchor (kh3) is LIVE as main c01a7ad1; the caption line (kh4) is building; the display-name check (kh5) waits its turn, then the founder's production migration. v1.7 Turn on Pro after Phase 22
-Last activity: 2026-12-14 — Phase 22 discussed in four areas (17 decisions) and the Shop-score fix pushed live as main c01a7ad1. Before it: Phase 21 complete: the founder walked the five human checks on the live site with a second account (name clash, a saved copy's Started from, Hide blanking it, the Pro logo switch, the Shop's order) — all passed; two things seen on the way became quick tasks (a one-vote board above a two-vote one at the same stars, the caption cutting the copied board's name) plus one tightening (spaces inside a name)
+Status: Phase 22 researched and its design contract approved 2026-12-14 (22-RESEARCH.md: the makers' files decode exactly, Volume in decilitres, 202 usable files, seven new blanks; 22-CONTEXT.md D-01–D-21; 22-UI-SPEC.md approved 6/6 from four mock-up pictures the founder ruled on: a row of rocker buttons with no caption, USE IT under Customize Rocker, Customize opens on the Natural at once, `catalog`); the planner is running on Fable. All three quick tasks from the walk are LIVE: kh3 main c01a7ad1, kh4 main dc596da8, kh5 main 4f8c1818 (production migration 0019 typed by the founder before the push). v1.7 Turn on Pro after Phase 22
+Last activity: 2026-12-14 — Phase 22 researched, four research rulings taken (D-18–D-21), the UI contract approved from mock-ups, planning started on Fable; the three walk fixes all live (kh3, kh4, kh5). Earlier the same day Phase 22 was discussed in four areas (17 decisions) and the Shop-score fix pushed live as main c01a7ad1. Before it: Phase 21 complete: the founder walked the five human checks on the live site with a second account (name clash, a saved copy's Started from, Hide blanking it, the Pro logo switch, the Shop's order) — all passed; two things seen on the way became quick tasks (a one-vote board above a two-vote one at the same stars, the caption cutting the copied board's name) plus one tightening (spaces inside a name)
 
 ## Performance Metrics
 
