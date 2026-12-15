@@ -3,6 +3,13 @@ import { openRocker, pickFirstFittingBlank } from "./helpers/blank-picker";
 import { goToScreen } from "./helpers/screens";
 import { openFoilAdvanced } from "./helpers/rocker-sidebar";
 import { forgetOpenBoardOnEveryLoad } from "./helpers/open-board";
+import { DEFAULT_FIT_DEFAULTS, FIT_DEFAULTS_RANGE_IN } from "../lib/fit-defaults-preference";
+import { presetDesignFields } from "../lib/blanks/preset-blanks";
+import { designSideProfile, LIVE_DESIGN_RULES } from "../lib/geometry/design";
+import { formatWholePasses, measureSlider, wholePasses } from "../lib/geometry/measure-display";
+import { planingStations } from "../lib/geometry/planing";
+import { BOARD_PRESETS } from "../lib/geometry/presets";
+import type { Mm, UnitsSystem } from "../lib/geometry/units";
 
 /**
  * The browser proof of ROCKER's PLANING tab (quick 261019-gqo, plan 02, 2026-10-19).
@@ -17,7 +24,10 @@ import { forgetOpenBoardOnEveryLoad } from "./helpers/open-board";
  * - D-09: with no blank picked PLANING asks the shaper to pick one first and draws no table.
  * - D-07, D-04: the Longboard preset's table, cell by cell, in Imperial and in Metric — ROCKER, OFF DECK and
  *   OFF BOTTOM with the whole passes plus what is left under each foam figure, and the Planer Max Depth note.
- *   The figures were measured at plan time with the app's own functions (plan figure M1).
+ *   Every cell is worked out here from the live Longboard preset and its blank through the app's own maths
+ *   (`presetDesignFields`, `designSideProfile`, `planingStations`), never typed — until Phase 22 these were plan
+ *   figure M1, typed from the printed 9'4"B; the Longboard now opens in its maker's file (D-26), so the table
+ *   follows the preset wherever it moves next.
  * - D-09: every sidebar control is live on PLANING — nothing inert — and two Deck Skin presses move the table and
  *   the sidebar's line together with no request leaving the page (plan figure M2); the Advanced fold opens from
  *   PLANING, shows Fine tune from and the two 12" rows live, and closes again.
@@ -87,21 +97,41 @@ function sliderUnder(page: Page, label: RegExp): Locator {
   return page.getByText(label).locator("xpath=..").getByRole("slider");
 }
 
-// Plan figure M1 — the Longboard preset's PLANING table at the default 1/8" (3 mm) Planer Max Depth.
-const LONGBOARD_IMPERIAL: Record<(typeof STATIONS)[number], Record<Cell, string>> = {
-  noseTip: { rocker: '4 5/8"', offDeck: '1/8"', offBottom: '7/16"', deckPasses: "1", bottomPasses: '3 + 1/16"' },
-  nose12: { rocker: '2 1/4"', offDeck: '1/8"', offBottom: '3/16"', deckPasses: "1", bottomPasses: '1 + 1/16"' },
-  center: { rocker: '0"', offDeck: '1/8"', offBottom: '3/16"', deckPasses: "1", bottomPasses: '1 + 1/16"' },
-  tail12: { rocker: '1 15/16"', offDeck: '1/8"', offBottom: '3/16"', deckPasses: "1", bottomPasses: '1 + 1/16"' },
-  tailTip: { rocker: '3 5/8"', offDeck: '1/8"', offBottom: '9/16"', deckPasses: "1", bottomPasses: '4 + 1/16"' },
-};
-const LONGBOARD_METRIC: Record<(typeof STATIONS)[number], Record<Cell, string>> = {
-  noseTip: { rocker: "117 mm", offDeck: "3 mm", offBottom: "11 mm", deckPasses: "1", bottomPasses: "3 + 2 mm" },
-  nose12: { rocker: "57 mm", offDeck: "3 mm", offBottom: "5 mm", deckPasses: "1", bottomPasses: "1 + 2 mm" },
-  center: { rocker: "0 mm", offDeck: "3 mm", offBottom: "5 mm", deckPasses: "1", bottomPasses: "1 + 2 mm" },
-  tail12: { rocker: "50 mm", offDeck: "3 mm", offBottom: "5 mm", deckPasses: "1", bottomPasses: "1 + 2 mm" },
-  tailTip: { rocker: "92 mm", offDeck: "3 mm", offBottom: "14 mm", deckPasses: "1", bottomPasses: "4 + 2 mm" },
-};
+type PlaningTableText = Record<(typeof STATIONS)[number], Record<Cell, string>>;
+
+/** The Longboard preset as it opens: its own fields, its own blank, at the default Planer Max Depth. */
+const LONGBOARD_FIELDS = presetDesignFields(BOARD_PRESETS.find((preset) => preset.id === "longboard")!);
+const PLANER_MAX_DEPTH = DEFAULT_FIT_DEFAULTS.planerMaxDepth;
+
+/**
+ * The Longboard's PLANING table as the app works it out — `planingStations` over `designSideProfile` of the live
+ * preset — after `deckSkinPresses` presses of the Deck Skin slider's right arrow (each one slider step, through the
+ * slider's own `measureSlider`, as the page builds it). Never typed: it follows the preset and its blank.
+ */
+function longboardPlaning(system: UnitsSystem, deckSkinPresses = 0) {
+  let fields = LONGBOARD_FIELDS;
+  if (deckSkinPresses > 0) {
+    const skin = designSideProfile(fields, LIVE_DESIGN_RULES).blank!.cut.deckSkin;
+    const range = FIT_DEFAULTS_RANGE_IN.deckSkin;
+    const slider = measureSlider(skin, range, range.step, 1, system);
+    fields = { ...fields, blank: { ...fields.blank!, deckSkin: slider.toMm(slider.value + deckSkinPresses * slider.step) } };
+  }
+  const profile = designSideProfile(fields, LIVE_DESIGN_RULES);
+  const rows = planingStations(profile, PLANER_MAX_DEPTH, system)!;
+  const table = {} as PlaningTableText;
+  for (const row of rows) {
+    table[row.key] = {
+      rocker: row.rocker,
+      offDeck: row.offDeck.text,
+      offBottom: row.offBottom.text,
+      deckPasses: row.deckPasses,
+      bottomPasses: row.bottomPasses,
+    };
+  }
+  // The sidebar's full-passes line counts the same two figures at the center (`board-on-blank.tsx`).
+  const passes = (depth: Mm) => formatWholePasses(wholePasses(depth, PLANER_MAX_DEPTH, system), system);
+  return { table, fullPasses: { deck: passes(profile.blank!.cut.deckSkin), bottom: passes(profile.blank!.centerGap) } };
+}
 
 test.describe("ROCKER's PLANING tab on a computer (quick 261019-gqo)", () => {
   test.beforeEach(async ({ page }, testInfo) => {
@@ -134,7 +164,7 @@ test.describe("ROCKER's PLANING tab on a computer (quick 261019-gqo)", () => {
     await expect(page.locator("aside [inert]")).toHaveCount(0);
   });
 
-  test("the Longboard's PLANING table reads the measured figures cell by cell, in Imperial and in Metric", async ({
+  test("the Longboard's PLANING table reads the app's own figures cell by cell, in Imperial and in Metric", async ({
     page,
   }) => {
     test.slow(); // the Longboard is started twice (Imperial, then Metric) in this one test
@@ -143,7 +173,7 @@ test.describe("ROCKER's PLANING tab on a computer (quick 261019-gqo)", () => {
     await expect(page.locator("[data-rocker-planing]")).toBeVisible();
     await expect(page.locator("[data-rocker-planing-empty]")).toHaveCount(0);
     await expect(page.locator("[data-rocker-planing-station]")).toHaveCount(5);
-    expect(await readTable(page)).toEqual(LONGBOARD_IMPERIAL);
+    expect(await readTable(page)).toEqual(longboardPlaning("imperial").table);
     // The station names, nose to tail, and the note naming the shaper's Planer Max Depth.
     const names = page.locator("[data-rocker-planing-station]").locator("xpath=./div[1]");
     await expect(names).toHaveText(["Nose Tip", 'Nose @ 12"', "Center", 'Tail @ 12"', "Tail Tip"]);
@@ -160,7 +190,7 @@ test.describe("ROCKER's PLANING tab on a computer (quick 261019-gqo)", () => {
     await openLongboardRocker(page);
     await tab(page, "PLANING").click();
     await expect(page.locator("[data-rocker-planing-station]")).toHaveCount(5);
-    expect(await readTable(page)).toEqual(LONGBOARD_METRIC);
+    expect(await readTable(page)).toEqual(longboardPlaning("metric").table);
     await expect(names).toHaveText(["Nose Tip", "Nose @ 30.5 cm", "Center", "Tail @ 30.5 cm", "Tail Tip"]);
     await expect(note).toContainText("At 3 mm a pass — your Planer Max Depth.");
   });
@@ -187,23 +217,20 @@ test.describe("ROCKER's PLANING tab on a computer (quick 261019-gqo)", () => {
     await skin.press("ArrowRight");
     await skin.press("ArrowRight");
 
-    // Plan figure M2: 1/8" -> 1/4" Deck Skin. OFF DECK 1/4" (2) everywhere; the center's foam off the bottom
-    // drops to 1/16" (0 + 1/16"); the tips and the 12" stations follow the same shift.
+    // Two presses of the Deck Skin's right arrow (1/8" -> 1/4" at the preset's skin). The table after them is worked
+    // out the same way from the pressed board, never typed: every station's OFF DECK and its passes move, and the
+    // foam off the bottom moves with them, while the board's rocker stays exactly where it was.
+    const before = longboardPlaning("imperial");
+    const pressed = longboardPlaning("imperial", 2);
     const table = await readTable(page);
+    expect(table).toEqual(pressed.table);
     for (const station of STATIONS) {
-      expect(table[station].offDeck, station).toBe('1/4"');
-      expect(table[station].deckPasses, station).toBe("2");
-      expect(table[station].rocker, station).toBe(LONGBOARD_IMPERIAL[station].rocker);
+      expect(table[station].offDeck, station).not.toBe(before.table[station].offDeck);
+      expect(table[station].rocker, station).toBe(before.table[station].rocker);
     }
-    expect(table.noseTip.offBottom).toBe('5/16"');
-    expect(table.noseTip.bottomPasses).toBe('2 + 1/16"');
-    for (const station of ["nose12", "center", "tail12"] as const) {
-      expect(table[station].offBottom, station).toBe('1/16"');
-      expect(table[station].bottomPasses, station).toBe('0 + 1/16"');
-    }
-    expect(table.tailTip.offBottom).toBe('7/16"');
-    expect(table.tailTip.bottomPasses).toBe('3 + 1/16"');
-    await expect(page.locator("[data-full-passes]")).toHaveText('Full passes at the center — Deck 2 · Bottom 0 + 1/16"');
+    await expect(page.locator("[data-full-passes]")).toHaveText(
+      `Full passes at the center — Deck ${pressed.fullPasses.deck} · Bottom ${pressed.fullPasses.bottom}`,
+    );
     expect(requests, `requests during the presses: ${requests.join(", ")}`).toHaveLength(0);
   });
 

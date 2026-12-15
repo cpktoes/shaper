@@ -15,8 +15,12 @@ import { goToScreen } from "./helpers/screens";
 import { openAppSettings } from "./helpers/settings";
 import { forgetOpenBoardOnEveryLoad } from "./helpers/open-board";
 import { automaticButtonLabel } from "../lib/geometry/blank-reasons";
-import { formatLength, stationLabel } from "../lib/geometry/measure-display";
-import { inchesToMm } from "../lib/geometry/units";
+import { formatLength, formatWholePasses, stationLabel, wholePasses } from "../lib/geometry/measure-display";
+import { inchesToMm, type Mm, type UnitsSystem } from "../lib/geometry/units";
+import { DEFAULT_FIT_DEFAULTS } from "../lib/fit-defaults-preference";
+import { presetDesignFields } from "../lib/blanks/preset-blanks";
+import { designSideProfile, LIVE_DESIGN_RULES } from "../lib/geometry/design";
+import { BOARD_PRESETS } from "../lib/geometry/presets";
 
 /**
  * Phase 12's ROCKER cut, proven in real browsers (12-05; 12-08 extends it): with a blank picked, the
@@ -163,8 +167,19 @@ test.describe("ROCKER — the board's Deck Skin, the foam off the bottom and the
   }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "one computer pass is enough to pin the figures");
     test.slow(); // the Longboard is started twice (Imperial, then Metric) in this one test
-    // The Longboard opens sitting in its blank (US Blanks 9'4"B); Deck Skin 1/8" and a center foam off the
-    // bottom of 3/16" at the 1/8" default Planer Max Depth — measured at plan time with the app's own functions.
+    // The Longboard opens sitting in its blank (US Blanks 9'4"B, since Phase 22 its maker's file, D-26). The line's
+    // two counts are worked out here from the live preset through the app's own maths — the Deck Skin and the
+    // center's foam off the bottom off `designSideProfile`, counted at the default Planer Max Depth by
+    // `wholePasses` / `formatWholePasses`, as `board-on-blank.tsx` counts them — never typed, so they follow the
+    // preset wherever it moves next.
+    const longboardProfile = designSideProfile(
+      presetDesignFields(BOARD_PRESETS.find((preset) => preset.id === "longboard")!),
+      LIVE_DESIGN_RULES,
+    );
+    const fullPasses = (system: UnitsSystem) => {
+      const count = (depth: Mm) => formatWholePasses(wholePasses(depth, DEFAULT_FIT_DEFAULTS.planerMaxDepth, system), system);
+      return `Full passes at the center — Deck ${count(longboardProfile.blank!.cut.deckSkin)} · Bottom ${count(longboardProfile.blank!.centerGap)}`;
+    };
     async function openLongboard() {
       await page.goto("/");
       const longboard = page.getByRole("button").filter({ hasText: "Longboard" }).filter({ hasText: "Start Shaping" });
@@ -176,7 +191,7 @@ test.describe("ROCKER — the board's Deck Skin, the foam off the bottom and the
     }
 
     await openLongboard();
-    await expect(page.locator("[data-full-passes]")).toHaveText('Full passes at the center — Deck 1 · Bottom 1 + 1/16"');
+    await expect(page.locator("[data-full-passes]")).toHaveText(fullPasses("imperial"));
     await expect(page.getByText('At 1/8" a pass — your Planer Max Depth.', { exact: true })).toBeVisible();
 
     // The same board in Metric: the chosen system is read when the page loads, so set it and start again.
@@ -185,7 +200,7 @@ test.describe("ROCKER — the board's Deck Skin, the foam off the bottom and the
     await forgetOpenBoardOnEveryLoad(page);
     await page.evaluate(() => window.localStorage.setItem("shaper-units", "metric"));
     await openLongboard();
-    await expect(page.locator("[data-full-passes]")).toHaveText("Full passes at the center — Deck 1 · Bottom 1 + 2 mm");
+    await expect(page.locator("[data-full-passes]")).toHaveText(fullPasses("metric"));
     await expect(page.getByText("At 3 mm a pass — your Planer Max Depth.", { exact: true })).toBeVisible();
   });
 

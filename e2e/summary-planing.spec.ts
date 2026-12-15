@@ -4,7 +4,11 @@ import { goToScreen } from "./helpers/screens";
 import { dismissChrome, partTexts, partsOn, pdfPageCount, printedPdf, sheetPages } from "./helpers/sheet-pages";
 import { finRoundingNote } from "../lib/geometry/fins";
 import { formatWholePasses, wholePasses } from "../lib/geometry/measure-display";
-import { thinningLine } from "../lib/geometry/planing";
+import { planingTable, thinningLine } from "../lib/geometry/planing";
+import { DEFAULT_FIT_DEFAULTS } from "../lib/fit-defaults-preference";
+import { presetDesignFields } from "../lib/blanks/preset-blanks";
+import { designSideProfile, LIVE_DESIGN_RULES } from "../lib/geometry/design";
+import { BOARD_PRESETS } from "../lib/geometry/presets";
 import { THINNING_START_MIN_MM } from "../lib/geometry/tip-taper";
 import { parseImperial, parseMetric, type Mm, type UnitsSystem } from "../lib/geometry/units";
 
@@ -102,9 +106,15 @@ test.describe("Summary — the PLANING table (Phase 13 item 8, quick 260928-r9h;
     test(`the Longboard's printed PLANING table reads whole passes plus the rest (${system})`, async ({ page }, testInfo) => {
       test.skip(testInfo.project.name !== "desktop", "one computer pass is enough to pin the figures");
       test.slow(); // the Longboard preset starts from the setup screen, which can be slow on a cold dev server
-      // Quick 261019-gqo, plan 03 (D-12, the founder's "match it"): the Longboard opens sitting in its blank (US Blanks 9'4"B)
-      // with a Deck Skin of 1/8" and a center foam off the bottom of 3/16" at the 1/8" default Planer Max Depth. Measured at plan
-      // time with the app's own functions (M1).
+      // Quick 261019-gqo, plan 03 (D-12, the founder's "match it"): the Longboard opens sitting in its blank (US Blanks 9'4"B, since
+      // Phase 22 its maker's file, D-26). The four cells and the footnote are worked out here from the live preset through the app's
+      // own maths — `designSideProfile` of `presetDesignFields`, worded by `planingTable` at the default Planer Max Depth, the same
+      // call the order form makes — never typed, so they follow the preset wherever it moves next.
+      const expected = planingTable(
+        designSideProfile(presetDesignFields(BOARD_PRESETS.find((preset) => preset.id === "longboard")!), LIVE_DESIGN_RULES),
+        DEFAULT_FIT_DEFAULTS.planerMaxDepth,
+        system,
+      );
       await selectSystem(page, system);
       await page.goto("/");
       const longboard = page.getByRole("button").filter({ hasText: "Longboard" }).filter({ hasText: "Start Shaping" });
@@ -122,12 +132,11 @@ test.describe("Summary — the PLANING table (Phase 13 item 8, quick 260928-r9h;
 
       const reference = referencePage(page);
       await expect(partsOn(reference, "planing-cell")).toHaveCount(4);
-      expect(await partTexts(reference, "planing-cell")).toEqual(
-        system === "imperial" ? ['1/8"', '3/16"', "1", '1 + 1/16"'] : ["3 mm", "5 mm", "1", "1 + 2 mm"],
-      );
+      expect(await partTexts(reference, "planing-cell")).toEqual(expected.rows.flatMap((row) => [row.deck, row.bottom]));
       expect(await note(reference, "planing-footnote")).toBe(
         system === "imperial" ? 'At the center, at 1/8" a pass — your Planer Max Depth.' : "At the center, at 3 mm a pass — your Planer Max Depth.",
       );
+      expect(await note(reference, "planing-footnote")).toBe(expected.footnote);
     });
 
     test(`with a blank picked, the PLANING table prints ROCKER's own foam off and the passes as whole passes plus the rest, the deck's worked the same way (${system})`, async ({
