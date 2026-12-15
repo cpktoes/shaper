@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { presetDesignFields } from "@/lib/blanks/preset-blanks";
+import { printedCopyOf } from "./__fixtures__/printed-preset-blanks";
 import { starKey } from "@/lib/starred-blanks-preference";
 import golden from "./__fixtures__/custom-rocker-golden.json";
 import type { BlankRecord } from "./blank";
@@ -43,13 +44,17 @@ import { pchipMinimum } from "./pchip";
 import { BOARD_PRESETS } from "./presets";
 import { inchesToMm, mm, mmToInches } from "./units";
 
-/** The blank a preset opens in — the Longboard in the US Blanks 9'4"B, the Shortboard in the 6'3"RP. */
+/**
+ * The blank a preset opens in — the Longboard in the US Blanks 9'4"B, the Shortboard in the 6'3"RP — as the
+ * printed catalogue gives it: sketch 016's golden below was drawn on these two blanks' printed rows, and these
+ * tests read a bend against the printed stations. The presets open in the makers' files since Phase 22 (D-21).
+ */
 function presetCopy(id: string): BlankRecord {
   const preset = BOARD_PRESETS.find((p) => p.id === id);
   if (!preset) throw new Error(`no ${id} preset`);
   const blank = presetDesignFields(preset).blank;
   if (!blank) throw new Error(`${id} opens in no blank`);
-  return blank.copy;
+  return printedCopyOf(blank.copy);
 }
 
 const LONG = presetCopy("longboard");

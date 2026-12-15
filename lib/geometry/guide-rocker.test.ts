@@ -3,6 +3,7 @@ import { readGuideWordsPage } from "@/components/guide/words/read-words-page";
 import { readSeedCatalog } from "../blanks/seed-files";
 import { DEFAULT_BOARD_SPEC } from "./board";
 import { guideRockerInput, rockerGuideInputFromFields } from "./__fixtures__/guide-rocker-input";
+import { printedBlank } from "./__fixtures__/printed-preset-blanks";
 import { BLANK_PLACEMENT_BUFFER_MM, placementRange } from "./blank-fit";
 import { formatThinningStart } from "./blank-reasons";
 import { formatRockerNote, MAX_CHANGES_PER_END, ROCKER_CHANGE_MAX_MM } from "./custom-rocker";
@@ -74,7 +75,9 @@ describe("buildRockerGuide — the Shortboard as its card opens it", () => {
   });
 
   it("tags and captions every card exactly as the words page does, in Imperial", () => {
-    const built = buildRockerGuide(shortboard, "imperial");
+    // The words page's tags were scraped from the Shortboard on 2026-11-10, in its blank as the printed catalogue
+    // gave it; the presets open in the makers' files since Phase 22 (D-21), so this reads that board.
+    const built = buildRockerGuide(guideRockerInput("shortboard", { copy: printedBlank("US Blanks", `6'3"RP`) }), "imperial");
     let captions = 0;
     for (const card of rocker.cards) {
       const model = built.get(guideCardId("rocker", card.group, card.name))!;

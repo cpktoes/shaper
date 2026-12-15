@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { guideVolumeInput } from "@/lib/geometry/__fixtures__/guide-volume-input";
+import { presetDesignFields } from "@/lib/blanks/preset-blanks";
+import { volumeGuideInputFromFields } from "@/lib/geometry/__fixtures__/guide-volume-input";
+import { withPrintedCopy } from "@/lib/geometry/__fixtures__/printed-preset-blanks";
+import { BOARD_PRESETS } from "@/lib/geometry/presets";
 import { guideCaptionText, guideCardId } from "@/lib/geometry/guide-card";
 import { buildVolumeGuide, VOLUME_GUIDE_CARD_ORDER } from "@/lib/geometry/guide-volume";
 import { guideIntro } from "../guide-copy";
@@ -77,7 +80,10 @@ describe("VOLUME's words module equals the words page", () => {
   });
 
   it("the Shortboard in Imperial gives exactly the page's tag and caption on every card that shows one", () => {
-    const built = buildVolumeGuide(guideVolumeInput("shortboard"), "imperial");
+    // The words page's tags were scraped from the Shortboard on 2026-11-10, in its blank as the printed catalogue
+    // gave it; the presets open in the makers' files since Phase 22 (D-21), so this reads that board.
+    const fields = presetDesignFields(BOARD_PRESETS.find((preset) => preset.id === "shortboard")!);
+    const built = buildVolumeGuide(volumeGuideInputFromFields({ ...fields, blank: withPrintedCopy(fields.blank) }), "imperial");
     let tags = 0;
     let captions = 0;
     for (const card of volume.cards) {

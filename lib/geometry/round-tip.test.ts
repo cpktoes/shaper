@@ -6,7 +6,8 @@ import { isPickable } from "@/lib/blanks/catalog";
 import { readSeedCatalog } from "@/lib/blanks/seed-files";
 import golden from "./__fixtures__/round-nose-golden.json";
 import { buildStressSet, STRESS_FIT_SETTINGS } from "./__fixtures__/phase14-stress-set";
-import { PRESET_BLANKS, presetBlank, presetFitContext } from "@/lib/blanks/preset-blanks";
+import { presetBlank, presetFitContext } from "@/lib/blanks/preset-blanks";
+import { printedBlank } from "./__fixtures__/printed-preset-blanks";
 import { DEFAULT_FIT_DEFAULTS, toFitSettings } from "@/lib/fit-defaults-preference";
 import { DEFAULT_BLANK_CUT, type BlankRecord, type BlankStation } from "./blank";
 import {
@@ -32,10 +33,10 @@ import { inchesToMm, mm, type Mm } from "./units";
 // expected values. The formula's own numbers (A and B) are pinned by the golden in the second half
 // of this file, never recomputed here.
 
+/** A preset's blank as the printed catalogue gives it: the round nose is drawn inside a tip the PAGE prints 0
+ * wide, and the presets open in the makers' files since Phase 22 (D-21), so these tests read the CSV rows. */
 function presetRecord(vendor: string, name: string): BlankRecord {
-  const blank = PRESET_BLANKS.blanks.find((b) => b.vendor === vendor && b.name === name);
-  if (!blank) throw new Error(`${vendor} ${name} is not among the preset blanks`);
-  return blank;
+  return printedBlank(vendor, name);
 }
 
 /** A blank's own printed widths as knots, tail to nose. */

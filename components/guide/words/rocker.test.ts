@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { guideRockerInput } from "@/lib/geometry/__fixtures__/guide-rocker-input";
+import { printedBlank } from "@/lib/geometry/__fixtures__/printed-preset-blanks";
 import { guideCaptionText, guideCardId } from "@/lib/geometry/guide-card";
 import { buildRockerGuide, ROCKER_GUIDE_CARD_ORDER } from "@/lib/geometry/guide-rocker";
 import { guideIntro } from "../guide-copy";
@@ -45,7 +46,9 @@ describe("ROCKER's words module equals the words page", () => {
   });
 
   it("the Shortboard in Imperial gives exactly the page's tag and every one of its eleven captions", () => {
-    const built = buildRockerGuide(guideRockerInput("shortboard"), "imperial");
+    // The words page's tags were scraped from the Shortboard on 2026-11-10, in its blank as the printed catalogue
+    // gave it; the presets open in the makers' files since Phase 22 (D-21), so this reads that board.
+    const built = buildRockerGuide(guideRockerInput("shortboard", { copy: printedBlank("US Blanks", `6'3"RP`) }), "imperial");
     let tags = 0;
     let captions = 0;
     for (const card of rocker.cards) {
