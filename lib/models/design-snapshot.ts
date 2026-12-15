@@ -386,6 +386,19 @@ export const blankRecordSchema = blankRecordShapeSchema.refine((record) => isPic
 });
 
 /**
+ * A board's own copy of its blank (Phase 22, D-12, D-20): the blank record rule above with the
+ * catalogue's other plug rockers (`rockers`) left out, so a board carries only the one rocker it was
+ * picked with — its `curves` and its `rockerName` are kept, and a plug-picked board reloads as the
+ * same plug. A `rockers` list arriving on a board's copy is dropped, never checked, so a board cannot
+ * carry eight extra curve sets (T-22-14).
+ *
+ * Zod will not `.omit` from a schema that carries refinements, so the field list is taken from the
+ * shape, `rockers` omitted, and the rest piped through `blankRecordSchema` — the ONE blank rule
+ * (bounded, stations tail to nose, pickable) is still the one that judges the copy.
+ */
+export const blankCopySchema = z.object(blankRecordShapeSchema.shape).omit({ rockers: true }).pipe(blankRecordSchema);
+
+/**
  * A blank's rocker as ordered (rule 8, quick 261016-mkb): at most four changes and at most two per
  * end, each an end, an amount within ±2" and, optionally, where its bend starts in from that tip.
  * Strict here; `boardBlankSchema` reads it forgivingly, so a malformed spec reads as natural.
@@ -416,7 +429,7 @@ export const blankRockerSpecSchema = z
  * board centre thickness — that stays `foil.center` (D-12). */
 export const boardBlankSchema = z
   .object({
-    copy: blankRecordSchema,
+    copy: blankCopySchema,
     placement: z.number().min(-BLANK_PLACEMENT_MAX_MM).max(BLANK_PLACEMENT_MAX_MM),
     nose12Offset: z.number().min(-BLANK_OFFSET_MAX_MM).max(BLANK_OFFSET_MAX_MM),
     tail12Offset: z.number().min(-BLANK_OFFSET_MAX_MM).max(BLANK_OFFSET_MAX_MM),

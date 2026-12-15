@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPickable } from "@/lib/blanks/catalog";
+import { blankRecordShapeSchema, isPickable } from "@/lib/blanks/catalog";
 import { readSeedCatalog } from "@/lib/blanks/seed-files";
 import golden from "@/lib/geometry/__fixtures__/phase11-foil-golden.json";
 import { phase11GoldenBlank } from "@/lib/geometry/__fixtures__/phase11-golden-blank";
@@ -70,6 +70,7 @@ import {
   DESIGN_SNAPSHOT_VERSION,
   SNAPSHOT_BOARD_LENGTH_MM,
   SNAPSHOT_SHORTEST_IN,
+  blankRecordSchema,
   blankRockerSpecSchema,
   boardBlankSchema,
   hasPhase11Blank,
@@ -579,6 +580,75 @@ describe("design-snapshot", () => {
     for (const copy of pickable) {
       expect(() => boardBlankSchema.parse(boardBlank(copy)), `${copy.vendor} ${copy.name}`).not.toThrow();
     }
+  });
+
+  describe("a board's blank copy keeps its maker's curves and its plug rocker, never the catalogue's other rockers (Phase 22, D-12, D-20)", () => {
+    const length = MARKO.lengthMm;
+    /** Invented curves on the Marko copy — three knots each, strictly tail to nose. */
+    const CURVES = {
+      rocker: [
+        [0, 40],
+        [length / 2, 0],
+        [length, 110],
+      ],
+      thickness: [
+        [0, 30],
+        [length / 2, 70],
+        [length, 25],
+      ],
+      width: [
+        [0, 300],
+        [length / 2, 540],
+        [length, 0],
+      ],
+    };
+
+    it("a copy carrying curves and rockerName parses with both kept, and round-trips", () => {
+      const wire = wireWithBlank();
+      wire.design.blank.copy = { ...wire.design.blank.copy, curves: CURVES, rockerName: "R-Fish" };
+      const parsed = parseSnapshot(wire).blank!;
+      expect(parsed.copy.curves).toEqual(CURVES);
+      expect(parsed.copy.rockerName).toBe("R-Fish");
+      const again = roundTrip({ ...FIXTURES[0], blank: parsed });
+      expect(again.blank!.copy).toEqual(parsed.copy);
+    });
+
+    it("a copy carrying a catalogue's rockers list parses with the list stripped", () => {
+      const wire = wireWithBlank();
+      wire.design.blank.copy = {
+        ...wire.design.blank.copy,
+        curves: CURVES,
+        rockers: [{ name: "Wake Surf", lengthMm: length, volumeLitres: null, stations: wire.design.blank.copy.stations, curves: CURVES }],
+      };
+      const parsed = parseSnapshot(wire).blank!;
+      expect("rockers" in parsed.copy).toBe(false);
+      expect(parsed.copy.curves).toEqual(CURVES);
+    });
+
+    it("a malformed rockers list on a board's copy is dropped unread, never rejecting the board", () => {
+      const wire = wireWithBlank();
+      wire.design.blank.copy = { ...wire.design.blank.copy, rockers: "not a list" };
+      expect("rockers" in parseSnapshot(wire).blank!.copy).toBe(false);
+    });
+
+    it("a copy whose knots do not run tail to nose is refused, as any malformed copy is", () => {
+      const wire = wireWithBlank();
+      const backward = { ...CURVES, rocker: [CURVES.rocker[0], CURVES.rocker[2], CURVES.rocker[1]] };
+      wire.design.blank.copy = { ...wire.design.blank.copy, curves: backward };
+      expect(() => parseSnapshot(wire)).toThrow();
+    });
+
+    it("a rocker name outside the generator's rule is refused, as any malformed copy is", () => {
+      const wire = wireWithBlank();
+      wire.design.blank.copy = { ...wire.design.blank.copy, rockerName: "x".repeat(21) };
+      expect(() => parseSnapshot(wire)).toThrow();
+    });
+
+    it("the board-copy schema omits rockers; the catalogue-shaped blankRecordSchema still names them", () => {
+      expect(Object.keys(blankRecordShapeSchema.shape)).toContain("rockers");
+      const parsed = blankRecordSchema.parse({ ...MARKO, curves: CURVES, rockers: [] });
+      expect(parsed.rockers).toEqual([]);
+    });
   });
 
   describe("a tampered or malformed version-4 snapshot is rejected (rule 4 — untrusted input)", () => {

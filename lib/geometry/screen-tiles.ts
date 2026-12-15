@@ -14,9 +14,8 @@
  * imports, so every picture can be checked against the presets in isolation.
  */
 
-import type { BlankRecord } from "./blank";
 import type { OutlineSpec, Point2D } from "./board";
-import { blankDisplayLines, type BlankRockerSpec } from "./custom-rocker";
+import { blankDisplayLines, type BlankIdentity, type BlankRockerSpec } from "./custom-rocker";
 import type { BoardSideProfile } from "./board-profile";
 import type { ResolvedBottom } from "./bottom";
 // A cycle on purpose: bottom-tile-art.ts draws on TEMPLATE's tile (`outlineTileArt`, here). Both sides read the other's
@@ -284,11 +283,12 @@ export function screenTileLines(input: {
 
 /**
  * ROCKER's second line (quick 261016-mkb, D-11, P-4): the blank's rocker under `On a 9'4"B` —
- * `Natural`, or the note as ordered from the maker — the very words the BLANK button's rocker line
- * reads (`blankDisplayLines`). Null with no blank (a hand-set board has no second line).
+ * `Natural`, the picked plug rocker's name (`R-Fish`, Phase 22 D-12), or the note as ordered from the
+ * maker — the very words the BLANK button's rocker line reads (`blankDisplayLines`). Null with no
+ * blank (a hand-set board has no second line).
  */
 export function screenTileRocker(
-  blank: { copy: Pick<BlankRecord, "vendor" | "name">; rocker?: BlankRockerSpec } | null,
+  blank: { copy: BlankIdentity; rocker?: BlankRockerSpec } | null,
 ): string | null {
   return blank ? blankDisplayLines(blank.copy, blank.rocker)[1] : null;
 }

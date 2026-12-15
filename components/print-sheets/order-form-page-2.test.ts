@@ -2,9 +2,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseCsv } from "@/lib/blanks/csv";
+import { readShippedCatalog } from "@/lib/blanks/shipped-catalog";
 import { FIT_DEFAULTS_RANGE_IN } from "@/lib/fit-defaults-preference";
 import { placementRange } from "@/lib/geometry/blank-fit";
 import { formatPlacement, placementSlider } from "@/lib/geometry/blank-reasons";
+import { entryRecord, rockerEntries } from "@/lib/geometry/blank-rockers";
 import { BOARD_LENGTH_RANGE_IN } from "@/lib/geometry/board";
 import { blankDisplayName, formatRockerNote } from "@/lib/geometry/custom-rocker";
 import { FIN_SETUPS, finRoundingNote } from "@/lib/geometry/fins";
@@ -13,7 +15,7 @@ import { columnUnitSuffix, formatMark, formatMarkBare, measureSlider } from "@/l
 import { planingTable, thinningLine } from "@/lib/geometry/planing";
 import { RAIL_DATA_LABEL_ORDER } from "@/lib/geometry/rail-bands";
 import { THINNING_START_MIN_MM, thinningStartRange } from "@/lib/geometry/tip-taper";
-import { inchesToMm, mm, UNITS_SYSTEMS, type Mm, type UnitsSystem } from "@/lib/geometry/units";
+import { inchesToMm, mm, mmToInches, UNITS_SYSTEMS, type Mm, type UnitsSystem } from "@/lib/geometry/units";
 import { orderFormInput, orderFormTestBoards } from "./__fixtures__/order-form-inputs";
 import type { OrderFormSheetInput } from "./order-form-input";
 import { ORDER_FORM_LAYOUT } from "./order-form-layout";
@@ -645,26 +647,25 @@ describe("the Shaper Use Only box on page 2", () => {
   });
 
   for (const system of UNITS_SYSTEMS) {
-    it(`${system}: every blank in the catalogue prints whole in the Blank field with the widest placement note any board can carry`, () => {
+    it(`${system}: every blank and every rocker it comes in prints whole in the Blank field with the widest placement note any board can carry`, () => {
+      // The catalogue the app ships (the makers' own figures laid over the CSVs), and every rocker
+      // entry of every blank — Natural and each plug, by the plug's own name (Phase 22, D-12, UI E05).
       const names = new Set<string>();
+      const bases = new Set<string>();
       let longestBlankIn = 0;
-      const dir = join(process.cwd(), "db", "seed", "blanks");
-      for (const file of readdirSync(dir).filter((f) => f.endsWith(".csv"))) {
-        const [header, ...rows] = parseCsv(readFileSync(join(dir, file), "utf8"));
-        const vendorCol = header.indexOf("vendor");
-        const nameCol = header.indexOf("blank_name");
-        const lengthCol = header.indexOf("length_in");
-        for (const row of rows) {
-          const vendor = (row[vendorCol] ?? "").trim();
-          const name = (row[nameCol] ?? "").trim();
-          if (vendor && name) names.add(blankDisplayName({ vendor, name }, undefined, { vendor: true }));
-          const length = Number.parseFloat(row[lengthCol] ?? "");
-          if (Number.isFinite(length)) longestBlankIn = Math.max(longestBlankIn, length);
+      for (const record of readShippedCatalog()) {
+        bases.add(`${record.vendor} ${record.name}`);
+        const entries = rockerEntries(record);
+        for (let i = 0; i < entries.length; i++) {
+          names.add(blankDisplayName(entryRecord(record, i), undefined, { vendor: true }));
+          longestBlankIn = Math.max(longestBlankIn, mmToInches(entries[i].lengthMm));
         }
       }
       // Never a vacuous pass: four catalogues hold over two hundred blanks, the longest a long board.
       expect(names.size).toBeGreaterThan(200);
       expect(longestBlankIn).toBeGreaterThan(100);
+      // ...and at least one plug's name is among the lines measured.
+      expect([...names].some((name) => !name.endsWith(" Natural"))).toBe(true);
 
       // The widest note comes from the shortest board the app allows on the longest blank: the most room to slide.
       const range = placementRange(inchesToMm(longestBlankIn), inchesToMm(BOARD_LENGTH_RANGE_IN.min));
@@ -698,10 +699,29 @@ describe("the Shaper Use Only box on page 2", () => {
         ],
       });
       expect(founders).toBe(`-1/4"N18" +1/8"T36" +1/8"T18"`);
-      const bases = [...names].map((n) => n.replace(/ Natural$/, ""));
-      expect(bases.every((b, i) => b !== [...names][i])).toBe(true);
-      const tooWide = bases.filter((b) => widthOf(`${b} ${founders} — centered`) > room);
+      // A bend is always on the Natural (D-10), so the note sits on the blank's own name, never a plug's.
+      expect(bases.size).toBeGreaterThan(200);
+      const tooWide = [...bases].filter((b) => widthOf(`${b} ${founders} — centered`) > room);
       expect(tooWide, "blanks whose custom note would print with an ellipsis").toEqual([]);
+    });
+
+    it(`${system}: a plug rocker's name prints where Natural would, with room to spare (Phase 22, D-12, UI E05)`, () => {
+      // The longest plug name the generator's rule allows the shape of, on the widest maker and blank name.
+      const base = orderFormInput({ system });
+      const widthOf = (text: string) => textWidthMm(text, L.page2Type.valuePt, 700);
+      const widest = readShippedCatalog().reduce((a, b) =>
+        widthOf(`${a.vendor} ${a.name}`) >= widthOf(`${b.vendor} ${b.name}`) ? a : b,
+      );
+      const copy = { ...base.blank!.copy, vendor: widest.vendor, name: widest.name, rockerName: "Reverse Rocker" };
+      const input: OrderFormSheetInput = { ...base, blank: { ...base.blank!, copy } };
+      const expected = `${widest.vendor} ${widest.name} Reverse Rocker — centered`;
+      expect(blankLineText(input.blank, input.sideProfile.blank, system)).toBe(expected);
+      const page = buildPage2(input, 2, 2);
+      expect(partsNamed(page.items, "shaper-blank").map((t) => t.text)).toEqual([expected]);
+      const rule = flattenItems(page.items).find((i) => i.kind === "line" && i.part === "shaper-blank-rule");
+      if (!rule || rule.kind !== "line") throw new Error("no Blank rule");
+      const room = Math.abs(rule.x2 - rule.x1);
+      expect(room - widthOf(expected)).toBeGreaterThanOrEqual(10);
     });
   }
 });

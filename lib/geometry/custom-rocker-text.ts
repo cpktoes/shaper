@@ -7,9 +7,8 @@
  * both systems (D-01; written by `custom-rocker.ts`).
  */
 
-import type { BlankRecord } from "./blank";
 import { formatThinningStart } from "./blank-reasons";
-import { blankDisplayName, type BlankRockerSpec } from "./custom-rocker";
+import { blankDisplayName, type BlankIdentity, type BlankRockerSpec } from "./custom-rocker";
 import { columnUnitSuffix, formatSignedMark } from "./measure-display";
 import { inchesToMm, type Mm, type UnitsSystem } from "./units";
 
@@ -163,10 +162,11 @@ export const DIMENSIONS_LABEL = "Dimensions";
 /**
  * The drawing's accessible name: the blank with its rocker, what the figures are, and — with Show my
  * board on — that the board is drawn inside it. The maker and name reach the page only as this plain
- * attribute (T-ojc-01).
+ * attribute (T-ojc-01). A picked plug rocker is named here too, through the one naming helper
+ * (Phase 22 D-12).
  */
 export function blankViewName(
-  copy: Pick<BlankRecord, "vendor" | "name">,
+  copy: BlankIdentity,
   spec: BlankRockerSpec | null | undefined,
   showBoard: boolean,
 ): string {
