@@ -2,19 +2,19 @@
 gsd_state_version: 1.0
 milestone: v1.6
 milestone_name: "Premium: Your Brand and Pro Files"
-current_phase: 22
-current_phase_name: High-Res Blanks from the Makers' Shape3D Files
-status: planned
+status: executing
 stopped_at: "Phase 22 planned 2026-12-14 — seven plans in five waves, checker passed (two warnings, the 44-row lift re-checked: none dropped); next /gsd-execute-phase 22 (22-01 main checkout only)"
-last_updated: "2026-12-15T02:34:39.105Z"
+last_updated: "2026-12-15T02:45:10.184Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 22 planned (7 plans, 5 waves); the three walk fixes live; production migrate recipe changed
 progress:
-  total_phases: 4
+  total_phases: 3
   completed_phases: 3
   total_plans: 25
-  completed_plans: 18
+  completed_plans: 25
   percent: 100
+current_phase: 22
+current_phase_name: High-Res Blanks from the Makers' Shape3D Files
 ---
 
 # Project State
@@ -24,7 +24,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-14)
 
 **Core value:** The rail-band and fin-placement calculators produce numbers a shaper trusts enough to cut foam to — everything else supports that.
-**Current focus:** Phase 21 — Community Board Shop
+**Current focus:** Phase null
 
 ## Current Position
 
@@ -34,10 +34,10 @@ Archived: the roadmap as shipped in [milestones/v1.5-ROADMAP.md](milestones/v1.5
 
 Before this: v1.4 — Foil the Way a Shaper Cuts It — closed 2026-09-27, archived and tagged `v1.4`; v1.0–v1.3 sit alongside.
 
-Phase: 22 — High-Res Blanks from the Makers' Shape3D Files — PLANNED 2026-12-14 (7 plans, 5 waves) (Phase 21 COMPLETE 2026-12-14, live since 2026-12-12 as main d962fa62, verified 14/14)
-Plan: 11 of 11 complete (Phase 21); 5 of 5 (Phase 20); 9 of 9 (Phase 19)
-Status: Phase 22 researched and its design contract approved 2026-12-14 (22-RESEARCH.md: the makers' files decode exactly, Volume in decilitres, 202 usable files, seven new blanks; 22-CONTEXT.md D-01–D-21; 22-UI-SPEC.md approved 6/6 from four mock-up pictures the founder ruled on: a row of rocker buttons with no caption, USE IT under Customize Rocker, Customize opens on the Natural at once, `catalog`); planned the same evening on Fable: seven plans in five waves (22-01 the tracer in the main checkout, 22-02/03/04 the makers + the database + the maths, 22-05 the screens with the founder's look, 22-06 the presets' move, 22-07 the go-live with his hand-written connection file); the plan checker passed them. Next /gsd-execute-phase 22. All three quick tasks from the walk are LIVE: kh3 main c01a7ad1, kh4 main dc596da8, kh5 main 4f8c1818 (production migration 0019 typed by the founder before the push). v1.7 Turn on Pro after Phase 22
-Last activity: 2026-12-14 — Phase 22 researched, four research rulings taken (D-18–D-21), the UI contract approved from mock-ups, planning started on Fable; the three walk fixes all live (kh3, kh4, kh5). Earlier the same day Phase 22 was discussed in four areas (17 decisions) and the Shop-score fix pushed live as main c01a7ad1. Before it: Phase 21 complete: the founder walked the five human checks on the live site with a second account (name clash, a saved copy's Started from, Hide blanking it, the Pro logo switch, the Shop's order) — all passed; two things seen on the way became quick tasks (a one-vote board above a two-vote one at the same stars, the caption cutting the copied board's name) plus one tightening (spaces inside a name)
+Phase: null — EXECUTING
+Plan: 1 of ?
+Status: Executing Phase null
+Last activity: 2026-12-14 — Phase null execution started
 
 ## Performance Metrics
 
