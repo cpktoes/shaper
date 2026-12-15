@@ -57,14 +57,20 @@
  * by hand is stored as `noseThinningStart` / `tailThinningStart`, and a tip on Automatic stores no
  * key at all, so a board sent back to Automatic equals one that never had a start. Switching blanks
  * keeps a hand-set start; a first pick starts both tips on Automatic; ↺ Reset Fine-Tune never
- * touches them. The eleven blank moves are `pickBlank`, `setPlacement`, `setDeckSkin`, `setTipStyle`,
+ * touches them. The twelve blank moves are `pickBlank`, `setPlacement`, `setDeckSkin`, `setTipStyle`,
  * `setFineTuneSurface`, `setFineTune`, `resetFineTune`, `setThinningStart`,
- * `setThinningStartAutomatic`, `setBlankRocker` and `removeBlank`.
+ * `setThinningStartAutomatic`, `setBlankRocker`, `applyCustomRocker` and `removeBlank`.
  *
  * The blank's rocker as ordered from the maker rides on the blank too (quick 261016-mkb, 2026-10-16,
  * D-01): `rocker`, absent on the natural rocker. `setBlankRocker` sets or clears it; picking a saved
  * blank of the shaper's own brings its rocker; a plain pick of another blank starts from natural
  * (D-10). The blank is prepared through `prepareBoardBlank`, so the bent rocker reaches every screen.
+ *
+ * A maker's plug rocker (Phase 22, D-09, D-20) is a whole blank of its own, picked like any other
+ * through `pickBlank` — so a plug pick clears a custom bend as every plain pick does, and the offer of
+ * a maker's curve (D-08) is `pickBlank` of the catalogue's default entry with the board's own bend
+ * passed along. A plug is a finished choice and a bend always starts from Natural (D-10):
+ * `applyCustomRocker` swaps the board's copy to the Natural entry and sets the bend in one undo step.
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
@@ -276,9 +282,9 @@ interface DesignState {
    * different account signs in. */
   modelId: string | null;
   /** Set true the first time any design-mutating action runs — `applyPreset`, `updateOutline`,
-   * `updateRocker`, `updateFoil`, the eleven blank moves (`pickBlank`, `setPlacement`, `setDeckSkin`,
+   * `updateRocker`, `updateFoil`, the twelve blank moves (`pickBlank`, `setPlacement`, `setDeckSkin`,
    * `setTipStyle`, `setFineTuneSurface`, `setFineTune`, `resetFineTune`, `setThinningStart`,
-   * `setThinningStartAutomatic`, `setBlankRocker`, `removeBlank`), `updateRailSection`, `toggleTailHardEdge`, `updateFins`,
+   * `setThinningStartAutomatic`, `setBlankRocker`, `applyCustomRocker`, `removeBlank`), `updateRailSection`, `toggleTailHardEdge`, `updateFins`,
    * `updateVolume`, `setFinsImportTemplate`, `toggleRailsImportFoilThickness`, `setBoardName`,
    * `setFinSystem`, the two VOLUME import toggles or `markSaved` — never derived by
    * comparing state against its default — a user who drags a slider back to its default value
@@ -491,8 +497,16 @@ interface DesignContextValue {
    * back on the natural rocker with `undefined` (or a spec that changes nothing). Stored normalised,
    * at the blank's own length. One undo step; a no-op with no blank picked, while the board is
    * locked, or when the spec is the one the blank already carries (no empty undo step). The
-   * Customize Rocker popup (plan 02) is its only caller. */
+   * Customize Rocker popup (plan 02) is its only caller. The same as `applyCustomRocker` with no
+   * Natural copy. */
   setBlankRocker: (spec: BlankRockerSpec | undefined) => void;
+  /** Customize Rocker's Apply (Phase 22, D-10): sets the bend exactly as `setBlankRocker` does and,
+   * given `naturalCopy` — the catalogue's Natural entry for the board's blank — first puts the board's
+   * blank copy on it, so a board picked on a plug rocker (`R-Fish`) is bent from Natural and drops the
+   * plug's name. Both in one setState: one undo step puts the plug back. The bend is stored normalised
+   * at the Natural's own length. A no-op with no blank picked, while the board is locked, or when there
+   * is nothing to swap and the spec is the one the blank already carries. */
+  applyCustomRocker: (spec: BlankRockerSpec | undefined, naturalCopy?: BlankRecord) => void;
   /** "Remove This Blank" (D-02, UI-SPEC §7): goes back to the hand-set rocker, seeding its four
    * stations and the foil's two 12" thicknesses from the CURRENT side profile so the drawing does
    * not jump. One undo step brings the blank back. */
@@ -1878,21 +1892,32 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   // popup is one undo step. Stored normalised at the blank's own length; a natural spec REMOVES the
   // key from a fresh copy of the blank, so the board equals one that never had a custom rocker. The
   // same spec again writes nothing and leaves no empty undo step.
-  const setBlankRocker = (spec: BlankRockerSpec | undefined) => {
+  // Phase 22 (D-10): a bend always starts from the blank's Natural rocker, never a picked plug. Given
+  // the catalogue's Natural entry, the board's blank copy becomes it — dropping the plug's name — and
+  // the bend is set in the SAME setState, so one Undo puts the plug back. The bend is normalised at the
+  // Natural's own length, the copy it lands on.
+  const applyCustomRocker = (spec: BlankRockerSpec | undefined, naturalCopy?: BlankRecord) => {
     if (lockedRef.current) return;
     if (!state.blank) return;
-    const next = spec && !isNaturalSpec(spec) ? normalizeSpec(spec, state.blank.copy.lengthMm) : undefined;
-    if (sameRockerSpec(next, state.blank.rocker)) return;
+    const base = naturalCopy ?? state.blank.copy;
+    const swapTo = naturalCopy !== undefined && naturalCopy !== state.blank.copy ? naturalCopy : undefined;
+    const next = spec && !isNaturalSpec(spec) ? normalizeSpec(spec, base.lengthMm) : undefined;
+    if (!swapTo && sameRockerSpec(next, state.blank.rocker)) return;
     noteEdit(null);
     setState((current) => {
       const prev = startedFrom(current, liveTipsRef.current);
       if (!prev.blank) return current;
       const blank: BoardBlank = { ...prev.blank };
+      if (swapTo) blank.copy = swapTo;
       if (next && next.changes.length > 0) blank.rocker = next;
       else delete blank.rocker;
       return { ...prev, blank, boardStarted: true, dirty: true };
     });
   };
+
+  // The Customize Rocker popup's own move on the blank the board already carries — the same rule,
+  // written once in applyCustomRocker above.
+  const setBlankRocker = (spec: BlankRockerSpec | undefined) => applyCustomRocker(spec);
 
   // "Remove This Blank" (UI-SPEC §7). Reads the side profile as it is on screen RIGHT NOW (this
   // render's `sideProfile`) and seeds the hand-set rocker's four stations (rebased on the centre
@@ -2335,6 +2360,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     setThinningStart,
     setThinningStartAutomatic,
     setBlankRocker,
+    applyCustomRocker,
     removeBlank,
     applyPreset,
     applyModel,

@@ -239,6 +239,7 @@ describe("design-store.tsx — nothing but the shaper's own pick or removal chan
     "setThinningStart",
     "setThinningStartAutomatic",
     "setBlankRocker",
+    "applyCustomRocker",
     "applyPreset",
     "applyModel",
   ]);
@@ -255,20 +256,51 @@ describe("design-store.tsx — nothing but the shaper's own pick or removal chan
       "resetFineTune",
       "setThinningStart",
       "setThinningStartAutomatic",
-      "setBlankRocker",
+      "applyCustomRocker",
     ]) {
       expect(handler(name), name).toMatch(/\bblank:/);
     }
   });
 
   it("setBlankRocker starts with the lock check, writes one undo step and never an empty one (quick 261016-mkb)", () => {
-    const body = handler("setBlankRocker");
+    // The rule lives once, in applyCustomRocker; setBlankRocker is that move with no Natural copy.
+    expect(handler("setBlankRocker")).toMatch(
+      /const setBlankRocker = \(spec: BlankRockerSpec \| undefined\) => applyCustomRocker\(spec\);/,
+    );
+    const body = handler("applyCustomRocker");
     const afterArrow = body.slice(body.indexOf("=>") + 2).replace(/^\s*\{\s*/, "");
     expect(afterArrow).toMatch(/^if \(lockedRef\.current\) return;/);
-    expect(body).toMatch(/sameRockerSpec\(next,\s*state\.blank\.rocker\)\)\s*return;/);
+    expect(body).toMatch(/if \(!swapTo && sameRockerSpec\(next,\s*state\.blank\.rocker\)\)\s*return;/);
     expect(body).toContain("noteEdit(null)");
-    expect(body).toMatch(/normalizeSpec\(spec,\s*state\.blank\.copy\.lengthMm\)/);
+    expect(body).toMatch(/const base = naturalCopy \?\? state\.blank\.copy;/);
+    expect(body).toMatch(/normalizeSpec\(spec,\s*base\.lengthMm\)/);
     expect(body).toMatch(/delete blank\.rocker/);
+  });
+
+  it("applyCustomRocker swaps a plug board to its Natural copy and sets the bend in ONE setState — one undo step (Phase 22 D-10)", () => {
+    const body = handler("applyCustomRocker");
+    expect(body).toMatch(
+      /const applyCustomRocker = \(spec: BlankRockerSpec \| undefined, naturalCopy\?: BlankRecord\) =>/,
+    );
+    // Swaps only when a Natural copy is given and it is not already the board's copy.
+    expect(body).toMatch(
+      /const swapTo = naturalCopy !== undefined && naturalCopy !== state\.blank\.copy \? naturalCopy : undefined;/,
+    );
+    // One noteEdit and one setState: the copy and the bend land together.
+    expect(body.match(/noteEdit\(/g)).toHaveLength(1);
+    expect(body.match(/setState\(/g)).toHaveLength(1);
+    const update = balancedFrom(body, body.indexOf("setState("));
+    expect(update).toMatch(/if \(swapTo\) blank\.copy = swapTo;/);
+    expect(update).toMatch(/blank\.rocker = next/);
+    expect(update).toMatch(/boardStarted:\s*true,\s*dirty:\s*true/);
+    // The copy is the given Natural entry, whole — no plug name, no catalogue rockers added back.
+    expect(body).not.toMatch(/rockerName/);
+    expect(body).not.toMatch(/\brockers\b/);
+  });
+
+  it("applyCustomRocker and setBlankRocker are on the store's context", () => {
+    expect(SOURCE).toMatch(/applyCustomRocker: \(spec: BlankRockerSpec \| undefined, naturalCopy\?: BlankRecord\) => void;/);
+    expect(SOURCE).toMatch(/\n    setBlankRocker,\n    applyCustomRocker,\n/);
   });
 
   it("toggleImportDesignedBoard is VOLUME's one box: lock check, one undo step, both flags together (quick 261017-vdh)", () => {
@@ -471,7 +503,7 @@ describe("design-store.tsx — an untouched new board follows the live tip defau
     "resetFineTune",
     "setThinningStart",
     "setThinningStartAutomatic",
-    "setBlankRocker",
+    "applyCustomRocker",
     "removeBlank",
     "toggleImportDesignedBoard",
     "markSaved",
