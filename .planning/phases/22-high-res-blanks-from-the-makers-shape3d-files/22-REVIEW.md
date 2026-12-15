@@ -190,3 +190,14 @@ and pass `{ fromTailMm: onFile(station, variant.lengthMm, record.lengthMm), rock
 _Reviewed: 2026-12-15T13:29:30Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
+
+## Fixes applied (2026-12-15, after the review)
+
+| Finding | Commit | What changed |
+|---|---|---|
+| WR-01 | f4cd6c1b | A picked blank no longer carries the maker's other plug rockers: the picker hands over the stripped first entry, and the store drops `rockers` from any record it keeps. Source-contract tests on both. |
+| WR-02 | 1fa84d2e | The "closest plug stands first" rule places the printed stations on each file's own length, through the one function the disagreement rows already use. The generator re-run changed no default (the seven no-Natural blanks lead as the founder saw them at D-22) and the figures file is byte-identical. |
+| Info (three) | ca348f05 | The stale knot count, the ruling numbers (D-25 to D-27), the chooser's keyboard edge. |
+| — | ea99f027 | Not a review finding: the board-file preview test follows the app's own closest US Blanks pick (the makers' curves moved it from the 6'3"RP to the 6'5"R), and its open-as-board test waits 30 s for a cold dev-server page. |
+
+The other seven Info items stand as written, for a later pass.
