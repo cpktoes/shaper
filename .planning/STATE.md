@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v1.6
 milestone_name: "Premium: Your Brand and Pro Files"
 status: executing
-stopped_at: "Phase 22 wave 2 done 2026-12-14 — 22-02 (every maker: 142 file-backed blanks of 230, 197 rockers, review report db/seed/blanks/shape3d-review.md), 22-03 (migration 0020 — THREE nullable columns, rocker_name added; development migrated and seeded 230/230) and 22-04 (plug name on every blank line, applyCustomRocker) merged on premium-branding; 22-07 patched for three columns; wave 3 (22-05 screens, worktree 3134, blocking look) next"
+stopped_at: "Phase 22 wave 3 done 2026-12-15 — 22-05 the screens merged (55a3be9b) after the founder's look (D-22 amended: on a blank with no Natural file Customize bends the first-listed plug, worded truthfully; D-23 look passes; D-24 surnames shown, links off); the review report leads with To ask the makers for (ce1b0097); quiet browser rerun of the ROCKER/blank specs running on 3150; next wave 4 (22-06 presets' move, worktree 3135, blocking look) then the code review and 22-07"
 last_updated: "2026-12-15T02:45:10.184Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 22 planned (7 plans, 5 waves); the three walk fixes live; production migrate recipe changed
@@ -11,7 +11,7 @@ progress:
   total_phases: 3
   completed_phases: 3
   total_plans: 25
-  completed_plans: 22
+  completed_plans: 23
   percent: 100
 current_phase: 22
 current_phase_name: High-Res Blanks from the Makers' Shape3D Files
