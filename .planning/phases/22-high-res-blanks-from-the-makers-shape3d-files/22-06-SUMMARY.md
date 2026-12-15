@@ -49,9 +49,9 @@ key-files:
     - lib/geometry/round-tip.test.ts
     - lib/geometry/blank-top-view.test.ts
 decisions:
-  - "D-22 (the founder, 22-06's look): a new Shortboard opens in the US Blanks 6'4\"MB, centred (\"Move it to the 6'4\"MB\")"
-  - "D-22: the Longboard stays 1/4\" toward the nose on the 9'4\"B file blank (\"Keep it 1/4\" toward the nose\")"
-  - "D-22: the look passes (\"Passes, build on\")"
+  - "D-25 (the founder, 22-06's look): a new Shortboard opens in the US Blanks 6'4\"MB, centred (\"Move it to the 6'4\"MB\")"
+  - "D-26: the Longboard stays 1/4\" toward the nose on the 9'4\"B file blank (\"Keep it 1/4\" toward the nose\")"
+  - "D-27: the look passes (\"Passes, build on\")"
 requirements: [D-05, D-06, D-21]
 metrics:
   duration: "about 4 h 45 min including the wait at the checkpoint"
@@ -79,7 +79,7 @@ Produced by `scripts/report-preset-litres.ts` from the app's own `summarizeDesig
 
 "Fits" is ROCKER's whole verdict: the blank is at least Extra Length (2") longer than the board, has room at the centre, and holds the board where it sits.
 
-## The founder's decisions (D-22, 22-06's look, 2026-12-15)
+## The founder's decisions (D-25 to D-27, 22-06's look, 2026-12-15)
 
 1. **Shortboard: "Move it to the 6'4"MB."** On its maker's file the 6'3"RP is 75 1/2" long, which leaves a 6'2" board less than ROCKER's 2" of spare length, so a fresh Shortboard opened under "This blank doesn't fit your board". The 6'4"MB is the app's nearest fitting US Blanks blank from its file: 76 1/8" long, centred, 29.44 L.
 2. **Longboard: "Keep it 1/4" toward the nose."** Centred on the file's 9'4"B, the tail ran about 1/4" outside the foam. Slid 1/4" toward the nose, it fits.
@@ -125,7 +125,7 @@ No golden was re-pinned by hand or by script. `pinned-preset-outlines.ts` does n
 
 ## Deviations from Plan
 
-1. **[Rule 1] The Longboard did not fit its file blank centred.** It was moved 1/4" toward the nose (`lib/geometry/presets.ts`), and the founder kept it (D-22). Commit 9d7e6ddd.
+1. **[Rule 1] The Longboard did not fit its file blank centred.** It was moved 1/4" toward the nose (`lib/geometry/presets.ts`), and the founder kept it (D-26). Commit 9d7e6ddd.
 2. **[Rule 1] The Shortboard was too short on its file blank.** The plan's check looked only at the fit where the board sits, not ROCKER's length floor. It was caught on the ROCKER picture and put to the founder, who ruled the 6'4"MB. The floors check is now in `preset-blanks.test.ts`. Commit b9b9e3d2.
 3. **[Rule 1] A Customize Rocker card's bend-start mark ran past its window.** This happened on the 6'4"MB (`lib/geometry/guide-rocker.ts` `bendDims`), and the mark is now clamped to the window's edge. A hash comparison showed only the Shortboard's Customize Rocker cards changed. Commit b9b9e3d2.
 4. **[Rule 3] Tests that borrowed the presets' blanks were re-pointed.** They now read what they meant: the printed catalogue (`printedBlank` / `withPrintedCopy`) or the board before Phase 22 (`presetBeforePhase22`, from the new frozen record). Files:

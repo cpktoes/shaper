@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v1.6
 milestone_name: "Premium: Your Brand and Pro Files"
 status: executing
-stopped_at: "Phase 22 wave 3 done 2026-12-15 — 22-05 the screens merged (55a3be9b) after the founder's look (D-22 amended: on a blank with no Natural file Customize bends the first-listed plug, worded truthfully; D-23 look passes; D-24 surnames shown, links off); the review report leads with To ask the makers for (ce1b0097); quiet browser rerun of the ROCKER/blank specs running on 3150; next wave 4 (22-06 presets' move, worktree 3135, blocking look) then the code review and 22-07"
+stopped_at: "Phase 22 wave 4 done 2026-12-15 — 22-06 the presets' move merged (a973895a) after the founder's look (D-25 Shortboard → 6'4\"MB, D-26 Longboard 1/4\" to the nose, D-27 passes); next the code review (fable reviewer, sonnet fixer) then 22-07 go-live with the founder's production migration 0020 + seed; open: brd-fit-preview b10 + 15 iPhone fails to confirm on the merged branch, two guide-pages reds (Mid-length Placement card)"
 last_updated: "2026-12-15T02:45:10.184Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 22 planned (7 plans, 5 waves); the three walk fixes live; production migrate recipe changed
@@ -11,7 +11,7 @@ progress:
   total_phases: 3
   completed_phases: 3
   total_plans: 25
-  completed_plans: 23
+  completed_plans: 24
   percent: 100
 current_phase: 22
 current_phase_name: High-Res Blanks from the Makers' Shape3D Files
