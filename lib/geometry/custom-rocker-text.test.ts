@@ -28,7 +28,10 @@ import {
   NATURAL_ROCKER_LABEL,
   naturalRockerRowLabel,
   OVERLAY_KEY,
+  bendSetAsideNote,
   plugSetAsideNote,
+  resetRockerLabel,
+  bentRockerUseLabel,
   rockerAmountText,
   rockerChangeLabel,
   rockerSliderName,
@@ -209,5 +212,22 @@ describe("the note on a board picked on a plug rocker (Phase 22)", () => {
   it("says the bend starts from Natural and names the plug set aside", () => {
     expect(plugSetAsideNote("R-Fish")).toBe("Bends the Natural rocker. R-Fish is set aside.");
     expect(plugSetAsideNote("Reverse Rocker")).toBe("Bends the Natural rocker. Reverse Rocker is set aside.");
+  });
+});
+
+// The founder, 2026-12-14: "Bend the first-listed plug, worded truthfully" — on a blank with no Natural
+// file (D-18) the words name the first-listed file being bent; on every other blank they read as before.
+describe("what is bent, named truthfully (Phase 22)", () => {
+  it("names the Natural on a blank with one, the first-listed file on a blank without", () => {
+    expect(bendSetAsideNote(null, "R-Fish")).toBe("Bends the Natural rocker. R-Fish is set aside.");
+    expect(bendSetAsideNote(null, "R-Fish")).toBe(plugSetAsideNote("R-Fish"));
+    expect(bendSetAsideNote("R-64 Rocker", "MO6")).toBe("Bends the R-64 Rocker. MO6 is set aside.");
+  });
+
+  it("the reset link and the footer button name the same rocker", () => {
+    expect(resetRockerLabel(null)).toBe(NATURAL_ROCKER_LABEL);
+    expect(resetRockerLabel("R-64 Rocker")).toBe("↺ R-64 Rocker");
+    expect(bentRockerUseLabel(null)).toBe(FOOTER_WORDS.useNatural);
+    expect(bentRockerUseLabel("HG9")).toBe("Use the HG9");
   });
 });

@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { CURVE_OFFER_WORDS, PRINTED_CATALOG_NOTE } from "../lib/geometry/blank-card-text";
-import { FOOTER_WORDS, plugSetAsideNote } from "../lib/geometry/custom-rocker-text";
+import { bendSetAsideNote, bentRockerUseLabel, FOOTER_WORDS, plugSetAsideNote, resetRockerLabel } from "../lib/geometry/custom-rocker-text";
 import {
   blankButton,
   blankPicker,
@@ -347,6 +347,59 @@ test("Customize Rocker on a board picked on a plug opens on Natural and says the
   await dialog.getByRole("button", { name: FOOTER_WORDS.cancel, exact: true }).click();
   await expect(dialog).toBeHidden();
 });
+
+// The founder, 2026-12-14: "Bend the first-listed plug, worded truthfully" — on a blank whose maker sent
+// no Natural file (D-18), Customize bends the first-listed file and every line names it.
+test("Customize Rocker on a blank with no Natural file bends its first-listed rocker and says so", async ({ page }) => {
+  await openRocker(page);
+  let picker = await openBlankPicker(page);
+  const blank = (await cardsOnPage(picker))
+    .map((b) => ROCKERS.get(`${b.vendor}|${b.name}`))
+    .find((r) => r !== undefined && r.entries.length >= 2 && r.entries[0].name !== null);
+  expect(blank, "a listed blank comes with no Natural file and two or more rockers").toBeDefined();
+  const first = blank!.entries[0].name!;
+  const second = blank!.entries[1].name!;
+  let card = cardFor(picker, blank!);
+
+  // On a second rocker: the popup bends the first-listed one and names the second as set aside.
+  await rockerOption(card, second).click();
+  await cardButton(card).click();
+  await expect(picker).toBeHidden();
+  await expect(blankRockerLine(page)).toHaveText(second);
+  let dialog = await openCustomizeRocker(page);
+  await expect(customizePlugNote(dialog)).toHaveText(bendSetAsideNote(first, second));
+  await expect(dialog.locator("[data-customize-rocker-note]")).toHaveText(new RegExp(` · ${escapeRegExp(first)}$`));
+  await expect(dialog.getByRole("button", { name: resetRockerLabel(first), exact: true })).toBeVisible();
+  // Its footer puts the board on the first-listed rocker, unbent.
+  await dialog.getByRole("button", { name: bentRockerUseLabel(first), exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(blankRockerLine(page)).toHaveText(first);
+
+  // On the first-listed rocker itself nothing is set aside: no note, and the header names it.
+  dialog = await openCustomizeRocker(page);
+  await expect(customizePlugNote(dialog)).toHaveCount(0);
+  await expect(dialog.locator("[data-customize-rocker-note]")).toHaveText(new RegExp(` · ${escapeRegExp(first)}$`));
+  await dialog.getByRole("button", { name: FOOTER_WORDS.cancel, exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  // A Natural blank's words are unchanged.
+  picker = await openBlankPicker(page);
+  const natural = (await cardsOnPage(picker))
+    .map((b) => ROCKERS.get(`${b.vendor}|${b.name}`))
+    .find((r) => r !== undefined && r.entries[0].name === null)!;
+  card = cardFor(picker, natural);
+  await cardButton(card).click();
+  await expect(picker).toBeHidden();
+  dialog = await openCustomizeRocker(page);
+  await expect(dialog.getByRole("button", { name: resetRockerLabel(null), exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: FOOTER_WORDS.useNatural, exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: FOOTER_WORDS.cancel, exact: true }).click();
+  await expect(dialog).toBeHidden();
+});
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
 test("on a locked board Use It is greyed out while the chooser's pills still browse", async ({ page }) => {
   await openRocker(page);

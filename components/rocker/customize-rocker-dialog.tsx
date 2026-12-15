@@ -69,7 +69,7 @@ import {
   type BlankRockerSpec,
   type RockerDraft,
 } from "@/lib/geometry/custom-rocker";
-import { customizeTitle, FOOTER_WORDS, plugSetAsideNote } from "@/lib/geometry/custom-rocker-text";
+import { bendSetAsideNote, customizeTitle, FOOTER_WORDS, bentRockerUseLabel } from "@/lib/geometry/custom-rocker-text";
 import { starKey } from "@/lib/starred-blanks-preference";
 import { cn } from "@/lib/utils";
 import { FULL_SCREEN_CLASS, LARGE_DIALOG_CLASS } from "./blank-picker-dialog";
@@ -150,6 +150,10 @@ function CustomizeRockerBody({ naturalCopy, onClose }: { naturalCopy?: BlankReco
   const parts = rockerNoteParts(draftSpec);
   // The plug the board carries, set aside by any Apply — named in the note above the rows.
   const setAside = plugNatural ? blank.copy.rockerName : undefined;
+  // What is bent, by name: null for a Natural; on a blank whose maker sent no Natural file (D-18) its
+  // first-listed file — the founder, 2026-12-14: "Bend the first-listed plug, worded truthfully". The
+  // note, the reset link and the footer button all name it.
+  const bentName = copy.rockerName ?? null;
 
   /** Runs a save, then — only once it succeeded — the stars and the board. */
   async function run(write: () => Promise<{ ok: true } | { ok: false; message: string }>, after: () => void) {
@@ -239,10 +243,10 @@ function CustomizeRockerBody({ naturalCopy, onClose }: { naturalCopy?: BlankReco
         >
           {setAside !== undefined && (
             <p data-customize-rocker-plug-note className="mb-2 text-xs text-surf-ink-muted">
-              {plugSetAsideNote(setAside)}
+              {bendSetAsideNote(bentName, setAside)}
             </p>
           )}
-          <CustomRockerRows prepared={preparedBlank} draft={draft} onDraftChange={setDraft} system={system} />
+          <CustomRockerRows prepared={preparedBlank} draft={draft} onDraftChange={setDraft} system={system} bentRockerName={bentName} />
         </div>
         <div
           data-customize-rocker-drawing-column
@@ -272,7 +276,7 @@ function CustomizeRockerBody({ naturalCopy, onClose }: { naturalCopy?: BlankReco
         </DialogClose>
         {natural ? (
           <Button type="button" disabled={locked || busy} onClick={useNatural} className={cn(PRIMARY_CLASS, FOOTER_BUTTON_CLASS)}>
-            {FOOTER_WORDS.useNatural}
+            {bentRockerUseLabel(bentName)}
           </Button>
         ) : (
           <>
