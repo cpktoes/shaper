@@ -912,8 +912,7 @@ test.describe("the Board Rack on a phone — the ⋯ menu's rows and a keyboard'
 
 /**
  * A picture for the orchestrator's and the founder's look (the shape of `look` in e2e/shop-mark-on-pages.spec.ts): nothing
- * unless `LOOK_SHOTS` names a folder, and then the window as it stands and 80 dots more below it — so a Shape a New Board
- * pushed just under the first screen is in the picture — saved there as `${name}-${project}.png`.
+ * unless `LOOK_SHOTS` names a folder, and then the window as it stands, saved there as `${name}-${project}.png`.
  */
 async function look(page: Page, name: string): Promise<void> {
   const folder = process.env.LOOK_SHOTS;
@@ -921,15 +920,29 @@ async function look(page: Page, name: string): Promise<void> {
   await page.evaluate(
     () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
   );
-  const viewport = page.viewportSize();
-  if (!viewport) throw new Error("no viewport");
-  const pageHeight = await page.evaluate(() => document.documentElement.scrollHeight);
-  await page.screenshot({
-    path: join(folder, `${name}-${test.info().project.name}.png`),
-    animations: "disabled",
-    fullPage: true,
-    clip: { x: 0, y: 0, width: viewport.width, height: Math.min(pageHeight, viewport.height + 80) },
-  });
+  await page.screenshot({ path: join(folder, `${name}-${test.info().project.name}.png`), animations: "disabled" });
+}
+
+/**
+ * Scrolls whatever holds Shape a New Board by `by` dots (the page's own scrolling column, or the window), so a picture can
+ * show the heading a rack with a copy puts just under an iPhone's first screen. Returns how far it really went.
+ */
+async function scrollHeadingColumn(page: Page, by: number): Promise<number> {
+  return shapeHeading(page).evaluate((heading, along) => {
+    let el: HTMLElement | null = heading.parentElement;
+    while (el) {
+      const overflow = getComputedStyle(el).overflowY;
+      if ((overflow === "auto" || overflow === "scroll") && el.scrollHeight > el.clientHeight + 1) {
+        const before = el.scrollTop;
+        el.scrollTop = before + along;
+        return el.scrollTop - before;
+      }
+      el = el.parentElement;
+    }
+    const before = window.scrollY;
+    window.scrollBy(0, along);
+    return window.scrollY - before;
+  }, by);
 }
 
 /** The copy fixture's original, renamed through the practice rack's `?startedFrom=` (quick 261214-kh4). */
@@ -1040,6 +1053,12 @@ test.describe("the Board Rack on a phone — a copy's Started from line (quick 2
     console.log(`[sf3] Open This Board's words end at ${open.bottom.toFixed(1)}; Shape a New Board's start at ${heading.top.toFixed(1)}`);
     expect(open.bottom + 10).toBeLessThanOrEqual(heading.top);
     await look(page, "rack-phone-copy-light");
+    if (process.env.LOOK_SHOTS) {
+      // The same, scrolled 80 dots, so the picture shows Open This Board above Shape a New Board.
+      const went = await scrollHeadingColumn(page, 80);
+      await look(page, "rack-phone-copy-scrolled");
+      await scrollHeadingColumn(page, -went);
+    }
     await page.emulateMedia({ colorScheme: "dark" });
     await look(page, "rack-phone-copy-dark");
     await page.emulateMedia({ colorScheme: "light" });
