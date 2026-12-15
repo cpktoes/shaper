@@ -6,6 +6,7 @@ import {
   closeBlankPicker,
   customizeRockerButton,
   customRockerDialog,
+  fileBackedRockers,
   openBlankPicker,
   openCustomizeRocker,
   openRocker,
@@ -549,11 +550,18 @@ test.describe("Customize Rocker on a computer", () => {
     await expect(customRockerDialog(page)).toBeHidden();
 
     const picker = await openBlankPicker(page);
-    // Every maker's card reads Natural under its name, and its pick button says so.
+    // Every maker's card names the rocker it opens on under its name: Natural, or — on a blank whose
+    // maker sent no Natural file (Phase 22, D-18) — the closest file's plug, its first rocker entry.
     const natural = catalogueCards(picker);
     const count = await natural.count();
     expect(count).toBeGreaterThan(10);
-    expect(await natural.locator("[data-blank-card-rocker]").allInnerTexts()).toEqual(Array(count).fill("Natural"));
+    const firstEntry = new Map(fileBackedRockers().map((b) => [`${b.vendor}\u0000${b.name}`, b.entries[0].name]));
+    const keys = await natural.evaluateAll((els) =>
+      els.map((el) => `${el.getAttribute("data-vendor")}\u0000${el.getAttribute("data-name")}`),
+    );
+    expect(await natural.locator("[data-blank-card-rocker]").allInnerTexts()).toEqual(
+      keys.map((key) => firstEntry.get(key) ?? "Natural"),
+    );
     const label = (await cardButton(natural.first()).getAttribute("aria-label"))!;
     expect(label).toMatch(/^Use .+ Natural(, doesn't fit: .*)?$/);
 
