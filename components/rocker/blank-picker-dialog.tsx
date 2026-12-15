@@ -38,6 +38,14 @@
  * clears a custom rocker (D-10). "Currently selected" matches maker, name and rocker, so only one card
  * is ever marked as the board's. A saved card's star is its note-bearing identity
  * (`blankStarIdentity`); the header's "of {m} blanks" counts the saved blanks long enough for the board.
+ *
+ * Phase 22 (D-09, D-11, D-18; 22-UI-SPEC §A): a maker's blank that comes in more than one rocker
+ * carries a rocker chooser on its card. Which pill each card has checked is popup state here, keyed by
+ * the card's key and cleared once the popup has closed; the board's own card opens on the board's
+ * rocker, every other card on its first entry. The card then draws the checked entry — its own record
+ * (`entryRecord`) and its own verdict, judged by the list's own rule on first choose only — while its
+ * group, place in the list and filter result stay its default entry's. Picking it stores that entry:
+ * `pickBlank(entryRecord, entryVerdict.placement)`.
  */
 
 import { useMemo, useRef, useState, type RefObject } from "react";
@@ -52,7 +60,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useUnits } from "@/components/units-provider";
 import { BLANK_CATALOG_NOTE, catalogsPhrase } from "@/lib/blanks/vendors";
-import type { BlankRecord } from "@/lib/geometry/blank";
+import type { BlankRecord, FitSettings } from "@/lib/geometry/blank";
 import {
   browseFiltersActive,
   browseRows,
@@ -68,7 +76,17 @@ import {
   type MmRange,
   type RangeKind,
 } from "@/lib/geometry/blank-browse";
-import { catalogueExtremes, longEnoughByMaker } from "@/lib/geometry/blank-fit";
+import {
+  catalogueExtremes,
+  judgeBlank,
+  listBlanks,
+  longEnoughByMaker,
+  prepareBlank,
+  type BlankVerdict,
+  type BoardFitContext,
+  type PreparedBlank,
+} from "@/lib/geometry/blank-fit";
+import { entryRecord } from "@/lib/geometry/blank-rockers";
 import { blankReason, emptyListMessage, listIntro, pickerBoardLine, pickerCounts } from "@/lib/geometry/blank-reasons";
 import { blankStarIdentity, sameRockerSpec, type BlankRockerSpec } from "@/lib/geometry/custom-rocker";
 import { silhouette } from "@/lib/geometry/screen-tiles";
@@ -116,16 +134,69 @@ function groupLabel(key: BrowseGroupKey, count: number): string {
   return `WON'T FIT THIS BOARD · ${count}`;
 }
 
+type BoardBlankRef = { copy: Pick<BlankRecord, "vendor" | "name" | "rockerName">; rocker?: BlankRockerSpec } | null;
+
 /** Is this card the board's own blank? Matched by vendor, name AND rocker — the board carries a copy,
  * and a saved blank shares its maker and name with its natural twin (quick 261016-mkb), so only one
- * card is ever marked. */
-function isSameBlank(row: BrowseRow, board: { copy: Pick<BlankRecord, "vendor" | "name">; rocker?: BlankRockerSpec } | null) {
+ * card is ever marked. Since Phase 22 the maker's rocker counts too: a card is the board's only while
+ * its checked rocker is the one the board was picked on (`rockerName`, absent on the Natural). */
+function isSameBlank(row: BrowseRow, rockerName: string | null, board: BoardBlankRef) {
   return (
     board !== null &&
     row.record.vendor === board.copy.vendor &&
     row.record.name === board.copy.name &&
-    sameRockerSpec(row.saved?.rocker, board.rocker)
+    sameRockerSpec(row.saved?.rocker, board.rocker) &&
+    rockerName === (board.copy.rockerName ?? null)
   );
+}
+
+/** The rocker a card opens on (22-UI-SPEC §A, discretion 6): the board's own blank on the board's
+ * rocker, every other card on its first entry — the Natural, or a D-18 blank's default. */
+function openingEntry(row: BrowseRow, board: BoardBlankRef): number {
+  if (board === null || row.saved || row.record.vendor !== board.copy.vendor || row.record.name !== board.copy.name) return 0;
+  const at = row.entries.findIndex((entry) => entry.name === (board.copy.rockerName ?? null));
+  return at < 0 ? 0 : at;
+}
+
+/** A rocker entry fitted once (`prepareBlank`) per catalogue record and index, so a card's drawing,
+ * whose cache is keyed on the prepared blank, is worked out once per entry per visit. */
+const entryPreparedCache = new WeakMap<BlankRecord, Map<number, { record: BlankRecord; prepared: PreparedBlank }>>();
+
+function preparedEntry(record: BlankRecord, index: number): { record: BlankRecord; prepared: PreparedBlank } {
+  let byIndex = entryPreparedCache.get(record);
+  if (!byIndex) {
+    byIndex = new Map();
+    entryPreparedCache.set(record, byIndex);
+  }
+  let hit = byIndex.get(index);
+  if (!hit) {
+    const entry = entryRecord(record, index);
+    hit = { record: entry, prepared: prepareBlank(entry) };
+    byIndex.set(index, hit);
+  }
+  return hit;
+}
+
+/** Each plug rocker's verdict, kept per board (the list's own fit context, which is a new object
+ * whenever anything a verdict reads changes) and per card, rocker and fit rules (T-22-19). */
+const entryVerdictCache = new WeakMap<BoardFitContext, Map<string, BlankVerdict>>();
+
+/** A rocker entry judged by the list's own rule (`listBlanks`: the centre floor first, then the fit)
+ * on first choose only; a plug too short to be listed is still judged, so its card says why. */
+function entryVerdict(prepared: PreparedBlank, key: string, ctx: BoardFitContext, settings: FitSettings): BlankVerdict {
+  let byKey = entryVerdictCache.get(ctx);
+  if (!byKey) {
+    byKey = new Map();
+    entryVerdictCache.set(ctx, byKey);
+  }
+  const cacheKey = `${key}|${settings.extraLength}|${settings.planerMaxDepth}|${settings.widthMargin}`;
+  let verdict = byKey.get(cacheKey);
+  if (!verdict) {
+    const judged = listBlanks([prepared], ctx, settings);
+    verdict = judged.fits[0] ?? judged.wontFit[0] ?? judgeBlank(prepared, ctx, settings);
+    byKey.set(cacheKey, verdict);
+  }
+  return verdict;
 }
 
 /** A card's React key: a maker's blank by maker and name, a saved blank by its own id. */
@@ -166,7 +237,7 @@ export function BlankPickerDialog({ open, onOpenChange, buttonRef, state, browse
   const { view, setDrawn, setShowBoard } = useBlankPickerView();
   const rules = useCenterFloorRules();
   const locked = useControlsLocked();
-  const { list, board, prepared, allPrepared, recordOf, saved } = state;
+  const { list, board, prepared, allPrepared, recordOf, saved, ctx } = state;
   const { filters, setFilters, sort, setSort, openRange, setOpenRange } = browse;
   // Change Fit Rules closes the popup FIRST and opens App Default Settings only once it has gone —
   // two modal dialogs are never open at once — and that close hands focus to Settings, not back to
@@ -178,8 +249,13 @@ export function BlankPickerDialog({ open, onOpenChange, buttonRef, state, browse
     setReturnFocus(false);
     onOpenChange(false);
   };
+  // Each card's checked rocker (Phase 22, D-09, §A): popup state keyed by the card's key, never stored
+  // on the board and never remembered — cleared once the popup has closed, so every card reopens on its
+  // default (the board's own card on the board's rocker).
+  const [chosenByRow, setChosenByRow] = useState<Record<string, number>>({});
   const openChangeComplete = (isOpen: boolean) => {
     if (isOpen) return;
+    setChosenByRow({});
     const then = afterClose.current;
     afterClose.current = null;
     setReturnFocus(true);
@@ -256,11 +332,31 @@ export function BlankPickerDialog({ open, onOpenChange, buttonRef, state, browse
   const searchOnly =
     filters.query.trim() !== "" && !browseFiltersActive({ ...filters, query: "" });
 
+  // A plug rocker's verdict (Phase 22, §A; T-22-19): judged on first choose only — the default entry
+  // reuses the list's own verdict — by the list's own rule and the same board and fit rules, and held
+  // per card and rocker until the board or the rules change.
+  const { extraLength, planerMaxDepth, widthMargin } = settings;
+
+  /** The rocker a card shows, and that rocker's own record and verdict; a card's group, place in the
+   * list and filter result stay its default entry's — a card never jumps under a finger (§A). */
+  const shownEntry = (row: BrowseRow): { chosen: number; record: BlankRecord; verdict: BlankVerdict } => {
+    const key = rowKey(row);
+    const chosen = row.saved ? 0 : (chosenByRow[key] ?? openingEntry(row, blank));
+    if (chosen === 0 || chosen >= row.entries.length) return { chosen: 0, record: row.record, verdict: row.verdict };
+    const entry = preparedEntry(row.record, chosen);
+    const verdict = entryVerdict(entry.prepared, `${key}#${chosen}`, ctx, { extraLength, planerMaxDepth, widthMargin });
+    return { chosen, record: entry.record, verdict };
+  };
+
   // A saved card puts its copy and its rocker on the board; a maker's card is a plain pick, which
-  // clears any custom rocker (quick 261016-mkb, D-09, D-10).
+  // clears any custom rocker (quick 261016-mkb, D-09, D-10) — on the rocker its chooser shows, that
+  // rocker's own whole blank and placement (Phase 22, D-20).
   const pick = (row: BrowseRow) => {
     if (row.saved) pickBlank(row.record, row.verdict.placement, row.saved.rocker);
-    else pickBlank(row.record, row.verdict.placement);
+    else {
+      const shown = shownEntry(row);
+      pickBlank(shown.record, shown.verdict.placement);
+    }
     onOpenChange(false);
   };
 
@@ -386,25 +482,33 @@ export function BlankPickerDialog({ open, onOpenChange, buttonRef, state, browse
               <section key={group.key}>
                 <h3 className={GROUP_LABEL_CLASS}>{label}</h3>
                 <ul data-blank-group={group.key} aria-label={label} className={cn("grid gap-2.5", GRID_CLASS[view.drawn])}>
-                  {group.rows.map((row) => (
-                    <BlankCard
-                      key={rowKey(row)}
-                      verdict={row.verdict}
-                      record={row.record}
-                      saved={row.saved ?? null}
-                      group={group.key}
-                      reason={blankReason(row.verdict, board, rules, system)}
-                      onBoard={isSameBlank(row, blank)}
-                      board={cardBoard}
-                      locked={locked}
-                      system={system}
-                      view={view}
-                      starred={row.starred}
-                      onStarChange={(on) => setStarred(...starIdentity(row), on)}
-                      onPick={() => pick(row)}
-                      onRemove={row.saved ? () => removeSaved(row) : undefined}
-                    />
-                  ))}
+                  {group.rows.map((row) => {
+                    // The card draws the rocker its chooser has checked — its own record and verdict.
+                    const key = rowKey(row);
+                    const shown = shownEntry(row);
+                    return (
+                      <BlankCard
+                        key={key}
+                        verdict={shown.verdict}
+                        record={shown.record}
+                        saved={row.saved ?? null}
+                        group={group.key}
+                        reason={blankReason(shown.verdict, board, rules, system)}
+                        onBoard={isSameBlank(row, row.entries[shown.chosen]?.name ?? null, blank)}
+                        board={cardBoard}
+                        locked={locked}
+                        system={system}
+                        view={view}
+                        starred={row.starred}
+                        onStarChange={(on) => setStarred(...starIdentity(row), on)}
+                        onPick={() => pick(row)}
+                        onRemove={row.saved ? () => removeSaved(row) : undefined}
+                        entries={row.entries}
+                        chosen={shown.chosen}
+                        onChoose={(index) => setChosenByRow((current) => ({ ...current, [key]: index }))}
+                      />
+                    );
+                  })}
                 </ul>
               </section>
             );

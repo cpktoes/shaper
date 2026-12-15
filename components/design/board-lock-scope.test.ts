@@ -19,6 +19,8 @@ const LOCKABLE_FILES = [
   "components/rocker/blank-card.tsx",
   "components/rocker/blank-filter-bar.tsx",
   "components/rocker/blank-flag.tsx",
+  // Phase 22 (22-05): the rocker chooser on a Pick a Blank card only browses — every pill is data-lock-exempt.
+  "components/rocker/blank-rocker-chooser.tsx",
   // Quick 261016-mkb: the Customize Rocker button and its popup.
   "components/rocker/customize-rocker.tsx",
   "components/rocker/customize-rocker-dialog.tsx",

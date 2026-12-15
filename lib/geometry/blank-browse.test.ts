@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isPickable } from "@/lib/blanks/catalog";
 import { readSeedCatalog } from "@/lib/blanks/seed-files";
+import { readShippedCatalog } from "@/lib/blanks/shipped-catalog";
 import { DEFAULT_FIT_DEFAULTS, toFitSettings } from "@/lib/fit-defaults-preference";
 import { DEFAULT_BLANK_CUT, type BlankRecord } from "./blank";
 import {
@@ -24,6 +25,7 @@ import {
 } from "./blank-browse";
 import { blankTipRockers, FLOOR_EPSILON_MM, listBlanks, prepareBlank, type BoardFitContext, type PreparedBlank } from "./blank-fit";
 import { matchesBlankSearch } from "./blank-reasons";
+import { rockerEntries } from "./blank-rockers";
 import {
   blankDisplayName,
   blankStarIdentity,
@@ -486,5 +488,38 @@ describe("saved blanks beside the catalogue (quick 261016-mkb)", () => {
     const at = order.findIndex((r) => r.saved?.id === "a");
     const twinAt = order.findIndex((r) => !r.saved && sameBlank(r, row.record));
     expect(at).toBeGreaterThan(twinAt);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// A row's rockers (Phase 22, D-09, D-18): the chooser's entries, read off the shipped catalogue —
+// the generated file laid over the CSVs — so a blank with plug rockers is in it. No name is typed.
+// ---------------------------------------------------------------------------------------------
+
+describe("a row's rocker entries (Phase 22)", () => {
+  const shipped = readShippedCatalog().filter(isPickable);
+  const prepared = shipped.map((record) => prepareBlank(record));
+  const recordOf = new Map<PreparedBlank, BlankRecord>(prepared.map((p, i) => [p, shipped[i]]));
+  const list = listBlanks(prepared, defaultContext(), FIT_SETTINGS);
+  const rows = browseRows(list, recordOf, () => false);
+
+  it("carries each catalogue row's rockerEntries, the record's own figures first", () => {
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) expect(row.entries).toEqual(rockerEntries(row.record));
+  });
+
+  it("gives a blank with plug rockers two or more entries and a blank without exactly one", () => {
+    const many = rows.filter((row) => row.entries.length >= 2);
+    const one = rows.filter((row) => row.entries.length === 1);
+    expect(many.length).toBeGreaterThan(0);
+    expect(one.length).toBeGreaterThan(0);
+    for (const row of many) expect(row.entries.length).toBe(1 + (row.record.rockers?.length ?? 0));
+  });
+
+  it("gives a saved blank its own single entry, so its card draws no chooser", () => {
+    for (const row of SAVED_ROWS) {
+      expect(row.entries).toHaveLength(1);
+      expect(row.entries[0].name).toBe(row.record.rockerName ?? null);
+    }
   });
 });

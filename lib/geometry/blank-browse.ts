@@ -39,6 +39,7 @@
 import type { BlankRecord } from "./blank";
 import { blankTipRockers, FLOOR_EPSILON_MM, type BlankVerdict, type PreparedBlank } from "./blank-fit";
 import { matchesBlankSearch } from "./blank-reasons";
+import { rockerEntries, type BlankRockerEntry } from "./blank-rockers";
 import { blankDisplayName, blankStarIdentity, orderedTipRockers, type BlankRockerSpec } from "./custom-rocker";
 import { formatLength, formatMark, measureSlider, type MeasureSliderView } from "./measure-display";
 import { inchesToMm, mm, mmToInches, type Mm, type UnitsSystem } from "./units";
@@ -100,6 +101,12 @@ export interface BrowseRow {
   displayName: string;
   /** Set only on one of the shaper's saved blanks: which one, and the rocker a pick puts on the board (D-09). */
   saved?: { id: string; rocker: BlankRockerSpec };
+  /**
+   * The rockers the card's chooser offers, in the chooser's order (Phase 22, D-09, D-18) — the record's
+   * own figures first. Worked out once per row. A saved blank's is its own single entry: it is a copy
+   * plus a bend, not a catalogue entry, so its card draws no chooser.
+   */
+  entries: BlankRockerEntry[];
 }
 
 /** One of the shaper's saved blanks as the rows read it — the shape of `SavedBlank`, kept structural so
@@ -131,6 +138,7 @@ export function browseRows(
       centerThickness: prepared.centerThicknessMm,
       volume: record.volumeLitres,
       displayName: record.name,
+      entries: rockerEntries(record),
     };
   });
 }
@@ -162,6 +170,7 @@ export function savedBrowseRows(
       volume: entry.copy.volumeLitres,
       displayName: blankDisplayName(entry.copy, entry.rocker),
       saved: { id: entry.id, rocker: entry.rocker },
+      entries: rockerEntries(entry.copy).slice(0, 1),
     });
   }
   return rows;

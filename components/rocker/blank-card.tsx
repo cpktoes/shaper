@@ -33,6 +33,12 @@
  * `Use {maker} {name} Natural` or `Use {maker} {name} {note}`. A saved card (D-09) says `Saved by you`
  * beside its maker (`[data-saved-blank]`), draws and quotes its bent copy, reads Natural Rocker over
  * Custom Rocker in its table (D-03, P-20) and has a Remove that asks once (P-21).
+ *
+ * Phase 22 (22-UI-SPEC §A–§C): a maker's blank with two or more rockers carries the rocker chooser
+ * (`blank-rocker-chooser.tsx`) as a sibling band under its content, above the pick button; the popup
+ * hands the card the CHECKED rocker's record and verdict, so the drawing, figures, rocker line, reason
+ * and pick button all read that rocker (`R-Fish` under the name, `Use Arctic Foam 6'4" MF R-Fish`). A
+ * blank with no maker's file says `From the printed catalog` under its maker (D-15).
  */
 
 import { useMemo, useState } from "react";
@@ -50,13 +56,15 @@ import {
   type CardBox,
   type CardPose,
 } from "@/lib/geometry/blank-card-art";
-import { cardFigures, compactLine, stationTable, uprightFacts } from "@/lib/geometry/blank-card-text";
+import { cardFigures, compactLine, PRINTED_CATALOG_NOTE, stationTable, uprightFacts } from "@/lib/geometry/blank-card-text";
+import type { BlankRockerEntry } from "@/lib/geometry/blank-rockers";
 import type { BlankVerdict, PreparedBlank } from "@/lib/geometry/blank-fit";
 import { blankRowVolume } from "@/lib/geometry/blank-reasons";
 import { blankDisplayLines, blankDisplayName, orderedTipRockers, type BlankRockerSpec } from "@/lib/geometry/custom-rocker";
 import { polylinePath } from "@/lib/geometry/screen-tiles";
 import type { Mm, UnitsSystem } from "@/lib/geometry/units";
 import { cn } from "@/lib/utils";
+import { BlankRockerChooser } from "./blank-rocker-chooser";
 
 /** A card's drawing is worked out once per prepared blank, pose and box per visit — the prepared
  * catalogue itself is held once per visit (`use-blank-list.ts`), so this cache lives as long. */
@@ -344,6 +352,12 @@ export interface BlankCardProps {
   onPick: () => void;
   /** Takes a saved blank (and its star) out of the shaper's list — saved cards only (D-09). */
   onRemove?: () => Promise<{ ok: true } | { ok: false; message: string }>;
+  /** The blank's rockers in the chooser's order (Phase 22, D-09); a chooser is drawn for two or more. */
+  entries: readonly BlankRockerEntry[];
+  /** The checked rocker's index — `record` and `verdict` are that entry's. */
+  chosen: number;
+  /** Checks another rocker: the card redraws for it, the board does not change. */
+  onChoose: (index: number) => void;
 }
 
 /** The muted label and ink value of one of the upright card's facts (D-10). */
@@ -380,6 +394,9 @@ export function BlankCard({
   onStarChange,
   onPick,
   onRemove,
+  entries,
+  chosen,
+  onChoose,
 }: BlankCardProps) {
   const { prepared, placement } = verdict;
   const greyed = reason !== null;
@@ -424,6 +441,11 @@ export function BlankCard({
       )}
     </div>
   );
+  // A blank with no maker's file says so, in one quiet line directly under the maker (Phase 22, D-15,
+  // 22-UI-SPEC §C) — in the flat and the upright card, on a maker's card and a saved copy alike; never
+  // sorted or filtered by. The figures' own muted role, so a greyed card keeps it as quiet as them.
+  const printedOnly = record.curves === undefined;
+  const PRINTED_NOTE_CLASS = "-mt-1 text-xs leading-tight text-surf-ink-muted";
   const onBoardMark = onBoard && (
     <div data-on-board className="text-[10px] font-extrabold tracking-architectural text-surf-accent-ink uppercase">
       Currently selected
@@ -472,6 +494,11 @@ export function BlankCard({
             </div>
             {rockerLine}
             {maker}
+            {printedOnly && (
+              <p data-blank-printed-note className={PRINTED_NOTE_CLASS}>
+                {PRINTED_CATALOG_NOTE}
+              </p>
+            )}
             {uprightFacts(prepared, system, rocker).map((fact) => (
               <Fact key={fact.label} label={fact.label} value={fact.value} />
             ))}
@@ -491,6 +518,11 @@ export function BlankCard({
           </div>
           {rockerLine}
           {maker}
+          {printedOnly && (
+            <p data-blank-printed-note className={PRINTED_NOTE_CLASS}>
+              {PRINTED_CATALOG_NOTE}
+            </p>
+          )}
           {onBoardMark}
           {/* The blank fills the card's width; its own proportions set the drawing's height (fast 163). */}
           <div>
@@ -515,6 +547,12 @@ export function BlankCard({
       )}
       {/* Outside the lock's faded wrapper, like the star, so it stays live on a locked board. */}
       {saved && onRemove && <RemoveSaved name={`${record.vendor} ${displayName}`} onRemove={onRemove} />}
+      {/* The rocker chooser (Phase 22, D-09, D-11): only on a maker's blank with two or more rockers —
+          a lone pill is noise, and a saved card is a copy plus a bend. Above the pick button and outside
+          the lock's faded wrapper, as Remove and the star are: choosing only browses. */}
+      {saved === null && entries.length >= 2 && (
+        <BlankRockerChooser vendor={record.vendor} name={record.name} entries={entries} chosen={chosen} onChoose={onChoose} />
+      )}
       <StarButton vendor={record.vendor} name={starName} starred={starred} onChange={onStarChange} />
       <button
         type="button"

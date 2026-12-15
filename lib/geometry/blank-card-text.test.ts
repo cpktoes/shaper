@@ -2,7 +2,18 @@ import { describe, expect, it } from "vitest";
 import { isPickable } from "@/lib/blanks/catalog";
 import { readSeedCatalog } from "@/lib/blanks/seed-files";
 import { blankTipRockers, prepareBlank, type PreparedBlank } from "./blank-fit";
-import { cardFigures, cardNaturalRockerLabel, compactLine, NO_FIGURE, stationTable, uprightFacts } from "./blank-card-text";
+import {
+  cardFigures,
+  cardNaturalRockerLabel,
+  compactLine,
+  CURVE_OFFER_WORDS,
+  NO_FIGURE,
+  PRINTED_CATALOG_NOTE,
+  rockerChooserLabel,
+  rockerOptionLabel,
+  stationTable,
+  uprightFacts,
+} from "./blank-card-text";
 import { blankRowVolume } from "./blank-reasons";
 import { printedBlankStations } from "./board-profile";
 import { customPrintedStations, orderedTipRockers, withCustomRocker, type BlankRockerSpec } from "./custom-rocker";
@@ -206,5 +217,29 @@ describe("a saved blank's card — its rocker as ordered (quick 261016-mkb, D-03
       expect(uprightFacts(p, system)).toEqual(uprightFacts(p, system, undefined));
       expect(compactLine(p, system)).toBe(compactLine(p, system, { changes: [] }));
     }
+  });
+});
+
+// Phase 22 (22-UI-SPEC §A, §C, §D): the chooser's name and pills, the printed-catalog note and the offer
+// line — the founder's words from the mock-ups, 2026-12-14, pinned exactly.
+describe("a blank's rockers, the printed-catalog note and the offer (Phase 22)", () => {
+  it("words the printed-only note as a fragment, catalog spelled the product's way", () => {
+    expect(PRINTED_CATALOG_NOTE).toBe("From the printed catalog");
+  });
+
+  it("names the chooser by maker and blank", () => {
+    expect(rockerChooserLabel("Arctic Foam", `6'4" MF`)).toBe(`Rocker for Arctic Foam 6'4" MF`);
+  });
+
+  it("calls the Natural entry Natural and a plug by its own name", () => {
+    expect(rockerOptionLabel({ name: null })).toBe("Natural");
+    expect(rockerOptionLabel({ name: "R-Fish" })).toBe("R-Fish");
+    expect(rockerOptionLabel({ name: "Reverse Rocker" })).toBe("Reverse Rocker");
+  });
+
+  it("words the offer line and its button", () => {
+    expect(CURVE_OFFER_WORDS.line).toBe("This blank's maker's curve is now available.");
+    expect(CURVE_OFFER_WORDS.use).toBe("Use It");
+    expect(CURVE_OFFER_WORDS.useLabel("US Blanks", `9'4"B`)).toBe(`Use the maker's curve for US Blanks 9'4"B`);
   });
 });
