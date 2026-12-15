@@ -1,11 +1,13 @@
-import { expect, test, type Page } from "@playwright/test";
+import { join } from "node:path";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { PHONE_MOVE_VIA_MENU, RACK_COPY, rackHeadingLine } from "../components/setup/rack-config";
-import { SWIPE_SLOT } from "../lib/geometry/rack-layout";
+import { SWIPE_SLOT, SWIPE_STARTED_FROM_LINE } from "../lib/geometry/rack-layout";
 import { BANNER_DISMISSAL_KEY } from "../lib/models/banner-dismissal";
 import { IN_PROGRESS_KEY } from "../lib/models/rack-order";
-import { RACK_STAND_IN_ROUTE, standInRackRows } from "../lib/models/rack-stand-in";
+import { RACK_STAND_IN_COPY_ID, RACK_STAND_IN_ROUTE, standInRackRows } from "../lib/models/rack-stand-in";
 import { SHOP_COPY } from "../lib/shop/shop-copy";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
+import { hideDevBadge } from "./helpers/dev-badge";
 import { freshPracticeRack } from "./helpers/practice-rack";
 
 /**
@@ -905,5 +907,154 @@ test.describe("the Board Rack on a phone — the ⋯ menu's rows and a keyboard'
     const { slot } = await rackFigures(page);
     await expect.poll(async () => (await rackFigures(page)).scrollLeft).toBe(3 * slot);
     expect(new URL(page.url()).pathname).toBe(RACK_STAND_IN_ROUTE);
+  });
+});
+
+/**
+ * A picture for the orchestrator's and the founder's look (the shape of `look` in e2e/shop-mark-on-pages.spec.ts): nothing
+ * unless `LOOK_SHOTS` names a folder, and then the window as it stands and 80 dots more below it — so a Shape a New Board
+ * pushed just under the first screen is in the picture — saved there as `${name}-${project}.png`.
+ */
+async function look(page: Page, name: string): Promise<void> {
+  const folder = process.env.LOOK_SHOTS;
+  if (!folder) return;
+  await page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  );
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error("no viewport");
+  const pageHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.screenshot({
+    path: join(folder, `${name}-${test.info().project.name}.png`),
+    animations: "disabled",
+    fullPage: true,
+    clip: { x: 0, y: 0, width: viewport.width, height: Math.min(pageHeight, viewport.height + 80) },
+  });
+}
+
+/** The copy fixture's original, renamed through the practice rack's `?startedFrom=` (quick 261214-kh4). */
+const SHORT_ORIGIN = "Pacific Swallow Twin";
+const LONG_ORIGIN = "Overhead Point Break Rhino Chaser Step-Up for Big Winter Day";
+const copyRack = (origin: string) => `${RACK_STAND_IN_ROUTE}?boards=16&startedFrom=${encodeURIComponent(origin)}`;
+const startedFromLine = (page: Page, name: string) => captionFor(page, name).locator("[data-rack-started-from]");
+const shapeHeading = (page: Page) => page.getByRole("heading", { name: "Shape a New Board" });
+
+/** Where the page puts things, read straight from the page (the box, never a guess). */
+async function topOf(locator: Locator, what: string): Promise<number> {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error(`no box for ${what}`);
+  return box.y;
+}
+
+/** An element's words' own box (a DOM Range over its contents), top and bottom — the ink, not the 44-dot tap box. */
+async function wordsBox(locator: Locator): Promise<{ top: number; bottom: number }> {
+  return locator.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const rect = range.getBoundingClientRect();
+    return { top: rect.top, bottom: rect.bottom };
+  });
+}
+
+/** What a rack-without-a-copy measures, to hold a rack with one against. */
+async function rackPlace(page: Page) {
+  return {
+    figures: await rackFigures(page),
+    scrollerTop: await topOf(scroller(page), "the scroller"),
+    rootHeight: await page.locator('[data-rack-kind="swipe"]').evaluate((el) => el.getBoundingClientRect().height),
+    headingTop: await topOf(shapeHeading(page), "Shape a New Board"),
+  };
+}
+
+test.describe("the Board Rack on a phone — a copy's Started from line (quick 261214-kh4)", () => {
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "desktop", "the swipe rack is a touch screen's (D-04)");
+    await dismissBannerAndTip(page);
+    await hideDevBadge(page);
+  });
+
+  test("sf3. a copy's Started from line on a finger's rack: whole at 20, cut at 60, the room kept for the whole rack and the boards where they were", async ({
+    page,
+  }) => {
+    expect(SHORT_ORIGIN.length).toBe(20);
+    expect(LONG_ORIGIN.length).toBe(60);
+    const rows = standInRackRows(16);
+    const first = rows[0];
+    const copy = rows.find((row) => row.id === RACK_STAND_IN_COPY_ID)!;
+
+    // A rack without a copy (fifteen boards): today's measures.
+    await openRack(page, `${RACK_STAND_IN_ROUTE}?boards=15`, 15);
+    const without = await rackPlace(page);
+    const firstTopWithout = await topOf(boardButton(page, first.id), "board 1");
+    await look(page, "rack-phone-15-no-copy");
+
+    // A rack with a copy: the boards draw as tall and stand where they stood; the rack keeps 21 more under them.
+    await openRack(page, copyRack(SHORT_ORIGIN), 16);
+    const withCopy = await rackPlace(page);
+    console.log(
+      `[sf3] drawn ${without.figures.drawn} → ${withCopy.figures.drawn}; rack ${without.rootHeight.toFixed(1)} → ${withCopy.rootHeight.toFixed(1)}; Shape a New Board ${without.headingTop.toFixed(1)} → ${withCopy.headingTop.toFixed(1)}`,
+    );
+    expect(Math.abs(withCopy.figures.drawn - without.figures.drawn)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(withCopy.scrollerTop - without.scrollerTop)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs((await topOf(boardButton(page, first.id), "board 1")) - firstTopWithout)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(withCopy.rootHeight - (without.rootHeight + SWIPE_STARTED_FROM_LINE))).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(withCopy.headingTop - (without.headingTop + SWIPE_STARTED_FROM_LINE))).toBeLessThanOrEqual(1);
+
+    // The first-paint box matches the drawn rack, with a copy and without.
+    const probes = await page.evaluate(() => {
+      const measure = (height: string) => {
+        const probe = document.createElement("div");
+        probe.style.height = height;
+        document.body.appendChild(probe);
+        const tall = probe.getBoundingClientRect().height;
+        probe.remove();
+        return tall;
+      };
+      return { plain: measure("var(--rack-swipe-h)"), startedFrom: measure("var(--rack-swipe-h-started-from)") };
+    });
+    expect(Math.abs(probes.plain - without.rootHeight)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(probes.startedFrom - withCopy.rootHeight)).toBeLessThanOrEqual(0.5);
+
+    // Board 1 turned: the heading where it is, and a plain caption's height to hold the copy's against.
+    await expect(boardArt(page, first.id)).toHaveAttribute("data-turn", "90");
+    const plainCaption = await captionFor(page, first.name).boundingBox();
+    if (!plainCaption) throw new Error("no box for board 1's caption");
+    const headingTop = await topOf(shapeHeading(page), "Shape a New Board");
+    await look(page, "rack-phone-copy-rack-plain-turned");
+
+    // The copy turned: nothing moves, its Started from line is whole, and Open This Board stays clear of the heading.
+    await boardButton(page, copy.id).focus();
+    await expect(boardArt(page, copy.id)).toHaveAttribute("data-turn", "90");
+    expect(Math.abs((await topOf(shapeHeading(page), "Shape a New Board")) - headingTop)).toBeLessThanOrEqual(0.5);
+    const words = SHOP_COPY.rack.captionStartedFrom(SHORT_ORIGIN);
+    const line = startedFromLine(page, copy.name);
+    await expect(line).toHaveText(words);
+    await expect(line).toHaveAttribute("title", words);
+    expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const copyCaption = await captionFor(page, copy.name).boundingBox();
+    if (!copyCaption) throw new Error("no box for the copy's caption");
+    console.log(`[sf3] captions: plain ${plainCaption.height.toFixed(1)}, copy ${copyCaption.height.toFixed(1)}`);
+    expect(Math.abs(copyCaption.height - (plainCaption.height + 20.8))).toBeLessThanOrEqual(0.5);
+    const open = await wordsBox(captionFor(page, copy.name).getByRole("button", { name: RACK_COPY.open }));
+    const heading = await wordsBox(shapeHeading(page));
+    console.log(`[sf3] Open This Board's words end at ${open.bottom.toFixed(1)}; Shape a New Board's start at ${heading.top.toFixed(1)}`);
+    expect(open.bottom + 10).toBeLessThanOrEqual(heading.top);
+    await look(page, "rack-phone-copy-light");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await look(page, "rack-phone-copy-dark");
+    await page.emulateMedia({ colorScheme: "light" });
+
+    // A 60-character original: cut with an ellipsis, the whole words its title.
+    await openRack(page, copyRack(LONG_ORIGIN), 16);
+    await boardButton(page, copy.id).focus();
+    await expect(boardArt(page, copy.id)).toHaveAttribute("data-turn", "90");
+    const long = startedFromLine(page, copy.name);
+    const longWords = SHOP_COPY.rack.captionStartedFrom(LONG_ORIGIN);
+    await expect(long).toHaveText(longWords);
+    await expect(long).toHaveAttribute("title", longWords);
+    expect(await long.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(await long.evaluate((el) => getComputedStyle(el).textOverflow)).toBe("ellipsis");
+    expect(await long.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe("nowrap");
+    await look(page, "rack-phone-copy-long");
   });
 });

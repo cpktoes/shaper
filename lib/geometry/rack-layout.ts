@@ -37,8 +37,11 @@ export const LABEL_GUTTER = 28;
 export const HOVER_ONE_ROW_HEIGHT = 380;
 /** Room above each row's tallest board (the carried board lifts into it). */
 export const HOVER_ROW_TOP_ROOM = 24;
-/** The band under each row's floor line: the 24-dot drop-mark strip plus the 92-dot caption. Every
- * row reserves it, so moving between rows never moves the page. */
+/** The band under each row's floor line: the 24-dot drop-mark strip and the caption's room. Every
+ * row reserves it, so moving between rows never moves the page. The caption, measured, starts 16
+ * under the floor and is 103.6 dots tall (124.4 for a copy's own Started from line, quick 261214-kh4,
+ * and 20.8 more for a Duplicate or lock error line), so its last lines hang past the band into the
+ * room under the rack or the next row's top room — the rack holds still while the pointer is on it. */
 export const HOVER_ROW_BAND = 116;
 /** The strip under the floor line where the accent drop mark shows the gap. */
 export const DROP_STRIP = 24;
@@ -46,6 +49,16 @@ export const DROP_STRIP = 24;
 export const SWIPE_TOP_PAD = 16;
 /** The swipe rack's caption block under the floor (its Open This Board is a 44-tall tap box). */
 export const SWIPE_CAPTION_HEIGHT = 118;
+/** A copy's own Started from line on the swipe rack (quick 261214-kh4): a 4-dot gap and a 16.8-dot
+ * line, to the whole dot. A rack that holds a copy reserves it under the caption for the whole rack,
+ * never per turned board, so swiping onto or off the copy never moves the page. Its CSS twin is
+ * `--rack-swipe-h-started-from` in `app/globals.css`, pinned by `rack-source.test.ts`. */
+export const SWIPE_STARTED_FROM_LINE = 21;
+
+/** The swipe rack's caption block: 118, or 139 on a rack that holds a copy (quick 261214-kh4). */
+export function swipeCaptionHeight(hasStartedFrom: boolean): number {
+  return SWIPE_CAPTION_HEIGHT + (hasStartedFrom ? SWIPE_STARTED_FROM_LINE : 0);
+}
 /** The swipe rack's tallest board is never drawn shorter than this, nor taller than the max. */
 export const SWIPE_MIN_HEIGHT = 220;
 export const SWIPE_MAX_HEIGHT = 420;

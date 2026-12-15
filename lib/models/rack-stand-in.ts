@@ -142,6 +142,23 @@ export function standInRackRows(count: number): RackRow[] {
   });
 }
 
+/** The longest original's name `?startedFrom=` takes, in characters (code points). */
+const STAND_IN_STARTED_FROM_MAX = 200;
+
+/**
+ * The practice rack's rows with the copy fixture's original renamed from `?startedFrom=` (quick 261214-kh4), so the
+ * browser can test how a copy's own Started from line shows a short and a long original's name. A repeated value reads
+ * the first; it is trimmed, a blank one changes nothing, and it is clamped to 200 characters by code point so an emoji is
+ * never split. Only the copy fixture's row (`RACK_STAND_IN_COPY_ID`, on racks of sixteen boards or more) changes; every
+ * other row comes out as the very same object. Test-only, like the whole practice rack.
+ */
+export function standInRowsWithStartedFrom(rows: readonly RackRow[], param: string | string[] | undefined): RackRow[] {
+  const raw = Array.isArray(param) ? param[0] : param;
+  const value = Array.from((raw ?? "").trim()).slice(0, STAND_IN_STARTED_FROM_MAX).join("");
+  if (value === "") return [...rows];
+  return rows.map((row) => (row.id === RACK_STAND_IN_COPY_ID ? { ...row, startedFromName: value } : row));
+}
+
 /**
  * The practice rack's rows with each board's lock applied (quick 261008-lsy): a row is locked when
  * its id is in `lockedIds`. The locks themselves are kept per session by `lib/rack-stand-in-server.ts`.

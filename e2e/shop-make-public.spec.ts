@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { RACK_COPY } from "../components/setup/rack-config";
+import { SWIPE_STARTED_FROM_LINE } from "../lib/geometry/rack-layout";
 import { BANNER_DISMISSAL_KEY } from "../lib/models/banner-dismissal";
 import {
   RACK_STAND_IN_COPY_ID,
@@ -305,7 +306,9 @@ test.describe("the caption marks (UI E16, D-24)", () => {
     expect(await started.evaluate((el) => getComputedStyle(el).textOverflow)).toBe("ellipsis");
   });
 
-  test("mp7. the iPhone's swipe rack keeps its 306-dot chrome with the copy's card on the rack", async ({ page }, testInfo) => {
+  test("mp7. the iPhone's rack with the copy on it keeps its 306-dot drawing and keeps 21 dots more under it, and turning the copy moves nothing", async ({
+    page,
+  }, testInfo) => {
     test.skip(testInfo.project.name !== "iphone", "the standing guard is the iPhone 14 page's (UI-SPEC §3)");
     await openRack(page);
     const viewport = page.viewportSize();
@@ -322,7 +325,9 @@ test.describe("the caption marks (UI E16, D-24)", () => {
       return box.clientHeight - 40;
     });
     expect(Math.abs(viewport.height - drawn - chrome)).toBeLessThanOrEqual(1.5);
-    expect(Math.abs(heading.y + heading.height - drawn - chrome)).toBeLessThanOrEqual(1.5);
+    // A rack holding a copy keeps 21 dots for its Started from line under the caption (quick 261214-kh4), so Shape a New
+    // Board sits that much lower — and the boards draw exactly as tall.
+    expect(Math.abs(heading.y + heading.height - drawn - chrome - SWIPE_STARTED_FROM_LINE)).toBeLessThanOrEqual(1.5);
 
     // The copy's caption, turned, leaves the page exactly as tall.
     await turnBoard(page, testInfo.project.name, COPY.id);

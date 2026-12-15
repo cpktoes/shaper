@@ -94,6 +94,17 @@ export function rackCaptionLines(
   };
 }
 
+/**
+ * Whether any board on a rack is a copy opened from the Shop (quick 261214-kh4): the one rule both racks read. A phone's
+ * rack that holds one keeps room for the copy's Started from line under the caption for the whole rack — from the first
+ * paint (`board-rack.tsx`) and once drawn (`swipe-rack.tsx`) — so swiping onto or off the copy never moves the page.
+ */
+export function rackShowsStartedFrom(
+  boards: readonly { model: { startedFromName: string | null } | null }[],
+): boolean {
+  return boards.some((board) => Boolean(board.model?.startedFromName));
+}
+
 /** How a card has always dated a board's last touch: `Oct 4, 2026`. */
 function formatRackDate(date: Date | string): string {
   if (typeof date === "string") return date;

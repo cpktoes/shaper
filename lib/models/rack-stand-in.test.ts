@@ -26,6 +26,7 @@ import {
   standInRowsWithLocks,
   standInRowsWithNames,
   standInRowsWithPublic,
+  standInRowsWithStartedFrom,
   standInRowsWithUnhidden,
 } from "./rack-stand-in";
 
@@ -251,6 +252,53 @@ describe("standInRowsWithNames (quick 261008-raw)", () => {
   it("a renamed row still comes out of rackModelsFromRows as a rack card with the new name", () => {
     const [first] = rackModelsFromRows(standInRowsWithNames(standInRackRows(1), new Map([["stand-in-01", "Tracer Fish"]])), vi.fn());
     expect(first.name).toBe("Tracer Fish");
+  });
+});
+
+describe("standInRowsWithStartedFrom: the practice rack names the copy's original (quick 261214-kh4)", () => {
+  const rows = standInRackRows(16);
+
+  it("no value leaves every row exactly as it was", () => {
+    expect(standInRowsWithStartedFrom(rows, undefined)).toEqual(rows);
+  });
+
+  it("a name changes only the copy fixture's startedFromName, every other row the very same object", () => {
+    const result = standInRowsWithStartedFrom(rows, "Pacific Swallow Twin");
+    for (const [i, row] of result.entries()) {
+      if (row.id === RACK_STAND_IN_COPY_ID) {
+        expect(row).toEqual({ ...rows[i], startedFromName: "Pacific Swallow Twin" });
+      } else {
+        expect(row).toBe(rows[i]);
+      }
+    }
+  });
+
+  it("a rack under sixteen boards has no copy, so nothing changes", () => {
+    const fifteen = standInRackRows(15);
+    expect(standInRowsWithStartedFrom(fifteen, "Pacific Swallow Twin")).toEqual(fifteen);
+  });
+
+  it("a repeated value reads the first; a blank or whitespace-only value changes nothing", () => {
+    const copyOf = (out: ReturnType<typeof standInRowsWithStartedFrom>) =>
+      out.find((row) => row.id === RACK_STAND_IN_COPY_ID)?.startedFromName;
+    expect(copyOf(standInRowsWithStartedFrom(rows, ["A", "B"]))).toBe("A");
+    expect(copyOf(standInRowsWithStartedFrom(rows, ""))).toBe(RACK_STAND_IN_COPY_ORIGIN);
+    expect(copyOf(standInRowsWithStartedFrom(rows, "   "))).toBe(RACK_STAND_IN_COPY_ORIGIN);
+    expect(copyOf(standInRowsWithStartedFrom(rows, "  Fish Twin  "))).toBe("Fish Twin");
+  });
+
+  it("the value is clamped to 200 characters by code point, never splitting an emoji", () => {
+    const copyOf = (out: ReturnType<typeof standInRowsWithStartedFrom>) =>
+      out.find((row) => row.id === RACK_STAND_IN_COPY_ID)?.startedFromName ?? "";
+    const long = copyOf(standInRowsWithStartedFrom(rows, "🌊".repeat(250)));
+    expect(Array.from(long)).toHaveLength(200);
+    expect(long).toBe("🌊".repeat(200));
+  });
+
+  it("every row still comes out of rackModelsFromRows as a rack card", () => {
+    const models = rackModelsFromRows(standInRowsWithStartedFrom(rows, "Pacific Swallow Twin"), vi.fn());
+    expect(models).toHaveLength(16);
+    expect(models.find((model) => model.id === RACK_STAND_IN_COPY_ID)?.startedFromName).toBe("Pacific Swallow Twin");
   });
 });
 

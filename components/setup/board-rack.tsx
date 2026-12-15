@@ -65,7 +65,13 @@ import { DeleteConfirmDialog } from "@/components/setup/delete-confirm-dialog";
 import { HoverRack } from "@/components/setup/hover-rack";
 import { MakePublicDialog } from "@/components/setup/make-public-dialog";
 import { RackCaption } from "@/components/setup/rack-caption";
-import { RACK_COPY, holdToMoveEnabled, rackHeadingLine, type RackKind } from "@/components/setup/rack-config";
+import {
+  RACK_COPY,
+  holdToMoveEnabled,
+  rackHeadingLine,
+  rackShowsStartedFrom,
+  type RackKind,
+} from "@/components/setup/rack-config";
 import { RackStatus, useRackStatus, type RackStatusAvoid } from "@/components/setup/rack-status";
 import { RenameDialog } from "@/components/setup/rename-dialog";
 import { SwipeRack } from "@/components/setup/swipe-rack";
@@ -208,6 +214,9 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
     [entries, order],
   );
   const boards = useRackBoards(rackEntries);
+  // Whether a board on the rack is a copy from the Shop: a phone's rack then keeps 21 dots for its Started from line,
+  // from the first paint (quick 261214-kh4).
+  const showsStartedFrom = rackShowsStartedFrom(boards);
 
   const keys = boards.map((board) => board.key);
   const joined = keys.join("\n");
@@ -672,8 +681,17 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
             // The first-paint box, the rack's own height for each pointer, chosen in CSS because the
             // server can't know the pointer (UI-SPEC E11): one hover row on a computer, the swipe rack's
             // whole box on a touch screen — its 16-dot top room tucked into the gap, as the rack does —
-            // so a phone's "Shape a New Board" never jumps when the rack draws in.
-            <div aria-hidden="true" className="h-[520px] coarse:-mt-4 coarse:h-(--rack-swipe-h)" />
+            // so a phone's "Shape a New Board" never jumps when the rack draws in. A rack holding a copy from the Shop
+            // takes the box 21 dots taller, the room its swipe rack keeps for the copy's Started from line (quick
+            // 261214-kh4); each class is written whole so Tailwind sees it.
+            <div
+              aria-hidden="true"
+              className={
+                showsStartedFrom
+                  ? "h-[520px] coarse:-mt-4 coarse:h-(--rack-swipe-h-started-from)"
+                  : "h-[520px] coarse:-mt-4 coarse:h-(--rack-swipe-h)"
+              }
+            />
           )}
         </div>
       </div>

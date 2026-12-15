@@ -9,6 +9,7 @@ import {
   standInRowsWithLocks,
   standInRowsWithNames,
   standInRowsWithPublic,
+  standInRowsWithStartedFrom,
   standInRowsWithUnhidden,
 } from "@/lib/models/rack-stand-in";
 import {
@@ -30,7 +31,8 @@ export const metadata: Metadata = {
  * stand-in saved boards built from the app's own presets, so the browser suite — which runs signed
  * out with no database — can see a rack of one, fifteen or thirty boards (`?boards=N`, clamped to
  * 1-100). The stand-in boards pass through `rackModelsFromRows`, the same check a real saved board
- * passes on `/`.
+ * passes on `/`. `?startedFrom=` renames the original of the copy fixture (board 16, a copy of Fish), so the suite can
+ * test a copy's own Started from line with a short and a long name (quick 261214-kh4).
  *
  * The flag this reads is set only in `playwright.config.ts`'s `webServer.env`, which
  * `playwright.prod.config.ts` strips — so this route is provably dead in a real build
@@ -55,7 +57,7 @@ export default async function TestRackPage({
     notFound();
   }
 
-  const { boards } = await searchParams;
+  const { boards, startedFrom } = await searchParams;
   // The order this browser's practice-rack session last saved (lib/rack-stand-in-server.ts), read
   // the way app/page.tsx reads a shaper's own: null until a board is moved.
   const rackOrder = await standInRackOrderForRequest();
@@ -74,7 +76,13 @@ export default async function TestRackPage({
       models={rackModelsFromRows(
         standInRowsWithUnhidden(
           standInRowsWithPublic(
-            standInRowsWithLocks(standInRowsWithNames(standInRackRows(standInBoardCount(boards)), names), locks),
+            standInRowsWithLocks(
+              standInRowsWithNames(
+                standInRowsWithStartedFrom(standInRackRows(standInBoardCount(boards)), startedFrom),
+                names,
+              ),
+              locks,
+            ),
             shop,
           ),
           unhidden,

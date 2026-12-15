@@ -58,7 +58,7 @@ import {
 } from "react";
 import { useReducedMotion } from "@/components/design/use-viewer-media";
 import { useUnits } from "@/components/units-provider";
-import { RACK_COPY } from "@/components/setup/rack-config";
+import { RACK_COPY, rackShowsStartedFrom } from "@/components/setup/rack-config";
 import { useFontsReadyCount } from "@/components/setup/use-fonts-ready";
 import type { RackBoard, RackFocusRequest } from "@/components/setup/use-rack-boards";
 import { halfExtent, spineAnchorX, stringerPath, turnedBoardPath } from "@/lib/geometry/rack-art";
@@ -68,7 +68,6 @@ import {
   LABEL_GUTTER,
   SPINE_HALO_WIDTH,
   SPINE_WORD_GAP,
-  SWIPE_CAPTION_HEIGHT,
   SWIPE_TOP_PAD,
   SWIPE_WORD_SIZE,
   boardExtra,
@@ -77,6 +76,7 @@ import {
   rackRoomOffsets,
   rackScale,
   spineWordColumn,
+  swipeCaptionHeight,
   swipeMiddleIndex,
   swipePadding,
   swipeRackHeightFromScroller,
@@ -1284,7 +1284,11 @@ export function SwipeRack({
       <span id={instructionsId} className="sr-only">
         {RACK_COPY.swipeInstructions}
       </span>
-      <div style={{ height: SWIPE_CAPTION_HEIGHT }}>{turnedBoard && caption(turnedBoard)}</div>
+      {/* The caption block: 118 dots, and 21 more for a copy's own Started from line on a rack that holds a copy — for
+          the whole rack, so swiping onto or off the copy never moves the page (quick 261214-kh4). */}
+      <div style={{ height: swipeCaptionHeight(rackShowsStartedFrom(boards)) }}>
+        {turnedBoard && caption(turnedBoard)}
+      </div>
     </div>
   );
 }

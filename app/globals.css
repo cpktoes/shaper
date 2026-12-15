@@ -208,7 +208,11 @@
                                 + 44 (the 24 strip and the top of the caption peeking)
    `e2e/board-rack-phone.spec.ts` measures the real stack on an iPhone 14 page, so a drift in 306
    fails loudly there. The three conditions never overlap (width alone, and height alone for the short
-   screen, never the pointer — CLAUDE.md Layout), so no source order decides which applies. */
+   screen, never the pointer — CLAUDE.md Layout), so no source order decides which applies.
+
+   A rack that holds a copy opened from the Shop keeps 21 more dots under the caption for the copy's own
+   Started from line (quick 261214-kh4), for the whole rack, so Shape a New Board sits 21 lower there. The
+   drawn height and the 306 / 419 / 128 sums are unchanged: no board draws shorter or stands elsewhere. */
 :root {
   --rack-swipe-min-h: 220px;
   --rack-swipe-max-h: 420px;
@@ -219,6 +223,8 @@
   --rack-swipe-r: clamp(var(--rack-swipe-min-h), calc(100dvh - var(--rack-swipe-chrome-phone)), var(--rack-swipe-max-h));
   /* The whole box the rack takes: the drawn height, its 16 top room, the 24 drop strip, the 118 caption. */
   --rack-swipe-h: calc(var(--rack-swipe-r) + 16px + 24px + 118px);
+  /* The first-paint box for a rack that holds a copy: its 21 is SWIPE_STARTED_FROM_LINE (quick 261214-kh4). */
+  --rack-swipe-h-started-from: calc(var(--rack-swipe-h) + 21px);
 }
 
 /* The desktop-shell width, the very boundary `shell:` owns (820 and over), written in the `min-width`

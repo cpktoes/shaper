@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { RACK_COPY, rackHeadingLine } from "../components/setup/rack-config";
 import { SHOP_COPY } from "../lib/shop/shop-copy";
@@ -15,8 +16,9 @@ import {
 import { BANNER_DISMISSAL_KEY } from "../lib/models/banner-dismissal";
 import { IN_PROGRESS_KEY } from "../lib/models/rack-order";
 import { rackBoardFigures, rackModelsFromRows } from "../lib/models/rack-models";
-import { RACK_STAND_IN_ROUTE, standInRackRows } from "../lib/models/rack-stand-in";
+import { RACK_STAND_IN_COPY_ID, RACK_STAND_IN_ROUTE, standInRackRows } from "../lib/models/rack-stand-in";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
+import { hideDevBadge } from "./helpers/dev-badge";
 import { forgetOpenBoardOnEveryLoad } from "./helpers/open-board";
 import { freshPracticeRack } from "./helpers/practice-rack";
 import { openAppSettings } from "./helpers/settings";
@@ -1270,5 +1272,172 @@ test.describe("the Board Rack on an upright phone (261208-ktp)", () => {
       window: window.innerWidth,
     }));
     expect(sideways.scroll).toBe(sideways.window);
+  });
+});
+
+/**
+ * A picture for the orchestrator's and the founder's look (the shape of `look` in e2e/shop-mark-on-pages.spec.ts): nothing
+ * unless `LOOK_SHOTS` names a folder, and then the window as it stands, saved there as `${name}-${project}.png`.
+ */
+async function look(page: Page, name: string): Promise<void> {
+  const folder = process.env.LOOK_SHOTS;
+  if (!folder) return;
+  await page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  );
+  await page.screenshot({ path: join(folder, `${name}-${test.info().project.name}.png`), animations: "disabled" });
+}
+
+/** The copy fixture's original, renamed through the practice rack's `?startedFrom=` (quick 261214-kh4). */
+const SHORT_ORIGIN = "Pacific Swallow Twin";
+const LONG_ORIGIN = "Overhead Point Break Rhino Chaser Step-Up for Big Winter Day";
+const copyRack = (origin: string) => `${RACK_STAND_IN_ROUTE}?boards=16&startedFrom=${encodeURIComponent(origin)}`;
+const startedFromLine = (page: Page, name: string) => captionFor(page, name).locator("[data-rack-started-from]");
+const shapeHeading = (page: Page) => page.getByRole("heading", { name: "Shape a New Board" });
+
+test.describe("the Board Rack on a computer — a copy's Started from line (quick 261214-kh4)", () => {
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "the hover rack's own pointer checks are desktop-only");
+    await dismissBannerAndTip(page);
+    await hideDevBadge(page);
+  });
+
+  test("sf1. a copy's Started from line: whole at 20 characters, cut at 60, and nothing on the rack moves", async ({
+    page,
+    browser,
+  }, testInfo) => {
+    expect(SHORT_ORIGIN.length).toBe(20);
+    expect(LONG_ORIGIN.length).toBe(60);
+    const rows = standInRackRows(16);
+    const first = rows[0];
+    const copy = rows.find((row) => row.id === RACK_STAND_IN_COPY_ID)!;
+
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await openRack(page, copyRack(SHORT_ORIGIN), 16);
+    await expect(boardArt(page, first.id)).toHaveAttribute("data-turn", "90");
+
+    // A plain board, turned on arrival: today's caption, no Started from line.
+    const plain = await boxOf(captionFor(page, first.name), "the first board's caption");
+    console.log(`[sf1] plain caption ${plain.height.toFixed(1)} tall`);
+    expect(Math.abs(plain.height - 103.6)).toBeLessThanOrEqual(0.5);
+    await expect(startedFromLine(page, first.name)).toHaveCount(0);
+    const rack = await boxOf(hoverRoot(page), "the rack");
+    expect(Math.abs(rack.height - ROW_BLOCK)).toBeLessThanOrEqual(0.5);
+    const firstTop = (await boxOf(boardButton(page, first.id), "board 1")).y;
+    expect(Math.abs(firstTop - rack.y - HOVER_ROW_TOP_ROOM)).toBeLessThanOrEqual(0.5);
+    const heading = await boxOf(shapeHeading(page), "Shape a New Board");
+    console.log(`[sf1] rack top ${rack.y.toFixed(1)}, Shape a New Board top ${heading.y.toFixed(1)}`);
+
+    await look(page, "rack-1600-plain-light");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await look(page, "rack-1600-plain-dark");
+    await page.emulateMedia({ colorScheme: "light" });
+
+    // The copy: Last touched alone, then Started from {name} on its own line, whole.
+    await restOn(page, copy.id);
+    await expect(captionFor(page, copy.name).locator("[data-rack-caption-line]")).toHaveText(
+      RACK_COPY.lastTouched(copy.updatedAt),
+    );
+    const words = SHOP_COPY.rack.captionStartedFrom(SHORT_ORIGIN);
+    expect(words).toBe(`Started from ${SHORT_ORIGIN}`);
+    const line = startedFromLine(page, copy.name);
+    await expect(line).toHaveText(words);
+    await expect(line).toHaveAttribute("title", words);
+    expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const copyCaption = await boxOf(captionFor(page, copy.name), "the copy's caption");
+    console.log(
+      `[sf1] copy caption ${copyCaption.height.toFixed(1)} tall, bottom ${(copyCaption.y + copyCaption.height).toFixed(1)}`,
+    );
+    expect(Math.abs(copyCaption.height - (plain.height + 20.8))).toBeLessThanOrEqual(0.5);
+
+    // Nothing on the rack moves.
+    const rackAfter = await boxOf(hoverRoot(page), "the rack");
+    expect(Math.abs(rackAfter.height - rack.height)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs((await boxOf(boardButton(page, first.id), "board 1")).y - firstTop)).toBeLessThanOrEqual(0.5);
+    const headingAfter = await boxOf(shapeHeading(page), "Shape a New Board");
+    expect(Math.abs(headingAfter.y - heading.y)).toBeLessThanOrEqual(0.5);
+    const clear = headingAfter.y - (copyCaption.y + copyCaption.height);
+    console.log(`[sf1] the copy's caption stands ${clear.toFixed(1)} clear of Shape a New Board`);
+    expect(clear).toBeGreaterThanOrEqual(20);
+
+    await look(page, "rack-1600-copy-light");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await look(page, "rack-1600-copy-dark");
+    await page.emulateMedia({ colorScheme: "light" });
+
+    // A close-up of the copy's caption at three times the dots, for the look only.
+    if (process.env.LOOK_SHOTS) {
+      const context = await browser.newContext({
+        baseURL: testInfo.project.use.baseURL,
+        viewport: { width: 1600, height: 900 },
+        deviceScaleFactor: 3,
+      });
+      const close = await context.newPage();
+      await dismissBannerAndTip(close);
+      await hideDevBadge(close);
+      await openRack(close, copyRack(SHORT_ORIGIN), 16);
+      await restOn(close, copy.id);
+      const box = await boxOf(captionFor(close, copy.name), "the copy's caption");
+      await close.evaluate(
+        () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+      );
+      await close.screenshot({
+        path: join(process.env.LOOK_SHOTS, "rack-caption-closeup-desktop.png"),
+        clip: { x: box.x - 16, y: box.y - 16, width: box.width + 32, height: box.height + 32 },
+        animations: "disabled",
+      });
+      await context.close();
+    }
+
+    // A 60-character original: cut with an ellipsis, the whole words its title, the caption no taller.
+    await openRack(page, copyRack(LONG_ORIGIN), 16);
+    await restOn(page, copy.id);
+    const long = startedFromLine(page, copy.name);
+    const longWords = SHOP_COPY.rack.captionStartedFrom(LONG_ORIGIN);
+    await expect(long).toHaveText(longWords);
+    await expect(long).toHaveAttribute("title", longWords);
+    expect(await long.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(await long.evaluate((el) => getComputedStyle(el).textOverflow)).toBe("ellipsis");
+    expect(await long.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe("nowrap");
+    const longCaption = await boxOf(captionFor(page, copy.name), "the long copy's caption");
+    expect(Math.abs(longCaption.height - copyCaption.height)).toBeLessThanOrEqual(0.5);
+    await look(page, "rack-1600-copy-long-light");
+  });
+
+  test("sf2. on a two-row rack a copy's Open This Board hangs below its row's band, and the rack holds still while the pointer rests on it", async ({
+    page,
+  }) => {
+    const rows = standInRackRows(30);
+    const copy = rows.find((row) => row.id === RACK_STAND_IN_COPY_ID)!;
+    expect(copy.startedFromName).toBe("Fish");
+    await openRack(page, `${RACK_STAND_IN_ROUTE}?boards=30`, 30);
+    await restOn(page, copy.id);
+
+    const rack = await boxOf(hoverRoot(page), "the rack");
+    const open = captionFor(page, copy.name).getByRole("button", { name: RACK_COPY.open });
+    const openBox = await boxOf(open, "Open This Board");
+    console.log(
+      `[sf2] Open This Board ${(openBox.y - rack.y).toFixed(1)}–${(openBox.y + openBox.height - rack.y).toFixed(1)} under the rack's top; row 2 starts at ${ROW_BLOCK}`,
+    );
+    expect(openBox.y).toBeGreaterThan(rack.y + ROW_BLOCK);
+
+    // The way a shaper reaches for it: straight down off the turned board onto its caption, then along the caption to
+    // the button (as test 8 goes straight down; a slant across row 1 would rest on a neighbour on the way).
+    const { x: boardX } = await centreOf(page, copy.id);
+    const captionBox = await boxOf(captionFor(page, copy.name), "the copy's caption");
+    expect(boardX).toBeGreaterThan(captionBox.x);
+    expect(boardX).toBeLessThan(captionBox.x + captionBox.width);
+    const openY = openBox.y + openBox.height / 2;
+    await page.mouse.move(boardX, openY, { steps: 8 });
+    await page.mouse.move(openBox.x + openBox.width / 2, openY, { steps: 8 });
+    // A check that nothing turns: the wait outlasts the 180 ms rest and a turn, by design (IN-08, as test 8).
+    await page.waitForTimeout(400);
+    await expect(boardArt(page, copy.id)).toHaveAttribute("data-turn", "90");
+    for (const row of rows.slice(23)) await expect(boardArt(page, row.id)).toHaveAttribute("data-turn", "0");
+    await expect(captionFor(page, copy.name)).toBeVisible();
+    await look(page, "rack-1280-two-rows-copy");
+
+    await open.click();
+    await page.waitForURL("**/design/outline");
   });
 });

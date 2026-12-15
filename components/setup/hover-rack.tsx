@@ -833,7 +833,13 @@ export function HoverRack({
       }
     }
     if (frozen) return;
-    if (hoverPointerZone(layout, point.y).zone === "band") {
+    // The pointer on the turned board's caption holds the rack still too (quick 261214-kh4): a copy's
+    // caption is 124.4 dots tall and starts 16 under the floor, so its last lines reach past the
+    // 116-dot band — on a rack of two or more rows into the next row's top room, where resting would
+    // turn a board in the row below and take the caption away from a shaper reaching for Open This
+    // Board. It covers today's 3.6-dot overhang and the Duplicate and lock error lines as well.
+    const onCaption = event.target instanceof Element && event.target.closest("[data-rack-caption]") !== null;
+    if (onCaption || hoverPointerZone(layout, point.y).zone === "band") {
       // Under a row's floor line (the strip, the caption, the ⋯) the rack holds still, so a shaper
       // can reach the caption without the neighbours turning on the way: leaving the drawing is a
       // rest on the last board the cursor was over.

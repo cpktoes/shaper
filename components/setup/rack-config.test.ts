@@ -8,6 +8,7 @@ import {
   rackCountText,
   rackHeadingLine,
   rackCaptionLines,
+  rackShowsStartedFrom,
   rackHintText,
   rackShopRowOf,
 } from "./rack-config";
@@ -30,6 +31,17 @@ describe("rackCaptionLines: the date line, and a copy's Started from on a line o
 
   it("an empty name is not a copy, exactly as the old one line treated it", () => {
     expect(rackCaptionLines(date, "").startedFrom).toBeNull();
+  });
+
+  it("rackShowsStartedFrom: true only when a board on the rack is a copy (the whole rack keeps the room)", () => {
+    expect(rackShowsStartedFrom([])).toBe(false);
+    expect(rackShowsStartedFrom([{ model: null }])).toBe(false);
+    expect(
+      rackShowsStartedFrom([{ model: null }, { model: { startedFromName: null } }, { model: { startedFromName: "" } }]),
+    ).toBe(false);
+    expect(
+      rackShowsStartedFrom([{ model: null }, { model: { startedFromName: null } }, { model: { startedFromName: "Fish" } }]),
+    ).toBe(true);
   });
 
   it("a long name or one with an emoji comes back whole — the CSS cuts it, never the code", () => {

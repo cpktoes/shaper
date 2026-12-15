@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { SWIPE_CAPTION_HEIGHT, SWIPE_STARTED_FROM_LINE } from "@/lib/geometry/rack-layout";
 
 /**
  * Source contracts for the Board Rack (Phase 15), in the `lib/theme.test.ts` / `lib/db/ownership.test.ts`
@@ -271,5 +272,26 @@ describe("D-11: the phone's way of moving a board is one switch", () => {
       (path) => path !== "components/setup/rack-config.ts" && SWITCH.test(code(path)),
     );
     expect(offenders).toEqual([]);
+  });
+});
+
+describe("room for a copy's Started from line (quick 261214-kh4)", () => {
+  it("a phone's rack with a copy keeps 21 dots for the Started from line, from the first paint (quick 261214-kh4)", () => {
+    const css = readFileSync(join(REPO_ROOT, "app/globals.css"), "utf8");
+    const swipeH = /--rack-swipe-h:\s*calc\(var\(--rack-swipe-r\) \+ 16px \+ 24px \+ (\d+)px\);/.exec(css);
+    expect(Number(swipeH?.[1])).toBe(SWIPE_CAPTION_HEIGHT);
+    const startedFrom = /--rack-swipe-h-started-from:\s*calc\(var\(--rack-swipe-h\) \+ (\d+)px\);/.exec(css);
+    expect(Number(startedFrom?.[1])).toBe(SWIPE_STARTED_FROM_LINE);
+
+    const board = code("components/setup/board-rack.tsx");
+    expect(board).toContain("coarse:h-(--rack-swipe-h)");
+    expect(board).toContain("coarse:h-(--rack-swipe-h-started-from)");
+    expect(board).toMatch(/\brackShowsStartedFrom\(boards\)/);
+
+    expect(code("components/setup/swipe-rack.tsx")).toMatch(/swipeCaptionHeight\(rackShowsStartedFrom\(boards\)\)/);
+  });
+
+  it("the computer's rack holds still while the pointer is on the turned board's caption (quick 261214-kh4)", () => {
+    expect(code("components/setup/hover-rack.tsx")).toMatch(/closest\("\[data-rack-caption\]"\)/);
   });
 });

@@ -14,7 +14,9 @@ import {
   SPINE_GLYPH_EM,
   SPINE_HALO_WIDTH,
   SPINE_WORD_GAP,
+  SWIPE_CAPTION_HEIGHT,
   SWIPE_SLOT,
+  SWIPE_STARTED_FROM_LINE,
   SWIPE_TOP_PAD,
   SWIPE_WORD_SIZE,
   boardExtra,
@@ -38,6 +40,7 @@ import {
   spineWordColumn,
   swipeSlotCentre,
   swipeTrackWidth,
+  swipeCaptionHeight,
   turnAngle,
 } from "./rack-layout";
 import { centimetresToMm, inchesToMm } from "./units";
@@ -514,5 +517,18 @@ describe("Edge: a long name (R1) — the words shrink, then cut the name, never 
     vi.stubGlobal("Intl", { ...Intl, Segmenter: undefined });
     const fit = fitSpineWords({ name, line, maxLength, baseSize: 12, measure: pointMeasure });
     expect(fit).toEqual({ fontSize: SPINE_FLOOR_SIZE, name: `${surfer}${surfer}…`, cut: true });
+  });
+});
+
+describe("The swipe rack's caption block: 118, and 21 more on a rack that holds a copy (quick 261214-kh4)", () => {
+  it("the copy's Started from line is 21 dots (a 4-dot gap and a 16.8-dot line, to the whole dot)", () => {
+    expect(SWIPE_STARTED_FROM_LINE).toBe(21);
+    expect(SWIPE_STARTED_FROM_LINE).toBe(Math.ceil(4 + 12 * 1.4));
+  });
+
+  it("a rack without a copy keeps today's 118; a rack with one keeps 139", () => {
+    expect(SWIPE_CAPTION_HEIGHT).toBe(118);
+    expect(swipeCaptionHeight(false)).toBe(SWIPE_CAPTION_HEIGHT);
+    expect(swipeCaptionHeight(true)).toBe(139);
   });
 });
