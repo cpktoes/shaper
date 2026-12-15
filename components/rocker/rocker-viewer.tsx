@@ -770,10 +770,11 @@ export function RockerViewer({
   // With a blank, the name also says where the two marks sit, in words (UI-SPEC Copywriting), so a
   // screen reader hears what the marks show; the distances read through 14-11's formatter.
   // The blank named with its rocker, as everywhere a blank is named (quick 261016-mkb, D-02, P-23).
-  // Its maker and name still reach only this plain attribute (T-11-21).
+  // Its maker and name still reach only this plain attribute (T-11-21). The picked plug rocker's
+  // name rides along (Phase 22 D-12), so the spoken name says `R-Fish` where the BLANK button does.
   const blankName = blank
     ? blankDisplayName(
-        { vendor: blank.record.vendor, name: blank.record.name },
+        { vendor: blank.record.vendor, name: blank.record.name, rockerName: blank.record.rockerName },
         rockerSpecOf(blank.onBlank.prepared),
         { vendor: true },
       )

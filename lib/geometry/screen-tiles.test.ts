@@ -437,4 +437,13 @@ describe("screenTileRocker — ROCKER's second line (quick 261016-mkb, D-11)", (
     const lines = screenTileLines({ outline: fields.outline, blank: custom, bottom: shortboard.flatBottom, finSetup, system: "imperial" });
     expect(lines.rocker).toBe(`On a ${fields.blank.copy.name}`);
   });
+
+  it("reads a picked plug rocker's name on a plug copy and Natural otherwise (Phase 22 D-12)", () => {
+    const { fields } = shortboard;
+    const plug = { ...fields.blank, copy: { ...fields.blank.copy, rockerName: "R-Fish" } };
+    expect(screenTileRocker(plug)).toBe("R-Fish");
+    expect(screenTileRocker(plug)).toBe(blankDisplayLines(plug.copy, plug.rocker)[1]);
+    expect(fields.blank.copy.rockerName).toBeUndefined();
+    expect(screenTileRocker(fields.blank)).toBe("Natural");
+  });
 });

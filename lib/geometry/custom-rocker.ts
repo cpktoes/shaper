@@ -631,17 +631,34 @@ export function parseRockerNote(text: string): BlankRockerSpec | null {
 // The blank's name (D-02)
 // ---------------------------------------------------------------------------------------------
 
-type BlankIdentity = Pick<BlankRecord, "vendor" | "name">;
+/**
+ * What names a blank: its maker, its name and — when one of the maker's plug rockers was picked
+ * (Phase 22, D-12) — that rocker's name, e.g. `R-Fish` on Arctic Foam's 6'4" MF. A blank on its
+ * Natural rocker carries no rocker name. The rocker name is the catalogue record's own allow-listed
+ * `rockerName`, never a word read from inside a maker's file.
+ */
+export type BlankIdentity = Pick<BlankRecord, "vendor" | "name" | "rockerName">;
 
-/** The blank's two lines: its name, then its rocker — `Natural` written out, or the note (D-02). */
+/**
+ * The blank's two lines: its name, then its rocker (D-02, Phase 22 D-12). The second line is the
+ * custom note when the blank carries one, else the picked plug rocker's name (`R-Fish`), else
+ * `Natural` written out. The note wins over a plug's name, and the two never meet anyway: a bend
+ * always starts from the Natural rocker (D-10), so a bent board carries no plug. A Natural blank
+ * reads exactly as it always has.
+ *
+ * Every line that names a blank reads this one helper — the BLANK button, the phone's ROCKER tile,
+ * the DATASHEET's blank row, the order form's blank line and the spoken names. A star does not: it
+ * stays per maker and name, never per rocker (`blankStarIdentity`, below).
+ */
 export function blankDisplayLines(copy: BlankIdentity, spec?: BlankRockerSpec | null): [string, string] {
   const note = formatRockerNote(spec);
-  return [copy.name, note === "" ? "Natural" : note];
+  return [copy.name, note !== "" ? note : (copy.rockerName ?? "Natural")];
 }
 
 /**
- * The blank's name on one line — `9'4"B Natural`, `9'4"B -1/4"N18"` — and with the maker for the
- * order form (`{ vendor: true }`: `US Blanks 9'4"B Natural`).
+ * The blank's name on one line — `9'4"B Natural`, `9'4"B -1/4"N18"`, `6'4" MF R-Fish` — and with the
+ * maker for the order form (`{ vendor: true }`: `US Blanks 9'4"B Natural`, `Arctic Foam 6'4" MF
+ * R-Fish`).
  */
 export function blankDisplayName(
   copy: BlankIdentity,

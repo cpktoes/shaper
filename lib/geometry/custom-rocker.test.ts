@@ -575,6 +575,32 @@ describe("the note's parts and the blank's two-line name (D-02)", () => {
     expect(blankStarIdentity(LONG, s)).toEqual([LONG.vendor, blankDisplayName(LONG, s)]);
     expect(starKey(...blankStarIdentity(LONG))).toBe(starKey(LONG.vendor, LONG.name));
   });
+
+  it("names a picked plug rocker on its blank's line, with its maker on the order form (Phase 22 D-12)", () => {
+    const plug = { vendor: "Arctic Foam", name: `6'4" MF`, rockerName: "R-Fish" };
+    expect(blankDisplayLines(plug)).toEqual([`6'4" MF`, "R-Fish"]);
+    expect(blankDisplayLines(plug, spec())).toEqual([`6'4" MF`, "R-Fish"]);
+    expect(blankDisplayName(plug)).toBe(`6'4" MF R-Fish`);
+    expect(blankDisplayName(plug, undefined, { vendor: true })).toBe(`Arctic Foam 6'4" MF R-Fish`);
+  });
+
+  it("lets a custom note win over a plug's name — the line never carries both (D-10, UI E05)", () => {
+    const plug = { vendor: "Arctic Foam", name: `6'4" MF`, rockerName: "R-Fish" };
+    const s = spec(nose(-0.25, 18), tail(0.125, 36));
+    expect(blankDisplayLines(plug, s)).toEqual([`6'4" MF`, formatRockerNote(s)]);
+    const line = blankDisplayName(plug, s, { vendor: true });
+    expect(line).toBe(`Arctic Foam 6'4" MF ${formatRockerNote(s)}`);
+    expect(line).not.toContain("R-Fish");
+  });
+
+  it("reads Natural exactly as before on a blank with no rocker name, and stars a plug per maker and name", () => {
+    expect(LONG.rockerName).toBeUndefined();
+    expect(blankDisplayLines(LONG)).toEqual([LONG.name, "Natural"]);
+    expect(blankDisplayName(LONG, undefined, { vendor: true })).toBe(`${LONG.vendor} ${LONG.name} Natural`);
+    const plug = { ...LONG, rockerName: "Wake Surf" };
+    expect(blankStarIdentity(plug)).toEqual([LONG.vendor, LONG.name]);
+    expect(blankStarIdentity(plug)).toEqual(blankStarIdentity(LONG));
+  });
 });
 
 describe("the popup's draft rules (D-05, P-9)", () => {
