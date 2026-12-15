@@ -43,6 +43,8 @@ describe("assertGeneratedStrings", () => {
       ["label", (f) => (f.blanks[0].stations[0].label = "tail tip"), /\.stations\[0\]\.label/],
       ["flag", (f) => ((f.blanks[0].stations[1] as { flag: unknown }).flag = "a note"), /\.flag/],
       ["rocker name", (f) => (f.blanks[0].rockers![0].name = "Designed by someone famous"), /\.rockers\[0\]\.name/],
+      ["default rocker name", (f) => ((f.blanks[1] as { rockerName?: string }).rockerName = "By a famous shaper!"), /\.blanks\[1\]\.rockerName/],
+      ["a nested rockerName", (f) => ((f.blanks[0].rockers![0] as { rockerName?: string }).rockerName = "MO6"), /\.rockers\[0\]\.rockerName/],
       ["an extra key", (f) => ((f.blanks[0] as unknown as Record<string, unknown>).source = "6'2 A Natural.s3dx"), /\.source/],
       ["a nested string", (f) => ((f.blanks[0].curves as unknown as Record<string, unknown>).comment = ["x"]), /\.comment\[0\]/],
     ];
@@ -51,6 +53,12 @@ describe("assertGeneratedStrings", () => {
       spoil(file);
       expect(() => assertGeneratedStrings(file), what).toThrow(where);
     }
+  });
+
+  it("passes a default entry's plug name on a blank with no Natural (D-18)", () => {
+    const file = wellFormed();
+    (file.blanks[1] as { rockerName?: string }).rockerName = "HG9";
+    expect(() => assertGeneratedStrings(file)).not.toThrow();
   });
 
   it("holds a plug name to a letter or digit and up to twenty characters", () => {

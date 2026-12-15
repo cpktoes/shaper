@@ -22,6 +22,11 @@ export interface GeneratedBlank {
   volumeLitres: number | null;
   stations: BlankStation[];
   curves: BlankCurves;
+  /**
+   * The default entry's plug name, on a blank with no Natural file (D-18): the plug closest to the
+   * printed rocker stands first under its own name. Absent when the default is Natural (D-09).
+   */
+  rockerName?: string;
   /** The blank's other plug rockers, by name A–Z (D-09); absent when the file set holds only one. */
   rockers?: BlankRockerOption[];
 }

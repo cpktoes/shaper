@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readSeedCatalog } from "../seed-files";
-import { MARKO_FILES, markoBlankFor } from "./match-marko";
+import { MARKO_FILES, MARKO_PROTECTED_FILES, markoBlankFor, markoProtectedBlankFor } from "./match-marko";
 
 /** Every Marko Foam design file NAME in the founder's folder (2026-12-14) — names only, as data. */
 const MARKO_FILE_NAMES = [
@@ -62,5 +62,13 @@ describe("MARKO_FILES (Phase 22, research §Q2)", () => {
 
   it("answers null for a Marko file the table does not list", () => {
     expect(markoBlankFor("MARKO 7'5 MACHINE ALL.s3dx")).toBeNull();
+  });
+
+  it("names the three protected files' blanks for the skip list, and nothing else", () => {
+    expect(MARKO_PROTECTED_FILES).toHaveLength(3);
+    for (const file of PROTECTED) expect(markoProtectedBlankFor(file), file).not.toBeNull();
+    expect(markoProtectedBlankFor("MARKO 10'2 M Thick.s3dx")).toBe(`10'2" M Thick`);
+    expect(markoProtectedBlankFor("MARKO 10'2 M .s3dx")).toBe(`10'2" M`);
+    expect(markoProtectedBlankFor("MARKO 96 Gun.s3dx")).toBeNull();
   });
 });

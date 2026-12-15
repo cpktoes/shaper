@@ -69,3 +69,20 @@ export function markoBlankFor(fileBaseName: string): string | { newName: string 
   const row = MARKO_FILES.find((entry) => entry.file.trim() === base);
   return row ? row.blank : null;
 }
+
+/**
+ * The three protected Marko files (D-04) and the blank each would be, for the generator's skip list:
+ * the catalogue's `10'2" M` and `10'2" M Thick`, and a wide Thick the catalogue does not list. A
+ * protected file not named here stops the generator.
+ */
+export const MARKO_PROTECTED_FILES: ReadonlyArray<{ file: string; blank: string }> = [
+  { file: "MARKO 10'2 M ", blank: `10'2" M` },
+  { file: "MARKO 10'2 M Thick", blank: `10'2" M Thick` },
+  { file: "MARKO 10'2 M Thick_wide ", blank: `10'2" M Thick (wide, not in the catalogue)` },
+];
+
+/** The blank a protected Marko file would be, or null when the file is not one of the three. */
+export function markoProtectedBlankFor(fileBaseName: string): string | null {
+  const base = baseName(fileBaseName);
+  return MARKO_PROTECTED_FILES.find((entry) => entry.file.trim() === base)?.blank ?? null;
+}

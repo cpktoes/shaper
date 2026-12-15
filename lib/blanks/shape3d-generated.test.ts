@@ -2,10 +2,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BLANK_STATIONS_MAX, blankRecordShapeSchema, isPickable } from "@/lib/blanks/catalog";
+import { isMakerPageAddress } from "@/lib/blanks/catalog-link";
 import { readSeedCatalog, SEED_CSV_DIR } from "@/lib/blanks/seed-files";
 import { SHAPE3D_SAMPLES_PER_SEGMENT, densePolyline, envelopeAt } from "@/lib/blanks/shape3d/bezier";
-import { assertGeneratedStrings } from "@/lib/blanks/shape3d/gate";
+import { PLUG_NAME_RULE, assertGeneratedStrings } from "@/lib/blanks/shape3d/gate";
 import { GENERATED_NOTE, type GeneratedBlanksFile } from "@/lib/blanks/shape3d/generated-file";
+import { NEW_BLANK_LINKS, isNewBlank, newBlankRecordFields } from "@/lib/blanks/shape3d/new-blanks";
 import type { Bezier3d } from "@/lib/blanks/shape3d/scan";
 import { THIN_TOLERANCE_MM } from "@/lib/blanks/shape3d/thin";
 import type { BlankCurves, BlankRecord, BlankStation } from "@/lib/geometry/blank";
@@ -49,11 +51,12 @@ const THINNING = JSON.parse(readFileSync(join(FIXTURES, "shape3d-thinning-oracle
 };
 const CSV = readSeedCatalog();
 
-/** The CSV record a generated blank lays over. */
+/** The CSV record a generated blank lays over — or, for one of the seven new blanks, its page-less fields. */
 function csvRecordOf(vendor: string, name: string): BlankRecord {
   const record = CSV.find((blank) => blank.vendor === vendor && blank.name === name);
-  if (!record) throw new Error(`${vendor} ${name} is not in the CSV catalogue`);
-  return record;
+  if (record) return record;
+  if (isNewBlank(vendor, name)) return { vendor, name, ...newBlankRecordFields(vendor, name) } as unknown as BlankRecord;
+  throw new Error(`${vendor} ${name} is not in the CSV catalogue and not a new blank`);
 }
 
 /** Every catalogue blank with the generated file laid over it (readShippedCatalog's rule, inline). */
@@ -70,7 +73,7 @@ function variants(): { record: BlankRecord; rockerName: string | null }[] {
     const base = { ...csvRecordOf(blank.vendor, blank.name), ...blank } as BlankRecord;
     const { rockers, ...natural } = base;
     return [
-      { record: natural as BlankRecord, rockerName: null },
+      { record: natural as BlankRecord, rockerName: blank.rockerName ?? null },
       ...(rockers ?? []).map((option) => ({
         record: { ...natural, ...option, name: blank.name, rockerName: option.name } as BlankRecord,
         rockerName: option.name,
@@ -189,5 +192,79 @@ describe("the generated Shape3D blanks file (Phase 22, D-01, D-02, D-05 to D-07)
       const generated = GENERATED.blanks.some((blank) => blank.vendor === record.vendor && blank.name === record.name);
       if (!generated) expect(shipped[i]).toEqual(record);
     });
+  });
+
+});
+
+/** The eight Arctic blanks with plug files and no Natural-named file, less 9'3" LB (see below). */
+const NO_NATURAL_ARCTIC = [`6'0" SB`, `6'1" SBP`, `6'4" SBM`, `6'8" SBM`, `7'0" SB`, `7'4" SB`, `7'8" SB`];
+
+describe("every maker's files in the generated file (Phase 22, 22-02: D-04, D-09, D-13, D-17, D-18, D-20)", () => {
+  const count = (vendor: string) => GENERATED.blanks.filter((blank) => blank.vendor === vendor).length;
+
+  it("holds 142 file-backed blanks: US Blanks 80, Arctic Foam 34, Marko Foam 28", () => {
+    expect(GENERATED.blanks).toHaveLength(142);
+    expect(count("US Blanks")).toBe(80);
+    expect(count("Arctic Foam")).toBe(34);
+    expect(count("Marko Foam")).toBe(28);
+    expect(new Set(GENERATED.blanks.map((blank) => `${blank.vendor} ${blank.name}`)).size).toBe(142);
+  });
+
+  it("names every plug rocker by the allow-list rule, A to Z after the default, at most 8 entries a blank", () => {
+    for (const blank of GENERATED.blanks) {
+      const where = `${blank.vendor} ${blank.name}`;
+      const names = (blank.rockers ?? []).map((option) => option.name);
+      for (const name of names) expect(PLUG_NAME_RULE.test(name), `${where} ${name}`).toBe(true);
+      expect(names, where).toEqual([...names].sort());
+      expect(new Set(names).size, where).toBe(names.length);
+      expect(1 + names.length, where).toBeLessThanOrEqual(8);
+      if (blank.rockerName !== undefined) {
+        expect(PLUG_NAME_RULE.test(blank.rockerName), where).toBe(true);
+        expect(names, where).not.toContain(blank.rockerName);
+      }
+      expect(names, where).not.toContain("Natural");
+    }
+  });
+
+  it("puts the closest plug first, under its own name, on each Arctic blank with no Natural file (D-18)", () => {
+    for (const blank of GENERATED.blanks) {
+      const where = `${blank.vendor} ${blank.name}`;
+      const noNatural = blank.vendor === "Arctic Foam" && NO_NATURAL_ARCTIC.includes(blank.name);
+      if (noNatural) expect(blank.rockerName, where).toMatch(PLUG_NAME_RULE);
+      else expect(blank.rockerName, where).toBeUndefined();
+    }
+    // Arctic's 9'3" LB has one file named only with the word Plug; its rocker is the printed one, and it
+    // ships as the blank's Natural (22-02 SUMMARY, Deviations).
+    const ninethree = GENERATED.blanks.find((blank) => blank.vendor === "Arctic Foam" && blank.name === `9'3" LB`)!;
+    expect(ninethree.rockerName).toBeUndefined();
+  });
+
+  it("ships the seven new blanks, each with no link yet or the maker's own address", () => {
+    const fresh = GENERATED.blanks.filter((blank) => isNewBlank(blank.vendor, blank.name));
+    expect(fresh.map((blank) => `${blank.vendor}|${blank.name}`).sort()).toEqual(Object.keys(NEW_BLANK_LINKS).sort());
+    for (const blank of fresh) {
+      const url = NEW_BLANK_LINKS[`${blank.vendor}|${blank.name}`];
+      if (url !== null) expect(isMakerPageAddress(blank.vendor, url), blank.name).toBe(true);
+    }
+  });
+
+  it("makes all five Marko MK-SUP-STD blanks pickable", () => {
+    const sups = merged().filter((blank) => blank.vendor === "Marko Foam" && blank.name.endsWith("MK-SUP-STD"));
+    expect(sups).toHaveLength(5);
+    for (const blank of sups) expect(isPickable(blank), blank.name).toBe(true);
+    // Four of them were not pickable on their printed figures alone.
+    expect(CSV.filter((blank) => blank.name.endsWith("MK-SUP-STD") && !isPickable(blank))).toHaveLength(4);
+  });
+
+  it("keeps the skipped and protected blanks on their printed stations (D-04)", () => {
+    for (const name of [`10'2" M`, `10'2" M Thick`, `7'5" Machine All`]) {
+      expect(GENERATED.blanks.some((blank) => blank.vendor === "Marko Foam" && blank.name === name), name).toBe(false);
+    }
+  });
+
+  it("gives the thinning oracle the first, last and longest Natural of each maker", () => {
+    const vendors = new Set(THINNING.variants.map((variant) => variant.vendor));
+    expect(vendors).toEqual(new Set(["US Blanks", "Arctic Foam", "Marko Foam"]));
+    expect(THINNING.variants).toHaveLength(9);
   });
 });

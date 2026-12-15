@@ -37,6 +37,7 @@ function allowed(path: Path, value: string): boolean {
   if (key === "vendor") return isKnownBlankVendor(value);
   if (key === "label") return STATION_LABEL_RULE.test(value);
   if (key === "name" && parent === "rockers") return PLUG_NAME_RULE.test(value);
+  if (key === "rockerName" && path.length === 3) return PLUG_NAME_RULE.test(value);
   if (key === "name") return value.length >= 1 && value.length <= BLANK_TEXT_MAX && BLANK_NAME_RULE.test(value);
   return false;
 }

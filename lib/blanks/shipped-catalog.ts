@@ -11,7 +11,9 @@
  * For a blank in the generated file the maker's figures win (D-05): its length, litres, six-inch
  * stations, curves and plug rockers come from the file; its catalogue slug, page, link and deck length
  * stay the CSV's (D-03: the links never move). Every other blank is its CSV record exactly. A generated
- * blank the CSVs do not hold is a new blank (D-13), appended after its maker's last CSV row.
+ * blank the CSVs do not hold is one of the seven new blanks (D-13), appended after its maker's last CSV row
+ * with no catalogue page and the store link `NEW_BLANK_LINKS` gives it; any other is refused. A blank
+ * with no Natural file carries its default plug's name as `rockerName` (D-18).
  *
  * NODE ONLY: this reads from disk with `node:fs`. Nothing that runs in a browser may import it.
  */
@@ -22,6 +24,7 @@ import { mm, type Litres } from "@/lib/geometry/units";
 import { isWellFormedBlankRecord } from "./catalog";
 import { readSeedCatalog, SEED_CSV_DIR } from "./seed-files";
 import type { GeneratedBlank, GeneratedBlanksFile } from "./shape3d/generated-file";
+import { isNewBlank, newBlankRecordFields } from "./shape3d/new-blanks";
 
 /** The generated file's name, beside the CSVs. */
 export const SHAPE3D_GENERATED_FILE = "shape3d-blanks.generated.json";
@@ -43,6 +46,7 @@ function mergedRecord(
     stations: generated.stations,
     curves: generated.curves,
   };
+  if (generated.rockerName !== undefined) record.rockerName = generated.rockerName;
   if (generated.rockers) record.rockers = generated.rockers;
   return record;
 }
@@ -72,10 +76,10 @@ export function readShippedCatalog(dir: string = SEED_CSV_DIR): BlankRecord[] {
   for (const blank of generated) {
     const key = `${blank.vendor}\u0000${blank.name}`;
     if (used.has(key)) continue;
-    const record = mergedRecord(
-      { vendor: blank.vendor, name: blank.name, catalogSlug: "", pdfPage: 0, catalogUrl: null, deckLengthMm: null },
-      blank,
-    );
+    if (!isNewBlank(blank.vendor, blank.name)) {
+      throw new Error(`${SHAPE3D_GENERATED_FILE}: ${blank.vendor} ${blank.name} is in no catalogue and not a listed new blank`);
+    }
+    const record = mergedRecord({ vendor: blank.vendor, name: blank.name, ...newBlankRecordFields(blank.vendor, blank.name) }, blank);
     let at = out.length;
     for (let i = out.length - 1; i >= 0; i--) {
       if (out[i].vendor === blank.vendor) {
