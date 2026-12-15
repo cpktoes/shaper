@@ -213,6 +213,23 @@ describe("Rule 2: every number on the rack goes through the units rules", () => 
     },
   );
 
+  it("rack-caption.tsx gives a copy's Started from its own line under Last touched, in the date line's own type (quick 261214-kh4)", () => {
+    const source = code("components/setup/rack-caption.tsx");
+    expect(source).toMatch(/data-rack-started-from/);
+    expect(source).toMatch(/title=\{startedFrom\}/);
+    expect(source).toMatch(/\brackCaptionLines\(/);
+    const classOf = (marker: string): string | undefined => {
+      const at = source.indexOf(marker);
+      if (at < 0) return undefined;
+      const tagStart = source.lastIndexOf("<span", at);
+      const tagEnd = source.indexOf(">", at);
+      return /className="([^"]*)"/.exec(source.slice(tagStart, tagEnd))?.[1];
+    };
+    const DATE_LINE_CLASS = "mt-1 block truncate text-xs leading-[1.4] text-surf-ink-muted";
+    expect(classOf("data-rack-caption-line")).toBe(DATE_LINE_CLASS);
+    expect(classOf("data-rack-started-from")).toBe(DATE_LINE_CLASS);
+  });
+
   it("rack-caption.tsx prints the board's line through CardMetadataLine", () => {
     const source = code("components/setup/rack-caption.tsx");
     expect(source).toMatch(/import\s*\{\s*CardMetadataLine\s*\}\s*from\s*["']@\/components\/setup\/card-metadata-line["']/);

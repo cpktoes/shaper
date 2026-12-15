@@ -379,7 +379,9 @@ describe("the Shop's source contract (Phase 21, 21-08)", () => {
     // The rack card's Shop words left its Last touched line for the Shop's mark (quick 261213-fah, sketch 025).
     expect(Object.keys(SHOP_COPY.rack)).not.toContain("captionInShop");
     expect(Object.keys(SHOP_COPY.rack)).not.toContain("captionHidden");
-    expect(SHOP_COPY.rack.captionStartedFrom("Fish")).toBe(" · Started from Fish");
+    // A copy's Started from is its own line under Last touched (quick 261214-kh4), in the preview's own words.
+    expect(SHOP_COPY.rack.captionStartedFrom("Fish")).toBe("Started from Fish");
+    expect(SHOP_COPY.rack.captionStartedFrom("Fish")).toBe(SHOP_COPY.preview.startedFrom("Fish"));
     // The Shop's mark on the rack card and the design pages (quick 261213-fah, sketch 025, the founder's choice of 2026-12-13).
     expect(SHOP_COPY.mark.public).toBe("In the Shop — anyone can see this board.");
     expect(SHOP_COPY.mark.hidden).toBe("Hidden from the Shop — only you see this.");

@@ -96,7 +96,9 @@ export const SHOP_COPY = {
     confirmAction: "Make Public",
     publicFailed: "Couldn't make this board public — try again.",
     toggleFailed: "Couldn't save — try again.",
-    captionStartedFrom: (name: string) => ` · Started from ${name}`,
+    /** A copy's own line under Last touched on the rack card, in the preview's own words (quick 261214-kh4, the founder
+     * 2026-12-14, reversing Phase 21's D-24 one-line rule, which cut the original's name off after a few letters). */
+    captionStartedFrom: (name: string) => `Started from ${name}`,
   },
   /**
    * The Shop's mark (sketch 025, the founder's choice of 2026-12-13): a small muted globe for a board in the Shop, a

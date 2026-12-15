@@ -19,8 +19,8 @@ import { freshPracticeRack } from "./helpers/practice-rack";
  * A shaper without the premium mark (the suite's signed-out visitor) gets `Make public…` on a private board and the
  * one-way confirm; a premium shaper (the brand stand-in) gets a tick that goes both ways; a name the Shop can't show is
  * sent to Rename with the refusal line; a public board's caption shows the Shop's globe after its name and a hidden
- * board's the crossed-out eye (quick 261213-fah, sketch 025), while the Last touched line keeps Last touched and a copy's
- * Started from, on one line that never grows the caption. The save box's own line has no browser proof here — saving needs an
+ * board's the crossed-out eye (quick 261213-fah, sketch 025), while the Last touched line says the date alone and a copy
+ * says Started from {name} on a line of its own beneath it, one line taller (quick 261214-kh4). The save box's own line has no browser proof here — saving needs an
  * account and the suite has none; `components/setup/board-name-prompt.test.ts` holds it on the source.
  */
 
@@ -53,6 +53,8 @@ async function openRack(page: Page) {
 
 const captionFor = (page: Page, name: string) => page.getByRole("group", { name: RACK_COPY.captionGroup(name) });
 const captionLine = (page: Page, name: string) => captionFor(page, name).locator("[data-rack-caption-line]");
+/** A copy's own Started from line under its Last touched line (quick 261214-kh4). */
+const startedFromLine = (page: Page, name: string) => captionFor(page, name).locator("[data-rack-started-from]");
 const lastTouched = (row: { updatedAt: Date }) => RACK_COPY.lastTouched(row.updatedAt);
 /** The Shop's mark after a caption's name (quick 261213-fah, sketch 025): the globe or the crossed eye, found by its words. */
 const captionMark = (page: Page, name: string, words: string) => captionFor(page, name).getByRole("img", { name: words });
@@ -263,24 +265,44 @@ test.describe("the caption marks (UI E16, D-24)", () => {
     await closeMenu(page);
   });
 
-  test("mp6. a copy's Last touched line says Started from Fish, and its caption is no taller than a plain board's", async ({
+  test("mp6. a copy's caption says Last touched alone, then Started from Fish on its own line, and grows by that one line", async ({
     page,
   }, testInfo) => {
     await openRack(page);
+    // A plain board (board 1, turned on arrival): the date line alone, no Started from line.
+    await expect(captionLine(page, FIRST.name)).toHaveText(lastTouched(FIRST));
+    await expect(captionLine(page, FIRST.name)).toHaveAttribute("title", lastTouched(FIRST));
+    await expect(startedFromLine(page, FIRST.name)).toHaveCount(0);
     const plain = await captionFor(page, FIRST.name).boundingBox();
     if (!plain) throw new Error("no box for the first board's caption");
 
     await turnBoard(page, testInfo.project.name, COPY.id);
     const line = captionLine(page, COPY.name);
-    const words = `${lastTouched(COPY)}${SHOP_COPY.rack.captionStartedFrom("Fish")}`;
-    await expect(line).toHaveText(words);
-    await expect(line).toHaveAttribute("title", words);
+    await expect(line).toHaveText(lastTouched(COPY));
+    await expect(line).toHaveAttribute("title", lastTouched(COPY));
+    const started = startedFromLine(page, COPY.name);
+    const words = SHOP_COPY.rack.captionStartedFrom("Fish");
+    await expect(started).toHaveText(words);
+    await expect(started).toHaveAttribute("title", words);
+
+    // In the date line's own small muted type, directly beneath it.
+    const typeOf = (el: Element) => {
+      const style = getComputedStyle(el);
+      return { size: style.fontSize, weight: style.fontWeight, color: style.color };
+    };
+    expect(await started.evaluate(typeOf)).toEqual(await line.evaluate(typeOf));
+    const lineBox = await line.boundingBox();
+    const startedBox = await started.boundingBox();
+    if (!lineBox || !startedBox) throw new Error("no box for the caption's lines");
+    expect(startedBox.y).toBeGreaterThanOrEqual(lineBox.y + lineBox.height - 0.5);
+
+    // One line more: the plain caption's height plus a 4-dot gap and a 16.8-dot line.
     const copy = await captionFor(page, COPY.name).boundingBox();
     if (!copy) throw new Error("no box for the copy's caption");
-    expect(Math.abs(copy.height - plain.height)).toBeLessThanOrEqual(0.5);
-    // One line: never wrapped, cut with an ellipsis if it must be.
-    expect(await line.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe("nowrap");
-    expect(await line.evaluate((el) => getComputedStyle(el).textOverflow)).toBe("ellipsis");
+    expect(Math.abs(copy.height - (plain.height + 20.8))).toBeLessThanOrEqual(0.5);
+    // Never wrapped, cut with an ellipsis if the name alone is too long.
+    expect(await started.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe("nowrap");
+    expect(await started.evaluate((el) => getComputedStyle(el).textOverflow)).toBe("ellipsis");
   });
 
   test("mp7. the iPhone's swipe rack keeps its 306-dot chrome with the copy's card on the rack", async ({ page }, testInfo) => {
@@ -304,7 +326,7 @@ test.describe("the caption marks (UI E16, D-24)", () => {
 
     // The copy's caption, turned, leaves the page exactly as tall.
     await turnBoard(page, testInfo.project.name, COPY.id);
-    await expect(captionLine(page, COPY.name)).toContainText(SHOP_COPY.rack.captionStartedFrom("Fish"));
+    await expect(startedFromLine(page, COPY.name)).toContainText(SHOP_COPY.rack.captionStartedFrom("Fish"));
     const after = await page.getByRole("heading", { name: "Shape a New Board" }).boundingBox();
     if (!after) throw new Error("no box for Shape a New Board");
     expect(Math.abs(after.y + after.height - (heading.y + heading.height))).toBeLessThanOrEqual(1.5);

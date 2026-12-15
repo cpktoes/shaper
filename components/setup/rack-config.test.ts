@@ -7,9 +7,38 @@ import {
   movesOffered,
   rackCountText,
   rackHeadingLine,
+  rackCaptionLines,
   rackHintText,
   rackShopRowOf,
 } from "./rack-config";
+import { SHOP_COPY } from "@/lib/shop/shop-copy";
+
+describe("rackCaptionLines: the date line, and a copy's Started from on a line of its own (quick 261214-kh4)", () => {
+  const date = new Date(2026, 11, 14, 12, 0, 0);
+
+  it("a board that is not a copy has the date line alone", () => {
+    expect(rackCaptionLines(date, null)).toEqual({ lastTouched: RACK_COPY.lastTouched(date), startedFrom: null });
+  });
+
+  it("a copy keeps the date alone on its line and gets Started from {name} as its own", () => {
+    const lines = rackCaptionLines(date, "Fish");
+    expect(lines.lastTouched).toBe(RACK_COPY.lastTouched(date));
+    expect(lines.lastTouched).not.toContain("Started from");
+    expect(lines.startedFrom).toBe("Started from Fish");
+    expect(lines.startedFrom).toBe(SHOP_COPY.rack.captionStartedFrom("Fish"));
+  });
+
+  it("an empty name is not a copy, exactly as the old one line treated it", () => {
+    expect(rackCaptionLines(date, "").startedFrom).toBeNull();
+  });
+
+  it("a long name or one with an emoji comes back whole — the CSS cuts it, never the code", () => {
+    const long = "Overhead Point Break Rhino Chaser Step-Up for Big Winter Day";
+    expect(long.length).toBe(60);
+    expect(rackCaptionLines(date, long).startedFrom).toBe(`Started from ${long}`);
+    expect(rackCaptionLines(date, "Fish 🐟 Twin").startedFrom).toBe("Started from Fish 🐟 Twin");
+  });
+});
 
 describe("D-11: the moves-offered matrix", () => {
   it("is switched off by default", () => {

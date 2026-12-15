@@ -739,13 +739,18 @@ test.describe("the Shop's mark on the rack card", () => {
     await expect(captionLine(page, HIDDEN.name)).toHaveText(RACK_COPY.lastTouched(HIDDEN.updatedAt));
     await look(page, "rack-hidden");
 
-    // Board 16, a copy started from Fish, made public: the globe, and Last touched · Started from Fish.
+    // Board 16, a copy started from Fish, made public: the globe, Last touched alone, then Started from Fish on its own
+    // line (quick 261214-kh4).
     await turnBoard(page, project, COPY.id);
     await makePublic(page, COPY.name);
     await expect(captionMark(page, COPY.name, SHOP_COPY.mark.public)).toBeVisible(SERVER);
-    const copyWords = `${RACK_COPY.lastTouched(COPY.updatedAt)}${SHOP_COPY.rack.captionStartedFrom("Fish")}`;
-    await expect(captionLine(page, COPY.name)).toHaveText(copyWords);
-    await expect(captionLine(page, COPY.name)).toHaveAttribute("title", copyWords);
+    const copyDate = RACK_COPY.lastTouched(COPY.updatedAt);
+    await expect(captionLine(page, COPY.name)).toHaveText(copyDate);
+    await expect(captionLine(page, COPY.name)).toHaveAttribute("title", copyDate);
+    const copyStarted = captionFor(page, COPY.name).locator("[data-rack-started-from]");
+    const startedWords = SHOP_COPY.rack.captionStartedFrom("Fish");
+    await expect(copyStarted).toHaveText(startedWords);
+    await expect(copyStarted).toHaveAttribute("title", startedWords);
     await look(page, "rack-copy-public");
 
     // Board 2, private: no mark.

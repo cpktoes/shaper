@@ -76,11 +76,9 @@ describe("a mark never hands its words to the browser's own slow note", () => {
     });
   }
 
-  it("the band's rename button keeps its own name note, and the rack's Last touched line its own", () => {
+  it("the band's rename button keeps its own name note, and the rack's Last touched and Started from lines keep their own titles", () => {
     expect(titleValues(code("components/design/board-name-tab.tsx"))).toEqual(["{shown}"]);
-    expect(titleValues(code("components/setup/rack-caption.tsx"))).toEqual([
-      "{captionLine(board.model.updatedAt, board.model.startedFromName)}",
-    ]);
+    expect(titleValues(code("components/setup/rack-caption.tsx"))).toEqual(["{lastTouched}", "{startedFrom}"]);
   });
 });
 

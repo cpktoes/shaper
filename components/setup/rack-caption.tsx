@@ -23,12 +23,18 @@
  * small muted globe for a board in the Shop and a crossed-out eye for one the founder hid, with its note on hover and
  * for a screen reader (`rackShopMark`). A private board shows none. The padlock keeps the place a shaper already finds
  * it; the Shop's mark sits next to the ⋯ menu where it is switched on and off, and it is the menu's own In the Shop
- * globe. The Last touched line keeps Last touched and ` · Started from {name}` for a copy opened from the Shop, on one
- * line cut with an ellipsis when it must be (the whole line is its tooltip), so the caption never grows a line and the
- * phone's pinned rack heights never move.
+ * globe.
+ *
+ * The Last touched line says the date alone. A copy opened from the Shop shows `Started from {name}` on a line of its own
+ * beneath it, in the same small muted type, cut with an ellipsis only when the name alone is too long, its title holding
+ * the whole words (quick 261214-kh4, the founder 2026-12-14, reversing D-24's one line, which cut the original's name off
+ * after a few letters). Where its room comes from: on a computer the line hangs into room already free under the row's
+ * band and the rack holds still while the pointer is on the caption; on a phone a rack that holds a copy reserves 21 dots
+ * for it, for the whole rack (`swipeCaptionHeight`).
  *
  * On a computer the padlock's note and the Shop mark's are drawn by the app the moment the pointer rests on them, centred
- * under the mark as sketch 025 drew them (quick 261213-nt3, `NotedMark`); the Last touched line keeps its own title.
+ * under the mark as sketch 025 drew them (quick 261213-nt3, `NotedMark`); the Last touched and Started from lines keep
+ * their own titles.
  */
 
 import { LockIcon } from "lucide-react";
@@ -37,19 +43,11 @@ import { NotedMark } from "@/components/noted-mark";
 import { CardMetadataLine } from "@/components/setup/card-metadata-line";
 import { RackCardMenu, type RackCardMoves } from "@/components/setup/rack-card-menu";
 import { ShopMark } from "@/components/shop/shop-mark";
-import { RACK_COPY, movesOffered } from "@/components/setup/rack-config";
+import { RACK_COPY, movesOffered, rackCaptionLines } from "@/components/setup/rack-config";
 import type { RackBoard } from "@/components/setup/use-rack-boards";
 import type { RackShopState } from "@/lib/models/rack-models";
-import { SHOP_COPY } from "@/lib/shop/shop-copy";
 import { rackShopMark } from "@/lib/shop/shop-mark";
 import { cn } from "@/lib/utils";
-
-/** The Last touched line, with ` · Started from {name}` after it for a copy opened from the Shop (D-24): one line. The
- * board's Shop state is the mark after its name, never words here (sketch 025). */
-function captionLine(updatedAt: Date, startedFromName: string | null): string {
-  const started = startedFromName ? SHOP_COPY.rack.captionStartedFrom(startedFromName) : "";
-  return `${RACK_COPY.lastTouched(updatedAt)}${started}`;
-}
 
 interface RackCaptionProps {
   board: RackBoard;
@@ -128,6 +126,13 @@ export function RackCaption({
     );
   }
 
+  // The date line, and a copy's Started from line beneath it (quick 261214-kh4); both null for the unsaved board. The
+  // board's Shop state is the mark after its name, never words here (sketch 025).
+  const { lastTouched, startedFrom } =
+    saved && board.model
+      ? rackCaptionLines(board.model.updatedAt, board.model.startedFromName)
+      : { lastTouched: null, startedFrom: null };
+
   return (
     <div
       role="group"
@@ -178,13 +183,14 @@ export function RackCaption({
       <span className="mt-1 block">
         <CardMetadataLine summary={board.summary} />
       </span>
-      {saved && board.model && (
-        <span
-          data-rack-caption-line
-          title={captionLine(board.model.updatedAt, board.model.startedFromName)}
-          className="mt-1 block truncate text-xs leading-[1.4] text-surf-ink-muted"
-        >
-          {captionLine(board.model.updatedAt, board.model.startedFromName)}
+      {lastTouched !== null && (
+        <span data-rack-caption-line title={lastTouched} className="mt-1 block truncate text-xs leading-[1.4] text-surf-ink-muted">
+          {lastTouched}
+        </span>
+      )}
+      {startedFrom !== null && (
+        <span data-rack-started-from title={startedFrom} className="mt-1 block truncate text-xs leading-[1.4] text-surf-ink-muted">
+          {startedFrom}
         </span>
       )}
       <button

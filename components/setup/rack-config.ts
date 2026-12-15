@@ -17,6 +17,7 @@
  */
 
 import type { RackShopState } from "@/lib/models/rack-models";
+import { SHOP_COPY } from "@/lib/shop/shop-copy";
 
 /** D-11: false — phones and iPads hold a board to move it. True — they move it from the ⋯ menu. */
 export const PHONE_MOVE_VIA_MENU = false;
@@ -75,6 +76,22 @@ export function rackShopRowOf({
   if (shop === "hidden") return canUnhide ? "unhide" : null;
   if (premium) return "tick";
   return shop === "private" ? "one-way" : null;
+}
+
+/**
+ * The words of a saved board's caption under its card line (quick 261214-kh4, the founder 2026-12-14): `Last touched
+ * {date}` alone, and for a copy opened from the Shop `Started from {name}` as a line of its own beneath it — null for a
+ * board that is not a copy (an empty name is not a copy). The name comes back whole: the caption's CSS cuts a long one
+ * with an ellipsis, never this code, so a long or emoji name is never split mid-letter.
+ */
+export function rackCaptionLines(
+  updatedAt: Date,
+  startedFromName: string | null,
+): { lastTouched: string; startedFrom: string | null } {
+  return {
+    lastTouched: RACK_COPY.lastTouched(updatedAt),
+    startedFrom: startedFromName ? SHOP_COPY.rack.captionStartedFrom(startedFromName) : null,
+  };
 }
 
 /** How a card has always dated a board's last touch: `Oct 4, 2026`. */
