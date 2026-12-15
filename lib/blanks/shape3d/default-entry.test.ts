@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { BlankCurves, Knot } from "@/lib/geometry/blank";
-import { chooseDefaultEntry, curvesIdentical, rockerRmsMm, type RockerEntry } from "./default-entry";
+import {
+  chooseDefaultEntry,
+  curvesIdentical,
+  printedRockerOnFile,
+  rockerRmsMm,
+  stationOnFileMm,
+  type RockerEntry,
+} from "./default-entry";
 
 /** A synthetic blank 2000 mm long whose rocker rises `tail` at the tail and `nose` at the nose. */
 function curves(tail: number, nose: number): BlankCurves {
@@ -27,44 +34,131 @@ function curves(tail: number, nose: number): BlankCurves {
 }
 
 const PRINTED = [
-  { fromTailMm: 0, rockerMm: 60 },
-  { fromTailMm: 500, rockerMm: 15 },
-  { fromTailMm: 1000, rockerMm: 0 },
-  { fromTailMm: 1500, rockerMm: 30 },
-  { fromTailMm: 2000, rockerMm: 120 },
+  { label: "T0", fromTailMm: 0, rockerMm: 60 },
+  { label: "T12", fromTailMm: 500, rockerMm: 15 },
+  { label: "C", fromTailMm: 1000, rockerMm: 0 },
+  { label: "N12", fromTailMm: 1500, rockerMm: 30 },
+  { label: "N0", fromTailMm: 2000, rockerMm: 120 },
 ];
+const PRINTED_LENGTH = 2000;
 
 describe("chooseDefaultEntry (Phase 22, D-09, D-18)", () => {
   it("always picks the Natural entry when there is one", () => {
     const entries: RockerEntry[] = [
-      { name: "MO6", curves: curves(60, 120) },
-      { name: null, curves: curves(90, 160) },
-      { name: "HG9", curves: curves(61, 121) },
+      { name: "MO6", lengthMm: 2000, curves: curves(60, 120) },
+      { name: null, lengthMm: 2000, curves: curves(90, 160) },
+      { name: "HG9", lengthMm: 2000, curves: curves(61, 121) },
     ];
-    expect(chooseDefaultEntry(entries, PRINTED)).toBe(1);
+    expect(chooseDefaultEntry(entries, PRINTED, PRINTED_LENGTH)).toBe(1);
   });
 
   it("picks the plug closest to the printed rocker when there is no Natural", () => {
     const entries: RockerEntry[] = [
-      { name: "HG9", curves: curves(80, 150) },
-      { name: "MO6", curves: curves(62, 118) },
-      { name: "R3", curves: curves(40, 100) },
+      { name: "HG9", lengthMm: 2000, curves: curves(80, 150) },
+      { name: "MO6", lengthMm: 2000, curves: curves(62, 118) },
+      { name: "R3", lengthMm: 2000, curves: curves(40, 100) },
     ];
-    expect(chooseDefaultEntry(entries, PRINTED)).toBe(1);
+    expect(chooseDefaultEntry(entries, PRINTED, PRINTED_LENGTH)).toBe(1);
     expect(rockerRmsMm(entries[1].curves, PRINTED)).toBeLessThan(rockerRmsMm(entries[0].curves, PRINTED));
   });
 
   it("breaks a tie by the name first A to Z", () => {
     const entries: RockerEntry[] = [
-      { name: "TP", curves: curves(60, 120) },
-      { name: "FBC", curves: curves(60, 120) },
+      { name: "TP", lengthMm: 2000, curves: curves(60, 120) },
+      { name: "FBC", lengthMm: 2000, curves: curves(60, 120) },
     ];
-    expect(chooseDefaultEntry(entries, PRINTED)).toBe(1);
+    expect(chooseDefaultEntry(entries, PRINTED, PRINTED_LENGTH)).toBe(1);
   });
 
   it("takes a single entry as its own default, and refuses none", () => {
-    expect(chooseDefaultEntry([{ name: "HG9", curves: curves(60, 120) }], [])).toBe(0);
-    expect(() => chooseDefaultEntry([], PRINTED)).toThrow();
+    expect(chooseDefaultEntry([{ name: "HG9", lengthMm: 2000, curves: curves(60, 120) }], [], PRINTED_LENGTH)).toBe(0);
+    expect(() => chooseDefaultEntry([], PRINTED, PRINTED_LENGTH)).toThrow();
+  });
+});
+
+describe("stationOnFileMm — printed stations placed on a file's own length (Phase 22 review WR-02)", () => {
+  // A print 2000 mm long and a file 18 mm shorter.
+  const FILE = 1982;
+
+  it("leaves a tail station where it is printed", () => {
+    expect(stationOnFileMm("T0", 0, PRINTED_LENGTH, FILE)).toBe(0);
+    expect(stationOnFileMm("T12", 500, PRINTED_LENGTH, FILE)).toBe(500);
+  });
+
+  it("puts a nose station as far in from the file's nose as it is printed, 18 mm closer to the tail", () => {
+    expect(stationOnFileMm("N12", 1500, PRINTED_LENGTH, FILE)).toBe(1482);
+    expect(stationOnFileMm("N0", 2000, PRINTED_LENGTH, FILE)).toBe(FILE);
+  });
+
+  it("scales the centre to the same fraction of the length", () => {
+    expect(stationOnFileMm("C", 1000, PRINTED_LENGTH, FILE)).toBe(991);
+  });
+
+  it("keeps a station inside the file", () => {
+    expect(stationOnFileMm("N0", 1990, PRINTED_LENGTH, FILE)).toBe(1972);
+    expect(stationOnFileMm("N12", 5, PRINTED_LENGTH, 100)).toBe(0);
+  });
+
+  it("is the same on a file as long as its print", () => {
+    for (const station of PRINTED) {
+      expect(stationOnFileMm(station.label, station.fromTailMm, PRINTED_LENGTH, PRINTED_LENGTH)).toBe(station.fromTailMm);
+    }
+  });
+
+  it("places every printed rocker station and keeps the heights", () => {
+    expect(printedRockerOnFile(PRINTED, PRINTED_LENGTH, FILE)).toEqual([
+      { fromTailMm: 0, rockerMm: 60 },
+      { fromTailMm: 500, rockerMm: 15 },
+      { fromTailMm: 991, rockerMm: 0 },
+      { fromTailMm: 1482, rockerMm: 30 },
+      { fromTailMm: 1982, rockerMm: 120 },
+    ]);
+  });
+
+  it("reads each entry on its own length when choosing the default", () => {
+    const flat = (length: number): Pick<BlankCurves, "thickness" | "width"> => ({
+      thickness: [
+        [0, 20],
+        [length / 2, 70],
+        [length, 20],
+      ],
+      width: [
+        [0, 300],
+        [length / 2, 560],
+        [length, 0],
+      ],
+    });
+    // The long entry sits half a millimetre off the printed rocker at every printed station; the short one, 18 mm
+    // shorter, has the printed rocker exactly at the places its own length puts the printed stations.
+    const long: BlankCurves = {
+      ...flat(2000),
+      rocker: [
+        [0, 60.5],
+        [500, 15.5],
+        [1000, 0.5],
+        [1500, 30.5],
+        [2000, 120.5],
+      ],
+    };
+    const short: BlankCurves = {
+      ...flat(FILE),
+      rocker: [
+        [0, 60],
+        [500, 15],
+        [991, 0],
+        [1482, 30],
+        [1982, 120],
+      ],
+    };
+    const entries: RockerEntry[] = [
+      { name: "AA", lengthMm: 2000, curves: long },
+      { name: "BB", lengthMm: FILE, curves: short },
+    ];
+    expect(rockerRmsMm(short, printedRockerOnFile(PRINTED, PRINTED_LENGTH, FILE))).toBeCloseTo(0, 9);
+    // Read at the printed places instead (the old way), the short entry's nose stations land 18 mm out
+    // and the long entry would have stood first.
+    expect(rockerRmsMm(short, PRINTED)).toBeGreaterThan(0.5);
+    expect(chooseDefaultEntry(entries, PRINTED, PRINTED_LENGTH)).toBe(1);
   });
 });
 

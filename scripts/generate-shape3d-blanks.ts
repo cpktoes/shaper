@@ -29,7 +29,7 @@ import { isDeepStrictEqual } from "node:util";
 import { BLANK_STATIONS_MAX, BLANK_VALUE_MAX_MM, blankRecordShapeSchema, isPickable } from "@/lib/blanks/catalog";
 import { readSeedCatalog } from "@/lib/blanks/seed-files";
 import { SHAPE3D_SAMPLES_PER_SEGMENT, densePolyline, envelopeAt } from "@/lib/blanks/shape3d/bezier";
-import { chooseDefaultEntry, curvesIdentical, type PrintedRocker } from "@/lib/blanks/shape3d/default-entry";
+import { chooseDefaultEntry, curvesIdentical, stationOnFileMm, type PrintedRocker } from "@/lib/blanks/shape3d/default-entry";
 import { assertGeneratedStrings } from "@/lib/blanks/shape3d/gate";
 import { GENERATED_NOTE, type GeneratedBlank, type GeneratedBlanksFile } from "@/lib/blanks/shape3d/generated-file";
 import { arcticKey } from "@/lib/blanks/shape3d/match-arctic";
@@ -371,11 +371,12 @@ function main() {
     if (kept.length > MAX_ENTRIES) throw new Error(`${label}: ${kept.length} rocker entries, over the limit of ${MAX_ENTRIES}`);
 
     const printedRocker: PrintedRocker[] = (group.record?.stations ?? []).flatMap((station) =>
-      station.rockerMm === null ? [] : [{ fromTailMm: station.fromTailMm, rockerMm: station.rockerMm }],
+      station.rockerMm === null ? [] : [{ label: station.label, fromTailMm: station.fromTailMm, rockerMm: station.rockerMm }],
     );
     const chosen = chooseDefaultEntry(
-      kept.map((variant) => ({ name: variant.rockerName, curves: variant.curves })),
+      kept.map((variant) => ({ name: variant.rockerName, lengthMm: variant.lengthMm, curves: variant.curves })),
       printedRocker,
+      group.record?.lengthMm ?? 0,
     );
     const first = kept[chosen];
     const others = kept
@@ -455,17 +456,9 @@ function main() {
         });
       }
       for (const station of group.record.stations) {
-        // A station is read where its label puts it on the file's own length: a tail station (T…) as far
-        // from the tail as printed, a nose station (N…) as far in from the NOSE as printed, and the centre
-        // (or any other label) at the same fraction of the length — so a file shorter than its print is
-        // never compared at a nose station shifted by the difference.
-        const printedLength = group.record.lengthMm;
-        const along = station.label.startsWith("T")
-          ? station.fromTailMm
-          : station.label.startsWith("N")
-            ? first.lengthMm - (printedLength - station.fromTailMm)
-            : (station.fromTailMm * first.lengthMm) / printedLength;
-        const x = Math.min(Math.max(along, 0), first.lengthMm);
+        // A station is read where its label puts it on the file's own length (`stationOnFileMm`, the
+        // one rule the default-rocker choice reads by too).
+        const x = stationOnFileMm(station.label, station.fromTailMm, group.record.lengthMm, first.lengthMm);
         const pairs: ["rocker" | "thickness" | "width", number | null, (x: number) => number][] = [
           ["rocker", station.rockerMm, first.truth.rocker],
           ["thickness", station.thicknessMm, first.truth.thickness],

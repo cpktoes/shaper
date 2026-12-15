@@ -1,4 +1,4 @@
-# The makers' Shape3D files — review, 2026-12-14
+# The makers' Shape3D files — review, 2026-12-15
 
 This page is written by `scripts/generate-shape3d-blanks.ts` each time it reads the makers' Shape3D design files on the founder's machine; never edit it by hand. For every blank with a file, the file's figures are the ones the app now quotes (D-05) — its length, litres, rocker, thickness and width — so where a file and the printed catalogue disagree the file wins, and the disagreement is listed here to raise with the maker. Everything below is a maker's name, a blank's name as the catalogue spells it, a plug rocker's name from the reviewed list, or a figure; nothing on this page was read from inside a file but its curves.
 
