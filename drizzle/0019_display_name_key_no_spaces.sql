@@ -1,0 +1,2 @@
+DROP INDEX "user_preferences_display_name_key_idx";--> statement-breakpoint
+CREATE UNIQUE INDEX "user_preferences_display_name_key_idx" ON "user_preferences" USING btree (lower(regexp_replace(display_name, '[\s\u00a0]', '', 'g'))) WHERE display_name is not null;

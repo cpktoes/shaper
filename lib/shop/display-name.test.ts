@@ -36,7 +36,7 @@ describe("readDisplayNameInput (Phase 21, D-04, D-25)", () => {
     const folded = readDisplayNameInput("Chris K");
     const plain = readDisplayNameInput("Chris K");
     expect(folded).toEqual(plain);
-    expect(folded.ok && displayNameKey(folded.name)).toBe("chris k");
+    expect(folded.ok && displayNameKey(folded.name)).toBe("chrisk");
     // Counted after the fold.
     expect(readDisplayNameInput(`${"W".repeat(15)}  ${"W".repeat(16)}`)).toEqual({
       ok: true,

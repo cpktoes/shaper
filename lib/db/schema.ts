@@ -204,9 +204,10 @@ export const userPreferences = pgTable("user_preferences", {
 },
   // Phase 21 (D-38), migration 0018: one display name per shaper, compared trimmed, space runs collapsed and case folded;
   // the partial `where` leaves every account that has not picked a name yet out of the index.
+  // Quick 261214-kh5, migration 0019: names compared with every space taken out, so `Salt Line` and `SaltLine` cannot both be held.
   () => [
     uniqueIndex("user_preferences_display_name_key_idx")
-      .on(sql`lower(regexp_replace(btrim(display_name), '\\s+', ' ', 'g'))`)
+      .on(sql`lower(regexp_replace(display_name, '[\\s\\u00a0]', '', 'g'))`)
       .where(sql`display_name is not null`),
   ],
 );

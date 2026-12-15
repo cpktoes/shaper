@@ -1,14 +1,15 @@
 /**
  * The rules behind a shaper's one display name (Phase 21, D-36, D-38, D-40; UI-SPEC § K, "Amended 2026-12-12").
  *
- * D-38: two accounts can never show the same name. Names are compared by their key — trimmed, every run of whitespace
- * made one space, lower-cased — so `Salt Line`, `salt line` and `  Salt   Line ` are one name. That key must match the
- * expression of the unique index in migration 0018 (`lower(regexp_replace(btrim(display_name), '\s+', ' ', 'g'))`), and
- * on the real path the database is the one authority: the save action writes and reads the index's answer, never this
- * function. `displayNameKey` serves the browser suite's stand-in and the tests. Whitespace other than ASCII, and capitals
- * outside English, may be folded differently by the database than by JavaScript, so the tests stay ASCII — and
- * `readDisplayNameInput` makes every name it accepts ASCII-spaced before it is stored (review WR-03), so the index never
- * meets a no-break space.
+ * D-38: two accounts can never show the same name. Names are compared by their key — every space taken out, then
+ * lower-cased — so `Salt Line`, `SaltLine`, `salt line` and `S a l t L i n e` are one name (the founder's ruling of
+ * 2026-12-14 after his live test, quick 261214-kh5: a space must never make a different name). That key must match the
+ * expression of the unique index, which migration 0019 rebuilt under 0018's name
+ * (`lower(regexp_replace(display_name, '[\s\u00a0]', '', 'g'))`), and on the real path the database is the one
+ * authority: the save action writes and reads the index's answer, never this function. `displayNameKey` serves the
+ * browser suite's stand-in and the tests. The index names the no-break space because a database's own `\s` may not cover
+ * it; JavaScript's `\s` covers a few more Unicode spaces still, which never reach the database, because
+ * `readDisplayNameInput` stores plain spaces only (review WR-03).
  *
  * D-40: "Shaper Assistant" belongs to the founder's own accounts. Its key is a separate, stricter fold — lower case, with
  * every space, dot, hyphen and underscore removed — so `Shaper-Assistant` and `the_shaper.assistant` are caught too. It is
@@ -19,12 +20,12 @@
  * Pure: imports nothing, so a browser component can read it without bringing the word list or the server along.
  */
 
-/** The unique index on the folded name, created by migration 0018 (D-38). */
+/** The unique index on the folded name, created by migration 0018 and rebuilt by 0019 under the same name (D-38). */
 export const DISPLAY_NAME_KEY_INDEX = "user_preferences_display_name_key_idx";
 
-/** D-38's key: trimmed, every whitespace run one space, lower case — the index's own expression, for ASCII input. */
+/** D-38's key: every space taken out, then lower case — the index's own expression (quick 261214-kh5, migration 0019). */
 export function displayNameKey(name: string): string {
-  return name.trim().replace(/\s+/g, " ").toLowerCase();
+  return name.replace(/\s/g, "").toLowerCase();
 }
 
 /** What the dialog needs to know from the community hand-off. */

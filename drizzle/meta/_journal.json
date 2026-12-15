@@ -134,6 +134,13 @@
       "when": 1797104292111,
       "tag": "0018_display_name_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797295579591,
+      "tag": "0019_display_name_key_no_spaces",
+      "breakpoints": true
     }
   ]
 }

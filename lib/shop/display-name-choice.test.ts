@@ -32,16 +32,26 @@ function codeOf(path: string): string {
     .replace(/^\s*--.*$/gm, "");
 }
 
-describe("displayNameKey (D-38): the value Postgres's lower(regexp_replace(btrim(x), '\\s+', ' ', 'g')) returns", () => {
-  it("folds capitals and runs of spaces, and trims", () => {
-    for (const name of ["Salt Line", "salt line", "SALT LINE", "  Salt   Line  ", "Salt Line "]) {
-      expect(displayNameKey(name), name).toBe("salt line");
+describe("displayNameKey (D-38, quick 261214-kh5): the value Postgres's lower(regexp_replace(display_name, '[\\s\\u00a0]', '', 'g')) returns", () => {
+  it("takes out every space, of any kind and anywhere, and folds capitals", () => {
+    for (const name of [
+      "Salt Line",
+      "SaltLine",
+      "SALT LINE",
+      "  Salt   Line  ",
+      "S a l t L i n e",
+      "Salt\u00a0Line",
+      "Salt\tLine",
+      "Salt\u3000Line",
+    ]) {
+      expect(displayNameKey(name), JSON.stringify(name)).toBe("saltline");
     }
   });
 
-  it("keeps everything else as typed", () => {
-    expect(displayNameKey("Salt Line Surfboards")).toBe("salt line surfboards");
+  it("keeps every other character as typed", () => {
+    expect(displayNameKey("Salt Line Surfboards")).toBe("saltlinesurfboards");
     expect(displayNameKey("O'Neill")).toBe("o'neill");
+    expect(displayNameKey("Stand-in Shaper")).toBe("stand-inshaper");
     expect(displayNameKey("Kelly")).toBe("kelly");
   });
 });
@@ -150,7 +160,7 @@ describe("emailDomainAllowed (D-40): exactly shaperassistant.com", () => {
   });
 });
 
-describe("wiring: the key rule and migration 0018 agree", () => {
+describe("wiring: migration 0018 as it ran (history, unchanged)", () => {
   const migration = "drizzle/0018_display_name_unique.sql";
 
   it("the schema and the migration both name the index", () => {
@@ -158,12 +168,42 @@ describe("wiring: the key rule and migration 0018 agree", () => {
     expect(codeOf(migration)).toContain(DISPLAY_NAME_KEY_INDEX);
   });
 
-  it("the migration runs the expression these cases document, verbatim", () => {
+  it("migration 0018 ran its own expression, verbatim", () => {
     expect(codeOf(migration)).toContain("lower(regexp_replace(btrim(display_name), '\\s+', ' ', 'g'))");
   });
 
   it("the rules file imports nothing", () => {
     expect(codeOf("lib/shop/display-name-choice.ts")).not.toMatch(/^\s*import\s/m);
+  });
+});
+
+describe("wiring: the key rule, the schema and migration 0019 agree (quick 261214-kh5)", () => {
+  const migration = "drizzle/0019_display_name_key_no_spaces.sql";
+  const expression = "lower(regexp_replace(display_name, '[\\s\\u00a0]', '', 'g'))";
+  const expressionInSource = "lower(regexp_replace(display_name, '[\\\\s\\\\u00a0]', '', 'g'))";
+
+  it("migration 0019 drops the index and creates it again under the same name, on the new key", () => {
+    const code = codeOf(migration);
+    expect(code).toContain(`DROP INDEX "${DISPLAY_NAME_KEY_INDEX}"`);
+    expect(code).toContain(
+      `CREATE UNIQUE INDEX "${DISPLAY_NAME_KEY_INDEX}" ON "user_preferences" USING btree (${expression}) WHERE display_name is not null;`,
+    );
+  });
+
+  it("the schema declares the same expression, and only that one", () => {
+    const code = codeOf("lib/db/schema.ts");
+    expect(code).toContain(expressionInSource);
+    expect(code.split("regexp_replace(").length - 1).toBe(1);
+  });
+
+  it("the journal records 0019 after 0018", () => {
+    const journal = JSON.parse(readFileSync(join(REPO_ROOT, "drizzle/meta/_journal.json"), "utf8")) as {
+      entries: Array<{ tag: string; when: number }>;
+    };
+    const at = (tag: string) => journal.entries.find((entry) => entry.tag === tag);
+    expect(at("0018_display_name_unique")).toBeDefined();
+    expect(at("0019_display_name_key_no_spaces")).toBeDefined();
+    expect(at("0019_display_name_key_no_spaces")!.when).toBeGreaterThan(at("0018_display_name_unique")!.when);
   });
 });
 
