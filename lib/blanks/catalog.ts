@@ -12,7 +12,7 @@
  * browser-test fallback and the preset generator (see `seed-files.ts`).
  */
 import { z } from "zod";
-import type { BlankRecord, BlankStation } from "@/lib/geometry/blank";
+import { BLANK_CURVE_KNOTS_MAX, type BlankRecord, type BlankStation } from "@/lib/geometry/blank";
 import { inchesToMm, litres, type Mm } from "@/lib/geometry/units";
 
 /** The catalogue CSV header, verbatim and in order — identical in all four files. */
@@ -192,6 +192,55 @@ const blankStationSchema = z.object({
   flag: z.string().max(BLANK_FLAG_MAX).nullable(),
 });
 
+/** Every station strictly further from the tail than the one before. */
+function stationsRunTailToNose(stations: readonly { fromTailMm: number }[]): boolean {
+  return stations.every((station, i) => i === 0 || station.fromTailMm > stations[i - 1].fromTailMm);
+}
+
+/**
+ * A plug rocker's name as the generator writes it and a board's copy carries it (Phase 22, D-09,
+ * D-12): a letter or digit, then up to 19 letters, digits, spaces or hyphens — `Wake Surf`, `R-Fish`,
+ * `Retro 2021`. `lib/blanks/shape3d/gate.ts` holds the generated file to the same rule.
+ */
+export const BLANK_ROCKER_NAME_RULE = /^[A-Za-z0-9][A-Za-z0-9 -]{0,19}$/;
+/** A catalogue blank's most plug rockers besides its default. */
+export const BLANK_ROCKERS_MAX = 8;
+
+/** One knot of a file-backed blank's curve: a distance from the tail and a value, both bounded. */
+const knotSchema = z.tuple([
+  z.number().min(0).max(BLANK_LENGTH_MAX_MM),
+  z.number().min(-BLANK_VALUE_MAX_MM).max(BLANK_VALUE_MAX_MM),
+]);
+
+/** One curve's knots: 2 to BLANK_CURVE_KNOTS_MAX, strictly tail to nose (pchip throws otherwise). */
+const knotListSchema = z
+  .array(knotSchema)
+  .min(2)
+  .max(BLANK_CURVE_KNOTS_MAX)
+  .refine((knots) => knots.every((knot, i) => i === 0 || knot[0] > knots[i - 1][0]), {
+    message: "a blank curve's knots must run strictly from tail to nose",
+  });
+
+/** A file-backed blank's three curves (Phase 22, D-05). */
+const blankCurvesSchema = z.object({
+  rocker: knotListSchema,
+  thickness: knotListSchema,
+  width: knotListSchema,
+});
+
+/** One plug rocker of a catalogue blank — a whole record of its own (Phase 22, D-20). */
+const blankRockerOptionSchema = z
+  .object({
+    name: z.string().regex(BLANK_ROCKER_NAME_RULE),
+    lengthMm: z.number().gt(0).max(BLANK_LENGTH_MAX_MM),
+    volumeLitres: z.number().min(0).max(1000).nullable(),
+    stations: z.array(blankStationSchema).min(2).max(BLANK_STATIONS_MAX),
+    curves: blankCurvesSchema,
+  })
+  .refine((option) => stationsRunTailToNose(option.stations), {
+    message: "a plug rocker's stations must run strictly from tail to nose",
+  });
+
 /** A catalogue blank record, bounded, whose stations run strictly tail to nose — the blank's
  * curves are fitted through them in that order and could not be drawn otherwise (pchip throws on a
  * repeated or backward station). The ONE shape rule for a blank from anywhere untrusted: a saved
@@ -210,12 +259,16 @@ export const blankRecordShapeSchema = z
     deckLengthMm: z.number().min(0).max(BLANK_LENGTH_MAX_MM).nullable(),
     volumeLitres: z.number().min(0).max(1000).nullable(),
     stations: z.array(blankStationSchema).min(2).max(BLANK_STATIONS_MAX),
+    // Phase 22 (D-05, D-09, D-12, D-20): a file-backed blank's curves, the plug rocker a board's copy
+    // carries, and a catalogue row's other plug rockers. Named here so zod keeps them on every saved
+    // board — a key the schema does not name is stripped on parse (research Pitfall 1).
+    curves: blankCurvesSchema.optional(),
+    rockerName: z.string().regex(BLANK_ROCKER_NAME_RULE).optional(),
+    rockers: z.array(blankRockerOptionSchema).max(BLANK_ROCKERS_MAX).optional(),
   })
-  .refine(
-    (record) =>
-      record.stations.every((station, i) => i === 0 || station.fromTailMm > record.stations[i - 1].fromTailMm),
-    { message: "a blank's stations must run strictly from tail to nose" },
-  );
+  .refine((record) => stationsRunTailToNose(record.stations), {
+    message: "a blank's stations must run strictly from tail to nose",
+  });
 
 /**
  * True when `value` is a blank record the blank maths can safely fit: every field the right kind,

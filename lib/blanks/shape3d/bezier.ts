@@ -22,6 +22,15 @@ export type Axis = 0 | 1 | 2;
 /** The fewest samples per segment the dense polyline accepts — finer is always allowed. */
 export const MIN_SAMPLES_PER_SEGMENT = 64;
 
+/**
+ * The samples per segment the generator reads a maker's curve at, and the tests rebuild it at. 400,
+ * not the 96 first planned: at 96 the straight pieces between samples stray from the maker's curve by
+ * enough that the 0.05 mm thinning gate spends knots following the polyline's own corners (about a
+ * fifth more width knots); from 400 up the knot count no longer moves, so the knots follow the maker's
+ * curve and nothing else.
+ */
+export const SHAPE3D_SAMPLES_PER_SEGMENT = 400;
+
 /** One coordinate of the cubic Bézier through p0..p3 at t in [0, 1] (the Bernstein form). */
 export function evaluateSegment(p0: P3, p1: P3, p2: P3, p3: P3, t: number, axis: Axis): number {
   const u = 1 - t;

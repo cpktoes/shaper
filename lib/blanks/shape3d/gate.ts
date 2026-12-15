@@ -7,12 +7,15 @@
  *
  * Pure: no file system, no React, browser or database import.
  */
-import { BLANK_TEXT_MAX } from "../catalog";
+import { BLANK_ROCKER_NAME_RULE, BLANK_TEXT_MAX } from "../catalog";
 import { isKnownBlankVendor } from "../vendors";
 import { GENERATED_NOTE, type GeneratedBlanksFile } from "./generated-file";
 
-/** A plug rocker's name: a letter or digit, then up to 19 letters, digits, spaces or hyphens. */
-export const PLUG_NAME_RULE = /^[A-Za-z0-9][A-Za-z0-9 -]{0,19}$/;
+/**
+ * A plug rocker's name: a letter or digit, then up to 19 letters, digits, spaces or hyphens — the same
+ * rule a board's copy is held to (`BLANK_ROCKER_NAME_RULE` in `lib/blanks/catalog.ts`).
+ */
+export const PLUG_NAME_RULE = BLANK_ROCKER_NAME_RULE;
 
 /** The characters a catalogue blank's name is made of: `6'2"A`, `10'2" M Thick`, `5'2.5" Wake`. */
 const BLANK_NAME_RULE = /^[A-Za-z0-9'". -]+$/;

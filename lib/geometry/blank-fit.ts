@@ -34,6 +34,7 @@
 import { isPickable } from "../blanks/catalog";
 import {
   type BlankCut,
+  type BlankCurves,
   type BlankRecord,
   type BlankShortfall,
   type BlankStation,
@@ -147,13 +148,29 @@ function attributeCurve(
   return prepareRootCurve(points, kind);
 }
 
+/** A deep copy of a blank's curves, so the prepared blank owns its knots (R14). */
+function copyCurves(curves: BlankCurves): BlankCurves {
+  const knots = (list: BlankCurves["rocker"]) => list.map(([x, y]): [number, number] => [x, y]);
+  return { rocker: knots(curves.rocker), thickness: knots(curves.thickness), width: knots(curves.width) };
+}
+
+/** Plain pchip through one curve's knots. */
+function knotCurve(knots: BlankCurves["rocker"]): PreparedPchip {
+  return preparePchip(knots.map(([x, y]) => ({ x, y })));
+}
+
 /**
  * Fits a blank once (R14) — the one preparation every screen, the blank list, the flag, the rack
- * and preset cards and the saved-boards check use (Phase 14 D-13): one curve per attribute over
- * that attribute's own stations, the bottom drawn with the square-root rise from its lowest
- * station, the thickness and width with the square-root fall from their highest, every printed
- * station read exactly, and the rocker levelled over the whole blank. The record is copied first,
- * so changing it afterwards changes nothing the prepared blank returns.
+ * and preset cards and the saved-boards check use (Phase 14 D-13). The record is copied first, so
+ * changing it afterwards changes nothing the prepared blank returns.
+ *
+ * A blank read from its maker's Shape3D file (Phase 22, D-05, D-16, D-20) carries `curves`: each
+ * attribute is plain pchip through that curve's own knots — the maker's curve within 0.05 mm, nose
+ * and tail included, so a tip is never redrawn round — and the rocker is levelled over the whole
+ * blank. Every other blank: one curve per attribute over that attribute's own printed stations, the
+ * bottom drawn with the square-root rise from its lowest station, the thickness and width with the
+ * square-root fall from their highest, every printed station read exactly, a tip printed 0 wide
+ * drawn round, and the rocker levelled over the whole blank.
  *
  * Throws if the blank has no thickness at its `C` station — such a blank is not pickable
  * (`isPickable`), because the list's centre floor reads that printed centre (D-04).
@@ -163,9 +180,28 @@ export function prepareBlank(record: BlankRecord): PreparedBlank {
     ...record,
     stations: record.stations.map((station) => ({ ...station })),
   };
+  if (record.curves) copy.curves = copyCurves(record.curves);
+  if (record.rockers) {
+    copy.rockers = record.rockers.map((option) => ({
+      ...option,
+      stations: option.stations.map((station) => ({ ...station })),
+      curves: copyCurves(option.curves),
+    }));
+  }
   const centre = copy.stations.find((station) => station.label === "C");
   if (!centre || centre.thicknessMm === null) {
     throw new Error(`${copy.vendor} ${copy.name} has no thickness at its centre station`);
+  }
+  if (copy.curves) {
+    return {
+      record: copy,
+      lengthMm: copy.lengthMm,
+      centerThicknessMm: centre.thicknessMm,
+      rocker: levelCurve(knotCurve(copy.curves.rocker), 0, copy.lengthMm),
+      thickness: knotCurve(copy.curves.thickness),
+      // The knots carry the maker's own nose and tail: no round-tip wrap.
+      width: knotCurve(copy.curves.width),
+    };
   }
   const rockerCurve = attributeCurve(copy.stations, (station) => station.rockerMm, "rise");
   const widthCurve = attributeCurve(copy.stations, (station) => station.widthMm, "fall");

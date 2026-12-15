@@ -1,9 +1,16 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { BlankRecord, BlankStation } from "@/lib/geometry/blank";
+import { BLANK_CURVE_KNOTS_MAX, type BlankRecord, type BlankStation } from "@/lib/geometry/blank";
 import { mmToInches, type Mm } from "@/lib/geometry/units";
-import { BLANK_CSV_COLUMNS, isPickable, rowsToBlankRecords } from "./catalog";
+import {
+  BLANK_CSV_COLUMNS,
+  BLANK_ROCKERS_MAX,
+  blankRecordShapeSchema,
+  isPickable,
+  isWellFormedBlankRecord,
+  rowsToBlankRecords,
+} from "./catalog";
 import { parseCsv } from "./csv";
 import { readSeedCatalog, SEED_CSV_DIR, SEED_CSV_FILES } from "./seed-files";
 
@@ -239,5 +246,47 @@ describe("rowsToBlankRecords rejects a malformed file (threat T-11-01)", () => {
     const bad = [...good];
     bad[col("station_in_from_tail")] = "";
     expect(() => rowsToBlankRecords([header, bad], "x.csv")).toThrow(/station_in_from_tail/);
+  });
+});
+
+describe("a file-backed blank's curves and plug rockers on the shape rule (Phase 22, T-22-03)", () => {
+  // Built from a catalogue record so every figure is the catalogue's own; the knots are its stations.
+  const base = CATALOG.find(isPickable)!;
+  const knots = (pick: (s: BlankStation) => Mm | null): [number, number][] =>
+    base.stations.map((s) => [s.fromTailMm, pick(s) ?? 0]);
+  const curves = {
+    rocker: knots((s) => s.rockerMm),
+    thickness: knots((s) => s.thicknessMm),
+    width: knots((s) => s.widthMm),
+  };
+  const withCurves = (extra: Record<string, unknown>) => ({ ...base, curves, ...extra });
+
+  it("keeps curves, a rocker name and plug rockers through a parse, so a saved board keeps them", () => {
+    const record = withCurves({
+      rockerName: "Wake Surf",
+      rockers: [{ name: "Wake Surf", lengthMm: base.lengthMm, volumeLitres: 30, stations: base.stations, curves }],
+    });
+    expect(isWellFormedBlankRecord(record)).toBe(true);
+    expect(blankRecordShapeSchema.parse(record)).toEqual(record);
+  });
+
+  it("refuses knots that do not run tail to nose, too many knots, a NaN and a 21-character rocker name", () => {
+    const backward = { ...curves, width: [...curves.width].reverse() };
+    expect(isWellFormedBlankRecord({ ...base, curves: backward })).toBe(false);
+    const repeated = { ...curves, rocker: [curves.rocker[0], curves.rocker[0], ...curves.rocker.slice(1)] };
+    expect(isWellFormedBlankRecord({ ...base, curves: repeated })).toBe(false);
+    const many = Array.from({ length: BLANK_CURVE_KNOTS_MAX + 1 }, (_, i): [number, number] => [i, 1]);
+    expect(isWellFormedBlankRecord({ ...base, curves: { ...curves, thickness: many } })).toBe(false);
+    const nan = { ...curves, rocker: [[0, Number.NaN], ...curves.rocker.slice(1)] };
+    expect(isWellFormedBlankRecord({ ...base, curves: nan })).toBe(false);
+    expect(isWellFormedBlankRecord(withCurves({ rockerName: "A".repeat(21) }))).toBe(false);
+    expect(isWellFormedBlankRecord(withCurves({ rockerName: "A".repeat(20) }))).toBe(true);
+  });
+
+  it("refuses more plug rockers than a blank may carry, and a plug rocker with a free-text name", () => {
+    const option = { name: "Wake Surf", lengthMm: base.lengthMm, volumeLitres: null, stations: base.stations, curves };
+    const many = Array.from({ length: BLANK_ROCKERS_MAX + 1 }, () => option);
+    expect(isWellFormedBlankRecord(withCurves({ rockers: many }))).toBe(false);
+    expect(isWellFormedBlankRecord(withCurves({ rockers: [{ ...option, name: "Plug (by someone)" }] }))).toBe(false);
   });
 });
