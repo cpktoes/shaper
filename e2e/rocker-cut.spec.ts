@@ -564,7 +564,7 @@ test.describe("ROCKER — where each tip's thinning starts (Phase 14, D-09 to D-
     await expect(startLabel(page, "nose")).toHaveText(handSetLabel);
   });
 
-  test(`the fixture board: a 10'0" on the Arctic Foam 10'9" LB at the tail end starts its tail further in, and a hand-set 12" start says where it is thinnest until Automatic clears it`, async ({
+  test(`the fixture board: a 10'0" on the Arctic Foam 10'9" LB at the tail end starts its tail further in, and a hand-set 12" start says it bends sharply until Automatic clears it`, async ({
     page,
   }) => {
     // TEMPLATE: a 10'0" board — the longest the app made until quick 261113-si7, so the Arctic Foam 10'9" LB
@@ -624,11 +624,19 @@ test.describe("ROCKER — where each tip's thinning starts (Phase 14, D-09 to D-
     await expect(startLabel(page, "tail")).toHaveText(twelve);
     await expect(startHint(page, "tail")).toHaveText(`Automatic would be ${automaticDistance}`);
 
-    // The thin spot is named under the row that caused it, with where Automatic would start instead.
+    // The too-close line is named under the row that caused it, with where Automatic would start instead.
+    // Since Phase 22 the 10'9" LB is drawn from Arctic Foam's own design file (D-05), and on it a 12" start
+    // is a sharp bend, not a thin spot: the planer cut at 12" is still over the tip setting, it just climbs too
+    // steeply there to taper down smoothly. Walking every pickable blank at every board length from 4' to
+    // 12' (an inch at a time, default centre and tips, placement at the tail end) through the app's own
+    // `boardOnBlank` and `thinningStartLine` found none whose hand-set 12" tail start reads "thinnest" while
+    // Automatic says 12" is too short — so the check follows the rule that does hold for this blank.
     const line = tooCloseLine(page, "tail");
     await expect(line).toHaveCount(1);
-    await expect(line).toHaveText(/^The board is thinnest /);
-    await expect(line).toContainText(`Automatic would start the thinning ${automaticDistance} from the tip`);
+    await expect(line).toHaveText(
+      `The tail thinning starts with a sharp bend, ${stationLabel("imperial")} from the tip. ` +
+        `Automatic would start it ${automaticDistance} from the tip and run it down steadily.`,
+    );
     // No box, no live region, no button of its own (UI-SPEC §4).
     await expect(line).not.toHaveAttribute("role", /.+/);
     await expect(line).not.toHaveAttribute("aria-live", /.+/);
