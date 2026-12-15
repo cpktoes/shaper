@@ -202,7 +202,7 @@ founder's word. Full phase detail archived in
 **Goal:** The blank catalogue's curves come from the makers' own Shape3D design files — US Blanks, Marko and Arctic now, Millennium when its files arrive — so ROCKER's blank, the blank seen from above, the custom rocker and the fit maths read the true rocker, deck and outline along the whole length instead of straight runs between the catalogue's stations every 6 or 12 inches. The files themselves stay on the founder's machine: the folder is git-ignored, a script reads it and writes one generated file the app ships, and no file bytes, licence strings or shaper names from inside them ever leave it; the files are never served, downloadable or written into any export. The Pick a Blank cards' catalogue links keep going to each maker's own PDF or web page. The two Arctic PDFs and any file marked OLD are skipped. (The founder, 2026-12-14: "I would like to do an update to the high res blank info first", before v1.7 Turn on Pro; his rulings in the to-do `.planning/todos/pending/2026-12-14-high-res-blanks-from-the-makers-shape3d-files.md`.)
 **Requirements**: D-01–D-21 in `22-CONTEXT.md` (the founder's rulings of 2026-12-14 — the files never leave his machine, one generated file, the curves win everywhere, stations every six inches, the file's length and litres, Arctic's plug rockers as a chooser with Natural first, no names from the files, the presets' move last after a look); the approved `22-UI-SPEC.md` (a row of rocker pills on the Pick a Blank card, `From the printed catalog`, the offer line with USE IT, the plug's name where Natural prints today)
 **Depends on:** Phase 21 (the catalogue, the blank picker and the .brd fit's blank suggestion as they stand); quick 261114-vwo (catalogue links)
-**Plans:** 1/7 plans executed — planned 2026-12-14; next /gsd-execute-phase 22
+**Plans:** 4/7 plans executed — planned 2026-12-14; next /gsd-execute-phase 22
 
 Plans:
 **Wave 1** (main checkout only — the generator reads the git-ignored folder)
@@ -211,9 +211,9 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1)*
 
-- [ ] 22-02-PLAN.md — Every maker: Arctic's plug rockers under reviewed names (Natural first, the closest file first where no Natural exists), Marko's hand table, the seven new blanks, duplicates and holds, the review report, and the DATASHEET's page-less catalogue line (opus; main checkout only)
-- [ ] 22-03-PLAN.md — The database: migration 0020 (two nullable jsonb columns on `blanks`, development migrated here, production the founder's before the deploy), the row mapping over 230 blanks, the seed on the overlay, and the production recipe rewritten for a hand-written connection file (sonnet; main checkout only)
-- [ ] 22-04-PLAN.md — The plug's name and the offer in the maths and the store: one naming helper on every line, `rockerEntries`/`entryRecord`/`curveOfferFor`, `applyCustomRocker` swapping to Natural in one step, a saved board keeping its plug, the order form's width test over every plug name (opus)
+- [x] 22-02-PLAN.md — Every maker: Arctic's plug rockers under reviewed names (Natural first, the closest file first where no Natural exists), Marko's hand table, the seven new blanks, duplicates and holds, the review report, and the DATASHEET's page-less catalogue line (opus; main checkout only)
+- [x] 22-03-PLAN.md — The database: migration 0020 (two nullable jsonb columns on `blanks`, development migrated here, production the founder's before the deploy), the row mapping over 230 blanks, the seed on the overlay, and the production recipe rewritten for a hand-written connection file (sonnet; main checkout only)
+- [x] 22-04-PLAN.md — The plug's name and the offer in the maths and the store: one naming helper on every line, `rockerEntries`/`entryRecord`/`curveOfferFor`, `applyCustomRocker` swapping to Natural in one step, a saved board keeping its plug, the order form's width test over every plug name (opus)
 
 **Wave 3** *(blocked on Wave 2)*
 
