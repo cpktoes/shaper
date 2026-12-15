@@ -1,10 +1,13 @@
 /**
- * SEEDS THE BLANK CATALOGUE — loads the four committed vendor catalogues under `db/seed/blanks/`
- * through the tested reader (`lib/blanks/seed-files.ts`, never a CSV parse of its own) and writes
- * them into the `blanks` table: one row per blank, its stations exactly as the catalogue printed
- * them, converted once to millimetres, with an empty cell stored as null — never 0, and never an
- * interpolated value (R8). Curves through the stations are drawn on top of these rows, so the curve
- * method can change without re-seeding.
+ * SEEDS THE BLANK CATALOGUE — loads the shipped catalogue (`lib/blanks/shipped-catalog.ts`: the four committed
+ * vendor catalogues under `db/seed/blanks/` with the makers' own Shape3D figures laid over them from
+ * `shape3d-blanks.generated.json`, Phase 22 — never a CSV parse of its own) and writes it into the `blanks`
+ * table: one row per blank, its stations exactly as the catalogue printed them (or, for a blank with a maker's
+ * file, as the file gives them every six inches), converted once to millimetres, with an empty cell stored as
+ * null — never 0, and never an interpolated value (R8). A blank with a file also carries its curves, the name of
+ * its default plug where it has no Natural file, and its other plug rockers, as whole records; a blank without
+ * one stores null in those three columns. Nothing but figures and the allow-listed plug names is written — no
+ * file name and no text from inside a maker's file is in any column (D-01, D-02).
  *
  * Safe to run again: the whole catalogue goes in as ONE `INSERT … ON CONFLICT (vendor, name)
  * DO UPDATE` statement, so a blank already there is updated in place rather than duplicated. The
@@ -26,26 +29,36 @@
  * Every run ends with a read-only count of what the table now holds:
  *   blanks: <total> (US Blanks <n>, Arctic Foam <n>, Marko Foam <n>, Millennium Foam <n>); pickable: <n>
  * then exits 1, with one plain line saying what was expected and what was found, when the table
- * is empty, when its total differs from the catalogue's own count (read through `readSeedCatalog`,
+ * is empty, when its total differs from the catalogue's own count (read through `readShippedCatalog`,
  * never a typed number), or when any one vendor's count differs from that vendor's count in the
  * catalogue — so `--check` fails on an unseeded or half-seeded table, not only on a wrong row.
- * Finally it checks that every stored blank reads back exactly as its CSV rows (exit 1 if one does
- * not).
+ * It then prints how many stored blanks carry a maker's curves:
+ *   file-backed: <n> of <total> carry curves
+ * Finally it checks that every stored blank reads back exactly as the shipped catalogue gives it — stations,
+ * curves, default plug name and plug rockers included (exit 1 if one does not).
  *
  * Commands (D-20: nothing in package.json — no npm script, no dependency; `--no-install` means npx
  * can only ever run the tsx already in node_modules, never download one):
  *
- *   development (reads .env.local — the Neon development branch):
+ *   development (reads the Neon development branch's settings on its own):
  *     npx --no-install tsx scripts/seed-blanks.ts
  *   development, also removing blanks that have left the catalogue files:
  *     npx --no-install tsx scripts/seed-blanks.ts --prune
  *   read-only check, writes nothing:
  *     npx --no-install tsx scripts/seed-blanks.ts --check
- *   production — ONLY after the code is pushed, deployed, and `npm run db:migrate:prod` has run
- *   (CLAUDE.md, Database). The production env is pulled to a temporary file and deleted on exit:
- *     bash -c 'trap "rm -f .env.production.pull" EXIT; npx vercel env pull --yes --environment=production .env.production.pull && SEED_ENV_FILE=.env.production.pull npx --no-install tsx scripts/seed-blanks.ts && SEED_ENV_FILE=.env.production.pull npx --no-install tsx scripts/seed-blanks.ts --check'
- *   production, after a blank is renamed or withdrawn (the same, with --prune on the seeding run):
- *     bash -c 'trap "rm -f .env.production.pull" EXIT; npx vercel env pull --yes --environment=production .env.production.pull && SEED_ENV_FILE=.env.production.pull npx --no-install tsx scripts/seed-blanks.ts --prune && SEED_ENV_FILE=.env.production.pull npx --no-install tsx scripts/seed-blanks.ts --check'
+ *   production — the founder only, from the main checkout, ONLY after the migration has run on production AND the
+ *   code is pushed and deployed (CLAUDE.md, Database: an additive migration first, then the deploy, then the seed).
+ *   THE RECIPE CHANGED (December 2026): Vercel now marks DATABASE_URL and every other Postgres URL Secret, so
+ *   `npx vercel env pull --environment=production` writes `[SENSITIVE]` placeholders instead of the real
+ *   settings, and `npm run db:migrate:prod` — which pulls that way — silently applies nothing. The founder writes a
+ *   small settings file by hand from the connection details on Neon's console for the production branch (DATABASE_URL
+ *   for this script), keeps it out of git (the `.env*` pattern already is) and deletes it when the run is done. Name
+ *   it in the variable each step reads:
+ *     SEED_ENV_FILE=<that file> npx --no-install tsx scripts/seed-blanks.ts
+ *     SEED_ENV_FILE=<that file> npx --no-install tsx scripts/seed-blanks.ts --check
+ *   (the migration reads MIGRATE_ENV_FILE and the column check CHECK_ENV_FILE the same way — see
+ *   scripts/check-preference-columns.ts). No connection string is ever written into the repository, a plan or a message.
+ *   After a blank is renamed or withdrawn, the seeding run takes --prune as well, as in development.
  *
  * Which env file is read is controlled by `SEED_ENV_FILE` (default `.env.local`, resolved from the
  * current directory), mirroring `MIGRATE_ENV_FILE` in drizzle.config.ts: when the file exists, any
@@ -89,10 +102,11 @@ async function main(): Promise<void> {
   const { db } = await import("../lib/db/client");
   const { blanks } = await import("../lib/db/schema");
   const { blankRecordToRow, blankRowToRecord } = await import("../lib/db/blanks");
-  const { readSeedCatalog, SEED_CSV_DIR } = await import("../lib/blanks/seed-files");
+  const { SEED_CSV_DIR } = await import("../lib/blanks/seed-files");
+  const { readShippedCatalog } = await import("../lib/blanks/shipped-catalog");
   const { isPickable } = await import("../lib/blanks/catalog");
 
-  const catalog = readSeedCatalog(SEED_CSV_DIR);
+  const catalog = readShippedCatalog(SEED_CSV_DIR);
 
   if (!checkOnly) {
     // `excluded.<column>` is the row the insert proposed. Only a column name taken from the schema
@@ -111,6 +125,10 @@ async function main(): Promise<void> {
           pdfPage: excluded(blanks.pdfPage),
           catalogUrl: excluded(blanks.catalogUrl),
           stations: excluded(blanks.stations),
+          // Phase 22: the maker's own curves, the default plug's name and the other plug rockers — null where a blank has none.
+          curves: excluded(blanks.curves),
+          rockerName: excluded(blanks.rockerName),
+          rockers: excluded(blanks.rockers),
           updatedAt: new Date(),
         },
       });
@@ -162,6 +180,7 @@ async function main(): Promise<void> {
   console.log(
     `blanks: ${stored.length} (${KNOWN_BLANK_VENDORS.map((vendor) => `${vendor} ${perVendor(vendor)}`).join(", ")}); pickable: ${stored.filter(isPickable).length}`,
   );
+  console.log(`file-backed: ${stored.filter((record) => record.curves).length} of ${stored.length} carry curves`);
 
   // The counts first: an empty or short table fails here, in --check mode too (WR-03). Every
   // expected number is counted from the catalogue itself.
@@ -193,20 +212,20 @@ async function main(): Promise<void> {
     process.exitCode = 1;
   }
 
-  // Every stored blank must read back exactly as the CSVs give it — every station value at full
-  // precision, every empty cell still null.
+  // Every stored blank must read back exactly as the shipped catalogue gives it — every station value at full
+  // precision, every empty cell still null, every curve knot and plug rocker unchanged.
   const expected = new Map(catalog.map((record) => [`${record.vendor}\u0000${record.name}`, record]));
   const differing = stored.filter((record) => {
-    const csv = expected.get(`${record.vendor}\u0000${record.name}`);
-    return !csv || JSON.stringify(csv) !== JSON.stringify(record);
+    const shipped = expected.get(`${record.vendor}\u0000${record.name}`);
+    return !shipped || JSON.stringify(shipped) !== JSON.stringify(record);
   });
   const missing = catalog.length - (stored.length - differing.length);
   console.log(
-    `matching the catalogue CSVs exactly: ${stored.length - differing.length} of ${catalog.length}`,
+    `matching the shipped catalogue exactly: ${stored.length - differing.length} of ${catalog.length}`,
   );
   if (differing.length > 0) {
     for (const record of differing) {
-      console.error(`  differs from (or is not in) the CSVs: ${record.vendor} ${record.name}`);
+      console.error(`  differs from (or is not in) the shipped catalogue: ${record.vendor} ${record.name}`);
     }
     process.exitCode = 1;
   }
