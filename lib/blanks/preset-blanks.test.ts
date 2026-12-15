@@ -3,7 +3,7 @@ import { isPickable } from "@/lib/blanks/catalog";
 import { readShippedCatalog } from "@/lib/blanks/shipped-catalog";
 import { DEFAULT_FIT_DEFAULTS, toFitSettings } from "@/lib/fit-defaults-preference";
 import { DEFAULT_BLANK_CUT } from "@/lib/geometry/blank";
-import { boardOnBlank, fitAt, prepareBlank } from "@/lib/geometry/blank-fit";
+import { boardOnBlank, fitAt, floorCheck, prepareBlank } from "@/lib/geometry/blank-fit";
 import { DEFAULT_FOIL_SPEC } from "@/lib/geometry/foil";
 import { BOARD_PRESETS, type BoardPreset } from "@/lib/geometry/presets";
 import { DEFAULT_FALLBACK_ROCKER } from "@/lib/geometry/rocker";
@@ -110,6 +110,19 @@ describe("the rule and the picks (D-03, D-08)", () => {
     );
     expect(result.fits).toBe(true);
   });
+
+  it.each(BOARD_PRESETS)(
+    "$id: its blank passes both of ROCKER's floors — at least Extra Length longer than the board, and room at the centre (Phase 22, D-22)",
+    (preset) => {
+      // The foam fit above is not the whole verdict ROCKER gives: a blank 1/2" short of the spare length opens a
+      // new board under "This blank doesn't fit your board" (the 6'3"RP from its maker's file, 22-06's look).
+      const blank = presetBlank(preset);
+      const floors = floorCheck(prepareBlank(blank.copy), presetFitContext(preset).board, SETTINGS);
+      expect(floors.lengthShortBy).toBeNull();
+      expect(floors.centerShortBy).toBeNull();
+      expect(floors.passes).toBe(true);
+    },
+  );
 
   it.each(BOARD_PRESETS)("$id: the rule's pick is a fitting blank at least Extra Length longer than the board", (preset) => {
     const pick = provisionalPresetPick(preset, PREPARED);

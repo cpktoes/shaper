@@ -1,24 +1,24 @@
 /**
  * A free shaper's order form never moves (Phase 19, SPEC R5): every page of eight boards, with no brand, hashes exactly as
  * the golden recorded from the order form before Phase 19 touched it (`scripts/extract-phase19-free-sheet-golden.ts`,
- * run once, never re-run). The boards are rebuilt here from the same fixture calls the script made, each preset in its
- * blank as the printed catalogue gave it then — the presets open in the makers' files since Phase 22 (D-21), which
- * is a change to the board, not to the sheet.
+ * run once, never re-run). The boards are rebuilt here from the same fixture calls the script made, each preset in the
+ * blank it opened in then — since Phase 22 the presets open in the makers' files and the Shortboard in the 6'4"MB
+ * (D-21, D-22), which is a change to the board, not to the sheet.
  */
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import golden from "./__fixtures__/phase19-free-sheet-golden.json";
-import { printedCopyOf } from "@/lib/geometry/__fixtures__/printed-preset-blanks";
+import { presetBeforePhase22 } from "@/lib/geometry/__fixtures__/printed-preset-blanks";
 import { orderFormInput, orderFormTestBoards } from "./__fixtures__/order-form-inputs";
 import { buildOrderFormSheets } from "./order-form-sheets";
 import { flattenItems } from "./sheet-page";
 
 const boards = [
-  ...orderFormTestBoards({ blankCopyOf: printedCopyOf }),
+  ...orderFormTestBoards({ blankOf: presetBeforePhase22 }),
   ...(["imperial", "metric"] as const).map((system) => ({
     label: `every page ${system}`,
     input: orderFormInput({
-      blankCopyOf: printedCopyOf,
+      blankOf: presetBeforePhase22,
       system,
       boardName: "Every Page",
       printRailInstructions: true,

@@ -7,6 +7,13 @@
  *
  *   npx --no-install tsx --tsconfig ./tsconfig.json scripts/report-preset-litres.ts
  *   npx --no-install tsx --tsconfig ./tsconfig.json scripts/report-preset-litres.ts --write
+ *   npx --no-install tsx --tsconfig ./tsconfig.json scripts/report-preset-litres.ts --before <module.json> --write
+ *
+ * `--before` names a copy of `lib/blanks/preset-blanks.generated.json` as it shipped before (for example
+ * `git show <commit>:lib/blanks/preset-blanks.generated.json > /tmp/before.json`): the "before" side then
+ * reads each preset's pick, placement and blank record from it, so a preset whose blank or placement
+ * changed is compared with what it really opened in. Without it the "before" side is the printed
+ * catalogue's record of the preset's current blank at its current placement.
  *
  * run from the repository root. (Phase 12 D-20: nothing in package.json — no npm script, no
  * dependency; `--no-install` means npx can only run the tsx already in node_modules, never download
@@ -30,10 +37,10 @@
  * .planning/phases/22-high-res-blanks-from-the-makers-shape3d-files/22-06-PRESET-LITRES.md under a dated
  * heading. Without it nothing is written anywhere.
  */
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { isPickable } from "@/lib/blanks/catalog";
-import { presetDesignFields, presetFitContext, provisionalPresetPick } from "@/lib/blanks/preset-blanks";
+import { presetDesignFields, presetFitContext, provisionalPresetPick, type PresetBlanksModule } from "@/lib/blanks/preset-blanks";
 import { readSeedCatalog } from "@/lib/blanks/seed-files";
 import { readShippedCatalog } from "@/lib/blanks/shipped-catalog";
 import { DEFAULT_FIT_DEFAULTS, toFitSettings } from "@/lib/fit-defaults-preference";
@@ -41,7 +48,7 @@ import type { BlankRecord } from "@/lib/geometry/blank";
 import { boardOnBlank, fitAt, floorCheck, judgeBlank, prepareBlank } from "@/lib/geometry/blank-fit";
 import { summarizeDesign, type DesignSummaryFields } from "@/lib/geometry/design";
 import { BOARD_PRESETS, type BoardPreset } from "@/lib/geometry/presets";
-import { formatInchesFraction, formatWholeMm, type Mm } from "@/lib/geometry/units";
+import { formatInchesFraction, formatWholeMm, mm, type Mm } from "@/lib/geometry/units";
 import { DEFAULT_VOLUME_SPEC } from "@/lib/geometry/volume";
 
 const OUTPUT = path.resolve(
@@ -171,23 +178,44 @@ function misfitNote(preset: BoardPreset, record: BlankRecord, after: Side, shipp
   return lines.join("\n");
 }
 
-function report(): string[] {
+/** The "before" side of one preset: which blank, where, and its record. */
+interface Before {
+  record: BlankRecord;
+  placement: Mm;
+}
+
+function beforeOf(preset: BoardPreset, printed: readonly BlankRecord[], module: PresetBlanksModule | null): Before {
+  if (!module) {
+    const { copy, placement } = presetDesignFields(preset).blank;
+    return { record: recordOf(printed, copy, "printed"), placement };
+  }
+  const pick = module.picks[preset.id];
+  if (!pick) throw new Error(`The --before module has no pick for the ${preset.name}.`);
+  const record = module.blanks.find((blank) => blank.vendor === pick.vendor && blank.name === pick.name);
+  if (!record) throw new Error(`The --before module does not carry ${pick.vendor} ${pick.name}.`);
+  return { record, placement: mm(pick.placementMm) };
+}
+
+function report(beforeModule: PresetBlanksModule | null): string[] {
   const printed = readSeedCatalog();
   const shipped = readShippedCatalog();
   const rows = [
-    "| Preset | Blank | Placement | Blank length, printed → file | Blank centre thickness, printed → file | Blank litres, printed → file | Board litres, printed → file | Change | Fits, printed → file |",
+    "| Preset | Before: blank, placement | After: blank, placement | Blank length, before → after | Blank centre thickness, before → after | Blank litres, before → after | Board litres, before → after | Change | Fits, before → after |",
     "|---|---|---|---|---|---|---|---|---|",
   ];
   const notes: string[] = [];
   for (const preset of BOARD_PRESETS as readonly BoardPreset[]) {
     const { copy: pick, placement } = presetDesignFields(preset).blank;
-    const before = side(preset, recordOf(printed, pick, "printed"));
+    const was = beforeOf(preset, printed, beforeModule);
+    const before = side(preset, was.record, was.placement);
     const afterRecord = recordOf(shipped, pick, "shipped");
     const after = side(preset, afterRecord);
     if (!after.fromFile) throw new Error(`${preset.name}: ${pick.vendor} ${pick.name} has no maker's file in the shipped catalogue.`);
     const litresOf = (value: number | null) => (value === null ? "—" : value.toFixed(2));
+    const source = (record: BlankRecord) => (record.curves ? "from its file" : "printed");
     rows.push(
-      `| ${preset.name} | ${pick.vendor} ${pick.name} | ${placementWords(placement)} | ${both(before.blankLength)} → ${both(after.blankLength)} | ` +
+      `| ${preset.name} | ${was.record.vendor} ${was.record.name} (${source(was.record)}), ${placementWords(was.placement)} | ` +
+        `${pick.vendor} ${pick.name} (${source(afterRecord)}), ${placementWords(placement)} | ${both(before.blankLength)} → ${both(after.blankLength)} | ` +
         `${both(before.blankCentre)} → ${both(after.blankCentre)} | ${litresOf(before.blankLitres)} → ${litresOf(after.blankLitres)} | ` +
         `${before.litres.toFixed(2)} → ${after.litres.toFixed(2)} | ${signed(after.litres - before.litres)} L | ` +
         `${fitWord(before.verdict)} → ${fitWord(after.verdict)} |`,
@@ -198,8 +226,13 @@ function report(): string[] {
 }
 
 function main(): void {
-  const write = process.argv.slice(2).includes("--write");
-  const lines = report();
+  const args = process.argv.slice(2);
+  const write = args.includes("--write");
+  const at = args.indexOf("--before");
+  const beforePath = at === -1 ? undefined : args[at + 1];
+  if (at !== -1 && (!beforePath || beforePath.startsWith("--"))) throw new Error("--before needs the path of a preset-blanks module.");
+  const beforeModule = beforePath ? (JSON.parse(readFileSync(path.resolve(process.cwd(), beforePath), "utf8")) as PresetBlanksModule) : null;
+  const lines = report(beforeModule);
   console.log(lines.join("\n"));
   if (!write) return;
   const today = new Date().toISOString().slice(0, 10);
@@ -209,8 +242,12 @@ function main(): void {
     "Every number below was worked out by the app's own maths (`summarizeDesign` over `presetDesignFields`, the preset " +
       "card's own settings; the blank's figures from `prepareBlank`; \"fits\" is ROCKER's own verdict with the default fit " +
       "settings — at least 2\" of spare length, room at the centre, and the foam fit where the board sits) by " +
-      "`scripts/report-preset-litres.ts`, once with the blank's printed catalogue rows and once with the figures from its " +
-      "maker's Shape3D file, keeping each preset's own blank and placement as it stands.",
+      "`scripts/report-preset-litres.ts`. " +
+      (beforeModule
+        ? "\"Before\" is each preset as it opened before this change — its blank, placement and the blank's rows from the preset " +
+          "module that shipped then; \"after\" is the preset as it stands, in its blank from the maker's Shape3D file."
+        : "\"Before\" is the preset's own blank and placement with the printed catalogue's rows; \"after\" the same with the " +
+          "figures from the maker's Shape3D file."),
     "",
     ...lines,
   ].join("\n");
