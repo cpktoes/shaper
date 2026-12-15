@@ -902,7 +902,10 @@ function bendDims(ctx: DetailContext, fromTip: Mm | undefined, system: UnitsSyst
   if (fromTip !== undefined && q.blank) {
     const st = mm(s - fromTip);
     const x = f1(ctx.f.X(st));
-    out.push({ kind: "line", role: "push", x1: x, y1: f1(ctx.f.Y(q.blank.bottomAt(st)) + 6), x2: x, y2: f1(ctx.f.Y(q.blank.deckAt(st)) - 6) });
+    // Kept inside its window: a thick blank's bottom near the window's foot would otherwise run the mark past the
+    // frame (the painter clips it there anyway; the drawing never reaches outside its own box).
+    const below = Math.min(ctx.f.Y(q.blank.bottomAt(st)) + 6, ctx.box.y + ctx.box.h);
+    out.push({ kind: "line", role: "push", x1: x, y1: f1(below), x2: x, y2: f1(ctx.f.Y(q.blank.deckAt(st)) - 6) });
   }
   const xTip = ctx.f.X(s);
   const x = xTip - DIM_OUT;

@@ -371,7 +371,7 @@ describe("formatTileLitres — VOLUME's figure", () => {
 
 describe("screenTileLines — the line under each tile's name", () => {
   const expected: Record<BoardPreset["id"], { template: string; rocker: string; fins: string }> = {
-    shortboard: { template: `6'2" × 18 3/4"`, rocker: `On a 6'3"RP`, fins: "Thruster" },
+    shortboard: { template: `6'2" × 18 3/4"`, rocker: `On a 6'4"MB`, fins: "Thruster" },
     fish: { template: `5'8" × 20 1/4"`, rocker: `On a 5'10"RP`, fins: "Twin" },
     midlength: { template: `7'2" × 21 1/4"`, rocker: `On a 7'4"SP`, fins: "Quad" },
     longboard: { template: `9'0" × 22 1/2"`, rocker: `On a 9'4"B`, fins: "Single Fin" },

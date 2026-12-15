@@ -129,7 +129,7 @@ test.describe("☰ opens eight tiles drawn from the current board (upright phone
 
     const lines = [];
     for (const screen of SCREENS) lines.push(await tileLine(screenTile(page, screen.label)));
-    expect(lines).toEqual([`6'2" × 18 3/4"`, `On a 6'3"RP`, "All flat", "Center rail", "Estimated", "Thruster", "Order form", "Spin and export"]);
+    expect(lines).toEqual([`6'2" × 18 3/4"`, `On a 6'4"MB`, "All flat", "Center rail", "Estimated", "Thruster", "Order form", "Spin and export"]);
 
     // TEMPLATE is the one ticked tile.
     const current = sheet.locator('[data-screen-tile][aria-current="page"]');

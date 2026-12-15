@@ -10,6 +10,7 @@
 import { GATEABLE_RAIL_REFERENCE_GROUPS } from "@/components/rails/rail-reference-paths";
 import type { SheetBrand } from "@/lib/brand-preference";
 import { presetDesignFields } from "@/lib/blanks/preset-blanks";
+import type { BlankRecord } from "@/lib/geometry/blank";
 import type { BlankRockerSpec } from "@/lib/geometry/custom-rocker";
 import { holdOutlineToLength } from "@/lib/geometry/board-size";
 import type { OutlineSpec } from "@/lib/geometry/board";
@@ -49,7 +50,7 @@ import { computeFinPlacement, importedFinTailFromOutline, type FinSetup } from "
 import { buildOutline } from "@/lib/geometry/outline";
 import { BOARD_PRESETS, type BoardPreset } from "@/lib/geometry/presets";
 import { computeRailBands } from "@/lib/geometry/rail-bands";
-import { inchesToMm, type UnitsSystem } from "@/lib/geometry/units";
+import { inchesToMm, type Mm, type UnitsSystem } from "@/lib/geometry/units";
 import { computeCrossSectionVolume, computeVolume, DEFAULT_VOLUME_SPEC } from "@/lib/geometry/volume";
 import { nextWing, outlineForFins, outlineWithoutWings } from "@/lib/geometry/wings";
 import { resolveWingStations, wingFinEdges } from "@/lib/geometry/wing-lock";
@@ -104,6 +105,9 @@ export interface OrderFormInputOptions {
   customRocker?: BlankRockerSpec;
   /** A premium shaper's brand on page 1 (Phase 19); none by default, which prints today's sheet. */
   brand?: SheetBrand | null;
+  /** The blank a preset opened in at another time (a record taken before the presets' blanks moved to the makers'
+   * files, Phase 22): its copy and placement in place of the preset's own; the preset's own blank by default. */
+  blankOf?: (presetId: BoardPreset["id"]) => { copy: BlankRecord; placement: Mm };
 }
 
 /** The input for a board, built as the store builds it. */
@@ -123,7 +127,8 @@ export function orderFormInput(options: OrderFormInputOptions = {}): OrderFormSh
       : presetFields;
   const system = options.system ?? "imperial";
   const fins = options.finSetup ? { ...fields.fins, finSetup: options.finSetup } : fields.fins;
-  const pickedBlank = options.blank === false || options.size ? null : fields.blank;
+  const presetBlank = options.blank === false || options.size ? null : fields.blank;
+  const pickedBlank = presetBlank && options.blankOf ? { ...presetBlank, ...options.blankOf(preset.id) } : presetBlank;
   const blank = pickedBlank && options.customRocker ? { ...pickedBlank, rocker: options.customRocker } : pickedBlank;
   const stockOutline = options.size
     ? { ...fields.outline, length: inchesToMm(options.size.lengthIn), widePointWidth: inchesToMm(options.size.widthIn) }
@@ -195,12 +200,12 @@ export function orderFormInput(options: OrderFormInputOptions = {}): OrderFormSh
 export const LONG_BOARD_NAME = "The Everything Board For Long Slow Wintry Mornings At The Point, Version Seventeen Of Twenty";
 
 /** The boards the page tests walk: the Shortboard, a quad (the Fish with four fins) and a long-named board, each in both systems. */
-export function orderFormTestBoards(): { label: string; input: OrderFormSheetInput }[] {
+export function orderFormTestBoards(extra: Pick<OrderFormInputOptions, "blankOf"> = {}): { label: string; input: OrderFormSheetInput }[] {
   const boards: { label: string; input: OrderFormSheetInput }[] = [];
   for (const system of ["imperial", "metric"] as const) {
-    boards.push({ label: `shortboard ${system}`, input: orderFormInput({ system, boardName: "Daily Driver" }) });
-    boards.push({ label: `quad ${system}`, input: orderFormInput({ system, preset: "fish", finSetup: "quad", boardName: "Quad Fish" }) });
-    boards.push({ label: `long name ${system}`, input: orderFormInput({ system, boardName: LONG_BOARD_NAME }) });
+    boards.push({ label: `shortboard ${system}`, input: orderFormInput({ ...extra, system, boardName: "Daily Driver" }) });
+    boards.push({ label: `quad ${system}`, input: orderFormInput({ ...extra, system, preset: "fish", finSetup: "quad", boardName: "Quad Fish" }) });
+    boards.push({ label: `long name ${system}`, input: orderFormInput({ ...extra, system, boardName: LONG_BOARD_NAME }) });
   }
   return boards;
 }

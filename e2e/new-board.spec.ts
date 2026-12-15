@@ -3,9 +3,12 @@ import { goToScreen } from "./helpers/screens";
 import { openAppSettings } from "./helpers/settings";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULT_FOIL_SPEC } from "../lib/geometry/foil";
+import { presetDesignFields } from "../lib/blanks/preset-blanks";
+import { designSideProfile, LIVE_DESIGN_RULES } from "../lib/geometry/design";
+import { DEFAULT_FOIL_SPEC, type FoilStationKey } from "../lib/geometry/foil";
 import { formatDimBare, formatMark, formatMarkBare } from "../lib/geometry/measure-display";
-import { mm } from "../lib/geometry/units";
+import { BOARD_PRESETS } from "../lib/geometry/presets";
+import { mm, type Mm } from "../lib/geometry/units";
 
 /**
  * 11-10: how a new board starts.
@@ -16,9 +19,10 @@ import { mm } from "../lib/geometry/units";
  *    change to the default leaves the board alone (D-09).
  * 2. D-03 — a preset opens sitting in its blank: after Shortboard, the ROCKER drawing shows the
  *    blank's silhouette and the DATASHEET has a `BLANK — …` group.
- * 3. Quick 261003-n52 — the Longboard's DATASHEET reads its blank's own catalogue numbers (page 61
- *    of the US Blanks catalogue — the 9'4"B, the Longboard's blank since 2026-10-03), and its Your
- *    Board and Foam Off rows read the app's own figures for that board.
+ * 3. Quick 261003-n52 — the Longboard's DATASHEET reads its blank's own numbers (the 9'4"B, the
+ *    Longboard's blank since 2026-10-03; since Phase 22, D-05/D-21, the figures from its maker's file
+ *    rather than page 61 of the printed catalogue), and its Your Board and Foam Off rows read the app's
+ *    own figures for that board.
  * 4. Quick 261003-n52 — the same BLANK rows in Metric: whole millimetres for Rocker and Thickness,
  *    centimetres to one decimal for Width.
  *
@@ -119,7 +123,7 @@ test.describe("a new board", () => {
     await expect(page.getByText(/^BLANK — /)).toBeVisible();
   });
 
-  test("the Longboard's DATASHEET reads its blank's own catalogue numbers, and Your Board and Foam Off are unchanged (quick 261003-n52)", async ({
+  test("the Longboard's DATASHEET reads its blank's own numbers, and Your Board and Foam Off read the app's own figures (quick 261003-n52)", async ({
     page,
   }) => {
     await openLongboardDatasheet(page);
@@ -133,52 +137,50 @@ test.describe("a new board", () => {
     await expect(page.locator("[data-datasheet-foam-off-note]")).toBeVisible();
     await expect(page.locator("[data-datasheet-dash-note]")).toHaveCount(0);
 
-    // Page 61 of the US Blanks June 2025 catalogue (the 9'4"B), nose tip to tail tip, read by eye
-    // against the page on 2026-10-03. This began as the founder's own report (quick 261003-n52, on
-    // the 9'3"Y) and is the one place a page's printed numbers are pinned: a 9'0" board centred in
-    // this blank must not move them.
+    // The 9'4"B's own five stations, nose tip to tail tip, and the app's own Your Board and Foam Off figures for
+    // the 9'0" Longboard cut from it — every cell worked out here, never typed. Until Phase 22 these were page 61
+    // of the US Blanks June 2025 catalogue, read by eye on 2026-10-03; the Longboard now opens in the figures from
+    // the maker's file (D-05, D-21), so a change that moves them still shows here.
+    const longboard = BOARD_PRESETS.find((preset) => preset.id === "longboard")!;
+    const fields = presetDesignFields(longboard);
+    const blank = fields.blank;
+    const profile = designSideProfile(fields, LIVE_DESIGN_RULES);
+    const NOSE_TO_TAIL: readonly { label: string; key: FoilStationKey }[] = [
+      { label: "N0", key: "noseTip" },
+      { label: "N12", key: "nose12" },
+      { label: "C", key: "center" },
+      { label: "T12", key: "tail12" },
+      { label: "T0", key: "tailTip" },
+    ];
+    const printed = NOSE_TO_TAIL.map(({ label }) => blank.copy.stations.find((s) => s.label === label)!);
+    const imperial = (value: number | null) => (value === null ? "—" : formatMarkBare(mm(value), "imperial"));
+    const imperialDim = (value: number | null) => (value === null ? "—" : formatDimBare(mm(value), "imperial"));
+    // A Foam Off cell reads a value that prints as zero as zero, never "-0" (rocker-datasheet.tsx's foamOffCell).
+    const foamOff = (value: Mm) => {
+      const text = formatMarkBare(value, "imperial");
+      return /^-?0"?$/.test(text) ? formatMarkBare(mm(0), "imperial") : text;
+    };
+
     await expect(page.locator('[data-datasheet-blank-row="rocker"] > div')).toHaveText([
       "Rocker",
-      '4 3/4"',
-      '2 1/2"',
-      '0"',
-      '2 1/8"',
-      '3 1/2"',
+      ...printed.map((s) => imperial(s.rockerMm)),
     ]);
     await expect(page.locator('[data-datasheet-blank-row="thickness"] > div')).toHaveText([
       "Thickness",
-      '1 5/16"',
-      '2"',
-      '3 5/16"',
-      '2 1/8"',
-      '1 1/2"',
+      ...printed.map((s) => imperial(s.thicknessMm)),
     ]);
     await expect(page.locator('[data-datasheet-blank-row="width"] > div')).toHaveText([
       "Width",
-      '0"',
-      '20 5/16"',
-      '24 7/8"',
-      '16 5/16"',
-      '7 1/2"',
+      ...printed.map((s) => imperialDim(s.widthMm)),
     ]);
 
-    // Your Board and Foam Off: the app's own figures for the 9'0" Longboard cut from the 9'4"B
-    // (worked out with the app's own functions on 2026-10-03), so a change that moves them shows here.
     await expect(page.locator('[data-datasheet-board-row="rocker"] > div')).toHaveText([
       "Rocker",
-      '4 5/8"',
-      '2 1/4"',
-      '0"',
-      '1 15/16"',
-      '3 5/8"',
+      ...NOSE_TO_TAIL.map(({ key }) => formatMarkBare(profile.stationRocker[key], "imperial")),
     ]);
     await expect(page.locator('[data-datasheet-foam-off="bottom"] > div')).toHaveText([
       "Bottom",
-      '7/16"',
-      '3/16"',
-      '3/16"',
-      '3/16"',
-      '9/16"',
+      ...NOSE_TO_TAIL.map(({ key }) => foamOff(profile.blank!.foamOffBottom[key])),
     ]);
   });
 

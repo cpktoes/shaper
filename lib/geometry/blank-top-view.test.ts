@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PRESET_BLANKS } from "@/lib/blanks/preset-blanks";
+import { printedBlank } from "./__fixtures__/printed-preset-blanks";
 import { DEFAULT_BLANK_CUT, type BlankRecord } from "./blank";
 import { placementRange, prepareBlank, type BoardOnBlankInput } from "./blank-fit";
 import { blankOutlineStations, buildBlankTopView, TIP_SEGMENT_SAMPLES } from "./blank-top-view";
@@ -10,14 +10,14 @@ import { buildOutline, MEASURE_STATION_MM } from "./outline";
 import { silhouette } from "./screen-tiles";
 import { inchesToMm, mm, type Mm } from "./units";
 
-// The blank seen from above (quick 261006-qfm). Every blank below is a real preset blank, and every
-// expected number is read off the functions the app already trusts (`blankWidthAt`, `silhouette`)
-// or off the catalogue record itself — never typed (CLAUDE.md Rule 1).
+// The blank seen from above (quick 261006-qfm). Every blank below is a real preset blank as the printed
+// catalogue gives it (its CSV rows — the presets themselves open in the makers' files since Phase 22, D-21,
+// and these tests are about a blank drawn through its PRINTED widths), and every expected number is read off
+// the functions the app already trusts (`blankWidthAt`, `silhouette`) or off the catalogue record itself —
+// never typed (CLAUDE.md Rule 1).
 
 function findPresetBlank(vendor: string, name: string): BlankRecord {
-  const blank = PRESET_BLANKS.blanks.find((b) => b.vendor === vendor && b.name === name);
-  if (!blank) throw new Error(`${vendor} ${name} is not among the preset blanks`);
-  return blank;
+  return printedBlank(vendor, name);
 }
 
 const RP_5_10 = findPresetBlank("US Blanks", `5'10"RP`);

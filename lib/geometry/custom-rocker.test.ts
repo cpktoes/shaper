@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { presetDesignFields } from "@/lib/blanks/preset-blanks";
+import { presetBeforePhase22 } from "./__fixtures__/printed-preset-blanks";
 import { starKey } from "@/lib/starred-blanks-preference";
 import golden from "./__fixtures__/custom-rocker-golden.json";
 import type { BlankRecord } from "./blank";
@@ -40,16 +40,16 @@ import {
   type RockerDraft,
 } from "./custom-rocker";
 import { pchipMinimum } from "./pchip";
-import { BOARD_PRESETS } from "./presets";
 import { inchesToMm, mm, mmToInches } from "./units";
 
-/** The blank a preset opens in — the Longboard in the US Blanks 9'4"B, the Shortboard in the 6'3"RP. */
-function presetCopy(id: string): BlankRecord {
-  const preset = BOARD_PRESETS.find((p) => p.id === id);
-  if (!preset) throw new Error(`no ${id} preset`);
-  const blank = presetDesignFields(preset).blank;
-  if (!blank) throw new Error(`${id} opens in no blank`);
-  return blank.copy;
+/**
+ * The blank a preset opened in before Phase 22 — the Longboard in the US Blanks 9'4"B, the Shortboard in the
+ * 6'3"RP — as the printed catalogue gives it: sketch 016's golden below was drawn on these two blanks' printed
+ * rows, and these tests read a bend against the printed stations. Since Phase 22 the presets open in the makers'
+ * files and the Shortboard in the 6'4"MB (D-21, D-22).
+ */
+function presetCopy(id: "longboard" | "shortboard"): BlankRecord {
+  return presetBeforePhase22(id).copy;
 }
 
 const LONG = presetCopy("longboard");

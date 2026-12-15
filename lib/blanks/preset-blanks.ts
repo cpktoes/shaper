@@ -5,9 +5,11 @@
  * applies a preset never loads the blank catalogue (RESEARCH Pitfall 4), and a board carries its
  * blank's rows by value (D-01), so the rows of exactly the picked blanks ship with the app in
  * `preset-blanks.generated.json`. That file is written ONLY by
- * `scripts/generate-preset-blanks.ts`, from the committed catalogue CSVs through the tested reader —
- * never by hand; `preset-blanks.test.ts` fails if a row there differs from its CSV, if it holds a
- * blank no preset picks, or if a provisional pick is no longer what the rule below produces.
+ * `scripts/generate-preset-blanks.ts`, from the catalogue the app ships — the committed CSVs with the
+ * makers' generated overlay laid over them (`readShippedCatalog`, Phase 22, D-21), so every preset's
+ * blank is its maker's own curve read from its Shape3D file — never by hand; `preset-blanks.test.ts`
+ * fails if a record there differs from its shipped record, if it holds a blank no preset picks, or if
+ * a provisional pick is no longer what the rule below produces.
  *
  * Pure: no React, browser API or database import, and never `seed-files.ts` (that reads the disk,
  * Node only) — the generator and the tests read the catalogue and hand it in.

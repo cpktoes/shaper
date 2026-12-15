@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isPickable } from "@/lib/blanks/catalog";
 import { presetDesignFields } from "@/lib/blanks/preset-blanks";
+import { withPrintedCopy } from "./__fixtures__/printed-preset-blanks";
 import { readSeedCatalog } from "@/lib/blanks/seed-files";
 import { DEFAULT_BLANK_CUT, type BoardBlank } from "./blank";
 import { prepareBlank } from "./blank-fit";
@@ -669,7 +670,10 @@ describe("summarizeDesign for a board sitting in a blank (D-01, 11-10)", () => {
 
   it("reads the board's own copy of its blank, never the catalogue: a copy with a thicker blank changes the litres", () => {
     const shortboard = BOARD_PRESETS.find((preset) => preset.id === "shortboard")!;
-    const fields = { ...presetDesignFields(shortboard), railsImportFoilThickness: true, volume: DEFAULT_VOLUME_SPEC };
+    // The printed copy (its stations ARE the blank): a maker's-file copy draws from its curves, which this
+    // doctoring does not touch (Phase 22, D-21).
+    const preset = presetDesignFields(shortboard);
+    const fields = { ...preset, blank: withPrintedCopy(preset.blank), railsImportFoilThickness: true, volume: DEFAULT_VOLUME_SPEC };
     const copy = fields.blank.copy;
     // A doctored copy: every thickness 10% up except at the centre station, so the centre-scaled
     // foil fills out between the stations and the litres must move.
@@ -747,8 +751,12 @@ describe("computeVolume method disclosure (transparency prohibition)", () => {
 // board's while the nose tip lifts.
 describe("a blank's custom rocker reaches the side profile and leaves the fit alone (quick 261016-mkb)", () => {
   const preset = BOARD_PRESETS.find((p) => p.id === "longboard")!;
+  // The Longboard's blank as the printed catalogue gives it, the blank this was proven on (Phase 22 moved the
+  // presets onto the makers' files, D-21).
+  const presetFields = presetDesignFields(preset);
   const naturalFields: DesignSummaryFields = {
-    ...presetDesignFields(preset),
+    ...presetFields,
+    blank: withPrintedCopy(presetFields.blank),
     railsImportFoilThickness: true,
     volume: DEFAULT_VOLUME_SPEC,
   };
