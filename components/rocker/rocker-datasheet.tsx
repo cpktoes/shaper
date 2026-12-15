@@ -150,6 +150,17 @@ function GroupLabel({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * The catalogue note's opening sentence, in three parts so the page number can be the link to the
+ * maker's page (quick 261114-vwo): `From the {maker} catalog, page N.` for a printed blank, and
+ * `From the {maker} catalog.` for one of the new blanks the catalogue has no page for (Phase 22,
+ * D-13, `pdfPage` 0). Neither names a file or where the curve came from (D-17).
+ */
+export function catalogSourceLine(vendor: string, pdfPage: number): { lead: string; page: string | null; end: string } {
+  if (pdfPage > 0) return { lead: `From the ${vendor} catalog, `, page: `page ${pdfPage}`, end: "." };
+  return { lead: `From the ${vendor} catalog.`, page: null, end: "" };
+}
+
 export function RockerDatasheet({
   profile,
   catalog,
@@ -169,6 +180,7 @@ export function RockerDatasheet({
   const spec = blank ? rockerSpecOf(blank.onBlank.prepared) : undefined;
   const custom = !isNaturalSpec(spec);
   const ordered = blank && custom ? customPrintedStations(blank.record, spec) : null;
+  const source = blank ? catalogSourceLine(blank.record.vendor, blank.record.pdfPage) : null;
 
   const markSuffix = columnUnitSuffix("mark", system);
   const dimSuffix = columnUnitSuffix("dim", system);
@@ -403,16 +415,18 @@ export function RockerDatasheet({
         </div>
       </div>
 
-      {blank && (
+      {blank && source && (
         <div className="flex flex-col gap-1 text-xs text-surf-ink-muted font-normal">
           {/* The page number is the link to the maker's own page for the blank (quick 261114-vwo, the founder's
               ruling of 2026-11-14), in a new tab; where the maker has none the number prints plain, as it always did. */}
           <p data-datasheet-catalog-note>
-            {`From the ${blank.record.vendor} catalog, `}
-            <BlankCatalogLink record={blank.record} catalog={catalog} look="inline">
-              {`page ${blank.record.pdfPage}`}
-            </BlankCatalogLink>
-            {`. Station names are the catalog's own — N0 and T0 are the nose and tail tips, N12 and T12 are 12 inches in from them, and C is the center.`}
+            {source.lead}
+            {source.page !== null && (
+              <BlankCatalogLink record={blank.record} catalog={catalog} look="inline">
+                {source.page}
+              </BlankCatalogLink>
+            )}
+            {`${source.end} Station names are the catalog's own — N0 and T0 are the nose and tail tips, N12 and T12 are 12 inches in from them, and C is the center.`}
           </p>
           <p data-datasheet-foam-off-note>
             {
