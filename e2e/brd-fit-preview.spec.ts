@@ -1,12 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
 import { BOTTOM_COPY } from "../components/bottom/bottom-copy";
 import { BOARD_FILE_COPY } from "../components/setup/board-file-copy";
+import { isPickable, isWellFormedBlankRecord } from "../lib/blanks/catalog";
 import { BRD_BLANK_COPY } from "../lib/export/brd-blank-words";
 import { brdBottomStations, brdFile, brdText } from "../lib/export/brd";
 import { BRD_FIT_COPY, brdBottomFrames, brdBottomRows, brdFitLook, brdFitSheet, brdLengthWords, brdRailFrames, brdRailRows, type BrdFitLook, type BrdFitSheet } from "../lib/export/brd-fit-preview";
 import { readAnyBrd } from "../lib/export/brd-read";
 import { BRD_MAGIC } from "../lib/export/brd-scramble";
+import type { BlankRecord } from "../lib/geometry/blank";
 import { buildBoardSurface, type BoardSurface } from "../lib/geometry/board-surface";
+import { prepareBlank } from "../lib/geometry/blank-fit";
+import { suggestBlanks } from "../lib/geometry/brd-blank-suggest";
+import { DEFAULT_FIT_DEFAULTS, toFitSettings } from "../lib/fit-defaults-preference";
 import { formatBottomStation, formatHardEdgeBlendsFrom, formatHardEdgeEndsAt } from "../lib/geometry/blank-reasons";
 import { sectionHeightLabel } from "../lib/geometry/bottom-draw";
 import { DEFAULT_BOTTOM, resolveBottom, resolveCut, startingCut, stationFromNearestTip } from "../lib/geometry/bottom";
@@ -108,6 +113,31 @@ function lookOf(bytes: Uint8Array): BrdFitLook {
   const read = readAnyBrd(bytes);
   if (!read.ok) throw new Error(`the app's own file would not read: ${JSON.stringify(read)}`);
   return brdFitLook(read.board);
+}
+
+/**
+ * The blank the preview should name for a maker, worked out by the same closest-fit search the preview runs
+ * (`suggestBlanks`) over the catalogue the app itself serves and the app's own default fit settings — never a typed name,
+ * so a catalogue change (Phase 22: the makers' own curves moved the Shortboard's closest US Blanks fit from the 6'3"RP to the
+ * 6'5"R, confirmed in the app on 2026-12-15) cannot leave this test naming a blank the app no longer picks.
+ */
+async function closestBlankName(page: Page, bytes: Uint8Array, vendor: string): Promise<string> {
+  const body = (await (await page.request.get("/api/blank-catalog")).json()) as { status?: string; blanks?: unknown[] };
+  expect(body.status).toBe("ok");
+  const prepared = (body.blanks ?? [])
+    .filter((record): record is BlankRecord => isWellFormedBlankRecord(record) && isPickable(record))
+    .map((record) => prepareBlank(record));
+  const look = lookOf(bytes);
+  const [suggestion] = suggestBlanks({
+    fit: look.fit,
+    bottom: look.planedBottom,
+    prepared,
+    makers: [vendor],
+    cut: { deckSkin: DEFAULT_FIT_DEFAULTS.deckSkin, tipStyle: DEFAULT_FIT_DEFAULTS.tipStyle },
+    settings: toFitSettings(DEFAULT_FIT_DEFAULTS),
+  });
+  if (!suggestion?.pick) throw new Error(`the search found no ${vendor} blank for the file`);
+  return `${suggestion.pick.record.vendor} ${suggestion.pick.record.name}`;
 }
 const sheetOf = (bytes: Uint8Array, fileName: string, system: "imperial" | "metric"): BrdFitSheet =>
   brdFitSheet(lookOf(bytes), fileName, system);
@@ -546,7 +576,7 @@ test.describe("Open as a Board and Print Overview (quick 261113-et0)", () => {
   const CATALOGUE = "**/api/blank-catalog";
   const MAKER_ORDER = ["US Blanks", "Arctic Foam", "Marko Foam", "Millennium Foam"];
 
-  test("b10. the catalogue is asked for once, only when a board file is looked at; the block names one blank per maker, US Blanks' the Shortboard's own 6'3\"RP; the footer still fits", async ({
+  test("b10. the catalogue is asked for once, only when a board file is looked at; the block names one blank per maker, US Blanks' the one the app's own closest-fit search picks for the Shortboard file (the 6'5\"R since Phase 22); the footer still fits", async ({
     page,
   }, testInfo) => {
     const file = boardFile(SHORTBOARD);
@@ -577,7 +607,7 @@ test.describe("Open as a Board and Print Overview (quick 261113-et0)", () => {
     for (const [i, vendor] of MAKER_ORDER.entries()) {
       await expect(makers.nth(i).locator("p").first()).toContainText(new RegExp(`^${vendor} `));
     }
-    await expect(makers.nth(0).locator("p").first()).toContainText('US Blanks 6\'3"RP:');
+    await expect(makers.nth(0).locator("p").first()).toContainText(`${await closestBlankName(page, file.locked, "US Blanks")}:`);
     expect(requests).toHaveLength(1);
 
     // Close and look again in the same visit: the catalogue is already here, so no second request.
@@ -678,12 +708,13 @@ test.describe("Open as a Board and Print Overview (quick 261113-et0)", () => {
     const dialog = dialogOf(page);
     await expect(dialog.locator("[data-brd-blanks-maker]")).toHaveCount(4, { timeout: 10_000 });
     await dialog.getByRole("button", { name: BRD_FIT_COPY.openBoard, exact: true }).click();
-    await expect(page).toHaveURL(/\/design\/outline$/);
+    // The dev server compiles each route cold on its first visit (about 4 s), over the default 5 s wait.
+    await expect(page).toHaveURL(/\/design\/outline$/, { timeout: 30_000 });
     await expect.poll(async () => (await storedOpenBoard(page))?.snapshot.design.boardName, { timeout: 30_000 }).toBe("Shortboard");
     expect(((await storedOpenBoard(page))!.snapshot.design as unknown as Record<string, unknown>).blank).toBeNull();
 
     await page.locator('a[href="/design/rocker"]:visible').first().click();
-    await expect(page).toHaveURL(/\/design\/rocker$/);
+    await expect(page).toHaveURL(/\/design\/rocker$/, { timeout: 30_000 });
     const button = page.locator("[data-blank-button]");
     await expect(button).toBeVisible({ timeout: 30_000 });
     await expect(button.locator("[data-blank-name]")).toHaveCount(0);
