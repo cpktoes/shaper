@@ -2,18 +2,18 @@
 gsd_state_version: 1.0
 milestone: v1.6
 milestone_name: "Premium: Your Brand and Pro Files"
-status: executing
-stopped_at: "Phase 22 wave 4 done 2026-12-15 — 22-06 the presets' move merged (a973895a) after the founder's look (D-25 Shortboard → 6'4\"MB, D-26 Longboard 1/4\" to the nose, D-27 passes); next the code review (fable reviewer, sonnet fixer) then 22-07 go-live with the founder's production migration 0020 + seed; open: brd-fit-preview b10 + 15 iPhone fails to confirm on the merged branch, two guide-pages reds (Mid-length Placement card)"
-last_updated: "2026-12-15T02:45:10.184Z"
-last_activity: 2026-12-14
-last_activity_desc: Phase 22 planned (7 plans, 5 waves); the three walk fixes live; production migrate recipe changed
+current_phase: 22
+status: completed
+stopped_at: "Phase 22 COMPLETE and LIVE 2026-12-15 — main e7494d95 deployed 20:37Z; production migrated 0020 (3 of 3 columns, 21 migrations) and seeded (230 blanks, 142 with curves, 230/230 matching) by the founder; verified 5/5 truths, 27/27 rulings (22-VERIFICATION.md); next: the v1.6 milestone close is his call, then v1.7 Turn on Pro; leftovers in todos 2026-12-15-*"
+last_updated: "2026-12-15T21:20:57.468Z"
+last_activity: 2026-12-15
+last_activity_desc: Phase 22 complete
 progress:
   total_phases: 3
-  completed_phases: 3
+  completed_phases: 4
   total_plans: 25
-  completed_plans: 24
+  completed_plans: 25
   percent: 100
-current_phase: 22
 current_phase_name: High-Res Blanks from the Makers' Shape3D Files
 ---
 
@@ -34,16 +34,16 @@ Archived: the roadmap as shipped in [milestones/v1.5-ROADMAP.md](milestones/v1.5
 
 Before this: v1.4 — Foil the Way a Shaper Cuts It — closed 2026-09-27, archived and tagged `v1.4`; v1.0–v1.3 sit alongside.
 
-Phase: null — EXECUTING
-Plan: 1 of ?
-Status: Executing Phase null
-Last activity: 2026-12-14 — Phase null execution started
+Phase: 22
+Plan: Not started
+Status: All phases complete
+Last activity: 2026-12-15 — Phase 22 complete
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 174
+- Total plans completed: 181
 - Average duration: - min
 - Total execution time: 0 hours
 
@@ -69,6 +69,7 @@ Last activity: 2026-12-14 — Phase null execution started
 | 19 | 9 | - | - |
 | 20 | 5 | - | - |
 | 21 | 11 | - | - |
+| 22 | 7 | - | - |
 
 **Recent Trend:**
 
