@@ -132,6 +132,8 @@ decisions).
   49.40 → 49.82 L, Longboard 72.32 → 73.63 L; the ROCKER desktop baseline's only change is the blank count line.
   Every preset's blank must pass ROCKER's spare-length and centre checks, held by a test, so a preset can never again
   open with a doesn't-fit warning unnoticed.
+- **D-28 (the founder after go-live, 2026-12-15):** COLE66, the plug Arctic's 6'0" SB leads with, is shown as the maker
+  names it ("Show it as named"), like the three surname plug names under D-24 — a product name, not a credit.
 
 ### Claude's Discretion
 - How the generated file is shaped and where it lives (beside the CSVs under `db/seed/blanks/`, a sibling of
