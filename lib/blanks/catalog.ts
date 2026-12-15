@@ -173,13 +173,13 @@ export const BLANK_URL_MAX = 200;
 /** A catalogue flag's longest text. The longest seeded flag is 262 characters. */
 const BLANK_FLAG_MAX = 400;
 /** A blank's most stations. The seeded catalogues print 5 to 15. */
-const BLANK_STATIONS_MAX = 32;
+export const BLANK_STATIONS_MAX = 32;
 /** A station label's longest text (`T12`, `N0`, `C`, …). */
 const BLANK_LABEL_MAX = 16;
 /** The longest blank (and the furthest station from its tail) the parser accepts, in mm (~16'5"). */
-const BLANK_LENGTH_MAX_MM = 5000;
+export const BLANK_LENGTH_MAX_MM = 5000;
 /** The widest range a station's rocker, thickness or width may take, in mm either side of zero. */
-const BLANK_VALUE_MAX_MM = 1000;
+export const BLANK_VALUE_MAX_MM = 1000;
 const blankValueSchema = z.number().min(-BLANK_VALUE_MAX_MM).max(BLANK_VALUE_MAX_MM).nullable();
 
 /** One catalogue station, bounded. An empty catalogue cell is `null`, never 0 (R10). */

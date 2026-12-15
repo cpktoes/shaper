@@ -29,6 +29,43 @@ export interface BlankStation {
   flag: string | null;
 }
 
+/**
+ * One knot of a blank's curve read from its maker's Shape3D file (Phase 22, D-05): the distance from
+ * the blank's tail tip and the value there, both in millimetres.
+ */
+export type Knot = [fromTailMm: number, valueMm: number];
+
+/**
+ * A file-backed blank's three curves (Phase 22, D-05, D-16): the maker's own curve thinned to the few
+ * knots the app's pchip needs to redraw it within 0.05 mm, each list strictly tail to nose. `rocker`
+ * is the bottom's height (the low point at 0), `thickness` the deck minus the bottom, `width` the FULL
+ * width (not half). Only these knots carry the curve — `stations` stay the six-inch list the
+ * DATASHEET, the dots and the cards read.
+ */
+export interface BlankCurves {
+  rocker: Knot[];
+  thickness: Knot[];
+  width: Knot[];
+}
+
+/** The most knots one of a blank's curves may carry. The makers' files thin to at most about 46. */
+export const BLANK_CURVE_KNOTS_MAX = 200;
+
+/**
+ * One of a catalogue blank's plug rockers (Phase 22, D-09, D-20): a whole record of its own — its own
+ * bottom, deck and outline, its own length and litres — under the maker's own name for the plug.
+ * The blank's default rocker (Natural) is not one of these: it sits in the record's own fields.
+ */
+export interface BlankRockerOption {
+  /** The maker's name for the plug, e.g. `Wake Surf`. */
+  name: string;
+  lengthMm: Mm;
+  volumeLitres: number | null;
+  /** The six-inch stations sampled from this plug's own file (D-07). */
+  stations: BlankStation[];
+  curves: BlankCurves;
+}
+
 /** One vendor blank: its identity, provenance and every station in tail-to-nose order. */
 export interface BlankRecord {
   /** The vendor as the catalogue names it, e.g. `Marko Foam`. */
@@ -53,8 +90,27 @@ export interface BlankRecord {
   deckLengthMm: Mm | null;
   /** Catalogue volume where printed, else null. */
   volumeLitres: Litres | null;
-  /** Every station, tail to nose — however many the catalogue printed (5 to 15). */
+  /**
+   * Every station, tail to nose — however many the catalogue printed (5 to 15); on a blank read from
+   * its maker's Shape3D file, one every six inches from each tip to the centre (Phase 22, D-07).
+   */
   stations: BlankStation[];
+  /**
+   * The maker's own curves, read from the blank's Shape3D file (Phase 22, D-05, D-16). When present
+   * they ARE the blank — `prepareBlank` fits from them, not from the stations — and they supersede the
+   * printed figures. Absent on every blank with no file and on every board's copy saved before.
+   */
+  curves?: BlankCurves;
+  /**
+   * The plug rocker a board's copy carries (Phase 22, D-12, D-20), e.g. `Wake Surf`. Absent on the
+   * default entry (Natural), so every board saved before reads unchanged.
+   */
+  rockerName?: string;
+  /**
+   * A catalogue blank's other plug rockers, in the chooser's order after the default (Phase 22, D-09).
+   * Catalogue rows only — a board's copy carries the one entry it was picked with.
+   */
+  rockers?: BlankRockerOption[];
 }
 
 /**

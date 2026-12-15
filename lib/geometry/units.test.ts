@@ -8,6 +8,7 @@ import {
   cubicInchesToCubicMm,
   cubicMmToCubicCentimetres,
   cubicMmToLitres,
+  decilitresToLitres,
   formatCentimetres,
   formatFeetInches,
   wholeFeetAndInches,
@@ -57,6 +58,11 @@ describe("units boundary", () => {
 
   it("computes litres from cubic millimetres", () => {
     expect(cubicMmToLitres(1_000_000)).toBe(1);
+  });
+
+  it("reads a Shape3D volume in decilitres as litres", () => {
+    // A maker's file states 560.304 decilitres for a 56.03-litre blank (Phase 22, D-06).
+    expect(decilitresToLitres(560.304)).toBeCloseTo(56.0304, 9);
   });
 
   it("converts square millimetres to square inches", () => {

@@ -47,6 +47,19 @@ export function cubicMmToLitres(volumeMm3: number): Litres {
   return litres(volumeMm3 / 1_000_000);
 }
 
+/** Decilitres in a litre — Shape3D writes a board's `Volume` in decilitres (Phase 22). */
+const DECILITRES_PER_LITRE = 10;
+
+/**
+ * Litres from decilitres (Phase 22, D-06). A maker's Shape3D file states its blank's volume in
+ * decilitres — `560.304` is a 56.03-litre blank — and the generator reads it through here, once, so
+ * the one decilitre factor in the app lives beside the other conversions. Unrounded: the caller
+ * rounds for what it writes.
+ */
+export function decilitresToLitres(value: number): Litres {
+  return litres(value / DECILITRES_PER_LITRE);
+}
+
 /**
  * A volume as a shaper reads it: litres to one decimal, then ` L` — `29.5 L` — the same in both
  * systems (CLAUDE.md Rule 2: litres read the same in Imperial and Metric). The Community Board
