@@ -226,7 +226,7 @@ test.describe("Remove rating, in the preview (quick 261213-34o)", () => {
 
     const row = page.locator("[data-shop-preview] [data-shop-rating-row]");
     // The 3D is drawn once the full board has arrived; the pictures wait for it, so the founder sees the whole preview.
-    await settled(page.locator("[data-shop-preview] [data-shop-wire-outline]")).toHaveAttribute("d", /\S/);
+    await settled(page.locator("[data-shop-preview] [data-shop-wire-solid]")).toHaveAttribute("d", /^M-?\d/);
     await look(page, "rated", row);
     await removeButton(page).click();
     await settled(suffix(page)).toHaveText(SHOP_COPY.rating.rate);

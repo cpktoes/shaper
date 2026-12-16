@@ -13,6 +13,7 @@ import {
   type WireModel,
 } from "@/lib/geometry/wire-view";
 import type { DesignSnapshotFields } from "@/lib/models/design-snapshot";
+import { SHOP_WIRE_EDGE } from "@/lib/shop/wire-look";
 
 /** The 3D model's state while it is built in the background. */
 export type ShopWireState = { status: "waiting" } | { status: "ready"; model: WireModel } | { status: "failed" };
@@ -108,9 +109,10 @@ function capture(svg: SVGSVGElement, pointerId: number) {
  * glides to rest, never under reduced motion; a press stops a glide where it is, and the board never turns by itself. Opens
  * turned a little and seen from above, as it always has. The lines on the side of the board turned away from the eye are drawn first, then the
  * board's whole skin filled over them so the board reads solid from any turn (quick 261212-w0v), then the lines on the side
- * that faces the eye — all the way down the rail at level (the founder, 2026-12-13) — and the outline on top. The preview's
- * MESH switch leaves the far and near lines out to show the solid board alone (quick 261215-s5l). No WebGL; the
- * picture is worked out again once per painted frame of a drag, whether the mesh shows or not.
+ * that faces the eye — all the way down the rail at level (the founder, 2026-12-13). No line is traced round the board (or a
+ * faint hairline, per SHOP_WIRE_EDGE): the founder's ruling of 2026-12-15. The preview's MESH switch leaves the far and
+ * near lines out to show the solid board alone (quick 261215-s5l). No WebGL; the picture is worked out again once per
+ * painted frame of a drag, whether the mesh shows or not.
  */
 export function ShopWireView({ model, height, mesh }: ShopWireViewProps) {
   const svgRef = useRef<SVGSVGElement>(null);
@@ -232,15 +234,18 @@ export function ShopWireView({ model, height, mesh }: ShopWireViewProps) {
           <path data-shop-wire-solid d={picture.solid} fill="var(--outline-board-fill)" fillRule="nonzero" stroke="none" />
           {mesh && <path data-shop-wire-mesh="near" d={picture.near} fill="none" stroke="color-mix(in srgb, var(--color-surf-ink-muted) 42%, transparent)" strokeWidth={0.8} vectorEffect="non-scaling-stroke" />}
           {!picture.finsBehind && <WireFins fins={picture.fins} />}
-          <path
-            data-shop-wire-outline
-            d={picture.outline}
-            fill="none"
-            stroke="var(--outline-ink)"
-            strokeWidth={1.2}
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
-          />
+          {/* The solid's edge, not the mesh: it draws whatever the MESH switch says. */}
+          {SHOP_WIRE_EDGE === "hairline" && (
+            <path
+              data-shop-wire-outline="hairline"
+              d={picture.outline}
+              fill="none"
+              stroke="var(--color-surf-ink-muted)"
+              strokeWidth={0.5}
+              strokeLinejoin="round"
+              vectorEffect="non-scaling-stroke"
+            />
+          )}
         </>
       )}
     </svg>

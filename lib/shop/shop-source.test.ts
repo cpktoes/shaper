@@ -6,6 +6,7 @@ import { shopCardsFromRows } from "./shop-board";
 import { SHOP_SHELF_SIZE } from "./paging";
 import { SHOP_COPY } from "./shop-copy";
 import { standInShopRows } from "./shop-stand-in";
+import { SHOP_WIRE_EDGE } from "./wire-look";
 
 /**
  * The Community Board Shop's source contract (Phase 21, 21-08). The rules the Shop promised, written down as tests that read
@@ -433,6 +434,12 @@ describe("the Shop's source contract (Phase 21, 21-08)", () => {
     expect(stripComments(read("components/shop/shop-wire-view.tsx"))).toMatch(
       /useMemo\(\s*\(\)\s*=>\s*\(\s*model\s*\?\s*projectWire\(\s*model\s*,\s*shown\s*\)\s*:\s*null\s*\)\s*,\s*\[\s*model\s*,\s*shown\s*\]\s*\)/,
     );
+  });
+
+  it("9g. the preview's 3D board is edged by the founder's pick: no line, or a faint hairline (quick 261215-s5l)", () => {
+    // The founder's ruling of 2026-12-15: the heavy dark outline is gone, and a hairline in the muted ink is drawn only if the
+    // fill's edge reads ragged without it. He picks one at this quick task's checkpoint, from pictures of both.
+    expect(["none", "hairline"]).toContain(SHOP_WIRE_EDGE);
   });
 
   it("9b. /shop counts the boards and clamps the page BEFORE it runs the page query, so no query runs at a far-off offset (review WR-05)", () => {

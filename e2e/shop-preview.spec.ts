@@ -3,6 +3,7 @@ import { turnAngle, type Quat } from "../lib/geometry/view-3d";
 import { dragWireTurn, WIRE_OPENING, wireTurnText } from "../lib/geometry/wire-view";
 import { formatRatingFigures } from "../lib/shop/rating";
 import { SHOP_COPY } from "../lib/shop/shop-copy";
+import { SHOP_WIRE_EDGE } from "../lib/shop/wire-look";
 import { SHOP_STAND_IN_BROKEN_ID, SHOP_STAND_IN_FLAKY_ID, standInRowsFor } from "../lib/shop/shop-stand-in";
 import { hideDevBadge } from "./helpers/dev-badge";
 import { forgetOpenBoardOnEveryLoad } from "./helpers/open-board";
@@ -56,8 +57,16 @@ test.describe("the Community Board Shop's preview", () => {
       // bottom, and the rocker under it (sketch 024, round sixteen).
       await expect(preview.locator("[data-shop-preview-open-copy]")).toBeEnabled({ timeout: 30_000 });
       const wire = preview.locator('[data-shop-drawing="wire"]');
-      await expect(wire.locator("[data-shop-wire-outline]")).toHaveAttribute("d", /\S/, { timeout: 30_000 });
-      await expect(wire.locator("[data-shop-wire-solid]")).toHaveAttribute("d", /^M-?\d/);
+      await expect(wire.locator("[data-shop-wire-solid]")).toHaveAttribute("d", /^M-?\d/, { timeout: 30_000 });
+      // The heavy dark outline is gone (the founder's ruling of 2026-12-15, quick 261215-s5l): no line round the board, or a
+      // faint hairline in the muted ink, whichever SHOP_WIRE_EDGE ships with.
+      if (SHOP_WIRE_EDGE === "none") {
+        await expect(wire.locator("[data-shop-wire-outline]")).toHaveCount(0);
+      } else {
+        await expect(wire.locator('[data-shop-wire-outline="hairline"]')).toHaveCount(1);
+        await expect(wire.locator('[data-shop-wire-outline="hairline"]')).toHaveAttribute("stroke-width", "0.5");
+      }
+      await expect(wire.locator('path[stroke-width="1.2"]')).toHaveCount(0);
       const captions = await preview.locator("[data-shop-caption]").allTextContents();
       expect(captions).toEqual([SHOP_COPY.preview.wire, SHOP_COPY.preview.bottom("All flat"), SHOP_COPY.preview.rocker]);
       const boxes = [];
@@ -665,23 +674,23 @@ test.describe("the preview's 3D turns like the 3D page's board (quick 261213-3ah
 
   test("t1. a drag of the drawing's shorter side turns the board half a turn, and the same drag back brings the opening back", async ({ page }, testInfo) => {
     const wire = await openWire(page);
-    const outline = wire.locator("[data-shop-wire-outline]");
+    const solid = wire.locator("[data-shop-wire-solid]");
     await expect(wire).toHaveAttribute("data-shop-wire-view", wireTurnText(WIRE_OPENING));
     // The board never turns by itself.
     await page.waitForTimeout(1_000);
     await expect(wire).toHaveAttribute("data-shop-wire-view", wireTurnText(WIRE_OPENING));
-    const opening = await outline.getAttribute("d");
+    const opening = await solid.getAttribute("d");
 
     const { x, y, short } = await wireGeometry(wire);
     await dragWire(page, testInfo.project.name, x - short / 2, y, short, 0);
     await expect.poll(async () => Math.abs(turnAngle((await turnOf(wire)) as unknown as Quat, WIRE_OPENING) - Math.PI)).toBeLessThan(0.02);
     expectSameTurn(await turnOf(wire), dragWireTurn(WIRE_OPENING, short, 0, short), 2e-3);
-    await expect(outline).not.toHaveAttribute("d", opening!);
+    await expect(solid).not.toHaveAttribute("d", opening!);
 
     await dragWire(page, testInfo.project.name, x + short / 2, y, -short, 0);
     // Read number by number: a turn this close is lost in acos's rounding of four-figure numbers.
     await expect.poll(async () => turnGap(await turnOf(wire), WIRE_OPENING)).toBeLessThanOrEqual(2e-4);
-    await expect(outline).toHaveAttribute("d", opening!);
+    await expect(solid).toHaveAttribute("d", opening!);
   });
 
   test("t2. a drag down of half the shorter side tips it a quarter turn, the near side going down with the hand", async ({ page }, testInfo) => {

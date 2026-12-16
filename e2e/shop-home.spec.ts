@@ -185,7 +185,7 @@ test.describe("the Community Board Shop on the home page", () => {
     const preview = await openShopCard(page, SHORTBOARD);
     await expect(preview.getByRole("heading").first()).toContainText(SHOP_COPY.heading);
     await expect(preview.locator("[data-shop-preview-name]")).toHaveText(SHORTBOARD);
-    await expect(preview.locator("[data-shop-wire-outline]")).toHaveAttribute("d", /^M-?\d/, { timeout: 30_000 });
+    await expect(preview.locator("[data-shop-wire-solid]")).toHaveAttribute("d", /^M-?\d/, { timeout: 30_000 });
     const openCopy = preview.locator("[data-shop-preview-open-copy]");
     await expect(openCopy).toBeEnabled({ timeout: 30_000 });
     await openCopy.click();
