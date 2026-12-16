@@ -7,7 +7,7 @@ status: completed
 stopped_at: "Phase 22 COMPLETE and LIVE 2026-12-15 — main e7494d95 deployed 20:37Z; production migrated 0020 (3 of 3 columns, 21 migrations) and seeded (230 blanks, 142 with curves, 230/230 matching) by the founder; verified 5/5 truths, 27/27 rulings (22-VERIFICATION.md); next: the v1.6 milestone close is his call, then v1.7 Turn on Pro; leftovers in todos 2026-12-15-*"
 last_updated: "2026-12-15T21:20:57.468Z"
 last_activity: 2026-12-15
-last_activity_desc: Quick 261215-s5k — a public board needs its maker's display name
+last_activity_desc: Quick 261215-s5l — the Shop preview drops its outline
 progress:
   total_phases: 3
   completed_phases: 4
@@ -37,7 +37,7 @@ Before this: v1.4 — Foil the Way a Shaper Cuts It — closed 2026-09-27, archi
 Phase: 22
 Plan: Not started
 Status: All phases complete
-Last activity: 2026-12-15 — Quick 261215-s5k: a public board needs its maker's display name
+Last activity: 2026-12-15 — Quick 261215-s5l: the Shop preview drops its outline, mesh always on
 
 ## Performance Metrics
 
@@ -542,6 +542,7 @@ Recent decisions affecting current work:
 | 261215-qip | The account panel (Profile, Security, Your data, the avatar menu and the sign-in box) follows the app's theme instead of Clerk's own grey, and every word on Your data reads at 4.5:1 or better in all four themes, light or dark — eight Clerk colour variables mapped to the live --surf-* tokens in globals.css; D-05's Daylight-only rule retired (the founder, 2026-12-15: "Follow the app's theme"); a test-only page proves six theme × scheme cases on three devices and never reaches production; real-panel pictures skipped (Clerk's development sign-in blocked by its human check), checked by the founder on the live site | 2026-12-15 | 80d2ca0b | [261215-qip-your-data-page-follows-the-app-theme-in-](./quick/261215-qip-your-data-page-follows-the-app-theme-in-/) |
 | 261215-s5j | The home page's Shop shelf adds the founder's sentence to its kicker — "The twenty boards shapers rate highest. View All shows every board." — shown exactly when VIEW ALL is (the Shop holds more than twenty boards; one check draws both); pinned word for word with SHOP_SHELF_SIZE held at 20; one line on a computer, the kicker's own paragraph on a phone | 2026-12-15 | 576d9089 | [261215-s5j-shop-shelf-says-it-holds-the-top-twenty-](./quick/261215-s5j-shop-shelf-says-it-holds-the-top-twenty-/) |
 | 261215-s5k | A board can no longer reach the Shop from an account with no display name: a free shaper's first save, Duplicate and Make public refuse on the server with no-display-name and the Pick a display name box opens (the top bar's Save finishes by itself once the name is in); Import keeps every board but brings them in private; private saves, renames, locks and deletes never read the name; no migration (Phase 21 verifier's note, 2026-12-13) | 2026-12-15 | a7d5cdec | [261215-s5k-a-public-board-save-refuses-an-account-w](./quick/261215-s5k-a-public-board-save-refuses-an-account-w/) |
+| 261215-s5l | The Shop preview's 3D board loses its heavy dark outline — just the filled surface with the mesh over it, the mesh always on (SHOP_WIRE_EDGE "none" in lib/shop/wire-look.ts; a trial MESH switch and a hairline edge were drawn, and the founder chose: "Mesh always on (no toggle needed), no outline."); browser waits read the filled board instead of the outline | 2026-12-15 | caa06686 | [261215-s5l-shop-preview-drops-its-outline-and-gains](./quick/261215-s5l-shop-preview-drops-its-outline-and-gains/) |
 
 ## Deferred Items
 
