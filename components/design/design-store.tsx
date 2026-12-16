@@ -76,7 +76,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { useAuth } from "@clerk/nextjs";
 import { saveModel } from "@/app/design/actions";
-import { BlockedNameError } from "@/lib/shop/shop-refusal";
+import { useCommunity } from "@/components/community-provider";
+import { BlockedNameError, NoDisplayNameError } from "@/lib/shop/shop-refusal";
 import {
   AUTOSAVE_DEBOUNCE_MS,
   decideAutosave,
@@ -780,6 +781,9 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   // `userId` is undefined while Clerk loads, null signed out and the account's id signed in — read
   // only by the open board's owner rule below (quick 261019-ep5).
   const { isSignedIn, userId } = useAuth();
+  // The community provider sits above this one (app/layout.tsx). The server refusing a first save for want of a display
+  // name opens its Pick a display name box (quick 261215-s5k).
+  const { askForDisplayName } = useCommunity();
   // Whether a saveModel call for this board is currently in flight — local to the provider
   // rather than a DesignState field, because no screen ever reads it directly; only the autosave
   // effect and performSave below need it, to satisfy decideAutosave's "never two concurrent
@@ -2049,7 +2053,9 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   // came from, as it stood at the press, so the copy remembers its original and the original's count
   // of copies goes up by one. A signed-out visitor's copy carries the same memory in the browser's copy
   // of the board and counts the same way once they sign in and save. A refusal for a name the Shop
-  // can't show (D-17) is thrown as `BlockedNameError`, which the name prompt turns into its one line.
+  // can't show (D-17) is thrown as `BlockedNameError`, which the name prompt turns into its one line. A refusal for want of
+  // a display name (quick 261215-s5k) first asks the community provider to open the Pick a display name box, then throws
+  // `NoDisplayNameError`, which the Save button and the name prompt answer by staying quiet.
   const firstSaveRef = useRef<Promise<void> | null>(null);
   const saveForFirstTime = (name: string): Promise<void> => {
     if (firstSaveRef.current) return firstSaveRef.current;
@@ -2063,7 +2069,13 @@ export function DesignProvider({ children }: { children: ReactNode }) {
           { ...designSnapshotFieldsRef.current, boardName: name },
           startedFromAtPress,
         );
-        if (!result.ok) throw new BlockedNameError();
+        if (!result.ok) {
+          if (result.reason === "no-display-name") {
+            askForDisplayName();
+            throw new NoDisplayNameError();
+          }
+          throw new BlockedNameError();
+        }
         markSaved(result.id, name, result.isPublic === true ? "public" : "private");
       } finally {
         firstSaveRef.current = null;

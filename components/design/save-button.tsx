@@ -35,7 +35,7 @@ import { useDesign } from "@/components/design/design-store";
 import { BOARD_LOCK_COPY } from "@/components/design/board-lock-copy";
 import { setModelLocked } from "@/app/design/actions";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
-import { BlockedNameError } from "@/lib/shop/shop-refusal";
+import { BlockedNameError, NoDisplayNameError } from "@/lib/shop/shop-refusal";
 
 export function SaveButton() {
   const { isSignedIn } = useUser();
@@ -114,6 +114,9 @@ export function SaveButton() {
         setNamePromptOpen(true);
         return;
       }
+      // No display name yet (quick 261215-s5k): the Pick a display name box is already open, so neither the
+      // "check your connection" line nor anything else shows here.
+      if (error instanceof NoDisplayNameError) return;
       console.error("Shaper: first save failed", error);
       setFirstSaveError("Couldn't save — check your connection and try again.");
     });

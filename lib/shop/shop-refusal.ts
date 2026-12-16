@@ -4,10 +4,15 @@
  *
  * `BlockedNameError` is the one exception: the store throws it when an action answers `blocked-name`, and the dialogs
  * that show the refusal line (the save box, Rename, Make public) catch it by class.
+ *
+ * `NoDisplayNameError` is its twin for `no-display-name` (quick 261215-s5k): the store throws it when a first save is
+ * refused because the account has no display name, after it has asked the community provider to open the Pick a
+ * display name box. The Save button catches it by class and waits for the name instead of showing a failure.
  */
 
 export type ShopRefusalReason =
   | "blocked-name"
+  | "no-display-name"
   | "signed-out"
   | "not-founder"
   | "not-premium"
@@ -21,5 +26,12 @@ export class BlockedNameError extends Error {
   constructor(message = "blocked-name") {
     super(message);
     this.name = "BlockedNameError";
+  }
+}
+
+export class NoDisplayNameError extends Error {
+  constructor(message = "no-display-name") {
+    super(message);
+    this.name = "NoDisplayNameError";
   }
 }

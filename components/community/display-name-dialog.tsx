@@ -8,6 +8,8 @@
  *   stored — `shouldAskDisplayName`, with the provider's current name in place of the hand-off's, so a saved name closes it
  *   at once. Never from the browser's own sign-in state (Clerk's refresh after sign-in lands a moment later), never on a
  *   failed read, never for a signed-out visitor. Every account with no name is asked once, the founder's included.
+ *   The server's refusal of a public write (a board going into the Shop from an account with no name; quick 261215-s5k)
+ *   opens it too, even when this tab thought a name was there (`askedByServer`); a saved name closes it.
  * - **It cannot be dismissed (D-36).** Held open by `open`, with `disablePointerDismissal` and no close button, and an
  *   `onOpenChange` that ignores every request to close: Escape and a tap outside do nothing. Only a saved name closes it.
  * - **A Pro's brand name is ready.** The form is mounted while the popup is open, so its first draft is worked out the
@@ -64,9 +66,11 @@ function refusalLine(reason: Refusal): string {
 }
 
 export function DisplayNameDialog() {
-  const { handoff, displayName } = useCommunity();
+  const { handoff, displayName, askedByServer } = useCommunity();
   const open = shouldAskDisplayName(
-    handoff.kind === "signed-in" ? { kind: "signed-in", nameRead: handoff.nameRead, displayName } : { kind: "signed-out" },
+    handoff.kind === "signed-in"
+      ? { kind: "signed-in", nameRead: handoff.nameRead, displayName, askedByServer }
+      : { kind: "signed-out" },
   );
 
   return (

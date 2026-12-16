@@ -31,14 +31,21 @@ export function displayNameKey(name: string): string {
 /** What the dialog needs to know from the community hand-off. */
 export type DisplayNameAskState =
   | { kind: "signed-out" }
-  | { kind: "signed-in"; nameRead: boolean; displayName: string | null };
+  | { kind: "signed-in"; nameRead: boolean; displayName: string | null; askedByServer?: boolean };
 
 /**
  * D-36: ask only a signed-in shaper whose name was read without error and is not there. A failed read (`nameRead: false`)
  * never asks, because the dialog cannot be dismissed and a database hiccup must not trap a shaper behind it.
+ *
+ * Quick 261215-s5k: the one other thing that asks is the server itself. When it refuses a write that would put a board in
+ * the Shop because the account has no name (`askedByServer`), the box opens whatever this tab thought it knew — a stale
+ * tab, a failed read, a hand-off from another account. The server has the last word on whether a name exists, and the
+ * box closes once a name is saved, which clears the ask.
  */
 export function shouldAskDisplayName(state: DisplayNameAskState): boolean {
-  return state.kind === "signed-in" && state.nameRead && state.displayName === null;
+  if (state.kind !== "signed-in") return false;
+  if (state.askedByServer === true) return true;
+  return state.nameRead && state.displayName === null;
 }
 
 /** The Postgres code for a unique violation. */

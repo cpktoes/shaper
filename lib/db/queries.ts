@@ -235,8 +235,9 @@ export async function readBrandPreference(clerkId: string): Promise<StoredBrand>
  * they have none — no preferences row, an empty column, or anything that is not text. Empty is the default and means
  * no credit is shown anywhere.
  *
- * Called only by `lib/community-server.ts`, with the session's own `userId`, so the settings field shows the shaper
- * their own name and nobody else's. Selects exactly the one column. Read-only contract, same register as
+ * Called by `lib/community-server.ts` and by the writes that put a board in the Shop (`saveModel`, `duplicateModel`,
+ * `setModelPublic`, `importMyDesigns`; quick 261215-s5k), always with the session's own `userId`, so the settings field
+ * shows the shaper their own name and nobody else's. Selects exactly the one column. Read-only contract, same register as
  * `readUnitsPreference`: one `select`, nothing written.
  */
 export async function readDisplayNamePreference(clerkId: string): Promise<string | null> {

@@ -18,6 +18,12 @@
  * `setModelPublic`'s, so an edit or an autosave can never change a board's visibility (D-01, D-05).
  * A name that can't be shown in the Shop (`isBlockedName`, D-17) is refused before a board can go
  * public: at a free shaper's first save, a rename of a public board, Make public and Duplicate.
+ *
+ * Quick 261215-s5k (D-04 as amended by D-36, D-39): every board in the Shop shows its maker, so a write that would put a
+ * board there is refused too (`no-display-name`, nothing written) when the account has no display name — read here with
+ * `readDisplayNamePreference(userId)`, on the server, never from the browser. That is a free shaper's first save, a
+ * Duplicate and Make public; a private write (a Pro shaper's board, every later save, a rename, the lock, a delete) never
+ * reads the name. The browser answers the refusal by opening the Pick a display name box.
  */
 
 import { auth } from "@clerk/nextjs/server";
@@ -26,6 +32,7 @@ import { revalidatePath } from "next/cache";
 import { boardCopyName, boardIdOf } from "@/lib/account/import-designs";
 import { copyCountIncrement } from "@/lib/db/copy-count";
 import { db } from "@/lib/db/client";
+import { readDisplayNamePreference } from "@/lib/db/queries";
 import { models, userPreferences } from "@/lib/db/schema";
 import { shopWriteTargetOf } from "@/lib/db/shop-writes";
 import { resolveCarryOverTipStyle } from "@/lib/fit-defaults-server";
@@ -86,7 +93,8 @@ async function storeRackOrder(clerkId: string, ids: readonly string[]): Promise<
  * the board is locked: nothing was written (quick 261008-lsy). It happens when the board was locked
  * from another device while this one still had it open; the editor then locks itself too, and the
  * unsaved edit stays on screen. `ok: false` is a first save refused before anything was written,
- * because the board would be public and its name can't be shown in the Shop (Phase 21, D-17).
+ * because the board would be public and its name can't be shown in the Shop (Phase 21, D-17) or because the account has
+ * no display name to show beside it (`no-display-name`, quick 261215-s5k: the browser opens the Pick a display name box).
  *
  * `isPublic` is present on a first save only (quick 261213-fah): whether the new board joined the Community Board Shop,
  * decided here from the session's premium mark (D-02, D-03, D-20) and reported so the editor can show the Shop's mark
@@ -94,7 +102,7 @@ async function storeRackOrder(clerkId: string, ids: readonly string[]): Promise<
  */
 export type SaveModelResult =
   | { ok: true; id: string; locked?: true; isPublic?: boolean }
-  | { ok: false; reason: "blocked-name" };
+  | { ok: false; reason: "blocked-name" | "no-display-name" };
 
 /** The Shop board a copy was opened from (21-01's `startedFromBoard`), read with suspicion: an id the
  * database can hold (a dev stand-in's `stand-in-03` is dropped, its name kept) and a name cut at 60. */
@@ -158,6 +166,10 @@ export async function saveModel(
     // any statement runs, so nothing is saved (D-17); a premium shaper's private board is never checked.
     const isPublic = !isPremiumClaims(sessionClaims);
     if (isPublic && isBlockedName(trimmed)) return { ok: false, reason: "blocked-name" };
+    // Quick 261215-s5k (D-04 as amended by D-36, D-39): a board in the Shop shows its maker, so a would-be-public first
+    // save from an account with no display name is refused here too, before anything is written. A Pro shaper's private
+    // board never reads the name. This includes the first save of a copy opened from the Shop.
+    if (isPublic && (await readDisplayNamePreference(userId)) === null) return { ok: false, reason: "no-display-name" };
 
     // A copy opened from the Shop (D-12): the new row remembers its original by name (and by id when
     // the id is a real one), and the original's count of copies goes up by one in the SAME batch — one

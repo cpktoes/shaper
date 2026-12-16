@@ -60,6 +60,10 @@ interface CommunityContextValue {
   /** Sets the switch at once and saves it to the account. */
   setBrandInShop: (value: boolean) => void;
   brandInShopStatus: CommunitySaveStatus;
+  /** True once the server refused a write that would put a board in the Shop for want of a display name (quick 261215-s5k). */
+  askedByServer: boolean;
+  /** Opens the Pick a display name box on the server's word; a saved name closes it. Does nothing signed out. */
+  askForDisplayName: () => void;
 }
 
 const CommunityContext = createContext<CommunityContextValue | null>(null);
@@ -86,12 +90,15 @@ export function CommunityProvider({ handoff, children }: { handoff: CommunityHan
   const [brandInShop, setBrandInShopState] = useState<boolean>(() => brandInShopOfHandoff(handoff));
   const [brandInShopStatus, setBrandInShopStatus] = useState<CommunitySaveStatus>("idle");
   const [brandInShopEdited, setBrandInShopEdited] = useState(false);
+  const [askedByServer, setAskedByServer] = useState(false);
 
   // A new hand-off from the server (a sign-in, a sign-out, a refresh after a save) is taken as the name — unless the
   // shaper is still signed in and has saved here, where this tab's own saves are the newest.
   if (handoff !== seenHandoff) {
     const stillSignedIn = handoff.kind === "signed-in" && seenHandoff.kind === "signed-in";
     setSeenHandoff(handoff);
+    // A server ask belongs to the account that was signed in: a sign-out ends it (quick 261215-s5k).
+    if (handoff.kind === "signed-out") setAskedByServer(false);
     if (!(stillSignedIn && edited)) {
       setDisplayName(storedOf(handoff));
       setEdited(false);
@@ -147,6 +154,8 @@ export function CommunityProvider({ handoff, children }: { handoff: CommunityHan
               setDisplayName(name === "" ? null : name);
               setStatus("idle");
             }
+            // A saved name closes the box the server's refusal opened (quick 261215-s5k).
+            if (name !== "") setAskedByServer(false);
             answer(name, { ok: true });
             return;
           }
@@ -228,6 +237,10 @@ export function CommunityProvider({ handoff, children }: { handoff: CommunityHan
     [signedIn, getBrandInShopQueue],
   );
 
+  const askForDisplayName = useCallback(() => {
+    if (signedIn) setAskedByServer(true);
+  }, [signedIn]);
+
   const value = useMemo(
     () => ({
       handoff,
@@ -237,8 +250,10 @@ export function CommunityProvider({ handoff, children }: { handoff: CommunityHan
       brandInShop: signedIn ? brandInShop : true,
       setBrandInShop,
       brandInShopStatus,
+      askedByServer: signedIn ? askedByServer : false,
+      askForDisplayName,
     }),
-    [handoff, signedIn, displayName, save, status, brandInShop, setBrandInShop, brandInShopStatus],
+    [handoff, signedIn, displayName, save, status, brandInShop, setBrandInShop, brandInShopStatus, askedByServer, askForDisplayName],
   );
   return <CommunityContext.Provider value={value}>{children}</CommunityContext.Provider>;
 }
