@@ -7,7 +7,7 @@ status: completed
 stopped_at: "Phase 22 COMPLETE and LIVE 2026-12-15 — main e7494d95 deployed 20:37Z; production migrated 0020 (3 of 3 columns, 21 migrations) and seeded (230 blanks, 142 with curves, 230/230 matching) by the founder; verified 5/5 truths, 27/27 rulings (22-VERIFICATION.md); next: the v1.6 milestone close is his call, then v1.7 Turn on Pro; leftovers in todos 2026-12-15-*"
 last_updated: "2026-12-15T21:20:57.468Z"
 last_activity: 2026-12-15
-last_activity_desc: Phase 22 complete
+last_activity_desc: Quick 261215-qip — the account panel follows the app's theme
 progress:
   total_phases: 3
   completed_phases: 4
@@ -37,7 +37,7 @@ Before this: v1.4 — Foil the Way a Shaper Cuts It — closed 2026-09-27, archi
 Phase: 22
 Plan: Not started
 Status: All phases complete
-Last activity: 2026-12-15 — Phase 22 complete
+Last activity: 2026-12-15 — Quick 261215-qip: the account panel follows the app's theme
 
 ## Performance Metrics
 
@@ -539,6 +539,7 @@ Recent decisions affecting current work:
 | 261214-kh3 | The Shop's weighted score leans on a fixed middling 3.5-star board instead of the Shop's live average, so every 4- or 5-star rating lifts a board and two 4s stand above one (the founder's walk, 2026-12-14: "a board with 1 4star is before a board with 2 4star ratings"; "do all three") | 2026-12-14 | 9b4dbf3d | [261214-kh3-shop-score-fixed-anchor](./quick/261214-kh3-shop-score-fixed-anchor/) |
 | 261214-kh4 | A board copied from the Shop says "Started from {name}" on its own line under Last touched on both Board Racks, the name whole instead of cut off; a phone rack holding a copy keeps 21 dots more under the card, a computer's rack holds still while the pointer is on the card (the founder, 2026-12-14: "should we give it its own line rather than get cut off?"; pushed on his "let's rush it") | 2026-12-14 | c7fee8b4 | [261214-kh4-started-from-own-line](./quick/261214-kh4-started-from-own-line/) |
 | 261214-kh5 | A display name another shaper holds is refused even with its spaces taken out, added or moved ("Salt Line" and "SaltLine" are one name): the unique index rebuilt under the same name by migration 0019 and its TypeScript twin fold every space, the no-break space included; production migration 0019 applied by the founder 2026-12-14 AFTER the push — his first run through `db:migrate:prod` did nothing because `vercel env pull` now hides the Postgres URLs as [SENSITIVE]; he re-ran drizzle-kit with a connection string from Neon in a local file and the read-back check proved the index (he had already renamed the throwaway "Uba Fish"; a real UbaFish account exists) | 2026-12-14 | 36819b33 | [261214-kh5-display-name-spaces-folded](./quick/261214-kh5-display-name-spaces-folded/) |
+| 261215-qip | The account panel (Profile, Security, Your data, the avatar menu and the sign-in box) follows the app's theme instead of Clerk's own grey, and every word on Your data reads at 4.5:1 or better in all four themes, light or dark — eight Clerk colour variables mapped to the live --surf-* tokens in globals.css; D-05's Daylight-only rule retired (the founder, 2026-12-15: "Follow the app's theme"); a test-only page proves six theme × scheme cases on three devices and never reaches production; real-panel pictures skipped (Clerk's development sign-in blocked by its human check), checked by the founder on the live site | 2026-12-15 | 80d2ca0b | [261215-qip-your-data-page-follows-the-app-theme-in-](./quick/261215-qip-your-data-page-follows-the-app-theme-in-/) |
 
 ## Deferred Items
 
