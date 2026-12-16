@@ -3,6 +3,7 @@ import { dirname, join, normalize, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { shopCardsFromRows } from "./shop-board";
+import { SHOP_SHELF_SIZE } from "./paging";
 import { SHOP_COPY } from "./shop-copy";
 import { standInShopRows } from "./shop-stand-in";
 
@@ -413,6 +414,15 @@ describe("the Shop's source contract (Phase 21, 21-08)", () => {
 
   it("9d. the preview's rocker is drawn at true height (the founder, 2026-12-13: \"For rocker, just show 1x please\")", () => {
     expect(read("components/shop/shop-preview-drawings.tsx")).toContain("export const SHOP_SIDE_FACTOR = 1;");
+  });
+
+  it("9e. the shelf's line says the shelf's own size and names View All the way the button reads (quick 261215-s5j, the founder's words of 2026-12-15)", () => {
+    expect(SHOP_COPY.shelfLine).toBe("The twenty boards shapers rate highest. View All shows every board.");
+    // The sentence's `twenty` IS SHOP_SHELF_SIZE: change the shelf's size or the word and this test fails by name.
+    expect(SHOP_SHELF_SIZE).toBe(20);
+    // `View All` is the button as it reads (drawn in caps from SHOP_COPY.viewAll), plain words in the sentence.
+    expect("View All".toUpperCase()).toBe(SHOP_COPY.viewAll);
+    expect(SHOP_COPY.shelfLine).toContain("View All");
   });
 
   it("9b. /shop counts the boards and clamps the page BEFORE it runs the page query, so no query runs at a far-off offset (review WR-05)", () => {

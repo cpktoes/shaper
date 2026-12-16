@@ -74,8 +74,10 @@ test.describe("the Community Board Shop on the home page", () => {
     const nameBox = await sixty.locator("[data-shop-card-name]").boundingBox();
     expect(nameBox!.height).toBeLessThan(13 * 1.45 * 1.5);
 
-    // Twenty boards and no more: no VIEW ALL.
+    // Twenty boards and no more: no VIEW ALL, and no shelf line naming it — the kicker reads exactly as before.
     await expect(page.locator("[data-shop-view-all]")).toHaveCount(0);
+    await expect(page.locator("[data-shop-shelf-line]")).toHaveCount(0);
+    await expect(section.locator("[data-shop-kicker]")).toHaveText(SHOP_COPY.kicker, { useInnerText: true });
   });
 
   test("s2. a computer stands ten cards a row at 1600 dots and seven at 1280, wrapping, never scrolling sideways", async ({ page }, testInfo) => {
@@ -128,11 +130,13 @@ test.describe("the Community Board Shop on the home page", () => {
     await expect(shopCards(page)).toHaveCount(0);
     await expect(page.locator("[data-shop-row]")).toHaveCount(0);
     await expect(page.locator("[data-shop-view-all]")).toHaveCount(0);
+    await expect(page.locator("[data-shop-shelf-line]")).toHaveCount(0);
 
     await shopStandIn(page, "error");
     await page.goto("/");
     await expect(section.locator("[data-shop-error]")).toHaveText(SHOP_COPY.error, { timeout: 30_000 });
     await expect(section.getByRole("heading", { level: 2 })).toHaveText(SHOP_COPY.heading);
+    await expect(page.locator("[data-shop-shelf-line]")).toHaveCount(0);
 
     await shopStandIn(page, "many");
     await page.goto("/");
@@ -141,6 +145,12 @@ test.describe("the Community Board Shop on the home page", () => {
     await expect(viewAll).toHaveAttribute("href", "/shop");
     await expect(viewAll).toHaveAttribute("aria-label", SHOP_COPY.viewAllLabel);
     await expect(viewAll).toHaveText(SHOP_COPY.viewAll);
+    // VIEW ALL drawn, so the kicker says what the shelf is: the founder's sentence follows it in the same paragraph
+    // (quick 261215-s5j).
+    await expect(section.locator("[data-shop-shelf-line]")).toHaveText(SHOP_COPY.shelfLine);
+    await expect(section.locator("[data-shop-kicker]")).toHaveText(`${SHOP_COPY.kicker} ${SHOP_COPY.shelfLine}`, {
+      useInnerText: true,
+    });
   });
 
   test("s5. pressing a card opens its preview, and Open as a Copy puts the board on TEMPLATE remembering where it came from", async ({ page }) => {

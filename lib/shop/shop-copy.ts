@@ -12,6 +12,9 @@
 export const SHOP_COPY = {
   heading: "Community Board Shop",
   kicker: "Boards shared by other shapers — open one to look closer, rate it, or make it your own.",
+  /** The shelf's second kicker sentence, drawn only when VIEW ALL is (quick 261215-s5j, the founder's words of 2026-12-15);
+   * `twenty` is SHOP_SHELF_SIZE, held to it by lib/shop/shop-source.test.ts. */
+  shelfLine: "The twenty boards shapers rate highest. View All shows every board.",
   viewAll: "VIEW ALL",
   viewAllLabel: "View all boards in the Community Board Shop",
   empty: "Nothing on the racks yet — the first boards shapers share will stand here.",
