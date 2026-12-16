@@ -170,6 +170,51 @@
 
 ---
 
+## Milestone: v1.6 — Premium: Your Brand and Pro Files
+
+**Shipped:** 2026-12-15
+**Phases:** 4 (19–22) | **Plans:** 32 (110 tasks), plus 37 quick tasks (one parked) and 18 fast tasks | **Sessions:** many, across 2026-11-15 → 2026-12-15
+
+### What Was Built
+- Phase 19: a Pro shaper's own logo, name, phone and address on the order form, in a layout chosen by the logo's shape, and their logo on the 3D shaping bay's four walls; a free shaper's sheet and room unchanged.
+- Phase 20: the Full Sized Template as one long sheet for a 24" roll, Export STEP File and Export 3D .dxf File, all three Pro.
+- Phase 21, added at the founder's choice: the Community Board Shop — public boards, stars, the twenty best on the home page, `/shop`, a preview with Open as a Copy, Report and Hide, and a display name for every signed-in shaper — then thirteen quick tasks from his live walk.
+- Phase 22, added at his word before billing: the blank catalogue read from the makers' own Shape3D files, 142 of the 230 blanks, with Arctic's plug rockers in a chooser.
+- In the three weeks before the milestone opened and around it: every slider speaking its name, the `.brd` import's bottom and nose-concave fits, a centre-to-nose rail blend, the order form as a PDF, the Board Rack's row rule, the app and tab icons, and the account panel following the theme.
+
+### What Worked
+- **A tracer plan first in every phase.** 19-01, 20-01, 21-01 and 22-01 each carried one thin slice end to end — a logo on the printed form, one STEP file, one shelf of cards, one maker's curves — so the founder judged a real thing on the first day and the later plans only widened it.
+- **A Pro stand-in the tests can play and a production build cannot.** Premium was tested everywhere without a real paid account, and a production-build test proves the stand-in is dead there.
+- **The founder's looks became numbered rulings.** What he said at each checkpoint went into CONTEXT as a new D-ID (D-26–D-28 on Phase 19, D-25–D-28 on Phase 20, D-30–D-40 on Phase 21, D-22–D-28 on Phase 22), and two of them became whole new plans (21-10, the logo in the Shop; 21-11, display names) without reopening the phase.
+- **Every production step proven by reading it back.** Each migration was followed by the column check and the count of recorded migrations, and Phase 22's seed by its own `--check`; that is how the hidden database string below was caught rather than shipped past.
+- **His own CAD program as the last check on files.** Fusion 360 on his machine found what no test could: the 3D `.dxf`'s mesh that Fusion does not import, and a channelled board's STEP volume read wrong — the second fixed the same day.
+
+### What Was Inefficient
+- **Fable paused twice** (2026-12-09 to 12-11, and again from 2026-12-15 to 12-18). Planning and review moved to Opus mid-phase, and the milestone's next step waits on its return.
+- **Vercel began hiding the production database string** (2026-12-14). `npm run db:migrate:prod` then pulled the word `[SENSITIVE]` and quietly connected to nothing while printing success. The founder's first run of migration 0019 did nothing, and only its read-back showed it. The fix — a connection file he writes by hand, used for one command, deleted after — works, but the file must never linger, because a local production build reads it.
+- **Clerk's development sign-in sits behind a human check.** No throwaway account can sign in for a test, so the Shop's four database behaviours (the order, a copy's count, Hide blanking a copy, a clashing display name) waited for the founder's own live walk with a second account.
+- **The full browser suite runs about two and a half hours** (2.4 h to 2.8 h at each go-live) and still meets load flakes that pass alone; an iPhone `.brd` preview stall under one build tool was found to predate Phase 22 and is now a to-do rather than a mystery carried from gate to gate.
+- **Phase 21 grew from nine plans to eleven during execution**, and the Shop needed thirteen quick tasks after its go-live. The preview's look in particular was settled on the live site, not in the sketch.
+
+### Patterns Established
+- Pro decided by one pure check on the server for every write, from a mark in the session token; the browser is only told the answer.
+- A feature that cannot yet be locked on the server is locked on the page and recorded as a to-do with the date it must move (the Pro files before paid tiers).
+- Private inputs (the makers' files) produce one committed, figures-only generated file and a review report; the inputs stay git-ignored and are never staged.
+- Production reached through a short-lived file the founder writes, named for the one command that needs it, every command followed by its read-back.
+- Scoped gates per wave (unit tests, the touched browser specs, the production-build specs) and the full browser suite once per phase before the push.
+
+### Key Lessons
+1. A tool's success line is not proof. Drizzle printed success while connected to nothing; only the read-back showed it.
+2. Ask what "premium" must not do as well as what it does: "a free page never receives a way to make the file" could not be true while the files are made in the browser, and saying so at review time (D-26) put the real fix on the to-do list instead of in a false claim.
+3. A public feature needs its names settled before launch. Anonymous boards were reversed within two days of the Shop's build ("Let's not allow anonymous actually.") and needed a mandatory display name, a unique index and a later spacing fix.
+4. When the inputs are someone else's property, decide on day one what leaves the machine (D-01, D-02) and test that nothing else does.
+
+### Cost Observations
+- Model mix: Fable for Phase 21's planning and the code reviews while it was available; Opus for UI, print, 3D and geometry executors and for everything during the pauses; Sonnet for mechanical plans, checking and verification.
+- Notable: four phases in nine days of phase work (2026-12-07 → 2026-12-15), each with its own go-live and the founder's own production steps.
+
+---
+
 ## Cross-Milestone Trends
 
 ### Process Evolution
@@ -182,6 +227,7 @@
 | v1.3 | ~3 | 1 (11) | Opus executors in worktrees; founder rulings as D-NN before planning; expand-first migrations; the production step run with the founder present; the DONE WHEN walked first in UAT |
 | v1.4 | ~2 | 1 (12) | A golden from the last release tag before replacing a calculator; expand-and-contract on types; research counted the carry-over before the founder ruled; review notes ruled out become founder questions in the UAT |
 | v1.5 | many | 6 (13–18) | One change per quick task with the founder's look between; planners that measure in scratch first; a preview server on the suite's own settings; the go-live gate as one script with a code review of the whole branch; old rules kept by name instead of re-recording pins |
+| v1.6 | many | 4 (19–22) | A Pro mark checked on the server and a dev-only stand-in to test it; a tracer plan first in every phase; the founder's looks recorded as new D-IDs and new plans mid-phase; scoped gates per wave and one full suite per phase; production reached through a file the founder writes, every step read back |
 
 ### Cumulative Quality
 
@@ -193,8 +239,10 @@
 | v1.3 | 2,865 unit + 293 browser | — | 0 new deps (D-20) |
 | v1.4 | 3,043 unit + 360 browser | — | 0 new deps (R11) |
 | v1.5 | 13,687 unit + 1,989 browser (three devices) | — | `three`, `@vercel/analytics`, `react-markdown`, `remark-gfm` |
+| v1.6 | 16,638 unit + 2,711 browser passed of 4,323 (three devices) + 54 production-build | — | 0 new deps |
 
 ### Top Lessons (Verified Across Milestones)
 1. Proof that a machine can run (golden fixtures, byte-identical PDFs, compiled-CSS contracts) beats prose in a summary — every milestone found at least one "Self-Check: PASSED" that main's own run disproved.
 2. The founder's hands are the final instrument for anything printed or held — v1.1's ruler-checked 1:1 templates and v1.2's real-phone sweeps both caught what tests could not.
 3. Numbers a shaper already cut to are pinned before they are changed — v1.3's R16 and v1.4's R7 both put the named geometry tests before the first screen commit, v1.4 added a golden from the previous release tag, and both closes proved the order by git ancestry.
+4. Every production step is proven by reading it back, never by the tool's own success line — v1.3's before-and-after proofs around the seed, and v1.6's migration that printed success while connected to nothing.
