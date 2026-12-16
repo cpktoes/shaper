@@ -1,0 +1,191 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { models } from "@/lib/db/schema";
+import { parseSnapshot } from "@/lib/models/design-snapshot";
+import { standInRackRows } from "@/lib/models/rack-stand-in";
+import { PREMIUM_PLAN } from "@/lib/premium";
+
+/**
+ * Quick 261215-s5k: a board can only go into the Community Board Shop from an account that has a display name
+ * (D-04 as amended by D-36 and D-39: every Shop board shows its maker). The four writes that make a board public are
+ * driven here against a fake session and a fake database, so nothing dials Neon or Clerk. The fake records every
+ * statement it is given; the display name's own read is a mock whose answer each case sets. The ownership rules
+ * (auth first, owner-scoped statements, no new exported action) are pinned on the source by lib/db/ownership.test.ts.
+ */
+
+const session = vi.hoisted(() => ({ userId: null as string | null, sessionClaims: null as unknown }));
+vi.mock("@clerk/nextjs/server", () => ({
+  auth: vi.fn(async () => ({ userId: session.userId, sessionClaims: session.sessionClaims })),
+}));
+
+const revalidatePath = vi.hoisted(() => vi.fn());
+vi.mock("next/cache", () => ({ revalidatePath }));
+
+const resolveCarryOverTipStyle = vi.hoisted(() => vi.fn(async () => "bottom" as const));
+vi.mock("@/lib/fit-defaults-server", () => ({ resolveCarryOverTipStyle }));
+
+/** The one read every gate uses; each case sets what it answers. */
+const readDisplayNamePreference = vi.hoisted(() => vi.fn(async (_clerkId: string): Promise<string | null> => null));
+vi.mock("@/lib/db/queries", () => ({ readDisplayNamePreference }));
+
+vi.mock("@/lib/db/shop-writes", () => ({ shopWriteTargetOf: vi.fn(async () => null) }));
+vi.mock("@/lib/rack-stand-in-server", () => ({
+  saveStandInLock: vi.fn(async () => false),
+  saveStandInName: vi.fn(async () => false),
+  saveStandInPublic: vi.fn(async () => false),
+  standInPublicContext: vi.fn(async () => ({ kind: "off" })),
+}));
+
+type Call = { method: string; args: unknown[] };
+const fake = vi.hoisted(() => {
+  const state = {
+    statements: [] as Call[][],
+    respond: (_calls: Call[]): unknown => undefined,
+  };
+  /** A chain whose every method records its call and returns itself; awaiting it asks `respond`. */
+  function chain(first: Call): unknown {
+    const calls = [first];
+    state.statements.push(calls);
+    const proxy: unknown = new Proxy(
+      {},
+      {
+        get(_, prop) {
+          if (prop === "then") {
+            return (resolve: (v: unknown) => void, reject: (e: unknown) => void) => {
+              try {
+                resolve(state.respond(calls));
+              } catch (error) {
+                reject(error);
+              }
+            };
+          }
+          return (...args: unknown[]) => {
+            calls.push({ method: String(prop), args });
+            return proxy;
+          };
+        },
+      },
+    );
+    return proxy;
+  }
+  const db = {
+    select: (...args: unknown[]) => chain({ method: "select", args }),
+    insert: (...args: unknown[]) => chain({ method: "insert", args }),
+    update: (...args: unknown[]) => chain({ method: "update", args }),
+    delete: (...args: unknown[]) => chain({ method: "delete", args }),
+  };
+  return { state, db };
+});
+vi.mock("@/lib/db/client", () => ({ db: fake.db }));
+
+const { saveModel } = await import("@/app/design/actions");
+
+const SHAPER = "user_shaper";
+const BOARD_ID = "0000a8a0-0000-4000-8000-000000000001";
+const NEW_ID = "ffffffff-0000-4000-8000-000000000001";
+
+const SOURCE = standInRackRows(1)[0];
+/** A valid design in the shape the browser sends: the raw design fields. */
+const DESIGN = parseSnapshot(SOURCE.snapshot);
+
+const PRO_CLAIMS = { metadata: { plan: PREMIUM_PLAN } };
+
+function respond(calls: Call[]): unknown {
+  const [first] = calls;
+  if (first.method === "select") {
+    const fields = Object.keys(first.args[0] as object).sort().join(",");
+    if (fields === "rackOrder" || fields === "id,name,updatedAt") return [];
+    if (fields === "name,snapshot") return [{ name: SOURCE.name, snapshot: SOURCE.snapshot }];
+    if (fields === "name") return [{ name: SOURCE.name }];
+    if (fields === "isPublic,name") return [{ isPublic: false, name: SOURCE.name }];
+    if (fields === "locked") return [{ locked: null }];
+    throw new Error(`unexpected select of ${fields}`);
+  }
+  if (first.method === "insert" && first.args[0] === models) return [{ id: NEW_ID }];
+  if (first.method === "update" && first.args[0] === models) return [{ id: BOARD_ID }];
+  throw new Error(`unexpected ${first.method}`);
+}
+
+/** The values of every board row inserted, in order. */
+const boardInserts = () =>
+  fake.state.statements
+    .filter((calls) => calls[0].method === "insert" && calls[0].args[0] === models)
+    .map((calls) => calls.find((call) => call.method === "values")?.args[0] as Record<string, unknown>);
+/** What every update of a board set, in order. */
+const boardUpdates = () =>
+  fake.state.statements
+    .filter((calls) => calls[0].method === "update" && calls[0].args[0] === models)
+    .map((calls) => calls.find((call) => call.method === "set")?.args[0] as Record<string, unknown>);
+
+beforeEach(() => {
+  session.userId = SHAPER;
+  session.sessionClaims = null;
+  fake.state.statements.length = 0;
+  fake.state.respond = respond;
+  revalidatePath.mockClear();
+  resolveCarryOverTipStyle.mockClear();
+  readDisplayNamePreference.mockReset();
+  readDisplayNamePreference.mockResolvedValue(null);
+});
+
+describe("saveModel's first save without a display name (quick 261215-s5k, R1, R4)", () => {
+  it("refuses a free shaper's first save with no display name and writes nothing", async () => {
+    const result = await saveModel(null, "Salt Fish", DESIGN);
+    expect(result).toEqual({ ok: false, reason: "no-display-name" });
+    expect(fake.state.statements).toEqual([]);
+    expect(revalidatePath).not.toHaveBeenCalled();
+    expect(readDisplayNamePreference).toHaveBeenCalledWith(SHAPER);
+  });
+
+  it("saves the same first save public, exactly as before, once the shaper has a name", async () => {
+    readDisplayNamePreference.mockResolvedValue("Salt Line");
+    const result = await saveModel(null, "Salt Fish", DESIGN);
+    expect(result).toEqual({ ok: true, id: NEW_ID, isPublic: true });
+    expect(boardInserts()).toHaveLength(1);
+    expect(boardInserts()[0]).toMatchObject({ clerkUserId: SHAPER, name: "Salt Fish", isPublic: true });
+  });
+
+  it("saves a Pro shaper's first save private without a name, and never reads the name", async () => {
+    session.sessionClaims = PRO_CLAIMS;
+    const result = await saveModel(null, "Salt Fish", DESIGN);
+    expect(result).toEqual({ ok: true, id: NEW_ID, isPublic: false });
+    expect(boardInserts()[0]).toMatchObject({ isPublic: false });
+    expect(readDisplayNamePreference).not.toHaveBeenCalled();
+  });
+
+  it("saves over a board that already has a home with no name, and never reads the name", async () => {
+    const result = await saveModel(BOARD_ID, "Salt Fish", DESIGN);
+    expect(result).toEqual({ ok: true, id: BOARD_ID });
+    expect(boardUpdates()).toHaveLength(1);
+    expect(readDisplayNamePreference).not.toHaveBeenCalled();
+  });
+
+  it("still answers blocked-name first, with no statement run", async () => {
+    const result = await saveModel(null, "Sh1t Stick", DESIGN);
+    expect(result).toEqual({ ok: false, reason: "blocked-name" });
+    expect(fake.state.statements).toEqual([]);
+  });
+});
+
+/** A source file with its comments cut out, so a pin reads code and never a sentence about it. */
+function codeOf(file: string): string {
+  const text = readFileSync(join(process.cwd(), file), "utf8");
+  return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+}
+
+describe("the browser opens the Pick a display name box on the server's refusal (quick 261215-s5k, R3)", () => {
+  it("the design store asks the community provider before it throws NoDisplayNameError", () => {
+    const store = codeOf("components/design/design-store.tsx");
+    expect(store).toContain('"no-display-name"');
+    const asks = store.indexOf("askForDisplayName()");
+    const throws = store.indexOf("throw new NoDisplayNameError()");
+    expect(asks).toBeGreaterThan(-1);
+    expect(throws).toBeGreaterThan(asks);
+  });
+
+  it("the dialog passes the server's ask into the ask rule", () => {
+    const dialog = codeOf("components/community/display-name-dialog.tsx");
+    expect(dialog).toMatch(/shouldAskDisplayName\([\s\S]*askedByServer/);
+  });
+});

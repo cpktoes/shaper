@@ -72,6 +72,23 @@ describe("shouldAskDisplayName (D-36)", () => {
   it("never asks on a failed read", () => {
     expect(shouldAskDisplayName({ kind: "signed-in", nameRead: false, displayName: null })).toBe(false);
   });
+
+  it("asks when the server refused a public write, even on a failed read (quick 261215-s5k)", () => {
+    expect(shouldAskDisplayName({ kind: "signed-in", nameRead: false, displayName: null, askedByServer: true })).toBe(true);
+  });
+
+  it("asks on the server's word even when this tab holds a name (a stale tab, another account's name)", () => {
+    expect(shouldAskDisplayName({ kind: "signed-in", nameRead: true, displayName: "Salt Line", askedByServer: true })).toBe(true);
+  });
+
+  it("never asks a signed-out visitor, whatever the server said", () => {
+    expect(shouldAskDisplayName({ kind: "signed-out" })).toBe(false);
+  });
+
+  it("answers as before when the server has not asked", () => {
+    expect(shouldAskDisplayName({ kind: "signed-in", nameRead: true, displayName: null, askedByServer: false })).toBe(true);
+    expect(shouldAskDisplayName({ kind: "signed-in", nameRead: true, displayName: "Salt Line", askedByServer: false })).toBe(false);
+  });
 });
 
 describe("isDisplayNameTaken (D-38): the index's unique violation, read by code and constraint", () => {
