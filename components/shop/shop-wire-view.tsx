@@ -83,6 +83,8 @@ interface ShopWireViewProps {
   model: WireModel | null;
   /** The drawing's height in dots: the room the flat drawings leave. */
   height: number;
+  /** Whether the mesh lines show: the far and near lines. The solid skin and the fins draw either way. */
+  mesh: boolean;
 }
 
 /** A turn of the board, as the geometry holds it: four numbers. */
@@ -106,10 +108,11 @@ function capture(svg: SVGSVGElement, pointerId: number) {
  * glides to rest, never under reduced motion; a press stops a glide where it is, and the board never turns by itself. Opens
  * turned a little and seen from above, as it always has. The lines on the side of the board turned away from the eye are drawn first, then the
  * board's whole skin filled over them so the board reads solid from any turn (quick 261212-w0v), then the lines on the side
- * that faces the eye — all the way down the rail at level (the founder, 2026-12-13) — and the outline on top. No WebGL; the
- * picture is worked out again once per painted frame of a drag.
+ * that faces the eye — all the way down the rail at level (the founder, 2026-12-13) — and the outline on top. The preview's
+ * MESH switch leaves the far and near lines out to show the solid board alone (quick 261215-s5l). No WebGL; the
+ * picture is worked out again once per painted frame of a drag, whether the mesh shows or not.
  */
-export function ShopWireView({ model, height }: ShopWireViewProps) {
+export function ShopWireView({ model, height, mesh }: ShopWireViewProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   /** The turn under the hand: ahead of the picture by at most one frame. */
   const turnRef = useRef<Turn>(WIRE_OPENING);
@@ -224,10 +227,10 @@ export function ShopWireView({ model, height }: ShopWireViewProps) {
     >
       {picture && (
         <>
-          <path d={picture.far} fill="none" stroke="color-mix(in srgb, var(--color-surf-ink-muted) 42%, transparent)" strokeWidth={0.8} vectorEffect="non-scaling-stroke" />
+          {mesh && <path data-shop-wire-mesh="far" d={picture.far} fill="none" stroke="color-mix(in srgb, var(--color-surf-ink-muted) 42%, transparent)" strokeWidth={0.8} vectorEffect="non-scaling-stroke" />}
           {picture.finsBehind && <WireFins fins={picture.fins} />}
           <path data-shop-wire-solid d={picture.solid} fill="var(--outline-board-fill)" fillRule="nonzero" stroke="none" />
-          <path d={picture.near} fill="none" stroke="color-mix(in srgb, var(--color-surf-ink-muted) 42%, transparent)" strokeWidth={0.8} vectorEffect="non-scaling-stroke" />
+          {mesh && <path data-shop-wire-mesh="near" d={picture.near} fill="none" stroke="color-mix(in srgb, var(--color-surf-ink-muted) 42%, transparent)" strokeWidth={0.8} vectorEffect="non-scaling-stroke" />}
           {!picture.finsBehind && <WireFins fins={picture.fins} />}
           <path
             data-shop-wire-outline

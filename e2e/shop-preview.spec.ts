@@ -210,6 +210,7 @@ test.describe("the Community Board Shop's preview", () => {
         SHOP_COPY.rating.rate,
         SHOP_COPY.preview.sentence,
         SHOP_COPY.preview.wire,
+        SHOP_COPY.preview.mesh, // the 3D drawing's MESH switch (quick 261215-s5l)
         /^BOTTOM · .+/,
         SHOP_COPY.preview.rocker,
         SHOP_COPY.preview.close,
@@ -220,8 +221,9 @@ test.describe("the Community Board Shop's preview", () => {
       expect(strays, `text in the preview that is not one of the contract's words: ${JSON.stringify(strays)}`).toEqual([]);
       // A bound on the amount of text, so a new facts line cannot hide among the allowed words: the title, the sr-only lead-in
       // (the name and its dash), the name, the credit, the pill's label and five stars, the figures, a suffix, the sentence,
-      // three captions and four buttons (the founder's) — twenty-one at most, and a signed-out reader's is two fewer.
-      expect(lines.length).toBeLessThanOrEqual(viewer === "founder" ? 21 : 19);
+      // three captions, the MESH switch and four buttons (the founder's) — twenty-two at most, and a signed-out reader's is two
+      // fewer.
+      expect(lines.length).toBeLessThanOrEqual(viewer === "founder" ? 22 : 20);
     });
   }
 });
@@ -524,7 +526,8 @@ async function openWire(page: Page): Promise<Locator> {
   const preview = await openShopCard(page, SHORTBOARD);
   await expect(preview.locator("[data-shop-preview-open-copy]")).toBeEnabled({ timeout: 30_000 });
   const wire = preview.locator('[data-shop-drawing="wire"]');
-  await expect(wire.locator("[data-shop-wire-outline]")).toHaveAttribute("d", /\S/, { timeout: 30_000 });
+  // The solid skin draws whatever the edge and whether the mesh shows (quick 261215-s5l).
+  await expect(wire.locator("[data-shop-wire-solid]")).toHaveAttribute("d", /^M-?\d/, { timeout: 30_000 });
   return wire;
 }
 
@@ -585,6 +588,80 @@ test.describe("the preview's 3D turns like the 3D page's board (quick 261213-3ah
     await page.waitForTimeout(200);
     await page.mouse.up();
   }
+
+  test("m1. MESH is pressed at every opening; a press leaves out the mesh lines and keeps the solid and the fins; a second brings them back (quick 261215-s5l)", async ({ page }, testInfo) => {
+    const wire = await openWire(page);
+    const preview = page.locator("[data-shop-preview]");
+    const mesh = preview.locator("[data-shop-preview-mesh]");
+    const solid = wire.locator("[data-shop-wire-solid]");
+    const lines = wire.locator("[data-shop-wire-mesh]");
+
+    await expect(mesh).toBeVisible();
+    await expect(mesh).toHaveText(SHOP_COPY.preview.mesh);
+    await expect(mesh).toHaveAttribute("aria-pressed", "true");
+    await expect(mesh).toHaveAttribute("data-lock-exempt");
+    await expect(lines).toHaveCount(2);
+
+    // It sits in the drawing's top-right corner, inside the drawing.
+    const drawing = (await wire.boundingBox())!;
+    const button = (await mesh.boundingBox())!;
+    expect(button.x).toBeGreaterThanOrEqual(drawing.x - 1);
+    expect(button.y).toBeGreaterThanOrEqual(drawing.y - 1);
+    expect(button.x + button.width).toBeLessThanOrEqual(drawing.x + drawing.width + 1);
+    expect(button.y + button.height).toBeLessThanOrEqual(drawing.y + drawing.height + 1);
+    expect(Math.abs(button.x + button.width - (drawing.x + drawing.width))).toBeLessThanOrEqual(1);
+    expect(Math.abs(button.y - drawing.y)).toBeLessThanOrEqual(1);
+
+    // One press: the lines go, the solid board and its fins stay.
+    await mesh.click();
+    await expect(mesh).toHaveAttribute("aria-pressed", "false");
+    await expect(lines).toHaveCount(0);
+    await expect(solid).toHaveAttribute("d", /^M-?\d/);
+    expect(await wire.locator("[data-shop-wire-fins] path").count()).toBeGreaterThan(0);
+
+    // A turn while the mesh is off draws the turned solid, still without the lines.
+    const before = await solid.getAttribute("d");
+    const turnBefore = await wire.getAttribute("data-shop-wire-view");
+    const { x, y, short } = await wireGeometry(wire);
+    await dragWire(page, testInfo.project.name, x, y, short / 4, 0);
+    await expect(wire).not.toHaveAttribute("data-shop-wire-view", turnBefore!);
+    await expect(solid).not.toHaveAttribute("d", before!);
+    await expect(lines).toHaveCount(0);
+
+    // A second press brings them back.
+    await mesh.click();
+    await expect(mesh).toHaveAttribute("aria-pressed", "true");
+    await expect(lines).toHaveCount(2);
+
+    // Not remembered: a closed and reopened preview starts with the mesh showing.
+    await mesh.click();
+    await expect(mesh).toHaveAttribute("aria-pressed", "false");
+    await preview.locator("[data-shop-preview-close]").click();
+    await expect(preview).toBeHidden();
+    const again = await openShopCard(page, SHORTBOARD);
+    await expect(again.locator('[data-shop-drawing="wire"] [data-shop-wire-solid]')).toHaveAttribute("d", /^M-?\d/, { timeout: 30_000 });
+    await expect(again.locator("[data-shop-preview-mesh]")).toHaveAttribute("aria-pressed", "true");
+    await expect(again.locator("[data-shop-wire-mesh]")).toHaveCount(2);
+
+    // A finger gets a 44-dot touch box; a mouse none (e2e/rocker-custom.spec.ts's house rule: the button and the invisible
+    // `::after` grown round it).
+    const after = await again.locator("[data-shop-preview-mesh]").evaluate((el) => {
+      const b = el as HTMLElement;
+      const style = getComputedStyle(b, "::after");
+      const grow = style.content === "none" || style.position !== "absolute" ? 0 : -parseFloat(style.left || "0");
+      return { content: style.content, width: b.offsetWidth + 2 * grow, height: b.offsetHeight + 2 * grow };
+    });
+    if (testInfo.project.name === "iphone" || testInfo.project.name === "android") {
+      expect(after.width, JSON.stringify(after)).toBeGreaterThanOrEqual(44);
+      expect(after.height, JSON.stringify(after)).toBeGreaterThanOrEqual(44);
+    } else {
+      expect(after.content).toBe("none");
+    }
+
+    // The touch box never pushes the preview sideways.
+    const body = again.locator("[data-shop-preview-body]");
+    expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  });
 
   test("t1. a drag of the drawing's shorter side turns the board half a turn, and the same drag back brings the opening back", async ({ page }, testInfo) => {
     const wire = await openWire(page);

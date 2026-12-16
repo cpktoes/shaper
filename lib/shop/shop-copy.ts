@@ -43,6 +43,9 @@ export const SHOP_COPY = {
     rocker: "Rocker · true height",
     /** The 3D drawing (sketch 024, round sixteen; drawn in caps by its class). */
     wire: "3D · drag to spin · outline, rocker, rails, bottom and fins at once",
+    /** The 3D drawing's one switch (quick 261215-s5l, the founder's ruling of 2026-12-15): lit while the mesh lines show,
+     * pressed again to leave the solid board on its own; drawn in caps by its class. */
+    mesh: "Mesh",
     bottom: (line: string) => `BOTTOM · ${line}`,
     loadFailed: "Couldn't load the rest of this board — try again.",
     report: "Report Board",
