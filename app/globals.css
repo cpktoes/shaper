@@ -890,6 +890,44 @@
   --chart-4: var(--surf-ink);
   --chart-5: var(--surf-line);
 
+  /* -------------------------------------------------------------------------
+     Clerk's colour contract, mapped onto the surf palette (quick 261215-qip).
+
+     Clerk's UI (the account panel, the avatar menu, the sign-in box) draws every
+     colour as its own public CSS variable with a light-dark() fallback, for
+     example `var(--clerk-color-background, light-dark(#ffffff, #212126))`, and
+     light-dark() picks by the app's own color-scheme. So the moment a shaper
+     picked a dark theme, the panel turned Clerk's grey with white words, and the
+     Your data page's words went near-invisible on it (the founder's report,
+     2026-12-14).
+
+     These lines hand Clerk the live surf contract instead, so every Clerk surface
+     follows the shaper's theme, light or dark, including a switch made while a
+     panel is open (the founder's ruling, 2026-12-15: follow the app's theme).
+
+     Two traps worth naming:
+       - Primary is the accent INK, never the accent fill: Clerk paints link and
+         navigation words with it, and Daylight's accent fill is about 1.9:1 on
+         white. Words on a primary button take the ground (on-ink), which reads
+         at the same ratio the other way round.
+       - Danger, success and warning stay Clerk's own: its solid danger button
+         hard-codes white words, and white on the app's warning ink is 2.13:1 in
+         Slate and 1.20:1 in Phosphor. Clerk's red #EF4444 reads 3.76:1 on white
+         (as it always has), 4.89:1 on Slate's panel and 5.35:1 on Phosphor's.
+         Border and ring follow neutral by Clerk's own rule.
+
+     Never pass a colour through Clerk's `appearance.variables` in JavaScript: a
+     colour given there replaces these, and the panel would stop following.
+     ------------------------------------------------------------------------- */
+  --clerk-color-background: var(--surf-panel);
+  --clerk-color-foreground: var(--surf-ink);
+  --clerk-color-muted-foreground: var(--surf-ink-muted);
+  --clerk-color-primary: var(--surf-accent-ink);
+  --clerk-color-primary-foreground: var(--surf-on-ink);
+  --clerk-color-neutral: var(--surf-ink);
+  --clerk-color-input: var(--surf-panel);
+  --clerk-color-input-foreground: var(--surf-ink);
+
   --outline-widepoint-knot: var(--surf-accent-ink);
 
   --outline-sidebar-bg: var(--surf-sidebar);

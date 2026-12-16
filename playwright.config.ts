@@ -90,6 +90,12 @@ export default defineConfig({
       // honoured only outside a production build (lib/shop-stand-in-server.ts reads the literal process.env.NODE_ENV).
       // playwright.prod.config.ts strips this whole env block, so it never reaches a production server either.
       SHAPER_SHOP_STAND_IN: "1",
+      // Quick 261215-qip: the Your data stand-in at /test-your-data — the real Your data page on a box painted the way
+      // Clerk paints its account panel's card, since Clerk never draws its panel under this suite's fake keys. Test-only,
+      // never set in Vercel or in any env file, honoured only outside a production build (app/test-your-data/page.tsx
+      // reads the literal process.env.NODE_ENV). playwright.prod.config.ts strips this whole env block, so it never
+      // reaches a production server either.
+      SHAPER_YOUR_DATA_STAND_IN: "1",
     },
   },
   use: {

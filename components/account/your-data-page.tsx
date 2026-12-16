@@ -148,9 +148,9 @@ export function YourDataPage() {
   };
 
   return (
-    <div ref={rootRef} className="flex flex-col gap-4 text-(--ramp-daylight-ink)">
+    <div ref={rootRef} className="flex flex-col gap-4 text-surf-ink">
       <div className="flex flex-col gap-1">
-        <h1 className="text-base font-semibold text-(--ramp-daylight-ink)">{COPY.heading}</h1>
+        <h1 className="text-base font-semibold text-surf-ink">{COPY.heading}</h1>
         <p className={BODY_CLASS}>{COPY.intro}</p>
       </div>
 
