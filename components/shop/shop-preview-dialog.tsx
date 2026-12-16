@@ -11,8 +11,6 @@ import { FULL_SCREEN_CLASS, LARGE_DIALOG_CLASS } from "@/components/rocker/blank
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useBelowShellWidth } from "@/components/design/use-viewer-media";
-import { ViewerToolbar, ViewerToolbarButton } from "@/components/viewer/toolbar-button";
-import { COARSE_TOUCH_BOX } from "@/components/viewer/zoom-viewport";
 import { dimensionsRow } from "@/components/print-sheets/order-form-words";
 import { useUnits } from "@/components/units-provider";
 import type { BrandLogo } from "@/lib/brand-preference";
@@ -233,9 +231,6 @@ function PreviewBody({ card, viewer, onOpenCopy, reported, onReported, onHidden,
   // The 3D wire model, built in the background once the board lands; a board whose surface can't be built leaves the 3D out.
   const wire = useShopWireModel(full.status === "ready" ? full.request.fields : null);
   const showWire = !failed && wire.status !== "failed";
-  // MESH is on at every opening: this body remounts per card (`key={card.id}`) and unmounts when the preview closes, and the
-  // switch is never saved or remembered (quick 261215-s5l, the founder's ruling of 2026-12-15).
-  const [mesh, setMesh] = useState(true);
 
   // The fit (sketch 024, rounds two, nine, sixteen and eighteen).
   // - Below 820 dots (the stack): under the rating band, the sentence and the captions, the bottom and the rocker lie along
@@ -391,26 +386,7 @@ function PreviewBody({ card, viewer, onOpenCopy, reported, onReported, onHidden,
                   <div data-shop-caption="wire" className={cn(CAPTION_CLASS, "mb-1")}>
                     {SHOP_COPY.preview.wire}
                   </div>
-                  {/* The MESH switch floats over the drawing's top-right corner, as the 3D page's Contour Stripes floats over its
-                      viewer's (the founder, 2026-12-15). The wrapper adds no height and the row is out of flow, so neither
-                      fit's measurement moves. */}
-                  <div className="relative">
-                    <ShopWireView model={wire.status === "ready" ? wire.model : null} height={wireHeight} mesh={mesh} />
-                    <ViewerToolbar>
-                      <ViewerToolbarButton
-                        label={SHOP_COPY.preview.mesh}
-                        pressed={mesh}
-                        onClick={() => setMesh(!mesh)}
-                        data-lock-exempt
-                        data-shop-preview-mesh
-                        className={COARSE_TOUCH_BOX}
-                      >
-                        <span className="flex h-6 items-center px-1.5 text-[10px] leading-none font-bold tracking-architectural uppercase">
-                          {SHOP_COPY.preview.mesh}
-                        </span>
-                      </ViewerToolbarButton>
-                    </ViewerToolbar>
-                  </div>
+                  <ShopWireView model={wire.status === "ready" ? wire.model : null} height={wireHeight} />
                 </div>
               )}
               <div data-shop-drawing-box="bottom" className="shell:flex-none shell:text-center">

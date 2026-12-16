@@ -426,19 +426,9 @@ describe("the Shop's source contract (Phase 21, 21-08)", () => {
     expect(SHOP_COPY.shelfLine).toContain("View All");
   });
 
-  it("9f. the preview's MESH switch is one word, and it changes what is drawn, never what is worked out (quick 261215-s5l, the founder's rulings of 2026-12-15)", () => {
-    // Drawn in caps by its class.
-    expect(SHOP_COPY.preview.mesh).toBe("Mesh");
-    // Ruling 3: projectWire still runs once per painted frame on the model and the turn alone; the switch only leaves the two
-    // mesh paths out, so it is never an input to the projection's memo.
-    expect(stripComments(read("components/shop/shop-wire-view.tsx"))).toMatch(
-      /useMemo\(\s*\(\)\s*=>\s*\(\s*model\s*\?\s*projectWire\(\s*model\s*,\s*shown\s*\)\s*:\s*null\s*\)\s*,\s*\[\s*model\s*,\s*shown\s*\]\s*\)/,
-    );
-  });
-
-  it("9g. the preview's 3D board is edged by the founder's pick: no line, or a faint hairline (quick 261215-s5l)", () => {
-    // The founder's ruling of 2026-12-15: the heavy dark outline is gone, and a hairline in the muted ink is drawn only if the
-    // fill's edge reads ragged without it. He picks one at this quick task's checkpoint, from pictures of both.
+  it("9f. the preview's 3D board is edged by the founder's pick: no line, or a faint hairline (quick 261215-s5l)", () => {
+    // The founder's ruling of 2026-12-15: the heavy dark outline is gone. He looked at pictures of both edges and chose no
+    // line ("Mesh always on (no toggle needed), no outline."); the hairline stays one line away.
     expect(["none", "hairline"]).toContain(SHOP_WIRE_EDGE);
   });
 
