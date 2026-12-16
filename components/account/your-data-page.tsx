@@ -5,12 +5,15 @@
  * the Privacy Policy points a shaper to export their designs. Clerk draws this page's body inside
  * its own panel, reached from the avatar menu's Your data row or from Manage account.
  *
- * D-05: Clerk's panel is white in every app theme (the app hands it no theme), while the app's
- * `--surf-*` colours flip dark in Slate and Phosphor and would draw light text on that white. So
- * this page takes its colours only from the Daylight ramp, which `app/globals.css` defines on
- * `:root` whatever theme is picked. Buttons are plain elements for the same reason — the shared
- * Button takes its colours from the theme. Every button grows to a 44-dot row under a touch pointer
- * (`coarse:min-h-11`), the pointer rule from CLAUDE.md's Layout section.
+ * Colours: this page once pinned the Daylight colours, because Clerk's panel was white in every app
+ * theme (D-05, quick 261006-g4u). That was retired on 2026-12-15 (quick 261215-qip, the founder's
+ * ruling) once Clerk's panel had begun to follow the page's colour scheme and turned its own dark
+ * grey in a dark theme, leaving the Daylight words near-invisible on it. Clerk now takes the app's own
+ * theme colours from app/globals.css, so this page draws in the live theme colours too. The buttons
+ * and the field stay plain elements rather than the shared Button and Input, the smallest change:
+ * `components/ui/input.css.test.ts` counts the shared Input's importers exactly. Every button grows
+ * to a 44-dot row under a touch pointer (`coarse:min-h-11`), the pointer rule from CLAUDE.md's Layout
+ * section.
  *
  * D-04: Delete my account confirms in place, in this page, never in a pop-up. Clerk's panel is a
  * full-screen modal of its own that keeps keyboard focus inside itself, so an app dialog drawn on
@@ -163,7 +166,7 @@ export function YourDataPage() {
           type="button"
           onClick={() => void handleExport()}
           disabled={exporting}
-          className={`${BUTTON_BASE_CLASS} bg-(--ramp-daylight-accent) text-(--ramp-daylight-on-accent) hover:brightness-95`}
+          className={`${BUTTON_BASE_CLASS} ${CLASSES.accentButton}`}
         >
           {exporting ? COPY.export.busy : COPY.export.button}
         </button>
@@ -200,14 +203,14 @@ export function YourDataPage() {
               autoCapitalize="characters"
               autoCorrect="off"
               spellCheck={false}
-              className="min-h-9 w-full max-w-xs rounded-md border border-(--ramp-daylight-line) bg-white px-3 text-base text-(--ramp-daylight-ink) outline-none focus-visible:ring-2 focus-visible:ring-(--ramp-daylight-accent-ink) disabled:opacity-60 coarse:min-h-11"
+              className="min-h-9 w-full max-w-xs rounded-md border border-surf-line bg-surf-panel px-3 text-base text-surf-ink outline-none focus-visible:ring-2 focus-visible:ring-surf-accent-ink focus-visible:ring-offset-surf-panel disabled:opacity-60 coarse:min-h-11"
             />
             <div className="flex flex-wrap gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => void handleDelete()}
                 disabled={busy || !isDeleteConfirmed(typed)}
-                className={`${BUTTON_BASE_CLASS} bg-(--ramp-daylight-warning-ink) text-white hover:brightness-110`}
+                className={`${BUTTON_BASE_CLASS} bg-surf-warning-ink text-surf-on-ink hover:brightness-110`}
               >
                 {busy ? COPY.delete.busy : COPY.delete.confirmButton}
               </button>
@@ -215,7 +218,7 @@ export function YourDataPage() {
                 type="button"
                 onClick={keepAccount}
                 disabled={busy}
-                className={`${BUTTON_BASE_CLASS} border border-(--ramp-daylight-ink) text-(--ramp-daylight-ink) hover:bg-(--ramp-daylight-well)`}
+                className={`${BUTTON_BASE_CLASS} ${CLASSES.outlinedButton}`}
               >
                 {COPY.delete.cancel}
               </button>
@@ -230,7 +233,7 @@ export function YourDataPage() {
             <button
               type="button"
               onClick={openConfirmation}
-              className={`${BUTTON_BASE_CLASS} border border-(--ramp-daylight-warning-ink) text-(--ramp-daylight-warning-ink) hover:bg-(--ramp-daylight-well)`}
+              className={`${BUTTON_BASE_CLASS} border border-surf-warning-ink text-surf-warning-ink hover:bg-surf-well`}
             >
               {COPY.delete.button}
             </button>
@@ -238,7 +241,7 @@ export function YourDataPage() {
         )}
         <p
           className={`text-sm ${
-            deleteStatus?.tone === "warning" ? "text-(--ramp-daylight-warning-ink)" : "text-(--ramp-daylight-ink-muted)"
+            deleteStatus?.tone === "warning" ? "text-surf-warning-ink" : "text-surf-ink-muted"
           }`}
           role="status"
           aria-live="polite"

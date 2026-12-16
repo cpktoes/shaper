@@ -7,7 +7,10 @@
  *
  * Everything happens in place on the page, never in a pop-up: Clerk's account panel keeps focus inside
  * itself. The file input is hidden inside this section, inside the page's root, for the same reason.
- * Daylight colours only and plain elements, like the page's other two sections (D-05).
+ * Plain elements in the live theme colours, like the page's other two sections. The page once pinned
+ * the Daylight colours because Clerk's panel was white in every theme (D-05, quick 261006-g4u); that
+ * was retired on 2026-12-15 (quick 261215-qip, the founder's ruling) once Clerk's panel had begun to
+ * follow the page's colour scheme. Clerk now takes the app's own theme colours from app/globals.css.
  */
 
 import type { Ref } from "react";
@@ -93,26 +96,26 @@ export function ImportDesignsView({
         </button>
       ) : (
         <div className="flex flex-col gap-2">
-          <div className="flex flex-col gap-1 text-sm text-(--ramp-daylight-ink)">
+          <div className="flex flex-col gap-1 text-sm text-surf-ink">
             {/* A long file name wraps where it can (a hyphen), and mid-word only when it has to. */}
             <p className="font-medium break-words">{COPY.fromFile(preview.fileName)}</p>
             {/* With nothing to add, the line under the box says so in full instead. */}
             {nothingToAdd ? null : <p>{COPY.willAdd(preview.addNames.length, preview.addNames)}</p>}
             {preview.alreadyThere > 0 ? <p>{COPY.alreadyThere(preview.alreadyThere)}</p> : null}
             {preview.unreadable.length > 0 ? (
-              <p className="text-(--ramp-daylight-warning-ink)">
+              <p className="text-surf-warning-ink">
                 {COPY.unreadable(preview.unreadable.length, preview.unreadable)}
               </p>
             ) : null}
           </div>
           {preview.alreadyThere > 0 ? (
-            <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm text-(--ramp-daylight-ink) coarse:min-h-11">
+            <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm text-surf-ink coarse:min-h-11">
               <input
                 type="checkbox"
                 checked={preview.includeCopies}
                 disabled={importing}
                 onChange={(event) => onToggleCopies(event.target.checked)}
-                className="size-4 shrink-0 accent-(--ramp-daylight-accent)"
+                className="size-4 shrink-0 accent-surf-accent"
               />
               <span>{COPY.copiesBox(preview.alreadyThere)}</span>
             </label>
@@ -141,7 +144,7 @@ export function ImportDesignsView({
 
       <p
         className={`text-sm ${
-          status?.tone === "warning" ? "text-(--ramp-daylight-warning-ink)" : "text-(--ramp-daylight-ink-muted)"
+          status?.tone === "warning" ? "text-surf-warning-ink" : "text-surf-ink-muted"
         }`}
         role="status"
         aria-live="polite"

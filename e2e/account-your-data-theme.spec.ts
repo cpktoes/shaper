@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { THEME_STORAGE_KEY } from "../lib/theme";
 import { YOUR_DATA_COPY } from "../components/account/your-data-copy";
 
@@ -27,7 +27,16 @@ interface ThemeCase {
   scheme: Scheme;
 }
 
-const CASES: readonly ThemeCase[] = [{ preference: "slate", scheme: "light" }];
+const CASES: readonly ThemeCase[] = [
+  { preference: "daylight", scheme: "dark" },
+  { preference: "chalk", scheme: "dark" },
+  // The founder's failing case: a dark theme on a light device.
+  { preference: "slate", scheme: "light" },
+  { preference: "phosphor", scheme: "light" },
+  // System writes nothing to storage, so the device's scheme picks Daylight or Slate.
+  { preference: "system", scheme: "light" },
+  { preference: "system", scheme: "dark" },
+];
 
 type Rgb = readonly [number, number, number];
 
@@ -44,22 +53,24 @@ async function openStandIn(page: Page, { preference, scheme }: ThemeCase) {
   await expect(page.getByRole("heading", { level: 1, name: YOUR_DATA_COPY.heading })).toBeVisible();
 }
 
+/** A computed colour of an element, as the browser returns it. */
+function computed(locator: Locator, property: "color" | "backgroundColor"): Promise<string> {
+  return locator.evaluate((element, property) => getComputedStyle(element)[property], property);
+}
+
 /**
- * Every computed colour turned into sRGB inside the page, by painting it on a 1×1 canvas and reading the pixel back —
- * that copes with rgb(), color(srgb …) and any other form the browser returns. `targets` names elements by selector and
- * which property to read; the live `--surf-panel` probe is always included as `probe`.
+ * Computed colours turned into sRGB inside the page, by painting each on a 1×1 canvas and reading the pixel back — that
+ * copes with rgb(), color(srgb …) and any other form the browser returns. The live `--surf-panel` probe (the
+ * `liveColour` pattern in e2e/app-settings.spec.ts) always comes back as `probe`.
  */
-async function measure(
-  page: Page,
-  targets: Record<string, { selector: string; property: "color" | "backgroundColor" }>,
-): Promise<Record<string, Rgb>> {
-  return page.evaluate((targets) => {
+async function toRgb(page: Page, colours: Record<string, string>): Promise<Record<string, Rgb>> {
+  return page.evaluate((colours) => {
     const canvas = document.createElement("canvas");
     canvas.width = 1;
     canvas.height = 1;
     const context = canvas.getContext("2d", { willReadFrequently: true });
     if (!context) throw new Error("no 2d canvas");
-    const toRgb = (colour: string): [number, number, number] => {
+    const paint = (colour: string): [number, number, number] => {
       context.clearRect(0, 0, 1, 1);
       context.fillStyle = "#000000";
       context.fillStyle = colour;
@@ -67,19 +78,14 @@ async function measure(
       const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
       return [r, g, b];
     };
-    const out: Record<string, [number, number, number]> = {};
     const probe = document.createElement("div");
     probe.style.backgroundColor = "var(--surf-panel)";
     document.body.appendChild(probe);
-    out.probe = toRgb(getComputedStyle(probe).backgroundColor);
+    const out: Record<string, [number, number, number]> = { probe: paint(getComputedStyle(probe).backgroundColor) };
     probe.remove();
-    for (const [name, { selector, property }] of Object.entries(targets)) {
-      const element = document.querySelector(selector);
-      if (!element) throw new Error(`nothing matches ${selector}`);
-      out[name] = toRgb(getComputedStyle(element)[property]);
-    }
+    for (const [name, colour] of Object.entries(colours)) out[name] = paint(colour);
     return out;
-  }, targets);
+  }, colours);
 }
 
 /** WCAG 2's relative luminance and contrast ratio. */
@@ -104,14 +110,38 @@ test.describe("the Your data page follows the app's theme", () => {
 
     test(`${label}: the panel is the theme's own colour and every word reads on it`, async ({ page }) => {
       await openStandIn(page, themeCase);
-      const colours = await measure(page, {
-        panel: { selector: PANEL, property: "backgroundColor" },
-        heading: { selector: `${PANEL} h1`, property: "color" },
-      });
+      const panel = page.locator(PANEL);
+      const heading = (name: string, level: number) => panel.getByRole("heading", { level, name, exact: true });
+      const button = (name: string) => panel.getByRole("button", { name, exact: true });
+      const exportButton = button(YOUR_DATA_COPY.export.button);
+
+      // Words that sit straight on the panel.
+      const onPanel: Record<string, Locator> = {
+        "the Your data heading": heading(YOUR_DATA_COPY.heading, 1),
+        "the Export my designs title": heading(YOUR_DATA_COPY.export.title, 2),
+        "the Import my designs title": heading(YOUR_DATA_COPY.import.title, 2),
+        "the Delete my account title": heading(YOUR_DATA_COPY.delete.title, 2),
+        "the intro sentence": panel.getByText(YOUR_DATA_COPY.intro, { exact: true }),
+        "Choose a file…'s words": button(YOUR_DATA_COPY.import.button),
+        "Delete my account…'s words": button(YOUR_DATA_COPY.delete.button),
+      };
+      const raw: Record<string, string> = {
+        panel: await computed(panel, "backgroundColor"),
+        exportFill: await computed(exportButton, "backgroundColor"),
+        exportWords: await computed(exportButton, "color"),
+      };
+      for (const [name, locator] of Object.entries(onPanel)) raw[name] = await computed(locator, "color");
+      const colours = await toRgb(page, raw);
 
       expect(colours.panel, `${label}: the panel is the theme's --surf-panel`).toEqual(colours.probe);
-      const ratio = contrast(colours.heading, colours.panel);
-      expect(ratio, `${label}: the Your data heading reads at ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
+      for (const name of Object.keys(onPanel)) {
+        const ratio = contrast(colours[name], colours.panel);
+        expect(ratio, `${label}: ${name} read at ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
+      }
+      const exportRatio = contrast(colours.exportWords, colours.exportFill);
+      expect(exportRatio, `${label}: Export my designs' words read at ${exportRatio.toFixed(2)}:1 on the button`).toBeGreaterThanOrEqual(
+        4.5,
+      );
     });
   }
 });

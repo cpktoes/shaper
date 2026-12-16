@@ -132,15 +132,15 @@ describe("ImportDesignsView — importing and the status line", () => {
     expect(buttonNamed(markup, IMPORT.cancel)).toMatch(/\sdisabled=""/);
   });
 
-  it("draws a warning in the Daylight warning ink, and a plain line muted", () => {
+  it("draws a warning in the theme's warning ink, and a plain line in its muted ink", () => {
     const warning = render({ status: { text: IMPORT.notOurs, tone: "warning" } });
     const [line] = tags(warning, "p").filter((tag) => tag.includes('role="status"'));
-    expect(line).toContain("text-(--ramp-daylight-warning-ink)");
+    expect(line).toContain("text-surf-warning-ink");
     expect(line).toContain('aria-live="polite"');
     expect(text(warning)).toContain(IMPORT.notOurs);
     const plain = render({ status: { text: "Added 3 boards", tone: "plain" } });
     const [plainLine] = tags(plain, "p").filter((tag) => tag.includes('role="status"'));
-    expect(plainLine).toContain("text-(--ramp-daylight-ink-muted)");
+    expect(plainLine).toContain("text-surf-ink-muted");
   });
 
   it("every button and the tick box's row are finger-sized under a touch pointer", () => {
@@ -181,11 +181,84 @@ describe("the section's source contract", () => {
   const view = readStripped("components/account/import-designs-view.tsx");
   const section = readStripped("components/account/import-designs-section.tsx");
 
-  it("names no colour but the Daylight ramp's — Clerk's panel is white in every theme", () => {
-    for (const source of [view, section]) {
-      const colours = [...source.matchAll(/--[a-z][a-z0-9-]*/g)].map((m) => m[0]);
-      expect(colours.filter((colour) => !colour.startsWith("--ramp-daylight-"))).toEqual([]);
-      expect(source).not.toMatch(/surf-/);
+  // Quick 261215-qip retired D-05 (Daylight colours only) on the founder's ruling of 2026-12-15: the page follows the app's theme.
+  it("follows the app's theme: every colour the Your data page names is a live surf- colour", () => {
+    const files = [
+      "components/account/your-data-classes.ts",
+      "components/account/your-data-page.tsx",
+      "components/account/import-designs-view.tsx",
+      "components/account/import-designs-section.tsx",
+    ];
+    for (const file of files) {
+      const source = readStripped(file);
+      // No ramp variable, and no CSS variable named at all: a colour is a Tailwind surf- utility or nothing.
+      expect(source, file).not.toMatch(/--ramp-/);
+      expect([...source.matchAll(/--[a-z][a-z0-9-]*/g)].map((m) => m[0]), file).toEqual([]);
+      // No literal white or black, no hex or rgb colour, and no Tailwind palette colour.
+      expect(source, file).not.toMatch(/\b(?:text|bg|border|ring|ring-offset|accent|outline|fill|stroke)-(?:white|black)\b/);
+      expect(source, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b|\brgba?\(/);
+      expect(source, file).not.toMatch(
+        /\b(?:text|bg|border|ring|ring-offset|accent)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d/,
+      );
+    }
+    // The three files that draw colour draw it in surf- utilities.
+    for (const file of files.slice(0, 3)) expect(readStripped(file), file).toMatch(/\b(?:text|bg|border)-surf-/);
+  });
+
+  it("app/globals.css hands Clerk exactly eight live surf colours on the page root, and none in @theme", () => {
+    const css = readFileSync(path.join(REPO_ROOT, "app/globals.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const declarations = [...css.matchAll(/(--clerk-color-[a-z-]+)\s*:\s*([^;]+);/g)];
+    expect(declarations.map((m) => m[1]).sort()).toEqual(
+      [
+        "--clerk-color-background",
+        "--clerk-color-foreground",
+        "--clerk-color-input",
+        "--clerk-color-input-foreground",
+        "--clerk-color-muted-foreground",
+        "--clerk-color-neutral",
+        "--clerk-color-primary",
+        "--clerk-color-primary-foreground",
+      ].sort(),
+    );
+    for (const [, name, value] of declarations) expect(value.trim(), name).toMatch(/^var\(--surf-[a-z-]+\)$/);
+    expect(css).not.toMatch(/--clerk-color-(?:danger|success|warning)/);
+
+    // Each sits directly inside a plain `:root { … }` block.
+    for (const match of declarations) {
+      let depth = 0;
+      let open = -1;
+      for (let i = match.index - 1; i >= 0; i--) {
+        if (css[i] === "}") depth++;
+        else if (css[i] === "{") {
+          if (depth === 0) {
+            open = i;
+            break;
+          }
+          depth--;
+        }
+      }
+      const selector = css.slice(css.lastIndexOf("}", open) + 1, open).trim();
+      expect(selector, match[1]).toBe(":root");
+    }
+
+    // And none inside the static bridge.
+    const start = css.indexOf("@theme static {");
+    expect(start).toBeGreaterThan(-1);
+    let depth = 0;
+    let end = start;
+    for (let i = css.indexOf("{", start); i < css.length; i++) {
+      if (css[i] === "{") depth++;
+      else if (css[i] === "}" && --depth === 0) {
+        end = i;
+        break;
+      }
+    }
+    expect(css.slice(start, end)).not.toMatch(/--clerk/);
+  });
+
+  it("no colour is passed to Clerk from JavaScript, so nothing can override the CSS", () => {
+    for (const file of ["app/layout.tsx", "components/auth/nav-auth-control.tsx"]) {
+      expect(readStripped(file), file).not.toMatch(/\bvariables\s*:/);
     }
   });
 
