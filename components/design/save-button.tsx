@@ -31,6 +31,7 @@ import { CheckIcon, LockIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SignInDialog } from "@/components/auth/sign-in-dialog";
 import { BoardNamePrompt } from "@/components/setup/board-name-prompt";
+import { useCommunity } from "@/components/community-provider";
 import { useDesign } from "@/components/design/design-store";
 import { BOARD_LOCK_COPY } from "@/components/design/board-lock-copy";
 import { setModelLocked } from "@/app/design/actions";
@@ -40,6 +41,7 @@ import { BlockedNameError, NoDisplayNameError } from "@/lib/shop/shop-refusal";
 export function SaveButton() {
   const { isSignedIn } = useUser();
   const { boardName, modelId, saveStatus, saveForFirstTime, requestSave, locked, setOpenBoardLocked } = useDesign();
+  const { displayName, askedByServer } = useCommunity();
   const [signInOpen, setSignInOpen] = useState(false);
   const [namePromptOpen, setNamePromptOpen] = useState(false);
   // The name a skip-the-dialog save sent when the Shop refused it (Phase 21, D-17): the name prompt
@@ -55,6 +57,9 @@ export function SaveButton() {
   // Set when a signed-out shaper presses Save — consumed the moment isSignedIn flips to true so
   // the interrupted save resumes automatically instead of requiring a second click.
   const resumeSaveAfterSignIn = useRef(false);
+  // The name of a first save the server refused for want of a display name (quick 261215-s5k): the Pick a display name
+  // box is open, and the moment a name is saved this save runs again by itself, as the sign-in resume above does.
+  const resumeSaveAfterName = useRef<string | null>(null);
   // The Unlock button's own request, recorded with the board it belongs to so opening another board
   // never shows a stale "Unlocking…" or "Not unlocked".
   const [unlockState, setUnlockState] = useState<{ modelId: string; kind: "busy" | "failed" } | null>(null);
@@ -83,6 +88,9 @@ export function SaveButton() {
     setFirstSaveInFlight(true);
     try {
       await saveForFirstTime(name);
+    } catch (error) {
+      if (error instanceof NoDisplayNameError) resumeSaveAfterName.current = name;
+      throw error;
     } finally {
       setFirstSaveInFlight(false);
     }
@@ -108,18 +116,21 @@ export function SaveButton() {
     // for the other path) — runFirstSave still throws so the dialog keeps working, so the catch
     // has to live here instead of inside runFirstSave itself.
     setFirstSaveError(null);
-    runFirstSave(trimmed).catch((error: unknown) => {
-      if (error instanceof BlockedNameError) {
-        setRefusedName(trimmed);
-        setNamePromptOpen(true);
-        return;
-      }
-      // No display name yet (quick 261215-s5k): the Pick a display name box is already open, so neither the
-      // "check your connection" line nor anything else shows here.
-      if (error instanceof NoDisplayNameError) return;
-      console.error("Shaper: first save failed", error);
-      setFirstSaveError("Couldn't save — check your connection and try again.");
-    });
+    runFirstSave(trimmed).catch((error: unknown) => settleFirstSaveFailure(error, trimmed));
+  };
+
+  // What a refused or failed first save from this button shows (one place for the first press and the resume after a
+  // display name is picked): a name the Shop can't show opens the name prompt with the refusal line; no display name
+  // stays quiet, because the Pick a display name box is already open (quick 261215-s5k); anything else is "Not saved".
+  const settleFirstSaveFailure = (error: unknown, name: string) => {
+    if (error instanceof BlockedNameError) {
+      setRefusedName(name);
+      setNamePromptOpen(true);
+      return;
+    }
+    if (error instanceof NoDisplayNameError) return;
+    console.error("Shaper: first save failed", error);
+    setFirstSaveError("Couldn't save — check your connection and try again.");
   };
 
   useEffect(() => {
@@ -132,6 +143,20 @@ export function SaveButton() {
     // changes, so the dependency list is deliberately narrow.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSignedIn]);
+
+  // The display name arrives (the Pick a display name box saved one, which also ends the server's ask): finish the first
+  // save that was waiting for it. Watching the ask as well as the name covers a stale tab that already held a name.
+  useEffect(() => {
+    const waiting = resumeSaveAfterName.current;
+    if (displayName !== null && !askedByServer && waiting !== null) {
+      resumeSaveAfterName.current = null;
+      setFirstSaveError(null);
+      runFirstSave(waiting).catch((error: unknown) => settleFirstSaveFailure(error, waiting));
+    }
+    // runFirstSave and settleFirstSaveFailure read current store values via closure; the dependency list is
+    // deliberately narrow, as the sign-in resume's above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [displayName, askedByServer]);
 
   // Before the first save, nothing in the store's saveStatus/isDirty machinery has ever run for
   // this board — the plain filled button (or, if the skip-the-dialog save just failed, the same

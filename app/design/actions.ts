@@ -313,8 +313,9 @@ export interface DuplicateModelResult {
   id?: string;
   /** False only when the copy was refused before anything was written (Phase 21, D-17). */
   saved: boolean;
-  /** Why the copy was refused: it would be public and its name can't be shown in the Shop. */
-  reason?: "blocked-name";
+  /** Why the copy was refused: it would be public and its name can't be shown in the Shop, or the account has no display
+   * name to show beside it (quick 261215-s5k). */
+  reason?: "blocked-name" | "no-display-name";
 }
 
 /**
@@ -355,6 +356,9 @@ export async function duplicateModel(modelId: string): Promise<DuplicateModelRes
   // a would-be-public copy whose name can't be shown in the Shop is refused before it is written.
   const isPublic = !isPremiumClaims(sessionClaims);
   if (isPublic && isBlockedName(copyName)) return { saved: false, reason: "blocked-name" };
+  // Quick 261215-s5k (D-04 as amended by D-36, D-39): a copy that would be public shows its maker, so an account with no
+  // display name is refused here too, before anything is written. A Pro shaper's private copy never reads the name.
+  if (isPublic && (await readDisplayNamePreference(userId)) === null) return { saved: false, reason: "no-display-name" };
 
   const [row] = await db.insert(models)
     .values({ clerkUserId: userId, name: copyName, snapshot: envelope, locked: false, isPublic })
@@ -455,6 +459,9 @@ export type SetModelPublicResult = { ok: true } | ShopRefusal;
  * - Going public, the board's OWN stored name is read and checked (D-17): a name the Shop can't show answers
  *   `blocked-name`, and the rack sends the shaper to Rename. A board that is not this shaper's reads nothing and answers
  *   `not-public` — it can't be made public by them.
+ * - Going public also needs the account to have a display name, read on the server (quick 261215-s5k; D-04 as amended by
+ *   D-36, D-39): without one this answers `no-display-name` and writes nothing, and the rack opens the Pick a display name
+ *   box. Going private never reads the name.
  * - The update writes `isPublic` and nothing else — not the design, not `updatedAt`, so "Last touched" keeps meaning
  *   when the board itself last changed — constrained on both the row id and the owner, like every mutation here.
  * - It never clears `hiddenAt`: a board the founder hid stays out of the Shop whatever this says.
@@ -485,6 +492,7 @@ export async function setModelPublic(modelId: string, isPublic: boolean): Promis
       .where(and(eq(models.id, modelId), eq(models.clerkUserId, userId)));
     if (!board) return { ok: false, reason: "not-public" };
     if (isBlockedName(board.name)) return { ok: false, reason: "blocked-name" };
+    if ((await readDisplayNamePreference(userId)) === null) return { ok: false, reason: "no-display-name" };
   }
 
   const [row] = await db.update(models)

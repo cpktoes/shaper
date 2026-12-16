@@ -57,6 +57,7 @@ import {
 import { unhideModel } from "@/app/actions/shop";
 import { deleteModel, duplicateModel, renameModel, setModelLocked, setModelPublic } from "@/app/design/actions";
 import { useBrand } from "@/components/brand-provider";
+import { useCommunity } from "@/components/community-provider";
 import { BOARD_LOCK_COPY } from "@/components/design/board-lock-copy";
 import { useDesign } from "@/components/design/design-store";
 import { useCoarsePointer } from "@/components/design/use-viewer-media";
@@ -138,6 +139,9 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
    * follows, until the page redraws with the saved state on a new row (as `chosenLocks` does for the lock). */
   const [chosenShop, setChosenShop] = useState<Record<string, { model: RackModel; shop: RackShopState }>>({});
   const { premium } = useBrand();
+  // The server refusing a board's way into the Shop for want of a display name opens the Pick a display name box
+  // (quick 261215-s5k); the shaper presses Duplicate or Make public again once a name is saved.
+  const { askForDisplayName } = useCommunity();
   const [duplicateErrors, setDuplicateErrors] = useState<Record<string, string>>({});
   /** A board's lock row failed (quick 261008-lsy): the words shown under its Open This Board. */
   const [lockErrors, setLockErrors] = useState<Record<string, string>>({});
@@ -327,6 +331,11 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
     try {
       const result = await duplicateModel(model.id);
       if (!result.saved) {
+        // No display name on the account (quick 261215-s5k): nothing was written; the name box opens.
+        if (result.reason === "no-display-name") {
+          askForDisplayName();
+          return;
+        }
         // A would-be-public copy whose name the Shop can't show (Phase 21, D-17): nothing was written.
         setDuplicateErrors((prev) => ({ ...prev, [model.id]: SHOP_COPY.blockedName }));
         announce(SHOP_COPY.blockedName, { visible: false });
@@ -430,6 +439,7 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
       }
       chooseShop(model, null);
       if (result.reason === "blocked-name") renameAfterRefusal(model);
+      else if (result.reason === "no-display-name") askForDisplayName();
       else announce(SHOP_COPY.rack.toggleFailed);
     } catch {
       chooseShop(model, null);
@@ -485,6 +495,12 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
       if (result.reason === "blocked-name") {
         setMakingPublic(null);
         renameAfterRefusal(model);
+        return;
+      }
+      if (result.reason === "no-display-name") {
+        // Close the confirm first so only one modal dialog is open, then ask for the name (quick 261215-s5k).
+        setMakingPublic(null);
+        askForDisplayName();
         return;
       }
     } catch {

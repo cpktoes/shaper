@@ -12,7 +12,8 @@
  * D-19, D-29). A premium shaper sees no line. Which is which is `useBrand().premium`, the server's
  * hand-off, never a claim read in the browser. A name the Shop can't show is refused by the server
  * (D-17): the store throws `BlockedNameError` and the error slot reads the one refusal sentence,
- * the typed name kept in the field.
+ * the typed name kept in the field. With no display name on the account the store throws `NoDisplayNameError` after
+ * opening the Pick a display name box, and this prompt closes so that box is the only dialog open (quick 261215-s5k).
  */
 
 import { useState } from "react";
@@ -28,7 +29,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useBrand } from "@/components/brand-provider";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
-import { BlockedNameError } from "@/lib/shop/shop-refusal";
+import { BlockedNameError, NoDisplayNameError } from "@/lib/shop/shop-refusal";
 
 /** The legal pages' link style (`components/legal/legal-document.tsx`'s `LINK`), copied so the save box never
  * pulls the Markdown renderer into the browser; `board-name-prompt.test.ts` holds the two strings equal. */
@@ -101,6 +102,12 @@ export function BoardNamePrompt({
       await onSave(trimmed);
       handleOpenChange(false);
     } catch (caught) {
+      // No display name on the account (quick 261215-s5k): the Pick a display name box is open, so this prompt closes and
+      // leaves it the only dialog.
+      if (caught instanceof NoDisplayNameError) {
+        handleOpenChange(false);
+        return;
+      }
       setError(caught instanceof BlockedNameError ? SHOP_COPY.blockedName : SAVE_FAILED);
       setSaving(false);
     }

@@ -23,6 +23,7 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db/client";
 import { deleteAccountData } from "@/lib/db/account-deletion";
+import { readDisplayNamePreference } from "@/lib/db/queries";
 import { models, userPreferences } from "@/lib/db/schema";
 import { resolveCarryOverTipStyle } from "@/lib/fit-defaults-server";
 import {
@@ -139,6 +140,8 @@ export async function listMyBoardIds(): Promise<ListMyBoardIdsResult> {
  *    first save follows — public without the premium mark, private with it, decided from the session.
  *    The import keeps every board: one whose name can't be shown in the Shop is saved PRIVATE instead
  *    of being refused, and its ⋯ menu's Make public… is the way in once it is renamed.
+ *    Quick 261215-s5k: with no display name on the account every board is imported private too (a board in the Shop
+ *    shows its maker), and Make public… is the way in once a name is chosen. A Pro shaper's boards never read the name.
  */
 export async function importMyDesigns(boards: unknown, includeCopies: unknown): Promise<ImportMyDesignsResult> {
   const { userId, sessionClaims } = await auth();
@@ -147,6 +150,11 @@ export async function importMyDesigns(boards: unknown, includeCopies: unknown): 
 
   const request = parseImportRequest(boards, includeCopies);
   if (request === null) return { imported: false, reason: "invalid" };
+
+  // Quick 261215-s5k (D-04 as amended by D-36, D-39): a board that goes public shows its maker, so with no display name
+  // every board is imported private — the import keeps every board, as it does for a name the Shop can't show (D-17).
+  // A Pro shaper's boards are private anyway, so the name is never read for them.
+  const named = premium ? true : (await readDisplayNamePreference(userId)) !== null;
 
   const needsTipStyle = request.entries.some((entry) => hasPhase11Blank(entry.design));
   const read = readImportEntries(request.entries, {
@@ -164,7 +172,7 @@ export async function importMyDesigns(boards: unknown, includeCopies: unknown): 
   let copies = 0;
   for (const write of plan.writes) {
     const snapshot = buildSnapshot({ ...write.board.fields, boardName: write.name });
-    const isPublic = premium ? false : !isBlockedName(write.name);
+    const isPublic = premium ? false : named && !isBlockedName(write.name);
     try {
       let id: string | undefined;
       if (write.kind === "new" && write.keepId !== null) {
