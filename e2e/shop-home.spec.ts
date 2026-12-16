@@ -1,8 +1,10 @@
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { bandBoardName } from "../components/design/board-name-copy";
 import { OPEN_BOARD_STORAGE_KEY } from "../lib/models/open-board";
 import { SHOP_COPY } from "../lib/shop/shop-copy";
 import { SHOP_STAND_IN_SIXTY_NAME } from "../lib/shop/shop-stand-in";
+import { hideDevBadge } from "./helpers/dev-badge";
 import { openShopCard, quietShopPage, shopCard, shopCardBoxes, shopCards, shopStandIn } from "./helpers/shop";
 
 /**
@@ -13,6 +15,30 @@ import { openShopCard, quietShopPage, shopCard, shopCardBoxes, shopCards, shopSt
  */
 
 const SHORTBOARD = `Shortboard 6'0"`;
+
+/** One line of the kicker's small type: 12 dots at a 1.4 leading. */
+const KICKER_LINE = 12 * 1.4;
+
+/**
+ * A picture for the orchestrator's and the founder's look (the shape of `look` in e2e/shop-mark-on-pages.spec.ts, copied,
+ * not shared): nothing unless `LOOK_SHOTS` names a folder, and then the window as it stands, saved there as
+ * `${name}-${project}.png`.
+ */
+async function look(page: Page, name: string): Promise<void> {
+  const folder = process.env.LOOK_SHOTS;
+  if (!folder) return;
+  await page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  );
+  await page.screenshot({ path: join(folder, `${name}-${test.info().project.name}.png`), animations: "disabled" });
+}
+
+/** The Shop's section at the top of the window, and the kicker paragraph's height in dots. */
+async function shelfAtTop(page: Page): Promise<number> {
+  await page.evaluate(() => document.querySelector("[data-shop-section]")?.scrollIntoView({ block: "start", behavior: "instant" as ScrollBehavior }));
+  const box = await page.locator("[data-shop-kicker]").boundingBox();
+  return box!.height;
+}
 
 /** The browser's kept copy of the open board, parsed, or null. */
 async function keptCopy(page: Page): Promise<{ modelId: string | null; dirty: boolean; startedFromBoard?: { id: string; name: string } | null; snapshot: { design: { boardName: string } } } | null> {
@@ -189,5 +215,37 @@ test.describe("the Community Board Shop on the home page", () => {
     await confirm.getByRole("button", { name: SHOP_COPY.openCopyMode.action }).click();
     await expect(page).toHaveURL(/\/design\/outline$/, { timeout: 30_000 });
     await expect.poll(async () => (await keptCopy(page))?.startedFromBoard?.name, { timeout: 30_000 }).toBe("Fish");
+  });
+
+  test("s7. a Shop bigger than the shelf says so in the kicker's own paragraph — one line at 1600 on a computer, no new paragraph on a phone", async ({ page }, testInfo) => {
+    await hideDevBadge(page);
+    const desktop = testInfo.project.name === "desktop";
+    if (desktop) await page.setViewportSize({ width: 1600, height: 1000 });
+
+    // Twenty boards: the shelf is the whole Shop, and the kicker reads as it always has.
+    await page.goto("/");
+    await expect(shopCards(page)).toHaveCount(20, { timeout: 30_000 });
+    await expect(page.locator("[data-shop-shelf-line]")).toHaveCount(0);
+    const twenty = await shelfAtTop(page);
+    await look(page, "shelf-twenty");
+
+    // More than twenty: VIEW ALL, and the founder's sentence flowing on from the kicker in the same paragraph.
+    await shopStandIn(page, "many");
+    await page.goto("/");
+    await expect(shopCards(page)).toHaveCount(20, { timeout: 30_000 });
+    const line = page.locator("[data-shop-shelf-line]");
+    await expect(line).toHaveText(SHOP_COPY.shelfLine);
+    expect(await line.evaluate((el) => el.closest("p")?.hasAttribute("data-shop-kicker") ?? false)).toBe(true);
+    // The section's only paragraph is the kicker: the sentence added none.
+    expect(await page.locator("[data-shop-section]").evaluate((el) => el.querySelectorAll(":scope > p").length)).toBe(1);
+    const many = await shelfAtTop(page);
+    if (desktop) expect(many, "the kicker with its sentence is one line at 1600").toBeLessThan(KICKER_LINE * 1.5);
+    await look(page, "shelf-many");
+
+    const lines = (height: number) => (height / KICKER_LINE).toFixed(2);
+    testInfo.annotations.push(
+      { type: "kicker-twenty", description: `${twenty.toFixed(1)} dots = ${lines(twenty)} lines` },
+      { type: "kicker-many", description: `${many.toFixed(1)} dots = ${lines(many)} lines` },
+    );
   });
 });
