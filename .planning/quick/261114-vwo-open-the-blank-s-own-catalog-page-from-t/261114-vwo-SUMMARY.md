@@ -2,7 +2,8 @@
 quick_id: 261114-vwo
 title: Open the blank's own catalog page from the picked blank's card and the DATASHEET
 date: 2026-11-14
-status: complete — development migrated and seeded; production awaits the founder (steps below)
+status: complete
+live_note: production migrated and seeded later (live 2026-12-15 — 216 of 230 blanks carry a catalogue link on www.shaperassistant.com; the seven Phase 22 blanks have none yet)
 commits: [a040f601 (code, seed data, migration), docs commit after it]
 ---
 

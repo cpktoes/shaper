@@ -14,7 +14,7 @@ Shaper started from a working prototype (built in Claude Design) that already pr
 
 **Milestone v1.5 (Phases 13–18, complete 2026-11-14)** got the app ready for a room of shapers and then built what the room asked for. Phase 13 made it safe, tidy and credible for the founder's showing on Saturday 2026-10-10: the security patch, the founder's open decisions, the order form's planer table, a contact page, a privacy page and a link preview. Phase 14 redrew every curve by the rule that follows real foam most closely and ran each tip down in a steady taper. Phase 15 turned "Your Boards" into the Board Rack. Phase 16 drew the board as a solid in a shaping room and exported it for a CNC program. Phase 17 added BOTTOM, where a shaper maps, measures and cuts bottom contours. Phase 18 put a GUIDE on every page. Between and after the phases, quick tasks added Rails v2, wings, the blank picker with a fourth maker and custom rocker, board files both ways, the AkuShaper / Shape3D `.brd` export, and in the last two days opening a `.brd` as a board and boards from 4'0" to 12'0". Going public with tiered subscriptions (the build guide's M5) is the next milestone.
 
-**Milestone v1.6 (Phases 19–22, opened 2026-12-07)** builds the first premium features, ahead of billing. Phase 19 puts a shaper's own brand on the two things that leave the app: their logo, name, phone and address on the printed order form (one layout for a wide logo, one for a tall or square one) and their logo on all four walls of the 3D shaping bay. Phase 20 adds the files a working shaper has asked for: the full-size template as one long sheet for a roll printer, and 3D files in `.dxf` and STEP (`.step` / `.stp`) for CAD programs. Both are premium: a free shaper's sheet and room do not change.
+**Milestone v1.6 (Phases 19–22, complete 2026-12-15)** built the first premium features ahead of billing, and the founder added two more phases along the way. Phase 19 put a Pro shaper's own brand on the two things that leave the app: their logo, name, phone and address on the printed order form (one layout for a wide logo, one for a tall or square one) and their logo on all four walls of the 3D shaping bay. Phase 20 added the files a working shaper had asked for: the full-size template as one long sheet for a roll printer, and the board as a STEP solid and a 3D `.dxf` for CAD programs. Phase 21 opened the Community Board Shop: free shapers' boards public, 1–5 stars, the twenty best on the home page, a preview and Open as a Copy. Phase 22 read the blank catalogue's curves from the makers' own Shape3D files. A free shaper's sheet, room and files did not change. Pro is still a mark the founder sets by hand; turning on billing (the build guide's M5) is the next milestone, v1.7 — Turn on Pro.
 
 ## Milestones
 
@@ -24,7 +24,7 @@ Shaper started from a working prototype (built in Claude Design) that already pr
 - ✅ **v1.3 — Rocker from Real Blanks** — Phase 11 (shipped 2026-09-26)
 - ✅ **v1.4 — Foil the Way a Shaper Cuts It** — Phase 12 (shipped 2026-09-27)
 - ✅ **v1.5 — Ready for the Shapers** — Phases 13–18 (shipped 2026-11-14)
-- 🚧 **v1.6 — Premium: Your Brand and Pro Files** — Phases 19–20 (opened 2026-12-07 on branch `premium-branding`)
+- ✅ **v1.6 — Premium: Your Brand and Pro Files** — Phases 19–22 (shipped 2026-12-15)
 
 ## Phases
 
@@ -71,10 +71,10 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 17: BOTTOM — Bottom Contours a Shaper Can Map, Measure and Cut** - A BOTTOM screen between ROCKER and RAILS: Nose, Center and Tail each take one of six named cuts (flat, belly, vee, single or double concave) and the tail 4, 6 or 8 channels cut last; the bottom seen from above as a shade with a line every 1/16" of depth, a cross-section at a sliding station with gauge-style depths, DATA every 6" and a GUIDE card per cut; one foam-off number read by VOLUME, the 3D board, the CNC files and RAILS (opened 2026-11-08 from sketches 019–021) (completed 2026-11-11)
 - [x] **Phase 18: A GUIDE on Every Page** - A GUIDE tab, last on each of TEMPLATE, ROCKER, RAILS, VOLUME and FINS: one card per control or named choice with the board's own value, a cartoon of the open board with that one setting pushed through the app's own maths, two sentences and a How to shape note; FINS by setup with the MODEL INFO notes on the cards and that tab gone (opened 2026-11-09 from sketch 022 on branch `page-guides`; live 2026-11-10 as main `79110e41`)
 
-**Milestone v1.6 — Premium: Your Brand and Pro Files (open)**
+**Milestone v1.6 — Premium: Your Brand and Pro Files (complete)**
 
 - [x] **Phase 19: Your Brand on the Order Form and in the Shaping Bay** - A premium shaper uploads their logo and enters a company or shaper name, phone number and address once on their account; the order form carries them in one of two layouts (a wide logo above the lines, a tall or square logo beside them) and the logo hangs on all four walls of the 3D shaping bay; a free shaper's sheet and room stay as they are (opened 2026-12-07 on branch `premium-branding`) (completed 2026-12-08)
-- [x] **Phase 20: Pro Files — One Long Sheet and 3D CAD Files** - Premium file outputs: the full-size template as one long single sheet for a roll printer or print shop, and 3D files in `.dxf` and STEP (`.step` / `.stp`) for CAD programs
+- [x] **Phase 20: Pro Files — One Long Sheet and 3D CAD Files** - Premium file outputs: the full-size template as one long single sheet for a roll printer or print shop, and 3D files in `.dxf` and STEP (`.step` / `.stp`) for CAD programs (completed 2026-12-10 — live as main 263eb37f)
 - [x] **Phase 21: Community Board Shop** - Free shapers' boards are public, any public board can be rated 1–5 stars, the top 20 show as small cards under Start a Board on the home page, and a View all page (with Back) lists the top 50 at a time with a page turner, up to 10 small cards a row each showing the board's name, Length, Width, Volume and stars; a premium shaper's boards are private by default and can be made public (added 2026-12-10) (completed 2026-12-12 — live as main d962fa62)
 - [x] **Phase 22: High-Res Blanks from the Makers' Shape3D Files** - The blank catalogue's rocker, deck and outline curves read from US Blanks', Marko's and Arctic's own Shape3D files (Millennium when its files arrive), the originals git-ignored and never shared, one generated file only; catalogue links unchanged; PDFs and OLD files skipped (added 2026-12-14) (completed 2026-12-15 — live as main e7494d95)
 
@@ -197,162 +197,33 @@ founder's word. Full phase detail archived in
 [`.planning/milestones/v1.5-REQUIREMENTS.md`](milestones/v1.5-REQUIREMENTS.md); phase artifacts in
 [`.planning/milestones/v1.5-phases/`](milestones/v1.5-phases/).
 
-### Phase 22: High-Res Blanks from the Makers' Shape3D Files
+### Milestone v1.6: Premium: Your Brand and Pro Files (Phases 19–22, complete 2026-12-15)
 
-**Goal:** The blank catalogue's curves come from the makers' own Shape3D design files — US Blanks, Marko and Arctic now, Millennium when its files arrive — so ROCKER's blank, the blank seen from above, the custom rocker and the fit maths read the true rocker, deck and outline along the whole length instead of straight runs between the catalogue's stations every 6 or 12 inches. The files themselves stay on the founder's machine: the folder is git-ignored, a script reads it and writes one generated file the app ships, and no file bytes, licence strings or shaper names from inside them ever leave it; the files are never served, downloadable or written into any export. The Pick a Blank cards' catalogue links keep going to each maker's own PDF or web page. The two Arctic PDFs and any file marked OLD are skipped. (The founder, 2026-12-14: "I would like to do an update to the high res blank info first", before v1.7 Turn on Pro; his rulings in the to-do `.planning/todos/pending/2026-12-14-high-res-blanks-from-the-makers-shape3d-files.md`.)
-**Requirements**: D-01–D-27 in `22-CONTEXT.md` (D-22–D-27 added at the two looks) (the founder's rulings of 2026-12-14 — the files never leave his machine, one generated file, the curves win everywhere, stations every six inches, the file's length and litres, Arctic's plug rockers as a chooser with Natural first, no names from the files, the presets' move last after a look); the approved `22-UI-SPEC.md` (a row of rocker pills on the Pick a Blank card, `From the printed catalog`, the offer line with USE IT, the plug's name where Natural prints today)
-**Depends on:** Phase 21 (the catalogue, the blank picker and the .brd fit's blank suggestion as they stand); quick 261114-vwo (catalogue links)
-**Plans:** 7/7 plans executed — planned 2026-12-14; executed 2026-12-14/15; LIVE 2026-12-15 as main e7494d95 (production migrated 0020 and seeded by the founder); verified 2026-12-15
-
-Plans:
-**Wave 1** (main checkout only — the generator reads the git-ignored folder)
-
-- [x] 22-01-PLAN.md — The tracer: the Shape3D decoder, thinning and six-inch stations on synthetic XML; the generator writes US Blanks into the committed figures-only file with two oracle fixtures; `readShippedCatalog`, `prepareBlank` from knots, the stand-in on the overlay, and one browser proof (opus)
-
-**Wave 2** *(blocked on Wave 1)*
-
-- [x] 22-02-PLAN.md — Every maker: Arctic's plug rockers under reviewed names (Natural first, the closest file first where no Natural exists), Marko's hand table, the seven new blanks, duplicates and holds, the review report, and the DATASHEET's page-less catalogue line (opus; main checkout only)
-- [x] 22-03-PLAN.md — The database: migration 0020 (two nullable jsonb columns on `blanks`, development migrated here, production the founder's before the deploy), the row mapping over 230 blanks, the seed on the overlay, and the production recipe rewritten for a hand-written connection file (sonnet; main checkout only)
-- [x] 22-04-PLAN.md — The plug's name and the offer in the maths and the store: one naming helper on every line, `rockerEntries`/`entryRecord`/`curveOfferFor`, `applyCustomRocker` swapping to Natural in one step, a saved board keeping its plug, the order form's width test over every plug name (opus)
-
-**Wave 3** *(blocked on Wave 2)*
-
-- [x] 22-05-PLAN.md — The screens: the rocker chooser on a Pick a Blank card, the printed-catalog note, the offer line with USE IT, Customize Rocker on a plug board opening on Natural with its note, browser proofs on three devices, sixteen pictures and the founder's look (opus; blocking checkpoint)
-
-**Wave 4** *(blocked on Wave 3)*
-
-- [x] 22-06-PLAN.md — The presets' move (D-21): the preset generator on the overlay, a before/after litres table, re-pins by each fixture's own script, two named desktop baselines, and the founder's look at the rack and ROCKER (opus; blocking checkpoint)
-
-**Wave 5** *(blocked on Wave 4 and the code review)*
-
-- [x] 22-07-PLAN.md — Go-live: the gate with every EXIT line, the founder's production migration from his own connection file read back by the column check, the push and deploy marker, his production seed and `--check`, his live checks, and the CLAUDE.md recipe paragraph (sonnet; two blocking checkpoints)
-
-Cross-cutting constraints: nothing under `db/seed/blanks/3D_blank_files/` is ever staged; no name or text from inside a file anywhere in the repo; no 25.4 or bare 10 outside `lib/geometry/units.ts`; `readSeedCatalog` unchanged; goldens only from scripts.
-
----
-
-### Milestone v1.6: Premium: Your Brand and Pro Files (Phases 19–22, open)
-
-Opened 2026-12-07 on branch `premium-branding` at the founder's word: "Let's start a GSD phase on its own branch for a user uploading their own logo and contact info for personalized branding. This will be a premium feature." The first paid features, built before billing (the build guide's M5) so there is something worth paying for when it switches on.
-
-### Phase 19: Your Brand on the Order Form and in the Shaping Bay
-
-**Goal:** A premium shaper's order form and shaping bay carry their own brand. They upload a logo and type a company or shaper name (optional), a phone number and an address once, on their account; the printed order form shows the logo with those lines under it when the logo is wide, or the logo at the left of the box with the lines to its right when it is tall or square; and the logo hangs on all four walls of the 3D shaping bay. A free shaper sees exactly today's sheet and room.
-**Requirements**: R1–R5 (`19-SPEC.md`, the founder's words of 2026-12-07, locked in the discussion; the to-do of 2026-09-06 folded in; decisions D-01–D-25 in `19-CONTEXT.md`; the approved `19-UI-SPEC.md`)
-**Depends on:** Phase 18
-**Plans:** 9/9 plans complete
-
-Plans:
-**Wave 1**
-
-- [x] 19-01-PLAN.md — the first end-to-end slice: a premium shaper's logo and five lines print in the order form's top-left box, on SUMMARY's screen and in the PDF; a dev-only stand-in lets the browser tests play a premium shaper; a free shaper's form stays identical down to the last item
-
-**Wave 2** *(blocked on Wave 1 completion)*
-
-- [x] 19-02-PLAN.md — the brand kept on the account: nine empty places beside the shaper's other settings (migrated on the development database only), read back safely, left out of Export my designs, and named on the privacy page
-- [x] 19-03-PLAN.md — the rest of a branded form: any lines fit the box (the whole block shrinks together, a line is cut only past 5 pt), the shaper's logo takes the wordmark's place in the strip on page 2 and the bottom pages, and each page's foot reads "Made with www.ShaperAssistant.com"
-- [x] 19-05-PLAN.md — the shaper's own logo on all four walls of the 3D bay, fitted by its shape, and alone on the back wall when the room is hidden
-
-**Wave 3** *(blocked on Wave 2 completion)*
-
-- [x] 19-04-PLAN.md — saving the brand: the server re-checks premium on every write, each field saves on its own so two devices never wipe each other's lines, and a logo save that fails can say so
-
-**Wave 4** *(blocked on Wave 3 completion)*
-
-- [x] 19-06-PLAN.md — YOUR BRAND in App Default Settings: a free shaper sees it locked with one line; a premium shaper gets the five lines, two layout tiles that draw their own block, and a live preview of the box as it prints; the menu row now names the brand
-
-**Wave 5** *(blocked on Wave 4 completion)*
-
-- [x] 19-07-PLAN.md — Upload, Replace and Remove Logo: a PNG, JPG or SVG is resized in the browser to a bounded PNG or refused with a plain reason; Esc on the remove question keeps the settings open; the order form and the bay follow at once
-
-**Wave 6** *(blocked on Wave 5 completion)*
-
-- [x] 19-09-PLAN.md — a second, optional wall logo (the founder's ask at 19-07's look, D-26): its own Upload, Replace and Remove Wall Logo row under the Paper row, the same picture rules; the bay's walls hang it when stored, else the paper logo; the order form always prints the paper logo; three more nullable columns (migration 0015, development only); and the note under the five lines that they are optional (D-27)
-
-**Wave 7** *(blocked on Wave 6 completion)*
-
-- [x] 19-08-PLAN.md — go live: the gate first; then the founder's three hand steps as checkpoints (Clerk on both instances, the production migrations (0014 and 0015) read back as 18 of 18 columns, and his word); then the push, the deploy marker ("Your brand." on /privacy) and his checks on the live site, his iPhone and his printer
-
-Cross-cutting constraints: the premium mark is Clerk public metadata `{"plan":"pro"}` carried in the session token (D-20), read by one pure check on the server for every write; nothing prints or hangs until a logo is stored (D-23); every production step — Clerk, `npm run db:migrate:prod`, the push — is the founder's own hand at a blocking checkpoint, never an executor's action; the stand-in that lets tests play a premium shaper is dead in a production build; nothing on `premium-branding` pushes without the founder's word.
-
-### Phase 20: Pro Files — One Long Sheet and 3D CAD Files
-
-**Goal:** Premium file outputs beside the ones every shaper has: the full-size template as one long single sheet of paper (a roll printer's or a print shop's), and 3D files in `.dxf` and STEP (`.step` / `.stp`) that CAD programs open.
-**Requirements**: R1–R4 (`20-SPEC.md`, the founder's words of 2026-12-07, locked in the discussion; decisions D-01–D-24 in `20-CONTEXT.md`; the approved `20-UI-SPEC.md`)
-**Depends on:** Phase 19 (the premium mark)
-**Plans:** 5/5 plans complete in 3 waves (planned 2026-12-09; research 20-RESEARCH.md, rulings D-19–D-24); live 2026-12-10 as main 263eb37f
-
-Plans:
-
-**Wave 1** *(two plans that share no file — run side by side)*
-
-- [x] **20-01:** The tracer — a premium shaper's 3D page gets Export STEP File: the board as one smooth closed STEP solid, built ahead in a Worker (`Preparing…`), saved by one tap; a free shaper sees it locked with one line; the `proFiles` flag and the one shared download behind it
-- [x] **20-03:** The long sheet as pure code — one page 23" wide for a 24" roll, as long as the board, drawn with the tiled template's own helpers (the two-inch square recaptioned, a two-line note for the shop); the tiled templates byte-identical
-
-**Wave 2** *(blocked on Wave 1)*
-
-- [x] **20-02:** Export 3D .dxf File — Phase 16's wireframe byte for byte plus every screen triangle on a MESH layer, built in the same Worker, a second button and its done line; the pair locked together for a free shaper
-- [x] **20-04:** The Print Template window's fourth card, Full Sized Template - One Long Sheet: a tall preview cell at the page's true proportions, Download PDF inside the tap, the card locked for a free shaper
-
-**Wave 3** *(blocked on Wave 2)*
-
-- [x] **20-05:** Go-live — the scoped-then-full gate and the code review on the merged branch, the founder's Fusion 360 checks (one solid, volume within 0.5%, the .dxf's layers and mesh), the sheet at true size, the downloads on his iPhone, iPad, Home Screen app and Android, his typed "go", the push and the deploy marker, his live look
-
-Cross-cutting constraints: every file is the surface's own millimetres (D-17, Rule 2); the .brd, the tiled templates and the wireframe DXF layers are byte-identical to today; a free page never receives a way to make the files (D-15); nothing said under any button about omissions (D-04, D-06).
-
-### Phase 21: Community Board Shop
-
-**Goal:** Free shapers' boards are public, any public board can be rated 1–5 stars, the top 20 show as small cards under Start a Board on the home page, and a View all page (with Back) lists the top 50 at a time with a page turner, up to 10 small cards a row each showing the board's name, Length, Width, Volume and stars; a premium shaper's boards are private by default and can be made public. The founder's words of 2026-12-09; the earlier to-do `2026-11-15-community-board-rack.md` folds in.
-**Requirements**: R1–R8 (`21-SPEC.md`, the founder's words of 2026-12-09 and 2026-12-10, locked at planning 2026-12-11; decisions D-01–D-40 in `21-CONTEXT.md` (D-30–D-35 added 2026-12-11 during execution: a Pro shaper's logo on the preview, with a switch; D-36–D-40 added 2026-12-12: every signed-in shaper picks a unique display name once, "Shaper Assistant" reserved); the approved `21-UI-SPEC.md`)
-**Depends on:** Phase 20 (the premium mark decides private-by-default)
-**Plans:** 11/11 plans executed in 5 waves — LIVE 2026-12-12 22:47 PST as main d962fa62, the preview fix from the live look as 0fd1ecfe (quick 261212-w0v); COMPLETE 2026-12-14, verified 14/14 after the founder's five live checks with a second account (21-UAT.md) (21-10 added 2026-12-11 during execution, planned on Opus, D-30–D-35; 21-11 added 2026-12-12 during execution, planned on Opus, D-36–D-40) (planned 2026-12-11 on Fable; research 21-RESEARCH.md, pattern map 21-PATTERNS.md, rulings D-24–D-29; the checker passed with two accepted size warnings on 21-01 and 21-04 — the executor commits per task)
-
-Plans:
-
-- [x] 21-01-PLAN.md
-- [x] 21-02-PLAN.md
-- [x] 21-03-PLAN.md
-- [x] 21-04-PLAN.md
-- [x] 21-05-PLAN.md
-- [x] 21-06-PLAN.md
-- [x] 21-07-PLAN.md
-- [x] 21-08-PLAN.md
-- [x] 21-09-PLAN.md
-- [x] 21-10-PLAN.md
-- [x] 21-11-PLAN.md
-
-**Wave 1**
-
-- [x] **21-01:** The tracer — the database learns about public boards (migration 0016: `is_public`, `hidden_at`, `started_from`, `copy_count`, the `model_ratings` table, `display_name`), the home page grows the Community Board Shop shelf of twenty cards, `/shop` lists fifty a page with Back and a page turner, a card opens the preview (TOP VIEW · SIDE VIEW · 2× HEIGHT · BOTTOM, the stars, Sign in to rate) and Open as a Copy puts the board on the TEMPLATE page — from stand-in boards dead in production, ending in the founder's first look at eight pictures
-- [x] **21-02:** The blocked-word filter — the pruned LDNOOBW English list (CC-BY-4.0), the normaliser, word-boundary matching, 82 real shaper names pinned clean; server-only, for every plan that writes a name
-
-**Wave 2** *(blocked on Wave 1)*
-
-- [x] **21-03:** The preview's three actions — pressable stars for a signed-in shaper (one rating per account, changeable, never on your own board), Report Board sending one email to support@ that never names the reporter (D-28), and Hide from the Shop for the founder alone, which also blanks the hidden name from every copy (D-26, D-27)
-- [x] **21-04:** What saving means now — a free shaper's new board is public and the save box says so with a plain link to /privacy (D-29), a Pro shaper's is private, every board gets its Make public row (one-way without Pro, both ways with it), the rack caption reads In the Shop / Hidden from the Shop / Started from on the Last touched line (D-24), and a copy's first save counts on the original
-- [x] **21-05:** The maker's name — a COMMUNITY group in App Default Settings with one Display name field, empty by default, checked against the blocked words, a premium shaper offered their brand name; shown as "Shaped by …" on their public boards and nowhere else
-- [x] **21-06:** The Privacy and Terms pages tell the truth about the Shop — one rewritten paragraph each, in the founder's approved words, replacing the standing sentence that promised the opposite
-- [x] **21-07:** Housekeeping the Shop made due — the five places that wrote a litres figure by hand now call the one formatter the Shop card uses, and the units ledger forbids a sixth; no pixel changes
-
-**Wave 3** *(blocked on Wave 2)*
-
-- [x] **21-10:** A Pro shaper's logo on the preview of their public boards — the order form's logo beside "Shaped by" at 32 dots, read on the server by the board's owner (premium at read time, Phase 19's lapse rule), only on the opened preview's payload, never on the cards; a `Show my logo in the Shop` switch in the COMMUNITY group (on by default, one nullable column, migration 0017 applied with 0016 at go-live); the report email says when a logo showed; the founder's look at the checkpoint (D-30–D-35, the founder 2026-12-11: "Add it. But the user needs the option to turn it off if they want.")
-
-**Wave 4** *(blocked on Wave 3)*
-
-- [x] **21-08:** The proofs that hold the Shop to its rules — the stand-in dead in a production build, `/shop` open to everyone and off the eight-screen row, no Shop component doing its own maths or units, the word list and the founder's claim never in the browser, the public reads' owners pinned, the ownership walk covering the new action
-- [x] **21-11:** Every signed-in shaper picks a display name once, in a box that can't be closed until a name is saved (a Pro's brand name ready in it); names are unique across accounts (migration 0018, an index alone), never empty, and "Shaper Assistant" is kept for shaperassistant.com accounts; the founder's look at the checkpoint (D-36, D-38–D-40, the founder 2026-12-12: "Let's not allow anonymous actually.")
-
-**Wave 5**
-
-- [x] **21-09:** Go-live — the gate on the merged branch in the main checkout, the code review, the founder's three hand steps in order (the founder mark in both Clerk instances, the production migration read back, his typed "go"), the push, the deploy marker polled live, his live checks, the to-do closed
-
-Cross-cutting constraints: every number through `lib/geometry/units.ts` and every drawing from the geometry the design pages use (Rule 1, Rule 2); the three screen switches never conflated (width picks the layout, pointer the sizing, height the short screen); a public read never joins on the owner's account (D-11); the stand-in boards and the blocked-word list never reach a production bundle; nothing pushes without the founder's typed word.
+Shipped — 32 plans across four phases (2026-12-07 → 2026-12-15), with 37 quick tasks and 18 fast tasks run between
+v1.5's close and this one. Opened on branch `premium-branding` at the founder's word: "Let's start a GSD phase on its
+own branch for a user uploading their own logo and contact info for personalized branding. This will be a premium
+feature." Phase 19 (Your Brand on the Order Form and in the Shaping Bay): a Pro shaper's logo, name, phone and
+address on the order form in one of two layouts, and the logo on the 3D bay's four walls, live 2026-12-08 as main
+`927851ea`. Phase 20 (Pro Files): the Full Sized Template as one long sheet for a 24" roll, Export STEP File and
+Export 3D .dxf File, live 2026-12-10 as main `263eb37f`. Phase 21 (Community Board Shop, added 2026-12-10): public
+boards, 1–5 stars, the top twenty under Start a Board, `/shop` fifty a page, a preview and Open as a Copy, Report,
+Hide and a display name for every signed-in shaper, live 2026-12-12 as main `d962fa62` and tuned by thirteen quick
+tasks after the founder's walk. Phase 22 (High-Res Blanks from the Makers' Shape3D Files, added 2026-12-14): 142 of
+the 230 blanks read from US Blanks', Marko's and Arctic's own files, Arctic's plug rockers in a chooser, the files
+never leaving the founder's machine, live 2026-12-15 as main `e7494d95`. Outside the phases: every slider speaking its
+name, the `.brd` import's closer bottom and nose-concave fits, a centre-to-nose rail blend, the order form as a PDF,
+the Board Rack's row rule, the app and tab icons and the account panel following the theme — the last of it live as
+main `4f9ce6c7`. No milestone audit was run; each phase closed on its own verification, all four passed, with five
+overrides recorded at the founder's word in Phases 19 and 20. Pro is a mark set by hand; billing is v1.7. Full phase
+detail archived in
+[`.planning/milestones/v1.6-ROADMAP.md`](milestones/v1.6-ROADMAP.md); requirements in
+[`.planning/milestones/v1.6-REQUIREMENTS.md`](milestones/v1.6-REQUIREMENTS.md); phase artifacts in
+[`.planning/milestones/v1.6-phases/`](milestones/v1.6-phases/).
 
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 6 → 7 (v1.1, complete) → 8 → 9 → 10 (v1.2, complete) → 11 (v1.3, complete) → 12 (v1.4, complete) → 13 → 14 → 15 → 16 → 17 → 18 (v1.5, complete; 18 went live first, 2026-11-10, while 17 was still building on its branch) → 19 → 20 → 21 (v1.6, open)
+Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 6 → 7 (v1.1, complete) → 8 → 9 → 10 (v1.2, complete) → 11 (v1.3, complete) → 12 (v1.4, complete) → 13 → 14 → 15 → 16 → 17 → 18 (v1.5, complete; 18 went live first, 2026-11-10, while 17 was still building on its branch) → 19 → 20 → 21 → 22 (v1.6, complete)
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
@@ -377,3 +248,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 19. Your Brand on the Order Form and in the Shaping Bay | 9/9 | Complete    | 2026-12-08 |
 | 20. Pro Files — One Long Sheet and 3D CAD Files | 5/5 | Complete    | 2026-12-10 |
 | 21. Community Board Shop | 11/11 | Complete    | 2026-12-12 |
+| 22. High-Res Blanks from the Makers' Shape3D Files | 7/7 | Complete    | 2026-12-15 |

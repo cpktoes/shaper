@@ -2,18 +2,18 @@
 gsd_state_version: 1.0
 milestone: v1.6
 milestone_name: "Premium: Your Brand and Pro Files"
-current_phase: 22
-status: completed
-stopped_at: "Phase 22 COMPLETE and LIVE 2026-12-15 — main e7494d95 deployed 20:37Z; production migrated 0020 (3 of 3 columns, 21 migrations) and seeded (230 blanks, 142 with curves, 230/230 matching) by the founder; verified 5/5 truths, 27/27 rulings (22-VERIFICATION.md); next: the v1.6 milestone close is his call, then v1.7 Turn on Pro; leftovers in todos 2026-12-15-*"
-last_updated: "2026-12-15T21:20:57.468Z"
+status: Awaiting next milestone
+stopped_at: "Milestone v1.6 (Premium: Your Brand and Pro Files) CLOSED 2026-12-15 at the founder's word and archived: four phases (19–22), the last work live as main 4f9ce6c7; five to-dos carried forward. No milestone is open. Next: v1.7 Turn on Pro, after Fable returns on 2026-12-18 at 04:00 PST; meanwhile the founder is gathering more blank information from the makers."
+last_updated: "2026-12-16T06:02:44.000Z"
 last_activity: 2026-12-15
-last_activity_desc: Quick 261215-s5l — the Shop preview drops its outline
+last_activity_desc: Milestone v1.6 closed and archived at the founder's word; records tidied
 progress:
-  total_phases: 3
+  total_phases: 4
   completed_phases: 4
-  total_plans: 25
-  completed_plans: 25
+  total_plans: 32
+  completed_plans: 32
   percent: 100
+current_phase: 22
 current_phase_name: High-Res Blanks from the Makers' Shape3D Files
 ---
 
@@ -21,23 +21,23 @@ current_phase_name: High-Res Blanks from the Makers' Shape3D Files
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-11-14)
+See: .planning/PROJECT.md (updated 2026-12-15)
 
 **Core value:** The rail-band and fin-placement calculators produce numbers a shaper trusts enough to cut foam to — everything else supports that.
-**Current focus:** Phase null
+**Current focus:** No milestone is open. v1.6 — Premium: Your Brand and Pro Files — closed 2026-12-15; the next is v1.7 — Turn on Pro (billing through Clerk Billing, with the Pro files built on the server first), opened when Fable returns on 2026-12-18 at 04:00 PST. Meanwhile the founder is gathering more blank information from the makers. What is left from v1.6 is filed as to-dos
 
 ## Current Position
 
-**Milestone v1.5 — Ready for the Shapers — closed and archived 2026-11-14**, at the founder's word ("Yes let's close it and clean everything up."). Six phases, 13–18, all complete: Phase 13 (the app made ready for the 2026-10-10 showing; 13 of 13 items closed, item 9 unbuilt), Phase 14 (Realistic Surfboard Flow), Phase 15 (The Board Rack), Phase 16 (3D Board and CNC Export), Phase 17 (BOTTOM) and Phase 18 (A GUIDE on Every Page), with about 85 quick tasks and 80 fast tasks between and after them. The last of that work — opening an AkuShaper or Shape3D `.brd` as a board, fins in the `.brd` export, the tail rail's new default, a Twin's Aft/Forward position to 10", boards from 4'0" to 12'0" and 31" wide from 8'0", the printed bottom tables on a sheet each — went live the same day as main `ce73ff35` after the full gate (13,687 unit tests, a production build with its own tests, the full browser suite on a computer and two phones) and a code review of the whole branch.
+**Milestone v1.6 — Premium: Your Brand and Pro Files — closed and archived 2026-12-15**, at the founder's word ("close v1.6. I'll work on getting more of the new blank info."). Four phases, 19–22, all complete and live: Phase 19 (a Pro shaper's own brand on the order form and the 3D bay's walls, live 2026-12-08 as main `927851ea`), Phase 20 (one long sheet, STEP and 3D `.dxf`, live 2026-12-10 as main `263eb37f`), Phase 21 (the Community Board Shop, live 2026-12-12 as main `d962fa62`) and Phase 22 (the makers' own Shape3D curves for 142 of the 230 blanks, live 2026-12-15 as main `e7494d95`, production migrated and seeded by the founder) — 32 plans, with 37 quick tasks (one parked) and 18 fast tasks between v1.5's close and this one. The last of that work, the Shop's fixes of 2026-12-15 (quicks 261215-qip, s5j, s5k, s5l), is live as main `4f9ce6c7`.
 
-Archived: the roadmap as shipped in [milestones/v1.5-ROADMAP.md](milestones/v1.5-ROADMAP.md), the requirements and their outcomes in [milestones/v1.5-REQUIREMENTS.md](milestones/v1.5-REQUIREMENTS.md), the six phase folders in [milestones/v1.5-phases/](milestones/v1.5-phases/); the entry is in [MILESTONES.md](MILESTONES.md) and the retrospective in [RETROSPECTIVE.md](RETROSPECTIVE.md). Tagged `v1.5`.
+Archived: the roadmap as shipped in [milestones/v1.6-ROADMAP.md](milestones/v1.6-ROADMAP.md), the requirements and their outcomes in [milestones/v1.6-REQUIREMENTS.md](milestones/v1.6-REQUIREMENTS.md), the four phase folders in [milestones/v1.6-phases/](milestones/v1.6-phases/); the entry is in [MILESTONES.md](MILESTONES.md) and the retrospective in [RETROSPECTIVE.md](RETROSPECTIVE.md).
 
-Before this: v1.4 — Foil the Way a Shaper Cuts It — closed 2026-09-27, archived and tagged `v1.4`; v1.0–v1.3 sit alongside.
+Before this: v1.5 — Ready for the Shapers — closed 2026-11-14, archived and tagged `v1.5`; v1.0–v1.4 sit alongside.
 
-Phase: 22
-Plan: Not started
-Status: All phases complete
-Last activity: 2026-12-15 — Quick 261215-s5l: the Shop preview drops its outline, mesh always on
+Phase: none — no milestone open
+Plan: —
+Status: Awaiting the next milestone (v1.7 — Turn on Pro)
+Last activity: 2026-12-15 — Milestone v1.6 closed and archived
 
 ## Performance Metrics
 
@@ -187,15 +187,18 @@ Recent decisions affecting current work:
 - Phase 21 added (2026-12-10): Community Board Shop — milestone v1.6, the founder's choice over a new milestone; public free boards, 1–5 stars, top 20 under Start a Board, View all by 50, premium boards private by default; folds in the 2026-11-15 community-board-rack to-do; next /gsd-discuss-phase 21
 - Phase 21 LIVE (2026-12-12 22:47 PST, main d962fa62): the Community Board Shop, 11 plans; production migrated by the founder first (0016–0018); the preview fix from his live look as main 0fd1ecfe (quick 261212-w0v); the 2026-11-15 community-board-rack to-do closed 2026-12-13
 - Phase 22 added (2026-12-14): High-Res Blanks from the Makers' Shape3D Files — milestone v1.6, the founder's word ("start /gsd-phase 22 for blank updates and begin the discussion steps"); the catalogue's curves from US Blanks', Marko's and Arctic's own Shape3D files (Millennium later), originals git-ignored and never shared, one generated file; folds in the 2026-12-14 to-do; before v1.7 Turn on Pro; next /gsd-discuss-phase 22
+- Phase 22 LIVE (2026-12-15, main e7494d95): the makers' own curves for 142 of the 230 blanks; production migrated (0020) and seeded by the founder from his own connection file, read back green
+- Milestone v1.6 closed (2026-12-15) at the founder's word: Phases 19–22 archived to `milestones/v1.6-phases/`; next v1.7 — Turn on Pro
 
 ### Pending Todos
 
-4 pending (tidied 2026-11-16, fast 219: the list here had not been kept since the v1.5 close, and every other to-do it named is closed under `.planning/todos/completed/`):
+5 pending at the v1.6 close (2026-12-15); every other to-do is closed under `.planning/todos/completed/`:
 
 - [major/export] Read and write quad and five-fin setups in a .brd (waits on a quad file saved from a licensed AkuShaper) — `.planning/todos/pending/2026-11-14-read-and-write-quad-and-five-fin-setups-in-a-brd.md`
-- [minor/general] Brand the order form with a shaper's own logo and contact details (paid tier, next milestone) — `.planning/todos/pending/2026-09-06-brand-the-order-form-for-paid-shapers.md`
-- ~~[minor/community] A community Board Rack of boards other shapers have made public~~ — closed 2026-12-13 by Phase 21, the Community Board Shop: `.planning/todos/completed/2026-11-15-community-board-rack.md`
 - [minor/export] Belly bottoms and Symmetrical (50/50) rails in the .brd import (the founder, 2026-11-16; set aside during quick 261116-jqz) — `.planning/todos/pending/2026-11-16-belly-bottoms-and-symmetrical-rails-in-the-brd-import.md`
+- [major/premium] Build the Pro files (long sheet, STEP, 3D .dxf) on the server before paid tiers launch — v1.7's first job — `.planning/todos/pending/2026-12-10-build-pro-files-on-the-server-before-paid-tiers.md`
+- [testing, no severity set] The iPhone board-file preview browser tests stall at "Reading the file…" under the webpack dev server only, and did so before Phase 22 — `.planning/todos/pending/2026-12-15-iphone-board-file-preview-tests-stall-before-phase-22.md`
+- [blanks, no severity set] Phase 22 leftovers for quick tasks — the GUIDE words page's Shortboard figures, two hair-width custom-rocker rules, the words tests on the printed blank, the picker's maker+name search, the seven new blanks' store links, the no-Natural blanks' printed figures, the review's seven Info items — `.planning/todos/pending/2026-12-15-phase-22-leftovers-for-quick-tasks.md`
 
 ### Blockers/Concerns
 
@@ -548,6 +551,19 @@ Recent decisions affecting current work:
 
 **Closed 2026-09-27 by Phase 13 item 2 (quick 260927-pij):** the seven debug sessions (now `status: resolved` in `.planning/debug/resolved/`, each citing the plan and commits that shipped its fix), the five quick-task records (the three 260910 SUMMARYs and 260914-rj0 marked complete on their browser readings and specs; the empty star-named `260818*-rebuild-volume*` folder removed), the phone-width todo (delivered by Phases 9–10), and both open WINDOWS.md entries (entry 1 fixed — Phase 1's own UAT ran those production checks the afternoon it was logged; entry 2 waived as superseded by later real-phone walks). The scanner now lists only the 9 real backlog todos. Corrections to the attributions in the tables below, from the commits: order-form-letter-blank-pages shipped in plan 08-09 (1360d62, bc9f13d), not a quick task; fin-placement-numbers-in-cm in 06-08 (907bd5d, 909f72c); typed-length-box-too-narrow in 06-09 (e76c237); phone-print-button-does-nothing through 09-09's iOS note (ab6905f, f3da72b, 85bbaf5) — the PDF route its diagnosis floated was never built. The tables stay as the record of each close.
 
+### Acknowledged at the v1.6 close (2026-12-15)
+
+Five pending to-dos acknowledged and carried forward at the milestone close, on the founder's word ("close v1.6. I'll work on getting more of the new blank info."), and one parked quick task. The scanner's other items were settled before the archive rather than deferred: quick 261114-vwo's record is marked complete now that it is live (216 of the 230 blanks carry a catalogue link on the live site), and quick 261126-akp's is marked complete as parked by the founder's choice. Every one is named here.
+
+| Kind | Filed | Title | Area | Severity | At the close |
+|------|-------|-------|------|----------|--------------|
+| todo | 2026-11-14 | Read and write quad and five-fin setups in a .brd | export | major | carried forward — waits on a quad file saved from a licensed AkuShaper |
+| todo | 2026-11-16 | Belly bottoms and Symmetrical (50/50) rails in the .brd import | export | minor | carried forward |
+| todo | 2026-12-10 | Build the Pro files (long sheet, STEP, 3D .dxf) on the server before paid tiers launch | premium | major | carried forward — v1.7's first job |
+| todo | 2026-12-15 | The iPhone board-file preview browser tests stall at "Reading the file…" under the webpack dev server only — and did so before Phase 22 | testing | not set | carried forward |
+| todo | 2026-12-15 | Phase 22 leftovers for quick tasks (the GUIDE words page's Shortboard figures, two hair-width custom-rocker rules, the seven new blanks' store links and more) | blanks | not set | carried forward |
+| quick | 2026-11-26 | 261126-akp — start the nose rail at a rolled nose concave's mark | geometry | — | parked by the founder ("2, park it"); nothing shipped; the code kept on branch `archive/261126-akp-rail-from-mark` |
+
 ### Acknowledged at the v1.5 close (2026-11-14)
 
 26 pending to-dos acknowledged and carried forward at the milestone close, on the founder's word ("close it and clean everything up"). The scanner's other items were settled before the archive rather than deferred: the two debug notes whose fixes shipped in Phase 17 are filed under `.planning/debug/resolved/`, two quick-task records with no status line are marked complete, and Phase 18's five checks left to a person are ruled (three, 2026-11-10), his to edit (the words) or carried as a to-do (the screen-reader caption). The scanner's headline lists five to-dos and folds the rest into "and more"; every one is named here.
@@ -679,10 +695,10 @@ Items acknowledged and carried forward from previous milestone close:
 | 260824-p03 | Apply the founder's blue palette to both ramps (accent #3490bc/#2d7495 replacing cyan, ink #010d1f, warm light well, slate dark well, wash 10%/20%). Accent now clears 3:1 on its ground so it no longer needs a boundary stroke; on-accent is now theme-dependent. Four well pairings recorded as latent-under-bar | 2026-08-24 | 71e100c | [260824-p03-apply-the-founder-s-new-light-and-dark-r](./quick/260824-p03-apply-the-founder-s-new-light-and-dark-r/) |
 | 260824-p88 | Dark ramp to green phosphor (#00ff40 ink/line/accent, #a8ffbe muted, on-accent = ground, wash 5%). All pairings pass and it resolves the blue ramp's well failures; accent pair collapses to one value, line-faint no longer faint, muted brighter than ink. Proves the 260824-nhh on-fill fix — old code would draw #00ff40 on #00ff40 | 2026-08-24 | 75fe27f | [260824-p88-green-phosphor-dark-ramp](./quick/260824-p88-green-phosphor-dark-ramp/) |
 | 260824-pdg | Promote the app's regions into the contract: --surf-sidebar, --surf-canvas and --surf-tab-active added to both ramps and wired through 24 call sites including everything nested inside a region; widepoint dropped as its own colour and derived from accent-ink. Bench rebuilt with a Regions group and a 29-row audit | 2026-08-24 | 2a8bca8 | [260824-pdg-promote-app-regions-into-the-token-contr](./quick/260824-pdg-promote-app-regions-into-the-token-contr/) |
-| 260824-tef | Borders onto the line tokens: 42 hand-mixed muted opacities (six weights) to --surf-line (5 control edges) and --surf-line-faint (37 dividers/rules/grids), plus two more found hiding as color-mix in the --outline-* CSS layer. Light unchanged; dark hairlines now glow, per the ramp's own line-faint value | 2026-08-24 | 28597e0 | [260824-tef](./quick/260824-tef-*/) |
-| 260824-tg3 | surf-black onto ink and on-accent: 79 sites to *-surf-ink, 4 border edges on the accent fill to border-surf-on-accent (they had gone invisible in the green ramp where ink == accent) | 2026-08-24 | 7d5746b | [260824-tg3](./quick/260824-tg3-*/) |
-| 260824-th9 | surf-muted onto surf-ink-muted: 95 occurrences, pure rename, no value changes | 2026-08-24 | 9fb52a5 | [260824-th9](./quick/260824-th9-*/) |
-| 260824-tih | shadcn's neutrals onto the surf contract: 18 live + 13 unused tokens mapped in globals.css so components/ui/* stays regeneration-safe; 83 per-theme declarations deleted, net -90 lines. Closes the border/input 1.26:1 gap. No oklch left outside a comment | 2026-08-24 | eca3446 | [260824-tih](./quick/260824-tih-*/) |
+| 260824-tef | Borders onto the line tokens: 42 hand-mixed muted opacities (six weights) to --surf-line (5 control edges) and --surf-line-faint (37 dividers/rules/grids), plus two more found hiding as color-mix in the --outline-* CSS layer. Light unchanged; dark hairlines now glow, per the ramp's own line-faint value | 2026-08-24 | 28597e0 | [260824-tef](./quick/260824-tef-borders-onto-the-line-tokens/) |
+| 260824-tg3 | surf-black onto ink and on-accent: 79 sites to *-surf-ink, 4 border edges on the accent fill to border-surf-on-accent (they had gone invisible in the green ramp where ink == accent) | 2026-08-24 | 7d5746b | [260824-tg3](./quick/260824-tg3-surf-black-onto-the-ink-and-on-accent-ro/) |
+| 260824-th9 | surf-muted onto surf-ink-muted: 95 occurrences, pure rename, no value changes | 2026-08-24 | 9fb52a5 | [260824-th9](./quick/260824-th9-surf-muted-onto-ink-muted/) |
+| 260824-tih | shadcn's neutrals onto the surf contract: 18 live + 13 unused tokens mapped in globals.css so components/ui/* stays regeneration-safe; 83 per-theme declarations deleted, net -90 lines. Closes the border/input 1.26:1 gap. No oklch left outside a comment | 2026-08-24 | eca3446 | [260824-tih](./quick/260824-tih-shadcn-neutrals-onto-the-surf-contract/) |
 | 260824-tq7 | Retire the literal token names: last 54 occurrences migrated (surf-base/accent-cyan/accent-orange -> ground/accent/warning) in one longest-first pass, then the frozen alias block deleted once the rename made it duplicate the semantic bridge. Bridge is now 17 tokens, each declared once; literal names 291 -> 0 | 2026-08-24 | 35f4c57 | [260824-tq7-clear-the-last-literal-token-names](./quick/260824-tq7-clear-the-last-literal-token-names/) |
 | 260824-um4 | Four themes via a registry in lib/theme.ts (Daylight/Chalk light, Slate/Phosphor dark); two revived from this project's own verified palettes. :not() guards dropped — specificity and source order suffice. All four CSS blocks generated from one definition. Bench gets a four-chip picker and exports every theme at once | 2026-08-24 | 8d69b05 | [260824-um4-four-named-themes-two-light-two-dark](./quick/260824-um4-four-named-themes-two-light-two-dark/) |
 | 260824-uyz | Save the colour bench source to .planning/sketches/themes/ with a README recording the published artifact URL, how to republish to it, and the hand-kept PUBLISHED/globals.css drift coupling that no test can cover. Flags default.css as stale | 2026-08-24 | (this commit) | [260824-uyz-save-the-colour-bench-into-the-repo](./quick/260824-uyz-save-the-colour-bench-into-the-repo/) |
@@ -702,11 +718,13 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-15T00:26:57.966Z
-Stopped at: Phase 22 context gathered 2026-12-14 (D-01–D-17); next /gsd-plan-phase 22 (research first: Shape3D decoding, name matching, the generated file)
-Resume file: .planning/phases/22-high-res-blanks-from-the-makers-shape3d-files/22-CONTEXT.md
-Next action: the founder's go to push quick 261212-w3q (install as an app); the two follow-up to-dos (remove-rating button; founder-only Unhide, pending his ruling); Phase 21's verification and the v1.6 milestone close are his call
+Last session: 2026-12-16T06:02:44.000Z
+Stopped at: Milestone v1.6 closed and archived 2026-12-15; main `4f9ce6c7` is the live code
+Resume file: .planning/MILESTONES.md
+Next action: the founder opens v1.7 — Turn on Pro — when Fable returns (2026-12-18, 04:00 PST); the first job is building the Pro files on the server (to-do 2026-12-10), then billing through Clerk Billing. Until then he is gathering more blank information from the makers, and the to-dos in Pending Todos are the list
 
 ## Operator Next Steps
 
-- Start the next milestone with /gsd-new-milestone
+- Start v1.7 — Turn on Pro — with /gsd-new-milestone once Fable is back (2026-12-18, 04:00 PST): billing through Clerk Billing, with the Pro files built on the server first (to-do 2026-12-10)
+- When more of the makers' blank files arrive (Millennium's among them), rerun Phase 22's generator in the main checkout, commit the generated file and go live after the gate; then the founder seeds production from his own connection file and reads it back with `--check` (no new migration is needed)
+- Pick up the Phase 22 leftovers as quick tasks when convenient (the seven new blanks' store links first, once he has them)

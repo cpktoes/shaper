@@ -2,7 +2,7 @@
 
 ## What This Is
 
-A web app that helps surfboard shapers — hobbyist, professional, and curious surfers — design custom boards. Users set overall dimensions, then shape an outline curve, rocker profile, rail contour, and foil, and place fins, with rail-band dimensions, fin placement, and board volume *calculated* from real shaping formulas rather than just hand-drawn. Designs are saved as named models and can be exported as printable full-size templates. Public sharing and paid tiers come later, once real shapers have used the free version.
+A web app that helps surfboard shapers — hobbyist, professional, and curious surfers — design custom boards. Users set overall dimensions, then shape an outline curve, rocker profile, rail contour, and foil, and place fins, with rail-band dimensions, fin placement, and board volume *calculated* from real shaping formulas rather than just hand-drawn. Designs are saved as named models and can be exported as printable full-size templates. Since v1.6 shapers share boards in the Community Board Shop and the first Pro features exist, behind a mark the founder sets by hand; paid tiers come next (v1.7).
 
 ## Core Value
 
@@ -16,6 +16,28 @@ The rail-band and fin-placement calculators produce numbers a shaper trusts enou
 - **Strategy notes**: See `M1`–`M6` build order in Context below
 
 ## Current State
+
+**Shipped: v1.6 — Premium: Your Brand and Pro Files** (2026-12-15, Phases 19–22: 32 plans, with 37 quick tasks and 18 fast tasks between v1.5's close and this one)
+
+The first features worth paying for, built before anyone can pay, and two more phases the founder added on the way.
+A Pro shaper's own logo, name, phone and address print on the order form, in a layout chosen by the logo's shape, and
+the logo hangs on the four walls of the 3D shaping bay (Phase 19). Their template comes out as one long sheet for a
+24" roll printer, and their board as a STEP solid and a 3D `.dxf` for CAD programs (Phase 20). Every shaper gained the
+Community Board Shop: a free shaper's boards are public and a Pro's private until made public, any public board takes
+1–5 stars, the twenty best stand under Start a Board, `/shop` lists fifty a page, a card opens a preview with Open as a
+Copy, and every signed-in shaper picks a unique display name (Phase 21, tuned by thirteen quick tasks after the
+founder's walk). The blank catalogue now reads US Blanks', Marko's and Arctic's own Shape3D files, so 142 of the 230
+blanks show the true rocker, deck and outline along their whole length, with Arctic's plug rockers in a chooser on the
+Pick a Blank card (Phase 22). Between and around the phases: every slider speaks its name to a screen reader, the
+`.brd` import fits bottoms and nose concaves closer, a centre-to-nose rail blend, the order form as a PDF that prints
+from the Home Screen app, the Board Rack only as wide as its boards, the app and tab icons, catalogue links on 216
+blanks, and the account panel following the app's theme.
+
+Underneath: 16,638 unit tests and the full browser suite (4,323 tests on a computer and two phones) at Phase 22's
+go-live gate, with its five desktop failures fixed and the desktop re-run green; eight database migrations
+(0013–0020), each applied to production with the founder; no new package. Pro is still a mark the founder
+sets by hand on a shaper's account, and the Pro files are made in the shaper's own browser; both change in v1.7. Live
+as main `4f9ce6c7`.
 
 **Shipped: v1.5 — Ready for the Shapers** (2026-11-14, Phases 13–18: Phase 13's thirteen items, 82 plans in Phases 14–18, and about 85 quick tasks between and after them)
 
@@ -139,18 +161,54 @@ Before that, **v1.0 — the design tool, in inches** (2026-08-29, Phases 1–4):
 prototype ported into a real Next.js app and live on Vercel, with accounts and saved designs,
 verified geometry math, live volume, printable full-size templates, and the rocker and foil editors.
 
-Archives: [v1.5](milestones/v1.5-ROADMAP.md) · [v1.4](milestones/v1.4-ROADMAP.md) · [v1.3](milestones/v1.3-ROADMAP.md) · [v1.2](milestones/v1.2-ROADMAP.md) · [v1.1](milestones/v1.1-ROADMAP.md) · [v1.0 phases](milestones/v1.0-phases/)
+Archives: [v1.6](milestones/v1.6-ROADMAP.md) · [v1.5](milestones/v1.5-ROADMAP.md) · [v1.4](milestones/v1.4-ROADMAP.md) · [v1.3](milestones/v1.3-ROADMAP.md) · [v1.2](milestones/v1.2-ROADMAP.md) · [v1.1](milestones/v1.1-ROADMAP.md) · [v1.0 phases](milestones/v1.0-phases/)
 
-## Current Milestone: v1.6 — Premium: Your Brand and Pro Files (opened 2026-12-07)
+## Current Milestone: none open
 
-The first premium features, built on branch `premium-branding` before billing (M5) switches on. **Phase 19** — a shaper's own logo, company or shaper name, phone number and address, entered once on the account, printed on the order form in one of two layouts (wide logo above the lines; tall or square logo beside them) and hung on all four walls of the 3D shaping bay; a free shaper's sheet and room unchanged. **Phase 20** — the full-size template as one long single sheet for a roll printer, and 3D files in `.dxf` and STEP (`.step` / `.stp`) for CAD programs. The founder's words are in each phase's SPEC.md.
+v1.6 closed on 2026-12-15 at the founder's word ("close v1.6. I'll work on getting more of the new blank info."). The
+next milestone is **v1.7 — Turn on Pro**, the build guide's M5: billing through Clerk Billing so a shaper can pay for
+Pro, with the Pro files (the long sheet, STEP and the 3D `.dxf`) built on the server first, so a free page cannot make
+them at all (the to-do of 2026-12-10). It opens with `/gsd-new-milestone` when Fable returns on 2026-12-18; until then
+the founder is gathering more blank information from the makers. Five to-dos are carried forward in STATE.md.
 
-## Before it: v1.5 closed, no milestone open (2026-11-14 to 2026-12-07)
+<details>
+<summary>How v1.6 opened and grew — Phases 19–22 as they landed</summary>
 
-v1.5 closed on 2026-11-14 at the founder's word. The next milestone is his to open with `/gsd-new-milestone`; the
-build guide's next step is M5, going public with tiered subscriptions, and 26 to-dos are carried forward in
-STATE.md — among them quad and five-fin setups in a `.brd`, the exported fin files checked in AkuShaper and
-Shape3D, and the founder's open calls on the board-file preview.
+Opened 2026-12-07 on branch `premium-branding` at the founder's word: "Let's start a GSD phase on its own branch for a
+user uploading their own logo and contact info for personalized branding. This will be a premium feature." The first
+paid features, built before billing (M5) so there is something worth paying for when it switches on.
+
+- **Phase 19, live 2026-12-08 (main `927851ea`):** a Pro shaper's logo, company or shaper name, phone and address,
+  entered once on the account, printed on the order form in one of two layouts (a wide logo above the lines, a tall or
+  square one beside them) and hung on all four walls of the 3D shaping bay, with an optional second logo for the walls;
+  a free shaper's sheet and room unchanged. Production carried migrations 0014 and 0015 before the deploy.
+- **Phase 20, live 2026-12-10 (main `263eb37f`):** the Full Sized Template as one long sheet for a 24" roll, Export
+  STEP File and Export 3D .dxf File, all three Pro. Fusion 360 measured a channelled board's STEP wrong; fixed the same
+  day (quick 261210-iuj).
+- **Phase 21, added 2026-12-10 at the founder's choice over a new milestone, live 2026-12-12 (main `d962fa62`):** the
+  Community Board Shop, folding in the community-rack to-do of 2026-11-15. A display name for every signed-in shaper
+  came in during the build ("Let's not allow anonymous actually.", 2026-12-12); the founder's live walk with a second
+  account passed on 2026-12-14, and thirteen quick tasks tuned the preview, the score and the marks through 2026-12-15.
+- **Phase 22, added 2026-12-14 ("I would like to do an update to the high res blank info first"), live 2026-12-15
+  (main `e7494d95`):** the makers' own Shape3D curves for 142 of the 230 blanks, the files git-ignored and never
+  shared; production migrated (0020) and seeded by the founder from a connection file of his own, since Vercel now
+  hides the Postgres URLs.
+
+</details>
+
+<details>
+<summary>Carried forward — what v1.6 leaves for later milestones</summary>
+
+- **Billing (v1.7, Turn on Pro):** Clerk Billing; until then Pro is the founder's hand-set mark (`{"plan":"pro"}` in
+  Clerk public metadata).
+- **The Pro files on the server** before paid tiers launch (to-do 2026-12-10, major).
+- **More blanks from the makers' files** — Millennium's when they arrive, and the 88 blanks that still read as printed;
+  the seven new blanks' store links (Phase 22 leftovers to-do).
+- **The `.brd` import and export** — quad and five-fin setups (waits on a quad file saved from a licensed AkuShaper),
+  belly bottoms and Symmetrical rails.
+- **The iPhone board-file preview browser tests** that stall under the webpack dev server (to-do 2026-12-15).
+
+</details>
 
 <details>
 <summary>Carried forward — what v1.5 left for later milestones</summary>
@@ -211,6 +269,14 @@ Shape3D, and the founder's open calls on the board-file preview.
 
 - ✓ User can open an AkuShaper or Shape3D `.brd` as a board (the closest fit of the app's own controls, with a printed overview), and design boards from 4'0" to 12'0" and up to 31" wide — v1.5, quick tasks 261113-d9b … 261114-118 (2026-11-14)
 
+- ✓ A Pro shaper can put their own logo, name, phone and address on the order form, in a layout chosen by the logo's shape, and their logo on all four walls of the 3D shaping bay, while a free shaper's sheet and room stay as they were — v1.6, Phase 19: Your Brand on the Order Form and in the Shaping Bay (2026-12-08; R1–R5, the lapse of a real Pro account accepted untried at the founder's word)
+
+- ✓ A Pro shaper can print the full-size template as one long sheet for a roll printer and export the board as a STEP solid and a 3D `.dxf` for CAD programs — v1.6, Phase 20: Pro Files (2026-12-10; Fusion 360 does not draw the `.dxf`'s mesh, accepted)
+
+- ✓ User can share boards in the Community Board Shop: free boards public and Pro boards private until made public, 1–5 stars, the twenty best on the home page, fifty a page on `/shop`, a preview with Open as a Copy, Report and the founder's Hide, and a unique display name for every signed-in shaper — v1.6, Phase 21: Community Board Shop (2026-12-12; verified 14/14, the founder's five live checks passed 2026-12-14)
+
+- ✓ User can pick a blank whose rocker, deck and outline are the maker's own curves along the whole length — 142 of the 230 blanks, with Arctic's plug rockers in a chooser — v1.6, Phase 22: High-Res Blanks from the Makers' Shape3D Files (2026-12-15; verified 5/5, 27/27 rulings)
+
 ### Active
 
 _(none — the next milestone's requirements are defined by `/gsd-new-milestone`)_
@@ -220,10 +286,12 @@ _(none — the next milestone's requirements are defined by `/gsd-new-milestone`
 - CNC file export — this tool is explicitly for hand shapers working foam by hand, not CNC-cut boards
 - 3D visualization — good v2 idea, not needed to prove out the core calculators
 - Brand-specific fin box geometry (e.g. exact FCS2/Futures cutout templates) — v1 fin placement calculates *where* fins go by system/configuration, not brand-specific box cutting geometry
-- Free/paid tier gating (Clerk Billing) — deferred until real shapers have used the free version and it's clear what's worth paying for (build guide milestones M4–M5)
-- Public sharing / model gallery — deferred alongside billing (build guide milestone M6)
+- Free/paid tier gating (Clerk Billing) — deferred until real shapers have used the free version and it's clear what's worth paying for (build guide milestones M4–M5) — no longer out of scope: the Pro features were built in v1.6 and billing is v1.7, Turn on Pro
+- Public sharing / model gallery — deferred alongside billing (build guide milestone M6) — built early, at the founder's choice, as v1.6's Community Board Shop (Phase 21)
 
 ## Context
+
+**After v1.6 (2026-12-15):** 16,638 unit tests (Vitest, 333 files) and the full browser suite (Playwright, 4,323 tests on a computer and two phones; its five desktop failures fixed and the desktop project re-run green, 1,093 passed) at Phase 22's go-live gate, and 54 production-build browser tests; Pro features behind a mark the founder sets by hand in Clerk; the Community Board Shop at `/shop`; 230 blanks, 142 of them from the makers' own files; eight new database migrations (0013–0020); no new package; live at shaperassistant.com as main `4f9ce6c7`.
 
 **After v1.5 (2026-11-14):** 13,687 unit tests (Vitest, 232 files) and the full browser suite (Playwright: 1,989 passed on a computer and two phones, run on the branch at the close) green; eight design screens (TEMPLATE, ROCKER, BOTTOM, RAILS, VOLUME, FINS, SUMMARY, 3D); four blank makers in the catalogue; boards 4'0" to 12'0"; a `.brd` opens as a board and the `.brd` export carries the fins; runtime packages added this milestone: `three` (the 3D board), `@vercel/analytics`, `react-markdown` and `remark-gfm`; one new public read-only address, `/api/blank-catalog`, cached for an hour; live at shaperassistant.com as main `ce73ff35`.
 
@@ -305,6 +373,11 @@ templates ("the math is right").
 | A calculator's default may change for boards that never set it; what they were cut to is kept by name | The tail rail's blend (12" to the centre, 2026-11-13): "saved boards following the new default is fine"; the old rule stays callable by name so every record taken before reads its own figures | ✓ Working — v1.5 |
 | A board from another program opens as the closest board the app's own controls can make, never as free curves | "Let's go with the editable board" (2026-11-13): a `.brd` is fitted — outline, rocker, thickness, bottom, wings, rails, fins — and what the fit cannot follow is said in the preview | ✓ Working — v1.5 |
 | A go-live is gated on the whole suite AND a code review of the whole branch, the review first | The 2026-11-14 review found the home page loading the fitting code for every visitor and an uncached public address after the long suite had started, forcing a restart | ✓ Working — v1.5 |
+| Pro is a mark the founder sets by hand on the account (`{"plan":"pro"}` in Clerk, carried in the session token), read by one check on the server for every write — built before billing | There had to be something worth paying for before billing switches on (Phase 19, D-20) | ✓ Working — v1.6; ⚠️ billing is v1.7 |
+| A free shaper's sheet, room and files never change, and a free page never shows, loads or runs the Pro file builders | Free stays the app it was; reworded at the 2026-12-10 code review from "never receives a way to make the file" (Phase 20, D-26) | ⚠️ Revisit — the Pro files move to the server before paid tiers (to-do 2026-12-10) |
+| A free shaper's boards are public and a Pro's private by default; every signed-in shaper picks a unique display name, and no board reaches the Shop without one | Privacy is part of what Pro buys; "Let's not allow anonymous actually." (2026-12-12, Phase 21 D-36) | ✓ Working — v1.6 |
+| The makers' own design files never leave the founder's machine; only a figures-only file generated from them is committed | The files are the makers', and a public repository cannot unpublish (Phase 22, D-01 and D-02) | ✓ Working — v1.6 |
+| Production's database string is written by the founder into a short-lived file of his own, and every production step is proven by reading it back | Vercel marks the Postgres URLs Secret since 2026-12-14, so the old pull quietly connected to nothing | ✓ Working — Phase 22's go-live |
 
 ## Evolution
 
@@ -324,4 +397,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-11-14 after the v1.5 milestone close*
+*Last updated: 2026-12-15 after the v1.6 milestone close*

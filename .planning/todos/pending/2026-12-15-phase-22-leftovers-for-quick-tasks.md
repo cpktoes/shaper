@@ -3,9 +3,9 @@ created: 2026-12-15
 title: Phase 22 leftovers for quick tasks — the GUIDE words page's Shortboard figures, two hair-width custom-rocker rules, the words tests on the printed blank, the picker's maker+name search, the seven new blanks' store links, the no-Natural blanks' printed figures, the review's seven Info items
 area: blanks
 files:
-  - .planning/phases/22-high-res-blanks-from-the-makers-shape3d-files/22-05-SUMMARY.md
-  - .planning/phases/22-high-res-blanks-from-the-makers-shape3d-files/22-06-SUMMARY.md
-  - .planning/phases/22-high-res-blanks-from-the-makers-shape3d-files/22-REVIEW.md
+  - .planning/milestones/v1.6-phases/22-high-res-blanks-from-the-makers-shape3d-files/22-05-SUMMARY.md
+  - .planning/milestones/v1.6-phases/22-high-res-blanks-from-the-makers-shape3d-files/22-06-SUMMARY.md
+  - .planning/milestones/v1.6-phases/22-high-res-blanks-from-the-makers-shape3d-files/22-REVIEW.md
 ---
 
 Each is small, each was found during Phase 22 and deliberately left for its own quick task. All details sit in the

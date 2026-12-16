@@ -1,7 +1,8 @@
 ---
 phase: quick-261126-akp
 plan: 01
-status: stopped
+status: complete
+closeout_note: "stopped by the founder's choice 2026-11-26 (STATE row 261126-akp: PARKED); nothing shipped; acknowledged at the v1.6 close"
 parked: "2026-11-26 by the founder (\"2, park it\"); the code is kept on branch archive/261126-akp-rail-from-mark (a3bc5a22), not merged"
 subsystem: geometry (bottom, rails, litres) and the .brd import
 tags: [bottom, rails, nose, concave, rail-roll, longboard, brd-import, stopped]
