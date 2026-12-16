@@ -115,6 +115,8 @@ const account = {
   clashIds: new Set<string>(),
   rejectNames: new Set<string>(),
   fresh: 0,
+  /** The account's display name (quick 261215-s5k); null is an account that never chose one. */
+  displayName: "Salt Line" as string | null,
 };
 
 /** The fields of the first call named `method` in a statement. */
@@ -129,6 +131,7 @@ function respond(calls: Call[]): unknown {
     if (fields === "id") return account.boards.map((board) => ({ id: board.id }));
     if (fields === "rackOrder") return account.rackOrder === null ? [] : [{ rackOrder: account.rackOrder }];
     if (fields === "id,name,updatedAt") return account.boards.map((board) => ({ ...board }));
+    if (fields === "displayName") return account.displayName === null ? [] : [{ displayName: account.displayName }];
     throw new Error(`unexpected select of ${fields}`);
   }
   if (first.method === "insert" && first.args[0] === models) {
@@ -166,6 +169,7 @@ beforeEach(() => {
   account.clashIds = new Set();
   account.rejectNames = new Set();
   account.fresh = 0;
+  account.displayName = "Salt Line";
   revalidatePath.mockClear();
   resolveCarryOverTipStyle.mockClear();
 });
@@ -251,6 +255,41 @@ describe("importMyDesigns", () => {
     await importMyDesigns([fresh], false);
     expect(boardWrites().map((values) => values.isPublic)).toEqual([false]);
     expect(revalidatePath).not.toHaveBeenCalledWith("/shop");
+  });
+
+  it("quick 261215-s5k: with no display name every imported board is kept, private, and none is refused", async () => {
+    account.displayName = null;
+    const [there, fresh, other] = entriesOf([0, 1, 2]);
+    const result = await importMyDesigns([fresh, other], false);
+    expect(result).toEqual({ imported: true, added: 2, alreadyThere: 0, copies: 0, failed: [] });
+    expect(boardWrites().map((values) => values.isPublic)).toEqual([false, false]);
+    expect(there).toBeDefined();
+  });
+
+  it("quick 261215-s5k: a copy made from a board already there is private too without a display name", async () => {
+    account.displayName = null;
+    const [there] = entriesOf([0]);
+    putOnAccount([there]);
+    await importMyDesigns([there], true);
+    expect(boardWrites().map((values) => values.isPublic)).toEqual([false]);
+  });
+
+  it("quick 261215-s5k: a Pro shaper's import never reads the display name", async () => {
+    session.sessionClaims = { metadata: { plan: "pro" } };
+    account.displayName = null;
+    const [fresh] = entriesOf([1]);
+    await importMyDesigns([fresh], false);
+    const reads = fake.state.statements.filter(
+      (calls) => calls[0].method === "select" && Object.keys(calls[0].args[0] as object).includes("displayName"),
+    );
+    expect(reads).toEqual([]);
+    expect(boardWrites().map((values) => values.isPublic)).toEqual([false]);
+  });
+
+  it("quick 261215-s5k: an invalid request still costs no statement, the display name's read included", async () => {
+    session.userId = SHAPER;
+    expect(await importMyDesigns("not a list", false)).toEqual({ imported: false, reason: "invalid" });
+    expect(fake.state.statements).toEqual([]);
   });
 
   it("Phase 21 (D-17): a board whose name can't be shown in the Shop is still imported, private", async () => {

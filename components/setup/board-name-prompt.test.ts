@@ -55,9 +55,13 @@ describe("the save box's Shop line (UI E13)", () => {
 describe("the save box's refusal (UI E14)", () => {
   it("maps BlockedNameError to the one refusal sentence, in the existing error slot", () => {
     expect(SHOP_COPY.blockedName).toBe("Pick another name — this one can't be shown in the Shop.");
-    expect(prompt).toMatch(/import\s*\{\s*BlockedNameError\s*\}\s*from\s*["']@\/lib\/shop\/shop-refusal["']/);
+    expect(prompt).toMatch(/import\s*\{\s*BlockedNameError(?:,\s*NoDisplayNameError)?\s*\}\s*from\s*["']@\/lib\/shop\/shop-refusal["']/);
     expect(prompt).toMatch(/instanceof BlockedNameError\s*\?\s*SHOP_COPY\.blockedName\s*:/);
     expect(prompt).toMatch(/<p className="text-sm text-destructive">\{error\}<\/p>/);
+  });
+
+  it("closes on NoDisplayNameError so the Pick a display name box is the only dialog open (quick 261215-s5k)", () => {
+    expect(prompt).toMatch(/if \(caught instanceof NoDisplayNameError\) \{\s*handleOpenChange\(false\);\s*return;\s*\}/);
   });
 
   it("never imports the word list: the check is the server's", () => {

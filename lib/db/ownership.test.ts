@@ -580,6 +580,34 @@ describe("the Community Board Shop's visibility (Phase 21, 21-04)", () => {
     }
   });
 
+  it("a board goes public only from an account with a display name: the name is read on the server before the write (quick 261215-s5k)", () => {
+    const read = "readDisplayNamePreference(userId)";
+    // saveModel: exactly once, in the first-save branch, after the blocked-name refusal and before the insert.
+    const save = body(actionsSource, "saveModel");
+    expect(save.split(read).length - 1).toBe(1);
+    expect(save.indexOf(read)).toBeGreaterThan(save.indexOf("isBlockedName("));
+    expect(save.indexOf(read)).toBeLessThan(save.indexOf("db.insert("));
+    expect(save).toMatch(/isPublic\s*&&\s*\(await readDisplayNamePreference\(userId\)\)\s*===\s*null\)\s*return\s*\{\s*ok:\s*false,\s*reason:\s*"no-display-name"/);
+    // duplicateModel: before its insert.
+    const duplicate = body(actionsSource, "duplicateModel");
+    expect(duplicate.indexOf(read)).toBeGreaterThanOrEqual(0);
+    expect(duplicate.indexOf(read)).toBeLessThan(duplicate.indexOf("db.insert("));
+    expect(duplicate).toMatch(/isPublic\s*&&\s*\(await readDisplayNamePreference\(userId\)\)\s*===\s*null\)\s*return\s*\{\s*saved:\s*false,\s*reason:\s*"no-display-name"/);
+    // setModelPublic: inside the going-public branch, before the update.
+    const setPublic = body(actionsSource, "setModelPublic");
+    expect(setPublic.indexOf(read)).toBeGreaterThan(setPublic.indexOf("if (isPublic) {"));
+    expect(setPublic.indexOf(read)).toBeLessThan(setPublic.indexOf("db.update("));
+    expect(setPublic).toMatch(/readDisplayNamePreference\(userId\)\)\s*===\s*null\)\s*return\s*\{\s*ok:\s*false,\s*reason:\s*"no-display-name"/);
+    // A private write never reads it.
+    for (const name of ["renameModel", "setModelLocked", "deleteModel"]) {
+      expect(body(actionsSource, name), `${name} reads the display name`).not.toMatch(/readDisplayNamePreference/);
+    }
+    // The import keeps every board: with no name each goes in private, and a Pro shaper's boards never read it.
+    const importer = body(accountSource, "importMyDesigns");
+    expect(importer).toMatch(/const\s+named\s*=\s*premium\s*\?\s*true\s*:\s*\(await readDisplayNamePreference\(userId\)\)\s*!==\s*null/);
+    expect(importer).toMatch(/const\s+isPublic\s*=\s*premium\s*\?\s*false\s*:\s*named\s*&&\s*!isBlockedName\(write\.name\)/);
+  });
+
   it("a copy's one write to its original is copy_count + 1 by id, naming no owner", () => {
     expect(copyCountSource).toMatch(/copyCount:\s*sql`\$\{models\.copyCount\}\s*\+\s*1`/);
     // Only a board that is in the Shop counts (review WR-02): public and not hidden, beside the id.

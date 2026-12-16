@@ -79,7 +79,7 @@ const fake = vi.hoisted(() => {
 });
 vi.mock("@/lib/db/client", () => ({ db: fake.db }));
 
-const { saveModel } = await import("@/app/design/actions");
+const { duplicateModel, saveModel, setModelPublic } = await import("@/app/design/actions");
 
 const SHAPER = "user_shaper";
 const BOARD_ID = "0000a8a0-0000-4000-8000-000000000001";
@@ -168,6 +168,66 @@ describe("saveModel's first save without a display name (quick 261215-s5k, R1, R
   });
 });
 
+describe("duplicateModel without a display name (quick 261215-s5k, R2)", () => {
+  it("refuses a free shaper's copy with no display name and writes nothing", async () => {
+    const result = await duplicateModel(BOARD_ID);
+    expect(result).toEqual({ saved: false, reason: "no-display-name" });
+    expect(boardInserts()).toEqual([]);
+    expect(revalidatePath).not.toHaveBeenCalled();
+    expect(readDisplayNamePreference).toHaveBeenCalledWith(SHAPER);
+  });
+
+  it("saves the copy public, exactly as before, once the shaper has a name", async () => {
+    readDisplayNamePreference.mockResolvedValue("Salt Line");
+    const result = await duplicateModel(BOARD_ID);
+    expect(result).toEqual({ id: NEW_ID, saved: true });
+    expect(boardInserts()).toHaveLength(1);
+    expect(boardInserts()[0]).toMatchObject({ clerkUserId: SHAPER, isPublic: true, locked: false });
+  });
+
+  it("saves a Pro shaper's copy private without a name, and never reads the name", async () => {
+    session.sessionClaims = PRO_CLAIMS;
+    const result = await duplicateModel(BOARD_ID);
+    expect(result).toEqual({ id: NEW_ID, saved: true });
+    expect(boardInserts()[0]).toMatchObject({ isPublic: false });
+    expect(readDisplayNamePreference).not.toHaveBeenCalled();
+  });
+});
+
+describe("setModelPublic without a display name (quick 261215-s5k, R2)", () => {
+  it("refuses Make public with no display name and updates nothing", async () => {
+    const result = await setModelPublic(BOARD_ID, true);
+    expect(result).toEqual({ ok: false, reason: "no-display-name" });
+    expect(boardUpdates()).toEqual([]);
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("makes the board public, exactly as before, once the shaper has a name", async () => {
+    readDisplayNamePreference.mockResolvedValue("Salt Line");
+    const result = await setModelPublic(BOARD_ID, true);
+    expect(result).toEqual({ ok: true });
+    expect(boardUpdates()).toEqual([{ isPublic: true }]);
+  });
+
+  it("makes a Pro shaper's board private with no name, and never reads the name", async () => {
+    session.sessionClaims = PRO_CLAIMS;
+    const result = await setModelPublic(BOARD_ID, false);
+    expect(result).toEqual({ ok: true });
+    expect(boardUpdates()).toEqual([{ isPublic: false }]);
+    expect(readDisplayNamePreference).not.toHaveBeenCalled();
+  });
+
+  it("still answers blocked-name first for a board whose own name the Shop can't show", async () => {
+    fake.state.respond = (calls) => {
+      const fields = calls[0].method === "select" ? Object.keys(calls[0].args[0] as object).sort().join(",") : "";
+      return fields === "name" ? [{ name: "Sh1t Stick" }] : respond(calls);
+    };
+    const result = await setModelPublic(BOARD_ID, true);
+    expect(result).toEqual({ ok: false, reason: "blocked-name" });
+    expect(boardUpdates()).toEqual([]);
+  });
+});
+
 /** A source file with its comments cut out, so a pin reads code and never a sentence about it. */
 function codeOf(file: string): string {
   const text = readFileSync(join(process.cwd(), file), "utf8");
@@ -187,5 +247,32 @@ describe("the browser opens the Pick a display name box on the server's refusal 
   it("the dialog passes the server's ask into the ask rule", () => {
     const dialog = codeOf("components/community/display-name-dialog.tsx");
     expect(dialog).toMatch(/shouldAskDisplayName\([\s\S]*askedByServer/);
+  });
+});
+
+describe("the screens answer the refusal (quick 261215-s5k, R3)", () => {
+  it("the rack opens the name box from Duplicate, the Make public tick and the Make public confirm", () => {
+    const rack = codeOf("components/setup/board-rack.tsx");
+    expect(rack).toMatch(/const\s*\{\s*askForDisplayName\s*\}\s*=\s*useCommunity\(\)/);
+    const handler = (name: string) => {
+      const start = rack.indexOf(`const ${name} = `);
+      expect(start, `${name} not found`).toBeGreaterThanOrEqual(0);
+      const next = rack.indexOf("\n  const ", start + 10);
+      return rack.slice(start, next === -1 ? undefined : next);
+    };
+    for (const name of ["handleDuplicate", "handleTogglePublic", "handleMakePublicConfirm"]) {
+      const text = handler(name);
+      expect(text, name).toContain('"no-display-name"');
+      expect(text, name).toContain("askForDisplayName()");
+    }
+    // The confirm closes first so only one modal dialog is open.
+    const confirm = handler("handleMakePublicConfirm");
+    expect(confirm.indexOf("setMakingPublic(null);\n        askForDisplayName()")).toBeGreaterThan(-1);
+  });
+
+  it("the Save button keeps the name of a refused first save and runs it again once a name is in", () => {
+    const button = codeOf("components/design/save-button.tsx");
+    expect(button).toMatch(/error instanceof NoDisplayNameError\)\s*resumeSaveAfterName\.current\s*=\s*name/);
+    expect(button).toMatch(/displayName\s*!==\s*null\s*&&\s*!askedByServer\s*&&\s*waiting\s*!==\s*null/);
   });
 });
