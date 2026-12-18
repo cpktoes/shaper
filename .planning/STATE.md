@@ -37,7 +37,7 @@ Before this: v1.5 — Ready for the Shapers — closed 2026-11-14, archived and 
 Phase: none — no milestone open
 Plan: —
 Status: Awaiting the next milestone (v1.7 — Turn on Pro)
-Last activity: 2026-12-18 — Completed quick task 261218-fe8: Arctic Foam default rockers by the maker's word
+Last activity: 2026-12-18 — Completed quick task 261218-gxm: the maker's default rocker acts as the blank's Natural
 
 ## Performance Metrics
 
@@ -547,6 +547,7 @@ Recent decisions affecting current work:
 | 261215-s5k | A board can no longer reach the Shop from an account with no display name: a free shaper's first save, Duplicate and Make public refuse on the server with no-display-name and the Pick a display name box opens (the top bar's Save finishes by itself once the name is in); Import keeps every board but brings them in private; private saves, renames, locks and deletes never read the name; no migration (Phase 21 verifier's note, 2026-12-13) | 2026-12-15 | a7d5cdec | [261215-s5k-a-public-board-save-refuses-an-account-w](./quick/261215-s5k-a-public-board-save-refuses-an-account-w/) |
 | 261215-s5l | The Shop preview's 3D board loses its heavy dark outline — just the filled surface with the mesh over it, the mesh always on (SHOP_WIRE_EDGE "none" in lib/shop/wire-look.ts; a trial MESH switch and a hairline edge were drawn, and the founder chose: "Mesh always on (no toggle needed), no outline."); browser waits read the filled board instead of the outline | 2026-12-15 | caa06686 | [261215-s5l-shop-preview-drops-its-outline-and-gains](./quick/261215-s5l-shop-preview-drops-its-outline-and-gains/) |
 | 261218-fe8 | Arctic Foam default rockers by the maker's word: HG9 leads 5'8" SB, MO6 leads 6'0" SB, 6'4" SBM and 6'8" SBM (7'0", 7'4" SB and 6'1" SBP already did; 8'0" SB left Natural); old defaults stay choosable, saved boards unchanged | 2026-12-18 | bf2a5d59 | [261218-fe8-arctic-foam-default-rockers-by-the-maker](./quick/261218-fe8-arctic-foam-default-rockers-by-the-maker/) |
+| 261218-gxm | The maker's default rocker acts as the blank's Natural: Customize Rocker bends HG9 / MO6 on Arctic's named blanks, its note says so, and a bent board names its rocker before the bend on the order form (Phase 22 E05 superseded) | 2026-12-18 | f0a06b23 | [261218-gxm-maker-s-default-rocker-acts-as-the-blank](./quick/261218-gxm-maker-s-default-rocker-acts-as-the-blank/) |
 
 ## Deferred Items
 
