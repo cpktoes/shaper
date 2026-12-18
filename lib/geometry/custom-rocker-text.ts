@@ -242,10 +242,10 @@ export function resetRockerLabel(bent: string | null): string {
 
 /**
  * The footer button that puts the board on the unbent rocker: `Use the natural rocker`, or on a blank
- * with no Natural file the first-listed file being bent, e.g. `Use the R-64 Rocker`.
+ * with no Natural file the first-listed file being bent, e.g. `Use R-64 Rocker` (the founder, 2026-12-18: "Use HG9").
  */
 export function bentRockerUseLabel(bent: string | null): string {
-  return bent === null ? FOOTER_WORDS.useNatural : `Use the ${bent}`;
+  return bent === null ? FOOTER_WORDS.useNatural : `Use ${bent}`;
 }
 
 /** A Rocker slider's accessible name: `Nose rocker change`, `Second tail rocker change`. */

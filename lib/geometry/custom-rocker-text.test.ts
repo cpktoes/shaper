@@ -231,7 +231,7 @@ describe("what is bent, named truthfully (Phase 22)", () => {
     expect(resetRockerLabel(null)).toBe(NATURAL_ROCKER_LABEL);
     expect(resetRockerLabel("R-64 Rocker")).toBe("↺ R-64 Rocker");
     expect(bentRockerUseLabel(null)).toBe(FOOTER_WORDS.useNatural);
-    expect(bentRockerUseLabel("HG9")).toBe("Use the HG9");
+    expect(bentRockerUseLabel("HG9")).toBe("Use HG9");
   });
 });
 

@@ -44,7 +44,7 @@
  * and header all read it, and the note above the rows says what is bent and what is set aside — the
  * board's rocker and its bend, if any: `Bends HG9, Arctic Foam's standard rocker. Natural is set aside.`,
  * `Bends the Natural rocker. R-Fish is set aside.` Every footer action is
- * `applyCustomRocker(spec, naturalCopy)`, so the swap and the bend are one Undo step; `Use the HG9` (or
+ * `applyCustomRocker(spec, naturalCopy)`, so the swap and the bend are one Undo step; `Use HG9` (or
  * `Use the natural rocker`) on an untouched draft puts the board on it. Across a swap the footer never
  * offers Use and edit current blank: that would move the shaper's saved blank onto another rocker, and a
  * saved blank never changes — Use and save as a new blank leaves the old one as it was. When the board
