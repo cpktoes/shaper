@@ -669,7 +669,8 @@ describe("the Shaper Use Only box on page 2", () => {
   for (const system of UNITS_SYSTEMS) {
     it(`${system}: every blank and every rocker it comes in prints whole in the Blank field with the widest placement note any board can carry`, () => {
       // The catalogue the app ships (the makers' own figures laid over the CSVs), and every rocker
-      // entry of every blank — Natural and each plug, by the plug's own name (Phase 22, D-12).
+      // entry of every blank — Natural and each plug, by the plug's own name (Phase 22, D-12; UI E05, superseded
+      // by the founder's decision of 2026-12-18: a bent board now names its rocker before the bend).
       const names = new Set<string>();
       const catalogue = readShippedCatalog();
       // Each blank's bend base — the rocker Customize Rocker bends (the maker's standard where the maker
@@ -738,6 +739,7 @@ describe("the Shaper Use Only box on page 2", () => {
       expect(tooWide, "blanks whose custom note would print with an ellipsis").toEqual([]);
     });
 
+    // Phase 22, D-12 and UI E05 — E05 superseded by the founder's decision of 2026-12-18 (quick 261218-gxm).
     it(`${system}: a plug rocker's name prints where Natural would, with room to spare (Phase 22, D-12)`, () => {
       // The longest plug name the generator's rule allows the shape of, on the widest maker and blank name.
       const base = orderFormInput({ system });
