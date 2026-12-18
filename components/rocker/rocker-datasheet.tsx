@@ -433,7 +433,13 @@ export function RockerDatasheet({
               "The Foam Off rows are read off the blank right under your board's own five stations, so when your board is shorter than its blank or slid along it, they aren't simply the Blank numbers less Your Board's."
             }
           </p>
-          {custom && <p data-datasheet-custom-rocker-note>{customRockerFootnote(formatRockerNote(spec))}</p>}
+          {/* The blank as ordered names the rocker the bend is on — `HG9 -1/4"N18"` — exactly as the rocker
+              line above does (quick 261218-gxm); on a US Blanks board the words are unchanged. */}
+          {custom && (
+            <p data-datasheet-custom-rocker-note>
+              {customRockerFootnote(blank ? blankDisplayLines(blank.record, spec)[1] : formatRockerNote(spec))}
+            </p>
+          )}
           {hasDash && (
             <p data-datasheet-dash-note>{"A dash (—) means the catalog prints no number there."}</p>
           )}

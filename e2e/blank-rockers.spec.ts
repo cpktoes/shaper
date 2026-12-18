@@ -471,6 +471,19 @@ test("On Arctic's 5'8\" SB, Customize Rocker bends the maker's standard rocker",
   await dialog.getByRole("button", { name: bentRockerUseLabel(standard), exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(blankRockerLine(page)).toHaveText(standard);
+
+  // A bend on the standard names it before the bend — the maker's order code, `HG9 +1/8"N`.
+  dialog = await openCustomizeRocker(page);
+  const nose = dialog.getByRole("slider", { exact: true, name: "Nose rocker change" });
+  const before = await nose.getAttribute("aria-valuetext");
+  await expect(async () => {
+    await nose.focus();
+    await page.keyboard.press("ArrowRight");
+    expect(await nose.getAttribute("aria-valuetext")).not.toBe(before);
+  }).toPass({ timeout: 20_000 });
+  await dialog.getByRole("button", { name: FOOTER_WORDS.saveNew, exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(blankRockerLine(page)).toHaveText(new RegExp(`^${escapeRegExp(standard)} \\+`));
 });
 
 function escapeRegExp(text: string): string {

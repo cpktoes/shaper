@@ -24,6 +24,7 @@ import {
   orderedTipRockers,
   parseRockerNote,
   prepareBoardBlank,
+  rockerBaseWord,
   rockerNoteParts,
   rockerSpecOf,
   ROCKER_KNOT_STEP_MM,
@@ -584,13 +585,50 @@ describe("the note's parts and the blank's two-line name (D-02)", () => {
     expect(blankDisplayName(plug, undefined, { vendor: true })).toBe(`Arctic Foam 6'4" MF R-Fish`);
   });
 
-  it("lets a custom note win over a plug's name — the line never carries both (D-10, UI E05)", () => {
-    const plug = { vendor: "Arctic Foam", name: `6'4" MF`, rockerName: "R-Fish" };
-    const s = spec(nose(-0.25, 18), tail(0.125, 36));
-    expect(blankDisplayLines(plug, s)).toEqual([`6'4" MF`, formatRockerNote(s)]);
-    const line = blankDisplayName(plug, s, { vendor: true });
-    expect(line).toBe(`Arctic Foam 6'4" MF ${formatRockerNote(s)}`);
-    expect(line).not.toContain("R-Fish");
+  // The founder's decision of 2026-12-18 (quick 261218-gxm) supersedes Phase 22's UI rule E05 ("the line
+  // never carries both"): a bent board names the rocker the bend is on, the maker's order code.
+  it("names the rocker a bend is on before the bend, the maker's order code (supersedes UI E05)", () => {
+    const s = spec(nose(-0.25, 18));
+    const note = formatRockerNote(s);
+    expect(note).toBe(`-1/4"N18"`);
+    const hg9 = { vendor: "Arctic Foam", name: `5'8" SB`, rockerName: "HG9" };
+    const natural58 = { vendor: "Arctic Foam", name: `5'8" SB` };
+    expect(blankDisplayLines(hg9, s)).toEqual([`5'8" SB`, `HG9 ${note}`]);
+    expect(blankDisplayLines(natural58, s)).toEqual([`5'8" SB`, `Natural ${note}`]);
+    expect(blankDisplayName(hg9, s, { vendor: true })).toBe(`Arctic Foam 5'8" SB HG9 -1/4"N18"`);
+    expect(blankDisplayName(natural58, s, { vendor: true })).toBe(`Arctic Foam 5'8" SB Natural -1/4"N18"`);
+    // A US Blanks bend reads exactly as before: the note alone.
+    const usBlanks = { vendor: "US Blanks", name: `9'4"B` };
+    expect(blankDisplayLines(usBlanks, s)).toEqual([`9'4"B`, note]);
+    expect(blankDisplayName(usBlanks, s, { vendor: true })).toBe(`US Blanks 9'4"B -1/4"N18"`);
+    // With no bend every line is unchanged.
+    expect(blankDisplayLines(hg9)).toEqual([`5'8" SB`, "HG9"]);
+    expect(blankDisplayLines(natural58)).toEqual([`5'8" SB`, "Natural"]);
+    expect(blankDisplayLines({ vendor: "Arctic Foam", name: `6'4" MF`, rockerName: "R-Fish" }, spec())).toEqual([`6'4" MF`, "R-Fish"]);
+  });
+
+  it("rockerBaseWord names the rocker a bend is ordered on, or nothing where the note alone is the code", () => {
+    expect(rockerBaseWord({ vendor: "Arctic Foam", name: `5'8" SB`, rockerName: "HG9" })).toBe("HG9");
+    expect(rockerBaseWord({ vendor: "Arctic Foam", name: `5'8" SB` })).toBe("Natural");
+    expect(rockerBaseWord({ vendor: "US Blanks", name: `9'4"B` })).toBeNull();
+    // The rocker pill's own call, with no maker and no name.
+    expect(rockerBaseWord({ vendor: "", name: "" })).toBeNull();
+  });
+
+  it("keys a bent blank's star on the copy's own rocker name, so no blank bent on a Natural ever re-keys", () => {
+    const s = spec(nose(-0.25, 18));
+    const note = formatRockerNote(s);
+    const hg9 = { vendor: "Arctic Foam", name: `5'8" SB`, rockerName: "HG9" };
+    const natural58 = { vendor: "Arctic Foam", name: `5'8" SB` };
+    // No bend: [maker, name] for every copy, as always.
+    expect(blankStarIdentity(hg9)).toEqual(["Arctic Foam", `5'8" SB`]);
+    expect(blankStarIdentity(natural58)).toEqual(["Arctic Foam", `5'8" SB`]);
+    // A bend on a Natural: key for key what it was before, on US Blanks and on 5'8" SB's old Natural alike.
+    expect(blankStarIdentity(natural58, s)).toEqual(["Arctic Foam", `5'8" SB ${note}`]);
+    expect(blankStarIdentity(LONG, s)).toEqual([LONG.vendor, `${LONG.name} ${note}`]);
+    // A bend on HG9 names it, so it is a different blank from the same bend on the Natural.
+    expect(blankStarIdentity(hg9, s)).toEqual(["Arctic Foam", `5'8" SB HG9 ${note}`]);
+    expect(starKey(...blankStarIdentity(hg9, s))).not.toBe(starKey(...blankStarIdentity(natural58, s)));
   });
 
   it("reads Natural exactly as before on a blank with no rocker name, and stars a plug per maker and name", () => {

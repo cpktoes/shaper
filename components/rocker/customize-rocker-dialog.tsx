@@ -18,7 +18,8 @@
  *
  * The header: CUSTOMIZE ROCKER (or EDIT CUSTOM ROCKER once the board's blank carries one), the blank's
  * maker and name, and the draft's note coloured the US Blanks way — first changes red, second blue
- * (D-07). The note is always in inches, the maker's order code (D-01).
+ * (D-07). The note is always in inches, the maker's order code (D-01); since quick 261218-gxm it follows
+ * the rocker it is on wherever that is not simply the Natural (`Arctic Foam 5'8" SB · HG9 -1/4"N18"`).
  *
  * The footer (D-09): Cancel · Use and edit current blank (only when the board's own blank, the one bent, carries
  * a custom rocker) · Use and save as a new blank, the primary; a draft put back to natural offers
@@ -68,6 +69,7 @@ import {
   isNaturalSpec,
   NATURAL_DRAFT,
   prepareBoardBlank,
+  rockerBaseWord,
   rockerNoteParts,
   specFromDraft,
   withCustomRocker,
@@ -168,6 +170,8 @@ function CustomizeRockerBody({ naturalCopy, onClose }: { naturalCopy?: BlankReco
   // founder, 2026-12-14: "Bend the first-listed plug, worded truthfully". The note, the reset link and the
   // footer button all name it.
   const bentName = copy.rockerName ?? null;
+  // The rocker a bend on this copy is ordered on, as the header names it before the note.
+  const baseWord = rockerBaseWord(copy);
 
   /** Runs a save, then — only once it succeeded — the stars and the board. */
   async function run(write: () => Promise<{ ok: true } | { ok: false; message: string }>, after: () => void) {
@@ -236,12 +240,17 @@ function CustomizeRockerBody({ naturalCopy, onClose }: { naturalCopy?: BlankReco
               // `Natural` — or, on a blank with no Natural file, its default entry's own name (D-18).
               blankDisplayLines(copy)[1]
             ) : (
-              parts.map((part, i) => (
-                <span key={i} data-rocker-note-part={part.order} className={NOTE_TONE[part.order]}>
-                  {i > 0 ? " " : ""}
-                  {part.text}
-                </span>
-              ))
+              <>
+                {/* The maker's order code names the rocker the bend is on — `HG9 -1/4"N18"` — wherever
+                    that is not simply the Natural (quick 261218-gxm); a US Blanks header is unchanged. */}
+                {baseWord !== null && `${baseWord} `}
+                {parts.map((part, i) => (
+                  <span key={i} data-rocker-note-part={part.order} className={NOTE_TONE[part.order]}>
+                    {i > 0 ? " " : ""}
+                    {part.text}
+                  </span>
+                ))}
+              </>
             )}
           </DialogDescription>
         </div>

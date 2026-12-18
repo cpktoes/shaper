@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { presetDesignFields } from "./blanks/preset-blanks";
 import type { BlankRecord } from "./geometry/blank";
-import { blankStarIdentity, normalizeSpec, type BlankRockerSpec } from "./geometry/custom-rocker";
+import { readShippedCatalog } from "./blanks/shipped-catalog";
+import { NATURAL_ROCKER_OPTION_NAME, entryRecord, rockerEntries } from "./geometry/blank-rockers";
+import { blankStarIdentity, formatRockerNote, normalizeSpec, type BlankRockerSpec } from "./geometry/custom-rocker";
 import { BOARD_PRESETS } from "./geometry/presets";
 import { inchesToMm } from "./geometry/units";
 import {
@@ -172,5 +174,37 @@ describe("the list's edits", () => {
 
   it("a saved blank's identity is its star key", () => {
     expect(savedBlankIdentity(a)).toBe(starKey(...blankStarIdentity(a.copy, a.rocker)));
+  });
+});
+
+// Quick 261218-gxm: on a blank whose maker named a standard rocker, the same bend on the old Natural and
+// on the standard (HG9 on Arctic's 5'8" SB) are two different blanks — neither merged nor dropped.
+describe("two saved blanks with the same bend on different rockers of one blank (quick 261218-gxm)", () => {
+  const record = readShippedCatalog().find(
+    (candidate) =>
+      candidate.vendor === "Arctic Foam" &&
+      candidate.rockerName !== undefined &&
+      (candidate.rockers ?? []).some((option) => option.name === NATURAL_ROCKER_OPTION_NAME),
+  )!;
+  const entries = rockerEntries(record);
+  const natural = entryRecord(record, entries.findIndex((entry) => entry.name === null));
+  const standard = entryRecord(record, 0);
+
+  it("both read back, and the second is added beside the first", () => {
+    expect(natural.rockerName).toBeUndefined();
+    expect(standard.rockerName).toBeDefined();
+    const onNatural = saved("on-natural", natural, TAIL_18);
+    const onStandard = saved("on-standard", standard, TAIL_18);
+    expect(savedBlankIdentity(onNatural)).not.toBe(savedBlankIdentity(onStandard));
+    const read = parseSavedBlanks(JSON.parse(savedBlanksJson([onNatural, onStandard])));
+    expect(read.map((entry) => entry.id)).toEqual(["on-natural", "on-standard"]);
+    expect(withSavedBlank([onNatural], onStandard).map((entry) => entry.id)).toEqual(["on-natural", "on-standard"]);
+  });
+
+  it("keeps the star of a blank bent on the Natural exactly where it was", () => {
+    const onNatural = saved("on-natural", natural, TAIL_18);
+    expect(savedBlankIdentity(onNatural)).toBe(
+      starKey(record.vendor, `${record.name} ${formatRockerNote(onNatural.rocker)}`),
+    );
   });
 });

@@ -28,6 +28,7 @@
 import type { BlankRecord, BoardBlank } from "./blank";
 import { blankTipRockers, levelCurve, prepareBlank, type PreparedBlank } from "./blank-fit";
 import { CATALOG_STATION_LABELS, printedBlankStations, type PrintedBlankValues } from "./board-profile";
+import { makerStandardRocker } from "./maker-default-rockers";
 import type { FoilStationKey } from "./foil";
 import { preparePchip } from "./pchip";
 import { type Mm, formatSignedInchesFraction, inchesToMm, mm, mmToInches } from "./units";
@@ -640,11 +641,25 @@ export function parseRockerNote(text: string): BlankRockerSpec | null {
 export type BlankIdentity = Pick<BlankRecord, "vendor" | "name" | "rockerName">;
 
 /**
- * The blank's two lines: its name, then its rocker (D-02, Phase 22 D-12). The second line is the
- * custom note when the blank carries one, else the picked plug rocker's name (`R-Fish`), else
- * `Natural` written out. The note wins over a plug's name, and the two never meet anyway: a bend
- * always starts from the Natural rocker (D-10), so a bent board carries no plug. A Natural blank
- * reads exactly as it always has.
+ * The rocker a bend on this copy is ordered on, as the maker's order code names it (quick 261218-gxm):
+ * the copy's own rocker name when it carries one (`HG9`, `MO6`); `Natural` on a blank whose maker named a
+ * standard rocker — there the Natural is just one of its named rockers, so a bend on it must say so
+ * (`Natural -1/4"N18"`) or the maker would cut it on their standard; null on every other blank, where a
+ * bend is always on the Natural and the note alone is the order code (`US Blanks 9'4"B -1/4"N18"`).
+ */
+export function rockerBaseWord(copy: BlankIdentity): string | null {
+  if (copy.rockerName !== undefined) return copy.rockerName;
+  return makerStandardRocker(copy.vendor, copy.name) !== null ? "Natural" : null;
+}
+
+/**
+ * The blank's two lines: its name, then its rocker (D-02, Phase 22 D-12). With no bend the second line is
+ * the picked rocker's name (`R-Fish`, `HG9`), else `Natural` written out — a Natural blank reads exactly
+ * as it always has. With a bend it is the maker's order code: the rocker the bend is on, then the note —
+ * `HG9 -1/4"N18"` on Arctic's 5'8" SB, `Natural -1/4"N18"` on its old Natural — so the sheet a shaper
+ * hands the maker names both (the founder's decision of 2026-12-18, which supersedes Phase 22's UI rule
+ * E05 that the line never carries a rocker name and a note together). Where the bend can only be on the
+ * Natural (`rockerBaseWord` null), the note stands alone, exactly as before: `-1/4"N18"`.
  *
  * Every line that names a blank reads this one helper — the BLANK button, the phone's ROCKER tile,
  * the DATASHEET's blank row, the order form's blank line and the spoken names. A star does not: it
@@ -652,13 +667,15 @@ export type BlankIdentity = Pick<BlankRecord, "vendor" | "name" | "rockerName">;
  */
 export function blankDisplayLines(copy: BlankIdentity, spec?: BlankRockerSpec | null): [string, string] {
   const note = formatRockerNote(spec);
-  return [copy.name, note !== "" ? note : (copy.rockerName ?? "Natural")];
+  if (note === "") return [copy.name, copy.rockerName ?? "Natural"];
+  const base = rockerBaseWord(copy);
+  return [copy.name, base === null ? note : `${base} ${note}`];
 }
 
 /**
  * The blank's name on one line — `9'4"B Natural`, `9'4"B -1/4"N18"`, `6'4" MF R-Fish` — and with the
  * maker for the order form (`{ vendor: true }`: `US Blanks 9'4"B Natural`, `Arctic Foam 6'4" MF
- * R-Fish`).
+ * R-Fish`, `Arctic Foam 5'8" SB HG9 -1/4"N18"`).
  */
 export function blankDisplayName(
   copy: BlankIdentity,
@@ -671,10 +688,14 @@ export function blankDisplayName(
 
 /**
  * The blank's identity for a star: a natural blank's is `[maker, name]` exactly, so every existing
- * star keeps working; a blank with a custom rocker's is `[maker, its one-line name]`, note included
- * (the brief's "Storage" section).
+ * star keeps working; a blank with a custom rocker's is `[maker, "{name} {note}"]` on a copy with no
+ * rocker name, or `[maker, "{name} {rockerName} {note}"]` on one that carries a name (quick 261218-gxm),
+ * so a bend on 5'8" SB's old Natural and the same bend on HG9 are two blanks, never one. It deliberately
+ * reads the copy's own rocker name and never `rockerBaseWord`'s `Natural`: no saved blank bent on a
+ * Natural ever re-keys, on US Blanks or on Arctic's old Natural alike.
  */
 export function blankStarIdentity(copy: BlankIdentity, spec?: BlankRockerSpec | null): [string, string] {
-  if (formatRockerNote(spec) === "") return [copy.vendor, copy.name];
-  return [copy.vendor, blankDisplayName(copy, spec)];
+  const note = formatRockerNote(spec);
+  if (note === "") return [copy.vendor, copy.name];
+  return [copy.vendor, copy.rockerName === undefined ? `${copy.name} ${note}` : `${copy.name} ${copy.rockerName} ${note}`];
 }

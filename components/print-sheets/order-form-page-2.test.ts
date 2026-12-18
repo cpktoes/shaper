@@ -6,11 +6,13 @@ import { readShippedCatalog } from "@/lib/blanks/shipped-catalog";
 import { FIT_DEFAULTS_RANGE_IN } from "@/lib/fit-defaults-preference";
 import { placementRange } from "@/lib/geometry/blank-fit";
 import { formatPlacement, placementSlider } from "@/lib/geometry/blank-reasons";
-import { entryRecord, rockerEntries } from "@/lib/geometry/blank-rockers";
+import type { BlankRecord } from "@/lib/geometry/blank";
+import { entryRecord, naturalEntryFor, rockerEntries } from "@/lib/geometry/blank-rockers";
 import { BOARD_LENGTH_RANGE_IN } from "@/lib/geometry/board";
-import { blankDisplayName, formatRockerNote } from "@/lib/geometry/custom-rocker";
+import { blankDisplayName, formatRockerNote, type BlankRockerSpec } from "@/lib/geometry/custom-rocker";
 import { FIN_SETUPS, finRoundingNote } from "@/lib/geometry/fins";
 import { FOIL_THICKNESS_RANGE_IN } from "@/lib/geometry/foil";
+import { makerStandardRocker } from "@/lib/geometry/maker-default-rockers";
 import { columnUnitSuffix, formatMark, formatMarkBare, measureSlider } from "@/lib/geometry/measure-display";
 import { planingTable, thinningLine } from "@/lib/geometry/planing";
 import { RAIL_DATA_LABEL_ORDER } from "@/lib/geometry/rail-bands";
@@ -638,6 +640,24 @@ describe("the Shaper Use Only box on page 2", () => {
     }
   });
 
+  it("a bend on Arctic's 5'8\" SB names the rocker it is on before the bend, the maker's order code (quick 261218-gxm)", () => {
+    const changes = [{ end: "nose" as const, amount: inchesToMm(-1 / 4), fromTip: inchesToMm(18) }];
+    for (const system of UNITS_SYSTEMS) {
+      const input = orderFormInput({ system, customRocker: { changes } });
+      const onHg9 = { ...input.blank!, copy: { ...input.blank!.copy, vendor: "Arctic Foam", name: `5'8" SB`, rockerName: "HG9" } };
+      expect(blankLineText(onHg9, input.sideProfile.blank, system)).toBe(`Arctic Foam 5'8" SB HG9 -1/4"N18" — centered`);
+      const natural = { ...input.blank!.copy, vendor: "Arctic Foam", name: `5'8" SB` };
+      delete natural.rockerName;
+      expect(blankLineText({ ...input.blank!, copy: natural }, input.sideProfile.blank, system)).toBe(
+        `Arctic Foam 5'8" SB Natural -1/4"N18" — centered`,
+      );
+      // A US Blanks bend prints exactly as before.
+      expect(blankLineText(input.blank, input.sideProfile.blank, system)).toBe(
+        `${input.blank!.copy.vendor} ${input.blank!.copy.name} -1/4"N18" — centered`,
+      );
+    }
+  });
+
   it("a 200-character board name ends in an ellipsis inside its field, never past the box", () => {
     const page = buildPage2(orderFormInput({ boardName: "N".repeat(200) }), 2, 2);
     const name = partsNamed(page.items, "shaper-name")[0];
@@ -649,13 +669,21 @@ describe("the Shaper Use Only box on page 2", () => {
   for (const system of UNITS_SYSTEMS) {
     it(`${system}: every blank and every rocker it comes in prints whole in the Blank field with the widest placement note any board can carry`, () => {
       // The catalogue the app ships (the makers' own figures laid over the CSVs), and every rocker
-      // entry of every blank — Natural and each plug, by the plug's own name (Phase 22, D-12, UI E05).
+      // entry of every blank — Natural and each plug, by the plug's own name (Phase 22, D-12).
       const names = new Set<string>();
-      const bases = new Set<string>();
+      const catalogue = readShippedCatalog();
+      // Each blank's bend base — the rocker Customize Rocker bends (the maker's standard where the maker
+      // named one, else the Natural, else the first-listed) — and, on a blank whose maker named a
+      // standard, its Natural too: an old bend there prints `Natural -1/4"N18"` (quick 261218-gxm).
+      const bendBases: BlankRecord[] = [];
       let longestBlankIn = 0;
-      for (const record of readShippedCatalog()) {
-        bases.add(`${record.vendor} ${record.name}`);
+      for (const record of catalogue) {
+        bendBases.push(naturalEntryFor(record, catalogue)!);
         const entries = rockerEntries(record);
+        const naturalAt = entries.findIndex((entry) => entry.name === null);
+        if (makerStandardRocker(record.vendor, record.name) !== null && naturalAt >= 0) {
+          bendBases.push(entryRecord(record, naturalAt));
+        }
         for (let i = 0; i < entries.length; i++) {
           names.add(blankDisplayName(entryRecord(record, i), undefined, { vendor: true }));
           longestBlankIn = Math.max(longestBlankIn, mmToInches(entries[i].lengthMm));
@@ -691,21 +719,26 @@ describe("the Shaper Use Only box on page 2", () => {
       expect(cut, "blanks that would print with an ellipsis").toEqual([]);
 
       // The founder's own custom note with the board centred prints whole on every blank (261016-mkb).
-      const founders = formatRockerNote({
+      const founderSpec: BlankRockerSpec = {
         changes: [
           { end: "nose", amount: inchesToMm(-1 / 4), fromTip: inchesToMm(18) },
           { end: "tail", amount: inchesToMm(1 / 8), fromTip: inchesToMm(36) },
           { end: "tail", amount: inchesToMm(1 / 8), fromTip: inchesToMm(18) },
         ],
-      });
+      };
+      const founders = formatRockerNote(founderSpec);
       expect(founders).toBe(`-1/4"N18" +1/8"T36" +1/8"T18"`);
-      // A bend is always on the Natural (D-10), so the note sits on the blank's own name, never a plug's.
-      expect(bases.size).toBeGreaterThan(200);
-      const tooWide = [...bases].filter((b) => widthOf(`${b} ${founders} — centered`) > room);
+      // A bend prints on the rocker it is on — the maker's order code, `HG9 -1/4"N18"` (quick 261218-gxm):
+      // every blank's bend base, and each named-standard blank's old Natural, with the founder's note.
+      const bentLines = new Set(bendBases.map((copy) => blankDisplayName(copy, founderSpec, { vendor: true })));
+      expect(bentLines.size).toBeGreaterThan(200);
+      expect([...bentLines].some((line) => line.endsWith(` HG9 ${founders}`))).toBe(true);
+      expect([...bentLines].some((line) => line.endsWith(` Natural ${founders}`))).toBe(true);
+      const tooWide = [...bentLines].filter((line) => widthOf(`${line} — centered`) > room);
       expect(tooWide, "blanks whose custom note would print with an ellipsis").toEqual([]);
     });
 
-    it(`${system}: a plug rocker's name prints where Natural would, with room to spare (Phase 22, D-12, UI E05)`, () => {
+    it(`${system}: a plug rocker's name prints where Natural would, with room to spare (Phase 22, D-12)`, () => {
       // The longest plug name the generator's rule allows the shape of, on the widest maker and blank name.
       const base = orderFormInput({ system });
       const widthOf = (text: string) => textWidthMm(text, L.page2Type.valuePt, 700);
