@@ -1,20 +1,20 @@
 ---
 gsd_state_version: 1.0
-milestone: v1.6
-milestone_name: "Premium: Your Brand and Pro Files"
-status: Awaiting next milestone
-stopped_at: "Milestone v1.6 (Premium: Your Brand and Pro Files) CLOSED 2026-12-15 at the founder's word and archived: four phases (19–22), the last work live as main 4f9ce6c7; five to-dos carried forward. No milestone is open. Next: v1.7 Turn on Pro, after Fable returns on 2026-12-18 at 04:00 PST; meanwhile the founder is gathering more blank information from the makers."
-last_updated: "2026-12-16T06:02:44.000Z"
-last_activity: 2026-12-15
-last_activity_desc: Milestone v1.6 closed and archived at the founder's word; records tidied
+milestone: v1.7
+milestone_name: "Photo Tracing"
+status: Discussing Phase 23
+stopped_at: "Milestone v1.7 (Photo Tracing) opened 2026-12-18 at the founder's word on branch photo-trace — one phase, 23, Trace a Template from a Board Photo, from sketch 028 (winner C with A's pick view); Turn on Pro moved to v1.8. Next: /gsd-discuss-phase 23."
+last_updated: "2026-12-18T23:59:00.000Z"
+last_activity: 2026-12-18
+last_activity_desc: Milestone v1.7 Photo Tracing opened with Phase 23
 progress:
-  total_phases: 4
-  completed_phases: 4
-  total_plans: 32
-  completed_plans: 32
-  percent: 100
-current_phase: 22
-current_phase_name: High-Res Blanks from the Makers' Shape3D Files
+  total_phases: 1
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
+current_phase: 23
+current_phase_name: Trace a Template from a Board Photo
 ---
 
 # Project State
@@ -24,7 +24,7 @@ current_phase_name: High-Res Blanks from the Makers' Shape3D Files
 See: .planning/PROJECT.md (updated 2026-12-15)
 
 **Core value:** The rail-band and fin-placement calculators produce numbers a shaper trusts enough to cut foam to — everything else supports that.
-**Current focus:** No milestone is open. v1.6 — Premium: Your Brand and Pro Files — closed 2026-12-15; the next is v1.7 — Turn on Pro (billing through Clerk Billing, with the Pro files built on the server first), opened when Fable returns on 2026-12-18 at 04:00 PST. Meanwhile the founder is gathering more blank information from the makers. What is left from v1.6 is filed as to-dos
+**Current focus:** Milestone v1.7 — Photo Tracing — opened 2026-12-18 on branch `photo-trace`: Phase 23, Trace a Template from a Board Photo (sketch 028). Turn on Pro follows as v1.8.
 
 ## Current Position
 
@@ -34,10 +34,10 @@ Archived: the roadmap as shipped in [milestones/v1.6-ROADMAP.md](milestones/v1.6
 
 Before this: v1.5 — Ready for the Shapers — closed 2026-11-14, archived and tagged `v1.5`; v1.0–v1.4 sit alongside.
 
-Phase: none — no milestone open
+Phase: 23 — Trace a Template from a Board Photo (v1.7 — Photo Tracing, opened 2026-12-18)
 Plan: —
-Status: Awaiting the next milestone (v1.7 — Turn on Pro)
-Last activity: 2026-12-18 — Completed quick task 261218-gxm: the maker's default rocker acts as the blank's Natural
+Status: Discussing Phase 23
+Last activity: 2026-12-18 — Opened milestone v1.7 Photo Tracing with Phase 23 (the founder: "make it a full phase"; "Own small milestone")
 
 ## Performance Metrics
 

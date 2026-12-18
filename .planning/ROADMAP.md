@@ -14,7 +14,9 @@ Shaper started from a working prototype (built in Claude Design) that already pr
 
 **Milestone v1.5 (Phases 13–18, complete 2026-11-14)** got the app ready for a room of shapers and then built what the room asked for. Phase 13 made it safe, tidy and credible for the founder's showing on Saturday 2026-10-10: the security patch, the founder's open decisions, the order form's planer table, a contact page, a privacy page and a link preview. Phase 14 redrew every curve by the rule that follows real foam most closely and ran each tip down in a steady taper. Phase 15 turned "Your Boards" into the Board Rack. Phase 16 drew the board as a solid in a shaping room and exported it for a CNC program. Phase 17 added BOTTOM, where a shaper maps, measures and cuts bottom contours. Phase 18 put a GUIDE on every page. Between and after the phases, quick tasks added Rails v2, wings, the blank picker with a fourth maker and custom rocker, board files both ways, the AkuShaper / Shape3D `.brd` export, and in the last two days opening a `.brd` as a board and boards from 4'0" to 12'0". Going public with tiered subscriptions (the build guide's M5) is the next milestone.
 
-**Milestone v1.6 (Phases 19–22, complete 2026-12-15)** built the first premium features ahead of billing, and the founder added two more phases along the way. Phase 19 put a Pro shaper's own brand on the two things that leave the app: their logo, name, phone and address on the printed order form (one layout for a wide logo, one for a tall or square one) and their logo on all four walls of the 3D shaping bay. Phase 20 added the files a working shaper had asked for: the full-size template as one long sheet for a roll printer, and the board as a STEP solid and a 3D `.dxf` for CAD programs. Phase 21 opened the Community Board Shop: free shapers' boards public, 1–5 stars, the twenty best on the home page, a preview and Open as a Copy. Phase 22 read the blank catalogue's curves from the makers' own Shape3D files. A free shaper's sheet, room and files did not change. Pro is still a mark the founder sets by hand; turning on billing (the build guide's M5) is the next milestone, v1.7 — Turn on Pro.
+**Milestone v1.6 (Phases 19–22, complete 2026-12-15)** built the first premium features ahead of billing, and the founder added two more phases along the way. Phase 19 put a Pro shaper's own brand on the two things that leave the app: their logo, name, phone and address on the printed order form (one layout for a wide logo, one for a tall or square one) and their logo on all four walls of the 3D shaping bay. Phase 20 added the files a working shaper had asked for: the full-size template as one long sheet for a roll printer, and the board as a STEP solid and a 3D `.dxf` for CAD programs. Phase 21 opened the Community Board Shop: free shapers' boards public, 1–5 stars, the twenty best on the home page, a preview and Open as a Copy. Phase 22 read the blank catalogue's curves from the makers' own Shape3D files. A free shaper's sheet, room and files did not change. Pro is still a mark the founder sets by hand; turning on billing (the build guide's M5) follows as v1.8 — Turn on Pro.
+
+**Milestone v1.7 (Phase 23, opened 2026-12-18)** is one feature built before the paywall, on its own branch `photo-trace`: on TEMPLATE a shaper uploads a photo of a board taken from above, marks its nose and tail tips, and the photo is straightened and scaled so those tips land on the design's tips, then shown see-through behind the outline as a guide to trace a new template over. The photo stays on the shaper's device for the visit and is never saved, shared, exported or printed. The design was settled in sketch 028 (winner C with A's full-screen pick view). Turn on Pro moved to v1.8 at the founder's word ("Own small milestone").
 
 ## Milestones
 
@@ -25,6 +27,7 @@ Shaper started from a working prototype (built in Claude Design) that already pr
 - ✅ **v1.4 — Foil the Way a Shaper Cuts It** — Phase 12 (shipped 2026-09-27)
 - ✅ **v1.5 — Ready for the Shapers** — Phases 13–18 (shipped 2026-11-14)
 - ✅ **v1.6 — Premium: Your Brand and Pro Files** — Phases 19–22 (shipped 2026-12-15)
+- 🚧 **v1.7 — Photo Tracing** — Phase 23 (opened 2026-12-18)
 
 ## Phases
 
@@ -78,6 +81,10 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 21: Community Board Shop** - Free shapers' boards are public, any public board can be rated 1–5 stars, the top 20 show as small cards under Start a Board on the home page, and a View all page (with Back) lists the top 50 at a time with a page turner, up to 10 small cards a row each showing the board's name, Length, Width, Volume and stars; a premium shaper's boards are private by default and can be made public (added 2026-12-10) (completed 2026-12-12 — live as main d962fa62)
 - [x] **Phase 22: High-Res Blanks from the Makers' Shape3D Files** - The blank catalogue's rocker, deck and outline curves read from US Blanks', Marko's and Arctic's own Shape3D files (Millennium when its files arrive), the originals git-ignored and never shared, one generated file only; catalogue links unchanged; PDFs and OLD files skipped (added 2026-12-14) (completed 2026-12-15 — live as main e7494d95)
 
+**Milestone v1.7 — Photo Tracing (in progress)**
+
+- [ ] **Phase 23: Trace a Template from a Board Photo** - A camera button on TEMPLATE uploads a photo of a board from above; the shaper marks the nose and tail tips in a full-screen zoomable pick view with a level line and a ×6 loupe; the photo is turned straight and scaled so the tips land on the design's tips and shows see-through behind the outline, with a see-through slider, crop to the picked board, hide and remove; kept on the device for the visit only, never saved, exported or printed (opened 2026-12-18 on branch `photo-trace` from sketch 028)
+
 ## Phase Details
 
 Phases 1–4 below are the completed v1.0 record — goals, requirement IDs and completion dates. Their plan artifacts (PLAN.md, SUMMARY.md, VERIFICATION.md and the rest) are archived under `.planning/milestones/v1.0-phases/` and are not repeated here.
@@ -127,8 +134,6 @@ number in the app follows: the setup screen, all five design screens, and everyt
 of a printer. Full phase detail archived in
 [`.planning/milestones/v1.1-ROADMAP.md`](milestones/v1.1-ROADMAP.md); audit in
 [`.planning/v1.1-MILESTONE-AUDIT.md`](v1.1-MILESTONE-AUDIT.md).
-
----
 
 ### Milestone v1.2: Rails Finished, Phone Ready (Phases 8–10, complete 2026-09-12)
 
@@ -220,10 +225,31 @@ detail archived in
 [`.planning/milestones/v1.6-REQUIREMENTS.md`](milestones/v1.6-REQUIREMENTS.md); phase artifacts in
 [`.planning/milestones/v1.6-phases/`](milestones/v1.6-phases/).
 
+### Milestone v1.7: Photo Tracing (Phase 23, opened 2026-12-18)
+
+Opened at the founder's word on 2026-12-18 ("Lets start this on it's own branch, before I add a paywall"; "make it a full phase"; "Own small milestone"), on branch `photo-trace`.
+
+### Phase 23: Trace a Template from a Board Photo
+
+**Goal:** A shaper can trace a new template over a photo of a real board: upload a photo taken from above, mark its nose and tail tips, and see it straightened and scaled so those tips sit on the design's tips, see-through behind the TEMPLATE outline — on a computer and on a phone — without the photo ever leaving their device.
+**Requirements**: none filed — the founder's rulings in `.planning/todos/pending/2026-12-18-trace-a-template-from-a-board-photo.md` and sketch 028 (`.planning/sketches/028-photo-trace/`), carried into 23-CONTEXT.md as decisions
+**Depends on:** Phase 22
+**Success Criteria** (what must be TRUE):
+  1. A Camera button at the left end of TEMPLATE's viewer toolbar opens a Photo Guide menu (Upload / Replace, Pick the Tips Again, Show Photo, Crop to This Board, a See-through slider at 35%, Remove Photo, the length note and the privacy line), on a computer and on a phone, with nothing already on the toolbar moved.
+  2. Choosing a photo opens a full-screen Pick the Tips view where the shaper zooms (pinch, wheel, buttons), pans and places 1 Nose and 2 Tail, each with a long level line and a ×6 loupe, one wording for every tail shape.
+  3. After Done, the photo sits behind the whole outline, turned and scaled so the picked tips land exactly on the design's tips, and stays lined up through the viewer's zoom, Wide View, the turn to horizontal and a change of board length; the rotate-and-scale maths is pure in `lib/geometry/` with unit tests.
+  4. The photo lasts while the shaper moves between design pages on the same board and is gone after a reload, on opening or starting another board, or on Remove; it is never sent to the server and never reaches a saved board, a board file, the Shop, an export or a printout — a test fails if it ever enters the board's saved data.
+  5. Slate shows the photo as it is; a small chip on the viewer hides or removes it; /privacy carries one sentence that a template photo never leaves the device.
+**Plans:** 0 plans
+
+Plans:
+
+- [ ] TBD (run /gsd-plan-phase 23 to break down)
+
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 6 → 7 (v1.1, complete) → 8 → 9 → 10 (v1.2, complete) → 11 (v1.3, complete) → 12 (v1.4, complete) → 13 → 14 → 15 → 16 → 17 → 18 (v1.5, complete; 18 went live first, 2026-11-10, while 17 was still building on its branch) → 19 → 20 → 21 → 22 (v1.6, complete)
+Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 6 → 7 (v1.1, complete) → 8 → 9 → 10 (v1.2, complete) → 11 (v1.3, complete) → 12 (v1.4, complete) → 13 → 14 → 15 → 16 → 17 → 18 (v1.5, complete; 18 went live first, 2026-11-10, while 17 was still building on its branch) → 19 → 20 → 21 → 22 (v1.6, complete) → 23 (v1.7)
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
@@ -249,3 +275,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 20. Pro Files — One Long Sheet and 3D CAD Files | 5/5 | Complete    | 2026-12-10 |
 | 21. Community Board Shop | 11/11 | Complete    | 2026-12-12 |
 | 22. High-Res Blanks from the Makers' Shape3D Files | 7/7 | Complete    | 2026-12-15 |
+| 23. Trace a Template from a Board Photo | 0/0 | Not started | — |
