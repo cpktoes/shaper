@@ -2,8 +2,8 @@
 sketch: 028
 name: photo-trace
 question: "Where does a photo of a board live on the TEMPLATE page so a shaper can trace a new outline over it — a camera in the viewer's corner toolbar with a menu and a full-frame pick view (A), a Photo Guide row at the top of the sidebar with the tips tapped straight on the viewer (B), or the camera plus a chip on the viewer (C) — and how are the nose and tail tips picked precisely enough on a phone?"
-winner: null
-tags: [template, viewer, photo, trace, upload, toolbar, sidebar, popover, zoom, loupe, crop, privacy, phone, themes, units]
+winner: "C, with A's full-screen pick view; Slate keeps the Flipped photo; the camera button stays at the toolbar row's left end"
+tags: [template, viewer, photo, trace, upload, toolbar, sidebar, popover, zoom, loupe, level-line, crop, privacy, phone, themes, units]
 ---
 
 # Sketch 028: Trace a template from a board photo
@@ -33,6 +33,32 @@ dead straight (under about 2°), each taking 70–90% of the picture's height, i
 (600 × 800) pictures. They have tinted resin, pin lines, stringers or carbon strips, and maker logos. The sketch was
 redrawn to match that, and three things follow from it: Upload really works on his phone, the two tips choose **which**
 board in the picture is the guide, and the photo is softly cropped to that board.
+
+## Decision (the founder, 2026-12-18)
+*"C with A's pick view. Dark = stay as is. Tails, a swallow tip needs a good horizontal crosshair to line up with the tips
+and judge where the stringer would end. Button looks good."*
+
+- **C wins**, picking in A's full-screen pick view (as C already did). It is starred in the bar.
+- **Dark stays as is**: on Slate the photo keeps the **Flipped** treatment. White keyed out and As is stay in the bar for
+  comparison only.
+- **The button looks good**: the camera stays where it is, at the toolbar row's left end.
+- **A level line for the tips.** Each placed marker in the pick view now carries a long horizontal line across the whole
+  view at its height: 1.1 dots of ink on a 3.4-dot halo of the ground colour, so it reads on a white background and on a
+  dark resin tint.
+  - On a swallow, the shaper slides 2 until the line touches both tail points. The dashed stringer line shows where the
+    tail ends on it.
+  - The nose marker gets the same line, which helps line up a round nose too.
+  - The ×6 loupe carries the level line edge to edge, and the stringer's own dashed line through its centre (vertical
+    until both tips are in).
+  - The loupe now sits straight above the finger, so the line stays clear either side of the tip, and a swallow's two
+    points stay in view.
+- **The tail prompt in the pick view.** For a squash, a swallow or the shaper's own photo it reads *Slide 2 until the
+  line touches both tail points, on the stringer*. A round or pin tail reads *Slide 2 onto the tail tip and let go*.
+- **New pictures.**
+  - `desktop-C-step2-twin.png`: the amber twin's swallow being placed. The line touches both points.
+  - `phone-C-step2-twin.png`: the same on an iPhone.
+  - `desktop-C-step2-twin-slate.png`: the same on Slate.
+  - Every other step-2 picture was re-taken with the loupe in its new place.
 
 ## What the live TEMPLATE screen does today (screenshots of www.shaperassistant.com, 2026-12-18)
 - **The viewer draws the whole board**: both halves of the outline, the stringer as the middle line (`16 4 4 4`), station
@@ -111,7 +137,8 @@ length (7'2", 5'8" or 6'2"), as the founder's note asks. The step pictures place
     chips and one line of instruction, the photo large, − 1x + at the bottom right, and the length note at the foot.
     - Two numbered crosshair markers, *1 NOSE* and *2 TAIL*.
     - A dashed stringer line drawn through both once they are placed.
-    - A **loupe** (×2 over the stage's own zoom) up and to the left of the finger while a tip is being placed or dragged.
+    - A **loupe** (×2 over the stage's own zoom) straight above the finger while a tip is being placed or dragged.
+    - A **level line**, a long horizontal line across the view at each placed tip, added after the decision.
 - **B — A Photo Guide row at the top of the Template Builder sidebar.**
   - **The row** is a camera heading (*PHOTO GUIDE*), then *Upload Photo…* / *Replace Photo…* (with a thumbnail), an eye
     toggle and a bin, a *See-through* slider beneath (ruling 2), the length note and the privacy line.
@@ -158,9 +185,11 @@ to the inch, so the same slip is about 0.35".
 
 **The tail prompt** follows the tail:
 - A round or pin tail reads *Tap the tail tip*.
-- A squash or swallow reads *Tap the end of the tail on the stringer*, with a second line: *A squash has no point: zoom in
-  and tap where the stringer meets the tail's end.* / *A swallow has no point here: zoom in and tap the stringer on the
-  line between its two tips.*
+- A squash or swallow reads *Tap the end of the tail on the stringer*.
+  - In the pick view (A, C) the second line, and the line shown while 2 is being moved, reads *Slide 2 until the line
+    touches both tail points, on the stringer* (the decision above).
+  - B, which has no level line, keeps a second line: *A squash has no point: zoom in and tap where the stringer meets the
+    tail's end.* / *A swallow has no point here: zoom in and tap the stringer on the line between its two tips.*
 - The shaper's own photo (its tail unknown) always gets *Tap the end of the tail on the stringer*.
 
 ## Several boards in one picture: the tips choose, then a soft crop
@@ -231,8 +260,11 @@ All are Daylight unless named.
 - **A's soft crop off.** `desktop-A-step3-crop-off.png`.
 - **The length left at 6'2"** under the 7'2" egg. `desktop-A-step3-length-left.png`.
 - **The other stand-ins.**
-  - The amber twin (swallow): `desktop-C-step2-twin.png`, `desktop-C-step3-twin.png`, `desktop-C-step3-twin-slate.png`,
-    and `phone-B-step2-twin.png` with B's swallow prompt.
+  - The amber twin (swallow):
+    - `desktop-C-step2-twin.png`, `phone-C-step2-twin.png` and `desktop-C-step2-twin-slate.png`: the swallow on the
+      level line.
+    - `desktop-C-step3-twin.png` and `desktop-C-step3-twin-slate.png`.
+    - `phone-B-step2-twin.png`, with B's swallow prompt.
   - The white shortboard (squash): `desktop-C-step2-short.png`, `desktop-C-step3-short.png`,
     `desktop-C-step3-short-slate.png`.
 - **The live TEMPLATE screen** for reference. `live-desktop-1600.png` and `live-iphone-390.png`.

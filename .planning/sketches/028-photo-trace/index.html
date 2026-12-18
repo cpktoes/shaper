@@ -212,7 +212,7 @@ body.bare #bar, body.bare #note { display: none; }
 <div id="bar">
   <b>Sketch 028</b>
   <div class="grp" data-k="variant"><span>Variant</span>
-    <button data-v="A">A Camera in the toolbar</button><button data-v="B">B Photo Guide in the sidebar</button><button data-v="C">C Toolbar + chip</button></div>
+    <button data-v="A">A Camera in the toolbar</button><button data-v="B">B Photo Guide in the sidebar</button><button data-v="C">C Toolbar + chip ★</button></div>
   <div class="grp" data-k="theme"><span>Theme</span><button data-v="daylight">Daylight</button><button data-v="slate">Slate</button></div>
   <div class="grp" data-k="frame"><span>Frame</span><button data-v="auto">Auto</button><button data-v="phone">Phone</button></div>
   <div class="grp" data-k="len"><span>Board length</span><button data-v="photo">Set to the photo's board</button><button data-v="board">Left at 6'2"</button></div>
@@ -266,6 +266,8 @@ const COPY = {
   privacy: "The photo stays on this device only and is never saved with the board.",
   tapNose: "Tap the nose tip", crop: "Crop to This Board",
   tapTail: (tail) => (tail === "round" || tail === "pin" ? "Tap the tail tip" : "Tap the end of the tail on the stringer"),
+  // the pick view's tail line, for a tail with no point (the founder, 2026-12-18)
+  tailLine: "Slide 2 until the line touches both tail points, on the stringer",
   tailSub: (tail) => tail === "swallow" ? "A swallow has no point here: zoom in and tap the stringer on the line between its two tips."
     : tail === "squash" ? "A squash has no point: zoom in and tap where the stringer meets the tail's end." : null,
   fine: "Drag either point to fine-tune, then press Done.",
@@ -554,6 +556,12 @@ function markerSvg(p, n, label, live) {
       <circle cx="11" cy="11" r="8" fill="var(--ground)"/><text x="11" y="15" text-anchor="middle" font-size="11" font-weight="700" fill="var(--accent-ink)">${n}</text>
       <text x="24" y="15" font-size="11.5" font-weight="700" letter-spacing=".8" fill="var(--ground)">${label.toUpperCase()}</text></g></g>`;
 }
+// the level line: thin ink on a ground halo, across the whole pick view at a tip's height, so a swallow's two points
+// (or a squash's corners, or the round of a nose) can be lined up against it while the stringer says where the tip is
+function levelLine(y, W, x0 = 0) {
+  return `<line x1="${x0}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--ground)" stroke-width="3.4" opacity=".85"/>
+    <line x1="${x0}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--ink)" stroke-width="1.1"/>`;
+}
 function stringerPreview(X, W, H) {
   const { nose, tail } = S.tips; if (!nose || !tail) return "";
   const a = toScreen(X, nose), b = toScreen(X, tail), dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, ext = 30;
@@ -711,9 +719,10 @@ function fillViewer() {
 /* ---- the pick view (A, C) ---- */
 function pickView() {
   const ph = isPhone(), n = S.tips, now = !n.nose ? "nose" : !n.tail ? "tail" : null;
-  const lt = S.loupe?.tip, moving = lt ? (lt === "nose" ? "Slide 1 onto the nose tip and let go" : "Slide 2 onto the end of the tail, on the stringer, and let go") : null;
+  const noPoint = S.photo.tail !== "round" && S.photo.tail !== "pin"; // squash, swallow, or the shaper's own photo
+  const lt = S.loupe?.tip, moving = lt ? (lt === "nose" ? "Slide 1 onto the nose tip and let go" : noPoint ? COPY.tailLine : "Slide 2 onto the tail tip and let go") : null;
   const what = moving ?? (now === "nose" ? COPY.tapNose : now === "tail" ? COPY.tapTail(S.photo.tail) : COPY.fine);
-  const sub = ((lt ?? now) === "tail" && COPY.tailSub(S.photo.tail)) || COPY.zoomHint(coarse());
+  const sub = (!lt && now === "tail" && noPoint ? COPY.tailLine + "." : null) || COPY.zoomHint(coarse());
   return `<div class="pick ${ph ? "" : "desk"}" role="dialog" aria-label="Pick the tips">
     <div class="pk-top"><button class="pk-btn" data-act="cancel">Cancel</button><span class="sp"></span><span class="pk-title">Pick the Tips</span><span class="sp"></span>
       <button class="pk-btn primary" data-act="done" ${n.nose && n.tail ? "" : "disabled"}>Done</button></div>
@@ -729,6 +738,7 @@ function fillPick() {
   const W = st.clientWidth, H = st.clientHeight, P = S.photo, X = pickXform(W, H, 20);
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", W); svg.setAttribute("height", H);
   let s = `<image href="${P.url}" width="${P.w}" height="${P.h}" transform="${css({ a: X.s, b: 0, c: 0, d: X.s, e: X.e, f: X.f })}"/>`;
+  for (const t of ["nose", "tail"]) if (S.tips[t]) s += levelLine(toScreen(X, S.tips[t]).y, W);
   s += stringerPreview(X, W, H);
   if (S.tips.nose) s += markerSvg(toScreen(X, S.tips.nose), 1, "Nose", S.loupe?.tip === "nose");
   if (S.tips.tail) s += markerSvg(toScreen(X, S.tips.tail), 2, "Tail", S.loupe?.tip === "tail");
@@ -737,20 +747,22 @@ function fillPick() {
   const zl = document.getElementById("pzl"); if (zl) zl.textContent = (S.zoom.k % 1 ? S.zoom.k.toFixed(1) : S.zoom.k) + "x";
   if (!svg._wired) attachPick(svg, null), (svg._wired = true);
 }
-// the loupe: twice the stage's zoom, up and to the left of the finger, a crosshair on the point
+// the loupe: twice the stage's zoom, above the finger: the level line and the stringer through its centre
 function loupeSvg(X, W, H, p) {
-  const ph = isPhone(), r = ph ? 58 : 68, mag = 2, sp = toScreen(X, p), off = r + 34;
-  // up and to the left of the finger, so neither the finger nor the loupe covers the tip; flipped near an edge
-  let cx = sp.x - off * 0.75, cy = sp.y - off * 0.75;
-  if (cx - r < 6) cx = sp.x + off * 0.75;
-  if (cy - r < 6) cy = sp.y + off * 0.75;
+  const ph = isPhone(), r = ph ? 58 : 68, mag = 2, sp = toScreen(X, p), off = r + 44;
+  // straight above the finger, clear of the tip and of the level line either side of it (a swallow's two points stay
+  // in view); below the finger near the top edge
+  let cx = Math.max(r + 6, Math.min(W - r - 6, sp.x)), cy = sp.y - off;
+  if (cy - r < 6) cy = sp.y + off;
   const s2 = X.s * mag, e = cx - p.x * s2, f = cy - p.y * s2;
+  const { nose, tail } = S.tips, dx = nose && tail ? tail.x - nose.x : 0, dy = nose && tail ? tail.y - nose.y : 1, dl = Math.hypot(dx, dy) || 1, ux = dx / dl, uy = dy / dl;
   return `<defs><clipPath id="lclip"><circle cx="${cx}" cy="${cy}" r="${r}"/></clipPath></defs>
     <circle cx="${cx}" cy="${cy}" r="${r + 3}" fill="var(--ground)" opacity=".95"/>
     <g clip-path="url(#lclip)"><rect x="${cx - r}" y="${cy - r}" width="${2 * r}" height="${2 * r}" fill="var(--canvas)"/><image href="${S.photo.url}" width="${S.photo.w}" height="${S.photo.h}" transform="${css({ a: s2, b: 0, c: 0, d: s2, e, f })}"/>
-      <line x1="${cx - r}" x2="${cx - 7}" y1="${cy}" y2="${cy}" stroke="var(--accent-ink)" stroke-width="1.5"/><line x1="${cx + 7}" x2="${cx + r}" y1="${cy}" y2="${cy}" stroke="var(--accent-ink)" stroke-width="1.5"/>
-      <line y1="${cy - r}" y2="${cy - 7}" x1="${cx}" x2="${cx}" stroke="var(--accent-ink)" stroke-width="1.5"/><line y1="${cy + 7}" y2="${cy + r}" x1="${cx}" x2="${cx}" stroke="var(--accent-ink)" stroke-width="1.5"/>
-      <circle cx="${cx}" cy="${cy}" r="3" fill="none" stroke="var(--accent-ink)" stroke-width="1.5"/></g>
+      ${levelLine(cy, cx + r, cx - r)}
+      <line x1="${cx - ux * r}" y1="${cy - uy * r}" x2="${cx + ux * r}" y2="${cy + uy * r}" stroke="var(--ground)" stroke-width="3.2" opacity=".75"/>
+      <line x1="${cx - ux * r}" y1="${cy - uy * r}" x2="${cx + ux * r}" y2="${cy + uy * r}" stroke="var(--accent-ink)" stroke-width="1.5" stroke-dasharray="16 4 4 4"/>
+      <circle cx="${cx}" cy="${cy}" r="3.2" fill="none" stroke="var(--accent-ink)" stroke-width="1.5"/></g>
     <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--ink)" stroke-width="2"/>
     <g transform="translate(${cx - 18},${cy + r - 9})"><rect width="36" height="18" rx="9" fill="var(--ink)"/><text x="18" y="13" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ground)">×${(S.zoom.k * mag).toFixed(0)}</text></g>`;
 }

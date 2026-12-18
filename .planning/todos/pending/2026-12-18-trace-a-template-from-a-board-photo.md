@@ -63,3 +63,9 @@ Open questions for planning (a sketch first is likely worth it):
     - A white background must not wash out the dark theme.
     - Tails need a "tap the end of the tail on the stringer" prompt, for squash and swallow tails.
     - The side view in these photos could later guide the ROCKER the same way (an idea, not asked for).
+- **Sketch 028 ruling (2026-12-18):** "C with A's pick view."
+  - **Layout:** the camera sits at the left end of the viewer toolbar ("Button looks good"), and opens a menu: Upload / Pick the Tips Again / Show Photo / Crop to This Board / See-through slider / Remove Photo, plus the length and privacy notes.
+  - **On the drawing:** a small `Photo · 35% · eye · ×` chip.
+  - **Picking the tips:** a full-screen pick view with zoom (pinch, scroll and buttons), numbered markers and a ×6 loupe.
+  - **Dark theme:** "stay as is" — in Slate the photo's lightness is flipped, so the white background turns black.
+  - **Swallow tails:** they need a good horizontal crosshair to line up with both tail points and judge where the stringer would end.
