@@ -34,8 +34,9 @@
  * Phase 22 (D-08, D-10; 22-UI-SPEC §D, §F): once the catalogue is here, a board saved before its
  * blank's maker's file arrived gets one muted line under Customize Rocker — `This blank's maker's curve
  * is now available.` and `Use It` (`blank-curve-offer.tsx`) — which takes the curve under the board's
- * own placement and bend in one Undo step and hands focus to the BLANK button. And on a board picked on
- * a plug rocker, Customize Rocker is handed the blank's Natural entry, so a bend never starts from a plug.
+ * own placement and bend in one Undo step and hands focus to the BLANK button. And Customize Rocker is
+ * handed the blank's natural rocker whenever the board sits on another — the maker's standard where the
+ * maker has named one (quick 261218-gxm), else the Natural — so a bend never starts from a plug.
  *
  * Every number goes through `lib/geometry/measure-display.ts` by way of the sentences in
  * `lib/geometry/blank-reasons.ts` (CLAUDE.md Rule 2). Catalogue text is rendered as React text only
@@ -58,7 +59,7 @@ import { blankMakersNote, catalogsPhrase } from "@/lib/blanks/vendors";
 import type { BlankCatalogResult } from "@/lib/db/blanks";
 import type { BlankRecord } from "@/lib/geometry/blank";
 import { catalogueExtremes } from "@/lib/geometry/blank-fit";
-import { curveOfferFor, naturalEntryFor } from "@/lib/geometry/blank-rockers";
+import { curveOfferFor, customizeSwapFor } from "@/lib/geometry/blank-rockers";
 import { blankDisplayLines, isNaturalSpec } from "@/lib/geometry/custom-rocker";
 import type { SavedBlanksAccount } from "@/lib/saved-blanks-preference";
 import { EMPTY_BROWSE_FILTERS, type BlankBrowseFilters, type BlankSort, type RangeKind } from "@/lib/geometry/blank-browse";
@@ -211,14 +212,14 @@ function BlankPickerHost({ catalog, savedBlanks, open, setOpen, buttonRef, brows
   // The maker's curve on offer for a board saved before its blank's file arrived (Phase 22, D-08): only
   // once the catalogue is here, and gone once taken, swapped or removed — it reads the board's own copy.
   const offer = useMemo(() => (copy && blanks ? curveOfferFor(copy, blanks) : null), [copy, blanks]);
-  // Customize Rocker always bends the Natural, never a plug (D-10, the founder 2026-12-14: "it should
-  // never bend a plug rocker like R-fish"): on a board picked on a plug, the catalogue's default entry
-  // for its blank. None on a Natural board, nor on a blank with no Natural file whose board is still on
-  // its default entry (D-18), nor when the blank has left the catalogue — those bend their own copy.
+  // Customize Rocker bends the blank's natural rocker (D-10, re-read by the founder 2026-12-18: "these new
+  // defaults act as the new natural for these blanks"): the maker's own standard rocker where the maker
+  // has named one (HG9 on Arctic's 5'8" SB), else the Natural, else the first-listed rocker (D-22). Nothing
+  // to swap when the board already sits on it, nor when the blank has left the catalogue — those bend
+  // their own copy.
   const naturalCopy = useMemo(() => {
-    if (!copy || !blanks || copy.rockerName === undefined) return undefined;
-    const natural = naturalEntryFor(copy, blanks);
-    return natural === null || natural.rockerName === copy.rockerName ? undefined : natural;
+    if (!copy || !blanks) return undefined;
+    return customizeSwapFor(copy, blanks) ?? undefined;
   }, [copy, blanks]);
   return (
     <SavedBlanksProvider account={saved}>

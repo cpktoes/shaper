@@ -26,6 +26,7 @@ import {
   rockerChooser,
   rockerOption,
 } from "./helpers/blank-picker";
+import { mm, mmToInches } from "../lib/geometry/units";
 import { hideDevBadge } from "./helpers/dev-badge";
 import { storedOpenBoard } from "./helpers/open-board";
 import { showTab } from "./helpers/rocker-sidebar";
@@ -395,6 +396,67 @@ test("Customize Rocker on a blank with no Natural file bends its first-listed ro
   await expect(dialog.getByRole("button", { name: FOOTER_WORDS.useNatural, exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: FOOTER_WORDS.cancel, exact: true }).click();
   await expect(dialog).toBeHidden();
+});
+
+/**
+ * Shortens the open board with TEMPLATE's Board Length slider until its heading reads `label`, one inch a
+ * press, so a shorter blank is long enough for it (a blank shorter than the board plus Extra Length is
+ * never listed). Retried until React owns the slider, so a press before hydration is never lost.
+ */
+async function shortenBoardTo(page: Page, label: string): Promise<void> {
+  await page.goto("/design/outline");
+  const slider = page.getByRole("slider", { name: "Board Length" });
+  const heading = page.getByText(`Board Length — ${label}`, { exact: true });
+  await expect(async () => {
+    if (await heading.isVisible()) return;
+    await slider.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(heading).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 60_000 });
+}
+
+// The founder, 2026-12-18: "these new defaults act as the new natural for these blanks" — on a blank whose
+// maker named its standard rocker, Customize Rocker bends that rocker, whatever the board sits on.
+test("On Arctic's 5'8\" SB, Customize Rocker bends the maker's standard rocker", async ({ page }) => {
+  // The blank led by a named rocker with the Natural among its alternates — read off the generated file.
+  const blank = [...ROCKERS.values()].find(
+    (r) => r.entries[0].name !== null && r.entries.slice(1).some((e) => e.name === null),
+  );
+  expect(blank, "a blank comes led by its maker's standard rocker with a Natural among the alternates").toBeDefined();
+  const standard = blank!.entries[0].name!;
+  // Every entry of it must be long enough to list: shorten the board to four inches under the shortest.
+  const shortestIn = mmToInches(mm(Math.min(...blank!.entries.map((e) => e.lengthMm))));
+  const boardIn = Math.floor(shortestIn) - 4;
+  await shortenBoardTo(page, `${Math.floor(boardIn / 12)}'${boardIn % 12}"`);
+  await openRocker(page);
+
+  // Picked on its default rocker: nothing is set aside, and the popup names the standard.
+  let picker = await openBlankPicker(page);
+  await picker.getByRole("searchbox", { name: "Search blanks" }).fill(`${blank!.vendor} ${blank!.name}`);
+  let card = cardFor(picker, blank!);
+  await expect(rockerOption(card, standard)).toHaveAttribute("aria-checked", "true");
+  await cardButton(card).click();
+  await expect(picker).toBeHidden();
+  await expect(blankRockerLine(page)).toHaveText(standard);
+  let dialog = await openCustomizeRocker(page);
+  await expect(customizePlugNote(dialog)).toHaveCount(0);
+  await expect(dialog.locator("[data-customize-rocker-note]")).toHaveText(new RegExp(` · ${escapeRegExp(standard)}$`));
+  await dialog.getByRole("button", { name: FOOTER_WORDS.cancel, exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  // Picked on the old Natural: the popup opens on the standard, and its footer puts the board there.
+  picker = await openBlankPicker(page);
+  await picker.getByRole("searchbox", { name: "Search blanks" }).fill(`${blank!.vendor} ${blank!.name}`);
+  card = cardFor(picker, blank!);
+  await rockerOption(card, "Natural").click();
+  await cardButton(card).click();
+  await expect(picker).toBeHidden();
+  await expect(blankRockerLine(page)).toHaveText("Natural");
+  dialog = await openCustomizeRocker(page);
+  await expect(dialog.locator("[data-customize-rocker-note]")).toHaveText(new RegExp(` · ${escapeRegExp(standard)}$`));
+  await dialog.getByRole("button", { name: bentRockerUseLabel(standard), exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(blankRockerLine(page)).toHaveText(standard);
 });
 
 function escapeRegExp(text: string): string {

@@ -17,12 +17,19 @@
  * stands among the alternates under `NATURAL_ROCKER_OPTION_NAME` and reads back as the Natural (name
  * null), so a pick of it is exactly the copy a Natural pick has always been.
  *
+ * Customize Rocker bends the blank's natural rocker (`naturalEntryFor`). Since the founder's ruling of
+ * 2026-12-18 ("these new defaults act as the new natural for these blanks", quick 261218-gxm), that is
+ * the maker's own standard rocker wherever the maker has named one (`maker-default-rockers.ts` — HG9 on
+ * Arctic's 5'8" SB, MO6 on its 6'0" SB); on every other blank, the Natural, else the first-listed
+ * rocker (D-22).
+ *
  * Every name here is the record's own allow-listed `rockerName` or plug name, written by the
  * generator; nothing is read from inside a maker's file.
  *
  * Pure geometry (CLAUDE.md Rule 1): no React, browser or database import.
  */
 import type { BlankCurves, BlankRecord, BlankStation } from "./blank";
+import { MAKER_DEFAULT_ROCKERS, makerStandardRocker, type MakerRockerTable } from "./maker-default-rockers";
 import { litres, type Mm } from "./units";
 
 /**
@@ -156,19 +163,44 @@ export function defaultEntryFor(
 }
 
 /**
- * The entry Customize Rocker bends for a board copy's blank: the blank's Natural wherever it stands in
- * the list (D-10: a bend always starts from the Natural, never a plug — on a blank a maker's default
- * leads, the Natural sits among the alternates); on a blank with no Natural, its first-listed entry
- * (D-22); null when the catalogue does not hold that blank.
+ * The entry Customize Rocker bends for a board copy's blank — the blank's natural rocker. Per the
+ * founder's ruling of 2026-12-18 ("these new defaults act as the new natural for these blanks"; D-10
+ * re-read as "a bend starts from the blank's natural rocker, and on these blanks that is the maker's
+ * standard"):
+ * - first, the maker's standard rocker, when `table` names one for this blank and an entry carries that
+ *   exact name (HG9 on Arctic's 5'8" SB, wherever it stands in the list);
+ * - else the Natural, wherever it stands (D-10);
+ * - else the first-listed entry (D-22);
+ * - null when the catalogue does not hold that blank.
  */
 export function naturalEntryFor(
   copy: Pick<BlankRecord, "vendor" | "name">,
   catalogue: readonly BlankRecord[],
+  table: MakerRockerTable = MAKER_DEFAULT_ROCKERS,
 ): BlankRecord | null {
   const record = catalogueBlankFor(copy, catalogue);
   if (record === undefined) return null;
-  const natural = rockerEntries(record).findIndex((entry) => entry.name === null);
+  const entries = rockerEntries(record);
+  const standard = makerStandardRocker(record.vendor, record.name, table);
+  const named = standard === null ? -1 : entries.findIndex((entry) => entry.name === standard);
+  if (named >= 0) return entryRecord(record, named);
+  const natural = entries.findIndex((entry) => entry.name === null);
   return entryRecord(record, natural < 0 ? 0 : natural);
+}
+
+/**
+ * The entry Customize Rocker moves a board onto before it bends (`naturalEntryFor`'s answer), or null
+ * when there is nothing to move: the catalogue does not hold the blank, or the board already sits on that
+ * rocker (two copies with no rocker name — both Natural — count as the same rocker).
+ */
+export function customizeSwapFor(
+  copy: Pick<BlankRecord, "vendor" | "name" | "rockerName">,
+  catalogue: readonly BlankRecord[],
+  table: MakerRockerTable = MAKER_DEFAULT_ROCKERS,
+): BlankRecord | null {
+  const natural = naturalEntryFor(copy, catalogue, table);
+  if (natural === null || natural.rockerName === copy.rockerName) return null;
+  return natural;
 }
 
 /**

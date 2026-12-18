@@ -6,6 +6,7 @@ import type { BlankCurves, BlankRecord, BlankStation } from "./blank";
 import {
   NATURAL_ROCKER_OPTION_NAME,
   curveOfferFor,
+  customizeSwapFor,
   defaultEntry,
   defaultEntryFor,
   entryIndexFor,
@@ -14,7 +15,9 @@ import {
   naturalEntryFor,
   rockerEntries,
 } from "./blank-rockers";
-import { litres, mm } from "./units";
+import { formatRockerNote, normalizeSpec, orderedTipRockers, prepareBoardBlank } from "./custom-rocker";
+import { makerStandardRocker } from "./maker-default-rockers";
+import { inchesToMm, litres, mm } from "./units";
 
 // Invented numbers throughout: these records prove the helpers' rules, not any maker's figures.
 
@@ -312,16 +315,36 @@ describe("a board saved on a blank's old default reopens on it (quick 261218-fe8
 describe("naturalEntryFor and curveOfferFor after a maker's default (D-10, D-22, D-08)", () => {
   const catalogue = [AFTER_58, AFTER_60];
 
-  it("bends the Natural wherever it stands (D-10)", () => {
-    const onHg9 = defaultEntry(AFTER_58);
-    const natural = naturalEntryFor(onHg9, catalogue)!;
-    expect("rockerName" in natural).toBe(false);
-    expect(JSON.stringify(natural)).toBe(JSON.stringify(defaultEntry(BEFORE_58)));
+  it("bends the maker's standard rocker on a blank the maker named one for, whatever the board sits on (the founder, 2026-12-18)", () => {
+    const hg9 = defaultEntry(AFTER_58);
+    expect(hg9.rockerName).toBe("HG9");
+    const onNatural = entryRecord(AFTER_58, 3);
+    const onLostDriver = entryRecord(AFTER_58, 1);
+    for (const copy of [hg9, onNatural, onLostDriver]) {
+      expect(naturalEntryFor(copy, catalogue)).toEqual(hg9);
+    }
   });
 
-  it("bends the first-listed plug on a blank with no Natural (D-22)", () => {
+  it("bends the Natural wherever it stands on a blank the table does not list (D-10)", () => {
+    const offTable: BlankRecord = { ...AFTER_58, vendor: "Test Foam" };
+    const natural = naturalEntryFor(defaultEntry(offTable), [offTable])!;
+    expect("rockerName" in natural).toBe(false);
+    expect(natural).toEqual(entryRecord(offTable, 3));
+    // The real blank with an empty table in place of the maker's: the Natural again.
+    expect(naturalEntryFor(defaultEntry(AFTER_58), catalogue, {})).toEqual(entryRecord(AFTER_58, 3));
+  });
+
+  it("falls back to the Natural, else the first-listed rocker, when the table names a rocker the blank has no file of", () => {
+    const asksRetro = { "Arctic Foam": { [`5'8" SB`]: "Retro", [`6'0" SB`]: "Retro" } };
+    expect(naturalEntryFor(defaultEntry(AFTER_58), catalogue, asksRetro)).toEqual(entryRecord(AFTER_58, 3));
+    expect(naturalEntryFor(entryRecord(AFTER_60, 1), catalogue, asksRetro)).toEqual(defaultEntry(AFTER_60));
+  });
+
+  it("bends MO6 on 6'0\" SB both by the maker's table and by the first-listed rule (D-22)", () => {
     const onCole = entryRecord(AFTER_60, 1);
     expect(naturalEntryFor(onCole, catalogue)).toEqual(defaultEntry(AFTER_60));
+    expect(naturalEntryFor(onCole, catalogue, {})).toEqual(defaultEntry(AFTER_60));
+    expect(defaultEntry(AFTER_60).rockerName).toBe("MO6");
     expect(defaultEntryFor(onCole, catalogue)).toEqual(defaultEntry(AFTER_60));
   });
 
@@ -362,6 +385,77 @@ describe("naturalEntryFor and curveOfferFor — the maker's curve on offer (D-08
   it("offers the catalogue's default entry to an old printed-figures copy of a blank that now has a file", () => {
     const oldCopy = without(PLUGGED, "curves", "rockers");
     expect(curveOfferFor(oldCopy, catalogue)).toEqual(defaultEntry(PLUGGED));
+  });
+});
+
+describe("customizeSwapFor — the rocker Customize Rocker moves a board onto before it bends (quick 261218-gxm)", () => {
+  const catalogue = [AFTER_58, AFTER_60, PLUGGED];
+
+  it("moves nothing when a 5'8\" SB board already sits on HG9, the maker's standard", () => {
+    expect(customizeSwapFor(defaultEntry(AFTER_58), catalogue)).toBeNull();
+  });
+
+  it("moves a 5'8\" SB board on the old Natural onto HG9", () => {
+    expect(customizeSwapFor(entryRecord(AFTER_58, 3), catalogue)).toEqual(defaultEntry(AFTER_58));
+  });
+
+  it("moves a 6'0\" SB board on COLE66 onto MO6", () => {
+    const swap = customizeSwapFor(entryRecord(AFTER_60, 1), catalogue)!;
+    expect(swap.rockerName).toBe("MO6");
+    expect(swap).toEqual(defaultEntry(AFTER_60));
+  });
+
+  it("moves nothing on a Natural board of a blank outside the table, and a plug board there onto the Natural", () => {
+    expect(customizeSwapFor(defaultEntry(PLUGGED), catalogue)).toBeNull();
+    expect(customizeSwapFor(entryRecord(PLUGGED, 1), catalogue)).toEqual(defaultEntry(PLUGGED));
+  });
+
+  it("moves nothing for a blank the catalogue does not hold", () => {
+    expect(customizeSwapFor({ vendor: "Other Foam", name: `5'8" SB` }, catalogue)).toBeNull();
+  });
+});
+
+describe("a bend saved on 5'8\" SB's old Natural (quick 261218-gxm)", () => {
+  const catalogue = readShippedCatalog();
+  // The real shipped blank: Arctic's, led by a named rocker, with the Natural among its alternates.
+  const record = catalogue.find(
+    (candidate) =>
+      candidate.vendor === "Arctic Foam" &&
+      candidate.rockerName !== undefined &&
+      (candidate.rockers ?? []).some((option) => option.name === NATURAL_ROCKER_OPTION_NAME),
+  )!;
+  const entries = rockerEntries(record);
+  const naturalAt = entries.findIndex((entry) => entry.name === null);
+  const natural = entryRecord(record, naturalAt);
+  // A nose bend of -1/4" from 18" — the order note -1/4"N18".
+  const bend = normalizeSpec({ changes: [{ end: "nose", amount: inchesToMm(-1 / 4), fromTip: inchesToMm(18) }] }, natural.lengthMm);
+
+  it("is the blank the maker named a standard for", () => {
+    expect(record).toBeDefined();
+    expect(naturalAt).toBeGreaterThan(0);
+    expect(makerStandardRocker(record.vendor, record.name)).toBe(record.rockerName);
+    expect(formatRockerNote(bend)).toBe(`-1/4"N18"`);
+  });
+
+  it("redraws exactly as saved", () => {
+    const board = { copy: natural, rocker: bend };
+    const saved = JSON.parse(JSON.stringify(board)) as typeof board;
+    const before = prepareBoardBlank(board);
+    const after = prepareBoardBlank(saved);
+    expect(orderedTipRockers(after)).toEqual(orderedTipRockers(before));
+    expect(JSON.stringify(after.record)).toBe(JSON.stringify(before.record));
+  });
+
+  it("rides on the rocker the board carries, not on the one that now leads", () => {
+    const onNatural = orderedTipRockers(prepareBoardBlank({ copy: natural, rocker: bend }));
+    const onStandard = orderedTipRockers(prepareBoardBlank({ copy: defaultEntry(record), rocker: bend }));
+    expect(onStandard).not.toEqual(onNatural);
+  });
+
+  it("is offered the maker's standard by Customize Rocker, and nothing moves until the shaper applies it", () => {
+    const saved = JSON.parse(JSON.stringify(natural)) as BlankRecord;
+    expect(customizeSwapFor(saved, catalogue)).toEqual(defaultEntry(record));
+    expect(saved).toEqual(natural);
   });
 });
 

@@ -11,20 +11,12 @@
  */
 import type { BlankCurves } from "@/lib/geometry/blank";
 import { preparePchip } from "@/lib/geometry/pchip";
+import { MAKER_DEFAULT_ROCKERS, type MakerRockerTable } from "@/lib/geometry/maker-default-rockers";
 import { chooseDefaultEntry, printedRockerOnFile, type PrintedRocker, type RockerEntry } from "./default-entry";
 
-// Arctic Foam's own default rockers, by the maker's word via the founder, 2026-12-18 (their Natural is too flat; their catalogue draws these).
-export const MAKER_DEFAULT_ROCKERS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  "Arctic Foam": {
-    [`5'8" SB`]: "HG9",
-    [`6'0" SB`]: "MO6",
-    [`6'1" SBP`]: "MO6",
-    [`6'4" SBM`]: "MO6",
-    [`6'8" SBM`]: "MO6",
-    [`7'0" SB`]: "HG9",
-    [`7'4" SB`]: "HG9",
-  },
-};
+// The table itself lives beside the app's own reading of it (quick 261218-gxm), so the rocker a blank
+// opens on and the rocker Customize Rocker bends are read from one object.
+export { MAKER_DEFAULT_ROCKERS };
 
 /** Which entry leads a blank's chooser, and what the old rule would have led with. */
 export interface MakerDefaultChoice {
@@ -48,7 +40,7 @@ export function chooseMakerDefault(
   entries: readonly RockerEntry[],
   printedRocker: readonly PrintedRocker[],
   printedLengthMm: number,
-  table: Readonly<Record<string, Readonly<Record<string, string>>>> = MAKER_DEFAULT_ROCKERS,
+  table: MakerRockerTable = MAKER_DEFAULT_ROCKERS,
 ): MakerDefaultChoice {
   const ruleIndex = chooseDefaultEntry(entries, printedRocker, printedLengthMm);
   const asked = table[vendor]?.[blankName] ?? null;
