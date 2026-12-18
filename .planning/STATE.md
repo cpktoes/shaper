@@ -1,10 +1,12 @@
 ---
 gsd_state_version: 1.0
 milestone: v1.7
-milestone_name: "Photo Tracing"
-status: Discussing Phase 23
-stopped_at: "Milestone v1.7 (Photo Tracing) opened 2026-12-18 at the founder's word on branch photo-trace — one phase, 23, Trace a Template from a Board Photo, from sketch 028 (winner C with A's pick view); Turn on Pro moved to v1.8. Next: /gsd-discuss-phase 23."
-last_updated: "2026-12-18T23:59:00.000Z"
+milestone_name: Photo Tracing
+current_phase: 23
+current_phase_name: Trace a Template from a Board Photo
+status: Ready to plan Phase 23
+stopped_at: Phase 23 context gathered
+last_updated: "2026-12-18T23:42:28.376Z"
 last_activity: 2026-12-18
 last_activity_desc: Milestone v1.7 Photo Tracing opened with Phase 23
 progress:
@@ -13,8 +15,6 @@ progress:
   total_plans: 0
   completed_plans: 0
   percent: 0
-current_phase: 23
-current_phase_name: Trace a Template from a Board Photo
 ---
 
 # Project State
@@ -722,9 +722,9 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-16T06:02:44.000Z
-Stopped at: Milestone v1.6 closed and archived 2026-12-15; main `4f9ce6c7` is the live code
-Resume file: .planning/MILESTONES.md
+Last session: 2026-12-18T23:42:28.327Z
+Stopped at: Phase 23 context gathered
+Resume file: .planning/phases/23-trace-a-template-from-a-board-photo/23-CONTEXT.md
 Next action: the founder opens v1.7 — Turn on Pro — when Fable returns (2026-12-18, 04:00 PST); the first job is building the Pro files on the server (to-do 2026-12-10), then billing through Clerk Billing. Until then he is gathering more blank information from the makers, and the to-dos in Pending Todos are the list
 
 ## Operator Next Steps
