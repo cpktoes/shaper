@@ -46,3 +46,20 @@ Open questions for planning (a sketch first is likely worth it):
   height picks short-screen behaviour.
 - **The maths:** turning the two tapped points into rotate + scale is a pure transform, so it belongs in
   `lib/geometry/` with unit tests (Rule 1).
+
+## The founder's answers (2026-12-18)
+
+- **Saving:** the photo lives only in this browser. It is a temporary upload, never saved with the board or to an account.
+- **See-through:** set with a slider.
+- **Picking the tips:** zoom in for precise placement.
+- **Outline:** the template viewer already shows the full outline, with the stringer as its middle line. The photo shows both halves of the board.
+- **Printing:** the photo is never printed.
+- **What gets uploaded (his five examples, 2026-12-18):** the photos are makers' product shots.
+  - **Background:** white studio, with a soft shadow under each board.
+  - **Views:** two or three views of one board side by side (deck, a thin side view, bottom with fins). Boards are upright, nose up, and nearly straight (under about 2° of tilt), each about 70–90% of the image height.
+  - **Look:** tinted resins, stringers, carbon strips and maker logos.
+  - **What follows for the design:**
+    - The two tips the shaper taps choose which board is the guide, so the other views may need cropping away.
+    - A white background must not wash out the dark theme.
+    - Tails need a "tap the end of the tail on the stringer" prompt, for squash and swallow tails.
+    - The side view in these photos could later guide the ROCKER the same way (an idea, not asked for).

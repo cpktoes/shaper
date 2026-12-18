@@ -1,0 +1,897 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sketch 028 — trace a template from a board photo</title>
+<meta name="claude:search" content="A design sketch of a surfboard design app's TEMPLATE page: a camera button uploads a photo of a board, the shaper picks the nose and tail tips, and the photo is turned and scaled so it sits see-through behind the template outline as a tracing guide. Three placements of the control, light and dark themes, computer and phone frames.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* ===== the app's palettes, copied from app/globals.css (--ramp-daylight-* / --ramp-slate-*), checked 2026-12-18:
+   ground, canvas, panel, ink, ink-muted, line, line-faint, accent, on-accent, accent-ink, fill, warning ===== */
+.theme-daylight { --ground:#ffffff; --canvas:#dfdcd3; --panel:#ffffff; --ink:#1f2a3b; --muted:#566171; --line:#897c58;
+  --faint:#897c58; --accent:#8ec1b8; --on-accent:#1f2a3b; --accent-ink:#48605c; --fill:#d9f2ed; --warning:#ff5722; color-scheme:light; }
+.theme-slate { --ground:#12141a; --canvas:#1a1d25; --panel:#12141a; --ink:#f2f4f7; --muted:#a1a8b4; --line:#6a707c;
+  --faint:#333842; --accent:#18526d; --on-accent:#f2f4f7; --accent-ink:#3490bc; --fill:#1a2732; --warning:#ff5722; color-scheme:dark; }
+/* app/globals.css: --outline-station-line = ink-muted at 36%; --outline-widepoint-line = accent-ink at 45% */
+#app { --station: color-mix(in srgb, var(--muted) 36%, transparent); --wpline: color-mix(in srgb, var(--accent-ink) 45%, transparent); }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { display: flex; flex-direction: column; height: 100dvh; background: #c9c5ba; font-family: Inter, Roboto, system-ui, sans-serif; }
+button { font: inherit; }
+
+/* ---- sketch chrome (not part of the design) ---- */
+#bar { flex: none; z-index: 60; display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 6px 14px; align-items: center; padding: 8px 16px;
+  padding-top: max(8px, env(safe-area-inset-top)); background: #0d0f14; color: #cfd5de; font: 13px/1.2 system-ui, sans-serif; border-bottom: 1px solid #262a33; }
+#bar b { flex: none; color: #fff; margin-right: 4px; white-space: nowrap; }
+.grp { display: inline-flex; flex: none; gap: 4px; align-items: center; white-space: nowrap; }
+.grp > span { color: #8a93a3; margin-right: 2px; }
+#bar button, #note button, #bar label.btn { font: inherit; color: #cfd5de; background: #1b1f28; border: 1px solid #333a47; border-radius: 6px; padding: 4px 9px; cursor: pointer; }
+#bar button.on, #note button.on { background: #3490bc; border-color: #3490bc; color: #fff; }
+#bar label.btn input { display: none; }
+#note { flex: none; display: flex; gap: 6px 14px; align-items: center; flex-wrap: wrap; font: 12.5px/1.45 system-ui, sans-serif; color: #cfd5de; background: #15181f; padding: 6px 16px; border-bottom: 1px solid #262a33; }
+#note b { color: #fff; }
+#note .steps { display: inline-flex; gap: 4px; align-items: center; flex: none; }
+#note .steps i { color: #6b7484; font-style: normal; }
+#vnote { flex: 1 1 420px; min-width: 0; }
+body.bare #bar, body.bare #note { display: none; }
+#stage { flex: 1; min-height: 0; display: flex; justify-content: center; overflow: auto; }
+#app { position: relative; width: 100%; height: 100%; background: var(--ground); color: var(--ink); overflow: hidden; }
+#stage.framed { padding: 24px 0; }
+#stage.framed #app { width: 390px; height: 844px; flex: none; box-shadow: 0 10px 30px rgba(0,0,0,.3); border-radius: 18px; }
+
+/* ---- the page: site-nav.tsx (computer row) / phone-top-bar.tsx (48-dot bar) ---- */
+.page { display: flex; flex-direction: column; height: 100%; }
+.nav { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 40px; border-bottom: 1px solid var(--faint); padding: 22px 48px; }
+.wm { font-size: 21px; letter-spacing: -.02em; color: var(--ink); white-space: nowrap; }
+.wm b { font-weight: 700; } .wm span { font-weight: 400; } .wm small { font-size: 10px; font-weight: 500; margin-left: 1px; }
+.clu { display: flex; align-items: center; gap: 20px; }
+.lnk { border-bottom: 2px solid transparent; padding-bottom: 2px; font-size: 12px; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; color: var(--muted); }
+.lnk.on { border-color: var(--accent); color: var(--ink); }
+.vr { width: 1px; height: 16px; background: var(--faint); }
+.ico { display: inline-flex; color: var(--muted); } .ico svg { width: 16px; height: 16px; }
+.save { background: var(--accent); color: var(--on-accent); border-radius: 8px; padding: 6px 10px; font-size: 14px; font-weight: 500; }
+.signin { font-size: 14px; color: var(--muted); }
+.pbar { flex: none; display: flex; height: 48px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--faint); padding: 0 16px; }
+.pbar .wm { font-size: 19px; }
+.pclu { display: flex; align-items: center; gap: 12px; }
+.burger { display: flex; width: 32px; height: 32px; align-items: center; justify-content: center; color: var(--muted); }
+.burger svg { width: 20px; height: 20px; }
+
+/* ---- the shell: sidebar (400 at 1600) beside the drawing column; stacked below 820 ---- */
+.shell { flex: 1; min-height: 0; display: flex; }
+.side { flex: none; width: 400px; border-right: 1px solid var(--faint); padding: 40px; overflow: auto; background: var(--ground); }
+.col { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--canvas); padding: 12px; }
+.strip { display: flex; flex: none; align-items: flex-end; }
+.tab { border: 1px solid transparent; border-radius: 10px 10px 0 0; padding: 7px 18px; font-size: 12px; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.tab.on { border-color: var(--line); border-bottom: 0; background: var(--ground); color: var(--ink); position: relative; z-index: 1; margin-bottom: -1px; padding-bottom: 8px; }
+.bandname { margin-left: auto; padding: 6px 12px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.card { flex: 1; min-height: 0; border: 1px solid var(--line); border-radius: 0 10px 10px 10px; background: var(--ground); padding: 12px; display: flex; }
+.inner { position: relative; flex: 1; min-width: 0; min-height: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+#viewer { position: absolute; inset: 0; }
+#viewer > svg { display: block; touch-action: none; }
+
+.page.ph .shell { flex-direction: column; }
+.page.ph .col { flex: none; height: 66%; padding: 4px 4px 4px; }
+.page.ph .strip { padding-top: 6px; }
+.page.ph .tab { padding: 2px 8px; }
+.page.ph .tab.on { padding-bottom: 3px; }
+.page.ph .bandname { padding: 2px 6px; }
+.page.ph .card { padding: 0; border-radius: 0 10px 10px 10px; }
+.page.ph .inner { border: 0; }
+.page.ph .side { order: 2; flex: 1; width: auto; border-right: 0; border-top: 1px solid var(--faint); padding: 16px 16px 24px; }
+
+/* ---- the Template Builder sidebar (outline-controls.tsx), a still mock beside the question ---- */
+.tb-h { font-size: 18px; line-height: 1.2; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; }
+.tb-sub { margin-top: 2px; font-size: 14px; color: var(--muted); }
+.sec { margin-top: 26px; border-bottom: 1px solid var(--faint); padding-bottom: 8px; font-size: 12px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; display: flex; align-items: center; gap: 8px; }
+.sec svg { width: 15px; height: 15px; color: var(--muted); }
+.row2 { display: flex; gap: 16px; margin-top: 18px; }
+.row2 > div { flex: 1; min-width: 0; }
+.sl-l { font-size: 14px; color: var(--muted); margin-bottom: 8px; white-space: nowrap; }
+.track { position: relative; height: 6px; border: 1px solid var(--line); border-radius: 4px; }
+.track i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); border-radius: 3px; }
+.track b { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--accent); border: 1.5px solid var(--accent-ink); }
+.hints { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.sel { display: flex; gap: 8px; margin: 18px 0 8px; }
+.sel div { flex: 1; display: flex; justify-content: space-between; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font-size: 14px; }
+.sel svg { width: 14px; height: 14px; color: var(--muted); }
+.tails { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 18px; }
+.tails div { border: 1px solid var(--line); border-radius: 8px; height: 56px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px; font-size: 9px; font-weight: 700; color: var(--ink); }
+.tails div.on { background: var(--accent); color: var(--on-accent); }
+
+/* ---- the viewer's corner toolbar (components/viewer/toolbar-button.tsx): 34-dot boxes, 6-dot gaps ---- */
+.tbar { position: absolute; top: 12px; right: 12px; z-index: 6; display: flex; flex-direction: row-reverse; gap: 6px; }
+.tbtn { position: relative; display: flex; flex: none; align-items: center; justify-content: center; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--ground); color: var(--muted); padding: 4px; cursor: pointer; }
+.tbtn svg { width: 24px; height: 24px; }
+.tbtn:hover, .tbtn.pressed, .tbtn[aria-expanded="true"] { background: var(--accent); color: var(--on-accent); }
+.tbtn .dot { position: absolute; top: -4px; right: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent-ink); border: 2px solid var(--ground); }
+.zrow { position: absolute; top: 52px; right: 12px; z-index: 5; display: flex; gap: 6px; align-items: center; }
+.zrow .tbtn { color: var(--muted); }
+.zrow .zl { height: 34px; min-width: 48px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 6px; background: var(--ground); font-size: 14px; color: var(--ink); }
+.zrow .tbtn.off { opacity: .4; }
+/* a finger gets a 44-dot box around the 34-dot drawing */
+@media (pointer: coarse) { .tbtn::after { content: ""; position: absolute; inset: -5px; } }
+.page.ph .tbar { top: 8px; right: 8px; }
+.page.ph .zrow { top: auto; bottom: 8px; right: 8px; }
+
+/* ---- the camera menu (A, C): a popover under the camera ---- */
+.pop { position: absolute; z-index: 20; width: 300px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 10px 24px rgba(0,0,0,.18); padding: 6px; overflow: auto; }
+.theme-slate .pop { box-shadow: 0 10px 24px rgba(0,0,0,.45); }
+.pop-h { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px; font-size: 12px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; border-bottom: 1px solid var(--faint); margin-bottom: 4px; }
+.pop-h svg { width: 15px; height: 15px; color: var(--muted); }
+.mi { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 6px; background: none; color: var(--ink); font-size: 14px; text-align: left; cursor: pointer; }
+.mi svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
+.mi:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
+.mi:hover:not(:disabled) svg { color: var(--on-accent); }
+.mi:disabled { opacity: .4; cursor: default; }
+.mi .sw { margin-left: auto; }
+.sw { position: relative; width: 34px; height: 20px; border-radius: 10px; background: var(--canvas); border: 1px solid var(--line); flex: none; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); transition: left .15s; }
+.sw.on { background: var(--accent); } .sw.on::after { left: 16px; background: var(--accent-ink); }
+.pslide { padding: 8px 10px 6px; }
+.pslide.dis { opacity: .4; pointer-events: none; }
+.range { width: 100%; margin: 0; accent-color: var(--accent-ink); }
+.note { margin: 8px 10px 4px; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.note + .note { margin-top: 4px; }
+.note b { color: var(--ink); font-weight: 600; }
+@media (pointer: coarse) { .mi { min-height: 44px; } .range { height: 28px; } }
+
+/* ---- C's chip on the viewer ---- */
+.chip { position: absolute; right: 12px; bottom: 12px; z-index: 6; display: flex; align-items: center; height: 34px; border: 1px solid var(--line); border-radius: 17px; background: var(--ground); font-size: 13px; color: var(--ink); }
+.chip button { display: flex; align-items: center; gap: 6px; height: 100%; border: 0; background: none; color: inherit; padding: 0 10px; cursor: pointer; border-radius: 17px; }
+.chip button:hover { background: var(--accent); color: var(--on-accent); }
+.chip .sep { color: var(--muted); }
+.chip svg { width: 16px; height: 16px; }
+.chip .ib { width: 34px; justify-content: center; padding: 0; color: var(--muted); }
+.chip.hid .lab { color: var(--muted); }
+@media (pointer: coarse) { .chip .ib { width: 44px; } .chip { height: 40px; } }
+/* on a phone the chip is trimmed (no camera glyph, no dots) so it fits the bottom-right corner, clear of the tail;
+   its eye and × draw 36 wide with a 44-dot touch box */
+.page.ph .chip { right: 8px; bottom: 8px; height: 36px; font-size: 12.5px; }
+.page.ph .chip .sep, .page.ph .chip .lab svg { display: none; }
+.page.ph .chip button { padding: 0 4px 0 10px; gap: 4px; }
+.page.ph .chip .ib { width: 34px; padding: 0; position: relative; }
+.page.ph .chip .ib::after { content: ""; position: absolute; inset: -4px -5px; }
+
+/* ---- B's prompt on the viewer while picking ---- */
+.prompt { position: absolute; left: 12px; top: 12px; z-index: 6; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px - 230px);
+  padding: 6px 6px 6px 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--ground); font-size: 14px; font-weight: 600; color: var(--ink); box-shadow: 0 4px 12px rgba(0,0,0,.12); }
+.prompt .n { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent-ink); color: var(--ground); font-size: 12px; font-weight: 700; flex: none; }
+.prompt .sub { font-weight: 400; color: var(--muted); font-size: 12px; }
+.prompt button { border: 1px solid var(--line); background: var(--ground); color: var(--ink); border-radius: 14px; padding: 3px 10px; font-size: 12px; cursor: pointer; flex: none; }
+.page.ph .prompt { left: 8px; top: 8px; max-width: calc(100% - 16px); top: 50px; }
+
+/* ---- B's Photo Guide row in the sidebar ---- */
+.pg { margin-top: 18px; }
+.pg-row { display: flex; gap: 8px; align-items: center; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--ground); color: var(--ink); font-size: 14px; cursor: pointer; white-space: nowrap; }
+.btn svg { width: 16px; height: 16px; color: var(--muted); }
+.btn:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
+.btn:hover:not(:disabled) svg { color: var(--on-accent); }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.grow { flex: 1; justify-content: flex-start; min-width: 0; }
+.btn.grow span { overflow: hidden; text-overflow: ellipsis; }
+.btn.sq { width: 34px; padding: 0; }
+.btn.pressed { background: var(--accent); color: var(--on-accent); } .btn.pressed svg { color: var(--on-accent); }
+.thumb { width: 34px; height: 34px; border-radius: 6px; border: 1px solid var(--line); object-fit: cover; flex: none; }
+.pg .sl-l { margin-top: 14px; }
+.pg .note { margin: 10px 0 0; }
+@media (pointer: coarse) { .btn { height: 44px; } .btn.sq { width: 44px; } .thumb { width: 44px; height: 44px; } }
+
+/* ---- the pick view (A, C): the whole frame, photo large ---- */
+.pick { position: absolute; inset: 0; z-index: 40; display: flex; flex-direction: column; background: var(--ground); color: var(--ink); }
+.pk-top { flex: none; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--faint); }
+.pk-title { font-size: 14px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; }
+.pk-top .sp { flex: 1; }
+.pk-btn { height: 34px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--ground); color: var(--ink); font-size: 14px; cursor: pointer; }
+.pk-btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
+.pk-btn:disabled { opacity: .4; cursor: default; }
+@media (pointer: coarse) { .pk-btn { height: 44px; } }
+.pk-say { flex: none; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 16px; font-size: 14px; border-bottom: 1px solid var(--faint); }
+.tipchip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; border-radius: 14px; border: 1px solid var(--line); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.tipchip .n { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--muted); font-size: 11px; }
+.tipchip.now { color: var(--ink); border-color: var(--accent-ink); }
+.tipchip.now .n { background: var(--accent-ink); border-color: var(--accent-ink); color: var(--ground); }
+.tipchip.done .n { background: var(--muted); border-color: var(--muted); color: var(--ground); }
+.pk-say .what { flex: 1 1 260px; color: var(--ink); }
+.pk-say .what small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.pk-stage { position: relative; flex: 1; min-height: 0; background: var(--canvas); overflow: hidden; }
+.pk-stage > svg { position: absolute; inset: 0; display: block; touch-action: none; cursor: crosshair; }
+.pk-zoom { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; z-index: 3; }
+.pk-foot { flex: none; padding: 8px 16px 12px; border-top: 1px solid var(--faint); }
+.pk-foot .note { margin: 4px 0 0; }
+.pick.desk .pk-say, .pick.desk .pk-foot { padding-left: 24px; padding-right: 24px; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <b>Sketch 028</b>
+  <div class="grp" data-k="variant"><span>Variant</span>
+    <button data-v="A">A Camera in the toolbar</button><button data-v="B">B Photo Guide in the sidebar</button><button data-v="C">C Toolbar + chip</button></div>
+  <div class="grp" data-k="theme"><span>Theme</span><button data-v="daylight">Daylight</button><button data-v="slate">Slate</button></div>
+  <div class="grp" data-k="frame"><span>Frame</span><button data-v="auto">Auto</button><button data-v="phone">Phone</button></div>
+  <div class="grp" data-k="len"><span>Board length</span><button data-v="photo">Set to the photo's board</button><button data-v="board">Left at 6'2"</button></div>
+  <div class="grp" data-k="standin"><span>Stand-in photo</span><button data-v="egg">Blue mid-length egg</button><button data-v="twin">Amber twin</button><button data-v="short">White shortboard</button></div>
+  <div class="grp" data-k="dark"><span>Photo on Slate</span><button data-v="flip">Flipped</button><button data-v="key">White keyed out</button><button data-v="plain">As is</button></div>
+</div>
+<div id="note">
+  <span class="steps" id="steps"><span>Step</span>
+    <button data-s="1">1 Upload</button><i>·</i><button data-s="2">2 Pick the tips</button><i>·</i><button data-s="3">3 Trace</button></span>
+  <span id="vnote"></span>
+</div>
+<div id="stage"><div id="app"></div></div>
+<!-- Upload Photo… opens this: the shaper's own picture, read in the browser and never sent anywhere -->
+<input type="file" accept="image/*" id="file" hidden>
+
+<script>
+const OUT = {"template":{"name":"Shortboard","tail":"squash","length":1879.6,"lengthLabel":"6'2\"","lengthDim":"74\"","widePointStation":914.4,"widePointLabel":"18 3/4\"","offsetLabel":"-1\"","offsetMm":-25.4,"tailBlockLabel":"4\"","halfTailBlock":50.8,"centreCloseStation":0,"noseAt12":"11 1/4\"","tailAt12":"14 3/16\"","centreWidth":"18 3/4\"","halfAtNose12":142.89,"halfAtTail12":180.19,"halfAtMid":237.98,"halfAtWp":238.13,"knots":[[0,50.8],[914.4,238.13],[1879.6,0]],"handles":[[0,50.8,54.3,128.35],[914.4,238.13,376.77,238.13],[914.4,238.13,1487.02,238.13],[1879.6,0,1842.83,43.82]],"points":[[0,50.8],[2.16,53.72],[4.57,56.67],[7.24,59.65],[10.15,62.66],[13.31,65.68],[16.72,68.73],[20.38,71.8],[24.28,74.89],[28.43,78],[32.83,81.12],[37.47,84.25],[42.36,87.39],[47.49,90.55],[52.86,93.71],[58.48,96.89],[64.34,100.06],[70.44,103.24],[76.78,106.42],[83.36,109.61],[90.18,112.79],[97.24,115.96],[104.54,119.14],[112.07,122.3],[119.85,125.46],[127.85,128.61],[136.1,131.75],[144.58,134.87],[153.3,137.98],[162.24,141.08],[171.43,144.15],[180.84,147.21],[190.49,150.24],[200.37,153.25],[210.48,156.24],[220.82,159.2],[231.39,162.13],[242.19,165.03],[253.21,167.9],[264.47,170.74],[275.95,173.54],[287.66,176.31],[299.59,179.04],[311.75,181.73],[324.14,184.38],[336.75,186.98],[349.58,189.54],[362.64,192.06],[375.91,194.52],[389.41,196.94],[403.13,199.3],[417.07,201.61],[431.23,203.87],[445.61,206.07],[460.21,208.22],[475.02,210.3],[490.06,212.32],[505.31,214.28],[520.77,216.17],[536.45,218],[552.35,219.76],[568.46,221.45],[584.78,223.07],[601.32,224.62],[618.06,226.09],[635.02,227.48],[652.2,228.8],[669.58,230.04],[687.17,231.19],[704.97,232.27],[722.98,233.26],[741.19,234.16],[759.62,234.97],[778.25,235.7],[797.09,236.33],[816.13,236.87],[835.38,237.32],[854.83,237.67],[874.48,237.92],[894.34,238.07],[914.4,238.13],[935.77,238.03],[956.94,237.77],[977.9,237.32],[998.65,236.71],[1019.2,235.93],[1039.54,234.99],[1059.67,233.89],[1079.58,232.64],[1099.28,231.24],[1118.77,229.69],[1138.04,228],[1157.1,226.17],[1175.94,224.21],[1194.56,222.12],[1212.96,219.9],[1231.14,217.57],[1249.1,215.11],[1266.83,212.54],[1284.34,209.86],[1301.62,207.08],[1318.67,204.19],[1335.5,201.21],[1352.1,198.14],[1368.46,194.97],[1384.6,191.72],[1400.5,188.39],[1416.16,184.98],[1431.59,181.5],[1446.79,177.95],[1461.74,174.33],[1476.46,170.66],[1490.94,166.92],[1505.17,163.14],[1519.16,159.3],[1532.91,155.42],[1546.41,151.5],[1559.67,147.54],[1572.68,143.55],[1585.44,139.54],[1597.95,135.49],[1610.21,131.43],[1622.21,127.35],[1633.97,123.26],[1645.46,119.16],[1656.7,115.05],[1667.69,110.94],[1678.42,106.84],[1688.88,102.75],[1699.09,98.67],[1709.03,94.6],[1718.71,90.55],[1728.13,86.53],[1737.28,82.53],[1746.17,78.57],[1754.78,74.64],[1763.13,70.76],[1771.21,66.91],[1779.01,63.12],[1786.54,59.38],[1793.8,55.69],[1800.79,52.07],[1807.49,48.5],[1813.92,45.01],[1820.07,41.59],[1825.94,38.25],[1831.53,34.98],[1836.84,31.8],[1841.87,28.71],[1846.6,25.71],[1851.06,22.81],[1855.22,20.01],[1859.1,17.31],[1862.69,14.73],[1865.99,12.25],[1868.99,9.89],[1871.71,7.66],[1874.12,5.55],[1876.25,3.56],[1878.07,1.71],[1879.6,0]]},"templateAt":{"egg":{"name":"Shortboard at Mid-length's length","tail":"squash","length":2184.4,"lengthLabel":"7'2\"","lengthDim":"86\"","widePointStation":1066.8,"widePointLabel":"18 3/4\"","offsetLabel":"-1\"","offsetMm":-25.4,"tailBlockLabel":"4\"","halfTailBlock":50.8,"centreCloseStation":0,"noseAt12":"10 3/16\"","tailAt12":"13 7/16\"","centreWidth":"18 3/4\"","halfAtNose12":129.48,"halfAtTail12":170.42,"halfAtMid":238.03,"halfAtWp":238.13,"knots":[[0,50.8],[1066.8,238.13],[2184.4,0]],"handles":[[0,50.8,54.3,128.35],[1066.8,238.13,442.92,238.13],[1066.8,238.13,1724.99,238.13],[2184.4,0,2147.63,43.82]],"points":[[0,50.8],[2.19,53.72],[4.7,56.67],[7.51,59.65],[10.64,62.66],[14.08,65.68],[17.82,68.73],[21.87,71.8],[26.22,74.89],[30.88,78],[35.84,81.12],[41.1,84.25],[46.67,87.39],[52.53,90.55],[58.69,93.71],[65.15,96.89],[71.91,100.06],[78.96,103.24],[86.3,106.42],[93.94,109.61],[101.86,112.79],[110.08,115.96],[118.59,119.14],[127.38,122.3],[136.46,125.46],[145.83,128.61],[155.48,131.75],[165.42,134.87],[175.63,137.98],[186.13,141.08],[196.91,144.15],[207.96,147.21],[219.3,150.24],[230.9,153.25],[242.79,156.24],[254.95,159.2],[267.38,162.13],[280.08,165.03],[293.06,167.9],[306.3,170.74],[319.81,173.54],[333.59,176.31],[347.63,179.04],[361.94,181.73],[376.51,184.38],[391.35,186.98],[406.44,189.54],[421.8,192.06],[437.41,194.52],[453.28,196.94],[469.41,199.3],[485.79,201.61],[502.43,203.87],[519.32,206.07],[536.47,208.22],[553.86,210.3],[571.5,212.32],[589.4,214.28],[607.54,216.17],[625.92,218],[644.55,219.76],[663.42,221.45],[682.54,223.07],[701.9,224.62],[721.5,226.09],[741.33,227.48],[761.41,228.8],[781.72,230.04],[802.27,231.19],[823.05,232.27],[844.07,233.26],[865.31,234.16],[886.79,234.97],[908.5,235.7],[930.44,236.33],[952.6,236.87],[975,237.32],[997.61,237.67],[1020.45,237.92],[1043.52,238.07],[1066.8,238.13],[1091.37,238.03],[1115.72,237.77],[1139.84,237.32],[1163.74,236.71],[1187.41,235.93],[1210.85,234.99],[1234.06,233.89],[1257.04,232.64],[1279.78,231.24],[1302.29,229.69],[1324.55,228],[1346.58,226.17],[1368.36,224.21],[1389.9,222.12],[1411.2,219.9],[1432.24,217.57],[1453.04,215.11],[1473.59,212.54],[1493.89,209.86],[1513.93,207.08],[1533.71,204.19],[1553.24,201.21],[1572.51,198.14],[1591.51,194.97],[1610.26,191.72],[1628.74,188.39],[1646.95,184.98],[1664.89,181.5],[1682.56,177.95],[1699.96,174.33],[1717.09,170.66],[1733.94,166.92],[1750.52,163.14],[1766.81,159.3],[1782.83,155.42],[1798.56,151.5],[1814.01,147.54],[1829.17,143.55],[1844.05,139.54],[1858.63,135.49],[1872.93,131.43],[1886.93,127.35],[1900.63,123.26],[1914.04,119.16],[1927.15,115.05],[1939.97,110.94],[1952.47,106.84],[1964.68,102.75],[1976.58,98.67],[1988.17,94.6],[1999.46,90.55],[2010.43,86.53],[2021.09,82.53],[2031.44,78.57],[2041.47,74.64],[2051.18,70.76],[2060.58,66.91],[2069.65,63.12],[2078.4,59.38],[2086.82,55.69],[2094.92,52.07],[2102.69,48.5],[2110.13,45.01],[2117.24,41.59],[2124.01,38.25],[2130.45,34.98],[2136.55,31.8],[2142.32,28.71],[2147.74,25.71],[2152.82,22.81],[2157.55,20.01],[2161.94,17.31],[2165.99,14.73],[2169.68,12.25],[2173.02,9.89],[2176.01,7.66],[2178.64,5.55],[2180.92,3.56],[2182.84,1.71],[2184.4,0]]},"twin":{"name":"Shortboard at Fish's length","tail":"squash","length":1727.2,"lengthLabel":"5'8\"","lengthDim":"68\"","widePointStation":838.2,"widePointLabel":"18 3/4\"","offsetLabel":"-1\"","offsetMm":-25.4,"tailBlockLabel":"4\"","halfTailBlock":50.8,"centreCloseStation":0,"noseAt12":"11 7/8\"","tailAt12":"14 5/8\"","centreWidth":"18 3/4\"","halfAtNose12":150.87,"halfAtTail12":185.95,"halfAtMid":237.96,"halfAtWp":238.13,"knots":[[0,50.8],[838.2,238.13],[1727.2,0]],"handles":[[0,50.8,54.3,128.35],[838.2,238.13,343.49,238.13],[838.2,238.13,1368.32,238.13],[1727.2,0,1690.43,43.82]],"points":[[0,50.8],[2.15,53.72],[4.51,56.67],[7.1,59.65],[9.9,62.66],[12.93,65.68],[16.17,68.73],[19.63,71.8],[23.31,74.89],[27.2,78],[31.32,81.12],[35.65,84.25],[40.19,87.39],[44.95,90.55],[49.93,93.71],[55.12,96.89],[60.53,100.06],[66.16,103.24],[71.99,106.42],[78.04,109.61],[84.31,112.79],[90.79,115.96],[97.48,119.14],[104.38,122.3],[111.5,125.46],[118.83,128.61],[126.37,131.75],[134.12,134.87],[142.08,137.98],[150.25,141.08],[158.63,144.15],[167.23,147.21],[176.03,150.24],[185.04,153.25],[194.26,156.24],[203.69,159.2],[213.32,162.13],[223.17,165.03],[233.22,167.9],[243.48,170.74],[253.95,173.54],[264.62,176.31],[275.5,179.04],[286.58,181.73],[297.87,184.38],[309.37,186.98],[321.07,189.54],[332.97,192.06],[345.08,194.52],[357.39,196.94],[369.9,199.3],[382.62,201.61],[395.54,203.87],[408.66,206.07],[421.99,208.22],[435.52,210.3],[449.24,212.32],[463.17,214.28],[477.3,216.17],[491.63,218],[506.16,219.76],[520.89,221.45],[535.82,223.07],[550.94,224.62],[566.27,226.09],[581.79,227.48],[597.52,228.8],[613.44,230.04],[629.55,231.19],[645.86,232.27],[662.37,233.26],[679.08,234.16],[695.98,234.97],[713.08,235.7],[730.37,236.33],[747.86,236.87],[765.54,237.32],[783.41,237.67],[801.48,237.92],[819.74,238.07],[838.2,238.13],[857.98,238.03],[877.57,237.77],[896.96,237.32],[916.15,236.71],[935.14,235.93],[953.93,234.99],[972.53,233.89],[990.92,232.64],[1009.11,231.24],[1027.09,229.69],[1044.87,228],[1062.45,226.17],[1079.82,224.21],[1096.99,222.12],[1113.94,219.9],[1130.69,217.57],[1147.23,215.11],[1163.56,212.54],[1179.67,209.86],[1195.58,207.08],[1211.27,204.19],[1226.75,201.21],[1242.01,198.14],[1257.06,194.97],[1271.89,191.72],[1286.5,188.39],[1300.89,184.98],[1315.07,181.5],[1329.02,177.95],[1342.75,174.33],[1356.26,170.66],[1369.55,166.92],[1382.61,163.14],[1395.45,159.3],[1408.06,155.42],[1420.45,151.5],[1432.61,147.54],[1444.54,143.55],[1456.24,139.54],[1467.71,135.49],[1478.94,131.43],[1489.95,127.35],[1500.72,123.26],[1511.26,119.16],[1521.57,115.05],[1531.64,110.94],[1541.47,106.84],[1551.06,102.75],[1560.42,98.67],[1569.53,94.6],[1578.41,90.55],[1587.05,86.53],[1595.44,82.53],[1603.59,78.57],[1611.49,74.64],[1619.15,70.76],[1626.57,66.91],[1633.74,63.12],[1640.66,59.38],[1647.33,55.69],[1653.75,52.07],[1659.93,48.5],[1665.85,45.01],[1671.52,41.59],[1676.93,38.25],[1682.1,34.98],[1687,31.8],[1691.66,28.71],[1696.05,25.71],[1700.19,22.81],[1704.07,20.01],[1707.69,17.31],[1711.05,14.73],[1714.15,12.25],[1716.98,9.89],[1719.55,7.66],[1721.86,5.55],[1723.91,3.56],[1725.69,1.71],[1727.2,0]]},"short":{"name":"Shortboard at Shortboard's length","tail":"squash","length":1879.6,"lengthLabel":"6'2\"","lengthDim":"74\"","widePointStation":914.4,"widePointLabel":"18 3/4\"","offsetLabel":"-1\"","offsetMm":-25.4,"tailBlockLabel":"4\"","halfTailBlock":50.8,"centreCloseStation":0,"noseAt12":"11 1/4\"","tailAt12":"14 3/16\"","centreWidth":"18 3/4\"","halfAtNose12":142.89,"halfAtTail12":180.19,"halfAtMid":237.98,"halfAtWp":238.13,"knots":[[0,50.8],[914.4,238.13],[1879.6,0]],"handles":[[0,50.8,54.3,128.35],[914.4,238.13,376.77,238.13],[914.4,238.13,1487.02,238.13],[1879.6,0,1842.83,43.82]],"points":[[0,50.8],[2.16,53.72],[4.57,56.67],[7.24,59.65],[10.15,62.66],[13.31,65.68],[16.72,68.73],[20.38,71.8],[24.28,74.89],[28.43,78],[32.83,81.12],[37.47,84.25],[42.36,87.39],[47.49,90.55],[52.86,93.71],[58.48,96.89],[64.34,100.06],[70.44,103.24],[76.78,106.42],[83.36,109.61],[90.18,112.79],[97.24,115.96],[104.54,119.14],[112.07,122.3],[119.85,125.46],[127.85,128.61],[136.1,131.75],[144.58,134.87],[153.3,137.98],[162.24,141.08],[171.43,144.15],[180.84,147.21],[190.49,150.24],[200.37,153.25],[210.48,156.24],[220.82,159.2],[231.39,162.13],[242.19,165.03],[253.21,167.9],[264.47,170.74],[275.95,173.54],[287.66,176.31],[299.59,179.04],[311.75,181.73],[324.14,184.38],[336.75,186.98],[349.58,189.54],[362.64,192.06],[375.91,194.52],[389.41,196.94],[403.13,199.3],[417.07,201.61],[431.23,203.87],[445.61,206.07],[460.21,208.22],[475.02,210.3],[490.06,212.32],[505.31,214.28],[520.77,216.17],[536.45,218],[552.35,219.76],[568.46,221.45],[584.78,223.07],[601.32,224.62],[618.06,226.09],[635.02,227.48],[652.2,228.8],[669.58,230.04],[687.17,231.19],[704.97,232.27],[722.98,233.26],[741.19,234.16],[759.62,234.97],[778.25,235.7],[797.09,236.33],[816.13,236.87],[835.38,237.32],[854.83,237.67],[874.48,237.92],[894.34,238.07],[914.4,238.13],[935.77,238.03],[956.94,237.77],[977.9,237.32],[998.65,236.71],[1019.2,235.93],[1039.54,234.99],[1059.67,233.89],[1079.58,232.64],[1099.28,231.24],[1118.77,229.69],[1138.04,228],[1157.1,226.17],[1175.94,224.21],[1194.56,222.12],[1212.96,219.9],[1231.14,217.57],[1249.1,215.11],[1266.83,212.54],[1284.34,209.86],[1301.62,207.08],[1318.67,204.19],[1335.5,201.21],[1352.1,198.14],[1368.46,194.97],[1384.6,191.72],[1400.5,188.39],[1416.16,184.98],[1431.59,181.5],[1446.79,177.95],[1461.74,174.33],[1476.46,170.66],[1490.94,166.92],[1505.17,163.14],[1519.16,159.3],[1532.91,155.42],[1546.41,151.5],[1559.67,147.54],[1572.68,143.55],[1585.44,139.54],[1597.95,135.49],[1610.21,131.43],[1622.21,127.35],[1633.97,123.26],[1645.46,119.16],[1656.7,115.05],[1667.69,110.94],[1678.42,106.84],[1688.88,102.75],[1699.09,98.67],[1709.03,94.6],[1718.71,90.55],[1728.13,86.53],[1737.28,82.53],[1746.17,78.57],[1754.78,74.64],[1763.13,70.76],[1771.21,66.91],[1779.01,63.12],[1786.54,59.38],[1793.8,55.69],[1800.79,52.07],[1807.49,48.5],[1813.92,45.01],[1820.07,41.59],[1825.94,38.25],[1831.53,34.98],[1836.84,31.8],[1841.87,28.71],[1846.6,25.71],[1851.06,22.81],[1855.22,20.01],[1859.1,17.31],[1862.69,14.73],[1865.99,12.25],[1868.99,9.89],[1871.71,7.66],[1874.12,5.55],[1876.25,3.56],[1878.07,1.71],[1879.6,0]]}},"photos":{"egg":{"name":"Mid-length","tail":"round","length":2184.4,"lengthLabel":"7'2\"","lengthDim":"86\"","widePointStation":1155.7,"widePointLabel":"21 1/4\"","offsetLabel":"+2 1/2\"","offsetMm":63.5,"tailBlockLabel":"0\"","halfTailBlock":0,"centreCloseStation":0,"noseAt12":"16 1/4\"","tailAt12":"14 1/2\"","centreWidth":"21 1/4\"","halfAtNose12":206.35,"halfAtTail12":184.43,"halfAtMid":269.52,"halfAtWp":269.88,"knots":[[0,0],[1155.7,269.88],[2184.4,0]],"handles":[[0,0,0,116.07],[1155.7,269.88,368.43,269.88],[1155.7,269.88,1809.12,269.88],[2184.4,0,2096.41,188.7]],"points":[[0,0],[0.17,4.37],[0.69,8.77],[1.56,13.21],[2.77,17.67],[4.33,22.16],[6.24,26.67],[8.5,31.21],[11.1,35.76],[14.06,40.33],[17.37,44.92],[21.03,49.52],[25.04,54.13],[29.4,58.75],[34.12,63.38],[39.19,68.01],[44.61,72.64],[50.39,77.27],[56.53,81.9],[63.02,86.52],[69.87,91.14],[77.07,95.74],[84.64,100.34],[92.56,104.92],[100.84,109.48],[109.48,114.03],[118.48,118.55],[127.84,123.05],[137.56,127.53],[147.64,131.98],[158.09,136.4],[168.9,140.79],[180.07,145.14],[191.61,149.46],[203.51,153.73],[215.78,157.97],[228.41,162.17],[241.42,166.31],[254.78,170.42],[268.52,174.47],[282.62,178.46],[297.1,182.41],[311.94,186.3],[327.15,190.13],[342.74,193.89],[358.69,197.6],[375.02,201.24],[391.72,204.81],[408.79,208.31],[426.24,211.74],[444.06,215.09],[462.26,218.37],[480.83,221.56],[499.78,224.68],[519.1,227.71],[538.8,230.66],[558.88,233.52],[579.34,236.29],[600.18,238.96],[621.4,241.55],[642.99,244.03],[664.97,246.41],[687.33,248.7],[710.07,250.88],[733.2,252.95],[756.7,254.92],[780.59,256.77],[804.87,258.51],[829.53,260.14],[854.58,261.65],[880.01,263.04],[905.83,264.31],[932.03,265.45],[958.63,266.47],[985.61,267.36],[1012.98,268.12],[1040.74,268.75],[1068.9,269.24],[1097.44,269.59],[1126.37,269.8],[1155.7,269.88],[1180.03,269.84],[1204.02,269.72],[1227.67,269.53],[1250.99,269.26],[1273.97,268.92],[1296.61,268.49],[1318.93,267.99],[1340.91,267.41],[1362.57,266.76],[1383.9,266.02],[1404.9,265.2],[1425.59,264.31],[1445.95,263.33],[1466,262.28],[1485.73,261.14],[1505.15,259.92],[1524.26,258.63],[1543.05,257.25],[1561.54,255.79],[1579.72,254.24],[1597.6,252.62],[1615.18,250.91],[1632.45,249.12],[1649.43,247.25],[1666.11,245.29],[1682.49,243.25],[1698.59,241.12],[1714.39,238.91],[1729.91,236.62],[1745.13,234.24],[1760.08,231.77],[1774.74,229.22],[1789.12,226.59],[1803.22,223.86],[1817.05,221.06],[1830.6,218.16],[1843.87,215.18],[1856.88,212.1],[1869.62,208.95],[1882.09,205.7],[1894.29,202.36],[1906.23,198.94],[1917.91,195.43],[1929.34,191.82],[1940.5,188.13],[1951.41,184.35],[1962.07,180.48],[1972.47,176.51],[1982.63,172.46],[1992.53,168.31],[2002.2,164.08],[2011.61,159.75],[2020.79,155.33],[2029.73,150.81],[2038.43,146.21],[2046.89,141.51],[2055.12,136.72],[2063.12,131.83],[2070.89,126.85],[2078.43,121.77],[2085.75,116.61],[2092.84,111.34],[2099.71,105.98],[2106.36,100.53],[2112.79,94.98],[2119,89.33],[2125,83.59],[2130.79,77.74],[2136.37,71.81],[2141.74,65.77],[2146.9,59.64],[2151.86,53.41],[2156.61,47.08],[2161.17,40.65],[2165.53,34.13],[2169.69,27.5],[2173.65,20.78],[2177.42,13.95],[2181.01,7.03],[2184.4,0]]},"twin":{"name":"Fish","tail":"swallow","length":1727.2,"lengthLabel":"5'8\"","lengthDim":"68\"","widePointStation":914.4,"widePointLabel":"20 1/4\"","offsetLabel":"+2\"","offsetMm":50.8,"tailBlockLabel":"10\"","halfTailBlock":127,"centreCloseStation":69.85,"noseAt12":"15 1/2\"","tailAt12":"16\"","centreWidth":"20 3/16\"","halfAtNose12":196.93,"halfAtTail12":202.86,"halfAtMid":256.78,"halfAtWp":257.18,"knots":[[0,127],[914.4,257.18],[1727.2,0]],"handles":[[0,127,31.11,144.96],[914.4,257.18,417.86,257.18],[914.4,257.18,1435.73,257.18],[1727.2,0,1685.86,113.57]],"points":[[0,127],[1.33,127.72],[3,128.52],[4.99,129.41],[7.3,130.38],[9.94,131.42],[12.9,132.55],[16.17,133.74],[19.76,135.01],[23.65,136.35],[27.86,137.75],[32.37,139.22],[37.18,140.75],[42.29,142.34],[47.69,143.98],[53.39,145.68],[59.38,147.44],[65.65,149.24],[72.21,151.09],[79.06,152.98],[86.18,154.92],[93.57,156.89],[101.24,158.91],[109.18,160.96],[117.39,163.04],[125.86,165.15],[134.59,167.29],[143.58,169.46],[152.83,171.65],[162.32,173.86],[172.07,176.08],[182.07,178.33],[192.31,180.58],[202.79,182.85],[213.51,185.13],[224.46,187.41],[235.65,189.69],[247.07,191.98],[258.71,194.27],[270.58,196.55],[282.67,198.82],[294.97,201.09],[307.5,203.35],[320.23,205.59],[333.17,207.82],[346.32,210.03],[359.68,212.22],[373.23,214.39],[386.99,216.53],[400.94,218.64],[415.08,220.72],[429.41,222.77],[443.92,224.79],[458.62,226.77],[473.5,228.71],[488.56,230.6],[503.8,232.45],[519.2,234.26],[534.78,236.01],[550.52,237.71],[566.42,239.36],[582.49,240.95],[598.71,242.48],[615.09,243.96],[631.62,245.36],[648.3,246.7],[665.12,247.97],[682.09,249.17],[699.2,250.3],[716.44,251.35],[733.82,252.32],[751.34,253.21],[768.98,254.02],[786.75,254.74],[804.64,255.37],[822.65,255.91],[840.77,256.36],[859.02,256.71],[877.37,256.97],[895.83,257.12],[914.4,257.18],[933.82,257.11],[952.99,256.91],[971.91,256.58],[990.57,256.12],[1008.99,255.53],[1027.15,254.82],[1045.06,253.99],[1062.73,253.04],[1080.14,251.97],[1097.31,250.78],[1114.23,249.48],[1130.9,248.07],[1147.33,246.54],[1163.52,244.91],[1179.46,243.17],[1195.15,241.33],[1210.61,239.39],[1225.82,237.34],[1240.79,235.2],[1255.52,232.96],[1270.01,230.63],[1284.27,228.21],[1298.28,225.69],[1312.06,223.09],[1325.6,220.4],[1338.9,217.63],[1351.97,214.78],[1364.81,211.84],[1377.41,208.83],[1389.78,205.75],[1401.91,202.59],[1413.82,199.36],[1425.49,196.06],[1436.93,192.69],[1448.15,189.25],[1459.13,185.76],[1469.89,182.2],[1480.42,178.58],[1490.72,174.91],[1500.8,171.18],[1510.65,167.39],[1520.28,163.56],[1529.68,159.67],[1538.87,155.74],[1547.83,151.77],[1556.56,147.75],[1565.08,143.69],[1573.38,139.59],[1581.46,135.45],[1589.32,131.28],[1596.96,127.08],[1604.39,122.84],[1611.6,118.58],[1618.59,114.29],[1625.37,109.97],[1631.94,105.63],[1638.29,101.27],[1644.43,96.9],[1650.36,92.5],[1656.07,88.1],[1661.58,83.67],[1666.88,79.24],[1671.96,74.8],[1676.84,70.36],[1681.52,65.91],[1685.98,61.45],[1690.24,57],[1694.29,52.55],[1698.14,48.1],[1701.79,43.66],[1705.23,39.22],[1708.47,34.8],[1711.51,30.39],[1714.35,25.99],[1716.99,21.6],[1719.43,17.24],[1721.67,12.89],[1723.71,8.57],[1725.55,4.27],[1727.2,0]]},"short":{"name":"Shortboard","tail":"squash","length":1879.6,"lengthLabel":"6'2\"","lengthDim":"74\"","widePointStation":914.4,"widePointLabel":"18 3/4\"","offsetLabel":"-1\"","offsetMm":-25.4,"tailBlockLabel":"4\"","halfTailBlock":50.8,"centreCloseStation":0,"noseAt12":"11 1/4\"","tailAt12":"14 3/16\"","centreWidth":"18 3/4\"","halfAtNose12":142.89,"halfAtTail12":180.19,"halfAtMid":237.98,"halfAtWp":238.13,"knots":[[0,50.8],[914.4,238.13],[1879.6,0]],"handles":[[0,50.8,54.3,128.35],[914.4,238.13,376.77,238.13],[914.4,238.13,1487.02,238.13],[1879.6,0,1842.83,43.82]],"points":[[0,50.8],[2.16,53.72],[4.57,56.67],[7.24,59.65],[10.15,62.66],[13.31,65.68],[16.72,68.73],[20.38,71.8],[24.28,74.89],[28.43,78],[32.83,81.12],[37.47,84.25],[42.36,87.39],[47.49,90.55],[52.86,93.71],[58.48,96.89],[64.34,100.06],[70.44,103.24],[76.78,106.42],[83.36,109.61],[90.18,112.79],[97.24,115.96],[104.54,119.14],[112.07,122.3],[119.85,125.46],[127.85,128.61],[136.1,131.75],[144.58,134.87],[153.3,137.98],[162.24,141.08],[171.43,144.15],[180.84,147.21],[190.49,150.24],[200.37,153.25],[210.48,156.24],[220.82,159.2],[231.39,162.13],[242.19,165.03],[253.21,167.9],[264.47,170.74],[275.95,173.54],[287.66,176.31],[299.59,179.04],[311.75,181.73],[324.14,184.38],[336.75,186.98],[349.58,189.54],[362.64,192.06],[375.91,194.52],[389.41,196.94],[403.13,199.3],[417.07,201.61],[431.23,203.87],[445.61,206.07],[460.21,208.22],[475.02,210.3],[490.06,212.32],[505.31,214.28],[520.77,216.17],[536.45,218],[552.35,219.76],[568.46,221.45],[584.78,223.07],[601.32,224.62],[618.06,226.09],[635.02,227.48],[652.2,228.8],[669.58,230.04],[687.17,231.19],[704.97,232.27],[722.98,233.26],[741.19,234.16],[759.62,234.97],[778.25,235.7],[797.09,236.33],[816.13,236.87],[835.38,237.32],[854.83,237.67],[874.48,237.92],[894.34,238.07],[914.4,238.13],[935.77,238.03],[956.94,237.77],[977.9,237.32],[998.65,236.71],[1019.2,235.93],[1039.54,234.99],[1059.67,233.89],[1079.58,232.64],[1099.28,231.24],[1118.77,229.69],[1138.04,228],[1157.1,226.17],[1175.94,224.21],[1194.56,222.12],[1212.96,219.9],[1231.14,217.57],[1249.1,215.11],[1266.83,212.54],[1284.34,209.86],[1301.62,207.08],[1318.67,204.19],[1335.5,201.21],[1352.1,198.14],[1368.46,194.97],[1384.6,191.72],[1400.5,188.39],[1416.16,184.98],[1431.59,181.5],[1446.79,177.95],[1461.74,174.33],[1476.46,170.66],[1490.94,166.92],[1505.17,163.14],[1519.16,159.3],[1532.91,155.42],[1546.41,151.5],[1559.67,147.54],[1572.68,143.55],[1585.44,139.54],[1597.95,135.49],[1610.21,131.43],[1622.21,127.35],[1633.97,123.26],[1645.46,119.16],[1656.7,115.05],[1667.69,110.94],[1678.42,106.84],[1688.88,102.75],[1699.09,98.67],[1709.03,94.6],[1718.71,90.55],[1728.13,86.53],[1737.28,82.53],[1746.17,78.57],[1754.78,74.64],[1763.13,70.76],[1771.21,66.91],[1779.01,63.12],[1786.54,59.38],[1793.8,55.69],[1800.79,52.07],[1807.49,48.5],[1813.92,45.01],[1820.07,41.59],[1825.94,38.25],[1831.53,34.98],[1836.84,31.8],[1841.87,28.71],[1846.6,25.71],[1851.06,22.81],[1855.22,20.01],[1859.1,17.31],[1862.69,14.73],[1865.99,12.25],[1868.99,9.89],[1871.71,7.66],[1874.12,5.55],[1876.25,3.56],[1878.07,1.71],[1879.6,0]]}}};
+
+// lucide icon nodes, copied from node_modules/lucide-react/dist/esm/icons/*.mjs
+const ICON = {
+  camera: '<path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/><circle cx="12" cy="13" r="3"/>',
+  eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
+  trash: '<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  upload: '<path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>',
+  crosshair: '<circle cx="12" cy="12" r="10"/><line x1="22" x2="18" y1="12" y2="12"/><line x1="6" x2="2" y1="12" y2="12"/><line x1="12" x2="12" y1="6" y2="2"/><line x1="12" x2="12" y1="22" y2="18"/>',
+  locate: '<line x1="2" x2="5" y1="12" y2="12"/><line x1="19" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="5"/><line x1="12" x2="12" y1="19" y2="22"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/>',
+  printer: '<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
+  panel: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/>',
+  zin: '<circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/><line x1="11" x2="11" y1="8" y2="14"/><line x1="8" x2="14" y1="11" y2="11"/>',
+  zout: '<circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/><line x1="8" x2="14" y1="11" y2="11"/>',
+  max: '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
+  house: '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  gear: '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
+  menu: '<path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/>',
+  chev: '<path d="m6 9 6 6 6-6"/>',
+  crop: '<path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/>',
+  // components/outline/fin-placement-icon.tsx (hand-drawn, not lucide)
+  fin: '<path d="M3.5 20C5 13 10.5 6.5 19.5 4c1-.3 1.7.7 1.1 1.5C17.5 9.8 16 14.5 17 20Z"/>',
+};
+const ic = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
+// components/viewer/toolbar-button.tsx's RotateBoardIcon
+const ROTATE = `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><defs><path id="bglyph" d="M12 3.3C11.0 6.2 9.88 9.5 9.85 12.6 9.82 15.6 10.4 18.2 11.1 20.3a0.95 0.95 0 0 0 1.8 0C13.6 18.2 14.18 15.6 14.15 12.6 14.12 9.5 13.0 6.2 12 3.3Z"/></defs><g stroke="currentColor" stroke-linejoin="round" fill="none" stroke-width="2.42"><use href="#bglyph" transform="translate(17.2,12.5) scale(0.62) translate(-12,-12.3)"/><use href="#bglyph" transform="translate(8.5,17) rotate(-90) scale(0.62) translate(-12,-12.3)"/></g><path d="M14.5 6.5A8 8 0 0 0 4.5 11.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M4.29 13.89 3.06 11.66 5.94 11.94Z" fill="currentColor"/></svg>`;
+
+const COPY = {
+  heading: "Photo Guide",
+  upload: "Upload Photo…", replace: "Replace Photo…", repick: "Pick the Tips Again", show: "Show Photo", remove: "Remove Photo",
+  seeThrough: "See-through", faint: "Faint", solid: "Solid",
+  lengthNote: (L) => `Set this board's length to the board in the photo first (it is <b>${L}</b> now). The tips you pick land on this board's tips, and that is what makes the sizes true.`,
+  privacy: "The photo stays on this device only and is never saved with the board.",
+  tapNose: "Tap the nose tip", crop: "Crop to This Board",
+  tapTail: (tail) => (tail === "round" || tail === "pin" ? "Tap the tail tip" : "Tap the end of the tail on the stringer"),
+  tailSub: (tail) => tail === "swallow" ? "A swallow has no point here: zoom in and tap the stringer on the line between its two tips."
+    : tail === "squash" ? "A squash has no point: zoom in and tap where the stringer meets the tail's end." : null,
+  fine: "Drag either point to fine-tune, then press Done.",
+  zoomHint: (touch) => touch ? "Pinch to zoom in on a tip; two fingers move the photo." : "Scroll or use + to zoom in on a tip; drag the photo to move it.",
+};
+
+const VNOTE = {
+  A: "<b>A — Camera in the viewer's corner toolbar.</b> Its menu: Upload Photo…, Show Photo, See-through (35%), Remove Photo, the length note. The tips are picked in a full-frame pick view with zoom and a loupe.",
+  B: "<b>B — A Photo Guide row at the top of the sidebar.</b> Upload, an eye and a bin, a See-through slider beneath. The tips are tapped straight on the viewer, zoomed with the viewer's own zoom, then the photo snaps straight.",
+  C: "<b>C — Both places.</b> The camera and its menu as in A, A's pick view, and after picking a chip on the viewer: Photo · 35% · eye · ×, so hiding or removing the photo needs no menu.",
+};
+
+/* ===================== state ===================== */
+const q = new URLSearchParams(location.search);
+const S = {
+  variant: ["A", "B", "C"].includes(q.get("variant")) ? q.get("variant") : "A",
+  theme: q.get("theme") === "slate" ? "slate" : "daylight",
+  frame: q.get("frame") === "phone" ? "phone" : "auto",
+  len: q.get("len") === "board" ? "board" : "photo",
+  standin: ["egg", "twin", "short"].includes(q.get("photo")) ? q.get("photo") : "egg",
+  dark: ["flip", "key", "plain"].includes(q.get("dark")) ? q.get("dark") : "flip",
+  crop: q.get("crop") !== "0",
+  photo: null,          // { url, w, h, truth: {nose, tail} | null, name }
+  tips: { nose: null, tail: null },
+  prevTips: null,       // tips before a re-pick, restored by Cancel
+  picking: false,
+  show: true,
+  op: 0.35,
+  menu: false,
+  zoom: { k: 1, cx: null, cy: null },   // the pick zoom: k over the fitted photo, (cx, cy) the photo point at the stage's centre
+  loupe: null,          // { tip } while a tip is being dragged in the pick view
+};
+if (q.get("bare") === "1") document.body.classList.add("bare");
+// the design: the Shortboard with its length set to the photo's board (the founder's rule), or left at its own 6'2"
+const tmpl = () => (S.len === "photo" ? OUT.templateAt[S.photo?.standin ?? S.standin] : OUT.template);
+const isPhone = () => S.frame === "phone" || window.innerWidth < 820;
+const coarse = () => matchMedia("(pointer: coarse)").matches;
+const stepNow = () => (!S.photo ? 1 : S.picking ? 2 : 3);
+
+function rng(seed) { return function () { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+/* ===================== the stand-in "photos": makers' product shots, drawn =====================
+   A white studio background, two or three views of the same board side by side (deck, a thin side view, bottom with
+   its fin boxes), standing nose up with a tilt under 2°, a soft shadow under each. The outlines are the app's own
+   (buildOutline on the Mid-length, Fish and Shortboard presets); the side view is a simple stand-in curve. The maker's
+   mark, SALTMARROW, is made up. */
+const STANDINS = {
+  egg: { label: "Blue mid-length egg", W: 1600, H: 1600, views: ["deck", "side", "bottom"], tilt: [1.2, -0.5, -1.4],
+    base: "#bfdcea", inner: null, lap: "#86b9d3", rail: "rgba(40,90,120,", pin: "#1f4a6e", stringer: "#7a5636", carbon: false, logo: "#1f4a6e", fins: "single", lift: [118, 48] },
+  twin: { label: "Amber twin, two-tone", W: 1200, H: 1600, views: ["deck", "bottom"], tilt: [-1.6, 0.9],
+    base: "#d9963f", inner: "#f3dcb3", lap: "#b9742a", rail: "rgba(110,60,15,", pin: "#4a2410", stringer: "#3b2414", carbon: false, logo: "#4a2410", fins: "twin", lift: [95, 40] },
+  short: { label: "White shortboard, carbon strip", W: 1600, H: 1600, views: ["deck", "side", "bottom"], tilt: [0.8, 0.4, -1.1],
+    base: "#f6f6f3", inner: null, lap: "#e6e6e1", rail: "rgba(70,70,70,", pin: "#9a9a96", stringer: "#2a2b2d", carbon: true, logo: "#1d1d1f", fins: "thruster", lift: [128, 52] },
+};
+const photoCache = {};
+function samplePhoto(id = S.standin) { return (photoCache[id] ||= makeStandin(id)); }
+async function makeStandin(id) {
+  const SI = STANDINS[id], B = OUT.photos[id], L = B.length, { W, H } = SI, R = rng(id.length * 97 + 28);
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  // studio sweep: white, a breath of grey at the top
+  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#f1f2f3"); bg.addColorStop(0.35, "#fbfbfb"); bg.addColorStop(1, "#ffffff");
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  const s = (0.84 * H) / L, half = (st) => B.points.reduce((a, p) => (Math.abs(p[0] - st) < Math.abs(a[0] - st) ? p : a))[1];
+  const bw = 2 * B.halfAtWp * s, sideW = (SI.lift[0] + 80) * s, gap = 0.42 * bw;
+  const widths = SI.views.map((v) => (v === "side" ? sideW : bw));
+  let x = (W - widths.reduce((a, b) => a + b, 0) - gap * (widths.length - 1)) / 2;
+  const cy = H * 0.485, truths = [];
+  const board = new Path2D();
+  B.points.forEach(([st, hw], i) => (i ? board.lineTo(hw, L - st) : board.moveTo(hw, L - st)));
+  B.points.slice().reverse().forEach(([st, hw]) => board.lineTo(-hw, L - st));
+  board.lineTo(0, L - B.centreCloseStation); board.closePath();
+  const inset = (d) => { const p = new Path2D(); let first = true;
+    const pts = B.points.filter(([, hw]) => hw > d + 4);
+    pts.forEach(([st, hw]) => { p[first ? "moveTo" : "lineTo"](hw - d, L - st); first = false; });
+    pts.slice().reverse().forEach(([st, hw]) => p.lineTo(-(hw - d), L - st)); p.closePath(); return p; };
+  // the side view: deck and bottom lines along the board (a stand-in curve, not the app's rocker)
+  const sidePath = new Path2D(), N = 80;
+  const rock = (t) => SI.lift[0] * Math.max(0, (t - 0.45) / 0.55) ** 2.3 + SI.lift[1] * Math.max(0, (0.45 - t) / 0.45) ** 2;
+  const thick = (t) => 8 + 64 * Math.sin(Math.PI * Math.min(1, Math.max(0, t))) ** 0.7;
+  for (let i = 0; i <= N; i++) { const t = i / N; sidePath[i ? "lineTo" : "moveTo"](rock(t) - 40, L - t * L); }
+  for (let i = N; i >= 0; i--) { const t = i / N; sidePath.lineTo(rock(t) - 40 + thick(t), L - t * L); }
+  sidePath.closePath();
+
+  SI.views.forEach((view, vi) => {
+    const vx = x + widths[vi] / 2, ang = (SI.tilt[vi] * Math.PI) / 180;
+    const place = () => { g.translate(vx, cy); g.rotate(ang); g.scale(s, s); g.translate(0, -L / 2); };
+    const toPhoto = (bx, by) => { const lx = bx * s, ly = (by - L / 2) * s; return { x: vx + lx * Math.cos(ang) - ly * Math.sin(ang), y: cy + lx * Math.sin(ang) + ly * Math.cos(ang) }; };
+    const shape = view === "side" ? sidePath : board;
+    // the floor shadow under the tail, then a soft drop shadow
+    const f = toPhoto(0, L + 18), fr = widths[vi] * 0.62;
+    g.save(); g.translate(f.x, f.y); g.scale(1, 0.12);
+    const fg = g.createRadialGradient(0, 0, 0, 0, 0, fr); fg.addColorStop(0, "rgba(0,0,0,.28)"); fg.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = fg; g.fillRect(-fr, -fr, 2 * fr, 2 * fr); g.restore();
+    g.save(); place(); g.shadowColor = "rgba(30,35,40,.22)"; g.shadowBlur = 34; g.shadowOffsetX = 6; g.shadowOffsetY = 16; g.fillStyle = SI.base; g.fill(shape); g.restore();
+    g.save(); place(); g.clip(shape);
+    g.fillStyle = SI.base; g.fillRect(-400, -20, 800, L + 40);
+    if (view !== "side") {
+      if (SI.inner) { g.fillStyle = SI.inner; g.fill(inset(B.halfAtWp * 0.34)); }
+      // resin lap at the rail, the rails turning away (darker), a lit left side and a gloss streak
+      g.strokeStyle = SI.lap; g.globalAlpha = 0.55; g.lineWidth = 46; g.stroke(shape); g.globalAlpha = 1;
+      for (let w = 90; w >= 4; w -= 4) { g.strokeStyle = SI.rail + ".022)"; g.lineWidth = w; g.stroke(shape); }
+      const lat = g.createLinearGradient(-B.halfAtWp, 0, B.halfAtWp, 0);
+      lat.addColorStop(0, "rgba(255,255,255,.35)"); lat.addColorStop(0.5, "rgba(255,255,255,0)"); lat.addColorStop(1, "rgba(0,0,0,.08)");
+      g.fillStyle = lat; g.fillRect(-400, -20, 800, L + 40);
+      g.save(); g.translate(-B.halfAtWp * 0.42, L * 0.47); g.scale(1, 11);
+      const sh = g.createRadialGradient(0, 0, 0, 0, 0, 60); sh.addColorStop(0, "rgba(255,255,255,.6)"); sh.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = sh; g.fillRect(-80, -70, 160, 140); g.restore();
+      // pin line just inside the lap
+      g.strokeStyle = SI.pin; g.lineWidth = 3.2; g.stroke(inset(30));
+      // stringer, or a carbon strip down the middle
+      const sEnd = L - B.centreCloseStation - 4;
+      if (SI.carbon) {
+        g.fillStyle = SI.stringer; g.fillRect(-16, 6, 32, sEnd - 6);
+        g.strokeStyle = "rgba(255,255,255,.12)"; g.lineWidth = 1.4;
+        for (let y = 6; y < sEnd; y += 7) { g.beginPath(); g.moveTo(-16, y); g.lineTo(16, y + 10); g.stroke(); }
+      } else { g.strokeStyle = SI.stringer; g.lineWidth = 5; g.beginPath(); g.moveTo(0, 6); g.lineTo(0, sEnd); g.stroke(); }
+      // the made-up maker's mark
+      const ly = view === "deck" ? L * 0.3 : L * 0.42, lr = Math.min(half(L - ly) * 0.62, 120);
+      g.save(); g.translate(0, ly);
+      g.fillStyle = view === "deck" ? "rgba(255,255,255,.82)" : "rgba(255,255,255,.6)"; g.beginPath(); g.ellipse(0, 0, lr, lr * 0.42, 0, 0, 7); g.fill();
+      g.strokeStyle = SI.logo; g.lineWidth = 4; g.beginPath(); g.ellipse(0, 0, lr, lr * 0.42, 0, 0, 7); g.stroke();
+      g.fillStyle = SI.logo; g.textAlign = "center"; g.textBaseline = "middle"; g.font = `800 ${lr * 0.22}px Inter, Arial, sans-serif`;
+      g.fillText("SALTMARROW", 0, -lr * 0.04); g.font = `600 ${lr * 0.1}px Inter, Arial, sans-serif`; g.fillText("HAND SHAPED · EST. 1987", 0, lr * 0.2);
+      g.restore();
+      if (view === "deck") { // leash plug
+        const py = L - Math.max(90, B.centreCloseStation + 60);
+        g.fillStyle = "#3a3c3f"; g.beginPath(); g.arc(0, py, 13, 0, 7); g.fill(); g.fillStyle = "#1c1d1f"; g.beginPath(); g.arc(0, py, 8, 0, 7); g.fill();
+      } else { // fin boxes on the bottom
+        const box = (bx, by, len, wid, rot) => { g.save(); g.translate(bx, by); g.rotate(rot);
+          g.fillStyle = "#2f3134"; g.beginPath(); g.roundRect(-wid / 2, -len / 2, wid, len, wid / 2); g.fill();
+          g.fillStyle = "#131415"; g.beginPath(); g.roundRect(-2.4, -len / 2 + 10, 4.8, len - 20, 2); g.fill(); g.restore(); };
+        if (SI.fins === "single") { box(0, L - 250, 265, 16, 0); for (const sd of [-1, 1]) box(sd * (half(250) - 34), L - 255, 62, 14, sd * -0.05); }
+        if (SI.fins === "twin") for (const sd of [-1, 1]) box(sd * (half(254) - 38), L - 254, 120, 14, sd * -0.045);
+        if (SI.fins === "thruster") { for (const sd of [-1, 1]) box(sd * (half(290) - 30), L - 290, 92, 14, sd * -0.05); box(0, L - 105, 92, 14, 0); }
+      }
+    } else {
+      g.strokeStyle = SI.rail + ".45)"; g.lineWidth = 3; g.beginPath();
+      for (let i = 0; i <= N; i++) { const t = i / N; g[i ? "lineTo" : "moveTo"](rock(t) - 40 + thick(t) * 0.45, L - t * L); } g.stroke();
+      const lat = g.createLinearGradient(-40, 0, 80, 0); lat.addColorStop(0, "rgba(0,0,0,.12)"); lat.addColorStop(1, "rgba(255,255,255,.3)");
+      g.fillStyle = lat; g.fillRect(-60, -20, 300, L + 40);
+    }
+    g.restore();
+    g.save(); place(); g.strokeStyle = SI.rail + ".55)"; g.lineWidth = 2.4; g.stroke(shape); g.restore();
+    if (view !== "side") truths.push({ view, nose: toPhoto(0, 0), tail: toPhoto(0, L) });
+    x += widths[vi] + gap;
+  });
+  // a little sensor grain, as a real product shot has
+  const img = g.getImageData(0, 0, W, H), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const n = (R() - 0.5) * 5; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+  g.putImageData(img, 0, 0);
+  return finishPhoto(c, { name: `saltmarrow-${id}.jpg`, truth: truths[0], tail: B.tail, standin: id });
+}
+// the shaper's own photo: read in the browser, never sent anywhere
+function ownPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 2000 / Math.max(im.naturalWidth, im.naturalHeight));
+      const c = document.createElement("canvas"); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      resolve(finishPhoto(c, { name: file.name, truth: null, tail: null, standin: null }));
+    };
+    im.onerror = () => reject(new Error("That file could not be read as a picture."));
+    im.src = url;
+  });
+}
+/* For the dark theme, two treatments of a white-background photo, both made once in the browser:
+   flip = lightness flipped with the hue kept (white -> black, a pale blue board stays blue, darker), the app's own
+          "--surf-raster-filter: invert(1)" idea for Slate, with the hue turned back;
+   key  = near-white keyed out to transparent, so only the board and its shadow remain. */
+async function finishPhoto(c, meta) {
+  const W = c.width, H = c.height, g = c.getContext("2d");
+  const blobUrl = async (cv, type) => URL.createObjectURL(await new Promise((r) => cv.toBlob(r, type, 0.9)));
+  const url = await blobUrl(c, "image/jpeg");
+  const src = g.getImageData(0, 0, W, H).data;
+  const mk = (fn, type) => { const o = document.createElement("canvas"); o.width = W; o.height = H; const og = o.getContext("2d"); const id = og.createImageData(W, H); fn(src, id.data); og.putImageData(id, 0, 0); return blobUrl(o, type); };
+  const flip = await mk((a, b) => { for (let i = 0; i < a.length; i += 4) {
+    const r = a[i], gg = a[i + 1], bb = a[i + 2], mx = Math.max(r, gg, bb), mn = Math.min(r, gg, bb), sh = 255 - mx - mn; // L' = 1 - L, hue and chroma kept
+    b[i] = r + sh; b[i + 1] = gg + sh; b[i + 2] = bb + sh; b[i + 3] = 255; } }, "image/jpeg");
+  const key = await mk((a, b) => { for (let i = 0; i < a.length; i += 4) {
+    const mn = Math.min(a[i], a[i + 1], a[i + 2]); b[i] = a[i]; b[i + 1] = a[i + 1]; b[i + 2] = a[i + 2];
+    b[i + 3] = Math.max(0, Math.min(255, ((252 - mn) / 34) * 255)); } }, "image/png");
+  return { url, flip, key, w: W, h: H, ...meta };
+}
+
+/* ===================== the maths: two tips -> rotate + scale + translate =====================
+   Board space is the template's own millimetres: x across (the stringer at 0), y down from the nose tip (0) to the tail tip (L).
+   The photo's nose pixel N goes to (0, 0) and its tail pixel T to (0, L): scale s = L / |T - N|, and the turn that lays
+   T - N along +y. Returns the SVG/CSS matrix(a, b, c, d, e, f) taking photo pixels to board millimetres. */
+function tipsMatrix(N, T, L) {
+  const dx = T.x - N.x, dy = T.y - N.y, dist = Math.hypot(dx, dy);
+  const s = L / dist, th = Math.PI / 2 - Math.atan2(dy, dx);
+  const a = s * Math.cos(th), b = s * Math.sin(th), c = -b, d = a;
+  return { a, b, c, d, e: -(a * N.x + c * N.y), f: -(b * N.x + d * N.y), scale: s, turnDeg: (th * 180) / Math.PI };
+}
+const mul = (m, n) => ({ a: m.a * n.a + m.c * n.b, b: m.b * n.a + m.d * n.b, c: m.a * n.c + m.c * n.d, d: m.b * n.c + m.d * n.d, e: m.a * n.e + m.c * n.f + m.e, f: m.b * n.e + m.d * n.f + m.f });
+const css = (m) => `matrix(${m.a},${m.b},${m.c},${m.d},${m.e},${m.f})`;
+
+/* ===================== the TEMPLATE viewer's drawing ===================== */
+let VIEW = null; // { w, h, k, cx, top } board mm -> viewer px
+function boardLayout(w, h) {
+  const T = tmpl(), ph = isPhone();
+  const top = ph ? 46 : 62, bottom = ph ? 30 : 44;
+  const k = Math.min((h - top - bottom) / T.length, (w * 0.42) / (2 * T.halfAtWp));
+  const cx = Math.round(w / 2 + (ph ? 14 : 20));
+  return { w, h, k, cx, top };
+}
+const bx = (x) => VIEW.cx + x * VIEW.k;
+const by = (y) => VIEW.top + y * VIEW.k;
+const boardMatrix = () => ({ a: VIEW.k, b: 0, c: 0, d: VIEW.k, e: VIEW.cx, f: VIEW.top });
+
+function chip(xr, yc, name, value, ph) {
+  const w = ph ? 96 : 104, h = ph ? 32 : 34, x = xr - w;
+  return `<g><rect x="${x}" y="${yc - h / 2}" width="${w}" height="${h}" rx="3" fill="var(--canvas)" stroke="var(--line)"/>
+    <text x="${x + w / 2}" y="${yc - 3}" text-anchor="middle" font-size="${ph ? 9.5 : 10}" font-weight="700" letter-spacing="1.6" fill="var(--muted)">${name}</text>
+    <text x="${x + w / 2}" y="${yc + 12}" text-anchor="middle" font-size="${ph ? 13 : 14}" font-weight="700" fill="var(--ink)">${value}</text></g>`;
+}
+function railOut(x, yc, value, name) {
+  return `<text x="${x}" y="${yc - 2}" font-size="14" font-weight="700" fill="var(--ink)">${value}</text>
+    <text x="${x}" y="${yc + 13}" font-size="11" font-weight="600" letter-spacing="1.2" fill="var(--muted)">${name}</text>`;
+}
+function drawingSvg(opts) {
+  const T = tmpl(), L = T.length, ph = isPhone();
+  const right = T.points.map(([st, hw]) => `${bx(hw).toFixed(1)},${by(L - st).toFixed(1)}`);
+  const left = T.points.slice().reverse().map(([st, hw]) => `${bx(-hw).toFixed(1)},${by(L - st).toFixed(1)}`);
+  const path = `M${right.join("L")}L${left.join("L")}L${bx(0)},${by(L - T.centreCloseStation)}Z`;
+  const half = (st) => T.points.reduce((a, p) => (Math.abs(p[0] - st) < Math.abs(a[0] - st) ? p : a))[1];
+  const y12n = 304.8, y12t = L - 304.8, ymid = L / 2, ywp = L - T.widePointStation;
+  let s = "";
+  if (opts.faint) {
+    return `<g opacity=".55"><path d="${path}" fill="none" stroke="var(--ink)" stroke-width="1.1" stroke-dasharray="6 4"/></g>`;
+  }
+  s += `<path d="${path}" fill="${opts.photoOn ? "none" : "var(--fill)"}" stroke="var(--ink)" stroke-width="1.4"/>`;
+  // reference lines: stringer + centreline 16 4 4 4, stations 5 4, widepoint 2 3 (sketches 003/004)
+  s += `<line x1="${bx(0)}" x2="${bx(0)}" y1="${by(0) - 8}" y2="${by(L) + 8}" stroke="var(--station)" stroke-dasharray="16 4 4 4"/>`;
+  for (const y of [y12n, y12t]) s += `<line x1="${bx(-half(L - y))}" x2="${bx(half(L - y))}" y1="${by(y)}" y2="${by(y)}" stroke="var(--station)" stroke-dasharray="5 4"/>`;
+  s += `<line x1="${bx(-T.halfAtMid)}" x2="${bx(T.halfAtMid)}" y1="${by(ymid)}" y2="${by(ymid)}" stroke="var(--station)" stroke-dasharray="16 4 4 4"/>`;
+  s += `<line x1="${bx(-T.halfAtWp)}" x2="${bx(T.halfAtWp)}" y1="${by(ywp)}" y2="${by(ywp)}" stroke="var(--wpline)" stroke-dasharray="2 3"/>`;
+  // input chips in the left gutter, outputs on the right rail
+  const chipR = bx(-T.halfAtWp) - (ph ? 26 : 44);
+  const railX = bx(T.halfAtWp) + (ph ? 26 : 44);
+  const lead = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--station)"/>`;
+  s += lead(chipR, by(0), bx(0), by(0)) + chip(chipR, by(0), "LENGTH", `${T.lengthLabel} (${T.lengthDim})`, ph);
+  s += lead(chipR, by(ywp), bx(-T.halfAtWp), by(ywp)) + chip(chipR, by(ywp), "WIDEPOINT", T.widePointLabel, ph);
+  s += chip(chipR, by(ywp) + (ph ? 38 : 42), "WP OFFSET", T.offsetMm < 0 ? `${T.offsetLabel.replace("-", "")} back` : `${T.offsetLabel.replace("+", "")} fwd`, ph);
+  s += lead(chipR, by(L), bx(-T.halfTailBlock), by(L)) + chip(chipR, by(L), "TAIL BLOCK", `${T.tailBlockLabel} wide`, ph);
+  s += lead(bx(half(L - y12n)), by(y12n), railX - 8, by(y12n)) + railOut(railX, by(y12n), T.noseAt12, "Nose @ 12\"");
+  s += lead(bx(T.halfAtMid), by(ymid), railX - 8, by(ymid)) + railOut(railX, by(ymid), T.centreWidth, "Center");
+  s += lead(bx(half(304.8)), by(y12t), railX - 8, by(y12t)) + railOut(railX, by(y12t), T.tailAt12, "Tail @ 12\"");
+  // drag points on the input (left) side, as the live viewer starts them
+  for (const [fx, fy, tx, ty] of T.handles) s += `<line x1="${bx(-fy)}" y1="${by(L - fx)}" x2="${bx(-ty)}" y2="${by(L - tx)}" stroke="var(--accent-ink)" stroke-width="1.2"/>`;
+  for (const i of [0, 2]) { const [kx, ky] = T.knots[i]; s += `<circle cx="${bx(-ky)}" cy="${by(L - kx)}" r="3.2" fill="var(--ink)"/>`; }
+  const targets = T.handles.map((h) => [h[2], h[3]]).concat([T.knots[1]]);
+  for (const [tx, ty] of targets) s += `<circle cx="${bx(-ty)}" cy="${by(L - tx)}" r="8" fill="var(--ground)" stroke="var(--accent-ink)" stroke-width="2"/><circle cx="${bx(-ty)}" cy="${by(L - tx)}" r="3.4" fill="var(--warning)"/>`;
+  return s;
+}
+
+/* ===================== pick zoom (shared by A/C's pick view and B's viewer) ===================== */
+function pickXform(W, H, pad) {
+  const P = S.photo, f0 = Math.min((W - 2 * pad) / P.w, (H - 2 * pad) / P.h), s = f0 * S.zoom.k;
+  let cx = S.zoom.cx ?? P.w / 2, cy = S.zoom.cy ?? P.h / 2;
+  const hx = W / 2 / s, hy = H / 2 / s;
+  cx = P.w > 2 * hx ? Math.max(hx, Math.min(P.w - hx, cx)) : P.w / 2;
+  cy = P.h > 2 * hy ? Math.max(hy, Math.min(P.h - hy, cy)) : P.h / 2;
+  return { s, f0, e: W / 2 - cx * s, f: H / 2 - cy * s };
+}
+const toScreen = (X, p) => ({ x: p.x * X.s + X.e, y: p.y * X.s + X.f });
+const toPhoto = (X, p) => ({ x: (p.x - X.e) / X.s, y: (p.y - X.f) / X.s });
+function zoomAt(W, H, pad, screenPt, newK) {
+  const X = pickXform(W, H, pad), p = toPhoto(X, screenPt);
+  S.zoom.k = Math.max(1, Math.min(10, newK));
+  const s2 = X.f0 * S.zoom.k;
+  S.zoom.cx = p.x - (screenPt.x - W / 2) / s2; S.zoom.cy = p.y - (screenPt.y - H / 2) / s2;
+  if (S.zoom.k === 1) { S.zoom.cx = null; S.zoom.cy = null; }
+}
+
+function markerSvg(p, n, label, live) {
+  const r = 11;
+  return `<g>
+    <circle cx="${p.x}" cy="${p.y}" r="${r + 2}" fill="none" stroke="var(--ground)" stroke-width="3" opacity=".9"/>
+    <circle cx="${p.x}" cy="${p.y}" r="${r}" fill="none" stroke="var(--accent-ink)" stroke-width="2.2"/>
+    <line x1="${p.x - r - 6}" x2="${p.x - 4}" y1="${p.y}" y2="${p.y}" stroke="var(--accent-ink)" stroke-width="1.4"/><line x1="${p.x + 4}" x2="${p.x + r + 6}" y1="${p.y}" y2="${p.y}" stroke="var(--accent-ink)" stroke-width="1.4"/>
+    <line y1="${p.y - r - 6}" y2="${p.y - 4}" x1="${p.x}" x2="${p.x}" stroke="var(--accent-ink)" stroke-width="1.4"/><line y1="${p.y + 4}" y2="${p.y + r + 6}" x1="${p.x}" x2="${p.x}" stroke="var(--accent-ink)" stroke-width="1.4"/>
+    <circle cx="${p.x}" cy="${p.y}" r="1.6" fill="var(--accent-ink)"/>
+    <g transform="translate(${p.x + 16},${p.y - 30})"><rect width="${label.length * 7.6 + 30}" height="22" rx="11" fill="var(--accent-ink)" ${live ? 'stroke="var(--ground)" stroke-width="2"' : ""}/>
+      <circle cx="11" cy="11" r="8" fill="var(--ground)"/><text x="11" y="15" text-anchor="middle" font-size="11" font-weight="700" fill="var(--accent-ink)">${n}</text>
+      <text x="24" y="15" font-size="11.5" font-weight="700" letter-spacing=".8" fill="var(--ground)">${label.toUpperCase()}</text></g></g>`;
+}
+function stringerPreview(X, W, H) {
+  const { nose, tail } = S.tips; if (!nose || !tail) return "";
+  const a = toScreen(X, nose), b = toScreen(X, tail), dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, ext = 30;
+  return `<line x1="${a.x - ux * ext}" y1="${a.y - uy * ext}" x2="${b.x + ux * ext}" y2="${b.y + uy * ext}" stroke="var(--ground)" stroke-width="3.2" opacity=".7"/>
+    <line x1="${a.x - ux * ext}" y1="${a.y - uy * ext}" x2="${b.x + ux * ext}" y2="${b.y + uy * ext}" stroke="var(--accent-ink)" stroke-width="1.5" stroke-dasharray="16 4 4 4"/>`;
+}
+
+/* ===================== page parts ===================== */
+function topBar() {
+  if (isPhone()) return `<div class="pbar"><div class="wm"><b>shaper</b><span>assistant</span><small>.com</small></div>
+    <div class="pclu"><span class="save">Save</span><span class="vr"></span><span class="burger">${ic("menu")}</span></div></div>`;
+  const links = ["TEMPLATE", "ROCKER", "BOTTOM", "RAILS", "VOLUME", "FINS", "SUMMARY", "3D"].map((l, i) => `<span class="lnk ${i ? "" : "on"}">${l}</span>`).join("");
+  return `<div class="nav"><div class="wm"><b>shaper</b><span>assistant</span><small>.com</small></div>
+    <div class="clu">${links}<span class="vr"></span><span class="ico">${ic("house")}</span><span class="ico">${ic("gear")}</span><span class="vr"></span><span class="save">Save</span><span class="signin">Sign in</span></div></div>`;
+}
+function slider(label, value, pct, l, r) {
+  return `<div><div class="sl-l">${label} — ${value}</div><div class="track"><i style="width:${pct}%"></i><b style="left:${pct}%"></b></div><div class="hints"><span>${l}</span><span>${r}</span></div></div>`;
+}
+function photoGuideRow() {
+  const has = !!S.photo, T = tmpl();
+  const up = `<button class="btn grow" data-act="upload">${has ? `<img class="thumb" style="width:22px;height:22px;margin-left:-6px" src="${S.photo.url}" alt="">` : ic("upload")}<span>${has ? COPY.replace : COPY.upload}</span></button>`;
+  const eye = `<button class="btn sq ${has && S.show && !S.picking ? "pressed" : ""}" data-act="toggle" ${has && !S.picking ? "" : "disabled"} aria-label="${S.show ? "Hide the photo" : "Show the photo"}" aria-pressed="${has && S.show}">${ic(S.show || !has ? "eye" : "eyeOff")}</button>`;
+  const bin = `<button class="btn sq" data-act="remove" ${has ? "" : "disabled"} aria-label="Remove the photo">${ic("trash")}</button>`;
+  const pct = Math.round(S.op * 100);
+  return `<div class="sec">${ic("camera")}${COPY.heading}</div>
+    <div class="pg"><div class="pg-row">${up}${eye}${bin}</div>
+    <div class="pslide ${has && !S.picking ? "" : "dis"}" style="padding:0"><div class="sl-l">${COPY.seeThrough} — <span class="opv">${pct}%</span></div>
+      <input class="range" type="range" min="10" max="90" step="5" value="${pct}" data-op aria-label="${COPY.seeThrough}"><div class="hints"><span>${COPY.faint}</span><span>${COPY.solid}</span></div></div>
+    <p class="note">${COPY.lengthNote(T.lengthLabel)}</p><p class="note">${COPY.privacy}</p></div>`;
+}
+function sidebar() {
+  const T = tmpl(), ft = Math.floor(Math.round(T.length / 25.4) / 12), inch = Math.round(T.length / 25.4) - ft * 12;
+  return `<div class="tb-h">Template Builder</div><div class="tb-sub">Design and print full sized templates</div>
+    ${S.variant === "B" ? photoGuideRow() : ""}
+    <div class="sec">Board Length</div>
+    <div class="sl-l" style="margin-top:18px">Board Length — ${T.lengthLabel}</div>
+    <div class="sel" style="margin-top:0"><div>${ft}'${ic("chev")}</div><div>${inch}"${ic("chev")}</div></div>
+    <div class="track"><i style="width:${((T.length / 25.4 - 48) / 96) * 100}%"></i><b style="left:${((T.length / 25.4 - 48) / 96) * 100}%"></b></div>
+    <div class="sec">Nose Controls</div>
+    <div class="row2">${slider("Nose Angle", "50°", 27, "Pointy", "Round")}${slider("Fullness", "20%", 20, "Thin", "Full")}</div>
+    <div class="sec">Widepoint Controls</div>
+    <div class="row2">${slider("Width", T.widePointLabel, 40, "Thin", "Thick")}${slider("Offset", T.offsetLabel, 44, "Tail", "Nose")}</div>
+    <div class="row2">${slider("Tail Rail", "50%", 50, "Short", "Long")}${slider("Nose Rail", "50%", 50, "Short", "Long")}</div>
+    <div class="sec">Tail Controls</div>
+    <div class="tails"><div>Pin</div><div>Round</div><div>Diamond</div><div class="on">Squash</div><div>Swallow</div></div>
+    <div class="row2">${slider("Tail Block", "4\"", 22, "Narrow", "Wide")}${slider("Tail Angle", "55°", 45, "Pointy", "Round")}</div>`;
+}
+function toolbar() {
+  const ph = isPhone(), cam = S.variant !== "B";
+  // flex-row-reverse: the first button is the corner one; the camera is appended, so it lands at the row's far left
+  let s = `<div class="tbar">`;
+  if (!ph) s += `<button class="tbtn" title="Rotate the board (not part of this sketch)" aria-label="Rotate the board to horizontal">${ROTATE}</button>`;
+  s += `<button class="tbtn" aria-label="Print Template">${ic("printer")}</button>`;
+  s += `<button class="tbtn pressed" aria-label="Hide drag points">${ic("locate")}</button>`;
+  if (!ph) s += `<button class="tbtn" aria-label="Hide the sidebar for a wider view">${ic("panel")}</button>`;
+  s += `<button class="tbtn" aria-label="Show fin placement">${ic("fin")}</button>`;
+  if (cam) s += `<button class="tbtn" id="cam" data-act="menu" aria-haspopup="menu" aria-expanded="${S.menu}" aria-label="Photo Guide" title="Photo Guide">${ic("camera")}${S.photo && S.show && !S.menu ? '<span class="dot"></span>' : ""}</button>`;
+  s += `</div>`;
+  const bPick = S.variant === "B" && S.picking;
+  if (!ph || bPick) {
+    const z = bPick ? S.zoom.k : 1;
+    s += `<div class="zrow"><button class="tbtn ${z <= 1 ? "off" : ""}" data-act="zout" aria-label="Zoom out">${ic("zout")}</button><span class="zl">${z.toFixed(z % 1 ? 1 : 0)}x</span>
+      <button class="tbtn" data-act="zin" aria-label="Zoom in">${ic("zin")}</button>${ph ? "" : `<button class="tbtn off" aria-label="Full screen">${ic("max")}</button>`}</div>`;
+  }
+  return s;
+}
+function menuPop() {
+  const has = !!S.photo, pct = Math.round(S.op * 100), T = tmpl();
+  return `<div class="pop" id="pop" role="menu">
+    <div class="pop-h">${ic("camera")}${COPY.heading}</div>
+    <button class="mi" data-act="upload" role="menuitem">${ic("upload")}${has ? COPY.replace : COPY.upload}</button>
+    ${has ? `<button class="mi" data-act="repick" role="menuitem">${ic("crosshair")}${COPY.repick}</button>
+    <button class="mi" data-act="toggle" role="menuitemcheckbox" aria-checked="${S.show}">${ic(S.show ? "eye" : "eyeOff")}${COPY.show}<span class="sw ${S.show ? "on" : ""}"></span></button>
+    ${S.variant === "A" ? `<button class="mi" data-act="crop" role="menuitemcheckbox" aria-checked="${S.crop}">${ic("crop")}${COPY.crop}<span class="sw ${S.crop ? "on" : ""}"></span></button>` : ""}
+    <div class="pslide"><div class="sl-l" style="color:var(--ink)">${COPY.seeThrough} — <span class="opv">${pct}%</span></div>
+      <input class="range" type="range" min="10" max="90" step="5" value="${pct}" data-op aria-label="${COPY.seeThrough}"><div class="hints"><span>${COPY.faint}</span><span>${COPY.solid}</span></div></div>
+    <button class="mi" data-act="remove" role="menuitem">${ic("trash")}${COPY.remove}</button>` : ""}
+    <p class="note">${COPY.lengthNote(T.lengthLabel)}</p><p class="note">${COPY.privacy}</p></div>`;
+}
+function chipC() {
+  if (S.variant !== "C" || !S.photo || S.picking) return "";
+  return `<div class="chip ${S.show ? "" : "hid"}"><button data-act="menu" class="lab" title="Photo Guide">${ic("camera")}Photo<span class="sep">·</span> <span class="opv">${Math.round(S.op * 100)}%</span></button>
+    <span class="sep">·</span><button class="ib" data-act="toggle" aria-label="${S.show ? "Hide the photo" : "Show the photo"}">${ic(S.show ? "eye" : "eyeOff")}</button>
+    <span class="sep">·</span><button class="ib" data-act="remove" aria-label="Remove the photo">${ic("x")}</button></div>`;
+}
+function promptB() {
+  if (S.variant !== "B" || !S.picking) return "";
+  const nose = !S.tips.nose;
+  return `<div class="prompt"><span class="n">${nose ? 1 : 2}</span><span>${nose ? COPY.tapNose : COPY.tapTail(S.photo.tail)}${!nose && COPY.tailSub(S.photo.tail) ? `<span class="sub"> · ${COPY.tailSub(S.photo.tail)}</span>` : ""}</span><button data-act="cancel">Cancel</button></div>`;
+}
+
+/* ===================== render ===================== */
+function render() {
+  document.getElementById("app").className = "theme-" + S.theme;
+  document.getElementById("stage").classList.toggle("framed", S.frame === "phone");
+  for (const g of document.querySelectorAll("#bar .grp[data-k]")) for (const b of g.querySelectorAll("button")) b.classList.toggle("on", S[g.dataset.k] === b.dataset.v);
+  for (const b of document.querySelectorAll("#steps button")) b.classList.toggle("on", +b.dataset.s === stepNow());
+  document.getElementById("vnote").innerHTML = VNOTE[S.variant];
+  const ph = isPhone();
+  document.getElementById("app").innerHTML = `<div class="page ${ph ? "ph" : ""}">${topBar()}
+    <div class="shell"><aside class="side">${sidebar()}</aside>
+      <div class="col"><div class="strip"><span class="tab on">VIEWER</span><span class="tab">ADD WINGS</span><span class="tab">GUIDE</span><span class="bandname">Untitled</span></div>
+        <div class="card"><div class="inner" id="inner"><div id="viewer"></div>${toolbar()}${promptB()}${chipC()}${S.menu ? menuPop() : ""}</div></div></div></div></div>
+    ${S.picking && S.variant !== "B" ? pickView() : ""}`;
+  placePop();
+  fillViewer();
+  if (S.picking && S.variant !== "B") fillPick();
+}
+function placePop() {
+  const pop = document.getElementById("pop"), cam = document.getElementById("cam"), inner = document.getElementById("inner");
+  if (!pop || !inner) return;
+  // under the corner toolbar (and under the zoom row where it shows), right-aligned with the toolbar's edge
+  const ir = inner.getBoundingClientRect(), zr = inner.querySelector(".zrow");
+  const below = Math.max(cam.getBoundingClientRect().bottom, zr && !isPhone() ? zr.getBoundingClientRect().bottom : 0);
+  const w = Math.min(300, ir.width - 16);
+  pop.style.width = w + "px";
+  pop.style.top = below - ir.top + 8 + "px";
+  pop.style.left = ir.width - w - (isPhone() ? 8 : 12) + "px";
+  pop.style.maxHeight = ir.height - (below - ir.top) - 16 + "px";
+}
+function fillViewer() {
+  const v = document.getElementById("viewer"); if (!v) return;
+  const w = v.clientWidth, h = v.clientHeight;
+  VIEW = boardLayout(w, h);
+  const P = S.photo;
+  let photo = "", markers = "";
+  if (P && S.picking && S.variant === "B") {
+    const X = pickXform(w, h, 16);
+    photo = `<image id="vphoto" href="${P.url}" width="${P.w}" height="${P.h}" style="transform-origin:0 0;transform-box:view-box;transform:${css({ a: X.s, b: 0, c: 0, d: X.s, e: X.e, f: X.f })}"/>`;
+    if (S.tips.nose) markers += markerSvg(toScreen(X, S.tips.nose), 1, "Nose");
+    if (S.tips.tail) markers += markerSvg(toScreen(X, S.tips.tail), 2, "Tail");
+  } else if (P && !S.picking && S.tips.nose && S.tips.tail) {
+    const L = tmpl().length, M = mul(boardMatrix(), tipsMatrix(S.tips.nose, S.tips.tail, L));
+    const href = S.theme === "slate" && S.dark !== "plain" ? P[S.dark] : P.url;
+    // the soft crop: a band 0.4 × the board's length wide, centred on the stringer, fading over its outer 30% each side,
+    // so a second or third view in the same picture stays out of the drawing (A can switch it off)
+    const crop = S.variant !== "A" || S.crop, x0 = bx(-0.2 * L), x1 = bx(0.2 * L);
+    const defs = crop ? `<defs><linearGradient id="cropg" gradientUnits="userSpaceOnUse" x1="${x0}" x2="${x1}" y1="0" y2="0">
+      <stop offset="0" stop-color="#000"/><stop offset=".3" stop-color="#fff"/><stop offset=".7" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+      <mask id="cropm" maskUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}"><rect x="${x0}" y="-10" width="${x1 - x0}" height="${h + 20}" fill="url(#cropg)"/></mask></defs>` : "";
+    photo = `${defs}<g id="vphotog" ${crop ? 'data-mask="url(#cropm)" mask="url(#cropm)"' : ""}><image id="vphoto" href="${href}" width="${P.w}" height="${P.h}" style="transform-origin:0 0;transform-box:view-box;transform:${css(M)};opacity:${S.show ? S.op : 0}"/></g>`;
+  }
+  const photoOn = !!(P && !S.picking && S.show);
+  const faint = S.picking && S.variant === "B";
+  // the svg element is kept between redraws, so a pan or pinch in progress keeps its pointer
+  let svg = v.querySelector("svg");
+  if (!svg) {
+    v.innerHTML = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="Inter, system-ui, sans-serif"></svg>`;
+    svg = v.querySelector("svg");
+    if (faint) attachPick(svg, { W: w, H: h, pad: 16, loupe: false });
+  }
+  svg.innerHTML = `${photo}${drawingSvg({ photoOn, faint })}${markers}`;
+}
+
+/* ---- the pick view (A, C) ---- */
+function pickView() {
+  const ph = isPhone(), n = S.tips, now = !n.nose ? "nose" : !n.tail ? "tail" : null;
+  const lt = S.loupe?.tip, moving = lt ? (lt === "nose" ? "Slide 1 onto the nose tip and let go" : "Slide 2 onto the end of the tail, on the stringer, and let go") : null;
+  const what = moving ?? (now === "nose" ? COPY.tapNose : now === "tail" ? COPY.tapTail(S.photo.tail) : COPY.fine);
+  const sub = ((lt ?? now) === "tail" && COPY.tailSub(S.photo.tail)) || COPY.zoomHint(coarse());
+  return `<div class="pick ${ph ? "" : "desk"}" role="dialog" aria-label="Pick the tips">
+    <div class="pk-top"><button class="pk-btn" data-act="cancel">Cancel</button><span class="sp"></span><span class="pk-title">Pick the Tips</span><span class="sp"></span>
+      <button class="pk-btn primary" data-act="done" ${n.nose && n.tail ? "" : "disabled"}>Done</button></div>
+    <div class="pk-say"><span class="tipchip ${(lt ?? now) === "nose" ? "now" : n.nose ? "done" : ""}"><span class="n">1</span>Nose</span><span class="tipchip ${(lt ?? now) === "tail" ? "now" : n.tail ? "done" : ""}"><span class="n">2</span>Tail</span>
+      <span class="what">${what}<small>${sub}</small></span></div>
+    <div class="pk-stage" id="pstage"><svg id="psvg"></svg><div class="pk-zoom"><button class="tbtn ${S.zoom.k <= 1 ? "off" : ""}" data-act="zout" aria-label="Zoom out">${ic("zout")}</button>
+      <span class="zl" style="height:34px;min-width:48px;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:6px;background:var(--ground);font-size:14px" id="pzl">1x</span>
+      <button class="tbtn" data-act="zin" aria-label="Zoom in">${ic("zin")}</button></div></div>
+    <div class="pk-foot"><p class="note">${COPY.lengthNote(tmpl().lengthLabel)}</p>${ph ? "" : `<p class="note">${COPY.privacy}</p>`}</div></div>`;
+}
+function fillPick() {
+  const st = document.getElementById("pstage"), svg = document.getElementById("psvg"); if (!st) return;
+  const W = st.clientWidth, H = st.clientHeight, P = S.photo, X = pickXform(W, H, 20);
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", W); svg.setAttribute("height", H);
+  let s = `<image href="${P.url}" width="${P.w}" height="${P.h}" transform="${css({ a: X.s, b: 0, c: 0, d: X.s, e: X.e, f: X.f })}"/>`;
+  s += stringerPreview(X, W, H);
+  if (S.tips.nose) s += markerSvg(toScreen(X, S.tips.nose), 1, "Nose", S.loupe?.tip === "nose");
+  if (S.tips.tail) s += markerSvg(toScreen(X, S.tips.tail), 2, "Tail", S.loupe?.tip === "tail");
+  if (S.loupe && S.tips[S.loupe.tip]) s += loupeSvg(X, W, H, S.tips[S.loupe.tip]);
+  svg.innerHTML = s;
+  const zl = document.getElementById("pzl"); if (zl) zl.textContent = (S.zoom.k % 1 ? S.zoom.k.toFixed(1) : S.zoom.k) + "x";
+  if (!svg._wired) attachPick(svg, null), (svg._wired = true);
+}
+// the loupe: twice the stage's zoom, up and to the left of the finger, a crosshair on the point
+function loupeSvg(X, W, H, p) {
+  const ph = isPhone(), r = ph ? 58 : 68, mag = 2, sp = toScreen(X, p), off = r + 34;
+  // up and to the left of the finger, so neither the finger nor the loupe covers the tip; flipped near an edge
+  let cx = sp.x - off * 0.75, cy = sp.y - off * 0.75;
+  if (cx - r < 6) cx = sp.x + off * 0.75;
+  if (cy - r < 6) cy = sp.y + off * 0.75;
+  const s2 = X.s * mag, e = cx - p.x * s2, f = cy - p.y * s2;
+  return `<defs><clipPath id="lclip"><circle cx="${cx}" cy="${cy}" r="${r}"/></clipPath></defs>
+    <circle cx="${cx}" cy="${cy}" r="${r + 3}" fill="var(--ground)" opacity=".95"/>
+    <g clip-path="url(#lclip)"><rect x="${cx - r}" y="${cy - r}" width="${2 * r}" height="${2 * r}" fill="var(--canvas)"/><image href="${S.photo.url}" width="${S.photo.w}" height="${S.photo.h}" transform="${css({ a: s2, b: 0, c: 0, d: s2, e, f })}"/>
+      <line x1="${cx - r}" x2="${cx - 7}" y1="${cy}" y2="${cy}" stroke="var(--accent-ink)" stroke-width="1.5"/><line x1="${cx + 7}" x2="${cx + r}" y1="${cy}" y2="${cy}" stroke="var(--accent-ink)" stroke-width="1.5"/>
+      <line y1="${cy - r}" y2="${cy - 7}" x1="${cx}" x2="${cx}" stroke="var(--accent-ink)" stroke-width="1.5"/><line y1="${cy + 7}" y2="${cy + r}" x1="${cx}" x2="${cx}" stroke="var(--accent-ink)" stroke-width="1.5"/>
+      <circle cx="${cx}" cy="${cy}" r="3" fill="none" stroke="var(--accent-ink)" stroke-width="1.5"/></g>
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--ink)" stroke-width="2"/>
+    <g transform="translate(${cx - 18},${cy + r - 9})"><rect width="36" height="18" rx="9" fill="var(--ink)"/><text x="18" y="13" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ground)">×${(S.zoom.k * mag).toFixed(0)}</text></g>`;
+}
+
+/* ---- pointer handling for picking: tap or drag places a tip, drag a tip to move it, pinch / wheel / buttons zoom, drag to pan ---- */
+function attachPick(svg, opt) {
+  const ptrs = new Map(); let mode = null;
+  const dims = () => (opt ? { W: opt.W, H: opt.H, pad: opt.pad } : { W: svg.clientWidth, H: svg.clientHeight, pad: 20 });
+  const pt = (e) => { const r = svg.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const pickA = !opt;
+  const redraw = () => (pickA ? fillPick() : fillViewer());
+  const clampP = (p) => ({ x: Math.max(0, Math.min(S.photo.w, p.x)), y: Math.max(0, Math.min(S.photo.h, p.y)) });
+  svg.addEventListener("pointerdown", (e) => {
+    svg.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, pt(e));
+    const { W, H, pad } = dims(), X = pickXform(W, H, pad), sp = pt(e);
+    if (ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()];
+      if (mode?.kind === "drag" && mode.placed) S.tips[mode.tip] = null;
+      const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      mode = { kind: "pinch", d0: Math.hypot(a.x - b.x, a.y - b.y), k0: S.zoom.k, p0: toPhoto(pickXform(W, H, pad), m) }; S.loupe = null; redraw(); return;
+    }
+    const hit = ["nose", "tail"].find((t) => S.tips[t] && Math.hypot(toScreen(X, S.tips[t]).x - sp.x, toScreen(X, S.tips[t]).y - sp.y) < (coarse() ? 28 : 20));
+    const next = !S.tips.nose ? "nose" : !S.tips.tail ? "tail" : null;
+    if (hit) mode = { kind: "drag", tip: hit, start: sp };
+    else if (pickA && next) { S.tips[next] = clampP(toPhoto(X, sp)); mode = { kind: "drag", tip: next, start: sp, placed: true }; }
+    else mode = { kind: "pan", start: sp, c0: { x: S.zoom.cx ?? S.photo.w / 2, y: S.zoom.cy ?? S.photo.h / 2 }, moved: false };
+    if (mode.kind === "drag" && pickA) S.loupe = { tip: mode.tip };
+    redraw();
+  });
+  svg.addEventListener("pointermove", (e) => {
+    if (!ptrs.has(e.pointerId) || !mode) return; ptrs.set(e.pointerId, pt(e));
+    const { W, H, pad } = dims(), sp = pt(e);
+    if (mode.kind === "pinch" && ptrs.size === 2) {
+      // the photo point first under the two fingers stays under them: zoom and move in one
+      const [a, b] = [...ptrs.values()], m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      S.zoom.k = Math.max(1, Math.min(10, mode.k0 * Math.hypot(a.x - b.x, a.y - b.y) / mode.d0));
+      const s2 = pickXform(W, H, pad).f0 * S.zoom.k;
+      S.zoom.cx = mode.p0.x - (m.x - W / 2) / s2; S.zoom.cy = mode.p0.y - (m.y - H / 2) / s2;
+    } else if (mode.kind === "drag") {
+      S.tips[mode.tip] = clampP(toPhoto(pickXform(W, H, pad), sp));
+    } else if (mode.kind === "pan") {
+      if (Math.hypot(sp.x - mode.start.x, sp.y - mode.start.y) > 6) mode.moved = true;
+      if (mode.moved && S.zoom.k > 1) { const X = pickXform(W, H, pad); S.zoom.cx = mode.c0.x - (sp.x - mode.start.x) / X.s; S.zoom.cy = mode.c0.y - (sp.y - mode.start.y) / X.s; }
+    }
+    redraw();
+  });
+  const up = (e) => {
+    if (!ptrs.has(e.pointerId)) return; ptrs.delete(e.pointerId);
+    const { W, H, pad } = dims();
+    if (mode?.kind === "pan" && !mode.moved && !pickA) {
+      const next = !S.tips.nose ? "nose" : !S.tips.tail ? "tail" : null;
+      if (next) { S.tips[next] = clampP(toPhoto(pickXform(W, H, pad), mode.start)); if (next === "tail") return snapB(); render(); mode = null; return; }
+    }
+    if (ptrs.size === 0) { mode = null; S.loupe = null; pickA ? render() : redraw(); }
+  };
+  svg.addEventListener("pointerup", up); svg.addEventListener("pointercancel", up);
+  svg.addEventListener("wheel", (e) => { e.preventDefault(); const { W, H, pad } = dims(); zoomAt(W, H, pad, pt(e), S.zoom.k * Math.exp(-e.deltaY * 0.0018)); pickA ? fillPick() : render(); }, { passive: false });
+}
+// B: the second tap snaps the photo straight, animated from where it lay to where the tips put it
+function snapB() {
+  const v = document.getElementById("viewer"), w = v.clientWidth, h = v.clientHeight, X = pickXform(w, h, 16);
+  const from = css({ a: X.s, b: 0, c: 0, d: X.s, e: X.e, f: X.f });
+  S.picking = false; S.show = true; S.zoom = { k: 1, cx: null, cy: null };
+  render();
+  const img = document.getElementById("vphoto"); if (!img) return;
+  const to = img.style.transform, gm = document.getElementById("vphotog"), mask = gm?.getAttribute("mask");
+  if (mask) { gm.removeAttribute("mask"); setTimeout(() => gm.isConnected && gm.setAttribute("mask", mask), 800); }
+  img.style.transition = "none"; img.style.transform = from; img.style.opacity = "1"; img.getBoundingClientRect();
+  requestAnimationFrame(() => { img.style.transition = "transform .75s cubic-bezier(.3,.7,.2,1), opacity .75s"; img.style.transform = to; img.style.opacity = String(S.op); });
+}
+
+/* ===================== actions ===================== */
+async function startPicking(fresh, photo) {
+  if (fresh) { S.photo = photo ?? (await samplePhoto()); }
+  S.prevTips = S.tips.nose && S.tips.tail && !fresh ? { ...S.tips } : null;
+  S.tips = { nose: null, tail: null }; S.picking = true; S.menu = false; S.zoom = { k: 1, cx: null, cy: null }; S.loupe = null;
+  render();
+}
+document.getElementById("app").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-act]"); if (!b || b.disabled) return;
+  const act = b.dataset.act;
+  if (act === "menu") { S.menu = !S.menu; render(); }
+  else if (act === "upload") { S.menu = false; document.getElementById("file").click(); }
+  else if (act === "crop") { S.crop = !S.crop; render(); }
+  else if (act === "repick") { await startPicking(false); }
+  else if (act === "toggle") { S.show = !S.show; render(); }
+  else if (act === "remove") { S.photo = null; S.tips = { nose: null, tail: null }; S.picking = false; S.menu = false; render(); }
+  else if (act === "cancel") {
+    if (S.prevTips) { S.tips = S.prevTips; S.prevTips = null; S.picking = false; }
+    else { S.photo = null; S.tips = { nose: null, tail: null }; S.picking = false; }
+    S.loupe = null; render();
+  } else if (act === "done") { S.picking = false; S.show = true; S.zoom = { k: 1, cx: null, cy: null }; render(); }
+  else if (act === "zin" || act === "zout") {
+    if (!S.photo || !S.picking) return;
+    const host = S.variant === "B" ? document.getElementById("viewer") : document.getElementById("pstage");
+    const W = host.clientWidth, H = host.clientHeight, pad = S.variant === "B" ? 16 : 20;
+    zoomAt(W, H, pad, { x: W / 2, y: H / 2 }, S.zoom.k * (act === "zin" ? 1.5 : 1 / 1.5)); render();
+  }
+});
+document.getElementById("app").addEventListener("input", (e) => {
+  if (!e.target.matches("[data-op]")) return;
+  S.op = +e.target.value / 100;
+  document.querySelectorAll(".opv").forEach((n) => (n.textContent = Math.round(S.op * 100) + "%"));
+  const img = document.getElementById("vphoto"); if (img && S.show) { img.style.transition = "none"; img.style.opacity = S.op; }
+});
+document.addEventListener("pointerdown", (e) => {
+  if (S.menu && !e.target.closest("#pop") && !e.target.closest("[data-act=menu]")) { S.menu = false; render(); }
+});
+document.getElementById("file").addEventListener("change", async (e) => {
+  const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
+  try { await startPicking(true, await ownPhoto(f)); } catch (err) { alert(err.message); }
+});
+
+/* ---- the bar, and the three steps (a step button puts the flow in that step's picture state) ---- */
+for (const g of document.querySelectorAll("#bar .grp[data-k]")) g.addEventListener("click", (e) => {
+  const btn = e.target.closest("button"); if (!btn) return;
+  S[g.dataset.k] = btn.dataset.v; const u = new URLSearchParams(location.search); u.set(g.dataset.k, btn.dataset.v); history.replaceState(null, "", "?" + u);
+  if (g.dataset.k === "variant") S.menu = false;
+  if (g.dataset.k === "standin" && S.photo) return goStep(stepNow());
+  render();
+});
+async function goStep(n) {
+  S.loupe = null; S.prevTips = null; S.zoom = { k: 1, cx: null, cy: null }; S.show = true;
+  if (n === 1) { S.photo = null; S.tips = { nose: null, tail: null }; S.picking = false; S.menu = S.variant !== "B"; }
+  else {
+    S.photo = await samplePhoto(); S.menu = false;
+    const t = S.photo.truth;
+    const nose = { x: t.nose.x + 1, y: t.nose.y - 0.5 }, tail = { x: t.tail.x - 0.6, y: t.tail.y + 0.4 };
+    if (n === 2) {
+      // the picture state: the nose picked; zoomed in on the tail (A/C: the tail being placed under the loupe)
+      S.picking = true; S.tips = { nose, tail: S.variant === "B" ? null : tail };
+      S.zoom = { k: S.variant === "B" ? 3.2 : 3, cx: t.tail.x + (S.variant === "B" ? 20 : 10), cy: t.tail.y - (S.variant === "B" ? 60 : 70) };
+      if (S.variant !== "B") S.loupe = { tip: "tail" };
+    } else { S.picking = false; S.tips = { nose, tail }; S.menu = q.get("menu") === "1" && S.variant !== "B"; }
+  }
+  const u = new URLSearchParams(location.search); u.set("step", n); history.replaceState(null, "", "?" + u);
+  render();
+}
+for (const b of document.querySelectorAll("#steps button")) b.addEventListener("click", () => goStep(+b.dataset.s));
+let rt = 0; window.addEventListener("resize", () => { cancelAnimationFrame(rt); rt = requestAnimationFrame(render); });
+(document.fonts?.ready ?? Promise.resolve()).then(() => goStep(+(q.get("step") || 1)).then(() => (document.body.dataset.ready = "1")));
+</script>
+</body>
+</html>
