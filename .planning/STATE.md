@@ -37,7 +37,7 @@ Before this: v1.5 — Ready for the Shapers — closed 2026-11-14, archived and 
 Phase: none — no milestone open
 Plan: —
 Status: Awaiting the next milestone (v1.7 — Turn on Pro)
-Last activity: 2026-12-15 — Milestone v1.6 closed and archived
+Last activity: 2026-12-18 — Completed quick task 261218-fe8: Arctic Foam default rockers by the maker's word
 
 ## Performance Metrics
 
@@ -210,6 +210,7 @@ Recent decisions affecting current work:
 
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
+| 261218-fe8 | Arctic Foam default rockers by the maker's word: HG9 leads 5'8" SB, MO6 leads 6'0" SB, 6'4" SBM and 6'8" SBM (7'0", 7'4" SB and 6'1" SBP already did; 8'0" SB left Natural); old defaults stay choosable, saved boards unchanged | 2026-12-18 | bf2a5d59 | [261218-fe8-arctic-foam-default-rockers-by-the-maker](./quick/261218-fe8-arctic-foam-default-rockers-by-the-maker/) |
 | 260818-kvp | Rebuild Template/outline editor screen: lib/geometry units+outline port with Vitest golden tests, plus outline editor page with Tailwind+shadcn | 2026-08-18 | c408bb0 | [260818-kvp-rebuild-template-outline-editor-screen-l](./quick/260818-kvp-rebuild-template-outline-editor-screen-l/) |
 | 260818-lm0 | Rebuild Rail Band Calculator screen: lib/geometry rail-bands port with Vitest golden tests, plus rails screen with cross-section plots and data table | 2026-08-18 | 6d01d2e | [260818-lm0-rebuild-rail-band-calculator-screen-lib-](./quick/260818-lm0-rebuild-rail-band-calculator-screen-lib-/) |
 | 260818-mr2 | Rebuild Fin Setup & Placement screen: lib/geometry fins port (placement models, toe equations, McKee aim tables) with Vitest golden tests, plus fins screen with dimensioned diagram, data and model info tabs | 2026-08-18 | 3378684 | [260818-mr2-rebuild-fin-setup-and-placement-screen-l](./quick/260818-mr2-rebuild-fin-setup-and-placement-screen-l/) |
