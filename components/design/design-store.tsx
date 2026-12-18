@@ -502,12 +502,14 @@ interface DesignContextValue {
    * Customize Rocker popup (plan 02) is its only caller. The same as `applyCustomRocker` with no
    * Natural copy. */
   setBlankRocker: (spec: BlankRockerSpec | undefined) => void;
-  /** Customize Rocker's Apply (Phase 22, D-10): sets the bend exactly as `setBlankRocker` does and,
-   * given `naturalCopy` — the catalogue's Natural entry for the board's blank — first puts the board's
-   * blank copy on it, so a board picked on a plug rocker (`R-Fish`) is bent from Natural and drops the
-   * plug's name. Both in one setState: one undo step puts the plug back. The bend is stored normalised
-   * at the Natural's own length. A no-op with no blank picked, while the board is locked, or when there
-   * is nothing to swap and the spec is the one the blank already carries. */
+  /** Customize Rocker's Apply (Phase 22, D-10; quick 261218-gxm): sets the bend exactly as
+   * `setBlankRocker` does and, given `naturalCopy` — the blank's natural rocker, which is the maker's
+   * own standard where the maker has named one — first puts the board's blank copy on it. So a board on
+   * a plug (`R-Fish`) is bent from the Natural and drops the plug's name, and a board on Arctic's 5'8" SB
+   * old Natural is bent from HG9 and lands on a copy carrying HG9's name. Both in one setState: one undo
+   * step puts the old rocker back. The bend is stored normalised at that copy's own length. A no-op with
+   * no blank picked, while the board is locked, or when there is nothing to swap and the spec is the one
+   * the blank already carries. */
   applyCustomRocker: (spec: BlankRockerSpec | undefined, naturalCopy?: BlankRecord) => void;
   /** "Remove This Blank" (D-02, UI-SPEC §7): goes back to the hand-set rocker, seeding its four
    * stations and the foil's two 12" thicknesses from the CURRENT side profile so the drawing does
@@ -1899,10 +1901,11 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   // popup is one undo step. Stored normalised at the blank's own length; a natural spec REMOVES the
   // key from a fresh copy of the blank, so the board equals one that never had a custom rocker. The
   // same spec again writes nothing and leaves no empty undo step.
-  // Phase 22 (D-10): a bend always starts from the blank's Natural rocker, never a picked plug. Given
-  // the catalogue's Natural entry, the board's blank copy becomes it — dropping the plug's name — and
-  // the bend is set in the SAME setState, so one Undo puts the plug back. The bend is normalised at the
-  // Natural's own length, the copy it lands on.
+  // Phase 22 (D-10; quick 261218-gxm): a bend always starts from the blank's natural rocker — the
+  // maker's own standard where the maker has named one (HG9 on Arctic's 5'8" SB), else the Natural —
+  // never a picked plug. Given that entry, the board's blank copy becomes it and the bend is set in the
+  // SAME setState, so one Undo puts the old rocker back. The bend is normalised at the length of the
+  // copy it lands on.
   const applyCustomRocker = (spec: BlankRockerSpec | undefined, naturalCopy?: BlankRecord) => {
     if (lockedRef.current) return;
     if (!state.blank) return;

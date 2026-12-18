@@ -3,7 +3,7 @@ import { BLANK_TEXT_MAX, isPickable } from "@/lib/blanks/catalog";
 import { readSeedCatalog } from "@/lib/blanks/seed-files";
 import { formatThinningStart } from "./blank-reasons";
 import { RAIL_LABEL_TEXTS } from "@/components/rocker/rocker-view-frame";
-import { blankDisplayName, blankStarIdentity, type RockerChange } from "./custom-rocker";
+import { blankDisplayName, blankStarIdentity, normalizeSpec, type RockerChange } from "./custom-rocker";
 import {
   addSecondChangeLabel,
   amountHints,
@@ -29,7 +29,10 @@ import {
   naturalRockerRowLabel,
   OVERLAY_KEY,
   bendSetAsideNote,
+  makerStandardSetAsideNote,
   plugSetAsideNote,
+  setAsideNoteFor,
+  setAsideRockerText,
   resetRockerLabel,
   bentRockerUseLabel,
   rockerAmountText,
@@ -229,5 +232,36 @@ describe("what is bent, named truthfully (Phase 22)", () => {
     expect(resetRockerLabel("R-64 Rocker")).toBe("↺ R-64 Rocker");
     expect(bentRockerUseLabel(null)).toBe(FOOTER_WORDS.useNatural);
     expect(bentRockerUseLabel("HG9")).toBe("Use the HG9");
+  });
+});
+
+// The founder, 2026-12-18: "these new defaults act as the new natural for these blanks" — where the maker
+// named its standard rocker, the note says it bends that rocker and names what is set aside (quick 261218-gxm).
+describe("the note when the maker's standard rocker is bent (quick 261218-gxm)", () => {
+  it("names the maker's standard and what is set aside", () => {
+    expect(makerStandardSetAsideNote("HG9", "Arctic Foam", "Natural")).toBe(
+      "Bends HG9, Arctic Foam's standard rocker. Natural is set aside.",
+    );
+  });
+
+  it("chooses the words by what is bent", () => {
+    expect(setAsideNoteFor({ vendor: "Arctic Foam", name: `5'8" SB`, rockerName: "HG9" }, "Natural")).toBe(
+      "Bends HG9, Arctic Foam's standard rocker. Natural is set aside.",
+    );
+    expect(setAsideNoteFor({ vendor: "Arctic Foam", name: `6'0" SB`, rockerName: "MO6" }, "COLE66")).toBe(
+      "Bends MO6, Arctic Foam's standard rocker. COLE66 is set aside.",
+    );
+    // A Natural, and a first-listed file the maker named no standard for, read exactly as before (D-10, D-22).
+    expect(setAsideNoteFor({ vendor: "US Blanks", name: `6'4" MF` }, "R-Fish")).toBe("Bends the Natural rocker. R-Fish is set aside.");
+    expect(setAsideNoteFor({ vendor: "Arctic Foam", name: `7'8" SB`, rockerName: "HG9" }, "MO6")).toBe("Bends the HG9. MO6 is set aside.");
+  });
+
+  it("names the rocker set aside, and its bend when it carries one", () => {
+    const natural = { vendor: "Arctic Foam", name: `5'8" SB` };
+    expect(setAsideRockerText(natural)).toBe("Natural");
+    expect(setAsideRockerText({ ...natural, name: `6'0" SB`, rockerName: "COLE66" })).toBe("COLE66");
+    const bend = normalizeSpec({ changes: [{ end: "nose", amount: inchesToMm(-1 / 4), fromTip: inchesToMm(18) }] }, mm(1745));
+    expect(setAsideRockerText(natural, bend)).toBe(`Natural -1/4"N18"`);
+    expect(setAsideRockerText(natural, { changes: [] })).toBe("Natural");
   });
 });

@@ -1,6 +1,13 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { CURVE_OFFER_WORDS, PRINTED_CATALOG_NOTE } from "../lib/geometry/blank-card-text";
-import { bendSetAsideNote, bentRockerUseLabel, FOOTER_WORDS, plugSetAsideNote, resetRockerLabel } from "../lib/geometry/custom-rocker-text";
+import {
+  bentRockerUseLabel,
+  FOOTER_WORDS,
+  plugSetAsideNote,
+  resetRockerLabel,
+  setAsideNoteFor,
+} from "../lib/geometry/custom-rocker-text";
+import { makerStandardRocker } from "../lib/geometry/maker-default-rockers";
 import {
   blankButton,
   blankPicker,
@@ -350,8 +357,9 @@ test("Customize Rocker on a board picked on a plug opens on Natural and says the
 });
 
 // The founder, 2026-12-14: "Bend the first-listed plug, worded truthfully" — on a blank whose maker sent
-// no Natural file (D-18), Customize bends the first-listed file and every line names it.
-test("Customize Rocker on a blank with no Natural file bends its first-listed rocker and says so", async ({ page }) => {
+// no Natural file (D-18), Customize bends the first-listed file and every line names it. Since 2026-12-18
+// every such blank in the catalogue leads on the rocker Arctic named as its standard, and the note says so.
+test("Customize Rocker on a blank with no Natural file bends its first-listed rocker, Arctic's standard where Arctic named one, and says so", async ({ page }) => {
   await openRocker(page);
   let picker = await openBlankPicker(page);
   const blank = (await cardsOnPage(picker))
@@ -368,7 +376,10 @@ test("Customize Rocker on a blank with no Natural file bends its first-listed ro
   await expect(picker).toBeHidden();
   await expect(blankRockerLine(page)).toHaveText(second);
   let dialog = await openCustomizeRocker(page);
-  await expect(customizePlugNote(dialog)).toHaveText(bendSetAsideNote(first, second));
+  await expect(customizePlugNote(dialog)).toHaveText(setAsideNoteFor({ vendor: blank!.vendor, name: blank!.name, rockerName: first }, second));
+  if (makerStandardRocker(blank!.vendor, blank!.name) === first) {
+    await expect(customizePlugNote(dialog)).toContainText("standard rocker");
+  }
   await expect(dialog.locator("[data-customize-rocker-note]")).toHaveText(new RegExp(` · ${escapeRegExp(first)}$`));
   await expect(dialog.getByRole("button", { name: resetRockerLabel(first), exact: true })).toBeVisible();
   // Its footer puts the board on the first-listed rocker, unbent.
@@ -454,6 +465,9 @@ test("On Arctic's 5'8\" SB, Customize Rocker bends the maker's standard rocker",
   await expect(blankRockerLine(page)).toHaveText("Natural");
   dialog = await openCustomizeRocker(page);
   await expect(dialog.locator("[data-customize-rocker-note]")).toHaveText(new RegExp(` · ${escapeRegExp(standard)}$`));
+  await expect(customizePlugNote(dialog)).toHaveText(
+    setAsideNoteFor({ vendor: blank!.vendor, name: blank!.name, rockerName: standard }, "Natural"),
+  );
   await dialog.getByRole("button", { name: bentRockerUseLabel(standard), exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(blankRockerLine(page)).toHaveText(standard);

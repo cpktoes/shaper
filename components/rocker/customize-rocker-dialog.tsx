@@ -20,7 +20,7 @@
  * maker and name, and the draft's note coloured the US Blanks way — first changes red, second blue
  * (D-07). The note is always in inches, the maker's order code (D-01).
  *
- * The footer (D-09): Cancel · Use and edit current blank (only when the board's blank already carries
+ * The footer (D-09): Cancel · Use and edit current blank (only when the board's own blank, the one bent, carries
  * a custom rocker) · Use and save as a new blank, the primary; a draft put back to natural offers
  * only Use the natural rocker. Saving puts the blank in the shaper's own list (their account signed
  * in, this browser signed out) and stars it, and ONLY THEN sets the board's rocker — one undo step —
@@ -36,14 +36,19 @@
  * the body is keyed on the opening's `session`, so it mounts fresh every time.
  *
  * Phase 22 (D-10, 22-UI-SPEC §F; the founder, 2026-12-14: "it should never bend a plug rocker like
- * R-fish"): on a board picked on one of the maker's plug rockers, the popup opens ON the blank's
- * Natural (`naturalCopy`, the catalogue's default entry, handed in by `BlankPickerHost`) — rows, floor,
- * drawing and header all read it — and says so above the rows: `Bends the Natural rocker. R-Fish is set
- * aside.` Every footer action is `applyCustomRocker(spec, naturalCopy)`, so the swap to Natural and the
- * bend are one Undo step; `Use the natural rocker` on an untouched draft puts the board on Natural. On
- * a Natural board, on a blank with no Natural file still on its default entry (D-18), or when the blank
- * has left the catalogue, there is no `naturalCopy`: no note, and the board's own copy is bent as
- * before, the header naming that copy's rocker.
+ * R-fish") and quick 261218-gxm (the founder, 2026-12-18: "these new defaults act as the new natural for
+ * these blanks"): whenever the board sits on another rocker, the popup opens ON the blank's natural rocker
+ * (`naturalCopy`, handed in by `BlankPickerHost`) — the maker's own standard where the maker has named one
+ * (HG9 on Arctic's 5'8" SB), else the Natural, else the first-listed rocker (D-22). Rows, floor, drawing
+ * and header all read it, and the note above the rows says what is bent and what is set aside — the
+ * board's rocker and its bend, if any: `Bends HG9, Arctic Foam's standard rocker. Natural is set aside.`,
+ * `Bends the Natural rocker. R-Fish is set aside.` Every footer action is
+ * `applyCustomRocker(spec, naturalCopy)`, so the swap and the bend are one Undo step; `Use the HG9` (or
+ * `Use the natural rocker`) on an untouched draft puts the board on it. Across a swap the footer never
+ * offers Use and edit current blank: that would move the shaper's saved blank onto another rocker, and a
+ * saved blank never changes — Use and save as a new blank leaves the old one as it was. When the board
+ * already sits on the natural rocker, or the blank has left the catalogue, there is no `naturalCopy`: no
+ * note, and the board's own copy is bent as before, the header naming that copy's rocker.
  */
 
 import { useMemo, useState, type RefObject } from "react";
@@ -69,7 +74,13 @@ import {
   type BlankRockerSpec,
   type RockerDraft,
 } from "@/lib/geometry/custom-rocker";
-import { bendSetAsideNote, customizeTitle, FOOTER_WORDS, bentRockerUseLabel } from "@/lib/geometry/custom-rocker-text";
+import {
+  bentRockerUseLabel,
+  customizeTitle,
+  FOOTER_WORDS,
+  setAsideNoteFor,
+  setAsideRockerText,
+} from "@/lib/geometry/custom-rocker-text";
 import { starKey } from "@/lib/starred-blanks-preference";
 import { cn } from "@/lib/utils";
 import { FULL_SCREEN_CLASS, LARGE_DIALOG_CLASS } from "./blank-picker-dialog";
@@ -89,7 +100,7 @@ export interface CustomizeRockerDialogProps {
   /** Bumped on every opening, so the draft re-seeds from the board each time. */
   session: number;
   buttonRef: RefObject<HTMLButtonElement | null>;
-  /** On a board picked on a plug rocker, the catalogue's Natural entry for its blank (Phase 22, D-10). */
+  /** The blank's natural rocker when the board sits on another — the maker's standard where named (D-10, quick 261218-gxm). */
   naturalCopy?: BlankRecord;
 }
 
@@ -116,10 +127,11 @@ function CustomizeRockerBody({ naturalCopy, onClose }: { naturalCopy?: BlankReco
   const { saveBlank, updateBlank, findSaved } = useSavedBlanks();
   const { setStarred } = useStarredBlanks();
   const locked = useControlsLocked();
-  // Phase 22 (D-10, UI-SPEC §F): on a board picked on a plug rocker the popup opens ON the blank's
-  // Natural at once — the rows, the floor and the drawing read it from the first frame, so a plug is
-  // never drawn and then jumps — and every Apply swaps the board to it and bends it in one Undo step.
-  // Held for this opening (the body is keyed on it), fitted once.
+  // Phase 22 (D-10, UI-SPEC §F) and quick 261218-gxm: on a board sitting on another rocker the popup
+  // opens ON the blank's natural rocker at once — the maker's standard where the maker has named one —
+  // so the rows, the floor and the drawing read it from the first frame and nothing is drawn and then
+  // jumps; every Apply swaps the board to it and bends it in one Undo step. Held for this opening (the
+  // body is keyed on it), fitted once.
   const [plugNatural] = useState(naturalCopy);
   const naturalPrepared = useMemo(() => (plugNatural ? prepareBoardBlank({ copy: plugNatural }) : null), [plugNatural]);
   const preparedBlank = naturalPrepared ?? boardPrepared;
@@ -143,16 +155,18 @@ function CustomizeRockerBody({ naturalCopy, onClose }: { naturalCopy?: BlankReco
   const bent = useMemo(() => (preparedBlank ? withCustomRocker(preparedBlank, draftSpec) : null), [preparedBlank, draftSpec]);
 
   if (!blank || !bentCopy || !preparedBlank || !bent) return null;
-  /** The blank being bent: the Natural on a plug board, the board's own copy on every other. */
+  /** The blank being bent: the natural rocker across a swap, the board's own copy on every other. */
   const copy = bentCopy;
   const natural = isNaturalSpec(draftSpec);
   const custom = !isNaturalSpec(blank.rocker);
   const parts = rockerNoteParts(draftSpec);
-  // The plug the board carries, set aside by any Apply — named in the note above the rows.
-  const setAside = plugNatural ? blank.copy.rockerName : undefined;
-  // What is bent, by name: null for a Natural; on a blank whose maker sent no Natural file (D-18) its
-  // first-listed file — the founder, 2026-12-14: "Bend the first-listed plug, worded truthfully". The
-  // note, the reset link and the footer button all name it.
+  // What the board sits on now — its rocker and its bend, if any — set aside by any Apply across a swap,
+  // and named in the note above the rows (quick 261218-gxm: a Natural board on 5'8" SB is told too).
+  const setAside = plugNatural ? setAsideRockerText(blank.copy, blank.rocker) : undefined;
+  // What is bent, by name: null for a Natural; the maker's standard rocker where the maker has named one
+  // (quick 261218-gxm); on a blank whose maker sent no Natural file (D-22) its first-listed file — the
+  // founder, 2026-12-14: "Bend the first-listed plug, worded truthfully". The note, the reset link and the
+  // footer button all name it.
   const bentName = copy.rockerName ?? null;
 
   /** Runs a save, then — only once it succeeded — the stars and the board. */
@@ -189,7 +203,7 @@ function CustomizeRockerBody({ naturalCopy, onClose }: { naturalCopy?: BlankReco
     );
   };
 
-  // On an untouched plug draft this is not a no-op: it puts the board on its Natural (§F).
+  // On an untouched draft across a swap this is not a no-op: it puts the board on the natural rocker (§F).
   const useNatural = () => {
     applyCustomRocker(undefined, plugNatural);
     onClose();
@@ -243,7 +257,7 @@ function CustomizeRockerBody({ naturalCopy, onClose }: { naturalCopy?: BlankReco
         >
           {setAside !== undefined && (
             <p data-customize-rocker-plug-note className="mb-2 text-xs text-surf-ink-muted">
-              {bendSetAsideNote(bentName, setAside)}
+              {setAsideNoteFor(copy, setAside)}
             </p>
           )}
           <CustomRockerRows prepared={preparedBlank} draft={draft} onDraftChange={setDraft} system={system} bentRockerName={bentName} />
@@ -280,7 +294,8 @@ function CustomizeRockerBody({ naturalCopy, onClose }: { naturalCopy?: BlankReco
           </Button>
         ) : (
           <>
-            {custom && (
+            {/* Only when the board's own copy is the one bent: across a swap it would move a saved blank. */}
+            {custom && plugNatural === undefined && (
               <Button type="button" variant="outline" disabled={locked || busy} onClick={editCurrent} className={FOOTER_BUTTON_CLASS}>
                 {FOOTER_WORDS.editCurrent}
               </Button>

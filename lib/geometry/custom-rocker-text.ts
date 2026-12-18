@@ -8,7 +8,8 @@
  */
 
 import { formatThinningStart } from "./blank-reasons";
-import { blankDisplayName, type BlankIdentity, type BlankRockerSpec } from "./custom-rocker";
+import { blankDisplayName, formatRockerNote, type BlankIdentity, type BlankRockerSpec } from "./custom-rocker";
+import { isMakerStandardRocker } from "./maker-default-rockers";
 import { columnUnitSuffix, formatSignedMark } from "./measure-display";
 import { inchesToMm, type Mm, type UnitsSystem } from "./units";
 
@@ -197,6 +198,38 @@ export function plugSetAsideNote(name: string): string {
  */
 export function bendSetAsideNote(bent: string | null, setAside: string): string {
   return bent === null ? `Bends the Natural rocker. ${setAside} is set aside.` : `Bends the ${bent}. ${setAside} is set aside.`;
+}
+
+/**
+ * The note when the rocker being bent is the maker's own standard (quick 261218-gxm; the founder's ruling
+ * of 2026-12-18, "these new defaults act as the new natural for these blanks"): `Bends HG9, Arctic Foam's
+ * standard rocker. Natural is set aside.`
+ */
+export function makerStandardSetAsideNote(bent: string, maker: string, setAside: string): string {
+  return `Bends ${bent}, ${maker}'s standard rocker. ${setAside} is set aside.`;
+}
+
+/**
+ * The one note the popup shows over its rows when an Apply would set the board's rocker aside, chosen by
+ * what is bent (quick 261218-gxm): the Natural (`Bends the Natural rocker. R-Fish is set aside.`); the
+ * maker's own standard rocker, named as such (`Bends HG9, Arctic Foam's standard rocker. Natural is set
+ * aside.`); or, on a blank with no Natural file the maker named no standard for, its first-listed file
+ * (D-22, `Bends the HG9. MO6 is set aside.`).
+ */
+export function setAsideNoteFor(bent: BlankIdentity, setAside: string): string {
+  if (bent.rockerName === undefined) return bendSetAsideNote(null, setAside);
+  if (isMakerStandardRocker(bent)) return makerStandardSetAsideNote(bent.rockerName, bent.vendor, setAside);
+  return bendSetAsideNote(bent.rockerName, setAside);
+}
+
+/**
+ * What the board sits on now, as the note names it when it is set aside (quick 261218-gxm): its rocker —
+ * `Natural`, `COLE66` — and, when it already carries a bend, that bend too: `Natural -1/4"N18"`.
+ */
+export function setAsideRockerText(copy: BlankIdentity, spec?: BlankRockerSpec | null): string {
+  const rocker = copy.rockerName ?? "Natural";
+  const note = formatRockerNote(spec);
+  return note === "" ? rocker : `${rocker} ${note}`;
 }
 
 /**

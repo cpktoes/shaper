@@ -52,8 +52,9 @@ export function CustomizeRockerButton({ ref, custom, waiting = false, onOpen }: 
 }
 
 /** The button and its popup — rendered by `BlankPickerHost` right after the BLANK button. On a board
- * picked on a plug rocker, `naturalCopy` is the catalogue's Natural entry for its blank (Phase 22,
- * D-10): the popup opens on it and every Apply swaps to it, since a bend always starts from Natural. */
+ * sitting on another rocker, `naturalCopy` is its blank's natural rocker — the maker's own standard where
+ * the maker has named one (HG9 on Arctic's 5'8" SB; the founder, 2026-12-18), else the Natural (Phase 22,
+ * D-10) — and the popup opens on it and every Apply swaps to it, since a bend always starts there. */
 export function CustomizeRockerSection({ naturalCopy }: { naturalCopy?: BlankRecord }) {
   const { blank } = useDesign();
   const [open, setOpen] = useState(false);
