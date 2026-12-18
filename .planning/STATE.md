@@ -192,13 +192,14 @@ Recent decisions affecting current work:
 
 ### Pending Todos
 
-5 pending at the v1.6 close (2026-12-15); every other to-do is closed under `.planning/todos/completed/`:
+6 pending (5 at the v1.6 close, 2026-12-15, plus one added 2026-12-18); every other to-do is closed under `.planning/todos/completed/`:
 
 - [major/export] Read and write quad and five-fin setups in a .brd (waits on a quad file saved from a licensed AkuShaper) — `.planning/todos/pending/2026-11-14-read-and-write-quad-and-five-fin-setups-in-a-brd.md`
 - [minor/export] Belly bottoms and Symmetrical (50/50) rails in the .brd import (the founder, 2026-11-16; set aside during quick 261116-jqz) — `.planning/todos/pending/2026-11-16-belly-bottoms-and-symmetrical-rails-in-the-brd-import.md`
 - [major/premium] Build the Pro files (long sheet, STEP, 3D .dxf) on the server before paid tiers launch — v1.7's first job — `.planning/todos/pending/2026-12-10-build-pro-files-on-the-server-before-paid-tiers.md`
 - [testing, no severity set] The iPhone board-file preview browser tests stall at "Reading the file…" under the webpack dev server only, and did so before Phase 22 — `.planning/todos/pending/2026-12-15-iphone-board-file-preview-tests-stall-before-phase-22.md`
 - [blanks, no severity set] Phase 22 leftovers for quick tasks — the GUIDE words page's Shortboard figures, two hair-width custom-rocker rules, the words tests on the printed blank, the picker's maker+name search, the seven new blanks' store links, the no-Natural blanks' printed figures, the review's seven Info items — `.planning/todos/pending/2026-12-15-phase-22-leftovers-for-quick-tasks.md`
+- [minor/ui] Trace a template from a board photo: upload a photo, tap nose and tail tips to straighten and scale it, a see-through guide behind TEMPLATE with hide/show/remove (the founder, 2026-12-18) — `.planning/todos/pending/2026-12-18-trace-a-template-from-a-board-photo.md`
 
 ### Blockers/Concerns
 
