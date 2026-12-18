@@ -7,11 +7,13 @@ import { readSeedCatalog, SEED_CSV_DIR } from "@/lib/blanks/seed-files";
 import { SHAPE3D_SAMPLES_PER_SEGMENT, densePolyline, envelopeAt } from "@/lib/blanks/shape3d/bezier";
 import { PLUG_NAME_RULE, assertGeneratedStrings } from "@/lib/blanks/shape3d/gate";
 import { GENERATED_NOTE, type GeneratedBlanksFile } from "@/lib/blanks/shape3d/generated-file";
+import { MAKER_DEFAULT_ROCKERS } from "@/lib/blanks/shape3d/maker-defaults";
 import { NEW_BLANK_LINKS, isNewBlank, newBlankRecordFields } from "@/lib/blanks/shape3d/new-blanks";
 import type { Bezier3d } from "@/lib/blanks/shape3d/scan";
 import { THIN_TOLERANCE_MM } from "@/lib/blanks/shape3d/thin";
 import type { BlankCurves, BlankRecord, BlankStation } from "@/lib/geometry/blank";
 import { prepareBlank } from "@/lib/geometry/blank-fit";
+import { NATURAL_ROCKER_OPTION_NAME, entryRecord, rockerEntries } from "@/lib/geometry/blank-rockers";
 import { preparePchip } from "@/lib/geometry/pchip";
 import { centimetresToMm, mm, mmToCentimetres } from "@/lib/geometry/units";
 
@@ -67,18 +69,14 @@ function merged(): BlankRecord[] {
   });
 }
 
-/** Every rocker variant of every generated blank as the record a board's copy would carry. */
+/**
+ * Every rocker variant of every generated blank as the record a board's copy would carry — the copy a
+ * pick stores (`entryRecord`), so a Natural standing among the alternates reads as the Natural (null).
+ */
 function variants(): { record: BlankRecord; rockerName: string | null }[] {
   return GENERATED.blanks.flatMap((blank) => {
     const base = { ...csvRecordOf(blank.vendor, blank.name), ...blank } as BlankRecord;
-    const { rockers, ...natural } = base;
-    return [
-      { record: natural as BlankRecord, rockerName: blank.rockerName ?? null },
-      ...(rockers ?? []).map((option) => ({
-        record: { ...natural, ...option, name: blank.name, rockerName: option.name } as BlankRecord,
-        rockerName: option.name,
-      })),
-    ];
+    return rockerEntries(base).map((entry, i) => ({ record: entryRecord(base, i), rockerName: entry.name }));
   });
 }
 
@@ -222,21 +220,36 @@ describe("every maker's files in the generated file (Phase 22, 22-02: D-04, D-09
         expect(PLUG_NAME_RULE.test(blank.rockerName), where).toBe(true);
         expect(names, where).not.toContain(blank.rockerName);
       }
-      expect(names, where).not.toContain("Natural");
+      // The Natural stands among the alternates at most once, and only where a plug leads (quick 261218-fe8).
+      const naturals = names.filter((name) => name === NATURAL_ROCKER_OPTION_NAME).length;
+      expect(naturals, where).toBeLessThanOrEqual(blank.rockerName === undefined ? 0 : 1);
     }
   });
 
-  it("puts the closest plug first, under its own name, on each Arctic blank with no Natural file (D-18)", () => {
+  it("leads with the maker's own default, else the closest plug on an Arctic blank with no Natural file (D-18), else the Natural", () => {
     for (const blank of GENERATED.blanks) {
       const where = `${blank.vendor} ${blank.name}`;
+      const makerDefault = MAKER_DEFAULT_ROCKERS[blank.vendor]?.[blank.name];
       const noNatural = blank.vendor === "Arctic Foam" && NO_NATURAL_ARCTIC.includes(blank.name);
-      if (noNatural) expect(blank.rockerName, where).toMatch(PLUG_NAME_RULE);
+      if (makerDefault !== undefined) expect(blank.rockerName, where).toBe(makerDefault);
+      else if (noNatural) expect(blank.rockerName, where).toMatch(PLUG_NAME_RULE);
       else expect(blank.rockerName, where).toBeUndefined();
     }
     // Arctic's 9'3" LB has one file named only with the word Plug; its rocker is the printed one, and it
     // ships as the blank's Natural (22-02 SUMMARY, Deviations).
     const ninethree = GENERATED.blanks.find((blank) => blank.vendor === "Arctic Foam" && blank.name === `9'3" LB`)!;
     expect(ninethree.rockerName).toBeUndefined();
+  });
+
+  it("keeps every old default choosable under its own name (quick 261218-fe8)", () => {
+    const offered = (name: string) =>
+      (GENERATED.blanks.find((blank) => blank.vendor === "Arctic Foam" && blank.name === name)!.rockers ?? []).map(
+        (option) => option.name,
+      );
+    expect(offered(`5'8" SB`)).toContain(NATURAL_ROCKER_OPTION_NAME);
+    expect(offered(`6'0" SB`)).toContain("COLE66");
+    expect(offered(`6'4" SBM`)).toContain("R-64 Rocker");
+    expect(offered(`6'8" SBM`)).toContain("R68 Rocker");
   });
 
   it("ships the seven new blanks, each with no link yet or the maker's own address", () => {

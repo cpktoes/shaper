@@ -1,4 +1,4 @@
-# The makers' Shape3D files — review, 2026-12-15
+# The makers' Shape3D files — review, 2026-12-18
 
 This page is written by `scripts/generate-shape3d-blanks.ts` each time it reads the makers' Shape3D design files on the founder's machine; never edit it by hand. For every blank with a file, the file's figures are the ones the app now quotes (D-05) — its length, litres, rocker, thickness and width — so where a file and the printed catalogue disagree the file wins, and the disagreement is listed here to raise with the maker. Everything below is a maker's name, a blank's name as the catalogue spells it, a plug rocker's name from the reviewed list, or a figure; nothing on this page was read from inside a file but its curves.
 
@@ -16,17 +16,17 @@ Everything a maker could still send, by blank — a design file where the catalo
 | --- | --- | --- |
 | Arctic Foam | 5'10" MF | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
 | Arctic Foam | 5'10" MF | the TIF file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
-| Arctic Foam | 6'0" SB | the Natural rocker's file — only plug rockers came (COLE66, HG9, MO6); the chooser leads with COLE66 |
+| Arctic Foam | 6'0" SB | the Natural rocker's file — only plug rockers came (MO6, COLE66, HG9); the chooser leads with MO6 |
 | Arctic Foam | 6'1" SBP | the Natural rocker's file — only plug rockers came (MO6); the chooser leads with MO6 |
 | Arctic Foam | 6'2" F | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
 | Arctic Foam | 6'2" MF | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
 | Arctic Foam | 6'4" MF | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
-| Arctic Foam | 6'4" SBM | the Natural rocker's file — only plug rockers came (R-64 Rocker, Banzaii, MO6, MO7, R3); the chooser leads with R-64 Rocker |
-| Arctic Foam | 6'4" SBM | the R-64 Rocker file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
+| Arctic Foam | 6'4" SBM | the Natural rocker's file — only plug rockers came (MO6, Banzaii, MO7, R-64 Rocker, R3); the chooser leads with MO6 |
 | Arctic Foam | 6'4" SBM | the Banzaii file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
+| Arctic Foam | 6'4" SBM | the R-64 Rocker file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
 | Arctic Foam | 6'8" F | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
 | Arctic Foam | 6'8" MF | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
-| Arctic Foam | 6'8" SBM | the Natural rocker's file — only plug rockers came (R68 Rocker, HG9, MO6, MO7, ROR-10); the chooser leads with R68 Rocker |
+| Arctic Foam | 6'8" SBM | the Natural rocker's file — only plug rockers came (MO6, HG9, MO7, R68 Rocker, ROR-10); the chooser leads with MO6 |
 | Arctic Foam | 6'8" SBM | the R68 Rocker file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
 | Arctic Foam | 7'0" SB | the Natural rocker's file — only plug rockers came (HG9, FBC); the chooser leads with HG9 |
 | Arctic Foam | 7'2" F | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
@@ -152,14 +152,14 @@ Every readable file, by the blank it belongs to and what it became: the Natural 
 | Arctic Foam 10'9" LB | Noserider |  |
 | Arctic Foam 5'10" MF | Natural | yes |
 | Arctic Foam 5'10" MF | TIF |  |
-| Arctic Foam 5'8" SB | Natural | yes |
-| Arctic Foam 5'8" SB | HG9 |  |
+| Arctic Foam 5'8" SB | HG9 | yes |
 | Arctic Foam 5'8" SB | Lost Driver |  |
 | Arctic Foam 5'8" SB | MO6 |  |
+| Arctic Foam 5'8" SB | Natural |  |
 | Arctic Foam 5'8" SB | TP |  |
-| Arctic Foam 6'0" SB | COLE66 | yes |
+| Arctic Foam 6'0" SB | MO6 | yes |
+| Arctic Foam 6'0" SB | COLE66 |  |
 | Arctic Foam 6'0" SB | HG9 |  |
-| Arctic Foam 6'0" SB | MO6 |  |
 | Arctic Foam 6'0" SB | HG9 — duplicate of COLE66 |  |
 | Arctic Foam 6'1" SBF | Natural | yes |
 | Arctic Foam 6'1" SBF | MO6 |  |
@@ -178,10 +178,10 @@ Every readable file, by the blank it belongs to and what it became: the Natural 
 | Arctic Foam 6'4" SBF | Lost Driver |  |
 | Arctic Foam 6'4" SBF | MO6 |  |
 | Arctic Foam 6'4" SBF | MO7 |  |
-| Arctic Foam 6'4" SBM | R-64 Rocker | yes |
+| Arctic Foam 6'4" SBM | MO6 | yes |
 | Arctic Foam 6'4" SBM | Banzaii |  |
-| Arctic Foam 6'4" SBM | MO6 |  |
 | Arctic Foam 6'4" SBM | MO7 |  |
+| Arctic Foam 6'4" SBM | R-64 Rocker |  |
 | Arctic Foam 6'4" SBM | R3 |  |
 | Arctic Foam 6'4" SBM | MO7 — duplicate of MO7 |  |
 | Arctic Foam 6'8" F | Natural | yes |
@@ -191,10 +191,10 @@ Every readable file, by the blank it belongs to and what it became: the Natural 
 | Arctic Foam 6'8" SBF | Natural | yes |
 | Arctic Foam 6'8" SBF | MO6 |  |
 | Arctic Foam 6'8" SBF | MO7 |  |
-| Arctic Foam 6'8" SBM | R68 Rocker | yes |
+| Arctic Foam 6'8" SBM | MO6 | yes |
 | Arctic Foam 6'8" SBM | HG9 |  |
-| Arctic Foam 6'8" SBM | MO6 |  |
 | Arctic Foam 6'8" SBM | MO7 |  |
+| Arctic Foam 6'8" SBM | R68 Rocker |  |
 | Arctic Foam 6'8" SBM | ROR-10 |  |
 | Arctic Foam 7'0" SB | HG9 | yes |
 | Arctic Foam 7'0" SB | FBC |  |
@@ -403,8 +403,8 @@ Older (version 8) files state no volume, so these keep the printed catalogue's l
 | Arctic Foam 6'2" F | Natural | 58.39 |
 | Arctic Foam 6'2" MF | Natural | 58.80 |
 | Arctic Foam 6'4" MF | Natural | 67.44 |
-| Arctic Foam 6'4" SBM | R-64 Rocker | 46.24 |
 | Arctic Foam 6'4" SBM | Banzaii | 46.24 |
+| Arctic Foam 6'4" SBM | R-64 Rocker | 46.24 |
 | Arctic Foam 6'8" F | Natural | 65.87 |
 | Arctic Foam 6'8" MF | Natural | 79.50 |
 | Arctic Foam 6'8" SBM | R68 Rocker | 49.31 |
@@ -429,18 +429,18 @@ Every file-backed blank whose file length differs from the printed length (D-06:
 | Arctic Foam 10'9" LB | 129 3/4" (3295.7 mm) | 129 5/16" (3284.3 mm) | -7/16" (-11.3 mm) | no |
 | Arctic Foam 5'10" MF | 70 7/8" (1800.2 mm) | 70 5/8" (1793.9 mm) | -1/4" (-6.3 mm) | no |
 | Arctic Foam 5'8" SB | 69 5/16" (1760.5 mm) | 68 11/16" (1745.2 mm) | -5/8" (-15.3 mm) | no |
-| Arctic Foam 6'0" SB | 72" (1828.8 mm) | 71 3/8" (1813.6 mm) | -5/8" (-15.2 mm) | no |
+| Arctic Foam 6'0" SB | 72" (1828.8 mm) | 71 7/16" (1814.5 mm) | -9/16" (-14.3 mm) | no |
 | Arctic Foam 6'1" SBF | 73 13/16" (1874.8 mm) | 73 7/16" (1865.9 mm) | -3/8" (-9.0 mm) | no |
 | Arctic Foam 6'1" SBP | 73 3/4" (1873.3 mm) | 73 1/16" (1855.5 mm) | -11/16" (-17.7 mm) | no |
 | Arctic Foam 6'2" F | 74 1/8" (1882.8 mm) | 73 1/4" (1859.8 mm) | -7/8" (-23.0 mm) | no |
 | Arctic Foam 6'2" MF | 75" (1905.0 mm) | 74" (1879.5 mm) | -1" (-25.5 mm) | no |
 | Arctic Foam 6'4" MF | 77 1/4" (1962.2 mm) | 76 5/8" (1945.6 mm) | -5/8" (-16.6 mm) | no |
 | Arctic Foam 6'4" SBF | 77 1/2" (1968.5 mm) | 76 15/16" (1954.0 mm) | -9/16" (-14.5 mm) | no |
-| Arctic Foam 6'4" SBM | 75 7/8" (1927.2 mm) | 75 1/16" (1906.5 mm) | -13/16" (-20.7 mm) | no |
+| Arctic Foam 6'4" SBM | 75 7/8" (1927.2 mm) | 75 7/16" (1915.7 mm) | -7/16" (-11.6 mm) | no |
 | Arctic Foam 6'8" F | 80 1/2" (2044.7 mm) | 79 5/16" (2014.6 mm) | -1 3/16" (-30.1 mm) | no |
 | Arctic Foam 6'8" MF | 80 3/4" (2051.1 mm) | 80 3/16" (2037.2 mm) | -9/16" (-13.9 mm) | no |
 | Arctic Foam 6'8" SBF | 81" (2057.4 mm) | 80 3/8" (2041.9 mm) | -5/8" (-15.5 mm) | no |
-| Arctic Foam 6'8" SBM | 80" (2032.0 mm) | 79 3/16" (2012.1 mm) | -13/16" (-19.9 mm) | no |
+| Arctic Foam 6'8" SBM | 80" (2032.0 mm) | 79 3/8" (2016.7 mm) | -5/8" (-15.3 mm) | no |
 | Arctic Foam 7'0" SB | 84" (2133.6 mm) | 83 1/8" (2111.5 mm) | -7/8" (-22.1 mm) | no |
 | Arctic Foam 7'2" F | 86 5/8" (2200.3 mm) | 84 15/16" (2157.4 mm) | -1 11/16" (-42.9 mm) | no |
 | Arctic Foam 7'2" MF | 87 7/8" (2232.0 mm) | 86 9/16" (2198.4 mm) | -1 5/16" (-33.6 mm) | no |
@@ -562,16 +562,15 @@ Every printed station of a matched blank where the file's default rocker and the
 | Arctic Foam 10'9" LB | N0 | thickness | 1 15/16" (49.2 mm) | 1 11/16" (42.8 mm) | -1/4" (-6.4 mm) |
 | Arctic Foam 5'10" MF | T0 | thickness | 1 1/2" (38.1 mm) | 15/16" (24.0 mm) | -9/16" (-14.1 mm) |
 | Arctic Foam 5'10" MF | N0 | width | 8 1/4" (209.6 mm) | 8 3/4" (221.7 mm) | +1/2" (+12.2 mm) |
-| Arctic Foam 5'8" SB | T0 | rocker | 1 7/8" (47.6 mm) | 1 9/16" (40.3 mm) | -5/16" (-7.3 mm) |
 | Arctic Foam 5'8" SB | T0 | width | 7 1/2" (190.5 mm) | 2 1/2" (63.9 mm) | -5" (-126.6 mm) |
-| Arctic Foam 5'8" SB | N0 | rocker | 4 7/8" (123.8 mm) | 5 5/8" (143.2 mm) | +3/4" (+19.4 mm) |
-| Arctic Foam 5'8" SB | N0 | thickness | 1 1/8" (28.6 mm) | 3/8" (9.2 mm) | -3/4" (-19.4 mm) |
+| Arctic Foam 5'8" SB | N0 | rocker | 4 7/8" (123.8 mm) | 5 7/16" (138.4 mm) | +9/16" (+14.6 mm) |
+| Arctic Foam 5'8" SB | N0 | thickness | 1 1/8" (28.6 mm) | 5/16" (8.2 mm) | -13/16" (-20.4 mm) |
 | Arctic Foam 5'8" SB | N0 | width | 4 1/4" (108.0 mm) | 2 7/8" (73.5 mm) | -1 3/8" (-34.5 mm) |
 | Arctic Foam 6'0" SB | T0 | width | 8" (203.2 mm) | 1 11/16" (42.2 mm) | -6 5/16" (-161.0 mm) |
-| Arctic Foam 6'0" SB | N12 | width | 14 5/16" (363.5 mm) | 14 5/8" (371.2 mm) | +5/16" (+7.7 mm) |
-| Arctic Foam 6'0" SB | N0 | rocker | 4 7/16" (112.7 mm) | 5" (127.0 mm) | +9/16" (+14.3 mm) |
-| Arctic Foam 6'0" SB | N0 | thickness | 1" (25.4 mm) | 7/16" (11.0 mm) | -9/16" (-14.4 mm) |
-| Arctic Foam 6'0" SB | N0 | width | 4" (101.6 mm) | 3" (75.4 mm) | -1" (-26.2 mm) |
+| Arctic Foam 6'0" SB | N12 | width | 14 5/16" (363.5 mm) | 14 5/8" (371.8 mm) | +5/16" (+8.3 mm) |
+| Arctic Foam 6'0" SB | N0 | rocker | 4 7/16" (112.7 mm) | 5 3/8" (135.9 mm) | +15/16" (+23.2 mm) |
+| Arctic Foam 6'0" SB | N0 | thickness | 1" (25.4 mm) | 7/16" (11.2 mm) | -9/16" (-14.2 mm) |
+| Arctic Foam 6'0" SB | N0 | width | 4" (101.6 mm) | 3" (75.6 mm) | -1" (-26.0 mm) |
 | Arctic Foam 6'1" SBF | T0 | rocker | 2 1/8" (54.0 mm) | 2 3/8" (60.4 mm) | +1/4" (+6.4 mm) |
 | Arctic Foam 6'1" SBF | T0 | width | 8 7/8" (225.4 mm) | 2 1/16" (51.7 mm) | -6 13/16" (-173.8 mm) |
 | Arctic Foam 6'1" SBF | N0 | rocker | 5" (127.0 mm) | 5 5/16" (134.7 mm) | +5/16" (+7.7 mm) |
@@ -590,10 +589,10 @@ Every printed station of a matched blank where the file's default rocker and the
 | Arctic Foam 6'4" SBF | N12 | width | 15 9/16" (395.3 mm) | 15 15/16" (404.3 mm) | +3/8" (+9.0 mm) |
 | Arctic Foam 6'4" SBF | N0 | thickness | 1 1/4" (31.8 mm) | 1/2" (13.1 mm) | -3/4" (-18.7 mm) |
 | Arctic Foam 6'4" SBF | N0 | width | 5" (127.0 mm) | 4 3/16" (107.0 mm) | -13/16" (-20.0 mm) |
-| Arctic Foam 6'4" SBM | T0 | thickness | 1 1/8" (28.6 mm) | 7/8" (21.6 mm) | -1/4" (-6.9 mm) |
-| Arctic Foam 6'4" SBM | T0 | width | 8" (203.2 mm) | 3/16" (4.8 mm) | -7 13/16" (-198.4 mm) |
-| Arctic Foam 6'4" SBM | N12 | width | 13 13/16" (350.8 mm) | 14 1/4" (362.4 mm) | +7/16" (+11.6 mm) |
-| Arctic Foam 6'4" SBM | N0 | width | 4" (101.6 mm) | 1/16" (1.0 mm) | -3 15/16" (-100.6 mm) |
+| Arctic Foam 6'4" SBM | T0 | width | 8" (203.2 mm) | 4" (101.5 mm) | -4" (-101.7 mm) |
+| Arctic Foam 6'4" SBM | C | width | 21 1/2" (546.1 mm) | 21" (533.1 mm) | -1/2" (-13.1 mm) |
+| Arctic Foam 6'4" SBM | N12 | width | 13 13/16" (350.8 mm) | 14 9/16" (370.3 mm) | +3/4" (+19.5 mm) |
+| Arctic Foam 6'4" SBM | N0 | width | 4" (101.6 mm) | 1" (25.1 mm) | -3" (-76.5 mm) |
 | Arctic Foam 6'8" F | T0 | thickness | 1 5/8" (41.3 mm) | 5/8" (16.0 mm) | -1" (-25.3 mm) |
 | Arctic Foam 6'8" F | T0 | width | 13 1/16" (331.8 mm) | 1/16" (1.0 mm) | -13" (-330.8 mm) |
 | Arctic Foam 6'8" F | N0 | thickness | 1 9/16" (39.7 mm) | 9/16" (13.8 mm) | -1" (-25.9 mm) |
@@ -602,11 +601,12 @@ Every printed station of a matched blank where the file's default rocker and the
 | Arctic Foam 6'8" SBF | N12 | width | 15 3/8" (390.5 mm) | 15 5/8" (397.6 mm) | +1/4" (+7.1 mm) |
 | Arctic Foam 6'8" SBF | N0 | rocker | 5 3/16" (131.8 mm) | 5 1/2" (139.8 mm) | +5/16" (+8.0 mm) |
 | Arctic Foam 6'8" SBF | N0 | thickness | 1 5/16" (33.3 mm) | 5/8" (16.5 mm) | -11/16" (-16.8 mm) |
-| Arctic Foam 6'8" SBM | T0 | width | 8" (203.2 mm) | 1/16" (1.0 mm) | -7 15/16" (-202.2 mm) |
-| Arctic Foam 6'8" SBM | N12 | width | 13 3/4" (349.3 mm) | 14 1/8" (358.8 mm) | +3/8" (+9.5 mm) |
-| Arctic Foam 6'8" SBM | N0 | rocker | 4 13/16" (122.2 mm) | 5 1/8" (130.8 mm) | +5/16" (+8.6 mm) |
-| Arctic Foam 6'8" SBM | N0 | thickness | 1" (25.4 mm) | 1/4" (7.0 mm) | -3/4" (-18.4 mm) |
-| Arctic Foam 6'8" SBM | N0 | width | 4" (101.6 mm) | 1/16" (1.0 mm) | -3 15/16" (-100.6 mm) |
+| Arctic Foam 6'8" SBM | T0 | width | 8" (203.2 mm) | 6 11/16" (169.4 mm) | -1 5/16" (-33.8 mm) |
+| Arctic Foam 6'8" SBM | N12 | rocker | 1 1/2" (38.1 mm) | 1 15/16" (48.5 mm) | +7/16" (+10.4 mm) |
+| Arctic Foam 6'8" SBM | N12 | width | 13 3/4" (349.3 mm) | 14 3/8" (364.8 mm) | +5/8" (+15.6 mm) |
+| Arctic Foam 6'8" SBM | N0 | rocker | 4 13/16" (122.2 mm) | 5 1/2" (139.1 mm) | +11/16" (+16.9 mm) |
+| Arctic Foam 6'8" SBM | N0 | thickness | 1" (25.4 mm) | 3/8" (9.5 mm) | -5/8" (-15.9 mm) |
+| Arctic Foam 6'8" SBM | N0 | width | 4" (101.6 mm) | 1 5/16" (33.3 mm) | -2 11/16" (-68.3 mm) |
 | Arctic Foam 7'0" SB | T0 | rocker | 2 5/16" (58.7 mm) | 2 5/8" (67.1 mm) | +5/16" (+8.3 mm) |
 | Arctic Foam 7'0" SB | T0 | width | 8" (203.2 mm) | 6 1/4" (158.0 mm) | -1 3/4" (-45.2 mm) |
 | Arctic Foam 7'0" SB | N12 | width | 14" (355.6 mm) | 14 3/8" (365.6 mm) | +3/8" (+10.0 mm) |

@@ -20,7 +20,8 @@
  * It reads every maker in the table below — US Blanks, Arctic Foam and Marko Foam (Millennium joins the
  * same table when its files arrive) — groups each maker's files by the catalogue blank their NAME keys
  * to, drops duplicates, holds what only the founder can settle, chooses each blank's default rocker
- * (Natural, else the plug closest to the printed rocker, D-09 / D-18), and writes the review report
+ * (the maker's own default where the maker-default table names one with a file — quick 261218-fe8 —
+ * else Natural, else the plug closest to the printed rocker, D-09 / D-18), and writes the review report
  * (D-14) beside the generated file: db/seed/blanks/shape3d-review.md.
  */
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -29,9 +30,10 @@ import { isDeepStrictEqual } from "node:util";
 import { BLANK_STATIONS_MAX, BLANK_VALUE_MAX_MM, blankRecordShapeSchema, isPickable } from "@/lib/blanks/catalog";
 import { readSeedCatalog } from "@/lib/blanks/seed-files";
 import { SHAPE3D_SAMPLES_PER_SEGMENT, densePolyline, envelopeAt } from "@/lib/blanks/shape3d/bezier";
-import { chooseDefaultEntry, curvesIdentical, stationOnFileMm, type PrintedRocker } from "@/lib/blanks/shape3d/default-entry";
+import { curvesIdentical, stationOnFileMm, type PrintedRocker } from "@/lib/blanks/shape3d/default-entry";
 import { assertGeneratedStrings } from "@/lib/blanks/shape3d/gate";
 import { GENERATED_NOTE, type GeneratedBlank, type GeneratedBlanksFile } from "@/lib/blanks/shape3d/generated-file";
+import { chooseMakerDefault, type MakerDefaultChoice } from "@/lib/blanks/shape3d/maker-defaults";
 import { arcticKey } from "@/lib/blanks/shape3d/match-arctic";
 import { markoBlankFor, markoProtectedBlankFor } from "@/lib/blanks/shape3d/match-marko";
 import { usBlanksKey, usBlanksRockerName } from "@/lib/blanks/shape3d/match-us-blanks";
@@ -49,6 +51,7 @@ import { sixInchStations } from "@/lib/blanks/shape3d/stations";
 import { THIN_TOLERANCE_MM, thinToKnots } from "@/lib/blanks/shape3d/thin";
 import { DEFAULT_FIT_DEFAULTS } from "@/lib/fit-defaults-preference";
 import type { BlankCurves, BlankRecord, BlankRockerOption, BlankStation, Knot } from "@/lib/geometry/blank";
+import { NATURAL_ROCKER_OPTION_NAME } from "@/lib/geometry/blank-rockers";
 import { lengthShortBy, prepareBlank } from "@/lib/geometry/blank-fit";
 import { centimetresToMm, decilitresToLitres, inchesToMm, mm, mmToCentimetres } from "@/lib/geometry/units";
 
@@ -333,6 +336,10 @@ function main() {
 
   const blanks: GeneratedBlank[] = [];
   const shipped = new Map<string, { group: Group; ordered: Variant[] }>();
+  /** Each maker-default blank's choice and its kept entries, for the review report (quick 261218-fe8). */
+  const makerChoices = new Map<string, { group: Group; kept: Variant[]; printedRocker: PrintedRocker[]; choice: MakerDefaultChoice }>();
+  /** The name a kept entry is listed and sorted under in `rockers`: its plug name, or Natural. */
+  const optionName = (variant: Variant) => variant.rockerName ?? NATURAL_ROCKER_OPTION_NAME;
   let duplicates = 0;
   let heldForName = 0;
 
@@ -373,19 +380,21 @@ function main() {
     const printedRocker: PrintedRocker[] = (group.record?.stations ?? []).flatMap((station) =>
       station.rockerMm === null ? [] : [{ label: station.label, fromTailMm: station.fromTailMm, rockerMm: station.rockerMm }],
     );
-    const chosen = chooseDefaultEntry(
+    const choice = chooseMakerDefault(
+      group.vendor,
+      group.name,
       kept.map((variant) => ({ name: variant.rockerName, lengthMm: variant.lengthMm, curves: variant.curves })),
       printedRocker,
       group.record?.lengthMm ?? 0,
     );
+    if (choice.asked !== null) makerChoices.set(label, { group, kept, printedRocker, choice });
+    const chosen = choice.index;
     const first = kept[chosen];
-    const others = kept
-      .filter((_, i) => i !== chosen)
-      .sort((a, b) => ((a.rockerName as string) < (b.rockerName as string) ? -1 : 1));
+    const others = kept.filter((_, i) => i !== chosen).sort((a, b) => (optionName(a) < optionName(b) ? -1 : 1));
     for (const variant of kept) assertVariant(`${label} ${entryLabel(variant)}`, variant);
 
     const rockers: BlankRockerOption[] = others.map((variant) => ({
-      name: variant.rockerName as string,
+      name: optionName(variant),
       lengthMm: mm(variant.lengthMm),
       volumeLitres: variant.volumeLitres,
       stations: variant.stations,
@@ -422,8 +431,14 @@ function main() {
     }
     report.matches.push(...dropped);
 
-    const names = others.map((variant) => variant.rockerName as string);
-    const head = first.rockerName === null ? "" : ` (default ${first.rockerName}, no Natural file)`;
+    const names = others.map(optionName);
+    const hasNatural = kept.some((variant) => variant.rockerName === null);
+    const head =
+      first.rockerName === null
+        ? ""
+        : hasNatural
+          ? ` (default ${first.rockerName}, the maker's pick)`
+          : ` (default ${first.rockerName}, no Natural file)`;
     lines.push(`${group.record ? "MATCHED" : "NEW"} ${label}${head}${names.length > 0 ? ` (+ ${names.join(", ")})` : ""}`);
     if (!group.record) {
       report.newBlanks.push({
@@ -559,7 +574,7 @@ function main() {
   }
   for (const { group, ordered } of shipped.values()) {
     const first = ordered[0];
-    if (first.rockerName !== null) {
+    if (ordered.every((variant) => variant.rockerName !== null)) {
       const plugs = ordered.map((variant) => variant.rockerName as string).join(", ");
       ask(group.vendor, group.name, `the Natural rocker's file — only plug rockers came (${plugs}); the chooser leads with ${first.rockerName}`);
     }

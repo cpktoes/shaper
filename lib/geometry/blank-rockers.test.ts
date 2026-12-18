@@ -3,6 +3,7 @@ import { isWellFormedBlankRecord } from "@/lib/blanks/catalog";
 import { readShippedCatalog } from "@/lib/blanks/shipped-catalog";
 import type { BlankCurves, BlankRecord, BlankStation } from "./blank";
 import {
+  NATURAL_ROCKER_OPTION_NAME,
   curveOfferFor,
   defaultEntry,
   entryRecord,
@@ -177,6 +178,72 @@ describe("entryRecord — the whole blank a pick stores (D-20)", () => {
     expect(isNaturalEntry(defaultEntry(PLUGGED))).toBe(true);
     expect(isNaturalEntry(entryRecord(PLUGGED, 1))).toBe(false);
     expect(isNaturalEntry(defaultEntry(D18))).toBe(false);
+  });
+});
+
+/**
+ * Shaped like Arctic's 5'8" SB before and after the maker's default (quick 261218-fe8): the same five
+ * rockers, the same figures — before, the Natural in the record's own fields; after, HG9 there and the
+ * Natural standing among the alternates under NATURAL_ROCKER_OPTION_NAME.
+ */
+const NATURAL_FIGURES = { lengthMm: mm(1720), volumeLitres: litres(30), stations: stations(1720, 0), curves: curves(1720, 0) };
+const HG9_FIGURES = { lengthMm: mm(1722), volumeLitres: 30.2, stations: stations(1722, 15), curves: curves(1722, 15) };
+const LOST_DRIVER = { name: "Lost Driver", lengthMm: mm(1718), volumeLitres: 29.8, stations: stations(1718, 20), curves: curves(1718, 20) };
+const MO6_OPTION = { name: "MO6", lengthMm: mm(1721), volumeLitres: 30.1, stations: stations(1721, 18), curves: curves(1721, 18) };
+const TP_OPTION = { name: "TP", lengthMm: mm(1719), volumeLitres: null, stations: stations(1719, 8), curves: curves(1719, 8) };
+const PAGE = { vendor: "Arctic Foam", name: `5'8" SB`, catalogSlug: "test-sb", pdfPage: 11, catalogUrl: "https://example.test/sb", deckLengthMm: null };
+
+const BEFORE_58: BlankRecord = {
+  vendor: PAGE.vendor,
+  name: PAGE.name,
+  catalogSlug: PAGE.catalogSlug,
+  pdfPage: PAGE.pdfPage,
+  catalogUrl: PAGE.catalogUrl,
+  lengthMm: NATURAL_FIGURES.lengthMm,
+  deckLengthMm: PAGE.deckLengthMm,
+  volumeLitres: NATURAL_FIGURES.volumeLitres,
+  stations: NATURAL_FIGURES.stations,
+  curves: NATURAL_FIGURES.curves,
+  rockers: [{ name: "HG9", ...HG9_FIGURES }, LOST_DRIVER, MO6_OPTION, TP_OPTION],
+};
+
+const AFTER_58: BlankRecord = {
+  vendor: PAGE.vendor,
+  name: PAGE.name,
+  catalogSlug: PAGE.catalogSlug,
+  pdfPage: PAGE.pdfPage,
+  catalogUrl: PAGE.catalogUrl,
+  lengthMm: HG9_FIGURES.lengthMm,
+  deckLengthMm: PAGE.deckLengthMm,
+  volumeLitres: litres(HG9_FIGURES.volumeLitres),
+  stations: HG9_FIGURES.stations,
+  curves: HG9_FIGURES.curves,
+  rockerName: "HG9",
+  rockers: [
+    LOST_DRIVER,
+    MO6_OPTION,
+    {
+      name: NATURAL_ROCKER_OPTION_NAME,
+      lengthMm: NATURAL_FIGURES.lengthMm,
+      volumeLitres: NATURAL_FIGURES.volumeLitres,
+      stations: NATURAL_FIGURES.stations,
+      curves: NATURAL_FIGURES.curves,
+    },
+    TP_OPTION,
+  ],
+};
+
+describe("a Natural standing among the alternates (quick 261218-fe8)", () => {
+  it("reads an option named Natural back as the Natural entry, name null", () => {
+    expect(NATURAL_ROCKER_OPTION_NAME).toBe("Natural");
+    expect(rockerEntries(AFTER_58).map((entry) => entry.name)).toEqual(["HG9", "Lost Driver", "MO6", null, "TP"]);
+  });
+
+  it("picks the Natural option as exactly the copy a Natural pick always gave, with no rocker name", () => {
+    const copy = entryRecord(AFTER_58, 3);
+    expect("rockerName" in copy).toBe(false);
+    expect(isNaturalEntry(copy)).toBe(true);
+    expect(JSON.stringify(copy)).toBe(JSON.stringify(entryRecord(BEFORE_58, 0)));
   });
 });
 
