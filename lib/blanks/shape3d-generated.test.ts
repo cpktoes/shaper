@@ -176,7 +176,7 @@ describe("the generated Shape3D blanks file (Phase 22, D-01, D-02, D-05 to D-07)
         expect(Math.abs(width.sample(x) - widthMm), `${where} width`).toBeLessThanOrEqual(THIN_TOLERANCE_MM);
       }
     }
-  });
+  }, 30_000); // a whole-catalogue scan: over 5 s while the full suite runs, under it alone
 
   it("holds US Blanks 10'6\"AX on its printed stations (D-19)", () => {
     expect(GENERATED.blanks.some((blank) => blank.vendor === "US Blanks" && blank.name === `10'6"AX`)).toBe(false);
