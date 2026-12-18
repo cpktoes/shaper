@@ -217,7 +217,6 @@ body.bare #bar, body.bare #note { display: none; }
   <div class="grp" data-k="frame"><span>Frame</span><button data-v="auto">Auto</button><button data-v="phone">Phone</button></div>
   <div class="grp" data-k="len"><span>Board length</span><button data-v="photo">Set to the photo's board</button><button data-v="board">Left at 6'2"</button></div>
   <div class="grp" data-k="standin"><span>Stand-in photo</span><button data-v="egg">Blue mid-length egg</button><button data-v="twin">Amber twin</button><button data-v="short">White shortboard</button></div>
-  <div class="grp" data-k="dark"><span>Photo on Slate</span><button data-v="flip">Flipped</button><button data-v="key">White keyed out</button><button data-v="plain">As is</button></div>
 </div>
 <div id="note">
   <span class="steps" id="steps"><span>Step</span>
@@ -265,11 +264,9 @@ const COPY = {
   lengthNote: (L) => `Set this board's length to the board in the photo first (it is <b>${L}</b> now). The tips you pick land on this board's tips, and that is what makes the sizes true.`,
   privacy: "The photo stays on this device only and is never saved with the board.",
   tapNose: "Tap the nose tip", crop: "Crop to This Board",
-  tapTail: (tail) => (tail === "round" || tail === "pin" ? "Tap the tail tip" : "Tap the end of the tail on the stringer"),
-  // the pick view's tail line, for a tail with no point (the founder, 2026-12-18)
-  tailLine: "Slide 2 until the line touches both tail points, on the stringer",
-  tailSub: (tail) => tail === "swallow" ? "A swallow has no point here: zoom in and tap the stringer on the line between its two tips."
-    : tail === "squash" ? "A squash has no point: zoom in and tap where the stringer meets the tail's end." : null,
+  // one wording for every tail, pin to swallow (the founder, 2026-12-18)
+  tapTail: "Tap the end of the tail, on the stringer",
+  slideTail: "Slide 2 onto the end of the tail, on the stringer",
   fine: "Drag either point to fine-tune, then press Done.",
   zoomHint: (touch) => touch ? "Pinch to zoom in on a tip; two fingers move the photo." : "Scroll or use + to zoom in on a tip; drag the photo to move it.",
 };
@@ -288,7 +285,6 @@ const S = {
   frame: q.get("frame") === "phone" ? "phone" : "auto",
   len: q.get("len") === "board" ? "board" : "photo",
   standin: ["egg", "twin", "short"].includes(q.get("photo")) ? q.get("photo") : "egg",
-  dark: ["flip", "key", "plain"].includes(q.get("dark")) ? q.get("dark") : "flip",
   crop: q.get("crop") !== "0",
   photo: null,          // { url, w, h, truth: {nose, tail} | null, name }
   tips: { nose: null, tail: null },
@@ -434,23 +430,12 @@ function ownPhoto(file) {
     im.src = url;
   });
 }
-/* For the dark theme, two treatments of a white-background photo, both made once in the browser:
-   flip = lightness flipped with the hue kept (white -> black, a pale blue board stays blue, darker), the app's own
-          "--surf-raster-filter: invert(1)" idea for Slate, with the hue turned back;
-   key  = near-white keyed out to transparent, so only the board and its shadow remain. */
+/* The photo is shown as it is in both themes, Slate included (the founder, 2026-12-18). */
 async function finishPhoto(c, meta) {
-  const W = c.width, H = c.height, g = c.getContext("2d");
+  const W = c.width, H = c.height;
   const blobUrl = async (cv, type) => URL.createObjectURL(await new Promise((r) => cv.toBlob(r, type, 0.9)));
   const url = await blobUrl(c, "image/jpeg");
-  const src = g.getImageData(0, 0, W, H).data;
-  const mk = (fn, type) => { const o = document.createElement("canvas"); o.width = W; o.height = H; const og = o.getContext("2d"); const id = og.createImageData(W, H); fn(src, id.data); og.putImageData(id, 0, 0); return blobUrl(o, type); };
-  const flip = await mk((a, b) => { for (let i = 0; i < a.length; i += 4) {
-    const r = a[i], gg = a[i + 1], bb = a[i + 2], mx = Math.max(r, gg, bb), mn = Math.min(r, gg, bb), sh = 255 - mx - mn; // L' = 1 - L, hue and chroma kept
-    b[i] = r + sh; b[i + 1] = gg + sh; b[i + 2] = bb + sh; b[i + 3] = 255; } }, "image/jpeg");
-  const key = await mk((a, b) => { for (let i = 0; i < a.length; i += 4) {
-    const mn = Math.min(a[i], a[i + 1], a[i + 2]); b[i] = a[i]; b[i + 1] = a[i + 1]; b[i + 2] = a[i + 2];
-    b[i + 3] = Math.max(0, Math.min(255, ((252 - mn) / 34) * 255)); } }, "image/png");
-  return { url, flip, key, w: W, h: H, ...meta };
+  return { url, w: W, h: H, ...meta };
 }
 
 /* ===================== the maths: two tips -> rotate + scale + translate =====================
@@ -650,7 +635,7 @@ function chipC() {
 function promptB() {
   if (S.variant !== "B" || !S.picking) return "";
   const nose = !S.tips.nose;
-  return `<div class="prompt"><span class="n">${nose ? 1 : 2}</span><span>${nose ? COPY.tapNose : COPY.tapTail(S.photo.tail)}${!nose && COPY.tailSub(S.photo.tail) ? `<span class="sub"> · ${COPY.tailSub(S.photo.tail)}</span>` : ""}</span><button data-act="cancel">Cancel</button></div>`;
+  return `<div class="prompt"><span class="n">${nose ? 1 : 2}</span><span>${nose ? COPY.tapNose : COPY.tapTail}</span><button data-act="cancel">Cancel</button></div>`;
 }
 
 /* ===================== render ===================== */
@@ -695,7 +680,7 @@ function fillViewer() {
     if (S.tips.tail) markers += markerSvg(toScreen(X, S.tips.tail), 2, "Tail");
   } else if (P && !S.picking && S.tips.nose && S.tips.tail) {
     const L = tmpl().length, M = mul(boardMatrix(), tipsMatrix(S.tips.nose, S.tips.tail, L));
-    const href = S.theme === "slate" && S.dark !== "plain" ? P[S.dark] : P.url;
+    const href = P.url;
     // the soft crop: a band 0.4 × the board's length wide, centred on the stringer, fading over its outer 30% each side,
     // so a second or third view in the same picture stays out of the drawing (A can switch it off)
     const crop = S.variant !== "A" || S.crop, x0 = bx(-0.2 * L), x1 = bx(0.2 * L);
@@ -719,10 +704,9 @@ function fillViewer() {
 /* ---- the pick view (A, C) ---- */
 function pickView() {
   const ph = isPhone(), n = S.tips, now = !n.nose ? "nose" : !n.tail ? "tail" : null;
-  const noPoint = S.photo.tail !== "round" && S.photo.tail !== "pin"; // squash, swallow, or the shaper's own photo
-  const lt = S.loupe?.tip, moving = lt ? (lt === "nose" ? "Slide 1 onto the nose tip and let go" : noPoint ? COPY.tailLine : "Slide 2 onto the tail tip and let go") : null;
-  const what = moving ?? (now === "nose" ? COPY.tapNose : now === "tail" ? COPY.tapTail(S.photo.tail) : COPY.fine);
-  const sub = (!lt && now === "tail" && noPoint ? COPY.tailLine + "." : null) || COPY.zoomHint(coarse());
+  const lt = S.loupe?.tip, moving = lt ? (lt === "nose" ? "Slide 1 onto the nose tip" : COPY.slideTail) : null;
+  const what = moving ?? (now === "nose" ? COPY.tapNose : now === "tail" ? COPY.tapTail : COPY.fine);
+  const sub = COPY.zoomHint(coarse());
   return `<div class="pick ${ph ? "" : "desk"}" role="dialog" aria-label="Pick the tips">
     <div class="pk-top"><button class="pk-btn" data-act="cancel">Cancel</button><span class="sp"></span><span class="pk-title">Pick the Tips</span><span class="sp"></span>
       <button class="pk-btn primary" data-act="done" ${n.nose && n.tail ? "" : "disabled"}>Done</button></div>

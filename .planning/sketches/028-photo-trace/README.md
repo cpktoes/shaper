@@ -2,7 +2,7 @@
 sketch: 028
 name: photo-trace
 question: "Where does a photo of a board live on the TEMPLATE page so a shaper can trace a new outline over it — a camera in the viewer's corner toolbar with a menu and a full-frame pick view (A), a Photo Guide row at the top of the sidebar with the tips tapped straight on the viewer (B), or the camera plus a chip on the viewer (C) — and how are the nose and tail tips picked precisely enough on a phone?"
-winner: "C, with A's full-screen pick view; Slate keeps the Flipped photo; the camera button stays at the toolbar row's left end"
+winner: "C, with A's full-screen pick view; Slate shows the photo as it is; every tail gets the same level line, loupe and wording; the camera button stays at the toolbar row's left end"
 tags: [template, viewer, photo, trace, upload, toolbar, sidebar, popover, zoom, loupe, level-line, crop, privacy, phone, themes, units]
 ---
 
@@ -39,26 +39,30 @@ board in the picture is the guide, and the photo is softly cropped to that board
 and judge where the stringer would end. Button looks good."*
 
 - **C wins**, picking in A's full-screen pick view (as C already did). It is starred in the bar.
-- **Dark stays as is**: on Slate the photo keeps the **Flipped** treatment. White keyed out and As is stay in the bar for
-  comparison only.
+- **Slate shows the photo as it is** (his second ruling the same day): no flipping and no keying out. The Photo on Slate
+  picker and both treatments are gone from the sketch, so it shows one treatment.
 - **The button looks good**: the camera stays where it is, at the toolbar row's left end.
 - **A level line for the tips.** Each placed marker in the pick view now carries a long horizontal line across the whole
   view at its height: 1.1 dots of ink on a 3.4-dot halo of the ground colour, so it reads on a white background and on a
   dark resin tint.
   - On a swallow, the shaper slides 2 until the line touches both tail points. The dashed stringer line shows where the
     tail ends on it.
+  - **Every tail gets the same** line, loupe and wording (his second ruling): pin, round, squash, swallow and the
+    shaper's own photo.
   - The nose marker gets the same line, which helps line up a round nose too.
   - The ×6 loupe carries the level line edge to edge, and the stringer's own dashed line through its centre (vertical
     until both tips are in).
   - The loupe now sits straight above the finger, so the line stays clear either side of the tip, and a swallow's two
     points stay in view.
-- **The tail prompt in the pick view.** For a squash, a swallow or the shaper's own photo it reads *Slide 2 until the
-  line touches both tail points, on the stringer*. A round or pin tail reads *Slide 2 onto the tail tip and let go*.
+- **One tail wording for every tail** (his second ruling). Placing it reads *Tap the end of the tail, on the stringer*,
+  in the pick view and on B's viewer alike. Sliding it in the pick view reads *Slide 2 onto the end of the tail, on the
+  stringer*. There is no second line for swallows any more.
 - **New pictures.**
   - `desktop-C-step2-twin.png`: the amber twin's swallow being placed. The line touches both points.
   - `phone-C-step2-twin.png`: the same on an iPhone.
-  - `desktop-C-step2-twin-slate.png`: the same on Slate.
-  - Every other step-2 picture was re-taken with the loupe in its new place.
+  - `desktop-C-step2-twin-slate.png`: the same on Slate, the photo as it is.
+  - Every other step-2 picture was re-taken with the loupe in its new place and the new wording, and every Slate
+    picture with the photo as it is.
 
 ## What the live TEMPLATE screen does today (screenshots of www.shaperassistant.com, 2026-12-18)
 - **The viewer draws the whole board**: both halves of the outline, the stringer as the middle line (`16 4 4 4`), station
@@ -81,13 +85,12 @@ The bar picks:
 - **Board length**: *Set to the photo's board* (the founder's rule, the default) or *Left at 6'2"*, to see what a wrong length
   does.
 - **Stand-in photo**: one of three made-up product shots.
-- **Photo on Slate**: Flipped, White keyed out, or As is (see below).
 
 The second row holds the **Step** strip, `1 Upload · 2 Pick the tips · 3 Trace`. A step button puts the flow into that
 step's picture state, using the chosen stand-in.
 
-URL parameters: `?variant=B&step=2&theme=slate&frame=phone&photo=twin&dark=key&len=board&crop=0&menu=1&bare=1`.
-`step` is 1, 2 or 3. `photo` is `egg`, `twin` or `short`. `dark` is `flip`, `key` or `plain`. `crop=0` switches off A's
+URL parameters: `?variant=B&step=2&theme=slate&frame=phone&photo=twin&len=board&crop=0&menu=1&bare=1`.
+`step` is 1, 2 or 3. `photo` is `egg`, `twin` or `short`. `crop=0` switches off A's
 crop. `menu=1` opens the camera menu at step 3 (A and C). `bare=1` hides the bar.
 
 **It really works.** *Upload Photo…* (A and C: in the camera menu; B: in the Photo Guide row) opens the device's own
@@ -183,14 +186,9 @@ to the inch, so the same slip is about 0.35".
 - A slip across the stringer turns the photo by the slip ÷ the length: 0.5" on 86" is 0.33°, and the far tip moves 1/2".
 - So zooming in matters most at the tail. That is where the tip has no point on a squash or swallow.
 
-**The tail prompt** follows the tail:
-- A round or pin tail reads *Tap the tail tip*.
-- A squash or swallow reads *Tap the end of the tail on the stringer*.
-  - In the pick view (A, C) the second line, and the line shown while 2 is being moved, reads *Slide 2 until the line
-    touches both tail points, on the stringer* (the decision above).
-  - B, which has no level line, keeps a second line: *A squash has no point: zoom in and tap where the stringer meets the
-    tail's end.* / *A swallow has no point here: zoom in and tap the stringer on the line between its two tips.*
-- The shaper's own photo (its tail unknown) always gets *Tap the end of the tail on the stringer*.
+**The tail prompt is the same for every tail** (the founder, 2026-12-18): *Tap the end of the tail, on the stringer* to
+place it, in the pick view and on B's viewer, and *Slide 2 onto the end of the tail, on the stringer* while it is moved
+in the pick view. Under it sits only the zoom hint.
 
 ## Several boards in one picture: the tips choose, then a soft crop
 After the snap, the picture's other views (the side view, the bottom) sit beside the guide board and clutter the drawing.
@@ -201,20 +199,12 @@ so it follows the board.
 - B and C always crop. A has *Crop to This Board* so the founder can compare (`desktop-A-step3-crop-off.png`).
 - Nothing crops along the length, so a nose or tail that hangs past the design's tips stays visible.
 
-## The white background on Slate
-At 35% the white studio background lays a grey band over Slate's dark canvas (`desktop-A-step3-slate-plain.png`). Two
-fixes were tried, each made once in the browser when the picture loads:
-- **Flipped (chosen).** Lightness is flipped with the hue kept (`L' = 1 − L`; each channel shifts by `255 − max − min`).
-  White goes black and vanishes into the dark canvas. A pale blue board becomes a deep blue, amber a deep brown, and a
-  white board near-black with its carbon strip light. The rail lap and pin line turn light, so **the photo board's edge
-  reads as a bright line**, which is just what a tracer wants. It is the app's own Slate rule for pictures,
-  `--surf-raster-filter: invert(1)` in `app/globals.css`, with the hue turned back so colours stay true. It suits every
-  board colour.
-- **White keyed out.** Near-white becomes see-through (a pixel's lowest channel from 252 down to 218 fades from clear
-  to solid). The board keeps its own colour, but its soft drop shadow leaves a grey halo that blurs the edge
-  (`desktop-A-step3-slate-key.png`). A white board would key out almost entirely, so it fails the third stand-in.
-- Daylight draws the photo as it is: white on white needs nothing.
-- The pick view always shows the photo as it is, so the shaper sees the real picture while placing the tips.
+## The photo on Slate: as it is
+The founder's ruling (2026-12-18): Slate shows the photo as it is, the same picture as in Daylight. At 35% a white studio
+background lays a grey band over Slate's dark canvas (`desktop-C-step3-slate.png`), and that is accepted.
+- Two treatments were tried first and dropped: the lightness flipped with the hue kept (white went black), and
+  near-white keyed out to see-through. Both are gone from the sketch, along with their bar picker and pictures.
+- The pick view always showed the photo as it is.
 
 ## What to Look For
 - **Where the control belongs.**
@@ -225,7 +215,7 @@ fixes were tried, each made once in the browser when the picture loads:
 - **Picking.** A/C's pick view with the loupe, against B's tapping on the viewer: precision against speed, and whether
   B's faint outline helps or gets in the way (`desktop-B-step2.png`, `phone-B-step2-twin.png`).
 - **The soft crop**: on (`desktop-A-step3.png`) against off (`desktop-A-step3-crop-off.png`).
-- **Slate**: Flipped (`desktop-*-step3-slate.png`) against White keyed out and As is.
+- **Slate**: the photo as it is, grey band and all (`desktop-*-step3-slate.png`, `phone-C-step3-slate.png`).
 - **The length rule**: `desktop-A-step3-length-left.png` leaves the design at 6'2" under a 7'2" egg. The photo is still
   sized to 6'2", so every width reads about 14% small. That is why the note sits beside every Upload.
 - **35% on a phone** reads faint in daylight. The slider goes to 90%.
@@ -253,9 +243,7 @@ All are Daylight unless named.
   - Step 2: picking, zoomed 3× on the tail with the nose already placed. A and C show the loupe as tip 2 is dragged; B
     shows its tail prompt.
   - Step 3: the guide in place at 35%.
-- **Slate, one per variant.** `desktop-{A,B,C}-step3-slate.png` (Flipped) and `phone-C-step3-slate.png`.
-- **The other Slate treatments.** `desktop-A-step3-slate-key.png` and `desktop-A-step3-slate-plain.png` (As is: the grey
-  wash).
+- **Slate, one per variant.** `desktop-{A,B,C}-step3-slate.png` and `phone-C-step3-slate.png`, the photo as it is.
 - **The camera menu with a photo in.** `desktop-A-step3-menu.png`, `desktop-C-step3-menu.png`, `phone-A-step3-menu.png`.
 - **A's soft crop off.** `desktop-A-step3-crop-off.png`.
 - **The length left at 6'2"** under the 7'2" egg. `desktop-A-step3-length-left.png`.
@@ -264,7 +252,7 @@ All are Daylight unless named.
     - `desktop-C-step2-twin.png`, `phone-C-step2-twin.png` and `desktop-C-step2-twin-slate.png`: the swallow on the
       level line.
     - `desktop-C-step3-twin.png` and `desktop-C-step3-twin-slate.png`.
-    - `phone-B-step2-twin.png`, with B's swallow prompt.
+    - `phone-B-step2-twin.png`, with B's tail prompt.
   - The white shortboard (squash): `desktop-C-step2-short.png`, `desktop-C-step3-short.png`,
     `desktop-C-step3-short-slate.png`.
 - **The live TEMPLATE screen** for reference. `live-desktop-1600.png` and `live-iphone-390.png`.

@@ -67,5 +67,5 @@ Open questions for planning (a sketch first is likely worth it):
   - **Layout:** the camera sits at the left end of the viewer toolbar ("Button looks good"), and opens a menu: Upload / Pick the Tips Again / Show Photo / Crop to This Board / See-through slider / Remove Photo, plus the length and privacy notes.
   - **On the drawing:** a small `Photo · 35% · eye · ×` chip.
   - **Picking the tips:** a full-screen pick view with zoom (pinch, scroll and buttons), numbered markers and a ×6 loupe.
-  - **Dark theme:** "stay as is" — in Slate the photo's lightness is flipped, so the white background turns black.
-  - **Swallow tails:** they need a good horizontal crosshair to line up with both tail points and judge where the stringer would end.
+  - **Dark theme:** in Slate the photo shows exactly as it is — no flip, no key-out (his later word the same day).
+  - **Tails:** every tail gets the same crosshair, magnifier and prompt — a long level line through each tip marker. It came from the swallow, where it lines up with both points to judge where the stringer ends.
