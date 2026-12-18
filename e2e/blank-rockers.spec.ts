@@ -355,7 +355,7 @@ test("Customize Rocker on a blank with no Natural file bends its first-listed ro
   let picker = await openBlankPicker(page);
   const blank = (await cardsOnPage(picker))
     .map((b) => ROCKERS.get(`${b.vendor}|${b.name}`))
-    .find((r) => r !== undefined && r.entries.length >= 2 && r.entries[0].name !== null);
+    .find((r) => r !== undefined && r.entries.length >= 2 && r.entries.every((e) => e.name !== null));
   expect(blank, "a listed blank comes with no Natural file and two or more rockers").toBeDefined();
   const first = blank!.entries[0].name!;
   const second = blank!.entries[1].name!;

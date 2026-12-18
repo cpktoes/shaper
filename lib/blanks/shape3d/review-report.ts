@@ -85,6 +85,29 @@ export interface AskRow {
   ask: string;
 }
 
+/**
+ * One blank the maker-default table names (quick 261218-fe8): the maker's pick and the old rule's pick
+ * (D-09 / D-18), each set against the printed rocker stations.
+ */
+export interface MakerDefaultRow {
+  vendor: string;
+  name: string;
+  /** The plug the maker-default table names for this blank. */
+  asked: string;
+  /** What leads the chooser: `asked` when its file exists, else the old rule's pick. */
+  became: string;
+  /** What the old rule (Natural, else the plug closest to the print) would lead with. */
+  rulePick: string;
+  /** The root-mean-square gap from the old rule's pick to the printed rocker stations, or null with none printed. */
+  ruleRmsMm: number | null;
+  /** The same for the maker's pick, or null when the blank has no file of it (or none printed). */
+  makerRmsMm: number | null;
+  /** True when the maker's plug has no file on this blank, so the old rule's pick stands. */
+  fellBack: boolean;
+  /** Each printed rocker station, the old pick and the maker's pick read there — only where the default changed. */
+  stations: { label: string; printedMm: number; ruleMm: number; makerMm: number }[];
+}
+
 export interface ReviewReport {
   /** The day the generator ran, `YYYY-MM-DD`. */
   date: string;
@@ -102,6 +125,8 @@ export interface ReviewReport {
   printedLitresKept: PrintedLitresRow[];
   lengthMoves: LengthMoveRow[];
   disagreements: DisagreementRow[];
+  /** The maker-default table's blanks, each set against the print (quick 261218-fe8). */
+  makerDefaults: MakerDefaultRow[];
 }
 
 /** Millimetres to one decimal, halves away from zero (so -6.35 reads -6.4, as 6.35 reads 6.4). */
@@ -163,6 +188,55 @@ export function renderReviewReport(report: ReviewReport): string {
         "re-save of an older one, or a catalogue page for a blank the print does not list. Each row is one request; " +
         "the sections below carry the detail.",
       table(["Maker", "Blank", "Ask for"], report.asks.map((row) => [row.vendor, row.name, row.ask])),
+    ),
+  );
+  const gapWord = (row: MakerDefaultRow): string => {
+    if (row.fellBack) return "no file";
+    if (row.became === row.rulePick) return "same rocker";
+    if (row.makerRmsMm === null || row.ruleRmsMm === null) return "no printed rocker";
+    if (tenths(row.makerRmsMm) === tenths(row.ruleRmsMm)) return "same";
+    return row.makerRmsMm < row.ruleRmsMm ? "closer" : "further";
+  };
+  const gap = (valueMm: number | null) => (valueMm === null ? "—" : figure(valueMm));
+  const changed = report.makerDefaults.filter((row) => row.stations.length > 0);
+  parts.push(
+    section(
+      "Maker's defaults",
+      report.makerDefaults.length,
+      "Arctic Foam told the founder (2026-12-18) that these blanks ship with the rocker their printed catalogue " +
+        "draws. Where that rocker's file exists it leads the chooser, and the old rule's pick — the Natural, else the " +
+        "plug closest to the print (D-09 / D-18) — stays a choice beside it. Each gap is the root-mean-square " +
+        "difference between a rocker and the printed rocker stations, each station read on that rocker's own length " +
+        "(a tail station as far from the tail as printed, a nose station as far in from the nose). The last column " +
+        "says whether the maker's pick sits closer to the print than the old pick, or further from it.",
+      table(
+        ["Blank", "Maker's pick", "Gap to the print", "Old rule's pick", "Gap to the print", "Maker's pick sits"],
+        report.makerDefaults.map((row) => [
+          blank(row),
+          row.fellBack
+            ? `${row.asked} was asked for; this blank has no file of it, so ${row.rulePick} stays the default (D-09/D-18)`
+            : row.became,
+          gap(row.makerRmsMm),
+          row.rulePick,
+          gap(row.ruleRmsMm),
+          gapWord(row),
+        ]),
+      ) +
+        (changed.length === 0
+          ? ""
+          : "\nThe printed rocker stations of each blank whose default changed, with both rockers read there:\n\n" +
+            table(
+              ["Blank", "Station", "Printed", "Old rule's pick", "Maker's pick"],
+              changed.flatMap((row) =>
+                row.stations.map((station) => [
+                  blank(row),
+                  station.label,
+                  figure(station.printedMm),
+                  figure(station.ruleMm),
+                  figure(station.makerMm),
+                ]),
+              ),
+            )),
     ),
   );
   parts.push(

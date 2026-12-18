@@ -30,16 +30,22 @@ import { isDeepStrictEqual } from "node:util";
 import { BLANK_STATIONS_MAX, BLANK_VALUE_MAX_MM, blankRecordShapeSchema, isPickable } from "@/lib/blanks/catalog";
 import { readSeedCatalog } from "@/lib/blanks/seed-files";
 import { SHAPE3D_SAMPLES_PER_SEGMENT, densePolyline, envelopeAt } from "@/lib/blanks/shape3d/bezier";
-import { curvesIdentical, stationOnFileMm, type PrintedRocker } from "@/lib/blanks/shape3d/default-entry";
+import {
+  curvesIdentical,
+  printedRockerOnFile,
+  rockerRmsMm,
+  stationOnFileMm,
+  type PrintedRocker,
+} from "@/lib/blanks/shape3d/default-entry";
 import { assertGeneratedStrings } from "@/lib/blanks/shape3d/gate";
 import { GENERATED_NOTE, type GeneratedBlank, type GeneratedBlanksFile } from "@/lib/blanks/shape3d/generated-file";
-import { chooseMakerDefault, type MakerDefaultChoice } from "@/lib/blanks/shape3d/maker-defaults";
+import { chooseMakerDefault, rockerAtPrintedStations, type MakerDefaultChoice } from "@/lib/blanks/shape3d/maker-defaults";
 import { arcticKey } from "@/lib/blanks/shape3d/match-arctic";
 import { markoBlankFor, markoProtectedBlankFor } from "@/lib/blanks/shape3d/match-marko";
 import { usBlanksKey, usBlanksRockerName } from "@/lib/blanks/shape3d/match-us-blanks";
 import { NEW_BLANK_LINKS, isNewBlank, newBlankKey, newBlankRecordFields } from "@/lib/blanks/shape3d/new-blanks";
 import { normaliseRemainder, plugNameFor } from "@/lib/blanks/shape3d/plug-names";
-import { renderReviewReport, type ReviewReport } from "@/lib/blanks/shape3d/review-report";
+import { renderReviewReport, type MakerDefaultRow, type ReviewReport } from "@/lib/blanks/shape3d/review-report";
 import {
   isDesignFileName,
   isOldFileName,
@@ -275,6 +281,7 @@ function main() {
     printedLitresKept: [],
     lengthMoves: [],
     disagreements: [],
+    makerDefaults: [],
   };
   let files = 0;
   let protectedFiles = 0;
@@ -598,6 +605,41 @@ function main() {
     ask(row.vendor, row.name, "its catalogue page and store link — the file names a blank the printed catalogue does not list");
   }
   report.asks.sort(byVendorThenName);
+
+  // Each maker-default blank set against the print (quick 261218-fe8): the maker's pick beside the old
+  // rule's, each read at the printed rocker stations on its own length — figures and names only.
+  for (const { group, kept, printedRocker, choice } of makerChoices.values()) {
+    const printedLengthMm = group.record?.lengthMm ?? 0;
+    const rms = (variant: Variant) =>
+      printedRocker.length === 0
+        ? null
+        : rockerRmsMm(variant.curves, printedRockerOnFile(printedRocker, printedLengthMm, variant.lengthMm));
+    const rule = kept[choice.ruleIndex];
+    const maker = kept[choice.index];
+    const row: MakerDefaultRow = {
+      vendor: group.vendor,
+      name: group.name,
+      asked: choice.asked as string,
+      became: optionName(maker),
+      rulePick: optionName(rule),
+      ruleRmsMm: rms(rule),
+      makerRmsMm: choice.fellBack ? null : rms(maker),
+      fellBack: choice.fellBack,
+      stations: [],
+    };
+    if (choice.index !== choice.ruleIndex && printedRocker.length > 0) {
+      const ruleRead = rockerAtPrintedStations(rule.curves, rule.lengthMm, printedRocker, printedLengthMm);
+      const makerRead = rockerAtPrintedStations(maker.curves, maker.lengthMm, printedRocker, printedLengthMm);
+      row.stations = ruleRead.map((station, i) => ({
+        label: station.label,
+        printedMm: station.printedMm,
+        ruleMm: station.fileMm,
+        makerMm: makerRead[i].fileMm,
+      }));
+    }
+    report.makerDefaults.push(row);
+  }
+  report.makerDefaults.sort(byVendorThenName);
 
   const byBlank = <T extends { vendor: string; name: string }>(rows: T[]) => rows.sort(byVendorThenName);
   byBlank(report.newBlanks);

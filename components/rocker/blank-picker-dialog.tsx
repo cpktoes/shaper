@@ -86,7 +86,7 @@ import {
   type BoardFitContext,
   type PreparedBlank,
 } from "@/lib/geometry/blank-fit";
-import { entryRecord } from "@/lib/geometry/blank-rockers";
+import { entryIndexFor, entryRecord } from "@/lib/geometry/blank-rockers";
 import { blankReason, emptyListMessage, listIntro, pickerBoardLine, pickerCounts } from "@/lib/geometry/blank-reasons";
 import { blankStarIdentity, sameRockerSpec, type BlankRockerSpec } from "@/lib/geometry/custom-rocker";
 import { silhouette } from "@/lib/geometry/screen-tiles";
@@ -151,10 +151,12 @@ function isSameBlank(row: BrowseRow, rockerName: string | null, board: BoardBlan
 }
 
 /** The rocker a card opens on (22-UI-SPEC §A, discretion 6): the board's own blank on the board's
- * rocker, every other card on its first entry — the Natural, or a D-18 blank's default. */
+ * rocker, found by its name wherever it now stands (a saved Natural board on a blank a maker's default
+ * now leads opens on its Natural, quick 261218-fe8); every other card on its first entry — the
+ * Natural, a maker's own default, or a D-18 blank's default. */
 function openingEntry(row: BrowseRow, board: BoardBlankRef): number {
   if (board === null || row.saved || row.record.vendor !== board.copy.vendor || row.record.name !== board.copy.name) return 0;
-  const at = row.entries.findIndex((entry) => entry.name === (board.copy.rockerName ?? null));
+  const at = entryIndexFor(row.entries, board.copy);
   return at < 0 ? 0 : at;
 }
 

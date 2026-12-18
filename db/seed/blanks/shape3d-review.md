@@ -137,6 +137,45 @@ Everything a maker could still send, by blank — a design file where the catalo
 | US Blanks | 9'8"X EPS | a design file — the catalogue lists this blank but no file was received |
 | US Blanks | 9'8"XX EPS | a design file — the catalogue lists this blank but no file was received |
 
+## Maker's defaults (7)
+
+Arctic Foam told the founder (2026-12-18) that these blanks ship with the rocker their printed catalogue draws. Where that rocker's file exists it leads the chooser, and the old rule's pick — the Natural, else the plug closest to the print (D-09 / D-18) — stays a choice beside it. Each gap is the root-mean-square difference between a rocker and the printed rocker stations, each station read on that rocker's own length (a tail station as far from the tail as printed, a nose station as far in from the nose). The last column says whether the maker's pick sits closer to the print than the old pick, or further from it.
+
+| Blank | Maker's pick | Gap to the print | Old rule's pick | Gap to the print | Maker's pick sits |
+| --- | --- | --- | --- | --- | --- |
+| Arctic Foam 5'8" SB | HG9 | 1/4" (6.6 mm) | Natural | 3/8" (9.7 mm) | closer |
+| Arctic Foam 6'0" SB | MO6 | 7/16" (10.5 mm) | COLE66 | 1/4" (7.0 mm) | further |
+| Arctic Foam 6'1" SBP | MO6 | 1/8" (2.7 mm) | MO6 | 1/8" (2.7 mm) | same rocker |
+| Arctic Foam 6'4" SBM | MO6 | 1/8" (3.7 mm) | R-64 Rocker | 1/8" (2.7 mm) | further |
+| Arctic Foam 6'8" SBM | MO6 | 3/8" (8.9 mm) | R68 Rocker | 3/16" (4.5 mm) | further |
+| Arctic Foam 7'0" SB | HG9 | 1/4" (6.8 mm) | HG9 | 1/4" (6.8 mm) | same rocker |
+| Arctic Foam 7'4" SB | HG9 | 3/8" (10.3 mm) | HG9 | 3/8" (10.3 mm) | same rocker |
+
+The printed rocker stations of each blank whose default changed, with both rockers read there:
+
+| Blank | Station | Printed | Old rule's pick | Maker's pick |
+| --- | --- | --- | --- | --- |
+| Arctic Foam 5'8" SB | T0 | 1 7/8" (47.6 mm) | 1 9/16" (40.3 mm) | 1 15/16" (48.6 mm) |
+| Arctic Foam 5'8" SB | T12 | 13/16" (20.6 mm) | 9/16" (14.3 mm) | 3/4" (18.6 mm) |
+| Arctic Foam 5'8" SB | C | 0" (0.0 mm) | 0" (0.0 mm) | 0" (0.1 mm) |
+| Arctic Foam 5'8" SB | N12 | 1 1/2" (38.1 mm) | 1 9/16" (40.0 mm) | 1 1/2" (38.6 mm) |
+| Arctic Foam 5'8" SB | N0 | 4 7/8" (123.8 mm) | 5 5/8" (143.2 mm) | 5 7/16" (138.4 mm) |
+| Arctic Foam 6'0" SB | T0 | 2 1/16" (52.4 mm) | 2 1/4" (57.2 mm) | 2 1/8" (54.2 mm) |
+| Arctic Foam 6'0" SB | T12 | 7/8" (22.2 mm) | 13/16" (21.0 mm) | 13/16" (20.0 mm) |
+| Arctic Foam 6'0" SB | C | 0" (0.0 mm) | 0" (0.0 mm) | 0" (0.1 mm) |
+| Arctic Foam 6'0" SB | N12 | 1 5/16" (33.3 mm) | 1 1/8" (29.1 mm) | 1 1/4" (31.1 mm) |
+| Arctic Foam 6'0" SB | N0 | 4 7/16" (112.7 mm) | 5" (127.0 mm) | 5 3/8" (135.9 mm) |
+| Arctic Foam 6'4" SBM | T0 | 2 11/16" (68.3 mm) | 2 1/2" (63.5 mm) | 2 7/16" (62.4 mm) |
+| Arctic Foam 6'4" SBM | T12 | 1 1/4" (31.8 mm) | 1 1/8" (29.1 mm) | 1 1/8" (28.5 mm) |
+| Arctic Foam 6'4" SBM | C | 0" (0.0 mm) | 0" (0.0 mm) | 0" (0.1 mm) |
+| Arctic Foam 6'4" SBM | N12 | 1 9/16" (39.7 mm) | 1 1/2" (38.2 mm) | 1 11/16" (42.3 mm) |
+| Arctic Foam 6'4" SBM | N0 | 5 1/16" (128.6 mm) | 5 1/8" (130.8 mm) | 5 1/4" (132.6 mm) |
+| Arctic Foam 6'8" SBM | T0 | 2 5/16" (58.7 mm) | 2 1/2" (63.5 mm) | 2 3/8" (60.7 mm) |
+| Arctic Foam 6'8" SBM | T12 | 1 1/8" (28.6 mm) | 1 3/16" (30.7 mm) | 1 1/8" (28.2 mm) |
+| Arctic Foam 6'8" SBM | C | 0" (0.0 mm) | 0" (0.0 mm) | 0" (0.1 mm) |
+| Arctic Foam 6'8" SBM | N12 | 1 1/2" (38.1 mm) | 1 1/2" (38.3 mm) | 1 15/16" (48.5 mm) |
+| Arctic Foam 6'8" SBM | N0 | 4 13/16" (122.2 mm) | 5 1/8" (130.8 mm) | 5 1/2" (139.1 mm) |
+
 ## Matches (202)
 
 Every readable file, by the blank it belongs to and what it became: the Natural rocker, a plug rocker under its maker's name, or an entry held or dropped (see the sections below). The default is the entry first in the chooser.

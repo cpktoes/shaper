@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { isWellFormedBlankRecord } from "@/lib/blanks/catalog";
+import { rockerOptionLabel } from "./blank-card-text";
 import { readShippedCatalog } from "@/lib/blanks/shipped-catalog";
 import type { BlankCurves, BlankRecord, BlankStation } from "./blank";
 import {
   NATURAL_ROCKER_OPTION_NAME,
   curveOfferFor,
   defaultEntry,
+  defaultEntryFor,
+  entryIndexFor,
   entryRecord,
   isNaturalEntry,
   naturalEntryFor,
@@ -244,6 +247,95 @@ describe("a Natural standing among the alternates (quick 261218-fe8)", () => {
     expect("rockerName" in copy).toBe(false);
     expect(isNaturalEntry(copy)).toBe(true);
     expect(JSON.stringify(copy)).toBe(JSON.stringify(entryRecord(BEFORE_58, 0)));
+  });
+});
+
+/** Shaped like a no-Natural blank (6'0" SB) before and after the maker's default: COLE66 led, now MO6 does. */
+const COLE66_FIGURES = { lengthMm: mm(1830), volumeLitres: litres(33), stations: stations(1830, 5), curves: curves(1830, 5) };
+const HG9_ON_60 = { name: "HG9", lengthMm: mm(1828), volumeLitres: 32.8, stations: stations(1828, 14), curves: curves(1828, 14) };
+const MO6_ON_60 = { lengthMm: mm(1826), volumeLitres: 32.6, stations: stations(1826, 22), curves: curves(1826, 22) };
+const PAGE_60 = { vendor: "Arctic Foam", name: `6'0" SB`, catalogSlug: "test-60", pdfPage: 12, catalogUrl: "https://example.test/60", deckLengthMm: null };
+
+const BEFORE_60: BlankRecord = {
+  ...PAGE_60,
+  lengthMm: COLE66_FIGURES.lengthMm,
+  deckLengthMm: PAGE_60.deckLengthMm,
+  volumeLitres: COLE66_FIGURES.volumeLitres,
+  stations: COLE66_FIGURES.stations,
+  curves: COLE66_FIGURES.curves,
+  rockerName: "COLE66",
+  rockers: [HG9_ON_60, { name: "MO6", ...MO6_ON_60 }],
+};
+
+const AFTER_60: BlankRecord = {
+  ...PAGE_60,
+  lengthMm: MO6_ON_60.lengthMm,
+  deckLengthMm: PAGE_60.deckLengthMm,
+  volumeLitres: litres(MO6_ON_60.volumeLitres),
+  stations: MO6_ON_60.stations,
+  curves: MO6_ON_60.curves,
+  rockerName: "MO6",
+  rockers: [{ name: "COLE66", ...COLE66_FIGURES }, HG9_ON_60],
+};
+
+describe("a board saved on a blank's old default reopens on it (quick 261218-fe8, D-08)", () => {
+  it("finds a saved Natural board's own rocker on 5'8\" SB, and picking it gives back exactly the saved copy", () => {
+    const saved = defaultEntry(BEFORE_58);
+    const entries = rockerEntries(AFTER_58);
+    const at = entryIndexFor(entries, saved);
+    expect(entries[at].name).toBeNull();
+    expect(rockerOptionLabel(entries[at])).toBe("Natural");
+    const again = entryRecord(AFTER_58, at);
+    expect(JSON.stringify(again)).toBe(JSON.stringify(saved));
+    expect(isNaturalEntry(again)).toBe(true);
+  });
+
+  it("finds a saved plug board's own rocker on a no-Natural blank, and picking it gives back exactly the saved copy", () => {
+    const saved = defaultEntry(BEFORE_60);
+    expect(saved.rockerName).toBe("COLE66");
+    const at = entryIndexFor(rockerEntries(AFTER_60), saved);
+    expect(rockerEntries(AFTER_60)[at].name).toBe("COLE66");
+    expect(JSON.stringify(entryRecord(AFTER_60, at))).toBe(JSON.stringify(saved));
+  });
+
+  it("gives a new pick the maker's default", () => {
+    expect(defaultEntry(AFTER_58).rockerName).toBe("HG9");
+    expect(defaultEntry(AFTER_60).rockerName).toBe("MO6");
+  });
+
+  it("answers -1 for a copy whose rocker the blank no longer lists", () => {
+    expect(entryIndexFor(rockerEntries(AFTER_60), { rockerName: "Retro" })).toBe(-1);
+    expect(entryIndexFor(rockerEntries(AFTER_60), {})).toBe(-1);
+  });
+});
+
+describe("naturalEntryFor and curveOfferFor after a maker's default (D-10, D-22, D-08)", () => {
+  const catalogue = [AFTER_58, AFTER_60];
+
+  it("bends the Natural wherever it stands (D-10)", () => {
+    const onHg9 = defaultEntry(AFTER_58);
+    const natural = naturalEntryFor(onHg9, catalogue)!;
+    expect("rockerName" in natural).toBe(false);
+    expect(JSON.stringify(natural)).toBe(JSON.stringify(defaultEntry(BEFORE_58)));
+  });
+
+  it("bends the first-listed plug on a blank with no Natural (D-22)", () => {
+    const onCole = entryRecord(AFTER_60, 1);
+    expect(naturalEntryFor(onCole, catalogue)).toEqual(defaultEntry(AFTER_60));
+    expect(defaultEntryFor(onCole, catalogue)).toEqual(defaultEntry(AFTER_60));
+  });
+
+  it("finds nothing for a blank the catalogue does not hold", () => {
+    expect(naturalEntryFor({ vendor: "Other Foam", name: `5'8" SB` }, catalogue)).toBeNull();
+    expect(defaultEntryFor({ vendor: "Other Foam", name: `5'8" SB` }, catalogue)).toBeNull();
+  });
+
+  it("offers an old printed-stations copy the maker's default entry, and nothing once the copy has curves", () => {
+    const oldCopy = without(BEFORE_58, "curves", "rockers");
+    const offer = curveOfferFor(oldCopy, catalogue)!;
+    expect(offer.rockerName).toBe("HG9");
+    expect(offer).toEqual(defaultEntry(AFTER_58));
+    expect(curveOfferFor(defaultEntry(BEFORE_58), catalogue)).toBeNull();
   });
 });
 

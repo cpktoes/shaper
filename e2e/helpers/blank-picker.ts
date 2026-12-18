@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
+import { NATURAL_ROCKER_OPTION_NAME } from "../../lib/geometry/blank-rockers";
 
 /**
  * The one way every browser test reaches ROCKER's blank and picks one (quick 261015-ve9). Since
@@ -281,7 +282,11 @@ export function fileBackedRockers(): {
     name: blank.name,
     entries: [
       { name: blank.rockerName ?? null, lengthMm: blank.lengthMm },
-      ...(blank.rockers ?? []).map((rocker) => ({ name: rocker.name as string | null, lengthMm: rocker.lengthMm })),
+      // A Natural standing among the alternates, where a maker's own default leads, reads as the Natural (null).
+      ...(blank.rockers ?? []).map((rocker) => ({
+        name: rocker.name === NATURAL_ROCKER_OPTION_NAME ? null : (rocker.name as string | null),
+        lengthMm: rocker.lengthMm,
+      })),
     ],
   }));
 }

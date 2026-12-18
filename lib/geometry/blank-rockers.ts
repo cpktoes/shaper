@@ -126,29 +126,63 @@ export function isNaturalEntry(copy: Pick<BlankRecord, "rockerName">): boolean {
 }
 
 /**
- * The catalogue's default entry for a board copy's blank — the same maker and name — or null when
- * the catalogue does not hold that blank. Customize Rocker bends this one (D-10: a bend always starts
- * from the Natural).
+ * The index of the entry a board's copy was picked on — the one whose name is the copy's `rockerName`,
+ * or the Natural (name null) when the copy carries none — or -1 when the blank no longer lists it. A
+ * saved board names its rocker, never "the default", so this finds it wherever it now stands.
+ */
+export function entryIndexFor(entries: readonly BlankRockerEntry[], copy: Pick<BlankRecord, "rockerName">): number {
+  const name = copy.rockerName ?? null;
+  return entries.findIndex((entry) => entry.name === name);
+}
+
+/** The catalogue blank of a copy's maker and name, or undefined. */
+function catalogueBlankFor(
+  copy: Pick<BlankRecord, "vendor" | "name">,
+  catalogue: readonly BlankRecord[],
+): BlankRecord | undefined {
+  return catalogue.find((candidate) => candidate.vendor === copy.vendor && candidate.name === copy.name);
+}
+
+/**
+ * The catalogue's default entry for a board copy's blank — its first-listed entry, the same maker and
+ * name — or null when the catalogue does not hold that blank.
+ */
+export function defaultEntryFor(
+  copy: Pick<BlankRecord, "vendor" | "name">,
+  catalogue: readonly BlankRecord[],
+): BlankRecord | null {
+  const record = catalogueBlankFor(copy, catalogue);
+  return record === undefined ? null : defaultEntry(record);
+}
+
+/**
+ * The entry Customize Rocker bends for a board copy's blank: the blank's Natural wherever it stands in
+ * the list (D-10: a bend always starts from the Natural, never a plug — on a blank a maker's default
+ * leads, the Natural sits among the alternates); on a blank with no Natural, its first-listed entry
+ * (D-22); null when the catalogue does not hold that blank.
  */
 export function naturalEntryFor(
   copy: Pick<BlankRecord, "vendor" | "name">,
   catalogue: readonly BlankRecord[],
 ): BlankRecord | null {
-  const record = catalogue.find((candidate) => candidate.vendor === copy.vendor && candidate.name === copy.name);
-  return record === undefined ? null : defaultEntry(record);
+  const record = catalogueBlankFor(copy, catalogue);
+  if (record === undefined) return null;
+  const natural = rockerEntries(record).findIndex((entry) => entry.name === null);
+  return entryRecord(record, natural < 0 ? 0 : natural);
 }
 
 /**
- * The maker's curve on offer for a board's blank (D-08): the catalogue's default entry for it, when
- * the board's copy has no maker's curve and the catalogue's blank of the same maker and name now has
- * one; else null. A saved board keeps its blank by value, so nothing changes until the shaper takes
- * the offer — by picking the entry this returns.
+ * The maker's curve on offer for a board's blank (D-08): the catalogue's default entry for it
+ * (`defaultEntryFor` — the maker's own default where one leads), when the board's copy has no maker's
+ * curve and the catalogue's blank of the same maker and name now has one; else null. A saved board
+ * keeps its blank by value, so nothing changes until the shaper takes the offer — by picking the entry
+ * this returns.
  */
 export function curveOfferFor(
   copy: Pick<BlankRecord, "vendor" | "name" | "curves">,
   catalogue: readonly BlankRecord[],
 ): BlankRecord | null {
   if (copy.curves !== undefined) return null;
-  const natural = naturalEntryFor(copy, catalogue);
-  return natural?.curves !== undefined ? natural : null;
+  const offer = defaultEntryFor(copy, catalogue);
+  return offer?.curves !== undefined ? offer : null;
 }

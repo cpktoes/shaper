@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { inchesToMm } from "@/lib/geometry/units";
-import { figure, renderReviewReport, signedFigure, type ReviewReport } from "./review-report";
+import { figure, renderReviewReport, signedFigure, type MakerDefaultRow, type ReviewReport } from "./review-report";
 
 function tiny(): ReviewReport {
   return {
@@ -24,8 +24,60 @@ function tiny(): ReviewReport {
     disagreements: [
       { vendor: "US Blanks", name: `6'2"A`, label: "N6", figure: "width", printedMm: inchesToMm(12), fileMm: inchesToMm(12.5) },
     ],
+    makerDefaults: [],
   };
 }
+
+/** Invented figures: one changed default, one unchanged, one asked for with no file. */
+const MAKER_ROWS: MakerDefaultRow[] = [
+  {
+    vendor: "Arctic Foam",
+    name: `5'8" SB`,
+    asked: "HG9",
+    became: "HG9",
+    rulePick: "Natural",
+    ruleRmsMm: 9.71,
+    makerRmsMm: 6.62,
+    fellBack: false,
+    stations: [
+      { label: "T0", printedMm: inchesToMm(1.875), ruleMm: inchesToMm(1.5), makerMm: inchesToMm(1.75) },
+      { label: "N0", printedMm: inchesToMm(4.875), ruleMm: inchesToMm(4.5), makerMm: inchesToMm(5) },
+    ],
+  },
+  {
+    vendor: "Arctic Foam",
+    name: `6'0" SB`,
+    asked: "MO6",
+    became: "MO6",
+    rulePick: "COLE66",
+    ruleRmsMm: 7.0,
+    makerRmsMm: 10.5,
+    fellBack: false,
+    stations: [{ label: "C", printedMm: 0, ruleMm: 0, makerMm: 1 }],
+  },
+  {
+    vendor: "Arctic Foam",
+    name: `7'0" SB`,
+    asked: "HG9",
+    became: "HG9",
+    rulePick: "HG9",
+    ruleRmsMm: 4.2,
+    makerRmsMm: 4.2,
+    fellBack: false,
+    stations: [],
+  },
+  {
+    vendor: "Test Foam",
+    name: `6'6" T`,
+    asked: "Retro",
+    became: "MO6",
+    rulePick: "MO6",
+    ruleRmsMm: 3.0,
+    makerRmsMm: null,
+    fellBack: true,
+    stations: [],
+  },
+];
 
 describe("renderReviewReport (Phase 22, D-14)", () => {
   const text = renderReviewReport(tiny());
@@ -71,6 +123,40 @@ describe("renderReviewReport (Phase 22, D-14)", () => {
     expect(figure(inchesToMm(2.1875))).toBe(`2 3/16" (55.6 mm)`);
     expect(signedFigure(inchesToMm(0.3125))).toBe(`+5/16" (+7.9 mm)`);
     expect(signedFigure(-inchesToMm(0.25))).toBe(`-1/4" (-6.4 mm)`);
+  });
+
+  describe("the Maker's defaults section (quick 261218-fe8)", () => {
+    const withRows = renderReviewReport({ ...tiny(), makerDefaults: MAKER_ROWS });
+
+    it("stands right after the asks, with its count", () => {
+      const at = withRows.indexOf("## Maker's defaults (4)");
+      expect(at).toBeGreaterThan(withRows.indexOf("## To ask the makers for (2)"));
+      expect(at).toBeLessThan(withRows.indexOf("## Matches (2)"));
+      expect(withRows).toContain("root-mean-square");
+    });
+
+    it("sets each maker's pick beside the old rule's, against the print", () => {
+      expect(withRows).toContain(`| Arctic Foam 5'8" SB | HG9 | 1/4" (6.6 mm) | Natural | 3/8" (9.7 mm) | closer |`);
+      expect(withRows).toContain(`| Arctic Foam 6'0" SB | MO6 | 7/16" (10.5 mm) | COLE66 | 1/4" (7.0 mm) | further |`);
+      expect(withRows).toContain(`| Arctic Foam 7'0" SB | HG9 | 3/16" (4.2 mm) | HG9 | 3/16" (4.2 mm) | same rocker |`);
+    });
+
+    it("says plainly when the maker's plug has no file, and the old rule's pick stays", () => {
+      expect(withRows).toContain(
+        "Retro was asked for; this blank has no file of it, so MO6 stays the default (D-09/D-18)",
+      );
+    });
+
+    it("lists the printed stations for each blank whose default changed, and only those", () => {
+      expect(withRows).toContain(`| Arctic Foam 5'8" SB | T0 | 1 7/8" (47.6 mm) | 1 1/2" (38.1 mm) | 1 3/4" (44.5 mm) |`);
+      expect(withRows).toContain(`| Arctic Foam 5'8" SB | N0 | 4 7/8" (123.8 mm) | 4 1/2" (114.3 mm) | 5" (127.0 mm) |`);
+      expect(withRows).toContain(`| Arctic Foam 6'0" SB | C |`);
+      expect(withRows).not.toContain(`| Arctic Foam 7'0" SB | T0 |`);
+    });
+
+    it("writes None. with no rows", () => {
+      expect(text).toMatch(/## Maker's defaults \(0\)\n\n[^\n]+\n\nNone\./);
+    });
   });
 
   it("names no file and no text from inside one", () => {

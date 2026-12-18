@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BlankCurves, Knot } from "@/lib/geometry/blank";
-import { chooseDefaultEntry, type RockerEntry } from "./default-entry";
-import { MAKER_DEFAULT_ROCKERS, chooseMakerDefault } from "./maker-defaults";
+import { chooseDefaultEntry, printedRockerOnFile, rockerRmsMm, type RockerEntry } from "./default-entry";
+import { MAKER_DEFAULT_ROCKERS, chooseMakerDefault, rockerAtPrintedStations } from "./maker-defaults";
 import { PLUG_NAMES } from "./plug-names";
 
 // Invented curves throughout: these entries prove the choice's rules, not any maker's figures.
@@ -122,5 +122,34 @@ describe("MAKER_DEFAULT_ROCKERS — the founder's table", () => {
         expect(plug, blank).not.toBe("Natural");
       }
     }
+  });
+});
+
+describe("rockerAtPrintedStations — a rocker read at the printed stations", () => {
+  it("reads the rocker where each printed station falls on the entry's own length", () => {
+    // On its printed length the knots are read exactly where printed.
+    expect(rockerAtPrintedStations(curves(60, 120), 2000, PRINTED, PRINTED_LENGTH)).toEqual([
+      { label: "T0", printedMm: 60, fileMm: 60 },
+      { label: "T12", printedMm: 15, fileMm: 15 },
+      { label: "C", printedMm: 0, fileMm: 0 },
+      { label: "N12", printedMm: 30, fileMm: 30 },
+      { label: "N0", printedMm: 120, fileMm: 120 },
+    ]);
+  });
+
+  it("reads a nose station as far in from the nose as printed on a shorter file, and agrees with the RMS", () => {
+    const shorter: BlankCurves = {
+      ...curves(0, 0),
+      rocker: [
+        [0, 50],
+        [1000, 0],
+        [1980, 100],
+      ],
+    };
+    const read = rockerAtPrintedStations(shorter, 1980, PRINTED, PRINTED_LENGTH);
+    expect(read.map((station) => station.label)).toEqual(["T0", "T12", "C", "N12", "N0"]);
+    expect(read[4].fileMm).toBeCloseTo(100, 6);
+    const rms = Math.sqrt(read.reduce((sum, s) => sum + (s.fileMm - s.printedMm) ** 2, 0) / read.length);
+    expect(rms).toBeCloseTo(rockerRmsMm(shorter, printedRockerOnFile(PRINTED, PRINTED_LENGTH, 1980)), 9);
   });
 });

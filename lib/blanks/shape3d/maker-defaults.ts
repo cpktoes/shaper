@@ -9,7 +9,9 @@
  *
  * Pure: no file system, no React, browser or database import.
  */
-import { chooseDefaultEntry, type PrintedRocker, type RockerEntry } from "./default-entry";
+import type { BlankCurves } from "@/lib/geometry/blank";
+import { preparePchip } from "@/lib/geometry/pchip";
+import { chooseDefaultEntry, printedRockerOnFile, type PrintedRocker, type RockerEntry } from "./default-entry";
 
 // Arctic Foam's own default rockers, by the maker's word via the founder, 2026-12-18 (their Natural is too flat; their catalogue draws these).
 export const MAKER_DEFAULT_ROCKERS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
@@ -54,4 +56,24 @@ export function chooseMakerDefault(
   const index = entries.findIndex((entry) => entry.name === asked);
   if (index < 0) return { index: ruleIndex, ruleIndex, asked, fellBack: true };
   return { index, ruleIndex, asked, fellBack: false };
+}
+
+/**
+ * A rocker read at each printed rocker station, each station placed on the entry's own length the way
+ * the default choice and its RMS read it (`printedRockerOnFile`): the printed figure beside the rocker's
+ * own, for the review report's station rows.
+ */
+export function rockerAtPrintedStations(
+  curves: BlankCurves,
+  fileLengthMm: number,
+  printedRocker: readonly PrintedRocker[],
+  printedLengthMm: number,
+): { label: string; printedMm: number; fileMm: number }[] {
+  const curve = preparePchip(curves.rocker.map(([x, y]) => ({ x, y })));
+  const placed = printedRockerOnFile(printedRocker, printedLengthMm, fileLengthMm);
+  return printedRocker.map((station, i) => ({
+    label: station.label,
+    printedMm: station.rockerMm,
+    fileMm: curve.sample(placed[i].fromTailMm),
+  }));
 }
