@@ -200,12 +200,36 @@ const NO_NATURAL_ARCTIC = [`6'0" SB`, `6'1" SBP`, `6'4" SBM`, `6'8" SBM`, `7'0" 
 describe("every maker's files in the generated file (Phase 22, 22-02: D-04, D-09, D-13, D-17, D-18, D-20)", () => {
   const count = (vendor: string) => GENERATED.blanks.filter((blank) => blank.vendor === vendor).length;
 
-  it("holds 142 file-backed blanks: US Blanks 80, Arctic Foam 34, Marko Foam 28", () => {
-    expect(GENERATED.blanks).toHaveLength(142);
+  // 142 became 200 when Millennium Foam's files joined as the fourth maker (quick 261218-rkt): 58 of its
+  // 61 blanks, the founder's answers of 2026-12-18 holding 9'5"P and shipping every other file.
+  it("holds 200 file-backed blanks: US Blanks 80, Arctic Foam 34, Marko Foam 28, Millennium Foam 58", () => {
+    expect(GENERATED.blanks).toHaveLength(200);
     expect(count("US Blanks")).toBe(80);
     expect(count("Arctic Foam")).toBe(34);
     expect(count("Marko Foam")).toBe(28);
-    expect(new Set(GENERATED.blanks.map((blank) => `${blank.vendor} ${blank.name}`)).size).toBe(142);
+    expect(count("Millennium Foam")).toBe(58);
+    expect(new Set(GENERATED.blanks.map((blank) => `${blank.vendor} ${blank.name}`)).size).toBe(200);
+  });
+
+  it("holds Millennium Foam 9'5\"P on its printed stations, as US Blanks 10'6\"AX (D-19; the founder, 2026-12-18)", () => {
+    expect(GENERATED.blanks.some((blank) => blank.vendor === "Millennium Foam" && blank.name === `9'5"P`)).toBe(false);
+    expect(ORACLE.variants.some((v) => v.vendor === "Millennium Foam" && v.name === `9'5"P`)).toBe(false);
+  });
+
+  it("leaves Millennium Foam 6'1\"B and 11'9\"P, which have no file yet, out of the generated file (D-15; the founder, 2026-12-18)", () => {
+    for (const name of [`6'1"B`, `11'9"P`]) {
+      expect(GENERATED.blanks.some((blank) => blank.vendor === "Millennium Foam" && blank.name === name), name).toBe(false);
+      expect(CSV.some((blank) => blank.vendor === "Millennium Foam" && blank.name === name), name).toBe(true);
+    }
+  });
+
+  it("leads every Millennium Foam blank with its Natural, with no rocker name and no rocker chooser (D-09, D-12)", () => {
+    const millennium = GENERATED.blanks.filter((blank) => blank.vendor === "Millennium Foam");
+    expect(millennium.length).toBeGreaterThan(0);
+    for (const blank of millennium) {
+      expect(blank.rockerName, blank.name).toBeUndefined();
+      expect(blank.rockers, blank.name).toBeUndefined();
+    }
   });
 
   it("names every plug rocker by the allow-list rule, A to Z after the default, at most 8 entries a blank", () => {
@@ -277,7 +301,8 @@ describe("every maker's files in the generated file (Phase 22, 22-02: D-04, D-09
 
   it("gives the thinning oracle the first, last and longest Natural of each maker", () => {
     const vendors = new Set(THINNING.variants.map((variant) => variant.vendor));
-    expect(vendors).toEqual(new Set(["US Blanks", "Arctic Foam", "Marko Foam"]));
-    expect(THINNING.variants).toHaveLength(9);
+    // Millennium Foam joined as the fourth maker (quick 261218-rkt): three more, 9 became 12.
+    expect(vendors).toEqual(new Set(["US Blanks", "Arctic Foam", "Marko Foam", "Millennium Foam"]));
+    expect(THINNING.variants).toHaveLength(12);
   });
 });
