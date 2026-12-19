@@ -1,0 +1,262 @@
+import { expect, test, type Page } from "@playwright/test";
+import { choosePhoto, madeUpBoardPhoto, openPhotoMenu, pickViewSettled, tracePhoto } from "./helpers/photo";
+
+/**
+ * Phase 23, plan 23-04 — the Photo Guide's whole menu in the founder's order and words (D-02), the dot on the Camera
+ * (D-01), the shooting line before a picture is in (D-17), and every row at a finger's size on a phone, upright and held
+ * sideways (D-21). Signed out throughout: no row carries a lock, a Pro mark or a sign-in prompt (D-14).
+ *
+ * Every picture is a made-up board drawn in the page at test time; none is a real photo and none is a committed file.
+ */
+
+const SHOOTING_LINE = "Best from straight above and well back — a close or angled shot bends the outline.";
+
+async function openTemplate(page: Page): Promise<void> {
+  await page.goto("/design/outline");
+  await expect(page.locator("[data-photo-guide-button]")).toBeVisible();
+  await expect(page.locator('[data-board-silhouette="outline"]')).toBeVisible();
+}
+
+/**
+ * The menu's rows and lines, top to bottom: a row reads as `row:words` (the See-through row by its label), the shooting
+ * line as `shooting`, and the two notes as `length` and `privacy`.
+ */
+async function menuLines(page: Page): Promise<string[]> {
+  return page
+    .locator("[data-photo-menu]")
+    .evaluate((menu) =>
+      Array.from(
+        menu.querySelectorAll(
+          "[data-photo-row], [data-photo-shooting-line], [data-photo-length-note], [data-photo-privacy-note]",
+        ),
+      ).map((el) => {
+        if (el.hasAttribute("data-photo-shooting-line")) return "shooting";
+        if (el.hasAttribute("data-photo-length-note")) return "length";
+        if (el.hasAttribute("data-photo-privacy-note")) return "privacy";
+        const row = el.getAttribute("data-photo-row") ?? "";
+        const words =
+          row === "see-through"
+            ? (el.querySelector("[data-photo-see-through-label]")?.textContent ?? "")
+            : (el.textContent ?? "");
+        return `${row}:${words.trim()}`;
+      }),
+    );
+}
+
+const MENU_WITHOUT_PHOTO = ["upload:Upload Photo…", "shooting", "length", "privacy"];
+
+function menuWithPhoto(percent: number): string[] {
+  return [
+    "upload:Replace Photo…",
+    "again:Pick the Tips Again",
+    "show:Show Photo",
+    "crop:Crop to This Board",
+    `see-through:See-through — ${String(percent)}%`,
+    "remove:Remove Photo",
+    "length",
+    "privacy",
+  ];
+}
+
+/** The page's Undo: absent (nothing to undo yet), or there and enabled or disabled. */
+async function undoState(page: Page): Promise<string> {
+  const undo = page.getByRole("button", { name: "Undo", exact: true }).filter({ visible: true });
+  if ((await undo.count()) === 0) return "absent";
+  return (await undo.first().isDisabled()) ? "disabled" : "enabled";
+}
+
+async function closeMenu(page: Page): Promise<void> {
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-photo-menu]")).toHaveCount(0);
+}
+
+test.describe("the Photo Guide menu on a computer", () => {
+  test.beforeEach(({}, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "the menu's rows and controls are proved once, on a computer");
+  });
+
+  test("before a picture: Upload Photo…, the shooting line and the two notes, and no dot", async ({ page }) => {
+    await openTemplate(page);
+    await expect(page.locator("[data-photo-dot]")).toHaveCount(0);
+    await openPhotoMenu(page);
+    expect(await menuLines(page)).toEqual(MENU_WITHOUT_PHOTO);
+    await expect(page.locator("[data-photo-shooting-line]")).toHaveText(SHOOTING_LINE);
+    // D-14: nothing in the menu asks the shaper to sign in or pay.
+    await expect(page.locator("[data-photo-menu]")).not.toContainText(/sign in|pro\b|upgrade/i);
+  });
+
+  test("the pick view never holds the shooting line", async ({ page }) => {
+    await openTemplate(page);
+    const photo = await madeUpBoardPhoto(page);
+    await choosePhoto(page, photo.file);
+    await pickViewSettled(page);
+    await expect(page.locator("[data-pick-tips]")).not.toContainText(SHOOTING_LINE);
+    await expect(page.locator("[data-photo-shooting-line]")).toHaveCount(0);
+  });
+
+  test("after a trace the rows read in D-02's order, the shooting line is gone and the dot is drawn", async ({ page }) => {
+    await openTemplate(page);
+    await tracePhoto(page, await madeUpBoardPhoto(page));
+    await expect(page.locator("[data-photo-dot]")).toHaveCount(1);
+    await expect(page.locator("[data-photo-guide-button]")).toHaveAttribute("aria-label", "Photo Guide");
+    await openPhotoMenu(page);
+    expect(await menuLines(page)).toEqual(menuWithPhoto(35));
+    await expect(page.locator("[data-photo-shooting-line]")).toHaveCount(0);
+    await expect(page.locator('[data-photo-row="show"]')).toHaveAttribute("aria-checked", "true");
+    await expect(page.locator('[data-photo-row="crop"]')).toHaveAttribute("aria-checked", "true");
+  });
+
+  test("Show Photo off takes the picture away and on brings it back with the same picks", async ({ page }) => {
+    await openTemplate(page);
+    await tracePhoto(page, await madeUpBoardPhoto(page));
+    const layer = page.locator("[data-photo-layer]");
+    const nose = await layer.getAttribute("data-photo-nose");
+    const tail = await layer.getAttribute("data-photo-tail");
+    await openPhotoMenu(page);
+    const show = page.locator('[data-photo-row="show"]');
+    await show.click();
+    await expect(show).toHaveAttribute("aria-checked", "false");
+    await expect(layer).toHaveCount(0);
+    // A hidden picture is still in: the dot stays.
+    await expect(page.locator("[data-photo-dot]")).toHaveCount(1);
+    await show.click();
+    await expect(show).toHaveAttribute("aria-checked", "true");
+    await expect(layer).toHaveCount(1);
+    await expect(layer).toHaveAttribute("data-photo-nose", nose ?? "");
+    await expect(layer).toHaveAttribute("data-photo-tail", tail ?? "");
+  });
+
+  test("See-through moves the picture's opacity, makes no Undo step and brings no ghost", async ({ page }) => {
+    await openTemplate(page);
+    await tracePhoto(page, await madeUpBoardPhoto(page));
+    const undoBefore = await undoState(page);
+    const ghosts = page.getByRole("button", { name: /ghost of the last edit/ });
+    const ghostsBefore = await ghosts.count();
+    await openPhotoMenu(page);
+
+    const slider = page.getByRole("slider", { name: "See-through" });
+    const thumb = page.locator('[data-photo-row="see-through"] [data-slot="slider-thumb"]');
+    const label = page.locator("[data-photo-see-through-label]");
+    const image = page.locator("[data-photo-image]");
+    await slider.focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expect(label).toHaveText("See-through — 45%");
+    await expect(image).toHaveAttribute("opacity", "0.45");
+    await expect(slider).toHaveAttribute("aria-valuetext", "45%");
+    await page.keyboard.press("Home");
+    await expect(label).toHaveText("See-through — 10%");
+    await expect(image).toHaveAttribute("opacity", "0.1");
+    await page.keyboard.press("End");
+    await expect(label).toHaveText("See-through — 90%");
+    await expect(image).toHaveAttribute("opacity", "0.9");
+
+    // A real press and drag of the dot, the path that reports a hold: back towards Faint.
+    const box = await thumb.boundingBox();
+    if (!box) throw new Error("no slider dot");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x - 120, box.y + box.height / 2, { steps: 8 });
+    await page.mouse.up();
+    await expect(label).not.toHaveText("See-through — 90%");
+    const dragged = Number(await image.getAttribute("opacity"));
+    expect(dragged).toBeLessThan(0.9);
+    expect(dragged).toBeGreaterThanOrEqual(0.1);
+
+    await closeMenu(page);
+    expect(await undoState(page)).toBe(undoBefore);
+    expect(await ghosts.count()).toBe(ghostsBefore);
+  });
+
+  test("Remove Photo takes the picture, the dot and the rows away, and lets the picture go", async ({ page }) => {
+    await openTemplate(page);
+    await tracePhoto(page, await madeUpBoardPhoto(page));
+    const url = (await page.locator("[data-photo-image]").getAttribute("href")) ?? "";
+    expect(url.startsWith("blob:")).toBe(true);
+    await openPhotoMenu(page);
+    await page.locator('[data-photo-row="remove"]').click();
+    await expect(page.locator("[data-photo-menu]")).toHaveCount(0);
+    await expect(page.locator("[data-photo-layer]")).toHaveCount(0);
+    await expect(page.locator("[data-photo-dot]")).toHaveCount(0);
+    await openPhotoMenu(page);
+    expect(await menuLines(page)).toEqual(MENU_WITHOUT_PHOTO);
+    const fetched = await page.evaluate(async (href) => {
+      try {
+        await fetch(href);
+        return "fetched";
+      } catch {
+        return "refused";
+      }
+    }, url);
+    expect(fetched).toBe("refused");
+  });
+});
+
+/** The popup's box and the window's size, and every row's height. */
+async function menuFit(page: Page) {
+  return page.locator("[data-photo-menu]").evaluate((menu) => {
+    const box = menu.getBoundingClientRect();
+    const rows = Array.from(menu.querySelectorAll("[data-photo-row]")).map((row) => ({
+      row: row.getAttribute("data-photo-row") ?? "",
+      height: row.getBoundingClientRect().height,
+    }));
+    return {
+      box: { left: box.left, top: box.top, right: box.right, bottom: box.bottom },
+      window: { width: window.innerWidth, height: window.innerHeight },
+      rows,
+      scrolls: menu.scrollHeight > menu.clientHeight + 1,
+    };
+  });
+}
+
+/** The popup lies inside the window, and its last line can be scrolled into view inside it. */
+async function expectMenuFits(page: Page): Promise<Awaited<ReturnType<typeof menuFit>>> {
+  // The popup's opening animation scales it; wait until it has finished.
+  await expect
+    .poll(() =>
+      page.locator("[data-photo-menu]").evaluate((el) => el.getAnimations().filter((a) => a.playState === "running").length),
+    )
+    .toBe(0);
+  const fit = await menuFit(page);
+  expect(fit.box.left).toBeGreaterThanOrEqual(0);
+  expect(fit.box.top).toBeGreaterThanOrEqual(0);
+  expect(fit.box.right).toBeLessThanOrEqual(fit.window.width);
+  expect(fit.box.bottom).toBeLessThanOrEqual(fit.window.height);
+  const last = page.locator("[data-photo-menu] [data-photo-privacy-note]");
+  await last.scrollIntoViewIfNeeded();
+  const lastBox = await last.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { top: r.top, bottom: r.bottom };
+  });
+  expect(lastBox.top).toBeGreaterThanOrEqual(fit.box.top - 0.5);
+  expect(lastBox.bottom).toBeLessThanOrEqual(fit.box.bottom + 0.5);
+  return fit;
+}
+
+test.describe("the Photo Guide menu on a phone", () => {
+  test.beforeEach(({}, testInfo) => {
+    test.skip(testInfo.project.name === "desktop", "a finger's sizes and a phone's window");
+  });
+
+  test("every row is 44 dots tall and the menu fits the window, upright and sideways", async ({ page }, testInfo) => {
+    await openTemplate(page);
+    await tracePhoto(page, await madeUpBoardPhoto(page));
+    await expect(page.locator("[data-photo-dot]")).toHaveCount(1);
+    await openPhotoMenu(page);
+    expect(await menuLines(page)).toEqual(menuWithPhoto(35));
+    const upright = await expectMenuFits(page);
+    for (const row of upright.rows) expect(row.height, row.row).toBeGreaterThanOrEqual(44);
+    await closeMenu(page);
+
+    const sideways = testInfo.project.name === "iphone" ? { width: 844, height: 390 } : { width: 863, height: 360 };
+    await page.setViewportSize(sideways);
+    await expect(page.locator("[data-photo-guide-button]")).toBeVisible();
+    await openPhotoMenu(page);
+    const turned = await expectMenuFits(page);
+    for (const row of turned.rows) expect(row.height, row.row).toBeGreaterThanOrEqual(44);
+    testInfo.annotations.push({
+      type: "menu height",
+      description: `${String(sideways.width)}×${String(sideways.height)}: ${String(Math.round(turned.box.bottom - turned.box.top))} dots, scrolls inside itself: ${String(turned.scrolls)}`,
+    });
+  });
+});
