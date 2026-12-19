@@ -5,7 +5,7 @@ milestone_name: Photo Tracing
 current_phase: 23
 current_phase_name: Trace a Template from a Board Photo
 status: executing
-stopped_at: Phase 23 wave 1 done (23-01 tracer); wave 2 next
+stopped_at: Phase 23 wave 2 done and merged-gate green (23-02, 23-03, 23-04); wave 3 (23-05) next
 last_updated: "2026-12-19T02:19:58.999Z"
 last_activity: 2026-12-18
 last_activity_desc: Milestone v1.7 Photo Tracing opened with Phase 23
@@ -13,8 +13,8 @@ progress:
   total_phases: 1
   completed_phases: 0
   total_plans: 6
-  completed_plans: 1
-  percent: 17
+  completed_plans: 4
+  percent: 67
 ---
 
 # Project State
@@ -35,7 +35,7 @@ Archived: the roadmap as shipped in [milestones/v1.6-ROADMAP.md](milestones/v1.6
 Before this: v1.5 — Ready for the Shapers — closed 2026-11-14, archived and tagged `v1.5`; v1.0–v1.4 sit alongside.
 
 Phase: 23 (Trace a Template from a Board Photo) — EXECUTING
-Plan: 2 of 6
+Plan: 5 of 6
 Status: Executing Phase 23
 Last activity: 2026-12-18 — Phase 23 execution started
 
