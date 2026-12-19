@@ -83,6 +83,10 @@ import { useViewerZoom, zoomDashToken } from "@/components/viewer/zoom-viewport"
 import { parseViewBox, rectInContentFrame } from "@/components/viewer/zoom-math";
 import { ZoomGrid } from "@/components/viewer/zoom-grid";
 import { useEditHold } from "@/components/design/edit-hold";
+import type { BoardTips } from "@/lib/geometry/photo-guide";
+import { tipsMatrix } from "@/lib/geometry/photo-guide";
+import type { PhotoGuideState } from "./photo-guide-store";
+import { PhotoLayer } from "./photo-layer";
 
 // The frame's numbers and the closed-path construction live in `outline-frame.ts` (a plain module the printed order form reads
 // too); `outlineViewMetrics` stays importable from here, as every consumer already does.
@@ -185,6 +189,14 @@ interface OutlineViewerProps {
    * (the default) draws nothing extra — today's single silhouette path, unchanged.
    */
   ghostGeometry?: OutlineGeometry | null;
+  /**
+   * TEMPLATE's traced photo (Phase 23, D-10, D-18): a picture of a real board, drawn behind the outline with its picked
+   * nose on this drawing's nose tip and its picked tail on the tail's end at the stringer. Handed down by
+   * `outline-editor.tsx` alone; every other caller (the order form, the cards, the GUIDE) never passes it, which is what
+   * keeps the photo off paper, thumbnails and every other page by construction. While it is shown, the board's own fill
+   * is left off so the picture shows through the outline. `null` (the default) draws nothing extra.
+   */
+  photo?: PhotoGuideState | null;
   /** The calculated fin marks, drawn on the template as one accent line per fin from trailing to
    * leading edge, with a dot at each end (Template.dc.html lines 178-182). Optional so the
    * viewer still renders standalone before fins are wired up. */
@@ -353,6 +365,7 @@ export function OutlineViewer({
   outline,
   showConstruction,
   ghostGeometry = null,
+  photo = null,
   finMarks = [],
   hideCallouts = false,
   hideFinMarks = false,
@@ -428,6 +441,10 @@ export function OutlineViewer({
   // anyway, but the guard holds even if a future guard ever did) — see `ghostGeometry`'s own doc
   // comment on why the ghost must never reach paper or a thumbnail.
   const ghostPath = ghostGeometry && !hideCallouts ? silhouettePath(ghostGeometry) : null;
+  // Phase 23 (D-10): the drawing's own nose tip and the tail's end, both on the stringer — where the photo's picked tips
+  // land. Station 0 is the tail's end for every tail shape, a swallow's two points included.
+  const photoTips: BoardTips = { nose: { x: centerlineX, y: tipPy }, tail: { x: centerlineX, y: tailPy } };
+  const photoShown = photo !== null && photo.shown && tipsMatrix(photo.picks, photoTips) !== null;
   // Kept as its own binding (not only computed inside `silhouettePath` above) because the touch-
   // drag bounds calculation below still needs the LIVE board's own tail-close station, in inches.
   const centerCloseIn = mmToInches(geometry.centreCloseStation);
@@ -1222,10 +1239,14 @@ export function OutlineViewer({
           and an unhooked copy of this same outline draws the dark ink line on top of both. SVG
           already paints a path's fill before its line, so with no ghost this is exactly the one
           path this file has always drawn. */}
+      {/* Phase 23 (D-10, D-11): the traced photo, behind the board and inside this group, so zoom, Wide View and Rotate
+          carry it with the outline. While it shows, the board's fill (an opaque colour) is left off below, or the
+          picture would be hidden inside the outline. */}
+      {photo && <PhotoLayer photo={photo} tips={photoTips} />}
       <path
         data-board-silhouette="outline"
         d={outlinePath}
-        fill="var(--outline-board-fill)"
+        fill={photoShown ? "none" : "var(--outline-board-fill)"}
         stroke={ghostPath ? "none" : "var(--outline-ink)"}
         strokeWidth={2 * zoomUnit}
       />

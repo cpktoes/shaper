@@ -54,6 +54,11 @@ const LOCKABLE_FILES = [
   "components/3d/three-d-rack-controls.tsx",
   // Quick 261112-dbi: the Board file preview only shows the file and saves it, so every button there is data-lock-exempt.
   "components/3d/brd-preview-dialog.tsx",
+  // Phase 23 (23-01): the photo guide only changes what is seen — the Camera, its menu's rows, the file input and the
+  // Pick the Tips view's buttons — so every control there is data-lock-exempt.
+  "components/outline/photo-guide-button.tsx",
+  "components/outline/photo-guide-host.tsx",
+  "components/outline/pick-tips-dialog.tsx",
 ];
 
 /** `PillButton` (fin-controls.tsx) is not listed: it reads the lock itself, so every use is covered and

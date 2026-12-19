@@ -19,6 +19,8 @@ import { FinPlacementIcon } from "./fin-placement-icon";
 import { WingControls } from "./wing-controls";
 import { WingsPanel } from "./wings-panel";
 import { WingDialInDialog } from "./wing-dial-in-dialog";
+import { PhotoGuideButton } from "./photo-guide-button";
+import { PhotoGuideHost, usePhotoGuideHost } from "./photo-guide-host";
 import { TemplateGuide } from "@/components/guide/template-guide";
 import { useUnits } from "@/components/units-provider";
 import { nextWing } from "@/lib/geometry/wings";
@@ -122,6 +124,9 @@ export function OutlineEditor() {
   const [wingsWholeBoard, setWingsWholeBoard] = useState(false);
   /** The "Dial in your wing placement" pop-up (D4), opened by the first wing. */
   const [dialInOpen, setDialInOpen] = useState(false);
+  /** The photo guide (Phase 23): a photo of a real board traced under the outline. View state, never saved — the photo
+   * lives in its own store outside the design state, and reaches the drawing only as the VIEWER's `photo` prop below. */
+  const photoGuide = usePhotoGuideHost();
   const templateTabs = [
     { id: "viewer" as const, label: "VIEWER" },
     { id: "wings" as const, label: wingCount === 0 ? "ADD WINGS" : `WINGS · ${wingCount}` },
@@ -328,6 +333,10 @@ export function OutlineEditor() {
             <GhostIcon className="size-6" />
           </ViewerToolbarButton>
         )}
+        {/* Phase 23 (D-01): the Camera, appended after everything above, so it is always the row's leftmost button and
+            every button that was there keeps its place; it steps one place left when the ghost button appears. Drawn
+            at every width and pointer: tracing a photo is as useful on a phone as on a computer. */}
+        <PhotoGuideButton host={photoGuide} />
       </ViewerToolbar>
       {/* The zoom level and its buttons, in their own row under the icons (P2). */}
       <ViewerZoomControl />
@@ -355,6 +364,8 @@ export function OutlineEditor() {
               hideFinMarks={!showFins}
               pinCalloutText
               orientation={boardOrientation}
+              // Phase 23 (D-18): the one place the traced photo is handed to a drawing.
+              photo={photoGuide.photo}
             />
           </div>
         </div>
@@ -463,6 +474,9 @@ export function OutlineEditor() {
       phonePinned="66dvh"
     />
     <WingDialInDialog open={dialInOpen} onOpenChange={setDialInOpen} />
+    {/* The photo guide's file input and its Pick the Tips view, outside the zoom provider keyed on the board's
+        orientation, so turning a phone mid-pick loses nothing. */}
+    <PhotoGuideHost host={photoGuide} />
     </>
   );
 }
