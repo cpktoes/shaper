@@ -235,16 +235,18 @@ Opened at the founder's word on 2026-12-18 ("Lets start this on it's own branch,
 **Requirements**: none filed — the founder's rulings in `.planning/todos/pending/2026-12-18-trace-a-template-from-a-board-photo.md` and sketch 028 (`.planning/sketches/028-photo-trace/`), carried into 23-CONTEXT.md as decisions
 **Depends on:** Phase 22
 **Success Criteria** (what must be TRUE):
+
   1. A Camera button at the left end of TEMPLATE's viewer toolbar opens a Photo Guide menu (Upload / Replace, Pick the Tips Again, Show Photo, Crop to This Board, a See-through slider at 35%, Remove Photo, the length note and the privacy line), on a computer and on a phone, with nothing already on the toolbar moved.
   2. Choosing a photo opens a full-screen Pick the Tips view where the shaper zooms (pinch, wheel, buttons), pans and places 1 Nose and 2 Tail, each with a long level line and a ×6 loupe, one wording for every tail shape.
   3. After Done, the photo sits behind the whole outline, turned and scaled so the picked tips land exactly on the design's tips, and stays lined up through the viewer's zoom, Wide View, the turn to horizontal and a change of board length; the rotate-and-scale maths is pure in `lib/geometry/` with unit tests.
   4. The photo lasts while the shaper moves between design pages on the same board and is gone after a reload, on opening or starting another board, or on Remove; it is never sent to the server and never reaches a saved board, a board file, the Shop, an export or a printout — a test fails if it ever enters the board's saved data.
   5. Slate shows the photo as it is; a small chip on the viewer hides or removes it; /privacy carries one sentence that a template photo never leaves the device.
-**Plans:** 6 plans
+
+**Plans:** 1/6 plans executed
 
 Plans:
 
-- [ ] 23-01-PLAN.md — the tracer: Camera button, two picked tips, the photo under the outline on its tips; the fit's maths and words; the toolbar's tests and one desktop picture follow the Camera (wave 1)
+- [x] 23-01-PLAN.md — the tracer: Camera button, two picked tips, the photo under the outline on its tips; the fit's maths and words; the toolbar's tests and one desktop picture follow the Camera (wave 1)
 - [ ] 23-02-PLAN.md — how long the photo lives and where it never goes: dropped when another board is opened, a test that walks the code for leaks, the /privacy sentence (wave 2)
 - [ ] 23-03-PLAN.md — the Pick the Tips view: zoom and pan, markers that slide, level lines, the stringer, the loupe, one wording for every tail (wave 2)
 - [ ] 23-04-PLAN.md — the Photo Guide menu in order, the dot, the chip, the See-through slider, Crop to This Board, the photo as it is in Slate (wave 2)
@@ -280,4 +282,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 20. Pro Files — One Long Sheet and 3D CAD Files | 5/5 | Complete    | 2026-12-10 |
 | 21. Community Board Shop | 11/11 | Complete    | 2026-12-12 |
 | 22. High-Res Blanks from the Makers' Shape3D Files | 7/7 | Complete    | 2026-12-15 |
-| 23. Trace a Template from a Board Photo | 0/0 | Not started | — |
+| 23. Trace a Template from a Board Photo | 1/6 | In Progress|  |
