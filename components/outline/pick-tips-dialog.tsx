@@ -10,16 +10,19 @@
  * Nothing here reads or writes the store: the view answers its picks with `onDone`, and `onCancel` for Cancel or Escape.
  * It only changes what is seen, so every control is `data-lock-exempt`.
  */
-import { type PointerEvent as ReactPointerEvent, useRef, useState } from "react";
+import { useState } from "react";
+import { ZoomInIcon, ZoomOutIcon } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { FULL_SCREEN_CLASS, LARGE_DIALOG_CLASS } from "@/components/rocker/blank-picker-dialog";
-import { useSvgClientSize } from "@/components/viewer/callout-primitives";
+import { useViewerZoomSteps, ViewerZoomProvider } from "@/components/viewer/zoom-viewport";
+import { formatZoomLevel, snapZoom } from "@/components/viewer/zoom-math";
 import { cn } from "@/lib/utils";
-import { clampToPhoto, picksAreUsable, type PhotoPicks, type PhotoPoint } from "@/lib/geometry/photo-guide";
+import { picksAreUsable, type PhotoPicks } from "@/lib/geometry/photo-guide";
 import type { PhotoLengthNote } from "@/lib/geometry/photo-guide-text";
 import type { LoadedPhoto } from "./photo-guide-store";
 import { PHOTO_GUIDE_COPY } from "./photo-guide-copy";
 import { PhotoNotes } from "./photo-guide-button";
+import { type PickPhase, PickTipsStage, type StagePicks } from "./pick-tips-stage";
 
 export interface PickTipsDialogProps {
   open: boolean;
@@ -65,11 +68,6 @@ export function PickTipsDialog({ open, photo, initialPicks, lengthNote, onCancel
   );
 }
 
-interface PartialPicks {
-  nose: PhotoPoint | null;
-  tail: PhotoPoint | null;
-}
-
 function PickTipsBody({
   photo,
   initialPicks,
@@ -83,30 +81,15 @@ function PickTipsBody({
   onCancel: () => void;
   onDone: (picks: PhotoPicks) => void;
 }) {
-  const [picks, setPicks] = useState<PartialPicks>(() =>
+  // A second visit starts with both marks exactly where they were left (D-09).
+  const [picks, setPicks] = useState<StagePicks>(() =>
     initialPicks ? { nose: initialPicks.nose, tail: initialPicks.tail } : { nose: null, tail: null },
   );
-  const svgRef = useRef<SVGSVGElement>(null);
-  const box = useSvgClientSize(svgRef);
-  // Picture pixels per screen dot, so a marker keeps its size on screen whatever the picture's size.
-  const fit = box.width > 0 && box.height > 0 ? Math.min(box.width / photo.width, box.height / photo.height) : 0;
-  const unit = fit > 0 ? 1 / fit : 1;
+  const [phase, setPhase] = useState<PickPhase>(initialPicks ? "fine-tune" : "place-nose");
 
   const complete: PhotoPicks | null = picks.nose && picks.tail ? { nose: picks.nose, tail: picks.tail } : null;
   const canFinish = complete !== null && picksAreUsable(complete);
-  const instruction = picks.nose === null ? PHOTO_GUIDE_COPY.tapNose : PHOTO_GUIDE_COPY.tapTail;
-
-  function onStagePress(event: ReactPointerEvent<SVGSVGElement>) {
-    if (event.button !== 0) return;
-    const next = picks.nose === null ? "nose" : picks.tail === null ? "tail" : null;
-    if (next === null) return;
-    const svg = svgRef.current;
-    const matrix = svg?.getScreenCTM();
-    if (!svg || !matrix) return;
-    const local = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
-    const point = clampToPhoto({ x: local.x, y: local.y }, photo);
-    setPicks((prev) => ({ ...prev, [next]: point }));
-  }
+  const instruction = phase === "place-nose" ? PHOTO_GUIDE_COPY.tapNose : PHOTO_GUIDE_COPY.tapTail;
 
   return (
     <>
@@ -139,28 +122,13 @@ function PickTipsBody({
       <p className="flex-none border-b border-surf-line-faint px-4 py-2 text-sm text-surf-ink max-shell:px-3 [@media(max-height:500px)]:px-3" aria-live="polite">
         {instruction}
       </p>
-      <div className="relative min-h-0 flex-1 bg-surf-canvas">
-        <svg
-          ref={svgRef}
-          data-pick-stage
-          viewBox={`0 0 ${photo.width} ${photo.height}`}
-          preserveAspectRatio="xMidYMid meet"
-          className="absolute inset-0 block h-full w-full cursor-crosshair touch-none select-none"
-          onPointerDown={onStagePress}
-        >
-          <image
-            data-pick-image
-            href={photo.url}
-            x={0}
-            y={0}
-            width={photo.width}
-            height={photo.height}
-            preserveAspectRatio="none"
-          />
-          {picks.nose && <TipMarker point={picks.nose} number={1} which="nose" unit={unit} />}
-          {picks.tail && <TipMarker point={picks.tail} number={2} which="tail" unit={unit} />}
-        </svg>
-      </div>
+      {/* The view's own zoom, apart from the drawing's: it starts at 1x each time the view opens. */}
+      <ViewerZoomProvider>
+        <div className="relative min-h-0 flex-1 overflow-hidden bg-surf-canvas">
+          <PickTipsStage photo={photo} picks={picks} onPicksChange={setPicks} onPhaseChange={setPhase} />
+          <PickZoomRow />
+        </div>
+      </ViewerZoomProvider>
       <PhotoNotes
         lengthNote={lengthNote}
         className="flex-none border-t border-surf-line-faint px-4 py-2 max-shell:px-3 [@media(max-height:500px)]:px-3"
@@ -169,31 +137,58 @@ function PickTipsBody({
   );
 }
 
-/** A numbered crosshair on a picked tip, drawn at a fixed size on screen. */
-function TipMarker({ point, number, which, unit }: { point: PhotoPoint; number: number; which: "nose" | "tail"; unit: number }) {
-  const r = 11 * unit;
-  const tick = 6 * unit;
+/**
+ * A 44-dot touch box round a 34-dot bordered button on a coarse pointer. The viewers' own `COARSE_TOUCH_BOX` reaches 5
+ * dots out from the padding box, which inside a 1-dot border makes 42 (measured on a Pixel 7); 6 makes 44.
+ */
+const PICK_ZOOM_TOUCH_BOX = "coarse:relative coarse:after:absolute coarse:after:-inset-[6px] coarse:after:content-['']";
+
+const ZOOM_BUTTON_CLASS = cn(
+  "inline-flex size-[34px] flex-none cursor-pointer items-center justify-center rounded-md border border-surf-line bg-surf-ground p-1 text-surf-ink-muted transition-colors outline-none hover:bg-surf-accent hover:text-surf-on-accent focus-visible:ring-2 focus-visible:ring-surf-accent-ink",
+  "disabled:cursor-default disabled:opacity-40 disabled:hover:bg-surf-ground disabled:hover:text-surf-ink-muted",
+  PICK_ZOOM_TOUCH_BOX,
+);
+
+/**
+ * −, the level and + at the stage's bottom-right corner (D-05), drawn on a computer AND on a phone: the viewers' own
+ * row hides its − and + on a touch screen because a pinch does the zooming there, but here a thumb may want a plain
+ * step in. Each button is 34 dots drawn with a 44-dot touch box on a coarse pointer.
+ */
+function PickZoomRow() {
+  const { zoom, maxZoom, stepBy } = useViewerZoomSteps();
   return (
-    <g data-pick-marker={which} pointerEvents="none" aria-hidden>
-      <circle cx={point.x} cy={point.y} r={r} fill="none" stroke="var(--color-surf-ground)" strokeWidth={3.4 * unit} />
-      <circle cx={point.x} cy={point.y} r={r} fill="none" stroke="var(--color-surf-accent-ink)" strokeWidth={1.5 * unit} />
-      <path
-        d={`M ${point.x - r - tick} ${point.y} H ${point.x - r + tick} M ${point.x + r - tick} ${point.y} H ${point.x + r + tick} M ${point.x} ${point.y - r - tick} V ${point.y - r + tick} M ${point.x} ${point.y + r - tick} V ${point.y + r + tick}`}
-        stroke="var(--color-surf-accent-ink)"
-        strokeWidth={1.5 * unit}
-      />
-      <circle cx={point.x + r * 1.6} cy={point.y - r * 1.6} r={8 * unit} fill="var(--color-surf-accent-ink)" />
-      <text
-        x={point.x + r * 1.6}
-        y={point.y - r * 1.6}
-        dy="0.35em"
-        textAnchor="middle"
-        fontSize={11 * unit}
-        fontWeight={700}
-        fill="var(--color-surf-ground)"
+    <div role="group" aria-label="Zoom" className="absolute right-3 bottom-3 z-10 flex items-center gap-1.5">
+      <button
+        type="button"
+        data-pick-zoom="out"
+        data-lock-exempt
+        aria-label={PHOTO_GUIDE_COPY.zoomOut}
+        title={PHOTO_GUIDE_COPY.zoomOut}
+        disabled={zoom <= 1}
+        className={ZOOM_BUTTON_CLASS}
+        onClick={() => stepBy(-1)}
       >
-        {number}
-      </text>
-    </g>
+        <ZoomOutIcon className="size-6" />
+      </button>
+      <div
+        data-pick-zoom="level"
+        data-zoom-level={String(zoom)}
+        className="flex h-[34px] min-w-12 flex-none items-center justify-center rounded-md border border-surf-line bg-surf-ground px-2 text-sm font-semibold tabular-nums text-surf-ink-muted"
+      >
+        {formatZoomLevel(zoom)}
+      </div>
+      <button
+        type="button"
+        data-pick-zoom="in"
+        data-lock-exempt
+        aria-label={PHOTO_GUIDE_COPY.zoomIn}
+        title={PHOTO_GUIDE_COPY.zoomIn}
+        disabled={zoom >= snapZoom(maxZoom, maxZoom)}
+        className={ZOOM_BUTTON_CLASS}
+        onClick={() => stepBy(1)}
+      >
+        <ZoomInIcon className="size-6" />
+      </button>
+    </div>
   );
 }
