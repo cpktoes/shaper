@@ -8,6 +8,8 @@ import { ViewerZoomControl, ViewerZoomProvider } from "@/components/viewer/zoom-
 import type { OutlineSpec } from "@/lib/geometry/board";
 import { FinPlacementIcon } from "./fin-placement-icon";
 import { OutlineViewer } from "./outline-viewer";
+import { PhotoChip } from "./photo-chip";
+import type { PhotoGuideState } from "./photo-guide-store";
 import { WingCloseUp } from "./wing-close-up";
 
 /**
@@ -41,6 +43,11 @@ import { WingCloseUp } from "./wing-close-up";
  * while the sidebar keeps the wing controls, so a wing can be tuned with the whole board in view.
  * The choice is the editor's, so it holds across trips to the VIEWER tab and back; never saved. Each
  * view starts at 1x (the zoom provider is keyed on it).
+ *
+ * The traced photo (Phase 23, D-15, D-03): `outline-editor.tsx` hands TEMPLATE's photo here as the `photo` prop, and it
+ * goes on to whichever drawing is shown — the close-up or the whole board — drawn under the board on the same two tips
+ * as the VIEWER's. The chip sits in the panel's bottom-right corner as on the VIEWER, with its eye and its ×; WINGS has
+ * no Camera, so its words are a plain label here (flagged for the founder). Nothing is added to the toolbar (D-21).
  */
 export interface WingsPanelProps {
   outline: OutlineSpec;
@@ -56,6 +63,8 @@ export interface WingsPanelProps {
   /** True while the tab shows the whole board instead of the tail close-up. */
   wholeBoard: boolean;
   onToggleWholeBoard: () => void;
+  /** TEMPLATE's traced photo (Phase 23, D-15, D-18), or null; handed on to the drawing and the chip, never kept. */
+  photo?: PhotoGuideState | null;
 }
 
 export function WingsPanel({
@@ -69,6 +78,7 @@ export function WingsPanel({
   viewerOrientation,
   wholeBoard,
   onToggleWholeBoard,
+  photo = null,
 }: WingsPanelProps) {
   const { outlineGeometry, baseOutlineGeometry, finPlacement, updateOutline, locked: boardLocked, wingFinEdges } =
     useDesign();
@@ -130,6 +140,7 @@ export function WingsPanel({
             hideFinMarks={!showFins}
             pinCalloutText
             orientation={viewerOrientation}
+            photo={photo}
           />
         ) : (
         <WingCloseUp
@@ -145,10 +156,19 @@ export function WingsPanel({
           onWingsChange={boardLocked ? undefined : (wings) => updateOutline({ wings })}
           edges={wingFinEdges}
           viewerOrientation={viewerOrientation}
+          photo={photo}
         />
         )}
       </div>
       </ViewerZoomProvider>
+      {/* Phase 23 (D-03): the chip, as on the VIEWER, outside the zoom provider so it never zooms or pans. WINGS has no
+          Camera, so its words open nothing, and it is drawn in its trimmed form (`Photo 35%`, the eye, the ×) at every
+          width. At a computer's width it takes the bottom-left corner as on the VIEWER (the Undo pair owns the
+          bottom-right). Below it, in the tail close-up, it takes the bottom-left too, under the wing cards' gutter: the
+          tail sits right of the panel's middle and reaches the bottom-right corner (measured 2026-12-18: there the chip
+          lay on the default board's tail on an iPhone). The whole-board view keeps the VIEWER's bottom-right below the
+          line, since its TAIL BLOCK card holds the bottom-left. */}
+      <PhotoChip photo={photo} compact className={wholeBoard ? undefined : "right-auto left-0"} />
     </div>
   );
 }

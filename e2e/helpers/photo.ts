@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import type { FilePayload } from "./brand-pictures";
 
 /**
@@ -223,8 +223,10 @@ export interface PhotoRegistration {
  * stringer), carried through the silhouette's screen matrix; the picks from the layer's attributes, through the
  * picture's own screen matrix. A stroked element's client rectangle is never measured.
  */
-export async function photoRegistration(page: Page): Promise<PhotoRegistration> {
-  return page.locator("[data-photo-layer]").evaluate((layer) => {
+export async function photoRegistration(page: Page, options: { scope?: Locator } = {}): Promise<PhotoRegistration> {
+  // `scope`: the one drawing to measure in (the WINGS whole-board view), measured against its own outline as the VIEWER is.
+  const within = options.scope ?? page;
+  return within.locator("[data-photo-layer]").evaluate((layer) => {
     const svg = (layer as SVGGElement).ownerSVGElement;
     const silhouette = svg?.querySelector<SVGGraphicsElement>('[data-board-silhouette="outline"]');
     const image = layer.querySelector<SVGGraphicsElement>("[data-photo-image]");
@@ -246,4 +248,47 @@ export async function photoRegistration(page: Page): Promise<PhotoRegistration> 
       tail: Math.hypot(pickedTail.x - tailTip.x, pickedTail.y - tailTip.y),
     };
   });
+}
+
+/**
+ * How far the picture's picked tips lie from the WINGS close-up's own tips, in screen dots (Phase 23, D-15, D-11).
+ *
+ * The close-up shows only the tail end of the board, so its nose is never drawn and its ink line starts at the tail's
+ * pod; neither the fill's box nor the ink line's own tail edge is station zero. What is always true is that the ink
+ * line `[data-board-silhouette='wings']` runs up each side to the window's cut at `hi`, so the nose-side (top) edge of
+ * its own box, in the drawing's units, is `closeUpFrame`'s `toY(hi)`. With the svg's `data-window-hi-in` (hi) and
+ * `data-units-per-inch`, and the `[data-wing-stringer]` line's `x1` (the frame's `cx`), the frame's `toY(0)` (the
+ * tail's end) is that edge plus `hi` inches and its `toY(length)` (the nose tip) is that edge less `length - hi` inches,
+ * both on the stringer (the tail is at the bottom). Both are carried to the screen through the ink line's own screen
+ * matrix, the picks through the picture's. `lengthIn` is the open board's length, read from lib code by the caller.
+ * Reads four hooks the close-up already carries and adds none.
+ */
+export async function closeUpRegistration(page: Page, lengthIn: number): Promise<PhotoRegistration> {
+  return page.locator("svg[data-wing-close-up]").evaluate((svg, length) => {
+    const ink = svg.querySelector<SVGGraphicsElement>('[data-board-silhouette="wings"]');
+    const stringer = svg.querySelector<SVGLineElement>("[data-wing-stringer]");
+    const layer = svg.querySelector<SVGGElement>("[data-photo-layer]");
+    const image = layer?.querySelector<SVGGraphicsElement>("[data-photo-image]");
+    if (!ink || !stringer || !layer || !image) throw new Error("no ink line, stringer or picture in the close-up");
+    const hi = Number(svg.getAttribute("data-window-hi-in"));
+    const unitsPerInch = Number(svg.getAttribute("data-units-per-inch"));
+    const cx = Number(stringer.getAttribute("x1"));
+    if (!Number.isFinite(hi) || !Number.isFinite(unitsPerInch) || !Number.isFinite(cx)) throw new Error("unreadable close-up hooks");
+    const hiY = ink.getBBox().y;
+    const inkMatrix = ink.getScreenCTM();
+    const imageMatrix = image.getScreenCTM();
+    if (!inkMatrix || !imageMatrix) throw new Error("no screen matrix");
+    const tailTip = new DOMPoint(cx, hiY + hi * unitsPerInch).matrixTransform(inkMatrix);
+    const noseTip = new DOMPoint(cx, hiY - (length - hi) * unitsPerInch).matrixTransform(inkMatrix);
+    const read = (name: string) => {
+      const [x, y] = (layer.getAttribute(name) ?? "").split(",").map(Number);
+      return new DOMPoint(x, y).matrixTransform(imageMatrix);
+    };
+    const pickedNose = read("data-photo-nose");
+    const pickedTail = read("data-photo-tail");
+    return {
+      nose: Math.hypot(pickedNose.x - noseTip.x, pickedNose.y - noseTip.y),
+      tail: Math.hypot(pickedTail.x - tailTip.x, pickedTail.y - tailTip.y),
+    };
+  }, lengthIn);
 }

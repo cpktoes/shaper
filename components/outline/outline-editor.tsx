@@ -445,6 +445,8 @@ export function OutlineEditor() {
               viewerOrientation={boardOrientation}
               wholeBoard={wingsWholeBoard}
               onToggleWholeBoard={() => setWingsWholeBoard((v) => !v)}
+              // Phase 23 (D-15): the traced photo, drawn under the WINGS close-up and whole-board view too.
+              photo={photoGuide.photo}
             />
           ) : activeTab === "guide" ? (
             <TemplateGuide />

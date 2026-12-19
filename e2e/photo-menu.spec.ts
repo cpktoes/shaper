@@ -404,8 +404,9 @@ test.describe("the chip on a phone", () => {
     const sideways = testInfo.project.name === "iphone" ? { width: 844, height: 390 } : { width: 863, height: 360 };
     await page.setViewportSize(sideways);
     await expect(page.locator("[data-photo-chip]")).toBeVisible();
-    // Wider than the layout line, the chip reads in full, as on a computer.
-    await expect(page.locator("[data-photo-chip-label]")).toHaveText("Photo · 35%", { useInnerText: true });
+    // On a short screen the words are trimmed too (23-05: the full chip, 209 dots wide, crossed the VIEWER's WP OFFSET
+    // card at the bottom-left corner it takes at this width); its height and touch boxes are the computer-width ones.
+    await expect(page.locator("[data-photo-chip-label]")).toHaveText("Photo 35%", { useInnerText: true });
     await check(`${String(sideways.width)}x${String(sideways.height)}`);
     testInfo.annotations.push({ type: "chip", description: JSON.stringify(readings) });
   });

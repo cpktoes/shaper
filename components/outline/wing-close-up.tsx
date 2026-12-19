@@ -59,6 +59,9 @@ import {
   wingWindow,
 } from "./wing-view-layout";
 import { useEditHold } from "@/components/design/edit-hold";
+import { tipsMatrix, type BoardTips } from "@/lib/geometry/photo-guide";
+import type { PhotoGuideState } from "./photo-guide-store";
+import { PhotoLayer } from "./photo-layer";
 
 /**
  * The WINGS tab's drawing: the last 26" of the tail, close up, with each wing's step (quick
@@ -108,6 +111,13 @@ import { useEditHold } from "@/components/design/edit-hold";
  *
  * Always drawn tail-down: the window is near-square, so turning it buys nothing.
  *
+ * **The traced photo** (Phase 23, D-15): when TEMPLATE holds a photo, `wings-panel.tsx` hands it here as the `photo`
+ * prop and it is drawn under the board, straight after the grid, fitted by the same two picked tips as on the VIEWER:
+ * the tail's end at `(cx, toY(0))` and the nose tip at `(cx, toY(length))`, both from this drawing's own frame, so
+ * the fit is the VIEWER's similarity at the close-up's scale (the nose lies above the window and is never drawn here,
+ * but the fit still runs through it). While the photo is drawn the board's fill turns `none` so the photo shows
+ * through; that is the only change to anything the close-up draws, and the ink line keeps its hook.
+ *
  * The grab points (plan 02, 2026-10-15, D5, P11): with Show construction on and an
  * `onWingsChange` handler, each wing draws two points exactly as the VIEWER draws its drag targets
  * — the outer one at the step's outer corner, the inner one hung 22 dots below the inner corner. A
@@ -144,6 +154,8 @@ export interface WingCloseUpProps {
   /** Which way the VIEWER tab draws the board (`boardOrientation` in `outline-editor.tsx`), so the
    * close-up's lines match the VIEWER's own on-screen weight (quick 261015-my3, D1). */
   viewerOrientation: ViewerOrientation;
+  /** TEMPLATE's traced photo (Phase 23, D-15, D-18), handed down by `wings-panel.tsx` alone; drawn under the board. */
+  photo?: PhotoGuideState | null;
 }
 
 /** The hair either side of a corner the sketch reads widths at (1e-6"). */
@@ -182,6 +194,7 @@ export function WingCloseUp({
   onWingsChange,
   edges: storeEdges = NO_FIN_EDGES,
   viewerOrientation,
+  photo = null,
 }: WingCloseUpProps) {
   const { system } = useUnits();
   const svgRef = useRef<SVGSVGElement>(null);
@@ -327,6 +340,9 @@ export function WingCloseUp({
 
   const lengthIn = mmToInches(geometry.length);
   const podIn = mmToInches(geometry.tailPodStation);
+  // Phase 23 (D-15): the board's tail end and nose tip on the stringer, in this frame — where the photo's picks land.
+  const photoTips: BoardTips = { nose: { x: frame.cx, y: toY(lengthIn) }, tail: { x: frame.cx, y: toY(0) } };
+  const photoShown = photo !== null && photo.shown && tipsMatrix(photo.picks, photoTips) !== null;
   const cwIn = mmToInches(geometry.halfWidePointWidth);
   const inWindow = (sIn: number) => sIn >= loIn - 1e-9 && sIn <= hiIn + 1e-9;
   /** The board's half-width in inches at a station in inches, wings and all — the exact construction. */
@@ -460,6 +476,8 @@ export function WingCloseUp({
               system={system}
             />
           )}
+          {/* Phase 23 (D-15): the traced photo, after the grid and before the board, taking no pointer. */}
+          {photo && <PhotoLayer photo={photo} tips={photoTips} />}
           {hasWings && (
             <path
               data-wing-base-outline
@@ -470,7 +488,7 @@ export function WingCloseUp({
               strokeDasharray={scaleDash("4 3", weightUnit)}
             />
           )}
-          <path d={outlineFillPath(geometry)} fill="var(--outline-board-fill)" stroke="none" />
+          <path d={outlineFillPath(geometry)} fill={photoShown ? "none" : "var(--outline-board-fill)"} stroke="none" />
           <path
             data-board-silhouette="wings"
             d={`${right} ${left} ${tailClose}`}
