@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PHOTO_JPEG_QUALITY, PHOTO_LONG_EDGE_MAX_PX, photoFileProblem, photoStoredSize } from "./photo-size";
+import { PHOTO_JPEG_QUALITY, PHOTO_LONG_EDGE_MAX_PX, photoFileProblem, photoNeedsDownscale, photoStoredSize } from "./photo-size";
 
 /** The size a traced photo is kept at, and the files refused before reading (Phase 23, ruling 5). Worked by hand. */
 
@@ -50,5 +50,19 @@ describe("photoFileProblem", () => {
   it("lets a JPEG and a PNG through", () => {
     expect(photoFileProblem({ type: "image/jpeg", name: "board.jpg" })).toBeNull();
     expect(photoFileProblem({ type: "image/png", name: "board.png" })).toBeNull();
+  });
+});
+
+describe("photoNeedsDownscale", () => {
+  it("is false at and under the cap on the long edge, either way up", () => {
+    expect(photoNeedsDownscale(3072, 100)).toBe(false);
+    expect(photoNeedsDownscale(100, 3072)).toBe(false);
+    expect(photoNeedsDownscale(1200, 1600)).toBe(false);
+  });
+
+  it("is true as soon as the long edge is over the cap, however narrow the picture", () => {
+    expect(photoNeedsDownscale(3073, 10)).toBe(true);
+    expect(photoNeedsDownscale(12240, 16320)).toBe(true);
+    expect(photoNeedsDownscale(1, 9000)).toBe(true);
   });
 });

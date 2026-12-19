@@ -1,7 +1,7 @@
 /**
  * Every fixed word of the photo guide (Phase 23, D-02, D-03, D-04, D-05, D-08, D-17), in one place so no component — this
  * plan's or a later one's — writes a string of its own. Buttons are in Title Case. The length note is built, with the
- * board's live length, by `photoLengthNote` in `lib/geometry/photo-guide-text.ts`. `unreadable` is the planner's wording,
+ * board's live length, by `photoLengthNote` in `lib/geometry/photo-guide-text.ts`. `notAPicture` and `unreadable` are the planner's wording,
  * waiting on the founder.
  */
 export const PHOTO_GUIDE_COPY = {
@@ -16,7 +16,9 @@ export const PHOTO_GUIDE_COPY = {
   tapNose: "Tap the nose tip",
   tapTail: "Tap the end of the tail, on the stringer",
   privacy: "The photo stays on this device only and is never saved with the board.",
-  unreadable: "That file couldn't be opened as a picture. Try a JPEG or a PNG.",
+  notAPicture: "That file couldn't be opened as a picture. Try a JPEG or a PNG.",
+  // The planner's wording for a picture file the browser could not open (very large or damaged), waiting on the founder.
+  unreadable: "That picture couldn't be opened here. It may be very large or damaged — try a smaller copy of it.",
   showPhoto: "Show Photo",
   crop: "Crop to This Board",
   seeThrough: "See-through",

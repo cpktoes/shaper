@@ -249,7 +249,7 @@ test.describe("the photo guide's tracer (Phase 23, 23-01)", () => {
   test("desktop: a file that is not a picture gives one plain line in the menu and opens nothing", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "desktop project only");
     await openTemplate(page);
-    const notAPicture: FilePayload = { name: "notes.png", mimeType: "image/png", buffer: Buffer.from("not a picture\n", "utf8") };
+    const notAPicture: FilePayload = { name: "notes.pdf", mimeType: "application/pdf", buffer: Buffer.from("not a picture\n", "utf8") };
     await choosePhoto(page, notAPicture);
     const line = page.locator("[data-photo-problem]");
     await expect(line).toHaveText("That file couldn't be opened as a picture. Try a JPEG or a PNG.");
@@ -257,6 +257,37 @@ test.describe("the photo guide's tracer (Phase 23, 23-01)", () => {
     await expect(page.locator("[data-pick-tips]")).toHaveCount(0);
     await expect(page.locator("[data-photo-layer]")).toHaveCount(0);
     await expect(page.locator('[data-photo-row="upload"]')).toHaveText("Upload Photo…");
+  });
+
+  test("desktop: a picture file the browser cannot open does not send the shaper to try a JPEG (WR-04)", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "desktop project only");
+    await openTemplate(page);
+    const damaged: FilePayload = { name: "board.jpg", mimeType: "image/jpeg", buffer: Buffer.from("not a picture\n", "utf8") };
+    await choosePhoto(page, damaged);
+    const line = page.locator("[data-photo-problem]");
+    await expect(line).toHaveText("That picture couldn't be opened here. It may be very large or damaged — try a smaller copy of it.");
+    await expect(page.locator("[data-pick-tips]")).toHaveCount(0);
+    await expect(page.locator("[data-photo-layer]")).toHaveCount(0);
+  });
+
+  test("desktop: a picture over 3072 pixels is kept at 3072 on its long edge, upright, and registers (WR-04)", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "desktop project only");
+    await openTemplate(page);
+    const made = await madeUpBoardPhoto(page, { width: 4000, height: 2400, type: "jpeg" });
+    // The picks are made in the stored picture's pixels, which are 3072 / 4000 of the file's.
+    const k = 3072 / 4000;
+    const photo = {
+      ...made,
+      nose: { x: made.nose.x * k, y: made.nose.y * k },
+      tail: { x: made.tail.x * k, y: made.tail.y * k },
+    };
+    await tracePhoto(page, photo);
+    const stored = await storedPicture(page, "[data-photo-image]");
+    expect(stored.width).toBe(3072);
+    expect(stored.height).toBe(1843);
+    await expectRegistered(page);
   });
 
   test("desktop: the length note reads the live length, follows the slider, and the picture follows the tips", async ({

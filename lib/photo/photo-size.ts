@@ -28,6 +28,14 @@ export function photoStoredSize(width: number, height: number): { width: number;
   return { width: fit(width), height: fit(height) };
 }
 
+/**
+ * Whether a picture `width` × `height` is bigger than the stored size, so the browser should decode it straight down to
+ * `photoStoredSize` rather than at full size first (a 48-megapixel phone photo is about 195 MB once decoded).
+ */
+export function photoNeedsDownscale(width: number, height: number): boolean {
+  return Math.max(width, height) > PHOTO_LONG_EDGE_MAX_PX;
+}
+
 /** Why a chosen file was not opened. */
 export type PhotoFileProblem = "not-a-picture";
 

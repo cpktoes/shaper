@@ -27,7 +27,7 @@ import {
   setPhotoPicks,
   usePhotoGuide,
 } from "./photo-guide-store";
-import { discardLoadedPhoto, loadPhoto } from "./photo-load";
+import { discardLoadedPhoto, loadPhoto, PhotoLoadError } from "./photo-load";
 import { PHOTO_GUIDE_COPY } from "./photo-guide-copy";
 import { PickTipsDialog } from "./pick-tips-dialog";
 
@@ -113,9 +113,10 @@ export function usePhotoGuideHost(): PhotoGuideHostState {
         setProblem(null);
         setPending({ photo: loaded, initialPicks: null, fresh: true });
       },
-      () => {
+      (error: unknown) => {
         if (!mountedRef.current) return;
-        setProblem(PHOTO_GUIDE_COPY.unreadable);
+        // A file that is not a picture at all is told to try a JPEG or a PNG; a picture the browser could not open is not.
+        setProblem(error instanceof PhotoLoadError && error.reason === "not-a-picture" ? PHOTO_GUIDE_COPY.notAPicture : PHOTO_GUIDE_COPY.unreadable);
         setMenuOpenState(true);
       },
     );
