@@ -357,3 +357,82 @@ export function recordUploads(page: Page): () => RecordedRequest[] {
   });
   return () => requests.slice();
 }
+
+/** One body the page handed to the network that Playwright's own request records cannot see: a file, a form or raw bytes. */
+export interface RecordedFileBody {
+  /** Which door it went out of: fetch, xhr or beacon. */
+  via: "fetch" | "xhr" | "beacon";
+  /** What it was: a Blob or File, a FormData holding one, an ArrayBuffer, a typed array or a stream. */
+  kind: string;
+  /** Its size in bytes (-1 when a stream cannot be measured without reading it). */
+  size: number;
+}
+
+/**
+ * Starts recording every body that is a file, a form, raw bytes or a stream, handed to `fetch`, `XMLHttpRequest.send` or
+ * `navigator.sendBeacon` in any page of the browser context (Phase 23, D-18, WR-01). Playwright's `postDataBuffer()`
+ * reports none of a Blob body, a form holding a file or a beacon's Blob, so `recordUploads` alone could never see a photo
+ * sent as a file. Plain text bodies (JSON, a query string) are not recorded: they are in `recordUploads`' own bytes. Start
+ * it BEFORE the first `page.goto`, because the wrappers are installed as an init script.
+ */
+export function recordFileBodies(page: Page): () => RecordedFileBody[] {
+  const bodies: RecordedFileBody[] = [];
+  const context = page.context();
+  void context.exposeFunction("__recordFileBody", (via: RecordedFileBody["via"], kind: string, size: number) => {
+    bodies.push({ via, kind, size });
+  });
+  void context.addInitScript(() => {
+    type Door = "fetch" | "xhr" | "beacon";
+    const report = (via: Door, kind: string, size: number) => {
+      void (window as unknown as { __recordFileBody?: (...a: unknown[]) => Promise<void> }).__recordFileBody?.(via, kind, size);
+    };
+    const look = (via: Door, body: unknown) => {
+      if (body == null || typeof body === "string" || body instanceof URLSearchParams) return;
+      if (body instanceof Blob) return report(via, body instanceof File ? "File" : "Blob", body.size);
+      if (body instanceof FormData) {
+        let size = 0;
+        let held = false;
+        for (const [, value] of body.entries()) {
+          if (typeof value !== "string") {
+            held = true;
+            size += value.size;
+          }
+        }
+        return report(via, held ? "FormData with a file" : "FormData", size);
+      }
+      if (body instanceof ArrayBuffer) return report(via, "ArrayBuffer", body.byteLength);
+      if (ArrayBuffer.isView(body)) return report(via, body.constructor.name, body.byteLength);
+      if (typeof ReadableStream !== "undefined" && body instanceof ReadableStream) return report(via, "ReadableStream", -1);
+      report(via, Object.prototype.toString.call(body), -1);
+    };
+    const realFetch = window.fetch.bind(window);
+    window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+      try {
+        look("fetch", init?.body);
+        if (input instanceof Request && input.body && !init?.body) report("fetch", "Request with a body", -1);
+      } catch {
+        // A recorder must never change what the page does.
+      }
+      return realFetch(input, init);
+    };
+    const realSend = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.send = function (this: XMLHttpRequest, body?: Document | XMLHttpRequestBodyInit | null) {
+      try {
+        if (body && !(typeof Document !== "undefined" && body instanceof Document)) look("xhr", body);
+      } catch {
+        // A recorder must never change what the page does.
+      }
+      return realSend.call(this, body);
+    };
+    const realBeacon = navigator.sendBeacon.bind(navigator);
+    navigator.sendBeacon = (url: string | URL, data?: BodyInit | null) => {
+      try {
+        look("beacon", data);
+      } catch {
+        // A recorder must never change what the page does.
+      }
+      return realBeacon(url, data);
+    };
+  });
+  return () => bodies.slice();
+}

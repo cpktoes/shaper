@@ -8,6 +8,7 @@ import {
   photoRegistration,
   photoUrlHolders,
   pickViewSettled,
+  recordFileBodies,
   recordUploads,
   tracePhoto,
   type PhotoUrlHolder,
@@ -79,6 +80,8 @@ test.describe("the picture shows nowhere else and nothing is sent (Phase 23, 23-
     const log: string[] = [];
     // A print is never sent to a printer here: the window's own Print is not pressed.
     const sent = recordUploads(page);
+    // Playwright cannot see a body that is a file; this sees one handed to fetch, XHR or sendBeacon (WR-01).
+    const sentFiles = recordFileBodies(page);
 
     await openTemplate(page);
     // A marker on the window: a reload would lose it, and a reload would also lose the picture for the wrong reason.
@@ -236,6 +239,7 @@ test.describe("the picture shows nowhere else and nothing is sent (Phase 23, 23-
       expect(r.body.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])), `${r.method} ${r.url} opens with a JPEG's bytes`).toBe(false);
       expect(r.body.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])), `${r.method} ${r.url} opens with a PNG's bytes`).toBe(false);
     }
+    expect(sentFiles(), "no file, form, raw bytes or stream was handed to fetch, XHR or sendBeacon").toEqual([]);
     testInfo.annotations.push(
       { type: "stops", description: log.join("\n") },
       {
@@ -284,5 +288,39 @@ test.describe("the picture shows nowhere else and nothing is sent (Phase 23, 23-
     await page.emulateMedia({ media: "print" });
     expect(await displays(), "WINGS whole board under print media").toEqual(["none"]);
     await page.emulateMedia({ media: null });
+  });
+
+  test("the file-body recorder sees a Blob, a form with a file, a beacon and raw bytes that Playwright's own records miss (WR-01)", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "desktop project only");
+    const sentFiles = recordFileBodies(page);
+    // Answered here, so the dev server never compiles a 404 page for these test-only addresses.
+    await page.route("**/__never-a-route-*", (route) => route.fulfill({ status: 204 }));
+    await page.goto("/privacy");
+    await page.evaluate(async () => {
+      const bytes = new Uint8Array([0xff, 0xd8, 0xff, 1, 2, 3]);
+      const blob = new Blob([bytes], { type: "image/jpeg" });
+      const form = new FormData();
+      form.append("photo", new File([bytes], "board.jpg", { type: "image/jpeg" }));
+      await fetch("/__never-a-route-1", { method: "POST", body: blob }).catch(() => undefined);
+      await fetch("/__never-a-route-2", { method: "POST", body: form }).catch(() => undefined);
+      await fetch("/__never-a-route-3", { method: "POST", body: bytes }).catch(() => undefined);
+      navigator.sendBeacon("/__never-a-route-4", blob);
+      await new Promise<void>((resolve) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", "/__never-a-route-5");
+        xhr.onloadend = () => resolve();
+        xhr.send(blob);
+      });
+    });
+    await expect.poll(() => sentFiles().length).toBe(5);
+    expect(sentFiles().map((b) => `${b.via}:${b.kind}:${String(b.size)}`)).toEqual([
+      "fetch:Blob:6",
+      "fetch:FormData with a file:6",
+      "fetch:Uint8Array:6",
+      "beacon:Blob:6",
+      "xhr:Blob:6",
+    ]);
   });
 });

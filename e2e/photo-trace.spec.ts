@@ -8,6 +8,7 @@ import {
   photoRegistration,
   pickPoint,
   pickViewSettled,
+  recordFileBodies,
   tracePhoto,
   type PicturePoint,
 } from "./helpers/photo";
@@ -123,6 +124,8 @@ test.describe("the photo guide's tracer (Phase 23, 23-01)", () => {
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "desktop project only");
+    // Playwright cannot see a body that is a file; this sees one handed to fetch, XHR or sendBeacon (WR-01).
+    const sentFiles = recordFileBodies(page);
     await openTemplate(page);
 
     // D-01: the Camera is the last toolbar button in the page and the first from the left.
@@ -172,6 +175,7 @@ test.describe("the photo guide's tracer (Phase 23, 23-01)", () => {
       expect(body.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))).toBe(false);
       expect(body.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))).toBe(false);
     }
+    expect(sentFiles(), "no file, form, raw bytes or stream was handed to fetch, XHR or sendBeacon").toEqual([]);
     testInfo.annotations.push({ type: "request bodies", description: `${bodies.length} bodies, ${total} bytes; picture ${stored.bytes} bytes` });
   });
 
