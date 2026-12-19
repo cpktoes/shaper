@@ -349,6 +349,55 @@ test.describe("the Pick the Tips view (Phase 23, 23-03)", () => {
     expect(Math.hypot(tail.x - under.x, tail.y - under.y)).toBeLessThan(1);
   });
 
+  test("desktop: a tip can be placed and nudged from the keyboard, its chip named Nose tip or Tail tip (WR-07)", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "a keyboard");
+    const photo = await openPickView(page);
+    const noseChip = page.getByRole("button", { name: "Nose tip" });
+    const tailChip = page.getByRole("button", { name: "Tail tip" });
+    await expect(noseChip).toBeVisible();
+    await expect(tailChip).toBeVisible();
+
+    // Enter on a tip that is not placed puts it at the middle of the picture on screen.
+    await noseChip.focus();
+    await expect(page.locator('[data-pick-marker="nose"]')).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    const placed = await markerPick(page, "nose");
+    expect(Math.abs(placed.x - photo.width / 2)).toBeLessThan(1);
+    expect(Math.abs(placed.y - photo.height / 2)).toBeLessThan(1);
+    await expectChips(page, "placed", "next");
+
+    // Arrow keys move it a dot a press, ten with Shift; the page behind never scrolls.
+    const scale = await stageScale(page);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    const right = await markerPick(page, "nose");
+    expect((right.x - placed.x) * scale).toBeCloseTo(3, 1);
+    expect(right.y).toBe(placed.y);
+    await page.keyboard.press("Shift+ArrowUp");
+    const up = await markerPick(page, "nose");
+    expect((placed.y - up.y) * scale).toBeCloseTo(10, 1);
+    expect(up.x).toBe(right.x);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+    // An arrow on a tip that is not placed places it first; Space does the same as Enter on a placed one, doing nothing.
+    await tailChip.focus();
+    await page.keyboard.press("ArrowDown");
+    const tail = await markerPick(page, "tail");
+    expect(Math.abs(tail.x - photo.width / 2)).toBeLessThan(1);
+    expect(Math.abs(tail.y - photo.height / 2)).toBeLessThan(1);
+    await page.keyboard.press("Space");
+    expect(await markerPick(page, "tail")).toEqual(tail);
+    await expectChips(page, "placed", "placed");
+
+    // A tip pushed past the picture's edge stops on it.
+    await noseChip.focus();
+    for (let i = 0; i < 80; i++) await page.keyboard.press("Shift+ArrowLeft");
+    expect((await markerPick(page, "nose")).x).toBe(0);
+  });
+
   test("desktop: a level line through each tip right across the view, the stringer past both, the loupe above the cursor at ×6 or more", async ({
     page,
   }, testInfo) => {

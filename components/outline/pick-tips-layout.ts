@@ -70,6 +70,32 @@ export const PICK_MARKER_RADIUS_DOTS = 11;
 /** How far a mouse press on empty picture may travel and still be a click that places a tip, in dots (WR-05). */
 export const PRESS_CLICK_MAX_DOTS = 4;
 
+/** One press of an arrow key nudges a tip this many screen dots, and ten times as many with Shift held (WR-07). */
+export const NUDGE_DOTS = 1;
+export const NUDGE_SHIFT_DOTS = 10;
+
+/** The screen dots an arrow key moves a tip, as a move to the right and down; null for any other key. */
+export function nudgeDots(key: string, shift: boolean): DotPoint | null {
+  const step = shift ? NUDGE_SHIFT_DOTS : NUDGE_DOTS;
+  switch (key) {
+    case "ArrowLeft":
+      return { x: -step, y: 0 };
+    case "ArrowRight":
+      return { x: step, y: 0 };
+    case "ArrowUp":
+      return { x: 0, y: -step };
+    case "ArrowDown":
+      return { x: 0, y: step };
+    default:
+      return null;
+  }
+}
+
+/** The middle of the part of the picture's frame on screen: where a tip placed from the keyboard first goes. */
+export function viewCentre(shown: Rect): DotPoint {
+  return { x: shown.x + shown.width / 2, y: shown.y + shown.height / 2 };
+}
+
 /** Whether a mouse press that began at `from` and is now at `to` has travelled far enough to be a drag of the photo. */
 export function pressIsDrag(from: DotPoint, to: DotPoint): boolean {
   return Math.hypot(to.x - from.x, to.y - from.y) > PRESS_CLICK_MAX_DOTS;

@@ -3,7 +3,8 @@
 /**
  * The Pick the Tips view (Phase 23; D-04 to D-09, D-21): a full-screen view on a phone and a large one on a computer.
  * - The bar: Cancel / PICK THE TIPS / Done. Done stays off until the two tips are far enough apart to fit by.
- * - The chips `1 NOSE` and `2 TAIL`, then one instruction line that follows the pick (the same words for every tail),
+ * - The chips `1 NOSE` and `2 TAIL` (also the tips' keyboard handles: focus, Enter or Space to place, arrows to nudge),
+ *   then one instruction line that follows the pick (the same words for every tail),
  *   with the zoom hint under it, chosen by the pointer alone.
  * - The stage (`pick-tips-stage.tsx`): the picture, zoomed and panned in its own zoom, the markers, the level lines, the
  *   stringer and the loupe; and at its bottom-right corner −, the level and +, on a computer and on a phone alike.
@@ -17,7 +18,7 @@
  * Nothing here reads or writes the store: the view answers its picks with `onDone`, and `onCancel` for Cancel or Escape.
  * It only changes what is seen, so every control is `data-lock-exempt`, and every control of the view lives in this file.
  */
-import { useState } from "react";
+import { type MutableRefObject, useRef, useState } from "react";
 import { ZoomInIcon, ZoomOutIcon } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { FULL_SCREEN_CLASS, LARGE_DIALOG_CLASS } from "@/components/rocker/blank-picker-dialog";
@@ -30,7 +31,8 @@ import type { PhotoLengthNote } from "@/lib/geometry/photo-guide-text";
 import type { LoadedPhoto } from "./photo-guide-store";
 import { PHOTO_GUIDE_COPY } from "./photo-guide-copy";
 import { PhotoNotes } from "./photo-guide-button";
-import { type PickPhase, PickTipsStage, type StagePicks } from "./pick-tips-stage";
+import type { Tip } from "./pick-tips-layout";
+import { type PickPhase, type PickStageKeys, PickTipsStage, type StagePicks } from "./pick-tips-stage";
 
 export interface PickTipsDialogProps {
   open: boolean;
@@ -96,6 +98,8 @@ function PickTipsBody({
   const [phase, setPhase] = useState<PickPhase>(initialPicks ? "fine-tune" : "place-nose");
 
   const coarse = useCoarsePointer();
+  // The stage's keyboard way in, for the two tip chips (WR-07).
+  const keysRef = useRef<PickStageKeys | null>(null);
 
   const complete: PhotoPicks | null = picks.nose && picks.tail ? { nose: picks.nose, tail: picks.tail } : null;
   const canFinish = complete !== null && picksAreUsable(complete);
@@ -134,8 +138,8 @@ function PickTipsBody({
       {/* The chips, then the instruction with the hint under it: one row on a computer and on a phone held sideways,
           the text wrapping under the chips on an upright phone. */}
       <div className="flex flex-none flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b border-surf-line-faint px-4 py-2.5 max-shell:px-3 max-shell:py-2 [@media(max-height:500px)]:px-3 [@media(max-height:500px)]:py-1">
-        <TipChip which="nose" state={chipState("nose", phase, picks)} />
-        <TipChip which="tail" state={chipState("tail", phase, picks)} />
+        <TipChip which="nose" state={chipState("nose", phase, picks)} keysRef={keysRef} />
+        <TipChip which="tail" state={chipState("tail", phase, picks)} keysRef={keysRef} />
         <div className="min-w-0 flex-[1_1_260px]">
           <p data-pick-instruction className="text-sm text-surf-ink" aria-live="polite">
             {instruction}
@@ -148,7 +152,7 @@ function PickTipsBody({
       {/* The view's own zoom, apart from the drawing's: it starts at 1x each time the view opens. */}
       <ViewerZoomProvider>
         <div className="relative min-h-0 flex-1 overflow-hidden bg-surf-canvas">
-          <PickTipsStage photo={photo} picks={picks} onPicksChange={setPicks} onPhaseChange={setPhase} />
+          <PickTipsStage photo={photo} picks={picks} onPicksChange={setPicks} onPhaseChange={setPhase} keysRef={keysRef} />
           <PickZoomRow />
         </div>
       </ViewerZoomProvider>
@@ -180,15 +184,28 @@ function chipState(which: "nose" | "tail", phase: PickPhase, picks: StagePicks):
 /**
  * `1 NOSE` or `2 TAIL` in sketch 028's look: a small tracked uppercase pill with its number in a ring. The one being
  * placed or slid is in ink with its number filled in the accent ink; a placed one has its number filled muted; a waiting
- * one is all muted. It tells; it is not pressed.
+ * one is all muted. It tells, and it is also the tip's keyboard handle (WR-07): it takes focus, is named "Nose tip" or
+ * "Tail tip", Enter or Space places a tip that has none at the middle of the view, and the arrow keys move it a dot (ten
+ * with Shift), placing it first when it has none.
  */
-function TipChip({ which, state }: { which: "nose" | "tail"; state: ChipState }) {
+function TipChip({ which, state, keysRef }: { which: Tip; state: ChipState; keysRef: MutableRefObject<PickStageKeys | null> }) {
   return (
-    <span
+    <button
+      type="button"
       data-pick-chip={which}
       data-state={state}
+      data-lock-exempt
+      aria-label={which === "nose" ? PHOTO_GUIDE_COPY.noseTip : PHOTO_GUIDE_COPY.tailTip}
+      aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown"
+      onClick={() => {
+        keysRef.current?.placeAtCentre(which);
+      }}
+      onKeyDown={(event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        if (keysRef.current?.nudge(which, event.key, event.shiftKey)) event.preventDefault();
+      }}
       className={cn(
-        "inline-flex flex-none items-center gap-1.5 rounded-full border py-[3px] pr-2.5 pl-1 text-xs font-bold tracking-[0.08em] uppercase",
+        "inline-flex flex-none cursor-pointer items-center gap-1.5 rounded-full border py-[3px] pr-2.5 pl-1 text-xs font-bold tracking-[0.08em] uppercase outline-none focus-visible:ring-2 focus-visible:ring-surf-accent-ink",
         state === "next" ? "border-surf-accent-ink text-surf-ink" : "border-surf-line text-surf-ink-muted",
       )}
     >
@@ -204,7 +221,7 @@ function TipChip({ which, state }: { which: "nose" | "tail"; state: ChipState })
         {which === "nose" ? 1 : 2}
       </span>
       {which === "nose" ? PHOTO_GUIDE_COPY.noseChip : PHOTO_GUIDE_COPY.tailChip}
-    </span>
+    </button>
   );
 }
 

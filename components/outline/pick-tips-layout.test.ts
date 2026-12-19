@@ -17,12 +17,16 @@ import {
   loupeRadiusDots,
   loupeTotal,
   markerAt,
+  NUDGE_DOTS,
+  NUDGE_SHIFT_DOTS,
+  nudgeDots,
   nextTipToPlace,
   pickHitRadiusDots,
   pixelsPerDot,
   pressIsDrag,
   stringerDirection,
   stringerEnds,
+  viewCentre,
 } from "./pick-tips-layout";
 
 // The Pick the Tips view's own layout (Phase 23, 23-03): where the picture sits in the stage, how big a screen dot is
@@ -305,5 +309,31 @@ describe("pressIsDrag — a mouse press is a click until it travels more than a 
   it("is a drag once it is farther than the limit, straight or at a slant", () => {
     expect(pressIsDrag({ x: 100, y: 100 }, { x: 100 + PRESS_CLICK_MAX_DOTS + 0.5, y: 100 })).toBe(true);
     expect(pressIsDrag({ x: 0, y: 0 }, { x: 4, y: 4 })).toBe(true);
+  });
+});
+
+describe("nudgeDots — the arrow keys move a tip a dot, ten with Shift (WR-07)", () => {
+  it("moves one dot a press, right and down being positive", () => {
+    expect(nudgeDots("ArrowLeft", false)).toEqual({ x: -NUDGE_DOTS, y: 0 });
+    expect(nudgeDots("ArrowRight", false)).toEqual({ x: NUDGE_DOTS, y: 0 });
+    expect(nudgeDots("ArrowUp", false)).toEqual({ x: 0, y: -NUDGE_DOTS });
+    expect(nudgeDots("ArrowDown", false)).toEqual({ x: 0, y: NUDGE_DOTS });
+  });
+
+  it("moves ten times as far with Shift held", () => {
+    expect(NUDGE_SHIFT_DOTS).toBe(10 * NUDGE_DOTS);
+    expect(nudgeDots("ArrowRight", true)).toEqual({ x: NUDGE_SHIFT_DOTS, y: 0 });
+    expect(nudgeDots("ArrowUp", true)).toEqual({ x: 0, y: -NUDGE_SHIFT_DOTS });
+  });
+
+  it("answers null for any other key", () => {
+    expect(nudgeDots("Enter", false)).toBeNull();
+    expect(nudgeDots("a", true)).toBeNull();
+  });
+});
+
+describe("viewCentre — the middle of what is on screen (WR-07)", () => {
+  it("is the middle of the box", () => {
+    expect(viewCentre({ x: 100, y: 200, width: 400, height: 300 })).toEqual({ x: 300, y: 350 });
   });
 });

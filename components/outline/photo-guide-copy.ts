@@ -32,6 +32,8 @@ export const PHOTO_GUIDE_COPY = {
   removeLabel: "Remove the photo",
   noseChip: "NOSE",
   tailChip: "TAIL",
+  noseTip: "Nose tip",
+  tailTip: "Tail tip",
   slideNose: "Slide 1 onto the nose tip",
   slideTail: "Slide 2 onto the end of the tail, on the stringer",
   fineTune: "Drag either point to fine-tune, then press Done.",

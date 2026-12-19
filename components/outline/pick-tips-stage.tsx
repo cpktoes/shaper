@@ -16,7 +16,15 @@
  * `clampToPhoto`, so a tip can never leave the picture. The stage reports its picks and its phase; it holds no control
  * (every button of the view lives in `pick-tips-dialog.tsx`) and reads no store.
  */
-import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type MutableRefObject,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useSvgClientSize } from "@/components/viewer/callout-primitives";
 import { useViewerZoom } from "@/components/viewer/zoom-viewport";
 import { formatViewBox } from "@/components/viewer/zoom-math";
@@ -39,23 +47,38 @@ import {
   loupeRadiusDots,
   markerAt,
   nextTipToPlace,
+  nudgeDots,
   type PartialTips,
   pixelsPerDot,
   type Rect,
   stringerDirection,
   stringerEnds,
   type Tip,
+  viewCentre,
 } from "./pick-tips-layout";
 
 export type PickPhase = "place-nose" | "place-tail" | "slide-nose" | "slide-tail" | "fine-tune";
 
 export type StagePicks = PartialTips<PhotoPoint>;
 
+/**
+ * What the view's tip chips ask of the stage from the keyboard (WR-07): a tip not yet placed goes to the middle of the part
+ * of the picture on screen, and a placed one moves with the arrow keys. The stage fills this in and empties it again.
+ */
+export interface PickStageKeys {
+  /** Places `tip` at the middle of the view when it is not placed yet. Answers whether it placed one. */
+  placeAtCentre: (tip: Tip) => boolean;
+  /** Handles an arrow key for `tip` (placing it at the middle first when it has none yet). Answers whether it was an arrow. */
+  nudge: (tip: Tip, key: string, shift: boolean) => boolean;
+}
+
 export interface PickTipsStageProps {
   photo: LoadedPhoto;
   picks: StagePicks;
   onPicksChange: (picks: StagePicks) => void;
   onPhaseChange: (phase: PickPhase) => void;
+  /** Filled with the keyboard's way in while the stage is on screen. */
+  keysRef?: MutableRefObject<PickStageKeys | null>;
 }
 
 /** A slide in progress: which pointer, which tip, whether this press placed it, and where the marker sat from the
@@ -74,7 +97,7 @@ interface Press {
   dragged: boolean;
 }
 
-export function PickTipsStage({ photo, picks, onPicksChange, onPhaseChange }: PickTipsStageProps) {
+export function PickTipsStage({ photo, picks, onPicksChange, onPhaseChange, keysRef }: PickTipsStageProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const stage = useSvgClientSize(svgRef);
   const coarse = useCoarsePointer();
@@ -232,6 +255,32 @@ export function PickTipsStage({ photo, picks, onPicksChange, onPhaseChange }: Pi
   const placing = next !== null;
   // The part of the picture's frame on screen: the level lines run right across it.
   const shown: Rect = view ?? fit.viewBox;
+
+  // The keyboard's way in (WR-07): every render leaves the newest `shown` and `unit` in reach of the chips' key handlers.
+  useLayoutEffect(() => {
+    if (!keysRef) return;
+    const placeAtCentre = (tip: Tip): boolean => {
+      if (picksRef.current[tip]) return false;
+      commit({ ...picksRef.current, [tip]: clampToPhoto(viewCentre(shown), photo) });
+      return true;
+    };
+    keysRef.current = {
+      placeAtCentre,
+      nudge(tip, key, shift) {
+        const step = nudgeDots(key, shift);
+        if (!step) return false;
+        // A first press places the tip at the middle; the next presses move it.
+        if (placeAtCentre(tip)) return true;
+        const held = picksRef.current[tip];
+        if (!held) return true;
+        commit({ ...picksRef.current, [tip]: clampToPhoto({ x: held.x + step.x * unit, y: held.y + step.y * unit }, photo) });
+        return true;
+      },
+    };
+    return () => {
+      keysRef.current = null;
+    };
+  });
   const stringer = picks.nose && picks.tail ? stringerEnds(picks.nose, picks.tail, STRINGER_OVERRUN_DOTS * unit) : null;
 
   // The loupe, while a marker is held: above the pointer, the picture inside at `loupeFactor` times the stage.
