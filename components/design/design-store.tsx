@@ -185,6 +185,7 @@ import {
   type VolumeTemplateValues,
 } from "@/lib/geometry/volume";
 import { type Litres, type Mm, mm } from "@/lib/geometry/units";
+import { dropTemplatePhoto } from "@/components/outline/photo-guide-store";
 import type { DesignSnapshotFields } from "@/lib/models/design-snapshot";
 import type { RackShopState } from "@/lib/models/rack-models";
 import {
@@ -519,20 +520,22 @@ interface DesignContextValue {
    * rails, fins and the blank wholesale from `presetDesignFields` — a preset is a complete spec, not
    * a patch, and it opens sitting in its blank (D-03). Every other field (volume,
    * finsImportTemplate, boardName) resets to `DEFAULT_DESIGN_STATE`, so this always produces a
-   * genuinely fresh board rather than carrying over the board the user just discarded. */
+   * genuinely fresh board rather than carrying over the board the user just discarded. It also lets go of any photo traced on
+   * TEMPLATE (Phase 23, D-16). */
   applyPreset: (preset: BoardPreset) => void;
   /** Opens a saved board (D-06/D-07's rack card click). Mirrors `applyPreset`'s wholesale-replace
    * shape exactly: spreads `DEFAULT_DESIGN_STATE`, then sets every field the snapshot carries
    * plus `modelId` and `boardStarted: true`. Wholesale replace, never a patch merge — D-11 says
    * reopening restores the design exactly, and a merge would let the board being replaced leak
    * into the board being opened. `locked` and `shop` come from the board's row: its lock, and where
-   * it stands with the Community Board Shop (quick 261213-fah). */
+   * it stands with the Community Board Shop (quick 261213-fah). A photo traced on TEMPLATE goes too, even when the board
+   * opened is the one already open (Phase 23, D-16). */
   applyModel: (id: string, snapshot: DesignSnapshotFields, locked: boolean, shop: RackShopState) => void;
   /** Opens a board from a file (quick 261103-k8o, Open a board file… on the home page) as a NEW,
    * unsaved board under the file's name: never saved, never locked, ready for Save like any new
    * board. Wholesale replace, like `applyPreset`, with its resets. Phase 21: `Open as a Copy` in the
    * Community Board Shop opens its board the same way, passing the original as `startedFrom` so the copy
-   * remembers where it came from (`startedFromBoard`). */
+   * remembers where it came from (`startedFromBoard`). A photo traced on TEMPLATE goes with the board it was traced on. */
   applyBoardFile: (snapshot: DesignSnapshotFields, startedFrom?: { id: string; name: string } | null) => void;
   /** See `DesignState.startedFromBoard`'s doc comment. */
   startedFromBoard: { id: string; name: string } | null;
@@ -1029,6 +1032,8 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     openBoardPendingRef.current = null;
     openBoardRestoredRef.current = true;
     clearOpenBoardCopy();
+    // The photo traced on TEMPLATE belongs to the board it was traced on, so it goes with that board (Phase 23, D-16).
+    dropTemplatePhoto();
     // Every preset opens flat (D-04): its bottom is DEFAULT_BOTTOM, never anything a preset could carry.
     setState(() => ({ ...DEFAULT_DESIGN_STATE, ...presetDesignFields(preset), bottom: DEFAULT_BOTTOM, boardStarted: true, dirty: true }));
   };
@@ -1054,6 +1059,8 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     openBoardPendingRef.current = null;
     openBoardRestoredRef.current = true;
     clearOpenBoardCopy();
+    // Same as applyPreset: a traced photo never follows the shaper to another board, the same board opened again included.
+    dropTemplatePhoto();
     setState(() => ({
       ...DEFAULT_DESIGN_STATE,
       outline: snapshot.outline,
@@ -1094,6 +1101,8 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     openBoardPendingRef.current = null;
     openBoardRestoredRef.current = true;
     clearOpenBoardCopy();
+    // A traced photo is dropped here too; a board file never carries one.
+    dropTemplatePhoto();
     setState(() => ({
       ...DEFAULT_DESIGN_STATE,
       ...snapshot,
