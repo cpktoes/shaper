@@ -373,3 +373,274 @@ test.describe("the photo guide's tracer (Phase 23, 23-01)", () => {
     });
   }
 });
+
+/**
+ * Phase 23, plan 23-05 (D-11, D-10, D-21) — the picture stays on the outline's tips through every view change, measured
+ * rather than assumed: zoom by the buttons, by the wheel and by fingers, a pan, Wide View, Rotate and their mixes, and a
+ * change of length, on a computer, on an upright phone and on a phone held sideways. At 4x the distances are read in
+ * screen dots like the rest, so a quarter-dot error at 1x would show as a whole dot there. In three of the states a
+ * template drag point that lies over the picture is dragged and its label must change, so the picture never takes a
+ * pointer.
+ */
+test.describe("lined up through every view change (Phase 23, 23-05)", () => {
+  test.beforeEach(async ({ page }) => {
+    await dismissStrips(page);
+  });
+
+  /** TEMPLATE's VIEWER drawing: the svg holding the board's outline. */
+  const viewerSvg = (page: Page) => page.locator("svg", { has: page.locator('[data-board-silhouette="outline"]') }).first();
+  const zoomLevel = (page: Page) => page.locator("[data-viewer-zoom] [data-zoom-level]");
+
+  /** The largest distance seen in each state, in screen dots, for the record. */
+  function recorder(testInfo: { annotations: { type: string; description?: string }[] }) {
+    const seen: Record<string, number> = {};
+    return {
+      seen,
+      async check(page: Page, state: string) {
+        const reading = await expectRegistered(page);
+        seen[state] = Math.max(reading.nose, reading.tail);
+        testInfo.annotations.push({ type: `registration ${state}`, description: JSON.stringify(reading) });
+      },
+    };
+  }
+
+  async function zoomInTo(page: Page, level: string) {
+    const plus = page.locator("[data-viewer-zoom]").getByRole("button", { name: "Zoom in" });
+    for (let i = 0; i < 20 && (await zoomLevel(page).textContent()) !== level; i++) await plus.click();
+    await expect(zoomLevel(page)).toHaveText(level);
+  }
+
+  async function backTo1x(page: Page) {
+    const reset = page.locator("[data-viewer-zoom]").getByRole("button", { name: "Back to 1x — the whole drawing" });
+    if (await reset.isEnabled()) await reset.click();
+    await expect(zoomLevel(page)).toHaveText("1x");
+  }
+
+  /** A drawing point (the nose tip, the board's middle) on screen, through the silhouette's own matrix. */
+  async function boardPoint(page: Page, where: "nose" | "middle"): Promise<PicturePoint> {
+    return page.locator('[data-board-silhouette="outline"]').evaluate((el, w) => {
+      const path = el as SVGGraphicsElement;
+      const box = path.getBBox();
+      const m = path.getScreenCTM();
+      if (!m) throw new Error("no matrix");
+      const p = new DOMPoint(box.x + box.width / 2, w === "nose" ? box.y + 0.5 : box.y + box.height / 2).matrixTransform(m);
+      return { x: p.x, y: p.y };
+    }, where);
+  }
+
+  /**
+   * Drags the widepoint's drag point 30 dots down and 30 right, toward the tail, and requires the sidebar's Offset or
+   * Width to change. Before the drag, the topmost element at the point's centre is the drag point itself, never
+   * the picture under it.
+   */
+  async function dragOverPicture(page: Page) {
+    const target = page.locator('[data-drag-target="widepoint"]');
+    await expect(target).toBeVisible();
+    const box = await target.boundingBox();
+    if (!box) throw new Error("no widepoint drag point");
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    // Topmost at the point's centre is never the picture, which takes no pointer. (It is not always the grab area itself:
+    // a widepoint leader line can be drawn over it, and the drawing's one press handler picks the drag point anyway.)
+    const top = await page.evaluate(({ x, y }) => {
+      const el = document.elementFromPoint(x, y);
+      return {
+        inPhoto: !!el?.closest("[data-photo-layer]"),
+        what: el ? `${el.tagName} ${[...el.attributes].map((a) => `${a.name}=${a.value}`).join(" ").slice(0, 160)}` : "nothing",
+      };
+    }, { x: cx, y: cy });
+    expect(top.inPhoto, top.what).toBe(false);
+    const overPicture = await page.locator("[data-photo-image]").evaluate((el, p) => {
+      const m = (el as SVGGraphicsElement).getScreenCTM()?.inverse();
+      if (!m) return false;
+      const q = new DOMPoint(p.x, p.y).matrixTransform(m);
+      return q.x >= 0 && q.y >= 0 && q.x <= Number(el.getAttribute("width")) && q.y <= Number(el.getAttribute("height"));
+    }, { x: cx, y: cy });
+    expect(overPicture, "the drag point lies over the picture").toBe(true);
+    // The sidebar's own Offset and Width labels (a zoomed drawing writes a "Width —" of its own).
+    const sidebar = page.locator("aside");
+    const labels = async () =>
+      [await sidebar.getByText(/^Offset — /).textContent(), await sidebar.getByText(/^Width — /).textContent()].join(" | ");
+    const before = await labels();
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    // Down and to the right: toward the tail both upright (tail down) and turned on its side (tail right).
+    await page.mouse.move(cx + 15, cy + 15, { steps: 4 });
+    await page.mouse.move(cx + 30, cy + 30, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(labels).not.toBe(before);
+  }
+
+  test("desktop: within a dot at 1x, 4x, the wheel, a pan, Wide View, Rotate and their mixes, and after a length change", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "desktop project only");
+    test.slow();
+    await openTemplate(page);
+    const photo = await madeUpBoardPhoto(page, { turnDegrees: 20 });
+    await tracePhoto(page, photo);
+    const r = recorder(testInfo);
+    const svg = viewerSvg(page);
+
+    await r.check(page, "1x");
+    await dragOverPicture(page);
+    await r.check(page, "1x after a drag");
+
+    await zoomInTo(page, "4x");
+    await r.check(page, "4x (+ button)");
+
+    // A pan while zoomed: a mouse drag on the board's middle, away from every drag point.
+    const before = await svg.getAttribute("viewBox");
+    const middle = await boardPoint(page, "middle");
+    await page.mouse.move(middle.x, middle.y);
+    await page.mouse.down();
+    await page.mouse.move(middle.x - 60, middle.y - 90, { steps: 6 });
+    await page.mouse.up();
+    await expect(svg).not.toHaveAttribute("viewBox", before ?? "");
+    await r.check(page, "4x panned");
+
+    // The wheel over the nose, from 1x.
+    await backTo1x(page);
+    const nose = await boardPoint(page, "nose");
+    await page.mouse.move(nose.x, nose.y);
+    for (let i = 0; i < 4; i++) {
+      await page.waitForTimeout(200);
+      await page.mouse.wheel(0, -100);
+    }
+    await expect(zoomLevel(page)).toHaveText("3x");
+    await r.check(page, "3x (wheel over the nose)");
+
+    // The wheel over the widepoint, then a drag of it while zoomed.
+    await backTo1x(page);
+    const wp = await page.locator('[data-drag-target="widepoint"]').boundingBox();
+    if (!wp) throw new Error("no widepoint");
+    await page.mouse.move(wp.x + wp.width / 2, wp.y + wp.height / 2);
+    await page.waitForTimeout(200);
+    await page.mouse.wheel(0, -100);
+    await page.waitForTimeout(200);
+    await page.mouse.wheel(0, -100);
+    await expect(zoomLevel(page)).toHaveText("2x");
+    await dragOverPicture(page);
+    await r.check(page, "2x (wheel over the widepoint) after a drag");
+    await backTo1x(page);
+
+    // Wide View, then Wide View zoomed.
+    await page.getByRole("button", { name: "Hide the sidebar for a wider view" }).click();
+    await expect(page.getByRole("button", { name: "Show the sidebar" })).toBeVisible();
+    await r.check(page, "Wide View");
+    await zoomInTo(page, "4x");
+    await r.check(page, "Wide View 4x");
+    await backTo1x(page);
+    await page.getByRole("button", { name: "Show the sidebar" }).click();
+    await expect(page.getByRole("button", { name: "Hide the sidebar for a wider view" })).toBeVisible();
+
+    // Rotate: on its side, zoomed, with Wide View, then back upright.
+    await page.getByRole("button", { name: "Rotate the board to horizontal" }).click();
+    await expect(page.getByRole("button", { name: "Rotate the board to vertical" })).toBeVisible();
+    await r.check(page, "Rotate");
+    await dragOverPicture(page);
+    await r.check(page, "Rotate after a drag");
+    await zoomInTo(page, "4x");
+    await r.check(page, "Rotate 4x");
+    await backTo1x(page);
+    await page.getByRole("button", { name: "Hide the sidebar for a wider view" }).click();
+    await expect(page.getByRole("button", { name: "Show the sidebar" })).toBeVisible();
+    await r.check(page, "Rotate + Wide View");
+    await page.getByRole("button", { name: "Show the sidebar" }).click();
+    await page.getByRole("button", { name: "Rotate the board to vertical" }).click();
+    await expect(page.getByRole("button", { name: "Rotate the board to horizontal" })).toBeVisible();
+    await r.check(page, "upright 1x again");
+
+    // D-10: the fit follows the length — six steps of the Board Length slider.
+    const length = await boardLengthLabel(page);
+    const slider = page.getByRole("slider", { name: "Board Length" });
+    await slider.focus();
+    for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
+    await expect.poll(() => boardLengthLabel(page)).not.toBe(length);
+    await r.check(page, `length ${length} → ${await boardLengthLabel(page)}`);
+
+    testInfo.annotations.push({ type: "largest per state", description: JSON.stringify(r.seen) });
+    // The layer stayed first in the drawing's content, under the outline, all along.
+    const first = await page.locator("[data-photo-layer]").evaluate((layer) => {
+      const silhouette = (layer as SVGGElement).ownerSVGElement?.querySelector('[data-board-silhouette="outline"]');
+      return !!silhouette && (layer.compareDocumentPosition(silhouette) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    });
+    expect(first).toBe(true);
+  });
+
+  /** Two fingers spreading on Android (CDP touch); on WebKit, which a test cannot touch, a trackpad pinch (ctrl+wheel). */
+  async function pinchIn(page: Page, projectName: string) {
+    const svg = viewerSvg(page);
+    const base = await svg.getAttribute("viewBox");
+    const b = await svg.boundingBox();
+    if (!b) throw new Error("no drawing");
+    const cx = b.x + b.width / 2;
+    const cy = b.y + b.height / 2;
+    if (projectName === "android") {
+      const cdp = await page.context().newCDPSession(page);
+      const points = (d: number) => [
+        { x: cx - d / 2, y: cy, id: 0 },
+        { x: cx + d / 2, y: cy, id: 1 },
+      ];
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: points(40) });
+      for (let i = 1; i <= 8; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: points(40 + (120 * i) / 8) });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    } else {
+      await svg.evaluate((el, p) => {
+        el.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, ctrlKey: true, clientX: p.x, clientY: p.y, bubbles: true, cancelable: true }));
+      }, { x: cx, y: cy });
+    }
+    await expect(svg).not.toHaveAttribute("viewBox", base ?? "");
+    return base ?? "";
+  }
+
+  /** Scrolls the drawing's own scrolling column (a short screen's) to its end. */
+  async function scrollDrawingColumnToEnd(page: Page) {
+    return viewerSvg(page).evaluate((el) => {
+      for (let node = el.parentElement; node; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if ((style.overflowY === "auto" || style.overflowY === "scroll") && node.scrollHeight > node.clientHeight) {
+          node.scrollTop = node.scrollHeight;
+          return node.scrollTop;
+        }
+      }
+      return 0;
+    });
+  }
+
+  test("phones: within a dot at 1x, zoomed by fingers and back, upright and held sideways", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "desktop", "phone projects only");
+    test.slow();
+    await openTemplate(page);
+    const photo = await madeUpBoardPhoto(page, { turnDegrees: 20 });
+    await tracePhoto(page, photo);
+    const r = recorder(testInfo);
+    const svg = viewerSvg(page);
+
+    await r.check(page, "upright 1x");
+    const base = await pinchIn(page, testInfo.project.name);
+    await r.check(page, "upright zoomed");
+    // A double-tap goes back to 1x.
+    const b = await svg.boundingBox();
+    if (!b) throw new Error("no drawing");
+    await expect(async () => {
+      await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+      await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+      await expect(svg).toHaveAttribute("viewBox", base, { timeout: 1_000 });
+    }).toPass({ timeout: 10_000 });
+    await r.check(page, "upright back at 1x");
+
+    const sideways = testInfo.project.name === "iphone" ? { width: 844, height: 390 } : { width: 863, height: 360 };
+    const name = `${String(sideways.width)}x${String(sideways.height)}`;
+    await page.setViewportSize(sideways);
+    await expect(page.getByRole("button", { name: "Photo Guide" })).toBeVisible();
+    const scrolled = await scrollDrawingColumnToEnd(page);
+    testInfo.annotations.push({ type: `${name} drawing column scrolled to`, description: String(scrolled) });
+    await r.check(page, `${name} 1x`);
+    await pinchIn(page, testInfo.project.name);
+    await scrollDrawingColumnToEnd(page);
+    await r.check(page, `${name} zoomed`);
+
+    testInfo.annotations.push({ type: "largest per state", description: JSON.stringify(r.seen) });
+  });
+});
