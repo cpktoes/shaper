@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  CROP_BAND_FRACTION,
+  CROP_FADE_STOPS,
   MIN_PICK_DISTANCE_PX,
   applyMatrix,
+  clampToPhoto,
   composeMatrix,
+  cropBand,
+  invertMatrix,
+  photoBounds,
   matrixAttribute,
   matrixScale,
   matrixTurnDegrees,
@@ -140,5 +146,77 @@ describe("composeMatrix, matrixAttribute", () => {
     expect(text.startsWith("matrix(")).toBe(true);
     const numbers = text.slice("matrix(".length, -1).split(" ").map(Number);
     expect(numbers).toEqual([m.a, m.b, m.c, m.d, m.e, m.f]);
+  });
+});
+
+describe("invertMatrix — the drawing's tips back onto the picks", () => {
+  for (const { name, picks } of CASES) {
+    it(`${name}: the inverse carries the tips back onto the picks`, () => {
+      const m = tipsMatrix(picks, TIPS);
+      if (!m) throw new Error("no fit");
+      const back = invertMatrix(m);
+      expect(back).not.toBeNull();
+      if (!back) return;
+      expectPoint(applyMatrix(back, TIPS.nose), picks.nose);
+      expectPoint(applyMatrix(back, TIPS.tail), picks.tail);
+    });
+  }
+
+  it("a matrix that flattens everything has no inverse", () => {
+    expect(invertMatrix({ a: 1, b: 2, c: 2, d: 4, e: 5, f: 6 })).toBeNull();
+    expect(invertMatrix({ a: 0, b: 0, c: 0, d: 0, e: 0, f: 0 })).toBeNull();
+  });
+});
+
+describe("clampToPhoto", () => {
+  it("keeps a point inside the picture", () => {
+    expect(clampToPhoto({ x: -5, y: 9000 }, { width: 1200, height: 1600 })).toEqual({ x: 0, y: 1600 });
+    expect(clampToPhoto({ x: 1300, y: -1 }, { width: 1200, height: 1600 })).toEqual({ x: 1200, y: 0 });
+  });
+
+  it("leaves a point inside as it is", () => {
+    expect(clampToPhoto({ x: 300.25, y: 41.5 }, { width: 1200, height: 1600 })).toEqual({ x: 300.25, y: 41.5 });
+  });
+});
+
+describe("photoBounds", () => {
+  it("an upright fit carries the picture's own box through the matrix", () => {
+    // Upright picks 1000 px apart on a 1000 × 1000 picture: a = 0.572, e = −116, f = 24 (worked above), so the
+    // corners run from (−116, 24) to (−116 + 572, 24 + 572).
+    const m = tipsMatrix({ nose: { x: 500, y: 0 }, tail: { x: 500, y: 1000 } }, TIPS);
+    if (!m) throw new Error("no fit");
+    const box = photoBounds(m, { width: 1000, height: 1000 });
+    expect(box.x).toBeCloseTo(-116, CLOSE);
+    expect(box.y).toBeCloseTo(24, CLOSE);
+    expect(box.width).toBeCloseTo(572, CLOSE);
+    expect(box.height).toBeCloseTo(572, CLOSE);
+  });
+
+  it("a fit turned a quarter swaps the box's width and height", () => {
+    // A picture 800 wide and 300 tall with the board lying along it: the fit turns it upright.
+    const size = { width: 800, height: 300 };
+    const m = tipsMatrix({ nose: { x: 0, y: 150 }, tail: { x: 800, y: 150 } }, TIPS);
+    if (!m) throw new Error("no fit");
+    const box = photoBounds(m, size);
+    const scale = matrixScale(m);
+    expect(box.width).toBeCloseTo(size.height * scale, CLOSE);
+    expect(box.height).toBeCloseTo(size.width * scale, CLOSE);
+  });
+});
+
+describe("cropBand — Crop to This Board (D-12)", () => {
+  it("keeps the band's fraction and its fade", () => {
+    expect(CROP_BAND_FRACTION).toBe(0.4);
+    expect(CROP_FADE_STOPS).toEqual([0, 0.3, 0.7, 1]);
+  });
+
+  it("is 0.4 of the tip distance wide, centred on the stringer, as tall as the fitted picture", () => {
+    // Tips 572 apart on a stringer at x 170: 0.4 × 572 = 228.8 wide, starting at 170 − 114.4 = 55.6.
+    const bounds = { x: -40, y: -10.5, width: 700, height: 650.25 };
+    const band = cropBand(TIPS, bounds);
+    expect(band.width).toBeCloseTo(228.8, CLOSE);
+    expect(band.x).toBeCloseTo(55.6, CLOSE);
+    expect(band.y).toBe(bounds.y);
+    expect(band.height).toBe(bounds.height);
   });
 });
