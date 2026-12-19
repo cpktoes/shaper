@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { exifRotatedJpeg, type FilePayload } from "./helpers/brand-pictures";
-import { dismissStrips } from "./helpers/guide";
+import { dismissStrips, setMetricUnits } from "./helpers/guide";
 import {
   choosePhoto,
   madeUpBoardPhoto,
@@ -100,6 +100,14 @@ async function storedPicture(page: Page, selector: string) {
       URL.revokeObjectURL(url);
     }
   });
+}
+
+/** The board's live length as TEMPLATE's own Board Length heading reads it ("6'0\"", "218.4 cm"). */
+async function boardLengthLabel(page: Page): Promise<string> {
+  const heading = page.getByText(/^Board Length — /);
+  await expect(heading).toBeVisible();
+  const text = (await heading.textContent()) ?? "";
+  return text.replace(/^Board Length — /, "").trim();
 }
 
 function expectColour(actual: number[], expected: [number, number, number], margin: number) {
@@ -245,6 +253,61 @@ test.describe("the photo guide's tracer (Phase 23, 23-01)", () => {
     await expect(page.locator("[data-pick-tips]")).toHaveCount(0);
     await expect(page.locator("[data-photo-layer]")).toHaveCount(0);
     await expect(page.locator('[data-photo-row="upload"]')).toHaveText("Upload Photo…");
+  });
+
+  test("desktop: the length note reads the live length, follows the slider, and the picture follows the tips", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "desktop project only");
+    await openTemplate(page);
+
+    // The note in the menu, with the privacy line under it, before any picture is in.
+    const length = await boardLengthLabel(page);
+    await openPhotoMenu(page);
+    const menu = page.locator("[data-photo-menu]");
+    await expect(menu.locator("[data-photo-length-note]")).toContainText(`(it is ${length} now)`);
+    await expect(menu.locator("[data-photo-length-note] b")).toHaveText(length);
+    await expect(menu.locator("[data-photo-privacy-note]")).toHaveText(
+      "The photo stays on this device only and is never saved with the board.",
+    );
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+
+    // The same two lines at the foot of the Pick the Tips view.
+    const photo = await madeUpBoardPhoto(page);
+    await choosePhoto(page, photo.file);
+    await pickViewSettled(page);
+    const pickView = page.locator("[data-pick-tips]");
+    await expect(pickView.locator("[data-photo-length-note]")).toContainText(`(it is ${length} now)`);
+    await expect(pickView.locator("[data-photo-privacy-note]")).toBeVisible();
+    await pickPoint(page, photo.nose);
+    await pickPoint(page, photo.tail);
+    await pickView.getByRole("button", { name: "Done" }).click();
+    await expect(page.locator("[data-photo-layer]")).toHaveCount(1);
+    await expectRegistered(page);
+
+    // A longer board: the note follows, and the picture is fitted again to the new tips (D-10).
+    const slider = page.getByRole("slider", { name: "Board Length" });
+    await slider.focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => boardLengthLabel(page)).not.toBe(length);
+    const longer = await boardLengthLabel(page);
+    const reading = await expectRegistered(page);
+    testInfo.annotations.push({ type: `registration after ${length} → ${longer}`, description: JSON.stringify(reading) });
+    await openPhotoMenu(page);
+    await expect(menu.locator("[data-photo-length-note]")).toContainText(`(it is ${longer} now)`);
+  });
+
+  test("desktop: a Metric shaper's length note reads centimetres", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "desktop project only");
+    await setMetricUnits(page);
+    await openTemplate(page);
+    // The saved pick is read once the page wakes up, so the heading is polled until it reads centimetres.
+    await expect.poll(() => boardLengthLabel(page)).toMatch(/^\d+\.\d cm$/);
+    const length = await boardLengthLabel(page);
+    await openPhotoMenu(page);
+    await expect(page.locator("[data-photo-menu] [data-photo-length-note]")).toContainText(`(it is ${length} now)`);
   });
 
   test("phones: the Camera is drawn with a 44-dot touch box, and a trace registers within a dot", async ({ page }, testInfo) => {

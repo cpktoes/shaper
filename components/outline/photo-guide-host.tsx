@@ -16,6 +16,9 @@
  */
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import type { PhotoPicks } from "@/lib/geometry/photo-guide";
+import { photoLengthNote, type PhotoLengthNote } from "@/lib/geometry/photo-guide-text";
+import { useDesign } from "@/components/design/design-store";
+import { useUnits } from "@/components/units-provider";
 import {
   type LoadedPhoto,
   type PhotoGuideState,
@@ -40,6 +43,8 @@ export interface PhotoGuideHostState {
   photo: PhotoGuideState | null;
   menuOpen: boolean;
   setMenuOpen: (open: boolean) => void;
+  /** The length note (D-02): the board's live length in the shaper's own system, in three parts. */
+  lengthNote: PhotoLengthNote;
   /** The one plain line the menu shows when a file couldn't be opened, or null. */
   problem: string | null;
   /** Opens the file window; called inside the shaper's tap. */
@@ -59,6 +64,9 @@ export interface PhotoGuideHostState {
 
 export function usePhotoGuideHost(): PhotoGuideHostState {
   const photo = usePhotoGuide();
+  const { outline } = useDesign();
+  const { system } = useUnits();
+  const lengthNote = photoLengthNote(outline.length, system);
   const [menuOpen, setMenuOpenState] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingPick | null>(null);
@@ -146,6 +154,7 @@ export function usePhotoGuideHost(): PhotoGuideHostState {
 
   return {
     photo,
+    lengthNote,
     menuOpen,
     setMenuOpen,
     problem,
@@ -180,6 +189,7 @@ export function PhotoGuideHost({ host }: { host: PhotoGuideHostState }) {
         open={host.pending !== null}
         photo={host.pending?.photo ?? null}
         initialPicks={host.pending?.initialPicks ?? null}
+        lengthNote={host.lengthNote}
         onCancel={host.cancelPick}
         onDone={host.finishPick}
       />

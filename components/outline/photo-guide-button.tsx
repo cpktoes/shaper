@@ -17,6 +17,7 @@ import { ViewerToolbarButton } from "@/components/viewer/toolbar-button";
 import { COARSE_TOUCH_BOX } from "@/components/viewer/zoom-viewport";
 import { cn } from "@/lib/utils";
 import { PHOTO_GUIDE_COPY } from "./photo-guide-copy";
+import type { PhotoLengthNote } from "@/lib/geometry/photo-guide-text";
 import type { PhotoGuideHostState } from "./photo-guide-host";
 
 const ROW_CLASS =
@@ -28,6 +29,23 @@ function MenuRow({ icon, children, onClick, row }: { icon: ReactNode; children: 
       {icon}
       {children}
     </button>
+  );
+}
+
+/**
+ * The two notes D-02 and D-08 put under the menu's rows and at the foot of the Pick the Tips view: the length note, with
+ * the board's live length in bold (built by `photoLengthNote`, never formatted here), then the privacy line.
+ */
+export function PhotoNotes({ lengthNote, className }: { lengthNote: PhotoLengthNote; className?: string }) {
+  return (
+    <div className={cn("flex flex-col gap-1 text-xs leading-[1.45] text-surf-ink-muted", className)}>
+      <p data-photo-length-note>
+        {lengthNote.before}
+        <b className="font-semibold text-surf-ink">{lengthNote.length}</b>
+        {lengthNote.after}
+      </p>
+      <p data-photo-privacy-note>{PHOTO_GUIDE_COPY.privacy}</p>
+    </div>
   );
 }
 
@@ -66,9 +84,7 @@ export function PhotoGuideButton({ host }: { host: PhotoGuideHostState }) {
               {host.problem}
             </p>
           )}
-          <p data-photo-privacy-note className="px-2.5 pt-1.5 pb-1 text-xs leading-[1.45] text-surf-ink-muted">
-            {PHOTO_GUIDE_COPY.privacy}
-          </p>
+          <PhotoNotes lengthNote={host.lengthNote} className="px-2.5 pt-1.5 pb-1" />
         </div>
       </PopoverContent>
     </Popover>

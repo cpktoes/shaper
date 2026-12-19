@@ -15,14 +15,18 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { FULL_SCREEN_CLASS, LARGE_DIALOG_CLASS } from "@/components/rocker/blank-picker-dialog";
 import { useSvgClientSize } from "@/components/viewer/callout-primitives";
 import { cn } from "@/lib/utils";
-import { picksAreUsable, type PhotoPicks, type PhotoPoint } from "@/lib/geometry/photo-guide";
+import { clampToPhoto, picksAreUsable, type PhotoPicks, type PhotoPoint } from "@/lib/geometry/photo-guide";
+import type { PhotoLengthNote } from "@/lib/geometry/photo-guide-text";
 import type { LoadedPhoto } from "./photo-guide-store";
 import { PHOTO_GUIDE_COPY } from "./photo-guide-copy";
+import { PhotoNotes } from "./photo-guide-button";
 
 export interface PickTipsDialogProps {
   open: boolean;
   photo: LoadedPhoto | null;
   initialPicks: PhotoPicks | null;
+  /** The length note, handed down so the view reads no store (D-08: it and the privacy line sit at the view's foot). */
+  lengthNote: PhotoLengthNote;
   onCancel: () => void;
   onDone: (picks: PhotoPicks) => void;
 }
@@ -30,7 +34,7 @@ export interface PickTipsDialogProps {
 const BAR_BUTTON_CLASS =
   "inline-flex h-9 cursor-pointer items-center justify-center rounded-md border px-4 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-surf-accent-ink coarse:h-11 coarse:min-w-11 disabled:cursor-default disabled:opacity-40";
 
-export function PickTipsDialog({ open, photo, initialPicks, onCancel, onDone }: PickTipsDialogProps) {
+export function PickTipsDialog({ open, photo, initialPicks, lengthNote, onCancel, onDone }: PickTipsDialogProps) {
   return (
     <Dialog
       open={open && photo !== null}
@@ -51,6 +55,7 @@ export function PickTipsDialog({ open, photo, initialPicks, onCancel, onDone }: 
             key={photo.url}
             photo={photo}
             initialPicks={initialPicks}
+            lengthNote={lengthNote}
             onCancel={onCancel}
             onDone={onDone}
           />
@@ -68,11 +73,13 @@ interface PartialPicks {
 function PickTipsBody({
   photo,
   initialPicks,
+  lengthNote,
   onCancel,
   onDone,
 }: {
   photo: LoadedPhoto;
   initialPicks: PhotoPicks | null;
+  lengthNote: PhotoLengthNote;
   onCancel: () => void;
   onDone: (picks: PhotoPicks) => void;
 }) {
@@ -97,10 +104,7 @@ function PickTipsBody({
     const matrix = svg?.getScreenCTM();
     if (!svg || !matrix) return;
     const local = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
-    const point = {
-      x: Math.min(photo.width, Math.max(0, local.x)),
-      y: Math.min(photo.height, Math.max(0, local.y)),
-    };
+    const point = clampToPhoto({ x: local.x, y: local.y }, photo);
     setPicks((prev) => ({ ...prev, [next]: point }));
   }
 
@@ -157,6 +161,10 @@ function PickTipsBody({
           {picks.tail && <TipMarker point={picks.tail} number={2} which="tail" unit={unit} />}
         </svg>
       </div>
+      <PhotoNotes
+        lengthNote={lengthNote}
+        className="flex-none border-t border-surf-line-faint px-4 py-2 max-shell:px-3 [@media(max-height:500px)]:px-3"
+      />
     </>
   );
 }

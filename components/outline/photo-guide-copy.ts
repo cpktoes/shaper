@@ -1,6 +1,8 @@
 /**
- * Every fixed word of the photo guide (Phase 23, D-02, D-04, D-08), in one place so no component writes a string of its
- * own. Buttons are in Title Case. `unreadable` is the planner's wording, waiting on the founder.
+ * Every fixed word of the photo guide (Phase 23, D-02, D-03, D-04, D-05, D-08, D-17), in one place so no component — this
+ * plan's or a later one's — writes a string of its own. Buttons are in Title Case. The length note is built, with the
+ * board's live length, by `photoLengthNote` in `lib/geometry/photo-guide-text.ts`. `unreadable` is the planner's wording,
+ * waiting on the founder.
  */
 export const PHOTO_GUIDE_COPY = {
   button: "Photo Guide",
@@ -15,4 +17,24 @@ export const PHOTO_GUIDE_COPY = {
   tapTail: "Tap the end of the tail, on the stringer",
   privacy: "The photo stays on this device only and is never saved with the board.",
   unreadable: "That file couldn't be opened as a picture. Try a JPEG or a PNG.",
+  showPhoto: "Show Photo",
+  crop: "Crop to This Board",
+  seeThrough: "See-through",
+  faint: "Faint",
+  solid: "Solid",
+  remove: "Remove Photo",
+  shooting: "Best from straight above and well back — a close or angled shot bends the outline.",
+  chipLabel: "Photo",
+  hidePhoto: "Hide the photo",
+  showPhotoLabel: "Show the photo",
+  removeLabel: "Remove the photo",
+  noseChip: "NOSE",
+  tailChip: "TAIL",
+  slideNose: "Slide 1 onto the nose tip",
+  slideTail: "Slide 2 onto the end of the tail, on the stringer",
+  fineTune: "Drag either point to fine-tune, then press Done.",
+  hintFine: "Scroll or use + to zoom in on a tip; drag the photo to move it.",
+  hintCoarse: "Pinch to zoom in on a tip; two fingers move the photo.",
+  zoomIn: "Zoom in",
+  zoomOut: "Zoom out",
 } as const;

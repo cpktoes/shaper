@@ -114,3 +114,65 @@ export function matrixAttribute(matrix: PhotoMatrix): string {
   const { a, b, c, d, e, f } = matrix;
   return `matrix(${String(a)} ${String(b)} ${String(c)} ${String(d)} ${String(e)} ${String(f)})`;
 }
+
+/** The matrix that undoes `matrix` (the drawing's units back to the picture's pixels), or null when it has none. */
+export function invertMatrix(matrix: PhotoMatrix): PhotoMatrix | null {
+  const { a, b, c, d, e, f } = matrix;
+  const det = a * d - b * c;
+  if (!Number.isFinite(det) || Math.abs(det) < 1e-12) return null;
+  return {
+    a: d / det,
+    b: -b / det,
+    c: -c / det,
+    d: a / det,
+    e: (c * f - d * e) / det,
+    f: (b * e - a * f) / det,
+  };
+}
+
+/** A point kept inside a picture `size` pixels big (a press beside the picture lands on its nearest edge). */
+export function clampToPhoto(point: PhotoPoint, size: { width: number; height: number }): PhotoPoint {
+  return {
+    x: Math.min(size.width, Math.max(0, point.x)),
+    y: Math.min(size.height, Math.max(0, point.y)),
+  };
+}
+
+/** The box, in the drawing's units, that holds a picture `size` pixels big after the fit: its four corners' extent. */
+export function photoBounds(
+  matrix: PhotoMatrix,
+  size: { width: number; height: number },
+): { x: number; y: number; width: number; height: number } {
+  const corners = [
+    applyMatrix(matrix, { x: 0, y: 0 }),
+    applyMatrix(matrix, { x: size.width, y: 0 }),
+    applyMatrix(matrix, { x: 0, y: size.height }),
+    applyMatrix(matrix, { x: size.width, y: size.height }),
+  ];
+  const xs = corners.map((p) => p.x);
+  const ys = corners.map((p) => p.y);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+}
+
+/** Crop to This Board's band, as a share of the tip-to-tip distance (D-12: about 0.4 × the board's length). */
+export const CROP_BAND_FRACTION = 0.4;
+
+/** Where the band's fade stops sit across it: clear at its edges, whole over its middle 40% (the sketch's soft crop). */
+export const CROP_FADE_STOPS = [0, 0.3, 0.7, 1] as const;
+
+/**
+ * Crop to This Board's band, in the drawing's units, for a stringer that runs straight up the drawing (it does in the
+ * VIEWER and in the WINGS close-up; the group that turns the board is what turns the band): centred on the stringer,
+ * `CROP_BAND_FRACTION` of the tip distance wide, and as tall as the fitted picture's own box, so the fade is only ever
+ * sideways and the box is never unbounded.
+ */
+export function cropBand(
+  tips: BoardTips,
+  bounds: { x: number; y: number; width: number; height: number },
+): { x: number; y: number; width: number; height: number } {
+  const width = CROP_BAND_FRACTION * Math.hypot(tips.tail.x - tips.nose.x, tips.tail.y - tips.nose.y);
+  const stringerX = (tips.nose.x + tips.tail.x) / 2;
+  return { x: stringerX - width / 2, y: bounds.y, width, height: bounds.height };
+}
