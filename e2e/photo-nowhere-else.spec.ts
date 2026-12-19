@@ -244,4 +244,45 @@ test.describe("the picture shows nowhere else and nothing is sent (Phase 23, 23-
       },
     );
   });
+
+  test("printed straight from the browser, the photo layer is not drawn — on the VIEWER and on the WINGS close-up (CR-01)", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name === "android", "a computer and an iPhone");
+    test.setTimeout(300_000);
+    const phone = testInfo.project.name !== "desktop";
+    await openTemplate(page);
+    const photo = await madeUpBoardPhoto(page, { decoy: true });
+    await tracePhoto(page, photo);
+
+    /** Every photo layer on the page, each with the display it is drawn with right now. */
+    const displays = () =>
+      page.evaluate(() => Array.from(document.querySelectorAll("[data-photo-layer]")).map((el) => getComputedStyle(el).display));
+
+    // On the screen the layer is drawn.
+    expect(await displays()).toEqual(["inline"]);
+    await page.emulateMedia({ media: "print" });
+    expect(await displays(), "VIEWER under print media").toEqual(["none"]);
+    await page.emulateMedia({ media: "screen" });
+    expect(await displays()).toEqual(["inline"]);
+
+    // The WINGS close-up and its whole-board view.
+    await page.getByRole("tab", { name: "ADD WINGS" }).click();
+    const controls = phone ? page.locator("[data-design-controls-scroll]") : page.locator("aside");
+    await controls.getByRole("button", { name: "+ Add a wing" }).click();
+    const dialIn = page.getByRole("dialog", { name: "Dial in your wing placement" });
+    await dialIn.getByRole("button", { name: "Got it" }).click();
+    await expect(dialIn).toHaveCount(0);
+    await expect(page.locator("svg[data-wing-close-up] [data-photo-layer]")).toHaveCount(1);
+    expect(await displays()).toEqual(["inline"]);
+    await page.emulateMedia({ media: "print" });
+    expect(await displays(), "WINGS close-up under print media").toEqual(["none"]);
+    await page.emulateMedia({ media: "screen" });
+    await page.getByRole("button", { name: "Show the whole board" }).click();
+    await expect(page.locator("[data-photo-layer]")).toHaveCount(1);
+    expect(await displays()).toEqual(["inline"]);
+    await page.emulateMedia({ media: "print" });
+    expect(await displays(), "WINGS whole board under print media").toEqual(["none"]);
+    await page.emulateMedia({ media: null });
+  });
 });

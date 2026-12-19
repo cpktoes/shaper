@@ -1109,6 +1109,14 @@
   [data-outline-ghost] {
     display: none;
   }
+
+  /* The traced photo (Phase 23, D-18) is a screen aid and never reaches paper, even when TEMPLATE or the WINGS close-up
+     is printed straight from the browser (Cmd/Ctrl+P, or Share then Print on a phone). The printed Template, Overview
+     Sheet, Paper Saver and order form are built from the board's numbers and never see the photo; this rule is the
+     same belt-and-suspenders case as the ghost's above. */
+  [data-photo-layer] {
+    display: none;
+  }
 }
 
 /*
