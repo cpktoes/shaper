@@ -494,7 +494,8 @@ const SOLID = 0.9;
 /**
  * A point of the made-up picture in its board's own frame: `across` and `along` in shares of the board's length from its
  * nose (the picture is drawn upright and never turned in these tests). The picked board spans about ±0.11 across at 0.3
- * along; the decoy beside it about −0.25 to −0.47; Crop to This Board's band is ±0.2, whole over ±0.08.
+ * along and about ±0.125 at its widest; the decoy beside it about −0.25 to −0.47; Crop to This Board's band is a hard cut
+ * at ±0.2 (the founder, 2026-12-19: no fade anywhere, so the board's own rails are drawn exactly as See-through says).
  */
 function boardFramePoint(photo: MadeUpBoardPhoto, across: number, along: number): PicturePoint {
   const length = photo.tail.y - photo.nose.y;
@@ -627,10 +628,12 @@ test.describe("Crop to This Board", () => {
 
     const boardAt = boardFramePoint(photo, 0.05, 0.3);
     const decoyAt = boardFramePoint(photo, -0.31, 0.3);
+    // Right at the picked board's rail, just inside its edge at the widest: the photo there is at the See-through value.
+    const railAt = boardFramePoint(photo, 0.115, 0.45);
     const readings: Record<string, unknown> = {};
 
     // The ground under both points, read with the picture hidden (and the decoy's point is outside the board's outline).
-    const [boardScreen, decoyScreen] = await onScreen(page, [boardAt, decoyAt]);
+    const [boardScreen, decoyScreen, railScreen] = await onScreen(page, [boardAt, decoyAt, railAt]);
     await page.locator("[data-photo-chip-eye]").click();
     await expect(page.locator("[data-photo-layer]")).toHaveCount(0);
     const [, ground] = await pixelsAt(page, [boardScreen, decoyScreen]);
@@ -639,11 +642,15 @@ test.describe("Crop to This Board", () => {
     readings.ground = ground;
 
     const boardSolid = over(PICTURE_BOARD, SOLID, ground);
+    const railSolid = boardSolid;
     const decoySolid = over(PICTURE_DECOY, SOLID, ground);
     expect(farthest(decoySolid, ground), "the decoy must read apart from the ground").toBeGreaterThan(25);
 
     // Crop on: the decoy is the ground, the picked board is the board.
     readings.on = await expectColours(page, [boardScreen, decoyScreen], [boardSolid, ground], 12, "crop on");
+    // A hard cut: at the rail the picture is exactly as See-through says (tight tolerance: any fade there would show),
+    // and outside the band the decoy is not drawn at all.
+    readings.rail = await expectColours(page, [railScreen], [railSolid], 6, "crop on, at the picked board's rail");
     // Crop off: the decoy shows.
     await setCrop(page, false);
     await expect(page.locator("[data-photo-crop-mask]")).toHaveCount(0);

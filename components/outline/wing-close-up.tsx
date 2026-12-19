@@ -477,7 +477,7 @@ export function WingCloseUp({
             />
           )}
           {/* Phase 23 (D-15): the traced photo, after the grid and before the board, taking no pointer. */}
-          {photo && <PhotoLayer photo={photo} tips={photoTips} />}
+          {photo && <PhotoLayer photo={photo} tips={photoTips} widestHalfWidth={Math.max(cwIn, widest) * frame.unitsPerInch} />}
           {hasWings && (
             <path
               data-wing-base-outline

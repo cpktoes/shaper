@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   CROP_BAND_FRACTION,
-  CROP_FADE_STOPS,
+  CROP_RAIL_CLEARANCE,
+  CROP_SOFT_EDGE_FRACTION,
   MIN_PICK_DISTANCE_PX,
   applyMatrix,
   clampToPhoto,
@@ -204,19 +205,94 @@ describe("photoBounds", () => {
   });
 });
 
-describe("cropBand — Crop to This Board (D-12)", () => {
-  it("keeps the band's fraction and its fade", () => {
+describe("cropBand — Crop to This Board (D-12, a band that keeps the rails)", () => {
+  it("keeps the band's floor and the rail clearance", () => {
     expect(CROP_BAND_FRACTION).toBe(0.4);
-    expect(CROP_FADE_STOPS).toEqual([0, 0.3, 0.7, 1]);
+    expect(CROP_RAIL_CLEARANCE).toBe(1.25);
   });
 
-  it("is 0.4 of the tip distance wide, centred on the stringer, as tall as the fitted picture", () => {
-    // Tips 572 apart on a stringer at x 170: 0.4 × 572 = 228.8 wide, starting at 170 − 114.4 = 55.6.
+  it("is 0.4 of the tip distance wide on a narrow board, centred on the stringer, as tall as the fitted picture", () => {
+    // Tips 572 apart on a stringer at x 170, a board 100 wide (half 50): 0.4 × 572 = 228.8 beats 1.25 × 100 = 125.
     const bounds = { x: -40, y: -10.5, width: 700, height: 650.25 };
-    const band = cropBand(TIPS, bounds);
+    const band = cropBand(TIPS, bounds, 50);
     expect(band.width).toBeCloseTo(228.8, CLOSE);
     expect(band.x).toBeCloseTo(55.6, CLOSE);
     expect(band.y).toBe(bounds.y);
     expect(band.height).toBe(bounds.height);
+  });
+
+  it("is 1.25 × the board's widest width when that is more than 0.4 of its length", () => {
+    // Half-width 150 (300 wide) on the same 572 tips: 1.25 × 300 = 375 beats 228.8.
+    const band = cropBand(TIPS, { x: -40, y: -10.5, width: 700, height: 650.25 }, 150);
+    expect(band.width).toBeCloseTo(375, CLOSE);
+    expect(band.x + band.width / 2).toBeCloseTo(170, CLOSE);
+  });
+
+  // The boards the founder named, in inches on a drawing at one unit an inch: the band's half-width always clears the half
+  // width at the widepoint, so the board's own rails are never in the cut.
+  it.each([
+    ["4'0\" × 20\"", 48, 20],
+    ["5'6\" Fish × 21\"", 66, 21],
+    ["6'2\" × 18 3/4\"", 74, 18.75],
+    ["9'0\" × 22 1/2\"", 108, 22.5],
+    ["7'0\" × 31\"", 84, 31],
+    ["a wide short 5'0\" × 22\"", 60, 22],
+  ])("%s: the band's half-width exceeds the half-width at the widepoint", (_name, lengthIn, widthIn) => {
+    const tips = { nose: { x: 100, y: 10 }, tail: { x: 100, y: 10 + lengthIn } };
+    const band = cropBand(tips, { x: 0, y: 0, width: 400, height: 400 }, widthIn / 2);
+    expect(band.width / 2).toBeGreaterThan(widthIn / 2);
+    expect(band.width / 2).toBeGreaterThanOrEqual((CROP_RAIL_CLEARANCE * widthIn) / 2 - 1e-9);
+    expect(band.width).toBeGreaterThanOrEqual(CROP_BAND_FRACTION * lengthIn - 1e-9);
+    // Centred on the stringer, so both rails have the same room.
+    expect(band.x + band.width / 2).toBeCloseTo(100, CLOSE);
+  });
+});
+
+describe("the crop's soft edge lies wholly outside the band", () => {
+  it("the soft edge is a few per cent of the board's length", () => {
+    expect(CROP_SOFT_EDGE_FRACTION).toBe(0.03);
+  });
+
+  it.each([
+    ["4'0\" × 20\"", 48, 20],
+    ["5'6\" Fish × 21\"", 66, 21],
+    ["6'2\" × 18 3/4\"", 74, 18.75],
+    ["9'0\" × 22 1/2\"", 108, 22.5],
+    ["7'0\" × 31\"", 84, 31],
+    ["5'0\" × 22\"", 60, 22],
+  ])("%s: the stops are hidden, whole at the band's edges, whole, hidden, and the rail is at full strength", (_n, lengthIn, widthIn) => {
+    const tips = { nose: { x: 100, y: 10 }, tail: { x: 100, y: 10 + lengthIn } };
+    const band = cropBand(tips, { x: 0, y: 0, width: 400, height: 400 }, widthIn / 2);
+    expect(band.soft).toBeCloseTo(CROP_SOFT_EDGE_FRACTION * lengthIn, CLOSE);
+    // The outer extent is the band plus the soft edge on each side, centred on the stringer.
+    expect(band.outer.width).toBeCloseTo(band.width + 2 * band.soft, CLOSE);
+    expect(band.outer.x + band.outer.width / 2).toBeCloseTo(100, CLOSE);
+    // The gradient's two middle stops sit exactly on the inner band's edges: whole across all of it, nothing faded inside.
+    const [s0, s1, s2, s3] = band.stops;
+    expect([s0, s3]).toEqual([0, 1]);
+    expect(band.outer.x + s1 * band.outer.width).toBeCloseTo(band.x, CLOSE);
+    expect(band.outer.x + s2 * band.outer.width).toBeCloseTo(band.x + band.width, CLOSE);
+    expect(s1).toBeGreaterThan(0);
+    expect(s2).toBeLessThan(1);
+    // The widepoint rail (half-width widthIn / 2 from the stringer) lies inside the whole part, with room to spare, and the
+    // fade starts at or beyond the band's edge, which is beyond the rail.
+    const softStartsAt = band.outer.x + s1 * band.outer.width;
+    expect(100 - softStartsAt).toBeGreaterThan(widthIn / 2);
+    expect(band.x).toBeLessThan(100 - widthIn / 2);
+  });
+});
+
+describe("the crop mask's gradient is fully opaque across the inner band", () => {
+  it("photo-layer.tsx builds the mask from cropBand's stops: hidden, whole, whole, hidden; no other stop", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(new URL("../../components/outline/photo-layer.tsx", import.meta.url), "utf8");
+    const code = source.replace(/\/\*[\s\S]*?\*\//g, "");
+    // The only stops are cropBand's four, with the two middle ones white (whole) and the two outer ones black (hidden).
+    expect(code.match(/<stop\b/g)).toHaveLength(1); // one stop element, mapped over band.stops
+    expect(code).toMatch(/band\.stops\.map/);
+    expect(code).toMatch(/CROP_MASK_COLOURS = \["#000", "#fff", "#fff", "#000"\]/);
+    // The mask spans the outer extent, and the inner band never carries any fill of its own.
+    expect(code).toMatch(/<mask[\s\S]*?x=\{band\.outer\.x\}[\s\S]*?width=\{band\.outer\.width\}/);
+    expect(code).not.toMatch(/CROP_FADE|fill="#fff"/);
   });
 });

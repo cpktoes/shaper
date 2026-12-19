@@ -1242,7 +1242,7 @@ export function OutlineViewer({
       {/* Phase 23 (D-10, D-11): the traced photo, behind the board and inside this group, so zoom, Wide View and Rotate
           carry it with the outline. While it shows, the board's fill (an opaque colour) is left off below, or the
           picture would be hidden inside the outline. */}
-      {photo && <PhotoLayer photo={photo} tips={photoTips} />}
+      {photo && <PhotoLayer photo={photo} tips={photoTips} widestHalfWidth={mmToInches(geometry.halfWidePointWidth) * scale} />}
       <path
         data-board-silhouette="outline"
         d={outlinePath}

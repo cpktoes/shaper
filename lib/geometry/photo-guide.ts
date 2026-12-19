@@ -156,23 +156,69 @@ export function photoBounds(
   return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
 }
 
-/** Crop to This Board's band, as a share of the tip-to-tip distance (D-12: about 0.4 × the board's length). */
+/** Crop to This Board's band, as a share of the tip-to-tip distance (D-12: about 0.4 × the board's length), as its floor. */
 export const CROP_BAND_FRACTION = 0.4;
 
-/** Where the band's fade stops sit across it: clear at its edges, whole over its middle 40% (the sketch's soft crop). */
-export const CROP_FADE_STOPS = [0, 0.3, 0.7, 1] as const;
+/**
+ * How much wider than the board's widest width the band is at the least, so the board's own rails are never in the cut
+ * (the founder, 2026-12-19: the crop must not fade the rails at all — that is See-through's job).
+ */
+export const CROP_RAIL_CLEARANCE = 1.25;
 
 /**
- * Crop to This Board's band, in the drawing's units, for a stringer that runs straight up the drawing (it does in the
- * VIEWER and in the WINGS close-up; the group that turns the board is what turns the band): centred on the stringer,
- * `CROP_BAND_FRACTION` of the tip distance wide, and as tall as the fitted picture's own box, so the fade is only ever
- * sideways and the box is never unbounded.
+ * How far the crop's soft edge reaches beyond the band, as a share of the tip-to-tip distance (the founder, 2026-12-19:
+ * "it can have a little soft edge, it just shouldn't bleed softness onto the board we're trying to look at"). The edge lies
+ * wholly OUTSIDE the band: full at the band's edge, nothing `CROP_SOFT_EDGE_FRACTION` of the length further out.
+ */
+export const CROP_SOFT_EDGE_FRACTION = 0.03;
+
+/** Crop to This Board's band and the soft edge beyond it, in the drawing's units. */
+export interface CropBand {
+  /** The inner band: the picture is drawn exactly as See-through says everywhere inside it. */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** How far the soft edge reaches past each side of the inner band. */
+  soft: number;
+  /** The mask's whole extent across: the inner band and the soft edge on each side. */
+  outer: { x: number; width: number };
+  /**
+   * The mask gradient's stops across `outer`, left to right: hidden at the outer edge, whole from the inner band's edge to
+   * its other edge, hidden at the far outer edge. The two middle stops are exactly the inner band's edges, so nothing
+   * inside the band is ever faded.
+   */
+  stops: readonly [number, number, number, number];
+}
+
+/**
+ * Crop to This Board's band, for a stringer that runs straight up the drawing (it does in the VIEWER and in the WINGS
+ * close-up; the group that turns the board is what turns the band): centred on the stringer, the wider of
+ * `CROP_BAND_FRACTION` of the tip distance and `CROP_RAIL_CLEARANCE` × the board's widest width, and as tall as the fitted
+ * picture's own box, so the cut is only ever sideways and the box is never unbounded. Inside the band the picture is drawn
+ * as See-through says; beyond it a short soft edge (`CROP_SOFT_EDGE_FRACTION` of the length) fades it to nothing.
+ *
+ * `widestHalfWidth` is the board's half-width at its widest, in the drawing's units (the drawing scales length and width
+ * alike, so a board's rails lie inside the band on every board from 4'0" × 20" to a 9'0" longboard).
  */
 export function cropBand(
   tips: BoardTips,
   bounds: { x: number; y: number; width: number; height: number },
-): { x: number; y: number; width: number; height: number } {
-  const width = CROP_BAND_FRACTION * Math.hypot(tips.tail.x - tips.nose.x, tips.tail.y - tips.nose.y);
+  widestHalfWidth: number,
+): CropBand {
+  const length = Math.hypot(tips.tail.x - tips.nose.x, tips.tail.y - tips.nose.y);
+  const width = Math.max(CROP_BAND_FRACTION * length, CROP_RAIL_CLEARANCE * 2 * Math.max(0, widestHalfWidth));
+  const soft = CROP_SOFT_EDGE_FRACTION * length;
   const stringerX = (tips.nose.x + tips.tail.x) / 2;
-  return { x: stringerX - width / 2, y: bounds.y, width, height: bounds.height };
+  const outerWidth = width + 2 * soft;
+  const edge = outerWidth > 0 ? soft / outerWidth : 0;
+  return {
+    x: stringerX - width / 2,
+    y: bounds.y,
+    width,
+    height: bounds.height,
+    soft,
+    outer: { x: stringerX - width / 2 - soft, width: outerWidth },
+    stops: [0, edge, 1 - edge, 1],
+  };
 }
