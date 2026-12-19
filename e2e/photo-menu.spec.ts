@@ -1,5 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
-import { choosePhoto, madeUpBoardPhoto, openPhotoMenu, pickViewSettled, tracePhoto } from "./helpers/photo";
+import { decodePng, hexToRgb } from "./helpers/canvas-pixels";
+import {
+  choosePhoto,
+  madeUpBoardPhoto,
+  openPhotoMenu,
+  pickViewSettled,
+  tracePhoto,
+  type MadeUpBoardPhoto,
+  type PicturePoint,
+} from "./helpers/photo";
 
 /**
  * Phase 23, plan 23-04 — the Photo Guide's whole menu in the founder's order and words (D-02), the dot on the Camera
@@ -469,4 +478,263 @@ test.describe("the Photo Guide menu on a phone", () => {
       description: `${String(sideways.width)}×${String(sideways.height)}: ${String(Math.round(turned.box.bottom - turned.box.top))} dots, scrolls inside itself: ${String(turned.scrolls)}`,
     });
   });
+});
+
+/* ── Task 3: Crop to This Board (D-12) and the picture as it is in Slate (D-13) ───────────────────────────────────── */
+
+type Rgb = [number, number, number];
+
+/** The made-up board's own colours (e2e/helpers/photo.ts draws them). */
+const PICTURE_BOARD = hexToRgb("#8fb8d4");
+const PICTURE_DECOY = hexToRgb("#c9d7cf");
+/** The see-through at Solid. */
+const SOLID = 0.9;
+
+/**
+ * A point of the made-up picture in its board's own frame: `across` and `along` in shares of the board's length from its
+ * nose (the picture is drawn upright and never turned in these tests). The picked board spans about ±0.11 across at 0.3
+ * along; the decoy beside it about −0.25 to −0.47; Crop to This Board's band is ±0.2, whole over ±0.08.
+ */
+function boardFramePoint(photo: MadeUpBoardPhoto, across: number, along: number): PicturePoint {
+  const length = photo.tail.y - photo.nose.y;
+  return { x: photo.nose.x + across * length, y: photo.nose.y + along * length };
+}
+
+/** Picture pixels carried to the screen through `[data-photo-image]`'s own screen matrix. */
+async function onScreen(page: Page, points: PicturePoint[]): Promise<PicturePoint[]> {
+  return page.locator("[data-photo-image]").evaluate((el, ps) => {
+    const matrix = (el as SVGGraphicsElement).getScreenCTM();
+    if (!matrix) throw new Error("no screen matrix");
+    return ps.map((p) => {
+      const s = new DOMPoint(p.x, p.y).matrixTransform(matrix);
+      return { x: s.x, y: s.y };
+    });
+  }, points);
+}
+
+/** The screen's colour at each point (a 3 × 3 average, in CSS pixels) from one screenshot. */
+async function pixelsAt(page: Page, points: PicturePoint[]): Promise<Rgb[]> {
+  const shot = decodePng(await page.screenshot({ scale: "css" }));
+  return points.map((p) => {
+    const sum: Rgb = [0, 0, 0];
+    let n = 0;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const x = Math.round(p.x) + dx;
+        const y = Math.round(p.y) + dy;
+        if (x < 0 || y < 0 || x >= shot.width || y >= shot.height) continue;
+        const i = (y * shot.width + x) * 4;
+        sum[0] += shot.rgba[i];
+        sum[1] += shot.rgba[i + 1];
+        sum[2] += shot.rgba[i + 2];
+        n += 1;
+      }
+    }
+    if (n === 0) throw new Error(`point off screen: ${JSON.stringify(p)}`);
+    return [sum[0] / n, sum[1] / n, sum[2] / n];
+  });
+}
+
+function farthest(a: Rgb, b: Rgb): number {
+  return Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
+}
+
+/** `top` at `alpha` over `ground`. */
+function over(top: Rgb, alpha: number, ground: Rgb): Rgb {
+  return [0, 1, 2].map((i) => alpha * top[i] + (1 - alpha) * ground[i]) as Rgb;
+}
+
+/** Polls the screen until each point reads within `tolerance` of its expected colour; answers the last reading. */
+async function expectColours(page: Page, points: PicturePoint[], expected: Rgb[], tolerance: number, what: string) {
+  let last: Rgb[] = [];
+  await expect
+    .poll(
+      async () => {
+        last = await pixelsAt(page, points);
+        return last.every((c, i) => farthest(c, expected[i]) <= tolerance);
+      },
+      { message: `${what}: read ${JSON.stringify(last)}, expected ${JSON.stringify(expected)}`, timeout: 10_000 },
+    )
+    .toBe(true);
+  return last;
+}
+
+/** Sets See-through to Solid (90%) and leaves the menu shut. */
+async function seeThroughSolid(page: Page): Promise<void> {
+  await openPhotoMenu(page);
+  await page.getByRole("slider", { name: "See-through" }).focus();
+  await page.keyboard.press("End");
+  await expect(page.locator("[data-photo-image]")).toHaveAttribute("opacity", String(SOLID));
+  await closeMenu(page);
+}
+
+/** Switches Crop to This Board on or off through the menu, and leaves the menu shut. */
+async function setCrop(page: Page, on: boolean): Promise<void> {
+  await openPhotoMenu(page);
+  const row = page.locator('[data-photo-row="crop"]');
+  if ((await row.getAttribute("aria-checked")) !== String(on)) await row.click();
+  await expect(row).toHaveAttribute("aria-checked", String(on));
+  await expect(page.locator("[data-photo-layer]")).toHaveAttribute("data-photo-crop", on ? "on" : "off");
+  await closeMenu(page);
+}
+
+/** How much the picture is drawn enlarged on screen (its screen matrix's own scale). */
+async function pictureScreenScale(page: Page): Promise<number> {
+  return page.locator("[data-photo-image]").evaluate((el) => {
+    const m = (el as SVGGraphicsElement).getScreenCTM();
+    if (!m) throw new Error("no screen matrix");
+    return Math.hypot(m.a, m.b);
+  });
+}
+
+/** Wheel notches dispatched on the drawing at a screen point: half a level each, toward that point (in) or away (out). */
+async function wheelAt(page: Page, at: PicturePoint, notches: number): Promise<void> {
+  await page.locator("[data-photo-layer]").evaluate(
+    (el, { at, notches }) => {
+      const svg = (el as SVGElement).ownerSVGElement ?? el;
+      for (let i = 0; i < Math.abs(notches); i++) {
+        svg.dispatchEvent(
+          new WheelEvent("wheel", {
+            deltaY: notches > 0 ? -100 : 100,
+            clientX: at.x,
+            clientY: at.y,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      }
+    },
+    { at, notches },
+  );
+}
+
+/** Six notches: 1x to 4x. */
+const TO_4X = 6;
+
+test.describe("Crop to This Board", () => {
+  test.beforeEach(({}, testInfo) => {
+    test.skip(testInfo.project.name === "android", "the crop is proved on a computer and in WebKit on an iPhone");
+  });
+
+  test("hides a second board in the shot and keeps the picked one, at 1x, at 4x and turned", async ({ page }, testInfo) => {
+    await openTemplate(page);
+    const photo = await madeUpBoardPhoto(page, { decoy: true });
+    await tracePhoto(page, photo);
+    await expect(page.locator("[data-photo-layer]")).toHaveAttribute("data-photo-crop", "on");
+    await expect(page.locator("[data-photo-crop-mask]")).toHaveCount(1);
+    await seeThroughSolid(page);
+
+    const boardAt = boardFramePoint(photo, 0.05, 0.3);
+    const decoyAt = boardFramePoint(photo, -0.31, 0.3);
+    const readings: Record<string, unknown> = {};
+
+    // The ground under both points, read with the picture hidden (and the decoy's point is outside the board's outline).
+    const [boardScreen, decoyScreen] = await onScreen(page, [boardAt, decoyAt]);
+    await page.locator("[data-photo-chip-eye]").click();
+    await expect(page.locator("[data-photo-layer]")).toHaveCount(0);
+    const [, ground] = await pixelsAt(page, [boardScreen, decoyScreen]);
+    await page.locator("[data-photo-chip-eye]").click();
+    await expect(page.locator("[data-photo-layer]")).toHaveCount(1);
+    readings.ground = ground;
+
+    const boardSolid = over(PICTURE_BOARD, SOLID, ground);
+    const decoySolid = over(PICTURE_DECOY, SOLID, ground);
+    expect(farthest(decoySolid, ground), "the decoy must read apart from the ground").toBeGreaterThan(25);
+
+    // Crop on: the decoy is the ground, the picked board is the board.
+    readings.on = await expectColours(page, [boardScreen, decoyScreen], [boardSolid, ground], 12, "crop on");
+    // Crop off: the decoy shows.
+    await setCrop(page, false);
+    await expect(page.locator("[data-photo-crop-mask]")).toHaveCount(0);
+    readings.off = await expectColours(page, [boardScreen, decoyScreen], [boardSolid, decoySolid], 12, "crop off");
+    // On again: the ground once more.
+    await setCrop(page, true);
+    readings.onAgain = await expectColours(page, [boardScreen, decoyScreen], [boardSolid, ground], 12, "crop on again");
+
+    // 4x, toward each point in turn (a phone's window holds only one of them at that size), then back to 1x.
+    for (const [name, at, colour] of [
+      ["decoy", decoyAt, ground],
+      ["board", boardAt, boardSolid],
+    ] as const) {
+      const before = await pictureScreenScale(page);
+      const [screen] = await onScreen(page, [at]);
+      await wheelAt(page, screen, TO_4X);
+      await expect.poll(async () => (await pictureScreenScale(page)) / before).toBeCloseTo(4, 2);
+      const [still] = await onScreen(page, [at]);
+      readings[`4x-${name}`] = await expectColours(page, [still], [colour], 12, `4x crop on, ${name}`);
+      await wheelAt(page, screen, -TO_4X);
+      await expect.poll(async () => (await pictureScreenScale(page)) / before).toBeCloseTo(1, 2);
+    }
+
+    if (testInfo.project.name === "desktop") {
+      await page.getByRole("button", { name: "Rotate the board to horizontal" }).click();
+      await expect(page.getByRole("button", { name: "Rotate the board to vertical" })).toBeVisible();
+      await expect.poll(async () => JSON.stringify(await onScreen(page, [boardAt, decoyAt]))).not.toBe(
+        JSON.stringify([boardScreen, decoyScreen]),
+      );
+      // Read the turned points again once the drawing has settled.
+      let turned = await onScreen(page, [boardAt, decoyAt]);
+      await expect
+        .poll(async () => {
+          const again = await onScreen(page, [boardAt, decoyAt]);
+          const same = JSON.stringify(again) === JSON.stringify(turned);
+          turned = again;
+          return same;
+        })
+        .toBe(true);
+      readings.turned = await expectColours(page, turned, [boardSolid, ground], 12, "turned, crop on");
+    }
+    testInfo.annotations.push({ type: "crop pixels", description: JSON.stringify(readings) });
+  });
+});
+
+/** The image's and every group's computed filter and blend mode, from the picture up to the drawing. */
+async function pictureTreatment(page: Page): Promise<{ filters: string[]; blends: string[] }> {
+  return page.locator("[data-photo-image]").evaluate((image) => {
+    const filters: string[] = [];
+    const blends: string[] = [];
+    let el: Element | null = image;
+    while (el && el.tagName.toLowerCase() !== "svg") {
+      const style = getComputedStyle(el);
+      filters.push(style.filter);
+      blends.push(style.mixBlendMode);
+      el = el.parentElement;
+    }
+    return { filters, blends };
+  });
+}
+
+test.describe("the picture as it is, in every theme", () => {
+  test.beforeEach(({}, testInfo) => {
+    test.skip(testInfo.project.name === "android", "proved on a computer and in WebKit on an iPhone");
+  });
+
+  for (const theme of ["slate", "daylight"] as const) {
+    test(`${theme}: the red block stays red, with no filter and no blend, and See-through still works`, async ({
+      page,
+    }, testInfo) => {
+      await page.addInitScript((t) => window.localStorage.setItem("shaper-theme", t), theme);
+      await openTemplate(page);
+      await expect(page.locator("html")).toHaveClass(new RegExp(`theme-${theme}`));
+      const photo = await madeUpBoardPhoto(page, { decoy: true });
+      await tracePhoto(page, photo);
+
+      const treatment = await pictureTreatment(page);
+      expect(treatment.filters.every((f) => f === "none"), JSON.stringify(treatment)).toBe(true);
+      expect(treatment.blends.every((b) => b === "normal"), JSON.stringify(treatment)).toBe(true);
+      await expect(page.locator("[data-photo-image]")).not.toHaveAttribute("filter", /.+/);
+      await expect(page.locator("[data-photo-image]")).toHaveAttribute("opacity", "0.35");
+
+      await seeThroughSolid(page);
+      const [block] = await onScreen(page, [photo.block]);
+      let red: Rgb = [0, 0, 0];
+      await expect
+        .poll(async () => {
+          [red] = await pixelsAt(page, [block]);
+          return red[0] - Math.max(red[1], red[2]);
+        })
+        .toBeGreaterThan(90);
+      testInfo.annotations.push({ type: `${theme} red block`, description: JSON.stringify(red) });
+    });
+  }
 });
