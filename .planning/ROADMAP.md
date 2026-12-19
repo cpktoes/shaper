@@ -240,11 +240,16 @@ Opened at the founder's word on 2026-12-18 ("Lets start this on it's own branch,
   3. After Done, the photo sits behind the whole outline, turned and scaled so the picked tips land exactly on the design's tips, and stays lined up through the viewer's zoom, Wide View, the turn to horizontal and a change of board length; the rotate-and-scale maths is pure in `lib/geometry/` with unit tests.
   4. The photo lasts while the shaper moves between design pages on the same board and is gone after a reload, on opening or starting another board, or on Remove; it is never sent to the server and never reaches a saved board, a board file, the Shop, an export or a printout — a test fails if it ever enters the board's saved data.
   5. Slate shows the photo as it is; a small chip on the viewer hides or removes it; /privacy carries one sentence that a template photo never leaves the device.
-**Plans:** 0 plans
+**Plans:** 6 plans
 
 Plans:
 
-- [ ] TBD (run /gsd-plan-phase 23 to break down)
+- [ ] 23-01-PLAN.md — the tracer: Camera button, two picked tips, the photo under the outline on its tips; the fit's maths and words; the toolbar's tests and one desktop picture follow the Camera (wave 1)
+- [ ] 23-02-PLAN.md — how long the photo lives and where it never goes: dropped when another board is opened, a test that walks the code for leaks, the /privacy sentence (wave 2)
+- [ ] 23-03-PLAN.md — the Pick the Tips view: zoom and pan, markers that slide, level lines, the stringer, the loupe, one wording for every tail (wave 2)
+- [ ] 23-04-PLAN.md — the Photo Guide menu in order, the dot, the chip, the See-through slider, Crop to This Board, the photo as it is in Slate (wave 2)
+- [ ] 23-05-PLAN.md — the photo under the WINGS tab, lined up through every view change on every screen, shown nowhere else, sent nowhere, and working on a production build (wave 3)
+- [ ] 23-06-PLAN.md — the gate and the founder's look: every scoped suite's EXIT line, review pictures on a computer and an iPhone in Daylight and Slate, his verdict; no push (wave 4)
 
 ## Progress
 
