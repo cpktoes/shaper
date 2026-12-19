@@ -2,6 +2,14 @@ import { expect, test } from "@playwright/test";
 import { openRocker } from "./helpers/blank-picker";
 
 /**
+ * RE-RECORDED 2026-12-18 (Phase 23, plan 23-01, branch photo-trace) — TEMPLATE only, `outline-desktop-desktop-darwin.png`,
+ * once, for the Photo Guide's Camera button, which joined TEMPLATE's toolbar at its left end (D-01). Old and new were
+ * compared pixel by pixel before re-recording (every pixel more than 2 levels of 255 apart): 360 pixels, every one inside
+ * x 1008-1041, y 148-181 — the Camera's own 34-dot box, one 40-dot step left of the fin-placement button; no other button,
+ * the drawing, the side panel or the top row moved. The other five pictures passed unchanged and are byte for byte what
+ * they were. Rendered by the Turbopack dev server (port 3121) from the main checkout on this Mac. SHA-256 (first 8
+ * characters), old to new: TEMPLATE 02c822b9 to ab004dd4.
+ *
  * RE-RECORDED 2026-11-23 (quick 261123-dn6, its worktree branch) — all six pictures, once, for the founder's new Inter logo in
  * the top row (same width, about 1.5 dots shorter) and, on 3D, the Inter line logo on the back wall. Old and new were compared
  * pixel by pixel before re-recording (every pixel more than 2 levels of 255 apart): the top row's logo, 1840 pixels in each of

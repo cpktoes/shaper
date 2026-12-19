@@ -183,7 +183,7 @@ test.describe("the ghost button", () => {
     await expect(page.getByRole("button", { name: /ghost of the last edit/ })).toHaveCount(0);
   });
 
-  test("desktop: after one edit the ghost button appears last in the toolbar row, with Print Template and Rotate unmoved", async ({
+  test("desktop: after one edit the ghost button appears last but one in the toolbar row, the Camera after it, with Print Template and Rotate unmoved", async ({
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "desktop button-layout assertion");
@@ -212,20 +212,24 @@ test.describe("the ghost button", () => {
     await expect(ghostButton).toBeVisible();
     await expect(ghostButton).toHaveAttribute("aria-pressed", "true");
 
-    // It is the LAST visible button of the row, in DOM order.
+    // It is the last visible button but one of the row, in DOM order: Phase 23's Camera (23-01, D-01) is appended after
+    // it, so the Camera stays leftmost and the ghost takes the slot it always had.
     const row = page.locator("[data-viewer-toolbar]:visible");
     const visibleButtons = row.locator("button:visible");
-    const lastButton = visibleButtons.last();
-    await expect(lastButton).toHaveAttribute("aria-label", "Hide the ghost of the last edit");
-
-    // Its right edge sits one button width plus 6px left of the previous visible button's left edge.
-    const ghostBox = await ghostButton.boundingBox();
+    await expect(visibleButtons.last()).toHaveAttribute("aria-label", "Photo Guide");
     const count = await visibleButtons.count();
-    const previousButton = visibleButtons.nth(count - 2);
-    const previousBox = await previousButton.boundingBox();
-    if (!ghostBox || !previousBox) throw new Error("toolbar button missing a bounding box");
+    await expect(visibleButtons.nth(count - 2)).toHaveAttribute("aria-label", "Hide the ghost of the last edit");
+
+    // A 6px gap on both sides: the previous visible button's left edge to its right edge, and its left edge to the
+    // Camera's right edge.
+    const ghostBox = await ghostButton.boundingBox();
+    const previousBox = await visibleButtons.nth(count - 3).boundingBox();
+    const cameraBox = await visibleButtons.nth(count - 1).boundingBox();
+    if (!ghostBox || !previousBox || !cameraBox) throw new Error("toolbar button missing a bounding box");
     const gap = previousBox.x - (ghostBox.x + ghostBox.width);
     expect(Math.abs(gap - 6)).toBeLessThanOrEqual(1);
+    const cameraGap = ghostBox.x - (cameraBox.x + cameraBox.width);
+    expect(Math.abs(cameraGap - 6)).toBeLessThanOrEqual(1);
 
     // Print Template and Rotate have not moved.
     const exportBoxAfter = await exportButton.boundingBox();
@@ -342,9 +346,14 @@ test.describe("the ghost button", () => {
     await expect(ghostButton).toBeVisible();
     await expect(ghostButton).toHaveAttribute("aria-pressed", "true");
 
+    // The ghost is last but one; Phase 23's Camera (23-01, D-01) is appended after it.
     const row = page.locator("[data-viewer-toolbar]:visible");
     const visibleButtons = row.locator("button:visible");
-    await expect(visibleButtons.last()).toHaveAttribute("aria-label", "Hide the ghost of the last edit");
+    await expect(visibleButtons.last()).toHaveAttribute("aria-label", "Photo Guide");
+    await expect(visibleButtons.nth((await visibleButtons.count()) - 2)).toHaveAttribute(
+      "aria-label",
+      "Hide the ghost of the last edit",
+    );
 
     const exportBoxAfter = await exportButton.boundingBox();
     if (!exportBoxAfter) throw new Error("Print Template has no bounding box after the edit");

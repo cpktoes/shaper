@@ -14,7 +14,6 @@ import { CameraIcon, CrosshairIcon, UploadIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { ViewerToolbarButton } from "@/components/viewer/toolbar-button";
-import { COARSE_TOUCH_BOX } from "@/components/viewer/zoom-viewport";
 import { cn } from "@/lib/utils";
 import { PHOTO_GUIDE_COPY } from "./photo-guide-copy";
 import type { PhotoLengthNote } from "@/lib/geometry/photo-guide-text";
@@ -49,6 +48,15 @@ export function PhotoNotes({ lengthNote, className }: { lengthNote: PhotoLengthN
   );
 }
 
+/**
+ * The Camera's 44-dot touch box on a coarse pointer (D-21): 5 dots out on either side and 10 below, never above. On an
+ * upright iPhone the Camera sits right under the GUIDE tab, and a box that reached 5 dots up took a finger aimed just
+ * under GUIDE (measured 2026-12-18, `e2e/phone-chrome.spec.ts`); grown downward, the tab strip keeps its own dots and the
+ * drawing keeps the rest. On a phone nothing is drawn under the toolbar's row (no zoom row on a touch screen).
+ */
+const CAMERA_TOUCH_BOX =
+  "coarse:relative coarse:after:absolute coarse:after:-inset-x-[5px] coarse:after:top-0 coarse:after:-bottom-[10px] coarse:after:content-['']";
+
 export function PhotoGuideButton({ host }: { host: PhotoGuideHostState }) {
   const hasPhoto = host.photo !== null;
   return (
@@ -59,7 +67,7 @@ export function PhotoGuideButton({ host }: { host: PhotoGuideHostState }) {
             label={PHOTO_GUIDE_COPY.button}
             data-photo-guide-button
             data-lock-exempt
-            className={cn("data-popup-open:bg-surf-accent data-popup-open:text-surf-on-accent", COARSE_TOUCH_BOX)}
+            className={cn("data-popup-open:bg-surf-accent data-popup-open:text-surf-on-accent", CAMERA_TOUCH_BOX)}
           >
             <CameraIcon className="size-6" />
           </ViewerToolbarButton>

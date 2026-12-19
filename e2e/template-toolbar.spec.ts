@@ -86,7 +86,10 @@ test.describe("TEMPLATE's fin-placement toolbar button", () => {
     const finButton = page.getByRole("button", { name: "Show fin placement" });
     await waitForReactOwned(finButton);
     const atRest = await visibleToolbarNames(page);
-    expect(atRest.at(-1)).toBe("Show fin placement");
+    // Phase 23 (23-01, D-01): the Photo Guide's Camera is appended after every other button, so it is last in the page
+    // (leftmost on screen) and fin placement is the one before it.
+    expect(atRest.at(-1)).toBe("Photo Guide");
+    expect(atRest.at(-2)).toBe("Show fin placement");
 
     // One edit from the keyboard — a slider nudge, not a drag on the drawing, so this test never
     // depends on the drag points' default.
@@ -102,8 +105,9 @@ test.describe("TEMPLATE's fin-placement toolbar button", () => {
 
     await expect(page.getByRole("button", { name: "Hide the ghost of the last edit" })).toBeVisible();
     const afterEdit = await visibleToolbarNames(page);
-    expect(afterEdit.at(-1)).toBe("Hide the ghost of the last edit");
-    expect(afterEdit.at(-2)).toBe("Show fin placement");
+    expect(afterEdit.at(-1)).toBe("Photo Guide");
+    expect(afterEdit.at(-2)).toBe("Hide the ghost of the last edit");
+    expect(afterEdit.at(-3)).toBe("Show fin placement");
   });
 
   test("desktop: the first wing switches fin placement on, and it stays on through a trip to FINS and back; a reload starts it off again", async ({
@@ -225,7 +229,7 @@ test.describe("TEMPLATE's fin-placement toolbar button", () => {
     expect(Math.abs((gap ?? 0) - 20)).toBeLessThanOrEqual(1);
   });
 
-  test("phones: the VIEWER toolbar reads Print Template, the drag-points button, then Show fin placement; the WINGS toolbar reads the drag-points button, whole board, then fin placement", async ({
+  test("phones: the VIEWER toolbar reads Print Template, the drag-points button, Show fin placement, then Photo Guide; the WINGS toolbar reads the drag-points button, whole board, then fin placement", async ({
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name === "desktop", "phone projects only");
@@ -235,10 +239,12 @@ test.describe("TEMPLATE's fin-placement toolbar button", () => {
     await expect(finButton).toBeVisible();
     await waitForReactOwned(finButton);
     const viewerNames = await visibleToolbarNames(page);
-    expect(viewerNames).toHaveLength(3);
+    expect(viewerNames).toHaveLength(4);
     expect(viewerNames[0]).toBe("Print Template");
     expect(viewerNames[1]).toMatch(/drag points$/);
     expect(viewerNames[2]).toBe("Show fin placement");
+    // Phase 23 (23-01, D-01): the Camera, last in the page and leftmost on screen.
+    expect(viewerNames[3]).toBe("Photo Guide");
 
     await addFirstWing(page);
     await expect(page.getByRole("tab", { name: "WINGS · 1" })).toBeVisible();
@@ -248,5 +254,44 @@ test.describe("TEMPLATE's fin-placement toolbar button", () => {
     expect(wingsNames[1]).toBe("Show the whole board");
     // The first wing switched fin placement on, so the button now offers to hide it.
     expect(wingsNames[2]).toBe("Hide fin placement");
+  });
+
+  // Phase 23 (23-01, D-01, the founder: "Button looks good"): the Camera joined the row at its left end, so every button
+  // that was there before keeps the place it had — measured with the ghost showing, against the same row with the
+  // Camera's own width set aside.
+  test("every project: no button that was on the toolbar before the Camera has moved", async ({ page }) => {
+    await page.goto("/design/outline");
+    const camera = page.locator("[data-photo-guide-button]");
+    await expect(camera).toBeVisible();
+    await waitForReactOwned(camera);
+
+    // One edit from the keyboard, so the ghost button shows too.
+    const noseAngleLabel = page.getByText(/^Nose Angle — /);
+    await expect(noseAngleLabel).toBeVisible();
+    const before = await noseAngleLabel.textContent();
+    await noseAngleLabel.locator("xpath=..").locator('[data-slot="slider-thumb"] input[type="range"]').focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(noseAngleLabel).not.toHaveText(before ?? "");
+    await expect(page.getByRole("button", { name: "Hide the ghost of the last edit" })).toBeVisible();
+
+    /** Each visible button's name and its distance from the row's right edge, the Camera left out. */
+    const distances = () =>
+      page.locator("[data-viewer-toolbar]:visible").evaluate((row) => {
+        const right = row.getBoundingClientRect().right;
+        return Array.from(row.querySelectorAll("button"))
+          .filter((el) => el.getClientRects().length > 0 && !el.hasAttribute("data-photo-guide-button"))
+          .map((el) => ({ name: el.getAttribute("aria-label") ?? "", fromRight: right - el.getBoundingClientRect().right }));
+      });
+
+    const withCamera = await distances();
+    expect(withCamera.map((b) => b.name)).toContain("Hide the ghost of the last edit");
+    await camera.evaluate((el) => {
+      (el as HTMLElement).style.display = "none";
+    });
+    const withoutCamera = await distances();
+    expect(withoutCamera.map((b) => b.name)).toEqual(withCamera.map((b) => b.name));
+    withCamera.forEach((button, i) => {
+      expect(Math.abs(button.fromRight - withoutCamera[i].fromRight), button.name).toBeLessThanOrEqual(0.5);
+    });
   });
 });
