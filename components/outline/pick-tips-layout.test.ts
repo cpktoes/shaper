@@ -1,12 +1,26 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_MAX_ZOOM, ZOOM_STEP } from "@/components/viewer/zoom-math";
 import {
+  LOUPE_EDGE_DOTS,
+  LOUPE_LIFT_DOTS,
+  LOUPE_MIN_FACTOR,
+  LOUPE_MIN_TOTAL,
   PICK_MARKER_RADIUS_DOTS,
   PICK_STAGE_PAD_DOTS,
+  STRINGER_OVERRUN_DOTS,
   fitPhotoToStage,
+  loupeFactor,
+  loupeLabel,
+  loupeMatrix,
+  loupePlace,
+  loupeRadiusDots,
+  loupeTotal,
   markerAt,
   nextTipToPlace,
   pickHitRadiusDots,
   pixelsPerDot,
+  stringerDirection,
+  stringerEnds,
 } from "./pick-tips-layout";
 
 // The Pick the Tips view's own layout (Phase 23, 23-03): where the picture sits in the stage, how big a screen dot is
@@ -117,5 +131,117 @@ describe("nextTipToPlace — nose, then tail, then neither", () => {
 
   it("asks for the nose again when only the tail is in", () => {
     expect(nextTipToPlace({ nose: null, tail: { x: 1, y: 9 } })).toBe("nose");
+  });
+});
+
+describe("stringerEnds — the dashed stringer runs a little past each marker", () => {
+  it("runs past each end along the pair's own line", () => {
+    expect(stringerEnds({ x: 0, y: 0 }, { x: 0, y: 100 }, 30)).toEqual({ from: { x: 0, y: -30 }, to: { x: 0, y: 130 } });
+  });
+
+  it("a slanted pair runs past along its own slant", () => {
+    const { from, to } = stringerEnds({ x: 10, y: 20 }, { x: 40, y: 60 }, 10);
+    // The pair is a 3-4-5 line: 10 along it is 6 across and 8 down.
+    expect(from.x).toBeCloseTo(4, 12);
+    expect(from.y).toBeCloseTo(12, 12);
+    expect(to.x).toBeCloseTo(46, 12);
+    expect(to.y).toBeCloseTo(68, 12);
+  });
+
+  it("two marks on one spot run straight up and down", () => {
+    expect(stringerEnds({ x: 5, y: 5 }, { x: 5, y: 5 }, 30)).toEqual({ from: { x: 5, y: -25 }, to: { x: 5, y: 35 } });
+  });
+
+  it("the overrun is 30 dots", () => {
+    expect(STRINGER_OVERRUN_DOTS).toBe(30);
+  });
+});
+
+describe("stringerDirection — which way the stringer runs, for the loupe", () => {
+  it("runs from nose to tail", () => {
+    const d = stringerDirection({ nose: { x: 10, y: 20 }, tail: { x: 40, y: 60 } });
+    expect(d.x).toBeCloseTo(0.6, 12);
+    expect(d.y).toBeCloseTo(0.8, 12);
+  });
+
+  it("runs straight down until both tips are in, or when they share a spot", () => {
+    expect(stringerDirection({ nose: { x: 10, y: 20 }, tail: null })).toEqual({ x: 0, y: 1 });
+    expect(stringerDirection({ nose: null, tail: null })).toEqual({ x: 0, y: 1 });
+    expect(stringerDirection({ nose: { x: 3, y: 3 }, tail: { x: 3, y: 3 } })).toEqual({ x: 0, y: 1 });
+  });
+});
+
+describe("the loupe's size, lift and magnification (the orchestrator's ruling on D-07, 2026-12-18)", () => {
+  it("is 58 dots round on a coarse pointer and 68 with a mouse", () => {
+    expect(loupeRadiusDots(true)).toBe(58);
+    expect(loupeRadiusDots(false)).toBe(68);
+  });
+
+  it("is lifted 44 dots clear of the finger", () => {
+    expect(LOUPE_LIFT_DOTS).toBe(44);
+  });
+
+  it("its own factor is the larger of 2 and 6 over the view's zoom", () => {
+    expect(LOUPE_MIN_FACTOR).toBe(2);
+    expect(LOUPE_MIN_TOTAL).toBe(6);
+    expect(loupeFactor(1)).toBe(6);
+    expect(loupeFactor(2)).toBe(3);
+    expect(loupeFactor(3)).toBe(2);
+    expect(loupeFactor(4)).toBe(2);
+    expect(loupeFactor(10)).toBe(2);
+  });
+
+  it("its total over the fitted photo is 6 up to 3x and twice the zoom beyond", () => {
+    expect(loupeTotal(1)).toBe(6);
+    expect(loupeTotal(2)).toBe(6);
+    expect(loupeTotal(2.5)).toBeCloseTo(6, 12);
+    expect(loupeTotal(3)).toBe(6);
+    expect(loupeTotal(3.5)).toBe(7);
+    expect(loupeTotal(4)).toBe(8);
+    expect(loupeTotal(10)).toBe(20);
+  });
+
+  it("its total is never under 6 at any level from 1x to the viewers' maximum", () => {
+    for (let zoom = 1; zoom <= DEFAULT_MAX_ZOOM; zoom += ZOOM_STEP) {
+      expect(loupeTotal(zoom)).toBeGreaterThanOrEqual(6 - 1e-12);
+    }
+  });
+
+  it("its label reads the total", () => {
+    expect(loupeLabel(1)).toBe("×6");
+    expect(loupeLabel(2.5)).toBe("×6");
+    expect(loupeLabel(3)).toBe("×6");
+    expect(loupeLabel(3.5)).toBe("×7");
+    expect(loupeLabel(4)).toBe("×8");
+  });
+});
+
+describe("loupePlace — straight above the pointer, below it near the top, never off the stage sideways", () => {
+  const stage = { width: 800, height: 600 };
+
+  it("sits straight above the pointer by its radius and the lift", () => {
+    expect(loupePlace({ x: 400, y: 400 }, stage, 68)).toEqual({ cx: 400, cy: 400 - 68 - 44, below: false });
+  });
+
+  it("drops below the pointer by the same when above would cross the stage's top edge", () => {
+    expect(loupePlace({ x: 400, y: 100 }, stage, 68)).toEqual({ cx: 400, cy: 100 + 68 + 44, below: true });
+  });
+
+  it("is kept inside the stage at either side", () => {
+    expect(loupePlace({ x: 10, y: 400 }, stage, 58).cx).toBe(58 + LOUPE_EDGE_DOTS);
+    expect(loupePlace({ x: 795, y: 400 }, stage, 58).cx).toBe(800 - 58 - LOUPE_EDGE_DOTS);
+  });
+
+  it("is centred across a stage too narrow for it", () => {
+    expect(loupePlace({ x: 10, y: 400 }, { width: 100, height: 600 }, 58).cx).toBe(50);
+  });
+});
+
+describe("loupeMatrix — the picture inside the loupe, the marker's point at the loupe's centre", () => {
+  it("scales by the given dots per picture pixel and puts the point at the centre", () => {
+    const m = loupeMatrix({ x: 500, y: 900 }, { cx: 300, cy: 200 }, 0.46 * 3 * 2);
+    expect(m.scale).toBeCloseTo(2.76, 12);
+    expect(500 * m.scale + m.e).toBeCloseTo(300, 9);
+    expect(900 * m.scale + m.f).toBeCloseTo(200, 9);
   });
 });

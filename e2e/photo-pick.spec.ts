@@ -1,5 +1,6 @@
 import { expect, test, type CDPSession, type Page } from "@playwright/test";
 import { ZOOM_STEP } from "../components/viewer/zoom-math";
+import { THEME_STORAGE_KEY } from "../lib/theme";
 import { dismissStrips } from "./helpers/guide";
 import {
   choosePhoto,
@@ -284,4 +285,187 @@ test.describe("the Pick the Tips view (Phase 23, 23-03)", () => {
     const under = await pictureOf(page, { x: tailOnScreen.x + 30, y: tailOnScreen.y });
     expect(Math.hypot(under.x - slid.x, under.y - slid.y) * scale).toBeLessThan(0.5);
   });
+
+  test("desktop: a level line through each tip right across the view, the stringer past both, the loupe above the cursor at ×6 or more", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "a mouse and its wheel");
+    const photo = await openPickView(page);
+    const box = await stageBox(page);
+
+    // One tip: one level line, as wide as the stage, through the marker's centre; no stringer yet.
+    await pickPoint(page, photo.nose);
+    await expect(page.locator("[data-pick-level]")).toHaveCount(1);
+    await expect(page.locator("[data-pick-stringer]")).toHaveCount(0);
+    const noseOnScreen = await screenOf(page, await markerPick(page, "nose"));
+    const level = await levelLineOnScreen(page, "nose");
+    expect(Math.abs(level.left - box.x)).toBeLessThan(1);
+    expect(Math.abs(level.right - (box.x + box.width))).toBeLessThan(1);
+    expect(Math.abs(level.y - noseOnScreen.y)).toBeLessThan(1);
+
+    // Both: two level lines, and a stringer whose ends lie past each marker along the line between them.
+    await pickPoint(page, photo.tail);
+    await expect(page.locator("[data-pick-level]")).toHaveCount(2);
+    await expect(page.locator("[data-pick-stringer]")).toHaveCount(1);
+    const tail = await markerPick(page, "tail");
+    const tailOnScreen = await screenOf(page, tail);
+    const tailLevel = await levelLineOnScreen(page, "tail");
+    expect(Math.abs(tailLevel.y - tailOnScreen.y)).toBeLessThan(1);
+    const ends = await stringerOnScreen(page);
+    const along = { x: tailOnScreen.x - noseOnScreen.x, y: tailOnScreen.y - noseOnScreen.y };
+    const dot = (a: PicturePoint, b: PicturePoint) => a.x * b.x + a.y * b.y;
+    const fromNose = { x: ends.from.x - noseOnScreen.x, y: ends.from.y - noseOnScreen.y };
+    const pastTail = { x: ends.to.x - tailOnScreen.x, y: ends.to.y - tailOnScreen.y };
+    expect(Math.hypot(fromNose.x, fromNose.y)).toBeCloseTo(30, 0);
+    expect(Math.hypot(pastTail.x, pastTail.y)).toBeCloseTo(30, 0);
+    expect(dot(fromNose, along)).toBeLessThan(0);
+    expect(dot(pastTail, along)).toBeGreaterThan(0);
+
+    // Holding marker 2 at 1x: the loupe straight above the cursor, ×6, its picture six times the stage's.
+    await page.mouse.move(tailOnScreen.x, tailOnScreen.y);
+    await page.mouse.down();
+    let loupe = await loupeOnScreen(page);
+    expect(Math.abs(loupe.centre.x - tailOnScreen.x)).toBeLessThan(1);
+    expect(loupe.centre.y).toBeLessThan(tailOnScreen.y - loupe.radius);
+    expect(loupe.label).toBe("×6");
+    expect(loupe.ratio).toBeCloseTo(6, 1);
+    expect(Math.abs(loupe.ratio - 6)).toBeLessThan(0.05);
+    // Slid to the top of the stage, it drops below the cursor; brought back and let go, it is gone.
+    const top = { x: tailOnScreen.x, y: box.y + 10 };
+    await page.mouse.move(top.x, top.y, { steps: 6 });
+    loupe = await loupeOnScreen(page);
+    expect(loupe.centre.y).toBeGreaterThan(top.y + loupe.radius);
+    await page.mouse.move(tailOnScreen.x, tailOnScreen.y, { steps: 6 });
+    await page.mouse.up();
+    await expect(page.locator("[data-pick-loupe]")).toHaveCount(0);
+    const returned = await markerPick(page, "tail");
+    expect(Math.hypot(returned.x - tail.x, returned.y - tail.y)).toBeLessThan(0.05);
+
+    // At 3x it is still ×6 (its own factor 2); at 4x it is ×8 (still 2).
+    const pointer = { x: Math.round(tailOnScreen.x), y: Math.round(tailOnScreen.y) };
+    for (const [notches, level, label] of [
+      [4, "3x", "×6"],
+      [2, "4x", "×8"],
+    ] as const) {
+      await page.mouse.move(pointer.x, pointer.y);
+      for (let i = 0; i < notches; i++) {
+        await page.waitForTimeout(250);
+        await page.mouse.wheel(0, -100);
+      }
+      await expect(zoomLevel(page)).toHaveText(level);
+      await nextFrame(page);
+      const held = await screenOf(page, await markerPick(page, "tail"));
+      await page.mouse.move(held.x, held.y);
+      await page.mouse.down();
+      loupe = await loupeOnScreen(page);
+      expect(loupe.label).toBe(label);
+      expect(Math.abs(loupe.ratio - 2)).toBeLessThan(0.05);
+      expect(Math.abs(loupe.centre.x - held.x)).toBeLessThan(1);
+      await page.mouse.up();
+      await expect(page.locator("[data-pick-loupe]")).toHaveCount(0);
+    }
+  });
+
+  test("desktop, Slate: the level line's halo and its ink are both drawn", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "one theme check is enough");
+    await page.addInitScript((key) => window.localStorage.setItem(key, "slate"), THEME_STORAGE_KEY);
+    const photo = await openPickView(page);
+    await pickPoint(page, photo.nose);
+    const drawn = await page.locator('[data-pick-level="nose"]').evaluate((g) => {
+      const read = (selector: string) => {
+        const line = g.querySelector(selector) as SVGLineElement;
+        const style = getComputedStyle(line);
+        const [r, gr, b] = (style.stroke.match(/[\d.]+/g) ?? []).map(Number);
+        const matrix = line.getScreenCTM();
+        return {
+          stroke: style.stroke,
+          luminance: 0.2126 * r + 0.7152 * gr + 0.0722 * b,
+          width: parseFloat(style.strokeWidth) * (matrix ? Math.hypot(matrix.a, matrix.b) : 0),
+          opacity: Number(style.opacity),
+        };
+      };
+      return { halo: read("[data-pick-level-halo]"), ink: read("[data-pick-level-ink]") };
+    });
+    for (const part of [drawn.halo, drawn.ink]) {
+      expect(part.stroke).toMatch(/^rgb/);
+      expect(part.opacity).toBeGreaterThan(0.5);
+    }
+    // Slate's ground is dark and its ink light, so the light ink sits on a dark halo, wider than it.
+    expect(drawn.halo.luminance).toBeLessThan(drawn.ink.luminance);
+    expect(drawn.halo.width).toBeCloseTo(3.4, 1);
+    expect(drawn.ink.width).toBeCloseTo(1.1, 1);
+  });
+
+  test("android: a touch slide shows the loupe at the finger's size", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "android", "touch driven through CDP (WebKit cannot be)");
+    const photo = await openPickView(page);
+    const cdp = await page.context().newCDPSession(page);
+    const tailOnScreen = await screenOf(page, photo.tail);
+    await touchTap(cdp, (await screenOf(page, photo.nose)).x, (await screenOf(page, photo.nose)).y);
+    await touchTap(cdp, tailOnScreen.x, tailOnScreen.y);
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: tailOnScreen.x, y: tailOnScreen.y, id: 0 }],
+    });
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: tailOnScreen.x + 4, y: tailOnScreen.y, id: 0 }],
+    });
+    const loupe = await loupeOnScreen(page);
+    expect(loupe.radius).toBeCloseTo(58, 1);
+    expect(Math.abs(loupe.centre.x - (tailOnScreen.x + 4))).toBeLessThan(1);
+    expect(loupe.label).toBe("×6");
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect(page.locator("[data-pick-loupe]")).toHaveCount(0);
+  });
 });
+
+/** A level line's two ends and its height on screen, through the ink line's own screen matrix. */
+async function levelLineOnScreen(page: Page, which: "nose" | "tail") {
+  return page.locator(`[data-pick-level="${which}"] [data-pick-level-ink]`).evaluate((el) => {
+    const line = el as SVGLineElement;
+    const matrix = line.getScreenCTM();
+    if (!matrix) throw new Error("no screen matrix");
+    const n = (name: string) => Number(line.getAttribute(name));
+    const a = new DOMPoint(n("x1"), n("y1")).matrixTransform(matrix);
+    const b = new DOMPoint(n("x2"), n("y2")).matrixTransform(matrix);
+    return { left: Math.min(a.x, b.x), right: Math.max(a.x, b.x), y: (a.y + b.y) / 2 };
+  });
+}
+
+/** The dashed stringer's two ends on screen. */
+async function stringerOnScreen(page: Page) {
+  return page.locator("[data-pick-stringer-ink]").evaluate((el) => {
+    const line = el as SVGLineElement;
+    const matrix = line.getScreenCTM();
+    if (!matrix) throw new Error("no screen matrix");
+    const n = (name: string) => Number(line.getAttribute(name));
+    const a = new DOMPoint(n("x1"), n("y1")).matrixTransform(matrix);
+    const b = new DOMPoint(n("x2"), n("y2")).matrixTransform(matrix);
+    return { from: { x: a.x, y: a.y }, to: { x: b.x, y: b.y } };
+  });
+}
+
+/**
+ * The loupe as drawn: its centre and radius on screen (through its ring's screen matrix), its label, and how much
+ * larger its picture is drawn than the stage's (the ratio of the two images' own screen scales).
+ */
+async function loupeOnScreen(page: Page) {
+  await expect(page.locator("[data-pick-loupe]")).toHaveCount(1);
+  return page.evaluate(() => {
+    const ring = document.querySelector("[data-pick-loupe-ring]") as SVGCircleElement;
+    const loupeImage = document.querySelector("[data-pick-loupe-image]") as SVGGraphicsElement;
+    const stageImage = document.querySelector("[data-pick-image]") as SVGGraphicsElement;
+    const ringMatrix = ring.getScreenCTM();
+    const loupeMatrix = loupeImage.getScreenCTM();
+    const stageMatrix = stageImage.getScreenCTM();
+    if (!ringMatrix || !loupeMatrix || !stageMatrix) throw new Error("no screen matrix");
+    const centre = new DOMPoint(Number(ring.getAttribute("cx")), Number(ring.getAttribute("cy"))).matrixTransform(ringMatrix);
+    return {
+      centre: { x: centre.x, y: centre.y },
+      radius: Number(ring.getAttribute("r")) * Math.hypot(ringMatrix.a, ringMatrix.b),
+      label: document.querySelector("[data-pick-loupe-label]")?.textContent ?? "",
+      ratio: Math.hypot(loupeMatrix.a, loupeMatrix.b) / Math.hypot(stageMatrix.a, stageMatrix.b),
+    };
+  });
+}

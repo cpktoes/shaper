@@ -95,3 +95,90 @@ export function nextTipToPlace(tips: PartialTips<unknown>): Tip | null {
   if (tips.tail === null) return "tail";
   return null;
 }
+
+/** How far the dashed stringer runs past each marker, in dots (D-06). */
+export const STRINGER_OVERRUN_DOTS = 30;
+
+/**
+ * The dashed stringer's two ends: the line from nose to tail run on past each by `overrun`, along the pair's own
+ * direction (in whatever unit the three numbers share). Two marks on one spot run straight up and down.
+ */
+export function stringerEnds(
+  nose: DotPoint,
+  tail: DotPoint,
+  overrun: number,
+): { from: DotPoint; to: DotPoint } {
+  const length = Math.hypot(tail.x - nose.x, tail.y - nose.y);
+  const ux = length > 0 ? (tail.x - nose.x) / length : 0;
+  const uy = length > 0 ? (tail.y - nose.y) / length : 1;
+  return {
+    from: { x: nose.x - ux * overrun, y: nose.y - uy * overrun },
+    to: { x: tail.x + ux * overrun, y: tail.y + uy * overrun },
+  };
+}
+
+/** Which way the stringer runs, nose to tail, as a unit vector: straight down until both tips are in (sketch 028). */
+export function stringerDirection(tips: PartialTips<DotPoint>): DotPoint {
+  const { nose, tail } = tips;
+  if (!nose || !tail) return { x: 0, y: 1 };
+  const length = Math.hypot(tail.x - nose.x, tail.y - nose.y);
+  if (!(length > 0)) return { x: 0, y: 1 };
+  return { x: (tail.x - nose.x) / length, y: (tail.y - nose.y) / length };
+}
+
+/** The loupe's radius in dots: a little smaller on a phone, where the stage is smaller (sketch 028). */
+export function loupeRadiusDots(coarse: boolean): number {
+  return coarse ? 58 : 68;
+}
+
+/** How far the loupe's edge stands clear of the finger or cursor, in dots. */
+export const LOUPE_LIFT_DOTS = 44;
+/** The loupe's edge stays this far inside the stage. */
+export const LOUPE_EDGE_DOTS = 6;
+/** The loupe always magnifies the stage at least this much… */
+export const LOUPE_MIN_FACTOR = 2;
+/** …and never shows the photo, as fitted to the screen, at less than this (the orchestrator's ruling on D-07). */
+export const LOUPE_MIN_TOTAL = 6;
+
+/** The loupe's own magnification over the stage at this zoom: the larger of 2 and 6 over the zoom. */
+export function loupeFactor(zoom: number): number {
+  if (!(zoom > 0)) return LOUPE_MIN_TOTAL;
+  return Math.max(LOUPE_MIN_FACTOR, LOUPE_MIN_TOTAL / zoom);
+}
+
+/** The loupe's magnification over the photo as fitted to the screen: ×6 up to 3x, twice the zoom above it. */
+export function loupeTotal(zoom: number): number {
+  return loupeFactor(zoom) * (zoom > 0 ? zoom : 1);
+}
+
+/** The loupe's label: its total, whole (`×6`, `×8`). */
+export function loupeLabel(zoom: number): string {
+  return `×${Math.round(loupeTotal(zoom))}`;
+}
+
+/**
+ * Where the loupe's centre sits, in dots: straight above the pointer by its radius and the lift; below it by the same
+ * when above would cross the stage's top edge; kept inside the stage at either side, or centred across a stage too
+ * narrow for it.
+ */
+export function loupePlace(pointer: DotPoint, stage: Size, radius: number): { cx: number; cy: number; below: boolean } {
+  const reach = radius + LOUPE_LIFT_DOTS;
+  const low = radius + LOUPE_EDGE_DOTS;
+  const high = stage.width - radius - LOUPE_EDGE_DOTS;
+  const cx = low > high ? stage.width / 2 : Math.min(Math.max(pointer.x, low), high);
+  const above = pointer.y - reach;
+  if (above - radius >= LOUPE_EDGE_DOTS) return { cx, cy: above, below: false };
+  return { cx, cy: pointer.y + reach, below: true };
+}
+
+/**
+ * The picture's matrix inside the loupe (`matrix(scale 0 0 scale e f)`, from picture pixels to the loupe's dots):
+ * `dotsPerPixel` dots to a pixel, with the picture point `at` on the loupe's centre.
+ */
+export function loupeMatrix(
+  at: DotPoint,
+  place: { cx: number; cy: number },
+  dotsPerPixel: number,
+): { scale: number; e: number; f: number } {
+  return { scale: dotsPerPixel, e: place.cx - at.x * dotsPerPixel, f: place.cy - at.y * dotsPerPixel };
+}

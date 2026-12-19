@@ -14,7 +14,7 @@
  * `clampToPhoto`, so a tip can never leave the picture. The stage reports its picks and its phase; it holds no control
  * (every button of the view lives in `pick-tips-dialog.tsx`) and reads no store.
  */
-import { type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSvgClientSize } from "@/components/viewer/callout-primitives";
 import { useViewerZoom } from "@/components/viewer/zoom-viewport";
 import { formatViewBox } from "@/components/viewer/zoom-math";
@@ -22,15 +22,25 @@ import { useCoarsePointer } from "@/components/design/use-viewer-media";
 import { clampToPhoto, type PhotoPoint } from "@/lib/geometry/photo-guide";
 import type { LoadedPhoto } from "./photo-guide-store";
 import { PHOTO_GUIDE_COPY } from "./photo-guide-copy";
+import { PickTipsLoupe } from "./pick-tips-loupe";
 import {
   PICK_MARKER_RADIUS_DOTS,
   PICK_STAGE_PAD_DOTS,
+  STRINGER_OVERRUN_DOTS,
   type DotPoint,
   fitPhotoToStage,
+  loupeFactor,
+  loupeLabel,
+  loupeMatrix,
+  loupePlace,
+  loupeRadiusDots,
   markerAt,
   nextTipToPlace,
   type PartialTips,
   pixelsPerDot,
+  type Rect,
+  stringerDirection,
+  stringerEnds,
   type Tip,
 } from "./pick-tips-layout";
 
@@ -80,7 +90,7 @@ export function PickTipsStage({ photo, picks, onPicksChange, onPhaseChange }: Pi
     setSlide(null);
   }
 
-  const { zoom, viewBox, svgProps, isPinching } = useViewerZoom(svgRef, baseViewBox, {
+  const { zoom, viewBox, view, svgProps, isPinching } = useViewerZoom(svgRef, baseViewBox, {
     // One finger is this stage's at every zoom (it places and slides a tip); two fingers are the zoom's.
     touch: "viewer",
     // A mouse drag moves the picture only once both tips are in and no marker is being slid.
@@ -189,36 +199,121 @@ export function PickTipsStage({ photo, picks, onPicksChange, onPhaseChange }: Pi
   }
 
   const placing = next !== null;
-  return (
-    <svg
-      ref={svgRef}
-      data-pick-stage
-      viewBox={viewBox}
-      preserveAspectRatio="xMidYMid meet"
-      className="absolute inset-0 block h-full w-full select-none"
-      // One finger places and slides a tip and the page behind never scrolls (`touch: "viewer"` sets none).
-      style={{
-        ...svgProps.style,
-        touchAction: "none",
-        cursor: placing || slide ? "crosshair" : (svgProps.style?.cursor ?? "crosshair"),
-      }}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={(event) => onPointerEnd(event, false)}
-      onPointerCancel={(event) => onPointerEnd(event, true)}
-    >
-      <image
-        data-pick-image
-        href={photo.url}
-        x={0}
-        y={0}
-        width={photo.width}
-        height={photo.height}
-        preserveAspectRatio="none"
+  // The part of the picture's frame on screen: the level lines run right across it.
+  const shown: Rect = view ?? fit.viewBox;
+  const stringer = picks.nose && picks.tail ? stringerEnds(picks.nose, picks.tail, STRINGER_OVERRUN_DOTS * unit) : null;
+
+  // The loupe, while a marker is held: above the pointer, the picture inside at `loupeFactor` times the stage.
+  let loupe: ReactNode = null;
+  const held = slide ? picks[slide.tip] : null;
+  if (slide && held && fit.dotsPerPixel > 0) {
+    const radius = loupeRadiusDots(coarse);
+    const place = loupePlace(slide.pointer, stage, radius);
+    loupe = (
+      <PickTipsLoupe
+        photo={photo}
+        cx={place.cx}
+        cy={place.cy}
+        radius={radius}
+        matrix={loupeMatrix(held, place, fit.dotsPerPixel * zoom * loupeFactor(zoom))}
+        stringer={stringerDirection(picks)}
+        label={loupeLabel(zoom)}
       />
-      {picks.nose && <TipMarker point={picks.nose} which="nose" unit={unit} live={slide?.tip === "nose"} />}
-      {picks.tail && <TipMarker point={picks.tail} which="tail" unit={unit} live={slide?.tip === "tail"} />}
-    </svg>
+    );
+  }
+
+  return (
+    <>
+      <svg
+        ref={svgRef}
+        data-pick-stage
+        viewBox={viewBox}
+        preserveAspectRatio="xMidYMid meet"
+        className="absolute inset-0 block h-full w-full select-none"
+        // One finger places and slides a tip and the page behind never scrolls (`touch: "viewer"` sets none).
+        style={{
+          ...svgProps.style,
+          touchAction: "none",
+          cursor: placing || slide ? "crosshair" : (svgProps.style?.cursor ?? "crosshair"),
+        }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={(event) => onPointerEnd(event, false)}
+        onPointerCancel={(event) => onPointerEnd(event, true)}
+      >
+        <image
+          data-pick-image
+          href={photo.url}
+          x={0}
+          y={0}
+          width={photo.width}
+          height={photo.height}
+          preserveAspectRatio="none"
+        />
+        {picks.nose && <LevelLine which="nose" y={picks.nose.y} shown={shown} unit={unit} />}
+        {picks.tail && <LevelLine which="tail" y={picks.tail.y} shown={shown} unit={unit} />}
+        {stringer && (
+          <g data-pick-stringer pointerEvents="none">
+            <line
+              x1={stringer.from.x}
+              y1={stringer.from.y}
+              x2={stringer.to.x}
+              y2={stringer.to.y}
+              stroke="var(--color-surf-ground)"
+              strokeWidth={3.2 * unit}
+              opacity={0.7}
+            />
+            <line
+              data-pick-stringer-ink
+              x1={stringer.from.x}
+              y1={stringer.from.y}
+              x2={stringer.to.x}
+              y2={stringer.to.y}
+              stroke="var(--color-surf-accent-ink)"
+              strokeWidth={1.5 * unit}
+              strokeDasharray={STRINGER_DASH_DOTS.map((d) => d * unit).join(" ")}
+            />
+          </g>
+        )}
+        {picks.nose && <TipMarker point={picks.nose} which="nose" unit={unit} live={slide?.tip === "nose"} />}
+        {picks.tail && <TipMarker point={picks.tail} which="tail" unit={unit} live={slide?.tip === "tail"} />}
+      </svg>
+      {loupe}
+    </>
+  );
+}
+
+/** The stringer's dash in dots, the drafting grammar's long-short-short (`16 4 4 4`). */
+const STRINGER_DASH_DOTS = [16, 4, 4, 4];
+
+/**
+ * A level line through a placed tip, right across the part of the picture on screen (D-06): 1.1 dots of ink on a
+ * 3.4-dot halo of the ground colour, so it reads on a white studio background and on a dark resin tint alike. The same
+ * for every tail: on a swallow the shaper slides 2 until this line touches both tail points.
+ */
+function LevelLine({ which, y, shown, unit }: { which: Tip; y: number; shown: Rect; unit: number }) {
+  return (
+    <g data-pick-level={which} pointerEvents="none">
+      <line
+        data-pick-level-halo
+        x1={shown.x}
+        x2={shown.x + shown.width}
+        y1={y}
+        y2={y}
+        stroke="var(--color-surf-ground)"
+        strokeWidth={3.4 * unit}
+        opacity={0.85}
+      />
+      <line
+        data-pick-level-ink
+        x1={shown.x}
+        x2={shown.x + shown.width}
+        y1={y}
+        y2={y}
+        stroke="var(--color-surf-ink)"
+        strokeWidth={1.1 * unit}
+      />
+    </g>
   );
 }
 
