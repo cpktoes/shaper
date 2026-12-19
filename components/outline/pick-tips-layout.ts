@@ -158,8 +158,9 @@ export function loupeLabel(zoom: number): string {
 
 /**
  * Where the loupe's centre sits, in dots: straight above the pointer by its radius and the lift; below it by the same
- * when above would cross the stage's top edge; kept inside the stage at either side, or centred across a stage too
- * narrow for it.
+ * when above would cross the stage's top edge; beside it, kept inside the stage top to bottom, when the stage is too
+ * short for either (a phone held sideways, after a pinch); kept inside the stage at either side, or centred across a
+ * stage too narrow for it. The loupe is always whole on the stage and the tip it magnifies is always on screen.
  */
 export function loupePlace(pointer: DotPoint, stage: Size, radius: number): { cx: number; cy: number; below: boolean } {
   const reach = radius + LOUPE_LIFT_DOTS;
@@ -168,7 +169,19 @@ export function loupePlace(pointer: DotPoint, stage: Size, radius: number): { cx
   const cx = low > high ? stage.width / 2 : Math.min(Math.max(pointer.x, low), high);
   const above = pointer.y - reach;
   if (above - radius >= LOUPE_EDGE_DOTS) return { cx, cy: above, below: false };
-  return { cx, cy: pointer.y + reach, below: true };
+  const below = pointer.y + reach;
+  if (below + radius <= stage.height - LOUPE_EDGE_DOTS) return { cx, cy: below, below: true };
+  // Neither fits: beside the pointer, on the side with room (the left first), as level with it as the stage allows.
+  const downLow = radius + LOUPE_EDGE_DOTS;
+  const downHigh = stage.height - radius - LOUPE_EDGE_DOTS;
+  const cy = downLow > downHigh ? stage.height / 2 : Math.min(Math.max(pointer.y, downLow), downHigh);
+  const leftRoom = pointer.x - reach >= low;
+  const rightRoom = pointer.x + reach <= high;
+  // With room on neither side, the side with more of the stage, pulled back inside it.
+  const towardLeft = leftRoom || (!rightRoom && pointer.x >= stage.width / 2);
+  const wanted = towardLeft ? pointer.x - reach : pointer.x + reach;
+  const sideX = low > high ? stage.width / 2 : Math.min(Math.max(wanted, low), high);
+  return { cx: sideX, cy, below: false };
 }
 
 /**
