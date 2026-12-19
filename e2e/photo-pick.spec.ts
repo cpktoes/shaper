@@ -1,13 +1,16 @@
 import { expect, test, type CDPSession, type Page } from "@playwright/test";
 import { ZOOM_STEP } from "../components/viewer/zoom-math";
+import { PHOTO_GUIDE_COPY } from "../components/outline/photo-guide-copy";
 import { THEME_STORAGE_KEY } from "../lib/theme";
 import { dismissStrips } from "./helpers/guide";
 import {
   choosePhoto,
   madeUpBoardPhoto,
+  openPhotoMenu,
   photoRegistration,
   pickPoint,
   pickViewSettled,
+  tracePhoto,
   type PicturePoint,
 } from "./helpers/photo";
 
@@ -418,7 +421,212 @@ test.describe("the Pick the Tips view (Phase 23, 23-03)", () => {
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await expect(page.locator("[data-pick-loupe]")).toHaveCount(0);
   });
+
+  test("desktop: the founder's words at every moment, the mouse's hint, and the chips follow", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "a mouse");
+    const photo = await openPickView(page);
+    const instruction = page.locator("[data-pick-instruction]");
+    await expect(page.locator("[data-pick-hint]")).toHaveText(PHOTO_GUIDE_COPY.hintFine);
+
+    await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.tapNose);
+    await expectChips(page, "next", "waiting");
+    // Held down, the nose being placed is being slid.
+    const nose = await screenOf(page, photo.nose);
+    await page.mouse.move(nose.x, nose.y);
+    await page.mouse.down();
+    await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.slideNose);
+    await expectChips(page, "next", "waiting");
+    await page.mouse.up();
+    await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.tapTail);
+    await expectChips(page, "placed", "next");
+
+    const tail = await screenOf(page, photo.tail);
+    await page.mouse.move(tail.x, tail.y);
+    await page.mouse.down();
+    await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.slideTail);
+    await expectChips(page, "placed", "next");
+    await page.mouse.up();
+    await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.fineTune);
+    await expectChips(page, "placed", "placed");
+
+    // Sliding the nose again later reads the nose's slide line.
+    await page.mouse.move(nose.x, nose.y);
+    await page.mouse.down();
+    await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.slideNose);
+    await expectChips(page, "next", "placed");
+    await page.mouse.up();
+    await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.fineTune);
+  });
+
+  test("desktop: a swallow tail reads the very same words", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "a mouse");
+    const photo = await openPickView(page, { tail: "swallow" });
+    const instruction = page.locator("[data-pick-instruction]");
+    await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.tapNose);
+    await pickPoint(page, photo.nose);
+    await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.tapTail);
+    const tail = await screenOf(page, photo.tail);
+    await page.mouse.move(tail.x, tail.y);
+    await page.mouse.down();
+    await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.slideTail);
+    await page.mouse.up();
+    await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.fineTune);
+  });
+
+  test("desktop: Pick the Tips Again starts from the last marks; Cancel keeps them; Done keeps the one not moved; the drawing's own drag points still work", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "a mouse");
+    await openTemplate(page);
+    const photo = await madeUpBoardPhoto(page);
+    await tracePhoto(page, photo);
+    const first = await layerPicks(page);
+
+    // Opened again: both marks exactly where they were left, both level lines and the stringer, Done on.
+    await pickAgain(page);
+    expect(await markerPick(page, "nose")).toEqual(first.nose);
+    expect(await markerPick(page, "tail")).toEqual(first.tail);
+    await expect(page.locator("[data-pick-level]")).toHaveCount(2);
+    await expect(page.locator("[data-pick-stringer]")).toHaveCount(1);
+    await expect(page.locator("[data-pick-instruction]")).toHaveText(PHOTO_GUIDE_COPY.fineTune);
+    await expectChips(page, "placed", "placed");
+    const done = page.locator("[data-pick-tips]").getByRole("button", { name: "Done" });
+    await expect(done).toBeEnabled();
+    // Done without touching anything answers the very same picks.
+    await done.click();
+    await expect(page.locator("[data-pick-tips]")).toHaveCount(0);
+    expect(await layerPicks(page)).toEqual(first);
+
+    // Slid, then Cancel: nothing changes.
+    await pickAgain(page);
+    const tailOnScreen = await screenOf(page, first.tail);
+    await mouseDrag(page, tailOnScreen, { x: tailOnScreen.x + 15, y: tailOnScreen.y });
+    expect((await markerPick(page, "tail")).x).not.toBe(first.tail.x);
+    await page.locator("[data-pick-tips]").getByRole("button", { name: "Cancel" }).click();
+    await expect(page.locator("[data-pick-tips]")).toHaveCount(0);
+    expect(await layerPicks(page)).toEqual(first);
+
+    // Slid, then Done: the tail's pick changes and the nose's does not, and the picture still registers.
+    await pickAgain(page);
+    await mouseDrag(page, await screenOf(page, first.tail), { x: tailOnScreen.x + 15, y: tailOnScreen.y });
+    const moved = await markerPick(page, "tail");
+    await page.locator("[data-pick-tips]").getByRole("button", { name: "Done" }).click();
+    await expect(page.locator("[data-pick-tips]")).toHaveCount(0);
+    const second = await layerPicks(page);
+    expect(second.nose).toEqual(first.nose);
+    expect(second.tail).toEqual(moved);
+    expect(second.tail).not.toEqual(first.tail);
+    await expect
+      .poll(async () => {
+        const r = await photoRegistration(page);
+        return Math.max(r.nose, r.tail);
+      })
+      .toBeLessThan(1);
+
+    // On the drawing itself the picture cannot be dragged: a drag across it changes no pick.
+    const drawing = page.locator('svg:has([data-board-silhouette="outline"])');
+    const box = await drawing.boundingBox();
+    if (!box) throw new Error("no drawing");
+    const across = { x: box.x + box.width * 0.85, y: box.y + box.height * 0.62 };
+    await mouseDrag(page, across, { x: across.x - 60, y: across.y - 30 }, 6);
+    expect(await layerPicks(page)).toEqual(second);
+
+    // And the template's own drag points still work with a picture in: the widepoint moves Offset.
+    const offset = page.getByText(/^Offset — /);
+    const before = await offset.textContent();
+    const widepoint = await page.locator('[data-drag-target="widepoint"]').evaluate((el) => {
+      const circle = el as SVGCircleElement;
+      const matrix = circle.getScreenCTM();
+      if (!matrix) throw new Error("no screen matrix");
+      const at = new DOMPoint(circle.cx.baseVal.value, circle.cy.baseVal.value).matrixTransform(matrix);
+      return { x: at.x, y: at.y };
+    });
+    await mouseDrag(page, widepoint, { x: widepoint.x, y: widepoint.y - 40 }, 8);
+    await expect(offset).not.toHaveText(before ?? "");
+    expect(await layerPicks(page)).toEqual(second);
+  });
+
+  test("android: the touch hint, and Cancel and Done thumb-sized", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "android", "a coarse pointer");
+    await openPickView(page);
+    await expect(page.locator("[data-pick-hint]")).toHaveText(PHOTO_GUIDE_COPY.hintCoarse);
+    for (const name of ["Cancel", "Done"]) {
+      const box = await page.locator("[data-pick-tips]").getByRole("button", { name }).boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+      expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  for (const size of [
+    { width: 844, height: 390 },
+    { width: 863, height: 360 },
+  ]) {
+    test(`phones held sideways (${size.width}x${size.height}): the stage keeps at least half the window, the foot's two notes drawn`, async ({
+      page,
+    }, testInfo) => {
+      test.skip(testInfo.project.name === "desktop", "the two phones");
+      await page.setViewportSize(size);
+      await openPickView(page);
+      const stage = await stageBox(page);
+      testInfo.annotations.push({ type: "stage height", description: `${stage.height} of ${size.height}` });
+      expect(stage.height).toBeGreaterThanOrEqual(size.height / 2);
+      const view = page.locator("[data-pick-tips]");
+      for (const note of ["[data-photo-length-note]", "[data-photo-privacy-note]"]) {
+        const box = await view.locator(note).boundingBox();
+        expect(box).not.toBeNull();
+        expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(size.height + 0.5);
+        expect(box?.height ?? 0).toBeGreaterThan(0);
+      }
+    });
+  }
+
+  test("iphone: turning the phone in the middle of a pick keeps both marks", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "iphone", "an iPhone turned on its side");
+    const photo = await openPickView(page);
+    await pickPoint(page, photo.nose);
+    await pickPoint(page, photo.tail);
+    const nose = await markerPick(page, "nose");
+    const tail = await markerPick(page, "tail");
+    await page.setViewportSize({ width: 844, height: 390 });
+    await nextFrame(page);
+    expect(await markerPick(page, "nose")).toEqual(nose);
+    expect(await markerPick(page, "tail")).toEqual(tail);
+    // Both still drawn on the picture inside the stage, which re-fitted to the new shape.
+    const stage = await stageBox(page);
+    for (const pick of [nose, tail]) {
+      const at = await screenOf(page, pick);
+      expect(at.x).toBeGreaterThanOrEqual(stage.x);
+      expect(at.x).toBeLessThanOrEqual(stage.x + stage.width);
+      expect(at.y).toBeGreaterThanOrEqual(stage.y);
+      expect(at.y).toBeLessThanOrEqual(stage.y + stage.height);
+    }
+    await expect(page.locator("[data-pick-tips]").getByRole("button", { name: "Done" })).toBeEnabled();
+  });
 });
+
+/** The chips' states, nose then tail. */
+async function expectChips(page: Page, nose: string, tail: string): Promise<void> {
+  await expect(page.locator('[data-pick-chip="nose"]')).toHaveAttribute("data-state", nose);
+  await expect(page.locator('[data-pick-chip="tail"]')).toHaveAttribute("data-state", tail);
+}
+
+/** The picks the drawing's picture layer holds, at full precision. */
+async function layerPicks(page: Page): Promise<{ nose: PicturePoint; tail: PicturePoint }> {
+  const layer = page.locator("[data-photo-layer]");
+  await expect(layer).toHaveCount(1);
+  const read = async (name: string) => {
+    const [x, y] = ((await layer.getAttribute(name)) ?? "").split(",").map(Number);
+    return { x, y };
+  };
+  return { nose: await read("data-photo-nose"), tail: await read("data-photo-tail") };
+}
+
+/** Opens the Camera's menu and presses Pick the Tips Again, then waits for the view. */
+async function pickAgain(page: Page): Promise<void> {
+  await openPhotoMenu(page);
+  await page.locator('[data-photo-row="again"]').click();
+  await pickViewSettled(page);
+}
 
 /** A level line's two ends and its height on screen, through the ink line's own screen matrix. */
 async function levelLineOnScreen(page: Page, which: "nose" | "tail") {
