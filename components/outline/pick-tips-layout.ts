@@ -67,6 +67,14 @@ export function pixelsPerDot(dotsPerPixel: number, zoom: number): number {
 /** A marker's ring, in dots. */
 export const PICK_MARKER_RADIUS_DOTS = 11;
 
+/** How far a mouse press on empty picture may travel and still be a click that places a tip, in dots (WR-05). */
+export const PRESS_CLICK_MAX_DOTS = 4;
+
+/** Whether a mouse press that began at `from` and is now at `to` has travelled far enough to be a drag of the photo. */
+export function pressIsDrag(from: DotPoint, to: DotPoint): boolean {
+  return Math.hypot(to.x - from.x, to.y - from.y) > PRESS_CLICK_MAX_DOTS;
+}
+
 /** How far from a marker's centre a press still takes it: a finger is broader than a cursor. */
 export function pickHitRadiusDots(coarse: boolean): number {
   return coarse ? 28 : 20;

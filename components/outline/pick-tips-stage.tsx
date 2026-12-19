@@ -4,10 +4,12 @@
  * The Pick the Tips view's stage (Phase 23, 23-03; D-04, D-05, D-09): the chosen picture, upright as stored and never
  * mirrored, zoomed and panned by the viewers' own zoom, with the two numbered crosshair markers on it.
  *
- * The pointer rules are sketch 028's:
+ * The pointer rules are sketch 028's, with one change for the mouse (WR-05, the hint says "drag the photo to move it"):
  * - a press within reach of a marker slides that marker;
- * - otherwise a press places the next missing tip right there and slides it until the press is let go;
- * - otherwise (both tips in) a mouse drag moves the picture once it is zoomed in;
+ * - otherwise a finger's press places the next missing tip right there and slides it until the press is let go;
+ * - otherwise a mouse press on empty picture is a click or a drag, told apart by how far it travels: let go within
+ *   `PRESS_CLICK_MAX_DOTS` it places the next missing tip where it was let go; dragged farther it moves the picture
+ *   (once zoomed in) and places nothing, whether or not both tips are in;
  * - a second finger landing starts a pinch: it takes back a tip that same press placed and ends any slide.
  *
  * Every pick goes from the pointer to picture pixels through the stage's own screen matrix, then through
@@ -26,6 +28,7 @@ import { PickTipsLoupe } from "./pick-tips-loupe";
 import {
   PICK_MARKER_RADIUS_DOTS,
   PICK_STAGE_PAD_DOTS,
+  pressIsDrag,
   STRINGER_OVERRUN_DOTS,
   type DotPoint,
   fitPhotoToStage,
@@ -64,6 +67,13 @@ interface Slide {
   offset: DotPoint;
 }
 
+/** A mouse press on empty picture while a tip is still to place: a click that has not been let go, or a drag of the photo. */
+interface Press {
+  pointerId: number;
+  start: DotPoint;
+  dragged: boolean;
+}
+
 export function PickTipsStage({ photo, picks, onPicksChange, onPhaseChange }: PickTipsStageProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const stage = useSvgClientSize(svgRef);
@@ -78,6 +88,7 @@ export function PickTipsStage({ photo, picks, onPicksChange, onPhaseChange }: Pi
     picksRef.current = picks;
   }, [picks]);
   const slideRef = useRef<Slide | null>(null);
+  const pressRef = useRef<Press | null>(null);
   const [slide, setSlide] = useState<{ tip: Tip; pointer: DotPoint } | null>(null);
 
   function commit(next: StagePicks) {
@@ -95,8 +106,8 @@ export function PickTipsStage({ photo, picks, onPicksChange, onPhaseChange }: Pi
     touch: "viewer",
     // Two quick taps (placing a tip, then tapping its marker) must never throw the pinched-in zoom away.
     doubleTapReset: false,
-    // A mouse drag moves the picture only once both tips are in and no marker is being slid.
-    canPanFrom: () => slideRef.current === null && nextTipToPlace(picksRef.current) === null,
+    // A mouse drag moves the picture at any time (once zoomed in), unless a marker is being slid.
+    canPanFrom: () => slideRef.current === null,
     // A second finger: the press that placed a tip was the start of a pinch, so that tip is taken back.
     onPinchStart: () => {
       const current = slideRef.current;
@@ -161,9 +172,13 @@ export function PickTipsStage({ photo, picks, onPicksChange, onPhaseChange }: Pi
       taken = { pointerId: event.pointerId, tip: hit, placed: false, offset: { x: at.x - pointer.x, y: at.y - pointer.y } };
     } else {
       const tip = nextTipToPlace(current);
-      if (tip) {
+      if (tip && event.pointerType === "touch") {
         commit({ ...current, [tip]: f.toPicture(pointer) });
         taken = { pointerId: event.pointerId, tip, placed: true, offset: { x: 0, y: 0 } };
+      } else if (tip) {
+        // A mouse press: a click places the tip when it is let go, a drag moves the photo (WR-05).
+        pressRef.current = { pointerId: event.pointerId, start: pointer, dragged: false };
+        svg.setPointerCapture(event.pointerId);
       }
     }
     if (taken) {
@@ -187,6 +202,11 @@ export function PickTipsStage({ photo, picks, onPicksChange, onPhaseChange }: Pi
       setSlide({ tip: current.tip, pointer });
       return;
     }
+    const press = pressRef.current;
+    if (press && press.pointerId === event.pointerId && !press.dragged) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      press.dragged = pressIsDrag(press.start, { x: event.clientX - rect.left, y: event.clientY - rect.top });
+    }
     svgProps.onPointerMove?.(event);
   }
 
@@ -195,6 +215,15 @@ export function PickTipsStage({ photo, picks, onPicksChange, onPhaseChange }: Pi
     if (current && current.pointerId === event.pointerId) {
       endSlide();
       return;
+    }
+    const press = pressRef.current;
+    if (press && press.pointerId === event.pointerId) {
+      pressRef.current = null;
+      const tip = nextTipToPlace(picksRef.current);
+      const f = cancelled || press.dragged || !tip ? null : frame(event.currentTarget);
+      if (f && tip) {
+        commit({ ...picksRef.current, [tip]: f.toPicture(f.dotsOf({ x: event.clientX, y: event.clientY })) });
+      }
     }
     if (cancelled) svgProps.onPointerCancel?.(event);
     else svgProps.onPointerUp?.(event);

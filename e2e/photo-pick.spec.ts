@@ -315,6 +315,40 @@ test.describe("the Pick the Tips view (Phase 23, 23-03)", () => {
     await expect(zoomLevel(page)).not.toHaveText("1x");
   });
 
+  test("desktop: with a mouse the photo pans at any time and only a click places a tip (WR-05)", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "a mouse and its wheel");
+    const photo = await openPickView(page);
+    await pickPoint(page, photo.nose);
+    const nose = await markerPick(page, "nose");
+
+    // Zoom in on the nose with the wheel, then drag the photo to reach the tail: the tail is not placed by the press.
+    const noseOnScreen = await screenOf(page, nose);
+    const pointer = { x: Math.round(noseOnScreen.x), y: Math.round(noseOnScreen.y) };
+    await page.mouse.move(pointer.x, pointer.y);
+    for (let i = 0; i < 3; i++) {
+      await page.waitForTimeout(250);
+      await page.mouse.wheel(0, -100);
+    }
+    await expect(zoomLevel(page)).not.toHaveText("1x");
+    await nextFrame(page);
+    const box = await stageBox(page);
+    const empty = { x: box.x + box.width * 0.7, y: box.y + box.height * 0.5 };
+    const before = await screenOf(page, { x: 0, y: 0 });
+    await mouseDrag(page, empty, { x: empty.x - 80, y: empty.y - 40 });
+    const after = await screenOf(page, { x: 0, y: 0 });
+    expect(before.x - after.x).toBeGreaterThan(40);
+    await expect(page.locator('[data-pick-marker="tail"]')).toHaveCount(0);
+    expect(await markerPick(page, "nose")).toEqual(nose);
+    await expect(page.locator("[data-pick-instruction]")).toHaveText(PHOTO_GUIDE_COPY.tapTail);
+
+    // A plain click still places the next tip, where it is let go.
+    const click = { x: box.x + box.width * 0.5, y: box.y + box.height * 0.5 };
+    await page.mouse.click(click.x, click.y);
+    const tail = await markerPick(page, "tail");
+    const under = await pictureOf(page, click);
+    expect(Math.hypot(tail.x - under.x, tail.y - under.y)).toBeLessThan(1);
+  });
+
   test("desktop: a level line through each tip right across the view, the stringer past both, the loupe above the cursor at ×6 or more", async ({
     page,
   }, testInfo) => {
@@ -456,11 +490,11 @@ test.describe("the Pick the Tips view (Phase 23, 23-03)", () => {
 
     await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.tapNose);
     await expectChips(page, "next", "waiting");
-    // Held down, the nose being placed is being slid.
+    // Held down on empty picture a mouse press is a click or a drag of the photo, so nothing is placed until it is let go.
     const nose = await screenOf(page, photo.nose);
     await page.mouse.move(nose.x, nose.y);
     await page.mouse.down();
-    await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.slideNose);
+    await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.tapNose);
     await expectChips(page, "next", "waiting");
     await page.mouse.up();
     await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.tapTail);
@@ -469,7 +503,7 @@ test.describe("the Pick the Tips view (Phase 23, 23-03)", () => {
     const tail = await screenOf(page, photo.tail);
     await page.mouse.move(tail.x, tail.y);
     await page.mouse.down();
-    await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.slideTail);
+    await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.tapTail);
     await expectChips(page, "placed", "next");
     await page.mouse.up();
     await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.fineTune);
@@ -494,7 +528,7 @@ test.describe("the Pick the Tips view (Phase 23, 23-03)", () => {
     const tail = await screenOf(page, photo.tail);
     await page.mouse.move(tail.x, tail.y);
     await page.mouse.down();
-    await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.slideTail);
+    await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.tapTail);
     await page.mouse.up();
     await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.fineTune);
   });

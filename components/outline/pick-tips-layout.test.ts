@@ -7,6 +7,7 @@ import {
   LOUPE_MIN_TOTAL,
   PICK_MARKER_RADIUS_DOTS,
   PICK_STAGE_PAD_DOTS,
+  PRESS_CLICK_MAX_DOTS,
   STRINGER_OVERRUN_DOTS,
   fitPhotoToStage,
   loupeFactor,
@@ -19,6 +20,7 @@ import {
   nextTipToPlace,
   pickHitRadiusDots,
   pixelsPerDot,
+  pressIsDrag,
   stringerDirection,
   stringerEnds,
 } from "./pick-tips-layout";
@@ -290,5 +292,18 @@ describe("loupeMatrix — the picture inside the loupe, the marker's point at th
     expect(m.scale).toBeCloseTo(2.76, 12);
     expect(500 * m.scale + m.e).toBeCloseTo(300, 9);
     expect(900 * m.scale + m.f).toBeCloseTo(200, 9);
+  });
+});
+
+describe("pressIsDrag — a mouse press is a click until it travels more than a few dots (WR-05)", () => {
+  it("is a click when it stays still or moves no more than the limit, in any direction", () => {
+    expect(pressIsDrag({ x: 100, y: 100 }, { x: 100, y: 100 })).toBe(false);
+    expect(pressIsDrag({ x: 100, y: 100 }, { x: 100 + PRESS_CLICK_MAX_DOTS, y: 100 })).toBe(false);
+    expect(pressIsDrag({ x: 100, y: 100 }, { x: 100, y: 100 - PRESS_CLICK_MAX_DOTS })).toBe(false);
+  });
+
+  it("is a drag once it is farther than the limit, straight or at a slant", () => {
+    expect(pressIsDrag({ x: 100, y: 100 }, { x: 100 + PRESS_CLICK_MAX_DOTS + 0.5, y: 100 })).toBe(true);
+    expect(pressIsDrag({ x: 0, y: 0 }, { x: 4, y: 4 })).toBe(true);
   });
 });
