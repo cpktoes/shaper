@@ -4,9 +4,9 @@ milestone: v1.7
 milestone_name: Photo Tracing
 current_phase: 23
 current_phase_name: Trace a Template from a Board Photo
-status: Ready to execute Phase 23
+status: executing
 stopped_at: Phase 23 planned (6 plans, 4 waves, checker passed)
-last_updated: "2026-12-19T01:11:45.296Z"
+last_updated: "2026-12-19T02:19:58.999Z"
 last_activity: 2026-12-18
 last_activity_desc: Milestone v1.7 Photo Tracing opened with Phase 23
 progress:
@@ -24,7 +24,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-15)
 
 **Core value:** The rail-band and fin-placement calculators produce numbers a shaper trusts enough to cut foam to — everything else supports that.
-**Current focus:** Milestone v1.7 — Photo Tracing — opened 2026-12-18 on branch `photo-trace`: Phase 23, Trace a Template from a Board Photo (sketch 028). Turn on Pro follows as v1.8.
+**Current focus:** Phase 23 — Trace a Template from a Board Photo
 
 ## Current Position
 
@@ -34,10 +34,10 @@ Archived: the roadmap as shipped in [milestones/v1.6-ROADMAP.md](milestones/v1.6
 
 Before this: v1.5 — Ready for the Shapers — closed 2026-11-14, archived and tagged `v1.5`; v1.0–v1.4 sit alongside.
 
-Phase: 23 — Trace a Template from a Board Photo (v1.7 — Photo Tracing, opened 2026-12-18)
-Plan: —
-Status: Ready to execute Phase 23 — 6 plans in 4 waves, plan check passed
-Last activity: 2026-12-18 — Opened milestone v1.7 Photo Tracing with Phase 23 (the founder: "make it a full phase"; "Own small milestone")
+Phase: 23 (Trace a Template from a Board Photo) — EXECUTING
+Plan: 1 of 6
+Status: Executing Phase 23
+Last activity: 2026-12-18 — Phase 23 execution started
 
 ## Performance Metrics
 
