@@ -192,6 +192,216 @@ test.describe("the Photo Guide menu on a computer", () => {
   });
 });
 
+interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** Whether two boxes share any area (touching edges do not count). */
+function boxesCross(a: Box, b: Box): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+/** The chip's box and the board silhouette's box on screen, once the drawing has settled. */
+async function chipAndBoard(page: Page): Promise<{ chip: Box; board: Box }> {
+  let last: { chip: Box; board: Box } | null = null;
+  // The drawing settles over a frame or two after a change of size or a turn; read until two reads agree.
+  await expect
+    .poll(async () => {
+      const read = await page.evaluate(() => {
+        const box = (el: Element | null): Box => {
+          if (!el) throw new Error("missing");
+          const r = el.getBoundingClientRect();
+          return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+        };
+        return {
+          chip: box(document.querySelector("[data-photo-chip]")),
+          board: box(document.querySelector('[data-board-silhouette="outline"]')),
+        };
+      });
+      const same = last !== null && JSON.stringify(last) === JSON.stringify(read);
+      last = read;
+      return same;
+    })
+    .toBe(true);
+  if (!last) throw new Error("no reading");
+  return last;
+}
+
+/**
+ * How many points of the chip's box, grown by 3 dots and read on a 2-dot grid, lie on the board itself: inside the
+ * outline or on its line, asked of the outline path's own shape through its screen matrix. On a phone the chip sits
+ * beside the narrow tail, inside the board's bounding box (whose corners beside a tail are empty) but never on the board.
+ */
+async function chipPointsOnBoard(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const chip = document.querySelector("[data-photo-chip]");
+    const path = document.querySelector<SVGPathElement>('path[data-board-silhouette="outline"]');
+    const matrix = path?.getScreenCTM()?.inverse();
+    if (!chip || !path || !matrix) throw new Error("no chip or no board");
+    const r = chip.getBoundingClientRect();
+    const margin = 3;
+    let on = 0;
+    for (let x = r.left - margin; x <= r.right + margin; x += 2) {
+      for (let y = r.top - margin; y <= r.bottom + margin; y += 2) {
+        const p = new DOMPoint(x, y).matrixTransform(matrix);
+        if (path.isPointInFill(p) || path.isPointInStroke(p)) on += 1;
+      }
+    }
+    return on;
+  });
+}
+
+/** Whether a press 1 dot inside each edge of a box, at the middle of that edge, lands on the button (nothing clips it). */
+async function pressBoxEdgesHit(page: Page, selector: string, box: Box): Promise<boolean[]> {
+  return page.locator(selector).evaluate((el, b) => {
+    const cx = (b.left + b.right) / 2;
+    const cy = (b.top + b.bottom) / 2;
+    const points = [
+      [b.left + 1, cy],
+      [b.right - 1, cy],
+      [cx, b.top + 1],
+      [cx, b.bottom - 1],
+    ];
+    return points.map(([x, y]) => {
+      const hit = document.elementFromPoint(x, y);
+      return !!hit && (hit === el || el.contains(hit));
+    });
+  }, box);
+}
+
+/** A button's press box: its own box grown to its `::after` touch box when it has one. */
+async function pressBox(page: Page, selector: string): Promise<Box> {
+  return page.locator(selector).evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const after = getComputedStyle(el, "::after");
+    if (after.content === "none" || after.position !== "absolute") {
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    }
+    const left = r.left + parseFloat(after.left);
+    const top = r.top + parseFloat(after.top);
+    const width = parseFloat(after.width);
+    const height = parseFloat(after.height);
+    return {
+      left: Math.min(r.left, left),
+      top: Math.min(r.top, top),
+      right: Math.max(r.right, left + width),
+      bottom: Math.max(r.bottom, top + height),
+    };
+  });
+}
+
+test.describe("the chip on a computer", () => {
+  test.beforeEach(({}, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "the chip's words and buttons are proved on a computer");
+  });
+
+  test("reads the live percent, hides and shows, opens the menu and removes the photo", async ({ page }) => {
+    await openTemplate(page);
+    const chip = page.locator("[data-photo-chip]");
+    await expect(chip).toHaveCount(0);
+    await tracePhoto(page, await madeUpBoardPhoto(page));
+    await expect(chip).toBeVisible();
+    const words = page.locator("[data-photo-chip-label]");
+    await expect(words).toHaveText("Photo · 35%", { useInnerText: true });
+
+    await openPhotoMenu(page);
+    await page.getByRole("slider", { name: "See-through" }).focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expect(words).toHaveText("Photo · 45%", { useInnerText: true });
+    await closeMenu(page);
+
+    const eye = page.locator("[data-photo-chip-eye]");
+    await expect(eye).toHaveAttribute("aria-label", "Hide the photo");
+    await eye.click();
+    await expect(page.locator("[data-photo-layer]")).toHaveCount(0);
+    await expect(eye).toHaveAttribute("aria-label", "Show the photo");
+    await expect(chip).toBeVisible();
+    await expect(page.locator("[data-photo-dot]")).toHaveCount(1);
+    await eye.click();
+    await expect(page.locator("[data-photo-layer]")).toHaveCount(1);
+    await expect(eye).toHaveAttribute("aria-label", "Hide the photo");
+
+    await words.click();
+    await expect(page.locator("[data-photo-menu]")).toBeVisible();
+    expect(await menuLines(page)).toEqual(menuWithPhoto(45));
+    await closeMenu(page);
+
+    await page.locator("[data-photo-chip-remove]").click();
+    await expect(chip).toHaveCount(0);
+    await expect(page.locator("[data-photo-layer]")).toHaveCount(0);
+    await expect(page.locator("[data-photo-dot]")).toHaveCount(0);
+  });
+
+  test("never lies over the board, upright or turned on its side", async ({ page }, testInfo) => {
+    await openTemplate(page);
+    await tracePhoto(page, await madeUpBoardPhoto(page));
+    // On a computer the chip clears even the board's whole box, and so the board itself.
+    const upright = await chipAndBoard(page);
+    expect(boxesCross(upright.chip, upright.board), JSON.stringify(upright)).toBe(false);
+    expect(await chipPointsOnBoard(page)).toBe(0);
+    await page.getByRole("button", { name: "Rotate the board to horizontal" }).click();
+    await expect(page.getByRole("button", { name: "Rotate the board to vertical" })).toBeVisible();
+    const turned = await chipAndBoard(page);
+    expect(boxesCross(turned.chip, turned.board), JSON.stringify(turned)).toBe(false);
+    expect(await chipPointsOnBoard(page)).toBe(0);
+    testInfo.annotations.push({ type: "chip", description: JSON.stringify({ upright, turned }) });
+  });
+});
+
+test.describe("the chip on a phone", () => {
+  test.beforeEach(({}, testInfo) => {
+    test.skip(testInfo.project.name === "desktop", "the trimmed chip and a finger's sizes");
+  });
+
+  test("is trimmed, has two separate 44-dot buttons and never lies over the board, upright or sideways", async ({
+    page,
+  }, testInfo) => {
+    await openTemplate(page);
+    await tracePhoto(page, await madeUpBoardPhoto(page));
+    await expect(page.locator("[data-photo-chip-label]")).toHaveText("Photo 35%", { useInnerText: true });
+    const readings: Record<string, unknown> = {};
+
+    const check = async (name: string) => {
+      const eye = await pressBox(page, "[data-photo-chip-eye]");
+      const remove = await pressBox(page, "[data-photo-chip-remove]");
+      for (const [which, box] of [
+        ["eye", eye],
+        ["remove", remove],
+      ] as const) {
+        expect(box.right - box.left, `${name} ${which} width`).toBeGreaterThanOrEqual(43.5);
+        expect(box.bottom - box.top, `${name} ${which} height`).toBeGreaterThanOrEqual(43.5);
+        const selector = which === "eye" ? "[data-photo-chip-eye]" : "[data-photo-chip-remove]";
+        expect(await pressBoxEdgesHit(page, selector, box), `${name} ${which}: a press at each edge lands`).toEqual([
+          true,
+          true,
+          true,
+          true,
+        ]);
+      }
+      expect(boxesCross(eye, remove), `${name}: the eye's and the ×'s boxes overlap`).toBe(false);
+      // The chip may sit inside the board's bounding box, in the empty corner beside a narrow tail (as sketch 028's phone
+      // picture has it); it never lies on the board itself.
+      const boxes = await chipAndBoard(page);
+      const onBoard = await chipPointsOnBoard(page);
+      expect(onBoard, `${name}: ${JSON.stringify(boxes)}`).toBe(0);
+      readings[name] = { ...boxes, eye, remove, crossesBoardBox: boxesCross(boxes.chip, boxes.board) };
+    };
+
+    await check("upright");
+    const sideways = testInfo.project.name === "iphone" ? { width: 844, height: 390 } : { width: 863, height: 360 };
+    await page.setViewportSize(sideways);
+    await expect(page.locator("[data-photo-chip]")).toBeVisible();
+    // Wider than the layout line, the chip reads in full, as on a computer.
+    await expect(page.locator("[data-photo-chip-label]")).toHaveText("Photo · 35%", { useInnerText: true });
+    await check(`${String(sideways.width)}x${String(sideways.height)}`);
+    testInfo.annotations.push({ type: "chip", description: JSON.stringify(readings) });
+  });
+});
+
 /** The popup's box and the window's size, and every row's height. */
 async function menuFit(page: Page) {
   return page.locator("[data-photo-menu]").evaluate((menu) => {
