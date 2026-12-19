@@ -292,3 +292,68 @@ export async function closeUpRegistration(page: Page, lengthIn: number): Promise
     };
   }, lengthIn);
 }
+
+/** Where an element holding the picture's address sits. */
+export interface PhotoUrlHolder {
+  /** The element's tag and the attribute that holds the address. */
+  tag: string;
+  attribute: string;
+  /**
+   * `drawing`: TEMPLATE's own picture layer (`[data-photo-image]` in a drawing that carries the board's outline or the
+   * WINGS close-up's line); `pick`: inside the Pick the Tips view; `dialog`: inside any other open dialog (the Print
+   * Template window); `other`: anywhere else on the page.
+   */
+  where: "drawing" | "pick" | "dialog" | "other";
+}
+
+/**
+ * Every element on the page whose attributes hold one of the picture's addresses (Phase 23, D-15) — any attribute, not
+ * only `href` and `src`, so an inline style or a data attribute is caught too — with where each sits. `urls` are the
+ * addresses to look for (the picture's object URL, and any earlier one).
+ */
+export async function photoUrlHolders(page: Page, urls: string[]): Promise<PhotoUrlHolder[]> {
+  return page.evaluate((wanted) => {
+    const found: { tag: string; attribute: string; where: "drawing" | "pick" | "dialog" | "other" }[] = [];
+    for (const el of document.querySelectorAll("*")) {
+      for (const attr of el.attributes) {
+        if (!wanted.some((url) => url && attr.value.includes(url))) continue;
+        const svg = el.closest("svg");
+        const inDrawing =
+          el.matches("[data-photo-image]") &&
+          !!svg &&
+          !!svg.querySelector('[data-board-silhouette="outline"], [data-board-silhouette="wings"]');
+        const where = el.closest("[data-pick-tips]")
+          ? "pick"
+          : inDrawing && !el.closest('[role="dialog"]')
+            ? "drawing"
+            : el.closest('[role="dialog"]')
+              ? "dialog"
+              : "other";
+        found.push({ tag: el.tagName.toLowerCase(), attribute: attr.name, where });
+      }
+    }
+    return found;
+  }, urls);
+}
+
+/** One recorded request: its method, address and body. */
+export interface RecordedRequest {
+  method: string;
+  url: string;
+  body: Buffer | null;
+}
+
+/**
+ * Starts recording every http(s) request the page sends — method, address and body — and answers a reader of all of them
+ * so far (Phase 23, D-18). Start it before the picture is chosen.
+ */
+export function recordUploads(page: Page): () => RecordedRequest[] {
+  const requests: RecordedRequest[] = [];
+  // The whole browser context, so a tab the page opens (an iPhone's print tab) is recorded too.
+  page.context().on("request", (request) => {
+    const url = request.url();
+    if (!url.startsWith("http")) return;
+    requests.push({ method: request.method(), url, body: request.postDataBuffer() });
+  });
+  return () => requests.slice();
+}
