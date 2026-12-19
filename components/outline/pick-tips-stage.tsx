@@ -93,6 +93,8 @@ export function PickTipsStage({ photo, picks, onPicksChange, onPhaseChange }: Pi
   const { zoom, viewBox, view, svgProps, isPinching } = useViewerZoom(svgRef, baseViewBox, {
     // One finger is this stage's at every zoom (it places and slides a tip); two fingers are the zoom's.
     touch: "viewer",
+    // Two quick taps (placing a tip, then tapping its marker) must never throw the pinched-in zoom away.
+    doubleTapReset: false,
     // A mouse drag moves the picture only once both tips are in and no marker is being slid.
     canPanFrom: () => slideRef.current === null && nextTipToPlace(picksRef.current) === null,
     // A second finger: the press that placed a tip was the start of a pinch, so that tip is taken back.

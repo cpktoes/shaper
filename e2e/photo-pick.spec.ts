@@ -289,6 +289,32 @@ test.describe("the Pick the Tips view (Phase 23, 23-03)", () => {
     expect(Math.hypot(under.x - slid.x, under.y - slid.y) * scale).toBeLessThan(0.5);
   });
 
+  test("android: two quick taps on a marker at 4x never throw the zoom back to 1x (WR-06)", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "android", "touch driven through CDP (WebKit cannot be)");
+    const photo = await openPickView(page);
+    const cdp = await page.context().newCDPSession(page);
+    const noseOnScreen = await screenOf(page, photo.nose);
+    await touchTap(cdp, noseOnScreen.x, noseOnScreen.y);
+    const nose = await markerPick(page, "nose");
+
+    // Pinch in on the board's middle, then bring the marker back under the finger with the zoom's own centre of attention.
+    const box = await stageBox(page);
+    await pinch(cdp, box.x + box.width / 2, box.y + box.height / 2, 40, 160);
+    await expect.poll(async () => Number(await zoomLevel(page).getAttribute("data-zoom-level"))).toBeGreaterThan(1);
+    const zoomed = Number(await zoomLevel(page).getAttribute("data-zoom-level"));
+
+    // Two quick taps on the marker (or, off screen at this zoom, on the stage's middle): the zoom stays.
+    const markerOnScreen = await screenOf(page, nose);
+    const inside =
+      markerOnScreen.x > box.x + 20 && markerOnScreen.x < box.x + box.width - 20 && markerOnScreen.y > box.y + 20 && markerOnScreen.y < box.y + box.height - 20;
+    const at = inside ? markerOnScreen : { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await touchTap(cdp, at.x, at.y);
+    await touchTap(cdp, at.x, at.y);
+    await nextFrame(page);
+    expect(Number(await zoomLevel(page).getAttribute("data-zoom-level"))).toBe(zoomed);
+    await expect(zoomLevel(page)).not.toHaveText("1x");
+  });
+
   test("desktop: a level line through each tip right across the view, the stringer past both, the loupe above the cursor at ×6 or more", async ({
     page,
   }, testInfo) => {

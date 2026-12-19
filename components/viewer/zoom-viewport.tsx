@@ -187,6 +187,12 @@ export interface ViewerZoomOptions {
   canPanFrom?: (event: ReactPointerEvent<SVGSVGElement>) => boolean;
   /** Called when two fingers land, so a viewer can end a drag of its own. */
   onPinchStart?: () => void;
+  /**
+   * Whether two quick taps on a touch screen throw the zoom back to 1x. Defaults to true, as every viewer has always
+   * had it. A view whose taps place things (Phase 23's Pick the Tips) passes `false`: a tap to place a tip and a second
+   * tap on its marker must never lose the zoom the shaper pinched in to, and that view has no reset to want.
+   */
+  doubleTapReset?: boolean;
 }
 
 export interface ViewerZoomSvgProps {
@@ -373,7 +379,12 @@ export function useViewerZoom(
       endPinch();
       lastPan = null;
       if (event.type === "touchend" && tap && event.timeStamp - tap.t < TAP_MAX_MS) {
-        if (lastTap && tap.t - lastTap.t <= DOUBLE_TAP_MS && Math.hypot(tap.x - lastTap.x, tap.y - lastTap.y) <= DOUBLE_TAP_SLOP_PX) {
+        if (
+          optionsRef.current.doubleTapReset !== false &&
+          lastTap &&
+          tap.t - lastTap.t <= DOUBLE_TAP_MS &&
+          Math.hypot(tap.x - lastTap.x, tap.y - lastTap.y) <= DOUBLE_TAP_SLOP_PX
+        ) {
           lastTap = null;
           resetToOne();
         } else {
