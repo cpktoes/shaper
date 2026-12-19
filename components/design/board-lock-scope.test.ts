@@ -59,6 +59,9 @@ const LOCKABLE_FILES = [
   "components/outline/photo-guide-button.tsx",
   "components/outline/photo-guide-host.tsx",
   "components/outline/pick-tips-dialog.tsx",
+  // Phase 23 (23-04): the chip on the drawing only changes what is seen — its words open the menu, its eye hides or shows
+  // the photo and its × removes it, all in the photo's own store — so every control there is data-lock-exempt.
+  "components/outline/photo-chip.tsx",
 ];
 
 /** `PillButton` (fin-controls.tsx) is not listed: it reads the lock itself, so every use is covered and
@@ -66,13 +69,15 @@ const LOCKABLE_FILES = [
  * `SliderRow` are different names and never match: only a Select's Root and a raw Slider do.
  * `ViewerToolbarButton` joined the list in quick 261017-ojc (2026-10-17): the Customize Rocker drawing's
  * icons (Show my board, Dimensions) and the filter bar's Flat/Upright button each carry `data-lock-exempt`,
- * so an icon added to a lockable file without the marker fails here. */
+ * so an icon added to a lockable file without the marker fails here. `Switch` joined it in Phase 23 (23-04), with the
+ * Photo Guide's Show Photo and Crop to This Board rows. */
 const INTERACTIVE = [
   "button",
   "Button",
   "Checkbox",
   "Select",
   "Slider",
+  "Switch",
   "TwoOptionToggle",
   "ViewerToolbarButton",
   "input",

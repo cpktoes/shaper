@@ -19,6 +19,7 @@ import { FinPlacementIcon } from "./fin-placement-icon";
 import { WingControls } from "./wing-controls";
 import { WingsPanel } from "./wings-panel";
 import { WingDialInDialog } from "./wing-dial-in-dialog";
+import { PhotoChip } from "./photo-chip";
 import { PhotoGuideButton } from "./photo-guide-button";
 import { PhotoGuideHost, usePhotoGuideHost } from "./photo-guide-host";
 import { TemplateGuide } from "@/components/guide/template-guide";
@@ -371,6 +372,10 @@ export function OutlineEditor() {
         </div>
       </div>
       </ViewerZoomProvider>
+      {/* Phase 23 (D-03): while a photo is in, the chip in the panel's bottom-right corner hides it, shows it, removes it
+          and opens the Camera's menu from its words. It floats over the drawing and takes no room from it; the toolbar and
+          the zoom row stay where they are. Outside the zoom provider, so it never zooms or pans with the board. */}
+      <PhotoChip photo={photoGuide.photo} onOpenMenu={() => photoGuide.setMenuOpen(true)} />
     </div>
   );
 
