@@ -17,6 +17,8 @@ Christopher Kontoes, operator of Shaper Assistant. Contact: chris@shaperassistan
 
 **Your brand.** If you add a logo and business contact details for your order forms — a company or shaper name, phone number, address, and email or website — we store them on your account, use them only on your own order forms and 3D bay, and delete them when you remove them or close your account. Your logo is the one exception: while you're on a paid plan, it's shown small on the preview of each of your public boards in the Community Board Shop, unless you turn off Show my logo in the Shop in App Default Settings.
 
+**Photos you trace.** A photo you add on the Template page to trace a board stays on your device while you work: it is never uploaded, saved with a board, exported or printed, and it is gone when you reload or open another board.
+
 **Usage information.** Like most websites, our hosting provider records technical details when you visit: your IP address, browser type, pages viewed and timestamps. We use this to keep the Service running and to understand which features are used.
 
 **Payment information.** If you buy a paid plan, our payment provider collects your card details. We never see or store your full card number; we receive only confirmation that you paid and the last four digits.
