@@ -390,6 +390,28 @@ two strings.
 **Fix:** Move the two constants to a shared file, for example `components/ui/dialog-frames.ts`, and import them from
 there in both.
 
+## Fixes applied
+
+Applied 2026-12-18 by the code fixer. WR-02 (the crop band's strength) is left for the founder's ruling at his look, and the
+Info items (IN-01 to IN-08) were not in scope.
+
+| Finding | Commit | What changed |
+|---|---|---|
+| CR-01 | `9d3dc1ce` | `[data-photo-layer]` is hidden in the `@media print` block beside the ghost; a browser test checks it under print media on the VIEWER and both WINGS views |
+| WR-01 | `68c8542c` | `recordFileBodies` wraps `fetch`, `XMLHttpRequest.send` and `sendBeacon` and records any Blob, File, form, bytes or stream; both "nothing is sent" tests assert none, and a self-test proves the recorder sees all four kinds |
+| WR-03 | `5348a973` | `loupePlace` falls back to beside the finger, inside the stage top to bottom, when neither above nor below fits; unit cases at 844 x 197 and 844 x 227 at every finger height |
+| WR-04 | `532fdd59` | the picture's size is read first and a picture over 3072 is decoded straight down to the stored size (a wrong-sized bitmap falls back); a picture the browser cannot open reads its own line, flagged for the founder |
+| WR-06 | `054c7ada` | `useViewerZoom` takes `doubleTapReset` (default true); the pick view passes false; an android case taps a marker twice at 4x |
+| WR-05 | `adeeea6d` | with a mouse a press on empty picture is a click (places where let go) or a drag past 4 dots (moves the photo, places nothing); touch is unchanged |
+| WR-07 | `27160e3e` | the NOSE and TAIL chips are buttons named "Nose tip" and "Tail tip": Enter or Space places at the view's centre, arrows nudge a dot (ten with Shift) |
+
+Changes of behaviour worth a look by the founder: a held mouse press on empty picture no longer shows the loupe or "Slide 1
+onto the nose tip" (it places on release; a placed marker still slides with the loupe); new words "That picture couldn't be
+opened here. It may be very large or damaged — try a smaller copy of it." (`PHOTO_GUIDE_COPY.unreadable`) and the screen-reader
+names "Nose tip" and "Tail tip". Not done from the review: WR-01's content-type check on request headers (the in-page wrapper
+covers the same ground), WR-03's sideways-phone browser case after a zoom, WR-04's `too-big` refusal (decode now stays bounded
+instead), and a keyboard route for WR-07's "stage role=img" name.
+
 ---
 
 _Reviewed: 2026-12-19T06:37:43Z_
