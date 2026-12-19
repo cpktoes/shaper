@@ -28,6 +28,7 @@ created: 2026-12-18
 ## Sampling Rate
 
 - **After every task commit:** the quick run command, plus `npx tsc --noEmit` and `npm run lint`.
+- **Wave 2 (three plans in one checkout):** each executor's own gate is its own unit tests, lint and types for its own files, and its own browser spec; a red that is only a neighbour's is written in its SUMMARY and does not stop its commit. After the wave the orchestrator runs one merged gate, one command after another, and wave 3 starts only when it is green: `npm run lint`, `npx tsc --noEmit -p tsconfig.json`, `npm test`, then `npx playwright test e2e/photo-lifetime.spec.ts e2e/photo-pick.spec.ts e2e/photo-menu.spec.ts`.
 - **After every plan wave:** `npm test`, plus the touched e2e specs on `desktop` and both phone projects once:
   - the photo specs that exist by that wave, run together as `npx playwright test e2e/photo-`: `photo-trace` (23-01), `photo-lifetime` (23-02), `photo-pick` (23-03), `photo-menu` (23-04), `photo-wings` and `photo-nowhere-else` (23-05)
   - `e2e/viewer-toolbar.spec.ts`
@@ -56,13 +57,14 @@ Task IDs filled in by the planner (2026-12-18): `23-01/T1` is plan 23-01, Task 1
 | D-20 | The inverse, the clamp, the fitted picture's box | 23-01/T2 | unit | same |
 | D-12 | Crop band is 0.4 of the tip distance wide, centred on the stringer, with fade stops 0, .3, .7, 1 | 23-01/T2 (maths), 23-04/T3 (drawn) | unit + e2e | same, plus `npx playwright test e2e/photo-menu.spec.ts` |
 | D-10, D-11 | The picked tips land on the outline's tips within 1 dot, upright and after Rotate | 23-01/T1 | e2e | `npx playwright test e2e/photo-trace.spec.ts` |
+| D-10 | A JPEG stored on its side with an EXIF turn shows upright, by `createImageBitmap` and by the image-element fallback | 23-01/T1 | e2e (`desktop`, `iphone`) | `npx playwright test e2e/photo-trace.spec.ts --project=desktop --project=iphone` |
 | D-11 | The same at 4×, in Wide View, in those together, after a length change, on both phones upright and sideways | 23-05/T2 | e2e | same |
 | D-01, D-21 | The Camera is leftmost and every other button stays in place; it has a 44-dot box on a coarse pointer | 23-01/T1, 23-01/T3 | e2e | `e2e/photo-trace.spec.ts`, the updated toolbar specs and `touch-sizing.spec.ts` |
 | D-01 | The dot shows while a picture is in | 23-04/T1 | e2e | `e2e/photo-menu.spec.ts` |
 | D-02, D-17 | Menu order, the menu with no picture, the shooting line, the live length note | 23-01/T2 (the notes), 23-04/T1 (the whole menu) | unit + e2e | `lib/geometry/photo-guide-text.test.ts`, `e2e/photo-menu.spec.ts` |
 | D-03 | The chip on VIEWER, and on WINGS | 23-04/T2, 23-05/T1 | e2e | `e2e/photo-menu.spec.ts`, `e2e/photo-wings.spec.ts` |
 | D-04 | A chosen file opens the pick view; so does Pick the Tips Again | 23-01/T1 | e2e | `e2e/photo-trace.spec.ts` |
-| D-04 to D-08 | Pick view: zoom and pan, hints by pointer, markers, level lines, stringer, loupe, wording | 23-03/T1, T2, T3 | unit + e2e (desktop, plus touch on `android`) | `components/outline/pick-tips-layout.test.ts`, `e2e/photo-pick.spec.ts` |
+| D-04 to D-08 | Pick view: zoom and pan, hints by pointer, markers, level lines, stringer, loupe (never under ×6 of the fitted photo: ×6 at 1×, 2× and 3×, ×8 at 4×), wording | 23-03/T1, T2, T3 | unit + e2e (desktop, plus touch on `android`) | `components/outline/pick-tips-layout.test.ts`, `e2e/photo-pick.spec.ts` |
 | D-09 | Cancel on a first pick discards the upload; Cancel otherwise keeps what was there; Pick Again starts from the last marks | 23-01/T1 (Cancel), 23-03/T3 (the marks) | e2e | `e2e/photo-trace.spec.ts`, `e2e/photo-pick.spec.ts` |
 | D-13 | Slate shows the picture as it is | 23-04/T3 | e2e | `e2e/photo-menu.spec.ts` |
 | D-14 | Works signed out, no lock look | 23-01/T1, 23-04/T1 | e2e | every photo spec runs signed out |
@@ -93,7 +95,7 @@ Task IDs filled in by the planner (2026-12-18): `23-01/T1` is plan 23-01, Task 1
 | Behavior | D | Why manual | Test instructions |
 |----------|---|------------|-------------------|
 | Pinch, zoom and the loupe feel on a real iPhone | D-05, D-07 | WebKit pinch cannot be driven from Playwright | The founder uploads one of his own product shots on his phone and picks both tips |
-| A real iPhone photo (HEIC→JPEG, EXIF orientation) shows upright | D-10 | It needs a real camera file | Take a photo with the iPhone held upright and sideways; both must show upright in the pick view |
+| A real iPhone photo (HEIC→JPEG, EXIF orientation) shows upright | D-10 | The EXIF turn itself has an automated case in both engines; a real camera file (HEIC handed over as JPEG) does not | Take a photo with the iPhone held upright and sideways; both must show upright in the pick view |
 | How long the photo lives feels right | D-16 | This is the founder's judgement | Move between pages, reload, open another board |
 | The privacy sentence | D-19 | The founder's own words | He rewords the drafted sentence |
 

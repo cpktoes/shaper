@@ -395,18 +395,26 @@ export function dropTemplatePhoto() {
 | A6 | Nyquist validation is enabled (`.planning/config.json` not opened) | Validation Architecture | The section is simply unwanted |
 | A7 | iPhone WebKit via Playwright can't run the CDP touch helper (CDP is Chromium-only) | Validation | Touch tests must run on the `android` project; the iPhone project covers layout and tap only |
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+All six are settled in the plans (revised after the plan check, 2026-12-18). Each question keeps its first wording; the `RESOLVED:` line under it says what the plans do.
 
 1. **Loupe ×6: fixed or 2x the stage zoom?**
    - Known: sketch is 2x over the stage zoom with the label showing the product; the picture reads ×6 at 3x. D-07 says "×6".
    - Recommendation: keep 2x the stage zoom (label = product). Raise it with the founder only if he wants it fixed at ×6 regardless.
+   - RESOLVED: neither as first written. The orchestrator's ruling (2026-12-18) on D-07's "×6 loupe": the loupe never shows a tip at less than ×6 of the photo as fitted to the screen. Its own factor is `max(2, 6 / viewZoom)`, so it reads ×6 at 1×, 2× and 3×, and 2 × the view zoom above that (×8 at 4×); the label shows that total. The rule is a pure function with unit tests in `components/outline/pick-tips-layout.ts` (23-03 Task 2), and it is ruling 1 at 23-06's checkpoint for the founder to confirm.
 2. **Camera placement vs the ghost button.**
    - Recommendation: append last in JSX, own component (leftmost; nothing moves). Alternative (before the ghost) moves the ghost slot and breaks "nothing moves".
+   - RESOLVED: the Camera is its own component, appended last in the toolbar's JSX, so it is always the leftmost button. When the ghost button appears the Camera steps one place left to stay leftmost and every earlier button keeps its place (23-01 Task 1 builds it; Task 3 adds the test that no earlier button moved). Ruling 2 at 23-06's checkpoint.
 3. **Does re-opening the same board from Home keep the photo?**
    - D-16 lists reload, another board, Remove. A module store keeps it on a Home round trip until a `apply*` replaces the board. If the founder expects Home to drop it, move the drop to the Home route; flag for his look.
+   - RESOLVED: the photo belongs to the board it was traced on, so it is dropped whenever any board is opened or started, the same board opened again from Home included: `dropTemplatePhoto()` sits beside each `clearOpenBoardCopy()` in `applyPreset`, `applyModel` and `applyBoardFile` (23-02 Task 1, `e2e/photo-lifetime.spec.ts`). Going Home and straight back through the top bar without opening a board keeps it. Ruling 3 at 23-06's checkpoint.
 4. **Chip on WINGS and VIEWER both** (recommended) or VIEWER only. D-03 does not say; D-15 says the photo shows on both tabs, so a hide/remove control belongs on both.
+   - RESOLVED: both. The chip shows on VIEWER (23-04 Task 2) and on WINGS (23-05 Task 1), with its eye and its ×. On WINGS its words are a plain label, because the Camera lives on VIEWER. Ruling 4 at 23-06's checkpoint.
 5. **Downscale cap**: 3072 long edge recommended (above); 2000 is the sketch's value.
+   - RESOLVED: 3072 on the long edge, redrawn as a JPEG at 0.9 on a white ground (`PHOTO_LONG_EDGE_MAX_PX` and `PHOTO_JPEG_QUALITY` in `lib/photo/photo-size.ts`, 23-01 Task 1). Ruling 5 at 23-06's checkpoint.
 6. **Privacy sentence wording** is a draft for the founder (D-19).
+   - RESOLVED: the sentence goes on `/privacy` as written in 23-02 Task 3, with a test holding the page to it, and the founder rules on the words at 23-06's checkpoint (ruling 6); changing them is one line.
 
 ## Smaller items (item 9)
 
