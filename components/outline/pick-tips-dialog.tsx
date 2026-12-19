@@ -1,25 +1,36 @@
 "use client";
 
 /**
- * The Pick the Tips view (Phase 23, D-04, D-08, D-09): a full-screen view on a phone and a large one on a computer, with
- * the bar Cancel / PICK THE TIPS / Done, one instruction line, and the chosen picture fitted whole in a stage. The first
- * press on the picture places the nose tip (1) and the second the tail's end (2), each where it was pressed, read in the
- * picture's own pixels through the stage's own screen matrix. Done stays off until the two tips are far enough apart to
- * fit by. Pick the Tips Again opens with the last two tips where they were left.
+ * The Pick the Tips view (Phase 23; D-04 to D-09, D-21): a full-screen view on a phone and a large one on a computer.
+ * - The bar: Cancel / PICK THE TIPS / Done. Done stays off until the two tips are far enough apart to fit by.
+ * - The chips `1 NOSE` and `2 TAIL`, then one instruction line that follows the pick (the same words for every tail),
+ *   with the zoom hint under it, chosen by the pointer alone.
+ * - The stage (`pick-tips-stage.tsx`): the picture, zoomed and panned in its own zoom, the markers, the level lines, the
+ *   stringer and the loupe; and at its bottom-right corner −, the level and +, on a computer and on a phone alike.
+ * - The foot: the length note and the privacy line.
+ * Pick the Tips Again opens with the last two marks exactly where they were left.
+ *
+ * On a short screen (under 500 dots tall, the height rule written inline) the bar, the chips' row and the foot are
+ * tightened so the stage keeps at least half the window. A phone's notch is cleared by the full-screen frame's own
+ * `env(safe-area-inset-*)` padding (`FULL_SCREEN_CLASS`), which holds the bar's ends and the foot inside it.
  *
  * Nothing here reads or writes the store: the view answers its picks with `onDone`, and `onCancel` for Cancel or Escape.
- * It only changes what is seen, so every control is `data-lock-exempt`.
+ * It only changes what is seen, so every control is `data-lock-exempt`, and every control of the view lives in this file.
  */
-import { type PointerEvent as ReactPointerEvent, useRef, useState } from "react";
+import { useState } from "react";
+import { ZoomInIcon, ZoomOutIcon } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { FULL_SCREEN_CLASS, LARGE_DIALOG_CLASS } from "@/components/rocker/blank-picker-dialog";
-import { useSvgClientSize } from "@/components/viewer/callout-primitives";
+import { useViewerZoomSteps, ViewerZoomProvider } from "@/components/viewer/zoom-viewport";
+import { useCoarsePointer } from "@/components/design/use-viewer-media";
+import { formatZoomLevel, snapZoom } from "@/components/viewer/zoom-math";
 import { cn } from "@/lib/utils";
-import { clampToPhoto, picksAreUsable, type PhotoPicks, type PhotoPoint } from "@/lib/geometry/photo-guide";
+import { picksAreUsable, type PhotoPicks } from "@/lib/geometry/photo-guide";
 import type { PhotoLengthNote } from "@/lib/geometry/photo-guide-text";
 import type { LoadedPhoto } from "./photo-guide-store";
 import { PHOTO_GUIDE_COPY } from "./photo-guide-copy";
 import { PhotoNotes } from "./photo-guide-button";
+import { type PickPhase, PickTipsStage, type StagePicks } from "./pick-tips-stage";
 
 export interface PickTipsDialogProps {
   open: boolean;
@@ -65,11 +76,6 @@ export function PickTipsDialog({ open, photo, initialPicks, lengthNote, onCancel
   );
 }
 
-interface PartialPicks {
-  nose: PhotoPoint | null;
-  tail: PhotoPoint | null;
-}
-
 function PickTipsBody({
   photo,
   initialPicks,
@@ -83,34 +89,23 @@ function PickTipsBody({
   onCancel: () => void;
   onDone: (picks: PhotoPicks) => void;
 }) {
-  const [picks, setPicks] = useState<PartialPicks>(() =>
+  // A second visit starts with both marks exactly where they were left (D-09).
+  const [picks, setPicks] = useState<StagePicks>(() =>
     initialPicks ? { nose: initialPicks.nose, tail: initialPicks.tail } : { nose: null, tail: null },
   );
-  const svgRef = useRef<SVGSVGElement>(null);
-  const box = useSvgClientSize(svgRef);
-  // Picture pixels per screen dot, so a marker keeps its size on screen whatever the picture's size.
-  const fit = box.width > 0 && box.height > 0 ? Math.min(box.width / photo.width, box.height / photo.height) : 0;
-  const unit = fit > 0 ? 1 / fit : 1;
+  const [phase, setPhase] = useState<PickPhase>(initialPicks ? "fine-tune" : "place-nose");
+
+  const coarse = useCoarsePointer();
 
   const complete: PhotoPicks | null = picks.nose && picks.tail ? { nose: picks.nose, tail: picks.tail } : null;
   const canFinish = complete !== null && picksAreUsable(complete);
-  const instruction = picks.nose === null ? PHOTO_GUIDE_COPY.tapNose : PHOTO_GUIDE_COPY.tapTail;
-
-  function onStagePress(event: ReactPointerEvent<SVGSVGElement>) {
-    if (event.button !== 0) return;
-    const next = picks.nose === null ? "nose" : picks.tail === null ? "tail" : null;
-    if (next === null) return;
-    const svg = svgRef.current;
-    const matrix = svg?.getScreenCTM();
-    if (!svg || !matrix) return;
-    const local = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
-    const point = clampToPhoto({ x: local.x, y: local.y }, photo);
-    setPicks((prev) => ({ ...prev, [next]: point }));
-  }
+  // One wording for every tail shape (D-08); the hint is chosen by the pointer alone (D-05, D-21).
+  const instruction = INSTRUCTION[phase];
+  const hint = coarse ? PHOTO_GUIDE_COPY.hintCoarse : PHOTO_GUIDE_COPY.hintFine;
 
   return (
     <>
-      <div className="grid flex-none grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-surf-line-faint px-4 py-3 max-shell:px-3 max-shell:py-2 [@media(max-height:500px)]:px-3 [@media(max-height:500px)]:py-2">
+      <div className="grid flex-none grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-surf-line-faint px-4 py-3 max-shell:px-3 max-shell:py-2 [@media(max-height:500px)]:px-3 [@media(max-height:500px)]:py-1">
         <div className="justify-self-start">
           <button
             type="button"
@@ -136,64 +131,135 @@ function PickTipsBody({
           </button>
         </div>
       </div>
-      <p className="flex-none border-b border-surf-line-faint px-4 py-2 text-sm text-surf-ink max-shell:px-3 [@media(max-height:500px)]:px-3" aria-live="polite">
-        {instruction}
-      </p>
-      <div className="relative min-h-0 flex-1 bg-surf-canvas">
-        <svg
-          ref={svgRef}
-          data-pick-stage
-          viewBox={`0 0 ${photo.width} ${photo.height}`}
-          preserveAspectRatio="xMidYMid meet"
-          className="absolute inset-0 block h-full w-full cursor-crosshair touch-none select-none"
-          onPointerDown={onStagePress}
-        >
-          <image
-            data-pick-image
-            href={photo.url}
-            x={0}
-            y={0}
-            width={photo.width}
-            height={photo.height}
-            preserveAspectRatio="none"
-          />
-          {picks.nose && <TipMarker point={picks.nose} number={1} which="nose" unit={unit} />}
-          {picks.tail && <TipMarker point={picks.tail} number={2} which="tail" unit={unit} />}
-        </svg>
+      {/* The chips, then the instruction with the hint under it: one row on a computer and on a phone held sideways,
+          the text wrapping under the chips on an upright phone. */}
+      <div className="flex flex-none flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b border-surf-line-faint px-4 py-2.5 max-shell:px-3 max-shell:py-2 [@media(max-height:500px)]:px-3 [@media(max-height:500px)]:py-1">
+        <TipChip which="nose" state={chipState("nose", phase, picks)} />
+        <TipChip which="tail" state={chipState("tail", phase, picks)} />
+        <div className="min-w-0 flex-[1_1_260px]">
+          <p data-pick-instruction className="text-sm text-surf-ink" aria-live="polite">
+            {instruction}
+          </p>
+          <p data-pick-hint className="mt-0.5 text-xs text-surf-ink-muted">
+            {hint}
+          </p>
+        </div>
       </div>
+      {/* The view's own zoom, apart from the drawing's: it starts at 1x each time the view opens. */}
+      <ViewerZoomProvider>
+        <div className="relative min-h-0 flex-1 overflow-hidden bg-surf-canvas">
+          <PickTipsStage photo={photo} picks={picks} onPicksChange={setPicks} onPhaseChange={setPhase} />
+          <PickZoomRow />
+        </div>
+      </ViewerZoomProvider>
       <PhotoNotes
         lengthNote={lengthNote}
-        className="flex-none border-t border-surf-line-faint px-4 py-2 max-shell:px-3 [@media(max-height:500px)]:px-3"
+        className="flex-none border-t border-surf-line-faint px-4 py-2 max-shell:px-3 [@media(max-height:500px)]:gap-0.5 [@media(max-height:500px)]:px-3 [@media(max-height:500px)]:py-1"
       />
     </>
   );
 }
 
-/** A numbered crosshair on a picked tip, drawn at a fixed size on screen. */
-function TipMarker({ point, number, which, unit }: { point: PhotoPoint; number: number; which: "nose" | "tail"; unit: number }) {
-  const r = 11 * unit;
-  const tick = 6 * unit;
+/** The instruction line at each moment of the pick (D-08), the same for every tail shape. */
+const INSTRUCTION: Record<PickPhase, string> = {
+  "place-nose": PHOTO_GUIDE_COPY.tapNose,
+  "place-tail": PHOTO_GUIDE_COPY.tapTail,
+  "slide-nose": PHOTO_GUIDE_COPY.slideNose,
+  "slide-tail": PHOTO_GUIDE_COPY.slideTail,
+  "fine-tune": PHOTO_GUIDE_COPY.fineTune,
+};
+
+type ChipState = "next" | "placed" | "waiting";
+
+/** A chip tells which tip is being placed or slid now, which is placed, and which waits its turn. */
+function chipState(which: "nose" | "tail", phase: PickPhase, picks: StagePicks): ChipState {
+  if (phase === `place-${which}` || phase === `slide-${which}`) return "next";
+  return picks[which] ? "placed" : "waiting";
+}
+
+/**
+ * `1 NOSE` or `2 TAIL` in sketch 028's look: a small tracked uppercase pill with its number in a ring. The one being
+ * placed or slid is in ink with its number filled in the accent ink; a placed one has its number filled muted; a waiting
+ * one is all muted. It tells; it is not pressed.
+ */
+function TipChip({ which, state }: { which: "nose" | "tail"; state: ChipState }) {
   return (
-    <g data-pick-marker={which} pointerEvents="none" aria-hidden>
-      <circle cx={point.x} cy={point.y} r={r} fill="none" stroke="var(--color-surf-ground)" strokeWidth={3.4 * unit} />
-      <circle cx={point.x} cy={point.y} r={r} fill="none" stroke="var(--color-surf-accent-ink)" strokeWidth={1.5 * unit} />
-      <path
-        d={`M ${point.x - r - tick} ${point.y} H ${point.x - r + tick} M ${point.x + r - tick} ${point.y} H ${point.x + r + tick} M ${point.x} ${point.y - r - tick} V ${point.y - r + tick} M ${point.x} ${point.y + r - tick} V ${point.y + r + tick}`}
-        stroke="var(--color-surf-accent-ink)"
-        strokeWidth={1.5 * unit}
-      />
-      <circle cx={point.x + r * 1.6} cy={point.y - r * 1.6} r={8 * unit} fill="var(--color-surf-accent-ink)" />
-      <text
-        x={point.x + r * 1.6}
-        y={point.y - r * 1.6}
-        dy="0.35em"
-        textAnchor="middle"
-        fontSize={11 * unit}
-        fontWeight={700}
-        fill="var(--color-surf-ground)"
+    <span
+      data-pick-chip={which}
+      data-state={state}
+      className={cn(
+        "inline-flex flex-none items-center gap-1.5 rounded-full border py-[3px] pr-2.5 pl-1 text-xs font-bold tracking-[0.08em] uppercase",
+        state === "next" ? "border-surf-accent-ink text-surf-ink" : "border-surf-line text-surf-ink-muted",
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "inline-flex size-5 items-center justify-center rounded-full border-[1.5px] text-[11px]",
+          state === "next" && "border-surf-accent-ink bg-surf-accent-ink text-surf-ground",
+          state === "placed" && "border-surf-ink-muted bg-surf-ink-muted text-surf-ground",
+          state === "waiting" && "border-surf-ink-muted",
+        )}
       >
-        {number}
-      </text>
-    </g>
+        {which === "nose" ? 1 : 2}
+      </span>
+      {which === "nose" ? PHOTO_GUIDE_COPY.noseChip : PHOTO_GUIDE_COPY.tailChip}
+    </span>
+  );
+}
+
+/**
+ * A 44-dot touch box round a 34-dot bordered button on a coarse pointer. The viewers' own `COARSE_TOUCH_BOX` reaches 5
+ * dots out from the padding box, which inside a 1-dot border makes 42 (measured on a Pixel 7); 6 makes 44.
+ */
+const PICK_ZOOM_TOUCH_BOX = "coarse:relative coarse:after:absolute coarse:after:-inset-[6px] coarse:after:content-['']";
+
+const ZOOM_BUTTON_CLASS = cn(
+  "inline-flex size-[34px] flex-none cursor-pointer items-center justify-center rounded-md border border-surf-line bg-surf-ground p-1 text-surf-ink-muted transition-colors outline-none hover:bg-surf-accent hover:text-surf-on-accent focus-visible:ring-2 focus-visible:ring-surf-accent-ink",
+  "disabled:cursor-default disabled:opacity-40 disabled:hover:bg-surf-ground disabled:hover:text-surf-ink-muted",
+  PICK_ZOOM_TOUCH_BOX,
+);
+
+/**
+ * −, the level and + at the stage's bottom-right corner (D-05), drawn on a computer AND on a phone: the viewers' own
+ * row hides its − and + on a touch screen because a pinch does the zooming there, but here a thumb may want a plain
+ * step in. Each button is 34 dots drawn with a 44-dot touch box on a coarse pointer.
+ */
+function PickZoomRow() {
+  const { zoom, maxZoom, stepBy } = useViewerZoomSteps();
+  return (
+    <div role="group" aria-label="Zoom" className="absolute right-3 bottom-3 z-10 flex items-center gap-1.5">
+      <button
+        type="button"
+        data-pick-zoom="out"
+        data-lock-exempt
+        aria-label={PHOTO_GUIDE_COPY.zoomOut}
+        title={PHOTO_GUIDE_COPY.zoomOut}
+        disabled={zoom <= 1}
+        className={ZOOM_BUTTON_CLASS}
+        onClick={() => stepBy(-1)}
+      >
+        <ZoomOutIcon className="size-6" />
+      </button>
+      <div
+        data-pick-zoom="level"
+        data-zoom-level={String(zoom)}
+        className="flex h-[34px] min-w-12 flex-none items-center justify-center rounded-md border border-surf-line bg-surf-ground px-2 text-sm font-semibold tabular-nums text-surf-ink-muted"
+      >
+        {formatZoomLevel(zoom)}
+      </div>
+      <button
+        type="button"
+        data-pick-zoom="in"
+        data-lock-exempt
+        aria-label={PHOTO_GUIDE_COPY.zoomIn}
+        title={PHOTO_GUIDE_COPY.zoomIn}
+        disabled={zoom >= snapZoom(maxZoom, maxZoom)}
+        className={ZOOM_BUTTON_CLASS}
+        onClick={() => stepBy(1)}
+      >
+        <ZoomInIcon className="size-6" />
+      </button>
+    </div>
   );
 }

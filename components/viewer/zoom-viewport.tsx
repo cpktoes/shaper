@@ -642,3 +642,34 @@ export function ViewerZoomRow({
     </div>
   );
 }
+
+/**
+ * Phase 23 (23-03): the zoom's level and its steps, for a view that draws its own zoom buttons — the Pick the Tips view
+ * draws −, the level and + on a computer and on a phone alike, where `ViewerZoomRow` hides − and + on a touch screen.
+ * Read inside a `ViewerZoomProvider`; a step zooms about the middle of the drawing, exactly as `ViewerZoomControl`'s
+ * buttons do. Outside a provider it answers 1x and its steps do nothing.
+ */
+export function useViewerZoomSteps(): {
+  zoom: number;
+  maxZoom: number;
+  stepBy(direction: 1 | -1): void;
+  reset(): void;
+} {
+  const ctx = useContext(ZoomContext);
+  const controller = ctx?.controller ?? null;
+  const stepBy = useCallback(
+    (direction: 1 | -1) => {
+      const g = controller?.geometry();
+      if (!controller || !g) return;
+      const current = controller.get();
+      const next = stepZoom(current.zoom, direction, controller.maxZoom());
+      if (next === current.zoom) return;
+      controller.apply(zoomAt(g.base, g.client, current, next, g.client.width / 2, g.client.height / 2));
+    },
+    [controller],
+  );
+  const reset = useCallback(() => {
+    controller?.apply(AT_ONE);
+  }, [controller]);
+  return { zoom: ctx?.state.zoom ?? 1, maxZoom: ctx?.maxZoom ?? DEFAULT_MAX_ZOOM, stepBy, reset };
+}

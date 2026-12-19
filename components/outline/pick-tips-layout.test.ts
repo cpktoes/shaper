@@ -1,0 +1,247 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_MAX_ZOOM, ZOOM_STEP } from "@/components/viewer/zoom-math";
+import {
+  LOUPE_EDGE_DOTS,
+  LOUPE_LIFT_DOTS,
+  LOUPE_MIN_FACTOR,
+  LOUPE_MIN_TOTAL,
+  PICK_MARKER_RADIUS_DOTS,
+  PICK_STAGE_PAD_DOTS,
+  STRINGER_OVERRUN_DOTS,
+  fitPhotoToStage,
+  loupeFactor,
+  loupeLabel,
+  loupeMatrix,
+  loupePlace,
+  loupeRadiusDots,
+  loupeTotal,
+  markerAt,
+  nextTipToPlace,
+  pickHitRadiusDots,
+  pixelsPerDot,
+  stringerDirection,
+  stringerEnds,
+} from "./pick-tips-layout";
+
+// The Pick the Tips view's own layout (Phase 23, 23-03): where the picture sits in the stage, how big a screen dot is
+// in picture pixels, and which marker a press lands on. No formula lives in the stage or the dialog; they call these.
+
+describe("fitPhotoToStage — the picture whole inside the stage, the box shaped like the stage", () => {
+  it("a tall picture in a wide stage is fitted by its height and centred across", () => {
+    const fit = fitPhotoToStage({ width: 1200, height: 1600 }, { width: 800, height: 600 }, 0);
+    expect(fit.dotsPerPixel).toBeCloseTo(0.375, 12);
+    expect(fit.viewBox.height).toBeCloseTo(1600, 9);
+    expect(fit.viewBox.width).toBeCloseTo(2133.3333333, 6);
+    // Centred on the picture: the same room either side of it.
+    expect(fit.viewBox.y).toBeCloseTo(0, 9);
+    expect(fit.viewBox.x + fit.viewBox.width / 2).toBeCloseTo(600, 9);
+  });
+
+  it("a wide picture in a tall stage is fitted by its width and centred up and down", () => {
+    const fit = fitPhotoToStage({ width: 2000, height: 1000 }, { width: 400, height: 800 }, 0);
+    expect(fit.dotsPerPixel).toBeCloseTo(0.2, 12);
+    expect(fit.viewBox.width).toBeCloseTo(2000, 9);
+    expect(fit.viewBox.x).toBeCloseTo(0, 9);
+    expect(fit.viewBox.height).toBeCloseTo(4000, 9);
+    expect(fit.viewBox.y + fit.viewBox.height / 2).toBeCloseTo(500, 9);
+  });
+
+  it("the box always has the stage's own proportions, so the stage is filled edge to edge", () => {
+    const stage = { width: 390, height: 517 };
+    const fit = fitPhotoToStage({ width: 1600, height: 1600 }, stage, PICK_STAGE_PAD_DOTS);
+    expect(fit.viewBox.width / fit.viewBox.height).toBeCloseTo(stage.width / stage.height, 12);
+    expect(fit.viewBox.width * fit.dotsPerPixel).toBeCloseTo(stage.width, 9);
+  });
+
+  it("the padding is kept clear round the picture on its tight side", () => {
+    const fit = fitPhotoToStage({ width: 1000, height: 1000 }, { width: 840, height: 640 }, 20);
+    // 600 dots of picture inside 640 less 20 each end.
+    expect(fit.dotsPerPixel).toBeCloseTo(0.6, 12);
+    expect(-fit.viewBox.y * fit.dotsPerPixel).toBeCloseTo(20, 9);
+  });
+
+  it("an unmeasured stage answers the picture itself and no scale", () => {
+    const fit = fitPhotoToStage({ width: 1200, height: 900 }, { width: 0, height: 0 }, 20);
+    expect(fit).toEqual({ viewBox: { x: 0, y: 0, width: 1200, height: 900 }, dotsPerPixel: 0 });
+  });
+
+  it("a padding bigger than the stage is dropped rather than turning the picture inside out", () => {
+    const fit = fitPhotoToStage({ width: 100, height: 100 }, { width: 30, height: 30 }, 20);
+    expect(fit.dotsPerPixel).toBeCloseTo(0.3, 12);
+  });
+});
+
+describe("pixelsPerDot — one screen dot in picture pixels, so a marker keeps its drawn size", () => {
+  it("is one over the fit times the zoom", () => {
+    expect(pixelsPerDot(0.375, 3)).toBeCloseTo(1 / (0.375 * 3), 12);
+    expect(pixelsPerDot(0.5, 1)).toBe(2);
+  });
+
+  it("is 1 while nothing is measured yet", () => {
+    expect(pixelsPerDot(0, 1)).toBe(1);
+    expect(pixelsPerDot(0.5, 0)).toBe(1);
+  });
+});
+
+describe("the markers' size and reach", () => {
+  it("a marker's ring is 11 dots", () => {
+    expect(PICK_MARKER_RADIUS_DOTS).toBe(11);
+  });
+
+  it("a finger reaches 28 dots, a mouse 20", () => {
+    expect(pickHitRadiusDots(true)).toBe(28);
+    expect(pickHitRadiusDots(false)).toBe(20);
+  });
+});
+
+describe("markerAt — which marker a press takes", () => {
+  const markers = { nose: { x: 100, y: 100 }, tail: { x: 100, y: 400 } };
+
+  it("answers the marker within reach", () => {
+    expect(markerAt({ x: 110, y: 105 }, markers, false)).toBe("nose");
+    expect(markerAt({ x: 100, y: 390 }, markers, false)).toBe("tail");
+  });
+
+  it("answers the nearer of two in reach", () => {
+    const close = { nose: { x: 100, y: 100 }, tail: { x: 100, y: 120 } };
+    expect(markerAt({ x: 100, y: 108 }, close, false)).toBe("nose");
+    expect(markerAt({ x: 100, y: 112 }, close, false)).toBe("tail");
+  });
+
+  it("answers null beyond 20 dots with a mouse and beyond 28 on a coarse pointer", () => {
+    expect(markerAt({ x: 100, y: 100 + 20 }, markers, false)).toBe("nose");
+    expect(markerAt({ x: 100, y: 100 + 20.5 }, markers, false)).toBeNull();
+    expect(markerAt({ x: 100, y: 100 + 20.5 }, markers, true)).toBe("nose");
+    expect(markerAt({ x: 100, y: 100 + 28 }, markers, true)).toBe("nose");
+    expect(markerAt({ x: 100, y: 100 + 28.5 }, markers, true)).toBeNull();
+  });
+
+  it("skips a marker not yet placed", () => {
+    expect(markerAt({ x: 100, y: 100 }, { nose: null, tail: null }, false)).toBeNull();
+    expect(markerAt({ x: 100, y: 400 }, { nose: null, tail: { x: 100, y: 400 } }, false)).toBe("tail");
+  });
+});
+
+describe("nextTipToPlace — nose, then tail, then neither", () => {
+  it("answers in order", () => {
+    expect(nextTipToPlace({ nose: null, tail: null })).toBe("nose");
+    expect(nextTipToPlace({ nose: { x: 1, y: 1 }, tail: null })).toBe("tail");
+    expect(nextTipToPlace({ nose: { x: 1, y: 1 }, tail: { x: 1, y: 9 } })).toBeNull();
+  });
+
+  it("asks for the nose again when only the tail is in", () => {
+    expect(nextTipToPlace({ nose: null, tail: { x: 1, y: 9 } })).toBe("nose");
+  });
+});
+
+describe("stringerEnds — the dashed stringer runs a little past each marker", () => {
+  it("runs past each end along the pair's own line", () => {
+    expect(stringerEnds({ x: 0, y: 0 }, { x: 0, y: 100 }, 30)).toEqual({ from: { x: 0, y: -30 }, to: { x: 0, y: 130 } });
+  });
+
+  it("a slanted pair runs past along its own slant", () => {
+    const { from, to } = stringerEnds({ x: 10, y: 20 }, { x: 40, y: 60 }, 10);
+    // The pair is a 3-4-5 line: 10 along it is 6 across and 8 down.
+    expect(from.x).toBeCloseTo(4, 12);
+    expect(from.y).toBeCloseTo(12, 12);
+    expect(to.x).toBeCloseTo(46, 12);
+    expect(to.y).toBeCloseTo(68, 12);
+  });
+
+  it("two marks on one spot run straight up and down", () => {
+    expect(stringerEnds({ x: 5, y: 5 }, { x: 5, y: 5 }, 30)).toEqual({ from: { x: 5, y: -25 }, to: { x: 5, y: 35 } });
+  });
+
+  it("the overrun is 30 dots", () => {
+    expect(STRINGER_OVERRUN_DOTS).toBe(30);
+  });
+});
+
+describe("stringerDirection — which way the stringer runs, for the loupe", () => {
+  it("runs from nose to tail", () => {
+    const d = stringerDirection({ nose: { x: 10, y: 20 }, tail: { x: 40, y: 60 } });
+    expect(d.x).toBeCloseTo(0.6, 12);
+    expect(d.y).toBeCloseTo(0.8, 12);
+  });
+
+  it("runs straight down until both tips are in, or when they share a spot", () => {
+    expect(stringerDirection({ nose: { x: 10, y: 20 }, tail: null })).toEqual({ x: 0, y: 1 });
+    expect(stringerDirection({ nose: null, tail: null })).toEqual({ x: 0, y: 1 });
+    expect(stringerDirection({ nose: { x: 3, y: 3 }, tail: { x: 3, y: 3 } })).toEqual({ x: 0, y: 1 });
+  });
+});
+
+describe("the loupe's size, lift and magnification (the orchestrator's ruling on D-07, 2026-12-18)", () => {
+  it("is 58 dots round on a coarse pointer and 68 with a mouse", () => {
+    expect(loupeRadiusDots(true)).toBe(58);
+    expect(loupeRadiusDots(false)).toBe(68);
+  });
+
+  it("is lifted 44 dots clear of the finger", () => {
+    expect(LOUPE_LIFT_DOTS).toBe(44);
+  });
+
+  it("its own factor is the larger of 2 and 6 over the view's zoom", () => {
+    expect(LOUPE_MIN_FACTOR).toBe(2);
+    expect(LOUPE_MIN_TOTAL).toBe(6);
+    expect(loupeFactor(1)).toBe(6);
+    expect(loupeFactor(2)).toBe(3);
+    expect(loupeFactor(3)).toBe(2);
+    expect(loupeFactor(4)).toBe(2);
+    expect(loupeFactor(10)).toBe(2);
+  });
+
+  it("its total over the fitted photo is 6 up to 3x and twice the zoom beyond", () => {
+    expect(loupeTotal(1)).toBe(6);
+    expect(loupeTotal(2)).toBe(6);
+    expect(loupeTotal(2.5)).toBeCloseTo(6, 12);
+    expect(loupeTotal(3)).toBe(6);
+    expect(loupeTotal(3.5)).toBe(7);
+    expect(loupeTotal(4)).toBe(8);
+    expect(loupeTotal(10)).toBe(20);
+  });
+
+  it("its total is never under 6 at any level from 1x to the viewers' maximum", () => {
+    for (let zoom = 1; zoom <= DEFAULT_MAX_ZOOM; zoom += ZOOM_STEP) {
+      expect(loupeTotal(zoom)).toBeGreaterThanOrEqual(6 - 1e-12);
+    }
+  });
+
+  it("its label reads the total", () => {
+    expect(loupeLabel(1)).toBe("×6");
+    expect(loupeLabel(2.5)).toBe("×6");
+    expect(loupeLabel(3)).toBe("×6");
+    expect(loupeLabel(3.5)).toBe("×7");
+    expect(loupeLabel(4)).toBe("×8");
+  });
+});
+
+describe("loupePlace — straight above the pointer, below it near the top, never off the stage sideways", () => {
+  const stage = { width: 800, height: 600 };
+
+  it("sits straight above the pointer by its radius and the lift", () => {
+    expect(loupePlace({ x: 400, y: 400 }, stage, 68)).toEqual({ cx: 400, cy: 400 - 68 - 44, below: false });
+  });
+
+  it("drops below the pointer by the same when above would cross the stage's top edge", () => {
+    expect(loupePlace({ x: 400, y: 100 }, stage, 68)).toEqual({ cx: 400, cy: 100 + 68 + 44, below: true });
+  });
+
+  it("is kept inside the stage at either side", () => {
+    expect(loupePlace({ x: 10, y: 400 }, stage, 58).cx).toBe(58 + LOUPE_EDGE_DOTS);
+    expect(loupePlace({ x: 795, y: 400 }, stage, 58).cx).toBe(800 - 58 - LOUPE_EDGE_DOTS);
+  });
+
+  it("is centred across a stage too narrow for it", () => {
+    expect(loupePlace({ x: 10, y: 400 }, { width: 100, height: 600 }, 58).cx).toBe(50);
+  });
+});
+
+describe("loupeMatrix — the picture inside the loupe, the marker's point at the loupe's centre", () => {
+  it("scales by the given dots per picture pixel and puts the point at the centre", () => {
+    const m = loupeMatrix({ x: 500, y: 900 }, { cx: 300, cy: 200 }, 0.46 * 3 * 2);
+    expect(m.scale).toBeCloseTo(2.76, 12);
+    expect(500 * m.scale + m.e).toBeCloseTo(300, 9);
+    expect(900 * m.scale + m.f).toBeCloseTo(200, 9);
+  });
+});
