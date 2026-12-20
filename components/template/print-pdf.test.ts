@@ -1,6 +1,6 @@
 import type jsPDF from "jspdf";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PRINT_FRAME_ATTRIBUTE, isDesktopSafari, openPrintTab, printPdf } from "./print-pdf";
+import { PRINT_FRAME_ATTRIBUTE, isDesktopSafari, openPrintTab, printPdf, printTabWhenLoaded } from "./print-pdf";
 
 /**
  * Which way each browser prints (quick 261218-vwe).
@@ -9,6 +9,11 @@ import { PRINT_FRAME_ATTRIBUTE, isDesktopSafari, openPrintTab, printPdf } from "
  * 2026-12-18), so it now opens the PDF in a new tab the way an iPhone or iPad does. Chrome, Firefox and Edge on a computer
  * keep the invisible frame that prints itself, and Android keeps its download. These tests tell the browsers apart on their
  * real identity strings, then press the two print steps with a stand-in browser around them, so every route is pinned.
+ *
+ * Cmd-P alone was not good enough (the founder, 2026-12-19, quick 261219-vk9): on desktop Safari with a mouse or trackpad
+ * the app now looks at the PDF's tab until the PDF has loaded there, waits a moment, and asks the tab to print itself, once.
+ * Stand-in tabs that load, load slowly, never load, are closed, cannot be read or refuse to print pin every way that can go,
+ * and the iPhone, an iPad asking for the desktop site, Chrome and the downloads are pinned to print exactly as before.
  */
 
 // ---- Real browser identity strings (user-agents) ----
@@ -128,9 +133,68 @@ function standInPdf() {
   return { pdf, doc: pdf as unknown as jsPDF };
 }
 
-/** A stand-in tab, open or already closed by the shaper. */
-function standInTab(closed = false) {
-  return { closed, location: { href: "" } };
+interface TabOptions {
+  /** Reading the tab's address or page throws, as Safari does for a page the app may not read. */
+  unreadable?: boolean;
+  /** The tab's print throws, as a Safari that refuses the call might. */
+  printThrows?: boolean;
+}
+
+/**
+ * A stand-in tab, open or already closed by the shaper. It starts on the empty page (`about:blank`, still loading); a test
+ * moves it along by setting `location.href` and `document.readyState`.
+ */
+function standInTab(closed = false, options: TabOptions = {}) {
+  const location = { href: "about:blank" };
+  const document = { readyState: "loading" as DocumentReadyState };
+  const tab = {
+    closed,
+    focus: vi.fn(),
+    print: vi.fn(() => {
+      if (options.printThrows) throw new Error("Safari refused to print");
+    }),
+    close: vi.fn(),
+    location,
+    document,
+  };
+  if (options.unreadable) {
+    Object.defineProperty(tab, "location", {
+      get() {
+        throw new Error("SecurityError: the tab cannot be read");
+      },
+    });
+    Object.defineProperty(tab, "document", {
+      get() {
+        throw new Error("SecurityError: the tab cannot be read");
+      },
+    });
+  }
+  return tab;
+}
+
+/** Puts the PDF in a stand-in tab, fully loaded. */
+function loadPdf(tab: ReturnType<typeof standInTab>, url = BLOB_URL) {
+  tab.location.href = url;
+  tab.document.readyState = "complete";
+}
+
+/**
+ * Steps through the timers `window.setTimeout` was asked for, without real time passing: `run(delay)` runs the earliest one
+ * not yet run with that delay, and `waiting()` lists the delays of those not yet run, in the order they were asked for.
+ */
+function timers(setTimeout: ReturnType<typeof vi.fn>) {
+  const ran = new Set<number>();
+  return {
+    run(delay: number) {
+      const index = setTimeout.mock.calls.findIndex((call, i) => !ran.has(i) && call[1] === delay);
+      expect(index, `a timer of ${delay} ms is waiting`).toBeGreaterThanOrEqual(0);
+      ran.add(index);
+      (setTimeout.mock.calls[index][0] as () => void)();
+    },
+    waiting() {
+      return setTimeout.mock.calls.filter((_call, i) => !ran.has(i)).map((call) => call[1] as number);
+    },
+  };
 }
 
 afterEach(() => {
@@ -220,6 +284,8 @@ describe("printPdf: desktop Safari gets a tab, Chrome keeps the frame", () => {
     expect(browser.appendChild).toHaveBeenCalledWith(browser.frames[0]);
     expect(pdf.save).not.toHaveBeenCalled();
     expect(browser.open).not.toHaveBeenCalled();
+    // No timer at all: Chrome never looks for a tab to print.
+    expect(browser.setTimeout).not.toHaveBeenCalled();
   });
 
   it("desktop Safari with an open tab shows the PDF there, makes no frame, saves nothing, and lets the address go after a minute", () => {
@@ -231,11 +297,14 @@ describe("printPdf: desktop Safari gets a tab, Chrome keeps the frame", () => {
     expect(tab.location.href).toBe(BLOB_URL);
     expect(browser.createElement).not.toHaveBeenCalled();
     expect(pdf.save).not.toHaveBeenCalled();
-    expect(browser.setTimeout).toHaveBeenCalledTimes(1);
-    const [release, delay] = browser.setTimeout.mock.calls[0] as [() => void, number];
-    expect(delay).toBe(60_000);
+    // Two timers: the address's release after a minute, and the first look for the PDF in the tab (quick 261219-vk9).
+    expect(browser.setTimeout).toHaveBeenCalledTimes(2);
+    const calls = browser.setTimeout.mock.calls as [() => void, number][];
+    const releaseCall = calls.find(([, delay]) => delay === 60_000);
+    expect(releaseCall, "the address is let go after a minute").toBeDefined();
+    expect(calls.filter(([, delay]) => delay !== 60_000).map(([, delay]) => delay)).toEqual([250]);
     expect(browser.revokeObjectURL).not.toHaveBeenCalled();
-    release();
+    releaseCall![0]();
     expect(browser.revokeObjectURL).toHaveBeenCalledWith(BLOB_URL);
   });
 
@@ -277,5 +346,238 @@ describe("printPdf: desktop Safari gets a tab, Chrome keeps the frame", () => {
     expect(tab.location.href).toBe(BLOB_URL);
     expect(browser.createElement).not.toHaveBeenCalled();
     expect(pdf.save).not.toHaveBeenCalled();
+    // One timer, the address's release; the iPhone's tab is never asked to print (quick 261219-vk9).
+    expect(browser.setTimeout).toHaveBeenCalledTimes(1);
+    expect(browser.setTimeout.mock.calls[0][1]).toBe(60_000);
+    expect(tab.print).not.toHaveBeenCalled();
+  });
+});
+
+// ---- The PDF's tab printing by itself in desktop Safari (quick 261219-vk9) ----
+
+describe("printTabWhenLoaded: Safari on a Mac asks the PDF's tab to print once it has loaded", () => {
+  it("never looks or prints straight away: the first look comes after 250 ms", () => {
+    const browser = standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const tab = standInTab();
+    loadPdf(tab);
+    printTabWhenLoaded(tab as unknown as Window, BLOB_URL);
+
+    expect(timers(browser.setTimeout).waiting()).toEqual([250]);
+    expect(tab.focus).not.toHaveBeenCalled();
+    expect(tab.print).not.toHaveBeenCalled();
+  });
+
+  it("a look while the tab still shows the empty page looks again in 250 ms and prints nothing", () => {
+    const browser = standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const steps = timers(browser.setTimeout);
+    const tab = standInTab();
+    printTabWhenLoaded(tab as unknown as Window, BLOB_URL);
+    steps.run(250);
+
+    expect(steps.waiting()).toEqual([250]);
+    expect(tab.print).not.toHaveBeenCalled();
+  });
+
+  it("a look while the PDF is still loading looks again and prints nothing", () => {
+    const browser = standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const steps = timers(browser.setTimeout);
+    const tab = standInTab();
+    tab.location.href = BLOB_URL;
+    printTabWhenLoaded(tab as unknown as Window, BLOB_URL);
+    steps.run(250);
+
+    expect(steps.waiting()).toEqual([250]);
+    expect(tab.print).not.toHaveBeenCalled();
+  });
+
+  it("once the PDF has loaded it waits a second, then brings the tab forward and prints it, once", () => {
+    const browser = standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const steps = timers(browser.setTimeout);
+    const tab = standInTab();
+    printTabWhenLoaded(tab as unknown as Window, BLOB_URL);
+    loadPdf(tab);
+    steps.run(250);
+
+    // One print waiting, and no further look.
+    expect(steps.waiting()).toEqual([1_000]);
+    expect(tab.print).not.toHaveBeenCalled();
+    steps.run(1_000);
+    expect(tab.focus).toHaveBeenCalledTimes(1);
+    expect(tab.print).toHaveBeenCalledTimes(1);
+    expect(tab.focus.mock.invocationCallOrder[0]).toBeLessThan(tab.print.mock.invocationCallOrder[0]);
+    expect(steps.waiting()).toEqual([]);
+  });
+
+  it("a PDF that loads slowly is printed once it arrives, and only once", () => {
+    const browser = standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const steps = timers(browser.setTimeout);
+    const tab = standInTab();
+    printTabWhenLoaded(tab as unknown as Window, BLOB_URL);
+    for (let look = 0; look < 10; look += 1) steps.run(250);
+    tab.location.href = BLOB_URL;
+    for (let look = 0; look < 5; look += 1) steps.run(250);
+    tab.document.readyState = "complete";
+    steps.run(250);
+    steps.run(1_000);
+
+    expect(tab.print).toHaveBeenCalledTimes(1);
+    expect(steps.waiting()).toEqual([]);
+  });
+
+  it("a tab closed before the PDF loaded stops the looking and is never printed", () => {
+    const browser = standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const steps = timers(browser.setTimeout);
+    const tab = standInTab();
+    printTabWhenLoaded(tab as unknown as Window, BLOB_URL);
+    tab.closed = true;
+    steps.run(250);
+
+    expect(steps.waiting()).toEqual([]);
+    expect(tab.print).not.toHaveBeenCalled();
+  });
+
+  it("a tab closed after the PDF loaded, during the second's pause, is never printed", () => {
+    const browser = standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const steps = timers(browser.setTimeout);
+    const tab = standInTab();
+    printTabWhenLoaded(tab as unknown as Window, BLOB_URL);
+    loadPdf(tab);
+    steps.run(250);
+    tab.closed = true;
+    steps.run(1_000);
+
+    expect(tab.focus).not.toHaveBeenCalled();
+    expect(tab.print).not.toHaveBeenCalled();
+  });
+
+  it("a tab that cannot be read stops the looking quietly and is never printed", () => {
+    const browser = standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const steps = timers(browser.setTimeout);
+    const tab = standInTab(false, { unreadable: true });
+    printTabWhenLoaded(tab as unknown as Window, BLOB_URL);
+
+    expect(() => steps.run(250)).not.toThrow();
+    expect(steps.waiting()).toEqual([]);
+    expect(tab.print).not.toHaveBeenCalled();
+  });
+
+  it("a tab that refuses to print throws nothing and is left open for Cmd-P", () => {
+    const browser = standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const steps = timers(browser.setTimeout);
+    const tab = standInTab(false, { printThrows: true });
+    printTabWhenLoaded(tab as unknown as Window, BLOB_URL);
+    loadPdf(tab);
+    steps.run(250);
+
+    expect(() => steps.run(1_000)).not.toThrow();
+    expect(tab.print).toHaveBeenCalledTimes(1);
+    expect(tab.close).not.toHaveBeenCalled();
+    expect(steps.waiting()).toEqual([]);
+  });
+
+  it("a PDF that never finishes loading is given up on after the 60th look, and never printed", () => {
+    const browser = standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const steps = timers(browser.setTimeout);
+    const tab = standInTab();
+    tab.location.href = BLOB_URL;
+    printTabWhenLoaded(tab as unknown as Window, BLOB_URL);
+    for (let look = 1; look < 60; look += 1) {
+      steps.run(250);
+      expect(steps.waiting(), `look ${look} asks for another`).toEqual([250]);
+    }
+    steps.run(250);
+
+    expect(steps.waiting(), "nothing after the 60th look").toEqual([]);
+    expect(browser.setTimeout).toHaveBeenCalledTimes(60);
+    expect(tab.print).not.toHaveBeenCalled();
+  });
+
+  it("a tab showing some other address, even fully loaded, is never printed", () => {
+    const browser = standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const steps = timers(browser.setTimeout);
+    const tab = standInTab();
+    loadPdf(tab, "https://example.com/");
+    printTabWhenLoaded(tab as unknown as Window, BLOB_URL);
+    steps.run(250);
+
+    expect(steps.waiting()).toEqual([250]);
+    expect(tab.print).not.toHaveBeenCalled();
+  });
+});
+
+describe("printPdf: only Safari on a Mac with a mouse or trackpad prints its tab by itself", () => {
+  it("Safari on a Mac asks the PDF's tab to print once it has loaded", () => {
+    const browser = standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const steps = timers(browser.setTimeout);
+    const { pdf, doc } = standInPdf();
+    const tab = standInTab();
+    printPdf(doc, "My Board-template.pdf", tab as unknown as Window);
+
+    // Filled exactly as before: the address set, released after a minute, no frame, nothing saved.
+    expect(tab.location.href).toBe(BLOB_URL);
+    expect(browser.createElement).not.toHaveBeenCalled();
+    expect(pdf.save).not.toHaveBeenCalled();
+    // ... and the first look for the PDF in its tab.
+    expect(steps.waiting()).toEqual([60_000, 250]);
+
+    tab.document.readyState = "complete";
+    steps.run(250);
+    steps.run(1_000);
+    expect(tab.print).toHaveBeenCalledTimes(1);
+    expect(steps.waiting()).toEqual([60_000]);
+  });
+
+  it("an iPhone still never prints by itself: one timer, the release, and no print", () => {
+    const browser = standInBrowser({ userAgent: IPHONE_SAFARI, finger: true });
+    const { doc } = standInPdf();
+    const tab = standInTab();
+    printPdf(doc, "My Board-template.pdf", tab as unknown as Window);
+    tab.document.readyState = "complete";
+
+    expect(tab.location.href).toBe(BLOB_URL);
+    expect(timers(browser.setTimeout).waiting()).toEqual([60_000]);
+    expect(tab.print).not.toHaveBeenCalled();
+  });
+
+  it("an iPad asking for the desktop site (a finger with Mac Safari's identity) still never prints by itself", () => {
+    const browser = standInBrowser({ userAgent: SAFARI_18_MAC, finger: true });
+    const { pdf, doc } = standInPdf();
+    const tab = standInTab();
+    printPdf(doc, "My Board-template.pdf", tab as unknown as Window);
+    tab.document.readyState = "complete";
+
+    expect(tab.location.href).toBe(BLOB_URL);
+    expect(pdf.save).not.toHaveBeenCalled();
+    expect(timers(browser.setTimeout).waiting()).toEqual([60_000]);
+    expect(tab.print).not.toHaveBeenCalled();
+  });
+
+  it("Chrome with a mouse keeps the invisible frame and schedules no timer at all", () => {
+    const browser = standInBrowser({ userAgent: CHROME_MAC, finger: false });
+    const { doc } = standInPdf();
+    printPdf(doc, "My Board-template.pdf", null);
+
+    expect(browser.frames).toHaveLength(1);
+    expect(browser.setTimeout).not.toHaveBeenCalled();
+  });
+
+  it("Safari on a Mac with no tab downloads as before, and schedules and prints nothing", () => {
+    const browser = standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const { pdf, doc } = standInPdf();
+    printPdf(doc, "My Board-template.pdf", null);
+
+    expect(pdf.save).toHaveBeenCalledWith("My Board-template.pdf");
+    expect(browser.setTimeout).not.toHaveBeenCalled();
+  });
+
+  it("Safari on a Mac with a closed tab downloads as before, and schedules and prints nothing", () => {
+    const browser = standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const { pdf, doc } = standInPdf();
+    const tab = standInTab(true);
+    printPdf(doc, "My Board-template.pdf", tab as unknown as Window);
+
+    expect(pdf.save).toHaveBeenCalledWith("My Board-template.pdf");
+    expect(browser.setTimeout).not.toHaveBeenCalled();
+    expect(tab.print).not.toHaveBeenCalled();
   });
 });
