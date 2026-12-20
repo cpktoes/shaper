@@ -114,5 +114,7 @@ export default defineConfig({
       name: "desktop",
       use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } },
     },
+    // Quick 261218-vwe: desktop Safari prints through a new tab, not the hidden frame; this is the one place the real WebKit desktop user-agent is driven.
+    { name: "desktop-safari", testMatch: /desktop-safari-print\.spec\.ts/, use: { ...devices["Desktop Safari"] } },
   ],
 });
