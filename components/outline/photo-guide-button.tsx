@@ -8,8 +8,8 @@
  * The menu is a Popover, not a Menu (a Menu's typeahead would take the See-through slider's keys), opened under the
  * button and kept inside the window on a phone, scrolling inside itself when the screen is too short for it. Its rows
  * are D-02's, in D-02's order (23-04): with a picture in, Replace Photo…, Pick the Tips Again, Show Photo, Crop to This
- * Board, See-through, Remove Photo, then the length note and the privacy line; with none, Upload Photo…, the shooting
- * line (D-17) and the two notes. A small dot on the Camera says a picture is in, shown or hidden (D-01).
+ * Board, See-through, Crop Width (quick 261220-k0m, drawn only while Crop to This Board is on), Remove Photo, then the
+ * length note and the privacy line; with none, Upload Photo…, the shooting line (D-17) and the two notes. A small dot on the Camera says a picture is in, shown or hidden (D-01).
  *
  * Free for everyone, signed in or not: no lock, no Pro mark, no sign-in check (D-14). It only changes what is seen —
  * every control calls a photo-store setter and nothing else, never the board — so every control is `data-lock-exempt`.
@@ -32,7 +32,13 @@ import {
 } from "@/lib/geometry/photo-guide-text";
 import { PHOTO_GUIDE_COPY } from "./photo-guide-copy";
 import type { PhotoGuideHostState } from "./photo-guide-host";
-import { setPhotoCrop, setPhotoOpacity, setPhotoShown, type PhotoGuideState } from "./photo-guide-store";
+import {
+  setPhotoCrop,
+  setPhotoCropWidthShare,
+  setPhotoOpacity,
+  setPhotoShown,
+  type PhotoGuideState,
+} from "./photo-guide-store";
 
 const ROW_CLASS =
   "flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm text-surf-ink outline-none hover:bg-surf-accent hover:text-surf-on-accent focus-visible:ring-2 focus-visible:ring-surf-accent-ink coarse:min-h-11 [&_svg]:size-4 [&_svg]:flex-none [&_svg]:text-surf-ink-muted hover:[&_svg]:text-surf-on-accent";
@@ -105,6 +111,42 @@ function SeeThroughRow({ photo }: { photo: PhotoGuideState }) {
         <div className="mt-1.5 flex justify-between text-xs text-surf-ink-muted">
           <span>{PHOTO_GUIDE_COPY.faint}</span>
           <span>{PHOTO_GUIDE_COPY.solid}</span>
+        </div>
+      </div>
+    </EditHoldContext.Provider>
+  );
+}
+
+/**
+ * The Crop Width row (quick 261220-k0m, the founder 2026-12-20: "build the crop width slider"): See-through's own build —
+ * the no-op hold (no Undo step, no ghost), lock-exempt, the raw accent Slider — with its label in the house form
+ * (`Crop Width — 44 13/16"`), Narrow and Wide under the track's ends. The slider's view (`photoCropWidthSlider`, built by
+ * the host) formats every number; a drag becomes a share of the picked length, and only a usable share is stored.
+ */
+function CropWidthRow({ slider }: { slider: NonNullable<PhotoGuideHostState["cropWidth"]> }) {
+  return (
+    <EditHoldContext.Provider value={NO_EDIT_HOLD}>
+      <div data-lock-exempt data-photo-row="crop-width" className="px-2.5 pt-2 pb-1.5 coarse:pb-2">
+        <div data-photo-crop-width-label className="mb-2.5 text-sm text-surf-ink">
+          {PHOTO_GUIDE_COPY.cropWidth} — {slider.valueText}
+        </div>
+        <Slider
+          data-lock-exempt
+          value={slider.value}
+          min={slider.min}
+          max={slider.max}
+          step={slider.step}
+          onValueChange={(v) => {
+            const share = slider.toShare(sliderValue(v));
+            if (share !== null) setPhotoCropWidthShare(share);
+          }}
+          className="slider-accent"
+          thumbAriaLabel={PHOTO_GUIDE_COPY.cropWidth}
+          thumbAriaValueText={slider.valueText}
+        />
+        <div className="mt-1.5 flex justify-between text-xs text-surf-ink-muted">
+          <span>{PHOTO_GUIDE_COPY.narrow}</span>
+          <span>{PHOTO_GUIDE_COPY.wide}</span>
         </div>
       </div>
     </EditHoldContext.Provider>
@@ -209,6 +251,7 @@ export function PhotoGuideButton({ host }: { host: PhotoGuideHostState }) {
                 {PHOTO_GUIDE_COPY.crop}
               </SwitchRow>
               <SeeThroughRow photo={photo} />
+              {photo.crop && host.cropWidth && <CropWidthRow slider={host.cropWidth} />}
               <MenuRow row="remove" icon={<Trash2Icon aria-hidden />} onClick={host.removePhoto}>
                 {PHOTO_GUIDE_COPY.remove}
               </MenuRow>

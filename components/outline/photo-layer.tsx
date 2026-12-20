@@ -12,7 +12,10 @@
  * Crop to This Board (D-12, on to begin with): a mask on the OUTER group — the one in the drawing's own units, outside
  * the fitted group — that cuts the picture away outside `cropBand`, a band centred on the stringer, as tall as the fitted
  * picture and wide enough never to touch the board's own rails (0.4 of the board's length, or 1.25 × its widest width if
- * that is more), so a maker's shot with two or three views side by side shows only the picked board. The cut is hard
+ * that is more), so a maker's shot with two or three views side by side shows only the picked board. Once the shaper moves
+ * Crop Width (quick 261220-k0m) the band is that share of the drawing's own tip distance instead — still centred on the
+ * stringer, the soft edge still wholly outside it — so the VIEWER and the WINGS close-up cut the same part of the picture.
+ * The cut is hard
  * (the founder, 2026-12-19): inside the band the picture is drawn exactly as See-through says, with no fade at all, and
  * beyond it a small soft edge (`cropBand`'s `soft`, a few per cent of the board's length) fades it to nothing. The mask is
  * a linear gradient across the band's outer extent whose stops (`cropBand`'s `stops`) are hidden, whole at the band's
@@ -47,7 +50,9 @@ export function PhotoLayer({
   if (!photo.shown) return null;
   const matrix = tipsMatrix(photo.picks, tips);
   if (!matrix) return null;
-  const band = photo.crop ? cropBand(tips, photoBounds(matrix, { width: photo.width, height: photo.height }), widestHalfWidth) : null;
+  const band = photo.crop
+    ? cropBand(tips, photoBounds(matrix, { width: photo.width, height: photo.height }), widestHalfWidth, photo.cropWidthShare)
+    : null;
   const { nose, tail } = photo.picks;
   return (
     <>
@@ -75,6 +80,7 @@ export function PhotoLayer({
       <g
         data-photo-layer
         data-photo-crop={band ? "on" : "off"}
+        data-photo-crop-share={band ? String(band.share) : undefined}
         data-photo-nose={`${String(nose.x)},${String(nose.y)}`}
         data-photo-tail={`${String(tail.x)},${String(tail.y)}`}
         pointerEvents="none"

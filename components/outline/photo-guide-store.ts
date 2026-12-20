@@ -7,6 +7,10 @@
  * gone after a reload. It never holds a picture without picks: a picture only arrives here when the shaper presses Done
  * on the Pick the Tips view. Every object URL it lets go of is revoked at once (T-23-05).
  *
+ * Beside the picture and its picks it holds how the photo is shown — shown or hidden, its see-through, Crop to This Board
+ * and Crop Width's share of the picked length (quick 261220-k0m, null = automatic) — and lets go of all of them with the
+ * photo. A new picture starts Crop Width at automatic; new picks on the same picture keep it.
+ *
  * Read with `usePhotoGuide()` (`useSyncExternalStore`, null in the server's HTML).
  */
 import { useSyncExternalStore } from "react";
@@ -25,6 +29,11 @@ export interface PhotoGuideState extends LoadedPhoto {
   shown: boolean;
   opacity: number;
   crop: boolean;
+  /**
+   * The crop band's width as a share of the picked tip-to-tip length; null = automatic (today's rule). Kept as a share so
+   * it holds still on the picture when the template's length or width changes (quick 261220-k0m).
+   */
+  cropWidthShare: number | null;
 }
 
 /** How see-through a new photo starts: 35% (D-02). */
@@ -74,10 +83,11 @@ export function commitTemplatePhoto(photo: LoadedPhoto, picks: PhotoPicks): void
     shown: true,
     opacity: PHOTO_OPACITY_DEFAULT,
     crop: true,
+    cropWidthShare: null,
   });
 }
 
-function setField<K extends "picks" | "shown" | "opacity" | "crop">(key: K, value: PhotoGuideState[K]) {
+function setField<K extends "picks" | "shown" | "opacity" | "crop" | "cropWidthShare">(key: K, value: PhotoGuideState[K]) {
   if (!state || state[key] === value) return;
   publish({ ...state, [key]: value });
 }
@@ -100,6 +110,15 @@ export function setPhotoOpacity(opacity: number): void {
 /** Crops the photo to the picked board, or not. Nothing happens when there is no photo. */
 export function setPhotoCrop(crop: boolean): void {
   setField("crop", crop);
+}
+
+/**
+ * Crop Width, as a share of the picked tip-to-tip length (quick 261220-k0m). A share that is not a real positive number is
+ * ignored, so the picture can never vanish or draw at a width that is not a number. Nothing happens when there is no photo.
+ */
+export function setPhotoCropWidthShare(share: number): void {
+  if (!Number.isFinite(share) || share <= 0) return;
+  setField("cropWidthShare", share);
 }
 
 /** Lets the photo go: its object URL revoked and the store empty. */

@@ -13,10 +13,12 @@
  * - Pick the Tips Again opens the view on the store's own picture with its picks; Done moves the picks, Cancel changes
  *   nothing.
  * - A file that can't be opened leaves one plain line in the menu, which opens so the line is read.
+ * - Crop Width's slider view (quick 261220-k0m) is built here, with a photo in, from the store's share and the board's
+ *   live length and width in the shaper's own system, so the menu formats nothing itself.
  */
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import type { PhotoPicks } from "@/lib/geometry/photo-guide";
-import { photoLengthNote, type PhotoLengthNote } from "@/lib/geometry/photo-guide-text";
+import { photoCropWidthSlider, photoLengthNote, type PhotoLengthNote } from "@/lib/geometry/photo-guide-text";
 import { useDesign } from "@/components/design/design-store";
 import { useUnits } from "@/components/units-provider";
 import {
@@ -45,6 +47,8 @@ export interface PhotoGuideHostState {
   setMenuOpen: (open: boolean) => void;
   /** The length note (D-02): the board's live length in the shaper's own system, in three parts. */
   lengthNote: PhotoLengthNote;
+  /** Crop Width's slider (quick 261220-k0m): its dot, track, label and the share a drag makes; null with no photo. */
+  cropWidth: ReturnType<typeof photoCropWidthSlider> | null;
   /** The one plain line the menu shows when a file couldn't be opened, or null. */
   problem: string | null;
   /** Opens the file window; called inside the shaper's tap. */
@@ -67,6 +71,7 @@ export function usePhotoGuideHost(): PhotoGuideHostState {
   const { outline } = useDesign();
   const { system } = useUnits();
   const lengthNote = photoLengthNote(outline.length, system);
+  const cropWidth = photo ? photoCropWidthSlider(photo.cropWidthShare, outline.length, outline.widePointWidth, system) : null;
   const [menuOpen, setMenuOpenState] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingPick | null>(null);
@@ -156,6 +161,7 @@ export function usePhotoGuideHost(): PhotoGuideHostState {
   return {
     photo,
     lengthNote,
+    cropWidth,
     menuOpen,
     setMenuOpen,
     problem,

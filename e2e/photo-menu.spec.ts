@@ -9,6 +9,7 @@ import {
   type MadeUpBoardPhoto,
   type PicturePoint,
 } from "./helpers/photo";
+import { setMetricUnits } from "./helpers/guide";
 
 /**
  * Phase 23, plan 23-04 — the Photo Guide's whole menu in the founder's order and words (D-02), the dot on the Camera
@@ -27,7 +28,8 @@ async function openTemplate(page: Page): Promise<void> {
 }
 
 /**
- * The menu's rows and lines, top to bottom: a row reads as `row:words` (the See-through row by its label), the shooting
+ * The menu's rows and lines, top to bottom: a row reads as `row:words` (the See-through and Crop Width rows by their
+ * labels), the shooting
  * line as `shooting`, and the two notes as `length` and `privacy`.
  */
 async function menuLines(page: Page): Promise<string[]> {
@@ -46,7 +48,9 @@ async function menuLines(page: Page): Promise<string[]> {
         const words =
           row === "see-through"
             ? (el.querySelector("[data-photo-see-through-label]")?.textContent ?? "")
-            : (el.textContent ?? "");
+            : row === "crop-width"
+              ? (el.querySelector("[data-photo-crop-width-label]")?.textContent ?? "")
+              : (el.textContent ?? "");
         return `${row}:${words.trim()}`;
       }),
     );
@@ -54,13 +58,15 @@ async function menuLines(page: Page): Promise<string[]> {
 
 const MENU_WITHOUT_PHOTO = ["upload:Upload Photo…", "shooting", "length", "privacy"];
 
-function menuWithPhoto(percent: number): string[] {
+function menuWithPhoto(percent: number): (string | ReturnType<typeof expect.stringMatching>)[] {
   return [
     "upload:Replace Photo…",
     "again:Pick the Tips Again",
     "show:Show Photo",
     "crop:Crop to This Board",
     `see-through:See-through — ${String(percent)}%`,
+    // Quick 261220-k0m: Crop Width, straight under See-through while Crop to This Board is on, in the house dim form.
+    expect.stringMatching(/^crop-width:Crop Width — \d+(?: \d+\/\d+)?"$/),
     "remove:Remove Photo",
     "length",
     "privacy",
@@ -175,6 +181,122 @@ test.describe("the Photo Guide menu on a computer", () => {
     await closeMenu(page);
     expect(await undoState(page)).toBe(undoBefore);
     expect(await ghosts.count()).toBe(ghostsBefore);
+  });
+
+  /* ── Quick 261220-k0m: Crop Width ── */
+
+  test("Crop Width: Crop to This Board off hides the row; on brings it back with the same label", async ({ page }) => {
+    await openTemplate(page);
+    await tracePhoto(page, await madeUpBoardPhoto(page));
+    await openPhotoMenu(page);
+    const row = page.locator('[data-photo-row="crop-width"]');
+    const label = page.locator("[data-photo-crop-width-label]");
+    await expect(row).toHaveCount(1);
+    const before = await label.textContent();
+    await page.locator('[data-photo-row="crop"]').click();
+    await expect(page.locator('[data-photo-row="crop"]')).toHaveAttribute("aria-checked", "false");
+    await expect(row).toHaveCount(0);
+    await page.locator('[data-photo-row="crop"]').click();
+    await expect(page.locator('[data-photo-row="crop"]')).toHaveAttribute("aria-checked", "true");
+    await expect(label).toHaveText(before ?? "");
+  });
+
+  test("Crop Width: untouched it reads the automatic width; Home narrows the band about the same centre, with no Undo step", async ({
+    page,
+  }) => {
+    await openTemplate(page);
+    await tracePhoto(page, await madeUpBoardPhoto(page));
+    const undoBefore = await undoState(page);
+    const ghosts = page.getByRole("button", { name: /ghost of the last edit/ });
+    const ghostsBefore = await ghosts.count();
+    const mask = page.locator("[data-photo-crop-mask]");
+    const layer = page.locator("[data-photo-layer]");
+    const image = page.locator("[data-photo-image]");
+    const readMask = async () => ({
+      x: Number(await mask.getAttribute("x")),
+      width: Number(await mask.getAttribute("width")),
+      share: Number(await layer.getAttribute("data-photo-crop-share")),
+    });
+    const untouched = await readMask();
+    await openPhotoMenu(page);
+    const seeThroughBefore = await page.locator("[data-photo-see-through-label]").textContent();
+    const opacityBefore = await image.getAttribute("opacity");
+    const label = page.locator("[data-photo-crop-width-label]");
+    await expect(label).toHaveText(/^Crop Width — \d+(?: \d+\/\d+)?"$/);
+
+    const slider = page.getByRole("slider", { name: "Crop Width" });
+    await slider.focus();
+    await page.keyboard.press("Home");
+    await expect(label).toHaveText('Crop Width — 4"');
+    await expect(slider).toHaveAttribute("aria-valuetext", '4"');
+    await expect.poll(async () => (await readMask()).width).toBeLessThan(untouched.width);
+    const narrowed = await readMask();
+    expect(narrowed.x + narrowed.width / 2).toBeCloseTo(untouched.x + untouched.width / 2, 6);
+    expect(narrowed.share).toBeLessThan(untouched.share);
+    await expect(page.locator("[data-photo-see-through-label]")).toHaveText(seeThroughBefore ?? "");
+    await expect(image).toHaveAttribute("opacity", opacityBefore ?? "");
+
+    await page.keyboard.press("End");
+    await expect(label).toHaveText('Crop Width — 60"');
+    await closeMenu(page);
+    expect(await undoState(page)).toBe(undoBefore);
+    expect(await ghosts.count()).toBe(ghostsBefore);
+  });
+
+  test("Crop Width: in Metric it reads centimetres, and the band is the label's share of the length", async ({ page }) => {
+    await setMetricUnits(page);
+    await openTemplate(page);
+    await tracePhoto(page, await madeUpBoardPhoto(page));
+    await openPhotoMenu(page);
+    const label = page.locator("[data-photo-crop-width-label]");
+    await expect(label).toHaveText(/^Crop Width — \d+\.\d cm$/);
+    const cm = (text: string | null) => Number(/([\d.]+) cm/.exec(text ?? "")?.[1]);
+    const width = cm(await label.textContent());
+    const length = cm(await page.locator("[data-photo-length-note] b").textContent());
+    const share = Number(await page.locator("[data-photo-layer]").getAttribute("data-photo-crop-share"));
+    expect(Math.abs(width / length - share)).toBeLessThan(0.002);
+    await page.getByRole("slider", { name: "Crop Width" }).focus();
+    await page.keyboard.press("Home");
+    await expect(label).toHaveText("Crop Width — 10.5 cm");
+  });
+
+  test("Crop Width: Pick the Tips Again keeps it; a new picture and Remove Photo start it again at automatic", async ({
+    page,
+  }) => {
+    await openTemplate(page);
+    const photo = await madeUpBoardPhoto(page);
+    await tracePhoto(page, photo);
+    await openPhotoMenu(page);
+    const label = page.locator("[data-photo-crop-width-label]");
+    const untouched = (await label.textContent()) ?? "";
+    expect(untouched).not.toBe('Crop Width — 4"');
+    await page.getByRole("slider", { name: "Crop Width" }).focus();
+    await page.keyboard.press("Home");
+    await expect(label).toHaveText('Crop Width — 4"');
+
+    // Pick the Tips Again, then Done: kept.
+    await page.locator('[data-photo-row="again"]').click();
+    await pickViewSettled(page);
+    await page.locator("[data-pick-tips]").getByRole("button", { name: "Done" }).click();
+    await expect(page.locator("[data-pick-tips]")).toHaveCount(0);
+    await openPhotoMenu(page);
+    await expect(label).toHaveText('Crop Width — 4"');
+    await closeMenu(page);
+
+    // Replace Photo… with a second made-up picture, then Done: back to automatic.
+    await tracePhoto(page, await madeUpBoardPhoto(page, { decoy: true }));
+    await openPhotoMenu(page);
+    await expect(label).toHaveText(untouched);
+
+    // Narrowed again, then Remove Photo and a new trace: automatic.
+    await page.getByRole("slider", { name: "Crop Width" }).focus();
+    await page.keyboard.press("Home");
+    await expect(label).toHaveText('Crop Width — 4"');
+    await page.locator('[data-photo-row="remove"]').click();
+    await expect(page.locator("[data-photo-layer]")).toHaveCount(0);
+    await tracePhoto(page, photo);
+    await openPhotoMenu(page);
+    await expect(label).toHaveText(untouched);
   });
 
   test("Remove Photo takes the picture, the dot and the rows away, and lets the picture go", async ({ page }) => {

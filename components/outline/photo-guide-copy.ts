@@ -24,6 +24,10 @@ export const PHOTO_GUIDE_COPY = {
   seeThrough: "See-through",
   faint: "Faint",
   solid: "Solid",
+  // Crop Width (quick 261220-k0m): the row's name and the words under its two ends.
+  cropWidth: "Crop Width",
+  narrow: "Narrow",
+  wide: "Wide",
   remove: "Remove Photo",
   shooting: "Best from straight above and well back — a close or angled shot bends the outline.",
   chipLabel: "Photo",

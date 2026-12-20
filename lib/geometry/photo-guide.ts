@@ -10,8 +10,16 @@
  * The fit is a similarity — a rotation, one uniform scale and a move — and never a mirror or a stretch: `d` equals `a`
  * and `c` equals minus `b`, so its determinant is the scale squared and always positive.
  *
+ * Crop Width (quick 261220-k0m) is kept as a SHARE of the picked tip-to-tip length, never as a width on the board: the
+ * photo is scaled to the template by its tips, so a change of the template's length redraws the photo bigger or smaller,
+ * and a fixed width would then cut into the photo's own board (or uncover the next view in the shot). A share of the
+ * length holds still on the picture through any change of length or width, and each drawing simply draws `share × its own
+ * tip distance`. The board-sized helpers below (`autoCropWidth`, `cropWidthOf`, `cropShareOf`) take millimetres and give
+ * millimetres; still nothing here converts a unit.
+ *
  * Pure: no React, no browser, no database.
  */
+import { mm, type Mm } from "./units";
 
 /** A point in the stored picture's pixels (origin top-left, y down), or a point in a drawing's own units. */
 export interface PhotoPoint {
@@ -189,6 +197,45 @@ export interface CropBand {
    * inside the band is ever faded.
    */
   stops: readonly [number, number, number, number];
+  /** The band's width as a share of the tip distance (0 when the tips coincide): what Crop Width reads and keeps. */
+  share: number;
+}
+
+/**
+ * Crop Width's range in inches (quick 261220-k0m). 4" is the floor so the photo can never vanish; 60" covers every
+ * automatic band the app can make (the widest is 0.4 × a 12' board = 57.6"; 1.25 × 31" = 38.75"). It does not depend on
+ * the template's width, because the board in the photo may be wider than the template. Metric runs the same range rounded
+ * inward onto its 5 mm grid (10.5 to 152.0 cm), so Metric can never set what Imperial can't.
+ */
+export const CROP_WIDTH_RANGE_IN = { min: 4, max: 60 } as const;
+
+/** Crop Width's step in Imperial: 1/4", fine enough to stop just short of the next view in a product shot. */
+export const CROP_WIDTH_STEP_IN = 0.25;
+
+/** Crop Width's step in Metric: 5 mm (0.5 cm), the nearest whole-millimetre step to Imperial's 1/4". */
+export const CROP_WIDTH_STEP_MM = 5;
+
+function usableShare(share: number | null): share is number {
+  return share !== null && Number.isFinite(share) && share > 0;
+}
+
+/**
+ * The automatic band's width on the board (today's rule, what Crop Width reads until it is moved): the wider of
+ * `CROP_BAND_FRACTION` of the length and `CROP_RAIL_CLEARANCE` × the widest width. `widePointWidth` is the FULL width.
+ */
+export function autoCropWidth(length: Mm, widePointWidth: Mm): Mm {
+  return mm(Math.max(CROP_BAND_FRACTION * length, CROP_RAIL_CLEARANCE * Math.max(0, widePointWidth)));
+}
+
+/** A crop width as a share of the board's length, or null when either is not a real positive number. */
+export function cropShareOf(width: Mm, length: Mm): number | null {
+  if (!Number.isFinite(width) || width <= 0 || !Number.isFinite(length) || length <= 0) return null;
+  return width / length;
+}
+
+/** The width a crop share draws at on a board this long; an unusable share (null = automatic) follows `autoCropWidth`. */
+export function cropWidthOf(share: number | null, length: Mm, widePointWidth: Mm): Mm {
+  return usableShare(share) ? mm(share * length) : autoCropWidth(length, widePointWidth);
 }
 
 /**
@@ -200,14 +247,21 @@ export interface CropBand {
  *
  * `widestHalfWidth` is the board's half-width at its widest, in the drawing's units (the drawing scales length and width
  * alike, so a board's rails lie inside the band on every board from 4'0" × 20" to a 9'0" longboard).
+ *
+ * `widthShare` is Crop Width once the shaper has moved it (quick 261220-k0m): a finite positive share draws the band
+ * `widthShare × the tip distance` wide, still centred, with the same soft edge wholly outside it. Null, or anything that is
+ * not a real positive number, keeps the automatic width exactly as it was.
  */
 export function cropBand(
   tips: BoardTips,
   bounds: { x: number; y: number; width: number; height: number },
   widestHalfWidth: number,
+  widthShare: number | null = null,
 ): CropBand {
   const length = Math.hypot(tips.tail.x - tips.nose.x, tips.tail.y - tips.nose.y);
-  const width = Math.max(CROP_BAND_FRACTION * length, CROP_RAIL_CLEARANCE * 2 * Math.max(0, widestHalfWidth));
+  const width = usableShare(widthShare)
+    ? widthShare * length
+    : Math.max(CROP_BAND_FRACTION * length, CROP_RAIL_CLEARANCE * 2 * Math.max(0, widestHalfWidth));
   const soft = CROP_SOFT_EDGE_FRACTION * length;
   const stringerX = (tips.nose.x + tips.tail.x) / 2;
   const outerWidth = width + 2 * soft;
@@ -220,5 +274,7 @@ export function cropBand(
     soft,
     outer: { x: stringerX - width / 2 - soft, width: outerWidth },
     stops: [0, edge, 1 - edge, 1],
+    share: length > 0 ? width / length : 0,
   };
 }
+

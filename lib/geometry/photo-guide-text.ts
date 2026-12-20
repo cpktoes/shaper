@@ -5,7 +5,8 @@
  *
  * Pure: no React, no browser, no database.
  */
-import { formatLength } from "./measure-display";
+import { formatDim, formatLength, measureSlider } from "./measure-display";
+import { CROP_WIDTH_RANGE_IN, CROP_WIDTH_STEP_IN, CROP_WIDTH_STEP_MM, cropShareOf, cropWidthOf } from "./photo-guide";
 import type { Mm, UnitsSystem } from "./units";
 
 export interface PhotoLengthNote {
@@ -51,4 +52,41 @@ export function photoSeeThroughLabel(opacity: number): string {
 /** The chip's two words (D-03): `Photo` and the live percent, `35%`. */
 export function photoChipText(opacity: number): { label: string; percent: string } {
   return { label: "Photo", percent: `${String(photoOpacityPercent(opacity))}%` };
+}
+
+/** The Crop Width slider's view: what its dot, track and label show, and how a dragged value becomes a share. */
+export interface PhotoCropWidthSlider {
+  /** The true width the band is drawn at now, as a dim: `44 13/16"` or `113.8 cm`. */
+  valueText: string;
+  /** Where the dot sits, kept inside the track (the label, not the dot, tells a width past either end). */
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  /** A dragged slider value as the share of the length the store keeps, or null when it makes no usable share. */
+  toShare: (dragged: number) => number | null;
+}
+
+/**
+ * The Crop Width slider (quick 261220-k0m). A crop width is a distance across the board, so it reads as a dim through
+ * `formatDim` and slides through `measureSlider`: inches in 1/4" steps over 4" to 60" in Imperial, whole millimetres in
+ * 5 mm steps over 105 to 1520 in Metric. `share` is the store's (null = automatic, today's band); the label always reads
+ * the width drawn now, `share × length`, even when a later change of length takes it past either end of the track.
+ */
+export function photoCropWidthSlider(
+  share: number | null,
+  length: Mm,
+  widePointWidth: Mm,
+  system: UnitsSystem,
+): PhotoCropWidthSlider {
+  const width = cropWidthOf(share, length, widePointWidth);
+  const view = measureSlider(width, CROP_WIDTH_RANGE_IN, CROP_WIDTH_STEP_IN, CROP_WIDTH_STEP_MM, system);
+  return {
+    valueText: formatDim(width, system),
+    value: Math.min(view.max, Math.max(view.min, view.value)),
+    min: view.min,
+    max: view.max,
+    step: view.step,
+    toShare: (dragged: number) => cropShareOf(view.toMm(dragged), length),
+  };
 }
