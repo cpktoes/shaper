@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isPickable } from "@/lib/blanks/catalog";
 import { readSeedCatalog } from "@/lib/blanks/seed-files";
+import { readShippedCatalog } from "@/lib/blanks/shipped-catalog";
 import { DEFAULT_FIT_DEFAULTS, toFitSettings } from "@/lib/fit-defaults-preference";
 import { DEFAULT_BLANK_CUT, type TipStyle } from "./blank";
 import { judgeBlank, prepareBlank, type BoardFitContext, type PreparedBlank } from "./blank-fit";
@@ -47,9 +48,9 @@ function board(centreIn: number, tipStyle: TipStyle, tips = { noseTip: DEFAULT_F
 }
 
 /** Every fitting blank for the board, with the profile it opens at (the fitting placement nearest the centre). */
-function fittingProfiles(ctx: BoardFitContext) {
+function fittingProfiles(ctx: BoardFitContext, blanks: readonly PreparedBlank[] = BLANKS) {
   const out: { name: string; below: TipsBelowCenter }[] = [];
-  for (const prepared of BLANKS) {
+  for (const prepared of blanks) {
     const verdict = judgeBlank(prepared, ctx, SETTINGS);
     if (!verdict.fits) continue;
     const profile = buildBlankProfile(prepared, ctx.board, verdict.placement);
@@ -147,5 +148,23 @@ describe("the named catalogue test — the default 6'0\" board on every seeded b
     const bottom = fittingProfiles(board(1, "bottom", tips));
     expect(bottom.length).toBeGreaterThan(0);
     expect(flagged(bottom)).toEqual([]);
+  }, SWEEP_TIMEOUT_MS);
+
+  // The browser test's anchor (quick 261218-rkt). The app shows the shipped catalogue — the printed one with
+  // the makers' own files laid over it — and since Millennium's files joined, the 6'11"F the browser test stood
+  // on no longer drops its tail on this board. Arctic Foam 6'8" F (its own file since Phase 22, one rocker, its
+  // Natural) does: the browser test now stands on it, with the line read here through the app's own maths.
+  it("on the shipped catalogue, the same board drops Arctic Foam 6'8\" F's tail 3/16\" under Deck — the browser test's blank", () => {
+    const tips = { noseTip: DEFAULT_FOIL_SPEC.noseTip, tailTip: inchesToMm(1) };
+    const shipped = readShippedCatalog().filter(isPickable).map(prepareBlank);
+    const deck = fittingProfiles(board(1, "pinDeck", tips), shipped);
+    const arctic = deck.find((r) => r.name === `Arctic Foam 6'8" F`);
+    expect(arctic, "Arctic Foam 6'8\" F fits the board").toBeDefined();
+    expect(tipBelowCenterLine(arctic!.below, "imperial")).toBe(
+      "The tail would sit 3/16\" below the board's center. Pin tips to Bottom to keep the rocker above it.",
+    );
+    expect(tipBelowCenterLine(arctic!.below, "metric")).toBe(
+      "The tail would sit 4 mm below the board's center. Pin tips to Bottom to keep the rocker above it.",
+    );
   }, SWEEP_TIMEOUT_MS);
 });

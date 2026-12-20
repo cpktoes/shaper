@@ -58,11 +58,23 @@ describe("readShippedCatalog (Phase 22, D-03, D-05, D-13)", () => {
     for (const record of SHIPPED) expect(isWellFormedBlankRecord(record), `${record.vendor} ${record.name}`).toBe(true);
   });
 
-  it("leaves exactly the 88 blanks without a file as their CSV records", () => {
+  // 88 became 30 when Millennium Foam's files joined (quick 261218-rkt, the founder's answers of
+  // 2026-12-18): 24 US Blanks, 3 Marko Foam and 3 Millennium Foam blanks are left without a file.
+  it("leaves exactly the 30 blanks without a file as their CSV records", () => {
     const untouched = CSV.filter((record) => !isGenerated(record.vendor, record.name));
-    expect(untouched).toHaveLength(88);
+    expect(untouched).toHaveLength(30);
+    const by = (vendor: string) => untouched.filter((record) => record.vendor === vendor).length;
+    expect([by("US Blanks"), by("Arctic Foam"), by("Marko Foam"), by("Millennium Foam")]).toEqual([24, 0, 3, 3]);
     for (const record of untouched) {
       expect(SHIPPED.find((b) => b.vendor === record.vendor && b.name === record.name)).toEqual(record);
+    }
+  });
+
+  it("keeps Millennium Foam 6'1\"B, 11'9\"P (no file yet) and 9'5\"P (held) as their CSV records exactly", () => {
+    for (const name of [`6'1"B`, `11'9"P`, `9'5"P`]) {
+      const record = CSV.find((b) => b.vendor === "Millennium Foam" && b.name === name);
+      expect(record, name).toBeDefined();
+      expect(SHIPPED.find((b) => b.vendor === "Millennium Foam" && b.name === name), name).toEqual(record);
     }
   });
 

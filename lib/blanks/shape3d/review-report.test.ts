@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { inchesToMm } from "@/lib/geometry/units";
-import { figure, renderReviewReport, signedFigure, type MakerDefaultRow, type ReviewReport } from "./review-report";
+import {
+  figure,
+  litresMoved,
+  renderReviewReport,
+  signedFigure,
+  type MakerDefaultRow,
+  type ReviewReport,
+} from "./review-report";
 
 function tiny(): ReviewReport {
   return {
@@ -21,6 +28,7 @@ function tiny(): ReviewReport {
     duplicates: [{ vendor: "Arctic Foam", name: `6'2" MF`, kept: "Natural", dropped: "MO6" }],
     printedLitresKept: [{ vendor: "Arctic Foam", name: `8'8" G`, rocker: "Natural", litres: 60.25 }],
     lengthMoves: [{ vendor: "US Blanks", name: `6'2"A`, printedMm: inchesToMm(74), fileMm: inchesToMm(73.25), stillLongEnough: false }],
+    litresMoves: [{ vendor: "Millennium Foam", name: `6'11"F`, printedLitres: 70.73, fileLitres: 83.9 }],
     disagreements: [
       { vendor: "US Blanks", name: `6'2"A`, label: "N6", figure: "width", printedMm: inchesToMm(12), fileMm: inchesToMm(12.5) },
     ],
@@ -87,7 +95,7 @@ describe("renderReviewReport (Phase 22, D-14)", () => {
     expect(text).toContain("files 3, matched 1 blanks, new 1");
   });
 
-  it("writes all nine sections with their counts, the asks first", () => {
+  it("writes all ten sections with their counts, the asks first", () => {
     expect(text.indexOf("## To ask the makers for (2)")).toBeLessThan(text.indexOf("## Matches (2)"));
     for (const heading of [
       "## To ask the makers for (2)",
@@ -98,6 +106,7 @@ describe("renderReviewReport (Phase 22, D-14)", () => {
       "## Duplicates (1)",
       "## Printed litres kept (1)",
       "## Length moves (1)",
+      "## Litres moves (1)",
       "## Disagreements over a quarter inch (1)",
     ]) {
       expect(text, heading).toContain(heading);
@@ -112,6 +121,32 @@ describe("renderReviewReport (Phase 22, D-14)", () => {
     expect(text).toContain(`| Arctic Foam 8'8" G | Natural | 60.25 |`);
     expect(text).toContain(`| US Blanks 6'2"A | 74" (1879.6 mm) | 73 1/4" (1860.6 mm) | -3/4" (-19.1 mm) | no |`);
     expect(text).toContain(`| US Blanks 6'2"A | N6 | width | 12" (304.8 mm) | 12 1/2" (317.5 mm) | +1/2" (+12.7 mm) |`);
+  });
+
+  describe("the Litres moves section (quick 261218-rkt)", () => {
+    it("stands straight after Length moves, before the disagreements", () => {
+      const at = text.indexOf("## Litres moves (1)");
+      expect(at).toBeGreaterThan(text.indexOf("## Length moves (1)"));
+      expect(at).toBeLessThan(text.indexOf("## Disagreements over a quarter inch (1)"));
+      expect(text).toContain("differ from the printed litres by more than 5%");
+    });
+
+    it("writes one row per blank: printed, file and the move in litres and percent", () => {
+      expect(text).toContain(`| Millennium Foam 6'11"F | 70.73 L | 83.90 L | +13.17 L (+18.6%) |`);
+    });
+
+    it("signs a fall as well as a rise", () => {
+      expect(litresMoved(50, 46)).toBe("-4.00 L (-8.0%)");
+      expect(litresMoved(50, 50)).toBe("0.00 L (0.0%)");
+    });
+
+    it("writes None. with no rows", () => {
+      expect(renderReviewReport({ ...tiny(), litresMoves: [] })).toMatch(/## Litres moves \(0\)\n\n[^\n]+\n\nNone\./);
+    });
+  });
+
+  it("says the Skipped section lists older revisions of a re-issued file (D-14)", () => {
+    expect(text).toContain("older revisions of a file the maker has since re-issued");
   });
 
   it("writes None. under an empty section", () => {

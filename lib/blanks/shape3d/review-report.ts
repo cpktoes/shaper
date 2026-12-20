@@ -68,6 +68,14 @@ export interface LengthMoveRow {
   stillLongEnough: boolean;
 }
 
+/** A file-backed blank whose file's litres differ from the printed litres by more than 5% (quick 261218-rkt). */
+export interface LitresMoveRow {
+  vendor: string;
+  name: string;
+  printedLitres: number;
+  fileLitres: number;
+}
+
 export interface DisagreementRow {
   vendor: string;
   name: string;
@@ -124,6 +132,8 @@ export interface ReviewReport {
   duplicates: DuplicateRow[];
   printedLitresKept: PrintedLitresRow[];
   lengthMoves: LengthMoveRow[];
+  /** Every file-backed blank whose file's litres move more than 5% from the print (quick 261218-rkt). */
+  litresMoves: LitresMoveRow[];
   disagreements: DisagreementRow[];
   /** The maker-default table's blanks, each set against the print (quick 261218-fe8). */
   makerDefaults: MakerDefaultRow[];
@@ -145,6 +155,20 @@ export function signedFigure(valueMm: number): string {
   const text = tenths(valueMm);
   const sign = text !== "0.0" && valueMm > 0 ? "+" : "";
   return `${formatSignedInchesFraction(mm(valueMm), 16)} (${sign}${text} mm)`;
+}
+
+/** Litres to two places: `70.73 L`. */
+function litres(value: number): string {
+  return `${value.toFixed(2)} L`;
+}
+
+/** The move from printed to file litres, signed, with its percentage: `+13.17 L (+18.6%)`. */
+export function litresMoved(printedLitres: number, fileLitres: number): string {
+  const signed = (text: string) => (text.startsWith("-") || /^0\.0+$/.test(text) ? text : `+${text}`);
+  const difference = Math.round((fileLitres - printedLitres) * 100) / 100;
+  const percent = Math.round(((fileLitres / printedLitres - 1) * 100) * 10) / 10;
+  const clean = (n: number) => (Object.is(n, -0) ? 0 : n);
+  return `${signed(clean(difference).toFixed(2))} L (${signed(clean(percent).toFixed(1))}%)`;
 }
 
 /** A table cell: no pipe or line break can break the table. */
@@ -268,7 +292,8 @@ export function renderReviewReport(report: ReviewReport): string {
     section(
       "Skipped",
       report.skips.length,
-      "Files not read (D-04): older files the maker marked OLD, and protected files whose curves cannot be read. " +
+      "Files not read (D-04, D-14): older files the maker marked OLD, protected files whose curves cannot be read, " +
+        "and older revisions of a file the maker has since re-issued (the newest revision is read instead). " +
         "A catalogue blank with no other file keeps its printed stations.",
       table(["Blank", "Why"], report.skips.map((row) => [blank(row), row.reason])),
     ),
@@ -317,6 +342,23 @@ export function renderReviewReport(report: ReviewReport): string {
           figure(row.fileMm),
           signedFigure(row.fileMm - row.printedMm),
           row.stillLongEnough ? "yes" : "no",
+        ]),
+      ),
+    ),
+  );
+  parts.push(
+    section(
+      "Litres moves",
+      report.litresMoves.length,
+      "Every file-backed blank whose litres from its file (D-06: Shape3D's own volume) differ from the printed " +
+        "litres by more than 5%. The file's litres are the ones the app now shows.",
+      table(
+        ["Blank", "Printed", "File", "Moved"],
+        report.litresMoves.map((row) => [
+          blank(row),
+          litres(row.printedLitres),
+          litres(row.fileLitres),
+          litresMoved(row.printedLitres, row.fileLitres),
         ]),
       ),
     ),

@@ -17,9 +17,10 @@
  * string passes `assertGeneratedStrings` and every blank passes the app's own blank shape rule before
  * a byte is written. Running it twice writes the same bytes.
  *
- * It reads every maker in the table below — US Blanks, Arctic Foam and Marko Foam (Millennium joins the
- * same table when its files arrive) — groups each maker's files by the catalogue blank their NAME keys
- * to, drops duplicates, holds what only the founder can settle, chooses each blank's default rocker
+ * It reads every maker in the table below — US Blanks, Arctic Foam, Marko Foam and Millennium Foam
+ * (quick 261218-rkt) — groups each maker's files by the catalogue blank their NAME keys to, keeps the
+ * newest revision where a maker re-issued a file (D-14), drops duplicates, holds what only the founder
+ * can settle, chooses each blank's default rocker
  * (the maker's own default where the maker-default table names one with a file — quick 261218-fe8 —
  * else Natural, else the plug closest to the printed rocker, D-09 / D-18), and writes the review report
  * (D-14) beside the generated file: db/seed/blanks/shape3d-review.md.
@@ -42,6 +43,7 @@ import { GENERATED_NOTE, type GeneratedBlank, type GeneratedBlanksFile } from "@
 import { chooseMakerDefault, rockerAtPrintedStations, type MakerDefaultChoice } from "@/lib/blanks/shape3d/maker-defaults";
 import { arcticKey } from "@/lib/blanks/shape3d/match-arctic";
 import { markoBlankFor, markoProtectedBlankFor } from "@/lib/blanks/shape3d/match-marko";
+import { keepNewestRevisions, millenniumKey } from "@/lib/blanks/shape3d/match-millennium";
 import { usBlanksKey, usBlanksRockerName } from "@/lib/blanks/shape3d/match-us-blanks";
 import { NEW_BLANK_LINKS, isNewBlank, newBlankKey, newBlankRecordFields } from "@/lib/blanks/shape3d/new-blanks";
 import { normaliseRemainder, plugNameFor } from "@/lib/blanks/shape3d/plug-names";
@@ -86,6 +88,8 @@ interface Keyed {
   rockerName: string | null;
   /** True when the file's name says Natural only by saying nothing after the series (Arctic `80_SB`, `93_LB_Plug`). */
   bare: boolean;
+  /** How new the file is, from a revision mark in its name (Millennium only, D-14); absent for every other maker. */
+  revision?: number;
 }
 
 /** One maker's folder and how its file names key the catalogue. */
@@ -128,6 +132,17 @@ const MAKERS: Maker[] = [
     },
     protectedBlank: markoProtectedBlankFor,
   },
+  {
+    // Millennium names each file with its catalogue code (quick 261218-rkt): one file per blank, always
+    // the blank's Natural — no Millennium file is a plug rocker, and Millennium has named no standard one.
+    vendor: "Millennium Foam",
+    folder: "Millennium",
+    key(fileName) {
+      const keyed = millenniumKey(fileName);
+      return keyed ? { name: keyed.key, rockerName: null, bare: false, revision: keyed.revision } : null;
+    },
+    protectedBlank: (fileName) => millenniumKey(fileName)?.key ?? null,
+  },
 ];
 
 /** Blanks held on their printed stations, never shipped from their file (D-19). */
@@ -137,6 +152,13 @@ const HELD_BLANKS: { vendor: string; name: string; reason: string }[] = [
     name: `10'6"AX`,
     reason: "the file's outline is 9.4 cm narrower than its own stated width and the print (D-19); keeps its printed stations",
   },
+  {
+    // The founder's answer, 2026-12-18 (quick 261218-rkt, Q1): hold it, as US Blanks 10'6"AX.
+    vendor: "Millennium Foam",
+    name: `9'5"P`,
+    reason:
+      "the file's outline is 4.75 cm (1 7/8\") narrower than its own stated width and the print — as US Blanks 10'6\"AX (D-19); keeps its printed stations",
+  },
 ];
 
 /** One rocker variant read from a file: the figures shipped, and the header kept for the oracle. */
@@ -144,6 +166,8 @@ interface Variant {
   file: string;
   rockerName: string | null;
   bare: boolean;
+  /** The file's revision rank (Millennium only, D-14). */
+  revision?: number;
   lengthMm: number;
   volumeLitres: number | null;
   stations: BlankStation[];
@@ -208,7 +232,18 @@ function variantOf(scan: Shape3dReadable, keyed: Keyed, file: string, printedLit
   const stations = sixInchStations(mm(lengthMm), truth);
   const volumeLitres =
     scan.header.volumeDl === null ? printedLitres : round(decilitresToLitres(scan.header.volumeDl), 2);
-  return { file, rockerName: keyed.rockerName, bare: keyed.bare, lengthMm, volumeLitres, stations, curves, scan, truth };
+  return {
+    file,
+    rockerName: keyed.rockerName,
+    bare: keyed.bare,
+    ...(keyed.revision !== undefined ? { revision: keyed.revision } : {}),
+    lengthMm,
+    volumeLitres,
+    stations,
+    curves,
+    scan,
+    truth,
+  };
 }
 
 /** Every check the plan names, before anything is written. Throws naming the blank. */
@@ -280,6 +315,7 @@ function main() {
     duplicates: [],
     printedLitresKept: [],
     lengthMoves: [],
+    litresMoves: [],
     disagreements: [],
     makerDefaults: [],
   };
@@ -349,6 +385,7 @@ function main() {
   const optionName = (variant: Variant) => variant.rockerName ?? NATURAL_ROCKER_OPTION_NAME;
   let duplicates = 0;
   let heldForName = 0;
+  let olderRevisions = 0;
 
   for (const [label, group] of groups) {
     // Natural-named files first, then a file named with nothing after its series, then A–Z by file.
@@ -357,7 +394,19 @@ function main() {
       const [x, y] = [a.file.trim(), b.file.trim()];
       return x < y ? -1 : x > y ? 1 : 0;
     };
-    const candidates = [...group.variants].sort((a, b) => rank(a) - rank(b) || fileOrder(a, b));
+    // A maker that re-issued a blank's file: the newest revision is read, the older listed (D-14). A
+    // no-op for every group whose files carry no revision mark (US Blanks, Arctic Foam, Marko Foam).
+    const { kept: current, superseded } = keepNewestRevisions(group.variants);
+    for (let i = 0; i < superseded.length; i += 1) {
+      olderRevisions += 1;
+      lines.push(`SKIPPED ${group.vendor} ${group.name}: an older revision`);
+      report.skips.push({
+        vendor: group.vendor,
+        name: group.name,
+        reason: "an older revision of this blank's file; the newest revision the maker sent is read instead (D-14)",
+      });
+    }
+    const candidates = [...current].sort((a, b) => rank(a) - rank(b) || fileOrder(a, b));
     const kept: Variant[] = [];
     const dropped: ReviewReport["matches"] = [];
     for (const variant of candidates) {
@@ -477,6 +526,13 @@ function main() {
           stillLongEnough: lengthShortBy(prepareBlank(merged), board, extra) === null,
         });
       }
+      // The litres a shaper sees move to the file's own volume (D-06); a move over 5% is listed.
+      const printedLitres = group.record.volumeLitres;
+      if (first.scan.header.volumeDl !== null && printedLitres !== null && first.volumeLitres !== null) {
+        if (Math.abs(first.volumeLitres / printedLitres - 1) > 0.05) {
+          report.litresMoves.push({ vendor: group.vendor, name: group.name, printedLitres, fileLitres: first.volumeLitres });
+        }
+      }
       for (const station of group.record.stations) {
         // A station is read where its label puts it on the file's own length (`stationOnFileMm`, the
         // one rule the default-rocker choice reads by too).
@@ -552,11 +608,12 @@ function main() {
   const fileBacked = (vendor: string) => blanks.filter((blank) => blank.vendor === vendor).length;
   const totals =
     `files ${files}, matched ${blanks.length - report.newBlanks.length} blanks, new ${report.newBlanks.length}, ` +
-    `file-backed ${blanks.length} (US ${fileBacked("US Blanks")} / Arctic ${fileBacked("Arctic Foam")} / Marko ${fileBacked("Marko Foam")}), ` +
+    `file-backed ${blanks.length} (US ${fileBacked("US Blanks")} / Arctic ${fileBacked("Arctic Foam")} / ` +
+    `Marko ${fileBacked("Marko Foam")} / Millennium ${fileBacked("Millennium Foam")}), ` +
     `${variants} variants, held ${heldKeys.size} blank + ${heldForName} for a name, ` +
-    `skipped ${oldFiles} OLD + ${protectedFiles} protected, duplicates ${duplicates}, ` +
+    `skipped ${oldFiles} OLD + ${protectedFiles} protected + ${olderRevisions} older revisions, duplicates ${duplicates}, ` +
     `printed litres kept ${report.printedLitresKept.length}, length moves ${report.lengthMoves.length}, ` +
-    `disagreements ${report.disagreements.length}`;
+    `disagreements ${report.disagreements.length}, litres moves ${report.litresMoves.length}`;
   report.totals = totals;
 
   // What the founder can still ask each maker for (D-14): one row per blank, from the decisions above.
@@ -648,6 +705,7 @@ function main() {
   byBlank(report.duplicates);
   byBlank(report.printedLitresKept);
   byBlank(report.lengthMoves);
+  byBlank(report.litresMoves);
   // Matches and disagreements keep their order within a blank (default first; tail to nose).
   const stable = <T extends { vendor: string; name: string }>(rows: T[]) =>
     rows.map((row, i) => ({ row, i })).sort((a, b) => byVendorThenName(a.row, b.row) || a.i - b.i).map(({ row }) => row);
