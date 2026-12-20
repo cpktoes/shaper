@@ -4,8 +4,8 @@ milestone: v1.7
 milestone_name: Photo Tracing
 current_phase: 23
 status: completed
-stopped_at: Phase 23 complete — verified 9/9, the founder approved 2026-12-19; not live (merge with millennium-blanks, e2e:prod from the main checkout, the full suite, then the push on his word)
-last_updated: "2026-12-19T18:37:46.975Z"
+stopped_at: Phase 23 complete and LIVE 2026-12-20 as main 945f5888 — merged with the live Millennium blanks; full suite overnight (2734 passed; every failure explained or passed alone), unit 16881, e2e:prod 58 passed; pushed on the founder's word
+last_updated: "2026-12-20T13:45:00.000Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 23 complete
 progress:
