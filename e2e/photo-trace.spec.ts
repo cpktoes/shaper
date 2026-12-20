@@ -607,6 +607,9 @@ test.describe("lined up through every view change (Phase 23, 23-05)", () => {
   async function pinchIn(page: Page, projectName: string) {
     const svg = viewerSvg(page);
     const base = await svg.getAttribute("viewBox");
+    // Just after the window turns sideways, WebKit's test driver can report no box for a drawing it
+    // calls visible (measured: null at once, the real box 200 ms later), so the box is polled.
+    await expect.poll(async () => (await svg.boundingBox()) !== null, { message: "the drawing has a box" }).toBe(true);
     const b = await svg.boundingBox();
     if (!b) throw new Error("no drawing");
     const cx = b.x + b.width / 2;
