@@ -37,7 +37,7 @@ Before this: v1.5 — Ready for the Shapers — closed 2026-11-14, archived and 
 Phase: 23
 Plan: 6 of 6
 Status: All phases complete
-Last activity: 2026-12-19 — Phase 23 complete
+Last activity: 2026-12-20 — Completed quick task 261220-j91: arrow keys move the last-touched tip (after Phase 23 went live)
 
 ## Performance Metrics
 
@@ -551,6 +551,7 @@ Recent decisions affecting current work:
 | 261218-fe8 | Arctic Foam default rockers by the maker's word: HG9 leads 5'8" SB, MO6 leads 6'0" SB, 6'4" SBM and 6'8" SBM (7'0", 7'4" SB and 6'1" SBP already did; 8'0" SB left Natural); old defaults stay choosable, saved boards unchanged | 2026-12-18 | bf2a5d59 | [261218-fe8-arctic-foam-default-rockers-by-the-maker](./quick/261218-fe8-arctic-foam-default-rockers-by-the-maker/) |
 | 261218-gxm | The maker's default rocker acts as the blank's Natural: Customize Rocker bends HG9 / MO6 on Arctic's named blanks, its note says so, and a bent board names its rocker before the bend on the order form (Phase 22 E05 superseded) | 2026-12-18 | f0a06b23 | [261218-gxm-maker-s-default-rocker-acts-as-the-blank](./quick/261218-gxm-maker-s-default-rocker-acts-as-the-blank/) |
 | 261218-fast | Customize Rocker's button reads "Use HG9" / "Use MO6", not "Use the HG9" (the founder) | 2026-12-18 | 0b8ecb96 | — |
+| 261220-j91 | Pick the Tips: the arrow keys move the last tip clicked, dragged or chosen (1 screen dot, 10 with Shift), no Tab first (the founder) | 2026-12-20 | 93bd3188 | [261220-j91-arrow-keys-nudge-the-last-touched-tip-in](./quick/261220-j91-arrow-keys-nudge-the-last-touched-tip-in/) |
 
 ## Deferred Items
 
