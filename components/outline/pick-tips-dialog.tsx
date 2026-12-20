@@ -172,8 +172,8 @@ function PickTipsBody({
       {/* The chips, then the instruction with the hint under it: one row on a computer and on a phone held sideways,
           the text wrapping under the chips on an upright phone. */}
       <div className="flex flex-none flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b border-surf-line-faint px-4 py-2.5 max-shell:px-3 max-shell:py-2 [@media(max-height:500px)]:px-3 [@media(max-height:500px)]:py-1">
-        <TipChip which="nose" state={chipState("nose", phase, picks)} keysRef={keysRef} />
-        <TipChip which="tail" state={chipState("tail", phase, picks)} keysRef={keysRef} />
+        <TipChip which="nose" state={chipState("nose", phase, picks)} keysRef={keysRef} onTouched={touchTip} />
+        <TipChip which="tail" state={chipState("tail", phase, picks)} keysRef={keysRef} onTouched={touchTip} />
         <div className="min-w-0 flex-[1_1_260px]">
           <p data-pick-instruction className="text-sm text-surf-ink" aria-live="polite">
             {instruction}
@@ -227,9 +227,20 @@ function chipState(which: "nose" | "tail", phase: PickPhase, picks: StagePicks):
  * placed or slid is in ink with its number filled in the accent ink; a placed one has its number filled muted; a waiting
  * one is all muted. It tells, and it is also the tip's keyboard handle (WR-07): it takes focus, is named "Nose tip" or
  * "Tail tip", Enter or Space places a tip that has none at the middle of the view, and the arrow keys move it a dot (ten
- * with Shift), placing it first when it has none.
+ * with Shift), placing it first when it has none. Focusing or pressing a chip makes its tip the one the arrows move
+ * anywhere in the view (quick 261220-j91).
  */
-function TipChip({ which, state, keysRef }: { which: Tip; state: ChipState; keysRef: MutableRefObject<PickStageKeys | null> }) {
+function TipChip({
+  which,
+  state,
+  keysRef,
+  onTouched,
+}: {
+  which: Tip;
+  state: ChipState;
+  keysRef: MutableRefObject<PickStageKeys | null>;
+  onTouched: (tip: Tip) => void;
+}) {
   return (
     <button
       type="button"
@@ -238,7 +249,10 @@ function TipChip({ which, state, keysRef }: { which: Tip; state: ChipState; keys
       data-lock-exempt
       aria-label={which === "nose" ? PHOTO_GUIDE_COPY.noseTip : PHOTO_GUIDE_COPY.tailTip}
       aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown"
+      // Focus covers Tab and a click in Chrome; the press covers Safari, whose clicks never focus a button.
+      onFocus={() => onTouched(which)}
       onClick={() => {
+        onTouched(which);
         keysRef.current?.placeAtCentre(which);
       }}
       onKeyDown={(event) => {

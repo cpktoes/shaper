@@ -441,6 +441,100 @@ test.describe("the Pick the Tips view (Phase 23, 23-03)", () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 
+  test("desktop: the arrows follow the last tip touched — the tail once placed, the nose once dragged, at any zoom — and stop when the view closes (quick 261220-j91)", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "a keyboard");
+    const photo = await openPickView(page);
+    await pickPoint(page, photo.nose);
+    const nose = await markerPick(page, "nose");
+    await pickPoint(page, photo.tail);
+    const tail = await markerPick(page, "tail");
+    const scale = await stageScale(page);
+
+    // The tail was placed last, so the arrows move the tail and leave the nose alone.
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
+    const tailLeft = await markerPick(page, "tail");
+    expect((tailLeft.x - tail.x) * scale).toBeCloseTo(-2 * NUDGE_DOTS, 1);
+    expect(tailLeft.y).toBe(tail.y);
+    expect(await markerPick(page, "nose")).toEqual(nose);
+
+    // Drag the nose marker: now the arrows move the nose, and the tail stays put.
+    const noseOnScreen = await screenOf(page, nose);
+    await mouseDrag(page, noseOnScreen, { x: noseOnScreen.x + 15, y: noseOnScreen.y });
+    const dragged = await markerPick(page, "nose");
+    expect(dragged).not.toEqual(nose);
+    await page.keyboard.press("ArrowUp");
+    const noseUp = await markerPick(page, "nose");
+    expect((noseUp.y - dragged.y) * scale).toBeCloseTo(-NUDGE_DOTS, 1);
+    expect(noseUp.x).toBe(dragged.x);
+    expect(await markerPick(page, "tail")).toEqual(tailLeft);
+
+    // Zoomed in a step, Shift+arrow moves the nose ten dots at the new scale, and never zooms, pans or scrolls.
+    await page.locator('[data-pick-zoom="in"]').click();
+    await expect(zoomLevel(page)).toHaveText(`${1 + ZOOM_STEP}x`);
+    await nextFrame(page);
+    const zoomedScale = await stageScale(page);
+    const corner = await screenOf(page, { x: 0, y: 0 });
+    await page.keyboard.press("Shift+ArrowRight");
+    const noseRight = await markerPick(page, "nose");
+    expect((noseRight.x - noseUp.x) * zoomedScale).toBeCloseTo(NUDGE_SHIFT_DOTS, 1);
+    expect(noseRight.y).toBe(noseUp.y);
+    await expect(zoomLevel(page)).toHaveText(`${1 + ZOOM_STEP}x`);
+    await nextFrame(page);
+    const cornerAfter = await screenOf(page, { x: 0, y: 0 });
+    expect(Math.hypot(cornerAfter.x - corner.x, cornerAfter.y - corner.y)).toBeLessThan(0.01);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    expect(await markerPick(page, "tail")).toEqual(tailLeft);
+
+    // Once the view has closed, arrow keys change no pick.
+    await page.locator("[data-pick-tips]").getByRole("button", { name: "Done" }).click();
+    await expect(page.locator("[data-pick-tips]")).toHaveCount(0);
+    const kept = await layerPicks(page);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await nextFrame(page);
+    expect(await layerPicks(page)).toEqual(kept);
+  });
+
+  test("desktop: a chip focused or pressed makes its tip the one the arrows move; its own arrows move it once; Escape still cancels (quick 261220-j91)", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "a keyboard");
+    const photo = await openPickView(page);
+    await pickPoint(page, photo.nose);
+    const nose = await markerPick(page, "nose");
+    await pickPoint(page, photo.tail);
+    const tail = await markerPick(page, "tail");
+    const scale = await stageScale(page);
+    const noseChip = page.getByRole("button", { name: "Nose tip" });
+    const tailChip = page.getByRole("button", { name: "Tail tip" });
+    const cancel = page.locator("[data-pick-tips]").getByRole("button", { name: PHOTO_GUIDE_COPY.cancel });
+
+    // The tail was placed last, but focusing the nose chip makes the nose the one the arrows move, even once the
+    // keyboard's focus has gone on to Cancel.
+    await noseChip.focus();
+    await cancel.focus();
+    await page.keyboard.press("ArrowRight");
+    const noseRight = await markerPick(page, "nose");
+    expect((noseRight.x - nose.x) * scale).toBeCloseTo(NUDGE_DOTS, 1);
+    expect(noseRight.y).toBe(nose.y);
+    expect(await markerPick(page, "tail")).toEqual(tail);
+
+    // A focused chip's own arrow moves its own tip exactly once, never twice.
+    await tailChip.focus();
+    await page.keyboard.press("ArrowDown");
+    const tailDown = await markerPick(page, "tail");
+    expect((tailDown.y - tail.y) * scale).toBeCloseTo(NUDGE_DOTS, 1);
+    expect(tailDown.x).toBe(tail.x);
+    expect(await markerPick(page, "nose")).toEqual(noseRight);
+
+    // Escape still cancels the view.
+    await page.keyboard.press("Escape");
+    await expect(page.locator("[data-pick-tips]")).toHaveCount(0);
+  });
+
   test("desktop: a level line through each tip right across the view, the stringer past both, the loupe above the cursor at ×6 or more", async ({
     page,
   }, testInfo) => {

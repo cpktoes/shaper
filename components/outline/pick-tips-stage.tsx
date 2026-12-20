@@ -13,7 +13,8 @@
  * - a second finger landing starts a pinch: it takes back a tip that same press placed and ends any slide.
  *
  * Every pick goes from the pointer to picture pixels through the stage's own screen matrix, then through
- * `clampToPhoto`, so a tip can never leave the picture. The stage reports its picks and its phase; it holds no control
+ * `clampToPhoto`, so a tip can never leave the picture. The stage reports its picks, its phase and which tip a press last
+ * placed or took (so the view's arrow keys follow it, quick 261220-j91); it holds no control
  * (every button of the view lives in `pick-tips-dialog.tsx`) and reads no store.
  */
 import {
