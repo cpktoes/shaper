@@ -15,12 +15,17 @@ import { dismissChrome } from "./helpers/sheet-pages";
  * a tab that refuses to print or is closed at once throws nothing at the page. What is not proven: whether Safari then shows
  * a real print window with real pages. Headless WebKit has no print window and no PDF viewer, so the tab's print is counted
  * rather than run, and only the founder's own Safari can show the rest.
+ *
+ * The Print strip in the app's own tab (quick 261219-x69) is proven here too: it appears after TEMPLATE's Print, its Print
+ * reaches the PDF's tab once more, Show Tab brings that tab forward, and it goes when the tab is closed. Still not proven:
+ * whether Safari honours a print asked from the app's tab, which only the founder's Safari shows.
  */
 
 type Recorded = {
   __printCalls: number;
   __blobs: Blob[];
   __tabPrintCalls: number;
+  __tabFocusCalls: number;
   __tabPrintSeen: { href: string; readyState: string }[];
   __printTab: Window | null;
 };
@@ -38,6 +43,7 @@ async function recordPrints(page: Page, options: { tabRefuses?: boolean } = {}) 
       w.__printCalls = 0;
       w.__blobs = [];
       w.__tabPrintCalls = 0;
+      w.__tabFocusCalls = 0;
       w.__tabPrintSeen = [];
       w.__printTab = null;
       window.print = () => {
@@ -60,6 +66,12 @@ async function recordPrints(page: Page, options: { tabRefuses?: boolean } = {}) 
                 w.__tabPrintCalls += 1;
                 w.__tabPrintSeen.push({ href: target.location.href, readyState: target.document.readyState });
                 if (tabRefuses) throw new Error("This tab refuses to print");
+              };
+            }
+            if (property === "focus") {
+              return () => {
+                w.__tabFocusCalls += 1;
+                target.focus();
               };
             }
             const value = Reflect.get(target, property);
@@ -104,6 +116,51 @@ async function openPrintTemplate(page: Page) {
 }
 
 const tabPrintCalls = (page: Page) => page.evaluate(() => (window as unknown as Recorded).__tabPrintCalls);
+const tabFocusCalls = (page: Page) => page.evaluate(() => (window as unknown as Recorded).__tabFocusCalls);
+const pagePrintCalls = (page: Page) => page.evaluate(() => (window as unknown as Recorded).__printCalls);
+
+test("desktop Safari: the app shows a strip with a Print button while the PDF's tab is open, and it goes when the tab closes", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-safari", "the desktop Safari print path is proven on real WebKit alone");
+  test.setTimeout(180_000);
+  await dismissChrome(page);
+  await recordPrints(page);
+  const errors = collectPageErrors(page);
+  const { dialog, print } = await openPrintTemplate(page);
+
+  const [tab] = await Promise.all([page.waitForEvent("popup"), print.click()]);
+  await expect.poll(() => tab.url(), { message: "the PDF opens in a tab to print from", timeout: 60_000 }).toMatch(/^blob:/);
+  await expect.poll(() => tabPrintCalls(page), { message: "the automatic print", timeout: 30_000 }).toBe(1);
+  await expect(dialog).toBeHidden();
+
+  // The strip is in the app's own tab, under the top bar, as wide as the window: a strip in the page, not a floating pill.
+  const notice = page.locator("[data-print-tab-notice]");
+  await expect(notice).toBeVisible();
+  await expect(notice.getByText("Your printout is open in another tab.", { exact: true })).toHaveCount(1);
+  const box = await notice.boundingBox();
+  const viewport = page.viewportSize();
+  expect(box && viewport && Math.abs(box.width - viewport.width), "the strip spans the window").toBeLessThanOrEqual(1);
+
+  // Its Print asks the PDF's tab to print once more, bringing it forward first.
+  await page.bringToFront();
+  await page.locator("[data-print-tab-notice-print]").click();
+  await expect.poll(() => tabPrintCalls(page), { message: "the strip's Print reaches the tab", timeout: 10_000 }).toBe(2);
+  expect(await tabFocusCalls(page), "the automatic print focused once, the strip's Print once").toBe(2);
+
+  // Show Tab only brings the tab forward.
+  await page.bringToFront();
+  await page.locator("[data-print-tab-notice-show]").click();
+  await expect.poll(() => tabFocusCalls(page), { message: "Show Tab focuses the tab", timeout: 10_000 }).toBe(3);
+  expect(await tabPrintCalls(page), "Show Tab never prints").toBe(2);
+  await expect(notice).toBeVisible();
+
+  // Closing the PDF's tab takes the strip away by itself.
+  await tab.close();
+  await expect(notice).toHaveCount(0, { timeout: 10_000 });
+  expect(errors).toEqual([]);
+  expect(await pagePrintCalls(page), "the page's own print is never asked").toBe(0);
+});
 
 test("desktop Safari: TEMPLATE's Print opens the PDF in a new tab, which then prints by itself", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-safari", "the desktop Safari print path is proven on real WebKit alone");

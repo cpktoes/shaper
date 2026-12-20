@@ -14,7 +14,10 @@
  *   own viewer, and once it has loaded there the app asks that tab to print, so Safari's print
  *   window comes up by itself (Safari may first ask "This webpage is trying to print"). If Safari
  *   ignores that, the PDF is still open in the tab and File > Print or Cmd-P prints it (the founder,
- *   2026-12-19: Cmd-P alone is not good enough).
+ *   2026-12-19: Cmd-P alone is not good enough). While that tab stays open, the app's own tab shows a
+ *   strip under the top bar with a Print button the shaper can see (the founder, 2026-12-19: "Add a
+ *   visible print button too", quick 261219-x69). The strip's Print asks the same tab to print again
+ *   through the same guarded call the automatic print uses, so this file stays the only one that prints.
  * - **A finger on an iPhone or iPad** gets the PDF opened in a new tab too: Safari cannot print a
  *   PDF from inside a page (it prints only the page around it), so the tab is where it prints from —
  *   Share → Print.
@@ -47,6 +50,9 @@ const TAB_LOAD_MAX_LOOKS = 60;
 
 /** A moment after the PDF has loaded, so Safari's viewer has drawn its pages before it prints. */
 const TAB_PRINT_SETTLE_MS = 1_000;
+
+/** How often the app checks that the PDF's tab is still open, so the strip about it goes when the tab does (desktop Safari). */
+const PRINT_TAB_WATCH_MS = 500;
 
 /**
  * True for Safari on a Mac alone. Desktop Safari exists only on macOS, so the Mac's own user-agent is
@@ -99,6 +105,21 @@ export function openPrintTab(): Window | null {
 }
 
 /**
+ * Brings `tab` to the front and asks it to print — the one guarded print of a PDF's tab, used both by
+ * the automatic print and by the strip's Print button. A closed tab is left alone; if Safari refuses
+ * the print, nothing is thrown and the tab is never closed, so the PDF stays open there for Cmd-P.
+ */
+function printTabNow(tab: Window): void {
+  try {
+    if (tab.closed) return;
+    tab.focus();
+    tab.print();
+  } catch {
+    // Safari refused the print: the PDF stays open in its tab for Cmd-P.
+  }
+}
+
+/**
  * Waits for the PDF to arrive in `tab` (desktop Safari's print tab), then asks that tab to print
  * itself once, so Safari's print window comes up without Cmd-P.
  *
@@ -118,21 +139,12 @@ export function openPrintTab(): Window | null {
  */
 export function printTabWhenLoaded(tab: Window, url: string): void {
   let looks = 0;
-  const printNow = () => {
-    try {
-      if (tab.closed) return;
-      tab.focus();
-      tab.print();
-    } catch {
-      // Safari refused the print: the PDF stays open in its tab for Cmd-P.
-    }
-  };
   const look = () => {
     looks += 1;
     try {
       if (tab.closed) return;
       if (tab.location.href === url && tab.document.readyState === "complete") {
-        window.setTimeout(printNow, TAB_PRINT_SETTLE_MS);
+        window.setTimeout(() => printTabNow(tab), TAB_PRINT_SETTLE_MS);
         return;
       }
       if (looks < TAB_LOAD_MAX_LOOKS) window.setTimeout(look, TAB_LOAD_LOOK_MS);
@@ -143,10 +155,125 @@ export function printTabWhenLoaded(tab: Window, url: string): void {
   window.setTimeout(look, TAB_LOAD_LOOK_MS);
 }
 
+/*
+ * The strip in the app's own tab (quick 261219-x69). After desktop Safari's PDF opens in its own tab,
+ * the app remembers that one tab, and the strip under the top bar offers Print, Show Tab and a cross
+ * while it stays open. Only `printPdf`'s desktop-Safari branch ever remembers a tab, so no other browser
+ * or device can show the strip. A newer printout replaces the remembered tab.
+ */
+
+/** The one PDF tab the strip is about, with the PDF's own address, or nothing. */
+let rememberedPrintTab: { tab: Window; url: string } | null = null;
+
+/** Everything that wants to hear when the strip should show or go (the strip itself). */
+const printTabListeners = new Set<() => void>();
+
+function tellPrintTabListeners(): void {
+  for (const listener of printTabListeners) listener();
+}
+
+/** Remembers `tab` as the one the strip is about, and starts checking every half second that it is still open. */
+function rememberPrintTab(tab: Window, url: string): void {
+  rememberedPrintTab = { tab, url };
+  tellPrintTabListeners();
+  window.setTimeout(() => watchPrintTab(tab), PRINT_TAB_WATCH_MS);
+}
+
+/**
+ * Forgets `tab` — but only when it is still the remembered one, so the last check of an older printout's
+ * tab never hides the strip about a newer one.
+ */
+function forgetPrintTab(tab: Window): void {
+  if (rememberedPrintTab?.tab !== tab) return;
+  rememberedPrintTab = null;
+  tellPrintTabListeners();
+}
+
+/**
+ * One check of the remembered tab: forgets it once it is closed, or once it cannot be read (the shaper
+ * moved it to another site), and otherwise checks again in half a second. Safari slows a background
+ * tab's timers to about once a second, so while the shaper is in the PDF's tab this runs about once a
+ * second and the strip may take a second to go. There is no limit on the checks: the strip stays as
+ * long as the tab does.
+ */
+function watchPrintTab(tab: Window): void {
+  if (rememberedPrintTab?.tab !== tab) return;
+  try {
+    if (tab.closed) {
+      forgetPrintTab(tab);
+    } else {
+      void tab.location.href; // throws once the tab has moved to another site
+    }
+  } catch {
+    forgetPrintTab(tab);
+  }
+  if (rememberedPrintTab?.tab === tab) window.setTimeout(() => watchPrintTab(tab), PRINT_TAB_WATCH_MS);
+}
+
+/** Lets the strip hear when it should show or go; returns the call that stops it listening. */
+export function subscribeToPrintTabNotice(listener: () => void): () => void {
+  printTabListeners.add(listener);
+  return () => {
+    printTabListeners.delete(listener);
+  };
+}
+
+/** True while a printout's tab is open and the strip should show (Safari on a Mac with a mouse or trackpad alone). */
+export function isPrintTabNoticeShown(): boolean {
+  return rememberedPrintTab !== null;
+}
+
+/**
+ * The strip's Print: asks the PDF's tab to print again, through the same guarded call as the automatic
+ * print. It prints only while the tab is open, still shows this PDF and has finished loading it. A tab
+ * that has closed, moved to another page or cannot be read is forgotten instead, which hides the strip;
+ * a PDF still loading is left alone and the strip stays. After a print the strip stays for another copy.
+ */
+export function printOpenTabAgain(): void {
+  const remembered = rememberedPrintTab;
+  if (!remembered) return;
+  const { tab, url } = remembered;
+  try {
+    if (tab.closed || tab.location.href !== url) {
+      forgetPrintTab(tab);
+      return;
+    }
+    if (tab.document.readyState !== "complete") return;
+  } catch {
+    forgetPrintTab(tab);
+    return;
+  }
+  printTabNow(tab);
+}
+
+/** The strip's Show Tab: brings the PDF's tab to the front without printing; a closed or unreadable tab is forgotten. */
+export function showOpenPrintTab(): void {
+  const remembered = rememberedPrintTab;
+  if (!remembered) return;
+  const { tab } = remembered;
+  try {
+    if (tab.closed) {
+      forgetPrintTab(tab);
+      return;
+    }
+    tab.focus();
+  } catch {
+    forgetPrintTab(tab);
+  }
+}
+
+/** The strip's cross: hides the strip and forgets the tab, leaving the PDF's tab itself open and untouched. */
+export function dismissPrintTabNotice(): void {
+  if (!rememberedPrintTab) return;
+  rememberedPrintTab = null;
+  tellPrintTabListeners();
+}
+
 /**
  * Prints `doc`: into `tab` when one was opened for a finger or desktop Safari, otherwise through an
  * invisible frame on this page. On desktop Safari with a mouse or trackpad the tab is then asked to
- * print itself once the PDF has loaded there (`printTabWhenLoaded`). `fileName` names the PDF (its
+ * print itself once the PDF has loaded there (`printTabWhenLoaded`), and the app's own tab shows the
+ * strip with a visible Print button while that tab stays open (quick 261219-x69). `fileName` names the PDF (its
  * title, which the print window's "Save as PDF" offers as the name) and the download Android gets, or
  * a blocked or closed tab falls back to.
  */
@@ -161,7 +288,10 @@ export function printPdf(doc: jsPDF, fileName: string, tab: Window | null): void
     const url = URL.createObjectURL(doc.output("blob"));
     tab.location.href = url;
     window.setTimeout(() => URL.revokeObjectURL(url), TAB_URL_LIFETIME_MS);
-    if (printsTabByItself()) printTabWhenLoaded(tab, url);
+    if (printsTabByItself()) {
+      printTabWhenLoaded(tab, url);
+      rememberPrintTab(tab, url);
+    }
     return;
   }
 
