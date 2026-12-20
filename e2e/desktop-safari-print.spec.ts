@@ -2,32 +2,84 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { dismissChrome } from "./helpers/sheet-pages";
 
 /**
- * Desktop Safari prints through a new tab (quick 261218-vwe).
+ * Desktop Safari prints through a new tab (quick 261218-vwe), and that tab now prints by itself (quick 261219-vk9).
  *
  * Safari on a Mac cannot print a PDF from inside a hidden frame: it said "This webpage is trying to print" and then showed
  * a print preview of a grey box and a blank page (the founder, 2026-12-18). So on Safari with a mouse or trackpad the PDF
- * opens in its own new tab, the way it already did on an iPhone, and the shaper prints it from Safari's own viewer.
+ * opens in its own new tab, the way it already did on an iPhone. Cmd-P alone was not good enough (the founder, 2026-12-19),
+ * so once the PDF has loaded in that tab the app asks the tab to print itself.
  *
  * This runs only on the desktop-safari project: the real WebKit engine with a Mac Safari user-agent and a fine pointer, so the
- * tab is chosen by the Safari rule and not by the finger rule. No agent can drive Safari's own print preview; what is proven
- * here is the route: a tab holding the PDF, no hidden frame, and the page's own print never asked.
+ * tab is chosen by the Safari rule and not by the finger rule. What is proven here: a tab holding the PDF, no hidden frame,
+ * the page's own print never asked, the tab's print asked exactly once and only after the PDF in it had finished loading, and
+ * a tab that refuses to print or is closed at once throws nothing at the page. What is not proven: whether Safari then shows
+ * a real print window with real pages. Headless WebKit has no print window and no PDF viewer, so the tab's print is counted
+ * rather than run, and only the founder's own Safari can show the rest.
  */
 
-/** Records every blob the page makes and every call of the browser's own print, before anything runs. */
-async function recordPrints(page: Page) {
-  await page.addInitScript(() => {
-    const w = window as unknown as { __printCalls: number; __blobs: Blob[] };
-    w.__printCalls = 0;
-    w.__blobs = [];
-    window.print = () => {
-      w.__printCalls += 1;
-    };
-    const original = URL.createObjectURL.bind(URL);
-    URL.createObjectURL = (object: Blob | MediaSource) => {
-      if (object instanceof Blob) w.__blobs.push(object);
-      return original(object);
-    };
-  });
+type Recorded = {
+  __printCalls: number;
+  __blobs: Blob[];
+  __tabPrintCalls: number;
+  __tabPrintSeen: { href: string; readyState: string }[];
+  __printTab: Window | null;
+};
+
+/**
+ * Records every blob the page makes, every call of the browser's own print, and every call of the PDF tab's print, before
+ * anything runs. The page's `window.open` is wrapped so the tab the app receives is a stand-in for the real one: everything is
+ * passed through to the real tab except `print`, which is counted (with what the tab showed at that moment) and, when
+ * `tabRefuses` is set, throws the way a refusing Safari would. Only this opener page is wrapped, never the PDF tab itself.
+ */
+async function recordPrints(page: Page, options: { tabRefuses?: boolean } = {}) {
+  await page.addInitScript(
+    ({ tabRefuses }) => {
+      const w = window as unknown as Recorded;
+      w.__printCalls = 0;
+      w.__blobs = [];
+      w.__tabPrintCalls = 0;
+      w.__tabPrintSeen = [];
+      w.__printTab = null;
+      window.print = () => {
+        w.__printCalls += 1;
+      };
+      const original = URL.createObjectURL.bind(URL);
+      URL.createObjectURL = (object: Blob | MediaSource) => {
+        if (object instanceof Blob) w.__blobs.push(object);
+        return original(object);
+      };
+      const realOpen = window.open.bind(window);
+      window.open = (...args: Parameters<typeof window.open>) => {
+        const real = realOpen(...args);
+        if (!real) return null;
+        w.__printTab = real;
+        return new Proxy(real, {
+          get(target, property) {
+            if (property === "print") {
+              return () => {
+                w.__tabPrintCalls += 1;
+                w.__tabPrintSeen.push({ href: target.location.href, readyState: target.document.readyState });
+                if (tabRefuses) throw new Error("This tab refuses to print");
+              };
+            }
+            const value = Reflect.get(target, property);
+            return typeof value === "function" ? value.bind(target) : value;
+          },
+          set(target, property, value) {
+            return Reflect.set(target, property, value);
+          },
+        });
+      };
+    },
+    { tabRefuses: options.tabRefuses ?? false },
+  );
+}
+
+/** Collects every uncaught error on the opener page, so a test can prove nothing broke. */
+function collectPageErrors(page: Page): Error[] {
+  const errors: Error[] = [];
+  page.on("pageerror", (error) => errors.push(error));
+  return errors;
 }
 
 /** Waits until React owns the element, so a click right after the page loads never lands on server HTML. */
@@ -37,12 +89,29 @@ async function waitForReactOwned(locator: Locator) {
     .toBe(true);
 }
 
-test("desktop Safari: TEMPLATE's Print opens the PDF in a new tab, with no hidden print frame", async ({ page }, testInfo) => {
+/** Opens TEMPLATE, opens its Print Template window, and returns that window and its Print button. */
+async function openPrintTemplate(page: Page) {
+  await page.goto("/design/outline");
+  const trigger = page.getByRole("button", { name: "Print Template" }).filter({ visible: true }).first();
+  await expect(trigger).toBeVisible({ timeout: 30_000 });
+  await waitForReactOwned(trigger);
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "Print Template" });
+  await expect(dialog).toBeVisible();
+  const print = dialog.getByRole("button", { name: "Print", exact: true });
+  await expect(print).toBeVisible();
+  return { dialog, print };
+}
+
+const tabPrintCalls = (page: Page) => page.evaluate(() => (window as unknown as Recorded).__tabPrintCalls);
+
+test("desktop Safari: TEMPLATE's Print opens the PDF in a new tab, which then prints by itself", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-safari", "the desktop Safari print path is proven on real WebKit alone");
   test.setTimeout(180_000);
   await dismissChrome(page);
   await recordPrints(page);
-  await page.goto("/design/outline");
+  const errors = collectPageErrors(page);
+  const { dialog, print } = await openPrintTemplate(page);
 
   // The browser is what this test claims: Safari on a Mac, with a mouse or trackpad rather than a finger.
   const identity = await page.evaluate(() => ({
@@ -52,29 +121,66 @@ test("desktop Safari: TEMPLATE's Print opens the PDF in a new tab, with no hidde
   expect(identity.userAgent).toMatch(/Macintosh.*Version\/[\d.]+ Safari/);
   expect(identity.coarse, "a fine pointer, so the tab comes from the Safari rule").toBe(false);
 
-  const trigger = page.getByRole("button", { name: "Print Template" }).filter({ visible: true }).first();
-  await expect(trigger).toBeVisible({ timeout: 30_000 });
-  await waitForReactOwned(trigger);
-  await trigger.click();
-  const dialog = page.getByRole("dialog", { name: "Print Template" });
-  await expect(dialog).toBeVisible();
-
-  const print = dialog.getByRole("button", { name: "Print", exact: true });
-  await expect(print).toBeVisible();
   const [tab] = await Promise.all([page.waitForEvent("popup"), print.click()]);
   await expect.poll(() => tab.url(), { message: "the PDF opens in a tab to print from", timeout: 60_000 }).toMatch(/^blob:/);
 
+  // Once the PDF has loaded there, the app asks the tab to print — once, not on every look.
+  await expect.poll(() => tabPrintCalls(page), { message: "the PDF's tab is asked to print", timeout: 30_000 }).toBe(1);
+  await page.waitForTimeout(3_000);
+  expect(await tabPrintCalls(page), "it prints once").toBe(1);
+  const seen = await page.evaluate(() => (window as unknown as Recorded).__tabPrintSeen);
+  expect(seen).toHaveLength(1);
+  expect(seen[0].href, "asked while the tab held the PDF").toMatch(/^blob:/);
+  expect(seen[0].readyState, "asked after the PDF had loaded, not before").toBe("complete");
+
   const blobs = await page.evaluate(async () => {
-    const recorded = (window as unknown as { __blobs: Blob[] }).__blobs;
+    const recorded = (window as unknown as Recorded).__blobs;
     return Promise.all(recorded.map(async (blob) => ({ type: blob.type, head: await blob.slice(0, 5).text() })));
   });
   expect(blobs.some((blob) => blob.type === "application/pdf" && blob.head === "%PDF-")).toBe(true);
   // No hidden print frame, and the page's own print was never asked: Safari prints from the tab.
   await expect(page.locator("iframe[data-print-pdf]")).toHaveCount(0);
-  expect(await page.evaluate(() => (window as unknown as { __printCalls: number }).__printCalls)).toBe(0);
+  expect(await page.evaluate(() => (window as unknown as Recorded).__printCalls)).toBe(0);
   await tab.close();
 
   // Once the PDF has been handed over the Print Template window closes, as it does after any print; a failure would keep it
   // open with an error instead.
   await expect(dialog).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test("desktop Safari: a tab that refuses to print leaves the PDF open and breaks nothing", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-safari", "the desktop Safari print path is proven on real WebKit alone");
+  test.setTimeout(180_000);
+  await dismissChrome(page);
+  await recordPrints(page, { tabRefuses: true });
+  const errors = collectPageErrors(page);
+  const { dialog, print } = await openPrintTemplate(page);
+
+  const [tab] = await Promise.all([page.waitForEvent("popup"), print.click()]);
+  await expect.poll(() => tab.url(), { message: "the PDF opens in a tab to print from", timeout: 60_000 }).toMatch(/^blob:/);
+  await expect.poll(() => tabPrintCalls(page), { message: "the PDF's tab is asked to print", timeout: 30_000 }).toBe(1);
+
+  expect(errors, "a refused print throws nothing at the page").toEqual([]);
+  expect(tab.isClosed(), "the PDF stays open in its tab for Cmd-P").toBe(false);
+  await expect(dialog).toBeHidden();
+  await tab.close();
+});
+
+test("desktop Safari: a tab closed straight away is never printed and breaks nothing", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-safari", "the desktop Safari print path is proven on real WebKit alone");
+  test.setTimeout(180_000);
+  await dismissChrome(page);
+  await recordPrints(page);
+  const errors = collectPageErrors(page);
+  const { print } = await openPrintTemplate(page);
+
+  // Depending on timing the app either downloads the PDF (closed before it was handed over) or stops looking (closed after);
+  // both are correct, so neither is asserted — only that nothing prints and nothing breaks.
+  const [tab] = await Promise.all([page.waitForEvent("popup"), print.click()]);
+  await tab.close();
+  await page.waitForTimeout(5_000);
+
+  expect(await tabPrintCalls(page), "a closed tab is never printed").toBe(0);
+  expect(errors, "a closed tab throws nothing at the page").toEqual([]);
 });

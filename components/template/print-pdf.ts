@@ -11,7 +11,10 @@
  * - **Safari on a Mac** gets the PDF opened in a new tab. Desktop Safari cannot print a PDF from
  *   inside a frame: it said "This webpage is trying to print", then showed a print preview of a
  *   solid grey box and a blank page (the founder, 2026-12-18). In the tab the PDF shows in Safari's
- *   own viewer, and the shaper prints it from there with File > Print or Cmd-P.
+ *   own viewer, and once it has loaded there the app asks that tab to print, so Safari's print
+ *   window comes up by itself (Safari may first ask "This webpage is trying to print"). If Safari
+ *   ignores that, the PDF is still open in the tab and File > Print or Cmd-P prints it (the founder,
+ *   2026-12-19: Cmd-P alone is not good enough).
  * - **A finger on an iPhone or iPad** gets the PDF opened in a new tab too: Safari cannot print a
  *   PDF from inside a page (it prints only the page around it), so the tab is where it prints from —
  *   Share → Print.
@@ -33,6 +36,18 @@ export const PRINT_FRAME_ATTRIBUTE = "data-print-pdf";
 /** How long a finished PDF's address is kept for the tab that shows it before it is let go. */
 const TAB_URL_LIFETIME_MS = 60_000;
 
+/** How often the app looks to see whether the PDF has arrived in its tab (desktop Safari). */
+const TAB_LOAD_LOOK_MS = 250;
+
+/**
+ * About fifteen seconds of looking (longer when Safari slows a background tab's timers), then it gives
+ * up and leaves the tab for Cmd-P.
+ */
+const TAB_LOAD_MAX_LOOKS = 60;
+
+/** A moment after the PDF has loaded, so Safari's viewer has drawn its pages before it prints. */
+const TAB_PRINT_SETTLE_MS = 1_000;
+
 /**
  * True for Safari on a Mac alone. Desktop Safari exists only on macOS, so the Mac's own user-agent is
  * required; Chrome, Firefox, Edge and Opera on a Mac, every Android browser, Linux WebKit browsers and
@@ -51,8 +66,21 @@ export function isDesktopSafari(userAgent: string): boolean {
  * than printing in place.
  */
 function printsInTab(): boolean {
-  const coarse = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
-  return coarse || isDesktopSafari(navigator.userAgent);
+  return hasCoarsePointer() || isDesktopSafari(navigator.userAgent);
+}
+
+/** True when the device in hand is a finger rather than a mouse or trackpad. */
+function hasCoarsePointer(): boolean {
+  return typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+}
+
+/**
+ * True for desktop Safari with a mouse or trackpad alone — the one browser whose PDF tab is asked to
+ * print by itself. An iPad asking for the desktop site claims to be Mac Safari but is a finger, so it
+ * is false here and keeps its tab exactly as before (Share → Print).
+ */
+function printsTabByItself(): boolean {
+  return isDesktopSafari(navigator.userAgent) && !hasCoarsePointer();
 }
 
 /** True on Android, whose browser downloads a PDF rather than showing it in a tab. */
@@ -71,9 +99,56 @@ export function openPrintTab(): Window | null {
 }
 
 /**
+ * Waits for the PDF to arrive in `tab` (desktop Safari's print tab), then asks that tab to print
+ * itself once, so Safari's print window comes up without Cmd-P.
+ *
+ * It looks at the tab from the app's side every `TAB_LOAD_LOOK_MS` rather than listening for the
+ * tab's own load: Safari can replace the empty tab's window when the PDF arrives, so a listener added
+ * to it may never hear anything, while looking from here works whichever way Safari does it. The tab
+ * comes to the front when it opens, so this app's own tab is in the background and Safari slows its
+ * timers to about once a second; the looks are therefore counted, not timed, and a slow look only
+ * delays the print. Once the tab shows this PDF's own address fully loaded, it waits
+ * `TAB_PRINT_SETTLE_MS` for Safari's viewer to draw the pages, then focuses the tab and prints it.
+ *
+ * Safari usually asks "This webpage is trying to print. Do you want to print this webpage?" first;
+ * that question is expected, and its Print button carries on. Every look and the print itself are
+ * guarded: a closed tab, a tab the app may not read, a tab that never loads within the looks allowed,
+ * or Safari refusing the print all stop quietly, never close the tab, and leave the PDF open there for
+ * Cmd-P and File > Save As. It prints once at most.
+ */
+export function printTabWhenLoaded(tab: Window, url: string): void {
+  let looks = 0;
+  const printNow = () => {
+    try {
+      if (tab.closed) return;
+      tab.focus();
+      tab.print();
+    } catch {
+      // Safari refused the print: the PDF stays open in its tab for Cmd-P.
+    }
+  };
+  const look = () => {
+    looks += 1;
+    try {
+      if (tab.closed) return;
+      if (tab.location.href === url && tab.document.readyState === "complete") {
+        window.setTimeout(printNow, TAB_PRINT_SETTLE_MS);
+        return;
+      }
+      if (looks < TAB_LOAD_MAX_LOOKS) window.setTimeout(look, TAB_LOAD_LOOK_MS);
+    } catch {
+      // The tab could not be read (moved elsewhere, or torn down mid-look): stop looking.
+    }
+  };
+  window.setTimeout(look, TAB_LOAD_LOOK_MS);
+}
+
+/**
  * Prints `doc`: into `tab` when one was opened for a finger or desktop Safari, otherwise through an
- * invisible frame on this page. `fileName` names the PDF (its title, which the print window's "Save as
- * PDF" offers as the name) and the download Android gets, or a blocked or closed tab falls back to.
+ * invisible frame on this page. On desktop Safari with a mouse or trackpad the tab is then asked to
+ * print itself once the PDF has loaded there (`printTabWhenLoaded`). `fileName` names the PDF (its
+ * title, which the print window's "Save as PDF" offers as the name) and the download Android gets, or
+ * a blocked or closed tab falls back to.
  */
 export function printPdf(doc: jsPDF, fileName: string, tab: Window | null): void {
   doc.setDocumentProperties({ title: fileName.replace(/\.pdf$/i, "") });
@@ -86,6 +161,7 @@ export function printPdf(doc: jsPDF, fileName: string, tab: Window | null): void
     const url = URL.createObjectURL(doc.output("blob"));
     tab.location.href = url;
     window.setTimeout(() => URL.revokeObjectURL(url), TAB_URL_LIFETIME_MS);
+    if (printsTabByItself()) printTabWhenLoaded(tab, url);
     return;
   }
 
