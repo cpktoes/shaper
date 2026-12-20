@@ -574,6 +574,8 @@ test.describe("the Pick the Tips view (Phase 23, 23-03)", () => {
     await page.mouse.move(tailOnScreen.x, tailOnScreen.y);
     await page.mouse.down();
     let loupe = await loupeOnScreen(page);
+    // 85 dots round with a mouse: 25% over sketch 028's 68 (quick 261220-k0m).
+    expect(loupe.radius).toBeCloseTo(85, 1);
     expect(Math.abs(loupe.centre.x - tailOnScreen.x)).toBeLessThan(1);
     expect(loupe.centre.y).toBeLessThan(tailOnScreen.y - loupe.radius);
     expect(loupe.label).toBe("×6");
@@ -661,11 +663,15 @@ test.describe("the Pick the Tips view (Phase 23, 23-03)", () => {
       touchPoints: [{ x: tailOnScreen.x + 4, y: tailOnScreen.y, id: 0 }],
     });
     const loupe = await loupeOnScreen(page);
-    expect(loupe.radius).toBeCloseTo(58, 1);
+    // 72.5 dots round on a finger: 25% over sketch 028's 58 (quick 261220-k0m).
+    expect(loupe.radius).toBeCloseTo(72.5, 1);
     expect(Math.abs(loupe.centre.x - (tailOnScreen.x + 4))).toBeLessThan(1);
     expect(loupe.label).toBe("×6");
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await expect(page.locator("[data-pick-loupe]")).toHaveCount(0);
+    // A phone has no arrow keys, so no chip is ringed for them (quick 261220-k0m).
+    await expect(page.locator('[data-pick-marker="tail"]')).toHaveCount(1);
+    await expect(page.locator("[data-arrow-keys]")).toHaveCount(0);
   });
 
   test("desktop: the founder's words at every moment, the mouse's hint, and the chips follow", async ({ page }, testInfo) => {
@@ -673,9 +679,18 @@ test.describe("the Pick the Tips view (Phase 23, 23-03)", () => {
     const photo = await openPickView(page);
     const instruction = page.locator("[data-pick-instruction]");
     await expect(page.locator("[data-pick-hint]")).toHaveText(PHOTO_GUIDE_COPY.hintFine);
+    // The wording the founder approved on 2026-12-20, pinned to his approval and not just to the copy file.
+    await expect(page.locator("[data-pick-hint]")).toHaveText(
+      "Scroll or use + to zoom in on a tip; drag the photo to move it. The arrow keys nudge the last tip you touched \u2014 hold Shift for bigger steps.",
+    );
+    const noseChip = page.locator('[data-pick-chip="nose"]');
+    const tailChip = page.locator('[data-pick-chip="tail"]');
+    const borderOf = (chip: typeof noseChip) => chip.evaluate((el) => getComputedStyle(el).borderTopColor);
 
     await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.tapNose);
     await expectChips(page, "next", "waiting");
+    // Before any tip is touched, no chip is ringed for the arrow keys (quick 261220-k0m).
+    await expect(page.locator("[data-arrow-keys]")).toHaveCount(0);
     // Held down on empty picture a mouse press is a click or a drag of the photo, so nothing is placed until it is let go.
     const nose = await screenOf(page, photo.nose);
     await page.mouse.move(nose.x, nose.y);
@@ -685,6 +700,10 @@ test.describe("the Pick the Tips view (Phase 23, 23-03)", () => {
     await page.mouse.up();
     await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.tapTail);
     await expectChips(page, "placed", "next");
+    // The nose just clicked takes the arrows: its chip wears the same accent ring as the tail's "next" chip.
+    await expect(noseChip).toHaveAttribute("data-arrow-keys", "true");
+    await expect(tailChip).not.toHaveAttribute("data-arrow-keys", /.*/);
+    expect(await borderOf(noseChip)).toBe(await borderOf(tailChip));
 
     const tail = await screenOf(page, photo.tail);
     await page.mouse.move(tail.x, tail.y);
@@ -694,14 +713,57 @@ test.describe("the Pick the Tips view (Phase 23, 23-03)", () => {
     await page.mouse.up();
     await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.fineTune);
     await expectChips(page, "placed", "placed");
+    // The tail placed: the ring moves to the tail, and it is the only ring drawn.
+    await expect(tailChip).toHaveAttribute("data-arrow-keys", "true");
+    await expect(noseChip).not.toHaveAttribute("data-arrow-keys", /.*/);
+    const ringed = await borderOf(tailChip);
+    expect(await borderOf(noseChip)).not.toBe(ringed);
 
-    // Sliding the nose again later reads the nose's slide line.
+    // Sliding the nose again later reads the nose's slide line, and the ring goes back to the nose.
     await page.mouse.move(nose.x, nose.y);
     await page.mouse.down();
     await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.slideNose);
     await expectChips(page, "next", "placed");
+    await expect(noseChip).toHaveAttribute("data-arrow-keys", "true");
     await page.mouse.up();
     await expect(instruction).toHaveText(PHOTO_GUIDE_COPY.fineTune);
+    await expect(noseChip).toHaveAttribute("data-arrow-keys", "true");
+    await expect(tailChip).not.toHaveAttribute("data-arrow-keys", /.*/);
+    expect(await borderOf(noseChip)).toBe(ringed);
+  });
+
+  test("desktop: the mouse's hint is one line in a wide window and wraps cleanly in a narrow one (quick 261220-k0m)", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "a mouse");
+    const hint = page.locator("[data-pick-hint]");
+    const measure = async () => {
+      // WebKit can answer no box for a moment after a resize: read until it does.
+      await expect.poll(async () => (await hint.boundingBox()) !== null).toBe(true);
+      return hint.evaluate((el) => {
+        const row = el.parentElement?.parentElement;
+        const style = getComputedStyle(el);
+        return {
+          height: el.getBoundingClientRect().height,
+          lineHeight: parseFloat(style.lineHeight),
+          rowScrolls: row ? row.scrollWidth > row.clientWidth : true,
+          viewScrolls: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        };
+      });
+    };
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await openPickView(page);
+    await expect(hint).toHaveText(PHOTO_GUIDE_COPY.hintFine);
+    let read = await measure();
+    expect(read.height, JSON.stringify(read)).toBeLessThanOrEqual(1.5 * read.lineHeight);
+    const wide = read;
+
+    await page.setViewportSize({ width: 700, height: 800 });
+    await expect.poll(async () => (await measure()).height).toBeGreaterThan(1.5 * wide.lineHeight);
+    read = await measure();
+    expect(read.rowScrolls, JSON.stringify(read)).toBe(false);
+    expect(read.viewScrolls, JSON.stringify(read)).toBe(false);
+    testInfo.annotations.push({ type: "hint", description: JSON.stringify({ wide, narrow: read }) });
   });
 
   test("desktop: a swallow tail reads the very same words", async ({ page }, testInfo) => {

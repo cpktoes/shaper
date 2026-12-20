@@ -179,9 +179,11 @@ describe("stringerDirection — which way the stringer runs, for the loupe", () 
 });
 
 describe("the loupe's size, lift and magnification (the orchestrator's ruling on D-07, 2026-12-18)", () => {
-  it("is 58 dots round on a coarse pointer and 68 with a mouse", () => {
-    expect(loupeRadiusDots(true)).toBe(58);
-    expect(loupeRadiusDots(false)).toBe(68);
+  it("is 72.5 dots round on a coarse pointer and 85 with a mouse: 25% over sketch 028's 58 and 68 (quick 261220-k0m)", () => {
+    expect(loupeRadiusDots(true)).toBe(72.5);
+    expect(loupeRadiusDots(false)).toBe(85);
+    expect(loupeRadiusDots(true)).toBe(1.25 * 58);
+    expect(loupeRadiusDots(false)).toBe(1.25 * 68);
   });
 
   it("is lifted 44 dots clear of the finger", () => {
@@ -225,30 +227,33 @@ describe("the loupe's size, lift and magnification (the orchestrator's ruling on
 
 describe("loupePlace — straight above the pointer, below it near the top, never off the stage sideways", () => {
   const stage = { width: 800, height: 600 };
+  // The radii the view draws with (quick 261220-k0m: 25% bigger than sketch 028's), so every rule is proved at that size.
+  const FINE = loupeRadiusDots(false);
+  const R = loupeRadiusDots(true);
 
   it("sits straight above the pointer by its radius and the lift", () => {
-    expect(loupePlace({ x: 400, y: 400 }, stage, 68)).toEqual({ cx: 400, cy: 400 - 68 - 44, below: false });
+    expect(loupePlace({ x: 400, y: 400 }, stage, FINE)).toEqual({ cx: 400, cy: 400 - FINE - LOUPE_LIFT_DOTS, below: false });
   });
 
   it("drops below the pointer by the same when above would cross the stage's top edge", () => {
-    expect(loupePlace({ x: 400, y: 100 }, stage, 68)).toEqual({ cx: 400, cy: 100 + 68 + 44, below: true });
+    expect(loupePlace({ x: 400, y: 100 }, stage, FINE)).toEqual({ cx: 400, cy: 100 + FINE + LOUPE_LIFT_DOTS, below: true });
   });
 
   it("is kept inside the stage at either side", () => {
-    expect(loupePlace({ x: 10, y: 400 }, stage, 58).cx).toBe(58 + LOUPE_EDGE_DOTS);
-    expect(loupePlace({ x: 795, y: 400 }, stage, 58).cx).toBe(800 - 58 - LOUPE_EDGE_DOTS);
+    expect(loupePlace({ x: 10, y: 400 }, stage, R).cx).toBe(R + LOUPE_EDGE_DOTS);
+    expect(loupePlace({ x: 795, y: 400 }, stage, R).cx).toBe(800 - R - LOUPE_EDGE_DOTS);
   });
 
   it("is centred across a stage too narrow for it", () => {
-    expect(loupePlace({ x: 10, y: 400 }, { width: 100, height: 600 }, 58).cx).toBe(50);
+    expect(loupePlace({ x: 10, y: 400 }, { width: 100, height: 600 }, R).cx).toBe(50);
   });
 
   it("never drops below the pointer when the bottom of the stage would cut it off", () => {
     // 600 tall, finger 560 down: above fits, so it stays above; finger 100 down: below fits.
-    expect(loupePlace({ x: 400, y: 560 }, stage, 58).below).toBe(false);
-    const place = loupePlace({ x: 400, y: 100 }, stage, 58);
+    expect(loupePlace({ x: 400, y: 560 }, stage, R).below).toBe(false);
+    const place = loupePlace({ x: 400, y: 100 }, stage, R);
     expect(place.below).toBe(true);
-    expect(place.cy + 58).toBeLessThanOrEqual(600 - LOUPE_EDGE_DOTS);
+    expect(place.cy + R).toBeLessThanOrEqual(600 - LOUPE_EDGE_DOTS);
   });
 
   describe("on a sideways phone's short stage (WR-03)", () => {
@@ -257,36 +262,46 @@ describe("loupePlace — straight above the pointer, below it near the top, neve
       it(`at ${String(height)} dots tall the loupe is whole on the stage and the pointer is on it, at every finger height`, () => {
         for (const x of [20, 200, 422, 700, 830]) {
           for (let y = 0; y <= height; y += 1) {
-            const { cx, cy } = loupePlace({ x, y }, short, 58);
-            expect(cy - 58, `top at x ${String(x)} y ${String(y)}`).toBeGreaterThanOrEqual(LOUPE_EDGE_DOTS - 1e-9);
-            expect(cy + 58, `bottom at x ${String(x)} y ${String(y)}`).toBeLessThanOrEqual(height - LOUPE_EDGE_DOTS + 1e-9);
-            expect(cx - 58).toBeGreaterThanOrEqual(LOUPE_EDGE_DOTS - 1e-9);
-            expect(cx + 58).toBeLessThanOrEqual(844 - LOUPE_EDGE_DOTS + 1e-9);
+            const { cx, cy } = loupePlace({ x, y }, short, R);
+            expect(cy - R, `top at x ${String(x)} y ${String(y)}`).toBeGreaterThanOrEqual(LOUPE_EDGE_DOTS - 1e-9);
+            expect(cy + R, `bottom at x ${String(x)} y ${String(y)}`).toBeLessThanOrEqual(height - LOUPE_EDGE_DOTS + 1e-9);
+            expect(cx - R).toBeGreaterThanOrEqual(LOUPE_EDGE_DOTS - 1e-9);
+            expect(cx + R).toBeLessThanOrEqual(844 - LOUPE_EDGE_DOTS + 1e-9);
           }
         }
       });
     }
 
-    it("a 197-dot stage at fingers 100 up to 166 puts the loupe beside the finger, level with it, clear of the finger", () => {
-      const short = { width: 844, height: 197 };
-      for (let y = 100; y < 166; y += 1) {
-        const place = loupePlace({ x: 422, y }, short, 58);
+    it("a 197-dot stage puts the loupe beside the finger, level with it and clear of it, wherever neither above nor below fits", () => {
+      const height = 197;
+      const short = { width: 844, height };
+      const aboveFrom = 2 * R + LOUPE_LIFT_DOTS + LOUPE_EDGE_DOTS;
+      const belowTo = height - 2 * R - LOUPE_LIFT_DOTS - LOUPE_EDGE_DOTS;
+      const beside: number[] = [];
+      for (let y = 0; y <= height; y += 1) {
+        if (y >= aboveFrom || y <= belowTo) continue;
+        beside.push(y);
+        const place = loupePlace({ x: 422, y }, short, R);
         expect(place.below).toBe(false);
         // To the left of the finger by the radius and the lift, so the finger never sits under the loupe.
-        expect(place.cx).toBe(422 - (58 + LOUPE_LIFT_DOTS));
-        expect(Math.abs(place.cx - 422)).toBeGreaterThan(58);
+        expect(place.cx).toBe(422 - (R + LOUPE_LIFT_DOTS));
+        expect(Math.abs(place.cx - 422)).toBeGreaterThan(R);
         // As level with the finger as the stage allows.
-        expect(place.cy).toBe(Math.min(Math.max(y, 58 + LOUPE_EDGE_DOTS), 197 - 58 - LOUPE_EDGE_DOTS));
+        expect(place.cy).toBe(Math.min(Math.max(y, R + LOUPE_EDGE_DOTS), height - R - LOUPE_EDGE_DOTS));
       }
+      // At 72.5 dots that is every finger height from 3 to 194.
+      expect(beside[0]).toBe(3);
+      expect(beside[beside.length - 1]).toBe(194);
+      expect(beside).toHaveLength(192);
     });
 
     it("goes to the right when the finger is at the stage's left end, and back inside the stage when neither side has room", () => {
       const short = { width: 844, height: 197 };
-      expect(loupePlace({ x: 30, y: 100 }, short, 58).cx).toBe(30 + 58 + LOUPE_LIFT_DOTS);
+      expect(loupePlace({ x: 30, y: 100 }, short, R).cx).toBe(30 + R + LOUPE_LIFT_DOTS);
       const narrow = { width: 200, height: 197 };
-      const place = loupePlace({ x: 100, y: 100 }, narrow, 58);
-      expect(place.cx).toBeGreaterThanOrEqual(58 + LOUPE_EDGE_DOTS);
-      expect(place.cx).toBeLessThanOrEqual(200 - 58 - LOUPE_EDGE_DOTS);
+      const place = loupePlace({ x: 100, y: 100 }, narrow, R);
+      expect(place.cx).toBeGreaterThanOrEqual(R + LOUPE_EDGE_DOTS);
+      expect(place.cx).toBeLessThanOrEqual(200 - R - LOUPE_EDGE_DOTS);
     });
   });
 });
