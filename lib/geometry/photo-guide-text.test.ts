@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { mm } from "./units";
+import { inchesToMm, mm } from "./units";
+import { formatDim } from "./measure-display";
+import { CROP_WIDTH_RANGE_IN, CROP_WIDTH_STEP_IN, autoCropWidth } from "./photo-guide";
 import {
   PHOTO_OPACITY_PERCENT,
   photoChipText,
+  photoCropWidthSlider,
   photoLengthNote,
   photoOpacityFromPercent,
   photoOpacityPercent,
@@ -68,5 +71,62 @@ describe("the See-through row's label and the chip's words", () => {
 
   it("gives the chip its two words", () => {
     expect(photoChipText(0.35)).toEqual({ label: "Photo", percent: "35%" });
+  });
+});
+
+/**
+ * The Crop Width slider (quick 261220-k0m): a dim, read through the app's own `formatDim` — inches to the usual 1/16" in
+ * Imperial with 1/4" steps over 4" to 60", centimetres to one decimal in Metric with 0.5 cm steps over 10.5 to 152.0 cm.
+ */
+describe("photoCropWidthSlider", () => {
+  const LENGTH = inchesToMm(112); // 9'4"
+  const WIDTH = inchesToMm(22.5);
+
+  it("untouched on a 9'4\" × 22 1/2\" reads the automatic 44.8\" in Imperial", () => {
+    const view = photoCropWidthSlider(null, LENGTH, WIDTH, "imperial");
+    expect(view.value).toBeCloseTo(44.8, 9);
+    expect(view.min).toBe(CROP_WIDTH_RANGE_IN.min);
+    expect(view.max).toBe(CROP_WIDTH_RANGE_IN.max);
+    expect(view.step).toBe(CROP_WIDTH_STEP_IN);
+    expect(view.valueText).toBe(formatDim(autoCropWidth(LENGTH, WIDTH), "imperial"));
+    expect(view.valueText).toBe('44 13/16"');
+  });
+
+  it("the same in Metric reads centimetres, over 10.5 to 152.0 cm in 5 mm steps", () => {
+    const view = photoCropWidthSlider(null, LENGTH, WIDTH, "metric");
+    expect(view.min).toBe(105);
+    expect(view.max).toBe(1520);
+    expect(view.step).toBe(5);
+    expect(view.valueText).toBe(formatDim(autoCropWidth(LENGTH, WIDTH), "metric"));
+    expect(view.valueText).toBe("113.8 cm");
+    expect(formatDim(mm(view.min), "metric")).toBe("10.5 cm");
+    expect(formatDim(mm(view.max), "metric")).toBe("152.0 cm");
+  });
+
+  it("the slider's left end is a share of exactly 4\" (Imperial) or 105 mm (Metric) over the length", () => {
+    const imperial = photoCropWidthSlider(null, LENGTH, WIDTH, "imperial");
+    expect(imperial.toShare(imperial.min)).toBeCloseTo(inchesToMm(4) / LENGTH, 12);
+    const metric = photoCropWidthSlider(null, LENGTH, WIDTH, "metric");
+    expect(metric.toShare(metric.min)).toBeCloseTo(105 / LENGTH, 12);
+  });
+
+  it("a set share reads share × the length, and reads it back", () => {
+    const share = inchesToMm(26.25) / LENGTH;
+    const view = photoCropWidthSlider(share, LENGTH, WIDTH, "imperial");
+    expect(view.valueText).toBe('26 1/4"');
+    expect(view.value).toBeCloseTo(26.25, 9);
+    expect(view.toShare(26.25)).toBeCloseTo(share, 12);
+  });
+
+  it("set at 4\" on 9'4\", then the length set to 4'0\": the label tells the true width and the dot rests at the end", () => {
+    const share = inchesToMm(4) / LENGTH;
+    const shorter = inchesToMm(48);
+    const view = photoCropWidthSlider(share, shorter, WIDTH, "imperial");
+    expect(view.valueText).toBe(formatDim(mm(share * shorter), "imperial"));
+    expect(view.valueText).toBe('1 11/16"');
+    expect(view.value).toBe(view.min);
+    const metric = photoCropWidthSlider(share, shorter, WIDTH, "metric");
+    expect(metric.value).toBe(metric.min);
+    expect(metric.valueText).toBe(formatDim(mm(share * shorter), "metric"));
   });
 });

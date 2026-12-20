@@ -3,11 +3,17 @@ import {
   CROP_BAND_FRACTION,
   CROP_RAIL_CLEARANCE,
   CROP_SOFT_EDGE_FRACTION,
+  CROP_WIDTH_RANGE_IN,
+  CROP_WIDTH_STEP_IN,
+  CROP_WIDTH_STEP_MM,
   MIN_PICK_DISTANCE_PX,
   applyMatrix,
+  autoCropWidth,
   clampToPhoto,
   composeMatrix,
   cropBand,
+  cropShareOf,
+  cropWidthOf,
   invertMatrix,
   photoBounds,
   matrixAttribute,
@@ -20,6 +26,7 @@ import {
   type PhotoPicks,
   type PhotoPoint,
 } from "./photo-guide";
+import { inchesToMm, mm } from "./units";
 
 /**
  * The photo guide's fit (Phase 23, D-10, D-20), on round invented numbers worked out by hand. The drawing's tips are
@@ -294,5 +301,111 @@ describe("the crop mask's gradient is fully opaque across the inner band", () =>
     // The mask spans the outer extent, and the inner band never carries any fill of its own.
     expect(code).toMatch(/<mask[\s\S]*?x=\{band\.outer\.x\}[\s\S]*?width=\{band\.outer\.width\}/);
     expect(code).not.toMatch(/CROP_FADE|fill="#fff"/);
+  });
+});
+
+/**
+ * Crop Width (quick 261220-k0m, the founder 2026-12-20: "build the crop width slider"): the band's width as a share of the
+ * picked tip-to-tip length, null = the automatic rule above. Every inch figure is made with the app's own `inchesToMm`.
+ */
+const BOARDS = [
+  ["4'0\" × 20\"", 48, 20],
+  ["5'6\" Fish × 21\"", 66, 21],
+  ["6'2\" × 18 3/4\"", 74, 18.75],
+  ["9'0\" × 22 1/2\"", 108, 22.5],
+  ["9'4\" × 22 1/2\"", 112, 22.5],
+  ["7'0\" × 31\"", 84, 31],
+  ["5'0\" × 22\"", 60, 22],
+] as const;
+
+describe("Crop Width's range and step", () => {
+  it("runs 4\" to 60\" in 1/4\" steps, or 5 mm in Metric", () => {
+    expect(CROP_WIDTH_RANGE_IN).toEqual({ min: 4, max: 60 });
+    expect(CROP_WIDTH_STEP_IN).toBe(0.25);
+    expect(CROP_WIDTH_STEP_MM).toBe(5);
+  });
+});
+
+describe("autoCropWidth — the automatic band, as a width on the board", () => {
+  it("is 0.4 of the length on a 9'4\" × 22 1/2\" longboard (44.8\")", () => {
+    expect(autoCropWidth(inchesToMm(112), inchesToMm(22.5))).toBeCloseTo(inchesToMm(44.8), CLOSE);
+  });
+
+  it("is 1.25 × the width on a 4'0\" × 20\" (25\")", () => {
+    expect(autoCropWidth(inchesToMm(48), inchesToMm(20))).toBeCloseTo(inchesToMm(25), CLOSE);
+  });
+
+  it.each(BOARDS)("%s: the untouched slider and the untouched drawing agree", (_n, lengthIn, widthIn) => {
+    const tips = { nose: { x: 100, y: 10 }, tail: { x: 100, y: 10 + lengthIn } };
+    const band = cropBand(tips, { x: 0, y: 0, width: 400, height: 400 }, widthIn / 2);
+    const auto = autoCropWidth(inchesToMm(lengthIn), inchesToMm(widthIn));
+    expect(auto / inchesToMm(lengthIn)).toBeCloseTo(band.width / lengthIn, CLOSE);
+    expect(band.share).toBeCloseTo(band.width / lengthIn, CLOSE);
+  });
+});
+
+describe("cropShareOf and cropWidthOf", () => {
+  it("a width over the length is its share, and back", () => {
+    expect(cropShareOf(inchesToMm(28), inchesToMm(112))).toBeCloseTo(0.25, CLOSE);
+    expect(cropWidthOf(0.25, inchesToMm(112), inchesToMm(22.5))).toBeCloseTo(inchesToMm(28), CLOSE);
+  });
+
+  it("answers null for a length or width that is not a real positive number", () => {
+    expect(cropShareOf(inchesToMm(28), mm(0))).toBeNull();
+    expect(cropShareOf(inchesToMm(28), mm(-5))).toBeNull();
+    expect(cropShareOf(inchesToMm(28), mm(Number.NaN))).toBeNull();
+    expect(cropShareOf(mm(Number.POSITIVE_INFINITY), inchesToMm(112))).toBeNull();
+    expect(cropShareOf(mm(Number.NaN), inchesToMm(112))).toBeNull();
+    expect(cropShareOf(mm(0), inchesToMm(112))).toBeNull();
+  });
+
+  it("an unusable share follows the automatic rule", () => {
+    const auto = autoCropWidth(inchesToMm(112), inchesToMm(22.5));
+    for (const share of [null, 0, -0.2, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(cropWidthOf(share, inchesToMm(112), inchesToMm(22.5))).toBe(auto);
+    }
+  });
+});
+
+describe("cropBand with a Crop Width share", () => {
+  it("with no share, or null, draws exactly today's band", () => {
+    const bounds = { x: -40, y: -10.5, width: 700, height: 650.25 };
+    const today = cropBand(TIPS, bounds, 50);
+    expect(cropBand(TIPS, bounds, 50, null)).toEqual(today);
+    expect(today.share).toBeCloseTo(228.8 / 572, CLOSE);
+  });
+
+  it("draws share × the tip distance, centred on the stringer, and reports the share", () => {
+    const band = cropBand(TIPS, { x: -40, y: -10.5, width: 700, height: 650.25 }, 50, 0.2);
+    expect(band.width).toBeCloseTo(0.2 * 572, CLOSE);
+    expect(band.x + band.width / 2).toBeCloseTo(170, CLOSE);
+    expect(band.share).toBeCloseTo(0.2, CLOSE);
+    // The soft edge is still the same few per cent of the length, outside the band.
+    expect(band.soft).toBeCloseTo(CROP_SOFT_EDGE_FRACTION * 572, CLOSE);
+  });
+
+  it("falls back to the automatic band for a share that is zero, negative or not a number", () => {
+    const bounds = { x: -40, y: -10.5, width: 700, height: 650.25 };
+    const today = cropBand(TIPS, bounds, 50);
+    for (const share of [0, -0.3, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(cropBand(TIPS, bounds, 50, share)).toEqual(today);
+    }
+  });
+
+  it("reports a share of 0 for tips that coincide", () => {
+    const band = cropBand({ nose: { x: 5, y: 5 }, tail: { x: 5, y: 5 } }, { x: 0, y: 0, width: 10, height: 10 }, 0);
+    expect(band.share).toBe(0);
+  });
+
+  it.each(BOARDS)("%s, a band narrower than the board (0.05): the soft edge still lies wholly outside it", (_n, lengthIn) => {
+    const tips = { nose: { x: 100, y: 10 }, tail: { x: 100, y: 10 + lengthIn } };
+    const band = cropBand(tips, { x: 0, y: 0, width: 400, height: 400 }, 15, 0.05);
+    expect(band.width).toBeCloseTo(0.05 * lengthIn, CLOSE);
+    expect(band.outer.width).toBeCloseTo(band.width + 2 * band.soft, CLOSE);
+    expect(band.outer.x + band.outer.width / 2).toBeCloseTo(100, CLOSE);
+    const [s0, s1, s2, s3] = band.stops;
+    expect([s0, s3]).toEqual([0, 1]);
+    expect(band.outer.x + s1 * band.outer.width).toBeCloseTo(band.x, CLOSE);
+    expect(band.outer.x + s2 * band.outer.width).toBeCloseTo(band.x + band.width, CLOSE);
   });
 });

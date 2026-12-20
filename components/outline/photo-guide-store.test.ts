@@ -5,6 +5,7 @@ import {
   dropTemplatePhoto,
   getPhotoGuide,
   setPhotoCrop,
+  setPhotoCropWidthShare,
   setPhotoOpacity,
   setPhotoPicks,
   setPhotoShown,
@@ -37,7 +38,7 @@ afterEach(() => {
 describe("photo-guide-store", () => {
   it("a committed photo is shown, at 35%, cropped, with its picks", () => {
     commitTemplatePhoto(PHOTO, PICKS);
-    expect(getPhotoGuide()).toEqual({ ...PHOTO, picks: PICKS, shown: true, opacity: PHOTO_OPACITY_DEFAULT, crop: true });
+    expect(getPhotoGuide()).toEqual({ ...PHOTO, picks: PICKS, shown: true, opacity: PHOTO_OPACITY_DEFAULT, crop: true, cropWidthShare: null });
     expect(PHOTO_OPACITY_DEFAULT).toBe(0.35);
   });
 
@@ -86,6 +87,36 @@ describe("photo-guide-store", () => {
     setPhotoPicks(OTHER_PICKS);
     expect(getPhotoGuide()).toMatchObject({ shown: false, opacity: 0.8, crop: false, picks: OTHER_PICKS, url: PHOTO.url });
     expect(revoke).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it("Crop Width's share starts automatic, changes only itself, and goes with a new picture", () => {
+    const heard = vi.fn();
+    const stop = subscribePhotoGuide(heard);
+    setPhotoCropWidthShare(0.2);
+    expect(getPhotoGuide()).toBeNull();
+    expect(heard).not.toHaveBeenCalled();
+
+    commitTemplatePhoto(PHOTO, PICKS);
+    expect(getPhotoGuide()?.cropWidthShare).toBeNull();
+    const before = getPhotoGuide();
+    setPhotoCropWidthShare(0.2);
+    expect(getPhotoGuide()).toEqual({ ...before, cropWidthShare: 0.2 });
+    // A share that is not a real positive number is ignored.
+    for (const bad of [0, -0.1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      setPhotoCropWidthShare(bad);
+      expect(getPhotoGuide()?.cropWidthShare).toBe(0.2);
+    }
+    // Pick the Tips Again keeps it.
+    setPhotoPicks(OTHER_PICKS);
+    expect(getPhotoGuide()).toMatchObject({ picks: OTHER_PICKS, cropWidthShare: 0.2 });
+    // Crop off and on keeps it.
+    setPhotoCrop(false);
+    setPhotoCrop(true);
+    expect(getPhotoGuide()?.cropWidthShare).toBe(0.2);
+    // A new picture starts it at automatic.
+    commitTemplatePhoto(PHOTO_2, PICKS);
+    expect(getPhotoGuide()?.cropWidthShare).toBeNull();
     stop();
   });
 
