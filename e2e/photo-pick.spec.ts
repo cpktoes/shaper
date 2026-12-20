@@ -1,6 +1,7 @@
 import { expect, test, type CDPSession, type Page } from "@playwright/test";
 import { ZOOM_STEP } from "../components/viewer/zoom-math";
 import { PHOTO_GUIDE_COPY } from "../components/outline/photo-guide-copy";
+import { NUDGE_DOTS, NUDGE_SHIFT_DOTS } from "../components/outline/pick-tips-layout";
 import { THEME_STORAGE_KEY } from "../lib/theme";
 import { dismissStrips } from "./helpers/guide";
 import {
@@ -396,6 +397,48 @@ test.describe("the Pick the Tips view (Phase 23, 23-03)", () => {
     await noseChip.focus();
     for (let i = 0; i < 80; i++) await page.keyboard.press("Shift+ArrowLeft");
     expect((await markerPick(page, "nose")).x).toBe(0);
+  });
+
+  test("desktop: a tip just clicked onto the photo takes the arrow keys without Tab, and nothing moves before a touch (quick 261220-j91)", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "a keyboard");
+    const photo = await openPickView(page);
+
+    // Before any tip is touched the arrows do nothing at all: no tip placed, nothing scrolled.
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Shift+ArrowLeft");
+    await expect(page.locator("[data-pick-marker]")).toHaveCount(0);
+    await expectChips(page, "next", "waiting");
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+    // Click the nose onto the photo: the keyboard's focus is in the view but on no chip, so no Tab was pressed.
+    await pickPoint(page, photo.nose);
+    const placed = await markerPick(page, "nose");
+    const focus = await page.evaluate(() => {
+      const active = document.activeElement;
+      return {
+        inView: !!active?.closest("[data-pick-tips]"),
+        onChip: !!active?.closest("[data-pick-chip]"),
+      };
+    });
+    expect(focus).toEqual({ inView: true, onChip: false });
+
+    // The arrows move it a dot a press, ten with Shift.
+    const scale = await stageScale(page);
+    for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
+    const right = await markerPick(page, "nose");
+    expect((right.x - placed.x) * scale).toBeCloseTo(3 * NUDGE_DOTS, 1);
+    expect(right.y).toBe(placed.y);
+    await page.keyboard.press("Shift+ArrowDown");
+    const down = await markerPick(page, "nose");
+    expect((down.y - right.y) * scale).toBeCloseTo(NUDGE_SHIFT_DOTS, 1);
+    expect(down.x).toBe(right.x);
+
+    // No tail was placed by any of it, and the page never scrolled.
+    await expect(page.locator('[data-pick-marker="tail"]')).toHaveCount(0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 
   test("desktop: a level line through each tip right across the view, the stringer past both, the loupe above the cursor at ×6 or more", async ({

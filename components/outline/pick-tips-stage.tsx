@@ -79,6 +79,8 @@ export interface PickTipsStageProps {
   onPhaseChange: (phase: PickPhase) => void;
   /** Filled with the keyboard's way in while the stage is on screen. */
   keysRef?: MutableRefObject<PickStageKeys | null>;
+  /** Told which tip a press placed or took, so the view's arrow keys can follow it. */
+  onTipTouched?: (tip: Tip) => void;
 }
 
 /** A slide in progress: which pointer, which tip, whether this press placed it, and where the marker sat from the
@@ -97,7 +99,7 @@ interface Press {
   dragged: boolean;
 }
 
-export function PickTipsStage({ photo, picks, onPicksChange, onPhaseChange, keysRef }: PickTipsStageProps) {
+export function PickTipsStage({ photo, picks, onPicksChange, onPhaseChange, keysRef, onTipTouched }: PickTipsStageProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const stage = useSvgClientSize(svgRef);
   const coarse = useCoarsePointer();
@@ -205,6 +207,7 @@ export function PickTipsStage({ photo, picks, onPicksChange, onPhaseChange, keys
       }
     }
     if (taken) {
+      onTipTouched?.(taken.tip);
       svg.setPointerCapture(event.pointerId);
       slideRef.current = taken;
       setSlide({ tip: taken.tip, pointer });
@@ -246,6 +249,7 @@ export function PickTipsStage({ photo, picks, onPicksChange, onPhaseChange, keys
       const f = cancelled || press.dragged || !tip ? null : frame(event.currentTarget);
       if (f && tip) {
         commit({ ...picksRef.current, [tip]: f.toPicture(f.dotsOf({ x: event.clientX, y: event.clientY })) });
+        onTipTouched?.(tip);
       }
     }
     if (cancelled) svgProps.onPointerCancel?.(event);

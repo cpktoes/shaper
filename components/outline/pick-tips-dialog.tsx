@@ -4,6 +4,8 @@
  * The Pick the Tips view (Phase 23; D-04 to D-09, D-21): a full-screen view on a phone and a large one on a computer.
  * - The bar: Cancel / PICK THE TIPS / Done. Done stays off until the two tips are far enough apart to fit by.
  * - The chips `1 NOSE` and `2 TAIL` (also the tips' keyboard handles: focus, Enter or Space to place, arrows to nudge),
+ *   and anywhere in the view the arrow keys move whichever tip was last placed or taken on the photo, with no Tab press
+ *   first (quick 261220-j91),
  *   then one instruction line that follows the pick (the same words for every tail),
  *   with the zoom hint under it, chosen by the pointer alone.
  * - The stage (`pick-tips-stage.tsx`): the picture, zoomed and panned in its own zoom, the markers, the level lines, the
@@ -18,7 +20,7 @@
  * Nothing here reads or writes the store: the view answers its picks with `onDone`, and `onCancel` for Cancel or Escape.
  * It only changes what is seen, so every control is `data-lock-exempt`, and every control of the view lives in this file.
  */
-import { type MutableRefObject, useRef, useState } from "react";
+import { type KeyboardEvent, type MutableRefObject, useLayoutEffect, useRef, useState } from "react";
 import { ZoomInIcon, ZoomOutIcon } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { FULL_SCREEN_CLASS, LARGE_DIALOG_CLASS } from "@/components/rocker/blank-picker-dialog";
@@ -31,7 +33,7 @@ import type { PhotoLengthNote } from "@/lib/geometry/photo-guide-text";
 import type { LoadedPhoto } from "./photo-guide-store";
 import { PHOTO_GUIDE_COPY } from "./photo-guide-copy";
 import { PhotoNotes } from "./photo-guide-button";
-import type { Tip } from "./pick-tips-layout";
+import { arrowKeysTip, type Tip } from "./pick-tips-layout";
 import { type PickPhase, type PickStageKeys, PickTipsStage, type StagePicks } from "./pick-tips-stage";
 
 export interface PickTipsDialogProps {
@@ -44,10 +46,16 @@ export interface PickTipsDialogProps {
   onDone: (picks: PhotoPicks) => void;
 }
 
+/** The view's arrow-key handler, heard on its own popup and filled in by the body while it is on screen. */
+type ArrowKeysHandler = (event: KeyboardEvent<HTMLDivElement>) => void;
+
 const BAR_BUTTON_CLASS =
   "inline-flex h-9 cursor-pointer items-center justify-center rounded-md border px-4 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-surf-accent-ink coarse:h-11 coarse:min-w-11 disabled:cursor-default disabled:opacity-40";
 
 export function PickTipsDialog({ open, photo, initialPicks, lengthNote, onCancel, onDone }: PickTipsDialogProps) {
+  // The arrows are heard on the popup itself: Base UI's popup stops them going any further (they are its composite
+  // keys), and a click on the photo leaves the browser's focus on the popup, so every arrow pressed in the view lands here.
+  const arrowsRef = useRef<ArrowKeysHandler | null>(null);
   return (
     <Dialog
       open={open && photo !== null}
@@ -62,6 +70,7 @@ export function PickTipsDialog({ open, photo, initialPicks, lengthNote, onCancel
         data-pick-tips
         showCloseButton={false}
         className={cn(LARGE_DIALOG_CLASS, FULL_SCREEN_CLASS)}
+        onKeyDown={(event) => arrowsRef.current?.(event)}
       >
         {photo && (
           <PickTipsBody
@@ -71,6 +80,7 @@ export function PickTipsDialog({ open, photo, initialPicks, lengthNote, onCancel
             lengthNote={lengthNote}
             onCancel={onCancel}
             onDone={onDone}
+            arrowsRef={arrowsRef}
           />
         )}
       </DialogContent>
@@ -84,12 +94,14 @@ function PickTipsBody({
   lengthNote,
   onCancel,
   onDone,
+  arrowsRef,
 }: {
   photo: LoadedPhoto;
   initialPicks: PhotoPicks | null;
   lengthNote: PhotoLengthNote;
   onCancel: () => void;
   onDone: (picks: PhotoPicks) => void;
+  arrowsRef: MutableRefObject<ArrowKeysHandler | null>;
 }) {
   // A second visit starts with both marks exactly where they were left (D-09).
   const [picks, setPicks] = useState<StagePicks>(() =>
@@ -100,6 +112,28 @@ function PickTipsBody({
   const coarse = useCoarsePointer();
   // The stage's keyboard way in, for the two tip chips (WR-07).
   const keysRef = useRef<PickStageKeys | null>(null);
+  // The tip last placed or taken on the photo (or whose chip was focused or pressed): the one the arrow keys move.
+  // Nothing draws it, so it is a ref; it starts empty on every opening and every new photo.
+  const lastTouchedRef = useRef<Tip | null>(null);
+  const touchTip = (tip: Tip) => {
+    lastTouchedRef.current = tip;
+  };
+
+  // Every render leaves the newest picks in reach of the popup's arrow keys; the handler goes when the body does.
+  useLayoutEffect(() => {
+    arrowsRef.current = (event) => {
+      // A focused chip has already moved its own tip with this press (WR-07).
+      if (event.defaultPrevented) return;
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      // Before any tip is touched, or once the touched one is taken back, the arrows do nothing at all.
+      const tip = arrowKeysTip(lastTouchedRef.current, picks);
+      if (!tip) return;
+      if (keysRef.current?.nudge(tip, event.key, event.shiftKey)) event.preventDefault();
+    };
+    return () => {
+      arrowsRef.current = null;
+    };
+  });
 
   const complete: PhotoPicks | null = picks.nose && picks.tail ? { nose: picks.nose, tail: picks.tail } : null;
   const canFinish = complete !== null && picksAreUsable(complete);
@@ -152,7 +186,14 @@ function PickTipsBody({
       {/* The view's own zoom, apart from the drawing's: it starts at 1x each time the view opens. */}
       <ViewerZoomProvider>
         <div className="relative min-h-0 flex-1 overflow-hidden bg-surf-canvas">
-          <PickTipsStage photo={photo} picks={picks} onPicksChange={setPicks} onPhaseChange={setPhase} keysRef={keysRef} />
+          <PickTipsStage
+            photo={photo}
+            picks={picks}
+            onPicksChange={setPicks}
+            onPhaseChange={setPhase}
+            keysRef={keysRef}
+            onTipTouched={touchTip}
+          />
           <PickZoomRow />
         </div>
       </ViewerZoomProvider>

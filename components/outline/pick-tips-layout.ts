@@ -91,6 +91,15 @@ export function nudgeDots(key: string, shift: boolean): DotPoint | null {
   }
 }
 
+/**
+ * The tip the view's arrow keys move (quick 261220-j91): the last one placed or taken on the photo, while it is placed.
+ * Before any tip is touched, and once the touched one has been taken back, the arrows move nothing and place nothing.
+ */
+export function arrowKeysTip(lastTouched: Tip | null, tips: PartialTips<unknown>): Tip | null {
+  if (lastTouched === null) return null;
+  return tips[lastTouched] ? lastTouched : null;
+}
+
 /** The middle of the part of the picture's frame on screen: where a tip placed from the keyboard first goes. */
 export function viewCentre(shown: Rect): DotPoint {
   return { x: shown.x + shown.width / 2, y: shown.y + shown.height / 2 };

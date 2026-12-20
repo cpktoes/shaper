@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_MAX_ZOOM, ZOOM_STEP } from "@/components/viewer/zoom-math";
 import {
+  arrowKeysTip,
   LOUPE_EDGE_DOTS,
   LOUPE_LIFT_DOTS,
   LOUPE_MIN_FACTOR,
@@ -335,5 +336,32 @@ describe("nudgeDots — the arrow keys move a tip a dot, ten with Shift (WR-07)"
 describe("viewCentre — the middle of what is on screen (WR-07)", () => {
   it("is the middle of the box", () => {
     expect(viewCentre({ x: 100, y: 200, width: 400, height: 300 })).toEqual({ x: 300, y: 350 });
+  });
+});
+
+describe("arrowKeysTip — the arrows move the last tip touched, and nothing before (quick 261220-j91)", () => {
+  const placed = { x: 120, y: 340 };
+  const other = { x: 130, y: 1800 };
+
+  it("answers none before any tip has been touched, whatever is placed", () => {
+    expect(arrowKeysTip(null, { nose: null, tail: null })).toBeNull();
+    expect(arrowKeysTip(null, { nose: placed, tail: null })).toBeNull();
+    expect(arrowKeysTip(null, { nose: placed, tail: other })).toBeNull();
+  });
+
+  it("answers the tip last touched while it is placed", () => {
+    expect(arrowKeysTip("nose", { nose: placed, tail: null })).toBe("nose");
+    expect(arrowKeysTip("tail", { nose: placed, tail: other })).toBe("tail");
+  });
+
+  it("answers none for a tip touched but since taken back (a pinch), so the arrows never place it", () => {
+    expect(arrowKeysTip("tail", { nose: placed, tail: null })).toBeNull();
+    expect(arrowKeysTip("nose", { nose: null, tail: null })).toBeNull();
+  });
+
+  it("never minds the other tip's state", () => {
+    expect(arrowKeysTip("nose", { nose: placed, tail: null })).toBe("nose");
+    expect(arrowKeysTip("nose", { nose: placed, tail: other })).toBe("nose");
+    expect(arrowKeysTip("tail", { nose: null, tail: other })).toBe("tail");
   });
 });
