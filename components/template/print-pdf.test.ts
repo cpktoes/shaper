@@ -1,6 +1,17 @@
 import type jsPDF from "jspdf";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PRINT_FRAME_ATTRIBUTE, isDesktopSafari, openPrintTab, printPdf, printTabWhenLoaded } from "./print-pdf";
+import {
+  PRINT_FRAME_ATTRIBUTE,
+  dismissPrintTabNotice,
+  isDesktopSafari,
+  isPrintTabNoticeShown,
+  openPrintTab,
+  printOpenTabAgain,
+  printPdf,
+  printTabWhenLoaded,
+  showOpenPrintTab,
+  subscribeToPrintTabNotice,
+} from "./print-pdf";
 
 /**
  * Which way each browser prints (quick 261218-vwe).
@@ -198,6 +209,8 @@ function timers(setTimeout: ReturnType<typeof vi.fn>) {
 }
 
 afterEach(() => {
+  // The strip's remembered tab lives in the module, so no test's tab may leak into the next.
+  dismissPrintTabNotice();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -297,12 +310,13 @@ describe("printPdf: desktop Safari gets a tab, Chrome keeps the frame", () => {
     expect(tab.location.href).toBe(BLOB_URL);
     expect(browser.createElement).not.toHaveBeenCalled();
     expect(pdf.save).not.toHaveBeenCalled();
-    // Two timers: the address's release after a minute, and the first look for the PDF in the tab (quick 261219-vk9).
-    expect(browser.setTimeout).toHaveBeenCalledTimes(2);
+    // Three timers: the address's release after a minute, the first look for the PDF in the tab (quick 261219-vk9), and the
+    // first check that the tab is still open, for the strip in the app (quick 261219-x69).
+    expect(browser.setTimeout).toHaveBeenCalledTimes(3);
     const calls = browser.setTimeout.mock.calls as [() => void, number][];
     const releaseCall = calls.find(([, delay]) => delay === 60_000);
     expect(releaseCall, "the address is let go after a minute").toBeDefined();
-    expect(calls.filter(([, delay]) => delay !== 60_000).map(([, delay]) => delay)).toEqual([250]);
+    expect(calls.filter(([, delay]) => delay !== 60_000).map(([, delay]) => delay)).toEqual([250, 500]);
     expect(browser.revokeObjectURL).not.toHaveBeenCalled();
     releaseCall![0]();
     expect(browser.revokeObjectURL).toHaveBeenCalledWith(BLOB_URL);
@@ -517,14 +531,14 @@ describe("printPdf: only Safari on a Mac with a mouse or trackpad prints its tab
     expect(tab.location.href).toBe(BLOB_URL);
     expect(browser.createElement).not.toHaveBeenCalled();
     expect(pdf.save).not.toHaveBeenCalled();
-    // ... and the first look for the PDF in its tab.
-    expect(steps.waiting()).toEqual([60_000, 250]);
+    // ... the first look for the PDF in its tab, and the first check that the tab is still open (the strip, quick 261219-x69).
+    expect(steps.waiting()).toEqual([60_000, 250, 500]);
 
     tab.document.readyState = "complete";
     steps.run(250);
     steps.run(1_000);
     expect(tab.print).toHaveBeenCalledTimes(1);
-    expect(steps.waiting()).toEqual([60_000]);
+    expect(steps.waiting()).toEqual([60_000, 500]);
   });
 
   it("an iPhone still never prints by itself: one timer, the release, and no print", () => {
@@ -579,5 +593,254 @@ describe("printPdf: only Safari on a Mac with a mouse or trackpad prints its tab
     expect(pdf.save).toHaveBeenCalledWith("My Board-template.pdf");
     expect(browser.setTimeout).not.toHaveBeenCalled();
     expect(tab.print).not.toHaveBeenCalled();
+  });
+});
+
+// ---- The strip in the app's own tab while the PDF's tab is open (quick 261219-x69) ----
+
+describe("the strip in the app while the PDF's tab is open (quick 261219-x69)", () => {
+  /** Prints in Safari on a Mac with a mouse into `tab`, which is how a tab comes to be remembered for the strip. */
+  function printInSafari(tab: ReturnType<typeof standInTab>) {
+    const { doc } = standInPdf();
+    printPdf(doc, "My Board-template.pdf", tab as unknown as Window);
+  }
+
+  it("with nothing printed the strip is hidden, and its three buttons do nothing and throw nothing", () => {
+    standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    expect(isPrintTabNoticeShown()).toBe(false);
+    expect(() => printOpenTabAgain()).not.toThrow();
+    expect(() => showOpenPrintTab()).not.toThrow();
+    expect(() => dismissPrintTabNotice()).not.toThrow();
+    expect(isPrintTabNoticeShown()).toBe(false);
+  });
+
+  it("printing in Safari on a Mac shows the strip, tells the strip once, and starts checking the tab every half second", () => {
+    const browser = standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const listener = vi.fn();
+    const stop = subscribeToPrintTabNotice(listener);
+    printInSafari(standInTab());
+
+    expect(isPrintTabNoticeShown()).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(timers(browser.setTimeout).waiting()).toEqual([60_000, 250, 500]);
+    stop();
+  });
+
+  it("a check while the tab is open and readable checks again in half a second, and the strip stays", () => {
+    const browser = standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const steps = timers(browser.setTimeout);
+    const tab = standInTab();
+    printInSafari(tab);
+    loadPdf(tab);
+    steps.run(500);
+
+    expect(isPrintTabNoticeShown()).toBe(true);
+    expect(steps.waiting().filter((delay) => delay === 500)).toEqual([500]);
+  });
+
+  it("a check after the shaper closed the PDF's tab hides the strip, tells the strip, and stops checking", () => {
+    const browser = standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const steps = timers(browser.setTimeout);
+    const listener = vi.fn();
+    const stop = subscribeToPrintTabNotice(listener);
+    const tab = standInTab();
+    printInSafari(tab);
+    tab.closed = true;
+    steps.run(500);
+
+    expect(isPrintTabNoticeShown()).toBe(false);
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(steps.waiting()).not.toContain(500);
+    stop();
+  });
+
+  it("a check on a tab that cannot be read (moved to another site) hides the strip quietly and stops checking", () => {
+    const browser = standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const steps = timers(browser.setTimeout);
+    // An unreadable tab cannot be filled by printPdf, so it becomes unreadable after the PDF was handed over.
+    const tab = standInTab();
+    printInSafari(tab);
+    Object.defineProperty(tab, "location", {
+      get() {
+        throw new Error("SecurityError: the tab cannot be read");
+      },
+    });
+
+    expect(() => steps.run(500)).not.toThrow();
+    expect(isPrintTabNoticeShown()).toBe(false);
+    expect(steps.waiting()).not.toContain(500);
+  });
+
+  it("the strip's Print, with the PDF loaded, brings the tab forward and prints it once, and the strip stays", () => {
+    standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const tab = standInTab();
+    printInSafari(tab);
+    loadPdf(tab);
+    printOpenTabAgain();
+
+    expect(tab.focus).toHaveBeenCalledTimes(1);
+    expect(tab.print).toHaveBeenCalledTimes(1);
+    expect(tab.focus.mock.invocationCallOrder[0]).toBeLessThan(tab.print.mock.invocationCallOrder[0]);
+    expect(isPrintTabNoticeShown()).toBe(true);
+  });
+
+  it("the strip's Print while the PDF is still loading prints nothing, and the strip stays", () => {
+    standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const tab = standInTab();
+    printInSafari(tab);
+    printOpenTabAgain();
+
+    expect(tab.print).not.toHaveBeenCalled();
+    expect(isPrintTabNoticeShown()).toBe(true);
+  });
+
+  it("the strip's Print on a tab the shaper closed prints nothing and hides the strip", () => {
+    standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const tab = standInTab();
+    printInSafari(tab);
+    loadPdf(tab);
+    tab.closed = true;
+    printOpenTabAgain();
+
+    expect(tab.focus).not.toHaveBeenCalled();
+    expect(tab.print).not.toHaveBeenCalled();
+    expect(isPrintTabNoticeShown()).toBe(false);
+  });
+
+  it("the strip's Print on a tab now showing another page prints nothing and hides the strip", () => {
+    standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const tab = standInTab();
+    printInSafari(tab);
+    loadPdf(tab, "https://example.com/");
+    printOpenTabAgain();
+
+    expect(tab.print).not.toHaveBeenCalled();
+    expect(isPrintTabNoticeShown()).toBe(false);
+  });
+
+  it("the strip's Print on a tab that cannot be read throws nothing and hides the strip", () => {
+    standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const tab = standInTab();
+    printInSafari(tab);
+    Object.defineProperty(tab, "location", {
+      get() {
+        throw new Error("SecurityError: the tab cannot be read");
+      },
+    });
+
+    expect(() => printOpenTabAgain()).not.toThrow();
+    expect(tab.print).not.toHaveBeenCalled();
+    expect(isPrintTabNoticeShown()).toBe(false);
+  });
+
+  it("the strip's Print on a tab that refuses to print throws nothing, never closes the tab, and the strip stays", () => {
+    standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const tab = standInTab(false, { printThrows: true });
+    printInSafari(tab);
+    loadPdf(tab);
+
+    expect(() => printOpenTabAgain()).not.toThrow();
+    expect(tab.print).toHaveBeenCalledTimes(1);
+    expect(tab.close).not.toHaveBeenCalled();
+    expect(isPrintTabNoticeShown()).toBe(true);
+  });
+
+  it("Show Tab brings the open tab forward without printing it", () => {
+    standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const tab = standInTab();
+    printInSafari(tab);
+    loadPdf(tab);
+    showOpenPrintTab();
+
+    expect(tab.focus).toHaveBeenCalledTimes(1);
+    expect(tab.print).not.toHaveBeenCalled();
+    expect(isPrintTabNoticeShown()).toBe(true);
+  });
+
+  it("Show Tab on a tab the shaper closed does nothing but hide the strip", () => {
+    standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const tab = standInTab();
+    printInSafari(tab);
+    tab.closed = true;
+    showOpenPrintTab();
+
+    expect(tab.focus).not.toHaveBeenCalled();
+    expect(isPrintTabNoticeShown()).toBe(false);
+  });
+
+  it("the cross hides the strip, never touches the tab, and the waiting check neither checks again nor brings it back", () => {
+    const browser = standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const steps = timers(browser.setTimeout);
+    const listener = vi.fn();
+    const stop = subscribeToPrintTabNotice(listener);
+    const tab = standInTab();
+    printInSafari(tab);
+    loadPdf(tab);
+    dismissPrintTabNotice();
+
+    expect(isPrintTabNoticeShown()).toBe(false);
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(tab.close).not.toHaveBeenCalled();
+    expect(tab.print).not.toHaveBeenCalled();
+    steps.run(500);
+    expect(isPrintTabNoticeShown()).toBe(false);
+    expect(steps.waiting()).not.toContain(500);
+    stop();
+  });
+
+  it("a newer printout replaces the older one: the strip's Print prints the newer tab only, and the older tab's closing leaves it shown", () => {
+    const browser = standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const steps = timers(browser.setTimeout);
+    const tabA = standInTab();
+    printInSafari(tabA);
+    loadPdf(tabA);
+    const tabB = standInTab();
+    printInSafari(tabB);
+    loadPdf(tabB);
+
+    printOpenTabAgain();
+    expect(tabB.print).toHaveBeenCalledTimes(1);
+    expect(tabA.print).not.toHaveBeenCalled();
+
+    // A's check was asked for first; with A closed it must not hide B's strip.
+    tabA.closed = true;
+    steps.run(500);
+    expect(isPrintTabNoticeShown()).toBe(true);
+  });
+
+  it("the call handed back when listening stops any further news to that listener", () => {
+    standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const listener = vi.fn();
+    const stop = subscribeToPrintTabNotice(listener);
+    stop();
+    printInSafari(standInTab());
+
+    expect(isPrintTabNoticeShown()).toBe(true);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["an iPhone", IPHONE_SAFARI, true],
+    ["an iPad asking for the desktop site (a finger with Mac Safari's identity)", SAFARI_18_MAC, true],
+  ])("%s with an open tab never shows the strip", (_label, userAgent, finger) => {
+    standInBrowser({ userAgent, finger });
+    printInSafari(standInTab());
+    expect(isPrintTabNoticeShown()).toBe(false);
+  });
+
+  it("Chrome with a mouse never shows the strip", () => {
+    standInBrowser({ userAgent: CHROME_MAC, finger: false });
+    const { doc } = standInPdf();
+    printPdf(doc, "My Board-template.pdf", null);
+    expect(isPrintTabNoticeShown()).toBe(false);
+  });
+
+  it("Safari on a Mac with no tab, or a closed one, downloads and never shows the strip", () => {
+    standInBrowser({ userAgent: SAFARI_18_MAC, finger: false });
+    const { doc } = standInPdf();
+    printPdf(doc, "My Board-template.pdf", null);
+    expect(isPrintTabNoticeShown()).toBe(false);
+    printInSafari(standInTab(true));
+    expect(isPrintTabNoticeShown()).toBe(false);
   });
 });

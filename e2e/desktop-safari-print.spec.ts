@@ -221,6 +221,14 @@ test("desktop Safari: a tab that refuses to print leaves the PDF open and breaks
   expect(errors, "a refused print throws nothing at the page").toEqual([]);
   expect(tab.isClosed(), "the PDF stays open in its tab for Cmd-P").toBe(false);
   await expect(dialog).toBeHidden();
+
+  // The strip's Print on a refusing tab is asked once more and still breaks nothing; the strip stays for another try.
+  await page.bringToFront();
+  await page.locator("[data-print-tab-notice-print]").click();
+  await expect.poll(() => tabPrintCalls(page), { message: "the strip's Print reaches the tab", timeout: 10_000 }).toBe(2);
+  expect(errors, "a refused print from the strip throws nothing at the page").toEqual([]);
+  expect(tab.isClosed(), "the PDF stays open in its tab").toBe(false);
+  await expect(page.locator("[data-print-tab-notice]")).toBeVisible();
   await tab.close();
 });
 
@@ -240,4 +248,71 @@ test("desktop Safari: a tab closed straight away is never printed and breaks not
 
   expect(await tabPrintCalls(page), "a closed tab is never printed").toBe(0);
   expect(errors, "a closed tab throws nothing at the page").toEqual([]);
+  await expect(page.locator("[data-print-tab-notice]"), "no strip about a tab that is gone").toHaveCount(0);
+});
+
+test("desktop Safari: with RAILS' View Full Sized still open the strip waits behind it, then prints and dismisses", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-safari", "the desktop Safari print path is proven on real WebKit alone");
+  test.setTimeout(180_000);
+  await dismissChrome(page);
+  await recordPrints(page);
+  const errors = collectPageErrors(page);
+
+  await page.goto("/design/rails");
+  const trigger = page.getByRole("button", { name: "View Full Sized" }).filter({ visible: true }).first();
+  await expect(trigger).toBeVisible({ timeout: 30_000 });
+  await waitForReactOwned(trigger);
+  await trigger.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  const print = dialog.getByRole("button", { name: /^Print$/ });
+  await expect(print).toBeVisible();
+
+  const [tab] = await Promise.all([page.waitForEvent("popup"), print.click()]);
+  await expect.poll(() => tab.url(), { message: "the PDF opens in a tab to print from", timeout: 60_000 }).toMatch(/^blob:/);
+  await expect.poll(() => tabPrintCalls(page), { message: "the automatic print", timeout: 30_000 }).toBe(1);
+
+  // The window stays open after Print, and the strip is already in the page behind it. A modal window hides the rest of the
+  // page from role queries, so the strip is found by its own marks.
+  const notice = page.locator("[data-print-tab-notice]");
+  await expect(notice).toHaveCount(1);
+  await expect(dialog).toBeVisible();
+
+  // Closing the window uncovers the strip; its Print reaches the tab once more.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.bringToFront();
+  await page.locator("[data-print-tab-notice-print]").click();
+  await expect.poll(() => tabPrintCalls(page), { message: "the strip's Print reaches the tab", timeout: 10_000 }).toBe(2);
+
+  // The cross hides the strip and leaves the PDF's tab alone, and the half-second check never brings it back.
+  await page.locator("[data-print-tab-notice-dismiss]").click();
+  await expect(notice).toHaveCount(0);
+  expect(tab.isClosed(), "the PDF stays open in its tab").toBe(false);
+  expect(await tabPrintCalls(page)).toBe(2);
+  await page.waitForTimeout(2_000);
+  await expect(notice, "the strip stays gone").toHaveCount(0);
+  await tab.close();
+  expect(errors).toEqual([]);
+});
+
+test("Chrome on a computer never shows the strip", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "Chrome with a mouse prints from the hidden frame, proven on the desktop project");
+  test.setTimeout(180_000);
+  await dismissChrome(page);
+  await recordPrints(page);
+  const errors = collectPageErrors(page);
+  const { dialog, print } = await openPrintTemplate(page);
+
+  await print.click();
+  await expect(page.locator("iframe[data-print-pdf]")).toHaveCount(1, { timeout: 60_000 });
+  await expect(dialog).toBeHidden();
+  await page.waitForTimeout(3_000);
+
+  await expect(page.locator("[data-print-tab-notice]")).toHaveCount(0);
+  expect(page.context().pages(), "no tab was opened").toHaveLength(1);
+  expect(await pagePrintCalls(page), "the page's own print is never asked").toBe(0);
+  expect(errors).toEqual([]);
 });
