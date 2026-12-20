@@ -816,6 +816,46 @@ test.describe("Crop to This Board", () => {
     }
     testInfo.annotations.push({ type: "crop pixels", description: JSON.stringify(readings) });
   });
+  test("Crop Width narrowed to 4\" cuts the photo's own rails away and keeps its stringer (quick 261220-k0m)", async ({
+    page,
+  }, testInfo) => {
+    await openTemplate(page);
+    const photo = await madeUpBoardPhoto(page, { decoy: true });
+    await tracePhoto(page, photo);
+    await seeThroughSolid(page);
+
+    // Just beside the stringer (the drawing's own centre line is drawn right on it): inside even a 4" band.
+    const stringerAt = boardFramePoint(photo, 0.015, 0.3);
+    const railAt = boardFramePoint(photo, 0.115, 0.45);
+    const decoyAt = boardFramePoint(photo, -0.31, 0.3);
+    const [stringerScreen, railScreen, decoyScreen] = await onScreen(page, [stringerAt, railAt, decoyAt]);
+    // The ground, read beside the board with the picture hidden (as the crop test above reads it).
+    await page.locator("[data-photo-chip-eye]").click();
+    await expect(page.locator("[data-photo-layer]")).toHaveCount(0);
+    const [, ground] = await pixelsAt(page, [stringerScreen, decoyScreen]);
+    await page.locator("[data-photo-chip-eye]").click();
+    await expect(page.locator("[data-photo-layer]")).toHaveCount(1);
+    const boardSolid = over(PICTURE_BOARD, SOLID, ground);
+
+    // Untouched, the rail is drawn: the automatic band clears it.
+    const untouched = await expectColours(page, [stringerScreen, railScreen], [boardSolid, boardSolid], 12, "automatic band");
+
+    await openPhotoMenu(page);
+    await page.getByRole("slider", { name: "Crop Width" }).focus();
+    await page.keyboard.press("Home");
+    await expect(page.locator("[data-photo-crop-width-label]")).toHaveText('Crop Width — 4"');
+    await closeMenu(page);
+
+    const stringer = await expectColours(page, [stringerScreen], [boardSolid], 12, "narrowed, at the stringer");
+    let rail: Rgb[] = [];
+    await expect
+      .poll(async () => {
+        rail = await pixelsAt(page, [railScreen]);
+        return farthest(rail[0], boardSolid);
+      })
+      .toBeGreaterThan(25);
+    testInfo.annotations.push({ type: "crop width pixels", description: JSON.stringify({ ground, untouched, stringer, rail }) });
+  });
 });
 
 /** The image's and every group's computed filter and blend mode, from the picture up to the drawing. */

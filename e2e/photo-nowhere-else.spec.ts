@@ -120,7 +120,7 @@ test.describe("the picture shows nowhere else and nothing is sent (Phase 23, 23-
     await page.locator("[data-pick-tips]").getByRole("button", { name: "Cancel" }).click();
     await expect(page.locator("[data-pick-tips]")).toHaveCount(0);
 
-    // Show Photo off holds it nowhere; on brings it back. Crop off and on. See-through a step each way.
+    // Show Photo off holds it nowhere; on brings it back. Crop off and on. See-through and Crop Width a step each way.
     await openPhotoMenu(page);
     const show = page.locator('[data-photo-row="show"]');
     await show.click();
@@ -137,7 +137,15 @@ test.describe("the picture shows nowhere else and nothing is sent (Phase 23, 23-
     await seeThrough.focus();
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowLeft");
-    await expectOnlyTheDrawing(page, urls, "menu rows (Show, Crop, See-through)", log);
+    // Crop Width a step each way (quick 261220-k0m): it lives with the photo and goes nowhere else either.
+    const cropWidth = page.getByRole("slider", { name: "Crop Width" });
+    const cropWidthLabel = page.locator("[data-photo-crop-width-label]");
+    const cropWidthBefore = (await cropWidthLabel.textContent()) ?? "";
+    await cropWidth.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(cropWidthLabel).not.toHaveText(cropWidthBefore);
+    await page.keyboard.press("ArrowRight");
+    await expectOnlyTheDrawing(page, urls, "menu rows (Show, Crop, See-through, Crop Width)", log);
 
     // Remove Photo, then Upload Photo… and a second trace: the session carries on with a new picture.
     await page.locator('[data-photo-row="remove"]').click();

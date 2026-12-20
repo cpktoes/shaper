@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page, type TestInfo } from "@playwrigh
 import { DEFAULT_BOARD_SPEC } from "../lib/geometry/board";
 import { mmToInches } from "../lib/geometry/units";
 import { dismissStrips } from "./helpers/guide";
-import { closeUpRegistration, madeUpBoardPhoto, photoRegistration, tracePhoto } from "./helpers/photo";
+import { closeUpRegistration, madeUpBoardPhoto, openPhotoMenu, photoRegistration, tracePhoto } from "./helpers/photo";
 
 /**
  * Phase 23, plan 23-05 — the traced photo on the WINGS tab (D-15, D-03, D-21). With a picture in, the tail close-up and
@@ -342,5 +342,55 @@ test.describe("the photo on the WINGS tab (Phase 23, 23-05)", () => {
     await tracePhoto(page, photo);
     await addFirstWing(page, false);
     await checkBothViews(page, testInfo, "computer");
+  });
+  test("desktop: Crop Width moved on the VIEWER crops the close-up and the whole board by the same share (quick 261220-k0m)", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "desktop project only");
+    await openTemplate(page);
+    await tracePhoto(page, await madeUpBoardPhoto(page));
+    await addFirstWing(page, false);
+
+    const share = (layer: Locator) => layer.getAttribute("data-photo-crop-share").then(Number);
+    /** Crop Width moved on TEMPLATE's VIEWER by one key; answers the VIEWER's share after it. */
+    const moveOnViewer = async (key: string): Promise<number> => {
+      await page.getByRole("tab", { name: "VIEWER" }).click();
+      await openPhotoMenu(page);
+      const viewerLayer = page.locator("[data-photo-layer]");
+      const before = await share(viewerLayer);
+      await page.getByRole("slider", { name: "Crop Width" }).focus();
+      await page.keyboard.press(key);
+      await expect.poll(() => share(viewerLayer)).not.toBe(before);
+      const after = await share(viewerLayer);
+      await page.keyboard.press("Escape");
+      await expect(page.locator("[data-photo-menu]")).toHaveCount(0);
+      await page.getByRole("tab", { name: "WINGS · 1" }).click();
+      return after;
+    };
+    /** The close-up's share, then the whole board's, then back to the close-up. */
+    const wingsShares = async (): Promise<{ closeUp: number; whole: number }> => {
+      const closeLayer = closeUp(page).locator("[data-photo-layer]");
+      await expect(closeLayer).toHaveAttribute("data-photo-crop", "on");
+      const close = await share(closeLayer);
+      await page.getByRole("button", { name: "Show the whole board" }).click();
+      const wholeLayer = wholeBoard(page).locator("[data-photo-layer]");
+      await expect(wholeLayer).toHaveAttribute("data-photo-crop", "on");
+      const whole = await share(wholeLayer);
+      await page.getByRole("button", { name: "Show the tail close-up" }).click();
+      await expect(closeUp(page)).toBeVisible();
+      return { closeUp: close, whole };
+    };
+
+    const narrowed = await moveOnViewer("Home");
+    const first = await wingsShares();
+    expect(Math.abs(first.closeUp - narrowed)).toBeLessThan(1e-9);
+    expect(Math.abs(first.whole - narrowed)).toBeLessThan(1e-9);
+
+    const widened = await moveOnViewer("ArrowRight");
+    expect(widened).toBeGreaterThan(narrowed);
+    const second = await wingsShares();
+    expect(Math.abs(second.closeUp - widened)).toBeLessThan(1e-9);
+    expect(Math.abs(second.whole - widened)).toBeLessThan(1e-9);
+    testInfo.annotations.push({ type: "crop shares", description: JSON.stringify({ narrowed, first, widened, second }) });
   });
 });
