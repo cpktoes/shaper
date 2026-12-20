@@ -7,8 +7,8 @@ import { describe, expect, it } from "vitest";
  *
  * Why it matters: an iPhone Home Screen web app silently ignores the page's own `window.print()`, which is exactly how the
  * order form's Print button came to do nothing there. Every printed sheet is now a PDF built in the browser and handed to
- * the app's one print path (`components/template/print-pdf.ts`): an invisible frame that prints itself on a computer, a new
- * tab on an iPhone, a download on Android.
+ * the app's one print path (`components/template/print-pdf.ts`): an invisible frame that prints itself in Chrome, Firefox and
+ * Edge on a computer, a new tab in desktop Safari and on an iPhone or iPad, a download on Android (quick 261218-vwe).
  *
  * Exactly one place is allowed a call to `print()`, and this test names it:
  *   - `components/template/print-pdf.ts` — it calls its own frame's `contentWindow.print()`, the PDF's frame, never the page's.
