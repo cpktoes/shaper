@@ -37,7 +37,7 @@ Before this: v1.5 — Ready for the Shapers — closed 2026-11-14, archived and 
 Phase: 23
 Plan: 6 of 6
 Status: All phases complete
-Last activity: 2026-12-20 — Completed quick task 261220-j91: arrow keys move the last-touched tip (after Phase 23 went live)
+Last activity: 2026-12-20 — Completed quick tasks 261220-j91 (arrow keys) and 261220-k0m (Crop Width, bigger loupe, arrow ring, hint); not pushed, waiting on the founder's look
 
 ## Performance Metrics
 
@@ -552,6 +552,7 @@ Recent decisions affecting current work:
 | 261218-gxm | The maker's default rocker acts as the blank's Natural: Customize Rocker bends HG9 / MO6 on Arctic's named blanks, its note says so, and a bent board names its rocker before the bend on the order form (Phase 22 E05 superseded) | 2026-12-18 | f0a06b23 | [261218-gxm-maker-s-default-rocker-acts-as-the-blank](./quick/261218-gxm-maker-s-default-rocker-acts-as-the-blank/) |
 | 261218-fast | Customize Rocker's button reads "Use HG9" / "Use MO6", not "Use the HG9" (the founder) | 2026-12-18 | 0b8ecb96 | — |
 | 261220-j91 | Pick the Tips: the arrow keys move the last tip clicked, dragged or chosen (1 screen dot, 10 with Shift), no Tab first (the founder) | 2026-12-20 | 93bd3188 | [261220-j91-arrow-keys-nudge-the-last-touched-tip-in](./quick/261220-j91-arrow-keys-nudge-the-last-touched-tip-in/) |
+| 261220-k0m | Photo Guide: a Crop Width slider (4"–60", kept as a share of the picked length, back to automatic on a new photo); Pick the Tips: the loupe 25% bigger at the same ×6, the arrow-keys tip ringed on a computer, the hint names the arrows (the founder) | 2026-12-20 | e9071822 | [261220-k0m-crop-width-slider-and-a-25-bigger-loupe](./quick/261220-k0m-crop-width-slider-and-a-25-bigger-loupe/) |
 
 ## Deferred Items
 
