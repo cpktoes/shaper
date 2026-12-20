@@ -41,7 +41,9 @@ export const PHOTO_GUIDE_COPY = {
   slideNose: "Slide 1 onto the nose tip",
   slideTail: "Slide 2 onto the end of the tail, on the stringer",
   fineTune: "Drag either point to fine-tune, then press Done.",
-  hintFine: "Scroll or use + to zoom in on a tip; drag the photo to move it.",
+  // The founder approved this wording on 2026-12-20 (quick 261220-k0m: "yes, mention arrows").
+  hintFine:
+    "Scroll or use + to zoom in on a tip; drag the photo to move it. The arrow keys nudge the last tip you touched — hold Shift for bigger steps.",
   hintCoarse: "Pinch to zoom in on a tip; two fingers move the photo.",
   zoomIn: "Zoom in",
   zoomOut: "Zoom out",

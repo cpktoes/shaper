@@ -112,11 +112,12 @@ function PickTipsBody({
   const coarse = useCoarsePointer();
   // The stage's keyboard way in, for the two tip chips (WR-07).
   const keysRef = useRef<PickStageKeys | null>(null);
-  // The tip last placed or taken on the photo (or whose chip was focused or pressed): the one the arrow keys move.
-  // Nothing draws it, so it is a ref; it starts empty on every opening and every new photo.
-  const lastTouchedRef = useRef<Tip | null>(null);
+  // The tip last placed or taken on the photo (or whose chip was focused or pressed): the one the arrow keys move. Held
+  // as state because, on a computer, its chip wears the accent ring (quick 261220-k0m, the founder: "yes, accent ring");
+  // it starts empty on every opening and every new photo.
+  const [lastTouched, setLastTouched] = useState<Tip | null>(null);
   const touchTip = (tip: Tip) => {
-    lastTouchedRef.current = tip;
+    setLastTouched(tip);
   };
 
   // Every render leaves the newest picks in reach of the popup's arrow keys; the handler goes when the body does.
@@ -126,7 +127,8 @@ function PickTipsBody({
       if (event.defaultPrevented) return;
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       // Before any tip is touched, or once the touched one is taken back, the arrows do nothing at all.
-      const tip = arrowKeysTip(lastTouchedRef.current, picks);
+      // Re-bound on every render, so this render's own `lastTouched` is always the newest touch.
+      const tip = arrowKeysTip(lastTouched, picks);
       if (!tip) return;
       if (keysRef.current?.nudge(tip, event.key, event.shiftKey)) event.preventDefault();
     };
@@ -140,6 +142,8 @@ function PickTipsBody({
   // One wording for every tail shape (D-08); the hint is chosen by the pointer alone (D-05, D-21).
   const instruction = INSTRUCTION[phase];
   const hint = coarse ? PHOTO_GUIDE_COPY.hintCoarse : PHOTO_GUIDE_COPY.hintFine;
+  // The tip the arrow keys move, ringed on its chip on a computer only (a phone has no arrow keys to show).
+  const arrowTip = coarse ? null : arrowKeysTip(lastTouched, picks);
 
   return (
     <>
@@ -172,8 +176,20 @@ function PickTipsBody({
       {/* The chips, then the instruction with the hint under it: one row on a computer and on a phone held sideways,
           the text wrapping under the chips on an upright phone. */}
       <div className="flex flex-none flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b border-surf-line-faint px-4 py-2.5 max-shell:px-3 max-shell:py-2 [@media(max-height:500px)]:px-3 [@media(max-height:500px)]:py-1">
-        <TipChip which="nose" state={chipState("nose", phase, picks)} keysRef={keysRef} onTouched={touchTip} />
-        <TipChip which="tail" state={chipState("tail", phase, picks)} keysRef={keysRef} onTouched={touchTip} />
+        <TipChip
+          which="nose"
+          state={chipState("nose", phase, picks)}
+          arrowKeys={arrowTip === "nose"}
+          keysRef={keysRef}
+          onTouched={touchTip}
+        />
+        <TipChip
+          which="tail"
+          state={chipState("tail", phase, picks)}
+          arrowKeys={arrowTip === "tail"}
+          keysRef={keysRef}
+          onTouched={touchTip}
+        />
         <div className="min-w-0 flex-[1_1_260px]">
           <p data-pick-instruction className="text-sm text-surf-ink" aria-live="polite">
             {instruction}
@@ -228,16 +244,20 @@ function chipState(which: "nose" | "tail", phase: PickPhase, picks: StagePicks):
  * one is all muted. It tells, and it is also the tip's keyboard handle (WR-07): it takes focus, is named "Nose tip" or
  * "Tail tip", Enter or Space places a tip that has none at the middle of the view, and the arrow keys move it a dot (ten
  * with Shift), placing it first when it has none. Focusing or pressing a chip makes its tip the one the arrows move
- * anywhere in the view (quick 261220-j91).
+ * anywhere in the view (quick 261220-j91). On a computer the chip whose tip the arrows move wears the "next" chip's accent
+ * ring (quick 261220-k0m) — one class list, so a chip that is both draws one ring — while its number keeps its own look.
  */
 function TipChip({
   which,
   state,
+  arrowKeys,
   keysRef,
   onTouched,
 }: {
   which: Tip;
   state: ChipState;
+  /** Whether this chip's tip is the one the arrow keys move (only ever true on a fine pointer). */
+  arrowKeys: boolean;
   keysRef: MutableRefObject<PickStageKeys | null>;
   onTouched: (tip: Tip) => void;
 }) {
@@ -246,6 +266,7 @@ function TipChip({
       type="button"
       data-pick-chip={which}
       data-state={state}
+      data-arrow-keys={arrowKeys ? "true" : undefined}
       data-lock-exempt
       aria-label={which === "nose" ? PHOTO_GUIDE_COPY.noseTip : PHOTO_GUIDE_COPY.tailTip}
       aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown"
@@ -261,7 +282,7 @@ function TipChip({
       }}
       className={cn(
         "inline-flex flex-none cursor-pointer items-center gap-1.5 rounded-full border py-[3px] pr-2.5 pl-1 text-xs font-bold tracking-[0.08em] uppercase outline-none focus-visible:ring-2 focus-visible:ring-surf-accent-ink",
-        state === "next" ? "border-surf-accent-ink text-surf-ink" : "border-surf-line text-surf-ink-muted",
+        state === "next" || arrowKeys ? "border-surf-accent-ink text-surf-ink" : "border-surf-line text-surf-ink-muted",
       )}
     >
       <span

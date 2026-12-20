@@ -169,9 +169,12 @@ export function stringerDirection(tips: PartialTips<DotPoint>): DotPoint {
   return { x: (tail.x - nose.x) / length, y: (tail.y - nose.y) / length };
 }
 
-/** The loupe's radius in dots: a little smaller on a phone, where the stage is smaller (sketch 028). */
+/**
+ * The loupe's radius in dots: a little smaller on a phone, where the stage is smaller. 25% over sketch 028's 58 and 68
+ * (the founder, 2026-12-20, quick 261220-k0m: "a 25% bigger loupe"); its magnification is unchanged at ×6.
+ */
 export function loupeRadiusDots(coarse: boolean): number {
-  return coarse ? 58 : 68;
+  return coarse ? 72.5 : 85;
 }
 
 /** How far the loupe's edge stands clear of the finger or cursor, in dots. */
