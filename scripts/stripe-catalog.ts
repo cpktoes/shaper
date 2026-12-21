@@ -9,6 +9,16 @@
  * Stripe fixes those when a price is made, so a wrong price is replaced by a new one that takes over the lookup key, and the
  * old one is switched off.
  *
+ * Every run that reaches Stripe ends with a read-back of everything it keeps:
+ *   products: <n> of 2 as expected
+ *   prices: <n> of 8 as expected
+ *   portal setups: <n> of 2 as expected
+ * then one plain line for each thing that is missing, different or extra, and exit 1; or, when nothing differs,
+ *   catalogue as expected: 2 products, 8 prices, 2 portal setups; livemode <true|false> on every object
+ * and exit 0. A run that makes or repairs prints one line per change first (or `nothing to change`) and then the same
+ * read-back, so it can never report success on a catalogue that does not match. A price nobody asked for under either
+ * product is reported and fails the read-back, but is never removed.
+ *
  * It refuses, with one plain line and before any request is sent, when no key reached it, when the value is not a Stripe
  * secret key, when the key is a live key and `--live` was not given, when `--live` was given with a test key, and when an
  * option is not one it knows. The key itself is never printed: only its kind (`sk_test`) and its mode.
@@ -30,8 +40,290 @@
  * settings file of its own.
  */
 
+// A type only: it is erased when the script runs, so Stripe's SDK is still loaded only after the key guard has passed.
+import type Stripe from "stripe";
 // Pure and import-free, so the options and the key are judged before Stripe's SDK is loaded or any client is made.
-import { classifyStripeKey, keyUse, LOOKUP_KEYS, PRICES, PRODUCTS, readCatalogOptions, redactStripeKeys, STRIPE_CURRENCY, STRIPE_TAX_BEHAVIOR, STRIPE_TAX_CODE } from "../lib/billing/stripe-catalog";
+import {
+  type CatalogueAction,
+  type ObservedCatalogue,
+  type ObservedPrice,
+  type ObservedProduct,
+  type StripeKeyMode,
+  classifyStripeKey,
+  describeCatalogueAction,
+  isCatalogueLookupKey,
+  keyUse,
+  LOOKUP_KEYS,
+  planCatalogue,
+  PRICES,
+  PRODUCTS,
+  readCatalogOptions,
+  redactStripeKeys,
+  STRIPE_CURRENCY,
+  STRIPE_TAX_BEHAVIOR,
+  STRIPE_TAX_CODE,
+} from "../lib/billing/stripe-catalog";
+import {
+  type ObservedPortalSetup,
+  type PortalAction,
+  type PortalSetupParams,
+  describePortalAction,
+  planPortalSetups,
+  PORTAL_MARK_KEY,
+  PORTAL_SETUPS,
+  portalSetupParams,
+  portalSetupProblems,
+} from "../lib/billing/portal-configs";
+
+/** The most rows Stripe hands back in one list. The catalogue is far smaller, so more than one page means a mis-read. */
+const PAGE_SIZE = 100;
+
+/** Everything the script keeps in Stripe, as read just now. */
+interface StripeState {
+  catalogue: ObservedCatalogue;
+  portalSetups: ObservedPortalSetup[];
+}
+
+/** Stripe's own short code on an error (`resource_missing` and so on), or null when the error carries none. */
+function errorCode(error: unknown): string | null {
+  if (typeof error !== "object" || error === null || !("code" in error)) return null;
+  return typeof error.code === "string" ? error.code : null;
+}
+
+/** A Stripe price as the plain shape the planner reads. */
+function observedPrice(price: Stripe.Price): ObservedPrice {
+  return {
+    id: price.id,
+    lookupKey: price.lookup_key,
+    productId: typeof price.product === "string" ? price.product : price.product.id,
+    active: price.active,
+    currency: price.currency,
+    unitAmount: price.unit_amount,
+    interval: price.recurring?.interval ?? null,
+    intervalCount: price.recurring?.interval_count ?? null,
+    type: price.type,
+    taxBehavior: price.tax_behavior,
+    livemode: price.livemode,
+  };
+}
+
+/**
+ * Reads the two products, every price holding one of the eight lookup keys (switched on or off), every other switched-on
+ * price under the two products, and the switched-on portal setups. Read-only. Stops when a list is longer than one page,
+ * rather than judge a partial catalogue, and when anything Stripe hands back is from the other mode than the key's.
+ */
+async function readStripe(stripe: Stripe, mode: StripeKeyMode): Promise<StripeState> {
+  const products: ObservedProduct[] = [];
+  for (const wanted of PRODUCTS) {
+    try {
+      const found = await stripe.products.retrieve(wanted.id);
+      if (typeof found.name !== "string") {
+        throw new Error(`Product ${wanted.id} was deleted in Stripe, and Stripe does not hand a deleted product's id out again.`);
+      }
+      products.push({
+        id: found.id,
+        name: found.name,
+        active: found.active,
+        taxCode: typeof found.tax_code === "string" ? found.tax_code : (found.tax_code?.id ?? null),
+        livemode: found.livemode,
+      });
+    } catch (error) {
+      // No such product yet: the plan makes it. Anything else is a real failure.
+      if (errorCode(error) !== "resource_missing") throw error;
+    }
+  }
+
+  // A switched-off price still holds its lookup key, so the eight keys are asked for twice: as is, and switched off.
+  const pages = [
+    await stripe.prices.list({ lookup_keys: [...LOOKUP_KEYS], limit: PAGE_SIZE }),
+    await stripe.prices.list({ lookup_keys: [...LOOKUP_KEYS], active: false, limit: PAGE_SIZE }),
+  ];
+  // And every switched-on price under each product, to find any that no lookup key claims.
+  for (const product of products) {
+    pages.push(await stripe.prices.list({ product: product.id, active: true, limit: PAGE_SIZE }));
+  }
+  if (pages.some((page) => page.has_more)) {
+    throw new Error(`Stripe holds more than ${PAGE_SIZE} prices under the catalogue's products or lookup keys, so the catalogue was not read whole.`);
+  }
+  const pricesById = new Map<string, ObservedPrice>();
+  for (const page of pages) for (const price of page.data) pricesById.set(price.id, observedPrice(price));
+  const prices = [...pricesById.values()];
+
+  const setups = await stripe.billingPortal.configurations.list({ active: true, limit: PAGE_SIZE });
+  if (setups.has_more) {
+    throw new Error(`Stripe holds more than ${PAGE_SIZE} switched-on portal setups, so they were not read whole.`);
+  }
+  const portalSetups = setups.data.map((found): ObservedPortalSetup => {
+    const update = found.features.subscription_update;
+    const cancel = found.features.subscription_cancel;
+    return {
+      id: found.id,
+      active: found.active,
+      livemode: found.livemode,
+      mark: found.metadata?.[PORTAL_MARK_KEY] ?? null,
+      name: found.name,
+      headline: found.business_profile.headline,
+      privacyUrl: found.business_profile.privacy_policy_url,
+      termsUrl: found.business_profile.terms_of_service_url,
+      returnUrl: found.default_return_url,
+      updateEnabled: update.enabled,
+      allowedUpdates: [...update.default_allowed_updates],
+      products: (update.products ?? []).map((entry) => ({ productId: entry.product, priceIds: [...entry.prices] })),
+      prorationBehavior: update.proration_behavior,
+      scheduleConditions: (update.schedule_at_period_end?.conditions ?? []).map((condition) => condition.type),
+      cancelEnabled: cancel.enabled,
+      cancelMode: cancel.mode,
+      paymentMethodUpdate: found.features.payment_method_update.enabled,
+      invoiceHistory: found.features.invoice_history.enabled,
+    };
+  });
+
+  const live = mode === "live";
+  const wrongMode = [
+    ...products.map((found) => ({ what: `product ${found.id}`, livemode: found.livemode })),
+    ...prices.map((found) => ({ what: `price ${found.id}`, livemode: found.livemode })),
+    ...portalSetups.map((found) => ({ what: `portal setup ${found.id}`, livemode: found.livemode })),
+  ].find((found) => found.livemode !== live);
+  if (wrongMode) {
+    throw new Error(`Stripe answered with ${wrongMode.livemode ? "live" : "test"} data for a ${mode} key (${wrongMode.what}). Stopped there.`);
+  }
+
+  return { catalogue: { products, prices }, portalSetups };
+}
+
+/** Each lookup key's price id as Stripe holds it now: the switched-on price holding the key. */
+function priceIds(catalogue: ObservedCatalogue): Map<string, string> {
+  const ids = new Map<string, string>();
+  for (const price of catalogue.prices) {
+    if (price.active && price.lookupKey !== null && isCatalogueLookupKey(price.lookupKey)) ids.set(price.lookupKey, price.id);
+  }
+  return ids;
+}
+
+/**
+ * The read-back: three count lines, then one plain line for everything missing, different or extra. True only when Stripe
+ * holds exactly the catalogue. Read-only: it compares and prints, and sends nothing.
+ */
+function readBack(state: StripeState, mode: StripeKeyMode): boolean {
+  const cataloguePlan = planCatalogue(state.catalogue, mode);
+  const portalPlan = planPortalSetups(state.portalSetups, priceIds(state.catalogue), mode);
+  console.log(`products: ${cataloguePlan.asExpected.products} of ${PRODUCTS.length} as expected`);
+  console.log(`prices: ${cataloguePlan.asExpected.prices} of ${PRICES.length} as expected`);
+  console.log(`portal setups: ${portalPlan.asExpected} of ${PORTAL_SETUPS.length} as expected`);
+  const differing = [
+    ...cataloguePlan.problems,
+    ...cataloguePlan.actions.map(describeCatalogueAction),
+    ...cataloguePlan.extras,
+    ...portalPlan.problems,
+    ...portalPlan.actions.map(describePortalAction),
+  ];
+  for (const line of differing) console.error(line);
+  if (differing.length > 0) return false;
+  console.log(
+    `catalogue as expected: ${PRODUCTS.length} products, ${PRICES.length} prices, ${PORTAL_SETUPS.length} portal setups; livemode ${mode === "live"} on every object`,
+  );
+  return true;
+}
+
+/** Carries out one step of the catalogue plan and prints one line for it. Never deletes, and never edits a price's amount. */
+async function carryOutCatalogueAction(stripe: Stripe, action: CatalogueAction, before: ObservedCatalogue): Promise<void> {
+  switch (action.kind) {
+    case "create-product":
+      await stripe.products.create({ id: action.id, name: action.name, tax_code: action.taxCode });
+      console.log(`made product ${action.id} (${action.name})`);
+      return;
+    case "update-product": {
+      const params: Stripe.ProductUpdateParams = {};
+      if (action.name !== undefined) params.name = action.name;
+      if (action.taxCode !== undefined) params.tax_code = action.taxCode;
+      if (action.active !== undefined) params.active = action.active;
+      await stripe.products.update(action.id, params);
+      if (action.name !== undefined) console.log(`renamed product ${action.id} to ${action.name}`);
+      if (action.taxCode !== undefined) console.log(`set tax code ${action.taxCode} on product ${action.id}`);
+      if (action.active !== undefined) console.log(`switched on product ${action.id}`);
+      return;
+    }
+    case "create-price": {
+      const params: Stripe.PriceCreateParams = {
+        product: action.productId,
+        currency: STRIPE_CURRENCY,
+        unit_amount: action.cents,
+        recurring: { interval: action.interval },
+        tax_behavior: STRIPE_TAX_BEHAVIOR,
+        lookup_key: action.lookupKey,
+        nickname: action.lookupKey,
+        metadata: { catalogue: action.set, tier: action.tier, interval: action.interval },
+      };
+      // A replacement takes the lookup key over from the price that holds it, in one step on Stripe's side.
+      if (action.replaces !== null) params.transfer_lookup_key = true;
+      await stripe.prices.create(params);
+      if (action.replaces === null) {
+        console.log(`made price ${action.lookupKey} ${action.cents} ${STRIPE_CURRENCY} per ${action.interval}`);
+      } else {
+        const old = before.prices.find((price) => price.id === action.replaces);
+        console.log(
+          `replaced price ${action.lookupKey} (was ${old?.unitAmount ?? "no amount"}), because the old one was: ${action.differences.join(", ")}`,
+        );
+      }
+      return;
+    }
+    case "reactivate-price":
+      await stripe.prices.update(action.priceId, { active: true });
+      console.log(`switched on price ${action.lookupKey}`);
+      return;
+    case "deactivate-price":
+      await stripe.prices.update(action.priceId, { active: false });
+      console.log(`switched off price ${action.priceId} (it held ${action.lookupKey} before)`);
+      return;
+  }
+}
+
+/**
+ * One portal setup's parameters, written out name by name against the SDK's own type, so the type check proves that every
+ * name sent is one Stripe knows. The same parameters make a setup and repair one.
+ */
+function portalParamsForStripe(params: PortalSetupParams): Stripe.BillingPortal.ConfigurationCreateParams {
+  const update = params.features.subscription_update;
+  return {
+    name: params.name,
+    metadata: params.metadata,
+    business_profile: {
+      headline: params.business_profile.headline,
+      privacy_policy_url: params.business_profile.privacy_policy_url,
+      terms_of_service_url: params.business_profile.terms_of_service_url,
+    },
+    default_return_url: params.default_return_url,
+    features: {
+      subscription_update: {
+        enabled: update.enabled,
+        default_allowed_updates: update.default_allowed_updates,
+        products: update.products.map((entry) => ({ product: entry.product, prices: entry.prices })),
+        proration_behavior: update.proration_behavior,
+        schedule_at_period_end: {
+          conditions: update.schedule_at_period_end.conditions.map((condition) => ({ type: condition.type })),
+        },
+      },
+      subscription_cancel: {
+        enabled: params.features.subscription_cancel.enabled,
+        mode: params.features.subscription_cancel.mode,
+      },
+      payment_method_update: { enabled: params.features.payment_method_update.enabled },
+      invoice_history: { enabled: params.features.invoice_history.enabled },
+    },
+  };
+}
+
+/** Carries out one step of the portal plan and prints one line for it. */
+async function carryOutPortalAction(stripe: Stripe, action: PortalAction, ids: ReadonlyMap<string, string>): Promise<void> {
+  const params = portalParamsForStripe(portalSetupParams(action.set, ids));
+  if (action.kind === "create-portal-setup") {
+    await stripe.billingPortal.configurations.create(params);
+    console.log(`made portal setup ${action.set}`);
+  } else {
+    await stripe.billingPortal.configurations.update(action.id, params);
+    console.log(`updated portal setup ${action.set}: ${action.differences.join(", ")}`);
+  }
+}
 
 async function main(): Promise<void> {
   const options = readCatalogOptions(process.argv.slice(2));
@@ -48,6 +340,11 @@ async function main(): Promise<void> {
     for (const price of PRICES) {
       console.log(
         `price ${price.lookupKey}: ${price.productId}, ${price.cents} ${STRIPE_CURRENCY} per ${price.interval}, tax ${STRIPE_TAX_BEHAVIOR}, ${price.set}`,
+      );
+    }
+    for (const setup of PORTAL_SETUPS) {
+      console.log(
+        `portal setup ${setup.set} (${setup.name}): ${setup.products.flatMap((product) => product.lookupKeys).join(", ")}`,
       );
     }
     // Loading the SDK here proves it loads with no key; the two figures are the SDK's own.
@@ -77,20 +374,39 @@ async function main(): Promise<void> {
   const { default: Stripe } = await import("stripe");
   const stripe = new Stripe(key);
 
-  const found = await stripe.prices.list({ lookup_keys: [...LOOKUP_KEYS], limit: 100 });
-  const wrongMode = found.data.find((price) => price.livemode !== live);
-  if (wrongMode) {
-    console.error(
-      `Stripe answered with ${wrongMode.livemode ? "live" : "test"} data for a ${verdict.mode} key (price ${wrongMode.id}). Nothing was changed.`,
-    );
+  const mode = verdict.mode;
+
+  if (options.check) {
+    // Read-only: nothing below this line in this branch makes or changes anything in Stripe.
+    if (live) console.log("LIVE MODE: reading the real catalogue; nothing is changed");
+    if (!readBack(await readStripe(stripe, mode), mode)) process.exitCode = 1;
+    return;
+  }
+
+  if (live) console.log("LIVE MODE: this makes real products and prices");
+  const before = await readStripe(stripe, mode);
+  const cataloguePlan = planCatalogue(before.catalogue, mode);
+  const stops = [...cataloguePlan.problems, ...portalSetupProblems(before.portalSetups, mode)];
+  if (stops.length > 0) {
+    for (const line of stops) console.error(line);
+    console.error("Nothing was changed.");
     process.exitCode = 1;
     return;
   }
-  console.log(`prices found: ${found.data.length} of ${LOOKUP_KEYS.length}`);
-  if (found.data.length < LOOKUP_KEYS.length) {
-    if (!options.check) console.error("making and repairing arrive in Task 3");
-    process.exitCode = 1;
-  }
+
+  // Products, then prices made or switched on, then old prices switched off: the planner's own order.
+  for (const action of cataloguePlan.actions) await carryOutCatalogueAction(stripe, action, before.catalogue);
+
+  // The portal setups list price ids, so they are planned against the prices as they are now.
+  const between = cataloguePlan.actions.length > 0 ? await readStripe(stripe, mode) : before;
+  const ids = priceIds(between.catalogue);
+  const portalPlan = planPortalSetups(between.portalSetups, ids, mode);
+  for (const action of portalPlan.actions) await carryOutPortalAction(stripe, action, ids);
+
+  if (cataloguePlan.actions.length === 0 && portalPlan.actions.length === 0) console.log("nothing to change");
+
+  // The same read-back as --check, from a fresh read, decides how the run ends.
+  if (!readBack(await readStripe(stripe, mode), mode)) process.exitCode = 1;
 }
 
 /** Stripe's SDK marks an error for a key it does not accept with this type. */
