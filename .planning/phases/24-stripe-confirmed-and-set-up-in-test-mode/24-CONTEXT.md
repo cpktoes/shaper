@@ -2,7 +2,6 @@
 
 **Gathered:** 2026-12-20
 **Status:** Ready for planning
-**Updated:** 2026-12-21 — the founder raised the prices to $8/$64 and $19/$150 (founders $4/$32 and $9.50/$75), and moved `.brd` export and Open as a Board to the low tier. The discussion log keeps the old figures.
 
 <domain>
 ## Phase Boundary
@@ -13,8 +12,8 @@ Groundwork, no screens, nothing on the live site changes. By the end of this pha
    him (a US sole proprietor selling SaaS from California): its fee, the countries it sells to, the emails it sends
    itself, and whether it allows the 14-day refund rule. The fallback (Stripe Tax plus his own California
    sales-tax registration) is written out in full in case Stripe says no.
-2. Stripe's test environment holds both paid tiers, monthly and yearly ($8 / $64 and $19 / $150), **and** the four
-   founders' prices ($4 / $32 and $9.50 / $75). A throwaway test checkout adds the right tax for a California, a UK
+2. Stripe's test environment holds both paid tiers, monthly and yearly ($6 / $48 and $15 / $120), **and** the four
+   founders' prices ($3 / $24 and $7.50 / $60). A throwaway test checkout adds the right tax for a California, a UK
    and an EU address, and passes a test card that asks for the bank's extra check (3D Secure).
 3. The founders' offer is tried in test mode, and the recipe is written down for Phase 30. That includes how half
    price survives a change of plan, and the "start paying now" path (see D-10/D-11).
@@ -77,8 +76,8 @@ are Phases 25–32.
   confirm with an accountant.
 
 ### The founders' price in Stripe
-- **D-08:** A founder's half price lives in **separate founders-only Stripe Prices**: low tier $4/mo and $32/yr,
-  high tier $9.50/mo and $75/yr. They sit on the same products as the normal prices. Half price is part of the
+- **D-08:** A founder's half price lives in **separate founders-only Stripe Prices**: low tier $3/mo and $24/yr,
+  high tier $7.50/mo and $60/yr. They sit on the same products as the normal prices. Half price is part of the
   price itself, so it survives monthly ↔ yearly and low ↔ high moves. A coupon would not: Stripe drops a discount
   on a plan change. Our server is the only thing that ever offers a founders' price, and only to a founder. —
   **Reversibility:** costly — once a real founder subscribes on these prices, changing how half price is held
@@ -93,7 +92,7 @@ are Phases 25–32.
   moment (D-11).
 - **D-11:** **"Start paying now."** Whenever we contact a founder about the free months (the emails and any note on
   the site), there is a way to **end the free months that day and start paying right away** if they love the app.
-  That means a checkout at $4/$32, or the high tier at $9.50/$75 within the first 60 days. Phase 24 tries this
+  That means a checkout at $3/$24, or the high tier at $7.50/$60 within the first 60 days. Phase 24 tries this
   checkout in test mode and writes the recipe. The emails and the button themselves are Phase 29–31 work.
 - **D-12:** **When the free months start is decided in Phase 30.** The founder leans toward **go-live day for
   everyone**, so everyone's free months end on one date, which is easy to announce. The other choice is each
