@@ -3,10 +3,10 @@ gsd_state_version: 1.0
 milestone: v1.8
 milestone_name: Turn on Pro
 current_phase: 24
-current_phase_name: Stripe Confirmed and Set Up in Test Mode
-status: ready_to_execute
+current_phase_name: stripe-confirmed-and-set-up-in-test-mode
+status: executing
 stopped_at: Phase 24 planned (6 plans, 4 waves); next /gsd-execute-phase 24
-last_updated: "2026-12-21T20:57:24.471Z"
+last_updated: "2026-12-21T21:01:18.563Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 24 planned, 6 plans in 4 waves
 progress:
@@ -24,14 +24,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-20)
 
 **Core value:** The rail-band and fin-placement calculators produce numbers a shaper trusts enough to cut foam to — everything else supports that.
-**Current focus:** v1.8 — Turn on Pro (opened 2026-12-20 on branch `turn-on-pro`): nine phases, 24–32, from 34 requirements — Phase 24 first, Stripe confirmed and set up in test mode (no screens); nothing is charged for until Phase 32 goes live, and a switch keeps the live site as it is until then.
+**Current focus:** Phase 24 — stripe-confirmed-and-set-up-in-test-mode
 
 ## Current Position
 
-Phase: 24 (Stripe Confirmed and Set Up in Test Mode) — the first of v1.8's nine phases, 24–32
-Plan: 0 of 6
-Status: Ready to execute — 24-01 to 24-03 need nothing from the founder; 24-04 waits for his first sitting with Stripe; next /gsd-execute-phase 24
-Last activity: 2026-12-21 — Phase 24 planned: 6 plans in 4 waves, checked, 22 of 22 decisions covered
+Phase: 24 (stripe-confirmed-and-set-up-in-test-mode) — EXECUTING
+Plan: 1 of 6
+Status: Executing Phase 24
+Last activity: 2026-12-21 — Phase 24 execution started
 
 Progress: [░░░░░░░░░░] 0% (v1.8)
 
