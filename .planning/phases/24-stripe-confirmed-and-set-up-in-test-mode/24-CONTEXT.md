@@ -116,6 +116,16 @@ are Phases 25–32.
   Secure card), and the founders' recipe (D-08 to D-12). Phases 29 and 30 read it from there. It is not published
   as an Artifact.
 
+### Settled by the planning research (2026-12-21)
+Defaults set at planning from Stripe's own docs, inside D-01 to D-15. They were not put to the founder as questions; he is told of them and may overturn any.
+- **D-16:** **Tax is added on top of all 8 prices.** `tax_behavior: exclusive`, as BILL-01 already says ("tax added at checkout"). — **Reversibility:** costly — Stripe never lets it be changed on a price; undoing it means new prices and moving the lookup keys.
+- **D-17:** **The California check runs twice.** SB 122 taxes this kind of software only from 2027-01-01, so the right tax today is $0. Run it now and record $0 as proof of the wiring only, then repeat on or after 2027-01-01 and record the real rate. The phase does not wait for January: the second run is a dated to-do, and SC2's California half stays open until it is done.
+- **D-18:** **One general sandbox, and a readable Development variable.** Stripe recommends general sandboxes over the old test mode. The key is `STRIPE_SECRET_KEY`, added by the founder in Vercel for Development only and not marked Sensitive/Secret, because a Secret pulls back as a placeholder (the 2026-12-14 trap). Agents run scripts with `npx --no-install vercel env run -- <command>` (works on the installed 60.1.3), so no agent touches an env file.
+- **D-19:** **Two Customer Portal setups.** One lists the normal prices, the other the founders' prices; the server picks by the price the plan is on. Stripe's docs give this exact recipe (a regular and a student price on one product) and forbid both prices in one setup. What the portal shows when the current price is outside the setup's list is undocumented, so D-09 is proven by a real run. Stripe also lets buyers manage a plan through Link: check that no normal price is offered to a founder there either.
+- **D-20:** **Tax code `txcd_10103000` (SaaS, personal use) stands in** until Stripe or an accountant confirms it. One product per tier, never split into personal and business.
+- **D-21:** **If Managed Payments cannot be tried before approval,** the prices, the portal and the bank's extra check are proven in the sandbox without it, tax is tried with Stripe Tax as a stand-in and labelled so, and the Managed Payments checkout is repeated once approved. Phases 25 to 28 may start meanwhile (D-04), but the phase is not called complete until Stripe's written answer is filed (SC1).
+- **D-22:** **For Phase 29, not this phase.** Managed Payments does not allow our own text beside the Subscribe button, which BILL-08 assumes. Stripe's answer to question 7 decides how the EU/UK consent and the renewal terms are shown. Record it in the D-15 page.
+
 ### Claude's Discretion
 - **Sandbox vs the account's own test mode, and how many.** Use whatever Stripe currently recommends for an account
   that will run Managed Payments. The default is **one sandbox**, unless research finds Managed Payments or its tax

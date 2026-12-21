@@ -279,8 +279,8 @@ before the code that uses it (CLAUDE.md, Database). Phases 24, 26, 29 and 30 nee
 **Requirements**: None of its own — the groundwork the paying and founders' phases stand on
 **Success Criteria** (what must be TRUE):
   1. The founder has a written answer on whether Stripe Managed Payments will be the legal seller for a US sole proprietor selling from California — its fee, the countries it sells to, which receipts and reminders it emails itself, and whether it allows the 14-day refund rule — and the fallback (Stripe Tax, with him registering for California sales tax) is written out in case it says no.
-  2. Stripe's test mode holds both paid tiers, monthly and yearly, at $6 / $48 and $15 / $120, and a throwaway test checkout adds the right tax for a California, a UK and an EU address and passes a test card that asks for the bank's extra check.
-  3. The founders' offer is tried in test mode — 3 months of the low tier with no card, then $3 a month or $24 a year, or the high tier at $7.50 a month or $60 a year — and the recipe, including how the half price survives a change of plan, is written down for the founders' phase.
+  2. Stripe's test mode holds both paid tiers, monthly and yearly, at $6 / $48 and $15 / $120, and a throwaway test checkout adds the right tax for a California, a UK and an EU address and passes a test card that asks for the bank's extra check. *(Planning note 2026-12-21: California does not tax this software until 2027-01-01, so $0 is right before then; the check is repeated after, D-17.)*
+  3. The founders' offer is tried in test mode — 3 months of the low tier with no card, then $3 a month or $24 a year, or the high tier at $7.50 a month or $60 a year — and the recipe, including how the half price survives a change of plan, is written down for the founders' phase. *(Planning note 2026-12-21 (Phase 24): the app grants the 3 months itself, so what is tried in Stripe is "start paying now", D-10/D-11.)*
   4. Stripe's test keys stay on the founder's machine and the development database; the live site has no Stripe key and behaves exactly as before.
 **Plans**: TBD
 **UI hint**: no
