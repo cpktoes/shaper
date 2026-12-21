@@ -2,7 +2,7 @@
 
 ## What This Is
 
-A web app that helps surfboard shapers — hobbyist, professional, and curious surfers — design custom boards. Users set overall dimensions, then shape an outline curve, rocker profile, rail contour, and foil, and place fins, with rail-band dimensions, fin placement, and board volume *calculated* from real shaping formulas rather than just hand-drawn. Designs are saved as named models and can be exported as printable full-size templates. Since v1.6 shapers share boards in the Community Board Shop and the first Pro features exist, behind a mark the founder sets by hand; paid tiers come next (v1.7).
+A web app that helps surfboard shapers — hobbyist, professional, and curious surfers — design custom boards. Users set overall dimensions, then shape an outline curve, rocker profile, rail contour, and foil, and place fins, with rail-band dimensions, fin placement, and board volume *calculated* from real shaping formulas rather than just hand-drawn. Designs are saved as named models and can be exported as printable full-size templates. Since v1.6 shapers share boards in the Community Board Shop and the first Pro features exist, behind a mark the founder sets by hand; since v1.7 a shaper can trace a new template over a photo of a real board. Paid tiers come next (v1.8).
 
 ## Core Value
 
@@ -16,6 +16,22 @@ The rail-band and fin-placement calculators produce numbers a shaper trusts enou
 - **Strategy notes**: See `M1`–`M6` build order in Context below
 
 ## Current State
+
+**Shipped: v1.7 — Photo Tracing** (2026-12-20, Phase 23: 6 plans, with 8 quick tasks and 1 fast task between v1.6's close and this one)
+
+One feature, built on its own branch before the paywall. On TEMPLATE a Camera button takes a photo of a board shot
+from above; the shaper marks its nose and tail in a full-screen Pick the Tips view — zoom, a level line through each
+tip, a ×6 loupe — and the photo sits behind the outline, turned straight and scaled so those tips land on the design's
+tips, as a see-through guide to trace a new template over. It stays lined up through every zoom, turn and length
+change, shows under the WINGS tab too, and can be hidden, faded, cropped to the picked board (with a Crop Width slider
+for a busy product shot) or removed. The photo stays on the shaper's device for the visit and is never saved, shared,
+exported or printed; /privacy says so. Free for everyone for now; whether it becomes Pro is decided in v1.8. Alongside
+on `main`: Millennium Foam's own Shape3D files for 58 of its 61 blanks, Arctic's default rockers, and Safari on a Mac
+printing every PDF through its own tab.
+
+Underneath: 16,915 unit tests and 58 production-build browser tests at the last go-live, and the full browser suite
+overnight before the first (2,734 passed; every failure passed alone or was explained); no new package; no database
+change. Live as main `14dcf49f`.
 
 **Shipped: v1.6 — Premium: Your Brand and Pro Files** (2026-12-15, Phases 19–22: 32 plans, with 37 quick tasks and 18 fast tasks between v1.5's close and this one)
 
@@ -36,7 +52,7 @@ blanks, and the account panel following the app's theme.
 Underneath: 16,638 unit tests and the full browser suite (4,323 tests on a computer and two phones) at Phase 22's
 go-live gate, with its five desktop failures fixed and the desktop re-run green; eight database migrations
 (0013–0020), each applied to production with the founder; no new package. Pro is still a mark the founder
-sets by hand on a shaper's account, and the Pro files are made in the shaper's own browser; both change in v1.7. Live
+sets by hand on a shaper's account, and the Pro files are made in the shaper's own browser; both change in v1.8. Live
 as main `4f9ce6c7`.
 
 **Shipped: v1.5 — Ready for the Shapers** (2026-11-14, Phases 13–18: Phase 13's thirteen items, 82 plans in Phases 14–18, and about 85 quick tasks between and after them)
@@ -161,15 +177,46 @@ Before that, **v1.0 — the design tool, in inches** (2026-08-29, Phases 1–4):
 prototype ported into a real Next.js app and live on Vercel, with accounts and saved designs,
 verified geometry math, live volume, printable full-size templates, and the rocker and foil editors.
 
-Archives: [v1.6](milestones/v1.6-ROADMAP.md) · [v1.5](milestones/v1.5-ROADMAP.md) · [v1.4](milestones/v1.4-ROADMAP.md) · [v1.3](milestones/v1.3-ROADMAP.md) · [v1.2](milestones/v1.2-ROADMAP.md) · [v1.1](milestones/v1.1-ROADMAP.md) · [v1.0 phases](milestones/v1.0-phases/)
+Archives: [v1.7](milestones/v1.7-ROADMAP.md) · [v1.6](milestones/v1.6-ROADMAP.md) · [v1.5](milestones/v1.5-ROADMAP.md) · [v1.4](milestones/v1.4-ROADMAP.md) · [v1.3](milestones/v1.3-ROADMAP.md) · [v1.2](milestones/v1.2-ROADMAP.md) · [v1.1](milestones/v1.1-ROADMAP.md) · [v1.0 phases](milestones/v1.0-phases/)
 
 ## Current Milestone: none open
 
-v1.6 closed on 2026-12-15 at the founder's word ("close v1.6. I'll work on getting more of the new blank info."). The
-next milestone is **v1.7 — Turn on Pro**, the build guide's M5: billing through Clerk Billing so a shaper can pay for
-Pro, with the Pro files (the long sheet, STEP and the 3D `.dxf`) built on the server first, so a free page cannot make
-them at all (the to-do of 2026-12-10). It opens with `/gsd-new-milestone` when Fable returns on 2026-12-18; until then
-the founder is gathering more blank information from the makers. Five to-dos are carried forward in STATE.md.
+v1.7 closed on 2026-12-20 at the founder's word ("Yes, close v1.7"). The next milestone is **v1.8 — Turn on Pro**, the
+build guide's M5: billing through Clerk Billing so a shaper can pay for Pro, with the Pro files (the long sheet, STEP
+and the 3D `.dxf`) built on the server first, so a free page cannot make them at all (the to-do of 2026-12-10), and the
+founder's call on whether photo tracing becomes Pro (Phase 23, D-14). It opens with `/gsd-new-milestone`; its phases
+will be numbered from 24. Five to-dos are carried forward in STATE.md.
+
+<details>
+<summary>How v1.7 opened and grew — Phase 23 as it landed</summary>
+
+Opened 2026-12-18 on its own branch, `photo-trace`, at the founder's word: "Lets start this on it's own branch, before I
+add a paywall", then "make it a full phase" and, for Turn on Pro, "Own small milestone" — so billing moved to v1.8. The
+design was settled the same day in sketch 028 (winner C, with A's full-screen pick view).
+
+- **Phase 23, complete 2026-12-19, live 2026-12-20 (main `945f5888`):** the Camera button, the Photo Guide menu, Pick the
+  Tips, the photo fitted to the tips under TEMPLATE and WINGS, its lifetime and the walk that proves it goes nowhere
+  else. Verified 9/9; the founder approved it at his look with one change — Crop to This Board a hard band with its soft
+  edge wholly outside the board ("it just shouldnt' bleed softness onto the board"). Merged with the live Millennium
+  blanks before the push.
+- **After his look on the live site, 2026-12-20 (main `14dcf49f`):** the arrow keys move the last tip touched (quick
+  261220-j91); a Crop Width slider, a loupe a quarter bigger and the arrow-keys tip ringed on a computer (quick
+  261220-k0m) — "works great". He set aside a crop worked out from the template's width ("the photo could be of
+  anything") and dropped background removal ("drop background removal").
+
+</details>
+
+<details>
+<summary>Carried forward — what v1.7 leaves for later milestones</summary>
+
+- **Billing (v1.8, Turn on Pro):** Clerk Billing; until then Pro is the founder's hand-set mark.
+- **The Pro files on the server** before paid tiers launch (to-do 2026-12-10, major).
+- **Photo tracing: free or Pro** — the founder decides in v1.8 (D-14). Photo tracing for ROCKER from the side view in
+  the same photos stays an idea, not asked for.
+- **The four other to-dos carried from v1.6** — quad and five-fin setups in a `.brd`, belly bottoms and Symmetrical rails
+  in the `.brd` import, the iPhone board-file preview tests that stall under one build tool, and Phase 22's leftovers.
+
+</details>
 
 <details>
 <summary>How v1.6 opened and grew — Phases 19–22 as they landed</summary>
@@ -199,7 +246,7 @@ paid features, built before billing (M5) so there is something worth paying for 
 <details>
 <summary>Carried forward — what v1.6 leaves for later milestones</summary>
 
-- **Billing (v1.7, Turn on Pro):** Clerk Billing; until then Pro is the founder's hand-set mark (`{"plan":"pro"}` in
+- **Billing (v1.8, Turn on Pro — planned as v1.7 until photo tracing took that number):** Clerk Billing; until then Pro is the founder's hand-set mark (`{"plan":"pro"}` in
   Clerk public metadata).
 - **The Pro files on the server** before paid tiers launch (to-do 2026-12-10, major).
 - **More blanks from the makers' files** — Millennium's when they arrive, and the 88 blanks that still read as printed;
@@ -277,6 +324,8 @@ paid features, built before billing (M5) so there is something worth paying for 
 
 - ✓ User can pick a blank whose rocker, deck and outline are the maker's own curves along the whole length — 142 of the 230 blanks, with Arctic's plug rockers in a chooser — v1.6, Phase 22: High-Res Blanks from the Makers' Shape3D Files (2026-12-15; verified 5/5, 27/27 rulings)
 
+- ✓ User can trace a new template over a photo of a real board: a photo shot from above, its nose and tail marked in a full-screen Pick the Tips view, shown see-through behind TEMPLATE's outline and under WINGS with its tips on the design's tips, hidden, faded, cropped or removed — and never leaving the device — v1.7, Phase 23: Trace a Template from a Board Photo (2026-12-19, live 2026-12-20; verified 9/9; the arrow keys and Crop Width added by quicks 261220-j91 and 261220-k0m)
+
 ### Active
 
 _(none — the next milestone's requirements are defined by `/gsd-new-milestone`)_
@@ -286,10 +335,15 @@ _(none — the next milestone's requirements are defined by `/gsd-new-milestone`
 - CNC file export — this tool is explicitly for hand shapers working foam by hand, not CNC-cut boards
 - 3D visualization — good v2 idea, not needed to prove out the core calculators
 - Brand-specific fin box geometry (e.g. exact FCS2/Futures cutout templates) — v1 fin placement calculates *where* fins go by system/configuration, not brand-specific box cutting geometry
-- Free/paid tier gating (Clerk Billing) — deferred until real shapers have used the free version and it's clear what's worth paying for (build guide milestones M4–M5) — no longer out of scope: the Pro features were built in v1.6 and billing is v1.7, Turn on Pro
+- Free/paid tier gating (Clerk Billing) — deferred until real shapers have used the free version and it's clear what's worth paying for (build guide milestones M4–M5) — no longer out of scope: the Pro features were built in v1.6 and billing is v1.8, Turn on Pro
 - Public sharing / model gallery — deferred alongside billing (build guide milestone M6) — built early, at the founder's choice, as v1.6's Community Board Shop (Phase 21)
+- Keeping, sharing or printing a traced photo — a template photo stays on the shaper's device for the visit and is never saved, sent, exported or printed (v1.7, Phase 23 D-16, D-18)
+- Background removal for a traced photo — dropped by the founder on 2026-12-20 after trying Crop Width ("drop background removal"); Crop to This Board and its Crop Width slider do that job
+- A crop band worked out from the template's width — set aside by the founder on 2026-12-20 ("the photo could be of anything"); the shaper sets Crop Width by hand
 
 ## Context
+
+**After v1.7 (2026-12-20):** 16,915 unit tests (Vitest, 344 files) and 58 production-build browser tests at the last go-live; the full browser suite overnight before Phase 23 went live (Playwright, on a computer and two phones: 2,734 passed; of 80 failures 61 passed alone and the rest were explained — the known iPhone `.brd` preview stall under one build tool and two slow or cold iPhone tests); photo tracing on TEMPLATE and WINGS, free for everyone and held in the browser alone; 61 Millennium blanks, 58 of them from the maker's own files; no new package; no database change; live at shaperassistant.com as main `14dcf49f`.
 
 **After v1.6 (2026-12-15):** 16,638 unit tests (Vitest, 333 files) and the full browser suite (Playwright, 4,323 tests on a computer and two phones; its five desktop failures fixed and the desktop project re-run green, 1,093 passed) at Phase 22's go-live gate, and 54 production-build browser tests; Pro features behind a mark the founder sets by hand in Clerk; the Community Board Shop at `/shop`; 230 blanks, 142 of them from the makers' own files; eight new database migrations (0013–0020); no new package; live at shaperassistant.com as main `4f9ce6c7`.
 
@@ -373,11 +427,15 @@ templates ("the math is right").
 | A calculator's default may change for boards that never set it; what they were cut to is kept by name | The tail rail's blend (12" to the centre, 2026-11-13): "saved boards following the new default is fine"; the old rule stays callable by name so every record taken before reads its own figures | ✓ Working — v1.5 |
 | A board from another program opens as the closest board the app's own controls can make, never as free curves | "Let's go with the editable board" (2026-11-13): a `.brd` is fitted — outline, rocker, thickness, bottom, wings, rails, fins — and what the fit cannot follow is said in the preview | ✓ Working — v1.5 |
 | A go-live is gated on the whole suite AND a code review of the whole branch, the review first | The 2026-11-14 review found the home page loading the fitting code for every visitor and an uncached public address after the long suite had started, forcing a restart | ✓ Working — v1.5 |
-| Pro is a mark the founder sets by hand on the account (`{"plan":"pro"}` in Clerk, carried in the session token), read by one check on the server for every write — built before billing | There had to be something worth paying for before billing switches on (Phase 19, D-20) | ✓ Working — v1.6; ⚠️ billing is v1.7 |
+| Pro is a mark the founder sets by hand on the account (`{"plan":"pro"}` in Clerk, carried in the session token), read by one check on the server for every write — built before billing | There had to be something worth paying for before billing switches on (Phase 19, D-20) | ✓ Working — v1.6; ⚠️ billing is v1.8 |
 | A free shaper's sheet, room and files never change, and a free page never shows, loads or runs the Pro file builders | Free stays the app it was; reworded at the 2026-12-10 code review from "never receives a way to make the file" (Phase 20, D-26) | ⚠️ Revisit — the Pro files move to the server before paid tiers (to-do 2026-12-10) |
 | A free shaper's boards are public and a Pro's private by default; every signed-in shaper picks a unique display name, and no board reaches the Shop without one | Privacy is part of what Pro buys; "Let's not allow anonymous actually." (2026-12-12, Phase 21 D-36) | ✓ Working — v1.6 |
 | The makers' own design files never leave the founder's machine; only a figures-only file generated from them is committed | The files are the makers', and a public repository cannot unpublish (Phase 22, D-01 and D-02) | ✓ Working — v1.6 |
 | Production's database string is written by the founder into a short-lived file of his own, and every production step is proven by reading it back | Vercel marks the Postgres URLs Secret since 2026-12-14, so the old pull quietly connected to nothing | ✓ Working — Phase 22's go-live |
+| Photo tracing built on its own branch and closed as its own small milestone before the paywall | "Lets start this on it's own branch, before I add a paywall"; "Own small milestone" (2026-12-18) — so billing became v1.8 | ✓ Good — live in three days (v1.7) |
+| A traced photo never leaves the shaper's device: held outside the board, dropped with the board, never saved, sent, exported or printed, and a test that walks the code fails if it can | Someone else's board photo is not the app's to keep; the founder's rulings of 2026-12-18 (Phase 23, D-16, D-18, D-19) | ✓ Working — v1.7; the code review caught a browser Print carrying it, fixed before the look |
+| Crop to This Board never fades the picked board's own rails — a hard band at full See-through, its soft edge wholly outside — and its width is a slider the shaper sets, not worked out from the template | "That is the job of see-through" (2026-12-19); "the photo could be of anything" (2026-12-20) | ✓ Working — v1.7 (quick 261220-k0m) |
+| Background removal for a traced photo dropped | The founder, after trying Crop Width: "drop background removal" (2026-12-20) | — Dropped; not a to-do |
 
 ## Evolution
 
@@ -397,4 +455,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-15 after the v1.6 milestone close*
+*Last updated: 2026-12-20 after the v1.7 milestone close*

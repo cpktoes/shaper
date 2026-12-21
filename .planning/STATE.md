@@ -2,18 +2,18 @@
 gsd_state_version: 1.0
 milestone: v1.7
 milestone_name: Photo Tracing
-current_phase: 23
-status: completed
-stopped_at: Phase 23 complete and LIVE 2026-12-20 as main 945f5888 — merged with the live Millennium blanks; full suite overnight (2734 passed; every failure explained or passed alone), unit 16881, e2e:prod 58 passed; pushed on the founder's word
-last_updated: "2026-12-20T13:45:00.000Z"
-last_activity: 2026-12-19
-last_activity_desc: Phase 23 complete
+status: Awaiting next milestone
+stopped_at: "Milestone v1.7 (Photo Tracing) CLOSED 2026-12-20 at the founder's word and archived: Phase 23, live as main 945f5888, then the arrow keys and Crop Width live as main 14dcf49f; five to-dos carried forward. No milestone is open. Next: v1.8 Turn on Pro, opened with /gsd-new-milestone."
+last_updated: "2026-12-21T04:45:48.000Z"
+last_activity: 2026-12-20
+last_activity_desc: Milestone v1.7 closed and archived at the founder's word
 progress:
   total_phases: 1
   completed_phases: 1
   total_plans: 6
   completed_plans: 6
   percent: 100
+current_phase: 23
 current_phase_name: Trace a Template from a Board Photo
 ---
 
@@ -21,23 +21,23 @@ current_phase_name: Trace a Template from a Board Photo
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-15)
+See: .planning/PROJECT.md (updated 2026-12-20)
 
 **Core value:** The rail-band and fin-placement calculators produce numbers a shaper trusts enough to cut foam to — everything else supports that.
-**Current focus:** Phase 23 — Trace a Template from a Board Photo
+**Current focus:** No milestone is open. v1.7 — Photo Tracing — closed 2026-12-20; the next is v1.8 — Turn on Pro (billing through Clerk Billing, with the Pro files built on the server first, and the founder's call on whether photo tracing becomes Pro), opened with /gsd-new-milestone. What is left is filed as to-dos
 
 ## Current Position
 
-**Milestone v1.6 — Premium: Your Brand and Pro Files — closed and archived 2026-12-15**, at the founder's word ("close v1.6. I'll work on getting more of the new blank info."). Four phases, 19–22, all complete and live: Phase 19 (a Pro shaper's own brand on the order form and the 3D bay's walls, live 2026-12-08 as main `927851ea`), Phase 20 (one long sheet, STEP and 3D `.dxf`, live 2026-12-10 as main `263eb37f`), Phase 21 (the Community Board Shop, live 2026-12-12 as main `d962fa62`) and Phase 22 (the makers' own Shape3D curves for 142 of the 230 blanks, live 2026-12-15 as main `e7494d95`, production migrated and seeded by the founder) — 32 plans, with 37 quick tasks (one parked) and 18 fast tasks between v1.5's close and this one. The last of that work, the Shop's fixes of 2026-12-15 (quicks 261215-qip, s5j, s5k, s5l), is live as main `4f9ce6c7`.
+**Milestone v1.7 — Photo Tracing — closed and archived 2026-12-20**, at the founder's word ("Yes, close v1.7"). One phase, 23 — Trace a Template from a Board Photo — opened 2026-12-18 on its own branch `photo-trace` ("Lets start this on it's own branch, before I add a paywall"), complete 2026-12-19 (verified 9/9, approved at his look with one change to Crop to This Board) and live 2026-12-20 as main `945f5888`, merged with the live Millennium blanks. The same evening quicks 261220-j91 (the arrow keys move the last tip touched) and 261220-k0m (a Crop Width slider, a bigger loupe, the arrow-keys tip ringed, the hint naming the arrows) went live as main `14dcf49f` after his look ("works great"). Background removal was dropped at his word. Six plans, with 8 quick tasks and 1 fast task between v1.6's close and this one.
 
-Archived: the roadmap as shipped in [milestones/v1.6-ROADMAP.md](milestones/v1.6-ROADMAP.md), the requirements and their outcomes in [milestones/v1.6-REQUIREMENTS.md](milestones/v1.6-REQUIREMENTS.md), the four phase folders in [milestones/v1.6-phases/](milestones/v1.6-phases/); the entry is in [MILESTONES.md](MILESTONES.md) and the retrospective in [RETROSPECTIVE.md](RETROSPECTIVE.md).
+Archived: the roadmap as shipped in [milestones/v1.7-ROADMAP.md](milestones/v1.7-ROADMAP.md), the requirements and their outcomes in [milestones/v1.7-REQUIREMENTS.md](milestones/v1.7-REQUIREMENTS.md), the phase folder in [milestones/v1.7-phases/](milestones/v1.7-phases/); the entry is in [MILESTONES.md](MILESTONES.md) and the retrospective in [RETROSPECTIVE.md](RETROSPECTIVE.md).
 
-Before this: v1.5 — Ready for the Shapers — closed 2026-11-14, archived and tagged `v1.5`; v1.0–v1.4 sit alongside.
+Before this: v1.6 — Premium: Your Brand and Pro Files — closed 2026-12-15, archived and tagged `v1.6`; v1.0–v1.5 sit alongside.
 
-Phase: 23
-Plan: 6 of 6
-Status: All phases complete
-Last activity: 2026-12-20 — quick tasks 261220-j91 (arrow keys) and 261220-k0m (Crop Width, bigger loupe, arrow ring, hint) LIVE as main 14dcf49f after the founder's look ("works great")
+Phase: none — no milestone open
+Plan: —
+Status: Awaiting the next milestone (v1.8 — Turn on Pro)
+Last activity: 2026-12-20 — Milestone v1.7 closed and archived
 
 ## Performance Metrics
 
@@ -190,17 +190,19 @@ Recent decisions affecting current work:
 - Phase 22 added (2026-12-14): High-Res Blanks from the Makers' Shape3D Files — milestone v1.6, the founder's word ("start /gsd-phase 22 for blank updates and begin the discussion steps"); the catalogue's curves from US Blanks', Marko's and Arctic's own Shape3D files (Millennium later), originals git-ignored and never shared, one generated file; folds in the 2026-12-14 to-do; before v1.7 Turn on Pro; next /gsd-discuss-phase 22
 - Phase 22 LIVE (2026-12-15, main e7494d95): the makers' own curves for 142 of the 230 blanks; production migrated (0020) and seeded by the founder from his own connection file, read back green
 - Milestone v1.6 closed (2026-12-15) at the founder's word: Phases 19–22 archived to `milestones/v1.6-phases/`; next v1.7 — Turn on Pro
+- Milestone v1.7 opened (2026-12-18) as Photo Tracing on branch `photo-trace` ("Lets start this on it's own branch, before I add a paywall"; "Own small milestone"): Phase 23 added from the to-do of 2026-12-18 and sketch 028; Turn on Pro renumbered v1.8
+- Phase 23 LIVE (2026-12-20, main 945f5888): photo tracing on TEMPLATE and WINGS, merged with the live Millennium blanks; the overnight full suite, unit and e2e:prod green or explained; then quicks 261220-j91 and 261220-k0m LIVE as main 14dcf49f
+- Milestone v1.7 closed (2026-12-20) at the founder's word ("Yes, close v1.7"): Phase 23 archived to `milestones/v1.7-phases/`; next v1.8 — Turn on Pro
 
 ### Pending Todos
 
-6 pending (5 at the v1.6 close, 2026-12-15, plus one added 2026-12-18); every other to-do is closed under `.planning/todos/completed/`:
+5 pending, the same five carried through the v1.6 and v1.7 closes; the photo-tracing to-do of 2026-12-18 closed with Phase 23, and every other to-do is closed under `.planning/todos/completed/`:
 
 - [major/export] Read and write quad and five-fin setups in a .brd (waits on a quad file saved from a licensed AkuShaper) — `.planning/todos/pending/2026-11-14-read-and-write-quad-and-five-fin-setups-in-a-brd.md`
 - [minor/export] Belly bottoms and Symmetrical (50/50) rails in the .brd import (the founder, 2026-11-16; set aside during quick 261116-jqz) — `.planning/todos/pending/2026-11-16-belly-bottoms-and-symmetrical-rails-in-the-brd-import.md`
-- [major/premium] Build the Pro files (long sheet, STEP, 3D .dxf) on the server before paid tiers launch — v1.7's first job — `.planning/todos/pending/2026-12-10-build-pro-files-on-the-server-before-paid-tiers.md`
+- [major/premium] Build the Pro files (long sheet, STEP, 3D .dxf) on the server before paid tiers launch — v1.8's first job — `.planning/todos/pending/2026-12-10-build-pro-files-on-the-server-before-paid-tiers.md`
 - [testing, no severity set] The iPhone board-file preview browser tests stall at "Reading the file…" under the webpack dev server only, and did so before Phase 22 — `.planning/todos/pending/2026-12-15-iphone-board-file-preview-tests-stall-before-phase-22.md`
 - [blanks, no severity set] Phase 22 leftovers for quick tasks — the GUIDE words page's Shortboard figures, two hair-width custom-rocker rules, the words tests on the printed blank, the picker's maker+name search, the seven new blanks' store links, the no-Natural blanks' printed figures, the review's seven Info items — `.planning/todos/pending/2026-12-15-phase-22-leftovers-for-quick-tasks.md`
-- [minor/ui] Trace a template from a board photo: upload a photo, tap nose and tail tips to straighten and scale it, a see-through guide behind TEMPLATE with hide/show/remove (the founder, 2026-12-18) — `.planning/todos/pending/2026-12-18-trace-a-template-from-a-board-photo.md`
 
 ### Blockers/Concerns
 
@@ -551,12 +553,28 @@ Recent decisions affecting current work:
 | 261218-fe8 | Arctic Foam default rockers by the maker's word: HG9 leads 5'8" SB, MO6 leads 6'0" SB, 6'4" SBM and 6'8" SBM (7'0", 7'4" SB and 6'1" SBP already did; 8'0" SB left Natural); old defaults stay choosable, saved boards unchanged | 2026-12-18 | bf2a5d59 | [261218-fe8-arctic-foam-default-rockers-by-the-maker](./quick/261218-fe8-arctic-foam-default-rockers-by-the-maker/) |
 | 261218-gxm | The maker's default rocker acts as the blank's Natural: Customize Rocker bends HG9 / MO6 on Arctic's named blanks, its note says so, and a bent board names its rocker before the bend on the order form (Phase 22 E05 superseded) | 2026-12-18 | f0a06b23 | [261218-gxm-maker-s-default-rocker-acts-as-the-blank](./quick/261218-gxm-maker-s-default-rocker-acts-as-the-blank/) |
 | 261218-fast | Customize Rocker's button reads "Use HG9" / "Use MO6", not "Use the HG9" (the founder) | 2026-12-18 | 0b8ecb96 | — |
+| 261218-rkt | Millennium Foam's own Shape3D files join the blank catalogue: 58 of its 61 blanks read the maker's own curves, no other maker's figure moved (row added at the v1.7 close; it was never logged here) | 2026-12-18 | 230554a5 | [261218-rkt-millennium-shape3d-blank-files-import](./quick/261218-rkt-millennium-shape3d-blank-files-import/) |
+| 261218-vwe | Safari on a Mac prints every printout's PDF through its own new tab, the iPhone's route, instead of a hidden print frame it cannot print from (row added at the v1.7 close) | 2026-12-19 | 87ce1051 | [261218-vwe-desktop-safari-prints-pdf-through-a-tab-](./quick/261218-vwe-desktop-safari-prints-pdf-through-a-tab-/) |
+| 261219-vk9 | Safari on a Mac opens the print window by itself once the PDF has loaded in its tab; every other browser prints as before (row added at the v1.7 close) | 2026-12-19 | c6646a4e | [261219-vk9-desktop-safari-print-tab-prints-itself-a](./quick/261219-vk9-desktop-safari-print-tab-prints-itself-a/) |
+| 261219-x69 | Safari on a Mac shows a Print strip under the top bar while the printout's tab is open, with Print, Show Tab and a cross (row added at the v1.7 close) | 2026-12-20 | fe89aad9 | [261219-x69-print-button-shown-in-the-app-when-safar](./quick/261219-x69-print-button-shown-in-the-app-when-safar/) |
 | 261220-j91 | Pick the Tips: the arrow keys move the last tip clicked, dragged or chosen (1 screen dot, 10 with Shift), no Tab first (the founder) | 2026-12-20 | 93bd3188 | [261220-j91-arrow-keys-nudge-the-last-touched-tip-in](./quick/261220-j91-arrow-keys-nudge-the-last-touched-tip-in/) |
 | 261220-k0m | Photo Guide: a Crop Width slider (4"–60", kept as a share of the picked length, back to automatic on a new photo); Pick the Tips: the loupe 25% bigger at the same ×6, the arrow-keys tip ringed on a computer, the hint names the arrows (the founder) | 2026-12-20 | e9071822 | [261220-k0m-crop-width-slider-and-a-25-bigger-loupe](./quick/261220-k0m-crop-width-slider-and-a-25-bigger-loupe/) |
 
 ## Deferred Items
 
 **Closed 2026-09-27 by Phase 13 item 2 (quick 260927-pij):** the seven debug sessions (now `status: resolved` in `.planning/debug/resolved/`, each citing the plan and commits that shipped its fix), the five quick-task records (the three 260910 SUMMARYs and 260914-rj0 marked complete on their browser readings and specs; the empty star-named `260818*-rebuild-volume*` folder removed), the phone-width todo (delivered by Phases 9–10), and both open WINDOWS.md entries (entry 1 fixed — Phase 1's own UAT ran those production checks the afternoon it was logged; entry 2 waived as superseded by later real-phone walks). The scanner now lists only the 9 real backlog todos. Corrections to the attributions in the tables below, from the commits: order-form-letter-blank-pages shipped in plan 08-09 (1360d62, bc9f13d), not a quick task; fin-placement-numbers-in-cm in 06-08 (907bd5d, 909f72c); typed-length-box-too-narrow in 06-09 (e76c237); phone-print-button-does-nothing through 09-09's iOS note (ab6905f, f3da72b, 85bbaf5) — the PDF route its diagnosis floated was never built. The tables stay as the record of each close.
+
+### Acknowledged at the v1.7 close (2026-12-20)
+
+The same five pending to-dos as at the v1.6 close, acknowledged again and carried forward on the founder's word ("Yes, close v1.7"). The pre-close scan found nothing else open: the photo-tracing to-do of 2026-12-18 closed with Phase 23, and background removal for a traced photo was dropped by the founder ("drop background removal", 2026-12-20) rather than filed.
+
+| Kind | Filed | Title | Area | Severity | At the close |
+|------|-------|-------|------|----------|--------------|
+| todo | 2026-11-14 | Read and write quad and five-fin setups in a .brd | export | major | carried forward — waits on a quad file saved from a licensed AkuShaper |
+| todo | 2026-11-16 | Belly bottoms and Symmetrical (50/50) rails in the .brd import | export | minor | carried forward |
+| todo | 2026-12-10 | Build the Pro files (long sheet, STEP, 3D .dxf) on the server before paid tiers launch | premium | major | carried forward — v1.8's first job |
+| todo | 2026-12-15 | The iPhone board-file preview browser tests stall at "Reading the file…" under the webpack dev server only — and did so before Phase 22 | testing | not set | carried forward — met again at Phase 23's overnight suite (15 failures, all this stall) |
+| todo | 2026-12-15 | Phase 22 leftovers for quick tasks (the GUIDE words page's Shortboard figures, two hair-width custom-rocker rules, the seven new blanks' store links and more) | blanks | not set | carried forward |
 
 ### Acknowledged at the v1.6 close (2026-12-15)
 
@@ -725,13 +743,13 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-18T23:42:28.327Z
-Stopped at: Phase 23 context gathered
-Resume file: .planning/phases/23-trace-a-template-from-a-board-photo/23-CONTEXT.md
-Next action: the founder opens v1.7 — Turn on Pro — when Fable returns (2026-12-18, 04:00 PST); the first job is building the Pro files on the server (to-do 2026-12-10), then billing through Clerk Billing. Until then he is gathering more blank information from the makers, and the to-dos in Pending Todos are the list
+Last session: 2026-12-20
+Stopped at: Milestone v1.7 (Photo Tracing) closed and archived at the founder's word; the last work live as main 14dcf49f
+Resume file: none
+Next action: the founder opens v1.8 — Turn on Pro — with /gsd-new-milestone; the first job is building the Pro files on the server (to-do 2026-12-10), then billing through Clerk Billing, and his call on whether photo tracing becomes Pro (Phase 23, D-14). The to-dos in Pending Todos are the list
 
 ## Operator Next Steps
 
-- Start v1.7 — Turn on Pro — with /gsd-new-milestone once Fable is back (2026-12-18, 04:00 PST): billing through Clerk Billing, with the Pro files built on the server first (to-do 2026-12-10)
-- When more of the makers' blank files arrive (Millennium's among them), rerun Phase 22's generator in the main checkout, commit the generated file and go live after the gate; then the founder seeds production from his own connection file and reads it back with `--check` (no new migration is needed)
+- Start v1.8 — Turn on Pro — with /gsd-new-milestone: billing through Clerk Billing, with the Pro files built on the server first (to-do 2026-12-10); phases number from 24; decide whether photo tracing becomes Pro (D-14)
+- When more of the makers' blank files arrive, rerun Phase 22's generator in the main checkout, commit the generated file and go live after the gate; then the founder seeds production from his own connection file and reads it back with `--check` (no new migration is needed)
 - Pick up the Phase 22 leftovers as quick tasks when convenient (the seven new blanks' store links first, once he has them)
