@@ -7,9 +7,12 @@ import {
   type ObservedSubscription,
   type TestCase,
   buildTestCheckoutParams,
+  cardInGroups,
   CHECKOUT_PATHS,
+  classifyCheckoutRefusal,
   MANAGED_PAYMENTS_UNSUPPORTED_PARAMS,
   OPTIONAL_CHECKOUT_PARAMS,
+  optionalParamsIn,
   readTestCommand,
   refusedParamsIn,
   summariseCheckout,
@@ -21,6 +24,7 @@ import {
   TEST_COMMANDS,
   TEST_PORTAL_RETURN_URL,
   TEST_SUCCESS_URL,
+  testCaseAddressLine,
 } from "./test-checkout";
 
 /**
@@ -134,6 +138,22 @@ describe("the four test cases", () => {
       address: { line1: "510 Townsend St", city: "San Francisco", state: "CA", postalCode: "94103", country: "US" },
       expect: '$3.00 and tax $0.00 today: this is "start paying now" (D-11)',
     });
+  });
+
+  it("each address reads on one line exactly as the founder's checklist writes it", () => {
+    expect(testCaseAddressLine(caseOf("ca"))).toBe("510 Townsend St, San Francisco, CA 94103, United States");
+    expect(testCaseAddressLine(caseOf("uk"))).toBe("10 Downing Street, London, SW1A 2AA, United Kingdom");
+    expect(testCaseAddressLine(caseOf("eu"))).toBe("Unter den Linden 77, 10117 Berlin, Germany");
+    expect(testCaseAddressLine(caseOf("founders"))).toBe("510 Townsend St, San Francisco, CA 94103, United States");
+  });
+
+  it("each card reads in groups of four exactly as the founder's checklist writes it", () => {
+    expect(TEST_CASES.map((testCase) => cardInGroups(testCase.cardNumber))).toEqual([
+      "4242 4242 4242 4242",
+      "4000 0027 6000 3184",
+      "4000 0000 0000 3220",
+      "4242 4242 4242 4242",
+    ]);
   });
 
   it("each label quotes the catalogue's own price for its lookup key", () => {
@@ -417,6 +437,76 @@ describe("the sixteen parameters Managed Payments refuses", () => {
 
   it.each([["nothing", undefined], ["null", null], ["a string", "automatic_tax"], ["a number", 1]])("finds none in %s", (_name, value) => {
     expect(refusedParamsIn(value)).toEqual([]);
+  });
+});
+
+describe("when Stripe refuses a test checkout: drop one optional parameter, give up on Managed Payments, or stop", () => {
+  const ALL_SENT = ["client_reference_id", "metadata", "subscription_data.metadata", "customer_email"];
+
+  it("optionalParamsIn lists the optional parameters a checkout carries", () => {
+    const withEmail = buildTestCheckoutParams({ testCase: caseOf("ca"), path: "managed", priceId: PRICE_ID });
+    expect(optionalParamsIn(withEmail)).toEqual(ALL_SENT);
+    const withCustomer = buildTestCheckoutParams({ testCase: caseOf("founders"), path: "managed", priceId: PRICE_ID, customerId: "cus_x1" });
+    expect(optionalParamsIn(withCustomer)).toEqual(["client_reference_id", "metadata", "subscription_data.metadata", "customer"]);
+    const bare = buildTestCheckoutParams({ testCase: caseOf("ca"), path: "managed", priceId: PRICE_ID, drop: [...OPTIONAL_CHECKOUT_PARAMS] });
+    expect(optionalParamsIn(bare)).toEqual([]);
+    expect(optionalParamsIn(null)).toEqual([]);
+  });
+
+  it.each([
+    ["client_reference_id", "client_reference_id"],
+    ["metadata", "metadata"],
+    ["metadata[shaper_test]", "metadata"],
+    ["subscription_data[metadata]", "subscription_data.metadata"],
+    ["subscription_data[metadata][shaper_test]", "subscription_data.metadata"],
+    ["subscription_data.metadata", "subscription_data.metadata"],
+    ["subscription_data", "subscription_data.metadata"],
+    ["customer_email", "customer_email"],
+  ])("a refusal naming %s drops %s and tries again", (param, dropped) => {
+    for (const path of CHECKOUT_PATHS) {
+      expect(classifyCheckoutRefusal({ path, param, message: "Received unknown parameter", sent: ALL_SENT })).toEqual({ kind: "drop", param: dropped });
+    }
+  });
+
+  it("a refused customer made beforehand is dropped, so the next try uses the email", () => {
+    const sent = ["client_reference_id", "metadata", "subscription_data.metadata", "customer"];
+    expect(classifyCheckoutRefusal({ path: "managed", param: "customer", message: "x", sent })).toEqual({ kind: "drop", param: "customer" });
+  });
+
+  it("an optional parameter is dropped even when Stripe's message mentions Managed Payments", () => {
+    const message = "customer_email is not supported when managed_payments is enabled";
+    expect(classifyCheckoutRefusal({ path: "managed", param: "customer_email", message, sent: ALL_SENT })).toEqual({ kind: "drop", param: "customer_email" });
+  });
+
+  it("a parameter is dropped at most once: one that is no longer sent cannot be dropped again (T-24-16)", () => {
+    const sent = ["client_reference_id"];
+    expect(classifyCheckoutRefusal({ path: "managed", param: "metadata", message: "x", sent })).toEqual({ kind: "other" });
+    expect(classifyCheckoutRefusal({ path: "managed", param: "customer", message: "x", sent: ALL_SENT })).toEqual({ kind: "other" });
+  });
+
+  it.each([
+    ["the parameter itself", "managed_payments", "Invalid parameter"],
+    ["the parameter's own switch", "managed_payments[enabled]", "Invalid parameter"],
+    ["a message with no parameter", undefined, "Managed Payments is not enabled for this account."],
+    ["a message in Stripe's own spelling of the name", null, "You do not have access to managed_payments on this account"],
+  ])("Stripe refusing Managed Payments by %s is told apart from everything else", (_name, param, message) => {
+    expect(classifyCheckoutRefusal({ path: "managed", param, message, sent: ALL_SENT })).toEqual({ kind: "managed-payments" });
+  });
+
+  it("the stand-in path can never be read as Managed Payments being refused", () => {
+    expect(classifyCheckoutRefusal({ path: "stand-in", param: "managed_payments", message: "Managed Payments is not enabled", sent: ALL_SENT })).toEqual({
+      kind: "other",
+    });
+  });
+
+  it.each([
+    ["a required parameter", "line_items[0][price]", "No such price"],
+    ["a parameter that only starts like an optional one", "customer_emails", "Received unknown parameter"],
+    ["a parameter that only starts like the switch", "managed_payments_x", "Invalid"],
+    ["nothing at all", undefined, undefined],
+    ["values that are not text", 7, { text: "managed payments" }],
+  ])("any other refusal (%s) is not retried", (_name, param, message) => {
+    expect(classifyCheckoutRefusal({ path: "managed", param, message, sent: ALL_SENT })).toEqual({ kind: "other" });
   });
 });
 

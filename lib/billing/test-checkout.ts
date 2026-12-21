@@ -115,6 +115,22 @@ export const TEST_CASES: readonly TestCase[] = [
   },
 ];
 
+/**
+ * A case's billing address on one line, written the way the founder's checklist writes it, country spelled out: the state
+ * before the postcode for the United States, the postcode before the town for Germany.
+ */
+export function testCaseAddressLine(testCase: TestCase): string {
+  const { line1, city, state, postalCode, country } = testCase.address;
+  if (country === "DE") return `${line1}, ${postalCode} ${city}, ${testCase.buyerCountry}`;
+  if (state !== null) return `${line1}, ${city}, ${state} ${postalCode}, ${testCase.buyerCountry}`;
+  return `${line1}, ${city}, ${postalCode}, ${testCase.buyerCountry}`;
+}
+
+/** A card number in groups of four, the way the checklist prints it and the checkout page shows it. */
+export function cardInGroups(cardNumber: string): string {
+  return cardNumber.replace(/(.{4})(?=.)/g, "$1 ");
+}
+
 /** What goes with every test card. */
 export const TEST_CARD_NOTE = "For every card: any future expiry such as 12/34, CVC 123 and the name Test Shaper.";
 
@@ -180,6 +196,11 @@ export const OPTIONAL_CHECKOUT_PARAMS: readonly string[] = [
   "customer_email",
   "customer",
 ];
+
+/** Which of the optional parameters an object carries, in the list's own order. */
+export function optionalParamsIn(params: unknown): string[] {
+  return OPTIONAL_CHECKOUT_PARAMS.filter((path) => holdsPath(params, path));
+}
 
 /** The mark every test checkout and test plan carries: `shaper_test` set to the case's short name. */
 export const TEST_MARK_KEY = "shaper_test";
@@ -255,6 +276,54 @@ export function buildTestCheckoutParams(input: {
   else if (kept("customer_email")) params.customer_email = testCase.email;
 
   return params;
+}
+
+/**
+ * What to do when Stripe refuses to make a test checkout:
+ *
+ * - `drop`: the refusal names one of the optional parameters still being sent. Leave that one out and try again.
+ * - `managed-payments`: Stripe refused Managed Payments itself, so the sandbox cannot run it. Nothing is retried; the tool
+ *   says so and the stand-in path is the way on (D-21).
+ * - `other`: anything else. It is not retried.
+ */
+export type CheckoutRefusal = { kind: "drop"; param: string } | { kind: "managed-payments" } | { kind: "other" };
+
+/** Stripe names a refused parameter with square brackets (`subscription_data[metadata]`); the lists here use dots. */
+function dottedParam(param: string): string {
+  return param.replace(/\[([^\]]*)\]/g, ".$1");
+}
+
+/** True when one dotted name is the other or sits inside it. */
+function sameOrInside(inner: string, outer: string): boolean {
+  return inner === outer || inner.startsWith(`${outer}.`);
+}
+
+/**
+ * Reads Stripe's refusal of a test checkout. `param` and `message` are Stripe's own, as found on the error; `sent` is the
+ * optional parameters the refused request carried.
+ *
+ * An optional parameter is looked for first, so a refusal such as "customer_email is not supported with Managed Payments"
+ * drops the email rather than giving up on Managed Payments. Only a parameter that was sent can be dropped, so each is
+ * dropped at most once and the retries always end. The stand-in path never answers `managed-payments`.
+ */
+export function classifyCheckoutRefusal(input: {
+  path: CheckoutPath;
+  param: unknown;
+  message: unknown;
+  sent: readonly string[];
+}): CheckoutRefusal {
+  const named = typeof input.param === "string" ? dottedParam(input.param) : null;
+  if (named !== null) {
+    const optional = OPTIONAL_CHECKOUT_PARAMS.find(
+      (known) => input.sent.includes(known) && (sameOrInside(named, known) || sameOrInside(known, named)),
+    );
+    if (optional !== undefined) return { kind: "drop", param: optional };
+  }
+  if (input.path === "managed") {
+    if (named !== null && sameOrInside(named, "managed_payments")) return { kind: "managed-payments" };
+    if (typeof input.message === "string" && /managed[\s_]payments/i.test(input.message)) return { kind: "managed-payments" };
+  }
+  return { kind: "other" };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
