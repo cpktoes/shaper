@@ -2,9 +2,11 @@
 gsd_state_version: 1.0
 milestone: v1.8
 milestone_name: Turn on Pro
+current_phase: 24
+current_phase_name: Stripe Confirmed and Set Up in Test Mode
 status: planning
-stopped_at: "Roadmap for v1.8 Turn on Pro created 2026-12-20 — nine phases, 24–32, all 34 requirements mapped; awaiting the founder's approval. Next: /gsd-discuss-phase 24."
-last_updated: "2026-12-21T06:21:40.000Z"
+stopped_at: Phase 24 context gathered
+last_updated: "2026-12-21T07:15:01.040Z"
 last_activity: 2026-12-20
 last_activity_desc: Roadmap v1.8 created (Phases 24–32)
 progress:
@@ -13,8 +15,6 @@ progress:
   total_plans: 0
   completed_plans: 0
   percent: 0
-current_phase: 24
-current_phase_name: Stripe Confirmed and Set Up in Test Mode
 ---
 
 # Project State
@@ -743,9 +743,9 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-20
-Stopped at: Roadmap for v1.8 Turn on Pro created — nine phases, 24–32, 34 of 34 requirements mapped; awaiting the founder's approval
-Resume file: none
+Last session: 2026-12-21T07:15:00.993Z
+Stopped at: Phase 24 context gathered
+Resume file: .planning/phases/24-stripe-confirmed-and-set-up-in-test-mode/24-CONTEXT.md
 Next action: once the founder approves the roadmap, /gsd-discuss-phase 24 — Stripe Confirmed and Set Up in Test Mode (no screens): whether Stripe Managed Payments sells for a US sole proprietor in California, how a founder's price lives in Stripe, and every price in test mode
 
 ## Operator Next Steps
