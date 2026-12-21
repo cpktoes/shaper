@@ -35,6 +35,7 @@ export const PURE_BILLING_MODULES = [
   "lib/billing/stripe-catalog.ts",
   "lib/billing/portal-configs.ts",
   "lib/billing/founders-guard.ts",
+  "lib/billing/test-checkout.ts",
 ];
 
 /** Strips `//` line comments and block comments. A `//` inside a string such as a web address is left alone: it is only a
