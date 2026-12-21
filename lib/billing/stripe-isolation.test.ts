@@ -30,6 +30,9 @@ export const STRIPE_IMPORTER_FOLDER = "lib/billing/";
 /** The scripts that may import it: any script whose name starts `stripe-`. */
 export const STRIPE_IMPORTER_SCRIPTS = /^scripts\/stripe-.*\.ts$/;
 
+/** The pure billing modules: the price list, the rules and the plans of work, with no SDK, no framework and no database. */
+export const PURE_BILLING_MODULES = ["lib/billing/stripe-catalog.ts", "lib/billing/portal-configs.ts"];
+
 /** Strips `//` line comments and block comments. A `//` inside a string such as a web address is left alone: it is only a
  * comment where it follows whitespace or starts the line. */
 function stripComments(source: string): string {
@@ -109,6 +112,28 @@ function stripeImporterViolation(path: string, source: string): string | null {
   );
 }
 
+/** The pure billing module a specifier names, as a path from the repository root, or null when it names anything else. */
+function pureBillingModuleNamed(specifier: string): string | null {
+  const local = /^\.\/([^/]+?)(?:\.ts)?$/.exec(specifier) ?? /^@\/lib\/billing\/([^/]+?)(?:\.ts)?$/.exec(specifier);
+  if (!local) return null;
+  const path = `${STRIPE_IMPORTER_FOLDER}${local[1]}.ts`;
+  return PURE_BILLING_MODULES.includes(path) ? path : null;
+}
+
+/**
+ * Pure-module rule: a pure billing module may import only from another pure billing module, so never Stripe's SDK, React,
+ * Next, the database, a `node:` module or the site owner's `lib/founder`. Answers the plain sentence the failure shows, or
+ * null when the file is fine.
+ */
+function pureModuleViolation(path: string, source: string): string | null {
+  const outside = specifiersOf(source).filter((specifier) => pureBillingModuleNamed(specifier) === null);
+  if (outside.length === 0) return null;
+  return (
+    `${path} imports ${outside.join(", ")}. It is a pure billing module: its figures and rules are tested with no Stripe ` +
+    `account and no network, so it may import only from another pure billing module (${PURE_BILLING_MODULES.join(", ")}).`
+  );
+}
+
 describe("who may import Stripe's SDK (SC4, T-24-05)", () => {
   const files = walkSource();
 
@@ -174,5 +199,45 @@ describe("who may import Stripe's SDK (SC4, T-24-05)", () => {
     ["a comment that mentions an import", '// import Stripe from "stripe"\nexport const x = 1;'],
   ])("%s is not an import of Stripe's SDK", (_name, source) => {
     expect(stripeImporterViolation("app/page.tsx", stripComments(source))).toBeNull();
+  });
+});
+
+describe("the pure billing modules import nothing from outside (D-13)", () => {
+  const files = walkSource();
+
+  it.each(PURE_BILLING_MODULES.map((path) => [path]))("%s exists and imports only from another pure billing module", (path) => {
+    const file = files.find((entry) => entry.path === path);
+    expect(file, `${path} is missing`).toBeDefined();
+    expect(pureModuleViolation(path, file?.source ?? "")).toBeNull();
+  });
+
+  it("the portal setups are seen importing the price list, so the walk is known to see a pure module's import", () => {
+    const portal = files.find((entry) => entry.path === "lib/billing/portal-configs.ts");
+    expect(specifiersOf(portal?.source ?? "")).toEqual(["./stripe-catalog"]);
+  });
+
+  it.each([
+    ["Stripe's SDK", 'import type Stripe from "stripe";', "stripe"],
+    ["React", 'import { useState } from "react";', "react"],
+    ["Next", 'import { headers } from "next/headers";', "next/headers"],
+    ["the database", 'import { db } from "@/lib/db/client";', "@/lib/db/client"],
+    ["a node module", 'import { readFileSync } from "node:fs";', "node:fs"],
+    ["the site owner's mark", 'import { isFounderClaims } from "@/lib/founder";', "@/lib/founder"],
+    ["the site owner's mark by a relative path", 'import { isFounderClaims } from "../founder";', "../founder"],
+    ["a billing file that is not pure", 'import { stripeClient } from "./stripe-client";', "./stripe-client"],
+    ["a file in a folder under billing", 'import { x } from "./server/checkout";', "./server/checkout"],
+  ])("an invented offender, a pure module importing %s, is caught with a plain sentence", (_name, line, named) => {
+    const said = pureModuleViolation("lib/billing/stripe-catalog.ts", `${line}\nexport const x = 1;\n`);
+    expect(said).toContain(`lib/billing/stripe-catalog.ts imports ${named}`);
+    expect(said).toContain("pure billing module");
+  });
+
+  it.each([
+    ["by a relative path", 'import { PRICES } from "./stripe-catalog";'],
+    ["with its extension", 'import { PRICES } from "./stripe-catalog.ts";'],
+    ["by the project's own alias", 'import { PORTAL_SETUPS } from "@/lib/billing/portal-configs";'],
+    ["as a type", 'import type { CatalogueSet } from "./stripe-catalog";'],
+  ])("a pure module importing another pure module %s is fine", (_name, line) => {
+    expect(pureModuleViolation("lib/billing/portal-configs.ts", line)).toBeNull();
   });
 });
