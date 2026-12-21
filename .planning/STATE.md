@@ -193,13 +193,15 @@ Recent decisions affecting current work:
 
 ### Pending Todos
 
-5 pending, the same five carried through the v1.6 and v1.7 closes; the photo-tracing to-do of 2026-12-18 closed with Phase 23, and every other to-do is closed under `.planning/todos/completed/`:
+7 pending: the same five carried through the v1.6 and v1.7 closes, plus two from Phase 24 (2026-12-21); the photo-tracing to-do of 2026-12-18 closed with Phase 23, and every other to-do is closed under `.planning/todos/completed/`:
 
 - [major/export] Read and write quad and five-fin setups in a .brd (waits on a quad file saved from a licensed AkuShaper) — `.planning/todos/pending/2026-11-14-read-and-write-quad-and-five-fin-setups-in-a-brd.md`
 - [minor/export] Belly bottoms and Symmetrical (50/50) rails in the .brd import (the founder, 2026-11-16; set aside during quick 261116-jqz) — `.planning/todos/pending/2026-11-16-belly-bottoms-and-symmetrical-rails-in-the-brd-import.md`
 - [major/premium] Build the Pro files (long sheet, STEP, 3D .dxf) on the server before paid tiers launch — v1.8's Phase 26 — `.planning/todos/pending/2026-12-10-build-pro-files-on-the-server-before-paid-tiers.md`
 - [testing, no severity set] The iPhone board-file preview browser tests stall at "Reading the file…" under the webpack dev server only, and did so before Phase 22 — `.planning/todos/pending/2026-12-15-iphone-board-file-preview-tests-stall-before-phase-22.md`
 - [blanks, no severity set] Phase 22 leftovers for quick tasks — the GUIDE words page's Shortboard figures, two hair-width custom-rocker rules, the words tests on the printed blank, the picker's maker+name search, the seven new blanks' store links, the no-Natural blanks' printed figures, the review's seven Info items — `.planning/todos/pending/2026-12-15-phase-22-leftovers-for-quick-tasks.md`
+- [billing] Repeat the California test checkout on or after 2027-01-01 and record the real tax rate (Phase 24, D-17) — `.planning/todos/pending/2026-12-21-repeat-the-california-test-checkout-on-or-after-2027-01-01.md`
+- [major/billing] Free accounts and discount codes (the founder, 2026-12-21; plan with the founders' free months, Phases 29–31) — `.planning/todos/pending/2026-12-21-free-accounts-and-discount-codes.md`
 
 ### Blockers/Concerns
 
