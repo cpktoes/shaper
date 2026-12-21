@@ -6,7 +6,7 @@
 
 Decided by the founder on 2026-12-20 after the research: Stripe directly, with Stripe Managed Payments as the legal
 seller handling sales tax and VAT (he sells from California; SB 122 taxes SaaS there from 2027-01-01); the research's
-free tier; $6/mo · $48/yr and $15/mo · $120/yr; boards 3 / 25 / 100; founders get 3 free months, then half price;
+free tier; $8/mo · $64/yr and $19/mo · $150/yr (raised by him 2026-12-21 from $6/$48 and $15/$120); boards 3 / 25 / 100; founders get 3 free months, then half price;
 hand-marked Pro accounts treated as founders; `.brd` export and Open as a Board move to the low tier, announced (his ruling of 2026-12-21; first the high tier);
 photo tracing from the low tier; refunds within 14 days of a shaper's first payment, once per shaper. No lawyer on
 retainer — the terms lean on simple, generous rules and Stripe's own seller terms.
@@ -37,7 +37,7 @@ retainer — the terms lean on simple, generous rules and Stripe's own seller te
 
 ### Paying
 
-- [ ] **BILL-01**: Anyone can open a pricing page comparing the three tiers, monthly and yearly — $6 a month or $48 a year, and $15 a month or $120 a year — with tax added at checkout where it applies
+- [ ] **BILL-01**: Anyone can open a pricing page comparing the three tiers, monthly and yearly — $8 a month or $64 a year, and $19 a month or $150 a year — with tax added at checkout where it applies
 - [ ] **BILL-02**: A signed-in shaper subscribes monthly or yearly through Stripe's hosted checkout, with Stripe Managed Payments as the seller collecting and filing sales tax and VAT
 - [ ] **BILL-03**: Paying unlocks the tier within seconds on every device the shaper is signed in on, without signing out and back in
 - [ ] **BILL-04**: A shaper upgrades, downgrades, switches between monthly and yearly, updates their card and cancels online in the app, without contacting anyone
@@ -50,8 +50,8 @@ retainer — the terms lean on simple, generous rules and Stripe's own seller te
 ### Founders
 
 - [ ] **FOUND-01**: Every account that exists before billing goes live — the accounts the founder marked Pro by hand included — is recorded as a founder automatically
-- [ ] **FOUND-02**: A founder gets 3 months of the low tier free with no card needed, then can stay on it at half price ($3 a month or $24 a year)
-- [ ] **FOUND-03**: Within 60 days of launch a founder can take the high tier at half price instead ($7.50 a month or $60 a year)
+- [ ] **FOUND-02**: A founder gets 3 months of the low tier free with no card needed, then can stay on it at half price ($4 a month or $32 a year)
+- [ ] **FOUND-03**: Within 60 days of launch a founder can take the high tier at half price instead ($9.50 a month or $75 a year)
 - [ ] **FOUND-04**: A founder keeps the founders' price as long as their plan never lapses; after a cancel or a failed card they have 30 days to come back at that price
 - [ ] **FOUND-05**: A founder keeps every board saved before launch, even beyond their tier's limit
 - [ ] **FOUND-06**: A founder's boards carry a Founder mark in the Shop
@@ -137,4 +137,4 @@ every price in Stripe's test mode.
 
 ---
 *Requirements defined: 2026-12-20*
-*Last updated: 2026-12-21 — `.brd` export and Open as a Board moved from the high tier to the low tier (the founder)*
+*Last updated: 2026-12-21 — `.brd` export and Open as a Board moved from the high tier to the low tier, and the prices raised to $8/$64 and $19/$150, founders $4/$32 and $9.50/$75 (the founder)*

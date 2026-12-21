@@ -52,7 +52,8 @@ keys. Neon Free (now 1 GB) carries test mode; Launch is pay-as-you-go.
 
 ### Expected Features (working tier table — every line a founder decision)
 
-> **Superseded 2026-12-21:** the founder moved `.brd` export and Open as a Board to the **low** tier. REQUIREMENTS.md rules.
+> **Superseded 2026-12-21:** the founder moved `.brd` export and Open as a Board to the **low** tier
+> and raised the prices to $8/$64 and $19/$150 (founders $4/$32 and $9.50/$75). REQUIREMENTS.md rules.
 
 | | Free $0 | Low tier ("Garage") $6/mo · $48/yr | High tier ("Shaping Room") $15/mo · $120/yr |
 |---|---|---|---|
