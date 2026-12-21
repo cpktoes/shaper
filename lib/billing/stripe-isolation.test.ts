@@ -31,7 +31,11 @@ export const STRIPE_IMPORTER_FOLDER = "lib/billing/";
 export const STRIPE_IMPORTER_SCRIPTS = /^scripts\/stripe-.*\.ts$/;
 
 /** The pure billing modules: the price list, the rules and the plans of work, with no SDK, no framework and no database. */
-export const PURE_BILLING_MODULES = ["lib/billing/stripe-catalog.ts", "lib/billing/portal-configs.ts"];
+export const PURE_BILLING_MODULES = [
+  "lib/billing/stripe-catalog.ts",
+  "lib/billing/portal-configs.ts",
+  "lib/billing/founders-guard.ts",
+];
 
 /** Strips `//` line comments and block comments. A `//` inside a string such as a web address is left alone: it is only a
  * comment where it follows whitespace or starts the line. */
@@ -100,6 +104,14 @@ function namesStripe(specifier: string): boolean {
 /** True when a file imports Stripe's SDK in any of the four ways. */
 function importsStripe(source: string): boolean {
   return specifiersOf(source).some(namesStripe);
+}
+
+/**
+ * True when a specifier names the site owner's mark, `lib/founder` (who may Unhide a Shop board). The founders' price is a
+ * different thing with a similar name, and no billing rule may ever be decided by the site owner's mark.
+ */
+function namesSiteOwnerMark(specifier: string): boolean {
+  return /(?:^|\/)founder(?:\.[cm]?[jt]sx?)?$/.test(specifier);
 }
 
 /** Importer rule: who may import Stripe's SDK. Answers the plain sentence the failure shows, or null when the file is fine. */
@@ -209,6 +221,31 @@ describe("the pure billing modules import nothing from outside (D-13)", () => {
     const file = files.find((entry) => entry.path === path);
     expect(file, `${path} is missing`).toBeDefined();
     expect(pureModuleViolation(path, file?.source ?? "")).toBeNull();
+  });
+
+  it("the founders' rule never imports the site owner's mark (lib/founder): the two founders are different things", () => {
+    const guard = files.find((entry) => entry.path === "lib/billing/founders-guard.ts");
+    expect(guard, "lib/billing/founders-guard.ts is missing").toBeDefined();
+    const specifiers = specifiersOf(guard?.source ?? "");
+    expect(specifiers).toEqual(["./stripe-catalog"]);
+    expect(specifiers.filter(namesSiteOwnerMark)).toEqual([]);
+  });
+
+  it.each([
+    ["by the project's own alias", "@/lib/founder"],
+    ["by a relative path", "../founder"],
+    ["from the lib folder", "lib/founder"],
+    ["with its extension", "../founder.ts"],
+  ])("the site owner's mark is recognised %s", (_name, specifier) => {
+    expect(namesSiteOwnerMark(specifier)).toBe(true);
+  });
+
+  it.each([
+    ["the founders' rule itself", "./founders-guard"],
+    ["the price list", "./stripe-catalog"],
+    ["a file that only ends in the same letters", "@/lib/cofounder"],
+  ])("%s is not the site owner's mark", (_name, specifier) => {
+    expect(namesSiteOwnerMark(specifier)).toBe(false);
   });
 
   it("the portal setups are seen importing the price list, so the walk is known to see a pure module's import", () => {
