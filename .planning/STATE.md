@@ -37,7 +37,7 @@ Before this: v1.5 — Ready for the Shapers — closed 2026-11-14, archived and 
 Phase: 23
 Plan: 6 of 6
 Status: All phases complete
-Last activity: 2026-12-20 — Completed quick tasks 261220-j91 (arrow keys) and 261220-k0m (Crop Width, bigger loupe, arrow ring, hint); not pushed, waiting on the founder's look
+Last activity: 2026-12-20 — quick tasks 261220-j91 (arrow keys) and 261220-k0m (Crop Width, bigger loupe, arrow ring, hint) LIVE as main 14dcf49f after the founder's look ("works great")
 
 ## Performance Metrics
 
