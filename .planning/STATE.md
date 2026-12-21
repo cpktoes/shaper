@@ -1,20 +1,16 @@
 ---
 gsd_state_version: 1.0
-milestone: v1.7
-milestone_name: Photo Tracing
-status: Awaiting next milestone
-stopped_at: "Milestone v1.7 (Photo Tracing) CLOSED 2026-12-20 at the founder's word and archived: Phase 23, live as main 945f5888, then the arrow keys and Crop Width live as main 14dcf49f; five to-dos carried forward. No milestone is open. Next: v1.8 Turn on Pro, opened with /gsd-new-milestone."
-last_updated: "2026-12-21T04:45:48.000Z"
+milestone: v1.8
+milestone_name: Turn on Pro
+status: planning
+last_updated: "2026-12-21T05:13:12.714Z"
 last_activity: 2026-12-20
-last_activity_desc: Milestone v1.7 closed and archived at the founder's word
 progress:
-  total_phases: 1
-  completed_phases: 1
-  total_plans: 6
-  completed_plans: 6
-  percent: 100
-current_phase: 23
-current_phase_name: Trace a Template from a Board Photo
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -24,20 +20,14 @@ current_phase_name: Trace a Template from a Board Photo
 See: .planning/PROJECT.md (updated 2026-12-20)
 
 **Core value:** The rail-band and fin-placement calculators produce numbers a shaper trusts enough to cut foam to — everything else supports that.
-**Current focus:** No milestone is open. v1.7 — Photo Tracing — closed 2026-12-20; the next is v1.8 — Turn on Pro (billing through Clerk Billing, with the Pro files built on the server first, and the founder's call on whether photo tracing becomes Pro), opened with /gsd-new-milestone. What is left is filed as to-dos
+**Current focus:** v1.8 — Turn on Pro (opened 2026-12-20 on branch `turn-on-pro`): researching the pricing model and tiers — a free tier plus a low-volume and a high-volume paid tier, a founders' reward for early sign-ups — before the requirements and roadmap; phases numbered from 24.
 
 ## Current Position
 
-**Milestone v1.7 — Photo Tracing — closed and archived 2026-12-20**, at the founder's word ("Yes, close v1.7"). One phase, 23 — Trace a Template from a Board Photo — opened 2026-12-18 on its own branch `photo-trace` ("Lets start this on it's own branch, before I add a paywall"), complete 2026-12-19 (verified 9/9, approved at his look with one change to Crop to This Board) and live 2026-12-20 as main `945f5888`, merged with the live Millennium blanks. The same evening quicks 261220-j91 (the arrow keys move the last tip touched) and 261220-k0m (a Crop Width slider, a bigger loupe, the arrow-keys tip ringed, the hint naming the arrows) went live as main `14dcf49f` after his look ("works great"). Background removal was dropped at his word. Six plans, with 8 quick tasks and 1 fast task between v1.6's close and this one.
-
-Archived: the roadmap as shipped in [milestones/v1.7-ROADMAP.md](milestones/v1.7-ROADMAP.md), the requirements and their outcomes in [milestones/v1.7-REQUIREMENTS.md](milestones/v1.7-REQUIREMENTS.md), the phase folder in [milestones/v1.7-phases/](milestones/v1.7-phases/); the entry is in [MILESTONES.md](MILESTONES.md) and the retrospective in [RETROSPECTIVE.md](RETROSPECTIVE.md).
-
-Before this: v1.6 — Premium: Your Brand and Pro Files — closed 2026-12-15, archived and tagged `v1.6`; v1.0–v1.5 sit alongside.
-
-Phase: none — no milestone open
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting the next milestone (v1.8 — Turn on Pro)
-Last activity: 2026-12-20 — Milestone v1.7 closed and archived
+Status: Defining requirements
+Last activity: 2026-12-20 — Milestone v1.8 started
 
 ## Performance Metrics
 

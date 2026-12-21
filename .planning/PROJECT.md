@@ -179,13 +179,43 @@ verified geometry math, live volume, printable full-size templates, and the rock
 
 Archives: [v1.7](milestones/v1.7-ROADMAP.md) · [v1.6](milestones/v1.6-ROADMAP.md) · [v1.5](milestones/v1.5-ROADMAP.md) · [v1.4](milestones/v1.4-ROADMAP.md) · [v1.3](milestones/v1.3-ROADMAP.md) · [v1.2](milestones/v1.2-ROADMAP.md) · [v1.1](milestones/v1.1-ROADMAP.md) · [v1.0 phases](milestones/v1.0-phases/)
 
-## Current Milestone: none open
+## Current Milestone: v1.8 Turn on Pro
 
-v1.7 closed on 2026-12-20 at the founder's word ("Yes, close v1.7"). The next milestone is **v1.8 — Turn on Pro**, the
-build guide's M5: billing through Clerk Billing so a shaper can pay for Pro, with the Pro files (the long sheet, STEP
-and the 3D `.dxf`) built on the server first, so a free page cannot make them at all (the to-do of 2026-12-10), and the
-founder's call on whether photo tracing becomes Pro (Phase 23, D-14). It opens with `/gsd-new-milestone`; its phases
-will be numbered from 24. Five to-dos are carried forward in STATE.md.
+Opened 2026-12-20 on branch `turn-on-pro` at the founder's word ("let's start v1.7 Turn on Pro using GSD there's a lot to
+discuss here" — renumbered v1.8, since photo tracing took v1.7). The build guide's M5. Phases are numbered from 24.
+
+**Goal:** Let shapers pay for Shaper Assistant through a simple three-tier plan — a free tier plus a low-volume and a
+high-volume paid tier — that feels like great value: cheap enough that people leave auto-pay on, priced so the app is
+profitable and never looks cheap.
+
+**Research first** (the founder asked for it, 2026-12-20; builds on `research/pricing-tiers-2026-11-15.md`):
+- Which model fits — subscription (his leaning) against a one-time fee, donations, or a short pass for the backyard shaper
+  who plans one board and is done for a year; monthly as standard with an annual discount
+- What Shape3D, AkuShaper and similar apps charge, against his $5–7 and $10–15 a month idea
+- The free tier — a 7-day trial of most features, or basic features with no time limit (no Advanced menus, no full-size
+  template or order form printing — the Overview Sheet allowed — and 3 saved boards that stay public)
+- The low-volume tier (most or all printing, perhaps the Advanced menus, X boards with Y private) and the high-volume
+  tier (every 3D file export and import, branding, all printing, private boards — a number or realistically unlimited);
+  smaller lines to weigh, such as one fin model per setup on Free and no BOTTOM contours on Free
+- How many saved boards per tier the database carries safely, and friendlier, fun tier names that say "a few boards" and
+  "a lot of boards" in place of Backyard and Pro
+- What running it costs (Vercel's paid plan, Neon, Clerk, card fees) — the floor under a profitable price
+
+**Target features** (scope settled after the research):
+- A pricing page, checkout through Clerk Billing and Stripe, monthly with an annual discount, managing and cancelling a plan
+- Every tier limit enforced on the server, including the Pro files built on the server (to-do 2026-12-10)
+- What happens to a shaper's boards beyond the limit, their private boards and their logo when they drop a tier or cancel
+- A founders' reward for everyone with an account before billing goes live: their choice of free months on the
+  low-volume tier or a big discount on the high-volume tier, a founders' price kept as long as the account never lapses,
+  and every board they have already saved kept
+- The accounts the founder marked Pro by hand carried onto the new tiers
+- Terms and privacy pages rewritten; the terms say plainly that prices and which features sit in which tier may change
+  at any time
+- A full run-through with Stripe's test money (buy, unlock, cancel, re-lock) before real cards are taken
+
+**Key context:** Shaper Assistant is marketed as a planning tool a surfer can also use to show a shaper what they want
+from a custom order, not only a tool for people who shape. A white-label copy for shops (their blank models, logo and
+colours) is researched as a future offer — most likely its own later milestone.
 
 <details>
 <summary>How v1.7 opened and grew — Phase 23 as it landed</summary>
@@ -328,7 +358,7 @@ paid features, built before billing (M5) so there is something worth paying for 
 
 ### Active
 
-_(none — the next milestone's requirements are defined by `/gsd-new-milestone`)_
+_(v1.8 Turn on Pro — requirements to be defined in REQUIREMENTS.md after the research)_
 
 ### Out of Scope
 
@@ -455,4 +485,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-20 after the v1.7 milestone close*
+*Last updated: 2026-12-20 after opening milestone v1.8 Turn on Pro*
