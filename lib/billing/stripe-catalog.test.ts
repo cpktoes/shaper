@@ -1,0 +1,673 @@
+import { describe, expect, it } from "vitest";
+import {
+  type CatalogueAction,
+  type ObservedCatalogue,
+  type ObservedPrice,
+  type ObservedProduct,
+  classifyStripeKey,
+  describeCatalogueAction,
+  FOUNDERS_KEY_PREFIX,
+  isCatalogueLookupKey,
+  isFoundersLookupKey,
+  keyUse,
+  LOOKUP_KEYS,
+  lookupKeyFor,
+  planCatalogue,
+  PRICES,
+  PRODUCTS,
+  readCatalogOptions,
+  redactStripeKeys,
+  STRIPE_CURRENCY,
+  STRIPE_KEY_ENV,
+  STRIPE_TAX_BEHAVIOR,
+  STRIPE_TAX_CODE,
+} from "./stripe-catalog";
+
+// Key fixtures are short and plainly made up on purpose: nobody can take one for a real key and no secret scanner trips.
+
+describe("the catalogue: two products and eight prices (D-08, D-13, D-14, D-16, D-20)", () => {
+  it("the two products are the low and the high tier under their stand-in names", () => {
+    expect(PRODUCTS).toEqual([
+      { id: "shaper_low", tier: "low", name: "Low tier" },
+      { id: "shaper_high", tier: "high", name: "High tier" },
+    ]);
+  });
+
+  it("the eight lookup keys are these, in this order, each once", () => {
+    expect(LOOKUP_KEYS).toEqual([
+      "low_month",
+      "low_year",
+      "high_month",
+      "high_year",
+      "founders_low_month",
+      "founders_low_year",
+      "founders_high_month",
+      "founders_high_year",
+    ]);
+    expect(new Set(LOOKUP_KEYS).size).toBe(8);
+    expect(PRICES.map((price) => price.lookupKey)).toEqual(LOOKUP_KEYS);
+  });
+
+  it("the prices are 600, 4800, 1500, 12000 and, for founders, 300, 2400, 750, 6000 cents", () => {
+    expect(PRICES.map((price) => price.cents)).toEqual([600, 4800, 1500, 12000, 300, 2400, 750, 6000]);
+  });
+
+  it("the first four prices are the normal set and the last four the founders' set", () => {
+    expect(PRICES.map((price) => price.set)).toEqual([
+      "normal",
+      "normal",
+      "normal",
+      "normal",
+      "founders",
+      "founders",
+      "founders",
+      "founders",
+    ]);
+  });
+
+  it.each(PRICES.filter((price) => price.set === "founders"))(
+    "$lookupKey is exactly half the normal price of the same tier and interval, on the same product",
+    (founders) => {
+      const normal = PRICES.find(
+        (price) => price.set === "normal" && price.tier === founders.tier && price.interval === founders.interval,
+      );
+      expect(normal).toBeDefined();
+      expect(founders.cents * 2).toBe(normal?.cents);
+      expect(founders.productId).toBe(normal?.productId);
+    },
+  );
+
+  it.each(PRODUCTS)("$id carries four prices, all of its own tier: one per set and interval", (product) => {
+    const own = PRICES.filter((price) => price.productId === product.id);
+    expect(own).toHaveLength(4);
+    expect(own.every((price) => price.tier === product.tier)).toBe(true);
+    expect(new Set(own.map((price) => `${price.set} ${price.interval}`)).size).toBe(4);
+  });
+
+  it.each(PRICES)("lookupKeyFor gives back $lookupKey", (price) => {
+    expect(lookupKeyFor(price.set, price.tier, price.interval)).toBe(price.lookupKey);
+  });
+
+  it("prices are in US dollars with tax added on top, under the software tax code, and the key arrives as STRIPE_SECRET_KEY", () => {
+    expect(STRIPE_CURRENCY).toBe("usd");
+    expect(STRIPE_TAX_BEHAVIOR).toBe("exclusive");
+    expect(STRIPE_TAX_CODE).toBe("txcd_10103000");
+    expect(STRIPE_KEY_ENV).toBe("STRIPE_SECRET_KEY");
+    expect(FOUNDERS_KEY_PREFIX).toBe("founders_");
+  });
+});
+
+describe("isCatalogueLookupKey and isFoundersLookupKey", () => {
+  it.each(LOOKUP_KEYS.map((key) => [key]))("%s is a catalogue key", (key) => {
+    expect(isCatalogueLookupKey(key)).toBe(true);
+  });
+
+  it("exactly the four founders' keys are founders' keys", () => {
+    expect(LOOKUP_KEYS.filter((key) => isFoundersLookupKey(key))).toEqual([
+      "founders_low_month",
+      "founders_low_year",
+      "founders_high_month",
+      "founders_high_year",
+    ]);
+  });
+
+  it.each([
+    ["nothing", undefined],
+    ["null", null],
+    ["an empty string", ""],
+    ["a key in capitals", "LOW_MONTH"],
+    ["a key with a space after it", "low_month "],
+    ["a founders' key that does not exist", "founders_low_week"],
+    ["the founders' prefix alone", "founders_"],
+    ["the old spelling without the s", "founder_low_month"],
+    ["a price id", "price_x"],
+    ["a number", 600],
+    ["a key in a list", ["founders_low_month"]],
+    ["an object", { lookupKey: "founders_low_month" }],
+  ])("%s is neither a catalogue key nor a founders' key", (_name, value) => {
+    expect(isCatalogueLookupKey(value)).toBe(false);
+    expect(isFoundersLookupKey(value)).toBe(false);
+  });
+});
+
+describe("classifyStripeKey: which key the script accepts (T-24-01, T-24-02)", () => {
+  it.each([
+    ["sk_test_x", "test", "sk_test"],
+    ["rk_test_x", "test", "rk_test"],
+    ["rkcs_test_x", "test", "rkcs_test"],
+    ["sk_live_x", "live", "sk_live"],
+    ["rk_live_x", "live", "rk_live"],
+  ])("%s is a %s key of class %s", (key, mode, keyClass) => {
+    expect(classifyStripeKey(key)).toEqual({ status: "ok", mode, keyClass });
+  });
+
+  it.each([
+    ["no value", undefined],
+    ["null", null],
+    ["an empty string", ""],
+  ])("%s is refused with the line that says how to run the script", (_name, key) => {
+    expect(classifyStripeKey(key)).toEqual({
+      status: "refused",
+      reason:
+        "No STRIPE_SECRET_KEY reached this script. Run it as: npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-catalog.ts",
+    });
+  });
+
+  it.each([
+    ["Vercel's blank for a Sensitive variable", "[SENSITIVE]"],
+    ["a publishable key", "pk_test_x"],
+    ["an organisation key", "sk_org_test_x"],
+    ["a key with a leading space", " sk_test_x"],
+    ["a key with a space after it", "sk_test_x "],
+    ["a key with a line break after it", "sk_test_x\n"],
+    ["a beginning with nothing after it", "sk_test_"],
+    ["a key in capitals", "SK_TEST_X"],
+    ["a number", 12345],
+    ["an object", { key: "sk_test_x" }],
+  ])("%s is refused as not a Stripe secret key, and the reason holds no part of the value", (_name, key) => {
+    const verdict = classifyStripeKey(key);
+    expect(verdict).toEqual({
+      status: "refused",
+      reason:
+        "STRIPE_SECRET_KEY is set but is not a Stripe secret key. If it was saved in Vercel as Sensitive, Vercel hands back a blank in its place: save it again with Sensitive off.",
+    });
+    const reason = verdict.status === "refused" ? verdict.reason : "";
+    for (const part of ["[SENSITIVE]", "pk_test", "sk_org", "sk_test_x", "SK_TEST", "12345"]) {
+      expect(reason).not.toContain(part);
+    }
+  });
+});
+
+describe("keyUse: a live key needs --live, and --live needs a live key (T-24-01)", () => {
+  it("a test key without --live may be used", () => {
+    expect(keyUse("test", false)).toEqual({ status: "ok" });
+  });
+
+  it("a live key with --live may be used", () => {
+    expect(keyUse("live", true)).toEqual({ status: "ok" });
+  });
+
+  it("a live key without --live is refused", () => {
+    expect(keyUse("live", false)).toEqual({
+      status: "refused",
+      reason:
+        "This is a live Stripe key. Nothing was read or changed. A live run needs --live, and only the founder runs it (Phase 32).",
+    });
+  });
+
+  it("--live with a test key is refused", () => {
+    expect(keyUse("test", true)).toEqual({
+      status: "refused",
+      reason: "--live was given but the key is a test key. Nothing was read or changed.",
+    });
+  });
+});
+
+describe("readCatalogOptions: the three options and nothing else (T-24-03)", () => {
+  it.each([
+    ["no option", [], { check: false, describe: false, live: false }],
+    ["--check", ["--check"], { check: true, describe: false, live: false }],
+    ["--describe", ["--describe"], { check: false, describe: true, live: false }],
+    ["--live", ["--live"], { check: false, describe: false, live: true }],
+    ["--check with --live", ["--check", "--live"], { check: true, describe: false, live: true }],
+  ])("%s is read", (_name, args, expected) => {
+    expect(readCatalogOptions(args)).toEqual({ status: "ok", ...expected });
+  });
+
+  it.each([
+    ["a mistyped --check", ["--chek"], "--chek"],
+    ["a single dash", ["-check"], "-check"],
+    ["a word with no dash", ["check"], "check"],
+    ["an option in capitals", ["--CHECK"], "--CHECK"],
+    ["an option with a value", ["--check=true"], "--check=true"],
+    ["an unknown option beside a known one", ["--check", "--prune"], "--prune"],
+    ["an empty argument", [""], "Unknown option"],
+  ])("%s is refused by name, with the three options listed", (_name, args, named) => {
+    const options = readCatalogOptions(args);
+    expect(options.status).toBe("refused");
+    const reason = options.status === "refused" ? options.reason : "";
+    expect(reason).toContain(named);
+    expect(reason).toContain("--check, --describe, --live");
+  });
+
+  it.each([
+    ["--check", ["--describe", "--check"]],
+    ["--live", ["--live", "--describe"]],
+    ["both", ["--describe", "--check", "--live"]],
+  ])("--describe beside %s is refused", (_name, args) => {
+    const options = readCatalogOptions(args);
+    expect(options.status).toBe("refused");
+    expect(options.status === "refused" ? options.reason : "").toContain("--describe");
+  });
+});
+
+describe("redactStripeKeys: nothing shaped like a key is ever printed (T-24-02)", () => {
+  it("takes the starred key out of Stripe's own invalid-key sentence", () => {
+    const said = redactStripeKeys("Invalid API Key provided: sk_test_****************wxyz");
+    expect(said).toBe("Invalid API Key provided: <key>");
+    expect(said).not.toContain("sk_test_");
+    expect(said).not.toContain("wxyz");
+  });
+
+  it.each([["sk_test_x"], ["rk_test_x"], ["rkcs_test_x"], ["sk_live_x"], ["rk_live_x"], ["pk_test_x"], ["pk_live_x"], ["sk_org_test_x"]])(
+    "takes out %s wherever it sits in a sentence",
+    (key) => {
+      expect(redactStripeKeys(`before ${key} after, and again (${key}).`)).toBe("before <key> after, and again (<key>).");
+    },
+  );
+
+  it("leaves a sentence with no key in it alone", () => {
+    const sentence = "No such price: 'price_x'; the lookup key low_month is free.";
+    expect(redactStripeKeys(sentence)).toBe(sentence);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// The plan of work: what the script would make, repair or leave alone (D-13, D-14, D-16, D-20, T-24-04).
+// ---------------------------------------------------------------------------------------------------------------------------
+
+/** A product as a sandbox holding the whole catalogue would show it. */
+function product(id: string, overrides: Partial<ObservedProduct> = {}): ObservedProduct {
+  const desired = PRODUCTS.find((entry) => entry.id === id);
+  return { id, name: desired?.name ?? id, active: true, taxCode: STRIPE_TAX_CODE, livemode: false, ...overrides };
+}
+
+/** A price as a sandbox holding the whole catalogue would show it, under the id `price_<lookup key>`. */
+function price(lookupKey: string, overrides: Partial<ObservedPrice> = {}): ObservedPrice {
+  const desired = PRICES.find((entry) => entry.lookupKey === lookupKey);
+  if (!desired) throw new Error(`no such catalogue price: ${lookupKey}`);
+  return {
+    id: `price_${lookupKey}`,
+    lookupKey,
+    productId: desired.productId,
+    active: true,
+    currency: "usd",
+    unitAmount: desired.cents,
+    interval: desired.interval,
+    intervalCount: 1,
+    type: "recurring",
+    taxBehavior: "exclusive",
+    livemode: false,
+    ...overrides,
+  };
+}
+
+/** A sandbox that already holds the whole catalogue, with one price or product swapped for a changed copy when asked. */
+function wholeCatalogue(changes: { products?: ObservedProduct[]; prices?: ObservedPrice[] } = {}): ObservedCatalogue {
+  const changedProducts = new Map((changes.products ?? []).map((entry) => [entry.id, entry]));
+  const changedPrices = new Map((changes.prices ?? []).map((entry) => [entry.id, entry]));
+  return {
+    products: PRODUCTS.map((entry) => changedProducts.get(entry.id) ?? product(entry.id)),
+    prices: [
+      ...LOOKUP_KEYS.map((key) => changedPrices.get(`price_${key}`) ?? price(key)),
+      ...(changes.prices ?? []).filter((entry) => !LOOKUP_KEYS.some((key) => entry.id === `price_${key}`)),
+    ],
+  };
+}
+
+/**
+ * A small model of Stripe, enough to carry out a plan: a made product or price appears, a replacing price takes the lookup
+ * key from the one it replaces, and switching on or off flips `active`. Nothing is ever removed, as in Stripe.
+ */
+function carryOut(observed: ObservedCatalogue, actions: readonly CatalogueAction[]): ObservedCatalogue {
+  const products = observed.products.map((entry) => ({ ...entry }));
+  const prices = observed.prices.map((entry) => ({ ...entry }));
+  let made = 0;
+  for (const action of actions) {
+    if (action.kind === "create-product") {
+      products.push({ id: action.id, name: action.name, active: true, taxCode: action.taxCode, livemode: false });
+    } else if (action.kind === "update-product") {
+      const found = products.find((entry) => entry.id === action.id);
+      if (!found) throw new Error(`the plan updates a product that is not there: ${action.id}`);
+      if (action.name !== undefined) found.name = action.name;
+      if (action.taxCode !== undefined) found.taxCode = action.taxCode;
+      if (action.active !== undefined) found.active = action.active;
+    } else if (action.kind === "create-price") {
+      if (!products.some((entry) => entry.id === action.productId)) {
+        throw new Error(`the plan makes a price before its product: ${action.lookupKey}`);
+      }
+      const holder = prices.find((entry) => entry.lookupKey === action.lookupKey);
+      if (holder && holder.id !== action.replaces) throw new Error(`the plan makes a second holder of ${action.lookupKey}`);
+      if (holder) holder.lookupKey = null;
+      made += 1;
+      prices.push({
+        id: `price_made_${made}`,
+        lookupKey: action.lookupKey,
+        productId: action.productId,
+        active: true,
+        currency: STRIPE_CURRENCY,
+        unitAmount: action.cents,
+        interval: action.interval,
+        intervalCount: 1,
+        type: "recurring",
+        taxBehavior: STRIPE_TAX_BEHAVIOR,
+        livemode: false,
+      });
+    } else {
+      const found = prices.find((entry) => entry.id === action.priceId);
+      if (!found) throw new Error(`the plan switches a price that is not there: ${action.priceId}`);
+      found.active = action.kind === "reactivate-price";
+    }
+  }
+  return { products, prices };
+}
+
+describe("planCatalogue: an empty sandbox", () => {
+  const plan = planCatalogue({ products: [], prices: [] }, "test");
+
+  it("plans the two products and then the eight prices, with no problems and no extras", () => {
+    expect(plan.problems).toEqual([]);
+    expect(plan.extras).toEqual([]);
+    expect(plan.actions.map((action) => action.kind)).toEqual([
+      "create-product",
+      "create-product",
+      ...Array.from({ length: 8 }, () => "create-price"),
+    ]);
+    expect(plan.asExpected).toEqual({ products: 0, prices: 0 });
+  });
+
+  it("makes each product with its id, its stand-in name and the tax code", () => {
+    expect(plan.actions.slice(0, 2)).toEqual([
+      { kind: "create-product", id: "shaper_low", name: "Low tier", taxCode: "txcd_10103000" },
+      { kind: "create-product", id: "shaper_high", name: "High tier", taxCode: "txcd_10103000" },
+    ]);
+  });
+
+  it("makes each price exactly as the catalogue has it, replacing nothing", () => {
+    expect(plan.actions.slice(2)).toEqual(
+      PRICES.map((entry) => ({ kind: "create-price", ...entry, replaces: null, differences: [] })),
+    );
+  });
+});
+
+describe("planCatalogue: running twice changes nothing (D-13)", () => {
+  it("a sandbox that already holds the catalogue plans nothing", () => {
+    expect(planCatalogue(wholeCatalogue(), "test")).toEqual({
+      actions: [],
+      problems: [],
+      extras: [],
+      asExpected: { products: 2, prices: 8 },
+    });
+  });
+
+  it("carrying out the empty sandbox's plan and planning again plans nothing", () => {
+    const empty: ObservedCatalogue = { products: [], prices: [] };
+    const after = carryOut(empty, planCatalogue(empty, "test").actions);
+    expect(after.products).toHaveLength(2);
+    expect(after.prices).toHaveLength(8);
+    expect(planCatalogue(after, "test")).toEqual({
+      actions: [],
+      problems: [],
+      extras: [],
+      asExpected: { products: 2, prices: 8 },
+    });
+  });
+
+  it("carrying out a repair and planning again plans nothing either", () => {
+    const broken = wholeCatalogue({
+      products: [product("shaper_low", { name: "Good", taxCode: null }), product("shaper_high", { active: false })],
+      prices: [
+        price("low_month", { unitAmount: 500 }),
+        price("high_year", { active: false }),
+        price("founders_low_year", { active: false, taxBehavior: "inclusive" }),
+      ],
+    });
+    const first = planCatalogue(broken, "test");
+    expect(first.actions.length).toBeGreaterThan(0);
+    const second = planCatalogue(carryOut(broken, first.actions), "test");
+    expect(second.actions).toEqual([]);
+    expect(second.problems).toEqual([]);
+    expect(second.extras).toEqual([]);
+    expect(second.asExpected).toEqual({ products: 2, prices: 8 });
+  });
+});
+
+describe("planCatalogue: a price that differs is replaced, never edited (D-13, D-16)", () => {
+  it.each([
+    ["at 500 cents", { unitAmount: 500 }, "500 cents instead of 600"],
+    ["with no amount", { unitAmount: null }, "no amount instead of 600 cents"],
+    ["in euros", { currency: "eur" }, "eur instead of usd"],
+    ["billed by the year", { interval: "year" }, "billed per year instead of per month"],
+    ["billed every three months", { intervalCount: 3 }, "billed every 3 months instead of every month"],
+    ["on the other product", { productId: "shaper_high" }, "on shaper_high instead of shaper_low"],
+    ["that is not recurring", { type: "one_time", interval: null, intervalCount: null }, "a one-off price, not a recurring one"],
+    ["with tax included", { taxBehavior: "inclusive" }, "tax inclusive instead of exclusive"],
+    ["with tax unspecified", { taxBehavior: "unspecified" }, "tax unspecified instead of exclusive"],
+    ["with no tax behaviour", { taxBehavior: null }, "tax not set instead of exclusive"],
+  ] as [string, Partial<ObservedPrice>, string][])(
+    "low_month found %s plans one new price that takes over the key and switches the old one off, and nothing else",
+    (_name, overrides, difference) => {
+      const plan = planCatalogue(wholeCatalogue({ prices: [price("low_month", overrides)] }), "test");
+      expect(plan.problems).toEqual([]);
+      expect(plan.extras).toEqual([]);
+      expect(plan.actions).toEqual([
+        {
+          kind: "create-price",
+          lookupKey: "low_month",
+          productId: "shaper_low",
+          tier: "low",
+          interval: "month",
+          set: "normal",
+          cents: 600,
+          replaces: "price_low_month",
+          differences: [difference],
+        },
+        { kind: "deactivate-price", priceId: "price_low_month", lookupKey: "low_month" },
+      ]);
+      expect(plan.asExpected).toEqual({ products: 2, prices: 7 });
+    },
+  );
+
+  it("names every difference when a price is wrong in more than one way", () => {
+    const plan = planCatalogue(
+      wholeCatalogue({ prices: [price("founders_high_year", { unitAmount: 12000, taxBehavior: "inclusive" })] }),
+      "test",
+    );
+    const create = plan.actions.find((action) => action.kind === "create-price");
+    expect(create && create.kind === "create-price" ? create.differences : []).toEqual([
+      "12000 cents instead of 6000",
+      "tax inclusive instead of exclusive",
+    ]);
+  });
+
+  it("no plan ever holds an action that edits a price's amount, currency, interval or tax behaviour", () => {
+    const kinds = new Set(
+      [
+        planCatalogue({ products: [], prices: [] }, "test"),
+        planCatalogue(wholeCatalogue({ prices: [price("low_month", { unitAmount: 500 })] }), "test"),
+        planCatalogue(wholeCatalogue({ prices: [price("low_year", { active: false })] }), "test"),
+      ].flatMap((plan) => plan.actions.map((action) => action.kind)),
+    );
+    expect([...kinds].sort()).toEqual(["create-price", "create-product", "deactivate-price", "reactivate-price"]);
+  });
+});
+
+describe("planCatalogue: a switched-off price that holds a lookup key", () => {
+  it("is switched back on when it matches", () => {
+    const plan = planCatalogue(wholeCatalogue({ prices: [price("high_year", { active: false })] }), "test");
+    expect(plan.actions).toEqual([{ kind: "reactivate-price", priceId: "price_high_year", lookupKey: "high_year" }]);
+    expect(plan.problems).toEqual([]);
+    expect(plan.asExpected).toEqual({ products: 2, prices: 7 });
+  });
+
+  it("is replaced when it does not match, and is not switched off again", () => {
+    const plan = planCatalogue(wholeCatalogue({ prices: [price("high_year", { active: false, unitAmount: 9900 })] }), "test");
+    expect(plan.actions).toEqual([
+      {
+        kind: "create-price",
+        lookupKey: "high_year",
+        productId: "shaper_high",
+        tier: "high",
+        interval: "year",
+        set: "normal",
+        cents: 12000,
+        replaces: "price_high_year",
+        differences: ["9900 cents instead of 12000"],
+      },
+    ]);
+  });
+});
+
+describe("planCatalogue: products (D-14, D-20)", () => {
+  it("a product named Good is renamed, and no price is touched", () => {
+    const plan = planCatalogue(wholeCatalogue({ products: [product("shaper_low", { name: "Good" })] }), "test");
+    expect(plan.actions).toEqual([{ kind: "update-product", id: "shaper_low", name: "Low tier" }]);
+    expect(plan.asExpected).toEqual({ products: 1, prices: 8 });
+  });
+
+  it.each([
+    ["missing", null],
+    ["different", "txcd_10000000"],
+  ])("a %s tax code is set, and nothing else is sent", (_name, taxCode) => {
+    const plan = planCatalogue(wholeCatalogue({ products: [product("shaper_high", { taxCode })] }), "test");
+    expect(plan.actions).toEqual([{ kind: "update-product", id: "shaper_high", taxCode: "txcd_10103000" }]);
+  });
+
+  it("a switched-off product is switched on", () => {
+    const plan = planCatalogue(wholeCatalogue({ products: [product("shaper_high", { active: false })] }), "test");
+    expect(plan.actions).toEqual([{ kind: "update-product", id: "shaper_high", active: true }]);
+  });
+
+  it("a product wrong in all three ways gets one update carrying all three", () => {
+    const plan = planCatalogue(
+      wholeCatalogue({ products: [product("shaper_low", { name: "Fair", taxCode: null, active: false })] }),
+      "test",
+    );
+    expect(plan.actions).toEqual([
+      { kind: "update-product", id: "shaper_low", name: "Low tier", taxCode: "txcd_10103000", active: true },
+    ]);
+  });
+
+  it("a missing product is made before the prices that sit on it", () => {
+    const observed: ObservedCatalogue = { products: [product("shaper_low")], prices: [price("low_month"), price("low_year")] };
+    const plan = planCatalogue(observed, "test");
+    expect(plan.actions[0]).toEqual({ kind: "create-product", id: "shaper_high", name: "High tier", taxCode: "txcd_10103000" });
+    expect(plan.actions.slice(1).map((action) => action.kind)).toEqual(Array.from({ length: 6 }, () => "create-price"));
+    expect(plan.asExpected).toEqual({ products: 1, prices: 2 });
+  });
+});
+
+describe("planCatalogue: the order the work must run in", () => {
+  it("is products, then prices made or switched on, then old prices switched off", () => {
+    const plan = planCatalogue(
+      {
+        products: [product("shaper_low", { name: "Good" })],
+        prices: [price("low_month", { unitAmount: 500 }), price("low_year", { active: false }), price("founders_low_month", { unitAmount: 1 })],
+      },
+      "test",
+    );
+    const kinds = plan.actions.map((action) => action.kind);
+    const rank = (kind: string) => (kind.endsWith("-product") ? 0 : kind === "deactivate-price" ? 2 : 1);
+    expect(kinds.map(rank)).toEqual([...kinds.map(rank)].sort());
+    expect(kinds.filter((kind) => kind === "deactivate-price")).toHaveLength(2);
+    expect(kinds.slice(-2)).toEqual(["deactivate-price", "deactivate-price"]);
+  });
+});
+
+describe("planCatalogue: extra prices are reported and never acted on", () => {
+  it.each([
+    ["with no lookup key", null, "price_stray (500 cents per month, no lookup key)"],
+    ["with a lookup key that is not one of the eight", "old_low_month", "price_stray (500 cents per month, lookup key old_low_month)"],
+  ])("an active price under shaper_low %s is named in extras", (_name, lookupKey, named) => {
+    const stray = price("low_month", { id: "price_stray", lookupKey, unitAmount: 500 });
+    const plan = planCatalogue(wholeCatalogue({ prices: [stray] }), "test");
+    expect(plan.actions).toEqual([]);
+    expect(plan.problems).toEqual([]);
+    expect(plan.extras).toHaveLength(1);
+    expect(plan.extras[0]).toContain(named);
+    expect(plan.extras[0]).toContain("shaper_low");
+    expect(plan.asExpected).toEqual({ products: 2, prices: 8 });
+  });
+
+  it("a switched-off price with no key, and a price under some other product, are not extras", () => {
+    const plan = planCatalogue(
+      wholeCatalogue({
+        prices: [
+          price("low_month", { id: "price_old", lookupKey: null, active: false }),
+          price("low_month", { id: "price_elsewhere", lookupKey: null, productId: "prod_other" }),
+        ],
+      }),
+      "test",
+    );
+    expect(plan).toEqual({ actions: [], problems: [], extras: [], asExpected: { products: 2, prices: 8 } });
+  });
+});
+
+describe("planCatalogue: the wrong mode's data stops everything (T-24-01)", () => {
+  it("a live product under a test key is a problem, and the plan has no actions", () => {
+    const plan = planCatalogue(
+      { products: [product("shaper_low", { livemode: true })], prices: [] },
+      "test",
+    );
+    expect(plan.actions).toEqual([]);
+    expect(plan.problems).toHaveLength(1);
+    expect(plan.problems[0]).toContain("shaper_low");
+    expect(plan.problems[0]).toContain("live");
+    expect(plan.asExpected).toEqual({ products: 0, prices: 0 });
+  });
+
+  it("a live price under a test key is a problem, and the plan has no actions", () => {
+    const plan = planCatalogue(wholeCatalogue({ prices: [price("low_month", { livemode: true, unitAmount: 500 })] }), "test");
+    expect(plan.actions).toEqual([]);
+    expect(plan.problems).toHaveLength(1);
+    expect(plan.problems[0]).toContain("low_month");
+  });
+
+  it("test data under a live key is a problem too", () => {
+    const plan = planCatalogue(wholeCatalogue(), "live");
+    expect(plan.actions).toEqual([]);
+    expect(plan.problems).toHaveLength(10);
+    expect(plan.problems.every((problem) => problem.includes("test"))).toBe(true);
+  });
+
+  it("live data under a live key is planned like any other", () => {
+    const live = wholeCatalogue();
+    for (const entry of live.products) entry.livemode = true;
+    for (const entry of live.prices) entry.livemode = true;
+    expect(planCatalogue(live, "live")).toEqual({
+      actions: [],
+      problems: [],
+      extras: [],
+      asExpected: { products: 2, prices: 8 },
+    });
+  });
+
+  it("two prices holding one lookup key is a problem, never a guess", () => {
+    const twin = price("low_month", { id: "price_twin" });
+    const plan = planCatalogue(wholeCatalogue({ prices: [twin] }), "test");
+    expect(plan.actions).toEqual([]);
+    expect(plan.problems).toHaveLength(1);
+    expect(plan.problems[0]).toContain("low_month");
+    expect(plan.problems[0]).toContain("price_low_month");
+    expect(plan.problems[0]).toContain("price_twin");
+  });
+});
+
+describe("describeCatalogueAction: one plain line for each thing a check finds missing or different", () => {
+  it.each([
+    [{ kind: "create-product", id: "shaper_low", name: "Low tier", taxCode: "txcd_10103000" }, "missing: product shaper_low (Low tier)"],
+    [
+      { kind: "update-product", id: "shaper_low", name: "Low tier" },
+      'differs: product shaper_low needs its name set to "Low tier"',
+    ],
+    [
+      { kind: "update-product", id: "shaper_high", name: "High tier", taxCode: "txcd_10103000", active: true },
+      'differs: product shaper_high needs its name set to "High tier", its tax code set to txcd_10103000, switching on',
+    ],
+    [
+      { kind: "create-price", ...PRICES[0], replaces: null, differences: [] },
+      "missing: price low_month (600 usd per month on shaper_low)",
+    ],
+    [
+      { kind: "create-price", ...PRICES[0], replaces: "price_x", differences: ["500 cents instead of 600"] },
+      "differs: price low_month (price_x) is 500 cents instead of 600; a new price must take over the lookup key",
+    ],
+    [{ kind: "reactivate-price", priceId: "price_x", lookupKey: "high_year" }, "switched off: price high_year (price_x) needs switching on"],
+    [
+      { kind: "deactivate-price", priceId: "price_x", lookupKey: "low_month" },
+      "to switch off: price_x, the price that held low_month before",
+    ],
+  ] as [CatalogueAction, string][])("%j reads as its line", (action, line) => {
+    expect(describeCatalogueAction(action)).toBe(line);
+  });
+});

@@ -456,6 +456,9 @@ describe("the Shop's source contract (Phase 21, 21-08)", () => {
       "@base-ui/react", "@clerk/nextjs", "@neondatabase/serverless", "@vercel/analytics", "class-variance-authority", "clsx",
       "drizzle-orm", "jspdf", "lucide-react", "next", "react", "react-dom", "react-markdown", "remark-gfm", "shadcn",
       "tailwind-merge", "three", "tw-animate-css", "zod",
+      // Phase 24 (D-13, the founder's ruling of 2026-12-20): Stripe's own SDK, for the paid tiers. Nothing in the Shop uses it,
+      // and lib/billing/stripe-isolation.test.ts keeps every page and component from importing it.
+      "stripe",
     ];
     const BASE_DEV_DEPENDENCIES = [
       "@playwright/test", "@tailwindcss/postcss", "@types/node", "@types/react", "@types/react-dom", "@types/three", "drizzle-kit",
