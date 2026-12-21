@@ -7,7 +7,7 @@
 Decided by the founder on 2026-12-20 after the research: Stripe directly, with Stripe Managed Payments as the legal
 seller handling sales tax and VAT (he sells from California; SB 122 taxes SaaS there from 2027-01-01); the research's
 free tier; $6/mo · $48/yr and $15/mo · $120/yr; boards 3 / 25 / 100; founders get 3 free months, then half price;
-hand-marked Pro accounts treated as founders; `.brd` export and Open as a Board move to the high tier, announced;
+hand-marked Pro accounts treated as founders; `.brd` export and Open as a Board move to the low tier, announced (his ruling of 2026-12-21; first the high tier);
 photo tracing from the low tier; refunds within 14 days of a shaper's first payment, once per shaper. No lawyer on
 retainer — the terms lean on simple, generous rules and Stripe's own seller terms.
 
@@ -18,8 +18,8 @@ retainer — the terms lean on simple, generous rules and Stripe's own seller te
 - [ ] **TIER-01**: Shaper Assistant offers three tiers — Free, a low-volume tier and a high-volume tier — whose names the founder picks from a mocked-up pricing page (candidates: Fair / Good / Epic in surf-report colour bands of our own palette; Garage / Shaping Room; Head High / Double Overhead; famous surf spots, e.g. Malibu / Pipeline, with Waimea, Trestles and others — the founder, 2026-12-20)
 - [ ] **TIER-02**: A free shaper uses every design screen at no cost — TEMPLATE (with WINGS), ROCKER, BOTTOM, RAILS with its Advanced menus, VOLUME, FINS with every fin model, SUMMARY, the 3D view and every GUIDE
 - [ ] **TIER-03**: A free shaper prints the Overview Sheet and the order form; the free order form carries a small "Designed with Shaper Assistant" line
-- [ ] **TIER-04**: A low-tier shaper also prints the Full Sized Template, the Paper Saver and the rail and bottom printouts, prints the order form without the line, and traces a template over a photo
-- [ ] **TIER-05**: A high-tier shaper also gets the One Long Sheet, the STEP file, the 3D `.dxf`, Export `.brd` File and Open as a Board from a `.brd`, and their own branding on the order form, the 3D bay's walls and beside their boards in the Shop
+- [ ] **TIER-04**: A low-tier shaper also prints the Full Sized Template, the Paper Saver and the rail and bottom printouts, prints the order form without the line, traces a template over a photo, and gets Export `.brd` File and Open as a Board from a `.brd`
+- [ ] **TIER-05**: A high-tier shaper also gets the One Long Sheet, the STEP file, the 3D `.dxf`, and their own branding on the order form, the 3D bay's walls and beside their boards in the Shop
 - [ ] **TIER-06**: Every shaper, on any tier, can still save and open the app's own board file, see a `.brd` file's preview, and delete their account
 - [ ] **TIER-07**: One tier table decides every lock, every limit and the pricing page, so moving a feature between tiers is a one-line change
 
@@ -66,7 +66,7 @@ retainer — the terms lean on simple, generous rules and Stripe's own seller te
 
 - [ ] **LAUNCH-01**: Before any real card, the whole path runs with Stripe's test money: buy, unlock, cancel, re-lock, a declined renewal, a card needing the bank's extra check, a refund, a founder's expired card, and deleting an account with a live plan
 - [ ] **LAUNCH-02**: The site is on Vercel's paid plan before the first real charge, and test keys and live keys can never be mixed up
-- [ ] **LAUNCH-03**: Shapers are told what is changing — the tiers, the founders' reward and `.brd` moving to the high tier — before launch day
+- [ ] **LAUNCH-03**: Shapers are told what is changing — the tiers, the founders' reward and `.brd` moving to the low tier — before launch day
 
 ## Future Requirements
 
@@ -137,4 +137,4 @@ every price in Stripe's test mode.
 
 ---
 *Requirements defined: 2026-12-20*
-*Last updated: 2026-12-20 after the roadmap (Phases 24–32, every requirement mapped)*
+*Last updated: 2026-12-21 — `.brd` export and Open as a Board moved from the high tier to the low tier (the founder)*

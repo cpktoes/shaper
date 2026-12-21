@@ -32,6 +32,14 @@ your own brand, CAD and board files).
 
 ---
 
+> **Corrections, 2026-12-21** (both seller pages re-read; these win over the text below):
+> - Shape3D's free **Lite** opens `.s3dx`, `.s3d`, `.brd`, `.srf`, `.kms` and `.pbd` files and sends boards to 450+ cutting
+>   centres. Import is not only the €34/mo option. AkuShaper Backyarder ($12.95) exports Shape3D's format and gets boards
+>   cut at a local factory.
+> - Shape3D places fin plugs in **Design** (€5), not Design Pro (€18). Design Pro is for asymmetric designs, fins themselves
+>   and foils.
+> - On this, the founder moved `.brd` export and Open as a Board to the **low** tier (REQUIREMENTS.md TIER-04).
+
 ## 1. Which model
 
 | Model | Fit for Shaper Assistant | Verdict |

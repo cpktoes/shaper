@@ -266,8 +266,8 @@ Opened at the founder's word on 2026-12-20 on branch `turn-on-pro` ("let's start
 lot to discuss here" — renumbered v1.8 once photo tracing took v1.7). Built on the research of the same day
 (`research/SUMMARY.md`) and his decisions on it (REQUIREMENTS.md): Stripe directly, with Stripe Managed Payments as the
 seller; the research's free tier; $6 / $48 and $15 / $120; boards 3 / 25 / 100; founders 3 free months, then half
-price, the hand-marked Pro accounts among them; `.brd` export and Open as a Board to the high tier, announced; photo
-tracing from the low tier; a 14-day refund on the first payment, once per shaper; no lawyer on retainer. Nothing is
+price, the hand-marked Pro accounts among them; `.brd` export and Open as a Board to the low tier (moved
+from the high tier on 2026-12-21), announced; photo tracing from the low tier; a 14-day refund on the first payment, once per shaper; no lawyer on retainer. Nothing is
 charged for until Phase 32 goes live. Every earlier phase ships on its own, with the new locks, limits and pricing page
 behind a switch that keeps the live site as it is. Each new database table goes into production by the founder's hand
 before the code that uses it (CLAUDE.md, Database). Phases 24, 26, 29 and 30 need research during planning.
@@ -305,7 +305,7 @@ before the code that uses it (CLAUDE.md, Database). Phases 24, 26, 29 and 30 nee
 **Depends on**: Phase 25
 **Requirements**: SRV-01
 **Success Criteria** (what must be TRUE):
-  1. A high-tier shaper (today, an account the founder marked Pro) taps Export STEP File, Export 3D .dxf File, One Long Sheet or Export .brd File and the file saves — in Chrome and Safari on a computer, and on a real iPhone in Safari and from the Home Screen app — with "Preparing…" and the failed line working as they do today.
+  1. A shaper whose tier includes them (the low tier for `.brd`, the high tier for the rest; today, an account the founder marked Pro) taps Export STEP File, Export 3D .dxf File, One Long Sheet or Export .brd File and the file saves — in Chrome and Safari on a computer, and on a real iPhone in Safari and from the Home Screen app — with "Preparing…" and the failed line working as they do today.
   2. A shaper whose tier does not include a file cannot get it, even with the browser's developer tools: the server refuses, and the free app no longer carries the code that builds those files.
   3. Each file matches the one the browser made before for the same board — a 12'0" board's STEP and `.dxf` arrive whole — and opens in the programs it opened in before.
   4. Until go-live, Export .brd File and its Board file preview still work for every shaper, now made on the server, and the app's own board file stays free for everyone.
@@ -320,7 +320,7 @@ before the code that uses it (CLAUDE.md, Database). Phases 24, 26, 29 and 30 nee
 **Success Criteria** (what must be TRUE):
   1. The founder picks the tier names from a mocked-up pricing page (from his candidates — Fair / Good / Epic, Garage / Shaping Room, Head High / Double Overhead, famous surf spots), and the pricing page, built from the one tier table, compares Free and both paid tiers, monthly and yearly: $6 a month or $48 a year, $15 a month or $120 a year, with tax added at checkout where it applies.
   2. As Free, a shaper still uses every design screen — TEMPLATE with WINGS, ROCKER, BOTTOM, RAILS with its Advanced menus, VOLUME, FINS with every fin model, SUMMARY, 3D and every GUIDE — and prints the Overview Sheet and the order form with a small "Designed with Shaper Assistant" line.
-  3. As the low tier, a shaper also prints the Full Sized Template, the Paper Saver and the rail and bottom printouts, prints the order form without the line and traces over a photo; as the high tier, they also get the long sheet, STEP, 3D `.dxf`, `.brd` export, Open as a Board and their own branding on the order form, the 3D bay's walls and in the Shop — and every control a tier lacks says which tier unlocks it and leads to the pricing page.
+  3. As the low tier, a shaper also prints the Full Sized Template, the Paper Saver and the rail and bottom printouts, prints the order form without the line, traces over a photo, exports a `.brd` and opens one as a board; as the high tier, they also get the long sheet, STEP, 3D `.dxf` and their own branding on the order form, the 3D bay's walls and in the Shop — and every control a tier lacks says which tier unlocks it and leads to the pricing page.
   4. On every tier a shaper can still save and open the app's own board file, see a `.brd` file's preview and delete their account.
   5. The locks that can only live in the page are listed in one place, each with a test, and opening a board that uses a locked feature never changes or strips a value in it.
 **Plans**: TBD
@@ -375,7 +375,7 @@ before the code that uses it (CLAUDE.md, Database). Phases 24, 26, 29 and 30 nee
   1. The terms say that prices and which features sit in which tier may change, and that a change reaches a paying shaper only at their next renewal, with at least 30 days' emailed notice and the right to cancel.
   2. The terms and privacy pages name Stripe as the seller and payment processor and set out renewal, cancelling and the 14-day refund rule; the `[PAYMENT PROVIDER]` placeholder is gone.
   3. A plain-English billing FAQ answers what each tier includes, what happens to boards on a downgrade, refunds and the founders' price.
-  4. Before launch day every shaper with an account is told — by email, and on the site for anyone visiting — about the tiers, the founders' reward and `.brd` export and Open as a Board moving to the high tier, with the date it all starts.
+  4. Before launch day every shaper with an account is told — by email, and on the site for anyone visiting — about the tiers, the founders' reward and `.brd` export and Open as a Board moving to the low tier, with the date it all starts.
 **Plans**: TBD
 **UI hint**: yes
 
