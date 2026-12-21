@@ -4,15 +4,15 @@ milestone: v1.8
 milestone_name: Turn on Pro
 current_phase: 24
 current_phase_name: Stripe Confirmed and Set Up in Test Mode
-status: planning
-stopped_at: Phase 24 context gathered
-last_updated: "2026-12-21T07:15:01.040Z"
-last_activity: 2026-12-20
-last_activity_desc: Roadmap v1.8 created (Phases 24–32)
+status: ready_to_execute
+stopped_at: Phase 24 planned (6 plans, 4 waves); next /gsd-execute-phase 24
+last_updated: "2026-12-21T20:57:24.471Z"
+last_activity: 2026-12-21
+last_activity_desc: Phase 24 planned, 6 plans in 4 waves
 progress:
   total_phases: 9
   completed_phases: 0
-  total_plans: 0
+  total_plans: 6
   completed_plans: 0
   percent: 0
 ---
@@ -29,9 +29,9 @@ See: .planning/PROJECT.md (updated 2026-12-20)
 ## Current Position
 
 Phase: 24 (Stripe Confirmed and Set Up in Test Mode) — the first of v1.8's nine phases, 24–32
-Plan: —
-Status: Ready to plan — roadmap created 2026-12-20 and awaiting the founder's approval; next /gsd-discuss-phase 24
-Last activity: 2026-12-20 — Roadmap v1.8 created: nine phases (24–32), 34 of 34 requirements mapped
+Plan: 0 of 6
+Status: Ready to execute — 24-01 to 24-03 need nothing from the founder; 24-04 waits for his first sitting with Stripe; next /gsd-execute-phase 24
+Last activity: 2026-12-21 — Phase 24 planned: 6 plans in 4 waves, checked, 22 of 22 decisions covered
 
 Progress: [░░░░░░░░░░] 0% (v1.8)
 
