@@ -11,7 +11,7 @@ files:
   - lib/export/step.ts
   - lib/export/dxf.ts
 source: the founder, 2026-12-10, on the Phase 20 go-live code review's WR-01 — "Ship as is, fix before M5"
-resolves_phase:
+resolves_phase: 26
 ---
 
 Phase 20's premium lock is a lock on the buttons. The worker, the dynamic chunks and the long sheet's builder can be
