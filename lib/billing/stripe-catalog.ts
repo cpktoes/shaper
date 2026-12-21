@@ -194,3 +194,212 @@ export function readCatalogOptions(args: readonly string[]): CatalogOptions {
   }
   return { status: "ok", check, describe, live };
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// The plan of work: what the script would make, repair or leave alone.
+//
+// The script turns what Stripe holds into the plain shapes below (no SDK type reaches this file), and `planCatalogue` decides
+// what must be done to make Stripe match the catalogue above. Stripe fixes a price's amount, currency, interval and tax
+// behaviour when the price is made, so a wrong price is never edited: a new price takes over its lookup key and the old one is
+// switched off. Nothing is ever deleted.
+// ---------------------------------------------------------------------------------------------------------------------------
+
+/** A product as Stripe holds it. */
+export interface ObservedProduct {
+  id: string;
+  name: string;
+  active: boolean;
+  taxCode: string | null;
+  livemode: boolean;
+}
+
+/** A price as Stripe holds it. */
+export interface ObservedPrice {
+  id: string;
+  lookupKey: string | null;
+  productId: string;
+  active: boolean;
+  currency: string;
+  unitAmount: number | null;
+  interval: string | null;
+  intervalCount: number | null;
+  type: string;
+  taxBehavior: string | null;
+  livemode: boolean;
+}
+
+/**
+ * What the script read from Stripe: the two products where they exist, every price found holding one of the eight lookup
+ * keys (switched on or off), and every other switched-on price under the two products.
+ */
+export interface ObservedCatalogue {
+  products: ObservedProduct[];
+  prices: ObservedPrice[];
+}
+
+/** One step of the plan. */
+export type CatalogueAction =
+  | { kind: "create-product"; id: string; name: string; taxCode: string }
+  | { kind: "update-product"; id: string; name?: string; taxCode?: string; active?: true }
+  | ({ kind: "create-price" } & CataloguePrice & {
+        /** The id of the price that holds the lookup key now and must hand it over, or null when no price holds it. */
+        replaces: string | null;
+        /** How the price being replaced differs from the catalogue, one short phrase each. Empty when nothing is replaced. */
+        differences: string[];
+      })
+  | { kind: "reactivate-price"; priceId: string; lookupKey: string }
+  | { kind: "deactivate-price"; priceId: string; lookupKey: string };
+
+/** The whole plan. */
+export interface CataloguePlan {
+  /** In the order they must run: products first, then prices made or switched on, then old prices switched off. */
+  actions: CatalogueAction[];
+  /** What stops the script from changing anything, one plain sentence each. When there is a problem there are no actions. */
+  problems: string[];
+  /** Switched-on prices under the two products that no lookup key claims, one plain sentence each. Reported, never acted on. */
+  extras: string[];
+  /** How many of the two products and the eight prices already are exactly as the catalogue has them. */
+  asExpected: { products: number; prices: number };
+}
+
+/** `month` reads `per month`; three months reads `every 3 months`. */
+function billedEvery(interval: string, count: number): string {
+  return count === 1 ? `every ${interval}` : `every ${count} ${interval}s`;
+}
+
+/** How a price found in Stripe differs from the catalogue's, one short phrase per difference. Empty when it matches. */
+function priceDifferences(found: ObservedPrice, wanted: CataloguePrice): string[] {
+  const differences: string[] = [];
+  if (found.unitAmount === null) differences.push(`no amount instead of ${wanted.cents} cents`);
+  else if (found.unitAmount !== wanted.cents) differences.push(`${found.unitAmount} cents instead of ${wanted.cents}`);
+  if (found.currency !== STRIPE_CURRENCY) differences.push(`${found.currency} instead of ${STRIPE_CURRENCY}`);
+  if (found.type !== "recurring" || found.interval === null) {
+    differences.push("a one-off price, not a recurring one");
+  } else {
+    if (found.interval !== wanted.interval) differences.push(`billed per ${found.interval} instead of per ${wanted.interval}`);
+    const count = found.intervalCount ?? 1;
+    if (count !== 1) differences.push(`billed ${billedEvery(found.interval, count)} instead of ${billedEvery(found.interval, 1)}`);
+  }
+  if (found.productId !== wanted.productId) differences.push(`on ${found.productId} instead of ${wanted.productId}`);
+  if (found.taxBehavior !== STRIPE_TAX_BEHAVIOR) {
+    differences.push(`tax ${found.taxBehavior ?? "not set"} instead of ${STRIPE_TAX_BEHAVIOR}`);
+  }
+  return differences;
+}
+
+/** A price in a few words, for a sentence: `price_x (500 cents per month, no lookup key)`. */
+function priceInWords(found: ObservedPrice): string {
+  const amount = found.unitAmount === null ? "no amount" : `${found.unitAmount} cents`;
+  const period = found.interval === null ? "" : ` per ${found.interval}`;
+  const key = found.lookupKey === null ? "no lookup key" : `lookup key ${found.lookupKey}`;
+  return `${found.id} (${amount}${period}, ${key})`;
+}
+
+/**
+ * Decides what must be done so that Stripe holds exactly the catalogue. A sandbox that already matches gets an empty plan,
+ * which is what makes the script safe to run twice.
+ *
+ * `mode` is the mode of the key in use. Anything Stripe handed back from the other mode (live data under a test key, or test
+ * data under a live key) is a problem, and so are two prices holding one lookup key: a plan with a problem has no actions.
+ */
+export function planCatalogue(observed: ObservedCatalogue, mode: StripeKeyMode): CataloguePlan {
+  const live = mode === "live";
+  const modeOf = (livemode: boolean) => (livemode ? "live" : "test");
+  const problems: string[] = [];
+
+  for (const found of observed.products) {
+    if (found.livemode !== live) {
+      problems.push(`Product ${found.id} is ${modeOf(found.livemode)} data, but the key is a ${mode} key.`);
+    }
+  }
+  for (const found of observed.prices) {
+    if (found.livemode !== live) {
+      problems.push(
+        `Price ${found.lookupKey ?? found.id} (${found.id}) is ${modeOf(found.livemode)} data, but the key is a ${mode} key.`,
+      );
+    }
+  }
+  for (const wanted of PRICES) {
+    const holders = observed.prices.filter((found) => found.lookupKey === wanted.lookupKey);
+    if (holders.length > 1) {
+      problems.push(
+        `More than one price holds the lookup key ${wanted.lookupKey}: ${holders.map((found) => found.id).join(", ")}. Stripe keeps a lookup key on one price only, so this was not read correctly.`,
+      );
+    }
+  }
+  if (problems.length > 0) return { actions: [], problems, extras: [], asExpected: { products: 0, prices: 0 } };
+
+  const productActions: CatalogueAction[] = [];
+  let productsAsExpected = 0;
+  for (const wanted of PRODUCTS) {
+    const found = observed.products.find((product) => product.id === wanted.id);
+    if (!found) {
+      productActions.push({ kind: "create-product", id: wanted.id, name: wanted.name, taxCode: STRIPE_TAX_CODE });
+      continue;
+    }
+    const update: CatalogueAction & { kind: "update-product" } = { kind: "update-product", id: wanted.id };
+    if (found.name !== wanted.name) update.name = wanted.name;
+    if (found.taxCode !== STRIPE_TAX_CODE) update.taxCode = STRIPE_TAX_CODE;
+    if (!found.active) update.active = true;
+    if (Object.keys(update).length > 2) productActions.push(update);
+    else productsAsExpected += 1;
+  }
+
+  const priceActions: CatalogueAction[] = [];
+  const switchOffs: CatalogueAction[] = [];
+  let pricesAsExpected = 0;
+  for (const wanted of PRICES) {
+    const holder = observed.prices.find((found) => found.lookupKey === wanted.lookupKey);
+    if (!holder) {
+      priceActions.push({ kind: "create-price", ...wanted, replaces: null, differences: [] });
+      continue;
+    }
+    const differences = priceDifferences(holder, wanted);
+    if (differences.length > 0) {
+      priceActions.push({ kind: "create-price", ...wanted, replaces: holder.id, differences });
+      if (holder.active) switchOffs.push({ kind: "deactivate-price", priceId: holder.id, lookupKey: wanted.lookupKey });
+    } else if (!holder.active) {
+      priceActions.push({ kind: "reactivate-price", priceId: holder.id, lookupKey: wanted.lookupKey });
+    } else {
+      pricesAsExpected += 1;
+    }
+  }
+
+  const ourProducts = PRODUCTS.map((product) => product.id as string);
+  const extras = observed.prices
+    .filter((found) => found.active && ourProducts.includes(found.productId) && !isCatalogueLookupKey(found.lookupKey))
+    .map(
+      (found) =>
+        `An extra price is switched on under ${found.productId}: ${priceInWords(found)}. The script leaves it alone; switch it off in Stripe if it is not wanted.`,
+    );
+
+  return {
+    actions: [...productActions, ...priceActions, ...switchOffs],
+    problems: [],
+    extras,
+    asExpected: { products: productsAsExpected, prices: pricesAsExpected },
+  };
+}
+
+/** One step of the plan as the line a read-only check prints: what is missing or different, never what was done. */
+export function describeCatalogueAction(action: CatalogueAction): string {
+  switch (action.kind) {
+    case "create-product":
+      return `missing: product ${action.id} (${action.name})`;
+    case "update-product": {
+      const needs: string[] = [];
+      if (action.name !== undefined) needs.push(`its name set to "${action.name}"`);
+      if (action.taxCode !== undefined) needs.push(`its tax code set to ${action.taxCode}`);
+      if (action.active !== undefined) needs.push("switching on");
+      return `differs: product ${action.id} needs ${needs.join(", ")}`;
+    }
+    case "create-price":
+      return action.replaces === null
+        ? `missing: price ${action.lookupKey} (${action.cents} ${STRIPE_CURRENCY} per ${action.interval} on ${action.productId})`
+        : `differs: price ${action.lookupKey} (${action.replaces}) is ${action.differences.join(", ")}; a new price must take over the lookup key`;
+    case "reactivate-price":
+      return `switched off: price ${action.lookupKey} (${action.priceId}) needs switching on`;
+    case "deactivate-price":
+      return `to switch off: ${action.priceId}, the price that held ${action.lookupKey} before`;
+  }
+}
