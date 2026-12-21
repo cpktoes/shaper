@@ -7,11 +7,15 @@ import { describe, expect, it } from "vitest";
  *
  * Why it matters: an iPhone Home Screen web app silently ignores the page's own `window.print()`, which is exactly how the
  * order form's Print button came to do nothing there. Every printed sheet is now a PDF built in the browser and handed to
- * the app's one print path (`components/template/print-pdf.ts`): an invisible frame that prints itself on a computer, a new
- * tab on an iPhone, a download on Android.
+ * the app's one print path (`components/template/print-pdf.ts`): an invisible frame that prints itself in Chrome, Firefox and
+ * Edge on a computer, a new tab in desktop Safari and on an iPhone or iPad, a download on Android (quick 261218-vwe). In
+ * desktop Safari the PDF's tab is then asked to print itself once the PDF has loaded there (quick 261219-vk9). The app's
+ * strip in desktop Safari (quick 261219-x69) asks print-pdf.ts to print the PDF's tab again through that same call, so the
+ * count stays two.
  *
  * Exactly one place is allowed a call to `print()`, and this test names it:
- *   - `components/template/print-pdf.ts` — it calls its own frame's `contentWindow.print()`, the PDF's frame, never the page's.
+ *   - `components/template/print-pdf.ts` — it makes exactly two calls: its own frame's `contentWindow.print()` (the PDF's
+ *     frame), and `tab.print()` on the PDF's tab in desktop Safari. Never the page's own print.
  * RAILS' View Full Sized Print was the last one to call the page's own print; since plan 09 of this job it builds a PDF of the
  * section at true size and prints it through that same path, so its allowance is gone.
  *
@@ -49,7 +53,7 @@ const PRINT_CALL = /(?:\.|\?\.)print\s*\(/;
 
 /** Where a call of the page's or a frame's own print is allowed, with the reason. */
 const ALLOWED: Record<string, string> = {
-  "components/template/print-pdf.ts": "prints its own PDF frame, never the page",
+  "components/template/print-pdf.ts": "prints its own PDF frame, or the PDF's tab in desktop Safari, never the page",
 };
 
 describe("no source outside the PDF path calls the browser's own print", () => {
@@ -60,6 +64,13 @@ describe("no source outside the PDF path calls the browser's own print", () => {
     expect(files).toContain("components/template/print-pdf.ts");
     expect(files).toContain("components/summary/order-form-pages.tsx");
     expect(files).toContain("components/rails/view-full-sized-dialog.tsx");
+    expect(files).toContain("components/template/print-tab-notice.tsx");
+  });
+
+  it("the app's Print strip in desktop Safari asks print-pdf.ts to print and never calls print itself", () => {
+    const source = stripComments(readFileSync(join(REPO_ROOT, "components/template/print-tab-notice.tsx"), "utf8"));
+    expect(source).not.toMatch(PRINT_CALL);
+    expect(source).toMatch(/printOpenTabAgain/);
   });
 
   it("only the allowed places call print()", () => {
@@ -81,9 +92,11 @@ describe("no source outside the PDF path calls the browser's own print", () => {
     expect(source).toMatch(/openPrintTab\(\)/);
   });
 
-  it("print-pdf.ts calls print on its own frame's window, not the page's", () => {
+  it("print-pdf.ts calls print only on its own frame's window and on the PDF's tab, never the page's", () => {
     const source = stripComments(readFileSync(join(REPO_ROOT, "components/template/print-pdf.ts"), "utf8"));
     expect(source).toMatch(/frame\.contentWindow\?\.print\(/);
     expect(source).not.toMatch(/\bwindow\.print\(/);
+    expect(source).toMatch(/\btab\.print\(/);
+    expect(source.match(new RegExp(PRINT_CALL.source, "g")) ?? []).toHaveLength(2);
   });
 });

@@ -16,6 +16,7 @@ import { StarredBlanksProvider } from "@/components/starred-blanks-provider";
 import { BrandProvider } from "@/components/brand-provider";
 import { CommunityProvider } from "@/components/community-provider";
 import { DisplayNameDialog } from "@/components/community/display-name-dialog";
+import { PrintTabNotice } from "@/components/template/print-tab-notice";
 import { AppSettingsProvider } from "@/components/app-settings-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
@@ -174,6 +175,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                               <TooltipProvider>
                                 <div className="flex min-h-0 flex-1 flex-col">
                                   <SiteNav />
+                                  {/* Quick 261219-x69: in Safari on a Mac, a strip with a Print button while a printout's
+                                      tab is open. Renders nothing otherwise, so the column is untouched. */}
+                                  <PrintTabNotice />
                                   {/* Every signed-in shaper with no display name is asked for one, once, on whichever
                                       page they load first (Phase 21, D-36). Beside the nav, never inside a menu. */}
                                   <DisplayNameDialog />

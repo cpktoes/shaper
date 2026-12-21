@@ -46,7 +46,7 @@ npm run dev            # dev server on localhost:3000
 npm test                # vitest run — all geometry suites must stay green
 npm run build           # run from the main checkout; Turbopack won't resolve next in a worktree
 npm run lint
-npm run test:e2e        # every browser test: both phones and the desktop, own dev server on port 3100
+npm run test:e2e        # every browser test: both phones and the desktop (plus one desktop-Safari print test, project desktop-safari, real WebKit), own dev server on port 3100
 npm run test:e2e:phone  # just the two phone profiles (iPhone, Android) — faster while iterating
 npm run test:e2e:prod   # the specs under e2e/prod/ against a production build (next start on 3107) — catches what StrictMode hides on the dev server
 npm run golden          # regenerate geometry fixtures from the prototype in reference/
