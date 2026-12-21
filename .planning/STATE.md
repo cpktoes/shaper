@@ -5,16 +5,16 @@ milestone_name: Turn on Pro
 current_phase: 24
 current_phase_name: stripe-confirmed-and-set-up-in-test-mode
 status: executing
-stopped_at: Phase 24 planned (6 plans, 4 waves); next /gsd-execute-phase 24
+stopped_at: Phase 24 wave 1 merged (24-01, 24-02); wave 2 next (24-03 code + 24-04 founder sitting 1)
 last_updated: "2026-12-21T21:01:18.563Z"
 last_activity: 2026-12-21
-last_activity_desc: Phase 24 planned, 6 plans in 4 waves
+last_activity_desc: Phase 24 wave 1 complete — Stripe catalogue in code, founder checklist written
 progress:
   total_phases: 9
   completed_phases: 0
   total_plans: 6
-  completed_plans: 0
-  percent: 0
+  completed_plans: 2
+  percent: 33
 ---
 
 # Project State
@@ -29,11 +29,11 @@ See: .planning/PROJECT.md (updated 2026-12-20)
 ## Current Position
 
 Phase: 24 (stripe-confirmed-and-set-up-in-test-mode) — EXECUTING
-Plan: 1 of 6
+Plan: 3 of 6
 Status: Executing Phase 24
-Last activity: 2026-12-21 — Phase 24 execution started
+Last activity: 2026-12-21 — Phase 24 wave 1 complete (24-01, 24-02)
 
-Progress: [░░░░░░░░░░] 0% (v1.8)
+Progress: [███░░░░░░░] 33% (v1.8)
 
 ## Performance Metrics
 

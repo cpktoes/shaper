@@ -278,24 +278,30 @@ before the code that uses it (CLAUDE.md, Database). Phases 24, 26, 29 and 30 nee
 **Depends on**: Nothing (first phase of v1.8)
 **Requirements**: None of its own — the groundwork the paying and founders' phases stand on
 **Success Criteria** (what must be TRUE):
+
   1. The founder has a written answer on whether Stripe Managed Payments will be the legal seller for a US sole proprietor selling from California — its fee, the countries it sells to, which receipts and reminders it emails itself, and whether it allows the 14-day refund rule — and the fallback (Stripe Tax, with him registering for California sales tax) is written out in case it says no.
   2. Stripe's test mode holds both paid tiers, monthly and yearly, at $6 / $48 and $15 / $120, and a throwaway test checkout adds the right tax for a California, a UK and an EU address and passes a test card that asks for the bank's extra check. *(Planning note 2026-12-21: California does not tax this software until 2027-01-01, so $0 is right before then; the check is repeated after, D-17.)*
   3. The founders' offer is tried in test mode — 3 months of the low tier with no card, then $3 a month or $24 a year, or the high tier at $7.50 a month or $60 a year — and the recipe, including how the half price survives a change of plan, is written down for the founders' phase. *(Planning note 2026-12-21 (Phase 24): the app grants the 3 months itself, so what is tried in Stripe is "start paying now", D-10/D-11.)*
   4. Stripe's test keys stay on the founder's machine and the development database; the live site has no Stripe key and behaves exactly as before.
-**Plans**: 6 plans in 4 waves (planned 2026-12-21; the checker's one finding, a check in 24-06 that could not pass, fixed). SC1 stays open until Stripe's written answer is filed, and SC2's California half until the check is repeated on or after 2027-01-01; Phases 25 to 28 may start meanwhile (D-04, D-21).
+
+**Plans**: 2/6 plans executed in 4 waves (planned 2026-12-21; the checker's one finding, a check in 24-06 that could not pass, fixed). SC1 stays open until Stripe's written answer is filed, and SC2's California half until the check is repeated on or after 2027-01-01; Phases 25 to 28 may start meanwhile (D-04, D-21).
 
 **Wave 1**
-- [ ] 24-01-PLAN.md — The two tiers' eight prices, their fixed names and the two portal setups as tested code, with a re-runnable script that makes and checks them and refuses a wrong or live key
-- [ ] 24-02-PLAN.md — The Stripe answers page (questions ready to send, what he keeps of all eight prices, the yes route and both no routes), the founder's checklist, and the January California to-do
+
+- [x] 24-01-PLAN.md — The two tiers' eight prices, their fixed names and the two portal setups as tested code, with a re-runnable script that makes and checks them and refuses a wrong or live key
+- [x] 24-02-PLAN.md — The Stripe answers page (questions ready to send, what he keeps of all eight prices, the yes route and both no routes), the founder's checklist, and the January California to-do
 
 **Wave 2** *(blocked on Wave 1 completion)*
+
 - [ ] 24-03-PLAN.md — The tested rule for who is offered a founders' price, and the sandbox tool that opens test checkouts and the portal and reads the results back
 - [ ] 24-04-PLAN.md — *(the founder, sitting 1)* The founder makes the Stripe account, applies for Managed Payments, sends the questions and adds the test key; the script then makes the prices in the sandbox and shows the key is in Development only
 
 **Wave 3** *(blocked on Wave 2 completion)*
+
 - [ ] 24-05-PLAN.md — *(the founder, sitting 2)* Four test checkouts (California, UK, Germany, a founding shaper) paid by the founder and read back with their tax and the bank's extra check, labelled Managed Payments or stand-in
 
 **Wave 4** *(blocked on Wave 3 completion)*
+
 - [ ] 24-06-PLAN.md — *(the founder, sitting 2)* The founders' price proven through three changes of plan in the portal, the recipe for the founders' phase finished, Stripe's replies filed or marked awaited, and the closing checks
 
 Cross-cutting constraints: no live key is ever accepted; no key is printed, or seen in chat or a file; no app page uses Stripe yet; agents never act as the founder with Stripe.
@@ -307,11 +313,13 @@ Cross-cutting constraints: no live key is ever accepted; no key is printed, or s
 **Depends on**: Phase 24 (how Stripe holds a founder's price shapes the new account record)
 **Requirements**: TIER-07, SRV-02
 **Success Criteria** (what must be TRUE):
+
   1. Every shaper sees the live site exactly as before: a free shaper's boards are public, and the accounts the founder marked Pro keep their logo, private boards and Pro files.
   2. Setting `{"plan":"pro"}` on an account by hand in Clerk no longer turns anything on; the accounts that carried it are held in the app's own account record instead, and the founder reads their count back after the backfill.
   3. Moving a feature between tiers, or changing a tier's board count, is a one-line change in one tier table, and every server check — saving, making a board private, branding, the Shop logo, the Pro files — asks one reader; a test fails if anything still reads the old mark.
   4. The new account record went into production by the founder's hand before the code that uses it, and was read back; deleting an account deletes its record too.
   5. A switch keeps every new lock and limit off on the live site until go-live, while on his own machine the founder can try the app as Free, the low tier or the high tier.
+
 **Plans**: TBD
 **UI hint**: no
 
@@ -321,10 +329,12 @@ Cross-cutting constraints: no live key is ever accepted; no key is printed, or s
 **Depends on**: Phase 25
 **Requirements**: SRV-01
 **Success Criteria** (what must be TRUE):
+
   1. A shaper whose tier includes them (the low tier for `.brd`, the high tier for the rest; today, an account the founder marked Pro) taps Export STEP File, Export 3D .dxf File, One Long Sheet or Export .brd File and the file saves — in Chrome and Safari on a computer, and on a real iPhone in Safari and from the Home Screen app — with "Preparing…" and the failed line working as they do today.
   2. A shaper whose tier does not include a file cannot get it, even with the browser's developer tools: the server refuses, and the free app no longer carries the code that builds those files.
   3. Each file matches the one the browser made before for the same board — a 12'0" board's STEP and `.dxf` arrive whole — and opens in the programs it opened in before.
   4. Until go-live, Export .brd File and its Board file preview still work for every shaper, now made on the server, and the app's own board file stays free for everyone.
+
 **Plans**: TBD
 **UI hint**: no
 
@@ -334,11 +344,13 @@ Cross-cutting constraints: no live key is ever accepted; no key is printed, or s
 **Depends on**: Phase 25, Phase 26
 **Requirements**: TIER-01, TIER-02, TIER-03, TIER-04, TIER-05, TIER-06, SRV-03, BILL-01, BILL-07
 **Success Criteria** (what must be TRUE):
+
   1. The founder picks the tier names from a mocked-up pricing page (from his candidates — Fair / Good / Epic, Garage / Shaping Room, Head High / Double Overhead, famous surf spots), and the pricing page, built from the one tier table, compares Free and both paid tiers, monthly and yearly: $6 a month or $48 a year, $15 a month or $120 a year, with tax added at checkout where it applies.
   2. As Free, a shaper still uses every design screen — TEMPLATE with WINGS, ROCKER, BOTTOM, RAILS with its Advanced menus, VOLUME, FINS with every fin model, SUMMARY, 3D and every GUIDE — and prints the Overview Sheet and the order form with a small "Designed with Shaper Assistant" line.
   3. As the low tier, a shaper also prints the Full Sized Template, the Paper Saver and the rail and bottom printouts, prints the order form without the line, traces over a photo, exports a `.brd` and opens one as a board; as the high tier, they also get the long sheet, STEP, 3D `.dxf` and their own branding on the order form, the 3D bay's walls and in the Shop — and every control a tier lacks says which tier unlocks it and leads to the pricing page.
   4. On every tier a shaper can still save and open the app's own board file, see a `.brd` file's preview and delete their account.
   5. The locks that can only live in the page are listed in one place, each with a test, and opening a board that uses a locked feature never changes or strips a value in it.
+
 **Plans**: TBD
 **UI hint**: yes
 
@@ -348,10 +360,12 @@ Cross-cutting constraints: no live key is ever accepted; no key is printed, or s
 **Depends on**: Phase 27 (the pricing page a shaper at the limit is sent to)
 **Requirements**: LIMIT-01, LIMIT-02, LIMIT-03
 **Success Criteria** (what must be TRUE):
+
   1. As Free, a shaper saves up to 3 boards, all public in the Shop; as the low tier, up to 25, of which up to 5 private; as the high tier, up to 100, private by default.
   2. A shaper at their limit is told plainly why a new board won't save and how to make room — upgrade on the pricing page, or delete a board — whether the board came from Save, Duplicate, Open as a Copy, Import my designs or Open as a Board, and the server refuses it even when the page is bypassed.
   3. After dropping to a lower tier, every board over the new limit still opens, edits and prints, private boards stay private, nothing is deleted, hidden or published, and only new boards are blocked.
   4. An account holding 100 boards still opens the home page and its Board Rack on a phone without a long wait, measured.
+
 **Plans**: TBD
 **UI hint**: yes
 
@@ -361,11 +375,13 @@ Cross-cutting constraints: no live key is ever accepted; no key is printed, or s
 **Depends on**: Phase 24, Phase 28
 **Requirements**: BILL-02, BILL-03, BILL-04, BILL-05, BILL-06, BILL-08, BILL-09
 **Success Criteria** (what must be TRUE):
+
   1. From the pricing page a signed-in shaper subscribes monthly or yearly in Stripe's hosted checkout, which shows the renewal terms beside the button and adds tax with Stripe as the seller; the app keeps a record of the shaper's consent, including the immediate-access agreement EU and UK buyers give.
   2. Within seconds of paying, the tier is unlocked on every device the shaper is signed in on, without signing out and back in.
   3. In the app, without contacting anyone, a shaper upgrades, downgrades, switches between monthly and yearly, updates their card and cancels; a cancelled plan keeps its tier to the end of the paid period, then the account drops to Free with every board kept.
   4. The shaper is emailed a receipt for every charge, a reminder before a yearly renewal and a notice when a card fails; a failed card keeps the tier for a grace window before the account drops to Free.
   5. A shaper who asks within 14 days of their first payment is refunded in full, once per shaper; a renewal is not refunded.
+
 **Plans**: TBD
 **UI hint**: yes
 
@@ -375,10 +391,12 @@ Cross-cutting constraints: no live key is ever accepted; no key is printed, or s
 **Depends on**: Phase 29 (the Stripe prices a founder's offer is built on)
 **Requirements**: FOUND-01, FOUND-02, FOUND-03, FOUND-04, FOUND-05, FOUND-06
 **Success Criteria** (what must be TRUE):
+
   1. Every account that exists before go-live, the hand-marked Pro accounts included, is recorded as a founder automatically — the founder runs the backfill on production and reads the count back — and an account made after the go-live moment is not.
   2. A signed-in founder sees the founders' prices on the pricing page: 3 months of the low tier free with no card, then $3 a month or $24 a year; and, within 60 days of launch, the high tier at $7.50 a month or $60 a year instead.
   3. A founder keeps the founders' price as long as the plan never lapses; after a cancel or a failed card they have 30 days to come back at that price, and after that the normal price applies.
   4. A founder keeps every board saved before launch, even beyond their tier's limit, and their boards carry a Founder mark in the Shop.
+
 **Plans**: TBD
 **UI hint**: yes
 
@@ -388,10 +406,12 @@ Cross-cutting constraints: no live key is ever accepted; no key is printed, or s
 **Depends on**: Phase 30
 **Requirements**: LEGAL-01, LEGAL-02, LEGAL-03, LAUNCH-03
 **Success Criteria** (what must be TRUE):
+
   1. The terms say that prices and which features sit in which tier may change, and that a change reaches a paying shaper only at their next renewal, with at least 30 days' emailed notice and the right to cancel.
   2. The terms and privacy pages name Stripe as the seller and payment processor and set out renewal, cancelling and the 14-day refund rule; the `[PAYMENT PROVIDER]` placeholder is gone.
   3. A plain-English billing FAQ answers what each tier includes, what happens to boards on a downgrade, refunds and the founders' price.
   4. Before launch day every shaper with an account is told — by email, and on the site for anyone visiting — about the tiers, the founders' reward and `.brd` export and Open as a Board moving to the low tier, with the date it all starts.
+
 **Plans**: TBD
 **UI hint**: yes
 
@@ -401,10 +421,12 @@ Cross-cutting constraints: no live key is ever accepted; no key is printed, or s
 **Depends on**: Phase 31 (and every phase before it)
 **Requirements**: LAUNCH-01, LAUNCH-02
 **Success Criteria** (what must be TRUE):
+
   1. Before any real card, the whole path runs on a production build with Stripe's test money: buy, unlock, cancel, re-lock, a declined renewal, a card needing the bank's extra check, a refund, a founder's expired card, and deleting an account with a live plan (which ends the plan).
   2. The site is on Vercel's paid plan before the first real charge; live keys sit only in production and test keys everywhere else, and the app refuses to take a payment if a key is in the wrong place.
   3. After the full browser suite and a code review of the whole branch, the switch is turned on: the pricing page, the locks and the limits are live for every shaper, and the founders are fixed at the go-live moment.
   4. The founder buys a plan on the live site with his own card, sees the tier unlock, and refunds it.
+
 **Plans**: TBD
 **UI hint**: no
 
@@ -438,7 +460,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 21. Community Board Shop | 11/11 | Complete    | 2026-12-12 |
 | 22. High-Res Blanks from the Makers' Shape3D Files | 7/7 | Complete    | 2026-12-15 |
 | 23. Trace a Template from a Board Photo | 6/6 | Complete    | 2026-12-19 |
-| 24. Stripe Confirmed and Set Up in Test Mode | 0/6 | Planned | — |
+| 24. Stripe Confirmed and Set Up in Test Mode | 2/6 | In Progress|  |
 | 25. One Tier Table Behind Every Check | 0/0 | Not started | — |
 | 26. Pro Files Built on the Server | 0/0 | Not started | — |
 | 27. Tier Names, the Pricing Page and the Locks in the Page | 0/0 | Not started | — |
