@@ -3,14 +3,18 @@ gsd_state_version: 1.0
 milestone: v1.8
 milestone_name: Turn on Pro
 status: planning
-last_updated: "2026-12-21T05:13:12.714Z"
+stopped_at: "Roadmap for v1.8 Turn on Pro created 2026-12-20 — nine phases, 24–32, all 34 requirements mapped; awaiting the founder's approval. Next: /gsd-discuss-phase 24."
+last_updated: "2026-12-21T06:21:40.000Z"
 last_activity: 2026-12-20
+last_activity_desc: Roadmap v1.8 created (Phases 24–32)
 progress:
-  total_phases: 0
+  total_phases: 9
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
   percent: 0
+current_phase: 24
+current_phase_name: Stripe Confirmed and Set Up in Test Mode
 ---
 
 # Project State
@@ -20,14 +24,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-20)
 
 **Core value:** The rail-band and fin-placement calculators produce numbers a shaper trusts enough to cut foam to — everything else supports that.
-**Current focus:** v1.8 — Turn on Pro (opened 2026-12-20 on branch `turn-on-pro`): researching the pricing model and tiers — a free tier plus a low-volume and a high-volume paid tier, a founders' reward for early sign-ups — before the requirements and roadmap; phases numbered from 24.
+**Current focus:** v1.8 — Turn on Pro (opened 2026-12-20 on branch `turn-on-pro`): nine phases, 24–32, from 34 requirements — Phase 24 first, Stripe confirmed and set up in test mode (no screens); nothing is charged for until Phase 32 goes live, and a switch keeps the live site as it is until then.
 
 ## Current Position
 
-Phase: Not started (defining requirements)
+Phase: 24 (Stripe Confirmed and Set Up in Test Mode) — the first of v1.8's nine phases, 24–32
 Plan: —
-Status: Defining requirements
-Last activity: 2026-12-20 — Milestone v1.8 started
+Status: Ready to plan — roadmap created 2026-12-20 and awaiting the founder's approval; next /gsd-discuss-phase 24
+Last activity: 2026-12-20 — Roadmap v1.8 created: nine phases (24–32), 34 of 34 requirements mapped
+
+Progress: [░░░░░░░░░░] 0% (v1.8)
 
 ## Performance Metrics
 
@@ -183,6 +189,7 @@ Recent decisions affecting current work:
 - Milestone v1.7 opened (2026-12-18) as Photo Tracing on branch `photo-trace` ("Lets start this on it's own branch, before I add a paywall"; "Own small milestone"): Phase 23 added from the to-do of 2026-12-18 and sketch 028; Turn on Pro renumbered v1.8
 - Phase 23 LIVE (2026-12-20, main 945f5888): photo tracing on TEMPLATE and WINGS, merged with the live Millennium blanks; the overnight full suite, unit and e2e:prod green or explained; then quicks 261220-j91 and 261220-k0m LIVE as main 14dcf49f
 - Milestone v1.7 closed (2026-12-20) at the founder's word ("Yes, close v1.7"): Phase 23 archived to `milestones/v1.7-phases/`; next v1.8 — Turn on Pro
+- Milestone v1.8 roadmap created (2026-12-20) from the research and the founder's decisions of the same day: nine phases — 24 Stripe confirmed and set up in test mode (no requirement of its own), 25 one tier table behind every check, 26 Pro files built on the server, 27 tier names + pricing page + the locks in the page, 28 saved-board limits, 29 paying, 30 the founders' reward, 31 terms, privacy, a billing FAQ and the announcement, 32 the test-money run-through and go-live; 34/34 requirements mapped; Stripe directly in place of Clerk Billing; a switch keeps the live site as it is until Phase 32
 
 ### Pending Todos
 
@@ -190,7 +197,7 @@ Recent decisions affecting current work:
 
 - [major/export] Read and write quad and five-fin setups in a .brd (waits on a quad file saved from a licensed AkuShaper) — `.planning/todos/pending/2026-11-14-read-and-write-quad-and-five-fin-setups-in-a-brd.md`
 - [minor/export] Belly bottoms and Symmetrical (50/50) rails in the .brd import (the founder, 2026-11-16; set aside during quick 261116-jqz) — `.planning/todos/pending/2026-11-16-belly-bottoms-and-symmetrical-rails-in-the-brd-import.md`
-- [major/premium] Build the Pro files (long sheet, STEP, 3D .dxf) on the server before paid tiers launch — v1.8's first job — `.planning/todos/pending/2026-12-10-build-pro-files-on-the-server-before-paid-tiers.md`
+- [major/premium] Build the Pro files (long sheet, STEP, 3D .dxf) on the server before paid tiers launch — v1.8's Phase 26 — `.planning/todos/pending/2026-12-10-build-pro-files-on-the-server-before-paid-tiers.md`
 - [testing, no severity set] The iPhone board-file preview browser tests stall at "Reading the file…" under the webpack dev server only, and did so before Phase 22 — `.planning/todos/pending/2026-12-15-iphone-board-file-preview-tests-stall-before-phase-22.md`
 - [blanks, no severity set] Phase 22 leftovers for quick tasks — the GUIDE words page's Shortboard figures, two hair-width custom-rocker rules, the words tests on the printed blank, the picker's maker+name search, the seven new blanks' store links, the no-Natural blanks' printed figures, the review's seven Info items — `.planning/todos/pending/2026-12-15-phase-22-leftovers-for-quick-tasks.md`
 
@@ -199,6 +206,9 @@ Recent decisions affecting current work:
 - [Phase 2 → Phase 13 item 2, founder step] client_secret_*.json (Google OAuth download) still sits in the repo root — gitignored so it can't be committed, but should be moved out of the working tree entirely (into a password manager)
 - [Phase 12 → Phase 13 item 4] The five verifier questions were answered on 2026-09-28 (see Decisions); their code lands as quick tasks 4a (the 1/4" floor, the tip minimum and the rewording) and 4b (Deck Skin 0–50 mm)
 - [Phase 13] Deadline: the founder shows the app to many shapers on Saturday 2026-10-10; freeze on Wednesday 2026-10-07 evening, after which only rehearsal fixes land
+- [v1.8, Phase 24] Whether Stripe Managed Payments accepts a US sole proprietor selling from California is unconfirmed; if it says no, the fallback is Stripe Tax with the founder registering for California sales tax (SB 122 taxes SaaS there from 2027-01-01) — a CPA's word is wanted either way (research/SUMMARY.md)
+- [v1.8, Phase 26] Unproven until the phase's research: jsPDF inside Next's server build for the One Long Sheet, and a download started by a form POST in Safari on a real iPhone and from the Home Screen app
+- [v1.8] Vercel previews read the production database — no live Stripe key may ever reach a preview (research/PITFALLS.md); live keys arrive only at Phase 32
 
 ### Quick Tasks Completed
 
@@ -734,12 +744,12 @@ Items acknowledged and carried forward from previous milestone close:
 ## Session Continuity
 
 Last session: 2026-12-20
-Stopped at: Milestone v1.7 (Photo Tracing) closed and archived at the founder's word; the last work live as main 14dcf49f
+Stopped at: Roadmap for v1.8 Turn on Pro created — nine phases, 24–32, 34 of 34 requirements mapped; awaiting the founder's approval
 Resume file: none
-Next action: the founder opens v1.8 — Turn on Pro — with /gsd-new-milestone; the first job is building the Pro files on the server (to-do 2026-12-10), then billing through Clerk Billing, and his call on whether photo tracing becomes Pro (Phase 23, D-14). The to-dos in Pending Todos are the list
+Next action: once the founder approves the roadmap, /gsd-discuss-phase 24 — Stripe Confirmed and Set Up in Test Mode (no screens): whether Stripe Managed Payments sells for a US sole proprietor in California, how a founder's price lives in Stripe, and every price in test mode
 
 ## Operator Next Steps
 
-- Start v1.8 — Turn on Pro — with /gsd-new-milestone: billing through Clerk Billing, with the Pro files built on the server first (to-do 2026-12-10); phases number from 24; decide whether photo tracing becomes Pro (D-14)
+- Approve the v1.8 roadmap (Phases 24–32), then /gsd-discuss-phase 24; Phase 24 starts with the founder's own Stripe account and its Managed Payments application, which may take days to answer, so it is worth starting first
 - When more of the makers' blank files arrive, rerun Phase 22's generator in the main checkout, commit the generated file and go live after the gate; then the founder seeds production from his own connection file and reads it back with `--check` (no new migration is needed)
 - Pick up the Phase 22 leftovers as quick tasks when convenient (the seven new blanks' store links first, once he has them)

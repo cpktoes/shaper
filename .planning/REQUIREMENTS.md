@@ -91,13 +91,50 @@ retainer — the terms lean on simple, generous rules and Stripe's own seller te
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| (filled by the roadmap) | | |
+| TIER-01 | Phase 27 | Pending |
+| TIER-02 | Phase 27 | Pending |
+| TIER-03 | Phase 27 | Pending |
+| TIER-04 | Phase 27 | Pending |
+| TIER-05 | Phase 27 | Pending |
+| TIER-06 | Phase 27 | Pending |
+| TIER-07 | Phase 25 | Pending |
+| LIMIT-01 | Phase 28 | Pending |
+| LIMIT-02 | Phase 28 | Pending |
+| LIMIT-03 | Phase 28 | Pending |
+| SRV-01 | Phase 26 | Pending |
+| SRV-02 | Phase 25 | Pending |
+| SRV-03 | Phase 27 | Pending |
+| BILL-01 | Phase 27 | Pending |
+| BILL-02 | Phase 29 | Pending |
+| BILL-03 | Phase 29 | Pending |
+| BILL-04 | Phase 29 | Pending |
+| BILL-05 | Phase 29 | Pending |
+| BILL-06 | Phase 29 | Pending |
+| BILL-07 | Phase 27 | Pending |
+| BILL-08 | Phase 29 | Pending |
+| BILL-09 | Phase 29 | Pending |
+| FOUND-01 | Phase 30 | Pending |
+| FOUND-02 | Phase 30 | Pending |
+| FOUND-03 | Phase 30 | Pending |
+| FOUND-04 | Phase 30 | Pending |
+| FOUND-05 | Phase 30 | Pending |
+| FOUND-06 | Phase 30 | Pending |
+| LEGAL-01 | Phase 31 | Pending |
+| LEGAL-02 | Phase 31 | Pending |
+| LEGAL-03 | Phase 31 | Pending |
+| LAUNCH-01 | Phase 32 | Pending |
+| LAUNCH-02 | Phase 32 | Pending |
+| LAUNCH-03 | Phase 31 | Pending |
+
+Phase 24 (Stripe Confirmed and Set Up in Test Mode) carries no requirement of its own: it is the groundwork Phases 29
+and 30 stand on — whether Stripe Managed Payments will sell for the founder, how a founder's price lives in Stripe, and
+every price in Stripe's test mode.
 
 **Coverage:**
 - v1.8 requirements: 34 total
-- Mapped to phases: 0
-- Unmapped: 34 ⚠️
+- Mapped to phases: 34
+- Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-12-20*
-*Last updated: 2026-12-20 after the founder's decisions on the research*
+*Last updated: 2026-12-20 after the roadmap (Phases 24–32, every requirement mapped)*
