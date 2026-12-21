@@ -1,369 +1,206 @@
-# Stack Research
+# Technology Stack — Billing (milestone v1.8 Turn on Pro)
 
-**Domain:** Touch-first responsive support + a ported instructions/print/full-size-view feature for an existing Next.js 16 / React 19 / Tailwind v4 surfboard-design app
-**Researched:** 2026-09-07
-**Confidence:** HIGH (versions and API shapes verified directly against `node_modules` in this repo and against npm registry; Base UI touch-fix changelog and Tailwind v4 container-query docs verified via web search)
-
-This is a **subsequent-milestone** stack note. It only covers what v1.2 (Rails Finished, Phone Ready)
-adds on top of the stack already in `package.json` — it does not re-litigate Next.js, React, Tailwind,
-Clerk, Drizzle, or Vitest, all already installed and working.
-
-## Recommended Stack
-
-### Core additions
-
-| Technology | Version | Purpose | Why Recommended |
-|------------|---------|---------|-----------------|
-| *(none — native APIs)* | Pointer Events + `touch-action` CSS | Drag SVG handles under mouse, pen and finger on outline, rocker, rail-band and fin screens | **Do not add a gesture library.** `outline-viewer.tsx` already implements the exact pattern needed: `onPointerDown` → `event.currentTarget.setPointerCapture(event.pointerId)` → `onPointerMove`/`onPointerUp`, with a `touch-action: none` comment already present on the draggable circle ("stops a touch drag scrolling the page instead of shaping the board"). The Pointer Events spec unifies mouse/touch/pen into one event model and `setPointerCapture` is exactly the primitive that makes a single-finger SVG drag work without a library — it is supported in every browser this app targets (Safari iOS 13+, Chrome, Firefox). The rocker viewer already follows the same pattern. Rails-screen drag targets (rail band control points, if any become draggable) and any new touch surfaces should copy this file's pattern, not introduce a new dependency. |
-| `@playwright/test` | `^1.63.0` | E2E + device-emulation testing across the touch-first surface | Already prescribed in `AGENTS.md`/`CLAUDE.md` ("Playwright remains prescribed but not yet installed") and now justified: this milestone's actual deliverable is *touch working on real device viewports*, which Vitest (jsdom-less, node environment) cannot exercise — jsdom has no touch/pointer capture, no CSS layout, no viewport. Playwright's built-in device registry (`playwright.devices['iPhone 13']`, `devices['iPhone 13'].isMobile`, `hasTouch: true`) drives exactly the touch + narrow-viewport interactions this milestone needs to prove: dragging an SVG handle with a synthesized touch, using a Slider with a thumb, opening the full-size rail modal on a small screen. `^1.63.0` is current on npm as of this research; browsers are downloaded via `npx playwright install`. |
-
-### What is genuinely new to the dependency tree
-
-**Nothing.** The correct answer for both major asks (touch dragging, and rails-screen completion) is
-zero new runtime dependencies, plus one new *dev* dependency (`@playwright/test`) that was already
-on the roadmap. See "What NOT to Use" below for the specific libraries this milestone should
-deliberately skip.
-
-### Supporting Libraries (already installed — usage clarified for this milestone)
-
-| Library | Version (installed) | Purpose | When to Use |
-|---------|---------|---------|-------------|
-| `@base-ui/react` | `^1.7.0` (npm latest `1.8.0`, both satisfy the caret) | Slider, Dialog, Tabs, AlertDialog, Select, Checkbox, Separator, Input, Button primitives | Base UI has been actively hardening touch behaviour through 2026: v1.1.0 (Jan 2026) fixed a Safari touch-outside-bounds tap bug on the popup `openMethod`; v1.4.0 (Apr 2026) added scroll-locking for full-width anchored modal popups under touch input; and Dialog already special-cases touch-opened focus — "if the dialog is opened by touch, the popup itself is focused [instead of the first tabbable element] to avoid opening the virtual keyboard." Practical read for this milestone: **Slider, Dialog/AlertDialog and Tabs need no extra touch wiring to function** — they already fire from `pointerdown`/touch and are keyboard/AT-correct — but they need explicit *sizing* work, because Base UI (like Radix) ships unstyled/minimally-styled primitives and this repo's own `components/ui/*` wrappers currently size hit-targets for a mouse cursor, not a 44px-minimum finger target. That sizing is a Tailwind-class change in this repo's wrapper components, not a Base UI capability gap. |
-| Tailwind CSS v4 | `^4` (`tailwindcss` + `@tailwindcss/postcss`) | Responsive breakpoints, container queries, layout | See the dedicated section below — v4's CSS-first `@theme` config is a genuine syntax change from v3 that the roadmapper/planner needs to know before writing any responsive class. |
-| `lucide-react` | `^1.32.0` | Icons | No change needed; icon sizing for touch targets is a Tailwind class concern (e.g. wrap in a `size-11` button), not a library concern. |
-
-### Development Tools
-
-| Tool | Purpose | Notes |
-|------|---------|-------|
-| `@playwright/test` (new) | Cross-browser/device E2E, specifically mobile Safari/Chrome emulation | Install with `npm install -D @playwright/test && npx playwright install --with-deps chromium webkit`. Use `devices['iPhone 13']` (Chromium/WebKit both ship this descriptor) as the project's baseline phone profile — see Testing section below for the exact `playwright.config.ts` shape. |
-| Chrome DevTools / Safari Web Inspector device toolbar | Manual UAT on the actual "View Full Sized" 1:1 modal | Playwright emulation is good for *interaction* testing (touch drag, tab order, responsive layout) but is explicitly **not** trustworthy for verifying the 1:1 physical-size claim (see the dedicated section below) — that has to be checked against a real device or a ruler. |
-
-## Installation
-
-```bash
-# No new runtime dependencies.
-
-# Dev dependency — Playwright, already prescribed by the build guide
-npm install -D @playwright/test
-npx playwright install --with-deps chromium webkit
-```
-
-## Detailed Findings
-
-### 1. Pointer/touch input for SVG drag handles
-
-**Verdict: native Pointer Events + `touch-action` CSS is sufficient. Do not add
-`@use-gesture/react` or any gesture library.**
-
-- The codebase already has the answer working in production: `components/outline/outline-viewer.tsx`
-  (`handleDragStart`/`handleDragMove`/`handleDragEnd`, lines ~399-420) and
-  `components/rocker/rocker-viewer.tsx` both drive SVG-handle dragging entirely off
-  `onPointerDown` / `onPointerMove` / `onPointerUp` plus `setPointerCapture`/`releasePointerCapture`
-  and a `touch-action: none` rule on the draggable element. That is the complete recipe for
-  single-finger drag: pointer capture guarantees the move/up events keep arriving to the same
-  element even if the finger/cursor moves off it, and `touch-action: none` stops the browser's
-  own scroll/pan/zoom gesture recognizer from stealing the touch before your handler sees it.
-- `@use-gesture/react` (npm latest **10.3.1**, `@use-gesture/core` `10.3.1`, peer dep
-  `react: >= 16.8.0` — so React 19 is fine) is designed for compound multi-touch gestures: pinch,
-  rotate, multi-finger pan, or drag-with-inertia/momentum physics. None of this milestone's asks
-  need that: every drag target here is a single circular handle moved by one point of contact
-  (mouse, pen, or one finger), the exact case Pointer Events was built for. Pulling in
-  `@use-gesture/react` would add an abstraction over an API this codebase already uses directly,
-  contradicting the project's stated small-dependency-surface value and Rule 1's "no browser
-  API… in geometry code, keep UI code simple and inspectable" spirit.
-- The one thing to actually add this milestone: apply the *same* pattern (pointer capture +
-  `touch-action: none`) to any newly-touch-enabled drag surface on the rails screen (if the rail
-  band editor grows draggable control points) and audit `fin-placement-editor.tsx` and
-  `rail-band-editor.tsx` for any `onMouseDown`-only handlers that were never touch-enabled — grep
-  found none currently using raw mouse-only handlers, but any new interactive SVG element should be
-  built on this same three-callback pattern, not `onClick`/`onMouseDown`.
-- One caveat worth flagging to the planner: `event.preventDefault()` inside `onPointerDown` (as
-  `outline-viewer.tsx` already does) combined with `touch-action: none` in CSS is the correct
-  belt-and-suspenders combo — CSS `touch-action` alone can be too coarse (it also has to be
-  present on ancestor scroll containers, not just the handle, or iOS Safari's edge-swipe-back
-  gesture can still intercept a drag that starts near the screen edge on a phone-width viewport,
-  which is new territory this milestone actually reaches for the first time).
-
-### 2. Tailwind CSS v4 — what differs from v3 for responsive/touch work
-
-The project is already on `tailwindcss@^4` with `@tailwindcss/postcss`, so no version change is
-needed — but v4's *configuration model* changed enough from v3 that the planner needs the syntax,
-not just the version number:
-
-- **Breakpoints are CSS custom properties declared in `@theme`, not a `tailwind.config.js`
-  `theme.screens` object.** This repo's `app/globals.css` already has a `@theme static { ... }`
-  block (used today for the colour bridge — see the file's own "THEMING SYSTEM" doc comment). The
-  same block is where any custom breakpoint would go: `--breakpoint-xs: 30rem;` inside that
-  existing `@theme static { }` rule. Default breakpoints (`sm`/`md`/`lg`/`xl`/`2xl`) still exist
-  out of the box and don't need to be redeclared — this milestone very likely needs no custom
-  breakpoint token at all, since the existing named ones (`sm: 640px`, `md: 768px`, `lg: 1024px`)
-  already bracket "phone" vs "tablet/desktop" adequately for a stacked-below/side-by-side-above
-  layout.
-- **Container queries are built into core in v4 — no `@tailwindcss/container-queries` plugin
-  needed** (that plugin is now a v3-only relic; confirmed current Tailwind docs: "As of Tailwind
-  CSS v4.0, container queries are supported in the framework by default and the plugin is no
-  longer required"). Usage: mark a parent `@container` (sets `container-type: inline-size`) or
-  `@container/name` for a named container, then style children with `@sm:`, `@md:`, `@lg:`
-  variants (e.g. `@md:flex-row`), which respond to the *container's* width, not the viewport's.
-  This is the right primitive for this milestone's editor panels — a design screen's SVG viewer +
-  control panel can each be sized against their own container rather than the whole viewport,
-  which matters because a phone in landscape and a narrow desktop split-pane can hit the same
-  pixel width but want different treatment relative to the viewport vs. the panel.
-- **Recommended layout approach for "stacked-below on phone, side-by-side above":** for the
-  top-level design-screen shell (the fixed `aside` + `main` two-column pattern named explicitly in
-  the milestone context — found in `fin-placement-editor.tsx`, `outline-editor.tsx`,
-  `volume-controls.tsx`, `rocker-editor.tsx`, `rail-band-editor.tsx`, `volume-estimator.tsx`), use
-  a plain **viewport** breakpoint (`flex-col md:flex-row` or a `grid grid-cols-1 md:grid-cols-[...]`
-  swap) since that decision is about the *window*, not a nested container. Reserve `@container`
-  queries for content *inside* one of those panels that should adapt to the panel's own width
-  regardless of overall screen size (e.g., a callout/legend list in the rails plan-view that should
-  wrap differently in a narrow phone-portrait panel vs. a wide desktop sidebar of the same
-  viewport-relative proportion). Don't reach for `@container` as a viewport-breakpoint replacement
-  — that inverts cause and effect and makes the two-column-to-stacked collapse harder to reason
-  about, since it would require wrapping the whole shell in a container context.
-- **`dvh`/`svh`/`lvh` are core Tailwind v4 utilities now** (`h-dvh`, `min-h-dvh`, etc.) — relevant
-  for the "viewers that fill the screen" requirement; see the viewport section below for why `dvh`
-  matters specifically on iOS Safari.
-- No v4-only utility is required to accomplish the stacked/side-by-side split beyond what's already
-  installed; this is a matter of applying existing breakpoint/container-query primitives to markup
-  that currently has none, not adding new Tailwind capability.
-
-### 3. Base UI / shadcn primitives on touch
-
-Confirmed via Base UI's own release notes (queried against the `base-ui.com/react/overview/releases`
-changelog):
-
-- **Dialog**: already touch-aware by design — when a dialog is opened via touch, focus goes to the
-  popup itself rather than the first tabbable element, specifically to avoid triggering the mobile
-  keyboard. v1.4.0 (Apr 2026) added scroll-locking for full-width anchored modal popups under touch
-  input, directly relevant to the "View Full Sized" modal this milestone builds (a full-width,
-  screen-filling modal is exactly the "full-width anchored popup" case that fix targets — verify
-  the installed version (`^1.7.0`, which npm resolves to `1.8.0` today) is at least `1.4.0`, which
-  it is).
-- **Slider**: no touch-specific issues surfaced in the 2026 changelog; Base UI sliders use pointer
-  events internally already. What needs *this repo's* attention is the wrapper in
-  `components/ui/slider.tsx` — its thumb needs a large-enough hit area for a finger (Apple/Google
-  guidance: 44×44 CSS px minimum), which is a Tailwind sizing change to the wrapper, not a Base UI
-  configuration flag.
-- **Tabs**: the INSTRUCTIONS tab this milestone adds sits on the existing rails-screen Tabs
-  component; no touch-specific gap identified for Base UI Tabs. The concern here is layout only —
-  tab-strip overflow/wrapping on a narrow phone width.
-- **Base UI vs Radix on touch**: Base UI is the newer, actively-developed library (MUI/Radix-adjacent
-  team) and has been shipping touch-specific bug fixes *monthly* through 2026 (Jan: Safari
-  tap-outside-bounds fix; Apr: full-width modal scroll lock) — meaning touch behaviour is a live
-  area of improvement, not a solved-and-frozen one. Practical implication for the planner: **pin to
-  a Base UI version and re-check its own release notes if touch bugs surface during UAT**, since a
-  point-release bump might already contain the fix (as happened with the two 2026 examples above)
-  rather than requiring this app to work around it. Radix (the older library) has more historical
-  touch-hardening simply from more years in production, but this project already committed to Base
-  UI via shadcn's Base UI adapter (`shadcn/ui` changelog "2026-01 Base UI") and switching would be
-  a much larger change than this milestone's scope — not recommended.
-- **No config flags exist to "turn on" touch support** in any of these primitives — the touch
-  handling is baked into the pointer-event-based implementation. There is nothing to enable; the
-  work is sizing (hit targets) and layout (fitting a Dialog/Tabs/Slider into a narrow viewport),
-  both Tailwind-class concerns in this repo's own `components/ui/*` wrapper files, not
-  library-level Base UI configuration.
-
-### 4. iOS Safari viewport / safe-area handling
-
-This app's root layout currently declares **no `viewport` export at all** — only a `metadata`
-export in `app/layout.tsx` — and clamps `body` to `h-full` (a `100%`/viewport-height chain via
-`html`'s own `h-full`) with `overflow-hidden`. That combination is exactly the pattern that breaks
-on iOS Safari's collapsing/expanding address-bar chrome, because `100vh`/`100%` on iOS Safari is
-measured against the *largest* possible viewport (bar collapsed), so content clamped to `h-full`
-can be cut off behind the address bar when it's expanded. This milestone's "viewers that fill the
-screen" requirement is the first place this app will actually feel that bug, since nothing today
-asks the layout to be pixel-exact against the viewport edge on a phone.
-
-Concrete recommendations, verified against this repo's own `next` package types
-(`node_modules/next/dist/lib/metadata/types/extra-types.d.ts`, `next@16.3.1`):
-
-- **Add a `viewport` export to `app/layout.tsx`**, next to (not merged into) the existing
-  `metadata` export — Next.js 16's App Router treats `viewport` as a separate, dedicated export
-  from a `layout.tsx`/`page.tsx`, not a field on the `Metadata` object (the `Metadata` interface's
-  `viewport` string field is explicitly `@deprecated Use the new viewport configuration (export
-  const viewport: Viewport = { ... }) instead`, confirmed in the installed package's own
-  `.d.ts`). Shape, confirmed from the same file:
-  ```ts
-  import type { Viewport } from "next";
-
-  export const viewport: Viewport = {
-    width: "device-width",
-    initialScale: 1,
-    viewportFit: "cover", // enables env(safe-area-inset-*) — confirmed field name/values
-                          // ('auto' | 'cover' | 'contain') in extra-types.d.ts
-  };
-  ```
-  `interactiveWidget` (`'resizes-visual' | 'resizes-content' | 'overlays-content'`) is also a
-  first-class field on this type as of Next 16 and is worth considering if the on-screen keyboard
-  (typed dimension entry, per `CLAUDE.md`'s "typed imperial fractions") ever needs to *not* resize
-  the layout on mobile — not required for this milestone but worth the planner knowing it exists
-  rather than reaching for a JS visualViewport workaround.
-- **Use `dvh` (dynamic viewport height), not `vh`, anywhere this milestone adds a
-  screen-filling element** — e.g. the "View Full Sized" modal and any newly-added full-screen
-  viewer. Tailwind v4 ships `h-dvh`/`min-h-dvh`/`max-h-dvh` utilities already (core, no plugin).
-  The existing `h-full` chain rooted at `<html>`/`<body>` (`app/layout.tsx` lines 66/91) does not
-  need to be torn out — `h-full` resolves against an ancestor's resolved height, and as long as
-  *something* in the chain is viewport-height-anchored, changing that one anchor to `dvh` (e.g.
-  `h-dvh` on `<html>` or `<body>` instead of `h-full`) propagates correctly, since every
-  descendant is `h-full`, not `h-screen`/`vh`, already. This is a small, surgical change, not a
-  rewrite of the layout.
-- **Apply `env(safe-area-inset-*)` via Tailwind arbitrary values or a small CSS custom property**,
-  since Tailwind v4 has no dedicated safe-area utility class built in (there is a `tailwindcss-safe-area`
-  community plugin, but it is a thin wrapper around the same `env()` calls, and the project's
-  values-driven small-surface preference argues for writing the two or three needed
-  `padding: env(safe-area-inset-bottom)` rules directly rather than a new dependency for it —
-  Tailwind v4 supports arbitrary CSS via `p-[env(safe-area-inset-bottom)]` or a custom utility in
-  the existing `@theme` block). This matters for the bottom nav / control panel on notched/Dynamic
-  Island phones, and for any full-screen "View Full Sized" overlay that must not draw its
-  controls under the home-indicator bar.
-- Do **not** add `viewport-fit=cover` without also handling safe-area insets — enabling `cover`
-  alone (without `env()` padding somewhere) is what causes UI to visually collide with the notch,
-  which is a regression, not an improvement.
-
-### 5. Rendering a 1:1 actual-size element from CSS units alone
-
-This is the "View Full Sized" rail cross-section requirement, and the milestone context is explicit
-that it's a **standard-DPI assumption, no calibration UI** — which matches what CSS can actually
-promise:
-
-- CSS defines the `in`/`cm`/`mm`/`pt`/`pc` absolute length units by a fixed, spec-mandated ratio to
-  `px`: **1 CSS inch = 96 CSS px**, always, by definition (CSS Values and Units spec) — regardless
-  of the device's actual physical pixel density. This means `width: 3in` in CSS is *guaranteed* to
-  compute to exactly `288px` — but that 288px is only physically 3 real-world inches on a display
-  whose CSS pixel really does measure 1/96 inch, which is true for "reference pixel" — the
-  original assumption baked into the web platform from a 96-DPI desktop monitor. Modern phones
-  and high-DPI laptop screens report a `devicePixelRatio` (2x, 3x) but the *CSS* pixel is defined
-  to still behave as that same reference-pixel size, and browsers do genuinely try to keep 1 CSS
-  inch honest to a physical inch on higher-DPI panels by scaling — but this is where the accuracy
-  limit actually lives.
-- **The honest accuracy limit, to state plainly for the roadmapper**: CSS absolute units (`in`,
-  `mm`, `cm`) are reliable for physical size *only* on displays the browser/OS correctly reports
-  DPI for — which is the overwhelming majority of phones, tablets, and modern laptops (their OS
-  supplies an accurate physical-pixel-density value the browser uses to scale the reference pixel
-  correctly) but is **not guaranteed** for: (a) an external desktop monitor whose EDID/DPI the OS
-  gets wrong or doesn't query, (b) a browser window that's been zoomed (page zoom changes the CSS
-  px-to-physical-px ratio, and there is no way for the page to detect or correct for that), and
-  (c) some older/uncommon Android devices with device manufacturers that misreport density. This
-  is exactly why the milestone explicitly scopes out a calibration UI (a printed calibration
-  square, as the app's own printed order form already does for that exact reason — see
-  `CLAUDE.md`'s note on the two-inch scale-check square) and instead states the standard-DPI
-  assumption plainly — that is the right, honest choice for an on-screen "hold against foam"
-  reference, since a shaper's final cut still goes through the *printed* full-size template (which
-  is separately proven exact, per the existing golden-fixture/ruler-verified pipeline), and the
-  on-screen 1:1 view is explicitly a secondary convenience, not the source of truth.
-- **Implementation**: no library is needed. Set the rail cross-section SVG's `width`/`height` (or a
-  wrapping container's) directly in `mm` or `in` CSS units (e.g. `width: 76mm` for a rail band
-  cross-section, computed from the same `Mm`-branded geometry values used everywhere else per
-  `CLAUDE.md` Rule 2 — convert once, through `lib/geometry/units.ts`, to a CSS length string, never
-  inline a `25.4`/`96` constant in a component). Do not use `window.devicePixelRatio` to try to
-  "correct" the rendering yourself — that value describes the ratio between CSS px and *device* px
-  for crisp bitmap rendering, not a physical-size correction, and multiplying by it would actively
-  break the 1:1 promise on the (common, correctly self-reporting) high-DPI phones where CSS units
-  already work correctly out of the box.
-- **What to tell the shaper in the UI** (per this project's plain-English requirement): a short,
-  honest caption near the "View Full Sized" control — something like "sized for a standard
-  screen; if your browser is zoomed, reset it to 100% first" — is the right amount of caveat,
-  matching the "standard-DPI assumption... no calibration step" framing already agreed in
-  `PROJECT.md`.
-
-### 6. Testing — Playwright and device emulation
-
-Installing `@playwright/test` now is justified and correctly sequenced:
-
-- **Version**: `@playwright/test@^1.63.0` (current on npm at research time).
-- **Why now, not before**: Vitest (already the only test runner, `node` environment, per
-  `CLAUDE.md`) is correct and sufficient for `lib/geometry/*` pure functions and will remain the
-  tool for every new geometry function this milestone adds (the `halveDeckMark1` rail-bands
-  variant noted in `PROJECT.md`'s milestone context still goes through Vitest + golden fixtures,
-  not Playwright — Rule 1 is unaffected by this research). But this milestone's actual net-new
-  surface — touch dragging, responsive collapse, a 1:1 modal, print-with-instructions — is UI
-  behavior under real viewport/pointer conditions that no `node`-environment or even jsdom-based
-  test can exercise, because jsdom has no layout engine, no CSS box model, and no pointer-capture
-  implementation. This is the first milestone where that gap actually matters (prior milestones
-  were desktop-only, mouse-only).
-- **Standard device-emulation configuration** — `playwright.config.ts`:
-  ```ts
-  import { defineConfig, devices } from "@playwright/test";
-
-  export default defineConfig({
-    testDir: "./e2e",
-    projects: [
-      { name: "Desktop Chrome", use: { ...devices["Desktop Chrome"] } },
-      { name: "Mobile Safari",  use: { ...devices["iPhone 13"] } },   // hasTouch: true, isMobile: true
-      { name: "Mobile Chrome",  use: { ...devices["Pixel 7"] } },
-    ],
-  });
-  ```
-  Playwright's built-in device descriptors set viewport, `deviceScaleFactor`, `userAgent`, and
-  critically `hasTouch: true` / `isMobile: true` together — using a raw custom viewport without a
-  device descriptor will *not* automatically enable touch event synthesis, so always start from a
-  `devices[...]` entry rather than hand-rolling a viewport size.
-- **Touch interaction in a test**: Playwright's `locator.tap()` (not `.click()`) synthesizes a real
-  touch sequence and is the right call for testing the SVG drag handles — a synthetic `.click()`
-  on a `hasTouch: true` context does not exercise the same `pointerdown`/`touchstart` code path a
-  real finger does.
-  Playwright's Locator API supports drag via `dragTo()` for the pointer-capture pattern this app
-  uses, or a manual `hover()`+`down()`+`move()`+`up()` sequence when precise multi-step drag
-  control (matching this app's per-move geometry solve) is needed.
-- **Explicit accuracy caveat to carry into planning**: as web research on 2026 Playwright practice
-  notes, "emulation never replicates the device's network stack, GPU, or accelerometer" — and
-  relevant here, it also cannot validate the *physical* 1:1 sizing claim from Section 5, since a
-  CI runner has no real screen with a real DPI. Playwright is the right tool to prove touch drag
-  *works* and layout *collapses correctly* at phone widths; it is not a substitute for a real
-  device (or the manual DevTools/Web Inspector check) for verifying the "View Full Sized" modal is
-  actually true-to-size.
-- **Where tests should live**: this repo's `AGENTS.md`/`CLAUDE.md` currently document only
-  `lib/**/*.test.ts` for Vitest; establish a parallel `e2e/` directory at the repo root for
-  Playwright specs (the standard Playwright convention) rather than intermixing with
-  `lib/geometry/`, keeping Rule 1's "no browser API in geometry code" boundary intact and legible.
-
-## What NOT to Use
-
-| Avoid | Why | Use Instead |
-|-------|-----|-------------|
-| `@use-gesture/react` / `react-use-gesture` | Solves multi-touch/pinch/inertia gesture composition this milestone doesn't need; the app already has a working, simpler pointer-events pattern in production (`outline-viewer.tsx`) | Native Pointer Events (`onPointerDown`/`onPointerMove`/`onPointerUp` + `setPointerCapture` + `touch-action: none`), copying the existing pattern |
-| `hammer.js` or any other touch-gesture library | Unmaintained (hammer.js has had no meaningful release in years) and solves the same already-unneeded problem as `@use-gesture` | Same as above |
-| `@tailwindcss/container-queries` plugin | Obsolete for this project — Tailwind v4 has container queries built into core; the plugin is a v3-only relic and would be dead weight/possible conflict if added on v4 | Bare `@container` on a parent + `@sm:`/`@md:`/`@lg:` variants on children (built in) |
-| `tailwind.config.js` breakpoint overrides | v4's config model moved to CSS-first `@theme`; a `tailwind.config.js` `theme.screens` object is the v3 pattern and this repo's v4 setup (confirmed: only `app/globals.css`'s `@theme static` block, no `tailwind.config.js` screens override present) should not reintroduce it | `--breakpoint-*` custom properties inside the existing `@theme static { }` block in `app/globals.css`, only if a non-default breakpoint is truly needed (likely unnecessary this milestone) |
-| A calibration-flow library or `window.devicePixelRatio`-based size-correction code for "View Full Sized" | The milestone explicitly scopes out calibration UI; a devicePixelRatio "correction" would break the (already-correct) 1:1 sizing on the majority of devices where the browser/OS already scales CSS reference pixels correctly | Plain CSS absolute units (`mm`/`in`) computed once through `lib/geometry/units.ts`, with a plain-English on-screen caveat about browser zoom |
-| `react-responsive`, `react-device-detect`, or any JS-side viewport/UA-sniffing library for layout switching | Adds a runtime dependency and a hydration-mismatch risk (server doesn't know the client's viewport) for something Tailwind's CSS-only breakpoints already do without JS, and this app already avoids client-side layout branching per its existing architecture (viewport-driven Tailwind classes throughout) | Tailwind responsive/container-query classes (`md:flex-row`, `@md:...`), which resolve purely in CSS with no hydration risk |
-| A safe-area Tailwind plugin (e.g. `tailwindcss-safe-area`) | Thin wrapper around 2-3 `env()` calls this milestone needs at most; not worth a dependency given the project's stated preference for a small surface | Arbitrary-value Tailwind classes (`pb-[env(safe-area-inset-bottom)]`) or a couple of custom properties added to the existing `@theme`/base layer in `app/globals.css` |
-| Switching shadcn's underlying primitive library from Base UI to Radix to chase "better touch support" | Base UI is actively shipping touch fixes monthly through 2026 (confirmed in its own changelog) and this project already migrated onto it (per `.claude/CLAUDE.md`'s dated changelog note "January 2026 - Base UI"); a library swap is drastically out of proportion to this milestone's actual gaps, which are sizing/layout, not primitive capability | Stay on `@base-ui/react`; size the wrapper components in `components/ui/*` for touch targets, and track Base UI's own release notes if a specific touch bug is hit during UAT |
-| Cypress, WebdriverIO, or any other E2E framework | Playwright is already the prescribed, planned choice in this project's own build guide and `CLAUDE.md`; introducing a different framework now would contradict "not to be substituted without discussion" | `@playwright/test` |
-
-## Version Compatibility
-
-| Package A | Compatible With | Notes |
-|-----------|-----------------|-------|
-| `@base-ui/react@^1.7.0` (resolves to `1.8.0`) | React `19.2.8` (installed) | No known React 19 incompatibility; Base UI targets React 19 as a first-class peer, and this repo is already running it in production with no issues reported |
-| `@playwright/test@^1.63.0` | Node.js versions supported by Next.js 16 tooling | Standalone dev dependency, no peer conflicts with Next.js/React/Vitest; browsers installed separately via `npx playwright install` |
-| Tailwind CSS `^4` (installed) | Next.js 16 App Router, Turbopack | Already working; no version change needed for this milestone's responsive/container-query work — v4's container-query support has been core since 4.0, well before this repo's pinned version |
-| Pointer Events API | Safari iOS (all versions this app can realistically target), Chrome, Firefox | No polyfill needed; `setPointerCapture`/`releasePointerCapture` have been supported in Safari since iOS 13 |
-
-## Sources
-
-- This repository, directly: `package.json`, `app/layout.tsx`, `app/design/layout.tsx`,
-  `components/outline/outline-viewer.tsx` (existing pointer-drag pattern), `components/ui/*.tsx`
-  (confirms `@base-ui/react` import paths), `app/globals.css` (`@theme static` block already in
-  use), `node_modules/next/dist/lib/metadata/types/extra-types.d.ts` (Next 16's `Viewport` type:
-  `viewportFit`, `interactiveWidget` fields, confirmed directly from installed package) — HIGH confidence, verified against the actual installed code
-- `npm view @use-gesture/react version` / `dependencies` / `peerDependencies` — HIGH confidence, live registry query, version `10.3.1`, peer `react: >= 16.8.0`
-- `npm view @playwright/test version` — HIGH confidence, live registry query, version `1.63.0`
-- `npm view @base-ui/react version` — HIGH confidence, live registry query, current npm latest `1.8.0`
-- Web search: Tailwind CSS v4 docs and community sources (SitePoint, StaticMania, official
-  tailwindcss.com/docs/responsive-design) on `@theme` breakpoints and built-in `@container` support
-  in v4.0+ — MEDIUM-HIGH confidence (cross-referenced multiple sources agreeing on the same syntax)
-- Web search: Base UI's own release notes (`base-ui.com/react/overview/releases/v1-1-0`,
-  `v1-4-0`) and component docs (`base-ui.com/react/components/dialog`) for touch-specific fixes and
-  the touch-vs-tabbable focus behavior — HIGH confidence (primary-source changelog)
-- Web search: Playwright mobile-emulation guides (BrowserStack, qaskills.sh) for 2026 device
-  registry and touch-emulation practice — MEDIUM confidence (community guides, cross-checked
-  against Playwright's own documented `devices` API design, which is stable and long-standing)
-- CSS Values and Units spec convention (96 CSS px = 1 CSS inch reference-pixel definition) — HIGH
-  confidence, foundational and stable web-platform spec knowledge, not subject to 2026 drift
+**Project:** Shaper Assistant
+**Researched:** 2026-12-20 (every "read 2026-12-20" below means the official page was fetched that day)
+**Scope:** NEW capabilities only (billing, entitlements, tier limits, founders' reward, pricing page, manage/cancel, platform plans). Clerk auth, Drizzle/Neon, Vercel deploys, Resend are validated and not re-researched.
+**Overall confidence:** HIGH on what each vendor's own pages say; MEDIUM on fee totals that combine two pages; items marked UNVERIFIED could not be confirmed on an official page.
 
 ---
-*Stack research for: touch-first mobile support + rails-screen completion, Shaper v1.2*
-*Researched: 2026-09-07*
+
+## Recommendation in one paragraph
+
+**Use Stripe Billing directly — hosted Stripe Checkout (subscription mode) + the Stripe Customer Portal + one signed webhook route — and do NOT use Clerk Billing.** Keep Clerk as the login and keep the existing session-token mark as the fast, no-network "is this shaper paid?" signal, but let a webhook (backed by a small Drizzle table) be the source of truth that writes the mark. Clerk Billing is *still labelled public beta in its own SDK*, has no 3D Secure (UK/EU cards that need a challenge simply fail), no tax or VAT, USD only, and — decisive for the founders' reward — discounts and custom per-customer prices can only be applied **by hand in Clerk's dashboard** (no API to apply a discount, create a price or grant a plan). Stripe direct costs the same percentage as Clerk Billing (both are card fee + 0.7%), supports every item on the milestone list through its API, and removes the three platform risks (SCA, tax, beta). Build it so Stripe's **Managed Payments** (Stripe as merchant of record, +3.5%) can be switched on at live-keys time if the founder wants tax and VAT taken off his hands; do not decide that now. Upgrade Vercel to Pro before live keys. Neon stays on its plan at launch scale.
+
+---
+
+## Findings against the 5 questions
+
+### 1. Clerk Billing today (re-verified; the 2026-11-15 note is mostly still right)
+
+| Question | Finding today | Source (read 2026-12-20) | Confidence |
+|---|---|---|---|
+| GA or beta? | **Still beta in the SDK.** Every `BillingApi` method in `@clerk/backend` (installed 3.16.12 AND latest 3.41.0) is tagged `@experimental ... available under a public beta, and the API is subject to change ... pin the SDK`. The docs pages no longer use the word "beta" (the overview says only "Billing regularly introduces new features and UI changes"), and no GA announcement exists in the changelog. Treat as beta. | `node_modules/@clerk/backend/dist/api/endpoints/BillingApi.d.ts` (local); jsDelivr `@clerk/backend@3.41.0` `BillingApi.d.ts`; clerk.com/docs/guides/billing/overview | HIGH |
+| Plans/features, `has()` | Plans + Features in Dashboard; `const { has } = await auth()` from `@clerk/nextjs/server`; `has({ plan: 'x' })` / `has({ feature: 'y' })`; client `<Show when={{ plan: 'x' }}>`. Session token v2 carries `pla` (e.g. `u:free`) and `fea` claims. Plans are NOT synced to Stripe. | clerk.com/docs/nextjs/guides/billing/for-b2c.md; clerk.com/docs/guides/sessions/session-tokens.md | HIGH |
+| `<PricingTable />` | Exists; shows plans, trials; one component, little control over founders' logic. | for-b2c.md | HIGH |
+| Trials | 1–365 days per plan; **card required by default, can be turned off** (then moved to free, not charged); one trial per verified primary email, survives account deletion; must never have held a paid sub; switching plan mid-trial ends it and charges a full period; failed charge at trial end drops to free immediately, no grace. Backend API can extend a trial (`extendSubscriptionItemFreeTrial`, up to 365 days past current end). | clerk.com/docs/guides/billing/free-trials.md; BillingApi.d.ts | HIGH |
+| Monthly + annual | Yes, annual at a discounted monthly rate per plan; annual-only plans exist (changelog Apr 2026). | overview.md; changelog index | HIGH |
+| Coupons / promo codes | Yes, since 2026-08-10: percent or fixed amount; N cycles or **Forever**; promo code with redemption limit, new-subscribers-only, plan restriction, date window. **One applied discount per subscription item; changing plan or price REMOVES it.** | clerk.com/docs/guides/billing/discounts.md; changelog 2026-08-10 | HIGH |
+| Lock a per-customer price (founders' price) | Possible only as a **custom price** created in the **Dashboard** and applied to one subscription item by hand ("Change price → Create new price"). The Backend API has `POST /v1/billing/subscription_items/{id}/price_transition` (from/to price ids) but **no endpoint to create the price**, and the SDK's `BillingApi` exposes only list plans, cancel item, extend trial, get subscription. Plan-level price edits do NOT move existing subscribers ("existing subscriptions continue at their current price"). | custom-plans.md; changelog 2025-11-13; BillingApi.d.ts | HIGH |
+| Free months for a set of existing users | **Dashboard only, one account at a time:** a 100% Discount (N cycles) on an existing subscription item, or a $0 custom price. The discounts page documents no API. A brand-new subscription cannot be created for a user by API (default free plan is auto-assigned; user must check out or be transitioned). Not stated whether discounts/$0 prices need a card. | free-and-complimentary-access.md; discounts.md; default-plans.md | HIGH (absence of API: MEDIUM — docs silent, SDK confirms) |
+| Proration / downgrade / cancel | Upgrades immediate; downgrades at end of cycle; paid-to-paid custom price changes start at period end (no double billing). Cancel default = end of period; `endNow` available via API. | overview.md; custom-plans.md; BillingApi.d.ts | HIGH |
+| Failed payment | Trial-end failure drops to free immediately. Dunning/retry for ordinary renewals: **not documented** (webhooks expose `subscription.pastDue`, `paymentAttempt.updated`). | free-trials.md; overview | UNVERIFIED for renewal retries |
+| Webhooks | `subscription.created/updated/active/pastDue`; `subscriptionItem.updated/active/canceled/upcoming/ended/abandoned/incomplete/pastDue/freeTrialEnding`; `paymentAttempt.created/updated`. | clerk.com/docs/nextjs/guides/development/webhooks/billing.md | HIGH |
+| Currencies | **USD only.** | overview.md | HIGH |
+| 3D Secure / SCA | **Not supported** — "payments that require a 3DS challenge will fail" (docs call out UK/EU trial renewals). | overview.md FAQ | HIGH |
+| Tax / VAT | **Not supported** ("planned"). Not a merchant of record. | overview.md FAQ | HIGH |
+| Refunds | **Not supported in Clerk**; done in Stripe, not reflected in Clerk's MRR. | overview.md FAQ | HIGH |
+| Fees | 0.7% per transaction **plus** Stripe's 2.9% + 30¢. No monthly fee; Hobby tier covers 50,000 monthly retained users. | clerk.com/pricing; for-b2c.md | HIGH |
+| One-time payments | Not offered (subscriptions only). | overview | HIGH (absence) |
+| Hand-grant a plan to an existing account | No API. Dashboard only ($0 custom price / 100% forever discount per account). The founder's current hand-set `{"plan":"pro"}` metadata mark is the cheaper route and must be kept regardless. | free-and-complimentary-access.md | HIGH |
+| Other | Production needs a **separate Stripe account** (dev gateway is sandbox only); subscriptions are invisible in Stripe's dashboard; no Billing in Brazil/India/Malaysia/Mexico/Singapore/Thailand; web checkout only. | overview.md | HIGH |
+
+**Verdict on Clerk Billing for this milestone: reject.** Its pure convenience (`has()`, `<PricingTable />`) saves perhaps a day of webhook code, and costs: no SCA (revenue lost from every card that needs a challenge — common in UK/EU/AU shaping markets), no tax, no refund path, beta API, and the founders' reward (free months OR locked discounted price, for *every* account created before launch) becomes a hand-clicking exercise in a dashboard, which also silently disappears when a shaper changes plan. Re-evaluate Clerk Billing only after it drops the beta tag, adds 3DS and tax, and exposes discount/price APIs.
+
+### 2. Stripe Billing directly — what it adds, what we build
+
+| Need | Stripe capability | How it maps | Source (read 2026-12-20) |
+|---|---|---|---|
+| Free tier + 2 paid tiers, monthly + annual | Products with 2 recurring Prices each (month, year) | Free = no subscription; tiers = Price ids in env/config table | docs.stripe.com/billing/subscriptions |
+| Hosted checkout | Checkout Session `mode: "subscription"` (redirect) — no card form to build, no PCI scope | Server action creates session, returns `url` | docs.stripe.com/payments/checkout |
+| **3D Secure / SCA** | Handled by Checkout and by the Portal for renewals; test with card `4000002760003184` | removes Clerk Billing's biggest hole | docs.stripe.com/billing/testing |
+| Trial | Legacy `trial_period_days` (≤ 730 days) in `subscription_data`; with `payment_method_collection: "if_required"` + `trial_settings.end_behavior.missing_payment_method: "cancel"` it runs **without a card** and cancels cleanly at the end (or `pause`). `customer.subscription.trial_will_end` fires 3 days before by default. | Founder chooses card or no card per offer; the "short pass" is a separate one-time Checkout (below) | docs.stripe.com/billing/subscriptions/trials/free-trials (marked "Legacy" but still supported) |
+| Short pass / one-time | Checkout `mode: "payment"` | Row in an `entitlements` table with `expires_at`; Clerk Billing cannot do this at all | docs.stripe.com/payments/checkout |
+| **Founders' locked price** | A Price is immutable and a subscription item keeps the Price it was created with; create separate "founders" Prices (low + high tier, month + year). Server offers them at Checkout only to founder-flagged, never-lapsed accounts. A lapse (`customer.subscription.deleted`) clears the flag in our DB. | Lock is native; "never lapses" rule is ~10 lines in the webhook | docs.stripe.com/products-prices (prices) |
+| **Founders' free months** | Coupon `percent_off: 100`, `duration: "repeating"`, `duration_in_months: X`, passed as `discounts[0][coupon]` at Checkout (or a customer-restricted promotion code). Applied by **our server**, per account, via API. | Eligibility = `created_at < launch cutoff`, read from our DB/Clerk — no clicking | docs.stripe.com/billing/subscriptions/coupons |
+| Promo codes | Promotion codes: `first_time_transaction`, `max_redemptions`, `expires_at`, per-customer restriction; `allow_promotion_codes` in Checkout | Marketing codes for free; founders' codes are server-applied, not typed | same |
+| Manage / cancel | Customer Portal: update payment method, invoices, cancel now or at period end, switch plans (max 10 products; **cannot offer two Prices of the same product + interval in one configuration** → founders get a separate portal configuration, or plan changes happen in our own page) | Billing-portal session per click; use the per-session `configuration` param | docs.stripe.com/billing/subscriptions/customer-portal |
+| Proration / downgrade timing | Configurable in portal and API (`proration_behavior`) | Match Clerk's behaviour: upgrade now, downgrade at period end | docs.stripe.com/billing/subscriptions/prorations |
+| Failed payment | Smart Retries / dunning emails in Dashboard settings; statuses `past_due`, `unpaid`, `canceled`; webhooks `invoice.payment_failed`, `customer.subscription.updated` | We map `past_due` to "still entitled for N days" (founder's call) rather than instant lock | docs.stripe.com/billing/subscriptions/webhooks |
+| Refunds | Dashboard/API; no fee to refund on cards | Founder refunds by hand; webhook `charge.refunded` optional | docs.stripe.com/pricing |
+| Currencies | Multi-currency prices; Adaptive Pricing (automatic on Managed Payments) | Start USD-only; add later | docs.stripe.com/payments/managed-payments/how-it-works |
+| Tax | Stripe Tax: 0.5% per transaction (Basic, no-code) — calculates/collects but **you still register and file**; OR Managed Payments (merchant of record, files for you) | See decision below | stripe.com/pricing |
+| Test run-through | Test mode / sandbox, **test clocks** (advance time up to two billing intervals at a time to test renewal, trial end, failed renewal), Stripe CLI `stripe listen` for local webhooks, test card `4000000000000341` for post-trial failure | Satisfies "buy, unlock, cancel, re-lock" before live keys | docs.stripe.com/billing/testing |
+
+**What we must build (nothing exotic):**
+1. `app/api/webhooks/stripe/route.ts` — POST only, read the raw body with `await request.text()`, verify with `stripe.webhooks.constructEvent` (or the async variant) against `STRIPE_WEBHOOK_SECRET`. Same pattern as the existing Clerk webhook route (signed, no `auth()`, always answer 2xx for handled/ignored events). `lib/auth/open-access.test.ts` already guards webhook routes against sign-in gates — extend it. Read the Next.js 16 route-handler docs under `node_modules/next/dist/docs/` before writing (AGENTS.md).
+2. An **idempotency + state table** in Drizzle (architecture researcher designs it): `stripe_events(id pk)` to ignore replays, and a subscription/entitlement row per Clerk user (`stripe_customer_id`, `tier`, `interval`, `status`, `current_period_end`, `founder`, `founder_price_lapsed_at`, `pass_expires_at`). Stripe does not guarantee event order — always re-fetch the subscription (`stripe.subscriptions.retrieve`) in the handler rather than trusting the event payload's ordering.
+3. Server actions: `createCheckoutSession(tier, interval)`, `createPortalSession()`. Both resolve the Stripe customer from our table (create on first use, store `clerkUserId` in Stripe `metadata`) and never trust a price id from the browser.
+4. Mirror the paid state into Clerk public metadata so the existing no-network token read keeps working (see integration below).
+5. A pricing page (our own Tailwind/shadcn UI; three cards + monthly/annual toggle) — Stripe's embeddable pricing table cannot express founders' logic.
+
+**Fees (Stripe direct):** 2.9% + $0.30 per successful domestic card + Billing 0.7% of subscription volume (stripe.com/pricing, stripe.com/billing/pricing, read 2026-12-20). International card +1.5% and currency conversion are standard Stripe surcharges but were **not itemised on the pages fetched** — UNVERIFIED this pass (the 2026-11-15 note and Polar's page both quote +1.5%). Disputes carry a separate fee (amount not on the fetched page).
+
+### 3. Merchant-of-record options
+
+| Option | Fee (vendor's page) | Tax | Fit for ~$5–15/mo | Verdict |
+|---|---|---|---|---|
+| **Stripe Managed Payments** | **+3.5% per successful transaction on top of standard processing** (stripe.com/managed-payments/pricing). Whether the 0.7% Billing fee also applies is not stated on that page — UNVERIFIED (assume yes). | Sales tax/VAT/GST in 80+ countries calculated, collected, filed and remitted by Stripe; Stripe also handles disputes, fraud, receipts (sent from "Link") | Same Stripe objects (Checkout, Billing, Portal, coupons, trials, webhooks) — **no second vendor, no second integration**. Constraints: Checkout/Payment Links only; subscriptions must be created **by Checkout** (not by API); no Connect; no custom Checkout domain; customer statement shows `LINK.COM*`; Stripe may refund within 60 days to prevent a dispute; business must pass an eligibility review; sole proprietors can be eligible; SaaS and downloadable software are supported digital categories. GA status is not labelled on the pages fetched (one third-party source says April 2026) — treat as "available, approval-gated". | **Best MoR option here; the founder's go-live choice.** |
+| Paddle | 5% + 50¢ per Checkout transaction, all-in (paddle.com/pricing). Products **under $10 need bespoke pricing — contact Paddle.** | MoR, files tax | Second SDK, overlay checkout, its own subscription/discount model; founders' lock and free months need its own API. | Reject: a second billing system for the same result, and small-price terms are not self-serve. |
+| Polar | Starter 5% + 40–50¢ (page shows Starter 5% + 50¢; Pro $20/mo 3.8% + 40¢) **+1.5% for non-US cards**; $15 per dispute (docs.polar.sh fees page). | MoR | `@polar-sh/sdk` 1.9.0 / `@polar-sh/nextjs` 1.2.1 exist; newer, smaller vendor. | Reject: newer vendor, same two-system cost, no advantage over Stripe's own MoR. |
+| **Lemon Squeezy** | Closed to new sign-ups; **"will shut down on March 31, 2027"** (lemonsqueezy.com banner), stores are being migrated to Stripe Managed Payments. | — | — | **Never use.** |
+
+**Net to the founder per charge (domestic card, USD; arithmetic by me from the quoted rates):**
+
+| Price | Stripe direct / Clerk Billing (3.6% + 30¢) | + Managed Payments (7.1% + 30¢, Billing fee assumed) | Paddle (5% + 50¢) |
+|---|---|---|---|
+| $5/mo | $4.52 | $4.35 | $4.25 |
+| $9/mo | $8.38 | $8.06 | $8.05 |
+| $15/mo | $14.16 | $13.64 | $13.75 |
+| $50/yr | $47.90 | $46.15 | $47.00 |
+
+Annual billing removes most of the 30¢ penalty; a $5 monthly price is the practical floor for any option here. Managed Payments costs roughly 1.0–3.5% of revenue more than doing it yourself, in exchange for the founder never having to register for or file VAT/sales tax abroad (the EU in particular expects VAT on digital services to consumers from a non-EU seller's first sale — general knowledge, MEDIUM; the founder should confirm with an accountant either way).
+
+**Decision for the roadmap:** build the Stripe integration to be Managed-Payments-compatible from day one (Checkout-created subscriptions only; no API-created subscriptions, no invoice items, no Connect) and make "Managed Payments on/off" a go-live switch the founder chooses with live keys, not a code fork. If Stripe declines the eligibility review, fall back to Stripe Tax (0.5%) plus the founder registering where needed.
+
+### 4. Recommended stack (versions as of 2026-12-20)
+
+#### Core
+| Technology | Version | Purpose | Why |
+|---|---|---|---|
+| `stripe` (Node SDK) | **^23.4.0** (npm latest 23.4.0) — pin the API version explicitly in the constructor (docs currently show `2026-09-30.endive`; confirm the SDK's bundled default before pinning) | Create Checkout/Portal sessions, retrieve subscriptions, verify webhooks | Official, server-only, works in Next.js route handlers/server actions. Pinning stops Stripe's dated API versions from changing behaviour under live money. |
+| Stripe Checkout (hosted, redirect) | n/a | Card entry, SCA, Apple/Google Pay, promo field, trial, free-months coupon | Zero PCI scope, handles 3DS, supports every offer in the milestone |
+| Stripe Customer Portal | n/a | Update card, invoices, cancel, optional plan switch | "Manage/cancel" with no UI to build |
+| Stripe webhooks | n/a | Source of truth for paid state | One route, signature-verified |
+| Existing: `@clerk/nextjs` | keep **7.8.2** (latest is 7.15.3; do not upgrade mid-milestone) | Identity; `clerkClient().users.updateUserMetadata` to mirror paid state; same call pattern as `app/actions/account.ts` | No new dependency |
+| Existing: Drizzle + Neon | keep | New additive tables (billing state, event ledger, entitlements/passes) | CLAUDE.md rule: additive migration to production **before** the deploy, founder-run |
+| Existing: Resend | keep | Founder's/shaper emails (founder pings on new subscriber optional) | Already wired |
+
+#### Supporting
+| Library | Version | Purpose | When |
+|---|---|---|---|
+| `stripe` CLI (dev tool, not a dependency) | latest (docs mention v1.43.3+) | `stripe listen --forward-to localhost:3000/api/webhooks/stripe`, trigger events | Local webhook testing and the buy/unlock/cancel/re-lock run-through |
+| Vitest (existing) | ^4.1.11 | Unit-test the pure tier/limit rules and the webhook-to-state mapper with fixture events | Put every tier limit and the founders' eligibility rule in `lib/` as pure functions, like `lib/premium.ts` |
+
+No new runtime packages other than `stripe`.
+
+#### Integration with the existing session-token mark (important)
+- Today `isPremiumClaims` reads `claims.metadata.plan === "pro"`. The founder's hand-set accounts must keep working unchanged, so **do not reuse `plan` for Stripe-driven state**: a webhook that rewrites `plan` would erase a hand-granted "pro" the moment that account touches billing.
+- Add a second small key, e.g. `publicMetadata.billing = { tier: "low"|"high", st: "active"|"past_due", exp: <period end epoch> }`, written by the webhook through `clerkClient().users.updateUserMetadata`. The session-token template already copies public metadata into the `metadata` claim; Clerk says to keep **custom claims under ~1.2 KB** and warns that a cookie over 4 KB breaks the app (session-tokens.md), so keep this object tiny.
+- New rule body: premium = hand mark `plan:"pro"` **OR** `billing.tier` is a paid tier whose status is current. `isPremiumClaims` keeps its signature; add a sibling `tierFromClaims`. Pure, no imports, same tests style.
+- The claim is a *fast hint*, not the authority. **Enforce limits (saved-board counts, private-board counts, file gates) from the database row inside server actions**, because (a) a token can lag the webhook by up to its lifetime, (b) counts need the DB anyway. Immediately after returning from Checkout, read the DB row (not the token) for the "you're Pro now" screen and then force a token refresh on the client. Exact token lifetime/refresh behaviour was **not re-verified** this pass — UNVERIFIED; the architecture researcher should confirm with Clerk's `session.reload()` docs.
+- Keep a nightly or on-demand "reconcile" script (Stripe → DB → Clerk) for the case a webhook is missed; Stripe also retries failed deliveries for days.
+
+#### What NOT to add
+| Do not add | Why |
+|---|---|
+| **Clerk Billing** (`<PricingTable />`, `has({plan})`, Clerk plans) | Public beta SDK, no 3DS, no tax, USD-only, dashboard-only discounts/prices, no hand-grant API (see §1). Leaving Billing disabled in the Clerk dashboard also avoids two sources of truth. |
+| `@stripe/stripe-js`, `@stripe/react-stripe-js`, Stripe Elements / PaymentIntents | Hosted Checkout is a redirect to a URL; no browser SDK needed and no card data touches our pages. |
+| Stripe Payment Links, embeddable Pricing Table | Cannot apply founders' eligibility or per-account coupons. |
+| Stripe **Trial Offers API** (`2026-09-30.endive`) | Checkout support is private-preview only and the Portal cannot update subscriptions with trial offers (docs.stripe.com/billing/subscriptions/trials). Use plain `trial_period_days`. |
+| Subscription Schedules, usage-based metering, invoicing/`send_invoice` | Not needed; also unsupported with Managed Payments or Portal edits. |
+| Lemon Squeezy | Shutting down 2027-03-31. |
+| Paddle / Polar / a billing-wrapper SaaS (Autumn, Lago, Orb, Chargebee) | Second vendor for no gain over Stripe + Managed Payments. |
+| A job queue / Vercel Workflow / Redis for webhooks | A signed route + an idempotency table is enough at this scale. |
+| Server-side generation of the Pro files "because we're billing now" | See §5: the files are built in the browser, so a server gate on *building* them is impossible; gate the **UI and the worker entry** and accept that determined users can bypass it, or move generation server-side as a separate, costed decision. |
+| `.env.production*` files or committing any Stripe key | Existing CLAUDE.md rule; Stripe keys (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`) are server-only in Vercel, test keys in Development/Preview, live keys in Production only. Never `NEXT_PUBLIC_` a secret. |
+
+#### Installation
+```bash
+npm install stripe@^23.4.0
+# local webhook testing (not a dependency)
+brew install stripe/stripe-cli/stripe
+```
+
+---
+
+### 5. Vercel and Neon
+
+| Question | Finding | Source (read 2026-12-20) | Confidence |
+|---|---|---|---|
+| Hobby commercial-use rule | Vercel's Terms §4: "You shall only use the Services under a Hobby plan for your **personal or non-commercial use**." The fair-use page says all commercial usage requires Pro or Enterprise. **The Terms do not define "commercial"** (no list naming payments/ads), and the fair-use page's "Examples/Never fair use" lists were empty in the fetched copy — so "taking payment is listed as commercial" in the 2026-11-15 note is **not verifiable** on the pages I could read. A site charging subscriptions is commercial by any ordinary reading. | vercel.com/terms (§4); vercel.com/docs/limits/fair-use-guidelines | HIGH on the rule, UNVERIFIED on the explicit "payments" wording |
+| Pro cost | **$20/month platform fee, includes 1 deploying seat and $20 monthly usage credit**; extra seats $20 each; Viewer seats free; credit expires monthly; Flat Rate CDN tier with 1M requests / 1 TB included. Spend-management alert defaults at $200. | vercel.com/docs/plans/pro-plan (updated 2026-12-14); vercel.com/pricing | HIGH |
+| Recommendation | **Move the team to Pro before live Stripe keys** (can stay on Hobby through the whole test-mode build). Also gains: 6,000 deploys/day, 1 day runtime logs (useful for webhook debugging; Hobby keeps only 1 hour). | vercel.com/docs/plans/hobby | HIGH |
+| Neon today | Free: permanent, 100 CU-hours per project, 1 GB storage per project shown, scale-to-zero always on (5 min). **Launch: $0.106 per CU-hour + $0.35 per GB-month, no monthly minimum**, invoices under $0.50 not collected; Scale $0.222/CU-hour. | neon.com/pricing | HIGH |
+| Neon guidance | Billing adds a webhook write path and a per-request entitlement read; both are tiny. Stay on Free through test mode; move to Launch around live keys if compute-hours climb (budget a few dollars a month at light load; the old note's "~$15" is an upper-ish guess). A cold start after scale-to-zero costs the webhook a few hundred ms, which Stripe tolerates (it retries). | neon.com/pricing | MEDIUM |
+| Running cost to cover | Vercel Pro $20 + Neon ~$0–15 + Clerk $0 + Stripe per-charge fees ≈ **$20–35/month fixed** (unchanged from the prior note). | — | MEDIUM |
+
+#### Platform limits for building the Pro files in a Vercel function (limits only)
+
+From vercel.com/docs/functions/limitations (page dated 2026-12-11), Node.js runtime with Fluid compute:
+
+| Limit | Hobby | Pro |
+|---|---|---|
+| Max duration | 300 s (default and max) | 300 s default, **800 s max**; 1800 s "extended" is **beta** |
+| Memory / CPU | 2 GB / 1 vCPU | 2 GB default, **4 GB / 2 vCPU max** |
+| Bundle size (uncompressed) | 250 MB | 250 MB; "large functions" up to 5 GB are **beta** |
+| Request body | 4.5 MB (20 MiB is public beta; needs Pro's 4 GB memory) | same |
+| Response body | **4.5 MB unless streamed**; over-limit returns 500 | same — stream, or write to Vercel Blob and return a (signed) URL |
+| Other | 1,024 file descriptors shared | same |
+
+Implications: a jsPDF long sheet, a `.dxf`, or an OpenCascade-built STEP file would all fit the time and memory limits on **either** plan if the work is seconds long, but (a) any file over 4.5 MB must be streamed or put in Blob, (b) a WASM CAD kernel such as OpenCascade (tens of MB of `.wasm`) fits under 250 MB but needs a cold-start budget and `outputFileTracingIncludes` for the wasm asset (Next.js, per Vercel's bundle-size note), and (c) the platform page says "Full Node.js coverage" but **does not mention WebAssembly**, so OpenCascade-in-a-function is UNVERIFIED and needs a spike. Functions bill Active CPU/Provisioned Memory beyond the Pro credit ($0.128/CPU-hour, $0.0106/GB-hour). Crucially for this milestone: **files built in the browser worker cannot be server-gated** — anyone can call the worker. If the founder wants Pro files to be genuinely paywalled, generation must move server-side (architecture researcher's decision; platform limits above say it is feasible for typical sizes).
+
+---
+
+## Alternatives Considered
+
+| Category | Recommended | Alternative | Why Not |
+|---|---|---|---|
+| Billing engine | Stripe Billing direct | Clerk Billing | Public beta; no SCA/tax/refunds; USD only; founders' discounts/prices Dashboard-only with no API |
+| Billing engine | Stripe Billing direct | Paddle | 5% + 50¢, bespoke pricing under $10, second system |
+| Billing engine | Stripe Billing direct | Polar | Newer vendor; 5% + 50¢ (+1.5% intl) on Starter |
+| Billing engine | Stripe Billing direct | Lemon Squeezy | Closing 2027-03-31 |
+| Tax | Managed Payments toggle at go-live (fallback: Stripe Tax 0.5%) | Do nothing | Cross-border VAT/GST exposure for a solo founder |
+| Trial | `trial_period_days` (+ optional no-card) | Stripe Trial Offers | Checkout preview-only; Portal can't edit |
+| Founders' lock | Separate immutable Stripe Prices | Discount on one public Price | A coupon disappears on plan change; a Price stays put |
+| Entitlement read | DB row + tiny token hint | Token only / DB only | Token lags; DB-only adds a read to every gate |
+
+## Sources (all read 2026-12-20 unless noted)
+
+- Clerk: clerk.com/docs/guides/billing/overview(.md); /nextjs/guides/billing/for-b2c.md; /guides/billing/free-trials.md; /discounts.md; /free-and-complimentary-access.md; /custom-plans.md; /default-plans.md; /nextjs/guides/development/webhooks/billing.md; /guides/sessions/session-tokens.md; clerk.com/pricing; changelog 2025-11-13 (plan price updates) and 2026-08-10 (discounts); `@clerk/backend` `BillingApi.d.ts` (local 3.16.12 and jsDelivr 3.41.0). HIGH.
+- Stripe: docs.stripe.com/billing/subscriptions/{trials, trials/free-trials, coupons, customer-portal}; /billing/testing (test clocks); /payments/managed-payments (+ /eligibility, /how-it-works); stripe.com/pricing; stripe.com/billing/pricing; stripe.com/managed-payments/pricing. HIGH.
+- Lemon Squeezy: lemonsqueezy.com/blog/2026-update (banner: shut down 2027-03-31). HIGH.
+- Paddle: paddle.com/pricing. Polar: polar.sh/docs/merchant-of-record/fees. HIGH.
+- Vercel: vercel.com/terms (§4); /docs/limits/fair-use-guidelines (2026-12-15); /docs/plans/hobby (2026-11-12); /docs/plans/pro-plan (2026-12-14); /docs/functions/limitations (2026-12-11); vercel.com/pricing. HIGH / see UNVERIFIED notes.
+- Neon: neon.com/pricing. HIGH.
+- npm registry (versions): stripe 23.4.0, @clerk/nextjs 7.15.3, @clerk/backend 3.41.0, @paddle/paddle-node-sdk 3.13.0, @polar-sh/sdk 1.9.0, @polar-sh/nextjs 1.2.1, @lemonsqueezy/lemonsqueezy.js 4.0.0, @stripe/stripe-js 10.5.1.
+- Prior note: `.planning/research/pricing-tiers-2026-11-15.md` §3 (re-verified; two corrections: Clerk Billing is still public beta per its SDK; Vercel's "payments are commercial" wording is not on the pages I could read).
+
+## Items left UNVERIFIED (carry to phase-level research)
+
+1. Whether Managed Payments' fee stacks with the 0.7% Billing fee, and its exact GA/approval timeline for a US sole proprietor (founder should start the eligibility request early).
+2. Stripe's international-card (+1.5%) and currency-conversion surcharges and the dispute fee on stripe.com (not itemised on fetched pages).
+3. Clerk session-token refresh timing after a webhook-driven metadata change (affects the post-Checkout "unlock now" screen).
+4. Whether an OpenCascade/WASM build runs acceptably in a Vercel Node function (cold start, memory, tracing the `.wasm`).
+5. Clerk's renewal dunning behaviour (irrelevant if Stripe direct is chosen).
+6. The explicit "payments count as commercial" sentence for Vercel Hobby; treat the site as commercial regardless.
+7. The confidence-classification seam (`gsd_run query classify-confidence`) was not run; tiers above are assigned by source type (official vendor page read the same day = HIGH).

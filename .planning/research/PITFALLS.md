@@ -1,378 +1,329 @@
-# Pitfalls Research
+# Domain Pitfalls
 
-**Domain:** Adding touch-first mobile support and ported instructional/print features to an existing Next.js/React SVG-editor app (Shaper, milestone v1.2)
-**Researched:** 2026-09-07
-**Confidence:** HIGH — most findings are grounded in direct inspection of this codebase (`components/outline/outline-viewer.tsx`, `components/rocker/rocker-viewer.tsx`, `app/layout.tsx`, `components/ui/slider.tsx`, `components/design/measure-field.tsx`, `components/template/*`, `components/summary/use-print-fit.ts`, `reference/project/Rails.dc.html`) plus well-established, actively-maintained web-platform behavior (touch-action, Pointer Events, CSS dynamic viewport units, iOS input-zoom heuristics). A few items (exact current Safari version quirks) are MEDIUM — verify against the shaper's actual test device during execution.
+**Domain:** Adding paid subscriptions (free + low-volume + high-volume tiers, monthly/annual, founders' reward) to a shipped, solo-run, globally used web app
+**Milestone:** v1.8 Turn on Pro (phases numbered from 24)
+**Researched:** 2026-12-20 (every web source below was read on this date; the date a source was published is given where the source showed one)
+**Overall confidence:** MEDIUM. Vendor facts (Clerk, Stripe, Vercel) are HIGH because they come from the vendors' own docs read today. Legal and tax statements are MEDIUM because they rest on law-firm and advisor summaries, not the statutes. A few items are LOW and are marked.
 
-## Starting-point reality check
+> **This is not legal or tax advice.** The build guide asks for terms and privacy checked by a human. Section "Where a human must look" at the foot lists the three people to get: a consumer/commercial lawyer, a CPA who handles California sales tax, and Clerk's own support.
 
-Before the pitfalls: v1.2 is not starting from zero on touch. `outline-viewer.tsx` and `rocker-viewer.tsx` already drag via `onPointerDown`/`onPointerMove`/`onPointerUp`/`onPointerCancel`, already call `setPointerCapture`/`releasePointerCapture` (guarded by `hasPointerCapture`), and already carry a `touch-none` class plus a comment explaining why (`touch-action:none stops a touch drag scrolling the page instead of shaping the board`). This is good prior art — the fins viewer, by contrast, has zero pointer handlers (fin placement is slider/control-driven, not drag-driven), and the rails, volume and summary screens have zero responsive breakpoints at all. The pitfalls below are written against this specific starting point, not against a generic "add touch to an SVG app" checklist.
+Confidence tags: **[H]** vendor's own page or statute read today · **[M]** two or more law-firm/advisor summaries agree, or one reliable one · **[L]** single vendor blog, a source that conflicts with another, or my own background knowledge not re-read today.
+
+---
+
+## The ten things most likely to hurt (read this if nothing else)
+
+1. **Clerk Billing cannot do what a worldwide consumer product needs.** Clerk's own docs: USD only, no tax or VAT, no 3D Secure ("Payments that require a 3DS challenge will fail"), no refunds in Clerk, not a merchant of record, and "not supported in Brazil, India, Malaysia, Mexico, Singapore, and Thailand" [H]. Decide the billing rail in the first phase, not after building on it.
+2. **California taxes SaaS from 1 January 2027, and the founder lives in California.** SB 122 (signed 29 June 2026) [M]. A seller with physical presence in the state has nexus whatever the revenue. Clerk Billing cannot collect tax. This lands about 11 days from today and is the single most concrete legal fact in this file.
+3. **The terms already promise 30 days' notice before a price change (terms §8) and say paid plans that end leave boards "as they are" (§5).** The founder's wish ("prices and tiers may change at any time") conflicts with both, and an unlimited "any time" clause is weak against existing paying subscribers in the US, EU and Australia.
+4. **The existing "always answer Clerk 200" webhook habit will silently lose billing events.** A failed handler that returns 200 means Clerk never retries, and the account stays on the wrong tier.
+5. **Two sources of truth for "is this account paid"** (the hand-set `metadata.plan = "pro"` and Clerk's plan) will drift. Every hand-marked account is a permanent free backdoor until its mark is removed.
+6. **Mirroring `subscriptionItem.canceled` to "no access" revokes access the shopper already paid for.** Clerk says a canceled payer keeps features until the period ends; `ended` is the revocation event.
+7. **The founders' price ("kept while the account never lapses") dies the first time a card expires**, because Clerk drops a failed renewal straight to Free with no grace period [H for trials, M for renewals]. A promise made to the first supporters then breaks on the most innocent event there is.
+8. **Over-limit boards must never be hidden, deleted or auto-published.** The terms promise they stay as they are; the Community Shop makes "private becomes public" a privacy incident, not a bug.
+9. **The Pro files are client-only today** (`proFiles` is a client value; the 2026-12-10 to-do). Charging before that is fixed means selling something a developer-tools user already has.
+10. **Vercel Hobby is "personal or non-commercial use" only** (Vercel Terms §4 [H]). Upgrade to Pro before the first live charge, not after.
+
+---
 
 ## Critical Pitfalls
 
-### Pitfall 1: `touch-action: none` scoped to the hit circle, not the gesture surface
+### C1. The billing rail is the wrong one for a global audience (decide first)
 
-**What goes wrong:**
-A drag starts fine because the finger landed on the transparent hit circle (`touch-none` is applied there), but a finger landing one pixel outside it — on the board fill, a construction line, or empty canvas space around the drawing — scrolls or rubber-bands the whole page instead of doing nothing (or starting a drag). On a phone, "aim slightly off the actual mark and scroll the page" reads as a broken app, not a missed tap.
+**What goes wrong:** The build is designed around Clerk Billing because the app already uses Clerk, then the gaps surface after launch: UK/EU cards fail, no VAT/GST/sales tax, USD only, refunds only in Stripe, beta software.
+**Why it happens:** The pricing research (2026-11-15) listed the gaps but they sit in a "Gaps" bullet, not on the critical path.
+**Verified facts (Clerk docs read 2026-12-20, [H]):**
+- "Clerk Billing currently supports only USD." Non-US Stripe accounts are allowed but "all payments will be processed in USD".
+- "does not currently support tax or VAT, but these are planned for future releases."
+- "does not currently support payment methods that require additional authentication, such as 3D Secure (3DS)... Payments that require a 3DS challenge will fail" — "particularly relevant in the UK and EU", and it also hits renewals "processed in the background without the user present".
+- "does not support refunds at this time" (do them in Stripe; they "will not be reflected in income/MRR calculations").
+- Not a merchant of record. "Plans and Subscriptions made in Clerk are not synced to Stripe", so Stripe Billing's own reminder emails, customer portal and Stripe Tax do not apply.
+- "not supported in Brazil, India, Malaysia, Mexico, Singapore, and Thailand". The page does not say whether this is the seller's country or the buyer's. Brazil is a surf country. **Ask Clerk.**
+- Dev and prod need separate Stripe accounts; a dev (sandbox) Stripe account "cannot be used for production".
+- Billing "regularly introduces new features and UI changes"; Clerk tells you to pin your SDK version. One page the research read still labelled it Beta.
+**Consequences:** A shaper in London or Berlin tries to subscribe and the card is declined with no useful message; the founder sees "my card keeps failing" emails and no way to tell why. VAT owed on EU/UK sales (C3) cannot be collected.
+**Prevention:**
+- Make **"billing rail decision"** the first plan of the first phase, with a short spike: (a) Clerk Billing as-is, accept 3DS/tax gaps and restrict sales by country; (b) Stripe Checkout + Billing directly (3DS, Stripe Tax at 0.5% per transaction on the pricing page, many currencies, customer portal; you write the webhook sync) [H on fees]; (c) a merchant of record. Stripe's own Managed Payments is 3.5% per transaction and handles indirect tax, disputes and cooling-off rules, but it works on Checkout Sessions/Payment Links and "direct integrations only" [H] — so almost certainly **not** combinable with Clerk Billing (my inference, [L]; confirm with Stripe/Clerk).
+- Whatever is chosen, keep the seam that already exists: `lib/premium.ts` says "only this function's body changes". Keep the app reading an `entitlements` object from one module so the rail can be swapped later (a later swap is exactly when the founders' promise (C7) is at risk).
+- If Clerk Billing is kept for launch, **geo-limit honestly**: show at checkout that cards needing extra bank approval are not supported yet; consider selling only where it works until 3DS support lands; do not market the paid tier to EU/UK shapers until it does.
+**Detection:** Test with Stripe's 3DS-required test cards in the sandbox before anything else (Stripe documents `4000000000003220`, and `4000002500003155` for the off-session case). If the Clerk checkout shows no usable error, the founder has his answer.
+**Phase:** Phase A (rail decision) — before any UI.
 
-**Why it happens:**
-`touch-action: none` was added exactly where the drag handler lives (the hit circle), which is correct for *that* circle, but it doesn't establish a scroll-proof zone for the rest of the drawing. Nobody decided what a stray touch anywhere else on the SVG should do.
+### C2. California SaaS sales tax from 2027-01-01 (founder is a California seller)
 
-**How to avoid:**
-Put `touch-action: none` (or `pan-x pan-y` as appropriate) on the outer SVG/container for every viewer that has drag targets, not only on the targets themselves, so a near-miss never falls through to the page's scroll gesture. Audit `outline-viewer.tsx` and `rocker-viewer.tsx` for this today — they may already be fine at the container level via a Tailwind class upstream, but this needs to be a checked fact, not an assumption, before any new draggable surface (the rails plan/side reference view, if it grows drag interactions later) copies the current per-target pattern.
+**What goes wrong:** The founder launches in early 2027 with Clerk Billing (no tax support), has California buyers, and owes California tax on every California subscriber from day one, out of his own pocket, with no seller's permit.
+**Facts:**
+- SB 122 signed 29 June 2026 extends California sales and use tax to SaaS and prewritten software from 1 January 2027; custom software stays exempt (DLA Piper, July 2026; Holland & Knight, 13 July 2026; PwC) [M].
+- Seller generally collects. The **$5 million** figure is the point where a *purchaser* buying more than $5M from one vendor takes over the tax, so it is irrelevant to individual shapers (CDTFA retailers page, read today [H]; GT summary [M]).
+- Remote/electronic sales are sourced to the buyer's California billing address, then shipping, then card mailing address; no California address means treated as outside California (CDTFA [H]).
+- CDTFA: retailers selling digital products for use in California are "generally required to" register; the page says emergency regulations are being drafted [H].
+- Nexus: physical presence is nexus regardless of the $500,000 remote-seller threshold (Avalara via search summary [M]).
+- Earlier-law check: until 2027 California did not tax SaaS (TaxCloud table, last updated 21 Oct 2026 [M]).
+- Colorado HB26-1223 (enacted 4 June 2026) also starts 1 Jan 2027 and covers downloaded and remotely accessed software, with home-rule local differences [M]. No physical presence, so only the economic threshold matters (see C3).
+**Consequences:** Unregistered collection obligation; back tax plus penalties; having to raise prices 7-10% or absorb it; a $5 plan netting about $4.52 after fees (research) falls to about $4.1 after tax.
+**Prevention:**
+- Ask a CPA now (not after launch): register with CDTFA before the first California charge, choose filing frequency, decide whether prices are tax-exclusive (add tax on top) or tax-inclusive (founder absorbs). Collecting needs a rail that can add tax (Stripe Tax, MoR). Clerk Billing cannot.
+- Collect a **billing address/country** at checkout so sourcing can be determined; the tax must follow the buyer's address, not the founder's.
+- Treat free months (founders' reward) as $0 sales: no tax, but keep the records.
+**Detection:** First California card payment with no tax line on the receipt.
+**Phase:** Phase A (decide rail with tax in mind) and Phase F (registration done and test-run before go-live). **Confidence:** [M]; the CDTFA regulations were still being written when the sources were published.
 
-**Warning signs:**
-On a real phone (not just an emulator that never faithfully reproduces scroll-swallow behavior): drag started 2–3mm off a handle scrolls the page; pull-down at the top of the viewer triggers a pull-to-refresh browser gesture.
+### C3. VAT/GST and other states' sales tax on a tiny seller
 
-**Phase to address:**
-Touch & Responsive Retrofit phase — as a verification item on every SVG viewer (outline, rocker, and whatever the rails plan/side view becomes), not just the two that already have partial protection.
+**What goes wrong:** Founder assumes "below a threshold I owe nothing" everywhere. That is true in US states and Australia, **not** for UK/EU consumer VAT.
+**Facts:**
+- **US other states:** economic-nexus threshold is typically $100,000 in sales; California, Texas and New York use $500,000 (New York also needs more than 100 sales) (TaxCloud, 21 Oct 2026 [M]). About two dozen states tax SaaS in some form: counts differ by source (TaxCloud: 24 + DC; Kintsugi, Sept 2026: 22 + DC) [M]. Practical stance: modest revenue spread over 50 states is usually under each state's threshold; track per-state sales and set a reminder when any state reaches about 60% of the limit.
+- **EU consumers:** non-EU businesses selling digital services to EU consumers register once under the **Non-Union OSS** in one member state and file quarterly (Commission "Your Europe" page [H], which names no threshold). A vendor guide says non-EU suppliers get **no** de-minimis threshold and the EUR 10,000 threshold is only for EU-established sellers [L, single commercial source; verify in the Commission's OSS guidelines].
+- **UK consumers:** GOV.UK Notice 741A (via search summary) says there is no registration threshold for a business not established in the UK, so liability starts at the first taxable supply [M; read gov.uk directly before relying].
+- **Australia:** a non-resident must register for GST once GST turnover connected with Australia is **A$75,000 or more**, counting digital products sold to Australian consumers; simplified registration exists (ATO pages, last updated 11 Sept 2025 [H]).
+**Consequences:** Technically, EU/UK VAT is owed from the first sale. Enforcement against a tiny non-EU seller is thin, but if VAT is not charged separately the received price is treated as VAT-inclusive, so liability comes out of the founder's share.
+**Prevention (practical stance for modest revenue):** pick **one** of three, and write the choice down in the roadmap:
+  1. **Merchant of record** (Paddle, Lemon Squeezy, Stripe Managed Payments): they register, collect and remit VAT/GST/sales tax worldwide; cost about 3.5-5% (+50 cents at Paddle) [H on Stripe, research file on Paddle]. Best fit for a solo founder who wants to sell worldwide. Small prices need custom terms.
+  2. **Stripe Checkout + Stripe Tax**, register where the numbers say (California first, Non-Union OSS and UK if EU/UK buyers appear). More work, lower fee.
+  3. **Sell only where you can collect** (US, with California handled). Block or decline other countries at checkout and say so. Legal, simple, loses overseas shapers.
+- Do not leave this as "decide later": under Clerk Billing alone the answer is option 3 by default, not by choice.
+**Detection:** Receipts or Stripe/Clerk payments from EU, UK or Australian cards with no tax line.
+**Phase:** Phase A.
 
----
+### C4. "Prices and features may change at any time" is not enforceable as written against existing paying subscribers
 
-### Pitfall 2: iOS long-press callout, text-selection magnifier, and double-tap zoom fire mid-drag
+**What goes wrong:** The founder writes an unlimited right to change price and tier contents; a regulator or a court treats it as unfair or as an illusory promise; existing subscribers were never given the notice California requires.
+**Current terms (read 2026-12-20, `content/legal/terms.md`):**
+- §8: "We may change prices with at least 30 days' notice before your next renewal." This is already a promise and is stricter than "any time". It matches California's ARL notice window.
+- §13: "We may update these Terms... at least 14 days before... Using the Service after that means you accept." Continued use as consent is weak for a paying customer.
+- §5: "if a paid plan ends, your boards stay as they are".
+- §9: "we can discontinue the Service with reasonable notice" — no refund of prepaid time is promised.
+- §3 "Early access... may change, break, lose data" is odd on a product that charges.
+**What the sources say:**
+- **US (California):** AB 2863 (effective 1 July 2025) requires notice of a fee change between **7 and 30 days** before it takes effect, with clear cancellation instructions (Fenwick, Latham summaries [M]). *Douglas v. U.S. District Court (Talk America)*, 495 F.3d 1062 (9th Cir. 2007): a seller who posted revised terms on a website without telling the customer could not bind them, and continued use and autopay did not show assent; the court also said the terms "probably would not be enforceable in California" (DWT, Stanford CIS summaries [M]).
+- **EU:** Court of Rome, 1 April 2026: Netflix's price-change clauses 2017 to Jan 2024 were unfair under Directive 93/13/EEC because they gave no justified reason; refunds and price cuts ordered; Netflix says it will appeal (Euronews 3 April 2026; Fortune 20 April 2026 [M]). German courts have repeatedly voided generic price-change clauses; Düsseldorf Regional Court 15 Jan 2025, No. 12 O 293/22 (Bird & Bird [M]). Directive 2019/770 Art. 19 lets a trader modify a digital service only if the contract allows it for a valid reason, at no extra cost and with clear information, and lets the consumer terminate if the change hurts more than minimally [M, EUR-Lex summary].
+- **Australia:** penalties for unfair contract terms in standard-form consumer contracts apply from 9 November 2023; unilateral variation and auto-renewal clauses are on the commentators' watch list, and the 2022 Fujifilm case struck down unilateral price increases (Baker McKenzie, Norton Rose Fulbright via search [M]).
+**Prevention (wording and practice):**
+- Reserve the right to change **prospectively**: a price change takes effect at the **next renewal** after at least 30 days' emailed notice (keep §8's promise; it already satisfies California's 7-30 days). Monthly users: next month; annual users: next year, never mid-year.
+- Let anyone who objects cancel before the change applies, with no penalty and a refund of any prepaid unused time.
+- Moving a feature to a higher tier is the riskiest change, because it takes away something a subscriber bought. Keep it for current subscribers through at least their paid term (annual: the year).
+- "Posting on the site" is not notice. Send an email through Resend (already wired) to every paid subscriber and to every founder.
+- Add to §9: if the Service is discontinued, prepaid time is refunded pro rata.
+- Keep "payments are not refundable" only "except where the law requires" (already there) and say the 14-day cancel/refund policy explicitly (see M3).
+- Ask a lawyer to settle §8, §13, §9 and the founders' offer text in one pass.
+**Detection:** An EU/UK/Australian user cites unfair terms, or a California user complains of a price rise with no email.
+**Phase:** Phase E (terms) with the notice mechanism built in Phase C.
 
-**What goes wrong:**
-Holding a finger on an SVG element for iOS's callout threshold pops the "Copy/Look Up" bubble and a text-selection magnifier loupe over the drawing, hijacking the gesture the shaper meant as a drag start. Double-tapping near a control (a very plausible accidental input while trying to nudge a handle) zooms the whole page.
+### C5. Auto-renewal, cancellation and consumer-withdrawal rules (US, EU, UK, AU)
 
-**Why it happens:**
-`touch-action: none` stops scrolling and pinch-zoom, but it does **not** suppress iOS's text-selection callout or the `-webkit-touch-callout` long-press menu — those are governed by separate properties. `user-select` is likewise a separate axis from `touch-action`. A drag target with `touch-action: none` alone is still selectable and still eligible for the callout.
+**What goes wrong:** Checkout and cancellation are built for the happy path and miss mandatory disclosures, consent records, annual reminders and trial-to-paid notices.
+**Status of federal law (read 2026-12-20):**
+- The FTC's amended Negative Option "Click-to-Cancel" rule was **vacated in full** by the Eighth Circuit on 8 July 2025 on procedural grounds (WilmerHale, DLA Piper, Morgan Lewis [M]).
+- The FTC issued an **Advance Notice of Proposed Rulemaking in March 2026** asking whether to amend the 1973 Negative Option Rule and revive parts of the 2024 rule; comments closed 13 April 2026; no proposed rule text existed in the sources (Jones Day, May 2026 [M]). I did not find any later step; check ftc.gov before launch [L on "nothing newer"].
+- **ROSCA and FTC Act §5 remain the working law**: clear disclosure of material terms before billing information is taken, express informed consent, and a simple way to stop charges. Enforcement is active: Amazon $2.5 billion settlement, Care.com $8.5 million, and the NextMed complaint applying the vacated rule's principles under §5 (Jones Day [M]).
+- **California ARL as amended by AB 2863 (contracts entered into, amended or extended on or after 1 July 2025)** (Fenwick, Latham, DWT summaries [M]): covers free-to-paid conversions; express affirmative consent to the renewal terms; **annual reminder** stating the service, charge frequency and how to cancel, sent in the medium the consumer signed up in; fee-change notice 7-30 days ahead with cancellation instructions; consent records kept 3 years or 1 year after the contract ends, whichever is longer; cancel in the medium used to subscribe (online if bought online) "without unnecessary barriers"; any discount/save offer before cancelling must sit beside a continuously visible "click to cancel"-style link. A 3 to 21 day trial-ending notice appears in an earlier committee analysis and I could not confirm it survived into the enacted text [L]. More than half the states have their own auto-renewal laws, many as strict (WilmerHale [M]).
+- **EU:** a 14-day right of withdrawal for online contracts including digital services; for a subscription it does not lapse after 14 days of use, because a digital service is "fully performed" only at the end of a subscription period, so consumers who start immediately owe a proportionate amount [M, search summary of Art. 16/16(a)]. Since **19 June 2026** online sellers must offer a visible **withdrawal button** (Directive 2023/2673, new Art. 11a): no login required, collects name and contract details, sends a confirmation on a durable medium; K&L Gates (8 July 2026) says non-EU sellers that actively market to EU consumers should expect to be in scope [M]. Transposition is uneven across countries [M]. A reported CJEU ruling of 9 July 2026 (Sky Österreich, C-234/25) on streaming and Art. 16(m) rests on one secondary source [L].
+- **UK:** the Digital Markets, Competition and Consumers Act 2024 subscription regime is **not in force yet**: Ashurst (7 May 2026) and the government's 2 April 2026 consultation response say spring 2027; Latham says January 2027 [conflicting, M]. It brings pre-contract key information, reminder notices before renewal, a 14-day cooling-off period at the start **and after each renewal**, and easy online cancellation. Whether it reaches an overseas seller is not stated in the sources I read [L].
+- **Australia:** see C4 (unfair terms); Australian consumer guarantees cannot be contracted out of (background knowledge [L]).
+**Consequences:** state AG or class-action exposure for a subscription flow that does not disclose, record consent or let people leave; EU/UK withdrawal requests the app cannot process; refund demands.
+**Prevention:**
+- At checkout: show price, billing frequency, renewal date, how to cancel, and the trial-to-paid change in plain words **next to the button**; use an unticked consent checkbox for EU users to start the service immediately and acknowledge the proportionate-payment rule (needs a custom step if Clerk's pricing component cannot host it — another vote for a rail you control).
+- Store a consent record per purchase: user id, plan, price, date, the exact terms version, the IP-derived country; keep it 3 years or longer (own table; additive migration).
+- Build the **annual reminder** email now. Clerk Billing is not Stripe Billing, so Stripe's reminder emails do not exist; the founder must send them from his own data (Resend, scheduled with Vercel Cron — note Hobby cron limits push the team toward Pro anyway).
+- Cancel in the app, in the same place and no more clicks than sign-up; no save offers unless the "click to cancel" link is shown beside it. No "email us to cancel".
+- Adopt one generous **14-day cancel-and-refund** policy for everyone: it covers the EU/UK withdrawal rights, the UK cooling-off and California practice with one rule, and is cheaper than disputes.
+- Add a withdrawal button/page (no login) before selling to EU shapers.
+**Phase:** Phases C (checkout, cancel, reminders) and E (text).
 
-**How to avoid:**
-Every draggable SVG element and the viewer container around it needs `-webkit-touch-callout: none` and `user-select: none` (`select-none` in this codebase's Tailwind vocabulary — already used on `slider.tsx`'s track/thumb, but not present on `outline-viewer.tsx`'s or `rocker-viewer.tsx`'s drag targets today) in addition to `touch-action: none`. Double-tap zoom is prevented by `touch-action: manipulation` (or `none`) being present on the *element actually receiving the tap*, so confirm it's not only on child hit circles but on any ancestor a fast double-tap could land on between them.
+### C6. Entitlement drift: billing says one thing, the app another
 
-**Warning signs:**
-Long-pressing a drag handle on an iPhone shows a magnifier loupe or a "Copy" bubble instead of starting a drag; double-tapping near (not on) a handle zooms the page.
+**What goes wrong:** A shaper pays and still sees a locked button; a lapsed shaper keeps Pro; a refunded customer keeps Pro; a canceled-but-paid-through shaper loses access early.
+**App-specific facts:**
+- `lib/premium.ts` `isPremiumClaims()` reads `metadata.plan === "pro"` from the session token and is used by `community-server`, `brand-server`, `brand-write`, `shop-logo`, `app/design/actions.ts` and `app/actions/account.ts`. There are now **three** tiers and many features, not a boolean. A boolean helper mapped to both paid tiers silently hands the low tier the high tier's features.
+- Pro files (long sheet, STEP, 3D .dxf) are built in the browser, so the lock is only on the buttons (to-do 2026-12-10, review item WR-01).
+- The Clerk webhook (`app/api/webhooks/clerk/route.ts`) "always answer[s] Clerk 200" and is skipped when `RESEND_API_KEY` is unset.
+**Facts about Clerk Billing events (docs read today [H]):** events are `subscription.created/updated/active/pastDue`, `subscriptionItem.updated/active/canceled/upcoming/ended/abandoned/incomplete/pastDue/freeTrialEnding` and `paymentAttempt.created/updated`. `subscription.updated` "excludes status changes". `canceled` means the payer keeps plan features until the period ends; canceling a paid plan sets the default plan's item to `upcoming`. `freeTrialEnding` fires 3 days before a trial ends. The docs give **no** guidance on ordering, retries or duplicates; Clerk delivers through Svix and retries on non-2xx. It does not say whether `has()` still returns true while a payment is past due; **test it**.
+**Prevention:**
+- **One reader, one truth.** Replace `isPremiumClaims` with `entitlementsFor(session)` returning named features and numeric limits (boards, private boards, file kinds, branding). Prefer Clerk's own `has({ plan | feature })` on the server over a mirrored copy. If a copy in your database is needed (limits, board counts, founders), make it a cache that is **refetched from Clerk's API** when an event arrives, never trusted from the payload alone, so a late or duplicate event cannot overwrite newer state.
+- Revoke on **`ended`**, not `canceled`. Treat `pastDue` as a visible warning with a defined grace (see C7), not an immediate lock.
+- Webhook handler rules: verify the signature; **return non-2xx on any failure after verification** so Svix retries (the user.created handler may keep its "always 200" because losing an email costs nothing; billing may not); record each event id and ignore repeats; make every write an upsert keyed by user.
+- Subscribe the endpoint to the billing events in the Clerk dashboard; the existing endpoint likely lists only `user.created`, and nothing arrives otherwise, silently.
+- After checkout, reload the session (`session.reload()`/new token) and show "Unlocking..." instead of a locked screen; the claims in the token lag until it refreshes.
+- Server enforcement everywhere: every write path (save, make private, logo, file builds) checks entitlements; add a test that greps for any remaining `isPremiumClaims` call (as `ownership.test` does for ownership).
+- Move the three Pro file builders behind a server route/action gated by entitlements, as the to-do says. Keep Safari's rule that the save happens inside the tap: build the file first, then offer the download. Server-built files cost function time (Hobby caps functions at 300 s [H]) and are an abuse target: rate-limit per user.
+- A refund or chargeback must also **cancel the subscription in Clerk**; Clerk does not refund and a Stripe refund does not end the plan. Write this down as the founder's refund checklist.
+- Account deletion: cancel any active subscription first. Clerk's trial eligibility "survives account deletion" [H].
+**Detection:** reconcile weekly: a script lists Clerk subscribers (API) against the app's entitlement results and against Stripe; any difference is a bug.
+**Phase:** Phase B (entitlements and server files) before Phase C.
 
-**Phase to address:**
-Touch & Responsive Retrofit phase — add `select-none -webkit-touch-callout:none` alongside every existing and new `touch-none` in the outline, rocker, and any rails/plan-view drag surfaces; verify on an actual iOS device, not just Chrome DevTools' touch emulation (DevTools does not reproduce the callout).
+### C7. The founders' reward cannot survive the first expired card, or a rail change
 
----
+**What goes wrong:** The promise is "free months or a big discount on the high tier, a founders' price kept while the account never lapses, and every saved board kept". Three ways it breaks:
+1. **Lapse is defined by the billing provider.** Clerk moves a failed trial charge to Free "immediately, with no grace period" [H]; the 2026-11-15 research found the same for a failed renewal [M]. One declined card ends "never lapses" for someone who gave the founder their first support.
+2. **The price lives in the provider's plan.** A fixed Clerk plan price is not a personal price; a discount needs a separate hidden plan or a coupon (Clerk coupons exist since 2026-08-10 per the research file; whether a coupon can run "forever" is **unknown**). If the rail changes later (C1), the price vanishes.
+3. **The cutoff is vague.** "Existing before launch" must be a single timestamp; Clerk dev-instance users, spam accounts and the founder's own test accounts all sit in the same population.
+**Prevention:**
+- Record the entitlement in **your own database** (`founder_since`, `founder_reward_kind`, `price_lock_until_lapse`) keyed by Clerk user id, derived from Clerk `createdAt < cutoff`, fixed in the terms as one UTC timestamp. Ask Clerk to export the list at the cutoff for the record.
+- Define **lapse** in writing: e.g. "no active paid plan for more than 30 days". Give a **grace window** in the app (keep the founder price slot for 30 days after a failed payment or cancel; if the rail cannot hold access, do it by letting the founder flag outlive the plan and re-issuing the discount on resubscribe).
+- State the offer in a **separate short founders' page** that the terms point to: what you get, the lapse rule, that it is personal and non-transferable, and "if we change billing provider we will honour an equivalent or better price". Do not promise a literal plan identity.
+- "Every saved board kept": enforce limits on **adding** boards, never on boards that exist (see C8). Implement it as `maxBoards` reached = can open, edit, print and export free-tier items, cannot create a new one; founders are simply never reduced.
+- Free months: a Clerk free trial is one per verified email (below), so use it for the founders' months only if no other trial is offered; otherwise grant months as a coupon or as a `founder_free_until` date that grants the tier in your own entitlement function (clean, no card, no ARL conversion). Prefer the second; it avoids a surprise first charge for someone who never typed a card.
+- Hand-marked Pro accounts (the founder set `{"plan":"pro"}`): list them with the Clerk API (Backend `getUserList` and filter on `publicMetadata.plan`), decide per account (comp, founder, remove), then **delete the metadata key** when the entitlement source changes and add a test that the old key is never read. Anyone not decided keeps a free backdoor forever.
+**Phase:** Phase D (founders and hand-marked migration), with the data table in Phase B.
 
-### Pitfall 3: Sticky `:hover` state after a tap (no mouse to leave)
+### C8. "Data hostage": limits that withhold or expose a shaper's own boards
 
-**What goes wrong:**
-A shaper taps a slider thumb or a `ViewerToolbarButton` on a touchscreen; the button's `hover:ring-3` or hover-only fill state applies and then never clears, because there is no `mouseleave` event on a touchscreen to remove it. The control looks permanently "focused/pressed" until the shaper taps something else that happens to trigger the same hover style, which then also gets stuck.
+**What goes wrong:** A shaper's subscription ends or they exceed a limit and boards disappear, lock, or flip to public. Withholding a user's own work is widely called "data hostage" (research file); Fusion 360's 2020 export removal drew a backlash that Autodesk partly reversed [M, hackaday via research].
+**App-specific constraints:**
+- Terms §5 and privacy: boards saved before the Shop opened are private; **new free boards are public**; on a paid plan boards are private by default; "if a paid plan ends, your boards stay as they are".
+- The free tier idea includes "3 saved boards that stay public". A paid shaper with 10 private boards who lapses must not have boards made public (privacy incident) or hidden (hostage).
+**Prevention:**
+- Rule set to write into the plan before building: (1) **never delete** boards on lapse; (2) **never change a board's visibility** automatically; (3) over-limit boards stay **openable, editable, printable at free level, and exportable as a board file** — the existing free "Save board as file..." path is the escape hatch, keep it free in every tier; (4) the limit applies to **creating** new boards; (5) show the count honestly ("12 of 3 — your older boards stay"), never a lock icon on someone's own work.
+- Decide in advance what a lapsed shaper's private board does in the Shop: stays private. The cost to the founder (storage) is trivial in Neon at this scale.
+- Say it in one sentence on the pricing page; it is a selling point against Aku and Shape3D.
+**Detection:** support emails starting "where did my board go"; a Playwright test that signs in as a lapsed user and opens every older board.
+**Phase:** Phase B (rules) and Phase C (UI).
 
-**Why it happens:**
-Mobile Safari and Chrome-on-Android synthesize a single hover event on tap (for compatibility with hover-authored sites) but never fire the matching un-hover, since there was never a real pointer resting there. Any Tailwind `hover:` class is affected — this codebase leans on `hover:ring-3` (slider thumb) and hover-driven affordances throughout, all written for a mouse.
+### C9. Test mode versus live mode, and previews that touch real data
 
-**How to avoid:**
-Wrap hover-only visual states in `@media (hover: hover) and (pointer: fine)` (Tailwind's `hover:` utilities already compile to this on modern Tailwind v4 by default — confirm this project's Tailwind v4 config hasn't overridden that), so touch devices never enter a hover state they can't leave. Where a state needs to be visible on touch too (e.g., "this is draggable"), use `:active`/`data-pressed` instead of `:hover`.
+**What goes wrong:** Webhooks, plans or keys cross environments; a test purchase flips a real account; a live purchase never arrives.
+**App-specific facts:** CLAUDE.md says Vercel **previews read and write the production database** and local work uses the development branch; Clerk dev and prod are separate instances; Clerk requires **separate Stripe accounts** for dev and prod [H]; the founder writes the production connection string by hand and agents never push.
+**Prevention:**
+- Make plans with **identical slugs** in the dev and prod Clerk instances (`has({plan: "slug"})` stays portable; ids will differ), and document the creation steps as a checklist, because there is no copy button across instances [L].
+- One webhook endpoint and one signing secret **per instance**; a secret mismatch gives 4xx and no events.
+- Never let a preview deployment use the live Clerk keys: a stranger with a preview URL could buy. Never use dev Clerk keys against the production DB: user ids will not match.
+- Production migration order from CLAUDE.md: **additive tables (events, consents, founders) run on production before the deploy**; the founder runs the commands himself with the hand-written env file; check by the read-back, not by Drizzle's success line.
+- Before go-live: a written live-mode smoke test with one real card (the founder's own, refunded afterwards).
+**Phase:** Phase F.
 
-**Warning signs:**
-Tap a slider or toolbar button on a phone, then look away without touching it again — the ring/fill stays lit.
+### C10. Vercel Hobby cannot carry a revenue-taking site
 
-**Phase to address:**
-Touch & Responsive Retrofit phase — sweep every `hover:` class touched by the phone-support pass (slider thumbs, `ViewerToolbarButton`, drag-target cursor styles) rather than trusting Tailwind's default media-query gating without checking it against this project's actual compiled CSS.
-
----
-
-### Pitfall 4: Touch targets that were fine on desktop shrink further once the layout goes responsive
-
-**What goes wrong:**
-`outline-viewer.tsx` and `rocker-viewer.tsx` size their drag hit circles as `DRAG_HIT_PX * handleUnit`, where `handleUnit = 1 / fitScale` and `fitScale` is how much the SVG's `viewBox` is scaled to fit its container. `DRAG_HIT_PX` (currently `15`, a viewBox-unit radius) was tuned against the desktop two-column layout's viewer panel. Squeeze that same viewer into a phone-width column and `fitScale` goes up (more scale-down needed to fit), which shrinks `handleUnit` and therefore the on-screen hit radius — the exact opposite of what a thumb needs. The shadcn `Slider` thumb (`size-3` = 12px, with an `after:-inset-2` invisible hit-area extension bringing it to roughly 28px) has the same problem independent of any responsive change: 28px is already short of the ~44–48px touch-target guidance both Apple's HIG and Android's Material spec use.
-
-**Why it happens:**
-Hit-target sizing was chosen once, empirically, for a mouse pointer on a desktop-sized viewer, and expressed as a constant relative to viewBox space rather than a floor in physical (CSS px) space. Nothing recomputes or clamps it for a narrower container.
-
-**How to avoid:**
-Treat touch hit-target size as a CSS-pixel floor, not a viewBox constant: compute the minimum acceptable `DRAG_HIT_PX * handleUnit` at the narrowest supported phone width and bump the constant (or clamp `handleUnit`) so it never drops under ~44 CSS px there, even though that may look oversized on desktop with a mouse. For the shadcn `Slider`, either grow the thumb's own hit box on touch (a `@media (pointer: coarse)` variant, matching the font-size fix in Pitfall 8) or accept a wider visual thumb on phone.
-
-**Warning signs:**
-Resize the outline or rocker editor to a phone-width viewport and try to grab a handle with a simulated 40px-diameter touch contact (Chrome DevTools' touch simulator lets you check this) — if it frequently grabs the wrong handle or misses, the target is too small at that width.
-
-**Phase to address:**
-Touch & Responsive Retrofit phase — an explicit check ("hit targets measured at the narrowest supported width, not just eyeballed at full width") belongs in that phase's verification criteria, not left to "looks fine on my laptop."
-
----
-
-### Pitfall 5: Replacing/duplicating pointer handlers regresses desktop drag while "adding" touch
-
-**What goes wrong:**
-Because `outline-viewer.tsx` and `rocker-viewer.tsx` already use Pointer Events (which unify mouse, touch and pen), the correct move for v1.2 is to **audit and extend** the existing handlers — not to bolt on parallel `onTouchStart`/`onTouchMove` handlers "for touch" alongside the existing pointer ones. Doing the latter causes double-handling: a touch now fires both the pointer path and the new touch path, and a subsequent compatibility mouse event synthesized by the browser can fire a third time, each potentially calling `updateOutline`/`onDrag` with a slightly different computed point — jittering the drag or, worse, both handlers racing to grab a different handle.
-
-**Why it happens:**
-It's an easy mistake for a task framed as "add touch support" to reach for touch-specific APIs (`ontouchstart`, `e.touches[0]`) as a mental default, without first checking that Pointer Events already cover touch, mouse and pen in one code path in this exact file.
-
-**How to avoid:**
-Grep for `onPointerDown`/`onPointerMove`/`onPointerUp` in every viewer before writing anything, and add new behavior (bigger hit targets, `touch-action`, `select-none`) to those existing handlers/elements rather than introducing a second event system. If a genuinely touch-only affordance is needed (e.g., a two-finger pan on the plan/side view), gate it on `event.pointerType === "touch"` inside the same pointer handlers, not a separate listener family.
-
-**How to keep desktop drag provably intact:**
-Since there is no Playwright suite yet (per `CLAUDE.md`: "Playwright remains prescribed but not yet installed"), desktop regression protection for this milestone has to come from (a) a deliberate manual pass with an actual mouse on every viewer after each touch-related change, exercising drag-start, drag-move across the full range, and drag-end/cancel, and (b) keeping the geometry math itself (`solveSideProfileDrag`, the outline drag solver) completely untouched — those are pure functions already covered by golden-fixture unit tests, so a touch change should only ever touch event wiring, never the solver call it feeds.
-
-**Warning signs:**
-A drag that used to feel smooth with a mouse now stutters, snaps, or occasionally drags the wrong handle after a touch-support change; `git diff` on a "touch support" commit shows edits inside `solveSideProfileDrag`/`updateOutline` call sites rather than only in event-handler/DOM code.
-
-**Phase to address:**
-Touch & Responsive Retrofit phase — call out "no `onTouchStart`/`onTouchMove`/`onTouchEnd` additions; extend the existing Pointer Event handlers" as an explicit plan constraint, and require a manual desktop-mouse pass as a check, not just a phone pass.
-
----
-
-### Pitfall 6: `h-full`/`overflow-hidden` viewport-height chain breaks under iOS Safari's dynamic toolbar
-
-**What goes wrong:**
-`app/layout.tsx` deliberately clamps `html` and `body` to `h-full` (which resolves against the viewport) with `overflow-hidden`, specifically so that only inner panels scroll, never the whole page — the file's own comment explains this was chosen over `min-h-full` to prevent page-level scroll from swallowing panel-level scroll. On iOS Safari, the viewport height Tailwind's `h-full`/`vh`-based sizing resolves against is **the largest possible viewport** (toolbar hidden), not the currently visible one — so on load, with the address bar and tab bar showing, the bottom slice of every design screen (controls footer, VIEWER/DATA tab strip, save button) sits behind Safari's chrome and is clipped rather than scrollable, because the whole point of this layout was to make the *outer* box non-scrolling.
-
-**Why it happens:**
-`100vh`/`h-full` was a correct, deliberate choice for desktop browsers, where the viewport height is stable. iOS Safari's collapsing/expanding toolbar makes "the viewport height" a moving target that classic viewport units don't track.
-
-**How to avoid:**
-Switch the outer clamp in `app/layout.tsx` from `h-full` (in the sense that resolves off `100vh`) to `100dvh` (dynamic viewport height, supported in all major engines since 2023, including current iOS Safari) with a `100vh` fallback via `@supports`, per this app's principle of "one place owns the rule" rather than patching every screen individually. Since this is the single shared clamp every design screen inherits (`app/layout.tsx`'s own comment: "passes full-height flex sizing down to the design screens' own flex-1 panels"), fixing it once here is the correct scope — don't chase it screen-by-screen.
-
-**Warning signs:**
-On an actual iPhone (not desktop Safari's responsive mode, which doesn't reproduce the collapsing toolbar), the bottom of a design screen's sidebar or tab strip is cut off or unreachable when the address bar is showing, and only appears after scrolling triggers the toolbar to collapse.
-
-**Phase to address:**
-Touch & Responsive Retrofit phase, and specifically early in it — this is the shared root-layout clamp every other phone-layout fix sits on top of, so getting it wrong first means re-testing every screen twice.
-
----
-
-### Pitfall 7: The fixed two-column shell "stacks" by hiding content, not reflowing it
-
-**What goes wrong:**
-Every design screen editor (`outline-editor.tsx`, `rail-band-editor.tsx`, `fin-placement-editor.tsx`) is `flex flex-nowrap` with a `basis-[340px]` sidebar and a `basis-[480px]` main panel — there is no `flex-wrap`, no `md:flex-col`, nothing that lets these stack today. The tempting quick fix under time pressure is `hidden md:flex` on the sidebar (or on the viewer) to make *something* fit on a phone, which "works" in the sense that the layout no longer overflows — but it silently removes the controls (or the drawing) rather than reflowing them below/above each other. `SiteNav`'s six nav links plus wordmark, settings, save and auth control are in the same position: a flex row with no wrap or overflow handling, so on a 375px-wide screen they will either overflow horizontally or need to be hidden behind a menu that doesn't exist yet.
-
-**Why it happens:**
-Building responsive layout from zero breakpoints under a milestone deadline creates strong pressure to reach for `hidden` as a one-line fix, because it's the fastest way to make a `git diff` look small and a screenshot look "not broken."
-
-**How to avoid:**
-For each editor, the stacking answer is a real reflow — sidebar controls above (or in a bottom sheet/tab below) the viewer, not a `hidden` sidebar — because every control the sidebar holds is required to shape the board; hiding it makes the screen decorative on a phone, not "touch-first." For `SiteNav`, this milestone's own requirement ("sign in, pick a preset, open a saved board... shape it across all five design screens... save it, read the summary" *on a phone*) is unreachable if the screen-switching nav links are hidden with no replacement — they need a genuine phone nav pattern (a menu, a bottom bar, a scrollable strip), not `hidden sm:flex`.
-As a mechanical check: grep the diff of every "make it responsive" commit for `hidden` classes added without an adjacent `md:hidden`/replacement control appearing in the same file — a one-way `hidden` with no counterpart is the smell.
-
-**Warning signs:**
-A phone screenshot of a design screen "looks clean" but a control that exists on desktop (a slider, the construction-lines toggle, a nav link) is nowhere on the phone version and there's no way to reach it.
-
-**Phase to address:**
-Touch & Responsive Retrofit phase — make "every control reachable on a phone, not merely not-overflowing" an explicit UAT criterion per screen, since the milestone's stated goal ("Touch-first, not merely unbroken") is exactly the failure mode this pitfall describes.
-
----
-
-### Pitfall 8: iOS Safari zooms the whole page when a shaper taps a measurement field
-
-**What goes wrong:**
-`components/design/measure-field.tsx` — the numeric input every slider row's typed-entry box uses across all five design screens — sets its input class to `text-sm` (14px in this project's Tailwind scale) unconditionally. iOS Safari auto-zooms the viewport on focus for any input whose *rendered* font size is under 16px (an Apple accessibility heuristic, not a bug to work around by disabling zoom). On a phone, tapping any dimension field zooms the whole page in, and the shaper has to manually pinch back out to keep working — on a screen already narrow, this is disruptive on every single numeric entry.
-
-**Why it happens:**
-`text-sm` was a reasonable choice for a compact desktop control (this codebase's shadcn `Input` base component, by contrast, is `text-base` — 16px — with a deliberate `md:text-sm` override that only shrinks it back down on wider ("desktop") viewports, i.e. shadcn already ships the correct pattern; `measure-field.tsx` doesn't follow it).
-
-**How to avoid:**
-Match the shadcn `Input` pattern already present in this repo: 16px (`text-base`) by default, shrunk to `text-sm` only at `md:` and above, or gate on `@media (pointer: coarse)` if the intent is "coarse pointer gets bigger text" rather than "narrow viewport gets bigger text" (a phone in landscape or an iPad can be "wide" while still being touch). Do this for every fixed-`text-sm`/`text-xs` numeric input the phone-support pass touches, not only `measure-field.tsx` — check the fin toe-aim table, order-form inputs, and any other typed-entry field.
-
-**Warning signs:**
-On an iPhone, tap any dimension/measurement input on any design screen — if the page visibly zooms in, the fix hasn't landed. This is trivially reproducible on real hardware or Safari's iOS Simulator (not Chrome DevTools, which doesn't model this behavior).
-
-**Phase to address:**
-Touch & Responsive Retrofit phase — treat this as a single, testable rule ("no numeric input renders under 16px effective font size") verified across all five design screens, since `measure-field.tsx` is shared by all of them and one fix likely closes most instances at once.
-
----
-
-### Pitfall 9: Porting the prototype's `halveDeckMark1` flag as a name instead of a decision
-
-**What goes wrong:**
-The prototype (`reference/project/Rails.dc.html`) calls its rail-section calculator for the INSTRUCTIONS example with `halveDeckMark1: true` (line ~1359), but that same file's `computeSection` function (line ~704) does **not** destructure or use a `halveDeckMark1` parameter anywhere — it is a dead flag in the reference implementation itself. A faithful line-for-line port would either (a) silently carry the same dead flag into `lib/geometry/rail-bands.ts`, producing an INSTRUCTIONS example rail with the ordinary, un-halved `deckMark1`, which technically "matches the prototype's actual behavior" but not its evident *intent* (a flag named `halveDeckMark1` was clearly meant to do something to the diagram's spacing), or (b) implement literal halving without checking whether that's what the founder actually wants the instructional diagram to look like — since the prototype has never rendered the halved version, there is no existing visual to match it against.
-
-**Why it happens:**
-"Port the prototype into a real formula" reads as "transcribe what the code does," but here what the code does and what its own naming/intent suggests are two different things — a mismatch that's invisible unless someone actually traces the parameter through `computeSection`'s destructuring, which is easy to skip when skimming a ~1600-line single-file prototype.
-
-**How to avoid:**
-Treat this as a genuine design decision, not a transcription task: trace `halveDeckMark1` through the reference file (confirmed above: it currently does nothing), then decide with the founder what a `halveDeckMark1` variant of `deckMark1` should actually compute (most likely `deckMark1 / 2`, given the existing `deckMark2 = deckMark1 / 2` pattern in the same function, but confirm rather than assume) before adding it as a real, tested parameter to `computeRailSection`/`computeSection` in `lib/geometry/rail-bands.ts`. Per Rule 1, this is pure geometry math: new parameter, unit tests for both `true` and `false`, and a regenerated golden fixture via `scripts/extract-prototype-rails-golden.mjs` reading the *founder's confirmed* intended behavior — not a hand-guessed number typed into the fixture, and not silently reproducing the prototype's current no-op.
-
-**Warning signs:**
-A PR that adds `halveDeckMark1` to `rail-bands.ts` with no accompanying change to `RailBandSpec`'s test coverage for `halveDeckMark1: true` producing a visibly different `deckMark1` than `false`; a golden fixture value for the INSTRUCTIONS example that was typed by hand rather than emitted by the extraction script.
-
-**Phase to address:**
-Rails Screen Completion phase — flag this explicitly in that phase's plan as "confirm intended `halveDeckMark1` behavior with the founder before implementing" rather than treating it as a mechanical port.
+**What goes wrong:** The site takes payment on a plan whose terms limit it to "personal or non-commercial use" [H, Vercel Terms §4]; Vercel can restrict it; Hobby teams exceeding included usage can be paused for 30 days [H]. The Hobby page read today does not define "commercial"; the research file says taking payment is commercial (treat it that way).
+**Prevention:** Move to Vercel Pro (developer seat $20 per user per month [H]) **before** the first live charge; add the cost to the price floor (research: running cost about $20-35/month). Check Neon and Resend free-plan limits against expected subscriber email volume (annual reminders, billing notices, price-change mails).
+**Phase:** Phase F (go-live checklist), earlier if Pro files move to the server (long runs).
 
 ---
 
-### Pitfall 10: Hand-transcribing the INSTRUCTIONS example's expected numbers instead of regenerating the fixture
+## Moderate Pitfalls
 
-**What goes wrong:**
-The INSTRUCTIONS tab's example rail is a new, previously-unported code path with no existing golden fixture. Under time pressure, it's tempting to eyeball the prototype's rendered output (or compute the numbers by hand from the formulas) and type the expected values straight into a new test, rather than running `scripts/extract-prototype-rails-golden.mjs` (or extending it) against the prototype's own functions with `halveDeckMark1` wired in. This is exactly the practice `CLAUDE.md`'s Rule 1 forbids: "Never hand-transcribe an expected number — regenerate the fixture."
+### M1. 3D Secure/SCA failures and failed renewals (UK/EU cards)
+**What goes wrong:** An initial payment with a challenge fails in Clerk Billing (C1); a renewal that needs a challenge cannot show one because the customer is absent. Stripe's docs note that off-session payments may not support 3DS and that `requires_action` means "Ask the customer to return to your application to complete payment" [H].
+**Prevention:** If the rail supports it, bring the customer back with an email link; Stripe retries (Smart Retries: up to 8 attempts within 2 weeks for new accounts, no retry on hard declines [H]) apply only on Stripe-Billing-based setups, not Clerk Billing. Under Clerk Billing assume **one failed renewal = access removed**; mitigate with (a) annual plans, (b) an email through Resend on `pastDue` with a link to update the card, (c) the founders' grace (C7).
+**Phase:** C.
 
-**Why it happens:**
-The extraction scripts are built to pull fixtures for the *existing* rail-band code paths; a brand-new variant (`halveDeckMark1`) isn't wired into `extract-prototype-rails-golden.mjs` yet, so producing a fixture for it requires touching the extraction script first — a step that's easy to skip if a hand-typed number "looks about right" and the test passes.
+### M2. Chargebacks and the statement descriptor
+**What goes wrong:** An unrecognised charge ("CLERK", or a personal name) becomes a dispute. At low volume a single dispute is a large share of transactions. Stripe debits the amount plus fee when a dispute opens; most customers can file within about 120 days; responses are due in 7-21 days [H]. The dispute fee was not on the Stripe pages I read (commonly about $15; verify) [L].
+**Prevention:** set a recognisable statement descriptor ("SHAPERASSISTANT.COM"); put the cancel link and receipts email front and centre; respond to every inquiry immediately (Stripe warns unanswered inquiries become unwinnable chargebacks); proactive refund is usually cheaper than a dispute for a $5 charge.
+**Phase:** F.
 
-**How to avoid:**
-Extend `scripts/extract-prototype-rails-golden.mjs` to also call the prototype's `computeSection` with the `howToRead`-style inputs (once `halveDeckMark1` is actually implemented per Pitfall 9) and emit its result into `prototype-rails-golden.json` (or a new fixture file alongside it), then write the new `lib/geometry/rail-bands.ts` test against that generated fixture, matching this project's existing pattern for every other geometry function.
+### M3. Refund policy contradicts what the law gives
+**What goes wrong:** Terms §8 says "payments are not refundable" except where the law requires; EU/UK/AU rights, the California ARL and card networks all push the other way. Clerk cannot refund; the founder refunds in Stripe and must also cancel the Clerk subscription.
+**Prevention:** one policy: 14 days, no questions asked, for any first payment and any annual renewal (matches UK renewal cooling-off, C5); a written refund runbook (Stripe refund, Clerk cancel, entitlement re-lock, email confirmation). Stripe notes refunds do not return processing and conversion costs.
+**Phase:** E and F.
 
-**Warning signs:**
-A new test file for the INSTRUCTIONS example rail with literal numeric expectations and no corresponding new entries in `lib/geometry/__fixtures__/prototype-rails-golden.json`, or `npm run golden` not touching any file when it's run after the INSTRUCTIONS work.
+### M4. Trial abuse and trial design
+**Facts [H, Clerk docs]:** one free trial per user in an app; tied to the **verified primary email**; deleting and re-signing up with the same email grants no second trial; card required by default and can be turned off; end of trial moves to Free without charge if the plan is canceled or no card; a failed charge at the end moves to Free immediately; 1 to 365 days; plan trial-setting changes apply only to new trials; switching plans mid-trial ends the trial and charges a full period; no 3DS even for trial renewals.
+**What goes wrong:** Plus-addressing and disposable emails get a second trial. The real cost is low for this app unless trials let the user generate server files at scale (C6).
+**Prevention:** do not over-engineer; use a card-optional trial that falls back to Free (no surprise charge, no ARL conversion), rate-limit server file generation per user, and keep any "short pass" (the Slopes-style day/trip pass in the research) separate from the one-trial rule. If a card is required, treat the trial-to-paid conversion as an ARL event (C5) with a reminder email. Note the benchmark in the research: card-required trials convert 25-35% but reduce sign-ups.
+**Phase:** C.
 
-**Phase to address:**
-Rails Screen Completion phase — this is a mechanical, checkable gate: run `npm run golden` as part of that phase's own verification and confirm the diff includes the new fixture values, not zero diff.
+### M5. Price too low for the fees; currency complaints
+**What goes wrong:** At $5/month Clerk plus Stripe leaves about $4.52 (research), less tax (C2) and less the +1.5% international card fee; a Japanese, Brazilian or Indonesian shaper sees a USD charge plus their bank's conversion fee. Clerk is USD only [H].
+**Prevention:** keep the price floor at about $5/month or an annual plan; show "billed in US dollars; your bank may convert" at checkout; consider local-currency prices only after the rail supports them.
+**Phase:** A.
 
----
+### M6. Privacy and terms pages are not ready for money
+**Findings from reading the live source today:**
+- `content/legal/privacy.md` still has a literal **`[PAYMENT PROVIDER]`** placeholder in the "who else sees it" table (line 48).
+- It says payment is handled by "our payment provider" and only "the last four digits" reach us; once billing exists, name Clerk and Stripe (and any merchant of record), the data each holds, and where it is processed.
+- Add the retention rule for billing/tax records (privacy §retention already allows "records we're required to keep for tax or legal reasons"), the founders' record, and the consent record in C5.
+- The terms say disputes go to San Diego courts under California law (§14); EU/UK/Australian consumers keep their local mandatory rights regardless [L], so keep the clause but do not rely on it.
+- §11 caps liability at 12 months of payments; consumer guarantees in the UK/EU/Australia cannot be excluded [L].
+**Phase:** E, with a lawyer's read.
 
-### Pitfall 11: Coordinate-system mismatch porting the plan/side reference SVGs and the moved background asset
+### M7. Webhook and billing infrastructure on a free-tier stack
+**What goes wrong:** A deploy or Neon cold start makes the handler time out; Svix retries; duplicate processing; or the handler throws after partially updating.
+**Prevention:** idempotent handler (event id table), small work in the handler (record then process), return 5xx on failure, a daily reconciliation job (C6), alerts when no billing event has arrived for N days after launch.
+**Phase:** B/C.
 
-**What goes wrong:**
-The prototype's board-outline plan and side reference views are raw SVG `path` data baked against a specific `viewBox` (e.g. `viewBox="0 0 3.7135 10.4996"` for the plan, `viewBox="3.98 0.32 1.09 9.87"` for the side) that is tightly coupled to the accompanying `assets/rail-bands-plan-bg.png`'s own pixel dimensions and crop. The milestone context notes this background artwork moves from `reference/project/assets/rail-bands-plan-bg.png` into `public/`. If the move changes the image's dimensions (re-export, re-compression, or an accidental crop) without re-deriving the `viewBox`/path coordinates to match, the reference paths will silently drift off the background artwork — legend lines land in the wrong place relative to the board outline, off by an amount too subtle to notice at a glance but wrong enough to mislead a shaper about where a rail section actually sits.
+### M8. Support load lands on one person
+**What goes wrong:** Billing questions arrive at support@ (Zoho free plan, one inbox) with no billing page to point to; the Contact form and Resend are only wired for sending.
+**Prevention:** a short Billing FAQ page (cancel, refund, receipts, why a card failed, founders' deal); reply templates; link "Manage plan" from the account menu; do not promise sub-day replies in the terms.
+**Phase:** E.
 
-**Why it happens:**
-The prototype's SVG paths are pre-computed decorative overlay geometry (not derived live from `lib/geometry/` at path-string granularity), so nothing programmatically ties them to the PNG's exact pixel grid — the coupling is implicit, established once by eye when the prototype was built, and easy to break by treating the asset move as "just copy the file."
-
-**How to avoid:**
-Move the PNG byte-for-byte (same dimensions, same crop) rather than re-exporting it, and carry the prototype's exact `viewBox` values across unchanged. Verify visually, side-by-side, that the ported plan/side view's overlay lines land on the same features of the background art as the prototype's own rendering — not just that the component renders without errors.
-
-**Warning signs:**
-The plan/side reference view renders without console errors but a rail-section boundary line visibly doesn't align with the board outline drawn in the background image when compared against a screenshot of the prototype.
-
-**Phase to address:**
-Rails Screen Completion phase — a specific verification step: screenshot the prototype's plan/side view and the ported one at the same zoom and diff them visually.
-
----
-
-### Pitfall 12: Two different print pipelines exist in this app — folding INSTRUCTIONS into "print" without picking one
-
-**What goes wrong:**
-This codebase already has two structurally different print paths: (1) the jsPDF-built, millimetre-precise PDF pipeline (`build-template-pdf.ts`, `build-overview-pdf.ts`, `build-strip-pdf.ts` — programmatic `doc.rect()`/`doc.text()` calls against an `mm`-unit `jsPDF` document, with dedicated snapshot tests for furniture placement like the scale-square), and (2) the Summary order form's native browser `@media print` DOM path (`order-form.css`, driven by `use-print-fit.ts`'s CSS-`zoom` fit-to-page hook). The prototype's own "Include Rail Band Instructions in Print" feature is neither of these — it builds a raw HTML string and prints it via a hidden `<iframe>` + `window.print()`, with its own ad hoc `zoom:0.74` CSS scale factor and `page-break-before` declarations that have meaning only inside *that* throwaway document. Naively porting "fold this into print" without first deciding which of this app's two existing pipelines the INSTRUCTIONS sheet joins — and then reusing the prototype's `zoom:0.74` number, or its `page-break-before` CSS, as if it means something in either pipeline — produces either a broken jsPDF call (jsPDF has no CSS, no `zoom`, no `page-break-before` — it's imperative drawing in mm) or a `@media print` page that scales wrong for no derivable reason.
-
-**Why it happens:**
-The prototype's print mechanism is self-contained and coherent *within its own single-file architecture*, but it was never built against either of this app's two production print pipelines, so its literal scale/page-break numbers are prototype-local constants with no cross-pipeline meaning.
-
-**How to avoid:**
-Decide explicitly, as a design step before implementation, which pipeline "Include Rail Band Instructions in Print" belongs to — most likely the Overview Sheet's jsPDF builder (`build-overview-pdf.ts`), given the milestone's framing of "everything a shaper prints" and that INSTRUCTIONS content (a diagram plus explanatory text) is closer to that sheet's one-page-of-everything model than to the order form's DOM-based layout. Whichever is chosen, express the instructions sheet's scale in the pipeline's own native units (mm for jsPDF, matching `PAGE_MARGIN_MM`/paper-size constants already in `use-print-fit.ts` and `build-*-pdf.ts`) rather than translating the prototype's `zoom:0.74` number, which was tuned for an entirely different rendering context and carries no correct value here.
-
-**Warning signs:**
-A PR that introduces a literal `0.74` (or any prototype-sourced CSS `zoom`/scale constant) into a `.ts` file under `components/template/`; new print code that imports both a `jsPDF` builder and CSS `@media print` rules for the same feature, suggesting the pipeline choice was never actually made.
-
-**Phase to address:**
-Rails Screen Completion phase — resolve the pipeline choice during planning/discussion, before any print code is written, since it determines which files the feature touches at all.
+### M9. Pricing page overpromises
+**What goes wrong:** Tier lists on the pricing page and the actual gates differ (a feature appears in two tiers, or the page says unlimited when it is a number). The GUIDE tab (84 cards) and marketing material can describe a feature that moved.
+**Prevention:** one feature-and-limit table in code (`lib/entitlements`) that renders the pricing page, the gates and the Playwright expectations; the pricing page cannot drift because it is generated.
+**Phase:** B/C.
 
 ---
 
-### Pitfall 13: Adding a new print sheet regresses the print output that already measures true
+## Minor Pitfalls
 
-**What goes wrong:**
-v1.1's Phase 7 proved every existing printed page byte-identical to the pre-milestone build and ruler-true 1:1 for the Full Sized Template. Folding a new optional INSTRUCTIONS sheet into whichever pipeline it joins (Pitfall 12) risks silently changing that guarantee if the new sheet's page is inserted *before* existing pages (shifting page numbers/ordering any downstream code or test asserts against), if it changes the measured content height `use-print-fit.ts` scales against (if it lands in the order-form's DOM path), or if it nudges shared furniture-placement constants (`PAGE_MARGIN_MM`, the 2in scale-check square's position) while being implemented.
-
-**Why it happens:**
-Print code in this app is already tuned to sub-millimetre precision with dedicated regression tests (`build-template-pdf.test.ts`'s "page-0 furniture never overlaps" suite, `build-strip-pdf.test.ts`'s scale-square/name-block placement checks) — any shared constant or shared measurement hook touched "just to plumb the new sheet through" can move a rectangle by a fraction of a millimetre that a human reviewer won't see on a rendered preview but that an existing snapshot test would catch, if run.
-
-**How to avoid:**
-Make the INSTRUCTIONS sheet strictly additive: its own new page(s), added in a way that never renumbers, resizes, or reflows existing pages when the "Include Rail Band Instructions in Print" toggle is off (the default should almost certainly be off, mirroring the prototype's `printIncludeInstructions: true` default being a red flag to check rather than copy — confirm with the founder whether v1.2 wants it on or off by default). Before merging, regenerate every Imperial fixture/PDF from the pre-v1.2 commit and diff byte-for-byte against the post-v1.2 output **with the new toggle left off** — repeating exactly the verification method that closed out Phase 7 — plus a second pass with the toggle on, verified against a ruler for anything claiming 1:1 scale.
-
-**Warning signs:**
-`npm test` passes but nobody re-ran the byte-identical PDF diff from Phase 7's verification method; the scale-square's rect coordinates in `build-template-pdf.test.ts` or `build-strip-pdf.test.ts` change in a diff that also touches unrelated instructions-sheet code.
-
-**Phase to address:**
-Rails Screen Completion phase — carry forward Phase 7's exact verification method ("every Imperial PDF from the pre-milestone commit, byte-identical") as this phase's own regression gate for the toggle-off case.
+- **Sole-proprietor paperwork.** Stripe onboarding (identity, bank, business name/EIN or SSN), income reporting (1099-K from Stripe), local business licence. Mention to the CPA. Prevention: do onboarding well before launch, not on launch day.
+- **Clerk Billing and mobile.** Checkout is web only; no Apple/Google in-app purchase [H]. The app is a web app and a home-screen app on iOS; do not wrap it as a native app without revisiting.
+- **Annual-plan discount maths.** The annual plan should be roughly 2 months free; a larger discount cannibalises monthly revenue and shortens the reminder duty to once a year.
+- **Test cards for the run-through.** The founder's "buy, unlock, cancel, re-lock" test should also cover: a 3DS-required card, a declined renewal, a refund, a deleted account with an active plan, and a founder's expired card.
+- **The founder's own dev Clerk user** (noted in memory: no pro mark on the dev instance) — plan for a comp entitlement flag so the founder can test every tier without paying.
+- **Colorado and local taxes.** Home-rule jurisdictions (Denver and others) tax separately; not an issue until sales volume reaches their thresholds.
+- **Sending annual reminders to deleted/anonymised users.** Delete or suppress reminder jobs on account closure.
 
 ---
 
-### Pitfall 14: The on-screen "1:1 actual size" claim is a CSS convention, not a physical guarantee — and the codebase already knows this
+## Phase-Specific Warnings
 
-**What goes wrong:**
-"View Full Sized" claims a rail cross-section renders at true 1:1 scale on screen, to be held against foam. CSS defines `1in = 96px` (and `1mm`, `1cm` etc. derived from that) as a fixed, device-independent *reference pixel* convention — browsers are not required to make that correspond to an actual physical inch on the display it's rendered on, and in practice it doesn't reliably: it depends on the screen's real pixel density and on any OS-level display scaling, both of which the browser reports incompletely (`window.devicePixelRatio` reflects device pixel density relative to CSS pixels, but does **not** reveal a display's physical PPI, and does **not** change when a user pinch-zooms or uses the browser's own zoom control — meaning a shaper who has zoomed their browser to 125% for readability gets a "1:1" rail cross-section that is actually 25% oversized, with no signal anywhere that this happened).
+Suggested phase names (the roadmapper will renumber from 24).
 
-**Why it happens:**
-It's an extremely common, reasonable-looking assumption that "1 CSS inch on screen ≈ 1 real inch," because on a large fraction of standard desktop monitors it happens to be close. It breaks down hardest on phones (where "standard screen" density assumptions vary far more, and where OS text-size/zoom accessibility settings are commonly non-default) — exactly the surface this milestone is adding the modal to.
+| Phase | Likely pitfall | Mitigation |
+|-------|----------------|-----------|
+| A. Billing rail and compliance groundwork (spike, no UI) | C1 rail gaps; C2 California tax; C3 VAT/GST; M5 price floor | Decide rail with 3DS, tax and currency explicitly; CPA call; per-country sell/not-sell list; price floor |
+| B. Entitlements and server enforcement (incl. Pro files on the server) | C6 drift, boolean helper, client-only files; C8 limit rules; M7 | `entitlementsFor()`, server gates on every write, idempotent webhooks, reconcile script, additive DB tables first on production |
+| C. Plans, pricing page, checkout, manage/cancel, lifecycle emails | C5 disclosures/cancel/reminders; M1 failed renewals; M4 trials; C4 notices | Consent record, in-app cancel, annual reminder job, email on pastDue, price-change mailer |
+| D. Founders' reward and hand-marked accounts | C7 lapse, price lock, cutoff, backdoor marks | Own `founder` table, grace rule, one UTC cutoff, remove `metadata.plan`, comp flag |
+| E. Terms, privacy, billing FAQ | C4 "any time", M3 refunds, M6 placeholder | Lawyer pass on §3, §5, §8, §9, §13, §14; fix `[PAYMENT PROVIDER]`; founders' page |
+| F. Test-money run-through and go-live | C9 test/live; C10 Vercel; M2 chargebacks; C2 CDTFA registration done | Written live smoke test; Vercel Pro; statement descriptor; seller's permit before first charge |
 
-**How to avoid:**
-The milestone context is explicit that v1.2 accepts the prototype's own approach — a standard-screen assumption, no calibration step — so the right prevention here is not "add calibration" (out of scope by decision) but "be honest and consistent about the assumption": (1) express the modal's SVG dimensions using the same fixed CSS-absolute-unit convention the prototype used (`width="Xin" height="Yin"` or an equivalent 96px/inch constant), matching the same mental model `use-print-fit.ts` already documents in this codebase ("CSS px per inch, measured rather than assumed — a zoomed or high-DPI context is not 96" — note that hook actually *measures* a live 1-inch probe element rather than hardcoding 96, which is the more defensible technique and worth reusing here rather than a bare 96 constant); (2) never let this modal's SVG take the "scale to fill its container" treatment every *other* viewer in this app deliberately uses (`preserveAspectRatio`, `viewBox`-driven auto-fit) — that pattern is correct for interactive editors and actively wrong for a view whose entire purpose is a fixed physical size; and (3) word the UI honestly (something like "sized for a standard screen — your actual screen or browser zoom may vary slightly"), rather than presenting an unqualified "actual size."
-
-**Warning signs:**
-The modal's SVG is given `width="100%"` or wrapped in a responsive/auto-fit container instead of a fixed physical dimension; browser zoom changes the rendered size of the modal's cross-section (it should, honestly, since that's the real limitation — but the UI should say so rather than imply otherwise); no on-screen disclaimer exists at all.
-
-**Phase to address:**
-Rails Screen Completion phase — reuse `use-print-fit.ts`'s "measure a live probe element, don't hardcode 96" technique for the modal's scale constant, and require the honesty-disclaimer copy as part of that phase's UAT, not as a follow-up polish item.
+**Research flags:** Phase A needs deeper research (rail comparison against real EU/UK card tests; Clerk answers on country limits, coupon duration, past-due `has()` behaviour). Phase E needs a human lawyer. Phases B, C and F are standard patterns.
 
 ---
 
-### Pitfall 15: Touch-first rework drops keyboard and screen-reader access that already worked
+## Where a human must look
 
-**What goes wrong:**
-Reworking controls for touch tends to optimize for "big enough to tap" and quietly lose "reachable by Tab" or "announced correctly" along the way — e.g., the plan/side reference view's legend checkboxes could be reimplemented as large touch-friendly chips that are `div`s with `onClick`/`onPointerDown` instead of real `<input type="checkbox">`/`<button>` elements, losing native keyboard activation, focus rings, and checked-state announcement; or a drag-only interaction (nudging an outline/rocker handle) gains no keyboard equivalent even though the mouse-era version was already keyboard-inaccessible and this was the natural moment to fix it, not just port the gap forward onto touch too.
-
-**Why it happens:**
-Touch and keyboard/screen-reader access are easy to conflate as "the same non-mouse input problem," but they're orthogonal — a control can be touch-friendly and keyboard-invisible at the same time, and testing on a phone (the milestone's explicit acceptance method) will never surface a keyboard/screen-reader regression.
-
-**How to avoid:**
-Keep real interactive elements (`<button>`, `<input>`) under any new touch-sized visual chrome rather than reimplementing them as styled `div`s with pointer handlers — Base UI (this project's component foundation) already gives accessible primitives for checkboxes/toggles; use them instead of hand-rolled touch chips. For drag-only handles that remain mouse/touch-only after this milestone, that's an accepted pre-existing gap (don't scope-creep it into v1.2), but don't let *new* v1.2 controls (legend checkboxes, the INSTRUCTIONS Flat/Domed toggle, "View Full Sized" trigger) introduce a *fresh* keyboard/screen-reader gap where none existed before.
-
-**Warning signs:**
-Tab through a design screen after the phone-support pass lands — any new control from this milestone that a mouse/touch user can operate but Tab skips over, or that a screen reader announces as an unlabeled `div`, is a regression introduced by this work, not a carried-forward gap.
-
-**Phase to address:**
-Touch & Responsive Retrofit phase and Rails Screen Completion phase both — each new interactive element either phase introduces needs a keyboard-and-labeling check alongside its touch check, not after.
+1. **Consumer/commercial lawyer** (one hour, flat fee): terms §3, §5, §8, §9, §13, §14; the founders' offer wording; the EU consent checkbox and withdrawal button text; the cancellation and refund policy; the "may change at any time" clause as in C4.
+2. **CPA with California sales-tax experience:** CDTFA registration, filing frequency, tax-inclusive or exclusive pricing, whether a California buyer's address rule applies to Stripe/Clerk data, Non-Union OSS or UK VAT if overseas buyers are accepted, 1099-K.
+3. **Clerk support (written answers, keep them):** Brazil/India/etc. restriction (seller or buyer?), 3DS roadmap, tax roadmap, coupon "forever" duration, how `has()` behaves while `pastDue`, trial settings for card-optional, whether Clerk Billing can sit beside Stripe Managed Payments (my inference is no).
 
 ---
-
-## Technical Debt Patterns
-
-| Shortcut | Immediate Benefit | Long-term Cost | When Acceptable |
-|----------|-------------------|-----------------|------------------|
-| `hidden md:flex` on a sidebar/nav to "fix" phone overflow | Layout stops overflowing today, fast | Controls become unreachable on a phone; contradicts the milestone's own "touch-first, not merely unbroken" goal | Never for this milestone — acceptable only as a *temporary* dev-time scaffold immediately replaced by a real reflow before the phase's UAT |
-| Copying the prototype's `zoom:0.74`/CSS-print constants into the new print path | Saves re-deriving a scale value | Produces a wrong or meaningless scale in either of this app's actual print pipelines (Pitfall 12) | Never — always re-derive in the target pipeline's own units |
-| Adding `onTouchStart` handlers alongside existing `onPointerDown` handlers | Feels like "explicitly handling touch" | Double-fires drag logic, regresses desktop pointer/mouse behavior (Pitfall 5) | Never in this codebase — Pointer Events already unify the input types |
-| Disabling pinch-zoom (`user-scalable=no`/`maximum-scale=1`) to stop iOS input-zoom | One-line fix, no font-size auditing needed | Removes a core accessibility affordance for low-vision users app-wide, for every screen, to fix a problem that's local to a handful of undersized inputs | Never — fix the font-size instead (Pitfall 8) |
-| Hand-typing the INSTRUCTIONS example's expected numbers into a new test | Faster than wiring up the extraction script | Violates Rule 1 directly; a wrong hand-derived number ships as "verified" | Never — this project's own constitution forbids it |
-
-## Integration Gotchas
-
-| Integration | Common Mistake | Correct Approach |
-|-------------|-----------------|-------------------|
-| jsPDF (`build-overview-pdf.ts`, `build-template-pdf.ts`) | Treating it like a DOM/CSS renderer (reaching for `zoom`, `page-break-before`, `%`-based sizing) | Everything is imperative mm-unit drawing calls (`doc.rect`, `doc.text`); express any new content that way |
-| Base UI `Dialog`/`SliderPrimitive` (`components/ui/*`) | Reimplementing touch-sized variants as custom markup instead of using the primitive's own props/data-attributes | Extend the existing shadcn/Base UI wrapper components (size variants, `data-*` styling) rather than forking new touch-only components |
-| Pointer Events (native browser API, not a package) | Assuming `touch-action`/`user-select`/`-webkit-touch-callout` are redundant with each other | They are three independent CSS properties governing three independent iOS behaviors (scroll/zoom gesture, text selection, long-press callout) — set all three where needed |
-
-## Performance Traps
-
-| Trap | Symptoms | Prevention | When It Breaks |
-|------|----------|------------|-----------------|
-| Re-rendering the full SVG viewer tree on every `pointermove` during a phone drag | Visible jank/frame drops on lower-powered phone GPUs, worse than the same drag felt on a desktop | Confirm drag updates still flow through the same uncached, props-driven redraw path already used for mouse (per `rocker-viewer.tsx`'s own comment: "nothing here is cached across renders") and that nothing new memoizes incorrectly mid-drag | Noticeable on mid-range Android devices well before it's noticeable on any desktop or recent iPhone |
-| Loading the moved `rail-bands-plan-bg.png` at full desktop resolution on a phone viewport that displays it much smaller | Slower first paint of the rails plan/side view on cellular connections | Serve it via Next's `<Image>` with responsive sizing now that it lives in `public/`, rather than a bare `<img>` at native resolution | Matters once the image is reasonably large and the plan/side view is on the initial-load critical path for the rails screen |
-
-## Security Mistakes
-
-| Mistake | Risk | Prevention |
-|---------|------|------------|
-| None specific to this milestone beyond the app's existing surface | Touch/responsive/print work here is presentation-layer only — no new data paths, auth changes, or server actions are implied by the milestone description | Confirm this remains true during planning; if the INSTRUCTIONS/print work ends up needing any new persisted preference (e.g., a per-shaper default for the print toggle), route it through the existing units-preference precedent (account column + per-browser fallback) rather than inventing a new storage pattern |
-
-## UX Pitfalls
-
-| Pitfall | User Impact | Better Approach |
-|---------|-------------|-------------------|
-| "1:1" claimed without any caveat | A shaper cuts foam to a screen measurement that's quietly off by their browser zoom level or screen density | Honest, visible caveat text plus the measured-probe scale technique (Pitfall 14) |
-| Nav links/controls hidden with no phone equivalent | Shaper can't reach a screen or control they could reach on desktop | Real reflow/menu, never a bare `hidden` (Pitfall 7) |
-| Hover-only "this is draggable" affordance | Touch users get no visual hint a point is grabbable until they've already started dragging it | Pair hover affordances with a persistent touch-visible cue (the existing ring/dot drag-target styling in `outline-viewer.tsx` is mostly already visible without hover — verify the rocker/rails equivalents are too) |
-
-## "Looks Done But Isn't" Checklist
-
-- [ ] **Touch drag on outline/rocker viewers:** Often missing `select-none`/`-webkit-touch-callout:none` alongside the existing `touch-none` — verify a real iPhone long-press doesn't pop the text-selection callout over a drag handle.
-- [ ] **Phone layout for each design screen:** Often "passes" only because a control was hidden — verify every desktop-reachable control (including nav links) has a phone-reachable equivalent, not zero equivalent.
-- [ ] **INSTRUCTIONS print toggle:** Often wired into a print path that renders but hasn't been re-verified against Phase 7's byte-identical/ruler-true guarantee for the toggle-off case — verify by regenerating and diffing PDFs with the toggle off before considering this done.
-- [ ] **`halveDeckMark1` geometry:** Often "ported" as a literal no-op copy of the prototype's own dead parameter — verify a unit test actually asserts `deckMark1` differs between `halveDeckMark1: true` and `false`, backed by a regenerated (not hand-typed) fixture.
-- [ ] **"View Full Sized" on-screen modal:** Often built with a responsive/auto-fit SVG (matching every other viewer's pattern in this app) — verify the SVG uses a fixed physical-unit dimension instead, and that a disclaimer about screen/zoom variance is visible in the UI.
-- [ ] **Input font sizes on phone:** Often "fixed" only in the one field someone happened to test — verify every numeric input across all five design screens (not just `measure-field.tsx`) renders at ≥16px effective size on a touch device.
-
-## Recovery Strategies
-
-| Pitfall | Recovery Cost | Recovery Steps |
-|---------|----------------|------------------|
-| Nav/controls hidden instead of reflowed | LOW–MEDIUM | Revert the `hidden` classes, design an actual phone nav pattern (menu/bottom bar), re-verify every screen is reachable |
-| `zoom:0.74`-style prototype constant leaked into jsPDF code | LOW | Delete the constant, re-derive the instructions sheet's scale in mm against the chosen pipeline's own paper-size math |
-| `halveDeckMark1` shipped as a silent no-op | MEDIUM | Confirm intended behavior with the founder, implement it as a real parameter, regenerate the fixture, add the differential unit test, re-run `npm run golden` |
-| Byte-identical print guarantee broken by the new sheet | MEDIUM–HIGH (touches trusted, ruler-verified output) | Bisect which shared constant/measurement moved, restore it, re-run the full pre/post PDF diff from Phase 7's method before re-attempting the new feature |
-| Keyboard/screen-reader access lost on a new touch control | LOW | Swap the custom `div`+pointer-handler markup for the equivalent Base UI primitive; re-check Tab order and screen-reader labels |
-
-## Pitfall-to-Phase Mapping
-
-| Pitfall | Prevention Phase | Verification |
-|---------|-------------------|----------------|
-| 1–8, 15 (touch gesture handling, desktop regression, viewport/layout/input-zoom, accessibility) | Touch & Responsive Retrofit phase | Manual pass on a real iPhone and a real Android phone (not only DevTools emulation) plus a manual desktop-mouse pass on every viewer touched; Tab-order/screen-reader spot check on every new control |
-| 9–14 (INSTRUCTIONS geometry variant, prototype porting fidelity, print-pipeline choice, print regression, on-screen 1:1 honesty) | Rails Screen Completion phase | `npm test` + `npm run golden` diff showing new fixture entries (not zero diff); byte-identical PDF re-diff from Phase 7's method with the new print toggle off; visual side-by-side of the ported plan/side view against the prototype |
 
 ## Sources
 
-- Direct inspection: `components/outline/outline-viewer.tsx`, `components/rocker/rocker-viewer.tsx`, `components/fins/fin-viewer.tsx`, `components/ui/slider.tsx`, `components/ui/input.tsx`, `components/design/measure-field.tsx`, `app/layout.tsx`, `components/site-nav.tsx`, `components/summary/use-print-fit.ts`, `components/template/build-overview-pdf.ts`, `components/template/build-template-pdf.ts`, `components/template/build-strip-pdf.ts`, `lib/geometry/rail-bands.ts`, `reference/project/Rails.dc.html` (this repo, read 2026-09-07)
-- `/Users/kontoes/Code/shaper/CLAUDE.md` and `/Users/kontoes/Code/shaper/.planning/PROJECT.md` (project constraints, Rule 1, Phase 7 verification precedent)
-- [Bram.us — The Large, Small, and Dynamic Viewports](https://www.bram.us/2021/07/08/the-large-small-and-dynamic-viewports/) — `dvh`/`svh`/`lvh` semantics and browser support
-- [CSS-Tricks — 16px or Larger Text Prevents iOS Form Zoom](https://css-tricks.com/16px-or-larger-text-prevents-ios-form-zoom/) — iOS input auto-zoom threshold
-- [Defensive CSS — Input zoom on iOS Safari](https://defensivecss.dev/tip/input-zoom-safari/) — practical fix patterns including `@media (pointer: coarse)`
-- MDN Web Docs — `touch-action`, `user-select`, `-webkit-touch-callout`, Pointer Events, `devicePixelRatio` (general web-platform reference, not independently re-fetched this session but consistent with current spec/behavior)
+All read 2026-12-20; publication dates in brackets where shown.
 
----
-*Pitfalls research for: touch-first mobile support and prototype-ported print/instructional features, Shaper v1.2*
-*Researched: 2026-09-07*
+**Vendor docs [H]**
+- Clerk Billing overview: https://clerk.com/docs/guides/billing/overview
+- Clerk free trials: https://clerk.com/docs/guides/billing/free-trials
+- Clerk billing webhooks (Next.js): https://clerk.com/docs/nextjs/guides/development/webhooks/billing.md
+- Stripe pricing (fees, Tax 0.5%, Billing 0.7%, Managed Payments 3.5%): https://stripe.com/pricing
+- Stripe Managed Payments eligibility: https://docs.stripe.com/payments/managed-payments/eligibility
+- Stripe 3D Secure authentication flow: https://docs.stripe.com/payments/3d-secure/authentication-flow
+- Stripe disputes: https://docs.stripe.com/disputes/how-disputes-work
+- Stripe Smart Retries: https://docs.stripe.com/billing/revenue-recovery/smart-retries
+- Vercel Terms (Hobby personal/non-commercial, §4): https://vercel.com/terms
+- Vercel Hobby plan [updated 2026-11-12] and fair use guidelines [updated 2026-12-15]: https://vercel.com/docs/plans/hobby · https://vercel.com/docs/limits/fair-use-guidelines
+- CDTFA digital products, retailers: https://cdtfa.ca.gov/industry/retailers-and-purchasers-of-digital-products/retailers.htm
+- EU Your Europe, One Stop Shop: https://europa.eu/youreurope/business/taxation/vat/one-stop-shop/index_en.htm
+- ATO, GST for non-residents / imported digital products [updated 2025-09-11]: https://www.ato.gov.au/business/international-tax-for-business/gst-on-imported-goods-and-services/australian-consumers-importing-goods-and-services/
+- GOV.UK VAT guidance for digital services to consumers: https://www.gov.uk/guidance/the-vat-rules-if-you-supply-digital-services-to-private-consumers
+- Directive 2019/770 (EUR-Lex): https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32019L0770
+
+**Law-firm and advisor summaries [M]**
+- FTC Click-to-Cancel vacatur: WilmerHale (1 Aug 2025) https://www.wilmerhale.com/en/insights/client-alerts/20250801-eighth-circuit-vacates-the-ftcs-click-to-cancel-rule-but-federal-and-state-regulators-likely-to-remain-active · DLA Piper (July 2025) https://www.dlapiper.com/en/insights/publications/2025/07/ftcs-click-to-cancel-rule-voided
+- FTC 2026 ANPRM and ROSCA enforcement: Jones Day (May 2026) https://www.jonesday.com/en/insights/2026/05/ftc-revives-clicktocancel-rule-new-risks-for-subscription-businesses · Gibson Dunn https://gibsondunn.com/ftc-restarts-negative-option-rulemaking-after-eighth-circuit-vacatur-enforcement-under-rosca-continues/
+- California AB 2863: Fenwick https://fenwick.com/insights/publications/california-tightens-requirements-for-automatically-renewing-subscriptions · DWT https://dwt.com/insights/2024/10/ab-2863-updates-california-automatic-renewal-law · Latham (PDF, text not retrievable; read through search summary)
+- California SB 122: DLA Piper (July 2026) https://www.dlapiper.com/en/insights/publications/2026/07/california-expands-sales-and-use-tax-base-to-digital-products-key-takeaways · Greenberg Traurig https://www.gtlaw.com/es/insights/2026/7/california-sb-122-cdtfa-workshop-addresses-software-and-saas-tax-rules-effective-jan-1-2027
+- Colorado HB26-1223 and SaaS by state: TaxCloud (updated 21 Oct 2026) https://taxcloud.com/blog/saas-sales-tax-by-state/ · Crowe https://www.crowe.com/insights/tax-news-highlights/california-colorado-tax-software-and-saas-in-2027
+- EU withdrawal button: K&L Gates (8 July 2026) https://www.klgates.com/thought-leadership/New-EU-Withdrawal-Button-Requirement-Practical-Implications-and-Recommendations-for-US-and-Global-Online-Sellers-7-8-2026
+- UK subscription regime timing: Ashurst (7 May 2026) https://www.ashurstperkinscoie.com/en/insights/click-subscribe-comply-preparing-for-the-uks-new-subscription-contract-regime/ · Latham https://www.lw.com/en/insights/new-requirements-accelerated-for-uk-consumer-subscription-contracts
+- Price-change clauses: Euronews (3 Apr 2026) https://www.euronews.com/2026/04/03/rome-court-rules-netflix-price-hikes-illegal-opening-door-to-500-refunds · Bird & Bird (2025) https://cm.twobirds.com/en/insights/2025/germany/german-courts-have-repeatedly-found-unilateral-price-increases-or-service-changes · Douglas v. Talk America summaries (DWT 2007; Stanford CIS 2007) https://dwt.com/insights/2007/07/amending-terms-of-service--are-website-postings-enforceable
+- Australia unfair contract terms: Baker McKenzie https://insightplus.bakermckenzie.com/bm/consumer-goods-retail_1/australia-unfair-terms-penalties-countdown-from-9-november-2023-prohibitions-for-unfair-contract-terms-commence
+
+**Single-source or unverified [L]**
+- Non-Union OSS "no threshold" (vendor guide via search); CJEU Sky Österreich 9 July 2026 (secondary report); California free-trial notice window 3-21 days (committee analysis, not the enacted text); Stripe dispute fee amount; Clerk coupon duration; Clerk past-due `has()` behaviour; whether Managed Payments works with Clerk Billing.
+
+**Project files read**
+- `.planning/research/pricing-tiers-2026-11-15.md`, `.planning/PROJECT.md` (v1.8 section), `.planning/todos/pending/2026-12-10-build-pro-files-on-the-server-before-paid-tiers.md`, `lib/premium.ts`, `content/legal/terms.md`, `content/legal/privacy.md` (the `app/terms/page.tsx` and `app/privacy/page.tsx` pages only load these files).
