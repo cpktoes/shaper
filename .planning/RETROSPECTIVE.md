@@ -215,6 +215,46 @@
 
 ---
 
+## Milestone: v1.7 — Photo Tracing
+
+**Shipped:** 2026-12-20
+**Phases:** 1 (23) | **Plans:** 6 (18 tasks), plus 8 quick tasks and 1 fast task between v1.6's close and this one | **Sessions:** a handful, across 2026-12-18 → 2026-12-20
+
+### What Was Built
+- Phase 23: a Camera button on TEMPLATE; a full-screen Pick the Tips view with zoom, a level line through each tip and a ×6 loupe; the photo fitted behind the outline with its tips on the design's tips, under WINGS too, lined up through every view change; See-through, Crop to This Board, a chip, and Slate showing the photo as it is — the photo never leaving the device.
+- After the founder's look on the live site: the arrow keys move the last tip touched, a Crop Width slider for a busy product shot, a quarter-bigger loupe and the arrow-keys tip ringed (quicks 261220-j91, 261220-k0m).
+- Alongside on `main`: Millennium Foam's own Shape3D files for 58 of its 61 blanks, Arctic's default rockers, and Safari on a Mac printing every PDF through its own tab.
+
+### What Worked
+- **A sketch settled before the phase opened.** Sketch 028 put three variants in front of the founder the day he asked; he picked C with A's pick view and ruled on the level line, Slate and the tail wording before a plan was written, so CONTEXT carried 22 rulings and the phase ran in about a day of execution.
+- **Privacy written as a test, not a promise.** A walk over the source fails, naming the file, if the photo can reach a save, a board file, the Shop, an export, a printout or the server; a browser test records every request body. The code review still found one leak no walk could see — a browser Print of TEMPLATE — and it was fixed before the look.
+- **Rulings asked as a numbered list at the look.** Thirteen numbered questions came back as thirteen one-word answers and one real change (the crop never fading the board's rails), which was built, tested and re-pictured the same day.
+- **Small quick tasks after go-live, each with his look between.** The arrow keys, then Crop Width and the loupe, each live within hours, and his "works great" closed the milestone.
+
+### What Was Inefficient
+- **Another session moved `main` twice while photo tracing waited to ship** — the Millennium blanks, then three Safari print fixes. Each needed a merge, and the second was only caught by a fetch just before the push.
+- **The overnight full suite still carries known failures** (80 of 2,814: the iPhone `.brd` preview stall under one build tool, two slow or cold iPhone tests, load flakes), so every go-live re-explains the same list before it can trust the rest.
+- **A crop band worked out from the template's width was planned and then set aside** at the look ("the photo could be of anything"); the slider he wanted was simpler than the rule.
+- **The production-build browser tests could not run in a fresh worktree** until the main checkout's Vercel link was copied in and the development settings pulled; 23-05 left them unrun and the go-live gate ran them.
+
+### Patterns Established
+- A user's own file that the app only looks at is held outside the board's data, dropped with the board, and fenced by a source walk plus a browser request check.
+- A slider the shaper sets beats a band the app works out when the input could be anything.
+- Ship a branch on its own and merge whatever went live on `main` meanwhile — always fetch just before the push.
+- Run the production-build browser tests in a worktree by copying the main checkout's `.vercel/project.json` and pulling the development settings, never production's.
+
+### Key Lessons
+1. In WebKit, a visible element's `boundingBox()` can come back null for about 200 ms after `setViewportSize`; poll it rather than read it once.
+2. Always `git fetch` and merge just before a push: another session pushed Safari print fixes to `main` while this branch was mid-task.
+3. WebKit's `blob.arrayBuffer()` in the photo test helper throws NotReadableError only against the founder's Turbopack dev server; run the photo specs against the suite's own server or a production build.
+4. Ask what the shaper is looking at before deciding what a fade may touch: a crop that softened the board's own rails was doing see-through's job.
+
+### Cost Observations
+- Model mix: the balanced profile — Opus executors for the UI, geometry and pick-view plans, Sonnet for mechanical spec updates, checking and verification.
+- Notable: one phase from the to-do to live in three days (2026-12-18 → 2026-12-20), and two follow-up quick tasks live the same evening.
+
+---
+
 ## Cross-Milestone Trends
 
 ### Process Evolution
@@ -228,6 +268,7 @@
 | v1.4 | ~2 | 1 (12) | A golden from the last release tag before replacing a calculator; expand-and-contract on types; research counted the carry-over before the founder ruled; review notes ruled out become founder questions in the UAT |
 | v1.5 | many | 6 (13–18) | One change per quick task with the founder's look between; planners that measure in scratch first; a preview server on the suite's own settings; the go-live gate as one script with a code review of the whole branch; old rules kept by name instead of re-recording pins |
 | v1.6 | many | 4 (19–22) | A Pro mark checked on the server and a dev-only stand-in to test it; a tracer plan first in every phase; the founder's looks recorded as new D-IDs and new plans mid-phase; scoped gates per wave and one full suite per phase; production reached through a file the founder writes, every step read back |
+| v1.7 | a handful | 1 (23) | A sketch settled before the phase opened; privacy fenced by a source walk and a request check; the founder's look asked as numbered rulings; fetch-and-merge before every push while other sessions move `main` |
 
 ### Cumulative Quality
 
@@ -240,6 +281,7 @@
 | v1.4 | 3,043 unit + 360 browser | — | 0 new deps (R11) |
 | v1.5 | 13,687 unit + 1,989 browser (three devices) | — | `three`, `@vercel/analytics`, `react-markdown`, `remark-gfm` |
 | v1.6 | 16,638 unit + 2,711 browser passed of 4,323 (three devices) + 54 production-build | — | 0 new deps |
+| v1.7 | 16,915 unit + 2,734 browser passed of 2,814 (three devices; 61 of the 80 failures passed alone, the rest explained) + 58 production-build | — | 0 new deps |
 
 ### Top Lessons (Verified Across Milestones)
 1. Proof that a machine can run (golden fixtures, byte-identical PDFs, compiled-CSS contracts) beats prose in a summary — every milestone found at least one "Self-Check: PASSED" that main's own run disproved.
