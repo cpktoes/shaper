@@ -1,17 +1,23 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   type ObservedPortalSetup,
+  type PortalSetupFromStripe,
   describePortalAction,
   findPortalSetupId,
+  observedPortalSetup,
   planPortalSetups,
   PORTAL_HEADLINE,
   PORTAL_MARK_KEY,
+  PORTAL_PRICE_LIST_EXPAND,
   PORTAL_PRIVACY_URL,
   PORTAL_RETURN_URL,
   PORTAL_SETUPS,
   PORTAL_TERMS_URL,
   portalSetupParams,
   portalSetupProblems,
+  portalSetupsListParams,
 } from "./portal-configs";
 import { type CatalogueSet, isFoundersLookupKey, LOOKUP_KEYS, PRICES, PRODUCTS } from "./stripe-catalog";
 
@@ -317,6 +323,116 @@ describe("planPortalSetups", () => {
     expect(planPortalSetups([setup("normal"), setup("founders")], PRICE_IDS, "live").problems).toHaveLength(2);
     const live = [setup("normal", { livemode: true }), setup("founders", { livemode: true })];
     expect(planPortalSetups(live, PRICE_IDS, "live")).toEqual({ actions: [], problems: [], asExpected: 2 });
+  });
+});
+
+/** A setup as Stripe keeps it right after the script made it: exactly what was sent, under Stripe's own names. */
+function keptByStripe(set: CatalogueSet): PortalSetupFromStripe {
+  const params = portalSetupParams(set, PRICE_IDS);
+  return {
+    id: `bpc_kept_${set}`,
+    active: true,
+    livemode: false,
+    metadata: params.metadata,
+    name: params.name,
+    business_profile: params.business_profile,
+    default_return_url: params.default_return_url,
+    features: params.features,
+  };
+}
+
+/**
+ * A stand-in for Stripe's list of portal setups that behaves as the real one did in the sandbox on 2026-12-21: each
+ * setup's price list is left out of the answer unless the request names it. The name is written out here, not taken from
+ * the code under test, so the test pins the words Stripe wants.
+ */
+function stripeLists(
+  kept: readonly PortalSetupFromStripe[],
+  request: { active?: boolean; limit?: number; expand?: string[] },
+): PortalSetupFromStripe[] {
+  const asked = request.expand?.includes("data.features.subscription_update.products") ?? false;
+  return kept
+    .filter((entry) => request.active === undefined || entry.active === request.active)
+    .map((entry) => {
+      if (asked) return entry;
+      const update = { ...entry.features.subscription_update };
+      delete update.products;
+      return { ...entry, features: { ...entry.features, subscription_update: update } };
+    });
+}
+
+describe("reading the setups back from Stripe: the price list has to be asked for (found in the sandbox, 2026-12-21)", () => {
+  const kept = [keptByStripe("normal"), keptByStripe("founders")];
+
+  it("the script's request names the price list, one page, switched-on setups only", () => {
+    expect(PORTAL_PRICE_LIST_EXPAND).toBe("data.features.subscription_update.products");
+    expect(portalSetupsListParams(100)).toEqual({
+      active: true,
+      limit: 100,
+      expand: ["data.features.subscription_update.products"],
+    });
+  });
+
+  it("read the way the script reads, the two setups it made match and nothing is planned", () => {
+    const read = stripeLists(kept, portalSetupsListParams(100)).map(observedPortalSetup);
+    expect(read.map((found) => found.products?.length)).toEqual([2, 2]);
+    expect(planPortalSetups(read, PRICE_IDS, "test")).toEqual({ actions: [], problems: [], asExpected: 2 });
+  });
+
+  it("read without asking for the price list, each setup's list is 'not handed back', never an empty list", () => {
+    const read = stripeLists(kept, { active: true, limit: 100 }).map(observedPortalSetup);
+    expect(read.map((found) => found.products)).toEqual([null, null]);
+  });
+
+  it("a list that was not handed back is said plainly, and no repair is planned for a setup that may be right", () => {
+    const read = stripeLists(kept, { active: true, limit: 100 }).map(observedPortalSetup);
+    const plan = planPortalSetups(read, PRICE_IDS, "test");
+    expect(plan.actions).toEqual([]);
+    expect(plan.asExpected).toBe(0);
+    expect(plan.problems).toEqual([
+      "Stripe did not hand back the prices listed in the normal portal setup (bpc_kept_normal), so it can't be compared and nothing is planned for it. Stripe leaves that list out unless it is asked for by name (data.features.subscription_update.products).",
+      "Stripe did not hand back the prices listed in the founders portal setup (bpc_kept_founders), so it can't be compared and nothing is planned for it. Stripe leaves that list out unless it is asked for by name (data.features.subscription_update.products).",
+    ]);
+    expect(plan.problems.join(" ")).not.toContain("the prices listed for");
+  });
+
+  it("one setup read whole and one without its list: the whole one counts, the other is the only problem", () => {
+    const plan = planPortalSetups([setup("normal"), setup("founders", { products: null })], PRICE_IDS, "test");
+    expect(plan.actions).toEqual([]);
+    expect(plan.asExpected).toBe(1);
+    expect(plan.problems).toHaveLength(1);
+    expect(plan.problems[0]).toContain("founders portal setup (bpc_founders)");
+  });
+
+  it("a setup Stripe says lists no product at all is an empty list, and that is a real difference to repair", () => {
+    const none = keptByStripe("normal");
+    const emptied: PortalSetupFromStripe = {
+      ...none,
+      features: { ...none.features, subscription_update: { ...none.features.subscription_update, products: null } },
+    };
+    const read = [observedPortalSetup(emptied), observedPortalSetup(keptByStripe("founders"))];
+    expect(read[0].products).toEqual([]);
+    expect(planPortalSetups(read, PRICE_IDS, "test").actions).toEqual([
+      {
+        kind: "update-portal-setup",
+        id: "bpc_kept_normal",
+        set: "normal",
+        differences: ["the prices listed for shaper_low", "the prices listed for shaper_high"],
+      },
+    ]);
+  });
+
+  it("everything else about a setup is carried across under the plan's own names", () => {
+    expect(observedPortalSetup(keptByStripe("founders"))).toEqual(setup("founders", { id: "bpc_kept_founders" }));
+    const unmarked = observedPortalSetup({ ...keptByStripe("normal"), metadata: null });
+    expect(unmarked.mark).toBeNull();
+  });
+
+  it("the script reads the setups with that request and that reader, and never reads a missing list as empty", () => {
+    const script = readFileSync(fileURLToPath(new URL("../../scripts/stripe-catalog.ts", import.meta.url)), "utf8");
+    expect(script).toContain("stripe.billingPortal.configurations.list(portalSetupsListParams(PAGE_SIZE))");
+    expect(script).toContain("observedPortalSetup(found)");
+    expect(script).not.toMatch(/products\s*\?\?\s*\[\]/);
   });
 });
 

@@ -136,6 +136,84 @@ export function portalSetupParams(set: CatalogueSet, priceIdByLookupKey: Readonl
   };
 }
 
+/** One product in a setup's list, with the ids of the prices a shaper may move between. */
+export interface PortalListedProduct {
+  productId: string;
+  priceIds: string[];
+}
+
+/**
+ * The name Stripe must be given before it hands back a setup's price list. Stripe leaves that list out of every setup in
+ * a list of setups unless it is asked for like this; everything else about a setup comes back unasked. (Found on the first
+ * real sandbox run, 2026-12-21: both setups were made correctly and then read back as listing no prices.)
+ */
+export const PORTAL_PRICE_LIST_EXPAND = "data.features.subscription_update.products";
+
+/** What the script asks Stripe for when it reads the switched-on portal setups: one page of them, price lists included. */
+export function portalSetupsListParams(limit: number): { active: true; limit: number; expand: string[] } {
+  return { active: true, limit, expand: [PORTAL_PRICE_LIST_EXPAND] };
+}
+
+/**
+ * A portal setup as Stripe's own answer shapes it: only the parts read here, under Stripe's own names. Written out rather
+ * than imported, so this file stays free of Stripe's SDK; the script hands Stripe's object straight in, and the type check
+ * proves the two shapes agree.
+ */
+export interface PortalSetupFromStripe {
+  id: string;
+  active: boolean;
+  livemode: boolean;
+  metadata: Readonly<Record<string, string>> | null;
+  name: string | null;
+  business_profile: { headline: string | null; privacy_policy_url: string | null; terms_of_service_url: string | null };
+  default_return_url: string | null;
+  features: {
+    subscription_update: {
+      enabled: boolean;
+      default_allowed_updates: readonly string[];
+      /** Left out by Stripe unless asked for; null when a setup lists no product. */
+      products?: readonly { product: string; prices: readonly string[] }[] | null;
+      proration_behavior: string | null;
+      schedule_at_period_end?: { conditions?: readonly { type: string }[] } | null;
+    };
+    subscription_cancel: { enabled: boolean; mode: string | null };
+    payment_method_update: { enabled: boolean };
+    invoice_history: { enabled: boolean };
+  };
+}
+
+/**
+ * Turns Stripe's answer for one setup into the plain shape the plan reads. A price list Stripe left out stays "not handed
+ * back" (null) and is never turned into an empty list; a list Stripe handed back as empty or as nothing-listed is empty.
+ */
+export function observedPortalSetup(found: PortalSetupFromStripe): ObservedPortalSetup {
+  const update = found.features.subscription_update;
+  const cancel = found.features.subscription_cancel;
+  return {
+    id: found.id,
+    active: found.active,
+    livemode: found.livemode,
+    mark: found.metadata?.[PORTAL_MARK_KEY] ?? null,
+    name: found.name,
+    headline: found.business_profile.headline,
+    privacyUrl: found.business_profile.privacy_policy_url,
+    termsUrl: found.business_profile.terms_of_service_url,
+    returnUrl: found.default_return_url,
+    updateEnabled: update.enabled,
+    allowedUpdates: [...update.default_allowed_updates],
+    products:
+      update.products === undefined
+        ? null
+        : (update.products ?? []).map((entry) => ({ productId: entry.product, priceIds: [...entry.prices] })),
+    prorationBehavior: update.proration_behavior,
+    scheduleConditions: (update.schedule_at_period_end?.conditions ?? []).map((condition) => condition.type),
+    cancelEnabled: cancel.enabled,
+    cancelMode: cancel.mode,
+    paymentMethodUpdate: found.features.payment_method_update.enabled,
+    invoiceHistory: found.features.invoice_history.enabled,
+  };
+}
+
 /** A portal setup as Stripe holds it. */
 export interface ObservedPortalSetup {
   id: string;
@@ -150,7 +228,12 @@ export interface ObservedPortalSetup {
   returnUrl: string | null;
   updateEnabled: boolean;
   allowedUpdates: string[];
-  products: { productId: string; priceIds: string[] }[];
+  /**
+   * The prices a shaper may move between, product by product. Null when Stripe did not hand the list back at all: it
+   * leaves this one list out of its answer unless it is asked for by name (`PORTAL_PRICE_LIST_EXPAND`). Null is never
+   * read as "no prices listed": a list that was not handed back cannot be compared.
+   */
+  products: PortalListedProduct[] | null;
   prorationBehavior: string | null;
   scheduleConditions: string[];
   cancelEnabled: boolean;
@@ -185,8 +268,11 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
   return left.size === right.size && [...left].every((value) => right.has(value));
 }
 
-/** How a setup found in Stripe differs from the one wanted, one short phrase per difference. Empty when it matches. */
-function setupDifferences(found: ObservedPortalSetup, wanted: PortalSetupParams): string[] {
+/**
+ * How a setup found in Stripe differs from the one wanted, one short phrase per difference. Empty when it matches. It is
+ * only ever given a setup whose price list Stripe handed back.
+ */
+function setupDifferences(found: ObservedPortalSetup & { products: PortalListedProduct[] }, wanted: PortalSetupParams): string[] {
   const differences: string[] = [];
   if (found.name !== wanted.name) differences.push("the name");
   if (found.headline !== wanted.business_profile.headline) differences.push("the headline");
@@ -224,6 +310,14 @@ function doubledMark(observed: readonly ObservedPortalSetup[], set: CatalogueSet
   return `More than one portal setup is marked ${PORTAL_MARK_KEY}: ${set} (${found.map((entry) => entry.id).join(", ")}). Switch off all but one in Stripe; the script will not guess which to keep.`;
 }
 
+/**
+ * The plain sentence for a setup whose price list Stripe did not hand back. It is a fault in how the setup was read, not in
+ * the setup, so nothing is planned for it: repairing a setup that may be right would prove nothing.
+ */
+function priceListNotHandedBack(found: ObservedPortalSetup, set: CatalogueSet): string {
+  return `Stripe did not hand back the prices listed in the ${set} portal setup (${found.id}), so it can't be compared and nothing is planned for it. Stripe leaves that list out unless it is asked for by name (${PORTAL_PRICE_LIST_EXPAND}).`;
+}
+
 /** Setups Stripe handed back from the other mode: live ones under a test key, or test ones under a live key. */
 function wrongModeSetups(observed: readonly ObservedPortalSetup[], mode: StripeKeyMode): string[] {
   const live = mode === "live";
@@ -247,8 +341,8 @@ export function portalSetupProblems(observed: readonly ObservedPortalSetup[], mo
  * now. Two matching setups get an empty plan. Setups with no mark, another mark, or switched off are left alone.
  *
  * Lists are compared as sets, so the same prices in another order are not a difference. The wrong mode's data stops
- * everything. Two switched-on setups with one mark, or a setup whose prices are not all there, is a problem for that setup
- * alone, and no action is planned for it.
+ * everything. Two switched-on setups with one mark, a setup whose prices are not all there, or a setup whose price list
+ * Stripe did not hand back, is a problem for that setup alone, and no action is planned for it.
  */
 export function planPortalSetups(
   observed: readonly ObservedPortalSetup[],
@@ -277,7 +371,12 @@ export function planPortalSetups(
       actions.push({ kind: "create-portal-setup", set: setup.set });
       continue;
     }
-    const differences = setupDifferences(found, portalSetupParams(setup.set, priceIdByLookupKey));
+    const listed = found.products;
+    if (listed === null) {
+      problems.push(priceListNotHandedBack(found, setup.set));
+      continue;
+    }
+    const differences = setupDifferences({ ...found, products: listed }, portalSetupParams(setup.set, priceIdByLookupKey));
     if (differences.length > 0) actions.push({ kind: "update-portal-setup", id: found.id, set: setup.set, differences });
     else asExpected += 1;
   }

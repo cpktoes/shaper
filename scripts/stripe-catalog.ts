@@ -68,11 +68,12 @@ import {
   type PortalAction,
   type PortalSetupParams,
   describePortalAction,
+  observedPortalSetup,
   planPortalSetups,
-  PORTAL_MARK_KEY,
   PORTAL_SETUPS,
   portalSetupParams,
   portalSetupProblems,
+  portalSetupsListParams,
 } from "../lib/billing/portal-configs";
 
 /** The most rows Stripe hands back in one list. The catalogue is far smaller, so more than one page means a mis-read. */
@@ -109,7 +110,7 @@ function observedPrice(price: Stripe.Price): ObservedPrice {
 
 /**
  * Reads the two products, every price holding one of the eight lookup keys (switched on or off), every other switched-on
- * price under the two products, and the switched-on portal setups. Read-only. Stops when a list is longer than one page,
+ * price under the two products, and the switched-on portal setups with their price lists. Read-only. Stops when a list is longer than one page,
  * rather than judge a partial catalogue, and when anything Stripe hands back is from the other mode than the key's.
  */
 async function readStripe(stripe: Stripe, mode: StripeKeyMode): Promise<StripeState> {
@@ -149,34 +150,12 @@ async function readStripe(stripe: Stripe, mode: StripeKeyMode): Promise<StripeSt
   for (const page of pages) for (const price of page.data) pricesById.set(price.id, observedPrice(price));
   const prices = [...pricesById.values()];
 
-  const setups = await stripe.billingPortal.configurations.list({ active: true, limit: PAGE_SIZE });
+  // Stripe leaves each setup's price list out of this answer unless it is asked for by name, so it is asked for here.
+  const setups = await stripe.billingPortal.configurations.list(portalSetupsListParams(PAGE_SIZE));
   if (setups.has_more) {
     throw new Error(`Stripe holds more than ${PAGE_SIZE} switched-on portal setups, so they were not read whole.`);
   }
-  const portalSetups = setups.data.map((found): ObservedPortalSetup => {
-    const update = found.features.subscription_update;
-    const cancel = found.features.subscription_cancel;
-    return {
-      id: found.id,
-      active: found.active,
-      livemode: found.livemode,
-      mark: found.metadata?.[PORTAL_MARK_KEY] ?? null,
-      name: found.name,
-      headline: found.business_profile.headline,
-      privacyUrl: found.business_profile.privacy_policy_url,
-      termsUrl: found.business_profile.terms_of_service_url,
-      returnUrl: found.default_return_url,
-      updateEnabled: update.enabled,
-      allowedUpdates: [...update.default_allowed_updates],
-      products: (update.products ?? []).map((entry) => ({ productId: entry.product, priceIds: [...entry.prices] })),
-      prorationBehavior: update.proration_behavior,
-      scheduleConditions: (update.schedule_at_period_end?.conditions ?? []).map((condition) => condition.type),
-      cancelEnabled: cancel.enabled,
-      cancelMode: cancel.mode,
-      paymentMethodUpdate: found.features.payment_method_update.enabled,
-      invoiceHistory: found.features.invoice_history.enabled,
-    };
-  });
+  const portalSetups = setups.data.map((found): ObservedPortalSetup => observedPortalSetup(found));
 
   const live = mode === "live";
   const wrongMode = [
