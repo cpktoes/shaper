@@ -8,10 +8,10 @@ Every fact taken from a Stripe page, Link's pages or a tax office carries the pa
 
 | Goal | What it means | Status | Why |
 |------|---------------|--------|-----|
-| SC1 | A written answer on whether Stripe Managed Payments will be the seller, its fee, countries, emails and the 14-day refund rule, with the no routes written out | Open | Stripe's twelve replies came back by support chat on 2026-12-21 and are filed in section 2, word for word. The points Stripe could not confirm are tried in the sandbox (plans 24-05 and 24-06) or carried as open items (section 11); plan 24-06 closes this page |
+| SC1 | A written answer on whether Stripe Managed Payments will be the seller, its fee, countries, emails and the 14-day refund rule, with the no routes written out | Met (2026-12-21) | Stripe's twelve replies came back in writing by support chat on 2026-12-21 and are filed in section 2, word for word. Question 1 is answered: yes, eligible, and the account already reads "Ready to use". The fee, the countries, the emails and the 14-day refund rule are each answered (questions 2 to 5), and both no routes are written out (section 5). What Stripe could not confirm is listed in section 11, each with who closes it; none of it is the yes-or-no this goal asks for |
 | SC2 | The test area holds both tiers, monthly and yearly, and a test checkout adds the right tax for a California, a UK and an EU address and passes the bank's extra check | Met, except California's real rate (the January to-do) | Both tiers' eight prices exist in the sandbox since 2026-12-21. On 2026-12-21 four Managed Payments test checkouts were paid and read back from Stripe (section 8): the UK buyer was charged 20% VAT and the German buyer 19%, each added on top of the price, and both passed the bank's extra check. California showed $0.00, which is right until 2027-01-01 and proves only the wiring; that half stays open until the run is repeated on or after 2027-01-01 |
-| SC3 | The founding shapers' offer is tried in the test area and the recipe is written down | Open | The recipe is decided (section 9); the test run that proves it has not happened |
-| SC4 | The test key lives only in Vercel's Development environment, and the live site has no Stripe key | Met (2026-12-21) | Vercel lists `STRIPE_SECRET_KEY` under Development only, and no Stripe name under Preview or Production (section 7, names only) |
+| SC3 | The founding shapers' offer is tried in the test area and the recipe is written down | Met (2026-12-21), with one money finding carried to Phases 29 and 30 | A real run on 2026-12-21 (section 8, "Changing plan in the portal"): a founding shaper's portal, opened with the founders' setup, listed only $3.00, $7.50, $24.00 and $60.00; the plan was moved three times and Stripe's own record shows every price it was on or is scheduled for is a founders' price; a normal buyer's portal, opened with the normal setup, listed only $6.00, $48.00, $15.00 and $120.00. The recipe is complete (section 9). Three things the run also showed, none of which undoes the above: opened with the wrong setup on purpose, the portal does offer the other set's prices, so the server's choice of setup is the whole guard; nothing was charged on the day of any change, though two screens said an amount was due that day; and Link's own page could not be seen (section 11) |
+| SC4 | The test key lives only in Vercel's Development environment, and the live site has no Stripe key | Met (2026-12-21) | Vercel lists `STRIPE_SECRET_KEY` under Development only, and no Stripe name under Preview or Production (section 7, names only), checked again at the close of the phase (section 12). No commit of the phase touched the live site's code: nothing under `app/`, `components/` or `public/`, nor `proxy.ts` or `next.config.ts` (section 12) |
 
 Countries tried for SC2 (D-06): three, the United States (California), the United Kingdom and Germany. The full list of countries Managed Payments sells to, and files tax in, is Stripe's to confirm: its reply to question 3 (section 2) names the countries it will not sell to and points at its own list of the 80 and more where it handles the tax.
 
@@ -57,7 +57,7 @@ How to use it (D-05): copy the block below, send it from inside the Stripe accou
 11. Under Managed Payments, can my server attach its own reference to a checkout (client_reference_id or metadata) and reuse a Stripe customer it made earlier (customer), so each sale ties back to one account in my app?
 ```
 
-To be filled in by plan 24-04 when the message goes:
+Filled in when the message went (2026-12-21):
 
 - Sent on: 2026-12-21
 - Sent by (chat or email): Stripe's support chat, from inside the live account, one question at a time (the chat took one at a time)
@@ -164,7 +164,7 @@ Stripe's reply (support chat, 2026-12-21, one question at a time, pasted by the 
 > Subscription cancellation: I don't have anything in Stripe's documentation stating that Stripe automatically emails the customer when a subscription is canceled under Managed Payments specifically. Standard Stripe Billing logs a "canceled subscription" email type, but I don't have confirmation this is sent for Managed Payments transactions or that it's something you need to send yourself either — if this one matters to you, I'd treat it as unconfirmed rather than assume either way.
 > What you'd need to send yourself: anything outside this list — for example, your own product-specific communications, marketing emails, or any subscription-cancellation confirmation if Stripe doesn't cover it. Since Managed Payments makes Stripe (via Link) the merchant of record for transaction-related communications, most of the standard billing/payment emails are handled for you rather than left to you.
 
-What Stripe's public pages say (read 2026-12-21): Stripe (Link) always sends receipts, invoices and refund or credit notes with a PDF attached, and your own receipt settings do not apply to them. It also sends a trial-start and a trial-ending email when a trial is longer than 7 days; this app does not use Stripe trials (D-10). The seller switches on three more at dashboard.stripe.com/settings/billing/subscriptions: upcoming renewals, expired card, failed payment. If "upcoming renewals" is off, Stripe still sends a reminder before the 12-month anniversary (by default 15 days before, at least 7). Customers manage their orders at link.com. In a sandbox, receipts are not sent automatically. Source: docs.stripe.com/payments/managed-payments/how-it-works. What the seller still has to send is the question being asked.
+What Stripe's public pages say (read 2026-12-21): Stripe (Link) always sends receipts, invoices and refund or credit notes with a PDF attached, and your own receipt settings do not apply to them. It also sends a trial-start and a trial-ending email when a trial is longer than 7 days; this app does not use Stripe trials (D-10). The seller switches on three more at dashboard.stripe.com/settings/billing/subscriptions: upcoming renewals, expired card, failed payment. If "upcoming renewals" is off, Stripe still sends a reminder before the 12-month anniversary (by default 15 days before, at least 7). Customers manage their orders at link.com. In a sandbox, receipts are not sent automatically. Source: docs.stripe.com/payments/managed-payments/how-it-works. What the seller still has to send is the question being asked. Stripe's reply differs from its public page here: the reply says that with "upcoming renewals" off, buyers in Australia and the United Kingdom are also sent a reminder before the 6-month mark, where the public page as read names only the 12-month one. Both are left as they stand.
 
 ### Question 5: The 14-day refund rule, and when Stripe refunds on its own
 
@@ -241,7 +241,7 @@ Stripe's reply (support chat, 2026-12-21, one question at a time, pasted by the 
 >
 > On test clocks: I don't have documentation that confirms whether a Managed Payments subscription can be attached to a test clock. The test clock documentation describes general requirements and limitations for Billing subscriptions (no existing Automations configured, can't backdate an existing customer's clock, and so on), but none of what I found addresses Managed Payments specifically one way or the other. Since this would matter for your testing plan, I'd treat it as unconfirmed rather than assume it works.
 
-What Stripe's public pages say (read 2026-12-21): Stripe says "for new integrations, use general sandboxes instead of your test mode sandbox"; up to 5 general sandboxes, each with its own settings; the older test mode shares some settings with the live account. A sandbox can copy the live account's settings; whether Managed Payments carries over: docs don't say. Whether Managed Payments can be tried in a sandbox before approval: docs don't say. Whether a Managed Payments subscription can run on a test clock: docs don't say. Sources: docs.stripe.com/sandboxes, docs.stripe.com/sandboxes/dashboard/manage, docs.stripe.com/billing/testing/test-clocks/api-advanced-usage, docs.stripe.com/automated-testing.
+What Stripe's public pages say (read 2026-12-21): Stripe says "for new integrations, use general sandboxes instead of your test mode sandbox"; up to 5 general sandboxes, each with its own settings; the older test mode shares some settings with the live account. A sandbox can copy the live account's settings; whether Managed Payments carries over: docs don't say. Whether Managed Payments can be tried in a sandbox before approval: docs don't say. Whether a Managed Payments subscription can run on a test clock: docs don't say. Sources: docs.stripe.com/sandboxes, docs.stripe.com/sandboxes/dashboard/manage, docs.stripe.com/billing/testing/test-clocks/api-advanced-usage, docs.stripe.com/automated-testing. Stripe's reply differs from its public page here: the reply speaks of "your account's own sandbox/test mode" and says no separate general-purpose sandbox is described for Managed Payments, where the public page says to use a general sandbox for new work. Both are left as they stand. What the run showed: every test on this page was made in a general sandbox (`Shaper Assistant test`), and Managed Payments worked there.
 
 ### Question 10: Tax added on top, or inside the price
 
@@ -257,7 +257,7 @@ Stripe's reply (support chat, 2026-12-21, one question at a time, pasted by the 
 >
 > Since this functions as a legal/business decision for your product and markets, I'd suggest confirming the choice with your tax advisor given the EU/UK legal requirement noted above, and the fact that your decision can't be reversed on existing prices.
 
-What Stripe's public pages say (read 2026-12-21): a price's "tax behavior" is either exclusive (tax added on top) or inclusive, and once set it cannot be changed. If it is not set, the price is exclusive. This phase makes all eight prices exclusive, matching BILL-01's "tax added at checkout" (D-16). Undoing it would mean new prices and moving the lookup keys. Whether Stripe recommends the other way for US-dollar prices sold to EU, UK and Californian buyers: docs don't say. Source: docs.stripe.com/tax/products-prices-tax-codes-tax-behavior.
+What Stripe's public pages say (read 2026-12-21): a price's "tax behavior" is either exclusive (tax added on top) or inclusive, and once set it cannot be changed. If it is not set, the price is exclusive. This phase makes all eight prices exclusive, matching BILL-01's "tax added at checkout" (D-16). Undoing it would mean new prices and moving the lookup keys. Whether Stripe recommends the other way for US-dollar prices sold to EU, UK and Californian buyers: docs don't say. Source: docs.stripe.com/tax/products-prices-tax-codes-tax-behavior. Stripe's reply differs from its public page here: the public page as read says a price with no setting is exclusive, where the reply says Stripe's default ("Automatic") is exclusive for US and Canadian dollars and inclusive for every other currency. For this catalogue's US-dollar prices the two come to the same thing. Both are left as they stand.
 
 ### Question 11: Our own reference on a checkout, and reusing a customer
 
@@ -303,7 +303,7 @@ The rule on a US card with no tax added: card processing 2.9% plus 30 cents, Man
 | $7.50 | 750 | `founders_high_month` | $6.67 | 11.1% | $6.72 | $6.61 | $6.55 | $6.93 |
 | $60 | 6000 | `founders_high_year` | $55.44 | 7.6% | $55.86 | $55.01 | $54.54 | $57.54 |
 
-Still unknown (docs don't say; asked in question 2): whether the 0.7% is charged on the tax as well; which of the fees come back on a refund (Stripe says processing fees from the original payment are not returned, and says nothing about the other two); and whether Managed Payments passes the tax through (one of its own worked examples shows no tax held back, while other text says Stripe pays the tax on).
+Still unknown (docs don't say; asked in question 2): whether the 0.7% is charged on the tax as well; which of the fees come back on a refund (Stripe says processing fees from the original payment are not returned, and says nothing about the other two); and whether Managed Payments passes the tax through (one of its own worked examples shows no tax held back, while other text says Stripe pays the tax on). Stripe's reply of 2026-12-21 (section 2, question 2) settles two of the three as far as it goes: it says none of its fees come back when a customer is refunded, and that the tax is collected and paid on by Stripe and is never the seller's to keep. Whether the 0.7% is charged on the tax it could not confirm (section 11).
 
 A lost dispute costs $15 on top.
 
@@ -314,6 +314,8 @@ If Stripe says no, the no routes add Stripe Tax at 0.5% per sale (stripe.com/pri
 ## 4. If Stripe says yes
 
 (D-06.) Sell to every country Managed Payments allows (section 2, question 3).
+
+2026-12-21: Stripe's answer to question 1 points this way. It says the business is eligible, that Managed Payments has been generally available since 2026-04-22, and that the account already reads "Ready to use". Nothing is chosen by writing that down: section 5 stays as written, and which no route to take would still be the founder's decision if Stripe ever withdrew (D-07).
 
 - **Tax.** Stripe works out, collects, files and pays the tax in the 80 and more countries it supports. What happens in a country it sells to but does not file in is an open point (question 8). Source: docs.stripe.com/payments/managed-payments/tax-compliance.
 - **What the buyer sees.** The card statement reads `LINK.COM*` followed by a short name, something like `LINK.COM*SHAPERASSIST` (D-02). The checkout and receipts show the name Shaper Assistant.
@@ -356,7 +358,7 @@ This is not legal or tax advice. Confirm with an accountant before choosing.
 - Tax is added on top of every price. Stripe never lets that be changed on a price afterwards, so undoing it means new prices and moving the keys (D-16).
 - Both products carry tax code `txcd_10103000` until Stripe or an accountant confirms it (D-20).
 - The products are named Low tier and High tier until Phase 27; renaming one touches no price (D-14).
-- A founders' price is its own price on the same product, so half price survives any change of plan. A coupon would be dropped on a plan change (D-08).
+- A founders' price is its own price on the same product, so half price survives any change of plan. A coupon would be dropped on a plan change (D-08); Stripe's reply 12 could not confirm that either way, and it was not tried. What was tried and seen on 2026-12-21 is that a founders' price lasts through a change of tier and of billing period (section 8).
 
 The three commands (from plan 24-01), each safe to run twice:
 
@@ -388,7 +390,7 @@ Vercel lists the key's type as Secret, not the plain Config type the steps above
 
 ## 8. Test results
 
-The catalogue has been made and checked in the sandbox (the first heading below), and the four test checkouts have been paid and read back (the next two). Changing plan in the portal has a place waiting for its result.
+The catalogue has been made and checked in the sandbox (the first heading below), the four test checkouts have been paid and read back (the next two), and a founding shaper's plan has been changed three times in the portal and read back (the last).
 
 ### The catalogue in the sandbox
 
@@ -435,7 +437,7 @@ The plan each customer is now on, read back from Stripe by lookup key:
 | C | `cus_VqzrFvY1rpSuTb` | `sub_1UpHsOGzfZJVvc42sHdZtSbC` | `high_month`, active | normal |
 | D | `cus_Vqzdc0LCjl153C` | `sub_1UpHujGzfZJVvc42O8YRPEKL` | `founders_low_month`, active | founders |
 
-Case D is the founding shaper's "start paying now" (D-11): a plain new checkout at `founders_low_month`, with no trial (D-10), and the plan read back is on `founders_low_month` at $3.00. Plan 24-06 uses case A's and case D's customers for the portal.
+Case D is the founding shaper's "start paying now" (D-11): a plain new checkout at `founders_low_month`, with no trial (D-10), and the plan read back is on `founders_low_month` at $3.00. The portal test under "Changing plan in the portal" uses case A's and case D's customers.
 
 The tax, beside what was expected:
 
@@ -462,7 +464,7 @@ Second run: not done yet. It is the dated to-do named above, for on or after 202
 
 ### Changing plan in the portal
 
-The path these plans were bought on: Managed Payments (both checkouts of 2026-12-21, cases A and D above). So Link's own page applies as well as the portal, and the founder looks at both.
+The path these plans were bought on: Managed Payments (both checkouts of 2026-12-21, cases A and D above). So Link's own page applies as well as the portal, and the founder tried both.
 
 Where each plan stood before anything was touched, read back from Stripe on 2026-12-21 with the `subscription` command (each exit 0), before any portal link was made:
 
@@ -470,7 +472,7 @@ Before (case D): the founding shaper `cus_Vqzdc0LCjl153C`, plan `sub_1UpHujGzfZJ
 
 Before (case A): the normal buyer `cus_VqzjSE8IpkxGys`, plan `sub_1UpHkOGzfZJVvc42e3J7xlAC`, active, on `low_month` (600 cents per month); portal setup: normal; cancels at the period's end: no; managed payments: true; scheduled changes: none; pending update: no; every price is a founders' price: no.
 
-Four portal links were then made on 2026-12-21 (5:37 PM Pacific), each `portal` command ending with exit 0. Stripe refused none of them: it makes a portal link for a Managed Payments plan, and it makes one with a setup that is not the plan's own. The fallback link that opens straight on one change was not needed to get this far. The links themselves are not kept here: each is a short-lived key to one test customer's account, and they went to the founder alone.
+Four portal links were then made on 2026-12-21 (5:37 PM Pacific), each `portal` command ending with exit 0, and the same four were made again at 5:46 PM when the founder asked for a fresh set; the second set is the one he used. Stripe refused none of them: it makes a portal link for a Managed Payments plan, and it makes one with a setup that is not the plan's own. The fallback link that opens straight on one change was not needed, then or later. The links themselves are not kept here: each is a short-lived key to one test customer's account, and they went to the founder alone.
 
 | Link | Who | Setup it was opened with | Is that the plan's own setup? |
 |------|-----|--------------------------|-------------------------------|
@@ -479,7 +481,119 @@ Four portal links were then made on 2026-12-21 (5:37 PM Pacific), each `portal` 
 | 3 | the normal buyer (case A) | normal (`bpc_1UpHVjGzfZJVvc42O6fBUdc9`) | yes, the one the rule picks |
 | 4 | the normal buyer (case A) | founders (`bpc_1UpHVjGzfZJVvc42WERLqa8b`) | no, on purpose (D-19) |
 
-Nothing in the sandbox was changed by making them. What each link listed, the three changes of plan and Stripe's read-back are written here once the founder has opened them.
+Nothing in the sandbox was changed by making them.
+
+#### What each link listed
+
+The founder opened all four on 2026-12-21, from 5:46 PM Pacific on. What follows is from his notes and his screenshots, as the orchestrator copied them out. No agent opened a link.
+
+- **Link 1, the founding shaper with the normal setup (the wrong one, on purpose).** The page was headed "Update your plan". The Low tier card was marked "Current plan" and showed "$3.00 / month", with three choices on it: Monthly, Monthly, Annual. The High tier card showed "$15.00 / month", with Monthly and Annual. Pressing them: the second Monthly on Low tier showed $6, Annual on Low tier $48, Annual on High tier $120. His note: "link 1: Monthly $6, Annual $48, High Annual $120", and "not sure why theres 2 monthly tabs on the low tier". He changed nothing.
+- **Link 2, the founding shaper with the founders' setup (the one the rule picks).** His note: "3, 7.50, 24, 60". Those four prices and no others: none of $6, $48, $15 or $120. He then made the three changes below.
+- **Link 3, the normal buyer with the normal setup (the one the rule picks).** His note: "yes, 6/48, 15/120". Those four prices and no others. He changed nothing.
+- **Link 4, the normal buyer with the founders' setup (the wrong one, on purpose).** The Low tier card was the current plan at "$6.00 / month", again with Monthly, Monthly, Annual; the High tier card showed "$7.50 / month", with Monthly and Annual. His note: "link 4 = 6/6/24, 7.50/60". So he read the second Monthly on Low tier as $6, where $3 was expected from what link 1 did; it is written here as he read it, and which of the two it really showed is not settled. He changed nothing.
+
+So the extra "Monthly" on links 1 and 4 is the answer to what Stripe's reply 6 could not say: when the price a plan is on is not in the setup's list, the portal shows that price as the current plan and lists the setup's own prices beside it, so the tier the plan is on gets one choice more than usual.
+
+#### The three changes on link 2
+
+Each was made by the founder in the portal, one after another. What the page said, from his screenshots:
+
+| # | The change | What the confirm screen said | Did Stripe let it happen? |
+|---|------------|------------------------------|---------------------------|
+| 1 | To the High tier monthly, $7.50 | "Confirm your update": High tier, "Updates when you confirm", "$7.50 / month". Recurring amount "Starting Jan 21, 2027", "Estimated monthly total $8.15". No "Amount due today" section. Button: "Confirm" | Yes, at once (5:52 PM). The plan page then read "High tier", "$13.03 due Jan 21, 2027" |
+| 2 | To the High tier yearly, $60.00 | "Confirm your update": High tier, "$60.00 / year". Recurring "Starting Dec 21, 2027", "Estimated yearly total $65.18". "Amount due today": "Amount due $127.09". Button: "Confirm and pay" | Yes, at once (5:53 PM) |
+| 3 | Down to the Low tier yearly, $24.00 | "Confirm your update": Low tier, "$24.00 / year". Recurring "Starting Dec 21, 2027", "Estimated yearly total $26.07". "Amount due today": "Amount due $48.88". Button: "Confirm and pay" | Yes, as a change waiting for the end of the period (5:53 PM). The plan page then read "High tier", "Updates to Low tier on Dec 21, 2027", "$87.98 due Dec 21, 2027" |
+
+The bill the plan page showed as coming after change 1 ("Upcoming payment"): Proration for Low tier, Dec 21, 2026 to Jan 21, 2027, −$3.00; Proration for High tier, the same dates, $7.50; High tier, Jan 21 to Feb 21, 2027, 1 × $7.50, $7.50; Subtotal $12.00; "Sales Tax (8.625%)" $1.03; Total $13.03. The card on file read Visa ending 4242.
+
+The bill it showed as coming after change 3: Proration for High tier, Dec 21, 2026 to Jan 21, 2027, −$7.50; Proration for High tier, Dec 21, 2026 to Dec 21, 2027, $60.00; Proration for Low tier, Dec 21, 2026 to Jan 21, 2027, −$3.00; Proration for High tier, Dec 21, 2026 to Jan 21, 2027, $7.50; Low tier, Dec 21, 2027 to Dec 21, 2028, 1 × $24.00; Subtotal $81.00; "Sales Tax (8.625%)" $6.98; Total $87.98.
+
+So a change that takes effect at the end of the period is honoured under Managed Payments: this was not known before the run (Stripe's public pages do not say), and the third change shows it.
+
+#### Stripe's own record, read back
+
+After: read from Stripe on 2026-12-21 at 6:00 PM Pacific with the `subscription` command, each exit 0, as printed:
+
+```
+customer: cus_Vqzdc0LCjl153C
+subscription sub_1UpHujGzfZJVvc42O8YRPEKL: active
+  price: founders_high_year, 6000 cents per year
+  portal setup: founders
+  cancels at the period's end: no
+  managed payments: true
+  scheduled change: to founders_low_year on Dec 21, 2027, 5:30 PM (2027-12-22 01:30 UTC)
+  pending update: no
+  every price is a founders' price: yes
+```
+
+```
+customer: cus_VqzjSE8IpkxGys
+subscription sub_1UpHkOGzfZJVvc42e3J7xlAC: active
+  price: low_month, 600 cents per month
+  portal setup: normal
+  cancels at the period's end: no
+  managed payments: true
+  scheduled changes: none
+  pending update: no
+  every price is a founders' price: no
+```
+
+That is what was expected if every move was allowed: the founding shaper on `founders_high_year` now, with a move to `founders_low_year` waiting, and every price a founders' price; the normal buyer exactly where they started.
+
+The events Stripe sent for the founding shaper's plan after the checkout, from the `events` command (exit 0; the last 120 minutes, which also listed again the twelve checkout events of section 10), oldest first, times Pacific:
+
+| When | Event | What moved |
+|------|-------|------------|
+| 5:52 PM | `customer.subscription.updated` | the plan moved from `founders_low_month` to `founders_high_month` |
+| 5:53 PM | `customer.subscription.updated` | the plan moved from `founders_high_month` to `founders_high_year` |
+| 5:53 PM | `subscription_schedule.created` | `sub_sched_1UpIGeGzfZJVvc42vu0N15eg` |
+| 5:53 PM | `customer.subscription.updated` | no price moved (the waiting change being attached to the plan) |
+| 5:53 PM | `subscription_schedule.updated` | `sub_sched_1UpIGeGzfZJVvc42vu0N15eg` |
+
+The lookup keys the plan moved from, in order: `founders_low_month`, then `founders_high_month`. It is on `founders_high_year` and is scheduled for `founders_low_year`. No normal key appears anywhere. No event was sent for the normal buyer's plan, and no `invoice.paid` was sent after the four checkouts.
+
+What Link's own page offers: could not be reached. At link.com the founder tried to sign in as founding-shaper@example.com, and Link did not find that email: it only offered to sign up ("doesn't find that email just want to sign up"). He had not ticked "Save my information for faster checkout" on any of the test checkouts, so no Link account exists for the test buyer. What a buyer who does have a Link account can change there, and which prices Link offers them, was therefore not seen (D-19), and Stripe's reply 6 says its pages do not describe it. It is an open item (section 11).
+
+What this proves:
+
+1. **A founding shaper, opened with the founders' setup, was shown no normal price: proven.** Link 2 listed $3.00, $7.50, $24.00 and $60.00 and nothing else.
+2. **Every price the founding shaper's plan was on, or is scheduled for, is a founders' price: proven.** Stripe's read-back says `every price is a founders' price: yes`, and the events show `founders_low_month`, `founders_high_month`, `founders_high_year` and, waiting, `founders_low_year`. Half price lasted through a change of tier and a change of billing period.
+3. **A normal buyer, opened with the normal setup, was shown no founders' price: proven.** Link 3 listed $6.00, $48.00, $15.00 and $120.00 and nothing else.
+4. **What the portal does when the plan's price is outside the setup: it shows the plan's own price as the current plan and offers the setup's prices beside it.** For the founding shaper opened with the normal setup (link 1) that meant being offered $6, $48, $15 and $120. For the normal buyer opened with the founders' setup (link 4) it meant being offered $24, $7.50 and $60 (and a second monthly price on the Low tier that he read as $6). Would opening the wrong setup by mistake have let the wrong price be reached? It would have put the wrong prices in front of the buyer, in both directions. Whether Stripe would then have completed such a move was not tried, since both links were look-only, so treat it as yes. Stripe's portal does not stop it.
+
+So the portal itself is no guard. The rule stands, and it is the only guard: the server picks the setup with `portalSetForLookupKey`, from the price the plan is on, and never from anything the browser sends. "Nobody else can reach a founders' price" (D-09) is true only because of that rule and the one beside it that picks the price at checkout.
+
+#### What was charged for the three changes
+
+Read from Stripe on 2026-12-21 at about 6:01 PM Pacific and again at 6:08 PM, with the same answer both times: the founding shaper's bills, the items waiting for a bill, the card charges and the schedule. Read only; nothing was changed. The test tool's own commands do not list bills, so this one reading was made with a small throwaway listing run the same way as the tool (test key only, nothing written); it is not kept in the code.
+
+**What the card was charged, in total: $3.00, once, at the checkout at 5:30 PM.** Stripe holds one bill for this customer (`in_1UpHuhGzfZJVvc42OzrHZbnz`, paid, $3.00, tax $0.00) and one charge (`ch_3UpHuhGzfZJVvc420yVIPxqz`, $3.00, nothing refunded). The customer's balance is $0.00.
+
+| Change | What the screen said was due that day | What Stripe charged that day | What Stripe set aside for the next bill |
+|--------|----------------------------------------|------------------------------|------------------------------------------|
+| 1, to High monthly | nothing ("Confirm") | nothing | "Remaining time on High tier" +$7.50 and "Unused time on Low tier" −$3.00: $4.50 |
+| 2, to High yearly | "Amount due $127.09" ("Confirm and pay") | nothing: no bill and no charge was made | "Remaining time on High tier" +$60.00 (to Dec 21, 2027) and "Unused time on High tier" −$7.50: $52.50 |
+| 3, down to Low yearly | "Amount due $48.88" ("Confirm and pay") | nothing: no bill and no charge was made | nothing; the move waits in the schedule for Dec 21, 2027 |
+
+So neither $127.09 nor $48.88 was charged. Nothing has been charged since the checkout.
+
+The four items set aside add up to $57.00 before tax. The plan's period is now Dec 21, 2026 to Dec 21, 2027 (5:30 PM Pacific on both days), the day it bills on did not move, and the schedule has two parts: `founders_high_year` until Dec 21, 2027, then `founders_low_year`.
+
+**Does the founding shaper pay twice for the same year? Not in what Stripe has recorded.** The $60.00 "Proration for High tier, Dec 21, 2026 to Dec 21, 2027" is this year's High tier, and it is the only charge for this year: with the other three items it comes to $57.00, which with the $3.00 already paid makes $60.00, the founders' yearly price. The separate $24.00 on the same coming bill is the year after, on the Low tier. That is the $81.00 before tax, $87.98 with it, that his screen showed as due on Dec 21, 2027.
+
+**What is wrong is when, and what the buyer was told:**
+
+- **The money comes a year late.** The founding shaper has the High tier for a year and has paid $3.00. The other $57.00 is not billed until Dec 21, 2027, with the following year's price. What becomes of those waiting items if the buyer cancels before then was not tried.
+- **Two screens promised a payment that was not taken.** "Amount due today" with a "Confirm and pay" button, twice, and no charge either time.
+- **The figures on those two screens look like the year counted twice.** $127.09 is $117.00 plus 8.625%, and $117.00 is the $57.00 above plus one more $60.00. $48.88 is $45.00 plus 8.625%, and $45.00 is $57.00, less $60.00, plus $24.00, plus one more $24.00. That is this page's own arithmetic, which fits to the cent; Stripe's screens did not break the amounts down. Had Stripe charged what change 2's screen said, the founding shaper would have paid $120.00 before tax for a $60.00 year.
+
+How the portal setups are told to charge a change (`lib/billing/portal-configs.ts`, the same for both setups, and the catalogue check passed again today): `proration_behavior` is `create_prorations`, which is "charge or credit for the part of the period that is left"; and a move to a cheaper price or from yearly to monthly (`decreasing_item_amount`, `shortening_interval`) waits for the end of the period. Stripe did work out those credits and charges; it put them on the next bill and did not bill them on the day. Why it did not bill a move from monthly to yearly on the day, as its screen said it would, is not known: nothing was changed to find out. It is an open item for Phases 29 and 30 (section 11), not fixed here.
+
+#### A first sight of California's tax
+
+Every figure on the founder's portal screens fits San Francisco sales tax of 8.625% added on top: the two coming bills say so in words ("Sales Tax (8.625%)", $1.03 on $12.00 due Jan 21, 2027, and $6.98 on $81.00 due Dec 21, 2027), and the estimates fit it too ($8.15 on $7.50, $65.18 on $60.00, $26.07 on $24.00). The founding shaper's address is the San Francisco one of case D, whose checkout the same evening was charged $0.00 tax.
+
+This is an early sign that Stripe will add California's tax to bills dated after 2027-01-01, and no more than that. No bill carrying tax has been made: these are Stripe's estimates on a screen. The two "Amount due today" figures also fit 8.625%, on a day when a real checkout was charged none, so the estimates are not a safe guide to what is charged on a given day. The January to-do stands unchanged: a real California checkout on or after 2027-01-01, with the rate read back from Stripe and checked against California's own table (D-17).
 
 ## 9. The founding shapers' recipe
 
@@ -493,11 +607,47 @@ What is already decided, as steps Phase 30 can follow:
 6. There are two portal setups, one listing the normal prices and one listing the founders' prices; the server picks by the price the plan is on (D-19).
 7. A founding shaper who cancels and comes back within their 30 days gets a new checkout at the founders' lookup key. Nothing in Stripe is "resumed".
 
-What the test run showed, and the proof for D-09: plan 24-06 fills this
+What the test run showed, one line for each step above (the run is section 8's "Test checkouts" and "Changing plan in the portal"; the proof for D-09 is under "What this proves:" there):
+
+1. The four founders' prices are prices of their own: the founding shaper's portal listed exactly $3.00, $7.50, $24.00 and $60.00, and the plan moved across three of them, seen in the sandbox on 2026-12-21.
+2. Stripe was told nothing about the founding shaper before the day of paying, and the checkout that day carried no trial. The three free months themselves, not seen: they live in the app's own record, which Phases 25 and 30 build.
+3. "Start paying now" was a plain new checkout at `founders_low_month`, paid at $3.00, and the plan read back on that price, seen in the sandbox on 2026-12-21.
+4. Nothing in Stripe depends on when the free months start, which follows from steps 2 and 3, not seen: there is nothing in Stripe to look at.
+5. The price a person is offered is picked by the server's rule from a tier and a billing period, not seen: that is the app's own rule, proven by its unit tests (`lib/billing/founders-guard.test.ts`), not by a Stripe run. What the run added is why it matters: Stripe will sell any price to anyone sent to it.
+6. Two portal setups, the server picking by the price the plan is on: each buyer opened with their own setup saw only their own four prices, and each opened with the other setup on purpose was offered the other set's prices, seen in the sandbox on 2026-12-21.
+7. A founding shaper who cancels and comes back, not seen: no plan was cancelled in this phase.
+
+**The rule Phases 29 and 30 call.** Two functions in `lib/billing/founders-guard.ts`, both tested, neither wired to a page yet:
+
+- `offeredLookupKey` answers "which price is this person offered" from three things the server already knows: the account's founders' offer, a tier and a billing period. It refuses a price id, a lookup key or anything else in their place.
+  - `none`: not a founding shaper, or one whose founders' price has lapsed. Always a normal price.
+  - `low-only`: a founding shaper after the first 60 days. The founders' price for the Low tier, the normal price for the High tier.
+  - `low-and-high`: a founding shaper inside the first 60 days. The founders' price for either tier.
+- `portalSetForLookupKey` answers "which portal setup does this plan open" from the lookup key of the price the plan is on: the founders' setup for a founders' price, the normal setup for a normal one, and nothing for a key that is not one of the eight.
+
+Working out which of the three offers an account has, from its dates and its record, is not built: that is Phase 25 and Phase 30.
+
+**Why the rule is the whole guard.** The run showed the portal does not protect either set of prices by itself: opened with the wrong setup, it offers the wrong prices (section 8, links 1 and 4). So a portal link is always made by the server, with the setup `portalSetForLookupKey` names for the plan as Stripe holds it at that moment, and never with a setup named by the browser or remembered from an earlier day.
+
+**A change waiting for the end of the period.** The third change (down to the Low tier yearly) became a waiting change, and the plan page said "Updates to Low tier on Dec 21, 2027". Stripe's public page says a plan with a waiting change cannot be changed again in the portal until it happens (docs.stripe.com/customer-management, read 2026-12-21). The run did not try a fourth change, so that is not confirmed here: Phase 30 should expect it and try it.
+
+**The fallback if the portal cannot make a move.** Two are ready: a link that opens straight on confirming one change (`portal <customer id> founders --to <lookup key>` in the test tool, Stripe's `subscription_update_confirm`), where the server names the price; or a change made by the server itself (Stripe's `subscriptions.update` on the plan's one item). This run needed neither: the portal's own page made all three moves.
+
+**How a change is charged is not settled.** The moves themselves were right, but nothing was charged on the day of any of them, and two screens said an amount was due that day (section 8, "What was charged for the three changes"). Until that is understood, the recipe above is proven for which price a plan lands on, and not for when the money for a move up is collected.
+
+**Not tried in this phase:** a discount code on a founders' plan (Stripe's reply 12 could not say whether a discount lasts through a change of plan; it sits on the to-do `.planning/todos/pending/2026-12-21-free-accounts-and-discount-codes.md`); a cancellation; a failed card; and Link's own page (no Link account existed for the test buyer).
+
+### What Phase 30 must still decide
+
+- **When the three free months start:** go-live day for everyone, or each founding shaper's first visit after it (D-12). The recipe works with either.
+- **The "start paying now" button and the reminder emails** about the free months ending (D-11; Phases 29 to 31 build them).
+- **The 60-day window.** FOUND-03 gives a founding shaper 60 days to take the High tier at half price. But the founders' setup lists the founders' High prices for as long as a plan is on a founders' price, so after day 60 a founding shaper on the Low tier could still move up to them in the portal. Phase 30 chooses between a third setup listing only the founders' Low prices and letting that move stand.
+- **How a move up is charged, with Phase 29.** Whether the portal setups should bill a change on the day (Stripe's `always_invoice`) in place of `create_prorations`, tried again in the sandbox until the amount the screen shows, the amount charged and the day it is charged all agree.
+- **Link's own page.** Whether a founding shaper with a Link account is offered a normal price there, once a test buyer with a Link account exists.
 
 ## 10. For Phase 29
 
-Managed Payments does not allow our own words beside the Subscribe button (`custom_text[submit][message]` is refused), which BILL-08 assumes. Stripe's reply to question 7 decides how the EU and UK immediate-access consent and the renewal terms are shown. Until it arrives, Phase 29 must not assume the app records that consent at checkout (D-22).
+Managed Payments does not allow our own words beside the Subscribe button (`custom_text[submit][message]` is refused), which BILL-08 assumes. Stripe's reply to question 7 arrived on 2026-12-21 (section 2) and could not say whether its standard checkout terms cover the EU and UK immediate-access consent, or how renewal terms are shown to US buyers. The test checkouts then showed no such consent at all (below). So Phase 29 must not assume that consent is collected at checkout, by the app or by Stripe (D-22).
 
 A Managed Payments subscription checkout refuses these sixteen parameters, word for word from docs.stripe.com/payments/managed-payments/update-checkout (read 2026-12-21):
 
@@ -562,16 +712,66 @@ So for Phase 29: BILL-08's consent cannot be collected at this checkout by us (o
 
 ## 11. Open items
 
-- **Stripe's replies** (section 2). Filed whole on 2026-12-21 (support chat). Points Stripe could not confirm (discount codes, which prices Link's own page offers, whether our reference sticks to a checkout, a test clock under Managed Payments, the EU/UK consent wording, US renewal terms at checkout) are tried in the sandbox by plans 24-05 and 24-06 or stay here as open items.
-- **The second California run** (section 8). The to-do `.planning/todos/pending/2026-12-21-repeat-the-california-test-checkout-on-or-after-2027-01-01.md` holds the commands (D-17).
-- **The tax code.** `txcd_10103000` stands in until Stripe or an accountant confirms it (D-20).
-- **Tax on top.** Confirm tax-exclusive prices against Stripe's reply to question 10 before the first live price is made (D-16).
-- **Managed Payments checkouts.** Done, and nothing to repeat: on 2026-12-21 Stripe's sandbox made all four test checkouts with Managed Payments switched on, the founder paid them, and Stripe reports `managed payments: true` on each (section 8). D-21's Stripe Tax stand-in was never used, so there is no stand-in result on this page and no repeat-after-approval to-do. Only California's second run is still to come (above).
-- **The 14-day consent was not shown at checkout.** On the UK and German test checkouts the founder saw nothing about starting right away or losing the 14-day right to cancel: no tick box, no sentence (section 10). Stripe's reply to question 7 could not say what its standard terms cover, and we cannot add words of our own beside the button. Ask Stripe again with this finding before Phase 29 builds on BILL-08. One thing not tested: the founder's browser was in the United States, and a buyer whose browser is in the UK or EU may be shown something different.
-- **UK and German buyers were shown US dollars.** The checklist expected pounds or euros might appear; every checkout showed and charged dollars (section 8). Probably because the browser was in the United States, but not confirmed. Worth one question to Stripe, or one test from a UK or EU connection, before go-live, since it decides what an overseas shaper actually sees.
-- **The "I'm purchasing as a business" tick box.** Stripe's checkout offers it, off by default. Ticked on the UK test with no business name or VAT number, the 20% VAT was still charged. What it does when a real VAT number is typed (it may take the VAT off) was not tried and is not read back by the test tool.
-- **Our reference on the plan itself.** The mark on the checkout and the customer made beforehand both lasted through payment (section 10). Whether `subscription_data.metadata` is on the plan, and which of `metadata` and `client_reference_id` the checkout kept (at least one, perhaps both), was not read. Phase 29 checks before relying on either.
-- **Tax added on top, or inside the price, for UK and EU buyers.** Stripe's reply to question 10 says tax-inclusive prices are often a legal requirement for consumers in VAT countries, and suggests per-currency options. Decide before the first live price. What checkouts B and C showed those buyers (2026-12-21): the headline was the total with tax ("$57.60 per year", "$17.85 per month"), with the subtotal and the VAT on their own lines; so the buyer does see the full price before paying, though the catalogue's own prices ($48, $15) are the figures before tax.
-- **One product or two for US tax.** Stripe's reply to question 8 suggests separate personal-use and business-use products for a mixed customer base. Decide before the first live price, ideally with an accountant (D-20).
-- **The hand-made live product.** Stripe required one product before Managed Payments setup ("Shaper Assistant subscription", $6 a month, in the live account). It is not part of the catalogue; switch it off at go-live. To-do: `.planning/todos/pending/2026-12-21-switch-off-the-hand-made-live-stripe-product-at-go-live.md`.
-- **A finding for Phase 30.** FOUND-03 gives a founding shaper 60 days to take the high tier at half price. But the founders' portal setup lists the founders' high prices for as long as it exists, so after day 60 a founding shaper on the low tier could still switch up to them in the portal. Phase 30 decides between a third setup listing only the founders' low prices and letting that switch stand.
+Each item ends with who closes it.
+
+**Found by the portal run (2026-12-21)**
+
+- **Nothing is charged on the day a plan is moved up, and the screen says otherwise.** Moving a founding shaper from the Low tier monthly to the High tier monthly and then yearly charged nothing that day: Stripe set $57.00 aside for the next bill, which is a year away, with the founders' yearly price of $60.00 otherwise right ($3.00 paid, $57.00 waiting). The portal's confirm screens said "Amount due today $127.09" and then "$48.88" with a "Confirm and pay" button, and no payment was taken; those two figures look like the year counted twice. Both portal setups use `create_prorations`. To decide and try again in the sandbox: bill a change on the day (`always_invoice`), check the screen and the charge agree, and see what happens to the waiting items if the buyer cancels first. Worth one question to Stripe with these figures. The facts are in section 8, "What was charged for the three changes". Closes it: Phase 29 (the checkout and plan-change code), with Phase 30 for the founders' moves, before any real buyer can change plan.
+- **The portal offers the wrong prices if it is opened with the wrong setup.** A founding shaper opened with the normal setup was offered $6, $48, $15 and $120; a normal buyer opened with the founders' setup was offered $24, $7.50 and $60. Whether Stripe would complete such a move was not tried. So the server's choice of setup, by `portalSetForLookupKey`, is the only guard, and it needs a test of its own in the phase that makes real portal links. Closes it: Phase 29.
+- **The second monthly price on link 4.** The founder read the normal buyer's Low tier, opened with the founders' setup, as "6/6/24", where $3 was expected for the second monthly choice. Not settled. Closes it: whoever next opens a portal in the sandbox (Phase 29's own test); it changes nothing in the item above.
+- **Link's own page was not seen.** Link did not know the test buyer's email and offered only to sign up, so what a buyer with a Link account can change there, and at which prices, is unknown, and Stripe's reply 6 says its pages do not describe it (D-19). To try: pay a test checkout with "Save my information for faster checkout" ticked, then look at link.com. Closes it: Phase 30, before founding shapers are invited to pay.
+- **A fourth change while one is waiting.** Stripe's public page says a plan with a waiting change cannot be changed again in the portal; the run did not try it. Closes it: Phase 30.
+- **An early sign of California's tax.** The portal's screens estimated 8.625% "Sales Tax" on the founding shaper's coming bills (section 8). No bill carrying tax has been made, and the estimates are not a safe guide. Closes it: the January to-do below, unchanged.
+
+**What Stripe's replies left unanswered (section 2)**
+
+- **Question 2:** whether Billing's 0.7% is charged on the tax as well; whether the 3.5% and the 0.7% come back on a refund (Stripe says only that its pages do not say they do). Closes it: the founder, by asking Stripe again, or the first real refund.
+- **Question 3:** the full list of the 80 and more countries where Stripe handles the tax (Stripe pointed at docs.stripe.com/payments/managed-payments/tax-compliance). Closes it: the founder, before go-live (Phase 32).
+- **Question 4:** whether Stripe emails a buyer when a plan is cancelled. Closes it: Phase 31 (the emails), by cancelling a test plan and watching.
+- **Question 5:** no way is described to opt out of Stripe's own refunds within 60 days, only to be asked first. Closes it: nobody; it is a condition of the route, and the founder sets "Email me for approval" at go-live if he wants to be asked (Phase 32).
+- **Question 6:** what the portal shows for a price outside the setup is now answered by the run (above). Which prices Link's own page offers is not (above).
+- **Question 7:** whether Stripe's standard checkout terms cover the EU and UK immediate-access consent, and how renewal terms are shown to US buyers. See "The 14-day consent" below. Closes it: the founder, by asking Stripe again, before Phase 29 builds on BILL-08.
+- **Question 8:** which tax code, personal use or business use; Stripe left it to a tax adviser. See "The tax code" and "One product or two" below.
+- **Question 9:** whether a Managed Payments plan can run on a test clock. Closes it: Phase 29 or 30, by trying one, if a test needs time to pass.
+- **Question 10:** tax on top or inside the price; Stripe left it to the founder and a tax adviser. See "Tax added on top, or inside the price" below.
+- **Question 11:** answered by the run of 2026-12-21: all five of our references were accepted, and the mark and the customer made beforehand lasted (section 10). What was not read is in "Our reference on the plan itself" below.
+- **Question 12:** whether discount codes work under Managed Payments at all, and whether a discount lasts through a change of plan. Not tried in this phase, on purpose. Closes it: the to-do `.planning/todos/pending/2026-12-21-free-accounts-and-discount-codes.md`.
+
+**Carried from the test checkouts and the setup**
+
+- **The second California run** (section 8). The to-do `.planning/todos/pending/2026-12-21-repeat-the-california-test-checkout-on-or-after-2027-01-01.md` holds the commands (D-17). Until it is done, SC2's California half stays open. Closes it: the founder and an agent together, on or after 2027-01-01.
+- **The tax code.** `txcd_10103000` stands in until Stripe or an accountant confirms it (D-20). Closes it: the founder with an accountant, before the first live price (Phase 32).
+- **One product or two for US tax.** Stripe's reply to question 8 suggests separate personal-use and business-use products for a mixed customer base. Closes it: the founder with an accountant, before the first live price (D-20).
+- **Tax added on top, or inside the price, for UK and EU buyers.** Stripe's reply to question 10 says tax-inclusive prices are often a legal requirement for consumers in VAT countries, and suggests per-currency options. What checkouts B and C showed those buyers (2026-12-21): the headline was the total with tax ("$57.60 per year", "$17.85 per month"), with the subtotal and the VAT on their own lines; so the buyer does see the full price before paying, though the catalogue's own prices ($48, $15) are the figures before tax. Stripe never lets this be changed on a price afterwards (D-16). Closes it: the founder, before the first live price is made.
+- **The 14-day consent was not shown at checkout.** On the UK and German test checkouts the founder saw nothing about starting right away or losing the 14-day right to cancel: no tick box, no sentence (section 10). Stripe's reply to question 7 could not say what its standard terms cover, and we cannot add words of our own beside the button. One thing not tested: the founder's browser was in the United States, and a buyer whose browser is in the UK or EU may be shown something different. Closes it: the founder asks Stripe again with this finding; Phase 29 builds BILL-08 on the answer.
+- **UK and German buyers were shown US dollars.** The checklist expected pounds or euros might appear; every checkout showed and charged dollars (section 8). Probably because the browser was in the United States, but not confirmed. Closes it: one question to Stripe, or one test from a UK or EU connection, before go-live (Phase 32).
+- **The "I'm purchasing as a business" tick box.** Stripe's checkout offers it, off by default. Ticked on the UK test with no business name or VAT number, the 20% VAT was still charged. What it does when a real VAT number is typed (it may take the VAT off) was not tried and is not read back by the test tool. Closes it: Phase 29's own test.
+- **Our reference on the plan itself.** The mark on the checkout and the customer made beforehand both lasted through payment (section 10). Whether `subscription_data.metadata` is on the plan, and which of `metadata` and `client_reference_id` the checkout kept (at least one, perhaps both), was not read. Closes it: Phase 29, before relying on either.
+- **The hand-made live product.** Stripe required one product before Managed Payments setup ("Shaper Assistant subscription", $6 a month, in the live account). It is not part of the catalogue. Closes it: the to-do `.planning/todos/pending/2026-12-21-switch-off-the-hand-made-live-stripe-product-at-go-live.md`, at go-live (Phase 32).
+- **The 60-day window on the founders' High prices.** Written out under "What Phase 30 must still decide" (section 9). Closes it: Phase 30.
+
+**Closed, kept for the record**
+
+- **Stripe's replies.** All twelve filed whole on 2026-12-21 (section 2).
+- **Managed Payments checkouts.** Done, and nothing to repeat: on 2026-12-21 Stripe's sandbox made all four test checkouts with Managed Payments switched on, the founder paid them, and Stripe reports `managed payments: true` on each (section 8). D-21's Stripe Tax stand-in was never used.
+- **Whether a change at the end of the period is honoured under Managed Payments.** It is: the third change of 2026-12-21 became a waiting change (section 8).
+
+## 12. Closing checks
+
+Run on 2026-12-21, between 6:01 and 6:11 PM Pacific, at the close of the phase and after the portal test. Each ran on its own and its exit code was read before the next.
+
+| # | Check | Command | Exit | Its closing line, or what it showed |
+|---|-------|---------|------|--------------------------------------|
+| 1 | The sandbox's catalogue still matches after the tests | `npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-catalog.ts --check` | 0 | `catalogue as expected: 2 products, 8 prices, 2 portal setups; livemode false on every object` |
+| 2 | The Stripe key is in Development only | `npx --no-install vercel env ls <environment>` for development, preview and production, cut down to name, type and environment before anything was shown | 0, three times | Development: `STRIPE_SECRET_KEY \| Secret \| Development`, and `DATABASE_URL` listed. Preview: no Stripe name, `DATABASE_URL` listed. Production: no Stripe name, `DATABASE_URL` listed. Each listing showed its header row, so none was an empty answer |
+| 3 | No commit of the phase touched the live site's code | `git log --oneline b628be4b..HEAD -- app components public proxy.ts next.config.ts` (b628be4b is the commit the phase started from; 34 commits since) | 0 | It printed nothing: no commit of the phase changed a file under `app/`, `components/` or `public/`, or `proxy.ts` or `next.config.ts`. A search of those same places for anything that loads Stripe's library also found nothing |
+| 4 | The whole project still type-checks | `npx tsc --noEmit -p tsconfig.json` | 0 | It printed nothing |
+| 5 | The linter | `npm run lint` | 0 | `✖ 3 problems (0 errors, 3 warnings)`. The three warnings are unused names in two older test files under `lib/shop/`, from before this phase |
+| 6 | The billing tests | `npx vitest run lib/billing` | 0 | `Test Files  5 passed (5)`, `Tests  548 passed (548)` |
+| 7 | Every unit test | `npm test` | 0 | `Test Files  351 passed (351)`, `Tests  17533 passed \| 2 skipped (17535)`, in 547 seconds. Before the phase it was 346 files and 16,985 tests; the phase added the 5 billing files and their 548 tests, none of them skipped |
+
+Vercel lists the key's type as Secret, as it did on 2026-12-21 when it was added (section 7); that is where it is kept, not a second key.
+
+No browser test was run: nothing a browser can reach changed in this phase.
+
+What these seven show together: the test key sits in Vercel's Development environment alone, the live site's code is exactly as it was when the phase began, and everything the phase added (the price list, the portal setups, the founders' rule and the two scripts) is tested and passes.
