@@ -486,8 +486,12 @@ describe("Import my designs only adds (quick 261103-k8o)", () => {
 
 /**
  * Who can see a board (Phase 21, 21-04; T-21-06, T-21-07, T-21-16): visibility is written once, at the insert, from the
- * session's premium mark — never by an edit, never from the browser — and only `setModelPublic` changes it afterwards,
+ * account's tier — never by an edit, never from the browser — and only `setModelPublic` changes it afterwards,
  * on the shaper's own row. A copy's one write to its original is `copy_count + 1`, naming nobody.
+ *
+ * Phase 25 (SRV-02; T-25-01, T-25-04): the account's tier is asked of the one reader (`resolveEntitlements`, over the
+ * app's own account record), never read from the session's claims, and a tier that could not be read stops a first
+ * save, a copy and an import before anything is inserted.
  */
 describe("the Community Board Shop's visibility (Phase 21, 21-04)", () => {
   const actionsSource = stripComments(readFileSync(ACTIONS_PATH, "utf8"));
@@ -515,9 +519,9 @@ describe("the Community Board Shop's visibility (Phase 21, 21-04)", () => {
     expect(update).not.toMatch(/isPublic/);
   });
 
-  it("saveModel decides public from the session's premium mark and checks the name before any insert", () => {
+  it("saveModel decides public from the account's tier and checks the name before any insert", () => {
     const save = body(actionsSource, "saveModel");
-    expect(save).toMatch(/const\s+isPublic\s*=\s*!isPremiumClaims\(sessionClaims\)/);
+    expect(save).toMatch(/const\s+isPublic\s*=\s*!tier\.entitlements\.has\("private-by-default"\)/);
     const blocked = save.indexOf("isBlockedName(");
     expect(blocked).toBeGreaterThanOrEqual(0);
     expect(blocked).toBeLessThan(save.indexOf("db.insert("));
@@ -570,10 +574,40 @@ describe("the Community Board Shop's visibility (Phase 21, 21-04)", () => {
     expect(fn).not.toMatch(/sessionClaims|isPremiumClaims/);
   });
 
-  it("duplicateModel and importMyDesigns decide visibility from the session's premium mark", () => {
-    expect(body(actionsSource, "duplicateModel")).toMatch(/isPremiumClaims\(sessionClaims\)/);
+  it("a first save, a copy and an import stop before their first insert when the account's tier can't be read (Phase 25, T-25-04)", () => {
+    for (const [name, source] of [
+      ["saveModel", actionsSource],
+      ["duplicateModel", actionsSource],
+      ["importMyDesigns", accountSource],
+    ] as const) {
+      const fn = body(source, name);
+      const firstInsert = fn.indexOf("db.insert(");
+      expect(firstInsert, `${name} inserts nothing`).toBeGreaterThanOrEqual(0);
+      // The house shape, in order: ask the reader, refuse on an unreadable record, and only then decide and write.
+      const asked = fn.indexOf("const tier = await resolveEntitlements();");
+      const unreadable = fn.search(/if\s*\(tier\.unreadable\)\s*throw new Error\(TIER_UNREADABLE_MESSAGE\)/);
+      const decided = fn.indexOf('tier.entitlements.has("private-by-default")');
+      expect(asked, `${name} never asks the one reader`).toBeGreaterThanOrEqual(0);
+      expect(fn.indexOf("tier.unreadable"), `${name} never names tier.unreadable`).toBeGreaterThan(asked);
+      expect(unreadable, `${name} does not throw on an unreadable tier`).toBeGreaterThan(asked);
+      expect(decided, `${name} decides before it has refused an unreadable tier`).toBeGreaterThan(unreadable);
+      expect(decided, `${name} inserts before it has decided`).toBeLessThan(firstInsert);
+      expect(unreadable, `${name} inserts before it has refused an unreadable tier`).toBeLessThan(firstInsert);
+      // The session's claims are not read at all: a Pro mark set by hand in Clerk decides nothing (T-25-01).
+      expect(fn, `${name} still reads the session's claims`).not.toMatch(/sessionClaims|isPremiumClaims/);
+    }
+    // Neither action file imports the old claim reader any more.
+    expect(actionsSource).not.toMatch(/lib\/premium/);
+    expect(accountSource).not.toMatch(/lib\/premium/);
+  });
+
+  it("duplicateModel and importMyDesigns decide visibility from the account's tier", () => {
+    const duplicate = body(actionsSource, "duplicateModel");
+    expect(duplicate).toMatch(/await resolveEntitlements\(\)/);
+    expect(duplicate).toMatch(/const\s+isPublic\s*=\s*!tier\.entitlements\.has\("private-by-default"\)/);
     const importer = body(accountSource, "importMyDesigns");
-    expect(importer).toMatch(/isPremiumClaims\(sessionClaims\)/);
+    expect(importer).toMatch(/await resolveEntitlements\(\)/);
+    expect(importer).toMatch(/const\s+premium\s*=\s*tier\.entitlements\.has\("private-by-default"\)/);
     // Each insert is bounded to its OWN text — from its `db.insert(` to the next db call, and within that to the close of
     // its `.values({ … })` — so a statement with no `.returning(` (or one that borrows an `isPublic` written in a later
     // statement) can never pass by accident (review WT-07).
