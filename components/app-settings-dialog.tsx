@@ -34,9 +34,12 @@
  * INSTALL AS AN APP (quick 261212-w3q) closes the app-wide groups, after BLANK MAKERS and before the first hairline: how
  * to install the app on the shaper's own device, from `components/install/install-note.tsx`, drawn only where there is
  * a way to install and never inside the installed app.
+ *
+ * SEE THE APP AS (Phase 25, D-05, D-18) closes the account groups, behind its own hairline, on the founder's own machine
+ * only: the dev-only tier picker (`components/tier-picker.tsx`), never part of a production build.
  */
 
-import { useId, useRef } from "react";
+import { Suspense, lazy, useId, useRef } from "react";
 import { CheckIcon } from "lucide-react";
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import type { AppSettingsPlace } from "@/components/app-settings-provider";
@@ -68,6 +71,15 @@ import { isLastShownMaker } from "@/lib/blank-makers-preference";
 import { KNOWN_BLANK_VENDORS } from "@/lib/blanks/vendors";
 import { GROUP_LABEL_CLASS } from "@/components/app-settings-styles";
 import { InstallNote } from "@/components/install/install-note";
+import { useEntitlements } from "@/components/entitlements-provider";
+
+/**
+ * SEE THE APP AS (Phase 25, D-05): the founder's dev-only tier picker. Loaded lazily, and only behind the literal
+ * `process.env.NODE_ENV` check, which Next replaces with "production" when it builds the live site: the import is then
+ * dead code and is left out, so the picker's own file never reaches a browser there (`e2e/prod/tier-picker.spec.ts`
+ * scans the built files for its marker). On the dev server it is drawn only when the server says the picker is on.
+ */
+const TierPicker = process.env.NODE_ENV !== "production" ? lazy(() => import("@/components/tier-picker")) : null;
 
 /**
  * The live example board under each Units button (D-06) — a fixed reference (Shortboard) run
@@ -151,6 +163,7 @@ export function AppSettingsDialog({
   const { defaults, setDefault, restoreDefaults } = useFitDefaults();
   const { system, setSystem } = useUnits();
   const { hidden, setMakerShown } = useBlankMakers();
+  const { picker } = useEntitlements();
   const popupRef = useRef<HTMLDivElement>(null);
   // Set while YOUR BRAND's Remove Logo… question shows: the function that closes the question.
   const brandConfirmClose = useRef<(() => void) | null>(null);
@@ -382,6 +395,13 @@ export function AppSettingsDialog({
             brandConfirmClose.current = close;
           }}
         />
+
+        {/* SEE THE APP AS: the founder's machine only (D-05), never a production build. */}
+        {process.env.NODE_ENV !== "production" && TierPicker !== null && picker !== null && (
+          <Suspense fallback={null}>
+            <TierPicker choice={picker.choice} switchOn={picker.switchOn} />
+          </Suspense>
+        )}
 
         <DialogFooter className="flex-row items-center justify-between border-surf-line-faint bg-surf-panel sm:justify-between">
           <button
