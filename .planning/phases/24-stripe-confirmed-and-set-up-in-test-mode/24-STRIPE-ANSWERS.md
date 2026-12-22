@@ -9,9 +9,11 @@ Every fact taken from a Stripe page, Link's pages or a tax office carries the pa
 | Goal | What it means | Status | Why |
 |------|---------------|--------|-----|
 | SC1 | A written answer on whether Stripe Managed Payments will be the seller, its fee, countries, emails and the 14-day refund rule, with the no routes written out | Open | Stripe's twelve replies came back by support chat on 2026-12-21 and are filed in section 2, word for word. The points Stripe could not confirm are tried in the sandbox (plans 24-05 and 24-06) or carried as open items (section 11); plan 24-06 closes this page |
-| SC2 | The test area holds both tiers, monthly and yearly, and a test checkout adds the right tax for a California, a UK and an EU address and passes the bank's extra check | Open | Both tiers' eight prices, monthly and yearly, exist in the sandbox since 2026-12-21 (section 8). The test checkouts are next (plan 24-05); California is also repeated on or after 2027-01-01 |
+| SC2 | The test area holds both tiers, monthly and yearly, and a test checkout adds the right tax for a California, a UK and an EU address and passes the bank's extra check | Met, except California's real rate (the January to-do) | Both tiers' eight prices exist in the sandbox since 2026-12-21. On 2026-12-21 four Managed Payments test checkouts were paid and read back from Stripe (section 8): the UK buyer was charged 20% VAT and the German buyer 19%, each added on top of the price, and both passed the bank's extra check. California showed $0.00, which is right until 2027-01-01 and proves only the wiring; that half stays open until the run is repeated on or after 2027-01-01 |
 | SC3 | The founding shapers' offer is tried in the test area and the recipe is written down | Open | The recipe is decided (section 9); the test run that proves it has not happened |
 | SC4 | The test key lives only in Vercel's Development environment, and the live site has no Stripe key | Met (2026-12-21) | Vercel lists `STRIPE_SECRET_KEY` under Development only, and no Stripe name under Preview or Production (section 7, names only) |
+
+Countries tried for SC2 (D-06): three, the United States (California), the United Kingdom and Germany. The full list of countries Managed Payments sells to, and files tax in, is Stripe's to confirm: its reply to question 3 (section 2) names the countries it will not sell to and points at its own list of the 80 and more where it handles the tax.
 
 Managed Payments application: 2026-12-21. On the live account the founder pressed Continue setup (Stripe's new sign-up shows that button where Get Started used to be), chose Prebuilt checkout and then New integration, and the Managed Payments page then read "Ready to use": there was no review wait. Inside the sandbox `Shaper Assistant test` the page also read "Ready to use" the same day: case (a), already on. So the test checkouts can run with Managed Payments itself, and the stand-in route with Stripe Tax is not needed (D-04, D-21). One thing to undo at go-live: before it would carry on, Stripe made him create one product by hand on the live account ("Shaper Assistant subscription", $6 a month). It is not part of the catalogue, which keeps its own products `shaper_low` and `shaper_high`, and it is to be switched off when paid tiers go live (Phase 32).
 
@@ -386,7 +388,7 @@ Vercel lists the key's type as Secret, not the plain Config type the steps above
 
 ## 8. Test results
 
-The catalogue has been made and checked in the sandbox (the first heading below). Each other heading has a place waiting for its result.
+The catalogue has been made and checked in the sandbox (the first heading below), and the four test checkouts have been paid and read back (the next two). Changing plan in the portal has a place waiting for its result.
 
 ### The catalogue in the sandbox
 
@@ -417,20 +419,46 @@ Four test checkouts, A to D. "Path" says whether Managed Payments or the Stripe 
 
 | Case | Price | Path | Session id | Paid | Country | Subtotal | Tax | Tax as a share | Bank's extra check | Notes |
 |------|-------|------|------------|------|---------|----------|-----|----------------|--------------------|-------|
-| A `ca` | Low tier monthly $6.00 | Managed Payments | `cs_test_a0PNPNHLXZ4fUWRkEAUHLvaAB3YdSHabIXou0YiFcee6Bj61tEffYAxG4P` | | | | | | | |
-| B `uk` | Low tier yearly $48.00 | Managed Payments | `cs_test_a0H6UJt5OUF690jPJUtQ1Zb04MJcebaNSISHXvDN0eTXUqpwaf5Sl8Zfx7` | | | | | | | |
-| C `eu` | High tier monthly $15.00 | Managed Payments | `cs_test_a0OsLojdTZWYLtiXUCep4tDt4fifJ5H5q0TfzOVN9Y3HHYlrKxwEnq0PZc` | | | | | | | |
-| D `founders` | Founders' Low tier monthly $3.00 | Managed Payments | `cs_test_a0vTRIZa1nZGlVl2ne25F0FdiWuQhcG6Gb6NMMOV1gzSWCsJdo11v8Z0Uq` | | | | | | | |
+| A `ca` | Low tier monthly $6.00 | Managed Payments | `cs_test_a0PNPNHLXZ4fUWRkEAUHLvaAB3YdSHabIXou0YiFcee6Bj61tEffYAxG4P` | yes | US | 6.00 usd | 0.00 usd | 0.00% | Stripe: not readable here (the charge carries no result; card 4242 asks for no check). The founder: did not report one | Stripe reports managed payments: true. Total 6.00 usd. Customer `cus_VqzjSE8IpkxGys` |
+| B `uk` | Low tier yearly $48.00 | Managed Payments | `cs_test_a0H6UJt5OUF690jPJUtQ1Zb04MJcebaNSISHXvDN0eTXUqpwaf5Sl8Zfx7` | yes | GB | 48.00 usd | 9.60 usd | 20.00% | Stripe: `authenticated`. The founder: appeared, and he pressed COMPLETE | Stripe reports managed payments: true. Total 57.60 usd. Customer `cus_Vqzo0OX2l6sULp`. He ticked "I'm purchasing as a business" (below) |
+| C `eu` | High tier monthly $15.00 | Managed Payments | `cs_test_a0OsLojdTZWYLtiXUCep4tDt4fifJ5H5q0TfzOVN9Y3HHYlrKxwEnq0PZc` | yes | DE | 15.00 usd | 2.85 usd | 19.00% | Stripe: `authenticated`. The founder: "worked as expected" (this card always asks), recorded as appeared and completed on his report | Stripe reports managed payments: true. Total 17.85 usd. Customer `cus_VqzrFvY1rpSuTb` |
+| D `founders` | Founders' Low tier monthly $3.00 | Managed Payments | `cs_test_a0vTRIZa1nZGlVl2ne25F0FdiWuQhcG6Gb6NMMOV1gzSWCsJdo11v8Z0Uq` | yes | US | 3.00 usd | 0.00 usd | 0.00% | Stripe: not readable here (the charge carries no result; card 4242 asks for no check). The founder: did not report one | Stripe reports managed payments: true. Total 3.00 usd. Customer `cus_Vqzdc0LCjl153C`, the one made beforehand |
 
-The four checkouts were made on 2026-12-21 and are good until 2026-12-23 01:14 UTC (22 December, 5:14 PM Pacific). The payment links themselves are not kept on this page: they went to the founder alone, who pays each with one of Stripe's test cards. Case D's checkout was made for a test customer created beforehand, `cus_Vqzdc0LCjl153C` (a made-up founding shaper at an example.com address), and Stripe accepted that customer on the checkout. Cases A, B and C carry only an example.com email, so Stripe makes their customers when they pay.
+Every figure in the table is what Stripe's API reported when each checkout was read back on 2026-12-21, after the founder paid all four that evening (5:20 to 5:30 PM Pacific) with Stripe's test cards. Each of the four `read` commands ended with exit 0. Every checkout read `checkout complete, payment paid`, and all the data was test data: the tool stops on anything Stripe marks as live, and it did not stop. The payment links themselves were never kept on this page: they went to the founder alone. Case D's checkout was made for a test customer created beforehand (a made-up founding shaper at an example.com address); cases A, B and C carried only an example.com email, and Stripe made their customers when they paid.
 
-Paid, country, subtotal, tax, the tax share and the bank's extra check are read back from Stripe once the founder has paid: plan 24-05 fills this
+The plan each customer is now on, read back from Stripe by lookup key:
+
+| Case | Customer | Subscription | Price bought and plan now | Plan's portal setup |
+|------|----------|--------------|---------------------------|---------------------|
+| A | `cus_VqzjSE8IpkxGys` | `sub_1UpHkOGzfZJVvc42e3J7xlAC` | `low_month`, active | normal |
+| B | `cus_Vqzo0OX2l6sULp` | `sub_1UpHp9GzfZJVvc42r7hsKGB2` | `low_year`, active | normal |
+| C | `cus_VqzrFvY1rpSuTb` | `sub_1UpHsOGzfZJVvc42sHdZtSbC` | `high_month`, active | normal |
+| D | `cus_Vqzdc0LCjl153C` | `sub_1UpHujGzfZJVvc42O8YRPEKL` | `founders_low_month`, active | founders |
+
+Case D is the founding shaper's "start paying now" (D-11): a plain new checkout at `founders_low_month`, with no trial (D-10), and the plan read back is on `founders_low_month` at $3.00. Plan 24-06 uses case A's and case D's customers for the portal.
+
+The tax, beside what was expected:
+
+- **United Kingdom:** 20.00% read back from Stripe (9.60 on 48.00), beside the 20% GOV.UK states. It matches. The founder's screen said the same: Subtotal $48.00, "VAT (20%)" $9.60, "Total due today" $57.60.
+- **Germany:** 19.00% read back from Stripe (2.85 on 15.00), beside the 19% expected. It matches. The founder's screen: Subtotal $15.00, "VAT (19%)" $2.85, "Total due today" $17.85.
+- **Tax was added on top of the price in every case (D-16):** the total is the subtotal plus the tax, and the subtotal is the catalogue's price. The read-back does not print the tax code a checkout used; both products carry `txcd_10103000` (D-20), which the catalogue check compared and passed the same day.
+- **California (cases A and D):** $0.00, read back as 0.00%. See "California, twice" below: this is not proof of the 2027 tax.
+
+The currency: every checkout was charged in US dollars, and Stripe reported no other currency shown to the buyer. The founder saw only dollar signs on all four, the UK and German ones included: "$57.60 per year" and "$4.80 / month billed annually" on B, "$17.85 per month" on C. The checklist had said pounds or euros might be shown. They were not, in this run. Stripe's reply to question 2 says Adaptive Pricing is always on with Managed Payments; a likely reason dollars were shown is that the founder's browser was in the United States while only the billing address was abroad, but that is a guess and is not confirmed (section 11).
+
+The bank's extra check: Stripe reports `authenticated` on the UK and the German payment, and the check can be read from the charge under Managed Payments. The test bank's page on B was headed "3D Secure 2 Test Page" and read "This is a test 3D Secure 2 authentication for a transaction with LINK.COM* SHAPER ASSIS." That is also the first sighting of the name a buyer's bank shows (D-02, section 4).
+
+What the checkout page asked for, which differs from the founder's checklist: for the UK buyer only the country and the postcode (United Kingdom, SW1A 2AA), no street; for the German buyer only the country, no postcode or street. The headline price on the page was the total with tax ("$57.60 per year"), with the subtotal and the VAT on their own lines beneath.
+
+A departure on B, recorded as it happened: the checkout has a tick box "I'm purchasing as a business", off by default. The founder ticked it on B and left the business name and the GB VAT number blank. The 20% VAT was still charged, on his screen and in Stripe's read-back. The `read` command does not show a tax-exempt status, a tax id or a business name, so what Stripe recorded for the tick is not read here. On C the box was left unticked.
 
 ### California, twice
 
 California does not tax this software until 2027-01-01, so $0.00 is the right answer today. A first run now proves only that the wiring works. The run is repeated on or after 2027-01-01 and the real rate recorded (D-17). Until then, the California half of SC2 stays open. The repeat is a dated to-do: `.planning/todos/pending/2026-12-21-repeat-the-california-test-checkout-on-or-after-2027-01-01.md`.
 
-First run: plan 24-05 fills this
+First run, 2026-12-21, on the Managed Payments path: case A (a San Francisco buyer, Low tier monthly, session `cs_test_a0PNPNHLXZ4fUWRkEAUHLvaAB3YdSHabIXou0YiFcee6Bj61tEffYAxG4P`) was charged 6.00 usd with tax of 0.00 usd, a share of 0.00%. A second reading the same day: case D (the founding shaper at the same San Francisco address, session `cs_test_a0vTRIZa1nZGlVl2ne25F0FdiWuQhcG6Gb6NMMOV1gzSWCsJdo11v8Z0Uq`) was charged 3.00 usd with tax of 0.00 usd, a share of 0.00%. The founder saw tax of $0.00 on both. This is the right answer today and proves only that the wiring works: California taxes this software from 2027-01-01.
+
+Second run: not done yet. It is the dated to-do named above, for on or after 2027-01-01, and it runs with no `--path`, since this first run was on Managed Payments.
 
 ### Changing plan in the portal
 
@@ -481,9 +509,39 @@ Accepted by the sandbox: `client_reference_id`, `metadata`, `subscription_data.m
 
 Refused by the sandbox: none. No checkout had to be tried a second time without a parameter.
 
-"Accepted" here means Stripe made the checkout with the parameter on it. Whether our reference is still on the checkout and on the plan once it is paid is seen in the read-back.
+"Accepted" here means Stripe made the checkout with the parameter on it. What the read-back of the four paid checkouts showed about whether they lasted (2026-12-21):
 
-The events Stripe sent, and what the checkout showed beside the pay button: plan 24-05 fills this
+- **Our own mark came back on all four paid checkouts.** The `read` command names each checkout's case (A to D) from the mark our tool put on it, and it named all four. It looks first at the checkout's `metadata` and, only if that is missing, at `client_reference_id`, so this proves at least one of the two lasted through payment on every checkout; it does not say which, or both.
+- **The customer made beforehand lasted.** Case D's paid checkout and its plan belong to `cus_Vqzdc0LCjl153C`, the customer made before the checkout. So a server can make a Stripe customer for an account first and have the sale land on it.
+- **Not read here:** whether `subscription_data.metadata` is on the plan itself, and what Stripe kept of `customer_email`. The `read` command prints neither. Phase 29 should look at both on one of these four plans before relying on them.
+
+Events Stripe sent: for each of the four checkouts the same three, in this order, all within the same minute: `invoice.paid`, then `customer.subscription.created`, then `checkout.session.completed`. Twelve events in all, and no others of the eight kinds the tool asks for (no `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_failed`, `subscription_schedule.created` or `subscription_schedule.updated`). The list as read on 2026-12-21, oldest first, times in UTC:
+
+| When | Event | For |
+|------|-------|-----|
+| 2026-12-22 01:20 | `invoice.paid` | `in_1UpHkMGzfZJVvc42NOSKsKmZ` (case A) |
+| 2026-12-22 01:20 | `customer.subscription.created` | `sub_1UpHkOGzfZJVvc42e3J7xlAC` (case A) |
+| 2026-12-22 01:20 | `checkout.session.completed` | case A's checkout |
+| 2026-12-22 01:25 | `invoice.paid` | `in_1UpHofGzfZJVvc42WXwX0sAq` (case B) |
+| 2026-12-22 01:25 | `customer.subscription.created` | `sub_1UpHp9GzfZJVvc42r7hsKGB2` (case B) |
+| 2026-12-22 01:25 | `checkout.session.completed` | case B's checkout |
+| 2026-12-22 01:28 | `invoice.paid` | `in_1UpHsDGzfZJVvc42vyCkS4Kt` (case C) |
+| 2026-12-22 01:28 | `customer.subscription.created` | `sub_1UpHsOGzfZJVvc42sHdZtSbC` (case C) |
+| 2026-12-22 01:28 | `checkout.session.completed` | case C's checkout |
+| 2026-12-22 01:30 | `invoice.paid` | `in_1UpHuhGzfZJVvc42OzrHZbnz` (case D) |
+| 2026-12-22 01:30 | `customer.subscription.created` | `sub_1UpHujGzfZJVvc42O8YRPEKL` (case D) |
+| 2026-12-22 01:30 | `checkout.session.completed` | case D's checkout |
+
+The order is the order Stripe's list gave them in; all three of a checkout's events carry the same minute, so a webhook should not count on `checkout.session.completed` arriving first. The list covers only those eight kinds: events of other kinds (a customer being made, a payment succeeding) were not asked for and are not listed.
+
+What the checkout showed beside the pay button: (D-22; the UK and German checkouts, B and C, 2026-12-21, from the founder's notes and his screenshots as the orchestrator copied them out)
+
+- About starting right away and losing the 14-day right to cancel: nothing. The founder, on B: "I don't see any 14 day mention." On C, the same: none. There was no tick box and no sentence about it. That is the finding: the Managed Payments checkout, as shown to a buyer with a UK or a German billing address in this sandbox, collected no such agreement.
+- The one sentence under the Subscribe button, word for word, the same on B and C: "By subscribing, you authorize Link to charge you until you cancel and accept Link's Terms & Privacy Policy. Product provided by Shaper Assistant test under its Terms & Privacy Policy." Beneath it: "Sold through link".
+- About renewal: that sentence's "charge you until you cancel" is all there was, with the price line above it ("$57.60 per year" and "$4.80 / month billed annually" on B; "$17.85 per month" on C). No renewal date and no separate renewal terms were noted.
+- The page read "Subscribe to Low tier" on B and "Subscribe to High tier" on C, and the pay button is a Subscribe button. "Shaper Assistant test" in the sentence above is the sandbox's name; the live account's public name is Shaper Assistant.
+
+So for Phase 29: BILL-08's consent cannot be collected at this checkout by us (our own words beside the button are refused) and, on this run, Stripe's page did not collect it either. Whether Link's terms cover it, or a real buyer in the UK or EU is shown something the founder's browser in the United States was not, is an open item (section 11).
 
 ## 11. Open items
 
@@ -491,8 +549,12 @@ The events Stripe sent, and what the checkout showed beside the pay button: plan
 - **The second California run** (section 8). The to-do `.planning/todos/pending/2026-12-21-repeat-the-california-test-checkout-on-or-after-2027-01-01.md` holds the commands (D-17).
 - **The tax code.** `txcd_10103000` stands in until Stripe or an accountant confirms it (D-20).
 - **Tax on top.** Confirm tax-exclusive prices against Stripe's reply to question 10 before the first live price is made (D-16).
-- **Managed Payments checkouts.** Not needed: Managed Payments showed "Ready to use" on the live account and inside the sandbox on 2026-12-21, so the test checkouts run on Managed Payments itself (D-21's stand-in is unused unless a checkout is refused).
-- **Tax added on top, or inside the price, for UK and EU buyers.** Stripe's reply to question 10 says tax-inclusive prices are often a legal requirement for consumers in VAT countries, and suggests per-currency options. Decide before the first live price; checkouts B and C show what those buyers see.
+- **Managed Payments checkouts.** Done, and nothing to repeat: on 2026-12-21 Stripe's sandbox made all four test checkouts with Managed Payments switched on, the founder paid them, and Stripe reports `managed payments: true` on each (section 8). D-21's Stripe Tax stand-in was never used, so there is no stand-in result on this page and no repeat-after-approval to-do. Only California's second run is still to come (above).
+- **The 14-day consent was not shown at checkout.** On the UK and German test checkouts the founder saw nothing about starting right away or losing the 14-day right to cancel: no tick box, no sentence (section 10). Stripe's reply to question 7 could not say what its standard terms cover, and we cannot add words of our own beside the button. Ask Stripe again with this finding before Phase 29 builds on BILL-08. One thing not tested: the founder's browser was in the United States, and a buyer whose browser is in the UK or EU may be shown something different.
+- **UK and German buyers were shown US dollars.** The checklist expected pounds or euros might appear; every checkout showed and charged dollars (section 8). Probably because the browser was in the United States, but not confirmed. Worth one question to Stripe, or one test from a UK or EU connection, before go-live, since it decides what an overseas shaper actually sees.
+- **The "I'm purchasing as a business" tick box.** Stripe's checkout offers it, off by default. Ticked on the UK test with no business name or VAT number, the 20% VAT was still charged. What it does when a real VAT number is typed (it may take the VAT off) was not tried and is not read back by the test tool.
+- **Our reference on the plan itself.** The mark on the checkout and the customer made beforehand both lasted through payment (section 10). Whether `subscription_data.metadata` is on the plan, and which of `metadata` and `client_reference_id` the checkout kept (at least one, perhaps both), was not read. Phase 29 checks before relying on either.
+- **Tax added on top, or inside the price, for UK and EU buyers.** Stripe's reply to question 10 says tax-inclusive prices are often a legal requirement for consumers in VAT countries, and suggests per-currency options. Decide before the first live price. What checkouts B and C showed those buyers (2026-12-21): the headline was the total with tax ("$57.60 per year", "$17.85 per month"), with the subtotal and the VAT on their own lines; so the buyer does see the full price before paying, though the catalogue's own prices ($48, $15) are the figures before tax.
 - **One product or two for US tax.** Stripe's reply to question 8 suggests separate personal-use and business-use products for a mixed customer base. Decide before the first live price, ideally with an accountant (D-20).
 - **The hand-made live product.** Stripe required one product before Managed Payments setup ("Shaper Assistant subscription", $6 a month, in the live account). It is not part of the catalogue; switch it off at go-live. To-do: `.planning/todos/pending/2026-12-21-switch-off-the-hand-made-live-stripe-product-at-go-live.md`.
 - **A finding for Phase 30.** FOUND-03 gives a founding shaper 60 days to take the high tier at half price. But the founders' portal setup lists the founders' high prices for as long as it exists, so after day 60 a founding shaper on the low tier could still switch up to them in the portal. Phase 30 decides between a third setup listing only the founders' low prices and letting that switch stand.
