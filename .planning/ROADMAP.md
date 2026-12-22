@@ -484,7 +484,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 22. High-Res Blanks from the Makers' Shape3D Files | 7/7 | Complete    | 2026-12-15 |
 | 23. Trace a Template from a Board Photo | 6/6 | Complete    | 2026-12-19 |
 | 24. Stripe Confirmed and Set Up in Test Mode | 6/6 | Complete    | 2026-12-21 |
-| 25. One Tier Table Behind Every Check | 8/8 | In Progress|  |
+| 25. One Tier Table Behind Every Check | 8/8 | Complete    | 2026-12-22 |
 | 26. Pro Files Built on the Server | 0/0 | Not started | — |
 | 27. Tier Names, the Pricing Page and the Locks in the Page | 0/0 | Not started | — |
 | 28. Saved-Board Limits That Never Take a Board Away | 0/0 | Not started | — |

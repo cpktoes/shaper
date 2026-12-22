@@ -21,7 +21,7 @@ retainer — the terms lean on simple, generous rules and Stripe's own seller te
 - [ ] **TIER-04**: A low-tier shaper also prints the Full Sized Template, the Paper Saver and the rail and bottom printouts, prints the order form without the line, traces a template over a photo, and gets Export `.brd` File and Open as a Board from a `.brd`
 - [ ] **TIER-05**: A high-tier shaper also gets the One Long Sheet, the STEP file, the 3D `.dxf`, and their own branding on the order form, the 3D bay's walls and beside their boards in the Shop
 - [ ] **TIER-06**: Every shaper, on any tier, can still save and open the app's own board file, see a `.brd` file's preview, and delete their account
-- [ ] **TIER-07**: One tier table decides every lock, every limit and the pricing page, so moving a feature between tiers is a one-line change
+- [x] **TIER-07**: One tier table decides every lock, every limit and the pricing page, so moving a feature between tiers is a one-line change
 
 ### Saved boards
 
@@ -32,7 +32,7 @@ retainer — the terms lean on simple, generous rules and Stripe's own seller te
 ### Locks on the server
 
 - [ ] **SRV-01**: The One Long Sheet, STEP, 3D `.dxf` and `.brd` export are built on the server and handed only to a shaper whose tier includes them, and the download still starts from the tap in Safari, on an iPhone and in the Home Screen app
-- [ ] **SRV-02**: Every server check reads one entitlements reader; the founder's hand-set `{"plan":"pro"}` mark is retired so it is no longer a way around billing
+- [x] **SRV-02**: Every server check reads one entitlements reader; the founder's hand-set `{"plan":"pro"}` mark is retired so it is no longer a way around billing
 - [ ] **SRV-03**: The locks that can only live in the page (full-size printing, the order form without the line, photo tracing, opening a `.brd` as a board) are listed in one place, each tested, and none of them ever strips a value from a saved board
 
 ### Paying
@@ -105,12 +105,12 @@ Added by the founder on 2026-12-21, from the "Free accounts and discount codes" 
 | TIER-04 | Phase 27 | Pending |
 | TIER-05 | Phase 27 | Pending |
 | TIER-06 | Phase 27 | Pending |
-| TIER-07 | Phase 25 | Pending |
+| TIER-07 | Phase 25 | Complete |
 | LIMIT-01 | Phase 28 | Pending |
 | LIMIT-02 | Phase 28 | Pending |
 | LIMIT-03 | Phase 28 | Pending |
 | SRV-01 | Phase 26 | Pending |
-| SRV-02 | Phase 25 | Pending |
+| SRV-02 | Phase 25 | Complete |
 | SRV-03 | Phase 27 | Pending |
 | BILL-01 | Phase 27 | Pending |
 | BILL-02 | Phase 29 | Pending |
@@ -142,6 +142,7 @@ and 30 stand on — whether Stripe Managed Payments will sell for the founder, h
 every price in Stripe's test mode.
 
 **Coverage:**
+
 - v1.8 requirements: 37 total (GRANT-01..03 added 2026-12-21)
 - Mapped to phases: 37
 - Unmapped: 0 ✓

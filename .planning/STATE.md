@@ -2,19 +2,19 @@
 gsd_state_version: 1.0
 milestone: v1.8
 milestone_name: Turn on Pro
-current_phase: 25
-current_phase_name: One Tier Table Behind Every Check
-status: executing
-stopped_at: Phase 25 all 8 plans merged; go-live checklist written for Phase 26; code review, security audit and verification next
-last_updated: "2026-12-22T05:22:17.543Z"
+current_phase: 26
+current_phase_name: Pro Files Built on the Server
+status: planning
+stopped_at: Phase 25 complete (verified 5/5, security 49/0 open); production halves carried to the Phase 26 go-live checklist; next /gsd-discuss-phase 26
+last_updated: "2026-12-22T20:28:42.894Z"
 last_activity: 2026-12-22
 last_activity_desc: Phase 25 all plans merged — go-live checklist and full gate (25-08)
 progress:
   total_phases: 9
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 14
   completed_plans: 14
-  percent: 11
+  percent: 22
 ---
 
 # Project State
@@ -28,10 +28,10 @@ See: .planning/PROJECT.md (updated 2026-12-20)
 
 ## Current Position
 
-Phase: 25 (One Tier Table Behind Every Check) — EXECUTING
-Plan: 8 of 8
-Status: Executing Phase 25
-Last activity: 2026-12-22 — Phase 25 all 8 plans merged
+Phase: 26 — Pro Files Built on the Server
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-22 — Phase 25 complete, transitioned to Phase 26
 
 Progress: [██████████] 100% (v1.8)
 
@@ -39,7 +39,7 @@ Progress: [██████████] 100% (v1.8)
 
 **Velocity:**
 
-- Total plans completed: 193
+- Total plans completed: 201
 - Average duration: - min
 - Total execution time: 0 hours
 
@@ -68,6 +68,7 @@ Progress: [██████████] 100% (v1.8)
 | 22 | 7 | - | - |
 | 23 | 6 | - | - |
 | 24 | 6 | - | - |
+| 25 | 8 | - | - |
 
 **Recent Trend:**
 
