@@ -462,7 +462,24 @@ Second run: not done yet. It is the dated to-do named above, for on or after 202
 
 ### Changing plan in the portal
 
-Not run yet: plan 24-06 fills this
+The path these plans were bought on: Managed Payments (both checkouts of 2026-12-21, cases A and D above). So Link's own page applies as well as the portal, and the founder looks at both.
+
+Where each plan stood before anything was touched, read back from Stripe on 2026-12-21 with the `subscription` command (each exit 0), before any portal link was made:
+
+Before (case D): the founding shaper `cus_Vqzdc0LCjl153C`, plan `sub_1UpHujGzfZJVvc42O8YRPEKL`, active, on `founders_low_month` (300 cents per month); portal setup: founders; cancels at the period's end: no; managed payments: true; scheduled changes: none; pending update: no; every price is a founders' price: yes.
+
+Before (case A): the normal buyer `cus_VqzjSE8IpkxGys`, plan `sub_1UpHkOGzfZJVvc42e3J7xlAC`, active, on `low_month` (600 cents per month); portal setup: normal; cancels at the period's end: no; managed payments: true; scheduled changes: none; pending update: no; every price is a founders' price: no.
+
+Four portal links were then made on 2026-12-21 (5:37 PM Pacific), each `portal` command ending with exit 0. Stripe refused none of them: it makes a portal link for a Managed Payments plan, and it makes one with a setup that is not the plan's own. The fallback link that opens straight on one change was not needed to get this far. The links themselves are not kept here: each is a short-lived key to one test customer's account, and they went to the founder alone.
+
+| Link | Who | Setup it was opened with | Is that the plan's own setup? |
+|------|-----|--------------------------|-------------------------------|
+| 1 | the founding shaper (case D) | normal (`bpc_1UpHVjGzfZJVvc42O6fBUdc9`) | no, on purpose (D-19) |
+| 2 | the founding shaper (case D) | founders (`bpc_1UpHVjGzfZJVvc42WERLqa8b`) | yes, the one the rule picks |
+| 3 | the normal buyer (case A) | normal (`bpc_1UpHVjGzfZJVvc42O6fBUdc9`) | yes, the one the rule picks |
+| 4 | the normal buyer (case A) | founders (`bpc_1UpHVjGzfZJVvc42WERLqa8b`) | no, on purpose (D-19) |
+
+Nothing in the sandbox was changed by making them. What each link listed, the three changes of plan and Stripe's read-back are written here once the founder has opened them.
 
 ## 9. The founding shapers' recipe
 
