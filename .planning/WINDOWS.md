@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 1
+open_count: 0
 waived_count: 1
-fixed_count: 2
+fixed_count: 3
 total_count: 4
-last_updated: 2026-12-22T05:47:51.043Z
+last_updated: 2026-12-22T06:13:46.407Z
 ---
 
 # Broken Windows Ledger
@@ -18,7 +18,7 @@ last_updated: 2026-12-22T05:47:51.043Z
 | 1 | 01 | unmet-truth | .planning/phases/01-foundation-port-deploy-the-design-tool/01-04-PLAN.md |  | Task 2 Part B walkthrough narrowed to numbers/units dimension only per user instruction; fin-config-switching, rail-band-recalculation, and per-screen units (steps 5-8) not re-confirmed step-by-step against production this session | fixed |  | 2026-08-21T16:08:14.451Z | 2026-09-28T01:50:04.759Z |
 | 2 | 260830-2dy | unrun-verify | components/rocker/rocker-viewer.tsx |  | Task 3 browser pass (both orientations, Summary sheet check) deferred — executor cannot run npm run dev / a browser inside a worktree; requires human verification | waived | superseded: the founder looked at this change nose-up in the browser and caught the title overlap that 260830-31h fixed; the ROCKER drawing and the Summary's on-screen order form were then walked upright and sideways on a real iPhone in the phone sweep (10-SWEEP-2 rows 6 and 9), and ROCKER on a real iPhone and Android phone in Phase 11 (11-UAT test 4). | 2026-08-30T09:04:59.766Z | 2026-09-28T01:50:13.020Z |
 | 3 | 05 | unrun-verify | .planning/phases/05-the-units-chooser/05-02-PLAN.md |  | Manual signed-in verification (pick Metric, reload, sign out, sign in on a second browser profile against the Neon development branch) was not performed in this automated worktree run — no live browser/Clerk session available; all automated verification (unit tests, tsc, lint, double db:migrate) passed. | fixed |  | 2026-09-05T01:26:44.720Z | 2026-09-05T01:31:45.663Z |
-| 4 | 25 | unrun-verify | drizzle/0021_account_entitlements.sql |  | Plan 25-01 Task 2: migration 0021 (account_entitlements) is written but NOT applied to the development database, because Neon refused every read (HTTP 402, quota exceeded). Still to run from the phase checkout: the column check before (expect missing, exit 1), db:migrate twice, the column check after (6 of 6 columns, primary key present, one more migration recorded), and the app's own readAccountEntitlement read on the real table. | open |  | 2026-12-22T05:47:51.043Z |  |
+| 4 | 25 | unrun-verify | drizzle/0021_account_entitlements.sql |  | Plan 25-01 Task 2: migration 0021 (account_entitlements) is written but NOT applied to the development database, because Neon refused every read (HTTP 402, quota exceeded). Still to run from the phase checkout: the column check before (expect missing, exit 1), db:migrate twice, the column check after (6 of 6 columns, primary key present, one more migration recorded), and the app's own readAccountEntitlement read on the real table. | fixed |  | 2026-12-22T05:47:51.043Z | 2026-12-22T06:13:46.407Z |
 
 ````json
 [
@@ -65,10 +65,10 @@ last_updated: 2026-12-22T05:47:51.043Z
     "file": "drizzle/0021_account_entitlements.sql",
     "line": null,
     "description": "Plan 25-01 Task 2: migration 0021 (account_entitlements) is written but NOT applied to the development database, because Neon refused every read (HTTP 402, quota exceeded). Still to run from the phase checkout: the column check before (expect missing, exit 1), db:migrate twice, the column check after (6 of 6 columns, primary key present, one more migration recorded), and the app's own readAccountEntitlement read on the real table.",
-    "status": "open",
+    "status": "fixed",
     "reason": "",
     "recorded_at": "2026-12-22T05:47:51.043Z",
-    "resolved_at": null
+    "resolved_at": "2026-12-22T06:13:46.407Z"
   }
 ]
 ````

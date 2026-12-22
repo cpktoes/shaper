@@ -356,3 +356,13 @@ None for this plan. The founder's own steps (the Development setting that turns 
 ---
 *Phase: 25-one-tier-table-behind-every-check*
 *Completed: 2026-12-21*
+
+## Addendum (orchestrator, 2026-12-21 22:15 PST): development migration applied
+
+After the founder raised the Neon plan (Vercel dashboard → Storage), the development database answered again and the
+orchestrator ran Task 2's database steps from the phase checkout, all through `npx --no-install vercel env run --`:
+the column check before read `account_entitlements missing (0 of 6 columns)` with `drizzle migrations recorded: 21`;
+`npm run db:migrate` applied 0021; the check after read `account_entitlements: … (6 of 6 columns), primary key
+present`, `drizzle migrations recorded: 22`, exit 0; a second migrate and a third check changed nothing (22, exit 0);
+`readAccountEntitlement("user_no_such_account")` on the real table printed `no row reads as no record`. The live site
+(www.shaperassistant.com and /shop) loaded its boards again at 22:12 PST. Broken-windows entry 4 marked fixed.
