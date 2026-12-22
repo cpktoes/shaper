@@ -67,8 +67,12 @@
  * date. All three are text or a timestamp with the allow-list in code (`lib/entitlements/tier-table.ts`), never a CHECK,
  * so a later phase can add a value without widening a constraint in production. Later phases add their own columns
  * beside these (billing in Phase 29, the founding shapers' months in Phase 30) and write only those, so no writer can
- * overwrite another's. It is read through `readAccountEntitlement` in `lib/db/queries.ts`, by `lib/entitlements-server.ts`
- * alone, and it is deleted with its account (`lib/db/account-deletion.ts`).
+ * overwrite another's. It has three readers: `readAccountEntitlement` in `lib/db/queries.ts` (called by
+ * `lib/entitlements-server.ts` alone, for a signed-in account's own tier), the left join that brings back a board
+ * owner's tier for the Shop logo (`lib/db/shop-logo-queries.ts`), and the founder's move script
+ * (`scripts/move-hand-marks.ts`), which also writes it (it adds rows, and removes them only on `--remove-unmarked`).
+ * The check script `scripts/check-preference-columns.ts` reads its column names. A row is deleted with its account
+ * (`lib/db/account-deletion.ts`).
  */
 
 import type { BlankCurves, BlankRecord, BlankRockerOption, BlankStation } from "@/lib/geometry/blank";
