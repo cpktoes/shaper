@@ -13,8 +13,11 @@
  *   running it again changes nothing, a mark set later is picked up by the next run, and a row something else wrote is
  *   never overwritten (D-11). There is no update anywhere in this file.
  * - Pro is taken back only by `--remove-unmarked` (D-15): it deletes rows that were written from a hand mark and whose
- *   account carries no mark any more, never the site owner's row and never a row something else wrote, and prints how
- *   many. It refuses when the accounts Clerk listed and the record plainly do not belong together.
+ *   account Clerk listed this run without any mark, never the site owner's row, never a row something else wrote and
+ *   never the row of an account Clerk did not list, and prints how many. It refuses when the accounts Clerk listed and
+ *   the record plainly do not belong together.
+ * - Before any run (a check included) it counts, never names, who owns a board in the database and how many of those
+ *   Clerk listed, and stops when none is listed: a key beside the wrong database. Nothing is written until that passes.
  * - It prints counts and fixed sentences only (D-13): never an account id, a name, an email, a key or an address. A
  *   failure prints the error's kind and code; `--verbose` adds the error's own words with all of those taken out.
  * - Every run that may write ends with the same read-back as `--check`, and exits 1 when a marked account is missing
@@ -55,6 +58,7 @@ import {
   keyUse,
   moveLines,
   moveRows,
+  pairingRefusal,
   planMove,
   readMoveOptions,
   removalRefusal,
@@ -64,6 +68,9 @@ import type { GrantSource } from "../lib/entitlements/tier-table";
 
 /** The most accounts Clerk hands back in one list. */
 const PAGE_SIZE = 500;
+
+/** How many account ids go into one count of who owns a board: far under the database's limit on one statement's values. */
+const OWNER_CHUNK = 1000;
 
 /** A stop for the paging loop: far more accounts than the site has, so reaching it means the list was mis-read. */
 const MAX_PAGES = 400;
@@ -122,9 +129,9 @@ async function main(): Promise<void> {
   }
 
   // 5. Read the record. Relative imports on purpose: the script always uses the lib/ files that sit next to it.
-  const { and, eq, inArray } = await import("drizzle-orm");
+  const { and, countDistinct, eq, inArray } = await import("drizzle-orm");
   const { db } = await import("../lib/db/client");
-  const { accountEntitlements } = await import("../lib/db/schema");
+  const { accountEntitlements, models } = await import("../lib/db/schema");
   const readRecord = (): Promise<RecordRow[]> =>
     db
       .select({
@@ -135,6 +142,25 @@ async function main(): Promise<void> {
       })
       .from(accountEntitlements);
   const rows = await readRecord();
+
+  // 5b. The pairing check, for every run and before anything is written: do the Clerk key and the database belong
+  // together? Two counts of who owns a board (how many owners there are, how many of them Clerk listed), never who.
+  const [{ owners }] = await db.select({ owners: countDistinct(models.clerkUserId) }).from(models);
+  const listedIds = [...new Set(accounts.map((account) => account.id))];
+  let ownersListed = 0;
+  for (let at = 0; at < listedIds.length; at += OWNER_CHUNK) {
+    const [{ owners: here }] = await db
+      .select({ owners: countDistinct(models.clerkUserId) })
+      .from(models)
+      .where(inArray(models.clerkUserId, listedIds.slice(at, at + OWNER_CHUNK)));
+    ownersListed += Number(here);
+  }
+  const pairing = pairingRefusal({ accounts, rows, ownersInDatabase: Number(owners), ownersListed });
+  if (pairing !== null) {
+    console.error(pairing);
+    process.exitCode = 1;
+    return;
+  }
 
   // 6. --check: read only. Nothing below this block runs, and nothing in it writes.
   if (options.check) {

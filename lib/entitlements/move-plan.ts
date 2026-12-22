@@ -15,7 +15,8 @@
  * - An account that already has a row is never written again, whatever the row holds (D-11). A row the move did not
  *   write, or one whose tier or end date something else changed, is counted as left alone.
  * - A normal run never removes anything. A row may be removed only when the founder asks, and only when the move wrote
- *   it from a hand mark and that account no longer carries any mark (D-15). The site owner's row is never removable.
+ *   it from a hand mark and Clerk listed that account this run without any mark (D-15). An account Clerk did not list
+ *   is never removed: not listed is not the same as unmarked. The site owner's row is never removable.
  * - Everything printed is a fixed sentence holding counts (D-13). No id, name, email, key or address is ever printed.
  *
  * Pure on purpose: it imports the account's type from `./hand-mark` and two types from the tier table, and nothing
@@ -50,9 +51,9 @@ export interface MovePlan {
   alreadyHeld: number;
   /** Marked accounts whose row differs (another source, tier or end date). Never touched. */
   leftAlone: number;
-  /** Rows the move wrote whose account carries no mark any more, or has left Clerk. Never removed by a normal run. */
+  /** Rows the move wrote whose account carries no mark any more, or was not listed. Never removed by a normal run. */
   markGone: number;
-  /** The ids of the rows `--remove-unmarked` may delete: written from a hand mark, and the mark is gone. */
+  /** The ids of the rows `--remove-unmarked` may delete: written from a hand mark, on an account Clerk listed this run without the mark. */
   removable: string[];
 }
 
@@ -121,8 +122,10 @@ export function planMove(accounts: readonly ClerkAccount[], rows: readonly Recor
   const byId = rowsById(rows);
   const plan: MovePlan = { insert: [], alreadyHeld: 0, leftAlone: 0, markGone: 0, removable: [] };
   const markedIds = new Set<string>();
+  const listedIds = new Set<string>();
 
   for (const account of uniqueAccounts(accounts)) {
+    listedIds.add(account.id);
     const wanted = wantedSource(account);
     if (wanted === null) continue;
     markedIds.add(account.id);
@@ -135,8 +138,11 @@ export function planMove(accounts: readonly ClerkAccount[], rows: readonly Recor
   for (const row of byId.values()) {
     if (markedIds.has(row.id) || !isMovedRow(row)) continue;
     plan.markGone += 1;
-    // Only a row written from a hand mark may ever be removed. The site owner's row never is.
-    if (row.grantSource === HAND_MARK_SOURCE) plan.removable.push(row.id);
+    // Only a row written from a hand mark may ever be removed, the site owner's row never, and only when Clerk listed
+    // that account THIS run and listed it without the mark. "Not in the list" is not "the mark is gone": a list that
+    // came back short, or a key beside the wrong database, would otherwise take Pro from accounts that still carry the
+    // mark (review WR-01). An account that really left Clerk already lost its row through the user.deleted webhook.
+    if (row.grantSource === HAND_MARK_SOURCE && listedIds.has(row.id)) plan.removable.push(row.id);
   }
 
   return plan;
@@ -205,6 +211,30 @@ export function removalRefusal(accounts: readonly ClerkAccount[], rows: readonly
     return "Refusing to remove anything: not one account in the record is an account this Clerk instance listed, so the Clerk key and the database do not belong together. Nothing was changed.";
   }
   return null;
+}
+
+/**
+ * Why a run must not go on at all, or null when the Clerk key and the database look like they belong together. A key
+ * for one Clerk instance beside the database of another would make every account in the record look unmarked, and a
+ * normal run would then write that instance's own accounts into the wrong record. The proof is any one listed account
+ * the database knows: it owns a board (a count the script reads, `ownersListed`) or already has a row in the record.
+ * A database that holds nothing yet (no boards, no rows) has nothing to compare and is allowed. Counts only: the
+ * script reads how many distinct owners the boards have and how many of those are listed accounts, never who. No
+ * reason names an account.
+ */
+export function pairingRefusal(input: {
+  accounts: readonly ClerkAccount[];
+  rows: readonly RecordRow[];
+  /** How many distinct accounts own a saved board in the database. */
+  ownersInDatabase: number;
+  /** How many of those are accounts Clerk listed this run. */
+  ownersListed: number;
+}): string | null {
+  if (input.ownersInDatabase === 0 && input.rows.length === 0) return null;
+  if (input.ownersListed > 0) return null;
+  const listed = new Set(input.accounts.map((account) => account.id));
+  if (input.rows.some((row) => listed.has(row.id))) return null;
+  return "Refusing to go on: not one account this Clerk instance listed has a board or a record in this database, so the Clerk key and the database do not belong together. Nothing was changed.";
 }
 
 /** What the script was asked to do, or why it refuses before doing anything. */

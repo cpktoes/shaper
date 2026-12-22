@@ -144,6 +144,19 @@ describe("the move script can only add, and removes only behind the one flag (D-
     expect(refusal).toBeLessThan(CODE.search(/\.\s*delete\s*\(/));
   });
 
+  it("every run, a check included, proves the key and the database belong together before it writes anything (review WR-01)", () => {
+    const pairing = CODE.indexOf("pairingRefusal({");
+    expect(pairing).toBeGreaterThan(-1);
+    expect(pairing).toBeGreaterThan(CODE.indexOf("const rows = await readRecord();"));
+    expect(pairing).toBeLessThan(CODE.search(/if\s*\(options\.check\)\s*\{/));
+    expect(pairing).toBeLessThan(CODE.search(/\.\s*insert\s*\(/));
+    expect(pairing).toBeLessThan(CODE.search(/\.\s*delete\s*\(/));
+    // Counts only: the two reads are distinct-owner counts, never a list of who.
+    const reads = [...CODE.matchAll(/countDistinct\(models\.clerkUserId\)/g)];
+    expect(reads.length).toBe(2);
+    expect(CODE).toMatch(/const pairing = pairingRefusal\(\{ accounts, rows, ownersInDatabase: Number\(owners\), ownersListed \}\);/);
+  });
+
   it("a run that may write ends in the same read-back as --check, from a fresh read", () => {
     const afterWrites = CODE.slice(CODE.search(/\.\s*delete\s*\(/));
     expect(afterWrites).toMatch(/summariseCheck\(accounts,\s*await readRecord\(\)\)/);
@@ -226,6 +239,7 @@ describe("the move script says counts and nothing about a person (D-13)", () => 
         args === "options.reason" ||
         args === "use.reason" ||
         args === "refusal" ||
+        args === "pairing" ||
         args === "`Clerk instance: ${use.instance}`" ||
         args === 'failureLine(error, process.argv.includes("--verbose"))' ||
         (/^"[^"$]*",?$/.test(args) && !args.includes("${"));

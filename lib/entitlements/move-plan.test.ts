@@ -12,6 +12,7 @@ import {
   keyUse,
   moveLines,
   moveRows,
+  pairingRefusal,
   planMove,
   readMoveOptions,
   removalRefusal,
@@ -171,10 +172,42 @@ describe("planMove and a mark taken away (D-15)", () => {
     expect(plan.alreadyHeld).toBe(1);
   });
 
-  it("a hand-mark row whose account is no longer in Clerk at all is counted the same way", () => {
+  it("a hand-mark row whose account Clerk did not list at all is counted as mark gone but is NEVER removable (review WR-01)", () => {
+    // Not listed is not the same as listed without the mark: a list that came back short, or a key beside the wrong
+    // database, would otherwise take Pro from accounts that still carry the mark. An account that really left Clerk
+    // already lost its row through the user.deleted webhook, so nothing is lost by leaving it.
     const plan = planMove([marked("user_b")], [row("user_gone", "hand-mark"), row("user_b", "hand-mark")]);
     expect(plan.markGone).toBe(1);
-    expect(plan.removable).toEqual(["user_gone"]);
+    expect(plan.removable).toEqual([]);
+  });
+
+  it("three marked accounts with one missing from the list: the missing one's row is not removable (review WR-01, probe 2)", () => {
+    const rows = [row("user_a", "hand-mark"), row("user_b", "hand-mark"), row("user_c", "hand-mark")];
+    const plan = planMove([marked("user_a"), marked("user_c")], rows);
+    expect(plan.removable).toEqual([]);
+    expect(plan.alreadyHeld).toBe(2);
+  });
+
+  it("a wrong Clerk key beside the real database removes nothing, even after a run has inserted that instance's own marked accounts (review WR-01, probe 1)", () => {
+    const productionRows = [row("user_prod_a", "hand-mark"), row("user_prod_b", "hand-mark"), row("user_prod_c", "hand-mark")];
+    const developmentAccounts = [marked("user_dev_1"), owner("user_dev_2")];
+    const first = planMove(developmentAccounts, productionRows);
+    const inserted = moveRows(first).map((written): RecordRow => ({
+      id: written.clerkUserId,
+      grantTier: written.grantTier,
+      grantSource: written.grantSource,
+      grantEndsAt: written.grantEndsAt,
+    }));
+    const second = planMove(developmentAccounts, [...productionRows, ...inserted]);
+    expect(second.removable).toEqual([]);
+    expect(second.markGone).toBe(3);
+  });
+
+  it("only a hand-mark row whose account Clerk listed this run, without the mark, is removable", () => {
+    const rows = [row("user_a", "hand-mark"), row("user_b", "hand-mark"), row("user_c", "hand-mark"), row("user_d", "hand-mark")];
+    const plan = planMove([plain("user_a"), marked("user_b"), plain("user_x")], rows);
+    expect(plan.removable).toEqual(["user_a"]);
+    expect(plan.markGone).toBe(3);
   });
 
   it("a site-owner row whose role mark is gone is counted as mark gone and is NOT removable", () => {
@@ -207,7 +240,7 @@ describe("planMove and a mark taken away (D-15)", () => {
   });
 
   it("a hand-mark row is removable whatever tier or end date it now holds: its source is what says the move wrote it", () => {
-    const plan = planMove([], [row("user_a", "hand-mark", { grantTier: "low", grantEndsAt: SOME_DAY })]);
+    const plan = planMove([plain("user_a")], [row("user_a", "hand-mark", { grantTier: "low", grantEndsAt: SOME_DAY })]);
     expect(plan.removable).toEqual(["user_a"]);
   });
 });
@@ -367,6 +400,41 @@ describe("removalRefusal: when taking Pro back is refused outright", () => {
       expect(said).not.toBeNull();
       expect(said).not.toContain("user_");
     }
+  });
+});
+
+describe("pairingRefusal: the Clerk key and the database must belong together before any run (review WR-01)", () => {
+  it("is refused when the database has boards or record rows and not one listed account is theirs: a key beside the wrong database", () => {
+    const wrong = [marked("user_dev_1"), owner("user_dev_2")];
+    const said = pairingRefusal({ accounts: wrong, rows: [], ownersInDatabase: 40, ownersListed: 0 });
+    expect(said).toContain("do not belong together");
+    expect(said).toContain("Nothing was changed");
+    const sameWithRows = pairingRefusal({ accounts: wrong, rows: [row("user_prod_a", "hand-mark")], ownersInDatabase: 0, ownersListed: 0 });
+    expect(sameWithRows).toContain("do not belong together");
+  });
+
+  it("is refused when Clerk listed no account at all and the database holds any", () => {
+    expect(pairingRefusal({ accounts: [], rows: [], ownersInDatabase: 3, ownersListed: 0 })).toContain("do not belong together");
+  });
+
+  it("is allowed when a listed account owns a board", () => {
+    expect(pairingRefusal({ accounts: [plain("user_a")], rows: [], ownersInDatabase: 40, ownersListed: 1 })).toBeNull();
+  });
+
+  it("is allowed when a listed account has a record row, which needs no database read", () => {
+    expect(pairingRefusal({ accounts: [plain("user_a")], rows: [row("user_a", "hand-mark")], ownersInDatabase: 40, ownersListed: 0 })).toBeNull();
+  });
+
+  it("is allowed on a fresh database: nothing to compare against", () => {
+    expect(pairingRefusal({ accounts: [marked("user_a")], rows: [], ownersInDatabase: 0, ownersListed: 0 })).toBeNull();
+    expect(pairingRefusal({ accounts: [], rows: [], ownersInDatabase: 0, ownersListed: 0 })).toBeNull();
+  });
+
+  it("names no account", () => {
+    const said = pairingRefusal({ accounts: [marked("user_secret_1")], rows: [row("user_secret_2", "hand-mark")], ownersInDatabase: 5, ownersListed: 0 });
+    expect(said).not.toBeNull();
+    expect(said).not.toContain("user_");
+    expect(said).not.toContain("secret");
   });
 });
 
