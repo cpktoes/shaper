@@ -8,7 +8,7 @@ The generator's totals:
 files 272, matched 194 blanks, new 11, file-backed 205 (US 80 / Arctic 34 / Marko 28 / Millennium 63), 260 variants, held 2 blank + 1 for a name, skipped 3 OLD + 3 protected + 0 older revisions, duplicates 3, printed litres kept 22, length moves 180, disagreements 834, litres moves 24
 ```
 
-## To ask the makers for (71)
+## To ask the makers for (73)
 
 Everything a maker could still send, by blank — a design file where the catalogue has none, a Natural rocker where only plugs came, an unprotected copy, a name for an unnamed file, a corrected file, a current re-save of an older one, or a catalogue page for a blank the print does not list. Each row is one request; the sections below carry the detail.
 
@@ -51,7 +51,9 @@ Everything a maker could still send, by blank — a design file where the catalo
 | Millennium Foam | 11'9"P | a design file — the catalogue lists this blank but no file was received |
 | Millennium Foam | 6'0"CB | its catalogue page and store link — the file names a blank the printed catalogue does not list |
 | Millennium Foam | 6'10"M | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
+| Millennium Foam | 6'11"P | a current file — the January 2026 file received for this blank reads as the 6'11"F (its width, thickness and litres), so the app uses the older file that matches the print |
 | Millennium Foam | 6'9"F | its catalogue page and store link — the file names a blank the printed catalogue does not list |
+| Millennium Foam | 6'9"F | what this blank is — its file's name also carries the 6'11"F's mould, yet it reads as a 6'9" board, so the app lists it as a blank of its own and the 6'11"F keeps its April 2026 file |
 | Millennium Foam | 7'3"DG | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
 | Millennium Foam | 8'5"HS | its catalogue page and store link — the file names a blank the printed catalogue does not list |
 | Millennium Foam | 8'5"HT | its catalogue page and store link — the file names a blank the printed catalogue does not list |

@@ -15,7 +15,7 @@ import type { BlankCurves, BlankRecord, BlankStation } from "@/lib/geometry/blan
 import { prepareBlank } from "@/lib/geometry/blank-fit";
 import { NATURAL_ROCKER_OPTION_NAME, entryRecord, rockerEntries } from "@/lib/geometry/blank-rockers";
 import { preparePchip } from "@/lib/geometry/pchip";
-import { centimetresToMm, mm, mmToCentimetres } from "@/lib/geometry/units";
+import { centimetresToMm, inchesToMm, mm, mmToCentimetres } from "@/lib/geometry/units";
 
 /*
  * The committed generated file and the two oracle fixtures the generator wrote beside it — no maker's
@@ -53,7 +53,7 @@ const THINNING = JSON.parse(readFileSync(join(FIXTURES, "shape3d-thinning-oracle
 };
 const CSV = readSeedCatalog();
 
-/** The CSV record a generated blank lays over — or, for one of the seven new blanks, its page-less fields. */
+/** The CSV record a generated blank lays over — or, for one of the new blanks, its page-less fields. */
 function csvRecordOf(vendor: string, name: string): BlankRecord {
   const record = CSV.find((blank) => blank.vendor === vendor && blank.name === name);
   if (record) return record;
@@ -202,13 +202,15 @@ describe("every maker's files in the generated file (Phase 22, 22-02: D-04, D-09
 
   // 142 became 200 when Millennium Foam's files joined as the fourth maker (quick 261218-rkt): 58 of its
   // 61 blanks, the founder's answers of 2026-12-18 holding 9'5"P and shipping every other file.
-  it("holds 200 file-backed blanks: US Blanks 80, Arctic Foam 34, Marko Foam 28, Millennium Foam 58", () => {
-    expect(GENERATED.blanks).toHaveLength(200);
+  // 200 became 205 with Millennium's revised files (quick 261221-uix, the founder's rulings of 2026-12-21):
+  // the 6'1"B's first file and the four new Millennium blanks (D-04) — Millennium 58 → 63.
+  it("holds 205 file-backed blanks: US Blanks 80, Arctic Foam 34, Marko Foam 28, Millennium Foam 63", () => {
+    expect(GENERATED.blanks).toHaveLength(205);
     expect(count("US Blanks")).toBe(80);
     expect(count("Arctic Foam")).toBe(34);
     expect(count("Marko Foam")).toBe(28);
-    expect(count("Millennium Foam")).toBe(58);
-    expect(new Set(GENERATED.blanks.map((blank) => `${blank.vendor} ${blank.name}`)).size).toBe(200);
+    expect(count("Millennium Foam")).toBe(63);
+    expect(new Set(GENERATED.blanks.map((blank) => `${blank.vendor} ${blank.name}`)).size).toBe(205);
   });
 
   it("holds Millennium Foam 9'5\"P on its printed stations, as US Blanks 10'6\"AX (D-19; the founder, 2026-12-18)", () => {
@@ -216,11 +218,36 @@ describe("every maker's files in the generated file (Phase 22, 22-02: D-04, D-09
     expect(ORACLE.variants.some((v) => v.vendor === "Millennium Foam" && v.name === `9'5"P`)).toBe(false);
   });
 
-  it("leaves Millennium Foam 6'1\"B and 11'9\"P, which have no file yet, out of the generated file (D-15; the founder, 2026-12-18)", () => {
-    for (const name of [`6'1"B`, `11'9"P`]) {
+  // The 6'1"B left this list when its first file came (quick 261221-uix): 11'9"P alone still has none.
+  it("leaves Millennium Foam 11'9\"P, which has no file yet, out of the generated file (D-15; the founder, 2026-12-18)", () => {
+    for (const name of [`11'9"P`]) {
       expect(GENERATED.blanks.some((blank) => blank.vendor === "Millennium Foam" && blank.name === name), name).toBe(false);
       expect(CSV.some((blank) => blank.vendor === "Millennium Foam" && blank.name === name), name).toBe(true);
     }
+  });
+
+  // quick 261221-uix: the 6'1"B's first file arrived with Millennium's revised delivery.
+  it("draws Millennium Foam 6'1\"B from its first file", () => {
+    const blank = GENERATED.blanks.find((b) => b.vendor === "Millennium Foam" && b.name === `6'1"B`);
+    expect(blank).toBeDefined();
+    expect(blank!.rockerName).toBeUndefined();
+    const oracle = ORACLE.variants.filter((v) => v.vendor === "Millennium Foam" && v.name === `6'1"B`);
+    expect(oracle).toHaveLength(1);
+    expect(oracle[0].rockerName).toBeNull();
+  });
+
+  // D-02 (the founder, 2026-12-21, quick 261221-uix): the 6'11"P ships from the older file that agrees
+  // with its print. The January 2026 file it replaced read as the 6'11"F (about 25 1/8" wide, 83.7 L)
+  // and would fail both checks below, which are read from the CSV, never typed.
+  it("ships Millennium Foam 6'11\"P from the file that agrees with its print", () => {
+    const printed = CSV.find((blank) => blank.vendor === "Millennium Foam" && blank.name === `6'11"P`)!;
+    const printedWidth = printed.stations.find((station) => station.label === "C")!.widthMm!;
+    const file = ORACLE.variants.find((v) => v.vendor === "Millennium Foam" && v.name === `6'11"P`)!;
+    expect(file.rockerName).toBeNull();
+    expect(Math.abs(file.widthMm - printedWidth)).toBeLessThanOrEqual(inchesToMm(0.25));
+    expect(printed.volumeLitres).not.toBeNull();
+    expect(file.volumeLitres).not.toBeNull();
+    expect(Math.abs(file.volumeLitres! - printed.volumeLitres!)).toBeLessThanOrEqual(0.05 * printed.volumeLitres!);
   });
 
   it("leads every Millennium Foam blank with its Natural, with no rocker name and no rocker chooser (D-09, D-12)", () => {
@@ -276,7 +303,8 @@ describe("every maker's files in the generated file (Phase 22, 22-02: D-04, D-09
     expect(offered(`6'8" SBM`)).toContain("R68 Rocker");
   });
 
-  it("ships the seven new blanks, each with no link yet or the maker's own address", () => {
+  // seven became eleven with the four new Millennium blanks (quick 261221-uix, D-04).
+  it("ships the eleven new blanks, each with no link yet or the maker's own address", () => {
     const fresh = GENERATED.blanks.filter((blank) => isNewBlank(blank.vendor, blank.name));
     expect(fresh.map((blank) => `${blank.vendor}|${blank.name}`).sort()).toEqual(Object.keys(NEW_BLANK_LINKS).sort());
     for (const blank of fresh) {
