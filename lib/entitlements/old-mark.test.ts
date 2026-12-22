@@ -95,6 +95,8 @@ function regexEnd(source: string, at: number): number {
  * two slashes in the words of a JSX element (a web address written into the page) blank the rest of that one line.
  */
 function stripComments(source: string): string {
+  const remembered = STRIPPED.get(source);
+  if (remembered !== undefined) return remembered;
   const n = source.length;
   const plainRun = /[^"'`/{}]+/y;
   /** One entry per `${` still open inside a template literal: how many `{` are open inside it. */
@@ -170,8 +172,12 @@ function stripComments(source: string): string {
       i += text.length;
     }
   }
+  STRIPPED.set(source, out);
   return out;
 }
+
+/** Each source is read once however many rules ask: the whole tree is walked by several of them. */
+const STRIPPED = new Map<string, string>();
 
 /**
  * Every module a file reaches, as written: `import … from`, `export … from`, a bare `import "…"`, a dynamic
@@ -302,9 +308,22 @@ function walkSource(): SourceFile[] {
   return found.sort((a, b) => a.path.localeCompare(b.path));
 }
 
-// Read once while the file loads, not inside a test, so a busy machine cannot time one test out.
+// Read and judged once while the file loads, not inside a test, so a busy machine cannot time one test out.
 const SOURCE = walkSource();
 const sourceOf = (path: string) => SOURCE.find((file) => file.path === path)?.source;
+const notNull = (said: string | null): said is string => said !== null;
+
+/** The files whose stripped text is not the length, or the line count, of the file itself. */
+const MOVED_BY_STRIPPING = SOURCE.filter((file) => {
+  const stripped = stripComments(file.source);
+  return stripped.length !== file.source.length || stripped.split("\n").length !== file.source.split("\n").length;
+}).map((file) => file.path);
+const MARK_OFFENDERS = SOURCE.map((file) => oldMarkViolation(file.path, file.source)).filter(notNull);
+const HAND_MARK_IMPORTERS = SOURCE.filter((file) =>
+  importsOf(stripComments(file.source)).some((entry) => resolveImport(file.path, entry.specifier) === HAND_MARK_MODULE),
+).map((file) => file.path);
+const HAND_MARK_OFFENDERS = SOURCE.map((file) => handMarkImporterViolation(file.path, file.source)).filter(notNull);
+const CLAIMS_READERS = SOURCE.filter((file) => /\bsessionClaims\b/.test(stripComments(file.source)));
 
 describe("the comment reader this scan trusts", () => {
   it("blanks block, line and JSX comments and keeps every line on its own line number", () => {
@@ -328,11 +347,8 @@ describe("the comment reader this scan trusts", () => {
   });
 
   it("over every real file it blanks in place: not one character is added or dropped, so a line number is the file's own", () => {
-    for (const file of SOURCE) {
-      const stripped = stripComments(file.source);
-      expect(stripped.length, file.path).toBe(file.source.length);
-      expect(stripped.split("\n").length, file.path).toBe(file.source.split("\n").length);
-    }
+    expect(SOURCE.length).toBeGreaterThan(100);
+    expect(MOVED_BY_STRIPPING).toEqual([]);
   });
 
   it("a comment after such a string is still blanked", () => {
@@ -476,8 +492,7 @@ describe("no file reads the old Pro mark (success criterion 3)", () => {
   });
 
   it("no file in app/, components/, lib/, scripts/ or at the root names the mark, but the two that are let off", () => {
-    const offenders = SOURCE.map((file) => oldMarkViolation(file.path, file.source)).filter((said) => said !== null);
-    expect(offenders).toEqual([]);
+    expect(MARK_OFFENDERS).toEqual([]);
   });
 
   it("the file the mark's shape lives in really does hold it: the detector sees the mark, and only the path lets it off", () => {
@@ -497,7 +512,7 @@ describe("no file reads the old Pro mark (success criterion 3)", () => {
 
 describe("the session's claims are read for the founder's role alone (D-10)", () => {
   it("the founder's check still reads them, in the files it always did, and each passes the rule", () => {
-    const readers = SOURCE.filter((file) => /\bsessionClaims\b/.test(stripComments(file.source)));
+    const readers = CLAIMS_READERS;
     expect(readers.map((file) => file.path)).toEqual(expect.arrayContaining(["app/actions/shop.ts", "app/page.tsx", "lib/shop-server.ts"]));
     for (const file of readers) {
       expect(stripComments(file.source), file.path).toMatch(/\bisFounderClaims\(\s*sessionClaims\s*\)/);
@@ -515,16 +530,12 @@ describe("the session's claims are read for the founder's role alone (D-10)", ()
 
 describe("the mark's shape is read by the founder's move alone (SRV-02)", () => {
   it("lib/entitlements/hand-mark.ts is imported by the move script and the move's rules, and by no other file", () => {
-    const importers = SOURCE.filter((file) =>
-      importsOf(stripComments(file.source)).some((entry) => resolveImport(file.path, entry.specifier) === HAND_MARK_MODULE),
-    ).map((file) => file.path);
-    expect(importers).toEqual(["lib/entitlements/move-plan.ts", "scripts/move-hand-marks.ts"]);
-    expect(importers).toEqual([...MAY_IMPORT_HAND_MARK]);
+    expect(HAND_MARK_IMPORTERS).toEqual(["lib/entitlements/move-plan.ts", "scripts/move-hand-marks.ts"]);
+    expect(HAND_MARK_IMPORTERS).toEqual([...MAY_IMPORT_HAND_MARK]);
   });
 
   it("no file in the walk breaks the rule", () => {
-    const offenders = SOURCE.map((file) => handMarkImporterViolation(file.path, file.source)).filter((said) => said !== null);
-    expect(offenders).toEqual([]);
+    expect(HAND_MARK_OFFENDERS).toEqual([]);
   });
 
   it.each([
