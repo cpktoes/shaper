@@ -283,6 +283,10 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
  * The brand actions (Phase 19, D-05, T-19-21): premium is decided on the server on every write. Each action asks
  * `brandWriteAllowed` right after `await auth()` and before any database call, and neither refreshes a page — the
  * provider already shows the change, and a refresh would only send the logo back down (research Pitfall 8).
+ *
+ * Phase 25 (SRV-02; T-25-01): what `brandWriteAllowed` is handed is the one reader's answer over the account's own
+ * record (`resolveEntitlements`), never the session's claims, and a record that could not be read throws before the gate
+ * is asked and before any database call.
  */
 describe("every brand write re-checks premium on the server (Phase 19, D-05)", () => {
   const brandSource = stripComments(readFileSync(BRAND_ACTIONS_PATH, "utf8"));
@@ -298,6 +302,32 @@ describe("every brand write re-checks premium on the server (Phase 19, D-05)", (
       expect(gateIndex, `${fn.name} in ${BRAND_ACTIONS_PATH} never asks brandWriteAllowed`).toBeGreaterThan(authIndex);
       expect(dbCallIndex, `${fn.name} in ${BRAND_ACTIONS_PATH} writes nothing`).toBeGreaterThan(gateIndex);
     }
+  });
+
+  it("each brand action hands the gate the one reader's answer, and an unreadable tier throws before the gate and before any database call (Phase 25, SRV-02)", () => {
+    for (const fn of exportedAsyncFunctions(brandSource)) {
+      const authIndex = fn.body.indexOf("await auth()");
+      const signedOut = fn.body.indexOf("if (!userId) return signedOutBrandSave();");
+      const asked = fn.body.indexOf("const tier = await resolveEntitlements();");
+      const unreadable = fn.body.search(/if\s*\(tier\.unreadable\)\s*throw new Error\(TIER_UNREADABLE_MESSAGE\)/);
+      const gate = fn.body.search(
+        /if\s*\(!brandWriteAllowed\(\{\s*userId,\s*entitlements:\s*tier\.entitlements\s*\}\)\)\s*return brandRefused\("locked"\)/,
+      );
+      const dbCallIndex = fn.body.search(/\bdb\.(select|insert|update|delete)\s*\(/);
+      // A signed-out caller is turned away first, exactly as before: the practice path never asks the tier.
+      expect(signedOut, `${fn.name} no longer turns a signed-out caller away first`).toBeGreaterThan(authIndex);
+      expect(asked, `${fn.name} never asks the one reader`).toBeGreaterThan(signedOut);
+      expect(unreadable, `${fn.name} does not throw on an unreadable tier`).toBeGreaterThan(asked);
+      expect(gate, `${fn.name} asks the gate before it has refused an unreadable tier`).toBeGreaterThan(unreadable);
+      expect(dbCallIndex, `${fn.name} writes before the gate`).toBeGreaterThan(gate);
+      // The session's claims are not read at all: a Pro mark set by hand in Clerk unlocks nothing (T-25-01).
+      expect(fn.body, `${fn.name} still reads the session's claims`).not.toMatch(/sessionClaims|isPremiumClaims/);
+    }
+    expect(brandSource).not.toMatch(/lib\/premium/);
+    // The gate itself reads nothing but the answer it is handed.
+    const gateSource = stripComments(readFileSync(join(REPO_ROOT, "lib/brand/brand-write.ts"), "utf8"));
+    expect(gateSource).not.toMatch(/sessionClaims|isPremiumClaims|lib\/premium/);
+    expect(gateSource).toMatch(/entitlements\.has\("branding"\)/);
   });
 
   it("each brand action answers { saved } and never resolves with nothing: a declined save must not look like a landed one (WR-01)", () => {
