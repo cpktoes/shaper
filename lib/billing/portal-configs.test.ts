@@ -428,12 +428,15 @@ describe("reading the setups back from Stripe: the price list has to be asked fo
     expect(unmarked.mark).toBeNull();
   });
 
-  it("the script reads the setups with that request and that reader, and never reads a missing list as empty", () => {
-    const script = readFileSync(fileURLToPath(new URL("../../scripts/stripe-catalog.ts", import.meta.url)), "utf8");
-    expect(script).toContain("stripe.billingPortal.configurations.list(portalSetupsListParams(PAGE_SIZE))");
-    expect(script).toContain("observedPortalSetup(found)");
-    expect(script).not.toMatch(/products\s*\?\?\s*\[\]/);
-  });
+  it.each(["scripts/stripe-catalog.ts", "scripts/stripe-test-checkout.ts"])(
+    "%s reads the setups with that request and that reader, and never reads a missing list as empty",
+    (path) => {
+      const script = readFileSync(fileURLToPath(new URL(`../../${path}`, import.meta.url)), "utf8");
+      expect(script).toContain("stripe.billingPortal.configurations.list(portalSetupsListParams(PAGE_SIZE))");
+      expect(script).toContain("observedPortalSetup(found)");
+      expect(script).not.toMatch(/products\s*\?\?\s*\[\]/);
+    },
+  );
 });
 
 describe("portalSetupProblems: what stops a run before anything is changed", () => {

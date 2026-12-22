@@ -49,7 +49,12 @@
 import type Stripe from "stripe";
 // Pure and SDK-free, so the command and the key are judged before Stripe's SDK is loaded or any client is made.
 import { type CatalogueSet, classifyStripeKey, redactStripeKeys } from "../lib/billing/stripe-catalog";
-import { type ObservedPortalSetup, findPortalSetupId, PORTAL_MARK_KEY } from "../lib/billing/portal-configs";
+import {
+  type ObservedPortalSetup,
+  findPortalSetupId,
+  observedPortalSetup,
+  portalSetupsListParams,
+} from "../lib/billing/portal-configs";
 import { portalSetForLookupKey } from "../lib/billing/founders-guard";
 import {
   type CheckoutPath,
@@ -380,34 +385,16 @@ async function readCheckout(stripe: Stripe, sessionId: string): Promise<number> 
 // portal and subscription
 // ---------------------------------------------------------------------------------------------------------------------------
 
-/** The switched-on portal setups, as the plain shape `findPortalSetupId` reads. Read-only. */
+/**
+ * The switched-on portal setups, as the plain shape `findPortalSetupId` reads. Read-only. It asks for the price lists the
+ * way the catalogue script does and reads them with the same shared reader, so the two scripts can never read a setup two ways.
+ */
 async function readPortalSetups(stripe: Stripe): Promise<ObservedPortalSetup[]> {
-  const setups = await stripe.billingPortal.configurations.list({ active: true, limit: PAGE_SIZE });
+  const setups = await stripe.billingPortal.configurations.list(portalSetupsListParams(PAGE_SIZE));
   if (setups.has_more) throw new Error(`Stripe holds more than ${PAGE_SIZE} switched-on portal setups, so they were not read whole.`);
   return setups.data.map((found): ObservedPortalSetup => {
     mustBeTestData(`portal setup ${found.id}`, found.livemode);
-    const update = found.features.subscription_update;
-    const cancel = found.features.subscription_cancel;
-    return {
-      id: found.id,
-      active: found.active,
-      livemode: found.livemode,
-      mark: found.metadata?.[PORTAL_MARK_KEY] ?? null,
-      name: found.name,
-      headline: found.business_profile.headline,
-      privacyUrl: found.business_profile.privacy_policy_url,
-      termsUrl: found.business_profile.terms_of_service_url,
-      returnUrl: found.default_return_url,
-      updateEnabled: update.enabled,
-      allowedUpdates: [...update.default_allowed_updates],
-      products: (update.products ?? []).map((entry) => ({ productId: entry.product, priceIds: [...entry.prices] })),
-      prorationBehavior: update.proration_behavior,
-      scheduleConditions: (update.schedule_at_period_end?.conditions ?? []).map((condition) => condition.type),
-      cancelEnabled: cancel.enabled,
-      cancelMode: cancel.mode,
-      paymentMethodUpdate: found.features.payment_method_update.enabled,
-      invoiceHistory: found.features.invoice_history.enabled,
-    };
+    return observedPortalSetup(found);
   });
 }
 
