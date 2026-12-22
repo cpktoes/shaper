@@ -4,9 +4,9 @@ milestone: v1.8
 milestone_name: Turn on Pro
 current_phase: 25
 current_phase_name: One Tier Table Behind Every Check
-status: planned
-stopped_at: Phase 25 planned — 8 plans in 4 waves (D-01..D-17); next /gsd-execute-phase 25
-last_updated: "2026-12-22T05:10:33.225Z"
+status: executing
+stopped_at: Phase 25 executing — wave 1 (25-01) started
+last_updated: "2026-12-22T05:22:17.543Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 25 planned — tier table, reader, account record, move script, dev picker; GRANT-01..03 added to Phase 29
 progress:
@@ -24,14 +24,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-20)
 
 **Core value:** The rail-band and fin-placement calculators produce numbers a shaper trusts enough to cut foam to — everything else supports that.
-**Current focus:** Phase 25 — one-tier-table-behind-every-check
+**Current focus:** Phase 25 — One Tier Table Behind Every Check
 
 ## Current Position
 
-Phase: 25 — One Tier Table Behind Every Check
-Plan: 0 of 8 executed (4 waves)
-Status: Planned — ready to execute
-Last activity: 2026-12-21 — Phase 25 planned (8 plans, D-01..D-17; ships with Phase 26 per D-14); GRANT-01..03 added to Phase 29
+Phase: 25 (One Tier Table Behind Every Check) — EXECUTING
+Plan: 1 of 8
+Status: Executing Phase 25
+Last activity: 2026-12-21 — Phase 25 execution started
 
 Progress: [██████████] 100% (v1.8)
 
