@@ -5,16 +5,16 @@ milestone_name: Turn on Pro
 current_phase: 24
 current_phase_name: stripe-confirmed-and-set-up-in-test-mode
 status: executing
-stopped_at: Phase 24 wave 4 — 24-05 done (four test checkouts paid and read back on Managed Payments); 24-06 next, the founder's plan-changing tests
+stopped_at: Phase 24 — all six plans done; code review, security check and verification next
 last_updated: "2026-12-21T21:01:18.563Z"
 last_activity: 2026-12-21
-last_activity_desc: 24-05 done — UK 20% and German 19% VAT read back, bank check passed, founders $3 checkout
+last_activity_desc: 24-06 done — founders stay on founders' prices through three plan changes; answers page closed
 progress:
   total_phases: 9
   completed_phases: 0
   total_plans: 6
-  completed_plans: 5
-  percent: 83
+  completed_plans: 6
+  percent: 100
 ---
 
 # Project State
@@ -31,9 +31,9 @@ See: .planning/PROJECT.md (updated 2026-12-20)
 Phase: 24 (stripe-confirmed-and-set-up-in-test-mode) — EXECUTING
 Plan: 6 of 6
 Status: Executing Phase 24
-Last activity: 2026-12-21 — 24-05 done; four test checkouts paid on Managed Payments; 24-06 next
+Last activity: 2026-12-21 — 24-06 done; all six plans of Phase 24 complete; review and verification next
 
-Progress: [████████░░] 83% (v1.8)
+Progress: [██████████] 100% (v1.8)
 
 ## Performance Metrics
 
@@ -193,7 +193,7 @@ Recent decisions affecting current work:
 
 ### Pending Todos
 
-8 pending: the same five carried through the v1.6 and v1.7 closes, plus three from Phase 24 (2026-12-21); the photo-tracing to-do of 2026-12-18 closed with Phase 23, and every other to-do is closed under `.planning/todos/completed/`:
+9 pending: the same five carried through the v1.6 and v1.7 closes, plus four from Phase 24 (2026-12-21); the photo-tracing to-do of 2026-12-18 closed with Phase 23, and every other to-do is closed under `.planning/todos/completed/`:
 
 - [major/export] Read and write quad and five-fin setups in a .brd (waits on a quad file saved from a licensed AkuShaper) — `.planning/todos/pending/2026-11-14-read-and-write-quad-and-five-fin-setups-in-a-brd.md`
 - [minor/export] Belly bottoms and Symmetrical (50/50) rails in the .brd import (the founder, 2026-11-16; set aside during quick 261116-jqz) — `.planning/todos/pending/2026-11-16-belly-bottoms-and-symmetrical-rails-in-the-brd-import.md`
@@ -203,6 +203,7 @@ Recent decisions affecting current work:
 - [billing] Repeat the California test checkout on or after 2027-01-01 and record the real tax rate (Phase 24, D-17) — `.planning/todos/pending/2026-12-21-repeat-the-california-test-checkout-on-or-after-2027-01-01.md`
 - [major/billing] Free accounts and discount codes (the founder, 2026-12-21; plan with the founders' free months, Phases 29–31) — `.planning/todos/pending/2026-12-21-free-accounts-and-discount-codes.md`
 - [minor/billing] Switch off the hand-made live Stripe product at go-live (Phase 32) — `.planning/todos/pending/2026-12-21-switch-off-the-hand-made-live-stripe-product-at-go-live.md`
+- [major/billing] A change of plan in the portal bills a year late, and its screens promise a charge that is not taken (Phase 24's sandbox test; settle in Phases 29–30) — `.planning/todos/pending/2026-12-21-change-of-plan-bills-a-year-late-under-the-portal.md`
 
 ### Blockers/Concerns
 
