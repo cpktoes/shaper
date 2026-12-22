@@ -158,13 +158,51 @@ There is exactly one command that does:
 MOVE_ENV_FILE=<file> npx --no-install tsx scripts/move-hand-marks.ts --production --remove-unmarked
 ```
 
-- It removes only accounts that were copied in from a hand mark and whose mark you have since removed in Clerk.
+- It removes only accounts that were copied in from a hand mark, that Clerk listed in this very run, and whose mark you
+  have since removed in Clerk. An account Clerk did not list at all is never removed (not listed is not the same as
+  unmarked; an account that really left Clerk already lost its row when it was deleted).
 - It never removes your own account's row, and never a row that something else wrote.
 - It prints `removed because the mark is gone: <n>`, so you can see how many accounts lost Pro.
-- It refuses to run at all when Clerk lists no account, or when none of the table's accounts is one Clerk listed. That
-  would mean the Clerk key and the database do not belong together, and every account would look unmarked.
+- It refuses to run at all, and changes nothing, in three cases: Clerk lists no account; none of the table's accounts
+  is one Clerk listed (the Clerk key and the database do not belong together, and every account would look unmarked);
+  or the table holds hand-marked accounts and not one account Clerk listed still carries the hand mark. That third
+  case is what the table looks like once every old mark has been cleared, and removing then would take Pro from
+  everyone. It also means you cannot use this command to take Pro from the very last hand-marked account: do that one
+  by hand, in the database console.
 - To see how many accounts it would take Pro from, run the `--check` command first. Its line
-  `in the record as moved, but the mark is gone from Clerk: <n>` is that number, and it does not fail the check.
+  `in the record as moved, but the mark is gone from Clerk: <n>` is that number, and it does not fail the check. (That
+  count also includes accounts Clerk did not list; the removal itself never touches those.)
+
+### Every run now checks the key and the database belong together, and that Clerk's list is whole
+
+Before it writes anything, every run of the move script (the read-back included) does these checks, each answering with
+a fixed sentence and exit code 1, and each changing nothing:
+
+- It counts, without naming anyone, how many accounts own a saved board in the database and how many of those Clerk
+  listed. If the database holds boards or record rows and not one account Clerk listed is among them, the Clerk key and
+  the database do not belong together: it stops. (This catches a development key beside production. It cannot catch a
+  production key beside the development branch, which is a copy of production: steps 1 to 3 above, which use the same
+  file, are what catch that.)
+- It compares the number of distinct accounts it read with the total Clerk says it has. If they differ, the list was
+  not read whole (an account was added or deleted while it was being read): it stops. Run it again; running it again is
+  always safe.
+- On `--production` it stops when no account Clerk listed carries the site owner's role, because your own account must
+  be there.
+
+### Notes for later phases (no code now)
+
+- **Phase 32 (clearing the old marks).** Clearing the Pro marks from Clerk and deleting `scripts/move-hand-marks.ts`
+  (with `lib/entitlements/hand-mark.ts`, `lib/entitlements/move-plan.ts` and their tests) must be the same step. Once
+  the marks are gone the marks were the only list of who was hand-marked; the table's `grant_source = 'hand-mark'` rows
+  (D-08) are then that list, and Phase 30's founders list depends on them. The `--remove-unmarked` refusal above stops
+  the command from emptying them in the meantime, but only the deletion of the script makes sure nobody runs it by
+  accident later.
+- **Phase 29 and Phase 30 (billing columns on the same row).** `--remove-unmarked` deletes the whole row, which is
+  right only while the row holds nothing but the grant. The day a hand-marked shaper also has a billing column or
+  founding months on that row, a delete would take those too. A test
+  (`lib/entitlements/move-script-source.test.ts`, "the account record has exactly the six columns this script was written
+  for") fails the moment `account_entitlements` gains a column, and says to change the removal from deleting the row to
+  clearing only `grant_tier`, `grant_source` and `grant_ends_at`, first. Do that before trusting the command again.
 
 ## If something goes wrong
 

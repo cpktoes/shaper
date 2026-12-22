@@ -387,8 +387,32 @@ describe("removalRefusal: when taking Pro back is refused outright", () => {
   });
 
   it("is allowed when at least one account in the record is one Clerk listed", () => {
-    expect(removalRefusal([plain("user_a"), plain("user_owner")], [row("user_a", "hand-mark"), row("user_owner", "site-owner")])).toBeNull();
-    expect(removalRefusal([owner("user_owner")], [row("user_left", "hand-mark"), row("user_owner", "site-owner")])).toBeNull();
+    expect(removalRefusal([marked("user_a"), plain("user_owner")], [row("user_a", "hand-mark"), row("user_owner", "site-owner")])).toBeNull();
+    expect(removalRefusal([owner("user_owner"), marked("user_x")], [row("user_left", "hand-mark"), row("user_owner", "site-owner")])).toBeNull();
+  });
+
+  it("is refused when hand-mark rows exist and not one listed account carries the hand mark: the marks look cleared (review WR-03)", () => {
+    // The day Phase 32 clears the old marks from Clerk, every hand-mark row is "moved, but the mark is gone". Removing
+    // would take Pro from everyone and destroy the only list of who was marked.
+    const cleared = [plain("user_a"), plain("user_b"), plain("user_c"), ownerNoMark("user_owner")];
+    const rows = [row("user_a", "hand-mark"), row("user_b", "hand-mark"), row("user_c", "hand-mark"), row("user_owner", "site-owner")];
+    const said = removalRefusal(cleared, rows);
+    expect(said).toContain("the marks look cleared");
+    expect(said).toContain("Nothing was changed");
+    expect(planMove(cleared, rows).removable.length).toBe(3);
+  });
+
+  it("the site owner's role alone is not the hand mark and does not stand in for it; an owner who also carries the mark does", () => {
+    expect(removalRefusal([owner("user_owner"), plain("user_a")], [row("user_a", "hand-mark")])).toBeNull();
+    expect(removalRefusal([ownerNoMark("user_owner"), plain("user_a")], [row("user_a", "hand-mark")])).toContain("the marks look cleared");
+  });
+
+  it("is allowed while at least one listed account still carries the hand mark", () => {
+    expect(removalRefusal([marked("user_b"), plain("user_a")], [row("user_a", "hand-mark"), row("user_b", "hand-mark")])).toBeNull();
+  });
+
+  it("is allowed when no hand-mark row exists, since there is nothing it could remove", () => {
+    expect(removalRefusal([plain("user_a"), ownerNoMark("user_owner")], [row("user_owner", "site-owner")])).toBeNull();
   });
 
   it("is allowed on an empty record, where there is nothing to remove", () => {

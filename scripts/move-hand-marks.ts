@@ -16,6 +16,8 @@
  *   account Clerk listed this run without any mark, never the site owner's row, never a row something else wrote and
  *   never the row of an account Clerk did not list, and prints how many. It refuses when the accounts Clerk listed and
  *   the record plainly do not belong together.
+ * - It also refuses a removal when hand-mark rows exist and not one listed account still carries the hand mark: the
+ *   marks look cleared (Phase 32), and removing would take Pro from everyone.
  * - Before any run (a check included) it counts, never names, who owns a board in the database and how many of those
  *   Clerk listed, and stops when none is listed: a key beside the wrong database. Nothing is written until that passes.
  * - It prints counts and fixed sentences only (D-13): never an account id, a name, an email, a key or an address. A

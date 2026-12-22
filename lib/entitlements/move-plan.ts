@@ -196,10 +196,12 @@ export function checkFails(summary: CheckSummary): boolean {
 }
 
 /**
- * Why a `--remove-unmarked` run must not remove anything, or null when it may go ahead. Two signs that the accounts and
- * the record do not belong together, either of which would make every moved account look unmarked: Clerk listed no
- * account at all, or not one account in the record is an account Clerk listed (a development key beside the real
- * database, say). No reason names an account.
+ * Why a `--remove-unmarked` run must not remove anything, or null when it may go ahead. Three signs that the accounts
+ * and the record do not belong together, or that the marks have been cleared, any of which would make every moved
+ * account look unmarked: Clerk listed no account at all; not one account in the record is an account Clerk listed (a
+ * development key beside the real database, say); or hand-mark rows exist and not one listed account still carries the
+ * hand mark, which is what the record looks like on the day the old marks are cleared from Clerk (Phase 32) and would
+ * take Pro from everyone and lose the only list of who was marked (review WR-03). No reason names an account.
  */
 export function removalRefusal(accounts: readonly ClerkAccount[], rows: readonly RecordRow[]): string | null {
   if (accounts.length === 0) {
@@ -209,6 +211,10 @@ export function removalRefusal(accounts: readonly ClerkAccount[], rows: readonly
   const listed = new Set(accounts.map((account) => account.id));
   if (!rows.some((row) => listed.has(row.id))) {
     return "Refusing to remove anything: not one account in the record is an account this Clerk instance listed, so the Clerk key and the database do not belong together. Nothing was changed.";
+  }
+  const handMarkRows = rows.some((row) => row.grantSource === HAND_MARK_SOURCE);
+  if (handMarkRows && !accounts.some((account) => account.handMark !== null)) {
+    return "Refusing to remove anything: not one account Clerk listed still carries the hand mark, so the marks look cleared and this would take Pro from everyone. Nothing was changed.";
   }
   return null;
 }
