@@ -142,3 +142,9 @@ None. The only new surface is the dev-only cookie that the plan's threat model a
 
 - FOUND: components/tier-picker.tsx, e2e/helpers/tier.ts, e2e/tier-picker.spec.ts, e2e/prod/tier-picker.spec.ts, and the six pictures
 - FOUND: commits 4d65a808 and 1de52a0a
+
+## The founder's look (2026-12-22)
+
+The founder added `SHAPER_TIER_PICKER=1` and `SHAPER_TIERS_LIVE=1` to Vercel's Development settings, pulled them into
+the phase checkout and ran `npm run dev` there. Having tried See the app as on his own machine, his verdict: "looks good
+and helpfull". The picture check at the end of the phase is passed on his word.
