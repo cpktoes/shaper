@@ -65,7 +65,7 @@ interface RackCaptionProps {
   /** Where the board stands with the Community Board Shop as the rack shows it (Phase 21): the row's own state, or the
    * choice just made for it. */
   shop?: RackShopState;
-  /** Whether the shaper carries the premium mark (`useBrand().premium`): which Make public row the ⋯ menu offers. */
+  /** The tier's answer for private boards (`useEntitlements().has("private-boards")`): which Make public row the ⋯ menu offers. */
   premium?: boolean;
   /** A premium shaper's Make public tick was chosen. */
   onTogglePublic?: () => void;

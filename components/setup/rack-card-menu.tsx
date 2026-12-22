@@ -74,7 +74,7 @@ interface RackCardMenuProps {
   onToggleLock: () => void;
   /** Where the board stands with the Community Board Shop (Phase 21): which Make public row, if any, it offers. */
   shop: RackShopState;
-  /** Whether the shaper carries the premium mark, as the server handed it down (`useBrand().premium`). */
+  /** The tier's answer for private boards, as the server handed it down (`useEntitlements().has("private-boards")`). */
   premium: boolean;
   /** The premium tick-box row was chosen: public if private, private if public. */
   onTogglePublic: () => void;

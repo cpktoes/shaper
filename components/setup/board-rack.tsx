@@ -37,7 +37,8 @@
  * shaper's tick goes both ways at once (`handleTogglePublic`); a shaper without the mark opens the one-way confirm
  * (`MakePublicDialog`, mounted here beside the rack's other dialogs and never inside the ⋯ menu's popup). A name the
  * Shop can't show is sent to Rename with the refusal line already in its slot. Whether the shaper carries the mark is
- * `useBrand().premium`, the server's hand-off; `setModelPublic` decides again on the server either way.
+ * the tier's answer for private boards (`useEntitlements().has("private-boards")`, the server's hand-off; Phase 25);
+ * `setModelPublic` decides again on the server either way.
  *
  * Quick 261213-363 (the founder's ruling of 2026-12-13): on the founder's own rack a board he hid offers Unhide, which puts
  * it back in the Shop at once (`handleUnhide`). Whether this is the founder is `canUnhide`, one boolean the server decided;
@@ -56,7 +57,7 @@ import {
 } from "react";
 import { unhideModel } from "@/app/actions/shop";
 import { deleteModel, duplicateModel, renameModel, setModelLocked, setModelPublic } from "@/app/design/actions";
-import { useBrand } from "@/components/brand-provider";
+import { useEntitlements } from "@/components/entitlements-provider";
 import { useCommunity } from "@/components/community-provider";
 import { BOARD_LOCK_COPY } from "@/components/design/board-lock-copy";
 import { useDesign } from "@/components/design/design-store";
@@ -138,7 +139,7 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
   /** The Shop state just chosen for a board, against the row the rack holds now: the tick moves at once and the caption
    * follows, until the page redraws with the saved state on a new row (as `chosenLocks` does for the lock). */
   const [chosenShop, setChosenShop] = useState<Record<string, { model: RackModel; shop: RackShopState }>>({});
-  const { premium } = useBrand();
+  const premium = useEntitlements().has("private-boards");
   // The server refusing a board's way into the Shop for want of a display name opens the Pick a display name box
   // (quick 261215-s5k); the shaper presses Duplicate or Make public again once a name is saved.
   const { askForDisplayName } = useCommunity();

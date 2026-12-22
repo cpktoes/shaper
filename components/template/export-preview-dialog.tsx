@@ -34,7 +34,8 @@
  * shop's or plotter's 24" roll (`build-long-sheet-pdf.ts`). It is the one card that does not print: picking it
  * hides the paper-size buttons (the page has one width whatever the home printer takes), draws one tall page
  * in the preview, and turns the accent button into Download PDF, which saves the sheet as a file. It is a
- * premium printout: `useBrand().proFiles`, the server's premium answer, is the only thing read to decide it.
+ * premium printout: the tier's answer for the long sheet (`useEntitlements().has("long-sheet")`, the server's
+ * hand-off) is the only thing read to decide it.
  * A free, signed-out or lapsed shaper sees the card greyed with one line saying so, and their page never
  * fetches the sheet's builder. Full Sized Template is still the card picked when the window opens.
  *
@@ -63,6 +64,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useBrand } from "@/components/brand-provider";
+import { useEntitlements } from "@/components/entitlements-provider";
 import { download, PDF_MIME } from "@/components/download";
 import { useDesign } from "@/components/design/design-store";
 import { wingFigures } from "@/lib/geometry/wing-figures";
@@ -269,11 +271,12 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
   const { outline, outlineGeometry, boardName, templateValues, railValues, quotedVolumeLitres, wingFinEdges, resolvedBottom, bottomBoard } =
     useDesign();
   const { system } = useUnits();
-  // The server's premium answer, and the only thing read to decide whether the One Long Sheet is
-  // live (D-23): true for a premium shaper, a premium one whose brand could not be read included.
+  // The tier's answer for the long sheet (Phase 25), and the only thing read to decide whether the One Long Sheet is
+  // live: it never depends on whether the shaper's brand loaded.
   // `activeBrand` is set only when the server said premium and a paper logo is stored (D-23): that logo takes our
   // wordmark's place in the Shaper Assistant mark every printout carries (quick 261209-keo); otherwise our wordmark prints.
-  const { proFiles, activeBrand } = useBrand();
+  const { activeBrand } = useBrand();
+  const proFiles = useEntitlements().has("long-sheet");
   const brandLogo = activeBrand?.logo ?? null;
   const [open, setOpen] = useState(false);
   const [artifact, setArtifact] = useState<ExportArtifact>("full");
