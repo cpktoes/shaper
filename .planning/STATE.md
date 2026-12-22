@@ -559,6 +559,7 @@ Recent decisions affecting current work:
 | 261219-x69 | Safari on a Mac shows a Print strip under the top bar while the printout's tab is open, with Print, Show Tab and a cross (row added at the v1.7 close) | 2026-12-20 | fe89aad9 | [261219-x69-print-button-shown-in-the-app-when-safar](./quick/261219-x69-print-button-shown-in-the-app-when-safar/) |
 | 261220-j91 | Pick the Tips: the arrow keys move the last tip clicked, dragged or chosen (1 screen dot, 10 with Shift), no Tab first (the founder) | 2026-12-20 | 93bd3188 | [261220-j91-arrow-keys-nudge-the-last-touched-tip-in](./quick/261220-j91-arrow-keys-nudge-the-last-touched-tip-in/) |
 | 261220-k0m | Photo Guide: a Crop Width slider (4"–60", kept as a share of the picked length, back to automatic on a new photo); Pick the Tips: the loupe 25% bigger at the same ×6, the arrow-keys tip ringed on a computer, the hint names the arrows (the founder) | 2026-12-20 | e9071822 | [261220-k0m-crop-width-slider-and-a-25-bigger-loupe](./quick/261220-k0m-crop-width-slider-and-a-25-bigger-loupe/) |
+| 261221-uix | Millennium Foam's revised design files: 19 blanks read their newer file, the 6'11"P its print-matching PLUG file (69.74 L), the 6'1"B drawn from its first file, four new blanks (6'0"CB, 6'9"F, 8'5"HS, 8'5"HT); 234 blanks, 205 from makers' files; every other maker byte-for-byte unchanged; e2e:prod and the production seed wait for Neon (the founder) | 2026-12-22 | 4005842e | [261221-uix-millennium-revised-shape3d-files](./quick/261221-uix-millennium-revised-shape3d-files/) |
 
 ## Deferred Items
 
