@@ -409,16 +409,22 @@ What runs 2 and 3 showed: nothing was wrong in Stripe. Both portal setups had be
 
 ### Test checkouts
 
+Path used: Managed Payments
+
+How the path was decided (2026-12-21, plan 24-05): by Stripe's own answer to a real request, not by a guess. The test tool asked the sandbox for a checkout with Managed Payments switched on for each of the four cases, and Stripe made all four (every `open` command ended with exit 0, and Stripe refused nothing). The sandbox's Managed Payments page had read "Ready to use" the same day (case (a), under "Where things stand"), and Stripe's reply to question 9 says the same; both agree with this result, but neither decided it. The Stripe Tax stand-in of D-21 was not used.
+
 Four test checkouts, A to D. "Path" says whether Managed Payments or the Stripe Tax stand-in was used (D-21).
 
 | Case | Price | Path | Session id | Paid | Country | Subtotal | Tax | Tax as a share | Bank's extra check | Notes |
 |------|-------|------|------------|------|---------|----------|-----|----------------|--------------------|-------|
-| A `ca` | Low tier monthly $6.00 | | | | | | | | | |
-| B `uk` | Low tier yearly $48.00 | | | | | | | | | |
-| C `eu` | High tier monthly $15.00 | | | | | | | | | |
-| D `founders` | Founders' Low tier monthly $3.00 | | | | | | | | | |
+| A `ca` | Low tier monthly $6.00 | Managed Payments | `cs_test_a0PNPNHLXZ4fUWRkEAUHLvaAB3YdSHabIXou0YiFcee6Bj61tEffYAxG4P` | | | | | | | |
+| B `uk` | Low tier yearly $48.00 | Managed Payments | `cs_test_a0H6UJt5OUF690jPJUtQ1Zb04MJcebaNSISHXvDN0eTXUqpwaf5Sl8Zfx7` | | | | | | | |
+| C `eu` | High tier monthly $15.00 | Managed Payments | `cs_test_a0OsLojdTZWYLtiXUCep4tDt4fifJ5H5q0TfzOVN9Y3HHYlrKxwEnq0PZc` | | | | | | | |
+| D `founders` | Founders' Low tier monthly $3.00 | Managed Payments | `cs_test_a0vTRIZa1nZGlVl2ne25F0FdiWuQhcG6Gb6NMMOV1gzSWCsJdo11v8Z0Uq` | | | | | | | |
 
-Not run yet: plan 24-05 fills this
+The four checkouts were made on 2026-12-21 and are good until 2026-12-23 01:14 UTC (22 December, 5:14 PM Pacific). The payment links themselves are not kept on this page: they went to the founder alone, who pays each with one of Stripe's test cards. Case D's checkout was made for a test customer created beforehand, `cus_Vqzdc0LCjl153C` (a made-up founding shaper at an example.com address), and Stripe accepted that customer on the checkout. Cases A, B and C carry only an example.com email, so Stripe makes their customers when they pay.
+
+Paid, country, subtotal, tax, the tax share and the bank's extra check are read back from Stripe once the founder has paid: plan 24-05 fills this
 
 ### California, twice
 
@@ -469,7 +475,15 @@ A Managed Payments subscription checkout refuses these sixteen parameters, word 
 
 Also from that page: Managed Payments covers only new subscriptions made through Checkout or Payment Links, it cannot be switched on for an existing subscription, it allows no one-off invoices, and Stripe Tax is the only tax tool.
 
-Which of `client_reference_id`, `metadata`, `subscription_data.metadata`, `customer_email` and `customer` the sandbox accepted, the events Stripe sent, and what the checkout showed beside the pay button: plan 24-05 fills this
+What the sandbox did with our own optional parameters on a Managed Payments checkout (2026-12-21, plan 24-05, the four checkouts of section 8). Stripe's reply to question 11 could not confirm these by name; this is what Stripe's API did when asked:
+
+Accepted by the sandbox: `client_reference_id`, `metadata`, `subscription_data.metadata` and `customer_email` on cases A, B and C; `client_reference_id`, `metadata`, `subscription_data.metadata` and `customer` on case D. All five were accepted. A checkout carries either an email or a customer, never both, so case D is the one that tried `customer`: it was made for a customer created beforehand (`cus_Vqzdc0LCjl153C`), and Stripe took it.
+
+Refused by the sandbox: none. No checkout had to be tried a second time without a parameter.
+
+"Accepted" here means Stripe made the checkout with the parameter on it. Whether our reference is still on the checkout and on the plan once it is paid is seen in the read-back.
+
+The events Stripe sent, and what the checkout showed beside the pay button: plan 24-05 fills this
 
 ## 11. Open items
 
