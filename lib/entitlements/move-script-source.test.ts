@@ -144,6 +144,16 @@ describe("the move script can only add, and removes only behind the one flag (D-
     expect(refusal).toBeLessThan(CODE.search(/\.\s*delete\s*\(/));
   });
 
+  it("every run, a check included, proves Clerk's list was read whole before the database is even loaded (review WR-02)", () => {
+    const stop = CODE.indexOf("const listingStop = listingRefusal(accounts, totalCount) ?? siteOwnerRefusal(accounts, options.production);");
+    expect(stop).toBeGreaterThan(-1);
+    expect(CODE).toMatch(/totalCount = listed\.totalCount;/);
+    expect(stop).toBeGreaterThan(CODE.search(/getUserList\(/));
+    expect(stop).toBeLessThan(CODE.indexOf('import("drizzle-orm")'));
+    expect(stop).toBeLessThan(CODE.indexOf('import("../lib/db/client")'));
+    expect(stop).toBeLessThan(CODE.search(/if\s*\(options\.check\)\s*\{/));
+  });
+
   it("every run, a check included, proves the key and the database belong together before it writes anything (review WR-01)", () => {
     const pairing = CODE.indexOf("pairingRefusal({");
     expect(pairing).toBeGreaterThan(-1);
@@ -209,7 +219,7 @@ describe("the move script never changes anything in Clerk (D-09)", () => {
   it("each account is cut down to its marks at once, and nothing else about it is kept", () => {
     expect(CODE).toMatch(/for \(const user of listed\.data\) accounts\.push\(accountFromClerk\(user\)\);/);
     expect(count(CODE, /\buser\b/g)).toBe(2);
-    expect(count(CODE, /\blisted\b/g)).toBe(3);
+    expect(count(CODE, /\blisted\b/g)).toBe(4);
   });
 
   it.each([
@@ -240,6 +250,7 @@ describe("the move script says counts and nothing about a person (D-13)", () => 
         args === "use.reason" ||
         args === "refusal" ||
         args === "pairing" ||
+        args === "listingStop" ||
         args === "`Clerk instance: ${use.instance}`" ||
         args === 'failureLine(error, process.argv.includes("--verbose"))' ||
         (/^"[^"$]*",?$/.test(args) && !args.includes("${"));

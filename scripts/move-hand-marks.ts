@@ -18,6 +18,8 @@
  *   the record plainly do not belong together.
  * - It also refuses a removal when hand-mark rows exist and not one listed account still carries the hand mark: the
  *   marks look cleared (Phase 32), and removing would take Pro from everyone.
+ * - Before any run (a check included) it proves it read every account: the distinct accounts read must equal the total
+ *   Clerk reports, and on `--production` one of them must be the site owner's own. Otherwise it stops and says so.
  * - Before any run (a check included) it counts, never names, who owns a board in the database and how many of those
  *   Clerk listed, and stops when none is listed: a key beside the wrong database. Nothing is written until that passes.
  * - It prints counts and fixed sentences only (D-13): never an account id, a name, an email, a key or an address. A
@@ -58,12 +60,14 @@ import {
   classifyClerkKey,
   failureLine,
   keyUse,
+  listingRefusal,
   moveLines,
   moveRows,
   pairingRefusal,
   planMove,
   readMoveOptions,
   removalRefusal,
+  siteOwnerRefusal,
   summariseCheck,
 } from "../lib/entitlements/move-plan";
 import type { GrantSource } from "../lib/entitlements/tier-table";
@@ -123,11 +127,23 @@ async function main(): Promise<void> {
   const { createClerkClient } = await import("@clerk/nextjs/server");
   const clerk = createClerkClient({ secretKey });
   const accounts: ClerkAccount[] = [];
+  let totalCount: number | undefined;
   for (let page = 0; ; page += 1) {
     if (page >= MAX_PAGES) throw new Error("Clerk kept handing back full pages, so the accounts were not read whole.");
     const listed = await clerk.users.getUserList({ limit: PAGE_SIZE, offset: page * PAGE_SIZE, orderBy: "+created_at" });
     for (const user of listed.data) accounts.push(accountFromClerk(user));
+    totalCount = listed.totalCount;
     if (listed.data.length < PAGE_SIZE) break;
+  }
+
+  // 4b. Was the list read whole? Clerk's total must equal the distinct accounts read (an account deleted while the pages
+  // were read would otherwise be skipped silently, and the read-back below reuses this very list), and a production run
+  // must find the site owner's own account. Both before the database is even loaded.
+  const listingStop = listingRefusal(accounts, totalCount) ?? siteOwnerRefusal(accounts, options.production);
+  if (listingStop !== null) {
+    console.error(listingStop);
+    process.exitCode = 1;
+    return;
   }
 
   // 5. Read the record. Relative imports on purpose: the script always uses the lib/ files that sit next to it.

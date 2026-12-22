@@ -220,6 +220,28 @@ export function removalRefusal(accounts: readonly ClerkAccount[], rows: readonly
 }
 
 /**
+ * Why the list of accounts cannot be trusted, or null when it is whole. Clerk's list is read a page at a time by offset,
+ * so an account deleted while the pages are read moves every later account up one place and the one at the next page's
+ * edge is never read; a marked account skipped that way would not be moved, and the read-back, which reuses the same
+ * list, would still print `missing: 0`. Clerk answers its total with every page, so the number of distinct accounts read
+ * must equal it. Running again is always safe. No reason names an account (review WR-02).
+ */
+export function listingRefusal(accounts: readonly ClerkAccount[], totalCount: number | undefined): string | null {
+  if (typeof totalCount === "number" && Number.isFinite(totalCount) && uniqueAccounts(accounts).length === totalCount) return null;
+  return "Refusing to go on: Clerk's list of accounts changed while it was being read, or its total did not arrive, so the accounts were not read whole. Nothing was changed. Run it again: running it again is always safe.";
+}
+
+/**
+ * Why a production run must stop, or null. The site owner's own account must be among the accounts Clerk lists (D-10);
+ * a production run that finds no account with the site owner's role has read the wrong instance, or a list that came
+ * back wrong, and would print a green `held 0 of 0`. A development run is never refused for it.
+ */
+export function siteOwnerRefusal(accounts: readonly ClerkAccount[], production: boolean): string | null {
+  if (!production || accounts.some((account) => account.siteOwner)) return null;
+  return "Refusing to go on: not one account Clerk listed carries the site owner's role, and on production the site owner's own account must be there. Nothing was changed.";
+}
+
+/**
  * Why a run must not go on at all, or null when the Clerk key and the database look like they belong together. A key
  * for one Clerk instance beside the database of another would make every account in the record look unmarked, and a
  * normal run would then write that instance's own accounts into the wrong record. The proof is any one listed account

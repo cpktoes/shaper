@@ -10,6 +10,7 @@ import {
   classifyClerkKey,
   failureLine,
   keyUse,
+  listingRefusal,
   moveLines,
   moveRows,
   pairingRefusal,
@@ -17,6 +18,7 @@ import {
   readMoveOptions,
   removalRefusal,
   scrubForPrint,
+  siteOwnerRefusal,
   summariseCheck,
 } from "./move-plan";
 import { GRANT_SOURCES } from "./tier-table";
@@ -424,6 +426,61 @@ describe("removalRefusal: when taking Pro back is refused outright", () => {
       expect(said).not.toBeNull();
       expect(said).not.toContain("user_");
     }
+  });
+});
+
+describe("listingRefusal: the list of accounts must be the whole list (review WR-02)", () => {
+  it("is allowed when the distinct accounts read are exactly the total Clerk says it has", () => {
+    expect(listingRefusal([marked("user_a"), plain("user_b"), owner("user_c")], 3)).toBeNull();
+    expect(listingRefusal([], 0)).toBeNull();
+  });
+
+  it("is refused when fewer were read than Clerk has: an account deleted while the pages were read moves the later ones up and one is never read", () => {
+    const said = listingRefusal([marked("user_a"), plain("user_b")], 3);
+    expect(said).toContain("changed while it was being read");
+    expect(said).toContain("Nothing was changed");
+    expect(said).toContain("Run it again");
+  });
+
+  it("is refused when more were read than Clerk has", () => {
+    expect(listingRefusal([marked("user_a"), plain("user_b")], 1)).toContain("changed while it was being read");
+  });
+
+  it("counts an account that two pages both handed back once", () => {
+    expect(listingRefusal([marked("user_a"), marked("user_a"), plain("user_b")], 2)).toBeNull();
+    expect(listingRefusal([marked("user_a"), marked("user_a"), plain("user_b")], 3)).not.toBeNull();
+  });
+
+  it("is refused when Clerk gave no total at all, rather than trusted", () => {
+    expect(listingRefusal([marked("user_a")], undefined)).not.toBeNull();
+    expect(listingRefusal([marked("user_a")], Number.NaN)).not.toBeNull();
+  });
+
+  it("names no account", () => {
+    expect(listingRefusal([marked("user_secret_1")], 5)).not.toContain("user_");
+  });
+});
+
+describe("siteOwnerRefusal: a production run must find the site owner's own account (review WR-02, D-10)", () => {
+  it("is refused on --production when no listed account carries the site owner's role", () => {
+    const said = siteOwnerRefusal([marked("user_a"), plain("user_b")], true);
+    expect(said).toContain("site owner");
+    expect(said).toContain("Nothing was changed");
+    expect(siteOwnerRefusal([], true)).toContain("site owner");
+  });
+
+  it("is allowed on --production when one listed account is the site owner's, with or without the Pro mark", () => {
+    expect(siteOwnerRefusal([plain("user_a"), ownerNoMark("user_owner")], true)).toBeNull();
+    expect(siteOwnerRefusal([owner("user_owner")], true)).toBeNull();
+  });
+
+  it("never refuses a development run: the development instance may hold any accounts", () => {
+    expect(siteOwnerRefusal([plain("user_a")], false)).toBeNull();
+    expect(siteOwnerRefusal([], false)).toBeNull();
+  });
+
+  it("names no account", () => {
+    expect(siteOwnerRefusal([marked("user_secret_1")], true)).not.toContain("user_");
   });
 });
 
