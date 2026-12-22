@@ -1,0 +1,194 @@
+/**
+ * MOVES THE HAND-MARKED PRO ACCOUNTS INTO THE APP'S OWN ACCOUNT RECORD (Phase 25, D-08 to D-15).
+ *
+ * Before the tiers, the founder made an account Pro by setting a mark on it by hand in Clerk. The app stops reading
+ * that mark. So that no shaper loses anything, this script copies every account that carries the mark, and the site
+ * owner's own account, into the `account_entitlements` table as the high tier with no end date, each row saying where
+ * its grant came from (`hand-mark`, or `site-owner`). It runs BEFORE the code that ignores the mark ships.
+ *
+ * What it does, and what it can never do:
+ *
+ * - It only reads Clerk. It lists the accounts and never changes one: the old mark stays where it is (D-09).
+ * - A normal run only adds. Its one write is an insert that does nothing where an account already has a row, so
+ *   running it again changes nothing, a mark set later is picked up by the next run, and a row something else wrote is
+ *   never overwritten (D-11). There is no update anywhere in this file.
+ * - Pro is taken back only by `--remove-unmarked` (D-15): it deletes rows that were written from a hand mark and whose
+ *   account carries no mark any more, never the site owner's row and never a row something else wrote, and prints how
+ *   many. It refuses when the accounts Clerk listed and the record plainly do not belong together.
+ * - It prints counts and fixed sentences only (D-13): never an account id, a name, an email, a key or an address. A
+ *   failure prints the error's kind and code; `--verbose` adds the error's own words with all of those taken out.
+ * - Every run that may write ends with the same read-back as `--check`, and exits 1 when a marked account is missing
+ *   from the record or its row would not keep it Pro.
+ *
+ * Options: `--check` (read only: writes nothing), `--production` (needed with the production Clerk instance's key, and
+ * refused with a development key), `--verbose`, `--remove-unmarked`. Anything else is refused by name.
+ *
+ * Commands (no npm script; `--no-install` means npx can only ever run the tsx and the Vercel command already on this
+ * machine):
+ *
+ *   on development, move and read back:
+ *     npx --no-install vercel env run -- npx --no-install tsx scripts/move-hand-marks.ts
+ *   on development, read only:
+ *     npx --no-install vercel env run -- npx --no-install tsx scripts/move-hand-marks.ts --check
+ *
+ *   Production is the founder's alone, at go-live, from a file he writes by hand holding the production branch's
+ *   DATABASE_URL and the production Clerk instance's CLERK_SECRET_KEY, named by MOVE_ENV_FILE:
+ *     MOVE_ENV_FILE=<file> npx --no-install tsx scripts/move-hand-marks.ts --production
+ *     MOVE_ENV_FILE=<file> npx --no-install tsx scripts/move-hand-marks.ts --production --check
+ *
+ * Where the settings come from: when MOVE_ENV_FILE is set, the three settings this script reads are dropped from the
+ * shell first and that file is loaded, so nothing left over in the shell can stand in for a line the file lacks. When it
+ * is unset, the process environment is used exactly as it arrived. The script has no file of its own to fall back on.
+ * The database client connects the moment it loads, so it is imported only after the settings and the key are judged.
+ */
+
+import { existsSync } from "node:fs";
+import path from "node:path";
+// Both pure: neither opens a connection or reads a setting, so they are safe to load before anything is judged.
+import { accountFromClerk, type ClerkAccount } from "../lib/entitlements/hand-mark";
+import {
+  type RecordRow,
+  checkFails,
+  checkLines,
+  classifyClerkKey,
+  failureLine,
+  keyUse,
+  moveLines,
+  moveRows,
+  planMove,
+  readMoveOptions,
+  removalRefusal,
+  summariseCheck,
+} from "../lib/entitlements/move-plan";
+import type { GrantSource } from "../lib/entitlements/tier-table";
+
+/** The most accounts Clerk hands back in one list. */
+const PAGE_SIZE = 500;
+
+/** A stop for the paging loop: far more accounts than the site has, so reaching it means the list was mis-read. */
+const MAX_PAGES = 400;
+
+async function main(): Promise<void> {
+  // 1. Options first: a refusal happens before any setting is read or any request is sent.
+  const options = readMoveOptions(process.argv.slice(2));
+  if (options.status === "refused") {
+    console.error(options.reason);
+    process.exitCode = 1;
+    return;
+  }
+
+  // 2. Where the settings come from. MOVE_ENV_FILE is the founder's, for a production run; unset everywhere else.
+  const settingsFile = process.env.MOVE_ENV_FILE;
+  if (settingsFile !== undefined && settingsFile !== "") {
+    delete process.env.DATABASE_URL;
+    delete process.env.DATABASE_URL_UNPOOLED;
+    delete process.env.CLERK_SECRET_KEY;
+    const resolved = path.resolve(process.cwd(), settingsFile);
+    if (!existsSync(resolved)) {
+      console.error("MOVE_ENV_FILE names a file that is not there. Nothing was read or changed.");
+      process.exitCode = 1;
+      return;
+    }
+    process.loadEnvFile(resolved);
+  }
+
+  // 3. The key guard, before anything that could connect is loaded.
+  const secretKey = process.env.CLERK_SECRET_KEY;
+  if (!process.env.DATABASE_URL || !secretKey) {
+    console.error(
+      "DATABASE_URL or CLERK_SECRET_KEY did not reach this script. Nothing was read or changed. On development run it as: npx --no-install vercel env run -- npx --no-install tsx scripts/move-hand-marks.ts",
+    );
+    process.exitCode = 1;
+    return;
+  }
+  const use = keyUse(classifyClerkKey(secretKey), options.production);
+  if (use.status === "refused") {
+    console.error(use.reason);
+    process.exitCode = 1;
+    return;
+  }
+  console.log(`Clerk instance: ${use.instance}`);
+
+  // 4. List every account, oldest first, a page at a time. Clerk cannot filter by a mark, so each one is looked at
+  // here and cut down at once to its marks: nothing else about a person is kept.
+  const { createClerkClient } = await import("@clerk/nextjs/server");
+  const clerk = createClerkClient({ secretKey });
+  const accounts: ClerkAccount[] = [];
+  for (let page = 0; ; page += 1) {
+    if (page >= MAX_PAGES) throw new Error("Clerk kept handing back full pages, so the accounts were not read whole.");
+    const listed = await clerk.users.getUserList({ limit: PAGE_SIZE, offset: page * PAGE_SIZE, orderBy: "+created_at" });
+    for (const user of listed.data) accounts.push(accountFromClerk(user));
+    if (listed.data.length < PAGE_SIZE) break;
+  }
+
+  // 5. Read the record. Relative imports on purpose: the script always uses the lib/ files that sit next to it.
+  const { and, eq, inArray } = await import("drizzle-orm");
+  const { db } = await import("../lib/db/client");
+  const { accountEntitlements } = await import("../lib/db/schema");
+  const readRecord = (): Promise<RecordRow[]> =>
+    db
+      .select({
+        id: accountEntitlements.clerkUserId,
+        grantTier: accountEntitlements.grantTier,
+        grantSource: accountEntitlements.grantSource,
+        grantEndsAt: accountEntitlements.grantEndsAt,
+      })
+      .from(accountEntitlements);
+  const rows = await readRecord();
+
+  // 6. --check: read only. Nothing below this block runs, and nothing in it writes.
+  if (options.check) {
+    const summary = summariseCheck(accounts, rows);
+    for (const line of checkLines(summary)) console.log(line);
+    if (checkFails(summary)) process.exitCode = 1;
+    return;
+  }
+
+  // 7. A run that may write. Removing is refused outright, before any write, when the accounts and the record do not
+  // belong together.
+  if (options.removeUnmarked) {
+    const refusal = removalRefusal(accounts, rows);
+    if (refusal !== null) {
+      console.error(refusal);
+      process.exitCode = 1;
+      return;
+    }
+  }
+  const plan = planMove(accounts, rows);
+  const toWrite = moveRows(plan);
+
+  // The one write of a normal run. Where an account already has a row, the database itself does nothing.
+  const written =
+    toWrite.length > 0
+      ? await db.insert(accountEntitlements).values(toWrite).onConflictDoNothing().returning({ key: accountEntitlements.clerkUserId })
+      : [];
+
+  // D-15: the one removal, only when asked, and only of rows written from a hand mark. What it hands back is what the
+  // database really removed.
+  const removed =
+    options.removeUnmarked && plan.removable.length > 0
+      ? await db
+          .delete(accountEntitlements)
+          .where(
+            and(
+              inArray(accountEntitlements.clerkUserId, plan.removable),
+              eq(accountEntitlements.grantSource, "hand-mark" satisfies GrantSource),
+            ),
+          )
+          .returning({ key: accountEntitlements.clerkUserId })
+      : [];
+
+  const moved = written.length;
+  const removedCount = options.removeUnmarked ? removed.length : null;
+  for (const line of moveLines({ instance: use.instance, accounts, plan, moved, removed: removedCount })) console.log(line);
+
+  // The same read-back as --check, from a fresh read, decides how the run ends.
+  const summary = summariseCheck(accounts, await readRecord());
+  for (const line of checkLines(summary)) console.log(line);
+  if (checkFails(summary)) process.exitCode = 1;
+}
+
+main().catch((error: unknown) => {
+  console.error(failureLine(error, process.argv.includes("--verbose")));
+  process.exitCode = 1;
+});

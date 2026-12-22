@@ -1,0 +1,372 @@
+/**
+ * The rules of the move (Phase 25, D-08 to D-15): which accounts the founder's script copies into the app's own
+ * account record, which rows it leaves exactly as they are, which it may remove when he asks, what its check counts,
+ * and what it is allowed to print.
+ *
+ * `scripts/move-hand-marks.ts` only fetches (the accounts from Clerk, the rows from the database), calls these
+ * functions, and writes what they say. Everything that decides who keeps Pro at go-live is here, where it is tested
+ * without Clerk or a database.
+ *
+ * The rules, in plain words:
+ *
+ * - An account marked Pro by hand is written as the high tier with no end date, saying it came from a hand mark (D-08).
+ *   The site owner's own account is written the same way, saying it is the site owner's (D-10), whether or not it also
+ *   carries the Pro mark.
+ * - An account that already has a row is never written again, whatever the row holds (D-11). A row the move did not
+ *   write, or one whose tier or end date something else changed, is counted as left alone.
+ * - A normal run never removes anything. A row may be removed only when the founder asks, and only when the move wrote
+ *   it from a hand mark and that account no longer carries any mark (D-15). The site owner's row is never removable.
+ * - Everything printed is a fixed sentence holding counts (D-13). No id, name, email, key or address is ever printed.
+ *
+ * Pure on purpose: it imports the account's type from `./hand-mark` and two types from the tier table, and nothing
+ * else. It never says what the old mark looked like; that is `./hand-mark`'s alone.
+ */
+
+import type { ClerkAccount } from "./hand-mark";
+import type { GrantSource, TierId } from "./tier-table";
+
+/** Where a row the move writes says it came from, for an account marked Pro by hand. */
+const HAND_MARK_SOURCE: GrantSource = "hand-mark";
+
+/** Where a row the move writes says it came from, for the site owner's own account. */
+const SITE_OWNER_SOURCE: GrantSource = "site-owner";
+
+/** The tier every moved account is written on: exactly what a hand-marked account has today. */
+const MOVED_TIER: TierId = "high";
+
+/** One row of the account record, as far as the move reads it. */
+export interface RecordRow {
+  id: string;
+  grantTier: string | null;
+  grantSource: string | null;
+  grantEndsAt: Date | null;
+}
+
+/** What one run of the move would do. */
+export interface MovePlan {
+  /** Marked accounts with no row yet: these are written. */
+  insert: { id: string; source: GrantSource }[];
+  /** Marked accounts whose row is exactly what their mark asks for. */
+  alreadyHeld: number;
+  /** Marked accounts whose row differs (another source, tier or end date). Never touched. */
+  leftAlone: number;
+  /** Rows the move wrote whose account carries no mark any more, or has left Clerk. Never removed by a normal run. */
+  markGone: number;
+  /** The ids of the rows `--remove-unmarked` may delete: written from a hand mark, and the mark is gone. */
+  removable: string[];
+}
+
+/** What the check found. Every row is counted once, under `held`, `differ`, `other` or `gone`. */
+export interface CheckSummary {
+  /** Accounts carrying a mark in Clerk (the Pro mark, or the site owner's role). */
+  marked: number;
+  /** Marked accounts whose row keeps them Pro and says the source their mark asks for. */
+  held: number;
+  /** Marked accounts with no row at all. A failure: they would lose Pro at the deploy. */
+  missing: number;
+  /** Marked accounts whose row would not keep them Pro (not the high tier, or an end date). A failure. */
+  differ: number;
+  /** Rows left alone that are no failure: written by something else, or keeping a marked account Pro under another source. */
+  other: number;
+  /** Rows the move wrote whose account carries no mark any more. Counted, never a failure (D-15). */
+  gone: number;
+}
+
+/** The source the move would write for an account, or null for an account that carries no mark. */
+function wantedSource(account: ClerkAccount): GrantSource | null {
+  if (account.siteOwner) return SITE_OWNER_SOURCE;
+  return account.handMark !== null ? HAND_MARK_SOURCE : null;
+}
+
+/** True when a row keeps its account Pro today and for good: the high tier, with no end date. */
+function keepsPro(row: RecordRow): boolean {
+  return row.grantTier === MOVED_TIER && row.grantEndsAt === null;
+}
+
+/** True for a row the move itself wrote, by what the row says of its source. */
+function isMovedRow(row: RecordRow): boolean {
+  return row.grantSource === HAND_MARK_SOURCE || row.grantSource === SITE_OWNER_SOURCE;
+}
+
+/**
+ * Each account once, in the order first seen. Listing a page at a time while somebody signs up can hand the same
+ * account back twice; when the two reads disagree, the account keeps every mark either read showed, so a half-read can
+ * only ever keep Pro, never take it away.
+ */
+function uniqueAccounts(accounts: readonly ClerkAccount[]): ClerkAccount[] {
+  const byId = new Map<string, ClerkAccount>();
+  for (const account of accounts) {
+    const seen = byId.get(account.id);
+    byId.set(
+      account.id,
+      seen === undefined
+        ? { id: account.id, handMark: account.handMark, siteOwner: account.siteOwner }
+        : { id: account.id, handMark: seen.handMark ?? account.handMark, siteOwner: seen.siteOwner || account.siteOwner },
+    );
+  }
+  return [...byId.values()];
+}
+
+/** The rows by account id. The record's primary key already makes each id appear once. */
+function rowsById(rows: readonly RecordRow[]): Map<string, RecordRow> {
+  return new Map(rows.map((row) => [row.id, row]));
+}
+
+/**
+ * Decides what one run does, from the accounts Clerk listed and the rows the record holds. It changes nothing itself.
+ * The script's one insert does nothing where a row already exists, so these counts are for the printout: the database's
+ * own rule, not this plan, is what makes overwriting impossible.
+ */
+export function planMove(accounts: readonly ClerkAccount[], rows: readonly RecordRow[]): MovePlan {
+  const byId = rowsById(rows);
+  const plan: MovePlan = { insert: [], alreadyHeld: 0, leftAlone: 0, markGone: 0, removable: [] };
+  const markedIds = new Set<string>();
+
+  for (const account of uniqueAccounts(accounts)) {
+    const wanted = wantedSource(account);
+    if (wanted === null) continue;
+    markedIds.add(account.id);
+    const row = byId.get(account.id);
+    if (row === undefined) plan.insert.push({ id: account.id, source: wanted });
+    else if (row.grantSource === wanted && keepsPro(row)) plan.alreadyHeld += 1;
+    else plan.leftAlone += 1;
+  }
+
+  for (const row of byId.values()) {
+    if (markedIds.has(row.id) || !isMovedRow(row)) continue;
+    plan.markGone += 1;
+    // Only a row written from a hand mark may ever be removed. The site owner's row never is.
+    if (row.grantSource === HAND_MARK_SOURCE) plan.removable.push(row.id);
+  }
+
+  return plan;
+}
+
+/** The rows a plan's inserts become: the high tier, no end date, and where the grant came from. */
+export function moveRows(plan: MovePlan): {
+  clerkUserId: string;
+  grantTier: TierId;
+  grantSource: GrantSource;
+  grantEndsAt: null;
+}[] {
+  return plan.insert.map(({ id, source }) => ({
+    clerkUserId: id,
+    grantTier: MOVED_TIER,
+    grantSource: source,
+    grantEndsAt: null,
+  }));
+}
+
+/** Reads the move back: every marked account against its row, and every other row counted once. Changes nothing. */
+export function summariseCheck(accounts: readonly ClerkAccount[], rows: readonly RecordRow[]): CheckSummary {
+  const byId = rowsById(rows);
+  const summary: CheckSummary = { marked: 0, held: 0, missing: 0, differ: 0, other: 0, gone: 0 };
+  const markedIds = new Set<string>();
+
+  for (const account of uniqueAccounts(accounts)) {
+    const wanted = wantedSource(account);
+    if (wanted === null) continue;
+    markedIds.add(account.id);
+    summary.marked += 1;
+    const row = byId.get(account.id);
+    if (row === undefined) summary.missing += 1;
+    else if (!keepsPro(row)) summary.differ += 1;
+    else if (row.grantSource === wanted) summary.held += 1;
+    else summary.other += 1;
+  }
+
+  for (const row of byId.values()) {
+    if (markedIds.has(row.id)) continue;
+    if (isMovedRow(row)) summary.gone += 1;
+    else summary.other += 1;
+  }
+
+  return summary;
+}
+
+/** True when the check must end in failure: a marked account is missing from the record, or its row would not keep it Pro. */
+export function checkFails(summary: CheckSummary): boolean {
+  return summary.missing > 0 || summary.differ > 0;
+}
+
+/**
+ * Why a `--remove-unmarked` run must not remove anything, or null when it may go ahead. Two signs that the accounts and
+ * the record do not belong together, either of which would make every moved account look unmarked: Clerk listed no
+ * account at all, or not one account in the record is an account Clerk listed (a development key beside the real
+ * database, say). No reason names an account.
+ */
+export function removalRefusal(accounts: readonly ClerkAccount[], rows: readonly RecordRow[]): string | null {
+  if (accounts.length === 0) {
+    return "Refusing to remove anything: Clerk listed no account at all, so every moved account would look unmarked. Nothing was changed.";
+  }
+  if (rows.length === 0) return null;
+  const listed = new Set(accounts.map((account) => account.id));
+  if (!rows.some((row) => listed.has(row.id))) {
+    return "Refusing to remove anything: not one account in the record is an account this Clerk instance listed, so the Clerk key and the database do not belong together. Nothing was changed.";
+  }
+  return null;
+}
+
+/** What the script was asked to do, or why it refuses before doing anything. */
+export type MoveOptions =
+  | { status: "ok"; check: boolean; production: boolean; verbose: boolean; removeUnmarked: boolean }
+  | { status: "refused"; reason: string };
+
+const KNOWN_OPTIONS = ["--check", "--production", "--verbose", "--remove-unmarked"];
+
+/**
+ * Reads the script's command-line options. It knows exactly `--check` (read only), `--production` (allow the production
+ * Clerk instance's key), `--verbose` (show a failure's own words, scrubbed) and `--remove-unmarked` (D-15: take Pro
+ * back from accounts whose hand mark is gone). Anything else is refused by name, so a mistyped `--check` can never
+ * become a run that writes. `--check` never removes anything, so it is refused beside `--remove-unmarked`.
+ */
+export function readMoveOptions(args: readonly string[]): MoveOptions {
+  const unknown = args.find((arg) => !KNOWN_OPTIONS.includes(arg));
+  if (unknown !== undefined) {
+    const repeated = scrubForPrint(unknown).replace(/\s+/g, " ").slice(0, 40);
+    return {
+      status: "refused",
+      reason: `Unknown option ${repeated}. This script knows only ${KNOWN_OPTIONS.join(", ")}. Nothing was read or changed.`,
+    };
+  }
+  const check = args.includes("--check");
+  const production = args.includes("--production");
+  const verbose = args.includes("--verbose");
+  const removeUnmarked = args.includes("--remove-unmarked");
+  if (check && removeUnmarked) {
+    return {
+      status: "refused",
+      reason:
+        "--check only reads and never removes anything, so it can't be combined with --remove-unmarked: run --remove-unmarked on its own, then --check. Nothing was read or changed.",
+    };
+  }
+  return { status: "ok", check, production, verbose, removeUnmarked };
+}
+
+/** Which of Clerk's two instances a secret key belongs to. */
+export type ClerkInstance = "development" | "production";
+
+/**
+ * Says which Clerk instance a secret key belongs to, by how it begins: `sk_test_` is the development instance,
+ * `sk_live_` is production. Anything else is null: nothing, an empty text, a publishable key, the blank Vercel hands
+ * back for a hidden setting, a key with a space in or around it. The key itself is never part of the answer.
+ */
+export function classifyClerkKey(key: unknown): ClerkInstance | null {
+  if (typeof key !== "string") return null;
+  const kinds: readonly { prefix: string; instance: ClerkInstance }[] = [
+    { prefix: "sk_test_", instance: "development" },
+    { prefix: "sk_live_", instance: "production" },
+  ];
+  for (const { prefix, instance } of kinds) {
+    if (key.startsWith(prefix) && /^\S+$/.test(key.slice(prefix.length))) return instance;
+  }
+  return null;
+}
+
+/** Whether a key of this kind may be used on this run, or why not. */
+export type KeyUseVerdict = { status: "ok"; instance: ClerkInstance } | { status: "refused"; reason: string };
+
+/**
+ * The production instance's key is refused unless `--production` was given, and `--production` is refused with a
+ * development key, so neither a production key in the wrong place nor a stray `--production` can do anything by
+ * accident. Nothing in Phase 25 passes `--production`. It is handed the key's kind and never the key, so no reason can
+ * hold any part of one.
+ */
+export function keyUse(keyClass: ClerkInstance | null, production: boolean): KeyUseVerdict {
+  if (keyClass === null) {
+    return {
+      status: "refused",
+      reason: "CLERK_SECRET_KEY did not reach this script, or is not a Clerk secret key. Nothing was read or changed.",
+    };
+  }
+  if (keyClass === "production" && !production) {
+    return {
+      status: "refused",
+      reason:
+        "This is the production Clerk instance's key. Nothing was read or changed. A production run needs --production, and only the founder runs it.",
+    };
+  }
+  if (keyClass === "development" && production) {
+    return {
+      status: "refused",
+      reason: "--production was given but the key is the development instance's. Nothing was read or changed.",
+    };
+  }
+  return { status: "ok", instance: keyClass };
+}
+
+/**
+ * What a run that may write prints once it is done: fixed sentences with counts. `moved` and `removed` are what the
+ * database really wrote and removed, not what was planned; `removed` is null on a run that was not asked to remove.
+ */
+export function moveLines(input: {
+  instance: ClerkInstance;
+  accounts: readonly ClerkAccount[];
+  plan: MovePlan;
+  moved: number;
+  removed: number | null;
+}): string[] {
+  const unique = uniqueAccounts(input.accounts);
+  const siteOwners = unique.filter((account) => wantedSource(account) === SITE_OWNER_SOURCE).length;
+  const handMarked = unique.filter((account) => wantedSource(account) === HAND_MARK_SOURCE).length;
+  const lines = [
+    `accounts read from Clerk's ${input.instance} instance: ${unique.length}`,
+    `marked Pro by hand: ${handMarked}; the site owner's own: ${siteOwners}`,
+    `moved this run: ${input.moved}; already held: ${input.plan.alreadyHeld}; left alone (written by something else): ${input.plan.leftAlone}`,
+  ];
+  if (input.removed !== null) lines.push(`removed because the mark is gone: ${input.removed}`);
+  return lines;
+}
+
+/** What the check prints: five fixed sentences with counts. It never says which account a count is about. */
+export function checkLines(summary: CheckSummary): string[] {
+  return [
+    `marked in Clerk and held in the record: ${summary.held} of ${summary.marked}`,
+    `marked in Clerk but missing from the record: ${summary.missing}`,
+    `in the record as moved, but the mark is gone from Clerk: ${summary.gone}`,
+    `record rows that differ from what their mark asks for (tier, end date): ${summary.differ}`,
+    `rows written by something else, left alone: ${summary.other}`,
+  ];
+}
+
+/**
+ * Takes out of a text anything that could identify a shaper or open a door: a Postgres connection string (name,
+ * password and host together), a Clerk key and its tail, a Clerk account id, an email address and a database host.
+ * Every word of an error that `--verbose` shows goes through here first.
+ */
+export function scrubForPrint(text: string): string {
+  return text
+    .replace(/postgres(?:ql)?:\/\/\S+/gi, "<connection string>")
+    .replace(/\b[sp]k_(?:test|live)_[^\s"'<>]*/g, "<key>")
+    .replace(/\buser_[A-Za-z0-9_]+/g, "<account>")
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "<email>")
+    .replace(/\b[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.neon\.tech\b/g, "<host>");
+}
+
+/** A short plain code off an error (`42P01`, `ENOTFOUND`, a web answer's number), or null when it carries none fit to print. */
+function printableCode(error: unknown): string | null {
+  if (typeof error !== "object" || error === null) return null;
+  const carried = error as { code?: unknown; status?: unknown };
+  for (const raw of [carried.code, carried.status]) {
+    if (typeof raw !== "string" && typeof raw !== "number") continue;
+    const code = String(raw);
+    if (/^[A-Za-z0-9_.-]{1,40}$/.test(code) && scrubForPrint(code) === code) return code;
+  }
+  return null;
+}
+
+/**
+ * The one line the script prints when it could not finish: the error's kind and its code, never its own words, which
+ * can hold a host, an id or an address. Clerk asking the script to slow down (a web answer numbered 429) gets its own
+ * sentence. With `--verbose` the error's words follow, scrubbed.
+ */
+export function failureLine(error: unknown, verbose: boolean): string {
+  if (typeof error === "object" && error !== null && (error as { status?: unknown }).status === 429) {
+    return "Clerk asked this script to slow down (too many requests at once). Run it again in a minute: running it again is always safe.";
+  }
+  const name = error instanceof Error && /^[A-Za-z0-9_]{1,60}$/.test(error.name) ? error.name : error instanceof Error ? "Error" : typeof error;
+  const code = printableCode(error);
+  const kind = code === null ? name : `${name}, code ${code}`;
+  if (verbose) return `Could not finish (${kind}): ${scrubForPrint(error instanceof Error ? error.message : String(error))}`;
+  return `Could not finish (${kind}). Run again with --verbose to see the message.`;
+}
