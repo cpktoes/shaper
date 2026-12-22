@@ -1,7 +1,7 @@
 /**
  * Is this account the founder's? The one reader the Community Board Shop's Hide asks (Phase 21, D-17, D-26).
  *
- * The twin of `lib/premium.ts`, one key over: the founder marks his own account in Clerk's dashboard by setting its
+ * A role and not a tier (the tiers are `lib/entitlements/tier-table.ts`): the founder marks his own account by setting its
  * public metadata to `{"plan": "pro", "role": "founder"}` on both Clerk instances; the session token already carries
  * that public metadata as its `metadata` claim (Phase 19), so the answer costs no network call. The server reads the
  * session's claims (`await auth()`) and passes them here, then hands the browser one boolean (`canHide`) — the browser

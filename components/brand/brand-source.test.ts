@@ -74,12 +74,12 @@ describe("the provider keeps what the server keeps (code review IN-08)", () => {
 });
 
 describe("premium is decided on the server only (R5, D-05, T-19-02)", () => {
-  it("no browser file imports the premium reader or reads the account's public metadata", () => {
+  it("no browser file imports the server's tier file or reads the account's public metadata", () => {
     const clientFiles = sourceFiles("app", "components").filter((file) => isClientFile(read(file)));
     expect(clientFiles.length).toBeGreaterThan(10);
     for (const file of clientFiles) {
       const source = read(file);
-      expect(importsOf(source).filter((spec) => /(?:^|\/)lib\/premium$|^@\/lib\/premium$/.test(spec)), file).toEqual([]);
+      expect(importsOf(source).filter((spec) => /(?:^|\/)lib\/entitlements-server$|^@\/lib\/entitlements-server$/.test(spec)), file).toEqual([]);
       expect(stripComments(source), file).not.toMatch(PUBLIC_METADATA);
     }
   });
@@ -90,8 +90,9 @@ describe("premium is decided on the server only (R5, D-05, T-19-02)", () => {
     }
   });
 
-  it("the premium reader imports nothing", () => {
-    expect(importsOf(read("lib/premium.ts"))).toEqual([]);
+  it("the tier table imports nothing, and the reader imports only the tier table", () => {
+    expect(importsOf(read("lib/entitlements/tier-table.ts"))).toEqual([]);
+    expect([...new Set(importsOf(read("lib/entitlements/reader.ts")))]).toEqual(["./tier-table"]);
   });
 });
 
