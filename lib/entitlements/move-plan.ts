@@ -388,17 +388,23 @@ export function checkLines(summary: CheckSummary): string[] {
 }
 
 /**
- * Takes out of a text anything that could identify a shaper or open a door: a Postgres connection string (name,
- * password and host together), a Clerk key and its tail, a Clerk account id, an email address and a database host.
- * Every word of an error that `--verbose` shows goes through here first.
+ * Takes out of a text anything that could identify a shaper or open a door: everything the Neon driver prints after
+ * `Connection string:` (whatever it looks like), a Postgres connection string (name, password and host together) with
+ * or without its `postgres://` start, a Clerk key and its tail, a Clerk account id, an email address, a database host
+ * or a bare endpoint id (`ep-…`), and a database role named in an error. Every word of an error that `--verbose` shows
+ * goes through here first.
  */
 export function scrubForPrint(text: string): string {
   return text
+    .replace(/Connection string:[\s\S]*/i, "Connection string: <connection string>")
     .replace(/postgres(?:ql)?:\/\/\S+/gi, "<connection string>")
+    .replace(/\S+:\S+@\S+/g, "<connection string>")
     .replace(/\b[sp]k_(?:test|live)_[^\s"'<>]*/g, "<key>")
     .replace(/\buser_[A-Za-z0-9_]+/g, "<account>")
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "<email>")
-    .replace(/\b[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.neon\.tech\b/g, "<host>");
+    .replace(/\b[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.neon\.tech\b/g, "<host>")
+    .replace(/\bep-[a-z0-9-]+/gi, "<host>")
+    .replace(/\b(user|role)\s+"[^"]*"/gi, "$1 <role>");
 }
 
 /** A short plain code off an error (`42P01`, `ENOTFOUND`, a web answer's number), or null when it carries none fit to print. */

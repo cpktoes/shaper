@@ -796,6 +796,26 @@ describe("scrubForPrint: what --verbose may show of an error's own words", () =>
     }
   });
 
+  it("a bare database endpoint id, with no host after it, is taken out (review IN-02)", () => {
+    expect(scrubForPrint("could not reach ep-made-up-123 just now")).toBe("could not reach <host> just now");
+    expect(scrubForPrint("endpoint ep-cool-darkness-a1b2c3d4-pooler is down")).toBe("endpoint <host> is down");
+  });
+
+  it("anything shaped like name:password@host is taken out whole, even with no postgres:// in front (review IN-02)", () => {
+    expect(scrubForPrint("neon says: owner:made-up-password@somewhere.example.org/db failed")).toBe("neon says: <connection string> failed");
+    expect(scrubForPrint("owner:made-up-password@10.0.0.1:5432")).toBe("<connection string>");
+  });
+
+  it("the driver's own 'Connection string:' error never shows what came after it, whatever it looked like (review IN-02)", () => {
+    expect(scrubForPrint("Invalid URL. Connection string: made-up-pasted-string-with-no-scheme")).toBe("Invalid URL. Connection string: <connection string>");
+    expect(scrubForPrint("Connection string:\nmade-up-second-line")).toBe("Connection string: <connection string>");
+  });
+
+  it("a database role named in an authentication error is taken out (review IN-02)", () => {
+    expect(scrubForPrint('password authentication failed for user "made_up_owner"')).toBe("password authentication failed for user <role>");
+    expect(scrubForPrint('role "made_up_owner" does not exist')).toBe("role <role> does not exist");
+  });
+
   it("an ordinary message is left as it was", () => {
     expect(scrubForPrint('relation "account_entitlements" does not exist')).toBe('relation "account_entitlements" does not exist');
     expect(scrubForPrint("")).toBe("");
@@ -854,6 +874,19 @@ describe("failureLine: what the script says when it could not finish", () => {
     expect(line).toBe("Could not finish (MadeUpError, code resource_missing): no user <account> (<email>) for <key>");
     expect(line).not.toContain("secret");
     expect(line).not.toContain("made-up");
+  });
+
+  it("--verbose hides every part of a database address an error carries, on every shape of it (review IN-02)", () => {
+    const shapes = [
+      "bad url. Connection string: made-up-pasted-with-no-scheme",
+      "getaddrinfo ENOTFOUND ep-made-up-123",
+      "password authentication failed for user \"made_up_owner\"",
+      "connect failed owner:made-up-password@ep-made-up-123-pooler.us-east-2.aws.neon.tech:5432/neondb",
+    ];
+    for (const shape of shapes) {
+      const line = failureLine(new Error(shape), true);
+      for (const left of ["made-up", "made_up", "ep-", "neon"]) expect(line, `${shape} -> ${line}`).not.toContain(left);
+    }
   });
 
   it("--verbose on something that is no error prints it scrubbed too", () => {
