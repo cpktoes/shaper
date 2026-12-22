@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BRAND_STAND_IN_COOKIE } from "@/lib/brand/brand-stand-in";
 import { TIER_VIEW_COOKIE, type AccountRecord } from "@/lib/entitlements/reader";
-import { FEATURE_IDS, TODAY_PRO_FEATURES } from "@/lib/entitlements/tier-table";
+import { FEATURE_IDS, LIMITS, TODAY_PRO_FEATURES } from "@/lib/entitlements/tier-table";
 
 /**
  * Phase 25 (SRV-02): the runtime proof for the server's one way to ask what an account may do. Clerk's session, the
@@ -183,7 +183,7 @@ describe("the go-live switch (D-01, D-02, D-17)", () => {
     const { entitlements } = await resolveEntitlementsNow();
     expect(entitlements.live).toBe(true);
     for (const feature of NEW_LOCK_FEATURES) expect(entitlements.has(feature), feature).toBe(false);
-    expect(entitlements.limits).toEqual({ savedBoards: 3, privateBoards: 0 });
+    expect(entitlements.limits).toEqual({ ...LIMITS.free });
   });
 
   it("set to 1 on a Preview deployment, it is off: Preview reads the real shapers' boards", async () => {
@@ -234,7 +234,7 @@ describe("the dev picker (D-05, D-07, D-18)", () => {
     const resolved = await resolveEntitlementsNow();
     expect(resolved.view).toBeNull();
     expect(resolved.entitlements.tier).toBe("high");
-    expect(resolved.entitlements.limits).toEqual({ savedBoards: 100, privateBoards: 100 });
+    expect(resolved.entitlements.limits).toEqual({ ...LIMITS.high });
     expect(readAccountEntitlement).toHaveBeenCalledTimes(1);
     expect(readAccountEntitlement).toHaveBeenCalledWith(SHAPER);
     expect((await resolveEntitlementsHandoff()).picker).toEqual({ choice: null, switchOn: true });
@@ -314,7 +314,7 @@ describe("another account's tier (the Shop's logo beside a board)", () => {
 
   it("follows the real switch", () => {
     settings({ live: "1" });
-    expect(ownerEntitlements({ grantTier: "low", grantEndsAt: null }).limits).toEqual({ savedBoards: 25, privateBoards: 5 });
+    expect(ownerEntitlements({ grantTier: "low", grantEndsAt: null }).limits).toEqual({ ...LIMITS.low });
   });
 });
 
@@ -340,7 +340,7 @@ describe("the handoff to the page", () => {
     const handoff = await resolveEntitlementsHandoff();
     expect(handoff.picker).toEqual({ choice: "low", switchOn: false });
     expect(handoff.tier).toBe("low");
-    expect(handoff.limits).toEqual({ savedBoards: 25, privateBoards: 5 });
+    expect(handoff.limits).toEqual({ ...LIMITS.low });
     expect(JSON.parse(JSON.stringify(handoff))).toEqual(handoff);
   });
 
