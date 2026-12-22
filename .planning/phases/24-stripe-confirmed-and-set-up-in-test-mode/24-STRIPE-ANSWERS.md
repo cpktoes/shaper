@@ -8,10 +8,12 @@ Every fact taken from a Stripe page, Link's pages or a tax office carries the pa
 
 | Goal | What it means | Status | Why |
 |------|---------------|--------|-----|
-| SC1 | A written answer on whether Stripe Managed Payments will be the seller, its fee, countries, emails and the 14-day refund rule, with the no routes written out | Open | The questions are ready (section 1), the no routes are written (section 5), and Stripe's replies have not come back |
-| SC2 | The test area holds both tiers, monthly and yearly, and a test checkout adds the right tax for a California, a UK and an EU address and passes the bank's extra check | Open | Nothing has been made or run yet; California is also repeated on or after 2027-01-01 |
+| SC1 | A written answer on whether Stripe Managed Payments will be the seller, its fee, countries, emails and the 14-day refund rule, with the no routes written out | Open | Stripe's twelve replies came back by support chat on 2026-12-21 and are filed in section 2, word for word. The points Stripe could not confirm are tried in the sandbox (plans 24-05 and 24-06) or carried as open items (section 11); plan 24-06 closes this page |
+| SC2 | The test area holds both tiers, monthly and yearly, and a test checkout adds the right tax for a California, a UK and an EU address and passes the bank's extra check | Open | Both tiers' eight prices, monthly and yearly, exist in the sandbox since 2026-12-21 (section 8). The test checkouts are next (plan 24-05); California is also repeated on or after 2027-01-01 |
 | SC3 | The founding shapers' offer is tried in the test area and the recipe is written down | Open | The recipe is decided (section 9); the test run that proves it has not happened |
-| SC4 | The test key lives only in Vercel's Development environment, and the live site has no Stripe key | Open | No Stripe key exists anywhere yet |
+| SC4 | The test key lives only in Vercel's Development environment, and the live site has no Stripe key | Met (2026-12-21) | Vercel lists `STRIPE_SECRET_KEY` under Development only, and no Stripe name under Preview or Production (section 7, names only) |
+
+Managed Payments application: 2026-12-21. On the live account the founder pressed Continue setup (Stripe's new sign-up shows that button where Get Started used to be), chose Prebuilt checkout and then New integration, and the Managed Payments page then read "Ready to use": there was no review wait. Inside the sandbox `Shaper Assistant test` the page also read "Ready to use" the same day: case (a), already on. So the test checkouts can run with Managed Payments itself, and the stand-in route with Stripe Tax is not needed (D-04, D-21). One thing to undo at go-live: before it would carry on, Stripe made him create one product by hand on the live account ("Shaper Assistant subscription", $6 a month). It is not part of the catalogue, which keeps its own products `shaper_low` and `shaper_high`, and it is to be switched off when paid tiers go live (Phase 32).
 
 This page is not published. It lives only in this folder (D-15).
 
@@ -371,15 +373,39 @@ The three commands (from plan 24-01), each safe to run twice:
 - Preview and Production hold no Stripe key until Phase 32, because preview builds read the real shapers' database (D-03).
 - Agents never see the value. They run scripts through `npx --no-install vercel env run --`, which hands the key to the script without writing a file.
 
-The names-only listing: plan 24-04 fills this
+The names-only listing (2026-12-21, plan 24-04). Each of Vercel's three environments was listed with `npx --no-install vercel env ls <environment>`, cut down to name, type and environment before anything was shown. Each listing showed its header row and the known name `DATABASE_URL`, so none of the three was an empty answer.
+
+| Name | Type | Environment |
+|------|------|-------------|
+| `STRIPE_SECRET_KEY` | Secret | Development |
+
+- Preview: no Stripe name.
+- Production: no Stripe name.
+
+Vercel lists the key's type as Secret, not the plain Config type the steps above expected. It changes nothing here. The key reaches the scripts through `npx --no-install vercel env run --` (the catalogue script printed `key: sk_test (test mode)` on every run), and that is the only way an agent uses it. The blank-on-pull trap of 2026-12-14 (D-18) does not apply, because nobody runs `vercel env pull` for this key. The founder does not need to save it again.
 
 ## 8. Test results
 
-Nothing has been run yet. Each heading below has a place waiting for its result.
+The catalogue has been made and checked in the sandbox (the first heading below). Each other heading has a place waiting for its result.
 
 ### The catalogue in the sandbox
 
-Not run yet: plan 24-04 fills this
+Run on 2026-12-21 (plan 24-04) in the sandbox `Shaper Assistant test`. Every run printed the key's class as `key: sk_test (test mode)`; nothing else about the key is recorded.
+
+The sandbox now holds the two products (`shaper_low` and `shaper_high`), the eight prices of section 6 and the two portal setups (marked `shaper_catalogue: normal` and `shaper_catalogue: founders`), all made by the script and none by hand. Every object read back has livemode false.
+
+The runs, in the order they happened, all on 2026-12-21:
+
+| # | Run | Exit | What it printed last |
+|---|-----|------|----------------------|
+| 1 | The check (`--check`) on the empty sandbox | 1, as expected | `products: 0 of 2 as expected`, `prices: 0 of 8 as expected`, `portal setups: 0 of 2 as expected`, then two `missing: product` lines, eight `missing: price` lines, and for each portal setup a line ending `can't be planned: no price was found for` its four prices |
+| 2 | The making run | 1 (0 was expected) | Two `made product` lines, eight `made price` lines, `made portal setup normal`, `made portal setup founders`; then `products: 2 of 2 as expected`, `prices: 8 of 8 as expected`, `portal setups: 0 of 2 as expected`, `differs: portal setup normal (bpc_1UpHVjGzfZJVvc42O6fBUdc9): the prices listed for shaper_low, the prices listed for shaper_high` and the same line for `founders (bpc_1UpHVjGzfZJVvc42WERLqa8b)` |
+| 3 | The check again, to see whether run 2's complaint was a passing one | 1 | The same three count lines and the same two `differs:` lines as run 2 |
+| | The fix to the script's read-back, commit `b66424fe` (below) | | |
+| 4 | The check, with the fix | 0 | `catalogue as expected: 2 products, 8 prices, 2 portal setups; livemode false on every object` |
+| 5 | The making run a second time | 0 | `nothing to change`, then `products: 2 of 2 as expected`, `prices: 8 of 8 as expected`, `portal setups: 2 of 2 as expected`, `catalogue as expected: 2 products, 8 prices, 2 portal setups; livemode false on every object` |
+
+What runs 2 and 3 showed: nothing was wrong in Stripe. Both portal setups had been made with the right prices. Stripe leaves a portal setup's list of prices out of its answer unless it is asked for by name, and the script read the missing list as an empty one, so it reported every price as different. The fix (commit `b66424fe`, with tests) asks Stripe for that list by name. If Stripe ever leaves the list out again, the script now says so in one plain line and plans no repair, rather than sending a repair to a setup that may be right. Stripe refused nothing the script sent, and nothing in the sandbox was made or changed after run 2: run 5 changed nothing (D-13).
 
 ### Test checkouts
 
