@@ -38,6 +38,8 @@ function setup(set: CatalogueSet, overrides: Partial<ObservedPortalSetup> = {}):
     privacyUrl: "https://www.shaperassistant.com/privacy",
     termsUrl: "https://www.shaperassistant.com/terms",
     returnUrl: "https://www.shaperassistant.com/",
+    loginPage: false,
+    customerUpdate: false,
     updateEnabled: true,
     allowedUpdates: ["price"],
     products: desired.products.map((entry) => ({
@@ -106,7 +108,9 @@ describe("portalSetupParams: what the script sends to Stripe for one setup", () 
         terms_of_service_url: "https://www.shaperassistant.com/terms",
       },
       default_return_url: "https://www.shaperassistant.com/",
+      login_page: { enabled: false },
       features: {
+        customer_update: { enabled: false },
         subscription_update: {
           enabled: true,
           default_allowed_updates: ["price"],
@@ -132,6 +136,16 @@ describe("portalSetupParams: what the script sends to Stripe for one setup", () 
       { product: "shaper_low", prices: ["price_low_month", "price_low_year"] },
       { product: "shaper_high", prices: ["price_high_month", "price_high_year"] },
     ]);
+  });
+
+  it("keeps the setup's own sign-in page and the buyer's own detail edits switched off, both setups", () => {
+    for (const set of ["normal", "founders"] as const) {
+      const params = portalSetupParams(set, PRICE_IDS);
+      expect(params.login_page).toEqual({ enabled: false });
+      expect(params.features.customer_update).toEqual({ enabled: false });
+      // The card can still be updated: that is the one detail a shaper needs to change.
+      expect(params.features.payment_method_update).toEqual({ enabled: true });
+    }
   });
 
   it("refuses, naming the lookup key, when a price id is missing", () => {
@@ -176,6 +190,8 @@ describe("planPortalSetups", () => {
         privacyUrl: params.business_profile.privacy_policy_url,
         termsUrl: params.business_profile.terms_of_service_url,
         returnUrl: params.default_return_url,
+        loginPage: params.login_page.enabled,
+        customerUpdate: params.features.customer_update.enabled,
         updateEnabled: update.enabled,
         allowedUpdates: update.default_allowed_updates,
         products: update.products.map((product) => ({ productId: product.product, priceIds: product.prices })),
@@ -241,6 +257,8 @@ describe("planPortalSetups", () => {
     ["another privacy link", { privacyUrl: "https://example.com/privacy" }, "the privacy link"],
     ["another terms link", { termsUrl: null }, "the terms link"],
     ["another return link", { returnUrl: "https://example.com/" }, "the return link"],
+    ["its own sign-in page switched on", { loginPage: true }, "its own sign-in page is switched on"],
+    ["buyers allowed to edit their own details", { customerUpdate: true }, "buyers may edit their own details"],
     ["plan changes switched off", { updateEnabled: false }, "plan changes are switched off"],
     ["quantity changes allowed", { allowedUpdates: ["price", "quantity"] }, "what a plan change may alter"],
     ["no proration", { prorationBehavior: "none" }, "how a change of plan is charged"],
@@ -337,6 +355,7 @@ function keptByStripe(set: CatalogueSet): PortalSetupFromStripe {
     name: params.name,
     business_profile: params.business_profile,
     default_return_url: params.default_return_url,
+    login_page: params.login_page,
     features: params.features,
   };
 }

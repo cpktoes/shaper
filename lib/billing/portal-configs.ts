@@ -62,7 +62,9 @@ export interface PortalSetupParams {
   metadata: Record<string, string>;
   business_profile: { headline: string; privacy_policy_url: string; terms_of_service_url: string };
   default_return_url: string;
+  login_page: { enabled: boolean };
   features: {
+    customer_update: { enabled: boolean };
     subscription_update: {
       enabled: boolean;
       default_allowed_updates: string[];
@@ -75,6 +77,21 @@ export interface PortalSetupParams {
     invoice_history: { enabled: boolean };
   };
 }
+
+/**
+ * A setup's own sign-in page stays switched off. With it on, Stripe makes a shareable web address where anybody who types a
+ * customer's email is let into THAT setup, which would put the founders' prices in front of a shaper who is not on them. The
+ * server's choice of setup is the only guard (24-STRIPE-ANSWERS.md, section 8), so the sign-in page is never wanted.
+ */
+const LOGIN_PAGE_ENABLED = false;
+
+/**
+ * A buyer editing their own name, address, phone or tax id in the portal stays switched off: Managed Payments takes those
+ * over (the checkout refuses `customer_update` name and address), and the one detail a shaper needs to change is the card,
+ * which `payment_method_update` below keeps on. The plan did not state a value for this; off is the most restrictive that
+ * still lets a shaper update their payment details.
+ */
+const CUSTOMER_UPDATE_ENABLED = false;
 
 /** A shaper may change the price they are on, and nothing else (not a quantity, not a promotion code). */
 const ALLOWED_UPDATES = ["price"];
@@ -118,7 +135,9 @@ export function portalSetupParams(set: CatalogueSet, priceIdByLookupKey: Readonl
       terms_of_service_url: PORTAL_TERMS_URL,
     },
     default_return_url: PORTAL_RETURN_URL,
+    login_page: { enabled: LOGIN_PAGE_ENABLED },
     features: {
+      customer_update: { enabled: CUSTOMER_UPDATE_ENABLED },
       subscription_update: {
         enabled: true,
         default_allowed_updates: [...ALLOWED_UPDATES],
@@ -167,7 +186,9 @@ export interface PortalSetupFromStripe {
   name: string | null;
   business_profile: { headline: string | null; privacy_policy_url: string | null; terms_of_service_url: string | null };
   default_return_url: string | null;
+  login_page: { enabled: boolean };
   features: {
+    customer_update: { enabled: boolean };
     subscription_update: {
       enabled: boolean;
       default_allowed_updates: readonly string[];
@@ -199,6 +220,8 @@ export function observedPortalSetup(found: PortalSetupFromStripe): ObservedPorta
     privacyUrl: found.business_profile.privacy_policy_url,
     termsUrl: found.business_profile.terms_of_service_url,
     returnUrl: found.default_return_url,
+    loginPage: found.login_page.enabled,
+    customerUpdate: found.features.customer_update.enabled,
     updateEnabled: update.enabled,
     allowedUpdates: [...update.default_allowed_updates],
     products:
@@ -226,6 +249,10 @@ export interface ObservedPortalSetup {
   privacyUrl: string | null;
   termsUrl: string | null;
   returnUrl: string | null;
+  /** Whether the setup has its own shareable sign-in page. */
+  loginPage: boolean;
+  /** Whether a buyer may edit their own details (name, address, phone, tax id) in the portal. */
+  customerUpdate: boolean;
   updateEnabled: boolean;
   allowedUpdates: string[];
   /**
@@ -279,6 +306,12 @@ function setupDifferences(found: ObservedPortalSetup & { products: PortalListedP
   if (found.privacyUrl !== wanted.business_profile.privacy_policy_url) differences.push("the privacy link");
   if (found.termsUrl !== wanted.business_profile.terms_of_service_url) differences.push("the terms link");
   if (found.returnUrl !== wanted.default_return_url) differences.push("the return link");
+  if (found.loginPage !== wanted.login_page.enabled) {
+    differences.push(found.loginPage ? "its own sign-in page is switched on" : "its own sign-in page is switched off");
+  }
+  if (found.customerUpdate !== wanted.features.customer_update.enabled) {
+    differences.push(found.customerUpdate ? "buyers may edit their own details" : "buyers may not edit their own details");
+  }
 
   const update = wanted.features.subscription_update;
   if (!found.updateEnabled) differences.push("plan changes are switched off");

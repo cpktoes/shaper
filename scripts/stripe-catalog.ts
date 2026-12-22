@@ -272,7 +272,9 @@ function portalParamsForStripe(params: PortalSetupParams): Stripe.BillingPortal.
       terms_of_service_url: params.business_profile.terms_of_service_url,
     },
     default_return_url: params.default_return_url,
+    login_page: { enabled: params.login_page.enabled },
     features: {
+      customer_update: { enabled: params.features.customer_update.enabled },
       subscription_update: {
         enabled: update.enabled,
         default_allowed_updates: update.default_allowed_updates,
