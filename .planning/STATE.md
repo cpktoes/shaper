@@ -5,16 +5,16 @@ milestone_name: Turn on Pro
 current_phase: 24
 current_phase_name: stripe-confirmed-and-set-up-in-test-mode
 status: executing
-stopped_at: Phase 24 wave 3 — 24-04 done (sandbox catalogue made, key in Development only); 24-05 next, the founder's test checkouts
+stopped_at: Phase 24 wave 4 — 24-05 done (four test checkouts paid and read back on Managed Payments); 24-06 next, the founder's plan-changing tests
 last_updated: "2026-12-21T21:01:18.563Z"
 last_activity: 2026-12-21
-last_activity_desc: 24-04 done — Stripe account, Managed Payments ready, sandbox catalogue
+last_activity_desc: 24-05 done — UK 20% and German 19% VAT read back, bank check passed, founders $3 checkout
 progress:
   total_phases: 9
   completed_phases: 0
   total_plans: 6
-  completed_plans: 4
-  percent: 67
+  completed_plans: 5
+  percent: 83
 ---
 
 # Project State
@@ -29,11 +29,11 @@ See: .planning/PROJECT.md (updated 2026-12-20)
 ## Current Position
 
 Phase: 24 (stripe-confirmed-and-set-up-in-test-mode) — EXECUTING
-Plan: 5 of 6
+Plan: 6 of 6
 Status: Executing Phase 24
-Last activity: 2026-12-21 — 24-04 done; Managed Payments ready on the live account and the sandbox; 24-05 next
+Last activity: 2026-12-21 — 24-05 done; four test checkouts paid on Managed Payments; 24-06 next
 
-Progress: [███████░░░] 67% (v1.8)
+Progress: [████████░░] 83% (v1.8)
 
 ## Performance Metrics
 

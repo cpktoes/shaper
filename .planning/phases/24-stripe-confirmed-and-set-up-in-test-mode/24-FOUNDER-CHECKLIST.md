@@ -45,6 +45,12 @@ If something goes wrong:
 
 ## Sitting 2, part A: four test checkouts
 
+**What actually happened on 2026-12-21:** all four went through first time on Managed Payments. The checkout asked
+only the country and postcode for the UK and only the country for Germany, never a street. Every price showed in US
+dollars, the UK and German ones too. An "I'm purchasing as a business" tick box sits under the payment methods, off by
+default: leave it off (it was ticked once, on B, with no VAT number, and the 20% still applied). The bank's page names
+the seller "LINK.COM* SHAPER ASSIS".
+
 About 15 minutes. You will be given four links, A to D, good for 24 hours. These are Stripe's test cards and made-up buyers: no real card must ever be typed here.
 
 | Link | Case | Plan | Email | Card | Address | What to expect |
