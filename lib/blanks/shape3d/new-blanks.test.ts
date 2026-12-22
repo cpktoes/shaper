@@ -3,8 +3,8 @@ import { isMakerPageAddress } from "../catalog-link";
 import { readSeedCatalog } from "../seed-files";
 import { NEW_BLANK_LINKS, isNewBlank, newBlankRecordFields } from "./new-blanks";
 
-describe("the seven new blanks (Phase 22, D-13)", () => {
-  it("lists exactly the seven, none of them in the printed catalogues", () => {
+describe("the eleven new blanks (Phase 22 D-13; quick 261221-uix D-04)", () => {
+  it("lists exactly the eleven, none of them in the printed catalogues", () => {
     expect(Object.keys(NEW_BLANK_LINKS).sort()).toEqual(
       [
         `US Blanks|7'3"AX`,
@@ -14,6 +14,11 @@ describe("the seven new blanks (Phase 22, D-13)", () => {
         `Marko Foam|9'0" Gun`,
         `Marko Foam|12'0" Gun`,
         "Marko Foam|Wakesurf Thick",
+        // quick 261221-uix (D-04): four Millennium models the 2024 catalogue does not list
+        `Millennium Foam|6'0"CB`,
+        `Millennium Foam|6'9"F`,
+        `Millennium Foam|8'5"HS`,
+        `Millennium Foam|8'5"HT`,
       ].sort(),
     );
     const catalogue = new Set(readSeedCatalog().map((blank) => `${blank.vendor}|${blank.name}`));
