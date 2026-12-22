@@ -51,12 +51,14 @@ import {
   type StripeKeyMode,
   classifyStripeKey,
   describeCatalogueAction,
+  dollars,
   isCatalogueLookupKey,
   keyUse,
   LOOKUP_KEYS,
   planCatalogue,
   PRICE_LIST_EXPAND,
   PRICES,
+  priceInDollars,
   PRODUCTS,
   readCatalogOptions,
   redactStripeKeys,
@@ -241,11 +243,11 @@ async function carryOutCatalogueAction(stripe: Stripe, action: CatalogueAction, 
       if (action.replaces !== null) params.transfer_lookup_key = true;
       await stripe.prices.create(params);
       if (action.replaces === null) {
-        console.log(`made price ${action.lookupKey} ${action.cents} ${STRIPE_CURRENCY} per ${action.interval}`);
+        console.log(`made price ${action.lookupKey} ${priceInDollars(action.cents, action.interval)}`);
       } else {
         const old = before.prices.find((price) => price.id === action.replaces);
         console.log(
-          `replaced price ${action.lookupKey} (was ${old?.unitAmount ?? "no amount"}), because the old one was: ${action.differences.join(", ")}`,
+          `replaced price ${action.lookupKey} (was ${old?.unitAmount === null || old?.unitAmount === undefined ? "no amount" : dollars(old.unitAmount)}), because the old one was: ${action.differences.join(", ")}`,
         );
       }
       return;
@@ -324,7 +326,7 @@ async function main(): Promise<void> {
     }
     for (const price of PRICES) {
       console.log(
-        `price ${price.lookupKey}: ${price.productId}, ${price.cents} ${STRIPE_CURRENCY} per ${price.interval}, tax ${STRIPE_TAX_BEHAVIOR}, ${price.set}`,
+        `price ${price.lookupKey}: ${price.productId}, ${priceInDollars(price.cents, price.interval)}, tax ${STRIPE_TAX_BEHAVIOR}, ${price.set}`,
       );
     }
     for (const setup of PORTAL_SETUPS) {

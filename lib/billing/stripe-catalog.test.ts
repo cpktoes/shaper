@@ -8,6 +8,7 @@ import {
   type ObservedProduct,
   classifyStripeKey,
   describeCatalogueAction,
+  dollars,
   FOUNDERS_KEY_PREFIX,
   isCatalogueLookupKey,
   isFoundersLookupKey,
@@ -15,6 +16,7 @@ import {
   LOOKUP_KEYS,
   lookupKeyFor,
   planCatalogue,
+  priceInDollars,
   PRICE_LIST_EXPAND,
   PRICES,
   PRODUCTS,
@@ -705,6 +707,48 @@ describe("planCatalogue: the wrong mode's data stops everything (T-24-01)", () =
   });
 });
 
+describe("money on the lines a person reads: dollars, never cents labelled with a currency (WR-08)", () => {
+  it.each([
+    [300, "$3.00"],
+    [600, "$6.00"],
+    [750, "$7.50"],
+    [4800, "$48.00"],
+    [12000, "$120.00"],
+    [0, "$0.00"],
+  ])("%i cents is %s", (cents, expected) => {
+    expect(dollars(cents)).toBe(expected);
+  });
+
+  it("every one of the eight prices reads as the figure in the founder's price list, a month or a year", () => {
+    expect(PRICES.map((price) => `${price.lookupKey} ${priceInDollars(price.cents, price.interval)}`)).toEqual([
+      "low_month $6.00 a month",
+      "low_year $48.00 a year",
+      "high_month $15.00 a month",
+      "high_year $120.00 a year",
+      "founders_low_month $3.00 a month",
+      "founders_low_year $24.00 a year",
+      "founders_high_month $7.50 a month",
+      "founders_high_year $60.00 a year",
+    ]);
+  });
+
+  it("the missing-price line a check prints reads $120.00 a year, not 12000 usd", () => {
+    const high = PRICES.find((price) => price.lookupKey === "high_year");
+    if (!high) throw new Error("no high_year price");
+    const line = describeCatalogueAction({ kind: "create-price", ...high, replaces: null, differences: [] });
+    expect(line).toBe("missing: price high_year ($120.00 a year on shaper_high)");
+    expect(line).not.toContain("usd");
+  });
+
+  it("the script prints the amounts it makes, replaces and describes through the same two helpers", () => {
+    const script = readFileSync(fileURLToPath(new URL("../../scripts/stripe-catalog.ts", import.meta.url)), "utf8");
+    expect(script).toContain("made price ${action.lookupKey} ${priceInDollars(action.cents, action.interval)}");
+    expect(script).toContain("priceInDollars(price.cents, price.interval)");
+    expect(script).toContain("dollars(old.unitAmount)");
+    expect(script).not.toMatch(/cents\}\s*\$\{STRIPE_CURRENCY\}/);
+  });
+});
+
 describe("describeCatalogueAction: one plain line for each thing a check finds missing or different", () => {
   it.each([
     [{ kind: "create-product", id: "shaper_low", name: "Low tier", taxCode: "txcd_10103000" }, "missing: product shaper_low (Low tier)"],
@@ -718,7 +762,7 @@ describe("describeCatalogueAction: one plain line for each thing a check finds m
     ],
     [
       { kind: "create-price", ...PRICES[0], replaces: null, differences: [] },
-      "missing: price low_month (600 usd per month on shaper_low)",
+      "missing: price low_month ($6.00 a month on shaper_low)",
     ],
     [
       { kind: "create-price", ...PRICES[0], replaces: "price_x", differences: ["500 cents instead of 600"] },

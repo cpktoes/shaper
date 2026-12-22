@@ -78,6 +78,16 @@ export const PRICES: readonly CataloguePrice[] = [
 /** The eight lookup keys, in the catalogue's order. */
 export const LOOKUP_KEYS: readonly string[] = PRICES.map((price) => price.lookupKey);
 
+/** An amount in US cents as dollars, the way a shaper reads money: `600` is `$6.00`, `12000` is `$120.00`. */
+export function dollars(cents: number): string {
+  return `$${(cents / 100).toFixed(2)}`;
+}
+
+/** A price in words for a line a person reads: `$6.00 a month`, `$120.00 a year`. Never cents labelled with a currency. */
+export function priceInDollars(cents: number, interval: BillingInterval): string {
+  return `${dollars(cents)} a ${interval}`;
+}
+
 /** The lookup key for one set, tier and interval: `low_month`, `founders_high_year` and so on. */
 export function lookupKeyFor(set: CatalogueSet, tier: Tier, interval: BillingInterval): string {
   return `${set === "founders" ? FOUNDERS_KEY_PREFIX : ""}${tier}_${interval}`;
@@ -426,7 +436,7 @@ export function describeCatalogueAction(action: CatalogueAction): string {
     }
     case "create-price":
       return action.replaces === null
-        ? `missing: price ${action.lookupKey} (${action.cents} ${STRIPE_CURRENCY} per ${action.interval} on ${action.productId})`
+        ? `missing: price ${action.lookupKey} (${priceInDollars(action.cents, action.interval)} on ${action.productId})`
         : `differs: price ${action.lookupKey} (${action.replaces}) is ${action.differences.join(", ")}; a new price must take over the lookup key`;
     case "reactivate-price":
       return `switched off: price ${action.lookupKey} (${action.priceId}) needs switching on`;
