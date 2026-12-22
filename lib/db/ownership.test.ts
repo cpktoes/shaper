@@ -553,11 +553,21 @@ describe("the Community Board Shop's visibility (Phase 21, 21-04)", () => {
     );
   });
 
-  it("setModelPublic refuses private without the premium mark, before any statement (D-02)", () => {
+  it("setModelPublic refuses private on a tier without private boards, asking the one reader before any statement (D-02; Phase 25, SRV-02)", () => {
     const fn = body(actionsSource, "setModelPublic");
-    const refusal = fn.search(/!isPublic\s*&&\s*!isPremiumClaims\(sessionClaims\)\)\s*return\s*\{\s*ok:\s*false,\s*reason:\s*"not-premium"/);
-    expect(refusal).toBeGreaterThanOrEqual(0);
-    expect(refusal).toBeLessThan(fn.search(/\bdb\.(select|update)\(/));
+    const firstStatement = fn.search(/\bdb\.(select|update)\(/);
+    // Signed in: the reader is asked, an unreadable record throws, and the refusal follows, all ahead of the database.
+    const asked = fn.indexOf("const tier = await resolveEntitlements();");
+    const unreadable = fn.search(/if\s*\(tier\.unreadable\)\s*throw new Error\(TIER_UNREADABLE_MESSAGE\)/);
+    const refusal = fn.search(/!tier\.entitlements\.has\("private-boards"\)\)\s*return\s*\{\s*ok:\s*false,\s*reason:\s*"not-premium"/);
+    expect(asked).toBeGreaterThanOrEqual(0);
+    expect(unreadable).toBeGreaterThan(asked);
+    expect(refusal).toBeGreaterThan(unreadable);
+    expect(refusal).toBeLessThan(firstStatement);
+    // The practice rack's signed-out branch asks the same reader for the same feature.
+    expect(fn).toMatch(/!isPublic\s*&&\s*!\(await resolveEntitlements\(\)\)\.entitlements\.has\("private-boards"\)/);
+    // The session's claims are not read here at all: a Pro mark set by hand in Clerk decides nothing.
+    expect(fn).not.toMatch(/sessionClaims|isPremiumClaims/);
   });
 
   it("duplicateModel and importMyDesigns decide visibility from the session's premium mark", () => {

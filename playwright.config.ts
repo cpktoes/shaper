@@ -96,6 +96,17 @@ export default defineConfig({
       // reads the literal process.env.NODE_ENV). playwright.prod.config.ts strips this whole env block, so it never
       // reaches a production server either.
       SHAPER_YOUR_DATA_STAND_IN: "1",
+      // Phase 25 (D-03, D-04): the go-live switch, pinned OFF for this suite. The suite proves today's site: nothing new
+      // locked, nothing new limited. The founder's own Development setting turns the new tiers on for his machine, and a
+      // setting already in the server's process outranks any env file Next loads, so this "0" wins over it and the suite
+      // can never quietly run with the tiers on. Off is anything that is not exactly "1" (lib/entitlements/reader.ts).
+      SHAPER_TIERS_LIVE: "0",
+      // Phase 25 (D-05): lets the dev-only "See the app as" picker's cookie (shaper-tier-view) be read, so a test can ask
+      // for Free, the low tier, the high tier or the live site as it is today. With no cookie nothing changes: the
+      // signed-out visitor (or a stand-in's pretend shaper) decides under the pinned switch above. Honoured only outside
+      // a production build (lib/entitlements-server.ts reads the literal process.env.NODE_ENV).
+      // playwright.prod.config.ts strips this whole env block, so it never reaches a production server either.
+      SHAPER_TIER_PICKER: "1",
     },
   },
   use: {

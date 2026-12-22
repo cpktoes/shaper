@@ -58,6 +58,17 @@
  * `rocker`. Private to the shaper — never the makers' `blanks` table, which stays the printed
  * figures. Every read goes through `lib/saved-blanks-preference.ts`'s strict reader; every write
  * through `app/actions/user-blanks.ts`, scoped to the session's own id.
+ *
+ * `accountEntitlements` (Phase 25, migration 0021) is the app's own account record: which tier an account has been
+ * granted, and where the grant came from. One row per account that holds a grant, keyed by `clerk_user_id` as the
+ * primary key like `userPreferences`; an account with no row is a free account. `grant_tier` is `low` or `high`,
+ * `grant_source` says where it came from (`hand-mark`: moved from the Pro mark the founder used to set by hand in
+ * Clerk, D-08; `site-owner`: the site owner's own account, D-10) and `grant_ends_at` is null for a grant with no end
+ * date. All three are text or a timestamp with the allow-list in code (`lib/entitlements/tier-table.ts`), never a CHECK,
+ * so a later phase can add a value without widening a constraint in production. Later phases add their own columns
+ * beside these (billing in Phase 29, the founding shapers' months in Phase 30) and write only those, so no writer can
+ * overwrite another's. It is read through `readAccountEntitlement` in `lib/db/queries.ts`, by `lib/entitlements-server.ts`
+ * alone, and it is deleted with its account (`lib/db/account-deletion.ts`).
  */
 
 import type { BlankCurves, BlankRecord, BlankRockerOption, BlankStation } from "@/lib/geometry/blank";
@@ -270,3 +281,14 @@ export const userBlanks = pgTable(
 );
 
 export type UserBlankRow = typeof userBlanks.$inferSelect;
+
+export const accountEntitlements = pgTable("account_entitlements", {
+  clerkUserId: text("clerk_user_id").primaryKey(),
+  grantTier: text("grant_tier"),
+  grantSource: text("grant_source"),
+  grantEndsAt: timestamp("grant_ends_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export type AccountEntitlementRow = typeof accountEntitlements.$inferSelect;

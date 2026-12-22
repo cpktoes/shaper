@@ -24,6 +24,11 @@
  * `readDisplayNamePreference(userId)`, on the server, never from the browser. That is a free shaper's first save, a
  * Duplicate and Make public; a private write (a Pro shaper's board, every later save, a rename, the lock, a delete) never
  * reads the name. The browser answers the refusal by opening the Pick a display name box.
+ *
+ * Phase 25 (one tier table behind every check): Make private is the first check to ask the one reader
+ * (`lib/entitlements-server.ts`) in place of the session's premium mark. `setModelPublic` decides who may make a board
+ * private from the account's own record, through the tier table, and a mark set by hand in Clerk no longer counts
+ * there. The other checks in this file move in the phase's next wave.
  */
 
 import { auth } from "@clerk/nextjs/server";
@@ -35,6 +40,7 @@ import { db } from "@/lib/db/client";
 import { readDisplayNamePreference } from "@/lib/db/queries";
 import { models, userPreferences } from "@/lib/db/schema";
 import { shopWriteTargetOf } from "@/lib/db/shop-writes";
+import { TIER_UNREADABLE_MESSAGE, resolveEntitlements } from "@/lib/entitlements-server";
 import { resolveCarryOverTipStyle } from "@/lib/fit-defaults-server";
 import {
   buildSnapshot,
@@ -450,12 +456,16 @@ export async function setModelLocked(modelId: string, locked: boolean): Promise<
 export type SetModelPublicResult = { ok: true } | ShopRefusal;
 
 /**
- * Makes one of the shaper's own boards public, or (premium only) private again (Phase 21, D-01, D-02, D-03).
+ * Makes one of the shaper's own boards public, or (only on a tier that has private boards) private again (Phase 21,
+ * D-01, D-02, D-03; Phase 25, SRV-02).
  *
- * - Who is asking, and whether they carry the premium mark, comes from the session alone (D-20); the browser only names
- *   the board and the wish.
- * - Without the mark a board can only go one way: asked to make one private, this refuses with `not-premium` before any
- *   statement (D-02).
+ * - Who is asking comes from the session alone (D-20), and whether they may have private boards comes from the one
+ *   reader over the account's own record (`lib/entitlements-server.ts`), never from the session's claims; the browser
+ *   only names the board and the wish.
+ * - Without private boards a board can only go one way: asked to make one private, this refuses with `not-premium`
+ *   before any statement (D-02).
+ * - If the account's record can't be read, going private is not decided at all: this throws before any statement, the
+ *   board stays as it was, and the rack says it couldn't save. A failed read is never treated as a free account here.
  * - Going public, the board's OWN stored name is read and checked (D-17): a name the Shop can't show answers
  *   `blocked-name`, and the rack sends the shaper to Rename. A board that is not this shaper's reads nothing and answers
  *   `not-public` — it can't be made public by them.
@@ -467,15 +477,18 @@ export type SetModelPublicResult = { ok: true } | ShopRefusal;
  * - It never clears `hiddenAt`: a board the founder hid stays out of the Shop whatever this says.
  */
 export async function setModelPublic(modelId: string, isPublic: boolean): Promise<SetModelPublicResult> {
-  const { userId, sessionClaims } = await auth();
+  const { userId } = await auth();
   if (!userId) {
     // A signed-out caller never reaches the database. On the practice rack used by the browser tests
     // (`/test-rack`, test servers only) the same three rules run against the practice rack's in-memory
-    // stand-in, the premium question answered by the brand stand-in's cookie; anywhere else nothing is
-    // written and the shaper is told to sign in.
+    // stand-in, the private-boards question answered by the one reader (which, signed out on a test
+    // server, hears the brand stand-in's cookie); anywhere else nothing is written and the shaper is told
+    // to sign in.
     const practice = await standInPublicContext(modelId);
     if (practice.kind === "off") return { ok: false, reason: "signed-out" };
-    if (!isPublic && !practice.premium) return { ok: false, reason: "not-premium" };
+    if (!isPublic && !(await resolveEntitlements()).entitlements.has("private-boards")) {
+      return { ok: false, reason: "not-premium" };
+    }
     if (isPublic && practice.name === null) return { ok: false, reason: "not-public" };
     if (isPublic && practice.name !== null && isBlockedName(practice.name)) return { ok: false, reason: "blocked-name" };
     return (await saveStandInPublic(modelId, isPublic)) ? { ok: true } : { ok: false, reason: "signed-out" };
@@ -484,7 +497,13 @@ export async function setModelPublic(modelId: string, isPublic: boolean): Promis
   if (typeof isPublic !== "boolean" || typeof modelId !== "string" || modelId.length === 0) {
     return { ok: false, reason: "not-public" };
   }
-  if (!isPublic && !isPremiumClaims(sessionClaims)) return { ok: false, reason: "not-premium" };
+  if (!isPublic) {
+    // Going private is decided by the one reader over the account's own record, before any statement. A record that
+    // could not be read is never answered as a free account: nothing is decided and nothing is written.
+    const tier = await resolveEntitlements();
+    if (tier.unreadable) throw new Error(TIER_UNREADABLE_MESSAGE);
+    if (!tier.entitlements.has("private-boards")) return { ok: false, reason: "not-premium" };
+  }
 
   if (isPublic) {
     const [board] = await db.select({ name: models.name })

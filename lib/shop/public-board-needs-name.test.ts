@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { models } from "@/lib/db/schema";
+import { entitlementsFor, type AccountRecord } from "@/lib/entitlements/reader";
 import { parseSnapshot } from "@/lib/models/design-snapshot";
 import { standInRackRows } from "@/lib/models/rack-stand-in";
 import { PREMIUM_PLAN } from "@/lib/premium";
@@ -28,6 +29,25 @@ vi.mock("@/lib/fit-defaults-server", () => ({ resolveCarryOverTipStyle }));
 /** The one read every gate uses; each case sets what it answers. */
 const readDisplayNamePreference = vi.hoisted(() => vi.fn(async (_clerkId: string): Promise<string | null> => null));
 vi.mock("@/lib/db/queries", () => ({ readDisplayNamePreference }));
+
+/**
+ * Phase 25: Make private asks the one reader, not the session's claims. The reader's server wrapper is mocked so each
+ * case says what the account's record holds (or that it could not be read); the answer itself is built by the REAL
+ * reader over the real tier table, with the go-live switch off (today's site).
+ */
+const resolveEntitlements = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/entitlements-server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/entitlements-server")>()),
+  resolveEntitlements,
+}));
+function accountRecordIs(record: AccountRecord | null, unreadable = false) {
+  resolveEntitlements.mockResolvedValue({
+    userId: session.userId,
+    unreadable,
+    view: null,
+    entitlements: entitlementsFor({ record, switchOn: false, view: null, now: new Date() }),
+  });
+}
 
 vi.mock("@/lib/db/shop-writes", () => ({ shopWriteTargetOf: vi.fn(async () => null) }));
 vi.mock("@/lib/rack-stand-in-server", () => ({
@@ -80,6 +100,7 @@ const fake = vi.hoisted(() => {
 vi.mock("@/lib/db/client", () => ({ db: fake.db }));
 
 const { duplicateModel, saveModel, setModelPublic } = await import("@/app/design/actions");
+const { TIER_UNREADABLE_MESSAGE } = await import("@/lib/entitlements-server");
 
 const SHAPER = "user_shaper";
 const BOARD_ID = "0000a8a0-0000-4000-8000-000000000001";
@@ -127,6 +148,8 @@ beforeEach(() => {
   resolveCarryOverTipStyle.mockClear();
   readDisplayNamePreference.mockReset();
   readDisplayNamePreference.mockResolvedValue(null);
+  resolveEntitlements.mockReset();
+  accountRecordIs(null);
 });
 
 describe("saveModel's first save without a display name (quick 261215-s5k, R1, R4)", () => {
@@ -210,11 +233,33 @@ describe("setModelPublic without a display name (quick 261215-s5k, R2)", () => {
   });
 
   it("makes a Pro shaper's board private with no name, and never reads the name", async () => {
-    session.sessionClaims = PRO_CLAIMS;
+    accountRecordIs({ grantTier: "high", grantEndsAt: null });
     const result = await setModelPublic(BOARD_ID, false);
     expect(result).toEqual({ ok: true });
     expect(boardUpdates()).toEqual([{ isPublic: false }]);
     expect(readDisplayNamePreference).not.toHaveBeenCalled();
+  });
+
+  it("refuses Make private for an account with no record, even when its session carries the old hand-set Pro mark (Phase 25)", async () => {
+    session.sessionClaims = PRO_CLAIMS;
+    accountRecordIs(null);
+    const result = await setModelPublic(BOARD_ID, false);
+    expect(result).toEqual({ ok: false, reason: "not-premium" });
+    expect(fake.state.statements).toEqual([]);
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("does not decide Make private when the account's record can't be read: it throws and writes nothing (Phase 25)", async () => {
+    accountRecordIs(null, true);
+    await expect(setModelPublic(BOARD_ID, false)).rejects.toThrow(TIER_UNREADABLE_MESSAGE);
+    expect(fake.state.statements).toEqual([]);
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("making a board public never asks for the account's tier (Phase 25)", async () => {
+    readDisplayNamePreference.mockResolvedValue("Salt Line");
+    await setModelPublic(BOARD_ID, true);
+    expect(resolveEntitlements).not.toHaveBeenCalled();
   });
 
   it("still answers blocked-name first for a board whose own name the Shop can't show", async () => {

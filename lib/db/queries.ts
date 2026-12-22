@@ -10,7 +10,7 @@
 
 import { desc, eq } from "drizzle-orm";
 import { db } from "./client";
-import { models, userPreferences } from "./schema";
+import { accountEntitlements, models, userPreferences } from "./schema";
 import { parseUnitsPreference } from "@/lib/units-preference";
 import { parsePrintRailInstructionsPreference } from "@/lib/print-instructions-preference";
 import {
@@ -259,4 +259,21 @@ export async function readBrandInShopPreference(clerkId: string): Promise<boolea
     .where(eq(userPreferences.clerkUserId, clerkId));
   const value = row?.brandInShop;
   return typeof value === "boolean" ? value : null;
+}
+
+/**
+ * An account's own record of its tier (Phase 25): the grant's tier text and its end date, or `null` when the account has
+ * no row (every free account). One `select` of the two columns the reader needs, scoped to the account, nothing
+ * written. What the texts mean is `lib/entitlements/reader.ts`'s decision, not this read's. A database error is left to
+ * propagate, so the caller can say the tier is unreadable instead of quietly treating the account as free
+ * (`lib/entitlements-server.ts`).
+ */
+export async function readAccountEntitlement(
+  clerkId: string,
+): Promise<{ grantTier: string | null; grantEndsAt: Date | null } | null> {
+  const [row] = await db.select({ grantTier: accountEntitlements.grantTier, grantEndsAt: accountEntitlements.grantEndsAt })
+    .from(accountEntitlements)
+    .where(eq(accountEntitlements.clerkUserId, clerkId))
+    .limit(1);
+  return row ? { grantTier: row.grantTier, grantEndsAt: row.grantEndsAt } : null;
 }

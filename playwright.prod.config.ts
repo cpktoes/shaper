@@ -45,6 +45,11 @@ export default defineConfig({
   testIgnore: [],
   webServer: {
     ...productionServer,
+    // Phase 25 (D-03, D-04): the one setting pinned back after the dev block is dropped. `next start` loads this
+    // machine's own Development settings, and the founder's Development setting turns the new tiers ON for his own
+    // machine. These specs prove the live site as it is today, so the go-live switch is pinned off here: a setting
+    // already in the server's process outranks any env file Next loads. Nothing else from the dev block comes back.
+    env: { SHAPER_TIERS_LIVE: "0" },
     command: `npx next start -p ${port}`,
     url: `http://localhost:${port}/design/outline`,
     reuseExistingServer: true,
