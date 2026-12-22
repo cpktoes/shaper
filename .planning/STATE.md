@@ -5,16 +5,16 @@ milestone_name: Turn on Pro
 current_phase: 24
 current_phase_name: stripe-confirmed-and-set-up-in-test-mode
 status: executing
-stopped_at: Phase 24 wave 2 — 24-03 merged; 24-04 waiting on the founder's Stripe sitting 1
+stopped_at: Phase 24 wave 3 — 24-04 done (sandbox catalogue made, key in Development only); 24-05 next, the founder's test checkouts
 last_updated: "2026-12-21T21:01:18.563Z"
 last_activity: 2026-12-21
-last_activity_desc: 24-03 merged — founders' price rule and sandbox test tool
+last_activity_desc: 24-04 done — Stripe account, Managed Payments ready, sandbox catalogue
 progress:
   total_phases: 9
   completed_phases: 0
   total_plans: 6
-  completed_plans: 3
-  percent: 50
+  completed_plans: 4
+  percent: 67
 ---
 
 # Project State
@@ -29,11 +29,11 @@ See: .planning/PROJECT.md (updated 2026-12-20)
 ## Current Position
 
 Phase: 24 (stripe-confirmed-and-set-up-in-test-mode) — EXECUTING
-Plan: 4 of 6
+Plan: 5 of 6
 Status: Executing Phase 24
-Last activity: 2026-12-21 — 24-03 merged; 24-04 awaits the founder
+Last activity: 2026-12-21 — 24-04 done; Managed Payments ready on the live account and the sandbox; 24-05 next
 
-Progress: [█████░░░░░] 50% (v1.8)
+Progress: [███████░░░] 67% (v1.8)
 
 ## Performance Metrics
 
@@ -193,7 +193,7 @@ Recent decisions affecting current work:
 
 ### Pending Todos
 
-7 pending: the same five carried through the v1.6 and v1.7 closes, plus two from Phase 24 (2026-12-21); the photo-tracing to-do of 2026-12-18 closed with Phase 23, and every other to-do is closed under `.planning/todos/completed/`:
+8 pending: the same five carried through the v1.6 and v1.7 closes, plus three from Phase 24 (2026-12-21); the photo-tracing to-do of 2026-12-18 closed with Phase 23, and every other to-do is closed under `.planning/todos/completed/`:
 
 - [major/export] Read and write quad and five-fin setups in a .brd (waits on a quad file saved from a licensed AkuShaper) — `.planning/todos/pending/2026-11-14-read-and-write-quad-and-five-fin-setups-in-a-brd.md`
 - [minor/export] Belly bottoms and Symmetrical (50/50) rails in the .brd import (the founder, 2026-11-16; set aside during quick 261116-jqz) — `.planning/todos/pending/2026-11-16-belly-bottoms-and-symmetrical-rails-in-the-brd-import.md`
@@ -202,6 +202,7 @@ Recent decisions affecting current work:
 - [blanks, no severity set] Phase 22 leftovers for quick tasks — the GUIDE words page's Shortboard figures, two hair-width custom-rocker rules, the words tests on the printed blank, the picker's maker+name search, the seven new blanks' store links, the no-Natural blanks' printed figures, the review's seven Info items — `.planning/todos/pending/2026-12-15-phase-22-leftovers-for-quick-tasks.md`
 - [billing] Repeat the California test checkout on or after 2027-01-01 and record the real tax rate (Phase 24, D-17) — `.planning/todos/pending/2026-12-21-repeat-the-california-test-checkout-on-or-after-2027-01-01.md`
 - [major/billing] Free accounts and discount codes (the founder, 2026-12-21; plan with the founders' free months, Phases 29–31) — `.planning/todos/pending/2026-12-21-free-accounts-and-discount-codes.md`
+- [minor/billing] Switch off the hand-made live Stripe product at go-live (Phase 32) — `.planning/todos/pending/2026-12-21-switch-off-the-hand-made-live-stripe-product-at-go-live.md`
 
 ### Blockers/Concerns
 
