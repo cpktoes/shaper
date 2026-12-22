@@ -13,6 +13,7 @@ import { PrintInstructionsProvider } from "@/components/print-instructions-provi
 import { FitDefaultsProvider } from "@/components/fit-defaults-provider";
 import { BlankMakersProvider } from "@/components/blank-makers-provider";
 import { StarredBlanksProvider } from "@/components/starred-blanks-provider";
+import { EntitlementsProvider } from "@/components/entitlements-provider";
 import { BrandProvider } from "@/components/brand-provider";
 import { CommunityProvider } from "@/components/community-provider";
 import { DisplayNameDialog } from "@/components/community/display-name-dialog";
@@ -27,6 +28,7 @@ import { resolveBlankMakersHandoff } from "@/lib/blank-makers-server";
 import { resolveStarredBlanksHandoff } from "@/lib/starred-blanks-server";
 import { resolveBrandHandoff } from "@/lib/brand-server";
 import { resolveCommunityHandoff } from "@/lib/community-server";
+import { resolveEntitlementsHandoff } from "@/lib/entitlements-server";
 import { PRIVACY_ROUTE } from "@/lib/privacy/copy";
 import { TERMS_ROUTE } from "@/lib/legal/documents";
 
@@ -72,25 +74,36 @@ export const viewport: Viewport = {
  * `app/page.tsx` already renders dynamically today for the same reason (its own `auth()` +
  * model-list read).
  *
- * Seven handoffs are resolved this way — units, the print-instructions tick, the shaper's fit and
+ * Eight handoffs are resolved this way — units, the print-instructions tick, the shaper's fit and
  * tip defaults (D-09), which blank makers they have switched off (quick task 260926-wmf), the
- * account's list of starred blanks (quick task 261016-usz), the shaper's brand (Phase 19) and their
- * display name for the Community Board Shop (Phase 21) — awaited together in one `Promise.all` rather than one after the other, so each extra one costs no
+ * account's list of starred blanks (quick task 261016-usz), the shaper's brand (Phase 19), their
+ * display name for the Community Board Shop (Phase 21) and what the account's tier includes (Phase
+ * 25: which Pro features it has and how many boards it may keep, read by every screen that shows
+ * or hides one) — awaited together in one `Promise.all` rather than one after the other, so each extra one costs no
  * extra wait; the fit-defaults provider mounts above the design store so a brand-new board's tips
  * can come from it (D-09/D-19), and the blank makers provider sits just inside it so the nav's gear
  * menu, the phone menu and the ROCKER blank list can all read it.
  */
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const [unitsHandoff, printInstructionsHandoff, fitDefaultsHandoff, blankMakersHandoff, starredBlanksHandoff, brandHandoff, communityHandoff] =
-    await Promise.all([
-      resolveUnitsHandoff(),
-      resolvePrintRailInstructionsHandoff(),
-      resolveFitDefaultsHandoff(),
-      resolveBlankMakersHandoff(),
-      resolveStarredBlanksHandoff(),
-      resolveBrandHandoff(),
-      resolveCommunityHandoff(),
-    ]);
+  const [
+    unitsHandoff,
+    printInstructionsHandoff,
+    fitDefaultsHandoff,
+    blankMakersHandoff,
+    starredBlanksHandoff,
+    brandHandoff,
+    communityHandoff,
+    entitlementsHandoff,
+  ] = await Promise.all([
+    resolveUnitsHandoff(),
+    resolvePrintRailInstructionsHandoff(),
+    resolveFitDefaultsHandoff(),
+    resolveBlankMakersHandoff(),
+    resolveStarredBlanksHandoff(),
+    resolveBrandHandoff(),
+    resolveCommunityHandoff(),
+    resolveEntitlementsHandoff(),
+  ]);
   return (
     // ClerkProvider is the outermost app-level provider — it owns nothing about the theme or
     // the board, only the signed-in/signed-out session every screen can read via `useUser()`.
@@ -159,36 +172,40 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                       the makers. Signed in, they are the account's stars and follow the shaper to
                       any device (quick 261016-usz, D-03); signed out, this browser's. */}
                   <StarredBlanksProvider handoff={starredBlanksHandoff}>
-                    {/* A premium shaper's own brand (Phase 19), read by App Default Settings, SUMMARY and 3D. */}
-                    <BrandProvider handoff={brandHandoff}>
-                      {/* The shaper's own display name (Phase 21), read by App Default Settings' COMMUNITY group. */}
-                      <CommunityProvider handoff={communityHandoff}>
-                        <ThemeProvider>
-                          {/* Inside all four settings providers, so the one App Default Settings pop-up
-                              it renders can read units, fit and tip defaults, blank makers and theme. */}
-                          <AppSettingsProvider>
-                            <Provider>
-                              {/* The marks' drawn notes (quick 261213-nt3): this draws no element, so the column below
-                                  is untouched. It groups the notes of the Shop's mark and the padlock, so moving from
-                                  the padlock to the globe hands the note over at once; each mark keeps its own 150 ms
-                                  rest. */}
-                              <TooltipProvider>
-                                <div className="flex min-h-0 flex-1 flex-col">
-                                  <SiteNav />
-                                  {/* Quick 261219-x69: in Safari on a Mac, a strip with a Print button while a printout's
-                                      tab is open. Renders nothing otherwise, so the column is untouched. */}
-                                  <PrintTabNotice />
-                                  {/* Every signed-in shaper with no display name is asked for one, once, on whichever
-                                      page they load first (Phase 21, D-36). Beside the nav, never inside a menu. */}
-                                  <DisplayNameDialog />
-                                  {children}
-                                </div>
-                              </TooltipProvider>
-                            </Provider>
-                          </AppSettingsProvider>
-                        </ThemeProvider>
-                      </CommunityProvider>
-                    </BrandProvider>
+                    {/* What the account's tier includes (Phase 25), outside the brand so every screen under it can
+                        ask whether a Pro feature is theirs. For drawing only: the server decides every save again. */}
+                    <EntitlementsProvider handoff={entitlementsHandoff}>
+                      {/* A premium shaper's own brand (Phase 19), read by App Default Settings, SUMMARY and 3D. */}
+                      <BrandProvider handoff={brandHandoff}>
+                        {/* The shaper's own display name (Phase 21), read by App Default Settings' COMMUNITY group. */}
+                        <CommunityProvider handoff={communityHandoff}>
+                          <ThemeProvider>
+                            {/* Inside all four settings providers, so the one App Default Settings pop-up
+                                it renders can read units, fit and tip defaults, blank makers and theme. */}
+                            <AppSettingsProvider>
+                              <Provider>
+                                {/* The marks' drawn notes (quick 261213-nt3): this draws no element, so the column below
+                                    is untouched. It groups the notes of the Shop's mark and the padlock, so moving from
+                                    the padlock to the globe hands the note over at once; each mark keeps its own 150 ms
+                                    rest. */}
+                                <TooltipProvider>
+                                  <div className="flex min-h-0 flex-1 flex-col">
+                                    <SiteNav />
+                                    {/* Quick 261219-x69: in Safari on a Mac, a strip with a Print button while a printout's
+                                        tab is open. Renders nothing otherwise, so the column is untouched. */}
+                                    <PrintTabNotice />
+                                    {/* Every signed-in shaper with no display name is asked for one, once, on whichever
+                                        page they load first (Phase 21, D-36). Beside the nav, never inside a menu. */}
+                                    <DisplayNameDialog />
+                                    {children}
+                                  </div>
+                                </TooltipProvider>
+                              </Provider>
+                            </AppSettingsProvider>
+                          </ThemeProvider>
+                        </CommunityProvider>
+                      </BrandProvider>
+                    </EntitlementsProvider>
                   </StarredBlanksProvider>
                 </BlankMakersProvider>
               </FitDefaultsProvider>
