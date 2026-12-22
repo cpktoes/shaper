@@ -24,7 +24,7 @@ import {
   isCatalogueLookupKey,
   isFoundersLookupKey,
   LOOKUP_KEYS,
-  redactStripeKeys,
+  repeatedBack,
   STRIPE_TAX_BEHAVIOR,
   STRIPE_TAX_CODE,
 } from "./stripe-catalog";
@@ -383,10 +383,8 @@ function refusedCommand(reason: string): TestCommand {
   return { status: "refused", reason: `${reason} ${NOTHING_DONE}` };
 }
 
-/** An argument as it may be repeated in a refusal: anything shaped like a key taken out, cut short, on one line. */
-function said(argument: string): string {
-  return redactStripeKeys(argument).replace(/\s+/g, " ").slice(0, 40);
-}
+/** An argument as it may be repeated in a refusal: the shared rule in `stripe-catalog.ts`, so both scripts redact alike. */
+const said = repeatedBack;
 
 /** A customer id as Stripe writes one, or null. */
 function customerIdFrom(value: string): string | null {

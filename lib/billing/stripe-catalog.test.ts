@@ -230,6 +230,34 @@ describe("readCatalogOptions: the three options and nothing else (T-24-03)", () 
     expect(reason).toContain("--check, --describe, --live");
   });
 
+  it("never repeats anything shaped like a key in a refusal, however it is typed", () => {
+    for (const args of [
+      ["sk_live_x1y2z3"],
+      ["--key=sk_live_x1y2z3"],
+      ["--check", "rk_live_x1y2z3"],
+      ["--live", "sk_test_x1y2z3"],
+      ["--api-key", "rkcs_test_x1y2z3"],
+    ]) {
+      const options = readCatalogOptions(args);
+      expect(options.status).toBe("refused");
+      const reason = options.status === "refused" ? options.reason : "";
+      expect(reason).not.toContain("x1y2z3");
+      expect(reason).toContain("Unknown option");
+      expect(reason).toContain("--check, --describe, --live");
+    }
+    expect(readCatalogOptions(["--key=sk_live_x1y2z3"])).toEqual({
+      status: "refused",
+      reason: "Unknown option --key=<key>. This script knows only --check, --describe, --live. Nothing was read or changed.",
+    });
+  });
+
+  it("repeats a long or many-lined argument cut short and on one line", () => {
+    const options = readCatalogOptions([`--${"x".repeat(100)}\nsecond line`]);
+    const reason = options.status === "refused" ? options.reason : "";
+    expect(reason).not.toContain("\n");
+    expect(reason).not.toContain("x".repeat(41));
+  });
+
   it.each([
     ["--check", ["--describe", "--check"]],
     ["--live", ["--live", "--describe"]],

@@ -162,6 +162,15 @@ export function redactStripeKeys(text: string): string {
   return text.replace(/(?:rkcs|sk|rk|pk)_(?:org_)?(?:test|live)_[A-Za-z0-9*_]*/g, "<key>");
 }
 
+/**
+ * An argument as it may be repeated back in a refusal: anything shaped like a key taken out, whitespace folded to single
+ * spaces so it stays on one line, and cut short. Both scripts' refusals go through here, so a key typed in the wrong place
+ * is never echoed to the terminal or into a log.
+ */
+export function repeatedBack(argument: string): string {
+  return redactStripeKeys(argument).replace(/\s+/g, " ").slice(0, 40);
+}
+
 /** What the catalogue script was asked to do, or why it refuses before doing anything. */
 export type CatalogOptions =
   | { status: "ok"; check: boolean; describe: boolean; live: boolean }
@@ -179,7 +188,7 @@ export function readCatalogOptions(args: readonly string[]): CatalogOptions {
   if (unknown !== undefined) {
     return {
       status: "refused",
-      reason: `Unknown option ${unknown}. This script knows only ${KNOWN_OPTIONS.join(", ")}. Nothing was read or changed.`,
+      reason: `Unknown option ${repeatedBack(unknown)}. This script knows only ${KNOWN_OPTIONS.join(", ")}. Nothing was read or changed.`,
     };
   }
   const check = args.includes("--check");
