@@ -4,15 +4,15 @@ milestone: v1.8
 milestone_name: Turn on Pro
 current_phase: 25
 current_phase_name: One Tier Table Behind Every Check
-status: planning
-stopped_at: Phase 25 context gathered (D-01..D-13); ready to plan
-last_updated: "2026-12-22T02:46:13.523Z"
+status: planned
+stopped_at: Phase 25 planned — 8 plans in 4 waves (D-01..D-17); next /gsd-execute-phase 25
+last_updated: "2026-12-22T05:10:33.225Z"
 last_activity: 2026-12-21
-last_activity_desc: Phase 25 context gathered — switch, tier picker, hand-marked accounts
+last_activity_desc: Phase 25 planned — tier table, reader, account record, move script, dev picker; GRANT-01..03 added to Phase 29
 progress:
   total_phases: 9
   completed_phases: 1
-  total_plans: 6
+  total_plans: 14
   completed_plans: 6
   percent: 11
 ---
@@ -29,9 +29,9 @@ See: .planning/PROJECT.md (updated 2026-12-20)
 ## Current Position
 
 Phase: 25 — One Tier Table Behind Every Check
-Plan: Not started
-Status: Ready to plan (context gathered)
-Last activity: 2026-12-21 — Phase 25 context gathered (D-01..D-13)
+Plan: 0 of 8 executed (4 waves)
+Status: Planned — ready to execute
+Last activity: 2026-12-21 — Phase 25 planned (8 plans, D-01..D-17; ships with Phase 26 per D-14); GRANT-01..03 added to Phase 29
 
 Progress: [██████████] 100% (v1.8)
 
