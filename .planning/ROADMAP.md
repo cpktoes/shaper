@@ -95,7 +95,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 26: Pro Files Built on the Server** - The One Long Sheet, STEP, 3D `.dxf` and `.brd` export made on the server and handed only to a shaper whose tier includes them, still saving from the tap in Safari, on an iPhone and from the Home Screen app
 - [ ] **Phase 27: Tier Names, the Pricing Page and the Locks in the Page** - The founder names the tiers from a mocked-up pricing page; the pricing page is built from the tier table; every screen gives each tier exactly what it includes, each lock naming the tier that unlocks it — behind the switch
 - [ ] **Phase 28: Saved-Board Limits That Never Take a Board Away** - 3 / 25 / 100 boards (none / 5 / all private), checked on the server wherever a board is made, a plain message at the limit, and a downgrade that never deletes, hides or publishes a board — behind the switch
-- [ ] **Phase 29: Paying — Checkout, Managing a Plan and the Emails** - Stripe's hosted checkout, the tier unlocking within seconds on every device, upgrade, downgrade, switch, card and cancel in the app, receipts, renewal reminders and failed-card notices, the consent record and the 14-day refund — all with Stripe's test money
+- [ ] **Phase 29: Paying — Checkout, Managing a Plan and the Emails** - Stripe's hosted checkout, the tier unlocking within seconds on every device, upgrade, downgrade, switch, card and cancel in the app, receipts, renewal reminders and failed-card notices, the consent record, the 14-day refund, and free accounts and trials the founder grants — all with Stripe's test money
 - [ ] **Phase 30: The Founders' Reward** - Every account made before go-live is a founder: 3 free months of the low tier with no card, then half price kept while the plan never lapses (30 days to come back), every board kept, a Founder mark in the Shop
 - [ ] **Phase 31: Terms, Privacy, a Billing FAQ and Telling the Shapers** - The terms and privacy page rewritten for Stripe, renewals, cancelling, refunds and price changes; a plain-English billing FAQ; and every shaper told what is changing before launch day
 - [ ] **Phase 32: Test Money Run-Through and Go-Live** - The whole paying path proven with Stripe's test money, the site on Vercel's paid plan with live and test keys kept apart, the switch turned on, and the founder's own first real purchase refunded
@@ -373,7 +373,7 @@ Cross-cutting constraints: no live key is ever accepted; no key is printed, or s
 
 **Goal**: A signed-in shaper can buy, change, cancel and be refunded for a plan entirely in the app, the tier unlocking within seconds — all with Stripe's test money, behind the switch, with no real card taken
 **Depends on**: Phase 24, Phase 28
-**Requirements**: BILL-02, BILL-03, BILL-04, BILL-05, BILL-06, BILL-08, BILL-09
+**Requirements**: BILL-02, BILL-03, BILL-04, BILL-05, BILL-06, BILL-08, BILL-09, GRANT-01, GRANT-02, GRANT-03
 **Success Criteria** (what must be TRUE):
 
   1. From the pricing page a signed-in shaper subscribes monthly or yearly in Stripe's hosted checkout, which shows the renewal terms beside the button and adds tax with Stripe as the seller; the app keeps a record of the shaper's consent, including the immediate-access agreement EU and UK buyers give.
@@ -381,6 +381,8 @@ Cross-cutting constraints: no live key is ever accepted; no key is printed, or s
   3. In the app, without contacting anyone, a shaper upgrades, downgrades, switches between monthly and yearly, updates their card and cancels; a cancelled plan keeps its tier to the end of the paid period, then the account drops to Free with every board kept.
   4. The shaper is emailed a receipt for every charge, a reminder before a yearly renewal and a notice when a card fails; a failed card keeps the tier for a grace window before the account drops to Free.
   5. A shaper who asks within 14 days of their first payment is refunded in full, once per shaper; a renewal is not refunded.
+  6. The founder gives a shaper the low or the high tier for free, until a date or for good, and takes it back, from inside the app with no card and no Stripe; the shaper sees which tier they have and the day it ends, and when it ends the account drops to Free with every board kept. *(Added 2026-12-21, GRANT-01, GRANT-03.)*
+  7. A shaper starts a free trial of a paid tier with no card needed and, unless they pay, drops to Free with every board kept when it ends; the trial's tier, length and who gets one are the founder's settings. *(Added 2026-12-21, GRANT-02.)*
 
 **Plans**: TBD
 **UI hint**: yes

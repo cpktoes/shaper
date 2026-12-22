@@ -9,6 +9,13 @@ files:
   - lib/billing/founders-guard.ts
 ---
 
+## Promoted (2026-12-21)
+
+The founder made free accounts and free trials requirements of Phase 29: GRANT-01..GRANT-03 in REQUIREMENTS.md and
+Phase 29's success criteria 6 and 7. **Discount codes stay here, still a to-do**, waiting on the sandbox test of
+whether a coupon survives a change of plan. Phase 25's account record (`account_entitlements`, with a source and an
+end date that may be empty) is the groundwork for both grants.
+
 ## Problem
 
 The founder wants two things that v1.8's requirements do not yet cover (the founder, 2026-12-21):

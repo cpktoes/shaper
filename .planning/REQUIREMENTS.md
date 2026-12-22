@@ -47,6 +47,14 @@ retainer — the terms lean on simple, generous rules and Stripe's own seller te
 - [ ] **BILL-08**: Checkout shows the renewal terms beside the button and keeps a record of the shaper's consent, including the immediate-access agreement EU and UK buyers give
 - [ ] **BILL-09**: A shaper who asks within 14 days of their first payment is refunded in full, once per shaper; renewals are not refunded; anyone can cancel any time
 
+### Free accounts and trials
+
+Added by the founder on 2026-12-21, from the "Free accounts and discount codes" to-do (discount codes stay a to-do).
+
+- [ ] **GRANT-01**: The founder can give any shaper the low or the high tier for free — until a date or for good — and take it back, from inside the app, with no card and no Stripe; when a free tier ends or is taken back, the account drops to Free under LIMIT-03
+- [ ] **GRANT-02**: A shaper can start a free trial of a paid tier with no card needed; when it ends, the account drops to Free under LIMIT-03 unless they have paid. Which tier, how long, and whether every new sign-up gets one are the founder's settings, decided when Phase 29 is discussed
+- [ ] **GRANT-03**: A shaper on a free tier or a trial sees which tier they have and the day it ends
+
 ### Founders
 
 - [ ] **FOUND-01**: Every account that exists before billing goes live — the accounts the founder marked Pro by hand included — is recorded as a founder automatically
@@ -113,6 +121,9 @@ retainer — the terms lean on simple, generous rules and Stripe's own seller te
 | BILL-07 | Phase 27 | Pending |
 | BILL-08 | Phase 29 | Pending |
 | BILL-09 | Phase 29 | Pending |
+| GRANT-01 | Phase 29 | Pending |
+| GRANT-02 | Phase 29 | Pending |
+| GRANT-03 | Phase 29 | Pending |
 | FOUND-01 | Phase 30 | Pending |
 | FOUND-02 | Phase 30 | Pending |
 | FOUND-03 | Phase 30 | Pending |
@@ -131,8 +142,8 @@ and 30 stand on — whether Stripe Managed Payments will sell for the founder, h
 every price in Stripe's test mode.
 
 **Coverage:**
-- v1.8 requirements: 34 total
-- Mapped to phases: 34
+- v1.8 requirements: 37 total (GRANT-01..03 added 2026-12-21)
+- Mapped to phases: 37
 - Unmapped: 0 ✓
 
 ---
