@@ -5,7 +5,6 @@ import { models } from "@/lib/db/schema";
 import { entitlementsFor, type AccountRecord } from "@/lib/entitlements/reader";
 import { parseSnapshot } from "@/lib/models/design-snapshot";
 import { standInRackRows } from "@/lib/models/rack-stand-in";
-import { PREMIUM_PLAN } from "@/lib/premium";
 
 /**
  * Quick 261215-s5k: a board can only go into the Community Board Shop from an account that has a display name
@@ -31,23 +30,26 @@ const readDisplayNamePreference = vi.hoisted(() => vi.fn(async (_clerkId: string
 vi.mock("@/lib/db/queries", () => ({ readDisplayNamePreference }));
 
 /**
- * Phase 25: Make private asks the one reader, not the session's claims. The reader's server wrapper is mocked so each
- * case says what the account's record holds (or that it could not be read); the answer itself is built by the REAL
- * reader over the real tier table, with the go-live switch off (today's site).
+ * Phase 25: a first save, a copy and Make private ask the one reader, not the session's claims. The reader's server
+ * wrapper is mocked so each case says what the account's record holds (or that it could not be read); the answer itself
+ * is built by the REAL reader over the real tier table, with the go-live switch off (today's site) unless the case
+ * turns it on.
  */
 const resolveEntitlements = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/entitlements-server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/entitlements-server")>()),
   resolveEntitlements,
 }));
-function accountRecordIs(record: AccountRecord | null, unreadable = false) {
+function accountRecordIs(record: AccountRecord | null, options: { unreadable?: boolean; switchOn?: boolean } = {}) {
   resolveEntitlements.mockResolvedValue({
     userId: session.userId,
-    unreadable,
+    unreadable: options.unreadable ?? false,
     view: null,
-    entitlements: entitlementsFor({ record, switchOn: false, view: null, now: new Date() }),
+    entitlements: entitlementsFor({ record, switchOn: options.switchOn ?? false, view: null, now: new Date() }),
   });
 }
+const HIGH: AccountRecord = { grantTier: "high", grantEndsAt: null };
+const LOW: AccountRecord = { grantTier: "low", grantEndsAt: null };
 
 vi.mock("@/lib/db/shop-writes", () => ({ shopWriteTargetOf: vi.fn(async () => null) }));
 vi.mock("@/lib/rack-stand-in-server", () => ({
@@ -110,7 +112,8 @@ const SOURCE = standInRackRows(1)[0];
 /** A valid design in the shape the browser sends: the raw design fields. */
 const DESIGN = parseSnapshot(SOURCE.snapshot);
 
-const PRO_CLAIMS = { metadata: { plan: PREMIUM_PLAN } };
+/** The old Pro mark, as it was set by hand in Clerk. Since Phase 25 it decides nothing: only the account's record does. */
+const OLD_HAND_SET_MARK = { metadata: { plan: "pro" } };
 
 function respond(calls: Call[]): unknown {
   const [first] = calls;
@@ -170,11 +173,41 @@ describe("saveModel's first save without a display name (quick 261215-s5k, R1, R
   });
 
   it("saves a Pro shaper's first save private without a name, and never reads the name", async () => {
-    session.sessionClaims = PRO_CLAIMS;
+    accountRecordIs(HIGH);
     const result = await saveModel(null, "Salt Fish", DESIGN);
     expect(result).toEqual({ ok: true, id: NEW_ID, isPublic: false });
     expect(boardInserts()[0]).toMatchObject({ isPublic: false });
     expect(readDisplayNamePreference).not.toHaveBeenCalled();
+  });
+
+  it("a hand-set Pro mark with no account record gives a public board on first save (Phase 25)", async () => {
+    session.sessionClaims = OLD_HAND_SET_MARK;
+    accountRecordIs(null);
+    readDisplayNamePreference.mockResolvedValue("Salt Line");
+    const result = await saveModel(null, "Salt Fish", DESIGN);
+    expect(result).toEqual({ ok: true, id: NEW_ID, isPublic: true });
+    expect(boardInserts()).toHaveLength(1);
+    expect(boardInserts()[0]).toMatchObject({ isPublic: true });
+    expect(revalidatePath).toHaveBeenCalledWith("/shop");
+  });
+
+  it("with the new tiers switched on, a low-tier shaper's first save starts public and only the high tier's starts private (D-16)", async () => {
+    readDisplayNamePreference.mockResolvedValue("Salt Line");
+    accountRecordIs(LOW, { switchOn: true });
+    expect(await saveModel(null, "Salt Fish", DESIGN)).toEqual({ ok: true, id: NEW_ID, isPublic: true });
+    accountRecordIs(HIGH, { switchOn: true });
+    expect(await saveModel(null, "Salt Fish", DESIGN)).toEqual({ ok: true, id: NEW_ID, isPublic: false });
+    expect(boardInserts().map((values) => values.isPublic)).toEqual([true, false]);
+  });
+
+  it("an unreadable tier writes nothing on first save: it throws before any statement (Phase 25)", async () => {
+    readDisplayNamePreference.mockResolvedValue("Salt Line");
+    // What the server's reader hands back when the record can't be read: the free answer, marked unreadable.
+    accountRecordIs(null, { unreadable: true });
+    await expect(saveModel(null, "Salt Fish", DESIGN)).rejects.toThrow(TIER_UNREADABLE_MESSAGE);
+    expect(fake.state.statements).toEqual([]);
+    expect(readDisplayNamePreference).not.toHaveBeenCalled();
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 
   it("saves over a board that already has a home with no name, and never reads the name", async () => {
@@ -182,6 +215,15 @@ describe("saveModel's first save without a display name (quick 261215-s5k, R1, R
     expect(result).toEqual({ ok: true, id: BOARD_ID });
     expect(boardUpdates()).toHaveLength(1);
     expect(readDisplayNamePreference).not.toHaveBeenCalled();
+  });
+
+  it("saving over a board that already has a home never asks for the account's tier, even when it can't be read (Phase 25)", async () => {
+    accountRecordIs(null, { unreadable: true });
+    const result = await saveModel(BOARD_ID, "Salt Fish", DESIGN);
+    expect(result).toEqual({ ok: true, id: BOARD_ID });
+    expect(boardUpdates()).toHaveLength(1);
+    expect(boardUpdates()[0]).not.toHaveProperty("isPublic");
+    expect(resolveEntitlements).not.toHaveBeenCalled();
   });
 
   it("still answers blocked-name first, with no statement run", async () => {
@@ -209,11 +251,43 @@ describe("duplicateModel without a display name (quick 261215-s5k, R2)", () => {
   });
 
   it("saves a Pro shaper's copy private without a name, and never reads the name", async () => {
-    session.sessionClaims = PRO_CLAIMS;
+    accountRecordIs(HIGH);
     const result = await duplicateModel(BOARD_ID);
     expect(result).toEqual({ id: NEW_ID, saved: true });
     expect(boardInserts()[0]).toMatchObject({ isPublic: false });
     expect(readDisplayNamePreference).not.toHaveBeenCalled();
+  });
+
+  it("a hand-set Pro mark with no account record gives a public copy (Phase 25)", async () => {
+    session.sessionClaims = OLD_HAND_SET_MARK;
+    accountRecordIs(null);
+    readDisplayNamePreference.mockResolvedValue("Salt Line");
+    const result = await duplicateModel(BOARD_ID);
+    expect(result).toEqual({ id: NEW_ID, saved: true });
+    expect(boardInserts()).toHaveLength(1);
+    expect(boardInserts()[0]).toMatchObject({ isPublic: true });
+    expect(revalidatePath).toHaveBeenCalledWith("/shop");
+  });
+
+  it("with the new tiers switched on, a low-tier shaper's copy starts public and only the high tier's starts private (D-16)", async () => {
+    readDisplayNamePreference.mockResolvedValue("Salt Line");
+    accountRecordIs(LOW, { switchOn: true });
+    expect(await duplicateModel(BOARD_ID)).toEqual({ id: NEW_ID, saved: true });
+    accountRecordIs(HIGH, { switchOn: true });
+    expect(await duplicateModel(BOARD_ID)).toEqual({ id: NEW_ID, saved: true });
+    expect(boardInserts().map((values) => values.isPublic)).toEqual([true, false]);
+  });
+
+  it("an unreadable tier writes nothing on a copy: it throws before the insert (Phase 25)", async () => {
+    readDisplayNamePreference.mockResolvedValue("Salt Line");
+    // What the server's reader hands back when the record can't be read: the free answer, marked unreadable.
+    accountRecordIs(null, { unreadable: true });
+    await expect(duplicateModel(BOARD_ID)).rejects.toThrow(TIER_UNREADABLE_MESSAGE);
+    expect(boardInserts()).toEqual([]);
+    // Only the copy's own source was read: nothing was inserted, updated or deleted.
+    expect(fake.state.statements.map((calls) => calls[0].method)).toEqual(["select"]);
+    expect(readDisplayNamePreference).not.toHaveBeenCalled();
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 });
 
@@ -233,7 +307,7 @@ describe("setModelPublic without a display name (quick 261215-s5k, R2)", () => {
   });
 
   it("makes a Pro shaper's board private with no name, and never reads the name", async () => {
-    accountRecordIs({ grantTier: "high", grantEndsAt: null });
+    accountRecordIs(HIGH);
     const result = await setModelPublic(BOARD_ID, false);
     expect(result).toEqual({ ok: true });
     expect(boardUpdates()).toEqual([{ isPublic: false }]);
@@ -241,7 +315,7 @@ describe("setModelPublic without a display name (quick 261215-s5k, R2)", () => {
   });
 
   it("refuses Make private for an account with no record, even when its session carries the old hand-set Pro mark (Phase 25)", async () => {
-    session.sessionClaims = PRO_CLAIMS;
+    session.sessionClaims = OLD_HAND_SET_MARK;
     accountRecordIs(null);
     const result = await setModelPublic(BOARD_ID, false);
     expect(result).toEqual({ ok: false, reason: "not-premium" });
@@ -250,7 +324,7 @@ describe("setModelPublic without a display name (quick 261215-s5k, R2)", () => {
   });
 
   it("does not decide Make private when the account's record can't be read: it throws and writes nothing (Phase 25)", async () => {
-    accountRecordIs(null, true);
+    accountRecordIs(null, { unreadable: true });
     await expect(setModelPublic(BOARD_ID, false)).rejects.toThrow(TIER_UNREADABLE_MESSAGE);
     expect(fake.state.statements).toEqual([]);
     expect(revalidatePath).not.toHaveBeenCalled();

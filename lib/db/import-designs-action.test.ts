@@ -9,6 +9,7 @@ import {
   type ImportEntry,
 } from "@/lib/account/import-designs";
 import { models, userPreferences, type ModelRow } from "@/lib/db/schema";
+import { entitlementsFor, type AccountRecord } from "@/lib/entitlements/reader";
 import { buildSnapshot, parseSnapshot } from "@/lib/models/design-snapshot";
 import { parseRackOrderColumn, rackOrderColumnValue, type SavedRackEntry } from "@/lib/models/rack-order";
 import { standInRackRows } from "@/lib/models/rack-stand-in";
@@ -34,6 +35,30 @@ vi.mock("next/cache", () => ({ revalidatePath }));
 
 const resolveCarryOverTipStyle = vi.hoisted(() => vi.fn(async () => "bottom" as const));
 vi.mock("@/lib/fit-defaults-server", () => ({ resolveCarryOverTipStyle }));
+
+/**
+ * Phase 25: whether an imported board starts public or private is asked of the one reader, not of the session's claims.
+ * The reader's server wrapper is mocked so each case says what the account's record holds (or that it could not be
+ * read); the answer itself is built by the REAL reader over the real tier table, with the go-live switch off (today's
+ * site) unless the case turns it on.
+ */
+const resolveEntitlements = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/entitlements-server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/entitlements-server")>()),
+  resolveEntitlements,
+}));
+function accountRecordIs(record: AccountRecord | null, options: { unreadable?: boolean; switchOn?: boolean } = {}) {
+  resolveEntitlements.mockResolvedValue({
+    userId: session.userId,
+    unreadable: options.unreadable ?? false,
+    view: null,
+    entitlements: entitlementsFor({ record, switchOn: options.switchOn ?? false, view: null, now: new Date() }),
+  });
+}
+const HIGH: AccountRecord = { grantTier: "high", grantEndsAt: null };
+const LOW: AccountRecord = { grantTier: "low", grantEndsAt: null };
+/** The old Pro mark, as it was set by hand in Clerk. Since Phase 25 it decides nothing: only the account's record does. */
+const OLD_HAND_SET_MARK = { metadata: { plan: "pro" } };
 
 type Call = { method: string; args: unknown[] };
 const fake = vi.hoisted(() => {
@@ -78,6 +103,7 @@ const fake = vi.hoisted(() => {
 vi.mock("@/lib/db/client", () => ({ db: fake.db }));
 
 const { importMyDesigns, listMyBoardIds } = await import("@/app/actions/account");
+const { TIER_UNREADABLE_MESSAGE } = await import("@/lib/entitlements-server");
 
 const SHAPER = "user_shaper";
 const NOW = new Date("2026-11-03T12:00:00.000Z");
@@ -172,6 +198,8 @@ beforeEach(() => {
   account.displayName = "Salt Line";
   revalidatePath.mockClear();
   resolveCarryOverTipStyle.mockClear();
+  resolveEntitlements.mockReset();
+  accountRecordIs(null);
 });
 
 /** The file's boards as the page sends them. */
@@ -189,6 +217,8 @@ describe("signed out, neither action touches the database", () => {
     expect(await listMyBoardIds()).toEqual({ signedIn: false });
     expect(await importMyDesigns(entriesOf([0]), false)).toEqual({ imported: false, reason: "signed-out" });
     expect(fake.state.statements).toEqual([]);
+    // Phase 25: a signed-out caller is turned away before the account's tier is ever asked.
+    expect(resolveEntitlements).not.toHaveBeenCalled();
   });
 });
 
@@ -219,6 +249,8 @@ describe("importMyDesigns", () => {
       expect(await importMyDesigns(boards, includeCopies)).toEqual({ imported: false, reason: "invalid" });
     }
     expect(fake.state.statements).toEqual([]);
+    // Phase 25: nor is the account's tier asked for a request that is refused as it stands.
+    expect(resolveEntitlements).not.toHaveBeenCalled();
   });
 
   it("adds only the board that isn't on the account, under its own id, unlocked, and changes nothing else", async () => {
@@ -243,18 +275,45 @@ describe("importMyDesigns", () => {
     ]);
     expect(verbs()).not.toContain("update");
     expect(verbs()).not.toContain("delete");
-    // Phase 21: a board imported without the premium mark is public, so the Shop's page is refreshed too.
+    // Phase 21: a board imported by an account without private-by-default is public, so the Shop's page is refreshed too.
     expect(revalidatePath).toHaveBeenCalledTimes(2);
     expect(revalidatePath).toHaveBeenCalledWith("/");
     expect(revalidatePath).toHaveBeenCalledWith("/shop");
   });
 
-  it("Phase 21 (D-02): with the premium mark every imported board is private", async () => {
-    session.sessionClaims = { metadata: { plan: "pro" } };
+  it("Phase 21 (D-02): an account whose record holds the high tier imports every board private", async () => {
+    accountRecordIs(HIGH);
     const [fresh] = entriesOf([1]);
     await importMyDesigns([fresh], false);
     expect(boardWrites().map((values) => values.isPublic)).toEqual([false]);
     expect(revalidatePath).not.toHaveBeenCalledWith("/shop");
+  });
+
+  it("Phase 25: a hand-set Pro mark with no account record gives a public board on import", async () => {
+    session.sessionClaims = OLD_HAND_SET_MARK;
+    accountRecordIs(null);
+    const [fresh] = entriesOf([1]);
+    await importMyDesigns([fresh], false);
+    expect(boardWrites().map((values) => values.isPublic)).toEqual([true]);
+    expect(revalidatePath).toHaveBeenCalledWith("/shop");
+  });
+
+  it("Phase 25 (D-16): with the new tiers switched on, a low-tier shaper's imported boards start public and only the high tier's start private", async () => {
+    const [first, second] = entriesOf([1, 2]);
+    accountRecordIs(LOW, { switchOn: true });
+    await importMyDesigns([first], false);
+    accountRecordIs(HIGH, { switchOn: true });
+    await importMyDesigns([second], false);
+    expect(boardWrites().map((values) => values.isPublic)).toEqual([true, false]);
+  });
+
+  it("Phase 25: an unreadable tier writes nothing on import: it throws before any statement", async () => {
+    // What the server's reader hands back when the record can't be read: the free answer, marked unreadable.
+    accountRecordIs(null, { unreadable: true });
+    await expect(importMyDesigns(entriesOf([1, 2]), false)).rejects.toThrow(TIER_UNREADABLE_MESSAGE);
+    expect(fake.state.statements).toEqual([]);
+    expect(account.boards).toEqual([]);
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 
   it("quick 261215-s5k: with no display name every imported board is kept, private, and none is refused", async () => {
@@ -275,7 +334,7 @@ describe("importMyDesigns", () => {
   });
 
   it("quick 261215-s5k: a Pro shaper's import never reads the display name", async () => {
-    session.sessionClaims = { metadata: { plan: "pro" } };
+    accountRecordIs(HIGH);
     account.displayName = null;
     const [fresh] = entriesOf([1]);
     await importMyDesigns([fresh], false);

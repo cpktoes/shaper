@@ -12,9 +12,10 @@
  * one writes nothing to the order: the rack simply skips an id that has no board.
  *
  * Phase 21 (the Community Board Shop): whether a new board is public is decided here, on the server,
- * from the session's premium mark alone (`isPremiumClaims(sessionClaims)`) and never from anything
- * the browser sent — a shaper without the mark saves a public board, a premium shaper a private one
- * (D-02, D-03, D-20). It is written once, at the insert: no update path names `isPublic` except
+ * from the account's tier alone — read on the server from the app's own account record through the one
+ * reader (`resolveEntitlements`), never from a claim on the session and never from anything the browser
+ * sent. An account whose tier starts boards private saves a private board; every other account saves a
+ * public one (D-02, D-03, D-20; Phase 25, SRV-02). It is written once, at the insert: no update path names `isPublic` except
  * `setModelPublic`'s, so an edit or an autosave can never change a board's visibility (D-01, D-05).
  * A name that can't be shown in the Shop (`isBlockedName`, D-17) is refused before a board can go
  * public: at a free shaper's first save, a rename of a public board, Make public and Duplicate.
@@ -25,10 +26,12 @@
  * Duplicate and Make public; a private write (a Pro shaper's board, every later save, a rename, the lock, a delete) never
  * reads the name. The browser answers the refusal by opening the Pick a display name box.
  *
- * Phase 25 (one tier table behind every check): Make private is the first check to ask the one reader
- * (`lib/entitlements-server.ts`) in place of the session's premium mark. `setModelPublic` decides who may make a board
- * private from the account's own record, through the tier table, and a mark set by hand in Clerk no longer counts
- * there. The other checks in this file move in the phase's next wave.
+ * Phase 25 (one tier table behind every check): every check in this file asks the one reader
+ * (`lib/entitlements-server.ts`) in place of the session's premium mark. A first save and a copy ask whether new boards
+ * start private (`private-by-default`); `setModelPublic` asks whether the account may have private boards at all
+ * (`private-boards`). All three decide from the account's own record, through the tier table, so a mark set by hand in
+ * Clerk counts for nothing here. If the record can't be read, none of them guesses: each throws before anything is
+ * written, because treating a failed read as a free account would publish a Pro shaper's private design.
  */
 
 import { auth } from "@clerk/nextjs/server";
@@ -48,7 +51,6 @@ import {
   parseSnapshot,
   type DesignSnapshotFields,
 } from "@/lib/models/design-snapshot";
-import { isPremiumClaims } from "@/lib/premium";
 import { saveStandInLock, saveStandInName, saveStandInPublic, standInPublicContext } from "@/lib/rack-stand-in-server";
 import { isBlockedName } from "@/lib/shop/blocked-words";
 import type { ShopRefusal } from "@/lib/shop/shop-refusal";
@@ -103,7 +105,7 @@ async function storeRackOrder(clerkId: string, ids: readonly string[]): Promise<
  * no display name to show beside it (`no-display-name`, quick 261215-s5k: the browser opens the Pick a display name box).
  *
  * `isPublic` is present on a first save only (quick 261213-fah): whether the new board joined the Community Board Shop,
- * decided here from the session's premium mark (D-02, D-03, D-20) and reported so the editor can show the Shop's mark
+ * decided here from the account's tier (D-02, D-03, D-20; Phase 25) and reported so the editor can show the Shop's mark
  * beside Save. The browser never sends it; it only reads the answer.
  */
 export type SaveModelResult =
@@ -131,6 +133,10 @@ function validStartedFrom(startedFromBoard: unknown): { id: string | null; name:
  * A locked board is never written (quick 261008-lsy, T-lsy-03): the update's WHERE excludes a locked
  * row, and when it matches nothing the row's lock is read — a locked board answers `{ locked: true }`
  * without writing, a missing one throws as before.
+ *
+ * A first save asks the account's tier whether the new board starts private (Phase 25). If the account's record can't
+ * be read the save throws before anything is written, and the board stays open on screen to be saved again. A save over
+ * a board that already has a home never asks: an edit can't change who sees a board.
  */
 export async function saveModel(
   modelId: string | null,
@@ -138,7 +144,7 @@ export async function saveModel(
   snapshot: unknown,
   startedFromBoard: { id: string; name: string } | null = null,
 ): Promise<SaveModelResult> {
-  const { userId, sessionClaims } = await auth();
+  const { userId } = await auth();
   if (!userId) throw new Error("Sign in to save a board.");
 
   const trimmed = name.trim();
@@ -167,10 +173,14 @@ export async function saveModel(
   const envelope = buildSnapshot({ ...design, boardName: trimmed });
 
   if (modelId === null) {
-    // Phase 21 (D-02, D-03, D-20): public or private is the premium mark's answer and nothing the
-    // browser sent. A would-be-public board with a name the Shop can't show is refused here, before
-    // any statement runs, so nothing is saved (D-17); a premium shaper's private board is never checked.
-    const isPublic = !isPremiumClaims(sessionClaims);
+    // Phase 21 (D-02, D-03, D-20) and Phase 25 (SRV-02): public or private is the account's tier's answer, asked of
+    // the one reader over the account's own record, and nothing the browser sent or the session claims. A record that
+    // could not be read is never answered as a free account: that would publish a Pro shaper's private design, so the
+    // save stops here with nothing written. A would-be-public board with a name the Shop can't show is refused here
+    // too, before any statement runs, so nothing is saved (D-17); a private board's name is never checked.
+    const tier = await resolveEntitlements();
+    if (tier.unreadable) throw new Error(TIER_UNREADABLE_MESSAGE);
+    const isPublic = !tier.entitlements.has("private-by-default");
     if (isPublic && isBlockedName(trimmed)) return { ok: false, reason: "blocked-name" };
     // Quick 261215-s5k (D-04 as amended by D-36, D-39): a board in the Shop shows its maker, so a would-be-public first
     // save from an account with no display name is refused here too, before anything is written. A Pro shaper's private
@@ -338,9 +348,12 @@ export interface DuplicateModelResult {
  *
  * The copy is always unlocked, whatever the original is (quick 261008-lsy; the founder: "Duplicates
  * of locked boards should be unlocked by default"): the source's lock is never read.
+ *
+ * Whether the copy starts private is asked of the account's tier, as a first save asks (Phase 25). If the account's
+ * record can't be read no copy is made: this throws before the insert and the rack says it couldn't duplicate.
  */
 export async function duplicateModel(modelId: string): Promise<DuplicateModelResult> {
-  const { userId, sessionClaims } = await auth();
+  const { userId } = await auth();
   if (!userId) throw new Error("Sign in to duplicate a board.");
 
   const [source] = await db.select({ name: models.name, snapshot: models.snapshot })
@@ -358,9 +371,12 @@ export async function duplicateModel(modelId: string): Promise<DuplicateModelRes
   const copyName = boardCopyName(source.name);
   const envelope = buildSnapshot({ ...design, boardName: copyName });
 
-  // Phase 21 (D-02, D-17): a copy is a new board, public or private by the same rule as a first save;
-  // a would-be-public copy whose name can't be shown in the Shop is refused before it is written.
-  const isPublic = !isPremiumClaims(sessionClaims);
+  // Phase 21 (D-02, D-17) and Phase 25 (SRV-02): a copy is a new board, public or private by the same rule as a first
+  // save — the account's tier, asked of the one reader, with an unreadable record stopping the copy before it is
+  // written. A would-be-public copy whose name can't be shown in the Shop is refused before it is written.
+  const tier = await resolveEntitlements();
+  if (tier.unreadable) throw new Error(TIER_UNREADABLE_MESSAGE);
+  const isPublic = !tier.entitlements.has("private-by-default");
   if (isPublic && isBlockedName(copyName)) return { saved: false, reason: "blocked-name" };
   // Quick 261215-s5k (D-04 as amended by D-36, D-39): a copy that would be public shows its maker, so an account with no
   // display name is refused here too, before anything is written. A Pro shaper's private copy never reads the name.
