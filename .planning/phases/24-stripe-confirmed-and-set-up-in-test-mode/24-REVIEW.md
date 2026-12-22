@@ -22,7 +22,26 @@ findings:
   warning: 9
   info: 6
   total: 15
-status: issues_found
+fixed: 7
+fixed_findings:
+  WR-04: b54be142
+  WR-05: 596adae8
+  WR-06: bb64754d
+  WR-07: a6b1abf2
+  WR-08: 71007587
+  WR-09: 00515d53
+  IN-01: 174fb7c8
+deferred_to_todos:
+  - WR-01
+  - WR-02
+  - WR-03
+left_open:
+  - IN-02
+  - IN-03
+  - IN-04
+  - IN-05
+  - IN-06
+status: partially_fixed
 ---
 
 # Phase 24: Code Review Report
@@ -30,7 +49,7 @@ status: issues_found
 **Reviewed:** 2026-12-22T02:21:41Z
 **Depth:** standard
 **Files Reviewed:** 13
-**Status:** issues_found
+**Status:** partially_fixed (7 of 15 fixed; WR-01, WR-02 and WR-03 deferred to to-dos; IN-02 to IN-06 left open)
 
 ## Summary
 
@@ -58,6 +77,8 @@ There are **no critical findings**: no page uses billing yet, and nothing here c
 ## Warnings
 
 ### WR-01: A founding shaper on the normal High price is shown the Low tier at full price
+
+**Status: DEFERRED.** A decision recorded as a to-do by the orchestrator; not changed here.
 
 **File:** `lib/billing/founders-guard.ts:100`, `lib/billing/founders-guard.ts:112-124` (pinned by `lib/billing/founders-guard.test.ts:275-281`)
 
@@ -90,6 +111,8 @@ If that decision is left to Phase 30, then at least correct the comment on lines
 
 ### WR-02: Replacing a price leaves every plan already on the old one with no lookup key
 
+**Status: DEFERRED.** A decision recorded as a to-do by the orchestrator; not changed here.
+
 **File:** `lib/billing/stripe-catalog.ts:351-360`, `scripts/stripe-catalog.ts:225-256`
 
 **Issue:** When a price differs from the catalogue, the script makes a new price with `transfer_lookup_key: true` and switches the old one off. Stripe then holds the old price with `lookup_key: null`. Plans that were bought on the old price stay on it. Everything written this phase, and everything later phases are told to build on, reads a plan by the lookup key of its price: `portalSetForLookupKey(null)` answers `null` (no portal setup), `summariseSubscription` reports `every price is a founders' price: no`, and "the lookup keys are the contract every later phase reads" (D-13). The script does this the same way with a live key, printing only one `replaced price …` line, and it does not look for plans on the price it is about to strip.
@@ -114,6 +137,8 @@ if (live && replacements.length > 0 && !options.replacePrices) {
 
 ### WR-03: Neither script checks which Stripe account the key belongs to
 
+**Status: DEFERRED.** A decision recorded as a to-do by the orchestrator; not changed here.
+
 **File:** `scripts/stripe-catalog.ts:336-354`, `scripts/stripe-test-checkout.ts:679-698`
 
 **Issue:** The only things known about the key are its beginning and its mode. D-01 says the founder's Stripe login may hold more than one account and that Shaper Assistant's "money, tax and test data never mix with another business". A key copied while the dashboard's account switcher is on the other business is accepted, and the script then makes two products, eight prices and two portal setups there and ends with `catalogue as expected`. The wrong-mode guard cannot catch this: the mode is right, the account is wrong.
@@ -136,6 +161,8 @@ The test tool should print the same `account:` line, so a test customer never la
 
 ### WR-04: The catalogue script prints back whatever it was given as an option, a key included
 
+**Status: FIXED in `b54be142`.** The refusal now goes through one shared rule, `repeatedBack` in `lib/billing/stripe-catalog.ts` (key-shaped text becomes `<key>`, one line, cut at 40 characters), which the test tool now uses too. `stripe-catalog.test.ts` pins that a key-shaped argument is never printed.
+
 **File:** `lib/billing/stripe-catalog.ts:178-183` (printed at `scripts/stripe-catalog.ts:310`)
 
 **Issue:** `readCatalogOptions` puts the unknown argument into its refusal word for word, and `main` prints it. The test tool does the right thing for the same case (`said()` at `lib/billing/test-checkout.ts:387-389` takes out anything shaped like a key and cuts it to 40 characters); the catalogue script, the one that is meant to be run with a live key, does not. Confirmed with a made-up value: `readCatalogOptions(["--key=sk_live_MADEUPVALUE1234"])` answers `Unknown option --key=sk_live_MADEUPVALUE1234. …`, while the test tool answers `Unknown command <key>.` for the same input.
@@ -155,6 +182,8 @@ if (unknown !== undefined) {
 Add the case to `stripe-catalog.test.ts` beside the test tool's "never repeats anything shaped like a key in a refusal".
 
 ### WR-05: A portal setup's own sign-in page is neither switched off nor checked
+
+**Status: FIXED in `596adae8`.** Both setups now send and compare `login_page` (off) and `customer_update` (off). The plan did not state a `customer_update` value; off is the most restrictive choice that still lets a shaper update their payment details (the card is `payment_method_update`, which stays on). `proration_behavior` is unchanged.
 
 **File:** `lib/billing/portal-configs.ts:60-77`, `lib/billing/portal-configs.ts:112-136`, `lib/billing/portal-configs.ts:275-304`
 
@@ -179,6 +208,8 @@ and do the same for `features.customer_update.enabled`.
 
 ### WR-06: The read-back passes a price whose money can differ from the catalogue
 
+**Status: FIXED in `bb64754d`.** Each price read back carries its other currencies, usage type and billing scheme, and any difference from none / licensed / per_unit replaces the price. The three price lists ask for `currency_options` by name (`PRICE_LIST_EXPAND`). `transform_quantity` is not compared (not in the requested scope).
+
 **File:** `lib/billing/stripe-catalog.ts:217-229`, `lib/billing/stripe-catalog.ts:271-288`, `scripts/stripe-catalog.ts:95-109`
 
 **Issue:** `priceDifferences` compares the amount, the currency, the period, the product and the tax behaviour. It does not look at `currency_options` (a fixed amount in pounds or euros, which Stripe lets anyone add to an existing price), `recurring.usage_type` (metered), `billing_scheme` (tiered) or `transform_quantity`, and `observedPrice` does not carry them. The header of the script says a run "can never report success on a catalogue that does not match".
@@ -202,6 +233,8 @@ if (found.billingScheme !== "per_unit") differences.push("a tiered price");
 
 ### WR-07: The test that keeps Stripe out of pages only sees a direct import
 
+**Status: FIXED in `a6b1abf2`.** Back-tick imports are seen; every code file at the repository root is walked; a new rule fails any file outside `lib/billing/` and `scripts/stripe-*.ts` that imports a billing file which itself imports Stripe. The `server-only` suggestion in the Fix section was not taken (the simpler rule the founder's brief allowed was used instead).
+
 **File:** `lib/billing/stripe-isolation.test.ts:119-126`, `lib/billing/stripe-isolation.test.ts:88-98`, `lib/billing/stripe-isolation.test.ts:25`
 
 **Issue:** The rule lets every file under `lib/billing/` import Stripe's library, and says so on purpose "so the phases that add checkout, the portal and the webhook under lib/billing/ never need to edit this test". But nothing stops a page or a browser component from importing such a file. The failure sentence promises "no page, no component and nothing that runs on every request can reach Stripe or its key", and the rule proves only that none imports the package by name. Two smaller holes in the same walk: an import written with a back-tick string (`` import(`stripe`) ``, `` require(`stripe`) ``) is not seen by `specifiersOf`, and of the files at the repository's root only `proxy.ts` and `next.config.ts` are read (a later `instrumentation.ts` would not be).
@@ -221,6 +254,8 @@ Add `` ` `` to the quote classes of the dynamic-import and `require` patterns, a
 
 ### WR-08: The script's lines call cents "usd"
 
+**Status: FIXED in `71007587`.** The three lines (and the "replaced price" line's old amount) now read as dollars, for example `made price high_year $120.00 a year`, through `dollars` and `priceInDollars` in `lib/billing/stripe-catalog.ts`.
+
 **File:** `lib/billing/stripe-catalog.ts:398`, `scripts/stripe-catalog.ts:240`, `scripts/stripe-catalog.ts:321`
 
 **Issue:** Three lines print the amount in cents followed by the currency: `missing: price high_year (12000 usd per year on shaper_high)`, `made price high_year 12000 usd per year`, and `--describe`'s `price low_month: shaper_low, 600 usd per month`. The same file says "cents" correctly in `priceDifferences` and `priceInWords`, and the test tool prints `48.00 usd (4800)`. These are the lines the founder reads as proof of what was made, and the project's rule is that he is not a developer.
@@ -236,6 +271,8 @@ const inDollars = (cents: number) => `$${(cents / 100).toFixed(2)} (${cents} cen
 
 ### WR-09: `read` reports the bank's extra check from the customer's newest charge, not from this checkout
 
+**Status: FIXED in `00515d53`, needs one real sandbox read-back to confirm.** `read` follows the checkout's own invoice to its one paid payment to that payment's charge (`ownPaymentOf`, `ownChargeOf`, `bankCheckLine` in `lib/billing/test-checkout.ts`, tested). It relies on Stripe filling the session's `invoice` field on a subscription checkout; if it does not, the line says "not readable here" and why.
+
 **File:** `scripts/stripe-test-checkout.ts:364-375`
 
 **Issue:** The 3D Secure result is taken from `stripe.charges.list({ customer, limit: 3 }).data[0]`, the newest charge the customer has, whatever it was for. It is right only while the checkout's own payment is the customer's latest charge. The line it prints is filed as the proof for SC2.
@@ -247,6 +284,8 @@ const inDollars = (cents: number) => `$${(cents / 100).toFixed(2)} (${cents} cen
 ## Info
 
 ### IN-01: The test tool has its own copy of the portal reader, with the fault that was fixed in the other script
+
+**Status: FIXED in `174fb7c8`.** The test tool now asks with `portalSetupsListParams` and reads with `observedPortalSetup`; the source test covers both scripts.
 
 **File:** `scripts/stripe-test-checkout.ts:384-412` (line 403)
 
