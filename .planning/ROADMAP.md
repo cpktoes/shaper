@@ -320,11 +320,11 @@ Cross-cutting constraints: no live key is ever accepted; no key is printed, or s
   4. The new account record went into production by the founder's hand before the code that uses it, and was read back; deleting an account deletes its record too.
   5. A switch keeps every new lock and limit off on the live site until go-live, while on his own machine the founder can try the app as Free, the low tier or the high tier.
 
-**Plans**: 8 plans in 4 waves (planned 2026-12-21; research rulings D-14..D-17 — Phase 25 ships with Phase 26, not on its own; the checker passed it first look with three notes; 25-01's 22-file tracer accepted as one first slice). Executors: fable on the entitlement path, opus for the page and the picker, sonnet for the closing gate.
+**Plans**: 1/8 plans executed in 4 waves (planned 2026-12-21; research rulings D-14..D-17 — Phase 25 ships with Phase 26, not on its own; the checker passed it first look with three notes; 25-01's 22-file tracer accepted as one first slice). Executors: fable on the entitlement path, opus for the page and the picker, sonnet for the closing gate.
 
 **Wave 1**
 
-- [ ] 25-01-PLAN.md — Build the one tier table and the one reader, put the account record into the development database, and prove the path on Make private
+- [x] 25-01-PLAN.md — Build the one tier table and the one reader, put the account record into the development database, and prove the path on Make private
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -341,6 +341,7 @@ Cross-cutting constraints: no live key is ever accepted; no key is printed, or s
 **Wave 4** *(blocked on Wave 3 completion)*
 
 - [ ] 25-08-PLAN.md — Write the founder's Phase 26 go-live checklist and run the phase's gate once: all unit tests, the whole browser suite, the production-build specs
+
 **UI hint**: no
 
 ### Phase 26: Pro Files Built on the Server
@@ -483,7 +484,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 22. High-Res Blanks from the Makers' Shape3D Files | 7/7 | Complete    | 2026-12-15 |
 | 23. Trace a Template from a Board Photo | 6/6 | Complete    | 2026-12-19 |
 | 24. Stripe Confirmed and Set Up in Test Mode | 6/6 | Complete    | 2026-12-21 |
-| 25. One Tier Table Behind Every Check | 0/8 | Planned | — |
+| 25. One Tier Table Behind Every Check | 1/8 | In Progress|  |
 | 26. Pro Files Built on the Server | 0/0 | Not started | — |
 | 27. Tier Names, the Pricing Page and the Locks in the Page | 0/0 | Not started | — |
 | 28. Saved-Board Limits That Never Take a Board Away | 0/0 | Not started | — |
