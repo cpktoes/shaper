@@ -98,6 +98,8 @@ of them on.
 - **D-16:** **On the low tier new boards start public**; a low-tier shaper makes up to 5 private by hand, and only the high tier is private by default. One word in the tier table. Phase 28 builds the behaviour. The founder's answer to research open question 3. — **Reversibility:** reversible — one word in the table.
 - **D-17:** **A Preview deployment forces the switch off** even if the variable is set there (`VERCEL_ENV=preview`), as a second guard behind D-02. A planning default the founder was told of, not asked. — **Reversibility:** reversible — one line.
 
+- **D-18:** **The picker gets a fifth choice, My own account, listed first.** It clears the picker's cookie, so the page and the server checks go back to the signed-in account's own record (or a signed-out visitor) under his Development switch setting, and it shows as picked whenever no other choice is. The other four choices and their order stay as D-06 has them. The founder's ruling after planning, 2026-12-21 (amends D-06's "four choices"). — **Reversibility:** reversible — one row.
+
 ### Claude's Discretion
 - **How the reader learns the tier on each request.** Billing is Stripe directly (REQUIREMENTS.md), not Clerk Billing, so
   there is no Clerk plan claim. The research (`ARCHITECTURE.md` §2.2, `SUMMARY.md`'s rail table) suggests either a read
