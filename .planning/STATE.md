@@ -5,8 +5,8 @@ milestone_name: Turn on Pro
 current_phase: 26
 current_phase_name: Pro Files Built on the Server
 status: planning
-stopped_at: Phase 25 complete (verified 5/5, security 49/0 open); production halves carried to the Phase 26 go-live checklist; next /gsd-discuss-phase 26
-last_updated: "2026-12-22T20:28:42.894Z"
+stopped_at: Phase 26 context gathered
+last_updated: "2026-12-22T21:15:44.837Z"
 last_activity: 2026-12-22
 last_activity_desc: Phase 25 all plans merged — go-live checklist and full gate (25-08)
 progress:
@@ -751,9 +751,9 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-21T07:15:00.993Z
-Stopped at: Phase 24 context gathered
-Resume file: .planning/phases/24-stripe-confirmed-and-set-up-in-test-mode/24-CONTEXT.md
+Last session: 2026-12-22T21:15:44.773Z
+Stopped at: Phase 26 context gathered
+Resume file: /Users/kontoes/Code/shaper/.claude/worktrees/photo-trace-int/.planning/phases/26-pro-files-built-on-the-server/26-CONTEXT.md
 Next action: once the founder approves the roadmap, /gsd-discuss-phase 24 — Stripe Confirmed and Set Up in Test Mode (no screens): whether Stripe Managed Payments sells for a US sole proprietor in California, how a founder's price lives in Stripe, and every price in test mode
 
 ## Operator Next Steps
