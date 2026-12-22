@@ -174,4 +174,44 @@ never mentions it). Clearing the old marks from Clerk is Phase 32's job, not par
 
 ## Proven on development
 
-Task 2 of plan 25-08 fills this section in with the real numbers.
+This is the record of what was run on 2026-12-22, in a copy of the code on the development branch, with the go-live
+switch pinned off (the browser tests pin `SHAPER_TIERS_LIVE` to `0`). The starting point for the comparisons below
+is commit `fe7d608d`, the last commit before the phase's first code.
+
+- **Types and lint.** `npx tsc --noEmit` finished with no errors, and `npm run lint` with no errors (three old
+  warnings about unused names in two test files, none from this phase's code).
+- **Unit tests (`npm test`).** 362 files and 18,211 tests. 18,208 passed, 2 were skipped on purpose, and 1 failed:
+  a test in `lib/geometry/board-surface.test.ts` that timed out at its 5-second limit while the machine's load was
+  about 30. Run alone straight afterwards, the same file passed, 1,258 of 1,258. So it was the machine being busy,
+  not the code.
+- **The two development read-backs.**
+  - The column check printed `account_entitlements: clerk_user_id text, grant_tier text, grant_source text, grant_ends_at timestamp with time zone, created_at timestamp with time zone, updated_at timestamp with time zone (6 of 6 columns), primary key present` and `drizzle migrations recorded: 22`, exit 0.
+  - The move script's read-back (`--check`, development) printed `marked in Clerk and held in the record: 2 of 2` and
+    `marked in Clerk but missing from the record: 0`, with 0 on the other three lines, exit 0.
+- **The whole browser suite (switch off), 4,596 tests on the phone and computer profiles.** The first full run took
+  five hours and was cut short: the test server ran out of memory about three-quarters of the way through (it had
+  been up for hours on a machine that other projects were also loading to a load of 250 to 400), and every test after
+  that point failed with "connection refused". That is a fault of the test server, not of the site. Every test that
+  had failed in that run, 1,119 of them, was run again on a fresh server. 1,061 passed. The remaining 58 were run once
+  more: 39 passed. That left 19, and they were looked at one by one:
+  - 14 tests in `brd-fit-preview.spec.ts`, plus `shop-logo.spec.ts` test l5 and `tip-below-center.spec.ts`, all on
+    the iPhone profile only: they fail the same way, with the same messages, on the code from before the phase
+    (`fe7d608d`, run in a separate copy), so they are not caused by Phase 25. They fail on this machine's iPhone test
+    browser only; the same specs pass on the Android and computer profiles.
+  - `viewer-toolbar.spec.ts` test at line 233 (iPhone) and `open-board-reload.spec.ts` test at line 168 (computer):
+    each failed three times inside the long runs and then passed three times out of three when run alone. Counted as
+    load flakes, with both results.
+  - No spec, no helper and no baseline picture that existed before the phase was changed; no failure was patched.
+- **The production-build specs (`npm run test:e2e:prod`).** 65 passed, 7 skipped on purpose, 0 failed, exit 0. This
+  includes the new proof that a production build shows no "See the app as" row, ignores its cookie and ships none of its
+  code.
+- **Comparisons against the starting point.**
+  - `package.json` and `package-lock.json`: identical, so no package was added.
+  - The founder's role mark's tests (`lib/founder.test.ts`, `lib/shop/shop-hidden-read.test.ts`,
+    `lib/shop/unhide-action.test.ts`): identical.
+  - The browser tests: the only differences are three new files (the picker's spec, its helper and its
+    production-build spec). No existing spec or baseline picture changed.
+
+What was NOT done, on purpose: nothing was run against production, no production file or key was read, created or
+named, and nothing was pushed, merged or deployed. Every production step above is still yours to do at the
+Phase 26 go-live.
