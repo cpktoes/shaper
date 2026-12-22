@@ -55,9 +55,9 @@ How to use it (D-05): copy the block below, send it from inside the Stripe accou
 
 To be filled in by plan 24-04 when the message goes:
 
-- Sent on:
-- Sent by (chat or email):
-- Changed before sending:
+- Sent on: 2026-12-21
+- Sent by (chat or email): Stripe's support chat, from inside the live account, one question at a time (the chat took one at a time)
+- Changed before sending: a first line saying Managed Payments already showed "Ready to use" (2026-12-21); question 9 lost "before my review is finished", since the account was already approved; question 12 added (discount codes)
 
 ## 2. Stripe's replies, word for word
 
@@ -65,69 +65,222 @@ Paste each reply whole under its question, exactly as Stripe wrote it. Under eve
 
 ### Question 1: Am I eligible, and how long does the review take?
 
-Stripe's reply: awaiting
+Stripe's reply (support chat, 2026-12-21, one question at a time, pasted by the founder whole):
+
+> Based on Stripe's documentation and the status on your account, here's where things stand for Shaper Assistant:
+>
+> Eligibility: Your surfboard-design web app subscription fits what Managed Payments supports — it's a fully automated digital product (software/SaaS) sold directly to individual customers with no human delivery involved. A US sole proprietor isn't excluded; the business-type exclusions are Connect platforms, Express accounts, and accounts controlled by a platform, none of which apply to you. The US is a supported business location.
+>
+> Review status: Stripe's eligibility review looks at business type and geography before granting access. The documentation doesn't publish a standard review turnaround time, but your account already shows Managed Payments as "Ready to use" as of December 21, 2026, which means your account has already cleared that review.
+>
+> General availability: Managed Payments reached general availability on April 22, 2026, across 39 countries, so it's not in a limited release — it's generally available to eligible businesses, and your account's "Ready to use" status confirms you're one of them.
+>
+> One thing to flag for your product specifically: Managed Payments requires you to assign an eligible tax code from its supported digital-goods categories to each product (software is one of the listed categories), which you'd do on the product in the Dashboard or via the API before selling.
 
 What Stripe's public pages say (read 2026-12-21): "Stripe determines access to Managed Payments based on an eligibility review that considers factors such as business type and geography." No review time is published, nothing is said about sole proprietors, and no page says whether it is generally available or in preview: docs don't say. Business locations that are supported include the United States; Connect platforms and Express accounts are not. The product must be digital and "fully automated" (no human delivery step), sold directly, and the seller must keep a low dispute rate and have no prior risk issues. Source: docs.stripe.com/payments/managed-payments/eligibility. To turn it on: Dashboard, Settings, Product settings, Managed Payments, review the terms and pricing, press Get Started (dashboard.stripe.com/settings/managed-payments); Stripe may ask to categorise the products with a tax code; the earliest API version is 2025-03-31.basil. Source: docs.stripe.com/payments/managed-payments/set-up.
 
 ### Question 2: The full list of fees
 
-Stripe's reply: awaiting
+Stripe's reply (support chat, 2026-12-21, one question at a time, pasted by the founder whole):
+
+> Here's the fee breakdown for a subscription sale under Managed Payments:
+> Fees that apply per sale
+>
+> * Card processing fee: Standard Stripe processing for your country — 2.9% + $0.30 per successful domestic card transaction. This applies to every payment regardless of Managed Payments.
+> * Managed Payments fee: 3.5%, calculated on the full amount including tax.
+> * International card fee: An extra amount (commonly 1.5%) only when the card is international — i.e., the cardholder's country differs from your business country. It doesn't apply to a domestic US card from a US customer.
+> * Currency conversion fee: Only applies if you set manual prices in a currency different from your settlement currency. It doesn't apply when a customer is shown prices through Adaptive Pricing, which is always on with Managed Payments.
+> * Stripe Billing fee: 0.7% of your Billing volume, since a recurring subscription runs through Stripe Billing. This is charged separately — aggregated daily and deducted from your balance the next day, so it won't show up as a deduction from the individual payment itself.
+>
+> Does the 0.7% Billing fee apply to the tax-inclusive amount? Stripe's documentation is explicit that the 3.5% Managed Payments fee is calculated on the full amount including tax. It doesn't make the same statement about what counts toward "Billing volume" for the 0.7% fee, so I can't confirm whether tax is included in that calculation.
+> What comes back on a refund
+>
+> * Card processing fees from the original transaction are not returned.
+> * The documentation doesn't state that the 3.5% Managed Payments fee or the 0.7% Billing fee are returned on a refund either.
+> * On tax: when you or Stripe refund a transaction, the customer gets back the full amount they paid, including tax. But in jurisdictions where Stripe already remitted that tax to the tax authority, Stripe retains and remits the original tax amount regardless, so your account balance is reduced by that tax amount on the refund.
+>
+> In short: none of Stripe's fees come back to you when you refund a customer, and you don't get back tax that's already been remitted either.
+> On a $6/month sale (domestic US card, no tax)
+>
+> * Card processing: 2.9% × $6 + $0.30 = $0.47
+> * Managed Payments fee: 3.5% × $6 = $0.21
+> * Billing fee: 0.7% × $6 = $0.04
+> * Total fees: $0.73
+>
+> You'd receive $5.27 per month. If tax applies to the sale (depending on the buyer's location), the Managed Payments fee is calculated on the tax-inclusive total, which trims your net slightly further, though you don't keep that tax either way — Stripe collects and remits it separately.
 
 What Stripe's public pages say (read 2026-12-21): card processing is 2.9% plus 30 cents on a domestic card; Managed Payments adds 3.5% "on the full amount, including indirect taxes such as VAT or sales tax"; Stripe Billing adds 0.7% on subscription volume; an international card costs extra (the pages' examples use 1.5%, "varies by merchant country"); no currency-conversion fee is charged under Adaptive Pricing; a lost dispute costs $15 on top. Whether the 0.7% applies to the amount including tax, which fees come back on a refund, and whether the tax passes through to the seller: docs don't say. Section 3 works out what the founder keeps. Sources: stripe.com/managed-payments/pricing, support.stripe.com/questions/stripe-managed-payments-pricing-and-payment-methods, stripe.com/billing/pricing.
 
 ### Question 3: Which countries
 
-Stripe's reply: awaiting
+Stripe's reply (support chat, 2026-12-21, one question at a time, pasted by the founder whole):
+
+> Which countries you can sell to under Managed Payments breaks down into two layers: who can buy at all, and who Stripe handles tax for.
+> Customer eligibility (who can buy at all) Customers can purchase from more than 195 countries and territories, except for these restricted countries:
+>
+> * Ascension Island
+> * China
+> * Cuba
+> * Iran
+> * Kosovo
+> * North Korea
+> * Russia
+> * Syria
+> * Tristan da Cunha
+>
+> Tax coverage within that (where Stripe takes on tax liability) Managed Payments handles indirect tax compliance (sales tax, VAT, GST) for domestic and cross-border digital sales in 80+ countries, but there are two exceptions worth knowing as a US seller:
+>
+> * Domestic sales are covered in every supported business location except Singapore (B2B domestic sales specifically) and Japan (all domestic sales) — not relevant to you as a US seller selling cross-border.
+> * For countries where cross-border tax coverage isn't offered, you remain responsible for tax compliance on those sales yourself (you can still use Stripe Tax for those at no added Stripe Tax calculation fee, or block those countries from checkout).
+>
+> I don't have the complete list of the 80+ cross-border tax-coverage countries pulled up in detail, but Stripe's [tax compliance documentation](https://docs.stripe.com/payments/managed-payments/tax-compliance) lists them by region. If you want, I can pull the full country list for a specific region you're targeting.
+> One more option: if you'd rather not accept Managed Payments purchases from countries where Stripe doesn't assume tax liability, you can have that blocked at checkout — that requires contacting support to turn it on.
 
 What Stripe's public pages say (read 2026-12-21): buyers in 195 and more countries. Not supported: Ascension Island, China, Cuba, Iran, Kosovo, North Korea, Russia, Syria and Tristan da Cunha. Sources: docs.stripe.com/payments/managed-payments/eligibility and docs.stripe.com/payments/managed-payments/tax-compliance.
 
 ### Question 4: Which emails Stripe sends itself
 
-Stripe's reply: awaiting
+Stripe's reply (support chat, 2026-12-21, one question at a time, pasted by the founder whole):
+
+> Since the earlier questions have been about Managed Payments specifically, here's how emails work for you there — Managed Payments sends a fixed set of customer emails automatically, with no option to turn them off, unlike standard Stripe Billing where most of these are opt-in settings you control.
+> Stripe always sends these itself (you can't turn them off, and your Dashboard email settings don't apply):
+>
+> * Receipts and invoices (PDFs attached)
+> * Refund and credit note notifications
+> * A trial start email confirming the subscription
+> * A trial ending reminder (for trials longer than 7 days)
+>
+> Controlled by your Dashboard settings, but with a built-in fallback if you leave them off:
+>
+> * Upcoming renewal reminder — if you turn on Send emails about upcoming renewals, Stripe emails before every renewal. If you leave it off, Stripe still sends an anniversary reminder: before the 6-month and 12-month mark for customers in Australia and the UK, and before the 12-month mark everywhere else (15 days ahead by default).
+> * Failed payment emails — controlled by Send emails when card payments fail.
+> * Expiring card emails — controlled by Send emails about expiring cards (sent about 1 month before the card on file expires).
+>
+> These settings live under Settings > Billing > Subscriptions and emails in the Dashboard.
+> Subscription cancellation: I don't have anything in Stripe's documentation stating that Stripe automatically emails the customer when a subscription is canceled under Managed Payments specifically. Standard Stripe Billing logs a "canceled subscription" email type, but I don't have confirmation this is sent for Managed Payments transactions or that it's something you need to send yourself either — if this one matters to you, I'd treat it as unconfirmed rather than assume either way.
+> What you'd need to send yourself: anything outside this list — for example, your own product-specific communications, marketing emails, or any subscription-cancellation confirmation if Stripe doesn't cover it. Since Managed Payments makes Stripe (via Link) the merchant of record for transaction-related communications, most of the standard billing/payment emails are handled for you rather than left to you.
 
 What Stripe's public pages say (read 2026-12-21): Stripe (Link) always sends receipts, invoices and refund or credit notes with a PDF attached, and your own receipt settings do not apply to them. It also sends a trial-start and a trial-ending email when a trial is longer than 7 days; this app does not use Stripe trials (D-10). The seller switches on three more at dashboard.stripe.com/settings/billing/subscriptions: upcoming renewals, expired card, failed payment. If "upcoming renewals" is off, Stripe still sends a reminder before the 12-month anniversary (by default 15 days before, at least 7). Customers manage their orders at link.com. In a sandbox, receipts are not sent automatically. Source: docs.stripe.com/payments/managed-payments/how-it-works. What the seller still has to send is the question being asked.
 
 ### Question 5: The 14-day refund rule, and when Stripe refunds on its own
 
-Stripe's reply: awaiting
+Stripe's reply (support chat, 2026-12-21, one question at a time, pasted by the founder whole):
+
+> Here's how this breaks down for Managed Payments.
+> Is a "first payment only, once per customer, 14 days, no renewals" policy allowed? Nothing in Stripe's documentation restricts the refund policy you set for your own business — refunds you issue are per-charge, at your discretion, through the Dashboard or API, so you can choose to only refund a customer's first payment and skip renewals. That said, this governs only refunds you decide to issue. It doesn't limit Stripe's own separate discretion to refund a transaction (see the 60-day point below), which isn't bound by your internal policy.
+> Who issues the refund — you or Stripe? Either can, independently:
+>
+> * You can issue a refund yourself anytime through the Dashboard or API, the same as standard Stripe refunds.
+> * Stripe may also issue a refund on its own, since Stripe is the merchant of record for Managed Payments transactions. If a customer contacts Link support with a refund request, Stripe may email you (at the support address in your [business details settings](https://dashboard.stripe.com/settings/business-details)) for input, and may issue the refund without your approval if you don't respond within 48 hours.
+>
+> You can set which of these happens by default in your [Managed Payments settings](https://dashboard.stripe.com/settings/managed-payments):
+>
+> * Email me for approval: Stripe contacts you for input on every refund request.
+> * Refund without emailing me: Stripe validates and processes eligible refund requests without contacting you first.
+>
+> What happens to tax and fees on a refund?
+>
+> * The customer gets back the full amount they paid, including any sales tax.
+> * In jurisdictions where Stripe has already remitted that tax to the tax authority, Stripe retains and remits the original tax amount regardless of the refund — so your account balance decreases by that tax amount when the refund happens.
+> * Card processing fees from the original transaction aren't returned, whether you or Stripe issues the refund. Stripe's documentation doesn't state that the 3.5% Managed Payments fee or the 0.7% Billing fee are returned either.
+>
+> The 60-day rule, and can you stop it? Stripe can issue refunds at its own discretion, to resolve disputes, within 60 days of the original transaction — this is part of Stripe acting as merchant of record and isn't limited to cases where you failed to respond to a request. The documentation gives you a way to be asked first (the Email me for approval setting above), but it doesn't describe a way to fully opt out of Stripe's discretionary refund authority within that 60-day window — only to control whether Stripe contacts you before acting.
 
 What Stripe's public pages say (read 2026-12-21): Stripe or Link may refund within 60 days of purchase "in certain cases", including to prevent a chargeback. Eligible requests are approved automatically by default (dashboard.stripe.com/settings/managed-payments); if Stripe asks the seller for input and hears nothing for 48 hours it may refund without approval. The seller can still refund through the Dashboard or the API. A refund includes the tax, and Stripe may keep and remit the original tax, which lowers the seller's balance. Link's own refund page covers digital products requested within 60 days, for "not received", "materially different" and unauthorized or duplicate charges; "change of mind" is not reviewed; and "if the seller's refund policy is stricter than Link's, our refund policy will control". Link's terms give EU and UK buyers a 14-day cooling-off "from the date you receive access". Who bears the fees on a refund the seller issues: docs don't say. Sources: docs.stripe.com/payments/managed-payments/how-it-works, support.link.com/questions/requesting-a-refund-for-a-sold-through-link-payment, link.com/terms, docs.stripe.com/refunds.
 
 ### Question 6: Founders' prices, the portal and Link
 
-Stripe's reply: awaiting
+Stripe's reply (support chat, 2026-12-21, one question at a time, pasted by the founder whole):
+
+> Here's how this works for a Managed Payments subscription setup.
+> Separate portal configuration for early members showing only the lower prices Yes, this is possible, but only through the API, not the Dashboard. The Dashboard only lets you set up one default configuration. To show different prices to different customer groups, you need to:
+>
+> 1. Create a separate [portal configuration](https://docs.stripe.com/api/customer_portal/configurations/create) that lists only the two lower, early-member prices (monthly and yearly) in its product catalog for switching plans.
+> 2. Keep your default configuration listing the two regular prices.
+> 3. When you create a portal session for an early member, pass that configuration's ID so they see only their prices.
+>
+> One technical rule to watch: you can't offer two prices that share the same product and the same billing interval within a single configuration (for example, regular monthly and early-member monthly together). Since you're keeping the regular-price and early-member-price sets in two separate configurations rather than one, this isn't a problem — each configuration only has one price per product/interval combination.
+> What the portal shows for a subscription whose price isn't in the chosen configuration I don't have a documented answer to this specific scenario. Stripe's documentation confirms that cancellation is a separate, default capability that isn't tied to the configured product catalog, and it lists specific situations (multiple products, usage-based billing, trials from the Trial Offers API, invoices set to `send_invoice`, unsupported payment methods) where a customer can cancel but not update a subscription in the portal — a price simply being outside the configuration's catalog isn't one of the named cases, but the documentation also doesn't explicitly confirm what happens in it. Given this matters for your setup (an early member's subscription wouldn't be in the default configuration's catalog, and vice versa), I'd recommend testing it directly: you can preview the portal in a sandbox from a customer's page by selecting Open customer portal under Actions.
+> Can a customer change plans from their Link account, and which prices do they see there? Yes — under Managed Payments, customers have access to their Link account (link.com) where they can view order history, cancel or update subscriptions, update payment methods, and update billing address. As for which specific prices they're offered when changing plans there, Stripe's documentation doesn't specify this — unlike the Customer Portal, where you explicitly control the offered catalog through a portal configuration, there's no documented equivalent control described for the Link account's own subscription management flow.
 
 What Stripe's public pages say (read 2026-12-21): Managed Payments is listed as supported by the Customer Portal. Limits: one price per product per billing period in each portal setup (so the normal and the founders' prices cannot share one), at most 10 products per setup for switching, a subscription with a scheduled update cannot be updated, and the portal cannot be shown inside another page. How the portal shows a subscription whose price is not in the setup's list, and whether subscriptions under Managed Payments honour "change at the end of the period": docs don't say. Which prices Link's own account page offers: docs don't say. Source: docs.stripe.com/customer-management.
 
 ### Question 7: Consent and renewal terms at checkout
 
-Stripe's reply: awaiting
+Stripe's reply (support chat, 2026-12-21, one question at a time, pasted by the founder whole):
+
+> Here's what I can confirm from the documentation for a Managed Payments checkout.
+>
+> EU/UK "start now and lose my 14-day right to cancel" consent Stripe controls the Managed Payments checkout page specifically because it's the merchant of record for these transactions, and the checkout footer displays "standardized payment terms" that you can't edit. I don't have documentation confirming whether those standardized terms include the specific EU/UK consumer consent for immediate performance and waiver of the 14-day withdrawal right for digital content — Stripe's docs don't spell out what that footer text covers. What is confirmed is that you can't add your own text next to the payment button: the custom_text[submit][message] parameter is explicitly unsupported under Managed Payments, because "Managed Payments doesn't support custom text alongside the payment confirmation button." So if that consent isn't part of Stripe's standardized terms, there's no documented way for you to add it yourself at checkout.
+>
+> Showing auto-renewal terms to US buyers (e.g., California) Under Managed Payments, the only customer-facing text you control on the checkout page is a custom terms of service and privacy policy link, set in your [Checkout settings](https://dashboard.stripe.com/settings/checkout). Beyond that link and the standardized footer terms Stripe displays, the documentation doesn't describe any other field or setting for adding renewal-specific disclosures to the Managed Payments checkout page itself — the submit-button text area that would normally carry this isn't available, as noted above.
+>
+> Given this is a compliance-sensitive detail (what exactly is in Stripe's standardized terms), and I can't confirm it from what's documented, I'd treat that as an open question rather than something I can state either way.
 
 What Stripe's public pages say (read 2026-12-21): whether the Managed Payments checkout collects the EU and UK "start now and lose my right to cancel" agreement itself: docs don't say. Our own words beside the button are not allowed (`custom_text[submit][message]` is refused). The checkout shows "standardized payment terms", and a terms and privacy link can be added in Checkout settings (dashboard.stripe.com/settings/checkout). Link is the seller and gives EU and UK buyers its own 14-day cooling-off. What the checkout shows US buyers about automatic renewal: docs don't say. Sources: docs.stripe.com/payments/managed-payments/update-checkout, link.com/terms.
 
 ### Question 8: California sales tax and the tax code
 
-Stripe's reply: awaiting
+Stripe's reply (support chat, 2026-12-21, one question at a time, pasted by the founder whole):
+
+> Yes — under Managed Payments, Stripe (via Link) is the merchant of record for your transactions, so Stripe is responsible for calculating, collecting, and remitting sales tax, including the California SB 122 software tax changes that take effect January 1, 2027. You don't register, file, or remit California sales tax on these transactions yourself; that's handled entirely within Stripe's tax infrastructure as the merchant of record.
+>
+> For the tax code on a web-app subscription used by both hobbyists and professionals: since your product is hosted in the cloud and accessed from a browser, it falls under a Software as a Service (SaaS) tax code rather than a downloaded-software code. The distinction between the SaaS codes is personal versus business use, not the product itself — so the question is about your customers, not your app. Stripe's guidance is specific here: if a product could fit multiple codes depending on who's using it (exactly your hobbyist/professional mix), the recommended approach is to create two separate products — one tax-coded for personal use, one for business use — rather than picking a single code for both. I can't make that classification call for you, since it depends on how your customer base splits and how your tax advisor reads your specific product, but the two candidate codes to review are "Software as a Service (SaaS) - Personal Use" and "Software as a Service (SaaS) - Business Use" in Stripe's [product tax code list](https://docs.stripe.com/tax/tax-codes).
 
 What Stripe's public pages say (read 2026-12-21): Stripe works out, collects, files and pays tax in 80 and more countries, including the United States. Whether Stripe, as seller, files California tax on software from 2027-01-01 under SB 122: docs don't say explicitly (Stripe's California page says Stripe Tax applies the change automatically; Managed Payments is not mentioned). California's own notice says remotely accessed digital products become taxable "beginning January 1, 2027" (cdtfa.ca.gov/formspubs/l1036.pdf, L-1036, September 2026). Tax codes are opaque to guess: `txcd_10103000` is software as a service for personal use, `txcd_10103001` for business use, `txcd_10103100` and `txcd_10103101` the electronic-download versions, and `txcd_10000000` general electronically supplied services (docs.stripe.com/tax/tax-codes). Personal or business matters only for US tax, and Stripe advises two products when a service could be either (docs.stripe.com/tax/products-prices-tax-codes-tax-behavior); the shaper base is mixed, and this phase holds both founders' and normal prices on one product pair (D-08, D-20). Other sources: docs.stripe.com/payments/managed-payments/tax-compliance, docs.stripe.com/tax/supported-countries/united-states/california-software-tax.
 
 ### Question 9: Trying it before approval
 
-Stripe's reply: awaiting
+Stripe's reply (support chat, 2026-12-21, one question at a time, pasted by the founder whole):
+
+> Yes — Managed Payments testing is documented to work in a sandbox. For Checkout or payment-link integrations with managed_payments[enabled] set to true, you go to the checkout page in a sandbox, enter different billing addresses to see how tax is calculated for customers in different locations, and complete the payment with a test card such as 4242 4242 4242 4242. The resulting test transaction, subscription, invoice, and withheld tax amount all show up on the [Transactions](https://dashboard.stripe.com/test/payments) page in the Dashboard. This uses your account's own sandbox/test mode, the same one you use for other Stripe testing — Stripe's documentation doesn't describe a separate, general-purpose sandbox specific to Managed Payments.
+>
+> On test clocks: I don't have documentation that confirms whether a Managed Payments subscription can be attached to a test clock. The test clock documentation describes general requirements and limitations for Billing subscriptions (no existing Automations configured, can't backdate an existing customer's clock, and so on), but none of what I found addresses Managed Payments specifically one way or the other. Since this would matter for your testing plan, I'd treat it as unconfirmed rather than assume it works.
 
 What Stripe's public pages say (read 2026-12-21): Stripe says "for new integrations, use general sandboxes instead of your test mode sandbox"; up to 5 general sandboxes, each with its own settings; the older test mode shares some settings with the live account. A sandbox can copy the live account's settings; whether Managed Payments carries over: docs don't say. Whether Managed Payments can be tried in a sandbox before approval: docs don't say. Whether a Managed Payments subscription can run on a test clock: docs don't say. Sources: docs.stripe.com/sandboxes, docs.stripe.com/sandboxes/dashboard/manage, docs.stripe.com/billing/testing/test-clocks/api-advanced-usage, docs.stripe.com/automated-testing.
 
 ### Question 10: Tax added on top, or inside the price
 
-Stripe's reply: awaiting
+Stripe's reply (support chat, 2026-12-21, one question at a time, pasted by the founder whole):
+
+> Which setting to pick is your call to make, since it depends on your pricing strategy and how much tax revenue you're willing to absorb — but here's what Stripe's documentation says about the trade-offs and the regional conventions, confirmed on your current page:
+>
+> * You're right that it's locked in: once `tax_behavior` is set to exclusive or inclusive on a price (or a currency option on a multi-currency price), it can't be changed afterward.
+> * Regional convention, per Stripe's documentation: tax-exclusive prices are common in the US and Canada and for B2B sales elsewhere; tax-inclusive prices are common for B2C sales in markets outside the US. Stripe's own recommended default ("Automatic") reflects this split — exclusive for USD and CAD, inclusive for every other currency — matching what customers in each market typically expect.
+> * Legal angle for the EU/UK specifically: Stripe's documentation notes that in many VAT/GST countries, tax-inclusive pricing isn't just convention but a legal requirement for B2C sales, so consumers see the full price upfront.
+> * What this means with one USD price serving all three buyer groups: since you're using a single USD price rather than separate currency options, you can't apply exclusive to your California buyers and inclusive to your EU/UK buyers on that same price — whatever `tax_behavior` you set applies across the board for that price. If you want different display conventions for different markets, the documented route is to set up `currency_options` per currency (or separate prices) so each market's price carries its own `tax_behavior`.
+> * Trade-off on the seller side: Stripe's documentation notes that inclusive pricing adds complexity, since the tax portion then comes out of your set price and varies by region's rate, whereas exclusive pricing means you always know what you keep.
+>
+> Since this functions as a legal/business decision for your product and markets, I'd suggest confirming the choice with your tax advisor given the EU/UK legal requirement noted above, and the fact that your decision can't be reversed on existing prices.
 
 What Stripe's public pages say (read 2026-12-21): a price's "tax behavior" is either exclusive (tax added on top) or inclusive, and once set it cannot be changed. If it is not set, the price is exclusive. This phase makes all eight prices exclusive, matching BILL-01's "tax added at checkout" (D-16). Undoing it would mean new prices and moving the lookup keys. Whether Stripe recommends the other way for US-dollar prices sold to EU, UK and Californian buyers: docs don't say. Source: docs.stripe.com/tax/products-prices-tax-codes-tax-behavior.
 
 ### Question 11: Our own reference on a checkout, and reusing a customer
 
-Stripe's reply: awaiting
+Stripe's reply (support chat, 2026-12-21, one question at a time, pasted by the founder whole):
+
+> Based on what Stripe documents for Managed Payments Checkout Sessions, here's where things stand:
+>
+> * Reusing an existing customer: Yes. Checkout supports passing an existing `customer` (or `customer_account` for Accounts v2) ID when creating the Checkout Session, and Managed Payments explicitly builds on this — if you provide an existing customer, "that object is updated with any changes to the customer's name or billing address" when the Managed Payments checkout runs. So your Checkout Session's PaymentIntent and Subscription get tied to the same customer record you already created.
+> * metadata and client_reference_id: Managed Payments documents a specific list of parameters it removes or disables (things like `payment_method_configuration`, `payment_method_types`, `customer_update[name]`/`[address]`, shipping fields, Connect-related subscription fields, and `custom_text[submit][message]`). Neither `metadata` nor `client_reference_id` appears on that removed-parameters list, so they aren't called out as unsupported.
+>
+> I don't have a passage that explicitly confirms `client_reference_id` and `metadata` by name as working under `managed_payments[enabled]`, only that Stripe's list of what Managed Payments removes doesn't include them. If you want to be certain before relying on it in production, I'd test it directly in your sandbox: create a Managed Payments Checkout Session with `customer`, `client_reference_id`, and `metadata` (or `payment_intent_data.metadata` / `subscription_data.metadata`) set, complete a test payment, and check the resulting session, PaymentIntent, and Subscription on the [Transactions](https://dashboard.stripe.com/test/payments) page to confirm your reference carried through.
 
 What Stripe's public pages say (read 2026-12-21): the list of things a Managed Payments subscription checkout refuses (section 10) does not name `client_reference_id`, `metadata`, `subscription_data.metadata`, `customer_email` or `customer`, so they are probably allowed; no page confirms it. This phase tries them in the sandbox (research assumption A10). Source: docs.stripe.com/payments/managed-payments/update-checkout.
+
+### Question 12: Discount codes, and whether a discount survives a change of plan
+
+Added by the founder when sending (2026-12-21), for the to-do `.planning/todos/pending/2026-12-21-free-accounts-and-discount-codes.md`.
+
+Stripe's reply (support chat, 2026-12-21, one question at a time, pasted by the founder whole):
+
+> Here's what's documented, and where the documentation stops short:
+>
+> Coupons and promotion codes in Checkout and on existing subscriptions: Managed Payments publishes a specific list of Checkout and Payment Link parameters it disables because Stripe controls them as merchant of record — things like payment_method_types, customer_update[name/address], shipping fields, and Connect-related fields. Discounts, allow_promotion_codes, and coupon fields don't appear on either list (for Checkout Sessions or Payment Links), so nothing in Stripe's documentation calls them out as unsupported. Similarly, for subscriptions already created through Managed Payments, the only API restriction Stripe documents is that you can't update subscription.default_payment_method directly — your customer has to do that themselves through the order-management tools or the Customer Portal. Nothing is documented restricting discounts on those subscriptions. That said, I don't have a passage that explicitly confirms coupons/promotion codes work with Managed Payments by name, only their absence from the disabled-parameters lists, so I'd treat this as unconfirmed rather than certain — worth testing directly in your sandbox before relying on it.
+>
+> Customer Portal with Managed Payments: this is supported. Managed Payments' own documentation says you can offer subscription management from your own site "using the Customer Portal or your own solution," alongside the order-management tools. To let customers apply a promotion code when they change plan or quantity in the portal, you need to turn on Use promotion codes in your portal configuration — it's off by default.
+>
+> Whether an existing discount survives a plan switch in the portal: Stripe's documentation doesn't say one way or the other. It does note that the portal uses the Subscriptions API for changes that take effect immediately and Subscription Schedules for changes that take effect at the end of the billing period, but it doesn't state whether existing discounts are kept or dropped during either path. I don't want to guess on this one — I'd recommend testing it directly: apply a coupon to a sandbox subscription, open that customer's portal session, switch their plan, and check whether the discounts array on the resulting subscription still shows it.
 
 ## 3. What each sale costs
 

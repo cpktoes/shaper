@@ -31,3 +31,10 @@ non-founder from being offered the founders' half-price Stripe Prices. It says n
   - does a discount stay on when the customer changes plan in the Customer Portal? (The Phase 24 research found Stripe
     drops a coupon on a plan change, which is why the founders' half price is a Price of its own.)
 - Plan it alongside the founders' free months, Phases 29 to 31 of v1.8, once Stripe's answer is filed in section 2.
+
+## Stripe's answer (question 12, 2026-12-21)
+
+Not confirmed either way. Coupons and promotion codes are not on Managed Payments' list of refused settings, so they
+probably work; the portal can take codes once "Use promotion codes" is switched on in its setup; whether a discount
+survives a change of plan is undocumented. Stripe's advice: try it in the sandbox (put a coupon on a test subscription,
+change plan in the portal, see whether the discount is still there). Full reply in `24-STRIPE-ANSWERS.md` section 2.
