@@ -5,15 +5,15 @@ milestone_name: Turn on Pro
 current_phase: 25
 current_phase_name: One Tier Table Behind Every Check
 status: executing
-stopped_at: Phase 25 wave 2 merged (25-02..25-05); development migration 0021 applied and read back; full unit suite re-run on a quiet machine; wave 3 next (25-06, 25-07)
+stopped_at: Phase 25 wave 3 merged (25-06 picker, 25-07 old mark deleted); wave 4 next (25-08 go-live checklist + full gate)
 last_updated: "2026-12-22T05:22:17.543Z"
 last_activity: 2026-12-22
-last_activity_desc: Phase 25 wave 2 merged — move script, save paths, Shop logo and brand, page handoff
+last_activity_desc: Phase 25 wave 3 merged — See the app as picker, old Pro mark reader deleted
 progress:
   total_phases: 9
   completed_phases: 1
   total_plans: 14
-  completed_plans: 11
+  completed_plans: 13
   percent: 11
 ---
 
@@ -29,9 +29,9 @@ See: .planning/PROJECT.md (updated 2026-12-20)
 ## Current Position
 
 Phase: 25 (One Tier Table Behind Every Check) — EXECUTING
-Plan: 6 of 8
+Plan: 8 of 8
 Status: Executing Phase 25
-Last activity: 2026-12-22 — Phase 25 wave 2 merged (plans 25-02 to 25-05)
+Last activity: 2026-12-22 — Phase 25 wave 3 merged (plans 25-06, 25-07)
 
 Progress: [██████████] 100% (v1.8)
 

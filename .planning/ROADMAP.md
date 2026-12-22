@@ -320,7 +320,7 @@ Cross-cutting constraints: no live key is ever accepted; no key is printed, or s
   4. The new account record went into production by the founder's hand before the code that uses it, and was read back; deleting an account deletes its record too.
   5. A switch keeps every new lock and limit off on the live site until go-live, while on his own machine the founder can try the app as Free, the low tier or the high tier.
 
-**Plans**: 5/8 plans executed in 4 waves (planned 2026-12-21; research rulings D-14..D-17 — Phase 25 ships with Phase 26, not on its own; the checker passed it first look with three notes; 25-01's 22-file tracer accepted as one first slice). Executors: fable on the entitlement path, opus for the page and the picker, sonnet for the closing gate.
+**Plans**: 7/8 plans executed in 4 waves (planned 2026-12-21; research rulings D-14..D-17 — Phase 25 ships with Phase 26, not on its own; the checker passed it first look with three notes; 25-01's 22-file tracer accepted as one first slice). Executors: fable on the entitlement path, opus for the page and the picker, sonnet for the closing gate.
 
 **Wave 1**
 
@@ -335,8 +335,8 @@ Cross-cutting constraints: no live key is ever accepted; no key is printed, or s
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 25-06-PLAN.md — The dev-only "See the app as" row in App Default Settings, proven absent from a production build, with three pictures for the founder
-- [ ] 25-07-PLAN.md — Delete the old Pro-mark reader and land the tests that fail if the mark is read again or a check trusts the browser
+- [x] 25-06-PLAN.md — The dev-only "See the app as" row in App Default Settings, proven absent from a production build, with three pictures for the founder
+- [x] 25-07-PLAN.md — Delete the old Pro-mark reader and land the tests that fail if the mark is read again or a check trusts the browser
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
@@ -484,7 +484,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 22. High-Res Blanks from the Makers' Shape3D Files | 7/7 | Complete    | 2026-12-15 |
 | 23. Trace a Template from a Board Photo | 6/6 | Complete    | 2026-12-19 |
 | 24. Stripe Confirmed and Set Up in Test Mode | 6/6 | Complete    | 2026-12-21 |
-| 25. One Tier Table Behind Every Check | 5/8 | In Progress|  |
+| 25. One Tier Table Behind Every Check | 7/8 | In Progress|  |
 | 26. Pro Files Built on the Server | 0/0 | Not started | — |
 | 27. Tier Names, the Pricing Page and the Locks in the Page | 0/0 | Not started | — |
 | 28. Saved-Board Limits That Never Take a Board Away | 0/0 | Not started | — |
