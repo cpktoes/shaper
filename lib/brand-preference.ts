@@ -3,7 +3,7 @@
  * the page, and decided active (Phase 19, D-01, D-05, D-09, D-10, D-11, D-23).
  *
  * Pure: types and small rules only, no React, no database and no Clerk, so every rule here is tested in isolation. The
- * server decides whether an account is premium (`lib/premium.ts`, read in `lib/brand-server.ts`); a page is handed a
+ * server decides who has branding (`lib/entitlements/reader.ts`, asked in `lib/brand-server.ts`); a page is handed a
  * `BrandHandoff`, and the brand prints only when `activeBrandOf` says it is active.
  */
 
