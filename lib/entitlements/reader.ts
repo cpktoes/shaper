@@ -1,0 +1,172 @@
+/**
+ * The one reader (Phase 25, SRV-02): what an account may do, worked out from the tier table and four plain inputs.
+ * Every server check asks this, through `lib/entitlements-server.ts`, and nothing else.
+ *
+ * `entitlementsFor` takes exactly four things: the account's own record (or none), whether the go-live switch is on, a
+ * dev-only view (or none), and the time. It takes no session claims, no metadata and no cookie value, so a Pro mark set
+ * by hand in Clerk has nowhere to enter: that is what makes "a hand-set mark turns nothing on" a fact about the code
+ * and not a habit.
+ *
+ * The switch (D-01, D-04). With it off the answer is exactly today's site: an account whose record holds the high tier
+ * keeps today's seven Pro features (`TODAY_PRO_FEATURES`), every other account is today's free account, and nothing
+ * new is locked or limited for anyone. With it on, the tier table decides.
+ *
+ * The dev view (D-05, D-06, D-07, D-18). On the founder's own machine a "See the app as" picker can ask for Free, the
+ * low tier, the high tier, or the live site as it is today. A view never writes anything: it only changes the answer
+ * for the browser that carries the picker's cookie. The picker's fifth choice, My own account, is not a view at all:
+ * it is the absence of the cookie.
+ *
+ * Pure on purpose: it imports only the tier table (`lib/entitlements/purity.test.ts`), so it never reaches a database,
+ * Clerk, React or Stripe.
+ */
+
+import { FEATURES, FEATURE_IDS, GRANT_TIERS, LIMITS, TODAY_PRO_FEATURES, tierHas, type FeatureId, type TierId } from "./tier-table";
+
+/** The server setting that is the go-live switch (D-01). Never a `NEXT_PUBLIC_` setting: the browser never reads it. */
+export const TIERS_LIVE_ENV = "SHAPER_TIERS_LIVE";
+
+/** The server setting that lets the dev picker's cookie be read. Honoured only outside a production build. */
+export const TIER_PICKER_ENV = "SHAPER_TIER_PICKER";
+
+/** The dev picker's cookie. */
+export const TIER_VIEW_COOKIE = "shaper-tier-view";
+
+/**
+ * The picker's four views (D-06): the three tiers with the new rules on, and the live site as it is today. My own
+ * account (D-18) is deliberately not one of them: it is no cookie at all.
+ */
+export const TIER_VIEWS = ["free", "low", "high", "live-today"] as const;
+
+export type TierView = (typeof TIER_VIEWS)[number];
+
+/** What the account record holds about a grant: the tier's text and when it ends (null means no end date). */
+export interface AccountRecord {
+  grantTier: string | null;
+  grantEndsAt: Date | null;
+}
+
+/** A pretend record on the high tier with no end date, for the browser suite's signed-out stand-ins. Never stored. */
+export const PRETEND_HIGH_RECORD: AccountRecord = { grantTier: "high", grantEndsAt: null };
+
+/** The reader's answer. In `limits`, null means no limit. */
+export interface Entitlements {
+  /** The tier whose contents apply (`free` for a free account on today's site). */
+  tier: TierId;
+  /** True when the new tier rules apply; false for today's site (the switch off). */
+  live: boolean;
+  has(feature: FeatureId): boolean;
+  limits: { savedBoards: number | null; privateBoards: number | null };
+}
+
+/** The tier a record grants right now, or null: only the exact texts `low` and `high`, and only before the end date. */
+function liveGrantTier(record: AccountRecord | null, now: Date): TierId | null {
+  if (record === null) return null;
+  const tier = GRANT_TIERS.find((candidate) => candidate === record.grantTier);
+  if (tier === undefined) return null;
+  if (record.grantEndsAt !== null && !(record.grantEndsAt.getTime() > now.getTime())) return null;
+  return tier;
+}
+
+/** The answer under the new rules: the tier table decides, and the tier's own two counts are its limits. */
+function tieredAnswer(tier: TierId): Entitlements {
+  return {
+    tier,
+    live: true,
+    has: (feature) => tierHas(tier, feature),
+    limits: { savedBoards: LIMITS[tier].savedBoards, privateBoards: LIMITS[tier].privateBoards },
+  };
+}
+
+/**
+ * The answer for today's site (D-04): only a high-tier grant counts, and it turns on today's seven Pro features.
+ * Everything else in the table is open to everyone, nobody has a saved-board limit, and only a Pro account may have
+ * private boards (as many as it likes).
+ */
+function todayAnswer(grant: TierId | null): Entitlements {
+  const pro = grant === "high";
+  const todayPro: readonly FeatureId[] = TODAY_PRO_FEATURES;
+  return {
+    tier: pro ? "high" : "free",
+    live: false,
+    has: (feature) => Object.hasOwn(FEATURES, feature) && (todayPro.includes(feature) ? pro : true),
+    limits: { savedBoards: null, privateBoards: pro ? null : 0 },
+  };
+}
+
+/**
+ * What an account may do. The rules, in order:
+ *
+ * 1. A record's grant counts only when its tier is exactly `low` or `high` and its end date is unset or still ahead.
+ * 2. A view of `free`, `low` or `high` answers as that tier with the new rules on, whatever the record and switch say.
+ * 3. A view of `live-today` answers from the real record as if the switch were off.
+ * 4. Otherwise the switch decides between the tier table and today's site.
+ */
+export function entitlementsFor(input: {
+  record: AccountRecord | null;
+  switchOn: boolean;
+  view: TierView | null;
+  now: Date;
+}): Entitlements {
+  const { record, switchOn, view, now } = input;
+  if (view === "free" || view === "low" || view === "high") return tieredAnswer(view);
+  const grant = liveGrantTier(record, now);
+  if (view === "live-today") return todayAnswer(grant);
+  return switchOn ? tieredAnswer(grant ?? "free") : todayAnswer(grant);
+}
+
+/**
+ * Is the go-live switch on? Only when the setting is exactly `1`, and never on a Preview deployment (D-01, D-02, D-17):
+ * unset, empty, `0`, `true` and anything else are off, so the live site is safe by default.
+ */
+export function switchIsOn(flag: string | undefined, vercelEnv: string | undefined): boolean {
+  return flag === "1" && vercelEnv !== "preview";
+}
+
+/** May the dev picker's cookie be read? Only outside a production build, and only with its setting exactly `1`. */
+export function tierViewEnabled(input: { nodeEnv: string | undefined; flag: string | undefined }): boolean {
+  return input.nodeEnv !== "production" && input.flag === "1";
+}
+
+/** The view a cookie names, or null for no cookie or anything that is not exactly one of the four views. */
+export function tierViewChoice(raw: string | undefined): TierView | null {
+  return TIER_VIEWS.find((view) => view === raw) ?? null;
+}
+
+/** What the picker assigns to `document.cookie` to pick a view: a session cookie, gone when the browser closes. */
+export function tierViewCookieString(choice: TierView): string {
+  return `${TIER_VIEW_COOKIE}=${choice}; path=/; SameSite=Lax`;
+}
+
+/** What the picker assigns to `document.cookie` for My own account (D-18): it removes the picker's cookie. */
+export function tierViewClearCookieString(): string {
+  return `${TIER_VIEW_COOKIE}=; path=/; SameSite=Lax; max-age=0`;
+}
+
+/**
+ * The reader's answer as plain JSON, for the server to hand the page: a list of feature ids, and null for no limit
+ * (never a Set, never Infinity). `picker` is null wherever the dev picker is not shown; inside it, a `choice` of null
+ * means no view is set, which the picker shows as My own account (D-18).
+ */
+export interface EntitlementsHandoff {
+  tier: TierId;
+  live: boolean;
+  /** True when the account's record could not be read; the rest is then the free answer, for drawing only. */
+  unreadable: boolean;
+  features: FeatureId[];
+  limits: { savedBoards: number | null; privateBoards: number | null };
+  picker: { choice: TierView | null; switchOn: boolean } | null;
+}
+
+export function toHandoff(
+  entitlements: Entitlements,
+  extra: { unreadable: boolean; picker: { choice: TierView | null; switchOn: boolean } | null },
+): EntitlementsHandoff {
+  return {
+    tier: entitlements.tier,
+    live: entitlements.live,
+    unreadable: extra.unreadable,
+    features: FEATURE_IDS.filter((feature) => entitlements.has(feature)),
+    limits: { savedBoards: entitlements.limits.savedBoards, privateBoards: entitlements.limits.privateBoards },
+    picker: extra.picker === null ? null : { choice: extra.picker.choice, switchOn: extra.picker.switchOn },
+  };
+}

@@ -18,7 +18,6 @@
 
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
-import { BRAND_STAND_IN_COOKIE, brandStandInChoice, brandStandInEnabled } from "./brand/brand-stand-in";
 import { parseRackOrderInput } from "./models/rack-order";
 import { shopStandInForRequest } from "./shop-stand-in-server";
 import type { ShopRefusal } from "./shop/shop-refusal";
@@ -184,23 +183,20 @@ function practiceRackPublic(): Map<string, Record<string, boolean>> {
 
 /**
  * The practice rack's answers for Make public (Phase 21, 21-04), for a signed-out caller on a test server: `off` outside
- * one (the caller then says sign in), else whether this visitor plays a premium shaper — the brand stand-in's cookie,
- * the very switch that hands the page a premium brand (`lib/brand-server.ts`), so the menu and the server agree — and
- * the board's name as the practice rack shows it now (a rename from this session first, else the stand-in's own), or
- * null for an id that is no practice board.
+ * one (the caller then says sign in), else the board's name as the practice rack shows it now (a rename from this
+ * session first, else the stand-in's own), or null for an id that is no practice board. Whether this visitor may make a
+ * board private is no longer answered here (Phase 25): `setModelPublic` asks the one reader
+ * (`lib/entitlements-server.ts`), which hears the brand stand-in's cookie itself, so the menu and the server still agree.
  */
 export async function standInPublicContext(
   modelId: string,
-): Promise<{ kind: "off" } | { kind: "on"; premium: boolean; name: string | null }> {
+): Promise<{ kind: "off" } | { kind: "on"; name: string | null }> {
   if (!rackStandInRouteEnabled({ nodeEnv: process.env.NODE_ENV, flag: process.env.SHAPER_RACK_STAND_IN })) return { kind: "off" };
   const cookieStore = await cookies();
-  const premium =
-    brandStandInEnabled({ nodeEnv: process.env.NODE_ENV, flag: process.env.SHAPER_BRAND_STAND_IN }) &&
-    brandStandInChoice(cookieStore.get(BRAND_STAND_IN_COOKIE)?.value) !== null;
   const session = rackStandInSession(cookieStore.get(RACK_STAND_IN_SESSION_COOKIE)?.value);
   const renamed = practiceRackNames().get(session)?.get(modelId);
   const own = standInRackRows(RACK_STAND_IN_MAX_COUNT).find((row) => row.id === modelId)?.name ?? null;
-  return { kind: "on", premium, name: renamed ?? own };
+  return { kind: "on", name: renamed ?? own };
 }
 
 /**
