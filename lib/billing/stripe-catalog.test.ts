@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   type CatalogueAction,
@@ -13,6 +15,7 @@ import {
   LOOKUP_KEYS,
   lookupKeyFor,
   planCatalogue,
+  PRICE_LIST_EXPAND,
   PRICES,
   PRODUCTS,
   readCatalogOptions,
@@ -316,6 +319,9 @@ function price(lookupKey: string, overrides: Partial<ObservedPrice> = {}): Obser
     type: "recurring",
     taxBehavior: "exclusive",
     livemode: false,
+    otherCurrencies: [],
+    usageType: "licensed",
+    billingScheme: "per_unit",
     ...overrides,
   };
 }
@@ -370,6 +376,9 @@ function carryOut(observed: ObservedCatalogue, actions: readonly CatalogueAction
         type: "recurring",
         taxBehavior: STRIPE_TAX_BEHAVIOR,
         livemode: false,
+        otherCurrencies: [],
+        usageType: "licensed",
+        billingScheme: "per_unit",
       });
     } else {
       const found = prices.find((entry) => entry.id === action.priceId);
@@ -405,6 +414,27 @@ describe("planCatalogue: an empty sandbox", () => {
     expect(plan.actions.slice(2)).toEqual(
       PRICES.map((entry) => ({ kind: "create-price", ...entry, replaces: null, differences: [] })),
     );
+  });
+});
+
+describe("reading prices back from Stripe: the other currencies have to be asked for", () => {
+  it("names the one thing Stripe leaves out of a list of prices unless asked", () => {
+    expect(PRICE_LIST_EXPAND).toBe("data.currency_options");
+  });
+
+  it("every list of prices the script reads asks for it", () => {
+    const script = readFileSync(fileURLToPath(new URL("../../scripts/stripe-catalog.ts", import.meta.url)), "utf8");
+    const lists = script.match(/stripe\.prices\.list\([^)]*\)/g) ?? [];
+    expect(lists).toHaveLength(3);
+    for (const call of lists) expect(call).toContain("expand: [PRICE_LIST_EXPAND]");
+  });
+
+  it("the script carries the three fields across, with the price's own currency never counted as another", () => {
+    const script = readFileSync(fileURLToPath(new URL("../../scripts/stripe-catalog.ts", import.meta.url)), "utf8");
+    expect(script).toContain("price.currency_options");
+    expect(script).toContain("code !== price.currency");
+    expect(script).toContain("price.recurring?.usage_type");
+    expect(script).toContain("price.billing_scheme");
   });
 });
 
@@ -462,6 +492,10 @@ describe("planCatalogue: a price that differs is replaced, never edited (D-13, D
     ["with tax included", { taxBehavior: "inclusive" }, "tax inclusive instead of exclusive"],
     ["with tax unspecified", { taxBehavior: "unspecified" }, "tax unspecified instead of exclusive"],
     ["with no tax behaviour", { taxBehavior: null }, "tax not set instead of exclusive"],
+    ["with a hand-added price in pounds", { otherCurrencies: ["gbp"] }, "its own amounts in gbp, which the catalogue does not have"],
+    ["with hand-added prices in pounds and euros", { otherCurrencies: ["gbp", "eur"] }, "its own amounts in gbp, eur, which the catalogue does not have"],
+    ["billed by use", { usageType: "metered" }, "billed by use, not a flat price"],
+    ["priced in tiers", { billingScheme: "tiered" }, "tiered pricing instead of one flat amount"],
   ] as [string, Partial<ObservedPrice>, string][])(
     "low_month found %s plans one new price that takes over the key and switches the old one off, and nothing else",
     (_name, overrides, difference) => {

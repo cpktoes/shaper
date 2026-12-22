@@ -55,6 +55,7 @@ import {
   keyUse,
   LOOKUP_KEYS,
   planCatalogue,
+  PRICE_LIST_EXPAND,
   PRICES,
   PRODUCTS,
   readCatalogOptions,
@@ -105,6 +106,9 @@ function observedPrice(price: Stripe.Price): ObservedPrice {
     type: price.type,
     taxBehavior: price.tax_behavior,
     livemode: price.livemode,
+    otherCurrencies: Object.keys(price.currency_options ?? {}).filter((code) => code !== price.currency),
+    usageType: price.recurring?.usage_type ?? null,
+    billingScheme: price.billing_scheme,
   };
 }
 
@@ -136,12 +140,12 @@ async function readStripe(stripe: Stripe, mode: StripeKeyMode): Promise<StripeSt
 
   // A switched-off price still holds its lookup key, so the eight keys are asked for twice: as is, and switched off.
   const pages = [
-    await stripe.prices.list({ lookup_keys: [...LOOKUP_KEYS], limit: PAGE_SIZE }),
-    await stripe.prices.list({ lookup_keys: [...LOOKUP_KEYS], active: false, limit: PAGE_SIZE }),
+    await stripe.prices.list({ lookup_keys: [...LOOKUP_KEYS], limit: PAGE_SIZE, expand: [PRICE_LIST_EXPAND] }),
+    await stripe.prices.list({ lookup_keys: [...LOOKUP_KEYS], active: false, limit: PAGE_SIZE, expand: [PRICE_LIST_EXPAND] }),
   ];
   // And every switched-on price under each product, to find any that no lookup key claims.
   for (const product of products) {
-    pages.push(await stripe.prices.list({ product: product.id, active: true, limit: PAGE_SIZE }));
+    pages.push(await stripe.prices.list({ product: product.id, active: true, limit: PAGE_SIZE, expand: [PRICE_LIST_EXPAND] }));
   }
   if (pages.some((page) => page.has_more)) {
     throw new Error(`Stripe holds more than ${PAGE_SIZE} prices under the catalogue's products or lookup keys, so the catalogue was not read whole.`);

@@ -235,7 +235,22 @@ export interface ObservedPrice {
   type: string;
   taxBehavior: string | null;
   livemode: boolean;
+  /**
+   * The other currencies the price holds its own fixed amounts in (`currency_options`), as lowercase codes. Stripe lets anyone
+   * add these to an existing price, and a buyer in that currency is then charged the hand-typed figure. Empty for a plain price.
+   */
+  otherCurrencies: string[];
+  /** `licensed` (a flat price a buyer is charged each period) or `metered` (by use), or null when the price is not recurring. */
+  usageType: string | null;
+  /** `per_unit` (one flat amount) or `tiered`. */
+  billingScheme: string;
 }
+
+/**
+ * The name Stripe must be given before it hands back a price's own amounts in other currencies. Stripe leaves `currency_options`
+ * out of a list of prices unless it is asked for like this, so every list of prices the script reads names it.
+ */
+export const PRICE_LIST_EXPAND = "data.currency_options";
 
 /**
  * What the script read from Stripe: the two products where they exist, every price found holding one of the eight lookup
@@ -293,6 +308,13 @@ function priceDifferences(found: ObservedPrice, wanted: CataloguePrice): string[
   if (found.taxBehavior !== STRIPE_TAX_BEHAVIOR) {
     differences.push(`tax ${found.taxBehavior ?? "not set"} instead of ${STRIPE_TAX_BEHAVIOR}`);
   }
+  if (found.otherCurrencies.length > 0) {
+    differences.push(`its own amounts in ${found.otherCurrencies.join(", ")}, which the catalogue does not have`);
+  }
+  if (found.usageType !== null && found.usageType !== "licensed") {
+    differences.push(`billed by ${found.usageType === "metered" ? "use" : found.usageType}, not a flat price`);
+  }
+  if (found.billingScheme !== "per_unit") differences.push(`${found.billingScheme} pricing instead of one flat amount`);
   return differences;
 }
 
