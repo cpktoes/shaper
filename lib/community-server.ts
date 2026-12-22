@@ -2,14 +2,21 @@
  * Server-side read of the shaper's own display name for App Default Settings' COMMUNITY group (Phase 21, D-04, D-22).
  *
  * `app/layout.tsx` awaits this beside the other account hand-offs and passes the result to `CommunityProvider`. The
- * browser receives `{ kind: "signed-in", displayName, premium }` or `{ kind: "signed-out" }` and never a claim: premium is
- * decided here by the one reader `isPremiumClaims` (`lib/premium.ts`), and the name is the session's own, read with the
- * session's own `userId`. A failed read (a database hiccup, or the column not there yet between a deploy and the
- * production migration) reads as no name — never a broken page, as `lib/units-server.ts` degrades.
+ * browser receives `{ kind: "signed-in", displayName, premium }` or `{ kind: "signed-out" }` and never a claim. `premium`
+ * is the one reader's answer to "does this account have branding?" (`resolveEntitlements` in
+ * `lib/entitlements-server.ts`, Phase 25, SRV-02): the account's own record over the one tier table, the same answer
+ * the brand handoff gives. The session gives this file the account's id and nothing else; its claims are never read,
+ * so a Pro mark set by hand in Clerk turns nothing on. An account whose tier could not be read is answered as free,
+ * which is right for a path that only draws. The name is the session's own, read with the session's own `userId`. A
+ * failed read (a database hiccup, or the column not there yet between a deploy and the production migration) reads as
+ * no name — never a broken page, as `lib/units-server.ts` degrades.
  *
  * The stand-in (the browser suite only): the suite runs signed out under fake Clerk keys, so under the Shop stand-in's
  * `free`, `pro` or `founder` cookie (`lib/shop/shop-stand-in.ts`) a signed-out visitor plays a signed-in shaper of that
- * kind, and their display name lives in this dev server's memory, kept per `shaper-community-stand-in-session` cookie
+ * kind. The cookie only says whose part the visitor plays. Whether that pretend shaper has branding is still the
+ * reader's answer (`standInEntitlements`: a pretend high-tier record for `pro` and `founder`, no record for `free`,
+ * under the real go-live switch, and the dev picker wins when it is in force, D-07), and the brand stand-in's cookie
+ * plays no part in it. Their display name lives in this dev server's memory, kept per `shaper-community-stand-in-session` cookie
  * (set on the first write) in one map on `globalThis` — so the Server Action and the layout share it across the bundler's
  * copies of this module and across a hot reload, as `lib/rack-stand-in-server.ts` keeps the practice rack's saves.
  * `process.env.NODE_ENV` and `process.env.SHAPER_SHOP_STAND_IN` are passed as literal property accesses, never through a
@@ -30,7 +37,7 @@ import { randomUUID } from "node:crypto";
 import { auth } from "@clerk/nextjs/server";
 import { cookies } from "next/headers";
 import { readBrandInShopPreference, readDisplayNamePreference } from "./db/queries";
-import { isPremiumClaims } from "./premium";
+import { resolveEntitlements, standInEntitlements } from "./entitlements-server";
 import { displayNameKey, isReservedName, standInNameIsTaken } from "./shop/display-name-choice";
 import { brandInShopOf } from "./shop/shop-logo";
 import {
@@ -92,13 +99,13 @@ function standInSession(raw: string | undefined): string | null {
 
 /**
  * The signed-in viewer the Shop stand-in's cookie plays (`free`, `pro` or `founder`), or null when the stand-in is off
- * (a production build, the flag unset) or the cookie plays nobody signed in.
+ * (a production build, the flag unset) or the cookie plays nobody signed in. It says WHO is played and nothing about
+ * what they may do: that is asked of the reader, where it is needed.
  */
-async function standInViewer(): Promise<{ premium: boolean; choice: ShopStandInChoice | null } | null> {
+async function standInViewer(): Promise<{ choice: ShopStandInChoice | null } | null> {
   if (!shopStandInEnabled({ nodeEnv: process.env.NODE_ENV, flag: process.env.SHAPER_SHOP_STAND_IN })) return null;
   const choice = shopStandInChoice((await cookies()).get(SHOP_STAND_IN_COOKIE)?.value);
-  const viewer = shopStandInViewer(choice);
-  return viewer.signedIn ? { premium: viewer.premium, choice } : null;
+  return shopStandInViewer(choice).signedIn ? { choice } : null;
 }
 
 /**
@@ -114,17 +121,19 @@ async function standInCurrentName(session: string | null): Promise<string | null
 }
 
 export async function resolveCommunityHandoff(): Promise<CommunityHandoff> {
-  const { userId, sessionClaims } = await auth();
+  const { userId } = await auth();
   if (!userId) {
     const viewer = await standInViewer();
     if (viewer === null) return { kind: "signed-out" };
     const session = standInSession((await cookies()).get(COMMUNITY_STAND_IN_SESSION_COOKIE)?.value);
     const displayName = await standInCurrentName(session);
-    return { kind: "signed-in", nameRead: true, displayName, premium: viewer.premium, brandInShop: await standInBrandInShop() };
+    // The part the cookie plays goes to the reader as a pretend record; the reader says whether it has branding.
+    const premium = (await standInEntitlements(shopStandInViewer(viewer.choice).premium)).has("branding");
+    return { kind: "signed-in", nameRead: true, displayName, premium, brandInShop: await standInBrandInShop() };
   }
   // A failed read shows no name and never opens the dialog that asks for one (D-36): `nameRead` says which it was.
   let nameRead = true;
-  const [displayName, brandInShop] = await Promise.all([
+  const [displayName, brandInShop, tier] = await Promise.all([
     readDisplayNamePreference(userId).catch((error: unknown) => {
       nameRead = false;
       console.error("Shaper: failed to read the display name", error);
@@ -135,14 +144,12 @@ export async function resolveCommunityHandoff(): Promise<CommunityHandoff> {
       console.error("Shaper: failed to read the Show my logo in the Shop setting", error);
       return null;
     }),
+    // The account's own record, through the one reader (one read per request, shared with the brand handoff). A tier
+    // that could not be read comes back as the free answer, never as a thrown error.
+    resolveEntitlements(),
   ]);
-  return {
-    kind: "signed-in",
-    nameRead,
-    displayName,
-    premium: isPremiumClaims(sessionClaims),
-    brandInShop: brandInShopOf(brandInShop),
-  };
+  const premium = tier.entitlements.has("branding");
+  return { kind: "signed-in", nameRead, displayName, premium, brandInShop: brandInShopOf(brandInShop) };
 }
 
 /** This browser's stand-in session, set on its first write. */

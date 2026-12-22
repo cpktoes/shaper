@@ -6,7 +6,6 @@ import {
   SHOP_LOGO_HEIGHT,
   SHOP_LOGO_MAX_WIDTH,
   brandInShopOf,
-  ownerIsPremium,
   readBrandInShopInput,
   shopLogoBox,
   shopLogoFor,
@@ -35,18 +34,7 @@ describe("readBrandInShopInput — only a real boolean from the browser", () => 
   });
 });
 
-describe("ownerIsPremium — the owner's Clerk public metadata through the one rule (D-20, D-32)", () => {
-  it("is true for the pro plan, founder or not", () => {
-    expect(ownerIsPremium({ plan: "pro" })).toBe(true);
-    expect(ownerIsPremium({ plan: "pro", role: "founder" })).toBe(true);
-  });
-
-  it("is false for anything else", () => {
-    for (const value of [{}, { plan: "free" }, null, undefined, "pro", { plan: "Pro" }]) expect(ownerIsPremium(value)).toBe(false);
-  });
-});
-
-describe("shopLogoNeedsPremiumCheck — Clerk is asked only for an owner with the switch on and a logo", () => {
+describe("shopLogoNeedsPremiumCheck — the owner's tier is looked at only for an owner with the switch on and a logo", () => {
   it("answers each case", () => {
     expect(shopLogoNeedsPremiumCheck({ brandInShop: false, hasLogo: true })).toBe(false);
     expect(shopLogoNeedsPremiumCheck({ brandInShop: null, hasLogo: false })).toBe(false);
