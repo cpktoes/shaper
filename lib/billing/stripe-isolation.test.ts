@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, posix, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -14,6 +14,10 @@ import { describe, expect, it } from "vitest";
  *
  * The importer rule is written as a boundary (the billing folder, plus the scripts named for Stripe) and never as a list of
  * today's files, so the phases that add checkout, the portal and the webhook under lib/billing/ never need to edit this test.
+ *
+ * A second rule closes the way round the first: a file outside that boundary may not import a billing file that itself imports
+ * Stripe's SDK, because that would carry the SDK (and the key it reads) into a page or a browser bundle through the side door.
+ * It reads the billing folder fresh, so a Stripe-importing file added there is covered the day it appears.
  */
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -21,8 +25,11 @@ const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 /** The folders walked: everything that is code. Anything the site serves or a script runs is in one. */
 const WALKED_FOLDERS = ["app", "components", "lib", "db", "scripts"];
 
-/** Two files at the root that run on every request or every build, walked as well. */
-const WALKED_ROOT_FILES = ["proxy.ts", "next.config.ts"];
+/** Every code file at the repository root (proxy.ts, next.config.ts and whatever is added, such as instrumentation.ts) is walked too. */
+const ROOT_CODE_FILE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
+
+/** The root files the walk must always see: they run on every request or every build. */
+const ROOT_FILES_THAT_MUST_BE_SEEN = ["proxy.ts", "next.config.ts"];
 
 /** The one folder whose files may import Stripe's SDK. */
 export const STRIPE_IMPORTER_FOLDER = "lib/billing/";
@@ -55,7 +62,7 @@ interface SourceFile {
   source: string;
 }
 
-/** Every code file under the walked folders, tests included, plus the two root files, read fresh. */
+/** Every code file under the walked folders, tests included, plus every code file at the root, read fresh. */
 function walkSource(): SourceFile[] {
   const found: SourceFile[] = [];
   const read = (full: string) => {
@@ -77,21 +84,23 @@ function walkSource(): SourceFile[] {
     }
   };
   for (const folder of WALKED_FOLDERS) visit(join(REPO_ROOT, folder));
-  for (const file of WALKED_ROOT_FILES) {
-    const full = join(REPO_ROOT, file);
-    if (existsSync(full)) read(full);
+  for (const name of readdirSync(REPO_ROOT)) {
+    if (name.startsWith(".") || name.endsWith(".d.ts") || !ROOT_CODE_FILE.test(name)) continue;
+    const full = join(REPO_ROOT, name);
+    if (statSync(full).isFile()) read(full);
   }
   return found;
 }
 
-/** Every module specifier a source imports, exports from, dynamically imports or requires. */
+/** Every module specifier a source imports, exports from, dynamically imports or requires, in quotes or back-ticks. */
 function specifiersOf(source: string): string[] {
   const found: string[] = [];
   const patterns = [
     /\bfrom\s*["']([^"']+)["']/g,
     /\bimport\s*["']([^"']+)["']/g,
-    /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,
-    /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g,
+    // A back-tick string with nothing computed in it is the same import as a quoted one.
+    /\bimport\s*\(\s*["'`]([^"'`$]+)["'`]\s*\)/g,
+    /\brequire\s*\(\s*["'`]([^"'`$]+)["'`]\s*\)/g,
   ];
   for (const pattern of patterns) for (const match of source.matchAll(pattern)) found.push(match[1]);
   return found;
@@ -102,7 +111,7 @@ function namesStripe(specifier: string): boolean {
   return specifier === "stripe" || specifier.startsWith("stripe/");
 }
 
-/** True when a file imports Stripe's SDK in any of the four ways. */
+/** True when a file imports Stripe's SDK in any of the ways above. */
 function importsStripe(source: string): boolean {
   return specifiersOf(source).some(namesStripe);
 }
@@ -147,13 +156,53 @@ function pureModuleViolation(path: string, source: string): string | null {
   );
 }
 
+/**
+ * Where a specifier points, as a path from the repository root without its extension, or null for a package or anything not
+ * written as a project path. `from` is the importing file's own path, so a relative specifier can be followed.
+ */
+function resolvedPath(from: string, specifier: string): string | null {
+  const stripExtension = (value: string) => value.replace(/\.(?:[cm]?[jt]sx?)$/, "");
+  if (specifier.startsWith("@/")) return stripExtension(specifier.slice(2));
+  if (specifier.startsWith(".")) return stripExtension(posix.normalize(posix.join(posix.dirname(from), specifier)));
+  return null;
+}
+
+/** The billing files (tests aside) that import Stripe's SDK, as paths from the repository root without their extension. */
+function billingFilesImportingStripe(files: readonly SourceFile[]): string[] {
+  return files
+    .filter((file) => file.path.startsWith(STRIPE_IMPORTER_FOLDER) && !/\.test\.[cm]?[jt]sx?$/.test(file.path) && importsStripe(file.source))
+    .map((file) => file.path.replace(/\.(?:[cm]?[jt]sx?)$/, ""));
+}
+
+/**
+ * Side-door rule: a file outside the billing folder and the scripts named for Stripe may not import a billing file that imports
+ * Stripe's SDK. `stripeBilling` is those billing files, from `billingFilesImportingStripe`. Answers the plain sentence the
+ * failure shows, or null when the file is fine.
+ */
+function billingSideDoorViolation(path: string, source: string, stripeBilling: readonly string[]): string | null {
+  if (path.startsWith(STRIPE_IMPORTER_FOLDER) || STRIPE_IMPORTER_SCRIPTS.test(path)) return null;
+  const reached = specifiersOf(source).filter((specifier) => {
+    const target = resolvedPath(path, specifier);
+    return target !== null && stripeBilling.includes(target);
+  });
+  if (reached.length === 0) return null;
+  return (
+    `${path} imports ${reached.join(", ")}, a billing file that imports Stripe's SDK. Only the files under ${STRIPE_IMPORTER_FOLDER} ` +
+    `and the scripts named scripts/stripe-*.ts may reach Stripe, so no page, no component and nothing that runs on every request ` +
+    `can pull the SDK or its key in through a billing file.`
+  );
+}
+
 describe("who may import Stripe's SDK (SC4, T-24-05)", () => {
   const files = walkSource();
 
-  it("the walk reads the real source: the folders, the two root files and the catalogue script", () => {
+  it("the walk reads the real source: the folders, every root code file and the catalogue script", () => {
     expect(files.length).toBeGreaterThan(200);
     const paths = files.map((file) => file.path);
-    for (const file of WALKED_ROOT_FILES) expect(paths).toContain(file);
+    for (const file of ROOT_FILES_THAT_MUST_BE_SEEN) expect(paths).toContain(file);
+    // Every root file is walked, not only the two that must be seen: the config files at the root are there too.
+    expect(paths).toContain("vitest.config.ts");
+    expect(paths.some((path) => !path.includes("/") && path.endsWith(".mjs"))).toBe(true);
     expect(paths).toContain("scripts/stripe-catalog.ts");
     expect(paths.some((path) => path.startsWith("app/"))).toBe(true);
     expect(paths.some((path) => path.startsWith("components/"))).toBe(true);
@@ -172,12 +221,27 @@ describe("who may import Stripe's SDK (SC4, T-24-05)", () => {
     expect(stripeImporterViolation("scripts/stripe-catalog.ts", script?.source ?? "")).toBeNull();
   });
 
+  it("no file outside lib/billing/ and scripts/stripe-*.ts imports a billing file that imports stripe", () => {
+    const stripeBilling = billingFilesImportingStripe(files);
+    const violations = files.flatMap((file) => billingSideDoorViolation(file.path, file.source, stripeBilling) ?? []);
+    expect(violations).toEqual([]);
+  });
+
+  it("the billing folder is read fresh: the files that import stripe there are found, and the pure ones are not among them", () => {
+    const stripeBilling = billingFilesImportingStripe(files);
+    for (const pure of PURE_BILLING_MODULES) expect(stripeBilling).not.toContain(pure.replace(/\.ts$/, ""));
+    for (const path of stripeBilling) expect(path.startsWith(STRIPE_IMPORTER_FOLDER)).toBe(true);
+  });
+
   it.each([
     ["a default import", 'import Stripe from "stripe";'],
     ["a type import", "import type Stripe from 'stripe';"],
     ["a bare import", 'import "stripe";'],
     ["a dynamic import", 'const { default: Stripe } = await import("stripe");'],
     ["a require", 'const Stripe = require("stripe");'],
+    ["a back-tick dynamic import", "const { default: Stripe } = await import(`stripe`);"],
+    ["a back-tick require", "const Stripe = require(`stripe`);"],
+    ["a dynamic import split over lines", 'const { default: Stripe } = await import(\n  "stripe"\n);'],
     ["a file inside the package", 'import { x } from "stripe/esm/Error.js";'],
   ])("an invented offender, an app route with %s, is caught with a plain sentence", (_name, line) => {
     const said = stripeImporterViolation("app/api/checkout/route.ts", `${line}\nexport async function POST() {}\n`);
@@ -203,6 +267,48 @@ describe("who may import Stripe's SDK (SC4, T-24-05)", () => {
     ["a script named for Stripe", "scripts/stripe-test-checkout.ts"],
   ])("%s may import stripe", (_name, path) => {
     expect(stripeImporterViolation(path, 'import Stripe from "stripe";')).toBeNull();
+  });
+
+  describe("the side door: a billing file that imports stripe, reached from outside", () => {
+    const stripeBilling = ["lib/billing/stripe-client", "lib/billing/checkout"];
+    const body = "\nexport const x = 1;\n";
+
+    it.each([
+      ["a page, by the project's alias", "app/pricing/page.tsx", 'import { stripeClient } from "@/lib/billing/stripe-client";'],
+      ["a page, with the extension", "app/pricing/page.tsx", 'import { stripeClient } from "@/lib/billing/stripe-client.ts";'],
+      ["a component, by a relative path", "components/pricing/button.tsx", 'import { go } from "../../lib/billing/checkout";'],
+      ["a route handler, by a dynamic import", "app/api/checkout/route.ts", 'const m = await import("@/lib/billing/checkout");'],
+      ["a back-tick dynamic import", "app/api/checkout/route.ts", "const m = await import(`@/lib/billing/checkout`);"],
+      ["the request proxy", "proxy.ts", 'import { stripeClient } from "./lib/billing/stripe-client";'],
+      ["a library file outside the billing folder", "lib/premium.ts", 'import { go } from "./billing/checkout";'],
+      ["a root file", "instrumentation.ts", 'import { go } from "@/lib/billing/checkout";'],
+    ])("an invented offender, %s, is caught with a plain sentence", (_name, path, line) => {
+      const said = billingSideDoorViolation(path, `${line}${body}`, stripeBilling);
+      expect(said).toContain(`${path} imports`);
+      expect(said).toContain("a billing file that imports Stripe's SDK");
+      expect(said).toContain("lib/billing/");
+    });
+
+    it.each([
+      ["a file in the billing folder", "lib/billing/portal.ts", 'import { go } from "./checkout";'],
+      ["a script named for Stripe", "scripts/stripe-catalog.ts", 'import { go } from "../lib/billing/checkout";'],
+      ["a page using a pure billing module", "app/pricing/page.tsx", 'import { PRICES } from "@/lib/billing/stripe-catalog";'],
+      ["a page using a file whose name only starts the same", "app/pricing/page.tsx", 'import { x } from "@/lib/billing/checkout-copy";'],
+      ["a page importing a package", "app/pricing/page.tsx", 'import { x } from "checkout";'],
+      ["a comment that mentions the import", "app/pricing/page.tsx", stripComments('// import { go } from "@/lib/billing/checkout"')],
+    ])("%s is fine", (_name, path, line) => {
+      expect(billingSideDoorViolation(path, `${line}${body}`, stripeBilling)).toBeNull();
+    });
+
+    it("finds a billing file that imports stripe from the source it is handed, tests aside", () => {
+      const invented: SourceFile[] = [
+        { path: "lib/billing/stripe-client.ts", source: 'import Stripe from "stripe";' },
+        { path: "lib/billing/stripe-client.test.ts", source: 'import Stripe from "stripe";' },
+        { path: "lib/billing/stripe-catalog.ts", source: "export const x = 1;" },
+        { path: "lib/other/thing.ts", source: 'import Stripe from "stripe";' },
+      ];
+      expect(billingFilesImportingStripe(invented)).toEqual(["lib/billing/stripe-client"]);
+    });
   });
 
   it.each([
