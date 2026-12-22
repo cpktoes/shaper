@@ -10,6 +10,14 @@ Steps that name a screen are written from Stripe's and Vercel's own pages as of 
 
 ## Sitting 1: the account, the application and the test key
 
+**What actually happened on 2026-12-21** (Stripe's screens had moved on from these steps; kept here so a repeat run knows):
+Stripe's new sign-up asked for personal details only, with no bank details or support email up front (those went in
+under Settings, Business, Public details). On the Managed Payments page the button read Continue setup, not Get
+Started; it required one product to be made by hand (a $6 monthly "Shaper Assistant subscription", to be switched off at
+go-live), then asked Prebuilt checkout (chosen) and New integration (chosen). It then showed "Ready to use" straight
+away, with no review wait, and the sandbox showed "Ready to use" too. Stripe's support chat took one question at a time.
+Vercel lists the key as type Secret even with Sensitive off; it still reaches the scripts through `vercel env run`.
+
 About 40 to 60 minutes, most of it Stripe's own forms. Have your bank's routing and account numbers and your tax details to hand. You type those yourself, in Stripe's own forms: they never go anywhere else.
 
 1. **Make the account.** Go to dashboard.stripe.com. If you already have a Stripe login, sign in, open the account menu at the top left and choose to create a new account. If you have none, create one with your email. Name it `Shaper Assistant`, country United States. It is its own account, apart from any company's (it is not Del Mar Oceanographic). You should see: an empty dashboard named Shaper Assistant asking you to finish setting up. (the screen may look a little different: tell me what you see)

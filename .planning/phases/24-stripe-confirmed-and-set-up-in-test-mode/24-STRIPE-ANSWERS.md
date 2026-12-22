@@ -473,9 +473,12 @@ Which of `client_reference_id`, `metadata`, `subscription_data.metadata`, `custo
 
 ## 11. Open items
 
-- **Stripe's replies** (section 2). The founder pastes them in whole. SC1 stays open until they are filed (D-21).
+- **Stripe's replies** (section 2). Filed whole on 2026-12-21 (support chat). Points Stripe could not confirm (discount codes, which prices Link's own page offers, whether our reference sticks to a checkout, a test clock under Managed Payments, the EU/UK consent wording, US renewal terms at checkout) are tried in the sandbox by plans 24-05 and 24-06 or stay here as open items.
 - **The second California run** (section 8). The to-do `.planning/todos/pending/2026-12-21-repeat-the-california-test-checkout-on-or-after-2027-01-01.md` holds the commands (D-17).
 - **The tax code.** `txcd_10103000` stands in until Stripe or an accountant confirms it (D-20).
 - **Tax on top.** Confirm tax-exclusive prices against Stripe's reply to question 10 before the first live price is made (D-16).
-- **Managed Payments checkouts.** Repeat them once approved, if the sandbox could not run them (D-21).
+- **Managed Payments checkouts.** Not needed: Managed Payments showed "Ready to use" on the live account and inside the sandbox on 2026-12-21, so the test checkouts run on Managed Payments itself (D-21's stand-in is unused unless a checkout is refused).
+- **Tax added on top, or inside the price, for UK and EU buyers.** Stripe's reply to question 10 says tax-inclusive prices are often a legal requirement for consumers in VAT countries, and suggests per-currency options. Decide before the first live price; checkouts B and C show what those buyers see.
+- **One product or two for US tax.** Stripe's reply to question 8 suggests separate personal-use and business-use products for a mixed customer base. Decide before the first live price, ideally with an accountant (D-20).
+- **The hand-made live product.** Stripe required one product before Managed Payments setup ("Shaper Assistant subscription", $6 a month, in the live account). It is not part of the catalogue; switch it off at go-live. To-do: `.planning/todos/pending/2026-12-21-switch-off-the-hand-made-live-stripe-product-at-go-live.md`.
 - **A finding for Phase 30.** FOUND-03 gives a founding shaper 60 days to take the high tier at half price. But the founders' portal setup lists the founders' high prices for as long as it exists, so after day 60 a founding shaper on the low tier could still switch up to them in the portal. Phase 30 decides between a third setup listing only the founders' low prices and letting that switch stand.
