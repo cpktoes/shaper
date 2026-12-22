@@ -58,16 +58,21 @@ import {
 import { portalSetForLookupKey } from "../lib/billing/founders-guard";
 import {
   type CheckoutPath,
+  type ObservedCharge,
   type ObservedCheckout,
+  type ObservedInvoicePayment,
   type ObservedSubscription,
   type TaxStandInRegistration,
   type TestCase,
   type TestCheckoutParams,
+  bankCheckLine,
   buildTestCheckoutParams,
   cardInGroups,
   classifyCheckoutRefusal,
   OPTIONAL_CHECKOUT_PARAMS,
   optionalParamsIn,
+  ownChargeOf,
+  ownPaymentOf,
   readTestCommand,
   refusedParamsIn,
   summariseCheckout,
@@ -364,20 +369,35 @@ async function readCheckout(stripe: Stripe, sessionId: string): Promise<number> 
     console.log("plan: not reported");
   }
 
-  // The bank's extra check (3D Secure) is recorded on the charge. Under Managed Payments Stripe is the seller, so whether
-  // the charge can be read from here at all is itself worth recording.
-  let extraCheck: string | null = null;
-  let noResult = "no charge is listed for this customer";
-  if (summary.customerId !== null) {
-    const charges = await stripe.charges.list({ customer: summary.customerId, limit: 3 });
-    const newest = charges.data[0];
-    if (newest !== undefined) {
-      mustBeTestData(`charge ${newest.id}`, newest.livemode);
-      extraCheck = newest.payment_method_details?.card?.three_d_secure?.result ?? null;
-      noResult = "the newest charge carries no 3D Secure result: either no check was asked for, as with card 4242, or Stripe does not show it here";
+  // The bank's extra check (3D Secure) is recorded on the charge. It is read from THIS checkout's own payment (the checkout's
+  // invoice, then the payment on it, then that payment's charge), never from the customer's newest charge, which can be a
+  // later renewal. Under Managed Payments Stripe is the seller, so whether the charge can be read from here at all is itself
+  // worth recording.
+  const invoiceId = idOf(session.invoice);
+  const payments: ObservedInvoicePayment[] = [];
+  if (invoiceId !== null) {
+    const page = await stripe.invoicePayments.list({ invoice: invoiceId, limit: 10 });
+    for (const payment of page.data) {
+      mustBeTestData(`invoice payment ${payment.id}`, payment.livemode);
+      payments.push({ status: payment.status, paymentIntentId: idOf(payment.payment.payment_intent), chargeId: idOf(payment.payment.charge) });
     }
   }
-  console.log(extraCheck === null ? `bank's extra check: not readable here (${noResult})` : `bank's extra check: ${extraCheck}`);
+  const own = ownPaymentOf(invoiceId, payments);
+  const charges: ObservedCharge[] = [];
+  if (own.status === "found") {
+    const found = own.chargeId !== null
+      ? [await stripe.charges.retrieve(own.chargeId)]
+      : (await stripe.charges.list({ payment_intent: own.paymentIntentId ?? undefined, limit: 10 })).data;
+    for (const charge of found) {
+      mustBeTestData(`charge ${charge.id}`, charge.livemode);
+      charges.push({
+        id: charge.id,
+        status: charge.status,
+        threeDSecureResult: charge.payment_method_details?.card?.three_d_secure?.result ?? null,
+      });
+    }
+  }
+  console.log(bankCheckLine(own, ownChargeOf(own, charges)));
   return 0;
 }
 

@@ -547,6 +547,79 @@ export function summariseCheckout(observed: ObservedCheckout): CheckoutSummary {
   return { ...observed, taxPercent, paid: observed.status === "complete" && observed.paymentStatus === "paid" };
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------
+// The bank's extra check, read from the checkout's own payment
+// ---------------------------------------------------------------------------------------------------------------------------
+
+/** One payment on a checkout's invoice as Stripe holds it, in plain fields. */
+export interface ObservedInvoicePayment {
+  /** `paid`, `open` or `canceled`. */
+  status: string;
+  /** The payment intent that paid it, when it was paid by one. */
+  paymentIntentId: string | null;
+  /** The charge that paid it, when Stripe names the charge itself. */
+  chargeId: string | null;
+}
+
+/** Which payment is this checkout's own, or why it cannot be told. */
+export type OwnPayment =
+  | { status: "found"; paymentIntentId: string | null; chargeId: string | null }
+  | { status: "not-found"; reason: string };
+
+/**
+ * Finds a checkout's own payment: the one paid payment on the invoice the checkout made. It is never the customer's newest
+ * charge, which can be a later renewal or another purchase. With no invoice, no paid payment, more than one paid payment, or
+ * a payment that names neither a payment intent nor a charge, there is no own payment and the reason says which.
+ */
+export function ownPaymentOf(invoiceId: string | null, payments: readonly ObservedInvoicePayment[]): OwnPayment {
+  if (invoiceId === null) return { status: "not-found", reason: "this checkout has no invoice, so its own payment cannot be followed" };
+  const paid = payments.filter((payment) => payment.status === "paid");
+  if (paid.length === 0) return { status: "not-found", reason: `invoice ${invoiceId} has no paid payment` };
+  if (paid.length > 1) return { status: "not-found", reason: `invoice ${invoiceId} has ${paid.length} paid payments, so none can be called this checkout's` };
+  const { paymentIntentId, chargeId } = paid[0];
+  if (paymentIntentId === null && chargeId === null) {
+    return { status: "not-found", reason: `the paid payment on invoice ${invoiceId} names neither a payment intent nor a charge` };
+  }
+  return { status: "found", paymentIntentId, chargeId };
+}
+
+/** A charge as Stripe holds it, in plain fields. */
+export interface ObservedCharge {
+  id: string;
+  /** `succeeded`, `pending` or `failed`. */
+  status: string;
+  /** The bank's extra check (3D Secure) result recorded on the charge, or null when none is. */
+  threeDSecureResult: string | null;
+}
+
+/**
+ * Picks this checkout's own charge out of the charges found for its payment: the one the payment names, or else the only one
+ * that succeeded (a payment that was declined first and then paid has more than one charge, and only one succeeded). Null when
+ * it cannot be told which.
+ */
+export function ownChargeOf(own: OwnPayment, charges: readonly ObservedCharge[]): ObservedCharge | null {
+  if (own.status !== "found") return null;
+  if (own.chargeId !== null) return charges.find((charge) => charge.id === own.chargeId) ?? null;
+  const succeeded = charges.filter((charge) => charge.status === "succeeded");
+  return succeeded.length === 1 ? succeeded[0] : null;
+}
+
+/**
+ * The line `read` prints for the bank's extra check. A result comes only from the checkout's own charge, and the line names
+ * that charge. When it cannot be read it says "not readable here" and why, naming the charge that was looked at where there is one.
+ */
+export function bankCheckLine(own: OwnPayment, charge: ObservedCharge | null): string {
+  if (own.status === "not-found") return `bank's extra check: not readable here (${own.reason})`;
+  if (charge === null) {
+    const named = own.paymentIntentId ?? own.chargeId ?? "its payment";
+    return `bank's extra check: not readable here (no charge could be found for this checkout's own payment ${named})`;
+  }
+  if (charge.threeDSecureResult === null) {
+    return `bank's extra check: not readable here (charge ${charge.id}, this checkout's own payment, carries no 3D Secure result: either no check was asked for, as with card 4242, or Stripe does not show it here)`;
+  }
+  return `bank's extra check: ${charge.threeDSecureResult} (charge ${charge.id}, this checkout's own payment)`;
+}
+
 /** A plan (a Stripe subscription) as Stripe holds it, in plain fields. */
 export interface ObservedSubscription {
   id: string;

@@ -1,11 +1,16 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { isCatalogueLookupKey, isFoundersLookupKey, LOOKUP_KEYS, PRICES, STRIPE_TAX_BEHAVIOR, STRIPE_TAX_CODE } from "./stripe-catalog";
 import { offeredLookupKey } from "./founders-guard";
 import {
   type CheckoutPath,
+  type ObservedCharge,
   type ObservedCheckout,
+  type ObservedInvoicePayment,
   type ObservedSubscription,
   type TestCase,
+  bankCheckLine,
   buildTestCheckoutParams,
   cardInGroups,
   CHECKOUT_PATHS,
@@ -13,6 +18,8 @@ import {
   MANAGED_PAYMENTS_UNSUPPORTED_PARAMS,
   OPTIONAL_CHECKOUT_PARAMS,
   optionalParamsIn,
+  ownChargeOf,
+  ownPaymentOf,
   readTestCommand,
   refusedParamsIn,
   summariseCheckout,
@@ -758,6 +765,117 @@ describe("summariseCheckout: what a finished checkout came to", () => {
   it("keeps every field it was handed", () => {
     const given = observed({ managedPayments: null, country: null });
     expect(summariseCheckout(given)).toEqual({ ...given, taxPercent: 0, paid: true });
+  });
+});
+
+describe("the bank's extra check is read from the checkout's own payment, never the customer's newest charge (WR-09)", () => {
+  const paid = (over: Partial<ObservedInvoicePayment> = {}): ObservedInvoicePayment => ({
+    status: "paid",
+    paymentIntentId: "pi_first",
+    chargeId: null,
+    ...over,
+  });
+  const charge = (over: Partial<ObservedCharge> = {}): ObservedCharge => ({
+    id: "ch_first",
+    status: "succeeded",
+    threeDSecureResult: "authenticated",
+    ...over,
+  });
+
+  describe("ownPaymentOf", () => {
+    it("is the one paid payment on the checkout's invoice, by its payment intent", () => {
+      expect(ownPaymentOf("in_first", [paid()])).toEqual({ status: "found", paymentIntentId: "pi_first", chargeId: null });
+    });
+
+    it("is the one paid payment by its charge when Stripe names the charge", () => {
+      expect(ownPaymentOf("in_first", [paid({ paymentIntentId: null, chargeId: "ch_first" })])).toEqual({
+        status: "found",
+        paymentIntentId: null,
+        chargeId: "ch_first",
+      });
+    });
+
+    it("ignores a payment that was tried and not paid", () => {
+      const own = ownPaymentOf("in_first", [paid({ status: "canceled", paymentIntentId: "pi_failed" }), paid()]);
+      expect(own).toEqual({ status: "found", paymentIntentId: "pi_first", chargeId: null });
+    });
+
+    it.each([
+      ["no invoice", null, [paid()], "no invoice"],
+      ["nothing on the invoice", "in_first", [], "no paid payment"],
+      ["nothing paid yet", "in_first", [paid({ status: "open" })], "no paid payment"],
+      ["two paid payments", "in_first", [paid(), paid({ paymentIntentId: "pi_other" })], "2 paid payments"],
+      ["a payment naming nothing", "in_first", [paid({ paymentIntentId: null, chargeId: null })], "neither a payment intent nor a charge"],
+    ] as [string, string | null, ObservedInvoicePayment[], string][])("is not found for %s, and says why", (_name, invoice, payments, why) => {
+      const own = ownPaymentOf(invoice, payments);
+      expect(own.status).toBe("not-found");
+      expect(own.status === "not-found" ? own.reason : "").toContain(why);
+    });
+  });
+
+  describe("ownChargeOf", () => {
+    const found = ownPaymentOf("in_first", [paid()]);
+
+    it("is the charge the payment names, even when the customer has newer ones", () => {
+      const own = ownPaymentOf("in_first", [paid({ paymentIntentId: null, chargeId: "ch_first" })]);
+      const newer = charge({ id: "ch_renewal", threeDSecureResult: "not_supported" });
+      expect(ownChargeOf(own, [newer, charge()])?.id).toBe("ch_first");
+    });
+
+    it("is the one charge that succeeded when a payment was declined first and then paid", () => {
+      const declined = charge({ id: "ch_declined", status: "failed", threeDSecureResult: null });
+      expect(ownChargeOf(found, [declined, charge()])?.id).toBe("ch_first");
+    });
+
+    it("is nothing when it cannot be told which charge, or when the payment is not found", () => {
+      expect(ownChargeOf(found, [charge(), charge({ id: "ch_second" })])).toBeNull();
+      expect(ownChargeOf(found, [])).toBeNull();
+      expect(ownChargeOf(ownPaymentOf(null, []), [charge()])).toBeNull();
+      expect(ownChargeOf(ownPaymentOf("in_first", [paid({ paymentIntentId: null, chargeId: "ch_x" })]), [charge()])).toBeNull();
+    });
+  });
+
+  describe("bankCheckLine", () => {
+    it("names the result and the charge it came from", () => {
+      expect(bankCheckLine(ownPaymentOf("in_first", [paid()]), charge())).toBe(
+        "bank's extra check: authenticated (charge ch_first, this checkout's own payment)",
+      );
+    });
+
+    it("says not readable, and names the charge looked at, when the charge carries no result", () => {
+      const line = bankCheckLine(ownPaymentOf("in_first", [paid()]), charge({ threeDSecureResult: null }));
+      expect(line).toContain("not readable here");
+      expect(line).toContain("charge ch_first");
+      expect(line).toContain("card 4242");
+    });
+
+    it("says not readable, and why, when the payment cannot be followed", () => {
+      expect(bankCheckLine(ownPaymentOf(null, []), null)).toBe(
+        "bank's extra check: not readable here (this checkout has no invoice, so its own payment cannot be followed)",
+      );
+    });
+
+    it("says not readable, naming the payment, when no charge was found for it", () => {
+      expect(bankCheckLine(ownPaymentOf("in_first", [paid()]), null)).toBe(
+        "bank's extra check: not readable here (no charge could be found for this checkout's own payment pi_first)",
+      );
+    });
+
+    it("a later renewal's charge can never be reported as this checkout's", () => {
+      const own = ownPaymentOf("in_first", [paid({ paymentIntentId: null, chargeId: "ch_first" })]);
+      const renewal = charge({ id: "ch_renewal", threeDSecureResult: "not_supported" });
+      const line = bankCheckLine(own, ownChargeOf(own, [renewal]));
+      expect(line).not.toContain("ch_renewal");
+      expect(line).not.toContain("not_supported");
+      expect(line).toContain("not readable here");
+    });
+  });
+
+  it("the tool follows the checkout to its own payment and no longer lists the customer's charges", () => {
+    const script = readFileSync(fileURLToPath(new URL("../../scripts/stripe-test-checkout.ts", import.meta.url)), "utf8");
+    expect(script).toContain("stripe.invoicePayments.list({ invoice: invoiceId");
+    expect(script).toContain("bankCheckLine(own, ownChargeOf(own, charges))");
+    expect(script).not.toMatch(/charges\.list\(\{\s*customer/);
   });
 });
 
