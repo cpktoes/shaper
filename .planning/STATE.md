@@ -5,10 +5,10 @@ milestone_name: Turn on Pro
 current_phase: 25
 current_phase_name: One Tier Table Behind Every Check
 status: planning
-stopped_at: Phase 24 complete (verified 4/4); Phase 25 ready to plan
+stopped_at: Phase 25 context gathered (D-01..D-13); ready to plan
 last_updated: "2026-12-22T02:46:13.523Z"
 last_activity: 2026-12-21
-last_activity_desc: 24-06 done — founders stay on founders' prices through three plan changes; answers page closed
+last_activity_desc: Phase 25 context gathered — switch, tier picker, hand-marked accounts
 progress:
   total_phases: 9
   completed_phases: 1
@@ -24,14 +24,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-20)
 
 **Core value:** The rail-band and fin-placement calculators produce numbers a shaper trusts enough to cut foam to — everything else supports that.
-**Current focus:** Phase 24 — stripe-confirmed-and-set-up-in-test-mode
+**Current focus:** Phase 25 — one-tier-table-behind-every-check
 
 ## Current Position
 
 Phase: 25 — One Tier Table Behind Every Check
 Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-21 — Phase 24 complete, transitioned to Phase 25
+Status: Ready to plan (context gathered)
+Last activity: 2026-12-21 — Phase 25 context gathered (D-01..D-13)
 
 Progress: [██████████] 100% (v1.8)
 
