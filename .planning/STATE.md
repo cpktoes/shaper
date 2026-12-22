@@ -193,7 +193,7 @@ Recent decisions affecting current work:
 
 ### Pending Todos
 
-9 pending: the same five carried through the v1.6 and v1.7 closes, plus four from Phase 24 (2026-12-21); the photo-tracing to-do of 2026-12-18 closed with Phase 23, and every other to-do is closed under `.planning/todos/completed/`:
+11 pending: the same five carried through the v1.6 and v1.7 closes, plus six from Phase 24 (2026-12-21); the photo-tracing to-do of 2026-12-18 closed with Phase 23, and every other to-do is closed under `.planning/todos/completed/`:
 
 - [major/export] Read and write quad and five-fin setups in a .brd (waits on a quad file saved from a licensed AkuShaper) — `.planning/todos/pending/2026-11-14-read-and-write-quad-and-five-fin-setups-in-a-brd.md`
 - [minor/export] Belly bottoms and Symmetrical (50/50) rails in the .brd import (the founder, 2026-11-16; set aside during quick 261116-jqz) — `.planning/todos/pending/2026-11-16-belly-bottoms-and-symmetrical-rails-in-the-brd-import.md`
@@ -204,6 +204,8 @@ Recent decisions affecting current work:
 - [major/billing] Free accounts and discount codes (the founder, 2026-12-21; plan with the founders' free months, Phases 29–31) — `.planning/todos/pending/2026-12-21-free-accounts-and-discount-codes.md`
 - [minor/billing] Switch off the hand-made live Stripe product at go-live (Phase 32) — `.planning/todos/pending/2026-12-21-switch-off-the-hand-made-live-stripe-product-at-go-live.md`
 - [major/billing] A change of plan in the portal bills a year late, and its screens promise a charge that is not taken (Phase 24's sandbox test; settle in Phases 29–30) — `.planning/todos/pending/2026-12-21-change-of-plan-bills-a-year-late-under-the-portal.md`
+- [major/billing] The founders' plan-changing choices after day 60 offer the wrong prices both ways (Phase 30) — `.planning/todos/pending/2026-12-21-founders-portal-choices-after-day-60.md`
+- [major/billing] Two safeguards before the catalogue script runs against the live Stripe account (Phase 32) — `.planning/todos/pending/2026-12-21-safeguards-before-the-live-stripe-catalogue-run.md`
 
 ### Blockers/Concerns
 
