@@ -1,14 +1,14 @@
-# The makers' Shape3D files — review, 2026-12-18
+# The makers' Shape3D files — review, 2026-12-21
 
 This page is written by `scripts/generate-shape3d-blanks.ts` each time it reads the makers' Shape3D design files on the founder's machine; never edit it by hand. For every blank with a file, the file's figures are the ones the app now quotes (D-05) — its length, litres, rocker, thickness and width — so where a file and the printed catalogue disagree the file wins, and the disagreement is listed here to raise with the maker. Everything below is a maker's name, a blank's name as the catalogue spells it, a plug rocker's name from the reviewed list, or a figure; nothing on this page was read from inside a file but its curves.
 
 The generator's totals:
 
 ```
-files 267, matched 193 blanks, new 7, file-backed 200 (US 80 / Arctic 34 / Marko 28 / Millennium 58), 255 variants, held 2 blank + 1 for a name, skipped 3 OLD + 3 protected + 0 older revisions, duplicates 3, printed litres kept 26, length moves 180, disagreements 838, litres moves 21
+files 272, matched 194 blanks, new 11, file-backed 205 (US 80 / Arctic 34 / Marko 28 / Millennium 63), 260 variants, held 2 blank + 1 for a name, skipped 3 OLD + 3 protected + 0 older revisions, duplicates 3, printed litres kept 22, length moves 180, disagreements 834, litres moves 24
 ```
 
-## To ask the makers for (72)
+## To ask the makers for (71)
 
 Everything a maker could still send, by blank — a design file where the catalogue has none, a Natural rocker where only plugs came, an unprotected copy, a name for an unnamed file, a corrected file, a current re-save of an older one, or a catalogue page for a blank the print does not list. Each row is one request; the sections below carry the detail.
 
@@ -49,16 +49,15 @@ Everything a maker could still send, by blank — a design file where the catalo
 | Marko Foam | 9'0" Gun | its catalogue page and store link — the file names a blank the printed catalogue does not list |
 | Marko Foam | Wakesurf Thick | its catalogue page and store link — the file names a blank the printed catalogue does not list |
 | Millennium Foam | 11'9"P | a design file — the catalogue lists this blank but no file was received |
-| Millennium Foam | 6'1"B | a design file — the catalogue lists this blank but no file was received |
-| Millennium Foam | 6'1"DG | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
+| Millennium Foam | 6'0"CB | its catalogue page and store link — the file names a blank the printed catalogue does not list |
 | Millennium Foam | 6'10"M | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
+| Millennium Foam | 6'9"F | its catalogue page and store link — the file names a blank the printed catalogue does not list |
 | Millennium Foam | 7'3"DG | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
-| Millennium Foam | 7'5"HS | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
-| Millennium Foam | 8'4"CB | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
+| Millennium Foam | 8'5"HS | its catalogue page and store link — the file names a blank the printed catalogue does not list |
+| Millennium Foam | 8'5"HT | its catalogue page and store link — the file names a blank the printed catalogue does not list |
 | Millennium Foam | 9'4"M | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
 | Millennium Foam | 9'5" | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
 | Millennium Foam | 9'5"P | a corrected file — the file's outline is 4.75 cm (1 7/8") narrower than its own stated width and the print — as US Blanks 10'6"AX (D-19); keeps its printed stations |
-| Millennium Foam | 9'9"Y | the Natural file re-saved from a current Shape3D — the one received is an older version with no volume, so the printed litres are kept |
 | US Blanks | 10'0" EPS | a design file — the catalogue lists this blank but no file was received |
 | US Blanks | 10'4"A SUP EPS | a design file — the catalogue lists this blank but no file was received |
 | US Blanks | 10'4"B SUP EPS | a design file — the catalogue lists this blank but no file was received |
@@ -126,7 +125,7 @@ The printed rocker stations of each blank whose default changed, with both rocke
 | Arctic Foam 6'8" SBM | N12 | 1 1/2" (38.1 mm) | 1 1/2" (38.3 mm) | 1 15/16" (48.5 mm) |
 | Arctic Foam 6'8" SBM | N0 | 4 13/16" (122.2 mm) | 5 1/8" (130.8 mm) | 5 1/2" (139.1 mm) |
 
-## Matches (261)
+## Matches (266)
 
 Every readable file, by the blank it belongs to and what it became: the Natural rocker, a plug rocker under its maker's name, or an entry held or dropped (see the sections below). The default is the entry first in the chooser.
 
@@ -263,8 +262,10 @@ Every readable file, by the blank it belongs to and what it became: the Natural 
 | Millennium Foam 5'2"WS | Natural | yes |
 | Millennium Foam 5'3"G | Natural | yes |
 | Millennium Foam 5'8"R | Natural | yes |
+| Millennium Foam 6'0"CB | Natural | yes |
 | Millennium Foam 6'0"DE | Natural | yes |
 | Millennium Foam 6'1"A | Natural | yes |
+| Millennium Foam 6'1"B | Natural | yes |
 | Millennium Foam 6'1"DG | Natural | yes |
 | Millennium Foam 6'10"M | Natural | yes |
 | Millennium Foam 6'11"F | Natural | yes |
@@ -283,6 +284,7 @@ Every readable file, by the blank it belongs to and what it became: the Natural 
 | Millennium Foam 6'6"DG | Natural | yes |
 | Millennium Foam 6'8"DG | Natural | yes |
 | Millennium Foam 6'9"A | Natural | yes |
+| Millennium Foam 6'9"F | Natural | yes |
 | Millennium Foam 7'1"DG | Natural | yes |
 | Millennium Foam 7'10"DG | Natural | yes |
 | Millennium Foam 7'11"CB | Natural | yes |
@@ -301,6 +303,8 @@ Every readable file, by the blank it belongs to and what it became: the Natural 
 | Millennium Foam 8'4"P | Natural | yes |
 | Millennium Foam 8'4"PT | Natural | yes |
 | Millennium Foam 8'5"B | Natural | yes |
+| Millennium Foam 8'5"HS | Natural | yes |
+| Millennium Foam 8'5"HT | Natural | yes |
 | Millennium Foam 8'8"DG | Natural | yes |
 | Millennium Foam 9'3"G | Natural | yes |
 | Millennium Foam 9'3"P | Natural | yes |
@@ -394,7 +398,7 @@ Every readable file, by the blank it belongs to and what it became: the Natural 
 | US Blanks 9'9"AX | Natural | yes |
 | US Blanks 9'9"B | Natural | yes |
 
-## New blanks (7)
+## New blanks (11)
 
 Files whose blank the printed catalogue does not list (D-13). Each ships as a full blank with no catalogue page; its store link is the maker's page for the model once the founder gives one.
 
@@ -404,6 +408,10 @@ Files whose blank the printed catalogue does not list (D-13). Each ships as a fu
 | Marko Foam 12'0" Gun | Natural | none yet — founder |
 | Marko Foam 9'0" Gun | Natural | none yet — founder |
 | Marko Foam Wakesurf Thick | Natural | none yet — founder |
+| Millennium Foam 6'0"CB | Natural | none yet — founder |
+| Millennium Foam 6'9"F | Natural | none yet — founder |
+| Millennium Foam 8'5"HS | Natural | none yet — founder |
+| Millennium Foam 8'5"HT | Natural | none yet — founder |
 | US Blanks 7'3"AX | Natural | none yet — founder |
 | US Blanks 8'1"EAX | Natural | none yet — founder |
 | US Blanks 8'6"EAX | Natural | none yet — founder |
@@ -441,7 +449,7 @@ Two files with the same curves (every knot within 0.01 mm): one ships — the Na
 | Arctic Foam 6'2" MF | Natural | MO6 |
 | Arctic Foam 6'4" SBM | MO7 | MO7 |
 
-## Printed litres kept (26)
+## Printed litres kept (22)
 
 Older (version 8) files state no volume, so these keep the printed catalogue's litres (D-06).
 
@@ -465,14 +473,10 @@ Older (version 8) files state no volume, so these keep the printed catalogue's l
 | Arctic Foam 8'8" G | Natural | 101.90 |
 | Arctic Foam 9'3" LB | Natural (a file named with no rocker) | 111.30 |
 | Arctic Foam 9'9" LB | Natural | 125.57 |
-| Millennium Foam 6'1"DG | Natural | 42.60 |
 | Millennium Foam 6'10"M | Natural | 66.02 |
 | Millennium Foam 7'3"DG | Natural | 60.50 |
-| Millennium Foam 7'5"HS | Natural | 65.94 |
-| Millennium Foam 8'4"CB | Natural | 80.40 |
 | Millennium Foam 9'4"M | Natural | 102.20 |
 | Millennium Foam 9'5" | Natural | 105.60 |
-| Millennium Foam 9'9"Y | Natural | 114.00 |
 
 ## Length moves (180)
 
@@ -540,12 +544,12 @@ Every file-backed blank whose file length differs from the printed length (D-06:
 | Millennium Foam 5'8"R | 69 3/4" (1771.7 mm) | 69 1/8" (1755.8 mm) | -5/8" (-15.9 mm) | no |
 | Millennium Foam 6'0"DE | 72 1/4" (1835.2 mm) | 71 3/4" (1822.9 mm) | -1/2" (-12.2 mm) | no |
 | Millennium Foam 6'1"A | 73 5/8" (1870.1 mm) | 73 5/16" (1861.8 mm) | -5/16" (-8.3 mm) | no |
-| Millennium Foam 6'1"DG | 73 11/16" (1871.7 mm) | 72 13/16" (1849.4 mm) | -7/8" (-22.3 mm) | no |
+| Millennium Foam 6'1"DG | 73 11/16" (1871.7 mm) | 73" (1854.2 mm) | -11/16" (-17.5 mm) | no |
 | Millennium Foam 6'10"M | 82 1/2" (2095.5 mm) | 82" (2082.8 mm) | -1/2" (-12.7 mm) | no |
 | Millennium Foam 6'11"F | 82 1/4" (2089.2 mm) | 83 1/16" (2110.3 mm) | +13/16" (+21.1 mm) | yes |
 | Millennium Foam 6'11"M | 83 1/8" (2111.4 mm) | 82 1/4" (2089.1 mm) | -7/8" (-22.3 mm) | no |
 | Millennium Foam 6'11"MT | 83 1/8" (2111.4 mm) | 82 1/4" (2089.1 mm) | -7/8" (-22.3 mm) | no |
-| Millennium Foam 6'11"P | 83 1/2" (2120.9 mm) | 83 1/16" (2110.3 mm) | -7/16" (-10.6 mm) | no |
+| Millennium Foam 6'11"P | 83 1/2" (2120.9 mm) | 83" (2108.2 mm) | -1/2" (-12.7 mm) | no |
 | Millennium Foam 6'2"DT | 74 3/8" (1889.1 mm) | 72 11/16" (1847.0 mm) | -1 11/16" (-42.1 mm) | no |
 | Millennium Foam 6'2"F | 75 1/8" (1908.2 mm) | 74 1/2" (1892.3 mm) | -5/8" (-15.9 mm) | no |
 | Millennium Foam 6'3"DG | 75 9/16" (1919.3 mm) | 74 3/4" (1899.4 mm) | -13/16" (-19.9 mm) | no |
@@ -661,35 +665,38 @@ Every file-backed blank whose file length differs from the printed length (D-06:
 | US Blanks 9'9"AX | 117 1/4" (2978.2 mm) | 116 3/8" (2956.2 mm) | -7/8" (-22.0 mm) | no |
 | US Blanks 9'9"B | 117 5/8" (2987.7 mm) | 117 1/16" (2973.6 mm) | -9/16" (-14.1 mm) | no |
 
-## Litres moves (21)
+## Litres moves (24)
 
 Every file-backed blank whose litres from its file (D-06: Shape3D's own volume) differ from the printed litres by more than 5%. The file's litres are the ones the app now shows.
 
 | Blank | Printed | File | Moved |
 | --- | --- | --- | --- |
 | Arctic Foam 6'1" SBP | 38.27 L | 40.21 L | +1.94 L (+5.1%) |
-| Millennium Foam 10'2"P | 123.90 L | 133.34 L | +9.44 L (+7.6%) |
+| Millennium Foam 10'2"P | 123.90 L | 133.67 L | +9.77 L (+7.9%) |
+| Millennium Foam 10'3"G | 119.20 L | 130.25 L | +11.05 L (+9.3%) |
+| Millennium Foam 10'7"G | 134.60 L | 145.44 L | +10.84 L (+8.1%) |
 | Millennium Foam 5'10"F | 54.60 L | 57.65 L | +3.05 L (+5.6%) |
-| Millennium Foam 5'3"G | 26.90 L | 28.39 L | +1.49 L (+5.5%) |
+| Millennium Foam 5'3"G | 26.90 L | 28.36 L | +1.46 L (+5.4%) |
 | Millennium Foam 6'0"DE | 45.90 L | 51.13 L | +5.23 L (+11.4%) |
 | Millennium Foam 6'11"F | 70.70 L | 83.87 L | +13.17 L (+18.6%) |
-| Millennium Foam 6'11"P | 69.70 L | 83.72 L | +14.02 L (+20.1%) |
-| Millennium Foam 6'3"DG | 43.16 L | 49.59 L | +6.43 L (+14.9%) |
+| Millennium Foam 6'2"F | 59.10 L | 63.41 L | +4.31 L (+7.3%) |
 | Millennium Foam 6'4"CT | 48.20 L | 52.58 L | +4.38 L (+9.1%) |
 | Millennium Foam 6'6"DG | 45.30 L | 48.70 L | +3.40 L (+7.5%) |
 | Millennium Foam 6'8"DG | 50.90 L | 54.01 L | +3.11 L (+6.1%) |
 | Millennium Foam 6'9"A | 57.50 L | 60.95 L | +3.45 L (+6.0%) |
 | Millennium Foam 7'3"F | 79.30 L | 84.05 L | +4.75 L (+6.0%) |
-| Millennium Foam 7'9"P | 73.00 L | 78.44 L | +5.44 L (+7.5%) |
+| Millennium Foam 7'9"P | 73.00 L | 78.87 L | +5.87 L (+8.0%) |
 | Millennium Foam 8'3" | 75.90 L | 80.83 L | +4.93 L (+6.5%) |
 | Millennium Foam 8'8"DG | 74.90 L | 85.72 L | +10.82 L (+14.4%) |
+| Millennium Foam 9'3"G | 95.70 L | 104.19 L | +8.49 L (+8.9%) |
+| Millennium Foam 9'7"G | 106.60 L | 112.68 L | +6.08 L (+5.7%) |
 | Millennium Foam 9'9"P | 115.00 L | 125.87 L | +10.87 L (+9.5%) |
 | US Blanks 6'5"R | 56.00 L | 59.07 L | +3.07 L (+5.5%) |
 | US Blanks 7'9"HX | 71.20 L | 82.41 L | +11.21 L (+15.7%) |
 | US Blanks 8'4"SPX | 84.00 L | 98.16 L | +14.16 L (+16.9%) |
 | US Blanks 9'9"AX | 101.09 L | 106.38 L | +5.29 L (+5.2%) |
 
-## Disagreements over a quarter inch (838)
+## Disagreements over a quarter inch (834)
 
 Every printed station of a matched blank where the file's default rocker and the printed catalogue differ by more than 1/4" in rocker, thickness or width. A tail station (T…) is read on the file as far from the tail as printed, a nose station (N…) as far in from the nose as printed, and the centre at the middle of the file's length. The file's figure is the one the app now shows.
 
@@ -872,13 +879,26 @@ Every printed station of a matched blank where the file's default rocker and the
 | Marko Foam 9'6" Gun | N36 | thickness | 4 7/16" (112.5 mm) | 4 1/8" (105.1 mm) | -5/16" (-7.4 mm) |
 | Marko Foam 9'6" Gun | N36 | width | 23 3/4" (604.0 mm) | 22 1/2" (571.8 mm) | -1 1/4" (-32.2 mm) |
 | Marko Foam 9'6" MK | N0 | width | 0" (0.0 mm) | 1/2" (12.4 mm) | +1/2" (+12.4 mm) |
-| Millennium Foam 10'2"P | N0 | thickness | 1 3/8" (34.9 mm) | 3/4" (18.9 mm) | -5/8" (-16.0 mm) |
+| Millennium Foam 10'2"P | T0 | thickness | 1 1/4" (31.8 mm) | 1 11/16" (42.8 mm) | +7/16" (+11.0 mm) |
 | Millennium Foam 10'2"P | N0 | width | 0" (0.0 mm) | 3/8" (9.9 mm) | +3/8" (+9.9 mm) |
 | Millennium Foam 10'3"CT | T0 | thickness | 2" (50.8 mm) | 1 1/2" (38.8 mm) | -1/2" (-12.1 mm) |
 | Millennium Foam 10'3"CT | T0 | width | 9" (228.6 mm) | 1/16" (1.0 mm) | -8 15/16" (-227.6 mm) |
 | Millennium Foam 10'3"CT | N0 | thickness | 1 7/8" (47.6 mm) | 1 9/16" (38.9 mm) | -5/16" (-8.7 mm) |
-| Millennium Foam 10'7"G | T0 | thickness | 1 3/4" (44.5 mm) | 1 3/8" (34.6 mm) | -3/8" (-9.9 mm) |
-| Millennium Foam 10'7"G | N0 | width | 1" (25.4 mm) | 1 13/16" (45.7 mm) | +13/16" (+20.3 mm) |
+| Millennium Foam 10'3"G | T0 | thickness | 1 5/16" (33.3 mm) | 1 15/16" (48.7 mm) | +5/8" (+15.4 mm) |
+| Millennium Foam 10'3"G | T0 | width | 4 7/8" (123.8 mm) | 5 7/16" (138.4 mm) | +9/16" (+14.6 mm) |
+| Millennium Foam 10'3"G | T12 | thickness | 2 5/8" (66.7 mm) | 3 1/16" (78.0 mm) | +7/16" (+11.3 mm) |
+| Millennium Foam 10'3"G | T12 | width | 13 5/8" (346.1 mm) | 14 1/16" (357.9 mm) | +7/16" (+11.8 mm) |
+| Millennium Foam 10'3"G | T24 | thickness | 3 3/8" (85.7 mm) | 3 13/16" (96.3 mm) | +7/16" (+10.5 mm) |
+| Millennium Foam 10'3"G | T24 | width | 17 3/4" (450.9 mm) | 18 1/16" (458.3 mm) | +5/16" (+7.4 mm) |
+| Millennium Foam 10'3"G | C | thickness | 4 3/8" (111.1 mm) | 4 5/8" (118.0 mm) | +1/4" (+6.8 mm) |
+| Millennium Foam 10'3"G | N24 | thickness | 3 7/16" (87.3 mm) | 3 3/4" (95.7 mm) | +5/16" (+8.4 mm) |
+| Millennium Foam 10'3"G | N12 | thickness | 2 11/16" (68.3 mm) | 3" (76.0 mm) | +5/16" (+7.8 mm) |
+| Millennium Foam 10'3"G | N0 | thickness | 1 5/16" (33.3 mm) | 1 5/8" (41.1 mm) | +5/16" (+7.8 mm) |
+| Millennium Foam 10'3"G | N0 | width | 1 3/4" (44.5 mm) | 2 1/16" (53.1 mm) | +5/16" (+8.6 mm) |
+| Millennium Foam 10'7"G | T0 | width | 3 15/16" (100.0 mm) | 4 7/8" (123.6 mm) | +15/16" (+23.6 mm) |
+| Millennium Foam 10'7"G | T12 | width | 14 1/4" (362.0 mm) | 14 9/16" (369.6 mm) | +5/16" (+7.7 mm) |
+| Millennium Foam 10'7"G | C | thickness | 4 11/16" (119.1 mm) | 5" (126.3 mm) | +5/16" (+7.3 mm) |
+| Millennium Foam 10'7"G | N0 | width | 1" (25.4 mm) | 2 3/16" (55.3 mm) | +1 3/16" (+29.9 mm) |
 | Millennium Foam 11'3"P | T0 | width | 8 1/2" (215.9 mm) | 9 3/8" (237.6 mm) | +7/8" (+21.7 mm) |
 | Millennium Foam 11'3"P | T12 | width | 17 13/16" (452.4 mm) | 18 9/16" (471.2 mm) | +3/4" (+18.7 mm) |
 | Millennium Foam 11'3"P | T24 | width | 22 1/4" (565.2 mm) | 22 11/16" (576.5 mm) | +7/16" (+11.4 mm) |
@@ -906,7 +926,10 @@ Every printed station of a matched blank where the file's default rocker and the
 | Millennium Foam 6'1"A | T0 | width | 9" (228.6 mm) | 4 1/8" (105.6 mm) | -4 7/8" (-123.0 mm) |
 | Millennium Foam 6'1"A | N12 | width | 15 1/4" (387.4 mm) | 15 9/16" (395.6 mm) | +5/16" (+8.2 mm) |
 | Millennium Foam 6'1"A | N0 | width | 5" (127.0 mm) | 3 7/16" (87.4 mm) | -1 9/16" (-39.6 mm) |
-| Millennium Foam 6'1"DG | T0 | width | 8" (203.2 mm) | 6 1/4" (158.6 mm) | -1 3/4" (-44.6 mm) |
+| Millennium Foam 6'1"B | T0 | width | 8 1/16" (204.8 mm) | 2 3/8" (60.7 mm) | -5 11/16" (-144.1 mm) |
+| Millennium Foam 6'1"B | N0 | width | 5 3/16" (131.8 mm) | 4 3/8" (111.3 mm) | -13/16" (-20.5 mm) |
+| Millennium Foam 6'1"DG | T0 | width | 8" (203.2 mm) | 6" (152.1 mm) | -2" (-51.1 mm) |
+| Millennium Foam 6'1"DG | N12 | width | 13 9/16" (344.5 mm) | 13 13/16" (351.4 mm) | +1/4" (+6.9 mm) |
 | Millennium Foam 6'1"DG | N0 | width | 4 1/2" (114.3 mm) | 1/16" (1.0 mm) | -4 7/16" (-113.3 mm) |
 | Millennium Foam 6'10"M | N0 | width | 8" (203.2 mm) | 1/16" (1.0 mm) | -7 15/16" (-202.2 mm) |
 | Millennium Foam 6'11"F | T0 | thickness | 1 3/8" (34.9 mm) | 1 15/16" (49.2 mm) | +9/16" (+14.2 mm) |
@@ -924,52 +947,25 @@ Every printed station of a matched blank where the file's default rocker and the
 | Millennium Foam 6'11"M | N0 | rocker | 4 7/8" (123.8 mm) | 6" (153.1 mm) | +1 1/8" (+29.2 mm) |
 | Millennium Foam 6'11"M | N0 | width | 6 1/2" (165.1 mm) | 1/16" (1.0 mm) | -6 7/16" (-164.1 mm) |
 | Millennium Foam 6'11"MT | N0 | width | 6 1/2" (165.1 mm) | 1/16" (1.0 mm) | -6 7/16" (-164.1 mm) |
-| Millennium Foam 6'11"P | T0 | rocker | 2 5/16" (58.7 mm) | 1 15/16" (48.8 mm) | -3/8" (-10.0 mm) |
-| Millennium Foam 6'11"P | T0 | thickness | 1 3/8" (34.9 mm) | 1 15/16" (49.2 mm) | +9/16" (+14.2 mm) |
-| Millennium Foam 6'11"P | T0 | width | 8 1/8" (206.4 mm) | 1 3/16" (30.2 mm) | -6 15/16" (-176.2 mm) |
-| Millennium Foam 6'11"P | T12 | thickness | 2 3/8" (60.3 mm) | 2 3/4" (70.3 mm) | +3/8" (+9.9 mm) |
-| Millennium Foam 6'11"P | T12 | width | 18" (457.2 mm) | 19 1/2" (495.1 mm) | +1 1/2" (+37.9 mm) |
-| Millennium Foam 6'11"P | T24 | thickness | 3" (76.2 mm) | 3 3/8" (85.5 mm) | +3/8" (+9.3 mm) |
-| Millennium Foam 6'11"P | T24 | width | 21 15/16" (557.2 mm) | 23" (583.9 mm) | +1 1/16" (+26.7 mm) |
-| Millennium Foam 6'11"P | C | thickness | 3 5/16" (84.1 mm) | 3 3/4" (95.4 mm) | +7/16" (+11.2 mm) |
-| Millennium Foam 6'11"P | C | width | 23 3/4" (603.3 mm) | 25 1/8" (637.7 mm) | +1 3/8" (+34.5 mm) |
-| Millennium Foam 6'11"P | N24 | thickness | 3" (76.2 mm) | 3 3/8" (86.0 mm) | +3/8" (+9.8 mm) |
-| Millennium Foam 6'11"P | N24 | width | 23 1/16" (585.8 mm) | 23 9/16" (598.7 mm) | +1/2" (+12.9 mm) |
-| Millennium Foam 6'11"P | N12 | rocker | 1 7/16" (36.5 mm) | 2" (50.2 mm) | +9/16" (+13.7 mm) |
-| Millennium Foam 6'11"P | N12 | thickness | 2 5/16" (58.7 mm) | 2 11/16" (68.9 mm) | +3/8" (+10.2 mm) |
-| Millennium Foam 6'11"P | N12 | width | 20 5/16" (515.9 mm) | 19 1/8" (485.8 mm) | -1 3/16" (-30.2 mm) |
-| Millennium Foam 6'11"P | N0 | rocker | 4 1/4" (108.0 mm) | 5 5/16" (135.6 mm) | +1 1/16" (+27.7 mm) |
-| Millennium Foam 6'11"P | N0 | thickness | 1 3/16" (30.2 mm) | 1 9/16" (40.3 mm) | +3/8" (+10.1 mm) |
-| Millennium Foam 6'11"P | N0 | width | 0" (0.0 mm) | 15/16" (24.2 mm) | +15/16" (+24.2 mm) |
-| Millennium Foam 6'2"DT | T0 | thickness | 1 3/8" (34.9 mm) | 3/8" (9.1 mm) | -1" (-25.8 mm) |
+| Millennium Foam 6'11"P | T0 | width | 8 1/8" (206.4 mm) | 6 11/16" (169.5 mm) | -1 7/16" (-36.9 mm) |
 | Millennium Foam 6'2"DT | N12 | width | 17 3/8" (441.3 mm) | 17 3/4" (450.6 mm) | +3/8" (+9.3 mm) |
 | Millennium Foam 6'2"DT | N0 | rocker | 4 1/2" (114.3 mm) | 4 3/16" (107.0 mm) | -5/16" (-7.3 mm) |
-| Millennium Foam 6'2"DT | N0 | thickness | 1 3/8" (34.9 mm) | 3/8" (9.3 mm) | -1" (-25.7 mm) |
 | Millennium Foam 6'2"DT | N0 | width | 5" (127.0 mm) | 5 3/4" (146.2 mm) | +3/4" (+19.2 mm) |
 | Millennium Foam 6'2"F | T12 | width | 16 7/16" (417.5 mm) | 19" (483.0 mm) | +2 9/16" (+65.4 mm) |
 | Millennium Foam 6'2"F | T24 | width | 20 1/4" (514.4 mm) | 22 7/16" (570.6 mm) | +2 3/16" (+56.3 mm) |
 | Millennium Foam 6'2"F | C | width | 23 5/16" (592.1 mm) | 23 3/4" (603.2 mm) | +7/16" (+11.0 mm) |
 | Millennium Foam 6'2"F | N24 | width | 21 1/4" (539.8 mm) | 22 11/16" (576.5 mm) | +1 7/16" (+36.8 mm) |
 | Millennium Foam 6'2"F | N12 | width | 16 1/2" (419.1 mm) | 19 1/16" (484.9 mm) | +2 9/16" (+65.8 mm) |
-| Millennium Foam 6'3"DG | T0 | rocker | 2 1/16" (52.4 mm) | 2 7/16" (61.6 mm) | +3/8" (+9.2 mm) |
-| Millennium Foam 6'3"DG | T0 | thickness | 1 5/16" (33.3 mm) | 1 11/16" (42.8 mm) | +3/8" (+9.4 mm) |
 | Millennium Foam 6'3"DG | T0 | width | 7 3/4" (196.9 mm) | 3 15/16" (100.3 mm) | -3 13/16" (-96.6 mm) |
-| Millennium Foam 6'3"DG | T12 | thickness | 2 1/8" (54.0 mm) | 2 5/8" (66.6 mm) | +1/2" (+12.6 mm) |
-| Millennium Foam 6'3"DG | T24 | thickness | 2 5/8" (66.7 mm) | 3 1/16" (78.1 mm) | +7/16" (+11.4 mm) |
-| Millennium Foam 6'3"DG | C | thickness | 2 7/8" (73.0 mm) | 3 3/16" (81.0 mm) | +5/16" (+8.0 mm) |
-| Millennium Foam 6'3"DG | N24 | thickness | 2 5/8" (66.7 mm) | 2 15/16" (74.3 mm) | +5/16" (+7.7 mm) |
 | Millennium Foam 6'3"DG | N24 | width | 19 1/8" (485.8 mm) | 18 7/8" (479.3 mm) | -1/4" (-6.5 mm) |
 | Millennium Foam 6'3"DG | N12 | width | 14 5/8" (371.5 mm) | 14 5/16" (362.8 mm) | -5/16" (-8.7 mm) |
-| Millennium Foam 6'3"DG | N0 | rocker | 5 3/8" (136.5 mm) | 4 15/16" (125.6 mm) | -7/16" (-10.9 mm) |
-| Millennium Foam 6'3"DG | N0 | thickness | 1 1/16" (27.0 mm) | 3/4" (19.1 mm) | -5/16" (-7.9 mm) |
 | Millennium Foam 6'3"DG | N0 | width | 5 1/8" (130.2 mm) | 1/16" (1.0 mm) | -5 1/16" (-129.2 mm) |
 | Millennium Foam 6'3"S | T0 | thickness | 1 3/4" (44.5 mm) | 5/8" (16.7 mm) | -1 1/8" (-27.8 mm) |
 | Millennium Foam 6'3"S | T0 | width | 14" (355.6 mm) | 1/16" (1.0 mm) | -13 15/16" (-354.6 mm) |
 | Millennium Foam 6'3"S | N0 | thickness | 1 15/16" (49.2 mm) | 5/16" (7.6 mm) | -1 5/8" (-41.7 mm) |
 | Millennium Foam 6'3"S | N0 | width | 1" (25.4 mm) | 1/16" (1.0 mm) | -15/16" (-24.4 mm) |
-| Millennium Foam 6'4"A | T0 | thickness | 1 7/16" (36.5 mm) | 9/16" (14.2 mm) | -7/8" (-22.3 mm) |
 | Millennium Foam 6'4"A | T0 | width | 8 1/8" (206.4 mm) | 5 1/8" (130.6 mm) | -3" (-75.8 mm) |
-| Millennium Foam 6'4"A | N0 | thickness | 1" (25.4 mm) | 1/4" (5.8 mm) | -3/4" (-19.6 mm) |
+| Millennium Foam 6'4"A | N0 | rocker | 5 1/16" (128.6 mm) | 4 11/16" (118.4 mm) | -3/8" (-10.2 mm) |
 | Millennium Foam 6'4"A | N0 | width | 4 1/4" (108.0 mm) | 2 1/16" (52.3 mm) | -2 3/16" (-55.6 mm) |
 | Millennium Foam 6'4"CT | T0 | thickness | 1 1/2" (38.1 mm) | 13/16" (20.9 mm) | -11/16" (-17.2 mm) |
 | Millennium Foam 6'4"CT | T0 | width | 7 3/4" (196.9 mm) | 6 7/8" (174.2 mm) | -7/8" (-22.7 mm) |
@@ -1028,7 +1024,6 @@ Every printed station of a matched blank where the file's default rocker and the
 | Millennium Foam 7'3"F | N0 | thickness | 1 7/16" (36.5 mm) | 1 11/16" (43.2 mm) | +1/4" (+6.7 mm) |
 | Millennium Foam 7'3"F | N0 | width | 6 7/16" (163.5 mm) | 4 15/16" (125.6 mm) | -1 1/2" (-37.9 mm) |
 | Millennium Foam 7'4"P | T0 | width | 8 9/16" (217.5 mm) | 6 3/16" (156.9 mm) | -2 3/8" (-60.6 mm) |
-| Millennium Foam 7'5"HS | N0 | thickness | 1 5/16" (33.3 mm) | 15/16" (23.1 mm) | -3/8" (-10.2 mm) |
 | Millennium Foam 7'7"B | T0 | width | 9 1/2" (241.3 mm) | 8 13/16" (224.2 mm) | -11/16" (-17.1 mm) |
 | Millennium Foam 7'7"B | N12 | rocker | 2 5/8" (66.7 mm) | 2 5/16" (58.2 mm) | -5/16" (-8.5 mm) |
 | Millennium Foam 7'7"B | N0 | width | 3 1/2" (88.9 mm) | 1 3/4" (44.0 mm) | -1 3/4" (-44.9 mm) |
@@ -1066,16 +1061,24 @@ Every printed station of a matched blank where the file's default rocker and the
 | Millennium Foam 8'5"B | N0 | width | 5" (127.0 mm) | 1/16" (1.0 mm) | -4 15/16" (-126.0 mm) |
 | Millennium Foam 8'8"DG | T12 | thickness | 2 1/2" (63.5 mm) | 2 1/4" (56.4 mm) | -1/4" (-7.1 mm) |
 | Millennium Foam 8'8"DG | C | thickness | 4 1/16" (103.2 mm) | 3 13/16" (96.8 mm) | -1/4" (-6.4 mm) |
+| Millennium Foam 9'3"G | T0 | width | 5 9/16" (141.3 mm) | 6 1/16" (153.5 mm) | +1/2" (+12.2 mm) |
+| Millennium Foam 9'3"G | T12 | width | 13 15/16" (354.0 mm) | 14 5/16" (363.1 mm) | +3/8" (+9.1 mm) |
+| Millennium Foam 9'3"G | T24 | width | 17 13/16" (452.4 mm) | 18 1/8" (460.0 mm) | +5/16" (+7.6 mm) |
 | Millennium Foam 9'3"P | N24 | thickness | 3" (76.2 mm) | 2 3/4" (69.5 mm) | -1/4" (-6.7 mm) |
 | Millennium Foam 9'3"P | N0 | width | 0" (0.0 mm) | 1 3/4" (44.7 mm) | +1 3/4" (+44.7 mm) |
 | Millennium Foam 9'4"M | T0 | width | 11" (279.4 mm) | 1/16" (1.0 mm) | -10 15/16" (-278.4 mm) |
 | Millennium Foam 9'4"MT | T0 | width | 11" (279.4 mm) | 1/16" (1.0 mm) | -10 15/16" (-278.4 mm) |
 | Millennium Foam 9'5" | T0 | width | 9 1/4" (235.0 mm) | 1/16" (1.0 mm) | -9 3/16" (-234.0 mm) |
 | Millennium Foam 9'5" | N0 | width | 0" (0.0 mm) | 5/8" (15.5 mm) | +5/8" (+15.5 mm) |
+| Millennium Foam 9'7"G | T0 | width | 3 1/8" (79.4 mm) | 4" (100.8 mm) | +7/8" (+21.4 mm) |
+| Millennium Foam 9'7"G | T12 | width | 13 5/8" (346.1 mm) | 14" (356.1 mm) | +3/8" (+10.0 mm) |
+| Millennium Foam 9'7"G | T24 | width | 17 7/8" (454.0 mm) | 18 1/8" (460.6 mm) | +1/4" (+6.6 mm) |
+| Millennium Foam 9'7"G | N24 | width | 18 9/16" (471.5 mm) | 19 7/16" (493.2 mm) | +7/8" (+21.7 mm) |
+| Millennium Foam 9'7"G | N12 | width | 13 1/2" (342.9 mm) | 14 7/16" (367.3 mm) | +15/16" (+24.4 mm) |
+| Millennium Foam 9'7"G | N0 | width | 1" (25.4 mm) | 1 9/16" (40.1 mm) | +9/16" (+14.7 mm) |
 | Millennium Foam 9'9"P | N0 | width | 0" (0.0 mm) | 3/8" (9.6 mm) | +3/8" (+9.6 mm) |
 | Millennium Foam 9'9"Y | T0 | width | 9" (228.6 mm) | 9 1/4" (235.4 mm) | +1/4" (+6.8 mm) |
 | Millennium Foam 9'9"Y | N24 | thickness | 3 1/8" (79.4 mm) | 2 13/16" (71.9 mm) | -5/16" (-7.5 mm) |
-| Millennium Foam 9'9"Y | N0 | width | 0" (0.0 mm) | 1" (25.4 mm) | +1" (+25.4 mm) |
 | US Blanks 10'0"BG | T0 | thickness | 2" (50.8 mm) | 1 5/16" (32.8 mm) | -11/16" (-18.0 mm) |
 | US Blanks 10'0"BG | N18 | width | 19 15/16" (506.4 mm) | 20 3/16" (513.4 mm) | +1/4" (+7.0 mm) |
 | US Blanks 10'0"BG | N12 | width | 17" (431.8 mm) | 17 5/16" (440.0 mm) | +5/16" (+8.2 mm) |
