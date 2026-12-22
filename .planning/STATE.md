@@ -2,19 +2,19 @@
 gsd_state_version: 1.0
 milestone: v1.8
 milestone_name: Turn on Pro
-current_phase: 24
-current_phase_name: stripe-confirmed-and-set-up-in-test-mode
-status: executing
-stopped_at: Phase 24 — all six plans done; code review, security check and verification next
-last_updated: "2026-12-21T21:01:18.563Z"
+current_phase: 25
+current_phase_name: One Tier Table Behind Every Check
+status: planning
+stopped_at: Phase 24 context gathered
+last_updated: "2026-12-22T02:46:13.523Z"
 last_activity: 2026-12-21
 last_activity_desc: 24-06 done — founders stay on founders' prices through three plan changes; answers page closed
 progress:
   total_phases: 9
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 6
   completed_plans: 6
-  percent: 100
+  percent: 11
 ---
 
 # Project State
@@ -28,10 +28,10 @@ See: .planning/PROJECT.md (updated 2026-12-20)
 
 ## Current Position
 
-Phase: 24 (stripe-confirmed-and-set-up-in-test-mode) — EXECUTING
-Plan: 6 of 6
-Status: Executing Phase 24
-Last activity: 2026-12-21 — 24-06 done; all six plans of Phase 24 complete; review and verification next
+Phase: 25 — One Tier Table Behind Every Check
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-21 — Phase 24 complete, transitioned to Phase 25
 
 Progress: [██████████] 100% (v1.8)
 
@@ -39,7 +39,7 @@ Progress: [██████████] 100% (v1.8)
 
 **Velocity:**
 
-- Total plans completed: 187
+- Total plans completed: 193
 - Average duration: - min
 - Total execution time: 0 hours
 
@@ -67,6 +67,7 @@ Progress: [██████████] 100% (v1.8)
 | 21 | 11 | - | - |
 | 22 | 7 | - | - |
 | 23 | 6 | - | - |
+| 24 | 6 | - | - |
 
 **Recent Trend:**
 

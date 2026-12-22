@@ -284,7 +284,7 @@ before the code that uses it (CLAUDE.md, Database). Phases 24, 26, 29 and 30 nee
   3. The founders' offer is tried in test mode — 3 months of the low tier with no card, then $3 a month or $24 a year, or the high tier at $7.50 a month or $60 a year — and the recipe, including how the half price survives a change of plan, is written down for the founders' phase. *(Planning note 2026-12-21 (Phase 24): the app grants the 3 months itself, so what is tried in Stripe is "start paying now", D-10/D-11.)*
   4. Stripe's test keys stay on the founder's machine and the development database; the live site has no Stripe key and behaves exactly as before.
 
-**Plans**: 6/6 plans executed in 4 waves (planned 2026-12-21; the checker's one finding, a check in 24-06 that could not pass, fixed). SC1 stays open until Stripe's written answer is filed, and SC2's California half until the check is repeated on or after 2027-01-01; Phases 25 to 28 may start meanwhile (D-04, D-21).
+**Plans**: 6/6 plans executed in 4 waves (planned 2026-12-21; the checker's one finding, a check in 24-06 that could not pass, fixed). COMPLETE 2026-12-21: verified 4/4 (24-VERIFICATION.md), code review fixed 7 of 9 warnings with 3 deferred to to-dos, security secured 37/37. Managed Payments was "Ready to use" on the live account and the sandbox; Stripe's twelve replies filed. SC2's California half waits on a checkout on or after 2027-01-01 (to-do); the change-of-plan billing and the founders' day-60 portal choices are to-dos for Phases 29–30.
 
 **Wave 1**
 
@@ -460,7 +460,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 21. Community Board Shop | 11/11 | Complete    | 2026-12-12 |
 | 22. High-Res Blanks from the Makers' Shape3D Files | 7/7 | Complete    | 2026-12-15 |
 | 23. Trace a Template from a Board Photo | 6/6 | Complete    | 2026-12-19 |
-| 24. Stripe Confirmed and Set Up in Test Mode | 6/6 | In Progress|  |
+| 24. Stripe Confirmed and Set Up in Test Mode | 6/6 | Complete    | 2026-12-21 |
 | 25. One Tier Table Behind Every Check | 0/0 | Not started | — |
 | 26. Pro Files Built on the Server | 0/0 | Not started | — |
 | 27. Tier Names, the Pricing Page and the Locks in the Page | 0/0 | Not started | — |

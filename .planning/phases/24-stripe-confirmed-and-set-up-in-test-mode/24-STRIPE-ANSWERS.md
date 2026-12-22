@@ -770,6 +770,8 @@ Run on 2026-12-21, between 6:01 and 6:11 PM Pacific, at the close of the phase a
 | 6 | The billing tests | `npx vitest run lib/billing` | 0 | `Test Files  5 passed (5)`, `Tests  548 passed (548)` |
 | 7 | Every unit test | `npm test` | 0 | `Test Files  351 passed (351)`, `Tests  17533 passed \| 2 skipped (17535)`, in 547 seconds. Before the phase it was 346 files and 16,985 tests; the phase added the 5 billing files and their 548 tests, none of them skipped |
 
+After the code review's fixes (2026-12-21): `npx vitest run lib/billing lib/shop` 27 files, 965 tests passed (607 billing); `npm test` 351 files, 17,592 passed, 2 skipped; the sandbox `--check` again exit 0, `catalogue as expected`.
+
 Vercel lists the key's type as Secret, as it did on 2026-12-21 when it was added (section 7); that is where it is kept, not a second key.
 
 No browser test was run: nothing a browser can reach changed in this phase.
