@@ -213,6 +213,19 @@ profitable and never looks cheap.
   at any time
 - A full run-through with Stripe's test money (buy, unlock, cancel, re-lock) before real cards are taken
 
+**Progress:**
+- **Phase 24, complete 2026-12-21 (Stripe confirmed and set up in test mode; verified 4/4, not yet merged to main):** the
+  founder made the Shaper Assistant Stripe account (a US sole proprietor); Managed Payments showed "Ready to use" on the
+  live account and in the sandbox the same day, and Stripe's support answered all twelve questions
+  (`24-STRIPE-ANSWERS.md`). The sandbox holds both tiers' eight prices (normal and founders' half price, monthly and
+  yearly, tax added on top, made by `scripts/stripe-catalog.ts`) and two plan-changing setups; four test checkouts read
+  back 20% UK VAT, 19% German VAT and $0.00 for California until 2027-01-01, with the bank's extra check passed; a
+  founding shaper stayed on founders' prices through three changes of plan. The test key lives only in Vercel's
+  Development environment; the live site is untouched. First new package since v1.5: `stripe` 23.4.0, used only by the
+  two scripts. Found and carried as to-dos: a change of plan bills nothing on the day; the founders' choices after day
+  60; two safeguards before the live run; free accounts and discount codes (the founder's ask). Two decisions before any
+  live price: tax inside the price for UK and EU buyers, and one product or two for US tax.
+
 **Key context:** Shaper Assistant is marketed as a planning tool a surfer can also use to show a shaper what they want
 from a custom order, not only a tool for people who shape. A white-label copy for shops (their blank models, logo and
 colours) is researched as a future offer — most likely its own later milestone.

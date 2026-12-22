@@ -5,7 +5,7 @@ milestone_name: Turn on Pro
 current_phase: 25
 current_phase_name: One Tier Table Behind Every Check
 status: planning
-stopped_at: Phase 24 context gathered
+stopped_at: Phase 24 complete (verified 4/4); Phase 25 ready to plan
 last_updated: "2026-12-22T02:46:13.523Z"
 last_activity: 2026-12-21
 last_activity_desc: 24-06 done — founders stay on founders' prices through three plan changes; answers page closed
