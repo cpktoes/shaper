@@ -92,6 +92,12 @@ of them on.
   and reports any mismatch as a count, modelled on `scripts/seed-blanks.ts --check`. The founder reads that count
   back, as success criterion 2 asks.
 
+### Rulings from planning research (2026-12-21)
+- **D-14:** **Phase 25 does not go live on its own; it ships with Phase 26.** The founder's answer to research open question 1. Phase 25 ends verified on the branch with no production step and no push. The D-12 order (migrate, move, read back, deploy) still applies, at the Phase 26 go-live: the migration, the move and its `--check` read-back run first, then the deploy. Plans in this phase write the founder's steps down (a checklist) but schedule none of them. — **Reversibility:** reversible — a scheduling choice.
+- **D-15:** **Taking Pro back needs an explicit flag.** A normal run of the move script only adds. A separate `--remove-unmarked` run deletes only rows whose source is a hand mark and whose account no longer carries the Clerk mark, never the site owner's row and never a row a later phase wrote, and prints a count. Until it is run, `--check` reports such accounts as a count without failing. The founder's answer to research open question 2. — **Reversibility:** reversible — the mark can be set again and the script re-run.
+- **D-16:** **On the low tier new boards start public**; a low-tier shaper makes up to 5 private by hand, and only the high tier is private by default. One word in the tier table. Phase 28 builds the behaviour. The founder's answer to research open question 3. — **Reversibility:** reversible — one word in the table.
+- **D-17:** **A Preview deployment forces the switch off** even if the variable is set there (`VERCEL_ENV=preview`), as a second guard behind D-02. A planning default the founder was told of, not asked. — **Reversibility:** reversible — one line.
+
 ### Claude's Discretion
 - **How the reader learns the tier on each request.** Billing is Stripe directly (REQUIREMENTS.md), not Clerk Billing, so
   there is no Clerk plan claim. The research (`ARCHITECTURE.md` §2.2, `SUMMARY.md`'s rail table) suggests either a read
