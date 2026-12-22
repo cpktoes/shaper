@@ -5,15 +5,15 @@ milestone_name: Turn on Pro
 current_phase: 25
 current_phase_name: One Tier Table Behind Every Check
 status: executing
-stopped_at: Phase 25 wave 1 merged (25-01); development migration 0021 not applied — Neon refused every read (HTTP 402, quota); wave 2 held
+stopped_at: Phase 25 wave 2 merged (25-02..25-05); development migration 0021 applied and read back; full unit suite re-run on a quiet machine; wave 3 next (25-06, 25-07)
 last_updated: "2026-12-22T05:22:17.543Z"
-last_activity: 2026-12-21
-last_activity_desc: Phase 25 planned — tier table, reader, account record, move script, dev picker; GRANT-01..03 added to Phase 29
+last_activity: 2026-12-22
+last_activity_desc: Phase 25 wave 2 merged — move script, save paths, Shop logo and brand, page handoff
 progress:
   total_phases: 9
   completed_phases: 1
   total_plans: 14
-  completed_plans: 7
+  completed_plans: 11
   percent: 11
 ---
 
@@ -29,9 +29,9 @@ See: .planning/PROJECT.md (updated 2026-12-20)
 ## Current Position
 
 Phase: 25 (One Tier Table Behind Every Check) — EXECUTING
-Plan: 1 of 8
+Plan: 6 of 8
 Status: Executing Phase 25
-Last activity: 2026-12-21 — Phase 25 execution started
+Last activity: 2026-12-22 — Phase 25 wave 2 merged (plans 25-02 to 25-05)
 
 Progress: [██████████] 100% (v1.8)
 
