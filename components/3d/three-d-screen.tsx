@@ -13,6 +13,7 @@ import {
 } from "react";
 import { PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
 import { useBrand } from "@/components/brand-provider";
+import { useEntitlements } from "@/components/entitlements-provider";
 import { BoardNameTab } from "@/components/design/board-name-tab";
 import { bandBoardName } from "@/components/design/board-name-copy";
 import { DesignScreenShell } from "@/components/design/design-screen-shell";
@@ -443,7 +444,11 @@ export function ThreeDScreen() {
   // A premium shaper's own logo on the walls (Phase 19, D-14, D-26): the wall logo whenever one is stored, else the
   // paper logo — its picture, its shape and which of the two it is — or null for the founder's two. The scene hangs it
   // from the moment it mounts, so a shaper's bay never shows the founder's logos first (Pitfall 9).
-  const { bayLogo, proFiles } = useBrand();
+  const { bayLogo } = useBrand();
+  // The two CAD files are one pair on this page: both open only when the tier has both (Phase 25). One locked line is
+  // drawn for the pair; a lock per file is Phase 27's.
+  const entitlements = useEntitlements();
+  const proFiles = entitlements.has("step-export") && entitlements.has("dxf-export");
   const brandSrc = bayLogo?.logo.src ?? null;
   const brandAspect = bayLogo ? bayLogo.logo.width / bayLogo.logo.height : null;
   const brandKind = bayLogo?.kind ?? null;

@@ -15,7 +15,8 @@
  * unasked (the Phase 20 code review, WR-04).
  *
  * A free page's file (D-15): it names the writers only as types and through `import()`, and it starts nothing unless
- * `enabled` — the server's premium answer (`useBrand().proFiles`) — is true, so a free page never loads them
+ * `enabled` — the tier's answer for both CAD files (`useEntitlements().has("step-export")` and `"dxf-export"`, the
+ * server's hand-off) — is true, so a free page never loads them
  * (`lib/export/pro-files-source.test.ts`).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";

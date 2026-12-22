@@ -9,7 +9,8 @@
  * without the premium mark saves a public one, so under the field one muted line says so —
  * `Saved boards join the Community Board Shop. Private boards are a premium feature.` — with
  * `How the Shop works` a plain link to the Privacy page, in the legal pages' own link style (D-02,
- * D-19, D-29). A premium shaper sees no line. Which is which is `useBrand().premium`, the server's
+ * D-19, D-29). A shaper whose new boards start private sees no line. Which is which is the tier's
+ * answer for private-by-default (`useEntitlements().has("private-by-default")`, Phase 25), the server's
  * hand-off, never a claim read in the browser. A name the Shop can't show is refused by the server
  * (D-17): the store throws `BlockedNameError` and the error slot reads the one refusal sentence,
  * the typed name kept in the field. With no display name on the account the store throws `NoDisplayNameError` after
@@ -27,7 +28,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useBrand } from "@/components/brand-provider";
+import { useEntitlements } from "@/components/entitlements-provider";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
 import { BlockedNameError, NoDisplayNameError } from "@/lib/shop/shop-refusal";
 
@@ -63,7 +64,8 @@ export function BoardNamePrompt({
   initialName = "",
   initialError = null,
 }: BoardNamePromptProps) {
-  const { premium } = useBrand();
+  // The line says new boards start public, so it asks whether this tier starts them private (Phase 25).
+  const premium = useEntitlements().has("private-by-default");
   const [name, setName] = useState(initialName);
   const [error, setError] = useState<string | null>(initialError);
   const [saving, setSaving] = useState(false);

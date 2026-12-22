@@ -45,7 +45,7 @@ describe("the save box's Shop line (UI E13)", () => {
   });
 
   it("shows only when the server's hand-off says the shaper has no premium mark", () => {
-    expect(prompt).toMatch(/const\s*\{\s*premium\s*\}\s*=\s*useBrand\(\)/);
+    expect(prompt).toMatch(/const\s+premium\s*=\s*useEntitlements\(\)\.has\("private-by-default"\)/);
     expect(prompt).toMatch(/\{!premium\s*&&\s*\(\s*<p\s+data-save-box-shop-line\s+className="mt-1 text-xs text-surf-ink-muted"/);
     // Never a claim read in the browser.
     expect(prompt).not.toMatch(/useUser|sessionClaims|publicMetadata|isPremiumClaims/);

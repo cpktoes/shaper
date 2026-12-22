@@ -58,19 +58,9 @@ interface BrandContextValue {
    * the founder's two. Only for a premium shaper.
    */
   bayLogo: BayLogo | null;
-  /**
-   * Whether the premium files are open to this visitor (Phase 20, D-23): true for the premium and unreadable hand-offs (a
-   * paying shaper whose brand failed to load is not locked out of the files, which never needed the brand), false for
-   * locked. Phase 20's one gate on the client; the server has already decided.
-   */
-  proFiles: boolean;
-  /**
-   * Whether this visitor carries the premium mark, as the server handed it down (Phase 21, D-02, D-19): the Community
-   * Board Shop's one premium question on the client — which Make public row a rack card's ⋯ menu offers, and whether
-   * the save box says new boards join the Shop. The same truth as `proFiles`, named for what it is; the server decides
-   * every save itself, so this only picks what is drawn.
-   */
-  premium: boolean;
+  // Which Pro features are open (the premium files, private boards) is no longer asked here (Phase 25, research
+  // Pitfall 5): each screen asks `useEntitlements().has(<feature>)`, so a brand that failed to load can never unlock a
+  // file and the brand's own kind never stands in for the tier.
   setBrandLine: (key: BrandLineKey, value: string) => void;
   setBrandLayout: (layout: BrandLayout) => void;
   setBrandLogo: (logo: BrandLogo | null) => void;
@@ -235,8 +225,6 @@ export function BrandProvider({ handoff, children }: { handoff: BrandHandoff; ch
       stored: premium ? stored : null,
       activeBrand,
       bayLogo,
-      proFiles: handoff.kind !== "locked",
-      premium: handoff.kind !== "locked",
       setBrandLine,
       setBrandLayout,
       setBrandLogo,
