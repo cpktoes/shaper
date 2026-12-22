@@ -1,14 +1,62 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { PgDialect } from "drizzle-orm/pg-core";
+import type { SQL } from "drizzle-orm";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { accountEntitlements, models, userPreferences } from "./schema";
 
 /**
  * Source-contract tests for the Shop preview's logo reads (Phase 21, plan 21-10, D-33; T-21-27, Phase 19 D-05) — the
  * sibling of `shop-queries.test.ts`, outside `ownership.test.ts`'s walk for the same reason. They read the source and fail
  * loudly if a later edit lets a private or hidden board's owner be read, selects the owner's id anywhere but the one
- * place, reads the logo itself before Clerk has said premium, writes anything, or lets another module import the reads.
+ * place, reads the logo itself in the statement that only asks about the owner, writes anything, or lets another module
+ * import the reads.
+ *
+ * Since Phase 25 (plan 25-04, SRV-02) the owner read also brings back the owner's own account record, from a left join
+ * on `account_entitlements`, so the one reader can decide the owner's tier with no call to Clerk. The last block runs
+ * `shopLogoOwnerOf` against a pretend database to pin what it asks for and what it answers.
  */
+
+/** A pretend database: it records what one statement was built from and answers the rows a case set. */
+const fake = vi.hoisted(() => {
+  const built = {
+    selects: [] as Record<string, unknown>[],
+    from: [] as unknown[],
+    joins: [] as { table: unknown; on: unknown }[],
+    where: [] as unknown[],
+    limits: [] as number[],
+  };
+  const answer = { rows: [] as unknown[] };
+  const chain = {
+    from(table: unknown) {
+      built.from.push(table);
+      return chain;
+    },
+    leftJoin(table: unknown, on: unknown) {
+      built.joins.push({ table, on });
+      return chain;
+    },
+    where(condition: unknown) {
+      built.where.push(condition);
+      return chain;
+    },
+    async limit(count: number) {
+      built.limits.push(count);
+      return answer.rows;
+    },
+  };
+  const db = {
+    select(shape: Record<string, unknown>) {
+      built.selects.push(shape);
+      return chain;
+    },
+  };
+  return { built, answer, db };
+});
+vi.mock("@/lib/db/client", () => ({ db: fake.db }));
+
+const { shopLogoOwnerOf } = await import("./shop-logo-queries");
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -91,6 +139,26 @@ describe("the Shop preview's logo reads (lib/db/shop-logo-queries.ts)", () => {
     for (const shape of shapes) expect(shape).not.toMatch(/clerkUserId\s*:/);
   });
 
+  it("reads the owner's account record only in shopLogoOwnerOf: a left join by the owner's id, its tier and end date and nothing else", () => {
+    const owner = functionBody(source, "shopLogoOwnerOf");
+    expect(owner).toMatch(
+      /\.leftJoin\(\s*accountEntitlements\s*,\s*eq\(\s*accountEntitlements\.clerkUserId\s*,\s*models\.clerkUserId\s*\)\s*\)/,
+    );
+    const shape = selectShapes(owner)[0];
+    expect(shape).toMatch(/\bgrantTier\s*:\s*accountEntitlements\.grantTier\b/);
+    expect(shape).toMatch(/\bgrantEndsAt\s*:\s*accountEntitlements\.grantEndsAt\b/);
+    // The record's own id, where the grant came from and its dates of writing are nobody's business here.
+    expect(shape).not.toMatch(/accountEntitlements\.(clerkUserId|grantSource|createdAt|updatedAt)\b/);
+    expect(functionBody(source, "shopLogoColumnsOf")).not.toMatch(/accountEntitlements/);
+    // The record is joined once, never read on its own, and never by an id the caller hands in.
+    expect(source.match(/leftJoin\(\s*accountEntitlements\b/g) ?? []).toHaveLength(1);
+    expect(source).not.toMatch(/\.from\(\s*accountEntitlements\b/);
+  });
+
+  it("asks nobody but the database: no Clerk, no session and no cookie in the file", () => {
+    expect(source).not.toMatch(/@clerk\/|next\/headers|\bcookies\b|\bauth\(/);
+  });
+
   it("selects the logo itself only in shopLogoColumnsOf; the first statement only asks whether there is one", () => {
     const owner = selectShapes(functionBody(source, "shopLogoOwnerOf"))[0];
     expect(owner).not.toMatch(/:\s*userPreferences\.brandLogo\b/);
@@ -115,3 +183,73 @@ describe("the Shop preview's logo reads (lib/db/shop-logo-queries.ts)", () => {
     expect(importers).toEqual(["lib/shop-logo-server.ts"]);
   });
 });
+
+describe("shopLogoOwnerOf, run against a pretend database (Phase 25, plan 25-04)", () => {
+  const BOARD = "11111111-1111-4111-8111-111111111111";
+  const OWNER = "user_test_board_owner";
+  const dialect = new PgDialect();
+  const sqlOf = (part: unknown) => dialect.sqlToQuery(part as SQL);
+
+  beforeEach(() => {
+    fake.built.selects.length = 0;
+    fake.built.from.length = 0;
+    fake.built.joins.length = 0;
+    fake.built.where.length = 0;
+    fake.built.limits.length = 0;
+    fake.answer.rows = [];
+  });
+
+  it("is one statement: from the boards, left-joined to the owner's settings and to the owner's account record, one row", async () => {
+    await shopLogoOwnerOf(BOARD);
+    expect(fake.built.selects).toHaveLength(1);
+    expect(fake.built.from).toEqual([models]);
+    expect(fake.built.joins.map((join) => join.table)).toEqual([userPreferences, accountEntitlements]);
+    expect(sqlOf(fake.built.joins[0].on).sql).toBe('"user_preferences"."clerk_user_id" = "models"."clerk_user_id"');
+    expect(sqlOf(fake.built.joins[1].on).sql).toBe('"account_entitlements"."clerk_user_id" = "models"."clerk_user_id"');
+    expect(fake.built.limits).toEqual([1]);
+  });
+
+  it("looks the board up by its id as a bound value, public and not hidden", async () => {
+    await shopLogoOwnerOf(BOARD);
+    const where = sqlOf(fake.built.where[0]);
+    expect(where.sql).toBe('("models"."id" = $1 and "models"."is_public" = $2 and "models"."hidden_at" is null)');
+    expect(where.params).toEqual([BOARD, true]);
+  });
+
+  it("selects five things: the owner, their switch, whether they have a logo, and their record's tier and end date", async () => {
+    await shopLogoOwnerOf(BOARD);
+    expect(Object.keys(fake.built.selects[0]).sort()).toEqual(["brandInShop", "grantEndsAt", "grantTier", "hasLogo", "ownerId"]);
+    expect(fake.built.selects[0].grantTier).toBe(accountEntitlements.grantTier);
+    expect(fake.built.selects[0].grantEndsAt).toBe(accountEntitlements.grantEndsAt);
+  });
+
+  it("an owner with a record: the answer carries it, as the reader's own record shape", async () => {
+    const ends = new Date("2027-06-01T00:00:00Z");
+    fake.answer.rows = [{ ownerId: OWNER, brandInShop: null, hasLogo: true, grantTier: "high", grantEndsAt: ends }];
+    const answer = await shopLogoOwnerOf(BOARD);
+    expect(answer).toEqual({ ownerId: OWNER, brandInShop: null, hasLogo: true, record: { grantTier: "high", grantEndsAt: ends } });
+    expect(Object.keys(answer!).sort()).toEqual(["brandInShop", "hasLogo", "ownerId", "record"]);
+    expect(Object.keys(answer!.record).sort()).toEqual(["grantEndsAt", "grantTier"]);
+  });
+
+  it("an owner with no record (the join found nothing): a record of two nulls, which the reader reads as a free account", async () => {
+    fake.answer.rows = [{ ownerId: OWNER, brandInShop: false, hasLogo: false, grantTier: null, grantEndsAt: null }];
+    expect(await shopLogoOwnerOf(BOARD)).toEqual({
+      ownerId: OWNER,
+      brandInShop: false,
+      hasLogo: false,
+      record: { grantTier: null, grantEndsAt: null },
+    });
+  });
+
+  it("the tier text is handed on as stored, never tidied here: what it means is the reader's decision", async () => {
+    fake.answer.rows = [{ ownerId: OWNER, brandInShop: true, hasLogo: true, grantTier: " High ", grantEndsAt: null }];
+    expect((await shopLogoOwnerOf(BOARD))?.record).toEqual({ grantTier: " High ", grantEndsAt: null });
+  });
+
+  it("no such public board: null", async () => {
+    fake.answer.rows = [];
+    expect(await shopLogoOwnerOf(BOARD)).toBeNull();
+  });
+});
+
