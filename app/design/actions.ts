@@ -13,7 +13,7 @@
  *
  * Phase 21 (the Community Board Shop): whether a new board is public is decided here, on the server,
  * from the account's tier alone — read on the server from the app's own account record through the one
- * reader (`resolveEntitlements`), never from a claim on the session and never from anything the browser
+ * reader (`requireEntitlements`), never from a claim on the session and never from anything the browser
  * sent. An account whose tier starts boards private saves a private board; every other account saves a
  * public one (D-02, D-03, D-20; Phase 25, SRV-02). It is written once, at the insert: no update path names `isPublic` except
  * `setModelPublic`'s, so an edit or an autosave can never change a board's visibility (D-01, D-05).
@@ -43,7 +43,7 @@ import { db } from "@/lib/db/client";
 import { readDisplayNamePreference } from "@/lib/db/queries";
 import { models, userPreferences } from "@/lib/db/schema";
 import { shopWriteTargetOf } from "@/lib/db/shop-writes";
-import { TIER_UNREADABLE_MESSAGE, resolveEntitlements } from "@/lib/entitlements-server";
+import { requireEntitlements } from "@/lib/entitlements-server";
 import { resolveCarryOverTipStyle } from "@/lib/fit-defaults-server";
 import {
   buildSnapshot,
@@ -178,9 +178,8 @@ export async function saveModel(
     // could not be read is never answered as a free account: that would publish a Pro shaper's private design, so the
     // save stops here with nothing written. A would-be-public board with a name the Shop can't show is refused here
     // too, before any statement runs, so nothing is saved (D-17); a private board's name is never checked.
-    const tier = await resolveEntitlements();
-    if (tier.unreadable) throw new Error(TIER_UNREADABLE_MESSAGE);
-    const isPublic = !tier.entitlements.has("private-by-default");
+    const entitlements = await requireEntitlements();
+    const isPublic = !entitlements.has("private-by-default");
     if (isPublic && isBlockedName(trimmed)) return { ok: false, reason: "blocked-name" };
     // Quick 261215-s5k (D-04 as amended by D-36, D-39): a board in the Shop shows its maker, so a would-be-public first
     // save from an account with no display name is refused here too, before anything is written. A Pro shaper's private
@@ -374,9 +373,8 @@ export async function duplicateModel(modelId: string): Promise<DuplicateModelRes
   // Phase 21 (D-02, D-17) and Phase 25 (SRV-02): a copy is a new board, public or private by the same rule as a first
   // save — the account's tier, asked of the one reader, with an unreadable record stopping the copy before it is
   // written. A would-be-public copy whose name can't be shown in the Shop is refused before it is written.
-  const tier = await resolveEntitlements();
-  if (tier.unreadable) throw new Error(TIER_UNREADABLE_MESSAGE);
-  const isPublic = !tier.entitlements.has("private-by-default");
+  const entitlements = await requireEntitlements();
+  const isPublic = !entitlements.has("private-by-default");
   if (isPublic && isBlockedName(copyName)) return { saved: false, reason: "blocked-name" };
   // Quick 261215-s5k (D-04 as amended by D-36, D-39): a copy that would be public shows its maker, so an account with no
   // display name is refused here too, before anything is written. A Pro shaper's private copy never reads the name.
@@ -502,7 +500,7 @@ export async function setModelPublic(modelId: string, isPublic: boolean): Promis
     // to sign in.
     const practice = await standInPublicContext(modelId);
     if (practice.kind === "off") return { ok: false, reason: "signed-out" };
-    if (!isPublic && !(await resolveEntitlements()).entitlements.has("private-boards")) {
+    if (!isPublic && !(await requireEntitlements()).has("private-boards")) {
       return { ok: false, reason: "not-premium" };
     }
     if (isPublic && practice.name === null) return { ok: false, reason: "not-public" };
@@ -516,9 +514,8 @@ export async function setModelPublic(modelId: string, isPublic: boolean): Promis
   if (!isPublic) {
     // Going private is decided by the one reader over the account's own record, before any statement. A record that
     // could not be read is never answered as a free account: nothing is decided and nothing is written.
-    const tier = await resolveEntitlements();
-    if (tier.unreadable) throw new Error(TIER_UNREADABLE_MESSAGE);
-    if (!tier.entitlements.has("private-boards")) return { ok: false, reason: "not-premium" };
+    const entitlements = await requireEntitlements();
+    if (!entitlements.has("private-boards")) return { ok: false, reason: "not-premium" };
   }
 
   if (isPublic) {

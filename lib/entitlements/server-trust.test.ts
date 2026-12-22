@@ -15,8 +15,10 @@ import { describe, expect, it } from "vitest";
  *    `resolveEntitlements()`. (When Phase 29 lets a shaper choose what to BUY, that choice is not what they HAVE: name
  *    it for the price it picks, and this rule stays as it is.)
  * 2. Every Server Action that asks the reader and then writes to the database stops when the answer is "could not
- *    read", before its first write: `if (tier.unreadable) throw new Error(TIER_UNREADABLE_MESSAGE);`. A record that
- *    could not be read is not a free account. Guessing free would publish a Pro shaper's private board.
+ *    read", before its first write. The way to stop is to ask `requireEntitlements()`, which throws on an unreadable
+ *    record, so a free answer can never be guessed by a caller that forgot to look (review WR-04); the older shape,
+ *    `if (tier.unreadable) throw new Error(TIER_UNREADABLE_MESSAGE);` after `resolveEntitlements()`, is a stop too. A
+ *    record that could not be read is not a free account. Guessing free would publish a Pro shaper's private board.
  * 3. The server's tier file is imported by no browser file, and the one pure reader behind it is called from nowhere
  *    else, so there is one way to ask.
  *
@@ -348,10 +350,18 @@ function tierParameterViolation(path: string, fn: Pick<ReadFunction, "name" | "p
   return `${fn.name} in ${path} takes ${named} from the caller. A Server Action's parameters are whatever the browser sends, so what an account may do is never one of them: ask resolveEntitlements() on the server.`;
 }
 
-const ASKS_THE_READER = /\bresolveEntitlements\s*\(/;
+const ASKS_THE_READER = /\b(?:resolveEntitlements|requireEntitlements)\s*\(/;
+/** The best way to stop: this call throws on an unreadable record itself, so there is no answer to forget to check. */
+const REQUIRES_THE_ANSWER = /\brequireEntitlements\s*\(/;
 const DATABASE_WRITE = /\bdb\s*\.\s*(?:insert|update|delete|batch|execute)\s*\(/;
 /** The stop: an `if` on the unreadable answer that throws or returns. Naming the answer anywhere else is not a stop. */
 const STOPS_WHEN_UNREADABLE = /\bif\s*\(\s*[\w$.]+\s*\.\s*unreadable\s*\)\s*\{?\s*(?:throw|return)\b/;
+
+/** Where a body first stops on an unreadable record: its call to `requireEntitlements`, or its `if (x.unreadable)` stop. -1 for never. */
+function stopPosition(body: string): number {
+  const places = [body.search(STOPS_WHEN_UNREADABLE), body.search(REQUIRES_THE_ANSWER)].filter((place) => place !== -1);
+  return places.length === 0 ? -1 : Math.min(...places);
+}
 
 /** The functions in a file that write to the database themselves, or call one in the same file that does. */
 function writersIn(functions: readonly ReadFunction[]): Set<string> {
@@ -390,9 +400,9 @@ function asksAndWrites(fn: ReadFunction, writers: ReadonlySet<string>): boolean 
  */
 function guessingWriteViolation(path: string, fn: ReadFunction, writers: ReadonlySet<string>): string | null {
   if (!asksAndWrites(fn, writers)) return null;
-  const stop = fn.body.search(STOPS_WHEN_UNREADABLE);
+  const stop = stopPosition(fn.body);
   if (stop !== -1 && stop < firstWrite(fn, writers)) return null;
-  return `${fn.name} in ${path} asks the tier and writes before checking that the tier could be read. Stop first: if (tier.unreadable) throw new Error(TIER_UNREADABLE_MESSAGE); a record that could not be read is not a free account.`;
+  return `${fn.name} in ${path} asks the tier and writes before checking that the tier could be read. Stop first: ask requireEntitlements(), which throws when the record could not be read; a record that could not be read is not a free account.`;
 }
 
 /**
@@ -649,9 +659,17 @@ describe("no write guesses when the tier cannot be read (T-25-04)", () => {
     const offenders = ASKING.map(({ path, fn, writers }) => guessingWriteViolation(path, fn, writers)).filter((said) => said !== null);
     expect(offenders).toEqual([]);
     for (const { fn, writers } of ASKING) {
-      const stop = fn.body.search(STOPS_WHEN_UNREADABLE);
+      const stop = stopPosition(fn.body);
       expect(stop, fn.name).toBeGreaterThanOrEqual(0);
       expect(stop, fn.name).toBeLessThan(firstWrite(fn, writers));
+    }
+  });
+
+  it("every one of them asks through requireEntitlements, which throws on an unreadable record, and none still uses the bare answer (review WR-04)", () => {
+    for (const { path, fn } of ASKING) {
+      expect(fn.body, `${fn.name} in ${path} asks the tier and writes, so it asks requireEntitlements()`).toMatch(REQUIRES_THE_ANSWER);
+      expect(fn.body, `${fn.name} in ${path} still carries the bare answer`).not.toMatch(/\bresolveEntitlements\s*\(/);
+      expect(fn.body, `${fn.name} in ${path} still tests unreadable by hand`).not.toMatch(/\.unreadable\b/);
     }
   });
 
@@ -694,6 +712,14 @@ describe("no write guesses when the tier cannot be read (T-25-04)", () => {
       "checks in one branch's text only after another branch wrote",
       "export async function setModelPublic(id: string, isPublic: boolean) {\n  if (isPublic) await db.update(models).set({ isPublic });\n  const tier = await resolveEntitlements();\n  if (tier.unreadable) throw new Error(M);\n  await db.update(models).set({ isPublic });\n}\n",
     ],
+    [
+      "asks requireEntitlements only after it has written",
+      "export async function saveModel(name: string) {\n  await db.insert(models).values({ name });\n  const entitlements = await requireEntitlements();\n}\n",
+    ],
+    [
+      "asks requireEntitlements only after a helper in the same file wrote",
+      "async function store(name: string) {\n  await db.update(models).set({ name });\n}\n\nexport async function saveModel(name: string) {\n  await store(name);\n  const entitlements = await requireEntitlements();\n}\n",
+    ],
   ])("an invented action that %s is caught with a plain sentence", (_name, source) => {
     const { fn, writers } = invented(source);
     const said = guessingWriteViolation("app/actions/invented.ts", fn, writers);
@@ -703,7 +729,15 @@ describe("no write guesses when the tier cannot be read (T-25-04)", () => {
 
   it.each([
     [
-      "the house shape: ask, stop, decide, write",
+      "the house shape: ask requireEntitlements, decide, write",
+      'export async function saveModel(name: string) {\n  const entitlements = await requireEntitlements();\n  const isPublic = !entitlements.has("private-by-default");\n  await db.insert(models).values({ name, isPublic });\n}\n',
+    ],
+    [
+      "requireEntitlements asked first, then a helper that writes",
+      "async function store(name: string) {\n  await db.update(models).set({ name });\n}\n\nexport async function saveModel(name: string) {\n  await requireEntitlements();\n  await store(name);\n}\n",
+    ],
+    [
+      "the older house shape: ask, stop, decide, write",
       'export async function saveModel(name: string) {\n  const tier = await resolveEntitlements();\n  if (tier.unreadable) throw new Error(TIER_UNREADABLE_MESSAGE);\n  const isPublic = !tier.entitlements.has("private-by-default");\n  await db.insert(models).values({ name, isPublic });\n}\n',
     ],
     [

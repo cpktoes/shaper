@@ -25,7 +25,7 @@ import { db } from "@/lib/db/client";
 import { deleteAccountData } from "@/lib/db/account-deletion";
 import { readDisplayNamePreference } from "@/lib/db/queries";
 import { models, userPreferences } from "@/lib/db/schema";
-import { TIER_UNREADABLE_MESSAGE, resolveEntitlements } from "@/lib/entitlements-server";
+import { requireEntitlements } from "@/lib/entitlements-server";
 import { resolveCarryOverTipStyle } from "@/lib/fit-defaults-server";
 import {
   buildDesignsExport,
@@ -138,7 +138,7 @@ export async function listMyBoardIds(): Promise<ListMyBoardIdsResult> {
  *    placement never fails the import. Both dates are the database's own, now (PC14).
  * 7. Phase 21 (D-02, D-17): an imported board is a new board, so it is public or private by the rule a
  *    first save follows — private on a tier whose new boards start private, public on every other. Phase 25
- *    (SRV-02): that is asked of the one reader over the account's own record (`resolveEntitlements`), never
+ *    (SRV-02): that is asked of the one reader over the account's own record (`requireEntitlements`), never
  *    read from a claim on the session. If the record can't be read the import stops before any board is
  *    written, because guessing "free" would put a Pro shaper's boards in the Shop; the page says it couldn't
  *    import and the shaper tries again.
@@ -158,9 +158,8 @@ export async function importMyDesigns(boards: unknown, includeCopies: unknown): 
   // the account's own record — after the request is known to be worth reading (a refused request still costs no read)
   // and before anything else. A record that could not be read is never answered as a free account: nothing is imported.
   // `premium` keeps its name: it is true for an account whose new boards start private.
-  const tier = await resolveEntitlements();
-  if (tier.unreadable) throw new Error(TIER_UNREADABLE_MESSAGE);
-  const premium = tier.entitlements.has("private-by-default");
+  const entitlements = await requireEntitlements();
+  const premium = entitlements.has("private-by-default");
 
   // Quick 261215-s5k (D-04 as amended by D-36, D-39): a board that goes public shows its maker, so with no display name
   // every board is imported private — the import keeps every board, as it does for a name the Shop can't show (D-17).

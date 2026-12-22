@@ -285,7 +285,7 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
  * provider already shows the change, and a refresh would only send the logo back down (research Pitfall 8).
  *
  * Phase 25 (SRV-02; T-25-01): what `brandWriteAllowed` is handed is the one reader's answer over the account's own
- * record (`resolveEntitlements`), never the session's claims, and a record that could not be read throws before the gate
+ * record (`requireEntitlements`, which throws on a record that could not be read), never the session's claims, and a record that could not be read throws before the gate
  * is asked and before any database call.
  */
 describe("every brand write re-checks premium on the server (Phase 19, D-05)", () => {
@@ -308,16 +308,15 @@ describe("every brand write re-checks premium on the server (Phase 19, D-05)", (
     for (const fn of exportedAsyncFunctions(brandSource)) {
       const authIndex = fn.body.indexOf("await auth()");
       const signedOut = fn.body.indexOf("if (!userId) return signedOutBrandSave();");
-      const asked = fn.body.indexOf("const tier = await resolveEntitlements();");
-      const unreadable = fn.body.search(/if\s*\(tier\.unreadable\)\s*throw new Error\(TIER_UNREADABLE_MESSAGE\)/);
-      const gate = fn.body.search(
-        /if\s*\(!brandWriteAllowed\(\{\s*userId,\s*entitlements:\s*tier\.entitlements\s*\}\)\)\s*return brandRefused\("locked"\)/,
-      );
+      const asked = fn.body.indexOf("const entitlements = await requireEntitlements();");
+      // requireEntitlements throws on an unreadable record itself: there is no answer in hand to forget to check.
+      const unreadable = asked;
+      const gate = fn.body.search(/if\s*\(!brandWriteAllowed\(\{\s*userId,\s*entitlements\s*\}\)\)\s*return brandRefused\("locked"\)/);
       const dbCallIndex = fn.body.search(/\bdb\.(select|insert|update|delete)\s*\(/);
       // A signed-out caller is turned away first, exactly as before: the practice path never asks the tier.
       expect(signedOut, `${fn.name} no longer turns a signed-out caller away first`).toBeGreaterThan(authIndex);
       expect(asked, `${fn.name} never asks the one reader`).toBeGreaterThan(signedOut);
-      expect(unreadable, `${fn.name} does not throw on an unreadable tier`).toBeGreaterThan(asked);
+      expect(fn.body, `${fn.name} tests unreadable by hand instead of asking requireEntitlements`).not.toMatch(/\.unreadable\b/);
       expect(gate, `${fn.name} asks the gate before it has refused an unreadable tier`).toBeGreaterThan(unreadable);
       expect(dbCallIndex, `${fn.name} writes before the gate`).toBeGreaterThan(gate);
       // The session's claims are not read at all: a Pro mark set by hand in Clerk unlocks nothing (T-25-01).
@@ -519,9 +518,9 @@ describe("Import my designs only adds (quick 261103-k8o)", () => {
  * account's tier — never by an edit, never from the browser — and only `setModelPublic` changes it afterwards,
  * on the shaper's own row. A copy's one write to its original is `copy_count + 1`, naming nobody.
  *
- * Phase 25 (SRV-02; T-25-01, T-25-04): the account's tier is asked of the one reader (`resolveEntitlements`, over the
- * app's own account record), never read from the session's claims, and a tier that could not be read stops a first
- * save, a copy and an import before anything is inserted.
+ * Phase 25 (SRV-02; T-25-01, T-25-04): the account's tier is asked of the one reader (`requireEntitlements` over the
+ * app's own account record, which throws when the record could not be read), never read from the session's claims, and a
+ * tier that could not be read stops a first save, a copy and an import before anything is inserted.
  */
 describe("the Community Board Shop's visibility (Phase 21, 21-04)", () => {
   const actionsSource = stripComments(readFileSync(ACTIONS_PATH, "utf8"));
@@ -551,7 +550,7 @@ describe("the Community Board Shop's visibility (Phase 21, 21-04)", () => {
 
   it("saveModel decides public from the account's tier and checks the name before any insert", () => {
     const save = body(actionsSource, "saveModel");
-    expect(save).toMatch(/const\s+isPublic\s*=\s*!tier\.entitlements\.has\("private-by-default"\)/);
+    expect(save).toMatch(/const\s+isPublic\s*=\s*!entitlements\.has\("private-by-default"\)/);
     const blocked = save.indexOf("isBlockedName(");
     expect(blocked).toBeGreaterThanOrEqual(0);
     expect(blocked).toBeLessThan(save.indexOf("db.insert("));
@@ -591,15 +590,13 @@ describe("the Community Board Shop's visibility (Phase 21, 21-04)", () => {
     const fn = body(actionsSource, "setModelPublic");
     const firstStatement = fn.search(/\bdb\.(select|update)\(/);
     // Signed in: the reader is asked, an unreadable record throws, and the refusal follows, all ahead of the database.
-    const asked = fn.indexOf("const tier = await resolveEntitlements();");
-    const unreadable = fn.search(/if\s*\(tier\.unreadable\)\s*throw new Error\(TIER_UNREADABLE_MESSAGE\)/);
-    const refusal = fn.search(/!tier\.entitlements\.has\("private-boards"\)\)\s*return\s*\{\s*ok:\s*false,\s*reason:\s*"not-premium"/);
+    const asked = fn.indexOf("const entitlements = await requireEntitlements();");
+    const refusal = fn.search(/!entitlements\.has\("private-boards"\)\)\s*return\s*\{\s*ok:\s*false,\s*reason:\s*"not-premium"/);
     expect(asked).toBeGreaterThanOrEqual(0);
-    expect(unreadable).toBeGreaterThan(asked);
-    expect(refusal).toBeGreaterThan(unreadable);
+    expect(refusal).toBeGreaterThan(asked);
     expect(refusal).toBeLessThan(firstStatement);
     // The practice rack's signed-out branch asks the same reader for the same feature.
-    expect(fn).toMatch(/!isPublic\s*&&\s*!\(await resolveEntitlements\(\)\)\.entitlements\.has\("private-boards"\)/);
+    expect(fn).toMatch(/!isPublic\s*&&\s*!\(await requireEntitlements\(\)\)\.has\("private-boards"\)/);
     // The session's claims are not read here at all: a Pro mark set by hand in Clerk decides nothing.
     expect(fn).not.toMatch(/sessionClaims|isPremiumClaims/);
   });
@@ -613,13 +610,13 @@ describe("the Community Board Shop's visibility (Phase 21, 21-04)", () => {
       const fn = body(source, name);
       const firstInsert = fn.indexOf("db.insert(");
       expect(firstInsert, `${name} inserts nothing`).toBeGreaterThanOrEqual(0);
-      // The house shape, in order: ask the reader, refuse on an unreadable record, and only then decide and write.
-      const asked = fn.indexOf("const tier = await resolveEntitlements();");
-      const unreadable = fn.search(/if\s*\(tier\.unreadable\)\s*throw new Error\(TIER_UNREADABLE_MESSAGE\)/);
-      const decided = fn.indexOf('tier.entitlements.has("private-by-default")');
+      // The house shape, in order: ask the reader through requireEntitlements (it throws on an unreadable record, so
+      // nothing is decided on a guess), and only then decide and write.
+      const asked = fn.indexOf("const entitlements = await requireEntitlements();");
+      const unreadable = asked;
+      const decided = fn.indexOf('entitlements.has("private-by-default")');
       expect(asked, `${name} never asks the one reader`).toBeGreaterThanOrEqual(0);
-      expect(fn.indexOf("tier.unreadable"), `${name} never names tier.unreadable`).toBeGreaterThan(asked);
-      expect(unreadable, `${name} does not throw on an unreadable tier`).toBeGreaterThan(asked);
+      expect(fn, `${name} tests unreadable by hand instead of asking requireEntitlements`).not.toMatch(/\.unreadable\b/);
       expect(decided, `${name} decides before it has refused an unreadable tier`).toBeGreaterThan(unreadable);
       expect(decided, `${name} inserts before it has decided`).toBeLessThan(firstInsert);
       expect(unreadable, `${name} inserts before it has refused an unreadable tier`).toBeLessThan(firstInsert);
@@ -633,11 +630,11 @@ describe("the Community Board Shop's visibility (Phase 21, 21-04)", () => {
 
   it("duplicateModel and importMyDesigns decide visibility from the account's tier", () => {
     const duplicate = body(actionsSource, "duplicateModel");
-    expect(duplicate).toMatch(/await resolveEntitlements\(\)/);
-    expect(duplicate).toMatch(/const\s+isPublic\s*=\s*!tier\.entitlements\.has\("private-by-default"\)/);
+    expect(duplicate).toMatch(/await requireEntitlements\(\)/);
+    expect(duplicate).toMatch(/const\s+isPublic\s*=\s*!entitlements\.has\("private-by-default"\)/);
     const importer = body(accountSource, "importMyDesigns");
-    expect(importer).toMatch(/await resolveEntitlements\(\)/);
-    expect(importer).toMatch(/const\s+premium\s*=\s*tier\.entitlements\.has\("private-by-default"\)/);
+    expect(importer).toMatch(/await requireEntitlements\(\)/);
+    expect(importer).toMatch(/const\s+premium\s*=\s*entitlements\.has\("private-by-default"\)/);
     // Each insert is bounded to its OWN text — from its `db.insert(` to the next db call, and within that to the close of
     // its `.values({ … })` — so a statement with no `.returning(` (or one that borrows an `isPublic` written in a later
     // statement) can never pass by accident (review WT-07).

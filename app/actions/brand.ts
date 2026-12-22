@@ -7,7 +7,7 @@
  * always comes from the session. Mechanically enforced by `lib/db/ownership.test.ts`.
  *
  * D-05: premium is decided on the server, on every write. Right after `await auth()` each action asks the one reader
- * what the account may do (`resolveEntitlements`, over the app's own account record through the tier table; Phase 25,
+ * what the account may do (`requireEntitlements`, over the app's own account record through the tier table; Phase 25,
  * SRV-02) and then `brandWriteAllowed` (signed in AND a tier with branding); a signed-out, free or lapsed caller is
  * refused and nothing is written. The session's claims are never read, so a Pro mark set by hand in Clerk unlocks
  * nothing. The refusal is an answer, never a thrown error and never the stored data: each action returns
@@ -46,7 +46,7 @@ import {
 } from "@/lib/brand-preference";
 import { db } from "@/lib/db/client";
 import { userPreferences } from "@/lib/db/schema";
-import { TIER_UNREADABLE_MESSAGE, resolveEntitlements } from "@/lib/entitlements-server";
+import { requireEntitlements } from "@/lib/entitlements-server";
 
 /**
  * A signed-out save writes nothing and says so: `{ saved: false, reason: "signed-out" }`. Only the dev-only stand-in
@@ -74,9 +74,8 @@ export async function saveBrandLogo(
 ): Promise<BrandSaveResult> {
   const { userId } = await auth();
   if (!userId) return signedOutBrandSave();
-  const tier = await resolveEntitlements();
-  if (tier.unreadable) throw new Error(TIER_UNREADABLE_MESSAGE);
-  if (!brandWriteAllowed({ userId, entitlements: tier.entitlements })) return brandRefused("locked");
+  const entitlements = await requireEntitlements();
+  if (!brandWriteAllowed({ userId, entitlements })) return brandRefused("locked");
 
   const columns = parseBrandLogoUpload(logo);
   if (columns === null) return brandRefused("refused");
@@ -103,9 +102,8 @@ export async function saveBrandWallLogo(
 ): Promise<BrandSaveResult> {
   const { userId } = await auth();
   if (!userId) return signedOutBrandSave();
-  const tier = await resolveEntitlements();
-  if (tier.unreadable) throw new Error(TIER_UNREADABLE_MESSAGE);
-  if (!brandWriteAllowed({ userId, entitlements: tier.entitlements })) return brandRefused("locked");
+  const entitlements = await requireEntitlements();
+  if (!brandWriteAllowed({ userId, entitlements })) return brandRefused("locked");
 
   const columns = parseBrandWallLogoUpload(logo);
   if (columns === null) return brandRefused("refused");
@@ -128,9 +126,8 @@ export async function saveBrandWallLogo(
 export async function saveBrandPreference(patch: BrandPatch): Promise<BrandSaveResult> {
   const { userId } = await auth();
   if (!userId) return signedOutBrandSave();
-  const tier = await resolveEntitlements();
-  if (tier.unreadable) throw new Error(TIER_UNREADABLE_MESSAGE);
-  if (!brandWriteAllowed({ userId, entitlements: tier.entitlements })) return brandRefused("locked");
+  const entitlements = await requireEntitlements();
+  if (!brandWriteAllowed({ userId, entitlements })) return brandRefused("locked");
 
   const columns = parseBrandPatch(patch);
   if (columns === null || Object.keys(columns).length === 0) return brandRefused("refused");

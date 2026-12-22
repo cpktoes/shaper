@@ -36,10 +36,12 @@ vi.mock("@/lib/db/queries", () => ({ readDisplayNamePreference }));
  * turns it on.
  */
 const resolveEntitlements = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/entitlements-server", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/entitlements-server")>()),
-  resolveEntitlements,
-}));
+vi.mock("@/lib/entitlements-server", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/entitlements-server")>();
+  // The actions ask requireEntitlements. Its stop on an unreadable record is the real one (`entitlementsOrThrow`); only
+  // where the answer comes from is the fake.
+  return { ...real, resolveEntitlements, requireEntitlements: async () => real.entitlementsOrThrow(await resolveEntitlements()) };
+});
 function accountRecordIs(record: AccountRecord | null, options: { unreadable?: boolean; switchOn?: boolean } = {}) {
   resolveEntitlements.mockResolvedValue({
     userId: session.userId,

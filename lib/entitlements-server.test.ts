@@ -38,7 +38,9 @@ vi.mock("@/lib/db/queries", () => ({ readAccountEntitlement }));
 
 const {
   TIER_UNREADABLE_MESSAGE,
+  entitlementsOrThrow,
   ownerEntitlements,
+  requireEntitlements,
   resolveEntitlements,
   resolveEntitlementsHandoff,
   resolveEntitlementsNow,
@@ -129,6 +131,39 @@ describe("a signed-in shaper is answered from their own record", () => {
 
   it("what a write says when the record can't be read is one plain sentence", () => {
     expect(TIER_UNREADABLE_MESSAGE).toBe("Couldn't check your account just now. Try again.");
+  });
+});
+
+describe("requireEntitlements: the way a check that writes asks (review WR-04)", () => {
+  it("answers the account's entitlements when its record was read", async () => {
+    readAccountEntitlement.mockResolvedValue(HIGH);
+    const entitlements = await requireEntitlements();
+    expect(entitlements.tier).toBe("high");
+    expect(entitlements.has("private-by-default")).toBe(true);
+  });
+
+  it("an account with no record is a free account, not an error", async () => {
+    const entitlements = await requireEntitlements();
+    expect(entitlements.tier).toBe("free");
+  });
+
+  it("throws the plain sentence when the record could not be read, so a free answer can never be guessed", async () => {
+    readAccountEntitlement.mockRejectedValue(new Error("connection reset"));
+    await expect(requireEntitlements()).rejects.toThrow(TIER_UNREADABLE_MESSAGE);
+  });
+
+  it("a signed-out visitor is answered free without a throw and without a database read", async () => {
+    session.userId = null;
+    const entitlements = await requireEntitlements();
+    expect(entitlements.tier).toBe("free");
+    expect(readAccountEntitlement).not.toHaveBeenCalled();
+  });
+
+  it("entitlementsOrThrow is the one place the unreadable answer turns into a stop", async () => {
+    readAccountEntitlement.mockResolvedValue(HIGH);
+    const readable = await resolveEntitlementsNow();
+    expect(entitlementsOrThrow(readable)).toBe(readable.entitlements);
+    expect(() => entitlementsOrThrow({ ...readable, unreadable: true })).toThrow(TIER_UNREADABLE_MESSAGE);
   });
 });
 

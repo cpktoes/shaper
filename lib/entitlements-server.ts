@@ -9,8 +9,9 @@
  *   here, so a mark someone sets by hand in Clerk's dashboard turns nothing on.
  * - **Signed in:** the account's own record (`readAccountEntitlement`), read once per request however many checks ask.
  *   An account with no record is a free account. A read that fails is reported as `unreadable`, never as a quiet free
- *   answer: a check that writes must refuse instead of guessing (`TIER_UNREADABLE_MESSAGE`), and a page only draws the
- *   free answer and knows it could not check.
+ *   answer: a check that writes asks `requireEntitlements()`, which throws `TIER_UNREADABLE_MESSAGE` instead of
+ *   guessing, and a page that only draws asks `resolveEntitlements()` and gets the free answer beside the fact that
+ *   it could not check.
  * - **Signed out:** never a database read. A visitor is free. In the browser suite alone, the brand stand-in's cookie
  *   (`lib/brand/brand-stand-in.ts`) hands the reader a pretend high-tier record, so a signed-out test can see what a Pro
  *   shaper sees; the reader still decides under the real switch, exactly as it would for a real account.
@@ -121,6 +122,26 @@ export async function resolveEntitlementsNow(): Promise<ResolvedEntitlements> {
 
 /** What the caller of this request may do. One record read per request, however many checks ask. */
 export const resolveEntitlements = cache(resolveEntitlementsNow);
+
+/**
+ * An answer's entitlements, or a throw of `TIER_UNREADABLE_MESSAGE` when the account's record could not be read. The
+ * one place the "could not read" case turns into a stop, so a check that writes never sees the ready-made free answer
+ * that travels beside it.
+ */
+export function entitlementsOrThrow(resolved: Pick<ResolvedEntitlements, "unreadable" | "entitlements">): Entitlements {
+  if (resolved.unreadable) throw new Error(TIER_UNREADABLE_MESSAGE);
+  return resolved.entitlements;
+}
+
+/**
+ * What the caller may do, for a check that WRITES: the answer, or a throw when the account's record could not be read.
+ * A record that could not be read is not a free account, and guessing free would publish a Pro shaper's private board.
+ * Use `resolveEntitlements` only on a path that merely draws; every Server Action that writes asks here, and
+ * `lib/entitlements/server-trust.test.ts` holds that line (review WR-04).
+ */
+export async function requireEntitlements(): Promise<Entitlements> {
+  return entitlementsOrThrow(await resolveEntitlements());
+}
 
 /**
  * What ANOTHER account may do, from its record (the Shop's logo beside a board: the question is about the board's
