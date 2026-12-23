@@ -46,6 +46,7 @@ import { fileNameFromDisposition } from "@/components/pro-files/pro-file-copy";
 import type { UnitsSystem } from "@/lib/geometry/units";
 import type { DesignSnapshotFields } from "@/lib/models/design-snapshot";
 import {
+  PRO_FILE_DOWNLOAD_MAX_MS,
   PRO_FILE_FIELDS,
   PRO_FILE_POLL_MS,
   PRO_FILE_ROUTE,
@@ -110,8 +111,12 @@ export type ProFileFetchResult =
   | { kind: "offline" }
   | { kind: "failed" };
 
-/** How long the hidden frame stays after an answer: the browser's save is still running through it. */
-const FRAME_LINGER_MS = 60_000;
+/**
+ * How long the hidden frame stays after an answer: the browser's save may still be running through it, and the route
+ * lets a download run for two minutes (a slow phone, a 26 MB file). So the frame stays as long as the route allows a
+ * download, never less (code review IN-06). An empty hidden frame costs the page nothing while it waits.
+ */
+export const PRO_FILE_FRAME_LINGER_MS = PRO_FILE_DOWNLOAD_MAX_MS;
 
 /**
  * How long after an answer's page has loaded in the hidden frame the page looks one last time for the cookie. When the
@@ -282,8 +287,8 @@ function startOneTap(request: ProFileRequest): { done: Promise<ProFileOutcome>; 
       if (raw === null) return false;
       removeCookie(cookieName);
       stopWaiting();
-      // The save is still running through the frame, so it stays a minute longer.
-      frameRemoval = window.setTimeout(() => frame.remove(), FRAME_LINGER_MS);
+      // The save may still be running through the frame, so it stays for as long as the route allows a download.
+      frameRemoval = window.setTimeout(() => frame.remove(), PRO_FILE_FRAME_LINGER_MS);
       const result = parseProFileResult(raw);
       if (result === null) resolve({ kind: "failed" });
       else if (result.ok) resolve({ kind: "saved", counts: result.counts });

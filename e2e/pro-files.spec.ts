@@ -3,7 +3,7 @@ import { expect, test, type Download, type Page, type Request } from "@playwrigh
 import { THREE_D_COPY } from "../components/3d/three-d-copy";
 import { BOARD_LOCK_COPY } from "../components/design/board-lock-copy";
 import { PRO_FILE_COPY } from "../components/pro-files/pro-file-copy";
-import { PRO_FILE_DELIVERY_TEST_KEY } from "../components/pro-files/pro-file-delivery";
+import { PRO_FILE_DELIVERY_TEST_KEY, PRO_FILE_FRAME_LINGER_MS } from "../components/pro-files/pro-file-delivery";
 import { RACK_COPY } from "../components/setup/rack-config";
 import { presetDesignFields } from "../lib/blanks/preset-blanks";
 import { CNC_LAYERS } from "../lib/export/cnc-files";
@@ -591,6 +591,29 @@ test.describe("Export STEP File and Export 3D .dxf File on the 3D page", () => {
     // Let through, the next press saves.
     await answer.stop();
     await saveStep(page, "Shortboard");
+  });
+
+  // Code review IN-06: the route lets a download run for two minutes, so the frame it runs through must stay that long.
+  test("premium, one tap: the hidden frame a file saves through stays the two minutes the route allows a download, then goes", async ({ page }) => {
+    await brandStandIn(page, "wide");
+    await keepBoard(page, "Shortboard", "Shortboard");
+    await page.goto("/design/3d");
+    await waitForBoard(page);
+    const frames = page.locator('iframe[name^="pro-file-"]');
+    await expect(frames).toHaveCount(0);
+    // The page's clock is the test's from here: the two minutes are moved forward, never slept through.
+    await page.clock.install();
+
+    await saveStep(page, "Shortboard");
+    await expect(frames).toHaveCount(1);
+    // A minute on, where the frame used to be removed, it is still there; and a second short of the two minutes.
+    await page.clock.fastForward(61_000);
+    await expect(frames).toHaveCount(1);
+    await page.clock.fastForward(PRO_FILE_FRAME_LINGER_MS - 61_000 - 5_000);
+    await expect(frames).toHaveCount(1);
+    await page.clock.fastForward(10_000);
+    await expect(frames).toHaveCount(0);
+    expect(PRO_FILE_FRAME_LINGER_MS).toBe(120_000);
   });
 
   test("premium, no connection (D-04): the offline line at once on either button, and nothing asked", async ({ page }) => {

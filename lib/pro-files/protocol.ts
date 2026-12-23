@@ -135,6 +135,14 @@ export const PRO_FILE_POLL_MS = 250;
 export const PRO_FILE_TIMEOUT_MS = 45_000;
 
 /**
+ * The longest the route lets one answer run, download included, in milliseconds: its own `maxDuration` of 120 seconds
+ * (`app/api/pro-files/route.ts`, which must write the number out for Next to read it). The page keeps the hidden frame a
+ * file is saved through for this long after the answer begins, so a slow phone's download is never cut short by the
+ * page tidying up. `lib/pro-files/route-source.test.ts` holds the two numbers together.
+ */
+export const PRO_FILE_DOWNLOAD_MAX_MS = 120_000;
+
+/**
  * The longest the server spends making one file, in milliseconds. The largest real file (a 12'0" board's STEP) takes
  * about a second and a half, so 15 seconds is ten times what any real board needs. A build still running then is
  * stopped and answered "could not be made", with nothing counted (`lib/pro-files/build-limit.ts`). Well under the
