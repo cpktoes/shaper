@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
-import { devices, expect, test, type Download, type Locator, type Page } from "@playwright/test";
+import { devices, expect, test, type Download, type Locator, type Page, type Request } from "@playwright/test";
 import { THREE_D_COPY } from "../components/3d/three-d-copy";
+import { PRO_FILE_COPY } from "../components/pro-files/pro-file-copy";
+import { PRO_FILE_DELIVERY_TEST_KEY } from "../components/pro-files/pro-file-delivery";
 import { presetDesignFields } from "../lib/blanks/preset-blanks";
 import { brdFileBottom, readBrdText } from "../lib/export/brd";
 import { brdFinFields, finMarksOfPlacement } from "../lib/geometry/brd-fins";
@@ -23,22 +25,31 @@ import { boardFileStem } from "../lib/models/board-file";
 import type { DesignSnapshotFields } from "../lib/models/design-snapshot";
 import { OPEN_BOARD_STORAGE_KEY, openBoardCopyJson } from "../lib/models/open-board";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
+import { brdProFile } from "../lib/pro-files/brd-file";
+import { PRO_FILE_FIELDS } from "../lib/pro-files/protocol";
 import { setMetricUnits } from "./helpers/guide";
+import { answerRoute, becomeNewVisitor, holdRoute, routeRequestsOf } from "./helpers/pro-files";
 import { goToScreen } from "./helpers/screens";
 
 /**
- * Export .brd File (Phase 16, plan 12; D-14, D-15 as amended by D-23, D-16; quick 261110-tvk): one tap on the 3D panel
- * downloads one AkuShaper board file of the board the screen draws, named from the board, with a status line that says
- * what arrived. Every downloaded file is unlocked and read back with the writer's own readers (`unscrambleBrd`,
- * `readBrdText`), every expected name comes from `boardFileStem`, and every word from `THREE_D_COPY`, so nothing here
- * is typed twice.
+ * Export .brd File (Phase 16, plan 12; D-14, D-15 as amended by D-23, D-16; quick 261110-tvk; Phase 26, D-03, D-07): a
+ * tap on the 3D panel asks the server for one AkuShaper board file of the board the screen draws, and the Board file
+ * preview opens, drawn from the server's own bytes; its Save .brd File downloads those bytes, named from the board, and
+ * the status line says what arrived. Every downloaded file is unlocked and read back with the writer's own readers
+ * (`unscrambleBrd`, `readBrdText`), every expected name comes from `boardFileStem`, and every word from `THREE_D_COPY`,
+ * so nothing here is typed twice; and a saved file is compared byte for byte with the board-file writer's own
+ * (`brdProFile`) for the board the page posted.
  *
- * The download is started inside the tap (Safari refuses one started after it), and the iPhone project is WebKit, so
- * these cases prove it there too. Every case runs signed out.
+ * The download is started inside the Save tap (Safari refuses one started after it), and the iPhone project is WebKit,
+ * so these cases prove it there too. Every case runs signed out with no plan, as its own visitor (`becomeNewVisitor`),
+ * so no test's files count against another's 25 an hour: a .brd is no one's premium file until charging starts (D-07).
  */
 
 /** WebKit draws its first frame more slowly on the suite's development server (about 5 s measured). */
 const FIRST_FRAME_MS = 30_000;
+
+/** How long the server's file may take to arrive on the suite's development server: it compiles the route on the first ask. */
+const ARRIVE_MS = 120_000;
 
 /** The board name case 1 types into SUMMARY's Board Name box: an inch mark the file names must drop. */
 const FISH_NAME = `Fish 5'10"`;
@@ -139,11 +150,11 @@ const channelsNote = (page: Page) => page.locator("[data-three-d-export]").getBy
 const previewDialog = (page: Page) => page.locator("[data-brd-preview]");
 const previewSave = (page: Page) => previewDialog(page).getByRole("button", { name: THREE_D_COPY.previewSave, exact: true });
 
-/** Taps Export .brd File and waits for the preview to open: nothing has been downloaded yet. */
+/** Taps Export .brd File and waits for the server's file and the preview drawn from it: nothing has been downloaded yet. */
 async function openPreview(page: Page) {
   await expect(exportButton(page)).toBeEnabled();
   await exportButton(page).click();
-  await expect(previewDialog(page)).toBeVisible();
+  await expect(previewDialog(page)).toBeVisible({ timeout: ARRIVE_MS });
   await expect(previewDialog(page).getByText(THREE_D_COPY.previewTitle, { exact: true })).toBeVisible();
 }
 
@@ -193,6 +204,13 @@ async function tapSliceLine(page: Page, view: "top" | "side", number: number) {
   }
 }
 
+/** The board-file writer's own bytes for the board a request to the route posted: what the saved file must be. */
+function writerBytesFor(request: Request): Uint8Array {
+  const sent = new URLSearchParams(request.postData() ?? "");
+  expect(sent.get(PRO_FILE_FIELDS.kind)).toBe("brd");
+  return brdProFile(JSON.parse(sent.get(PRO_FILE_FIELDS.payload) ?? "null") as DesignSnapshotFields).bytes;
+}
+
 /** The downloaded file's bytes, read from where the browser put it. */
 async function downloadedBytes(download: Download): Promise<Uint8Array> {
   const path = await download.path();
@@ -220,8 +238,9 @@ async function expectWholeBrd(page: Page, download: Download, boardName: string)
 }
 
 test.beforeEach(async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   await dismissStrips(page);
+  await becomeNewVisitor(page);
 });
 
 test.describe("Export .brd File on the 3D screen", () => {
@@ -327,6 +346,7 @@ test.describe("Export .brd File on the 3D screen", () => {
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "the switches' views are proven on every project in three-d-show; the bytes here");
+    const asked = routeRequestsOf(page);
     await keepBoard(page, "Fish");
     await page.goto("/design/3d");
     const host = await waitForBoard(page);
@@ -337,6 +357,9 @@ test.describe("Export .brd File on the 3D screen", () => {
     await expect(corner(THREE_D_COPY.wireView)).toHaveAttribute("aria-pressed", "false");
     const first = await exportFile(page);
     const firstBytes = await downloadedBytes(first);
+    // The file the shaper saved is, byte for byte, the board-file writer's own for the board the page posted.
+    expect(asked).toHaveLength(1);
+    expect(Buffer.from(firstBytes).equals(Buffer.from(writerBytesFor(asked[0]))), "the saved file is the writer's file").toBe(true);
 
     // Fins off, Blank on, Contour Stripes on: everything the picture can add or take away, flipped.
     await corner(THREE_D_COPY.fins).click();
@@ -397,10 +420,10 @@ test.describe("Export .brd File on the 3D screen", () => {
 
   test("6. a failure says so in warning ink, and pressing Export again is the retry", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "a forced failure; the download itself is proven on every project above");
-    // The browser refuses to make an address for the file until the test lets it.
+    // The browser refuses to make an address for the file until the test lets it: a failure at the Save tap.
     await page.addInitScript(() => {
       const original = URL.createObjectURL.bind(URL);
-      (window as unknown as { __failExport: boolean }).__failExport = true;
+      (window as unknown as { __failExport: boolean }).__failExport = false;
       URL.createObjectURL = (blob: Blob | MediaSource) => {
         if ((window as unknown as { __failExport: boolean }).__failExport) throw new Error("test: no address for the file");
         return original(blob);
@@ -410,17 +433,35 @@ test.describe("Export .brd File on the 3D screen", () => {
     page.on("console", (message) => {
       if (message.type() === "error") errors.push(message.text());
     });
+    const downloads: string[] = [];
+    page.on("download", (download) => downloads.push(download.suggestedFilename()));
     await page.goto("/design/3d");
     await waitForBoard(page);
-    // The failure now comes at Save, the moment the download starts: the dialog closes and the page says so.
+
+    // The server could not make the file: no preview opens, the line says so in warning ink, and Export is live again.
+    const answer = await answerRoute(page, { status: 500, result: "err:fail" });
+    await exportButton(page).click();
+    await expect(exportStatus(page)).toHaveText(THREE_D_COPY.exportFailed, { timeout: 30_000 });
+    await expect(exportStatus(page)).toHaveClass(/text-surf-warning-ink/);
+    expect(answer.answered()).toBe(1);
+    await expect(previewDialog(page)).toHaveCount(0);
+    await expect(exportButton(page)).toBeEnabled();
+    await expectNote(page);
+    await answer.stop();
+
+    // The file arrives, but the save itself fails at Save: the dialog closes and the page says so.
+    await page.evaluate(() => {
+      (window as unknown as { __failExport: boolean }).__failExport = true;
+    });
     await openPreview(page);
     await previewSave(page).click();
     await expect(previewDialog(page)).toHaveCount(0);
     await expect(exportStatus(page)).toHaveText(THREE_D_COPY.exportFailed);
     await expect(exportStatus(page)).toHaveClass(/text-surf-warning-ink/);
-    expect(errors.some((text) => text.includes("could not be made"))).toBe(true);
-    await expectNote(page);
+    expect(errors.some((text) => text.includes("could not be saved"))).toBe(true);
+    expect(downloads).toEqual([]);
 
+    // Pressing Export again is the retry.
     await page.evaluate(() => {
       (window as unknown as { __failExport: boolean }).__failExport = false;
     });
@@ -714,6 +755,144 @@ test.describe("Export .brd File on the 3D screen", () => {
     const header = new Map(read.header);
     expect(header.has("p51")).toBe(false);
     expect(header.get("p50")).toBe("[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]");
+  });
+
+  test("15. while the server makes the file the button waits and the line reads Making the file…; the tap posts exactly the board", async ({
+    page,
+  }) => {
+    const asked = routeRequestsOf(page);
+    const downloads: string[] = [];
+    page.on("download", (download) => downloads.push(download.suggestedFilename()));
+    await keepBoard(page, "Shortboard");
+    await page.goto("/design/3d");
+    await waitForBoard(page);
+    // Nothing is asked for when the page opens.
+    await page.waitForTimeout(1_000);
+    expect(asked).toHaveLength(0);
+
+    const hold = await holdRoute(page);
+    await exportButton(page).click();
+    await expect(exportStatus(page)).toHaveText(THREE_D_COPY.exportWorking);
+    await expect(exportStatus(page)).toHaveText("Making the file…");
+    await expect(exportStatus(page)).toHaveAttribute("data-three-d-export-status", "working");
+    await expect(exportButton(page)).toBeDisabled();
+    await expect.poll(() => hold.held()).toBe(1);
+    await expect(previewDialog(page)).toHaveCount(0);
+    await hold.release();
+
+    // The file arrives: the preview opens and the line is empty again; nothing has been downloaded.
+    await expect(previewDialog(page)).toBeVisible({ timeout: ARRIVE_MS });
+    await expect(exportStatus(page)).toHaveText("");
+    expect(downloads).toEqual([]);
+    // Exactly the four fields: the kind, the system, the token and the board. No logo, no tier.
+    expect(asked).toHaveLength(1);
+    const sent = new URLSearchParams(asked[0].postData() ?? "");
+    expect([...sent.keys()].sort()).toEqual(Object.values(PRO_FILE_FIELDS).sort());
+    expect(sent.get(PRO_FILE_FIELDS.kind)).toBe("brd");
+    expect(sent.get(PRO_FILE_FIELDS.system)).toBe("imperial");
+    const download = await savePreview(page);
+    await expectWholeBrd(page, download, "");
+    expect(Buffer.from(await downloadedBytes(download)).equals(Buffer.from(writerBytesFor(asked[0])))).toBe(true);
+  });
+
+  test("16. a signed-out visitor with no plan exports a .brd and sees its preview, and the CAD buttons stay greyed with the premium line (D-07)", async ({
+    page,
+  }) => {
+    const asked = routeRequestsOf(page);
+    await keepBoard(page, "Fish");
+    await page.goto("/design/3d");
+    await waitForBoard(page);
+    await expect(page.locator("[data-three-d-cad-locked]")).toHaveText(THREE_D_COPY.exportCadLocked);
+    await expect(page.locator("[data-three-d-step]")).toHaveAttribute("aria-disabled", "true");
+    await expect(page.locator("[data-three-d-dxf]")).toHaveAttribute("aria-disabled", "true");
+
+    await openPreview(page);
+    await expect(previewDialog(page).locator("[data-brd-preview-top] [data-brd-slice]").first()).toBeAttached();
+    const download = await savePreview(page);
+    const { sections } = await expectWholeBrd(page, download, "");
+    // The preview's facts line counted the very slices the saved file holds.
+    expect(previewOfBytes(await downloadedBytes(download)).slices.length).toBe(sections);
+    expect(asked).toHaveLength(1);
+    expect(Buffer.from(await downloadedBytes(download)).equals(Buffer.from(writerBytesFor(asked[0]))), "the writer's file").toBe(true);
+    // The CAD pair is unchanged by the .brd: still greyed, still one line.
+    await expect(page.locator("[data-three-d-cad-locked]")).toHaveCount(1);
+  });
+
+  test("17. no connection (D-04): the offline line at once, nothing asked, and Export works again once back online", async ({ page }) => {
+    const asked = routeRequestsOf(page);
+    await page.goto("/design/3d");
+    await waitForBoard(page);
+    await page.context().setOffline(true);
+    await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+    await exportButton(page).click();
+    await expect(exportStatus(page)).toHaveText(PRO_FILE_COPY.offline);
+    await expect(exportStatus(page)).toHaveText("Needs a connection, try again when you're online.");
+    await expect(exportStatus(page)).toHaveClass(/text-surf-warning-ink/);
+    await expect(exportButton(page)).toBeEnabled();
+    await expect(previewDialog(page)).toHaveCount(0);
+    expect(asked).toHaveLength(0);
+    await page.context().setOffline(false);
+    await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(true);
+    const download = await exportFile(page);
+    await expectWholeBrd(page, download, "");
+  });
+
+  test("18. the hour's cap (D-09): the line reads the server's own minutes, and no preview opens", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "an answer in the server's place; the cap's words are proven on every project in pro-files");
+    const downloads: string[] = [];
+    page.on("download", (download) => downloads.push(download.suggestedFilename()));
+    await page.goto("/design/3d");
+    await waitForBoard(page);
+    const twelve = await answerRoute(page, { status: 429, result: "err:cap:12" });
+    await exportButton(page).click();
+    await expect(exportStatus(page)).toHaveText("You've made a lot of files in the last hour, try again in 12 minutes.", {
+      timeout: 30_000,
+    });
+    await expect(exportButton(page)).toBeEnabled();
+    await expect(previewDialog(page)).toHaveCount(0);
+    await twelve.stop();
+    // The two-tap switch changes nothing for the .brd: its preview is always the second step.
+    await page.evaluate(([key]) => window.sessionStorage.setItem(key, "blob"), [PRO_FILE_DELIVERY_TEST_KEY] as const);
+    const one = await answerRoute(page, { status: 429, result: "err:cap:1" });
+    await exportButton(page).click();
+    await expect(exportStatus(page)).toHaveText(PRO_FILE_COPY.cap(1), { timeout: 30_000 });
+    await one.stop();
+    expect(downloads).toEqual([]);
+  });
+
+  test("19. an answer that arrives after the board changed is dropped: no preview opens, and Export is live again", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "a board changed mid-wait; the page's own rule, the same on every project");
+    const downloads: string[] = [];
+    page.on("download", (download) => downloads.push(download.suggestedFilename()));
+    await keepBoard(page, "Shortboard");
+    await page.goto("/design/3d");
+    await waitForBoard(page);
+
+    const hold = await holdRoute(page);
+    await exportButton(page).click();
+    await expect(exportStatus(page)).toHaveText(THREE_D_COPY.exportWorking);
+    await expect.poll(() => hold.held()).toBe(1);
+
+    // The board changes on this very page while the server works: the tail rail's Blends From, one step.
+    await panel(page).getByRole("button", { name: new RegExp(THREE_D_COPY.railBlendHeading) }).click();
+    const blends = panel(page).getByRole("slider", { name: THREE_D_COPY.tailRailBlendsFromSlider, exact: true });
+    const before = await blends.getAttribute("aria-valuenow");
+    await blends.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(blends).not.toHaveAttribute("aria-valuenow", before ?? "");
+    await expect(exportStatus(page)).toHaveText("");
+    await expect(exportButton(page)).toBeEnabled();
+
+    // The answer for the board before arrives, and is dropped.
+    await hold.release();
+    await page.waitForTimeout(3_000);
+    await expect(previewDialog(page)).toHaveCount(0);
+    expect(downloads).toEqual([]);
+    // The next press is the board as it stands now.
+    const download = await exportFile(page);
+    await expectWholeBrd(page, download, "");
   });
 });
 

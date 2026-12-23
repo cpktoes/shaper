@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Download, type Page, type Request } from "@playwright/test";
 import { THREE_D_COPY } from "../components/3d/three-d-copy";
 import { BOARD_LOCK_COPY } from "../components/design/board-lock-copy";
+import { PRO_FILE_COPY } from "../components/pro-files/pro-file-copy";
+import { PRO_FILE_DELIVERY_TEST_KEY } from "../components/pro-files/pro-file-delivery";
 import { RACK_COPY } from "../components/setup/rack-config";
 import { presetDesignFields } from "../lib/blanks/preset-blanks";
 import { CNC_LAYERS } from "../lib/export/cnc-files";
@@ -17,31 +19,38 @@ import { BANNER_DISMISSAL_KEY } from "../lib/models/banner-dismissal";
 import { boardFileStem } from "../lib/models/board-file";
 import type { DesignSnapshotFields } from "../lib/models/design-snapshot";
 import { OPEN_BOARD_STORAGE_KEY, openBoardCopyJson } from "../lib/models/open-board";
+import { PRO_FILE_FIELDS } from "../lib/pro-files/protocol";
 import { RACK_STAND_IN_ROUTE, standInRackRows } from "../lib/models/rack-stand-in";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
 import { brandStandIn } from "./helpers/brand";
 import { hideDevBadge } from "./helpers/dev-badge";
 import { forgetOpenBoardOnEveryLoad } from "./helpers/open-board";
 import { freshPracticeRack } from "./helpers/practice-rack";
+import { answerRoute, becomeNewVisitor, holdRoute, routeRequestsOf, useDelivery } from "./helpers/pro-files";
 import { goToScreen } from "./helpers/screens";
 
 /**
- * Export STEP File and Export 3D .dxf File on the 3D page (Phase 20, R2, R3, R4; D-05, D-13, D-15, D-19): a premium
- * shaper's board is made into one STEP solid and one 3D .dxf by a background worker as soon as the page has the board, and
- * each button's tap saves its file; a free or signed-out shaper sees the pair greyed with the one premium line, and the
- * page never asks for the worker or the writers.
+ * Export STEP File and Export 3D .dxf File on the 3D page (Phase 20, R2, R3, R4; D-13, D-15; Phase 26, D-01, D-04, D-09):
+ * since Phase 26 the server makes each file when its own button is pressed, and nothing before. The pressed button reads
+ * Preparing… while the server works; then the file saves (one tap, the way that ships) or, in the two-tap fallback
+ * (`useDelivery(page, "blob")`), the button reads its Save label and the second press saves it. A free or signed-out
+ * shaper sees the pair greyed with the one premium line, and the page asks the server for nothing.
  *
  * Premium is played with the dev-only brand stand-in (`brandStandIn`: `wide` is premium, `unreadable` is premium whose
- * brand failed to load, no cookie is free). Every label comes from `THREE_D_COPY`, every file name from `boardFileStem`,
- * and every downloaded file is read back with the writer's own reader (`readStep`, `readDxf`), so nothing here is typed
- * twice. The
- * iPhone project is WebKit, so the downloads are proven there too. Every case runs signed out.
+ * brand failed to load, no cookie is free); the server reads the same stand-in. Every test is its own visitor
+ * (`becomeNewVisitor`), so no test's files count against another's 25 an hour. The route is held (`holdRoute`) to read
+ * Preparing…, and answered in the server's place (`answerRoute`) for a failure or the cap. Every label comes from
+ * `THREE_D_COPY` or `PRO_FILE_COPY`, every file name from `boardFileStem`, and every saved file is read back with the
+ * writer's own reader (`readStep`, `readDxf`), so nothing here is typed twice. The iPhone project is WebKit, so the
+ * saves are proven there too. Every case runs signed out.
  */
 
 /** WebKit draws its first frame slowly on the suite's development server. */
 const FIRST_FRAME_MS = 30_000;
-/** How long the background worker may take on the development server, the 12'0" board on WebKit included. */
-const BUILD_MS = 60_000;
+/** How long a file may take to arrive from the development server: it compiles the route on the first ask. */
+const ARRIVE_MS = 120_000;
+/** Vercel's limit on an answer that is not streamed: 4.5 MB. */
+const VERCEL_UNSTREAMED_LIMIT_BYTES = 4.5 * 1024 * 1024;
 
 async function dismissStrips(page: Page) {
   await page.addInitScript(
@@ -108,7 +117,7 @@ async function waitForBoard(page: Page) {
   await expect(page.locator("[data-board-3d]")).toHaveAttribute("data-board-state", "ready", { timeout: FIRST_FRAME_MS });
 }
 
-/** A request for the CAD worker or either writer: what a free page must never make. */
+/** A request for the old background build (its worker or either writer): what no page may make any more. */
 const isBuilderRequest = (url: string) => /cad-files[._]worker|lib[/_]export[/_](step|cad-files)/.test(url);
 
 /** Every request the page and its workers make, from the first load on. */
@@ -118,36 +127,40 @@ function watchRequests(page: Page): string[] {
   return urls;
 }
 
-/**
- * Waits for the STEP button to be made live by the background worker, and answers how long that took: from the board's
- * first frame, and from the last worker the page started (in development React starts every effect twice).
- */
-async function waitForStep(page: Page, workerStarted: () => number | null) {
-  const ready = Date.now();
-  await expect(stepButton(page)).toBeEnabled({ timeout: BUILD_MS });
-  const live = Date.now();
-  await expect(stepButton(page)).toHaveText(THREE_D_COPY.exportStepButton);
-  const started = workerStarted();
-  return { fromFirstFrameMs: live - ready, fromWorkerMs: started === null ? null : live - started };
+/** Every file the browser saves, from now on. */
+function watchDownloads(page: Page): Download[] {
+  const saved: Download[] = [];
+  page.on("download", (download) => saved.push(download));
+  return saved;
 }
 
-/** Records when the page last started a worker. */
-function watchWorkers(page: Page): () => number | null {
-  let at: number | null = null;
-  page.on("worker", () => {
-    at = Date.now();
-  });
-  return () => at;
+/** The four fields a request carried, as the route reads them. */
+function sentFields(request: Request): URLSearchParams {
+  return new URLSearchParams(request.postData() ?? "");
 }
 
-/** Taps Export STEP File and reads the file the browser saved back with the writer's own reader. */
-async function saveStep(page: Page, boardName: string) {
-  const [download] = (await Promise.all([page.waitForEvent("download"), stepButton(page).click()])) as [Download, void];
-  const fileName = `${boardFileStem(boardName)}.step`;
-  expect(download.suggestedFilename()).toBe(fileName);
+/** The bytes the browser saved. */
+async function savedBytes(download: Download): Promise<Buffer> {
   const path = await download.path();
   if (!path) throw new Error("the download has no file");
-  const back = readStep(new TextDecoder().decode(readFileSync(path)));
+  return readFileSync(path);
+}
+
+/** Presses a button and answers the file the browser saved (one tap: the press itself; two taps: the Save press). */
+async function pressAndSave(page: Page, button: ReturnType<typeof stepButton>): Promise<Download> {
+  const [download] = (await Promise.all([page.waitForEvent("download", { timeout: ARRIVE_MS }), button.click()])) as [
+    Download,
+    void,
+  ];
+  return download;
+}
+
+/** Reads a saved STEP back with the writer's own reader, and checks its name. */
+async function readSavedStep(download: Download, boardName: string) {
+  const fileName = `${boardFileStem(boardName)}.step`;
+  expect(download.suggestedFilename()).toBe(fileName);
+  const bytes = await savedBytes(download);
+  const back = readStep(new TextDecoder().decode(bytes));
   expect(back.solids).toBe(1);
   expect(back.shells).toBe(1);
   expect(back.unitMm).toBe(true);
@@ -156,20 +169,18 @@ async function saveStep(page: Page, boardName: string) {
   // every edge tells a CAD program where it sits on its two faces (D-22): its two pcurves, one on each face
   expect(back.edgePcurves.edges).toBeGreaterThan(0);
   expect(back.edgePcurves.otherwise).toBe(0);
-  return { fileName, back };
+  return { fileName, back, size: bytes.byteLength };
 }
 
 /**
- * Taps Export 3D .dxf File and reads the file the browser saved back with the writer's own reader: millimetres, the four
- * curve layers and MESH, and a mesh. The slice count is the file's own: its distinct SLICES stations.
+ * Reads a saved 3D .dxf back with the writer's own reader: millimetres, the four curve layers and MESH, and a mesh. The
+ * slice count is the file's own: its distinct SLICES stations.
  */
-async function saveDxf(page: Page, boardName: string) {
-  const [download] = (await Promise.all([page.waitForEvent("download"), dxfButton(page).click()])) as [Download, void];
+async function readSavedDxf(download: Download, boardName: string) {
   const fileName = `${boardFileStem(boardName)}-3d.dxf`;
   expect(download.suggestedFilename()).toBe(fileName);
-  const path = await download.path();
-  if (!path) throw new Error("the download has no file");
-  const back = readDxf(new TextDecoder().decode(readFileSync(path)));
+  const bytes = await savedBytes(download);
+  const back = readDxf(new TextDecoder().decode(bytes));
   expect(back.header.$INSUNITS).toBe(String(DXF_MILLIMETRES));
   const layers = new Set([...back.polylines.map((p) => p.layer), ...back.faces.map((f) => f.layer)]);
   expect([...layers].sort()).toEqual(
@@ -177,17 +188,41 @@ async function saveDxf(page: Page, boardName: string) {
   );
   expect(back.faces.length).toBeGreaterThan(0);
   const slices = new Set(back.polylines.filter((p) => p.layer === CNC_LAYERS.slices).map((p) => p.points[0][0].toFixed(3))).size;
-  return { fileName, slices, faces: back.faces.length };
+  return { fileName, slices, faces: back.faces.length, size: bytes.byteLength };
+}
+
+/** One tap on Export STEP File: the file saves, and the done line names it and quotes the count read from it. */
+async function saveStep(page: Page, boardName: string) {
+  const step = await readSavedStep(await pressAndSave(page, stepButton(page)), boardName);
+  await expect(page.locator('[data-three-d-step-status="done"]')).toHaveText(
+    THREE_D_COPY.exportStepDone(step.fileName, step.back.sectionCount!),
+    { timeout: 30_000 },
+  );
+  await expect(stepButton(page)).toHaveText(THREE_D_COPY.exportStepButton);
+  return step;
+}
+
+/** One tap on Export 3D .dxf File: the file saves, and the done line quotes the file's own two counts. */
+async function saveDxf(page: Page, boardName: string) {
+  const dxf = await readSavedDxf(await pressAndSave(page, dxfButton(page)), boardName);
+  await expect(page.locator('[data-three-d-dxf-status="done"]')).toHaveText(
+    THREE_D_COPY.exportDxfDone(dxf.fileName, dxf.slices, dxf.faces),
+    { timeout: 30_000 },
+  );
+  await expect(dxfButton(page)).toHaveText(THREE_D_COPY.exportDxfButton);
+  return dxf;
 }
 
 test.beforeEach(async ({ page }) => {
   test.setTimeout(180_000);
   await dismissStrips(page);
+  await becomeNewVisitor(page);
 });
 
 test.describe("Export STEP File and Export 3D .dxf File on the 3D page", () => {
-  test("free: both buttons are greyed with the one premium line, and the page never asks for the builder", async ({ page }) => {
+  test("free: both buttons are greyed with the one premium line, and the page never asks the server", async ({ page }) => {
     const urls = watchRequests(page);
+    const asked = routeRequestsOf(page);
     await keepBoard(page, "Shortboard", "Shortboard");
     await page.goto("/design/3d");
     await waitForBoard(page);
@@ -206,29 +241,62 @@ test.describe("Export STEP File and Export 3D .dxf File on the 3D page", () => {
     await expect(cadStatuses(page)).toHaveCount(0);
     // The .brd keeps its one status line, untouched.
     await expect(brdStatus(page)).toHaveCount(1);
-    // A moment more for anything late, then: no worker and no writer was ever asked for.
+    // A press on a greyed button does nothing.
+    await stepButton(page).dispatchEvent("click");
+    await dxfButton(page).dispatchEvent("click");
+    // A moment more for anything late, then: the route was never asked, and no builder was ever loaded.
     await page.waitForTimeout(2_000);
+    expect(asked).toHaveLength(0);
     expect(urls.filter(isBuilderRequest)).toEqual([]);
   });
 
-  test("premium: Preparing… then each tap saves its file — the solid, then the 3D .dxf — each with its done line", async ({ page }, info) => {
+  test("premium, never before the tap: opening the page and changing the board ask the server nothing", async ({ page }) => {
     await brandStandIn(page, "wide");
     const urls = watchRequests(page);
-    const workerStarted = watchWorkers(page);
+    const asked = routeRequestsOf(page);
     await keepBoard(page, "Shortboard", "Shortboard");
     await page.goto("/design/3d");
     await expect(stepButton(page)).toBeVisible({ timeout: FIRST_FRAME_MS });
-    // Until the worker answers both buttons are dimmed and read Preparing… (they may already be live on a fast machine).
-    const first = (await stepButton(page).textContent()) ?? "";
-    expect([THREE_D_COPY.exportPreparing, THREE_D_COPY.exportStepButton]).toContain(first);
-    const firstDxf = (await dxfButton(page).textContent()) ?? "";
-    expect([THREE_D_COPY.exportPreparing, THREE_D_COPY.exportDxfButton]).toContain(firstDxf);
-    await waitForBoard(page);
-    const timing = await waitForStep(page, workerStarted);
-    console.log(`[pro-files] ${info.project.name} Shortboard: STEP ready ${JSON.stringify(timing)}`);
-    // One build makes both files, so the .dxf button is live with the STEP's.
-    await expect(dxfButton(page)).toBeEnabled();
+    // Live at once: no Preparing… until a press.
+    await expect(stepButton(page)).toHaveText(THREE_D_COPY.exportStepButton);
     await expect(dxfButton(page)).toHaveText(THREE_D_COPY.exportDxfButton);
+    await waitForBoard(page);
+    await expect(stepButton(page)).toBeEnabled();
+    await expect(dxfButton(page)).toBeEnabled();
+    await expect(stepButton(page)).toHaveText(THREE_D_COPY.exportStepButton);
+    await expect(dxfButton(page)).toHaveText(THREE_D_COPY.exportDxfButton);
+
+    // The board changes on TEMPLATE: an inch off its length.
+    await goToScreen(page, "TEMPLATE");
+    const slider = page.getByRole("slider", { name: "Board Length" }).first();
+    await expect(slider).toBeVisible({ timeout: 30_000 });
+    const before = await slider.getAttribute("aria-valuenow");
+    await expect(async () => {
+      await slider.focus();
+      await page.keyboard.press("ArrowLeft");
+      expect(await slider.getAttribute("aria-valuenow")).not.toBe(before);
+    }).toPass({ timeout: 30_000 });
+
+    // Back on the 3D page, the changed board: both buttons still read their export labels, and nothing was asked.
+    await goToScreen(page, "3D");
+    await waitForBoard(page);
+    await expect(stepButton(page)).toHaveText(THREE_D_COPY.exportStepButton);
+    await expect(dxfButton(page)).toHaveText(THREE_D_COPY.exportDxfButton);
+    await expect(stepButton(page)).toBeEnabled();
+    await page.waitForTimeout(2_000);
+    expect(asked).toHaveLength(0);
+    // And no page loads the old background build any more, a premium one included.
+    expect(urls.filter(isBuilderRequest)).toEqual([]);
+  });
+
+  test("premium, one tap: Preparing… on the pressed button alone, then the solid saves, then the 3D .dxf, each with its done line", async ({
+    page,
+  }) => {
+    await brandStandIn(page, "wide");
+    const asked = routeRequestsOf(page);
+    await keepBoard(page, "Shortboard", "Shortboard");
+    await page.goto("/design/3d");
+    await waitForBoard(page);
     await expect(stepButton(page)).not.toHaveAttribute("aria-disabled");
     await expect(dxfButton(page)).not.toHaveAttribute("aria-disabled");
     await expect(page.locator("[data-three-d-cad-locked]")).toHaveCount(0);
@@ -237,21 +305,46 @@ test.describe("Export STEP File and Export 3D .dxf File on the 3D page", () => {
     await expect(stepStatus(page)).toHaveText("");
     await expect(dxfStatus(page)).toHaveText("");
 
-    const { fileName, back } = await saveStep(page, "Shortboard");
+    // The server is held: Export STEP File alone reads Preparing… and takes no second press; the .dxf is untouched.
+    const hold = await holdRoute(page);
+    const download = page.waitForEvent("download", { timeout: ARRIVE_MS });
+    await stepButton(page).click();
+    await expect(stepButton(page)).toHaveText(THREE_D_COPY.exportPreparing);
+    await expect(stepButton(page)).toBeDisabled();
+    await expect(stepStatus(page)).toHaveAttribute("data-three-d-step-status", "preparing");
+    await expect(dxfButton(page)).toHaveText(THREE_D_COPY.exportDxfButton);
+    await expect(dxfButton(page)).toBeEnabled();
+    await expect.poll(() => hold.held()).toBe(1);
+    await hold.release();
+
+    const step = await readSavedStep(await download, "Shortboard");
     await expect(page.locator('[data-three-d-step-status="done"]')).toHaveText(
-      THREE_D_COPY.exportStepDone(fileName, back.sectionCount!),
+      THREE_D_COPY.exportStepDone(step.fileName, step.back.sectionCount!),
+      { timeout: 30_000 },
     );
-    await expect(stepStatus(page).locator("span.text-surf-ink")).toHaveText(fileName);
+    await expect(stepStatus(page).locator("span.text-surf-ink")).toHaveText(step.fileName);
+    await expect(stepButton(page)).toHaveText(THREE_D_COPY.exportStepButton);
+    await expect(stepButton(page)).toBeEnabled();
+
+    // The tap asked once, with exactly the four fields: the kind, the system, the token and the board. No logo, no tier.
+    expect(asked).toHaveLength(1);
+    expect(asked[0].method()).toBe("POST");
+    const sent = sentFields(asked[0]);
+    expect([...sent.keys()].sort()).toEqual(Object.values(PRO_FILE_FIELDS).sort());
+    expect(sent.get(PRO_FILE_FIELDS.kind)).toBe("step");
+    expect(sent.get(PRO_FILE_FIELDS.system)).toBe("imperial");
+    expect((JSON.parse(sent.get(PRO_FILE_FIELDS.payload) ?? "null") as DesignSnapshotFields).boardName).toBe("Shortboard");
+    expect(asked[0].postData() ?? "").not.toContain("data%3Aimage");
 
     // The 3D .dxf: its own tap, its own file, its own line quoting the file's own counts; the STEP's line stays.
     const dxf = await saveDxf(page, "Shortboard");
-    await expect(page.locator('[data-three-d-dxf-status="done"]')).toHaveText(
-      THREE_D_COPY.exportDxfDone(dxf.fileName, dxf.slices, dxf.faces),
-    );
     await expect(dxfStatus(page).locator("span.text-surf-ink")).toHaveText(dxf.fileName);
     await expect(page.locator('[data-three-d-step-status="done"]')).toHaveText(
-      THREE_D_COPY.exportStepDone(fileName, back.sectionCount!),
+      THREE_D_COPY.exportStepDone(step.fileName, step.back.sectionCount!),
     );
+    expect(asked).toHaveLength(2);
+    expect(sentFields(asked[1]).get(PRO_FILE_FIELDS.kind)).toBe("dxf");
+    expect([...sentFields(asked[1]).keys()].sort()).toEqual(Object.values(PRO_FILE_FIELDS).sort());
     // The .brd's own line is still the one status line in its block, and still empty.
     await expect(brdStatus(page)).toHaveCount(1);
     await expect(brdStatus(page)).toHaveText("");
@@ -260,8 +353,92 @@ test.describe("Export STEP File and Export 3D .dxf File on the 3D page", () => {
     expect(said).not.toContain(THREE_D_COPY.exportSwallowNote);
     expect(said).not.toContain(THREE_D_COPY.exportChannelsNote);
     expect(said).not.toContain(THREE_D_COPY.exportQuadNote);
-    // The page did ask for the worker (so the free case's watch would have seen it).
-    expect(urls.some(isBuilderRequest), `requests: ${urls.filter((u) => /worker|export/.test(u)).join(" ")}`).toBe(true);
+  });
+
+  test("premium, two taps: Preparing…, then Save STEP File with nothing saved, and the second press saves it; the same for the 3D .dxf", async ({
+    page,
+  }) => {
+    await brandStandIn(page, "wide");
+    await useDelivery(page, "blob");
+    const asked = routeRequestsOf(page);
+    const saved = watchDownloads(page);
+    await keepBoard(page, "Shortboard", "Shortboard");
+    await page.goto("/design/3d");
+    await waitForBoard(page);
+
+    const hold = await holdRoute(page);
+    await stepButton(page).click();
+    await expect(stepButton(page)).toHaveText(THREE_D_COPY.exportPreparing);
+    await expect(stepButton(page)).toBeDisabled();
+    await expect.poll(() => hold.held()).toBe(1);
+    await hold.release();
+
+    // The file is in the page: the button reads Save STEP File, live, and nothing has saved yet.
+    await expect(stepButton(page)).toHaveText(PRO_FILE_COPY.saveStep, { timeout: ARRIVE_MS });
+    await expect(stepButton(page)).toBeEnabled();
+    await expect(stepStatus(page)).toHaveText("");
+    await page.waitForTimeout(500);
+    expect(saved).toEqual([]);
+    const step = await readSavedStep(await pressAndSave(page, stepButton(page)), "Shortboard");
+    await expect(page.locator('[data-three-d-step-status="done"]')).toHaveText(
+      THREE_D_COPY.exportStepDone(step.fileName, step.back.sectionCount!),
+    );
+    await expect(stepButton(page)).toHaveText(THREE_D_COPY.exportStepButton);
+    expect(asked).toHaveLength(1);
+    expect([...sentFields(asked[0]).keys()].sort()).toEqual(Object.values(PRO_FILE_FIELDS).sort());
+
+    // The 3D .dxf, the same way.
+    await dxfButton(page).click();
+    await expect(dxfButton(page)).toHaveText(PRO_FILE_COPY.saveDxf, { timeout: ARRIVE_MS });
+    await expect(dxfButton(page)).toBeEnabled();
+    await page.waitForTimeout(500);
+    expect(saved).toHaveLength(1);
+    const dxf = await readSavedDxf(await pressAndSave(page, dxfButton(page)), "Shortboard");
+    await expect(page.locator('[data-three-d-dxf-status="done"]')).toHaveText(
+      THREE_D_COPY.exportDxfDone(dxf.fileName, dxf.slices, dxf.faces),
+    );
+    await expect(dxfButton(page)).toHaveText(THREE_D_COPY.exportDxfButton);
+    expect(asked).toHaveLength(2);
+    expect(saved).toHaveLength(2);
+  });
+
+  test("premium, two taps: a board change drops a held file, and the button reads Export STEP File again", async ({ page }) => {
+    await brandStandIn(page, "wide");
+    await useDelivery(page, "blob");
+    const saved = watchDownloads(page);
+    await keepBoard(page, "Shortboard", "Shortboard");
+    await page.goto("/design/3d");
+    await waitForBoard(page);
+
+    await stepButton(page).click();
+    await expect(stepButton(page)).toHaveText(PRO_FILE_COPY.saveStep, { timeout: ARRIVE_MS });
+
+    // The board changes on this very page: the tail rail's Blends From, one step.
+    const panel = page.locator("[data-three-d-controls]");
+    await panel.getByRole("button", { name: new RegExp(THREE_D_COPY.railBlendHeading) }).click();
+    const blends = panel.getByRole("slider", { name: THREE_D_COPY.tailRailBlendsFromSlider, exact: true });
+    const before = await blends.getAttribute("aria-valuenow");
+    await expect(async () => {
+      await blends.focus();
+      await page.keyboard.press("ArrowRight");
+      expect(await blends.getAttribute("aria-valuenow")).not.toBe(before);
+    }).toPass({ timeout: 30_000 });
+
+    // The held file was the board before: it is dropped, and nothing saved.
+    await expect(stepButton(page)).toHaveText(THREE_D_COPY.exportStepButton);
+    await expect(stepButton(page)).toBeEnabled();
+    await expect(stepStatus(page)).toHaveAttribute("data-three-d-step-status", "idle");
+    await page.waitForTimeout(500);
+    expect(saved).toEqual([]);
+
+    // Away to TEMPLATE and back, at Save STEP File again: leaving the page drops it too.
+    await stepButton(page).click();
+    await expect(stepButton(page)).toHaveText(PRO_FILE_COPY.saveStep, { timeout: ARRIVE_MS });
+    await goToScreen(page, "TEMPLATE");
+    await goToScreen(page, "3D");
+    await waitForBoard(page);
+    await expect(stepButton(page)).toHaveText(THREE_D_COPY.exportStepButton);
+    expect(saved).toEqual([]);
   });
 
   test(`premium: a name with ' and " saves as a safe file name`, async ({ page }) => {
@@ -270,7 +447,6 @@ test.describe("Export STEP File and Export 3D .dxf File on the 3D page", () => {
     await keepBoard(page, "Fish", name);
     await page.goto("/design/3d");
     await waitForBoard(page);
-    await expect(stepButton(page)).toBeEnabled({ timeout: BUILD_MS });
     const { fileName, back } = await saveStep(page, name);
     expect(fileName).toBe("Fish 5'10.step");
     expect(back.product).toMatch(/^[A-Za-z0-9 .\-_]{1,80}$/);
@@ -278,16 +454,19 @@ test.describe("Export STEP File and Export 3D .dxf File on the 3D page", () => {
     expect(dxf.fileName).toBe("Fish 5'10-3d.dxf");
   });
 
-  test("premium with a brand that failed to load: both buttons are still live", async ({ page }) => {
+  test("premium with a brand that failed to load: both buttons are live, and both files still save", async ({ page }) => {
     await brandStandIn(page, "unreadable");
     await keepBoard(page, "Shortboard", "Shortboard");
     await page.goto("/design/3d");
     await waitForBoard(page);
-    await expect(stepButton(page)).toBeEnabled({ timeout: BUILD_MS });
+    await expect(stepButton(page)).toBeEnabled();
     await expect(dxfButton(page)).toBeEnabled();
     await expect(stepButton(page)).not.toHaveAttribute("aria-disabled");
     await expect(dxfButton(page)).not.toHaveAttribute("aria-disabled");
     await expect(page.locator("[data-three-d-cad-locked]")).toHaveCount(0);
+    // The CAD files carry no logo, so the server makes them whatever the brand.
+    await saveStep(page, "Shortboard");
+    await saveDxf(page, "Shortboard");
   });
 
   test("premium on a locked board: both buttons still save", async ({ page }) => {
@@ -319,38 +498,112 @@ test.describe("Export STEP File and Export 3D .dxf File on the 3D page", () => {
     await waitForBoard(page);
     await expect(stepButton(page)).toHaveAttribute("data-lock-exempt");
     await expect(dxfButton(page)).toHaveAttribute("data-lock-exempt");
-    await expect(stepButton(page)).toBeEnabled({ timeout: BUILD_MS });
+    await expect(stepButton(page)).toBeEnabled();
     await saveStep(page, board1.name);
     await saveDxf(page, board1.name);
   });
 
-  test("premium, 12'0\" Longboard: the whole board is made in the background and saved", async ({ page }, info) => {
-    test.setTimeout(300_000);
+  test("premium, 12'0\" Longboard: both files come whole through the server, each over 4.5 MB", async ({ page }, info) => {
+    test.setTimeout(420_000);
     await brandStandIn(page, "wide");
-    const workerStarted = watchWorkers(page);
     await keepBoard(page, "Longboard", "Longboard 12ft", inchesToMm(144));
     await page.goto("/design/3d");
     await waitForBoard(page);
-    const timing = await waitForStep(page, workerStarted);
-    console.log(`[pro-files] ${info.project.name} Longboard 12'0": STEP ready ${JSON.stringify(timing)}`);
-    const { back } = await saveStep(page, "Longboard 12ft");
-    await expect(page.locator('[data-three-d-step-status="done"]')).toHaveText(
-      THREE_D_COPY.exportStepDone("Longboard 12ft.step", back.sectionCount!),
+    const started = Date.now();
+    const step = await saveStep(page, "Longboard 12ft");
+    const stepMs = Date.now() - started;
+    const dxf = await saveDxf(page, "Longboard 12ft");
+    console.log(
+      `[pro-files] ${info.project.name} Longboard 12'0": STEP ${step.size} bytes in ${stepMs} ms; 3D .dxf ${dxf.size} bytes`,
     );
+    expect(step.size).toBeGreaterThan(VERCEL_UNSTREAMED_LIMIT_BYTES);
+    expect(dxf.size).toBeGreaterThan(VERCEL_UNSTREAMED_LIMIT_BYTES);
   });
 
-  test("premium, Fish with eight channels on a Rolled Vee tail: the channelled board is made in the background and saved as one solid", async ({ page }, info) => {
+  test("premium, Fish with eight channels on a Rolled Vee tail: the channelled board saves as one solid and its 3D .dxf", async ({
+    page,
+  }, info) => {
     test.setTimeout(300_000);
     await brandStandIn(page, "wide");
-    const workerStarted = watchWorkers(page);
     await keepBoard(page, "Fish", "Fish 8 channels", undefined, rolledVeeEightChannels("Fish"));
     await page.goto("/design/3d");
     await waitForBoard(page);
-    const timing = await waitForStep(page, workerStarted);
-    console.log(`[pro-files] ${info.project.name} Fish 8 channels: STEP ready ${JSON.stringify(timing)}`);
-    const { back } = await saveStep(page, "Fish 8 channels");
-    await expect(page.locator('[data-three-d-step-status="done"]')).toHaveText(
-      THREE_D_COPY.exportStepDone("Fish 8 channels.step", back.sectionCount!),
-    );
+    const step = await saveStep(page, "Fish 8 channels");
+    const dxf = await saveDxf(page, "Fish 8 channels");
+    console.log(`[pro-files] ${info.project.name} Fish 8 channels: STEP ${step.size} bytes; 3D .dxf ${dxf.size} bytes`);
+  });
+
+  test("premium: a file the server could not make reads the failed line in warning ink, and the next press saves", async ({ page }) => {
+    await brandStandIn(page, "wide");
+    const saved = watchDownloads(page);
+    await keepBoard(page, "Shortboard", "Shortboard");
+    await page.goto("/design/3d");
+    await waitForBoard(page);
+
+    const answer = await answerRoute(page, { status: 500, result: "err:fail" });
+    await stepButton(page).click();
+    await expect(stepStatus(page)).toHaveText(THREE_D_COPY.exportFailed, { timeout: 30_000 });
+    await expect(stepStatus(page)).toHaveClass(/text-surf-warning-ink/);
+    expect(answer.answered()).toBe(1);
+    await expect(stepButton(page)).toHaveText(THREE_D_COPY.exportStepButton);
+    await expect(stepButton(page)).toBeEnabled();
+    // The other button's line is its own.
+    await expect(dxfStatus(page)).toHaveText("");
+    await dxfButton(page).click();
+    await expect(dxfStatus(page)).toHaveText(THREE_D_COPY.exportFailed, { timeout: 30_000 });
+    await page.waitForTimeout(500);
+    expect(saved).toEqual([]);
+
+    // Let through, the next press saves, and the line is the done line in muted ink.
+    await answer.stop();
+    await saveStep(page, "Shortboard");
+    await expect(stepStatus(page)).not.toHaveClass(/text-surf-warning-ink/);
+  });
+
+  test("premium, no connection (D-04): the offline line at once on either button, and nothing asked", async ({ page }) => {
+    await brandStandIn(page, "wide");
+    const asked = routeRequestsOf(page);
+    await keepBoard(page, "Shortboard", "Shortboard");
+    await page.goto("/design/3d");
+    await waitForBoard(page);
+
+    await page.context().setOffline(true);
+    await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+    await stepButton(page).click();
+    await expect(stepStatus(page)).toHaveText(PRO_FILE_COPY.offline);
+    await expect(stepStatus(page)).toHaveText("Needs a connection, try again when you're online.");
+    await expect(stepButton(page)).toHaveText(THREE_D_COPY.exportStepButton);
+    await expect(stepButton(page)).toBeEnabled();
+    await dxfButton(page).click();
+    await expect(dxfStatus(page)).toHaveText(PRO_FILE_COPY.offline);
+    expect(asked).toHaveLength(0);
+    await page.context().setOffline(false);
+  });
+
+  test("premium, the hour's cap (D-09): the line reads the server's own minutes, either way to save", async ({ page }) => {
+    await brandStandIn(page, "wide");
+    const saved = watchDownloads(page);
+    await keepBoard(page, "Shortboard", "Shortboard");
+    await page.goto("/design/3d");
+    await waitForBoard(page);
+
+    const twelve = await answerRoute(page, { status: 429, result: "err:cap:12" });
+    await stepButton(page).click();
+    await expect(stepStatus(page)).toHaveText("You've made a lot of files in the last hour, try again in 12 minutes.", {
+      timeout: 30_000,
+    });
+    await expect(stepButton(page)).toHaveText(THREE_D_COPY.exportStepButton);
+    await expect(stepButton(page)).toBeEnabled();
+    await twelve.stop();
+
+    // The two-tap way reads the same line from its own fetch.
+    await page.evaluate(([key]) => window.sessionStorage.setItem(key, "blob"), [PRO_FILE_DELIVERY_TEST_KEY] as const);
+    const one = await answerRoute(page, { status: 429, result: "err:cap:1" });
+    await dxfButton(page).click();
+    await expect(dxfStatus(page)).toHaveText(PRO_FILE_COPY.cap(1), { timeout: 30_000 });
+    await expect(dxfButton(page)).toHaveText(THREE_D_COPY.exportDxfButton);
+    await one.stop();
+    await page.waitForTimeout(500);
+    expect(saved).toEqual([]);
   });
 });
