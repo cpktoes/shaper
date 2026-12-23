@@ -39,6 +39,12 @@
  * A free, signed-out or lapsed shaper sees the card greyed with one line saying so, and their page never
  * fetches the sheet's builder. Full Sized Template is still the card picked when the window opens.
  *
+ * Phase 26 (D-02, D-05, D-06): Download PDF no longer draws the sheet in the page. The tap asks the server to make it
+ * (`startProFile`, `components/pro-files/pro-file-delivery.ts`): the board's settings go up, the server checks the
+ * shaper's tier and reads their logo itself, and the browser saves the PDF that comes back, all inside the one tap. The
+ * button reads Preparing… until the answer arrives. The page still fetches the builder's code when the window opens, as
+ * it did; plan 26-04 removes that and finishes the window's lines.
+ *
  * Reads `useDesign()` itself rather than taking design props — the Summary screen and the
  * Template screen share the same live design store, so no prop threading is needed to reach
  * either screen. The paper pick and the artifact pick are both local `useState`, never
@@ -65,8 +71,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { useBrand } from "@/components/brand-provider";
 import { useEntitlements } from "@/components/entitlements-provider";
-import { download, PDF_MIME } from "@/components/download";
 import { useDesign } from "@/components/design/design-store";
+import { startProFile } from "@/components/pro-files/pro-file-delivery";
 import { wingFigures } from "@/lib/geometry/wing-figures";
 import { placedWings } from "@/lib/geometry/wings";
 import { bottomPrintLines } from "@/lib/geometry/bottom-print";
@@ -268,8 +274,18 @@ function PreviewPage({ index, style }: { index: number; style?: CSSProperties })
 }
 
 export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
-  const { outline, outlineGeometry, boardName, templateValues, railValues, quotedVolumeLitres, wingFinEdges, resolvedBottom, bottomBoard } =
-    useDesign();
+  const {
+    outline,
+    outlineGeometry,
+    boardName,
+    templateValues,
+    railValues,
+    quotedVolumeLitres,
+    wingFinEdges,
+    resolvedBottom,
+    bottomBoard,
+    designSnapshotFields,
+  } = useDesign();
   const { system } = useUnits();
   // The tier's answer for the long sheet (Phase 25), and the only thing read to decide whether the One Long Sheet is
   // live: it never depends on whether the shaper's brand loaded.
@@ -296,6 +312,10 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
   const longSheetModule = useRef<LongSheetModule | null>(null);
   const longSheetFetching = useRef(false);
   const [longSheetStatus, setLongSheetStatus] = useState<LongSheetStatus>("loading");
+  // True from the Download PDF tap until the server's answer arrives (Phase 26): the button reads Preparing… and takes
+  // no second tap. The ref is the same-turn guard `generatingRef` is for Print.
+  const [longSheetPreparing, setLongSheetPreparing] = useState(false);
+  const longSheetPreparingRef = useRef(false);
 
   // Re-arms every time the dialog is freshly opened, same render-phase reset pattern as
   // delete-confirm-dialog.tsx / rename-dialog.tsx: a stale error from a previous attempt never
@@ -342,15 +362,6 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
   useEffect(() => {
     if (proFiles && open) fetchLongSheet();
   }, [proFiles, open, fetchLongSheet]);
-
-  /** A press of Download PDF after the builder's fetch failed: fetch it again. The press itself
-   * cannot save the sheet (the save has to happen inside the tap, and the code is not in hand), so
-   * once the code arrives the button reads Download PDF again and the next tap saves. */
-  function retryLongSheet() {
-    setError(null);
-    setLongSheetStatus("loading");
-    fetchLongSheet();
-  }
 
   /** Picks a card; a locked card cannot be picked. Any failure line belongs to the card it was shown
    * under, so picking a card clears it (UI E06). */
@@ -465,34 +476,33 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
   }
 
   /**
-   * Download PDF, with the One Long Sheet picked (D-10): draws the sheet and saves it, all inside the
-   * tap. Nothing is awaited and nothing deferred between the press and the save, because Safari — an
-   * iPhone's, and the Home Screen app's above all — refuses a download that starts once the tap has gone
-   * stale. That is why the builder's code is fetched when the window opens rather than here, and why
-   * this path never goes near `handlePrint`'s one-tick deferral or the print tab: nothing prints, the
-   * file is handed to the one shared `download()`. The sheet is drawn in jsPDF's built-in Helvetica,
-   * so there is no font to wait for either. On success the window closes, as it does after Print; the
-   * browser's own download tray names the file.
+   * Download PDF, with the One Long Sheet picked (D-10; Phase 26, D-02): asks the server to make the sheet, and the
+   * browser saves what comes back, all started inside the tap. Nothing is awaited and nothing deferred between the press
+   * and `startProFile`, because Safari (an iPhone's, and the Home Screen app's above all) refuses a download that starts
+   * once the tap has gone stale. That is why this path never goes near `handlePrint`'s one-tick deferral or the print
+   * tab: nothing prints.
+   *
+   * What goes up is the kind of file, the system on screen and the board's settings, and nothing else: not the logo and
+   * not the dims. The server reads the shaper's own logo and works the numbers out from the board (D-05, D-06).
+   *
+   * The button reads Preparing… until the answer arrives. When the file is on its way the window closes, as it does
+   * after Print, and the browser's own download tray names the file. Anything else shows the sheet's failure line, and
+   * pressing Download PDF again is the retry.
    */
   function handleDownloadLongSheet() {
-    // The card was locked when the server's answer changed: nothing is saved, whatever the builder holds.
+    // The card was locked when the server's answer changed: nothing is asked for.
     if (!proFiles) return;
-    const mod = longSheetModule.current;
-    if (!mod) {
-      retryLongSheet();
-      return;
-    }
-    try {
-      const doc = mod.buildLongSheetPdf({ geometry: outlineGeometry, marks, boardName, system, dims, brandLogo });
-      const fileName = mod.longSheetFileName(boardName);
-      // The PDF's own title is the file's name, as every printout's is (`print-pdf.ts`).
-      doc.setDocumentProperties({ title: fileName.replace(/\.pdf$/i, "") });
-      download(fileName, new Uint8Array(doc.output("arraybuffer")), PDF_MIME);
-      setOpen(false);
-    } catch (failure) {
-      console.error("The One Long Sheet could not be made:", failure);
-      setError(LONG_SHEET_FAILED);
-    }
+    if (longSheetPreparingRef.current) return;
+    longSheetPreparingRef.current = true;
+    setLongSheetPreparing(true);
+    setError(null);
+    const { done } = startProFile({ kind: "long-sheet", system, snapshot: designSnapshotFields });
+    void done.then((outcome) => {
+      longSheetPreparingRef.current = false;
+      setLongSheetPreparing(false);
+      if (outcome.kind === "saved") setOpen(false);
+      else setError(LONG_SHEET_FAILED);
+    });
   }
 
   // Never without the server's premium answer, even for the one render before the reset above lands.
@@ -641,14 +651,15 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
           <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
           {longSheetPicked ? (
             // The sheet leaves as a file, so the button says so, with no printer on it. Dimmed and reading
-            // Preparing… only while the builder's code is still arriving; a failed fetch leaves it pressable.
+            // Preparing… while the builder's code is still arriving, and from the tap until the server's answer
+            // arrives (Phase 26); a failed fetch leaves it pressable.
             <Button
               type="button"
               onClick={handleDownloadLongSheet}
-              disabled={longSheetStatus === "loading"}
+              disabled={longSheetStatus === "loading" || longSheetPreparing}
               className="border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85"
             >
-              {longSheetStatus === "loading" ? PREPARING_LABEL : DOWNLOAD_PDF_LABEL}
+              {longSheetStatus === "loading" || longSheetPreparing ? PREPARING_LABEL : DOWNLOAD_PDF_LABEL}
             </Button>
           ) : (
             <Button

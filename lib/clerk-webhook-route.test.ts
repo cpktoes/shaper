@@ -31,6 +31,8 @@ const PINNED_RATINGS_SQL = 'delete from "model_ratings" where "model_ratings"."c
 // Phase 25: the account's own record of its tier goes too.
 const PINNED_ENTITLEMENTS_SQL =
   'delete from "account_entitlements" where "account_entitlements"."clerk_user_id" = $1 returning "clerk_user_id"';
+// Phase 26: the count of Pro files made for the shaper goes too.
+const PINNED_PRO_FILE_EVENTS_SQL = 'delete from "pro_file_events" where "pro_file_events"."clerk_user_id" = $1 returning "id"';
 
 let signingKey: Buffer;
 let signingSecret: string;
@@ -124,28 +126,30 @@ function signedRequest(body: string, key: Buffer = signingKey): Request {
 }
 
 describe("POST /api/webhooks/clerk (the real route)", () => {
-  it("R1. a correctly signed user.deleted reaches the database through five owner-scoped deletes (Phase 21: the ratings too; Phase 25: the account record too)", async () => {
-    // One result array per statement, in the batch's order: boards, settings, saved blanks, ratings, the account record
-    // (what the driver returns).
+  it("R1. a correctly signed user.deleted reaches the database through six owner-scoped deletes (Phase 21: the ratings too; Phase 25: the account record too; Phase 26: the file counts too)", async () => {
+    // One result array per statement, in the batch's order: boards, settings, saved blanks, ratings, the account record,
+    // the file counts (what the driver returns).
     batchSpy.mockResolvedValue([
       [{ id: "a" }],
       [{ clerkUserId: ROUTE_USER_ID }],
       [{ id: "b" }, { id: "c" }],
       [{ modelId: "m1" }],
       [{ clerkUserId: ROUTE_USER_ID }],
+      [{ id: 1 }, { id: 2 }, { id: 3 }],
     ]);
     const response = await POST(signedRequest(userDeletedBody(ROUTE_USER_ID)));
 
     expect(response.status).toBe(200);
-    expect(await response.text()).toBe("Deleted: saved boards 1, settings rows 1, saved blanks 2, ratings 1, account records 1");
+    expect(await response.text()).toBe("Deleted: saved boards 1, settings rows 1, saved blanks 2, ratings 1, account records 1, file counts 3");
     expect(batchSpy).toHaveBeenCalledTimes(1);
     const statements = batchSpy.mock.calls[0][0] as { toSQL: () => { sql: string; params: unknown[] } }[];
-    expect(statements).toHaveLength(5);
+    expect(statements).toHaveLength(6);
     expect(statements[0].toSQL()).toEqual({ sql: PINNED_MODELS_SQL, params: [ROUTE_USER_ID] });
     expect(statements[1].toSQL()).toEqual({ sql: PINNED_PREFS_SQL, params: [ROUTE_USER_ID] });
     expect(statements[2].toSQL()).toEqual({ sql: PINNED_SAVED_BLANKS_SQL, params: [ROUTE_USER_ID] });
     expect(statements[3].toSQL()).toEqual({ sql: PINNED_RATINGS_SQL, params: [ROUTE_USER_ID] });
     expect(statements[4].toSQL()).toEqual({ sql: PINNED_ENTITLEMENTS_SQL, params: [ROUTE_USER_ID] });
+    expect(statements[5].toSQL()).toEqual({ sql: PINNED_PRO_FILE_EVENTS_SQL, params: [ROUTE_USER_ID] });
   });
 
   it("R2. a correctly signed session.created is ignored; batch is never called", async () => {

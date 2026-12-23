@@ -25,6 +25,7 @@ import { brandStandIn } from "./helpers/brand";
 import { hideDevBadge } from "./helpers/dev-badge";
 import { setMetricUnits } from "./helpers/guide";
 import { forgetOpenBoardOnEveryLoad } from "./helpers/open-board";
+import { becomeNewVisitor } from "./helpers/pro-files";
 import { freshPracticeRack } from "./helpers/practice-rack";
 
 /**
@@ -166,6 +167,9 @@ const MARK_LINE_IN_PDF = "(Designed and printed with www.ShaperAssistant.com) Tj
 test.beforeEach(async ({ page }) => {
   test.setTimeout(180_000);
   await dismissStrips(page);
+  // Since Phase 26 the server makes the sheet and counts it: every test is its own visitor, so one test's files never
+  // count against another's 25 an hour.
+  await becomeNewVisitor(page);
 });
 
 test.describe("the One Long Sheet in the Print Template window", () => {
@@ -282,7 +286,8 @@ test.describe("the One Long Sheet in the Print Template window", () => {
     expect(Math.abs(page1.height - mmToInches(cell.layout.heightMm) * 72)).toBeLessThan(0.05);
   });
 
-  test("premium with a brand that failed to load: the card is still live", async ({ page }) => {
+  // Since Phase 26 the server makes the sheet, and it refuses when it cannot read the brand; plan 26-04 rewrites this spec.
+  test.fixme("premium with a brand that failed to load: the card is still live", async ({ page }) => {
     await brandStandIn(page, "unreadable");
     await keepBoard(page, "Shortboard", "Shortboard");
     await page.goto("/design/outline");
@@ -296,7 +301,8 @@ test.describe("the One Long Sheet in the Print Template window", () => {
     expect(pdf).not.toMatch(/\/Subtype\s*\/Image/);
   });
 
-  test("premium: a builder that fails to arrive says so, and the next press fetches it again", async ({ page }) => {
+  // Since Phase 26 a press asks the server and no longer the page's own builder; plan 26-04 rewrites this spec.
+  test.fixme("premium: a builder that fails to arrive says so, and the next press fetches it again", async ({ page }) => {
     await brandStandIn(page, "wide");
     await keepBoard(page, "Shortboard", "Shortboard");
     const pattern = /build-long-sheet-pdf/;

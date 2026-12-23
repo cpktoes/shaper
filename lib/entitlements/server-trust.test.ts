@@ -21,6 +21,12 @@ import { describe, expect, it } from "vitest";
  *    record that could not be read is not a free account. Guessing free would publish a Pro shaper's private board.
  * 3. The server's tier file is imported by no browser file, and the one pure reader behind it is called from nowhere
  *    else, so there is one way to ask.
+ * 4. A route handler is held to the same two rules (Phase 26, SRV-01; the part of review note WR-04 that Rule 2 left
+ *    open, since Rule 2 reads Server Action files only). In every `route.ts` under `app/api/` and in the Pro files' own
+ *    code (`lib/pro-files/`, its shared `protocol.ts` apart), a function that reads what a tier includes has first
+ *    stopped on the unreadable answer: a route that handed a file out on a tier it could not read would be guessing,
+ *    just as a write would. And none of those files takes what an account may do from the request's own form, header
+ *    or search text, which are whatever the caller sends, exactly as a Server Action's parameters are.
  *
  * Each rule is a small pure function that answers a plain sentence or null, tried on invented offenders and then run
  * over the real files (the idiom of `lib/db/ownership.test.ts` and `lib/billing/stripe-isolation.test.ts`). The files
@@ -765,6 +771,252 @@ describe("no write guesses when the tier cannot be read (T-25-04)", () => {
   ])("it does not fire on %s", (_name, source) => {
     const { fn, writers } = invented(source);
     expect(guessingWriteViolation("app/actions/invented.ts", fn, writers)).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Rule 4 (Phase 26, SRV-01; the remainder of Phase 25's review note WR-04): route handlers and the Pro files' own code.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] as const;
+/** A read of what a tier includes: the answer's `entitlements` field, or `has(` called on a value of that name. */
+const READS_WHAT_A_TIER_INCLUDES = /\.\s*entitlements\b|\bentitlements\s*\??\.\s*has\s*\(/g;
+/** The two calls that stop by throwing on an unreadable record, so there is no answer to forget to check. */
+const THROWS_WHEN_UNREADABLE = /\b(?:requireEntitlements|entitlementsOrThrow)\s*\(/;
+/** A named field read off a form, a header list or a search text: `.get("tier")`. Read with strings kept. */
+const REQUEST_FIELD_READ = /\.\s*(?:get|getAll)\s*\(\s*(["'`])([^"'`\n]*)\1/g;
+/** A property read straight off something a request was read into: `body.tier`, `searchParams.plan`. */
+const REQUEST_PROPERTY_READ = /\b(?:body|form|formData|fields|params|searchParams|query|payload|json|input|headers|cookies)\s*\??\.\s*([A-Za-z_$][\w$]*)/g;
+
+/** A route handler: a `route.ts` anywhere under `app/api/`. */
+const isRouteFile = (path: string) => /^app\/api\/(?:.*\/)?route\.tsx?$/.test(path);
+/** The Pro files' own code. `protocol.ts` is left out: it is shared with the browser and holds only names and limits. */
+const isProFilesCode = (path: string) => path.startsWith("lib/pro-files/") && path !== "lib/pro-files/protocol.ts";
+
+const tierReadsIn = (code: string) => code.match(READS_WHAT_A_TIER_INCLUDES)?.length ?? 0;
+/** Where a body first reads what a tier includes. -1 for never. */
+const firstTierRead = (body: string) => body.search(new RegExp(READS_WHAT_A_TIER_INCLUDES.source));
+
+/** Where a body first stops on an unreadable record: Rule 2's two stops, or a call that throws on one. -1 for never. */
+function handlerStopPosition(body: string): number {
+  const places = [stopPosition(body), body.search(THROWS_WHEN_UNREADABLE)].filter((place) => place !== -1);
+  return places.length === 0 ? -1 : Math.min(...places);
+}
+
+/**
+ * Rule 4, first half. Answers a plain sentence when a function reads what a tier includes and has not stopped on the
+ * unreadable answer before that first read; null otherwise (and null for a function that never reads one).
+ */
+function unreadableReadViolation(path: string, fn: ReadFunction): string | null {
+  const read = firstTierRead(fn.body);
+  if (read === -1) return null;
+  const stop = handlerStopPosition(fn.body);
+  if (stop !== -1 && stop < read) return null;
+  return `${fn.name} in ${path} reads what the tier includes before checking that the tier could be read. Stop first: answer a refusal on \`if (tier.unreadable)\`, or ask requireEntitlements(), which throws. A record that could not be read is not a free account, and it is not a Pro one either.`;
+}
+
+/**
+ * The shape this half of the scan can read. Answers a plain sentence when a route file exports an HTTP method as
+ * anything but a function declaration, or when a file reads what a tier includes somewhere the function reader cannot
+ * follow (an arrow function at the top of the file, a quoted field name); null otherwise.
+ */
+function handlerShapeViolation(path: string, source: string): string | null {
+  const code = codeOnly(source);
+  if (isRouteFile(path)) {
+    const methods = HTTP_METHODS.join("|");
+    const constant = code.match(new RegExp(`\\bexport\\s+(?:const|let|var)\\s+(${methods})\\b`));
+    const listed = code.match(new RegExp(`\\bexport\\s*\\{[^}]*\\b(${methods})\\b[^}]*\\}`));
+    const offender = constant?.[1] ?? listed?.[1];
+    if (offender !== undefined) {
+      return `${path} exports ${offender} as something other than a function. Write it as \`export async function ${offender}(request)\`, the shape this scan can read to its end.`;
+    }
+    if (/\bexport\s*\*\s*from\b/.test(code)) return `${path} passes on another file's exports. A route handler's methods are written in the route file, as functions this scan can read.`;
+  }
+  if (/\[\s*(["'`])entitlements\1\s*\]/.test(stripComments(source))) {
+    return `${path} reads the tier's answer by a quoted field name, which this scan cannot follow. Read it as \`.entitlements\`.`;
+  }
+  const insideFunctions = functionsIn(path, source).reduce((sum, fn) => sum + tierReadsIn(fn.body), 0);
+  if (insideFunctions < tierReadsIn(code)) {
+    return `${path} reads what a tier includes outside a function this scan can read (an arrow function, or the top of the file). Move the read into a function declaration, after the stop on an unreadable answer.`;
+  }
+  return null;
+}
+
+/**
+ * Rule 4, second half. Answers a plain sentence when a file takes what an account may do from the request itself: a
+ * form field, a header or a search word named for a tier, or such a property of something the request was read into;
+ * null otherwise. A request is whatever the caller sends, exactly as a Server Action's parameters are (Rule 1).
+ */
+function requestTierViolation(path: string, source: string): string | null {
+  const namesATier = (name: string) => name.split(/[^A-Za-z0-9]+/).flatMap(wordsOf).some((word) => TIER_WORDS.has(word));
+  const sentence = (named: string) =>
+    `${path} reads ${named} from the request. A request is whatever the caller sends, so what an account may do is never read from it: ask resolveEntitlements() on the server.`;
+  for (const match of stripComments(source).matchAll(REQUEST_FIELD_READ)) {
+    if (namesATier(match[2])) return sentence(`"${match[2]}"`);
+  }
+  for (const match of codeOnly(source).matchAll(REQUEST_PROPERTY_READ)) {
+    if (namesATier(match[1])) return sentence(match[1]);
+  }
+  return null;
+}
+
+const HANDLER_FILES = SOURCE.filter((file) => isRouteFile(file.path) || isProFilesCode(file.path));
+const ROUTE_FILES = HANDLER_FILES.filter((file) => isRouteFile(file.path));
+const HANDLER_FUNCTIONS = HANDLER_FILES.flatMap((file) => functionsIn(file.path, file.source).map((fn) => ({ path: file.path, fn })));
+const TIER_READERS = HANDLER_FUNCTIONS.filter(({ fn }) => firstTierRead(fn.body) !== -1);
+const HANDLER_SHAPE_OFFENDERS = HANDLER_FILES.map((file) => handlerShapeViolation(file.path, file.source)).filter(notNull);
+const REQUEST_TIER_OFFENDERS = HANDLER_FILES.map((file) => requestTierViolation(file.path, file.source)).filter(notNull);
+
+/** An invented route file's functions, each judged by Rule 4's first half; the sentences it earned. */
+function inventedRoute(path: string, source: string): string[] {
+  return functionsIn(path, source)
+    .map((fn) => unreadableReadViolation(path, fn))
+    .filter(notNull);
+}
+
+describe("no route handler hands anything out on a tier it could not read, or on the request's word (Phase 26, SRV-01; WR-04's remainder)", () => {
+  it("the walk found the route handlers: the blank catalogue, the Clerk webhook and the Pro files, at least", () => {
+    const paths = ROUTE_FILES.map((file) => file.path);
+    expect(paths.length).toBeGreaterThanOrEqual(3);
+    expect(paths).toEqual(expect.arrayContaining(["app/api/blank-catalog/route.ts", "app/api/webhooks/clerk/route.ts", "app/api/pro-files/route.ts"]));
+    // Every one of them has an HTTP method this scan read to its end.
+    for (const file of ROUTE_FILES) {
+      const methods = functionsIn(file.path, file.source).filter((fn) => fn.exported && (HTTP_METHODS as readonly string[]).includes(fn.name));
+      expect(methods.length, file.path).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it("the walk found the Pro files' own code, and the serving file is among the files that read a tier", () => {
+    const paths = HANDLER_FILES.map((file) => file.path);
+    expect(paths).toEqual(expect.arrayContaining(["lib/pro-files/serve.ts", "lib/pro-files/request.ts", "lib/pro-files/cap.ts", "lib/pro-files/long-sheet.ts"]));
+    expect(paths).not.toContain("lib/pro-files/protocol.ts");
+    expect(paths.filter((path) => /\.test\./.test(path))).toEqual([]);
+    const readers = TIER_READERS.map(({ path, fn }) => `${fn.name} in ${path}`);
+    expect(readers).toContain("serveProFile in lib/pro-files/serve.ts");
+  });
+
+  it("every function in those files that reads what a tier includes has stopped on the unreadable answer first", () => {
+    expect(TIER_READERS.length).toBeGreaterThanOrEqual(1);
+    const offenders = TIER_READERS.map(({ path, fn }) => unreadableReadViolation(path, fn)).filter(notNull);
+    expect(offenders).toEqual([]);
+    for (const { path, fn } of TIER_READERS) {
+      const stop = handlerStopPosition(fn.body);
+      expect(stop, `${fn.name} in ${path}`).toBeGreaterThanOrEqual(0);
+      expect(stop, `${fn.name} in ${path}`).toBeLessThan(firstTierRead(fn.body));
+    }
+  });
+
+  it("none of them reads a tier where this scan cannot follow, and no route exports a method it cannot read", () => {
+    expect(HANDLER_SHAPE_OFFENDERS).toEqual([]);
+  });
+
+  it("none of them takes what an account may do from the request's own form, header or search text", () => {
+    expect(REQUEST_TIER_OFFENDERS).toEqual([]);
+  });
+
+  it("an invented route that hands a file out after asking the tier, with no stop on an unreadable answer, is caught", () => {
+    const said = inventedRoute(
+      "app/api/invented-no-stop/route.ts",
+      'export async function POST(request: Request) {\n  const tier = await resolveEntitlements();\n  if (!tier.entitlements.has("long-sheet")) return new Response("no", { status: 403 });\n  return new Response(await buildTheFile(request));\n}\n',
+    );
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain("POST in app/api/invented-no-stop/route.ts reads what the tier includes before checking that the tier could be read");
+    expect(said[0]).toContain("not a free account");
+  });
+
+  it("the same route with the stop placed after the first read of what the tier includes is caught", () => {
+    const said = inventedRoute(
+      "app/api/invented-late-stop/route.ts",
+      'export async function POST(request: Request) {\n  const tier = await resolveEntitlements();\n  const allowed = tier.entitlements.has("long-sheet");\n  if (tier.unreadable) return new Response("try again", { status: 503 });\n  if (!allowed) return new Response("no", { status: 403 });\n  return new Response(await buildTheFile(request));\n}\n',
+    );
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain("POST in app/api/invented-late-stop/route.ts reads what the tier includes before checking that the tier could be read");
+  });
+
+  it("the same route with the stop first passes", () => {
+    const source =
+      'export async function POST(request: Request) {\n  const tier = await resolveEntitlements();\n  if (tier.unreadable) return new Response("try again", { status: 503 });\n  if (!tier.entitlements.has("long-sheet")) return new Response("no", { status: 403 });\n  return new Response(await buildTheFile(request));\n}\n';
+    expect(inventedRoute("app/api/invented-stop-first/route.ts", source)).toEqual([]);
+    expect(handlerShapeViolation("app/api/invented-stop-first/route.ts", source)).toBeNull();
+    expect(requestTierViolation("app/api/invented-stop-first/route.ts", source)).toBeNull();
+  });
+
+  it.each([
+    [
+      "names the unreadable answer in a log and goes on",
+      'export async function POST() {\n  const tier = await resolveEntitlements();\n  if (tier.unreadable) console.error("could not read");\n  return tier.entitlements.has(F) ? file() : refuse();\n}\n',
+    ],
+    [
+      "treats an unreadable tier as one that has the feature",
+      "export async function POST() {\n  const tier = await resolveEntitlements();\n  const allowed = tier.unreadable || tier.entitlements.has(F);\n  return allowed ? file() : refuse();\n}\n",
+    ],
+    [
+      "takes the entitlements out of the answer and asks them, with no stop",
+      "export async function GET() {\n  const { entitlements } = await resolveEntitlements();\n  return entitlements.has(F) ? file() : refuse();\n}\n",
+    ],
+    [
+      "reads the tier in a helper of the same file that never stops",
+      "function allowed(tier: Answer) {\n  return tier.entitlements.has(F);\n}\n\nexport async function POST() {\n  const tier = await resolveEntitlements();\n  if (tier.unreadable) return refuse();\n  return allowed(tier) ? file() : refuse();\n}\n",
+    ],
+    [
+      "asks requireEntitlements only after it has read the bare answer",
+      "export async function POST() {\n  const tier = await resolveEntitlements();\n  const allowed = tier.entitlements.has(F);\n  await requireEntitlements();\n  return allowed ? file() : refuse();\n}\n",
+    ],
+  ])("an invented route that %s is caught", (_name, source) => {
+    const said = inventedRoute("app/api/invented/route.ts", source);
+    expect(said.length).toBeGreaterThanOrEqual(1);
+    expect(said[0]).toContain("in app/api/invented/route.ts reads what the tier includes before checking that the tier could be read");
+  });
+
+  it.each([
+    ["asks requireEntitlements, which throws on an unreadable record", "export async function POST() {\n  const entitlements = await requireEntitlements();\n  return entitlements.has(F) ? file() : refuse();\n}\n"],
+    ["asks entitlementsOrThrow on the answer first", "export async function POST() {\n  const tier = await resolveEntitlements();\n  const entitlements = entitlementsOrThrow(tier);\n  return entitlements.has(F) ? file() : refuse();\n}\n"],
+    ["writes the stop with braces", "export async function POST() {\n  const tier = await resolveEntitlements();\n  if (tier.unreadable) {\n    return refuse();\n  }\n  return tier.entitlements.has(F) ? file() : refuse();\n}\n"],
+    ["never asks a tier at all", "export async function GET() {\n  const seen = new Set<string>();\n  return Response.json({ known: seen.has(K) });\n}\n"],
+    ["only names a tier read in a comment or a string", 'export async function GET() {\n  // tier.entitlements.has("long-sheet")\n  return new Response("tier.entitlements.has(F)");\n}\n'],
+  ])("it does not fire on a route that %s", (_name, source) => {
+    expect(inventedRoute("app/api/invented/route.ts", source)).toEqual([]);
+    expect(handlerShapeViolation("app/api/invented/route.ts", source)).toBeNull();
+  });
+
+  it.each([
+    ["its own form", 'export async function POST(request: Request) {\n  const form = await request.formData();\n  if (form.get("tier") === "high") return file();\n  return refuse();\n}\n', 'reads "tier" from the request'],
+    ["a header", 'export async function POST(request: Request) {\n  const premium = request.headers.get("x-shaper-premium") === "1";\n  return premium ? file() : refuse();\n}\n', 'reads "x-shaper-premium" from the request'],
+    ["its search text", 'export async function GET(request: Request) {\n  const plan = new URL(request.url).searchParams.get("plan");\n  return plan === "pro" ? file() : refuse();\n}\n', 'reads "plan" from the request'],
+    ["a JSON body's field", "export async function POST(request: Request) {\n  const body = await request.json();\n  return body.isPremium ? file() : refuse();\n}\n", "reads isPremium from the request"],
+    ["a form read into an object", "export async function POST(request: Request) {\n  const fields = Object.fromEntries(await request.formData());\n  return fields.features ? file() : refuse();\n}\n", "reads features from the request"],
+  ])("an invented route that takes its tier from %s is caught with a plain sentence", (_name, source, expected) => {
+    const said = requestTierViolation("app/api/invented/route.ts", source);
+    expect(said).toContain("app/api/invented/route.ts");
+    expect(said).toContain(expected);
+    expect(said).toContain("ask resolveEntitlements() on the server");
+  });
+
+  it("reading what the request is for (a kind, a token, a signature) is not taking a tier from it", () => {
+    const source =
+      'export async function POST(request: Request) {\n  const form = await request.formData();\n  const kind = form.get("kind");\n  const token = form.get("token");\n  const signed = request.headers.get("svix-signature");\n  // form.get("tier") is only a comment here\n  return new Response(String(kind) + String(token) + String(signed));\n}\n';
+    expect(requestTierViolation("app/api/invented/route.ts", source)).toBeNull();
+  });
+
+  it.each([
+    ["exports a method as a constant", "export const POST = async (request: Request) => {\n  const tier = await resolveEntitlements();\n  return tier.entitlements.has(F) ? file() : refuse();\n};\n", "exports POST as something other than a function"],
+    ["exports a method from a list", "async function make(request: Request) {\n  return file();\n}\nexport { make as POST };\n", "exports POST as something other than a function"],
+    ["passes on another file's exports", 'export * from "@/lib/somewhere/handlers";\n', "passes on another file's exports"],
+    ["reads the answer by a quoted field name", 'export async function POST() {\n  const tier = await resolveEntitlements();\n  return tier["entitlements"].has(F) ? file() : refuse();\n}\n', "by a quoted field name"],
+    ["reads the tier in an arrow function at the top of the file", "const allowed = (tier: Answer) => tier.entitlements.has(F);\n\nexport async function POST() {\n  const tier = await resolveEntitlements();\n  if (tier.unreadable) return refuse();\n  return allowed(tier) ? file() : refuse();\n}\n", "outside a function this scan can read"],
+  ])("an invented route that %s is refused, because this scan could not vouch for it", (_name, source, expected) => {
+    expect(handlerShapeViolation("app/api/invented/route.ts", source)).toContain(expected);
+  });
+
+  it("the real serving code stops with a refusal before it looks at what the tier includes", () => {
+    const serve = TIER_READERS.find(({ path, fn }) => path === "lib/pro-files/serve.ts" && fn.name === "serveProFile");
+    expect(serve).toBeDefined();
+    const body = serve!.fn.body;
+    const stop = body.search(STOPS_WHEN_UNREADABLE);
+    expect(stop).toBeGreaterThanOrEqual(0);
+    expect(stop).toBeLessThan(firstTierRead(body));
+    // And the real route file reads no tier itself: it hands the one reader to the serving code.
+    expect(TIER_READERS.filter(({ path }) => path === "app/api/pro-files/route.ts")).toEqual([]);
   });
 });
 

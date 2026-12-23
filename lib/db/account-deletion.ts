@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import type { NeonHttpDatabase } from "drizzle-orm/neon-http";
 import type { AccountDataDeleted } from "@/lib/clerk-webhook";
 import * as schema from "./schema";
-import { accountEntitlements, modelRatings, models, userBlanks, userPreferences } from "./schema";
+import { accountEntitlements, modelRatings, models, proFileEvents, userBlanks, userPreferences } from "./schema";
 
 /**
  * Phase 13 item 11a: the atomic delete a signed Clerk `user.deleted` message triggers. Every
@@ -25,9 +25,9 @@ import { accountEntitlements, modelRatings, models, userBlanks, userPreferences 
 export type ShaperDatabase = NeonHttpDatabase<typeof schema>;
 
 /**
- * The five owner-scoped deletes, in the order `deleteAccountData` batches them: saved boards,
- * the settings row, (quick 261016-mkb) the shaper's saved blanks, (Phase 21) the stars they gave and (Phase 25) the
- * account's own record of its tier. Every table in
+ * The six owner-scoped deletes, in the order `deleteAccountData` batches them: saved boards,
+ * the settings row, (quick 261016-mkb) the shaper's saved blanks, (Phase 21) the stars they gave, (Phase 25) the
+ * account's own record of its tier and (Phase 26) the count of Pro files made for them. Every table in
  * lib/db/schema.ts with a clerk_user_id column belongs here — lib/db/account-deletion.test.ts's
  * schema scan fails the moment a future table joins that group without being added below. The
  * blanks catalogue has no owner column at all and is never a target.
@@ -51,6 +51,8 @@ export function accountDeletionStatements(database: ShaperDatabase, clerkUserId:
       .delete(accountEntitlements)
       .where(eq(accountEntitlements.clerkUserId, clerkUserId))
       .returning({ clerkUserId: accountEntitlements.clerkUserId }),
+    // Phase 26: the count of Pro files the server made for this shaper. A deleted account leaves no trace of them.
+    database.delete(proFileEvents).where(eq(proFileEvents.clerkUserId, clerkUserId)).returning({ id: proFileEvents.id }),
   ] as const;
 }
 
@@ -58,14 +60,14 @@ export async function deleteAccountData(
   database: ShaperDatabase,
   clerkUserId: string,
 ): Promise<AccountDataDeleted> {
-  const [deletedModels, deletedPreferences, deletedBlanks, deletedRatings, deletedEntitlements] = await database.batch(
-    accountDeletionStatements(database, clerkUserId),
-  );
+  const [deletedModels, deletedPreferences, deletedBlanks, deletedRatings, deletedEntitlements, deletedProFileEvents] =
+    await database.batch(accountDeletionStatements(database, clerkUserId));
   return {
     boards: deletedModels.length,
     settings: deletedPreferences.length,
     savedBlanks: deletedBlanks.length,
     ratings: deletedRatings.length,
     entitlements: deletedEntitlements.length,
+    proFileEvents: deletedProFileEvents.length,
   };
 }

@@ -131,13 +131,16 @@ describe("a premium surface re-checks the server's answer where it saves (Phase 
     expect(dialog).toMatch(/const longSheetPicked\s*=\s*artifact === "long-sheet"\s*&&\s*proFiles;/);
   });
 
-  it("Download PDF returns before it saves whenever proFiles is false", () => {
-    const body = dialog.slice(dialog.indexOf("function handleDownloadLongSheet()"));
+  it("Download PDF returns before it asks for anything whenever proFiles is false", () => {
+    const start = dialog.indexOf("function handleDownloadLongSheet()");
+    expect(start).toBeGreaterThan(-1);
+    const body = dialog.slice(start);
     const guard = body.indexOf("if (!proFiles) return;");
     expect(guard).toBeGreaterThan(-1);
-    // The guard comes before anything is built or handed to the shared download.
-    expect(guard).toBeLessThan(body.indexOf("longSheetModule.current"));
-    expect(guard).toBeLessThan(body.indexOf("download("));
+    // Since Phase 26 the sheet is made on the server: the guard comes before the server is asked for it.
+    const asked = body.indexOf("startProFile(");
+    expect(asked).toBeGreaterThan(-1);
+    expect(guard).toBeLessThan(asked);
   });
 
   it("a picked long sheet goes back to the Full Sized Template when proFiles turns false", () => {

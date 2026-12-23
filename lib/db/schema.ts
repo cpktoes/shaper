@@ -73,12 +73,23 @@
  * (`scripts/move-hand-marks.ts`), which also writes it (it adds rows, and removes them only on `--remove-unmarked`).
  * The check script `scripts/check-preference-columns.ts` reads its column names. A row is deleted with its account
  * (`lib/db/account-deletion.ts`).
+ *
+ * `proFileEvents` (Phase 26, migration 0022) counts the Pro files the server made for a signed-in shaper: one row per
+ * file that was really made and handed over (a STEP file, a 3D .dxf, a One Long Sheet or a .brd), with whose it was,
+ * which kind, and when. It exists for one rule, the founder's 25 files an hour (D-08): before a file is made the server
+ * counts the account's rows of the last hour, and after it is made adds one and drops that account's rows older than a
+ * day, so the table never grows past a day of files per shaper. It holds no board and no file. The kinds allowed in
+ * `kind` live in code (`PRO_FILE_KINDS` in `lib/pro-files/protocol.ts`), never in a CHECK, so a later kind needs no
+ * constraint widened in production. Its one index serves the hourly count: an account's rows, newest first. It is
+ * read and written only through `lib/pro-files/cap-store.ts`, and a shaper's rows are deleted with their account
+ * (`lib/db/account-deletion.ts`).
  */
 
 import type { BlankCurves, BlankRecord, BlankRockerOption, BlankStation } from "@/lib/geometry/blank";
 import type { BlankRockerSpec } from "@/lib/geometry/custom-rocker";
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   check,
   doublePrecision,
@@ -296,3 +307,17 @@ export const accountEntitlements = pgTable("account_entitlements", {
 });
 
 export type AccountEntitlementRow = typeof accountEntitlements.$inferSelect;
+
+export const proFileEvents = pgTable(
+  "pro_file_events",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    clerkUserId: text("clerk_user_id").notNull(),
+    // Which file was made. The allowed kinds live in PRO_FILE_KINDS (lib/pro-files/protocol.ts), never in a CHECK.
+    kind: text("kind").notNull(),
+    madeAt: timestamp("made_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("pro_file_events_user_time_idx").on(table.clerkUserId, table.madeAt.desc())],
+);
+
+export type ProFileEventRow = typeof proFileEvents.$inferSelect;
