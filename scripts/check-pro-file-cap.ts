@@ -8,9 +8,21 @@
  *
  *   npx --no-install vercel env run -- npx --no-install tsx scripts/check-pro-file-cap.ts
  *
- * from the repository root. The Vercel command supplies the development database's address for the length of the run;
- * the script reads that one setting from the process and reads no file of any kind. It stops at once, changing
- * nothing, if it is run against production.
+ * from the repository root. The Vercel command supplies the Development settings for the length of the run; the script
+ * reads them from the process and reads no file of any kind.
+ *
+ * It runs only with those Development settings, and stops at once, before it connects to anything, everywhere else
+ * (`lib/pro-files/cap-check-guard.ts`, which is tested). A database's address does not say which database it is, so the
+ * proof is the one `scripts/move-hand-marks.ts` uses, the Clerk key that arrives beside the address. It stops when:
+ *
+ * - Vercel says the environment is anything but development (Production, or Preview, which reads production's data);
+ * - the Clerk key in the process is the production instance's;
+ * - there is no development Clerk key in the process at all. That is what stops a shell that holds only a database
+ *   address, such as the founder's hand-written production file;
+ * - any option is typed: it has none, and one typed by mistake is refused by name.
+ *
+ * What the guard cannot see: a process deliberately given the development Clerk key and the production database's
+ * address. No command in this repository makes one.
  *
  * What it writes: 25 rows in `pro_file_events` under an account id it invents for the run (`check-pro-file-cap-` and
  * random letters, so it can never be a real shaper's), and it deletes every one of them before it ends, on a surprise
@@ -21,6 +33,7 @@
  * name the database's host.
  */
 import { randomBytes } from "node:crypto";
+import { capCheckRefusal } from "@/lib/pro-files/cap-check-guard";
 
 const HOW_TO_RUN = "npx --no-install vercel env run -- npx --no-install tsx scripts/check-pro-file-cap.ts";
 
@@ -41,18 +54,18 @@ function describeFailure(error: unknown): string {
 }
 
 async function main(): Promise<void> {
-  if (process.env.VERCEL_ENV === "production") {
-    console.error("Stopped: this check writes rows, and it is being run against production. Nothing was changed.");
-    process.exitCode = 1;
-    return;
-  }
-  if (!process.env.DATABASE_URL) {
-    console.error(`Stopped: no database address in this process. Run it as: ${HOW_TO_RUN}`);
+  const refusal = capCheckRefusal(
+    { VERCEL_ENV: process.env.VERCEL_ENV, DATABASE_URL: process.env.DATABASE_URL, CLERK_SECRET_KEY: process.env.CLERK_SECRET_KEY },
+    process.argv.slice(2),
+    HOW_TO_RUN,
+  );
+  if (refusal !== null) {
+    console.error(refusal);
     process.exitCode = 1;
     return;
   }
 
-  // The database client reads its address the moment it loads, so it is loaded only after the two stops above.
+  // The database client reads its address the moment it loads, so it is loaded only after the guard above has passed.
   const { eq, sql } = await import("drizzle-orm");
   const { db } = await import("@/lib/db/client");
   const { proFileEvents } = await import("@/lib/db/schema");

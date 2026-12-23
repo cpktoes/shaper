@@ -413,6 +413,47 @@ test.describe("the One Long Sheet in the Print Template window", () => {
     expect(saved).toHaveLength(1);
   });
 
+  // Code review IN-04: the second tap's save was called bare, so a save that threw left the window open with no line.
+  test("premium, two taps: a save the browser refuses keeps the window open with the failed line, and Download PDF is the retry", async ({ page }) => {
+    await brandStandIn(page, "wide");
+    await useDelivery(page, "blob");
+    await keepBoard(page, "Shortboard", "Shortboard");
+    const saved = watchDownloads(page);
+    await page.goto("/design/outline");
+    await openPrintTemplate(page);
+    await pickLongSheet(page);
+    await downloadButton(page).click();
+    await expect(saveButton(page)).toBeVisible({ timeout: ARRIVE_MS });
+
+    // The browser refuses to hold the file for a save: the one call every download in the app starts with throws.
+    await page.evaluate(() => {
+      const held = URL.createObjectURL;
+      (window as unknown as { restoreSave: () => void }).restoreSave = () => {
+        URL.createObjectURL = held;
+      };
+      URL.createObjectURL = () => {
+        throw new Error("refused by the test");
+      };
+    });
+    await saveButton(page).click();
+    await expect(lineOf(page, LONG_SHEET_FAILED)).toBeVisible();
+    await expect(dialogOf(page)).toBeVisible();
+    await expect(saveButton(page)).toHaveCount(0);
+    await expect(downloadButton(page)).toHaveText("Download PDF");
+    await expect(downloadButton(page)).toBeEnabled();
+    await page.waitForTimeout(500);
+    expect(saved).toEqual([]);
+
+    // With the browser willing again, Download PDF asks afresh, and Save PDF saves the sheet.
+    await page.evaluate(() => (window as unknown as { restoreSave: () => void }).restoreSave());
+    await downloadButton(page).click();
+    await expect(lineOf(page, LONG_SHEET_FAILED)).toHaveCount(0);
+    await expect(saveButton(page)).toBeVisible({ timeout: ARRIVE_MS });
+    const [download] = (await Promise.all([page.waitForEvent("download"), saveButton(page).click()])) as [Download, void];
+    await readSavedSheet(page, download, "Shortboard");
+    await expect(dialogOf(page)).toHaveCount(0);
+  });
+
   test(`premium: a name with ' and " saves as a safe file name`, async ({ page }) => {
     const name = `Fish 5'10"`;
     await brandStandIn(page, "wide");

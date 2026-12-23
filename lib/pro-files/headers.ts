@@ -102,8 +102,9 @@ const REFUSAL_BODY: Record<ProFileErrorCode, string> = {
 
 /**
  * A refusal: a short plain-text answer with the code's status and, when the tap's token was good, the cookie carrying
- * the code (and the wait in minutes beside `cap`). `status` overrides the code's own for the two refusals that share the
- * code `bad`: a body over the size limit (413) and a request from another site (403).
+ * the code (and the wait in minutes beside `cap`). `status` overrides the code's own for the refusals that share a
+ * code: beside `bad`, a body over the size limit (413) and a request from another site (403); beside `fail`, a caller
+ * whose builds have failed too often in the last hour (429).
  */
 export function refusal(
   code: ProFileErrorCode,

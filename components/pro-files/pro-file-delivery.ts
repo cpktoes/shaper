@@ -24,6 +24,11 @@
  * is nothing made, and why (and, beside the 25-an-hour cap, the minutes to wait). The cookie is removed as soon as it
  * has been read.
  *
+ * An answer with no cookie. A refusal, or the host's own error page, is a page that loads in the hidden frame; a file
+ * being saved loads no page there. So when a page has loaded in the frame and there is still no cookie a moment later,
+ * no answer is coming: the one-tap way says the file could not be made straight away, rather than waiting out the whole
+ * 45 seconds (code review IN-02).
+ *
  * No connection (D-04): a tap the browser already knows is offline asks for nothing and says so at once; a wait that
  * runs out, or a fetch that fails, says so too when the browser by then knows it is offline. Anything else that ends
  * with nothing saved is a plain failure, and pressing again is the retry.
@@ -41,6 +46,7 @@ import { fileNameFromDisposition } from "@/components/pro-files/pro-file-copy";
 import type { UnitsSystem } from "@/lib/geometry/units";
 import type { DesignSnapshotFields } from "@/lib/models/design-snapshot";
 import {
+  PRO_FILE_DOWNLOAD_MAX_MS,
   PRO_FILE_FIELDS,
   PRO_FILE_POLL_MS,
   PRO_FILE_ROUTE,
@@ -105,8 +111,19 @@ export type ProFileFetchResult =
   | { kind: "offline" }
   | { kind: "failed" };
 
-/** How long the hidden frame stays after an answer: the browser's save is still running through it. */
-const FRAME_LINGER_MS = 60_000;
+/**
+ * How long the hidden frame stays after an answer: the browser's save may still be running through it, and the route
+ * lets a download run for two minutes (a slow phone, a 26 MB file). So the frame stays as long as the route allows a
+ * download, never less (code review IN-06). An empty hidden frame costs the page nothing while it waits.
+ */
+export const PRO_FILE_FRAME_LINGER_MS = PRO_FILE_DOWNLOAD_MAX_MS;
+
+/**
+ * How long after an answer's page has loaded in the hidden frame the page looks one last time for the cookie. When the
+ * server sets the cookie it arrives with the answer's first bytes, before the page has loaded, so one second is room to
+ * spare; no cookie by then means the answer carried none.
+ */
+const NO_COOKIE_GRACE_MS = 1_000;
 
 /** True when the browser itself says it has no connection. */
 function browserOffline(): boolean {
@@ -208,6 +225,16 @@ export async function fetchProFile(request: ProFileRequest, signal?: AbortSignal
   }
 }
 
+/** True while the hidden frame still holds the empty page it was made with: no answer's page has loaded in it. */
+function frameStillEmpty(frame: HTMLIFrameElement): boolean {
+  try {
+    return frame.contentWindow?.location.href === "about:blank";
+  } catch {
+    // A page the browser will not let this one read (its own error page, say) is a page all the same.
+    return false;
+  }
+}
+
 /** One tap: a form posted into a hidden frame inside the tap; the answer read back from the token's cookie. */
 function startOneTap(request: ProFileRequest): { done: Promise<ProFileOutcome>; cancel: () => void } {
   const token = newToken();
@@ -236,36 +263,62 @@ function startOneTap(request: ProFileRequest): { done: Promise<ProFileOutcome>; 
   // Inside the tap: the browser starts the request now, and saves the answer itself when it comes.
   form.submit();
 
+  /** The four-times-a-second look for the cookie; null once the tap has its answer or was cancelled. */
   let timer: number | null = null;
   let frameRemoval: number | null = null;
+  let lastLook: number | null = null;
+  let onFrameLoad: (() => void) | null = null;
   const stopWaiting = () => {
     if (timer !== null) window.clearInterval(timer);
     timer = null;
+    if (lastLook !== null) window.clearTimeout(lastLook);
+    lastLook = null;
+    if (onFrameLoad !== null) frame.removeEventListener("load", onFrameLoad);
+    onFrameLoad = null;
     form.remove();
   };
 
   const done = new Promise<ProFileOutcome>((resolve) => {
     const startedAt = Date.now();
-    timer = window.setInterval(() => {
+
+    /** Reads the answer's cookie. True when it was there: the tap has its answer. */
+    const answeredByCookie = (): boolean => {
       const raw = readCookie(cookieName);
-      if (raw !== null) {
-        removeCookie(cookieName);
-        stopWaiting();
-        // The save is still running through the frame, so it stays a minute longer.
-        frameRemoval = window.setTimeout(() => frame.remove(), FRAME_LINGER_MS);
-        const result = parseProFileResult(raw);
-        if (result === null) resolve({ kind: "failed" });
-        else if (result.ok) resolve({ kind: "saved", counts: result.counts });
-        else resolve({ kind: "refused", code: result.code, minutes: result.minutes });
-        return;
-      }
-      if (Date.now() - startedAt >= PRO_FILE_TIMEOUT_MS) {
-        stopWaiting();
-        frame.remove();
-        // The wait ran out: no connection, if the browser now knows it has none; otherwise the file could not be made.
-        resolve(browserOffline() ? { kind: "offline" } : { kind: "failed" });
-      }
+      if (raw === null) return false;
+      removeCookie(cookieName);
+      stopWaiting();
+      // The save may still be running through the frame, so it stays for as long as the route allows a download.
+      frameRemoval = window.setTimeout(() => frame.remove(), PRO_FILE_FRAME_LINGER_MS);
+      const result = parseProFileResult(raw);
+      if (result === null) resolve({ kind: "failed" });
+      else if (result.ok) resolve({ kind: "saved", counts: result.counts });
+      else resolve({ kind: "refused", code: result.code, minutes: result.minutes });
+      return true;
+    };
+
+    /** No answer is coming: no connection, if the browser now knows it has none; otherwise the file could not be made. */
+    const giveUp = () => {
+      stopWaiting();
+      frame.remove();
+      resolve(browserOffline() ? { kind: "offline" } : { kind: "failed" });
+    };
+
+    timer = window.setInterval(() => {
+      if (answeredByCookie()) return;
+      if (Date.now() - startedAt >= PRO_FILE_TIMEOUT_MS) giveUp();
     }, PRO_FILE_POLL_MS);
+
+    // A page has loaded in the frame: a refusal or an error page, since a file being saved loads none. One last look
+    // for the cookie a moment later, and with none the wait ends there instead of running the whole 45 seconds.
+    onFrameLoad = () => {
+      if (timer === null || lastLook !== null || frameStillEmpty(frame)) return;
+      lastLook = window.setTimeout(() => {
+        lastLook = null;
+        if (timer === null) return;
+        if (!answeredByCookie()) giveUp();
+      }, NO_COOKIE_GRACE_MS);
+    };
+    frame.addEventListener("load", onFrameLoad);
   });
 
   const cancel = () => {

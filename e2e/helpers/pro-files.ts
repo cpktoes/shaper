@@ -177,3 +177,22 @@ export async function answerRoute(page: Page, answer: RouteAnswer): Promise<{ an
   await page.route(ROUTE_PATTERN, handler);
   return { answered: () => answered, stop: () => page.unroute(ROUTE_PATTERN, handler) };
 }
+
+/**
+ * Answers every request to the route the way the host itself would when the route never got to answer (a timeout, a
+ * body it refuses): a status and a short page, with no cookie for the token at all. Until the returned function is
+ * called. Answers how many requests it has answered.
+ */
+export async function answerRouteWithoutCookie(page: Page, status: number): Promise<{ answered(): number; stop(): Promise<void> }> {
+  let answered = 0;
+  const handler = async (route: Route) => {
+    answered += 1;
+    await route.fulfill({
+      status,
+      headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+      body: "An error page of the host's own, answered by the test.",
+    });
+  };
+  await page.route(ROUTE_PATTERN, handler);
+  return { answered: () => answered, stop: () => page.unroute(ROUTE_PATTERN, handler) };
+}

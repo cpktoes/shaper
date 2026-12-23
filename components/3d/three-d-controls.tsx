@@ -460,7 +460,9 @@ function ExportStatus({ state }: { state: ExportState }) {
  * because saving a file changes nothing on a locked board, each with its own status line under it. Nothing under either
  * says anything about something left out: both files carry the notch, the wings and every BOTTOM cut, channels included.
  * Since Phase 26 (D-01) the server makes each file when its own button is pressed, and nothing before: the pressed button
- * alone reads `Preparing…` and waits, the other stays as it was. Then the file saves and the done line shows; or (the
+ * alone reads `Preparing…`. The server makes one file at a time for a shaper, so while it is being made the other CAD
+ * button and Export .brd File wait too, disabled with their words unchanged (`fileBeingMade`, code review WR-01); a
+ * button already holding its file for the second tap still saves it. Then the file saves and the done line shows; or (the
  * two-tap way) the button reads Save STEP File or Save 3D .dxf File and the second tap saves it; or a line says why
  * nothing saved, in the failed line's ink, and the next press tries again.
  *

@@ -18,6 +18,20 @@ const nextConfig: NextConfig = {
     "/terms": ["./content/legal/terms.md"],
     "/privacy": ["./content/legal/privacy.md"],
   },
+  // Every Pro file is made in a worker of its own on the server (lib/pro-files/build-in-worker.ts, Phase 26 code
+  // review CR-01). Turbopack, which builds the live site and runs `npm run dev`, finds the worker's built file by
+  // itself. The browser suite starts its dev server with webpack instead (IS_WEBPACK_TEST=1), and webpack would look for
+  // the worker's file at the web address "/_next/..." as if it were a browser's, so every file failed there. This tells
+  // webpack the worker's file sits beside the server's own built files. It is added only when webpack is the bundler:
+  // Next.js refuses to build with Turbopack while a webpack setting is present, so it must never be there otherwise.
+  ...(process.env.IS_WEBPACK_TEST
+    ? {
+        webpack: (config: { output: { workerPublicPath?: string } }, { isServer }: { isServer: boolean }) => {
+          if (isServer) config.output.workerPublicPath = "./";
+          return config;
+        },
+      }
+    : {}),
   experimental: {
     // Production server chunks otherwise carry a `.js.map` alongside each chunk that embeds the
     // original source text verbatim — including strings that only ever reach the client inside a

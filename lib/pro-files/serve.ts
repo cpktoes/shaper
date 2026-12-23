@@ -13,16 +13,22 @@
  *     is signed in is told their tier does not include it (403).
  *  e. A kind the server cannot make yet is refused (400).
  *  f. One file at a time per shaper: a second request while their first is still being made is told to wait (429).
+ *     And a shaper, or a signed-out visitor's connection, whose builds have failed 20 times in the last hour is refused
+ *     for a while (429, "could not be made"): `lib/pro-files/failed-builds.ts`. If that count cannot be read, the file
+ *     is made anyway, like the cap.
  *  g. The 25-an-hour cap is asked (429 with the wait in minutes). If the count cannot be read, the file is made anyway.
  *  h. The board is checked exactly as a save checks it: the same validator, the same carried-over Tip Style. A board the
  *     save would refuse is refused here (400). Then, on top of the save's check, the numbers must be ones a file can be
  *     drawn from (`lib/pro-files/drawable.ts`): a Width or a rocker height no board has is refused here (400), before any
- *     builder runs. The save's own check is not touched, so no saved board is ever refused on reopening.
+ *     builder runs, and it is counted as a failed build. The save's own check is not touched, so no saved board is
+ *     ever refused on reopening.
  *  i. For the long sheet only, the shaper's own logo is read on the server. If their brand could not be read, nothing is
  *     made (503): never a sheet without the logo for a shaper who has one. The brand read asks the tier again on its own,
  *     so a brand that reads locked for a caller whose tier (step c) includes branding means the two reads disagree: that
  *     is the same refusal (503).
- *  j. The file is made. If the builder fails, the answer says so (500) and nothing is counted.
+ *  j. The file is made, in a worker of its own that is stopped if it has not finished in 15 seconds
+ *     (`lib/pro-files/build-limit.ts`). If the builder fails or is stopped, the answer says so (500), nothing is
+ *     counted against the cap, and it is counted as a failed build.
  *  k. Only now is the file counted against the cap. If the count cannot be written, the file is handed over anyway.
  *  l. The file is streamed back, with the cookie that tells the page it is on its way.
  *
@@ -39,8 +45,10 @@ import type { FeatureId } from "@/lib/entitlements/tier-table";
 import type { TipStyle } from "@/lib/geometry/blank";
 import type { UnitsSystem } from "@/lib/geometry/units";
 import { buildSnapshot, hasPhase11Blank, parseSnapshot, type DesignSnapshotFields } from "@/lib/models/design-snapshot";
+import { buildFailureReason, ProFileBuildFailed, ProFileBuildStopped } from "./build-limit";
 import { checkProFileCap, recordProFile, type ProFileCapAnswer, type ProFileCapStore, type ProFileVisitorCap } from "./cap";
 import { isDrawableBoard } from "./drawable";
+import type { ProFileFailedBuilds } from "./failed-builds";
 import { fileResponse, refusal } from "./headers";
 import { PRO_FILE_FEATURE, type ProFile, type ProFileKind } from "./protocol";
 import { isSameSiteRequest, readProFileRequest } from "./request";
@@ -81,17 +89,26 @@ export interface ProFileDeps {
   capStore: ProFileCapStore;
   /** A signed-out visitor's cap, per connection. */
   visitorCap: ProFileVisitorCap;
+  /** The limit on builds that fail, per account or connection (`lib/pro-files/failed-builds.ts`). */
+  failedBuilds: ProFileFailedBuilds;
   builders: ProFileBuilders;
   nowMs: () => number;
   log: (level: "warn" | "error", line: string) => void;
 }
 
-/** The lines this file logs. Fixed words: never an account's id, a board's name or a caught error. */
+/**
+ * The lines this file logs. Fixed words: never an account's id, a board's name or a caught error. Two of them are
+ * followed by which kind of file it was, and `buildFailed` by a short reason too (`buildFailedLine`): the kind is one of
+ * the four fixed words, and the reason is "stopped at the time limit" or the class name of what the writer threw.
+ */
 export const PRO_FILE_LOG_LINES = {
   tierThrew: "Shaper: a Pro file was refused because the account's tier could not be asked",
   brandThrew: "Shaper: a Pro file was refused because the shaper's brand could not be read",
   buildFailed: "Shaper: a Pro file could not be made",
+  undrawable: "Shaper: a Pro file was refused because no file can be drawn from the board's numbers",
   visitorCountFailed: "Shaper: a made Pro file could not be counted for a visitor; the file is handed over anyway",
+  failedBuildsUnread: "Shaper: the failed Pro file builds count could not be read; the file is made anyway",
+  failedBuildsUnwritten: "Shaper: a failed Pro file build could not be counted",
 } as const;
 
 /** Whose file is being made right now, per server copy: an account's id, or a signed-out visitor's connection. */
@@ -104,6 +121,37 @@ function cameOverHttps(request: Request): boolean {
     return new URL(request.url).protocol === "https:";
   } catch {
     return false;
+  }
+}
+
+/** Why a build ended without a file, in a few fixed words: never the error's own message, which could quote the board. */
+function buildFailureWords(error: unknown): string {
+  if (error instanceof ProFileBuildStopped) return "stopped at the time limit";
+  if (error instanceof ProFileBuildFailed) return error.reason;
+  return buildFailureReason(error);
+}
+
+/** The line logged when a file could not be made: which kind, and why. No board, no account, no stack. */
+export function buildFailedLine(kind: ProFileKind, error: unknown): string {
+  return `${PRO_FILE_LOG_LINES.buildFailed} (${kind}, ${buildFailureWords(error)})`;
+}
+
+/** May this caller have a build started? Yes when the count of their failed builds cannot be read (D-17). */
+function failedBuildsAllow(deps: ProFileDeps, who: string): boolean {
+  try {
+    return deps.failedBuilds.allowed(who, deps.nowMs());
+  } catch {
+    deps.log("warn", PRO_FILE_LOG_LINES.failedBuildsUnread);
+    return true;
+  }
+}
+
+/** Counts one failed build for this caller. A count that cannot be written is logged in one fixed line, never thrown. */
+function countFailedBuild(deps: ProFileDeps, who: string): void {
+  try {
+    deps.failedBuilds.record(who, deps.nowMs());
+  } catch {
+    deps.log("warn", PRO_FILE_LOG_LINES.failedBuildsUnwritten);
   }
 }
 
@@ -143,6 +191,9 @@ export async function serveProFile(request: Request, deps: ProFileDeps): Promise
   if (BEING_MADE.has(who)) return refusal("busy", token, secure);
   BEING_MADE.add(who);
   try {
+    // Their builds keep failing: refused for a while, in the words of a file that could not be made.
+    if (!failedBuildsAllow(deps, who)) return refusal("fail", token, secure, null, 429);
+
     // (g) The cap: 25 an hour. Asked before the file is made; nothing is counted yet.
     const cap: ProFileCapAnswer =
       userId !== null
@@ -161,7 +212,11 @@ export async function serveProFile(request: Request, deps: ProFileDeps): Promise
       return refusal("bad", token, secure);
     }
     // A board a save would take but no file can be drawn from (a Width of 1e20 made the .brd writer run for minutes).
-    if (!isDrawableBoard(fields)) return refusal("bad", token, secure);
+    if (!isDrawableBoard(fields)) {
+      deps.log("warn", `${PRO_FILE_LOG_LINES.undrawable} (${kind})`);
+      countFailedBuild(deps, who);
+      return refusal("bad", token, secure);
+    }
 
     // (i) The long sheet's logo: the shaper's own, read here, never sent by the page.
     let brandLogo: BrandLogo | null = null;
@@ -184,8 +239,9 @@ export async function serveProFile(request: Request, deps: ProFileDeps): Promise
     let file: ProFile;
     try {
       file = await build({ fields, system, brandLogo, nowMs: deps.nowMs() });
-    } catch {
-      deps.log("error", PRO_FILE_LOG_LINES.buildFailed);
+    } catch (error) {
+      deps.log("error", buildFailedLine(kind, error));
+      countFailedBuild(deps, who);
       return refusal("fail", token, secure);
     }
 

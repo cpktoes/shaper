@@ -78,6 +78,7 @@ import { useEntitlements } from "@/components/entitlements-provider";
 import { useDesign } from "@/components/design/design-store";
 import { startProFile } from "@/components/pro-files/pro-file-delivery";
 import { PRO_FILE_COPY, proFileLine } from "@/components/pro-files/pro-file-copy";
+import { useRefreshSignIn } from "@/components/pro-files/use-refresh-sign-in";
 import { wingFigures } from "@/lib/geometry/wing-figures";
 import { placedWings } from "@/lib/geometry/wings";
 import { bottomPrintLines } from "@/lib/geometry/bottom-print";
@@ -317,6 +318,8 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
   const [longSheet, setLongSheet] = useState<LongSheetState>(LONG_SHEET_IDLE);
   const longSheetBusyRef = useRef(false);
   const longSheetJob = useRef<{ cancel: () => void } | null>(null);
+  /** Asks Clerk for a fresh sign-in when the server answers "sign in" to this signed-in screen (code review WR-02). */
+  const refreshSignIn = useRefreshSignIn();
 
   // Re-arms every time the dialog is freshly opened, same render-phase reset pattern as
   // delete-confirm-dialog.tsx / rename-dialog.tsx: a stale error from a previous attempt never
@@ -524,15 +527,28 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
         // The sheet's button is only live for a signed-in shaper whose tier has it, so a "sign in" answer is a sign-in that
         // has just gone stale: the failed words (and a retry works), never the locked caption.
         setError(proFileLine(outcome, { failed: LONG_SHEET_FAILED, locked: LONG_SHEET_LOCKED_CAPTION, signedIn: true }));
+        // And the stale sign-in is renewed straight away, so the retry those words invite works at once.
+        refreshSignIn(outcome);
       }
     });
   }
 
-  /** Save PDF, the two-tap way's second tap: saves the held sheet inside this tap, then closes the window. */
+  /**
+   * Save PDF, the two-tap way's second tap: saves the held sheet inside this tap, then closes the window. If the save
+   * itself fails (the browser refuses it), the window stays open with the failed line, as the 3D page's second tap does
+   * (code review IN-04): the held sheet is dropped, the button reads Download PDF again, and pressing it is the retry.
+   */
   function handleSaveLongSheet() {
     if (!proFiles) return;
     if (longSheet.phase !== "ready") return;
-    longSheet.save();
+    try {
+      longSheet.save();
+    } catch (error) {
+      console.error("The long sheet could not be saved:", error);
+      dropLongSheet();
+      setError(LONG_SHEET_FAILED);
+      return;
+    }
     changeOpen(false);
   }
 

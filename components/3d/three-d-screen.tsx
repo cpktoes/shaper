@@ -107,6 +107,7 @@ import { ThreeDShowButtons } from "./three-d-show-buttons";
 import { saveBrdExport } from "./export-cnc";
 import { fetchProFile, startProFile } from "@/components/pro-files/pro-file-delivery";
 import { proFileLine } from "@/components/pro-files/pro-file-copy";
+import { useRefreshSignIn } from "@/components/pro-files/use-refresh-sign-in";
 import { useUnits } from "@/components/units-provider";
 import type { UnitsSystem } from "@/lib/geometry/units";
 import type { DesignSnapshotFields } from "@/lib/models/design-snapshot";
@@ -362,6 +363,8 @@ function useServerCadFile(kind: "step" | "dxf", allowed: boolean, snapshot: Desi
   const job = useRef<{ cancel: () => void } | null>(null);
   /** The two-tap way's file, held for the second press. */
   const held = useRef<{ fileName: string; counts: readonly number[]; save: () => void } | null>(null);
+  /** Asks Clerk for a fresh sign-in when the server answers "sign in" to this signed-in screen (code review WR-02). */
+  const refreshSignIn = useRefreshSignIn();
 
   // A new board, a new system or the tier turning off: back to idle in this very render, so no line or Save label from
   // the board before is ever shown. The effect below stops the wait and drops the held file.
@@ -417,6 +420,8 @@ function useServerCadFile(kind: "step" | "dxf", allowed: boolean, snapshot: Desi
         // These buttons are only live for a signed-in shaper whose tier has the files, so a "sign in" answer is a sign-in that
         // has just gone stale (Clerk answers a POST with an expired cookie "signed out"): the failed words, not the lock.
         const text = proFileLine(outcome, { failed: THREE_D_COPY.exportFailed, locked: THREE_D_COPY.exportCadLocked, signedIn: true });
+        // And the stale sign-in is renewed straight away, so the retry those words invite works at once.
+        refreshSignIn(outcome);
         setState(text === null ? CAD_IDLE : { kind: "note", text });
       }
     });

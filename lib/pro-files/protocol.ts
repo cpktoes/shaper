@@ -115,6 +115,13 @@ export function parseProFileResult(raw: string | null | undefined): ProFileResul
 export const PRO_FILE_CAP_PER_HOUR = 25;
 
 /**
+ * How many builds may fail for one shaper, or for one connection signed out, in an hour before the next request is
+ * refused for a while (`lib/pro-files/failed-builds.ts`). Generous on purpose: no real board fails to be made, so no
+ * real shaper comes near it. It is not the cap above, and a failed file never uses up one of the 25.
+ */
+export const PRO_FILE_FAILED_BUILDS_PER_HOUR = 20;
+
+/**
  * The most a tap may send, in bytes. A real board's settings are 6 to 20 KB as JSON, so 128 KB is several times the
  * largest real board; anything bigger is refused before it is read (`lib/pro-files/request.test.ts` holds every fixture
  * board under half of this).
@@ -126,6 +133,22 @@ export const PRO_FILE_POLL_MS = 250;
 
 /** How long the page waits for an answer before it says the file could not be made, in milliseconds. */
 export const PRO_FILE_TIMEOUT_MS = 45_000;
+
+/**
+ * The longest the route lets one answer run, download included, in milliseconds: its own `maxDuration` of 120 seconds
+ * (`app/api/pro-files/route.ts`, which must write the number out for Next to read it). The page keeps the hidden frame a
+ * file is saved through for this long after the answer begins, so a slow phone's download is never cut short by the
+ * page tidying up. `lib/pro-files/route-source.test.ts` holds the two numbers together.
+ */
+export const PRO_FILE_DOWNLOAD_MAX_MS = 120_000;
+
+/**
+ * The longest the server spends making one file, in milliseconds. The largest real file (a 12'0" board's STEP) takes
+ * about a second and a half, so 15 seconds is ten times what any real board needs. A build still running then is
+ * stopped and answered "could not be made", with nothing counted (`lib/pro-files/build-limit.ts`). Well under the
+ * page's own wait just above, so the page always hears the answer.
+ */
+export const PRO_FILE_BUILD_LIMIT_MS = 15_000;
 
 /** What follows a board's name in each file's name. */
 const PRO_FILE_SUFFIX: Record<ProFileKind, string> = {

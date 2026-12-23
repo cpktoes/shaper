@@ -69,6 +69,15 @@ export function proFileLine(outcome: ProFileOutcome, words: ProFileLineWords): s
   }
 }
 
+/**
+ * True when the server answered "sign in". On a screen that only draws its button live for a signed-in shaper that is a
+ * sign-in that has just gone stale, and the page asks Clerk for a fresh one at once
+ * (`components/pro-files/use-refresh-sign-in.ts`), so the retry the failed words invite works.
+ */
+export function isStaleSignIn(outcome: ProFileOutcome): boolean {
+  return outcome.kind === "refused" && outcome.code === "signin";
+}
+
 /** `filename*=UTF-8''<percent-encoded>`: the real name, which a current browser prefers. */
 const ENCODED_NAME = /filename\*\s*=\s*UTF-8''([^;]+)/i;
 /** `filename="<plain copy>"` or `filename=<token>`. */

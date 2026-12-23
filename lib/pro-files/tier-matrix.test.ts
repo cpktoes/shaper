@@ -320,6 +320,7 @@ function routeFor(record: RecordName, state: SwitchMode, who: Who) {
     carryOverTipStyle: async () => "bottom",
     capStore: { read: async () => ({ used: 0, waitMinutes: null }), record: async () => {} },
     visitorCap: { key: (headers) => headers.get("x-forwarded-for") ?? "unknown", peek: () => ({ allowed: true }), record: () => {} },
+    failedBuilds: { allowed: () => true, record: () => {} },
     builders: { step: builderFor("step"), dxf: builderFor("dxf"), "long-sheet": builderFor("long-sheet"), brd: builderFor("brd") },
     nowMs: () => NOW.getTime(),
     log: () => {},

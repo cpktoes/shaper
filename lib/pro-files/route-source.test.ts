@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { PRO_FILE_FIELDS } from "./protocol";
+import { PRO_FILE_BUILD_LIMIT_MS, PRO_FILE_DOWNLOAD_MAX_MS, PRO_FILE_FIELDS, PRO_FILE_TIMEOUT_MS } from "./protocol";
 
 /**
  * The Pro files' route takes its tier from one place and reads four fields (Phase 26, SRV-01; T-26-01, T-26-02). A
@@ -213,6 +213,33 @@ describe("a file is built after the cap says yes, and counted after it is built"
     expect(stop).toBeGreaterThan(asked);
     expect(includes).toBeGreaterThan(stop);
     expect(check).toBeGreaterThan(includes);
+  });
+});
+
+describe("the times the page and the route keep agree (code review IN-06)", () => {
+  const route = code(ROUTE);
+  const delivery = code("components/pro-files/pro-file-delivery.ts");
+
+  it("the route writes its longest answer out as a plain number of seconds, and the shared number is that many milliseconds", () => {
+    const written = /export const maxDuration\s*=\s*(\d+)\s*;/.exec(route);
+    expect(written).not.toBeNull();
+    expect(Number(written![1]) * 1000).toBe(PRO_FILE_DOWNLOAD_MAX_MS);
+    expect(PRO_FILE_DOWNLOAD_MAX_MS).toBe(120_000);
+  });
+
+  it("the page keeps the hidden frame a file is saved through for as long as the route allows a download", () => {
+    // The frame's stay is the shared number itself, and the one timer that removes the frame after an answer uses it.
+    expect(delivery).toMatch(/export const PRO_FILE_FRAME_LINGER_MS\s*=\s*PRO_FILE_DOWNLOAD_MAX_MS\s*;/);
+    expect(delivery).toMatch(/setTimeout\(\s*\(\)\s*=>\s*frame\.remove\(\)\s*,\s*PRO_FILE_FRAME_LINGER_MS\s*\)/);
+    // No other timer takes the frame away sooner: every other removal is at once (the wait ended with no file, or was cancelled).
+    expect(delivery.match(/setTimeout\(\s*\(\)\s*=>\s*frame\.remove\(\)/g) ?? []).toHaveLength(1);
+    // Three timers in the file, and only that one removes a frame: the fetch's own wait, the frame's stay, the last look for a cookie.
+    expect(delivery.match(/\bsetTimeout\(/g) ?? []).toHaveLength(3);
+  });
+
+  it("a build's limit is inside the page's wait, and the page's wait is inside the route's longest answer", () => {
+    expect(PRO_FILE_BUILD_LIMIT_MS).toBeLessThan(PRO_FILE_TIMEOUT_MS);
+    expect(PRO_FILE_TIMEOUT_MS).toBeLessThan(PRO_FILE_DOWNLOAD_MAX_MS);
   });
 });
 
