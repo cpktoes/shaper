@@ -51,7 +51,6 @@ import {
   BRD_PREVIEW_PAD_X,
   BRD_PREVIEW_SIDE_HEIGHT,
   BRD_PREVIEW_PAD_Y,
-  brdFileWithPreview,
   brdPreview,
   brdPreviewFinsWords,
   brdPreviewProfile,
@@ -63,6 +62,8 @@ import {
   type BrdPreview,
   type BrdSideProfileInput,
 } from "./brd-preview";
+// The writer and the preview together: a file of its own since Phase 26, so the preview's file never carries the writer.
+import { brdFileWithPreview } from "./brd-write-preview";
 import type { SectionHeight } from "../geometry/bottom-draw";
 import { brdFinFields, finMarksOfPlacement } from "../geometry/brd-fins";
 import { DEFAULT_FIN_PLACEMENT_SPEC, resetAdvanced, type FinSetup } from "../geometry/fins";

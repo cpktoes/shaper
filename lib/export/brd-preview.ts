@@ -9,6 +9,12 @@
  * file's centimetres go through `centimetresToMm`, never a bare 10), and the words a shaper reads go through
  * `lib/geometry/units.ts` like every other design value.
  *
+ * This file reads and draws and never writes (Phase 26, D-03): it takes the reader's types from
+ * `lib/export/brd-read-client.ts` and nothing from `lib/export/brd.ts`, the code that writes a board file, so a page that
+ * draws a preview does not carry the writer. The one function that needs both, `brdFileWithPreview`, lives in
+ * `lib/export/brd-write-preview.ts`, for the server and the tests (`lib/export/brd-split.test.ts` follows this file's
+ * imports to the end and holds it to that).
+ *
  * Pure: no React, browser or database import (CLAUDE.md Rule 1).
  */
 import { bezierPoint, type BezierKnot, type P2 } from "../geometry/bezier-fit";
@@ -26,10 +32,8 @@ import {
   type Mm,
   type UnitsSystem,
 } from "../geometry/units";
-import { brdFile, readBrdText, type BrdOptions, type BrdRead, type BrdReadKnot } from "./brd";
+import type { BrdRead, BrdReadKnot } from "./brd-read-client";
 import { brdFinWord, parseBrdFinLine } from "./brd-fin-line";
-import { unscrambleBrd } from "./brd-scramble";
-import type { BoardSurface } from "../geometry/board-surface";
 
 /** How many points a span of the outline, the bottom or the deck is sampled into. */
 export const BRD_PREVIEW_CURVE_STEPS = 24;
@@ -232,22 +236,6 @@ export function brdPreviewProfile(preview: BrdPreview, sides: BrdSideProfileInpu
     railBottom: parted > BOTTOM_DATA_DEPTH_SHOWN ? rail : null,
     maxThickness: sideProfileLines(sides.resolved, sides.board, sides.profile).maxThickness,
   };
-}
-
-/**
- * The board file for a surface and its preview, read back from the very bytes the file is made of: `data` is the array
- * `brdFile` returned, untouched, so what Save downloads is what was drawn. Everything drawn comes from those bytes except
- * the rail line and the maximum thickness, which are worked out from the board maths beside them (`sides`).
- */
-export function brdFileWithPreview(
-  surface: BoardSurface,
-  boardName: string,
-  options: BrdOptions,
-  sides: BrdSideProfileInput,
-): BrdFileWithPreview {
-  const file = brdFile(surface, boardName, options);
-  const preview = brdPreview(readBrdText(unscrambleBrd(file.data)));
-  return { name: file.name, data: file.data, sectionCount: file.sectionCount, preview, profile: brdPreviewProfile(preview, sides) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

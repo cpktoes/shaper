@@ -3,7 +3,7 @@
  * now need to try importing a .brd file into our app" — first as a look only, R1; the Open a board file… button takes
  * it, R2; only the outline, the rocker and the thickness are read, R3).
  *
- * `readBrdText` in `brd.ts` is a strict reader of this app's own writer and throws on any line it does not expect; this
+ * `readBrdText` in `brd-read-client.ts` is a strict reader of this app's own writer and throws on any line it does not expect; this
  * one is for other programs' files. AkuShaper's differ from ours in the header (other fields, folder paths, numbers
  * like `3.08E-4`), in how a line ends (Windows or not), in the second flag of a knot, and in extra blocks of guide
  * points under a section. A file may be the scrambled one (the stamp, then the locked text) or the plain copy
@@ -29,7 +29,7 @@ import type { P2 } from "../geometry/bezier-fit";
 import { BOARD_LENGTH_RANGE_IN } from "../geometry/board";
 import { brdFinsFromLine, noBrdFins, type BrdFileFins } from "../geometry/brd-fins";
 import { centimetresToMm, inchesToMm, mm, type Mm } from "../geometry/units";
-import type { BrdReadKnot } from "./brd";
+import type { BrdReadKnot } from "./brd-read-client";
 import { BRD_PREVIEW_CURVE_STEPS, BRD_PREVIEW_SECTION_STEPS, sampleKnots } from "./brd-preview";
 import { brdFinWord, parseBrdFinLine } from "./brd-fin-line";
 import { BRD_MAGIC, unscrambleBrd } from "./brd-scramble";

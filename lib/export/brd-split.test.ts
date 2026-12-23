@@ -25,12 +25,23 @@ import * as reader from "./brd-read-client";
  * 1. Neither small file reaches the writer, however far its imports are followed.
  * 2. `lib/export/brd.ts` still hands out every name it handed out before the move, so none of the many files that
  *    import it (the tests under `lib/geometry/` among them) had to change.
+ *
+ * And a third, since plan 26-07: the two larger files the page keeps, `lib/export/brd-preview.ts` (what the Board file
+ * preview draws) and `lib/export/brd-read.ts` (the forgiving reader behind Open a board file…), never reach the writer
+ * either. Until then the preview's file held `brdFileWithPreview`, which calls the writer, so every page that drew a
+ * preview, and the worker that opens a `.brd` from disk, carried the code that writes one. That function now lives in
+ * `lib/export/brd-write-preview.ts`.
  */
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const WRITER = "lib/export/brd.ts";
 const READER = "lib/export/brd-read-client.ts";
 const NOTES = "lib/export/brd-notes.ts";
+/** The Board file preview's drawing code, and the forgiving reader behind Open a board file… (plan 26-07). */
+const PREVIEW = "lib/export/brd-preview.ts";
+const ANY_READER = "lib/export/brd-read.ts";
+/** The one file that writes a board file and previews it together: for the server and the tests only. */
+const WRITE_AND_PREVIEW = "lib/export/brd-write-preview.ts";
 
 function stripComments(source: string): string {
   return source
@@ -115,6 +126,45 @@ describe("the two small files never carry the writer", () => {
     const writerImports = importsOf(code(WRITER)).map((specifier) => resolveImport(WRITER, specifier));
     expect(writerImports).toContain(READER);
     expect(writerImports).toContain(NOTES);
+  });
+});
+
+describe("the preview and the forgiving reader never carry the writer (plan 26-07)", () => {
+  it.each([PREVIEW, ANY_READER])("%s reaches lib/export/brd.ts by no road, type imports followed too", (file) => {
+    const reached = reachedFrom(file);
+    expect(reached).not.toContain(WRITER);
+    expect(reached).not.toContain(WRITE_AND_PREVIEW);
+    // Nor the Bézier fitter's fitting half through the writer: what they reach in lib/export is reading and drawing only.
+    const others = reached.filter((path) => path.startsWith("lib/export/") && path !== file);
+    for (const path of others) expect(importsOf(code(path)).map((specifier) => resolveImport(path, specifier)), path).not.toContain(WRITER);
+  });
+
+  it("the preview takes the reader's types from the reader's own file, and names the writer's file nowhere", () => {
+    const previewImports = importsOf(code(PREVIEW)).map((specifier) => resolveImport(PREVIEW, specifier));
+    expect(previewImports).toContain(READER);
+    expect(previewImports).not.toContain(WRITER);
+    expect(code(PREVIEW)).not.toMatch(/["']\.\/brd["']/);
+    expect(code(ANY_READER)).not.toMatch(/["']\.\/brd["']/);
+    expect(importsOf(code(ANY_READER)).map((specifier) => resolveImport(ANY_READER, specifier))).toContain(READER);
+  });
+
+  it("the preview still reads what the forgiving reader needs from it, and the reader what the preview needs", () => {
+    // The forgiving reader samples curves with the preview's own sampler; neither needs the writer for it.
+    expect(reachedFrom(ANY_READER)).toEqual(expect.arrayContaining([PREVIEW, READER, "lib/export/brd-scramble.ts"]));
+  });
+
+  it("the writer and the preview meet in one file only, and that file does reach the writer", () => {
+    const reached = reachedFrom(WRITE_AND_PREVIEW);
+    expect(reached).toEqual(expect.arrayContaining([WRITER, PREVIEW, READER, "lib/export/brd-scramble.ts"]));
+    // The dependency points one way: neither the writer nor the preview takes anything back from it.
+    expect(reachedFrom(WRITER)).not.toContain(WRITE_AND_PREVIEW);
+    expect(reachedFrom(PREVIEW)).not.toContain(WRITE_AND_PREVIEW);
+  });
+
+  it("the preview's file no longer holds the function that writes", () => {
+    expect(code(PREVIEW)).not.toMatch(/\bfunction\s+brdFileWithPreview\b/);
+    expect(code(PREVIEW)).not.toMatch(/\bbrdFile\s*\(/);
+    expect(code(WRITE_AND_PREVIEW)).toMatch(/\bexport\s+function\s+brdFileWithPreview\b/);
   });
 });
 
