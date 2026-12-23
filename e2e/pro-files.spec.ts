@@ -19,14 +19,14 @@ import { BANNER_DISMISSAL_KEY } from "../lib/models/banner-dismissal";
 import { boardFileStem } from "../lib/models/board-file";
 import type { DesignSnapshotFields } from "../lib/models/design-snapshot";
 import { OPEN_BOARD_STORAGE_KEY, openBoardCopyJson } from "../lib/models/open-board";
-import { PRO_FILE_FIELDS } from "../lib/pro-files/protocol";
+import { PRO_FILE_FIELDS, PRO_FILE_TIMEOUT_MS } from "../lib/pro-files/protocol";
 import { RACK_STAND_IN_ROUTE, standInRackRows } from "../lib/models/rack-stand-in";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
 import { brandStandIn } from "./helpers/brand";
 import { hideDevBadge } from "./helpers/dev-badge";
 import { forgetOpenBoardOnEveryLoad } from "./helpers/open-board";
 import { freshPracticeRack } from "./helpers/practice-rack";
-import { answerRoute, becomeNewVisitor, holdRoute, routeRequestsOf, useDelivery } from "./helpers/pro-files";
+import { answerRoute, answerRouteWithoutCookie, becomeNewVisitor, holdRoute, routeRequestsOf, useDelivery } from "./helpers/pro-files";
 import { goToScreen } from "./helpers/screens";
 
 /**
@@ -562,6 +562,35 @@ test.describe("Export STEP File and Export 3D .dxf File on the 3D page", () => {
     await answer.stop();
     await saveStep(page, "Shortboard");
     await expect(stepStatus(page)).not.toHaveClass(/text-surf-warning-ink/);
+  });
+
+  // Code review IN-02: the one-tap way learns its answer from a cookie. An answer that carries none (the host's own error
+  // page when the route never answered) used to leave the button on Preparing… for the whole 45-second wait.
+  test("premium, one tap: an answer with no cookie reads the failed line straight away, not after the 45-second wait", async ({ page }) => {
+    await brandStandIn(page, "wide");
+    const saved = watchDownloads(page);
+    await keepBoard(page, "Shortboard", "Shortboard");
+    await page.goto("/design/3d");
+    await waitForBoard(page);
+
+    const answer = await answerRouteWithoutCookie(page, 504);
+    const pressedAt = Date.now();
+    await stepButton(page).click();
+    await expect(stepStatus(page)).toHaveText(THREE_D_COPY.exportFailed, { timeout: 20_000 });
+    // Well inside the 45 seconds the page would otherwise wait for a cookie.
+    expect(Date.now() - pressedAt).toBeLessThan(20_000);
+    expect(PRO_FILE_TIMEOUT_MS).toBeGreaterThanOrEqual(45_000);
+    expect(answer.answered()).toBe(1);
+    await expect(stepButton(page)).toHaveText(THREE_D_COPY.exportStepButton);
+    await expect(stepButton(page)).toBeEnabled();
+    await expect(dxfButton(page)).toBeEnabled();
+    // The hidden frame the tap made is gone with the wait.
+    await expect(page.locator('iframe[name^="pro-file-"]')).toHaveCount(0);
+    expect(saved).toEqual([]);
+
+    // Let through, the next press saves.
+    await answer.stop();
+    await saveStep(page, "Shortboard");
   });
 
   test("premium, no connection (D-04): the offline line at once on either button, and nothing asked", async ({ page }) => {
