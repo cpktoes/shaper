@@ -123,7 +123,13 @@ test.describe("a Pro shaper's logo on the Shop preview", () => {
       return src.slice(middle, middle + 64);
     });
     for (const path of ["/", "/shop"]) {
-      await page.goto(path);
+      // Plan 26-08: on this suite's development server the first visit to /shop builds it, and that build makes the server's
+      // live reload reload the home page being left, which overtook this move on the iPhone ("interrupted by another
+      // navigation to /"). A move overtaken that way is made again; a production build has no live reload.
+      await expect(async () => {
+        await page.goto(path);
+        await expect(page).toHaveURL((url) => url.pathname === path, { timeout: 5_000 });
+      }).toPass({ timeout: 60_000 });
       await expect(shopCards(page).first()).toBeVisible({ timeout: 30_000 });
       const html = await page.content();
       for (const slice of slices) expect(html.includes(slice), `${path} holds a fixture logo`).toBe(false);
