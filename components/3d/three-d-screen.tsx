@@ -104,17 +104,18 @@ import {
 } from "./three-d-rack-controls";
 import { THREE_D_COPY } from "./three-d-copy";
 import { ThreeDShowButtons } from "./three-d-show-buttons";
-import { makeBrdExport, saveBrdExport } from "./export-cnc";
-import { startProFile } from "@/components/pro-files/pro-file-delivery";
+import { saveBrdExport } from "./export-cnc";
+import { fetchProFile, startProFile } from "@/components/pro-files/pro-file-delivery";
 import { proFileLine } from "@/components/pro-files/pro-file-copy";
 import { useUnits } from "@/components/units-provider";
 import type { UnitsSystem } from "@/lib/geometry/units";
 import type { DesignSnapshotFields } from "@/lib/models/design-snapshot";
 import { proFileName } from "@/lib/pro-files/protocol";
 import { BrdPreviewDialog } from "./brd-preview-dialog";
-import type { BrdFileWithPreview } from "@/lib/export/brd-preview";
-import { brdBottomStations, brdFileBottom, brdLeavesChannelsOut, brdTailWrittenSquare } from "@/lib/export/brd";
-import { brdFinFields } from "@/lib/geometry/brd-fins";
+import { brdPreview, brdPreviewProfile, type BrdFileWithPreview, type BrdSideProfileInput } from "@/lib/export/brd-preview";
+import { brdFileBottom, brdLeavesChannelsOut, brdTailWrittenSquare } from "@/lib/export/brd-notes";
+import { readBrdText } from "@/lib/export/brd-read-client";
+import { unscrambleBrd } from "@/lib/export/brd-scramble";
 import { resolveBottom } from "@/lib/geometry/bottom";
 
 /**
@@ -433,7 +434,6 @@ export function ThreeDScreen() {
     boardName,
     modelId,
     finPlacement,
-    finSystem,
     effectiveFins,
     bottom,
     bottomBoard,
@@ -582,47 +582,84 @@ export function ThreeDScreen() {
   const [sceneState, setSceneState] = useState<CanvasState>("loading");
   const buildable = built.ok;
 
-  // Export .brd File (16-12, D-14, D-16; quick 261110-tvk; quick 261112-dbi): the tap builds the .brd of the very surface
-  // drawn here and opens a preview drawn from the file's own bytes; nothing is downloaded until the preview's Save, which
-  // downloads those same bytes inside its own tap with nothing awaited first (Safari's rule). It reads the surface and
-  // the board's name and FINS' own fins and fin system (quick 261113-qyz) — never the Fins, Blank, Contour Stripes or Wire
-  // View switches — and needs no 3D drawing. The done line stays until the next export or until the shaper leaves the
-  // screen (this state goes with the screen); a board that can't be built has nothing to export.
+  // Export .brd File (16-12, D-14, D-16; quick 261110-tvk; quick 261112-dbi; Phase 26, D-03): the tap asks the server for
+  // the board's .brd, made from the board on screen, and opens a preview drawn from the server's own bytes; nothing is
+  // downloaded until the preview's Save, which downloads those same bytes inside its own tap with nothing awaited first
+  // (Safari's rule). The file is the board's whatever the Fins, Blank, Contour Stripes or Wire View switches say, and needs
+  // no 3D drawing. While the server works the button waits and its line reads "Making the file…". The done line stays until
+  // the next export or until the shaper leaves the screen (this state goes with the screen); a board that can't be built
+  // has nothing to export.
   const [exportResult, setExportResult] = useState<ExportState>({ kind: "idle" });
   const exportState: ExportState = built.ok ? exportResult : { kind: "cant-build" };
   const exportButtonRef = useRef<HTMLButtonElement | null>(null);
   const [prepared, setPrepared] = useState<{ file: BrdFileWithPreview; swallowNote: boolean; channelsNote: boolean; quadNote: boolean } | null>(null);
+  /** The tap's fetch, kept so a board change or leaving the screen can stop it. */
+  const brdFetch = useRef<AbortController | null>(null);
+
+  // A new board (its name included) or a new system: a wait is stopped, and the preview of the board before is put away
+  // unsaved, so a file is always the board as it stood at the tap. The done line stays, as it always has.
+  const [brdSeen, setBrdSeen] = useState({ snapshot: designSnapshotFields, system });
+  if (brdSeen.snapshot !== designSnapshotFields || brdSeen.system !== system) {
+    setBrdSeen({ snapshot: designSnapshotFields, system });
+    if (exportResult.kind === "working") setExportResult({ kind: "idle" });
+    if (prepared !== null) setPrepared(null);
+  }
+  useEffect(() => {
+    const tap = brdFetch;
+    return () => {
+      tap.current?.abort();
+      tap.current = null;
+    };
+  }, [designSnapshotFields, system]);
+
   const onExport = () => {
-    if (!built.ok) return;
-    try {
-      // Channels are left out of the file (quick 261112-c2d, the founder 2026-11-12): the file is the board before the
-      // channels are cut, every concave, vee and belly kept; the drawing keeps them. The writer's own channel handling
-      // in lib/export/brd.ts stays, untouched and tested, and simply no longer meets a wall from this page. A board
-      // without channels gets its own surface and stations, as it always did.
-      const fileBottom = brdFileBottom(bottom, bottomBoard);
-      let surface = built.surface;
-      let fileResolved = resolvedBottom;
-      if (fileBottom !== bottom) {
-        // Built here, in the tap, so a shaper who never exports pays nothing; it is synchronous, as Safari needs.
-        surface = buildBoardSurface({
-          sections: designCrossSectionInput(outlineGeometry, sideProfile, effectiveRails, outline.length, { bottom: fileBottom, board: bottomBoard }),
-          geometry: outlineGeometry,
-          rockerAt: sideProfile.rockerAt,
-        });
-        fileResolved = resolveBottom(fileBottom, bottomBoard);
+    if (!built.ok || brdFetch.current) return;
+    // What the page itself says beside the file, worked out from the board on screen as it stands at the tap: the
+    // swallow note from the drawn surface, the channels note from the board's bottom, the quad note from the fin setup.
+    const notes = {
+      swallowNote: brdTailWrittenSquare(built.surface),
+      channelsNote: brdLeavesChannelsOut(bottom),
+      quadNote: effectiveFins.finSetup === "quad",
+    };
+    // The preview's rail line and maximum thickness are worked out from the bottom the file is written from: the board
+    // before its channels are cut (quick 261112-c2d, quick 261112-lmr). They never reach the file's bytes.
+    const fileBottom = brdFileBottom(bottom, bottomBoard);
+    const sides: BrdSideProfileInput = {
+      resolved: fileBottom === bottom ? resolvedBottom : resolveBottom(fileBottom, bottomBoard),
+      board: bottomBoard,
+      profile: sideProfile,
+    };
+    const controller = new AbortController();
+    brdFetch.current = controller;
+    setExportResult({ kind: "working" });
+    void fetchProFile({ kind: "brd", system, snapshot: designSnapshotFields }, controller.signal).then((result) => {
+      // Dropped meanwhile (a board change, the screen left): nothing more to do.
+      if (brdFetch.current !== controller) return;
+      brdFetch.current = null;
+      if (result.kind !== "file") {
+        // A .brd is locked for nobody until charging starts (D-07), so a refusal reads the failed words too.
+        const text = proFileLine(result, { failed: THREE_D_COPY.exportFailed, locked: THREE_D_COPY.exportFailed });
+        setExportResult(text === null ? { kind: "idle" } : { kind: "note", text });
+        return;
       }
-      // The file's sections stand where the bottom changes (quick 261110-veo), so it gets the bottom's own stations. The
-      // preview's rail line is worked out from the same bottom the file was written from (quick 261112-lmr).
-      const file = makeBrdExport(surface, boardName, brdBottomStations(fileResolved), {
-        resolved: fileResolved,
-        board: bottomBoard,
-        profile: sideProfile,
-      }, brdFinFields(finPlacement, finSystem));
-      setPrepared({ file, swallowNote: brdTailWrittenSquare(built.surface), channelsNote: brdLeavesChannelsOut(bottom), quadNote: effectiveFins.finSetup === "quad" });
-    } catch (error) {
-      console.error("The board file could not be made:", error);
-      setExportResult({ kind: "failed" });
-    }
+      try {
+        // Drawn from the server's own bytes, exactly as the preview has always been drawn from a file's: unlocked, read,
+        // then laid out. The count of cross-sections is the file's own.
+        const preview = brdPreview(readBrdText(unscrambleBrd(result.bytes)));
+        const file: BrdFileWithPreview = {
+          name: result.fileName,
+          data: result.bytes,
+          sectionCount: preview.slices.length,
+          preview,
+          profile: brdPreviewProfile(preview, sides),
+        };
+        setExportResult({ kind: "idle" });
+        setPrepared({ file, ...notes });
+      } catch (error) {
+        console.error("The board file could not be read:", error);
+        setExportResult({ kind: "failed" });
+      }
+    });
   };
   /** The preview's Save: the very bytes it was drawn from, downloaded inside this tap, then the dialog closes. */
   const onSaveBrd = () => {
@@ -631,7 +668,7 @@ export function ThreeDScreen() {
       const { fileName, sliceCount } = saveBrdExport(prepared.file);
       setExportResult({ kind: "done", fileName, sliceCount });
     } catch (error) {
-      console.error("The board file could not be made:", error);
+      console.error("The board file could not be saved:", error);
       setExportResult({ kind: "failed" });
     }
     setPrepared(null);
