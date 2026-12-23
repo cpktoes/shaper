@@ -413,7 +413,9 @@ function useServerCadFile(kind: "step" | "dxf", allowed: boolean, snapshot: Desi
         setState({ kind: "ready" });
       } else {
         job.current = null;
-        const text = proFileLine(outcome, { failed: THREE_D_COPY.exportFailed, locked: THREE_D_COPY.exportCadLocked });
+        // These buttons are only live for a signed-in shaper whose tier has the files, so a "sign in" answer is a sign-in that
+        // has just gone stale (Clerk answers a POST with an expired cookie "signed out"): the failed words, not the lock.
+        const text = proFileLine(outcome, { failed: THREE_D_COPY.exportFailed, locked: THREE_D_COPY.exportCadLocked, signedIn: true });
         setState(text === null ? CAD_IDLE : { kind: "note", text });
       }
     });

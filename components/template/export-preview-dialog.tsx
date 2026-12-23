@@ -521,7 +521,9 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
       } else {
         longSheetJob.current = null;
         setLongSheet(LONG_SHEET_IDLE);
-        setError(proFileLine(outcome, { failed: LONG_SHEET_FAILED, locked: LONG_SHEET_LOCKED_CAPTION }));
+        // The sheet's button is only live for a signed-in shaper whose tier has it, so a "sign in" answer is a sign-in that
+        // has just gone stale: the failed words (and a retry works), never the locked caption.
+        setError(proFileLine(outcome, { failed: LONG_SHEET_FAILED, locked: LONG_SHEET_LOCKED_CAPTION, signedIn: true }));
       }
     });
   }

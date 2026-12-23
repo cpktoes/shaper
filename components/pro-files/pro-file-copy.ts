@@ -34,12 +34,18 @@ export interface ProFileLineWords {
   failed: string;
   /** The shaper has to sign in, or their plan does not include the file: the screen's own locked line. */
   locked: string;
+  /**
+   * True when the screen only draws this file's button live for a signed-in shaper (a CAD file, the long sheet). A
+   * `signin` answer is then a sign-in that has just gone stale, never a locked plan, and reads the failed words.
+   */
+  signedIn?: boolean;
 }
 
 /**
  * The line a shaper reads after a tap, or null when there is none (the file saved, or is ready for the second tap).
- * No connection and the cap have their own lines; signing in and a plan without the file read the screen's locked
- * words; everything else reads its failed words, and pressing again is the retry.
+ * No connection and the cap have their own lines; signing in and a plan without the file read the
+ * screen's locked words (a signed-in screen reads a sign-in answer as a failure, see `signedIn`); everything else reads
+ * its failed words, and pressing again is the retry.
  */
 export function proFileLine(outcome: ProFileOutcome, words: ProFileLineWords): string | null {
   switch (outcome.kind) {
@@ -50,7 +56,10 @@ export function proFileLine(outcome: ProFileOutcome, words: ProFileLineWords): s
       return PRO_FILE_COPY.offline;
     case "refused":
       if (outcome.code === "cap" && outcome.minutes !== null) return PRO_FILE_COPY.cap(outcome.minutes);
-      if (outcome.code === "signin" || outcome.code === "tier") return words.locked;
+      if (outcome.code === "tier") return words.locked;
+      // WR-02: a screen that only draws the button live for a signed-in shaper reads `signin` as a stale sign-in (Clerk
+      // answers a POST with an expired cookie "signed out"), not as a locked plan: the failed words, and a retry works.
+      if (outcome.code === "signin") return words.signedIn ? words.failed : words.locked;
       return words.failed;
     case "failed":
       return words.failed;
