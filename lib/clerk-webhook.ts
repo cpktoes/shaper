@@ -38,7 +38,8 @@ import type { SignUpNoticeOutcome, SignUpUser } from "./contact/sign-up-notice";
 
 /**
  * What deleting an account removed: saved boards, the settings row, (quick 261016-mkb) saved blanks, (Phase 21) the
- * stars given to Shop boards and (Phase 25) the account's own record of its tier.
+ * stars given to Shop boards, (Phase 25) the account's own record of its tier and (Phase 26) the count of Pro files
+ * made for it.
  */
 export type AccountDataDeleted = {
   boards: number;
@@ -46,6 +47,7 @@ export type AccountDataDeleted = {
   savedBlanks: number;
   ratings: number;
   entitlements: number;
+  proFileEvents: number;
 };
 
 export type ClerkWebhookLogLevel = "info" | "warn" | "error";
@@ -125,13 +127,13 @@ export async function handleClerkEvent(event: WebhookEvent, deps: ClerkWebhookDe
   }
 
   try {
-    const { boards, settings, savedBlanks, ratings, entitlements } = await deps.deleteAccountData(clerkUserId);
+    const { boards, settings, savedBlanks, ratings, entitlements, proFileEvents } = await deps.deleteAccountData(clerkUserId);
     deps.log(
       "info",
-      `Clerk webhook: user.deleted — deleted saved boards ${boards}, settings rows ${settings}, saved blanks ${savedBlanks}, ratings ${ratings}, account records ${entitlements}`,
+      `Clerk webhook: user.deleted — deleted saved boards ${boards}, settings rows ${settings}, saved blanks ${savedBlanks}, ratings ${ratings}, account records ${entitlements}, file counts ${proFileEvents}`,
     );
     return textResponse(
-      `Deleted: saved boards ${boards}, settings rows ${settings}, saved blanks ${savedBlanks}, ratings ${ratings}, account records ${entitlements}`,
+      `Deleted: saved boards ${boards}, settings rows ${settings}, saved blanks ${savedBlanks}, ratings ${ratings}, account records ${entitlements}, file counts ${proFileEvents}`,
       200,
     );
   } catch {

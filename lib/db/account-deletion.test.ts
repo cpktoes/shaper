@@ -17,7 +17,7 @@ import * as schema from "./schema";
 const testDb = drizzle(neon("postgresql://nobody:nothing@localhost/none"), { schema });
 
 describe("accountDeletionStatements", () => {
-  it("9. renders exactly the five pinned SQL strings, in order, each parameterised on the id", () => {
+  it("9. renders exactly the six pinned SQL strings, in order, each parameterised on the id", () => {
     const [modelsDelete, prefsDelete, blanksDelete] = accountDeletionStatements(testDb, "user_test");
 
     expect(modelsDelete.toSQL()).toEqual({
@@ -45,7 +45,13 @@ describe("accountDeletionStatements", () => {
       sql: 'delete from "account_entitlements" where "account_entitlements"."clerk_user_id" = $1 returning "clerk_user_id"',
       params: ["user_test"],
     });
-    expect(accountDeletionStatements(testDb, "user_test")).toHaveLength(5);
+    // Phase 26: the count of Pro files made for the shaper goes with the account.
+    const proFileEventsDelete = accountDeletionStatements(testDb, "user_test")[5];
+    expect(proFileEventsDelete.toSQL()).toEqual({
+      sql: 'delete from "pro_file_events" where "pro_file_events"."clerk_user_id" = $1 returning "id"',
+      params: ["user_test"],
+    });
+    expect(accountDeletionStatements(testDb, "user_test")).toHaveLength(6);
   });
 
   it("10. covers every schema table with a clerk_user_id column, and no other — the blanks catalogue is never a target", () => {
@@ -62,6 +68,7 @@ describe("accountDeletionStatements", () => {
       "account_entitlements",
       "model_ratings",
       "models",
+      "pro_file_events",
       "user_blanks",
       "user_preferences",
     ]);
@@ -75,27 +82,27 @@ describe("accountDeletionStatements", () => {
 });
 
 describe("deleteAccountData", () => {
-  it("11. resolves { boards, settings, savedBlanks, ratings, entitlements } from the five returned row arrays (one per statement, the account record last), batch called once with five statements", async () => {
+  it("11. resolves { boards, settings, savedBlanks, ratings, entitlements, proFileEvents } from the six returned row arrays (one per statement, the file counts last), batch called once with six statements", async () => {
     const batchSpy = vi
       .spyOn(testDb, "batch")
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .mockResolvedValue([[{ id: "a" }, { id: "b" }], [{ clerkUserId: "user_test" }], [{ id: "c" }, { id: "d" }, { id: "e" }], [{ modelId: "m1" }], [{ clerkUserId: "user_test" }]] as any);
+      .mockResolvedValue([[{ id: "a" }, { id: "b" }], [{ clerkUserId: "user_test" }], [{ id: "c" }, { id: "d" }, { id: "e" }], [{ modelId: "m1" }], [{ clerkUserId: "user_test" }], [{ id: 7 }, { id: 8 }]] as any);
 
     const result = await deleteAccountData(testDb, "user_test");
 
-    expect(result).toEqual({ boards: 2, settings: 1, savedBlanks: 3, ratings: 1, entitlements: 1 });
+    expect(result).toEqual({ boards: 2, settings: 1, savedBlanks: 3, ratings: 1, entitlements: 1, proFileEvents: 2 });
     expect(batchSpy).toHaveBeenCalledTimes(1);
-    expect(batchSpy.mock.calls[0][0]).toHaveLength(5);
+    expect(batchSpy.mock.calls[0][0]).toHaveLength(6);
     batchSpy.mockRestore();
   });
 
-  it("12. an empty repeat delivery resolves { boards: 0, settings: 0, savedBlanks: 0, ratings: 0, entitlements: 0 }", async () => {
+  it("12. an empty repeat delivery resolves { boards: 0, settings: 0, savedBlanks: 0, ratings: 0, entitlements: 0, proFileEvents: 0 }", async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const batchSpy = vi.spyOn(testDb, "batch").mockResolvedValue([[], [], [], [], []] as any);
+    const batchSpy = vi.spyOn(testDb, "batch").mockResolvedValue([[], [], [], [], [], []] as any);
 
     const result = await deleteAccountData(testDb, "user_test");
 
-    expect(result).toEqual({ boards: 0, settings: 0, savedBlanks: 0, ratings: 0, entitlements: 0 });
+    expect(result).toEqual({ boards: 0, settings: 0, savedBlanks: 0, ratings: 0, entitlements: 0, proFileEvents: 0 });
     batchSpy.mockRestore();
   });
 
@@ -107,7 +114,7 @@ describe("deleteAccountData", () => {
     batchSpy.mockRestore();
   });
 
-  it("14. run twice on the same id (Delete my account, then Clerk's later user.deleted message), the second run finds nothing in any of the five tables and neither throws", async () => {
+  it("14. run twice on the same id (Delete my account, then Clerk's later user.deleted message), the second run finds nothing in any of the six tables and neither throws", async () => {
     // Quick 261006-g4u (2026-10-06, D-03): the Your data page deletes the boards and settings
     // itself before closing the account in Clerk, so Clerk's own user.deleted message arrives to
     // an account already emptied — and a shaper pressing Delete again after a Clerk failure runs
@@ -115,15 +122,15 @@ describe("deleteAccountData", () => {
     const batchSpy = vi
       .spyOn(testDb, "batch")
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .mockResolvedValueOnce([[{ id: "a" }, { id: "b" }], [{ clerkUserId: "user_test" }], [{ id: "c" }], [{ modelId: "m1" }], [{ clerkUserId: "user_test" }]] as any)
+      .mockResolvedValueOnce([[{ id: "a" }, { id: "b" }], [{ clerkUserId: "user_test" }], [{ id: "c" }], [{ modelId: "m1" }], [{ clerkUserId: "user_test" }], [{ id: 7 }]] as any)
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .mockResolvedValueOnce([[], [], [], [], []] as any);
+      .mockResolvedValueOnce([[], [], [], [], [], []] as any);
 
     const first = await deleteAccountData(testDb, "user_test");
     const second = await deleteAccountData(testDb, "user_test");
 
-    expect(first).toEqual({ boards: 2, settings: 1, savedBlanks: 1, ratings: 1, entitlements: 1 });
-    expect(second).toEqual({ boards: 0, settings: 0, savedBlanks: 0, ratings: 0, entitlements: 0 });
+    expect(first).toEqual({ boards: 2, settings: 1, savedBlanks: 1, ratings: 1, entitlements: 1, proFileEvents: 1 });
+    expect(second).toEqual({ boards: 0, settings: 0, savedBlanks: 0, ratings: 0, entitlements: 0, proFileEvents: 0 });
     expect(batchSpy).toHaveBeenCalledTimes(2);
     batchSpy.mockRestore();
   });
