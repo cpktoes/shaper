@@ -3,6 +3,7 @@
 import { useState, type ReactNode, type RefObject } from "react";
 import { useDesign } from "@/components/design/design-store";
 import { BlendSliderRow } from "@/components/design/blend-slider-row";
+import { PRO_FILE_COPY } from "@/components/pro-files/pro-file-copy";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useUnits } from "@/components/units-provider";
 import {
@@ -64,17 +65,17 @@ export function ThreeDControls({
   exportChannelsNote: boolean;
   /** The Export button, so focus goes back to it when the preview dialog it opens is closed (quick 261112-dbi). */
   exportButtonRef?: RefObject<HTMLButtonElement | null>;
-  /** Makes the board file and opens its preview; nothing is downloaded until the preview's Save. */
+  /** Asks the server for the board file and opens its preview; nothing is downloaded until the preview's Save. */
   onExport: () => void;
-  /** Whether the premium CAD buttons are locked, waiting for a board, being made, or ready to save (Phase 20, D-15, D-19). */
+  /** Whether the premium CAD buttons are locked, waiting for a board that can be drawn, or live (Phase 20, D-15; Phase 26). */
   cadAvailability: CadAvailability;
-  /** What the STEP button's own status line says: nothing yet, the done line, or the failed line. */
+  /** Where the STEP button stands: idle, Preparing…, holding the file for Save STEP File, done, or a line under it. */
   stepLine: CadLineState;
-  /** Saves the STEP file made in the background, or tries again when making it failed. */
+  /** Asks the server for the STEP file inside the tap, or (two taps) saves the one it holds. */
   onExportStep: () => void;
-  /** What the 3D .dxf button's own status line says: nothing yet, the done line, or the failed line. */
+  /** Where the 3D .dxf button stands, as the STEP button's. */
   dxfLine: CadDxfLineState;
-  /** Saves the 3D .dxf made in the background beside the STEP, or tries again when making them failed. */
+  /** Asks the server for the 3D .dxf inside the tap, or (two taps) saves the one it holds. */
   onExportDxf: () => void;
 }) {
   return (
@@ -114,30 +115,45 @@ export function ThreeDControls({
 }
 
 /**
- * The export's state, as its status line reads it (UI-SPEC §7). There is no working state: the zip is built and
- * downloaded inside the tap, so the line goes straight from empty to the done line.
+ * The export's state, as its status line reads it (UI-SPEC §7). Since Phase 26 (D-03) the server makes the file: from the
+ * tap until it arrives the line reads `working` ("Making the file…") and the button waits; then the preview opens. A
+ * `note` is a line that says why nothing came (no connection, too many files this hour, or the failed words).
  */
 export type ExportState =
   | { kind: "idle" }
+  | { kind: "working" }
   | { kind: "done"; fileName: string; sliceCount: number }
   | { kind: "failed" }
+  | { kind: "note"; text: string }
   | { kind: "cant-build" };
 
 /**
- * Where the premium CAD buttons stand (Phase 20): `locked` for a free, signed-out or lapsed shaper (D-15); `cant-build`
- * when the board can't be drawn (the line under Export .brd File says why); `preparing` while the background worker makes
- * the file (D-19); `ready` once it is made — or when making it failed, so a press can try again.
+ * Where the premium CAD buttons stand (Phase 20; Phase 26): `locked` for a free, signed-out or lapsed shaper (D-15);
+ * `cant-build` when the board can't be drawn (the line under Export .brd File says why); `ready` otherwise. Nothing is
+ * made until a button is pressed (D-01), so there is no state for a file being made ahead of the tap: each button carries
+ * its own wait in its line state.
  */
-export type CadAvailability = "locked" | "cant-build" | "preparing" | "ready";
+export type CadAvailability = "locked" | "cant-build" | "ready";
 
-/** The STEP button's own status line: nothing yet, the done line with the file saved and the writer's count, or failed. */
-export type CadLineState = { kind: "idle" } | { kind: "done"; fileName: string; sections: number } | { kind: "failed" };
+/**
+ * The STEP button's own state (Phase 26, D-01): `idle`; `preparing` from the tap until the server's answer (the button
+ * reads Preparing… and waits); `ready`, the two-tap way's file held in the page for Save STEP File; `done`, the file saved
+ * and the writer's count; or `note`, a line that says why nothing saved (failed, no connection, or the hour's cap).
+ */
+export type CadLineState =
+  | { kind: "idle" }
+  | { kind: "preparing" }
+  | { kind: "ready" }
+  | { kind: "done"; fileName: string; sections: number }
+  | { kind: "note"; text: string };
 
-/** The 3D .dxf button's own status line: nothing yet, the done line with the file saved and the writer's two counts, or failed. */
+/** The 3D .dxf button's own state, as the STEP button's, with the writer's two counts on its done line. */
 export type CadDxfLineState =
   | { kind: "idle" }
+  | { kind: "preparing" }
+  | { kind: "ready" }
   | { kind: "done"; fileName: string; slices: number; faces: number }
-  | { kind: "failed" };
+  | { kind: "note"; text: string };
 
 /** A ruled section heading, the sidebars' own (`fin-controls.tsx`'s `SectionHeading`). */
 export function ThreeDSectionHeading({ children }: { children: ReactNode }) {
@@ -339,7 +355,8 @@ function ViewSection({
  * one program known to read the files, and a status line that is always in the page (empty until the first export)
  * so a screen reader hears the result.
  *
- * The button is dimmed only when the board can't be built — there is no surface to write. It stays live with no 3D
+ * The button is dimmed when the board can't be built — there is no surface to write — and while the server makes the
+ * file (Phase 26, D-03), its line reading "Making the file…". It stays live with no 3D
  * drawing (the files don't need it) and on a locked board (`data-lock-exempt`: exporting changes nothing, UI-SPEC §9).
  * The done line names the file in ink and counts the slices from the writer, never a typed number.
  */
@@ -364,7 +381,7 @@ function ExportSection({
           ref={buttonRef}
           type="button"
           data-lock-exempt
-          disabled={state.kind === "cant-build"}
+          disabled={state.kind === "cant-build" || state.kind === "working"}
           onClick={onExport}
           className="w-full border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85"
         >
@@ -385,7 +402,10 @@ function ExportSection({
           role="status"
           aria-live="polite"
           data-three-d-export-status={state.kind}
-          className={cn("mt-2 text-xs font-normal", state.kind === "failed" ? "text-surf-warning-ink" : "text-surf-ink-muted")}
+          className={cn(
+            "mt-2 text-xs font-normal",
+            state.kind === "failed" || state.kind === "note" ? "text-surf-warning-ink" : "text-surf-ink-muted",
+          )}
         >
           <ExportStatus state={state} />
         </div>
@@ -399,8 +419,12 @@ function ExportStatus({ state }: { state: ExportState }) {
   switch (state.kind) {
     case "idle":
       return null;
+    case "working":
+      return THREE_D_COPY.exportWorking;
     case "failed":
       return THREE_D_COPY.exportFailed;
+    case "note":
+      return state.text;
     case "cant-build":
       return THREE_D_COPY.exportNothingYet;
     case "done": {
@@ -424,12 +448,15 @@ function ExportStatus({ state }: { state: ExportState }) {
  * width — Export STEP File, then Export 3D .dxf File (the `.brd` keeps the one accent fill) — each `data-lock-exempt`
  * because saving a file changes nothing on a locked board, each with its own status line under it. Nothing under either
  * says anything about something left out: both files carry the notch, the wings and every BOTTOM cut, channels included.
- * Both files come from one background build (D-19), so the two buttons share one availability.
+ * Since Phase 26 (D-01) the server makes each file when its own button is pressed, and nothing before: the pressed button
+ * alone reads `Preparing…` and waits, the other stays as it was. Then the file saves and the done line shows; or (the
+ * two-tap way) the button reads Save STEP File or Save 3D .dxf File and the second tap saves it; or a line says why
+ * nothing saved, in the failed line's ink, and the next press tries again.
  *
  * Locked (D-15): the same two buttons, greyed by their labels alone (so their borders and focus rings stay at full
  * strength), with `aria-disabled` rather than `disabled` so Tab still reaches them and a screen reader hears the one line
- * under the pair, which says why for both; a press does nothing and there are no status lines. While the files are made
- * both read `Preparing…`, `disabled`; on a board that can't be drawn both are `disabled` with no line of their own.
+ * under the pair, which says why for both; a press does nothing and there are no status lines. On a board that can't be
+ * drawn both are `disabled` with no line of their own.
  */
 function CadExportSection({
   availability,
@@ -445,10 +472,19 @@ function CadExportSection({
   onExportDxf: () => void;
 }) {
   const locked = availability === "locked";
-  const disabled = availability === "cant-build" || availability === "preparing";
-  /** A button's label: dimmed alone when locked (D-15), `Preparing…` while the files are made (D-19). */
-  const label = (text: string) =>
-    locked ? <span className="opacity-50">{text}</span> : availability === "preparing" ? THREE_D_COPY.exportPreparing : text;
+  /** A button waits while the board can't be drawn, and while its own file is being made. */
+  const disabled = (line: CadLineState | CadDxfLineState) => availability === "cant-build" || line.kind === "preparing";
+  /** A button's label: dimmed alone when locked (D-15), `Preparing…` while its file is made, its Save label while held. */
+  const label = (text: string, save: string, line: CadLineState | CadDxfLineState) =>
+    locked ? (
+      <span className="opacity-50">{text}</span>
+    ) : line.kind === "preparing" ? (
+      THREE_D_COPY.exportPreparing
+    ) : line.kind === "ready" ? (
+      save
+    ) : (
+      text
+    );
   return (
     <div className="flex flex-col gap-2" data-three-d-cad-export>
       <div>
@@ -457,7 +493,7 @@ function CadExportSection({
           variant="outline"
           data-lock-exempt
           data-three-d-step
-          disabled={disabled}
+          disabled={disabled(stepLine)}
           aria-disabled={locked ? "true" : undefined}
           aria-describedby={locked ? "three-d-cad-locked" : undefined}
           onClick={() => {
@@ -465,12 +501,12 @@ function CadExportSection({
           }}
           className="w-full whitespace-nowrap aria-disabled:pointer-events-none"
         >
-          {label(THREE_D_COPY.exportStepButton)}
+          {label(THREE_D_COPY.exportStepButton, PRO_FILE_COPY.saveStep, stepLine)}
         </Button>
         {locked ? null : (
           <div role="status" aria-live="polite" data-three-d-step-status={stepLine.kind} className={cadLineClass(stepLine.kind)}>
-            {stepLine.kind === "failed" ? (
-              THREE_D_COPY.exportFailed
+            {stepLine.kind === "note" ? (
+              stepLine.text
             ) : stepLine.kind === "done" ? (
               <CadDoneLine fileName={stepLine.fileName} line={(file) => THREE_D_COPY.exportStepDone(file, stepLine.sections)} />
             ) : null}
@@ -483,7 +519,7 @@ function CadExportSection({
           variant="outline"
           data-lock-exempt
           data-three-d-dxf
-          disabled={disabled}
+          disabled={disabled(dxfLine)}
           aria-disabled={locked ? "true" : undefined}
           aria-describedby={locked ? "three-d-cad-locked" : undefined}
           onClick={() => {
@@ -491,12 +527,12 @@ function CadExportSection({
           }}
           className="w-full whitespace-nowrap aria-disabled:pointer-events-none"
         >
-          {label(THREE_D_COPY.exportDxfButton)}
+          {label(THREE_D_COPY.exportDxfButton, PRO_FILE_COPY.saveDxf, dxfLine)}
         </Button>
         {locked ? null : (
           <div role="status" aria-live="polite" data-three-d-dxf-status={dxfLine.kind} className={cadLineClass(dxfLine.kind)}>
-            {dxfLine.kind === "failed" ? (
-              THREE_D_COPY.exportFailed
+            {dxfLine.kind === "note" ? (
+              dxfLine.text
             ) : dxfLine.kind === "done" ? (
               <CadDoneLine
                 fileName={dxfLine.fileName}
@@ -517,10 +553,10 @@ function CadExportSection({
 
 /**
  * A CAD button's status line: the `.brd`'s own (`mt-2 text-xs font-normal`) plus `empty:mt-0`, so an idle line costs no
- * air between the buttons; warning ink when the file could not be made.
+ * air between the buttons; the failed line's warning ink for a line that says why nothing saved.
  */
-const cadLineClass = (kind: "idle" | "done" | "failed") =>
-  cn("mt-2 text-xs font-normal empty:mt-0", kind === "failed" ? "text-surf-warning-ink" : "text-surf-ink-muted");
+const cadLineClass = (kind: CadLineState["kind"]) =>
+  cn("mt-2 text-xs font-normal empty:mt-0", kind === "note" ? "text-surf-warning-ink" : "text-surf-ink-muted");
 
 /** A CAD button's done line: the copy's own line, split where the file's name goes so it alone is in ink. */
 function CadDoneLine({ fileName, line }: { fileName: string; line: (file: string) => string }) {

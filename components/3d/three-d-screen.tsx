@@ -104,13 +104,18 @@ import {
 } from "./three-d-rack-controls";
 import { THREE_D_COPY } from "./three-d-copy";
 import { ThreeDShowButtons } from "./three-d-show-buttons";
-import { makeBrdExport, saveBrdExport } from "./export-cnc";
-import { useCadFiles } from "./use-cad-files";
-import { download, DXF_MIME, STEP_MIME } from "@/components/download";
+import { saveBrdExport } from "./export-cnc";
+import { fetchProFile, startProFile } from "@/components/pro-files/pro-file-delivery";
+import { proFileLine } from "@/components/pro-files/pro-file-copy";
+import { useUnits } from "@/components/units-provider";
+import type { UnitsSystem } from "@/lib/geometry/units";
+import type { DesignSnapshotFields } from "@/lib/models/design-snapshot";
+import { proFileName } from "@/lib/pro-files/protocol";
 import { BrdPreviewDialog } from "./brd-preview-dialog";
-import type { BrdFileWithPreview } from "@/lib/export/brd-preview";
-import { brdBottomStations, brdFileBottom, brdLeavesChannelsOut, brdTailWrittenSquare } from "@/lib/export/brd";
-import { brdFinFields } from "@/lib/geometry/brd-fins";
+import { brdPreview, brdPreviewProfile, type BrdFileWithPreview, type BrdSideProfileInput } from "@/lib/export/brd-preview";
+import { brdFileBottom, brdLeavesChannelsOut, brdTailWrittenSquare } from "@/lib/export/brd-notes";
+import { readBrdText } from "@/lib/export/brd-read-client";
+import { unscrambleBrd } from "@/lib/export/brd-scramble";
 import { resolveBottom } from "@/lib/geometry/bottom";
 
 /**
@@ -322,6 +327,104 @@ function CanvasMessage({ line1, line2 }: { line1: string; line2: string }) {
   );
 }
 
+/**
+ * Where one CAD button stands (Phase 26, D-01), before the screen turns it into its line: the done line keeps the
+ * writer's counts as the server sent them.
+ */
+type CadButtonState =
+  | { kind: "idle" }
+  | { kind: "preparing" }
+  | { kind: "ready" }
+  | { kind: "done"; fileName: string; counts: readonly number[] }
+  | { kind: "note"; text: string };
+
+const CAD_IDLE: CadButtonState = { kind: "idle" };
+
+/**
+ * Export STEP File or Export 3D .dxf File, made by the server when its button is pressed and never before (Phase 26,
+ * D-01). The press asks `startProFile` inside the tap with this button's kind, the system on screen and the board as it
+ * stands (the store's `designSnapshotFields`), and nothing else: never the logo, never a tier. Then:
+ *
+ * - one tap (the way that ships): the browser saves the server's answer itself, and the done line reads with the
+ *   server's own counts and the file's name;
+ * - two taps (the fallback): the file is held in the page, the button reads its Save label, and the next press saves it
+ *   from memory inside that tap, nothing awaited first;
+ * - anything else: the button is back as it was, with a line saying why (no connection, the hour's cap in minutes, the
+ *   premium line, or the failed words), and the next press tries again.
+ *
+ * A change of the board (its name included) or of the system, losing the tier, or leaving the screen stops a wait and
+ * drops a held file, and the button is back to idle: a file is always the board as it stood at the tap. `allowed` is the
+ * tier's answer, re-checked at each press and at the Save; the server decides again whatever the page says.
+ */
+function useServerCadFile(kind: "step" | "dxf", allowed: boolean, snapshot: DesignSnapshotFields, system: UnitsSystem) {
+  const [state, setState] = useState<CadButtonState>(CAD_IDLE);
+  /** The tap's wait or fetch, kept so a board change or leaving the screen can stop it. */
+  const job = useRef<{ cancel: () => void } | null>(null);
+  /** The two-tap way's file, held for the second press. */
+  const held = useRef<{ fileName: string; counts: readonly number[]; save: () => void } | null>(null);
+
+  // A new board, a new system or the tier turning off: back to idle in this very render, so no line or Save label from
+  // the board before is ever shown. The effect below stops the wait and drops the held file.
+  const [seen, setSeen] = useState({ snapshot, system, allowed });
+  if (seen.snapshot !== snapshot || seen.system !== system || seen.allowed !== allowed) {
+    setSeen({ snapshot, system, allowed });
+    setState(CAD_IDLE);
+  }
+  useEffect(() => {
+    const tap = job;
+    const file = held;
+    return () => {
+      tap.current?.cancel();
+      tap.current = null;
+      file.current = null;
+    };
+  }, [snapshot, system, allowed]);
+
+  const press = () => {
+    if (!allowed) return;
+    const holding = held.current;
+    if (holding) {
+      // The second tap: the held file saved inside this tap, with nothing awaited first.
+      held.current = null;
+      job.current = null;
+      try {
+        holding.save();
+        setState({ kind: "done", fileName: holding.fileName, counts: holding.counts });
+      } catch (error) {
+        console.error(`The ${kind === "step" ? "STEP file" : "3D .dxf"} could not be saved:`, error);
+        setState({ kind: "note", text: THREE_D_COPY.exportFailed });
+      }
+      return;
+    }
+    if (job.current) return;
+    const fileName = proFileName(kind, snapshot.boardName);
+    const tap = startProFile({ kind, system, snapshot });
+    job.current = tap;
+    setState({ kind: "preparing" });
+    void tap.done.then((outcome) => {
+      // Dropped meanwhile (a board change, the tier turned off, the screen left): nothing more to do.
+      if (job.current !== tap) return;
+      if (outcome.kind === "saved") {
+        // The browser is saving through the tap's hidden frame, so the job is let go rather than stopped.
+        job.current = null;
+        setState({ kind: "done", fileName, counts: outcome.counts });
+      } else if (outcome.kind === "ready") {
+        held.current = { fileName: outcome.fileName, counts: outcome.counts, save: outcome.save };
+        setState({ kind: "ready" });
+      } else {
+        job.current = null;
+        const text = proFileLine(outcome, { failed: THREE_D_COPY.exportFailed, locked: THREE_D_COPY.exportCadLocked });
+        setState(text === null ? CAD_IDLE : { kind: "note", text });
+      }
+    });
+  };
+
+  return { state, press };
+}
+
+/** A count the server sent, or 0 when it sent none (it always sends them for these two files). */
+const countAt = (counts: readonly number[], index: number) => counts[index] ?? 0;
+
 export function ThreeDScreen() {
   const {
     outlineGeometry,
@@ -331,12 +434,13 @@ export function ThreeDScreen() {
     boardName,
     modelId,
     finPlacement,
-    finSystem,
     effectiveFins,
     bottom,
     bottomBoard,
     resolvedBottom,
+    designSnapshotFields,
   } = useDesign();
+  const { system } = useUnits();
 
   // The board's surface, from the litres' own input. A board the builder refuses (a value that isn't a number,
   // a length outside the app's range) gets the can't-build message rather than a half-built shape.
@@ -478,47 +582,84 @@ export function ThreeDScreen() {
   const [sceneState, setSceneState] = useState<CanvasState>("loading");
   const buildable = built.ok;
 
-  // Export .brd File (16-12, D-14, D-16; quick 261110-tvk; quick 261112-dbi): the tap builds the .brd of the very surface
-  // drawn here and opens a preview drawn from the file's own bytes; nothing is downloaded until the preview's Save, which
-  // downloads those same bytes inside its own tap with nothing awaited first (Safari's rule). It reads the surface and
-  // the board's name and FINS' own fins and fin system (quick 261113-qyz) — never the Fins, Blank, Contour Stripes or Wire
-  // View switches — and needs no 3D drawing. The done line stays until the next export or until the shaper leaves the
-  // screen (this state goes with the screen); a board that can't be built has nothing to export.
+  // Export .brd File (16-12, D-14, D-16; quick 261110-tvk; quick 261112-dbi; Phase 26, D-03): the tap asks the server for
+  // the board's .brd, made from the board on screen, and opens a preview drawn from the server's own bytes; nothing is
+  // downloaded until the preview's Save, which downloads those same bytes inside its own tap with nothing awaited first
+  // (Safari's rule). The file is the board's whatever the Fins, Blank, Contour Stripes or Wire View switches say, and needs
+  // no 3D drawing. While the server works the button waits and its line reads "Making the file…". The done line stays until
+  // the next export or until the shaper leaves the screen (this state goes with the screen); a board that can't be built
+  // has nothing to export.
   const [exportResult, setExportResult] = useState<ExportState>({ kind: "idle" });
   const exportState: ExportState = built.ok ? exportResult : { kind: "cant-build" };
   const exportButtonRef = useRef<HTMLButtonElement | null>(null);
   const [prepared, setPrepared] = useState<{ file: BrdFileWithPreview; swallowNote: boolean; channelsNote: boolean; quadNote: boolean } | null>(null);
+  /** The tap's fetch, kept so a board change or leaving the screen can stop it. */
+  const brdFetch = useRef<AbortController | null>(null);
+
+  // A new board (its name included) or a new system: a wait is stopped, and the preview of the board before is put away
+  // unsaved, so a file is always the board as it stood at the tap. The done line stays, as it always has.
+  const [brdSeen, setBrdSeen] = useState({ snapshot: designSnapshotFields, system });
+  if (brdSeen.snapshot !== designSnapshotFields || brdSeen.system !== system) {
+    setBrdSeen({ snapshot: designSnapshotFields, system });
+    if (exportResult.kind === "working") setExportResult({ kind: "idle" });
+    if (prepared !== null) setPrepared(null);
+  }
+  useEffect(() => {
+    const tap = brdFetch;
+    return () => {
+      tap.current?.abort();
+      tap.current = null;
+    };
+  }, [designSnapshotFields, system]);
+
   const onExport = () => {
-    if (!built.ok) return;
-    try {
-      // Channels are left out of the file (quick 261112-c2d, the founder 2026-11-12): the file is the board before the
-      // channels are cut, every concave, vee and belly kept; the drawing keeps them. The writer's own channel handling
-      // in lib/export/brd.ts stays, untouched and tested, and simply no longer meets a wall from this page. A board
-      // without channels gets its own surface and stations, as it always did.
-      const fileBottom = brdFileBottom(bottom, bottomBoard);
-      let surface = built.surface;
-      let fileResolved = resolvedBottom;
-      if (fileBottom !== bottom) {
-        // Built here, in the tap, so a shaper who never exports pays nothing; it is synchronous, as Safari needs.
-        surface = buildBoardSurface({
-          sections: designCrossSectionInput(outlineGeometry, sideProfile, effectiveRails, outline.length, { bottom: fileBottom, board: bottomBoard }),
-          geometry: outlineGeometry,
-          rockerAt: sideProfile.rockerAt,
-        });
-        fileResolved = resolveBottom(fileBottom, bottomBoard);
+    if (!built.ok || brdFetch.current) return;
+    // What the page itself says beside the file, worked out from the board on screen as it stands at the tap: the
+    // swallow note from the drawn surface, the channels note from the board's bottom, the quad note from the fin setup.
+    const notes = {
+      swallowNote: brdTailWrittenSquare(built.surface),
+      channelsNote: brdLeavesChannelsOut(bottom),
+      quadNote: effectiveFins.finSetup === "quad",
+    };
+    // The preview's rail line and maximum thickness are worked out from the bottom the file is written from: the board
+    // before its channels are cut (quick 261112-c2d, quick 261112-lmr). They never reach the file's bytes.
+    const fileBottom = brdFileBottom(bottom, bottomBoard);
+    const sides: BrdSideProfileInput = {
+      resolved: fileBottom === bottom ? resolvedBottom : resolveBottom(fileBottom, bottomBoard),
+      board: bottomBoard,
+      profile: sideProfile,
+    };
+    const controller = new AbortController();
+    brdFetch.current = controller;
+    setExportResult({ kind: "working" });
+    void fetchProFile({ kind: "brd", system, snapshot: designSnapshotFields }, controller.signal).then((result) => {
+      // Dropped meanwhile (a board change, the screen left): nothing more to do.
+      if (brdFetch.current !== controller) return;
+      brdFetch.current = null;
+      if (result.kind !== "file") {
+        // A .brd is locked for nobody until charging starts (D-07), so a refusal reads the failed words too.
+        const text = proFileLine(result, { failed: THREE_D_COPY.exportFailed, locked: THREE_D_COPY.exportFailed });
+        setExportResult(text === null ? { kind: "idle" } : { kind: "note", text });
+        return;
       }
-      // The file's sections stand where the bottom changes (quick 261110-veo), so it gets the bottom's own stations. The
-      // preview's rail line is worked out from the same bottom the file was written from (quick 261112-lmr).
-      const file = makeBrdExport(surface, boardName, brdBottomStations(fileResolved), {
-        resolved: fileResolved,
-        board: bottomBoard,
-        profile: sideProfile,
-      }, brdFinFields(finPlacement, finSystem));
-      setPrepared({ file, swallowNote: brdTailWrittenSquare(built.surface), channelsNote: brdLeavesChannelsOut(bottom), quadNote: effectiveFins.finSetup === "quad" });
-    } catch (error) {
-      console.error("The board file could not be made:", error);
-      setExportResult({ kind: "failed" });
-    }
+      try {
+        // Drawn from the server's own bytes, exactly as the preview has always been drawn from a file's: unlocked, read,
+        // then laid out. The count of cross-sections is the file's own.
+        const preview = brdPreview(readBrdText(unscrambleBrd(result.bytes)));
+        const file: BrdFileWithPreview = {
+          name: result.fileName,
+          data: result.bytes,
+          sectionCount: preview.slices.length,
+          preview,
+          profile: brdPreviewProfile(preview, sides),
+        };
+        setExportResult({ kind: "idle" });
+        setPrepared({ file, ...notes });
+      } catch (error) {
+        console.error("The board file could not be read:", error);
+        setExportResult({ kind: "failed" });
+      }
+    });
   };
   /** The preview's Save: the very bytes it was drawn from, downloaded inside this tap, then the dialog closes. */
   const onSaveBrd = () => {
@@ -527,59 +668,33 @@ export function ThreeDScreen() {
       const { fileName, sliceCount } = saveBrdExport(prepared.file);
       setExportResult({ kind: "done", fileName, sliceCount });
     } catch (error) {
-      console.error("The board file could not be made:", error);
+      console.error("The board file could not be saved:", error);
       setExportResult({ kind: "failed" });
     }
     setPrepared(null);
   };
 
-  // Export STEP File and Export 3D .dxf File (Phase 20, D-05, D-13, D-14 as amended by D-19, D-15): for a premium shaper
-  // both files — the board's solid and its curves plus mesh — are made in one background worker as soon as the surface is drawn — from `built.surface`, the drawn board with its notch, wings and
-  // every cut, never the .brd's square-tail, no-channels board — and the tap only saves those bytes, inside the tap with
-  // nothing awaited (Safari's rule). `proFiles` is the server's answer (D-23); a free page starts no worker and loads no
-  // writer. Each file has its own outcome (quick 261210-iuj, WR-01): when the STEP solid cannot be made the 3D .dxf is
-  // still saved, and only the STEP button reads failed. A failed file's button stays live, so a press on it tries again.
-  const cad = useCadFiles(built.ok ? built.surface : null, boardName, proFiles && built.ok);
-  const cadAvailability: CadAvailability = !proFiles
-    ? "locked"
-    : !built.ok
-      ? "cant-build"
-      : cad.state.kind === "ready" || cad.state.kind === "failed"
-        ? "ready"
-        : "preparing";
-  const [stepResult, setStepResult] = useState<CadLineState>({ kind: "idle" });
-  const stepFailed = cad.state.kind === "failed" || (cad.state.kind === "ready" && !cad.state.step.ok);
-  const stepLine: CadLineState = stepFailed ? { kind: "failed" } : stepResult;
+  // Export STEP File and Export 3D .dxf File (Phase 20, D-05, D-13, D-15; Phase 26, D-01): each file is made by the server
+  // when its own button is pressed, from the board on screen, and never before: nothing is built or asked for when the
+  // page opens or the board changes. `proFiles` is the server's answer (D-23); the server decides again at the tap.
+  const step = useServerCadFile("step", proFiles, designSnapshotFields, system);
+  const dxf = useServerCadFile("dxf", proFiles, designSnapshotFields, system);
+  const cadAvailability: CadAvailability = !proFiles ? "locked" : !built.ok ? "cant-build" : "ready";
+  const stepLine: CadLineState =
+    step.state.kind === "done"
+      ? { kind: "done", fileName: step.state.fileName, sections: countAt(step.state.counts, 0) }
+      : step.state;
+  const dxfLine: CadDxfLineState =
+    dxf.state.kind === "done"
+      ? { kind: "done", fileName: dxf.state.fileName, slices: countAt(dxf.state.counts, 0), faces: countAt(dxf.state.counts, 1) }
+      : dxf.state;
   const onExportStep = () => {
-    if (cad.state.kind !== "ready" || !cad.state.step.ok) {
-      cad.retry();
-      return;
-    }
-    const { file: step } = cad.state.step;
-    try {
-      download(step.name, step.data, STEP_MIME);
-      setStepResult({ kind: "done", fileName: step.name, sections: step.sectionCount });
-    } catch (error) {
-      console.error("The STEP file could not be saved:", error);
-      setStepResult({ kind: "failed" });
-    }
+    if (!built.ok) return;
+    step.press();
   };
-  const [dxfResult, setDxfResult] = useState<CadDxfLineState>({ kind: "idle" });
-  const dxfFailed = cad.state.kind === "failed" || (cad.state.kind === "ready" && !cad.state.dxf.ok);
-  const dxfLine: CadDxfLineState = dxfFailed ? { kind: "failed" } : dxfResult;
   const onExportDxf = () => {
-    if (cad.state.kind !== "ready" || !cad.state.dxf.ok) {
-      cad.retry();
-      return;
-    }
-    const { file: dxf } = cad.state.dxf;
-    try {
-      download(dxf.name, dxf.data, DXF_MIME);
-      setDxfResult({ kind: "done", fileName: dxf.name, slices: dxf.sliceCount, faces: dxf.faceCount });
-    } catch (error) {
-      console.error("The 3D .dxf could not be saved:", error);
-      setDxfResult({ kind: "failed" });
-    }
+    if (!built.ok) return;
+    dxf.press();
   };
 
   /** Shows a crop in the scene for the canvas's size now. */

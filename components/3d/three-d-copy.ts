@@ -137,7 +137,7 @@ export const THREE_D_COPY = {
   exportNothingYet: "There's nothing to export until the board can be drawn.",
   /** The premium STEP button under Export .brd File (Phase 20, D-13): the board as one solid for a CAD program. */
   exportStepButton: "Export STEP File",
-  /** A CAD button's label while the file is made in the background (D-19, the dialog's own word); the button is dimmed. */
+  /** A CAD button's label from its press until the server's answer (Phase 26, D-01; the dialog's own word); the button is dimmed. */
   exportPreparing: "Preparing…",
   /**
    * The STEP button's done line (D-14 as amended by D-19): the file saved, and how many cross-sections the solid passes

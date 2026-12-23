@@ -12,6 +12,7 @@ import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
 import { blankCards, openBlankPicker, starButton, waitForBlankButton } from "./helpers/blank-picker";
 import { hideDevBadge } from "./helpers/dev-badge";
 import { forgetOpenBoardOnEveryLoad } from "./helpers/open-board";
+import { becomeNewVisitor } from "./helpers/pro-files";
 import { goToScreen, type ScreenLabel } from "./helpers/screens";
 import { freshPracticeRack } from "./helpers/practice-rack";
 import { appSettingsDialog, appSettingsRow, openSettingsMenu } from "./helpers/settings";
@@ -969,6 +970,9 @@ test.describe("a locked board still exports and prints exactly as an unlocked on
   }) => {
     // The 3D screen's first frame is slow on the iPhone's WebKit under the suite's development server.
     test.slow();
+    // Since Phase 26 the server makes the .brd and counts it: this test is its own visitor, so no other test's files
+    // count against its 25 an hour.
+    await becomeNewVisitor(page);
     const saves = await watchPrintsAndSaves(page);
     await openLockedBoard(page, 1);
     await goToScreen(page, "3D");
@@ -1042,10 +1046,11 @@ test.describe("a locked board still exports and prints exactly as an unlocked on
 
     const exportButton = panel.getByRole("button", { name: THREE_D_COPY.exportButton, exact: true });
     await expect(exportButton).toBeEnabled();
-    // Export opens the Board file preview (quick 261112-dbi); its Save .brd File starts the download, on a locked board too.
+    // Export asks the server for the file and opens the Board file preview drawn from it (quick 261112-dbi; Phase 26,
+    // D-03); its Save .brd File starts the download, on a locked board too.
     await exportButton.click();
     const preview = page.locator("[data-brd-preview]");
-    await expect(preview).toBeVisible();
+    await expect(preview).toBeVisible({ timeout: 120_000 });
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       preview.getByRole("button", { name: THREE_D_COPY.previewSave, exact: true }).click(),
