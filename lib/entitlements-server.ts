@@ -6,7 +6,8 @@
  * Where the answer comes from:
  *
  * - **Who is asking** is the session's user id, and nothing else from the session. The token's claims are never read
- *   here, so a mark someone sets by hand in Clerk's dashboard turns nothing on.
+ *   here, so a mark someone sets by hand in Clerk's dashboard turns nothing on. Whether the caller is signed in, which
+ *   the switch's interim state needs, is that same id being there: never a field, a header or a cookie of the request.
  * - **Signed in:** the account's own record (`readAccountEntitlement`), read once per request however many checks ask.
  *   An account with no record is a free account. A read that fails is reported as `unreadable`, never as a quiet free
  *   answer: a check that writes asks `requireEntitlements()`, which throws `TIER_UNREADABLE_MESSAGE` instead of
@@ -15,8 +16,11 @@
  * - **Signed out:** never a database read. A visitor is free. In the browser suite alone, the brand stand-in's cookie
  *   (`lib/brand/brand-stand-in.ts`) hands the reader a pretend high-tier record, so a signed-out test can see what a Pro
  *   shaper sees; the reader still decides under the real switch, exactly as it would for a real account.
- * - **The go-live switch** is the server setting `SHAPER_TIERS_LIVE` (D-01): on only when it is exactly `1`, and never
- *   on a Preview deployment (D-17). Off means exactly today's site (D-04).
+ * - **The go-live switch** is the server setting `SHAPER_TIERS_LIVE` (D-01), and it has three states (Phase 26, D-11):
+ *   on only when it is exactly `1`, interim only when it is exactly `interim`, and off for anything else; always off on
+ *   a Preview deployment (D-17). Off means exactly today's site (D-04). Interim is from go-live until charging starts:
+ *   every signed-in shaper has the high tier's features, new boards still start public, and a signed-out visitor is
+ *   unchanged.
  * - **The dev picker** (D-05, D-07, D-18): outside a production build and with `SHAPER_TIER_PICKER` exactly `1`, the
  *   `shaper-tier-view` cookie picks a view. A picked tier overrides a signed-in account's own record without reading
  *   it; no cookie is My own account, and the record (or a signed-out visitor) decides as usual. The picker is a view
@@ -36,13 +40,14 @@ import {
   PRETEND_HIGH_RECORD,
   TIER_VIEW_COOKIE,
   entitlementsFor,
-  switchIsOn,
+  switchMode,
   tierViewChoice,
   tierViewEnabled,
   toHandoff,
   type AccountRecord,
   type Entitlements,
   type EntitlementsHandoff,
+  type SwitchMode,
   type TierView,
 } from "./entitlements/reader";
 
@@ -53,16 +58,20 @@ export const TIER_UNREADABLE_MESSAGE = "Couldn't check your account just now. Tr
 export interface ResolvedEntitlements {
   /** The signed-in account's id, or null for a signed-out visitor. */
   userId: string | null;
-  /** True when a signed-in account's record could not be read. `entitlements` is then the free answer. */
+  /**
+   * True when a signed-in account's record could not be read. `entitlements` is then the answer of an account with no
+   * record: the free answer with the switch off or on, and in the interim state what every signed-in shaper has, with
+   * new boards starting public. Never trusted by a check that writes (`requireEntitlements`).
+   */
   unreadable: boolean;
   /** The dev picker's view, or null (always null in a production build). */
   view: TierView | null;
   entitlements: Entitlements;
 }
 
-/** Is the go-live switch on for this server? */
-function tiersLive(): boolean {
-  return switchIsOn(process.env.SHAPER_TIERS_LIVE, process.env.VERCEL_ENV);
+/** Which of its three states (off, interim, on) is the go-live switch in on this server? */
+function tiersLive(): SwitchMode {
+  return switchMode(process.env.SHAPER_TIERS_LIVE, process.env.VERCEL_ENV);
 }
 
 /** May the dev picker's cookie be read on this server? Never in a production build. */
@@ -97,7 +106,10 @@ export async function resolveEntitlementsNow(): Promise<ResolvedEntitlements> {
 
   let record: AccountRecord | null = null;
   let unreadable = false;
+  // Signed in is the session's own account id being there, and nothing the browser sends (Phase 26, D-11, T-26-23).
+  let signedIn = false;
   if (userId) {
+    signedIn = true;
     // A picked tier answers on its own, so the account's record is not read at all (D-07).
     if (!namesATier(view)) {
       try {
@@ -109,14 +121,17 @@ export async function resolveEntitlementsNow(): Promise<ResolvedEntitlements> {
       }
     }
   } else if (await brandStandInPlaysPro()) {
+    // The browser suite's stand-in plays a signed-in Pro shaper. It is dead in a production build, so there a visitor
+    // with no account id is never counted as signed in.
     record = PRETEND_HIGH_RECORD;
+    signedIn = true;
   }
 
   return {
     userId: userId ?? null,
     unreadable,
     view,
-    entitlements: entitlementsFor({ record, switchOn: tiersLive(), view, now: new Date() }),
+    entitlements: entitlementsFor({ record, mode: tiersLive(), signedIn, view, now: new Date() }),
   };
 }
 
@@ -147,19 +162,25 @@ export async function requireEntitlements(): Promise<Entitlements> {
  * What ANOTHER account may do, from its record (the Shop's logo beside a board: the question is about the board's
  * owner, not the visitor). No view is ever applied and no cookie is read, so the dev picker can never change someone
  * else's tier.
+ *
+ * A board's owner is an account by definition, so the owner counts as signed in whoever the visitor is. That matters in
+ * the switch's interim state alone (Phase 26, D-11): there an owner with no record has the Shop logo like every
+ * signed-in shaper, and without this their logo would quietly not show.
  */
 export function ownerEntitlements(record: AccountRecord | null): Entitlements {
-  return entitlementsFor({ record, switchOn: tiersLive(), view: null, now: new Date() });
+  return entitlementsFor({ record, mode: tiersLive(), signedIn: true, view: null, now: new Date() });
 }
 
 /**
  * What a stand-in's pretend viewer may do (the browser suite's signed-out stand-ins): the dev picker's view when one
  * is in force, otherwise the reader over a pretend high-tier record (`pretendPro`) or no record, under the real switch.
+ * A stand-in's viewer always plays a signed-in shaper, with or without the pretend record.
  */
 export async function standInEntitlements(pretendPro: boolean): Promise<Entitlements> {
   return entitlementsFor({
     record: pretendPro ? PRETEND_HIGH_RECORD : null,
-    switchOn: tiersLive(),
+    mode: tiersLive(),
+    signedIn: true,
     view: await devTierView(),
     now: new Date(),
   });
@@ -167,12 +188,13 @@ export async function standInEntitlements(pretendPro: boolean): Promise<Entitlem
 
 /**
  * This request's answer as plain JSON for the page. `picker` is null wherever the dev picker is not shown (every
- * production build); otherwise it carries the picked view (null for My own account, D-18) and the real switch.
+ * production build); otherwise it carries the picked view (null for My own account, D-18) and the state the real switch
+ * is in (off, interim or on).
  */
 export async function resolveEntitlementsHandoff(): Promise<EntitlementsHandoff> {
   const resolved = await resolveEntitlements();
   return toHandoff(resolved.entitlements, {
     unreadable: resolved.unreadable,
-    picker: pickerEnabled() ? { choice: resolved.view, switchOn: tiersLive() } : null,
+    picker: pickerEnabled() ? { choice: resolved.view, mode: tiersLive() } : null,
   });
 }

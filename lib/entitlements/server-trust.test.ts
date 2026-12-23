@@ -1037,7 +1037,7 @@ describe("there is one way to ask, and it is on the server (SRV-02)", () => {
     [
       "a Server Action working out a tier of its own",
       "app/design/actions.ts",
-      '"use server";\nimport { entitlementsFor } from "@/lib/entitlements/reader";\nconst mine = entitlementsFor({ record: sent, switchOn: true, view: null, now: new Date() });\n',
+      '"use server";\nimport { entitlementsFor } from "@/lib/entitlements/reader";\nconst mine = entitlementsFor({ record: sent, mode: "on", signedIn: true, view: null, now: new Date() });\n',
       readerCallViolation,
       "app/design/actions.ts names entitlementsFor",
     ],
@@ -1053,7 +1053,7 @@ describe("there is one way to ask, and it is on the server (SRV-02)", () => {
   });
 
   it("the server's tier file, the reader's own folder and a comment are let through", () => {
-    const call = "export const x = entitlementsFor({ record: null, switchOn: false, view: null, now: new Date() });\n";
+    const call = "export const x = entitlementsFor({ record: null, mode: 'off', signedIn: false, view: null, now: new Date() });\n";
     expect(readerCallViolation("lib/entitlements-server.ts", call)).toBeNull();
     expect(readerCallViolation("lib/entitlements/reader.ts", call)).toBeNull();
     expect(readerCallViolation("lib/brand-server.ts", "// entitlementsFor decides; this file asks resolveEntitlements()\nexport const x = 1;\n")).toBeNull();

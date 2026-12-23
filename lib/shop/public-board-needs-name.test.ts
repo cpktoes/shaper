@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { models } from "@/lib/db/schema";
-import { entitlementsFor, type AccountRecord } from "@/lib/entitlements/reader";
+import { entitlementsFor, type AccountRecord, type SwitchMode } from "@/lib/entitlements/reader";
 import { parseSnapshot } from "@/lib/models/design-snapshot";
 import { standInRackRows } from "@/lib/models/rack-stand-in";
 
@@ -42,12 +42,13 @@ vi.mock("@/lib/entitlements-server", async (importOriginal) => {
   // where the answer comes from is the fake.
   return { ...real, resolveEntitlements, requireEntitlements: async () => real.entitlementsOrThrow(await resolveEntitlements()) };
 });
-function accountRecordIs(record: AccountRecord | null, options: { unreadable?: boolean; switchOn?: boolean } = {}) {
+function accountRecordIs(record: AccountRecord | null, options: { unreadable?: boolean; mode?: SwitchMode } = {}) {
   resolveEntitlements.mockResolvedValue({
     userId: session.userId,
     unreadable: options.unreadable ?? false,
     view: null,
-    entitlements: entitlementsFor({ record, switchOn: options.switchOn ?? false, view: null, now: new Date() }),
+    // Each case here plays a signed-in shaper.
+    entitlements: entitlementsFor({ record, mode: options.mode ?? "off", signedIn: true, view: null, now: new Date() }),
   });
 }
 const HIGH: AccountRecord = { grantTier: "high", grantEndsAt: null };
@@ -195,9 +196,9 @@ describe("saveModel's first save without a display name (quick 261215-s5k, R1, R
 
   it("with the new tiers switched on, a low-tier shaper's first save starts public and only the high tier's starts private (D-16)", async () => {
     readDisplayNamePreference.mockResolvedValue("Salt Line");
-    accountRecordIs(LOW, { switchOn: true });
+    accountRecordIs(LOW, { mode: "on" });
     expect(await saveModel(null, "Salt Fish", DESIGN)).toEqual({ ok: true, id: NEW_ID, isPublic: true });
-    accountRecordIs(HIGH, { switchOn: true });
+    accountRecordIs(HIGH, { mode: "on" });
     expect(await saveModel(null, "Salt Fish", DESIGN)).toEqual({ ok: true, id: NEW_ID, isPublic: false });
     expect(boardInserts().map((values) => values.isPublic)).toEqual([true, false]);
   });
@@ -273,9 +274,9 @@ describe("duplicateModel without a display name (quick 261215-s5k, R2)", () => {
 
   it("with the new tiers switched on, a low-tier shaper's copy starts public and only the high tier's starts private (D-16)", async () => {
     readDisplayNamePreference.mockResolvedValue("Salt Line");
-    accountRecordIs(LOW, { switchOn: true });
+    accountRecordIs(LOW, { mode: "on" });
     expect(await duplicateModel(BOARD_ID)).toEqual({ id: NEW_ID, saved: true });
-    accountRecordIs(HIGH, { switchOn: true });
+    accountRecordIs(HIGH, { mode: "on" });
     expect(await duplicateModel(BOARD_ID)).toEqual({ id: NEW_ID, saved: true });
     expect(boardInserts().map((values) => values.isPublic)).toEqual([true, false]);
   });

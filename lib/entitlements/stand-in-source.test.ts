@@ -340,7 +340,7 @@ describe("the detectors catch an offender (so a green run above means something)
 
   it("a file that makes its own pretend record, or reads the old mark, is caught", () => {
     const pretend = `
-      const tier = entitlementsFor({ record: PRETEND_HIGH_RECORD, switchOn: true, view: null, now: new Date() });
+      const tier = entitlementsFor({ record: PRETEND_HIGH_RECORD, mode: "on", signedIn: true, view: null, now: new Date() });
       const which = ${COOKIE_READ};
       await resolveEntitlements();
     `;

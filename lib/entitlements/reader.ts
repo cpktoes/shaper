@@ -1,20 +1,31 @@
 /**
- * The one reader (Phase 25, SRV-02): what an account may do, worked out from the tier table and four plain inputs.
+ * The one reader (Phase 25, SRV-02): what an account may do, worked out from the tier table and five plain inputs.
  * Every server check asks this, through `lib/entitlements-server.ts`, and nothing else.
  *
- * `entitlementsFor` takes exactly four things: the account's own record (or none), whether the go-live switch is on, a
- * dev-only view (or none), and the time. It takes no session claims, no metadata and no cookie value, so a Pro mark set
- * by hand in Clerk has nowhere to enter: that is what makes "a hand-set mark turns nothing on" a fact about the code
- * and not a habit.
+ * `entitlementsFor` takes exactly five things: the account's own record (or none), which of its three states the
+ * go-live switch is in, whether the caller is signed in, a dev-only view (or none), and the time. It takes no session
+ * claims, no metadata and no cookie value, so a Pro mark set by hand in Clerk has nowhere to enter: that is what makes
+ * "a hand-set mark turns nothing on" a fact about the code and not a habit.
  *
  * The switch (D-01, D-04). With it off the answer is exactly today's site: an account whose record holds the high tier
  * keeps today's seven Pro features (`TODAY_PRO_FEATURES`), every other account is today's free account, and nothing
  * new is locked or limited for anyone. With it on, the tier table decides.
  *
+ * The switch's third state, interim (Phase 26, D-11). Phases 25 and 26 go live before anyone can pay, and the founder
+ * ruled that until charging starts nobody should lose a feature: "allow everyone to use the high tier, rather than the
+ * 'pro' people missing features for a little while". So in the interim state every signed-in shaper has every feature
+ * in the table (the STEP, the 3D .dxf, the long sheet and the .brd, private boards as a choice per board, their logo
+ * and lines on prints, their logo in the Shop) with no board count, and a signed-out visitor has exactly what a
+ * signed-out visitor has with the switch off. There is one exception, and it is the founder's too ("keep all new boards
+ * start public"): a NEW board starts private only for an account whose record grants the high tier, as today. Were
+ * that not held back, every shaper's next board would start private the day this went live and the Shop would stop
+ * filling. It is one state of the one switch, so two settings can never disagree, and whether the caller is signed in
+ * is the one thing it needs that the other two states do not.
+ *
  * The dev view (D-05, D-06, D-07, D-18). On the founder's own machine a "See the app as" picker can ask for Free, the
- * low tier, the high tier, or the live site as it is today. A view never writes anything: it only changes the answer
- * for the browser that carries the picker's cookie. The picker's fifth choice, My own account, is not a view at all:
- * it is the absence of the cookie.
+ * low tier, the high tier, the live site as it is today, or the live site as it will be until charging starts. A view
+ * never writes anything: it only changes the answer for the browser that carries the picker's cookie. The picker's
+ * other choice, My own account, is not a view at all: it is the absence of the cookie.
  *
  * Pure on purpose: it imports only the tier table (`lib/entitlements/purity.test.ts`), so it never reaches a database,
  * Clerk, React or Stripe.
@@ -31,11 +42,23 @@ export const TIER_PICKER_ENV = "SHAPER_TIER_PICKER";
 /** The dev picker's cookie. */
 export const TIER_VIEW_COOKIE = "shaper-tier-view";
 
+/** The exact text of the setting that puts the switch in its interim state (Phase 26, D-11). */
+export const TIERS_INTERIM_VALUE = "interim";
+
 /**
- * The picker's four views (D-06): the three tiers with the new rules on, and the live site as it is today. My own
- * account (D-18) is deliberately not one of them: it is no cookie at all.
+ * The go-live switch's three states: `off` is today's site (D-04), `interim` is from go-live until charging starts
+ * (Phase 26, D-11), and `on` is the tier table enforced.
  */
-export const TIER_VIEWS = ["free", "low", "high", "live-today"] as const;
+export const SWITCH_MODES = ["off", "interim", "on"] as const;
+
+export type SwitchMode = (typeof SWITCH_MODES)[number];
+
+/**
+ * The picker's five views: the three tiers with the new rules on (D-06), the live site as it is today, and the live
+ * site as it will be until charging starts (Phase 26, D-11). My own account (D-18) is deliberately not one of them: it
+ * is no cookie at all.
+ */
+export const TIER_VIEWS = ["free", "low", "high", "live-today", "live-interim"] as const;
 
 export type TierView = (typeof TIER_VIEWS)[number];
 
@@ -52,7 +75,7 @@ export const PRETEND_HIGH_RECORD: AccountRecord = { grantTier: "high", grantEnds
 export interface Entitlements {
   /** The tier whose contents apply (`free` for a free account on today's site). */
   tier: TierId;
-  /** True when the new tier rules apply; false for today's site (the switch off). */
+  /** True when the new tier rules apply; false for today's site (the switch off) and for the interim state. */
   live: boolean;
   has(feature: FeatureId): boolean;
   limits: { savedBoards: number | null; privateBoards: number | null };
@@ -94,32 +117,69 @@ function todayAnswer(grant: TierId | null): Entitlements {
 }
 
 /**
+ * The answer for the interim state (Phase 26, D-11): from go-live until charging starts.
+ *
+ * A caller who is not signed in is today's visitor exactly, whatever record came with them: only an account can hold a
+ * grant, and a visitor keeps Export .brd and gains none of the Pro features (D-07). A signed-in shaper has every
+ * feature in the table with no board count, except that a new board starts private only when the account's own record
+ * grants the high tier (the founder's "keep all new boards start public").
+ *
+ * `live` stays false: the tier rules are not in force yet, so nothing is counted or limited. The tier reads `high`
+ * because that is whose features apply; who actually holds a grant is still only the record.
+ */
+function interimAnswer(grant: TierId | null, signedIn: boolean): Entitlements {
+  if (!signedIn) return todayAnswer(null);
+  const high = grant === "high";
+  return {
+    tier: "high",
+    live: false,
+    has: (feature) => Object.hasOwn(FEATURES, feature) && (feature === "private-by-default" ? high : true),
+    limits: { savedBoards: null, privateBoards: null },
+  };
+}
+
+/**
  * What an account may do. The rules, in order:
  *
  * 1. A record's grant counts only when its tier is exactly `low` or `high` and its end date is unset or still ahead.
  * 2. A view of `free`, `low` or `high` answers as that tier with the new rules on, whatever the record and switch say.
  * 3. A view of `live-today` answers from the real record as if the switch were off.
- * 4. Otherwise the switch decides between the tier table and today's site.
+ * 4. A view of `live-interim` answers from the real record and the real sign-in as if the switch were at interim.
+ * 5. Otherwise the switch's state decides: `on` is the tier table, `interim` is the interim answer, and `off` (or
+ *    anything that is none of the three) is today's site.
+ *
+ * `signedIn` counts only when it is exactly `true`, and it changes the answer in the interim state alone: off and on
+ * answer the same for a signed-in and a signed-out caller, as they always have.
  */
 export function entitlementsFor(input: {
   record: AccountRecord | null;
-  switchOn: boolean;
+  mode: SwitchMode;
+  signedIn: boolean;
   view: TierView | null;
   now: Date;
 }): Entitlements {
-  const { record, switchOn, view, now } = input;
+  const { record, mode, signedIn, view, now } = input;
   if (view === "free" || view === "low" || view === "high") return tieredAnswer(view);
   const grant = liveGrantTier(record, now);
   if (view === "live-today") return todayAnswer(grant);
-  return switchOn ? tieredAnswer(grant ?? "free") : todayAnswer(grant);
+  if (view === "live-interim") return interimAnswer(grant, signedIn === true);
+  if (mode === "on") return tieredAnswer(grant ?? "free");
+  if (mode === "interim") return interimAnswer(grant, signedIn === true);
+  return todayAnswer(grant);
 }
 
 /**
- * Is the go-live switch on? Only when the setting is exactly `1`, and never on a Preview deployment (D-01, D-02, D-17):
- * unset, empty, `0`, `true` and anything else are off, so the live site is safe by default.
+ * Which state is the go-live switch in (D-01, D-02, D-17; Phase 26, D-11)? One setting, three exact values: exactly
+ * `1` is on, exactly the word `interim` is interim, and anything else is off. Nothing is trimmed and no capital is
+ * folded, so unset, empty, `0`, `true`, `INTERIM` and `interim` with a space beside it are all off: a value typed
+ * wrong is today's site, never a state nobody chose. A Preview deployment is off whatever the setting says, because
+ * previews read the real shapers' boards.
  */
-export function switchIsOn(flag: string | undefined, vercelEnv: string | undefined): boolean {
-  return flag === "1" && vercelEnv !== "preview";
+export function switchMode(flag: string | undefined, vercelEnv: string | undefined): SwitchMode {
+  if (vercelEnv === "preview") return "off";
+  if (flag === "1") return "on";
+  if (flag === TIERS_INTERIM_VALUE) return "interim";
+  return "off";
 }
 
 /** May the dev picker's cookie be read? Only outside a production build, and only with its setting exactly `1`. */
@@ -127,7 +187,7 @@ export function tierViewEnabled(input: { nodeEnv: string | undefined; flag: stri
   return input.nodeEnv !== "production" && input.flag === "1";
 }
 
-/** The view a cookie names, or null for no cookie or anything that is not exactly one of the four views. */
+/** The view a cookie names, or null for no cookie or anything that is not exactly one of the five views. */
 export function tierViewChoice(raw: string | undefined): TierView | null {
   return TIER_VIEWS.find((view) => view === raw) ?? null;
 }
@@ -145,7 +205,8 @@ export function tierViewClearCookieString(): string {
 /**
  * The reader's answer as plain JSON, for the server to hand the page: a list of feature ids, and null for no limit
  * (never a Set, never Infinity). `picker` is null wherever the dev picker is not shown; inside it, a `choice` of null
- * means no view is set, which the picker shows as My own account (D-18).
+ * means no view is set, which the picker shows as My own account (D-18), and `mode` is the state the real switch is in
+ * on this server (off, interim or on).
  */
 export interface EntitlementsHandoff {
   tier: TierId;
@@ -154,12 +215,12 @@ export interface EntitlementsHandoff {
   unreadable: boolean;
   features: FeatureId[];
   limits: { savedBoards: number | null; privateBoards: number | null };
-  picker: { choice: TierView | null; switchOn: boolean } | null;
+  picker: { choice: TierView | null; mode: SwitchMode } | null;
 }
 
 export function toHandoff(
   entitlements: Entitlements,
-  extra: { unreadable: boolean; picker: { choice: TierView | null; switchOn: boolean } | null },
+  extra: { unreadable: boolean; picker: { choice: TierView | null; mode: SwitchMode } | null },
 ): EntitlementsHandoff {
   return {
     tier: entitlements.tier,
@@ -167,6 +228,6 @@ export function toHandoff(
     unreadable: extra.unreadable,
     features: FEATURE_IDS.filter((feature) => entitlements.has(feature)),
     limits: { savedBoards: entitlements.limits.savedBoards, privateBoards: entitlements.limits.privateBoards },
-    picker: extra.picker === null ? null : { choice: extra.picker.choice, switchOn: extra.picker.switchOn },
+    picker: extra.picker === null ? null : { choice: extra.picker.choice, mode: extra.picker.mode },
   };
 }

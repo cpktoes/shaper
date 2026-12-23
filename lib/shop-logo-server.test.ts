@@ -190,6 +190,36 @@ describe("readShopLogo — the owner's logo for one public board's preview", () 
     expect(await readShopLogo(BOARD)).toBeNull();
   });
 
+  it.each<[string, AccountRecord]>([
+    ["no record at all", NO_RECORD],
+    ["a grant on the low tier", LOW],
+    ["a high-tier grant whose end date has passed", { grantTier: "high", grantEndsAt: new Date(Date.now() - 60_000) }],
+  ])("the interim state (Phase 26, D-11), an owner with %s: the logo shows, as for every signed-in shaper until charging starts", async (_, record) => {
+    settings({ live: "interim" });
+    reads.shopLogoOwnerOf.mockResolvedValue(ownerWith(record));
+    expect(await readShopLogo(BOARD)).toEqual(WIDE);
+    expect(tiers.ownerEntitlements).toHaveBeenCalledWith(record);
+    expect(reads.shopLogoColumnsOf).toHaveBeenCalledWith(BOARD);
+    // The visitor here is signed out (this file's session has no account id): the owner is the one who counts.
+    expect(cookies).not.toHaveBeenCalled();
+  });
+
+  it("the interim state still honours the owner's own switch and a missing logo: neither shows one", async () => {
+    settings({ live: "interim" });
+    reads.shopLogoOwnerOf.mockResolvedValue(ownerWith(NO_RECORD, { brandInShop: false }));
+    expect(await readShopLogo(BOARD)).toBeNull();
+    reads.shopLogoOwnerOf.mockResolvedValue(ownerWith(NO_RECORD, { brandInShop: true, hasLogo: false }));
+    expect(await readShopLogo(BOARD)).toBeNull();
+    expect(reads.shopLogoColumnsOf).not.toHaveBeenCalled();
+  });
+
+  it("the interim setting on a Preview deployment is off: an owner with no record shows no logo", async () => {
+    settings({ live: "interim", vercelEnv: "preview" });
+    reads.shopLogoOwnerOf.mockResolvedValue(ownerWith(NO_RECORD));
+    expect(await readShopLogo(BOARD)).toBeNull();
+    expect(reads.shopLogoColumnsOf).not.toHaveBeenCalled();
+  });
+
   it("the logo columns' read failing: null, and one log line that never names the owner", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     reads.shopLogoColumnsOf.mockRejectedValue(Object.assign(new Error(`could not read ${OWNER}`), { name: "NeonDbError" }));

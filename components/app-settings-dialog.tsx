@@ -399,7 +399,7 @@ export function AppSettingsDialog({
         {/* SEE THE APP AS: the founder's machine only (D-05), never a production build. */}
         {process.env.NODE_ENV !== "production" && TierPicker !== null && picker !== null && (
           <Suspense fallback={null}>
-            <TierPicker choice={picker.choice} switchOn={picker.switchOn} />
+            <TierPicker choice={picker.choice} mode={picker.mode} />
           </Suspense>
         )}
 
