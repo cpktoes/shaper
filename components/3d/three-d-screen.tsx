@@ -648,8 +648,11 @@ export function ThreeDScreen() {
       if (brdFetch.current !== controller) return;
       brdFetch.current = null;
       if (result.kind !== "file") {
-        // A .brd is locked for nobody until charging starts (D-07), so a refusal reads the failed words too.
-        const text = proFileLine(result, { failed: THREE_D_COPY.exportFailed, locked: THREE_D_COPY.exportFailed });
+        // A .brd is locked for nobody until charging starts (D-07), so until then no refusal is a lock. Once the go-live
+        // switch is on, the server refuses it to a signed-out visitor or a free account, and "try again" would never be
+        // true: that reads its own locked line (code review WR-04). The button itself is not greyed here: its lock per file
+        // is Phase 27's. A signed-out visitor is a real answer here, so `signedIn` is not set.
+        const text = proFileLine(result, { failed: THREE_D_COPY.exportFailed, locked: THREE_D_COPY.exportBrdLocked });
         setExportResult(text === null ? { kind: "idle" } : { kind: "note", text });
         return;
       }

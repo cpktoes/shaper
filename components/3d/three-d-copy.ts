@@ -155,6 +155,12 @@ export const THREE_D_COPY = {
     `Downloaded ${file}. The curves, ${slices.toLocaleString("en-US")} slices and ${faces.toLocaleString("en-US")} faces, in millimetres.`,
   /** The one line under a free, signed-out or lapsed shaper's greyed CAD buttons (D-15). */
   exportCadLocked: "CAD files are a premium feature.",
+  /**
+   * What Export .brd File's line says when the server refuses the board file because the shaper's plan does not include it
+   * (code review WR-04). Read only once charging starts (the go-live switch on); until then nobody is refused it. A first draft
+   * for the founder, worded like the CAD files' line above.
+   */
+  exportBrdLocked: "Board files are a premium feature.",
 
   // The corner switches (D-35), each drawn as an icon over the canvas: these are their spoken names and tooltips.
   /** The Fins switch. */
