@@ -305,7 +305,8 @@ test.describe("Export STEP File and Export 3D .dxf File on the 3D page", () => {
     await expect(stepStatus(page)).toHaveText("");
     await expect(dxfStatus(page)).toHaveText("");
 
-    // The server is held: Export STEP File alone reads Preparing… and takes no second press; the .dxf is untouched.
+    // The server is held: Export STEP File alone reads Preparing… and takes no second press. The server makes one file at a
+    // time per shaper, so the other two buttons wait too (code review WR-01), with their words unchanged.
     const hold = await holdRoute(page);
     const download = page.waitForEvent("download", { timeout: ARRIVE_MS });
     await stepButton(page).click();
@@ -313,7 +314,8 @@ test.describe("Export STEP File and Export 3D .dxf File on the 3D page", () => {
     await expect(stepButton(page)).toBeDisabled();
     await expect(stepStatus(page)).toHaveAttribute("data-three-d-step-status", "preparing");
     await expect(dxfButton(page)).toHaveText(THREE_D_COPY.exportDxfButton);
-    await expect(dxfButton(page)).toBeEnabled();
+    await expect(dxfButton(page)).toBeDisabled();
+    await expect(page.locator("[data-three-d-export] button").first()).toBeDisabled();
     await expect.poll(() => hold.held()).toBe(1);
     await hold.release();
 
@@ -325,6 +327,8 @@ test.describe("Export STEP File and Export 3D .dxf File on the 3D page", () => {
     await expect(stepStatus(page).locator("span.text-surf-ink")).toHaveText(step.fileName);
     await expect(stepButton(page)).toHaveText(THREE_D_COPY.exportStepButton);
     await expect(stepButton(page)).toBeEnabled();
+    await expect(dxfButton(page)).toBeEnabled();
+    await expect(page.locator("[data-three-d-export] button").first()).toBeEnabled();
 
     // The tap asked once, with exactly the four fields: the kind, the system, the token and the board. No logo, no tier.
     expect(asked).toHaveLength(1);

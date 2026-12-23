@@ -40,6 +40,7 @@ export function ThreeDControls({
   exportChannelsNote,
   exportButtonRef,
   onExport,
+  fileBeingMade = false,
   cadAvailability,
   stepLine,
   onExportStep,
@@ -67,6 +68,11 @@ export function ThreeDControls({
   exportButtonRef?: RefObject<HTMLButtonElement | null>;
   /** Asks the server for the board file and opens its preview; nothing is downloaded until the preview's Save. */
   onExport: () => void;
+  /**
+   * True while any one of the three files is being made. The server makes one at a time per shaper, so the other buttons
+   * wait until it is done (code review WR-01); a button already holding its file for the second tap still saves it.
+   */
+  fileBeingMade?: boolean;
   /** Whether the premium CAD buttons are locked, waiting for a board that can be drawn, or live (Phase 20, D-15; Phase 26). */
   cadAvailability: CadAvailability;
   /** Where the STEP button stands: idle, Preparing…, holding the file for Save STEP File, done, or a line under it. */
@@ -101,9 +107,11 @@ export function ThreeDControls({
           channelsNote={exportChannelsNote}
           buttonRef={exportButtonRef}
           onExport={onExport}
+          waits={fileBeingMade}
         />
         <CadExportSection
           availability={cadAvailability}
+          fileBeingMade={fileBeingMade}
           stepLine={stepLine}
           onExportStep={onExportStep}
           dxfLine={dxfLine}
@@ -366,12 +374,15 @@ function ExportSection({
   channelsNote,
   buttonRef,
   onExport,
+  waits,
 }: {
   state: ExportState;
   swallowNote: boolean;
   channelsNote: boolean;
   buttonRef?: RefObject<HTMLButtonElement | null>;
   onExport: () => void;
+  /** Another file is being made: the server makes one at a time, so this button waits. */
+  waits: boolean;
 }) {
   return (
     <div className="flex flex-col gap-2" data-three-d-export>
@@ -381,7 +392,7 @@ function ExportSection({
           ref={buttonRef}
           type="button"
           data-lock-exempt
-          disabled={state.kind === "cant-build" || state.kind === "working"}
+          disabled={state.kind === "cant-build" || state.kind === "working" || waits}
           onClick={onExport}
           className="w-full border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85"
         >
@@ -460,20 +471,23 @@ function ExportStatus({ state }: { state: ExportState }) {
  */
 function CadExportSection({
   availability,
+  fileBeingMade,
   stepLine,
   onExportStep,
   dxfLine,
   onExportDxf,
 }: {
   availability: CadAvailability;
+  fileBeingMade: boolean;
   stepLine: CadLineState;
   onExportStep: () => void;
   dxfLine: CadDxfLineState;
   onExportDxf: () => void;
 }) {
   const locked = availability === "locked";
-  /** A button waits while the board can't be drawn, and while its own file is being made. */
-  const disabled = (line: CadLineState | CadDxfLineState) => availability === "cant-build" || line.kind === "preparing";
+  /** A button waits while the board can't be drawn, while its own file is being made, and while another file is (one at a time), unless it holds its own file for the second tap. */
+  const disabled = (line: CadLineState | CadDxfLineState) =>
+    availability === "cant-build" || line.kind === "preparing" || (fileBeingMade && line.kind !== "ready");
   /** A button's label: dimmed alone when locked (D-15), `Preparing…` while its file is made, its Save label while held. */
   const label = (text: string, save: string, line: CadLineState | CadDxfLineState) =>
     locked ? (

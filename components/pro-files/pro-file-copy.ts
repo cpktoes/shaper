@@ -22,6 +22,8 @@ export const PRO_FILE_COPY = {
   /** D-09: the server's 25 an hour is reached; `minutes` is the route's own wait (1 to 60). */
   cap: (minutes: number) =>
     `You've made a lot of files in the last hour, try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`,
+  /** WR-01: the server makes one file at a time per shaper, and another is still being made (two tabs; the page itself waits). */
+  busy: "One file at a time, try again in a moment.",
   /** The second tap's labels: the file is in the page, and this tap saves it. */
   saveStep: "Save STEP File",
   saveDxf: "Save 3D .dxf File",
@@ -43,7 +45,7 @@ export interface ProFileLineWords {
 
 /**
  * The line a shaper reads after a tap, or null when there is none (the file saved, or is ready for the second tap).
- * No connection and the cap have their own lines; signing in and a plan without the file read the
+ * No connection, the cap and "one file at a time" have their own lines; signing in and a plan without the file read the
  * screen's locked words (a signed-in screen reads a sign-in answer as a failure, see `signedIn`); everything else reads
  * its failed words, and pressing again is the retry.
  */
@@ -56,6 +58,7 @@ export function proFileLine(outcome: ProFileOutcome, words: ProFileLineWords): s
       return PRO_FILE_COPY.offline;
     case "refused":
       if (outcome.code === "cap" && outcome.minutes !== null) return PRO_FILE_COPY.cap(outcome.minutes);
+      if (outcome.code === "busy") return PRO_FILE_COPY.busy;
       if (outcome.code === "tier") return words.locked;
       // WR-02: a screen that only draws the button live for a signed-in shaper reads `signin` as a stale sign-in (Clerk
       // answers a POST with an expired cookie "signed out"), not as a locked plan: the failed words, and a retry works.

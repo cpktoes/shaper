@@ -55,6 +55,11 @@ describe("proFileLine: from what became of a tap to the line under the button", 
     expect(proFileLine(refused("tier"), WORDS)).toBe(WORDS.locked);
   });
 
+  it("busy reads its own line, never the failed words (the file is fine, another is still being made)", () => {
+    expect(proFileLine(refused("busy"), WORDS)).toBe(PRO_FILE_COPY.busy);
+    expect(PRO_FILE_COPY.busy).not.toBe(WORDS.failed);
+  });
+
   it("a signed-in screen reads a sign-in answer as a stale sign-in: the failed words, never the locked ones (WR-02)", () => {
     expect(proFileLine(refused("signin"), { ...WORDS, signedIn: true })).toBe(WORDS.failed);
     // A plan that does not include the file is still locked, and a screen that is not signed in is unchanged.
@@ -62,8 +67,8 @@ describe("proFileLine: from what became of a tap to the line under the button", 
     expect(proFileLine(refused("signin"), { ...WORDS, signedIn: false })).toBe(WORDS.locked);
   });
 
-  it("busy, unreadable, bad, fail and a plain failure read the screen's own failed words", () => {
-    for (const code of ["busy", "unreadable", "bad", "fail"] as const) {
+  it("unreadable, bad, fail and a plain failure read the screen's own failed words", () => {
+    for (const code of ["unreadable", "bad", "fail"] as const) {
       expect(proFileLine(refused(code), WORDS), code).toBe(WORDS.failed);
     }
     expect(proFileLine({ kind: "failed" }, WORDS)).toBe(WORDS.failed);

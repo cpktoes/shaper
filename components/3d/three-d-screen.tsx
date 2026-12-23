@@ -380,7 +380,8 @@ function useServerCadFile(kind: "step" | "dxf", allowed: boolean, snapshot: Desi
     };
   }, [snapshot, system, allowed]);
 
-  const press = () => {
+  /** `blocked` is another file being made on this page: the server makes one at a time, so a new file waits (a held file's Save does not). */
+  const press = (blocked = false) => {
     if (!allowed) return;
     const holding = held.current;
     if (holding) {
@@ -396,7 +397,7 @@ function useServerCadFile(kind: "step" | "dxf", allowed: boolean, snapshot: Desi
       }
       return;
     }
-    if (job.current) return;
+    if (job.current || blocked) return;
     const fileName = proFileName(kind, snapshot.boardName);
     const tap = startProFile({ kind, system, snapshot });
     job.current = tap;
@@ -555,6 +556,11 @@ export function ThreeDScreen() {
   // drawn for the pair; a lock per file is Phase 27's.
   const entitlements = useEntitlements();
   const proFiles = entitlements.has("step-export") && entitlements.has("dxf-export");
+  // Export STEP File and Export 3D .dxf File (Phase 20, D-05, D-13, D-15; Phase 26, D-01): each file is made by the server
+  // when its own button is pressed, from the board on screen, and never before: nothing is built or asked for when the
+  // page opens or the board changes. `proFiles` is the server's answer (D-23); the server decides again at the tap.
+  const step = useServerCadFile("step", proFiles, designSnapshotFields, system);
+  const dxf = useServerCadFile("dxf", proFiles, designSnapshotFields, system);
   const brandSrc = bayLogo?.logo.src ?? null;
   const brandAspect = bayLogo ? bayLogo.logo.width / bayLogo.logo.height : null;
   const brandKind = bayLogo?.kind ?? null;
@@ -593,6 +599,9 @@ export function ThreeDScreen() {
   // has nothing to export.
   const [exportResult, setExportResult] = useState<ExportState>({ kind: "idle" });
   const exportState: ExportState = built.ok ? exportResult : { kind: "cant-build" };
+  // The server makes one file at a time per shaper, so while any of the three is being made the other buttons wait
+  // (code review WR-01): a second press would be refused "busy" for a file that was never wrong.
+  const fileBeingMade = step.state.kind === "preparing" || dxf.state.kind === "preparing" || exportResult.kind === "working";
   const exportButtonRef = useRef<HTMLButtonElement | null>(null);
   const [prepared, setPrepared] = useState<{ file: BrdFileWithPreview; swallowNote: boolean; channelsNote: boolean; quadNote: boolean } | null>(null);
   /** The tap's fetch, kept so a board change or leaving the screen can stop it. */
@@ -615,7 +624,7 @@ export function ThreeDScreen() {
   }, [designSnapshotFields, system]);
 
   const onExport = () => {
-    if (!built.ok || brdFetch.current) return;
+    if (!built.ok || brdFetch.current || fileBeingMade) return;
     // What the page itself says beside the file, worked out from the board on screen as it stands at the tap: the
     // swallow note from the drawn surface, the channels note from the board's bottom, the quad note from the fin setup.
     const notes = {
@@ -676,11 +685,6 @@ export function ThreeDScreen() {
     setPrepared(null);
   };
 
-  // Export STEP File and Export 3D .dxf File (Phase 20, D-05, D-13, D-15; Phase 26, D-01): each file is made by the server
-  // when its own button is pressed, from the board on screen, and never before: nothing is built or asked for when the
-  // page opens or the board changes. `proFiles` is the server's answer (D-23); the server decides again at the tap.
-  const step = useServerCadFile("step", proFiles, designSnapshotFields, system);
-  const dxf = useServerCadFile("dxf", proFiles, designSnapshotFields, system);
   const cadAvailability: CadAvailability = !proFiles ? "locked" : !built.ok ? "cant-build" : "ready";
   const stepLine: CadLineState =
     step.state.kind === "done"
@@ -692,11 +696,11 @@ export function ThreeDScreen() {
       : dxf.state;
   const onExportStep = () => {
     if (!built.ok) return;
-    step.press();
+    step.press(fileBeingMade);
   };
   const onExportDxf = () => {
     if (!built.ok) return;
-    dxf.press();
+    dxf.press(fileBeingMade);
   };
 
   /** Shows a crop in the scene for the canvas's size now. */
@@ -1518,6 +1522,7 @@ export function ThreeDScreen() {
           exportChannelsNote={built.ok && brdLeavesChannelsOut(bottom)}
           exportButtonRef={exportButtonRef}
           onExport={onExport}
+          fileBeingMade={fileBeingMade}
           cadAvailability={cadAvailability}
           stepLine={stepLine}
           onExportStep={onExportStep}
