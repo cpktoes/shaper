@@ -2,6 +2,8 @@ import { resolveBrandHandoff } from "@/lib/brand-server";
 import { db } from "@/lib/db/client";
 import { resolveEntitlements } from "@/lib/entitlements-server";
 import { resolveCarryOverTipStyle } from "@/lib/fit-defaults-server";
+import { brdProFile } from "@/lib/pro-files/brd-file";
+import { dxfFile, stepFile, stepStamp } from "@/lib/pro-files/cad-files";
 import { proFileCapStore } from "@/lib/pro-files/cap-store";
 import { longSheetFile } from "@/lib/pro-files/long-sheet";
 import { serveProFile } from "@/lib/pro-files/serve";
@@ -12,7 +14,10 @@ import { proFileVisitorCap } from "@/lib/pro-files/visitor-cap";
  * the STEP file, the 3D .dxf, the One Long Sheet and the .brd export. The server makes the file and hands it only to a
  * shaper whose tier includes it, so none of the four can be taken from a free page with developer tools.
  *
- * This plan fills in the One Long Sheet. The other three kinds are refused here until plan 26-02 adds their builders.
+ * Each kind has one builder under `lib/pro-files/`, named in the `builders` list below: the One Long Sheet, the STEP
+ * file, the 3D .dxf and the .brd. A STEP's header carries the time of the request that asked for it. The .brd's
+ * feature is the one the tier table gives every caller until charging starts, a signed-out visitor included (D-07),
+ * whose files are counted per connection (D-16).
  *
  * This file only hands over the real things. Every decision, and its order, is in `lib/pro-files/serve.ts`, where it is
  * tested: who may ask, how much they may send, the tier, the 25-an-hour cap, the check on the board, the logo read on
@@ -41,6 +46,9 @@ export async function POST(request: Request): Promise<Response> {
     visitorCap: proFileVisitorCap,
     builders: {
       "long-sheet": ({ fields, system, brandLogo }) => longSheetFile(fields, system, brandLogo),
+      step: ({ fields, nowMs }) => stepFile(fields, stepStamp(nowMs)),
+      dxf: ({ fields }) => dxfFile(fields),
+      brd: ({ fields }) => brdProFile(fields),
     },
     nowMs: () => Date.now(),
     log: (level, line) => console[level](line),
