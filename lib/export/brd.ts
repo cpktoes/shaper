@@ -42,6 +42,11 @@
  * as a half-width at each distance along the board, and an outline that turns back is not drawn). The rocker and deck
  * run back to x = 0 at the points' bottom and deck, as if the notch were not cut, and no section stands inside it.
  *
+ * Since Phase 26 this file is the writer alone. The reader of a board file's text (`readBrdText`) lives in
+ * `brd-read-client.ts` and the four helpers behind the notes under the Export button (`brdFileBottom`,
+ * `brdBottomStations`, `brdLeavesChannelsOut`, `brdTailWrittenSquare`) in `brd-notes.ts`, so the page can read a file
+ * and write its notes without carrying this one. Both are handed on from here under their old names.
+ *
  * Pure and synchronous. Every mm-to-cm step goes through `lib/geometry/units.ts`.
  */
 import { bezierDeviation, bezierPoint, fitBezierKnots, fitBezierSpan, type BezierKnot, type P2 } from "../geometry/bezier-fit";
@@ -52,17 +57,16 @@ import {
   type BoardSurface,
   type Vec3,
 } from "../geometry/board-surface";
-import {
-  bottomHasChannels,
-  switchChannelCount,
-  type BoardBottom,
-  type BottomBoard,
-  type ResolvedBottom,
-} from "../geometry/bottom";
 import type { BrdFinFields } from "../geometry/brd-fins";
 import { inchesToMm, mm, mmToCentimetres, type Mm } from "../geometry/units";
 import { boardFileStem } from "../models/board-file";
 import { scrambleBrd } from "./brd-scramble";
+
+// Handed on from the two small files the page may load without this one (Phase 26, D-03): the notes under the Export
+// button, and the reader of a board file's text. Every name this file exported before the move it still exports, so no
+// importer changed (`lib/export/brd-split.test.ts`).
+export { brdBottomStations, brdFileBottom, brdLeavesChannelsOut, brdTailWrittenSquare } from "./brd-notes";
+export { readBrdText, type BrdRead, type BrdReadKnot } from "./brd-read-client";
 
 /** How close the outline, rocker and deck stay to the board on screen. */
 export const BRD_TOLERANCE_MM = 0.5;
@@ -247,48 +251,6 @@ export function brdFinHeaderFields(fins: BrdFinFields): [string, string][] {
     ["p51", fins.p51],
     ["p50", `[${fins.p50.map(formatBrdNumber).join(",")}]`],
   ];
-}
-
-/**
- * Whether the file writes this board's tail square although it is not: a swallow (a ring of two pieces) is written as a
- * wide square tail at the width of its points, and its notch is left to be cut by hand (the founder, 2026-11-10, quick
- * 261110-veo: "fish files on the aku site don't have swallows cut, just a big wide tail").
- */
-export function brdTailWrittenSquare(surface: BoardSurface): boolean {
-  return surface.rings.some((ring) => ring.pieces.length === 2);
-}
-
-/**
- * Whether the file leaves this bottom's channels out: it does whenever the bottom cuts any (quick 261112-c2d, the founder
- * 2026-11-12). The 3D page's line under the export button reads this same answer, so the two never disagree.
- */
-export function brdLeavesChannelsOut(bottom: BoardBottom): boolean {
-  return bottomHasChannels(bottom);
-}
-
-/**
- * The bottom the file is written from: the board before the channels are cut — every nose, center and tail cut, and the
- * wing rule, kept exactly; the channels switched off by the app's own None. A bottom that cuts no channels is handed back
- * as the very same object, so a board without channels is written byte for byte as it always was.
- */
-export function brdFileBottom(bottom: BoardBottom, board: BottomBoard): BoardBottom {
-  if (!brdLeavesChannelsOut(bottom)) return bottom;
-  return { ...bottom, channels: switchChannelCount(bottom.channels, 0, board) };
-}
-
-/**
- * The stations where the bottom changes, for the file's sections to stand at: the start, deepest and end of each of the
- * nose, center and tail cuts that is not flat and has depth, and the channels' start, deepest and end when there are
- * channels with depth. Sorted, repeats dropped.
- */
-export function brdBottomStations(resolved: ResolvedBottom): Mm[] {
-  const found: number[] = [];
-  for (const cut of [resolved.nose, resolved.center, resolved.tail]) {
-    if (cut.kind !== "flat" && cut.depth > 0) found.push(cut.start, cut.deepest, cut.end);
-  }
-  const { channels } = resolved;
-  if (channels.count > 0 && channels.depth > 0) found.push(channels.start, channels.deepest, channels.end);
-  return [...new Set(found)].sort((a, b) => a - b).map((value) => mm(value));
 }
 
 const OFF = 1e-6;
@@ -792,91 +754,6 @@ export function brdText(surface: BoardSurface, options: BrdOptions = {}): { text
   section(cm(curves.length), [EMPTY_KNOT]);
   lines.push(")");
   return { text: `${lines.join("\n")}\n`, sectionCount: curves.sections.length };
-}
-
-/** One knot read back from a file, in centimetres. */
-export interface BrdReadKnot {
-  point: [number, number];
-  before: [number, number];
-  after: [number, number];
-  smooth: boolean;
-}
-
-export interface BrdRead {
-  /** The one-line fields in file order (p01…, the machine fields), as written. */
-  header: [string, string][];
-  outline: BrdReadKnot[];
-  bottom: BrdReadKnot[];
-  deck: BrdReadKnot[];
-  sections: { station: number; knots: BrdReadKnot[] }[];
-}
-
-const NUM = "(-?\\d+\\.\\d+)";
-const KNOT = new RegExp(`^\\(cp \\[${Array(6).fill(NUM).join(",")}\\] (true|false) false\\)$`);
-const SECTION_HEAD = new RegExp(`^\\(p36 ${NUM} -1\\.0 -1\\.0$`);
-
-/**
- * A strict reader for the board text (the tests and the browser specs use it): the header's one-line fields, then the
- * outline, bottom and deck knots, then the sections. It throws on any line it does not expect.
- */
-export function readBrdText(text: string): BrdRead {
-  if (!text.endsWith(")\n")) throw new Error("A board file ends with a closing bracket and a newline.");
-  const lines = text.slice(0, -1).split("\n");
-  let at = 0;
-  const fail = (why: string): never => {
-    throw new Error(`Board file line ${at + 1}: ${why} (${JSON.stringify(lines[at] ?? "")})`);
-  };
-  const next = () => lines[at++];
-
-  const header: [string, string][] = [];
-  while (at < lines.length && lines[at] !== "p32 : (") {
-    const m = /^([A-Za-z0-9]+) : (\S.*)$/.exec(lines[at]);
-    if (!m || m[2] === "(") fail("expected a header field");
-    else header.push([m[1], m[2]]);
-    at++;
-  }
-  const knot = (): BrdReadKnot => {
-    const m = KNOT.exec(lines[at] ?? "");
-    if (!m) return fail("expected a knot");
-    at++;
-    const v = m.slice(1, 7).map(Number);
-    return {
-      point: [v[0], v[1]],
-      before: [v[2], v[3]],
-      after: [v[4], v[5]],
-      smooth: m[7] === "true",
-    };
-  };
-  const knots = (): BrdReadKnot[] => {
-    const out: BrdReadKnot[] = [];
-    while (lines[at] !== ")") out.push(knot());
-    at++;
-    return out;
-  };
-  const expectLine = (want: string) => {
-    if (next() !== want) {
-      at--;
-      fail(`expected ${want}`);
-    }
-  };
-
-  expectLine("p32 : (");
-  const outline = knots();
-  expectLine("p33 : (");
-  const bottom = knots();
-  expectLine("p34 : (");
-  const deck = knots();
-  expectLine("p35 : (");
-  const sections: BrdRead["sections"] = [];
-  while (lines[at] !== ")") {
-    const m = SECTION_HEAD.exec(lines[at] ?? "");
-    if (!m) fail("expected a section");
-    at++;
-    sections.push({ station: Number(m![1]), knots: knots() });
-  }
-  at++;
-  if (at !== lines.length) fail("unexpected line after the last section");
-  return { header, outline, bottom, deck, sections };
 }
 
 /**

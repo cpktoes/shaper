@@ -7,8 +7,8 @@
  *
  * run from the repository root. Running it twice writes the same bytes. Nothing in the fixture is typed by hand.
  *
- * The JSON is keyed by kind: the One Long Sheet (plan 26-01), and the STEP file and the 3D .dxf (plan 26-02). The script
- * keeps whatever kinds it does not itself record.
+ * The JSON is keyed by kind: the One Long Sheet (plan 26-01), and the STEP file, the 3D .dxf and the .brd (plan 26-02).
+ * The script keeps whatever kinds it does not itself record.
  *
  * THE OPEN BOARD, THE BROWSER'S WAY. Every file the browser made was made from the open board's worked-out values in
  * the design store (`components/design/design-store.tsx`). `storeBoard` below is that store written out line for line:
@@ -38,6 +38,16 @@
  * What is recorded, per file: the writer's own file name, the SHA-256 of its bytes, their length, and the writer's
  * counts (a STEP's cross-sections; a .dxf's slices and faces). The boards: every eighth of the 151, in fixture order
  * (19 boards), named after their labels.
+ *
+ * THE .BRD, THE BROWSER'S WAY. The 3D page's Export .brd File (`onExport` in `components/3d/three-d-screen.tsx`) took
+ * the channels out of the bottom, built the surface again when that changed it, stood the file's sections where the
+ * bottom changes, read FINS' own fins, and called `makeBrdExport` (`components/3d/export-cnc.ts`), the page's own
+ * function. `browserBrd` is `onExport` line for line and calls that same function. It never calls the server's
+ * `brdProFile`.
+ *
+ * What is recorded, per file: the file's name, the SHA-256 of its bytes, their length, its count of cross-sections, and
+ * the three notes the page worked out beside it (a swallow written square, channels left out, a quad's fins not
+ * written). The boards: the same 19, plus every board among the 151 with a swallow tail or a quad fin setup.
  */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -45,12 +55,15 @@ import path from "node:path";
 import { buildLongSheetPdf, longSheetFileName } from "@/components/template/build-long-sheet-pdf";
 import { brandFixtureLogo } from "@/lib/brand/__fixtures__/brand-fixture-logos";
 import type { BrandLogo } from "@/lib/brand-preference";
+import { makeBrdExport } from "@/components/3d/export-cnc";
+import { brdBottomStations, brdFileBottom, brdLeavesChannelsOut, brdTailWrittenSquare } from "@/lib/export/brd";
 import { cadDxf, cadStep } from "@/lib/export/cad-files";
 import { thinningStartsOf } from "@/lib/geometry/blank-fit";
 import { buildBoardProfile } from "@/lib/geometry/board-profile";
 import { holdOutlineToLength } from "@/lib/geometry/board-size";
 import { buildBoardSurface, type BoardSurface } from "@/lib/geometry/board-surface";
-import { DEFAULT_BOTTOM } from "@/lib/geometry/bottom";
+import { DEFAULT_BOTTOM, resolveBottom } from "@/lib/geometry/bottom";
+import { brdFinFields } from "@/lib/geometry/brd-fins";
 import { prepareBoardBlank } from "@/lib/geometry/custom-rocker";
 import {
   designBottomBoard,
@@ -133,6 +146,7 @@ function storeBoard(state: DesignSnapshotFields) {
   const effectiveVolume = deriveEffectiveVolume(state.volume, templateValues, railValues);
   const volumeResult = computeVolume(effectiveVolume, templateValues, railValues);
   const bottomBoard = designBottomBoard(resolvedOutline, outlineGeometry, sideProfile, finPlacement);
+  const resolvedBottom = resolveBottom(stateBottom, bottomBoard);
   const crossSectionInput = designCrossSectionInput(outlineGeometry, sideProfile, effectiveRails, state.outline.length, {
     bottom: stateBottom,
     board: bottomBoard,
@@ -144,14 +158,18 @@ function storeBoard(state: DesignSnapshotFields) {
   return {
     outline: resolvedOutline,
     boardName: state.boardName,
+    finSystem: state.finSystem,
     bottom: stateBottom,
     outlineGeometry,
     sideProfile,
     effectiveRails,
     templateValues,
     railValues,
+    effectiveFins,
+    finPlacement,
     wingFinEdges,
     bottomBoard,
+    resolvedBottom,
     quotedVolumeLitres,
   };
 }
@@ -189,6 +207,53 @@ function browserSurface(state: DesignSnapshotFields): { surface: BoardSurface; b
     rockerAt: sideProfile.rockerAt,
   });
   return { surface, boardName };
+}
+
+/**
+ * The .brd as the browser made it: `onExport` in `components/3d/three-d-screen.tsx`, line for line, over the open
+ * board, with the three notes the page set beside the file.
+ */
+function browserBrd(state: DesignSnapshotFields) {
+  const {
+    outlineGeometry,
+    sideProfile,
+    effectiveRails,
+    outline,
+    boardName,
+    finPlacement,
+    finSystem,
+    effectiveFins,
+    bottom,
+    bottomBoard,
+    resolvedBottom,
+  } = storeBoard(state);
+  const built = { surface: browserSurface(state).surface };
+
+  // ---- onExport ----
+  const fileBottom = brdFileBottom(bottom, bottomBoard);
+  let surface = built.surface;
+  let fileResolved = resolvedBottom;
+  if (fileBottom !== bottom) {
+    surface = buildBoardSurface({
+      sections: designCrossSectionInput(outlineGeometry, sideProfile, effectiveRails, outline.length, { bottom: fileBottom, board: bottomBoard }),
+      geometry: outlineGeometry,
+      rockerAt: sideProfile.rockerAt,
+    });
+    fileResolved = resolveBottom(fileBottom, bottomBoard);
+  }
+  const file = makeBrdExport(
+    surface,
+    boardName,
+    brdBottomStations(fileResolved),
+    { resolved: fileResolved, board: bottomBoard, profile: sideProfile },
+    brdFinFields(finPlacement, finSystem),
+  );
+  return {
+    file,
+    swallowNote: brdTailWrittenSquare(built.surface),
+    channelsNote: brdLeavesChannelsOut(bottom),
+    quadNote: effectiveFins.finSetup === "quad",
+  };
 }
 
 /** A PDF's bytes as text with its creation date and id removed: everything that is drawn and written. */
@@ -230,6 +295,18 @@ interface DxfDigest {
   faces: number;
 }
 
+interface BrdDigest {
+  label: string;
+  name: string;
+  bytes: number;
+  sha256: string;
+  sections: number;
+  /** The page's own three notes for this board. */
+  swallowNote: boolean;
+  channelsNote: boolean;
+  quadNote: boolean;
+}
+
 const sha256Of = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
 const boards = [...phase16SurfaceBoards(), ...phase17ChannelBoards()];
@@ -238,6 +315,7 @@ if (boards.length !== 151) throw new Error(`expected 151 fixture boards, found $
 const longSheet: LongSheetDigest[] = [];
 const step: StepDigest[] = [];
 const dxf: DxfDigest[] = [];
+const brd: BrdDigest[] = [];
 boards.forEach(({ label, fields }, index) => {
   // The board as the store holds it once opened: read through the save's own reader, named after its label.
   const state = parseSnapshot(buildSnapshot({ ...fields, boardName: label } as DesignSnapshotFields));
@@ -266,6 +344,21 @@ boards.forEach(({ label, fields }, index) => {
       faces: dxfFile.faceCount,
     });
   }
+
+  // The .brd: the same 19 boards, and every board with a swallow tail or a quad fin setup.
+  if (index % CAD_EVERY === 0 || state.outline.tail.kind === "swallow" || state.fins.finSetup === "quad") {
+    const { file, swallowNote, channelsNote, quadNote } = browserBrd(state);
+    brd.push({
+      label,
+      name: file.name,
+      bytes: file.data.byteLength,
+      sha256: sha256Of(file.data),
+      sections: file.sectionCount,
+      swallowNote,
+      channelsNote,
+      quadNote,
+    });
+  }
 });
 
 // Kinds this script does not record (plan 26-02's) are kept as they are.
@@ -278,10 +371,11 @@ const fixture = {
   "long-sheet": longSheet,
   step,
   dxf,
+  brd,
 };
 
 mkdirSync(path.dirname(OUT), { recursive: true });
 writeFileSync(OUT, `${JSON.stringify(fixture, null, 2)}\n`);
 console.log(
-  `wrote ${longSheet.length} long-sheet, ${step.length} step and ${dxf.length} dxf digests (${boards.length} boards) to ${path.relative(process.cwd(), OUT)}`,
+  `wrote ${longSheet.length} long-sheet, ${step.length} step, ${dxf.length} dxf and ${brd.length} brd digests (${boards.length} boards) to ${path.relative(process.cwd(), OUT)}`,
 );

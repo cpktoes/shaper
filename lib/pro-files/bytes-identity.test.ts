@@ -6,8 +6,11 @@ import { cadDxf, cadStep } from "@/lib/export/cad-files";
 import { designSurface } from "@/lib/export/design-surface";
 import { phase16SurfaceBoards } from "@/lib/geometry/__fixtures__/phase16-boards";
 import { phase17ChannelBoards } from "@/lib/geometry/__fixtures__/phase17-channel-boards";
+import { unscrambleBrd } from "@/lib/export/brd-scramble";
+import { readBrdText } from "@/lib/export/brd-read-client";
 import { boardFileStem } from "@/lib/models/board-file";
 import { buildSnapshot, parseSnapshot, type DesignSnapshotFields } from "@/lib/models/design-snapshot";
+import { BRD_MIME, brdProFile } from "./brd-file";
 import { dxfFile, stepFile, stepStamp } from "./cad-files";
 import { proFileName } from "./protocol";
 
@@ -42,9 +45,22 @@ interface DxfDigest {
   faces: number;
 }
 
+interface BrdDigest {
+  label: string;
+  name: string;
+  bytes: number;
+  sha256: string;
+  sections: number;
+  /** The three notes the page worked out beside the file: a swallow written square, channels left out, a quad's fins not written. */
+  swallowNote: boolean;
+  channelsNote: boolean;
+  quadNote: boolean;
+}
+
 const RECORDED = JSON.parse(readFileSync(new URL("./__fixtures__/browser-file-digests.json", import.meta.url), "utf8")) as {
   step: StepDigest[];
   dxf: DxfDigest[];
+  brd: BrdDigest[];
 };
 
 const BOARDS = [...phase16SurfaceBoards(), ...phase17ChannelBoards()];
@@ -91,6 +107,103 @@ describe("what was recorded from the browser", () => {
     expect(stamps.size).toBe(1);
     expect([...stamps][0]).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/);
   });
+});
+
+describe("what was recorded from the browser's Export .brd File", () => {
+  const swallows = BOARDS.filter((board) => board.fields.outline.tail.kind === "swallow").map((board) => board.label);
+  const quads = BOARDS.filter((board) => sent(board.label).fins.finSetup === "quad").map((board) => board.label);
+
+  it("is the same 19 boards, plus every board with a swallow tail (38) or a quad fin setup (37): 84 in all, in fixture order", () => {
+    expect(swallows).toHaveLength(38);
+    expect(quads).toHaveLength(37);
+    const wanted = BOARDS.map((board) => board.label).filter(
+      (label) => EVERY_EIGHTH.includes(label) || swallows.includes(label) || quads.includes(label),
+    );
+    expect(RECORDED.brd.map((row) => row.label)).toEqual(wanted);
+    expect(RECORDED.brd).toHaveLength(84);
+  });
+
+  it("covers every kind of board the file treats differently: channels left out, a swallow written square, fins written, a quad's fins left out, and a board with none of these", () => {
+    const rows = RECORDED.brd;
+    expect(rows.filter((row) => row.channelsNote).length).toBeGreaterThanOrEqual(10);
+    expect(rows.filter((row) => row.swallowNote).length).toBe(38);
+    expect(rows.filter((row) => row.quadNote).length).toBe(37);
+    // Fins are written for every board that is not a quad.
+    expect(rows.filter((row) => !row.quadNote).length).toBeGreaterThanOrEqual(10);
+    expect(rows.filter((row) => !row.channelsNote && !row.swallowNote && !row.quadNote).length).toBeGreaterThanOrEqual(5);
+    // Channels and a swallow together, too.
+    expect(rows.filter((row) => row.channelsNote && row.swallowNote).length).toBeGreaterThanOrEqual(1);
+    for (const row of rows) {
+      expect(row.sha256, row.label).toMatch(/^[0-9a-f]{64}$/);
+      expect(row.bytes, row.label).toBeGreaterThan(10_000);
+      expect(row.sections, row.label).toBeGreaterThanOrEqual(15);
+    }
+  });
+});
+
+describe("the server's .brd is the file the 3D page's Export made", () => {
+  it("all 84 boards: the same bytes, the same name, the same count of cross-sections", () => {
+    const differing: string[] = [];
+    for (const row of RECORDED.brd) {
+      const file = brdProFile(sent(row.label));
+      if (file.bytes.byteLength !== row.bytes || sha256(file.bytes) !== row.sha256) differing.push(`${row.label}: bytes`);
+      if (file.fileName !== row.name) differing.push(`${row.label}: named ${file.fileName}, the page named it ${row.name}`);
+      if (file.fileName !== proFileName("brd", row.label)) differing.push(`${row.label}: proFileName gives ${proFileName("brd", row.label)}`);
+      if (file.counts.length !== 1 || file.counts[0] !== row.sections) differing.push(`${row.label}: counts ${file.counts.join(",")}`);
+      if (file.mime !== BRD_MIME) differing.push(`${row.label}: type ${file.mime}`);
+    }
+    expect(differing).toEqual([]);
+  }, 900_000);
+});
+
+// Each test below builds one to three board files. A file takes about a second, and more on a busy machine.
+describe("the .brd builder", () => {
+  /** A file's text, unlocked and read back by the page's own reader. */
+  const read = (label: string, change: (fields: DesignSnapshotFields) => DesignSnapshotFields = (fields) => fields) => {
+    const file = brdProFile(change(sent(label)));
+    return { file, text: readBrdText(unscrambleBrd(file.bytes)) };
+  };
+  const header = (text: ReturnType<typeof readBrdText>, key: string) => text.header.find(([name]) => name === key)?.[1];
+
+  it("names the file for the board, as plain bytes, and its one count is the cross-sections the file carries beside its two empty ends", () => {
+    const { file, text } = read("shortboard|asis|hard", (fields) => ({ ...fields, boardName: `Fish 5'10"` }));
+    expect(file.fileName).toBe("Fish 5'10.brd");
+    expect(file.fileName).toBe(proFileName("brd", `Fish 5'10"`));
+    expect(file.mime).toBe("application/octet-stream");
+    expect(file.counts).toEqual([text.sections.length - 2]);
+  }, 120_000);
+
+  it("leaves channels out: a board with eight channels is written as the same board with none", () => {
+    const channelled = read("shortboard|hard|flat|8");
+    const before = sent("shortboard|hard|flat|8");
+    expect(before.bottom?.channels.count).toBe(8);
+    const without = brdProFile({ ...before, bottom: { ...before.bottom!, channels: { ...before.bottom!.channels, count: 0 } } });
+    expect(Buffer.from(channelled.file.bytes).equals(Buffer.from(without.bytes))).toBe(true);
+  }, 120_000);
+
+  it("keeps a vee: the same board with a Rolled Vee tail is a different file from the one with a flat tail", () => {
+    const flat = brdProFile(sent("shortboard|hard|flat|8"));
+    const vee = brdProFile(sent("shortboard|hard|rolled-vee|8"));
+    expect(Buffer.from(flat.bytes).equals(Buffer.from(vee.bytes))).toBe(false);
+  }, 120_000);
+
+  it("writes a thruster's fins and fin system, and no fins for a quad", () => {
+    const thruster = RECORDED.brd.find((row) => !row.quadNote && sent(row.label).fins.finSetup === "thruster");
+    const quad = RECORDED.brd.find((row) => row.quadNote);
+    expect(thruster).toBeDefined();
+    expect(quad).toBeDefined();
+    const withFins = read(thruster!.label).text;
+    expect(header(withFins, "p51")).toBeDefined();
+    expect(header(withFins, "p50")).not.toBe("[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]");
+    const noFins = read(quad!.label).text;
+    expect(header(noFins, "p51")).toBeUndefined();
+    expect(header(noFins, "p50")).toBe("[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]");
+  }, 120_000);
+
+  it("the same board is the same bytes", () => {
+    const fields = sent("fish|asis|hard");
+    expect(Buffer.from(brdProFile(fields).bytes).equals(Buffer.from(brdProFile(fields).bytes))).toBe(true);
+  }, 120_000);
 });
 
 describe("the server's STEP file is the browser's", () => {
