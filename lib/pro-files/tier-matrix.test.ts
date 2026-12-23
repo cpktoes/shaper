@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { presetDesignFields } from "@/lib/blanks/preset-blanks";
+import { EMPTY_BRAND_LINES } from "@/lib/brand-preference";
 import { entitlementsFor, SWITCH_MODES, type AccountRecord, type SwitchMode } from "@/lib/entitlements/reader";
 import { BOARD_PRESETS } from "@/lib/geometry/presets";
 import { DEFAULT_VOLUME_SPEC } from "@/lib/geometry/volume";
@@ -299,7 +300,7 @@ const PRETEND_FILE: ProFile = {
 
 /**
  * The real route's steps over the real reader's answer for one caller. Everything else outside is the plainest fake: a
- * cap with room, a brand that is locked, and one pretend builder for every kind, which says when it ran.
+ * cap with room, a brand that agrees with the tier, and one pretend builder for every kind, which says when it ran.
  */
 function routeFor(record: RecordName, state: SwitchMode, who: Who) {
   const signedIn = who === "signed in";
@@ -308,13 +309,14 @@ function routeFor(record: RecordName, state: SwitchMode, who: Who) {
     built.push(kind);
     return PRETEND_FILE;
   };
+  const entitlements = entitlementsFor({ record: signedIn ? RECORDS[record] : null, mode: state, signedIn, view: null, now: NOW });
   const deps: ProFileDeps = {
-    resolveEntitlements: async () => ({
-      userId: signedIn ? SHAPER : null,
-      unreadable: false,
-      entitlements: entitlementsFor({ record: signedIn ? RECORDS[record] : null, mode: state, signedIn, view: null, now: NOW }),
-    }),
-    resolveBrand: async () => ({ kind: "locked" }),
+    resolveEntitlements: async () => ({ userId: signedIn ? SHAPER : null, unreadable: false, entitlements }),
+    // The brand read agrees with the tier, as the real one (it asks the same reader): a caller with branding has a brand.
+    resolveBrand: async () =>
+      entitlements.has("branding")
+        ? { kind: "premium", brand: { logo: null, wallLogo: null, layout: null, lines: EMPTY_BRAND_LINES } }
+        : { kind: "locked" },
     carryOverTipStyle: async () => "bottom",
     capStore: { read: async () => ({ used: 0, waitMinutes: null }), record: async () => {} },
     visitorCap: { key: (headers) => headers.get("x-forwarded-for") ?? "unknown", peek: () => ({ allowed: true }), record: () => {} },

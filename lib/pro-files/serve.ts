@@ -19,7 +19,9 @@
  *     drawn from (`lib/pro-files/drawable.ts`): a Width or a rocker height no board has is refused here (400), before any
  *     builder runs. The save's own check is not touched, so no saved board is ever refused on reopening.
  *  i. For the long sheet only, the shaper's own logo is read on the server. If their brand could not be read, nothing is
- *     made (503): never a sheet without the logo for a shaper who has one.
+ *     made (503): never a sheet without the logo for a shaper who has one. The brand read asks the tier again on its own,
+ *     so a brand that reads locked for a caller whose tier (step c) includes branding means the two reads disagree: that
+ *     is the same refusal (503).
  *  j. The file is made. If the builder fails, the answer says so (500) and nothing is counted.
  *  k. Only now is the file counted against the cap. If the count cannot be written, the file is handed over anyway.
  *  l. The file is streamed back, with the cookie that tells the page it is on its way.
@@ -172,6 +174,9 @@ export async function serveProFile(request: Request, deps: ProFileDeps): Promise
         return refusal("unreadable", token, secure);
       }
       if (brand.kind === "unreadable") return refusal("unreadable", token, secure);
+      // The tier this request was answered with includes branding, yet the brand reads locked: the brand read asked the
+      // tier again on its own and the two reads disagree. Never a sheet with our wordmark for a shaper who has a logo.
+      if (brand.kind === "locked" && tier.entitlements.has("branding")) return refusal("unreadable", token, secure);
       brandLogo = activeBrandOf(brand)?.logo ?? null;
     }
 

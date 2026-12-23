@@ -8,8 +8,9 @@
  * - **Who is asking** is the session's user id, and nothing else from the session. The token's claims are never read
  *   here, so a mark someone sets by hand in Clerk's dashboard turns nothing on. Whether the caller is signed in, which
  *   the switch's interim state needs, is that same id being there: never a field, a header or a cookie of the request.
- * - **Signed in:** the account's own record (`readAccountEntitlement`), read once per request however many checks ask.
- *   An account with no record is a free account. A read that fails is reported as `unreadable`, never as a quiet free
+ * - **Signed in:** the account's own record (`readAccountEntitlement`), read once per page drawn however many checks ask
+ *   (React's `cache` remembers only inside a page being drawn: a route handler such as `/api/pro-files` can read it more than
+ *   once, which is why that route checks its second read against its first). An account with no record is a free account. A read that fails is reported as `unreadable`, never as a quiet free
  *   answer: a check that writes asks `requireEntitlements()`, which throws `TIER_UNREADABLE_MESSAGE` instead of
  *   guessing, and a page that only draws asks `resolveEntitlements()` and gets the free answer beside the fact that
  *   it could not check.

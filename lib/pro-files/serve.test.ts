@@ -221,7 +221,9 @@ describe("who gets a file", () => {
   it("the feature asked for is the kind's own, and nothing else is asked", async () => {
     const { answer, has } = tier(["long-sheet"]);
     await serveProFile(ask(), rig(answer).deps);
-    expect(has.mock.calls).toEqual([["long-sheet"]]);
+    // The kind's own feature decides who gets the file. Branding is asked once more, only after that, and only to check the
+    // long sheet's brand read against the same answer (WR-03); it never lets anyone in.
+    expect(has.mock.calls).toEqual([["long-sheet"], ["branding"]]);
 
     // Having the long sheet does not give a STEP file.
     const step = tier(["long-sheet"]);
@@ -527,6 +529,15 @@ describe("the long sheet's logo is the server's own (D-06)", () => {
 
   it("an unreadable brand: 503, and nothing is built or counted", async () => {
     const r = rig(tier(["long-sheet"]).answer, { brand: async () => ({ kind: "unreadable" }) });
+    const response = await serveProFile(ask(), r.deps);
+    expect(response.status).toBe(503);
+    expect(cookiesOf(response)).toEqual([cookie("err:unreadable")]);
+    expect(r.events).toEqual(["tier", "cap-read", "brand"]);
+    expect(r.counted).toEqual([]);
+  });
+
+  it("a brand that reads locked for a caller whose tier includes branding is the same refusal: the two reads disagree (WR-03)", async () => {
+    const r = rig(tier(["long-sheet", "branding"]).answer, { brand: async () => ({ kind: "locked" }) });
     const response = await serveProFile(ask(), r.deps);
     expect(response.status).toBe(503);
     expect(cookiesOf(response)).toEqual([cookie("err:unreadable")]);
