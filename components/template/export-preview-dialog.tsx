@@ -528,11 +528,22 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
     });
   }
 
-  /** Save PDF, the two-tap way's second tap: saves the held sheet inside this tap, then closes the window. */
+  /**
+   * Save PDF, the two-tap way's second tap: saves the held sheet inside this tap, then closes the window. If the save
+   * itself fails (the browser refuses it), the window stays open with the failed line, as the 3D page's second tap does
+   * (code review IN-04): the held sheet is dropped, the button reads Download PDF again, and pressing it is the retry.
+   */
   function handleSaveLongSheet() {
     if (!proFiles) return;
     if (longSheet.phase !== "ready") return;
-    longSheet.save();
+    try {
+      longSheet.save();
+    } catch (error) {
+      console.error("The long sheet could not be saved:", error);
+      dropLongSheet();
+      setError(LONG_SHEET_FAILED);
+      return;
+    }
     changeOpen(false);
   }
 
