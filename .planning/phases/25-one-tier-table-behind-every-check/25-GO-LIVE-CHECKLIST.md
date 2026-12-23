@@ -350,3 +350,63 @@ is commit `fe7d608d`, the last commit before the phase's first code.
 What was NOT done, on purpose: nothing was run against production, no production file or key was read, created or
 named, and nothing was pushed, merged or deployed. Every production step above is still yours to do at the
 Phase 26 go-live.
+
+## Proven on development (Phase 26)
+
+This is the record of what was run on 2026-12-23, in a copy of the code on the development branch, with the go-live
+switch pinned off (the browser tests pin `SHAPER_TIERS_LIVE` to `0` and never name it; the interim state is driven in the
+tests through the "See the app as" picker). The starting point for the comparisons below is commit `5910f8af`, the
+last commit before the phase's first code.
+
+- **Types and lint.** `npx tsc --noEmit` finished with no errors (exit 0), and `npm run lint` with no errors (the same
+  three old warnings about unused names in two test files, none from this phase's code).
+- **Unit tests (`npm test`).** 377 files and 18,835 tests: 18,833 passed, 2 were skipped on purpose, 0 failed, exit 0
+  (514 seconds).
+- **The three development read-backs**, each run through Vercel's development settings, each exit 0.
+  - The column check printed all nine lines, including
+    `account_entitlements: clerk_user_id text, grant_tier text, grant_source text, grant_ends_at timestamp with time zone, created_at timestamp with time zone, updated_at timestamp with time zone (6 of 6 columns), primary key present`
+    and `pro_file_events: id bigint, clerk_user_id text, kind text, made_at timestamp with time zone (4 of 4 columns), index present`,
+    then `drizzle migrations recorded: 23`.
+  - The cap check (`scripts/check-pro-file-cap.ts`) passed every line: 24 files read as 24 used, file 25 was allowed,
+    file 26 was refused with a wait of 1 to 60 minutes, and its last line read
+    `ok: every row this check wrote was removed (0 left)`.
+  - The move script's read-back (`--check`, development) printed `marked in Clerk and held in the record: 2 of 2` and
+    `marked in Clerk but missing from the record: 0`, with 0 on the other three lines.
+- **The whole browser suite (switch off), phone and computer profiles.** One full run, 4,695 test slots, took 5.2 hours:
+  2,911 passed, 1,773 were skipped on purpose (a test written for one profile only), 11 failed, exit 1. The 11 were
+  looked at one by one, and run again on a fresh server (`--last-failed`): 8 passed, 3 failed again.
+  - **Known failures on the iPhone test browser, exactly as written up in `26-IPHONE-TESTS.md`, left failing on
+    purpose:** `brd-fit-preview.spec.ts` test b10 (the blanks showed 17,765 ms after the pick on the slow test build,
+    against its own limit of 5,000 ms) and `tip-below-center.spec.ts` test at line 35 (the press on Bottom ran past the
+    30 seconds the test allows). Both failed again on the fresh server in the same way. On your real iPhone these are
+    "On your iPhone" checks 1 and 4 in step 10.
+  - **One more failed in the batch rerun, and passed alone:** `viewer-toolbar.spec.ts` test at line 155 (Android
+    profile, "ROCKER: one icon sits alone in the corner", "visible toolbar button is missing a bounding box"). It failed
+    in the long run and again in the batch of 11, then passed 3 times out of 3 when run alone (23.4 s, 22.7 s,
+    20.1 s). Counted as a load flake, with both results.
+  - **Eight load flakes, each failed in the long run and passed on the fresh server:**
+    `open-board-reload.spec.ts:101` (iPhone), `phone-sideways-top-bar.spec.ts:328` (iPhone),
+    `shop-make-public.spec.ts:213` (iPhone), `board-lock.spec.ts:279` (Android), `phone-screen-tiles.spec.ts:450`
+    (Android), `privacy.spec.ts:118` (Android and computer, the `/contact` link) and `board-size-walk.spec.ts:239`
+    (computer). Several of them failed with "connection refused" or a page that took 90 seconds to answer, which is the
+    test server being starved, not the site.
+  - No spec, no helper and no baseline picture was changed to make anything pass.
+- **The production-build specs (`npm run test:e2e:prod`).** 78 passed, 9 skipped on purpose, 0 failed, exit 0.
+- **Comparisons against the starting point.**
+  - `package.json` and `package-lock.json`: identical, so no package was added.
+  - `lib/geometry/`: identical, so no board maths changed (D-15).
+  - Baseline pictures (every `*-snapshots` folder under `e2e/`): identical, none re-recorded.
+
+What the gate could not prove, and who proves it:
+
+- **A 25 MB file sent whole by Vercel** (Vercel's own 4.5 MB reply limit): only Vercel can show it. Step 6, the Preview
+  look, saves a 12'0" board's STEP and 3D .dxf and checks each file's size.
+- **The PDF maker running inside Vercel's own build:** step 6 saves one long sheet and opens it.
+- **One tap saving on a real iPhone, in Safari and in the Home Screen app:** your own taps in step 6 (Safari) and step 10
+  (Safari and the Home Screen app). If it does not save in one tap, "If something goes wrong" item (a) is the fix.
+- **A very slow connection outlasting the server's two-minute limit mid-download:** it cannot be tried here. Step 6's
+  save over mobile data and step 10's last check on mobile data are the proof.
+- **The two iPhone failures above and the real freeze on pressing Bottom:** the four "On your iPhone" checks in step 10.
+
+What was NOT done, on purpose: nothing was run against production, no production file or key was read, created or
+named, and nothing was pushed, merged or deployed. Every production step above is still yours to do.
