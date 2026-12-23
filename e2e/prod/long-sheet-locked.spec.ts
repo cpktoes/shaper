@@ -3,6 +3,7 @@ import { BANNER_DISMISSAL_KEY } from "../../lib/models/banner-dismissal";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../../lib/models/toolbar-tip";
 import { BRAND_STAND_IN_COOKIE } from "../../lib/brand/brand-stand-in";
 import { LONG_SHEET_LOCKED_CAPTION } from "../../lib/geometry/template";
+import { routeRequestsOf } from "../helpers/pro-files";
 
 /**
  * Production-build proof (Phase 20, R4, D-15; T-20-03) that runs against a real `next start`, never the dev server — the
@@ -12,7 +13,8 @@ import { LONG_SHEET_LOCKED_CAPTION } from "../../lib/geometry/template";
  * shaper's page) is dead in a production build: `playwright.prod.config.ts` strips the dev-only flag, and
  * `lib/brand-server.ts` reads the literal `process.env.NODE_ENV`, which Next inlines as "production" at build time. So
  * even with the cookie set, the Print Template window's fourth card, Full Sized Template - One Long Sheet, is the free
- * shaper's locked card with its one premium line.
+ * shaper's locked card with its one premium line. And since Phase 26, when the server makes the sheet, the window asks
+ * the server for nothing.
  */
 
 async function dismissPhoneBanners(page: import("@playwright/test").Page) {
@@ -32,6 +34,7 @@ test.describe("the One Long Sheet's card (production build)", () => {
     const baseURL = test.info().project.use.baseURL;
     if (!baseURL) throw new Error("the Playwright project has no baseURL");
     await page.context().addCookies([{ name: BRAND_STAND_IN_COOKIE, value: "wide", url: baseURL }]);
+    const asked = routeRequestsOf(page);
 
     await page.goto("/design/outline");
     const trigger = page.getByRole("button", { name: "Print Template" }).filter({ visible: true }).first();
@@ -49,5 +52,7 @@ test.describe("the One Long Sheet's card (production build)", () => {
     await expect(card).toHaveAttribute("aria-pressed", "false");
     await expect(card).toContainText(LONG_SHEET_LOCKED_CAPTION);
     await expect(dialog.getByRole("group", { name: "Paper size" })).toBeVisible();
+    // Phase 26: no request to the route that makes Pro files was sent.
+    expect(asked).toHaveLength(0);
   });
 });
