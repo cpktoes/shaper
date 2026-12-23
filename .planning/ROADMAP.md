@@ -356,12 +356,12 @@ Cross-cutting constraints: no live key is ever accepted; no key is printed, or s
   3. Each file matches the one the browser made before for the same board — a 12'0" board's STEP and `.dxf` arrive whole — and opens in the programs it opened in before.
   4. Until go-live, Export .brd File and its Board file preview still work for every shaper, now made on the server, and the app's own board file stays free for everyone.
 
-**Plans**: 9 plans
+**Plans**: 1/9 plans executed
 
 Plans:
 **Wave 1**
 
-- [ ] 26-01-PLAN.md — The One Long Sheet is made by the server and saved in one tap; the server decides who may have each file; the 25-an-hour count gets its table
+- [x] 26-01-PLAN.md — The One Long Sheet is made by the server and saved in one tap; the server decides who may have each file; the 25-an-hour count gets its table
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -514,7 +514,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 23. Trace a Template from a Board Photo | 6/6 | Complete    | 2026-12-19 |
 | 24. Stripe Confirmed and Set Up in Test Mode | 6/6 | Complete    | 2026-12-21 |
 | 25. One Tier Table Behind Every Check | 8/8 | Complete    | 2026-12-22 |
-| 26. Pro Files Built on the Server | 0/0 | Not started | — |
+| 26. Pro Files Built on the Server | 1/9 | In Progress|  |
 | 27. Tier Names, the Pricing Page and the Locks in the Page | 0/0 | Not started | — |
 | 28. Saved-Board Limits That Never Take a Board Away | 0/0 | Not started | — |
 | 29. Paying — Checkout, Managing a Plan and the Emails | 0/0 | Not started | — |
