@@ -356,7 +356,36 @@ Cross-cutting constraints: no live key is ever accepted; no key is printed, or s
   3. Each file matches the one the browser made before for the same board — a 12'0" board's STEP and `.dxf` arrive whole — and opens in the programs it opened in before.
   4. Until go-live, Export .brd File and its Board file preview still work for every shaper, now made on the server, and the app's own board file stays free for everyone.
 
-**Plans**: TBD
+**Plans**: 9 plans
+
+Plans:
+**Wave 1**
+
+- [ ] 26-01-PLAN.md — The One Long Sheet is made by the server and saved in one tap; the server decides who may have each file; the 25-an-hour count gets its table
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 26-02-PLAN.md — The STEP, 3D .dxf and .brd are made on the server, byte for byte the files the page makes today
+- [ ] 26-03-PLAN.md — The go-live switch learns its third setting: every signed-in shaper gets Pro free until charging starts
+- [ ] 26-04-PLAN.md — Both ways to save (one tap, or Preparing… then Save), the no-connection and too-many-files lines, and TEMPLATE's Download PDF finished
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 26-05-PLAN.md — The 3D page: STEP and 3D .dxf save in one tap with Preparing…, and Export .brd File previews the server's own file
+- [ ] 26-06-PLAN.md — The founder's picker gains "As the live site will be until charging starts"
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 26-07-PLAN.md — The code that makes the Pro files is taken out of the free app, and proven gone in the built site
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
+- [ ] 26-08-PLAN.md — The 17 iPhone-only test failures measured, fixed or given a written reason and a real-iPhone check
+
+**Wave 6** *(blocked on Wave 5 completion)*
+
+- [ ] 26-09-PLAN.md — The go-live page extended (both tables, Preview look, the interim setting, live look) and the whole phase's gate run once
+
 **UI hint**: no
 
 ### Phase 27: Tier Names, the Pricing Page and the Locks in the Page
