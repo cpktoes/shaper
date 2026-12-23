@@ -34,6 +34,10 @@
  * which tier an account has been granted, where the grant came from and when it ends; an account with no row is a free
  * account). The primary key is read from `pg_indexes` (`account_entitlements_pkey`) because the script that moves the
  * hand-marked accounts into the table relies on it to do nothing when an account is already there.
+ * And line 8 checks that the `pro_file_events` table exists with its four columns and its index, migration 0022
+ * (Phase 26: the count behind the limit of 25 Pro files an hour — one row for each file the server made for an
+ * account: the account, which file, when). The index is read from `pg_indexes` (`pro_file_events_user_time_idx`)
+ * because the count is read on every tap and must not walk the whole table.
  *
  * By default the retired column is expected ABSENT: from migration 0008 on, "gone" is the normal
  * state everywhere the check runs. Pass `--before-drop` for the one case where PRESENT is expected
@@ -44,7 +48,7 @@
  * Why a separate check at all: `drizzle-kit migrate` prints "migrations applied successfully" even
  * when it applied nothing, so that line proves nothing on its own. This script asks the database.
  *
- * It writes nothing. It prints exactly eight lines:
+ * It writes nothing. It prints exactly nine lines:
  *   user_preferences: planer_max_depth_mm double precision, deck_skin_mm double precision, tip_style text, hidden_blank_makers text, rack_order text, starred_blanks text, brand_logo text, brand_logo_width integer, brand_logo_height integer, brand_layout text, brand_name text, brand_phone text, brand_address_1 text, brand_address_2 text, brand_contact text, brand_wall_logo text, brand_wall_logo_width integer, brand_wall_logo_height integer, display_name text, brand_in_shop boolean (20 of 20 columns); extra_center_thickness_mm absent (expected absent); user_preferences_display_name_key_idx present, every space ignored (expected present, every space ignored)
  *   models: locked boolean, is_public boolean, hidden_at timestamp with time zone, started_from_id uuid, started_from_name text, copy_count integer (6 of 6 columns)
  *   user_blanks: id uuid, clerk_user_id text, copy jsonb, rocker jsonb, created_at timestamp with time zone, updated_at timestamp with time zone (6 of 6 columns)
@@ -52,6 +56,7 @@
  *   blanks: curves jsonb, rocker_name text, rockers jsonb (3 of 3 columns)
  *   display name key: 7 of 7 spellings of Salt Line fold to saltline here, as the app folds them; this database's \s alone takes out a no-break space: yes
  *   account_entitlements: clerk_user_id text, grant_tier text, grant_source text, grant_ends_at timestamp with time zone, created_at timestamp with time zone, updated_at timestamp with time zone (6 of 6 columns), primary key present
+ *   pro_file_events: id bigint, clerk_user_id text, kind text, made_at timestamp with time zone (4 of 4 columns), index present
  *   drizzle migrations recorded: <n>
  * with `missing` in place of any column it did not find, and the retired column's line-1 ending one
  * of `present (expected present)`, `absent (expected absent)`, `present (expected absent)` or
@@ -67,11 +72,15 @@
  * place of any of the three new `blanks` columns it did not find (`blanks: curves missing, rocker_name missing, rockers missing
  * (0 of 3 columns)` before the migration). Line 7 (`account_entitlements:`, migration 0021, Phase 25) reads `missing` in
  * place of any of the six columns it did not find, ends `primary key missing` when the table has no primary key, and reads
- * `account_entitlements missing (0 of 6 columns)` when the table is not there at all. Exits 1 when fewer than
+ * `account_entitlements missing (0 of 6 columns)` when the table is not there at all. Line 8 (`pro_file_events:`,
+ * migration 0022, Phase 26) reads `missing` in place of any of the four columns it did not find, ends `index missing`
+ * when the table has no `pro_file_events_user_time_idx`, and reads `pro_file_events missing (0 of 4 columns)` when the
+ * table is not there at all. Exits 1 when fewer than
  * 20 of the 20 columns match their types, when fewer than 6 of the 6 `models` columns match theirs,
  * when fewer than 6 of the 6 `user_blanks` columns match theirs, when fewer than 5 of the 5
  * `model_ratings` columns match theirs, when fewer than 3 of the 3 `blanks` curve columns match theirs, when fewer than 6 of
- * the 6 `account_entitlements` columns match theirs or its primary key is missing, when the retired column's actual state differs from the
+ * the 6 `account_entitlements` columns match theirs or its primary key is missing, when fewer than 4 of the 4
+ * `pro_file_events` columns match theirs or its index is missing, when the retired column's actual state differs from the
  * expected one, when migration 0018's index is missing, when the index still counts spaces (migration 0019 not
  * applied), or when fewer than 7 of the 7 spellings agree on line 5. Only column names, their types
  * and a count are ever printed — never the connection string, never row data. When the check itself
@@ -118,6 +127,11 @@
  *   Phase 25 (migration 0021, the account record) — ADDITIVE, so before the push: line 7 reads
  *   `account_entitlements missing (0 of 6 columns)` and exit 1 first, then `account_entitlements: clerk_user_id text, …
  *   (6 of 6 columns), primary key present` and exit 0 after the migration, with one more migration recorded.
+ *
+ *   Phase 26 (migration 0022, the count of Pro files made) — ADDITIVE, so before the push: line 8 reads
+ *   `pro_file_events missing (0 of 4 columns)` and exit 1 first, then `pro_file_events: id bigint, clerk_user_id text,
+ *   kind text, made_at timestamp with time zone (4 of 4 columns), index present` and exit 0 after the migration, with
+ *   one more migration recorded.
  *
  * Which env file is read is controlled by `CHECK_ENV_FILE` (default `.env.local`, resolved from the
  * current directory), mirroring `SEED_ENV_FILE` in scripts/seed-blanks.ts: when the file exists, any
@@ -229,6 +243,20 @@ const ACCOUNT_ENTITLEMENTS_COLUMNS = [
 
 /** Phase 25, migration 0021: the account record's primary key, as Postgres names it. Expected present. */
 const ACCOUNT_ENTITLEMENTS_KEY = "account_entitlements_pkey";
+
+/**
+ * Phase 26, migration 0022: the count behind the limit of 25 Pro files an hour, every column and its type — the row's
+ * own number, the account, which file was made and when.
+ */
+const PRO_FILE_EVENTS_COLUMNS = [
+  { name: "id", type: "bigint" },
+  { name: "clerk_user_id", type: "text" },
+  { name: "kind", type: "text" },
+  { name: "made_at", type: "timestamp with time zone" },
+] as const;
+
+/** Phase 26, migration 0022: the index the hourly count is read through (account, newest first). Expected present. */
+const PRO_FILE_EVENTS_INDEX = "pro_file_events_user_time_idx";
 
 /** Quick 261016-mkb, migration 0011: the shaper's saved blanks, every column and its type. */
 const USER_BLANKS_COLUMNS = [
@@ -354,6 +382,25 @@ async function main(): Promise<void> {
   `);
   const entitlementsKeyPresent = entitlementsKeyResult.rows.length > 0;
 
+  // Read-only: the count of Pro files made (Phase 26, migration 0022), every column, then its index by name.
+  const proFileEventsResult = await db.execute(sql`
+    select column_name, data_type
+    from information_schema.columns
+    where table_name = 'pro_file_events'
+  `);
+  const proFileEventsFound = new Map<string, string>();
+  for (const row of proFileEventsResult.rows as Array<{ column_name: string; data_type: string }>) {
+    proFileEventsFound.set(String(row.column_name), String(row.data_type));
+  }
+  const proFileEventsPresent = PRO_FILE_EVENTS_COLUMNS.filter(({ name, type }) => proFileEventsFound.get(name) === type).length;
+  const proFileEventsIndexResult = await db.execute(sql`
+    select indexname
+    from pg_indexes
+    where tablename = 'pro_file_events'
+      and indexname = ${PRO_FILE_EVENTS_INDEX}
+  `);
+  const proFileEventsIndexPresent = proFileEventsIndexResult.rows.length > 0;
+
   // Read-only, the index's name a bound parameter, in the register of the column reads above.
   const indexResult = await db.execute(sql`
     select indexname, indexdef
@@ -423,6 +470,12 @@ async function main(): Promise<void> {
       : `account_entitlements: ${ACCOUNT_ENTITLEMENTS_COLUMNS.map(({ name }) => `${name} ${entitlementsFound.get(name) ?? "missing"}`).join(", ")} ` +
           `(${entitlementsPresent} of ${ACCOUNT_ENTITLEMENTS_COLUMNS.length} columns), primary key ${entitlementsKeyPresent ? "present" : "missing"}`,
   );
+  console.log(
+    proFileEventsFound.size === 0
+      ? `pro_file_events missing (0 of ${PRO_FILE_EVENTS_COLUMNS.length} columns)`
+      : `pro_file_events: ${PRO_FILE_EVENTS_COLUMNS.map(({ name }) => `${name} ${proFileEventsFound.get(name) ?? "missing"}`).join(", ")} ` +
+          `(${proFileEventsPresent} of ${PRO_FILE_EVENTS_COLUMNS.length} columns), index ${proFileEventsIndexPresent ? "present" : "missing"}`,
+  );
   console.log(`drizzle migrations recorded: ${recorded}`);
 
   if (thinTipsFlag) {
@@ -453,6 +506,8 @@ async function main(): Promise<void> {
     blanksPresent !== BLANKS_COLUMNS.length ||
     entitlementsPresent !== ACCOUNT_ENTITLEMENTS_COLUMNS.length ||
     !entitlementsKeyPresent ||
+    proFileEventsPresent !== PRO_FILE_EVENTS_COLUMNS.length ||
+    !proFileEventsIndexPresent ||
     retiredPresent !== expectPresent ||
     !indexIgnoresSpaces ||
     spellingsAgreeing !== DISPLAY_NAME_SPELLINGS.length
