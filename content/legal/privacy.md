@@ -21,6 +21,8 @@ Christopher Kontoes, operator of Shaper Assistant. Contact: chris@shaperassistan
 
 **Usage information.** Like most websites, our hosting provider records technical details when you visit: your IP address, browser type, pages viewed and timestamps. We use this to keep the Service running and to understand which features are used.
 
+**Files we make for you.** When you ask for a STEP file, a 3D .dxf, a .brd board file or the One Long Sheet, the board on your screen, unsaved changes included, is sent to our server, which makes the file and sends it straight back; we don't keep the board or the file. To hold each shaper to 25 files an hour, we keep a small record of each file made for your account, saying which kind of file it was and when, and nothing about the board. Records more than a day old are cleared the next time we make a file for you, and all of them are deleted when you close your account. If you aren't signed in, we count by your internet address instead: for this count it's held only in our server's short-term memory, never saved, and it stops counting after an hour. Requests that end with no file made are counted the same short-lived way, by your account or your internet address.
+
 **Payment information.** If you buy a paid plan, our payment provider collects your card details. We never see or store your full card number; we receive only confirmation that you paid and the last four digits.
 
 **Cookies.** We use cookies that keep you logged in and remember your settings. We don't use advertising cookies.
@@ -43,7 +45,7 @@ We rely on a few services to run Shaper Assistant. Each one sees only what it ne
 | Service | What it does | What it sees |
 |---|---|---|
 | Clerk | Login and accounts | Email, name, login activity |
-| Neon | Database | Your designs, your brand, account ID |
+| Neon | Database | Your designs, your brand, account ID, the record of files made for you |
 | Vercel | Hosting | Technical visit data (IP address, browser) |
 | [PAYMENT PROVIDER] | Payments | Billing details for paid plans |
 | Zoho | Sends account email | Email address |
