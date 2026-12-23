@@ -13,9 +13,10 @@
  * plus a fixed suffix, so no file can name a folder or climb out of one (T-16-10). The count each file carries comes back
  * with its bytes, so the 3D page's done line quotes the writer's own figure, never a typed one.
  *
- * Who calls it (D-19): the 3D page's build-ahead Worker (`components/3d/cad-files.worker.ts`), as soon as a premium
- * page has its surface — or the page itself, through a dynamic import, when a Worker can't be made. The file's content
- * type is the page's business and lives with the one shared download (`components/download.ts`).
+ * Who calls it: the server, and no page. Since Phase 26 (D-01, D-05) `lib/pro-files/cad-files.ts` calls both writers
+ * when a shaper presses Export STEP File or Export 3D .dxf File, and the route sends the file back. Until then the 3D
+ * page built both ahead in a background Worker (D-19); that Worker and its hook are gone, and
+ * `lib/export/pro-files-source.test.ts` holds every file a browser loads away from this one.
  *
  * Pure: no React, browser or database import; nothing here converts a number (D-17).
  */

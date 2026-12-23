@@ -42,8 +42,10 @@
  * THE .BRD, THE BROWSER'S WAY. The 3D page's Export .brd File (`onExport` in `components/3d/three-d-screen.tsx`) took
  * the channels out of the bottom, built the surface again when that changed it, stood the file's sections where the
  * bottom changes, read FINS' own fins, and called `makeBrdExport` (`components/3d/export-cnc.ts`), the page's own
- * function. `browserBrd` is `onExport` line for line and calls that same function. It never calls the server's
- * `brdProFile`.
+ * function. `browserBrd` is `onExport` line for line. Until plan 26-07 it called that same function; the page no longer
+ * carries it (the server makes the file now), so `browserBrd` calls what it called, `brdFileWithPreview`
+ * (`lib/export/brd-write-preview.ts`), with the very arguments it passed on. Run again after that change, this script
+ * wrote the same digests. It never calls the server's `brdProFile`.
  *
  * What is recorded, per file: the file's name, the SHA-256 of its bytes, their length, its count of cross-sections, and
  * the three notes the page worked out beside it (a swallow written square, channels left out, a quad's fins not
@@ -55,8 +57,8 @@ import path from "node:path";
 import { buildLongSheetPdf, longSheetFileName } from "@/components/template/build-long-sheet-pdf";
 import { brandFixtureLogo } from "@/lib/brand/__fixtures__/brand-fixture-logos";
 import type { BrandLogo } from "@/lib/brand-preference";
-import { makeBrdExport } from "@/components/3d/export-cnc";
 import { brdBottomStations, brdFileBottom, brdLeavesChannelsOut, brdTailWrittenSquare } from "@/lib/export/brd";
+import { brdFileWithPreview } from "@/lib/export/brd-write-preview";
 import { cadDxf, cadStep } from "@/lib/export/cad-files";
 import { thinningStartsOf } from "@/lib/geometry/blank-fit";
 import { buildBoardProfile } from "@/lib/geometry/board-profile";
@@ -241,12 +243,12 @@ function browserBrd(state: DesignSnapshotFields) {
     });
     fileResolved = resolveBottom(fileBottom, bottomBoard);
   }
-  const file = makeBrdExport(
+  // What the page's own `makeBrdExport` did, written out: it passed these very arguments straight on.
+  const file = brdFileWithPreview(
     surface,
     boardName,
-    brdBottomStations(fileResolved),
+    { bottomStations: brdBottomStations(fileResolved), fins: brdFinFields(finPlacement, finSystem) },
     { resolved: fileResolved, board: bottomBoard, profile: sideProfile },
-    brdFinFields(finPlacement, finSystem),
   );
   return {
     file,
