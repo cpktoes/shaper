@@ -36,14 +36,18 @@
  * in the preview, and turns the accent button into Download PDF, which saves the sheet as a file. It is a
  * premium printout: the tier's answer for the long sheet (`useEntitlements().has("long-sheet")`, the server's
  * hand-off) is the only thing read to decide it.
- * A free, signed-out or lapsed shaper sees the card greyed with one line saying so, and their page never
- * fetches the sheet's builder. Full Sized Template is still the card picked when the window opens.
+ * A free, signed-out or lapsed shaper sees the card greyed with one line saying so. Full Sized Template is still the
+ * card picked when the window opens.
  *
- * Phase 26 (D-02, D-05, D-06): Download PDF no longer draws the sheet in the page. The tap asks the server to make it
- * (`startProFile`, `components/pro-files/pro-file-delivery.ts`): the board's settings go up, the server checks the
- * shaper's tier and reads their logo itself, and the browser saves the PDF that comes back, all inside the one tap. The
- * button reads Preparing… until the answer arrives. The page still fetches the builder's code when the window opens, as
- * it did; plan 26-04 removes that and finishes the window's lines.
+ * Phase 26 (D-01, D-02, D-04, D-05, D-06, D-09): the sheet is made on the server, never in the page. The window carries
+ * no code that can make one, for anyone, and asks the server for nothing until Download PDF is pressed: not when it
+ * opens, not when the card is picked, not when the board changes. The tap asks the server (`startProFile`,
+ * `components/pro-files/pro-file-delivery.ts`): the board's settings go up, the server checks the shaper's tier and
+ * reads their logo itself, and the browser saves the PDF that comes back. The button reads Preparing… until the answer
+ * arrives. In the one-tap way that ships the PDF saves and the window closes; in the two-tap fallback the button then
+ * reads Save PDF, and that second tap saves it and closes the window. When nothing saves, the window's failure line says
+ * why in plain words (`proFileLine`): no connection, too many files this hour, the premium line, or the sheet's own
+ * failed line, and pressing again is the retry. The preview is drawn from the template's own layout, as before.
  *
  * Reads `useDesign()` itself rather than taking design props — the Summary screen and the
  * Template screen share the same live design store, so no prop threading is needed to reach
@@ -57,7 +61,7 @@
  * (`aria-expanded:...`) without this component threading its open state back out.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from "react";
 import {
   Dialog,
   DialogClose,
@@ -73,6 +77,7 @@ import { useBrand } from "@/components/brand-provider";
 import { useEntitlements } from "@/components/entitlements-provider";
 import { useDesign } from "@/components/design/design-store";
 import { startProFile } from "@/components/pro-files/pro-file-delivery";
+import { PRO_FILE_COPY, proFileLine } from "@/components/pro-files/pro-file-copy";
 import { wingFigures } from "@/lib/geometry/wing-figures";
 import { placedWings } from "@/lib/geometry/wings";
 import { bottomPrintLines } from "@/lib/geometry/bottom-print";
@@ -104,12 +109,11 @@ import { PrinterIcon } from "lucide-react";
  * the One Long Sheet (Phase 20), the one artifact that downloads rather than prints. */
 type ExportArtifact = "overview" | "full" | "strip" | "long-sheet";
 
-/** The long-sheet builder's module as the dialog fetches it — named here only as a type, so a free
- * page never loads it (D-15, `lib/export/pro-files-source.test.ts`). */
-type LongSheetModule = typeof import("./build-long-sheet-pdf");
+/** Where the One Long Sheet's Download PDF stands (Phase 26, D-02): waiting for a tap, waiting for the server's
+ * sheet (Preparing…), or holding the sheet for a second tap (the two-tap way only, Save PDF). */
+type LongSheetState = { phase: "idle" } | { phase: "preparing" } | { phase: "ready"; save: () => void };
 
-/** Whether the long-sheet builder's code is in hand: still arriving, arrived, or its fetch failed. */
-type LongSheetStatus = "loading" | "ready" | "failed";
+const LONG_SHEET_IDLE: LongSheetState = { phase: "idle" };
 
 /** The window's opening line. The three printouts open the browser's print window, so the line tells a
  * shaper how to keep a file from there. The One Long Sheet saves a file itself and never opens a print
@@ -120,10 +124,11 @@ const LONG_SHEET_INTRO = "Choose what to print.";
 
 /** The failure line under the three printouts' previews when their pages could not be made. */
 const PRINT_FAILED = "Couldn't get the pages ready to print — try again.";
-/** The failure line with the One Long Sheet picked (UI-SPEC § 4, open item 5): the sheet could not be
- * drawn, or its builder's code did not arrive. Pressing Download PDF again is the retry. */
+/** The failure line with the One Long Sheet picked (UI-SPEC § 4, open item 5): the server could not make the
+ * sheet, or no answer came. Pressing Download PDF again is the retry. No connection and the hour's cap have their own
+ * lines (`components/pro-files/pro-file-copy.ts`). */
 const LONG_SHEET_FAILED = "Couldn't make the sheet — try again.";
-/** The accent button's words with the One Long Sheet picked, and while its builder's code arrives. */
+/** The accent button's words with the One Long Sheet picked, and while the server makes it. */
 const DOWNLOAD_PDF_LABEL = "Download PDF";
 const PREPARING_LABEL = "Preparing…";
 
@@ -305,70 +310,74 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
   // could fire inside the same event-loop turn.
   const generatingRef = useRef(false);
 
-  // The One Long Sheet's builder, fetched when a premium shaper opens this window and kept here, so
-  // the Download PDF tap has it in hand and calls it at once (D-14 as amended by D-19). Never fetched
-  // on a free page: the effect below is gated on `proFiles`, and nothing in this file imports the
-  // builder except through `import()` (D-15).
-  const longSheetModule = useRef<LongSheetModule | null>(null);
-  const longSheetFetching = useRef(false);
-  const [longSheetStatus, setLongSheetStatus] = useState<LongSheetStatus>("loading");
-  // True from the Download PDF tap until the server's answer arrives (Phase 26): the button reads Preparing… and takes
-  // no second tap. The ref is the same-turn guard `generatingRef` is for Print.
-  const [longSheetPreparing, setLongSheetPreparing] = useState(false);
-  const longSheetPreparingRef = useRef(false);
+  // Where the long sheet's Download PDF stands (Phase 26): idle, Preparing… from the tap until the server's answer, or
+  // (the two-tap way) holding the sheet for Save PDF. The ref is the same-turn guard `generatingRef` is for Print; the
+  // job is the tap's own wait or fetch, kept so closing the window, picking another card or losing the tier can stop it
+  // and drop a held sheet.
+  const [longSheet, setLongSheet] = useState<LongSheetState>(LONG_SHEET_IDLE);
+  const longSheetBusyRef = useRef(false);
+  const longSheetJob = useRef<{ cancel: () => void } | null>(null);
 
   // Re-arms every time the dialog is freshly opened, same render-phase reset pattern as
   // delete-confirm-dialog.tsx / rename-dialog.tsx: a stale error from a previous attempt never
-  // bleeds into the next open. A long-sheet fetch that failed on an earlier open is tried again
-  // by the effect below, so it reads as arriving again too.
+  // bleeds into the next open.
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) {
-      setError(null);
-      if (longSheetStatus === "failed") setLongSheetStatus("loading");
-    }
+    if (open) setError(null);
   }
 
   // The One Long Sheet is premium, and `proFiles` can turn false while the window holds it picked (the shaper
   // signs out, or a lapse reaches the layout). Then the window behaves exactly as for a free visitor: back to
   // the Full Sized Template, with its paper row and Print button, and no failure line from the sheet left over.
-  // Same render-phase reset as above (the Phase 20 code review, WR-03).
+  // Same render-phase reset as above (the Phase 20 code review, WR-03). The effect below stops any wait and drops
+  // any held sheet, so nothing saves.
   if (!proFiles && artifact === "long-sheet") {
     setArtifact("full");
     setError(null);
   }
-
-  /** Fetches the long-sheet builder's code once; a second call while it is arriving, or after it
-   * has arrived, does nothing. A failed fetch is logged and leaves Download PDF pressable, so the
-   * next press tries again. */
-  const fetchLongSheet = useCallback(() => {
-    if (longSheetModule.current || longSheetFetching.current) return;
-    longSheetFetching.current = true;
-    import("./build-long-sheet-pdf").then(
-      (mod) => {
-        longSheetFetching.current = false;
-        longSheetModule.current = mod;
-        setLongSheetStatus("ready");
-      },
-      (failure: unknown) => {
-        longSheetFetching.current = false;
-        console.error("The One Long Sheet's builder could not be fetched:", failure);
-        setLongSheetStatus("failed");
-      },
-    );
-  }, []);
+  if (!proFiles && longSheet.phase !== "idle") setLongSheet(LONG_SHEET_IDLE);
 
   useEffect(() => {
-    if (proFiles && open) fetchLongSheet();
-  }, [proFiles, open, fetchLongSheet]);
+    if (proFiles) return;
+    longSheetJob.current?.cancel();
+    longSheetJob.current = null;
+    longSheetBusyRef.current = false;
+  }, [proFiles]);
+
+  // Leaving the page stops a wait too.
+  useEffect(() => {
+    const job = longSheetJob;
+    return () => job.current?.cancel();
+  }, []);
+
+  /** Stops the long sheet's wait or fetch, drops a held sheet, and puts Download PDF back. */
+  function dropLongSheet() {
+    longSheetJob.current?.cancel();
+    longSheetJob.current = null;
+    longSheetBusyRef.current = false;
+    setLongSheet(LONG_SHEET_IDLE);
+  }
+
+  /** Opening and closing the window; closing it (Cancel, Escape, outside, or after a save) drops the long sheet's wait. */
+  function changeOpen(next: boolean) {
+    if (!next) dropLongSheet();
+    setOpen(next);
+  }
 
   /** Picks a card; a locked card cannot be picked. Any failure line belongs to the card it was shown
-   * under, so picking a card clears it (UI E06). */
+   * under, so picking a card clears it (UI E06), and a long sheet being made or held is dropped. */
   function pickArtifact(value: ExportArtifact, locked: boolean) {
     if (locked) return;
+    if (value !== artifact) dropLongSheet();
     setArtifact(value);
     setError(null);
+  }
+
+  /** Picks the paper; a long sheet being made or held is dropped. */
+  function pickPaper(size: PaperSize) {
+    dropLongSheet();
+    setPaperSize(size);
   }
 
   // Pure geometry, no IO — recomputed synchronously whenever the paper pick changes, so the page
@@ -476,43 +485,60 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
   }
 
   /**
-   * Download PDF, with the One Long Sheet picked (D-10; Phase 26, D-02): asks the server to make the sheet, and the
-   * browser saves what comes back, all started inside the tap. Nothing is awaited and nothing deferred between the press
-   * and `startProFile`, because Safari (an iPhone's, and the Home Screen app's above all) refuses a download that starts
-   * once the tap has gone stale. That is why this path never goes near `handlePrint`'s one-tick deferral or the print
-   * tab: nothing prints.
+   * Download PDF, with the One Long Sheet picked (D-10; Phase 26, D-02): asks the server to make the sheet, started
+   * inside the tap. Nothing is awaited and nothing deferred between the press and `startProFile`, because Safari (an
+   * iPhone's, and the Home Screen app's above all) refuses a download that starts once the tap has gone stale. That is
+   * why this path never goes near `handlePrint`'s one-tick deferral or the print tab: nothing prints.
    *
    * What goes up is the kind of file, the system on screen and the board's settings, and nothing else: not the logo and
    * not the dims. The server reads the shaper's own logo and works the numbers out from the board (D-05, D-06).
    *
-   * The button reads Preparing… until the answer arrives. When the file is on its way the window closes, as it does
-   * after Print, and the browser's own download tray names the file. Anything else shows the sheet's failure line, and
-   * pressing Download PDF again is the retry.
+   * The button reads Preparing… until the answer arrives. Then: the sheet is on its way (one tap), and the window closes
+   * as it does after Print, the browser's own download tray naming the file; or the sheet is held in the page (two taps),
+   * and the button reads Save PDF; or nothing was made, and the failure line says why in plain words, pressing Download
+   * PDF again being the retry.
    */
   function handleDownloadLongSheet() {
     // The card was locked when the server's answer changed: nothing is asked for.
     if (!proFiles) return;
-    if (longSheetPreparingRef.current) return;
-    longSheetPreparingRef.current = true;
-    setLongSheetPreparing(true);
+    if (longSheetBusyRef.current) return;
+    longSheetBusyRef.current = true;
+    setLongSheet({ phase: "preparing" });
     setError(null);
-    const { done } = startProFile({ kind: "long-sheet", system, snapshot: designSnapshotFields });
-    void done.then((outcome) => {
-      longSheetPreparingRef.current = false;
-      setLongSheetPreparing(false);
-      if (outcome.kind === "saved") setOpen(false);
-      else setError(LONG_SHEET_FAILED);
+    const job = startProFile({ kind: "long-sheet", system, snapshot: designSnapshotFields });
+    longSheetJob.current = job;
+    void job.done.then((outcome) => {
+      // Dropped meanwhile (the window closed, another card, the tier turned off): nothing more to do.
+      if (longSheetJob.current !== job) return;
+      longSheetBusyRef.current = false;
+      if (outcome.kind === "saved") {
+        // The browser is saving through the tap's hidden frame, so the job is let go rather than stopped.
+        longSheetJob.current = null;
+        setLongSheet(LONG_SHEET_IDLE);
+        setOpen(false);
+      } else if (outcome.kind === "ready") {
+        setLongSheet({ phase: "ready", save: outcome.save });
+      } else {
+        longSheetJob.current = null;
+        setLongSheet(LONG_SHEET_IDLE);
+        setError(proFileLine(outcome, { failed: LONG_SHEET_FAILED, locked: LONG_SHEET_LOCKED_CAPTION }));
+      }
     });
+  }
+
+  /** Save PDF, the two-tap way's second tap: saves the held sheet inside this tap, then closes the window. */
+  function handleSaveLongSheet() {
+    if (!proFiles) return;
+    if (longSheet.phase !== "ready") return;
+    longSheet.save();
+    changeOpen(false);
   }
 
   // Never without the server's premium answer, even for the one render before the reset above lands.
   const longSheetPicked = artifact === "long-sheet" && proFiles;
-  // With the One Long Sheet picked, a builder that failed to arrive shows the same line a failed
-  // drawing does; the next press retries.
-  const failureLine = error ?? (longSheetPicked && longSheetStatus === "failed" ? LONG_SHEET_FAILED : null);
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger render={trigger} />
       <DialogContent className="max-h-[85dvh] overflow-y-auto border-surf-line-faint bg-surf-panel text-surf-ink sm:max-w-sm">
         <DialogHeader>
@@ -548,7 +574,7 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
                 type="button"
                 variant="outline"
                 aria-pressed={paperSize === "letter"}
-                onClick={() => setPaperSize("letter")}
+                onClick={() => pickPaper("letter")}
                 className="flex-1 aria-pressed:bg-muted aria-pressed:text-foreground"
               >
                 Letter
@@ -557,7 +583,7 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
                 type="button"
                 variant="outline"
                 aria-pressed={paperSize === "a4"}
-                onClick={() => setPaperSize("a4")}
+                onClick={() => pickPaper("a4")}
                 className="flex-1 aria-pressed:bg-muted aria-pressed:text-foreground"
               >
                 A4
@@ -644,22 +670,30 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
             </>
           )}
 
-          {failureLine && <p className="text-sm text-destructive">{failureLine}</p>}
+          {error && <p className="text-sm text-destructive">{error}</p>}
         </div>
 
         <DialogFooter>
           <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-          {longSheetPicked ? (
+          {longSheetPicked && longSheet.phase === "ready" ? (
+            // The two-tap way's second tap (Phase 26, D-01's fallback): the sheet is in the page, and this saves it.
+            <Button
+              type="button"
+              onClick={handleSaveLongSheet}
+              className="border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85"
+            >
+              {PRO_FILE_COPY.savePdf}
+            </Button>
+          ) : longSheetPicked ? (
             // The sheet leaves as a file, so the button says so, with no printer on it. Dimmed and reading
-            // Preparing… while the builder's code is still arriving, and from the tap until the server's answer
-            // arrives (Phase 26); a failed fetch leaves it pressable.
+            // Preparing… from the tap until the server's answer arrives (Phase 26).
             <Button
               type="button"
               onClick={handleDownloadLongSheet}
-              disabled={longSheetStatus === "loading" || longSheetPreparing}
+              disabled={longSheet.phase === "preparing"}
               className="border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85"
             >
-              {longSheetStatus === "loading" || longSheetPreparing ? PREPARING_LABEL : DOWNLOAD_PDF_LABEL}
+              {longSheet.phase === "preparing" ? PREPARING_LABEL : DOWNLOAD_PDF_LABEL}
             </Button>
           ) : (
             <Button

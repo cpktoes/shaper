@@ -143,8 +143,28 @@ describe("a premium surface re-checks the server's answer where it saves (Phase 
     expect(guard).toBeLessThan(asked);
   });
 
+  it("Save PDF (the two-tap way's second tap) returns before it saves whenever proFiles is false", () => {
+    const start = dialog.indexOf("function handleSaveLongSheet()");
+    expect(start).toBeGreaterThan(-1);
+    const body = dialog.slice(start, dialog.indexOf("\n  }\n", start));
+    const guard = body.indexOf("if (!proFiles) return;");
+    const saved = body.indexOf(".save()");
+    expect(guard).toBeGreaterThan(-1);
+    expect(saved).toBeGreaterThan(guard);
+  });
+
   it("a picked long sheet goes back to the Full Sized Template when proFiles turns false", () => {
     expect(dialog).toMatch(/if \(!proFiles && artifact === "long-sheet"\) \{\s*setArtifact\("full"\);/);
+  });
+
+  it("and the tap's wait is stopped and a held sheet dropped, so nothing saves (Phase 26)", () => {
+    expect(dialog).toMatch(/if \(!proFiles && longSheet\.phase !== "idle"\) setLongSheet\(LONG_SHEET_IDLE\);/);
+    expect(dialog).toMatch(/useEffect\(\(\) => \{\s*if \(proFiles\) return;\s*longSheetJob\.current\?\.cancel\(\);/);
+  });
+
+  it("the window carries no way to make the sheet itself: no import of its builder, static or dynamic (Phase 26)", () => {
+    expect(dialog).not.toMatch(/build-long-sheet-pdf/);
+    expect(dialog).not.toMatch(/\bimport\(/);
   });
 });
 
