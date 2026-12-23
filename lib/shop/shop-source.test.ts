@@ -223,15 +223,27 @@ describe("the Shop's source contract (Phase 21, 21-08)", () => {
     expect(offenders, `a Shop screen does maths or takes a geometry name that is not on the list: ${offenders.join("; ")}`).toEqual([]);
   });
 
-  it("4. the CAD and board-file writers are untouched by the Shop: no Shop file imports lib/export", () => {
+  it("4. the CAD and board-file writers are untouched by the Shop: no Shop file imports lib/export, the one shared chain apart", () => {
     const files = [
       ...sourceFiles("components/shop", "components/community", "app/shop", "lib/shop"),
       ...sourceFiles("lib/db").filter((file) => /^lib\/db\/shop-/.test(file)),
       ...sourceFiles("lib").filter((file) => /^lib\/(?:shop-[^/]+|founder)\.tsx?$/.test(file)),
     ];
     expect(files.length).toBeGreaterThan(30);
-    const offenders = files.filter((file) => importsOf(read(file)).some((entry) => /(?:^|\/)lib\/export(?:\/|$)/.test(entry.specifier)));
-    expect(offenders, `a Shop file imports lib/export: ${offenders.join(", ")}`).toEqual([]);
+    // Phase 26 (D-05): the Shop's wire board and every file the server makes are built by ONE chain,
+    // `lib/export/design-surface.ts`, so the two can never draw two different boards. It is not a writer: it turns a
+    // board's settings into its surface and nothing more. The wire model is the one Shop file that may take it.
+    const SHARED_CHAIN = "lib/export/design-surface.ts";
+    const exportsTaken = files.flatMap((file) =>
+      importsOf(read(file))
+        .filter((entry) => /(?:^|\/)lib\/export(?:\/|$)/.test(entry.specifier))
+        .map((entry) => `${file} -> ${resolveImport(file, entry.specifier) ?? entry.specifier}`),
+    );
+    expect(exportsTaken, `a Shop file imports lib/export: ${exportsTaken.join(", ")}`).toEqual([`lib/shop/shop-wire.ts -> ${SHARED_CHAIN}`]);
+    // And no writer can be reached through it: the chain itself imports from lib/geometry and from nowhere else.
+    const chainImports = importsOf(read(SHARED_CHAIN)).map((entry) => resolveImport(SHARED_CHAIN, entry.specifier) ?? entry.specifier);
+    expect(chainImports.length).toBeGreaterThan(0);
+    expect(chainImports.filter((file) => !file.startsWith("lib/geometry/"))).toEqual([]);
   });
 
   it("5. the blocked-word list never reaches a browser: the checker's importers are exactly the pinned ones, the list's is the checker", () => {

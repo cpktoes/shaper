@@ -1,6 +1,6 @@
 {
   "_generatedBy": "scripts/extract-phase26-file-digests.ts",
-  "_note": "What the browser's own way made, before Phase 26 moved it to the server. A PDF is hashed with its creation date and id removed. Never edit by hand: re-run the script.",
+  "_note": "What the browser's own way made, before Phase 26 moved it to the server. A PDF is hashed with its creation date and id removed; every other file is hashed whole. Never edit by hand: re-run the script.",
   "long-sheet": [
     {
       "label": "shortboard|asis|hard",
@@ -1142,6 +1142,314 @@
       "logo": "none",
       "bytes": 108669,
       "sha256": "36bdec8b73b822bf74c4a83828cb27aa1286c38841d9195c5b315ff229c11998"
+    }
+  ],
+  "step": [
+    {
+      "label": "shortboard|asis|hard",
+      "name": "shortboard asis hard.step",
+      "stamp": "2026-12-23T00:00:00",
+      "bytes": 12451386,
+      "sha256": "086b5befb22bc12903a899974399463fe75691a6c58bcc40bc5cd38c21e59b57",
+      "sections": 210
+    },
+    {
+      "label": "shortboard|round|hard",
+      "name": "shortboard round hard.step",
+      "stamp": "2026-12-23T00:00:00",
+      "bytes": 12512258,
+      "sha256": "a65ecd7de4772e98e6155ca395cdb6f24236c975ac9b1885d7516d0559d21d1b",
+      "sections": 210
+    },
+    {
+      "label": "fish|pin|hard",
+      "name": "fish pin hard.step",
+      "stamp": "2026-12-23T00:00:00",
+      "bytes": 11788917,
+      "sha256": "809780f85c3c4a9c8144fe1cd4150f6e8b8be243b51e6b7ca646c615cbaf7d9f",
+      "sections": 198
+    },
+    {
+      "label": "midlength|diamond|hard",
+      "name": "midlength diamond hard.step",
+      "stamp": "2026-12-23T00:00:00",
+      "bytes": 14432946,
+      "sha256": "df594f11b152a14954db8fd5e79ce12715f83f81041821daaaed253be097b99e",
+      "sections": 240
+    },
+    {
+      "label": "longboard|swallow|hard",
+      "name": "longboard swallow hard.step",
+      "stamp": "2026-12-23T00:00:00",
+      "bytes": 17155727,
+      "sha256": "e37f28de12f21adb88149ab1ff39769c3b395cf2c854d23c81783cc62f5ef20f",
+      "sections": 279
+    },
+    {
+      "label": "aligned|shortboard|hard",
+      "name": "aligned shortboard hard.step",
+      "stamp": "2026-12-23T00:00:00",
+      "bytes": 12451251,
+      "sha256": "0071796e5b70fa92aacca35997d3f3620f2bfb594efd032b5a291816d514d59f",
+      "sections": 210
+    },
+    {
+      "label": "stock|hard",
+      "name": "stock hard.step",
+      "stamp": "2026-12-23T00:00:00",
+      "bytes": 12206176,
+      "sha256": "ce54105655ec6b5b0fade70145ecfe398bed2167910721223945e463674c8ea6",
+      "sections": 206
+    },
+    {
+      "label": "tucked|fish|tail-sbt",
+      "name": "tucked fish tail-sbt.step",
+      "stamp": "2026-12-23T00:00:00",
+      "bytes": 12201597,
+      "sha256": "f55e43a6c7384d4d67276a2f5ad838227042c287d4621bd8190f6ddbc8cd80c7",
+      "sections": 198
+    },
+    {
+      "label": "tucked|midlength|he-centre-sbt",
+      "name": "tucked midlength he-centre-sbt.step",
+      "stamp": "2026-12-23T00:00:00",
+      "bytes": 14376059,
+      "sha256": "3ddcdbf816ad8c9678cba2d158fe7c354e5677d1b787b157325587f182817cb4",
+      "sections": 239
+    },
+    {
+      "label": "tucked|longboard|nose-single",
+      "name": "tucked longboard nose-single.step",
+      "stamp": "2026-12-23T00:00:00",
+      "bytes": 16603199,
+      "sha256": "7b9ddd2343e6c7538589c8576f8a3fd51c25e80529498f330fa819e9cec2bf5a",
+      "sections": 278
+    },
+    {
+      "label": "wing|shortboard|one-soft",
+      "name": "wing shortboard one-soft.step",
+      "stamp": "2026-12-23T00:00:00",
+      "bytes": 14006475,
+      "sha256": "e8005d1083d82110f3195b3355db5158be04c29b4cf095c35fb4b4ce5ee9905a",
+      "sections": 236
+    },
+    {
+      "label": "wing|midlength|one",
+      "name": "wing midlength one.step",
+      "stamp": "2026-12-23T00:00:00",
+      "bytes": 15980216,
+      "sha256": "0a04f0a2b785a8e50d01ec24aa3e3d236ebb5ad7415ecc56cbb0f97d7637db2b",
+      "sections": 266
+    },
+    {
+      "label": "wing|longboard|two",
+      "name": "wing longboard two.step",
+      "stamp": "2026-12-23T00:00:00",
+      "bytes": 19710385,
+      "sha256": "690643997b2693392d2edbdb1104020d61c72904e314339a36994d09b7d82b7b",
+      "sections": 330
+    },
+    {
+      "label": "shortboard|hard|flat|8",
+      "name": "shortboard hard flat 8.step",
+      "stamp": "2026-12-23T00:00:00",
+      "bytes": 16152295,
+      "sha256": "df9a50784c893736a90d8569a94f4668a1426f7ed6eb393907a3202eb1edac95",
+      "sections": 210
+    },
+    {
+      "label": "shortboard|soft|rolled-vee|6",
+      "name": "shortboard soft rolled-vee 6.step",
+      "stamp": "2026-12-23T00:00:00",
+      "bytes": 15680143,
+      "sha256": "98840210b40327fbcf233e2bc6ce0a7b4f8b8ef4063ee20d6405939cb992a61b",
+      "sections": 210
+    },
+    {
+      "label": "fish|soft|flat|4",
+      "name": "fish soft flat 4.step",
+      "stamp": "2026-12-23T00:00:00",
+      "bytes": 14267180,
+      "sha256": "10fff63b65be5549967097b1e217ce802d9fae29671ea2fc2811d54a929b4168",
+      "sections": 198
+    },
+    {
+      "label": "midlength|hard|flat|8",
+      "name": "midlength hard flat 8.step",
+      "stamp": "2026-12-23T00:00:00",
+      "bytes": 18974107,
+      "sha256": "5969946f24177d051e56751fe686f74c3c707b5a056416b5d2dd4338f234478d",
+      "sections": 239
+    },
+    {
+      "label": "midlength|soft|rolled-vee|6",
+      "name": "midlength soft rolled-vee 6.step",
+      "stamp": "2026-12-23T00:00:00",
+      "bytes": 18028985,
+      "sha256": "c85eb40a0267b1f3e518e51f75aa5b806a9b385dc498eb1772c23f822246ccc8",
+      "sections": 239
+    },
+    {
+      "label": "longboard|soft|flat|4",
+      "name": "longboard soft flat 4.step",
+      "stamp": "2026-12-23T00:00:00",
+      "bytes": 17140110,
+      "sha256": "95c7d9fc71e832fddbc2cf7a00e851c0756daded6a10dde9ea245ae3fbc62ff3",
+      "sections": 278
+    }
+  ],
+  "dxf": [
+    {
+      "label": "shortboard|asis|hard",
+      "name": "shortboard asis hard-3d.dxf",
+      "bytes": 15310168,
+      "sha256": "874add7666113d2ee1d56d25125bffe6eb389f044cf2992e09b9451144103df3",
+      "slices": 50,
+      "faces": 84446
+    },
+    {
+      "label": "shortboard|round|hard",
+      "name": "shortboard round hard-3d.dxf",
+      "bytes": 15211524,
+      "sha256": "009fa25f5b2e9782ae5c143a1b10bf8e270f0ab43d0ed7acd565e3f2ec56b283",
+      "slices": 49,
+      "faces": 84052
+    },
+    {
+      "label": "fish|pin|hard",
+      "name": "fish pin hard-3d.dxf",
+      "bytes": 14367890,
+      "sha256": "3cdd887867918a1c0a7bdc76d845c29c8c889dfff73d0400a7fb5b7828274287",
+      "slices": 49,
+      "faces": 79204
+    },
+    {
+      "label": "midlength|diamond|hard",
+      "name": "midlength diamond hard-3d.dxf",
+      "bytes": 17399678,
+      "sha256": "b04b5d5909d8588445ff44fa3f49d0b032ce704ba35e7960701711b2aac4ce35",
+      "slices": 49,
+      "faces": 96172
+    },
+    {
+      "label": "longboard|swallow|hard",
+      "name": "longboard swallow hard-3d.dxf",
+      "bytes": 20337685,
+      "sha256": "366a2332e576b5426c0b9573f5a91d4785a0d9f7f81bf0b339be43bb81ce36a9",
+      "slices": 49,
+      "faces": 112328
+    },
+    {
+      "label": "aligned|shortboard|hard",
+      "name": "aligned shortboard hard-3d.dxf",
+      "bytes": 15309748,
+      "sha256": "a324cdbae30ac528c643d2affe0bd00ff5d9b2aad041fb2e3cf32aee4ac45619",
+      "slices": 50,
+      "faces": 84446
+    },
+    {
+      "label": "stock|hard",
+      "name": "stock hard-3d.dxf",
+      "bytes": 15023503,
+      "sha256": "ffc44efcd152b7c03cd83fe72e772216db3e59f61cd306d6e2df46270311d873",
+      "slices": 50,
+      "faces": 82830
+    },
+    {
+      "label": "tucked|fish|tail-sbt",
+      "name": "tucked fish tail-sbt-3d.dxf",
+      "bytes": 14509843,
+      "sha256": "94c9d2a679537a6b734ebaf29e3297e84d9c87b4883ce4e44e15a5c47f7b4bc6",
+      "slices": 49,
+      "faces": 79604
+    },
+    {
+      "label": "tucked|midlength|he-centre-sbt",
+      "name": "tucked midlength he-centre-sbt-3d.dxf",
+      "bytes": 17333906,
+      "sha256": "874137ac2457338a6407eff4d770e9bccf3504ebc65bf1a614dc1c7c30316665",
+      "slices": 49,
+      "faces": 95768
+    },
+    {
+      "label": "tucked|longboard|nose-single",
+      "name": "tucked longboard nose-single-3d.dxf",
+      "bytes": 20222364,
+      "sha256": "d1accb6594050f15bb0e0e993aa2ca610e1ef585b415e996329b08a0886b5acb",
+      "slices": 50,
+      "faces": 111918
+    },
+    {
+      "label": "wing|shortboard|one-soft",
+      "name": "wing shortboard one-soft-3d.dxf",
+      "bytes": 17123902,
+      "sha256": "ef9cd80b54bb229ae10baa8aa21380dbef41d3da7d5f54ea94102240457a2e02",
+      "slices": 50,
+      "faces": 94950
+    },
+    {
+      "label": "wing|midlength|one",
+      "name": "wing midlength one-3d.dxf",
+      "bytes": 19215543,
+      "sha256": "fa63d6989bfc2f679817d5ee41ba0db37ac6707edae5cfa1e699e4e14b2d2cc5",
+      "slices": 49,
+      "faces": 106676
+    },
+    {
+      "label": "wing|longboard|two",
+      "name": "wing longboard two-3d.dxf",
+      "bytes": 23844519,
+      "sha256": "385576a516e4b22f471a7720c4b887586f48722f1818ff3e60d4f98015d9f34c",
+      "slices": 50,
+      "faces": 132926
+    },
+    {
+      "label": "shortboard|hard|flat|8",
+      "name": "shortboard hard flat 8-3d.dxf",
+      "bytes": 15208061,
+      "sha256": "1391424b02d47dc941260f6224b41561aec5079ee95a88156ded5991866efec4",
+      "slices": 50,
+      "faces": 83754
+    },
+    {
+      "label": "shortboard|soft|rolled-vee|6",
+      "name": "shortboard soft rolled-vee 6-3d.dxf",
+      "bytes": 15491717,
+      "sha256": "fbd9d2b72c3b37a41201334366e92d8ec39ef54f28ca442339b785b9c561fce6",
+      "slices": 50,
+      "faces": 85382
+    },
+    {
+      "label": "fish|soft|flat|4",
+      "name": "fish soft flat 4-3d.dxf",
+      "bytes": 15172732,
+      "sha256": "bc321967e2b42e9ab943bd6db9036e3b9c163b93187d90f0fb1e9c61cc9c227e",
+      "slices": 49,
+      "faces": 83280
+    },
+    {
+      "label": "midlength|hard|flat|8",
+      "name": "midlength hard flat 8-3d.dxf",
+      "bytes": 17422131,
+      "sha256": "9c061648838f7c12d91892a0c1f080b428f3ef48ae19b7697c58aa65a0823c69",
+      "slices": 49,
+      "faces": 96124
+    },
+    {
+      "label": "midlength|soft|rolled-vee|6",
+      "name": "midlength soft rolled-vee 6-3d.dxf",
+      "bytes": 17567193,
+      "sha256": "fbbafa7ee016e9c1867d87d5299aa0c7d0be06ee996865236c9b947e90a7102a",
+      "slices": 49,
+      "faces": 96888
+    },
+    {
+      "label": "longboard|soft|flat|4",
+      "name": "longboard soft flat 4-3d.dxf",
+      "bytes": 19457767,
+      "sha256": "6026e850df6b795e005387ed194f41d0d415443fa4038774d720dee9a923393c",
+      "slices": 50,
+      "faces": 107506
     }
   ]
 }
