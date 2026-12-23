@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { contentDisposition } from "@/lib/pro-files/headers";
 import { PRO_FILE_ERROR_CODES } from "@/lib/pro-files/protocol";
-import { fileNameFromDisposition, PRO_FILE_COPY, proFileLine } from "./pro-file-copy";
+import { fileNameFromDisposition, isStaleSignIn, PRO_FILE_COPY, proFileLine } from "./pro-file-copy";
 import type { ProFileOutcome } from "./pro-file-delivery";
 
 const WORDS = { failed: "Couldn't make the sheet — try again.", locked: "One long sheet for a plotter is a premium feature." };
@@ -108,5 +109,41 @@ describe("fileNameFromDisposition: the saved file's name from the route's answer
     expect(fileNameFromDisposition("")).toBeNull();
     expect(fileNameFromDisposition(null)).toBeNull();
     expect(fileNameFromDisposition(undefined)).toBeNull();
+  });
+});
+
+// WR-02: on a screen whose button is only live for a signed-in shaper, a "sign in" answer is a sign-in gone stale.
+describe("a stale sign-in is renewed at once", () => {
+  it("only a sign-in answer is one: every other outcome is left alone", () => {
+    expect(isStaleSignIn({ kind: "refused", code: "signin", minutes: null })).toBe(true);
+    for (const code of PRO_FILE_ERROR_CODES.filter((c) => c !== "signin")) {
+      expect(isStaleSignIn({ kind: "refused", code, minutes: code === "cap" ? 5 : null }), code).toBe(false);
+    }
+    expect(isStaleSignIn({ kind: "failed" })).toBe(false);
+    expect(isStaleSignIn({ kind: "offline" })).toBe(false);
+    expect(isStaleSignIn({ kind: "saved", counts: [] })).toBe(false);
+  });
+
+  const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+  it("the hook asks Clerk for a fresh token, skipping its cache, and only for that answer", () => {
+    const hook = source("./use-refresh-sign-in.ts");
+    expect(hook).toMatch(/if \(!isStaleSignIn\(outcome\)\) return;/);
+    expect(hook).toMatch(/getToken\(\{ skipCache: true \}\)/);
+    // It decides nothing and shows nothing: no state, no tier, no words.
+    expect(hook).not.toMatch(/useState|useEntitlements|setError|setState/);
+  });
+
+  it("the two signed-in screens hand it their refusals: the CAD files' and the long sheet's, and never the board file's", () => {
+    const threeD = source("../3d/three-d-screen.tsx");
+    const template = source("../template/export-preview-dialog.tsx");
+    for (const screen of [threeD, template]) {
+      expect(screen).toMatch(/const refreshSignIn = useRefreshSignIn\(\);/);
+      // Straight after the line that reads a sign-in answer as the failed words.
+      expect(screen).toMatch(/signedIn: true \}\)\)?;\n\s*\/\/[^\n]*\n\s*refreshSignIn\(outcome\);/);
+      expect(screen.match(/refreshSignIn\(/g) ?? []).toHaveLength(1);
+    }
+    // A signed-out visitor may ask for a .brd, so a sign-in answer there is a real one: nothing is renewed.
+    expect(threeD).not.toMatch(/refreshSignIn\(result\)/);
   });
 });
