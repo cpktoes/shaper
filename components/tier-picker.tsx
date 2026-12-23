@@ -1,8 +1,11 @@
 "use client";
 
 /**
- * SEE THE APP AS (Phase 25, D-05, D-06, D-07, D-18): the founder's own way to look at the app as a Free, low-tier or
- * high-tier shaper, or exactly as the live site is today, before the new tiers go live — and My own account to go back.
+ * SEE THE APP AS (Phase 25, D-05, D-06, D-07, D-18; Phase 26, D-11): the founder's own way to look at the app as a Free,
+ * low-tier or high-tier shaper, exactly as the live site is today, or as the live site will be until charging starts,
+ * before any of it is live — and My own account to go back. Five views in all. The fifth (Phase 26, D-11) is the go-live
+ * switch's middle state: a signed-in shaper has the four Pro files, private boards and the brand with no limit while new
+ * boards still start public, and a signed-out visitor is today's visitor, Export .brd File included.
  *
  * Only on his machine. App Default Settings draws this row only outside a production build and only when the server
  * has said the picker is on (`useEntitlements().picker`, which is null on every production build and wherever
@@ -17,23 +20,31 @@
  *
  * The chooser is built like the dialog's Imperial and Metric pair: the same button, the same pressed colours, the same
  * 44-dot touch height on a finger (`coarse`, a pointer question, never a width rule). My own account takes the whole
- * first line; the four views follow two to a line in D-06's order.
+ * first line; the next four views follow two to a line in D-06's order; the fifth takes the whole last line, so the four
+ * above it keep their places and its long label is never squeezed into half a line (on a narrow phone it wraps inside
+ * its own button).
+ *
+ * `data-tier-switch` says which state the real switch is in (off, interim or on). A view never changes it.
  */
 
 import { useRouter } from "next/navigation";
 import { GROUP_LABEL_CLASS } from "@/components/app-settings-styles";
 import { tierViewClearCookieString, tierViewCookieString, type SwitchMode, type TierView } from "@/lib/entitlements/reader";
 
-/** What the row can show as picked: one of the four views, or My own account (no cookie at all). */
+/** What the row can show as picked: one of the five views, or My own account (no cookie at all). */
 type TierChoice = TierView | "own";
 
-/** The five choices in the order the founder ruled (D-18 first, then D-06). Stand-in names until Phase 27. */
-const CHOICES: { value: TierChoice; label: string }[] = [
-  { value: "own", label: "My own account" },
+/**
+ * The six choices in the order the founder ruled (D-18 first, then D-06, then Phase 26's D-11 last). Stand-in names
+ * until Phase 27. `wide` takes a whole line of the row.
+ */
+const CHOICES: { value: TierChoice; label: string; wide?: true }[] = [
+  { value: "own", label: "My own account", wide: true },
   { value: "free", label: "Free" },
   { value: "low", label: "Low tier" },
   { value: "high", label: "High tier" },
   { value: "live-today", label: "As the live site is today" },
+  { value: "live-interim", label: "As the live site will be until charging starts", wide: true },
 ];
 
 /** Sets the picker's session cookie for a view, or removes it for My own account (D-18). The only thing the row writes. */
@@ -74,7 +85,7 @@ export default function TierPicker({ choice, mode }: { choice: TierView | null; 
                 data-tier-choice={option.value}
                 onClick={() => pick(option.value)}
                 className={`focus-ring-accent flex cursor-pointer items-center rounded-md border px-2 py-1.5 text-left text-xs leading-tight font-bold coarse:min-h-11 ${
-                  option.value === "own" ? "col-span-2" : ""
+                  option.wide ? "col-span-2" : ""
                 } ${
                   active
                     ? "border-surf-on-accent bg-surf-accent text-surf-on-accent"

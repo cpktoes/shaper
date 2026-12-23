@@ -15,8 +15,10 @@ import { openAppSettings, settled } from "./helpers/settings";
 import { tierView } from "./helpers/tier";
 
 /**
- * SEE THE APP AS (Phase 25, D-05, D-06, D-07, D-18): the founder's dev-only row in App Default Settings that shows the
- * app as a Free, low-tier or high-tier shaper, or exactly as the live site is today, with My own account to go back.
+ * SEE THE APP AS (Phase 25, D-05, D-06, D-07, D-18; Phase 26, D-11): the founder's dev-only row in App Default Settings
+ * that shows the app as a Free, low-tier or high-tier shaper, exactly as the live site is today, or as the live site
+ * will be until charging starts, with My own account to go back. What a signed-out visitor is given in that last view is
+ * walked in `e2e/interim.spec.ts`.
  *
  * This suite runs signed out on the dev server, with the picker's cookie honoured (`SHAPER_TIER_PICKER` in
  * `playwright.config.ts`) and the go-live switch pinned off. So a picked tier is proven here on a signed-out visitor
@@ -28,8 +30,15 @@ import { tierView } from "./helpers/tier";
  * carries none of the row's code.
  */
 
-const CHOICE_LABELS = ["My own account", "Free", "Low tier", "High tier", "As the live site is today"];
-const CHOICE_VALUES = ["own", "free", "low", "high", "live-today"];
+const CHOICE_LABELS = [
+  "My own account",
+  "Free",
+  "Low tier",
+  "High tier",
+  "As the live site is today",
+  "As the live site will be until charging starts",
+];
+const CHOICE_VALUES = ["own", "free", "low", "high", "live-today", "live-interim"];
 
 /** A save goes to the server, which draws the page again in its answer: on a busy dev server that can take a while. */
 const SERVER = { timeout: 90_000 };
@@ -87,7 +96,7 @@ test.describe("See the app as (dev server)", () => {
     await hideDevBadge(page);
   });
 
-  test("tp1. with no cookie the row shows five choices, My own account first and picked, and the switch pinned off", async ({
+  test("tp1. with no cookie the row shows six choices, My own account first and picked, and the switch pinned off", async ({
     page,
   }) => {
     await page.goto("/design/outline");
@@ -118,11 +127,54 @@ test.describe("See the app as (dev server)", () => {
     await page.goto("/design/outline");
     const dialog = await openAppSettings(page);
     const buttons = pickerRow(dialog).locator("[data-tier-choice]");
-    await expect(buttons).toHaveCount(5);
+    await expect(buttons).toHaveCount(6);
     for (const value of CHOICE_VALUES) {
       const box = await choiceButton(dialog, value).boundingBox();
       expect(box, value).not.toBeNull();
       expect(box!.height, value).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  test("tp2b. the last choice takes a whole line, like My own account, and its words sit whole on it", async ({
+    page,
+  }, testInfo) => {
+    // On the phone, the narrowest phone the app is held to (360 dots), where the long label is most likely to be cut.
+    if (testInfo.project.name === "iphone") await page.setViewportSize({ width: 360, height: 780 });
+    await page.goto("/design/outline");
+    const dialog = await openAppSettings(page);
+    const row = pickerRow(dialog);
+    await row.scrollIntoViewIfNeeded();
+    const own = await choiceButton(dialog, "own").boundingBox();
+    const interim = await choiceButton(dialog, "live-interim").boundingBox();
+    const today = await choiceButton(dialog, "live-today").boundingBox();
+    expect(own).not.toBeNull();
+    expect(interim).not.toBeNull();
+    expect(today).not.toBeNull();
+    // As wide as My own account, starting where it starts, and on a line below the four two-a-line choices.
+    expect(Math.abs(interim!.x - own!.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(interim!.width - own!.width)).toBeLessThanOrEqual(1);
+    expect(interim!.y).toBeGreaterThanOrEqual(today!.y + today!.height);
+    // Its words are never cut, and the dialog is never pushed sideways.
+    const fits = await choiceButton(dialog, "live-interim").evaluate((el) => ({
+      wide: el.scrollWidth <= el.clientWidth,
+      tall: el.scrollHeight <= el.clientHeight,
+    }));
+    expect(fits).toEqual({ wide: true, tall: true });
+    const dialogFits = await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth);
+    expect(dialogFits).toBe(true);
+  });
+
+  test("tp2c. each choice picked in the row is the one pressed, and its view is the cookie", async ({ page }) => {
+    await page.goto("/design/outline");
+    const dialog = await openAppSettings(page);
+    const row = pickerRow(dialog);
+    // Every view in the row's order, then back to My own account.
+    for (const value of [...CHOICE_VALUES.slice(1), "own"]) {
+      await pickInRow(dialog, value);
+      await expect(row.locator('[aria-pressed="true"]')).toHaveCount(1);
+      expect((await tierCookie(page))?.value).toBe(value === "own" ? undefined : value);
+      // A view is never the switch: under the suite's pinned switch the row reads off whatever is picked.
+      await expect(row).toHaveAttribute("data-tier-switch", "off");
     }
   });
 
@@ -268,12 +320,17 @@ test.describe("See the app as (dev server)", () => {
     };
     if (testInfo.project.name === "desktop") {
       await shoot(null, "picker-computer.png");
+      // Phase 26 (D-11): the new last line, picked, at 1280 dots wide.
+      await shoot("live-interim", "picker-interim-1280.png");
       // The three tiers as the founder would see them picked: YOUR BRAND locked for Free and the low tier, open for high.
       await shoot("free", "picker-free.png");
       await shoot("low", "picker-low.png");
       await shoot("high", "picker-high.png");
     } else {
       await shoot(null, "picker-phone.png");
+      // Phase 26 (D-11): the new last line, picked, at 360 dots wide (the narrowest phone the app is held to).
+      await page.setViewportSize({ width: 360, height: 780 });
+      await shoot("live-interim", "picker-interim-360.png");
     }
   });
 });
