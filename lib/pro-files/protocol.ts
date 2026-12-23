@@ -127,6 +127,14 @@ export const PRO_FILE_POLL_MS = 250;
 /** How long the page waits for an answer before it says the file could not be made, in milliseconds. */
 export const PRO_FILE_TIMEOUT_MS = 45_000;
 
+/**
+ * The longest the server spends making one file, in milliseconds. The largest real file (a 12'0" board's STEP) takes
+ * about a second and a half, so 15 seconds is ten times what any real board needs. A build still running then is
+ * stopped and answered "could not be made", with nothing counted (`lib/pro-files/build-limit.ts`). Well under the
+ * page's own wait just above, so the page always hears the answer.
+ */
+export const PRO_FILE_BUILD_LIMIT_MS = 15_000;
+
 /** What follows a board's name in each file's name. */
 const PRO_FILE_SUFFIX: Record<ProFileKind, string> = {
   step: ".step",

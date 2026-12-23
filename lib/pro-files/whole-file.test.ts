@@ -6,6 +6,7 @@ import { phase16SurfaceBoards } from "@/lib/geometry/__fixtures__/phase16-boards
 import { DEFAULT_BOTTOM, pickCut, startingChannels, type BoardBottom } from "@/lib/geometry/bottom";
 import { inchesToMm } from "@/lib/geometry/units";
 import { buildSnapshot, parseSnapshot, type DesignSnapshotFields } from "@/lib/models/design-snapshot";
+import { buildProFile } from "./builders";
 import { dxfFile, stepFile, stepStamp } from "./cad-files";
 import { PRO_FILE_BODY_MAX_BYTES, proFileName, type ProFile, type ProFileKind } from "./protocol";
 import { serveProFile, type ProFileDeps } from "./serve";
@@ -63,7 +64,10 @@ function ask(kind: ProFileKind): Request {
   });
 }
 
-/** The route's own two builders, as `app/api/pro-files/route.ts` writes them, with every outside thing pretended. */
+/**
+ * The two CAD builders from the route's own list (`buildProFile`, the list its worker runs), called in this thread, with
+ * every outside thing pretended. The worker itself is held to the same bytes in `build-limit.test.ts`.
+ */
 function deps(counted: string[]): ProFileDeps {
   return {
     // A tier that includes every file.
@@ -79,8 +83,8 @@ function deps(counted: string[]): ProFileDeps {
     },
     visitorCap: { key: () => "unused", peek: () => ({ allowed: true }), record: () => undefined },
     builders: {
-      step: ({ fields, nowMs }) => stepFile(fields, stepStamp(nowMs)),
-      dxf: ({ fields }) => dxfFile(fields),
+      step: (input) => buildProFile("step", input),
+      dxf: (input) => buildProFile("dxf", input),
     },
     nowMs: () => NOW_MS,
     log: () => undefined,
