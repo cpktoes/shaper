@@ -52,7 +52,7 @@ Phase 25 (the tier table, the reader and the account record) is merged on `turn-
 
 ### Going live, and the time before charging
 - **D-10: Phases 25 and 26 go live together, as soon as Phase 26 is done.** Billing is not waited for. The founder runs the production steps first: `25-GO-LIVE-CHECKLIST.md`'s migrate, read back, move and read back. Phase 26's plan extends that checklist.
-- **D-11: From that go-live until charging starts, every signed-in shaper gets the high tier's features, with one exception: new boards still start public.**
+- **D-11: From that go-live until charging starts, every signed-in shaper gets the high tier's features, with one exception, new boards still start public.**
   - In the founder's words: "between 26 and when charging people starts, allow everyone to use the high tier, rather than the 'pro' people missing features for a little while".
   - He then confirmed: "keep all new boards start public".
   - So during this time every signed-in shaper can:
