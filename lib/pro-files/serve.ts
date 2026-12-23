@@ -45,6 +45,7 @@ import type { FeatureId } from "@/lib/entitlements/tier-table";
 import type { TipStyle } from "@/lib/geometry/blank";
 import type { UnitsSystem } from "@/lib/geometry/units";
 import { buildSnapshot, hasPhase11Blank, parseSnapshot, type DesignSnapshotFields } from "@/lib/models/design-snapshot";
+import { buildFailureReason, ProFileBuildFailed, ProFileBuildStopped } from "./build-limit";
 import { checkProFileCap, recordProFile, type ProFileCapAnswer, type ProFileCapStore, type ProFileVisitorCap } from "./cap";
 import { isDrawableBoard } from "./drawable";
 import type { ProFileFailedBuilds } from "./failed-builds";
@@ -95,11 +96,16 @@ export interface ProFileDeps {
   log: (level: "warn" | "error", line: string) => void;
 }
 
-/** The lines this file logs. Fixed words: never an account's id, a board's name or a caught error. */
+/**
+ * The lines this file logs. Fixed words: never an account's id, a board's name or a caught error. Two of them are
+ * followed by which kind of file it was, and `buildFailed` by a short reason too (`buildFailedLine`): the kind is one of
+ * the four fixed words, and the reason is "stopped at the time limit" or the class name of what the writer threw.
+ */
 export const PRO_FILE_LOG_LINES = {
   tierThrew: "Shaper: a Pro file was refused because the account's tier could not be asked",
   brandThrew: "Shaper: a Pro file was refused because the shaper's brand could not be read",
   buildFailed: "Shaper: a Pro file could not be made",
+  undrawable: "Shaper: a Pro file was refused because no file can be drawn from the board's numbers",
   visitorCountFailed: "Shaper: a made Pro file could not be counted for a visitor; the file is handed over anyway",
   failedBuildsUnread: "Shaper: the failed Pro file builds count could not be read; the file is made anyway",
   failedBuildsUnwritten: "Shaper: a failed Pro file build could not be counted",
@@ -116,6 +122,18 @@ function cameOverHttps(request: Request): boolean {
   } catch {
     return false;
   }
+}
+
+/** Why a build ended without a file, in a few fixed words: never the error's own message, which could quote the board. */
+function buildFailureWords(error: unknown): string {
+  if (error instanceof ProFileBuildStopped) return "stopped at the time limit";
+  if (error instanceof ProFileBuildFailed) return error.reason;
+  return buildFailureReason(error);
+}
+
+/** The line logged when a file could not be made: which kind, and why. No board, no account, no stack. */
+export function buildFailedLine(kind: ProFileKind, error: unknown): string {
+  return `${PRO_FILE_LOG_LINES.buildFailed} (${kind}, ${buildFailureWords(error)})`;
 }
 
 /** May this caller have a build started? Yes when the count of their failed builds cannot be read (D-17). */
@@ -195,6 +213,7 @@ export async function serveProFile(request: Request, deps: ProFileDeps): Promise
     }
     // A board a save would take but no file can be drawn from (a Width of 1e20 made the .brd writer run for minutes).
     if (!isDrawableBoard(fields)) {
+      deps.log("warn", `${PRO_FILE_LOG_LINES.undrawable} (${kind})`);
       countFailedBuild(deps, who);
       return refusal("bad", token, secure);
     }
@@ -220,8 +239,8 @@ export async function serveProFile(request: Request, deps: ProFileDeps): Promise
     let file: ProFile;
     try {
       file = await build({ fields, system, brandLogo, nowMs: deps.nowMs() });
-    } catch {
-      deps.log("error", PRO_FILE_LOG_LINES.buildFailed);
+    } catch (error) {
+      deps.log("error", buildFailedLine(kind, error));
       countFailedBuild(deps, who);
       return refusal("fail", token, secure);
     }

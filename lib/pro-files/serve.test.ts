@@ -8,12 +8,13 @@ import { DEFAULT_VOLUME_SPEC } from "@/lib/geometry/volume";
 import type { DesignSnapshotFields } from "@/lib/models/design-snapshot";
 import { peekVisitorWindow, recordVisitorHit, type VisitorWindowStore } from "@/lib/rate-limit/visitor-window";
 import { CAP_READ_FAILED_LINE, CAP_WRITE_FAILED_LINE, waitMinutes, type ProFileCapStore, type ProFileVisitorCap } from "./cap";
-import { ProFileBuildStopped } from "./build-limit";
+import { ProFileBuildFailed, ProFileBuildStopped } from "./build-limit";
 import { failedBuildsOver, type ProFileFailedBuilds } from "./failed-builds";
 import { contentDisposition } from "./headers";
 import { longSheetFile } from "./long-sheet";
 import { PRO_FILE_BODY_MAX_BYTES, PRO_FILE_CAP_PER_HOUR, PRO_FILE_FAILED_BUILDS_PER_HOUR, type ProFile } from "./protocol";
 import {
+  buildFailedLine,
   PRO_FILE_LOG_LINES,
   serveProFile,
   type ProFileBuildInput,
@@ -403,7 +404,7 @@ describe("the cap", () => {
     expect(JSON.stringify(r.logs)).not.toContain(USER);
   });
 
-  it("a builder that throws: 500 with err:fail, nothing is counted, and the log names neither the board nor the error", async () => {
+  it("a builder that throws: 500 with err:fail, nothing is counted, and the log names the kind and the error's class, never the board or the error's words", async () => {
     const r = rig(tier(["long-sheet"]).answer, {
       build: () => {
         throw new Error("jsPDF fell over drawing Secret Board Name");
@@ -414,8 +415,28 @@ describe("the cap", () => {
     expect(cookiesOf(response)).toEqual([cookie("err:fail")]);
     expect(r.events).toEqual(["tier", "cap-read", "brand", "build"]);
     expect(r.counted).toEqual([]);
-    expect(r.logs).toEqual([{ level: "error", line: PRO_FILE_LOG_LINES.buildFailed }]);
+    expect(r.logs).toEqual([{ level: "error", line: "Shaper: a Pro file could not be made (long-sheet, Error)" }]);
     expect(JSON.stringify(r.logs)).not.toContain("Secret");
+    expect(JSON.stringify(r.logs)).not.toContain("jsPDF");
+    expect(JSON.stringify(r.logs)).not.toContain(USER);
+  });
+
+  // IN-01: the founder reads which file and why, and nothing else.
+  it("the failed line says which kind and why: the time limit, what the writer threw, or what went wrong with the worker", () => {
+    expect(buildFailedLine("brd", new ProFileBuildStopped())).toBe("Shaper: a Pro file could not be made (brd, stopped at the time limit)");
+    expect(buildFailedLine("step", new ProFileBuildFailed("RangeError"))).toBe("Shaper: a Pro file could not be made (step, RangeError)");
+    expect(buildFailedLine("dxf", new ProFileBuildFailed("worker ended early"))).toBe("Shaper: a Pro file could not be made (dxf, worker ended early)");
+    expect(buildFailedLine("long-sheet", new TypeError("Width 1e20 of Secret Board Name"))).toBe("Shaper: a Pro file could not be made (long-sheet, TypeError)");
+    expect(buildFailedLine("brd", "a thrown string naming Secret Board Name")).toBe("Shaper: a Pro file could not be made (brd, unknown)");
+  });
+
+  it("a board no file can be drawn from is logged with its kind alone", async () => {
+    const r = rig(tier(["brd-export"], null).answer, { builders: { brd: async () => PRETEND_FILE } });
+    const payload = JSON.stringify({ ...board("Secret Board Name"), outline: { ...board().outline, widePointWidth: 1e20 } });
+    await serveProFile(ask({ kind: "brd", payload, headers: { "x-forwarded-for": "2001:db8::5ec" } }), r.deps);
+    expect(r.logs).toEqual([{ level: "warn", line: `${PRO_FILE_LOG_LINES.undrawable} (brd)` }]);
+    expect(JSON.stringify(r.logs)).not.toContain("Secret");
+    expect(JSON.stringify(r.logs)).not.toContain("2001:db8");
   });
 
   it("an allowed signed-out caller is counted per connection: 25 pass, the 26th is refused with the minutes, and another connection is untouched", async () => {
@@ -790,7 +811,10 @@ describe("a caller whose builds keep failing is refused for a while", () => {
     const response = await serveProFile(fromVisitor(undrawable), r.deps);
     expect(response.status).toBe(400);
     expect(cookiesOf(response)).toEqual([cookie("err:bad")]);
-    expect(r.logs).toEqual([{ level: "warn", line: PRO_FILE_LOG_LINES.failedBuildsUnwritten }]);
+    expect(r.logs).toEqual([
+      { level: "warn", line: `${PRO_FILE_LOG_LINES.undrawable} (brd)` },
+      { level: "warn", line: PRO_FILE_LOG_LINES.failedBuildsUnwritten },
+    ]);
     expect(JSON.stringify(r.logs)).not.toContain(VISITOR);
   });
 });
