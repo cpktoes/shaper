@@ -162,6 +162,30 @@ async function pickFile(page: Page, name: string, buffer: Buffer) {
   await chooser.setFiles({ name, mimeType: "application/octet-stream", buffer });
 }
 
+/**
+ * How long a test waits for the Board file preview to open after a pick (plan 26-08, D-13). Measured on 2026-12-23, test
+ * b1's own steps, from the pick to the preview: 9.7 to 12.7 s on the emulated iPhone (WebKit) on this suite's development
+ * server, 1.3 to 1.5 s on the emulated Android (Chromium) there, and 1.4 s on the iPhone on a production build. The
+ * development server sends an unoptimised build, wrapped for line-by-line debugging, which WebKit on this Mac runs about ten
+ * times slower than Chromium does; the background worker was busy the whole time, never stuck. The five-second default
+ * gave up halfway, so the wait is about five times the slowest iPhone run, the same 60 s b22 and b28 already gave the page.
+ * A passing test loses nothing to it; a preview that never opens still fails.
+ */
+const PREVIEW_OPENS_WITHIN_MS = 60_000;
+
+/**
+ * Moves to another screen and waits until the page is there (plan 26-08). On this suite's development server the first
+ * visit to a screen builds it, and that build makes the server's live reload ("Fast Refresh had to perform a full
+ * reload") reload the page being left, which can overtake the move: measured on the iPhone, b15's move to BOTTOM. A move
+ * overtaken that way is made again. A production build has no live reload, so a shaper never meets this.
+ */
+async function gotoLanded(page: Page, path: string) {
+  await expect(async () => {
+    await page.goto(path);
+    await expect(page).toHaveURL((url) => url.pathname === path, { timeout: 5_000 });
+  }).toPass({ timeout: 60_000 });
+}
+
 const dialogOf = (page: Page) => page.locator("[data-brd-fit]");
 const statusOf = (page: Page) => page.locator("[data-board-file-status]");
 const keptRaw = (page: Page) => page.evaluate((key) => window.localStorage.getItem(key), OPEN_BOARD_STORAGE_KEY);
@@ -193,7 +217,7 @@ test.describe("Open a board file… takes a .brd (quick 261113-d9b)", () => {
     expect(await storedOpenBoard(page)).toBeNull();
     await pickFile(page, "Shortboard.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     await expect(dialog.getByRole("heading", { name: c.title })).toBeVisible();
     await expect(dialog.locator("[data-brd-fit-from]")).toHaveText(sheet.from);
 
@@ -258,7 +282,7 @@ test.describe("Open a board file… takes a .brd (quick 261113-d9b)", () => {
     await page.goto("/");
     await pickFile(page, "Shortboard_decrypt.brd", plain);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     await expect(dialog.locator("[data-brd-fit-from]")).toHaveText(sheet.from);
     for (const which of ["outline", "rocker", "thickness"] as const) {
       await expect(dialog.locator(`[data-brd-fit-close-${which}]`)).toHaveText(sheet.closeness[which]);
@@ -276,7 +300,7 @@ test.describe("Open a board file… takes a .brd (quick 261113-d9b)", () => {
 
     await pickFile(page, "Midlength.brd", boardFile(MIDLENGTH).locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
@@ -310,7 +334,7 @@ test.describe("Open a board file… takes a .brd (quick 261113-d9b)", () => {
     await expect(dialogOf(page)).toHaveCount(0);
 
     await pickFile(page, "Shortboard.brd", boardFile(SHORTBOARD).locked);
-    await expect(dialogOf(page)).toBeVisible();
+    await expect(dialogOf(page)).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     await expect(statusOf(page)).toHaveText("");
   });
 
@@ -323,7 +347,7 @@ test.describe("Open a board file… takes a .brd (quick 261113-d9b)", () => {
     await page.goto("/");
     await pickFile(page, "Shortboard.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     await expect(dialog.locator("[data-brd-fit-size]")).toHaveText(sheet.size);
     expect(sheet.size.match(/cm/g)).toHaveLength(1);
     for (const which of ["outline", "rocker", "thickness"] as const) {
@@ -392,7 +416,7 @@ test.describe("Open as a Board and Print Overview (quick 261113-et0)", () => {
     await page.goto("/");
     await pickFile(page, "Shortboard.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
 
     const tables = await tablesOf(dialog);
     expect(tables.map((t) => t.kind)).toEqual(["widths", "rocker", "thickness"]);
@@ -457,7 +481,7 @@ test.describe("Open as a Board and Print Overview (quick 261113-et0)", () => {
     expect(await storedOpenBoard(page)).toBeNull();
     await pickFile(page, "Shortboard.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     await dialog.getByRole("button", { name: BRD_FIT_COPY.openBoard, exact: true }).click();
     await expect(page).toHaveURL(/\/design\/outline$/);
     await expect(dialog).toHaveCount(0);
@@ -498,7 +522,7 @@ test.describe("Open as a Board and Print Overview (quick 261113-et0)", () => {
 
     await pickFile(page, "Midlength.brd", midlength.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     await dialog.getByRole("button", { name: BRD_FIT_COPY.openBoard, exact: true }).click();
     const question = page.getByRole("alertdialog");
     await expect(question).toBeVisible();
@@ -511,7 +535,7 @@ test.describe("Open as a Board and Print Overview (quick 261113-et0)", () => {
     expect(await keptRaw(page)).toBe(before);
 
     await pickFile(page, "Midlength.brd", midlength.locked);
-    await expect(dialogOf(page)).toBeVisible();
+    await expect(dialogOf(page)).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     await dialogOf(page).getByRole("button", { name: BRD_FIT_COPY.openBoard, exact: true }).click();
     await expect(page.getByRole("alertdialog")).toBeVisible();
     await page.getByRole("alertdialog").getByRole("button", { name: "Discard & Open" }).click();
@@ -531,7 +555,7 @@ test.describe("Open as a Board and Print Overview (quick 261113-et0)", () => {
     await page.goto("/");
     await pickFile(page, "Shortboard.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     const print = dialog.getByRole("button", { name: BRD_FIT_COPY.print, exact: true });
     await expect(print).toBeEnabled();
 
@@ -564,7 +588,7 @@ test.describe("Open as a Board and Print Overview (quick 261113-et0)", () => {
     }
 
     // The preview is still open, Print Overview is ready again, and Close changes nothing.
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     await expect(print).toBeEnabled();
     await expect(dialog.locator("[data-brd-fit-print-problem]")).toHaveCount(0);
     await dialog.getByRole("button", { name: BRD_FIT_COPY.close, exact: true }).click();
@@ -593,7 +617,7 @@ test.describe("Open as a Board and Print Overview (quick 261113-et0)", () => {
     const started = Date.now();
     await pickFile(page, "Shortboard.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     const block = dialog.locator("[data-brd-blanks]");
     await expect(block).toContainText(BRD_BLANK_COPY.caption);
     const makers = block.locator("[data-brd-blanks-maker]");
@@ -659,7 +683,7 @@ test.describe("Open as a Board and Print Overview (quick 261113-et0)", () => {
     await page.goto("/");
     await pickFile(page, "Shortboard.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     const status = dialog.locator("[data-brd-blanks-status]");
     await expect(status).toHaveText(BRD_BLANK_COPY.unavailable);
     await expect(status).toHaveAttribute("role", "status");
@@ -772,7 +796,7 @@ test.describe("The bottom of a .brd (quick 261113-gwr)", () => {
     await page.goto("/");
     await pickFile(page, "Shortboard.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     const bottom = dialog.locator("[data-brd-fit-bottom]");
     await bottom.scrollIntoViewIfNeeded();
     await expect(bottom).toBeVisible();
@@ -842,7 +866,7 @@ test.describe("The bottom of a .brd (quick 261113-gwr)", () => {
     await page.goto("/");
     await pickFile(page, "Shortboard.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     await expect(dialog.locator("[data-brd-fit-bottom]")).toBeAttached();
     await expect(dialog.locator("[data-brd-fit-stringer-note]")).toHaveCount(0);
     await expect(dialog.locator("[data-brd-fit-rocker-lines]")).toHaveText(sheet.rockerLines);
@@ -866,7 +890,7 @@ test.describe("The bottom of a .brd (quick 261113-gwr)", () => {
     await page.goto("/");
     await pickFile(page, "Shortboard.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     await dialog.getByRole("button", { name: BRD_FIT_COPY.openBoard, exact: true }).click();
     await expect(page).toHaveURL(/\/design\/outline$/);
     await expect(dialog).toHaveCount(0);
@@ -882,7 +906,7 @@ test.describe("The bottom of a .brd (quick 261113-gwr)", () => {
     expect(saves).toEqual([]);
 
     // BOTTOM, on the same board: the three cuts' names and, on a computer, the centre's three station sliders in their words.
-    await page.goto("/design/bottom");
+    await gotoLanded(page, "/design/bottom");
     for (const key of COLUMNS) {
       await showBottomSection(page, key);
       await expect(page.locator(`[data-bottom-card="${key}"] [data-bottom-cut-echo]`)).toHaveText(fields.bottom[key].name);
@@ -910,7 +934,7 @@ test.describe("The bottom of a .brd (quick 261113-gwr)", () => {
     await page.goto("/");
     await pickFile(page, "No Sections.brd", cut);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     await expect(dialog.locator("[data-brd-fit-bottom-unread]")).toHaveText(BRD_FIT_COPY.bottomUnread);
     await expect(dialog.locator("[data-brd-fit-section]")).toHaveCount(0);
     await expect(dialog.locator("[data-brd-fit-close-bottom]")).toHaveCount(0);
@@ -929,7 +953,7 @@ test.describe("The bottom of a .brd (quick 261113-gwr)", () => {
     await page.goto("/");
     await pickFile(page, "Shortboard.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     await dialog.getByRole("button", { name: BRD_FIT_COPY.print, exact: true }).click();
     const frame = page.locator("iframe[data-print-pdf]");
     await expect(frame).toHaveCount(1);
@@ -972,7 +996,7 @@ test.describe("A wing in a .brd (quick 261113-hyy)", () => {
     await page.goto("/");
     await pickFile(page, "Winged.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     const lines = dialog.locator("[data-brd-fit-wing]");
     await expect(lines).toHaveCount(1);
     await expect(lines.first()).toHaveAttribute("data-brd-fit-wing", "1");
@@ -1006,7 +1030,7 @@ test.describe("A wing in a .brd (quick 261113-hyy)", () => {
     await page.goto("/");
     await pickFile(page, "Winged.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     const line = dialog.locator("[data-brd-fit-wing]");
     await expect(line).toHaveText(sheet.wings[0]);
     await expect(line).toContainText(" cm off the tail");
@@ -1027,7 +1051,7 @@ test.describe("A wing in a .brd (quick 261113-hyy)", () => {
     await page.goto("/");
     await pickFile(page, "Winged.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     await dialog.getByRole("button", { name: BRD_FIT_COPY.openBoard, exact: true }).click();
     await expect(page).toHaveURL(/\/design\/outline$/);
     await expect.poll(async () => (await storedOpenBoard(page))?.snapshot.design.boardName, { timeout: 30_000 }).toBe("Winged");
@@ -1054,7 +1078,7 @@ test.describe("A wing in a .brd (quick 261113-hyy)", () => {
     await page.goto("/");
     await pickFile(page, "Shortboard.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     await expect(dialog.locator('[data-brd-fit-top] [data-brd-fit-line="fit"]')).toHaveCount(1);
     await expect(dialog.locator("[data-brd-fit-wing]")).toHaveCount(0);
     await expect(dialog.locator("[data-brd-fit-not-read]")).toHaveText(BRD_FIT_COPY.noFins);
@@ -1086,7 +1110,7 @@ test.describe("A wing's corners in a .brd (quick 261113-m5w)", () => {
     const dialog = dialogOf(page);
     // The rounded wing's fit is the heaviest look there is, and since quick 261114-vyl the look also searches the tail blend: on
     // WebKit it runs past the default five seconds, so the wait is the one b22 gives the page while a file is worked out.
-    await expect(dialog).toBeVisible({ timeout: 60_000 });
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     const lines = dialog.locator("[data-brd-fit-wing]");
     await expect(lines).toHaveCount(1);
     if (exact) {
@@ -1109,7 +1133,7 @@ test.describe("A wing's corners in a .brd (quick 261113-m5w)", () => {
     await page.goto("/");
     await pickFile(page, "Rounded.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     const line = dialog.locator("[data-brd-fit-wing]");
     await expect(line).toHaveText(sheet.wings[0]);
     await expect(line).toContainText("mm corner radius");
@@ -1130,7 +1154,7 @@ test.describe("A wing's corners in a .brd (quick 261113-m5w)", () => {
     await page.goto("/");
     await pickFile(page, "Rounded.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     await dialog.getByRole("button", { name: BRD_FIT_COPY.openBoard, exact: true }).click();
     await expect(page).toHaveURL(/\/design\/outline$/);
     await expect.poll(async () => (await storedOpenBoard(page))?.snapshot.design.boardName, { timeout: 30_000 }).toBe("Rounded");
@@ -1156,7 +1180,7 @@ test.describe("A wing's corners in a .brd (quick 261113-m5w)", () => {
     await page.goto("/");
     await pickFile(page, "Rounded.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     const line = dialog.locator("[data-brd-fit-wing]");
     await expect(line).toHaveCount(1);
     const raw = (await line.evaluate((el) => el.textContent)) ?? "";
@@ -1197,7 +1221,7 @@ test.describe("Reading a .brd in the background (quick 261113-kvo)", () => {
     await pickFile(page, "Short.brd", boardFile(SHORTBOARD).locked);
     await shown;
     await expect(page.locator("[data-brd-reading]")).toHaveText(BOARD_FILE_COPY.reading);
-    await expect(dialogOf(page)).toBeVisible({ timeout: 60_000 });
+    await expect(dialogOf(page)).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     await expect(page.locator("[data-brd-reading]")).toHaveCount(0);
     // The page keeps ticking while the file is read and fitted. How long its longest stall was is only logged, never asserted: it
     // depends on how busy this machine is (the measured figures are in the quick's SUMMARY); what is held is that a worker did it.
@@ -1253,7 +1277,7 @@ test.describe("The rails of a .brd (quick 261113-kvo)", () => {
     await page.goto("/");
     await pickFile(page, "Tucked.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     await expect(dialog.locator("[data-brd-fit-rails]")).toBeAttached();
     await expect(dialog.locator("[data-brd-fit-rails] [data-brd-fit-rails-unread]")).toHaveCount(0);
     // The drawings' caption carries their Height; the block opens at true height, as it always drew (quick 261114-vyl).
@@ -1344,7 +1368,7 @@ test.describe("The rails of a .brd (quick 261113-kvo)", () => {
     await page.goto("/");
     await pickFile(page, "Tucked.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     await dialog.getByRole("button", { name: BRD_FIT_COPY.openBoard, exact: true }).click();
     await expect(page).toHaveURL(/\/design\/outline$/);
     await expect.poll(async () => (await storedOpenBoard(page))?.snapshot.design.boardName, { timeout: 30_000 }).toBe("Tucked");
@@ -1354,7 +1378,7 @@ test.describe("The rails of a .brd (quick 261113-kvo)", () => {
     expect(saves).toEqual([]);
 
     if (testInfo.project.name !== "desktop") return;
-    await page.goto("/design/rails");
+    await gotoLanded(page, "/design/rails");
     const centre = page.locator('[data-rail-group="center"]');
     const top = fields.rails.center.ratioTopPercent;
     await expect(centre.getByText(/^Deck Profile — /)).toBeVisible({ timeout: 60_000 });
@@ -1384,7 +1408,7 @@ test.describe("The rails of a .brd (quick 261113-kvo)", () => {
     await page.goto("/");
     await pickFile(page, "Blend.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     const cell = dialog.locator('[data-brd-fit-rails-row="blend"] [data-brd-fit-cell="tail"]');
     const row = sheet.rails.rows.find((r) => r.key === "blend")!;
     if (exact) await expect(cell).toHaveText(row.cells[2]);
@@ -1413,7 +1437,7 @@ test.describe("The rails of a .brd (quick 261113-kvo)", () => {
     expect(saves).toEqual([]);
 
     if (testInfo.project.name !== "desktop") return;
-    await page.goto("/design/rails");
+    await gotoLanded(page, "/design/rails");
     const tail = page.locator('[data-rail-group="tail"]');
     await expect(tail.getByText(/^Deck Profile — /)).toBeVisible({ timeout: 60_000 });
     // The two rows live in the tail's Advanced menu, as b24 opens it.
@@ -1431,7 +1455,7 @@ test.describe("The rails of a .brd (quick 261113-kvo)", () => {
     await page.goto("/");
     await pickFile(page, "Log.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     const fit = sheet.bottom.rows.find((r) => r.key === "fit")!;
     for (const [i, key] of COLUMNS.entries()) {
       expect(fit.cells[i]).toMatch(/^Flat/);
@@ -1452,7 +1476,7 @@ test.describe("The rails of a .brd (quick 261113-kvo)", () => {
     await page.goto("/");
     await pickFile(page, "No Sections.brd", cut);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     await expect(dialog.locator("[data-brd-fit-rails-unread]")).toHaveText(BRD_FIT_COPY.railsUnread);
     await expect(dialog.locator("[data-brd-fit-rail-section]")).toHaveCount(0);
     await expect(dialog.locator("[data-brd-fit-close-rails]")).toHaveCount(0);
@@ -1471,7 +1495,7 @@ test.describe("The rails of a .brd (quick 261113-kvo)", () => {
     await page.goto("/");
     await pickFile(page, "Tucked.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     await dialog.getByRole("button", { name: BRD_FIT_COPY.print, exact: true }).click();
     const frame = page.locator("iframe[data-print-pdf]");
     await expect(frame).toHaveCount(1);
@@ -1526,7 +1550,7 @@ test.describe("The fins of a .brd (quick 261113-qyz)", () => {
     await page.goto("/");
     await pickFile(page, "Twin.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     const block = dialog.locator("[data-brd-fit-fins]");
     await expect(block).toBeAttached();
     await expect(block.locator("[data-brd-fit-fins-row]")).toHaveCount(sheet.fins.rows.length);
@@ -1590,7 +1614,7 @@ test.describe("The fins of a .brd (quick 261113-qyz)", () => {
     await page.goto("/");
     await pickFile(page, "Twin.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     await dialog.getByRole("button", { name: BRD_FIT_COPY.openBoard, exact: true }).click();
     await expect(page).toHaveURL(/\/design\/outline$/);
     await expect.poll(async () => (await storedOpenBoard(page))?.snapshot.design.boardName, { timeout: 30_000 }).toBe("Twin");
@@ -1602,7 +1626,7 @@ test.describe("The fins of a .brd (quick 261113-qyz)", () => {
     expect((design.fins as { finSetup: string; twinTemplate: string }).twinTemplate).toBe("upright");
 
     if (testInfo.project.name !== "desktop") return;
-    await page.goto("/design/fins");
+    await gotoLanded(page, "/design/fins");
     await expect(page.getByRole("button", { name: "Twin", exact: true })).toHaveClass(/bg-surf-accent/, { timeout: 60_000 });
     await expect(page.getByRole("button", { name: "Modern/Upright", exact: true })).toHaveClass(/bg-surf-accent/);
     const advanced = page.getByRole("button", { name: /^Advanced/ });
@@ -1630,7 +1654,7 @@ test.describe("The fins of a .brd (quick 261113-qyz)", () => {
       await page.goto("/");
       await pickFile(page, `${key}.brd`, file.locked);
       const dialog = dialogOf(page);
-      await expect(dialog).toBeVisible();
+      await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
       await expect(dialog.locator('[data-brd-fit-fins-row="centreOffTail"]')).toBeAttached();
       await dialog.getByRole("button", { name: BRD_FIT_COPY.openBoard, exact: true }).click();
       await expect(page).toHaveURL(/\/design\/outline$/);
@@ -1647,7 +1671,7 @@ test.describe("The fins of a .brd (quick 261113-qyz)", () => {
     await page.goto("/");
     await pickFile(page, "Plain.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     await expect(dialog.locator("[data-brd-fit-top]")).toBeVisible();
     await expect(dialog.locator("[data-brd-fit-fins]")).toHaveCount(0);
     await expect(dialog.locator("[data-brd-fit-fin]")).toHaveCount(0);
@@ -1670,7 +1694,7 @@ test.describe("The fins of a .brd (quick 261113-qyz)", () => {
     await page.goto("/");
     await pickFile(page, "Twin.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     for (const row of sheet.fins!.rows) {
       const line = dialog.locator(`[data-brd-fit-fins-row="${row.key}"]`);
       await expect(line.locator('[data-brd-fit-cell="file"]')).toHaveText(row.file);
@@ -1686,7 +1710,7 @@ test.describe("The fins of a .brd (quick 261113-qyz)", () => {
     await page.goto("/");
     await pickFile(page, "Twin.brd", file.locked);
     const dialog = dialogOf(page);
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: PREVIEW_OPENS_WITHIN_MS });
     await dialog.getByRole("button", { name: BRD_FIT_COPY.print, exact: true }).click();
     const frame = page.locator("iframe[data-print-pdf]");
     await expect(frame).toHaveCount(1);
