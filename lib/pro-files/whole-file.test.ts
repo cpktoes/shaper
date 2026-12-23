@@ -82,6 +82,7 @@ function deps(counted: string[]): ProFileDeps {
       },
     },
     visitorCap: { key: () => "unused", peek: () => ({ allowed: true }), record: () => undefined },
+    failedBuilds: { allowed: () => true, record: () => undefined },
     builders: {
       step: (input) => buildProFile("step", input),
       dxf: (input) => buildProFile("dxf", input),

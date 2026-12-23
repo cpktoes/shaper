@@ -8,9 +8,11 @@ import { DEFAULT_VOLUME_SPEC } from "@/lib/geometry/volume";
 import type { DesignSnapshotFields } from "@/lib/models/design-snapshot";
 import { peekVisitorWindow, recordVisitorHit, type VisitorWindowStore } from "@/lib/rate-limit/visitor-window";
 import { CAP_READ_FAILED_LINE, CAP_WRITE_FAILED_LINE, waitMinutes, type ProFileCapStore, type ProFileVisitorCap } from "./cap";
+import { ProFileBuildStopped } from "./build-limit";
+import { failedBuildsOver, type ProFileFailedBuilds } from "./failed-builds";
 import { contentDisposition } from "./headers";
 import { longSheetFile } from "./long-sheet";
-import { PRO_FILE_BODY_MAX_BYTES, PRO_FILE_CAP_PER_HOUR, type ProFile } from "./protocol";
+import { PRO_FILE_BODY_MAX_BYTES, PRO_FILE_CAP_PER_HOUR, PRO_FILE_FAILED_BUILDS_PER_HOUR, type ProFile } from "./protocol";
 import {
   PRO_FILE_LOG_LINES,
   serveProFile,
@@ -107,6 +109,8 @@ interface Rig {
   counted: [string, string][];
   built: ProFileBuildInput[];
   visitors: VisitorWindowStore;
+  /** Each caller's failed builds, as the limit on them counts them. */
+  failures: VisitorWindowStore;
   clock: { nowMs: number };
 }
 
@@ -119,6 +123,7 @@ function rig(
     brand?: () => Promise<BrandHandoff>;
     builders?: ProFileBuilders;
     build?: (input: ProFileBuildInput) => ProFile | Promise<ProFile>;
+    failedBuilds?: ProFileFailedBuilds;
   } = {},
 ): Rig {
   const events: string[] = [];
@@ -126,6 +131,7 @@ function rig(
   const counted: [string, string][] = [];
   const built: ProFileBuildInput[] = [];
   const visitors: VisitorWindowStore = new Map();
+  const failures: VisitorWindowStore = new Map();
   const clock = { nowMs: 1_800_000_000_000 };
   const capStore: ProFileCapStore = {
     read: async () => {
@@ -158,11 +164,12 @@ function rig(
     },
     capStore,
     visitorCap: visitorCapOver(visitors, events),
+    failedBuilds: options.failedBuilds ?? failedBuildsOver(failures),
     builders: options.builders ?? { "long-sheet": build },
     nowMs: () => clock.nowMs,
     log: (level, line) => logs.push({ level, line }),
   };
-  return { deps, events, logs, counted, built, visitors, clock };
+  return { deps, events, logs, counted, built, visitors, failures, clock };
 }
 
 const cookiesOf = (response: Response) => response.headers.getSetCookie();
@@ -649,5 +656,141 @@ describe("the answer", () => {
     expect(pdf.startsWith("%PDF-")).toBe(true);
     expect(pdf).toContain("/Count 1");
     expect(pdf.trimEnd().endsWith("%%EOF")).toBe(true);
+  });
+});
+
+// CR-01, step 3: builds that keep failing cost the caller something. 20 in an hour, then refused for a while.
+describe("a caller whose builds keep failing is refused for a while", () => {
+  const VISITOR = "2001:db8::bad";
+  const fromVisitor = (payload?: string, kind = "brd") => ask({ kind, payload, headers: { "x-forwarded-for": VISITOR } });
+  const undrawable = JSON.stringify({ ...board(), outline: { ...board().outline, widePointWidth: 1e20 } });
+  const brdRig = (build: () => ProFile | Promise<ProFile> = () => PRETEND_FILE) =>
+    rig(tier(["brd-export"], null).answer, { builders: { brd: async () => build() } });
+
+  it("the number is 20, and it is not the 25-an-hour cap", () => {
+    expect(PRO_FILE_FAILED_BUILDS_PER_HOUR).toBe(20);
+    expect(PRO_FILE_FAILED_BUILDS_PER_HOUR).not.toBe(PRO_FILE_CAP_PER_HOUR);
+  });
+
+  it("a board no file can be drawn from counts one failed build for the connection, and nothing against the cap", async () => {
+    const r = brdRig();
+    const response = await serveProFile(fromVisitor(undrawable), r.deps);
+    expect(response.status).toBe(400);
+    expect([...r.failures.keys()]).toEqual([`visitor:${VISITOR}`]);
+    expect(r.failures.get(`visitor:${VISITOR}`)).toHaveLength(1);
+    expect(r.visitors.size).toBe(0);
+    expect(r.counted).toEqual([]);
+  });
+
+  it("a build stopped at the time limit, and a builder that throws, each count one; the answer is still the plain 500", async () => {
+    const stopped = brdRig(() => {
+      throw new ProFileBuildStopped();
+    });
+    const first = await serveProFile(fromVisitor(), stopped.deps);
+    expect(first.status).toBe(500);
+    expect(cookiesOf(first)).toEqual([cookie("err:fail")]);
+    expect(stopped.failures.get(`visitor:${VISITOR}`)).toHaveLength(1);
+    expect(stopped.visitors.size).toBe(0);
+
+    const threw = brdRig(() => {
+      throw new RangeError("no such board");
+    });
+    const second = await serveProFile(fromVisitor(), threw.deps);
+    expect(second.status).toBe(500);
+    expect(threw.failures.get(`visitor:${VISITOR}`)).toHaveLength(1);
+  });
+
+  it("a signed-in shaper's failed builds are counted on the account, not on the connection", async () => {
+    const r = rig(tier(["long-sheet"]).answer, {
+      build: () => {
+        throw new Error("no");
+      },
+    });
+    await serveProFile(ask({ headers: { "x-forwarded-for": VISITOR } }), r.deps);
+    expect([...r.failures.keys()]).toEqual([`account:${USER}`]);
+    expect(r.counted).toEqual([]);
+  });
+
+  it("what is not a failed build: a made file, a board a save would refuse, a caller without the tier, a hit on the cap", async () => {
+    const made = brdRig();
+    expect((await serveProFile(fromVisitor(), made.deps)).status).toBe(200);
+    expect(made.failures.size).toBe(0);
+
+    const unsaveable = brdRig();
+    expect((await serveProFile(fromVisitor("null"), unsaveable.deps)).status).toBe(400);
+    expect(unsaveable.failures.size).toBe(0);
+
+    const noTier = rig(tier([], null).answer);
+    expect((await serveProFile(fromVisitor(), noTier.deps)).status).toBe(401);
+    expect(noTier.failures.size).toBe(0);
+
+    const capped = rig(tier(["long-sheet"]).answer, { used: PRO_FILE_CAP_PER_HOUR, wait: 12 });
+    expect((await serveProFile(ask(), capped.deps)).status).toBe(429);
+    expect(capped.failures.size).toBe(0);
+  });
+
+  it("20 failed builds in an hour: the next request is refused 429 before anything is read or built, even for a good board; an hour after the first, it is made again", async () => {
+    const r = brdRig();
+    const startedAt = r.clock.nowMs;
+    for (let i = 0; i < PRO_FILE_FAILED_BUILDS_PER_HOUR; i += 1) {
+      r.clock.nowMs += 1000;
+      const response = await serveProFile(fromVisitor(undrawable), r.deps);
+      expect(response.status, `failed build ${i + 1}`).toBe(400);
+    }
+    r.events.length = 0;
+
+    // A perfectly good board, from the same connection.
+    r.clock.nowMs += 1000;
+    const refused = await serveProFile(fromVisitor(), r.deps);
+    expect(refused.status).toBe(429);
+    expect(cookiesOf(refused)).toEqual([cookie("err:fail")]);
+    expect(await refused.text()).toBe("The file could not be made. Try again.");
+    // The tier is asked (it says who is calling); the cap is not read, and nothing is built or counted anywhere.
+    expect(r.events).toEqual(["tier"]);
+    expect(r.visitors.size).toBe(0);
+    // A refusal for this is not itself a failed build: the wait does not grow by asking again.
+    expect(r.failures.get(`visitor:${VISITOR}`)).toHaveLength(PRO_FILE_FAILED_BUILDS_PER_HOUR);
+
+    // Another connection is untouched.
+    const other = await serveProFile(ask({ kind: "brd", headers: { "x-forwarded-for": "2001:db8::900d" } }), r.deps);
+    expect(other.status).toBe(200);
+
+    // One hour after the first failed build, that one no longer counts.
+    r.clock.nowMs = startedAt + 1000 + HOUR;
+    const again = await serveProFile(fromVisitor(), r.deps);
+    expect(again.status).toBe(200);
+  });
+
+  it("if the count of failed builds cannot be read, the file is made anyway (D-17), and one fixed line is logged", async () => {
+    const r = rig(tier(["brd-export"], null).answer, {
+      builders: { brd: async () => PRETEND_FILE },
+      failedBuilds: {
+        allowed: () => {
+          throw new Error(`no memory for ${VISITOR}`);
+        },
+        record: () => undefined,
+      },
+    });
+    const response = await serveProFile(fromVisitor(), r.deps);
+    expect(response.status).toBe(200);
+    expect(r.logs).toEqual([{ level: "warn", line: PRO_FILE_LOG_LINES.failedBuildsUnread }]);
+    expect(JSON.stringify(r.logs)).not.toContain(VISITOR);
+  });
+
+  it("if a failed build cannot be counted, the answer is the same refusal, and one fixed line is logged", async () => {
+    const r = rig(tier(["brd-export"], null).answer, {
+      builders: { brd: async () => PRETEND_FILE },
+      failedBuilds: {
+        allowed: () => true,
+        record: () => {
+          throw new Error(`no memory for ${VISITOR}`);
+        },
+      },
+    });
+    const response = await serveProFile(fromVisitor(undrawable), r.deps);
+    expect(response.status).toBe(400);
+    expect(cookiesOf(response)).toEqual([cookie("err:bad")]);
+    expect(r.logs).toEqual([{ level: "warn", line: PRO_FILE_LOG_LINES.failedBuildsUnwritten }]);
+    expect(JSON.stringify(r.logs)).not.toContain(VISITOR);
   });
 });

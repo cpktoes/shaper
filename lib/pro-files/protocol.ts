@@ -115,6 +115,13 @@ export function parseProFileResult(raw: string | null | undefined): ProFileResul
 export const PRO_FILE_CAP_PER_HOUR = 25;
 
 /**
+ * How many builds may fail for one shaper, or for one connection signed out, in an hour before the next request is
+ * refused for a while (`lib/pro-files/failed-builds.ts`). Generous on purpose: no real board fails to be made, so no
+ * real shaper comes near it. It is not the cap above, and a failed file never uses up one of the 25.
+ */
+export const PRO_FILE_FAILED_BUILDS_PER_HOUR = 20;
+
+/**
  * The most a tap may send, in bytes. A real board's settings are 6 to 20 KB as JSON, so 128 KB is several times the
  * largest real board; anything bigger is refused before it is read (`lib/pro-files/request.test.ts` holds every fixture
  * board under half of this).

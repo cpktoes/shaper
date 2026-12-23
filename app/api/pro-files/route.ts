@@ -4,6 +4,7 @@ import { resolveEntitlements } from "@/lib/entitlements-server";
 import { resolveCarryOverTipStyle } from "@/lib/fit-defaults-server";
 import { proFileBuildersInWorker } from "@/lib/pro-files/build-in-worker";
 import { proFileCapStore } from "@/lib/pro-files/cap-store";
+import { proFileFailedBuilds } from "@/lib/pro-files/failed-builds";
 import { serveProFile } from "@/lib/pro-files/serve";
 import { proFileVisitorCap } from "@/lib/pro-files/visitor-cap";
 
@@ -22,8 +23,8 @@ import { proFileVisitorCap } from "@/lib/pro-files/visitor-cap";
  * and nothing is counted. So a board that makes a writer run on and on can never hold up another shaper's request.
  *
  * This file only hands over the real things. Every decision, and its order, is in `lib/pro-files/serve.ts`, where it is
- * tested: who may ask, how much they may send, the tier, the 25-an-hour cap, the check on the board, the logo read on
- * the server, and the streamed answer.
+ * tested: who may ask, how much they may send, the tier, the 25-an-hour cap, the limit on builds that keep failing, the
+ * check on the board, the logo read on the server, and the streamed answer.
  *
  * - The tier comes from `resolveEntitlements` in `lib/entitlements-server.ts`, the server's one reader over the
  *   account's own record, and from nowhere else. Nothing the request carries is read as a tier.
@@ -48,6 +49,7 @@ export async function POST(request: Request): Promise<Response> {
     carryOverTipStyle: resolveCarryOverTipStyle,
     capStore: proFileCapStore(db),
     visitorCap: proFileVisitorCap,
+    failedBuilds: proFileFailedBuilds,
     builders: proFileBuildersInWorker,
     nowMs: () => Date.now(),
     log: (level, line) => console[level](line),
