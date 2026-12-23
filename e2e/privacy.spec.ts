@@ -95,7 +95,14 @@ test.describe("Privacy page", () => {
     await expect(script).toHaveCount(1, { timeout: 20_000 });
     await expect(script).toHaveAttribute("data-sdkv", "2.0.1");
 
-    await page.goto("/design/rails");
+    // The move to RAILS is made again if the development server's live reload overtakes it (plan 26-08's gotoLanded, the
+    // same race): the first visit to a screen builds it, and the build's "Fast Refresh had to perform a full reload"
+    // reloads the page being left, which on the iPhone lands after the move starts. A production build has no live
+    // reload. What the test checks is unchanged: the one counter script on the page the move lands on.
+    await expect(async () => {
+      await page.goto("/design/rails");
+      await expect(page).toHaveURL((url) => url.pathname === "/design/rails", { timeout: 5_000 });
+    }).toPass({ timeout: 60_000 });
     await expect(page.locator('head script[data-sdkn="@vercel/analytics/next"]')).toHaveCount(1);
   });
 
