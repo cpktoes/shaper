@@ -83,6 +83,16 @@ Phase 25 (the tier table, the reader and the account record) is merged on `turn-
 
   An emulated phone does not count (PROJECT.md Key Decisions). This is a human checkpoint at the end of the phase.
 
+### Research rulings (the founder, 2026-12-22, after 26-RESEARCH.md)
+- **D-15: The belly + Symmetrical (50/50) fix is NOT in Phase 26.** Research measured real double-counting on the log sample (S4): belly alone or Symmetrical alone reach the centre section to 1.48 mm, both together no better than 3.98 mm, the miss about 54 mm in from the rail. The fix changes RAILS' drawing and saved boards' litres, so it becomes its own quick task after the 25 + 26 go-live, with a before/after litres list for every saved board that has both, for the founder to approve. Phase 26 changes nothing in `lib/geometry/`; the to-do records the measurement.
+- **D-16: Signed-out `.brd` exports are capped at 25 an hour per connection** (the same number as a signed-in shaper's Pro files).
+- **D-17: If the cap's own database count cannot be read, the file is made anyway (fail open).** The entitlement check still fails closed on an unreadable tier.
+- **D-18: The go-live checklist gains a Vercel Preview look before go-live.** The founder pushes the branch, opens the private Preview link, and saves a 12'0" board's STEP and 3D `.dxf` (about 25 MB, streamed past Vercel's 4.5 MB cap) on his computer and real iPhone with his own account, then goes live. Pushing is his step.
+
+### Corrections from research
+- D-13's count: `e2e/brd-fit-preview.spec.ts` carries 15 of the 17 failures (not 14 plus "one more"); with `shop-logo.spec.ts:119` (l5) and `tip-below-center.spec.ts:35` that makes 17.
+- D-06: the long sheet draws only the shaper's paper logo; it has no contact lines. The server reads the logo; the page never sends it.
+
 ### Claude's Discretion
 - **How the 25-an-hour cap is held: research decides.**
   - The Contact form's in-memory limit lets a visitor slip a few over when Vercel runs several server copies.
@@ -97,7 +107,7 @@ Phase 25 (the tier table, the reader and the account record) is merged on `turn-
   - Done means the code is gone from every client bundle, not merely behind a flag. `lib/export/pro-files-source.test.ts` flips from "a free page never imports X" to "no client file imports X".
 - **`2026-12-15-iphone-board-file-preview-tests-stall-before-phase-22.md`.** On this machine's webpack test server, the iPhone Board file preview tests stall at "Reading the file…". These are 14 of D-13's 17, and this phase rebuilds that preview, so they are settled here.
   - The founder was offered a separate session for the 17 on 2026-12-22. If it has already run, its result is the starting point.
-- **`2026-11-16-belly-bottoms-and-symmetrical-rails-in-the-brd-import.md`** (minor). A log with a belly bottom should open from a `.brd` with RAILS' Symmetrical (50/50) switch on, and rarely does.
+- **`2026-11-16-belly-bottoms-and-symmetrical-rails-in-the-brd-import.md`** (minor) — measured in research; the fix is deferred by D-15. A log with a belly bottom should open from a `.brd` with RAILS' Symmetrical (50/50) switch on, and rarely does.
   - The to-do's steps 1 and 3 are measurement:
     - confirm or rule out the belly lift and the Symmetrical tuck double-counting the foam under the rail;
     - re-measure the twelve sample files.

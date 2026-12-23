@@ -38,3 +38,13 @@ Check this first by drawing the 92Log centre section with the belly alone, the S
 
 Since quick 261116-jqz a belly can carry an Off Stringer panel, and the rails-first try starts at 3 mm (D-08). Re-measure on
 that code, not the figures above.
+
+## Measured 2026-12-22 (Phase 26 research, `26-RESEARCH.md` § H)
+
+Double-counting is confirmed on the log sample: belly alone or Symmetrical alone fit the centre section to 1.48 mm with the
+same Family/Ratio/Deck settings; belly and Symmetrical together can do no better than 3.98 mm, the miss on the underside about
+54 mm in from the rail. Of 13 distinct sample files only one opens Symmetrical (a true 50/50 board with no bottom cut). The
+app's own longboard with Symmetrical rails on a flat bottom re-imports as a belly with ordinary rails (0.50 mm).
+
+The founder ruled (Phase 26 D-15): fix it as its own quick task after the Phase 25 + 26 go-live, with a before/after litres list
+for every saved board that has both, for him to approve. What remains is step 2 only.
