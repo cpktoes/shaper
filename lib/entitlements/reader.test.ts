@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   PRETEND_HIGH_RECORD,
+  SWITCH_MODES,
+  TIERS_INTERIM_VALUE,
   TIERS_LIVE_ENV,
   TIER_PICKER_ENV,
   TIER_VIEWS,
   TIER_VIEW_COOKIE,
   entitlementsFor,
-  switchIsOn,
+  switchMode,
   tierViewChoice,
   tierViewClearCookieString,
   tierViewCookieString,
@@ -14,13 +16,19 @@ import {
   toHandoff,
   type AccountRecord,
   type Entitlements,
+  type SwitchMode,
   type TierView,
 } from "./reader";
 import { FEATURES, FEATURE_IDS, LIMITS, TIER_IDS, TODAY_PRO_FEATURES, type FeatureId, type TierId } from "./tier-table";
 
 /**
- * The one reader (Phase 25, SRV-02), pinned as sentences about a shaper. Every row of the big table below is one
- * account (what its record holds), one state of the go-live switch, one dev view or none, and what that shaper may do.
+ * The one reader (Phase 25, SRV-02; Phase 26, D-11), pinned as sentences about a shaper. Every row of the big table
+ * below is one account (what its record holds), one of the go-live switch's three states, whether the caller is signed
+ * in, one dev view or none, and what that shaper may do.
+ *
+ * The switch has three states (Phase 26, D-11): `off` is today's site, `interim` is the time between Phases 25 and 26
+ * going live and the day charging starts, and `on` is the tier table enforced. Whether the caller is signed in matters
+ * in the interim state only, so every off and on row is asked both ways (`either`) and must answer the same.
  *
  * What a tier includes with the switch ON is read from the tier table itself (`whatTheTableGives`, and `LIMITS` for the
  * board counts), not written out again here, so moving a feature between tiers stays a one-line change and a board
@@ -53,7 +61,9 @@ function featuresOf(entitlements: Entitlements): FeatureId[] {
 interface Row {
   shaper: string;
   record: AccountRecord | null;
-  switchOn: boolean;
+  mode: SwitchMode;
+  /** `either`: the row is asked signed in and signed out, and both must give this answer. */
+  signedIn: boolean | "either";
   view: TierView | null;
   tier: TierId;
   live: boolean;
@@ -66,71 +76,124 @@ interface Row {
 const TODAY_FREE = { tier: "free", live: false, features: NEW_LOCKS, savedBoards: null, privateBoards: 0 } as const;
 /** Today's Pro account: everything, no board count, as many private boards as it likes. */
 const TODAY_PRO_ACCOUNT = { tier: "high", live: false, features: EVERYTHING, savedBoards: null, privateBoards: null } as const;
+/**
+ * The interim state's signed-in shaper (D-11): everything the high tier has except that new boards still start public,
+ * no board count, as many private boards as they like.
+ */
+const INTERIM_SHAPER = {
+  tier: "high",
+  live: false,
+  features: EVERYTHING.filter((feature) => feature !== "private-by-default"),
+  savedBoards: null,
+  privateBoards: null,
+} as const;
+/** The interim state's account whose record grants the high tier: the one case where new boards start private. */
+const INTERIM_HIGH_ACCOUNT = { tier: "high", live: false, features: EVERYTHING, savedBoards: null, privateBoards: null } as const;
 
 const ROWS: Row[] = [
   // The switch off: exactly today's site (D-04).
-  { shaper: "an account with no record, switch off, keeps everything that is free today and gains no limit", record: null, switchOn: false, view: null, ...TODAY_FREE },
-  { shaper: "a hand-marked account (high, no end date), switch off, has everything and no limit", record: HIGH, switchOn: false, view: null, ...TODAY_PRO_ACCOUNT },
-  { shaper: "a high grant that ended yesterday, switch off, is a free account", record: { grantTier: "high", grantEndsAt: YESTERDAY }, switchOn: false, view: null, ...TODAY_FREE },
-  { shaper: "a high grant that ends at this very moment, switch off, is a free account", record: { grantTier: "high", grantEndsAt: NOW }, switchOn: false, view: null, ...TODAY_FREE },
-  { shaper: "a high grant that ends tomorrow, switch off, is still today's Pro account", record: { grantTier: "high", grantEndsAt: TOMORROW }, switchOn: false, view: null, ...TODAY_PRO_ACCOUNT },
-  { shaper: "a low grant, switch off, means nothing on today's site", record: LOW, switchOn: false, view: null, ...TODAY_FREE },
-  { shaper: "a record whose tier reads pro, switch off, is a free account", record: { grantTier: "pro", grantEndsAt: null }, switchOn: false, view: null, ...TODAY_FREE },
-  { shaper: "a record whose tier reads HIGH in capitals, switch off, is a free account", record: { grantTier: "HIGH", grantEndsAt: null }, switchOn: false, view: null, ...TODAY_FREE },
-  { shaper: "a record whose tier is an empty text, switch off, is a free account", record: { grantTier: "", grantEndsAt: null }, switchOn: false, view: null, ...TODAY_FREE },
-  { shaper: "a record with no tier at all, switch off, is a free account", record: { grantTier: null, grantEndsAt: null }, switchOn: false, view: null, ...TODAY_FREE },
-  { shaper: "a record whose end date is not a date, switch off, is a free account", record: { grantTier: "high", grantEndsAt: new Date("not a date") }, switchOn: false, view: null, ...TODAY_FREE },
+  { shaper: "an account with no record, switch off, keeps everything that is free today and gains no limit", record: null, mode: "off", signedIn: "either", view: null, ...TODAY_FREE },
+  { shaper: "a hand-marked account (high, no end date), switch off, has everything and no limit", record: HIGH, mode: "off", signedIn: "either", view: null, ...TODAY_PRO_ACCOUNT },
+  { shaper: "a high grant that ended yesterday, switch off, is a free account", record: { grantTier: "high", grantEndsAt: YESTERDAY }, mode: "off", signedIn: "either", view: null, ...TODAY_FREE },
+  { shaper: "a high grant that ends at this very moment, switch off, is a free account", record: { grantTier: "high", grantEndsAt: NOW }, mode: "off", signedIn: "either", view: null, ...TODAY_FREE },
+  { shaper: "a high grant that ends tomorrow, switch off, is still today's Pro account", record: { grantTier: "high", grantEndsAt: TOMORROW }, mode: "off", signedIn: "either", view: null, ...TODAY_PRO_ACCOUNT },
+  { shaper: "a low grant, switch off, means nothing on today's site", record: LOW, mode: "off", signedIn: "either", view: null, ...TODAY_FREE },
+  { shaper: "a record whose tier reads pro, switch off, is a free account", record: { grantTier: "pro", grantEndsAt: null }, mode: "off", signedIn: "either", view: null, ...TODAY_FREE },
+  { shaper: "a record whose tier reads HIGH in capitals, switch off, is a free account", record: { grantTier: "HIGH", grantEndsAt: null }, mode: "off", signedIn: "either", view: null, ...TODAY_FREE },
+  { shaper: "a record whose tier is an empty text, switch off, is a free account", record: { grantTier: "", grantEndsAt: null }, mode: "off", signedIn: "either", view: null, ...TODAY_FREE },
+  { shaper: "a record with no tier at all, switch off, is a free account", record: { grantTier: null, grantEndsAt: null }, mode: "off", signedIn: "either", view: null, ...TODAY_FREE },
+  { shaper: "a record whose end date is not a date, switch off, is a free account", record: { grantTier: "high", grantEndsAt: new Date("not a date") }, mode: "off", signedIn: "either", view: null, ...TODAY_FREE },
 
   // The switch on: the tier table decides.
-  { shaper: "an account with no record, switch on, is on the free tier and gets the free tier's board counts", record: null, switchOn: true, view: null, tier: "free", live: true, features: whatTheTableGives("free"), ...LIMITS.free },
-  { shaper: "a low grant, switch on, is on the low tier and gets the low tier's board counts", record: LOW, switchOn: true, view: null, tier: "low", live: true, features: whatTheTableGives("low"), ...LIMITS.low },
-  { shaper: "a high grant, switch on, has everything and gets the high tier's board counts", record: HIGH, switchOn: true, view: null, tier: "high", live: true, features: EVERYTHING, ...LIMITS.high },
-  { shaper: "a high grant that ended yesterday, switch on, is on the free tier", record: { grantTier: "high", grantEndsAt: YESTERDAY }, switchOn: true, view: null, tier: "free", live: true, features: whatTheTableGives("free"), ...LIMITS.free },
-  { shaper: "a low grant that ends tomorrow, switch on, is still on the low tier", record: { grantTier: "low", grantEndsAt: TOMORROW }, switchOn: true, view: null, tier: "low", live: true, features: whatTheTableGives("low"), ...LIMITS.low },
-  { shaper: "a record whose tier reads pro, switch on, is on the free tier", record: { grantTier: "pro", grantEndsAt: null }, switchOn: true, view: null, tier: "free", live: true, features: whatTheTableGives("free"), ...LIMITS.free },
-  { shaper: "a record whose tier reads HIGH in capitals, switch on, is on the free tier", record: { grantTier: "HIGH", grantEndsAt: null }, switchOn: true, view: null, tier: "free", live: true, features: whatTheTableGives("free"), ...LIMITS.free },
+  { shaper: "an account with no record, switch on, is on the free tier and gets the free tier's board counts", record: null, mode: "on", signedIn: "either", view: null, tier: "free", live: true, features: whatTheTableGives("free"), ...LIMITS.free },
+  { shaper: "a low grant, switch on, is on the low tier and gets the low tier's board counts", record: LOW, mode: "on", signedIn: "either", view: null, tier: "low", live: true, features: whatTheTableGives("low"), ...LIMITS.low },
+  { shaper: "a high grant, switch on, has everything and gets the high tier's board counts", record: HIGH, mode: "on", signedIn: "either", view: null, tier: "high", live: true, features: EVERYTHING, ...LIMITS.high },
+  { shaper: "a high grant that ended yesterday, switch on, is on the free tier", record: { grantTier: "high", grantEndsAt: YESTERDAY }, mode: "on", signedIn: "either", view: null, tier: "free", live: true, features: whatTheTableGives("free"), ...LIMITS.free },
+  { shaper: "a low grant that ends tomorrow, switch on, is still on the low tier", record: { grantTier: "low", grantEndsAt: TOMORROW }, mode: "on", signedIn: "either", view: null, tier: "low", live: true, features: whatTheTableGives("low"), ...LIMITS.low },
+  { shaper: "a record whose tier reads pro, switch on, is on the free tier", record: { grantTier: "pro", grantEndsAt: null }, mode: "on", signedIn: "either", view: null, tier: "free", live: true, features: whatTheTableGives("free"), ...LIMITS.free },
+  { shaper: "a record whose tier reads HIGH in capitals, switch on, is on the free tier", record: { grantTier: "HIGH", grantEndsAt: null }, mode: "on", signedIn: "either", view: null, tier: "free", live: true, features: whatTheTableGives("free"), ...LIMITS.free },
 
   // The dev picker's views (D-06, D-07): a picked tier wins over the record and the switch; live-today is the switch off.
-  { shaper: "a high grant, switch on, seen as the live site is today (live-today), is today's Pro account", record: HIGH, switchOn: true, view: "live-today", ...TODAY_PRO_ACCOUNT },
-  { shaper: "an account with no record, switch on, seen as live-today, is today's free account", record: null, switchOn: true, view: "live-today", ...TODAY_FREE },
-  { shaper: "a low grant, switch on, seen as live-today, is today's free account", record: LOW, switchOn: true, view: "live-today", ...TODAY_FREE },
-  { shaper: "an account with no record, switch off, seen as the high tier, has everything and gets the high tier's board counts", record: null, switchOn: false, view: "high", tier: "high", live: true, features: EVERYTHING, ...LIMITS.high },
-  { shaper: "a high grant, switch on, seen as Free, is on the free tier and gets the free tier's board counts", record: HIGH, switchOn: true, view: "free", tier: "free", live: true, features: whatTheTableGives("free"), ...LIMITS.free },
-  { shaper: "a high grant, switch off, seen as the low tier, is on the low tier and gets the low tier's board counts", record: HIGH, switchOn: false, view: "low", tier: "low", live: true, features: whatTheTableGives("low"), ...LIMITS.low },
+  { shaper: "a high grant, switch on, seen as the live site is today (live-today), is today's Pro account", record: HIGH, mode: "on", signedIn: "either", view: "live-today", ...TODAY_PRO_ACCOUNT },
+  { shaper: "an account with no record, switch on, seen as live-today, is today's free account", record: null, mode: "on", signedIn: "either", view: "live-today", ...TODAY_FREE },
+  { shaper: "a low grant, switch on, seen as live-today, is today's free account", record: LOW, mode: "on", signedIn: "either", view: "live-today", ...TODAY_FREE },
+  { shaper: "an account with no record, switch off, seen as the high tier, has everything and gets the high tier's board counts", record: null, mode: "off", signedIn: "either", view: "high", tier: "high", live: true, features: EVERYTHING, ...LIMITS.high },
+  { shaper: "a high grant, switch on, seen as Free, is on the free tier and gets the free tier's board counts", record: HIGH, mode: "on", signedIn: "either", view: "free", tier: "free", live: true, features: whatTheTableGives("free"), ...LIMITS.free },
+  { shaper: "a high grant, switch off, seen as the low tier, is on the low tier and gets the low tier's board counts", record: HIGH, mode: "off", signedIn: "either", view: "low", tier: "low", live: true, features: whatTheTableGives("low"), ...LIMITS.low },
+
+  // The interim state (Phase 26, D-11): from go-live until charging starts, every signed-in shaper has the high tier's
+  // features, new boards still start public, and a signed-out visitor is exactly today's visitor.
+  { shaper: "a signed-in shaper with no record, interim, has every feature except new boards starting private, and no limit", record: null, mode: "interim", signedIn: true, view: null, ...INTERIM_SHAPER },
+  { shaper: "a signed-in hand-marked account (high, no end date), interim, has everything, new boards starting private included", record: HIGH, mode: "interim", signedIn: true, view: null, ...INTERIM_HIGH_ACCOUNT },
+  { shaper: "a signed-in high grant that ends tomorrow, interim, still has everything", record: { grantTier: "high", grantEndsAt: TOMORROW }, mode: "interim", signedIn: true, view: null, ...INTERIM_HIGH_ACCOUNT },
+  { shaper: "a signed-in low grant, interim, is as an account with no record: new boards start public", record: LOW, mode: "interim", signedIn: true, view: null, ...INTERIM_SHAPER },
+  { shaper: "a signed-in high grant that ended yesterday, interim, is as an account with no record: new boards start public", record: { grantTier: "high", grantEndsAt: YESTERDAY }, mode: "interim", signedIn: true, view: null, ...INTERIM_SHAPER },
+  { shaper: "a signed-in high grant that ends at this very moment, interim, is as an account with no record", record: { grantTier: "high", grantEndsAt: NOW }, mode: "interim", signedIn: true, view: null, ...INTERIM_SHAPER },
+  { shaper: "a signed-in record whose tier reads pro, interim, is as an account with no record: new boards start public", record: { grantTier: "pro", grantEndsAt: null }, mode: "interim", signedIn: true, view: null, ...INTERIM_SHAPER },
+  { shaper: "a signed-in record whose tier reads HIGH in capitals, interim, is as an account with no record", record: { grantTier: "HIGH", grantEndsAt: null }, mode: "interim", signedIn: true, view: null, ...INTERIM_SHAPER },
+  { shaper: "a signed-out visitor, interim, is exactly today's visitor: everything free today, none of the Pro seven", record: null, mode: "interim", signedIn: false, view: null, ...TODAY_FREE },
+  { shaper: "a signed-out caller handed a high record anyway, interim, is still today's visitor: only an account can hold a grant", record: HIGH, mode: "interim", signedIn: false, view: null, ...TODAY_FREE },
+
+  // The views and the interim state: a picked tier wins over it, live-today ignores it, and live-interim (D-11) answers
+  // as the interim state from the real record and the real sign-in, whatever the real switch says.
+  { shaper: "a signed-in shaper with no record, interim, seen as Free, is on the free tier with the free tier's board counts", record: null, mode: "interim", signedIn: "either", view: "free", tier: "free", live: true, features: whatTheTableGives("free"), ...LIMITS.free },
+  { shaper: "an account with no record, interim, seen as the high tier, has everything and the high tier's board counts", record: null, mode: "interim", signedIn: "either", view: "high", tier: "high", live: true, features: EVERYTHING, ...LIMITS.high },
+  { shaper: "an account with no record, interim, seen as live-today, is today's free account", record: null, mode: "interim", signedIn: "either", view: "live-today", ...TODAY_FREE },
+  { shaper: "a high grant, interim, seen as live-today, is today's Pro account", record: HIGH, mode: "interim", signedIn: "either", view: "live-today", ...TODAY_PRO_ACCOUNT },
+  { shaper: "a signed-in shaper with no record, switch off, seen as the site will be until charging starts (live-interim), is the interim shaper", record: null, mode: "off", signedIn: true, view: "live-interim", ...INTERIM_SHAPER },
+  { shaper: "a signed-in shaper with no record, switch on, seen as live-interim, is the interim shaper", record: null, mode: "on", signedIn: true, view: "live-interim", ...INTERIM_SHAPER },
+  { shaper: "a signed-in high grant, switch on, seen as live-interim, has everything and no board count", record: HIGH, mode: "on", signedIn: true, view: "live-interim", ...INTERIM_HIGH_ACCOUNT },
+  { shaper: "a signed-in low grant, switch off, seen as live-interim, is the interim shaper", record: LOW, mode: "off", signedIn: true, view: "live-interim", ...INTERIM_SHAPER },
+  { shaper: "a signed-out visitor, switch off, seen as live-interim, is today's visitor", record: null, mode: "off", signedIn: false, view: "live-interim", ...TODAY_FREE },
+  { shaper: "a signed-out visitor, switch on, seen as live-interim, is today's visitor", record: null, mode: "on", signedIn: false, view: "live-interim", ...TODAY_FREE },
 ];
+
+/** Every way a row is asked: once as written, or signed in and signed out for a row that says `either`. */
+function askedAs(row: Row): boolean[] {
+  return row.signedIn === "either" ? [true, false] : [row.signedIn];
+}
 
 describe("entitlementsFor: who has what", () => {
   it.each(ROWS)("$shaper", (row) => {
-    const answer = entitlementsFor({ record: row.record, switchOn: row.switchOn, view: row.view, now: NOW });
-    expect(answer.tier).toBe(row.tier);
-    expect(answer.live).toBe(row.live);
-    expect(featuresOf(answer)).toEqual(row.features);
-    expect(answer.limits).toEqual({ savedBoards: row.savedBoards, privateBoards: row.privateBoards });
+    for (const signedIn of askedAs(row)) {
+      const said = signedIn ? "signed in" : "signed out";
+      const answer = entitlementsFor({ record: row.record, mode: row.mode, signedIn, view: row.view, now: NOW });
+      expect(answer.tier, said).toBe(row.tier);
+      expect(answer.live, said).toBe(row.live);
+      expect(featuresOf(answer), said).toEqual(row.features);
+      expect(answer.limits, said).toEqual({ savedBoards: row.savedBoards, privateBoards: row.privateBoards });
+    }
+  });
+
+  it("every off row and every on row with no interim view is asked signed in and signed out: signing in changes nothing outside the interim state", () => {
+    const outsideInterim = ROWS.filter((row) => row.mode !== "interim" && row.view !== "live-interim");
+    expect(outsideInterim.length).toBeGreaterThanOrEqual(24);
+    for (const row of outsideInterim) expect(row.signedIn, row.shaper).toBe("either");
   });
 
   it("nothing new is locked on today's site: with the switch off every account, marked or not, has all five features that are free today", () => {
     expect([...NEW_LOCKS].sort()).toEqual(["brd-export", "brd-open", "full-size-printing", "order-form-clean", "photo-trace"]);
     for (const record of [null, LOW, HIGH, { grantTier: "pro", grantEndsAt: null }]) {
-      const answer = entitlementsFor({ record, switchOn: false, view: null, now: NOW });
+      const answer = entitlementsFor({ record, mode: "off", signedIn: true, view: null, now: NOW });
       for (const feature of NEW_LOCKS) expect(answer.has(feature), `${record?.grantTier ?? "no record"}: ${feature}`).toBe(true);
       expect(answer.limits.savedBoards).toBeNull();
     }
   });
 
   it("with the switch off an account with no record has none of today's seven Pro features", () => {
-    const answer = entitlementsFor({ record: null, switchOn: false, view: null, now: NOW });
+    const answer = entitlementsFor({ record: null, mode: "off", signedIn: true, view: null, now: NOW });
     expect(TODAY_PRO).toHaveLength(7);
     for (const feature of TODAY_PRO) expect(answer.has(feature), feature).toBe(false);
   });
 
   it("with the switch on a low-tier shaper may make boards private, but their new boards start public (D-16)", () => {
-    const answer = entitlementsFor({ record: LOW, switchOn: true, view: null, now: NOW });
+    const answer = entitlementsFor({ record: LOW, mode: "on", signedIn: true, view: null, now: NOW });
     expect(answer.has("private-boards")).toBe(true);
     expect(answer.has("private-by-default")).toBe(false);
   });
 
   it("with the switch on a free shaper has no feature the table puts on a paid tier", () => {
-    const answer = entitlementsFor({ record: null, switchOn: true, view: null, now: NOW });
+    const answer = entitlementsFor({ record: null, mode: "on", signedIn: true, view: null, now: NOW });
     for (const feature of FEATURE_IDS) {
       // No feature sits on the free tier today, but one may be moved there by a one-line edit; it would then be had.
       if (!whatTheTableGives("free").includes(feature)) expect(answer.has(feature), feature).toBe(false);
@@ -139,47 +202,171 @@ describe("entitlementsFor: who has what", () => {
 
   it("with the switch on each tier's limits are the table's own two counts", () => {
     for (const [record, tier] of [[null, "free"], [LOW, "low"], [HIGH, "high"]] as const) {
-      expect(entitlementsFor({ record, switchOn: true, view: null, now: NOW }).limits).toEqual({ ...LIMITS[tier] });
+      expect(entitlementsFor({ record, mode: "on", signedIn: true, view: null, now: NOW }).limits).toEqual({ ...LIMITS[tier] });
     }
   });
 
-  it("a text that is no feature is never had, on today's site or under the tiers", () => {
-    for (const switchOn of [false, true]) {
-      const answer = entitlementsFor({ record: HIGH, switchOn, view: null, now: NOW });
-      expect(answer.has("not-a-feature" as FeatureId)).toBe(false);
-      expect(answer.has("toString" as FeatureId)).toBe(false);
+  it("a text that is no feature is never had, on today's site, in the interim state or under the tiers", () => {
+    for (const mode of SWITCH_MODES) {
+      const answer = entitlementsFor({ record: HIGH, mode, signedIn: true, view: null, now: NOW });
+      expect(answer.has("not-a-feature" as FeatureId), mode).toBe(false);
+      expect(answer.has("toString" as FeatureId), mode).toBe(false);
+      expect(answer.has("__proto__" as FeatureId), mode).toBe(false);
     }
   });
 
   it("the pretend record the browser suite's stand-ins use is a plain high grant with no end date", () => {
     expect(PRETEND_HIGH_RECORD).toEqual({ grantTier: "high", grantEndsAt: null });
-    expect(entitlementsFor({ record: PRETEND_HIGH_RECORD, switchOn: false, view: null, now: NOW }).tier).toBe("high");
+    expect(entitlementsFor({ record: PRETEND_HIGH_RECORD, mode: "off", signedIn: true, view: null, now: NOW }).tier).toBe("high");
   });
 
-  it("takes a record, the switch, a view and the time, and nothing else: there is nowhere to pass a claim", () => {
+  it("takes a record, the switch's state, whether the caller is signed in, a view and the time, and nothing else: there is nowhere to pass a claim", () => {
     expect(entitlementsFor).toHaveLength(1);
-    const withAClaim = { record: null, switchOn: false, view: null, now: NOW, sessionClaims: { metadata: { plan: "pro" } } };
+    const withAClaim = { record: null, mode: "off" as const, signedIn: true, view: null, now: NOW, sessionClaims: { metadata: { plan: "pro" } } };
     expect(entitlementsFor(withAClaim).tier).toBe("free");
     expect(entitlementsFor(withAClaim).has("branding")).toBe(false);
   });
 });
 
-describe("switchIsOn: the go-live switch (D-01, D-02, D-17)", () => {
+describe("the interim state (Phase 26, D-11): from go-live until charging starts", () => {
+  const interim = (record: AccountRecord | null, signedIn: boolean) => entitlementsFor({ record, mode: "interim", signedIn, view: null, now: NOW });
+
+  it("a signed-in shaper with no record has the four files, private boards, the brand on prints and the logo in the Shop", () => {
+    const answer = interim(null, true);
+    // Written out by hand, the founder's own list (D-11), so a change to the table cannot quietly change this sentence.
+    expect(answer.has("step-export")).toBe(true);
+    expect(answer.has("dxf-export")).toBe(true);
+    expect(answer.has("long-sheet")).toBe(true);
+    expect(answer.has("brd-export")).toBe(true);
+    expect(answer.has("private-boards")).toBe(true);
+    expect(answer.has("branding")).toBe(true);
+    expect(answer.has("shop-logo")).toBe(true);
+    // And nothing that is free today is locked.
+    expect(answer.has("brd-open")).toBe(true);
+    expect(answer.has("full-size-printing")).toBe(true);
+    expect(answer.has("order-form-clean")).toBe(true);
+    expect(answer.has("photo-trace")).toBe(true);
+  });
+
+  it("has no saved-board limit and no private-board limit, for every signed-in shaper whatever the record", () => {
+    for (const record of [null, LOW, HIGH, { grantTier: "pro", grantEndsAt: null }]) {
+      expect(interim(record, true).limits, record?.grantTier ?? "no record").toEqual({ savedBoards: null, privateBoards: null });
+    }
+  });
+
+  it("new boards still start public (the founder: \"keep all new boards start public\"): only a record that grants the high tier starts them private", () => {
+    const notHigh: [string, AccountRecord | null][] = [
+      ["no record", null],
+      ["a low grant", LOW],
+      ["a high grant that ended yesterday", { grantTier: "high", grantEndsAt: YESTERDAY }],
+      ["a tier text of pro", { grantTier: "pro", grantEndsAt: null }],
+      ["a tier text of HIGH in capitals", { grantTier: "HIGH", grantEndsAt: null }],
+      ["an empty tier text", { grantTier: "", grantEndsAt: null }],
+      ["a record with no tier at all", { grantTier: null, grantEndsAt: null }],
+      ["a high grant whose end date is not a date", { grantTier: "high", grantEndsAt: new Date("not a date") }],
+    ];
+    for (const [name, record] of notHigh) {
+      expect(interim(record, true).has("private-by-default"), name).toBe(false);
+      // The choice per board stays: only the starting state differs.
+      expect(interim(record, true).has("private-boards"), name).toBe(true);
+    }
+    expect(interim(HIGH, true).has("private-by-default")).toBe(true);
+    expect(interim({ grantTier: "high", grantEndsAt: TOMORROW }, true).has("private-by-default")).toBe(true);
+  });
+
+  it("a signed-out visitor has, feature for feature and limit for limit, exactly what a signed-out visitor has with the switch off (D-07)", () => {
+    const off = entitlementsFor({ record: null, mode: "off", signedIn: false, view: null, now: NOW });
+    const answer = interim(null, false);
+    expect(answer.tier).toBe(off.tier);
+    expect(answer.live).toBe(off.live);
+    for (const feature of FEATURE_IDS) expect(answer.has(feature), feature).toBe(off.has(feature));
+    expect(answer.limits).toEqual(off.limits);
+    // In plain words: Export .brd stays, and none of today's seven Pro features is had.
+    expect(answer.has("brd-export")).toBe(true);
+    for (const feature of TODAY_PRO) expect(answer.has(feature), feature).toBe(false);
+    expect(answer.limits).toEqual({ savedBoards: null, privateBoards: 0 });
+  });
+
+  it("signed in means exactly true: anything else a careless caller passes reads as signed out", () => {
+    for (const notTrue of [false, undefined, null, 1, "true", "yes", {}]) {
+      const answer = entitlementsFor({ record: HIGH, mode: "interim", signedIn: notTrue as unknown as boolean, view: null, now: NOW });
+      expect(answer.tier, String(notTrue)).toBe("free");
+      expect(answer.has("step-export"), String(notTrue)).toBe(false);
+      expect(answer.has("private-boards"), String(notTrue)).toBe(false);
+    }
+  });
+
+  it("a state that is none of the three reads as off: today's site", () => {
+    for (const notAMode of ["INTERIM", "1", "", "live", undefined, null, true]) {
+      const answer = entitlementsFor({ record: null, mode: notAMode as unknown as SwitchMode, signedIn: true, view: null, now: NOW });
+      expect(answer.tier, String(notAMode)).toBe("free");
+      expect(answer.live, String(notAMode)).toBe(false);
+      expect(featuresOf(answer), String(notAMode)).toEqual(NEW_LOCKS);
+    }
+  });
+
+  it("the answer says the tier rules are not live: nobody is counted or limited yet (D-12 is Phase 27's rule)", () => {
+    expect(interim(null, true).live).toBe(false);
+    expect(interim(HIGH, true).live).toBe(false);
+    expect(interim(null, false).live).toBe(false);
+  });
+});
+
+describe("switchMode: the go-live switch's three states (D-01, D-02, D-17; Phase 26, D-11)", () => {
   it("is the server setting SHAPER_TIERS_LIVE", () => {
     expect(TIERS_LIVE_ENV).toBe("SHAPER_TIERS_LIVE");
   });
 
+  it("has three states, off, interim and on, and the interim state's value is the word interim", () => {
+    expect(SWITCH_MODES).toEqual(["off", "interim", "on"]);
+    expect(TIERS_INTERIM_VALUE).toBe("interim");
+  });
+
   it.each(["production", "development", undefined])("exactly 1 is on when VERCEL_ENV is %j", (vercelEnv) => {
-    expect(switchIsOn("1", vercelEnv)).toBe(true);
+    expect(switchMode("1", vercelEnv)).toBe("on");
   });
 
-  it.each([undefined, "", "0", "true", "TRUE", "yes", "1 ", " 1", "01", "on"])("%j is off", (flag) => {
-    expect(switchIsOn(flag, "production")).toBe(false);
-    expect(switchIsOn(flag, undefined)).toBe(false);
+  it.each(["production", "development", undefined])("exactly interim is interim when VERCEL_ENV is %j", (vercelEnv) => {
+    expect(switchMode("interim", vercelEnv)).toBe("interim");
   });
 
-  it("exactly 1 on a Preview deployment (VERCEL_ENV preview) is off: previews read the real shapers' boards", () => {
-    expect(switchIsOn("1", "preview")).toBe(false);
+  it.each([
+    undefined,
+    "",
+    "0",
+    "true",
+    "TRUE",
+    "yes",
+    "1 ",
+    " 1",
+    "01",
+    "on",
+    "off",
+    "2",
+    "INTERIM",
+    "Interim",
+    " interim",
+    "interim ",
+    "interim\n",
+    "interim,1",
+    "1,interim",
+    "inter",
+  ])("%j is off: a value typed wrong is today's site, never a state nobody chose (T-26-20)", (flag) => {
+    expect(switchMode(flag, "production")).toBe("off");
+    expect(switchMode(flag, undefined)).toBe("off");
+  });
+
+  it("on a Preview deployment (VERCEL_ENV preview) every value is off: previews read the real shapers' boards (T-26-21)", () => {
+    expect(switchMode("1", "preview")).toBe("off");
+    expect(switchMode("interim", "preview")).toBe("off");
+    expect(switchMode(undefined, "preview")).toBe("off");
+  });
+
+  it("only the exact word preview is a Preview: any other VERCEL_ENV follows the setting", () => {
+    for (const vercelEnv of ["Preview", "PREVIEW", " preview", "prev", ""]) {
+      expect(switchMode("interim", vercelEnv), vercelEnv).toBe("interim");
+      expect(switchMode("1", vercelEnv), vercelEnv).toBe("on");
+    }
   });
 });
 
@@ -203,16 +390,16 @@ describe("tierViewEnabled: the dev picker is dead in a production build (D-05)",
   });
 });
 
-describe("tierViewChoice: the picker's four views (D-06), and My own account is not one of them (D-18)", () => {
-  it("there are four views: the three tiers and the live site as it is today", () => {
-    expect(TIER_VIEWS).toEqual(["free", "low", "high", "live-today"]);
+describe("tierViewChoice: the picker's five views (D-06; Phase 26, D-11), and My own account is not one of them (D-18)", () => {
+  it("there are five views: the three tiers, the live site as it is today, and the live site as it will be until charging starts", () => {
+    expect(TIER_VIEWS).toEqual(["free", "low", "high", "live-today", "live-interim"]);
   });
 
-  it.each(["free", "low", "high", "live-today"] as const)("%s is a view", (text) => {
+  it.each(["free", "low", "high", "live-today", "live-interim"] as const)("%s is a view", (text) => {
     expect(tierViewChoice(text)).toBe(text);
   });
 
-  it.each([undefined, "", "own", "my-own-account", "HIGH", "Free", "pro", "live today", "toString", "__proto__"])(
+  it.each([undefined, "", "own", "my-own-account", "HIGH", "Free", "pro", "live today", "interim", "live-interim ", "LIVE-INTERIM", "toString", "__proto__"])(
     "%j is no view",
     (text) => {
       expect(tierViewChoice(text)).toBeNull();
@@ -225,7 +412,7 @@ describe("the picker's cookie", () => {
     expect(TIER_VIEW_COOKIE).toBe("shaper-tier-view");
   });
 
-  it.each(["free", "low", "high", "live-today"] as const)("picking %s names the cookie, the view and the whole site, and sets no max-age", (view) => {
+  it.each(["free", "low", "high", "live-today", "live-interim"] as const)("picking %s names the cookie, the view and the whole site, and sets no max-age", (view) => {
     const assignment = tierViewCookieString(view);
     expect(assignment).toBe(`shaper-tier-view=${view}; path=/; SameSite=Lax`);
     expect(assignment).not.toMatch(/max-age|expires/i);
@@ -245,8 +432,23 @@ describe("the picker's cookie", () => {
 });
 
 describe("toHandoff: the answer as plain JSON for the page", () => {
-  const pro = entitlementsFor({ record: HIGH, switchOn: false, view: null, now: NOW });
-  const low = entitlementsFor({ record: LOW, switchOn: true, view: null, now: NOW });
+  const pro = entitlementsFor({ record: HIGH, mode: "off", signedIn: true, view: null, now: NOW });
+  const low = entitlementsFor({ record: LOW, mode: "on", signedIn: true, view: null, now: NOW });
+  const interimShaper = entitlementsFor({ record: null, mode: "interim", signedIn: true, view: null, now: NOW });
+
+  it("the picker's handoff says which of the three states the real switch is in", () => {
+    for (const mode of SWITCH_MODES) {
+      expect(toHandoff(low, { unreadable: false, picker: { choice: null, mode } }).picker).toEqual({ choice: null, mode });
+    }
+  });
+
+  it("the interim shaper's handoff lists every feature except new boards starting private, and no limit", () => {
+    const handoff = toHandoff(interimShaper, { unreadable: false, picker: null });
+    expect(handoff.tier).toBe("high");
+    expect(handoff.live).toBe(false);
+    expect(handoff.features).toEqual(FEATURE_IDS.filter((feature) => feature !== "private-by-default"));
+    expect(handoff.limits).toEqual({ savedBoards: null, privateBoards: null });
+  });
 
   it("lists the features as an array of feature ids", () => {
     const handoff = toHandoff(low, { unreadable: false, picker: null });
@@ -262,9 +464,10 @@ describe("toHandoff: the answer as plain JSON for the page", () => {
 
   it.each([
     ["today's Pro account, no picker", pro, { unreadable: false, picker: null }],
-    ["a low-tier shaper with the picker on and no view picked (My own account)", low, { unreadable: false, picker: { choice: null, switchOn: true } }],
-    ["a low-tier shaper seen through a picked view", low, { unreadable: false, picker: { choice: "low" as const, switchOn: false } }],
-    ["an account whose record could not be read", entitlementsFor({ record: null, switchOn: false, view: null, now: NOW }), { unreadable: true, picker: null }],
+    ["a low-tier shaper with the picker on and no view picked (My own account)", low, { unreadable: false, picker: { choice: null, mode: "on" as const } }],
+    ["a low-tier shaper seen through a picked view", low, { unreadable: false, picker: { choice: "low" as const, mode: "off" as const } }],
+    ["the interim shaper seen as the site will be until charging starts", interimShaper, { unreadable: false, picker: { choice: "live-interim" as const, mode: "interim" as const } }],
+    ["an account whose record could not be read", entitlementsFor({ record: null, mode: "off", signedIn: true, view: null, now: NOW }), { unreadable: true, picker: null }],
   ])("equals its own JSON round trip: %s", (_name, entitlements, extra) => {
     const handoff = toHandoff(entitlements, extra);
     expect(JSON.parse(JSON.stringify(handoff))).toEqual(handoff);

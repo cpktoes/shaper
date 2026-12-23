@@ -19,22 +19,25 @@
  */
 
 import { createContext, useContext, useMemo, type ReactNode } from "react";
-import type { EntitlementsHandoff, TierView } from "@/lib/entitlements/reader";
+import type { EntitlementsHandoff, SwitchMode, TierView } from "@/lib/entitlements/reader";
 import type { FeatureId, TierId } from "@/lib/entitlements/tier-table";
 
 export interface EntitlementsValue {
   /** The tier whose contents apply (`free` for a free account on today's site). */
   tier: TierId;
-  /** True when the new tier rules apply; false for today's site (the go-live switch off). */
+  /** True when the new tier rules apply; false for today's site (the go-live switch off) and for its interim state. */
   live: boolean;
-  /** True when the account's record could not be read; the rest is then the free answer, drawn but never trusted. */
+  /** True when the account's record could not be read; the rest is then what an account with no record has, drawn but never trusted. */
   unreadable: boolean;
   /** Does this account's tier include `feature`? Draws a button or a lock; the server decides the write again. */
   has: (feature: FeatureId) => boolean;
   /** How many boards may be saved and how many of them private; null means no limit. */
   limits: { savedBoards: number | null; privateBoards: number | null };
-  /** The founder's "See the app as" picker, or null wherever it is not shown (every production build). */
-  picker: { choice: TierView | null; switchOn: boolean } | null;
+  /**
+   * The founder's "See the app as" picker, or null wherever it is not shown (every production build). `mode` is the
+   * state the real go-live switch is in on the server: off, interim or on.
+   */
+  picker: { choice: TierView | null; mode: SwitchMode } | null;
 }
 
 /** Today's free account: what a screen drawn with no provider above it is told. */

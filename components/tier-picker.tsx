@@ -22,7 +22,7 @@
 
 import { useRouter } from "next/navigation";
 import { GROUP_LABEL_CLASS } from "@/components/app-settings-styles";
-import { tierViewClearCookieString, tierViewCookieString, type TierView } from "@/lib/entitlements/reader";
+import { tierViewClearCookieString, tierViewCookieString, type SwitchMode, type TierView } from "@/lib/entitlements/reader";
 
 /** What the row can show as picked: one of the four views, or My own account (no cookie at all). */
 type TierChoice = TierView | "own";
@@ -41,7 +41,7 @@ function writeTierCookie(next: TierChoice) {
   document.cookie = next === "own" ? tierViewClearCookieString() : tierViewCookieString(next);
 }
 
-export default function TierPicker({ choice, switchOn }: { choice: TierView | null; switchOn: boolean }) {
+export default function TierPicker({ choice, mode }: { choice: TierView | null; mode: SwitchMode }) {
   const router = useRouter();
   // No cookie is My own account, so the row never shows nothing picked (D-18).
   const picked: TierChoice = choice ?? "own";
@@ -60,7 +60,7 @@ export default function TierPicker({ choice, switchOn }: { choice: TierView | nu
         className="flex flex-col gap-2"
         aria-label="SEE THE APP AS"
         data-tier-picker=""
-        data-tier-switch={switchOn ? "on" : "off"}
+        data-tier-switch={mode}
       >
         <h3 className={GROUP_LABEL_CLASS}>SEE THE APP AS</h3>
         <div role="group" aria-label="See the app as" className="grid grid-cols-2 gap-1.5">

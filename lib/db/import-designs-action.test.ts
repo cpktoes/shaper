@@ -9,7 +9,7 @@ import {
   type ImportEntry,
 } from "@/lib/account/import-designs";
 import { models, userPreferences, type ModelRow } from "@/lib/db/schema";
-import { entitlementsFor, type AccountRecord } from "@/lib/entitlements/reader";
+import { entitlementsFor, type AccountRecord, type SwitchMode } from "@/lib/entitlements/reader";
 import { buildSnapshot, parseSnapshot } from "@/lib/models/design-snapshot";
 import { parseRackOrderColumn, rackOrderColumnValue, type SavedRackEntry } from "@/lib/models/rack-order";
 import { standInRackRows } from "@/lib/models/rack-stand-in";
@@ -49,12 +49,13 @@ vi.mock("@/lib/entitlements-server", async (importOriginal) => {
   // where the answer comes from is the fake.
   return { ...real, resolveEntitlements, requireEntitlements: async () => real.entitlementsOrThrow(await resolveEntitlements()) };
 });
-function accountRecordIs(record: AccountRecord | null, options: { unreadable?: boolean; switchOn?: boolean } = {}) {
+function accountRecordIs(record: AccountRecord | null, options: { unreadable?: boolean; mode?: SwitchMode } = {}) {
   resolveEntitlements.mockResolvedValue({
     userId: session.userId,
     unreadable: options.unreadable ?? false,
     view: null,
-    entitlements: entitlementsFor({ record, switchOn: options.switchOn ?? false, view: null, now: new Date() }),
+    // Each case here plays a signed-in shaper.
+    entitlements: entitlementsFor({ record, mode: options.mode ?? "off", signedIn: true, view: null, now: new Date() }),
   });
 }
 const HIGH: AccountRecord = { grantTier: "high", grantEndsAt: null };
@@ -302,9 +303,9 @@ describe("importMyDesigns", () => {
 
   it("Phase 25 (D-16): with the new tiers switched on, a low-tier shaper's imported boards start public and only the high tier's start private", async () => {
     const [first, second] = entriesOf([1, 2]);
-    accountRecordIs(LOW, { switchOn: true });
+    accountRecordIs(LOW, { mode: "on" });
     await importMyDesigns([first], false);
-    accountRecordIs(HIGH, { switchOn: true });
+    accountRecordIs(HIGH, { mode: "on" });
     await importMyDesigns([second], false);
     expect(boardWrites().map((values) => values.isPublic)).toEqual([true, false]);
   });

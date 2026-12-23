@@ -10,9 +10,9 @@ import { describe, expect, it } from "vitest";
  * Each rule is a small pure detector that answers a plain sentence or null, tried on invented offenders as well as run
  * over the real files.
  *
- * Why it matters: the reader takes a record, the switch, a view and the time, and nothing else. If it could import
- * Clerk, a session's claims would have a way in; if the server's reader could write, the dev picker would stop being a
- * view and become a grant.
+ * Why it matters: the reader takes a record, the switch's state, whether the caller is signed in, a view and the time,
+ * and nothing else. If it could import Clerk, a session's claims would have a way in; if the server's reader could
+ * write, the dev picker would stop being a view and become a grant.
  */
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -137,12 +137,12 @@ describe("the reader imports only the tier table", () => {
     for (const file of [TIER_TABLE, READER]) expect(stripComments(read(file)), file).not.toMatch(IMPURE_NAMES);
   });
 
-  it("the reader's one function takes no claims: its parameter names only record, switchOn, view and now", () => {
+  it("the reader's one function takes no claims: its parameter names only record, mode, signedIn, view and now", () => {
     const source = stripComments(read(READER));
     const signature = source.match(/export function entitlementsFor\(input:\s*\{([\s\S]*?)\}\):\s*Entitlements/);
     expect(signature, "entitlementsFor's signature").not.toBeNull();
     const names = [...signature![1].matchAll(/(\w+)\s*:/g)].map((m) => m[1]);
-    expect(names).toEqual(["record", "switchOn", "view", "now"]);
+    expect(names).toEqual(["record", "mode", "signedIn", "view", "now"]);
   });
 
   it.each([

@@ -235,6 +235,135 @@ describe("the go-live switch (D-01, D-02, D-17)", () => {
   });
 });
 
+describe("the switch's interim state (Phase 26, D-11): from go-live until charging starts", () => {
+  /** What every signed-in shaper has in the interim state: everything in the table except new boards starting private. */
+  const INTERIM_FEATURES = FEATURE_IDS.filter((feature) => feature !== "private-by-default");
+
+  it("a signed-in shaper with no record has the four files, private boards, the brand and the Shop logo, with no limit, and new boards still start public", async () => {
+    settings({ live: "interim" });
+    const { entitlements, unreadable, userId } = await resolveEntitlementsNow();
+    expect(userId).toBe(SHAPER);
+    expect(unreadable).toBe(false);
+    for (const feature of ["step-export", "dxf-export", "long-sheet", "brd-export", "private-boards", "branding", "shop-logo"] as const) {
+      expect(entitlements.has(feature), feature).toBe(true);
+    }
+    expect(entitlements.has("private-by-default")).toBe(false);
+    expect(FEATURE_IDS.filter((feature) => entitlements.has(feature))).toEqual(INTERIM_FEATURES);
+    expect(entitlements.limits).toEqual({ savedBoards: null, privateBoards: null });
+    expect(entitlements.live).toBe(false);
+    expect(readAccountEntitlement).toHaveBeenCalledTimes(1);
+    expect(readAccountEntitlement).toHaveBeenCalledWith(SHAPER);
+  });
+
+  it("the files need no row in the database: a shaper whose record's read answers nothing still has all four", async () => {
+    settings({ live: "interim" });
+    readAccountEntitlement.mockResolvedValue(null);
+    const entitlements = await requireEntitlements();
+    for (const feature of ["step-export", "dxf-export", "long-sheet", "brd-export"] as const) expect(entitlements.has(feature), feature).toBe(true);
+  });
+
+  it("an account whose record grants the high tier keeps new boards starting private; a low grant and an ended one do not", async () => {
+    settings({ live: "interim" });
+    readAccountEntitlement.mockResolvedValue(HIGH);
+    expect((await resolveEntitlementsNow()).entitlements.has("private-by-default")).toBe(true);
+    readAccountEntitlement.mockResolvedValue({ grantTier: "low", grantEndsAt: null });
+    expect((await resolveEntitlementsNow()).entitlements.has("private-by-default")).toBe(false);
+    readAccountEntitlement.mockResolvedValue({ grantTier: "high", grantEndsAt: new Date(Date.now() - 86_400_000) });
+    expect((await resolveEntitlementsNow()).entitlements.has("private-by-default")).toBe(false);
+    readAccountEntitlement.mockResolvedValue({ grantTier: "pro", grantEndsAt: null });
+    expect((await resolveEntitlementsNow()).entitlements.has("private-by-default")).toBe(false);
+  });
+
+  it("a signed-out visitor is exactly today's visitor, Export .brd included, and the database is never read", async () => {
+    session.userId = null;
+    settings({ live: "interim" });
+    const interim = await resolveEntitlementsNow();
+    expect(interim.userId).toBeNull();
+    expect(interim.unreadable).toBe(false);
+    expect(readAccountEntitlement).not.toHaveBeenCalled();
+    settings({});
+    const off = await resolveEntitlementsNow();
+    expect(interim.entitlements.tier).toBe(off.entitlements.tier);
+    expect(interim.entitlements.live).toBe(off.entitlements.live);
+    for (const feature of FEATURE_IDS) expect(interim.entitlements.has(feature), feature).toBe(off.entitlements.has(feature));
+    expect(interim.entitlements.limits).toEqual(off.entitlements.limits);
+    expect(interim.entitlements.has("brd-export")).toBe(true);
+    for (const feature of TODAY_PRO_FEATURES) expect(interim.entitlements.has(feature), feature).toBe(false);
+    expect(readAccountEntitlement).not.toHaveBeenCalled();
+  });
+
+  it("signed in is the session's own account id and nothing the browser sends: a signed-out request carrying every cookie and the old Pro mark gains nothing (T-26-23)", async () => {
+    session.userId = null;
+    session.sessionClaims = OLD_PRO_MARK;
+    // A production build: the picker and the stand-in are dead, so no cookie is even opened.
+    settings({ nodeEnv: "production", live: "interim", picker: "1", brandStandIn: "1" });
+    jar.values = { [TIER_VIEW_COOKIE]: "live-interim", [BRAND_STAND_IN_COOKIE]: "wide", signedIn: "true", "shaper-signed-in": "1" };
+    const { entitlements } = await resolveEntitlementsNow();
+    expect(entitlements.tier).toBe("free");
+    for (const feature of TODAY_PRO_FEATURES) expect(entitlements.has(feature), feature).toBe(false);
+    expect(cookies).not.toHaveBeenCalled();
+    expect(readAccountEntitlement).not.toHaveBeenCalled();
+  });
+
+  it("the server's wrapper works out signed in from await auth() alone: its source reads no header, no request body and no cookie for it", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(new URL("./entitlements-server.ts", import.meta.url), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .split("\n")
+      .map((line) => line.replace(/\/\/.*$/, ""))
+      .join("\n");
+    // Every place signedIn is given a value: false to start, true beside the session's id, true for the dev stand-in.
+    const assigned = [...source.matchAll(/\bsignedIn\s*(?:=|:)\s*([^,;\n}]+)/g)].map((m) => m[1].trim());
+    expect(assigned.sort()).toEqual(["false", "true", "true", "true", "true"]);
+    expect(source).not.toMatch(/\bheaders\s*\(/);
+    expect(source).not.toMatch(/\brequest\b|\bformData\b|\bsearchParams\b/);
+  });
+
+  it("in the browser suite, the brand stand-in's signed-out visitor plays a signed-in Pro shaper", async () => {
+    session.userId = null;
+    settings({ live: "interim", brandStandIn: "1" });
+    jar.values = { [BRAND_STAND_IN_COOKIE]: "wide" };
+    const { entitlements } = await resolveEntitlementsNow();
+    expect(FEATURE_IDS.filter((feature) => entitlements.has(feature))).toEqual(FEATURE_IDS);
+    expect(readAccountEntitlement).not.toHaveBeenCalled();
+  });
+
+  it("a record that can't be read is still reported, a write still stops, and what is drawn is what an account with no record has", async () => {
+    settings({ live: "interim" });
+    readAccountEntitlement.mockRejectedValue(new Error("connection reset"));
+    const resolved = await resolveEntitlementsNow();
+    expect(resolved.unreadable).toBe(true);
+    expect(FEATURE_IDS.filter((feature) => resolved.entitlements.has(feature))).toEqual(INTERIM_FEATURES);
+    expect(resolved.entitlements.has("private-by-default")).toBe(false);
+    await expect(requireEntitlements()).rejects.toThrow(TIER_UNREADABLE_MESSAGE);
+  });
+
+  it("on a Preview deployment the interim setting is off: Preview reads the real shapers' boards (T-26-21)", async () => {
+    settings({ live: "interim", vercelEnv: "preview" });
+    const { entitlements } = await resolveEntitlementsNow();
+    expect(entitlements.tier).toBe("free");
+    for (const feature of TODAY_PRO_FEATURES) expect(entitlements.has(feature), feature).toBe(false);
+    expect(entitlements.limits).toEqual({ savedBoards: null, privateBoards: 0 });
+  });
+
+  it.each(["INTERIM", "Interim", " interim", "interim ", "interim,1", "on"])("the setting typed %j is off, not interim (T-26-20)", async (live) => {
+    settings({ live });
+    const { entitlements } = await resolveEntitlementsNow();
+    expect(entitlements.tier).toBe("free");
+    expect(entitlements.has("step-export")).toBe(false);
+  });
+
+  it("the old Pro mark still turns nothing on: with the interim setting it is the sign-in that counts, mark or no mark", async () => {
+    settings({ live: "interim" });
+    session.sessionClaims = OLD_PRO_MARK;
+    const marked = await resolveEntitlementsNow();
+    session.sessionClaims = null;
+    const unmarked = await resolveEntitlementsNow();
+    expect(FEATURE_IDS.filter((feature) => marked.entitlements.has(feature))).toEqual(INTERIM_FEATURES);
+    expect(FEATURE_IDS.filter((feature) => unmarked.entitlements.has(feature))).toEqual(INTERIM_FEATURES);
+  });
+});
+
 describe("the dev picker (D-05, D-07, D-18)", () => {
   it.each([
     ["high", true],
@@ -263,6 +392,44 @@ describe("the dev picker (D-05, D-07, D-18)", () => {
     expect(readAccountEntitlement).toHaveBeenCalledTimes(1);
   });
 
+  it("as the live site will be until charging starts: the real record is read and answered as the interim state, with the switch off", async () => {
+    settings({ picker: "1" });
+    jar.values = { [TIER_VIEW_COOKIE]: "live-interim" };
+    const none = await resolveEntitlementsNow();
+    expect(none.view).toBe("live-interim");
+    expect(none.entitlements.has("step-export")).toBe(true);
+    expect(none.entitlements.has("private-by-default")).toBe(false);
+    expect(none.entitlements.limits).toEqual({ savedBoards: null, privateBoards: null });
+    expect(readAccountEntitlement).toHaveBeenCalledTimes(1);
+    readAccountEntitlement.mockResolvedValue(HIGH);
+    expect((await resolveEntitlementsNow()).entitlements.has("private-by-default")).toBe(true);
+    const handoff = await resolveEntitlementsHandoff();
+    expect(handoff.picker).toEqual({ choice: "live-interim", mode: "off" });
+  });
+
+  it("as the live site will be until charging starts, signed out: today's visitor, from the real sign-in", async () => {
+    session.userId = null;
+    settings({ picker: "1", live: "1" });
+    jar.values = { [TIER_VIEW_COOKIE]: "live-interim" };
+    const { entitlements, view } = await resolveEntitlementsNow();
+    expect(view).toBe("live-interim");
+    expect(entitlements.tier).toBe("free");
+    expect(entitlements.live).toBe(false);
+    expect(entitlements.has("brd-export")).toBe(true);
+    expect(entitlements.has("step-export")).toBe(false);
+    expect(readAccountEntitlement).not.toHaveBeenCalled();
+  });
+
+  it("in a production build the live-interim cookie is ignored: the real switch decides (T-26-24)", async () => {
+    settings({ nodeEnv: "production", picker: "1" });
+    jar.values = { [TIER_VIEW_COOKIE]: "live-interim" };
+    const resolved = await resolveEntitlementsNow();
+    expect(resolved.view).toBeNull();
+    expect(resolved.entitlements.tier).toBe("free");
+    expect(resolved.entitlements.has("step-export")).toBe(false);
+    expect(cookies).not.toHaveBeenCalled();
+  });
+
   it("My own account is no cookie at all: the signed-in account's own record decides, read once, and the page is told no view is picked", async () => {
     settings({ picker: "1", live: "1" });
     readAccountEntitlement.mockResolvedValue(HIGH);
@@ -272,7 +439,7 @@ describe("the dev picker (D-05, D-07, D-18)", () => {
     expect(resolved.entitlements.limits).toEqual({ ...LIMITS.high });
     expect(readAccountEntitlement).toHaveBeenCalledTimes(1);
     expect(readAccountEntitlement).toHaveBeenCalledWith(SHAPER);
-    expect((await resolveEntitlementsHandoff()).picker).toEqual({ choice: null, switchOn: true });
+    expect((await resolveEntitlementsHandoff()).picker).toEqual({ choice: null, mode: "on" });
   });
 
   it("a cookie that names no view is no view", async () => {
@@ -334,6 +501,13 @@ describe("a stand-in's pretend viewer", () => {
     await standInEntitlements(true);
     expect(readAccountEntitlement).not.toHaveBeenCalled();
   });
+
+  it("plays a signed-in shaper: in the interim state a pretend free viewer has branding too, and only the pretend Pro one starts boards private", async () => {
+    settings({ live: "interim" });
+    expect((await standInEntitlements(false)).has("branding")).toBe(true);
+    expect((await standInEntitlements(false)).has("private-by-default")).toBe(false);
+    expect((await standInEntitlements(true)).has("private-by-default")).toBe(true);
+  });
 });
 
 describe("another account's tier (the Shop's logo beside a board)", () => {
@@ -350,6 +524,28 @@ describe("another account's tier (the Shop's logo beside a board)", () => {
   it("follows the real switch", () => {
     settings({ live: "1" });
     expect(ownerEntitlements({ grantTier: "low", grantEndsAt: null }).limits).toEqual({ ...LIMITS.low });
+  });
+
+  it("an owner with no record has the Shop logo in the interim state, and not with the switch off or on (D-11)", () => {
+    // A board's owner is an account, so the owner counts as signed in whoever is looking, signed out included.
+    session.userId = null;
+    const NO_RECORD: AccountRecord = { grantTier: null, grantEndsAt: null };
+    settings({ live: "interim" });
+    expect(ownerEntitlements(null).has("shop-logo")).toBe(true);
+    expect(ownerEntitlements(NO_RECORD).has("shop-logo")).toBe(true);
+    expect(ownerEntitlements({ grantTier: "low", grantEndsAt: null }).has("shop-logo")).toBe(true);
+    settings({});
+    expect(ownerEntitlements(null).has("shop-logo")).toBe(false);
+    expect(ownerEntitlements(NO_RECORD).has("shop-logo")).toBe(false);
+    settings({ live: "1" });
+    expect(ownerEntitlements(null).has("shop-logo")).toBe(false);
+    expect(ownerEntitlements(NO_RECORD).has("shop-logo")).toBe(false);
+    // On a Preview the interim setting is off, so the owner's own record decides as today.
+    settings({ live: "interim", vercelEnv: "preview" });
+    expect(ownerEntitlements(null).has("shop-logo")).toBe(false);
+    expect(ownerEntitlements(HIGH).has("shop-logo")).toBe(true);
+    expect(cookies).not.toHaveBeenCalled();
+    expect(readAccountEntitlement).not.toHaveBeenCalled();
   });
 });
 
@@ -373,9 +569,35 @@ describe("the handoff to the page", () => {
     settings({ picker: "1" });
     jar.values = { [TIER_VIEW_COOKIE]: "low" };
     const handoff = await resolveEntitlementsHandoff();
-    expect(handoff.picker).toEqual({ choice: "low", switchOn: false });
+    expect(handoff.picker).toEqual({ choice: "low", mode: "off" });
     expect(handoff.tier).toBe("low");
     expect(handoff.limits).toEqual({ ...LIMITS.low });
+    expect(JSON.parse(JSON.stringify(handoff))).toEqual(handoff);
+  });
+
+  it.each([
+    [undefined, "off"],
+    ["0", "off"],
+    ["interim", "interim"],
+    ["1", "on"],
+    ["INTERIM", "off"],
+  ] as const)("with the setting %j the picker is told the real switch is %s", async (live, mode) => {
+    settings({ picker: "1", live });
+    expect((await resolveEntitlementsHandoff()).picker).toEqual({ choice: null, mode });
+  });
+
+  it("on a Preview the picker is told off, whatever the setting says", async () => {
+    settings({ picker: "1", live: "interim", vercelEnv: "preview" });
+    expect((await resolveEntitlementsHandoff()).picker).toEqual({ choice: null, mode: "off" });
+  });
+
+  it("in the interim state the page is handed every feature except new boards starting private, and no limit", async () => {
+    settings({ live: "interim" });
+    const handoff = await resolveEntitlementsHandoff();
+    expect(handoff.tier).toBe("high");
+    expect(handoff.live).toBe(false);
+    expect(handoff.features).toEqual(FEATURE_IDS.filter((feature) => feature !== "private-by-default"));
+    expect(handoff.limits).toEqual({ savedBoards: null, privateBoards: null });
     expect(JSON.parse(JSON.stringify(handoff))).toEqual(handoff);
   });
 

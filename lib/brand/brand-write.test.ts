@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { userPreferences } from "@/lib/db/schema";
-import { entitlementsFor, type AccountRecord, type Entitlements } from "@/lib/entitlements/reader";
+import { entitlementsFor, type AccountRecord, type Entitlements, type SwitchMode } from "@/lib/entitlements/reader";
 import { brandWriteAllowed } from "./brand-write";
 
 /**
@@ -78,32 +78,33 @@ const LOW: AccountRecord = { grantTier: "low", grantEndsAt: null };
 const ENDED: AccountRecord = { grantTier: "high", grantEndsAt: new Date(NOW.getTime() - 24 * 60 * 60 * 1000) };
 
 /** The real reader's answer for an account with this record. */
-function tierOf(record: AccountRecord | null, switchOn = false): Entitlements {
-  return entitlementsFor({ record, switchOn, view: null, now: NOW });
+function tierOf(record: AccountRecord | null, mode: SwitchMode = "off"): Entitlements {
+  // Each case here plays a signed-in shaper; whether a caller is signed in at all is the gate's own first question.
+  return entitlementsFor({ record, mode, signedIn: true, view: null, now: NOW });
 }
 
 describe("brandWriteAllowed — the brand actions' gate: signed in AND a tier with branding (D-05, T-19-21; Phase 25, SRV-02)", () => {
   it("refuses a signed-out caller whatever the entitlements say", () => {
     expect(brandWriteAllowed({ userId: null, entitlements: tierOf(HIGH) })).toBe(false);
-    expect(brandWriteAllowed({ userId: null, entitlements: tierOf(HIGH, true) })).toBe(false);
+    expect(brandWriteAllowed({ userId: null, entitlements: tierOf(HIGH, "on") })).toBe(false);
     expect(brandWriteAllowed({ userId: null, entitlements: tierOf(null) })).toBe(false);
   });
 
   it("refuses a signed-in account whose tier has no branding: no record, the low tier, or a grant that has ended", () => {
     // No record at all: today's free account, and a free account under the new tiers.
     expect(brandWriteAllowed({ userId: "user_test_shaper", entitlements: tierOf(null) })).toBe(false);
-    expect(brandWriteAllowed({ userId: "user_test_shaper", entitlements: tierOf(null, true) })).toBe(false);
+    expect(brandWriteAllowed({ userId: "user_test_shaper", entitlements: tierOf(null, "on") })).toBe(false);
     // The low tier never has branding: not on today's site (only a high-tier record is today's Pro), not under the tiers.
     expect(brandWriteAllowed({ userId: "user_test_shaper", entitlements: tierOf(LOW) })).toBe(false);
-    expect(brandWriteAllowed({ userId: "user_test_shaper", entitlements: tierOf(LOW, true) })).toBe(false);
+    expect(brandWriteAllowed({ userId: "user_test_shaper", entitlements: tierOf(LOW, "on") })).toBe(false);
     // A high-tier grant whose end date has passed is a free account again.
     expect(brandWriteAllowed({ userId: "user_test_shaper", entitlements: tierOf(ENDED) })).toBe(false);
-    expect(brandWriteAllowed({ userId: "user_test_shaper", entitlements: tierOf(ENDED, true) })).toBe(false);
+    expect(brandWriteAllowed({ userId: "user_test_shaper", entitlements: tierOf(ENDED, "on") })).toBe(false);
   });
 
   it("allows a signed-in account whose record holds the high tier, on today's site and under the new tiers", () => {
     expect(brandWriteAllowed({ userId: "user_test_shaper", entitlements: tierOf(HIGH) })).toBe(true);
-    expect(brandWriteAllowed({ userId: "user_test_shaper", entitlements: tierOf(HIGH, true) })).toBe(true);
+    expect(brandWriteAllowed({ userId: "user_test_shaper", entitlements: tierOf(HIGH, "on") })).toBe(true);
   });
 
   it("asks for branding and nothing else", () => {
@@ -118,12 +119,13 @@ const SHAPER = "user_test_shaper";
 /** The old Pro mark, as it was set by hand in Clerk. Since Phase 25 it decides nothing: only the account's record does. */
 const OLD_HAND_SET_MARK = { metadata: { plan: "pro" } };
 
-function accountRecordIs(record: AccountRecord | null, options: { unreadable?: boolean; switchOn?: boolean } = {}) {
+function accountRecordIs(record: AccountRecord | null, options: { unreadable?: boolean; mode?: SwitchMode } = {}) {
   resolveEntitlements.mockResolvedValue({
     userId: session.userId,
     unreadable: options.unreadable ?? false,
     view: null,
-    entitlements: entitlementsFor({ record, switchOn: options.switchOn ?? false, view: null, now: new Date() }),
+    // Each case here plays a signed-in shaper.
+    entitlements: entitlementsFor({ record, mode: options.mode ?? "off", signedIn: true, view: null, now: new Date() }),
   });
 }
 
@@ -164,7 +166,7 @@ describe("the three brand saves ask the account's tier before they write (Phase 
       });
 
       it("still saves for the high tier with the new tiers switched on", async () => {
-        accountRecordIs(HIGH, { switchOn: true });
+        accountRecordIs(HIGH, { mode: "on" });
         expect(await save.run()).toEqual({ saved: true });
         expect(brandWrites()).toHaveLength(1);
       });
@@ -183,7 +185,7 @@ describe("the three brand saves ask the account's tier before they write (Phase 
       });
 
       it("answers locked for the low tier with the new tiers switched on", async () => {
-        accountRecordIs(LOW, { switchOn: true });
+        accountRecordIs(LOW, { mode: "on" });
         expect(await save.run()).toEqual({ saved: false, reason: "locked" });
         expect(fake.state.statements).toEqual([]);
       });
