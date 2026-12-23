@@ -165,4 +165,36 @@ describe("open access (D-01)", () => {
     expect(proxySource).toContain("/(api|trpc)(.*)");
     expect(proxySource).not.toContain("createRouteMatcher");
   });
+
+  it("the Pro files' route is open to a request and decides for itself: POST only, no guard of Clerk's, no redirect (Phase 26)", () => {
+    const proFilesRoutePath = join(APP_DIR, "api", "pro-files", "route.ts");
+    expect(existsSync(proFilesRoutePath)).toBe(true);
+
+    const stripped = stripComments(readFileSync(proFilesRoutePath, "utf8"));
+
+    // P1: one async POST function, handed to the serving code that asks the tier itself.
+    expect(stripped).toMatch(/export\s+async\s+function\s+POST\s*\(/);
+    expect(stripped).toMatch(/\bserveProFile\s*\(/);
+
+    // P2: no other HTTP method, written as a function or as a constant. A file is made by a POST and by nothing else,
+    // so a link, a prefetch or a picture tag can never ask for one.
+    for (const method of ["GET", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]) {
+      expect(stripped).not.toMatch(new RegExp(`export\\s+(?:async\\s+)?function\\s+${method}\\b`));
+      expect(stripped).not.toMatch(new RegExp(`export\\s+(?:const|let|var)\\s+${method}\\b`));
+    }
+    expect(stripped.match(/export\s+(?:async\s+)?function\b/g) ?? []).toHaveLength(1);
+
+    // P3: no route guard and no redirect. A signed-out or free caller is answered 401 or 403 by the route's own code
+    // (lib/pro-files/serve.ts), with a line the page can read; a redirect to a sign-in page would save as the "file".
+    expect(stripped).not.toMatch(/\bauth\s*\(/);
+    expect(stripped).not.toMatch(/\bcurrentUser\s*\(/);
+    expect(stripped).not.toMatch(/\bredirect\s*\(/);
+    expect(stripped).not.toMatch(/\bnotFound\s*\(/);
+    expect(stripped).not.toMatch(/\.protect\s*\(/);
+
+    // P4: proxy.ts still runs clerkMiddleware on this route and gates nothing (D-01), as for the webhook above.
+    const proxySource = stripComments(readFileSync(PROXY_PATH, "utf8"));
+    expect(proxySource).toContain("/(api|trpc)(.*)");
+    expect(proxySource).not.toContain("createRouteMatcher");
+  });
 });
