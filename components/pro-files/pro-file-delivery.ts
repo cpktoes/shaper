@@ -1,32 +1,43 @@
 /**
- * Saving a Pro file in one tap (Phase 26, D-01, D-02): the page asks the server to make the file, and the browser saves
- * what comes back, all started inside the tap.
+ * Saving a Pro file the server makes (Phase 26, D-01, D-02, D-04): the page asks the server for the file from inside
+ * the tap, and the browser saves what comes back. There are two ways to do it, both built here, and one constant,
+ * `PRO_FILE_DELIVERY`, picks the one that ships.
  *
- * Why a form and a hidden frame. Safari, an iPhone's above all, refuses a download that starts after the tap has gone
- * stale, so the page cannot first fetch the file and then save it: by the time a large file has arrived the tap is long
- * over. A plain HTML form posted inside the tap is the browser's own navigation, and the server's answer says "this is
- * a file to save", so the browser saves it itself however long the server took. The form is aimed at a hidden frame,
- * so the page the shaper is on never moves.
+ * **One tap (`"form"`, the way that ships).** Safari, an iPhone's above all, refuses a download that starts after the
+ * tap has gone stale, so the page cannot first fetch the file and then save it: by the time a large file has arrived
+ * the tap is long over. A plain HTML form posted inside the tap is the browser's own navigation, and the server's answer
+ * says "this is a file to save", so the browser saves it itself however long the server took. The form is aimed at a
+ * hidden frame, so the page the shaper is on never moves.
  *
- * How the page learns what happened. It cannot read a frame's answer, so the server sets one short-lived cookie named
- * for this tap's own token (`lib/pro-files/protocol.ts`), and this file looks for it four times a second:
+ * **Two taps (`"blob"`, the founder's fallback, D-01).** The first tap fetches the file into the page; the button then
+ * reads Save, and the second tap saves it from memory, the way Export .brd's Save already does. It works wherever a
+ * download from a fresh tap works, at the cost of holding the whole file in the page until the second tap.
  *
- * - `ok` (with the writer's counts): the file was made and is on its way.
- * - `err:<code>`: nothing was made, and why (and, for the 25-an-hour cap, the minutes to wait).
- * - nothing after 45 seconds: the file could not be made.
+ * **Switching what ships is changing the one constant below and deploying.** Nothing else changes: every screen asks
+ * `startProFile` and reads what became of the tap. Outside a production build only, a session-storage value under
+ * `PRO_FILE_DELIVERY_TEST_KEY` (`form` or `blob`) wins, so the browser tests prove both ways and the founder can try the
+ * other way on his own machine; a production build drops that branch entirely and reads the constant alone.
  *
- * The cookie is removed as soon as it has been read.
+ * How the page learns what happened. A frame's answer cannot be read, so the server sets one short-lived cookie named
+ * for this tap's own token (`lib/pro-files/protocol.ts`), and the page reads it: the one-tap way looks four times a
+ * second, the two-tap way once its fetch has its answer. `ok` (with the writer's counts) is a file made; `err:<code>`
+ * is nothing made, and why (and, beside the 25-an-hour cap, the minutes to wait). The cookie is removed as soon as it
+ * has been read.
+ *
+ * No connection (D-04): a tap the browser already knows is offline asks for nothing and says so at once; a wait that
+ * runs out, or a fetch that fails, says so too when the browser by then knows it is offline. Anything else that ends
+ * with nothing saved is a plain failure, and pressing again is the retry.
  *
  * What is sent: exactly four fields, the kind of file, the system on screen, the tap's token and the board's settings.
- * Never the shaper's logo, never a tier, never an account: the server reads those itself (D-06).
+ * Never the shaper's logo, never a tier, never an account: the server reads those itself (D-06). Nothing here reads the
+ * tier either: the screen decides whether its button is live, and the server decides again.
  *
  * `startProFile` must be called inside the tap, and nothing may be awaited before it. No file is ever asked for ahead
  * of a tap or when the board changes (D-01).
- *
- * The outcome also names `ready` (a file held in the page for a second tap) and `offline`. Plan 26-04 fills those in
- * together with the second way to save; this file builds the one-tap way only.
  */
 
+import { download } from "@/components/download";
+import { fileNameFromDisposition } from "@/components/pro-files/pro-file-copy";
 import type { UnitsSystem } from "@/lib/geometry/units";
 import type { DesignSnapshotFields } from "@/lib/models/design-snapshot";
 import {
@@ -36,12 +47,35 @@ import {
   PRO_FILE_TIMEOUT_MS,
   parseProFileResult,
   proFileCookieName,
+  proFileName,
   type ProFileErrorCode,
   type ProFileKind,
 } from "@/lib/pro-files/protocol";
 
-/** How a Pro file reaches the shaper: `"form"` is the one-tap way built here. (`"blob"`, two taps, arrives in plan 26-04.) */
-export const PRO_FILE_DELIVERY = "form" as const;
+/** The two ways a Pro file reaches the shaper: one tap through a hidden frame, or two taps from memory. */
+export type ProFileDeliveryWay = "form" | "blob";
+
+/** The way that ships. Changing this one line and deploying switches every Pro file on the site to the other way. */
+export const PRO_FILE_DELIVERY: ProFileDeliveryWay = "form";
+
+/** Outside a production build only: a session-storage key whose value, `form` or `blob`, picks the way instead. */
+export const PRO_FILE_DELIVERY_TEST_KEY = "shaper-pro-file-delivery";
+
+/**
+ * The way this tap uses. A production build reads the constant alone: the literal `process.env.NODE_ENV` is what Next
+ * replaces with "production" when it builds the live site, so the session-storage branch is dropped from it.
+ */
+export function proFileDeliveryWay(): ProFileDeliveryWay {
+  if (process.env.NODE_ENV !== "production") {
+    try {
+      const chosen = window.sessionStorage.getItem(PRO_FILE_DELIVERY_TEST_KEY);
+      if (chosen === "form" || chosen === "blob") return chosen;
+    } catch {
+      // No session storage (a locked-down browser): the constant.
+    }
+  }
+  return PRO_FILE_DELIVERY;
+}
 
 /** What a tap asks for: which file, in which system, of which board. */
 export interface ProFileRequest {
@@ -53,19 +87,31 @@ export interface ProFileRequest {
 
 /** What became of a tap. */
 export type ProFileOutcome =
-  /** The file was made and the browser is saving it. `counts` are the writer's own. */
+  /** The file was made and the browser is saving it (one tap). `counts` are the writer's own. */
   | { kind: "saved"; counts: readonly number[] }
-  /** The file is held in the page; `save()` must be called inside a second tap (plan 26-04's two-tap way). */
+  /** The file is held in the page (two taps): `save()` must be called inside the second tap. */
   | { kind: "ready"; counts: readonly number[]; fileName: string; save: () => void }
   /** The server said no, and why; `minutes` is the wait beside the cap's code. */
   | { kind: "refused"; code: ProFileErrorCode; minutes: number | null }
-  /** The browser has no connection (plan 26-04). */
+  /** The browser has no connection. */
   | { kind: "offline" }
-  /** No answer came in time. */
+  /** The file could not be made, or no answer came in time. */
+  | { kind: "failed" };
+
+/** What a fetch of a Pro file into the page came to: the file itself, or why not. */
+export type ProFileFetchResult =
+  | { kind: "file"; bytes: Uint8Array; fileName: string; mime: string; counts: readonly number[] }
+  | { kind: "refused"; code: ProFileErrorCode; minutes: number | null }
+  | { kind: "offline" }
   | { kind: "failed" };
 
 /** How long the hidden frame stays after an answer: the browser's save is still running through it. */
 const FRAME_LINGER_MS = 60_000;
+
+/** True when the browser itself says it has no connection. */
+function browserOffline(): boolean {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
 
 /** A tap's token: 16 lowercase hex characters from the browser's own random source. */
 function newToken(): string {
@@ -88,11 +134,82 @@ function removeCookie(name: string): void {
   document.cookie = `${name}=; Path=/; Max-Age=0; SameSite=Lax`;
 }
 
+/** Reads the tap's answer from its cookie and removes the cookie; null when the server set none. */
+function takeResult(token: string) {
+  const name = proFileCookieName(token);
+  const raw = readCookie(name);
+  if (raw === null) return null;
+  removeCookie(name);
+  return parseProFileResult(raw);
+}
+
+/** The four fields, and only those (D-06). */
+function formFields(request: ProFileRequest, token: string): [string, string][] {
+  return [
+    [PRO_FILE_FIELDS.kind, request.kind],
+    [PRO_FILE_FIELDS.system, request.system],
+    [PRO_FILE_FIELDS.token, token],
+    [PRO_FILE_FIELDS.payload, JSON.stringify(request.snapshot)],
+  ];
+}
+
 /**
- * Asks the server for a Pro file and lets the browser save it. Call it inside the tap. `done` settles once with what
- * happened; `cancel()` stops waiting and tidies up (after it, `done` never settles), and calling it twice is harmless.
+ * Fetches a Pro file's bytes into the page (the two-tap way's first tap; D-03's Export .brd reads its preview from
+ * this too). Offline at the call: answers `offline` at once and sends nothing. Otherwise it posts the four fields and
+ * gives up after `PRO_FILE_TIMEOUT_MS` if no answer has begun. A made file is read to its end and answered with its
+ * bytes, its name from the answer, its content type and the writer's counts; a refusal with the server's code; a fetch
+ * that fails with `offline` when the browser now says so, `failed` otherwise. Aborting `signal` ends it as `failed`.
  */
-export function startProFile(request: ProFileRequest): { done: Promise<ProFileOutcome>; cancel: () => void } {
+export async function fetchProFile(request: ProFileRequest, signal?: AbortSignal): Promise<ProFileFetchResult> {
+  if (browserOffline()) return { kind: "offline" };
+  if (signal?.aborted) return { kind: "failed" };
+
+  const token = newToken();
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener("abort", abort);
+  // Only until the answer begins: a large file may take longer than this to arrive once it is on its way.
+  const timer = window.setTimeout(abort, PRO_FILE_TIMEOUT_MS);
+  try {
+    let response: Response;
+    try {
+      response = await fetch(PRO_FILE_ROUTE, {
+        method: "POST",
+        body: new URLSearchParams(formFields(request, token)),
+        credentials: "same-origin",
+        cache: "no-store",
+        signal: controller.signal,
+      });
+    } finally {
+      window.clearTimeout(timer);
+    }
+    const result = takeResult(token);
+    if (!response.ok) {
+      if (result !== null && !result.ok) return { kind: "refused", code: result.code, minutes: result.minutes };
+      return { kind: "failed" };
+    }
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    return {
+      kind: "file",
+      bytes,
+      fileName:
+        fileNameFromDisposition(response.headers.get("content-disposition")) ??
+        proFileName(request.kind, request.snapshot.boardName),
+      mime: response.headers.get("content-type") ?? "application/octet-stream",
+      counts: result !== null && result.ok ? result.counts : [],
+    };
+  } catch {
+    // Its token's cookie, if the server got as far as setting one, is no longer wanted.
+    takeResult(token);
+    if (signal?.aborted) return { kind: "failed" };
+    return browserOffline() ? { kind: "offline" } : { kind: "failed" };
+  } finally {
+    signal?.removeEventListener("abort", abort);
+  }
+}
+
+/** One tap: a form posted into a hidden frame inside the tap; the answer read back from the token's cookie. */
+function startOneTap(request: ProFileRequest): { done: Promise<ProFileOutcome>; cancel: () => void } {
   const token = newToken();
   const cookieName = proFileCookieName(token);
 
@@ -108,13 +225,7 @@ export function startProFile(request: ProFileRequest): { done: Promise<ProFileOu
   form.action = PRO_FILE_ROUTE;
   form.target = frame.name;
   form.hidden = true;
-  const fields: [string, string][] = [
-    [PRO_FILE_FIELDS.kind, request.kind],
-    [PRO_FILE_FIELDS.system, request.system],
-    [PRO_FILE_FIELDS.token, token],
-    [PRO_FILE_FIELDS.payload, JSON.stringify(request.snapshot)],
-  ];
-  for (const [name, value] of fields) {
+  for (const [name, value] of formFields(request, token)) {
     const input = document.createElement("input");
     input.type = "hidden";
     input.name = name;
@@ -151,7 +262,8 @@ export function startProFile(request: ProFileRequest): { done: Promise<ProFileOu
       if (Date.now() - startedAt >= PRO_FILE_TIMEOUT_MS) {
         stopWaiting();
         frame.remove();
-        resolve({ kind: "failed" });
+        // The wait ran out: no connection, if the browser now knows it has none; otherwise the file could not be made.
+        resolve(browserOffline() ? { kind: "offline" } : { kind: "failed" });
       }
     }, PRO_FILE_POLL_MS);
   });
@@ -164,4 +276,49 @@ export function startProFile(request: ProFileRequest): { done: Promise<ProFileOu
   };
 
   return { done, cancel };
+}
+
+/** Two taps: the file fetched into the page; `ready` carries a `save()` for the second tap. */
+function startTwoTaps(request: ProFileRequest): { done: Promise<ProFileOutcome>; cancel: () => void } {
+  const controller = new AbortController();
+  let cancelled = false;
+  let held: { bytes: Uint8Array; fileName: string; mime: string } | null = null;
+
+  const done = new Promise<ProFileOutcome>((resolve) => {
+    void fetchProFile(request, controller.signal).then((result) => {
+      if (cancelled) return;
+      if (result.kind !== "file") {
+        resolve(result);
+        return;
+      }
+      held = { bytes: result.bytes, fileName: result.fileName, mime: result.mime };
+      resolve({
+        kind: "ready",
+        counts: result.counts,
+        fileName: result.fileName,
+        // Called inside the second tap: nothing is awaited between the tap and the save.
+        save: () => {
+          if (held !== null) download(held.fileName, held.bytes, held.mime);
+        },
+      });
+    });
+  });
+
+  const cancel = () => {
+    cancelled = true;
+    held = null;
+    controller.abort();
+  };
+
+  return { done, cancel };
+}
+
+/**
+ * Asks the server for a Pro file, one tap or two by `proFileDeliveryWay()`. Call it inside the tap. `done` settles once
+ * with what happened; `cancel()` stops the wait or the fetch and drops any file held in the page (after it, `done`
+ * never settles), and calling it twice is harmless. Offline at the tap, nothing is sent and `done` is `offline`.
+ */
+export function startProFile(request: ProFileRequest): { done: Promise<ProFileOutcome>; cancel: () => void } {
+  if (browserOffline()) return { done: Promise.resolve({ kind: "offline" }), cancel: () => {} };
+  return proFileDeliveryWay() === "blob" ? startTwoTaps(request) : startOneTap(request);
 }
