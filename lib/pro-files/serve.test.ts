@@ -298,6 +298,24 @@ describe("the request itself", () => {
     expect(r.counted).toEqual([]);
   });
 
+  // CR-01: a board the save would take, whose numbers no file can be drawn from. The .brd writer ran for minutes on the first
+  // five of these. The answer is the plain "could not be made", and nothing is built or counted.
+  it.each([
+    ["a Width of 1e12", { outline: { ...board().outline, widePointWidth: 1e12 } }],
+    ["a Width of 1e20", { outline: { ...board().outline, widePointWidth: 1e20 } }],
+    ["a Width of 1e300", { outline: { ...board().outline, widePointWidth: 1e300 } }],
+    ["a nose-tip rocker height of 1e300", { rocker: { ...board().rocker, noseTip: 1e300 } }],
+    ["a tail-12 rocker height of 1e300", { rocker: { ...board().rocker, tail12: 1e300 } }],
+  ])("%s is refused 400 here, before any builder runs, for the .brd a signed-out visitor may ask for", async (_name, change) => {
+    const r = rig(tier(["brd-export"], null).answer, { builders: { brd: async () => PRETEND_FILE } });
+    const response = await serveProFile(ask({ kind: "brd", payload: JSON.stringify({ ...board(), ...change }) }), r.deps);
+    expect(response.status).toBe(400);
+    expect(cookiesOf(response)).toEqual([cookie("err:bad")]);
+    expect(r.events).not.toContain("build");
+    expect(r.counted).toEqual([]);
+    expect(r.visitors.size).toBe(0);
+  });
+
   it("the builder is handed the checked board, the system asked for, and the time", async () => {
     const r = rig(tier(["long-sheet"]).answer);
     await serveProFile(ask({ system: "metric", payload: JSON.stringify(board("Fish 5'10\"")) }), r.deps);

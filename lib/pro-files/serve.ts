@@ -15,7 +15,9 @@
  *  f. One file at a time per shaper: a second request while their first is still being made is told to wait (429).
  *  g. The 25-an-hour cap is asked (429 with the wait in minutes). If the count cannot be read, the file is made anyway.
  *  h. The board is checked exactly as a save checks it: the same validator, the same carried-over Tip Style. A board the
- *     save would refuse is refused here (400).
+ *     save would refuse is refused here (400). Then, on top of the save's check, the numbers must be ones a file can be
+ *     drawn from (`lib/pro-files/drawable.ts`): a Width or a rocker height no board has is refused here (400), before any
+ *     builder runs. The save's own check is not touched, so no saved board is ever refused on reopening.
  *  i. For the long sheet only, the shaper's own logo is read on the server. If their brand could not be read, nothing is
  *     made (503): never a sheet without the logo for a shaper who has one.
  *  j. The file is made. If the builder fails, the answer says so (500) and nothing is counted.
@@ -36,6 +38,7 @@ import type { TipStyle } from "@/lib/geometry/blank";
 import type { UnitsSystem } from "@/lib/geometry/units";
 import { buildSnapshot, hasPhase11Blank, parseSnapshot, type DesignSnapshotFields } from "@/lib/models/design-snapshot";
 import { checkProFileCap, recordProFile, type ProFileCapAnswer, type ProFileCapStore, type ProFileVisitorCap } from "./cap";
+import { isDrawableBoard } from "./drawable";
 import { fileResponse, refusal } from "./headers";
 import { PRO_FILE_FEATURE, type ProFile, type ProFileKind } from "./protocol";
 import { isSameSiteRequest, readProFileRequest } from "./request";
@@ -155,6 +158,8 @@ export async function serveProFile(request: Request, deps: ProFileDeps): Promise
     } catch {
       return refusal("bad", token, secure);
     }
+    // A board a save would take but no file can be drawn from (a Width of 1e20 made the .brd writer run for minutes).
+    if (!isDrawableBoard(fields)) return refusal("bad", token, secure);
 
     // (i) The long sheet's logo: the shaper's own, read here, never sent by the page.
     let brandLogo: BrandLogo | null = null;
