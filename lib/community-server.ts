@@ -6,8 +6,9 @@
  * is the one reader's answer to "does this account have branding?" (`resolveEntitlements` in
  * `lib/entitlements-server.ts`, Phase 25, SRV-02): the account's own record over the one tier table, the same answer
  * the brand handoff gives. The session gives this file the account's id and nothing else; its claims are never read,
- * so a Pro mark set by hand in Clerk turns nothing on. An account whose tier could not be read is answered as free,
- * which is right for a path that only draws. The name is the session's own, read with the session's own `userId`. A
+ * so a Pro mark set by hand in Clerk turns nothing on. An account whose tier could not be read is answered as one with
+ * no record (free with the go-live switch off or on, and in its interim state what every signed-in shaper has), which
+ * is right for a path that only draws. The name is the session's own, read with the session's own `userId`. A
  * failed read (a database hiccup, or the column not there yet between a deploy and the production migration) reads as
  * no name — never a broken page, as `lib/units-server.ts` degrades.
  *
@@ -145,7 +146,7 @@ export async function resolveCommunityHandoff(): Promise<CommunityHandoff> {
       return null;
     }),
     // The account's own record, through the one reader (one read per request, shared with the brand handoff). A tier
-    // that could not be read comes back as the free answer, never as a thrown error.
+    // that could not be read comes back as the answer of an account with no record, never as a thrown error.
     resolveEntitlements(),
   ]);
   const premium = tier.entitlements.has("branding");

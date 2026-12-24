@@ -69,7 +69,8 @@ async function standInBrand(): Promise<BrandHandoff | null> {
 
 export async function resolveBrandHandoff(): Promise<BrandHandoff> {
   const { userId } = await auth();
-  // The one reader says whether this caller has branding. An account whose tier could not be read is answered as free.
+  // The one reader says whether this caller has branding. An account whose tier could not be read is answered as one
+  // with no record: free with the go-live switch off or on, and in its interim state what every signed-in shaper has.
   const tier = await resolveEntitlements();
   const branding = tier.entitlements.has("branding");
   if (!userId) {
