@@ -661,9 +661,16 @@ test.describe("the name in the band on a phone (quick 261008-raw; Phase 18 D-21)
   test("p1b. a board with no name yet: Untitled whole on TEMPLATE, VOLUME and FINS at 360 wide; on ROCKER and RAILS it follows the room rule", async ({
     page,
   }) => {
+    test.setTimeout(240_000);
     await page.setViewportSize({ width: 360, height: 780 });
     for (const label of SCREEN_ORDER) {
-      await page.goto(screenHref(label));
+      // Each move is made again if the development server's live reload overtakes it (the same race as plan 26-08's
+      // gotoLanded): the first visit to a screen builds it, and the build's "Fast Refresh had to perform a full reload"
+      // reloads the page being left. A production build has no live reload. What the test checks is unchanged.
+      await expect(async () => {
+        await page.goto(screenHref(label));
+        await expect(page).toHaveURL((url) => url.pathname === new URL(screenHref(label), url).pathname, { timeout: 5_000 });
+      }).toPass({ timeout: 60_000 });
       await expectSlotName(page, "Untitled");
       const where = `${label} Untitled at 360`;
       const m = await measureStrip(page);

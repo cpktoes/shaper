@@ -154,6 +154,13 @@ It runs today's rules whatever the setting says, so your own hand-marked account
   - Open TEMPLATE's print window, pick One Long Sheet and press Download PDF: it reads "Preparing…", saves, and opens as
     a PDF.
   - Press **Export .brd File**: its preview opens. Press Save .brd File: the file saves.
+  - These four presses also prove one more thing: that the small helper thread every file is now made in (it keeps a
+    file that goes wrong from holding up the whole server) starts on Vercel. If it does not, every file reads "could
+    not be made". Nothing hangs and nobody gets a file they should not, but stop and say so.
+- [ ] The fresh sign-in after a stale one. Signed in as Pro, leave the 3D page in a background tab for a few minutes,
+  come back and press **Export STEP File** at once. If it reads "try again", press it a second time: the second press
+  should save. (A sign-in that has gone stale in a sleeping tab is renewed on the spot by the page; the test browsers
+  cannot watch this happen, so it is yours to see.)
 - [ ] On your real iPhone, in Safari, on the same Preview link, signed in: do the same four, once on Wi-Fi. Then press
   Export STEP File once more on mobile data, with Wi-Fi switched off. One tap should save each file.
 - [ ] What to do if something is wrong: a file that fails, arrives cut short or will not open means stop, no go-live, and
@@ -161,6 +168,9 @@ It runs today's rules whatever the setting says, so your own hand-marked account
   the two-tap way (see "If something goes wrong", item a).
 - [ ] If this look will take more than a few minutes, delete your file first (step 8) and write it again before step 7.
   It must not sit in the folder while you wait.
+- [ ] Read the Privacy page on the Preview. Its new paragraph, "Files we make for you.", is a first draft for you to
+  read and word as you like before go-live, and the page's effective date is yours to set. An agent did not change the
+  date.
 
 ### 7. Immediately before the push, run steps 4 and 5 again
 
@@ -197,6 +207,9 @@ It runs today's rules whatever the setting says, so your own hand-marked account
   new board can be made private, and the Pro files (long sheet, STEP, the 3D board's CAD files) still open.
 - [ ] Sign in as an account with no Pro mark. Check that the four files save, that Make private works on a board, and
   that a board you save new starts public.
+- [ ] The fresh sign-in after a stale one, once more on the live site: signed in as Pro, leave the 3D page in a
+  background tab for a few minutes, come back and press Export STEP File. If it reads "try again", the second press
+  should save.
 - [ ] Signed out: Export .brd File and its preview work. The STEP, the 3D .dxf and the long sheet are greyed.
 - [ ] Open a Community Board Shop board whose maker has a logo; the logo should still show on its preview.
 - [ ] Try one STEP file on your iPhone on mobile data once more. A very slow connection cannot be tried by a test, so
@@ -397,7 +410,47 @@ last commit before the phase's first code.
   - `lib/geometry/`: identical, so no board maths changed (D-15).
   - Baseline pictures (every `*-snapshots` folder under `e2e/`): identical, none re-recorded.
 
-What the gate could not prove, and who proves it:
+### Proven on development (Phase 26), again at HEAD after the code-review fixes
+
+This is a second record, run on 2026-12-23 at the end of the day, at the head of the branch after the code review's fixes
+and the security check (39 files changed since the record above, which stays as it was). It was run in a copy of the code
+on the development branch, with the go-live switch pinned off, exactly as the first record was. The code under test is
+commit `19cf5e0b`; the three test-only commits that follow it (below) changed nothing a shaper sees.
+
+- **Types and lint.** `npx tsc --noEmit`: no errors (exit 0). `npm run lint`: 0 errors and the same three old warnings.
+- **Unit tests (`npx vitest run`).** 382 files and 18,906 tests: 18,903 passed, 2 skipped on purpose, 1 failed on the first
+  run. The one was `lib/geometry/brd-fit.test.ts`, "gives exactly the fit it gives when it searches again, for a wingless
+  board, and says so in far less time", a timing comparison that read 517.8 ms against a 494.9 ms limit while the whole suite
+  was running at once (about 11 minutes). Run alone it passed three times out of three (165 of 165 each time, about 41 s
+  each). Counted as a load flake, with both results.
+- **The whole browser suite (switch off), phone and computer profiles, one run.** 4,704 test slots, 5.7 hours:
+  2,907 passed, 1,773 skipped on purpose, 24 failed. Run again on a fresh server (`--last-failed`): 20 passed, 4 failed.
+  - **Known iPhone failures, left failing on purpose, exactly as written in `26-IPHONE-TESTS.md`:**
+    `brd-fit-preview.spec.ts` b10 (iPhone; it also failed on the computer in the long run and passed there on the fresh
+    server) and `tip-below-center.spec.ts:35`. Both failed again in the same way.
+  - **One more failed again in the batch and was a test, not the app:** `board-name-band.spec.ts:661` (p1b, iPhone). The same
+    first-visit-builds-the-screen race as the others in `26-IPHONE-TESTS.md` ("A second one of the same kind"), plus a 30 s
+    limit it ran past. It failed alone three times out of three, then after the test was changed (its moves made again if
+    overtaken, and the 240 s limit its neighbours have) it passed alone twice on the iPhone and once on the Android phone.
+  - **One passed alone and is a load flake:** `viewer-toolbar.spec.ts:155` (Android), "visible toolbar button is missing a
+    bounding box", failed in the long run and again in the batch, then passed alone 3 times out of 3 (20.5 s, 19.4 s,
+    19.2 s). It is the same test, with the same message, that the first record already counted as a load flake.
+  - **Nineteen more failed once in the long run and passed on the fresh server** (load flakes): iPhone
+    `board-lock.spec.ts:381`, `board-rack-phone.spec.ts:338`, `brd-fit-preview.spec.ts` b7, b38 and b33,
+    `phone-sideways-top-bar.spec.ts:328` and `:340`, `step-nav.spec.ts:87` and `:312`, `three-d-export.spec.ts:506`,
+    `viewer-toolbar.spec.ts:233`; Android `board-file.spec.ts:312`, `board-lock-screens.spec.ts:639` and `:672`,
+    `fit-defaults.spec.ts:268`, `privacy.spec.ts:90` (its first page took longer than the test's 30 s to build); computer
+    `contact.spec.ts:102`, `rocker-cut.spec.ts:165`, `site-footer.spec.ts:61`. The iPhone's `privacy.spec.ts:90` (the one
+    fixed at this gate) passed in the long run.
+  - Test changes made at this gate, all in test files, none loosening what a test checks: `e2e/privacy.spec.ts` (the move to
+    RAILS made again if overtaken; the iPhone failure the security check carried) and `e2e/board-name-band.spec.ts` (p1b, as
+    above). No helper and no baseline picture changed.
+- **The production-build specs (`npm run test:e2e:prod`).** 78 passed, 9 skipped on purpose, 0 failed, exit 0 (2.2 minutes).
+- **Comparisons against the starting point (`5910f8af`).** `package.json`, `package-lock.json` and `lib/geometry/`: identical.
+  Every `*-snapshots` folder under `e2e/`: identical, none re-recorded. Since `19cf5e0b` only the checklist, the iPhone
+  write-up and the two test files above changed; nothing under `lib/`, `app/` or `components/`.
+
+What neither record of the gate could prove, and who proves it:
 
 - **A 25 MB file sent whole by Vercel** (Vercel's own 4.5 MB reply limit): only Vercel can show it. Step 6, the Preview
   look, saves a 12'0" board's STEP and 3D .dxf and checks each file's size.

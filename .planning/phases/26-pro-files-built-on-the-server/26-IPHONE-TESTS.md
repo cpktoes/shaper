@@ -104,6 +104,32 @@ Each spec was then run on its own on each profile, on the test server:
 profile, and 2 are left failing with the reason in their row**: b10, whose own five-second check times this machine's
 test browser, and the tip-below-centre test, which points at a real four-second freeze on pressing Bottom.
 
+## One more of the same kind, found at the push gate (2026-12-23)
+
+`e2e/privacy.spec.ts:90` ("the visit counter is on every page, exactly once") failed on the iPhone profile only, alone as
+well as in the long run, with `Navigation to "/design/rails" is interrupted by another navigation to "/privacy"`. It also
+failed at commit `b14abfd0`, before the review fixes, so the fixes did not cause it.
+
+**Measured first.** Run alone on the iPhone profile on a fresh test server, it failed twice in a row, and each time the
+server's log printed `Fast Refresh had to perform a full reload` just before the failure. The test opens `/privacy`, then
+moves to `/design/rails`, a screen it has not built yet: the first visit builds it, and the build's live reload reloads the
+page being left, which overtakes the move. It is the same race as l5 and b15 above, nothing else. The computer and Android
+profiles passed because the build finished before the move on those.
+
+**Fixed the same way as plan 26-08 did.** The one move to `/design/rails` is now made again if it is overtaken (a retry for
+up to 60 s that checks the page really is `/design/rails`). The check the test makes is unchanged: after the move, exactly
+one visit-counter script on the page it lands on. After the change it passed on the iPhone (30 s), and it passed twice on
+each of the three profiles in one run. Only `e2e/privacy.spec.ts` changed; nothing under `lib/`, `app/` or `components/`.
+
+**A second one of the same kind, found by the full run at the same gate.** `e2e/board-name-band.spec.ts:661` (p1b, "a board
+with no name yet", iPhone) failed in the long run with `Navigation to "/design/rocker" is interrupted by another navigation
+to "/design/outline"`, and failed again alone, three times out of three. The cause is the same live reload: the test walks all
+eight screens one after another on the iPhone's slow test server, and each first visit builds that screen. Once the moves were
+made again, the test ran past its own 30-second default instead (about 31 to 35 s on the iPhone, the screens building one by
+one), so it now carries the same 240-second limit its neighbours in that file already have. With both changes it passed twice
+on the iPhone and once on the Android phone (the computer skips it). Every figure and word it checks is unchanged. This one was
+not on the list the founder was given, so it is written here: on a production build it has no builds to wait for.
+
 ## On your iPhone
 
 On the live site after go-live, in Safari on your own iPhone:
