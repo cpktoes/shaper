@@ -121,6 +121,15 @@ up to 60 s that checks the page really is `/design/rails`). The check the test m
 one visit-counter script on the page it lands on. After the change it passed on the iPhone (30 s), and it passed twice on
 each of the three profiles in one run. Only `e2e/privacy.spec.ts` changed; nothing under `lib/`, `app/` or `components/`.
 
+**A second one of the same kind, found by the full run at the same gate.** `e2e/board-name-band.spec.ts:661` (p1b, "a board
+with no name yet", iPhone) failed in the long run with `Navigation to "/design/rocker" is interrupted by another navigation
+to "/design/outline"`, and failed again alone, three times out of three. The cause is the same live reload: the test walks all
+eight screens one after another on the iPhone's slow test server, and each first visit builds that screen. Once the moves were
+made again, the test ran past its own 30-second default instead (about 31 to 35 s on the iPhone, the screens building one by
+one), so it now carries the same 240-second limit its neighbours in that file already have. With both changes it passed twice
+on the iPhone and once on the Android phone (the computer skips it). Every figure and word it checks is unchanged. This one was
+not on the list the founder was given, so it is written here: on a production build it has no builds to wait for.
+
 ## On your iPhone
 
 On the live site after go-live, in Safari on your own iPhone:
