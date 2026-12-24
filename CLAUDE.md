@@ -209,7 +209,7 @@ step reads in Imperial exactly as it always did.
   every slice; the side view also draws the bottom at the rail before the rails are shaped, a dashed line worked out from
   the board in `lib/geometry/side-profile.ts` beside the file's own bottom at the stringer, stretched with BOTTOM's Height
   buttons opening at ×4, and its facts line quotes the file's thickness at the stringer and the side profile's maximum;
-  quick 261112-lmr) and the file is saved from the preview's Save .brd File. The DXF, STL and XYZ writers stay in `lib/export/`, tested and no longer offered. One list, `NAV_LINKS` in `components/site-nav.tsx`, feeds the top row, the
+  quick 261112-lmr) and the file is saved from the preview's Save .brd File. The DXF, STL and XYZ writers stay in `lib/export/`, tested and no longer offered; since Phase 26 no page can reach them (the page function that zipped them is gone), and if the zip ever comes back the server makes it like the other Pro files. The STEP file, the 3D .dxf, the .brd and the One Long Sheet are all made by the server (`app/api/pro-files/route.ts`), and `lib/export/pro-files-source.test.ts` holds every file a browser loads away from the code that writes them. One list, `NAV_LINKS` in `components/site-nav.tsx`, feeds the top row, the
   ☰ sheet's tiles and Back + Next alike
 - `components/design/design-store.tsx` — the shared board-design state
 - `components/{outline,rocker,bottom,rails,volume,fins,summary,3d}/` — per-screen UI
