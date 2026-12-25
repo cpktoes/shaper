@@ -184,6 +184,11 @@ Archives: [v1.7](milestones/v1.7-ROADMAP.md) · [v1.6](milestones/v1.6-ROADMAP.m
 Opened 2026-12-20 on branch `turn-on-pro` at the founder's word ("let's start v1.7 Turn on Pro using GSD there's a lot to
 discuss here" — renumbered v1.8, since photo tracing took v1.7). The build guide's M5. Phases are numbered from 24.
 
+**So far (2026-12-24):** Phases 24–26 of nine are done. Stripe is set up in test mode; one tier table and one reader decide
+every lock, and Pro is held in the app's own account record instead of a mark in Clerk; the STEP file, the 3D .dxf, the
+One Long Sheet and the .brd are made on the server. Live as main `469dacb6` in the interim state: every signed-in shaper
+has every Pro feature until charging starts. Next, Phase 27: tier names, the pricing page and the locks.
+
 **Goal:** Let shapers pay for Shaper Assistant through a simple three-tier plan — a free tier plus a low-volume and a
 high-volume paid tier — that feels like great value: cheap enough that people leave auto-pay on, priced so the app is
 profitable and never looks cheap.
@@ -498,4 +503,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-20 after opening milestone v1.8 Turn on Pro*
+*Last updated: 2026-12-24 after Phase 26, live with Phase 25*

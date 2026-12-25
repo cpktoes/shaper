@@ -2,44 +2,44 @@
 gsd_state_version: 1.0
 milestone: v1.8
 milestone_name: Turn on Pro
-current_phase: 26
-current_phase_name: pro-files-built-on-the-server
-status: executing
-stopped_at: Phase 26 planned — 9 plans in 6 waves, checker passed; next /gsd-execute-phase 26
-last_updated: "2026-12-23T10:05:59.197Z"
-last_activity: 2026-12-23
-last_activity_desc: Phase 26 execution started
+current_phase: 27
+current_phase_name: Tier Names, the Pricing Page and the Locks in the Page
+status: planning
+stopped_at: Phase 26 complete and live (main 469dacb6); next /gsd-discuss-phase 27
+last_updated: "2026-12-25T07:50:35.474Z"
+last_activity: 2026-12-24
+last_activity_desc: Phase 26 complete, transitioned to Phase 27
 progress:
   total_phases: 9
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 23
-  completed_plans: 14
-  percent: 22
+  completed_plans: 23
+  percent: 33
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-20)
+See: .planning/PROJECT.md (updated 2026-12-24)
 
 **Core value:** The rail-band and fin-placement calculators produce numbers a shaper trusts enough to cut foam to — everything else supports that.
-**Current focus:** Phase 26 — pro-files-built-on-the-server
+**Current focus:** Phase 27 — Tier Names, the Pricing Page and the Locks in the Page
 
 ## Current Position
 
-Phase: 26 (pro-files-built-on-the-server) — EXECUTING
-Plan: 1 of 9
-Status: Executing Phase 26
-Last activity: 2026-12-23 — Phase 26 execution started
+Phase: 27 — Tier Names, the Pricing Page and the Locks in the Page
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-24 — Phase 26 complete, transitioned to Phase 27
 
-Progress: [██████████] 100% (v1.8)
+Progress: [███░░░░░░░] 33% (v1.8, 3 of 9 phases)
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 201
+- Total plans completed: 210
 - Average duration: - min
 - Total execution time: 0 hours
 
@@ -69,6 +69,7 @@ Progress: [██████████] 100% (v1.8)
 | 23 | 6 | - | - |
 | 24 | 6 | - | - |
 | 25 | 8 | - | - |
+| 26 | 9 | - | - |
 
 **Recent Trend:**
 
@@ -192,14 +193,14 @@ Recent decisions affecting current work:
 - Phase 23 LIVE (2026-12-20, main 945f5888): photo tracing on TEMPLATE and WINGS, merged with the live Millennium blanks; the overnight full suite, unit and e2e:prod green or explained; then quicks 261220-j91 and 261220-k0m LIVE as main 14dcf49f
 - Milestone v1.7 closed (2026-12-20) at the founder's word ("Yes, close v1.7"): Phase 23 archived to `milestones/v1.7-phases/`; next v1.8 — Turn on Pro
 - Milestone v1.8 roadmap created (2026-12-20) from the research and the founder's decisions of the same day: nine phases — 24 Stripe confirmed and set up in test mode (no requirement of its own), 25 one tier table behind every check, 26 Pro files built on the server, 27 tier names + pricing page + the locks in the page, 28 saved-board limits, 29 paying, 30 the founders' reward, 31 terms, privacy, a billing FAQ and the announcement, 32 the test-money run-through and go-live; 34/34 requirements mapped; Stripe directly in place of Clerk Billing; a switch keeps the live site as it is until Phase 32
+- Phases 25 and 26 LIVE together (2026-12-24, main 469dacb6): migrations 0021 and 0022 and the move of the 12 marked accounts run and read back by the founder; `SHAPER_TIERS_LIVE` = `interim` on Production, so every signed-in shaper has every Pro feature, with no board limit, until charging starts, and new boards still start public without a Pro grant
 
 ### Pending Todos
 
-11 pending: the same five carried through the v1.6 and v1.7 closes, plus six from Phase 24 (2026-12-21); the photo-tracing to-do of 2026-12-18 closed with Phase 23, and every other to-do is closed under `.planning/todos/completed/`:
+10 pending: four carried through the v1.6 and v1.7 closes, plus six from Phase 24 (2026-12-21); building the Pro files on the server closed with Phase 26 (2026-12-24), the photo-tracing to-do of 2026-12-18 closed with Phase 23, and every other to-do is closed under `.planning/todos/completed/`:
 
 - [major/export] Read and write quad and five-fin setups in a .brd (waits on a quad file saved from a licensed AkuShaper) — `.planning/todos/pending/2026-11-14-read-and-write-quad-and-five-fin-setups-in-a-brd.md`
 - [minor/export] Belly bottoms and Symmetrical (50/50) rails in the .brd import (the founder, 2026-11-16; set aside during quick 261116-jqz) — `.planning/todos/pending/2026-11-16-belly-bottoms-and-symmetrical-rails-in-the-brd-import.md`
-- [major/premium] Build the Pro files (long sheet, STEP, 3D .dxf) on the server before paid tiers launch — v1.8's Phase 26 — `.planning/todos/pending/2026-12-10-build-pro-files-on-the-server-before-paid-tiers.md`
 - [testing, no severity set] The iPhone board-file preview browser tests stall at "Reading the file…" under the webpack dev server only, and did so before Phase 22 — `.planning/todos/pending/2026-12-15-iphone-board-file-preview-tests-stall-before-phase-22.md`
 - [blanks, no severity set] Phase 22 leftovers for quick tasks — the GUIDE words page's Shortboard figures, two hair-width custom-rocker rules, the words tests on the printed blank, the picker's maker+name search, the seven new blanks' store links, the no-Natural blanks' printed figures, the review's seven Info items — `.planning/todos/pending/2026-12-15-phase-22-leftovers-for-quick-tasks.md`
 - [billing] Repeat the California test checkout on or after 2027-01-01 and record the real tax rate (Phase 24, D-17) — `.planning/todos/pending/2026-12-21-repeat-the-california-test-checkout-on-or-after-2027-01-01.md`
@@ -215,7 +216,6 @@ Recent decisions affecting current work:
 - [Phase 12 → Phase 13 item 4] The five verifier questions were answered on 2026-09-28 (see Decisions); their code lands as quick tasks 4a (the 1/4" floor, the tip minimum and the rewording) and 4b (Deck Skin 0–50 mm)
 - [Phase 13] Deadline: the founder shows the app to many shapers on Saturday 2026-10-10; freeze on Wednesday 2026-10-07 evening, after which only rehearsal fixes land
 - [v1.8, Phase 24] Whether Stripe Managed Payments accepts a US sole proprietor selling from California is unconfirmed; if it says no, the fallback is Stripe Tax with the founder registering for California sales tax (SB 122 taxes SaaS there from 2027-01-01) — a CPA's word is wanted either way (research/SUMMARY.md)
-- [v1.8, Phase 26] Unproven until the phase's research: jsPDF inside Next's server build for the One Long Sheet, and a download started by a form POST in Safari on a real iPhone and from the Home Screen app
 - [v1.8] Vercel previews read the production database — no live Stripe key may ever reach a preview (research/PITFALLS.md); live keys arrive only at Phase 32
 
 ### Quick Tasks Completed
@@ -752,13 +752,14 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-22T21:15:44.773Z
-Stopped at: Phase 26 context gathered
-Resume file: /Users/kontoes/Code/shaper/.claude/worktrees/photo-trace-int/.planning/phases/26-pro-files-built-on-the-server/26-CONTEXT.md
-Next action: once the founder approves the roadmap, /gsd-discuss-phase 24 — Stripe Confirmed and Set Up in Test Mode (no screens): whether Stripe Managed Payments sells for a US sole proprietor in California, how a founder's price lives in Stripe, and every price in test mode
+Last session: 2026-12-25T07:50:35.474Z
+Stopped at: Phase 26 complete and live (main 469dacb6, 2026-12-24)
+Resume file: None
+Next action: /gsd-discuss-phase 27 — Tier Names, the Pricing Page and the Locks in the Page
 
 ## Operator Next Steps
 
-- Approve the v1.8 roadmap (Phases 24–32), then /gsd-discuss-phase 24; Phase 24 starts with the founder's own Stripe account and its Managed Payments application, which may take days to answer, so it is worth starting first
+- /gsd-discuss-phase 27 — the tier names (picked by the founder from a mocked-up pricing page), the pricing page, and the locks in the page
+- The belly + Symmetrical (50/50) quick task Phase 26 set aside until after this go-live (26-CONTEXT.md D-15): it changes RAILS' drawing and saved boards' litres, so it needs a before/after litres list for the founder to approve
 - When more of the makers' blank files arrive, rerun Phase 22's generator in the main checkout, commit the generated file and go live after the gate; then the founder seeds production from his own connection file and reads it back with `--check` (no new migration is needed)
 - Pick up the Phase 22 leftovers as quick tasks when convenient (the seven new blanks' store links first, once he has them)
