@@ -1,9 +1,9 @@
 ---
 phase: 26-pro-files-built-on-the-server
 verified: 2026-12-23T23:55:00Z
-status: human_needed
-score: 3/4 must-haves verified (the fourth, success criterion 1, is proven on a computer in the test browsers and waits on the founder's real-iPhone check)
-behavior_unverified: 1
+status: passed
+score: 4/4 must-haves verified (the fourth, success criterion 1, by the founder on a real iPhone, 2026-12-24)
+behavior_unverified: 0
 overrides_applied: 0
 re_verification: no
 requirements:
@@ -38,6 +38,9 @@ human_verification:
 ---
 
 # Phase 26: Pro Files Built on the Server Verification Report
+
+> **Close-out, 2026-12-24:** the seven checks this report left to the founder all passed, on the Preview and then on the
+> live site (`26-UAT.md`). The report below is as written on 2026-12-23, before them.
 
 **Phase Goal:** The One Long Sheet, the STEP file, the 3D `.dxf` and the `.brd` export are made on the server and handed only to a shaper whose tier includes them, so none of them can be taken for free
 **Verified:** 2026-12-23, against HEAD of `turn-on-pro` (merge cc8650c1)
