@@ -43,13 +43,19 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  overlay,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
+  /**
+   * Props for the ground behind this window. Left out, the ground is the shared one. A window opened inside another
+   * draws no ground of its own unless this asks for it with `forceRender`.
+   */
+  overlay?: DialogPrimitive.Backdrop.Props
 }) {
   return (
     <DialogPortal>
-      <DialogOverlay />
+      <DialogOverlay {...overlay} />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
