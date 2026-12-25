@@ -11,13 +11,24 @@
  * Board, See-through, Crop Width (quick 261220-k0m, drawn only while Crop to This Board is on), Remove Photo, then the
  * length note and the privacy line; with none, Upload Photo…, the shooting line (D-17) and the two notes. A small dot on the Camera says a picture is in, shown or hidden (D-01).
  *
- * Free for everyone, signed in or not: no lock, no Pro mark, no sign-in check (D-14). It only changes what is seen —
- * every control calls a photo-store setter and nothing else, never the board — so every control is `data-lock-exempt`.
+ * Tracing from a photo comes with the low tier once charging is on (Phase 27, TIER-04). Until then it is open to
+ * everyone, signed in or not, exactly as it always was (D-14), and so is a shaper whose record could not be read. For a
+ * shaper whose tier lacks it the Camera keeps its place, size and colour and gains a small padlock at its corner; a press,
+ * or a press on the chip's words, opens the lock window and never the menu or a file window. A photo already on the drawing
+ * is left alone: nothing here takes it away, and the chip's eye and its remove keep working. The lock is only drawn here:
+ * the photo never leaves the browser, so there is nothing for a server to refuse.
+ *
+ * It only changes what is seen — every control calls a photo-store setter and nothing else, never the board — so every
+ * control is `data-lock-exempt`.
  */
 import { CameraIcon, CropIcon, CrosshairIcon, EyeIcon, EyeOffIcon, Trash2Icon, UploadIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { EditHoldContext, type EditHold } from "@/components/design/edit-hold";
 import { sliderValue } from "@/components/design/slider-row";
+import { lockedName, lockedNote } from "@/components/locks/lock-copy";
+import { LockedNote, PadlockBadge } from "@/components/locks/padlock";
+import { PlanLockDialog } from "@/components/locks/plan-lock-dialog";
+import { useLock } from "@/components/locks/use-lock";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
@@ -197,6 +208,43 @@ function PhotoDot() {
 export function PhotoGuideButton({ host }: { host: PhotoGuideHostState }) {
   const photo = host.photo;
   const hasPhoto = photo !== null;
+  const photoLock = useLock("photo-trace");
+
+  // One flag, `host.menuOpen`, opens the menu or the lock window, whichever this shaper gets. If the tier changes while
+  // it is open (a visitor signs in from the lock window, or a plan ends with the menu open) it is closed, so the other
+  // one never opens on its own: a shaper always presses the Camera for it.
+  const padlocked = photoLock === "padlock";
+  const wasPadlocked = useRef(padlocked);
+  useLayoutEffect(() => {
+    if (wasPadlocked.current === padlocked) return;
+    wasPadlocked.current = padlocked;
+    host.setMenuOpen(false);
+  }, [padlocked, host]);
+
+  if (photoLock === "padlock") {
+    // Locked (D-06): the same button in the same place. The badge is drawn outside the layout and takes no press, so
+    // nothing on the toolbar moves. The photo is read for the dot alone.
+    return (
+      <>
+        <LockedNote note={lockedNote(PHOTO_GUIDE_COPY.button, "photo-trace")}>
+          <ViewerToolbarButton
+            label={lockedName(PHOTO_GUIDE_COPY.button, "photo-trace")}
+            title=""
+            data-photo-guide-button
+            data-lock-exempt
+            onClick={() => host.setMenuOpen(true)}
+            className={cn("relative", CAMERA_TOUCH_BOX)}
+          >
+            <CameraIcon className="size-6" />
+            {hasPhoto && <PhotoDot />}
+            <PadlockBadge />
+          </ViewerToolbarButton>
+        </LockedNote>
+        <PlanLockDialog subject="photo-trace" open={host.menuOpen} onOpenChange={host.setMenuOpen} />
+      </>
+    );
+  }
+
   return (
     <Popover open={host.menuOpen} onOpenChange={(open) => host.setMenuOpen(open)}>
       <PopoverTrigger
