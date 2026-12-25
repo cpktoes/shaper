@@ -24,6 +24,11 @@
  * stands — except on the founder's own rack, where a board he hid offers `Unhide` in that place, in plain ink (quick
  * 261213-363, the founder's ruling of 2026-12-13). Which row shows is `rackShopRowOf`'s one rule.
  *
+ * Phase 27 (D-13): once charging has started, a signed-in shaper whose plan has no private boards finds `Make Private` on
+ * a public board, in plain ink with the paid padlock (the accent circle, never the muted padlock of the lock row below).
+ * It is not greyed. Choosing it closes the menu and calls `onLockedPrivate`: the rack opens the lock window beside itself,
+ * never inside this popup, and nothing about the board changes.
+ *
  * Phase 15 (the Move rows, D-12): given `moves`, the menu opens with `Move left` and `Move right`
  * above a divider, then today's three rows exactly as they were. A move that can't happen (the first
  * saved board's Move left, the last board's Move right) is dimmed and inert but keeps its place, so
@@ -35,6 +40,8 @@
 import { Menu } from "@base-ui/react/menu";
 import { GlobeIcon, LockIcon, MoreVerticalIcon } from "lucide-react";
 import { BOARD_LOCK_COPY } from "@/components/design/board-lock-copy";
+import { lockedName } from "@/components/locks/lock-copy";
+import { PadlockBadge } from "@/components/locks/padlock";
 import { RACK_COPY, rackShopRowOf } from "@/components/setup/rack-config";
 import type { RackShopState } from "@/lib/models/rack-models";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
@@ -84,6 +91,10 @@ interface RackCardMenuProps {
   canUnhide?: boolean;
   /** Unhide was chosen: the board goes back in the Shop. */
   onUnhide?: () => void;
+  /** Whether private boards are padlocked for this shaper (Phase 27, D-13): a public board then offers Make Private. */
+  privateLocked?: boolean;
+  /** The padlocked Make Private was chosen: the rack opens the lock window. It never changes the board. */
+  onLockedPrivate?: () => void;
   /** Move left / Move right above a divider (the hover rack; the swipe rack only with D-11 on). */
   moves?: RackCardMoves;
   /** The menu opened or closed. */
@@ -105,11 +116,13 @@ export function RackCardMenu({
   onMakePublic,
   canUnhide = false,
   onUnhide = () => {},
+  privateLocked = false,
+  onLockedPrivate = () => {},
   moves,
   onOpenChange,
   className,
 }: RackCardMenuProps) {
-  const shopRow = rackShopRowOf({ shop, premium, canUnhide });
+  const shopRow = rackShopRowOf({ shop, premium, canUnhide, privateLocked });
   return (
     <Menu.Root onOpenChange={onOpenChange ? (open) => onOpenChange(open) : undefined}>
       {/* Same fixed-square idiom phone-menu.tsx uses for its own icon-only trigger — 28px drawn
@@ -179,6 +192,17 @@ export function RackCardMenu({
             {shopRow === "unhide" && (
               <Menu.Item data-rack-unhide onClick={onUnhide} className={cn(ROW_CLASS, "text-surf-ink")}>
                 {SHOP_COPY.rack.unhide}
+              </Menu.Item>
+            )}
+            {shopRow === "locked-private" && (
+              <Menu.Item
+                data-rack-make-private
+                aria-label={lockedName(SHOP_COPY.rack.makePrivate, "private-boards")}
+                onClick={onLockedPrivate}
+                className={cn(ROW_CLASS, "text-surf-ink")}
+              >
+                {SHOP_COPY.rack.makePrivate}
+                <PadlockBadge className="static ml-auto flex-none" />
               </Menu.Item>
             )}
             <Menu.CheckboxItem

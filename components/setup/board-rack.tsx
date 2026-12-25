@@ -43,6 +43,10 @@
  * Quick 261213-363 (the founder's ruling of 2026-12-13): on the founder's own rack a board he hid offers Unhide, which puts
  * it back in the Shop at once (`handleUnhide`). Whether this is the founder is `canUnhide`, one boolean the server decided;
  * `unhideModel` decides again on the server.
+ *
+ * Phase 27 (D-13): once charging has started, a signed-in shaper whose plan has no private boards finds a padlocked Make
+ * Private on a public board. Choosing it opens the lock window, mounted here beside the rack's other dialogs, and does
+ * nothing else: no save, no change to the board, nothing in the status pill.
  */
 
 import {
@@ -62,6 +66,8 @@ import { useCommunity } from "@/components/community-provider";
 import { BOARD_LOCK_COPY } from "@/components/design/board-lock-copy";
 import { useDesign } from "@/components/design/design-store";
 import { useCoarsePointer } from "@/components/design/use-viewer-media";
+import { PlanLockDialog } from "@/components/locks/plan-lock-dialog";
+import { useLock } from "@/components/locks/use-lock";
 import { downloadBoardFile } from "@/components/setup/board-file-download";
 import { DeleteConfirmDialog } from "@/components/setup/delete-confirm-dialog";
 import { HoverRack } from "@/components/setup/hover-rack";
@@ -140,6 +146,14 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
    * follows, until the page redraws with the saved state on a new row (as `chosenLocks` does for the lock). */
   const [chosenShop, setChosenShop] = useState<Record<string, { model: RackModel; shop: RackShopState }>>({});
   const premium = useEntitlements().has("private-boards");
+  // Padlocked only once charging has started, for somebody signed in whose plan lacks private boards; never for a shaper
+  // whose record could not be read (the lock then answers open, D-16).
+  const privateLock = useLock("private-boards");
+  const { signedIn } = useEntitlements();
+  const privateLocked = privateLock === "padlock" && signedIn;
+  const [privateLockOpen, setPrivateLockOpen] = useState(false);
+  // The shaper's plan now has private boards: the window is closed for good, so it can never come back on its own.
+  if (privateLockOpen && !privateLocked) setPrivateLockOpen(false);
   // The server refusing a board's way into the Shop for want of a display name opens the Pick a display name box
   // (quick 261215-s5k); the shaper presses Duplicate or Make public again once a name is saved.
   const { askForDisplayName } = useCommunity();
@@ -272,7 +286,7 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
   if (boards.length === 0) return null;
 
   const openKey = hasInProgress ? IN_PROGRESS_KEY : modelId;
-  const frozen = renamingModel !== null || deletingModel !== null || makingPublic !== null || menuOpen;
+  const frozen = renamingModel !== null || deletingModel !== null || makingPublic !== null || privateLockOpen || menuOpen;
   // The saved boards in the order they stand, from the boards the rack DRAWS: drop places and the
   // Move rows are worked out against those, so a board the browser couldn't draw (left out by
   // useRackBoards) never shifts a move by one place (code review IN-01).
@@ -595,6 +609,8 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
         onMakePublic={model ? () => handleMakePublic(model) : undefined}
         canUnhide={canUnhide}
         onUnhide={model ? () => void handleUnhide(model) : undefined}
+        privateLocked={privateLocked}
+        onLockedPrivate={() => setPrivateLockOpen(true)}
         duplicateError={model ? (duplicateErrors[model.id] ?? null) : null}
         lockError={model ? (lockErrors[model.id] ?? null) : null}
         carrying={kind === "swipe" ? carrying : null}
@@ -733,6 +749,8 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
         onConfirm={handleMakePublicConfirm}
         error={makePublicError}
       />
+      {/* The padlocked Make Private's window: beside the rack, outside every menu, where it keeps its focus and keys. */}
+      {privateLocked && <PlanLockDialog subject="private-boards" open={privateLockOpen} onOpenChange={setPrivateLockOpen} />}
       <DeleteConfirmDialog
         open={deletingModel !== null}
         onOpenChange={(next) => {

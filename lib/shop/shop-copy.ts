@@ -97,6 +97,9 @@ export const SHOP_COPY = {
       "It joins the Community Board Shop, where any shaper can see it, rate it and open a copy. It can't be made private again — only deleted.",
     keepPrivate: "Keep Private",
     confirmAction: "Make Public",
+    /** The ⋯ menu's padlocked row on a public board, once charging has started, for a shaper whose plan has no private
+     * boards (Phase 27, D-13). It opens the lock window and changes nothing. */
+    makePrivate: "Make Private",
     publicFailed: "Couldn't make this board public — try again.",
     toggleFailed: "Couldn't save — try again.",
     /** A copy's own line under Last touched on the rack card, in the preview's own words (quick 261214-kh4, the founder
