@@ -53,9 +53,16 @@
  * the button at the window's foot locks. With the Full Sized Template or the Paper Saver picked, a shaper whose plan has
  * no full-size printing sees Print in its usual place and colour with a small padlock, never greyed, and a press opens
  * the small lock window that names the plan. The Overview Sheet has no padlock on any plan. A visitor is asked for a free
- * account before anything prints. The paid lock is always asked first, then the account, and both before a print tab is
- * opened. With the go-live switch off or at interim, and for a shaper whose record could not be read, printing is
- * exactly as it was. Both small windows are drawn inside this one, so Escape closes the top one alone.
+ * account before anything prints or downloads. The paid lock is always asked first, then the account, and both before a
+ * print tab is opened or the server is asked. Both small windows are drawn inside this one, so Escape closes the top one
+ * alone. With the go-live switch off or at interim the window is exactly as it was, the greyed One Long Sheet included.
+ *
+ * The One Long Sheet follows the same rule: its card is an ordinary card, its preview (a picture of the page's own
+ * geometry, never the file) is free, and Download PDF carries the padlock. That button has its own small handler, which
+ * can only open the lock window. A shaper whose record could not be read is never told they lack a plan (D-16): the
+ * three printouts print, the long sheet is picked and previewed with no padlock, and Download PDF reads the sheet's own
+ * try-again line. In that state `proFiles` is false while the lock rule answers `open`, so `proFiles` alone must never
+ * decide a premium line here: `sheetPreviewFree` is asked first.
  *
  * Reads `useDesign()` itself rather than taking design props — the Summary screen and the
  * Template screen share the same live design store, so no prop threading is needed to reach
@@ -83,7 +90,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useBrand } from "@/components/brand-provider";
 import { useEntitlements } from "@/components/entitlements-provider";
-import { lockedName, lockedNote, type LockSubject } from "@/components/locks/lock-copy";
+import { lockedName, lockedNote, lockRefusal, type LockSubject } from "@/components/locks/lock-copy";
 import { LockedNote, PadlockInline } from "@/components/locks/padlock";
 import { PlanLockDialog } from "@/components/locks/plan-lock-dialog";
 import { PrintAccountDialog } from "@/components/locks/print-account-dialog";
@@ -162,11 +169,14 @@ const LOCK_SUBJECT_OF: Readonly<Record<ExportArtifact, LockSubject | null>> = {
  * strip's own name — it is a continuous strip, not cut-apart pieces. The fourth, last, is the One
  * Long Sheet (D-12): its words come from `lib/geometry/template.ts`, the roll's width in the chosen
  * system; for a shaper without premium files it is `locked`, and its description is the one line
- * saying why (D-15). */
+ * saying why (D-15). Once charging starts (`sheetPreviewFree`, Phase 27, D-08, D-16) it is an ordinary card for them too:
+ * anyone may pick it and see its preview, and only the button at the window's foot locks. */
 function artifactCards(
   system: Parameters<typeof paperSaverCaption>[0],
   proFiles: boolean,
+  sheetPreviewFree: boolean,
 ): { value: ExportArtifact; title: string; description: string; locked: boolean }[] {
+  const longSheetOpen = proFiles || sheetPreviewFree;
   return [
     {
       value: "overview",
@@ -189,8 +199,8 @@ function artifactCards(
     {
       value: "long-sheet",
       title: "Full Sized Template - One Long Sheet",
-      description: proFiles ? longSheetCaption(system) : LONG_SHEET_LOCKED_CAPTION,
-      locked: !proFiles,
+      description: longSheetOpen ? longSheetCaption(system) : LONG_SHEET_LOCKED_CAPTION,
+      locked: !longSheetOpen,
     },
   ];
 }
@@ -326,7 +336,14 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
   // The window's locks once charging starts (Phase 27): `padlock` only when the new rules are in force and this
   // shaper's plan lacks it; `today` keeps everything below exactly as the live site has it.
   const fullSizeLock = useLock("full-size-printing");
+  const sheetLock = useLock("long-sheet");
   const needsAccount = usePrintNeedsAccount();
+  // Charging is on and this shaper's record could not be read (D-16): the lock rule answers `open` while `proFiles` is
+  // false, and they may well be paying, so no line here may say they lack a plan.
+  const { live, unreadable } = useEntitlements();
+  const sheetUnread = live && unreadable;
+  // The tier's answer for the long sheet is no, or unknown, and yet anyone may pick the card and see its preview (D-08).
+  const sheetPreviewFree = sheetLock === "padlock" || sheetUnread;
   const brandLogo = activeBrand?.logo ?? null;
   const [open, setOpen] = useState(false);
   const [artifact, setArtifact] = useState<ExportArtifact>("full");
@@ -339,7 +356,7 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
   // so it can never come back on its own later.
   const [lockSubject, setLockSubject] = useState<LockSubject | null>(null);
   const [accountWindowOpen, setAccountWindowOpen] = useState(false);
-  if (lockSubject !== null && fullSizeLock !== "padlock") setLockSubject(null);
+  if (lockSubject !== null && (lockSubject === "long-sheet" ? sheetLock : fullSizeLock) !== "padlock") setLockSubject(null);
   if (accountWindowOpen && !needsAccount) setAccountWindowOpen(false);
   // Synchronous guard against a second Print press landing before React has committed the
   // disabled-button re-render — `generating` state alone can't prevent that, since both clicks
@@ -370,9 +387,12 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
   // the Full Sized Template, with its paper row and Print button, and no failure line from the sheet left over.
   // Same render-phase reset as above (the Phase 20 code review, WR-03). The effect below stops any wait and drops
   // any held sheet, so nothing saves.
-  if (!proFiles && artifact === "long-sheet") {
-    setArtifact("full");
-    setError(null);
+  // Once charging starts the pick is kept (Phase 27, D-08): the preview is free, and only Download PDF locks.
+  if (!sheetPreviewFree) {
+    if (!proFiles && artifact === "long-sheet") {
+      setArtifact("full");
+      setError(null);
+    }
   }
   if (!proFiles && longSheet.phase !== "idle") setLongSheet(LONG_SHEET_IDLE);
 
@@ -548,6 +568,11 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
   function handleDownloadLongSheet() {
     // The card was locked when the server's answer changed: nothing is asked for.
     if (!proFiles) return;
+    // A sign-in that ended mid-visit (Phase 27, D-15): the account window, and the server is not asked.
+    if (needsAccount) {
+      setAccountWindowOpen(true);
+      return;
+    }
     if (longSheetBusyRef.current) return;
     longSheetBusyRef.current = true;
     setLongSheet({ phase: "preparing" });
@@ -570,7 +595,10 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
         setLongSheet(LONG_SHEET_IDLE);
         // The sheet's button is only live for a signed-in shaper whose tier has it, so a "sign in" answer is a sign-in that
         // has just gone stale: the failed words (and a retry works), never the locked caption.
-        setError(proFileLine(outcome, { failed: LONG_SHEET_FAILED, locked: LONG_SHEET_LOCKED_CAPTION, signedIn: true }));
+        // A plan that lapsed before the page heard reads the plan's name once charging has started, and today's premium
+        // line until then.
+        const locked = live ? lockRefusal("long-sheet") : LONG_SHEET_LOCKED_CAPTION;
+        setError(proFileLine(outcome, { failed: LONG_SHEET_FAILED, locked, signedIn: true }));
         // And the stale sign-in is renewed straight away, so the retry those words invite works at once.
         refreshSignIn(outcome);
       }
@@ -584,6 +612,10 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
    */
   function handleSaveLongSheet() {
     if (!proFiles) return;
+    if (needsAccount) {
+      setAccountWindowOpen(true);
+      return;
+    }
     if (longSheet.phase !== "ready") return;
     try {
       longSheet.save();
@@ -596,8 +628,21 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
     changeOpen(false);
   }
 
-  // Never without the server's premium answer, even for the one render before the reset above lands.
+  /** Download PDF with its padlock (Phase 27, D-09): opens the lock window and does nothing else. The server is never asked. */
+  function handleLockedLongSheet() {
+    setLockSubject("long-sheet");
+  }
+
+  /** Download PDF while the shaper's record can't be read (Phase 27, D-16): the sheet's own try-again line, the one the
+   * server's answer would read as, and never a word about a plan. */
+  function handleUnreadLongSheet() {
+    setError(LONG_SHEET_FAILED);
+  }
+
+  // What may be saved. Never without the server's premium answer, even for the one render before the reset above lands.
   const longSheetPicked = artifact === "long-sheet" && proFiles;
+  // What is drawn: the sheet's intro line, preview and caption, free for everyone once charging starts (Phase 27, D-08).
+  const longSheetShown = artifact === "long-sheet" && (proFiles || sheetPreviewFree);
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
@@ -605,12 +650,12 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
       <DialogContent className="max-h-[85dvh] overflow-y-auto border-surf-line-faint bg-surf-panel text-surf-ink sm:max-w-sm">
         <DialogHeader>
           <DialogTitle className="text-surf-ink">Print Template</DialogTitle>
-          <DialogDescription>{longSheetPicked ? LONG_SHEET_INTRO : PRINT_INTRO}</DialogDescription>
+          <DialogDescription>{longSheetShown ? LONG_SHEET_INTRO : PRINT_INTRO}</DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col gap-4">
           <div className="grid grid-cols-1 gap-2" role="group" aria-label="What to print">
-            {artifactCards(system, proFiles).map((card) => (
+            {artifactCards(system, proFiles, sheetPreviewFree).map((card) => (
               // A locked card (D-15) stays in its place and in the Tab order, so a screen reader hears its
               // title and the premium line inside it: `aria-disabled`, never `disabled`; it takes no pointer
               // and its click is ignored. Only the title dims, so the focus ring keeps its full strength.
@@ -630,7 +675,7 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
           </div>
 
           {/* The One Long Sheet has one page width whatever the home printer takes, so there is no paper to pick. */}
-          {!longSheetPicked && (
+          {!longSheetShown && (
             <div className="flex gap-2" role="group" aria-label="Paper size">
               <Button
                 type="button"
@@ -653,7 +698,7 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
             </div>
           )}
 
-          {longSheetPicked ? (
+          {longSheetShown ? (
             <>
               <div className="flex justify-center">
                 <div role="img" aria-label={LONG_SHEET_PREVIEW_NAME} data-long-sheet-preview="">
@@ -741,6 +786,7 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
             // The two-tap way's second tap (Phase 26, D-01's fallback): the sheet is in the page, and this saves it.
             <Button
               type="button"
+              data-export-save
               onClick={handleSaveLongSheet}
               className="border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85"
             >
@@ -751,11 +797,37 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
             // Preparing… from the tap until the server's answer arrives (Phase 26).
             <Button
               type="button"
+              data-export-download
               onClick={handleDownloadLongSheet}
               disabled={longSheet.phase === "preparing"}
               className="border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85"
             >
               {longSheet.phase === "preparing" ? PREPARING_LABEL : DOWNLOAD_PDF_LABEL}
+            </Button>
+          ) : longSheetShown && sheetLock === "padlock" ? (
+            // Locked (Phase 27, D-08, D-09): the sheet above is free to look at, and the file comes with a plan.
+            <LockedNote note={lockedNote(DOWNLOAD_PDF_LABEL, "long-sheet")} align="end">
+              <Button
+                type="button"
+                data-export-download
+                aria-label={lockedName(DOWNLOAD_PDF_LABEL, "long-sheet")}
+                title=""
+                onClick={handleLockedLongSheet}
+                className="border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85"
+              >
+                <PadlockInline />
+                {DOWNLOAD_PDF_LABEL}
+              </Button>
+            </LockedNote>
+          ) : longSheetShown ? (
+            // The record could not be read (Phase 27, D-16): a plain button with no padlock and no plan named.
+            <Button
+              type="button"
+              data-export-download
+              onClick={handleUnreadLongSheet}
+              className="border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85"
+            >
+              {DOWNLOAD_PDF_LABEL}
             </Button>
           ) : (artifact === "full" || artifact === "strip") && fullSizeLock === "padlock" ? (
             // Locked (Phase 27, D-06, D-09): the same button in the same place, a small padlock where the printer was.
@@ -789,7 +861,7 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
 
         {/* Inside this window, so Escape closes the small one alone. The subject falls back to the picked card's own, so
             the words do not change while the window fades out. */}
-        {fullSizeLock === "padlock" && (
+        {(fullSizeLock === "padlock" || sheetLock === "padlock") && (
           <PlanLockDialog
             subject={lockSubject ?? LOCK_SUBJECT_OF[artifact] ?? "full-size-template"}
             open={lockSubject !== null}

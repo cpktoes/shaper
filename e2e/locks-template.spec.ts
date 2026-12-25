@@ -3,13 +3,21 @@ import { LOCK_COPY, lockedName, lockWindowWords, type LockSubject } from "../com
 import { lockTierOf } from "../lib/entitlements/lock";
 import { TIER_NAMES } from "../lib/entitlements/tier-table";
 import { formatMark } from "../lib/geometry/measure-display";
-import { LONG_SHEET_PREVIEW_NAME, LONG_SHEET_ROLL_WIDTH_MM } from "../lib/geometry/template";
+import {
+  LONG_SHEET_LOCKED_CAPTION,
+  LONG_SHEET_PREVIEW_NAME,
+  LONG_SHEET_ROLL_WIDTH_MM,
+  longSheetCaption,
+  longSheetPreviewCaption,
+} from "../lib/geometry/template";
 import { BANNER_DISMISSAL_KEY } from "../lib/models/banner-dismissal";
 import { OPEN_BOARD_STORAGE_KEY, openBoardCopyJson } from "../lib/models/open-board";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
 import { hideDevBadge } from "./helpers/dev-badge";
 import { asShaper, asVisitor } from "./helpers/plan";
-import { becomeNewVisitor, presetBoard } from "./helpers/pro-files";
+import { becomeNewVisitor, presetBoard, routeRequestsOf } from "./helpers/pro-files";
+import { openAppSettings } from "./helpers/settings";
+import { tierView } from "./helpers/tier";
 
 /**
  * The Print Template window's locks (Phase 27, plan 27-05; D-08, D-09, D-12, D-15), walked as each kind of shaper.
@@ -17,10 +25,15 @@ import { becomeNewVisitor, presetBoard } from "./helpers/pro-files";
  * Once charging has started, every card can be picked and previewed by everyone; only the button at the window's foot
  * locks. Print carries a padlock for the Full Sized Template and the Paper Saver on the free plan, and a press opens the
  * small lock window that names the plan; the Overview Sheet has no padlock on any plan. A visitor is asked for a free
- * account before anything prints. The paid lock is asked first, then the account, and no tab opens for either.
+ * account before anything prints or downloads. The paid lock is asked first, then the account, and no tab opens for
+ * either. The One Long Sheet is an ordinary card with a free preview, and its Download PDF carries the padlock of the
+ * plan that has it; the server is never asked.
  *
  * With nothing picked in the founder's picker (this suite's server has the switch pinned off) the window is exactly
- * today's: no padlock anywhere, and a visitor prints all three.
+ * today's: no padlock anywhere, a visitor prints all three, and the One Long Sheet is the greyed card it has always been.
+ *
+ * A record that could not be read cannot be played here (the suite has no way to make the read fail), so that state is
+ * held by the source cases in `lib/export/pro-files-source.test.ts`.
  *
  * Plans are played through `e2e/helpers/plan.ts`. Every plan name and every sentence is read from the app's own files,
  * never typed here.
@@ -34,6 +47,7 @@ type Card = "overview" | "full" | "strip" | "long-sheet";
 const dialogOf = (page: Page) => page.locator('[role="dialog"]').filter({ has: page.locator("[data-export-card]") });
 const cardOf = (page: Page, card: Card) => dialogOf(page).locator(`[data-export-card="${card}"]`);
 const printButton = (page: Page) => dialogOf(page).locator("[data-export-print]");
+const downloadButton = (page: Page) => dialogOf(page).locator("[data-export-download]");
 const lockWindow = (page: Page, subject: LockSubject) => page.locator(`[data-plan-lock="${subject}"]`);
 const accountWindow = (page: Page) => page.locator("[data-print-account]");
 
@@ -62,9 +76,14 @@ async function keepShortboard(page: Page) {
   await page.addInitScript(([key, value]) => window.localStorage.setItem(key, value), [OPEN_BOARD_STORAGE_KEY, raw] as const);
 }
 
-/** Opens a design screen's Print Template window. A tap before React owns the button reaches nothing, so it is retried. */
+/** Visits a design screen and opens its Print Template window. A tap before React owns the button is retried. */
 async function openWindow(page: Page, screen: "outline" | "summary" = "outline"): Promise<void> {
   await page.goto(`/design/${screen}`, { timeout: 90_000 });
+  await openWindowHere(page);
+}
+
+/** The same, on the screen the page is already showing: nothing is reloaded. */
+async function openWindowHere(page: Page): Promise<void> {
   const trigger = page.getByRole("button", { name: "Print Template" }).filter({ visible: true }).first();
   await expect(trigger).toBeVisible({ timeout: 60_000 });
   await expect(async () => {
@@ -157,6 +176,31 @@ async function expectPrints(page: Page, project: string) {
 
 const FULL_SIZE_TIER = lockTierOf("full-size-printing");
 const LOCKED_PRINT = lockedName("Print", "full-size-printing");
+const SHEET_TIER = lockTierOf("long-sheet");
+const LOCKED_DOWNLOAD = lockedName("Download PDF", "long-sheet");
+
+/** Picks Metric in App Default Settings, then closes it with Done: an in-session switch, nothing reloaded. */
+async function chooseMetric(page: Page) {
+  const dialog = await openAppSettings(page);
+  const button = dialog.getByRole("group", { name: "Units" }).getByRole("button", { name: /^Metric/ });
+  await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toBeHidden(WINDOW_GONE);
+}
+
+/** The One Long Sheet picked on a plan without it: its preview, its captions, no paper row, and a padlocked Download PDF. */
+async function expectFreeSheetPreview(page: Page, system: "imperial" | "metric") {
+  await expect(cardOf(page, "long-sheet")).toContainText(longSheetCaption(system));
+  await expect(cardOf(page, "long-sheet")).not.toContainText(LONG_SHEET_LOCKED_CAPTION);
+  await expect(cardOf(page, "long-sheet").locator("[data-padlock]")).toHaveCount(0);
+  await expect(dialogOf(page).locator("[data-long-sheet-preview]")).toBeVisible();
+  await expect(dialogOf(page).getByText(longSheetPreviewCaption(system), { exact: true })).toBeVisible();
+  await expect(dialogOf(page).getByRole("group", { name: "Paper size" })).toHaveCount(0);
+  await expect(printButton(page)).toHaveCount(0);
+  await expectPadlocked(downloadButton(page), LOCKED_DOWNLOAD);
+  await expect(downloadButton(page)).toHaveText("Download PDF");
+}
 
 test.describe("the Print Template window's locks (plan 27-05)", () => {
   test.beforeEach(async ({ page }) => {
@@ -259,5 +303,97 @@ test.describe("the Print Template window's locks (plan 27-05)", () => {
     await pick(page, "full");
     await expectPadlocked(printButton(page), LOCKED_PRINT);
     await expectLockWindow(page, printButton(page), "full-size-template");
+  });
+
+  for (const tier of ["free", FULL_SIZE_TIER] as const) {
+    test(`p6. the One Long Sheet on ${TIER_NAMES[tier]}: the card picks and previews, Download PDF has a padlock and its window gives the roll's width, in Imperial and in Metric; the server is never asked`, async ({
+      page,
+    }) => {
+      await asShaper(page, tier);
+      const asked = routeRequestsOf(page);
+      await openWindow(page);
+      const prints = watchPrints(page);
+      expect(LOCKED_DOWNLOAD.endsWith(TIER_NAMES[SHEET_TIER])).toBe(true);
+
+      await pick(page, "long-sheet");
+      await expectFreeSheetPreview(page, "imperial");
+      await expectLockWindow(page, downloadButton(page), "long-sheet", "imperial");
+      // The pick is kept, and the next press asks again.
+      await expect(cardOf(page, "long-sheet")).toHaveAttribute("aria-pressed", "true");
+
+      await dialogOf(page).getByRole("button", { name: "Cancel" }).click();
+      await expect(dialogOf(page)).toHaveCount(0, WINDOW_GONE);
+      await chooseMetric(page);
+      await openWindowHere(page);
+      if ((await cardOf(page, "long-sheet").getAttribute("aria-pressed")) !== "true") await pick(page, "long-sheet");
+      await expectFreeSheetPreview(page, "metric");
+      await expectLockWindow(page, downloadButton(page), "long-sheet", "metric");
+
+      await prints.expectNothing();
+      expect(asked).toHaveLength(0);
+    });
+  }
+
+  test("p7. on the plan that has the One Long Sheet: no padlock anywhere, and Download PDF saves the sheet", async ({ page }) => {
+    await asShaper(page, SHEET_TIER);
+    await openWindow(page);
+    await pick(page, "long-sheet");
+    await expect(downloadButton(page)).toHaveAccessibleName("Download PDF");
+    await expect(dialogOf(page).locator("[data-padlock]")).toHaveCount(0);
+    const [file] = await Promise.all([page.waitForEvent("download", { timeout: 90_000 }), downloadButton(page).click()]);
+    expect(file.suggestedFilename()).toMatch(/-long-sheet\.pdf$/);
+    await expect(page.getByRole("dialog")).toHaveCount(0, WINDOW_GONE);
+  });
+
+  test("p8. nobody signed in on a plan that has everything (a sign-in that ended mid-visit): Download PDF asks for an account, and the server is not asked", async ({
+    page,
+  }) => {
+    await asVisitor(page, SHEET_TIER);
+    const asked = routeRequestsOf(page);
+    await openWindow(page);
+    const prints = watchPrints(page);
+    await pick(page, "long-sheet");
+    await expect(downloadButton(page)).toHaveAccessibleName("Download PDF");
+    await downloadButton(page).click();
+    await expect(accountWindow(page)).toBeVisible();
+    await expect(page.locator("[data-plan-lock]")).toHaveCount(0);
+    await prints.expectNothing();
+    await page.keyboard.press("Escape");
+    await expect(accountWindow(page)).toHaveCount(0, WINDOW_GONE);
+    await expect(downloadButton(page)).toHaveText("Download PDF");
+    expect(asked).toHaveLength(0);
+  });
+
+  test("p9. the plan ends while the One Long Sheet is picked: the pick and its preview stay, and Download PDF gains its padlock", async ({
+    page,
+  }) => {
+    await asShaper(page, SHEET_TIER);
+    const asked = routeRequestsOf(page);
+    await openWindow(page);
+    await pick(page, "long-sheet");
+    await expect(downloadButton(page)).toHaveAccessibleName("Download PDF");
+    // The server's answer changes under the open window, the way a refresh of the route's data brings it.
+    await tierView(page, "free");
+    await page.evaluate(() => (window as unknown as { next: { router: { refresh: () => void } } }).next.router.refresh());
+    await expect(downloadButton(page)).toHaveAccessibleName(LOCKED_DOWNLOAD, { timeout: 30_000 });
+    await expect(cardOf(page, "long-sheet")).toHaveAttribute("aria-pressed", "true");
+    await expectFreeSheetPreview(page, "imperial");
+    await expectLockWindow(page, downloadButton(page), "long-sheet");
+    expect(asked).toHaveLength(0);
+  });
+
+  test("p10. nothing picked (the switch off, as the live site): the One Long Sheet is today's greyed card with today's line, and cannot be picked", async ({
+    page,
+  }) => {
+    await openWindow(page);
+    const card = cardOf(page, "long-sheet");
+    await expect(card).toHaveAttribute("aria-disabled", "true");
+    await expect(card).toContainText(LONG_SHEET_LOCKED_CAPTION);
+    await card.click({ force: true });
+    await expect(card).toHaveAttribute("aria-pressed", "false");
+    await expect(cardOf(page, "full")).toHaveAttribute("aria-pressed", "true");
+    await expect(dialogOf(page).locator("[data-long-sheet-preview]")).toHaveCount(0);
+    await expect(dialogOf(page).locator("[data-padlock]")).toHaveCount(0);
+    await expect(downloadButton(page)).toHaveCount(0);
   });
 });

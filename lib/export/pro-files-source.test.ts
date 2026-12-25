@@ -803,4 +803,82 @@ describe("the Print Template window's locks (Phase 27)", () => {
   it("the window still loads nothing on the side: no dynamic import", () => {
     expect(dialog).not.toMatch(/\bimport\(/);
   });
+
+  it("the long sheet is asked of the one lock rule too, and an unreadable record is worked out from the hand-off", () => {
+    expect(dialog.match(/useLock\("long-sheet"\)/g) ?? []).toHaveLength(1);
+    expect(dialog).toMatch(/const sheetLock = useLock\("long-sheet"\);/);
+    expect(dialog).toMatch(/const \{ live, unreadable \} = useEntitlements\(\);/);
+    expect(dialog).toMatch(/const sheetUnread = live && unreadable;/);
+    expect(dialog).toMatch(/const sheetPreviewFree = sheetLock === "padlock" \|\| sheetUnread;/);
+  });
+
+  it("the greyed card and its premium line are only ever drawn when the preview is not free (D-08, D-16)", () => {
+    expect(dialog).toMatch(/artifactCards\(system, proFiles, sheetPreviewFree\)/);
+    const cards = dialog.slice(dialog.indexOf("function artifactCards("), dialog.indexOf("function computeLongSheetCell("));
+    expect(cards).toMatch(/const longSheetOpen = proFiles \|\| sheetPreviewFree;/);
+    expect(cards).toMatch(/description: longSheetOpen \? longSheetCaption\(system\) : LONG_SHEET_LOCKED_CAPTION,/);
+    expect(cards).toMatch(/locked: !longSheetOpen,/);
+    expect(cards.match(/LONG_SHEET_LOCKED_CAPTION/g) ?? []).toHaveLength(1);
+    // Nothing else in the window draws the premium line from proFiles: its one other use is the refusal's words.
+    const rest = dialog.replace(cards, "");
+    expect(rest.match(/LONG_SHEET_LOCKED_CAPTION/g) ?? []).toHaveLength(2);
+    expect(rest).toMatch(/const locked = live \? lockRefusal\("long-sheet"\) : LONG_SHEET_LOCKED_CAPTION;/);
+  });
+
+  it("the pick is thrown away only while the preview is not free: today's reset, unchanged, inside one wrap", () => {
+    expect(dialog).toMatch(/if \(!sheetPreviewFree\) \{\s*if \(!proFiles && artifact === "long-sheet"\) \{\s*setArtifact\("full"\);\s*setError\(null\);\s*\}\s*\}/);
+  });
+
+  it("what is drawn follows the free preview, and what may be saved still follows the server's answer alone", () => {
+    expect(dialog).toMatch(/const longSheetShown = artifact === "long-sheet" && \(proFiles \|\| sheetPreviewFree\);/);
+    const footer = dialog.slice(dialog.indexOf("<DialogFooter>"), dialog.indexOf("</DialogFooter>"));
+    const branches = [
+      footer.indexOf('longSheetPicked && longSheet.phase === "ready" ?'),
+      footer.indexOf(") : longSheetPicked ?"),
+      footer.indexOf(') : longSheetShown && sheetLock === "padlock" ?'),
+      footer.indexOf(") : longSheetShown ?"),
+    ];
+    for (const at of branches) expect(at).toBeGreaterThan(-1);
+    expect([...branches].sort((a, b) => a - b)).toEqual(branches);
+    // The live button is the only one that asks the server, and it is drawn only for longSheetPicked.
+    expect(footer.match(/onClick=\{handleDownloadLongSheet\}/g) ?? []).toHaveLength(1);
+    expect(footer.slice(branches[1], branches[2])).toContain("onClick={handleDownloadLongSheet}");
+    expect(footer.slice(branches[2], branches[3])).toContain("onClick={handleLockedLongSheet}");
+    const unread = footer.slice(branches[3], footer.indexOf(") : (artifact === ", branches[3]));
+    expect(unread).toContain("onClick={handleUnreadLongSheet}");
+    expect(unread).not.toMatch(/Padlock|lockedName|LockedNote/);
+  });
+
+  it("the padlocked button's handler opens the lock window and can never reach the server", () => {
+    const body = bodyOf("handleLockedLongSheet");
+    expect(body).toMatch(/setLockSubject\("long-sheet"\);/);
+    expect(body).not.toMatch(/startProFile\(|handleDownloadLongSheet/);
+    expect(dialog.match(/startProFile\(/g) ?? []).toHaveLength(1);
+  });
+
+  it("an unreadable record reads the window's own try-again line, and never a word about a plan (D-16)", () => {
+    const body = bodyOf("handleUnreadLongSheet");
+    expect(body).toMatch(/setError\(LONG_SHEET_FAILED\);/);
+    expect(body).not.toMatch(/startProFile\(|lockRefusal\(|setLockSubject\(|setAccountWindowOpen\(|LOCKED/);
+  });
+
+  it("Download PDF and Save PDF ask the visitor's account after the held guard and before anything is asked or saved (D-15)", () => {
+    for (const [name, act] of [["handleDownloadLongSheet", "startProFile("], ["handleSaveLongSheet", ".save()"]] as const) {
+      const body = bodyOf(name);
+      const guard = body.indexOf("if (!proFiles) return;");
+      const account = body.search(/if \(needsAccount\) \{\s*setAccountWindowOpen\(true\);\s*return;/);
+      expect(guard, name).toBeGreaterThan(-1);
+      expect(account, name).toBeGreaterThan(guard);
+      expect(body.indexOf(act), name).toBeGreaterThan(account);
+    }
+    expect(bodyOf("handleDownloadLongSheet").search(/if \(needsAccount\)/)).toBeLessThan(
+      bodyOf("handleDownloadLongSheet").indexOf("longSheetBusyRef.current"),
+    );
+  });
+
+  it("the refusal's words are the plan's name once charging has started, and today's line until then", () => {
+    const line = dialog.match(/proFileLine\(outcome, \{[^}]*\}\)/);
+    expect(line).not.toBeNull();
+    expect(line![0]).toMatch(/failed: LONG_SHEET_FAILED, locked, signedIn: true/);
+  });
 });
