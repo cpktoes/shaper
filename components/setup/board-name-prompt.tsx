@@ -15,6 +15,10 @@
  * (D-17): the store throws `BlockedNameError` and the error slot reads the one refusal sentence,
  * the typed name kept in the field. With no display name on the account the store throws `NoDisplayNameError` after
  * opening the Pick a display name box, and this prompt closes so that box is the only dialog open (quick 261215-s5k).
+ *
+ * Phase 27 (D-14, D-16): once charging has started the line reads by plan, by one rule (`saveBoxLead`): which plan private
+ * boards come with, or that a board can be made private from the rack, or, for a shaper whose record could not be read,
+ * only that saved boards join the Shop. Until then it is the line above, word for word.
  */
 
 import { useState } from "react";
@@ -29,7 +33,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useEntitlements } from "@/components/entitlements-provider";
+import { useLock } from "@/components/locks/use-lock";
+import { lockTierOf } from "@/lib/entitlements/lock";
+import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
+import { saveBoxLead } from "@/lib/shop/shop-copy";
 import { BlockedNameError, NoDisplayNameError } from "@/lib/shop/shop-refusal";
 
 /** The legal pages' link style (`components/legal/legal-document.tsx`'s `LINK`), copied so the save box never
@@ -66,6 +74,8 @@ export function BoardNamePrompt({
 }: BoardNamePromptProps) {
   // The line says new boards start public, so it asks whether this tier starts them private (Phase 25).
   const premium = useEntitlements().has("private-by-default");
+  const { live, unreadable } = useEntitlements();
+  const privateLock = useLock("private-boards");
   const [name, setName] = useState(initialName);
   const [error, setError] = useState<string | null>(initialError);
   const [saving, setSaving] = useState(false);
@@ -144,7 +154,14 @@ export function BoardNamePrompt({
           {error && <p className="text-sm text-destructive">{error}</p>}
           {!premium && (
             <p data-save-box-shop-line className="mt-1 text-xs text-surf-ink-muted">
-              {SHOP_COPY.saveBox.lead}
+              {!live && <>{SHOP_COPY.saveBox.lead}</>}
+              {live &&
+                saveBoxLead({
+                  live,
+                  unreadable,
+                  locked: privateLock === "padlock",
+                  tierName: TIER_NAMES[lockTierOf("private-boards")],
+                })}
               <Link href="/privacy" className={LINK}>
                 {SHOP_COPY.saveBox.link}
               </Link>

@@ -140,6 +140,14 @@ export const SHOP_COPY = {
   saveBox: {
     lead: "Saved boards join the Community Board Shop. Private boards are a premium feature. ",
     link: "How the Shop works",
+    /** The three leads once charging has started (Phase 27, D-14), picked by `saveBoxLead` below. Each ends with a space,
+     * like `lead`, because the link follows it. This one names the plan private boards come with, handed in from the tier
+     * table. */
+    leadComesWith: (tierName: string) => `Saved boards join the Community Board Shop. Private boards come with ${tierName}. `,
+    /** A shaper whose plan has private boards, while their new boards still start public. */
+    leadFromRack: "Saved boards join the Community Board Shop. You can make one private from your rack. ",
+    /** A shaper whose record could not be read, who may be paying: no word about a plan (D-16). */
+    leadPlain: "Saved boards join the Community Board Shop. ",
   },
   settings: {
     group: "COMMUNITY",
@@ -176,3 +184,26 @@ export const SHOP_COPY = {
     verb: "opening this copy",
   },
 } as const;
+
+/**
+ * Which lead the save box draws before `How the Shop works` (Phase 27, D-14, D-16). Until charging starts (`live` false) it
+ * is today's, whatever else is true. After that: a shaper whose record could not be read is told only that saved boards
+ * join the Shop, because they may be paying; one whose plan lacks private boards (`locked`) is told which plan has them,
+ * by the name handed in; anyone else is told a board can be made private from the rack. A shaper whose new boards start
+ * private sees no line at all, which the save box decides itself. Plain values in, words out, so this file imports nothing.
+ */
+export function saveBoxLead({
+  live,
+  unreadable,
+  locked,
+  tierName,
+}: {
+  live: boolean;
+  unreadable: boolean;
+  locked: boolean;
+  tierName: string;
+}): string {
+  if (!live) return SHOP_COPY.saveBox.lead;
+  if (unreadable) return SHOP_COPY.saveBox.leadPlain;
+  return locked ? SHOP_COPY.saveBox.leadComesWith(tierName) : SHOP_COPY.saveBox.leadFromRack;
+}
