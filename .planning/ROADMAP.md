@@ -401,12 +401,12 @@ Plans:
   4. On every tier a shaper can still save and open the app's own board file, see a `.brd` file's preview and delete their account.
   5. The locks that can only live in the page are listed in one place, each with a test, and opening a board that uses a locked feature never changes or strips a value in it.
 
-**Plans**: 9 plans in 4 waves
+**Plans**: 1/9 plans executed in 4 waves
 
 Plans:
 **Wave 1**
 
-- [ ] 27-01-PLAN.md — The names FAIR, GOOD and EPIC and the prices beside the tier table, the one lock rule, and the first padlock end to end: Open as a Board, its lock window, See Plans, and the free-account window before a print
+- [x] 27-01-PLAN.md — The names FAIR, GOOD and EPIC and the prices beside the tier table, the one lock rule, and the first padlock end to end: Open as a Board, its lock window, See Plans, and the free-account window before a print
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -539,7 +539,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 24. Stripe Confirmed and Set Up in Test Mode | 6/6 | Complete    | 2026-12-21 |
 | 25. One Tier Table Behind Every Check | 8/8 | Complete    | 2026-12-22 |
 | 26. Pro Files Built on the Server | 9/9 | Complete    | 2026-12-24 |
-| 27. Tier Names, the Pricing Page and the Locks in the Page | 0/9 | Planned | — |
+| 27. Tier Names, the Pricing Page and the Locks in the Page | 1/9 | In Progress|  |
 | 28. Saved-Board Limits That Never Take a Board Away | 0/0 | Not started | — |
 | 29. Paying — Checkout, Managing a Plan and the Emails | 0/0 | Not started | — |
 | 30. The Founders' Reward | 0/0 | Not started | — |
