@@ -460,7 +460,7 @@ Plans:
 **Success Criteria** (what must be TRUE):
 
   1. The terms say that prices and which features sit in which tier may change, and that a change reaches a paying shaper only at their next renewal, with at least 30 days' emailed notice and the right to cancel.
-  2. The terms and privacy pages name Stripe as the seller and payment processor and set out renewal, cancelling and the 14-day refund rule; the `[PAYMENT PROVIDER]` placeholder is gone.
+  2. The terms and privacy pages name Stripe as the seller and payment processor and set out renewal, cancelling and the 14-day refund rule; the `[PAYMENT PROVIDER]` placeholder is gone. *(Planning note, 2026-12-25: both pages also say every paid plan starts boards private and shows the logo in the Shop; only EPIC does, so those sentences are corrected here.)*
   3. A plain-English billing FAQ answers what each tier includes, what happens to boards on a downgrade, refunds and the founders' price.
   4. Before launch day every shaper with an account is told — by email, and on the site for anyone visiting — about the tiers, the founders' reward and `.brd` export and Open as a Board moving to the low tier, with the date it all starts.
 

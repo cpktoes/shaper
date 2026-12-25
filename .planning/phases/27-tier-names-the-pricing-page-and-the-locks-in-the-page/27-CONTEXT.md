@@ -49,6 +49,15 @@ Below, "the low tier" is GOOD ($6) and "the high tier" is EPIC ($15).
 - **D-11: A visitor sees the same locks as Free**, Export .brd File included, and the lock window adds "Already have a plan? Sign in".
 - **D-12: Printing needs a free account once charging starts.** Today a visitor prints the Overview Sheet and the order form without one. With the switch on, a visitor still opens the print window, sees every preview and sees the whole order form on SUMMARY. Pressing Print on something Free includes opens a small window, "Printing is free with an account", with Sign Up and Sign In. The Print Overview button in the `.brd` preview follows the same rule. — **Reversibility:** reversible — one rule behind the switch.
 
+### Rulings from planning research (2026-12-25)
+- **D-13: The Board Rack's menu shows "Make Private" with a padlock to a FAIR shaper.** The founder's answer. It appears on a public board only while the switch is on; pressing it opens the lock window for private boards, which come with GOOD. With the switch off or at `interim` the menu is unchanged. — **Reversibility:** reversible — one row.
+- **D-14: The save box's "Private boards are a premium feature" line stays on the live site until charging starts.** The founder chose to leave it, though it is wrong for signed-in shapers during the free period. With the switch on it reads by tier: FAIR is told private boards come with GOOD, GOOD that a board can be made private from the rack, EPIC sees no line.
+- **D-15: Every print and download button follows the visitor rule in D-12.** Download PDF and Save PDF on the One Long Sheet count as printing. A paid lock is checked first, then whether the visitor has an account.
+- **D-16: A shaper whose plan could not be read never sees a padlock.** The screen treats every feature as open and prints without our line, because telling a paying shaper they have no plan is the worse mistake. The server still refuses to make a Pro file, with "try again".
+- **D-17: On two bottom sheets the free form's foot title is shortened.** "Bottom Contours · Layout Marks" and "Bottom Contours · Reading the Tables" print as "Layout Marks" and "Reading the Tables", because our line would run into the full title. Only the sheets that carry the "Designed with" line change.
+- **D-18: The pricing page makes no promise the terms don't.** A price held until renewal, with 30 or 60 days' notice, waits for Phase 31's terms.
+- **D-19: Sign Up and Sign In both open the app's one sign-in card.** Sign Up tries to open it on its create-account side.
+
 ### Claude's Discretion
 - The exact words of the lock window, the pricing page and the visitor's print window. Plain and short; the founder sees them on the mock-up or at the look. Use what the research recommends saying on the page: cancel any time, and boards are never deleted, hidden or made public.
 - What the plan buttons do before Phase 29 builds checkout. The page is reachable only where the switch is on, which is the founder's own machine, so a button that says payment isn't open yet is enough.
@@ -116,6 +125,8 @@ Below, "the low tier" is GOOD ($6) and "the high tier" is EPIC ($15).
 ## Deferred Ideas
 
 - Telling signed-in shapers before charging starts that printing and the Pro files will change — Phase 31 (LAUNCH-03). It should mention that visitors will need a free account to print (D-12).
+
+- The Privacy and Terms pages say every paid plan starts boards private and shows the logo in the Shop. The tier table gives both to EPIC only, and the table is right. Reword both pages in Phase 31, before anyone is charged.
 
 ### Reviewed Todos (not folded)
 Ten open to-dos matched on shared words only; none belongs to this phase. The billing ones stay with Phases 29, 30 and 32, and the `.brd`, testing and blank ones stay as quick tasks.
