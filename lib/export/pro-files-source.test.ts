@@ -748,3 +748,59 @@ describe("the page's own background build of the CAD files is gone (Phase 26)", 
     expect(stripComments(read("components/3d/export-cnc.ts"))).not.toMatch(/\b(?:makeBrdExport|exportForCnc|cncZip|brdFileWithPreview)\b/);
   });
 });
+
+describe("the Print Template window's locks (Phase 27)", () => {
+  // Once charging starts, only the button at the window's foot locks: Print for the Full Sized Template and the Paper
+  // Saver, Download PDF for the One Long Sheet. A visitor is asked for a free account before anything prints or downloads.
+  const dialog = stripComments(read("components/template/export-preview-dialog.tsx"));
+
+  /** The body of a `function name(…) { … }` declared inside the window, up to its own closing brace. */
+  const bodyOf = (name: string): string => {
+    const start = dialog.indexOf(`function ${name}(`);
+    expect(start, `the window has a function ${name}`).toBeGreaterThan(-1);
+    return dialog.slice(start, dialog.indexOf("\n  }\n", start));
+  };
+
+  it("full-size printing is asked of the one lock rule, once, and so is the visitor's account", () => {
+    expect(dialog.match(/useLock\("full-size-printing"\)/g) ?? []).toHaveLength(1);
+    expect(dialog).toMatch(/const fullSizeLock = useLock\("full-size-printing"\);/);
+    expect(dialog).toMatch(/const needsAccount = usePrintNeedsAccount\(\);/);
+  });
+
+  it("Print checks the paid lock, then the account, and each returns before anything starts or a tab opens", () => {
+    const body = bodyOf("handlePrint");
+    const lock = body.search(/fullSizeLock === "padlock"/);
+    const account = body.search(/if \(needsAccount\)/);
+    const started = body.indexOf("generatingRef.current = true");
+    const tab = body.indexOf("openPrintTab(");
+    expect(lock).toBeGreaterThan(-1);
+    expect(account).toBeGreaterThan(lock);
+    expect(started).toBeGreaterThan(account);
+    expect(tab).toBeGreaterThan(started);
+    expect(body.slice(lock, account)).toMatch(/setLockSubject\([\s\S]*?\breturn;/);
+    expect(body.slice(account, started)).toMatch(/setAccountWindowOpen\(true\);\s*return;/);
+    expect(dialog.match(/openPrintTab\(/g) ?? []).toHaveLength(1);
+  });
+
+  it("the paid lock is only ever asked about the two true-size printouts: the Overview Sheet is free", () => {
+    expect(bodyOf("handlePrint")).toMatch(/if \(\(artifact === "full" \|\| artifact === "strip"\) && fullSizeLock === "padlock"\)/);
+    expect(dialog).toMatch(/overview: null,/);
+  });
+
+  it("a small window whose reason has gone is closed for good", () => {
+    expect(dialog).toMatch(/if \(accountWindowOpen && !needsAccount\) setAccountWindowOpen\(false\);/);
+    expect(dialog).toMatch(/if \(lockSubject !== null && [\s\S]{0,80}?!== "padlock"\) setLockSubject\(null\);/);
+  });
+
+  it("both small windows are drawn inside this window's own content, so Escape closes the top one alone", () => {
+    const inside = dialog.slice(dialog.indexOf("<DialogContent"), dialog.indexOf("</DialogContent>"));
+    expect(inside).toContain("<PlanLockDialog");
+    expect(inside).toContain("<PrintAccountDialog");
+    expect(dialog.match(/<PlanLockDialog\b/g) ?? []).toHaveLength(1);
+    expect(dialog.match(/<PrintAccountDialog\b/g) ?? []).toHaveLength(1);
+  });
+
+  it("the window still loads nothing on the side: no dynamic import", () => {
+    expect(dialog).not.toMatch(/\bimport\(/);
+  });
+});

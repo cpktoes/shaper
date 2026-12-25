@@ -49,6 +49,14 @@
  * why in plain words (`proFileLine`): no connection, too many files this hour, the premium line, or the sheet's own
  * failed line, and pressing again is the retry. The preview is drawn from the template's own layout, as before.
  *
+ * Phase 27 (D-08, D-09, D-12, D-15): once charging starts, every card can be picked and previewed by everyone and only
+ * the button at the window's foot locks. With the Full Sized Template or the Paper Saver picked, a shaper whose plan has
+ * no full-size printing sees Print in its usual place and colour with a small padlock, never greyed, and a press opens
+ * the small lock window that names the plan. The Overview Sheet has no padlock on any plan. A visitor is asked for a free
+ * account before anything prints. The paid lock is always asked first, then the account, and both before a print tab is
+ * opened. With the go-live switch off or at interim, and for a shaper whose record could not be read, printing is
+ * exactly as it was. Both small windows are drawn inside this one, so Escape closes the top one alone.
+ *
  * Reads `useDesign()` itself rather than taking design props — the Summary screen and the
  * Template screen share the same live design store, so no prop threading is needed to reach
  * either screen. The paper pick and the artifact pick are both local `useState`, never
@@ -75,6 +83,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { useBrand } from "@/components/brand-provider";
 import { useEntitlements } from "@/components/entitlements-provider";
+import { lockedName, lockedNote, type LockSubject } from "@/components/locks/lock-copy";
+import { LockedNote, PadlockInline } from "@/components/locks/padlock";
+import { PlanLockDialog } from "@/components/locks/plan-lock-dialog";
+import { PrintAccountDialog } from "@/components/locks/print-account-dialog";
+import { useLock, usePrintNeedsAccount } from "@/components/locks/use-lock";
 import { useDesign } from "@/components/design/design-store";
 import { startProFile } from "@/components/pro-files/pro-file-delivery";
 import { PRO_FILE_COPY, proFileLine } from "@/components/pro-files/pro-file-copy";
@@ -131,7 +144,18 @@ const PRINT_FAILED = "Couldn't get the pages ready to print — try again.";
 const LONG_SHEET_FAILED = "Couldn't make the sheet — try again.";
 /** The accent button's words with the One Long Sheet picked, and while the server makes it. */
 const DOWNLOAD_PDF_LABEL = "Download PDF";
+/** The accent button's word with any of the three printouts picked. */
+const PRINT_LABEL = "Print";
 const PREPARING_LABEL = "Preparing…";
+
+/** The lock window each card's foot button opens when the shaper's plan lacks it (Phase 27). The Overview Sheet is free on
+ * every plan, so it has none. */
+const LOCK_SUBJECT_OF: Readonly<Record<ExportArtifact, LockSubject | null>> = {
+  overview: null,
+  full: "full-size-template",
+  strip: "paper-saver",
+  "long-sheet": "long-sheet",
+};
 
 /** The picker's cards — stacked one per row (quick task 260902-cj5: a two-up grid shredded "Paper
  * Saver" onto two lines and squeezed every description at three columns). Never "segments" for the
@@ -299,6 +323,10 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
   // wordmark's place in the Shaper Assistant mark every printout carries (quick 261209-keo); otherwise our wordmark prints.
   const { activeBrand } = useBrand();
   const proFiles = useEntitlements().has("long-sheet");
+  // The window's locks once charging starts (Phase 27): `padlock` only when the new rules are in force and this
+  // shaper's plan lacks it; `today` keeps everything below exactly as the live site has it.
+  const fullSizeLock = useLock("full-size-printing");
+  const needsAccount = usePrintNeedsAccount();
   const brandLogo = activeBrand?.logo ?? null;
   const [open, setOpen] = useState(false);
   const [artifact, setArtifact] = useState<ExportArtifact>("full");
@@ -306,6 +334,13 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
   const [generating, setGenerating] = useState(false);
   // The failure line's words when a press failed, or null.
   const [error, setError] = useState<string | null>(null);
+  // The two small windows (Phase 27): which lock window is open, if any, and whether a visitor is being asked for a
+  // free account. One whose reason has gone (the visitor signed in, or the plan now has the feature) is closed for good,
+  // so it can never come back on its own later.
+  const [lockSubject, setLockSubject] = useState<LockSubject | null>(null);
+  const [accountWindowOpen, setAccountWindowOpen] = useState(false);
+  if (lockSubject !== null && fullSizeLock !== "padlock") setLockSubject(null);
+  if (accountWindowOpen && !needsAccount) setAccountWindowOpen(false);
   // Synchronous guard against a second Print press landing before React has committed the
   // disabled-button re-render — `generating` state alone can't prevent that, since both clicks
   // could fire inside the same event-loop turn.
@@ -428,6 +463,15 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
   };
 
   function handlePrint() {
+    // Before anything is started and before a tab is opened (Phase 27, D-15): the paid lock first, then the account.
+    if ((artifact === "full" || artifact === "strip") && fullSizeLock === "padlock") {
+      setLockSubject(LOCK_SUBJECT_OF[artifact]);
+      return;
+    }
+    if (needsAccount) {
+      setAccountWindowOpen(true);
+      return;
+    }
     if (generatingRef.current) return;
     generatingRef.current = true;
     setGenerating(true);
@@ -713,18 +757,48 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
             >
               {longSheet.phase === "preparing" ? PREPARING_LABEL : DOWNLOAD_PDF_LABEL}
             </Button>
+          ) : (artifact === "full" || artifact === "strip") && fullSizeLock === "padlock" ? (
+            // Locked (Phase 27, D-06, D-09): the same button in the same place, a small padlock where the printer was.
+            // Never disabled and never dimmed; `handlePrint` opens the lock window and prints nothing.
+            <LockedNote note={lockedNote(PRINT_LABEL, "full-size-printing")} align="end">
+              <Button
+                type="button"
+                data-export-print
+                aria-label={lockedName(PRINT_LABEL, "full-size-printing")}
+                title=""
+                onClick={handlePrint}
+                className="border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85"
+              >
+                <PadlockInline />
+                {PRINT_LABEL}
+              </Button>
+            </LockedNote>
           ) : (
             <Button
               type="button"
+              data-export-print
               onClick={handlePrint}
               disabled={generating}
               className="border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85"
             >
               <PrinterIcon aria-hidden="true" />
-              {generating ? PREPARING_LABEL : "Print"}
+              {generating ? PREPARING_LABEL : PRINT_LABEL}
             </Button>
           )}
         </DialogFooter>
+
+        {/* Inside this window, so Escape closes the small one alone. The subject falls back to the picked card's own, so
+            the words do not change while the window fades out. */}
+        {fullSizeLock === "padlock" && (
+          <PlanLockDialog
+            subject={lockSubject ?? LOCK_SUBJECT_OF[artifact] ?? "full-size-template"}
+            open={lockSubject !== null}
+            onOpenChange={(next) => {
+              if (!next) setLockSubject(null);
+            }}
+          />
+        )}
+        {needsAccount && <PrintAccountDialog open={accountWindowOpen} onOpenChange={setAccountWindowOpen} />}
       </DialogContent>
     </Dialog>
   );
