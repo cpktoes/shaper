@@ -208,4 +208,29 @@ describe("rackShopRowOf: which Shop row a saved board's ⋯ menu offers (Phase 2
       }
     }
   });
+
+  // Phase 27 (D-13): once charging has started, a signed-in shaper whose plan has no private boards.
+  it("private boards locked: a public board gets the padlocked Make Private row, founder or not", () => {
+    for (const canUnhide of [false, true]) {
+      expect(rackShopRowOf({ shop: "public", premium: false, canUnhide, privateLocked: true })).toBe("locked-private");
+    }
+  });
+
+  it("private boards locked: a private board keeps today's one-way row, and a hidden board keeps today's answer", () => {
+    expect(rackShopRowOf({ shop: "private", premium: false, canUnhide: false, privateLocked: true })).toBe("one-way");
+    expect(rackShopRowOf({ shop: "hidden", premium: false, canUnhide: true, privateLocked: true })).toBe("unhide");
+    expect(rackShopRowOf({ shop: "hidden", premium: false, canUnhide: false, privateLocked: true })).toBeNull();
+  });
+
+  it("a plan with private boards gets the tick, whatever privateLocked says", () => {
+    for (const shop of ["private", "public"] as const) {
+      expect(rackShopRowOf({ shop, premium: true, canUnhide: false, privateLocked: true })).toBe("tick");
+    }
+  });
+
+  it("privateLocked false (the switch off or at interim, a visitor, or a record that could not be read) is today's menu in every case", () => {
+    for (const { shop, premium, canUnhide, row } of TABLE) {
+      expect(rackShopRowOf({ shop, premium, canUnhide, privateLocked: false })).toBe(row);
+    }
+  });
 });

@@ -50,6 +50,21 @@ describe("the save box's Shop line (UI E13)", () => {
     // Never a claim read in the browser.
     expect(prompt).not.toMatch(/useUser|sessionClaims|publicMetadata|isPremiumClaims/);
   });
+
+  // Phase 27 (D-14, D-16): once charging has started the line reads by plan; until then it is today's, held above.
+  it("once charging has started, the one rule picks the line, from the lock and the server's own two facts", () => {
+    expect(prompt).toMatch(/const privateLock = useLock\("private-boards"\);/);
+    expect(prompt).toMatch(/const \{ live, unreadable \} = useEntitlements\(\);/);
+    expect(prompt).toMatch(
+      /\{live &&\s*saveBoxLead\(\{\s*live,\s*unreadable,\s*locked: privateLock === "padlock",\s*tierName: TIER_NAMES\[lockTierOf\("private-boards"\)\],?\s*\}\)\}/,
+    );
+    expect(prompt.match(/\bsaveBoxLead\(/g) ?? []).toHaveLength(1);
+  });
+
+  it("until then today's line is drawn, by the same held expression, for the same shapers", () => {
+    expect(prompt).toMatch(/\{!live && <>\{SHOP_COPY\.saveBox\.lead\}<\/>\}/);
+    expect(prompt).toContain('const premium = useEntitlements().has("private-by-default");');
+  });
 });
 
 describe("the save box's refusal (UI E14)", () => {

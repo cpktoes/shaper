@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { lockTierOf } from "@/lib/entitlements/lock";
+import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 import { YOUR_BRAND_COPY } from "./your-brand-copy";
 
 /**
@@ -78,5 +80,35 @@ describe("YOUR BRAND's wall-logo words are the contract's, character for charact
       expect(line, line).not.toMatch(/[‘’]/);
       expect(line, line).not.toContain("...");
     }
+  });
+});
+
+describe("YOUR BRAND's words once charging has started (Phase 27, D-06, D-16)", () => {
+  it("the line puts the plan's name it is given into the sentence", () => {
+    expect(YOUR_BRAND_COPY.locked.comesWith("PLAN")).toBe(
+      "Your logo on order forms, in the 3D bay and in the Shop comes with PLAN.",
+    );
+    expect(YOUR_BRAND_COPY.locked.addLogo).toBe("Add Your Logo");
+  });
+
+  it("neither new string holds an em dash or a typed plan name", () => {
+    for (const line of [YOUR_BRAND_COPY.locked.comesWith(""), YOUR_BRAND_COPY.locked.addLogo]) {
+      expect(line, line).not.toContain("\u2014");
+      for (const name of Object.values(TIER_NAMES)) expect(line, line).not.toMatch(new RegExp(`\\b${name}\\b`, "i"));
+    }
+  });
+
+  it("the two lines the live site shows today are unchanged, and the unreadable one names no plan", () => {
+    expect(YOUR_BRAND_COPY.locked.notPremium).toBe(
+      "Put your own logo and contact details on the order form and on the 3D bay's walls. Branding is a premium feature.",
+    );
+    expect(YOUR_BRAND_COPY.locked.unreadable).toBe("Your brand couldn't be loaded. Reload the page to try again.");
+  });
+
+  it("one plan has both the logo on paper and in the bay and the logo in the Shop, so one line can speak for both", () => {
+    expect(
+      lockTierOf("shop-logo"),
+      "the logo in the Shop and the logo on paper now come with different plans: split YOUR_BRAND_COPY.locked.comesWith into two lines",
+    ).toBe(lockTierOf("branding"));
   });
 });

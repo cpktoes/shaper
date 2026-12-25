@@ -75,6 +75,11 @@ interface RackCaptionProps {
   canUnhide?: boolean;
   /** The founder's Unhide was chosen. */
   onUnhide?: () => void;
+  /** Whether private boards are padlocked for this shaper (Phase 27, D-13): a public board's ⋯ menu then offers the
+   * padlocked Make Private. */
+  privateLocked?: boolean;
+  /** The padlocked Make Private was chosen: the rack opens the lock window. */
+  onLockedPrivate?: () => void;
   /** Set after a Duplicate fails: shown under Open This Board until it is tried again (choosing
    * Duplicate again is the retry) or the page reloads. */
   duplicateError?: string | null;
@@ -107,6 +112,8 @@ export function RackCaption({
   onMakePublic = () => {},
   canUnhide = false,
   onUnhide = () => {},
+  privateLocked = false,
+  onLockedPrivate = () => {},
   duplicateError = null,
   lockError = null,
   carrying = null,
@@ -175,6 +182,8 @@ export function RackCaption({
             onMakePublic={onMakePublic}
             canUnhide={canUnhide}
             onUnhide={onUnhide}
+            privateLocked={privateLocked}
+            onLockedPrivate={onLockedPrivate}
             moves={menuMoves}
             onOpenChange={onMenuOpenChange}
           />
