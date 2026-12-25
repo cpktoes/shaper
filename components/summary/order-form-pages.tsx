@@ -16,6 +16,9 @@
  * Screen web app ignores the browser's own print, which is what this replaced), a download on Android. If anything fails, the
  * tab it opened is closed and one short sentence says so.
  *
+ * The order form is free on every plan, so nothing here ever carries a padlock. Once charging starts a visitor is asked for a
+ * free account first (Phase 27, D-12): the press opens the small "Printing is free with an account" window and prints nothing.
+ *
  * Below the pages, as they were on the old sheets: Print Template, the Include Rail Band Instructions in Print tick (shared
  * with TEMPLATE), the line of what comes off the printer, the nine instruction-line ticks when the instructions are ticked,
  * Back to FINS and the site footer.
@@ -24,6 +27,8 @@ import { useMemo, useState } from "react";
 import { useDesign } from "@/components/design/design-store";
 import { StepNav } from "@/components/design/step-nav";
 import { useControlsLocked } from "@/components/design/use-controls-locked";
+import { PrintAccountDialog } from "@/components/locks/print-account-dialog";
+import { usePrintNeedsAccount } from "@/components/locks/use-lock";
 import { usePrintRailInstructions } from "@/components/print-instructions-provider";
 import { buildOrderFormSheets } from "@/components/print-sheets/order-form-sheets";
 import { BOARD_NAME_PLACEHOLDER, orderFormSheetCount, printHint } from "@/components/print-sheets/order-form-words";
@@ -51,8 +56,18 @@ export function OrderFormPages() {
   const bottomSheets = doc.pages.length - orderFormSheetCount(0, printRailInstructions);
   const [preparing, setPreparing] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  // A visitor, once charging has started; false today, before charging starts, and for anyone signed in.
+  const needsAccount = usePrintNeedsAccount();
+  const [accountWindowOpen, setAccountWindowOpen] = useState(false);
+  // The visitor signed in: the window is closed for good, so it can never come back on its own later.
+  if (accountWindowOpen && !needsAccount) setAccountWindowOpen(false);
 
   async function print() {
+    // Before a tab is opened or anything is built: a visitor is shown the account window, and nothing prints.
+    if (needsAccount) {
+      setAccountWindowOpen(true);
+      return;
+    }
     // Inside the tap itself, before anything is awaited: a finger's tab must be opened here or the browser blocks it.
     const tab = openPrintTab();
     setPreparing(true);
@@ -92,6 +107,7 @@ export function OrderFormPages() {
         >
           {preparing ? "Preparing…" : "Print Order Form"}
         </Button>
+        {needsAccount && <PrintAccountDialog open={accountWindowOpen} onOpenChange={setAccountWindowOpen} />}
         {/* One capability, one name, regardless of entry point — same label as the Template screen's own toolbar button.
             Neutral variant, not the accent-filled treatment Print Order Form carries: the UI spec reserves accent for the
             dialog's own Print button. */}

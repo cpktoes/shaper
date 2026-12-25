@@ -25,7 +25,10 @@ import {
 } from "@/lib/geometry/measure-display";
 import type { RailDataValue, RailSectionKey } from "@/lib/geometry/rail-bands";
 import { formatLitres, type Litres, type Mm, type UnitsSystem } from "@/lib/geometry/units";
-import { SITE_ADDRESS } from "./order-form-layout";
+import type { OrderFormSheetInput } from "./order-form-input";
+import { ORDER_FORM_LAYOUT, SITE_ADDRESS } from "./order-form-layout";
+import type { PageMarkLook } from "./order-form-page-2";
+import { textWidthMm } from "./sheet-text";
 
 /**
  * The identification strip's own length figure: a bare centimetre number in Metric (the strip carries its unit once, at the
@@ -88,9 +91,48 @@ export const PAGE_MARK_SITE = SITE_ADDRESS;
  */
 export const PAGE_MARK_CREDIT = "Made with";
 
+/**
+ * The line before the site address on a free sheet once charging has started (Phase 27, D-10): the page mark then reads
+ * `Designed with Shaper Assistant · www.ShaperAssistant.com · Page N of M`. It prints for a visitor and for a shaper on the
+ * free tier. A sheet that carries the shaper's own logo never prints it (it reads `Made with`), and neither does a paid
+ * shaper's sheet, nor any sheet before charging starts.
+ */
+export const PAGE_MARK_DESIGNED = "Designed with Shaper Assistant ·";
+
+/** What stands before the site address at a sheet's foot: `Made with`, the `Designed with` line, or nothing. Never two at once. */
+export type PageMarkCredit = "made" | "designed" | null;
+
+/** Which of the three a sheet's foot carries: a brand's `Made with` first, then the `Designed with` line when it is asked for. */
+export function pageMarkCreditOf(input: Pick<OrderFormSheetInput, "brand" | "designedWith">): PageMarkCredit {
+  if (input.brand !== null) return "made";
+  return input.designedWith === true ? "designed" : null;
+}
+
 /** `Page 2 of 3`. */
 export function pageOfText(page: number, of: number): string {
   return `Page ${page} of ${of}`;
+}
+
+/** The least air kept between a foot's title and the `Designed with` line, in millimetres of paper. */
+export const PAGE_MARK_MIN_GAP_MM = 6;
+
+/** What parts a title's lead from the rest of it: `Bottom Contours · Layout Marks`. */
+const TITLE_PART = " · ";
+
+/**
+ * The title as a sheet's foot prints it (Phase 27, D-17). Beside the `Designed with` line two titles are too long to stand
+ * clear of it, so a title that would end less than `PAGE_MARK_MIN_GAP_MM` before the line drops its lead and prints the rest
+ * alone (`Layout Marks`, `Reading the Tables`). Every other title prints whole, and without that line every title does. The
+ * title is measured as it prints: in capitals, tracked, at the mark's own weight and size.
+ */
+export function pageMarkTitle(title: string, credit: PageMarkCredit, page: number, of: number, look: PageMarkLook): string {
+  const at = title.indexOf(TITLE_PART);
+  if (credit !== "designed" || at < 0) return title;
+  const layout = ORDER_FORM_LAYOUT;
+  const roomMm = layout.sheet.w - 2 * (layout.sheetBorderMm + layout.sheetPaddingMm);
+  const titleMm = textWidthMm(title.toUpperCase(), look.microPt, 800, layout.captionTrackingEm);
+  const lineMm = textWidthMm(`${PAGE_MARK_DESIGNED} ${PAGE_MARK_SITE.text} · ${pageOfText(page, of)}`, look.microPt, 400);
+  return roomMm - titleMm - lineMm < PAGE_MARK_MIN_GAP_MM ? title.slice(at + TITLE_PART.length) : title;
 }
 
 /**

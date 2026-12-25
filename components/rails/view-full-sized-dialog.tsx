@@ -15,11 +15,20 @@
  * times a locally measured px-per-inch, never a percentage viewBox fit and never a multiply by the
  * browser's device pixel ratio. The drawing is never scaled down to fit the dialog: if a rail's
  * true size exceeds the dialog's available area, the plot's own container scrolls instead.
+ *
+ * Looking is free on every plan; printing the rail at full size comes with a paid one (Phase 27, D-08, D-09). Once charging
+ * starts, Print carries a small padlock for a shaper whose plan lacks it: it stays in its place, is never greyed, and a press
+ * opens the lock window inside this view, so Escape closes that window alone. Today Print prints for everyone.
  */
 
 import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { lockedName, lockedNote } from "@/components/locks/lock-copy";
+import { LockedNote, PadlockInline } from "@/components/locks/padlock";
+import { PlanLockDialog } from "@/components/locks/plan-lock-dialog";
+import { PrintAccountDialog } from "@/components/locks/print-account-dialog";
+import { useLock, usePrintNeedsAccount } from "@/components/locks/use-lock";
 import { TabbedPanel, type PanelTab } from "@/components/viewer/tabbed-panel";
 import { printRailFullSize } from "@/components/print-sheets/print-rail-full-size";
 import { openPrintTab } from "@/components/template/print-pdf";
@@ -47,6 +56,10 @@ export function firstOpenSection(sectionOpen: Record<RailSectionKey, boolean>): 
  * `lib/geometry/units.ts` instead of reaching into `components/template/*`, which stays untouched.
  */
 const CHECK_BAR_MM: Mm = inchesToMm(2);
+
+/** The footer button's words and its look, the same with a padlock and without. */
+const PRINT_LABEL = "Print";
+const PRINT_BUTTON_CLASS = "border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85";
 
 /**
  * CSS px per inch, measured rather than assumed — a live 1in-wide probe element, read and removed.
@@ -120,12 +133,25 @@ export function ViewFullSizedDialog({
   const brandLogo = activeBrand?.logo ?? null;
   const [activeSection, setActiveSection] = useState<RailSectionKey>(() => firstOpenSection(sectionOpen));
 
+  // Is printing at full size locked for this shaper? `padlock` only once charging starts and their plan lacks it.
+  const railLock = useLock("full-size-printing");
+  const [lockWindowOpen, setLockWindowOpen] = useState(false);
+  // The account rule comes after the paid lock: it is reached only by a visitor whose plan has full-size printing.
+  const needsAccount = usePrintNeedsAccount();
+  const [accountWindowOpen, setAccountWindowOpen] = useState(false);
+  // A window whose reason has gone (the plan now has the feature, or the visitor signed in) is closed for good.
+  if (lockWindowOpen && railLock !== "padlock") setLockWindowOpen(false);
+  if (accountWindowOpen && !needsAccount) setAccountWindowOpen(false);
+
   // Re-picks the default tab every time the dialog transitions from closed to open — a render-
   // phase reset, the same pattern components/template/export-preview-dialog.tsx's own `wasOpen`
   // uses to re-arm state on a fresh open rather than inside a useEffect.
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
+    // A window opened from inside this view goes with it, and never comes back by itself on the next open.
+    setLockWindowOpen(false);
+    setAccountWindowOpen(false);
     if (open) setActiveSection(firstOpenSection(sectionOpen));
   }
 
@@ -137,6 +163,15 @@ export function ViewFullSizedDialog({
   const [preparing, setPreparing] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   async function print() {
+    // Before a tab is opened or anything is built: the paid lock first, then the account a visitor needs. Neither prints.
+    if (railLock === "padlock") {
+      setLockWindowOpen(true);
+      return;
+    }
+    if (needsAccount) {
+      setAccountWindowOpen(true);
+      return;
+    }
     const tab = openPrintTab();
     setPreparing(true);
     setFailed(null);
@@ -274,15 +309,24 @@ export function ViewFullSizedDialog({
               </p>
             )}
           </div>
-          <Button
-            type="button"
-            disabled={preparing}
-            onClick={print}
-            className="border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85"
-          >
-            {preparing ? "Preparing…" : "Print"}
-          </Button>
+          {railLock === "padlock" ? (
+            // Locked: the same button in the same place, with a small padlock. Not disabled and not dimmed: a shaper can
+            // always press it to learn what it comes with.
+            <LockedNote note={lockedNote(PRINT_LABEL, "full-size-printing")} align="end">
+              <Button type="button" aria-label={lockedName(PRINT_LABEL, "full-size-printing")} title="" onClick={print} className={PRINT_BUTTON_CLASS}>
+                <PadlockInline />
+                {PRINT_LABEL}
+              </Button>
+            </LockedNote>
+          ) : (
+            <Button type="button" disabled={preparing} onClick={print} className={PRINT_BUTTON_CLASS}>
+              {preparing ? "Preparing…" : PRINT_LABEL}
+            </Button>
+          )}
         </DialogFooter>
+        {/* Both windows live inside this view, so Escape closes the one on top alone and the full-sized rail stays open. */}
+        {railLock === "padlock" && <PlanLockDialog subject="full-size-rail" open={lockWindowOpen} onOpenChange={setLockWindowOpen} />}
+        {needsAccount && <PrintAccountDialog open={accountWindowOpen} onOpenChange={setAccountWindowOpen} />}
       </DialogContent>
     </Dialog>
   );
