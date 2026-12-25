@@ -27,15 +27,33 @@ import {
   STRIPE_TAX_BEHAVIOR,
   STRIPE_TAX_CODE,
 } from "./stripe-catalog";
+import { TIER_NAMES, TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
+
+/** A product's name as the catalogue has it. Every test but the one that types the founder's wording reads the name through here. */
+function nameOf(id: "shaper_low" | "shaper_high"): string {
+  const found = PRODUCTS.find((entry) => entry.id === id);
+  if (!found) throw new Error(`no such catalogue product: ${id}`);
+  return found.name;
+}
 
 // Key fixtures are short and plainly made up on purpose: nobody can take one for a real key and no secret scanner trips.
 
 describe("the catalogue: two products and eight prices (D-08, D-13, D-14, D-16, D-20)", () => {
-  it("the two products are the low and the high tier under their stand-in names", () => {
+  it("the two products carry the founder's words for a card receipt, with the ids they have always had (Phase 27, D-02)", () => {
+    // Typed in full on purpose, here and nowhere else in the tests: this is the founder's own wording (2026-12-25), and
+    // the code is held to it. Every other test reads the names from PRODUCTS.
     expect(PRODUCTS).toEqual([
-      { id: "shaper_low", tier: "low", name: "Low tier" },
-      { id: "shaper_high", tier: "high", name: "High tier" },
+      { id: "shaper_low", tier: "low", name: "Shaper Assistant Plan: GOOD" },
+      { id: "shaper_high", tier: "high", name: "Shaper Assistant Plan: EPIC" },
     ]);
+  });
+
+  it("each product's name ends in its tier's name from the tier table, so the name is typed once", () => {
+    for (const entry of PRODUCTS) {
+      expect(entry.name.endsWith(`: ${TIER_NAMES[entry.tier]}`), entry.id).toBe(true);
+      expect(entry.name.startsWith("Shaper Assistant "), entry.id).toBe(true);
+    }
+    expect(new Set(PRODUCTS.map((entry) => entry.name)).size).toBe(2);
   });
 
   it("the eight lookup keys are these, in this order, each once", () => {
@@ -55,6 +73,23 @@ describe("the catalogue: two products and eight prices (D-08, D-13, D-14, D-16, 
 
   it("the prices are 600, 4800, 1500, 12000 and, for founders, 300, 2400, 750, 6000 cents", () => {
     expect(PRICES.map((price) => price.cents)).toEqual([600, 4800, 1500, 12000, 300, 2400, 750, 6000]);
+  });
+
+  it("the four normal prices are the tier table's own figures, so the pricing page and Stripe cannot differ (Phase 27, D-02)", () => {
+    const normal = PRICES.filter((price) => price.set === "normal");
+    expect(normal).toHaveLength(4);
+    for (const price of normal) expect(price.cents, price.lookupKey).toBe(TIER_PRICE_CENTS[price.tier][price.interval]);
+    expect(normal.map((price) => price.cents)).toEqual([
+      TIER_PRICE_CENTS.low.month,
+      TIER_PRICE_CENTS.low.year,
+      TIER_PRICE_CENTS.high.month,
+      TIER_PRICE_CENTS.high.year,
+    ]);
+  });
+
+  it("the four founders' prices are 300, 2400, 750 and 6000 cents as before, and are not in the tier table", () => {
+    expect(PRICES.filter((price) => price.set === "founders").map((price) => price.cents)).toEqual([300, 2400, 750, 6000]);
+    expect(JSON.stringify(TIER_PRICE_CENTS)).toBe('{"low":{"month":600,"year":4800},"high":{"month":1500,"year":12000}}');
   });
 
   it("the first four prices are the normal set and the last four the founders' set", () => {
@@ -405,10 +440,10 @@ describe("planCatalogue: an empty sandbox", () => {
     expect(plan.asExpected).toEqual({ products: 0, prices: 0 });
   });
 
-  it("makes each product with its id, its stand-in name and the tax code", () => {
+  it("makes each product with its id, its name and the tax code", () => {
     expect(plan.actions.slice(0, 2)).toEqual([
-      { kind: "create-product", id: "shaper_low", name: "Low tier", taxCode: "txcd_10103000" },
-      { kind: "create-product", id: "shaper_high", name: "High tier", taxCode: "txcd_10103000" },
+      { kind: "create-product", id: "shaper_low", name: nameOf("shaper_low"), taxCode: "txcd_10103000" },
+      { kind: "create-product", id: "shaper_high", name: nameOf("shaper_high"), taxCode: "txcd_10103000" },
     ]);
   });
 
@@ -575,7 +610,7 @@ describe("planCatalogue: a switched-off price that holds a lookup key", () => {
 describe("planCatalogue: products (D-14, D-20)", () => {
   it("a product named Good is renamed, and no price is touched", () => {
     const plan = planCatalogue(wholeCatalogue({ products: [product("shaper_low", { name: "Good" })] }), "test");
-    expect(plan.actions).toEqual([{ kind: "update-product", id: "shaper_low", name: "Low tier" }]);
+    expect(plan.actions).toEqual([{ kind: "update-product", id: "shaper_low", name: nameOf("shaper_low") }]);
     expect(plan.asExpected).toEqual({ products: 1, prices: 8 });
   });
 
@@ -598,16 +633,81 @@ describe("planCatalogue: products (D-14, D-20)", () => {
       "test",
     );
     expect(plan.actions).toEqual([
-      { kind: "update-product", id: "shaper_low", name: "Low tier", taxCode: "txcd_10103000", active: true },
+      { kind: "update-product", id: "shaper_low", name: nameOf("shaper_low"), taxCode: "txcd_10103000", active: true },
     ]);
   });
 
   it("a missing product is made before the prices that sit on it", () => {
     const observed: ObservedCatalogue = { products: [product("shaper_low")], prices: [price("low_month"), price("low_year")] };
     const plan = planCatalogue(observed, "test");
-    expect(plan.actions[0]).toEqual({ kind: "create-product", id: "shaper_high", name: "High tier", taxCode: "txcd_10103000" });
+    expect(plan.actions[0]).toEqual({ kind: "create-product", id: "shaper_high", name: nameOf("shaper_high"), taxCode: "txcd_10103000" });
     expect(plan.actions.slice(1).map((action) => action.kind)).toEqual(Array.from({ length: 6 }, () => "create-price"));
     expect(plan.asExpected).toEqual({ products: 1, prices: 2 });
+  });
+});
+
+describe("planCatalogue: the rename to the founder's words changes two names and nothing else (Phase 27, D-02)", () => {
+  // What the sandbox holds today: the whole catalogue under the stand-in names Phase 24 gave the two products.
+  const STAND_IN_NAMES = { shaper_low: "Low tier", shaper_high: "High tier" } as const;
+  const underOldNames = () =>
+    wholeCatalogue({
+      products: [
+        product("shaper_low", { name: STAND_IN_NAMES.shaper_low }),
+        product("shaper_high", { name: STAND_IN_NAMES.shaper_high }),
+      ],
+    });
+
+  it("an account that still holds the old names gets exactly two changes, each one product's name", () => {
+    const plan = planCatalogue(underOldNames(), "test");
+    expect(plan.actions).toEqual([
+      { kind: "update-product", id: "shaper_low", name: nameOf("shaper_low") },
+      { kind: "update-product", id: "shaper_high", name: nameOf("shaper_high") },
+    ]);
+    for (const action of plan.actions) expect(Object.keys(action).sort()).toEqual(["id", "kind", "name"]);
+    expect(plan.problems).toEqual([]);
+    expect(plan.extras).toEqual([]);
+    expect(plan.asExpected).toEqual({ products: 0, prices: 8 });
+  });
+
+  it("no price is made, replaced, switched on or switched off, and no product is made", () => {
+    const kinds = planCatalogue(underOldNames(), "test").actions.map((action) => action.kind);
+    expect(kinds).toEqual(["update-product", "update-product"]);
+  });
+
+  it("carried out, the two products keep their ids and every price keeps its id, lookup key, product and amount", () => {
+    const before = underOldNames();
+    const after = carryOut(before, planCatalogue(before, "test").actions);
+    expect(after.products.map((entry) => entry.id)).toEqual(["shaper_low", "shaper_high"]);
+    expect(after.products.map((entry) => entry.name)).toEqual([nameOf("shaper_low"), nameOf("shaper_high")]);
+    expect(after.prices).toEqual(before.prices);
+    expect(after.prices.map((entry) => entry.lookupKey)).toEqual(LOOKUP_KEYS);
+  });
+
+  it("an account that already holds the new names has nothing to change, so a second run is safe", () => {
+    const before = underOldNames();
+    const renamed = carryOut(before, planCatalogue(before, "test").actions);
+    for (const observed of [renamed, wholeCatalogue()]) {
+      expect(planCatalogue(observed, "test")).toEqual({
+        actions: [],
+        problems: [],
+        extras: [],
+        asExpected: { products: 2, prices: 8 },
+      });
+    }
+  });
+
+  it("a check run reports only the two names as differing, each line naming the product and the new name in full", () => {
+    const lines = planCatalogue(underOldNames(), "test").actions.map(describeCatalogueAction);
+    expect(lines).toEqual([
+      `differs: product shaper_low needs its name set to "${nameOf("shaper_low")}"`,
+      `differs: product shaper_high needs its name set to "${nameOf("shaper_high")}"`,
+    ]);
+    expect(lines[0]).toContain(TIER_NAMES.low);
+    expect(lines[1]).toContain(TIER_NAMES.high);
+    for (const line of lines) {
+      expect(line).not.toContain(STAND_IN_NAMES.shaper_low);
+      expect(line).not.toContain(STAND_IN_NAMES.shaper_high);
+    }
   });
 });
 
@@ -751,14 +851,17 @@ describe("money on the lines a person reads: dollars, never cents labelled with 
 
 describe("describeCatalogueAction: one plain line for each thing a check finds missing or different", () => {
   it.each([
-    [{ kind: "create-product", id: "shaper_low", name: "Low tier", taxCode: "txcd_10103000" }, "missing: product shaper_low (Low tier)"],
     [
-      { kind: "update-product", id: "shaper_low", name: "Low tier" },
-      'differs: product shaper_low needs its name set to "Low tier"',
+      { kind: "create-product", id: "shaper_low", name: nameOf("shaper_low"), taxCode: "txcd_10103000" },
+      `missing: product shaper_low (${nameOf("shaper_low")})`,
     ],
     [
-      { kind: "update-product", id: "shaper_high", name: "High tier", taxCode: "txcd_10103000", active: true },
-      'differs: product shaper_high needs its name set to "High tier", its tax code set to txcd_10103000, switching on',
+      { kind: "update-product", id: "shaper_low", name: nameOf("shaper_low") },
+      `differs: product shaper_low needs its name set to "${nameOf("shaper_low")}"`,
+    ],
+    [
+      { kind: "update-product", id: "shaper_high", name: nameOf("shaper_high"), taxCode: "txcd_10103000", active: true },
+      `differs: product shaper_high needs its name set to "${nameOf("shaper_high")}", its tax code set to txcd_10103000, switching on`,
     ],
     [
       { kind: "create-price", ...PRICES[0], replaces: null, differences: [] },

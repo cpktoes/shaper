@@ -15,20 +15,24 @@
  *
  * "Founders" here means the founders' price, never the site's owner (`lib/founder.ts`).
  *
- * Pure on purpose: it imports only the price list and the founders' rule beside it, and no part of Stripe's SDK. The script
- * hands these plain objects to the SDK, where the type check proves every name.
+ * Pure on purpose: it imports only the price list and the founders' rule beside it, plus the tier table for the tiers' names,
+ * and no part of Stripe's SDK. The script hands these plain objects to the SDK, where the type check proves every name.
  */
 
 import {
+  type CataloguePrice,
   type CatalogueSet,
+  dollars,
   isCatalogueLookupKey,
   isFoundersLookupKey,
   LOOKUP_KEYS,
+  PRICES,
   repeatedBack,
   STRIPE_TAX_BEHAVIOR,
   STRIPE_TAX_CODE,
 } from "./stripe-catalog";
 import { portalSetForLookupKey } from "./founders-guard";
+import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // The four test cases
@@ -67,13 +71,32 @@ export interface TestCase {
 /** A public business address in San Francisco, standing in for "a buyer in California" and "a seller in California". */
 const SAN_FRANCISCO = { line1: "510 Townsend St", city: "San Francisco", state: "CA", postalCode: "94103", country: "US" };
 
+/** The catalogue's price for a lookup key. A key the catalogue does not hold stops the module loading, so no case can quote a price that is not sold. */
+function cataloguePrice(lookupKey: string): CataloguePrice {
+  const found = PRICES.find((price) => price.lookupKey === lookupKey);
+  if (!found) throw new Error(`no catalogue price holds the lookup key ${lookupKey}`);
+  return found;
+}
+
+/**
+ * A case's price in plain words, built so that no tier name and no amount is typed here (Phase 27, D-02): the tier's name
+ * from the tier table, monthly or yearly from the price's own interval, and the amount in dollars from the catalogue. A
+ * founders' price leads with the word Founders'.
+ */
+function testCaseLabel(lookupKey: string): string {
+  const price = cataloguePrice(lookupKey);
+  const lead = price.set === "founders" ? "Founders' " : "";
+  const period = price.interval === "year" ? "yearly" : "monthly";
+  return `${lead}${TIER_NAMES[price.tier]} ${period}, ${dollars(price.cents)}`;
+}
+
 /** The four cases, A to D. They are printed for the founder and must agree with his checklist. */
 export const TEST_CASES: readonly TestCase[] = [
   {
     id: "ca",
     letter: "A",
     lookupKey: "low_month",
-    label: "Low tier monthly, $6.00",
+    label: testCaseLabel("low_month"),
     email: "shaper-ca@example.com",
     cardNumber: "4242424242424242",
     buyerCountry: "United States",
@@ -84,7 +107,7 @@ export const TEST_CASES: readonly TestCase[] = [
     id: "uk",
     letter: "B",
     lookupKey: "low_year",
-    label: "Low tier yearly, $48.00",
+    label: testCaseLabel("low_year"),
     email: "shaper-uk@example.com",
     cardNumber: "4000002760003184",
     buyerCountry: "United Kingdom",
@@ -95,7 +118,7 @@ export const TEST_CASES: readonly TestCase[] = [
     id: "eu",
     letter: "C",
     lookupKey: "high_month",
-    label: "High tier monthly, $15.00",
+    label: testCaseLabel("high_month"),
     email: "shaper-de@example.com",
     cardNumber: "4000000000003220",
     buyerCountry: "Germany",
@@ -106,12 +129,12 @@ export const TEST_CASES: readonly TestCase[] = [
     id: "founders",
     letter: "D",
     lookupKey: "founders_low_month",
-    label: "Founders' Low tier monthly, $3.00",
+    label: testCaseLabel("founders_low_month"),
     email: "founding-shaper@example.com",
     cardNumber: "4242424242424242",
     buyerCountry: "United States",
     address: { ...SAN_FRANCISCO },
-    expect: '$3.00 and tax $0.00 today: this is "start paying now" (D-11)',
+    expect: `${dollars(cataloguePrice("founders_low_month").cents)} and tax $0.00 today: this is "start paying now" (D-11)`,
   },
 ];
 
