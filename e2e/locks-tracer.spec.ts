@@ -16,7 +16,7 @@ import { priceText } from "../lib/pricing/price-text";
 import { PRICING_COPY } from "../lib/pricing/pricing-copy";
 import { PRICING_ROUTE } from "../lib/pricing/pricing-route";
 import { hideDevBadge } from "./helpers/dev-badge";
-import { asShaper } from "./helpers/plan";
+import { asShaper, asVisitor } from "./helpers/plan";
 import { freshPracticeRack } from "./helpers/practice-rack";
 import { tierView } from "./helpers/tier";
 
@@ -29,8 +29,14 @@ import { tierView } from "./helpers/tier";
  * the plan that has it and that plan's price, and offers See Plans and Not Now; See Plans lands on the pricing page,
  * which shows the three plans and their prices. A GOOD shaper has no padlock and opens the board.
  *
+ * A visitor, once charging has started, is asked for a free account before printing: Print Overview opens the small
+ * "Printing is free with an account" window and opens no tab. Its Sign In and Sign Up, and the Sign in line a visitor
+ * gets in the lock window, each open the app's one sign-in card inside the window that asked. A signed-in FAIR shaper
+ * prints as today and sees no sign-in line.
+ *
  * And what the live site sees today (the switch off, which this suite's server is pinned to, or at interim): no
- * padlock, the button opens the board as it always has, and the pricing page is an address that does not exist.
+ * padlock, the button opens the board as it always has, a visitor prints as always, and the pricing page is an address
+ * that does not exist.
  *
  * The suite's switch stays off. A test that needs the new rules plays a plan through `e2e/helpers/plan.ts`, which uses
  * the founder's own "See the app as" picker for this browser alone. Every plan name and price below is read from the
@@ -95,6 +101,34 @@ async function openPreview(page: Page): Promise<Locator> {
 }
 
 const lockWindow = (page: Page) => page.locator('[data-plan-lock="brd-open"]');
+const printWindow = (page: Page) => page.locator("[data-print-account]");
+/** The app's one sign-in card, as the opener asked for it: its sign-in side or its create-account side. */
+const signInCard = (page: Page, start: "sign-in" | "sign-up") => page.locator(`[data-sign-in-start="${start}"]`);
+/** Every sign-in card on the page, whichever way it was opened. There is never more than one. */
+const anySignInCard = (page: Page) => page.locator("[data-sign-in-start]");
+
+/**
+ * Presses Print Overview and proves it printed the way it always has on this device: a hidden print frame holding a
+ * PDF on a computer, a tab on an iPhone, a download on Android (`brd-fit-preview.spec.ts` b9 reads the PDF itself).
+ */
+async function expectPrintsAsToday(page: Page, preview: Locator, project: string) {
+  const print = preview.getByRole("button", { name: BRD_FIT_COPY.print, exact: true });
+  await expect(print).toBeEnabled();
+  if (project === "android") {
+    const [download] = await Promise.all([page.waitForEvent("download"), print.click()]);
+    expect(download.suggestedFilename()).toMatch(/\.pdf$/);
+  } else if (project === "iphone") {
+    const [tab] = await Promise.all([page.waitForEvent("popup"), print.click()]);
+    await expect.poll(() => tab.url(), { message: "the overview opens in a tab to print from" }).toMatch(/^blob:/);
+    await tab.close();
+  } else {
+    await print.click();
+    await expect(page.locator("iframe[data-print-pdf]")).toHaveCount(1, SERVER);
+  }
+  await expect(printWindow(page)).toHaveCount(0);
+  await expect(preview.locator("[data-brd-fit-print-problem]")).toHaveCount(0);
+  await expect(print).toBeEnabled(SERVER);
+}
 
 test.describe("the locks' tracer: Open as a Board, its window and the way to the pricing page (plan 27-01)", () => {
   test.beforeEach(async ({ page }) => {
@@ -207,6 +241,161 @@ test.describe("the locks' tracer: Open as a Board, its window and the way to the
     await expectPricingNotFound(page);
     await tierView(page, "live-today");
     await expectPricingNotFound(page);
+  });
+
+  test("t5. a visitor presses Print Overview: Printing is free with an account opens, with Sign In and Sign Up, and no tab opens and nothing prints; each button opens the one sign-in card inside the window", async ({
+    page,
+  }) => {
+    await asVisitor(page);
+    const preview = await openPreview(page);
+    // By its own marker, not by its name: with a window open over the preview, the preview is out of a reader's reach.
+    const print = preview.locator("[data-brd-fit-print]");
+    // Print Overview is free on every plan: it keeps its own name and carries no padlock.
+    await expect(print).toHaveAccessibleName(BRD_FIT_COPY.print);
+    await expect(print).toBeEnabled();
+    await expect(print.locator("[data-padlock]")).toHaveCount(0);
+
+    const tabs: Page[] = [];
+    const downloads: string[] = [];
+    page.context().on("page", (tab) => tabs.push(tab));
+    page.on("download", (download) => downloads.push(download.suggestedFilename()));
+
+    await print.click();
+    const account = printWindow(page);
+    await expect(account).toBeVisible();
+    await expect(account.locator("[data-print-account-title]")).toHaveText(LOCK_COPY.print.title);
+    await expect(account.locator("[data-print-account-body]")).toHaveText(LOCK_COPY.print.body);
+    const signIn = account.locator("[data-print-account-sign-in]");
+    const signUp = account.locator("[data-print-account-sign-up]");
+    await expect(signIn).toHaveText(LOCK_COPY.print.signIn);
+    await expect(signUp).toHaveText(LOCK_COPY.print.signUp);
+    await expect(signIn).toBeFocused();
+    // No plan is named and no price is quoted: printing what FAIR includes is free.
+    for (const tier of TIER_IDS) await expect(account).not.toContainText(TIER_NAMES[tier]);
+    await expect(account.locator("[data-padlock]")).toHaveCount(0);
+
+    // Nothing printed and nothing opened: no tab, no download, no print frame, no Preparing… on the button.
+    await page.waitForTimeout(1_500);
+    expect(tabs, "no browser tab may open for a visitor who is only being asked to sign in").toHaveLength(0);
+    expect(downloads).toEqual([]);
+    await expect(page.locator("iframe[data-print-pdf]")).toHaveCount(0);
+    await expect(print).toHaveText(BRD_FIT_COPY.print);
+    await expect(page).toHaveURL((url) => url.pathname === "/");
+
+    // Sign In opens the one card, inside this window, under its own heading. Escape closes the card alone.
+    await signIn.click();
+    const card = signInCard(page, "sign-in");
+    await expect(card).toBeVisible();
+    await expect(anySignInCard(page)).toHaveCount(1);
+    await expect(page.getByRole("dialog", { name: LOCK_COPY.print.signInHeading })).toBeVisible();
+    await expect(card).toHaveAttribute("data-nested", /.*/);
+    await expect(account).toHaveAttribute("data-nested-dialog-open", /.*/);
+    await page.keyboard.press("Escape");
+    await expect(anySignInCard(page)).toHaveCount(0, WINDOW_GONE);
+    await expect(account).toBeVisible();
+    await expect(preview).toBeVisible();
+
+    // Sign Up opens the same one card, asked for on its create-account side, under its own heading.
+    await signUp.click();
+    const create = signInCard(page, "sign-up");
+    await expect(create).toBeVisible();
+    await expect(anySignInCard(page)).toHaveCount(1);
+    await expect(page.getByRole("dialog", { name: LOCK_COPY.print.signUpHeading })).toBeVisible();
+    await expect(create).toHaveAttribute("data-nested", /.*/);
+    await create.locator('[data-slot="dialog-close"]').click();
+    await expect(anySignInCard(page)).toHaveCount(0, WINDOW_GONE);
+    await expect(account).toBeVisible();
+
+    // Closing the window leaves the preview open, and still nothing has printed.
+    await account.locator('[data-slot="dialog-close"]').click();
+    await expect(account).toHaveCount(0, WINDOW_GONE);
+    await expect(preview).toBeVisible();
+    expect(tabs).toHaveLength(0);
+    await expect(page.locator("iframe[data-print-pdf]")).toHaveCount(0);
+
+    // A second press asks again: a visitor never prints.
+    await print.click();
+    await expect(account).toBeVisible();
+    expect(tabs).toHaveLength(0);
+  });
+
+  test("t6. a visitor presses Open as a Board: the lock window comes first, and carries Already have a plan? Sign in, which opens the one sign-in card inside it", async ({
+    page,
+  }) => {
+    if (OPEN_TIER === "free") throw new Error("Open as a Board is free in the tier table, so there is no lock to trace");
+    await asVisitor(page);
+    const preview = await openPreview(page);
+    const open = preview.locator("[data-brd-fit-open]");
+    // A visitor sees a FAIR shaper's locks.
+    await expect(open).toHaveAccessibleName(`${BRD_FIT_COPY.openBoard}, ${OPEN_TIER_NAME}`);
+    await expect(open.locator("[data-padlock]")).toHaveCount(1);
+
+    await open.click();
+    const dialog = lockWindow(page);
+    await expect(dialog).toBeVisible();
+    // The paid lock, not the account window: an account alone would not open a board.
+    await expect(printWindow(page)).toHaveCount(0);
+    await expect(dialog.locator("[data-plan-lock-title]")).toContainText(OPEN_TIER_NAME);
+    await expect(dialog.locator("[data-plan-lock-see-plans]")).toHaveText(LOCK_COPY.seePlans);
+    await expect(dialog.locator("[data-plan-lock-not-now]")).toBeFocused();
+
+    const line = dialog.locator("[data-plan-lock-visitor]");
+    await expect(line).toContainText(LOCK_COPY.visitor.question);
+    const signIn = dialog.locator("[data-plan-lock-sign-in]");
+    await expect(signIn).toHaveText(LOCK_COPY.visitor.signIn);
+    await expect(signIn).toBeEnabled();
+
+    await signIn.click();
+    await expect(anySignInCard(page)).toHaveCount(1);
+    const card = signInCard(page, "sign-in");
+    await expect(card).toBeVisible();
+    await expect(card).toHaveAttribute("data-nested", /.*/);
+    await expect(dialog).toHaveAttribute("data-nested-dialog-open", /.*/);
+    await expect(page).toHaveURL((url) => url.pathname === "/");
+
+    // Escape closes the card alone; the lock window and the preview are still there, and no board was opened.
+    await page.keyboard.press("Escape");
+    await expect(anySignInCard(page)).toHaveCount(0, WINDOW_GONE);
+    await expect(dialog).toBeVisible();
+    await expect(preview).toBeVisible();
+    await dialog.locator("[data-plan-lock-not-now]").click();
+    await expect(dialog).toHaveCount(0, WINDOW_GONE);
+    await expect(preview).toBeVisible();
+    await expect(page).toHaveURL((url) => url.pathname === "/");
+  });
+
+  test("t7. a signed-in FAIR shaper presses Print Overview: it prints as today, and the lock window shows no sign-in line", async ({
+    page,
+  }, testInfo) => {
+    await asShaper(page, "free");
+    const preview = await openPreview(page);
+    await expectPrintsAsToday(page, preview, testInfo.project.name);
+
+    await preview.locator("[data-brd-fit-open]").click();
+    const dialog = lockWindow(page);
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator("[data-plan-lock-title]")).toContainText(OPEN_TIER_NAME);
+    await expect(dialog.locator("[data-plan-lock-visitor]")).toHaveCount(0);
+    await expect(dialog.locator("[data-plan-lock-sign-in]")).toHaveCount(0);
+    await expect(dialog).not.toContainText(LOCK_COPY.visitor.question);
+    await expect(anySignInCard(page)).toHaveCount(0);
+  });
+
+  test("t8. nothing picked (the switch off, as the live site): a visitor presses Print Overview and it prints as today, with no window", async ({
+    page,
+  }, testInfo) => {
+    const preview = await openPreview(page);
+    await expectPrintsAsToday(page, preview, testInfo.project.name);
+    await expect(printWindow(page)).toHaveCount(0);
+    await expect(anySignInCard(page)).toHaveCount(0);
+  });
+
+  test("t9. seen as the live site until charging starts (interim): a visitor still prints as today, with no window", async ({ page }, testInfo) => {
+    await tierView(page, "live-interim");
+    const preview = await openPreview(page);
+    await expect(preview.locator("[data-padlock]")).toHaveCount(0);
+    await expectPrintsAsToday(page, preview, testInfo.project.name);
+    await expect(printWindow(page)).toHaveCount(0);
   });
 });
 

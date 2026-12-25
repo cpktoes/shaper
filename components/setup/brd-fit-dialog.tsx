@@ -5,7 +5,8 @@ import { BAND_PAD, CAPTION_CLASS, FOOTER_BUTTON_CLASS, PRIMARY_CLASS } from "@/c
 import { lockedName, lockedNote } from "@/components/locks/lock-copy";
 import { LockedNote, PadlockInline } from "@/components/locks/padlock";
 import { PlanLockDialog } from "@/components/locks/plan-lock-dialog";
-import { useLock } from "@/components/locks/use-lock";
+import { PrintAccountDialog } from "@/components/locks/print-account-dialog";
+import { useLock, usePrintNeedsAccount } from "@/components/locks/use-lock";
 import { BrdBlankSuggestions, useBrdBlankWords } from "@/components/setup/brd-blank-suggestions";
 import { THREE_D_COPY } from "@/components/3d/three-d-copy";
 import { HeightPicker } from "@/components/bottom/bottom-section";
@@ -73,6 +74,10 @@ const pointsOf = (points: readonly (readonly [number, number])[]) => points.map(
  * press opens the lock window (which names the plan and leads to the pricing page) instead of opening the board. It is
  * never greyed and never blocked. With the go-live switch off or at interim, and for a shaper whose record could not be
  * read, the button is exactly as it has always been.
+ *
+ * Print Overview has no padlock on any plan: the Overview is free. Its one rule (D-12) is that, once charging starts, a
+ * visitor is asked for a free account first: the press opens the small "Printing is free with an account" window and
+ * opens no tab and makes no file. Anyone signed in, and everyone while the switch is off or at interim, prints as always.
  */
 export function BrdFitDialog({ look, fileName, onOpenBoard, onOpenChange, finalFocus }: BrdFitDialogProps) {
   return (
@@ -110,6 +115,14 @@ function FitBody({ look, fileName, onOpenBoard }: { look: BrdFitLook; fileName: 
   // Is opening a .brd as a board locked for this shaper? `padlock` only once charging starts and their plan lacks it.
   const openLock = useLock("brd-open");
   const [lockWindowOpen, setLockWindowOpen] = useState(false);
+  // Print Overview is free on every plan, so it has no padlock. Once charging starts a visitor is asked for a free
+  // account first (Phase 27, D-12); today, and for anyone signed in, this is false and the button prints as always.
+  const needsAccount = usePrintNeedsAccount();
+  const [accountWindowOpen, setAccountWindowOpen] = useState(false);
+  // A window whose reason has gone (the visitor signed in, or the shaper's plan now has the feature) is closed for good,
+  // so it can never come back on its own later.
+  if (lockWindowOpen && openLock !== "padlock") setLockWindowOpen(false);
+  if (accountWindowOpen && !needsAccount) setAccountWindowOpen(false);
   // Nothing is drawn until the column is measured, so the server and the first client paint agree.
   const frames = useMemo(() => (box.width > 0 ? brdFitFrames(look, box.width, height) : null), [look, box.width, height]);
   const sections = useMemo(() => brdBottomFrames(brdBottomRows(look), sectionHeight), [look, sectionHeight]);
@@ -118,6 +131,11 @@ function FitBody({ look, fileName, onOpenBoard }: { look: BrdFitLook; fileName: 
 
   /** Print Overview: the sheet the screen is painted from, on paper (a tab to print from on an iPhone, a download on Android). */
   const handlePrint = () => {
+    // Before anything is started and before a tab is opened: a visitor is shown the account window, and nothing prints.
+    if (needsAccount) {
+      setAccountWindowOpen(true);
+      return;
+    }
     if (preparingRef.current) return;
     preparingRef.current = true;
     setPreparing(true);
@@ -370,6 +388,7 @@ function FitBody({ look, fileName, onOpenBoard }: { look: BrdFitLook; fileName: 
       </div>
       {/* The lock window lives inside this preview, so Escape closes it alone and the preview stays open under it. */}
       {openLock === "padlock" && <PlanLockDialog subject="brd-open" open={lockWindowOpen} onOpenChange={setLockWindowOpen} />}
+      {needsAccount && <PrintAccountDialog open={accountWindowOpen} onOpenChange={setAccountWindowOpen} />}
     </div>
   );
 }

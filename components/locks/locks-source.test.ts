@@ -111,12 +111,13 @@ function lockFileViolation(path: string, stripped: string): string | null {
 describe("no lock part can reach the board, a photo, a Server Action or the billing code (SRV-03)", () => {
   const files = lockFiles();
 
-  it("the walk really reads the lock parts: the words, the hook, the padlock and the window among them", () => {
+  it("the walk really reads the lock parts: the words, the hook, the padlock and the two windows among them", () => {
     expect(files).toEqual(
       expect.arrayContaining([
         `${LOCKS_FOLDER}/lock-copy.ts`,
         `${LOCKS_FOLDER}/padlock.tsx`,
         `${LOCKS_FOLDER}/plan-lock-dialog.tsx`,
+        `${LOCKS_FOLDER}/print-account-dialog.tsx`,
         `${LOCKS_FOLDER}/use-lock.ts`,
       ]),
     );
@@ -184,5 +185,144 @@ describe("the lock window leads to the pricing page by a link, never by a push (
   it("types no address of its own and never pushes the router", () => {
     expect(source).not.toMatch(/["'`]\/pricing/);
     expect(source).not.toMatch(/router\s*\.\s*push|useRouter|window\s*\.\s*location|location\s*\.\s*(?:href|assign|replace)/);
+  });
+});
+
+/** The text between a component's opening tag and its matching closing tag, or null when either is missing. */
+function insideOf(stripped: string, tag: string): string | null {
+  const open = stripped.indexOf(`<${tag}`);
+  const close = stripped.lastIndexOf(`</${tag}>`);
+  return open === -1 || close === -1 || close < open ? null : stripped.slice(open, close);
+}
+
+/** The body of a `const name = (…) => { … };` handler declared at a component's top level, or null. */
+function handlerBody(stripped: string, name: string): string | null {
+  const start = stripped.search(new RegExp(`const\\s+${name}\\s*=\\s*\\(`));
+  if (start === -1) return null;
+  const end = stripped.indexOf("\n  };", start);
+  return end === -1 ? null : stripped.slice(start, end);
+}
+
+describe("a visitor is told apart by the server's own word, never by asking Clerk in the lock parts (D-11, D-12)", () => {
+  const LOCK_WINDOW = `${LOCKS_FOLDER}/plan-lock-dialog.tsx`;
+  const PRINT_WINDOW = `${LOCKS_FOLDER}/print-account-dialog.tsx`;
+
+  it.each([[LOCK_WINDOW], [PRINT_WINDOW]])("%s reads signedIn from useEntitlements()", (file) => {
+    const source = code(file);
+    expect(source).toMatch(/import\s*\{[^}]*\buseEntitlements\b[^}]*\}\s*from\s*"@\/components\/entitlements-provider"/);
+    expect(source).toMatch(/const\s*\{[^}]*\bsignedIn\b[^}]*\}\s*=\s*useEntitlements\(\)/);
+  });
+
+  it("no lock part asks Clerk who is signed in: the one answer comes from the server, at first paint", () => {
+    for (const file of lockFiles()) {
+      const source = code(file);
+      expect(importsOf(source).filter((specifier) => specifier.startsWith("@clerk/")), file).toEqual([]);
+      expect(source, file).not.toMatch(/\buseUser\s*\(|\buseAuth\s*\(|\bisSignedIn\b/);
+    }
+  });
+
+  it("the print window renders the one sign-in card inside its own content, so the two never fight over Escape or focus", () => {
+    const inside = insideOf(code(PRINT_WINDOW), "DialogContent");
+    expect(inside, "the print window's DialogContent").not.toBeNull();
+    expect(inside).toContain("<SignInDialog");
+    expect(code(PRINT_WINDOW).match(/<SignInDialog\b/g) ?? []).toHaveLength(1);
+  });
+
+  it("the lock window renders its sign-in card inside its own content too, and only for a visitor", () => {
+    const source = code(LOCK_WINDOW);
+    const inside = insideOf(source, "DialogContent");
+    expect(inside).toContain("<SignInDialog");
+    expect(source.match(/<SignInDialog\b/g) ?? []).toHaveLength(1);
+    expect(source).toMatch(/\{!signedIn\s*&&\s*\(?\s*<SignInDialog/);
+    expect(inside).toContain("data-plan-lock-sign-in");
+  });
+
+  it("the print window's two buttons open the card under their own headings, and Sign Up asks for the create side", () => {
+    const source = code(PRINT_WINDOW);
+    expect(source).toContain("data-print-account-sign-in");
+    expect(source).toContain("data-print-account-sign-up");
+    expect(source).toContain("LOCK_COPY.print.signInHeading");
+    expect(source).toContain("LOCK_COPY.print.signUpHeading");
+    expect(source).toMatch(/"sign-up"/);
+    expect(source).toMatch(/start=\{/);
+  });
+
+  it("the print window prints nothing by itself: it opens no tab and builds no file", () => {
+    const source = code(PRINT_WINDOW);
+    expect(source).not.toMatch(/openPrintTab|window\s*\.\s*open|\.print\s*\(|jspdf|print-pdf/i);
+  });
+
+  it("the insideOf and handlerBody readers work on an invented file", () => {
+    const invented = "function W() {\n  const go = () => {\n    first();\n    second();\n  };\n  return (\n    <DialogContent a>\n      <SignInDialog />\n    </DialogContent>\n  );\n}\n";
+    expect(insideOf(invented, "DialogContent")).toContain("<SignInDialog");
+    expect(insideOf("<SignInDialog />\n<DialogContent></DialogContent>", "DialogContent")).not.toContain("<SignInDialog");
+    expect(insideOf(invented, "Missing")).toBeNull();
+    expect(handlerBody(invented, "go")).toContain("second();");
+    expect(handlerBody(invented, "stop")).toBeNull();
+  });
+});
+
+describe("Print Overview on the .brd preview asks the account rule before it opens anything (D-12, D-15)", () => {
+  const PREVIEW = "components/setup/brd-fit-dialog.tsx";
+  const source = code(PREVIEW);
+  const body = handlerBody(source, "handlePrint");
+
+  it("the preview reads usePrintNeedsAccount() from the lock parts' hook", () => {
+    expect(source).toMatch(/import\s*\{[^}]*\busePrintNeedsAccount\b[^}]*\}\s*from\s*"@\/components\/locks\/use-lock"/);
+    expect(source.match(/usePrintNeedsAccount\(\)/g) ?? []).toHaveLength(1);
+    expect(source).toMatch(/const\s+needsAccount\s*=\s*usePrintNeedsAccount\(\)/);
+  });
+
+  it("handlePrint checks it, opens the window and returns, all before openPrintTab( is reached", () => {
+    expect(body, "handlePrint's body").not.toBeNull();
+    const check = body!.search(/if\s*\(\s*needsAccount\s*\)/);
+    const tab = body!.indexOf("openPrintTab(");
+    expect(check).toBeGreaterThan(-1);
+    expect(tab).toBeGreaterThan(-1);
+    expect(check).toBeLessThan(tab);
+    const stopped = body!.slice(check, tab);
+    expect(stopped).toMatch(/setAccountWindowOpen\(true\)/);
+    expect(stopped).toMatch(/\breturn\b/);
+    // Nothing is started for a visitor who is only being asked to sign in: no Preparing… and no print in flight.
+    expect(body!.slice(0, check)).not.toMatch(/setPreparing\(|preparingRef\.current\s*=\s*true/);
+  });
+
+  it("an invented handler that opens the tab first is caught by the same comparison", () => {
+    const wrong = "  const handlePrint = () => {\n    const tab = openPrintTab();\n    if (needsAccount) {\n      setAccountWindowOpen(true);\n      return;\n    }\n  };\n";
+    const wrongBody = handlerBody(wrong, "handlePrint")!;
+    expect(wrongBody.search(/if\s*\(\s*needsAccount\s*\)/)).toBeGreaterThan(wrongBody.indexOf("openPrintTab("));
+  });
+
+  it("the print window is rendered inside the preview's own tree, and openPrintTab( is still called exactly once", () => {
+    expect(source.match(/<PrintAccountDialog\b/g) ?? []).toHaveLength(1);
+    expect(source.match(/openPrintTab\(/g) ?? []).toHaveLength(1);
+  });
+
+  it("a window whose reason has gone is closed for good: signing in, or a plan that now has the feature, never leaves one waiting to reopen", () => {
+    expect(source).toMatch(/if\s*\(\s*lockWindowOpen\s*&&\s*openLock\s*!==\s*"padlock"\s*\)\s*setLockWindowOpen\(false\)/);
+    expect(source).toMatch(/if\s*\(\s*accountWindowOpen\s*&&\s*!needsAccount\s*\)\s*setAccountWindowOpen\(false\)/);
+  });
+
+  it("Print Overview carries no padlock: the Overview is free on every plan, and only Open as a Board is locked here", () => {
+    expect(source.match(/<PadlockInline\b/g) ?? []).toHaveLength(1);
+    expect(source.match(/useLock\(/g) ?? []).toHaveLength(1);
+    expect(source).toContain('useLock("brd-open")');
+  });
+});
+
+describe("there is still one sign-in card (the file's own header says why)", () => {
+  const source = code("components/auth/sign-in-dialog.tsx");
+
+  it("exactly one <SignIn, the combined one, and never a <SignUp", () => {
+    expect(source.match(/<SignIn\s/g) ?? []).toHaveLength(1);
+    expect(source).toContain('<SignIn routing="hash" withSignUp />');
+    expect(source).not.toMatch(/<SignUp\b/);
+    expect(importsOf(source)).toContain("@clerk/nextjs");
+    expect(source).not.toMatch(/import\s*\{[^}]*\bSignUp\b[^}]*\}\s*from\s*"@clerk\/nextjs"/);
+  });
+
+  it("start is optional and sign-in by default, so every caller that passes none behaves as before", () => {
+    expect(source).toMatch(/start\?\s*:/);
+    expect(source).toMatch(/start\s*=\s*"sign-in"/);
   });
 });

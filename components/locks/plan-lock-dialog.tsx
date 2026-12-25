@@ -13,12 +13,20 @@
  * See Plans is a link the app follows without reloading, so the board on the screen, its undo history and a traced
  * photo are all still there when the shaper comes back.
  *
+ * A visitor also gets one line under the words (D-11): "Already have a plan?" and a text button, Sign in, which opens
+ * the app's one sign-in card inside this window. A signed-in shaper never sees the line. If the visitor signs in while
+ * the window is open it closes itself: the page then knows their plan, and the control is open or still padlocked on
+ * its own account. Whether the shaper is signed in is the server's own word (`useEntitlements().signedIn`), never
+ * asked of Clerk here.
+ *
  * Every word comes from `lock-copy.ts`. The plotter roll's width in the One Long Sheet's sentence follows the shaper's
  * own system. This file reads nothing of the board and writes nothing.
  */
 
 import Link from "next/link";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { SignInDialog } from "@/components/auth/sign-in-dialog";
+import { useEntitlements } from "@/components/entitlements-provider";
 import { LOCK_COPY, lockWindowWords, type LockSubject } from "@/components/locks/lock-copy";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -40,8 +48,19 @@ export interface PlanLockDialogProps {
 
 export function PlanLockDialog({ subject, open, onOpenChange }: PlanLockDialogProps) {
   const { system } = useUnits();
+  const { signedIn } = useEntitlements();
   const notNowRef = useRef<HTMLButtonElement>(null);
+  const [signInOpen, setSignInOpen] = useState(false);
   const words = lockWindowWords(subject, formatMark(LONG_SHEET_ROLL_WIDTH_MM, system));
+
+  // A visitor who signs in while the window is open: it closes itself. Only that turn, from signed out to signed in,
+  // closes it; a shaper who was signed in all along opened this window on purpose and keeps it.
+  const wasSignedIn = useRef(signedIn);
+  useEffect(() => {
+    const justSignedIn = signedIn && !wasSignedIn.current;
+    wasSignedIn.current = signedIn;
+    if (open && justSignedIn) onOpenChange(false);
+  }, [open, signedIn, onOpenChange]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -59,6 +78,21 @@ export function PlanLockDialog({ subject, open, onOpenChange }: PlanLockDialogPr
           <DialogDescription data-plan-lock-body className="text-surf-ink">
             {words.body}
           </DialogDescription>
+          {!signedIn && (
+            <p data-plan-lock-visitor className="text-sm text-surf-ink-muted">
+              {LOCK_COPY.visitor.question}{" "}
+              <button
+                type="button"
+                data-lock-exempt
+                data-plan-lock-sign-in
+                onClick={() => setSignInOpen(true)}
+                // A text button in the line: 44 dots tall for a finger, with no change to the line a mouse sees.
+                className="cursor-pointer rounded-sm font-bold text-surf-accent-ink underline-offset-4 hover:underline focus-ring-accent coarse:inline-flex coarse:min-h-11 coarse:items-center"
+              >
+                {LOCK_COPY.visitor.signIn}
+              </button>
+            </p>
+          )}
         </DialogHeader>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <DialogClose render={<Button ref={notNowRef} type="button" variant="outline" data-lock-exempt data-plan-lock-not-now />}>
@@ -73,6 +107,7 @@ export function PlanLockDialog({ subject, open, onOpenChange }: PlanLockDialogPr
             {LOCK_COPY.seePlans}
           </Link>
         </div>
+        {!signedIn && <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} />}
       </DialogContent>
     </Dialog>
   );
