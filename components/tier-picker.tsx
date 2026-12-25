@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * SEE THE APP AS (Phase 25, D-05, D-06, D-07, D-18; Phase 26, D-11): the founder's own way to look at the app as a Free,
- * low-tier or high-tier shaper, exactly as the live site is today, or as the live site will be until charging starts,
+ * SEE THE APP AS (Phase 25, D-05, D-06, D-07, D-18; Phase 26, D-11): the founder's own way to look at the app as a shaper
+ * on any of the three tiers, exactly as the live site is today, or as the live site will be until charging starts,
  * before any of it is live — and My own account to go back. Five views in all. The fifth (Phase 26, D-11) is the go-live
  * switch's middle state: a signed-in shaper has the four Pro files, private boards and the brand with no limit while new
  * boards still start public, and a signed-out visitor is today's visitor, Export .brd File included.
@@ -30,19 +30,21 @@
 import { useRouter } from "next/navigation";
 import { GROUP_LABEL_CLASS } from "@/components/app-settings-styles";
 import { tierViewClearCookieString, tierViewCookieString, type SwitchMode, type TierView } from "@/lib/entitlements/reader";
+import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 
 /** What the row can show as picked: one of the five views, or My own account (no cookie at all). */
 type TierChoice = TierView | "own";
 
 /**
- * The six choices in the order the founder ruled (D-18 first, then D-06, then Phase 26's D-11 last). Stand-in names
- * until Phase 27. `wide` takes a whole line of the row.
+ * The six choices in the order the founder ruled (D-18 first, then D-06, then Phase 26's D-11 last). The three tiers'
+ * labels are their real names, read from the tier table (Phase 27, D-01), so a rename there renames these buttons too.
+ * `wide` takes a whole line of the row.
  */
 const CHOICES: { value: TierChoice; label: string; wide?: true }[] = [
   { value: "own", label: "My own account", wide: true },
-  { value: "free", label: "Free" },
-  { value: "low", label: "Low tier" },
-  { value: "high", label: "High tier" },
+  { value: "free", label: TIER_NAMES.free },
+  { value: "low", label: TIER_NAMES.low },
+  { value: "high", label: TIER_NAMES.high },
   { value: "live-today", label: "As the live site is today" },
   { value: "live-interim", label: "As the live site will be until charging starts", wide: true },
 ];

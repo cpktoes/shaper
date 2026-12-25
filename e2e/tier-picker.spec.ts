@@ -3,7 +3,9 @@ import path from "node:path";
 import { YOUR_BRAND_COPY } from "../components/brand/your-brand-copy";
 import { THREE_D_COPY } from "../components/3d/three-d-copy";
 import { RACK_COPY } from "../components/setup/rack-config";
+import { lockTierOf } from "../lib/entitlements/lock";
 import { TIER_VIEW_COOKIE, type TierView } from "../lib/entitlements/reader";
+import { TIER_NAMES } from "../lib/entitlements/tier-table";
 import { BANNER_DISMISSAL_KEY } from "../lib/models/banner-dismissal";
 import { RACK_STAND_IN_ROUTE, standInRackRows } from "../lib/models/rack-stand-in";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
@@ -32,9 +34,9 @@ import { tierView } from "./helpers/tier";
 
 const CHOICE_LABELS = [
   "My own account",
-  "Free",
-  "Low tier",
-  "High tier",
+  TIER_NAMES.free,
+  TIER_NAMES.low,
+  TIER_NAMES.high,
   "As the live site is today",
   "As the live site will be until charging starts",
 ];
@@ -65,8 +67,20 @@ async function pickInRow(dialog: Locator, value: string) {
   await expect(button).toHaveAttribute("aria-pressed", "true", SERVER);
 }
 
+/*
+ * YOUR BRAND has two locked lines (Phase 27, D-06), and which one shows depends on whether the new rules are on.
+ * `expectBrandLocked` is today's line, for a visitor under the suite's pinned switch (nothing picked) and for As the live
+ * site is today. `expectBrandComesWith` is the line that names the plan, for a picked tier, which turns the rules on.
+ */
 async function expectBrandLocked(dialog: Locator) {
   await expect(brandSection(dialog).locator("[data-brand-locked]")).toHaveText(YOUR_BRAND_COPY.locked.notPremium, SERVER);
+}
+
+async function expectBrandComesWith(dialog: Locator) {
+  await expect(brandSection(dialog).locator("[data-brand-locked]")).toHaveText(
+    YOUR_BRAND_COPY.locked.comesWith(TIER_NAMES[lockTierOf("branding")]),
+    SERVER,
+  );
 }
 
 async function expectBrandOpen(dialog: Locator) {
@@ -228,7 +242,7 @@ test.describe("See the app as (dev server)", () => {
     const dialog = await openAppSettings(page);
     await expectBrandOpen(dialog);
     await pickInRow(dialog, "free");
-    await expectBrandLocked(dialog);
+    await expectBrandComesWith(dialog);
   });
 
   test("tp6. As the live site is today: a plain visitor is locked, the brand stand-in's pretend Pro shaper is not", async ({
@@ -285,7 +299,7 @@ test.describe("See the app as (dev server)", () => {
     await page.goto("/design/outline");
     const dialog = await openAppSettings(page);
     await expect(choiceButton(dialog, "low")).toHaveAttribute("aria-pressed", "true");
-    await expectBrandLocked(dialog);
+    await expectBrandComesWith(dialog);
   });
 
   test("tp8. the founder's pictures of the row (only when TIER_PICTURES_DIR is set)", async ({ page }, testInfo) => {
