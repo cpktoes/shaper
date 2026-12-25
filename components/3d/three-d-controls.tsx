@@ -1,11 +1,15 @@
 "use client";
 
-import { useState, type ReactNode, type RefObject } from "react";
+import { useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { useDesign } from "@/components/design/design-store";
 import { BlendSliderRow } from "@/components/design/blend-slider-row";
+import { LOCK_SUBJECT_FEATURE, lockedName, lockedNote, type LockSubject } from "@/components/locks/lock-copy";
+import { LockedNote, PadlockInline } from "@/components/locks/padlock";
+import { PlanLockDialog } from "@/components/locks/plan-lock-dialog";
 import { PRO_FILE_COPY } from "@/components/pro-files/pro-file-copy";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useUnits } from "@/components/units-provider";
+import type { Lock } from "@/lib/entitlements/lock";
 import {
   formatHardEdgeBlendsFrom,
   formatHardEdgeEndsAt,
@@ -46,6 +50,9 @@ export function ThreeDControls({
   onExportStep,
   dxfLine,
   onExportDxf,
+  brdLock = "open",
+  stepLock = "open",
+  dxfLock = "open",
 }: {
   children?: ReactNode;
   /** One of the five buttons: what each does depends on the mode (the founder, 2026-11-05). */
@@ -83,6 +90,10 @@ export function ThreeDControls({
   dxfLine: CadDxfLineState;
   /** Asks the server for the 3D .dxf inside the tap, or (two taps) saves the one it holds. */
   onExportDxf: () => void;
+  /** Is each file locked for this shaper (Phase 27, D-06)? One answer per file, so a tier may have one and not another. */
+  brdLock?: Lock;
+  stepLock?: Lock;
+  dxfLock?: Lock;
 }) {
   return (
     <div className="flex flex-col gap-5" data-three-d-controls>
@@ -102,6 +113,7 @@ export function ThreeDControls({
       {children}
       <div className="flex flex-col gap-2">
         <ExportSection
+          lock={brdLock}
           state={exportState}
           swallowNote={exportSwallowNote}
           channelsNote={exportChannelsNote}
@@ -110,6 +122,8 @@ export function ThreeDControls({
           waits={fileBeingMade}
         />
         <CadExportSection
+          stepLock={stepLock}
+          dxfLock={dxfLock}
           availability={cadAvailability}
           fileBeingMade={fileBeingMade}
           stepLine={stepLine}
@@ -358,6 +372,39 @@ function ViewSection({
   );
 }
 
+/** Export .brd File's look, locked or not: full width, the screen's one accent fill. */
+const EXPORT_BRD_CLASS = "w-full border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85";
+
+/**
+ * An export button the shaper's plan does not include, once charging is on (Phase 27, D-06, D-07): the same button in the
+ * same place and colour with a small padlock before its words. It is never greyed and never waits, and a press opens the
+ * lock window, which says what the file is for and which plan has it; the server is never asked. The window is this
+ * button's own, so it goes with it when the plan gains the file. `data-lock-exempt`: it works on a locked board.
+ */
+function PadlockedExportButton({
+  subject,
+  text,
+  ...look
+}: {
+  subject: Extract<LockSubject, "brd-export" | "step-export" | "dxf-export">;
+  /** The button's own words, as an open one reads. */
+  text: string;
+} & Omit<ComponentProps<typeof Button>, "children" | "title" | "aria-label" | "onClick" | "disabled">) {
+  const [windowOpen, setWindowOpen] = useState(false);
+  const feature = LOCK_SUBJECT_FEATURE[subject];
+  return (
+    <>
+      <LockedNote note={lockedNote(text, feature)}>
+        <Button {...look} type="button" data-lock-exempt aria-label={lockedName(text, feature)} title="" onClick={() => setWindowOpen(true)}>
+          <PadlockInline />
+          {text}
+        </Button>
+      </LockedNote>
+      <PlanLockDialog subject={subject} open={windowOpen} onOpenChange={setWindowOpen} />
+    </>
+  );
+}
+
 /**
  * EXPORT (UI-SPEC §1, §7; D-14, D-15 as amended by D-23): the screen's one accent-filled button, the note naming the
  * one program known to read the files, and a status line that is always in the page (empty until the first export)
@@ -367,8 +414,13 @@ function ViewSection({
  * file (Phase 26, D-03), its line reading "Making the file…". It stays live with no 3D
  * drawing (the files don't need it) and on a locked board (`data-lock-exempt`: exporting changes nothing, UI-SPEC §9).
  * The done line names the file in ink and counts the slices from the writer, never a typed number.
+ *
+ * Locked (Phase 27, D-06): once charging is on, for a shaper whose plan lacks it, the button has a padlock and a press
+ * opens the lock window. The notes under it stay, and so does the status line, which reads the server's refusal if a plan
+ * ended while the page was open.
  */
 function ExportSection({
+  lock,
   state,
   swallowNote,
   channelsNote,
@@ -376,6 +428,7 @@ function ExportSection({
   onExport,
   waits,
 }: {
+  lock: Lock;
   state: ExportState;
   swallowNote: boolean;
   channelsNote: boolean;
@@ -388,16 +441,20 @@ function ExportSection({
     <div className="flex flex-col gap-2" data-three-d-export>
       <ThreeDSectionHeading>{THREE_D_COPY.exportHeading}</ThreeDSectionHeading>
       <div>
-        <Button
-          ref={buttonRef}
-          type="button"
-          data-lock-exempt
-          disabled={state.kind === "cant-build" || state.kind === "working" || waits}
-          onClick={onExport}
-          className="w-full border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85"
-        >
-          {THREE_D_COPY.exportButton}
-        </Button>
+        {lock === "padlock" ? (
+          <PadlockedExportButton ref={buttonRef} subject="brd-export" text={THREE_D_COPY.exportButton} className={EXPORT_BRD_CLASS} />
+        ) : (
+          <Button
+            ref={buttonRef}
+            type="button"
+            data-lock-exempt
+            disabled={state.kind === "cant-build" || state.kind === "working" || waits}
+            onClick={onExport}
+            className={EXPORT_BRD_CLASS}
+          >
+            {THREE_D_COPY.exportButton}
+          </Button>
+        )}
         <div className="mt-2 text-xs text-surf-ink-muted font-normal">{THREE_D_COPY.exportNote}</div>
         {swallowNote ? (
           <div className="mt-2 text-xs text-surf-ink-muted font-normal" data-three-d-export-swallow>
@@ -466,12 +523,18 @@ function ExportStatus({ state }: { state: ExportState }) {
  * two-tap way) the button reads Save STEP File or Save 3D .dxf File and the second tap saves it; or a line says why
  * nothing saved, in the failed line's ink, and the next press tries again.
  *
- * Locked (D-15): the same two buttons, greyed by their labels alone (so their borders and focus rings stay at full
- * strength), with `aria-disabled` rather than `disabled` so Tab still reaches them and a screen reader hears the one line
- * under the pair, which says why for both; a press does nothing and there are no status lines. On a board that can't be
- * drawn both are `disabled` with no line of their own.
+ * Locked until charging starts (D-15): the same two buttons, greyed by their labels alone (so their borders and focus
+ * rings stay at full strength), with `aria-disabled` rather than `disabled` so Tab still reaches them and a screen reader
+ * hears the one line under the pair, which says why for both; a press does nothing and there are no status lines. On a
+ * board that can't be drawn both are `disabled` with no line of their own.
+ *
+ * Locked once charging is on (Phase 27, D-06): each button by its own lock, so a plan that has one file and not the other
+ * opens the one and padlocks the other. A padlocked button is `PadlockedExportButton`, with no status line, and the
+ * greyed pair and its one line are never drawn.
  */
 function CadExportSection({
+  stepLock,
+  dxfLock,
   availability,
   fileBeingMade,
   stepLine,
@@ -479,6 +542,8 @@ function CadExportSection({
   dxfLine,
   onExportDxf,
 }: {
+  stepLock: Lock;
+  dxfLock: Lock;
   availability: CadAvailability;
   fileBeingMade: boolean;
   stepLine: CadLineState;
@@ -503,61 +568,85 @@ function CadExportSection({
     );
   return (
     <div className="flex flex-col gap-2" data-three-d-cad-export>
-      <div>
-        <Button
-          type="button"
-          variant="outline"
-          data-lock-exempt
-          data-three-d-step
-          disabled={disabled(stepLine)}
-          aria-disabled={locked ? "true" : undefined}
-          aria-describedby={locked ? "three-d-cad-locked" : undefined}
-          onClick={() => {
-            if (!locked) onExportStep();
-          }}
-          className="w-full whitespace-nowrap aria-disabled:pointer-events-none"
-        >
-          {label(THREE_D_COPY.exportStepButton, PRO_FILE_COPY.saveStep, stepLine)}
-        </Button>
-        {locked ? null : (
-          <div role="status" aria-live="polite" data-three-d-step-status={stepLine.kind} className={cadLineClass(stepLine.kind)}>
-            {stepLine.kind === "note" ? (
-              stepLine.text
-            ) : stepLine.kind === "done" ? (
-              <CadDoneLine fileName={stepLine.fileName} line={(file) => THREE_D_COPY.exportStepDone(file, stepLine.sections)} />
-            ) : null}
-          </div>
-        )}
-      </div>
-      <div>
-        <Button
-          type="button"
-          variant="outline"
-          data-lock-exempt
-          data-three-d-dxf
-          disabled={disabled(dxfLine)}
-          aria-disabled={locked ? "true" : undefined}
-          aria-describedby={locked ? "three-d-cad-locked" : undefined}
-          onClick={() => {
-            if (!locked) onExportDxf();
-          }}
-          className="w-full whitespace-nowrap aria-disabled:pointer-events-none"
-        >
-          {label(THREE_D_COPY.exportDxfButton, PRO_FILE_COPY.saveDxf, dxfLine)}
-        </Button>
-        {locked ? null : (
-          <div role="status" aria-live="polite" data-three-d-dxf-status={dxfLine.kind} className={cadLineClass(dxfLine.kind)}>
-            {dxfLine.kind === "note" ? (
-              dxfLine.text
-            ) : dxfLine.kind === "done" ? (
-              <CadDoneLine
-                fileName={dxfLine.fileName}
-                line={(file) => THREE_D_COPY.exportDxfDone(file, dxfLine.slices, dxfLine.faces)}
-              />
-            ) : null}
-          </div>
-        )}
-      </div>
+      {stepLock === "padlock" ? (
+        <div>
+          <PadlockedExportButton
+            subject="step-export"
+            text={THREE_D_COPY.exportStepButton}
+            variant="outline"
+            data-three-d-step
+            className="w-full whitespace-nowrap"
+          />
+        </div>
+      ) : (
+        <div>
+          <Button
+            type="button"
+            variant="outline"
+            data-lock-exempt
+            data-three-d-step
+            disabled={disabled(stepLine)}
+            aria-disabled={locked ? "true" : undefined}
+            aria-describedby={locked ? "three-d-cad-locked" : undefined}
+            onClick={() => {
+              if (!locked) onExportStep();
+            }}
+            className="w-full whitespace-nowrap aria-disabled:pointer-events-none"
+          >
+            {label(THREE_D_COPY.exportStepButton, PRO_FILE_COPY.saveStep, stepLine)}
+          </Button>
+          {locked ? null : (
+            <div role="status" aria-live="polite" data-three-d-step-status={stepLine.kind} className={cadLineClass(stepLine.kind)}>
+              {stepLine.kind === "note" ? (
+                stepLine.text
+              ) : stepLine.kind === "done" ? (
+                <CadDoneLine fileName={stepLine.fileName} line={(file) => THREE_D_COPY.exportStepDone(file, stepLine.sections)} />
+              ) : null}
+            </div>
+          )}
+        </div>
+      )}
+      {dxfLock === "padlock" ? (
+        <div>
+          <PadlockedExportButton
+            subject="dxf-export"
+            text={THREE_D_COPY.exportDxfButton}
+            variant="outline"
+            data-three-d-dxf
+            className="w-full whitespace-nowrap"
+          />
+        </div>
+      ) : (
+        <div>
+          <Button
+            type="button"
+            variant="outline"
+            data-lock-exempt
+            data-three-d-dxf
+            disabled={disabled(dxfLine)}
+            aria-disabled={locked ? "true" : undefined}
+            aria-describedby={locked ? "three-d-cad-locked" : undefined}
+            onClick={() => {
+              if (!locked) onExportDxf();
+            }}
+            className="w-full whitespace-nowrap aria-disabled:pointer-events-none"
+          >
+            {label(THREE_D_COPY.exportDxfButton, PRO_FILE_COPY.saveDxf, dxfLine)}
+          </Button>
+          {locked ? null : (
+            <div role="status" aria-live="polite" data-three-d-dxf-status={dxfLine.kind} className={cadLineClass(dxfLine.kind)}>
+              {dxfLine.kind === "note" ? (
+                dxfLine.text
+              ) : dxfLine.kind === "done" ? (
+                <CadDoneLine
+                  fileName={dxfLine.fileName}
+                  line={(file) => THREE_D_COPY.exportDxfDone(file, dxfLine.slices, dxfLine.faces)}
+                />
+              ) : null}
+            </div>
+          )}
+        </div>
+      )}
       {locked ? (
         <div id="three-d-cad-locked" data-three-d-cad-locked className="text-xs text-surf-ink-muted font-normal">
           {THREE_D_COPY.exportCadLocked}

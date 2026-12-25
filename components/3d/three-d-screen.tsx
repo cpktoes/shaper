@@ -14,6 +14,7 @@ import {
 import { PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
 import { useBrand } from "@/components/brand-provider";
 import { useEntitlements } from "@/components/entitlements-provider";
+import { lockRefusal } from "@/components/locks/lock-copy";
 import { BoardNameTab } from "@/components/design/board-name-tab";
 import { bandBoardName } from "@/components/design/board-name-copy";
 import { DesignScreenShell } from "@/components/design/design-screen-shell";
@@ -50,6 +51,7 @@ import { buildBlankTopView } from "@/lib/geometry/blank-top-view";
 import { placedFins, type PlacedFin } from "@/lib/geometry/fin-outline";
 import { TOP_VIEW_SAMPLES } from "@/components/rocker/rocker-top-view";
 import type { Vec3 } from "@/lib/geometry/board-surface";
+import { lockOf } from "@/lib/entitlements/lock";
 import { easeOut } from "@/lib/models/rack-gesture";
 import {
   anglesBetween,
@@ -356,8 +358,17 @@ const CAD_IDLE: CadButtonState = { kind: "idle" };
  * A change of the board (its name included) or of the system, losing the tier, or leaving the screen stops a wait and
  * drops a held file, and the button is back to idle: a file is always the board as it stood at the tap. `allowed` is the
  * tier's answer, re-checked at each press and at the Save; the server decides again whatever the page says.
+ *
+ * `refusedByPlan` is the line for the one refusal that is about the plan (Phase 27): which plan has the file once charging
+ * is on, today's premium line until then. It shows only when a plan ended while the page was open.
  */
-function useServerCadFile(kind: "step" | "dxf", allowed: boolean, snapshot: DesignSnapshotFields, system: UnitsSystem) {
+function useServerCadFile(
+  kind: "step" | "dxf",
+  allowed: boolean,
+  snapshot: DesignSnapshotFields,
+  system: UnitsSystem,
+  refusedByPlan: string,
+) {
   const [state, setState] = useState<CadButtonState>(CAD_IDLE);
   /** The tap's wait or fetch, kept so a board change or leaving the screen can stop it. */
   const job = useRef<{ cancel: () => void } | null>(null);
@@ -419,7 +430,7 @@ function useServerCadFile(kind: "step" | "dxf", allowed: boolean, snapshot: Desi
         job.current = null;
         // These buttons are only live for a signed-in shaper whose tier has the files, so a "sign in" answer is a sign-in that
         // has just gone stale (Clerk answers a POST with an expired cookie "signed out"): the failed words, not the lock.
-        const text = proFileLine(outcome, { failed: THREE_D_COPY.exportFailed, locked: THREE_D_COPY.exportCadLocked, signedIn: true });
+        const text = proFileLine(outcome, { failed: THREE_D_COPY.exportFailed, locked: refusedByPlan, signedIn: true });
         // And the stale sign-in is renewed straight away, so the retry those words invite works at once.
         refreshSignIn(outcome);
         setState(text === null ? CAD_IDLE : { kind: "note", text });
@@ -557,15 +568,37 @@ export function ThreeDScreen() {
   // paper logo — its picture, its shape and which of the two it is — or null for the founder's two. The scene hangs it
   // from the moment it mounts, so a shaper's bay never shows the founder's logos first (Pitfall 9).
   const { bayLogo } = useBrand();
-  // The two CAD files are one pair on this page: both open only when the tier has both (Phase 25). One locked line is
-  // drawn for the pair; a lock per file is Phase 27's.
+  // Until charging starts the two CAD files are one pair on this page: both open only when the tier has both (Phase 25),
+  // and one locked line is drawn for the pair.
   const entitlements = useEntitlements();
   const proFiles = entitlements.has("step-export") && entitlements.has("dxf-export");
+  // Once charging is on each of the three files has its own lock (Phase 27, D-06), so a plan may have one and not another.
+  // A shaper whose record could not be read is answered open for all three (D-16): the press asks the server, which reads
+  // the record again.
+  const brdLock = lockOf(entitlements, "brd-export");
+  const stepLock = lockOf(entitlements, "step-export");
+  const dxfLock = lockOf(entitlements, "dxf-export");
+  /** May each CAD button ask the server: its own lock once charging is on, today's pair until then. */
+  const stepAllowed = entitlements.live ? stepLock === "open" : proFiles;
+  const dxfAllowed = entitlements.live ? dxfLock === "open" : proFiles;
   // Export STEP File and Export 3D .dxf File (Phase 20, D-05, D-13, D-15; Phase 26, D-01): each file is made by the server
   // when its own button is pressed, from the board on screen, and never before: nothing is built or asked for when the
-  // page opens or the board changes. `proFiles` is the server's answer (D-23); the server decides again at the tap.
-  const step = useServerCadFile("step", proFiles, designSnapshotFields, system);
-  const dxf = useServerCadFile("dxf", proFiles, designSnapshotFields, system);
+  // page opens or the board changes. Whether each may be asked for is the server's answer (D-23); the server decides
+  // again at the tap.
+  const step = useServerCadFile(
+    "step",
+    stepAllowed,
+    designSnapshotFields,
+    system,
+    entitlements.live ? lockRefusal("step-export") : THREE_D_COPY.exportCadLocked,
+  );
+  const dxf = useServerCadFile(
+    "dxf",
+    dxfAllowed,
+    designSnapshotFields,
+    system,
+    entitlements.live ? lockRefusal("dxf-export") : THREE_D_COPY.exportCadLocked,
+  );
   const brandSrc = bayLogo?.logo.src ?? null;
   const brandAspect = bayLogo ? bayLogo.logo.width / bayLogo.logo.height : null;
   const brandKind = bayLogo?.kind ?? null;
@@ -629,6 +662,8 @@ export function ThreeDScreen() {
   }, [designSnapshotFields, system]);
 
   const onExport = () => {
+    // A padlocked button opens its lock window and never comes here; this keeps it so (Phase 27).
+    if (brdLock === "padlock") return;
     if (!built.ok || brdFetch.current || fileBeingMade) return;
     // What the page itself says beside the file, worked out from the board on screen as it stands at the tap: the
     // swallow note from the drawn surface, the channels note from the board's bottom, the quad note from the fin setup.
@@ -653,11 +688,15 @@ export function ThreeDScreen() {
       if (brdFetch.current !== controller) return;
       brdFetch.current = null;
       if (result.kind !== "file") {
-        // A .brd is locked for nobody until charging starts (D-07), so until then no refusal is a lock. Once the go-live
-        // switch is on, the server refuses it to a signed-out visitor or a free account, and "try again" would never be
-        // true: that reads its own locked line (code review WR-04). The button itself is not greyed here: its lock per file
-        // is Phase 27's. A signed-out visitor is a real answer here, so `signedIn` is not set.
-        const text = proFileLine(result, { failed: THREE_D_COPY.exportFailed, locked: THREE_D_COPY.exportBrdLocked });
+        // A .brd is locked for nobody until charging starts (D-07), so until then no refusal is a lock, and the words are
+        // the ones the page has always had (code review WR-04). Once charging is on the button is padlocked for a visitor
+        // and a free account, so a refusal by plan means a plan that ended while the page was open: the line says which
+        // plan has the file (Phase 27). For a shaper the server handed the page as signed in, a "sign in" answer is then a
+        // sign-in that has just gone stale, as on the CAD buttons: the failed words, never that their plan lacks the file.
+        const words = entitlements.live
+          ? { failed: THREE_D_COPY.exportFailed, locked: lockRefusal("brd-export"), signedIn: entitlements.signedIn }
+          : { failed: THREE_D_COPY.exportFailed, locked: THREE_D_COPY.exportBrdLocked };
+        const text = proFileLine(result, words);
         setExportResult(text === null ? { kind: "idle" } : { kind: "note", text });
         return;
       }
@@ -693,7 +732,9 @@ export function ThreeDScreen() {
     setPrepared(null);
   };
 
-  const cadAvailability: CadAvailability = !proFiles ? "locked" : !built.ok ? "cant-build" : "ready";
+  // The greyed pair is today's lock, for the time before charging starts. Once it is on each button has its own padlock,
+  // and a shaper whose record could not be read gets three live buttons, never the greyed pair (D-16).
+  const cadAvailability: CadAvailability = !entitlements.live && !proFiles ? "locked" : !built.ok ? "cant-build" : "ready";
   const stepLine: CadLineState =
     step.state.kind === "done"
       ? { kind: "done", fileName: step.state.fileName, sections: countAt(step.state.counts, 0) }
@@ -1536,6 +1577,9 @@ export function ThreeDScreen() {
           onExportStep={onExportStep}
           dxfLine={dxfLine}
           onExportDxf={onExportDxf}
+          brdLock={brdLock}
+          stepLock={stepLock}
+          dxfLock={dxfLock}
         >
           <ThreeDOnTheRacks
             store={rackStore}

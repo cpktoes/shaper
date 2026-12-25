@@ -1,11 +1,12 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { THREE_D_COPY } from "../components/3d/three-d-copy";
 import { BOARD_LOCK_COPY } from "../components/design/board-lock-copy";
 import { FINS_GUIDE_WORDS } from "../components/guide/words/fins";
 import { RAILS_GUIDE_WORDS } from "../components/guide/words/rails";
 import { ROCKER_GUIDE_WORDS } from "../components/guide/words/rocker";
 import { TEMPLATE_GUIDE_WORDS } from "../components/guide/words/template";
 import { VOLUME_GUIDE_WORDS } from "../components/guide/words/volume";
-import { LOCK_COPY } from "../components/locks/lock-copy";
+import { LOCK_COPY, lockRefusal } from "../components/locks/lock-copy";
 import { PHOTO_GUIDE_COPY } from "../components/outline/photo-guide-copy";
 import { presetDesignFields } from "../lib/blanks/preset-blanks";
 import { lockTierOf } from "../lib/entitlements/lock";
@@ -18,6 +19,7 @@ import { hideDevBadge } from "./helpers/dev-badge";
 import { dismissStrips, openGuide, openPreset } from "./helpers/guide";
 import { madeUpBoardPhoto, openPhotoMenu, tracePhoto } from "./helpers/photo";
 import { asShaper, asVisitor } from "./helpers/plan";
+import { answerRoute, becomeNewVisitor, routeRequestsOf } from "./helpers/pro-files";
 import { goToScreen, type ScreenLabel } from "./helpers/screens";
 import { openAppSettings } from "./helpers/settings";
 
@@ -291,5 +293,151 @@ test.describe("TEMPLATE's Camera (TIER-04)", () => {
     await expectBoardLocked(page);
     await expectPadlocked(camera(page), PHOTO_GUIDE_COPY.button, "photo-trace");
     await pressForWindow(page, camera(page), "photo-trace");
+  });
+});
+
+test.describe("the 3D page's three export buttons (TIER-04, TIER-05)", () => {
+  /** The server's file may take a while on the development server: it compiles the route on the first ask. */
+  const ARRIVE = { timeout: 120_000 };
+
+  const panel = (page: Page) => page.locator("[data-three-d-controls]");
+  const greyedLine = (page: Page) => page.locator("[data-three-d-cad-locked]");
+  /** Found by its place in the panel, so a locked button's longer name is read and never assumed. */
+  const brdButton = (page: Page) => page.locator("[data-three-d-export]").getByRole("button");
+  const BUTTONS = [
+    { feature: "brd-export", label: THREE_D_COPY.exportButton, button: brdButton },
+    { feature: "step-export", label: THREE_D_COPY.exportStepButton, button: (page: Page) => page.locator("[data-three-d-step]") },
+    { feature: "dxf-export", label: THREE_D_COPY.exportDxfButton, button: (page: Page) => page.locator("[data-three-d-dxf]") },
+  ] as const;
+
+  /** Opens the 3D page straight on its address, as a visitor of the test's own. */
+  async function openThreeD(page: Page): Promise<void> {
+    await becomeNewVisitor(page);
+    await page.goto("/design/3d");
+    await expect(brdButton(page)).toBeVisible(SERVER);
+    await reactOwned(brdButton(page));
+  }
+
+  /** The three padlocked buttons, each opening its own window, with nothing asked of the server. */
+  async function expectThreePadlocks(page: Page, options: { visitor: boolean }): Promise<void> {
+    await expect(padlocks(page)).toHaveCount(3, SERVER);
+    await expect(greyedLine(page)).toHaveCount(0);
+    for (const { feature, label, button } of BUTTONS) {
+      await expectPadlocked(button(page), label, feature);
+      await expect(button(page)).toHaveText(label);
+      const dialog = await pressForWindow(page, button(page), feature);
+      await expect(dialog.locator("[data-plan-lock-title]")).toHaveText(LOCK_COPY.subjects[feature].title);
+      await expect(visitorLine(page, feature)).toHaveCount(options.visitor ? 1 : 0);
+      await closeWindow(page);
+    }
+  }
+
+  for (const player of ["shaper", "visitor"] as const) {
+    test(`ld7-${player}. ${player === "shaper" ? "a FAIR shaper" : "a visitor"}: three padlocks, each naming its own plan and opening its own window; nothing is greyed and nothing is asked of the server`, async ({
+      page,
+    }, testInfo) => {
+      if (player === "shaper") await asShaper(page, "free");
+      else await asVisitor(page);
+      const requests = routeRequestsOf(page);
+      await openThreeD(page);
+      await expectThreePadlocks(page, { visitor: player === "visitor" });
+      expect(requests).toHaveLength(0);
+
+      if (testInfo.project.name === "iphone") {
+        const column = await panel(page).boundingBox();
+        for (const { feature, button } of BUTTONS) {
+          await button(page).scrollIntoViewIfNeeded();
+          const box = await button(page).boundingBox();
+          expect(box!.height, feature).toBeGreaterThanOrEqual(44);
+          expect(Math.abs(box!.width - column!.width), feature).toBeLessThanOrEqual(1);
+        }
+      }
+    });
+  }
+
+  test("ld8. a GOOD shaper: Export .brd File has no padlock and opens the Board file preview; the two CAD buttons are padlocked", async ({
+    page,
+  }) => {
+    await asShaper(page, "low");
+    await openThreeD(page);
+    await expect(padlocks(page)).toHaveCount(2, SERVER);
+    await expect(greyedLine(page)).toHaveCount(0);
+    await expectPadlocked(BUTTONS[1].button(page), BUTTONS[1].label, "step-export");
+    await expectPadlocked(BUTTONS[2].button(page), BUTTONS[2].label, "dxf-export");
+    const brd = brdButton(page);
+    await expect(brd).toHaveAccessibleName(THREE_D_COPY.exportButton);
+    await expect(brd).toBeEnabled(SERVER);
+    await brd.click();
+    await expect(page.locator("[data-brd-preview]")).toBeVisible(ARRIVE);
+    await expect(anyLockWindow(page)).toHaveCount(0);
+  });
+
+  test("ld9. an EPIC shaper: no padlock on the page, and all three buttons are live", async ({ page }) => {
+    await asShaper(page, "high");
+    await openThreeD(page);
+    for (const { label, button } of BUTTONS) {
+      await expect(button(page)).toHaveAccessibleName(label);
+      await expect(button(page)).toBeEnabled(SERVER);
+      await expect(button(page)).not.toHaveAttribute("aria-disabled", /.*/);
+    }
+    await expect(padlocks(page)).toHaveCount(0);
+    await expect(greyedLine(page)).toHaveCount(0);
+  });
+
+  test("ld10. nothing picked (the switch off, as the live site), a visitor: the .brd is open and the CAD pair is today's greyed one with its one line", async ({
+    page,
+  }) => {
+    await openThreeD(page);
+    await expect(padlocks(page)).toHaveCount(0);
+    await expect(brdButton(page)).toHaveAccessibleName(THREE_D_COPY.exportButton);
+    await expect(brdButton(page)).toBeEnabled(SERVER);
+    for (const { label, button } of BUTTONS.slice(1)) {
+      await expect(button(page)).toHaveAccessibleName(label);
+      await expect(button(page)).toHaveAttribute("aria-disabled", "true");
+    }
+    await expect(greyedLine(page)).toHaveCount(1);
+    await expect(greyedLine(page)).toHaveText(THREE_D_COPY.exportCadLocked);
+  });
+
+  test("ld11. on a board whose board lock is on, the three padlocked buttons still open their windows", async ({ page }) => {
+    await keepLockedBoard(page);
+    await asShaper(page, "free");
+    await openThreeD(page);
+    await expectBoardLocked(page);
+    await expectThreePadlocks(page, { visitor: false });
+  });
+
+  test("ld12. the server refuses a button the page still showed as open: a plan that ended names the plan that has the file; a stale sign-in and an unreadable account read try again", async ({
+    page,
+  }) => {
+    await asShaper(page, "high");
+    await openThreeD(page);
+    const status = page.locator("[data-three-d-export] [role='status']");
+    const stepStatus = page.locator("[data-three-d-step-status]");
+    const dxfStatus = page.locator("[data-three-d-dxf-status]");
+
+    const ended = await answerRoute(page, { status: 403, result: "err:tier" });
+    await expect(brdButton(page)).toBeEnabled(SERVER);
+    await brdButton(page).click();
+    await expect(status).toHaveText(lockRefusal("brd-export"), ARRIVE);
+    await BUTTONS[1].button(page).click();
+    await expect(stepStatus).toHaveText(lockRefusal("step-export"), ARRIVE);
+    await BUTTONS[2].button(page).click();
+    await expect(dxfStatus).toHaveText(lockRefusal("dxf-export"), ARRIVE);
+    await ended.stop();
+
+    for (const answer of [
+      { status: 401, result: "err:signin" },
+      { status: 503, result: "err:unreadable" },
+    ]) {
+      const refused = await answerRoute(page, answer);
+      await brdButton(page).click();
+      await expect(status, answer.result).toHaveText(THREE_D_COPY.exportFailed, ARRIVE);
+      await BUTTONS[1].button(page).click();
+      await expect(stepStatus, answer.result).toHaveText(THREE_D_COPY.exportFailed, ARRIVE);
+      expect(refused.answered()).toBe(2);
+      await refused.stop();
+    }
+    await expect(page.locator("[data-brd-preview]")).toHaveCount(0);
   });
 });
