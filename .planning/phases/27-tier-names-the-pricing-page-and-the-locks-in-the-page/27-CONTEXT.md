@@ -1,0 +1,127 @@
+# Phase 27: Tier Names, the Pricing Page and the Locks in the Page - Context
+
+**Gathered:** 2026-12-25
+**Status:** Ready for planning once the founder has picked the names from the mock-up (D-01)
+
+<domain>
+## Phase Boundary
+
+The tiers get their real names, anyone can open a pricing page built from the one tier table, and every control a tier
+lacks carries a lock that names the tier and leads to that page. It covers the locks that can only live in the page
+(full-size printing, the order form's line, photo tracing, opening a `.brd` as a board), listed in one place and tested.
+
+All of it sits behind the go-live switch: the live site (`interim`) and a Preview (off) look and behave exactly as today
+until charging starts.
+
+Not here: saved-board and private-board limits (Phase 28), checkout, managing a plan, trials and granted tiers (Phase
+29), the founders' reward (Phase 30), the terms and the billing FAQ (Phase 31).
+
+"The low tier" is the $6 one and "the high tier" the $15 one until D-01 names them.
+
+</domain>
+
+<decisions>
+## Implementation Decisions
+
+### The names
+- **D-01: The founder picks the names from a mock-up made before planning.** The mock-up is the pricing page itself, with buttons that flip between his candidates: Fair / Good / Epic, Garage / Shaping Room, Head High / Double Overhead, and famous surf spots. He tries it on his computer and his phone. The plans are written with the real names. — **Reversibility:** costly — the names go into the page's words, Stripe's product names and, later, emails.
+- **D-02: The ids `free`, `low` and `high` do not change.** A display name is set once, beside the tier table, and everything that shows a name reads it from there: the pricing page, the lock window, the dev picker and Stripe's product names (`PRODUCTS` in `lib/billing/stripe-catalog.ts`; re-running the catalogue script is the founder's step).
+
+### The pricing page
+- **D-03: Three cards, then a full table.** Free and the two paid tiers stand side by side with a price and a few highlights, stacked on a phone. Below them a table ticks every feature per tier. Both are built from the tier table, so moving a feature moves it on the page.
+- **D-04: A Monthly / Yearly switch that opens on Monthly**, showing $6 and $15 a month, with the saving ("save a third") on the Yearly side. Yearly shows $48 and $120. A line says tax is added at checkout where it applies.
+- **D-05: Shapers find the page from the locks and from the footer.** A Pricing link stands beside Terms and Privacy. The founder did not pick the menus or the home page, so neither gets a link of its own. The footer link shows only when the switch is on.
+
+### The locks
+- **D-06: A locked control stays in its place, readable, with a small padlock and the tier's name.** It is not greyed out and it can be pressed. This replaces the greyed One Long Sheet card and the grey CAD buttons once the switch is on.
+- **D-07: Pressing a locked control opens a small window, never the pricing page directly.** One sentence on what the control does, which tier has it and its price, with See Plans (to the pricing page) and Not Now. The open board is untouched either way.
+- **D-08: Previews stay free; only the print or download is locked.** In Print Template a Free shaper can pick the Full Sized Template, the Paper Saver and the One Long Sheet and see each preview; its Print or Download PDF button carries the lock. RAILS' View Full Sized follows the same rule: the view is free, its print is the low tier's. A `.brd` file's preview stays free and its Open as a Board is locked (TIER-06).
+
+### What Free prints
+- **D-09: The whole order form is free, with its Bottom Contours pages and its Rail Band Instructions page.** The paid printing is the true-size sheets: the Full Sized Template, the Paper Saver and RAILS' full-size rail (low tier), and the One Long Sheet (high tier). This settles "the rail and bottom printouts" in TIER-04, which now means RAILS' full-size rail alone.
+- **D-10: The line at the foot of every order form page depends on the tier.** Today every page prints the web address there.
+  - Free: "Designed with Shaper Assistant" beside the address.
+  - Low tier: the small address alone, as today, and our logo stays in the logo box.
+  - High tier with the shaper's own logo: "Made with www.ShaperAssistant.com", unchanged from Phase 19's D-22, so the address never reads as the shop's own.
+  - High tier with no logo of its own: the same sheet as the low tier.
+
+### Visitors who are not signed in
+- **D-11: A visitor sees the same locks as Free**, Export .brd File included, and the lock window adds "Already have a plan? Sign in".
+- **D-12: Printing needs a free account once charging starts.** Today a visitor prints the Overview Sheet and the order form without one. With the switch on, a visitor still opens the print window, sees every preview and sees the whole order form on SUMMARY. Pressing Print on something Free includes opens a small window, "Printing is free with an account", with Sign Up and Sign In. The Print Overview button in the `.brd` preview follows the same rule. — **Reversibility:** reversible — one rule behind the switch.
+
+### Claude's Discretion
+- The exact words of the lock window, the pricing page and the visitor's print window. Plain and short; the founder sees them on the mock-up or at the look. Use what the research recommends saying on the page: cancel any time, and boards are never deleted, hidden or made public.
+- What the plan buttons do before Phase 29 builds checkout. The page is reachable only where the switch is on, which is the founder's own machine, so a button that says payment isn't open yet is enough.
+- Marking the shaper's current tier on the pricing page, and the page's address.
+- Every "premium feature" wording becomes the tier's name when the switch is on (`exportCadLocked`, `exportBrdLocked`, `LONG_SHEET_LOCKED_CAPTION`, the YOUR BRAND line, the private boards line). With the switch off or at `interim` those words stay as they are.
+- The dev picker's "Low tier" and "High tier" labels take the real names.
+- How the page-only locks are listed in one place and tested (SRV-03). It must also prove that opening a board that uses a locked feature never changes or strips a value.
+
+</decisions>
+
+<canonical_refs>
+## Canonical References
+
+**Downstream agents MUST read these before planning or implementing.**
+
+### What this phase must deliver
+- `.planning/ROADMAP.md` § Phase 27 — the goal and five success criteria
+- `.planning/REQUIREMENTS.md` — TIER-01..06, SRV-03, BILL-01, BILL-07, and the header's decided prices and limits
+- `.planning/research/FEATURES.md` §3, §5 and §7 — what goes where, tier names already taken by others, the promises worth writing on the pricing page. Where its table puts `.brd` on the high tier it is superseded: it is on the low tier.
+
+### Decisions this phase stands on
+- `.planning/phases/25-one-tier-table-behind-every-check/25-CONTEXT.md` — the switch, what "off" means (D-04), the dev picker (D-05..D-07, D-18)
+- `.planning/phases/26-pro-files-built-on-the-server/26-CONTEXT.md` — the `interim` state (D-11), what happens when charging starts (D-12), one-tap files (D-01)
+- `.planning/phases/24-stripe-confirmed-and-set-up-in-test-mode/24-CONTEXT.md` — D-14: the products are renamed in this phase
+
+### Design
+- `.claude/skills/sketch-findings-shaper/SKILL.md` — the app's visual direction
+- `CLAUDE.md` § Layout — width picks the layout, pointer the control size, height the short-screen rules
+
+</canonical_refs>
+
+<code_context>
+## Existing Code Insights
+
+### Reusable Assets
+- `lib/entitlements/tier-table.ts` — `FEATURES`, `LIMITS`, `tierHas`. The pricing table and every lock's tier come from here.
+- `components/entitlements-provider.tsx` — `useEntitlements().has(id)`, already on every page.
+- `lib/billing/stripe-catalog.ts` — the prices and the two products' names. The pricing page's figures must agree with it.
+- `components/tier-picker.tsx` — how the founder sees each tier on his own machine.
+- `components/print-sheets/order-form-page-2.ts` `pageMarkItems` — draws the foot of every order form page and already takes a `credit` switch (D-10).
+
+### Established Patterns
+- Copy lives in `*-copy.ts` files held by tests. The Pro files' refusal lines come from `components/pro-files/pro-file-copy.ts`.
+- `lib/geometry/` and `components/print-sheets/` page builders are pure: the tier's line is passed in, never read there.
+- Free order forms are pinned by `phase19-free-sheet-golden.test.ts`; with the switch off they must not move.
+
+### Integration Points
+- Locks: the Camera on TEMPLATE (`components/outline/outline-editor.tsx`), Print Template (`components/template/export-preview-dialog.tsx`), View Full Sized (`components/rails/view-full-sized-dialog.tsx`), the three exports on 3D (`components/3d/three-d-screen.tsx`), Open as a Board (`components/setup/brd-fit-dialog.tsx`), YOUR BRAND (`components/brand/your-brand.tsx`), private boards (`components/setup/rack-card-menu.tsx`, `board-name-prompt.tsx`).
+- The visitor's print rule (D-12): `components/template/export-preview-dialog.tsx`, `components/summary/order-form-pages.tsx`, `components/setup/brd-fit-dialog.tsx`.
+- The Pricing link: `components/site-footer.tsx`.
+- The switch's three states: `lib/entitlements/reader.ts`. `live` is true only when the switch is on.
+
+</code_context>
+
+<specifics>
+## Specific Ideas
+
+- The founder's candidate names are his own (2026-12-20): surf-report words in bands of the app's own colours, never Surfline's; surf spots such as Malibu / Pipeline, Waimea and Trestles.
+- Names already used by rivals and to be avoided: Backyarder, Up and Comer, Heavyweight, Lite, Design, anything with Quiver, Shaping Bay.
+
+</specifics>
+
+<deferred>
+## Deferred Ideas
+
+- Telling signed-in shapers before charging starts that printing and the Pro files will change — Phase 31 (LAUNCH-03). It should mention that visitors will need a free account to print (D-12).
+
+### Reviewed Todos (not folded)
+Ten open to-dos matched on shared words only; none belongs to this phase. The billing ones stay with Phases 29, 30 and 32, and the `.brd`, testing and blank ones stay as quick tasks.
+
+</deferred>
+
+---
+
+*Phase: 27-Tier Names, the Pricing Page and the Locks in the Page*
+*Context gathered: 2026-12-25*
