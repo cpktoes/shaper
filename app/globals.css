@@ -369,6 +369,9 @@
      well 5.21 / 5.83, over the foam shade 3.71 / 4.15 on the ground and 3.38 / 3.78 on the canvas. */
   --ramp-slate-rocker-adjust-1: #f0625f;
   --ramp-slate-rocker-adjust-2: #4f9cf5;
+  /* The top plan's band on the pricing page: the warmer sand, in place of the near-white ink (the founder's pick,
+     2026-12-25). The dark ground's letters read 9.60:1 on it. */
+  --ramp-slate-tier-high-band: #d2b887;
 
   /* -- Phosphor (dark) --------------------------------------------------
      CRT terminal, fully monochrome: every role including the warning is a green, so nothing
@@ -407,6 +410,10 @@
      shade 4.67 / 5.23 on the ground and 3.55 / 3.98 on the canvas. Never the warning green. */
   --ramp-phosphor-rocker-adjust-1: #f0625f;
   --ramp-phosphor-rocker-adjust-2: #4f9cf5;
+  /* The free and top plans' bands on the pricing page, set further apart from the middle plan's accent (the founder,
+     2026-12-25: brighter on the top one, and a free one just off the background, so the banner can still be seen). */
+  --ramp-phosphor-tier-free-band: #142414;
+  --ramp-phosphor-tier-high-band: #6dff6d;
 }
 
 /* ---------------------------------------------------------------------------
@@ -466,6 +473,13 @@
   /* The 3D room's walls and ceiling in this theme (quick 261106-ni6). Only the scene reads them, like the ground above. */
   --surf-3d-room-wall: var(--ramp-daylight-3d-room-wall);
   --surf-3d-room-ceiling: var(--ramp-daylight-3d-room-ceiling);
+  /* The pricing page's three plan bands and the letters on each (Phase 27). Nothing else may wear them. */
+  --surf-tier-free-band: var(--ramp-daylight-well);
+  --surf-tier-free-ink: var(--ramp-daylight-ink);
+  --surf-tier-low-band: var(--ramp-daylight-accent);
+  --surf-tier-low-ink: var(--ramp-daylight-on-accent);
+  --surf-tier-high-band: var(--ramp-daylight-ink);
+  --surf-tier-high-ink: var(--ramp-daylight-ground);
 }
 
 /* DEFAULT DARK — Slate, for an OS set to dark with no explicit choice. */
@@ -506,6 +520,13 @@
     /* The 3D room's walls and ceiling in this theme (quick 261106-ni6). Only the scene reads them, like the ground above. */
     --surf-3d-room-wall: var(--ramp-slate-3d-room-wall);
     --surf-3d-room-ceiling: var(--ramp-slate-3d-room-ceiling);
+    /* The pricing page's three plan bands and the letters on each (Phase 27). Nothing else may wear them. */
+    --surf-tier-free-band: var(--ramp-slate-well);
+    --surf-tier-free-ink: var(--ramp-slate-ink);
+    --surf-tier-low-band: var(--ramp-slate-accent);
+    --surf-tier-low-ink: var(--ramp-slate-on-accent);
+    --surf-tier-high-band: var(--ramp-slate-tier-high-band);
+    --surf-tier-high-ink: var(--ramp-slate-ground);
   }
 }
 
@@ -546,6 +567,13 @@
   /* The 3D room's walls and ceiling in this theme (quick 261106-ni6). Only the scene reads them, like the ground above. */
   --surf-3d-room-wall: var(--ramp-daylight-3d-room-wall);
   --surf-3d-room-ceiling: var(--ramp-daylight-3d-room-ceiling);
+  /* The pricing page's three plan bands and the letters on each (Phase 27). Nothing else may wear them. */
+  --surf-tier-free-band: var(--ramp-daylight-well);
+  --surf-tier-free-ink: var(--ramp-daylight-ink);
+  --surf-tier-low-band: var(--ramp-daylight-accent);
+  --surf-tier-low-ink: var(--ramp-daylight-on-accent);
+  --surf-tier-high-band: var(--ramp-daylight-ink);
+  --surf-tier-high-ink: var(--ramp-daylight-ground);
 }
 
 /* Chalk — explicit. */
@@ -585,6 +613,13 @@
   /* The 3D room's walls and ceiling in this theme (quick 261106-ni6). Only the scene reads them, like the ground above. */
   --surf-3d-room-wall: var(--ramp-chalk-3d-room-wall);
   --surf-3d-room-ceiling: var(--ramp-chalk-3d-room-ceiling);
+  /* The pricing page's three plan bands and the letters on each (Phase 27). Nothing else may wear them. */
+  --surf-tier-free-band: var(--ramp-chalk-well);
+  --surf-tier-free-ink: var(--ramp-chalk-ink);
+  --surf-tier-low-band: var(--ramp-chalk-accent);
+  --surf-tier-low-ink: var(--ramp-chalk-on-accent);
+  --surf-tier-high-band: var(--ramp-chalk-ink);
+  --surf-tier-high-ink: var(--ramp-chalk-ground);
 }
 
 /* Slate — explicit. */
@@ -624,6 +659,13 @@
   /* The 3D room's walls and ceiling in this theme (quick 261106-ni6). Only the scene reads them, like the ground above. */
   --surf-3d-room-wall: var(--ramp-slate-3d-room-wall);
   --surf-3d-room-ceiling: var(--ramp-slate-3d-room-ceiling);
+  /* The pricing page's three plan bands and the letters on each (Phase 27). Nothing else may wear them. */
+  --surf-tier-free-band: var(--ramp-slate-well);
+  --surf-tier-free-ink: var(--ramp-slate-ink);
+  --surf-tier-low-band: var(--ramp-slate-accent);
+  --surf-tier-low-ink: var(--ramp-slate-on-accent);
+  --surf-tier-high-band: var(--ramp-slate-tier-high-band);
+  --surf-tier-high-ink: var(--ramp-slate-ground);
 }
 
 /* Phosphor — explicit. */
@@ -663,6 +705,13 @@
   /* The 3D room's walls and ceiling in this theme (quick 261106-ni6). Only the scene reads them, like the ground above. */
   --surf-3d-room-wall: var(--ramp-phosphor-3d-room-wall);
   --surf-3d-room-ceiling: var(--ramp-phosphor-3d-room-ceiling);
+  /* The pricing page's three plan bands and the letters on each (Phase 27). Nothing else may wear them. */
+  --surf-tier-free-band: var(--ramp-phosphor-tier-free-band);
+  --surf-tier-free-ink: var(--ramp-phosphor-ink);
+  --surf-tier-low-band: var(--ramp-phosphor-accent);
+  --surf-tier-low-ink: var(--ramp-phosphor-on-accent);
+  --surf-tier-high-band: var(--ramp-phosphor-tier-high-band);
+  --surf-tier-high-ink: var(--ramp-phosphor-ground);
 }
 
 /* ---------------------------------------------------------------------------
@@ -757,6 +806,14 @@
   --color-surf-warning: var(--surf-warning);
   --color-surf-on-warning: var(--surf-on-warning);
   --color-surf-warning-ink: var(--surf-warning-ink);
+  /* The pricing page's plan bands, named by tier id: `bg-surf-tier-high-band` with `text-surf-tier-high-ink`. Each `-ink`
+     here is the letters on its own band, never text on the page ground. */
+  --color-surf-tier-free-band: var(--surf-tier-free-band);
+  --color-surf-tier-free-ink: var(--surf-tier-free-ink);
+  --color-surf-tier-low-band: var(--surf-tier-low-band);
+  --color-surf-tier-low-ink: var(--surf-tier-low-ink);
+  --color-surf-tier-high-band: var(--surf-tier-high-band);
+  --color-surf-tier-high-ink: var(--surf-tier-high-ink);
   /* The Customize Rocker popup's two adjustment colours (quick 261016-mkb, P-16), so the header's
      note can colour its changes with `text-rocker-adjust-1` / `text-rocker-adjust-2`. */
   --color-rocker-adjust-1: var(--surf-rocker-adjust-1);
@@ -1082,6 +1139,13 @@
     --surf-warning: var(--ramp-daylight-warning);
     --surf-on-warning: var(--ramp-daylight-on-warning);
     --surf-warning-ink: var(--ramp-daylight-warning-ink);
+    /* The pricing page's three plan bands and the letters on each (Phase 27). Nothing else may wear them. */
+    --surf-tier-free-band: var(--ramp-daylight-well);
+    --surf-tier-free-ink: var(--ramp-daylight-ink);
+    --surf-tier-low-band: var(--ramp-daylight-accent);
+    --surf-tier-low-ink: var(--ramp-daylight-on-accent);
+    --surf-tier-high-band: var(--ramp-daylight-ink);
+    --surf-tier-high-ink: var(--ramp-daylight-ground);
 
     /* The wash is a screen affordance: ink inside the outline is wasted and can muddy the
        station lines a shaper measures against, so the board prints hollow. */

@@ -9,6 +9,7 @@ import { monthOfYearText, priceText } from "../lib/pricing/price-text";
 import { PRICING_COPY } from "../lib/pricing/pricing-copy";
 import { PRICING_GROUPS, buildPricingModel } from "../lib/pricing/pricing-model";
 import { PRICING_ROUTE } from "../lib/pricing/pricing-route";
+import { THEME_STORAGE_KEY } from "../lib/theme";
 import { hideDevBadge } from "./helpers/dev-badge";
 import { asShaper, asVisitor } from "./helpers/plan";
 import { openAppSettings } from "./helpers/settings";
@@ -27,6 +28,23 @@ import { tierView } from "./helpers/tier";
 /** A page's first visit is built by the development server on the way. */
 const SERVER = { timeout: 90_000 };
 const PAID: readonly PaidTierId[] = ["low", "high"];
+
+/** What each theme draws across the top of the three cards, and the letters on it (D-03, D-20, D-21). */
+const BANDS = {
+  daylight: { bands: ["#dfdcd3", "#8ec1b8", "#1f2a3b"], letters: ["#1f2a3b", "#1f2a3b", "#ffffff"] },
+  chalk: { bands: ["#dfdcd3", "#3490bc", "#1f2a3b"], letters: ["#1f2a3b", "#090e16", "#ffffff"] },
+  slate: { bands: ["#1b1f26", "#18526d", "#d2b887"], letters: ["#f2f4f7", "#f2f4f7", "#12141a"] },
+  phosphor: { bands: ["#142414", "#2ca62c", "#6dff6d"], letters: ["#26d026", "#050805", "#050805"] },
+} as const;
+type ThemeId = keyof typeof BANDS;
+
+/** A hex colour as the browser reports a painted one. */
+const rgb = (hex: string) => `rgb(${[1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)).join(", ")})`;
+
+/** Wears one theme from the next page load on, as a shaper who picked it in App Default Settings. */
+async function pickTheme(page: Page, theme: ThemeId) {
+  await page.addInitScript(([key, value]) => window.localStorage.setItem(key, value), [THEME_STORAGE_KEY, theme] as const);
+}
 
 async function quietPage(page: Page) {
   await page.addInitScript(
@@ -280,30 +298,32 @@ test.describe("the pricing page (plan 27-03)", () => {
     for (const button of await buttons.all()) expect((await box(button)).height).toBeGreaterThanOrEqual(44);
   });
 
-  test("p9. the cards wear the app's own colours in a light and a dark theme: the bands, and Choose in the accent", async ({ page }) => {
+  test("p9. each card's band is the founder's colour in all four themes, and Choose is the accent", async ({ page }) => {
     await asVisitor(page);
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
+    // With nothing picked the page follows the device, so the two system defaults are walked too.
+    const walks: { theme: ThemeId; scheme?: "light" | "dark" }[] = [
+      { theme: "daylight", scheme: "light" },
+      { theme: "slate", scheme: "dark" },
+      ...(Object.keys(BANDS) as ThemeId[]).map((theme) => ({ theme })),
+    ];
+    for (const { theme, scheme } of walks) {
+      const at = scheme ? `the device's ${scheme} default` : theme;
+      if (scheme) await page.emulateMedia({ colorScheme: scheme });
+      else await pickTheme(page, theme);
       await openPricing(page);
-      const colours = await page.evaluate(() => {
-        // Each theme colour as the browser paints it, read off a throwaway box.
-        const box = document.body.appendChild(document.createElement("div"));
-        const token = (name: string) => {
-          box.style.backgroundColor = `var(${name})`;
-          return getComputedStyle(box).backgroundColor;
+      const read = await page.evaluate(() => {
+        const style = (selector: string) => getComputedStyle(document.querySelector(selector)!);
+        const name = (tier: string) => style(`[data-pricing-card="${tier}"] [data-pricing-name]`);
+        const tiers = ["free", "low", "high"];
+        return {
+          bands: tiers.map((tier) => name(tier).backgroundColor),
+          letters: tiers.map((tier) => name(tier).color),
+          choose: ["low", "high"].map((tier) => style(`[data-pricing-choose="${tier}"]`).backgroundColor),
         };
-        const of = (selector: string) => getComputedStyle(document.querySelector(selector)!).backgroundColor;
-        const read = {
-          tokens: [token("--surf-well"), token("--surf-accent"), token("--surf-ink")],
-          bands: ["free", "low", "high"].map((tier) => of(`[data-pricing-card="${tier}"] [data-pricing-name]`)),
-          choose: ["low", "high"].map((tier) => of(`[data-pricing-choose="${tier}"]`)),
-        };
-        box.remove();
-        return read;
       });
-      expect(new Set(colours.tokens).size, scheme).toBe(3);
-      expect(colours.bands, `${scheme}: the bands`).toEqual(colours.tokens);
-      expect(colours.choose, `${scheme}: the Choose buttons`).toEqual([colours.tokens[1], colours.tokens[1]]);
+      expect(read.bands, `${at}: the bands`).toEqual(BANDS[theme].bands.map(rgb));
+      expect(read.letters, `${at}: the letters`).toEqual(BANDS[theme].letters.map(rgb));
+      expect(read.choose, `${at}: Choose`).toEqual([rgb(BANDS[theme].bands[1]), rgb(BANDS[theme].bands[1])]);
     }
   });
 
@@ -342,7 +362,7 @@ test.describe("the pricing page (plan 27-03)", () => {
     }
   });
 
-  test("p12. the pictures: the page on a computer in a light and a dark theme, and on a phone by the month and the year", async ({ page }, testInfo) => {
+  test("p12. the pictures: the page in all four themes, by the month and the year, on a computer and a phone", async ({ page }, testInfo) => {
     const dir = process.env.PRICING_PICTURES_DIR;
     test.skip(!dir, "taken only when a folder is named");
     const name = testInfo.project.name;
@@ -356,12 +376,12 @@ test.describe("the pricing page (plan 27-03)", () => {
       await page.screenshot({ path: `${dir}/${file}.png` });
       await page.setViewportSize(before);
     };
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
+    for (const theme of Object.keys(BANDS) as ThemeId[]) {
+      await pickTheme(page, theme);
       await openPricing(page);
-      await picture(`${name}-${scheme}-monthly`);
+      await picture(`${name}-${theme}-monthly`);
       await interval(page, "year").click();
-      await picture(`${name}-${scheme}-yearly`);
+      await picture(`${name}-${theme}-yearly`);
     }
     // A GOOD shaper's page, with the other paid plan's button pressed.
     await asShaper(page, "low");

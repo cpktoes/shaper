@@ -152,6 +152,67 @@ describe("theme registry", () => {
       }
     });
 
+    /**
+     * The pricing page's three plan bands (Phase 27, D-03, D-20, D-21), named by tier id. Every block that assigns a
+     * theme sets all six, paper included, so no theme falls back to another's. The values are the founder's.
+     */
+    describe("the pricing page's plan bands", () => {
+      type Band = readonly [band: string, ink: string];
+      const BANDS: Record<string, { free: Band; low: Band; high: Band }> = {
+        daylight: { free: ["#dfdcd3", "#1f2a3b"], low: ["#8ec1b8", "#1f2a3b"], high: ["#1f2a3b", "#ffffff"] },
+        chalk: { free: ["#dfdcd3", "#1f2a3b"], low: ["#3490bc", "#090e16"], high: ["#1f2a3b", "#ffffff"] },
+        slate: { free: ["#1b1f26", "#f2f4f7"], low: ["#18526d", "#f2f4f7"], high: ["#d2b887", "#12141a"] },
+        phosphor: { free: ["#142414", "#26d026"], low: ["#2ca62c", "#050805"], high: ["#6dff6d", "#050805"] },
+      };
+      const TIERS = ["free", "low", "high"] as const;
+      /** Paper prints in the default light theme, whatever is on the screen. */
+      const mapped: [string, string][] = [...blocks, [":root:root:root {", DEFAULT_LIGHT_THEME]];
+
+      /** The hex colour a role comes to inside one theme block: the role's ramp, then that ramp's own value. */
+      function colourIn(marker: string, role: string): string | undefined {
+        const ramp = block(marker).match(new RegExp(`--surf-${role}:\\s*var\\((--ramp-[a-z0-9-]+)\\);`))?.[1];
+        return ramp && css.match(new RegExp(`${ramp}:\\s*(#[0-9a-fA-F]{6});`))?.[1];
+      }
+
+      /** WCAG contrast between two hex colours, 1 to 21. */
+      function contrast(one: string, other: string): number {
+        const luminance = (hex: string) => {
+          const [r, g, b] = [1, 3, 5].map((at) => {
+            const c = parseInt(hex.slice(at, at + 2), 16) / 255;
+            return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const [light, dark] = [luminance(one), luminance(other)].sort((a, b) => b - a);
+        return (light + 0.05) / (dark + 0.05);
+      }
+
+      it("every theme is listed, and every block sets all six from its own theme", () => {
+        expect(Object.keys(BANDS).sort()).toEqual(THEMES.map((t) => t.id).sort());
+        for (const [marker, id] of mapped) {
+          for (const tier of TIERS) {
+            for (const part of ["band", "ink"]) expect(block(marker), marker).toMatch(new RegExp(`--surf-tier-${tier}-${part}: var\\(--ramp-${id}-`));
+            expect([colourIn(marker, `tier-${tier}-band`), colourIn(marker, `tier-${tier}-ink`)], `${marker} ${tier}`).toEqual(BANDS[id][tier]);
+          }
+        }
+        for (const tier of TIERS) {
+          for (const part of ["band", "ink"]) expect(css).toContain(`--color-surf-tier-${tier}-${part}: var(--surf-tier-${tier}-${part});`);
+        }
+      });
+
+      it("the contrast sum is right on two known pairs", () => {
+        expect(contrast("#000000", "#ffffff")).toBeCloseTo(21, 5);
+        expect(contrast("#767676", "#ffffff")).toBeCloseTo(4.54, 2);
+      });
+
+      it.each(THEMES.flatMap((t) => TIERS.map((tier) => [t.id, tier] as const)))("%s, %s: the letters read at 4.5 to 1 or better on their band", (id, tier) => {
+        const marker = `:root.theme-${id} {`;
+        const band = colourIn(marker, `tier-${tier}-band`)!;
+        const ink = colourIn(marker, `tier-${tier}-ink`)!;
+        expect(contrast(band, ink), `${ink} on ${band}`).toBeGreaterThanOrEqual(4.5);
+      });
+    });
+
     it("has no theme block for an id the registry does not know", () => {
       const inCss = [...css.matchAll(/:root\.theme-([a-z0-9-]+)\s*\{/g)].map((m) => m[1]);
       expect(inCss.sort()).toEqual(THEMES.map((t) => t.id).sort());
