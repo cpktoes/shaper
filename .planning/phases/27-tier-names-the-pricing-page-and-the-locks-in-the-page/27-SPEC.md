@@ -3,7 +3,7 @@
 **Written:** 2026-12-25 (planning, from ROADMAP § Phase 27, REQUIREMENTS.md and 27-CONTEXT.md D-01..D-19 and 27-RESEARCH.md)
 **Requirements:** TIER-01, TIER-02, TIER-03, TIER-04, TIER-05, TIER-06, SRV-03, BILL-01, BILL-07
 
-**Design contract:** `.planning/sketches/029-pricing-page/` (approved by the founder 2026-12-25) stands in for a UI-SPEC.
+**Design contract:** `.planning/sketches/029-pricing-page/` (approved by the founder 2026-12-25) stands in for a UI-SPEC. After wave 1 the `ui.safety-gate` check stopped the build for the missing UI-SPEC; the founder was asked and chose "Go on from the mock-up" (2026-12-25), for this phase only. The check will keep reporting a block after each wave; this approval is why the build goes on.
 
 ## Requirements
 
