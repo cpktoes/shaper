@@ -1,0 +1,97 @@
+"use client";
+
+/**
+ * The pricing page below its headline (Phase 27, BILL-01, D-03, D-04): the Monthly and Yearly switch, the three plans'
+ * cards, the tax line, three short promises and the full table.
+ *
+ * The switch opens on Monthly and is the one thing this holds. It changes how the prices read on the cards and in the
+ * table's head, and nothing is kept: it is not a choice of plan.
+ *
+ * What each plan has arrives from the server, worked out from the tier table (`buildPricingModel`), and so does the
+ * plan of a signed-in shaper, for the Your plan mark. Three across at the app's own 820-dot line and above, one under
+ * the other below it. Every word is in `lib/pricing/pricing-copy.ts`.
+ */
+
+import { useState } from "react";
+import { PricingCard } from "@/components/pricing/pricing-card";
+import { PricingTable } from "@/components/pricing/pricing-table";
+import { useUnits } from "@/components/units-provider";
+import type { TierId } from "@/lib/entitlements/tier-table";
+import { formatMark } from "@/lib/geometry/measure-display";
+import { LONG_SHEET_ROLL_WIDTH_MM } from "@/lib/geometry/template";
+import { PRICING_COPY } from "@/lib/pricing/pricing-copy";
+import type { PricingInterval, PricingModel } from "@/lib/pricing/pricing-model";
+import { cn } from "@/lib/utils";
+
+const INTERVALS: readonly PricingInterval[] = ["month", "year"];
+const THREE_ACROSS = "grid grid-cols-3 max-shell:grid-cols-1";
+
+export function PricingView({
+  model,
+  currentTier,
+}: {
+  model: PricingModel;
+  /** The signed-in shaper's plan, or null for a visitor and for a shaper whose plan could not be read. */
+  currentTier: TierId | null;
+}) {
+  const { system } = useUnits();
+  const [interval, setInterval] = useState<PricingInterval>("month");
+  const roll = formatMark(LONG_SHEET_ROLL_WIDTH_MM, system);
+  const freeName = model.cards[0].name;
+  const promises = [
+    { ...PRICING_COPY.promises.cancel, key: "cancel" },
+    { ...PRICING_COPY.promises.boards, key: "boards" },
+    { title: PRICING_COPY.promises.oneBoard.title, body: PRICING_COPY.promises.oneBoard.body(freeName), key: "one-board" },
+  ];
+
+  return (
+    <>
+      <div
+        role="group"
+        aria-label={PRICING_COPY.interval.label}
+        data-pricing-switch
+        className="my-[22px] inline-flex rounded-lg border border-surf-line bg-surf-ground text-surf-ink"
+      >
+        {INTERVALS.map((option) => {
+          const pressed = option === interval;
+          return (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={pressed}
+              data-pricing-interval={option}
+              onClick={() => setInterval(option)}
+              className={cn(
+                "focus-ring-accent min-h-11 cursor-pointer px-4 text-sm font-bold first:rounded-l-[7px] last:rounded-r-[7px] last:border-l last:border-surf-line",
+                pressed && "bg-surf-accent text-surf-on-accent",
+              )}
+            >
+              {PRICING_COPY.interval[option]}
+              {option === "year" && <span className="text-[13px] font-semibold"> {PRICING_COPY.interval.yearNote}</span>}
+            </button>
+          );
+        })}
+      </div>
+
+      <ul data-pricing-cards className={cn(THREE_ACROSS, "gap-4")}>
+        {model.cards.map((card) => (
+          <PricingCard key={card.tier} card={card} interval={interval} roll={roll} current={card.tier === currentTier} />
+        ))}
+      </ul>
+      <p data-pricing-tax className="mt-3 text-[13px] text-surf-ink-muted">
+        {PRICING_COPY.tax}
+      </p>
+
+      <div data-pricing-promises className={cn(THREE_ACROSS, "mt-[30px] mb-10 gap-5 max-shell:gap-3.5")}>
+        {promises.map((promise) => (
+          <div key={promise.key} className="text-sm leading-normal">
+            <h3 className="font-bold text-surf-ink">{promise.title}</h3>
+            <p className="text-surf-ink-muted">{promise.body}</p>
+          </div>
+        ))}
+      </div>
+
+      <PricingTable model={model} interval={interval} roll={roll} />
+    </>
+  );
+}
