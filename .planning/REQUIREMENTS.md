@@ -15,7 +15,7 @@ retainer — the terms lean on simple, generous rules and Stripe's own seller te
 
 ### Tiers
 
-- [ ] **TIER-01**: Shaper Assistant offers three tiers — Free, a low-volume tier and a high-volume tier — whose names the founder picks from a mocked-up pricing page (candidates: Fair / Good / Epic in surf-report colour bands of our own palette; Garage / Shaping Room; Head High / Double Overhead; famous surf spots, e.g. Malibu / Pipeline, with Waimea, Trestles and others — the founder, 2026-12-20)
+- [ ] **TIER-01**: Shaper Assistant offers three tiers: Fair (the free one, its price shown as "Free"), Good ($6 a month) and Epic ($15 a month), named by the founder from a mocked-up pricing page (sketch 029, 2026-12-25)
 - [ ] **TIER-02**: A free shaper uses every design screen at no cost — TEMPLATE (with WINGS), ROCKER, BOTTOM, RAILS with its Advanced menus, VOLUME, FINS with every fin model, SUMMARY, the 3D view and every GUIDE
 - [ ] **TIER-03**: A free shaper prints the Overview Sheet and the whole order form, its Bottom Contours and Rail Band Instructions pages included; the free order form carries a small "Designed with Shaper Assistant" line. Printing needs a free account; a visitor without one still sees every preview (the founder, 2026-12-25)
 - [ ] **TIER-04**: A low-tier shaper also prints the Full Sized Template, the Paper Saver and RAILS' full-size rail, prints the order form without the line (the small web address stays), traces a template over a photo, and gets Export `.brd` File and Open as a Board from a `.brd`

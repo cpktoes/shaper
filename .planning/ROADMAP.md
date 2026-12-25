@@ -395,7 +395,7 @@ Plans:
 **Requirements**: TIER-01, TIER-02, TIER-03, TIER-04, TIER-05, TIER-06, SRV-03, BILL-01, BILL-07
 **Success Criteria** (what must be TRUE):
 
-  1. The founder picks the tier names from a mocked-up pricing page (from his candidates — Fair / Good / Epic, Garage / Shaping Room, Head High / Double Overhead, famous surf spots), and the pricing page, built from the one tier table, compares Free and both paid tiers, monthly and yearly: $6 a month or $48 a year, $15 a month or $120 a year, with tax added at checkout where it applies.
+  1. The tiers are named Fair (free), Good and Epic, picked by the founder from a mocked-up pricing page (sketch 029), and the pricing page, built from the one tier table, compares Free and both paid tiers, monthly and yearly: $6 a month or $48 a year, $15 a month or $120 a year, with tax added at checkout where it applies.
   2. As Free, a shaper still uses every design screen — TEMPLATE with WINGS, ROCKER, BOTTOM, RAILS with its Advanced menus, VOLUME, FINS with every fin model, SUMMARY, 3D and every GUIDE — and, with a free account, prints the Overview Sheet and the whole order form with a small "Designed with Shaper Assistant" line.
   3. As the low tier, a shaper also prints the Full Sized Template, the Paper Saver and RAILS' full-size rail, prints the order form without the line, traces over a photo, exports a `.brd` and opens one as a board; as the high tier, they also get the long sheet, STEP, 3D `.dxf` and their own branding on the order form, the 3D bay's walls and in the Shop — and every control a tier lacks says which tier unlocks it and leads to the pricing page.
   4. On every tier a shaper can still save and open the app's own board file, see a `.brd` file's preview and delete their account.

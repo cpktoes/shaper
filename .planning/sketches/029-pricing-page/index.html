@@ -87,7 +87,7 @@ dialog h2{font-size:18px}dialog p{margin-top:8px}.acts{display:flex;gap:8px;just
 <h1>How the locks look</h1>
 <p class="lead">Press anything with a padlock.</p>
 <div class="opts"><div class="lab">See it as<div class="seg" id="who" role="group" aria-label="See it as"></div></div>
-<div class="lab">Lock style<div class="seg" id="sty" role="group" aria-label="Lock style"><button data-s="name" aria-pressed="true">Name on the button</button><button data-s="pad" aria-pressed="false">Padlock only</button></div></div></div>
+<div class="lab">Lock style<div class="seg" id="sty" role="group" aria-label="Lock style"><button data-s="name" aria-pressed="true">Name on the button</button><button data-s="pad" aria-pressed="false">★ Padlock only</button></div></div></div>
 <div class="locks" id="lk"></div>
 </section>
 <p class="foot">© 2026 Shaper Assistant. All rights reserved. <u>Pricing</u><u>Terms</u><u>Privacy</u></p>
@@ -95,7 +95,7 @@ dialog h2{font-size:18px}dialog p{margin-top:8px}.acts{display:flex;gap:8px;just
 <dialog id="dlg" aria-labelledby="dh"><h2 id="dh"></h2><p id="dp"></p><button class="link" id="dl"></button><div class="acts" id="da"></div></dialog>
 <div class="bar" role="region" aria-label="Mock-up controls">
 <span style="flex:1 1 300px;max-width:430px"><button id="prev" aria-label="Previous names">‹</button><select id="names" aria-label="Plan names"></select><button id="next" aria-label="Next names">›</button></span>
-<span role="group" aria-label="Card look" id="look"><button data-l="A" aria-pressed="true">Plain</button><button data-l="B" aria-pressed="false">Colour</button><button data-l="C" aria-pressed="false">Swell</button></span>
+<span role="group" aria-label="Card look" id="look"><button data-l="A" aria-pressed="true">Plain</button><button data-l="B" aria-pressed="false">★ Colour</button><button data-l="C" aria-pressed="false">Swell</button></span>
 <span><button id="view">Show locks</button><button id="theme" aria-label="Light or dark">Dark</button></span>
 <span class="own" id="own"><input id="o0" aria-label="Free plan name" value="Free" maxlength="18"><input id="o1" aria-label="$6 plan name" placeholder="$6 name" maxlength="18"><input id="o2" aria-label="$15 plan name" placeholder="$15 name" maxlength="18"></span>
 </div>
@@ -103,7 +103,7 @@ dialog h2{font-size:18px}dialog p{margin-top:8px}.acts{display:flex;gap:8px;just
 {
 const $=i=>document.getElementById(i),esc=s=>s.replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const SETS=[["Free","Garage","Shaping Room"],["Fair","Good","Epic"],["Free","Head High","Double Overhead"],["Free","Malibu","Pipeline"],["Free","Trestles","Waimea"],["Free","",""]];
-const s={set:0,year:false,look:"A",locks:false,who:0,sty:"name",pick:1,dark:matchMedia("(prefers-color-scheme:dark)").matches};
+const s={set:1,year:false,look:"B",locks:false,who:0,sty:"pad",pick:1,dark:matchMedia("(prefers-color-scheme:dark)").matches};
 const root=document.documentElement;if(root.dataset.theme)s.dark=root.dataset.theme==="dark";
 const nm=t=>{const v=s.set===5?$("o"+t).value.trim():SETS[s.set][t];return esc(v||["Free","$6 plan","$15 plan"][t])};
 const P=[[0,0],[6,48],[15,120]];
@@ -126,14 +126,14 @@ const FOOT=["Designed with Shaper Assistant · www.ShaperAssistant.com · Page 1
 const WHAT={cam:["Trace a Photo","Puts a photo of a board behind your outline so you can trace its template.",1],brd:["Export .brd File","Saves your board for AkuShaper and Shape3D.",1],step:["Export STEP File","Saves your board as a solid for CAD programs.",2],dxf:["Export 3D .dxf File","Saves your board as a 3D surface for cutting software.",2],p1:["Full Sized Template","Prints your outline at true size, ready to trace onto foam.",1],p2:["Paper Saver","Prints your outline at true size on fewer pages.",1],p3:["One Long Sheet","Saves your half template as one page for a 24\" plotter.",2]};
 function draw(){
  root.style.colorScheme=s.dark?"dark":"light";$("theme").textContent=s.dark?"Light":"Dark";
- $("names").innerHTML=SETS.map((n,i)=>`<option value="${i}">${i===5?"Type your own…":(n[0]==="Free"?n.slice(1):n).join(" / ")}</option>`).join("");$("names").value=s.set;$("own").classList.toggle("on",s.set===5);
+ $("names").innerHTML=SETS.map((n,i)=>`<option value="${i}">${i===5?"Type your own…":i===1?"★ Fair / Good / Epic":(n[0]==="Free"?n.slice(1):n).join(" / ")}</option>`).join("");$("names").value=s.set;$("own").classList.toggle("on",s.set===5);
  $("pricing").hidden=s.locks;$("locks").hidden=!s.locks;$("view").textContent=s.locks?"Show pricing":"Show locks";$("look").hidden=s.locks;
  $("mo").setAttribute("aria-pressed",!s.year);$("yr").setAttribute("aria-pressed",s.year);
  document.querySelectorAll("[data-n]").forEach(e=>e.innerHTML=nm(+e.dataset.n));
  document.querySelectorAll("[data-l]").forEach(e=>e.setAttribute("aria-pressed",e.dataset.l===s.look));document.querySelectorAll("[data-s]").forEach(e=>e.setAttribute("aria-pressed",e.dataset.s===s.sty));
  $("cards").className="cards "+s.look;
- $("cards").innerHTML=CARDS.map(([d,l,b],t)=>`<article class="card t${t}"><div class="head"><h2>${nm(t)}</h2>${wave(t)}</div><div class="in"><h2>${nm(t)}</h2><div><div class="price"><b>$${P[t][s.year?1:0]}</b><span>${t?(s.year?"a year":"a month"):"for good"}</span></div><div class="small">${t?(s.year?`$${P[t][1]/12} a month, paid once a year`:`or $${P[t][1]} a year`):"No card needed"}</div></div><p style="font-size:14.5px">${d}</p>${t?`<p class="small" style="font-weight:700">Everything in ${nm(t-1)}, plus</p>`:""}<ul>${l.map(x=>`<li>${x}</li>`).join("")}</ul><button class="btn ${t?"main":""}" data-buy="${t}">${b||"Choose "+nm(t)}</button></div></article>`).join("");
- $("tbl").innerHTML=`<thead><tr><th></th>${[0,1,2].map(t=>`<th scope="col">${nm(t)}</th>`).join("")}</tr></thead><tbody>${ROWS.map(r=>r.length===1?`<tr class="grp"><th colspan="4" scope="rowgroup">${r[0]}</th></tr>`:`<tr><th scope="row">${r[0]}</th>${r.slice(1).map(v=>`<td>${v===1?'<span class="yes" role="img" aria-label="Included"></span>':v===0?'<span class="no" aria-label="Not included">–</span>':v}</td>`).join("")}</tr>`).join("")}</tbody>`;
+ $("cards").innerHTML=CARDS.map(([d,l,b],t)=>`<article class="card t${t}"><div class="head"><h2>${nm(t)}</h2>${wave(t)}</div><div class="in"><h2>${nm(t)}</h2><div><div class="price"><b>${t?"$"+P[t][s.year?1:0]:"Free"}</b><span>${t?(s.year?"a year":"a month"):""}</span></div><div class="small">${t?(s.year?`$${P[t][1]/12} a month, paid once a year`:`or $${P[t][1]} a year`):"No card needed"}</div></div><p style="font-size:14.5px">${d}</p>${t?`<p class="small" style="font-weight:700">Everything in ${nm(t-1)}, plus</p>`:""}<ul>${l.map(x=>`<li>${x}</li>`).join("")}</ul><button class="btn ${t?"main":""}" data-buy="${t}">${b||"Choose "+nm(t)}</button></div></article>`).join("");
+ $("tbl").innerHTML=`<thead><tr><th></th>${[0,1,2].map(t=>`<th scope="col">${nm(t)}<br><span class="small" style="font-weight:600">${t?"$"+P[t][s.year?1:0]:"Free"}</span></th>`).join("")}</tr></thead><tbody>${ROWS.map(r=>r.length===1?`<tr class="grp"><th colspan="4" scope="rowgroup">${r[0]}</th></tr>`:`<tr><th scope="row">${r[0]}</th>${r.slice(1).map(v=>`<td>${v===1?'<span class="yes" role="img" aria-label="Included"></span>':v===0?'<span class="no" aria-label="Not included">–</span>':v}</td>`).join("")}</tr>`).join("")}</tbody>`;
  $("who").innerHTML=["Visitor",nm(0),nm(1),nm(2)].map((n,i)=>{const w=[3,0,1,2][i];return `<button data-w="${w}" aria-pressed="${s.who===w}">${n}</button>`}).join("");
  const cam=has(1)?`<button class="ico" aria-label="Photo">${ic("cam")}</button>`:s.sty==="name"?`<button class="ico" data-k="cam" aria-label="Photo, ${nm(1)}">${ic("cam")}${ic("lock","s")}${nm(1)}</button>`:`<button class="ico" data-k="cam" title="Photo: ${nm(1)}" aria-label="Photo, ${nm(1)}">${ic("cam")}<span class="badge">${ic("lock")}</span></button>`;
  const ex=(k)=>{const t=WHAT[k][2];return has(t)?`<button class="btn wide">${WHAT[k][0]}</button>`:`<button class="btn wide" data-k="${k}">${WHAT[k][0]}${lockTag(t)}</button>`};

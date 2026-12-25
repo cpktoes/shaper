@@ -1,7 +1,7 @@
 # Phase 27: Tier Names, the Pricing Page and the Locks in the Page - Context
 
 **Gathered:** 2026-12-25
-**Status:** Ready for planning once the founder has picked the names from the mock-up (D-01)
+**Status:** Ready for planning
 
 <domain>
 ## Phase Boundary
@@ -16,7 +16,7 @@ until charging starts.
 Not here: saved-board and private-board limits (Phase 28), checkout, managing a plan, trials and granted tiers (Phase
 29), the founders' reward (Phase 30), the terms and the billing FAQ (Phase 31).
 
-"The low tier" is the $6 one and "the high tier" the $15 one until D-01 names them.
+Below, "the low tier" is Good ($6) and "the high tier" is Epic ($15).
 
 </domain>
 
@@ -24,16 +24,16 @@ Not here: saved-board and private-board limits (Phase 28), checkout, managing a 
 ## Implementation Decisions
 
 ### The names
-- **D-01: The founder picks the names from a mock-up made before planning.** The mock-up is the pricing page itself, with buttons that flip between his candidates: Fair / Good / Epic, Garage / Shaping Room, Head High / Double Overhead, and famous surf spots. He tries it on his computer and his phone. The plans are written with the real names. — **Reversibility:** costly — the names go into the page's words, Stripe's product names and, later, emails.
-- **D-02: The ids `free`, `low` and `high` do not change.** A display name is set once, beside the tier table, and everything that shows a name reads it from there: the pricing page, the lock window, the dev picker and Stripe's product names (`PRODUCTS` in `lib/billing/stripe-catalog.ts`; re-running the catalogue script is the founder's step).
+- **D-01: The tiers are Fair, Good and Epic.** The founder picked them from the mock-up (sketch 029, 2026-12-25): "I think Free (aka Fair), Good, and Epic are our best tier names." Fair is the free tier, and its price reads "Free", so nobody has to guess that it costs nothing. Good is the $6 tier and Epic the $15 one. — **Reversibility:** costly — the names go into the page's words, Stripe's product names and, later, emails.
+- **D-02: The ids `free`, `low` and `high` do not change.** A display name is set once, beside the tier table, and everything that shows a name reads it from there: the pricing page, the lock window, the dev picker and Stripe's product names (`PRODUCTS` in `lib/billing/stripe-catalog.ts`; re-running the catalogue script is the founder's step). On its own a receipt line reading "Good" says nothing, so Stripe's names read "Shaper Assistant Good" and "Shaper Assistant Epic".
 
 ### The pricing page
-- **D-03: Three cards, then a full table.** Free and the two paid tiers stand side by side with a price and a few highlights, stacked on a phone. Below them a table ticks every feature per tier. Both are built from the tier table, so moving a feature moves it on the page.
+- **D-03: Three cards, then a full table.** Free and the two paid tiers stand side by side with a price and a few highlights, stacked on a phone. Below them a table ticks every feature per tier. Both are built from the tier table, so moving a feature moves it on the page. Each card has a band of colour across its top with the tier's name in it, from the app's own palette and following the theme (sketch 029, Colour): sand for Fair, the accent for Good, ink for Epic. No new hues, and never Surfline's.
 - **D-04: A Monthly / Yearly switch that opens on Monthly**, showing $6 and $15 a month, with the saving ("save a third") on the Yearly side. Yearly shows $48 and $120. A line says tax is added at checkout where it applies.
 - **D-05: Shapers find the page from the locks and from the footer.** A Pricing link stands beside Terms and Privacy. The founder did not pick the menus or the home page, so neither gets a link of its own. The footer link shows only when the switch is on.
 
 ### The locks
-- **D-06: A locked control stays in its place, readable, with a small padlock and the tier's name.** It is not greyed out and it can be pressed. This replaces the greyed One Long Sheet card and the grey CAD buttons once the switch is on.
+- **D-06: A locked control stays in its place, readable, with a small padlock and nothing more.** It is not greyed out and it can be pressed. The founder chose the padlock alone over the tier's name on the button (sketch 029). The name is given by the window a press opens (D-07), by the note a mouse gets on hover, and by the control's spoken name, which is how "every locked control says which tier unlocks it" (BILL-07) is met. This replaces the greyed One Long Sheet card and the grey CAD buttons once the switch is on.
 - **D-07: Pressing a locked control opens a small window, never the pricing page directly.** One sentence on what the control does, which tier has it and its price, with See Plans (to the pricing page) and Not Now. The open board is untouched either way.
 - **D-08: Previews stay free; only the print or download is locked.** In Print Template a Free shaper can pick the Full Sized Template, the Paper Saver and the One Long Sheet and see each preview; its Print or Download PDF button carries the lock. RAILS' View Full Sized follows the same rule: the view is free, its print is the low tier's. A `.brd` file's preview stays free and its Open as a Board is locked (TIER-06).
 
@@ -75,6 +75,7 @@ Not here: saved-board and private-board limits (Phase 28), checkout, managing a 
 - `.planning/phases/24-stripe-confirmed-and-set-up-in-test-mode/24-CONTEXT.md` — D-14: the products are renamed in this phase
 
 ### Design
+- `.planning/sketches/029-pricing-page/` — the approved mock-up of the page, the lock window and the visitor's print window (README.md has the decision; the words are first drafts)
 - `.claude/skills/sketch-findings-shaper/SKILL.md` — the app's visual direction
 - `CLAUDE.md` § Layout — width picks the layout, pointer the control size, height the short-screen rules
 
@@ -106,7 +107,7 @@ Not here: saved-board and private-board limits (Phase 28), checkout, managing a 
 <specifics>
 ## Specific Ideas
 
-- The founder's candidate names are his own (2026-12-20): surf-report words in bands of the app's own colours, never Surfline's; surf spots such as Malibu / Pipeline, Waimea and Trestles.
+- The names are surf-report words, in bands of the app's own colours.
 - Names already used by rivals and to be avoided: Backyarder, Up and Comer, Heavyweight, Lite, Design, anything with Quiver, Shaping Bay.
 
 </specifics>

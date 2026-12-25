@@ -120,6 +120,13 @@
 
 ---
 
+## The mock-up (sketch 029)
+
+Shown: Garage / Shaping Room, Fair / Good / Epic, Head High / Double Overhead, Malibu / Pipeline, Trestles / Waimea; Plain, Colour or Swell cards; the tier's name on the button or a padlock only.
+
+**User's choice:** "I think Free (aka Fair), Good, and Epic are our best tier names. Use color and padlock only."
+**Notes:** Recorded as Fair for the free tier with its price reading "Free".
+
 ## Claude's Discretion
 
 The exact words, what the plan buttons do before checkout exists, marking the current tier, the page's address, and how the page-only locks are listed and tested.

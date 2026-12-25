@@ -2,13 +2,20 @@
 sketch: 029
 name: pricing-page
 question: "What are the three tiers called, how do the pricing cards look, and how does a locked control read?"
-winner: null
+winner: "Fair / Good / Epic, Colour cards, padlock only"
 tags: [pricing, tiers, names, locks, dialog, phone, themes]
 ---
 
 # Sketch 029: The pricing page, the tier names and the locks
 
 For Phase 27 (`27-CONTEXT.md` D-01, D-03, D-04, D-06 to D-12). The founder picks the names here, before planning.
+
+## Decision (the founder, 2026-12-25)
+*"I think Free (aka Fair), Good, and Epic are our best tier names. Use color and padlock only."*
+
+- **Fair** is the free tier, and its price reads **Free**. **Good** is $6 a month, **Epic** is $15.
+- **Colour** cards: a band of the app's own colours across each card's top (sand, sea-glass, ink).
+- **Padlock only** on a locked control. The tier's name is in the small window a press opens, in the note a mouse gets on hover, and in the name a screen reader hears.
 
 ## How to View
 Open `.planning/sketches/029-pricing-page/index.html`. The bar at the foot is the mock-up's own and not part of the page.
