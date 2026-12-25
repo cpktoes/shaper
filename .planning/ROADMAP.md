@@ -401,7 +401,7 @@ Plans:
   4. On every tier a shaper can still save and open the app's own board file, see a `.brd` file's preview and delete their account.
   5. The locks that can only live in the page are listed in one place, each with a test, and opening a board that uses a locked feature never changes or strips a value in it.
 
-**Plans**: 1/9 plans executed in 4 waves
+**Plans**: 7/10 plans executed in 4 waves
 
 Plans:
 **Wave 1**
@@ -410,16 +410,17 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 27-02-PLAN.md — Receipts read Shaper Assistant Plan: GOOD and Plan: EPIC, and a test holds every name and price to one place
-- [ ] 27-03-PLAN.md — The pricing page: three colour cards, Monthly and Yearly, the full table, and the footer's Pricing link
-- [ ] 27-04-PLAN.md — The order form's "Designed with Shaper Assistant" line for FAIR, and the padlock on RAILS' full-size Print
-- [ ] 27-05-PLAN.md — Print Template: padlocks on the Full Sized Template, the Paper Saver and the One Long Sheet, with every preview still open
-- [ ] 27-06-PLAN.md — The Camera's padlock on TEMPLATE and the 3D page's three export padlocks
-- [ ] 27-07-PLAN.md — YOUR BRAND, the Board Rack's padlocked Make Private, the save box's line by tier, and the real names in the founder's picker
+- [x] 27-02-PLAN.md — Receipts read Shaper Assistant Plan: GOOD and Plan: EPIC, and a test holds every name and price to one place
+- [x] 27-03-PLAN.md — The pricing page: three colour cards, Monthly and Yearly, the full table, and the footer's Pricing link
+- [x] 27-04-PLAN.md — The order form's "Designed with Shaper Assistant" line for FAIR, and the padlock on RAILS' full-size Print
+- [x] 27-05-PLAN.md — Print Template: padlocks on the Full Sized Template, the Paper Saver and the One Long Sheet, with every preview still open
+- [x] 27-06-PLAN.md — The Camera's padlock on TEMPLATE and the 3D page's three export padlocks
+- [x] 27-07-PLAN.md — YOUR BRAND, the Board Rack's padlocked Make Private, the save box's line by tier, and the real names in the founder's picker
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
 - [ ] 27-08-PLAN.md — One tested list of the locks that live only in the page, and the proof that no lock ever changes a board
+- [ ] 27-10-PLAN.md — From looking at the built screens: the founder's band colours for EPIC in Slate and all three plans in Phosphor, the lock windows' accent buttons in the dark themes, and a dimmed ground behind a lock window
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
@@ -539,7 +540,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 24. Stripe Confirmed and Set Up in Test Mode | 6/6 | Complete    | 2026-12-21 |
 | 25. One Tier Table Behind Every Check | 8/8 | Complete    | 2026-12-22 |
 | 26. Pro Files Built on the Server | 9/9 | Complete    | 2026-12-24 |
-| 27. Tier Names, the Pricing Page and the Locks in the Page | 1/9 | In Progress|  |
+| 27. Tier Names, the Pricing Page and the Locks in the Page | 7/10 | In Progress|  |
 | 28. Saved-Board Limits That Never Take a Board Away | 0/0 | Not started | — |
 | 29. Paying — Checkout, Managing a Plan and the Emails | 0/0 | Not started | — |
 | 30. The Founders' Reward | 0/0 | Not started | — |
