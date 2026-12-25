@@ -9,11 +9,14 @@
  * shaper's reference, the bottom's page, its tables' sheet, the tables' notes, the split depths and layout marks, and the
  * Rail Band Reference. Every width is measured with `textWidthMm`, the measure the pages themselves are laid out with.
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BOTTOM_SHEET_COPY } from "@/components/summary/bottom-sheet-draw";
 import { SALT_LINE_LINES } from "@/lib/brand/brand-stand-in";
 import { brandFixtureLogo } from "@/lib/brand/__fixtures__/brand-fixture-logos";
 import type { SheetBrand } from "@/lib/brand-preference";
+import { lockOf } from "@/lib/entitlements/lock";
+import { TIER_IDS, tierHas, type FeatureId, type TierId } from "@/lib/entitlements/tier-table";
 import type { UnitsSystem } from "@/lib/geometry/units";
 import { orderFormInput, type OrderFormInputOptions } from "./__fixtures__/order-form-inputs";
 import { bottomLayoutOf, bottomSheetKinds, buildBottomPages } from "./order-form-bottom-pages";
@@ -134,6 +137,37 @@ describe("which credit a sheet carries (D-10)", () => {
   it("the words", () => {
     expect(PAGE_MARK_DESIGNED).toBe("Designed with Shaper Assistant ·");
     expect(missingGlyphs(PAGE_MARK_DESIGNED, 400)).toEqual([]);
+  });
+});
+
+describe("who gets the line (D-10, D-16)", () => {
+  /** The credit a shaper's sheet carries, worked out as `use-order-form-sheet-input.ts` works it out. */
+  const creditFor = (tier: TierId, state: { live: boolean; unreadable?: boolean }, brand: SheetBrand | null = null) => {
+    const ent = { live: state.live, unreadable: state.unreadable ?? false, has: (feature: FeatureId) => tierHas(tier, feature) };
+    return pageMarkCreditOf({ brand, designedWith: lockOf(ent, "order-form-clean") === "padlock" });
+  };
+
+  it("the lowest plan alone, once charging has started; a paid plan never, with a logo or without", () => {
+    expect(TIER_IDS.map((tier) => [tier, creditFor(tier, { live: true })])).toEqual([
+      ["free", "designed"],
+      ["low", null],
+      ["high", null],
+    ]);
+    expect(creditFor("high", { live: true }, BRAND)).toBe("made");
+  });
+
+  it("nobody before charging starts, and nobody whose record could not be read", () => {
+    for (const tier of TIER_IDS) {
+      expect(creditFor(tier, { live: false })).toBeNull();
+      expect(creditFor(tier, { live: false, unreadable: true })).toBeNull();
+      expect(creditFor(tier, { live: true, unreadable: true })).toBeNull();
+    }
+  });
+
+  it("SUMMARY asks that one rule and no other", () => {
+    const source = readFileSync(new URL("../summary/use-order-form-sheet-input.ts", import.meta.url), "utf8");
+    expect(source).toContain('const formLock = useLock("order-form-clean");');
+    expect(source).toContain('const designedWith = formLock === "padlock";');
   });
 });
 
