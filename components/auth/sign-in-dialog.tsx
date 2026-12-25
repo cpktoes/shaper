@@ -39,6 +39,19 @@
  * Dashboard switch away if the founder ever wants a recorded tick, and not built here. The line
  * shows on every step of the combined sign-in / sign-up card, because the sentence is conditional
  * ("By creating an account …") and reads true on a sign-in step too.
+ *
+ * Phase 27 (D-19) adds `start`: an opener may say it wants the card's create-account side (`"sign-up"`,
+ * the Sign Up button of the window that asks a visitor for a free account before printing). In the
+ * installed Clerk 7.8.2 there is no supported way to open the combined card there. Its props
+ * (`SignInProps` in `@clerk/shared`) have no starting-step option, and the card's inner steps under
+ * hash routing are addresses that belong to Clerk's own script, which is loaded from Clerk and is not
+ * part of this app, so writing one into the address bar would lean on a name Clerk may change. So
+ * `start="sign-up"` opens the same one card, under the opener's own heading ("Create a free account").
+ * That reads true: the combined card's first step takes an email either way, and an email with no
+ * account carries straight on into creating one. `start` is recorded on the popup
+ * (`data-sign-in-start`) so a test can see which way it was opened, and so the day Clerk offers a
+ * supported starting step there is one place to use it. It is still one card: the paragraph above on
+ * a separate `<SignUp>` stands, and a caller that passes no `start` gets exactly what it got before.
  */
 
 import { SignIn, useUser } from "@clerk/nextjs";
@@ -51,15 +64,20 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
+/** Which side of the one card an opener asks for: signing in (the default) or creating an account. */
+export type SignInStart = "sign-in" | "sign-up";
+
 interface SignInDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The popup's heading. Phase 21: the Community Board Shop's preview asks `Sign in to rate boards`; everywhere else
    * keeps `Sign in to save your boards`. */
   title?: string;
+  /** The side of the card the opener asked for (Phase 27, D-19). See the header: today both open the same one card. */
+  start?: SignInStart;
 }
 
-export function SignInDialog({ open, onOpenChange, title = "Sign in to save your boards" }: SignInDialogProps) {
+export function SignInDialog({ open, onOpenChange, title = "Sign in to save your boards", start = "sign-in" }: SignInDialogProps) {
   const { isSignedIn } = useUser();
 
   // Closes itself the moment Clerk reports a session — the shaper just watched the account get
@@ -70,7 +88,10 @@ export function SignInDialog({ open, onOpenChange, title = "Sign in to save your
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100vh-4rem)] overflow-y-auto border-surf-line-faint bg-surf-panel text-surf-ink sm:max-w-md">
+      <DialogContent
+        data-sign-in-start={start}
+        className="max-h-[calc(100vh-4rem)] overflow-y-auto border-surf-line-faint bg-surf-panel text-surf-ink sm:max-w-md"
+      >
         <DialogHeader>
           <DialogTitle className="text-surf-ink">{title}</DialogTitle>
         </DialogHeader>

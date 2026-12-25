@@ -11,8 +11,11 @@
  * the order form with its line, the app's own board file, a `.brd`'s preview, deleting an account) is free for
  * everyone.
  *
- * The tier ids `free`, `low` and `high` are stand-ins until Phase 27 names the tiers. Nothing here says who has which
- * tier: that is the account record, read through `lib/entitlements/reader.ts`.
+ * The tier ids `free`, `low` and `high` are the stable ids behind the names a shaper reads: FAIR, GOOD and EPIC, set once
+ * in `TIER_NAMES` below (Phase 27, D-01, D-02). The ids are what the account record, Stripe's lookup keys and every
+ * check hold, so a name could change without touching any of them. The four normal prices sit beside the names, in
+ * `TIER_PRICE_CENTS`, so the pricing page, the lock windows and Stripe's catalogue all read one figure. Nothing here
+ * says who has which tier: that is the account record, read through `lib/entitlements/reader.ts`.
  *
  * Pure on purpose: it imports nothing (`lib/entitlements/purity.test.ts`), so the table is tested on its own and no
  * check can reach a database, Clerk or Stripe through it.
@@ -23,6 +26,31 @@ export const TIER_IDS = ["free", "low", "high"] as const;
 
 export type TierId = (typeof TIER_IDS)[number];
 
+/**
+ * The name a shaper reads for each tier (Phase 27, D-01): FAIR is the free tier, GOOD the $6 one and EPIC the $15 one.
+ * Always in capitals, and stored that way, so a name reads the same in a sentence, on a button, on a receipt and to a
+ * search, and nothing depends on a text style. This is the one place a tier's name is typed: every screen, the lock
+ * windows, the pricing page, the dev picker and Stripe's product names read it from here (D-02).
+ */
+export const TIER_NAMES = Object.freeze({
+  free: "FAIR",
+  low: "GOOD",
+  high: "EPIC",
+} as const satisfies Record<TierId, string>);
+
+/** The two tiers a shaper pays for. */
+export type PaidTierId = Exclude<TierId, "free">;
+
+/**
+ * The four normal prices, in US cents: GOOD is $6 a month or $48 a year, EPIC $15 a month or $120 a year. A year is
+ * eight months' price, which is what lets the pricing page say "save a third" (`tier-table.test.ts` holds it). The one
+ * place a normal price is typed; the founders' half prices are not here, so they never reach a page.
+ */
+export const TIER_PRICE_CENTS = Object.freeze({
+  low: Object.freeze({ month: 600, year: 4800 }),
+  high: Object.freeze({ month: 1500, year: 12000 }),
+} as const satisfies Record<PaidTierId, { month: number; year: number }>);
+
 /** Each lockable feature and the lowest tier that has it. One line per feature; moving one is editing its word. */
 export const FEATURES = {
   // May turn a board private, up to the tier's own count in LIMITS.
@@ -30,7 +58,8 @@ export const FEATURES = {
   // A NEW board starts private. The high tier only (D-16): a low-tier shaper's new board starts public, and they make
   // up to five private by hand.
   "private-by-default": "high",
-  // The Full Sized Template, the Paper Saver, and the rail and bottom printouts.
+  // The Full Sized Template, the Paper Saver and RAILS' full-size rail print. Not the order form's Bottom Contours or
+  // Rail Band pages: the whole order form is free (Phase 27, D-09).
   "full-size-printing": "low",
   // The order form without its "Designed with Shaper Assistant" line.
   "order-form-clean": "low",

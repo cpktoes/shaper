@@ -438,12 +438,12 @@ describe("toHandoff: the answer as plain JSON for the page", () => {
 
   it("the picker's handoff says which of the three states the real switch is in", () => {
     for (const mode of SWITCH_MODES) {
-      expect(toHandoff(low, { unreadable: false, picker: { choice: null, mode } }).picker).toEqual({ choice: null, mode });
+      expect(toHandoff(low, { unreadable: false, signedIn: true, picker: { choice: null, mode } }).picker).toEqual({ choice: null, mode });
     }
   });
 
   it("the interim shaper's handoff lists every feature except new boards starting private, and no limit", () => {
-    const handoff = toHandoff(interimShaper, { unreadable: false, picker: null });
+    const handoff = toHandoff(interimShaper, { unreadable: false, signedIn: true, picker: null });
     expect(handoff.tier).toBe("high");
     expect(handoff.live).toBe(false);
     expect(handoff.features).toEqual(FEATURE_IDS.filter((feature) => feature !== "private-by-default"));
@@ -451,30 +451,71 @@ describe("toHandoff: the answer as plain JSON for the page", () => {
   });
 
   it("lists the features as an array of feature ids", () => {
-    const handoff = toHandoff(low, { unreadable: false, picker: null });
+    const handoff = toHandoff(low, { unreadable: false, signedIn: true, picker: null });
     expect(Array.isArray(handoff.features)).toBe(true);
     expect(handoff.features).toEqual(whatTheTableGives("low"));
     for (const feature of handoff.features) expect(FEATURE_IDS).toContain(feature);
   });
 
   it("carries numbers for a tier's limits and null for no limit", () => {
-    expect(toHandoff(low, { unreadable: false, picker: null }).limits).toEqual({ ...LIMITS.low });
-    expect(toHandoff(pro, { unreadable: false, picker: null }).limits).toEqual({ savedBoards: null, privateBoards: null });
+    expect(toHandoff(low, { unreadable: false, signedIn: true, picker: null }).limits).toEqual({ ...LIMITS.low });
+    expect(toHandoff(pro, { unreadable: false, signedIn: true, picker: null }).limits).toEqual({ savedBoards: null, privateBoards: null });
   });
 
   it.each([
-    ["today's Pro account, no picker", pro, { unreadable: false, picker: null }],
-    ["a low-tier shaper with the picker on and no view picked (My own account)", low, { unreadable: false, picker: { choice: null, mode: "on" as const } }],
-    ["a low-tier shaper seen through a picked view", low, { unreadable: false, picker: { choice: "low" as const, mode: "off" as const } }],
-    ["the interim shaper seen as the site will be until charging starts", interimShaper, { unreadable: false, picker: { choice: "live-interim" as const, mode: "interim" as const } }],
-    ["an account whose record could not be read", entitlementsFor({ record: null, mode: "off", signedIn: true, view: null, now: NOW }), { unreadable: true, picker: null }],
+    ["today's Pro account, no picker", pro, { unreadable: false, signedIn: true, picker: null }],
+    ["a low-tier shaper with the picker on and no view picked (My own account)", low, { unreadable: false, signedIn: true, picker: { choice: null, mode: "on" as const } }],
+    ["a low-tier shaper seen through a picked view", low, { unreadable: false, signedIn: true, picker: { choice: "low" as const, mode: "off" as const } }],
+    ["the interim shaper seen as the site will be until charging starts", interimShaper, { unreadable: false, signedIn: true, picker: { choice: "live-interim" as const, mode: "interim" as const } }],
+    ["an account whose record could not be read", entitlementsFor({ record: null, mode: "off", signedIn: true, view: null, now: NOW }), { unreadable: true, signedIn: true, picker: null }],
+    ["a signed-out visitor with the new rules on", entitlementsFor({ record: null, mode: "on", signedIn: false, view: null, now: NOW }), { unreadable: false, signedIn: false, picker: null }],
   ])("equals its own JSON round trip: %s", (_name, entitlements, extra) => {
     const handoff = toHandoff(entitlements, extra);
     expect(JSON.parse(JSON.stringify(handoff))).toEqual(handoff);
-    expect(Object.keys(handoff).sort()).toEqual(["features", "limits", "live", "picker", "tier", "unreadable"]);
+    expect(Object.keys(handoff).sort()).toEqual(["features", "limits", "live", "picker", "signedIn", "tier", "unreadable"]);
     expect(handoff.unreadable).toBe(extra.unreadable);
+    expect(handoff.signedIn).toBe(extra.signedIn);
     expect(handoff.picker).toEqual(extra.picker);
     expect(handoff.tier).toBe(entitlements.tier);
     expect(handoff.live).toBe(entitlements.live);
+  });
+
+  describe("signedIn: whether the shaper is signed in travels beside the answer (Phase 27, D-11)", () => {
+    const visitor = entitlementsFor({ record: null, mode: "on", signedIn: false, view: null, now: NOW });
+    const fair = entitlementsFor({ record: null, mode: "on", signedIn: true, view: null, now: NOW });
+
+    it("a signed-out request hands the page signedIn false, a signed-in one hands true", () => {
+      expect(toHandoff(visitor, { unreadable: false, signedIn: false, picker: null }).signedIn).toBe(false);
+      expect(toHandoff(fair, { unreadable: false, signedIn: true, picker: null }).signedIn).toBe(true);
+    });
+
+    it("it is the only thing that tells a visitor from a free account: the rest of the two hand-offs is the same", () => {
+      const asVisitor = toHandoff(visitor, { unreadable: false, signedIn: false, picker: null });
+      const asFair = toHandoff(fair, { unreadable: false, signedIn: true, picker: null });
+      expect({ ...asVisitor, signedIn: null }).toEqual({ ...asFair, signedIn: null });
+      expect(asVisitor.signedIn).not.toBe(asFair.signedIn);
+    });
+
+    it("a signed-in shaper whose record could not be read is handed signedIn true beside unreadable true", () => {
+      const handoff = toHandoff(fair, { unreadable: true, signedIn: true, picker: null });
+      expect(handoff.signedIn).toBe(true);
+      expect(handoff.unreadable).toBe(true);
+    });
+
+    it("it is copied from the server's own word and from nothing in the answer: every state of the switch, both ways", () => {
+      for (const mode of SWITCH_MODES) {
+        for (const signedIn of [true, false]) {
+          const answer = entitlementsFor({ record: HIGH, mode, signedIn, view: null, now: NOW });
+          expect(toHandoff(answer, { unreadable: false, signedIn, picker: null }).signedIn, `${mode} ${signedIn}`).toBe(signedIn);
+        }
+      }
+    });
+
+    it("it is a plain true or false, so it survives the trip to the page", () => {
+      for (const signedIn of [true, false]) {
+        const handoff = toHandoff(fair, { unreadable: false, signedIn, picker: null });
+        expect(JSON.parse(JSON.stringify(handoff)).signedIn).toBe(signedIn);
+      }
+    });
   });
 });

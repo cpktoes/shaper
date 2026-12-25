@@ -29,6 +29,11 @@ export interface EntitlementsValue {
   live: boolean;
   /** True when the account's record could not be read; the rest is then what an account with no record has, drawn but never trusted. */
   unreadable: boolean;
+  /**
+   * True for a signed-in shaper, false for a visitor (Phase 27, D-11), as the server worked it out from the session.
+   * The tier cannot say: a visitor and a signed-in shaper on the free tier are answered alike.
+   */
+  signedIn: boolean;
   /** Does this account's tier include `feature`? Draws a button or a lock; the server decides the write again. */
   has: (feature: FeatureId) => boolean;
   /** How many boards may be saved and how many of them private; null means no limit. */
@@ -45,6 +50,7 @@ const FREE_TODAY: EntitlementsValue = {
   tier: "free",
   live: false,
   unreadable: false,
+  signedIn: false,
   has: () => false,
   limits: { savedBoards: null, privateBoards: 0 },
   picker: null,
@@ -59,6 +65,7 @@ export function EntitlementsProvider({ handoff, children }: { handoff: Entitleme
       tier: handoff.tier,
       live: handoff.live,
       unreadable: handoff.unreadable,
+      signedIn: handoff.signedIn,
       has: (feature) => features.has(feature),
       limits: { savedBoards: handoff.limits.savedBoards, privateBoards: handoff.limits.privateBoards },
       picker: handoff.picker,

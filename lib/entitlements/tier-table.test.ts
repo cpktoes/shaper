@@ -6,6 +6,8 @@ import {
   GRANT_TIERS,
   LIMITS,
   TIER_IDS,
+  TIER_NAMES,
+  TIER_PRICE_CENTS,
   TODAY_PRO_FEATURES,
   tierHas,
   type FeatureId,
@@ -24,6 +26,46 @@ import {
 describe("the tiers", () => {
   it("are free, low and high, lowest first", () => {
     expect(TIER_IDS).toEqual(["free", "low", "high"]);
+  });
+});
+
+describe("the tiers' names (Phase 27, D-01, D-02)", () => {
+  it("are FAIR, GOOD and EPIC, behind the unchanged ids free, low and high", () => {
+    expect(TIER_NAMES).toEqual({ free: "FAIR", low: "GOOD", high: "EPIC" });
+    expect(Object.keys(TIER_NAMES)).toEqual([...TIER_IDS]);
+  });
+
+  it("every name is stored in capitals, so nothing depends on a text style", () => {
+    for (const tier of TIER_IDS) {
+      expect(TIER_NAMES[tier], tier).toBe(TIER_NAMES[tier].toUpperCase());
+      expect(TIER_NAMES[tier], tier).toMatch(/^[A-Z]+$/);
+    }
+  });
+
+  it("no two tiers share a name", () => {
+    expect(new Set(Object.values(TIER_NAMES)).size).toBe(TIER_IDS.length);
+  });
+});
+
+describe("the four normal prices (REQUIREMENTS.md: $6 and $15 a month, $48 and $120 a year)", () => {
+  // A change to any of these four numbers is a money decision, and is meant to need two edits: the table and this test.
+  it("GOOD is 600 cents a month and 4800 a year; EPIC is 1500 a month and 12000 a year", () => {
+    expect(TIER_PRICE_CENTS).toEqual({ low: { month: 600, year: 4800 }, high: { month: 1500, year: 12000 } });
+  });
+
+  it("only the two paid tiers have a price: FAIR is free", () => {
+    expect(Object.keys(TIER_PRICE_CENTS)).toEqual(TIER_IDS.filter((tier) => tier !== "free"));
+  });
+
+  it("each yearly price is exactly eight monthly prices, so save a third can never go false", () => {
+    for (const tier of ["low", "high"] as const) {
+      expect(TIER_PRICE_CENTS[tier].year, tier).toBe(TIER_PRICE_CENTS[tier].month * 8);
+    }
+  });
+
+  it("the higher tier costs more, by the month and by the year", () => {
+    expect(TIER_PRICE_CENTS.high.month).toBeGreaterThan(TIER_PRICE_CENTS.low.month);
+    expect(TIER_PRICE_CENTS.high.year).toBeGreaterThan(TIER_PRICE_CENTS.low.year);
   });
 });
 

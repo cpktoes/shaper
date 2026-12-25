@@ -63,6 +63,7 @@ vi.mock("@/lib/db/client", () => ({
 
 const { resolveBrandHandoff } = await import("@/lib/brand-server");
 const { resolveCommunityHandoff } = await import("@/lib/community-server");
+const { resolveEntitlementsHandoff } = await import("@/lib/entitlements-server");
 
 /** A brand as the account's settings row would give it back. */
 const STORED: StoredBrand = {
@@ -462,6 +463,43 @@ describe("the Shop stand-in's pretend shaper is answered by the reader too (D-04
 
   it("the Shop stand-in's cookie without its own setting: a signed-out visitor", async () => {
     play("pro");
+    expect(await resolveCommunityHandoff()).toEqual({ kind: "signed-out" });
+  });
+});
+
+describe("the tier handoff tells the page whether the shaper is signed in (Phase 27, D-11, T-27-01)", () => {
+  it("a signed-out visitor: signedIn is false", async () => {
+    expect((await resolveEntitlementsHandoff()).signedIn).toBe(false);
+    expect(db.readAccountEntitlement).not.toHaveBeenCalled();
+  });
+
+  it("a signed-in shaper, with or without a record: signedIn is true", async () => {
+    signedIn(null);
+    expect((await resolveEntitlementsHandoff()).signedIn).toBe(true);
+    signedIn(LOW);
+    expect((await resolveEntitlementsHandoff()).signedIn).toBe(true);
+    signedIn(HIGH);
+    expect((await resolveEntitlementsHandoff()).signedIn).toBe(true);
+  });
+
+  it("a signed-in shaper whose record could not be read: signedIn is true beside unreadable true", async () => {
+    settings({ live: "1" });
+    signedIn(null);
+    db.readAccountEntitlement.mockRejectedValue(new Error("the database is away"));
+    expect(await resolveEntitlementsHandoff()).toMatchObject({ signedIn: true, unreadable: true, live: true });
+  });
+
+  it("nothing the browser sends can set it: a signed-out request with a Pro mark and every cookie stays signed out in a production build", async () => {
+    session.userId = null;
+    session.sessionClaims = OLD_PRO_MARK;
+    settings({ nodeEnv: "production", live: "1", picker: "1", brandStandIn: "1", shopStandIn: "1" });
+    jar.values = { [TIER_VIEW_COOKIE]: "high", [BRAND_STAND_IN_COOKIE]: "wide", [SHOP_STAND_IN_COOKIE]: "pro", signedIn: "true" };
+    expect(await resolveEntitlementsHandoff()).toMatchObject({ signedIn: false, tier: "free" });
+    expect(cookies).not.toHaveBeenCalled();
+  });
+
+  it("the brand and community handoffs are unchanged by it: the same visitor is still locked and signed out", async () => {
+    expect(await resolveBrandHandoff()).toEqual({ kind: "locked" });
     expect(await resolveCommunityHandoff()).toEqual({ kind: "signed-out" });
   });
 });

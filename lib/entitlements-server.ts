@@ -65,6 +65,12 @@ export interface ResolvedEntitlements {
    * new boards starting public. Never trusted by a check that writes (`requireEntitlements`).
    */
   unreadable: boolean;
+  /**
+   * True for a signed-in shaper (Phase 27, D-11): the session's own account id being there, or in the browser suite the
+   * stand-in that plays one. Nothing the browser sends can set it. It is true beside `unreadable` when a signed-in
+   * account's record could not be read: who is asking is known even when what they have is not.
+   */
+  signedIn: boolean;
   /** The dev picker's view, or null (always null in a production build). */
   view: TierView | null;
   entitlements: Entitlements;
@@ -131,6 +137,7 @@ export async function resolveEntitlementsNow(): Promise<ResolvedEntitlements> {
   return {
     userId: userId ?? null,
     unreadable,
+    signedIn,
     view,
     entitlements: entitlementsFor({ record, mode: tiersLive(), signedIn, view, now: new Date() }),
   };
@@ -190,12 +197,14 @@ export async function standInEntitlements(pretendPro: boolean): Promise<Entitlem
 /**
  * This request's answer as plain JSON for the page. `picker` is null wherever the dev picker is not shown (every
  * production build); otherwise it carries the picked view (null for My own account, D-18) and the state the real switch
- * is in (off, interim or on).
+ * is in (off, interim or on). `signedIn` is the answer's own (Phase 27, D-11), so the page can tell a visitor from a
+ * signed-in shaper on the free tier without asking Clerk in the browser.
  */
 export async function resolveEntitlementsHandoff(): Promise<EntitlementsHandoff> {
   const resolved = await resolveEntitlements();
   return toHandoff(resolved.entitlements, {
     unreadable: resolved.unreadable,
+    signedIn: resolved.signedIn,
     picker: pickerEnabled() ? { choice: resolved.view, mode: tiersLive() } : null,
   });
 }
