@@ -5,8 +5,8 @@ milestone_name: Turn on Pro
 current_phase: 27
 current_phase_name: Tier Names, the Pricing Page and the Locks in the Page
 status: planning
-stopped_at: Phase 26 complete and live (main 469dacb6); next /gsd-discuss-phase 27
-last_updated: "2026-12-25T07:50:35.474Z"
+stopped_at: Phase 27 context gathered; next the pricing page mock-up (sketch 029), then /gsd-plan-phase 27
+last_updated: "2026-12-25T08:06:05.876Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 26 complete, transitioned to Phase 27
 progress:
@@ -752,14 +752,14 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-25T07:50:35.474Z
-Stopped at: Phase 26 complete and live (main 469dacb6, 2026-12-24)
-Resume file: None
-Next action: /gsd-discuss-phase 27 — Tier Names, the Pricing Page and the Locks in the Page
+Last session: 2026-12-25T08:06:05.732Z
+Stopped at: Phase 27 context gathered; next the pricing page mock-up (sketch 029), then /gsd-plan-phase 27
+Resume file: .planning/phases/27-tier-names-the-pricing-page-and-the-locks-in-the-page/27-CONTEXT.md
+Next action: the founder picks the tier names on sketch 029, then /gsd-plan-phase 27
 
 ## Operator Next Steps
 
-- /gsd-discuss-phase 27 — the tier names (picked by the founder from a mocked-up pricing page), the pricing page, and the locks in the page
+- Pick the tier names on the pricing page mock-up (sketch 029), then /gsd-plan-phase 27
 - The belly + Symmetrical (50/50) quick task Phase 26 set aside until after this go-live (26-CONTEXT.md D-15): it changes RAILS' drawing and saved boards' litres, so it needs a before/after litres list for the founder to approve
 - When more of the makers' blank files arrive, rerun Phase 22's generator in the main checkout, commit the generated file and go live after the gate; then the founder seeds production from his own connection file and reads it back with `--check` (no new migration is needed)
 - Pick up the Phase 22 leftovers as quick tasks when convenient (the seven new blanks' store links first, once he has them)
