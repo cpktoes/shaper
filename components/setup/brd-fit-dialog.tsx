@@ -2,6 +2,10 @@
 
 import { useMemo, useRef, useState, type RefObject } from "react";
 import { BAND_PAD, CAPTION_CLASS, FOOTER_BUTTON_CLASS, PRIMARY_CLASS } from "@/components/3d/brd-preview-dialog";
+import { lockedName, lockedNote } from "@/components/locks/lock-copy";
+import { LockedNote, PadlockInline } from "@/components/locks/padlock";
+import { PlanLockDialog } from "@/components/locks/plan-lock-dialog";
+import { useLock } from "@/components/locks/use-lock";
 import { BrdBlankSuggestions, useBrdBlankWords } from "@/components/setup/brd-blank-suggestions";
 import { THREE_D_COPY } from "@/components/3d/three-d-copy";
 import { HeightPicker } from "@/components/bottom/bottom-section";
@@ -62,6 +66,13 @@ const pointsOf = (points: readonly (readonly [number, number])[]) => points.map(
  * sits the RAILS block (quick 261113-kvo): the same three cross-sections with the rail drawn, the file's solid and ours dashed,
  * under their own Height pick (opening at true height; quick 261114-vyl), and a table of the fitted RAILS settings in RAILS' own
  * words; Open as a Board opens with those rails on RAILS.
+ *
+ * Phase 27 (D-06, D-07, D-08): once charging starts, opening a .brd as a board comes with a paid plan. The preview itself
+ * stays free for everyone: the file opens, every drawing and table shows, Print Overview and Close work. Only Open as a
+ * Board changes, and only for a shaper whose plan lacks it: it keeps its place and its look, gains a small padlock, and a
+ * press opens the lock window (which names the plan and leads to the pricing page) instead of opening the board. It is
+ * never greyed and never blocked. With the go-live switch off or at interim, and for a shaper whose record could not be
+ * read, the button is exactly as it has always been.
  */
 export function BrdFitDialog({ look, fileName, onOpenBoard, onOpenChange, finalFocus }: BrdFitDialogProps) {
   return (
@@ -96,6 +107,9 @@ function FitBody({ look, fileName, onOpenBoard }: { look: BrdFitLook; fileName: 
   const [preparing, setPreparing] = useState(false);
   const [printProblem, setPrintProblem] = useState(false);
   const preparingRef = useRef(false);
+  // Is opening a .brd as a board locked for this shaper? `padlock` only once charging starts and their plan lacks it.
+  const openLock = useLock("brd-open");
+  const [lockWindowOpen, setLockWindowOpen] = useState(false);
   // Nothing is drawn until the column is measured, so the server and the first client paint agree.
   const frames = useMemo(() => (box.width > 0 ? brdFitFrames(look, box.width, height) : null), [look, box.width, height]);
   const sections = useMemo(() => brdBottomFrames(brdBottomRows(look), sectionHeight), [look, sectionHeight]);
@@ -318,7 +332,26 @@ function FitBody({ look, fileName, onOpenBoard }: { look: BrdFitLook; fileName: 
           >
             {preparing ? c.printing : c.print}
           </Button>
-          {onOpenBoard && (
+          {onOpenBoard && openLock === "padlock" && (
+            // Locked (D-06): the same button in the same place, with a small padlock. A press opens the lock window and
+            // never the board. Not disabled and not dimmed: a shaper can always press it to learn what it comes with.
+            <LockedNote note={lockedNote(c.openBoard, "brd-open")} align="end">
+              <Button
+                type="button"
+                variant="outline"
+                data-lock-exempt
+                data-brd-fit-open
+                aria-label={lockedName(c.openBoard, "brd-open")}
+                title=""
+                onClick={() => setLockWindowOpen(true)}
+                className={cn(FOOTER_BUTTON_CLASS, PRIMARY_CLASS)}
+              >
+                <PadlockInline />
+                {c.openBoard}
+              </Button>
+            </LockedNote>
+          )}
+          {onOpenBoard && openLock !== "padlock" && (
             <Button
               type="button"
               variant="outline"
@@ -335,6 +368,8 @@ function FitBody({ look, fileName, onOpenBoard }: { look: BrdFitLook; fileName: 
           </DialogClose>
         </div>
       </div>
+      {/* The lock window lives inside this preview, so Escape closes it alone and the preview stays open under it. */}
+      {openLock === "padlock" && <PlanLockDialog subject="brd-open" open={lockWindowOpen} onOpenChange={setLockWindowOpen} />}
     </div>
   );
 }
