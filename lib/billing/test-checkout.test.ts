@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { isCatalogueLookupKey, isFoundersLookupKey, LOOKUP_KEYS, PRICES, STRIPE_TAX_BEHAVIOR, STRIPE_TAX_CODE } from "./stripe-catalog";
+import { dollars, isCatalogueLookupKey, isFoundersLookupKey, LOOKUP_KEYS, PRICES, STRIPE_TAX_BEHAVIOR, STRIPE_TAX_CODE } from "./stripe-catalog";
+import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 import { offeredLookupKey } from "./founders-guard";
 import {
   type CheckoutPath,
@@ -105,7 +106,7 @@ describe("the four test cases", () => {
       id: "ca",
       letter: "A",
       lookupKey: "low_month",
-      label: "Low tier monthly, $6.00",
+      label: "GOOD monthly, $6.00",
       email: "shaper-ca@example.com",
       cardNumber: "4242424242424242",
       buyerCountry: "United States",
@@ -116,7 +117,7 @@ describe("the four test cases", () => {
       id: "uk",
       letter: "B",
       lookupKey: "low_year",
-      label: "Low tier yearly, $48.00",
+      label: "GOOD yearly, $48.00",
       email: "shaper-uk@example.com",
       cardNumber: "4000002760003184",
       buyerCountry: "United Kingdom",
@@ -127,7 +128,7 @@ describe("the four test cases", () => {
       id: "eu",
       letter: "C",
       lookupKey: "high_month",
-      label: "High tier monthly, $15.00",
+      label: "EPIC monthly, $15.00",
       email: "shaper-de@example.com",
       cardNumber: "4000000000003220",
       buyerCountry: "Germany",
@@ -138,7 +139,7 @@ describe("the four test cases", () => {
       id: "founders",
       letter: "D",
       lookupKey: "founders_low_month",
-      label: "Founders' Low tier monthly, $3.00",
+      label: "Founders' GOOD monthly, $3.00",
       email: "founding-shaper@example.com",
       cardNumber: "4242424242424242",
       buyerCountry: "United States",
@@ -161,6 +162,24 @@ describe("the four test cases", () => {
       "4000 0000 0000 3220",
       "4242 4242 4242 4242",
     ]);
+  });
+
+  it("each label is built from the tier table's name and the catalogue's price, with nothing typed (Phase 27, D-02)", () => {
+    for (const testCase of TEST_CASES) {
+      const price = PRICES.find((entry) => entry.lookupKey === testCase.lookupKey);
+      if (!price) throw new Error(`no catalogue price for ${testCase.lookupKey}`);
+      const lead = price.set === "founders" ? "Founders' " : "";
+      const period = price.interval === "year" ? "yearly" : "monthly";
+      expect(testCase.label).toBe(`${lead}${TIER_NAMES[price.tier]} ${period}, ${dollars(price.cents)}`);
+    }
+    const source = readFileSync(fileURLToPath(new URL("./test-checkout.ts", import.meta.url)), "utf8");
+    expect(source).not.toMatch(/label:\s*["'`]/);
+    expect(source).toMatch(/label:\s*testCaseLabel\(/);
+  });
+
+  it("the founding shaper's line quotes the founders' price from the catalogue, so that figure is typed in one file", () => {
+    const founders = PRICES.find((entry) => entry.lookupKey === "founders_low_month");
+    expect(TEST_CASES.find((testCase) => testCase.id === "founders")?.expect.startsWith(`${dollars(founders?.cents ?? 0)} and tax `)).toBe(true);
   });
 
   it("each label quotes the catalogue's own price for its lookup key", () => {

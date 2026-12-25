@@ -3,9 +3,16 @@
  * fixed lookup key. The lookup keys are the contract every later phase reads (checkout, the webhook, the pricing page), so no
  * price id is ever pasted into code or settings (Phase 24, D-13).
  *
- * Four prices are the normal ones ($6 and $48 for the low tier, $15 and $120 for the high tier, by the month and by the
- * year). The other four are the founders' prices at exactly half, on the same two products (D-08). Half price is part of the
- * price itself, so it survives a move between monthly and yearly or between tiers; a coupon would not.
+ * Four prices are the normal ones, by the month and by the year for each paid tier. Their amounts are not typed here: they are
+ * read from the tier table (`TIER_PRICE_CENTS` in `lib/entitlements/tier-table.ts`), the same figures the pricing page and the
+ * lock windows read, so the page and Stripe can never show two different prices (Phase 27, D-02). The other four are the
+ * founders' prices at exactly half, on the same two products (D-08). Those are typed here and nowhere else, so they never
+ * reach a file a browser loads. Half price is part of the price itself, so it survives a move between monthly and yearly or
+ * between tiers; a coupon would not.
+ *
+ * The two products' names are what a shaper reads on a card receipt: the founder's words "Shaper Assistant Plan: " and then the
+ * tier's name, read from the tier table's `TIER_NAMES` (Phase 27, D-02). The product ids, the price ids and the lookup keys
+ * never change with a name.
  *
  * "Founders" in this file always means the founders' price: the half price for accounts that existed before paid tiers went
  * live. It never means the site's owner, whose mark lives in `lib/founder.ts` and is not used here.
@@ -13,10 +20,14 @@
  * This file also holds the rules the catalogue script (`scripts/stripe-catalog.ts`) runs under: which key it accepts, which
  * options it knows, and how anything shaped like a key is taken out of a message before it is printed.
  *
- * Pure on purpose: it imports nothing, so every figure and every rule here is tested with no Stripe account and no network.
+ * Pure on purpose: no Stripe SDK, no settings and no database. It takes exactly one import, the tier table, which itself
+ * imports nothing (`lib/billing/stripe-isolation.test.ts` holds both), so every figure and every rule here is still tested
+ * with no Stripe account and no network.
  */
 
-/** The two paid tiers. Their real names are picked in Phase 27; until then they are the low and the high tier (D-14). */
+import { TIER_NAMES, TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
+
+/** The two paid tiers, by their stable ids. The names a shaper reads for them are in the tier table's `TIER_NAMES` (Phase 27, D-01). */
 export type Tier = "low" | "high";
 
 /** How often a price bills. */
@@ -47,10 +58,19 @@ export interface CatalogueProduct {
   name: string;
 }
 
-/** The two products. Renaming one in Phase 27 changes `name` here and nothing about its prices (D-14). */
+/** What a product's name is for a tier: the founder's wording for a card receipt, then the tier's name from the tier table. */
+function productName(tier: Tier): string {
+  return `Shaper Assistant Plan: ${TIER_NAMES[tier]}`;
+}
+
+/**
+ * The two products. A name is built from the tier table, so renaming a tier there renames its product here and changes
+ * nothing about its id or its prices (D-14; Phase 27, D-02). The new name reaches Stripe only when the founder runs the
+ * catalogue script.
+ */
 export const PRODUCTS: readonly CatalogueProduct[] = [
-  { id: "shaper_low", tier: "low", name: "Low tier" },
-  { id: "shaper_high", tier: "high", name: "High tier" },
+  { id: "shaper_low", tier: "low", name: productName("low") },
+  { id: "shaper_high", tier: "high", name: productName("high") },
 ];
 
 /** One price in Stripe. `cents` is the price before tax, in US cents. */
@@ -63,12 +83,15 @@ export interface CataloguePrice {
   cents: number;
 }
 
-/** The eight prices: the four normal ones, then the four founders' ones at exactly half on the same products (D-08). */
+/**
+ * The eight prices: the four normal ones, then the four founders' ones at exactly half on the same products (D-08). A normal
+ * price's cents are read from the tier table and never typed here; a founders' price's cents are typed here and only here.
+ */
 export const PRICES: readonly CataloguePrice[] = [
-  { lookupKey: "low_month", productId: "shaper_low", tier: "low", interval: "month", set: "normal", cents: 600 },
-  { lookupKey: "low_year", productId: "shaper_low", tier: "low", interval: "year", set: "normal", cents: 4800 },
-  { lookupKey: "high_month", productId: "shaper_high", tier: "high", interval: "month", set: "normal", cents: 1500 },
-  { lookupKey: "high_year", productId: "shaper_high", tier: "high", interval: "year", set: "normal", cents: 12000 },
+  { lookupKey: "low_month", productId: "shaper_low", tier: "low", interval: "month", set: "normal", cents: TIER_PRICE_CENTS.low.month },
+  { lookupKey: "low_year", productId: "shaper_low", tier: "low", interval: "year", set: "normal", cents: TIER_PRICE_CENTS.low.year },
+  { lookupKey: "high_month", productId: "shaper_high", tier: "high", interval: "month", set: "normal", cents: TIER_PRICE_CENTS.high.month },
+  { lookupKey: "high_year", productId: "shaper_high", tier: "high", interval: "year", set: "normal", cents: TIER_PRICE_CENTS.high.year },
   { lookupKey: "founders_low_month", productId: "shaper_low", tier: "low", interval: "month", set: "founders", cents: 300 },
   { lookupKey: "founders_low_year", productId: "shaper_low", tier: "low", interval: "year", set: "founders", cents: 2400 },
   { lookupKey: "founders_high_month", productId: "shaper_high", tier: "high", interval: "month", set: "founders", cents: 750 },

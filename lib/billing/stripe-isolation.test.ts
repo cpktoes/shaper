@@ -45,6 +45,18 @@ export const PURE_BILLING_MODULES = [
   "lib/billing/test-checkout.ts",
 ];
 
+/**
+ * The one import a pure billing module may take from outside lib/billing: the tier table, where each tier's name and normal
+ * price is typed once (Phase 27, D-02). The tier table imports nothing itself (lib/entitlements/purity.test.ts), so a module
+ * that reads it is still pure. Allowed by this one spelling, the project's alias, so there is one line to look for.
+ */
+export const TIER_TABLE_IMPORT = "@/lib/entitlements/tier-table";
+
+/** True only for the tier table by the project's alias, with or without its extension. No other outside file is let in. */
+function namesTheTierTable(specifier: string): boolean {
+  return specifier === TIER_TABLE_IMPORT || specifier === `${TIER_TABLE_IMPORT}.ts`;
+}
+
 /** Strips `//` line comments and block comments. A `//` inside a string such as a web address is left alone: it is only a
  * comment where it follows whitespace or starts the line. */
 function stripComments(source: string): string {
@@ -143,16 +155,19 @@ function pureBillingModuleNamed(specifier: string): string | null {
 }
 
 /**
- * Pure-module rule: a pure billing module may import only from another pure billing module, so never Stripe's SDK, React,
- * Next, the database, a `node:` module or the site owner's `lib/founder`. Answers the plain sentence the failure shows, or
- * null when the file is fine.
+ * Pure-module rule: a pure billing module may import only from another pure billing module and from the tier table, so never
+ * Stripe's SDK, React, Next, the database, a `node:` module, the site owner's `lib/founder` or any other file outside
+ * lib/billing. Answers the plain sentence the failure shows, or null when the file is fine.
  */
 function pureModuleViolation(path: string, source: string): string | null {
-  const outside = specifiersOf(source).filter((specifier) => pureBillingModuleNamed(specifier) === null);
+  const outside = specifiersOf(source).filter(
+    (specifier) => pureBillingModuleNamed(specifier) === null && !namesTheTierTable(specifier),
+  );
   if (outside.length === 0) return null;
   return (
     `${path} imports ${outside.join(", ")}. It is a pure billing module: its figures and rules are tested with no Stripe ` +
-    `account and no network, so it may import only from another pure billing module (${PURE_BILLING_MODULES.join(", ")}).`
+    `account and no network, so it may import only from another pure billing module (${PURE_BILLING_MODULES.join(", ")}) ` +
+    `and from the tier table (${TIER_TABLE_IMPORT}), which imports nothing.`
   );
 }
 
@@ -358,6 +373,44 @@ describe("the pure billing modules import nothing from outside (D-13)", () => {
   it("the portal setups are seen importing the price list, so the walk is known to see a pure module's import", () => {
     const portal = files.find((entry) => entry.path === "lib/billing/portal-configs.ts");
     expect(specifiersOf(portal?.source ?? "")).toEqual(["./stripe-catalog"]);
+  });
+
+  it("the price list reads the tier table and nothing else, so each tier's name and normal price is typed once (Phase 27, D-02)", () => {
+    const catalogue = files.find((entry) => entry.path === "lib/billing/stripe-catalog.ts");
+    expect(specifiersOf(catalogue?.source ?? "")).toEqual([TIER_TABLE_IMPORT]);
+  });
+
+  it("the test checkouts read the price list, the founders' rule and the tier table, and nothing else", () => {
+    const checkouts = files.find((entry) => entry.path === "lib/billing/test-checkout.ts");
+    expect([...specifiersOf(checkouts?.source ?? "")].sort()).toEqual(["./founders-guard", "./stripe-catalog", TIER_TABLE_IMPORT].sort());
+  });
+
+  it("the tier table is a real file that imports nothing, so letting it in keeps the pure modules pure", () => {
+    const tierTable = files.find((entry) => entry.path === `${TIER_TABLE_IMPORT.slice(2)}.ts`);
+    expect(tierTable, "lib/entitlements/tier-table.ts is missing").toBeDefined();
+    expect(specifiersOf(tierTable?.source ?? "")).toEqual([]);
+  });
+
+  it.each([
+    ["by the project's alias", 'import { TIER_NAMES, TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";'],
+    ["with its extension", 'import { TIER_NAMES } from "@/lib/entitlements/tier-table.ts";'],
+    ["as a type", 'import type { TierId } from "@/lib/entitlements/tier-table";'],
+  ])("a pure module importing the tier table %s is fine", (_name, line) => {
+    expect(pureModuleViolation("lib/billing/stripe-catalog.ts", `${line}\nexport const x = 1;\n`)).toBeNull();
+  });
+
+  it.each([
+    ["the tier reader beside the tier table", 'import { entitlementsFor } from "@/lib/entitlements/reader";', "@/lib/entitlements/reader"],
+    ["the lock rule beside the tier table", 'import { lockOf } from "@/lib/entitlements/lock";', "@/lib/entitlements/lock"],
+    ["the server's tier file", 'import { resolveEntitlements } from "@/lib/entitlements-server";', "@/lib/entitlements-server"],
+    ["the tier table by a relative path", 'import { TIER_NAMES } from "../entitlements/tier-table";', "../entitlements/tier-table"],
+    ["a file that only starts like the tier table", 'import { x } from "@/lib/entitlements/tier-table-copy";', "@/lib/entitlements/tier-table-copy"],
+    ["the price words the page uses", 'import { priceText } from "@/lib/pricing/price-text";', "@/lib/pricing/price-text"],
+  ])("an invented offender, a pure module importing %s, is still caught: only the tier table is let in", (_name, line, named) => {
+    const said = pureModuleViolation("lib/billing/stripe-catalog.ts", `import { TIER_NAMES } from "${TIER_TABLE_IMPORT}";\n${line}\nexport const x = 1;\n`);
+    expect(said).toContain(`lib/billing/stripe-catalog.ts imports ${named}.`);
+    expect(said).toContain("pure billing module");
+    expect(said).toContain(TIER_TABLE_IMPORT);
   });
 
   it.each([
