@@ -12,6 +12,7 @@ import { PRICING_ROUTE } from "../lib/pricing/pricing-route";
 import { hideDevBadge } from "./helpers/dev-badge";
 import { asShaper, asVisitor } from "./helpers/plan";
 import { openAppSettings } from "./helpers/settings";
+import { tierView } from "./helpers/tier";
 
 /**
  * The pricing page (Phase 27, BILL-01, plan 27-03), as a visitor and a signed-in shaper meet it once charging has
@@ -306,7 +307,42 @@ test.describe("the pricing page (plan 27-03)", () => {
     }
   });
 
-  test("p10. the pictures: the page on a computer in a light and a dark theme, and on a phone by the month and the year", async ({ page }, testInfo) => {
+  test("p10. the footer reads Pricing, Terms, Privacy once charging has started, on the home page and on a design screen, and Pricing opens the page", async ({
+    page,
+  }) => {
+    await asVisitor(page);
+    for (const route of ["/", "/design/outline"]) {
+      await page.goto(route);
+      const footer = page.locator("[data-site-footer]");
+      await expect(footer).toHaveCount(1, SERVER);
+      await expect(footer.getByRole("link")).toHaveText([PRICING_COPY.footerLink, "Terms", "Privacy"]);
+      const link = footer.locator("[data-footer-pricing]");
+      await expect(link).toHaveAttribute("href", PRICING_ROUTE);
+      // The only way in from this page besides a lock: no menu and no other spot links to it.
+      await expect(page.locator(`a[href="${PRICING_ROUTE}"]`)).toHaveCount(1);
+      await link.scrollIntoViewIfNeeded();
+      await expect(async () => {
+        if (new URL(page.url()).pathname !== PRICING_ROUTE) await link.click({ timeout: 5_000 });
+        await expect(page).toHaveURL((url) => url.pathname === PRICING_ROUTE, { timeout: 15_000 });
+      }).toPass(SERVER);
+      await expect(page.locator("[data-pricing-page]")).toBeVisible(SERVER);
+    }
+    // The page's own footer carries it too.
+    await expect(page.locator("[data-site-footer]").getByRole("link")).toHaveText([PRICING_COPY.footerLink, "Terms", "Privacy"]);
+  });
+
+  test("p11. nothing picked (the switch off, as the live site), and at interim: no Pricing link anywhere", async ({ page }) => {
+    for (const view of [null, "live-interim"] as const) {
+      if (view) await tierView(page, view);
+      for (const route of ["/", "/design/outline"]) {
+        await page.goto(route);
+        await expect(page.locator("[data-site-footer]").getByRole("link")).toHaveText(["Terms", "Privacy"], SERVER);
+        await expect(page.locator(`a[href="${PRICING_ROUTE}"]`)).toHaveCount(0);
+      }
+    }
+  });
+
+  test("p12. the pictures: the page on a computer in a light and a dark theme, and on a phone by the month and the year", async ({ page }, testInfo) => {
     const dir = process.env.PRICING_PICTURES_DIR;
     test.skip(!dir, "taken only when a folder is named");
     const name = testInfo.project.name;
