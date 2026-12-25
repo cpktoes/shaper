@@ -16,7 +16,7 @@ until charging starts.
 Not here: saved-board and private-board limits (Phase 28), checkout, managing a plan, trials and granted tiers (Phase
 29), the founders' reward (Phase 30), the terms and the billing FAQ (Phase 31).
 
-Below, "the low tier" is Good ($6) and "the high tier" is Epic ($15).
+Below, "the low tier" is GOOD ($6) and "the high tier" is EPIC ($15).
 
 </domain>
 
@@ -24,11 +24,11 @@ Below, "the low tier" is Good ($6) and "the high tier" is Epic ($15).
 ## Implementation Decisions
 
 ### The names
-- **D-01: The tiers are Fair, Good and Epic.** The founder picked them from the mock-up (sketch 029, 2026-12-25): "I think Free (aka Fair), Good, and Epic are our best tier names." Fair is the free tier, and its price reads "Free", so nobody has to guess that it costs nothing. Good is the $6 tier and Epic the $15 one. — **Reversibility:** costly — the names go into the page's words, Stripe's product names and, later, emails.
-- **D-02: The ids `free`, `low` and `high` do not change.** A display name is set once, beside the tier table, and everything that shows a name reads it from there: the pricing page, the lock window, the dev picker and Stripe's product names (`PRODUCTS` in `lib/billing/stripe-catalog.ts`; re-running the catalogue script is the founder's step). On its own a receipt line reading "Good" says nothing, so Stripe's product names read "Shaper Assistant Plan: Good" and "Shaper Assistant Plan: Epic" (the founder's wording, 2026-12-25).
+- **D-01: The tiers are FAIR, GOOD and EPIC, always in capitals.** The founder picked them from the mock-up (sketch 029, 2026-12-25): "I think Free (aka Fair), Good, and Epic are our best tier names." He then asked for capitals: "Fair good and Epic should be in all caps." The stored names are the capitals themselves, so they read the same in a sentence, on a button, on a receipt and to a search, and nothing depends on a text style. FAIR is the free tier, and its price reads "Free", so nobody has to guess that it costs nothing. GOOD is the $6 tier and EPIC the $15 one. — **Reversibility:** costly — the names go into the page's words, Stripe's product names and, later, emails.
+- **D-02: The ids `free`, `low` and `high` do not change.** A display name is set once, beside the tier table, and everything that shows a name reads it from there: the pricing page, the lock window, the dev picker and Stripe's product names (`PRODUCTS` in `lib/billing/stripe-catalog.ts`; re-running the catalogue script is the founder's step). On its own a receipt line reading "GOOD" says nothing, so Stripe's product names read "Shaper Assistant Plan: GOOD" and "Shaper Assistant Plan: EPIC" (the founder's wording, 2026-12-25, with the names in capitals).
 
 ### The pricing page
-- **D-03: Three cards, then a full table.** Free and the two paid tiers stand side by side with a price and a few highlights, stacked on a phone. Below them a table ticks every feature per tier. Both are built from the tier table, so moving a feature moves it on the page. Each card has a band of colour across its top with the tier's name in it, from the app's own palette and following the theme (sketch 029, Colour): sand for Fair, the accent for Good, ink for Epic. No new hues, and never Surfline's.
+- **D-03: Three cards, then a full table.** Free and the two paid tiers stand side by side with a price and a few highlights, stacked on a phone. Below them a table ticks every feature per tier. Both are built from the tier table, so moving a feature moves it on the page. Each card has a band of colour across its top with the tier's name in it, from the app's own palette and following the theme (sketch 029, Colour): sand for FAIR, the accent for GOOD, ink for EPIC. No new hues, and never Surfline's.
 - **D-04: A Monthly / Yearly switch that opens on Monthly**, showing $6 and $15 a month, with the saving ("save a third") on the Yearly side. Yearly shows $48 and $120. A line says tax is added at checkout where it applies.
 - **D-05: Shapers find the page from the locks and from the footer.** A Pricing link stands beside Terms and Privacy. The founder did not pick the menus or the home page, so neither gets a link of its own. The footer link shows only when the switch is on.
 

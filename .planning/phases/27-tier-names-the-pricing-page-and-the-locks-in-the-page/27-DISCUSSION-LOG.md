@@ -125,7 +125,7 @@
 Shown: Garage / Shaping Room, Fair / Good / Epic, Head High / Double Overhead, Malibu / Pipeline, Trestles / Waimea; Plain, Colour or Swell cards; the tier's name on the button or a padlock only.
 
 **User's choice:** "I think Free (aka Fair), Good, and Epic are our best tier names. Use color and padlock only."
-**Notes:** Recorded as Fair for the free tier with its price reading "Free".
+**Notes:** Recorded as FAIR for the free tier with its price reading "Free". Later the same day he asked for the names in all caps: FAIR, GOOD, EPIC. Receipts read "Shaper Assistant Plan: GOOD" and "Shaper Assistant Plan: EPIC".
 
 ## Claude's Discretion
 

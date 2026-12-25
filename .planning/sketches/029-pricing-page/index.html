@@ -102,7 +102,7 @@ dialog h2{font-size:18px}dialog p{margin-top:8px}.acts{display:flex;gap:8px;just
 <script>
 {
 const $=i=>document.getElementById(i),esc=s=>s.replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
-const SETS=[["Free","Garage","Shaping Room"],["Fair","Good","Epic"],["Free","Head High","Double Overhead"],["Free","Malibu","Pipeline"],["Free","Trestles","Waimea"],["Free","",""]];
+const SETS=[["Free","Garage","Shaping Room"],["FAIR","GOOD","EPIC"],["Free","Head High","Double Overhead"],["Free","Malibu","Pipeline"],["Free","Trestles","Waimea"],["Free","",""]];
 const s={set:1,year:false,look:"B",locks:false,who:0,sty:"pad",pick:1,dark:matchMedia("(prefers-color-scheme:dark)").matches};
 const root=document.documentElement;if(root.dataset.theme)s.dark=root.dataset.theme==="dark";
 const nm=t=>{const v=s.set===5?$("o"+t).value.trim():SETS[s.set][t];return esc(v||["Free","$6 plan","$15 plan"][t])};
@@ -126,7 +126,7 @@ const FOOT=["Designed with Shaper Assistant · www.ShaperAssistant.com · Page 1
 const WHAT={cam:["Trace a Photo","Puts a photo of a board behind your outline so you can trace its template.",1],brd:["Export .brd File","Saves your board for AkuShaper and Shape3D.",1],step:["Export STEP File","Saves your board as a solid for CAD programs.",2],dxf:["Export 3D .dxf File","Saves your board as a 3D surface for cutting software.",2],p1:["Full Sized Template","Prints your outline at true size, ready to trace onto foam.",1],p2:["Paper Saver","Prints your outline at true size on fewer pages.",1],p3:["One Long Sheet","Saves your half template as one page for a 24\" plotter.",2]};
 function draw(){
  root.style.colorScheme=s.dark?"dark":"light";$("theme").textContent=s.dark?"Light":"Dark";
- $("names").innerHTML=SETS.map((n,i)=>`<option value="${i}">${i===5?"Type your own…":i===1?"★ Fair / Good / Epic":(n[0]==="Free"?n.slice(1):n).join(" / ")}</option>`).join("");$("names").value=s.set;$("own").classList.toggle("on",s.set===5);
+ $("names").innerHTML=SETS.map((n,i)=>`<option value="${i}">${i===5?"Type your own…":i===1?"★ FAIR / GOOD / EPIC":(n[0]==="Free"?n.slice(1):n).join(" / ")}</option>`).join("");$("names").value=s.set;$("own").classList.toggle("on",s.set===5);
  $("pricing").hidden=s.locks;$("locks").hidden=!s.locks;$("view").textContent=s.locks?"Show pricing":"Show locks";$("look").hidden=s.locks;
  $("mo").setAttribute("aria-pressed",!s.year);$("yr").setAttribute("aria-pressed",s.year);
  document.querySelectorAll("[data-n]").forEach(e=>e.innerHTML=nm(+e.dataset.n));
