@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
  * - None imports the billing code: Stripe's catalogue holds the founders' prices, and a page that imported it would send
  *   them to every browser.
  * - None types a price: every figure comes from the tier table.
+ * - The card types no colour: each plan's band is the theme's own, set in `app/globals.css` (D-20, D-21).
  * - None types a word a shaper reads: they are all in `lib/pricing/pricing-copy.ts`, the founder's one page to mark up.
  */
 
@@ -73,6 +74,8 @@ function look(source: string): Found {
 
 const namesBilling = (specifier: string) => /(?:^|\/)lib\/billing(?:\/|$)/.test(specifier) || /(?:^|\/)billing\//.test(specifier);
 const typesAPrice = (text: string) => /\$\s*\d/.test(text);
+/** A typed colour: `#d2b887`, `bg-[#fff]`, or an rgb()/hsl()/oklch() figure. */
+const typesAColour = (text: string) => /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab)\(/i.test(text);
 
 describe("the pricing page's source", () => {
   const files = pricingFiles();
@@ -103,6 +106,16 @@ describe("the pricing page's source", () => {
     expect(clean.imports.filter(namesBilling)).toEqual([]);
     expect(clean.strings.some(typesAPrice)).toBe(false);
     expect(clean.typedWords).toEqual([]);
+  });
+
+  it("the card reads its three bands from the theme and types no colour of its own", () => {
+    expect(["bg-[#d2b887]", "#fff", "rgb(1, 2, 3)"].map(typesAColour)).toEqual([true, true, true]);
+    expect(["bg-surf-tier-high-band", "/#plans"].map(typesAColour)).toEqual([false, false]);
+    const { strings } = look(readFileSync(join(REPO_ROOT, "components/pricing/pricing-card.tsx"), "utf8"));
+    expect(strings.filter(typesAColour)).toEqual([]);
+    expect(strings.filter((text) => text.includes("surf-tier-"))).toEqual(
+      ["free", "low", "high"].map((tier) => `bg-surf-tier-${tier}-band text-surf-tier-${tier}-ink`),
+    );
   });
 
   for (const path of files) {

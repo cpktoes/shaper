@@ -15,6 +15,7 @@ import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
 import { priceText } from "../lib/pricing/price-text";
 import { PRICING_COPY } from "../lib/pricing/pricing-copy";
 import { PRICING_ROUTE } from "../lib/pricing/pricing-route";
+import { THEME_STORAGE_KEY } from "../lib/theme";
 import { hideDevBadge } from "./helpers/dev-badge";
 import { asShaper, asVisitor } from "./helpers/plan";
 import { freshPracticeRack } from "./helpers/practice-rack";
@@ -397,11 +398,91 @@ test.describe("the locks' tracer: Open as a Board, its window and the way to the
     await expectPrintsAsToday(page, preview, testInfo.project.name);
     await expect(printWindow(page)).toHaveCount(0);
   });
+
+  test("t10. in the two dark themes, See Plans and Sign Up are the accent colour, never grey", async ({ page }) => {
+    await asVisitor(page);
+    const seen: string[] = [];
+    for (const theme of ["slate", "phosphor"]) {
+      await page.addInitScript(([key, value]) => window.localStorage.setItem(key, value), [THEME_STORAGE_KEY, theme] as const);
+      const preview = await openPreview(page);
+      await expect(page.locator("html")).toHaveClass(new RegExp(`\\btheme-${theme}\\b`));
+      const accent = await paintedAs(page, "--surf-accent");
+      const letters = await paintedAs(page, "--surf-on-accent");
+      seen.push(accent);
+
+      await preview.locator("[data-brd-fit-open]").click();
+      const seePlans = lockWindow(page).locator("[data-plan-lock-see-plans]");
+      await expect(seePlans).toHaveCSS("background-color", accent);
+      await expect(seePlans).toHaveCSS("color", letters);
+      await page.keyboard.press("Escape");
+      await expect(lockWindow(page)).toHaveCount(0, WINDOW_GONE);
+
+      await preview.locator("[data-brd-fit-print]").click();
+      const signUp = printWindow(page).locator("[data-print-account-sign-up]");
+      await expect(signUp).toHaveCSS("background-color", accent);
+      await expect(signUp).toHaveCSS("color", letters);
+    }
+    expect(new Set(seen).size, "the two themes were really worn").toBe(2);
+  });
+
+  test("t11. a lock window opened over the preview dims it; a press on the dimmed ground closes the lock window alone", async ({
+    page,
+  }, testInfo) => {
+    await asVisitor(page);
+    const preview = await openPreview(page);
+    // The preview is an ordinary window: one ground behind it, the shared one.
+    const grounds = page.locator('[data-slot="dialog-overlay"]');
+    await expect(grounds).toHaveCount(1);
+    const shared = await grounds.evaluate((el) => getComputedStyle(el).backgroundColor);
+
+    for (const [opener, small] of [
+      ["[data-brd-fit-open]", lockWindow(page)],
+      ["[data-brd-fit-print]", printWindow(page)],
+    ] as const) {
+      await preview.locator(opener).click();
+      await expect(small).toBeVisible();
+      await expect(grounds).toHaveCount(2);
+      const dimmed = grounds.nth(1);
+      await expect(dimmed).toHaveCSS("opacity", "1");
+      expect(await dimmed.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(shared);
+
+      // A spot on the preview, above the small window. Topmost there is the dimmed ground, and in the small window's
+      // own middle the topmost thing is the small window: the ground lies between the two.
+      const [under, over] = [(await preview.boundingBox())!, (await small.boundingBox())!];
+      const spot = { x: under.x + under.width / 2, y: under.y + 10 };
+      expect(spot.y).toBeLessThan(over.y - 5);
+      const topmost = (at: { x: number; y: number }) =>
+        page.evaluate(
+          ({ x, y }) =>
+            document.elementFromPoint(x, y)?.closest('[data-slot="dialog-overlay"], [data-slot="dialog-content"]')?.getAttribute("data-slot") ?? null,
+          at,
+        );
+      expect(await topmost(spot)).toBe("dialog-overlay");
+      expect(await topmost({ x: over.x + over.width / 2, y: over.y + over.height / 2 })).toBe("dialog-content");
+
+      if (testInfo.project.name === "desktop") await page.mouse.click(spot.x, spot.y);
+      else await page.touchscreen.tap(spot.x, spot.y);
+      await expect(small).toHaveCount(0, WINDOW_GONE);
+      await expect(preview).toBeVisible();
+      await expect(grounds).toHaveCount(1);
+    }
+  });
 });
 
+/** A theme colour as the browser paints it, read off a throwaway box. */
+function paintedAs(page: Page, name: string): Promise<string> {
+  return page.evaluate((token) => {
+    const box = document.body.appendChild(document.createElement("div"));
+    box.style.backgroundColor = `var(${token})`;
+    const painted = getComputedStyle(box).backgroundColor;
+    box.remove();
+    return painted;
+  }, name);
+}
+
 /**
- * The pricing address answers as an address that does not exist: the app's not-found page, a 404, and no title of its
- * own. (The tab then reads the site's own name, as every page with no title of its own does; never the word Pricing.)
+ * The pricing address answers as an address that does not exist: the app's not-found page, a 404, and the not-found
+ * page's own tab title, never the word Pricing.
  */
 async function expectPricingNotFound(page: Page) {
   // On this suite's development server a move made a moment after the app's own move to a design screen can be

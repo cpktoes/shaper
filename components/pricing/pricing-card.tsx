@@ -4,8 +4,8 @@
  * One plan's card on the pricing page (Phase 27, D-03; sketch 029, Colour): a band of colour across the top with the
  * plan's name in it, the price, one line on who it is for, what it adds, and its button.
  *
- * The bands are the app's own colours, so they follow whichever theme is on: sand (the drawing's own ground) for the free
- * plan, the accent for the middle one, ink for the top one. Which bullets a card lists comes from the pricing model, which
+ * The bands follow whichever theme is on. Each theme says what its three are in `app/globals.css` (`--surf-tier-*`), and
+ * this file types no colour of its own. Which bullets a card lists comes from the pricing model, which
  * works them out from the tier table; every word comes from `pricing-copy.ts`.
  */
 
@@ -18,9 +18,9 @@ import type { PricingBullet, PricingCardModel, PricingInterval } from "@/lib/pri
 import { cn } from "@/lib/utils";
 
 const BAND: Record<TierId, string> = {
-  free: "bg-surf-well text-surf-ink",
-  low: "bg-surf-accent text-surf-on-accent",
-  high: "bg-surf-ink text-surf-on-ink",
+  free: "bg-surf-tier-free-band text-surf-tier-free-ink",
+  low: "bg-surf-tier-low-band text-surf-tier-low-ink",
+  high: "bg-surf-tier-high-band text-surf-tier-high-ink",
 };
 
 const BIG_FIGURE = "text-[40px] leading-none font-extrabold tracking-[-0.03em]";

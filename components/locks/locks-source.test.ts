@@ -326,3 +326,51 @@ describe("there is still one sign-in card (the file's own header says why)", () 
     expect(source).toMatch(/start\s*=\s*"sign-in"/);
   });
 });
+
+/** Every non-test `.tsx` file under `components/` and `app/`, as repository-relative paths. */
+function screenFiles(): string[] {
+  return ["components", "app"].flatMap((folder) =>
+    readdirSync(join(REPO_ROOT, folder), { recursive: true, encoding: "utf8" })
+      .filter((name) => name.endsWith(".tsx") && !name.endsWith(".test.tsx"))
+      .map((name) => `${folder}/${name}`),
+  );
+}
+
+/** True when a file asks a window for a ground of its own. */
+const asksForAGround = (stripped: string) => /<DialogContent\b[^<]*?\soverlay=/.test(stripped) || /<DialogOverlay\b/.test(stripped);
+
+describe("a lock window stands clear of what is under it, and no other window in the app changes", () => {
+  const WINDOWS = [`${LOCKS_FOLDER}/plan-lock-dialog.tsx`, `${LOCKS_FOLDER}/print-account-dialog.tsx`];
+
+  it("only the two lock windows ask for a ground of their own", () => {
+    const files = screenFiles();
+    expect(files.length).toBeGreaterThan(100);
+    expect(files).toEqual(expect.arrayContaining(WINDOWS));
+    const asking = files.filter((file) => file !== "components/ui/dialog.tsx" && asksForAGround(code(file)));
+    expect(asking.sort()).toEqual(WINDOWS);
+  });
+
+  it("the check catches an invented window that asks for one, and passes one that does not", () => {
+    expect(asksForAGround('<DialogContent\n  showCloseButton={false}\n  overlay={{ forceRender: true }}\n>')).toBe(true);
+    expect(asksForAGround('<DialogContent className="p-4"><Drawing overlay={x} /></DialogContent>')).toBe(false);
+  });
+
+  it.each(WINDOWS.map((file) => [file]))("%s asks for the shared dimmed ground, drawn inside another window too, and the stronger edge", (file) => {
+    expect(code(file)).toContain("overlay={LOCK_OVERLAY}");
+    expect(code(file)).toContain("LOCK_EDGE)}");
+  });
+
+  it("the shared window's ground is optional, and left out it is the plain one", () => {
+    const source = code("components/ui/dialog.tsx");
+    expect(source).toMatch(/overlay\?\s*:/);
+    expect(source).toContain("<DialogOverlay {...overlay} />");
+    expect(source).not.toContain("forceRender");
+  });
+
+  it("neither accent button is built on the outline look, whose dark-theme fill would paint it grey", () => {
+    expect(code(WINDOWS[0])).toContain("cn(buttonVariants(), SEE_PLANS_CLASS)");
+    const signUp = code(WINDOWS[1]).match(/<Button\b[^<]*data-print-account-sign-up[^<]*>/);
+    expect(signUp, "the Sign Up button").not.toBeNull();
+    expect(signUp![0]).not.toContain("variant=");
+  });
+});

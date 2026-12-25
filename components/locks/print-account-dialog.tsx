@@ -23,10 +23,12 @@ import { useEffect, useRef, useState } from "react";
 import { SignInDialog, type SignInStart } from "@/components/auth/sign-in-dialog";
 import { useEntitlements } from "@/components/entitlements-provider";
 import { LOCK_COPY } from "@/components/locks/lock-copy";
+import { LOCK_EDGE, LOCK_OVERLAY } from "@/components/locks/plan-lock-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 
-/** The app's primary button, in the accent colour (the lock window's See Plans wears the same). */
+/** The app's primary button, in the accent colour, on the shared button's default look like the lock window's See Plans. */
 const SIGN_UP_CLASS = "border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85 hover:text-surf-on-accent";
 
 export interface PrintAccountDialogProps {
@@ -55,9 +57,10 @@ export function PrintAccountDialog({ open, onOpenChange }: PrintAccountDialogPro
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-print-account
+        overlay={LOCK_OVERLAY}
         // Focus starts on Sign In (D-12): most shapers who print already have an account.
         initialFocus={signInRef}
-        className="max-h-[85dvh] overflow-y-auto border-surf-line-faint bg-surf-panel text-surf-ink sm:max-w-sm"
+        className={cn("max-h-[85dvh] overflow-y-auto bg-surf-panel text-surf-ink sm:max-w-sm", LOCK_EDGE)}
       >
         <DialogHeader>
           {/* Room on the right for the window's own close button, so a long title never runs under it. */}
@@ -72,7 +75,7 @@ export function PrintAccountDialog({ open, onOpenChange }: PrintAccountDialogPro
           <Button ref={signInRef} type="button" variant="outline" data-lock-exempt data-print-account-sign-in onClick={() => openCard("sign-in")}>
             {LOCK_COPY.print.signIn}
           </Button>
-          <Button type="button" variant="outline" data-lock-exempt data-print-account-sign-up onClick={() => openCard("sign-up")} className={SIGN_UP_CLASS}>
+          <Button type="button" data-lock-exempt data-print-account-sign-up onClick={() => openCard("sign-up")} className={SIGN_UP_CLASS}>
             {LOCK_COPY.print.signUp}
           </Button>
         </div>

@@ -36,8 +36,19 @@ import { LONG_SHEET_ROLL_WIDTH_MM } from "@/lib/geometry/template";
 import { PRICING_ROUTE } from "@/lib/pricing/pricing-route";
 import { cn } from "@/lib/utils";
 
-/** The app's primary button, in the accent colour (the Board file preview's Save and Open as a Board wear the same). */
+/**
+ * The app's primary button, in the accent colour. Built on the shared button's default look, not its outline one, whose
+ * own dark-theme fill would paint over the accent and leave the button grey.
+ */
 const SEE_PLANS_CLASS = "border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85 hover:text-surf-on-accent";
+
+/**
+ * The ground behind a lock window: black at half strength, drawn even when the window opens inside another one, so the
+ * window beneath steps back. The print window wears the same.
+ */
+export const LOCK_OVERLAY = { forceRender: true, className: "bg-black/50" };
+/** A lock window's own edge, in the stronger line colour, so it can be seen in the dark themes too. */
+export const LOCK_EDGE = "ring-surf-line";
 
 export interface PlanLockDialogProps {
   /** Which locked thing was pressed: picks the window's title and sentence. */
@@ -67,9 +78,10 @@ export function PlanLockDialog({ subject, open, onOpenChange }: PlanLockDialogPr
       <DialogContent
         data-plan-lock={subject}
         showCloseButton={false}
+        overlay={LOCK_OVERLAY}
         // Focus starts on Not Now (D-07): Enter or Space on a window nobody asked for closes it, and never leaves the page.
         initialFocus={notNowRef}
-        className="max-h-[85dvh] overflow-y-auto border-surf-line-faint bg-surf-panel text-surf-ink sm:max-w-sm"
+        className={cn("max-h-[85dvh] overflow-y-auto bg-surf-panel text-surf-ink sm:max-w-sm", LOCK_EDGE)}
       >
         <DialogHeader>
           <DialogTitle data-plan-lock-title className="leading-snug text-surf-ink">
@@ -102,7 +114,7 @@ export function PlanLockDialog({ subject, open, onOpenChange }: PlanLockDialogPr
             href={PRICING_ROUTE}
             data-plan-lock-see-plans
             onClick={() => onOpenChange(false)}
-            className={cn(buttonVariants({ variant: "outline" }), SEE_PLANS_CLASS)}
+            className={cn(buttonVariants(), SEE_PLANS_CLASS)}
           >
             {LOCK_COPY.seePlans}
           </Link>
