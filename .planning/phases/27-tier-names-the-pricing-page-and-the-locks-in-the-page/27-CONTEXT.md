@@ -57,6 +57,7 @@ Below, "the low tier" is GOOD ($6) and "the high tier" is EPIC ($15).
 - **D-17: On two bottom sheets the free form's foot title is shortened.** "Bottom Contours · Layout Marks" and "Bottom Contours · Reading the Tables" print as "Layout Marks" and "Reading the Tables", because our line would run into the full title. Only the sheets that carry the "Designed with" line change.
 - **D-18: The pricing page makes no promise the terms don't.** A price held until renewal, with 30 or 60 days' notice, waits for Phase 31's terms.
 - **D-19: Sign Up and Sign In both open the app's one sign-in card.** Sign Up tries to open it on its create-account side.
+- **D-20: EPIC's band on the pricing page is the warmer sand, `#d2b887`, in Slate.** The founder, 2026-12-25, from a side-by-side picture: "yes, use the warmer sand for EPIC in Slate." Dark letters on it, as on the near white it replaces. Slate only: Daylight and Chalk keep the dark ink band, and Phosphor keeps its green. It goes in as a theme colour in `app/globals.css`, never typed in a component.
 
 ### Claude's Discretion
 - The exact words of the lock window, the pricing page and the visitor's print window. Plain and short; the founder sees them on the mock-up or at the look. Use what the research recommends saying on the page: cancel any time, and boards are never deleted, hidden or made public.
