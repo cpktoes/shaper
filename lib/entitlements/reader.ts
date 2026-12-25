@@ -207,12 +207,18 @@ export function tierViewClearCookieString(): string {
  * (never a Set, never Infinity). `picker` is null wherever the dev picker is not shown; inside it, a `choice` of null
  * means no view is set, which the picker shows as My own account (D-18), and `mode` is the state the real switch is in
  * on this server (off, interim or on).
+ *
+ * `signedIn` (Phase 27, D-11) is the server's own word on whether this request came from a signed-in shaper. It rides
+ * beside the answer because the tier alone cannot say: a visitor and a signed-in shaper on the free tier are answered
+ * alike, yet only the visitor is asked for an account before printing and shown a way to sign in.
  */
 export interface EntitlementsHandoff {
   tier: TierId;
   live: boolean;
   /** True when the account's record could not be read; the rest is then the free answer, for drawing only. */
   unreadable: boolean;
+  /** True for a signed-in shaper, false for a visitor. Worked out by the server from the session, never by the page. */
+  signedIn: boolean;
   features: FeatureId[];
   limits: { savedBoards: number | null; privateBoards: number | null };
   picker: { choice: TierView | null; mode: SwitchMode } | null;
@@ -220,12 +226,13 @@ export interface EntitlementsHandoff {
 
 export function toHandoff(
   entitlements: Entitlements,
-  extra: { unreadable: boolean; picker: { choice: TierView | null; mode: SwitchMode } | null },
+  extra: { unreadable: boolean; signedIn: boolean; picker: { choice: TierView | null; mode: SwitchMode } | null },
 ): EntitlementsHandoff {
   return {
     tier: entitlements.tier,
     live: entitlements.live,
     unreadable: extra.unreadable,
+    signedIn: extra.signedIn,
     features: FEATURE_IDS.filter((feature) => entitlements.has(feature)),
     limits: { savedBoards: entitlements.limits.savedBoards, privateBoards: entitlements.limits.privateBoards },
     picker: extra.picker === null ? null : { choice: extra.picker.choice, mode: extra.picker.mode },

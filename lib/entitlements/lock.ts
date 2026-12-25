@@ -45,3 +45,18 @@ export function lockOf(ent: { live: boolean; unreadable: boolean; has(feature: F
 export function lockTierOf(feature: FeatureId): TierId {
   return TIER_IDS.find((tier) => tierHas(tier, feature)) ?? TIER_IDS[TIER_IDS.length - 1];
 }
+
+/**
+ * Must this shaper have an account before a print is made (D-12)? True only for a visitor once the new rules are in
+ * force: printing what the free tier includes stays free, and it takes an account, so the screen opens the small
+ * "Printing is free with an account" window where it would have printed.
+ *
+ * False with the switch off or at interim, so a visitor on the live site prints exactly as today (D-15). False when the
+ * answer could not be read (D-16): nobody is stopped on a guess. False for anyone signed in, on any tier: what a tier
+ * includes is `lockOf`'s question, not this one.
+ *
+ * `signedIn` is the server's own word, handed to the page beside the answer. The page never works it out.
+ */
+export function printNeedsAccount(ent: { live: boolean; unreadable: boolean; signedIn: boolean }): boolean {
+  return ent.live && !ent.unreadable && !ent.signedIn;
+}

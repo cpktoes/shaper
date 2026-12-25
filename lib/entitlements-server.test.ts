@@ -313,8 +313,10 @@ describe("the switch's interim state (Phase 26, D-11): from go-live until chargi
       .map((line) => line.replace(/\/\/.*$/, ""))
       .join("\n");
     // Every place signedIn is given a value: false to start, true beside the session's id, true for the dev stand-in.
+    // Since Phase 27 (D-11) the answer also carries it to the page, so two more places name it and neither can set it:
+    // the answer's own type (`boolean`), and the hand-off passing the answer's value on (`resolved.signedIn`).
     const assigned = [...source.matchAll(/\bsignedIn\s*(?:=|:)\s*([^,;\n}]+)/g)].map((m) => m[1].trim());
-    expect(assigned.sort()).toEqual(["false", "true", "true", "true", "true"]);
+    expect(assigned.sort()).toEqual(["boolean", "false", "resolved.signedIn", "true", "true", "true", "true"]);
     expect(source).not.toMatch(/\bheaders\s*\(/);
     expect(source).not.toMatch(/\brequest\b|\bformData\b|\bsearchParams\b/);
   });
@@ -613,5 +615,84 @@ describe("the handoff to the page", () => {
     const remembered = await resolveEntitlements();
     expect(remembered.userId).toBe(SHAPER);
     expect(remembered.entitlements.tier).toBe("high");
+  });
+});
+
+describe("whether the shaper is signed in travels to the page from the server's own answer (Phase 27, D-11, T-27-01)", () => {
+  it("a signed-in request hands the page signedIn true", async () => {
+    expect((await resolveEntitlementsNow()).signedIn).toBe(true);
+    expect((await resolveEntitlementsHandoff()).signedIn).toBe(true);
+  });
+
+  it("a signed-out request hands the page signedIn false, and the database is never read", async () => {
+    session.userId = null;
+    expect((await resolveEntitlementsNow()).signedIn).toBe(false);
+    expect((await resolveEntitlementsHandoff()).signedIn).toBe(false);
+    expect(readAccountEntitlement).not.toHaveBeenCalled();
+  });
+
+  it.each([[undefined], ["0"], ["interim"], ["1"]] as const)("with the switch set to %j it is the same true and false", async (live) => {
+    settings({ live });
+    expect((await resolveEntitlementsHandoff()).signedIn).toBe(true);
+    session.userId = null;
+    expect((await resolveEntitlementsHandoff()).signedIn).toBe(false);
+  });
+
+  it("a signed-in request whose record read fails hands signedIn true beside unreadable true", async () => {
+    settings({ live: "1" });
+    readAccountEntitlement.mockRejectedValue(new Error("the database is away"));
+    const handoff = await resolveEntitlementsHandoff();
+    expect(handoff.signedIn).toBe(true);
+    expect(handoff.unreadable).toBe(true);
+    expect(handoff.live).toBe(true);
+  });
+
+  it("nothing the browser sends can set it: a signed-out request carrying every cookie and the old Pro mark is still signed out", async () => {
+    session.userId = null;
+    session.sessionClaims = OLD_PRO_MARK;
+    // A production build: the picker and the stand-in are dead, so no cookie is even opened.
+    settings({ nodeEnv: "production", live: "1", picker: "1", brandStandIn: "1" });
+    jar.values = { [TIER_VIEW_COOKIE]: "high", [BRAND_STAND_IN_COOKIE]: "wide", signedIn: "true", "shaper-signed-in": "1" };
+    const handoff = await resolveEntitlementsHandoff();
+    expect(handoff.signedIn).toBe(false);
+    expect(handoff.tier).toBe("free");
+    expect(cookies).not.toHaveBeenCalled();
+    expect(readAccountEntitlement).not.toHaveBeenCalled();
+  });
+
+  it("a signed-in account seen through a picked tier is still signed in, though its record is not read", async () => {
+    settings({ picker: "1" });
+    jar.values = { [TIER_VIEW_COOKIE]: "free" };
+    const handoff = await resolveEntitlementsHandoff();
+    expect(handoff.signedIn).toBe(true);
+    expect(handoff.live).toBe(true);
+    expect(readAccountEntitlement).not.toHaveBeenCalled();
+  });
+
+  it("in the browser suite, a tier view alone is a visitor, and the brand stand-in's cookie beside it plays a signed-in shaper", async () => {
+    session.userId = null;
+    settings({ picker: "1", brandStandIn: "1" });
+    jar.values = { [TIER_VIEW_COOKIE]: "free" };
+    const visitor = await resolveEntitlementsHandoff();
+    expect(visitor.signedIn).toBe(false);
+    expect(visitor.live).toBe(true);
+    jar.values = { [TIER_VIEW_COOKIE]: "free", [BRAND_STAND_IN_COOKIE]: "wide" };
+    const shaper = await resolveEntitlementsHandoff();
+    expect(shaper.signedIn).toBe(true);
+    expect(shaper.tier).toBe("free");
+    expect(readAccountEntitlement).not.toHaveBeenCalled();
+  });
+
+  it("in a production build the stand-in's cookie signs nobody in", async () => {
+    session.userId = null;
+    settings({ nodeEnv: "production", brandStandIn: "1" });
+    jar.values = { [BRAND_STAND_IN_COOKIE]: "wide" };
+    expect((await resolveEntitlementsHandoff()).signedIn).toBe(false);
+  });
+
+  it("the hand-off is still plain JSON with the new field in it", async () => {
+    const handoff = await resolveEntitlementsHandoff();
+    expect(JSON.parse(JSON.stringify(handoff))).toEqual(handoff);
+    expect(Object.keys(handoff).sort()).toEqual(["features", "limits", "live", "picker", "signedIn", "tier", "unreadable"]);
   });
 });

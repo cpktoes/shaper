@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lockOf, lockTierOf, type Lock } from "./lock";
+import { lockOf, lockTierOf, printNeedsAccount, type Lock } from "./lock";
 import { entitlementsFor, type AccountRecord, type Entitlements, type SwitchMode } from "./reader";
 import { FEATURES, FEATURE_IDS, TIER_IDS, tierHas, type FeatureId, type TierId } from "./tier-table";
 
@@ -56,6 +56,9 @@ describe("with the switch off or at interim nothing gains a padlock (the live si
             // And not even when the record could not be read.
             expect(lockOf(handed(entitlements, true), feature), `${feature}, unreadable`).not.toBe("padlock");
           }
+          // And nobody is asked for an account before printing: a visitor prints as today.
+          expect(printNeedsAccount({ ...handed(entitlements), signedIn })).toBe(false);
+          expect(printNeedsAccount({ ...handed(entitlements, true), signedIn })).toBe(false);
         });
       }
     }
@@ -182,6 +185,63 @@ describe("lockTierOf: the tier a lock window names is the lowest tier that has t
         if (lockOf(handed(onTier(tier)), feature) !== "padlock") continue;
         expect(TIER_IDS.indexOf(lockTierOf(feature)), `${tier} ${feature}`).toBeGreaterThan(TIER_IDS.indexOf(tier));
       }
+    }
+  });
+});
+
+describe("printNeedsAccount: a visitor is asked for a free account before printing, once the new rules are in force (D-12)", () => {
+  it("a visitor, with the new rules in force and the answer read: yes", () => {
+    const visitor = answer("on", false, null);
+    expect(visitor.live).toBe(true);
+    expect(printNeedsAccount({ ...handed(visitor), signedIn: false })).toBe(true);
+  });
+
+  it("a signed-in shaper is never asked, on any tier", () => {
+    for (const tier of TIER_IDS) {
+      expect(printNeedsAccount({ ...handed(onTier(tier)), signedIn: true }), tier).toBe(false);
+    }
+  });
+
+  it("with the switch off or at interim nobody is asked, signed in or not, whatever the record (D-15)", () => {
+    let cells = 0;
+    for (const mode of ["off", "interim"] as const) {
+      for (const [, signedIn] of SIGNED) {
+        for (const [, record] of RECORDS) {
+          for (const unreadable of [false, true]) {
+            expect(printNeedsAccount({ ...handed(answer(mode, signedIn, record), unreadable), signedIn }), `${mode} ${signedIn} ${unreadable}`).toBe(false);
+            cells += 1;
+          }
+        }
+      }
+    }
+    expect(cells).toBe(2 * 2 * 3 * 2);
+  });
+
+  it("an answer that could not be read asks nobody, even with the new rules in force (D-16)", () => {
+    const couldNotCheck = handed(answer("on", true, null), true);
+    expect(couldNotCheck.live).toBe(true);
+    expect(printNeedsAccount({ ...couldNotCheck, signedIn: true })).toBe(false);
+    expect(printNeedsAccount({ ...couldNotCheck, signedIn: false })).toBe(false);
+  });
+
+  it("it is true in exactly one of the eight cases: live, read, and not signed in", () => {
+    const asked: string[] = [];
+    for (const live of [true, false]) {
+      for (const unreadable of [true, false]) {
+        for (const signedIn of [true, false]) {
+          if (printNeedsAccount({ live, unreadable, signedIn })) asked.push(JSON.stringify({ live, unreadable, signedIn }));
+        }
+      }
+    }
+    expect(asked).toEqual([JSON.stringify({ live: true, unreadable: false, signedIn: false })]);
+  });
+
+  it("it never depends on the tier: what a plan includes is the padlock's question, not this one", () => {
+    // A visitor seen through each tier (the founder's picker can show a signed-out visitor any tier): still asked.
+    for (const view of TIER_IDS) {
+      const seen = entitlementsFor({ record: null, mode: "off", signedIn: false, view, now: NOW });
+      expect(seen.live).toBe(true);
+      expect(printNeedsAccount({ ...handed(seen), signedIn: false }), view).toBe(true);
     }
   });
 });
