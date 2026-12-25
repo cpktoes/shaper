@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PricingFooterLink } from "@/components/pricing-footer-link";
 import { TERMS_ROUTE } from "@/lib/legal/documents";
 import { PRIVACY_ROUTE } from "@/lib/privacy/copy";
 import { copyrightNotice } from "@/lib/site/footer";
@@ -24,6 +25,9 @@ import { cn } from "@/lib/utils";
  * shells alike. The notice's span carries `suppressHydrationWarning`, because the server and the
  * browser can disagree about the year in the minutes around New Year across time zones; the span
  * then keeps the server's text instead of warning.
+ *
+ * Once charging has started a Pricing link stands before Terms (Phase 27, D-05); until then `PricingFooterLink` draws
+ * nothing and the footer is as it always was.
  */
 
 const FOOTER_LINK =
@@ -50,6 +54,7 @@ export function SiteFooter({ className }: { className?: string }) {
     >
       <span suppressHydrationWarning>{copyrightNotice()}</span>
       <span className="flex gap-x-3">
+        <PricingFooterLink className={FOOTER_LINK} />
         <Link href={TERMS_ROUTE} className={FOOTER_LINK}>
           Terms
         </Link>
