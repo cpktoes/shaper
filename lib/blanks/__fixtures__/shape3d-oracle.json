@@ -1283,10 +1283,10 @@
       "rockerName": null,
       "lengthMm": 3104.8,
       "widthMm": 644.44,
-      "thicknessMm": 97.86,
+      "thicknessMm": 97.97,
       "tailRockerMm": 94.36,
       "noseRockerMm": 124.53,
-      "volumeLitres": 133.34
+      "volumeLitres": 133.67
     },
     {
       "vendor": "Millennium Foam",
@@ -1305,21 +1305,21 @@
       "rockerName": null,
       "lengthMm": 3139.8,
       "widthMm": 574,
-      "thicknessMm": 111,
-      "tailRockerMm": 94,
+      "thicknessMm": 118.04,
+      "tailRockerMm": 93.98,
       "noseRockerMm": 190.5,
-      "volumeLitres": 119.4
+      "volumeLitres": 130.25
     },
     {
       "vendor": "Millennium Foam",
       "name": "10'7\"G",
       "rockerName": null,
       "lengthMm": 3210,
-      "widthMm": 596.9,
-      "thicknessMm": 117.8,
+      "widthMm": 598.24,
+      "thicknessMm": 126.38,
       "tailRockerMm": 94.9,
-      "noseRockerMm": 192.4,
-      "volumeLitres": 134.85
+      "noseRockerMm": 192.16,
+      "volumeLitres": 145.44
     },
     {
       "vendor": "Millennium Foam",
@@ -1383,9 +1383,9 @@
       "lengthMm": 1612.9,
       "widthMm": 462.1,
       "thicknessMm": 63.06,
-      "tailRockerMm": 47.45,
+      "tailRockerMm": 50.96,
       "noseRockerMm": 129.14,
-      "volumeLitres": 28.39
+      "volumeLitres": 28.36
     },
     {
       "vendor": "Millennium Foam",
@@ -1397,6 +1397,17 @@
       "tailRockerMm": 52.39,
       "noseRockerMm": 119.06,
       "volumeLitres": 36.56
+    },
+    {
+      "vendor": "Millennium Foam",
+      "name": "6'0\"CB",
+      "rockerName": null,
+      "lengthMm": 1789.9,
+      "widthMm": 505.23,
+      "thicknessMm": 67.64,
+      "tailRockerMm": 51.59,
+      "noseRockerMm": 134.14,
+      "volumeLitres": 36.03
     },
     {
       "vendor": "Millennium Foam",
@@ -1418,18 +1429,29 @@
       "thicknessMm": 78.42,
       "tailRockerMm": 55.5,
       "noseRockerMm": 144.04,
-      "volumeLitres": 43.44
+      "volumeLitres": 45.85
+    },
+    {
+      "vendor": "Millennium Foam",
+      "name": "6'1\"B",
+      "rockerName": null,
+      "lengthMm": 1879.6,
+      "widthMm": 550.86,
+      "thicknessMm": 77.84,
+      "tailRockerMm": 53.97,
+      "noseRockerMm": 128.98,
+      "volumeLitres": 51.77
     },
     {
       "vendor": "Millennium Foam",
       "name": "6'1\"DG",
       "rockerName": null,
-      "lengthMm": 1849.4,
-      "widthMm": 527,
+      "lengthMm": 1854.2,
+      "widthMm": 523.87,
       "thicknessMm": 76.2,
-      "tailRockerMm": 51.6,
-      "noseRockerMm": 138.9,
-      "volumeLitres": null
+      "tailRockerMm": 47.63,
+      "noseRockerMm": 138.11,
+      "volumeLitres": 42.83
     },
     {
       "vendor": "Millennium Foam",
@@ -1479,23 +1501,23 @@
       "vendor": "Millennium Foam",
       "name": "6'11\"P",
       "rockerName": null,
-      "lengthMm": 2110.28,
-      "widthMm": 638.59,
-      "thicknessMm": 95.36,
-      "tailRockerMm": 48.77,
-      "noseRockerMm": 135.64,
-      "volumeLitres": 83.72
+      "lengthMm": 2108.2,
+      "widthMm": 603.24,
+      "thicknessMm": 84.67,
+      "tailRockerMm": 58.87,
+      "noseRockerMm": 107.95,
+      "volumeLitres": 69.74
     },
     {
       "vendor": "Millennium Foam",
       "name": "6'2\"DT",
       "rockerName": null,
       "lengthMm": 1847,
-      "widthMm": 577.8,
+      "widthMm": 577.85,
       "thicknessMm": 76,
       "tailRockerMm": 46,
       "noseRockerMm": 107,
-      "volumeLitres": 53.46
+      "volumeLitres": 53.23
     },
     {
       "vendor": "Millennium Foam",
@@ -1503,21 +1525,21 @@
       "rockerName": null,
       "lengthMm": 1892.3,
       "widthMm": 603.29,
-      "thicknessMm": 80.59,
+      "thicknessMm": 82.98,
       "tailRockerMm": 45.72,
       "noseRockerMm": 124.92,
-      "volumeLitres": 61.29
+      "volumeLitres": 63.41
     },
     {
       "vendor": "Millennium Foam",
       "name": "6'3\"DG",
       "rockerName": null,
       "lengthMm": 1899.4,
-      "widthMm": 523.5,
-      "thicknessMm": 81,
-      "tailRockerMm": 61.5,
-      "noseRockerMm": 125.6,
-      "volumeLitres": 49.59
+      "widthMm": 523.51,
+      "thicknessMm": 72.22,
+      "tailRockerMm": 54.77,
+      "noseRockerMm": 140.58,
+      "volumeLitres": 43.72
     },
     {
       "vendor": "Millennium Foam",
@@ -1538,8 +1560,8 @@
       "widthMm": 542.1,
       "thicknessMm": 81,
       "tailRockerMm": 56.5,
-      "noseRockerMm": 128.1,
-      "volumeLitres": 52.66
+      "noseRockerMm": 118.35,
+      "volumeLitres": 52.61
     },
     {
       "vendor": "Millennium Foam",
@@ -1620,6 +1642,17 @@
     },
     {
       "vendor": "Millennium Foam",
+      "name": "6'9\"F",
+      "rockerName": null,
+      "lengthMm": 2056.78,
+      "widthMm": 609.6,
+      "thicknessMm": 92.08,
+      "tailRockerMm": 47.5,
+      "noseRockerMm": 132.08,
+      "volumeLitres": 74.16
+    },
+    {
+      "vendor": "Millennium Foam",
       "name": "7'1\"DG",
       "rockerName": null,
       "lengthMm": 2147.55,
@@ -1634,11 +1667,11 @@
       "name": "7'10\"DG",
       "rockerName": null,
       "lengthMm": 2375,
-      "widthMm": 565.1,
+      "widthMm": 565.15,
       "thicknessMm": 87,
       "tailRockerMm": 74,
       "noseRockerMm": 144,
-      "volumeLitres": 69.93
+      "volumeLitres": 69.94
     },
     {
       "vendor": "Millennium Foam",
@@ -1701,10 +1734,10 @@
       "rockerName": null,
       "lengthMm": 2238.4,
       "widthMm": 596.9,
-      "thicknessMm": 79.4,
-      "tailRockerMm": 69.1,
-      "noseRockerMm": 130.9,
-      "volumeLitres": null
+      "thicknessMm": 82.21,
+      "tailRockerMm": 69.14,
+      "noseRockerMm": 130.87,
+      "volumeLitres": 68.53
     },
     {
       "vendor": "Millennium Foam",
@@ -1723,21 +1756,21 @@
       "rockerName": null,
       "lengthMm": 2362.2,
       "widthMm": 601.36,
-      "thicknessMm": 85.34,
-      "tailRockerMm": 76.84,
-      "noseRockerMm": 97.42,
-      "volumeLitres": 78.44
+      "thicknessMm": 86.64,
+      "tailRockerMm": 76.7,
+      "noseRockerMm": 97.28,
+      "volumeLitres": 78.87
     },
     {
       "vendor": "Millennium Foam",
       "name": "7'9\"PT",
       "rockerName": null,
       "lengthMm": 2362.2,
-      "widthMm": 600.4,
-      "thicknessMm": 92.1,
-      "tailRockerMm": 75.5,
-      "noseRockerMm": 97.3,
-      "volumeLitres": 85.19
+      "widthMm": 600.44,
+      "thicknessMm": 90.61,
+      "tailRockerMm": 75.48,
+      "noseRockerMm": 97.28,
+      "volumeLitres": 82.33
     },
     {
       "vendor": "Millennium Foam",
@@ -1777,11 +1810,11 @@
       "name": "8'4\"CB",
       "rockerName": null,
       "lengthMm": 2519.4,
-      "widthMm": 638.2,
-      "thicknessMm": 84.9,
-      "tailRockerMm": 66.7,
-      "noseRockerMm": 156.4,
-      "volumeLitres": null
+      "widthMm": 638.18,
+      "thicknessMm": 84.92,
+      "tailRockerMm": 66.68,
+      "noseRockerMm": 156.37,
+      "volumeLitres": 80.77
     },
     {
       "vendor": "Millennium Foam",
@@ -1818,6 +1851,28 @@
     },
     {
       "vendor": "Millennium Foam",
+      "name": "8'5\"HS",
+      "rockerName": null,
+      "lengthMm": 2510,
+      "widthMm": 624.8,
+      "thicknessMm": 94.1,
+      "tailRockerMm": 60.8,
+      "noseRockerMm": 185.4,
+      "volumeLitres": 87.7
+    },
+    {
+      "vendor": "Millennium Foam",
+      "name": "8'5\"HT",
+      "rockerName": null,
+      "lengthMm": 2510.5,
+      "widthMm": 624.8,
+      "thicknessMm": 101.8,
+      "tailRockerMm": 77.1,
+      "noseRockerMm": 147.1,
+      "volumeLitres": 93.64
+    },
+    {
+      "vendor": "Millennium Foam",
       "name": "8'8\"DG",
       "rockerName": null,
       "lengthMm": 2667,
@@ -1832,11 +1887,11 @@
       "name": "9'3\"G",
       "rockerName": null,
       "lengthMm": 2840.3,
-      "widthMm": 566.4,
-      "thicknessMm": 100.3,
-      "tailRockerMm": 86.4,
-      "noseRockerMm": 172.7,
-      "volumeLitres": 95.9
+      "widthMm": 569.96,
+      "thicknessMm": 107.45,
+      "tailRockerMm": 86.36,
+      "noseRockerMm": 172.72,
+      "volumeLitres": 104.19
     },
     {
       "vendor": "Millennium Foam",
@@ -1887,11 +1942,11 @@
       "name": "9'7\"G",
       "rockerName": null,
       "lengthMm": 2900,
-      "widthMm": 571.5,
-      "thicknessMm": 109.99,
+      "widthMm": 573.27,
+      "thicknessMm": 114.57,
       "tailRockerMm": 84.1,
       "noseRockerMm": 181.28,
-      "volumeLitres": 106.66
+      "volumeLitres": 112.68
     },
     {
       "vendor": "Millennium Foam",
@@ -1909,11 +1964,11 @@
       "name": "9'9\"Y",
       "rockerName": null,
       "lengthMm": 2962.1,
-      "widthMm": 642.9,
+      "widthMm": 642.87,
       "thicknessMm": 88.9,
-      "tailRockerMm": 89.4,
-      "noseRockerMm": 124.2,
-      "volumeLitres": null
+      "tailRockerMm": 89.41,
+      "noseRockerMm": 124.21,
+      "volumeLitres": 114.18
     },
     {
       "vendor": "US Blanks",

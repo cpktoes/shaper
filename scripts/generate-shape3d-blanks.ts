@@ -161,6 +161,30 @@ const HELD_BLANKS: { vendor: string; name: string; reason: string }[] = [
   },
 ];
 
+/**
+ * Questions the founder wants put to a maker about a blank that did ship (his rulings of 2026-12-21, quick
+ * 261221-uix), written into the report's asks in its own "what — why" style. A question for a blank that
+ * did not ship stops the run, so a stale one can never linger.
+ */
+const MAKER_QUESTIONS: { vendor: string; name: string; ask: string }[] = [
+  {
+    // D-03, D-04: the July 2026 file carries the 6'11"F's mould in its name but is a 6'9" board.
+    vendor: "Millennium Foam",
+    name: `6'9"F`,
+    ask:
+      "what this blank is — its file's name also carries the 6'11\"F's mould, yet it reads as a 6'9\" board, so the app " +
+      "lists it as a blank of its own and the 6'11\"F keeps its April 2026 file",
+  },
+  {
+    // D-02: the January 2026 file for the 6'11"P is a near-copy of the 6'11"F.
+    vendor: "Millennium Foam",
+    name: `6'11"P`,
+    ask:
+      "a current file — the January 2026 file received for this blank reads as the 6'11\"F (its width, thickness and " +
+      "litres), so the app uses the older file that matches the print",
+  },
+];
+
 /** One rocker variant read from a file: the figures shipped, and the header kept for the oracle. */
 interface Variant {
   file: string;
@@ -660,6 +684,12 @@ function main() {
   }
   for (const row of report.newBlanks) {
     ask(row.vendor, row.name, "its catalogue page and store link — the file names a blank the printed catalogue does not list");
+  }
+  for (const question of MAKER_QUESTIONS) {
+    if (!shipped.has(`${question.vendor} ${question.name}`)) {
+      throw new Error(`${question.vendor} ${question.name}: a question for a blank that did not ship — update MAKER_QUESTIONS`);
+    }
+    ask(question.vendor, question.name, question.ask);
   }
   report.asks.sort(byVendorThenName);
 

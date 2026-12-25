@@ -2,6 +2,14 @@ import { expect, test } from "@playwright/test";
 import { openRocker } from "./helpers/blank-picker";
 
 /**
+ * RE-RECORDED 2026-12-21 (quick 261221-uix, branch millennium-blanks) — ROCKER only, `rocker-desktop-desktop-darwin.png`,
+ * once, for the blank list alone: Millennium's revised design files and its four new blanks moved Pick a Blank's line
+ * from "203 blanks long enough for this board, 201 fit" to "205 blanks long enough for this board, 203 fit". The diff
+ * picture marked only that line's digits; the drawing, the controls and the top row did not move. The FINS picture
+ * failed in two runs on a heavily loaded machine, every figure the same and only its lettering drawn in a heavier face,
+ * then passed unchanged alone and in the next full run; it was not re-recorded. Rendered by the Turbopack dev server
+ * (port 3151) from the main checkout on this Mac. SHA-256 (first 8 characters), old to new: ROCKER e7507b04 to 22671dc1.
+ *
  * RE-RECORDED 2026-12-18 (Phase 23, plan 23-01, branch photo-trace) — TEMPLATE only, `outline-desktop-desktop-darwin.png`,
  * once, for the Photo Guide's Camera button, which joined TEMPLATE's toolbar at its left end (D-01). Old and new were
  * compared pixel by pixel before re-recording (every pixel more than 2 levels of 255 apart): 360 pixels, every one inside

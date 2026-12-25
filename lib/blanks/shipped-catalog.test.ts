@@ -32,9 +32,10 @@ const MERGED_KEY_ORDER = [
 ];
 
 describe("readShippedCatalog (Phase 22, D-03, D-05, D-13)", () => {
-  it("returns every CSV blank in the CSV's order, and the seven new blanks after their makers' rows: 230", () => {
+  // 230 became 234 with the four new Millennium blanks (quick 261221-uix, the founder's rulings of 2026-12-21, D-04).
+  it("returns every CSV blank in the CSV's order, and the eleven new blanks after their makers' rows: 234", () => {
     expect(CSV).toHaveLength(223);
-    expect(SHIPPED).toHaveLength(230);
+    expect(SHIPPED).toHaveLength(234);
     const csvKeys = CSV.map((b) => `${b.vendor} ${b.name}`);
     const shippedKeys = SHIPPED.map((b) => `${b.vendor} ${b.name}`);
     expect(shippedKeys.filter((key) => csvKeys.includes(key))).toEqual(csvKeys);
@@ -60,18 +61,20 @@ describe("readShippedCatalog (Phase 22, D-03, D-05, D-13)", () => {
 
   // 88 became 30 when Millennium Foam's files joined (quick 261218-rkt, the founder's answers of
   // 2026-12-18): 24 US Blanks, 3 Marko Foam and 3 Millennium Foam blanks are left without a file.
-  it("leaves exactly the 30 blanks without a file as their CSV records", () => {
+  // 30 became 29 when the 6'1"B's first file came (quick 261221-uix): Millennium 3 → 2 (11'9"P, 9'5"P).
+  it("leaves exactly the 29 blanks without a file as their CSV records", () => {
     const untouched = CSV.filter((record) => !isGenerated(record.vendor, record.name));
-    expect(untouched).toHaveLength(30);
+    expect(untouched).toHaveLength(29);
     const by = (vendor: string) => untouched.filter((record) => record.vendor === vendor).length;
-    expect([by("US Blanks"), by("Arctic Foam"), by("Marko Foam"), by("Millennium Foam")]).toEqual([24, 0, 3, 3]);
+    expect([by("US Blanks"), by("Arctic Foam"), by("Marko Foam"), by("Millennium Foam")]).toEqual([24, 0, 3, 2]);
     for (const record of untouched) {
       expect(SHIPPED.find((b) => b.vendor === record.vendor && b.name === record.name)).toEqual(record);
     }
   });
 
-  it("keeps Millennium Foam 6'1\"B, 11'9\"P (no file yet) and 9'5\"P (held) as their CSV records exactly", () => {
-    for (const name of [`6'1"B`, `11'9"P`, `9'5"P`]) {
+  // The 6'1"B is drawn from its first file since quick 261221-uix; these two stay printed.
+  it("keeps Millennium Foam 11'9\"P (no file yet) and 9'5\"P (held) as their CSV records exactly", () => {
+    for (const name of [`11'9"P`, `9'5"P`]) {
       const record = CSV.find((b) => b.vendor === "Millennium Foam" && b.name === name);
       expect(record, name).toBeDefined();
       expect(SHIPPED.find((b) => b.vendor === "Millennium Foam" && b.name === name), name).toEqual(record);
@@ -82,7 +85,7 @@ describe("readShippedCatalog (Phase 22, D-03, D-05, D-13)", () => {
     for (const blank of GENERATED.blanks) {
       const shipped = SHIPPED.find((b) => b.vendor === blank.vendor && b.name === blank.name)!;
       const csv = CSV.find((b) => b.vendor === blank.vendor && b.name === blank.name);
-      if (!csv) continue; // one of the seven new blanks, pinned above
+      if (!csv) continue; // one of the new blanks, pinned above
       const where = `${blank.vendor} ${blank.name}`;
       expect(shipped.curves, where).toEqual(blank.curves);
       expect(shipped.stations, where).toEqual(blank.stations);
@@ -116,7 +119,7 @@ describe("readShippedCatalog (Phase 22, D-03, D-05, D-13)", () => {
     expect(readShippedCatalog(dir)).toEqual(readSeedCatalog(dir));
   });
 
-  it("refuses a generated blank that is in no catalogue and not one of the seven new blanks", () => {
+  it("refuses a generated blank that is in no catalogue and not one of the new blanks", () => {
     const dir = mkdtempSync(join(tmpdir(), "shaper-shipped-"));
     for (const file of SEED_CSV_FILES) writeFileSync(join(dir, file), readFileSync(join(SEED_CSV_DIR, file)));
     const [first] = GENERATED.blanks;

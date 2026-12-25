@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readSeedCatalog } from "../seed-files";
 import { keepNewestRevisions, millenniumKey, millenniumRevisionRank } from "./match-millennium";
+import { NEW_BLANK_LINKS } from "./new-blanks";
 
 /**
  * Every name below is BUILT from the printed catalogue's own codes (the CSV's catalog_slug column),
@@ -9,13 +10,25 @@ import { keepNewestRevisions, millenniumKey, millenniumRevisionRank } from "./ma
  */
 const MILLENNIUM = readSeedCatalog().filter((blank) => blank.vendor === "Millennium Foam");
 const EXTENSIONS = [".s3dx", ".s3d"];
+/** The 6'11"F's own catalogue code, the mould note one revised file carries before its year (D-03). */
+const SLUG_611F = MILLENNIUM.find((blank) => blank.name === `6'11"F`)!.catalogSlug;
 const ENDINGS: [ending: string, rank: number][] = [
   ["", 0],
   [" (RV)", 1],
   [" (RV1)", 2],
   [" (DE)", 0],
   [" 2026", 2026],
+  // Millennium's own naming (quick 261221-uix): `(P)` with and without a space, PLUG (the blank's own
+  // master shape, its Natural — D-02), and a mould note before a year, which ranks as the year (D-03).
+  ["(P)", 0],
+  [" (P)", 0],
+  [" PLUG", 0],
+  [` (${SLUG_611F}) 2026`, 2026],
 ];
+/** Millennium's mould prefix: `MILL`, the mould number, then a hyphen or a space (quick 261221-uix). */
+const PREFIXES = ["MILL7-", "MILL54-", "MILL54 "];
+/** The catalogue codes of the four Millennium blanks the 2024 catalogue does not list (D-04). */
+const NEW_CODES = ["60CB", "69F", "85HS", "85HT"];
 
 describe("millenniumKey (quick 261218-rkt)", () => {
   it("keys every Millennium catalogue code, with either Shape3D extension, to its own catalogue name", () => {
@@ -40,6 +53,69 @@ describe("millenniumKey (quick 261218-rkt)", () => {
           key: blank.name,
           revision: rank,
         });
+      }
+    }
+  });
+
+  it("reads Millennium's mould prefix, with a hyphen or a space, as the same blank and rank (quick 261221-uix)", () => {
+    for (const blank of MILLENNIUM) {
+      for (const prefix of PREFIXES) {
+        for (const extension of EXTENSIONS) {
+          for (const [ending, rank] of ENDINGS) {
+            const name = `${prefix}${blank.catalogSlug}${ending}${extension}`;
+            expect(millenniumKey(name), `${prefix}${blank.name}${ending}`).toEqual({ key: blank.name, revision: rank });
+          }
+        }
+      }
+    }
+  });
+
+  it("keys a mould note's file by its LEADING code, never the code in brackets (D-03)", () => {
+    const sixNine = millenniumKey(`69F (${SLUG_611F}) 2026.s3dx`);
+    expect(sixNine).toEqual({ key: `6'9"F`, revision: 2026 });
+    expect(millenniumKey(`MILL23-69F (${SLUG_611F}) 2026.s3dx`)).toEqual(sixNine);
+    expect(sixNine?.key).not.toBe(`6'11"F`);
+  });
+
+  it("keys PLUG as the blank itself, ranked with a plain name (D-02)", () => {
+    const slug = MILLENNIUM.find((blank) => blank.name === `6'11"P`)!.catalogSlug;
+    expect(millenniumKey(`MILL36-${slug} PLUG.s3dx`)).toEqual({ key: `6'11"P`, revision: 0 });
+    expect(millenniumKey(`${slug} PLUG.s3dx`)).toEqual(millenniumKey(`${slug}.s3dx`));
+  });
+
+  it("keys the four new Millennium codes, with and without a mould prefix, to exactly the four new blanks (D-04)", () => {
+    const newNames = Object.keys(NEW_BLANK_LINKS)
+      .filter((key) => key.startsWith("Millennium Foam|"))
+      .map((key) => key.slice("Millennium Foam|".length))
+      .sort();
+    expect(newNames).toHaveLength(4);
+    for (const prefix of ["", ...PREFIXES]) {
+      const keyed = NEW_CODES.map((code) => millenniumKey(`${prefix}${code}.s3dx`)?.key).sort();
+      expect(keyed, prefix).toEqual(newNames);
+    }
+  });
+
+  it("answers null for a mould prefix with no number or no separator", () => {
+    expect(millenniumKey("MILL-65DE.s3dx")).toBeNull();
+    expect(millenniumKey("MILL765DE.s3dx")).toBeNull();
+    expect(millenniumKey("MILLX-65DE.s3dx")).toBeNull();
+  });
+
+  it("stops loudly on WS and CLASSIC on any catalogue code, naming neither the code nor the file (D-06)", () => {
+    for (const blank of MILLENNIUM) {
+      for (const ending of ["WS", "CLASSIC"]) {
+        for (const prefix of ["", "MILL5-"]) {
+          const name = `${prefix}${blank.catalogSlug} ${ending}.s3dx`;
+          let message = "";
+          try {
+            millenniumKey(name);
+          } catch (error) {
+            message = (error as Error).message;
+          }
+          expect(message, name).toContain(`unknown Millennium file ending "${ending}"`);
+          expect(message).not.toContain(blank.catalogSlug);
+          expect(message).not.toContain(".s3d");
+        }
       }
     }
   });
@@ -81,6 +157,12 @@ describe("millenniumKey (quick 261218-rkt)", () => {
 });
 
 describe("millenniumRevisionRank (D-14)", () => {
+  it("ranks (P) and PLUG with a plain name, and a mould note before a year as the year (quick 261221-uix)", () => {
+    expect(millenniumRevisionRank("(P)")).toBe(0);
+    expect(millenniumRevisionRank("PLUG")).toBe(0);
+    expect(millenniumRevisionRank(`(${SLUG_611F}) 2026`)).toBe(2026);
+  });
+
   it("ranks a plain name, (RV), (RVn), (DE) and a year", () => {
     expect(millenniumRevisionRank("")).toBe(0);
     expect(millenniumRevisionRank("(RV)")).toBe(1);
@@ -98,7 +180,23 @@ describe("millenniumRevisionRank (D-14)", () => {
   });
 
   it("throws on anything else", () => {
-    for (const ending of ["(One Off)", "Rev 1", "1899", "2100", "(rv)", "26"]) {
+    for (const ending of [
+      "(One Off)",
+      "Rev 1",
+      "1899",
+      "2100",
+      "(rv)",
+      "26",
+      // quick 261221-uix: endings on files not copied stay loud until the founder rules on them (D-06),
+      // and a mould note keys nothing unless a year follows it.
+      "(Rev 1)",
+      "WS",
+      "CLASSIC",
+      `(${SLUG_611F})`,
+      `(${SLUG_611F}) (RV)`,
+      `(${SLUG_611F}) 2100`,
+      "Plug",
+    ]) {
       expect(() => millenniumRevisionRank(ending), ending).toThrow(`unknown Millennium file ending "${ending}"`);
     }
   });

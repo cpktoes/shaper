@@ -11,9 +11,9 @@
  * For a blank in the generated file the maker's figures win (D-05): its length, litres, six-inch
  * stations, curves and plug rockers come from the file; its catalogue slug, page, link and deck length
  * stay the CSV's (D-03: the links never move). Every other blank is its CSV record exactly. A generated
- * blank the CSVs do not hold is one of the seven new blanks (D-13), appended after its maker's last CSV row
- * with no catalogue page and the store link `NEW_BLANK_LINKS` gives it; any other is refused. A blank
- * with no Natural file carries its default plug's name as `rockerName` (D-18).
+ * blank the CSVs do not hold is one of the new blanks `NEW_BLANK_LINKS` lists (Phase 22 D-13), appended
+ * after its maker's last CSV row with no catalogue page and the store link `NEW_BLANK_LINKS` gives it; any
+ * other is refused. A blank with no Natural file carries its default plug's name as `rockerName` (D-18).
  *
  * NODE ONLY: this reads from disk with `node:fs`. Nothing that runs in a browser may import it.
  */

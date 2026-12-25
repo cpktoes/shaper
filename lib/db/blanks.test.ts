@@ -56,9 +56,10 @@ function unpickableBlank(record: BlankRecord): BlankRecord {
 
 describe("blankRecordToRow / blankRowToRecord", () => {
   it("round-trips every shipped blank unchanged, through JSON as jsonb stores it", () => {
-    // 230 blanks: the four CSV catalogues' 223 plus seven new ones from the makers' files (US Blanks 7'3"AX,
-    // 8'1"EAX and 8'6"EAX; Arctic Foam 7'8" SB; Marko Foam 9'0" Gun, 12'0" Gun and Wakesurf Thick).
-    expect(catalog.length).toBe(230);
+    // 234 blanks: the four CSV catalogues' 223 plus eleven new ones from the makers' files (US Blanks 7'3"AX,
+    // 8'1"EAX and 8'6"EAX; Arctic Foam 7'8" SB; Marko Foam 9'0" Gun, 12'0" Gun and Wakesurf Thick; Millennium
+    // Foam 6'0"CB, 6'9"F, 8'5"HS and 8'5"HT, quick 261221-uix, the founder's rulings of 2026-12-21).
+    expect(catalog.length).toBe(234);
     const mismatches = catalog.filter(
       (record) => JSON.stringify(blankRowToRecord(storedRow(record))) !== JSON.stringify(record),
     );
@@ -158,7 +159,7 @@ describe("loadPickableBlanks", () => {
     expect(result.status).toBe("ok");
     if (result.status !== "ok") return;
     // With the makers' files laid over the CSVs every blank — the four stand-up paddleboard blanks that
-    // had no printed thickness included — can be picked, so the stand-in hands back all 230.
+    // had no printed thickness included — can be picked, so the stand-in hands back all 234.
     expect(pickable.length).toBe(catalog.length);
     expect(result.blanks.length).toBe(catalog.length);
     expect(result.blanks.every(isPickable)).toBe(true);
