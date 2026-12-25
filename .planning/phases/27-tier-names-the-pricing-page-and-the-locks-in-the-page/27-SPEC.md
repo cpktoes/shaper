@@ -40,7 +40,7 @@ Saved-board and private-board limits (28); checkout, managing a plan, trials and
 | Offline / Home Screen app | BILL-07, TIER-03 | resolved | state arrives with the page; See Plans offline fails like any navigation |
 | Locked board (board lock) | BILL-07 | resolved | paid-lock buttons are `data-lock-exempt` |
 | Metric | BILL-01, TIER-05 | resolved | widths through `formatMark`; foot unaffected |
-| Phone 360-430, held sideways | BILL-07, BILL-01 | resolved | absolute badge, scrolling dialog, cards stack at 760 and table shrinks (mock-up) |
+| Phone 360-430, held sideways | BILL-07, BILL-01 | resolved | absolute badge, scrolling dialog, cards stack below the app's own 820 line and the table shrinks |
 | Longest page titles, page 9 of 9 | TIER-03 | resolved | title fit rule with a no-overlap test |
 | Both CAD features moved apart | BILL-07 | resolved | row and locks test one tier or split; recommend a lock per button |
 | Feature moved in the table | BILL-01 | resolved | model built from a table argument; test moves one |

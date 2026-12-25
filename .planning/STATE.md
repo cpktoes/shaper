@@ -4,15 +4,15 @@ milestone: v1.8
 milestone_name: Turn on Pro
 current_phase: 27
 current_phase_name: Tier Names, the Pricing Page and the Locks in the Page
-status: planning
-stopped_at: Phase 27 context gathered; tiers named FAIR, GOOD and EPIC; next /gsd-plan-phase 27
+status: ready_to_execute
+stopped_at: Phase 27 planned (9 plans in 4 waves, checker passed); next /gsd-execute-phase 27
 last_updated: "2026-12-25T08:06:05.876Z"
-last_activity: 2026-12-24
-last_activity_desc: Phase 26 complete, transitioned to Phase 27
+last_activity: 2026-12-25
+last_activity_desc: Phase 27 planned
 progress:
   total_phases: 9
   completed_phases: 3
-  total_plans: 23
+  total_plans: 32
   completed_plans: 23
   percent: 33
 ---
@@ -30,8 +30,8 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 
 Phase: 27 — Tier Names, the Pricing Page and the Locks in the Page
 Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-24 — Phase 26 complete, transitioned to Phase 27
+Status: Ready to execute
+Last activity: 2026-12-25 — Phase 27 planned: 9 plans in 4 waves
 
 Progress: [███░░░░░░░] 33% (v1.8, 3 of 9 phases)
 
@@ -753,13 +753,13 @@ Items acknowledged and carried forward from previous milestone close:
 ## Session Continuity
 
 Last session: 2026-12-25T08:06:05.732Z
-Stopped at: Phase 27 context gathered; tiers named FAIR, GOOD and EPIC; next /gsd-plan-phase 27
+Stopped at: Phase 27 planned (9 plans in 4 waves); next /gsd-execute-phase 27
 Resume file: .planning/phases/27-tier-names-the-pricing-page-and-the-locks-in-the-page/27-CONTEXT.md
-Next action: /gsd-plan-phase 27 (the tiers are FAIR, GOOD and EPIC; sketch 029)
+Next action: /gsd-execute-phase 27
 
 ## Operator Next Steps
 
-- /gsd-plan-phase 27 (the tiers are FAIR, GOOD and EPIC; sketch 029)
+- /gsd-execute-phase 27
 - The belly + Symmetrical (50/50) quick task Phase 26 set aside until after this go-live (26-CONTEXT.md D-15): it changes RAILS' drawing and saved boards' litres, so it needs a before/after litres list for the founder to approve
 - When more of the makers' blank files arrive, rerun Phase 22's generator in the main checkout, commit the generated file and go live after the gate; then the founder seeds production from his own connection file and reads it back with `--check` (no new migration is needed)
 - Pick up the Phase 22 leftovers as quick tasks when convenient (the seven new blanks' store links first, once he has them)

@@ -401,7 +401,31 @@ Plans:
   4. On every tier a shaper can still save and open the app's own board file, see a `.brd` file's preview and delete their account.
   5. The locks that can only live in the page are listed in one place, each with a test, and opening a board that uses a locked feature never changes or strips a value in it.
 
-**Plans**: TBD
+**Plans**: 9 plans in 4 waves
+
+Plans:
+**Wave 1**
+
+- [ ] 27-01-PLAN.md — The names FAIR, GOOD and EPIC and the prices beside the tier table, the one lock rule, and the first padlock end to end: Open as a Board, its lock window, See Plans, and the free-account window before a print
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 27-02-PLAN.md — Receipts read Shaper Assistant Plan: GOOD and Plan: EPIC, and a test holds every name and price to one place
+- [ ] 27-03-PLAN.md — The pricing page: three colour cards, Monthly and Yearly, the full table, and the footer's Pricing link
+- [ ] 27-04-PLAN.md — The order form's "Designed with Shaper Assistant" line for FAIR, and the padlock on RAILS' full-size Print
+- [ ] 27-05-PLAN.md — Print Template: padlocks on the Full Sized Template, the Paper Saver and the One Long Sheet, with every preview still open
+- [ ] 27-06-PLAN.md — The Camera's padlock on TEMPLATE and the 3D page's three export padlocks
+- [ ] 27-07-PLAN.md — YOUR BRAND, the Board Rack's padlocked Make Private, the save box's line by tier, and the real names in the founder's picker
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 27-08-PLAN.md — One tested list of the locks that live only in the page, and the proof that no lock ever changes a board
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 27-09-PLAN.md — Phone sizes, every new word on one page for the founder to mark up, the whole phase's gate, and his walk list
+
+Cross-cutting constraints: with the switch off or at `interim` nothing a shaper sees or prints changes; every lock goes through the one lock rule; no lock writes to a board; a plan that could not be read never shows a padlock.
 **UI hint**: yes
 
 ### Phase 28: Saved-Board Limits That Never Take a Board Away
@@ -515,7 +539,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 24. Stripe Confirmed and Set Up in Test Mode | 6/6 | Complete    | 2026-12-21 |
 | 25. One Tier Table Behind Every Check | 8/8 | Complete    | 2026-12-22 |
 | 26. Pro Files Built on the Server | 9/9 | Complete    | 2026-12-24 |
-| 27. Tier Names, the Pricing Page and the Locks in the Page | 0/0 | Not started | — |
+| 27. Tier Names, the Pricing Page and the Locks in the Page | 0/9 | Planned | — |
 | 28. Saved-Board Limits That Never Take a Board Away | 0/0 | Not started | — |
 | 29. Paying — Checkout, Managing a Plan and the Emails | 0/0 | Not started | — |
 | 30. The Founders' Reward | 0/0 | Not started | — |
