@@ -4,9 +4,9 @@ milestone: v1.8
 milestone_name: Turn on Pro
 current_phase: 27
 current_phase_name: Tier Names, the Pricing Page and the Locks in the Page
-status: ready_to_execute
+status: executing
 stopped_at: Phase 27 planned (9 plans in 4 waves, checker passed); next /gsd-execute-phase 27
-last_updated: "2026-12-25T08:06:05.876Z"
+last_updated: "2026-12-25T09:55:38.125Z"
 last_activity: 2026-12-25
 last_activity_desc: Phase 27 planned
 progress:
@@ -28,10 +28,10 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 
 ## Current Position
 
-Phase: 27 — Tier Names, the Pricing Page and the Locks in the Page
-Plan: Not started
-Status: Ready to execute
-Last activity: 2026-12-25 — Phase 27 planned: 9 plans in 4 waves
+Phase: 27 (Tier Names, the Pricing Page and the Locks in the Page) — EXECUTING
+Plan: 1 of 9
+Status: Executing Phase 27
+Last activity: 2026-12-25 — Phase 27 execution started
 
 Progress: [███░░░░░░░] 33% (v1.8, 3 of 9 phases)
 
