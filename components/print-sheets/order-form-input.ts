@@ -59,4 +59,6 @@ export interface OrderFormSheetInput {
    * the server said the account is premium and a logo is stored (D-05, D-23); `null` prints today's sheet byte for byte.
    */
   brand: SheetBrand | null;
+  /** Print `Designed with Shaper Assistant` at every page's foot (Phase 27, D-10); left out means no. A `brand` always wins over it. */
+  designedWith?: boolean;
 }
