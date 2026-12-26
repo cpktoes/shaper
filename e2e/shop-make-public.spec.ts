@@ -18,7 +18,7 @@ import { freshPracticeRack } from "./helpers/practice-rack";
  * last two its Shop fixtures: board 15 hidden by the founder, board 16 a copy started from Fish.
  *
  * A shaper without the premium mark (the suite's signed-out visitor) gets `Make public…` on a private board and the
- * one-way confirm; a premium shaper (the brand stand-in) gets a tick that goes both ways; a name the Shop can't show is
+ * one-way confirm; a private board's caption shows the PRIVATE tag (Phase 27, D-28); a premium shaper (the brand stand-in) gets a tick that goes both ways; a name the Shop can't show is
  * sent to Rename with the refusal line; a public board's caption shows the Shop's globe after its name and a hidden
  * board's the crossed-out eye (quick 261213-fah, sketch 025), while the Last touched line says the date alone and a copy
  * says Started from {name} on a line of its own beneath it, one line taller (quick 261214-kh4). The save box's own line has no browser proof here — saving needs an
@@ -83,9 +83,13 @@ async function expectCaptionShop(
   await expect(captionLine(page, name)).toHaveText(lastTouched(row));
 }
 
-/** A private board's caption: no Shop mark after its name. */
+/** A private board's caption: the PRIVATE tag after its name, and no other Shop mark (Phase 27, D-28). */
 async function expectCaptionPrivate(page: Page, name: string, options?: { timeout: number }) {
-  await expect(captionFor(page, name).locator("[data-shop-mark]")).toHaveCount(0, options);
+  const tag = captionMark(page, name, SHOP_COPY.mark.private);
+  await expect(tag).toBeVisible(options);
+  await expect(tag).toHaveAttribute("data-shop-mark", "private");
+  await expect(tag).toHaveText(SHOP_COPY.mark.privateWord);
+  await expect(captionFor(page, name).locator("[data-shop-mark]")).toHaveCount(1);
 }
 
 /** Turns a board so its caption shows: a finger's rack brings a focused board to the middle; a mouse rests on it. */

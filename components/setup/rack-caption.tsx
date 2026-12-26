@@ -21,9 +21,12 @@
  * Phase 21 (the Community Board Shop, D-24; UI E16), as the founder chose in sketch 025 on 2026-12-13: where the board
  * stands with the Shop is the Shop's mark right after the name — after the padlock when the board is locked too — a
  * small muted globe for a board in the Shop and a crossed-out eye for one the founder hid, with its note on hover and
- * for a screen reader (`rackShopMark`). A private board shows none. The padlock keeps the place a shaper already finds
- * it; the Shop's mark sits next to the ⋯ menu where it is switched on and off, and it is the menu's own In the Shop
- * globe.
+ * for a screen reader (`rackShopMark`). The padlock keeps the place a shaper already finds it; the Shop's mark sits next
+ * to the ⋯ menu where it is switched on and off, and it is the menu's own In the Shop globe.
+ *
+ * A private board shows a small outlined tag in that place, a crossed-out globe and the word PRIVATE in the main ink
+ * (Phase 27, D-28, the founder 2026-12-26). The tag never shrinks: a long name is cut short first, and the caption is
+ * exactly as tall as before, since the tag stands lower than the name's own line.
  *
  * The Last touched line says the date alone. A copy opened from the Shop shows `Started from {name}` on a line of its own
  * beneath it, in the same small muted type, cut with an ellipsis only when the name alone is too long, its title holding
@@ -167,8 +170,9 @@ export function RackCaption({
           </NotedMark>
         )}
         {/* The Shop's mark (sketch 025): after the padlock, a globe for a board in the Shop, a crossed eye for one the
-            founder hid, nothing for a private board — muted ink, like the padlock. */}
-        {saved && <ShopMark face={rackShopMark(shop)} iconClassName="size-4" noteAlign="center" />}
+            founder hid, both in muted ink like the padlock, and the PRIVATE tag for a private board (D-28). The unsaved
+            board has none. */}
+        {saved && <ShopMark face={rackShopMark(shop)} iconClassName="size-4" noteAlign="center" tag="always" />}
         {saved && (
           <RackCardMenu
             className="ml-auto"

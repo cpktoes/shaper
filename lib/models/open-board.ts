@@ -76,16 +76,17 @@ export interface OpenBoardBookkeeping {
   /**
    * Where that saved board stands with the Community Board Shop (quick 261213-fah): `public`, `hidden` or `private`. It
    * belongs to the saved board, like the lock, so no row, no Shop state. Optional, so a copy written before this change
-   * still reads (as private, and the board shows no mark until it is opened again from the rack).
+   * still reads: as null, not known, and the board shows no mark until it is opened again from the rack. Never as private,
+   * because a private board is marked so (Phase 27, D-28) and the board may well be in the Shop.
    */
-  shop?: RackShopState;
+  shop?: RackShopState | null;
 }
 
 /** A copy read back: the board itself, and its bookkeeping. */
 export interface OpenBoardCopy extends OpenBoardBookkeeping {
   snapshot: DesignSnapshotFields;
   startedFromBoard: { id: string; name: string } | null;
-  shop: RackShopState;
+  shop: RackShopState | null;
 }
 
 /** The saved-board link the owner rule looks at: which saved board, whose, and its lock. */
@@ -111,7 +112,7 @@ const envelopeSchema = z.object({
     .nullable()
     .optional(),
   // Quick 261213-fah: optional, so an older copy still reads; a value this reader does not recognise reads as absent
-  // (private) rather than costing the shaper their board.
+  // (not known) rather than costing the shaper their board.
   shop: z.enum(["private", "public", "hidden"]).optional().catch(undefined),
 });
 
@@ -125,7 +126,7 @@ export function openBoardCopyJson(fields: DesignSnapshotFields, bookkeeping: Ope
     locked: bookkeeping.locked,
     dirty: bookkeeping.dirty,
     startedFromBoard: bookkeeping.startedFromBoard ?? null,
-    shop: bookkeeping.shop ?? "private",
+    shop: bookkeeping.shop ?? null,
   });
 }
 
@@ -155,7 +156,7 @@ export function parseOpenBoardCopy(raw: string | null, options?: ParseSnapshotOp
   }
   const { modelId, ownerId, locked, dirty } = envelope.data;
   const startedFromBoard = envelope.data.startedFromBoard ?? null;
-  const shop = envelope.data.shop ?? "private";
+  const shop = envelope.data.shop ?? null;
   const trusted = typeof modelId === "string" && modelId !== "" && typeof ownerId === "string" && ownerId !== "";
   return trusted
     ? { snapshot, modelId, ownerId, locked, dirty, startedFromBoard, shop }

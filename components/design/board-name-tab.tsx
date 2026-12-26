@@ -30,7 +30,8 @@
  *   treat this as view-side.
  *
  * A board in the Community Board Shop shows the Shop's small muted globe after its name and padlock (a crossed-out eye
- * for a board the founder hid; quick 261213-fah, sketch 025's P3, "the lock is at both also"), 12 dots like the
+ * for a board the founder hid, and since Phase 27, D-28, a crossed-out globe in the main ink for a private one, with no
+ * word: the band is tight; quick 261213-fah, sketch 025's P3, "the lock is at both also"), 12 dots like the
  * padlock, with the page's note on hover. It gives way before the name does: it draws only when the strip's slot has 66
  * dots of room (the name's 50 and the mark's 16), so where the slot fits the name alone the name keeps its whole box and
  * the top bar's mark beside Save carries the reminder — a question about the room left on this one strip, never the

@@ -60,7 +60,8 @@ const WORDMARK_CLASS = "block w-[min(10.9625rem,100vw_-_12.5625rem)] min-w-[5.37
  * the cluster. Measured on the real bar with a public practice-rack board open: the logo is 161.0 dots wide at 390,
  * 146.0 at 375 and 131.0 at 360, the air 20.0 at each; with Unlock showing on a locked public board the air is 17.3,
  * above that button's 8-dot floor; held sideways (844 or 863 wide) the logo stays 175.4. The logo makes this room only
- * while the mark draws, so the home page, a private board and an unsaved board keep `WORDMARK_CLASS` to the dot. Width
+ * while the mark draws: for every saved board on a design screen, a private one's crossed-out globe included (Phase 27,
+ * D-28, measured the same to the dot), so the home page and an unsaved board keep `WORDMARK_CLASS` as it was. Width
  * alone sizes the logo here; the short-screen rule that shows this bar is untouched. Both branches of the logo below use
  * the one chosen, so they still cannot drift. */
 const WORDMARK_WITH_SHOP_MARK_CLASS = "block w-[min(10.9625rem,100vw_-_14.3125rem)] min-w-[5.37rem] text-surf-ink";

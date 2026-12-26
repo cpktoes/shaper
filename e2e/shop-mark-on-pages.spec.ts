@@ -9,6 +9,7 @@ import {
   RACK_STAND_IN_COPY_ID,
   RACK_STAND_IN_HIDDEN_ID,
   RACK_STAND_IN_ROUTE,
+  STAND_IN_LONG_NAME,
   standInRackRows,
 } from "../lib/models/rack-stand-in";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
@@ -23,9 +24,11 @@ import { shopStandIn } from "./helpers/shop";
  * The Shop's mark on the design pages and the rack card (quick 261213-fah, sketch 025, the founder's choice of
  * 2026-12-13): a board in the Community Board Shop shows a small muted globe beside Save on every design screen — the
  * computer's top row and the phone's compact bar — and after its name in the tab band where the strip has room; a board
- * the founder hid shows a crossed-out eye; a private board, a never-saved board, the home page and every page outside
- * the eight design screens show none. The rack card shows the same mark after the board's name, and its Last touched
- * line no longer carries the Shop's words.
+ * the founder hid shows a crossed-out eye; a private board shows a crossed-out globe (Phase 27, D-28, the founder
+ * 2026-12-26), with the word PRIVATE beside it in the computer's top row from 1120 dots wide; a never-saved board, the
+ * home page and every page outside the eight design screens show none. The rack card shows the same mark after the
+ * board's name, a private board's as an outlined tag with its word, and its Last touched line no longer carries the
+ * Shop's words.
  *
  * Every board here lives on the practice rack, in the dev server's memory for this test's own session (a fresh session
  * cookie per test) — never a database. The suite runs signed out, so a board's first save (whose Shop state the server
@@ -254,10 +257,33 @@ test.describe("the Shop's mark beside Save on a computer", () => {
     await expect(page.locator("[data-shop-mark]").filter({ visible: true })).toHaveCount(0);
   });
 
-  test("pm2. a private board and a board never saved show no mark", async ({ page }) => {
+  test("pm2. a private board shows its tag just left of Saved and the crossed-out globe in the band; a board never saved shows no mark (D-28)", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
     await openRack(page);
     await openFromCaption(page, FIRST.name);
     await expect(savedFace(page)).toHaveCount(1);
+    const tag = topRowMark(page, SHOP_COPY.mark.pagePrivate);
+    await expect(tag).toBeVisible();
+    await expect(tag).toHaveAttribute("title", "");
+    await expect(tag).toHaveAttribute("data-shop-mark", "private");
+    await expect(tag.locator("[data-shop-mark-word]")).toBeVisible();
+    await expect(tag.locator("[data-shop-mark-word]")).toHaveText(SHOP_COPY.mark.privateWord);
+    await expectDrawnNote(page, tag, SHOP_COPY.mark.pagePrivate);
+    const tagBox = await tag.boundingBox();
+    const savedBox = await savedFace(page).boundingBox();
+    if (!tagBox || !savedBox) throw new Error("no box for the tag or Saved");
+    expect(tagBox.x + tagBox.width).toBeLessThanOrEqual(savedBox.x);
+    // The band: the picture alone, 12 dots, in the main ink, and no word.
+    const band = page.locator("[data-board-name-band]").filter({ visible: true }).locator('[data-shop-mark="private"]');
+    await expect(band).toBeVisible();
+    await expect(band.locator("[data-shop-mark-word]")).toHaveCount(0);
+    expect(Math.abs((await band.boundingBox())!.width - 12)).toBeLessThanOrEqual(0.5);
+
+    // The logo's link home: the board is still open, but the home page shows no mark.
+    await topRow(page).getByRole("link").first().click();
+    await page.waitForURL((url) => url.pathname === "/");
     await expect(page.locator("[data-shop-mark]").filter({ visible: true })).toHaveCount(0);
 
     await page.goto("/design/outline");
@@ -294,6 +320,40 @@ test.describe("the Shop's mark beside Save on a computer", () => {
       console.log(`[pm3] ${size.width}: cluster ends ${inside.toFixed(1)} dots inside the window, logo ${fit.logoWidth.toFixed(1)}`);
       expect(fit.scrollWidth, `${size.width}`).toBe(size.width);
       expect(inside, `${size.width}`).toBeGreaterThanOrEqual(size.width === 820 ? 8 : 0);
+    }
+  });
+
+  test("pm3b. a private board's row fits at every width: the word from 1120 wide, the crossed-out globe alone below, and the logo whole wherever the word draws (D-28)", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await openRack(page);
+    for (const locked of [false, true]) {
+      if (locked) {
+        await backToRack(page);
+        await lockBoard(page, FIRST.name);
+      }
+      await openFromCaption(page, FIRST.name);
+      const mark = topRowMark(page, SHOP_COPY.mark.pagePrivate);
+      for (const width of [820, 1024, 1119, 1120, 1280]) {
+        await page.setViewportSize({ width, height: 800 });
+        await expect(mark).toBeVisible();
+        await expect(mark.locator("[data-shop-mark-word]")).toBeVisible({ visible: width >= 1120 });
+        const fit = await page.evaluate(() => {
+          const nav = document.querySelector("nav:not([aria-label])")!;
+          return {
+            scrollWidth: document.scrollingElement!.scrollWidth,
+            clusterRight: nav.querySelector(":scope > div")!.getBoundingClientRect().right,
+            logoWidth: nav.querySelector(":scope > a")!.getBoundingClientRect().width,
+          };
+        });
+        const inside = width - fit.clusterRight;
+        const what = `${width}${locked ? ", locked" : ""}`;
+        console.log(`[pm3b] ${what}: cluster ends ${inside.toFixed(1)} inside, logo ${fit.logoWidth.toFixed(1)}`);
+        expect(fit.scrollWidth, what).toBe(width);
+        expect(inside, what).toBeGreaterThanOrEqual(24 - 0.05);
+        if (width >= 1119) expect(Math.abs(fit.logoWidth - 175.4), what).toBeLessThanOrEqual(0.5);
+      }
     }
   });
 
@@ -379,27 +439,28 @@ test.describe("the mark follows the rack while the board is open", () => {
     await quietRack(page);
   });
 
-  test("pm4. Make public on the board that is open: the globe is there on TEMPLATE without opening it again", async ({
+  test("pm4. Make public on the board that is open: the globe takes the private mark's place on TEMPLATE without opening it again", async ({
     page,
   }) => {
     await openRack(page);
     await openFromCaption(page, FIRST.name);
     await expect(savedFace(page)).toHaveCount(1);
-    await expect(page.locator("[data-shop-mark]").filter({ visible: true })).toHaveCount(0);
+    await expect(topRowMark(page, SHOP_COPY.mark.pagePrivate)).toBeVisible();
 
     await backToRack(page);
     await makePublic(page, FIRST.name);
     await goToScreen(page, "TEMPLATE", "/design/outline");
     await expect(topRowMark(page, SHOP_COPY.mark.pagePublic)).toBeVisible();
+    await expect(topRowMark(page, SHOP_COPY.mark.pagePrivate)).toHaveCount(0);
   });
 
-  test("pm5. a premium shaper's tick on the open board brings the globe, and the tick again takes it away", async ({
+  test("pm5. a premium shaper's tick on the open board brings the globe, and the tick again brings the private mark back", async ({
     page,
   }) => {
     await brandStandIn(page, "wide");
     await openRack(page);
     await openFromCaption(page, FIRST.name);
-    await expect(page.locator("[data-shop-mark]").filter({ visible: true })).toHaveCount(0);
+    await expect(topRowMark(page, SHOP_COPY.mark.pagePrivate)).toBeVisible();
 
     await backToRack(page);
     let menu = await openMenu(page, FIRST.name);
@@ -425,7 +486,8 @@ test.describe("the mark follows the rack while the board is open", () => {
     await page.keyboard.press("Escape");
     await goToScreen(page, "TEMPLATE", "/design/outline");
     await expect(savedFace(page)).toHaveCount(1);
-    await expect(page.locator("[data-shop-mark]").filter({ visible: true })).toHaveCount(0, SERVER);
+    await expect(topRowMark(page, SHOP_COPY.mark.pagePrivate)).toBeVisible(SERVER);
+    await expect(topRowMark(page, SHOP_COPY.mark.pagePublic)).toHaveCount(0);
   });
 
   test("pm6. as the founder, a board he hid shows the crossed eye; Unhide on the rack turns it to the globe", async ({
@@ -486,7 +548,7 @@ test.describe("the mark comes back with the board kept in the browser", () => {
     await expect(mark).toHaveAttribute("title", "");
   });
 
-  test("pm7b. the same kept board with no Shop state (written before this change) comes back saved, with no mark", async ({
+  test("pm7b. the same kept board with no Shop state (written before this change) comes back saved, with no mark: it is not known, so it is never called private", async ({
     page,
   }) => {
     await keepInBrowser(page, keptCopy(undefined));
@@ -587,7 +649,7 @@ test.describe("the Shop's mark in the phone's bar", () => {
   const logo = (page: Page) => bar(page).getByRole("img", { name: "Shaper Assistant", exact: true });
 
   /** The logo's right edge to the mark's left edge, with Save's face held at its 80-dot minimum (phone-layout.spec.ts). */
-  async function airBeforeMark(page: Page): Promise<{ air: number; logoWidth: number }> {
+  async function airBeforeMark(page: Page, words: string = SHOP_COPY.mark.pagePublic): Promise<{ air: number; logoWidth: number }> {
     return bar(page).evaluate((el, words) => {
       const wordmark = el.querySelector("a");
       const mark = el.querySelector(`[role="img"][aria-label="${words}"]`);
@@ -599,7 +661,7 @@ test.describe("the Shop's mark in the phone's bar", () => {
       const logoWidth = wordmark.getBoundingClientRect().width;
       if (save) save.style.minWidth = original;
       return { air, logoWidth };
-    }, SHOP_COPY.mark.pagePublic);
+    }, words);
   }
 
   test("pm9. the globe stands between the logo and Saved with 20 dots of air; on ROCKER the band has no name but the bar keeps the mark; sideways too", async ({
@@ -666,6 +728,63 @@ test.describe("the Shop's mark in the phone's bar", () => {
     await look(page, "template-locked-public-phone");
   });
 
+  test("pm9c. a private board's bar has the crossed-out globe alone, with the globe's own room: 20 dots of air by Saved, 8 by Unlock, at 390, 375 and 360, and sideways (D-28)", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    await openRack(page);
+    for (const locked of [false, true]) {
+      if (locked) {
+        await backToRack(page);
+        await lockBoard(page, FIRST.name);
+      }
+      await openFromCaption(page, FIRST.name);
+      const mark = bar(page).getByRole("img", { name: SHOP_COPY.mark.pagePrivate });
+      await expect(mark).toBeVisible();
+      await expect(mark).toHaveAttribute("data-shop-mark", "private");
+      await expect(mark.locator("[data-shop-mark-word]")).toHaveCount(0);
+      if (locked) await expect(bar(page).getByRole("button", { name: BOARD_LOCK_COPY.unlockLabel })).toBeVisible();
+      const sideways = testInfo.project.name === "iphone" ? { width: 844, height: 390 } : { width: 863, height: 360 };
+      for (const size of [{ width: 390, height: 740 }, { width: 375, height: 740 }, { width: 360, height: 740 }, sideways]) {
+        await page.setViewportSize(size);
+        await expect(mark).toBeVisible();
+        const { air, logoWidth } = await airBeforeMark(page, SHOP_COPY.mark.pagePrivate);
+        console.log(`[pm9c] ${testInfo.project.name} ${size.width}${locked ? ", locked" : ""}: logo ${logoWidth.toFixed(1)}, air ${air.toFixed(1)}`);
+        expect(air).toBeGreaterThanOrEqual((locked ? 8 : 20) - 0.05);
+        expect(await page.evaluate(() => document.scrollingElement!.scrollWidth)).toBe(size.width);
+      }
+    }
+  });
+
+  test("pm3c. an iPad held upright, 820 wide with a finger's account button: the computer's row with a private board's mark stays inside the window (D-28)", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "android", "a touch screen in Chromium, sized as the iPad");
+    test.setTimeout(120_000);
+    await openRack(page);
+    for (const locked of [false, true]) {
+      if (locked) {
+        await page.setViewportSize({ width: 412, height: 839 });
+        await backToRack(page);
+        await lockBoard(page, FIRST.name);
+      }
+      await openFromCaption(page, FIRST.name);
+      await page.setViewportSize({ width: 820, height: 1100 });
+      await expect(topRowMark(page, SHOP_COPY.mark.pagePrivate)).toBeVisible();
+      const fit = await page.evaluate(() => ({
+        scrollWidth: document.scrollingElement!.scrollWidth,
+        window: window.innerWidth,
+        account: document.querySelector("nav:not([aria-label]) > div")!.lastElementChild!.getBoundingClientRect(),
+      }));
+      const what = locked ? "820, locked" : "820";
+      console.log(`[pm3c] ${what}: the row ends ${(820 - fit.account.right).toFixed(1)} dots inside, account button ${fit.account.width.toFixed(1)}`);
+      expect(fit.account.width, "a finger's account button").toBeCloseTo(44, 0);
+      expect(fit.window, what).toBe(820);
+      expect(fit.scrollWidth, what).toBe(820);
+      expect(820 - fit.account.right, what).toBeGreaterThanOrEqual(8);
+    }
+  });
+
   test("pm13. a tap on a mark opens no note: the phone's bar on both phones, and the swipe rack's caption on the iPhone (quick 261213-nt3)", async ({
     page,
   }, testInfo) => {
@@ -702,7 +821,7 @@ test.describe("the Shop's mark on the rack card", () => {
   const captionLine = (page: Page, name: string) => captionFor(page, name).locator("[data-rack-caption-line]");
   const captionMark = (page: Page, name: string, words: string) => captionFor(page, name).getByRole("img", { name: words });
 
-  test("pm10. four boards, four captions: padlock then globe, the crossed eye, globe with Started from, and nothing", async ({
+  test("pm10. four boards, four captions: padlock then globe, the crossed eye, globe with Started from, and the PRIVATE tag", async ({
     page,
   }, testInfo) => {
     const project = testInfo.project.name;
@@ -753,12 +872,103 @@ test.describe("the Shop's mark on the rack card", () => {
     await expect(copyStarted).toHaveAttribute("title", startedWords);
     await look(page, "rack-copy-public");
 
-    // Board 2, private: no mark.
+    // Board 2, private: the tag (D-28), its word and its note.
     await turnBoard(page, project, SECOND.id);
     await expect(captionFor(page, SECOND.name)).toBeVisible();
-    await expect(captionFor(page, SECOND.name).locator("[data-shop-mark]")).toHaveCount(0);
+    const tag = captionMark(page, SECOND.name, SHOP_COPY.mark.private);
+    await expect(tag).toBeVisible();
+    await expect(tag).toHaveAttribute("data-shop-mark", "private");
+    await expect(tag).toHaveText(SHOP_COPY.mark.privateWord);
+    await expect(tag).toHaveAttribute("title", "");
+    await expectDrawnNote(page, tag, SHOP_COPY.mark.private);
     await expect(captionLine(page, SECOND.name)).toHaveText(RACK_COPY.lastTouched(SECOND.updatedAt));
     await look(page, "rack-private");
+  });
+
+  test("pm14. the PRIVATE tag: whole beside a long name on a locked board, clear of the ⋯, in the main ink with an outline, and the caption as tall as a public board's (D-28)", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    const project = testInfo.project.name;
+    await openRack(page);
+    const long = ROWS.find((row) => row.name === STAND_IN_LONG_NAME)!;
+    await turnBoard(page, project, long.id);
+    await lockBoard(page, long.name);
+    await turnBoard(page, project, long.id);
+    const widths = project === "desktop" ? [1280] : [390, 360];
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: project === "desktop" ? 800 : 740 });
+      await turnBoard(page, project, long.id);
+      const tag = captionMark(page, long.name, SHOP_COPY.mark.private);
+      await expect(tag).toBeVisible();
+      const row = await captionFor(page, long.name).evaluate((caption) => {
+        const mark = caption.querySelector<HTMLElement>('[data-shop-mark="private"]')!;
+        const name = mark.parentElement!.querySelector<HTMLElement>(":scope > span")!;
+        const word = mark.querySelector<HTMLElement>("[data-shop-mark-word]")!;
+        const menu = caption.querySelector("button")!;
+        const box = (el: Element) => el.getBoundingClientRect();
+        const style = getComputedStyle(mark);
+        return {
+          name: box(name).width,
+          nameCut: name.scrollWidth > name.clientWidth,
+          tag: { left: box(mark).left, right: box(mark).right, width: box(mark).width, height: box(mark).height },
+          wordInside: box(word).right <= box(mark).right && box(word).left >= box(mark).left,
+          menuLeft: box(menu).left,
+          rowHeight: box(mark.parentElement!).height,
+          border: style.borderTopWidth,
+          sameInk: style.borderTopColor === style.color && style.color === getComputedStyle(name).color,
+          caption: box(caption).width,
+          scrollWidth: document.scrollingElement!.scrollWidth,
+          window: window.innerWidth,
+        };
+      });
+      console.log(
+        `[pm14] ${project} ${width}: caption ${row.caption.toFixed(1)}, name ${row.name.toFixed(1)}, tag ${row.tag.width.toFixed(1)} × ${row.tag.height.toFixed(1)}, row ${row.rowHeight.toFixed(1)}`,
+      );
+      expect(row.nameCut, "the long name is cut short").toBe(true);
+      expect(row.name, "and still says which board it is").toBeGreaterThanOrEqual(80);
+      expect(row.wordInside).toBe(true);
+      expect(row.tag.right).toBeLessThanOrEqual(row.menuLeft - 8 + 0.05);
+      expect(row.border).toBe("1px");
+      expect(row.sameInk).toBe(true);
+      expect(row.scrollWidth).toBe(row.window);
+    }
+
+    // The caption is exactly as tall with the tag as with the globe.
+    await turnBoard(page, project, FIRST.id);
+    await expect(captionMark(page, FIRST.name, SHOP_COPY.mark.private)).toBeVisible();
+    const withTag = (await captionFor(page, FIRST.name).boundingBox())!.height;
+    await makePublic(page, FIRST.name);
+    await expect(captionMark(page, FIRST.name, SHOP_COPY.mark.public)).toBeVisible(SERVER);
+    expect((await captionFor(page, FIRST.name).boundingBox())!.height).toBeCloseTo(withTag, 1);
+  });
+
+  test("pm16. pictures of the private mark for the founder's look, in all four themes (D-28; only when LOOK_SHOTS is set)", async ({
+    page,
+  }, testInfo) => {
+    test.skip(!process.env.LOOK_SHOTS, "pictures only on request");
+    test.setTimeout(240_000);
+    const project = testInfo.project.name;
+    // The theme changes in place, as another tab's choice would reach this one: a reload would drop the open board.
+    const theme = async (name: string) => {
+      await page.evaluate((value) => {
+        localStorage.setItem("shaper-theme", value);
+        window.dispatchEvent(new StorageEvent("storage", { key: "shaper-theme", newValue: value }));
+      }, name);
+      await expect(page.locator("html")).toHaveClass(new RegExp(`theme-${name}`));
+    };
+    await openRack(page);
+    await turnBoard(page, project, FIRST.id);
+    for (const name of ["daylight", "chalk", "slate", "phosphor"]) {
+      await theme(name);
+      await look(page, `private-rack-${name}`);
+    }
+    await openFromCaption(page, FIRST.name);
+    await expect(visibleBar(page).getByRole("img", { name: SHOP_COPY.mark.pagePrivate })).toBeVisible();
+    for (const name of ["daylight", "chalk", "slate", "phosphor"]) {
+      await theme(name);
+      await look(page, `private-template-${name}`);
+    }
   });
 
   test("pm12. on the computer's rack the padlock's note sits centred under it, moving to the globe hands the note over at once, and the turned board never moves (quick 261213-nt3)", async ({

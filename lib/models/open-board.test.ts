@@ -125,26 +125,27 @@ describe("the open board's copy — what is written", () => {
       expect(copy!.shop, shop).toBe(shop);
       expect(copy!.modelId, shop).toBe("m-1");
     }
-    // Bookkeeping handed over with no Shop state is written as private.
-    expect(JSON.parse(openBoardCopyJson(FIXTURE, SAVED_ROW)).shop).toBe("private");
+    // Bookkeeping handed over with no Shop state is written, and read back, as not known (Phase 27, D-28).
+    expect(JSON.parse(openBoardCopyJson(FIXTURE, SAVED_ROW)).shop).toBeNull();
+    expect(parseOpenBoardCopy(openBoardCopyJson(FIXTURE, SAVED_ROW))!.shop).toBeNull();
   });
 
-  it("a copy written before the Shop's mark, with no shop, reads private and still brings the board back", () => {
+  it("a copy written before the Shop's mark, with no shop, reads as not known, never private, and still brings the board back", () => {
     const written = JSON.parse(openBoardCopyJson(FIXTURE, { ...SAVED_ROW, shop: "public" }));
     delete written.shop;
     const copy = parseOpenBoardCopy(JSON.stringify(written));
     expect(copy).not.toBeNull();
-    expect(copy!.shop).toBe("private");
+    expect(copy!.shop).toBeNull();
     expect(copy!.modelId).toBe("m-1");
     expect(copy!.snapshot.boardName).toBe("Reload test");
   });
 
-  it("a shop this reader does not recognise reads private and still brings the board back — never no copy", () => {
+  it("a shop this reader does not recognise reads as not known and still brings the board back — never no copy", () => {
     const written = JSON.parse(openBoardCopyJson(FIXTURE, { ...SAVED_ROW, shop: "public" }));
     for (const shop of ["famous", 3, null, { state: "public" }]) {
       const copy = parseOpenBoardCopy(JSON.stringify({ ...written, shop }));
       expect(copy, JSON.stringify(shop)).not.toBeNull();
-      expect(copy!.shop, JSON.stringify(shop)).toBe("private");
+      expect(copy!.shop, JSON.stringify(shop)).toBeNull();
       expect(copy!.modelId, JSON.stringify(shop)).toBe("m-1");
     }
   });
