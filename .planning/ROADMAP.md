@@ -435,7 +435,7 @@ Plans:
 
 - [x] 27-13-PLAN.md — One foot on every order form, "Made with www.ShaperAssistant.com", and the pricing table's Order form row (D-26, D-27)
 - [ ] 27-14-PLAN.md — A plain mark on every private board, and GOOD's count of private boards used (D-28, D-29)
-- [ ] 27-16-PLAN.md — One name for the Camera, "Trace a Photo", and "Full-Size" everywhere (D-33)
+- [x] 27-16-PLAN.md — One name for the Camera, "Trace a Photo", and "Full-Size" everywhere (D-33)
 
 **Wave 7** *(blocked on Wave 6 completion)*
 
