@@ -5,10 +5,7 @@ status: human_needed
 score: 9/9 must-haves verified
 behavior_unverified: 0
 overrides_applied: 0
-gates_pending: # Run by the orchestrator; results to be added. Some behaviour evidence below rests on the browser suite.
-  - full unit run
-  - production build
-  - whole browser suite
+gates_pending: [] # All three run at 8e8973eb on 2026-12-25/26; see "Gates run by the orchestrator".
 human_verification:
   - test: "Walk 27-WALK.md on the computer as FAIR, GOOD, EPIC and as a visitor."
     expected: "Padlocks appear where the list says and nowhere else; each small window names the right plan and price; See Plans shows the pricing page and the board is as it was."
@@ -96,9 +93,20 @@ The plan answer reaches the screens from the server: `app/layout.tsx` hands `res
 
 | Gate | Result |
 |------|--------|
-| Full unit run | Passed at `a64739c4`: 399 files, 19,587 passed, 2 skipped |
-| Production build | to be added |
-| Whole browser suite | to be added |
+| Full unit run | Passed at `8e8973eb`: 399 files, 19,590 passed, 2 skipped |
+| Production build | Passed at `8e8973eb`: built, and its own browser tests 84 passed, 9 skipped |
+| Whole browser suite | Run at `8e8973eb` in 19 parts, a fresh server for each: 3,213 passed, 1,838 skipped, 10 failed the first time. All 10 are explained below and none shows a fault from this phase. The browser proof that rows 5, 6 and others call "pending" is therefore in |
+
+The ten browser tests that failed the first time:
+
+| Test | What happened next |
+|------|--------------------|
+| `rocker-blanks:466`, `rocker-planing:167` and `:198` (desktop), `touch-sizing:399` (iPhone), `tip-below-center:35` (Android) | Passed on the automatic second try |
+| `shop-mark-on-pages:223` (desktop), `undo-redo:253` (desktop), `step-nav:312` (iPhone) | Ran past the 30 s limit twice while the test server built each page for the first time. With a longer limit: 3 of 3 each, in as little as 8 s, 18 s and 13 s once the pages were built |
+| `brd-fit-preview:603` b10 (iPhone) | Known since Phase 26. The suggestions take about 13 s on the test server against its 5 s check. On the finished build: about 3 s, passed 2 of 2 on iPhone and on desktop |
+| `tip-below-center:35` (iPhone) | Known since Phase 26. About 2 minutes on the test server. On the finished build: about 11 s, passed 2 of 2 on iPhone and on desktop. The founder found no freeze on his own iPhone in Phase 26 |
+
+An earlier full run was stopped and is not counted: its one long-lived test server grew to 8 GB and swamped the Mac.
 
 ### Requirements
 
