@@ -7,8 +7,8 @@ threats_open: 0
 asvs_level: 1
 register_authored_at_plan_time: true
 created: 2026-12-25
-# Covers plans 27-01 to 27-11 as built. Plan 27-12 was written while this audit ran and is not built:
-# its one threat is not counted here. See "Planned after this audit began".
+# The audit covers plans 27-01 to 27-11. Plan 27-12 and the code review's fixes were built after it and checked by the
+# orchestrator, not the auditor: see "Built after this audit".
 ---
 
 # Phase 27 — Security
@@ -139,11 +139,19 @@ None of these blocks. Each is something the plans' threat models did not name.
 
 ---
 
-## Planned after this audit began
+## Built after this audit
 
-| Threat ID | Plan | Category | Severity | Disposition | State |
-|-----------|------|----------|----------|-------------|-------|
-| T-27-12-01 | 12 | Tampering | none given | mitigate | **Not built, not audited, not counted.** Plan 27-12 (commit `91d17dd5`) gives the sign-in card an optional setting for its ground and edge and changes two wordings. Its files include `components/auth/sign-in-dialog.tsx`, the card inside both lock windows. Re-run this audit, or add this one row, once the plan is built |
+Checked by the orchestrator by reading the diff from `1f11f42e`, not by the auditor. No server file changed after the
+audit: nothing under `app/`, not `lib/entitlements-server.ts`, no package file and no script.
+
+| Threat ID | Plan | Category | Disposition | State |
+|-----------|------|----------|-------------|-------|
+| T-27-12-01 | 12 | Tampering | mitigate | **CLOSED.** The sign-in card's two new props (`overWindow`, `refreshOnSignIn`) are optional and only the two small lock windows pass them; left out, the card draws as before. `e2e/board-name-band.spec.ts` is unedited and passed. The refresh reads the same page again and names no address |
+
+Two of the code review's fixes were read for the same reason. **WR-02:** with a record that could not be read, the One
+Long Sheet's Download PDF now asks the server, which reads the record again and decides; a padlocked button still never
+asks. This is what 3D's buttons already did, and the server's own gate is untouched. **WR-01:** App Default Settings
+closes when the page changes, or when See Plans is pressed. It moves no data.
 
 ---
 
@@ -182,6 +190,7 @@ None of these blocks. Each is something the plans' threat models did not name.
 
 | Audit Date | Threats Total | Closed | Open | Run By |
 |------------|---------------|--------|------|--------|
+| 2026-12-25 | 1 (mitigate), plan 27-12, plus the review's fixes | 1 | 0 | the orchestrator, by reading the diff |
 | 2026-12-25 | 41 (35 mitigate, 6 accept, 0 transfer), plans 27-01 to 27-11 | 41 | 0 | gsd-security-auditor (Fable), source `1f11f42e` (tip `91d17dd5`, planning only), phase start `4d83a140`; 38 unit test files / 1,880 tests run and green; package files, scripts, Playwright configs, `e2e/interim.spec.ts`, the server gate files and the baseline pictures compared against the phase start. No build, browser test, database or Stripe run by the auditor |
 
 ---
@@ -193,4 +202,4 @@ None of these blocks. Each is something the plans' threat models did not name.
 - [x] `threats_open: 0` confirmed
 - [x] `status: verified` set in frontmatter
 
-**Approval:** verified 2026-12-25 for plans 27-01 to 27-11. Plan 27-12 is to be added once built.
+**Approval:** verified 2026-12-25 for plans 27-01 to 27-11. Plan 27-12 added the same day, once built.

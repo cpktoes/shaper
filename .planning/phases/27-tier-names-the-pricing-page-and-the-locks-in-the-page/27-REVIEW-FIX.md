@@ -102,3 +102,12 @@ status: all_fixed
 _Fixed: 2026-12-26_
 _Fixer: Claude (gsd-code-fixer)_
 _Iteration: 1_
+
+## Added after the merge: WR-01's last edge
+
+Opened on the pricing page itself, See Plans does not change the address, so App Default Settings stayed open. The lock
+window now tells the settings when See Plans is pressed (`onSeePlans`, passed only by YOUR BRAND) and they close.
+`e2e/locks-account.spec.ts` a1d failed on the desktop and the iPhone without the line in `app-settings-dialog.tsx` and
+passed on both with it.
+
+IN-01 and IN-04 were fixed in plan 27-12. IN-03 waits for the founder. IN-05 is a to-do for Phase 28.
