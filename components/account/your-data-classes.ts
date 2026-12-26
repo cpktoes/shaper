@@ -16,9 +16,9 @@ export const YOUR_DATA_CLASSES = Object.freeze({
     "inline-flex min-h-9 items-center justify-center self-start rounded-md px-4 text-sm font-medium " +
     "transition-colors outline-none focus-visible:ring-2 focus-visible:ring-surf-accent-ink " +
     "focus-visible:ring-offset-2 focus-visible:ring-offset-surf-panel disabled:cursor-not-allowed disabled:opacity-60 coarse:min-h-11",
-  /** The filled accent button (Export my designs, Import). */
+  /** The filled accent button (Export my designs, Choose a file…, Import). */
   accentButton: "bg-surf-accent text-surf-on-accent hover:brightness-95",
-  /** The outlined plain button (Keep my account, Choose a file…, Cancel). */
+  /** The outlined plain button (Keep my account, Cancel). */
   outlinedButton:
     "border border-surf-ink text-surf-ink hover:bg-surf-well",
 });

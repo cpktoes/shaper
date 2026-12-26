@@ -5,6 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { BOARD_FILE_ACCEPT } from "@/lib/models/board-file";
+import { YOUR_DATA_CLASSES } from "./your-data-classes";
 import { YOUR_DATA_COPY } from "./your-data-copy";
 import { ImportDesignsView, type ImportDesignsViewProps, type ImportPreview } from "./import-designs-view";
 
@@ -59,6 +60,12 @@ const PREVIEW: ImportPreview = {
 
 describe("ImportDesignsView — idle", () => {
   const markup = render({});
+
+  it("Choose a file… is filled with the accent, the same color as Export my designs (Phase 27 D-25)", () => {
+    const button = tags(render({}), "button")[0];
+    expect(button).toContain(YOUR_DATA_CLASSES.accentButton);
+    expect(button).not.toContain(YOUR_DATA_CLASSES.outlinedButton);
+  });
 
   it("shows the title, the body and Choose a file…", () => {
     expect(text(markup)).toContain(IMPORT.title);

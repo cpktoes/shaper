@@ -21,6 +21,7 @@ awaiting: user response
 ### 1. Walk 27-WALK.md on the computer as FAIR, GOOD, EPIC and as a visitor.
 expected: Padlocks appear where the list says and nowhere else; each small window names the right plan and price; See Plans shows the pricing page and the board is as it was.
 result: [pending]
+note: 2026-12-26, FAIR and The pricing page looked good on the computer. He is still reading the full table. GOOD, EPIC and visitor to come.
 
 ### 2. Sign in for real from inside the two small windows (the lock window's 'Sign in', and Sign In and Sign Up on 'Printing is free with an account').
 expected: Both windows close, nothing prints or opens by itself, the next press of Print prints, and the board is unchanged. Decide whether one shared card is clear enough for Sign Up.
@@ -37,6 +38,7 @@ result: [pending]
 ### 5. Signed in, press Save on a new board as FAIR, GOOD and EPIC; then as FAIR export and import your designs on Your data.
 expected: FAIR reads that private boards come with GOOD, GOOD that one can be made private from the rack, EPIC no line. Export and import work with no padlock.
 result: [pending]
+note: 2026-12-26, he asked for Import and Export on Your data to be the same color; changed the same day (D-25).
 
 ### 6. Print one order form as FAIR and one as GOOD, and one as EPIC with your own logo.
 expected: FAIR's foot reads 'Designed with Shaper Assistant' clear of the page title; GOOD's has the address alone; EPIC's reads 'Made with'.
@@ -48,7 +50,7 @@ result: [pending]
 
 ### 8. Run the two Stripe test-mode commands in 27-WALK.md.
 expected: Products renamed to Shaper Assistant Plan: GOOD and Plan: EPIC; 'catalogue as expected'; no livemode true.
-result: [pending]
+result: pass (2026-12-26: both commands ended with "catalogue as expected: 2 products, 8 prices, 2 portal setups; livemode false on every object")
 
 ### 9. Mark up 27-WORDS.md.
 expected: The four wording questions are answered or left as they are. (W-3 was settled 2026-12-25, D-24.)
@@ -57,9 +59,9 @@ result: [pending]
 ## Summary
 
 total: 9
-passed: 0
+passed: 1
 issues: 0
-pending: 9
+pending: 8
 skipped: 0
 blocked: 0
 

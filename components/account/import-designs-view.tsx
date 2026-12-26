@@ -90,7 +90,8 @@ export function ImportDesignsView({
           type="button"
           onClick={onChoose}
           disabled={step.kind === "reading"}
-          className={`${CLASSES.buttonBase} ${CLASSES.outlinedButton}`}
+          // Filled like Export my designs (Phase 27 D-25, the founder, 2026-12-26). It is gone while Import shows.
+          className={`${CLASSES.buttonBase} ${CLASSES.accentButton}`}
         >
           {step.kind === "reading" ? COPY.busy : COPY.button}
         </button>

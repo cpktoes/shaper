@@ -114,6 +114,7 @@ test.describe("the Your data page follows the app's theme", () => {
       const heading = (name: string, level: number) => panel.getByRole("heading", { level, name, exact: true });
       const button = (name: string) => panel.getByRole("button", { name, exact: true });
       const exportButton = button(YOUR_DATA_COPY.export.button);
+      const importButton = button(YOUR_DATA_COPY.import.button);
 
       // Words that sit straight on the panel.
       const onPanel: Record<string, Locator> = {
@@ -122,13 +123,14 @@ test.describe("the Your data page follows the app's theme", () => {
         "the Import my designs title": heading(YOUR_DATA_COPY.import.title, 2),
         "the Delete my account title": heading(YOUR_DATA_COPY.delete.title, 2),
         "the intro sentence": panel.getByText(YOUR_DATA_COPY.intro, { exact: true }),
-        "Choose a file…'s words": button(YOUR_DATA_COPY.import.button),
         "Delete my account…'s words": button(YOUR_DATA_COPY.delete.button),
       };
       const raw: Record<string, string> = {
         panel: await computed(panel, "backgroundColor"),
         exportFill: await computed(exportButton, "backgroundColor"),
         exportWords: await computed(exportButton, "color"),
+        importFill: await computed(importButton, "backgroundColor"),
+        importWords: await computed(importButton, "color"),
       };
       for (const [name, locator] of Object.entries(onPanel)) raw[name] = await computed(locator, "color");
       const colours = await toRgb(page, raw);
@@ -142,6 +144,9 @@ test.describe("the Your data page follows the app's theme", () => {
       expect(exportRatio, `${label}: Export my designs' words read at ${exportRatio.toFixed(2)}:1 on the button`).toBeGreaterThanOrEqual(
         4.5,
       );
+      // Phase 27 D-25: Import's button is the same color as Export's, words and all.
+      expect(colours.importFill, `${label}: Choose a file… is filled like Export my designs`).toEqual(colours.exportFill);
+      expect(colours.importWords, `${label}: Choose a file…'s words match Export my designs'`).toEqual(colours.exportWords);
     });
   }
 });
