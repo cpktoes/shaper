@@ -76,6 +76,7 @@ Below, "the low tier" is GOOD ($6) and "the high tier" is EPIC ($15).
   2. The Camera has one name, "Trace a Photo", on its button, its menu and everywhere a shaper reads or hears it. "Photo Guide" goes.
   3. "Full-Size" everywhere: the Full-Size Template, RAILS' View Full-Size, the full-size rail. "Full Sized" and "full-sized" go. Items 2 and 3 show on the live site as soon as they are pushed.
   4. EPIC's private boards read "All" in the pricing table. The founder may change the count itself later; it is one number in the tier table, and "All" follows it by rule.
+- **D-34: The walk sheet's "Things to decide" stand as built.** The founder, 2026-12-26: "all good". One card for Sign Up and Sign In; no Shop choice while a plan can't be read (D-24); the two promises on the pricing page as worded; the Paper Saver's "on landscape pages"; the three cards stack where the app turns to its phone layout.
 
 ### Claude's Discretion
 - The exact words of the lock window, the pricing page and the visitor's print window. Plain and short; the founder sees them on the mock-up or at the look. Use what the research recommends saying on the page: cancel any time, and boards are never deleted, hidden or made public.

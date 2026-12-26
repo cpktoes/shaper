@@ -171,9 +171,9 @@ These two commands are yours to type, in the folder this phase is built in (`.cl
 npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-catalog.ts
 ```
 
-- [ ] It should print `renamed product shaper_low to Shaper Assistant Plan: GOOD`
-- [ ] and `renamed product shaper_high to Shaper Assistant Plan: EPIC`
-- [ ] and end with `catalogue as expected: 2 products, 8 prices, 2 portal setups; livemode false on every object`
+- [x] It should print `renamed product shaper_low to Shaper Assistant Plan: GOOD`
+- [x] and `renamed product shaper_high to Shaper Assistant Plan: EPIC`
+- [x] and end with `catalogue as expected: 2 products, 8 prices, 2 portal setups; livemode false on every object`
 
 **Then the check, which changes nothing:**
 
@@ -181,23 +181,23 @@ npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-catalog.t
 npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-catalog.ts --check
 ```
 
-- [ ] It should end with the same `catalogue as expected` line, and no line that starts with `differs`.
+- [x] It should end with the same `catalogue as expected` line, and no line that starts with `differs`.
 
 If the word `livemode true` ever shows, stop and tell Claude.
 
 ## The words
 
-- [ ] Read `27-WORDS.md`, in the same folder as this list. It has every new word, where it shows and who sees it. Mark up any row, and it becomes a small follow-up change.
+- [x] Read `27-WORDS.md`, in the same folder as this list. It has every new word, where it shows and who sees it. Mark up any row, and it becomes a small follow-up change.
 
 ## Things to decide
 
-Tick the ones you are happy with. Write a line under the ones you are not.
+Tick the ones you are happy with. Write a line under the ones you are not. You said "all good" to all of them (2026-12-26).
 
-- [ ] **Sign Up and Sign In open the same card.** Only the heading over it is different.
-- [ ] **While a shaper's plan can't be read**, a board's menu on the rack leaves out its Shop choice, as you asked. You can't bring this about yourself; it is tested.
+- [x] **Sign Up and Sign In open the same card.** Only the heading over it is different.
+- [x] **While a shaper's plan can't be read**, a board's menu on the rack leaves out its Shop choice, as you asked. You can't bring this about yourself; it is tested.
 - [x] **The window behind Add Your Logo.** Its words were not on the mock-up. You said they are OK (2026-12-26).
-- [ ] **Two promises on the pricing page** were reworded to say only what will really happen: "Your boards stay yours" and "One board this year?".
-- [ ] **The Paper Saver's window** says "on landscape pages". The draft said "on fewer pages", which is not true for every board.
-- [ ] **The three pricing cards** stack at the width where the rest of the app changes to its phone layout, a little sooner than on the mock-up.
+- [x] **Two promises on the pricing page** were reworded to say only what will really happen: "Your boards stay yours" and "One board this year?".
+- [x] **The Paper Saver's window** says "on landscape pages". The draft said "on fewer pages", which is not true for every board.
+- [x] **The three pricing cards** stack at the width where the rest of the app changes to its phone layout, a little sooner than on the mock-up.
 
 One small thing on a phone was found and fixed on the way. In Safari, closing the camera's window left a shaper using a keyboard or a screen reader with nothing picked. Now it goes back to the camera. No phone check is left failing.
