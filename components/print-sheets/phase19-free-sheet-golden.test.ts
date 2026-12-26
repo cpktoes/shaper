@@ -4,6 +4,9 @@
  * run once, never re-run). The boards are rebuilt here from the same fixture calls the script made, each preset in the
  * blank it opened in then — since Phase 22 the presets open in the makers' files and the Shortboard in the 6'4"MB
  * (D-21, D-22), which is a change to the board, not to the sheet.
+ *
+ * One thing has been added since: `Made with` before the address at every page's foot (Phase 27, D-26). So each page is held
+ * to that one item, and then to the golden with the item set aside. The golden itself is never re-recorded.
  */
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -11,7 +14,10 @@ import golden from "./__fixtures__/phase19-free-sheet-golden.json";
 import { presetBeforePhase22 } from "@/lib/geometry/__fixtures__/printed-preset-blanks";
 import { orderFormInput, orderFormTestBoards } from "./__fixtures__/order-form-inputs";
 import { buildOrderFormSheets } from "./order-form-sheets";
-import { flattenItems } from "./sheet-page";
+import { PAGE_MARK_CREDIT } from "./order-form-words";
+import { flattenItems, type SheetItem } from "./sheet-page";
+
+const isCredit = (item: SheetItem) => item.part === "page-mark-credit";
 
 const boards = [
   ...orderFormTestBoards({ blankOf: presetBeforePhase22 }),
@@ -35,13 +41,20 @@ describe("the free order form, page by page, as it stood before Phase 19", () =>
   });
 
   for (const [index, board] of boards.entries()) {
-    it(`${board.label}: every page draws exactly what it drew before`, () => {
+    it(`${board.label}: every page draws exactly what it drew before, and Made with at its foot`, () => {
       const recorded = golden.boards[index];
-      const pages = buildOrderFormSheets(board.input).pages.map((page) => ({
-        label: page.label,
-        itemCount: flattenItems(page.items).length,
-        sha256: createHash("sha256").update(JSON.stringify(page)).digest("hex"),
-      }));
+      const built = buildOrderFormSheets(board.input).pages;
+      for (const page of built) {
+        const added = flattenItems(page.items).filter(isCredit);
+        expect(added.map((item) => item.kind === "text" && item.text), page.label).toEqual([PAGE_MARK_CREDIT]);
+      }
+      const pages = built
+        .map((page) => ({ ...page, items: page.items.filter((item) => !isCredit(item)) }))
+        .map((page) => ({
+          label: page.label,
+          itemCount: flattenItems(page.items).length,
+          sha256: createHash("sha256").update(JSON.stringify(page)).digest("hex"),
+        }));
       expect(pages).toEqual(recorded.pages);
     });
   }

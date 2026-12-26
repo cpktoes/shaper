@@ -17,7 +17,6 @@ import { useMemo, useSyncExternalStore } from "react";
 import { useBrand } from "@/components/brand-provider";
 import { useDesign } from "@/components/design/design-store";
 import { useFitDefaults } from "@/components/fit-defaults-provider";
-import { useLock } from "@/components/locks/use-lock";
 import { usePrintRailInstructions } from "@/components/print-instructions-provider";
 import type { OrderFormSheetInput } from "@/components/print-sheets/order-form-input";
 import { GATEABLE_RAIL_REFERENCE_GROUPS } from "@/components/rails/rail-reference-paths";
@@ -71,10 +70,6 @@ export function useOrderFormSheetInput(): OrderFormSheetInput {
   const printShade = useSyncExternalStore(subscribeToThemeClass, currentPrintShade, () => FALLBACK_PRINT_SHADE);
   // A premium shaper's logo and lines (Phase 19): set only when the server said premium and a logo is stored (D-23).
   const { activeBrand } = useBrand();
-  // Our own line at every page's foot (Phase 27, D-10): only once charging has started, and only for a visitor or a shaper on
-  // the free tier. Today, before charging starts, and whenever the plan could not be read, it is off (D-16).
-  const formLock = useLock("order-form-clean");
-  const designedWith = formLock === "padlock";
 
   const {
     outline,
@@ -115,7 +110,6 @@ export function useOrderFormSheetInput(): OrderFormSheetInput {
       railLegendVisible: GATEABLE_RAIL_REFERENCE_GROUPS.filter((group) => visibleGroups.has(group)),
       printShade,
       brand: activeBrand,
-      designedWith,
     }),
     [
       system,
@@ -138,7 +132,6 @@ export function useOrderFormSheetInput(): OrderFormSheetInput {
       visibleGroups,
       printShade,
       activeBrand,
-      designedWith,
     ],
   );
 }

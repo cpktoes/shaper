@@ -15,6 +15,7 @@ You saw the first words on the mock-up. These are different now, and why.
 - **"Your boards stay yours"** has a second sentence, about not being able to save new boards past your plan's number. That is all that will happen when a plan drops. Nothing is deleted, hidden or made public.
 - **"One board this year?"** ends with "Your boards stay.", for the same reason.
 - **The FAIR card** says "Save up to 3 boards, shown in the Shop". The draft said "3 saved boards".
+- **Every order form's foot** reads "Made with www.ShaperAssistant.com", for everyone, with or without a logo. This one does not wait for charging: it shows on the live site as soon as it is put there. The longer line for FAIR has gone, so no title is shortened to make room for it.
 - **The One Long Sheet in the table** has its plotter's width beside it, in inches or millimetres, whichever the shaper uses.
 - **When a plan ends with the page open,** STEP and 3D .dxf each have their own line. The draft had one line for both.
 - **Written since the draft:** the window behind Add Your Logo, the two headings over the sign-in card, and the save box's line for a shaper whose plan can't be read for a moment.
@@ -131,9 +132,7 @@ Nothing here has been changed. Each one is a place where the words may read wron
 
 | Where it shows | Who sees it, and when | The new words | Today's words |
 |---|---|---|---|
-| The foot of every page | a visitor and FAIR | Designed with Shaper Assistant · www.ShaperAssistant.com · Page 1 of 2 | www.ShaperAssistant.com · Page 1 of 2 |
-| The title at the foot of the Layout Marks sheet | a visitor and FAIR, on a board whose bottom takes extra sheets | LAYOUT MARKS | BOTTOM CONTOURS · LAYOUT MARKS |
-| The title at the foot of the Reading the Tables sheet | a visitor and FAIR, on a board whose bottom takes extra sheets | READING THE TABLES | BOTTOM CONTOURS · READING THE TABLES |
+| The foot of every page | everyone, on every plan, with or without a logo, and before charging starts too | Made with www.ShaperAssistant.com · Page 1 of 2 | www.ShaperAssistant.com · Page 1 of 2 |
 
 ### When a plan ends while the page is open
 

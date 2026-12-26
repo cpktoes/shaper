@@ -44,7 +44,7 @@ import {
   type PageMarkLook,
   type StripLook,
 } from "./order-form-page-2";
-import { pageMarkCreditOf, pageOfText } from "./order-form-words";
+import { pageOfText } from "./order-form-words";
 import { textItem, type SheetItem, type SheetPage } from "./sheet-page";
 import { fitWithEllipsis, wrapAtSpaces, wrapStyledRuns } from "./sheet-text";
 
@@ -320,7 +320,7 @@ function sheet(input: OrderFormSheetInput, title: string, page: number, of: numb
     heightMm: L.paper.heightMm,
     sheet: { ...L.sheet },
     label: `${pageOfText(page, of)} — ${title}`,
-    items: [sheetBorderItem(), ...identificationStripItems(input, STRIP_LOOK), ...body, ...pageMarkItems(title, page, of, MARK_LOOK, pageMarkCreditOf(input))],
+    items: [sheetBorderItem(), ...identificationStripItems(input, STRIP_LOOK), ...body, ...pageMarkItems(title, page, of, MARK_LOOK)],
   };
 }
 

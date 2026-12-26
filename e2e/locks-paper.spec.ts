@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { LOCK_COPY } from "../components/locks/lock-copy";
-import { PAGE_MARK_CREDIT, PAGE_MARK_DESIGNED, PAGE_MARK_MIN_GAP_MM, PAGE_MARK_SITE } from "../components/print-sheets/order-form-words";
+import { PAGE_MARK_CREDIT, PAGE_MARK_SITE } from "../components/print-sheets/order-form-words";
 import { ORDER_FORM_LAYOUT } from "../components/print-sheets/order-form-layout";
 import { lockTierOf } from "../lib/entitlements/lock";
 import { TIER_NAMES } from "../lib/entitlements/tier-table";
@@ -22,12 +22,10 @@ import {
 import { tierView } from "./helpers/tier";
 
 /**
- * What the plans change on paper (Phase 27, plan 27-04; D-08 to D-10, D-12, D-17).
+ * What the plans change on paper (Phase 27, plans 27-04 and 27-13; D-08, D-12, D-26).
  *
- * The order form is free on every plan and its foot says which plan printed it. Once charging has started, a visitor's and a
- * FAIR shaper's pages read "Designed with Shaper Assistant" before the address; a GOOD shaper's read the address alone; an
- * EPIC shaper's with their own logo read "Made with", as they do today. With nothing picked (the suite's switch is off, as
- * the live site is) no page carries either.
+ * The order form is free on every plan, and its foot is the same for everyone: "Made with www.ShaperAssistant.com" on every
+ * page, for a visitor and on every plan, with a logo or without, and before charging starts too (D-26).
  *
  * Printing it takes a free account once charging has started: a visitor who presses Print Order Form is shown "Printing is
  * free with an account" and nothing prints. RAILS' View Full Sized stays free to look at; its Print carries a padlock for a
@@ -50,36 +48,34 @@ async function openSummary(page: Page, count: number): Promise<Locator> {
   return sheetPages(page);
 }
 
-/** Every page's foot carries the address once, and `credit` before it: our line, `Made with`, or nothing at all. */
-async function expectFeet(pages: Locator, count: number, credit: "designed" | "made" | null) {
+/** Every page's foot reads `Made with` and then the address, each once. */
+async function expectFeet(pages: Locator, count: number) {
   for (let index = 0; index < count; index += 1) {
     const sheet = pages.nth(index);
-    await expect(partsOn(sheet, "page-mark-designed"), `our line on page ${index + 1}`).toHaveCount(credit === "designed" ? 1 : 0);
-    await expect(partsOn(sheet, "page-mark-credit"), `Made with on page ${index + 1}`).toHaveCount(credit === "made" ? 1 : 0);
+    await expect(partsOn(sheet, "page-mark-credit"), `Made with on page ${index + 1}`).toHaveCount(1);
     await expect(partsOn(sheet, "page-mark-site")).toHaveCount(1);
+    expect(clean(await partsOn(sheet, "page-mark-credit").textContent())).toBe(PAGE_MARK_CREDIT);
     expect(clean(await partsOn(sheet, "page-mark-site").textContent())).toBe(PAGE_MARK_SITE.text);
-    if (credit === "designed") expect(clean(await partsOn(sheet, "page-mark-designed").textContent())).toBe(PAGE_MARK_DESIGNED);
-    if (credit === "made") expect(clean(await partsOn(sheet, "page-mark-credit").textContent())).toBe(PAGE_MARK_CREDIT);
   }
 }
 
-/** The white space painted between a foot's title and our line, in millimetres of paper. */
+/** The white space painted between a foot's title and `Made with`, in millimetres of paper. */
 async function paintedGapMm(sheet: Locator): Promise<number> {
   const edges = await sheet.evaluate((svg) => {
     const rect = (part: string) => svg.querySelector(`[data-sheet-part="${part}"]`)!.getBoundingClientRect();
-    return { width: svg.getBoundingClientRect().width, titleRight: rect("page-mark-title").right, lineLeft: rect("page-mark-designed").left };
+    return { width: svg.getBoundingClientRect().width, titleRight: rect("page-mark-title").right, lineLeft: rect("page-mark-credit").left };
   });
   return ((edges.lineLeft - edges.titleRight) / edges.width) * ORDER_FORM_LAYOUT.sheet.w;
 }
 
-test.describe("the order form's foot, by plan", () => {
+test.describe("the order form's foot is the same on every plan", () => {
   test.beforeEach(async ({ page }) => {
     test.setTimeout(240_000);
     await dismissChrome(page);
     await hideDevBadge(page);
   });
 
-  test("p1. a FAIR shaper: Designed with Shaper Assistant on every page of a six-page form, clear of every title, with one link a page in the PDF", async ({
+  test("p1. a FAIR shaper: Made with on every page of a six-page form, clear of every title, with one link a page in the PDF", async ({
     page,
   }, testInfo) => {
     await asShaper(page, "free");
@@ -94,20 +90,19 @@ test.describe("the order form's foot, by plan", () => {
       ),
     );
     const pages = await openSummary(page, 6);
-    await expectFeet(pages, 6, "designed");
+    await expectFeet(pages, 6);
     const titles: string[] = [];
     for (let index = 0; index < 6; index += 1) {
       const sheet = pages.nth(index);
       titles.push((await pageMarkOf(sheet)).title);
-      // Half a millimetre is given to the browser's own rounding of the letters it paints; the page's own sums are exact.
-      expect(await paintedGapMm(sheet), `page ${index + 1}`).toBeGreaterThan(PAGE_MARK_MIN_GAP_MM - 0.5);
+      expect(await paintedGapMm(sheet), `page ${index + 1}`).toBeGreaterThan(5.5);
     }
     expect(titles).toEqual([
       "CUSTOM SURFBOARD ORDER",
       "SHAPER REFERENCE",
       "BOTTOM CONTOURS",
       "BOTTOM CONTOURS · TABLES",
-      "READING THE TABLES",
+      "BOTTOM CONTOURS · READING THE TABLES",
       "RAIL BAND REFERENCE",
     ]);
     // The order form is free: nothing on SUMMARY carries a padlock.
@@ -119,29 +114,30 @@ test.describe("the order form's foot, by plan", () => {
     expect(pdfLinks(pdf)).toEqual(Array(6).fill(SITE_LINK));
   });
 
-  test("p2. a visitor, once charging has started: the same line on both pages", async ({ page }) => {
+  test("p2. a visitor, once charging has started: Made with on both pages", async ({ page }) => {
     await asVisitor(page);
     await instructionsPreference(page, false);
-    await expectFeet(await openSummary(page, 2), 2, "designed");
+    await expectFeet(await openSummary(page, 2), 2);
   });
 
-  test("p3. a GOOD shaper: the address alone", async ({ page }) => {
+  test("p3. a GOOD shaper: Made with on both pages", async ({ page }) => {
     await asShaper(page, "low");
     await instructionsPreference(page, false);
-    await expectFeet(await openSummary(page, 2), 2, null);
+    await expectFeet(await openSummary(page, 2), 2);
   });
 
-  test("p4. an EPIC shaper with a logo: Made with, as today", async ({ page }) => {
+  test("p4. an EPIC shaper, whose sheet carries their own logo: Made with on both pages", async ({ page }) => {
     await asShaper(page, "high");
     await instructionsPreference(page, false);
-    await expectFeet(await openSummary(page, 2), 2, "made");
+    await expectFeet(await openSummary(page, 2), 2);
+    await expect(partsOn(sheetPages(page).first(), "brand-logo")).toHaveCount(1);
   });
 
-  test("p5. nothing picked (the switch off, as the live site), and before charging starts (interim): the address alone", async ({ page }) => {
+  test("p5. nothing picked (the switch off, as the live site), and before charging starts (interim): Made with on both pages", async ({ page }) => {
     await instructionsPreference(page, false);
-    await expectFeet(await openSummary(page, 2), 2, null);
+    await expectFeet(await openSummary(page, 2), 2);
     await tierView(page, "live-interim");
-    await expectFeet(await openSummary(page, 2), 2, null);
+    await expectFeet(await openSummary(page, 2), 2);
   });
 });
 
