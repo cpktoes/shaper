@@ -8,6 +8,7 @@ import { BANNER_DISMISSAL_KEY } from "../lib/models/banner-dismissal";
 import { RACK_STAND_IN_ROUTE, standInRackRows } from "../lib/models/rack-stand-in";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
 import { priceText } from "../lib/pricing/price-text";
+import { PRICING_ROUTE } from "../lib/pricing/pricing-route";
 import { SHOP_COPY } from "../lib/shop/shop-copy";
 import { hideDevBadge } from "./helpers/dev-badge";
 import { asShaper, asVisitor } from "./helpers/plan";
@@ -131,6 +132,58 @@ test.describe("YOUR BRAND's lock (plan 27-07)", () => {
       await expect(section.locator("[data-brand-add-logo]")).toBeVisible();
     });
   }
+
+  test("a1b. See Plans from Add Your Logo shows the pricing page with App Default Settings gone", async ({ page }) => {
+    await asShaper(page, "free");
+    // The settings come from the computer's gear on the desktop and from ☰ on the phone (`openAppSettings`).
+    const { dialog, section } = await openYourBrand(page);
+    await section.locator("[data-brand-add-logo]").click();
+    const lock = page.locator('[data-plan-lock="branding"]');
+    await expect(lock).toBeVisible();
+
+    await lock.locator("[data-plan-lock-see-plans]").click();
+    await expect(page).toHaveURL((url) => url.pathname === PRICING_ROUTE, SERVER);
+    await expect(lock).toHaveCount(0, WINDOW_GONE);
+    await expect(dialog).toHaveCount(0, WINDOW_GONE);
+    // Nothing is left over the page: its heading is the topmost thing where it stands, and takes a finger or a mouse.
+    const heading = page.getByRole("heading", { level: 1 });
+    await expect(heading).toBeVisible(SERVER);
+    await expect(async () => {
+      expect(
+        await heading.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          return el === top || el.contains(top);
+        }),
+      ).toBe(true);
+    }).toPass({ timeout: 10_000 });
+  });
+
+  test("a1c. Back to another page closes the settings, and a fit value still being typed is saved, not dropped", async ({
+    page,
+  }) => {
+    await page.goto("/design/outline");
+    // A step inside the app, so Back changes the page without loading it afresh.
+    const next = page.locator('[data-step="next"]');
+    await next.scrollIntoViewIfNeeded();
+    await next.click();
+    await expect(page).toHaveURL(/\/design\/rocker$/, SERVER);
+
+    const dialog = await openAppSettings(page);
+    const skin = dialog.getByRole("textbox", { name: "Deck Skin", exact: true });
+    await skin.scrollIntoViewIfNeeded();
+    const before = await skin.inputValue();
+    await skin.click();
+    await skin.fill("1/4");
+    expect(before).not.toBe('1/4"');
+    await expect(skin).toBeFocused();
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\/design\/outline$/, SERVER);
+    await expect(dialog).toHaveCount(0, WINDOW_GONE);
+    const again = await openAppSettings(page);
+    await expect(again.getByRole("textbox", { name: "Deck Skin", exact: true })).toHaveValue('1/4"');
+  });
 
   test("a2. an EPIC shaper has the form and no padlock; when the plan ends mid-visit the section turns to the line and the button, with nothing of the kept brand", async ({
     page,
