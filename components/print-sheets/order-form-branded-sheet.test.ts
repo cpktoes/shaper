@@ -149,7 +149,7 @@ for (const system of SYSTEMS) {
 
         it("moves nothing else: without the brand's own items, every page equals the free page without the wordmarks", () => {
           const brandOnly = (part: string | undefined) =>
-            part !== undefined && (part.startsWith("brand-") || part === "strip-brand-logo" || part === "strip-name" || part === "page-mark-credit");
+            part !== undefined && (part.startsWith("brand-") || part === "strip-brand-logo" || part === "strip-name");
           const freeOnly = (part: string | undefined) => part === "logo" || part === "strip-logo" || part === "strip-name";
           expect(pages.map((items) => items.filter((item) => !brandOnly(item.part)))).toEqual(
             freePages.map((items) => items.filter((item) => !freeOnly(item.part))),
@@ -160,12 +160,12 @@ for (const system of SYSTEMS) {
   }
 }
 
-describe("a free sheet keeps today's strip and page mark", () => {
-  it("the wordmark in the strip, the name at today's place, and no credit", () => {
+describe("a free sheet keeps today's strip, and has the same foot as a branded one", () => {
+  it("the wordmark in the strip, the name at today's place, and Made with at the foot (Phase 27, D-26)", () => {
     for (const system of SYSTEMS) {
       const pages = free[system].pages.map((page) => flattenItems(page.items));
       for (const items of pages) {
-        expect(byPart(items, "page-mark-credit")).toHaveLength(0);
+        expect(one<TextItem>(items, "page-mark-credit").text).toBe(PAGE_MARK_CREDIT);
         expect(byPart(items, "strip-brand-logo")).toHaveLength(0);
         const names = byPart<TextItem>(items, "strip-name");
         for (const name of names) {

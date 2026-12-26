@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FEATURES, FEATURE_IDS, LIMITS, TIER_IDS, TIER_NAMES, TIER_PRICE_CENTS, type FeatureId, type TierId } from "../entitlements/tier-table";
+import { PRICING_COPY } from "./pricing-copy";
 import { PRICING_BULLETS, PRICING_ROWS, buildPricingModel, type PricingCell, type PricingModel } from "./pricing-model";
 
 /**
@@ -37,7 +38,7 @@ describe("the cards, from the real table", () => {
 
   it("list what each tier gives, in the approved mock-up's order", () => {
     expect(bulletsOf(real, "free")).toEqual(["screens", "makers", "boards-free", "prints"]);
-    expect(bulletsOf(real, "low")).toEqual(["full-size", "boards-low", "photo", "brd", "order-form-clean"]);
+    expect(bulletsOf(real, "low")).toEqual(["full-size", "boards-low", "photo", "brd"]);
     expect(bulletsOf(real, "high")).toEqual(["cad", "long-sheet", "logo", "boards-high"]);
   });
 
@@ -59,7 +60,7 @@ describe("the table, from the real tier table", () => {
 
   it("names every feature id in at least one row", () => {
     const named = new Set(rowsOf(real).flatMap((row) => row.features));
-    expect(FEATURE_IDS).toHaveLength(12);
+    expect(FEATURE_IDS).toHaveLength(11);
     for (const id of FEATURE_IDS) expect(named.has(id), id).toBe(true);
   });
 
@@ -91,17 +92,17 @@ describe("the table, from the real tier table", () => {
     });
   });
 
-  it("says how a new board starts and how the order form prints", () => {
+  it("says how a new board starts", () => {
     expect(cellsOf(real, "new-boards")).toEqual({
       free: { kind: "word", word: "public" },
       low: { kind: "word", word: "public" },
       high: { kind: "word", word: "private" },
     });
-    expect(cellsOf(real, "order-form")).toEqual({
-      free: { kind: "word", word: "with-line" },
-      low: { kind: "word", word: "clean" },
-      high: { kind: "word", word: "logo" },
-    });
+  });
+
+  it("the order form's row reads tick, tick, Your Brand (D-27)", () => {
+    expect(cellsOf(real, "order-form")).toEqual({ free: TICK, low: TICK, high: { kind: "word", word: "brand" } });
+    expect(PRICING_COPY.table.words.brand).toBe("Your Brand");
   });
 });
 
@@ -138,11 +139,10 @@ describe("a table with something moved", () => {
     expect(model.cards[1].bullets.find((b) => b.boards)!.boards!.private).toBe(0);
   });
 
-  it("the clean order form moved to the free tier: the free card no longer says its order form carries our line", () => {
-    const model = buildPricingModel(moved({ "order-form-clean": "free" }));
-    expect(bulletsOf(model, "free")).toContain("order-form-clean");
-    expect(bulletsOf(model, "free")).not.toContain("prints");
-    expect(cellsOf(model, "order-form").free).toEqual({ kind: "word", word: "clean" });
+  it("branding moved to the low tier: the order form's row reads Your Brand there too", () => {
+    const model = buildPricingModel(moved({ branding: "low" }));
+    const brand: PricingCell = { kind: "word", word: "brand" };
+    expect(cellsOf(model, "order-form")).toEqual({ free: TICK, low: brand, high: brand });
   });
 
   it("a changed board count changes the row and the card's bullet", () => {

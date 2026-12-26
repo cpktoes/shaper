@@ -19,7 +19,7 @@ import {
  * by the dev-only stand-in (`e2e/helpers/brand.ts`): the server hands the page a fixture brand through the real handoff and
  * provider, and page 1's logo box draws the shaper's logo (part `brand-logo`) and their five lines in place of the
  * wordmark (part `logo`). Without the stand-in, a premium shaper with no logo, or a brand that could not be read, the page
- * is today's.
+ * is today's. Every page's foot reads `Made with` before the address either way (Phase 27, D-26).
  */
 
 const LINE_PARTS = [
@@ -141,10 +141,13 @@ test.describe("a premium shaper's brand on SUMMARY's page 1", () => {
     }
   });
 
-  test("a free visitor's strip keeps the wordmark and no page has the credit", async ({ page }) => {
+  test("a free visitor's strip keeps the wordmark, and every page's foot has the credit too (Phase 27, D-26)", async ({ page }) => {
     await openSummary(page);
     await expect(partsOn(sheetPages(page).nth(1), "strip-logo")).toHaveCount(1);
-    await expect(page.locator('[data-sheet-part="page-mark-credit"]')).toHaveCount(0);
+    for (const index of [0, 1]) {
+      await expect(partsOn(sheetPages(page).nth(index), "page-mark-credit")).toHaveCount(1);
+      expect(clean(await partsOn(sheetPages(page).nth(index), "page-mark-credit").textContent())).toBe("Made with");
+    }
     await expect(page.locator('[data-sheet-part="strip-brand-logo"]')).toHaveCount(0);
   });
 

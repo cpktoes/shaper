@@ -79,13 +79,12 @@ describe("the features", () => {
     for (const feature of FEATURE_IDS) expect(TIER_IDS, feature).toContain(FEATURES[feature]);
   });
 
-  it("the twelve feature ids later phases read are all there, under these exact names", () => {
+  it("the eleven feature ids later phases read are all there, under these exact names", () => {
     expect(FEATURE_IDS).toEqual(
       expect.arrayContaining([
         "private-boards",
         "private-by-default",
         "full-size-printing",
-        "order-form-clean",
         "photo-trace",
         "brd-export",
         "brd-open",
@@ -148,9 +147,9 @@ describe("today's Pro bundle", () => {
     expect(new Set(TODAY_PRO_FEATURES).size).toBe(TODAY_PRO_FEATURES.length);
   });
 
-  it("leaves the .brd file, photo tracing, full-size printing and the clean order form out: they are free today", () => {
+  it("leaves the .brd file, photo tracing and full-size printing out: they are free today", () => {
     const today: readonly string[] = TODAY_PRO_FEATURES;
-    for (const feature of ["brd-export", "brd-open", "photo-trace", "full-size-printing", "order-form-clean"]) {
+    for (const feature of ["brd-export", "brd-open", "photo-trace", "full-size-printing"]) {
       expect(today, feature).not.toContain(feature);
     }
   });

@@ -10,7 +10,7 @@ import { FEATURE_IDS } from "./tier-table";
  * the house idiom (`lib/entitlements/switch-source.test.ts`): read the real files, strip comments, check a structural
  * property, and try each detector on an invented source before trusting it.
  *
- * Why it matters to a shaper: four things are locked in the page alone, and that is a gap the founder accepted. A
+ * Why it matters to a shaper: three things are locked in the page alone, and that is a gap the founder accepted. A
  * list nobody checks drifts: a gate is dropped in a tidy-up, a new feature ships with no lock anywhere, or a lock
  * creeps onto a shaper's own files. So this test fails, in one plain sentence, when
  *
@@ -31,10 +31,10 @@ const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const LIST_FILE = "lib/entitlements/enforcement.ts";
 
 /**
- * SRV-03's own four names, typed here once on purpose: the requirement's wording, to hold the list to. Full-size
- * printing, the order form without our line, photo tracing, and opening a `.brd` as a board.
+ * SRV-03's own names, typed here once on purpose: the requirement's wording, to hold the list to. Full-size printing,
+ * photo tracing, and opening a `.brd` as a board.
  */
-const SRV_03_PAGE_ONLY = ["full-size-printing", "order-form-clean", "photo-trace", "brd-open"] as const;
+const SRV_03_PAGE_ONLY = ["full-size-printing", "photo-trace", "brd-open"] as const;
 
 function stripComments(source: string): string {
   return source
@@ -212,7 +212,7 @@ const NEVER_LOCKED: Readonly<Record<string, string>> = NEVER_LOCKED_FILES;
 const pairsOf = (list: FileLists): [string, string][] => Object.entries(list).flatMap(([feature, files]) => files.map((file): [string, string] => [feature, file]));
 
 describe("every feature is placed once: the page alone locks it, or the server refuses it", () => {
-  it("the page-only features are exactly SRV-03's four: full-size printing, the clean order form, photo tracing and opening a .brd", () => {
+  it("the page-only features are exactly SRV-03's three: full-size printing, photo tracing and opening a .brd", () => {
     expect(Object.keys(PAGE_ONLY).sort()).toEqual([...SRV_03_PAGE_ONLY].sort());
   });
 
@@ -227,10 +227,10 @@ describe("every feature is placed once: the page alone locks it, or the server r
     expect(Object.keys(SERVER_ENFORCED).sort()).toEqual(
       ["branding", "brd-export", "dxf-export", "long-sheet", "private-boards", "private-by-default", "shop-logo", "step-export"].sort(),
     );
-    expect(FEATURE_IDS).toHaveLength(12);
+    expect(FEATURE_IDS).toHaveLength(11);
   });
 
-  it("isPageOnly answers yes for the four and no for the eight", () => {
+  it("isPageOnly answers yes for the three and no for the eight", () => {
     for (const id of FEATURE_IDS) expect(isPageOnly(id), id).toBe((SRV_03_PAGE_ONLY as readonly string[]).includes(id));
   });
 
@@ -249,8 +249,8 @@ describe("every feature is placed once: the page alone locks it, or the server r
 describe("every file the lists name is there", () => {
   const everyFile = [...new Set([...Object.values(PAGE_ONLY).flat(), ...Object.values(SERVER_ENFORCED).flat(), ...Object.keys(NEVER_LOCKED)])];
 
-  it("the lists name five gate files, six server files and five files behind a shaper's own data", () => {
-    expect(new Set(Object.values(PAGE_ONLY).flat()).size).toBe(5);
+  it("the lists name four gate files, six server files and five files behind a shaper's own data", () => {
+    expect(new Set(Object.values(PAGE_ONLY).flat()).size).toBe(4);
     expect(new Set(Object.values(SERVER_ENFORCED).flat()).size).toBe(6);
     expect(Object.keys(NEVER_LOCKED)).toHaveLength(5);
   });

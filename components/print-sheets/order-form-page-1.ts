@@ -38,7 +38,6 @@ import {
   RAIL_SECTION_KEYS,
   RAIL_SECTION_TITLES,
   dimensionsRow,
-  pageMarkCreditOf,
   pageOfText,
 } from "./order-form-words";
 import { boxItem, ruleItem, textItem, type SheetItem, type SheetPage } from "./sheet-page";
@@ -515,7 +514,7 @@ export function buildPage1(input: OrderFormSheetInput, page: number, of: number)
       ...tickItems([words.leash.cup, words.leash.drillHole], frame.leash),
       ...formBoxItems(frame.finish, words.finish.caption, null, "box-finish", undefined, BOX_LOOK),
       ...tickItems([words.finish.sanded, words.finish.glossAndPolish], frame.finish),
-      ...pageMarkItems(PAGE_TITLES.orderForm, page, of, MARK_LOOK, pageMarkCreditOf(input)),
+      ...pageMarkItems(PAGE_TITLES.orderForm, page, of, MARK_LOOK),
     ],
   };
 }

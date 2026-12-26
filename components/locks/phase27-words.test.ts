@@ -27,9 +27,7 @@ import { describe, expect, it } from "vitest";
 import { THREE_D_COPY } from "@/components/3d/three-d-copy";
 import { YOUR_BRAND_COPY } from "@/components/brand/your-brand-copy";
 import { PHOTO_GUIDE_COPY } from "@/components/outline/photo-guide-copy";
-import { PAGE2_MARK_LOOK } from "@/components/print-sheets/order-form-page-2";
-import { PAGE_MARK_DESIGNED, PAGE_MARK_SITE, pageMarkTitle, pageOfText } from "@/components/print-sheets/order-form-words";
-import { BOTTOM_SHEET_COPY } from "@/components/summary/bottom-sheet-draw";
+import { PAGE_MARK_CREDIT, PAGE_MARK_SITE, pageOfText } from "@/components/print-sheets/order-form-words";
 import { PRODUCTS } from "@/lib/billing/stripe-catalog";
 import { lockTierOf } from "@/lib/entitlements/lock";
 import { TIER_IDS, TIER_NAMES, TIER_PRICE_CENTS, type PaidTierId, type TierId } from "@/lib/entitlements/tier-table";
@@ -194,15 +192,8 @@ export function phase27Words(): WordsEntry[] {
   add("The heading over the sign-in card, from the second button", visitorPrints, LOCK_COPY.print.signUpHeading);
 
   on("The order form, on screen and on paper");
-  const freeSheet = `a visitor and ${FAIR}`;
-  const address = PAGE_MARK_SITE.text;
-  add("The foot of every page", freeSheet, `${PAGE_MARK_DESIGNED} ${address} · ${pageOfText(1, 2)}`, `${address} · ${pageOfText(1, 2)}`);
-  // The two bottom sheets only a big or busy board prints. The foot prints its title in capitals.
-  const footTitle = (title: string) => pageMarkTitle(title, "designed", 5, 6, PAGE2_MARK_LOOK).toUpperCase();
-  for (const title of [BOTTOM_SHEET_COPY.marksPageTitle, BOTTOM_SHEET_COPY.notesPageTitle]) {
-    const short = footTitle(title);
-    add(`The title at the foot of the ${title.split(" · ")[1]} sheet`, `${freeSheet}, on a board whose bottom takes extra sheets`, short, title.toUpperCase());
-  }
+  const foot = `${PAGE_MARK_SITE.text} · ${pageOfText(1, 2)}`;
+  add("The foot of every page", "everyone, on every plan, with or without a logo, and before charging starts too", `${PAGE_MARK_CREDIT} ${foot}`, foot);
 
   on("When a plan ends while the page is open");
   const refusedToday: Record<LockRefusalFeature, string> = {
@@ -467,15 +458,6 @@ describe("every new word of the phase, on the founder's page and in the code", (
     }
     for (const product of PRODUCTS) expect(words).toContain(product.name);
     expect(words.filter((text) => text.includes(ROLL_METRIC)).length).toBeGreaterThanOrEqual(2);
-  });
-
-  it("shows each of the two shortened foot titles really shortened", () => {
-    const feet = WORDS.filter(({ place }) => place.startsWith("The title at the foot"));
-    expect(feet).toHaveLength(2);
-    for (const { words, today } of feet) {
-      expect(today!.endsWith(words)).toBe(true);
-      expect(words.length).toBeLessThan(today!.length);
-    }
   });
 
   it("the check itself catches a changed word, a missing row, a row of its own and a name in lower case", () => {

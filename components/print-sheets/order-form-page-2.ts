@@ -18,15 +18,11 @@ import { ORDER_FORM_LAYOUT } from "./order-form-layout";
 import type { OrderFormSheetInput } from "./order-form-input";
 import {
   PAGE_MARK_CREDIT,
-  PAGE_MARK_DESIGNED,
   PAGE_MARK_SITE,
   PAGE_TITLES,
   finSetupLabel,
   identificationStrip,
-  pageMarkCreditOf,
-  pageMarkTitle,
   pageOfText,
-  type PageMarkCredit,
 } from "./order-form-words";
 import {
   finPlacementContentMm,
@@ -153,19 +149,11 @@ export function pageMarkHeightMm(look: PageMarkLook = PAGE2_MARK_LOOK): number {
  * The page mark at the foot of a sheet: the page's title in tracked capitals at the left; at the right the site address
  * (a link, one per page) then `Page N of M`. `of` is the sheet count actually about to print.
  *
- * `credit` (`pageMarkCreditOf`) is what ends one space left of the address, in the mark's own size and grey, with no link of
- * its own — so the page still carries exactly one link. A branded sheet's is `Made with` (Phase 19, D-12, D-22), which reads
- * `Made with www.ShaperAssistant.com · Page N of M`; a free sheet's, once charging has started, is
- * `Designed with Shaper Assistant ·` (Phase 27, D-10), beside which a title too long to stand clear drops its lead
- * (`pageMarkTitle`). With neither, the mark is the address and the page number alone.
+ * `Made with` ends one space left of the address, in the mark's own size and grey, with no link of its own, so the page
+ * still carries exactly one link. Every order form carries it (Phase 27, D-26): `Made with www.ShaperAssistant.com · Page N
+ * of M`. Every title prints whole and stands clear of it (`order-form-foot.test.ts` measures each one).
  */
-export function pageMarkItems(
-  title: string,
-  page: number,
-  of: number,
-  look: PageMarkLook = PAGE2_MARK_LOOK,
-  credit: PageMarkCredit = null,
-): SheetItem[] {
+export function pageMarkItems(title: string, page: number, of: number, look: PageMarkLook = PAGE2_MARK_LOOK): SheetItem[] {
   const content = sheetContentBox();
   const type = { microPt: look.microPt };
   const top = content.y + content.h - pageMarkHeightMm(look);
@@ -180,27 +168,23 @@ export function pageMarkItems(
     textItem({
       x: content.x,
       y: baseline,
-      text: pageMarkTitle(title, credit, page, of, look).toUpperCase(),
+      text: title.toUpperCase(),
       sizePt: type.microPt,
       weight: 800,
       color: L.palette.inkMuted,
       letterSpacingEm: L.captionTrackingEm,
       part: "page-mark-title",
     }),
-    ...(credit !== null
-      ? [
-          textItem({
-            x: addressX - spaceWidth,
-            y: baseline,
-            text: credit === "made" ? PAGE_MARK_CREDIT : PAGE_MARK_DESIGNED,
-            sizePt: type.microPt,
-            weight: 400,
-            color: L.palette.inkMuted,
-            align: "right",
-            part: credit === "made" ? "page-mark-credit" : "page-mark-designed",
-          }),
-        ]
-      : []),
+    textItem({
+      x: addressX - spaceWidth,
+      y: baseline,
+      text: PAGE_MARK_CREDIT,
+      sizePt: type.microPt,
+      weight: 400,
+      color: L.palette.inkMuted,
+      align: "right",
+      part: "page-mark-credit",
+    }),
     textItem({
       x: addressX,
       y: baseline,
@@ -487,7 +471,7 @@ export function buildPage2(input: OrderFormSheetInput, page: number, of: number)
       sheetBorderItem(),
       ...identificationStripItems(input),
       ...page2BodyItems(input, page2Frame(page2FloorsFor(input))),
-      ...pageMarkItems(PAGE_TITLES.reference, page, of, PAGE2_MARK_LOOK, pageMarkCreditOf(input)),
+      ...pageMarkItems(PAGE_TITLES.reference, page, of),
     ],
   };
 }

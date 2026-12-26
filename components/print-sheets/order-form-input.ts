@@ -56,9 +56,8 @@ export interface OrderFormSheetInput {
   printShade: string;
   /**
    * A premium shaper's own logo and lines, printed in page 1's logo box in place of the wordmark (Phase 19). Set only when
-   * the server said the account is premium and a logo is stored (D-05, D-23); `null` prints today's sheet byte for byte.
+   * the server said the account is premium and a logo is stored (D-05, D-23); `null` prints our own logo there. The
+   * pages' foot is the same either way (Phase 27, D-26).
    */
   brand: SheetBrand | null;
-  /** Print `Designed with Shaper Assistant` at every page's foot (Phase 27, D-10); left out means no. A `brand` always wins over it. */
-  designedWith?: boolean;
 }
