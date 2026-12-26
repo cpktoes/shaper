@@ -25,13 +25,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { THREE_D_COPY } from "@/components/3d/three-d-copy";
-import { rackPrivateCountText } from "@/components/setup/rack-config";
+import { countedPrivateAllowance, rackPrivateCountText } from "@/components/setup/rack-config";
 import { YOUR_BRAND_COPY } from "@/components/brand/your-brand-copy";
 import { PHOTO_GUIDE_COPY } from "@/components/outline/photo-guide-copy";
 import { PAGE_MARK_CREDIT, PAGE_MARK_SITE, pageOfText } from "@/components/print-sheets/order-form-words";
 import { PRODUCTS } from "@/lib/billing/stripe-catalog";
 import { lockTierOf } from "@/lib/entitlements/lock";
-import { LIMITS, TIER_IDS, TIER_NAMES, TIER_PRICE_CENTS, type PaidTierId, type TierId } from "@/lib/entitlements/tier-table";
+import { LIMITS, TIER_IDS, TIER_NAMES, TIER_PRICE_CENTS, tierHas, type PaidTierId, type TierId } from "@/lib/entitlements/tier-table";
 import { formatMark } from "@/lib/geometry/measure-display";
 import { LONG_SHEET_LOCKED_CAPTION, LONG_SHEET_ROLL_WIDTH_MM, longSheetCaption } from "@/lib/geometry/template";
 import { monthOfYearText, priceText } from "@/lib/pricing/price-text";
@@ -186,17 +186,25 @@ export function phase27Words(): WordsEntry[] {
   add("The note when a mouse rests on it, and what a screen reader says", privateBoards, SHOP_COPY.mark.pagePrivate);
 
   on("The save box");
-  const lead = (input: { unreadable?: boolean; locked?: boolean }) =>
+  /** One plan's line, from the same table and rules the box reads. `used` null: the count is not in. */
+  const lead = (tier: TierId, { used = null, unreadable = false }: { used?: number | null; unreadable?: boolean } = {}) =>
     `${saveBoxLead({
       live: true,
-      unreadable: input.unreadable ?? false,
-      locked: input.locked ?? false,
-      tierName: TIER_NAMES[lockTierOf("private-boards")],
+      unreadable,
+      startsPrivate: tierHas(tier, "private-by-default"),
+      locked: !tierHas(tier, "private-boards"),
+      privateTierName: TIER_NAMES[lockTierOf("private-boards")],
+      ownTierName: TIER_NAMES[tier],
+      allowance: countedPrivateAllowance({ limits: LIMITS[tier], signedIn: true, planUnread: unreadable }),
+      used,
     })}${SHOP_COPY.saveBox.link}`;
   const leadToday = `${SHOP_COPY.saveBox.lead}${SHOP_COPY.saveBox.link}`;
-  add("The line under the board's name", FAIR, lead({ locked: true }), leadToday);
-  add("The same line, on the plan with some private boards", GOOD, lead({}), leadToday);
-  add("The same line, when a shaper's plan can't be read for a moment", "any signed-in shaper, rarely", lead({ unreadable: true }), leadToday);
+  add("The line under the board's name", FAIR, lead("free"), leadToday);
+  add("The same line, on the plan with some private boards", `${GOOD}, with two private boards`, lead("low", { used: 2 }), leadToday);
+  add("The same line, with no private board yet", GOOD, lead("low", { used: 0 }), leadToday);
+  add("The same line, for the moment before the number is in, or if it can't be read", GOOD, lead("low"), leadToday);
+  add("The same line, on the plan whose boards start private", EPIC, lead("high"), leadToday);
+  add("The same line, when a shaper's plan can't be read for a moment", "any signed-in shaper, rarely", lead("free", { unreadable: true }), leadToday);
 
   on("When a visitor presses Print");
   const visitorPrints = "a visitor printing anything the free plan includes";
@@ -227,6 +235,9 @@ export function phase27Words(): WordsEntry[] {
   for (const feature of LOCK_REFUSAL_FEATURES) {
     add(refusedPlace[feature], "a shaper whose plan has just ended", lockRefusal(feature), refusedToday[feature]);
   }
+
+  on("The sign-in card");
+  add("The line under it, which goes to the pricing page", "a visitor, wherever the card opens", PRICING_COPY.signInCardLink);
 
   on("The foot of every page of the site");
   add("A new link before Terms and Privacy", "everyone", PRICING_COPY.footerLink);

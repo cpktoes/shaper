@@ -19,6 +19,7 @@ import {
   type FitDefaultsPreference,
 } from "@/lib/fit-defaults-preference";
 import { parseHiddenBlankMakersColumn } from "@/lib/blank-makers-preference";
+import { rackShopState } from "@/lib/models/rack-models";
 import { parseRackOrderColumn } from "@/lib/models/rack-order";
 import { parseStarredBlanksText, type StarredBlank } from "@/lib/starred-blanks-preference";
 import { brandFromRow, type StoredBrand } from "@/lib/brand-preference";
@@ -64,6 +65,22 @@ export async function listModels(clerkId: string): Promise<ListedModel[]> {
     .from(models)
     .where(eq(models.clerkUserId, clerkId))
     .orderBy(desc(models.updatedAt), desc(models.id));
+}
+
+/**
+ * How many of one shaper's saved boards are private (Phase 27, D-31), for the save box's line. A board counts exactly when
+ * the Board Rack marks it PRIVATE: `rackShopState` is the rack's own word on that, so a board the founder hid from the Shop
+ * is not one. Only the two columns that decide it are read, never a board's design. (A stored board too damaged to open is
+ * counted here and left off the rack; there is no other difference between the two numbers.)
+ *
+ * Asked by `app/api/private-boards/route.ts` with the session's own id. Read-only contract, same register as `listModels`:
+ * one `select`, nothing written. A database error is left to propagate; the route turns it into "not known".
+ */
+export async function countPrivateBoards(clerkId: string): Promise<number> {
+  const rows = await db.select({ isPublic: models.isPublic, hiddenAt: models.hiddenAt })
+    .from(models)
+    .where(eq(models.clerkUserId, clerkId));
+  return rows.filter((row) => rackShopState(row) === "private").length;
 }
 
 /**

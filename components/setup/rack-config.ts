@@ -54,13 +54,33 @@ export function rackHeadingLine(count: number, kind: RackKind, viaMenu: boolean 
 }
 
 /**
+ * How many private boards a plan has, when that is a number of its own to count against, or null (Phase 27, D-29, D-31):
+ * the one rule for which plans have a private count, asked by the rack's heading below and by the save box.
+ *
+ * Only a plan whose private boards are counted apart from its saved boards has one. So null with no limit on either (the
+ * live site before charging starts), with no private boards at all, and where every saved board may be private; null too
+ * for a visitor, and while a shaper's plan can't be read.
+ */
+export function countedPrivateAllowance({
+  limits,
+  signedIn,
+  planUnread,
+}: {
+  limits: { savedBoards: number | null; privateBoards: number | null };
+  signedIn: boolean;
+  planUnread: boolean;
+}): number | null {
+  const { savedBoards, privateBoards } = limits;
+  if (!signedIn || planUnread || savedBoards === null || privateBoards === null) return null;
+  return privateBoards === 0 || privateBoards === savedBoards ? null : privateBoards;
+}
+
+/**
  * How much of the private allowance is used, beside the heading's line, or null where there is nothing to say (Phase 27,
  * D-29, the founder 2026-12-26: "how many of the private board allowance you've used"): `2 of 5 private boards used`.
  *
- * Only a plan whose private boards are counted apart from its saved boards has a count to read. So null with no limit on
- * either (the live site before charging starts), with no private boards at all, and where every saved board may be private;
- * null too for a visitor, and while a shaper's plan can't be read. A count over the allowance is said as it is, since
- * nothing is ever taken away. `used` is the rack's own private boards: one the founder hid is a public board he hid.
+ * Only a plan with a counted allowance has one to read (`countedPrivateAllowance` above). A count over the allowance is
+ * said as it is, since nothing is ever taken away. `used` is the rack's own private boards: one the founder hid is a public board he hid.
  */
 export function rackPrivateCountText({
   used,
@@ -73,10 +93,8 @@ export function rackPrivateCountText({
   signedIn: boolean;
   planUnread: boolean;
 }): string | null {
-  const { savedBoards, privateBoards } = limits;
-  if (!signedIn || planUnread || savedBoards === null || privateBoards === null) return null;
-  if (privateBoards === 0 || privateBoards === savedBoards) return null;
-  return RACK_COPY.privateUsed(used, privateBoards);
+  const allowance = countedPrivateAllowance({ limits, signedIn, planUnread });
+  return allowance === null ? null : RACK_COPY.privateUsed(used, allowance);
 }
 
 /** The Shop row a saved board's ⋯ menu offers: the premium tick, the one-way `Make public…`, the founder's Unhide, the

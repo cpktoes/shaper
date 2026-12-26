@@ -86,6 +86,7 @@ export function PrintAccountDialog({ open, onOpenChange }: PrintAccountDialogPro
           start={start}
           overWindow={CARD_OVER_LOCK}
           refreshOnSignIn
+          onSeePricing={() => onOpenChange(false)}
         />
       </DialogContent>
     </Dialog>

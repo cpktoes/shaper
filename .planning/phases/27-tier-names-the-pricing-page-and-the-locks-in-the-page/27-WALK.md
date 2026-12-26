@@ -92,6 +92,7 @@ Sign out, then pick **FAIR**.
 - [ ] **The Overview Sheet in Print Template, and Print Overview on a .brd preview.** The same window.
 - [ ] **Sign In** in that window opens the sign-in card under "Sign in to print".
 - [ ] **Sign Up** opens the same card under "Create a free account". It is one card for both. The sign-in service can't open it on its create side, so a new shaper types an email and carries on from there. Is that clear enough?
+- [ ] **"See plans and pricing" stands under every sign-in card.** Press it from the top bar's Sign in, from Save, from one of the small windows, and from Sign in to rate on a board in the Shop. The card and anything under it close, the pricing page shows, and Back brings your board as you left it. On your iPhone, see how far you have to scroll the card to reach the line.
 - [ ] The pricing page opens, with no card marked "Your plan".
 
 ### Signing in from the small windows
@@ -109,8 +110,9 @@ No test can really sign in, so this part is only proven by you.
 Start a new board and press **Save**. Read the small line under the board's name, then close the box without saving.
 
 - [ ] As FAIR: private boards come with GOOD.
-- [ ] As GOOD: you can make one private from your rack.
-- [ ] As EPIC: no line at all.
+- [ ] As GOOD: "You can make 5 private from your rack, and you've used 2." The number is your own private boards, the same as beside the Board Rack's heading. It lands a moment after the box opens, and the box doesn't move.
+- [ ] As EPIC: "On the EPIC plan, all boards are saved private, but you can choose to make them public."
+- [ ] **How the Shop works** follows the line each time.
 
 ### Your own data
 

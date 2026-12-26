@@ -15,7 +15,8 @@ import { PRIVACY_ROUTE } from "@/lib/privacy/copy";
  * small muted type. No "use client": it holds no state.
  */
 
-const CONSENT_LINK = "font-bold text-surf-accent-ink underline-offset-4 hover:underline focus-ring-accent";
+/** The link style of the lines under the card. The pricing link beneath this one wears it too. */
+export const CONSENT_LINK = "font-bold text-surf-accent-ink underline-offset-4 hover:underline focus-ring-accent";
 
 export function SignUpConsent() {
   return (

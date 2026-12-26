@@ -61,7 +61,10 @@ export interface PlanLockDialogProps {
   subject: LockSubject;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Also told when See Plans is pressed, for a pop-up under this window that would otherwise cover the pricing page. */
+  /**
+   * Also told when the shaper leaves for the pricing page (See Plans, or the link under the sign-in card), for a pop-up
+   * under this window that would otherwise cover it.
+   */
   onSeePlans?: () => void;
 }
 
@@ -80,6 +83,11 @@ export function PlanLockDialog({ subject, open, onOpenChange, onSeePlans }: Plan
     wasSignedIn.current = signedIn;
     if (open && justSignedIn) onOpenChange(false);
   }, [open, signedIn, onOpenChange]);
+
+  const leaveForPricing = () => {
+    onOpenChange(false);
+    onSeePlans?.();
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -123,10 +131,7 @@ export function PlanLockDialog({ subject, open, onOpenChange, onSeePlans }: Plan
           <Link
             href={PRICING_ROUTE}
             data-plan-lock-see-plans
-            onClick={() => {
-              onOpenChange(false);
-              onSeePlans?.();
-            }}
+            onClick={leaveForPricing}
             className={cn(buttonVariants(), SEE_PLANS_CLASS)}
           >
             {LOCK_COPY.seePlans}
@@ -139,6 +144,7 @@ export function PlanLockDialog({ subject, open, onOpenChange, onSeePlans }: Plan
             title={LOCK_COPY.visitor.signInHeading}
             overWindow={CARD_OVER_LOCK}
             refreshOnSignIn
+            onSeePricing={leaveForPricing}
           />
         )}
       </DialogContent>

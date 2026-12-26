@@ -58,18 +58,28 @@
  * `refreshOnSignIn` reads the page again as the card closes itself for a session: those windows go by the server's answer
  * on the page and this card by Clerk's, and if the page's answer is behind (the redraw after a sign-in failed), Sign In
  * would flash shut on every press until a reload. Left out, as every other opener leaves them, the card is unchanged.
+ *
+ * Phase 27, plan 27-15 (D-30) adds "See plans and pricing" under the consent line, once charging has started. It is a link
+ * the app follows without reloading, so the board on the screen, its undo history and its unsaved changes are all still
+ * there. A press closes the card first, because the top bar and the phone's menu stay up from page to page (and because a
+ * shaper may already be on the pricing page, where nothing would move), and `onSeePricing` tells a window under the card to
+ * close with it. Like the consent line it is this app's frame, never part of Clerk's form.
  */
 
 import { SignIn, useUser } from "@clerk/nextjs";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, type ComponentProps } from "react";
-import { SignUpConsent } from "@/components/auth/sign-up-consent";
+import { CONSENT_LINK, SignUpConsent } from "@/components/auth/sign-up-consent";
+import { useEntitlements } from "@/components/entitlements-provider";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { PRICING_COPY } from "@/lib/pricing/pricing-copy";
+import { PRICING_ROUTE } from "@/lib/pricing/pricing-route";
 import { cn } from "@/lib/utils";
 
 /** Which side of the one card an opener asks for: signing in (the default) or creating an account. */
@@ -87,6 +97,28 @@ interface SignInDialogProps {
   overWindow?: { ground: ComponentProps<typeof DialogContent>["overlay"]; edge: string };
   /** Also for those windows: read the page again when the card closes itself for a session. See the header. */
   refreshOnSignIn?: boolean;
+  /** Told when the pricing link is pressed, for a window under the card that would otherwise cover the pricing page. */
+  onSeePricing?: () => void;
+}
+
+/** The card's last line, "See plans and pricing" (D-30). Nothing until charging has started. */
+export function SignInPricingLink({ onPress }: { onPress: () => void }) {
+  const { live } = useEntitlements();
+  if (!live) return null;
+  return (
+    // The finger's 44-dot box is taken from the air around the line, so a phone's card grows by the line alone.
+    <p className="text-center text-xs coarse:-my-3">
+      <Link
+        href={PRICING_ROUTE}
+        data-sign-in-pricing
+        onClick={onPress}
+        // Text in a line for a mouse, and 44 dots tall for a finger.
+        className={cn(CONSENT_LINK, "coarse:inline-flex coarse:min-h-11 coarse:items-center")}
+      >
+        {PRICING_COPY.signInCardLink}
+      </Link>
+    </p>
+  );
 }
 
 export function SignInDialog({
@@ -96,6 +128,7 @@ export function SignInDialog({
   start = "sign-in",
   overWindow,
   refreshOnSignIn = false,
+  onSeePricing,
 }: SignInDialogProps) {
   const { isSignedIn } = useUser();
   const router = useRouter();
@@ -121,6 +154,12 @@ export function SignInDialog({
         </DialogHeader>
         <SignIn routing="hash" withSignUp />
         <SignUpConsent />
+        <SignInPricingLink
+          onPress={() => {
+            onOpenChange(false);
+            onSeePricing?.();
+          }}
+        />
       </DialogContent>
     </Dialog>
   );

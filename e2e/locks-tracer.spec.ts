@@ -497,8 +497,12 @@ test.describe("the locks' tracer: Open as a Board, its window and the way to the
           await expect(grounds, what).toHaveCount(3);
           await expect(grounds.nth(2), what).toHaveCSS("opacity", "1");
           await expect(card, what).toHaveCSS("box-shadow", edge);
-          const spot = await spotNearTop(small);
-          expect(spot.y, what).toBeLessThan((await card.boundingBox())!.y - 2);
+          // On the small window where it stands above the card. The print window is no taller than a card that carries
+          // "See plans and pricing" (D-30), so there the spot is above the card, on the same ground, and far enough off
+          // that a phone does not take the tap for one meant for the card.
+          const above = await spotNearTop(small);
+          const cardTop = (await card.boundingBox())!.y;
+          const spot = above.y < cardTop - 2 ? above : { x: above.x, y: cardTop - 30 };
           expect(await topmostAt(page, spot), what).toBe("dialog-overlay");
 
           if (way === "Escape") await page.keyboard.press("Escape");

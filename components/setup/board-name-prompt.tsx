@@ -9,16 +9,19 @@
  * without the premium mark saves a public one, so under the field one muted line says so —
  * `Saved boards join the Community Board Shop. Private boards are a premium feature.` — with
  * `How the Shop works` a plain link to the Privacy page, in the legal pages' own link style (D-02,
- * D-19, D-29). A shaper whose new boards start private sees no line. Which is which is the tier's
+ * D-19, D-29). A shaper whose new boards start private sees no line there. Which is which is the tier's
  * answer for private-by-default (`useEntitlements().has("private-by-default")`, Phase 25), the server's
  * hand-off, never a claim read in the browser. A name the Shop can't show is refused by the server
  * (D-17): the store throws `BlockedNameError` and the error slot reads the one refusal sentence,
  * the typed name kept in the field. With no display name on the account the store throws `NoDisplayNameError` after
  * opening the Pick a display name box, and this prompt closes so that box is the only dialog open (quick 261215-s5k).
  *
- * Phase 27 (D-14, D-16): once charging has started the line reads by plan, by one rule (`saveBoxLead`): which plan private
- * boards come with, or that a board can be made private from the rack, or, for a shaper whose record could not be read,
- * only that saved boards join the Shop. Until then it is the line above, word for word.
+ * Phase 27 (D-14, D-16, D-31, D-32): once charging has started the line reads by plan, by one rule (`saveBoxLead`): which
+ * plan private boards come with; how many the plan has and how many are used; that this plan's boards are saved private; or,
+ * for a shaper whose record could not be read, only that saved boards join the Shop. Until then it is the line above, word
+ * for word, and none for a shaper whose boards start private. The number used is read from the server as the box opens
+ * (`usePrivateCount`), for the plan with a counted allowance alone. Saving never waits for it, and the box keeps room for
+ * the longest form of the sentence from the start, so nothing moves when the number lands.
  */
 
 import { useState } from "react";
@@ -34,6 +37,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useEntitlements } from "@/components/entitlements-provider";
 import { useLock } from "@/components/locks/use-lock";
+import { countedPrivateAllowance } from "@/components/setup/rack-config";
+import { usePrivateCount } from "@/components/setup/use-private-count";
 import { lockTierOf } from "@/lib/entitlements/lock";
 import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 import { saveBoxLead, SHOP_COPY } from "@/lib/shop/shop-copy";
@@ -71,10 +76,22 @@ export function BoardNamePrompt({
   initialName = "",
   initialError = null,
 }: BoardNamePromptProps) {
-  // The line says new boards start public, so it asks whether this tier starts them private (Phase 25).
-  const premium = useEntitlements().has("private-by-default");
-  const { live, unreadable } = useEntitlements();
+  const { tier, live, unreadable, signedIn, limits, has } = useEntitlements();
   const privateLock = useLock("private-boards");
+  // How many private boards the plan has, when that is a number to count against, and how many are used (D-31).
+  const allowance = countedPrivateAllowance({ limits, signedIn, planUnread: unreadable });
+  const used = usePrivateCount(open, allowance);
+  const lead = saveBoxLead({
+    live,
+    unreadable,
+    // Whether this tier starts new boards private (Phase 25).
+    startsPrivate: has("private-by-default"),
+    locked: privateLock === "padlock",
+    privateTierName: TIER_NAMES[lockTierOf("private-boards")],
+    ownTierName: TIER_NAMES[tier],
+    allowance,
+    used,
+  });
   const [name, setName] = useState(initialName);
   const [error, setError] = useState<string | null>(initialError);
   const [saving, setSaving] = useState(false);
@@ -151,20 +168,23 @@ export function BoardNamePrompt({
             }}
           />
           {error && <p className="text-sm text-destructive">{error}</p>}
-          {!premium && (
-            <p data-save-box-shop-line className="mt-1 text-xs text-surf-ink-muted">
-              {!live && <>{SHOP_COPY.saveBox.lead}</>}
-              {live &&
-                saveBoxLead({
-                  live,
-                  unreadable,
-                  locked: privateLock === "padlock",
-                  tierName: TIER_NAMES[lockTierOf("private-boards")],
-                })}
-              <Link href="/privacy" className={LINK}>
-                {SHOP_COPY.saveBox.link}
-              </Link>
-            </p>
+          {lead !== null && (
+            // One cell: the line, and under it an unseen copy of its longest form ("none yet" outruns any number), so
+            // the box is as tall before the number lands as after.
+            <div className="grid *:[grid-area:1/1]">
+              <p data-save-box-shop-line className="mt-1 text-xs text-surf-ink-muted">
+                {lead}
+                <Link href="/privacy" className={LINK}>
+                  {SHOP_COPY.saveBox.link}
+                </Link>
+              </p>
+              {allowance !== null && (
+                <p aria-hidden data-save-box-room className="invisible mt-1 text-xs">
+                  {SHOP_COPY.saveBox.leadAllowance(allowance, 0)}
+                  <span className="font-bold">{SHOP_COPY.saveBox.link}</span>
+                </p>
+              )}
+            </div>
           )}
         </div>
         <DialogFooter>
