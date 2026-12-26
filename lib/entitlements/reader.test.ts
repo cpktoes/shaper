@@ -171,8 +171,8 @@ describe("entitlementsFor: who has what", () => {
     for (const row of outsideInterim) expect(row.signedIn, row.shaper).toBe("either");
   });
 
-  it("nothing new is locked on today's site: with the switch off every account, marked or not, has all five features that are free today", () => {
-    expect([...NEW_LOCKS].sort()).toEqual(["brd-export", "brd-open", "full-size-printing", "order-form-clean", "photo-trace"]);
+  it("nothing new is locked on today's site: with the switch off every account, marked or not, has all four features that are free today", () => {
+    expect([...NEW_LOCKS].sort()).toEqual(["brd-export", "brd-open", "full-size-printing", "photo-trace"]);
     for (const record of [null, LOW, HIGH, { grantTier: "pro", grantEndsAt: null }]) {
       const answer = entitlementsFor({ record, mode: "off", signedIn: true, view: null, now: NOW });
       for (const feature of NEW_LOCKS) expect(answer.has(feature), `${record?.grantTier ?? "no record"}: ${feature}`).toBe(true);
@@ -244,7 +244,6 @@ describe("the interim state (Phase 26, D-11): from go-live until charging starts
     // And nothing that is free today is locked.
     expect(answer.has("brd-open")).toBe(true);
     expect(answer.has("full-size-printing")).toBe(true);
-    expect(answer.has("order-form-clean")).toBe(true);
     expect(answer.has("photo-trace")).toBe(true);
   });
 

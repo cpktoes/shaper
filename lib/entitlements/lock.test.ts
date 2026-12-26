@@ -65,7 +65,7 @@ describe("with the switch off or at interim nothing gains a padlock (the live si
   }
 
   it("the matrix above really covers every feature in the table, in both states, both ways, for all three records", () => {
-    expect(FEATURE_IDS.length).toBeGreaterThanOrEqual(12);
+    expect(FEATURE_IDS.length).toBeGreaterThanOrEqual(11);
     let cells = 0;
     for (const mode of ["off", "interim"] as const) {
       for (const [, signedIn] of SIGNED) {
@@ -85,7 +85,7 @@ describe("with the switch off or at interim nothing gains a padlock (the live si
     const visitor = handed(answer("off", false, null));
     for (const feature of ["long-sheet", "step-export", "dxf-export"] as const) expect(lockOf(visitor, feature), feature).toBe("today");
     // What is free today is simply open: there is nothing to lock.
-    for (const feature of ["brd-open", "brd-export", "photo-trace", "full-size-printing", "order-form-clean"] as const) {
+    for (const feature of ["brd-open", "brd-export", "photo-trace", "full-size-printing"] as const) {
       expect(lockOf(visitor, feature), feature).toBe("open");
     }
   });
@@ -148,7 +148,6 @@ describe("lockTierOf: the tier a lock window names is the lowest tier that has t
     "photo-trace",
     "full-size-printing",
     "brd-export",
-    "order-form-clean",
     "private-boards",
     "long-sheet",
     "step-export",

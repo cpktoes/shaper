@@ -16,6 +16,7 @@ You saw the first words on the mock-up. These are different now, and why.
 - **"One board this year?"** ends with "Your boards stay.", for the same reason.
 - **The FAIR card** says "Save up to 3 boards, shown in the Shop". The draft said "3 saved boards".
 - **Every order form's foot** reads "Made with www.ShaperAssistant.com", for everyone, with or without a logo. This one does not wait for charging: it shows on the live site as soon as it is put there. The longer line for FAIR has gone, so no title is shortened to make room for it.
+- **The order form on the pricing page** reads a tick for FAIR, a tick for GOOD and "Your Brand" for EPIC. FAIR's card says "Overview Sheet and order form", and GOOD's card no longer mentions the order form.
 - **The One Long Sheet in the table** has its plotter's width beside it, in inches or millimetres, whichever the shaper uses.
 - **When a plan ends with the page open,** STEP and 3D .dxf each have their own line. The draft had one line for both.
 - **Written since the draft:** the window behind Add Your Logo, the two headings over the sign-in card, and the save box's line for a shaper whose plan can't be read for a moment.
@@ -178,7 +179,7 @@ Nothing here has been changed. Each one is a place where the words may read wron
 | FAIR, list item 1 | everyone | Every design screen, every GUIDE and the 3D view | nothing |
 | FAIR, list item 2 | everyone | Every maker's blanks and every fin model | nothing |
 | FAIR, list item 3 | everyone | Save up to 3 boards, shown in the Shop | nothing |
-| FAIR, list item 4 | everyone | Overview Sheet and order form, with our small line | nothing |
+| FAIR, list item 4 | everyone | Overview Sheet and order form | nothing |
 | FAIR, the button | everyone | Start Designing | nothing |
 | GOOD, the band | everyone | GOOD | nothing |
 | GOOD, the price | with Monthly picked | $6 a month | nothing |
@@ -191,7 +192,6 @@ Nothing here has been changed. Each one is a place where the words may read wron
 | GOOD, list item 2 | everyone | 25 saved boards, 5 of them private | nothing |
 | GOOD, list item 3 | everyone | Trace a template from a photo | nothing |
 | GOOD, list item 4 | everyone | Export .brd files, and open one as a board | nothing |
-| GOOD, list item 5 | everyone | Order form without our line | nothing |
 | GOOD, the button | everyone | Choose GOOD | nothing |
 | EPIC, the band | everyone | EPIC | nothing |
 | EPIC, the price | with Monthly picked | $15 a month | nothing |
@@ -235,10 +235,8 @@ Nothing here has been changed. Each one is a place where the words may read wron
 | Group 2, row 3, under EPIC | everyone | Private | nothing |
 | Group 3, its name | everyone | Printing | nothing |
 | Group 3, row 1 | everyone; ticked for FAIR, GOOD and EPIC | Overview Sheet | nothing |
-| Group 3, row 2 | everyone | Order form | nothing |
-| Group 3, row 2, under FAIR | everyone | With our line | nothing |
-| Group 3, row 2, under GOOD | everyone | Clean | nothing |
-| Group 3, row 2, under EPIC | everyone | Your logo | nothing |
+| Group 3, row 2 | everyone; ticked for FAIR and GOOD | Order form | nothing |
+| Group 3, row 2, under EPIC | everyone | Your Brand | nothing |
 | Group 3, row 3 | everyone; ticked for GOOD and EPIC | Full Sized Template and Paper Saver | nothing |
 | Group 3, row 4 | everyone; ticked for GOOD and EPIC | Full-size rail | nothing |
 | Group 3, row 5 | everyone; ticked for EPIC | One Long Sheet, for a 24" plotter | nothing |

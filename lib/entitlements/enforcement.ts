@@ -2,10 +2,10 @@
  * Where each feature's lock lives (Phase 27, SRV-03): the one place that says, for every feature in the tier table,
  * whether the server refuses it or only the page locks it.
  *
- * Four features are locked in the page alone: printing at true size, the order form without our line, tracing over a
- * photo, and opening a `.brd` file as a board. Each of them is made in the browser, from what the browser already
- * holds, so there is nothing for a server to refuse: no file is asked for and nothing is saved. The founder accepted
- * that a determined person could take those four locks off by hand. They are listed here by name so the gap stays
+ * Three features are locked in the page alone: printing at true size, tracing over a photo, and opening a `.brd` file
+ * as a board. Each of them is made in the browser, from what the browser already holds, so there is nothing for a
+ * server to refuse: no file is asked for and nothing is saved. The founder accepted that a determined person could
+ * take those three locks off by hand. They are listed here by name so the gap stays
  * exactly that size.
  *
  * The other eight are refused by the server whatever the page shows: a private board, a new board starting private,
@@ -31,14 +31,12 @@ import type { FeatureId } from "./tier-table";
  *
  * - `full-size-printing`: Print Template's Print button with the Full Sized Template or the Paper Saver picked, and
  *   RAILS' View Full Sized print.
- * - `order-form-clean`: nothing is pressed; the order form's pages print our line at the foot or do not.
  * - `photo-trace`: TEMPLATE's Camera. The words on the photo's chip open whatever the Camera opens, so the Camera's
  *   file is the one gate.
  * - `brd-open`: Open as a Board, on a `.brd` file's preview. The preview itself is free.
  */
 export const PAGE_ONLY_FEATURES = Object.freeze({
   "full-size-printing": Object.freeze(["components/template/export-preview-dialog.tsx", "components/rails/view-full-sized-dialog.tsx"]),
-  "order-form-clean": Object.freeze(["components/summary/use-order-form-sheet-input.ts"]),
   "photo-trace": Object.freeze(["components/outline/photo-guide-button.tsx"]),
   "brd-open": Object.freeze(["components/setup/brd-fit-dialog.tsx"]),
 } as const satisfies Partial<Record<FeatureId, readonly string[]>>);
@@ -71,7 +69,7 @@ export type PageOnlyFeatureId = keyof typeof PAGE_ONLY_FEATURES;
 /** A feature the server refuses. */
 export type ServerEnforcedFeatureId = keyof typeof SERVER_ENFORCED_FEATURES;
 
-/** True when only the page locks `feature`: one of the four SRV-03 accepts. False for a feature the server refuses. */
+/** True when only the page locks `feature`: one of the three SRV-03 accepts. False for a feature the server refuses. */
 export function isPageOnly(feature: FeatureId): feature is PageOnlyFeatureId {
   return Object.hasOwn(PAGE_ONLY_FEATURES, feature);
 }

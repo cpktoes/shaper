@@ -58,11 +58,10 @@ export const PRICING_COPY = Object.freeze({
   bullets: {
     screens: "Every design screen, every GUIDE and the 3D view",
     makers: "Every maker's blanks and every fin model",
-    prints: "Overview Sheet and order form, with our small line",
+    prints: "Overview Sheet and order form",
     "full-size": "Full Sized Template and Paper Saver",
     photo: "Trace a template from a photo",
     brd: "Export .brd files, and open one as a board",
-    "order-form-clean": "Order form without our line",
     cad: "STEP and 3D .dxf files",
     /** `roll` is the plotter roll's width, in the shaper's own system. */
     "long-sheet": (roll: string): string => `One Long Sheet for a ${roll} plotter`,
@@ -132,9 +131,8 @@ export const PRICING_COPY = Object.freeze({
     words: {
       public: "Public",
       private: "Private",
-      "with-line": "With our line",
-      clean: "Clean",
-      logo: "Your logo",
+      /** The order form, on a plan that prints the shaper's own logo and lines on it (D-27, the founder's own words). */
+      brand: "Your Brand",
     } satisfies Record<PricingWord, string>,
     noPrivate: "None",
     allPrivate: "All",

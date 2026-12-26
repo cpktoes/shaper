@@ -122,12 +122,12 @@ describe("the eleven lock subjects", () => {
     }
   });
 
-  it("every paid feature a shaper can press has a subject; the three left over are not controls anyone presses", () => {
+  it("every paid feature a shaper can press has a subject; the two left over are not controls anyone presses", () => {
     const worded = new Set<string>(Object.values(LOCK_SUBJECT_FEATURE));
     const unworded = FEATURE_IDS.filter((feature) => !tierHas("free", feature) && !worded.has(feature));
-    // New boards starting private is a default; the order form's line and the Shop's logo are drawn or not drawn.
+    // New boards starting private is a default; the Shop's logo is drawn or not drawn.
     // A new paid feature lands here until it is given words or named as one of these.
-    expect([...unworded].sort()).toEqual(["order-form-clean", "private-by-default", "shop-logo"]);
+    expect([...unworded].sort()).toEqual(["private-by-default", "shop-logo"]);
   });
 
   it.each(LOCK_SUBJECTS.map((subject) => [subject] as const))("%s has a title that ends in its tier's name in capitals, and one sentence", (subject) => {

@@ -46,8 +46,6 @@ interface BulletSource {
   features: readonly FeatureId[];
   /** Set on a bullet that says this tier's own board counts; it always sits on that tier's card. */
   boardsOf?: TierId;
-  /** Left off the free card once the free tier has this feature, because the bullet would then be untrue. */
-  unlessFreeHas?: FeatureId;
 }
 
 /** The cards' bullets, in the order a card lists them. */
@@ -55,13 +53,11 @@ export const PRICING_BULLETS = [
   { key: "screens", features: [] },
   { key: "makers", features: [] },
   { key: "boards-free", features: [], boardsOf: "free" },
-  // The free order form carries our small line.
-  { key: "prints", features: [], unlessFreeHas: "order-form-clean" },
+  { key: "prints", features: [] },
   { key: "full-size", features: ["full-size-printing"] },
   { key: "boards-low", features: [], boardsOf: "low" },
   { key: "photo", features: ["photo-trace"] },
   { key: "brd", features: ["brd-export", "brd-open"] },
-  { key: "order-form-clean", features: ["order-form-clean"] },
   { key: "cad", features: ["step-export", "dxf-export"] },
   { key: "long-sheet", features: ["long-sheet"] },
   { key: "logo", features: ["branding", "shop-logo"] },
@@ -75,8 +71,8 @@ export const PRICING_GROUPS = ["designing", "boards", "printing", "files", "bran
 
 export type PricingGroupKey = (typeof PRICING_GROUPS)[number];
 
-/** A word a cell can read, in place of a tick: how a new board starts, and how the order form prints. */
-export type PricingWord = "public" | "private" | "with-line" | "clean" | "logo";
+/** A word a cell can read, in place of a tick: how a new board starts, and that the order form carries the shaper's brand. */
+export type PricingWord = "public" | "private" | "brand";
 
 /** One cell of the table: the tier has it, does not have it, or a short value. */
 export type PricingCell =
@@ -134,7 +130,7 @@ export const PRICING_ROWS: readonly RowSource[] = [
   { key: "private-boards", group: "boards", features: ["private-boards"], reads: "private" },
   { key: "new-boards", group: "boards", features: ["private-by-default"], reads: "start" },
   { key: "overview-sheet", group: "printing", features: [] },
-  { key: "order-form", group: "printing", features: ["order-form-clean", "branding"], reads: "order-form" },
+  { key: "order-form", group: "printing", features: ["branding"], reads: "order-form" },
   { key: "full-size", group: "printing", features: ["full-size-printing"] },
   { key: "full-size-rail", group: "printing", features: ["full-size-printing"] },
   { key: "long-sheet", group: "printing", features: ["long-sheet"] },
@@ -193,7 +189,6 @@ export function buildPricingModel(features: FeatureTable = FEATURES, limits: Lim
 
   const cardOf = (bullet: BulletSource): TierId | null => {
     if (bullet.boardsOf) return bullet.boardsOf;
-    if (bullet.unlessFreeHas && has("free", bullet.unlessFreeHas)) return null;
     return TIER_IDS.find((tier) => hasAll(tier, bullet.features)) ?? null;
   };
 
@@ -207,8 +202,8 @@ export function buildPricingModel(features: FeatureTable = FEATURES, limits: Lim
       case "start":
         return { kind: "word", word: counts.startPrivate ? "private" : "public" };
       case "order-form":
-        if (!has(tier, "order-form-clean")) return { kind: "word", word: "with-line" };
-        return { kind: "word", word: has(tier, "branding") ? "logo" : "clean" };
+        // Free for everyone, so a tick, until the tier that prints the shaper's own brand on it (D-27).
+        return has(tier, "branding") ? { kind: "word", word: "brand" } : { kind: "tick" };
     }
   };
 

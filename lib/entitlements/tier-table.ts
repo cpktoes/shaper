@@ -8,7 +8,7 @@
  *   six numbers, so a count needs a second edit there on purpose: it is a money decision.)
  *
  * Only what a tier can lock appears here. Everything not listed (every design screen, the GUIDE, the Overview Sheet,
- * the order form with its line, the app's own board file, a `.brd`'s preview, deleting an account) is free for
+ * the order form, the app's own board file, a `.brd`'s preview, deleting an account) is free for
  * everyone.
  *
  * The tier ids `free`, `low` and `high` are the stable ids behind the names a shaper reads: FAIR, GOOD and EPIC, set once
@@ -61,8 +61,6 @@ export const FEATURES = {
   // The Full Sized Template, the Paper Saver and RAILS' full-size rail print. Not the order form's Bottom Contours or
   // Rail Band pages: the whole order form is free (Phase 27, D-09).
   "full-size-printing": "low",
-  // The order form without its "Designed with Shaper Assistant" line.
-  "order-form-clean": "low",
   // Tracing an outline from a photo.
   "photo-trace": "low",
   // Export .brd File (the founder's ruling of 2026-12-21: on the low tier).
