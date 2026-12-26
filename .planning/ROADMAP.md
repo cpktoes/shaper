@@ -436,6 +436,10 @@ Plans:
 - [ ] 27-13-PLAN.md — One foot on every order form, "Made with www.ShaperAssistant.com", and the pricing table's Order form row (D-26, D-27)
 - [ ] 27-14-PLAN.md — A plain mark on every private board, and GOOD's count of private boards used (D-28, D-29)
 
+**Wave 7** *(blocked on Wave 6 completion)*
+
+- [ ] 27-15-PLAN.md — A pricing link on the sign-in card, and the save box's lines for GOOD and EPIC (D-30, D-31, D-32)
+
 Cross-cutting constraints: with the switch off or at `interim` nothing a shaper sees or prints changes; every lock goes through the one lock rule; no lock writes to a board; a plan that could not be read never shows a padlock.
 **UI hint**: yes
 

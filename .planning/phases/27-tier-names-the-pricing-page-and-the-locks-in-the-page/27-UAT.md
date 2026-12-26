@@ -20,12 +20,12 @@ awaiting: user response
 
 ### 1. Walk 27-WALK.md on the computer as FAIR, GOOD, EPIC and as a visitor.
 expected: Padlocks appear where the list says and nowhere else; each small window names the right plan and price; See Plans shows the pricing page and the board is as it was.
-result: [pending]
+result: pass (2026-12-26, the founder: "Computer run though is done." What he asked for on the way is D-25 to D-32, plans 27-13 to 27-15.)
 note: 2026-12-26, FAIR and The pricing page looked good on the computer. GOOD and EPIC walked too: making a board public and private works, the full table is good but for its Order form row. He asked for a plain mark on private boards, a count of GOOD's private boards, one foot on every order form and a changed Order form row (D-26 to D-29, plans 27-13 and 27-14). Visitor to come.
 
 ### 2. Sign in for real from inside the two small windows (the lock window's 'Sign in', and Sign In and Sign Up on 'Printing is free with an account').
 expected: Both windows close, nothing prints or opens by itself, the next press of Print prints, and the board is unchanged. Decide whether one shared card is clear enough for Sign Up.
-result: [pending]
+result: pass (2026-12-26, in the same run. He asked for a pricing link on the sign-in card, D-30.)
 
 ### 3. Walk the same places on your iPhone, upright and held sideways.
 expected: Every small window fits, both its buttons are in thumb reach, nothing slides sideways and no button has moved to make room for a padlock.
@@ -37,7 +37,7 @@ result: [pending]
 
 ### 5. Signed in, press Save on a new board as FAIR, GOOD and EPIC; then as FAIR export and import your designs on Your data.
 expected: FAIR reads that private boards come with GOOD, GOOD that one can be made private from the rack, EPIC no line. Export and import work with no padlock.
-result: [pending]
+result: pass (2026-12-26, in the same run. He asked for GOOD's count and a line for EPIC, D-31 and D-32; both to be seen again once built.)
 note: 2026-12-26, as FAIR: the save box line, Export and Import all good. GOOD and EPIC's save box lines to come.
 note: 2026-12-26, he asked for Import and Export on Your data to be the same color; changed the same day (D-25).
 
@@ -48,7 +48,7 @@ note: 2026-12-26, FAIR's printed order form is good ("Designed with Shaper Assis
 
 ### 7. With 'As the live site is today' and 'As the live site will be until charging starts': look for padlocks and the Pricing link; type a Deck Skin in App Default Settings and press Back.
 expected: No padlock, no small window, no Pricing link. The settings close and the typed number is kept.
-result: [pending]
+result: pass (2026-12-26, in the same run)
 
 ### 8. Run the two Stripe test-mode commands in 27-WALK.md.
 expected: Products renamed to Shaper Assistant Plan: GOOD and Plan: EPIC; 'catalogue as expected'; no livemode true.
@@ -61,9 +61,9 @@ result: [pending]
 ## Summary
 
 total: 9
-passed: 1
+passed: 5
 issues: 0
-pending: 8
+pending: 4
 skipped: 0
 blocked: 0
 
