@@ -146,8 +146,8 @@ export function openBoardCopyJson(fields: DesignSnapshotFields, bookkeeping: Ope
  * read through `parseSnapshot`, the same reader a saved board takes when it is reopened, so an older
  * saved-board version comes back by that reader's own rules and an out-of-range board is refused.
  * A saved board is kept only with its account; without one the board comes back unsaved (and
- * unlocked and private, since the lock and the Shop state belong to the saved board), its unsaved
- * changes still marked.
+ * unlocked, with no Shop state, since both belong to the saved board), its unsaved changes still
+ * marked.
  */
 export function parseOpenBoardCopy(raw: string | null, options?: ParseSnapshotOptions): OpenBoardCopy | null {
   if (raw === null) return null;
@@ -172,7 +172,7 @@ export function parseOpenBoardCopy(raw: string | null, options?: ParseSnapshotOp
   const trusted = typeof modelId === "string" && modelId !== "" && typeof ownerId === "string" && ownerId !== "";
   return trusted
     ? { snapshot, modelId, ownerId, locked, dirty, startedFromBoard, shop }
-    : { snapshot, modelId: null, ownerId: null, locked: false, dirty, startedFromBoard, shop: "private" };
+    : { snapshot, modelId: null, ownerId: null, locked: false, dirty, startedFromBoard, shop: null };
 }
 
 /** Where the copy lives for the rest of this page's life when the browser refuses storage. */

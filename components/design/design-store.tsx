@@ -318,11 +318,13 @@ interface DesignState {
   locked: boolean;
   /** Where the open saved board stands with the Community Board Shop (quick 261213-fah, sketch 025): `public`, `hidden`
    * (the founder hid it) or `private`. Read from the board's row when it is opened (`applyModel`), given by the server at
-   * a board's first save (`markSaved`), changed by the Board Rack's Make public, premium tick and Unhide on the open
-   * board (`setOpenBoardShop`), and put right when the open board is opened again from the rack. Session bookkeeping like
+   * a board's first save (`markSaved`) and again with each later save, changed by the Board Rack's Make public, premium
+   * tick and Unhide on the open board (`setOpenBoardShop`), and put right when the open board is opened again from the
+   * rack. Session bookkeeping like
    * `modelId`: in neither `designSnapshotFields` nor the undo history. Display only — it draws the Shop's mark beside
-   * Save and in the tab band, and is never sent anywhere. Null when a board came back from this browser with no word of
-   * it: not known, so no mark, rather than a guess that it is private (Phase 27, D-28). */
+   * Save and in the tab band, and is never sent anywhere. Null means not known or no saved board: a new board, one that
+   * lost its saved row, one that came back from this browser with no word of it. No mark, rather than a guess that it is
+   * private (Phase 27, D-28): "private" is written only where the server said so. */
   shop: RackShopState | null;
   /** Phase 21 (D-12, D-13): the Community Board Shop board this board was opened from with `Open as a Copy`, by id and
    * name, or null. Set only by `applyBoardFile`'s second argument; `applyPreset` and `applyModel` reset it (their
@@ -350,7 +352,7 @@ const DEFAULT_DESIGN_STATE: DesignState = {
   dirty: false,
   saveStatus: "idle",
   locked: false,
-  shop: "private",
+  shop: null,
   startedFromBoard: null,
 };
 
@@ -645,8 +647,9 @@ interface DesignContextValue {
    * update, so the nav shows "Saved" immediately rather than passing back through the plain
    * "Save" button or an untouched "idle" status. Every later save goes through `requestSave` or
    * the autosave effect instead, which manage `saveStatus` themselves. `shop` is where the new board stands with the
-   * Community Board Shop, as the server answered the first save (quick 261213-fah). */
-  markSaved: (id: string, name: string, shop: RackShopState) => void;
+   * Community Board Shop, as the server answered the first save (quick 261213-fah), or null when the answer had no word
+   * of it. */
+  markSaved: (id: string, name: string, shop: RackShopState | null) => void;
   /** The shaper's own first save of a never-saved board under `name` (quick 261008-raw): writes the
    * board to their account (`saveModel` with no id, the snapshot carrying `name` itself) and then
    * `markSaved`. The one first-save implementation shared by the top bar's Save and the tab band's
@@ -1325,7 +1328,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   // noteEdit: it never changes historySnapshot's fields either. A board with no saved row has no Shop state either (quick
   // 261213-fah): the rack deleting the open board takes its Shop's mark away with it.
   const setModelId = (next: string | null) =>
-    setState((prev) => ({ ...prev, modelId: next, shop: next === null ? "private" : prev.shop }));
+    setState((prev) => ({ ...prev, modelId: next, shop: next === null ? null : prev.shop }));
 
   // The open board's lock turned on or off (quick 261008-lsy). Bookkeeping like setModelId: no
   // noteEdit, no startedFrom, no dirty — locking a board is not a design change. The ref is set
@@ -1355,7 +1358,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   // `startedFrom` bakes exactly the tips the saved snapshot carried, so the undo snapshot's values
   // do not change and no step is recorded. `shop` is the server's own answer (quick 261213-fah): whether the new board
   // joined the Community Board Shop, decided there from the session's premium mark (D-02, D-03, D-20) — never guessed here.
-  const markSaved = (id: string, name: string, shop: RackShopState) =>
+  const markSaved = (id: string, name: string, shop: RackShopState | null) =>
     setState((prev) => ({
       ...startedFrom(prev, liveTipsRef.current),
       modelId: id,
@@ -2096,7 +2099,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
           }
           throw new BlockedNameError();
         }
-        markSaved(result.id, name, result.isPublic === true ? "public" : "private");
+        markSaved(result.id, name, result.isPublic === undefined ? null : result.isPublic ? "public" : "private");
       } finally {
         firstSaveRef.current = null;
       }
@@ -2241,7 +2244,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     if (next.modelId !== null) return;
     lockedRef.current = false;
     // The Shop state belongs to the dropped saved board too (quick 261213-fah): the board on screen is now unsaved.
-    setState((prev) => ({ ...prev, modelId: null, locked: false, shop: "private" }));
+    setState((prev) => ({ ...prev, modelId: null, locked: false, shop: null }));
   }, [userId, state.modelId, state.locked]);
 
   // Keeps the copy in this browser current (quick 261019-ep5): a moment after the last change to

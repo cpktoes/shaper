@@ -632,10 +632,10 @@ describe("design-store.tsx — the open board's Shop state, beside its lock (qui
     expect(memo("historySnapshot").deps).not.toMatch(/\bshop\b/);
   });
 
-  it("a new board starts private", () => {
+  it("a new board has no Shop state: there is no saved board to have one (Phase 27, D-28)", () => {
     const start = SOURCE.indexOf("const DEFAULT_DESIGN_STATE: DesignState =");
     expect(start).toBeGreaterThanOrEqual(0);
-    expect(balancedFrom(SOURCE, SOURCE.indexOf("{", start))).toMatch(/\bshop:\s*"private"/);
+    expect(balancedFrom(SOURCE, SOURCE.indexOf("{", start))).toMatch(/\bshop:\s*null,/);
   });
 
   it("setOpenBoardShop is bookkeeping: it writes only the Shop state, never marks the board dirty and never starts it", () => {
@@ -679,17 +679,20 @@ describe("design-store.tsx — the open board's Shop state is kept, dropped and 
     expect(effectHolding("readOpenBoardCopy(")).toMatch(/shop:\s*copy\.shop/);
   });
 
-  it("the owner rule's drop makes the board private along with dropping its row and lock", () => {
-    expect(effectHolding("reconcileOpenBoardOwner(")).toMatch(/modelId:\s*null,\s*locked:\s*false,\s*shop:\s*"private"/);
+  it("the owner rule's drop takes the Shop state away along with the row and the lock", () => {
+    expect(effectHolding("reconcileOpenBoardOwner(")).toMatch(/modelId:\s*null,\s*locked:\s*false,\s*shop:\s*null\b/);
   });
 
   it("a board whose saved row goes (setModelId(null)) has no Shop state", () => {
-    expect(handler("setModelId")).toMatch(/shop:\s*next === null \? "private" : prev\.shop/);
+    expect(handler("setModelId")).toMatch(/shop:\s*next === null \? null : prev\.shop/);
   });
 
   it("the first save takes the server's answer: saveForFirstTime hands result.isPublic to markSaved, which writes shop", () => {
-    expect(handler("saveForFirstTime")).toMatch(/markSaved\(result\.id,\s*name,\s*result\.isPublic === true \? "public" : "private"\)/);
-    expect(handler("markSaved")).toMatch(/const markSaved = \(id: string, name: string, shop: RackShopState\)/);
+    // An answer with no word of it is not known, never private.
+    expect(handler("saveForFirstTime")).toMatch(
+      /markSaved\(result\.id,\s*name,\s*result\.isPublic === undefined \? null : result\.isPublic \? "public" : "private"\)/,
+    );
+    expect(handler("markSaved")).toMatch(/const markSaved = \(id: string, name: string, shop: RackShopState \| null\)/);
     expect(handler("markSaved")).toMatch(/\n\s+shop,\s*\n/);
   });
 
@@ -721,6 +724,12 @@ describe("design-store.tsx — the open board's Shop state is kept, dropped and 
       expect(part.slice(0, at)).not.toMatch(/setState\(|lockedRef\.current =|consecutiveFailuresRef\.current/);
     }
     expect(SOURCE).toMatch(/useEffect\(\(\) => \{\s*openModelIdRef\.current = state\.modelId;/);
+  });
+});
+
+describe("design-store.tsx — private is written only where a server said so (Phase 27, D-28)", () => {
+  it("never stands in for no saved board or for no word from the server", () => {
+    expect(SOURCE).not.toMatch(/shop:[^,;\n]*"private"/);
   });
 });
 

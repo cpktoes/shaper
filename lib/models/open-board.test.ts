@@ -173,11 +173,11 @@ describe("the open board's copy — what is written", () => {
     }
   });
 
-  it("a copy whose saved-board link is not trusted (no owner) reads private: the Shop state belongs to the saved board", () => {
+  it("a copy whose saved-board link is not trusted (no owner) has no Shop state: that belongs to the saved board", () => {
     const copy = parseOpenBoardCopy(JSON.stringify({ ...envelope({ ...SAVED_ROW, shop: "public" }), ownerId: null }));
     expect(copy).not.toBeNull();
     expect(copy!.modelId).toBeNull();
-    expect(copy!.shop).toBe("private");
+    expect(copy!.shop).toBeNull();
   });
 
   it("the key is app-named and never mentions zoom (viewer-zoom.spec.ts checks storage for it)", () => {
