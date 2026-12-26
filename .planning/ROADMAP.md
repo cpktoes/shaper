@@ -401,7 +401,7 @@ Plans:
   4. On every tier a shaper can still save and open the app's own board file, see a `.brd` file's preview and delete their account.
   5. The locks that can only live in the page are listed in one place, each with a test, and opening a board that uses a locked feature never changes or strips a value in it.
 
-**Plans**: 9/10 plans executed in 4 waves
+**Plans**: 9/11 plans executed in 4 waves
 
 Plans:
 **Wave 1**
@@ -425,6 +425,7 @@ Plans:
 **Wave 4** *(blocked on Wave 3 completion)*
 
 - [ ] 27-09-PLAN.md — Phone sizes, every new word on one page for the founder to mark up, the whole phase's gate, and his walk list
+- [ ] 27-11-PLAN.md — The founder's ask (D-22): Open as a Board and the Shop's Open as a Copy keep the accent colour in Slate and Phosphor
 
 Cross-cutting constraints: with the switch off or at `interim` nothing a shaper sees or prints changes; every lock goes through the one lock rule; no lock writes to a board; a plan that could not be read never shows a padlock.
 **UI hint**: yes
@@ -540,7 +541,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 24. Stripe Confirmed and Set Up in Test Mode | 6/6 | Complete    | 2026-12-21 |
 | 25. One Tier Table Behind Every Check | 8/8 | Complete    | 2026-12-22 |
 | 26. Pro Files Built on the Server | 9/9 | Complete    | 2026-12-24 |
-| 27. Tier Names, the Pricing Page and the Locks in the Page | 9/10 | In Progress|  |
+| 27. Tier Names, the Pricing Page and the Locks in the Page | 9/11 | In Progress|  |
 | 28. Saved-Board Limits That Never Take a Board Away | 0/0 | Not started | — |
 | 29. Paying — Checkout, Managing a Plan and the Emails | 0/0 | Not started | — |
 | 30. The Founders' Reward | 0/0 | Not started | — |
