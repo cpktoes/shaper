@@ -61,9 +61,11 @@ export interface PlanLockDialogProps {
   subject: LockSubject;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Also told when See Plans is pressed, for a pop-up under this window that would otherwise cover the pricing page. */
+  onSeePlans?: () => void;
 }
 
-export function PlanLockDialog({ subject, open, onOpenChange }: PlanLockDialogProps) {
+export function PlanLockDialog({ subject, open, onOpenChange, onSeePlans }: PlanLockDialogProps) {
   const { system } = useUnits();
   const { signedIn } = useEntitlements();
   const notNowRef = useRef<HTMLButtonElement>(null);
@@ -121,7 +123,10 @@ export function PlanLockDialog({ subject, open, onOpenChange }: PlanLockDialogPr
           <Link
             href={PRICING_ROUTE}
             data-plan-lock-see-plans
-            onClick={() => onOpenChange(false)}
+            onClick={() => {
+              onOpenChange(false);
+              onSeePlans?.();
+            }}
             className={cn(buttonVariants(), SEE_PLANS_CLASS)}
           >
             {LOCK_COPY.seePlans}

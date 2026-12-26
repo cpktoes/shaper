@@ -41,9 +41,13 @@ const YourBrandSection = dynamic(() => import("./your-brand-section").then((mod)
 
 export function YourBrand({
   onConfirmingChange,
+  onSeePlans,
 }: {
   /** Passed to the premium section: told when Remove Logo…'s in-place question opens and closes (UI-SPEC Amended 8). */
   onConfirmingChange?: (close: (() => void) | null) => void;
+  /** Told when the lock window's See Plans is pressed, so the settings close even on the pricing page itself, where the
+   * address does not change. */
+  onSeePlans?: () => void;
 } = {}) {
   const { handoff } = useBrand();
   const premium = handoff.kind === "premium";
@@ -99,7 +103,9 @@ export function YourBrand({
       </div>
       {premium && <YourBrandSection onConfirmingChange={onConfirmingChange} />}
       {/* The lock window lives inside App Default Settings, so Escape closes it alone and the settings stay open. */}
-      {padlocked && <PlanLockDialog subject="branding" open={lockWindowOpen} onOpenChange={setLockWindowOpen} />}
+      {padlocked && (
+        <PlanLockDialog subject="branding" open={lockWindowOpen} onOpenChange={setLockWindowOpen} onSeePlans={onSeePlans} />
+      )}
     </section>
   );
 }

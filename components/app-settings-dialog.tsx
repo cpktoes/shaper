@@ -395,6 +395,7 @@ export function AppSettingsDialog({
           onConfirmingChange={(close) => {
             brandConfirmClose.current = close;
           }}
+          onSeePlans={() => onOpenChange(false)}
         />
 
         {/* SEE THE APP AS: the founder's machine only (D-05), never a production build. */}

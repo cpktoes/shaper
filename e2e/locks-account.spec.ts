@@ -53,8 +53,8 @@ async function quietPage(page: Page) {
   await hideDevBadge(page);
 }
 
-async function openYourBrand(page: Page): Promise<{ dialog: Locator; section: Locator }> {
-  await page.goto("/design/outline");
+async function openYourBrand(page: Page, from = "/design/outline"): Promise<{ dialog: Locator; section: Locator }> {
+  await page.goto(from);
   // The first page a development server is asked for is built on the way, and can take longer than the settings helper
   // waits for React to own the top bar (the first test of a cold run): wait for it here, on a longer clock.
   await page.waitForFunction(
@@ -158,6 +158,19 @@ test.describe("YOUR BRAND's lock (plan 27-07)", () => {
         }),
       ).toBe(true);
     }).toPass({ timeout: 10_000 });
+  });
+
+  test("a1d. opened on the pricing page itself, See Plans closes the settings too, though the address stays", async ({ page }) => {
+    await asShaper(page, "free");
+    const { dialog, section } = await openYourBrand(page, PRICING_ROUTE);
+    await section.locator("[data-brand-add-logo]").click();
+    const lock = page.locator('[data-plan-lock="branding"]');
+    await expect(lock).toBeVisible();
+
+    await lock.locator("[data-plan-lock-see-plans]").click();
+    await expect(lock).toHaveCount(0, WINDOW_GONE);
+    await expect(dialog).toHaveCount(0, WINDOW_GONE);
+    await expect(page).toHaveURL((url) => url.pathname === PRICING_ROUTE);
   });
 
   test("a1c. Back to another page closes the settings, and a fit value still being typed is saved, not dropped", async ({
