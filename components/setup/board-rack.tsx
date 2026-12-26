@@ -456,7 +456,8 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
    * moves at once and the caption follows; any order save still on its way lands first, like Lock. A refusal for the
    * board's name opens Rename with the refusal line; any other failure puts the row back as it was and says so in the
    * rack's status pill. Once the server says yes, the board open in the editor, if it is this one, takes the new state
-   * too, so its Shop's mark on the design pages follows (quick 261213-fah).
+   * too, so its Shop's mark on the design pages follows (quick 261213-fah). On any failure it goes back with the row: it
+   * may have been opened with the choice while the save was on its way.
    */
   const handleTogglePublic = async (model: RackModel) => {
     const next = shopOf(model) !== "public";
@@ -469,11 +470,14 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
         return;
       }
       chooseShop(model, null);
+      // Opened with the choice in that moment, the board goes back to what the server still holds (Phase 27, D-28).
+      if (model.id === openId.current) setOpenBoardShop(model.shop);
       if (result.reason === "blocked-name") renameAfterRefusal(model);
       else if (result.reason === "no-display-name") askForDisplayName();
       else announce(SHOP_COPY.rack.toggleFailed);
     } catch {
       chooseShop(model, null);
+      if (model.id === openId.current) setOpenBoardShop(model.shop);
       announce(SHOP_COPY.rack.toggleFailed);
     }
   };
@@ -498,6 +502,7 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
       // Put back below, like a refusal.
     }
     chooseShop(model, null);
+    if (model.id === openId.current) setOpenBoardShop(model.shop);
     announce(SHOP_COPY.hidden.unhideFailed);
   };
 
