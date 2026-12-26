@@ -1,0 +1,66 @@
+---
+status: testing
+phase: 27-tier-names-the-pricing-page-and-the-locks-in-the-page
+source: [27-VERIFICATION.md]
+started: 2026-12-26T04:27:49Z
+updated: 2026-12-26T04:27:49Z
+---
+
+The founder's tick list for all of this, step by step, is `27-WALK.md`.
+
+## Current Test
+
+number: 1
+name: Walk 27-WALK.md on the computer as FAIR, GOOD, EPIC and as a visitor.
+expected: |
+  Padlocks appear where the list says and nowhere else; each small window names the right plan and price; See Plans shows the pricing page and the board is as it was.
+awaiting: user response
+
+## Tests
+
+### 1. Walk 27-WALK.md on the computer as FAIR, GOOD, EPIC and as a visitor.
+expected: Padlocks appear where the list says and nowhere else; each small window names the right plan and price; See Plans shows the pricing page and the board is as it was.
+result: [pending]
+
+### 2. Sign in for real from inside the two small windows (the lock window's 'Sign in', and Sign In and Sign Up on 'Printing is free with an account').
+expected: Both windows close, nothing prints or opens by itself, the next press of Print prints, and the board is unchanged. Decide whether one shared card is clear enough for Sign Up.
+result: [pending]
+
+### 3. Walk the same places on your iPhone, upright and held sideways.
+expected: Every small window fits, both its buttons are in thumb reach, nothing slides sideways and no button has moved to make room for a padlock.
+result: [pending]
+
+### 4. Look at the pricing page in all four themes, and at Open as a Board and Open as a Copy in Slate and Phosphor.
+expected: The three bands are the colours you picked; both buttons stand out with readable letters, and look as before in Daylight and Chalk.
+result: [pending]
+
+### 5. Signed in, press Save on a new board as FAIR, GOOD and EPIC; then as FAIR export and import your designs on Your data.
+expected: FAIR reads that private boards come with GOOD, GOOD that one can be made private from the rack, EPIC no line. Export and import work with no padlock.
+result: [pending]
+
+### 6. Print one order form as FAIR and one as GOOD, and one as EPIC with your own logo.
+expected: FAIR's foot reads 'Designed with Shaper Assistant' clear of the page title; GOOD's has the address alone; EPIC's reads 'Made with'.
+result: [pending]
+
+### 7. With 'As the live site is today' and 'As the live site will be until charging starts': look for padlocks and the Pricing link; type a Deck Skin in App Default Settings and press Back.
+expected: No padlock, no small window, no Pricing link. The settings close and the typed number is kept.
+result: [pending]
+
+### 8. Run the two Stripe test-mode commands in 27-WALK.md.
+expected: Products renamed to Shaper Assistant Plan: GOOD and Plan: EPIC; 'catalogue as expected'; no livemode true.
+result: [pending]
+
+### 9. Decide the one small item under 'Warnings' (W-3) and mark up 27-WORDS.md.
+expected: It is accepted or becomes a small follow-up.
+result: [pending]
+
+## Summary
+
+total: 9
+passed: 0
+issues: 0
+pending: 9
+skipped: 0
+blocked: 0
+
+## Gaps
