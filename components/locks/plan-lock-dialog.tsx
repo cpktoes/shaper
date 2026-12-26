@@ -119,7 +119,7 @@ export function PlanLockDialog({ subject, open, onOpenChange }: PlanLockDialogPr
             {LOCK_COPY.seePlans}
           </Link>
         </div>
-        {!signedIn && <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} />}
+        {!signedIn && <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title={LOCK_COPY.visitor.signInHeading} />}
       </DialogContent>
     </Dialog>
   );

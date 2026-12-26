@@ -86,6 +86,8 @@ Sign out, then pick **FAIR**.
 
 - [ ] The camera, Print Template, RAILS, 3D, Open as a Board and YOUR BRAND have the same padlocks as FAIR.
 - [ ] Each small window has one more line: "Already have a plan? Sign in".
+- [ ] Press **Sign in** on that line. The sign-in card is headed "Sign in to use your plan".
+- [ ] The card stands clear of the small window under it: the window goes darker, and the card has an edge you can see. Look in Daylight, Slate and Phosphor. The same is true of the card from "Printing is free with an account", below.
 - [ ] **SUMMARY, Print Order Form.** Nothing prints. A small window says "Printing is free with an account".
 - [ ] **The Overview Sheet in Print Template, and Print Overview on a .brd preview.** The same window.
 - [ ] **Sign In** in that window opens the sign-in card under "Sign in to print".
@@ -133,6 +135,9 @@ Sign in and out and pick a plan in the ☰ menu, the same way.
 - [ ] As GOOD, then as EPIC: the same places. The padlocks go as they did on the computer.
 - [ ] As a visitor: Print Order Form asks for an account. Sign in from that window once.
 - [ ] Signed in, press Save on a new board and read the line, as FAIR, GOOD and EPIC.
+- [ ] As FAIR, or as a visitor: RAILS' View Full Sized says only "Shown smaller than actual size." above the padlocked Print.
+- [ ] As GOOD or EPIC: it says "Shown smaller than actual size — tap Print for the full-sized rail."
+- [ ] As a visitor: "Already have a plan? Sign in" opens a card headed "Sign in to use your plan".
 - [ ] Every small window fits the screen, and you can reach both its buttons with a thumb.
 - [ ] Nothing slides sideways, and no button has moved to make room for a padlock.
 - [ ] The three pricing cards stack one under the other.
@@ -187,8 +192,6 @@ If the word `livemode true` ever shows, stop and tell Claude.
 Tick the ones you are happy with. Write a line under the ones you are not.
 
 - [ ] **Sign Up and Sign In open the same card.** Only the heading over it is different.
-- [ ] **"Sign in to save your boards"** is the heading a visitor gets after "Already have a plan? Sign in". It says nothing about a plan.
-- [ ] **RAILS, View Full Sized, on a phone** says "tap Print for the full-sized rail" just above a Print with a padlock.
 - [ ] **The box that asks before a board goes in the Shop** says the board can't be made private again, only deleted. If a paying shaper's plan can't be read for a moment, they see it too, and for them it may not be true. This is worth settling before charging starts.
 - [ ] **The window behind Add Your Logo.** Its words were not on the mock-up.
 - [ ] **Two promises on the pricing page** were reworded to say only what will really happen: "Your boards stay yours" and "One board this year?".

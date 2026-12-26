@@ -220,4 +220,13 @@ describe("view-full-sized-dialog.tsx (RAIL-04, D-12–D-16)", () => {
     const source = readStripped(DIALOG_PATH);
     expect(source).toContain("Shown smaller than actual size — tap Print for the full-sized rail.");
   });
+
+  it("drops \"tap Print\" only while Print is padlocked, and reads the sentence as before in every other case (D-23)", () => {
+    const source = readStripped(DIALOG_PATH);
+    expect(source).toMatch(
+      /railLock\s*===\s*"padlock"\s*\?\s*LOCK_COPY\.lockedRailCaption\s*:\s*"Shown smaller than actual size — tap Print for the full-sized rail\."/,
+    );
+    // Same line, same place, same classes: only the words differ.
+    expect(source).toContain('<p className="hidden text-sm text-surf-ink-muted max-shell:block">');
+  });
 });
