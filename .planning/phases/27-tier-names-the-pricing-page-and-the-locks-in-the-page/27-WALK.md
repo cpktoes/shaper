@@ -2,7 +2,7 @@
 
 This is your list to tick through. You can stop and start.
 
-Nothing here touches the live site. It stays as it is until you turn charging on, which is a later phase. Everything below runs on your own machine, against your practice copy of the boards.
+Nothing here touches the live site. After your next push, one thing shows there: two buttons get their proper color in Slate and Phosphor (see "As the live site has it"). The rest waits until you turn charging on, which is a later phase. Everything below runs on your own machine, against your practice copy of the boards.
 
 If something looks wrong, write a line under it and move on.
 
@@ -149,6 +149,7 @@ Sign in and out and pick a plan in the ☰ menu, the same way.
 In **See the App As**, press **As the live site is today**, then **As the live site will be until charging starts**.
 
 - [ ] No padlock on anything, and no small windows.
+- [ ] In Slate and in Phosphor, two buttons stand out as the main button in their window, with letters you can read: **Open as a Board** when you open a .brd file, and **Open as a Copy** when you open a board in the Shop. This is the one change shapers will see after your next push.
 - [ ] No Pricing link at the foot of the page.
 - [ ] A visitor prints as they do today.
 - [ ] The words are the ones you know. The save box says "Private boards are a premium feature", unless your own account already starts boards private.
