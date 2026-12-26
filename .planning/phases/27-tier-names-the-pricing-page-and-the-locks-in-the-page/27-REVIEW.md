@@ -294,7 +294,7 @@ needs no plan, so the server allows it. They can make it private again once thei
 
 Recorded as information only, as asked: it is item 3 of "For you to decide" in `27-WORDS.md`.
 
-**If he rules to fix it:** when `live && unreadable`, offer no Shop row for a private board
+**Fixed 2026-12-25 on his word (D-24),** in every state of the switch. As suggested then: when `live && unreadable`, offer no Shop row for a private board
 (`rackShopRowOf` returns `null`), the same "say nothing rather than guess" rule the save box follows.
 
 ### IN-04: The sign-in card closes itself at once if Clerk is already signed in while the page still says visitor

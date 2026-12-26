@@ -20,17 +20,17 @@ You saw the first words on the mock-up. These are different now, and why.
 - **Written since the draft:** the window behind Add Your Logo, the two headings over the sign-in card, and the save box's line for a shaper whose plan can't be read for a moment.
 - **The sign-in card after "Already have a plan? Sign in"** is headed "Sign in to use your plan". It used to carry the app's usual "Sign in to save your boards", which said nothing about a plan. You chose the new one.
 - **RAILS, View Full Sized, on a phone, while Print has a padlock** says only "Shown smaller than actual size." It used to go on to say "tap Print", just above a padlocked Print. You chose the shorter one.
+- **"It can't be made private again — only deleted."** A paying shaper could have met this box while their plan couldn't be read, and for them it isn't true. You chose to hide the Shop choice in a board's menu for those moments, so they never see it.
 - **Not words, but different from the mock-up:** the three pricing cards stack one under the other at the width where the rest of the app changes to its phone layout. The mock-up changed a little later.
 
 ## For you to decide
 
 Nothing here has been changed. Each one is a place where the words may read wrong.
 
-1. **"It can't be made private again — only deleted."** This is in the box that asks before a board goes in the Shop. If a paying shaper's plan can't be read for a moment, they get this box too, and for them it may not be true.
-2. **The window behind Add Your Logo.** "Your Logo comes with EPIC", then "Puts your logo on order forms, in the 3D bay and in the Shop." These words were not on the mock-up.
-3. **The Camera has two names.** The button is "Photo Guide" and its window says "Trace a Photo".
-4. **"Full Sized" and "Full-Size".** The template is "Full Sized Template". The rail is "Full-Size Rail" in its window and "Full-size rail" in the table.
-5. **"All" private boards on EPIC.** The table says "All" beside 100 boards. It could say 100.
+1. **The window behind Add Your Logo.** "Your Logo comes with EPIC", then "Puts your logo on order forms, in the 3D bay and in the Shop." These words were not on the mock-up.
+2. **The Camera has two names.** The button is "Photo Guide" and its window says "Trace a Photo".
+3. **"Full Sized" and "Full-Size".** The template is "Full Sized Template". The rail is "Full-Size Rail" in its window and "Full-size rail" in the table.
+4. **"All" private boards on EPIC.** The table says "All" beside 100 boards. It could say 100.
 
 ## Every new word, screen by screen
 

@@ -193,7 +193,7 @@ If the word `livemode true` ever shows, stop and tell Claude.
 Tick the ones you are happy with. Write a line under the ones you are not.
 
 - [ ] **Sign Up and Sign In open the same card.** Only the heading over it is different.
-- [ ] **The box that asks before a board goes in the Shop** says the board can't be made private again, only deleted. If a paying shaper's plan can't be read for a moment, they see it too, and for them it may not be true. This is worth settling before charging starts.
+- [ ] **While a shaper's plan can't be read**, a board's menu on the rack leaves out its Shop choice, as you asked. You can't bring this about yourself; it is tested.
 - [ ] **The window behind Add Your Logo.** Its words were not on the mock-up.
 - [ ] **Two promises on the pricing page** were reworded to say only what will really happen: "Your boards stay yours" and "One board this year?".
 - [ ] **The Paper Saver's window** says "on landscape pages". The draft said "on fewer pages", which is not true for every board.

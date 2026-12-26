@@ -34,8 +34,8 @@ human_verification:
   - test: "Run the two Stripe test-mode commands in 27-WALK.md."
     expected: "Products renamed to Shaper Assistant Plan: GOOD and Plan: EPIC; 'catalogue as expected'; no livemode true."
     why_human: "Only you run them."
-  - test: "Decide the one small item under 'Warnings' (W-3) and mark up 27-WORDS.md."
-    expected: "It is accepted or becomes a small follow-up."
+  - test: "Mark up 27-WORDS.md: four wording questions."
+    expected: "W-3 is settled (D-24, the Shop choice is hidden while a plan can't be read). What is left is the wording questions."
     why_human: "Your call on wording and design."
 ---
 
@@ -120,7 +120,7 @@ No requirement mapped to this phase is missing from the plans. REQUIREMENTS.md s
 
 - **W-1. FIXED the same day (`ea6d8cd5`): the row now shows "Make Private: GOOD" beside the menu, and `e2e/locks-account.spec.ts` a4 holds it.** As found: the rack's Make Private had no note under the mouse. `components/setup/rack-card-menu.tsx:197-206`. Every other padlocked control shows "name: PLAN" when the mouse rests on it (D-06). This menu row has the padlock, the spoken name and the window, but no note.
 - **W-2. The "account before printing" rule is held only by the page and is not on the one list.** The rule is at `lib/entitlements/lock.ts:60`; the list at `lib/entitlements/enforcement.ts:39` has the four that SRV-03 names. It is tested, and it gives nothing paid away: a visitor who edits the page prints only what a free account prints. The security record notes the same (UF-1). Name it in the list, or accept it.
-- **W-3. A paying shaper whose plan can't be read for a moment can be told a board "can't be made private again."** `lib/shop/shop-copy.ts:97`, in the box that asks before a board goes in the Shop. No plan is named and no padlock shows, so D-16 holds as written, but the sentence may be untrue for them. Already item 1 under "For you to decide" in `27-WORDS.md`. Worth settling before charging starts.
+- **W-3. FIXED the same day on the founder's word (D-24, `9e17e3e3`): the menu has no Shop row while the plan can't be read.** As found: **a paying shaper whose plan can't be read for a moment can be told a board "can't be made private again."** `lib/shop/shop-copy.ts:97`, in the box that asks before a board goes in the Shop. No plan is named and no padlock shows, so D-16 holds as written, but the sentence may be untrue for them. Already item 1 under "For you to decide" in `27-WORDS.md`. Worth settling before charging starts.
 
 ### Residuals and notes
 
@@ -140,7 +140,7 @@ The full list, with what to expect, is in the header of this file, and `27-WALK.
 6. The foot of a printed order form for each plan.
 7. The "As the live site" check.
 8. The two Stripe test-mode commands.
-9. Your call on W-3 and the words page.
+9. Your marks on the words page.
 
 ---
 

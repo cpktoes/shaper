@@ -50,8 +50,8 @@ result: [pending]
 expected: Products renamed to Shaper Assistant Plan: GOOD and Plan: EPIC; 'catalogue as expected'; no livemode true.
 result: [pending]
 
-### 9. Decide the one small item under 'Warnings' (W-3) and mark up 27-WORDS.md.
-expected: It is accepted or becomes a small follow-up.
+### 9. Mark up 27-WORDS.md.
+expected: The four wording questions are answered or left as they are. (W-3 was settled 2026-12-25, D-24.)
 result: [pending]
 
 ## Summary
