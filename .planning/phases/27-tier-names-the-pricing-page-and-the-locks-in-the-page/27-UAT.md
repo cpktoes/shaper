@@ -38,11 +38,13 @@ result: [pending]
 ### 5. Signed in, press Save on a new board as FAIR, GOOD and EPIC; then as FAIR export and import your designs on Your data.
 expected: FAIR reads that private boards come with GOOD, GOOD that one can be made private from the rack, EPIC no line. Export and import work with no padlock.
 result: [pending]
+note: 2026-12-26, as FAIR: the save box line, Export and Import all good. GOOD and EPIC's save box lines to come.
 note: 2026-12-26, he asked for Import and Export on Your data to be the same color; changed the same day (D-25).
 
 ### 6. Print one order form as FAIR and one as GOOD, and one as EPIC with your own logo.
 expected: FAIR's foot reads 'Designed with Shaper Assistant' clear of the page title; GOOD's has the address alone; EPIC's reads 'Made with'.
 result: [pending]
+note: 2026-12-26, FAIR's printed order form is good ("Designed with Shaper Assistant" at the foot). GOOD and EPIC to come.
 
 ### 7. With 'As the live site is today' and 'As the live site will be until charging starts': look for padlocks and the Pricing link; type a Deck Skin in App Default Settings and press Back.
 expected: No padlock, no small window, no Pricing link. The settings close and the typed number is kept.
