@@ -356,7 +356,6 @@ function FitBody({ look, fileName, onOpenBoard }: { look: BrdFitLook; fileName: 
             <LockedNote note={lockedNote(c.openBoard, "brd-open")} align="end">
               <Button
                 type="button"
-                variant="outline"
                 data-lock-exempt
                 data-brd-fit-open
                 aria-label={lockedName(c.openBoard, "brd-open")}
@@ -372,7 +371,6 @@ function FitBody({ look, fileName, onOpenBoard }: { look: BrdFitLook; fileName: 
           {onOpenBoard && openLock !== "padlock" && (
             <Button
               type="button"
-              variant="outline"
               data-lock-exempt
               data-brd-fit-open
               onClick={onOpenBoard}

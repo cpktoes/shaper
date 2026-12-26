@@ -468,7 +468,6 @@ function PreviewBody({ card, viewer, onOpenCopy, reported, onReported, onHidden,
           </DialogClose>
           <Button
             type="button"
-            variant="outline"
             data-lock-exempt
             data-shop-preview-open-copy
             disabled={full.status !== "ready"}
