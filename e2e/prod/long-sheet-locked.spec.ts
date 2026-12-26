@@ -12,7 +12,7 @@ import { routeRequestsOf } from "../helpers/pro-files";
  * The premium stand-in (the cookie that makes a signed-out visitor premium so the browser suite can see a premium
  * shaper's page) is dead in a production build: `playwright.prod.config.ts` strips the dev-only flag, and
  * `lib/brand-server.ts` reads the literal `process.env.NODE_ENV`, which Next inlines as "production" at build time. So
- * even with the cookie set, the Print Template window's fourth card, Full Sized Template - One Long Sheet, is the free
+ * even with the cookie set, the Print Template window's fourth card, Full-Size Template - One Long Sheet, is the free
  * shaper's locked card with its one premium line. And since Phase 26, when the server makes the sheet, the window asks
  * the server for nothing.
  */

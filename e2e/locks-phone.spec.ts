@@ -27,7 +27,7 @@ import { tierView } from "./helpers/tier";
  * dots wide and on a phone held sideways, in Safari's engine (`iphone`) and Chrome's (`android`).
  *
  * What a shaper gets on each of those screens: a padlock appears and nothing else moves; every button at the foot of
- * Print Template, the .brd preview and View Full Sized is whole; the small window fits the screen, scrolls inside itself
+ * Print Template, the .brd preview and View Full-Size is whole; the small window fits the screen, scrolls inside itself
  * when the screen is too short for it, and its buttons are big enough for a thumb and can be reached; nothing on the page
  * slides sideways. A tap opens the window and leaves no hover note behind; a mouse gets the note (the one `desktop` case).
  *
@@ -49,7 +49,7 @@ const PREVIEW_OPENS = { timeout: 90_000 };
 const THUMB = 44 - 0.5;
 
 /** RAILS' line on a phone while its Print is not padlocked, as `e2e/phone-rails.spec.ts` reads it. */
-const WHOLE_CAPTION = "Shown smaller than actual size — tap Print for the full-sized rail.";
+const WHOLE_CAPTION = "Shown smaller than actual size — tap Print for the full-size rail.";
 
 type SizeName = "360 wide" | "430 wide" | "held sideways";
 const SIZES: readonly SizeName[] = ["360 wide", "430 wide", "held sideways"];
@@ -318,10 +318,10 @@ test.describe("the locks on a phone (plan 27-09)", () => {
         await expect(dialog).toBeVisible();
       });
 
-      test("ph4. RAILS' View Full Sized: the foot is whole, and Print's window fits", async ({ page }) => {
+      test("ph4. RAILS' View Full-Size: the foot is whole, and Print's window fits", async ({ page }) => {
         await asShaper(page, "free");
         await page.goto("/design/rails", SERVER);
-        const opener = page.getByRole("button", { name: "View Full Sized" });
+        const opener = page.getByRole("button", { name: "View Full-Size" });
         await reactOwned(opener);
         await opener.tap();
         const view = page.locator("[data-view-full-sized-dialog]");
@@ -330,7 +330,7 @@ test.describe("the locks on a phone (plan 27-09)", () => {
         await settled(view);
         const print = view.locator('[data-slot="dialog-footer"] button');
         await expectNamed(print, "Print", "full-size-printing");
-        await expectFootWhole(page, print, view, 1, "View Full Sized");
+        await expectFootWhole(page, print, view, 1, "View Full-Size");
         await walkLockWindow(page, print, "full-size-rail");
         await expect(view).toBeVisible();
       });
@@ -445,7 +445,7 @@ test.describe("the locks on a phone (plan 27-09)", () => {
   }
 
   // Upright only: held sideways a phone gets the computer's sentence about the check bar instead (D-23).
-  test("ph11. RAILS' View Full Sized says tap Print only when Print is not padlocked: as the live site, as GOOD and as FAIR", async ({
+  test("ph11. RAILS' View Full-Size says tap Print only when Print is not padlocked: as the live site, as GOOD and as FAIR", async ({
     page,
   }, testInfo) => {
     await page.setViewportSize(sizeOf("360 wide", testInfo));
@@ -453,7 +453,7 @@ test.describe("the locks on a phone (plan 27-09)", () => {
     const caption = view.getByText(/^Shown smaller than actual size/);
     async function captionReads(who: string, words: string, locks: number): Promise<void> {
       await page.goto("/design/rails", SERVER);
-      const opener = page.getByRole("button", { name: "View Full Sized" });
+      const opener = page.getByRole("button", { name: "View Full-Size" });
       await reactOwned(opener);
       await opener.tap();
       await expect(view).toBeVisible(SERVER);
@@ -470,7 +470,7 @@ test.describe("the locks on a phone (plan 27-09)", () => {
     await captionReads("as GOOD", WHOLE_CAPTION, 0);
     await asShaper(page, "free");
     await captionReads("as FAIR", LOCK_COPY.lockedRailCaption, 1);
-    await expectNoSidewaysScroll(page, "View Full Sized");
+    await expectNoSidewaysScroll(page, "View Full-Size");
   });
 });
 

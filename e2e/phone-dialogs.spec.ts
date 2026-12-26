@@ -14,7 +14,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
  *   unreachable in a browser test, including the sign-in dialog itself. Its close-X rides the same
  *   shared `DialogContent` rule measured below, and `components/auth/nav-auth-control.test.ts`
  *   carries the compiled-stylesheet proof for the account controls.
- * - **View Full Sized** (`rails/view-full-sized-dialog.tsx`, a `Dialog`) — measured directly below.
+ * - **View Full-Size** (`rails/view-full-sized-dialog.tsx`, a `Dialog`) — measured directly below.
  *   It is the one real `Dialog` a signed-out run can open, so it is what proves the close-X rule
  *   that every other `Dialog` in the app inherits from the shared `DialogContent`.
  * - **Replace-board confirm** (`setup/replace-board-dialog.tsx`, an `AlertDialog`) — measured
@@ -56,11 +56,11 @@ test.describe("dialog close-X — grows to a thumb on a phone, stays a mouse-siz
     await dismissSignInBanner(page);
   });
 
-  test("the RAILS View Full Sized dialog — the one Dialog a signed-out run can open — carries the shared close-X, thumb-sized on a phone and 28px for a mouse", async ({
+  test("the RAILS View Full-Size dialog — the one Dialog a signed-out run can open — carries the shared close-X, thumb-sized on a phone and 28px for a mouse", async ({
     page,
   }, testInfo) => {
     await page.goto("/design/rails");
-    await page.getByRole("button", { name: "View Full Sized" }).click();
+    await page.getByRole("button", { name: "View Full-Size" }).click();
 
     const dialog = page.locator('[data-slot="dialog-content"]');
     await expect(dialog).toBeVisible();

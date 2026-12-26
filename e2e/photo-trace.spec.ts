@@ -130,7 +130,7 @@ test.describe("the photo guide's tracer (Phase 23, 23-01)", () => {
 
     // D-01: the Camera is the last toolbar button in the page and the first from the left.
     const names = await toolbarNames(page);
-    expect(names.at(-1)).toBe("Photo Guide");
+    expect(names.at(-1)).toBe("Trace a Photo");
     const lefts = await page
       .locator("[data-viewer-toolbar]:visible button:visible")
       .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().left));
@@ -361,7 +361,7 @@ test.describe("the photo guide's tracer (Phase 23, 23-01)", () => {
     expect(touchBox.width).toBeGreaterThanOrEqual(44);
     expect(touchBox.height).toBeGreaterThanOrEqual(44);
     const names = await toolbarNames(page);
-    expect(names.at(-1)).toBe("Photo Guide");
+    expect(names.at(-1)).toBe("Trace a Photo");
 
     const photo = await madeUpBoardPhoto(page);
     await tracePhoto(page, photo);
@@ -671,7 +671,7 @@ test.describe("lined up through every view change (Phase 23, 23-05)", () => {
     const sideways = testInfo.project.name === "iphone" ? { width: 844, height: 390 } : { width: 863, height: 360 };
     const name = `${String(sideways.width)}x${String(sideways.height)}`;
     await page.setViewportSize(sideways);
-    await expect(page.getByRole("button", { name: "Photo Guide" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Trace a Photo" })).toBeVisible();
     const scrolled = await scrollDrawingColumnToEnd(page);
     testInfo.annotations.push({ type: `${name} drawing column scrolled to`, description: String(scrolled) });
     await r.check(page, `${name} 1x`);

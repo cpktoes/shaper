@@ -28,7 +28,7 @@ import { tierView } from "./helpers/tier";
  * page, for a visitor and on every plan, with a logo or without, and before charging starts too (D-26).
  *
  * Printing it takes a free account once charging has started: a visitor who presses Print Order Form is shown "Printing is
- * free with an account" and nothing prints. RAILS' View Full Sized stays free to look at; its Print carries a padlock for a
+ * free with an account" and nothing prints. RAILS' View Full-Size stays free to look at; its Print carries a padlock for a
  * visitor and a FAIR shaper, and a press opens the lock window inside that view.
  *
  * Every plan is played through `e2e/helpers/plan.ts`, for this browser alone; the suite's switch stays off.
@@ -222,17 +222,17 @@ test.describe("Print Order Form asks a visitor for a free account, and nobody el
   });
 });
 
-test.describe("RAILS' View Full Sized is free to look at; its Print is locked below the plan that has it", () => {
+test.describe("RAILS' View Full-Size is free to look at; its Print is locked below the plan that has it", () => {
   test.beforeEach(async ({ page }) => {
     test.setTimeout(240_000);
     await dismissChrome(page);
     await hideDevBadge(page);
   });
 
-  /** Opens RAILS' View Full Sized and returns it with its footer's Print button, found by its place so it is found locked or not. */
+  /** Opens RAILS' View Full-Size and returns it with its footer's Print button, found by its place so it is found locked or not. */
   async function openFullSized(page: Page): Promise<{ view: Locator; print: Locator }> {
     await page.goto("/design/rails");
-    const opener = page.getByRole("button", { name: "View Full Sized" });
+    const opener = page.getByRole("button", { name: "View Full-Size" });
     await expect(opener.locator("[data-padlock]")).toHaveCount(0);
     await opener.click();
     const view = page.locator("[data-view-full-sized-dialog]");

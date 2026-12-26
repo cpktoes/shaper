@@ -793,9 +793,9 @@ test.describe("the Sharp Bottom Tuck box (quick 261102-gec plan 05, R22)", () =>
     await showRail(page, testInfo, "center");
 
     if (!isPhone(testInfo)) {
-      // View Full Sized draws through the same plot, so it shows the same blends. Scoped to the dialog: the
+      // View Full-Size draws through the same plot, so it shows the same blends. Scoped to the dialog: the
       // plain locator matches twice while it is open.
-      await page.locator("[data-viewer-toolbar]").getByRole("button", { name: "View Full Sized" }).click();
+      await page.locator("[data-viewer-toolbar]").getByRole("button", { name: "View Full-Size" }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
       const centerTab = dialog.getByRole("tab", { name: "Center" });

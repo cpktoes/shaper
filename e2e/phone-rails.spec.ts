@@ -8,11 +8,11 @@ import { importedReadout } from "./helpers/imported-readout";
  * cannot collide with either — neither of those files is touched here.
  *
  * D-12: RAILS shows one rail cross-section at a time on a phone behind a NOSE/CENTER/TAIL switch;
- * D-13: the View Full Sized dialog tells a phone shaper the drawing is shrunk, not true size;
+ * D-13: the View Full-Size dialog tells a phone shaper the drawing is shrunk, not true size;
  * D-04: the rocker DATASHEET, the rails DATA table and the fins data panel keep every column and
  * scroll sideways inside their own box, never the page. PHON-05: none of it moves a desktop pixel.
  *
- * Printing (quick 261202-v6c plan 09, D-06): View Full Sized's Print builds a PDF of the open section at true size and sends it
+ * Printing (quick 261202-v6c plan 09, D-06): View Full-Size's Print builds a PDF of the open section at true size and sends it
  * down the device's own path — a tab holding the PDF on an iPhone, a download on Android — and never calls the browser's own
  * print, which an iPhone Home Screen web app silently ignores. That is why the dialog no longer carries a Home-Screen note or any
  * print-only styling. e2e/rails-full-size-print.spec.ts proves the paths; the test below proves a phone's tap on this screen.
@@ -81,7 +81,7 @@ function railSwitchTabs(page: Page) {
 
 /** Every `<svg>` a RailSectionPlot instance renders that is actually visible right now, scoped to
  * the two `data-rail-plot-row` wrappers (`"desktop"`/`"phone"`) so a toolbar icon's own `<svg>`
- * (View Full Sized's Maximize2Icon) can never be miscounted as a rail plot. Both wrappers always
+ * (View Full-Size's Maximize2Icon) can never be miscounted as a rail plot. Both wrappers always
  * sit in the same server-rendered tree (chosen by `max-shell:`/`hidden` CSS, never a width check),
  * so counting only the visible ones is what distinguishes "one rail at a time" from "three rails,
  * two of them display:none". */
@@ -392,12 +392,12 @@ test.describe("RAILS on a phone — one rail at a time, nothing scrolling sidewa
     await expect(closingNote).toBeVisible();
   });
 
-  test("View Full Sized: the plain line shows, the check bar is hidden, and the title drops Actual Size", async ({
+  test("View Full-Size: the plain line shows, the check bar is hidden, and the title drops Actual Size", async ({
     page,
   }) => {
-    await page.getByRole("button", { name: "View Full Sized" }).click();
+    await page.getByRole("button", { name: "View Full-Size" }).click();
 
-    await expect(page.getByText("Shown smaller than actual size — tap Print for the full-sized rail.")).toBeVisible();
+    await expect(page.getByText("Shown smaller than actual size — tap Print for the full-size rail.")).toBeVisible();
     await expect(page.locator('[data-actual-size-box="check-bar"]')).not.toBeVisible();
 
     const dialogTitle = page.locator('[data-slot="dialog-title"]');
@@ -408,7 +408,7 @@ test.describe("RAILS on a phone — one rail at a time, nothing scrolling sidewa
     await expect(page.getByRole("button", { name: "Print" })).toBeVisible();
   });
 
-  test("View Full Sized: tapping Print hands over a PDF (a tab on an iPhone, a download on Android) and never calls the page's own print (D-06)", async ({
+  test("View Full-Size: tapping Print hands over a PDF (a tab on an iPhone, a download on Android) and never calls the page's own print (D-06)", async ({
     page,
   }, testInfo) => {
     await recordPrints(page);
@@ -417,7 +417,7 @@ test.describe("RAILS on a phone — one rail at a time, nothing scrolling sidewa
     // case does its own fresh navigation.
     await page.goto("/design/rails");
 
-    await page.getByRole("button", { name: "View Full Sized" }).click();
+    await page.getByRole("button", { name: "View Full-Size" }).click();
     const print = page.getByRole("button", { name: "Print", exact: true });
     await expect(print).toBeVisible();
     // The Home-Screen note is gone: printing works there now, because it is a PDF.
@@ -703,8 +703,8 @@ test.describe("RAILS on a desktop — unchanged (PHON-05)", () => {
     await expect(railSwitchTabs(page)).toHaveCount(0);
   });
 
-  test("View Full Sized still shows the check bar, the caveat and the Actual Size title", async ({ page }) => {
-    await page.getByRole("button", { name: "View Full Sized" }).click();
+  test("View Full-Size still shows the check bar, the caveat and the Actual Size title", async ({ page }) => {
+    await page.getByRole("button", { name: "View Full-Size" }).click();
 
     await expect(page.locator('[data-actual-size-box="check-bar"]')).toBeVisible();
     await expect(
@@ -716,8 +716,8 @@ test.describe("RAILS on a desktop — unchanged (PHON-05)", () => {
     expect(titleText).toContain("Actual Size");
   });
 
-  test("View Full Sized: the Print button is visible, with the Fit-to-page note beside it (PHON-05)", async ({ page }) => {
-    await page.getByRole("button", { name: "View Full Sized" }).click();
+  test("View Full-Size: the Print button is visible, with the Fit-to-page note beside it (PHON-05)", async ({ page }) => {
+    await page.getByRole("button", { name: "View Full-Size" }).click();
 
     await expect(page.getByRole("button", { name: "Print" })).toBeVisible();
     await expect(

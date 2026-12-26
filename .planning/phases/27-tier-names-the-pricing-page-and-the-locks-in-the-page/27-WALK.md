@@ -20,7 +20,7 @@ If something looks wrong, write a line under it and move on.
 ## What is the same behind every padlock
 
 - [ ] The button keeps its place and its colour. It is never grey.
-- [ ] On a computer, rest the mouse on it. A small note names the plan, like "Photo Guide: GOOD".
+- [ ] On a computer, rest the mouse on it. A small note names the plan, like "Trace a Photo: GOOD".
 - [ ] Press it. A small window says what the button does, which plan has it and what that plan costs. The screen behind it goes dark.
 - [ ] **Not Now** closes the small window. Whatever was open under it is still open.
 - [ ] **See Plans** goes to the pricing page. Go back, and your board is as you left it.
@@ -32,11 +32,11 @@ Sign in with your own development account, then pick **FAIR**.
 - [ ] **TEMPLATE, the camera button.** It has a small round padlock at its corner. Press it: "Trace a Photo comes with GOOD".
 - [ ] **TEMPLATE, the printer button.** Print Template opens. Press each of the four cards. Every one shows its picture.
   - [ ] Overview Sheet: Print has no padlock, and it prints.
-  - [ ] Full Sized Template: Print has a padlock. It comes with GOOD.
+  - [ ] Full-Size Template: Print has a padlock. It comes with GOOD.
   - [ ] Paper Saver: Print has a padlock. It comes with GOOD.
   - [ ] One Long Sheet: Download PDF has a padlock. It comes with EPIC.
 - [ ] **ROCKER, BOTTOM, VOLUME and FINS.** No padlock anywhere. Every control, Advanced menu and GUIDE works.
-- [ ] **RAILS, View Full Sized.** The full-size rail shows. Its Print has a padlock and comes with GOOD.
+- [ ] **RAILS, View Full-Size.** The full-size rail shows. Its Print has a padlock and comes with GOOD.
 - [ ] **SUMMARY.** The foot of every page reads "Designed with Shaper Assistant" before the web address. Print Order Form prints, with no padlock.
 - [ ] **3D.** Three buttons, three padlocks. Export .brd File comes with GOOD. Export STEP File and Export 3D .dxf File come with EPIC.
 - [ ] **The home page, Open a board file.** Pick one of your .brd files. The preview shows, and Print Overview prints. Open as a Board has a padlock and comes with GOOD.
@@ -58,8 +58,8 @@ Sign in with your own development account, then pick **FAIR**.
 Pick **GOOD**.
 
 - [ ] **TEMPLATE, the camera button.** No padlock. The photo menu opens.
-- [ ] **TEMPLATE, the printer button.** The Overview Sheet, the Full Sized Template and the Paper Saver print. The One Long Sheet's Download PDF still has a padlock, for EPIC.
-- [ ] **RAILS, View Full Sized.** Print has no padlock, and it prints.
+- [ ] **TEMPLATE, the printer button.** The Overview Sheet, the Full-Size Template and the Paper Saver print. The One Long Sheet's Download PDF still has a padlock, for EPIC.
+- [ ] **RAILS, View Full-Size.** Print has no padlock, and it prints.
 - [ ] **SUMMARY.** The foot of every page has the web address alone. Our line is gone.
 - [ ] **3D.** Export .brd File works. STEP and 3D .dxf still have padlocks, for EPIC.
 - [ ] **Open a board file, with a .brd.** Open as a Board has no padlock and opens the board.
@@ -72,7 +72,7 @@ Pick **GOOD**.
 Pick **EPIC**. There should be no padlock anywhere.
 
 - [ ] **TEMPLATE, the printer button.** The One Long Sheet downloads.
-- [ ] **RAILS, View Full Sized** prints.
+- [ ] **RAILS, View Full-Size** prints.
 - [ ] **3D.** All three files save.
 - [ ] **Open a board file, with a .brd.** Open as a Board opens the board.
 - [ ] **YOUR BRAND.** The usual form, with your logo if you have saved one.
@@ -131,12 +131,12 @@ Sign in and out and pick a plan in the ☰ menu, the same way.
 
 ### Upright
 
-- [ ] As FAIR: TEMPLATE's camera and printer, RAILS' View Full Sized, SUMMARY, 3D, a .brd file, YOUR BRAND, the Board Rack, and the pricing page at the foot of the home page.
+- [ ] As FAIR: TEMPLATE's camera and printer, RAILS' View Full-Size, SUMMARY, 3D, a .brd file, YOUR BRAND, the Board Rack, and the pricing page at the foot of the home page.
 - [ ] As GOOD, then as EPIC: the same places. The padlocks go as they did on the computer.
 - [ ] As a visitor: Print Order Form asks for an account. Sign in from that window once.
 - [ ] Signed in, press Save on a new board and read the line, as FAIR, GOOD and EPIC.
-- [ ] As FAIR, or as a visitor: RAILS' View Full Sized says only "Shown smaller than actual size." above the padlocked Print.
-- [ ] As GOOD or EPIC: it says "Shown smaller than actual size — tap Print for the full-sized rail."
+- [ ] As FAIR, or as a visitor: RAILS' View Full-Size says only "Shown smaller than actual size." above the padlocked Print.
+- [ ] As GOOD or EPIC: it says "Shown smaller than actual size — tap Print for the full-size rail."
 - [ ] As a visitor: "Already have a plan? Sign in" opens a card headed "Sign in to use your plan".
 - [ ] Every small window fits the screen, and you can reach both its buttons with a thumb.
 - [ ] Nothing slides sideways, and no button has moved to make room for a padlock.
@@ -144,7 +144,7 @@ Sign in and out and pick a plan in the ☰ menu, the same way.
 
 ### Held sideways
 
-- [ ] As FAIR: the camera, Print Template, RAILS' View Full Sized, the 3D buttons and a .brd file.
+- [ ] As FAIR: the camera, Print Template, RAILS' View Full-Size, the 3D buttons and a .brd file.
 - [ ] As a visitor: Print Order Form on SUMMARY.
 - [ ] Every small window still fits, with its buttons in reach.
 - [ ] The pricing page reads well.
@@ -157,6 +157,7 @@ In **See the App As**, press **As the live site is today**, then **As the live s
 - [ ] In Slate and in Phosphor, two buttons stand out as the main button in their window, with letters you can read: **Open as a Board** when you open a .brd file, and **Open as a Copy** when you open a board in the Shop.
 - [ ] Go from TEMPLATE to ROCKER, open App Default Settings, type a new Deck Skin and press the browser's Back button without leaving the box. The settings close, and when you open them again the number you typed is there. With the two buttons above, this is all shapers will notice after your next push.
 - [ ] No Pricing link at the foot of the page.
+- [ ] The new names do show here, and on the live site after your next push: the camera is "Trace a Photo", Print Template lists the "Full-Size Template", and RAILS' button says "View Full-Size".
 - [ ] A visitor prints as they do today.
 - [ ] The words are the ones you know. The save box says "Private boards are a premium feature", unless your own account already starts boards private.
 
@@ -194,7 +195,7 @@ Tick the ones you are happy with. Write a line under the ones you are not.
 
 - [ ] **Sign Up and Sign In open the same card.** Only the heading over it is different.
 - [ ] **While a shaper's plan can't be read**, a board's menu on the rack leaves out its Shop choice, as you asked. You can't bring this about yourself; it is tested.
-- [ ] **The window behind Add Your Logo.** Its words were not on the mock-up.
+- [x] **The window behind Add Your Logo.** Its words were not on the mock-up. You said they are OK (2026-12-26).
 - [ ] **Two promises on the pricing page** were reworded to say only what will really happen: "Your boards stay yours" and "One board this year?".
 - [ ] **The Paper Saver's window** says "on landscape pages". The draft said "on fewer pages", which is not true for every board.
 - [ ] **The three pricing cards** stack at the width where the rest of the app changes to its phone layout, a little sooner than on the mock-up.

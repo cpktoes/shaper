@@ -23,7 +23,7 @@ import { tierView } from "./helpers/tier";
  * The Print Template window's locks (Phase 27, plan 27-05; D-08, D-09, D-12, D-15), walked as each kind of shaper.
  *
  * Once charging has started, every card can be picked and previewed by everyone; only the button at the window's foot
- * locks. Print carries a padlock for the Full Sized Template and the Paper Saver on the free plan, and a press opens the
+ * locks. Print carries a padlock for the Full-Size Template and the Paper Saver on the free plan, and a press opens the
  * small lock window that names the plan; the Overview Sheet has no padlock on any plan. A visitor is asked for a free
  * account before anything prints or downloads. The paid lock is asked first, then the account, and no tab opens for
  * either. The One Long Sheet is an ordinary card with a free preview, and its Download PDF carries the padlock of the
@@ -218,7 +218,7 @@ test.describe("the Print Template window's locks (plan 27-05)", () => {
     const prints = watchPrints(page);
     expect(LOCKED_PRINT.endsWith(TIER_NAMES[FULL_SIZE_TIER])).toBe(true);
 
-    // The Full Sized Template is still the card picked when the window opens.
+    // The Full-Size Template is still the card picked when the window opens.
     await expect(cardOf(page, "full")).toHaveAttribute("aria-pressed", "true");
     await pick(page, "strip");
     await expectPadlocked(printButton(page), LOCKED_PRINT);
@@ -241,7 +241,7 @@ test.describe("the Print Template window's locks (plan 27-05)", () => {
     await expectPrints(page, testInfo.project.name);
   });
 
-  test("p2. on the plan that has full-size printing: no padlock on any of the three printouts, and the Full Sized Template prints", async ({
+  test("p2. on the plan that has full-size printing: no padlock on any of the three printouts, and the Full-Size Template prints", async ({
     page,
   }, testInfo) => {
     await asShaper(page, FULL_SIZE_TIER);
@@ -253,7 +253,7 @@ test.describe("the Print Template window's locks (plan 27-05)", () => {
     await expectPrints(page, testInfo.project.name);
   });
 
-  test("p3. a visitor: the Overview Sheet asks for a free account and opens no tab; the Full Sized Template opens its lock window, with the sign-in line", async ({
+  test("p3. a visitor: the Overview Sheet asks for a free account and opens no tab; the Full-Size Template opens its lock window, with the sign-in line", async ({
     page,
   }) => {
     await asVisitor(page);

@@ -239,7 +239,7 @@ test.describe("the photo on the WINGS tab (Phase 23, 23-05)", () => {
     const names = await toolbarNames(page);
     expect(names).toHaveLength(4);
     expect(names[0]).toMatch(/drag points/);
-    expect(names).not.toContain("Photo Guide");
+    expect(names).not.toContain("Trace a Photo");
 
     // The chip: drawn, its words a plain label (not a button), its eye hides the photo here and the fill comes back.
     const chip = page.locator("[data-photo-chip]");

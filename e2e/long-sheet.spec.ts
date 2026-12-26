@@ -33,7 +33,7 @@ import { freshPracticeRack } from "./helpers/practice-rack";
 
 /**
  * The One Long Sheet in the Print Template window (Phase 20, R1, R4; D-10, D-12, D-14, D-15, D-23): a fourth card, last,
- * `Full Sized Template - One Long Sheet`. A premium shaper picks it, the paper-size buttons go away, the preview is one
+ * `Full-Size Template - One Long Sheet`. A premium shaper picks it, the paper-size buttons go away, the preview is one
  * tall page at the sheet's own proportions, and Download PDF saves `{board name}-long-sheet.pdf`; the window closes. A
  * free or signed-out shaper sees the card greyed with its one premium line and cannot pick it.
  *
@@ -246,10 +246,10 @@ test.describe("the One Long Sheet in the Print Template window", () => {
     await expect(card).toHaveAttribute("aria-pressed", "false");
     await expect(card).not.toHaveAttribute("disabled");
     await expect(card).toContainText(LONG_SHEET_LOCKED_CAPTION);
-    await expect(card).toContainText("Full Sized Template - One Long Sheet");
-    // It is the last card, and Full Sized Template is still the picked one.
+    await expect(card).toContainText("Full-Size Template - One Long Sheet");
+    // It is the last card, and Full-Size Template is still the picked one.
     await expect(cardsOf(page).getByRole("button").last()).toHaveAttribute("data-export-card", "long-sheet");
-    await expect(cardsOf(page).getByRole("button", { name: /^Full Sized Template(?! - )/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(cardsOf(page).getByRole("button", { name: /^Full-Size Template(?! - )/ })).toHaveAttribute("aria-pressed", "true");
     await expect(dialogOf(page).getByRole("group", { name: "Paper size" })).toBeVisible();
     await expect(dialogOf(page).getByRole("button", { name: "Print", exact: true })).toBeVisible();
     await expect(previewOf(page)).toHaveCount(0);
@@ -276,7 +276,7 @@ test.describe("the One Long Sheet in the Print Template window", () => {
     // Paper is changed on a printout's card (the long sheet has no paper to pick), then the long sheet is picked.
     await dialogOf(page).getByRole("group", { name: "Paper size" }).getByRole("button", { name: "A4", exact: true }).click();
     await pickLongSheet(page);
-    await cardsOf(page).getByRole("button", { name: /^Full Sized Template(?! - )/ }).click();
+    await cardsOf(page).getByRole("button", { name: /^Full-Size Template(?! - )/ }).click();
     await dialogOf(page).getByRole("group", { name: "Paper size" }).getByRole("button", { name: "Letter", exact: true }).click();
     await pickLongSheet(page);
     await dialogOf(page).getByRole("button", { name: "Cancel" }).click();
@@ -313,7 +313,7 @@ test.describe("the One Long Sheet in the Print Template window", () => {
     const card = longSheetCard(page);
     await expect(card).not.toHaveAttribute("aria-disabled");
     await expect(card).toContainText(longSheetCaption("imperial"));
-    // Full Sized Template is picked: the line says how to keep a file from the print window.
+    // Full-Size Template is picked: the line says how to keep a file from the print window.
     await expect(introOf(page, PRINT_INTRO)).toBeVisible();
     await pickLongSheet(page);
     // The long sheet is picked: it saves a file itself, so the line is the first sentence alone.
@@ -536,7 +536,7 @@ test.describe("the One Long Sheet in the Print Template window", () => {
     await expect(downloadButton(page)).toHaveText("Download PDF");
     await expect(downloadButton(page)).toBeEnabled();
     // The line belongs to the long sheet's tap: another card clears it, and the opening line is the printouts' again.
-    await cardsOf(page).getByRole("button", { name: /^Full Sized Template(?! - )/ }).click();
+    await cardsOf(page).getByRole("button", { name: /^Full-Size Template(?! - )/ }).click();
     await expect(failure).toHaveCount(0);
     await expect(introOf(page, PRINT_INTRO)).toBeVisible();
     await pickLongSheet(page);
@@ -645,7 +645,7 @@ test.describe("the One Long Sheet in the Print Template window", () => {
     await page.context().clearCookies();
     await page.evaluate(() => (window as unknown as { next: { router: { refresh: () => void } } }).next.router.refresh());
 
-    // Exactly as for a free visitor: the card locked, the Full Sized Template picked, its paper row and Print button.
+    // Exactly as for a free visitor: the card locked, the Full-Size Template picked, its paper row and Print button.
     await expect(longSheetCard(page)).toHaveAttribute("aria-disabled", "true", { timeout: 30_000 });
     await expect(longSheetCard(page)).toContainText(LONG_SHEET_LOCKED_CAPTION);
     await expect(dialogOf(page).getByRole("group", { name: "Paper size" })).toBeVisible();

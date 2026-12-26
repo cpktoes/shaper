@@ -321,9 +321,9 @@ test.describe("a board that uses everything is not changed by any lock (SRV-03, 
       await expect(padlocks(page)).toHaveCount(0);
     });
 
-    await test.step("RAILS: View Full Sized opens free, and its Print is pressed", async () => {
+    await test.step("RAILS: View Full-Size opens free, and its Print is pressed", async () => {
       await visit("RAILS", "[data-rail-section-plot]");
-      const opener = page.getByRole("button", { name: "View Full Sized" });
+      const opener = page.getByRole("button", { name: "View Full-Size" });
       await expect(opener.locator("[data-padlock]")).toHaveCount(0);
       await opener.click();
       const view = page.locator("[data-view-full-sized-dialog]");

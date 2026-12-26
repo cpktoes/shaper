@@ -34,7 +34,7 @@ test.describe("TEMPLATE — the side panel's new wording", () => {
 
   test("the subtitle is shorter and the sidebar has no Settings block", async ({ page }) => {
     const aside = page.locator("aside");
-    await expect(aside.getByText("Design and print full sized templates", { exact: true })).toBeVisible();
+    await expect(aside.getByText("Design and print full-size templates", { exact: true })).toBeVisible();
     // Quick 261018-e6w: the two tick boxes and their heading are gone — the drawing's toolbar
     // buttons do the job. "Settings" as a heading is matched as the exact text, so the top bar's
     // "App Default Settings" never counts.

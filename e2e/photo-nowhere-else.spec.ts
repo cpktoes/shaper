@@ -190,7 +190,7 @@ test.describe("the picture shows nowhere else and nothing is sent (Phase 23, 23-
     await page.getByRole("button", { name: "Print Template" }).click();
     const printWindow = page.getByRole("dialog").first();
     await expect(printWindow).toBeVisible();
-    for (const cardName of [/^Overview Sheet/, /^Full Sized Template(?! - )/, /^Full Sized Template - Paper Saver/]) {
+    for (const cardName of [/^Overview Sheet/, /^Full-Size Template(?! - )/, /^Full-Size Template - Paper Saver/]) {
       const card = printWindow.getByRole("group", { name: "What to print" }).getByRole("button", { name: cardName });
       await card.click();
       await expect(card).toHaveAttribute("aria-pressed", "true");

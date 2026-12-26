@@ -141,12 +141,12 @@ test.describe("phone, upright — the corner icons pack tight with no gap where 
 
     const { rowBox, buttons } = await measureToolbar(page);
     // Print Template, the drag-points button, (quick 261018-e6w) the fin-placement button, and (Phase 23, 23-01, D-01)
-    // the Photo Guide's Camera, appended last so it lands leftmost.
+    // the Trace a Photo Camera, appended last so it lands leftmost.
     expect(buttons.length).toBe(4);
     expect(buttons[0].name).toBe("Print Template");
     expect(buttons[1].name).toMatch(/drag points$/);
     expect(buttons[2].name).toBe("Show fin placement");
-    expect(buttons[3].name).toBe("Photo Guide");
+    expect(buttons[3].name).toBe("Trace a Photo");
     assertCornerFlush(rowBox, buttons[0]);
     assertRowWidthMatchesVisibleButtons(rowBox, buttons);
     assertButtonsContiguous(buttons);
@@ -276,14 +276,14 @@ test.describe("desktop — the icons sit at the identical spacing they have alwa
 
   const DESKTOP_CASES = [
     // Rotate, Print Template, drag points, Wide View, (quick 261018-e6w) fin placement and (Phase 23, 23-01, D-01) the
-    // Photo Guide's Camera, appended last so it sits 200px in on the same 40px step.
+    // Trace a Photo Camera, appended last so it sits 200px in on the same 40px step.
     { path: "/design/outline", label: "TEMPLATE", expectedCount: 6 },
     // Quick 261006-qfm added the blank-from-above toggle as ROCKER's fourth, DOM-last button, so it
     // sits 120px in on the same 40px step; the phone describe is unchanged, because the button is
     // hidden below 820.
     { path: "/design/rocker", label: "ROCKER", expectedCount: 4 },
     // Rails v2 (quick 261102-gec plan 02 and fast task 185, 2026-11-02): the Finished Rail toggle took the
-    // corner, Ghost Bands sits beside it, and View Full Sized stepped to 80px — three on the same 40px step.
+    // corner, Ghost Bands sits beside it, and View Full-Size stepped to 80px — three on the same 40px step.
     { path: "/design/rails", label: "RAILS", expectedCount: 3 },
     // Phase 16 (16-17, D-35, D-42; 16-18, D-43): Wide view (no Rotate, D-04), then Fins, Blank, Contour Stripes, Wire
     // View and the Room, appended after it.
