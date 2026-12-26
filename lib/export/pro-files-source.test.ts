@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { lockOf } from "../entitlements/lock";
 
 /**
  * The Pro files' rules, pinned on the source (Phase 20, R3, R4; Phase 26, SRV-01). Source-contract tests in the idiom of
@@ -840,7 +841,7 @@ describe("the Print Template window's locks (Phase 27)", () => {
     ];
     for (const at of branches) expect(at).toBeGreaterThan(-1);
     expect([...branches].sort((a, b) => a - b)).toEqual(branches);
-    // The live button is the only one that asks the server, and it is drawn only for longSheetPicked.
+    // The live button's handler is drawn once, for longSheetPicked; the only other way to ask is the unreadable button below.
     expect(footer.match(/onClick=\{handleDownloadLongSheet\}/g) ?? []).toHaveLength(1);
     expect(footer.slice(branches[1], branches[2])).toContain("onClick={handleDownloadLongSheet}");
     expect(footer.slice(branches[2], branches[3])).toContain("onClick={handleLockedLongSheet}");
@@ -856,10 +857,34 @@ describe("the Print Template window's locks (Phase 27)", () => {
     expect(dialog.match(/startProFile\(/g) ?? []).toHaveLength(1);
   });
 
-  it("an unreadable record reads the window's own try-again line, and never a word about a plan (D-16)", () => {
+  it("an unreadable record's press asks the server, so try again is true, and never a word about a plan (D-16, WR-02)", () => {
     const body = bodyOf("handleUnreadLongSheet");
-    expect(body).toMatch(/setError\(LONG_SHEET_FAILED\);/);
-    expect(body).not.toMatch(/startProFile\(|lockRefusal\(|setLockSubject\(|setAccountWindowOpen\(|LOCKED/);
+    expect(body).toMatch(/handleDownloadLongSheet\(\);/);
+    expect(body).not.toMatch(/setError\(|startProFile\(|lockRefusal\(|setLockSubject\(|setAccountWindowOpen\(|LOCKED/);
+  });
+
+  it("a padlock still never asks: only the unreadable state gets past the held guards (T-27-18, T-27-20)", () => {
+    // Both guards on the server's answer are skipped by one thing alone, and it is never true beside a padlock.
+    for (const name of ["handleDownloadLongSheet", "handleSaveLongSheet"]) {
+      expect(bodyOf(name), name).toMatch(/if \(!sheetUnread\) \{\s*if \(!proFiles\) return;\s*\}/);
+    }
+    expect(dialog.match(/const sheetUnread\b/g) ?? []).toHaveLength(1);
+    for (const live of [true, false]) {
+      for (const unreadable of [true, false]) {
+        const lock = lockOf({ live, unreadable, has: () => false }, "long-sheet");
+        expect(lock === "padlock" && live && unreadable, `live ${live}, unreadable ${unreadable}`).toBe(false);
+      }
+    }
+    // The ask has two callers and no third: the live button (the tier's yes) and the unreadable record's own.
+    expect(dialog.match(/\bhandleDownloadLongSheet\b/g) ?? []).toHaveLength(3);
+    expect(dialog.match(/\bhandleUnreadLongSheet\b/g) ?? []).toHaveLength(2);
+  });
+
+  it("an unreadable record's wait is kept, and still dropped the turn the tier's yes goes away", () => {
+    expect(dialog).toMatch(
+      /if \(!sheetUnread \|\| \(hadProFiles && !proFiles\)\) \{\s*if \(!proFiles && longSheet\.phase !== "idle"\) setLongSheet\(LONG_SHEET_IDLE\);\s*\}/,
+    );
+    expect(dialog).toMatch(/longSheetBusyRef\.current = false;\s*\}, \[proFiles, sheetUnread\]\);/);
   });
 
   it("Download PDF and Save PDF ask the visitor's account after the held guard and before anything is asked or saved (D-15)", () => {

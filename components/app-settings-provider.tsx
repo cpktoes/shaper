@@ -12,9 +12,15 @@
  * nested inside FitDefaultsProvider (which used to hold the Fit & Tip Defaults dialog), so a dialog
  * held there could read neither the theme nor the makers. Here, inside all four, the pop-up can read
  * every app-wide setting it shows: units, the fit and tip defaults, the blank makers and the theme.
+ *
+ * Because it is mounted here, the pop-up outlives the page under it, so it closes itself when the page's address changes
+ * (Phase 27 code review, WR-01): See Plans, in the lock window inside YOUR BRAND, goes to the pricing page, which the
+ * settings would otherwise still cover. Only the path counts: a page drawn again in place (the dev picker), a `#` step
+ * (the sign-in card) and a query leave it open. A field still being typed in is left first, so it saves.
  */
 
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { AppSettingsDialog } from "@/components/app-settings-dialog";
 
 /** Where the pop-up opens: at its top (nothing given), or scrolled to the fit part. */
@@ -32,6 +38,21 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
   // What the pop-up was opened for. A plain open passes nothing, so a later plain open never
   // inherits an earlier "fit" and jumps past UNITS and THEME.
   const [at, setAt] = useState<AppSettingsPlace | null>(null);
+
+  // Another page: closed, in the same draw that shows it.
+  const pathname = usePathname();
+  const [seenPath, setSeenPath] = useState(pathname);
+  if (seenPath !== pathname) {
+    setSeenPath(pathname);
+    if (open) setOpen(false);
+  }
+
+  // Nothing was pressed to close it, so a field still being typed in was never left. It is left here, while it is still on
+  // the page, and its own save-on-leave runs: without this a computer drops a half-typed fit or tip value on Back.
+  useEffect(() => {
+    const focused = document.activeElement;
+    if (focused instanceof HTMLInputElement && focused.closest("[data-app-settings]")) focused.blur();
+  }, [pathname]);
 
   const openAppSettings = useCallback((place?: AppSettingsPlace) => {
     setAt(place ?? null);

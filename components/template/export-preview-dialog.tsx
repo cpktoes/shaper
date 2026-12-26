@@ -60,9 +60,10 @@
  * The One Long Sheet follows the same rule: its card is an ordinary card, its preview (a picture of the page's own
  * geometry, never the file) is free, and Download PDF carries the padlock. That button has its own small handler, which
  * can only open the lock window. A shaper whose record could not be read is never told they lack a plan (D-16): the
- * three printouts print, the long sheet is picked and previewed with no padlock, and Download PDF reads the sheet's own
- * try-again line. In that state `proFiles` is false while the lock rule answers `open`, so `proFiles` alone must never
- * decide a premium line here: `sheetPreviewFree` is asked first.
+ * three printouts print, the long sheet is picked and previewed with no padlock, and Download PDF asks the server, as 3D's
+ * buttons do: the server reads the record again and sends the sheet, or the window reads the sheet's own try-again line
+ * (the code review's WR-02). In that state `proFiles` is false while the lock rule answers `open`, so `proFiles` alone must
+ * never decide a premium line or an ask here: `sheetPreviewFree` and `sheetUnread` are asked first.
  *
  * Reads `useDesign()` itself rather than taking design props — the Summary screen and the
  * Template screen share the same live design store, so no prop threading is needed to reach
@@ -394,14 +395,21 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
       setError(null);
     }
   }
-  if (!proFiles && longSheet.phase !== "idle") setLongSheet(LONG_SHEET_IDLE);
+  // A record that could not be read may ask the server (D-16), so its own wait and held sheet are kept. The one turn the
+  // tier's answer goes from yes to anything else drops them whatever the record reads: the effect below stops that wait.
+  const [hadProFiles, setHadProFiles] = useState(proFiles);
+  if (hadProFiles !== proFiles) setHadProFiles(proFiles);
+  if (!sheetUnread || (hadProFiles && !proFiles)) {
+    if (!proFiles && longSheet.phase !== "idle") setLongSheet(LONG_SHEET_IDLE);
+  }
 
+  // Also run when the record turns readable or unreadable: a wait asked while unreadable stops if the tier then reads no.
   useEffect(() => {
     if (proFiles) return;
     longSheetJob.current?.cancel();
     longSheetJob.current = null;
     longSheetBusyRef.current = false;
-  }, [proFiles]);
+  }, [proFiles, sheetUnread]);
 
   // Leaving the page stops a wait too.
   useEffect(() => {
@@ -566,8 +574,11 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
    * PDF again being the retry.
    */
   function handleDownloadLongSheet() {
-    // The card was locked when the server's answer changed: nothing is asked for.
-    if (!proFiles) return;
+    // The card was locked when the server's answer changed: nothing is asked for. A record that could not be read is no
+    // locked card (D-16): the press asks, and the server reads the record again and decides.
+    if (!sheetUnread) {
+      if (!proFiles) return;
+    }
     // A sign-in that ended mid-visit (Phase 27, D-15): the account window, and the server is not asked.
     if (needsAccount) {
       setAccountWindowOpen(true);
@@ -611,7 +622,10 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
    * (code review IN-04): the held sheet is dropped, the button reads Download PDF again, and pressing it is the retry.
    */
   function handleSaveLongSheet() {
-    if (!proFiles) return;
+    // The same rule as the press that asked: the sheet held here is one the server chose to send.
+    if (!sheetUnread) {
+      if (!proFiles) return;
+    }
     if (needsAccount) {
       setAccountWindowOpen(true);
       return;
@@ -633,16 +647,28 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
     setLockSubject("long-sheet");
   }
 
-  /** Download PDF while the shaper's record can't be read (Phase 27, D-16): the sheet's own try-again line, the one the
-   * server's answer would read as, and never a word about a plan. */
+  /** Download PDF while the shaper's record can't be read (Phase 27, D-16): the press asks the server, so "try again" is
+   * true. Nothing here says a word about a plan; the server reads the record again and its answer is what the shaper gets. */
   function handleUnreadLongSheet() {
-    setError(LONG_SHEET_FAILED);
+    handleDownloadLongSheet();
   }
 
-  // What may be saved. Never without the server's premium answer, even for the one render before the reset above lands.
+  // What may be saved on the tier's yes. Never without it, even for the one render before the reset above lands. (A record
+  // that could not be read saves only what the server itself chose to send.)
   const longSheetPicked = artifact === "long-sheet" && proFiles;
   // What is drawn: the sheet's intro line, preview and caption, free for everyone once charging starts (Phase 27, D-08).
   const longSheetShown = artifact === "long-sheet" && (proFiles || sheetPreviewFree);
+  // The two-tap way's second tap (Phase 26, D-01's fallback): the sheet is in the page, and this saves it.
+  const savePdfButton = (
+    <Button
+      type="button"
+      data-export-save
+      onClick={handleSaveLongSheet}
+      className="border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85"
+    >
+      {PRO_FILE_COPY.savePdf}
+    </Button>
+  );
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
@@ -783,15 +809,7 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
         <DialogFooter>
           <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
           {longSheetPicked && longSheet.phase === "ready" ? (
-            // The two-tap way's second tap (Phase 26, D-01's fallback): the sheet is in the page, and this saves it.
-            <Button
-              type="button"
-              data-export-save
-              onClick={handleSaveLongSheet}
-              className="border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85"
-            >
-              {PRO_FILE_COPY.savePdf}
-            </Button>
+            savePdfButton
           ) : longSheetPicked ? (
             // The sheet leaves as a file, so the button says so, with no printer on it. Dimmed and reading
             // Preparing… from the tap until the server's answer arrives (Phase 26).
@@ -820,15 +838,21 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
               </Button>
             </LockedNote>
           ) : longSheetShown ? (
-            // The record could not be read (Phase 27, D-16): a plain button with no padlock and no plan named.
-            <Button
-              type="button"
-              data-export-download
-              onClick={handleUnreadLongSheet}
-              className="border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85"
-            >
-              {DOWNLOAD_PDF_LABEL}
-            </Button>
+            // The record could not be read (Phase 27, D-16): a plain button with no padlock and no plan named. Its press
+            // asks the server, so it waits, and saves, as the live button does.
+            longSheet.phase === "ready" ? (
+              savePdfButton
+            ) : (
+              <Button
+                type="button"
+                data-export-download
+                onClick={handleUnreadLongSheet}
+                disabled={longSheet.phase === "preparing"}
+                className="border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85"
+              >
+                {longSheet.phase === "preparing" ? PREPARING_LABEL : DOWNLOAD_PDF_LABEL}
+              </Button>
+            )
           ) : (artifact === "full" || artifact === "strip") && fullSizeLock === "padlock" ? (
             // Locked (Phase 27, D-06, D-09): the same button in the same place, a small padlock where the printer was.
             // Never disabled and never dimmed; `handlePrint` opens the lock window and prints nothing.

@@ -22,6 +22,7 @@ import { asShaper, asVisitor } from "./helpers/plan";
 import { answerRoute, becomeNewVisitor, routeRequestsOf } from "./helpers/pro-files";
 import { goToScreen, type ScreenLabel } from "./helpers/screens";
 import { openAppSettings } from "./helpers/settings";
+import { pressUntilPicked } from "./helpers/tier";
 
 /**
  * The locks on the design screens (Phase 27, plan 27-06; TIER-02, TIER-04, TIER-05): once charging has started a FAIR
@@ -252,8 +253,7 @@ test.describe("TEMPLATE's Camera (TIER-04)", () => {
     const settings = await openAppSettings(page);
     const free = settings.locator('[data-tier-choice="free"]');
     await free.scrollIntoViewIfNeeded();
-    await free.click();
-    await expect(free).toHaveAttribute("aria-pressed", "true", SERVER);
+    await pressUntilPicked(free);
     await page.keyboard.press("Escape");
     await expect(settings).toHaveCount(0, WINDOW_GONE);
     expect(await page.evaluate(() => (window as unknown as Record<string, unknown>).__sameDocument)).toBe(true);

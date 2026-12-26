@@ -223,6 +223,7 @@ export function AppSettingsDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         ref={popupRef}
+        data-app-settings=""
         initialFocus={initialFocus}
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto border-surf-line-faint bg-surf-panel text-surf-ink sm:max-w-sm">
         <DialogHeader>

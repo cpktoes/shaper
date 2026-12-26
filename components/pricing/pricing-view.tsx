@@ -35,7 +35,7 @@ export function PricingView({
   currentTier: TierId | null;
 }) {
   const { system } = useUnits();
-  const [interval, setInterval] = useState<PricingInterval>("month");
+  const [billing, setBilling] = useState<PricingInterval>("month");
   const roll = formatMark(LONG_SHEET_ROLL_WIDTH_MM, system);
   const freeName = model.cards[0].name;
   const promises = [
@@ -53,14 +53,14 @@ export function PricingView({
         className="my-[22px] inline-flex rounded-lg border border-surf-line bg-surf-ground text-surf-ink"
       >
         {INTERVALS.map((option) => {
-          const pressed = option === interval;
+          const pressed = option === billing;
           return (
             <button
               key={option}
               type="button"
               aria-pressed={pressed}
               data-pricing-interval={option}
-              onClick={() => setInterval(option)}
+              onClick={() => setBilling(option)}
               className={cn(
                 "focus-ring-accent min-h-11 cursor-pointer px-4 text-sm font-bold first:rounded-l-[7px] last:rounded-r-[7px] last:border-l last:border-surf-line",
                 pressed && "bg-surf-accent text-surf-on-accent",
@@ -75,7 +75,7 @@ export function PricingView({
 
       <ul data-pricing-cards className={cn(THREE_ACROSS, "gap-4")}>
         {model.cards.map((card) => (
-          <PricingCard key={card.tier} card={card} interval={interval} roll={roll} current={card.tier === currentTier} />
+          <PricingCard key={card.tier} card={card} interval={billing} roll={roll} current={card.tier === currentTier} />
         ))}
       </ul>
       <p data-pricing-tax className="mt-3 text-[13px] text-surf-ink-muted">
@@ -91,7 +91,7 @@ export function PricingView({
         ))}
       </div>
 
-      <PricingTable model={model} interval={interval} roll={roll} />
+      <PricingTable model={model} interval={billing} roll={roll} />
     </>
   );
 }

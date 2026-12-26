@@ -1,4 +1,4 @@
-import { test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { TIER_VIEW_COOKIE, type TierView } from "../../lib/entitlements/reader";
 
 /**
@@ -16,4 +16,17 @@ export async function tierView(page: Page, choice: TierView): Promise<void> {
   const baseURL = test.info().project.use.baseURL;
   if (!baseURL) throw new Error("the Playwright project has no baseURL");
   await page.context().addCookies([{ name: TIER_VIEW_COOKIE, value: choice, url: baseURL }]);
+}
+
+/**
+ * Presses one choice in the picker's row and waits for the refreshed page to show it picked, pressing again if the press
+ * did not take (Phase 27 code review, IN-02). The row can move under a press: YOUR BRAND above it grows when its form
+ * arrives, a moment after the last choice already reads as picked, and a click whose release lands elsewhere is lost.
+ * Pressing again is safe: the picker ignores a press on the choice already shown.
+ */
+export async function pressUntilPicked(choice: Locator): Promise<void> {
+  await expect(async () => {
+    if ((await choice.getAttribute("aria-pressed")) !== "true") await choice.click();
+    await expect(choice).toHaveAttribute("aria-pressed", "true", { timeout: 15_000 });
+  }).toPass({ timeout: 90_000 });
 }

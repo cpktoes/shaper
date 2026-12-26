@@ -27,6 +27,7 @@ import { freshPracticeRack } from "./helpers/practice-rack";
 import { becomeNewVisitor, routeRequestsOf } from "./helpers/pro-files";
 import { SCREENS, goToScreen, type ScreenLabel } from "./helpers/screens";
 import { openAppSettings } from "./helpers/settings";
+import { pressUntilPicked } from "./helpers/tier";
 
 /**
  * No lock ever changes a board (Phase 27, plan 27-08; SRV-03, TIER-02, TIER-06).
@@ -135,8 +136,7 @@ async function pickPlan(page: Page, value: string): Promise<void> {
   const settings = await openAppSettings(page);
   const choice = settings.locator(`[data-tier-choice="${value}"]`);
   await choice.scrollIntoViewIfNeeded();
-  await choice.click();
-  await expect(choice).toHaveAttribute("aria-pressed", "true", SERVER);
+  await pressUntilPicked(choice);
   await page.keyboard.press("Escape");
   await expect(settings).toHaveCount(0, WINDOW_GONE);
 }
