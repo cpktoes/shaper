@@ -10,7 +10,7 @@ The founder's tick list for all of this, step by step, is `27-WALK.md`.
 
 ## Current Test
 
-To be seen once plan 27-15 is in: the pricing link on the sign-in card (D-30), and the save box's lines for GOOD and EPIC (D-31, D-32), on the computer and the iPhone.
+None left.
 
 ## Tests
 
@@ -54,10 +54,14 @@ result: pass (2026-12-26: both commands ended with "catalogue as expected: 2 pro
 expected: The four wording questions are answered or left as they are. (W-3 was settled 2026-12-25, D-24.)
 result: pass (2026-12-26, the four questions answered, D-33; the two name changes are plan 27-16)
 
+### 10. The pricing link under the sign-in card as a visitor, and the save box as GOOD and as EPIC (D-30, D-31, D-32).
+expected: The link closes the card and shows the pricing page with the board as it was; GOOD reads its own number of private boards used; EPIC reads that all boards are saved private.
+result: pass (2026-12-26, the founder: "all three work")
+
 ## Summary
 
-total: 9
-passed: 9
+total: 10
+passed: 10
 issues: 0
 pending: 0
 skipped: 0
