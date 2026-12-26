@@ -126,8 +126,11 @@ The mark on a design screen is what this browser last knew. If a shaper makes th
 ## Tests
 
 - Unit: every suite under `lib/shop`, `lib/models`, `lib/entitlements`, `components/setup`, `components/locks`, `components/design` and `components/shop`, with the marks' and the units' source checks, passes. Type check and lint are clean.
-- Browser: `shop-mark-on-pages` and `shop-make-public` pass on both phones and the computer. `tier-picker`, `locks-never-strip`, `site-nav-width`, `phone-sideways-top-bar`, `phone-layout`, `board-lock`, `board-name-band`, `board-rack` and `board-rack-phone`: 197 passed; 8 phone tests failed while the machine was at a load of 50 to 190, waiting on slow pages, and all 8 passed when run again.
-- These were run with a 240-second limit per test instead of 30, because of that load. On this branch run with nothing else going, the usual limit should do; `pm1`, `pm9` and `pm13` are the longest.
+- Browser, this plan's own: `shop-mark-on-pages` and `shop-make-public`, 54 passed and 1 failed. The failure was a real race in the new `mp8` (it opened the rack again before the save had landed). The test now waits for the save, and `mp8`, `mp9` and the new `pm3c` then passed on every project they run on.
+- Browser, what reads the changed files: `tier-picker`, `locks-never-strip`, `site-nav-width`, `phone-sideways-top-bar`, `phone-layout`, `board-lock`, `board-name-band`, `board-rack` and `board-rack-phone` gave 197 passed, 8 failed; `open-board-reload`, `phone-chrome` and `shop-unhide` gave 91 passed, 3 failed. The machine's load was between 7 and 198 through these runs.
+- Those 11 failures were re-run by themselves: 9 passed the first time. The other two (`board-rack-phone` 6 and `phone-chrome` RAILS upright on the iPhone) were each first in line on a cold server and failed again on their short page-load waits; both passed behind another test on a warm one.
+- The large runs used a 240-second limit per test instead of the usual 30, so a pass at the usual limit is not shown for all of them. `pm1`, `pm9` and `pm13` ran past 30 seconds under load.
+- Not run: `npm test` in full, the whole browser suite, the production-build specs.
 - Pictures of the tag, the top row and the phone in all four themes were looked at. Nothing is a stub.
 
 ## Self-Check: PASSED
