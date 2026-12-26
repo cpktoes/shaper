@@ -51,6 +51,7 @@ import {
   parseSnapshot,
   type DesignSnapshotFields,
 } from "@/lib/models/design-snapshot";
+import { rackShopState, type RackShopState } from "@/lib/models/rack-models";
 import { saveStandInLock, saveStandInName, saveStandInPublic, standInPublicContext } from "@/lib/rack-stand-in-server";
 import { isBlockedName } from "@/lib/shop/blocked-words";
 import type { ShopRefusal } from "@/lib/shop/shop-refusal";
@@ -107,9 +108,13 @@ async function storeRackOrder(clerkId: string, ids: readonly string[]): Promise<
  * `isPublic` is present on a first save only (quick 261213-fah): whether the new board joined the Community Board Shop,
  * decided here from the account's tier (D-02, D-03, D-20; Phase 25) and reported so the editor can show the Shop's mark
  * beside Save. The browser never sends it; it only reads the answer.
+ *
+ * `shop` is present on a save over a saved board that wrote (Phase 27, D-28): where that board stands with the Shop now,
+ * read from the row the update itself wrote. A design screen says "Private" from what the browser last remembered, so each
+ * save puts it right after a change made in another tab or on another device. A locked board's answer carries none.
  */
 export type SaveModelResult =
-  | { ok: true; id: string; locked?: true; isPublic?: boolean }
+  | { ok: true; id: string; locked?: true; isPublic?: boolean; shop?: RackShopState }
   | { ok: false; reason: "blocked-name" | "no-display-name" };
 
 /** The Shop board a copy was opened from (21-01's `startedFromBoard`), read with suspicion: an id the
@@ -249,7 +254,7 @@ export async function saveModel(
   const [row] = await db.update(models)
     .set({ name: trimmed, snapshot: envelope, updatedAt: new Date() })
     .where(and(eq(models.id, modelId), eq(models.clerkUserId, userId), sql`${models.locked} is not true`))
-    .returning({ id: models.id });
+    .returning({ id: models.id, isPublic: models.isPublic, hiddenAt: models.hiddenAt });
   if (!row) {
     const [current] = await db.select({ locked: models.locked })
       .from(models)
@@ -258,7 +263,7 @@ export async function saveModel(
     throw new Error("Couldn't find that board.");
   }
   revalidatePath("/");
-  return { ok: true, id: row.id };
+  return { ok: true, id: row.id, shop: rackShopState(row) };
 }
 
 /** What `renameModel` answers: renamed, or refused because the board is public and the new name can't

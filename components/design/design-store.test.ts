@@ -695,9 +695,32 @@ describe("design-store.tsx — the open board's Shop state is kept, dropped and 
 
   it("the server's first save answers whether the new board joined the Shop, and only its insert does", () => {
     const actions = stripComments(readFileSync(new URL("../../app/design/actions.ts", import.meta.url), "utf8"));
-    expect(actions).toMatch(/\|\s*\{\s*ok:\s*true;\s*id:\s*string;\s*locked\?:\s*true;\s*isPublic\?:\s*boolean\s*\}/);
+    expect(actions).toMatch(/\|\s*\{\s*ok:\s*true;\s*id:\s*string;\s*locked\?:\s*true;\s*isPublic\?:\s*boolean;\s*shop\?:\s*RackShopState\s*\}/);
     expect(actions).toContain("return { ok: true, id: row.id, isPublic };");
     expect(actions.split("isPublic };").length - 1).toBe(1);
+  });
+
+  it("every save of a saved board takes where it stands from the answer, and keeps what it knew when there is none (Phase 27, D-28)", () => {
+    expect(handler("performSave")).toMatch(/shop:\s*result\.shop \?\? prev\.shop,/);
+    // The locked answer changes the lock and the status alone.
+    const body = handler("performSave");
+    expect(balancedFrom(body, body.indexOf("if (result.locked)"))).not.toMatch(/\bshop\b/);
+    expect(body.slice(body.indexOf("if (result.locked)"), body.indexOf("shop: result.shop"))).toContain("return;");
+  });
+
+  it("an answer for a board that is no longer the open one changes nothing about the new one", () => {
+    const body = handler("performSave");
+    const guard = /if \(openModelIdRef\.current !== modelIdAtSaveTime\) return;/g;
+    // One for the server's answer and one for a failure, each before anything is changed.
+    expect([...body.matchAll(guard)]).toHaveLength(2);
+    const answered = body.slice(body.indexOf(".then("), body.indexOf(".catch("));
+    const failed = body.slice(body.indexOf(".catch("), body.indexOf(".finally("));
+    for (const part of [answered, failed]) {
+      const at = part.search(guard);
+      expect(at).toBeGreaterThanOrEqual(0);
+      expect(part.slice(0, at)).not.toMatch(/setState\(|lockedRef\.current =|consecutiveFailuresRef\.current/);
+    }
+    expect(SOURCE).toMatch(/useEffect\(\(\) => \{\s*openModelIdRef\.current = state\.modelId;/);
   });
 });
 

@@ -2055,6 +2055,13 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     designSnapshotFieldsRef.current = designSnapshotFields;
   });
 
+  // The saved board open right now, kept current the same way. performSave compares it with the board it sent, so an
+  // answer that arrives after another board was opened changes nothing about that one.
+  const openModelIdRef = useRef(state.modelId);
+  useEffect(() => {
+    openModelIdRef.current = state.modelId;
+  });
+
   // The first save of a never-saved board (quick 261008-raw) — the two steps SaveButton used to
   // carry itself: saveModel with no id, then markSaved with what came back, so the nav shows "Saved"
   // on the very next render. The snapshot must carry the name being saved, not the store's current
@@ -2113,6 +2120,9 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     startSaveTransition(() => {
       saveModel(modelIdAtSaveTime, nameAtSaveTime, snapshotAtSaveTime)
         .then((result) => {
+          // The shaper may have opened another board while this save was on its way. Its answer is about the board it
+          // was sent for, so it changes nothing about the one on screen: not its saved state, its lock or its Shop mark.
+          if (openModelIdRef.current !== modelIdAtSaveTime) return;
           const settled: PromiseSettledResult<Awaited<ReturnType<typeof saveModel>>> = {
             status: "fulfilled",
             value: result,
@@ -2138,12 +2148,16 @@ export function DesignProvider({ children }: { children: ReactNode }) {
             ...prev,
             dirty: designSnapshotFieldsRef.current !== snapshotAtSaveTime,
             saveStatus: nextStatusAfter(settled),
+            // Where the board stands with the Shop now, as the server read it with this save (Phase 27, D-28): a change
+            // made in another tab or on another device shows here without the board being opened again.
+            shop: result.shop ?? prev.shop,
           }));
         })
         .catch((error: unknown) => {
           // Includes the "failed to find Server Action" case a redeployment can cause on a page
           // loaded before it: treated like any other failure, never swallowed to a silent no-op.
           console.error("Shaper: save failed", error);
+          if (openModelIdRef.current !== modelIdAtSaveTime) return;
           consecutiveFailuresRef.current += 1;
           const settled: PromiseSettledResult<never> = { status: "rejected", reason: error };
           setState((prev) => ({ ...prev, saveStatus: nextStatusAfter(settled) }));
