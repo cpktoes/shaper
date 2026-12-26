@@ -3,6 +3,7 @@ import { BANNER_DISMISSAL_KEY } from "../../lib/models/banner-dismissal";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../../lib/models/toolbar-tip";
 import { NOT_FOUND_COPY } from "../../lib/error-pages/copy";
 import { RACK_STAND_IN_ROUTE } from "../../lib/models/rack-stand-in";
+import { freshPracticeRack } from "../helpers/practice-rack";
 
 /**
  * Production-build proof (Phase 15, the Board Rack, T-15-13) that runs against a real
@@ -30,5 +31,21 @@ test.describe("the practice rack (production build)", () => {
 
     await expect(page.getByRole("heading", { name: NOT_FOUND_COPY.heading, level: 1 })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Shape a New Board" })).toHaveCount(0);
+  });
+});
+
+/**
+ * The save box's count (Phase 27, D-31). On a test server the practice rack answers it for a signed-out caller; a real
+ * build must count nothing for them, even one who sends the practice rack's cookies.
+ */
+test.describe("the private boards count (production build)", () => {
+  test("signed out with the practice rack's cookies, nothing is counted and the answer is never stored", async ({ page }) => {
+    await freshPracticeRack(page);
+    const response = await page.request.get("/api/private-boards");
+    expect(response.status()).toBe(200);
+    expect(await response.json()).toEqual({ used: null });
+    const cacheControl = response.headers()["cache-control"] ?? "";
+    expect(cacheControl).toContain("private");
+    expect(cacheControl).toContain("no-store");
   });
 });
