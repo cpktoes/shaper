@@ -152,7 +152,11 @@ describe("each screen that draws a Pro feature asks the tier about that one feat
     // The rack's Make public row: a tick that goes both ways needs private boards.
     ["components/setup/board-rack.tsx", /const premium = useEntitlements\(\)\.has\("private-boards"\);/],
     // The save box's line says a new board starts public: it asks whether this tier starts them private.
-    ["components/setup/board-name-prompt.tsx", /const premium = useEntitlements\(\)\.has\("private-by-default"\);/],
+    // (Plan 27-15 reads the whole hand-off once and passes this answer to the line's one rule, `saveBoxLead`.)
+    [
+      "components/setup/board-name-prompt.tsx",
+      /const \{[^}]*\bhas\b[^}]*\} = useEntitlements\(\);[\s\S]*saveBoxLead\(\{[^}]*\bstartsPrivate: has\("private-by-default"\),/,
+    ],
     // The long sheet in the export preview; the local name `proFiles` is pinned by lib/export/pro-files-source.test.ts.
     ["components/template/export-preview-dialog.tsx", /const proFiles = useEntitlements\(\)\.has\("long-sheet"\);/],
   ];
