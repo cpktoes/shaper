@@ -56,14 +56,14 @@ result: pass (2026-12-26: both commands ended with "catalogue as expected: 2 pro
 
 ### 9. Mark up 27-WORDS.md.
 expected: The four wording questions are answered or left as they are. (W-3 was settled 2026-12-25, D-24.)
-result: [pending]
+result: pass (2026-12-26, the four questions answered, D-33; the two name changes are plan 27-16)
 
 ## Summary
 
 total: 9
-passed: 5
+passed: 6
 issues: 0
-pending: 4
+pending: 3
 skipped: 0
 blocked: 0
 

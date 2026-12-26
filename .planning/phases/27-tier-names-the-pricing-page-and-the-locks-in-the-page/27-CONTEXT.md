@@ -71,6 +71,11 @@ Below, "the low tier" is GOOD ($6) and "the high tier" is EPIC ($15).
 - **D-30: The sign-in card links to the pricing page.** The founder, 2026-12-26, on his walk: "as a visitor, the sign in/up clerk card doesn't have a pricing link." One small line under the card, "See plans and pricing", wherever the card opens, once charging has started; with the switch off or at `interim` the card is as it is.
 - **D-31: GOOD's save box says how many private boards the plan has and how many are used.** The founder, 2026-12-26: "you can make one private from your rack. - this should tell you how many you have and how many you've used." "Saved boards join the Community Board Shop. You can make 5 private from your rack, and you've used 2." While the number is being read, or if it can't be, the line stops after "from your rack." rather than guess.
 - **D-32: EPIC's save box gets a line.** The founder, 2026-12-26: "lets add a line when saving boards that says On the epic plan, all boards are saved private, but you can choose to make them public (with the how the shop works link)". "On the EPIC plan, all boards are saved private, but you can choose to make them public." with How the Shop works after it. Replaces D-14's "EPIC sees no line", once charging has started; until then the box is unchanged.
+- **D-33: The four wording questions.** The founder, 2026-12-26: "1 ok. 2 trace a photo. 3 full-size. 4 All ( I may chang the count later)."
+  1. The Add Your Logo window's words stay.
+  2. The Camera has one name, "Trace a Photo", on its button, its menu and everywhere a shaper reads or hears it. "Photo Guide" goes.
+  3. "Full-Size" everywhere: the Full-Size Template, RAILS' View Full-Size, the full-size rail. "Full Sized" and "full-sized" go. Items 2 and 3 show on the live site as soon as they are pushed.
+  4. EPIC's private boards read "All" in the pricing table. The founder may change the count itself later; it is one number in the tier table, and "All" follows it by rule.
 
 ### Claude's Discretion
 - The exact words of the lock window, the pricing page and the visitor's print window. Plain and short; the founder sees them on the mock-up or at the look. Use what the research recommends saying on the page: cancel any time, and boards are never deleted, hidden or made public.
