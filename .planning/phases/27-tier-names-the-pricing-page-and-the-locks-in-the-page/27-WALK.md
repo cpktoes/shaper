@@ -2,7 +2,7 @@
 
 This is your list to tick through. You can stop and start.
 
-Nothing here touches the live site. After your next push, one thing shows there: two buttons get their proper color in Slate and Phosphor (see "As the live site has it"). The rest waits until you turn charging on, which is a later phase. Everything below runs on your own machine, against your practice copy of the boards.
+Nothing here touches the live site. After your next push, two small things show there: two buttons get their proper color in Slate and Phosphor, and App Default Settings closes when the page changes under it (see "As the live site has it"). The rest waits until you turn charging on, which is a later phase. Everything below runs on your own machine, against your practice copy of the boards.
 
 If something looks wrong, write a line under it and move on.
 
@@ -40,7 +40,7 @@ Sign in with your own development account, then pick **FAIR**.
 - [ ] **SUMMARY.** The foot of every page reads "Designed with Shaper Assistant" before the web address. Print Order Form prints, with no padlock.
 - [ ] **3D.** Three buttons, three padlocks. Export .brd File comes with GOOD. Export STEP File and Export 3D .dxf File come with EPIC.
 - [ ] **The home page, Open a board file.** Pick one of your .brd files. The preview shows, and Print Overview prints. Open as a Board has a padlock and comes with GOOD.
-- [ ] **App Default Settings, YOUR BRAND.** One line says a logo comes with EPIC. The button Add Your Logo has a padlock.
+- [ ] **App Default Settings, YOUR BRAND.** One line says a logo comes with EPIC. The button Add Your Logo has a padlock. Its See Plans closes the settings and shows the pricing page.
 - [ ] **The Board Rack.** Press the three dots on a board that is in the Shop. Make Private is there with a padlock. Press it, then close the window. The board is still in the Shop.
 - [ ] **The foot of the home page.** A Pricing link stands before Terms and Privacy.
 
@@ -154,7 +154,8 @@ Sign in and out and pick a plan in the ☰ menu, the same way.
 In **See the App As**, press **As the live site is today**, then **As the live site will be until charging starts**.
 
 - [ ] No padlock on anything, and no small windows.
-- [ ] In Slate and in Phosphor, two buttons stand out as the main button in their window, with letters you can read: **Open as a Board** when you open a .brd file, and **Open as a Copy** when you open a board in the Shop. This is the one change shapers will see after your next push.
+- [ ] In Slate and in Phosphor, two buttons stand out as the main button in their window, with letters you can read: **Open as a Board** when you open a .brd file, and **Open as a Copy** when you open a board in the Shop.
+- [ ] Go from TEMPLATE to ROCKER, open App Default Settings, type a new Deck Skin and press the browser's Back button without leaving the box. The settings close, and when you open them again the number you typed is there. With the two buttons above, this is all shapers will notice after your next push.
 - [ ] No Pricing link at the foot of the page.
 - [ ] A visitor prints as they do today.
 - [ ] The words are the ones you know. The save box says "Private boards are a premium feature", unless your own account already starts boards private.
