@@ -643,19 +643,21 @@ interface DesignContextValue {
   flushAutosave: () => void;
   /** Marks the store as freshly saved — called once, right after the shaper's own first manual
    * save succeeds (`save-button.tsx`'s name-prompt path, before `modelId` exists to autosave
-   * against). Sets `modelId`, `boardName`, `dirty: false` and `saveStatus: "saved"` in one
-   * update, so the nav shows "Saved" immediately rather than passing back through the plain
-   * "Save" button or an untouched "idle" status. Every later save goes through `requestSave` or
-   * the autosave effect instead, which manage `saveStatus` themselves. `shop` is where the new board stands with the
-   * Community Board Shop, as the server answered the first save (quick 261213-fah), or null when the answer had no word
-   * of it. */
-  markSaved: (id: string, name: string, shop: RackShopState | null) => void;
+   * against). Sets `modelId`, `boardName`, `dirty` and `saveStatus: "saved"` in one update, so the
+   * nav shows "Saved" immediately rather than passing back through the plain "Save" button or an
+   * untouched "idle" status. Every later save goes through `requestSave` or the autosave effect
+   * instead, which manage `saveStatus` themselves. `shop` is where the new board stands with the
+   * Community Board Shop, as the server answered the first save (quick 261213-fah), or null when
+   * the answer had no word of it. `editedSince`: the board changed after it was sent, so it stays
+   * unsaved (`dirty`) for autosave to send. */
+  markSaved: (id: string, name: string, shop: RackShopState | null, editedSince: boolean) => void;
   /** The shaper's own first save of a never-saved board under `name` (quick 261008-raw): writes the
    * board to their account (`saveModel` with no id, the snapshot carrying `name` itself) and then
    * `markSaved`. The one first-save implementation shared by the top bar's Save and the tab band's
-   * "Untitled". Does nothing when the board already has a home, and a second call while the first is
-   * still on its way returns that same save instead of writing a second board. Rejects when the save
-   * fails — the caller's dialog shows its own error. */
+   * "Untitled". Does nothing when the board already has a home, and a second call for the same board
+   * while the first is still on its way returns that same save instead of writing a second board.
+   * Rejects when the save fails — the caller's dialog shows its own error. When another board has
+   * taken the screen before the answer, it changes nothing and resolves. */
   saveForFirstTime: (name: string) => Promise<void>;
   /** VOLUME's one box, "Import Designed Board" (quick 261017-vdh, BRIEF 3b). Ticking it writes both
    * stored import flags on (the real outline AND the real rail and thickness data); unticking writes
@@ -841,6 +843,11 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   const openBoardPendingRef = useRef<string | null>(null);
   // True once the one-time read-back after the page wakes has run, or a board was opened on purpose first.
   const openBoardRestoredRef = useRef(false);
+
+  // Which board has the screen: it counts up each time a different board replaces the one on it (a preset, a saved
+  // board, a board file, the board brought back on load), never for an edit, a rename, Undo, a lock or a Shop change.
+  // A board has no id before its first save, so this is how that save knows its answer is still about the board shown.
+  const boardOnScreenRef = useRef(0);
 
   // Phase 12 (D-01, D-04): the gear menu's Deck Skin and Tip Style, live, kept current the same
   // way. A board's FIRST pick bakes these into its blank; from then on the board keeps its own cut.
@@ -1035,6 +1042,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     openBoardOwnerRef.current = null;
     openBoardPendingRef.current = null;
     openBoardRestoredRef.current = true;
+    boardOnScreenRef.current += 1;
     clearOpenBoardCopy();
     // The photo traced on TEMPLATE belongs to the board it was traced on, so it goes with that board (Phase 23, D-16).
     dropTemplatePhoto();
@@ -1062,6 +1070,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     openBoardOwnerRef.current = typeof userId === "string" ? userId : null;
     openBoardPendingRef.current = null;
     openBoardRestoredRef.current = true;
+    boardOnScreenRef.current += 1;
     clearOpenBoardCopy();
     // Same as applyPreset: a traced photo never follows the shaper to another board, the same board opened again included.
     dropTemplatePhoto();
@@ -1104,6 +1113,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     openBoardOwnerRef.current = null;
     openBoardPendingRef.current = null;
     openBoardRestoredRef.current = true;
+    boardOnScreenRef.current += 1;
     clearOpenBoardCopy();
     // A traced photo is dropped here too; a board file never carries one.
     dropTemplatePhoto();
@@ -1358,13 +1368,14 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   // `startedFrom` bakes exactly the tips the saved snapshot carried, so the undo snapshot's values
   // do not change and no step is recorded. `shop` is the server's own answer (quick 261213-fah): whether the new board
   // joined the Community Board Shop, decided there from the session's premium mark (D-02, D-03, D-20) — never guessed here.
-  const markSaved = (id: string, name: string, shop: RackShopState | null) =>
+  // `editedSince` is true when the board changed after it was sent: it stays unsaved, so autosave sends the change.
+  const markSaved = (id: string, name: string, shop: RackShopState | null, editedSince: boolean) =>
     setState((prev) => ({
       ...startedFrom(prev, liveTipsRef.current),
       modelId: id,
       boardName: name,
       boardStarted: true,
-      dirty: false,
+      dirty: editedSince,
       saveStatus: "saved",
       shop,
     }));
@@ -2069,8 +2080,14 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   // carry itself: saveModel with no id, then markSaved with what came back, so the nav shows "Saved"
   // on the very next render. The snapshot must carry the name being saved, not the store's current
   // (possibly still empty) boardName. `firstSaveRef` holds the save while it is on its way: the top
-  // bar's Save and the tab band's "Untitled" can both be reached, and a second press must join the
-  // first rather than insert a second board (T-raw-05).
+  // bar's Save and the tab band's "Untitled" can both be reached, and a second press for the same board
+  // must join the first rather than insert a second one (T-raw-05). A press on a different board is its
+  // own save.
+  //
+  // The answer lands only on the board it was sent for. If another board has the screen by then, nothing
+  // in the store changes and nothing is asked or thrown: the first board is saved and stands on the rack
+  // (or, refused or lost, is logged), and the board on screen is never handed its saved row, which its
+  // next save would have written over.
   //
   // Phase 21 (D-12, D-13): a board opened from the Shop with Open as a Copy hands the server where it
   // came from, as it stood at the press, so the copy remembers its original and the original's count
@@ -2079,19 +2096,17 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   // can't show (D-17) is thrown as `BlockedNameError`, which the name prompt turns into its one line. A refusal for want of
   // a display name (quick 261215-s5k) first asks the community provider to open the Pick a display name box, then throws
   // `NoDisplayNameError`, which the Save button and the name prompt answer by staying quiet.
-  const firstSaveRef = useRef<Promise<void> | null>(null);
+  const firstSaveRef = useRef<{ board: number; running: Promise<void> } | null>(null);
   const saveForFirstTime = (name: string): Promise<void> => {
-    if (firstSaveRef.current) return firstSaveRef.current;
+    const board = boardOnScreenRef.current;
+    if (firstSaveRef.current?.board === board) return firstSaveRef.current.running;
     if (state.modelId !== null) return Promise.resolve();
     const startedFromAtPress = state.startedFromBoard;
+    const sent = designSnapshotFieldsRef.current;
     const running = (async () => {
       try {
-        const result = await saveModel(
-          null,
-          name,
-          { ...designSnapshotFieldsRef.current, boardName: name },
-          startedFromAtPress,
-        );
+        const result = await saveModel(null, name, { ...sent, boardName: name }, startedFromAtPress);
+        if (boardOnScreenRef.current !== board) return;
         if (!result.ok) {
           if (result.reason === "no-display-name") {
             askForDisplayName();
@@ -2099,12 +2114,16 @@ export function DesignProvider({ children }: { children: ReactNode }) {
           }
           throw new BlockedNameError();
         }
-        markSaved(result.id, name, result.isPublic === undefined ? null : result.isPublic ? "public" : "private");
+        const shop = result.isPublic === undefined ? null : result.isPublic ? "public" : "private";
+        markSaved(result.id, name, shop, designSnapshotFieldsRef.current !== sent);
+      } catch (error) {
+        if (boardOnScreenRef.current === board) throw error;
+        console.error("Shaper: the first save of a board no longer on screen failed", error);
       } finally {
-        firstSaveRef.current = null;
+        if (firstSaveRef.current?.board === board) firstSaveRef.current = null;
       }
     })();
-    firstSaveRef.current = running;
+    firstSaveRef.current = { board, running };
     return running;
   };
 
@@ -2204,6 +2223,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
       openBoardRestoredRef.current = true;
       const copy = parseOpenBoardCopy(readOpenBoardCopy());
       if (!copy) return;
+      boardOnScreenRef.current += 1;
       pendingEditKeyRef.current = undefined;
       lockedRef.current = copy.locked;
       openBoardOwnerRef.current = copy.ownerId;

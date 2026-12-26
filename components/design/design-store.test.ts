@@ -690,9 +690,12 @@ describe("design-store.tsx — the open board's Shop state is kept, dropped and 
   it("the first save takes the server's answer: saveForFirstTime hands result.isPublic to markSaved, which writes shop", () => {
     // An answer with no word of it is not known, never private.
     expect(handler("saveForFirstTime")).toMatch(
-      /markSaved\(result\.id,\s*name,\s*result\.isPublic === undefined \? null : result\.isPublic \? "public" : "private"\)/,
+      /const shop = result\.isPublic === undefined \? null : result\.isPublic \? "public" : "private";/,
     );
-    expect(handler("markSaved")).toMatch(/const markSaved = \(id: string, name: string, shop: RackShopState \| null\)/);
+    expect(handler("saveForFirstTime")).toMatch(/markSaved\(result\.id,\s*name,\s*shop,/);
+    expect(handler("markSaved")).toMatch(
+      /const markSaved = \(id: string, name: string, shop: RackShopState \| null, editedSince: boolean\)/,
+    );
     expect(handler("markSaved")).toMatch(/\n\s+shop,\s*\n/);
   });
 
@@ -730,6 +733,49 @@ describe("design-store.tsx — the open board's Shop state is kept, dropped and 
 describe("design-store.tsx — private is written only where a server said so (Phase 27, D-28)", () => {
   it("never stands in for no saved board or for no word from the server", () => {
     expect(SOURCE).not.toMatch(/shop:[^,;\n]*"private"/);
+  });
+});
+
+describe("design-store.tsx — a first save's answer lands only on the board it was sent for", () => {
+  const BUMP = /boardOnScreenRef\.current \+= 1;/g;
+
+  it("every path that replaces the whole board counts it, and nothing else does", () => {
+    for (const name of ["applyPreset", "applyModel", "applyBoardFile"]) {
+      expect([...handler(name).matchAll(BUMP)], name).toHaveLength(1);
+    }
+    const restore = balancedFrom(SOURCE, SOURCE.lastIndexOf("useEffect(", SOURCE.indexOf("readOpenBoardCopy(")));
+    expect([...restore.matchAll(BUMP)]).toHaveLength(1);
+    // Those four are the only writes of a whole board; an edit, a rename, Undo, a lock and a Shop change never count.
+    expect([...SOURCE.matchAll(/setState\(\(\) =>/g)]).toHaveLength(4);
+    expect([...SOURCE.matchAll(BUMP)]).toHaveLength(4);
+  });
+
+  it("an answer for a board that has left the screen marks nothing, asks nothing and refuses nothing", () => {
+    const body = handler("saveForFirstTime");
+    expect(body).toMatch(/const board = boardOnScreenRef\.current;/);
+    const guard = body.indexOf("if (boardOnScreenRef.current !== board) return;");
+    expect(guard).toBeGreaterThan(body.indexOf("await saveModel("));
+    for (const later of ["askForDisplayName()", "new NoDisplayNameError()", "new BlockedNameError()", "markSaved("]) {
+      expect(body.indexOf(later), later).toBeGreaterThan(guard);
+    }
+    // A request that fails late is kept from the board on screen too.
+    expect(body).toMatch(/catch \(error\) \{\s*if \(boardOnScreenRef\.current === board\) throw error;/);
+  });
+
+  it("a second press joins the save on its way only for the same board", () => {
+    const body = handler("saveForFirstTime");
+    expect(body).toMatch(/if \(firstSaveRef\.current\?\.board === board\) return firstSaveRef\.current\.running;/);
+    expect(body).toMatch(/firstSaveRef\.current = \{ board, running \};/);
+    // An older save finishing never clears a newer board's.
+    expect(body).toMatch(/if \(firstSaveRef\.current\?\.board === board\) firstSaveRef\.current = null;/);
+  });
+
+  it("an edit made between the press and the answer stays unsaved, for autosave to send", () => {
+    const body = handler("saveForFirstTime");
+    expect(body).toMatch(/const sent = designSnapshotFieldsRef\.current;/);
+    expect(body).toMatch(/\{ \.\.\.sent, boardName: name \}/);
+    expect(body).toMatch(/markSaved\(result\.id,\s*name,\s*shop,\s*designSnapshotFieldsRef\.current !== sent\)/);
+    expect(handler("markSaved")).toMatch(/\n\s+dirty: editedSince,/);
   });
 });
 
