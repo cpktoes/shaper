@@ -2,7 +2,7 @@
 
 This page holds every new word a shaper will read once charging is on: on the locks, on the pricing page, in the save box and on paper.
 
-- **No shaper sees any of them yet.** The live site keeps today's words until you turn charging on. Your own picker already has the new names.
+- **Most of them wait for charging.** The live site keeps today's words until you turn charging on. Your own picker already has the new names. Four do not wait and show as soon as this goes live: the order form's foot, the PRIVATE mark, "Trace a Photo" and "Full-Size".
 - **How to mark it up.** Change anything you like in the column "The new words", or write a line under a table. Each change becomes a small follow-up in the app.
 - **A visitor** is someone who has not signed in. FAIR, GOOD and EPIC are shapers who have.
 - A check compares this page with the app. If the two ever differ, it says which line.
