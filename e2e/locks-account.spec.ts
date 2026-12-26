@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { YOUR_BRAND_COPY } from "../components/brand/your-brand-copy";
-import { LOCK_COPY } from "../components/locks/lock-copy";
+import { LOCK_COPY, lockedNote } from "../components/locks/lock-copy";
 import { RACK_COPY } from "../components/setup/rack-config";
 import { lockTierOf } from "../lib/entitlements/lock";
 import { TIER_NAMES, TIER_PRICE_CENTS, type TierId } from "../lib/entitlements/tier-table";
@@ -311,6 +311,21 @@ test.describe("the Board Rack's padlocked Make Private (plan 27-07)", () => {
     expect(boxes.pad[2]).toBeLessThanOrEqual(boxes.row[2]);
     expect(boxes.pad[1]).toBeGreaterThanOrEqual(boxes.row[1]);
     expect(boxes.pad[3]).toBeLessThanOrEqual(boxes.row[3]);
+
+    // A mouse resting on the row reads which plan has it (D-06), beside the menu and never over another row.
+    if (testInfo.project.name === "desktop") {
+      await row.hover();
+      const note = page.locator("[data-locked-note]");
+      await expect(note).toBeVisible();
+      await expect(note).toHaveText(lockedNote(SHOP_COPY.rack.makePrivate, "private-boards"));
+      await expect(async () => {
+        const noteBox = (await note.boundingBox())!;
+        const menuBox = (await menu.boundingBox())!;
+        const beside = noteBox.x + noteBox.width <= menuBox.x + 8 || noteBox.x >= menuBox.x + menuBox.width - 8;
+        expect(beside, "the note stands beside the menu").toBe(true);
+      }).toPass({ timeout: 5_000 });
+      await page.screenshot({ path: testInfo.outputPath("rack-note.png") });
+    }
 
     // Everything the page sends to this site from the press on (the dev server's own notes about errors aside).
     const own = new URL(page.url()).origin;

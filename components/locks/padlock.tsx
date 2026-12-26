@@ -56,12 +56,25 @@ export function PadlockBadge({ className }: { className?: string }) {
  * The control also takes the focus when it is pressed, in Safari too, which gives it to a plain button only when that
  * button says it can have it (`tabIndex`; the shared `Button` says so already, TEMPLATE's Camera did not). The lock
  * window hands the focus back to whatever had it, so without this a Safari shaper who closed the window was left nowhere.
+ *
+ * `menuRow` is for a row of a menu: the note stands beside the row, never over the row under it, and the menu goes on
+ * moving the focus between its own rows by itself.
  */
-export function LockedNote({ note, align = "center", children }: { note: string; align?: "start" | "center" | "end"; children: ReactElement }) {
+export function LockedNote({
+  note,
+  align = "center",
+  menuRow = false,
+  children,
+}: {
+  note: string;
+  align?: "start" | "center" | "end";
+  menuRow?: boolean;
+  children: ReactElement;
+}) {
   return (
     <Tooltip disableHoverablePopup>
-      <TooltipTrigger render={children} tabIndex={0} delay={LOCKED_NOTE_OPEN_DELAY_MS} closeDelay={LOCKED_NOTE_CLOSE_DELAY_MS} />
-      <TooltipContent side="bottom" sideOffset={8} align={align} aria-hidden data-locked-note className="pointer-events-none select-none">
+      <TooltipTrigger render={children} {...(menuRow ? {} : { tabIndex: 0 })} delay={LOCKED_NOTE_OPEN_DELAY_MS} closeDelay={LOCKED_NOTE_CLOSE_DELAY_MS} />
+      <TooltipContent side={menuRow ? "left" : "bottom"} sideOffset={8} align={align} aria-hidden data-locked-note className="pointer-events-none select-none">
         {note}
       </TooltipContent>
     </Tooltip>

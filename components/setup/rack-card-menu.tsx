@@ -40,8 +40,8 @@
 import { Menu } from "@base-ui/react/menu";
 import { GlobeIcon, LockIcon, MoreVerticalIcon } from "lucide-react";
 import { BOARD_LOCK_COPY } from "@/components/design/board-lock-copy";
-import { lockedName } from "@/components/locks/lock-copy";
-import { PadlockBadge } from "@/components/locks/padlock";
+import { lockedName, lockedNote } from "@/components/locks/lock-copy";
+import { LockedNote, PadlockBadge } from "@/components/locks/padlock";
 import { RACK_COPY, rackShopRowOf } from "@/components/setup/rack-config";
 import type { RackShopState } from "@/lib/models/rack-models";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
@@ -195,15 +195,17 @@ export function RackCardMenu({
               </Menu.Item>
             )}
             {shopRow === "locked-private" && (
-              <Menu.Item
-                data-rack-make-private
-                aria-label={lockedName(SHOP_COPY.rack.makePrivate, "private-boards")}
-                onClick={onLockedPrivate}
-                className={cn(ROW_CLASS, "text-surf-ink")}
-              >
-                {SHOP_COPY.rack.makePrivate}
-                <PadlockBadge className="static ml-auto flex-none" />
-              </Menu.Item>
+              <LockedNote note={lockedNote(SHOP_COPY.rack.makePrivate, "private-boards")} menuRow>
+                <Menu.Item
+                  data-rack-make-private
+                  aria-label={lockedName(SHOP_COPY.rack.makePrivate, "private-boards")}
+                  onClick={onLockedPrivate}
+                  className={cn(ROW_CLASS, "text-surf-ink")}
+                >
+                  {SHOP_COPY.rack.makePrivate}
+                  <PadlockBadge className="static ml-auto flex-none" />
+                </Menu.Item>
+              </LockedNote>
             )}
             <Menu.CheckboxItem
               checked={locked}
