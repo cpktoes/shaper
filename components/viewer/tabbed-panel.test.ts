@@ -11,7 +11,7 @@ import { TabbedPanel } from "./tabbed-panel";
  * — captured from the file as it stood, never re-captured):
  *   a  TEMPLATE / VOLUME: one read-only label, phone chrome on
  *   b  RAILS' VIEWER / DATA / INSTRUCTIONS: three tabs, phone chrome on
- *   c  RAILS' View Full Sized dialog: three tabs, no phone chrome, an extra panel class
+ *   c  RAILS' View Full-Size dialog: three tabs, no phone chrome, an extra panel class
  */
 const before = JSON.parse(
   readFileSync(new URL("./__fixtures__/tabbed-panel-before.json", import.meta.url), "utf8"),
@@ -59,7 +59,7 @@ describe("TabbedPanel without a trailing slot", () => {
     expect(html.split(PHONE_TAB_PADDING).length - 1).toBe(3);
     expect(html.split(PHONE_TAB_PADDING).join("")).toBe(before.b);
   });
-  it("shape c (the View Full Sized dialog): unchanged", () => {
+  it("shape c (the View Full-Size dialog): unchanged", () => {
     expect(render(SHAPE_C)).toBe(before.c);
   });
 });

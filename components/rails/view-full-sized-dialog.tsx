@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The "View Full Sized" dialog (RAIL-04, D-12–D-16): the VIEWER tab's rail cross-section drawn at
+ * The "View Full-Size" dialog (RAIL-04, D-12–D-16): the VIEWER tab's rail cross-section drawn at
  * true, physical scale, so a shaper can hold a ruler or a scrap of foam against the screen — and Print puts the same rail on
  * paper at true size as a PDF (`components/print-sheets/rail-full-size-sheet.ts`, quick 261202-v6c, D-06), through the app's one
  * print path, never the page's own print (a Home Screen web app silently ignores that). One
@@ -50,7 +50,7 @@ export function firstOpenSection(sectionOpen: Record<RailSectionKey, boolean>): 
 }
 
 /**
- * The Full Sized Template's own scale-check measurement, derived the same way rather than
+ * The Full-Size Template's own scale-check measurement, derived the same way rather than
  * hand-typed — neither jsPDF builder exports its own copy of this constant, and D-14's whole point
  * is that this bar and that square agree, so this dialog derives the identical value through
  * `lib/geometry/units.ts` instead of reaching into `components/template/*`, which stays untouched.
@@ -182,7 +182,7 @@ export function ViewFullSizedDialog({
       );
     } catch (error) {
       if (tab && !tab.closed) tab.close();
-      setFailed(error instanceof Error ? error.message : "The full-sized rail could not be printed. Please try again.");
+      setFailed(error instanceof Error ? error.message : "The full-size rail could not be printed. Please try again.");
     } finally {
       setPreparing(false);
     }
@@ -259,7 +259,7 @@ export function ViewFullSizedDialog({
            * app too. While Print is padlocked the line stops after the first half (Phase 27, D-23): a shaper is never told
            * to tap a padlocked button. No width variant needed here — the <p> itself is already phone-only. */}
           <p className="hidden text-sm text-surf-ink-muted max-shell:block">
-            {railLock === "padlock" ? LOCK_COPY.lockedRailCaption : "Shown smaller than actual size — tap Print for the full-sized rail."}
+            {railLock === "padlock" ? LOCK_COPY.lockedRailCaption : "Shown smaller than actual size — tap Print for the full-size rail."}
           </p>
 
           <div className="flex min-h-0 flex-1 flex-col items-center gap-3 overflow-auto py-3">
@@ -325,7 +325,7 @@ export function ViewFullSizedDialog({
             </Button>
           )}
         </DialogFooter>
-        {/* Both windows live inside this view, so Escape closes the one on top alone and the full-sized rail stays open. */}
+        {/* Both windows live inside this view, so Escape closes the one on top alone and the full-size rail stays open. */}
         {railLock === "padlock" && <PlanLockDialog subject="full-size-rail" open={lockWindowOpen} onOpenChange={setLockWindowOpen} />}
         {needsAccount && <PrintAccountDialog open={accountWindowOpen} onOpenChange={setAccountWindowOpen} />}
       </DialogContent>

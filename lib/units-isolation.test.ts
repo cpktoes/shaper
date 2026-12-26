@@ -75,7 +75,7 @@ const PRINT_SURFACE_DISPLAY_FILES: { file: string; converted: boolean }[] = [
   { file: "components/template/build-long-sheet-pdf.ts", converted: true },
   { file: "components/template/build-overview-pdf.ts", converted: true },
   { file: "lib/geometry/template.ts", converted: true },
-  // 08-04 (RAIL-04, D-15): the "View Full Sized" dialog's own @media print rules put the same
+  // 08-04 (RAIL-04, D-15): the "View Full-Size" dialog's own @media print rules put the same
   // true-size rail and its check bar on paper, a second print pipeline this file also happens to
   // sit in as a design-screen file (it lives under components/rails/, one of
   // DESIGN_SCREEN_DISPLAY_FILES' own folders) -- named here too so the print-specific checks below
@@ -148,7 +148,7 @@ const PRINT_SURFACE_OUT_OF_SCOPE_FILES: { file: string; reason: string }[] = [
   {
     file: "components/print-sheets/rail-full-size-sheet.ts",
     reason:
-      "RAILS' full-sized rail page: a plot unit is inchesToMm(1 / SCALE) millimetres and the check bar is inchesToMm(2) long " +
+      "RAILS' full-size rail page: a plot unit is inchesToMm(1 / SCALE) millimetres and the check bar is inchesToMm(2) long " +
       "(through inchesToMm, never a raw factor — a ruler on the paper must read the board's own inches); its caption is " +
       "worded by formatCalibrationMark, through the display boundary.",
   },
@@ -1226,7 +1226,7 @@ describe("the GUIDE reads every figure through the display boundary (Phase 18)",
 describe("every litres figure is written by formatLitres (Phase 21, SPEC: no Shop surface formats a unit on its own)", () => {
   // Five places used to write `${x.toFixed(1)} L` by hand: formatSummaryLine (lib/geometry/summary-line.ts), the
   // Pick a Blank row volume (lib/geometry/blank-reasons.ts), the GUIDE's quick estimate (lib/geometry/guide-volume.ts),
-  // the order form's volume cell (components/print-sheets/order-form-words.ts) and the Full Sized Template's dims row
+  // the order form's volume cell (components/print-sheets/order-form-words.ts) and the Full-Size Template's dims row
   // (components/template/build-template-pdf.ts). They all call `formatLitres` in lib/geometry/units.ts now, as do the
   // Shop's cards and preview — so a sixth hand-written litres figure fails here before it ships.
   const FORMATTER_FILE = "lib/geometry/units.ts";

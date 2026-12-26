@@ -216,7 +216,7 @@ test.describe("the ghost button", () => {
     // it, so the Camera stays leftmost and the ghost takes the slot it always had.
     const row = page.locator("[data-viewer-toolbar]:visible");
     const visibleButtons = row.locator("button:visible");
-    await expect(visibleButtons.last()).toHaveAttribute("aria-label", "Photo Guide");
+    await expect(visibleButtons.last()).toHaveAttribute("aria-label", "Trace a Photo");
     const count = await visibleButtons.count();
     await expect(visibleButtons.nth(count - 2)).toHaveAttribute("aria-label", "Hide the ghost of the last edit");
 
@@ -349,7 +349,7 @@ test.describe("the ghost button", () => {
     // The ghost is last but one; Phase 23's Camera (23-01, D-01) is appended after it.
     const row = page.locator("[data-viewer-toolbar]:visible");
     const visibleButtons = row.locator("button:visible");
-    await expect(visibleButtons.last()).toHaveAttribute("aria-label", "Photo Guide");
+    await expect(visibleButtons.last()).toHaveAttribute("aria-label", "Trace a Photo");
     await expect(visibleButtons.nth((await visibleButtons.count()) - 2)).toHaveAttribute(
       "aria-label",
       "Hide the ghost of the last edit",

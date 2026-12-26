@@ -86,9 +86,9 @@ test.describe("TEMPLATE's fin-placement toolbar button", () => {
     const finButton = page.getByRole("button", { name: "Show fin placement" });
     await waitForReactOwned(finButton);
     const atRest = await visibleToolbarNames(page);
-    // Phase 23 (23-01, D-01): the Photo Guide's Camera is appended after every other button, so it is last in the page
+    // Phase 23 (23-01, D-01): the Trace a Photo Camera is appended after every other button, so it is last in the page
     // (leftmost on screen) and fin placement is the one before it.
-    expect(atRest.at(-1)).toBe("Photo Guide");
+    expect(atRest.at(-1)).toBe("Trace a Photo");
     expect(atRest.at(-2)).toBe("Show fin placement");
 
     // One edit from the keyboard — a slider nudge, not a drag on the drawing, so this test never
@@ -105,7 +105,7 @@ test.describe("TEMPLATE's fin-placement toolbar button", () => {
 
     await expect(page.getByRole("button", { name: "Hide the ghost of the last edit" })).toBeVisible();
     const afterEdit = await visibleToolbarNames(page);
-    expect(afterEdit.at(-1)).toBe("Photo Guide");
+    expect(afterEdit.at(-1)).toBe("Trace a Photo");
     expect(afterEdit.at(-2)).toBe("Hide the ghost of the last edit");
     expect(afterEdit.at(-3)).toBe("Show fin placement");
   });
@@ -229,7 +229,7 @@ test.describe("TEMPLATE's fin-placement toolbar button", () => {
     expect(Math.abs((gap ?? 0) - 20)).toBeLessThanOrEqual(1);
   });
 
-  test("phones: the VIEWER toolbar reads Print Template, the drag-points button, Show fin placement, then Photo Guide; the WINGS toolbar reads the drag-points button, whole board, then fin placement", async ({
+  test("phones: the VIEWER toolbar reads Print Template, the drag-points button, Show fin placement, then Trace a Photo; the WINGS toolbar reads the drag-points button, whole board, then fin placement", async ({
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name === "desktop", "phone projects only");
@@ -244,7 +244,7 @@ test.describe("TEMPLATE's fin-placement toolbar button", () => {
     expect(viewerNames[1]).toMatch(/drag points$/);
     expect(viewerNames[2]).toBe("Show fin placement");
     // Phase 23 (23-01, D-01): the Camera, last in the page and leftmost on screen.
-    expect(viewerNames[3]).toBe("Photo Guide");
+    expect(viewerNames[3]).toBe("Trace a Photo");
 
     await addFirstWing(page);
     await expect(page.getByRole("tab", { name: "WINGS · 1" })).toBeVisible();

@@ -148,7 +148,7 @@ async function waitForReactOwned(page: Page, selector: string): Promise<void> {
     .toBe(true);
 }
 
-/** Opens the Camera's Photo Guide menu (a no-op when it is open already) and answers once it shows. */
+/** Opens the Camera's Trace a Photo menu (a no-op when it is open already) and answers once it shows. */
 export async function openPhotoMenu(page: Page): Promise<void> {
   const button = page.locator("[data-photo-guide-button]");
   await expect(button).toBeVisible();

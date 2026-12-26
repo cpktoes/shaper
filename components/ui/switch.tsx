@@ -1,7 +1,7 @@
 "use client"
 
 /**
- * An on/off switch (Phase 23, 23-04: the Photo Guide's Show Photo and Crop to This Board): Base UI's Switch in the house
+ * An on/off switch (Phase 23, 23-04: the Trace a Photo menu's Show Photo and Crop to This Board): Base UI's Switch in the house
  * wrapper style of `checkbox.tsx` and `popover.tsx`, in the page's own colours — a 34 × 20 track in the canvas colour with
  * a muted knob when off, the accent with the accent ink's knob when on (sketch 028's `.sw`).
  *

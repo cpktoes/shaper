@@ -74,7 +74,7 @@ const SHORTBOARD = {
   metric: orderFormInput({ system: "metric" }),
 };
 
-describe("the full-sized rail's page", () => {
+describe("the full-size rail's page", () => {
   it("is one landscape page that prints at 100% on Letter or A4: the shorter long side across, the shorter short side down", () => {
     const doc = buildRailFullSizeSheet(pageInput(SHORTBOARD.imperial, "nose"));
     expect(doc.pages).toHaveLength(1);
@@ -127,7 +127,7 @@ describe("the full-sized rail's page", () => {
   });
 });
 
-describe("the full-sized rail is ruler-true (T-v6c-17: a cutting reference)", () => {
+describe("the full-size rail is ruler-true (T-v6c-17: a cutting reference)", () => {
   for (const system of SYSTEMS) {
     for (const key of KEYS) {
       it(`${system}, ${key}: grid lines one inch (or 10 mm) apart on the board are exactly that far apart on the paper`, () => {
@@ -181,7 +181,7 @@ describe("the full-sized rail is ruler-true (T-v6c-17: a cutting reference)", ()
   });
 });
 
-describe("the full-sized rail draws what the VIEWER draws", () => {
+describe("the full-size rail draws what the VIEWER draws", () => {
   it("with Finished Rail off draws no finished rail, and the key does not name it", () => {
     const items = itemsOf(pageInput(SHORTBOARD.imperial, "center"));
     expect(parts(items, "full-rail-finished")).toHaveLength(0);
@@ -301,7 +301,7 @@ function overlaps(a: { x: number; y: number; w: number; h: number }, b: { x: num
   return a.x < b.x + b.w - 1e-6 && b.x < a.x + a.w - 1e-6 && a.y < b.y + b.h - 1e-6 && b.y < a.y + a.h - 1e-6;
 }
 
-describe("the full-sized rail on the page for every board the editor can make, never shrunk (T-v6c-17)", () => {
+describe("the full-size rail on the page for every board the editor can make, never shrunk (T-v6c-17)", () => {
   for (const system of SYSTEMS) {
     it(
       `${system}: the tallest rail fits; the heading, the bar, the plot and the key never overlap; every rail up to 3" thick fits across too`,
@@ -459,7 +459,7 @@ describe("the PDF's own numbers: what a ruler on the printed page reads", () => 
 
 // ── The Shaper Assistant mark at the page's foot (quick 261209-keo; the founder, 2026-12-09: A1 "Under the rail", A2 "Shrink to fit") ──
 
-describe("the Shaper Assistant mark under the full-sized rail (quick 261209-keo)", () => {
+describe("the Shaper Assistant mark under the full-size rail (quick 261209-keo)", () => {
   const WIDE_LOGO = brandFixtureLogo("wide");
   /** The air above the block at the size it prints (the founder's second look: the Overview corner's size, air included). */
   const gapFor = (logo: typeof WIDE_LOGO | null) => L.railFullSize.mark.minGapAboveMm * markPrintScale(logo);

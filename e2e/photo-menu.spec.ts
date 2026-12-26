@@ -12,7 +12,7 @@ import {
 import { setMetricUnits } from "./helpers/guide";
 
 /**
- * Phase 23, plan 23-04 — the Photo Guide's whole menu in the founder's order and words (D-02), the dot on the Camera
+ * Phase 23, plan 23-04 — the Trace a Photo's whole menu in the founder's order and words (D-02), the dot on the Camera
  * (D-01), the shooting line before a picture is in (D-17), and every row at a finger's size on a phone, upright and held
  * sideways (D-21). Signed out throughout: no row carries a lock, a Pro mark or a sign-in prompt (D-14).
  *
@@ -85,7 +85,7 @@ async function closeMenu(page: Page): Promise<void> {
   await expect(page.locator("[data-photo-menu]")).toHaveCount(0);
 }
 
-test.describe("the Photo Guide menu on a computer", () => {
+test.describe("the Trace a Photo menu on a computer", () => {
   test.beforeEach(({}, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "the menu's rows and controls are proved once, on a computer");
   });
@@ -113,7 +113,7 @@ test.describe("the Photo Guide menu on a computer", () => {
     await openTemplate(page);
     await tracePhoto(page, await madeUpBoardPhoto(page));
     await expect(page.locator("[data-photo-dot]")).toHaveCount(1);
-    await expect(page.locator("[data-photo-guide-button]")).toHaveAttribute("aria-label", "Photo Guide");
+    await expect(page.locator("[data-photo-guide-button]")).toHaveAttribute("aria-label", "Trace a Photo");
     await openPhotoMenu(page);
     expect(await menuLines(page)).toEqual(menuWithPhoto(35));
     await expect(page.locator("[data-photo-shooting-line]")).toHaveCount(0);
@@ -575,7 +575,7 @@ async function expectMenuFits(page: Page): Promise<Awaited<ReturnType<typeof men
   return fit;
 }
 
-test.describe("the Photo Guide menu on a phone", () => {
+test.describe("the Trace a Photo menu on a phone", () => {
   test.beforeEach(({}, testInfo) => {
     test.skip(testInfo.project.name === "desktop", "a finger's sizes and a phone's window");
   });

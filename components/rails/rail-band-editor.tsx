@@ -93,12 +93,12 @@ export function RailBandEditor() {
     tail: false,
   });
   const [activePage, setActivePage] = useState<RailPage>("viewer");
-  // Holds the "View Full Sized" dialog's open state locally, the same way outline-editor.tsx's
+  // Holds the "View Full-Size" dialog's open state locally, the same way outline-editor.tsx's
   // Print Template dialog is opened from this screen's own toolbar rather than the dialog owning
   // its own trigger (RAIL-04, D-12).
   const [viewFullSizedOpen, setViewFullSizedOpen] = useState(false);
   // The Finished Rail switch (quick 261102-gec plan 02, R13, PC21, 2026-11-02): whether VIEWER's
-  // cross-sections and the View Full Sized dialog draw the finished rail — the shape the cuts leave,
+  // cross-sections and the View Full-Size dialog draw the finished rail — the shape the cuts leave,
   // blended halfway into each band. View state only: it lives here, never in the design store, so it is
   // never saved with the board and never an undo step, and it starts on each time the shaper comes to
   // RAILS (the founder's brief: "only changes the view and isn't saved with the board").
@@ -112,7 +112,7 @@ export function RailBandEditor() {
   // with nothing to see through the bands to, ghosting them would only fade the drawing.
   const [ghostBands, setGhostBands] = useState(false);
   // D-12: which rail the phone's NOSE/CENTER/TAIL switch shows. Seeded from the same
-  // firstOpenSection rule the View Full Sized dialog already uses (Nose, unless a later section is
+  // firstOpenSection rule the View Full-Size dialog already uses (Nose, unless a later section is
   // open and Nose is not) rather than re-deriving it — screen state only, never saved, never in
   // the design snapshot. Since quick 261005-big it also picks which rail's controls show under the
   // drawing on VIEWER (an upright phone shows only that rail's group).
@@ -175,8 +175,8 @@ export function RailBandEditor() {
   const [plotFitMeasured, setPlotFitMeasured] = useState(false);
   // How far the plot row is pushed down to sit below the panel's corner toolbar (fast task,
   // 2026-11-02). The first plot's zoom row sits at the right end of its title line, and that line is
-  // the panel's top line — the same one the corner toolbar (Finished Rail, Ghost Bands, View Full
-  // Sized) floats over. A plot wide enough to reach the corner runs its zoom row under those
+  // the panel's top line — the same one the corner toolbar (Finished Rail, Ghost Bands, View
+  // Full-Size) floats over. A plot wide enough to reach the corner runs its zoom row under those
   // buttons: a dome nudged to +2" on a 1280-dot window, and every board on an 820-dot one, where the
   // plots fill the column. 0 (the usual case) leaves the row exactly where it has always been.
   const [plotRowDrop, setPlotRowDrop] = useState(0);
@@ -266,7 +266,7 @@ export function RailBandEditor() {
 
   return (
     <DesignScreenShell
-      // data-print-hide (D-15): when the View Full Sized dialog prints, only its own content
+      // data-print-hide (D-15): when the View Full-Size dialog prints, only its own content
       // reaches paper (app/design/rails/actual-size.css's @media print rules) -- this shell's
       // root, and so the sidebar, tab strip and VIEWER/DATA/INSTRUCTIONS content below, are all
       // marked so none of them print alongside it. The dialog's own content is unaffected: Base
@@ -375,7 +375,7 @@ export function RailBandEditor() {
           // no inner padding, DATA and INSTRUCTIONS (text/tables) keep an 8px reading margin.
           compactOnPhone={activePage === "viewer" ? "drawing" : "text"}
           // Quick 261008-raw: the board's name at the band's right end (this outer panel only, never
-          // the View Full Sized dialog's own).
+          // the View Full-Size dialog's own).
           trailing={(strip) => <BoardNameTab touchClearance={strip.touchClearance} />}
         >
         {activePage === "viewer" && (
@@ -404,7 +404,7 @@ export function RailBandEditor() {
               >
                 <GhostBandsIcon className="size-6" />
               </ViewerToolbarButton>
-              <ViewerToolbarButton label="View Full Sized" onClick={() => setViewFullSizedOpen(true)}>
+              <ViewerToolbarButton label="View Full-Size" onClick={() => setViewFullSizedOpen(true)}>
                 <Maximize2Icon className="size-6" />
               </ViewerToolbarButton>
             </ViewerToolbar>
@@ -518,7 +518,7 @@ export function RailBandEditor() {
                 390px iPhone — 69%, well under PHON-06's 90% floor — because the two components'
                 card chrome compounds instead of sharing one border. The tab row below copies
                 TabbedPanel's own tab-button classes verbatim (same idiom, same look, same
-                behaviour as the View Full Sized dialog's Nose/Center/Tail tabs) without a second
+                behaviour as the View Full-Size dialog's Nose/Center/Tail tabs) without a second
                 nested card, so the plot gets the pinned area's actual full width.
 
                 Item 9e (quick 260930-s23, P-9): this whole block's container (`hidden

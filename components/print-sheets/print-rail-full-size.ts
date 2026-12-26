@@ -1,5 +1,5 @@
 /**
- * Prints RAILS' full-sized rail: builds the open section's page at true size, loads the fonts, draws the PDF and hands it to the
+ * Prints RAILS' full-size rail: builds the open section's page at true size, loads the fonts, draws the PDF and hands it to the
  * app's one print path (`components/template/print-pdf.ts`) — an invisible frame on a computer, a new tab on an iPhone, a download
  * on Android. Nothing here calls the browser's own print, which a Home Screen web app silently ignores (quick 261202-v6c, D-06).
  *

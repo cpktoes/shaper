@@ -8,7 +8,7 @@
  * browser tab. Installing the site as an app does it, and that used to be ruled out: a Home Screen
  * app ignores the page's own `window.print()`, which once made every Print button on an iPhone do
  * nothing (.planning/debug/phone-print-button-does-nothing.md). That reason is gone — since quick
- * 261202-v6c every print (the order form, the template, the overview sheet and RAILS' full-sized
+ * 261202-v6c every print (the order form, the template, the overview sheet and RAILS' full-size
  * rail) is a PDF handed to `components/template/print-pdf.ts`, which works in a Home Screen app too
  * — so the manifest now asks for standalone (app/manifest.ts, quick 261212-w3q), and the invitation
  * to install lives in `components/install/install-note.tsx` (App Default Settings and the Pick a

@@ -251,7 +251,7 @@ test("desktop Safari: a tab closed straight away is never printed and breaks not
   await expect(page.locator("[data-print-tab-notice]"), "no strip about a tab that is gone").toHaveCount(0);
 });
 
-test("desktop Safari: with RAILS' View Full Sized still open the strip waits behind it, then prints and dismisses", async ({
+test("desktop Safari: with RAILS' View Full-Size still open the strip waits behind it, then prints and dismisses", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-safari", "the desktop Safari print path is proven on real WebKit alone");
@@ -261,7 +261,7 @@ test("desktop Safari: with RAILS' View Full Sized still open the strip waits beh
   const errors = collectPageErrors(page);
 
   await page.goto("/design/rails");
-  const trigger = page.getByRole("button", { name: "View Full Sized" }).filter({ visible: true }).first();
+  const trigger = page.getByRole("button", { name: "View Full-Size" }).filter({ visible: true }).first();
   await expect(trigger).toBeVisible({ timeout: 30_000 });
   await waitForReactOwned(trigger);
   await trigger.click();

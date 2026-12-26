@@ -1,7 +1,7 @@
 /**
  * A rail section plot as page-description items, placed in a box on the paper.
  *
- * This is the drawing page 1 prints three times (Nose, Center, Tail), and the one page 3's example rail and the full-sized rail
+ * This is the drawing page 1 prints three times (Nose, Center, Tail), and the one page 3's example rail and the full-size rail
  * print are built on. It draws exactly what the RAILS viewer's `RailSectionPlot` draws when it is fitted to its height
  * (`fit="height"`): the same box, the same projection, the same grid, the same axis numbers (with the viewer's own Metric
  * thinning, asked at the size the plot prints at), the two reference lines, the apex line, the dashed stringer where the plot
@@ -13,7 +13,7 @@
  * line or tick, exactly as the viewer's INSTRUCTIONS tab draws them, at the same pinned size; the box then has the room the viewer
  * gives them.
  *
- * Two things the order form never shows but the full-sized rail does (RAILS' View Full Sized, plan 09): with `finishedRail` the
+ * Two things the order form never shows but the full-size rail does (RAILS' View Full-Size, plan 09): with `finishedRail` the
  * finished rail is drawn the way the viewer draws it (the closed shape filled with the board's colour under everything, and its ink
  * line over the bands), and with `ghostBands` the bands and their dots fade to the viewer's own strength so the finished rail reads
  * alone. And `fit: "trueScale"` places the plot at one inch to the inch, from a given corner, instead of fitting it to a box: a
@@ -65,7 +65,7 @@ export interface RailSectionDrawing {
   drawn: Rect;
 }
 
-/** The colour a plot's stroke prints in: the viewer's theme tokens become the print ink, the data hues stay as they are. The full-sized rail's key reads it too. */
+/** The colour a plot's stroke prints in: the viewer's theme tokens become the print ink, the data hues stay as they are. The full-size rail's key reads it too. */
 export function printColor(css: string): string {
   switch (css) {
     case "var(--color-surf-ink)":

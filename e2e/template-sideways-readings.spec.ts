@@ -63,7 +63,7 @@ test.describe("TEMPLATE's station read-outs clear the toolbar on a phone held si
     }
     const tail = read.rails.find((r) => r.station.startsWith("Tail"))!;
     expect(tail.right).toBeLessThanOrEqual(read.toolbar.left);
-    // The Center one moves only when the Tail one pushes it (a 6'0" board does). Phase 23 (23-01, D-01): the Photo Guide's
+    // The Center one moves only when the Tail one pushes it (a 6'0" board does). Phase 23 (23-01, D-01): the Trace a Photo's
     // Camera made the toolbar one button (40 dots) wider, so on this 6'0" board the row slides further and the Tail and
     // Center read-outs now push the Nose one too — its leader bends as well (measured 2026-12-18: on the iPhone the Nose
     // read-out moved from 436–508 to 399–471 dots across, on the Pixel 7 from 447–520 to 418–490). Every read-out still

@@ -141,7 +141,7 @@ export function OutlineControls({
       <div>
         <div className="text-lg leading-tight font-display text-surf-ink uppercase tracking-architectural font-extrabold">Template Builder</div>
         <div className="mt-0.5 text-sm text-surf-ink-muted font-normal">
-          Design and print full sized templates
+          Design and print full-size templates
         </div>
       </div>
 

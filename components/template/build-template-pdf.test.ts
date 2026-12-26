@@ -219,7 +219,7 @@ describe("buildTemplatePdf", () => {
   });
 
   // The plan's own opt-in hook (mirrors build-strip-pdf.test.ts's STRIP_PDF_OUT): set
-  // TEMPLATE_PDF_OUT to a real path and this test writes a real, renderable Full Sized Template
+  // TEMPLATE_PDF_OUT to a real path and this test writes a real, renderable Full-Size Template
   // PDF there for a human (or a headless PDF renderer) to inspect page by page. Skipped by default
   // so the suite never touches disk in CI; a permanent part of the suite, not a throwaway.
   it.skipIf(!process.env.TEMPLATE_PDF_OUT)("writes a sample tiled template PDF to TEMPLATE_PDF_OUT for manual review", () => {
@@ -1513,7 +1513,7 @@ describe("scale-square caption stays inside the page box (fast task, 2026-10-15)
 });
 
 /* ---------------------------------------------------------------------------------------------------------------------
- * The Shaper Assistant mark on the Full Sized Template (quick 261209-keo, the founder, 2026-12-09): the QR code, the
+ * The Shaper Assistant mark on the Full-Size Template (quick 261209-keo, the founder, 2026-12-09): the QR code, the
  * wordmark (or a premium shaper's logo) and the credit line, inside the board's outline, whole on one page.
  * ------------------------------------------------------------------------------------------------------------------- */
 
@@ -1575,7 +1575,7 @@ function brokenTiledRule(board: MarkSweepBoard, paper: PaperSize, brandLogo: Bra
   return null;
 }
 
-describe("the Shaper Assistant mark on the Full Sized Template (quick 261209-keo)", () => {
+describe("the Shaper Assistant mark on the Full-Size Template (quick 261209-keo)", () => {
   const boards = markSweepBoards();
 
   it("sweeps 248 preset boards and 28 winged ones", () => {

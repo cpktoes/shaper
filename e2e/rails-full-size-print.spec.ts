@@ -9,7 +9,7 @@ function pdfPictures(pdf: string): number {
 }
 
 /**
- * RAILS' View Full Sized, on the real Print button (quick 261202-v6c, plan 09, D-06).
+ * RAILS' View Full-Size, on the real Print button (quick 261202-v6c, plan 09, D-06).
  *
  * Print builds a PDF of the section on screen at true size — one inch of the board is one inch on the paper — and sends it down
  * each device's own path: an invisible print frame on a computer (which prints itself), a new tab holding the PDF on an iPhone or
@@ -48,16 +48,16 @@ async function framePdf(page: Page): Promise<string> {
   });
 }
 
-/** Opens RAILS and its View Full Sized dialog, and returns the dialog's Print button. */
+/** Opens RAILS and its View Full-Size dialog, and returns the dialog's Print button. */
 async function openDialog(page: Page) {
   await page.goto("/design/rails");
-  await page.getByRole("button", { name: "View Full Sized" }).click();
+  await page.getByRole("button", { name: "View Full-Size" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   return { dialog, print: dialog.getByRole("button", { name: /^Print$|^Preparing/ }) };
 }
 
-test.describe("RAILS' View Full Sized prints a PDF of the open section", () => {
+test.describe("RAILS' View Full-Size prints a PDF of the open section", () => {
   test.beforeEach(async ({ page }) => {
     await dismissChrome(page);
     await recordPrints(page);
