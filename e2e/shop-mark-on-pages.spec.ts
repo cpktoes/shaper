@@ -657,6 +657,35 @@ test.describe("the open board goes back when its Shop choice fails", () => {
     await expect(barMark(page, SHOP_COPY.mark.pageHidden)).toBeVisible(SERVER);
     await expect(barMark(page, SHOP_COPY.mark.pagePublic)).toHaveCount(0);
   });
+
+  test("pm20. a failure that lands after another board was opened leaves that board's mark alone", async ({
+    page,
+  }, testInfo) => {
+    await brandStandIn(page, "wide");
+    await openRack(page);
+    const menu = await openMenu(page, FIRST.name);
+    await saved(page, () => menu.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.makePublic }).click());
+    await openRack(page);
+
+    const request = await holdNextSave(page);
+    const again = await openMenu(page, FIRST.name);
+    await again.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.inShop }).click();
+    await openFromCaption(page, FIRST.name);
+    await backToRack(page);
+    await turnBoard(page, testInfo.project.name, SECOND.id);
+    await captionFor(page, SECOND.name).getByRole("button", { name: RACK_COPY.open }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Discard & Open" }).click();
+    await page.waitForURL("**/design/outline");
+    await expect(barMark(page, SHOP_COPY.mark.pagePrivate)).toBeVisible(SERVER);
+
+    const lost = page.waitForEvent("requestfailed", SERVER);
+    request.fail();
+    await lost;
+    // A deliberate wait for something that must not happen: the failed request's own handling runs after it.
+    await page.waitForTimeout(3_000);
+    await expect(barMark(page, SHOP_COPY.mark.pagePrivate)).toBeVisible();
+    await expect(barMark(page, SHOP_COPY.mark.pagePublic)).toHaveCount(0);
+  });
 });
 
 test.describe("the Shop's mark in the tab band on a computer", () => {

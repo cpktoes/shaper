@@ -779,6 +779,29 @@ describe("design-store.tsx — a first save's answer lands only on the board it 
   });
 });
 
+describe("design-store.tsx — a late answer about a saved board changes only that board's lock and Shop state", () => {
+  it("both setters take the board's id and do nothing unless it is the board open now", () => {
+    const guard = /^[^{]*\{\s*if \(openModelIdRef\.current !== modelId\) return;/;
+    for (const name of ["setOpenBoardLocked", "setOpenBoardShop"]) {
+      const body = handler(name);
+      expect(body, name).toMatch(new RegExp(`const ${name} = \\(modelId: string, next: `));
+      expect(body.slice(body.indexOf("=>")), name).toMatch(guard);
+    }
+  });
+
+  it("every caller names the board it is about, rather than checking for itself", () => {
+    const files = ["../setup/board-rack.tsx", "../setup/setup-screen.tsx", "./save-button.tsx"];
+    for (const file of files) {
+      const source = stripComments(readFileSync(new URL(file, import.meta.url), "utf8"));
+      const calls = [...source.matchAll(/setOpenBoard(?:Locked|Shop)\(([^,()]*)/g)];
+      expect(calls.length, file).toBeGreaterThan(0);
+      for (const [call, first] of calls) expect(first, `${file}: ${call}`).toMatch(/^(model\.id|id)$/);
+      // A ref read when the rack was left is stale by the time a late answer arrives.
+      expect(source, file).not.toContain("openId");
+    }
+  });
+});
+
 describe("design-store.tsx — the open board is kept in the browser (quick 261019-ep5)", () => {
   /** The whole `useEffect(…)` call that holds `token`. */
   function effectHolding(token: string): string {

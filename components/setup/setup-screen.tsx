@@ -95,7 +95,7 @@ export function SetupScreen({ models, rackOrder = null, shop = null, canUnhide =
       // The rack's row is the server's latest word on where the board stands with the Shop, so a mark gone stale
       // elsewhere (another tab, another device, the founder's Hide on /shop) is put right here (quick 261213-fah). The
       // lock is left as it is.
-      setOpenBoardShop(model.shop);
+      setOpenBoardShop(model.id, model.shop);
       goToEditor();
       return;
     }

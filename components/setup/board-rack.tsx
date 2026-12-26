@@ -55,7 +55,6 @@
 
 import {
   useCallback,
-  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -173,12 +172,6 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
    * reads this first, and the board opens the way the shaper just left it. The redraw brings a new row
    * with the lock on it, so nothing here outlives that moment. */
   const chosenLocks = useRef(new WeakMap<RackModel, boolean>());
-  /** The board open in the editor now, for a lock answered after the press that sent it: Open This Board may have
-   * opened one in between. */
-  const openId = useRef(modelId);
-  useEffect(() => {
-    openId.current = modelId;
-  }, [modelId]);
   const [focusRequest, setFocusRequest] = useState<RackFocusRequest | null>(null);
   /** Puts the focus on board `key` — a new request every time, even for the board asked for last. */
   const requestFocus = (key: string) => setFocusRequest((prev) => ({ key, n: (prev?.n ?? 0) + 1 }));
@@ -415,12 +408,12 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
     } catch {
       chosenLocks.current.delete(model);
       // Opened with the choice in that moment, the board goes back to what the server still holds.
-      if (model.id === openId.current) setOpenBoardLocked(!next);
+      setOpenBoardLocked(model.id, !next);
       setLockErrors((prev) => ({ ...prev, [model.id]: failure }));
       announce(failure, { visible: false });
       return;
     }
-    if (model.id === openId.current) setOpenBoardLocked(next);
+    setOpenBoardLocked(model.id, next);
     announce(next ? BOARD_LOCK_COPY.locked(model.name) : BOARD_LOCK_COPY.unlocked(model.name), { visible: false });
   };
 
@@ -466,18 +459,18 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
     try {
       const result = await setModelPublic(model.id, next);
       if (result.ok) {
-        if (model.id === openId.current) setOpenBoardShop(next ? "public" : "private");
+        setOpenBoardShop(model.id, next ? "public" : "private");
         return;
       }
       chooseShop(model, null);
       // Opened with the choice in that moment, the board goes back to what the server still holds (Phase 27, D-28).
-      if (model.id === openId.current) setOpenBoardShop(model.shop);
+      setOpenBoardShop(model.id, model.shop);
       if (result.reason === "blocked-name") renameAfterRefusal(model);
       else if (result.reason === "no-display-name") askForDisplayName();
       else announce(SHOP_COPY.rack.toggleFailed);
     } catch {
       chooseShop(model, null);
-      if (model.id === openId.current) setOpenBoardShop(model.shop);
+      setOpenBoardShop(model.id, model.shop);
       announce(SHOP_COPY.rack.toggleFailed);
     }
   };
@@ -495,14 +488,14 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
     try {
       const result = await unhideModel(model.id);
       if (result.ok) {
-        if (model.id === openId.current) setOpenBoardShop("public");
+        setOpenBoardShop(model.id, "public");
         return;
       }
     } catch {
       // Put back below, like a refusal.
     }
     chooseShop(model, null);
-    if (model.id === openId.current) setOpenBoardShop(model.shop);
+    setOpenBoardShop(model.id, model.shop);
     announce(SHOP_COPY.hidden.unhideFailed);
   };
 
@@ -524,7 +517,7 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
       const result = await setModelPublic(model.id, true);
       if (result.ok) {
         chooseShop(model, "public");
-        if (model.id === openId.current) setOpenBoardShop("public");
+        setOpenBoardShop(model.id, "public");
         setMakingPublic(null);
         return;
       }

@@ -627,13 +627,13 @@ interface DesignContextValue {
   locked: boolean;
   /** Turns the open board's lock on or off in the store — bookkeeping only, after the server has
    * stored the new lock (the rack's lock row, the top bar's Unlock). Changes nothing in the design. */
-  setOpenBoardLocked: (next: boolean) => void;
+  setOpenBoardLocked: (modelId: string, next: boolean) => void;
   /** Where the open saved board stands with the Community Board Shop (quick 261213-fah): draws the Shop's mark beside
    * Save and in the tab band. Null when it is not known. */
   shop: RackShopState | null;
   /** Changes the open board's Shop state in the store — bookkeeping only, after the server has stored the change (the
    * rack's Make public, premium tick and Unhide, or opening the open board again). Changes nothing in the design. */
-  setOpenBoardShop: (next: RackShopState) => void;
+  setOpenBoardShop: (modelId: string, next: RackShopState) => void;
   /** The board open in the editor was renamed from the Board Rack: updates only the store's name
    * (no edit, no autosave, no undo step), so a locked board's name stays in step with the rack. */
   noteRenamed: (name: string) => void;
@@ -848,6 +848,13 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   // board, a board file, the board brought back on load), never for an edit, a rename, Undo, a lock or a Shop change.
   // A board has no id before its first save, so this is how that save knows its answer is still about the board shown.
   const boardOnScreenRef = useRef(0);
+
+  // The saved board open right now, kept current after every commit. An answer that arrives late (a save, the rack's
+  // lock or Shop change, the top bar's Unlock) names its board, and changes nothing unless that board is this one.
+  const openModelIdRef = useRef(state.modelId);
+  useEffect(() => {
+    openModelIdRef.current = state.modelId;
+  });
 
   // Phase 12 (D-01, D-04): the gear menu's Deck Skin and Tip Style, live, kept current the same
   // way. A board's FIRST pick bakes these into its blank; from then on the board keeps its own cut.
@@ -1342,16 +1349,22 @@ export function DesignProvider({ children }: { children: ReactNode }) {
 
   // The open board's lock turned on or off (quick 261008-lsy). Bookkeeping like setModelId: no
   // noteEdit, no startedFrom, no dirty — locking a board is not a design change. The ref is set
-  // first so a keyboard shortcut or a drag handler bound a moment ago already sees the new lock.
-  const setOpenBoardLocked = (next: boolean) => {
+  // first so a keyboard shortcut or a drag handler bound a moment ago already sees the new lock. The caller names the
+  // board: its answer may arrive after another one was opened, which it must not touch.
+  const setOpenBoardLocked = (modelId: string, next: boolean) => {
+    if (openModelIdRef.current !== modelId) return;
     lockedRef.current = next;
     setState((prev) => ({ ...prev, locked: next }));
   };
 
   // The open board's Shop state changed (quick 261213-fah): the rack's Make public, premium tick or Unhide landed on the
   // board open in the editor, or the open board was opened again from the rack. Bookkeeping after the server stored the
-  // change, like setOpenBoardLocked: no noteEdit, no startedFrom, no dirty — it only moves the Shop's mark.
-  const setOpenBoardShop = (next: RackShopState) => setState((prev) => ({ ...prev, shop: next }));
+  // change, like setOpenBoardLocked: no noteEdit, no startedFrom, no dirty — it only moves the Shop's mark. It names
+  // its board the same way.
+  const setOpenBoardShop = (modelId: string, next: RackShopState) => {
+    if (openModelIdRef.current !== modelId) return;
+    setState((prev) => ({ ...prev, shop: next }));
+  };
 
   // The board open in the editor was renamed from the Board Rack while it is locked (quick
   // 261008-lsy). Bookkeeping only — no dirty, no undo step — so the store never holds a stale name
@@ -2067,13 +2080,6 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   const designSnapshotFieldsRef = useRef(designSnapshotFields);
   useEffect(() => {
     designSnapshotFieldsRef.current = designSnapshotFields;
-  });
-
-  // The saved board open right now, kept current the same way. performSave compares it with the board it sent, so an
-  // answer that arrives after another board was opened changes nothing about that one.
-  const openModelIdRef = useRef(state.modelId);
-  useEffect(() => {
-    openModelIdRef.current = state.modelId;
   });
 
   // The first save of a never-saved board (quick 261008-raw) — the two steps SaveButton used to
