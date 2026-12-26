@@ -147,11 +147,20 @@ export const SHOP_COPY = {
   saveBox: {
     lead: "Saved boards join the Community Board Shop. Private boards are a premium feature. ",
     link: "How the Shop works",
-    /** The three leads once charging has started (Phase 27, D-14), picked by `saveBoxLead` below. Each ends with a space,
+    /** The leads once charging has started (Phase 27, D-14, D-31, D-32), picked by `saveBoxLead` below. Each ends with a space,
      * like `lead`, because the link follows it. This one names the plan private boards come with, handed in from the tier
      * table. */
     leadComesWith: (tierName: string) => `Saved boards join the Community Board Shop. Private boards come with ${tierName}. `,
-    /** A shaper whose plan has private boards, while their new boards still start public. */
+    /** A shaper whose plan has some private boards (D-31): how many, and how many are used. While the count is on its way,
+     * or if it never comes (`used` null), the sentence stops after the rack instead of guessing. */
+    leadAllowance: (allowance: number, used: number | null) =>
+      `Saved boards join the Community Board Shop. You can make ${allowance} private from your rack${
+        used === null ? "" : `, and you've used ${used === 0 ? "none yet" : used}`
+      }. `,
+    /** A shaper whose new boards start private (D-32), with their own plan's name handed in from the tier table. */
+    leadStartsPrivate: (tierName: string) =>
+      `On the ${tierName} plan, all boards are saved private, but you can choose to make them public. `,
+    /** A shaper whose plan has private boards with no count of their own, while new boards still start public. */
     leadFromRack: "Saved boards join the Community Board Shop. You can make one private from your rack. ",
     /** A shaper whose record could not be read, who may be paying: no word about a plan (D-16). */
     leadPlain: "Saved boards join the Community Board Shop. ",
@@ -193,24 +202,39 @@ export const SHOP_COPY = {
 } as const;
 
 /**
- * Which lead the save box draws before `How the Shop works` (Phase 27, D-14, D-16). Until charging starts (`live` false) it
- * is today's, whatever else is true. After that: a shaper whose record could not be read is told only that saved boards
- * join the Shop, because they may be paying; one whose plan lacks private boards (`locked`) is told which plan has them,
- * by the name handed in; anyone else is told a board can be made private from the rack. A shaper whose new boards start
- * private sees no line at all, which the save box decides itself. Plain values in, words out, so this file imports nothing.
+ * Which lead the save box draws before `How the Shop works` (Phase 27, D-14, D-16, D-31, D-32), or null for no line at all.
+ *
+ * Until charging starts (`live` false) it is today's line, or none for a shaper whose new boards start private, whatever
+ * else is true. After that: a shaper whose record could not be read is told only that saved boards join the Shop, because
+ * they may be paying; one whose new boards start private is told so, by their own plan's name; one whose plan lacks private
+ * boards (`locked`) is told which plan has them; one whose plan has a number of them (`allowance`, else null) is told how
+ * many and how many are `used` (null while the count is unknown); anyone else, that a board can be made private from the
+ * rack. Plain values in, words out, so this file imports nothing.
  */
 export function saveBoxLead({
   live,
   unreadable,
+  startsPrivate,
   locked,
-  tierName,
+  privateTierName,
+  ownTierName,
+  allowance,
+  used,
 }: {
   live: boolean;
   unreadable: boolean;
+  startsPrivate: boolean;
   locked: boolean;
-  tierName: string;
-}): string {
-  if (!live) return SHOP_COPY.saveBox.lead;
-  if (unreadable) return SHOP_COPY.saveBox.leadPlain;
-  return locked ? SHOP_COPY.saveBox.leadComesWith(tierName) : SHOP_COPY.saveBox.leadFromRack;
+  /** The lowest plan that has private boards. */
+  privateTierName: string;
+  ownTierName: string;
+  allowance: number | null;
+  used: number | null;
+}): string | null {
+  const words = SHOP_COPY.saveBox;
+  if (!live) return startsPrivate ? null : words.lead;
+  if (unreadable) return words.leadPlain;
+  if (startsPrivate) return words.leadStartsPrivate(ownTierName);
+  if (locked) return words.leadComesWith(privateTierName);
+  return allowance === null ? words.leadFromRack : words.leadAllowance(allowance, used);
 }

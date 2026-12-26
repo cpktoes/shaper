@@ -1,13 +1,14 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
+import { PRIVATE_BOARDS_URL, privateCountOf } from "./use-private-count";
 
 /**
- * The save box's Shop line and its refusal (Phase 21, 21-04; D-02, D-17, D-19, D-29; UI E13, E14). Saving is for a
- * signed-in shaper only and the browser suite has no account, so the line has no browser proof: these source contracts,
- * in the idiom of `components/brand/brand-source.test.ts`, are its proof, with the founder's own look on the live site.
+ * The save box's Shop line and its refusal (Phase 21, 21-04; D-02, D-17, D-19, D-29; UI E13, E14), held as source
+ * contracts in the idiom of `components/brand/brand-source.test.ts`. Since Phase 27 (D-31) `e2e/save-box-lines.spec.ts`
+ * opens the box too, with a stand-in for Clerk, and reads each plan's line in it.
  */
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -28,7 +29,6 @@ describe("the save box's Shop line (UI E13)", () => {
     expect(SHOP_COPY.saveBox.lead).toBe("Saved boards join the Community Board Shop. Private boards are a premium feature. ");
     expect(SHOP_COPY.saveBox.link).toBe("How the Shop works");
     expect(prompt).toMatch(/import\s*\{\s*saveBoxLead,\s*SHOP_COPY\s*\}\s*from\s*["']@\/lib\/shop\/shop-copy["']/);
-    expect(prompt).toMatch(/\{SHOP_COPY\.saveBox\.lead\}/);
   });
 
   it("makes How the Shop works a plain link to the Privacy page, with no heading anchor (D-29)", () => {
@@ -44,26 +44,58 @@ describe("the save box's Shop line (UI E13)", () => {
     expect(promptLink).toBe(legalLink);
   });
 
-  it("shows only when the server's hand-off says the shaper has no premium mark", () => {
-    expect(prompt).toMatch(/const\s+premium\s*=\s*useEntitlements\(\)\.has\("private-by-default"\)/);
-    expect(prompt).toMatch(/\{!premium\s*&&\s*\(\s*<p\s+data-save-box-shop-line\s+className="mt-1 text-xs text-surf-ink-muted"/);
-    // Never a claim read in the browser.
+  it("asks the server's hand-off who sees which line, never a claim read in the browser", () => {
+    expect(prompt).toMatch(/const \{ tier, live, unreadable, signedIn, limits, has \} = useEntitlements\(\);/);
+    expect(prompt).toMatch(/startsPrivate: has\("private-by-default"\)/);
     expect(prompt).not.toMatch(/useUser|sessionClaims|publicMetadata|isPremiumClaims/);
   });
 
-  // Phase 27 (D-14, D-16): once charging has started the line reads by plan; until then it is today's, held above.
-  it("once charging has started, the one rule picks the line, from the lock and the server's own two facts", () => {
-    expect(prompt).toMatch(/const privateLock = useLock\("private-boards"\);/);
-    expect(prompt).toMatch(/const \{ live, unreadable \} = useEntitlements\(\);/);
-    expect(prompt).toMatch(
-      /\{live &&\s*saveBoxLead\(\{\s*live,\s*unreadable,\s*locked: privateLock === "padlock",\s*tierName: TIER_NAMES\[lockTierOf\("private-boards"\)\],?\s*\}\)\}/,
-    );
+  // Phase 27 (D-14, D-16, D-31, D-32): `saveBoxLead` picks every line, today's included, and is held word for word by
+  // `lib/shop/save-box-lead.test.ts`.
+  it("the one rule picks the line, and the box draws it, or no line at all when the rule says so", () => {
     expect(prompt.match(/\bsaveBoxLead\(/g) ?? []).toHaveLength(1);
+    expect(prompt).toMatch(/locked: privateLock === "padlock"/);
+    expect(prompt).toMatch(/const privateLock = useLock\("private-boards"\);/);
+    expect(prompt).toMatch(/privateTierName: TIER_NAMES\[lockTierOf\("private-boards"\)\]/);
+    expect(prompt).toMatch(/ownTierName: TIER_NAMES\[tier\]/);
+    expect(prompt).toMatch(/\{lead !== null && \(/);
+    expect(prompt).toMatch(/<p data-save-box-shop-line className="mt-1 text-xs text-surf-ink-muted">\s*\{lead\}\s*<Link/);
+  });
+});
+
+describe("the save box's private count (Phase 27, D-31)", () => {
+  const hook = stripComments(read("components/setup/use-private-count.ts"));
+
+  it("which plan has a count is the rack's own rule, never a second one", () => {
+    expect(prompt).toMatch(/import\s*\{\s*countedPrivateAllowance\s*\}\s*from\s*["']@\/components\/setup\/rack-config["']/);
+    expect(prompt).toMatch(/countedPrivateAllowance\(\{ limits, signedIn, planUnread: unreadable \}\)/);
+    expect(prompt).not.toMatch(/limits\.|savedBoards|privateBoards\b/);
   });
 
-  it("until then today's line is drawn, by the same held expression, for the same shapers", () => {
-    expect(prompt).toMatch(/\{!live && <>\{SHOP_COPY\.saveBox\.lead\}<\/>\}/);
-    expect(prompt).toContain('const premium = useEntitlements().has("private-by-default");');
+  it("is asked for only while the box is open, and only with an allowance to count against", () => {
+    expect(prompt).toMatch(/usePrivateCount\(open, allowance\)/);
+    expect(hook).toMatch(/const asking = open && allowance !== null;/);
+    expect(hook).toMatch(/if \(!asking\) return;\s*const question = new AbortController\(\);\s*fetch\(/);
+    expect(hook.match(/fetch\(/g) ?? []).toHaveLength(1);
+  });
+
+  it("is a plain read and never a Server Action: those go one at a time, and Save would wait behind it", () => {
+    expect(PRIVATE_BOARDS_URL).toBe("/api/private-boards");
+    expect(existsSync(join(REPO_ROOT, "app", PRIVATE_BOARDS_URL, "route.ts"))).toBe(true);
+    expect(hook).not.toMatch(/app\/design\/actions|app\/actions|use server/);
+    // Nothing about saving looks at the count.
+    const submit = prompt.slice(prompt.indexOf("const handleSubmit"), prompt.indexOf("return (\n    <Dialog"));
+    expect(submit).toContain("onSave(");
+    expect(submit).not.toMatch(/\bused\b|allowance/);
+    expect(prompt).toMatch(/disabled=\{saving\}/);
+  });
+
+  it("anything that is not a whole number of boards reads as not known", () => {
+    expect(privateCountOf({ used: 0 })).toBe(0);
+    expect(privateCountOf({ used: 7 })).toBe(7);
+    for (const odd of [{ used: null }, { used: -1 }, { used: 1.5 }, { used: "2" }, { used: Number.NaN }, {}, null, undefined, "2", 2, []]) {
+      expect(privateCountOf(odd), JSON.stringify(odd)).toBeNull();
+    }
   });
 });
 

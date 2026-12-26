@@ -392,11 +392,17 @@ describe("boundary: the practice rack's saves stay on the server and off the liv
     expect(offenders).toEqual([]);
   });
 
-  it("only the rack-order action, the board actions, the Shop's actions (the founder's Unhide, quick 261213-363) and the practice rack's page import it", () => {
+  it("only the rack-order action, the board actions, the Shop's actions (the founder's Unhide, quick 261213-363), the save box's private count (Phase 27, D-31) and the practice rack's page import it", () => {
     const importers = [...sourceFiles(join(REPO_ROOT, "app")), ...sourceFiles(join(REPO_ROOT, "lib"))]
       .filter((file) => /from\s+["'][^"']*rack-stand-in-server["']/.test(readFileSync(file, "utf8")))
       .map((file) => relative(REPO_ROOT, file).split(sep).join("/"))
       .sort();
-    expect(importers).toEqual(["app/actions/rack-order.ts", "app/actions/shop.ts", "app/design/actions.ts", "app/test-rack/page.tsx"]);
+    expect(importers).toEqual([
+      "app/actions/rack-order.ts",
+      "app/actions/shop.ts",
+      "app/api/private-boards/route.ts",
+      "app/design/actions.ts",
+      "app/test-rack/page.tsx",
+    ]);
   });
 });

@@ -8,8 +8,8 @@
  * makes this stand-in provably unreachable on the live site, exactly like `/test-rack` itself.
  * `lib/models/rack-stand-in.test.ts`'s boundary block pins that literal, and pins that nothing under
  * `components/` imports this file: it is reached only from the Server Actions (`saveRackOrder`, the
- * board actions and, since quick 261213-363, the founder's `unhideModel`) and the `/test-rack` page, all
- * on the server.
+ * board actions and, since quick 261213-363, the founder's `unhideModel`), the `/test-rack` page and,
+ * since Phase 27 (D-31), the save box's count at `app/api/private-boards/route.ts`, all on the server.
  *
  * The orders live in memory on the dev server (never a database — the browser suite has none), in
  * one map hung on `globalThis` so the Server Action and the page share it even where the bundler
@@ -18,11 +18,13 @@
 
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
+import { rackShopState } from "./models/rack-models";
 import { parseRackOrderInput } from "./models/rack-order";
 import { shopStandInForRequest } from "./shop-stand-in-server";
 import type { ShopRefusal } from "./shop/shop-refusal";
 import { shopStandInViewer } from "./shop/shop-stand-in";
 import {
+  RACK_STAND_IN_DEFAULT_COUNT,
   RACK_STAND_IN_MAX_COUNT,
   RACK_STAND_IN_HIDDEN_ID,
   RACK_STAND_IN_ROUTE,
@@ -32,6 +34,8 @@ import {
   rackStandInSession,
   resolveRackStandInSave,
   standInRackRows,
+  standInRowsWithPublic,
+  standInRowsWithUnhidden,
 } from "./models/rack-stand-in";
 
 const STORE_KEY = "__shaperPracticeRackOrders";
@@ -287,4 +291,19 @@ export async function standInUnhiddenForRequest(): Promise<Set<string>> {
   if (!rackStandInRouteEnabled({ nodeEnv: process.env.NODE_ENV, flag: process.env.SHAPER_RACK_STAND_IN })) return new Set();
   const cookieStore = await cookies();
   return new Set(practiceRackUnhidden().get(rackStandInSession(cookieStore.get(RACK_STAND_IN_SESSION_COOKIE)?.value)) ?? []);
+}
+
+/**
+ * How many private boards the practice rack holds for this browser's session (Phase 27, D-31), as the save box asks for a
+ * signed-out caller: null when the practice rack is off, so a real visitor is told nothing. Counted as `countPrivateBoards`
+ * counts an account's, over the boards a plain `/test-rack` shows (`?boards=` is that page's own and unknown here), with
+ * what this session has made public, private or unhidden.
+ */
+export async function standInPrivateCountForRequest(): Promise<number | null> {
+  if (!rackStandInRouteEnabled({ nodeEnv: process.env.NODE_ENV, flag: process.env.SHAPER_RACK_STAND_IN })) return null;
+  const rows = standInRowsWithUnhidden(
+    standInRowsWithPublic(standInRackRows(RACK_STAND_IN_DEFAULT_COUNT), await standInPublicForRequest()),
+    await standInUnhiddenForRequest(),
+  );
+  return rows.filter((row) => rackShopState(row) === "private").length;
 }

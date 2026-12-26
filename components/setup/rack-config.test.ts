@@ -10,6 +10,7 @@ import {
   rackCaptionLines,
   rackShowsStartedFrom,
   rackHintText,
+  countedPrivateAllowance,
   rackPrivateCountText,
   rackShopRowOf,
 } from "./rack-config";
@@ -116,6 +117,23 @@ describe("rackPrivateCountText: how much of the private allowance is used (Phase
     expect(count({ used: 5 })).toBe("5 of 5 private boards used");
     expect(count({ used: 7 })).toBe("7 of 5 private boards used");
     expect(count({ limits: { savedBoards: 3, privateBoards: 1 }, used: 1 })).toBe("1 of 1 private board used");
+  });
+
+  it("countedPrivateAllowance is the one rule for which plans have a count, read here and by the save box (D-31)", () => {
+    const allowance = (over: Partial<Parameters<typeof countedPrivateAllowance>[0]> = {}) =>
+      countedPrivateAllowance({ limits: apart, signedIn: true, planUnread: false, ...over });
+    expect(allowance()).toBe(5);
+    for (const none of [
+      { signedIn: false },
+      { planUnread: true },
+      { limits: { savedBoards: null, privateBoards: 5 } },
+      { limits: { savedBoards: 25, privateBoards: null } },
+      { limits: { savedBoards: 3, privateBoards: 0 } },
+      { limits: { savedBoards: 100, privateBoards: 100 } },
+    ]) {
+      expect(allowance(none), JSON.stringify(none)).toBeNull();
+      expect(count(none), JSON.stringify(none)).toBeNull();
+    }
   });
 
   it("says nothing with no limit, no private boards, or an allowance that is every saved board", () => {

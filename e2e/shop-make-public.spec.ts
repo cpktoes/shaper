@@ -25,8 +25,8 @@ import { tierView } from "./helpers/tier";
  * one-way confirm; a private board's caption shows the PRIVATE tag (Phase 27, D-28); a premium shaper (the brand stand-in) gets a tick that goes both ways; a name the Shop can't show is
  * sent to Rename with the refusal line; a public board's caption shows the Shop's globe after its name and a hidden
  * board's the crossed-out eye (quick 261213-fah, sketch 025), while the Last touched line says the date alone and a copy
- * says Started from {name} on a line of its own beneath it, one line taller (quick 261214-kh4). The save box's own line has no browser proof here — saving needs an
- * account and the suite has none; `components/setup/board-name-prompt.test.ts` holds it on the source.
+ * says Started from {name} on a line of its own beneath it, one line taller (quick 261214-kh4). The save box's own line is read
+ * in `save-box-lines.spec.ts`.
  */
 
 const COUNT = 16;

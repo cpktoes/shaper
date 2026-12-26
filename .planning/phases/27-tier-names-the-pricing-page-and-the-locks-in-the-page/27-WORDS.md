@@ -22,6 +22,8 @@ You saw the first words on the mock-up. These are different now, and why.
 - **Written since the draft:** the window behind Add Your Logo, the two headings over the sign-in card, and the save box's line for a shaper whose plan can't be read for a moment.
 - **The sign-in card after "Already have a plan? Sign in"** is headed "Sign in to use your plan". It used to carry the app's usual "Sign in to save your boards", which said nothing about a plan. You chose the new one.
 - **RAILS, View Full-Size, on a phone, while Print has a padlock** says only "Shown smaller than actual size." It used to go on to say "tap Print", just above a padlocked Print. You chose the shorter one.
+- **The save box** tells GOOD how many private boards the plan has and how many are used, and tells EPIC that every board is saved private. It used to say only "You can make one private from your rack" to GOOD, and nothing to EPIC. You asked for both on your walk.
+- **"See plans and pricing"** stands under the sign-in card, wherever it opens. You asked for that on your walk too.
 - **"It can't be made private again — only deleted."** A paying shaper could have met this box while their plan couldn't be read, and for them it isn't true. You chose to hide the Shop choice in a board's menu for those moments, so they never see it.
 - **Not words, but different from the mock-up:** the three pricing cards stack one under the other at the width where the rest of the app changes to its phone layout. The mock-up changed a little later.
 
@@ -127,7 +129,10 @@ The new names in 2 and 3 do not wait for charging. They show on the live site as
 | Where it shows | Who sees it, and when | The new words | Today's words |
 |---|---|---|---|
 | The line under the board's name | FAIR | Saved boards join the Community Board Shop. Private boards come with GOOD. How the Shop works | Saved boards join the Community Board Shop. Private boards are a premium feature. How the Shop works |
-| The same line, on the plan with some private boards | GOOD | Saved boards join the Community Board Shop. You can make one private from your rack. How the Shop works | Saved boards join the Community Board Shop. Private boards are a premium feature. How the Shop works |
+| The same line, on the plan with some private boards | GOOD, with two private boards | Saved boards join the Community Board Shop. You can make 5 private from your rack, and you've used 2. How the Shop works | Saved boards join the Community Board Shop. Private boards are a premium feature. How the Shop works |
+| The same line, with no private board yet | GOOD | Saved boards join the Community Board Shop. You can make 5 private from your rack, and you've used none yet. How the Shop works | Saved boards join the Community Board Shop. Private boards are a premium feature. How the Shop works |
+| The same line, for the moment before the number is in, or if it can't be read | GOOD | Saved boards join the Community Board Shop. You can make 5 private from your rack. How the Shop works | Saved boards join the Community Board Shop. Private boards are a premium feature. How the Shop works |
+| The same line, on the plan whose boards start private | EPIC | On the EPIC plan, all boards are saved private, but you can choose to make them public. How the Shop works | Saved boards join the Community Board Shop. Private boards are a premium feature. How the Shop works |
 | The same line, when a shaper's plan can't be read for a moment | any signed-in shaper, rarely | Saved boards join the Community Board Shop. How the Shop works | Saved boards join the Community Board Shop. Private boards are a premium feature. How the Shop works |
 
 ### When a visitor presses Print

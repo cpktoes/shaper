@@ -28,8 +28,8 @@ import { pressUntilPicked } from "./helpers/tier";
  *
  * Two things cannot be played here. A record that could not be read has no stand-in: the line that shaper reads is held by
  * `components/brand/your-brand-copy.test.ts` and `lib/entitlements/lock.test.ts`. And the save box opens only for somebody
- * Clerk itself says is signed in, which this suite's fake keys never do: its line is held by
- * `lib/shop/save-box-lead.test.ts` and `components/setup/board-name-prompt.test.ts`.
+ * Clerk itself says is signed in, which this suite's fake keys never do: `save-box-lines.spec.ts` plays that part with a
+ * stand-in and reads each plan's line in the box.
  *
  * Every plan name and price is read from the tier table, never typed, and a plan is picked by its value.
  */

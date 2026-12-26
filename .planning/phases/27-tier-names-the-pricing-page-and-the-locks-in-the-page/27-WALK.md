@@ -110,8 +110,9 @@ No test can really sign in, so this part is only proven by you.
 Start a new board and press **Save**. Read the small line under the board's name, then close the box without saving.
 
 - [ ] As FAIR: private boards come with GOOD.
-- [ ] As GOOD: you can make one private from your rack.
-- [ ] As EPIC: no line at all.
+- [ ] As GOOD: "You can make 5 private from your rack, and you've used 2." The number is your own private boards, the same as beside the Board Rack's heading. It lands a moment after the box opens, and the box doesn't move.
+- [ ] As EPIC: "On the EPIC plan, all boards are saved private, but you can choose to make them public."
+- [ ] **How the Shop works** follows the line each time.
 
 ### Your own data
 

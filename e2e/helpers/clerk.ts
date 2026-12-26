@@ -16,7 +16,9 @@ import type { Page } from "@playwright/test";
 export async function standInClerk(page: Page, { signedIn }: { signedIn: boolean }): Promise<void> {
   await page.addInitScript((isSignedIn) => {
     const user = isSignedIn ? { id: "user_stand-in", publicMetadata: {}, unsafeMetadata: {}, organizationMemberships: [] } : null;
-    const session = isSignedIn ? { id: "sess_stand-in", status: "active", user, lastActiveToken: null, getToken: async () => null } : null;
+    // Clerk's own hooks refuse a session with no claims, so the pretend token carries the plainest ones.
+    const lastActiveToken = { jwt: { claims: { sub: "user_stand-in", sid: "sess_stand-in" } }, getRawString: () => "" };
+    const session = isSignedIn ? { id: "sess_stand-in", status: "active", user, lastActiveToken, getToken: async () => null } : null;
     const resources = { client: { id: "client_stand-in", sessions: [], signIn: {}, signUp: {} }, session, user, organization: null };
     const known: Record<string, unknown> = {
       ...resources,
