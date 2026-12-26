@@ -53,6 +53,32 @@ export function rackHeadingLine(count: number, kind: RackKind, viaMenu: boolean 
   return `${rackCountText(count)} · ${rackHintText(kind, viaMenu)}`;
 }
 
+/**
+ * How much of the private allowance is used, beside the heading's line, or null where there is nothing to say (Phase 27,
+ * D-29, the founder 2026-12-26: "how many of the private board allowance you've used"): `2 of 5 private boards used`.
+ *
+ * Only a plan whose private boards are counted apart from its saved boards has a count to read. So null with no limit on
+ * either (the live site before charging starts), with no private boards at all, and where every saved board may be private;
+ * null too for a visitor, and while a shaper's plan can't be read. A count over the allowance is said as it is, since
+ * nothing is ever taken away. `used` is the rack's own private boards: one the founder hid is a public board he hid.
+ */
+export function rackPrivateCountText({
+  used,
+  limits,
+  signedIn,
+  planUnread,
+}: {
+  used: number;
+  limits: { savedBoards: number | null; privateBoards: number | null };
+  signedIn: boolean;
+  planUnread: boolean;
+}): string | null {
+  const { savedBoards, privateBoards } = limits;
+  if (!signedIn || planUnread || savedBoards === null || privateBoards === null) return null;
+  if (privateBoards === 0 || privateBoards === savedBoards) return null;
+  return RACK_COPY.privateUsed(used, privateBoards);
+}
+
 /** The Shop row a saved board's ⋯ menu offers: the premium tick, the one-way `Make public…`, the founder's Unhide, the
  * padlocked Make Private, or none. */
 export type RackShopRow = "tick" | "one-way" | "unhide" | "locked-private" | null;
@@ -154,6 +180,9 @@ export const RACK_COPY = {
   saveAsFile: "Save board as file…",
   savedAsFile: (fileName: string) => `Saved as ${fileName}.`,
   saveAsFileFailed: "Couldn't save this board as a file. Try again.",
+
+  privateUsed: (used: number, allowance: number) =>
+    `${used} of ${allowance} private ${allowance === 1 ? "board" : "boards"} used`,
 
   groupName: "Boards in your rack",
   hoverInstructions:

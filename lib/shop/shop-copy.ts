@@ -108,8 +108,8 @@ export const SHOP_COPY = {
   },
   /**
    * The Shop's mark (sketch 025, the founder's choice of 2026-12-13): a small muted globe for a board in the Shop, a
-   * crossed-out eye for one the founder hid. Each note is the mark's hover note on a computer and its name for a screen
-   * reader.
+   * crossed-out eye for one the founder hid, and since Phase 27 (D-28) a crossed-out globe for a private one. Each note is
+   * the mark's hover note on a computer and its name for a screen reader.
    */
   mark: {
     /** The rack card's globe, after the board's name (and after its padlock when it is locked too). */
@@ -121,6 +121,13 @@ export const SHOP_COPY = {
     pagePublic: "In the Shop — saving this board updates it there too.",
     /** The design pages' crossed eye, on a board the founder hid from the Shop. */
     pageHidden: "Hidden from the Shop — only you see this board.",
+    /** The rack card's crossed-out globe on a private board (Phase 27, D-28). */
+    private: "Private. Only you can see this board.",
+    /** The design pages' crossed-out globe on a private board. */
+    pagePrivate: "Private. Only you can see this board.",
+    /** The word drawn inside a private board's tag, in capitals by its class (reads PRIVATE). Seen, never spoken: the
+     * mark's note is its spoken name and already says it. */
+    privateWord: "Private",
   },
   /**
    * The founder's Hidden boards section at the foot of /shop (quick 261213-363, the founder's ruling of 2026-12-13): drawn

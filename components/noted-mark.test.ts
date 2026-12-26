@@ -51,6 +51,8 @@ const MARK_WORDS = [
   SHOP_COPY.mark.hidden,
   SHOP_COPY.mark.pagePublic,
   SHOP_COPY.mark.pageHidden,
+  SHOP_COPY.mark.private,
+  SHOP_COPY.mark.pagePrivate,
   BOARD_LOCK_COPY.padlock,
 ];
 

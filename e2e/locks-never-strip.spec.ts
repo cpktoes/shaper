@@ -494,14 +494,15 @@ async function openBoardMenu(page: Page, name: string): Promise<Locator> {
   return menu;
 }
 
-/** Where each board stands with the Shop, read off its own caption: `public`, or `private` when it carries no mark. */
+/** Where each board stands with the Shop, read off its own caption: `public`, or `private` (D-28 marks both). */
 async function shopMarks(page: Page, projectName: string, slotX: number): Promise<Record<string, string>> {
   const marks: Record<string, string> = {};
   for (const row of RACK_ROWS) {
     await turnBoard(page, projectName, row.id, slotX);
     await expect(caption(page, row.name)).toBeVisible();
     const mark = caption(page, row.name).locator("[data-shop-mark]");
-    marks[row.name] = (await mark.count()) === 0 ? "private" : ((await mark.first().getAttribute("data-shop-mark")) ?? "");
+    await expect(mark).toHaveCount(1);
+    marks[row.name] = (await mark.getAttribute("data-shop-mark")) ?? "";
   }
   return marks;
 }

@@ -321,8 +321,9 @@ interface DesignState {
    * a board's first save (`markSaved`), changed by the Board Rack's Make public, premium tick and Unhide on the open
    * board (`setOpenBoardShop`), and put right when the open board is opened again from the rack. Session bookkeeping like
    * `modelId`: in neither `designSnapshotFields` nor the undo history. Display only — it draws the Shop's mark beside
-   * Save and in the tab band, and is never sent anywhere. */
-  shop: RackShopState;
+   * Save and in the tab band, and is never sent anywhere. Null when a board came back from this browser with no word of
+   * it: not known, so no mark, rather than a guess that it is private (Phase 27, D-28). */
+  shop: RackShopState | null;
   /** Phase 21 (D-12, D-13): the Community Board Shop board this board was opened from with `Open as a Copy`, by id and
    * name, or null. Set only by `applyBoardFile`'s second argument; `applyPreset` and `applyModel` reset it (their
    * wholesale replace spreads `DEFAULT_DESIGN_STATE`). Session bookkeeping like `modelId`: in neither
@@ -626,8 +627,8 @@ interface DesignContextValue {
    * stored the new lock (the rack's lock row, the top bar's Unlock). Changes nothing in the design. */
   setOpenBoardLocked: (next: boolean) => void;
   /** Where the open saved board stands with the Community Board Shop (quick 261213-fah): draws the Shop's mark beside
-   * Save and in the tab band. */
-  shop: RackShopState;
+   * Save and in the tab band. Null when it is not known. */
+  shop: RackShopState | null;
   /** Changes the open board's Shop state in the store — bookkeeping only, after the server has stored the change (the
    * rack's Make public, premium tick and Unhide, or opening the open board again). Changes nothing in the design. */
   setOpenBoardShop: (next: RackShopState) => void;

@@ -23,6 +23,7 @@ import { SaveButton } from "@/components/design/save-button";
 import { PhoneTopBar } from "@/components/design/phone-top-bar";
 import { Wordmark } from "@/components/wordmark";
 import { ShopMark, usePageShopMark } from "@/components/shop/shop-mark";
+import { cn } from "@/lib/utils";
 
 /** The eight design screens, in order — the one copy every reader shares, so the labels and order can
  * never drift: the desktop row below, the phone menu's eight screen tiles (handed this same list as a
@@ -73,14 +74,18 @@ export type NavLink = (typeof NAV_LINKS)[number];
 const DESKTOP_NAV_CLASS =
   "flex flex-none items-center justify-between gap-10 border-b border-surf-line-faint bg-surf-ground px-6 py-6 xl:px-12 max-shell:hidden [@media(max-height:500px)]:hidden";
 
+/** While the Shop's mark draws, the logo stands 24 dots from the links below 1024 wide instead of 40 (Phase 27, D-28; the
+ * measurements are beside the links' own gap below). */
+const NAV_WITH_SHOP_MARK_CLASS = "max-lg:gap-6";
+
 export function SiteNav() {
   const pathname = usePathname();
-  // The Shop's mark beside Save (quick 261213-fah): a saved board in the Shop, or hidden from it, on a design screen.
+  // The Shop's mark beside Save (quick 261213-fah): every saved board on a design screen, private ones too (D-28).
   const shopMark = usePageShopMark();
 
   return (
     <>
-      <nav data-print-hide className={DESKTOP_NAV_CLASS}>
+      <nav data-print-hide className={cn(DESKTOP_NAV_CLASS, shopMark !== null && NAV_WITH_SHOP_MARK_CLASS)}>
         {/* The founder's logo (quick 261010-km7, D-07). It takes exactly the room the name took:
             10.96rem (175.4 dots, the name's width on one line at text-sm) and no narrower than
             6.26rem (100.2 dots, the name's width wrapped onto two lines), so the row's flex layout
@@ -102,13 +107,20 @@ export function SiteNav() {
             1024; 8 below 1024 still overflowed by 15). From 1280 up the gap is exactly as it was.
 
             While the Shop's mark draws beside Save (quick 261213-fah, sketch 025) the gap below 1024 is 4 dots instead of
-            6, and only then. The mark is 16 dots and one more gap; at 820 the logo is already at its 100.2-dot floor, so
-            nothing else can give. Measured on the real app (a practice-rack board, the suite's 28-dot account circle): at
-            820 with the mark and gaps of 6 the row ran 13 dots past the window and the page scrolled sideways; with gaps
-            of 4 it ends 13 dots inside it (a locked public board, with Unlock in place of Saved, 10.3). At 1024 (gaps
-            12) the logo gives 18 dots (175.4 to 157.1); at 1280 nothing gives. A page with no mark — the home page, a
-            private or never-saved board — keeps the row exactly as it was. Width alone picks this gap, as it always
-            has; nothing here reads the pointer or the height. */}
+            6, and the logo stands 24 dots from the links instead of 40, and only then. Since Phase 27 (D-28) that is
+            every saved board on a design screen, private ones included. The mark is 16 dots and one more gap; at 820 the
+            logo is already at its 100.2-dot floor, so nothing else can give. Measured on the real app (a practice-rack
+            board): at 820 the row ends 24 dots inside the window with the logo at 105.1 (102.5 with Unlock in place of
+            Saved), and on an iPad held upright, 820 wide with a 44-dot account button, 13 inside (10.3 with Unlock). With
+            the old gaps of 6 and 40 that iPad's row ran 7 dots past the window for every saved board and the page slid
+            sideways. At 1024 (gaps 12) the logo gives 18 dots (175.4 to 157.1), and from 1060 it is whole.
+
+            From 1120 wide a private board's mark is its tag, 87.6 dots with the word PRIVATE, and on a computer nothing
+            gives for it: the logo is at its full 175.4 at 1120 with Saved or Unlock, and at 1280, where the gaps and the
+            margins widen. (With an iPad's account button the logo gives up to 13 at those two widths.) At 1100 the logo
+            would give 14 to 17, which is why the word starts at 1120. A page with no mark — the home page or a never-saved
+            board — keeps the row exactly as it was. Width alone picks all of it; nothing here reads the pointer or the
+            height. */}
         <div
           className={
             shopMark === null ? "flex items-center gap-1.5 lg:gap-3 xl:gap-5" : "flex items-center gap-1 lg:gap-3 xl:gap-5"
@@ -161,7 +173,7 @@ export function SiteNav() {
               a design screen, in the order a shaper acts: save the work, then who's signed in. */}
           <span aria-hidden className="h-4 w-px bg-surf-line-faint" />
           {/* The Shop's mark (quick 261213-fah): just left of Save, a reminder that saving this board changes the Shop. */}
-          <ShopMark face={shopMark} iconClassName="size-4" />
+          <ShopMark face={shopMark} iconClassName="size-4" tag="wide" />
           <SaveButton />
           <NavAuthControl />
         </div>

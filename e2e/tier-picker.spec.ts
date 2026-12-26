@@ -292,7 +292,9 @@ test.describe("See the app as (dev server)", () => {
     await expect(ticked).toHaveAttribute("aria-checked", "true");
     await ticked.click();
     await expect(page.getByRole("menu")).toHaveCount(0);
-    await expect(caption.locator("[data-shop-mark]")).toHaveCount(0, SERVER);
+    // Private again: the PRIVATE tag in the globe's place (Phase 27, D-28).
+    await expect(caption.locator("[data-shop-mark]")).toHaveCount(1);
+    await expect(caption.locator('[data-shop-mark="private"]')).toBeVisible(SERVER);
 
     // Branding is the high tier's: YOUR BRAND stays locked.
     await page.goto("/design/outline");

@@ -13,8 +13,20 @@ describe("rackShopMark — the rack card's mark after a board's name", () => {
     expect(rackShopMark("hidden")).toEqual({ state: "hidden", icon: "eye-off", note: SHOP_COPY.mark.hidden });
   });
 
-  it("a private board gets nothing", () => {
-    expect(rackShopMark("private")).toBeNull();
+  it("a private board gets the crossed-out globe with the rack's note, never a padlock (D-28)", () => {
+    expect(rackShopMark("private")).toEqual({ state: "private", icon: "globe-off", note: SHOP_COPY.mark.private });
+  });
+
+  it("each state has its own picture and its own words", () => {
+    const faces = (["public", "hidden", "private"] as const).map(rackShopMark);
+    expect(new Set(faces.map((face) => face.icon)).size).toBe(3);
+    expect(new Set(faces.map((face) => face.note)).size).toBe(3);
+  });
+
+  it("the private mark's words, as the founder's page has them", () => {
+    expect(SHOP_COPY.mark.private).toBe("Private. Only you can see this board.");
+    expect(SHOP_COPY.mark.pagePrivate).toBe("Private. Only you can see this board.");
+    expect(SHOP_COPY.mark.privateWord).toBe("Private");
   });
 });
 
@@ -38,8 +50,16 @@ describe("pageShopMark — the design pages' mark beside Save and in the tab ban
       });
     });
 
-    it(`on ${pathname}, a private board gets nothing`, () => {
-      expect(pageShopMark({ modelId: "m1", shop: "private", pathname })).toBeNull();
+    it(`on ${pathname}, a saved private board gets the crossed-out globe with the page's note (D-28)`, () => {
+      expect(pageShopMark({ modelId: "m1", shop: "private", pathname })).toEqual({
+        state: "private",
+        icon: "globe-off",
+        note: SHOP_COPY.mark.pagePrivate,
+      });
+    });
+
+    it(`on ${pathname}, a saved board whose Shop state is not known gets nothing, never a guess that it is private`, () => {
+      expect(pageShopMark({ modelId: "m1", shop: null, pathname })).toBeNull();
     });
   }
 
@@ -53,6 +73,7 @@ describe("pageShopMark — the design pages' mark beside Save and in the tab ban
     for (const pathname of ["/", "/shop", "/privacy", "/terms", "/design", "/design/", "/designer/outline", null]) {
       expect(pageShopMark({ modelId: "m1", shop: "public", pathname }), String(pathname)).toBeNull();
       expect(pageShopMark({ modelId: "m1", shop: "hidden", pathname }), String(pathname)).toBeNull();
+      expect(pageShopMark({ modelId: "m1", shop: "private", pathname }), String(pathname)).toBeNull();
     }
   });
 });
