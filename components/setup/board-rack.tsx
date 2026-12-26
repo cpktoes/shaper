@@ -149,7 +149,8 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
   // Padlocked only once charging has started, for somebody signed in whose plan lacks private boards; never for a shaper
   // whose record could not be read (the lock then answers open, D-16).
   const privateLock = useLock("private-boards");
-  const { signedIn } = useEntitlements();
+  // While the plan can't be read, no Shop row is offered (D-24): the one-way box would be untrue for a paying shaper.
+  const { signedIn, unreadable: planUnread } = useEntitlements();
   const privateLocked = privateLock === "padlock" && signedIn;
   const [privateLockOpen, setPrivateLockOpen] = useState(false);
   // The shaper's plan now has private boards: the window is closed for good, so it can never come back on its own.
@@ -611,6 +612,7 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
         onUnhide={model ? () => void handleUnhide(model) : undefined}
         privateLocked={privateLocked}
         onLockedPrivate={() => setPrivateLockOpen(true)}
+        planUnread={planUnread}
         duplicateError={model ? (duplicateErrors[model.id] ?? null) : null}
         lockError={model ? (lockErrors[model.id] ?? null) : null}
         carrying={kind === "swipe" ? carrying : null}

@@ -95,6 +95,8 @@ interface RackCardMenuProps {
   privateLocked?: boolean;
   /** The padlocked Make Private was chosen: the rack opens the lock window. It never changes the board. */
   onLockedPrivate?: () => void;
+  /** Whether the shaper's plan could not be read just now (D-24): the menu then offers no Make public row of any kind. */
+  planUnread?: boolean;
   /** Move left / Move right above a divider (the hover rack; the swipe rack only with D-11 on). */
   moves?: RackCardMoves;
   /** The menu opened or closed. */
@@ -118,11 +120,12 @@ export function RackCardMenu({
   onUnhide = () => {},
   privateLocked = false,
   onLockedPrivate = () => {},
+  planUnread = false,
   moves,
   onOpenChange,
   className,
 }: RackCardMenuProps) {
-  const shopRow = rackShopRowOf({ shop, premium, canUnhide, privateLocked });
+  const shopRow = rackShopRowOf({ shop, premium, canUnhide, privateLocked, planUnread });
   return (
     <Menu.Root onOpenChange={onOpenChange ? (open) => onOpenChange(open) : undefined}>
       {/* Same fixed-square idiom phone-menu.tsx uses for its own icon-only trigger — 28px drawn

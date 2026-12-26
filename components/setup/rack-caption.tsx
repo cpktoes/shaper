@@ -80,6 +80,8 @@ interface RackCaptionProps {
   privateLocked?: boolean;
   /** The padlocked Make Private was chosen: the rack opens the lock window. */
   onLockedPrivate?: () => void;
+  /** Whether the shaper's plan could not be read just now (D-24): the ⋯ menu then offers no Make public row of any kind. */
+  planUnread?: boolean;
   /** Set after a Duplicate fails: shown under Open This Board until it is tried again (choosing
    * Duplicate again is the retry) or the page reloads. */
   duplicateError?: string | null;
@@ -114,6 +116,7 @@ export function RackCaption({
   onUnhide = () => {},
   privateLocked = false,
   onLockedPrivate = () => {},
+  planUnread = false,
   duplicateError = null,
   lockError = null,
   carrying = null,
@@ -184,6 +187,7 @@ export function RackCaption({
             onUnhide={onUnhide}
             privateLocked={privateLocked}
             onLockedPrivate={onLockedPrivate}
+            planUnread={planUnread}
             moves={menuMoves}
             onOpenChange={onMenuOpenChange}
           />

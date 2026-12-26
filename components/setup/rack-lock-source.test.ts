@@ -43,14 +43,22 @@ describe("who is offered the padlocked Make Private", () => {
 
   it("only somebody signed in, and only on a padlock (an unreadable record answers open)", () => {
     expect(rack).toMatch(/const privateLock = useLock\("private-boards"\);/);
-    expect(rack).toMatch(/const \{ signedIn \} = useEntitlements\(\);/);
+    expect(rack).toMatch(/const \{ signedIn, unreadable: planUnread \} = useEntitlements\(\);/);
     expect(rack).toMatch(/const privateLocked = privateLock === "padlock" && signedIn;/);
   });
 
   it("the caption hands both props to the menu, and the menu's one rule decides the row", () => {
     expect(caption).toMatch(/privateLocked=\{privateLocked\}/);
     expect(caption).toMatch(/onLockedPrivate=\{onLockedPrivate\}/);
-    expect(menu).toMatch(/rackShopRowOf\(\{ shop, premium, canUnhide, privateLocked \}\)/);
+    expect(menu).toMatch(/rackShopRowOf\(\{ shop, premium, canUnhide, privateLocked, planUnread \}\)/);
+  });
+});
+
+describe("a plan that can't be read offers no Shop row (D-24)", () => {
+  it("the rack's reading reaches the menu's one rule, whichever state the switch is in", () => {
+    expect(rack).toMatch(/planUnread=\{planUnread\}/);
+    expect(caption).toMatch(/planUnread=\{planUnread\}/);
+    expect(rack).not.toMatch(/live && (?:unreadable|planUnread)/);
   });
 });
 

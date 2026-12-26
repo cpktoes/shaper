@@ -233,4 +233,25 @@ describe("rackShopRowOf: which Shop row a saved board's ⋯ menu offers (Phase 2
       expect(rackShopRowOf({ shop, premium, canUnhide, privateLocked: false })).toBe(row);
     }
   });
+
+  // D-24 (the founder, 2026-12-25): the one-way box is untrue for a shaper whose plan has private boards.
+  it("a plan that can't be read: no Shop row on a private or public board, whatever else is said", () => {
+    for (const shop of ["private", "public"] as const) {
+      for (const premium of [false, true]) {
+        for (const canUnhide of [false, true]) {
+          for (const privateLocked of [false, true]) {
+            expect(rackShopRowOf({ shop, premium, canUnhide, privateLocked, planUnread: true })).toBeNull();
+          }
+        }
+      }
+    }
+  });
+
+  it("a plan that can't be read leaves the founder's Unhide alone, and planUnread false is today's menu", () => {
+    expect(rackShopRowOf({ shop: "hidden", premium: false, canUnhide: true, planUnread: true })).toBe("unhide");
+    expect(rackShopRowOf({ shop: "hidden", premium: false, canUnhide: false, planUnread: true })).toBeNull();
+    for (const { shop, premium, canUnhide, row } of TABLE) {
+      expect(rackShopRowOf({ shop, premium, canUnhide, planUnread: false })).toBe(row);
+    }
+  });
 });

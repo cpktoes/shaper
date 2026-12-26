@@ -70,19 +70,26 @@ export type RackShopRow = "tick" | "one-way" | "unhide" | "locked-private" | nul
  * and changes nothing. `privateLocked` says whether that is so; left out, or false, every answer is exactly as it was. It
  * is false with the go-live switch off or at interim, for a visitor, and for a shaper whose record could not be read
  * (D-16), so a paying shaper is never told they have no plan.
+ *
+ * D-24 (the founder, 2026-12-25): while a shaper's plan can't be read, the menu offers no Shop row at all, whichever state
+ * the switch is in. The one-way box says a board "can't be made private again", which is untrue for a shaper whose plan
+ * has private boards. The founder's Unhide stays: it asks nothing of a plan.
  */
 export function rackShopRowOf({
   shop,
   premium,
   canUnhide,
   privateLocked = false,
+  planUnread = false,
 }: {
   shop: RackShopState;
   premium: boolean;
   canUnhide: boolean;
   privateLocked?: boolean;
+  planUnread?: boolean;
 }): RackShopRow {
   if (shop === "hidden") return canUnhide ? "unhide" : null;
+  if (planUnread) return null;
   if (premium) return "tick";
   if (shop === "private") return "one-way";
   return privateLocked ? "locked-private" : null;
