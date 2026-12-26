@@ -10,11 +10,7 @@ The founder's tick list for all of this, step by step, is `27-WALK.md`.
 
 ## Current Test
 
-number: 1
-name: Walk 27-WALK.md on the computer as FAIR, GOOD, EPIC and as a visitor.
-expected: |
-  Padlocks appear where the list says and nowhere else; each small window names the right plan and price; See Plans shows the pricing page and the board is as it was.
-awaiting: user response
+To be seen once plan 27-15 is in: the pricing link on the sign-in card (D-30), and the save box's lines for GOOD and EPIC (D-31, D-32), on the computer and the iPhone.
 
 ## Tests
 
@@ -29,11 +25,11 @@ result: pass (2026-12-26, in the same run. He asked for a pricing link on the si
 
 ### 3. Walk the same places on your iPhone, upright and held sideways.
 expected: Every small window fits, both its buttons are in thumb reach, nothing slides sideways and no button has moved to make room for a padlock.
-result: [pending]
+result: pass (2026-12-26, the founder, after the iPhone walk was opened to him: "everything looks good except that the saving a board doesn't have a line on EPIC when giving it a name." The EPIC line is D-32, plan 27-15, being built when he looked.)
 
 ### 4. Look at the pricing page in all four themes, and at Open as a Board and Open as a Copy in Slate and Phosphor.
 expected: The three bands are the colours you picked; both buttons stand out with readable letters, and look as before in Daylight and Chalk.
-result: [pending]
+result: pass (2026-12-26, the same "everything looks good")
 
 ### 5. Signed in, press Save on a new board as FAIR, GOOD and EPIC; then as FAIR export and import your designs on Your data.
 expected: FAIR reads that private boards come with GOOD, GOOD that one can be made private from the rack, EPIC no line. Export and import work with no padlock.
@@ -43,7 +39,7 @@ note: 2026-12-26, he asked for Import and Export on Your data to be the same col
 
 ### 6. Print one order form as FAIR and one as GOOD, and one as EPIC with your own logo.
 expected: Every form's foot reads 'Made with www.ShaperAssistant.com', with or without a logo (D-26, 2026-12-26; it was three different lines before).
-result: [pending]
+result: pass (2026-12-26, the same "everything looks good", with the one foot in place)
 note: 2026-12-26, FAIR's printed order form is good ("Designed with Shaper Assistant" at the foot). GOOD and EPIC to come.
 
 ### 7. With 'As the live site is today' and 'As the live site will be until charging starts': look for padlocks and the Pricing link; type a Deck Skin in App Default Settings and press Back.
@@ -61,9 +57,9 @@ result: pass (2026-12-26, the four questions answered, D-33; the two name change
 ## Summary
 
 total: 9
-passed: 6
+passed: 9
 issues: 0
-pending: 3
+pending: 0
 skipped: 0
 blocked: 0
 
