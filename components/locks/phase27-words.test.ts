@@ -228,6 +228,9 @@ export function phase27Words(): WordsEntry[] {
     add(refusedPlace[feature], "a shaper whose plan has just ended", lockRefusal(feature), refusedToday[feature]);
   }
 
+  on("The sign-in card");
+  add("The line under it, which goes to the pricing page", "a visitor, wherever the card opens", PRICING_COPY.signInCardLink);
+
   on("The foot of every page of the site");
   add("A new link before Terms and Privacy", "everyone", PRICING_COPY.footerLink);
 

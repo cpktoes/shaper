@@ -21,6 +21,8 @@ export const PRICING_COPY = Object.freeze({
   pageTitle: "Shaper Assistant Pricing",
   /** The site footer's link to the page (D-05). */
   footerLink: "Pricing",
+  /** The line under the sign-in card, wherever the card opens (D-30). */
+  signInCardLink: "See plans and pricing",
   headline: "Design free. Pay when you cut.",
   lead: "Every design screen is free on every plan. The paid plans add the true-size printing and the files.",
 

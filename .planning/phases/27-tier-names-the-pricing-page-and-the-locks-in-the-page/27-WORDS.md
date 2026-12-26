@@ -156,6 +156,12 @@ The new names in 2 and 3 do not wait for charging. They show on the live site as
 | 3D, under Export 3D .dxf File | a shaper whose plan has just ended | 3D .dxf files come with EPIC. | CAD files are a premium feature. |
 | Print Template, under the One Long Sheet | a shaper whose plan has just ended | The One Long Sheet comes with EPIC. | One long sheet for a plotter is a premium feature. |
 
+### The sign-in card
+
+| Where it shows | Who sees it, and when | The new words | Today's words |
+|---|---|---|---|
+| The line under it, which goes to the pricing page | a visitor, wherever the card opens | See plans and pricing | nothing |
+
 ### The foot of every page of the site
 
 | Where it shows | Who sees it, and when | The new words | Today's words |
