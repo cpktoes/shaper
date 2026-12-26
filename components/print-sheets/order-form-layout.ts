@@ -77,7 +77,7 @@ export const ORDER_FORM_LAYOUT = {
     placeholder: "#9aa0aa",
     /** The ink the rail plot's first band (the accent hue) prints in: the Daylight accent ink. */
     accentInk: "#48605c",
-    /** The board's own colour, which the full-sized rail's finished shape is filled with: the Daylight board fill. */
+    /** The board's own colour, which the full-size rail's finished shape is filled with: the Daylight board fill. */
     boardFill: "#d9f2ed",
     /** The rail plot's grid (12% of the muted ink on white), its reference and apex lines (30%) and its stringer (36%), as solid colours. */
     plotGrid: "#ebecee",
@@ -514,7 +514,7 @@ export const ORDER_FORM_LAYOUT = {
       hairMm: DOT_MM,
       /** A band's line is two dots wide. */
       bandMm: 2 * DOT_MM,
-      /** The finished rail's ink line (the full-sized rail's Finished Rail switch) is three dots wide. */
+      /** The finished rail's ink line (the full-size rail's Finished Rail switch) is three dots wide. */
       finishedMm: 3 * DOT_MM,
       /** The dot on a mark, as a radius in the plot's own view-box units. */
       dotRadiusUnits: 2.75,
@@ -548,7 +548,7 @@ export const ORDER_FORM_LAYOUT = {
   },
 
   /**
-   * RAILS' View Full Sized printout: one landscape page holding one section's rail at true size (one inch of the board is one inch
+   * RAILS' View Full-Size printout: one landscape page holding one section's rail at true size (one inch of the board is one inch
    * on the paper). The page is as wide as the shorter of Letter's and A4's long sides and as tall as the shorter of their short
    * sides, so it prints at 100% on either paper; the printed rail is never shrunk to fit, so whatever does not fit is a fault to
    * report, never to scale away. The figures are what the dialog prints today (its heading, the line with the scale check, the plot,

@@ -19,7 +19,7 @@ import { SiteFooter } from "@/components/site-footer";
  * Two structural exceptions this file must never lose, because they are what let RAILS and FINS
  * fit the same shell without editing it:
  *   - `printHide` puts `data-print-hide` on the root, so a screen whose own print path lives
- *     outside this shell (RAILS' View Full Sized dialog) can hide the whole shell from paper.
+ *     outside this shell (RAILS' View Full-Size dialog) can hide the whole shell from paper.
  *   - `outsideColumns` renders as a SIBLING of the two-column root, not inside either column — for
  *     content that must not be clipped or scrolled by either the sidebar or the canvas (FINS'
  *     ToeAimTableModal).

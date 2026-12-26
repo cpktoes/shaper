@@ -10,7 +10,7 @@
  * The price is `TIER_PRICE_CENTS` written by `priceText`.
  *
  * A lock subject is one locked thing a shaper can press. Most subjects are a feature of the same name. Full-size
- * printing is one feature that locks three controls (the Full Sized Template, the Paper Saver and RAILS' full-size
+ * printing is one feature that locks three controls (the Full-Size Template, the Paper Saver and RAILS' full-size
  * rail), each with its own sentence, so a subject names the control and `LOCK_SUBJECT_FEATURE` says which feature it
  * belongs to.
  *
@@ -71,7 +71,7 @@ const SUBJECT_WORDS: Readonly<Record<LockSubject, SubjectWords>> = Object.freeze
     sentence: () => "Puts a photo of a board behind your outline so you can trace its template.",
   },
   "full-size-template": {
-    what: "Full Sized Template",
+    what: "Full-Size Template",
     sentence: () => "Prints your outline at true size, ready to trace onto foam.",
   },
   "paper-saver": {
@@ -177,7 +177,7 @@ export const LOCK_COPY = Object.freeze({
    */
   visitor: Object.freeze({ question: "Already have a plan?", signIn: "Sign in", signInHeading: "Sign in to use your plan" }),
   /**
-   * RAILS' View Full Sized on a phone, while its Print is padlocked (D-23): it stops before "tap Print", so a shaper is
+   * RAILS' View Full-Size on a phone, while its Print is padlocked (D-23): it stops before "tap Print", so a shaper is
    * never told to tap a padlocked button. In every other case the view says its own whole sentence.
    */
   lockedRailCaption: "Shown smaller than actual size.",

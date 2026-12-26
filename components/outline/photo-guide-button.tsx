@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The Camera button at the left end of TEMPLATE's VIEWER toolbar and its Photo Guide menu (Phase 23, D-01, D-02, D-14,
+ * The Camera button at the left end of TEMPLATE's VIEWER toolbar and its Trace a Photo menu (Phase 23, D-01, D-02, D-14,
  * D-17, D-21). In its own file so TEMPLATE's editor holds the same toolbar buttons it always did: it is appended last in
  * the toolbar's row, and the row draws right to left, so it is the leftmost button and nothing that was there moves.
  *
@@ -193,7 +193,7 @@ const CAMERA_TOUCH_BOX =
 /**
  * The dot that says a picture is in (D-01): at the Camera's top corner, in the accent ink with a ring of the ground colour
  * so it reads over the button's edge (sketch 028's `.dot`). Drawn whenever the store holds a picture, shown or hidden, so
- * a hidden picture is never forgotten. Decoration only: the button's name stays Photo Guide.
+ * a hidden picture is never forgotten. Decoration only: the button's name stays Trace a Photo.
  */
 function PhotoDot() {
   return (

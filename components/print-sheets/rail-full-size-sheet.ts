@@ -1,5 +1,5 @@
 /**
- * RAILS' View Full Sized printout, as a page description (quick 261202-v6c, plan 09, D-06).
+ * RAILS' View Full-Size printout, as a page description (quick 261202-v6c, plan 09, D-06).
  *
  * One landscape page holding one section's rail at TRUE SIZE: one inch of the board is one inch on the paper (the plot is placed
  * with `drawRailSection`'s `trueScale` fit, so a plot unit is exactly `inchesToMm(1 / SCALE)` millimetres), with a check bar beside
@@ -303,7 +303,7 @@ export function railFullSizeFrame(input: RailFullSizeInput): RailFullSizeFrame {
   };
 }
 
-/** The full-sized rail's printout: one landscape page, saved as `<section>-rail-full-size.pdf`. */
+/** The full-size rail's printout: one landscape page, saved as `<section>-rail-full-size.pdf`. */
 export function buildRailFullSizeSheet(input: RailFullSizeInput): SheetDoc {
   const { page } = railFullSizeFrame(input);
   return { title: railFullSizeHeading(input.section), fileName: `${input.section}-rail-full-size.pdf`, pages: [page] };

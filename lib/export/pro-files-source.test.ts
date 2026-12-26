@@ -50,7 +50,7 @@ const SERVER_ONLY_BUILDERS = [
 const SERVER_ONLY_FOLDERS = [{ folder: "lib/pro-files/", except: ["lib/pro-files/protocol"] }] as const;
 
 /**
- * The modules the walk MUST still reach: what stays free and in the browser. The Full Sized Template's, the Overview
+ * The modules the walk MUST still reach: what stays free and in the browser. The Full-Size Template's, the Overview
  * Sheet's and the Paper Saver's builders, the imported board's Overview, the order form's PDF, the app's own board file
  * (Save board as file…), reading a `.brd` (the Board file preview and Open a board file…), the notes under Export .brd
  * File, the chain from a board to its surface (the Community Board Shop's wire drawing), and the few words the page and
@@ -716,7 +716,7 @@ describe("a premium surface re-checks the server's answer where it saves (Phase 
     expect(saved).toBeGreaterThan(guard);
   });
 
-  it("a picked long sheet goes back to the Full Sized Template when proFiles turns false", () => {
+  it("a picked long sheet goes back to the Full-Size Template when proFiles turns false", () => {
     expect(dialog).toMatch(/if \(!proFiles && artifact === "long-sheet"\) \{\s*setArtifact\("full"\);/);
   });
 
@@ -751,7 +751,7 @@ describe("the page's own background build of the CAD files is gone (Phase 26)", 
 });
 
 describe("the Print Template window's locks (Phase 27)", () => {
-  // Once charging starts, only the button at the window's foot locks: Print for the Full Sized Template and the Paper
+  // Once charging starts, only the button at the window's foot locks: Print for the Full-Size Template and the Paper
   // Saver, Download PDF for the One Long Sheet. A visitor is asked for a free account before anything prints or downloads.
   const dialog = stripComments(read("components/template/export-preview-dialog.tsx"));
 

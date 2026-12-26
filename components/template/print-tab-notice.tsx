@@ -16,7 +16,7 @@
  * screen tabs, bottom-left covers the sidebar's controls). Like the sign-in strip (components/auth/sign-in-banner.tsx) this one
  * sits in the page's flow under the top bar and covers nothing; it pushes the page down a little while it shows.
  *
- * RAILS' View Full Sized window and the board file preview stay open after Print. While one is open this strip is behind it
+ * RAILS' View Full-Size window and the board file preview stay open after Print. While one is open this strip is behind it
  * (blurred by its backdrop, not pressable), and that is accepted: the window's own Print is already a visible Print button,
  * and closing the window uncovers the strip. It is never portalled or raised above a window.
  *

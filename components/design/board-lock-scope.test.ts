@@ -70,7 +70,7 @@ const LOCKABLE_FILES = [
  * `ViewerToolbarButton` joined the list in quick 261017-ojc (2026-10-17): the Customize Rocker drawing's
  * icons (Show my board, Dimensions) and the filter bar's Flat/Upright button each carry `data-lock-exempt`,
  * so an icon added to a lockable file without the marker fails here. `Switch` joined it in Phase 23 (23-04), with the
- * Photo Guide's Show Photo and Crop to This Board rows. */
+ * Trace a Photo's Show Photo and Crop to This Board rows. */
 const INTERACTIVE = [
   "button",
   "Button",

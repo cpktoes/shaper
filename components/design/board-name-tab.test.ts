@@ -79,7 +79,7 @@ describe("one first save, and the five screens (quick 261008-raw)", () => {
     }
   });
 
-  it("RAILS' View Full Sized dialog and SUMMARY carry no band name", () => {
+  it("RAILS' View Full-Size dialog and SUMMARY carry no band name", () => {
     expect((read("components/rails/rail-band-editor.tsx").match(/trailing=/g) ?? []).length).toBe(1);
     const summaryFiles = readdirSync(join(REPO_ROOT, "components/summary")).filter((f) => /\.tsx?$/.test(f));
     for (const file of summaryFiles) {

@@ -21,18 +21,20 @@ You saw the first words on the mock-up. These are different now, and why.
 - **When a plan ends with the page open,** STEP and 3D .dxf each have their own line. The draft had one line for both.
 - **Written since the draft:** the window behind Add Your Logo, the two headings over the sign-in card, and the save box's line for a shaper whose plan can't be read for a moment.
 - **The sign-in card after "Already have a plan? Sign in"** is headed "Sign in to use your plan". It used to carry the app's usual "Sign in to save your boards", which said nothing about a plan. You chose the new one.
-- **RAILS, View Full Sized, on a phone, while Print has a padlock** says only "Shown smaller than actual size." It used to go on to say "tap Print", just above a padlocked Print. You chose the shorter one.
+- **RAILS, View Full-Size, on a phone, while Print has a padlock** says only "Shown smaller than actual size." It used to go on to say "tap Print", just above a padlocked Print. You chose the shorter one.
 - **"It can't be made private again — only deleted."** A paying shaper could have met this box while their plan couldn't be read, and for them it isn't true. You chose to hide the Shop choice in a board's menu for those moments, so they never see it.
 - **Not words, but different from the mock-up:** the three pricing cards stack one under the other at the width where the rest of the app changes to its phone layout. The mock-up changed a little later.
 
 ## For you to decide
 
-Nothing here has been changed. Each one is a place where the words may read wrong.
+All four are answered (the founder, 2026-12-26: "1 ok. 2 trace a photo. 3 full-size. 4 All ( I may chang the count later).").
 
-1. **The window behind Add Your Logo.** "Your Logo comes with EPIC", then "Puts your logo on order forms, in the 3D bay and in the Shop." These words were not on the mock-up.
-2. **The Camera has two names.** The button is "Photo Guide" and its window says "Trace a Photo".
-3. **"Full Sized" and "Full-Size".** The template is "Full Sized Template". The rail is "Full-Size Rail" in its window and "Full-size rail" in the table.
-4. **"All" private boards on EPIC.** The table says "All" beside 100 boards. It could say 100.
+1. **The window behind Add Your Logo.** "Your Logo comes with EPIC", then "Puts your logo on order forms, in the 3D bay and in the Shop." **Answered: OK.** The words stay.
+2. **The Camera had two names.** **Answered: "Trace a Photo",** on its button, its menu, its note and what a screen reader says. "Photo Guide" has gone.
+3. **"Full Sized" and "Full-Size".** **Answered: "Full-Size" everywhere:** the Full-Size Template, RAILS' View Full-Size and the full-size rail.
+4. **"All" private boards on EPIC.** **Answered: "All".** You may change the count later. It is one number in the tier table, and "All" follows it by rule.
+
+The new names in 2 and 3 do not wait for charging. They show on the live site as soon as they are put there.
 
 ## Every new word, screen by screen
 
@@ -44,8 +46,8 @@ Nothing here has been changed. Each one is a place where the words may read wron
 | The main button, which goes to the pricing page | anyone who presses a padlocked button | See Plans | nothing |
 | The line under the window's words | a visitor only | Already have a plan? Sign in | nothing |
 | The heading over the sign-in card, from that line | a visitor only | Sign in to use your plan | Sign in to save your boards |
-| The note when a mouse rests on it (the Camera shown here; every padlocked button follows it) | on a computer, a visitor and FAIR | Photo Guide: GOOD | Photo Guide |
-| The name a screen reader says (the Camera shown here; every padlocked button follows it) | a visitor and FAIR | Photo Guide, GOOD | Photo Guide |
+| The note when a mouse rests on it (the Camera shown here; every padlocked button follows it) | on a computer, a visitor and FAIR | Trace a Photo: GOOD | Trace a Photo |
+| The name a screen reader says (the Camera shown here; every padlocked button follows it) | a visitor and FAIR | Trace a Photo, GOOD | Trace a Photo |
 
 ### TEMPLATE
 
@@ -58,8 +60,8 @@ Nothing here has been changed. Each one is a place where the words may read wron
 
 | Where it shows | Who sees it, and when | The new words | Today's words |
 |---|---|---|---|
-| Print, with the Full Sized Template picked, the window's title | a visitor and FAIR | Full Sized Template comes with GOOD | nothing |
-| Print, with the Full Sized Template picked, the window's sentence | a visitor and FAIR | Prints your outline at true size, ready to trace onto foam. GOOD is $6 a month or $48 a year. | nothing |
+| Print, with the Full-Size Template picked, the window's title | a visitor and FAIR | Full-Size Template comes with GOOD | nothing |
+| Print, with the Full-Size Template picked, the window's sentence | a visitor and FAIR | Prints your outline at true size, ready to trace onto foam. GOOD is $6 a month or $48 a year. | nothing |
 | Print, with the Paper Saver picked, the window's title | a visitor and FAIR | Paper Saver comes with GOOD | nothing |
 | Print, with the Paper Saver picked, the window's sentence | a visitor and FAIR | Prints your outline at true size on landscape pages. GOOD is $6 a month or $48 a year. | nothing |
 | The line on the One Long Sheet's card | a visitor, FAIR and GOOD | True-size on one page, for a 24" roll. Downloads as a PDF for a print shop or plotter. | One long sheet for a plotter is a premium feature. |
@@ -67,13 +69,13 @@ Nothing here has been changed. Each one is a place where the words may read wron
 | Download PDF, with the One Long Sheet picked, the window's sentence | a visitor, FAIR and GOOD | Saves your half template as one page for a 24" roll. EPIC is $15 a month or $120 a year. | nothing |
 | The same sentence for a shaper who works in Metric | a visitor, FAIR and GOOD, in Metric | Saves your half template as one page for a 610 mm roll. EPIC is $15 a month or $120 a year. | nothing |
 
-### RAILS, View Full Sized
+### RAILS, View Full-Size
 
 | Where it shows | Who sees it, and when | The new words | Today's words |
 |---|---|---|---|
 | Print, the window's title | a visitor and FAIR | Full-Size Rail comes with GOOD | nothing |
 | Print, the window's sentence | a visitor and FAIR | Prints your rail cross-sections at true size. GOOD is $6 a month or $48 a year. | nothing |
-| The line over the drawing on a phone held upright, while Print has a padlock | a visitor and FAIR, on a phone | Shown smaller than actual size. | Shown smaller than actual size — tap Print for the full-sized rail. |
+| The line over the drawing on a phone held upright, while Print has a padlock | a visitor and FAIR, on a phone | Shown smaller than actual size. | Shown smaller than actual size — tap Print for the full-size rail. |
 
 ### Opening a .brd file
 
@@ -188,7 +190,7 @@ Nothing here has been changed. Each one is a place where the words may read wron
 | GOOD, under the yearly price | with Yearly picked | $4 a month, paid once a year | nothing |
 | GOOD, its one line | everyone | For the few boards a year you cut yourself. | nothing |
 | GOOD, above the list | everyone | Everything in FAIR, plus | nothing |
-| GOOD, list item 1 | everyone | Full Sized Template and Paper Saver | nothing |
+| GOOD, list item 1 | everyone | Full-Size Template and Paper Saver | nothing |
 | GOOD, list item 2 | everyone | 25 saved boards, 5 of them private | nothing |
 | GOOD, list item 3 | everyone | Trace a template from a photo | nothing |
 | GOOD, list item 4 | everyone | Export .brd files, and open one as a board | nothing |
@@ -237,7 +239,7 @@ Nothing here has been changed. Each one is a place where the words may read wron
 | Group 3, row 1 | everyone; ticked for FAIR, GOOD and EPIC | Overview Sheet | nothing |
 | Group 3, row 2 | everyone; ticked for FAIR and GOOD | Order form | nothing |
 | Group 3, row 2, under EPIC | everyone | Your Brand | nothing |
-| Group 3, row 3 | everyone; ticked for GOOD and EPIC | Full Sized Template and Paper Saver | nothing |
+| Group 3, row 3 | everyone; ticked for GOOD and EPIC | Full-Size Template and Paper Saver | nothing |
 | Group 3, row 4 | everyone; ticked for GOOD and EPIC | Full-size rail | nothing |
 | Group 3, row 5 | everyone; ticked for EPIC | One Long Sheet, for a 24" plotter | nothing |
 | Group 3, row 5, in Metric | everyone, in Metric | One Long Sheet, for a 610 mm plotter | nothing |

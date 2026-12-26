@@ -125,7 +125,7 @@ export function phase27Words(): WordsEntry[] {
   lockWindow("The Camera", "photo-trace");
 
   on("Print Template");
-  lockWindow("Print, with the Full Sized Template picked", "full-size-template");
+  lockWindow("Print, with the Full-Size Template picked", "full-size-template");
   lockWindow("Print, with the Paper Saver picked", "paper-saver");
   add("The line on the One Long Sheet's card", lockedOut("long-sheet"), longSheetCaption("imperial"), LONG_SHEET_LOCKED_CAPTION);
   lockWindow("Download PDF, with the One Long Sheet picked", "long-sheet");
@@ -135,14 +135,14 @@ export function phase27Words(): WordsEntry[] {
     lockWindowWords("long-sheet", ROLL_METRIC).body,
   );
 
-  on("RAILS, View Full Sized");
+  on("RAILS, View Full-Size");
   lockWindow("Print", "full-size-rail");
   // The sentence a phone shows everywhere else, which stood here before D-23. Typed here: it is written in the view itself.
   add(
     "The line over the drawing on a phone held upright, while Print has a padlock",
     `${lockedOut("full-size-rail")}, on a phone`,
     LOCK_COPY.lockedRailCaption,
-    "Shown smaller than actual size — tap Print for the full-sized rail.",
+    "Shown smaller than actual size — tap Print for the full-size rail.",
   );
 
   on("Opening a .brd file");

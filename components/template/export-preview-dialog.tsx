@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The preview-first print window (D-04): an artifact picker (Overview Sheet vs. Full Sized Template)
+ * The preview-first print window (D-04): an artifact picker (Overview Sheet vs. Full-Size Template)
  * over shared paper-size/preview chrome, before any PDF bytes exist, then builds the PDF only
  * when "Print" is pressed and hands it to the browser's print window (fast task, 2026-10-15, the
  * founder: "print the output rather than force a download. The user can save to PDF if they want.
@@ -13,30 +13,30 @@
  * Post-checkpoint addition (03-04): originally this dialog only ever built the full, true-size
  * tiled template. Modeled on the user's own iShaper reference screenshot, it now opens on an
  * artifact picker — "Overview Sheet" (one page, every input value plus a scaled reference
- * drawing, `build-overview-pdf.ts`) and "Full Sized Template" (the original tape-together tiled
+ * drawing, `build-overview-pdf.ts`) and "Full-Size Template" (the original tape-together tiled
  * template, `build-template-pdf.ts`, unchanged) — so a shaper who just wants the numbers doesn't
- * have to tape sixteen pages together to get them. Full Sized Template stays the default selection: the
+ * have to tape sixteen pages together to get them. Full-Size Template stays the default selection: the
  * dialog's pre-existing behavior regresses for nobody who doesn't touch the new picker. "One
  * capability, one name" (D-03) still holds for the Print button itself — one accent-filled
  * action regardless of which artifact is selected, per the UI spec's accent reservation.
  *
  * Quick task 260902-cj5 added a third card, "Paper Saver" (`build-strip-pdf.ts`): the same board
  * as a single-column strip of landscape pages, each one slid sideways onto the curve, printing
- * noticeably fewer sheets than the Full Sized Template's two-column grid for the same board and paper.
- * Full Sized Template is STILL the dialog's default selection — nothing about picking Paper Saver ever
+ * noticeably fewer sheets than the Full-Size Template's two-column grid for the same board and paper.
+ * Full-Size Template is STILL the dialog's default selection — nothing about picking Paper Saver ever
  * runs unless a shaper actively selects that card. The picker's own layout went from a two-up
  * grid to one stacked column (three cards no longer fit two-up without wrapping their titles),
  * and the dialog gained a max-height + scroll so the taller picker can never push the Print
  * button off a laptop-height screen.
  *
- * Phase 20 (D-10, D-12, D-14, D-15, D-19, D-23) added a fourth card, last: "Full Sized Template - One Long
+ * Phase 20 (D-10, D-12, D-14, D-15, D-19, D-23) added a fourth card, last: "Full-Size Template - One Long
  * Sheet", the half board drawn once, true size, on a single 23"-wide page as long as the board, for a print
  * shop's or plotter's 24" roll (`build-long-sheet-pdf.ts`). It is the one card that does not print: picking it
  * hides the paper-size buttons (the page has one width whatever the home printer takes), draws one tall page
  * in the preview, and turns the accent button into Download PDF, which saves the sheet as a file. It is a
  * premium printout: the tier's answer for the long sheet (`useEntitlements().has("long-sheet")`, the server's
  * hand-off) is the only thing read to decide it.
- * A free, signed-out or lapsed shaper sees the card greyed with one line saying so. Full Sized Template is still the
+ * A free, signed-out or lapsed shaper sees the card greyed with one line saying so. Full-Size Template is still the
  * card picked when the window opens.
  *
  * Phase 26 (D-01, D-02, D-04, D-05, D-06, D-09): the sheet is made on the server, never in the page. The window carries
@@ -50,7 +50,7 @@
  * failed line, and pressing again is the retry. The preview is drawn from the template's own layout, as before.
  *
  * Phase 27 (D-08, D-09, D-12, D-15): once charging starts, every card can be picked and previewed by everyone and only
- * the button at the window's foot locks. With the Full Sized Template or the Paper Saver picked, a shaper whose plan has
+ * the button at the window's foot locks. With the Full-Size Template or the Paper Saver picked, a shaper whose plan has
  * no full-size printing sees Print in its usual place and colour with a small padlock, never greyed, and a press opens
  * the small lock window that names the plan. The Overview Sheet has no padlock on any plan. A visitor is asked for a free
  * account before anything prints or downloads. The paid lock is always asked first, then the account, and both before a
@@ -187,19 +187,19 @@ function artifactCards(
     },
     {
       value: "full",
-      title: "Full Sized Template",
+      title: "Full-Size Template",
       description: "True-size, full-length half board template.",
       locked: false,
     },
     {
       value: "strip",
-      title: "Full Sized Template - Paper Saver",
+      title: "Full-Size Template - Paper Saver",
       description: paperSaverCaption(system),
       locked: false,
     },
     {
       value: "long-sheet",
-      title: "Full Sized Template - One Long Sheet",
+      title: "Full-Size Template - One Long Sheet",
       description: longSheetOpen ? longSheetCaption(system) : LONG_SHEET_LOCKED_CAPTION,
       locked: !longSheetOpen,
     },
@@ -272,7 +272,7 @@ interface StripDiagramSizing {
 }
 
 /** One pixels-per-millimetre scale for the whole column — the pages' own landscape size and their
- * slides read at the same scale — fitted inside the same pixel budget as the Full Sized Template's
+ * slides read at the same scale — fitted inside the same pixel budget as the Full-Size Template's
  * grid, with the same cell-width floor and ceiling. */
 function computeStripDiagramSizing(layout: StripLayout): StripDiagramSizing {
   const paperDims = PAPER_MM[layout.paper];
@@ -385,7 +385,7 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
 
   // The One Long Sheet is premium, and `proFiles` can turn false while the window holds it picked (the shaper
   // signs out, or a lapse reaches the layout). Then the window behaves exactly as for a free visitor: back to
-  // the Full Sized Template, with its paper row and Print button, and no failure line from the sheet left over.
+  // the Full-Size Template, with its paper row and Print button, and no failure line from the sheet left over.
   // Same render-phase reset as above (the Phase 20 code review, WR-03). The effect below stops any wait and drops
   // any held sheet, so nothing saves.
   // Once charging starts the pick is kept (Phase 27, D-08): the preview is free, and only Download PDF locks.
@@ -452,13 +452,13 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
   const stripLayout = useMemo(() => computeStripLayout(outlineGeometry, paperSize), [outlineGeometry, paperSize]);
   const diagram = useMemo(() => computeDiagramSizing(layout), [layout]);
   const stripDiagram = useMemo(() => computeStripDiagramSizing(stripLayout), [stripLayout]);
-  // The Overview Sheet is always one portrait page — the same cell a one-page Full Sized Template gets.
+  // The Overview Sheet is always one portrait page — the same cell a one-page Full-Size Template gets.
   const overviewCell = useMemo(
     () => computeDiagramSizing({ ...layout, rows: 1, columns: 1 }),
     [layout],
   );
   // The wings the board draws and their printed figures, worked out once and handed to all three
-  // printouts so the Overview Sheet, the Full Sized Template and the Paper Saver can never disagree
+  // printouts so the Overview Sheet, the Full-Size Template and the Paper Saver can never disagree
   // about a wing (quick 261015-sei, 2026-10-15, P8 — the founder: "Same as WINGS card").
   const placed = useMemo(() => placedWings(outline.wings ?? [], outlineGeometry), [outline.wings, outlineGeometry]);
   const wings = useMemo(() => wingFigures(placed, wingFinEdges, system), [placed, wingFinEdges, system]);
@@ -466,16 +466,16 @@ export function ExportPreviewDialog({ trigger }: { trigger: ReactElement }) {
   // station (quick 261015-sei, D2). A board with no wings gets exactly the marks it always did.
   const marks = useMemo(() => computeTemplateMarks(outlineGeometry, placed), [outlineGeometry, placed]);
   // The bottom's cuts in words, for the Overview Sheet alone (Phase 17, D-26) — none for a flat bottom, so that
-  // sheet prints as it always has. The Full Sized Template and the Paper Saver are never handed them: a template is
+  // sheet prints as it always has. The Full-Size Template and the Paper Saver are never handed them: a template is
   // an outline to cut around, and a contour drawn on it would be a line to cut by mistake.
   const bottomLines = useMemo(() => bottomPrintLines(resolvedBottom, bottomBoard, system), [resolvedBottom, bottomBoard, system]);
   const longSheetCell = useMemo(() => computeLongSheetCell(outlineGeometry), [outlineGeometry]);
   const pageCount = layout.pages.length;
   const stripPageCount = stripLayout.pages.length;
 
-  // Built once and handed to whichever of Full Sized Template / Paper Saver is selected, so the two
+  // Built once and handed to whichever of Full-Size Template / Paper Saver is selected, so the two
   // branches can never drift apart over what this board measures (post-checkpoint fix, defect 3
-  // refinement carried forward from the Full Sized Template's own dims — see
+  // refinement carried forward from the Full-Size Template's own dims — see
   // components/summary/order-form.tsx's DimensionCell strip for where these values originate).
   const dims = {
     length: templateValues.length,

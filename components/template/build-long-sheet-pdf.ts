@@ -1,9 +1,9 @@
 /**
- * The One Long Sheet (Phase 20, R1): the Full Sized Template drawn once, true size, on one page made
+ * The One Long Sheet (Phase 20, R1): the Full-Size Template drawn once, true size, on one page made
  * for a 24-inch plotter or print-shop roll — 23 inches wide and as long as the board plus a margin at
  * each end, nose at the top (D-08, D-09).
  *
- * It draws exactly what the tiled Full Sized Template draws — the half outline, the dashed stringer,
+ * It draws exactly what the tiled Full-Size Template draws — the half outline, the dashed stringer,
  * every station mark and its label, any wing marks, the tail closure and the name-and-dims block —
  * with the tiled builder's own drawing helpers (`build-template-pdf.ts`), on a one-page layout from
  * `lib/geometry/template.ts`'s `computeLongSheetLayout`, placed by that file's own placement rules.

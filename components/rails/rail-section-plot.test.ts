@@ -160,8 +160,8 @@ describe("buildRailPlotGrid", () => {
 
 /**
  * `computeRailPlotBounds`'s optional `calloutRoom` flag (quick task 260908-b35): the pixel-identity
- * contract from plan 08-01 says the VIEWER tab, the order form's first sheet and the View Full
- * Sized dialog — none of which ever passes this option — must see today's exact box, unchanged.
+ * contract from plan 08-01 says the VIEWER tab, the order form's first sheet and the View
+ * Full-Size dialog — none of which ever passes this option — must see today's exact box, unchanged.
  * These assertions pin that no-option/false-option box byte for byte, and pin that asking for the
  * room changes `width` and nothing else.
  */
@@ -176,16 +176,16 @@ describe("computeRailPlotBounds calloutRoom option", () => {
     expect(explicitFalse).toEqual(noArg);
   });
 
-  it("with no third argument, width is the frozen chrome value the VIEWER tab and the full-sized dialog depend on", () => {
+  it("with no third argument, width is the frozen chrome value the VIEWER tab and the full-size dialog depend on", () => {
     // This is the pixel-identity contract from plan 08-01: a change here means the VIEWER stack
-    // and the printed full-sized rail both moved.
+    // and the printed full-size rail both moved.
     const bounds = computeRailPlotBounds(output, xAxisMin);
     expect(bounds.width).toBeCloseTo((0.15 - bounds.minX) * SCALE + 22, 9);
   });
 
-  it("with no third argument, height is the frozen chrome value the VIEWER tab and the full-sized dialog depend on", () => {
+  it("with no third argument, height is the frozen chrome value the VIEWER tab and the full-size dialog depend on", () => {
     // Sibling of the width case above, same warning: a change here means the VIEWER stack and the
-    // printed full-sized rail both moved.
+    // printed full-size rail both moved.
     const bounds = computeRailPlotBounds(output, xAxisMin);
     expect(bounds.height).toBeCloseTo((bounds.maxY - bounds.minY) * SCALE + 20, 9);
   });

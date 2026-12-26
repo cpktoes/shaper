@@ -1044,7 +1044,7 @@ function resolvePageZeroFurniture(
   return { nameBlock, howToBox, scaleSquare };
 }
 
-/** The Shaper Assistant mark on the Full Sized Template (quick 261209-keo): its block (free or premium, `markBlockFor`) and
+/** The Shaper Assistant mark on the Full-Size Template (quick 261209-keo): its block (free or premium, `markBlockFor`) and
  * where it goes — the first spot from the nose, page by page, inside the outline and whole on one page's box, 4 mm clear of
  * the stringer, the curve, every box line, every station and wing mark with its label, the tail closure and page 1's name
  * block, how-to box and scale square (`markBlockPlacement`). Resolved once from the already-resolved page-1 furniture, so
@@ -1232,7 +1232,7 @@ export function templatePageZeroFurnitureRects(options: BuildTemplatePdfOptions)
   return rects;
 }
 
-/** The Shaper Assistant mark on the Full Sized Template — its block, its placement in the board's frame, and the page and
+/** The Shaper Assistant mark on the Full-Size Template — its block, its placement in the board's frame, and the page and
  * page-local rectangle it is drawn in — from the same resolved furniture and marks `buildTemplatePdf` draws with. Exported
  * for testability (quick 261209-keo). */
 export function templateMarkBlock(

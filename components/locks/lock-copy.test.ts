@@ -154,7 +154,7 @@ describe("the eleven lock subjects", () => {
   it("the titles read as the founder's rule has them: the control's own name, then comes with, and private boards come with", () => {
     const starts: Record<(typeof LOCK_SUBJECTS)[number], string> = {
       "photo-trace": "Trace a Photo comes with ",
-      "full-size-template": "Full Sized Template comes with ",
+      "full-size-template": "Full-Size Template comes with ",
       "paper-saver": "Paper Saver comes with ",
       "full-size-rail": "Full-Size Rail comes with ",
       "brd-export": "Export .brd File comes with ",
@@ -261,7 +261,7 @@ describe("the line a visitor gets in a lock window (D-11)", () => {
   });
 });
 
-describe("RAILS' View Full Sized on a phone, while its Print is padlocked (D-23)", () => {
+describe("RAILS' View Full-Size on a phone, while its Print is padlocked (D-23)", () => {
   it("says the drawing is shrunk and stops there: a shaper is never told to tap a padlocked Print", () => {
     expect(LOCK_COPY.lockedRailCaption).toBe("Shown smaller than actual size.");
     expect(LOCK_COPY.lockedRailCaption).not.toMatch(/print/i);

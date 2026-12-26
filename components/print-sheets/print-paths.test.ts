@@ -16,7 +16,7 @@ import { describe, expect, it } from "vitest";
  * Exactly one place is allowed a call to `print()`, and this test names it:
  *   - `components/template/print-pdf.ts` — it makes exactly two calls: its own frame's `contentWindow.print()` (the PDF's
  *     frame), and `tab.print()` on the PDF's tab in desktop Safari. Never the page's own print.
- * RAILS' View Full Sized Print was the last one to call the page's own print; since plan 09 of this job it builds a PDF of the
+ * RAILS' View Full-Size Print was the last one to call the page's own print; since plan 09 of this job it builds a PDF of the
  * section at true size and prints it through that same path, so its allowance is gone.
  *
  * Source-contract idiom, as `lib/units-isolation.test.ts`: read every source file, strip comments (so a sentence that mentions
@@ -85,7 +85,7 @@ describe("no source outside the PDF path calls the browser's own print", () => {
     expect(source).toMatch(/openPrintTab\(\)/);
   });
 
-  it("RAILS' View Full Sized prints through the PDF path and never through the page's own print", () => {
+  it("RAILS' View Full-Size prints through the PDF path and never through the page's own print", () => {
     const source = stripComments(readFileSync(join(REPO_ROOT, "components/rails/view-full-sized-dialog.tsx"), "utf8"));
     expect(source).not.toMatch(PRINT_CALL);
     expect(source).toMatch(/printRailFullSize\(/);

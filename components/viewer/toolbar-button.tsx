@@ -5,7 +5,7 @@
  * the TEMPLATE screen (`components/outline/outline-editor.tsx`), the ROCKER screen
  * (`components/rocker/rocker-editor.tsx`) and the RAILS screen
  * (`components/rails/rail-band-editor.tsx`), each holding a handful of icon buttons (Rotate,
- * Construction Lines, Wide view, Print Template, or on RAILS, View Full Sized) — and the 3D screen
+ * Construction Lines, Wide view, Print Template, or on RAILS, View Full-Size) — and the 3D screen
  * (`components/3d/three-d-screen.tsx`), whose row holds Wide view and the switches for what the
  * picture includes. ROCKER's row also holds the blank-from-above toggle on a computer (quick
  * 261006-qfm, `BlankTopViewIcon` below).

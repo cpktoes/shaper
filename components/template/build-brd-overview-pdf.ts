@@ -2,7 +2,7 @@
  * The one-page overview of a `.brd`'s closest fit (quick 261113-et0, E2; the founder, 2026-11-13: "the preview should have a
  * printable overview with enough info that the user can save it, continue with the board as close as possible under our
  * controls, then add the fine tune adjustments to get even closer"). Built in the browser with jsPDF and printed through
- * `print-pdf.ts`, the way the Overview Sheet, the Full Sized Template and the Paper Saver are: the page behind it is never
+ * `print-pdf.ts`, the way the Overview Sheet, the Full-Size Template and the Paper Saver are: the page behind it is never
  * printed, so nothing on the home page has to be hidden, and the print window's own Save as PDF is how a shaper keeps it.
  *
  * The page is A4's width by Letter's height — the smaller of the two on each axis, so it fits either paper at 100% with no

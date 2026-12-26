@@ -249,7 +249,7 @@ function drawMarkTicks(doc: jsPDF, page: StripPage, margin: number, segments: St
 }
 
 /** The tail's true closing edge on this page — the cut from the rail corner to the stringer that
- * `computeTailClosure` / `tailClosureSegments` give the Full Sized Template too, so a swallow's
+ * `computeTailClosure` / `tailClosureSegments` give the Full-Size Template too, so a swallow's
  * notch and a diamond's point print as they are cut (fast task, 2026-10-15, the founder: "paper
  * save didn't pick up the swallow tail"). Solid, at the outline's own weight: a real cut edge. */
 function drawTailClosure(doc: jsPDF, page: StripPage, margin: number, segments: TailClosureSegment[]): void {

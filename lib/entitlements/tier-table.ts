@@ -58,7 +58,7 @@ export const FEATURES = {
   // A NEW board starts private. The high tier only (D-16): a low-tier shaper's new board starts public, and they make
   // up to five private by hand.
   "private-by-default": "high",
-  // The Full Sized Template, the Paper Saver and RAILS' full-size rail print. Not the order form's Bottom Contours or
+  // The Full-Size Template, the Paper Saver and RAILS' full-size rail print. Not the order form's Bottom Contours or
   // Rail Band pages: the whole order form is free (Phase 27, D-09).
   "full-size-printing": "low",
   // Tracing an outline from a photo.

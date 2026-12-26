@@ -5,8 +5,8 @@
  * waiting on the founder.
  */
 export const PHOTO_GUIDE_COPY = {
-  button: "Photo Guide",
-  heading: "Photo Guide",
+  button: "Trace a Photo",
+  heading: "Trace a Photo",
   upload: "Upload Photo…",
   replace: "Replace Photo…",
   pickAgain: "Pick the Tips Again",

@@ -4,9 +4,9 @@
  *
  * The mark is one block: the QR code that opens www.shaperassistant.com, the shaperassistant.com wordmark (or a premium
  * shaper's own logo in its place) and the line "Designed and printed with www.ShaperAssistant.com". The founder's principle:
- * sheets that get cut out — the Full Sized Template, the Paper Saver and the One Long Sheet — carry it INSIDE the board's
+ * sheets that get cut out — the Full-Size Template, the Paper Saver and the One Long Sheet — carry it INSIDE the board's
  * outline, because a cut-out template is kept and seen by others; the Overview Sheet is never cut out, so its mark sits in
- * the page's bottom-left corner; the full-sized rail page carries it at the foot of the page under the rail.
+ * the page's bottom-left corner; the full-size rail page carries it at the foot of the page under the rail.
  *
  * Every figure here is in millimetres. On the cut-out sheets a placement is in the board's own frame (station from the tail,
  * half-width out from the stringer), exactly as the name block's is; on the Overview and the rail page it is on the paper.
@@ -250,7 +250,7 @@ export function markBlockPlacement(
   };
 }
 
-/** The Full Sized Template's windows: each page's own box (`templatePageBoxes`, which already stop at the overlap midlines),
+/** The Full-Size Template's windows: each page's own box (`templatePageBoxes`, which already stop at the overlap midlines),
  * in reading order. The block keeps 4 mm off every box line, so it is whole on one page and never crosses a seam. */
 export function tiledMarkWindows(layout: TemplateLayout): MarkWindow[] {
   return templatePageBoxes(layout).map((box) => ({
@@ -354,7 +354,7 @@ export function overviewSpecFloorMm(paperHeightMm: number, marginMm: number, spe
 }
 
 /**
- * The full-sized rail page's block (answers A1 and A2, 2026-12-09): centred across the content box with its foot on the
+ * The full-size rail page's block (answers A1 and A2, 2026-12-09): centred across the content box with its foot on the
  * content box's foot, at its print size when the room under the drawing allows. On a rail too thick for it the block and the air
  * above it shrink together as one piece — scale = room / (block height + air) — so even a 5" rail keeps QR squares of about
  * 0.28 mm, which the Mac's reader reads.

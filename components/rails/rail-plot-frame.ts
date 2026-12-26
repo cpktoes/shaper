@@ -15,7 +15,7 @@ import { inchesToMm, mm, type Mm, mmToInches, type UnitsSystem } from "@/lib/geo
 import { CALLOUT_CHAR_PX, CALLOUT_PX } from "@/components/viewer/callout-sizes";
 
 // px per inch, matches buildPlot's default scale for all output-card plots. Exported so a caller
-// that needs the plot's TRUE physical size (the "View Full Sized" dialog, 08-04) can convert this
+// that needs the plot's TRUE physical size (the "View Full-Size" dialog, 08-04) can convert this
 // component's own viewBox units back to real inches — `computeRailPlotBounds`'s returned
 // width/height are expressed in this same unit, and multiplying that by a measured px-per-inch
 // without knowing this constant would either invent a second, possibly-drifting copy of it or
@@ -48,7 +48,7 @@ export const Y_TICK_LABEL_GAP = 8;
 //
 // Exported — unlike its two neighbours above, which stay module-private — so a test can assert
 // the exact difference asking for the room makes, instead of restating 96 in a second place. The
-// View Full Sized dialog's true-physical-size math is unaffected: that dialog draws no callouts,
+// View Full-Size dialog's true-physical-size math is unaffected: that dialog draws no callouts,
 // so it never asks for this room (see `computeRailPlotBounds`'s `calloutRoom` option below).
 export const CALLOUT_RIGHT_PAD = 96;
 
@@ -153,7 +153,7 @@ export function railPlotAxisMin(output: RailSectionOutput, sharedXAxisMin: Mm): 
  * (`RailSectionPlot`, when it has callouts to render): asking for it adds `CALLOUT_RIGHT_PAD` to
  * the returned `width` and `CALLOUT_BOTTOM_PAD` to the returned `height` — `minX`, `minY` and
  * `maxY` never move, so not one drawn coordinate shifts and `railPlotProjection` is untouched.
- * Every other caller (the VIEWER tab's `rail-band-editor.tsx`, the View Full Sized dialog) omits
+ * Every other caller (the VIEWER tab's `rail-band-editor.tsx`, the View Full-Size dialog) omits
  * the option and gets today's exact box, unchanged.
  *
  * A section standing on a vee or a belly (`output.bottom`, Phase 17, D-41) has its box taken down by

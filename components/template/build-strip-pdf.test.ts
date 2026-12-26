@@ -242,7 +242,7 @@ describe("the Paper Saver's own scale-check caption (07-02 D-01/D-02)", () => {
     expect(scaleSquareCaptionText("imperial")).toBe('2" x 2" — measure before taping');
   });
 
-  it("the Paper Saver's caption text equals the Full Sized Template's caption text for each system — the guard that catches one file converted without the other", () => {
+  it("the Paper Saver's caption text equals the Full-Size Template's caption text for each system — the guard that catches one file converted without the other", () => {
     expect(scaleSquareCaptionText("imperial")).toBe(templateScaleSquareCaptionText("imperial"));
     expect(scaleSquareCaptionText("metric")).toBe(templateScaleSquareCaptionText("metric"));
   });
@@ -396,7 +396,7 @@ describe("the name block's printed text comes from the shared build-template-pdf
     expect(dimsLines.join(" ")).toBe(templateNameBlockDimsText(options.dims, options.system));
   });
 
-  it("reads through the same shared helper on Metric, as a side effect of the Full Sized Template and Paper Saver sharing one name-block helper (07-01)", () => {
+  it("reads through the same shared helper on Metric, as a side effect of the Full-Size Template and Paper Saver sharing one name-block helper (07-01)", () => {
     const options = { ...buildOptionsFor(BOARD_PRESETS[0]), system: "metric" as const };
     const doc = new jsPDF({ unit: "mm" });
     const { dimsLines } = nameBlockContent(doc, options.dims, options.system);

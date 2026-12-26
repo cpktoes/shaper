@@ -269,7 +269,7 @@ describe("drawRailSection with callouts: the example rail's mark names, as RAILS
   });
 });
 
-describe("drawRailSection at true scale, with the finished rail and the ghosted bands (the full-sized rail, plan 09)", () => {
+describe("drawRailSection at true scale, with the finished rail and the ghosted bands (the full-size rail, plan 09)", () => {
   const input = orderFormInput({});
   const section = input.railBandsOnBottom.center;
   const axisMin = sharedPlotAxisMin(input);

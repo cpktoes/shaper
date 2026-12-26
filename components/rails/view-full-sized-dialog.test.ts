@@ -4,11 +4,11 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 /**
- * Source-contract tests for the "View Full Sized" dialog (08-04 Task 2), in the same idiom
+ * Source-contract tests for the "View Full-Size" dialog (08-04 Task 2), in the same idiom
  * `lib/units-isolation.test.ts` already uses: read the real source, strip comments (so this file's
  * own prose can never false-positive an assertion about itself), assert a structural property.
  *
- * D-14's whole point is that the dialog's check bar and the Full Sized Template's scale-check
+ * D-14's whole point is that the dialog's check bar and the Full-Size Template's scale-check
  * square agree — which only holds if the check bar's caption is composed by calling
  * `formatCalibrationMark` rather than a hand-typed string (RESEARCH.md Pitfall 6), and D-13/D-16
  * hold only if the dialog never invents its own conversion factor, never reads the browser's own
@@ -218,13 +218,13 @@ describe("view-full-sized-dialog.tsx (RAIL-04, D-12–D-16)", () => {
 
   it("carries the phone line as one plain sentence, in full (the founder, 2026-10-17)", () => {
     const source = readStripped(DIALOG_PATH);
-    expect(source).toContain("Shown smaller than actual size — tap Print for the full-sized rail.");
+    expect(source).toContain("Shown smaller than actual size — tap Print for the full-size rail.");
   });
 
   it("drops \"tap Print\" only while Print is padlocked, and reads the sentence as before in every other case (D-23)", () => {
     const source = readStripped(DIALOG_PATH);
     expect(source).toMatch(
-      /railLock\s*===\s*"padlock"\s*\?\s*LOCK_COPY\.lockedRailCaption\s*:\s*"Shown smaller than actual size — tap Print for the full-sized rail\."/,
+      /railLock\s*===\s*"padlock"\s*\?\s*LOCK_COPY\.lockedRailCaption\s*:\s*"Shown smaller than actual size — tap Print for the full-size rail\."/,
     );
     // Same line, same place, same classes: only the words differ.
     expect(source).toContain('<p className="hidden text-sm text-surf-ink-muted max-shell:block">');

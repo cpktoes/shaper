@@ -29,8 +29,8 @@ import type { FeatureId } from "./tier-table";
  * The features only the page locks, each with the screen files that must ask the one lock rule about it by name (a
  * `useLock("…")` or `lockOf(…, "…")` call).
  *
- * - `full-size-printing`: Print Template's Print button with the Full Sized Template or the Paper Saver picked, and
- *   RAILS' View Full Sized print.
+ * - `full-size-printing`: Print Template's Print button with the Full-Size Template or the Paper Saver picked, and
+ *   RAILS' View Full-Size print.
  * - `photo-trace`: TEMPLATE's Camera. The words on the photo's chip open whatever the Camera opens, so the Camera's
  *   file is the one gate.
  * - `brd-open`: Open as a Board, on a `.brd` file's preview. The preview itself is free.

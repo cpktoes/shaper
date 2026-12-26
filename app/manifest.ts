@@ -27,7 +27,7 @@ import { SITE_DESCRIPTION, SITE_NAME } from "@/lib/site/metadata";
  * `display: "standalone"` — the founder's ruling, 2026-12-12: "yes, go standalone". It used to be
  * "browser", because an app opened from the Home Screen ignores the page's own print call, which once
  * made every Print button on an iPhone do nothing. That reason is gone: since quick 261202-v6c every
- * printout (the order form, the template, the overview sheet, RAILS' full-sized rail) is a PDF built in
+ * printout (the order form, the template, the overview sheet, RAILS' full-size rail) is a PDF built in
  * the browser, never the page's own print, and the export dialogs start every download inside the tap.
  * So with standalone, Chrome and Edge offer their own Install (which the install note's Install key
  * opens, `components/install/install-note.tsx`), the installed app opens without the browser's bars —

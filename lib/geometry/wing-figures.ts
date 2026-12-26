@@ -11,7 +11,7 @@
  *
  * Units, as on the card: a wing's POSITION is a dim (`formatDim`, centimetres to one decimal in
  * Metric); depth, run, radius and offset are marks (`formatMark` / `formatSignedMark`, whole
- * millimetres in Metric). The Overview Sheet, the Full Sized Template and the Paper Saver all print
+ * millimetres in Metric). The Overview Sheet, the Full-Size Template and the Paper Saver all print
  * these strings, computed once by the export dialog (P8), so the three can never disagree.
  *
  * Takes the wings as the board DRAWS them (`placedWings`) — it does not place them again. Lives in

@@ -111,7 +111,7 @@ export function TabbedPanel<T extends string>({
    * need to save all of it"), quick 260930-s23. Opt-in, like `growOnShortScreen` above — the
    * same idiom, a prop that is undefined by default and, when unset, emits classes byte-identical
    * to before this prop existed. Only the five drawing screens (TEMPLATE, ROCKER, RAILS, VOLUME,
-   * FINS) pass it; RAILS's View Full Sized dialog also renders through this component, for its
+   * FINS) pass it; RAILS's View Full-Size dialog also renders through this component, for its
    * own full-size print, and deliberately does NOT pass it, so its markup and its print stay
    * byte-identical (P-11).
    *
@@ -129,7 +129,7 @@ export function TabbedPanel<T extends string>({
    * Quick 261008-raw (the founder, 2026-10-08: "we need to know what board we're on"). Something
    * that sits at the RIGHT end of the tab strip, on the same line as the tabs — the board's name,
    * passed by the five drawing screens (TEMPLATE, ROCKER, RAILS, VOLUME, FINS) and never by RAILS's
-   * View Full Sized dialog. Opt-in like `compactOnPhone`: when unset the strip renders exactly the
+   * View Full-Size dialog. Opt-in like `compactOnPhone`: when unset the strip renders exactly the
    * markup it always has (`tabbed-panel.test.ts` holds that against a captured copy).
    *
    * Set, the tabs move into their own row (`flex-none`, so they never shrink or wrap — it is the
@@ -161,7 +161,7 @@ export function TabbedPanel<T extends string>({
           // rules, so the board's name has room beside the tabs. Measured before the change: ROCKER's
           // three tabs left 10.6 dots at 360 wide and 40.6 on an iPhone — no room even for "Untitled"
           // (45.5 dots) — and 51 and 81 dots for the name's text after. A computer, a touch screen
-          // wide enough for the desktop layout, and RAILS' View Full Sized dialog keep 18.
+          // wide enough for the desktop layout, and RAILS' View Full-Size dialog keep 18.
           !bare && compactOnPhone && "max-shell:px-2 [@media(max-height:500px)]:px-2",
         );
 

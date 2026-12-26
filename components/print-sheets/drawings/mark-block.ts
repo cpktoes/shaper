@@ -1,6 +1,6 @@
 /**
  * The Shaper Assistant mark as page-description items (quick 261209-keo), for the pages drawn from one description — the
- * full-sized rail page. The same block `drawMarkBlock` puts on the four template sheets with jsPDF: the QR code that opens
+ * full-size rail page. The same block `drawMarkBlock` puts on the four template sheets with jsPDF: the QR code that opens
  * www.shaperassistant.com, the shaperassistant.com wordmark (or a premium shaper's logo in its place) and the line
  * "Designed and printed with www.ShaperAssistant.com". Where its parts sit is `markBlockFor` / `markBlockLayout`'s.
  *

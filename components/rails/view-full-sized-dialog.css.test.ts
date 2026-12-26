@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 /**
- * Compiled-CSS proof for the phone-only parts of the "View Full Sized" dialog (gap-closure WR-01's idea, kept after quick
+ * Compiled-CSS proof for the phone-only parts of the "View Full-Size" dialog (gap-closure WR-01's idea, kept after quick
  * 261202-v6c plan 09 removed the dialog's print rules and its Home-Screen note).
  *
  * The dialog hides the caveat sentence and the check bar on a phone (`max-shell:hidden`) and shows the one phone line there

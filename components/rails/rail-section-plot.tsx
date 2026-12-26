@@ -69,7 +69,7 @@ export {
 };
 export type { RailLegendEntry, RailPlotGrid, RailPlotGridOptions, RailPlotTick };
 
-/** The key's swatch for one entry, drawn the same on the VIEWER tab and in View Full Sized: a round
+/** The key's swatch for one entry, drawn the same on the VIEWER tab and in View Full-Size: a round
  * dot in the entry's colour, or — `swatch: "line"` — a 14px line at the finished rail's own 3px
  * weight, so the key says "this one is the curve" rather than showing two identical ink dots. */
 export function RailKeySwatch({ entry }: { entry: RailLegendEntry }) {
@@ -97,7 +97,7 @@ interface RailSectionPlotProps {
    * VIEWER tab's three plots are pixel-identical with no callouts. */
   callouts?: RailCallout[];
   /** Draw the finished rail (quick 261102-gec plan 02, R13, PC22): the shape the cuts leave, blended
-   * halfway into each band. Only RAILS' VIEWER and the View Full Sized dialog pass it, under the VIEWER's
+   * halfway into each band. Only RAILS' VIEWER and the View Full-Size dialog pass it, under the VIEWER's
    * Finished Rail switch; left out (the default), the plot draws the cut bands exactly as before — the
    * printed order form, the INSTRUCTIONS example and the RAILS picture in the phone menu never show it
    * (the founder, 2026-11-02: a screen aid only). */
@@ -126,7 +126,7 @@ interface RailSectionPlotProps {
  *   the row would cover the deck by the apex on a plot as short as 132 px. `null` while the host
  *   element is still being mounted.
  *
- * Only `rail-band-editor.tsx`'s VIEWER tab uses this. The order form's plots, the View Full Sized
+ * Only `rail-band-editor.tsx`'s VIEWER tab uses this. The order form's plots, the View Full-Size
  * dialog and the INSTRUCTIONS card draw `RailSectionPlot` with no provider around it, so they are
  * at 1x for good, exactly as before (D9, D11).
  */
