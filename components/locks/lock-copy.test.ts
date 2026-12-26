@@ -255,6 +255,17 @@ describe("the line a visitor gets in a lock window (D-11)", () => {
     expect(LOCK_COPY.visitor.question).toBe("Already have a plan?");
     expect(LOCK_COPY.visitor.signIn).toBe("Sign in");
   });
+
+  it("the sign-in card it opens says what signing in is for: using their plan, not saving boards (D-23)", () => {
+    expect(LOCK_COPY.visitor.signInHeading).toBe("Sign in to use your plan");
+  });
+});
+
+describe("RAILS' View Full Sized on a phone, while its Print is padlocked (D-23)", () => {
+  it("says the drawing is shrunk and stops there: a shaper is never told to tap a padlocked Print", () => {
+    expect(LOCK_COPY.lockedRailCaption).toBe("Shown smaller than actual size.");
+    expect(LOCK_COPY.lockedRailCaption).not.toMatch(/print/i);
+  });
 });
 
 describe("the window that asks a visitor for a free account before printing (D-12, D-19)", () => {

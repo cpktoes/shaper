@@ -24,7 +24,7 @@
 import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { lockedName, lockedNote } from "@/components/locks/lock-copy";
+import { LOCK_COPY, lockedName, lockedNote } from "@/components/locks/lock-copy";
 import { LockedNote, PadlockInline } from "@/components/locks/padlock";
 import { PlanLockDialog } from "@/components/locks/plan-lock-dialog";
 import { PrintAccountDialog } from "@/components/locks/print-account-dialog";
@@ -256,9 +256,10 @@ export function ViewFullSizedDialog({
           {/* Phone only (D-13): the drawing is not true size here — no ruler check applies, so
            * neither the check bar above nor the drawing below claim to be one. One line instead,
            * naming what a shaper can still do: print it — the PDF is true size, in the iPhone Home-Screen
-           * app too. No width variant needed here — the <p> itself is already phone-only. */}
+           * app too. While Print is padlocked the line stops after the first half (Phase 27, D-23): a shaper is never told
+           * to tap a padlocked button. No width variant needed here — the <p> itself is already phone-only. */}
           <p className="hidden text-sm text-surf-ink-muted max-shell:block">
-            Shown smaller than actual size — tap Print for the full-sized rail.
+            {railLock === "padlock" ? LOCK_COPY.lockedRailCaption : "Shown smaller than actual size — tap Print for the full-sized rail."}
           </p>
 
           <div className="flex min-h-0 flex-1 flex-col items-center gap-3 overflow-auto py-3">

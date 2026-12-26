@@ -339,15 +339,57 @@ function screenFiles(): string[] {
 /** True when a file asks a window for a ground of its own. */
 const asksForAGround = (stripped: string) => /<DialogContent\b[^<]*?\soverlay=/.test(stripped) || /<DialogOverlay\b/.test(stripped);
 
+/** True when a file hands the sign-in card `prop`. */
+const handsTheCard = (stripped: string, prop: string) => new RegExp(`<SignInDialog\\b[^<]*?\\s${prop}\\b`).test(stripped);
+
 describe("a lock window stands clear of what is under it, and no other window in the app changes", () => {
   const WINDOWS = [`${LOCKS_FOLDER}/plan-lock-dialog.tsx`, `${LOCKS_FOLDER}/print-account-dialog.tsx`];
+  /** The one sign-in card. It asks for nothing of its own: it hands on what a lock window gives it. */
+  const CARD = "components/auth/sign-in-dialog.tsx";
 
-  it("only the two lock windows ask for a ground of their own", () => {
+  it("only the two lock windows ask for a ground of their own, and the sign-in card only hands one on", () => {
     const files = screenFiles();
     expect(files.length).toBeGreaterThan(100);
-    expect(files).toEqual(expect.arrayContaining(WINDOWS));
+    expect(files).toEqual(expect.arrayContaining([CARD, ...WINDOWS]));
     const asking = files.filter((file) => file !== "components/ui/dialog.tsx" && asksForAGround(code(file)));
-    expect(asking.sort()).toEqual(WINDOWS);
+    expect(asking.sort()).toEqual([CARD, ...WINDOWS]);
+
+    const card = code(CARD);
+    // What it hands on is the optional prop's own value, with no default, so left out there is no ground and no edge.
+    expect(card.match(/overlay=\{[^}]*\}/g)).toEqual(["overlay={overWindow?.ground}"]);
+    expect(card).toContain("overWindow?.edge");
+    expect(card).not.toMatch(/overWindow\s*=\s*\{?[A-Z_{]/);
+    expect(card).not.toMatch(/<DialogOverlay\b|forceRender|bg-black|LOCK_OVERLAY|LOCK_EDGE/);
+    // The card never reaches into the lock windows: they hand their look to it.
+    expect(importsOf(card).filter((path) => path.includes("locks"))).toEqual([]);
+  });
+
+  it("of everything that opens the sign-in card, only the two lock windows hand it a ground or ask it to read the page again", () => {
+    const openers = screenFiles().filter((file) => file !== CARD && /<SignInDialog\b/.test(code(file)));
+    expect(openers.length).toBeGreaterThan(WINDOWS.length + 3);
+    for (const prop of ["overWindow", "refreshOnSignIn"]) {
+      expect(openers.filter((file) => handsTheCard(code(file), prop)).sort(), prop).toEqual(WINDOWS);
+    }
+  });
+
+  it("both lock windows hand the card the same look: a ground drawn inside another window, and the lock windows' edge", () => {
+    for (const file of WINDOWS) expect(code(file), file).toContain("overWindow={CARD_OVER_LOCK}");
+    expect(code(WINDOWS[0])).toMatch(/CARD_OVER_LOCK\s*=\s*\{\s*ground:\s*\{\s*\.\.\.LOCK_OVERLAY\b[^}]*\},\s*edge:\s*LOCK_EDGE\s*\}/);
+  });
+
+  it("the check catches an invented opener that hands the card a ground, and passes one that does not", () => {
+    expect(handsTheCard('<SignInDialog\n  open={a}\n  title={b === "c" ? d : e}\n  overWindow={f}\n/>', "overWindow")).toBe(true);
+    expect(handsTheCard("<SignInDialog open={a} refreshOnSignIn />", "refreshOnSignIn")).toBe(true);
+    expect(handsTheCard("<SignInDialog open={a} />\n<Other overWindow={f} refreshOnSignIn />", "overWindow")).toBe(false);
+  });
+
+  it("the card reads the page again only for an opener that asked, at the moment it closes itself for a session", () => {
+    const card = code(CARD);
+    expect(card).toMatch(/refreshOnSignIn\s*=\s*false/);
+    expect(card).toMatch(
+      /if\s*\(\s*open\s*&&\s*isSignedIn\s*\)\s*\{\s*onOpenChange\(false\);\s*if\s*\(\s*refreshOnSignIn\s*\)\s*router\.refresh\(\);/,
+    );
+    expect(card.match(/router\.\w+/g)).toEqual(["router.refresh"]);
   });
 
   it("the check catches an invented window that asks for one, and passes one that does not", () => {

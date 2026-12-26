@@ -20,6 +20,7 @@ import { dismissStrips } from "./helpers/guide";
 import { asShaper, asVisitor } from "./helpers/plan";
 import { freshPracticeRack } from "./helpers/practice-rack";
 import { openAppSettings, settled } from "./helpers/settings";
+import { tierView } from "./helpers/tier";
 
 /**
  * The locks on a phone (Phase 27, plan 27-09; BILL-07): every padlocked control and both small windows, at 360 and 430
@@ -46,6 +47,9 @@ const WINDOW_GONE = { timeout: 30_000 };
 const PREVIEW_OPENS = { timeout: 90_000 };
 /** The least a thumb needs, less a hair for a browser's own rounding. */
 const THUMB = 44 - 0.5;
+
+/** RAILS' line on a phone while its Print is not padlocked, as `e2e/phone-rails.spec.ts` reads it. */
+const WHOLE_CAPTION = "Shown smaller than actual size — tap Print for the full-sized rail.";
 
 type SizeName = "360 wide" | "430 wide" | "held sideways";
 const SIZES: readonly SizeName[] = ["360 wide", "430 wide", "held sideways"];
@@ -430,9 +434,44 @@ test.describe("the locks on a phone (plan 27-09)", () => {
         await expectReachable(page, signIn, small, "Sign in");
         const box = await boxOf(signIn);
         expect(box.bottom - box.top).toBeGreaterThanOrEqual(THUMB);
+
+        // The card it opens says what signing in is for (D-23).
+        await signIn.tap();
+        const card = page.getByRole("dialog", { name: LOCK_COPY.visitor.signInHeading });
+        await expect(card).toBeVisible();
+        await expect(card.locator('[data-slot="dialog-title"]')).toHaveText(LOCK_COPY.visitor.signInHeading);
       });
     });
   }
+
+  // Upright only: held sideways a phone gets the computer's sentence about the check bar instead (D-23).
+  test("ph11. RAILS' View Full Sized says tap Print only when Print is not padlocked: as the live site, as GOOD and as FAIR", async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize(sizeOf("360 wide", testInfo));
+    const view = page.locator("[data-view-full-sized-dialog]");
+    const caption = view.getByText(/^Shown smaller than actual size/);
+    async function captionReads(who: string, words: string, locks: number): Promise<void> {
+      await page.goto("/design/rails", SERVER);
+      const opener = page.getByRole("button", { name: "View Full Sized" });
+      await reactOwned(opener);
+      await opener.tap();
+      await expect(view).toBeVisible(SERVER);
+      await expect(padlocks(page), who).toHaveCount(locks);
+      await expect(caption, who).toBeVisible();
+      await expect(caption, who).toHaveText(words);
+    }
+
+    // Nothing picked (the plans off) and interim come first: a picked tier's cookie stays for the rest of the test.
+    await captionReads("with the plans off", WHOLE_CAPTION, 0);
+    await tierView(page, "live-interim");
+    await captionReads("at interim", WHOLE_CAPTION, 0);
+    await asShaper(page, "low");
+    await captionReads("as GOOD", WHOLE_CAPTION, 0);
+    await asShaper(page, "free");
+    await captionReads("as FAIR", LOCK_COPY.lockedRailCaption, 1);
+    await expectNoSidewaysScroll(page, "View Full Sized");
+  });
 });
 
 test("ph9. a mouse resting on the padlocked Camera reads its name and its plan, and the browser's own note stays away", async ({

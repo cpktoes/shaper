@@ -108,6 +108,8 @@ export function phase27Words(): WordsEntry[] {
   add("The quiet button in the small window", "anyone who presses a padlocked button", LOCK_COPY.notNow);
   add("The main button, which goes to the pricing page", "anyone who presses a padlocked button", LOCK_COPY.seePlans);
   add("The line under the window's words", "a visitor only", `${LOCK_COPY.visitor.question} ${LOCK_COPY.visitor.signIn}`);
+  // The app's usual heading over that card, which stood here before D-23. Typed here: it is the sign-in card's own default.
+  add("The heading over the sign-in card, from that line", "a visitor only", LOCK_COPY.visitor.signInHeading, "Sign in to save your boards");
   add(
     "The note when a mouse rests on it (the Camera shown here; every padlocked button follows it)",
     `on a computer, ${lockedOut("photo-trace")}`,
@@ -137,6 +139,13 @@ export function phase27Words(): WordsEntry[] {
 
   on("RAILS, View Full Sized");
   lockWindow("Print", "full-size-rail");
+  // The sentence a phone shows everywhere else, which stood here before D-23. Typed here: it is written in the view itself.
+  add(
+    "The line over the drawing on a phone held upright, while Print has a padlock",
+    `${lockedOut("full-size-rail")}, on a phone`,
+    LOCK_COPY.lockedRailCaption,
+    "Shown smaller than actual size — tap Print for the full-sized rail.",
+  );
 
   on("Opening a .brd file");
   lockWindow("Open as a Board", "brd-open");

@@ -18,19 +18,19 @@ You saw the first words on the mock-up. These are different now, and why.
 - **The One Long Sheet in the table** has its plotter's width beside it, in inches or millimetres, whichever the shaper uses.
 - **When a plan ends with the page open,** STEP and 3D .dxf each have their own line. The draft had one line for both.
 - **Written since the draft:** the window behind Add Your Logo, the two headings over the sign-in card, and the save box's line for a shaper whose plan can't be read for a moment.
+- **The sign-in card after "Already have a plan? Sign in"** is headed "Sign in to use your plan". It used to carry the app's usual "Sign in to save your boards", which said nothing about a plan. You chose the new one.
+- **RAILS, View Full Sized, on a phone, while Print has a padlock** says only "Shown smaller than actual size." It used to go on to say "tap Print", just above a padlocked Print. You chose the shorter one.
 - **Not words, but different from the mock-up:** the three pricing cards stack one under the other at the width where the rest of the app changes to its phone layout. The mock-up changed a little later.
 
 ## For you to decide
 
 Nothing here has been changed. Each one is a place where the words may read wrong.
 
-1. **"Sign in to save your boards".** A visitor who taps "Already have a plan? Sign in" gets the sign-in card under this heading. It is the app's usual heading. It says nothing about their plan. Would "Sign in to use your plan" be better?
-2. **"Shown smaller than actual size — tap Print for the full-sized rail."** This stands on RAILS, View Full Sized, on a phone. A visitor and a FAIR shaper read it just above a Print button with a padlock. Should they read something else?
-3. **"It can't be made private again — only deleted."** This is in the box that asks before a board goes in the Shop. If a paying shaper's plan can't be read for a moment, they get this box too, and for them it may not be true.
-4. **The window behind Add Your Logo.** "Your Logo comes with EPIC", then "Puts your logo on order forms, in the 3D bay and in the Shop." These words were not on the mock-up.
-5. **The Camera has two names.** The button is "Photo Guide" and its window says "Trace a Photo".
-6. **"Full Sized" and "Full-Size".** The template is "Full Sized Template". The rail is "Full-Size Rail" in its window and "Full-size rail" in the table.
-7. **"All" private boards on EPIC.** The table says "All" beside 100 boards. It could say 100.
+1. **"It can't be made private again — only deleted."** This is in the box that asks before a board goes in the Shop. If a paying shaper's plan can't be read for a moment, they get this box too, and for them it may not be true.
+2. **The window behind Add Your Logo.** "Your Logo comes with EPIC", then "Puts your logo on order forms, in the 3D bay and in the Shop." These words were not on the mock-up.
+3. **The Camera has two names.** The button is "Photo Guide" and its window says "Trace a Photo".
+4. **"Full Sized" and "Full-Size".** The template is "Full Sized Template". The rail is "Full-Size Rail" in its window and "Full-size rail" in the table.
+5. **"All" private boards on EPIC.** The table says "All" beside 100 boards. It could say 100.
 
 ## Every new word, screen by screen
 
@@ -41,6 +41,7 @@ Nothing here has been changed. Each one is a place where the words may read wron
 | The quiet button in the small window | anyone who presses a padlocked button | Not Now | nothing |
 | The main button, which goes to the pricing page | anyone who presses a padlocked button | See Plans | nothing |
 | The line under the window's words | a visitor only | Already have a plan? Sign in | nothing |
+| The heading over the sign-in card, from that line | a visitor only | Sign in to use your plan | Sign in to save your boards |
 | The note when a mouse rests on it (the Camera shown here; every padlocked button follows it) | on a computer, a visitor and FAIR | Photo Guide: GOOD | Photo Guide |
 | The name a screen reader says (the Camera shown here; every padlocked button follows it) | a visitor and FAIR | Photo Guide, GOOD | Photo Guide |
 
@@ -70,6 +71,7 @@ Nothing here has been changed. Each one is a place where the words may read wron
 |---|---|---|---|
 | Print, the window's title | a visitor and FAIR | Full-Size Rail comes with GOOD | nothing |
 | Print, the window's sentence | a visitor and FAIR | Prints your rail cross-sections at true size. GOOD is $6 a month or $48 a year. | nothing |
+| The line over the drawing on a phone held upright, while Print has a padlock | a visitor and FAIR, on a phone | Shown smaller than actual size. | Shown smaller than actual size — tap Print for the full-sized rail. |
 
 ### Opening a .brd file
 

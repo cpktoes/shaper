@@ -171,8 +171,16 @@ export const LOCK_COPY = Object.freeze({
   /** The lock window's two buttons (D-07). */
   seePlans: "See Plans",
   notNow: "Not Now",
-  /** The line a visitor gets under the window's words (D-11): the question, then the words of its text button. */
-  visitor: Object.freeze({ question: "Already have a plan?", signIn: "Sign in" }),
+  /**
+   * The line a visitor gets under the window's words (D-11): the question, then the words of its text button. The last is
+   * the heading over the sign-in card that button opens (D-23): signing in here is for using a plan, not saving a board.
+   */
+  visitor: Object.freeze({ question: "Already have a plan?", signIn: "Sign in", signInHeading: "Sign in to use your plan" }),
+  /**
+   * RAILS' View Full Sized on a phone, while its Print is padlocked (D-23): it stops before "tap Print", so a shaper is
+   * never told to tap a padlocked button. In every other case the view says its own whole sentence.
+   */
+  lockedRailCaption: "Shown smaller than actual size.",
   /** "{TIER} is {month} a month or {year} a year." for a paid tier; null for the free one. */
   priceLine,
   /** Each subject's title and its one sentence. */

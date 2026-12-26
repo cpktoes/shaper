@@ -467,7 +467,71 @@ test.describe("the locks' tracer: Open as a Board, its window and the way to the
       await expect(grounds).toHaveCount(1);
     }
   });
+
+  test("t12. the sign-in card over a lock window dims it and wears its edge; Escape, a press on the ground and its close button close the card alone, with focus back on what opened it", async ({
+    page,
+  }, testInfo) => {
+    await asVisitor(page);
+    const preview = await openPreview(page);
+    const grounds = page.locator('[data-slot="dialog-overlay"]');
+    /** A finger on a phone, so that Safari's engine is asked what it does with focus after a tap. */
+    const press = (target: Locator) => (testInfo.project.name === "desktop" ? target.click() : target.tap());
+
+    for (const [opener, small, buttons] of [
+      ["[data-brd-fit-open]", lockWindow(page), ["[data-plan-lock-sign-in]"]],
+      ["[data-brd-fit-print]", printWindow(page), ["[data-print-account-sign-in]", "[data-print-account-sign-up]"]],
+    ] as const) {
+      await press(preview.locator(opener));
+      await expect(small).toBeVisible();
+      await expect(grounds).toHaveCount(2);
+      const edge = await small.evaluate((el) => getComputedStyle(el).boxShadow);
+
+      for (const button of buttons) {
+        const from = small.locator(button);
+        for (const way of ["Escape", "the ground", "its close button"] as const) {
+          const what = `${button}, closed by ${way}`;
+          await press(from);
+          const card = anySignInCard(page);
+          await expect(card, what).toBeVisible();
+          // A ground of its own, between the small window and the card, and the small window's own edge.
+          await expect(grounds, what).toHaveCount(3);
+          await expect(grounds.nth(2), what).toHaveCSS("opacity", "1");
+          await expect(card, what).toHaveCSS("box-shadow", edge);
+          const spot = await spotNearTop(small);
+          expect(spot.y, what).toBeLessThan((await card.boundingBox())!.y - 2);
+          expect(await topmostAt(page, spot), what).toBe("dialog-overlay");
+
+          if (way === "Escape") await page.keyboard.press("Escape");
+          else if (way === "its close button") await press(card.locator('[data-slot="dialog-close"]'));
+          else if (testInfo.project.name === "desktop") await page.mouse.click(spot.x, spot.y);
+          else await page.touchscreen.tap(spot.x, spot.y);
+          await expect(anySignInCard(page), what).toHaveCount(0, WINDOW_GONE);
+          await expect(small, what).toBeVisible();
+          await expect(from, what).toBeFocused();
+          await expect(grounds, what).toHaveCount(2);
+        }
+      }
+      await page.keyboard.press("Escape");
+      await expect(small).toHaveCount(0, WINDOW_GONE);
+      await expect(preview).toBeVisible();
+    }
+  });
 });
+
+/** The middle of an element's top edge, a few dots in: a spot on a window that a smaller card over it does not cover. */
+async function spotNearTop(of: Locator): Promise<{ x: number; y: number }> {
+  const box = (await of.boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + 6 };
+}
+
+/** What is on top at a spot: a window's dimmed ground, or a window itself. */
+function topmostAt(page: Page, at: { x: number; y: number }): Promise<string | null> {
+  return page.evaluate(
+    ({ x, y }) =>
+      document.elementFromPoint(x, y)?.closest('[data-slot="dialog-overlay"], [data-slot="dialog-content"]')?.getAttribute("data-slot") ?? null,
+    at,
+  );
+}
 
 /** A theme colour as the browser paints it, read off a throwaway box. */
 function paintedAs(page: Page, name: string): Promise<string> {

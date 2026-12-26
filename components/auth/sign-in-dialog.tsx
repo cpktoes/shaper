@@ -52,10 +52,17 @@
  * (`data-sign-in-start`) so a test can see which way it was opened, and so the day Clerk offers a
  * supported starting step there is one place to use it. It is still one card: the paragraph above on
  * a separate `<SignUp>` stands, and a caller that passes no `start` gets exactly what it got before.
+ *
+ * Phase 27, plan 27-12 adds two props that only the two small lock windows pass, because the card opens over them.
+ * `overWindow` is the ground drawn behind the card and the edge it wears, so it stands clear of the window under it.
+ * `refreshOnSignIn` reads the page again as the card closes itself for a session: those windows go by the server's answer
+ * on the page and this card by Clerk's, and if the page's answer is behind (the redraw after a sign-in failed), Sign In
+ * would flash shut on every press until a reload. Left out, as every other opener leaves them, the card is unchanged.
  */
 
 import { SignIn, useUser } from "@clerk/nextjs";
-import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, type ComponentProps } from "react";
 import { SignUpConsent } from "@/components/auth/sign-up-consent";
 import {
   Dialog,
@@ -63,6 +70,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 
 /** Which side of the one card an opener asks for: signing in (the default) or creating an account. */
 export type SignInStart = "sign-in" | "sign-up";
@@ -75,22 +83,38 @@ interface SignInDialogProps {
   title?: string;
   /** The side of the card the opener asked for (Phase 27, D-19). See the header: today both open the same one card. */
   start?: SignInStart;
+  /** For a card opened over a small lock window: the ground behind it and the class of its edge. See the header. */
+  overWindow?: { ground: ComponentProps<typeof DialogContent>["overlay"]; edge: string };
+  /** Also for those windows: read the page again when the card closes itself for a session. See the header. */
+  refreshOnSignIn?: boolean;
 }
 
-export function SignInDialog({ open, onOpenChange, title = "Sign in to save your boards", start = "sign-in" }: SignInDialogProps) {
+export function SignInDialog({
+  open,
+  onOpenChange,
+  title = "Sign in to save your boards",
+  start = "sign-in",
+  overWindow,
+  refreshOnSignIn = false,
+}: SignInDialogProps) {
   const { isSignedIn } = useUser();
+  const router = useRouter();
 
   // Closes itself the moment Clerk reports a session — the shaper just watched the account get
   // created/authenticated inside this same popup, so there is nothing left for it to show.
   useEffect(() => {
-    if (open && isSignedIn) onOpenChange(false);
-  }, [open, isSignedIn, onOpenChange]);
+    if (open && isSignedIn) {
+      onOpenChange(false);
+      if (refreshOnSignIn) router.refresh();
+    }
+  }, [open, isSignedIn, onOpenChange, refreshOnSignIn, router]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-sign-in-start={start}
-        className="max-h-[calc(100vh-4rem)] overflow-y-auto border-surf-line-faint bg-surf-panel text-surf-ink sm:max-w-md"
+        overlay={overWindow?.ground}
+        className={cn("max-h-[calc(100vh-4rem)] overflow-y-auto border-surf-line-faint bg-surf-panel text-surf-ink sm:max-w-md", overWindow?.edge)}
       >
         <DialogHeader>
           <DialogTitle className="text-surf-ink">{title}</DialogTitle>
