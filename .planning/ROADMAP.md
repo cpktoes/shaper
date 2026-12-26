@@ -439,7 +439,7 @@ Plans:
 
 **Wave 7** *(blocked on Wave 6 completion)*
 
-- [ ] 27-15-PLAN.md — A pricing link on the sign-in card, and the save box's lines for GOOD and EPIC (D-30, D-31, D-32)
+- [x] 27-15-PLAN.md — A pricing link on the sign-in card, and the save box's lines for GOOD and EPIC (D-30, D-31, D-32)
 
 Cross-cutting constraints: with the switch off or at `interim` nothing a shaper sees or prints changes; every lock goes through the one lock rule; no lock writes to a board; a plan that could not be read never shows a padlock.
 **UI hint**: yes
