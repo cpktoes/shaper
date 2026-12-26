@@ -27,7 +27,7 @@ describe("the save box's Shop line (UI E13)", () => {
   it("reads the contract's words: the lead, then How the Shop works", () => {
     expect(SHOP_COPY.saveBox.lead).toBe("Saved boards join the Community Board Shop. Private boards are a premium feature. ");
     expect(SHOP_COPY.saveBox.link).toBe("How the Shop works");
-    expect(prompt).toMatch(/import\s*\{\s*SHOP_COPY\s*\}\s*from\s*["']@\/lib\/shop\/shop-copy["']/);
+    expect(prompt).toMatch(/import\s*\{\s*saveBoxLead,\s*SHOP_COPY\s*\}\s*from\s*["']@\/lib\/shop\/shop-copy["']/);
     expect(prompt).toMatch(/\{SHOP_COPY\.saveBox\.lead\}/);
   });
 

@@ -36,8 +36,7 @@ import { useEntitlements } from "@/components/entitlements-provider";
 import { useLock } from "@/components/locks/use-lock";
 import { lockTierOf } from "@/lib/entitlements/lock";
 import { TIER_NAMES } from "@/lib/entitlements/tier-table";
-import { SHOP_COPY } from "@/lib/shop/shop-copy";
-import { saveBoxLead } from "@/lib/shop/shop-copy";
+import { saveBoxLead, SHOP_COPY } from "@/lib/shop/shop-copy";
 import { BlockedNameError, NoDisplayNameError } from "@/lib/shop/shop-refusal";
 
 /** The legal pages' link style (`components/legal/legal-document.tsx`'s `LINK`), copied so the save box never
