@@ -14,7 +14,7 @@ import { brandStandIn } from "./helpers/brand";
 import { hideDevBadge } from "./helpers/dev-badge";
 import { freshPracticeRack } from "./helpers/practice-rack";
 import { openAppSettings, settled } from "./helpers/settings";
-import { tierView } from "./helpers/tier";
+import { pressUntilPicked, tierView } from "./helpers/tier";
 
 /**
  * SEE THE APP AS (Phase 25, D-05, D-06, D-07, D-18; Phase 26, D-11): the founder's dev-only row in App Default Settings
@@ -63,8 +63,7 @@ const brandSection = (dialog: Locator) => dialog.locator("[data-app-settings-bra
 async function pickInRow(dialog: Locator, value: string) {
   const button = choiceButton(dialog, value);
   await button.scrollIntoViewIfNeeded();
-  await button.click();
-  await expect(button).toHaveAttribute("aria-pressed", "true", SERVER);
+  await pressUntilPicked(button);
 }
 
 /*

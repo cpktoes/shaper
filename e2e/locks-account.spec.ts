@@ -14,6 +14,7 @@ import { hideDevBadge } from "./helpers/dev-badge";
 import { asShaper, asVisitor } from "./helpers/plan";
 import { freshPracticeRack } from "./helpers/practice-rack";
 import { openAppSettings } from "./helpers/settings";
+import { pressUntilPicked } from "./helpers/tier";
 
 /**
  * The locks on a shaper's own things (Phase 27, plan 27-07): YOUR BRAND in App Default Settings, and the padlocked Make
@@ -199,8 +200,7 @@ test.describe("YOUR BRAND's lock (plan 27-07)", () => {
 
     const choice = dialog.locator(`[data-tier-choice="${lapsedTo}"]`);
     await choice.scrollIntoViewIfNeeded();
-    await choice.click();
-    await expect(choice).toHaveAttribute("aria-pressed", "true", SERVER);
+    await pressUntilPicked(choice);
     await expectBrandPadlocked(section);
   });
 
