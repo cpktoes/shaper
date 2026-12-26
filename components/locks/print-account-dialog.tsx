@@ -23,7 +23,7 @@ import { useEffect, useRef, useState } from "react";
 import { SignInDialog, type SignInStart } from "@/components/auth/sign-in-dialog";
 import { useEntitlements } from "@/components/entitlements-provider";
 import { LOCK_COPY } from "@/components/locks/lock-copy";
-import { LOCK_EDGE, LOCK_OVERLAY } from "@/components/locks/plan-lock-dialog";
+import { CARD_OVER_LOCK, LOCK_EDGE, LOCK_OVERLAY } from "@/components/locks/plan-lock-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
@@ -84,6 +84,8 @@ export function PrintAccountDialog({ open, onOpenChange }: PrintAccountDialogPro
           onOpenChange={setCardOpen}
           title={start === "sign-up" ? LOCK_COPY.print.signUpHeading : LOCK_COPY.print.signInHeading}
           start={start}
+          overWindow={CARD_OVER_LOCK}
+          refreshOnSignIn
         />
       </DialogContent>
     </Dialog>

@@ -14,10 +14,10 @@
  * photo are all still there when the shaper comes back.
  *
  * A visitor also gets one line under the words (D-11): "Already have a plan?" and a text button, Sign in, which opens
- * the app's one sign-in card inside this window. A signed-in shaper never sees the line. If the visitor signs in while
- * the window is open it closes itself: the page then knows their plan, and the control is open or still padlocked on
- * its own account. Whether the shaper is signed in is the server's own word (`useEntitlements().signedIn`), never
- * asked of Clerk here.
+ * the app's one sign-in card inside this window, over a dimmed ground of its own. A signed-in shaper never sees the
+ * line. If the visitor signs in while the window is open it closes itself: the page then knows their plan, and the
+ * control is open or still padlocked on its own account. Whether the shaper is signed in is the server's own word
+ * (`useEntitlements().signedIn`), never asked of Clerk here.
  *
  * Every word comes from `lock-copy.ts`. The plotter roll's width in the One Long Sheet's sentence follows the shaper's
  * own system. This file reads nothing of the board and writes nothing.
@@ -49,6 +49,12 @@ const SEE_PLANS_CLASS = "border-surf-on-accent bg-surf-accent text-surf-on-accen
 export const LOCK_OVERLAY = { forceRender: true, className: "bg-black/50" };
 /** A lock window's own edge, in the stronger line colour, so it can be seen in the dark themes too. */
 export const LOCK_EDGE = "ring-surf-line";
+/**
+ * The sign-in card a small window opens over itself: the same edge, on a ground drawn the same way but half as dark. It
+ * is the second dimmed ground on the screen, and at the first one's strength the page behind went black in the dark
+ * themes. The print window passes it too.
+ */
+export const CARD_OVER_LOCK = { ground: { ...LOCK_OVERLAY, className: "bg-black/25" }, edge: LOCK_EDGE };
 
 export interface PlanLockDialogProps {
   /** Which locked thing was pressed: picks the window's title and sentence. */
@@ -97,6 +103,8 @@ export function PlanLockDialog({ subject, open, onOpenChange }: PlanLockDialogPr
                 type="button"
                 data-lock-exempt
                 data-plan-lock-sign-in
+                // Safari gives focus to a button only if it has a tab index: with it, closing the card comes back here.
+                tabIndex={0}
                 onClick={() => setSignInOpen(true)}
                 // A text button in the line: 44 dots tall for a finger, with no change to the line a mouse sees.
                 className="cursor-pointer rounded-sm font-bold text-surf-accent-ink underline-offset-4 hover:underline focus-ring-accent coarse:inline-flex coarse:min-h-11 coarse:items-center"
@@ -119,7 +127,15 @@ export function PlanLockDialog({ subject, open, onOpenChange }: PlanLockDialogPr
             {LOCK_COPY.seePlans}
           </Link>
         </div>
-        {!signedIn && <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title={LOCK_COPY.visitor.signInHeading} />}
+        {!signedIn && (
+          <SignInDialog
+            open={signInOpen}
+            onOpenChange={setSignInOpen}
+            title={LOCK_COPY.visitor.signInHeading}
+            overWindow={CARD_OVER_LOCK}
+            refreshOnSignIn
+          />
+        )}
       </DialogContent>
     </Dialog>
   );
