@@ -7,8 +7,8 @@ threats_open: 0
 asvs_level: 1
 register_authored_at_plan_time: true
 created: 2026-12-25
-# The audit covers plans 27-01 to 27-11. Plan 27-12 and the code review's fixes were built after it and checked by the
-# orchestrator, not the auditor: see "Built after this audit".
+# The first audit covers plans 27-01 to 27-11. Plan 27-12 and the code review's fixes were built after it and checked by the
+# orchestrator, not the auditor: see "Built after this audit". Plans 27-13 to 27-16 have their own: see "Follow-up audit".
 ---
 
 # Phase 27 — Security
@@ -23,8 +23,9 @@ created: 2026-12-25
 > In plain words: the app can now draw a padlock on whatever a plan lacks, and it has a pricing page, and all of it
 > stays asleep until charging starts. A padlock on the screen is only a sign on the door. For the eight things worth
 > protecting (the four Pro files, private boards, a shaper's own logo and its place in the Shop) the server still says
-> no on its own, and this phase did not change a line of that. Four things are made entirely in the shaper's own
-> browser (true-size printing, the order form without our line, photo tracing, opening a .brd as a board), so the
+> no on its own, and this phase did not change a line of that. Three things are made entirely in the shaper's own
+> browser (true-size printing, photo tracing, opening a .brd as a board; a fourth, the order form without our line, was
+> retired by plan 27-13), so the
 > padlock is the only lock they have. That was accepted, and they are listed by name so the gap cannot quietly grow.
 > Every safeguard the eleven plans promised is in the code. Nothing here blocks the phase.
 
@@ -36,6 +37,7 @@ created: 2026-12-25
 |----------|-------------|---------------|
 | Server → the page | The one thing a page knows about a shaper's plan is what the server hands it when the page is drawn | tier, whether charging has started, whether the record could be read, whether the shaper is signed in (new), the list of features, the two board counts |
 | The page → server | A padlock only puts a small window in front of a button. Every file and every save is decided again by the server | nothing new: the same four fields for a Pro file, the same Server Actions |
+| The save box → `/api/private-boards` (plan 27-15) | The signed-in shaper's own count of private boards, for one line of words | nothing in; one number or `null` out |
 | Anyone → `/pricing` | An open address, asked for in any state of the switch | none typed in; a signed-in shaper sees "Your plan" on their own card |
 | The page → the printer | The order form, the Full Sized Template, the Paper Saver and RAILS' full-size rail are made in the browser | nothing reaches a server, so nothing can be refused there |
 | The browser's memory | A traced photo and an opened .brd file never leave the browser | nothing |
@@ -65,10 +67,10 @@ created: 2026-12-25
 | T-27-11 | 03 | Tampering | medium | mitigate | `lib/pricing/pricing-model.ts:178` (built from a table handed in); `app/pricing/page.tsx:48`; `lib/pricing/pricing-model.test.ts:108-164` (a feature is moved and the page's data follows) | closed |
 | T-27-12 | 03 | Repudiation | low | mitigate | `lib/pricing/pricing-copy.test.ts:38-39`, `:75-80` | closed |
 | T-27-13 | 03 | Spoofing | low | accept | AR-27-02. As built: `lib/pricing/choose-plan.ts:17-22`, `components/pricing/plan-button.tsx:41-59`; `lib/pricing/pricing-copy.test.ts:111-118`; browser `e2e/pricing.spec.ts:218` | closed |
-| T-27-14 | 04 | Elevation of privilege | medium | accept | AR-27-01. As built: `components/rails/view-full-sized-dialog.tsx:137`, `:165-174`; `components/summary/use-order-form-sheet-input.ts:76-77`; listed at `lib/entitlements/enforcement.ts:40-41` | closed |
+| T-27-14 | 04 | Elevation of privilege | medium | accept | AR-27-01. As built: `components/rails/view-full-sized-dialog.tsx:137`, `:165-174`; listed at `lib/entitlements/enforcement.ts:40-41` | closed |
 | T-27-15 | 04 | Tampering | high | mitigate | `components/locks/locks-source.test.ts:111-167` (no lock part imports the board store, a photo module, a Server Action or billing); the two gates only open a window: `components/rails/view-full-sized-dialog.tsx:167-174`, `components/summary/order-form-pages.tsx:66-70`; browser `e2e/locks-never-strip.spec.ts:240-410` (the board kept in the browser is compared before and after at `:283`, `:366` and on) | closed |
-| T-27-16 | 04 | Denial of service | medium | mitigate | `lib/entitlements/lock.ts:38`, `:61`; `components/summary/use-order-form-sheet-input.ts:76-77`; `components/rails/view-full-sized-dialog.tsx:137-140`; tests `lib/entitlements/lock.test.ts:130-142`, `:220`, `components/print-sheets/order-form-foot.test.ts:159` | closed |
-| T-27-17 | 04 | Information disclosure | low | mitigate | `components/summary/use-order-form-sheet-input.ts:76-77`; `components/print-sheets/order-form-words.ts:106-109`; tests `components/print-sheets/order-form-foot.test.ts:150`, `:167`; browser `e2e/locks-paper.spec.ts:128`, `:134` | closed |
+| T-27-16 | 04 | Denial of service | medium | mitigate | `lib/entitlements/lock.ts:38`, `:61`; `components/rails/view-full-sized-dialog.tsx:137-140`; tests `lib/entitlements/lock.test.ts:130-142`, `:220` | closed |
+| T-27-17 | 04 | Information disclosure | low | mitigate | `components/summary/use-order-form-sheet-input.ts:76-77`; `components/print-sheets/order-form-words.ts:106-109`; tests `components/print-sheets/order-form-foot.test.ts:150`, `:167`; browser `e2e/locks-paper.spec.ts:128`, `:134` . Closed by removal since plan 27-13: nobody's order form can print "Designed with Shaper Assistant" any more, and every sheet reads "Made with www.ShaperAssistant.com" by the founder's ruling D-26 (`components/print-sheets/order-form-words.ts:84-88`, `components/print-sheets/order-form-foot.test.ts:114-128`) | closed |
 | T-27-18 | 05 | Elevation of privilege | high | mitigate | `components/template/export-preview-dialog.tsx:570`, `:614` (the two guards on the server's answer, word for word), `:580` (the only request, behind the guard), `:632-634` (the padlocked button's own handler opens the window and nothing else), `:643` (what may be saved follows the server's answer alone); tests `lib/export/pro-files-source.test.ts:832-857`, `:865`; the route on its own: `lib/pro-files/serve.ts:173-181`; browser `e2e/locks-template.spec.ts:309` | closed |
 | T-27-19 | 05 | Elevation of privilege | medium | accept | AR-27-01. As built: `components/template/export-preview-dialog.tsx:338`, `:487-490`; listed at `lib/entitlements/enforcement.ts:40` | closed |
 | T-27-20 | 05 | Tampering | high | mitigate | No line was removed from `lib/export/pro-files-source.test.ts` in the phase (compared against `4d83a140`: additions only, `:752-884`); the held lines are at `components/template/export-preview-dialog.tsx:335`, `:570`, `:614`, `:643`; the order of the checks is held at `pro-files-source.test.ts:770` | closed |
@@ -82,7 +84,7 @@ created: 2026-12-25
 | T-27-28 | 07 | Tampering | high | mitigate | `components/setup/board-rack.tsx:613`, `components/setup/rack-card-menu.tsx:197-207`; `components/setup/rack-lock-source.test.ts:71-90`; browser `e2e/locks-account.spec.ts:223` (every POST watched at `:252-254`), `e2e/locks-never-strip.spec.ts:510-571` | closed |
 | T-27-29 | 07 | Information disclosure | medium | mitigate | `components/brand/your-brand.tsx:53`, `:66-73`, `:82-98` (a line and one button); `lib/brand-server.ts:86-89` (an account without branding never has its brand read); browser `e2e/locks-account.spec.ts:135` | closed |
 | T-27-30 | 07 | Denial of service | medium | mitigate | `components/brand/your-brand.tsx:66-73`; `components/setup/board-rack.tsx:151-153` with `components/setup/rack-config.ts:88`; `lib/shop/shop-copy.ts:195-209`; tests `lib/shop/save-box-lead.test.ts:27`, `components/setup/rack-config.test.ts:231`, `components/setup/rack-lock-source.test.ts:44` | closed |
-| T-27-31 | 08 | Elevation of privilege | medium | accept | AR-27-01. The list: `lib/entitlements/enforcement.ts:39-44` (the four), `:57-66` (the eight the server refuses) | closed |
+| T-27-31 | 08 | Elevation of privilege | medium | accept | AR-27-01. The list: `lib/entitlements/enforcement.ts:38-42` (three since plan 27-13), `:55-64` (the eight the server refuses) | closed |
 | T-27-32 | 08 | Elevation of privilege | high | mitigate | `lib/entitlements/enforcement.test.ts:214-247`, with invented offenders at `:436-465` | closed |
 | T-27-33 | 08 | Tampering | high | mitigate | `lib/entitlements/enforcement.test.ts:271-296` (each gate file with its lock call taken out is reported by name), `:298-311` (the server files) | closed |
 | T-27-34 | 08 | Tampering | high | mitigate | `e2e/locks-never-strip.spec.ts:240-410` (board, photo, no tab, no Pro file asked for), `:510-571` (no POST at all, private boards still private); `components/locks/locks-source.test.ts:111-167` | closed |
@@ -107,7 +109,7 @@ created: 2026-12-25
 
 | Risk ID | Threat Ref | Rationale | Accepted By | Date |
 |---------|------------|-----------|-------------|------|
-| AR-27-01 | T-27-02, T-27-14, T-27-19, T-27-23, T-27-31 (plans 01, 04, 05, 06, 08) | Four features are made entirely in the shaper's own browser: true-size printing (the Full Sized Template, the Paper Saver, RAILS' full-size rail), the order form without our line, tracing over a photo, and opening a .brd as a board. Nothing is sent to a server, so there is nothing a server could refuse, and a determined person who edits the page by hand can use them. The gap is held to exactly these four: they are named in `lib/entitlements/enforcement.ts:39-44`, and a test fails if a fifth is added without being placed or a gate is removed. The eight features worth protecting are refused by the server whatever the page shows | the founder's requirement SRV-03 (`.planning/REQUIREMENTS.md:36`), which names the four as locks that can only live in the page; planned at 27-01, 27-04, 27-05, 27-06, 27-08 | 2026-12-25 |
+| AR-27-01 | T-27-02, T-27-14, T-27-19, T-27-23, T-27-31 (plans 01, 04, 05, 06, 08) | Three features (four until plan 27-13 retired "order form without our line") are made entirely in the shaper's own browser: true-size printing (the Full-Size Template, the Paper Saver, RAILS' full-size rail), tracing over a photo, and opening a .brd as a board. Nothing is sent to a server, so there is nothing a server could refuse, and a determined person who edits the page by hand can use them. The gap is held to exactly these four: they are named in `lib/entitlements/enforcement.ts:39-44`, and a test fails if a fifth is added without being placed or a gate is removed. The eight features worth protecting are refused by the server whatever the page shows | the founder's requirement SRV-03 (`.planning/REQUIREMENTS.md:36`), which names the four as locks that can only live in the page; planned at 27-01, 27-04, 27-05, 27-06, 27-08 | 2026-12-25 |
 | AR-27-02 | T-27-13 (plan 03) | Until Phase 29 builds checkout, a Choose button answers "Payment isn't open yet." and does nothing else. No money can move, and the page cannot be reached on the live site before charging starts | planned at 27-03 under the discretion the founder left for these buttons (`27-CONTEXT.md`, Claude's Discretion); recorded by the orchestrator. Not yet in the founder's own words | 2026-12-25 |
 
 *Accepted risks do not resurface in future audit runs.*
@@ -155,6 +157,72 @@ closes when the page changes, or when See Plans is pressed. It moves no data.
 
 ---
 
+## Follow-up audit: plans 27-13 to 27-16 (2026-12-26)
+
+> Audited by gsd-security-auditor (Fable) at source `d19184de` against `92e17e6f`: the code under `app/`, `lib/` and
+> `components/`, 94 files. These four plans carry no threat model, so the four rows below were written at audit time
+> from the orchestrator's four questions, each with a severity. Paths are relative to the repo root.
+>
+> In plain words: the app gained one new address, `/api/private-boards`, which tells a signed-in shaper how many of
+> their own boards are private so the save box can say "you've used 2". It can only ever answer about the person
+> asking, it tells a visitor nothing, and nothing on the server acts on the number. A private board now shows a
+> PRIVATE mark, drawn from what the browser remembers; the server never reads that memory. The "order form without
+> our line" lock is gone because every order form now reads "Made with www.ShaperAssistant.com" (D-26); it was only
+> ever a lock in the page, so no server check depended on it. The limit of five private boards on GOOD is still words
+> only: the server does not count yet, exactly as before these plans. That is Phase 28.
+
+| Threat ID | Plan | Category | Severity | Disposition | Mitigation / evidence | Status |
+|-----------|------|----------|----------|-------------|-----------------------|--------|
+| T-27-15-01 | 15 | Information disclosure | medium | mitigate | The new address answers only the caller's own count. `app/api/private-boards/route.ts:22` (takes no argument), `:25-26` (the session's own account id; signed out, the database is not asked), `:27-29` (a failure logs one fixed line, no id, no caught error), `:30` (always `{ used }`, status 200, `Cache-Control: private, no-store`), `:20` (never prerendered). `lib/db/queries.ts:79-84` (one read of two columns, filtered to that id; nothing written). `lib/rack-stand-in-server.ts:303` with `lib/models/rack-stand-in.ts:42-44` (the practice rack answers only outside a production build and with its own setting exactly "1"). Tests `lib/private-boards-route.test.ts:75-123` (run green by the auditor), `lib/models/rack-stand-in.test.ts:48-70`, `:382-408` | closed |
+| T-27-14-01 | 14 | Elevation of privilege | high | mitigate | The browser's copy of the open board, whose Shop state may now be "not known", is never read by the server. `lib/models/open-board.ts:116`, `:129`, `:159`; its one importer is `components/design/design-store.tsx:199` (in at `:2202`, out to the browser's own storage at `:2246`). The one reader of the store's value draws a mark: `components/shop/shop-mark.tsx:89`, `lib/shop/shop-mark.ts:42-59` (not known draws nothing). No save sends it: `components/design/design-store.tsx:2079-2084`, `:2114`. The server decides from its own reader: `app/design/actions.ts:147`, `:181-182`, `:494`, `:517-518`, a file with no commit in the range | closed |
+| T-27-13-01 | 13 | Elevation of privilege | high | mitigate | No server check depended on `order-form-clean`. It was page-only from the start (T-27-14, AR-27-01). `lib/entitlements/tier-table.ts:55-80` (eleven features), `lib/entitlements/enforcement.ts:38-42` (three page-only), `:55-64` (the same eight the server refuses, in the same six files). The id appears nowhere under `app/`, `lib/`, `components/`, `e2e/`, `scripts/` or `drizzle/`. A check for an id the table lacks can only refuse (`tier-table.ts:127-131`). Server files in the range: the new address and one read added to each of `lib/db/queries.ts` and `lib/rack-stand-in-server.ts`; `app/design/actions.ts`, `app/actions`, `lib/pro-files`, `lib/entitlements-server.ts`, `lib/entitlements/reader.ts`, `lib/entitlements/lock.ts`, `lib/brand`, `lib/shop-logo-server.ts`, `proxy.ts`, `scripts/` and both package files are identical. Tests `lib/entitlements/enforcement.test.ts:37`, `:227-230` | closed |
+| T-27-15-02 | 14, 15 | Elevation of privilege | high | mitigate | The private count becomes words and nothing else. Save box: `components/setup/board-name-prompt.tsx:82-94` into `lib/shop/shop-copy.ts:234-239`. Board Rack: `components/setup/board-rack.tsx:441-446`, `:696-700` into `components/setup/rack-config.ts:64-97`. It enables, hides or re-points no control; the menu's rule does not read it (`rack-config.ts:122-140`). The server's make-private rule is unchanged (`app/design/actions.ts:517-518`): it asks whether the plan has private boards and does not count them, as before | closed |
+
+4 threats, all mitigate, all closed.
+
+### The new address, question by question
+
+| Question | Answer | Where |
+|----------|--------|-------|
+| Does it take anything from the request? | No. GET only, no argument, no address part, header or cookie read by the route | `app/api/private-boards/route.ts:22`; `lib/private-boards-route.test.ts:118-123` |
+| Can it answer about another shaper? | No. The only id is the one Clerk reads from the session | `route.ts:25-26`, `lib/db/queries.ts:82`; test `:75-86` |
+| Does a signed-out caller reach the database? | No. The count is never called, and the database driver opens nothing until a query is sent | `route.ts:26`, `lib/db/client.ts:12-14`; test `:88-91` |
+| Can the test stand-in answer in a production build? | No. It returns nothing before it opens a cookie, and the two reads behind it carry the same lock | `lib/rack-stand-in-server.ts:303`, `:234`, `:291`; `lib/models/rack-stand-in.ts:42-44` |
+| Do failures leak an id or a database message? | No. One fixed log line; the caller gets the same `null` a visitor gets, with status 200 | `route.ts:27-30`; test `:101-111` |
+| Can it be kept or shared between accounts? | No. `private, no-store`, never prerendered, the page asks with `no-store`, and the count remembers nothing between calls | `route.ts:20`, `:30`; `components/setup/use-private-count.ts:36` |
+| What could another website learn from a signed-in shaper's browser? | Nothing it can read. The answer carries no cross-origin permission (none is set anywhere in the app), so another site's script cannot see it. Asking changes nothing, so there is nothing to forge. Loaded as a script or picture it is JSON, which browsers withhold. Opened as a whole page it shows in the shaper's own tab only | no `Access-Control` header under `app/`, `lib/`, `proxy.ts` or `next.config.ts`; no `vercel.json` |
+| Are repeated calls worth limiting? | No. Signed out it costs no database work. Signed in it is one indexed read of two small columns, cheaper than the home page, which the same caller can ask for as often and which reads every board whole. The app limits only what is costly or reaches outside (Pro files, the contact form, Shop reports) | `lib/db/schema.ts:137`, `app/page.tsx:60-98`, `lib/db/queries.ts:54-68` |
+
+### New surface and notes (none blocks)
+
+| Flag | What it is | Suggested |
+|------|------------|-----------|
+| UF-4 | **The new address** (27-15-SUMMARY's one threat flag). Now registered as T-27-15-01 | Nothing |
+| UF-5 | **No production-build check asks the new address.** The route's unit test swaps the practice rack for a stub (`lib/private-boards-route.test.ts:43`), so "never in a production build" rests on reading `lib/rack-stand-in-server.ts:303` and on the shared rule's own test | One case in `e2e/prod/test-rack.spec.ts`: signed out, with the practice rack's cookies, the address answers `{ "used": null }` with `private, no-store` |
+| UF-6 | **The PRIVATE mark on a design screen is the browser's memory, not a fresh answer.** If a shaper makes the board public on another device, this browser goes on saying "Private. Only you can see this board." until the board is opened again from the rack (`components/setup/setup-screen.tsx:98`). Before D-28 a private board showed no mark, so the stale case said nothing. Display only, and only the shaper's own action causes it. Low | The founder's word to accept it, or put the mark right from the server when the board is next saved |
+| UF-7 | **For Phase 28.** (a) The limit must be counted by the server inside the write itself; this address and anything the page sends are for words only. (b) The count follows the rack's mark, so a board that is not public but carries the founder's hidden mark reads "hidden" and is not counted (`lib/models/rack-models.ts:59-62`). A shaper cannot hide a board themself, so it opens nothing today | Count boards that are not public, whatever the hidden mark says |
+
+Carried notes:
+
+10. **Clerk's cookie setting could not be confirmed from this repository.** Clerk documents its session cookie as
+    SameSite=Lax, which would make a background request from another site arrive signed out. Clerk's own script sets
+    it at run time. The answer in the table above does not rest on it.
+11. **The count is done in the server's memory after fetching every one of the shaper's rows** (`lib/db/queries.ts:80-83`).
+    Until Phase 28 caps saved boards an account can hold any number. Not a security matter; counting in the database
+    would make the cost the same for 10 boards or 10,000.
+12. **The sign-in card's new link (D-30)**, which the first audit said to check again: a fixed link to `/pricing`,
+    drawn only once charging has started, with no forwarding address (`components/auth/sign-in-dialog.tsx:105-121`).
+13. **Three page-only fixes sit between the earlier record and this range** (`3da7cb63`, `ea6d8cd5`, `9e17e3e3`): seven
+    files under `components/`, no server file. The Board Rack's menu offers fewer rows while a plan cannot be read
+    (D-24), and one hover note. Read; nothing found.
+14. **The gate files the first audit cited were only reworded** ("Full Sized" to "Full-Size", "Photo Guide" to "Trace a
+    Photo"): `components/template/export-preview-dialog.tsx` 18 lines for 18, `components/rails/view-full-sized-dialog.tsx`
+    5 for 5, `components/outline/photo-guide-button.tsx` 2 for 2, every one a comment, a title or a sentence, so the
+    cited line numbers still hold. `lib/export/pro-files-source.test.ts` had two comments and one test's title
+    reworded and no check changed.
+
+---
+
 ## Carried notes (no threat id)
 
 1. **This file covers eleven plans.** Do not treat it as the phase's last word until plan 27-12 is built and checked.
@@ -190,6 +258,7 @@ closes when the page changes, or when See Plans is pressed. It moves no data.
 
 | Audit Date | Threats Total | Closed | Open | Run By |
 |------------|---------------|--------|------|--------|
+| 2026-12-26 | 4 (mitigate), plans 27-13 to 27-16, written at audit time | 4 | 0 | gsd-security-auditor (Fable), source `d19184de` against `92e17e6f`; one unit test file run and green (7 tests); server files, package files and scripts compared. No build, browser test, database or Stripe run by the auditor |
 | 2026-12-25 | 1 (mitigate), plan 27-12, plus the review's fixes | 1 | 0 | the orchestrator, by reading the diff |
 | 2026-12-25 | 41 (35 mitigate, 6 accept, 0 transfer), plans 27-01 to 27-11 | 41 | 0 | gsd-security-auditor (Fable), source `1f11f42e` (tip `91d17dd5`, planning only), phase start `4d83a140`; 38 unit test files / 1,880 tests run and green; package files, scripts, Playwright configs, `e2e/interim.spec.ts`, the server gate files and the baseline pictures compared against the phase start. No build, browser test, database or Stripe run by the auditor |
 
@@ -202,4 +271,4 @@ closes when the page changes, or when See Plans is pressed. It moves no data.
 - [x] `threats_open: 0` confirmed
 - [x] `status: verified` set in frontmatter
 
-**Approval:** verified 2026-12-25 for plans 27-01 to 27-11. Plan 27-12 added the same day, once built.
+**Approval:** verified 2026-12-25 for plans 27-01 to 27-11. Plan 27-12 added the same day, once built. Plans 27-13 to 27-16 verified 2026-12-26.
