@@ -17,8 +17,8 @@ retainer — the terms lean on simple, generous rules and Stripe's own seller te
 
 - [ ] **TIER-01**: Shaper Assistant offers three tiers: FAIR (the free one, its price shown as "Free"), GOOD ($6 a month) and EPIC ($15 a month), named by the founder from a mocked-up pricing page (sketch 029, 2026-12-25)
 - [ ] **TIER-02**: A free shaper uses every design screen at no cost — TEMPLATE (with WINGS), ROCKER, BOTTOM, RAILS with its Advanced menus, VOLUME, FINS with every fin model, SUMMARY, the 3D view and every GUIDE
-- [ ] **TIER-03**: A free shaper prints the Overview Sheet and the whole order form, its Bottom Contours and Rail Band Instructions pages included; the free order form carries a small "Designed with Shaper Assistant" line. Printing needs a free account; a visitor without one still sees every preview (the founder, 2026-12-25)
-- [ ] **TIER-04**: A low-tier shaper also prints the Full Sized Template, the Paper Saver and RAILS' full-size rail, prints the order form without the line (the small web address stays), traces a template over a photo, and gets Export `.brd` File and Open as a Board from a `.brd`
+- [ ] **TIER-03**: A free shaper prints the Overview Sheet and the whole order form, its Bottom Contours and Rail Band Instructions pages included; every order form, on every tier, reads "Made with www.ShaperAssistant.com" at its foot (the founder, 2026-12-26). Printing needs a free account; a visitor without one still sees every preview (the founder, 2026-12-25)
+- [ ] **TIER-04**: A low-tier shaper also prints the Full Sized Template, the Paper Saver and RAILS' full-size rail, traces a template over a photo, and gets Export `.brd` File and Open as a Board from a `.brd`
 - [ ] **TIER-05**: A high-tier shaper also gets the One Long Sheet, the STEP file, the 3D `.dxf`, and their own branding on the order form, the 3D bay's walls and beside their boards in the Shop
 - [ ] **TIER-06**: Every shaper, on any tier, can still save and open the app's own board file, see a `.brd` file's preview, and delete their account
 - [x] **TIER-07**: One tier table decides every lock, every limit and the pricing page, so moving a feature between tiers is a one-line change
@@ -33,7 +33,7 @@ retainer — the terms lean on simple, generous rules and Stripe's own seller te
 
 - [x] **SRV-01**: The One Long Sheet, STEP, 3D `.dxf` and `.brd` export are built on the server and handed only to a shaper whose tier includes them, and the download still starts from the tap in Safari, on an iPhone and in the Home Screen app
 - [x] **SRV-02**: Every server check reads one entitlements reader; the founder's hand-set `{"plan":"pro"}` mark is retired so it is no longer a way around billing
-- [ ] **SRV-03**: The locks that can only live in the page (full-size printing, the order form without the line, photo tracing, opening a `.brd` as a board) are listed in one place, each tested, and none of them ever strips a value from a saved board
+- [ ] **SRV-03**: The locks that can only live in the page (full-size printing, photo tracing, opening a `.brd` as a board) are listed in one place, each tested, and none of them ever strips a value from a saved board
 
 ### Paying
 

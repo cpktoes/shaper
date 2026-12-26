@@ -21,7 +21,7 @@ awaiting: user response
 ### 1. Walk 27-WALK.md on the computer as FAIR, GOOD, EPIC and as a visitor.
 expected: Padlocks appear where the list says and nowhere else; each small window names the right plan and price; See Plans shows the pricing page and the board is as it was.
 result: [pending]
-note: 2026-12-26, FAIR and The pricing page looked good on the computer. He is still reading the full table. GOOD, EPIC and visitor to come.
+note: 2026-12-26, FAIR and The pricing page looked good on the computer. GOOD and EPIC walked too: making a board public and private works, the full table is good but for its Order form row. He asked for a plain mark on private boards, a count of GOOD's private boards, one foot on every order form and a changed Order form row (D-26 to D-29, plans 27-13 and 27-14). Visitor to come.
 
 ### 2. Sign in for real from inside the two small windows (the lock window's 'Sign in', and Sign In and Sign Up on 'Printing is free with an account').
 expected: Both windows close, nothing prints or opens by itself, the next press of Print prints, and the board is unchanged. Decide whether one shared card is clear enough for Sign Up.
@@ -42,7 +42,7 @@ note: 2026-12-26, as FAIR: the save box line, Export and Import all good. GOOD a
 note: 2026-12-26, he asked for Import and Export on Your data to be the same color; changed the same day (D-25).
 
 ### 6. Print one order form as FAIR and one as GOOD, and one as EPIC with your own logo.
-expected: FAIR's foot reads 'Designed with Shaper Assistant' clear of the page title; GOOD's has the address alone; EPIC's reads 'Made with'.
+expected: Every form's foot reads 'Made with www.ShaperAssistant.com', with or without a logo (D-26, 2026-12-26; it was three different lines before).
 result: [pending]
 note: 2026-12-26, FAIR's printed order form is good ("Designed with Shaper Assistant" at the foot). GOOD and EPIC to come.
 

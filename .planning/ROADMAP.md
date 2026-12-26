@@ -396,8 +396,8 @@ Plans:
 **Success Criteria** (what must be TRUE):
 
   1. The tiers are named FAIR (free), GOOD and EPIC, picked by the founder from a mocked-up pricing page (sketch 029), and the pricing page, built from the one tier table, compares Free and both paid tiers, monthly and yearly: $6 a month or $48 a year, $15 a month or $120 a year, with tax added at checkout where it applies.
-  2. As Free, a shaper still uses every design screen — TEMPLATE with WINGS, ROCKER, BOTTOM, RAILS with its Advanced menus, VOLUME, FINS with every fin model, SUMMARY, 3D and every GUIDE — and, with a free account, prints the Overview Sheet and the whole order form with a small "Designed with Shaper Assistant" line.
-  3. As the low tier, a shaper also prints the Full Sized Template, the Paper Saver and RAILS' full-size rail, prints the order form without the line, traces over a photo, exports a `.brd` and opens one as a board; as the high tier, they also get the long sheet, STEP, 3D `.dxf` and their own branding on the order form, the 3D bay's walls and in the Shop — and every control a tier lacks says which tier unlocks it and leads to the pricing page.
+  2. As Free, a shaper still uses every design screen — TEMPLATE with WINGS, ROCKER, BOTTOM, RAILS with its Advanced menus, VOLUME, FINS with every fin model, SUMMARY, 3D and every GUIDE — and, with a free account, prints the Overview Sheet and the whole order form, its foot reading "Made with www.ShaperAssistant.com" as on every tier.
+  3. As the low tier, a shaper also prints the Full Sized Template, the Paper Saver and RAILS' full-size rail, traces over a photo, exports a `.brd` and opens one as a board; as the high tier, they also get the long sheet, STEP, 3D `.dxf` and their own branding on the order form, the 3D bay's walls and in the Shop — and every control a tier lacks says which tier unlocks it and leads to the pricing page.
   4. On every tier a shaper can still save and open the app's own board file, see a `.brd` file's preview and delete their account.
   5. The locks that can only live in the page are listed in one place, each with a test, and opening a board that uses a locked feature never changes or strips a value in it.
 
@@ -430,6 +430,11 @@ Plans:
 **Wave 5** *(blocked on Wave 4 completion)*
 
 - [x] 27-12-PLAN.md — The founder's two wording choices (D-23), and the sign-in card dims the window under it
+
+**Wave 6** *(from the founder's walk, 2026-12-26)*
+
+- [ ] 27-13-PLAN.md — One foot on every order form, "Made with www.ShaperAssistant.com", and the pricing table's Order form row (D-26, D-27)
+- [ ] 27-14-PLAN.md — A plain mark on every private board, and GOOD's count of private boards used (D-28, D-29)
 
 Cross-cutting constraints: with the switch off or at `interim` nothing a shaper sees or prints changes; every lock goes through the one lock rule; no lock writes to a board; a plan that could not be read never shows a padlock.
 **UI hint**: yes
