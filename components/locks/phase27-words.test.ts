@@ -25,6 +25,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { THREE_D_COPY } from "@/components/3d/three-d-copy";
+import { rackPrivateCountText } from "@/components/setup/rack-config";
 import { YOUR_BRAND_COPY } from "@/components/brand/your-brand-copy";
 import { PHOTO_GUIDE_COPY } from "@/components/outline/photo-guide-copy";
 import { PAGE2_MARK_LOOK } from "@/components/print-sheets/order-form-page-2";
@@ -32,7 +33,7 @@ import { PAGE_MARK_DESIGNED, PAGE_MARK_SITE, pageMarkTitle, pageOfText } from "@
 import { BOTTOM_SHEET_COPY } from "@/components/summary/bottom-sheet-draw";
 import { PRODUCTS } from "@/lib/billing/stripe-catalog";
 import { lockTierOf } from "@/lib/entitlements/lock";
-import { TIER_IDS, TIER_NAMES, TIER_PRICE_CENTS, type PaidTierId, type TierId } from "@/lib/entitlements/tier-table";
+import { LIMITS, TIER_IDS, TIER_NAMES, TIER_PRICE_CENTS, type PaidTierId, type TierId } from "@/lib/entitlements/tier-table";
 import { formatMark } from "@/lib/geometry/measure-display";
 import { LONG_SHEET_LOCKED_CAPTION, LONG_SHEET_ROLL_WIDTH_MM, longSheetCaption } from "@/lib/geometry/template";
 import { monthOfYearText, priceText } from "@/lib/pricing/price-text";
@@ -170,6 +171,21 @@ export function phase27Words(): WordsEntry[] {
   const signedInBelow = FAIR;
   add("A new padlocked row in a board's menu", `${signedInBelow}, on a board that is in the Shop`, SHOP_COPY.rack.makePrivate);
   lockWindow("Make Private", "private-boards", signedInBelow);
+  // D-28 and D-29. The mark's word is drawn in capitals by its class.
+  const privateBoards = "every shaper, on a private board, on the live site too";
+  add("The tag after a private board's name, beside a crossed-out globe", privateBoards, SHOP_COPY.mark.privateWord.toUpperCase());
+  add("The note when a mouse rests on the tag, and what a screen reader says", privateBoards, SHOP_COPY.mark.private);
+  const counted = rackPrivateCountText({ used: 2, limits: LIMITS.low, signedIn: true, planUnread: false });
+  if (counted === null) throw new Error("no plan counts its private boards apart from its saved boards");
+  add("On the line beside the heading, how many of the private boards are used", GOOD, counted);
+
+  on("The design pages, beside Save");
+  add(
+    "The word beside the crossed-out globe",
+    `${privateBoards}; in a window 1120 dots wide or more (the globe alone below that, and on a phone)`,
+    SHOP_COPY.mark.privateWord.toUpperCase(),
+  );
+  add("The note when a mouse rests on it, and what a screen reader says", privateBoards, SHOP_COPY.mark.pagePrivate);
 
   on("The save box");
   const lead = (input: { unreadable?: boolean; locked?: boolean }) =>

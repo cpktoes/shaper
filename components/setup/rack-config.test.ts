@@ -10,8 +10,11 @@ import {
   rackCaptionLines,
   rackShowsStartedFrom,
   rackHintText,
+  rackPrivateCountText,
   rackShopRowOf,
 } from "./rack-config";
+import { toHandoff, entitlementsFor, type TierView } from "@/lib/entitlements/reader";
+import { LIMITS } from "@/lib/entitlements/tier-table";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
 
 describe("rackCaptionLines: the date line, and a copy's Started from on a line of its own (quick 261214-kh4)", () => {
@@ -99,6 +102,51 @@ describe("R7 / D-08: the heading's line always shows the count and the hint", ()
     expect(rackHeadingLine(1, "hover", false).startsWith("1 board · ")).toBe(true);
     expect(rackHeadingLine(15, "swipe", true)).toBe("15 boards · tap ⋯ to move");
     expect(rackHeadingLine(15, "hover", false)).toContain(" · ");
+  });
+});
+
+describe("rackPrivateCountText: how much of the private allowance is used (Phase 27, D-29)", () => {
+  const apart = { savedBoards: 25, privateBoards: 5 };
+  const count = (over: Partial<Parameters<typeof rackPrivateCountText>[0]> = {}) =>
+    rackPrivateCountText({ used: 2, limits: apart, signedIn: true, planUnread: false, ...over });
+
+  it("says how many are used, none and all included, and says a count over the allowance as it is", () => {
+    expect(count()).toBe("2 of 5 private boards used");
+    expect(count({ used: 0 })).toBe("0 of 5 private boards used");
+    expect(count({ used: 5 })).toBe("5 of 5 private boards used");
+    expect(count({ used: 7 })).toBe("7 of 5 private boards used");
+    expect(count({ limits: { savedBoards: 3, privateBoards: 1 }, used: 1 })).toBe("1 of 1 private board used");
+  });
+
+  it("says nothing with no limit, no private boards, or an allowance that is every saved board", () => {
+    expect(count({ limits: { savedBoards: null, privateBoards: 5 } })).toBeNull();
+    expect(count({ limits: { savedBoards: 25, privateBoards: null } })).toBeNull();
+    expect(count({ limits: { savedBoards: null, privateBoards: null } })).toBeNull();
+    expect(count({ limits: { savedBoards: 3, privateBoards: 0 } })).toBeNull();
+    expect(count({ limits: { savedBoards: 100, privateBoards: 100 } })).toBeNull();
+  });
+
+  it("says nothing to a visitor, or while the plan can't be read", () => {
+    expect(count({ signedIn: false })).toBeNull();
+    expect(count({ planUnread: true })).toBeNull();
+  });
+
+  it("from the server's own hand-off, only the middle tier reads one: never the others, never with the switch off or at interim", () => {
+    const now = new Date(Date.UTC(2026, 11, 26));
+    const said = (view: TierView | null, mode: "off" | "interim" | "on", grantTier: string | null) => {
+      const answer = entitlementsFor({ record: { grantTier, grantEndsAt: null }, mode, signedIn: true, view, now });
+      return count({ limits: toHandoff(answer, { unreadable: false, signedIn: true, picker: null }).limits });
+    };
+    const words = `2 of ${LIMITS.low.privateBoards} private boards used`;
+    expect(said("low", "off", null)).toBe(words);
+    expect(said(null, "on", "low")).toBe(words);
+    for (const other of ["free", "high", "live-today", "live-interim"] as const) expect(said(other, "off", null), other).toBeNull();
+    for (const grant of [null, "low", "high"]) {
+      expect(said(null, "off", grant), `off ${grant}`).toBeNull();
+      expect(said(null, "interim", grant), `interim ${grant}`).toBeNull();
+    }
+    expect(said(null, "on", null)).toBeNull();
+    expect(said(null, "on", "high")).toBeNull();
   });
 });
 

@@ -1,5 +1,7 @@
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { RACK_COPY } from "../components/setup/rack-config";
+import { LIMITS } from "../lib/entitlements/tier-table";
 import { SWIPE_STARTED_FROM_LINE } from "../lib/geometry/rack-layout";
 import { BANNER_DISMISSAL_KEY } from "../lib/models/banner-dismissal";
 import {
@@ -11,7 +13,9 @@ import {
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
 import { SHOP_COPY } from "../lib/shop/shop-copy";
 import { brandStandIn } from "./helpers/brand";
+import { asShaper, asVisitor } from "./helpers/plan";
 import { freshPracticeRack } from "./helpers/practice-rack";
+import { tierView } from "./helpers/tier";
 
 /**
  * The saved board's side of the Community Board Shop (Phase 21, 21-04), on the practice rack of sixteen boards — the
@@ -253,6 +257,76 @@ test.describe("Make public with the premium mark (UI E12)", () => {
     const menu = await openMenu(page, HIDDEN.name);
     await expect(menu.locator("[data-rack-make-public]")).toHaveCount(0);
     await closeMenu(page);
+  });
+});
+
+test.describe("how much of the private allowance is used (Phase 27, D-29)", () => {
+  const countLine = (page: Page) => page.locator("[data-rack-private-count]");
+  const words = (used: number) => RACK_COPY.privateUsed(used, LIMITS.low.privateBoards);
+
+  test.beforeEach(async ({ page }) => {
+    await quietRack(page);
+  });
+
+  test("mp8. on the plan that counts them the heading says how many private boards are used, a count over the allowance included, and the number moves with the tick", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await asShaper(page, "low");
+    await page.goto(`${RACK_STAND_IN_ROUTE}?boards=3`);
+    await expect(page.locator("[data-rack-art][data-turn]")).toHaveCount(3, SERVER);
+    await expect(countLine(page)).toHaveText(words(3));
+    // A picture for the founder's look, only when asked for.
+    if (process.env.LOOK_SHOTS) {
+      await page.screenshot({ path: join(process.env.LOOK_SHOTS, `count-${test.info().project.name}.png`), animations: "disabled" });
+    }
+
+    let menu = await openMenu(page, FIRST.name);
+    await menu.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.makePublic }).click();
+    await expect(countLine(page)).toHaveText(words(2));
+    await expectCaptionShop(page, FIRST.name, FIRST, SHOP_COPY.mark.public, SERVER);
+
+    menu = await openMenu(page, FIRST.name);
+    // The number moves before the save has landed; the rack is not opened again until it has.
+    const saved = page.waitForResponse((response) => response.request().method() === "POST" && response.ok(), SERVER);
+    await menu.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.inShop }).click();
+    await expect(countLine(page)).toHaveText(words(3));
+    await expectCaptionPrivate(page, FIRST.name, SERVER);
+    await (await saved).finished();
+
+    // Sixteen boards, one of them hidden by the founder: that one is a public board he hid, so fifteen are private.
+    await openRack(page);
+    await expect(countLine(page)).toHaveText(words(COUNT - 1));
+
+    // On one line of its own piece, inside the window, at every width a phone or a window has.
+    const view = page.viewportSize()!;
+    for (const width of view.width < 820 ? [view.width, 360] : [view.width, 1024, 820]) {
+      await page.setViewportSize({ width, height: view.height });
+      const box = await countLine(page).boundingBox();
+      if (!box) throw new Error("no box for the count");
+      expect(box.height, `${width}`).toBeLessThanOrEqual(17.5);
+      expect(box.x, `${width}`).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, `${width}`).toBeLessThanOrEqual(width);
+      expect(await page.evaluate(() => document.scrollingElement!.scrollWidth), `${width}`).toBe(width);
+    }
+  });
+
+  test("mp9. nobody else reads a count: the free plan, the top plan, a visitor, and the site with nothing picked", async ({ page }) => {
+    test.setTimeout(120_000);
+    const quiet = async (what: string) => {
+      await openRack(page);
+      await expect(page.getByRole("heading", { name: RACK_COPY.heading })).toBeVisible();
+      await expect(countLine(page), what).toHaveCount(0);
+    };
+    await quiet("nothing picked");
+    await asVisitor(page, "low");
+    await quiet("a visitor");
+    await asShaper(page, "free");
+    await quiet("the free plan");
+    await asShaper(page, "high");
+    await quiet("the top plan");
+    await tierView(page, "live-interim");
+    await quiet("interim");
   });
 });
 

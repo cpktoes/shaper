@@ -47,6 +47,10 @@
  * Phase 27 (D-13): once charging has started, a signed-in shaper whose plan has no private boards finds a padlocked Make
  * Private on a public board. Choosing it opens the lock window, mounted here beside the rack's other dialogs, and does
  * nothing else: no save, no change to the board, nothing in the status pill.
+ *
+ * Phase 27 (D-29): on a plan whose private boards are counted apart from its saved boards, the heading's line also says
+ * how many of the allowance are used (`rackPrivateCountText`). The rack holds every saved board, with no paging, so it is
+ * counted here from the boards themselves, through the same Shop state the captions show: it moves with the tick.
  */
 
 import {
@@ -77,6 +81,7 @@ import {
   RACK_COPY,
   holdToMoveEnabled,
   rackHeadingLine,
+  rackPrivateCountText,
   rackShowsStartedFrom,
   type RackKind,
 } from "@/components/setup/rack-config";
@@ -151,6 +156,8 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
   const privateLock = useLock("private-boards");
   // While the plan can't be read, no Shop row is offered (D-24): the one-way box would be untrue for a paying shaper.
   const { signedIn, unreadable: planUnread } = useEntitlements();
+  // The plan's two board counts, for the private count on the heading's line (D-29).
+  const { limits } = useEntitlements();
   const privateLocked = privateLock === "padlock" && signedIn;
   const [privateLockOpen, setPrivateLockOpen] = useState(false);
   // The shaper's plan now has private boards: the window is closed for good, so it can never come back on its own.
@@ -430,6 +437,14 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
       return next;
     });
 
+  /** How much of the private allowance is used, or null (D-29): counted from the shaper's boards as the captions mark them. */
+  const privateCount = rackPrivateCountText({
+    used: boards.filter((board) => board.model !== null && shopOf(board.model) === "private").length,
+    limits,
+    signedIn,
+    planUnread,
+  });
+
   /** Rename, opened on a board whose name the Shop refused, with the refusal already in its slot (D-17). */
   const renameAfterRefusal = (model: RackModel) => {
     setRenameError(SHOP_COPY.blockedName);
@@ -671,10 +686,19 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
           >
             {RACK_COPY.heading}
           </h2>
-          <p className="text-xs leading-[1.4] font-semibold text-surf-ink-muted">
-            <span className="coarse:hidden">{rackHeadingLine(boards.length, "hover")}</span>
-            <span className="hidden coarse:inline">{rackHeadingLine(boards.length, "swipe")}</span>
-          </p>
+          {/* The private count (D-29) is its own piece in the main ink, never split from its number: on a computer it
+              stands at the end of the line, and on a phone the two go under the heading together. */}
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs leading-[1.4] font-semibold text-surf-ink-muted">
+            <p>
+              <span className="coarse:hidden">{rackHeadingLine(boards.length, "hover")}</span>
+              <span className="hidden coarse:inline">{rackHeadingLine(boards.length, "swipe")}</span>
+            </p>
+            {privateCount !== null && (
+              <p data-rack-private-count className="whitespace-nowrap text-surf-ink">
+                {privateCount}
+              </p>
+            )}
+          </div>
         </div>
         {/* On a short screen (D-06, height alone) the gap under the heading is 8, so the rack takes the
             screen; the swipe rack's own 16-dot top room tucks up into whichever gap applies. */}
