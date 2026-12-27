@@ -167,3 +167,7 @@ None - no new attack surface beyond the plan's threat model. The script is the s
 ## Self-Check: PASSED
 
 The four files exist, commits `0f921fb6` and `23a51fc6` are on the branch, and only those four files differ from the base commit before this summary.
+
+## The orchestrator's run on the development database (2026-12-27, after the merge)
+
+Exit 0, every step `ok:`, 14.5 seconds. Isolation level read committed; `hashtextextended` exists, so the fallback is not needed. Five rounds of eight saves sent together: exactly 3 landed each time against a limit of 3. Five rounds of eight Make Private changes: exactly 5 each time against a limit of 5. The control with no lock let 5 in past a limit of 3, so the rounds met a real race and the lock is what holds. A refused copy left the original's count alone; a landed copy raised it by one. Every row it wrote was removed (0 left).
