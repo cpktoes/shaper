@@ -129,12 +129,15 @@
  * the rail's own roll cut on top. For each board with both it prints the cuts that lift, with their depths, which of its
  * rails are Symmetrical, and the litres before (`LIFTS_ADDED_FADE`) and after (the live rule), worked out in
  * lib/models/belly-rail-report.ts (`bellyRailReportLines`):
- *   belly-rail report: N saved boards; k open[, d did not open]; b with a cut that lifts a Symmetrical rail; m whose litres move
+ *   belly-rail report: N saved boards; k open[, d could not be checked]; b with a cut that lifts a Symmetrical rail; m whose litres move
  *   <short id>: <cuts> · Symmetrical: <rails> — <before> → <after> L (<move>)  one per such board, the largest move first
  *   largest move: <short id>, <move> L                                         (or: largest move: none)
- *   boards with no lift or no Symmetrical rail that moved: 0                   (anything but 0 is a fault: stop the go-live)
- * A board that does not open is counted, never printed with data. It only reads (one select); it never prints a board
- * name, a snapshot, a user id or the connection string, and it never changes the exit code.
+ *   <short id>: …                              one per board that moved and should not have, or read under one rule only
+ *   and last: boards that moved but should not have: 0 — every saved board was checked
+ *         or: STOP — … (anything that starts with STOP: stop the go-live; the script also exits 1)
+ * It is printed after the lines every run prints, so that last line is the last thing on the screen. It only reads (one
+ * select); it never prints a board name, a snapshot, a user id or the connection string. What the count proves is said in
+ * lib/models/belly-rail-report.ts.
  *
  * Commands (D-20: nothing in package.json — no npm script, no dependency; `--no-install` means npx
  * can only ever run the tsx already in node_modules, never download one):
@@ -223,7 +226,7 @@ async function main(): Promise<void> {
   const { surfaceReportLines } = await import("../lib/models/surface-report");
   const { tailBlendReportLines } = await import("../lib/models/tail-blend-report");
   const { bottomReportLines } = await import("../lib/models/bottom-report");
-  const { bellyRailReportLines } = await import("../lib/models/belly-rail-report");
+  const { bellyRailReportLines, bellyRailReportStops } = await import("../lib/models/belly-rail-report");
 
   type Mm = import("../lib/geometry/units").Mm;
   type TipStyle = import("../lib/geometry/blank").TipStyle;
@@ -428,12 +431,19 @@ async function main(): Promise<void> {
     for (const line of bottomReportLines(rows.map(({ id, snapshot }) => ({ id, snapshot })))) console.log(line);
   }
 
-  // --belly-rail-report (quick 261226-skr): short ids, cuts, settings and litres only; never changes the exit code.
-  if (bellyRailReportFlag) for (const line of bellyRailReportLines(hardEdgeRows)) console.log(line);
-
   if (notOpened.length > 0) console.log(`boards that do not open: ${notOpened.join(", ")}`);
   if (moved.length > 0) console.log(`Phase 11 boards whose five thicknesses moved: ${moved.join(", ")}`);
-  if (opened < rows.length || kept < phase11Boards || rackLeavesOutAnOpeningBoard) process.exitCode = 1;
+
+  // --belly-rail-report (quick 261226-skr): short ids, cuts, settings and litres only. Printed last, so its verdict is the
+  // last line on the screen; a STOP exits 1.
+  let bellyRailStops = false;
+  if (bellyRailReportFlag) {
+    const lines = bellyRailReportLines(hardEdgeRows);
+    for (const line of lines) console.log(line);
+    bellyRailStops = bellyRailReportStops(lines);
+  }
+
+  if (opened < rows.length || kept < phase11Boards || rackLeavesOutAnOpeningBoard || bellyRailStops) process.exitCode = 1;
 }
 
 /**

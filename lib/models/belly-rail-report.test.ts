@@ -61,7 +61,7 @@ describe("bellyRailReportLines", () => {
       `01234567: Continuous Belly / Rolled Mid, Depth ${depth(3 / 8)} (center) · Symmetrical: nose, center, tail — ` +
         `${before(BELLY).toFixed(2)} → ${after(BELLY).toFixed(2)} L (+${move.toFixed(4)})`,
       `largest move: 01234567, +${move.toFixed(4)} L`,
-      "boards with no lift or no Symmetrical rail that moved: 0",
+      "boards that moved but should not have: 0 — every saved board was checked",
     ]);
     const text = lines.join("\n");
     for (const secret of [SECRET_NAME, "Secret", "0123456789"]) expect(text).not.toContain(secret);
@@ -106,7 +106,7 @@ describe("bellyRailReportLines", () => {
     expect(lines).toEqual([
       "belly-rail report: 3 saved boards; 3 open; 0 with a cut that lifts a Symmetrical rail; 0 whose litres move",
       "largest move: none",
-      "boards with no lift or no Symmetrical rail that moved: 0",
+      "boards that moved but should not have: 0 — every saved board was checked",
     ]);
   });
 
@@ -137,8 +137,9 @@ describe("bellyRailReportLines", () => {
       { id: "good", fields: BELLY },
     ]);
     expect(lines[0]).toBe(
-      "belly-rail report: 3 saved boards; 1 open, 2 did not open; 1 with a cut that lifts a Symmetrical rail; 1 whose litres move",
+      "belly-rail report: 3 saved boards; 1 open, 2 could not be checked; 1 with a cut that lifts a Symmetrical rail; 1 whose litres move",
     );
+    expect(lines.at(-1)).toBe("STOP — boards that moved but should not have: 0; boards that could not be checked: 2");
     expect(lines.join("\n")).not.toMatch(/never-op|no-litre/);
   });
 });

@@ -7,10 +7,13 @@
  * "Before" is the board read by the rule as it stood (`LIFTS_ADDED_FADE`), "after" as the site reads it with the change.
  * Only a board with both a lifting cut and a Symmetrical rail can move, and each of those is listed, whether it moves or
  * not: a cut that sits wholly inside the rail's roll takes nothing, and he should see which boards that is true of. Every
- * other board is worked out both ways as well, and the last line counts any that moved, which must be 0.
+ * other board is worked out both ways as well, and the last line says whether the run can be trusted: it reads clean only
+ * when no board outside that group moved and every saved board was checked. Anything left out makes it a STOP, and so
+ * does a run that read no boards at all.
  *
  * It prints the first eight characters of a board's id, its cuts, its Symmetrical rails and its litres only — never a
- * board's name, an account, a snapshot or a connection string — and a board that did not open is counted, never printed.
+ * board's name, an account, a snapshot or a connection string. A board that could not be checked is counted, and listed
+ * by its eight characters only where one rule gave it litres and the other did not.
  * Pure: no React, browser API or database import; the script does the one read-only select and hands the boards in.
  */
 
@@ -25,6 +28,18 @@ export interface BellyRailReportRow {
   id: string;
   fields: DesignSummaryFields | null;
 }
+
+/** A board's litres as it read before the rule, and as it reads with it. */
+export interface BellyRailReportLitres {
+  before: (fields: DesignSummaryFields) => number;
+  after: (fields: DesignSummaryFields) => number;
+}
+
+/** The litres the report is run with. Only a test hands in others, to make a STOP happen. */
+export const BELLY_RAIL_LITRES: BellyRailReportLitres = {
+  before: (fields) => summarizeDesignWith(fields, { ...LIVE_DESIGN_RULES, hardEdge: LIFTS_ADDED_FADE }).volumeLitres,
+  after: (fields) => summarizeDesign(fields).volumeLitres,
+};
 
 /**
  * The bottom's cuts that lift the rail, in BOTTOM's own names and depths, in Imperial: `Rolled Vee, Depth 1/8" (tail)`. A
@@ -64,35 +79,48 @@ const shortId = (id: string) => id.slice(0, 8);
 
 /**
  * The report's lines, in order:
- *   belly-rail report: N saved boards; k open[, d did not open]; b with a cut that lifts a Symmetrical rail; m whose litres move
+ *   belly-rail report: N saved boards; k open[, d could not be checked]; b with a cut that lifts a Symmetrical rail; m whose litres move
  *   <short id>: <cuts> · Symmetrical: <rails> — <before> → <after> L (<move>)      one per board with both, the largest move
  *                                                                                  first; `(no change)` where none moves
  *   largest move: <short id>, <move> L                                             (or: largest move: none)
- *   boards with no lift or no Symmetrical rail that moved: 0                       worked out over every other open board
- * Litres to two places as every screen shows them, the move to four. "Move" is the exact figure, not the rounded one. A
- * board whose litres cannot be worked out is counted as not opening.
+ *   <short id>: moved but should not have — <before> → <after> L (<move>)          one per other board that moved
+ *   <short id>: could not be checked, litres under one rule only — <before> → <after> L
+ *   and last, one of:
+ *     boards that moved but should not have: 0 — every saved board was checked
+ *     STOP — boards that moved but should not have: X; boards that could not be checked: Y
+ *     STOP — no saved boards were read
+ * Litres to two places as every screen shows them, the move to four. "Move" is the exact figure, not the rounded one.
+ * A board could not be checked when it did not open, when its litres are not a finite number under either rule, or when
+ * working them out throws.
  */
-export function bellyRailReportLines(rows: readonly BellyRailReportRow[]): string[] {
+export function bellyRailReportLines(
+  rows: readonly BellyRailReportRow[],
+  litres: BellyRailReportLitres = BELLY_RAIL_LITRES,
+): string[] {
   let open = 0;
-  let movedButShouldNot = 0;
   const listed: { id: string; what: string; before: number; after: number }[] = [];
+  const movedButShouldNot: { id: string; before: number; after: number }[] = [];
+  const underOneRuleOnly: { id: string; before: number; after: number }[] = [];
   for (const { id, fields } of rows) {
     if (!fields) continue;
     try {
-      const before: number = summarizeDesignWith(fields, { ...LIVE_DESIGN_RULES, hardEdge: LIFTS_ADDED_FADE }).volumeLitres;
-      const after: number = summarizeDesign(fields).volumeLitres;
-      if (!Number.isFinite(before) || !Number.isFinite(after)) continue;
+      const before = litres.before(fields);
+      const after = litres.after(fields);
+      if (!Number.isFinite(before) || !Number.isFinite(after)) {
+        if (Number.isFinite(before) !== Number.isFinite(after)) underOneRuleOnly.push({ id: shortId(id), before, after });
+        continue;
+      }
       const cuts = liftingCutNames(fields.bottom);
       const rails = symmetricalRailNames(fields.rails);
-      open++;
       if (cuts.length > 0 && rails.length > 0) {
         listed.push({ id: shortId(id), what: `${cuts.join(" + ")} · Symmetrical: ${rails.join(", ")}`, before, after });
-      } else if (before !== after) movedButShouldNot++;
+      } else if (before !== after) movedButShouldNot.push({ id: shortId(id), before, after });
+      open++;
     } catch {
       continue;
     }
   }
-  const notOpen = rows.length - open;
+  const unchecked = rows.length - open;
   const size = (m: { before: number; after: number }) => Math.abs(m.after - m.before);
   // Largest move first; equal moves keep the order the boards were read in.
   const sorted = listed
@@ -101,16 +129,33 @@ export function bellyRailReportLines(rows: readonly BellyRailReportRow[]): strin
     .map(({ m }) => m);
   const moved = sorted.filter((m) => m.before !== m.after);
   const largest = moved[0];
+  const change = (m: { before: number; after: number }) =>
+    `${m.before.toFixed(2)} → ${m.after.toFixed(2)} L ` +
+    `(${m.before === m.after ? "no change" : signedLitres(m.after - m.before)})`;
 
   return [
-    `belly-rail report: ${rows.length} saved boards; ${open} open${notOpen > 0 ? `, ${notOpen} did not open` : ""}; ` +
+    `belly-rail report: ${rows.length} saved boards; ${open} open${unchecked > 0 ? `, ${unchecked} could not be checked` : ""}; ` +
       `${listed.length} with a cut that lifts a Symmetrical rail; ${moved.length} whose litres move`,
-    ...sorted.map(
-      (m) =>
-        `${m.id}: ${m.what} — ${m.before.toFixed(2)} → ${m.after.toFixed(2)} L ` +
-        `(${m.before === m.after ? "no change" : signedLitres(m.after - m.before)})`,
-    ),
+    ...sorted.map((m) => `${m.id}: ${m.what} — ${change(m)}`),
     largest ? `largest move: ${largest.id}, ${signedLitres(largest.after - largest.before)} L` : "largest move: none",
-    `boards with no lift or no Symmetrical rail that moved: ${movedButShouldNot}`,
+    ...movedButShouldNot.map((m) => `${m.id}: moved but should not have — ${change(m)}`),
+    ...underOneRuleOnly.map(
+      (m) => `${m.id}: could not be checked, litres under one rule only — ${m.before.toFixed(2)} → ${m.after.toFixed(2)} L`,
+    ),
+    verdict(rows.length, movedButShouldNot.length, unchecked),
   ];
+}
+
+/** The last line, the one the go-live is decided on: clean only when every saved board was read and none moved wrongly. */
+function verdict(saved: number, movedButShouldNot: number, unchecked: number): string {
+  if (saved === 0) return "STOP — no saved boards were read";
+  if (movedButShouldNot === 0 && unchecked === 0) {
+    return "boards that moved but should not have: 0 — every saved board was checked";
+  }
+  return `STOP — boards that moved but should not have: ${movedButShouldNot}; boards that could not be checked: ${unchecked}`;
+}
+
+/** Whether the report ends on a STOP, so the script that printed it can exit with an error. */
+export function bellyRailReportStops(lines: readonly string[]): boolean {
+  return !lines.at(-1)?.startsWith("boards that moved but should not have: 0 ");
 }
