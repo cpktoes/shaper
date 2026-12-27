@@ -4,6 +4,7 @@
  * `rails.test.ts` holds every line here to that page; a correction lands on the page and here in one change.
  * Every sentence is a first draft for the founder's pen. The eighteenth card, Nose Rail Blends From · Nose Rail Ends
  * At, came with the nose's own blend sliders (quick 261127-kkw, the founder 2026-11-27); it sits just before the tail's.
+ * The Symmetrical card's last sentence is his ruling of 2026-12-27 (quick 261226-skr).
  */
 import { guideCardId } from "@/lib/geometry/guide-card";
 import type { GuideWordsCard, GuideWordsGroup } from "../guide-copy";
@@ -55,7 +56,7 @@ export const RAILS_GUIDE_WORDS: readonly GuideWordsCard[] = [
   card(RAILS, "Symmetrical", {
     is: "Makes the bottom tucks mirror the deck marks, so the rail is the same above and below the apex.",
     does: "An even rail that rolls the same both ways and is simple to shape; off, the bottom tuck follows the apex instead for a harder working edge.",
-    how: "Mark the bottom tucks from DATA, which now equal the deck marks, and cut the bottom bands to mirror the deck bands.",
+    how: "Mark the bottom tucks from DATA, which now equal the deck marks, and cut the bottom bands to mirror the deck bands. With a belly or a vee, do this on the flat bottom first, then sand the belly or vee in.",
   }),
   card(RAILS, "Hard Edge", {
     is: "A sharp corner where the bottom meets the rail, instead of a tuck — tail only.",

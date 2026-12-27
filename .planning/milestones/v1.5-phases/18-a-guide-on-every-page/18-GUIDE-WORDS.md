@@ -259,7 +259,7 @@ Tabs: VIEWER · DATA · INSTRUCTIONS · GUIDE. 18 cards.
 **Symmetrical** · caption: `dashed · symmetrical`  
 - is: Makes the bottom tucks mirror the deck marks, so the rail is the same above and below the apex.
 - does: An even rail that rolls the same both ways and is simple to shape; off, the bottom tuck follows the apex instead for a harder working edge.
-- how: Mark the bottom tucks from DATA, which now equal the deck marks, and cut the bottom bands to mirror the deck bands.
+- how: Mark the bottom tucks from DATA, which now equal the deck marks, and cut the bottom bands to mirror the deck bands. With a belly or a vee, do this on the flat bottom first, then sand the belly or vee in.
 
 **Hard Edge** · tag on the Shortboard: `On this board` · caption: `dashed · tucked`  
 - is: A sharp corner where the bottom meets the rail, instead of a tuck — tail only.
@@ -612,3 +612,5 @@ under the drawing says what the dashes show ("dashed · +1" nose rocker"), and a
 "drawn as · Thruster — McKee Gun".
 
 One exception (quick 261116-tqs, the founder, 2026-11-16): the Domed Deck Band card is not pushed by a stated amount. It pushes the dome all the way to the stringer, the top of the page's own slider at that rail, and its caption reads "dashed · to the stringer". The 50.8 above is only how far it turns the other way on a board whose dome already sits at the stringer.
+
+One line added (quick 261226-skr, the founder, 2026-12-27: "add the Rail Roll note and GUIDE line"): RAILS' Symmetrical card's How to shape note now ends "With a belly or a vee, do this on the flat bottom first, then sand the belly or vee in." A Symmetrical rail is marked from the full board, before the bottom is cut.
