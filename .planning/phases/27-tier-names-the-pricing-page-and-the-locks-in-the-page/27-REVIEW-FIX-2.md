@@ -3,8 +3,8 @@ phase: 27-tier-names-the-pricing-page-and-the-locks-in-the-page
 fixed_at: 2026-12-26T23:00:00Z
 review_path: .planning/phases/27-tier-names-the-pricing-page-and-the-locks-in-the-page/27-REVIEW-2.md
 iteration: 2
-findings_in_scope: 3
-fixed: 3
+findings_in_scope: 5
+fixed: 5
 skipped: 0
 status: all_fixed
 ---
@@ -13,7 +13,8 @@ status: all_fixed
 
 **Base commit:** 2ac50782
 
-The three findings in scope (CR-01, CR-02, WR-01) are fixed, and one production-build case is added. All checks ran in
+The three findings in scope (CR-01, CR-02, WR-01) are fixed, one production-build case is added, and two faults found
+along the way are fixed too. All checks ran in
 this fix's own worktree, not the main checkout.
 
 ## Fixed
@@ -68,12 +69,49 @@ One case in `e2e/prod/test-rack.spec.ts`: signed out with the practice rack's se
   looks for `const premium = useEntitlements().has("private-by-default");`, and the save box now takes `has` out of
   `useEntitlements()` with its other values. Neither file differs from the base commit, so it failed before this work.
   The test's line needs to follow the component.
-- A first save still applies its answer to whatever board is on screen when it lands (`saveForFirstTime` and
-  `markSaved`). A shaper who pressed Save and opened another board before the answer would give that board the first
-  one's saved row, and its next save would write over it. This fix guards later saves only.
-- The rack's "is this the board open in the editor" check is read from the rack as it was when the shaper left it, for
-  the Shop choice as for the lock. A shaper who went back, opened a different board and only then had the first request
-  fail would have the wrong board's mark moved. Its next save puts it right.
+- Two more were found in the save and rack paths and are now fixed: see the next section.
+
+## Two more, found while fixing and then asked for
+
+### A first save's answer landed on whatever board was on screen
+
+**Commit:** `30b17cfc`
+**Status:** fixed: requires human verification (a real first save needs a signed-in browser)
+
+- A shaper who pressed Save and opened another board before the answer had the second board handed the first one's
+  saved row and name, so its next autosave wrote over the first board.
+- A counter now moves each time a different board takes the screen: a preset, a saved board, a board file, and the board
+  brought back on load. These are the only four writes of a whole board. An edit, a rename, Undo, a lock and a Shop
+  change leave it alone.
+- An answer for a board that has left the screen, good, refused or lost, changes nothing and asks nothing. The first
+  board is on the rack. A lost or refused one is only logged.
+- A Save on the second board while the first is on its way now sends its own.
+- An edit made to the same board between the press and the answer was marked saved. It now stays unsaved, and autosave
+  sends it.
+- **Tests:** source tests in `design-store.test.ts`. The practice rack cannot answer a first save (signed out,
+  `saveModel` refuses), and no stand-in was added. The three behaviours were also driven once in a real browser with a
+  temporary local edit to `saveModel` and a temporary spec, both deleted and never committed. Before the fix the second
+  board held the first one's row and name and the edit read as saved; after it, neither did, and two saves went out.
+- **No second save when nothing was edited:** `designSnapshotFields` is memoised on state slices, so it keeps its
+  identity across a re-render with no edit. Checked the same temporary way, with the server re-render a real save
+  triggers added: on an untouched stock board and on a preset, the board read as saved and exactly one save went out.
+
+### A late answer about one board changed another board's lock or Shop mark
+
+**Commit:** `8b58ebf8`
+
+- `setOpenBoardLocked` and `setOpenBoardShop` now take the board's id and apply only when that board is open, decided in
+  the store. The rack's own frozen check is gone. The top bar's Unlock had the same late answer and names its board too.
+- **Tests:** source tests, and `pm20` in `shop-mark-on-pages.spec.ts`, which failed on both devices before the fix.
+
+### Seen on the way, not changed
+
+- While a first save is on its way, the top bar's Save reads "Saving…" and cannot be pressed even on a different board.
+  The name in the tab band still saves it.
+- A first save refused for want of a display name is remembered by the Save button. If the shaper dismisses that box,
+  opens another board and picks a name later, the button saves the new board under the old name, as a new board.
+- The rack's Rename and Delete still compare with the board that was open when they were pressed. A very late Delete
+  answer could unlink a different board, whose next Save would then make a second copy of it.
 
 ## Checks
 
