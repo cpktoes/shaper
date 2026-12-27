@@ -287,6 +287,96 @@ describe("the dev picker wins wherever the visitor's own tier is asked (D-07)", 
   });
 });
 
+describe("the dev picker's sixth view, a plan that can't be read, on all three handoffs (Phase 28; 27-CONTEXT D-16)", () => {
+  it("signed in on the high tier, picked the unreadable view: the page is told signed in and unreadable, and neither the record nor the brand is read", async () => {
+    settings({ picker: "1" });
+    jar.values = { [TIER_VIEW_COOKIE]: "unreadable" };
+    signedIn(HIGH);
+    expect(await resolveEntitlementsHandoff()).toMatchObject({
+      signedIn: true,
+      unreadable: true,
+      live: true,
+      tier: "free",
+      picker: { choice: "unreadable", mode: "off" },
+    });
+    // The free display, exactly as for a record read that really failed: the brand columns are never read.
+    expect(await resolveBrandHandoff()).toEqual({ kind: "locked" });
+    expect(await resolveCommunityHandoff()).toEqual({
+      kind: "signed-in",
+      nameRead: true,
+      displayName: "Test Shaper",
+      premium: false,
+      brandInShop: true,
+    });
+    expect(db.readAccountEntitlement).not.toHaveBeenCalled();
+    expect(db.readBrandPreference).not.toHaveBeenCalled();
+  });
+
+  it("it is the same three handoffs a record read that really failed gives with the new tiers on", async () => {
+    settings({ live: "1" });
+    signedIn(HIGH);
+    db.readAccountEntitlement.mockRejectedValue(new Error("connection refused"));
+    const real = {
+      tier: await resolveEntitlementsHandoff(),
+      brand: await resolveBrandHandoff(),
+      community: await resolveCommunityHandoff(),
+    };
+    expect(real.tier.unreadable).toBe(true);
+
+    settings({ picker: "1" });
+    jar.values = { [TIER_VIEW_COOKIE]: "unreadable" };
+    signedIn(HIGH);
+    const played = {
+      tier: await resolveEntitlementsHandoff(),
+      brand: await resolveBrandHandoff(),
+      community: await resolveCommunityHandoff(),
+    };
+    expect({ ...played.tier, picker: null }).toEqual({ ...real.tier, picker: null });
+    expect(played.brand).toEqual(real.brand);
+    expect(played.community).toEqual(real.community);
+  });
+
+  it("signed out, over a brand stand-in set to wide: the stand-in's shaper is signed in and unreadable, and the fixture brand is not handed over", async () => {
+    settings({ picker: "1", brandStandIn: "1" });
+    jar.values = { [TIER_VIEW_COOKIE]: "unreadable", [BRAND_STAND_IN_COOKIE]: "wide" };
+    expect(await resolveEntitlementsHandoff()).toMatchObject({ signedIn: true, unreadable: true, live: true, tier: "free" });
+    expect(await resolveBrandHandoff()).toEqual({ kind: "locked" });
+    for (const read of Object.values(db)) expect(read).not.toHaveBeenCalled();
+  });
+
+  it("signed out with no stand-in: a visitor, not unreadable, since there is no record to fail to read", async () => {
+    settings({ picker: "1" });
+    jar.values = { [TIER_VIEW_COOKIE]: "unreadable" };
+    expect(await resolveEntitlementsHandoff()).toMatchObject({ signedIn: false, unreadable: false });
+    expect(await resolveBrandHandoff()).toEqual({ kind: "locked" });
+    expect(await resolveCommunityHandoff()).toEqual({ kind: "signed-out" });
+    for (const read of Object.values(db)) expect(read).not.toHaveBeenCalled();
+  });
+
+  it("over a Shop stand-in's pretend pro shaper: premium is false", async () => {
+    settings({ picker: "1", shopStandIn: "1" });
+    jar.values = { [TIER_VIEW_COOKIE]: "unreadable", [SHOP_STAND_IN_COOKIE]: "pro" };
+    expect(await resolveCommunityHandoff()).toMatchObject({ kind: "signed-in", premium: false });
+  });
+
+  it("in a production build the cookie is ignored: a high-tier account keeps its brand and is not unreadable, and no cookie is opened", async () => {
+    settings({ nodeEnv: "production", picker: "1", brandStandIn: "1", shopStandIn: "1" });
+    jar.values = { [TIER_VIEW_COOKIE]: "unreadable", [BRAND_STAND_IN_COOKIE]: "wide" };
+    signedIn(HIGH);
+    expect(await resolveEntitlementsHandoff()).toMatchObject({ signedIn: true, unreadable: false, tier: "high", picker: null });
+    expect(await resolveBrandHandoff()).toEqual({ kind: "premium", brand: STORED });
+    expect(await resolveCommunityHandoff()).toMatchObject({ kind: "signed-in", premium: true });
+    expect(cookies).not.toHaveBeenCalled();
+  });
+
+  it("the picker's setting off: the cookie changes nothing", async () => {
+    jar.values = { [TIER_VIEW_COOKIE]: "unreadable" };
+    signedIn(HIGH);
+    expect(await resolveEntitlementsHandoff()).toMatchObject({ unreadable: false, tier: "high" });
+    expect(await resolveBrandHandoff()).toEqual({ kind: "premium", brand: STORED });
+  });
+});
+
 describe("in a production build no cookie unlocks anything (T-25-02)", () => {
   const EVERY_COOKIE = {
     [BRAND_STAND_IN_COOKIE]: "wide",

@@ -34,8 +34,15 @@ describe("the founder's picker reads the tiers' real names", () => {
     expect(picker).not.toMatch(/["'`](?:Free|Low tier|High tier)["'`]/);
   });
 
-  it("keeps its six values, in the order the founder ruled", () => {
+  it("keeps its seven values, in the order the founder ruled, with the plan that can't be read last", () => {
     const values = [...picker.matchAll(/\{\s*value:\s*"([^"]+)"/g)].map((match) => match[1]);
-    expect(values).toEqual(["own", "free", "low", "high", "live-today", "live-interim"]);
+    expect(values).toEqual(["own", "free", "low", "high", "live-today", "live-interim", "unreadable"]);
+  });
+
+  it("the seventh choice reads When my plan can't be read, on a line of its own (Phase 28)", () => {
+    expect(picker).toContain(`{ value: "unreadable", label: "When my plan can't be read", wide: true }`);
+    // The three whole-line choices: My own account first, then the two long ones at the foot.
+    const wide = [...picker.matchAll(/\{\s*value:\s*"([^"]+)"[^}]*\bwide:\s*true\s*\}/g)].map((match) => match[1]);
+    expect(wide).toEqual(["own", "live-interim", "unreadable"]);
   });
 });

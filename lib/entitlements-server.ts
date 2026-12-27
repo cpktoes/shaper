@@ -26,6 +26,10 @@
  *   `shaper-tier-view` cookie picks a view. A picked tier overrides a signed-in account's own record without reading
  *   it; no cookie is My own account, and the record (or a signed-out visitor) decides as usual. The picker is a view
  *   and never a grant: this file imports no database client and writes nothing (`lib/entitlements/purity.test.ts`).
+ * - **The picker's sixth view** (Phase 28): a signed-in shaper whose plan can't be read. The record is not read and no
+ *   pretend record is handed over; the answer is marked `unreadable` by the very lines a failed read runs, so every
+ *   check after it is the real code for that state (27-CONTEXT D-16). It grants nothing: all it can do is make every
+ *   write stop with "try again". A signed-out visitor has no record to fail to read, so the view marks nothing for one.
  *
  * `process.env.NODE_ENV` and the four settings are read as literal property accesses, never through a variable,
  * because that literal form is what Next inlines at build time: a production build reads `"production"`, so the picker
@@ -103,6 +107,11 @@ function namesATier(view: TierView | null): boolean {
   return view === "free" || view === "low" || view === "high";
 }
 
+/** True for the dev picker's sixth view (Phase 28): a signed-in shaper's record is played as one that could not be read. */
+function playsUnreadable(view: TierView | null): boolean {
+  return view === "unreadable";
+}
+
 /**
  * Works out this request's answer. `resolveEntitlements` below is the same thing remembered for the length of one
  * request, and is what checks call.
@@ -115,23 +124,33 @@ export async function resolveEntitlementsNow(): Promise<ResolvedEntitlements> {
   let unreadable = false;
   // Signed in is the session's own account id being there, and nothing the browser sends (Phase 26, D-11, T-26-23).
   let signedIn = false;
+  // What a record that could not be read does, in one place: a read that failed and the dev picker's view of one
+  // (Phase 28) both come here, so the view is answered by the real code for a failed read and by nothing of its own.
+  const couldNotRead = () => {
+    // Never the id and never the caught error: the database's own message can carry the account's id.
+    unreadable = true;
+    console.error("Shaper: an account's tier could not be read");
+  };
   if (userId) {
     signedIn = true;
-    // A picked tier answers on its own, so the account's record is not read at all (D-07).
-    if (!namesATier(view)) {
+    if (playsUnreadable(view)) {
+      // The record is not read at all: the view stands where the failed read would.
+      couldNotRead();
+    } else if (!namesATier(view)) {
+      // A picked tier answers on its own, so the account's record is not read at all (D-07).
       try {
         record = await readAccountEntitlement(userId);
       } catch {
-        // Never the id and never the caught error: the database's own message can carry the account's id.
-        unreadable = true;
-        console.error("Shaper: an account's tier could not be read");
+        couldNotRead();
       }
     }
   } else if (await brandStandInPlaysPro()) {
     // The browser suite's stand-in plays a signed-in Pro shaper. It is dead in a production build, so there a visitor
     // with no account id is never counted as signed in.
-    record = PRETEND_HIGH_RECORD;
     signedIn = true;
+    // Seen through the sixth view, the stand-in's shaper is one whose record can't be read: no pretend record at all.
+    if (playsUnreadable(view)) couldNotRead();
+    else record = PRETEND_HIGH_RECORD;
   }
 
   return {

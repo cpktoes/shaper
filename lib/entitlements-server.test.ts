@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BRAND_STAND_IN_COOKIE } from "@/lib/brand/brand-stand-in";
 import { TIER_VIEW_COOKIE, type AccountRecord } from "@/lib/entitlements/reader";
-import { FEATURE_IDS, LIMITS, TODAY_PRO_FEATURES } from "@/lib/entitlements/tier-table";
+import { FEATURE_IDS, LIMITS, TIER_IDS, TODAY_PRO_FEATURES, tierHas } from "@/lib/entitlements/tier-table";
 
 /**
  * Phase 25 (SRV-02): the runtime proof for the server's one way to ask what an account may do. Clerk's session, the
@@ -482,6 +482,180 @@ describe("the dev picker (D-05, D-07, D-18)", () => {
     expect(resolved.entitlements.has("branding")).toBe(false);
     expect(cookies).not.toHaveBeenCalled();
     expect(readAccountEntitlement).not.toHaveBeenCalled();
+  });
+});
+
+describe("the dev picker's sixth view: a shaper whose plan can't be read (Phase 28; 27-CONTEXT D-16)", () => {
+  const LOWEST = TIER_IDS[0];
+  /** What the lowest tier has in the table, and so everything a shaper may be drawn while their record can't be read. */
+  const LOWEST_FEATURES = FEATURE_IDS.filter((feature) => tierHas(LOWEST, feature));
+  const PAID_FEATURES = FEATURE_IDS.filter((feature) => !tierHas(LOWEST, feature));
+
+  /** The picker on and the view picked, plus any other cookie. */
+  function playUnreadable(more: Record<string, string> = {}, env: Parameters<typeof settings>[0] = {}) {
+    settings({ picker: "1", ...env });
+    jar.values = { [TIER_VIEW_COOKIE]: "unreadable", ...more };
+  }
+
+  it("the unreadable view, signed in: the record is reported as unreadable, the shaper is still signed in, and requireEntitlements throws the try-again sentence", async () => {
+    playUnreadable();
+    readAccountEntitlement.mockResolvedValue(HIGH);
+    const resolved = await resolveEntitlementsNow();
+    expect(resolved.view).toBe("unreadable");
+    expect(resolved.userId).toBe(SHAPER);
+    expect(resolved.unreadable).toBe(true);
+    expect(resolved.signedIn).toBe(true);
+    await expect(requireEntitlements()).rejects.toThrow(TIER_UNREADABLE_MESSAGE);
+    expect(() => entitlementsOrThrow(resolved)).toThrow(TIER_UNREADABLE_MESSAGE);
+  });
+
+  it("the unreadable view never reads the account's record, and claims no paid feature even for an account whose record is on the high tier", async () => {
+    playUnreadable();
+    readAccountEntitlement.mockResolvedValue(HIGH);
+    const { entitlements } = await resolveEntitlementsNow();
+    expect(readAccountEntitlement).not.toHaveBeenCalled();
+    expect(entitlements.tier).toBe(LOWEST);
+    expect(FEATURE_IDS.filter((feature) => entitlements.has(feature))).toEqual(LOWEST_FEATURES);
+    expect(PAID_FEATURES.length).toBeGreaterThan(0);
+    for (const feature of PAID_FEATURES) expect(entitlements.has(feature), feature).toBe(false);
+  });
+
+  it("the unreadable view answers exactly what a record read that really failed answers once the new rules are on", async () => {
+    // The real thing: the switch on, no view, and the database away.
+    settings({ live: "1" });
+    readAccountEntitlement.mockRejectedValue(new Error("the database is away"));
+    const real = await resolveEntitlementsNow();
+    const realHandoff = await resolveEntitlementsHandoff();
+    const realLog = errorLog.mock.calls.map((call: unknown[]) => call.map(String));
+    expect(real.unreadable).toBe(true);
+
+    // The view, on a server whose switch is off and whose database is fine.
+    errorLog.mockClear();
+    readAccountEntitlement.mockReset();
+    readAccountEntitlement.mockResolvedValue(HIGH);
+    playUnreadable();
+    const played = await resolveEntitlementsNow();
+    const playedHandoff = await resolveEntitlementsHandoff();
+
+    expect(played.userId).toBe(real.userId);
+    expect(played.unreadable).toBe(real.unreadable);
+    expect(played.signedIn).toBe(real.signedIn);
+    expect(played.entitlements.tier).toBe(real.entitlements.tier);
+    expect(played.entitlements.live).toBe(real.entitlements.live);
+    expect(played.entitlements.limits).toEqual(real.entitlements.limits);
+    for (const feature of FEATURE_IDS) expect(played.entitlements.has(feature), feature).toBe(real.entitlements.has(feature));
+    // The page is handed the same thing, apart from the picker's own row.
+    expect({ ...playedHandoff, picker: null }).toEqual({ ...realHandoff, picker: null });
+    expect(playedHandoff.picker).toEqual({ choice: "unreadable", mode: "off" });
+    // And the server's log says the same one fixed line, naming nobody.
+    expect(errorLog.mock.calls.map((call: unknown[]) => call.map(String))).toEqual(realLog);
+    expect(readAccountEntitlement).not.toHaveBeenCalled();
+  });
+
+  it("the unreadable view is what it is in every state of the real switch: the view decides, never the setting", async () => {
+    for (const live of [undefined, "0", "interim", "1"]) {
+      playUnreadable({}, { live });
+      const resolved = await resolveEntitlementsNow();
+      expect(resolved.unreadable, String(live)).toBe(true);
+      expect(resolved.entitlements.live, String(live)).toBe(true);
+      expect(FEATURE_IDS.filter((feature) => resolved.entitlements.has(feature)), String(live)).toEqual(LOWEST_FEATURES);
+      await expect(requireEntitlements()).rejects.toThrow(TIER_UNREADABLE_MESSAGE);
+    }
+  });
+
+  it("the unreadable view over the brand stand-in's pretend shaper: signed in, unreadable, and never handed the pretend high record", async () => {
+    session.userId = null;
+    playUnreadable({ [BRAND_STAND_IN_COOKIE]: "wide" }, { brandStandIn: "1" });
+    const resolved = await resolveEntitlementsNow();
+    expect(resolved.userId).toBeNull();
+    expect(resolved.signedIn).toBe(true);
+    expect(resolved.unreadable).toBe(true);
+    expect(resolved.entitlements.tier).toBe(LOWEST);
+    for (const feature of PAID_FEATURES) expect(resolved.entitlements.has(feature), feature).toBe(false);
+    await expect(requireEntitlements()).rejects.toThrow(TIER_UNREADABLE_MESSAGE);
+    expect(readAccountEntitlement).not.toHaveBeenCalled();
+    // The same stand-in without the view is the pretend Pro shaper it has always been.
+    jar.values = { [BRAND_STAND_IN_COOKIE]: "wide" };
+    const standIn = await resolveEntitlementsNow();
+    expect(standIn.unreadable).toBe(false);
+    expect(standIn.entitlements.tier).toBe("high");
+  });
+
+  it("a signed-out visitor with the unreadable view is not unreadable: there is no record to fail to read, and nothing throws", async () => {
+    session.userId = null;
+    playUnreadable();
+    const resolved = await resolveEntitlementsNow();
+    expect(resolved.view).toBe("unreadable");
+    expect(resolved.userId).toBeNull();
+    expect(resolved.signedIn).toBe(false);
+    expect(resolved.unreadable).toBe(false);
+    await expect(requireEntitlements()).resolves.toBeDefined();
+    expect((await resolveEntitlementsHandoff()).unreadable).toBe(false);
+    expect(readAccountEntitlement).not.toHaveBeenCalled();
+    expect(errorLog).not.toHaveBeenCalled();
+    // What that visitor is answered is the lowest tier's visitor, no more.
+    jar.values = { [TIER_VIEW_COOKIE]: LOWEST };
+    const visitor = await resolveEntitlementsNow();
+    expect(resolved.entitlements.tier).toBe(visitor.entitlements.tier);
+    expect(resolved.entitlements.live).toBe(visitor.entitlements.live);
+    expect(resolved.entitlements.limits).toEqual(visitor.entitlements.limits);
+    for (const feature of FEATURE_IDS) expect(resolved.entitlements.has(feature), feature).toBe(visitor.entitlements.has(feature));
+  });
+
+  it("a signed-out visitor with the unreadable view and a brand cookie that names no brand is still a visitor", async () => {
+    session.userId = null;
+    playUnreadable({ [BRAND_STAND_IN_COOKIE]: "not-a-brand" }, { brandStandIn: "1" });
+    const resolved = await resolveEntitlementsNow();
+    expect(resolved.signedIn).toBe(false);
+    expect(resolved.unreadable).toBe(false);
+  });
+
+  it("in a production build a cookie holding the unreadable view is ignored, signed in: the real record decides and no cookie is opened (T-28-08)", async () => {
+    playUnreadable({ [BRAND_STAND_IN_COOKIE]: "wide" }, { nodeEnv: "production", brandStandIn: "1" });
+    readAccountEntitlement.mockResolvedValue(HIGH);
+    const resolved = await resolveEntitlementsNow();
+    expect(resolved.view).toBeNull();
+    expect(resolved.unreadable).toBe(false);
+    expect(resolved.entitlements.tier).toBe("high");
+    expect(readAccountEntitlement).toHaveBeenCalledTimes(1);
+    expect(cookies).not.toHaveBeenCalled();
+    await expect(requireEntitlements()).resolves.toBeDefined();
+    expect((await resolveEntitlementsHandoff()).picker).toBeNull();
+    expect(errorLog).not.toHaveBeenCalled();
+  });
+
+  it("in a production build a signed-out visitor carrying the unreadable view and the stand-in's cookie is a plain visitor (T-28-08)", async () => {
+    session.userId = null;
+    playUnreadable({ [BRAND_STAND_IN_COOKIE]: "wide" }, { nodeEnv: "production", brandStandIn: "1", live: "1" });
+    const handoff = await resolveEntitlementsHandoff();
+    expect(handoff).toMatchObject({ signedIn: false, unreadable: false, tier: LOWEST, picker: null });
+    expect(cookies).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, "", "0", "true", " 1"])("with the picker's setting %j the unreadable view's cookie is ignored and never opened", async (picker) => {
+    settings({ picker });
+    jar.values = { [TIER_VIEW_COOKIE]: "unreadable" };
+    readAccountEntitlement.mockResolvedValue(HIGH);
+    const resolved = await resolveEntitlementsNow();
+    expect(resolved.view).toBeNull();
+    expect(resolved.unreadable).toBe(false);
+    expect(resolved.entitlements.tier).toBe("high");
+    expect(cookies).not.toHaveBeenCalled();
+  });
+
+  it("a stand-in's pretend viewer seen through the unreadable view claims no paid feature, pretend Pro or not (T-28-09)", async () => {
+    playUnreadable();
+    for (const pretendPro of [true, false]) {
+      const entitlements = await standInEntitlements(pretendPro);
+      expect(FEATURE_IDS.filter((feature) => entitlements.has(feature)), String(pretendPro)).toEqual(LOWEST_FEATURES);
+    }
+    expect(readAccountEntitlement).not.toHaveBeenCalled();
+  });
+
+  it("another account's tier is never touched by the unreadable view", () => {
+    playUnreadable();
+    expect(ownerEntitlements(HIGH).has("shop-logo")).toBe(true);
+    expect(cookies).not.toHaveBeenCalled();
   });
 });
 

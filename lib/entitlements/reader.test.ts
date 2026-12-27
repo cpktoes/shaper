@@ -146,6 +146,14 @@ const ROWS: Row[] = [
   { shaper: "a signed-in low grant, switch off, seen as live-interim, is the interim shaper", record: LOW, mode: "off", signedIn: true, view: "live-interim", ...INTERIM_SHAPER },
   { shaper: "a signed-out visitor, switch off, seen as live-interim, is today's visitor", record: null, mode: "off", signedIn: false, view: "live-interim", ...TODAY_FREE },
   { shaper: "a signed-out visitor, switch on, seen as live-interim, is today's visitor", record: null, mode: "on", signedIn: false, view: "live-interim", ...TODAY_FREE },
+
+  // The sixth view (Phase 28): a shaper whose plan can't be read. Asked for the view alone, the reader answers what the
+  // lowest tier is answered with the new rules on, whatever the record and the switch say. It marks nothing: the
+  // server's seam is what says the record could not be read.
+  { shaper: "an account with no record, switch off, seen as a plan that can't be read, is answered as the lowest tier with its board counts", record: null, mode: "off", signedIn: "either", view: "unreadable", tier: "free", live: true, features: whatTheTableGives("free"), ...LIMITS.free },
+  { shaper: "a high grant, switch off, seen as a plan that can't be read, is answered as the lowest tier: the record is never trusted", record: HIGH, mode: "off", signedIn: "either", view: "unreadable", tier: "free", live: true, features: whatTheTableGives("free"), ...LIMITS.free },
+  { shaper: "a high grant, interim, seen as a plan that can't be read, is answered as the lowest tier", record: HIGH, mode: "interim", signedIn: "either", view: "unreadable", tier: "free", live: true, features: whatTheTableGives("free"), ...LIMITS.free },
+  { shaper: "a low grant, switch on, seen as a plan that can't be read, is answered as the lowest tier", record: LOW, mode: "on", signedIn: "either", view: "unreadable", tier: "free", live: true, features: whatTheTableGives("free"), ...LIMITS.free },
 ];
 
 /** Every way a row is asked: once as written, or signed in and signed out for a row that says `either`. */
@@ -389,21 +397,78 @@ describe("tierViewEnabled: the dev picker is dead in a production build (D-05)",
   });
 });
 
-describe("tierViewChoice: the picker's five views (D-06; Phase 26, D-11), and My own account is not one of them (D-18)", () => {
-  it("there are five views: the three tiers, the live site as it is today, and the live site as it will be until charging starts", () => {
-    expect(TIER_VIEWS).toEqual(["free", "low", "high", "live-today", "live-interim"]);
+describe("tierViewChoice: the picker's six views (D-06; Phase 26, D-11; Phase 28), and My own account is not one of them (D-18)", () => {
+  it("there are six views: the three tiers, the live site as it is today, the live site as it will be until charging starts, and a plan that can't be read, last", () => {
+    expect(TIER_VIEWS).toEqual(["free", "low", "high", "live-today", "live-interim", "unreadable"]);
+    expect(TIER_VIEWS).toHaveLength(6);
+    expect(TIER_VIEWS[TIER_VIEWS.length - 1]).toBe("unreadable");
   });
 
-  it.each(["free", "low", "high", "live-today", "live-interim"] as const)("%s is a view", (text) => {
+  it.each(["free", "low", "high", "live-today", "live-interim", "unreadable"] as const)("%s is a view", (text) => {
     expect(tierViewChoice(text)).toBe(text);
   });
 
-  it.each([undefined, "", "own", "my-own-account", "HIGH", "Free", "pro", "live today", "interim", "live-interim ", "LIVE-INTERIM", "toString", "__proto__"])(
-    "%j is no view",
-    (text) => {
-      expect(tierViewChoice(text)).toBeNull();
-    },
-  );
+  it.each([
+    undefined,
+    "",
+    "own",
+    "my-own-account",
+    "HIGH",
+    "Free",
+    "pro",
+    "live today",
+    "interim",
+    "live-interim ",
+    "LIVE-INTERIM",
+    "Unreadable",
+    "unreadable ",
+    "unread",
+    "toString",
+    "__proto__",
+  ])("%j is no view", (text) => {
+    expect(tierViewChoice(text)).toBeNull();
+  });
+});
+
+describe("the sixth view, a plan that can't be read (Phase 28): the reader answers the lowest tier and marks nothing", () => {
+  const records: (AccountRecord | null)[] = [null, LOW, HIGH, PRETEND_HIGH_RECORD, { grantTier: "high", grantEndsAt: TOMORROW }];
+
+  it("is answered exactly as the lowest tier's own view is, for every record, every state of the switch, signed in or not", () => {
+    for (const record of records) {
+      for (const mode of SWITCH_MODES) {
+        for (const signedIn of [true, false]) {
+          const label = `${JSON.stringify(record)} ${mode} ${signedIn}`;
+          const played = entitlementsFor({ record, mode, signedIn, view: "unreadable", now: NOW });
+          const lowest = entitlementsFor({ record, mode, signedIn, view: TIER_IDS[0], now: NOW });
+          expect(played.tier, label).toBe(lowest.tier);
+          expect(played.live, label).toBe(lowest.live);
+          expect(featuresOf(played), label).toEqual(featuresOf(lowest));
+          expect(played.limits, label).toEqual(lowest.limits);
+        }
+      }
+    }
+  });
+
+  it("claims nothing a paid tier adds, even when handed a record on the high tier", () => {
+    const played = entitlementsFor({ record: PRETEND_HIGH_RECORD, mode: "interim", signedIn: true, view: "unreadable", now: NOW });
+    expect(played.tier).toBe(TIER_IDS[0]);
+    expect(featuresOf(played)).toEqual(whatTheTableGives(TIER_IDS[0]));
+    for (const feature of FEATURE_IDS.filter((id) => !whatTheTableGives(TIER_IDS[0]).includes(id))) {
+      expect(played.has(feature), feature).toBe(false);
+    }
+  });
+
+  it("the answer has no word of its own for unreadable: the seam hands that to the page beside it", () => {
+    const played = entitlementsFor({ record: null, mode: "off", signedIn: true, view: "unreadable", now: NOW });
+    expect(Object.keys(played).sort()).toEqual(["has", "limits", "live", "tier"]);
+    expect(toHandoff(played, { unreadable: true, signedIn: true, picker: { choice: "unreadable", mode: "off" } })).toMatchObject({
+      unreadable: true,
+      signedIn: true,
+      live: true,
+      picker: { choice: "unreadable", mode: "off" },
+    });
+    expect(toHandoff(played, { unreadable: false, signedIn: false, picker: null }).unreadable).toBe(false);
+  });
 });
 
 describe("the picker's cookie", () => {
@@ -411,7 +476,7 @@ describe("the picker's cookie", () => {
     expect(TIER_VIEW_COOKIE).toBe("shaper-tier-view");
   });
 
-  it.each(["free", "low", "high", "live-today", "live-interim"] as const)("picking %s names the cookie, the view and the whole site, and sets no max-age", (view) => {
+  it.each(["free", "low", "high", "live-today", "live-interim", "unreadable"] as const)("picking %s names the cookie, the view and the whole site, and sets no max-age", (view) => {
     const assignment = tierViewCookieString(view);
     expect(assignment).toBe(`shaper-tier-view=${view}; path=/; SameSite=Lax`);
     expect(assignment).not.toMatch(/max-age|expires/i);

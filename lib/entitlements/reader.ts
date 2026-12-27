@@ -27,11 +27,16 @@
  * never writes anything: it only changes the answer for the browser that carries the picker's cookie. The picker's
  * other choice, My own account, is not a view at all: it is the absence of the cookie.
  *
+ * The sixth view (Phase 28): a signed-in shaper whose plan can't be read for a moment. Here it is answered as the
+ * lowest tier with the new rules on, which is what an account whose record could not be read is answered once
+ * charging has started. This file does not say "unreadable": the server's seam does, beside the answer, exactly as it
+ * does when a real read fails (`lib/entitlements-server.ts`).
+ *
  * Pure on purpose: it imports only the tier table (`lib/entitlements/purity.test.ts`), so it never reaches a database,
  * Clerk, React or Stripe.
  */
 
-import { FEATURES, FEATURE_IDS, GRANT_TIERS, LIMITS, TODAY_PRO_FEATURES, tierHas, type FeatureId, type TierId } from "./tier-table";
+import { FEATURES, FEATURE_IDS, GRANT_TIERS, LIMITS, TIER_IDS, TODAY_PRO_FEATURES, tierHas, type FeatureId, type TierId } from "./tier-table";
 
 /** The server setting that is the go-live switch (D-01). Never a `NEXT_PUBLIC_` setting: the browser never reads it. */
 export const TIERS_LIVE_ENV = "SHAPER_TIERS_LIVE";
@@ -54,11 +59,11 @@ export const SWITCH_MODES = ["off", "interim", "on"] as const;
 export type SwitchMode = (typeof SWITCH_MODES)[number];
 
 /**
- * The picker's five views: the three tiers with the new rules on (D-06), the live site as it is today, and the live
- * site as it will be until charging starts (Phase 26, D-11). My own account (D-18) is deliberately not one of them: it
- * is no cookie at all.
+ * The picker's six views: the three tiers with the new rules on (D-06), the live site as it is today, the live site as
+ * it will be until charging starts (Phase 26, D-11), and a signed-in shaper whose plan can't be read (Phase 28). My own
+ * account (D-18) is deliberately not one of them: it is no cookie at all.
  */
-export const TIER_VIEWS = ["free", "low", "high", "live-today", "live-interim"] as const;
+export const TIER_VIEWS = ["free", "low", "high", "live-today", "live-interim", "unreadable"] as const;
 
 export type TierView = (typeof TIER_VIEWS)[number];
 
@@ -145,7 +150,9 @@ function interimAnswer(grant: TierId | null, signedIn: boolean): Entitlements {
  * 2. A view of `free`, `low` or `high` answers as that tier with the new rules on, whatever the record and switch say.
  * 3. A view of `live-today` answers from the real record as if the switch were off.
  * 4. A view of `live-interim` answers from the real record and the real sign-in as if the switch were at interim.
- * 5. Otherwise the switch's state decides: `on` is the tier table, `interim` is the interim answer, and `off` (or
+ * 5. A view of `unreadable` answers as the lowest tier with the new rules on, whatever the record and switch say: no
+ *    record is trusted while one can't be read. The server marks that answer unreadable for a signed-in shaper.
+ * 6. Otherwise the switch's state decides: `on` is the tier table, `interim` is the interim answer, and `off` (or
  *    anything that is none of the three) is today's site.
  *
  * `signedIn` counts only when it is exactly `true`, and it changes the answer in the interim state alone: off and on
@@ -160,6 +167,7 @@ export function entitlementsFor(input: {
 }): Entitlements {
   const { record, mode, signedIn, view, now } = input;
   if (view === "free" || view === "low" || view === "high") return tieredAnswer(view);
+  if (view === "unreadable") return tieredAnswer(TIER_IDS[0]);
   const grant = liveGrantTier(record, now);
   if (view === "live-today") return todayAnswer(grant);
   if (view === "live-interim") return interimAnswer(grant, signedIn === true);
@@ -187,7 +195,7 @@ export function tierViewEnabled(input: { nodeEnv: string | undefined; flag: stri
   return input.nodeEnv !== "production" && input.flag === "1";
 }
 
-/** The view a cookie names, or null for no cookie or anything that is not exactly one of the five views. */
+/** The view a cookie names, or null for no cookie or anything that is not exactly one of the six views. */
 export function tierViewChoice(raw: string | undefined): TierView | null {
   return TIER_VIEWS.find((view) => view === raw) ?? null;
 }
