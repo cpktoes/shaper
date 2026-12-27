@@ -150,11 +150,34 @@ describe("the open board's copy — what is written", () => {
     }
   });
 
-  it("a copy whose saved-board link is not trusted (no owner) reads private: the Shop state belongs to the saved board", () => {
+  it("every copy written now carries the mark that its private can be believed (Phase 27, D-28)", () => {
+    expect(JSON.parse(openBoardCopyJson(FIXTURE, { ...SAVED_ROW, shop: "private" })).shopSeen).toBe(2);
+    expect(parseOpenBoardCopy(openBoardCopyJson(FIXTURE, { ...SAVED_ROW, shop: "private" }))!.shop).toBe("private");
+  });
+
+  it("an older copy's private reads as not known: it may have been filled in from no word at all", () => {
+    const written = JSON.parse(openBoardCopyJson(FIXTURE, { ...SAVED_ROW, shop: "private" }));
+    delete written.shopSeen;
+    const copy = parseOpenBoardCopy(JSON.stringify(written));
+    expect(copy).not.toBeNull();
+    expect(copy!.shop).toBeNull();
+    expect(copy!.modelId).toBe("m-1");
+    expect(copy!.snapshot.boardName).toBe("Reload test");
+  });
+
+  it("an older copy's public and hidden are kept", () => {
+    for (const shop of ["public", "hidden"] as const) {
+      const written = JSON.parse(openBoardCopyJson(FIXTURE, { ...SAVED_ROW, shop }));
+      delete written.shopSeen;
+      expect(parseOpenBoardCopy(JSON.stringify(written))!.shop, shop).toBe(shop);
+    }
+  });
+
+  it("a copy whose saved-board link is not trusted (no owner) has no Shop state: that belongs to the saved board", () => {
     const copy = parseOpenBoardCopy(JSON.stringify({ ...envelope({ ...SAVED_ROW, shop: "public" }), ownerId: null }));
     expect(copy).not.toBeNull();
     expect(copy!.modelId).toBeNull();
-    expect(copy!.shop).toBe("private");
+    expect(copy!.shop).toBeNull();
   });
 
   it("the key is app-named and never mentions zoom (viewer-zoom.spec.ts checks storage for it)", () => {

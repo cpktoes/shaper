@@ -69,7 +69,7 @@ export function SaveButton() {
     try {
       const result = await setModelLocked(id, false);
       if (result.saved) {
-        setOpenBoardLocked(false);
+        setOpenBoardLocked(id, false);
         setUnlockState(null);
         return;
       }

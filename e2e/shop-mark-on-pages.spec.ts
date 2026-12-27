@@ -558,6 +558,136 @@ test.describe("the mark comes back with the board kept in the browser", () => {
   });
 });
 
+/**
+ * A board opened while its Shop choice is still on its way (Phase 27, second review CR-02): the editor takes the choice just
+ * made, so when the server then refuses it, or the request never lands, the editor goes back to what the server holds.
+ */
+test.describe("the open board goes back when its Shop choice fails", () => {
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "android", "one phone (the iPhone) proves it beside the computer");
+    test.setTimeout(150_000);
+    await quietRack(page);
+  });
+
+  /** Holds the rack's next save on the wire. `fail` loses it, as a dropped connection does; `send` lets the server answer. */
+  async function holdNextSave(page: Page) {
+    let release: (lost: boolean) => void = () => {};
+    const held = new Promise<boolean>((resolve) => {
+      release = resolve;
+    });
+    await page.route(`**${RACK_STAND_IN_ROUTE}**`, async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      if (await held) return route.abort("connectionfailed");
+      return route.fallback();
+    });
+    return { fail: () => release(true), send: () => release(false) };
+  }
+
+  /** Waits for the save the next press sends to be answered in full. */
+  async function saved(page: Page, press: () => Promise<void>) {
+    const answer = page.waitForResponse((response) => response.request().method() === "POST" && response.ok(), SERVER);
+    await press();
+    await (await answer).finished();
+  }
+
+  const barMark = (page: Page, words: string) => visibleBar(page).getByRole("img", { name: words });
+
+  test("pm17. a public board ticked private and opened at once says nothing of being private once the request fails", async ({
+    page,
+  }) => {
+    await brandStandIn(page, "wide");
+    await openRack(page);
+    const menu = await openMenu(page, FIRST.name);
+    await saved(page, () => menu.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.makePublic }).click());
+    // Opened afresh, so the rack's own row for the board is the public one.
+    await openRack(page);
+
+    const request = await holdNextSave(page);
+    const again = await openMenu(page, FIRST.name);
+    await again.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.inShop }).click();
+    await openFromCaption(page, FIRST.name);
+    // Opened the way the shaper just left it, before the server has answered.
+    await expect(barMark(page, SHOP_COPY.mark.pagePrivate)).toBeVisible(SERVER);
+
+    request.fail();
+    await expect(barMark(page, SHOP_COPY.mark.pagePublic)).toBeVisible(SERVER);
+    await expect(barMark(page, SHOP_COPY.mark.pagePrivate)).toHaveCount(0);
+  });
+
+  test("pm18. a private board ticked public and opened at once goes back to private when the server refuses its name", async ({
+    page,
+  }) => {
+    await brandStandIn(page, "wide");
+    await openRack(page);
+    const menu = await openMenu(page, FIRST.name);
+    await menu.getByRole("menuitem", { name: "Rename" }).click();
+    const rename = page.getByRole("dialog", { name: "Rename board" });
+    await rename.getByLabel("Board name").fill("Sh1t Stick");
+    await saved(page, () => rename.getByRole("button", { name: "Save" }).click());
+    await openRack(page);
+
+    const request = await holdNextSave(page);
+    const again = await openMenu(page, "Sh1t Stick");
+    await again.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.makePublic }).click();
+    await openFromCaption(page, "Sh1t Stick");
+    await expect(barMark(page, SHOP_COPY.mark.pagePublic)).toBeVisible(SERVER);
+
+    request.send();
+    await expect(barMark(page, SHOP_COPY.mark.pagePrivate)).toBeVisible(SERVER);
+    await expect(barMark(page, SHOP_COPY.mark.pagePublic)).toHaveCount(0);
+  });
+
+  test("pm19. as the founder, a hidden board opened while Unhide is on its way goes back to hidden when the request fails", async ({
+    page,
+  }, testInfo) => {
+    await brandStandIn(page, "wide");
+    await shopStandIn(page, "founder");
+    await openRack(page);
+    await turnBoard(page, testInfo.project.name, HIDDEN.id);
+
+    const request = await holdNextSave(page);
+    const menu = await openMenu(page, HIDDEN.name);
+    await menu.locator("[data-rack-unhide]").click();
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await turnBoard(page, testInfo.project.name, HIDDEN.id);
+    await openFromCaption(page, HIDDEN.name);
+    await expect(barMark(page, SHOP_COPY.mark.pagePublic)).toBeVisible(SERVER);
+
+    request.fail();
+    await expect(barMark(page, SHOP_COPY.mark.pageHidden)).toBeVisible(SERVER);
+    await expect(barMark(page, SHOP_COPY.mark.pagePublic)).toHaveCount(0);
+  });
+
+  test("pm20. a failure that lands after another board was opened leaves that board's mark alone", async ({
+    page,
+  }, testInfo) => {
+    await brandStandIn(page, "wide");
+    await openRack(page);
+    const menu = await openMenu(page, FIRST.name);
+    await saved(page, () => menu.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.makePublic }).click());
+    await openRack(page);
+
+    const request = await holdNextSave(page);
+    const again = await openMenu(page, FIRST.name);
+    await again.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.inShop }).click();
+    await openFromCaption(page, FIRST.name);
+    await backToRack(page);
+    await turnBoard(page, testInfo.project.name, SECOND.id);
+    await captionFor(page, SECOND.name).getByRole("button", { name: RACK_COPY.open }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Discard & Open" }).click();
+    await page.waitForURL("**/design/outline");
+    await expect(barMark(page, SHOP_COPY.mark.pagePrivate)).toBeVisible(SERVER);
+
+    const lost = page.waitForEvent("requestfailed", SERVER);
+    request.fail();
+    await lost;
+    // A deliberate wait for something that must not happen: the failed request's own handling runs after it.
+    await page.waitForTimeout(3_000);
+    await expect(barMark(page, SHOP_COPY.mark.pagePrivate)).toBeVisible();
+    await expect(barMark(page, SHOP_COPY.mark.pagePublic)).toHaveCount(0);
+  });
+});
+
 test.describe("the Shop's mark in the tab band on a computer", () => {
   test.beforeEach(async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "the computer's band; the phones' band and bar are below");

@@ -50,6 +50,13 @@ export const OPEN_BOARD_STORAGE_KEY = "shaper-open-board";
  * carries can be read forgivingly (or ignored) without touching any saved board. */
 export const OPEN_BOARD_COPY_VERSION = 1;
 
+/**
+ * The mark on a copy whose "private" can be believed (Phase 27, D-28). From 2026-12-13 until then a copy with no word of
+ * its Shop state was read as private and written back that way, so a copy without this mark may say private about a board
+ * that is in the Shop. Its own field, not a new copy version, so an older copy still brings its board back.
+ */
+const SHOP_SEEN_MARK = 2;
+
 /** How long after the last change the copy is written. A slider drag changes the board many
  * times a second; only the last of them needs writing. The page also writes it at once as it goes
  * away or is hidden, so this wait never loses an edit. */
@@ -76,8 +83,9 @@ export interface OpenBoardBookkeeping {
   /**
    * Where that saved board stands with the Community Board Shop (quick 261213-fah): `public`, `hidden` or `private`. It
    * belongs to the saved board, like the lock, so no row, no Shop state. Optional, so a copy written before this change
-   * still reads: as null, not known, and the board shows no mark until it is opened again from the rack. Never as private,
-   * because a private board is marked so (Phase 27, D-28) and the board may well be in the Shop.
+   * still reads: as null, not known, and the board shows no mark until its next save or until it is opened again from the
+   * rack. Never as private, because a private board is marked so (Phase 27, D-28) and the board may well be in the Shop —
+   * which is why an older copy that says `private` in so many words reads as not known too (`SHOP_SEEN_MARK`).
    */
   shop?: RackShopState | null;
 }
@@ -114,6 +122,8 @@ const envelopeSchema = z.object({
   // Quick 261213-fah: optional, so an older copy still reads; a value this reader does not recognise reads as absent
   // (not known) rather than costing the shaper their board.
   shop: z.enum(["private", "public", "hidden"]).optional().catch(undefined),
+  // Phase 27: absent on a copy written before the private mark, whose "private" is then not believed.
+  shopSeen: z.literal(SHOP_SEEN_MARK).optional().catch(undefined),
 });
 
 /** The copy as text, ready to store: a save's own snapshot plus the bookkeeping. */
@@ -127,6 +137,7 @@ export function openBoardCopyJson(fields: DesignSnapshotFields, bookkeeping: Ope
     dirty: bookkeeping.dirty,
     startedFromBoard: bookkeeping.startedFromBoard ?? null,
     shop: bookkeeping.shop ?? null,
+    shopSeen: SHOP_SEEN_MARK,
   });
 }
 
@@ -135,8 +146,8 @@ export function openBoardCopyJson(fields: DesignSnapshotFields, bookkeeping: Ope
  * read through `parseSnapshot`, the same reader a saved board takes when it is reopened, so an older
  * saved-board version comes back by that reader's own rules and an out-of-range board is refused.
  * A saved board is kept only with its account; without one the board comes back unsaved (and
- * unlocked and private, since the lock and the Shop state belong to the saved board), its unsaved
- * changes still marked.
+ * unlocked, with no Shop state, since both belong to the saved board), its unsaved changes still
+ * marked.
  */
 export function parseOpenBoardCopy(raw: string | null, options?: ParseSnapshotOptions): OpenBoardCopy | null {
   if (raw === null) return null;
@@ -156,11 +167,12 @@ export function parseOpenBoardCopy(raw: string | null, options?: ParseSnapshotOp
   }
   const { modelId, ownerId, locked, dirty } = envelope.data;
   const startedFromBoard = envelope.data.startedFromBoard ?? null;
-  const shop = envelope.data.shop ?? null;
+  const stored = envelope.data.shop ?? null;
+  const shop = stored === "private" && envelope.data.shopSeen === undefined ? null : stored;
   const trusted = typeof modelId === "string" && modelId !== "" && typeof ownerId === "string" && ownerId !== "";
   return trusted
     ? { snapshot, modelId, ownerId, locked, dirty, startedFromBoard, shop }
-    : { snapshot, modelId: null, ownerId: null, locked: false, dirty, startedFromBoard, shop: "private" };
+    : { snapshot, modelId: null, ownerId: null, locked: false, dirty, startedFromBoard, shop: null };
 }
 
 /** Where the copy lives for the rest of this page's life when the browser refuses storage. */

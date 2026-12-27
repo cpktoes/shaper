@@ -130,7 +130,7 @@ function respond(calls: Call[]): unknown {
     throw new Error(`unexpected select of ${fields}`);
   }
   if (first.method === "insert" && first.args[0] === models) return [{ id: NEW_ID }];
-  if (first.method === "update" && first.args[0] === models) return [{ id: BOARD_ID }];
+  if (first.method === "update" && first.args[0] === models) return [{ id: BOARD_ID, isPublic: false, hiddenAt: null }];
   throw new Error(`unexpected ${first.method}`);
 }
 
@@ -215,7 +215,7 @@ describe("saveModel's first save without a display name (quick 261215-s5k, R1, R
 
   it("saves over a board that already has a home with no name, and never reads the name", async () => {
     const result = await saveModel(BOARD_ID, "Salt Fish", DESIGN);
-    expect(result).toEqual({ ok: true, id: BOARD_ID });
+    expect(result).toEqual({ ok: true, id: BOARD_ID, shop: "private" });
     expect(boardUpdates()).toHaveLength(1);
     expect(readDisplayNamePreference).not.toHaveBeenCalled();
   });
@@ -223,7 +223,7 @@ describe("saveModel's first save without a display name (quick 261215-s5k, R1, R
   it("saving over a board that already has a home never asks for the account's tier, even when it can't be read (Phase 25)", async () => {
     accountRecordIs(null, { unreadable: true });
     const result = await saveModel(BOARD_ID, "Salt Fish", DESIGN);
-    expect(result).toEqual({ ok: true, id: BOARD_ID });
+    expect(result).toEqual({ ok: true, id: BOARD_ID, shop: "private" });
     expect(boardUpdates()).toHaveLength(1);
     expect(boardUpdates()[0]).not.toHaveProperty("isPublic");
     expect(resolveEntitlements).not.toHaveBeenCalled();
@@ -396,5 +396,40 @@ describe("the screens answer the refusal (quick 261215-s5k, R3)", () => {
     const button = codeOf("components/design/save-button.tsx");
     expect(button).toMatch(/error instanceof NoDisplayNameError\)\s*resumeSaveAfterName\.current\s*=\s*name/);
     expect(button).toMatch(/displayName\s*!==\s*null\s*&&\s*!askedByServer\s*&&\s*waiting\s*!==\s*null/);
+  });
+});
+
+/**
+ * Phase 27 (D-28, second review CR-01): a design screen says "Private" from what the browser last remembered, so every save
+ * of a saved board answers where that board stands now, read from the row the update itself wrote.
+ */
+describe("saveModel's answer for a saved board says where it stands in the Shop (Phase 27, D-28)", () => {
+  /** The update writes this row; with `null` it matches nothing and the lock read answers. */
+  function savedRowIs(row: { isPublic: boolean; hiddenAt: Date | null } | null, options: { locked?: boolean } = {}) {
+    fake.state.respond = (calls) => {
+      const [first] = calls;
+      if (first.method === "update") return row === null ? [] : [{ id: BOARD_ID, ...row }];
+      if (first.method === "select" && options.locked) return [{ locked: true }];
+      return respond(calls);
+    };
+  }
+
+  it.each([
+    ["public", { isPublic: true, hiddenAt: null }],
+    ["private", { isPublic: false, hiddenAt: null }],
+    ["hidden", { isPublic: true, hiddenAt: new Date("2026-12-13T12:00:00Z") }],
+  ] as const)("answers %s from the row the update wrote, with no second statement", async (shop, row) => {
+    savedRowIs(row);
+    expect(await saveModel(BOARD_ID, "Salt Fish", DESIGN)).toEqual({ ok: true, id: BOARD_ID, shop });
+    expect(fake.state.statements).toHaveLength(1);
+    const returned = fake.state.statements[0].find((call) => call.method === "returning")?.args[0];
+    expect(Object.keys(returned as object).sort()).toEqual(["hiddenAt", "id", "isPublic"]);
+    expect(boardUpdates()[0]).not.toHaveProperty("isPublic");
+    expect(boardUpdates()[0]).not.toHaveProperty("hiddenAt");
+  });
+
+  it("says nothing about the Shop when the board is locked and nothing was written", async () => {
+    savedRowIs(null, { locked: true });
+    expect(await saveModel(BOARD_ID, "Salt Fish", DESIGN)).toStrictEqual({ ok: true, id: BOARD_ID, locked: true });
   });
 });

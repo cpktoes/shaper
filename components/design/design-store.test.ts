@@ -632,10 +632,10 @@ describe("design-store.tsx — the open board's Shop state, beside its lock (qui
     expect(memo("historySnapshot").deps).not.toMatch(/\bshop\b/);
   });
 
-  it("a new board starts private", () => {
+  it("a new board has no Shop state: there is no saved board to have one (Phase 27, D-28)", () => {
     const start = SOURCE.indexOf("const DEFAULT_DESIGN_STATE: DesignState =");
     expect(start).toBeGreaterThanOrEqual(0);
-    expect(balancedFrom(SOURCE, SOURCE.indexOf("{", start))).toMatch(/\bshop:\s*"private"/);
+    expect(balancedFrom(SOURCE, SOURCE.indexOf("{", start))).toMatch(/\bshop:\s*null,/);
   });
 
   it("setOpenBoardShop is bookkeeping: it writes only the Shop state, never marks the board dirty and never starts it", () => {
@@ -679,25 +679,126 @@ describe("design-store.tsx — the open board's Shop state is kept, dropped and 
     expect(effectHolding("readOpenBoardCopy(")).toMatch(/shop:\s*copy\.shop/);
   });
 
-  it("the owner rule's drop makes the board private along with dropping its row and lock", () => {
-    expect(effectHolding("reconcileOpenBoardOwner(")).toMatch(/modelId:\s*null,\s*locked:\s*false,\s*shop:\s*"private"/);
+  it("the owner rule's drop takes the Shop state away along with the row and the lock", () => {
+    expect(effectHolding("reconcileOpenBoardOwner(")).toMatch(/modelId:\s*null,\s*locked:\s*false,\s*shop:\s*null\b/);
   });
 
   it("a board whose saved row goes (setModelId(null)) has no Shop state", () => {
-    expect(handler("setModelId")).toMatch(/shop:\s*next === null \? "private" : prev\.shop/);
+    expect(handler("setModelId")).toMatch(/shop:\s*next === null \? null : prev\.shop/);
   });
 
   it("the first save takes the server's answer: saveForFirstTime hands result.isPublic to markSaved, which writes shop", () => {
-    expect(handler("saveForFirstTime")).toMatch(/markSaved\(result\.id,\s*name,\s*result\.isPublic === true \? "public" : "private"\)/);
-    expect(handler("markSaved")).toMatch(/const markSaved = \(id: string, name: string, shop: RackShopState\)/);
+    // An answer with no word of it is not known, never private.
+    expect(handler("saveForFirstTime")).toMatch(
+      /const shop = result\.isPublic === undefined \? null : result\.isPublic \? "public" : "private";/,
+    );
+    expect(handler("saveForFirstTime")).toMatch(/markSaved\(result\.id,\s*name,\s*shop,/);
+    expect(handler("markSaved")).toMatch(
+      /const markSaved = \(id: string, name: string, shop: RackShopState \| null, editedSince: boolean\)/,
+    );
     expect(handler("markSaved")).toMatch(/\n\s+shop,\s*\n/);
   });
 
   it("the server's first save answers whether the new board joined the Shop, and only its insert does", () => {
     const actions = stripComments(readFileSync(new URL("../../app/design/actions.ts", import.meta.url), "utf8"));
-    expect(actions).toMatch(/\|\s*\{\s*ok:\s*true;\s*id:\s*string;\s*locked\?:\s*true;\s*isPublic\?:\s*boolean\s*\}/);
+    expect(actions).toMatch(/\|\s*\{\s*ok:\s*true;\s*id:\s*string;\s*locked\?:\s*true;\s*isPublic\?:\s*boolean;\s*shop\?:\s*RackShopState\s*\}/);
     expect(actions).toContain("return { ok: true, id: row.id, isPublic };");
     expect(actions.split("isPublic };").length - 1).toBe(1);
+  });
+
+  it("every save of a saved board takes where it stands from the answer, and keeps what it knew when there is none (Phase 27, D-28)", () => {
+    expect(handler("performSave")).toMatch(/shop:\s*result\.shop \?\? prev\.shop,/);
+    // The locked answer changes the lock and the status alone.
+    const body = handler("performSave");
+    expect(balancedFrom(body, body.indexOf("if (result.locked)"))).not.toMatch(/\bshop\b/);
+    expect(body.slice(body.indexOf("if (result.locked)"), body.indexOf("shop: result.shop"))).toContain("return;");
+  });
+
+  it("an answer for a board that is no longer the open one changes nothing about the new one", () => {
+    const body = handler("performSave");
+    const guard = /if \(openModelIdRef\.current !== modelIdAtSaveTime\) return;/g;
+    // One for the server's answer and one for a failure, each before anything is changed.
+    expect([...body.matchAll(guard)]).toHaveLength(2);
+    const answered = body.slice(body.indexOf(".then("), body.indexOf(".catch("));
+    const failed = body.slice(body.indexOf(".catch("), body.indexOf(".finally("));
+    for (const part of [answered, failed]) {
+      const at = part.search(guard);
+      expect(at).toBeGreaterThanOrEqual(0);
+      expect(part.slice(0, at)).not.toMatch(/setState\(|lockedRef\.current =|consecutiveFailuresRef\.current/);
+    }
+    expect(SOURCE).toMatch(/useEffect\(\(\) => \{\s*openModelIdRef\.current = state\.modelId;/);
+  });
+});
+
+describe("design-store.tsx — private is written only where a server said so (Phase 27, D-28)", () => {
+  it("never stands in for no saved board or for no word from the server", () => {
+    expect(SOURCE).not.toMatch(/shop:[^,;\n]*"private"/);
+  });
+});
+
+describe("design-store.tsx — a first save's answer lands only on the board it was sent for", () => {
+  const BUMP = /boardOnScreenRef\.current \+= 1;/g;
+
+  it("every path that replaces the whole board counts it, and nothing else does", () => {
+    for (const name of ["applyPreset", "applyModel", "applyBoardFile"]) {
+      expect([...handler(name).matchAll(BUMP)], name).toHaveLength(1);
+    }
+    const restore = balancedFrom(SOURCE, SOURCE.lastIndexOf("useEffect(", SOURCE.indexOf("readOpenBoardCopy(")));
+    expect([...restore.matchAll(BUMP)]).toHaveLength(1);
+    // Those four are the only writes of a whole board; an edit, a rename, Undo, a lock and a Shop change never count.
+    expect([...SOURCE.matchAll(/setState\(\(\) =>/g)]).toHaveLength(4);
+    expect([...SOURCE.matchAll(BUMP)]).toHaveLength(4);
+  });
+
+  it("an answer for a board that has left the screen marks nothing, asks nothing and refuses nothing", () => {
+    const body = handler("saveForFirstTime");
+    expect(body).toMatch(/const board = boardOnScreenRef\.current;/);
+    const guard = body.indexOf("if (boardOnScreenRef.current !== board) return;");
+    expect(guard).toBeGreaterThan(body.indexOf("await saveModel("));
+    for (const later of ["askForDisplayName()", "new NoDisplayNameError()", "new BlockedNameError()", "markSaved("]) {
+      expect(body.indexOf(later), later).toBeGreaterThan(guard);
+    }
+    // A request that fails late is kept from the board on screen too.
+    expect(body).toMatch(/catch \(error\) \{\s*if \(boardOnScreenRef\.current === board\) throw error;/);
+  });
+
+  it("a second press joins the save on its way only for the same board", () => {
+    const body = handler("saveForFirstTime");
+    expect(body).toMatch(/if \(firstSaveRef\.current\?\.board === board\) return firstSaveRef\.current\.running;/);
+    expect(body).toMatch(/firstSaveRef\.current = \{ board, running \};/);
+    // An older save finishing never clears a newer board's.
+    expect(body).toMatch(/if \(firstSaveRef\.current\?\.board === board\) firstSaveRef\.current = null;/);
+  });
+
+  it("an edit made between the press and the answer stays unsaved, for autosave to send", () => {
+    const body = handler("saveForFirstTime");
+    expect(body).toMatch(/const sent = designSnapshotFieldsRef\.current;/);
+    expect(body).toMatch(/\{ \.\.\.sent, boardName: name \}/);
+    expect(body).toMatch(/markSaved\(result\.id,\s*name,\s*shop,\s*designSnapshotFieldsRef\.current !== sent\)/);
+    expect(handler("markSaved")).toMatch(/\n\s+dirty: editedSince,/);
+  });
+});
+
+describe("design-store.tsx — a late answer about a saved board changes only that board's lock and Shop state", () => {
+  it("both setters take the board's id and do nothing unless it is the board open now", () => {
+    const guard = /^[^{]*\{\s*if \(openModelIdRef\.current !== modelId\) return;/;
+    for (const name of ["setOpenBoardLocked", "setOpenBoardShop"]) {
+      const body = handler(name);
+      expect(body, name).toMatch(new RegExp(`const ${name} = \\(modelId: string, next: `));
+      expect(body.slice(body.indexOf("=>")), name).toMatch(guard);
+    }
+  });
+
+  it("every caller names the board it is about, rather than checking for itself", () => {
+    const files = ["../setup/board-rack.tsx", "../setup/setup-screen.tsx", "./save-button.tsx"];
+    for (const file of files) {
+      const source = stripComments(readFileSync(new URL(file, import.meta.url), "utf8"));
+      const calls = [...source.matchAll(/setOpenBoard(?:Locked|Shop)\(([^,()]*)/g)];
+      expect(calls.length, file).toBeGreaterThan(0);
+      for (const [call, first] of calls) expect(first, `${file}: ${call}`).toMatch(/^(model\.id|id)$/);
+      // A ref read when the rack was left is stale by the time a late answer arrives.
+      expect(source, file).not.toContain("openId");
+    }
   });
 });
 
