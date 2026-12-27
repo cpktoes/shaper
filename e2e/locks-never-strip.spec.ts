@@ -176,7 +176,8 @@ async function pickChannels(page: Page, count: number): Promise<void> {
   const option = `${count} channels`;
   await expect(async () => {
     await channelsMenu(page).click();
-    await page.getByRole("option", { name: option, exact: true }).click({ timeout: 2_000 });
+    // A tap on a busy Mac's WebKit can take longer than two seconds to report back, after the pick has already landed.
+    await page.getByRole("option", { name: option, exact: true }).click({ timeout: 10_000 });
     await expect(channelsMenu(page).locator("[data-slot=select-value]")).toHaveText(option, { timeout: 2_000 });
   }).toPass({ timeout: 60_000 });
 }

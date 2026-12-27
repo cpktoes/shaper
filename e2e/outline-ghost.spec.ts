@@ -498,7 +498,8 @@ test.describe("the ghost rule, on every project — O-1, off paper, off every ot
     await expect(page.locator("[data-outline-ghost]")).toHaveCount(0);
 
     await page.locator('a[href="/"]').filter({ visible: true }).first().dispatchEvent("click");
-    await expect(page.locator("[data-board-silhouette='outline']").first()).toBeVisible();
+    // The home page may be built for the first time here, so it gets the same wait as SUMMARY's pages above.
+    await expect(page.locator("[data-board-silhouette='outline']").first()).toBeVisible({ timeout: 30_000 });
     await expect(page.locator("[data-outline-ghost]")).toHaveCount(0);
   });
 });
