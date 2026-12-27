@@ -102,3 +102,13 @@ menu on a phone.
 ---
 
 _Verifier: Claude (gsd-verifier)_
+
+## Go-live, 2026-12-27 (main 6344b1ab)
+
+- **D-04, the live list:** the founder ran `--belly-rail-report` on production before the push. 590 saved boards, all open;
+  51 with a cut that lifts a Symmetrical rail, 50 of them counted as moved, all upward: 10 by 1 L or more, 10 by half a litre to 1 L, the
+  other 31 by less or not at all. The largest was +2.45 L on a 78.52 L board. The last line read "boards that moved but
+  should not have: 0 — every saved board was checked". He saw the list with the before and after litres, then pushed.
+- **Live check, signed out:** `e2e/symmetrical-belly.spec.ts` run against www.shaperassistant.com, 4 of 4 on each of the
+  computer, iPhone and Android profiles; the new BOTTOM, GUIDE and rack-menu words are in the scripts the site serves.
+- Not checked live by hand: the rack menu's new words on a signed-in account.
