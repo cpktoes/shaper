@@ -17,6 +17,7 @@
 import type { BlankRecord, BoardBlank } from "./blank";
 import {
   BOTTOM_FLOOR,
+  BOTTOM_SECTIONS,
   NOTCH_WALL_MIN,
   bottomHasChannels,
   bottomHasCut,
@@ -27,11 +28,13 @@ import {
   bottomWallSampler,
   channelFoamOff,
   channelWallsAt,
+  cutFoamOff,
   liftsFoamOff,
   resolveBottom,
   sectionsFoamOff,
   type BoardBottom,
   type BottomBoard,
+  type BottomSectionKey,
   type ResolvedBottom,
 } from "./bottom";
 import { prepareBlank, thinningStartsOf, type PreparedBlank } from "./blank-fit";
@@ -49,9 +52,11 @@ import { liftsCountOnce } from "./rail-lift";
 import { curveHalfWidthAt, narrowestOutlineAt, outlineForFins, wingShareAt } from "./wings";
 import { resolveWingStations } from "./wing-lock";
 import {
+  boardSections,
   computeCrossSectionVolume,
   computeCrossSectionVolumeWith,
   computeVolume,
+  type BoardSection,
   type CrossSectionVolumeInput,
   type CrossSectionVolumeResult,
   type RailAnchorStations,
@@ -223,6 +228,38 @@ export function designCrossSectionInput(
       : {}),
     ...(cut && resolved && bottomHasLift(resolved) ? { liftsOffAt: bottomLiftsSampler(resolved, cut.board) } : {}),
   };
+}
+
+/** Two sections cut the same area within this, in square millimetres: no foam between them, only rounding. */
+const SAME_SECTION_AREA = 1e-6;
+
+/**
+ * The vees and bellies that take no foam off this board (quick 261226-skr, D-02): a Symmetrical rail already rolls deeper
+ * than the cut everywhere it reaches, so BOTTOM says so. It is judged on the whole board and only by what it means: the
+ * board's sections are worked out again with that one cut's Depth at 0 and everything else as it is, and the cut is named
+ * when no station's area is any different. `sections` are the board's own, already worked out on the same inputs.
+ *
+ * A board with no Symmetrical rail names nothing, at once: every lift comes off there. A Spiral Vee and a rolled nose
+ * concave hollow the board as well, so they always take foam and are never asked.
+ */
+export function cutsThatTakeNothing(
+  geometry: OutlineGeometry,
+  profile: BoardSideProfile,
+  rails: RailBandSpec,
+  length: Mm,
+  { bottom, board }: { bottom: BoardBottom; board: BottomBoard },
+  sections: readonly BoardSection[],
+): BottomSectionKey[] {
+  if (!(["nose", "center", "tail"] as const).some((key) => railCountsLiftsOnce(rails, key))) return [];
+  const resolved = resolveBottom(bottom, board);
+  return BOTTOM_SECTIONS.filter((key) => {
+    const cut = resolved[key];
+    if ((cut.kind !== "vee" && cut.kind !== "belly") || !(cut.depth > 0)) return false;
+    if (!sections.some(({ station }) => cutFoamOff(cut, board, resolved.wingRule, station, board.railAt(station)) > 0)) return false;
+    const without = { ...bottom, [key]: { ...bottom[key], depth: mm(0) } };
+    const others = boardSections(designCrossSectionInput(geometry, profile, rails, length, { bottom: without, board }));
+    return others.length === sections.length && others.every((section, k) => Math.abs(section.area - sections[k].area) <= SAME_SECTION_AREA);
+  });
 }
 
 /** Same shape as `design-store.tsx`'s `templateValues` memo. The area is the outline TEMPLATE draws,

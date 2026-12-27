@@ -13,6 +13,7 @@ import { bottomStationSlider, formatBottomStation } from "@/lib/geometry/blank-r
 import { bottomFloorFlags, cutKind, type BottomChannelsSpec, type BottomCutName, type BottomSectionKey } from "@/lib/geometry/bottom";
 import type { BottomCutKey, SectionHeight } from "@/lib/geometry/bottom-draw";
 import { sideProfileRise } from "@/lib/geometry/bottom-side-view";
+import { cutsThatTakeNothing } from "@/lib/geometry/design";
 import { sideProfileLines } from "@/lib/geometry/side-profile";
 import type { Mm } from "@/lib/geometry/units";
 import { BOTTOM_COPY, BOTTOM_SECTION_NAME } from "./bottom-copy";
@@ -69,10 +70,12 @@ const PHONE_SECTIONS: readonly BottomSectionKey[] = ["nose", "center", "tail"];
  * nothing scrolls inside something that scrolls.
  *
  * The floor scan (`bottomFloorFlags`, 50–75 ms on a full bottom) runs once here, on deferred copies so a drag keeps its
- * thumb under the finger, and feeds both the panel's sentence and DATA's note and cells — never a second scan.
+ * thumb under the finger, and feeds both the panel's sentence and DATA's note and cells — never a second scan. Beside it, on the same copies, runs
+ * the look for a cut that takes no foam off under a Symmetrical rail (`cutsThatTakeNothing`), for the panel's note.
  */
 export function BottomEditor() {
-  const { bottom, bottomBoard, resolvedBottom, bottomSections, pickBottomCut, setChannelCount, boardName, modelId } = useDesign();
+  const { outline, outlineGeometry, sideProfile, effectiveRails, bottom, bottomBoard, resolvedBottom, bottomSections, pickBottomCut, setChannelCount, boardName, modelId } =
+    useDesign();
   const [activePage, setActivePage] = useState<BottomPage>("viewer");
   // The live cut: the page opens on CENTER (UI-SPEC §1); a press in a card, or a pick, makes that section live.
   const [live, setLive] = useState<BottomCutKey>("center");
@@ -89,8 +92,27 @@ export function BottomEditor() {
   const flagsBoard = useDeferredValue(bottomBoard);
   const flagsSections = useDeferredValue(bottomSections);
   const floorFlags = useMemo(() => bottomFloorFlags(flagsBottom, flagsBoard, flagsSections), [flagsBottom, flagsBoard, flagsSections]);
+  // The cuts a Symmetrical rail already rolls deeper than (quick 261226-skr, D-02), on the same deferred copies and a few
+  // more: one more pass over the sections for each vee or belly on a board with a Symmetrical rail, nothing on any other.
+  const cutBottom = useDeferredValue(bottom);
+  const cutGeometry = useDeferredValue(outlineGeometry);
+  const cutProfile = useDeferredValue(sideProfile);
+  const cutRails = useDeferredValue(effectiveRails);
+  const cutLength = useDeferredValue(outline.length);
+  const noFoamCuts = useMemo(
+    () => cutsThatTakeNothing(cutGeometry, cutProfile, cutRails, cutLength, { bottom: cutBottom, board: flagsBoard }, flagsSections),
+    [cutGeometry, cutProfile, cutRails, cutLength, cutBottom, flagsBoard, flagsSections],
+  );
   // The scan has caught up once every deferred copy is the board as it is now; until then the flags are the last board's.
-  const floorScanSettled = flagsBottom === resolvedBottom && flagsBoard === bottomBoard && flagsSections === bottomSections;
+  const floorScanSettled =
+    flagsBottom === resolvedBottom &&
+    flagsBoard === bottomBoard &&
+    flagsSections === bottomSections &&
+    cutBottom === bottom &&
+    cutGeometry === outlineGeometry &&
+    cutProfile === sideProfile &&
+    cutRails === effectiveRails &&
+    cutLength === outline.length;
 
   // Stable while the board is unchanged, so nothing but a pick redraws the panel (`BottomControls` is memoised).
   const handlePick = useCallback(
@@ -133,6 +155,7 @@ export function BottomEditor() {
             onChannelCount={handleChannelCount}
             floorFlags={floorFlags}
             floorScanSettled={floorScanSettled}
+            noFoamCuts={noFoamCuts}
             showFinishedRail={showFinishedRail}
             onShowFinishedRail={setShowFinishedRail}
             // The row is VIEWER's, so only VIEWER narrows the cards beneath to one; DATA and GUIDE show all three.

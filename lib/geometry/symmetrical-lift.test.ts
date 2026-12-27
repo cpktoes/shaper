@@ -24,9 +24,10 @@ import {
   SURFACE_FACE,
   surfaceStations,
 } from "./board-surface";
-import { BOTTOM_SECTIONS, bottomHasChannels, cutKind, DEFAULT_BOTTOM, liftsFoamOff, tidyRailRoll } from "./bottom";
+import { BOTTOM_SECTIONS, bottomHasChannels, cutKind, DEFAULT_BOTTOM, liftsFoamOff, tidyRailRoll, type BoardBottom } from "./bottom";
 import {
   bottomRailLift,
+  cutsThatTakeNothing,
   LIVE_DESIGN_RULES,
   railAnchorStations,
   railBandsOnTheBottom,
@@ -351,6 +352,60 @@ describe("a lift on a Symmetrical rail comes off once (D-01, D-02)", () => {
       });
     });
     expect(checked).toBeGreaterThan(50);
+  });
+});
+
+describe("BOTTOM's look for a cut that takes no foam off (D-02)", () => {
+  const named = (fields: DesignSummaryFields) => {
+    const { geometry, profile, rails, bottom, board, input } = boardParts(fields);
+    return cutsThatTakeNothing(geometry, profile, rails, fields.outline.length, { bottom, board }, boardSections(input));
+  };
+  const change = (fields: DesignSummaryFields, section: "nose" | "center" | "tail", patch: Partial<BoardBottom["center"]>) => ({
+    ...fields,
+    bottom: { ...fields.bottom!, [section]: { ...fields.bottom![section], ...patch } },
+  });
+
+  it("names the Longboard's Tri-Plane at every Depth the slider cuts", () => {
+    for (const depthIn of depths(1)) expect(named(withCuts(LONGBOARD, { ...TRI_PLANE, depthIn })), `${depthIn}"`).toEqual(["center"]);
+  });
+
+  it("never names its belly, but names it once Off Stringer sends it out under the rail's own roll", () => {
+    for (const depthIn of [1 / 64, 3 / 8]) {
+      const belly = withCuts(LONGBOARD, { ...BELLY, depthIn });
+      expect(named(belly), `${depthIn}"`).toEqual([]);
+      expect(named(change(belly, "center", { offStringer: inchesToMm(7) })), `${depthIn}" from 7"`).toEqual(["center"]);
+    }
+  });
+
+  it("goes by the litres on the Fish with every rail Symmetrical: named while they stay the flat board's, not once a deep one takes a little", () => {
+    const said = depths(1).map((depthIn) => {
+      const cut = withCuts(FISH, { ...TRI_PLANE, depthIn });
+      const names = named(cut);
+      if (names.length) expect(litresNow(cut), `${depthIn}"`).toBe(litresNow(FISH));
+      else expect(litresNow(cut), `${depthIn}"`).toBeLessThan(litresNow(FISH));
+      return names.length;
+    });
+    // Shallow ones are named, the deepest are not, and it never flickers on the way.
+    expect(said[0]).toBe(1);
+    expect(said.at(-1)).toBe(0);
+    expect([...said].sort((a, b) => b - a)).toEqual(said);
+  });
+
+  it("does not name a Tri-Plane on a Longboard that is Symmetrical only at the center, or nowhere", () => {
+    expect(named(withCuts(liftPreset("longboard", "center"), TRI_PLANE))).toEqual([]);
+    expect(named(withCuts(liftPreset("longboard", "none"), TRI_PLANE))).toEqual([]);
+  });
+
+  it("never names a Depth of 0, a flat, a concave, a rolled nose concave or a Spiral Vee", () => {
+    expect(named(LONGBOARD)).toEqual([]);
+    expect(named(withCuts(LONGBOARD, { ...TRI_PLANE, depthIn: 0 }))).toEqual([]);
+    expect(named(withCuts(LONGBOARD, { center: "Deep Single Concave" }))).toEqual([]);
+    expect(named(withCuts(LONGBOARD, { nose: "Teardrop Nose Concave", railRollIn: 1 / 64 }))).toEqual([]);
+    expect(named(withCuts(LONGBOARD, { tail: "Spiral Vee" }))).toEqual([]);
+  });
+
+  it("judges each cut on its own: a Tri-Plane beside a Rolled Vee is named, the vee is not", () => {
+    expect(named(withCuts(LONGBOARD, { ...TRI_PLANE, tail: "Rolled Vee" }))).toEqual(["center"]);
   });
 });
 

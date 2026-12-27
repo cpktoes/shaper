@@ -167,6 +167,9 @@ interface BottomControlsProps {
    * are still the last board's. Written on the panel as `data-bottom-floor-scan`, where a browser test can wait for it
    * before it says a warning is or is not there; nothing is drawn from it. */
   floorScanSettled: boolean;
+  /** The vees and bellies that take no foam off because a Symmetrical rail already rolls deeper (`cutsThatTakeNothing`,
+   * quick 261226-skr, D-02), worked out beside the floor scan and settled with it. */
+  noFoamCuts: readonly BottomSectionKey[];
   /** On an upright phone, VIEWER's NOSE · CENTER · TAIL row picks the one section whose card shows beneath the pinned
    * drawing (D-27, RAILS' rule); the other two are hidden below the layout's width line and nowhere else. Left out
    * (DATA and GUIDE carry no row), all three cards show on every width. */
@@ -196,6 +199,7 @@ export const BottomControls = memo(function BottomControls({
   onChannelCount,
   floorFlags,
   floorScanSettled,
+  noFoamCuts,
   showFinishedRail,
   onShowFinishedRail,
   phoneSection,
@@ -300,6 +304,7 @@ export const BottomControls = memo(function BottomControls({
             system,
             resolvedBottom[section].railRoll > 0,
           )}
+          takesNoFoam={noFoamCuts.includes(section)}
           flatNote={section === "tail" && channelsCut ? CHANNELS_COPY.flatNoteWithChannels : BOTTOM_COPY.flatNote}
           onLive={() => onLive(section)}
           onPick={(name) => onPick(section, name)}
@@ -345,6 +350,8 @@ interface BottomSectionCardProps {
   hiddenOnPhone: boolean;
   /** The floor sentence under the Depth row (`floorWarning`), or null when this cut meets no floor. */
   floor: string | null;
+  /** Whether this cut takes no foam off this board, by the editor's last look (it trails a drag by a moment). */
+  takesNoFoam: boolean;
   /** A flat section's one line (TAIL's names the channels when there are any). */
   flatNote: string;
   onLive: () => void;
@@ -368,6 +375,7 @@ function BottomSectionCard({
   live,
   hiddenOnPhone,
   floor,
+  takesNoFoam,
   flatNote,
   onLive,
   onPick,
@@ -379,6 +387,8 @@ function BottomSectionCard({
   const locked = useControlsLocked();
   const items = BOTTOM_CUT_NAMES[section].map((name) => ({ value: name, label: name }));
   const name = BOTTOM_SECTION_NAME[section];
+  // The look trails a drag by a moment, so the live cut is asked too: the note never stands at Depth 0 or on another cut.
+  const noFoam = takesNoFoam && (resolved.kind === "vee" || resolved.kind === "belly") && resolved.depth > 0;
 
   return (
     <div
@@ -447,6 +457,11 @@ function BottomSectionCard({
             {floor && (
               <p data-bottom-floor className={FLOOR_LINE}>
                 {floor}
+              </p>
+            )}
+            {noFoam && (
+              <p data-bottom-no-foam className={HINT_LINE}>
+                {BOTTOM_COPY.takesNoFoam}
               </p>
             )}
           </div>
