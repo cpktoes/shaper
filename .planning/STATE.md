@@ -4,9 +4,9 @@ milestone: v1.8
 milestone_name: Turn on Pro
 current_phase: 28
 current_phase_name: Saved-Board Limits That Never Take a Board Away
-status: ready_to_execute
+status: executing
 stopped_at: Phase 28 PLANNED 2026-12-27 (11 plans, 6 waves, checker passed); nothing pushed; next /gsd-execute-phase 28
-last_updated: "2026-12-27T21:44:02.434Z"
+last_updated: "2026-12-27T21:46:51.590Z"
 last_activity: 2026-12-27
 last_activity_desc: Phase 28 planned (11 plans in 6 waves)
 progress:
@@ -28,10 +28,10 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 
 ## Current Position
 
-Phase: 28 — Saved-Board Limits That Never Take a Board Away
-Plan: 0 of 11
-Status: Ready to execute
-Last activity: 2026-12-27 — Phase 28 planned (11 plans in 6 waves)
+Phase: 28 (Saved-Board Limits That Never Take a Board Away) — EXECUTING
+Plan: 1 of 11
+Status: Executing Phase 28
+Last activity: 2026-12-27 — Phase 28 execution started
 
 Progress: [███░░░░░░░] 33% (v1.8, 3 of 9 phases)
 
