@@ -15,6 +15,8 @@
  * (D-17): the store throws `BlockedNameError` and the error slot reads the one refusal sentence,
  * the typed name kept in the field. With no display name on the account the store throws `NoDisplayNameError` after
  * opening the Pick a display name box, and this prompt closes so that box is the only dialog open (quick 261215-s5k).
+ * With no room on the rack for another board the store throws `BoardLimitError` after opening the limit window, and this
+ * prompt closes the same way, showing no error line (Phase 28).
  *
  * Phase 27 (D-14, D-16, D-31, D-32): once charging has started the line reads by plan, by one rule (`saveBoxLead`): which
  * plan private boards come with; how many the plan has and how many are used; that this plan's boards are saved private; or,
@@ -43,6 +45,7 @@ import { lockTierOf } from "@/lib/entitlements/lock";
 import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 import { saveBoxLead, SHOP_COPY } from "@/lib/shop/shop-copy";
 import { BlockedNameError, NoDisplayNameError } from "@/lib/shop/shop-refusal";
+import { BoardLimitError } from "@/lib/shop/shop-refusal";
 
 /** The legal pages' link style (`components/legal/legal-document.tsx`'s `LINK`), copied so the save box never
  * pulls the Markdown renderer into the browser; `board-name-prompt.test.ts` holds the two strings equal. */
@@ -133,6 +136,12 @@ export function BoardNamePrompt({
       // No display name on the account (quick 261215-s5k): the Pick a display name box is open, so this prompt closes and
       // leaves it the only dialog.
       if (caught instanceof NoDisplayNameError) {
+        handleOpenChange(false);
+        return;
+      }
+      // No room on the rack for another board (Phase 28): the limit window is open and says why, so this prompt closes
+      // and leaves it the only dialog. No error line, and the name is not kept for a later try.
+      if (caught instanceof BoardLimitError) {
         handleOpenChange(false);
         return;
       }

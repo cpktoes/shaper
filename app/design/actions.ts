@@ -38,12 +38,15 @@ import { auth } from "@clerk/nextjs/server";
 import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { boardCopyName, boardIdOf } from "@/lib/account/import-designs";
+import { boardCounts, guardedBoardInsert, guardedCopyBump, ownerLock, wroteARow } from "@/lib/db/board-writes";
 import { copyCountIncrement } from "@/lib/db/copy-count";
 import { db } from "@/lib/db/client";
 import { readDisplayNamePreference } from "@/lib/db/queries";
 import { models, userPreferences } from "@/lib/db/schema";
 import { shopWriteTargetOf } from "@/lib/db/shop-writes";
 import { requireEntitlements } from "@/lib/entitlements-server";
+import { limitsInForce, newBoardRefusal, roomOf, type BoardRefusal, type BoardRoom } from "@/lib/entitlements/board-limits";
+import type { Entitlements } from "@/lib/entitlements/reader";
 import { resolveCarryOverTipStyle } from "@/lib/fit-defaults-server";
 import {
   buildSnapshot,
@@ -52,7 +55,13 @@ import {
   type DesignSnapshotFields,
 } from "@/lib/models/design-snapshot";
 import { rackShopState, type RackShopState } from "@/lib/models/rack-models";
-import { saveStandInLock, saveStandInName, saveStandInPublic, standInPublicContext } from "@/lib/rack-stand-in-server";
+import {
+  saveStandInLock,
+  saveStandInName,
+  saveStandInPublic,
+  standInNewBoardRefusal,
+  standInPublicContext,
+} from "@/lib/rack-stand-in-server";
 import { isBlockedName } from "@/lib/shop/blocked-words";
 import type { ShopRefusal } from "@/lib/shop/shop-refusal";
 import {
@@ -112,10 +121,35 @@ async function storeRackOrder(clerkId: string, ids: readonly string[]): Promise<
  * `shop` is present on a save over a saved board that wrote (Phase 27, D-28): where that board stands with the Shop now,
  * read from the row the update itself wrote. A design screen says "Private" from what the browser last remembered, so each
  * save puts it right after a change made in another tab or on another device. A locked board's answer carries none.
+ *
+ * A first save is also refused, with nothing written, when the account's plan has no room for another board (Phase 28):
+ * `board-limit` when the rack is full, `private-limit` when the new board would be private and the private boards are
+ * used up. That answer carries `room`, the server's own count beside the plan's numbers, for the window that opens. The
+ * board on screen is not touched by it.
  */
 export type SaveModelResult =
   | { ok: true; id: string; locked?: true; isPublic?: boolean; shop?: RackShopState }
-  | { ok: false; reason: "blocked-name" | "no-display-name" };
+  | { ok: false; reason: "blocked-name" | "no-display-name" }
+  | { ok: false; reason: BoardRefusal; room: BoardRoom };
+
+/** Whether a new board joins the Shop, from a plan's own answer: every plan's does, except the one whose boards start private. */
+const startsPublic = (plan: Entitlements) => !plan.has("private-by-default");
+
+/**
+ * The new board stands first in a rack the shaper has arranged (D-01), for the guarded write below. With no stored order
+ * nothing is written: the automatic order already puts the newest board first. A failed placement is logged and never
+ * fails the save.
+ */
+async function placeNewBoardFirst(userId: string, newId: string): Promise<void> {
+  try {
+    const stored = await readStoredRackOrder(userId);
+    if (stored !== null) {
+      await storeRackOrder(userId, orderWithNewBoardFirst(await listRackEntries(userId), stored, newId));
+    }
+  } catch (error) {
+    console.error("Shaper: couldn't place the new board first in the rack", error);
+  }
+}
 
 /** The Shop board a copy was opened from (21-01's `startedFromBoard`), read with suspicion: an id the
  * database can hold (a dev stand-in's `stand-in-03` is dropped, its name kept) and a name cut at 60. */
@@ -142,6 +176,12 @@ function validStartedFrom(startedFromBoard: unknown): { id: string | null; name:
  * A first save asks the account's tier whether the new board starts private (Phase 25). If the account's record can't
  * be read the save throws before anything is written, and the board stays open on screen to be saved again. A save over
  * a board that already has a home never asks: an edit can't change who sees a board.
+ *
+ * With a saved-board limit in force (Phase 28, D-18) a first save is counted on the server. A full rack is refused
+ * before any name is judged. Otherwise the board is written by one batch that first takes a lock on the owner and then
+ * inserts only while their count is still under the plan's number, so two saves at once can never both pass. With no
+ * limit in force (the new tiers off or at interim) none of that runs: the statements are the ones this action has
+ * always sent. A save over a saved board is never counted at all (D-04).
  */
 export async function saveModel(
   modelId: string | null,
@@ -150,7 +190,16 @@ export async function saveModel(
   startedFromBoard: { id: string; name: string } | null = null,
 ): Promise<SaveModelResult> {
   const { userId } = await auth();
-  if (!userId) throw new Error("Sign in to save a board.");
+  if (!userId) {
+    // The browser suite has no account and no database, so on a test server it can play a shaper whose rack is full
+    // (Phase 28): the practice rack answers a first save's refusal here. It answers null in a production build, without
+    // its practice counts, and for a visitor no limit applies to, and then the answer is the one it has always been.
+    if (modelId === null) {
+      const practice = await standInNewBoardRefusal(startsPublic);
+      if (practice !== null) return { ok: false, ...practice };
+    }
+    throw new Error("Sign in to save a board.");
+  }
 
   const trimmed = name.trim();
   if (!trimmed) throw new Error("Board needs a name.");
@@ -185,6 +234,17 @@ export async function saveModel(
     // too, before any statement runs, so nothing is saved (D-17); a private board's name is never checked.
     const entitlements = await requireEntitlements();
     const isPublic = !entitlements.has("private-by-default");
+    // Phase 28 (D-18, D-14): the plan's two numbers, or null when no limit is in force (the new tiers off or at
+    // interim), in which case every line below runs exactly as it always has. With a limit, the account's boards are
+    // counted now and a full rack is refused at once, before any name is judged: a shaper is never asked for a name
+    // and then told there is no room. This early count only saves a wasted step; the guarded write further down is what
+    // decides.
+    const limits = limitsInForce(entitlements);
+    if (limits !== null) {
+      const counts = await boardCounts(db, userId);
+      const refusal = newBoardRefusal(limits, counts, isPublic);
+      if (refusal !== null) return { ok: false, reason: refusal, room: roomOf(entitlements.tier, limits, counts) };
+    }
     if (isPublic && isBlockedName(trimmed)) return { ok: false, reason: "blocked-name" };
     // Quick 261215-s5k (D-04 as amended by D-36, D-39): a board in the Shop shows its maker, so a would-be-public first
     // save from an account with no display name is refused here too, before anything is written. A Pro shaper's private
@@ -212,6 +272,33 @@ export async function saveModel(
     }
     const startedFromId = startedFrom?.id ?? null;
     const startedFromName = startedFrom && startedFrom.name !== "" ? startedFrom.name : null;
+
+    // Phase 28 (D-18): with a limit in force the board is written by one batch, which is one transaction. It takes a
+    // lock on the owner, so a second save of theirs waits for this one, and then inserts only while their count is
+    // still under the plan's number. The id is made here so a copy's count can name the new row, and is raised only
+    // where that row exists. No row back means there was no room after all (another device saved first): nothing was
+    // written, and the answer is the refusal with freshly read numbers.
+    if (limits !== null) {
+      const id = crypto.randomUUID();
+      const [, made] = await db.batch([
+        ownerLock(db, userId),
+        guardedBoardInsert(db, { id, owner: userId, name: trimmed, snapshot: envelope, isPublic, startedFromId, startedFromName }, limits),
+        ...(startedFromId === null ? [] : [guardedCopyBump(db, startedFromId, id)]),
+      ]);
+      if (!wroteARow(made)) {
+        const counts = await boardCounts(db, userId);
+        return {
+          ok: false,
+          reason: newBoardRefusal(limits, counts, isPublic) ?? "board-limit",
+          room: roomOf(entitlements.tier, limits, counts),
+        };
+      }
+      await placeNewBoardFirst(userId, id);
+      revalidatePath("/");
+      if (isPublic) revalidatePath("/shop");
+      return { ok: true, id, isPublic };
+    }
+
     const insert = db.insert(models)
       .values({ clerkUserId: userId, name: trimmed, snapshot: envelope, isPublic, startedFromId, startedFromName })
       .returning({ id: models.id });

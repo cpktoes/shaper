@@ -36,7 +36,7 @@ import { useDesign } from "@/components/design/design-store";
 import { BOARD_LOCK_COPY } from "@/components/design/board-lock-copy";
 import { setModelLocked } from "@/app/design/actions";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
-import { BlockedNameError, NoDisplayNameError } from "@/lib/shop/shop-refusal";
+import { BlockedNameError, BoardLimitError, NoDisplayNameError } from "@/lib/shop/shop-refusal";
 
 export function SaveButton() {
   const { isSignedIn } = useUser();
@@ -121,7 +121,9 @@ export function SaveButton() {
 
   // What a refused or failed first save from this button shows (one place for the first press and the resume after a
   // display name is picked): a name the Shop can't show opens the name prompt with the refusal line; no display name
-  // stays quiet, because the Pick a display name box is already open (quick 261215-s5k); anything else is "Not saved".
+  // stays quiet, because the Pick a display name box is already open (quick 261215-s5k); a rack with no room stays quiet
+  // too, because the limit window is already open and says why (Phase 28), and nothing is kept to try again later;
+  // anything else is "Not saved".
   const settleFirstSaveFailure = (error: unknown, name: string) => {
     if (error instanceof BlockedNameError) {
       setRefusedName(name);
@@ -129,6 +131,7 @@ export function SaveButton() {
       return;
     }
     if (error instanceof NoDisplayNameError) return;
+    if (error instanceof BoardLimitError) return;
     console.error("Shaper: first save failed", error);
     setFirstSaveError("Couldn't save — check your connection and try again.");
   };

@@ -8,6 +8,10 @@
  * `NoDisplayNameError` is its twin for `no-display-name` (quick 261215-s5k): the store throws it when a first save is
  * refused because the account has no display name, after it has asked the community provider to open the Pick a
  * display name box. The Save button catches it by class and waits for the name instead of showing a failure.
+ *
+ * `BoardLimitError` is the same again for a first save refused because the rack is full (Phase 28): the store throws
+ * it after it has asked the limit window to open. The Save button and the name box catch it by class and stay quiet:
+ * the window says what happened, so no failure line is shown and nothing is kept to try again later.
  */
 
 export type ShopRefusalReason =
@@ -33,5 +37,12 @@ export class NoDisplayNameError extends Error {
   constructor(message = "no-display-name") {
     super(message);
     this.name = "NoDisplayNameError";
+  }
+}
+
+export class BoardLimitError extends Error {
+  constructor(message = "board-limit") {
+    super(message);
+    this.name = "BoardLimitError";
   }
 }

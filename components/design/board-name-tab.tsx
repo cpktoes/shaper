@@ -148,6 +148,8 @@ export function BoardNameTab({ touchClearance }: { touchClearance: boolean }) {
       {!saved && (
         <>
           <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} />
+          {/* A first save refused for want of a display name or of room on the rack (Phase 28) is answered by the
+              prompt itself: it closes quietly and leaves the box or window the store opened as the only one. */}
           <BoardNamePrompt
             open={namePromptOpen}
             onOpenChange={setNamePromptOpen}

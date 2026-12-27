@@ -17,6 +17,8 @@ import { EntitlementsProvider } from "@/components/entitlements-provider";
 import { BrandProvider } from "@/components/brand-provider";
 import { CommunityProvider } from "@/components/community-provider";
 import { DisplayNameDialog } from "@/components/community/display-name-dialog";
+import { BoardLimitProvider } from "@/components/limits/board-limit-provider";
+import { BoardLimitWindow } from "@/components/limits/board-limit-window";
 import { PrintTabNotice } from "@/components/template/print-tab-notice";
 import { AppSettingsProvider } from "@/components/app-settings-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -183,6 +185,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                             {/* Inside all four settings providers, so the one App Default Settings pop-up
                                 it renders can read units, fit and tip defaults, blank makers and theme. */}
                             <AppSettingsProvider>
+                              {/* Where a save the plan has no room for asks for its window (Phase 28). Above the
+                                  design's own provider, so the Save button's path can reach it. It holds what to show
+                                  and nothing about any board. */}
+                              <BoardLimitProvider>
                               <Provider>
                                 {/* The marks' drawn notes (quick 261213-nt3): this draws no element, so the column below
                                     is untouched. It groups the notes of the Shop's mark and the padlock, so moving from
@@ -197,10 +203,14 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                                     {/* Every signed-in shaper with no display name is asked for one, once, on whichever
                                         page they load first (Phase 21, D-36). Beside the nav, never inside a menu. */}
                                     <DisplayNameDialog />
+                                    {/* The window a full rack opens when a new board is saved (Phase 28, D-02). Beside
+                                        the nav, never inside a menu. Draws nothing until a save is refused for room. */}
+                                    <BoardLimitWindow />
                                     {children}
                                   </div>
                                 </TooltipProvider>
                               </Provider>
+                              </BoardLimitProvider>
                             </AppSettingsProvider>
                           </ThemeProvider>
                         </CommunityProvider>
