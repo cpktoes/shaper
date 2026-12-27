@@ -176,4 +176,32 @@ None.
 - 76f3f312 feat: BOTTOM says when a cut takes no foam off a 50/50 board
 - 3859d483 test: a belly on 50/50 rails, walked on a computer and two phones
 
+## Additions, 2026-12-27
+
+The founder: "note wording is good, add the Rail Roll note and GUIDE line". (CONTEXT D-05 to D-07.)
+
+**The Rail Roll note.** Under a nose concave's Rail Roll: "Your Symmetrical rail already rolls deeper than this Rail Roll, so it takes
+no foam off." It shows when the whole board is the same with that Rail Roll at 0, the concave kept (`railRollTakesNothing`).
+
+- On the stock Longboard with all rails Symmetrical, it shows up to 13/64" on the Teardrop and goes at 7/32". On the Blended Nose
+  Concave it goes at 9/32", on the Slight Single Concave Entry at 1/4".
+- Held to the litres at all 32 steps: four presets under three nose concaves, plus a Hard Edge tail, the nose alone, channels, other
+  cuts and a 12' board. An ordinary nose rail never shows it.
+- At Off Rail 0 the roll has no width, so it takes nothing at any depth. The note shows if the nose rail is Symmetrical. If only
+  another rail is, it stays silent, because its reason would be untrue there.
+- While a drag runs ahead of the working out, a roll deeper than the last one judged never has the note beside it.
+- The Rail Roll row now always sits in its own box, so a note coming or going mid-drag never takes the slider out of the hand.
+
+**The GUIDE line.** RAILS' Symmetrical card ends its How to shape note with "With a belly or a vee, do this on the flat bottom first,
+then sand the belly or vee in." Nothing on the card is cut off on a computer, an iPhone or an Android phone.
+
+**Not built:** the same question of a Spiral Vee's Vee Lift. Measured on the four presets with all rails Symmetrical, and with the tail
+alone, it always takes some foam: 0.004 L on the Longboard at 1/64", more on the others. It lifts all the way from the stringer,
+where the rail's roll does not reach.
+
+Checks: 2,269 unit tests in 24 files; `tsc` and `eslint` clean. Browser: this task's spec, RAILS' GUIDE and the Rail Roll spec, 10 on
+the desktop, 6 on the iPhone, 8 on Android, all passing. No recorded figure was made again.
+
+Commits: 174f546d (the note), c0e0f94c (the GUIDE line), 23d95358 (the browser test).
+
 ## Self-Check: PASSED

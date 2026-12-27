@@ -25,11 +25,21 @@ Measurements and the rule's exact form: `261226-skr-RESEARCH.md` beside this fil
 - The stringer is untouched, no lip, no crease, nothing jumps as a slider moves or along the board.
 - Saved boards are never rewritten; only what is worked out from them changes.
 
-## The note on BOTTOM (words for the founder's look)
+## The note on BOTTOM (words approved by the founder, 2026-12-27)
 
 Shown only when a cut takes no foam because the rail's roll is already deeper everywhere. First draft: "Your Symmetrical rail already
 rolls deeper than this cut, so it takes no foam off." Which cuts and stations it is judged at is the planner's to settle; it must
 never show for a cut at Depth 0, nor for one that still takes foam somewhere.
+
+## Added by the founder, 2026-12-27
+
+His words: "note wording is good, add the Rail Roll note and GUIDE line".
+
+- **D-05: the note's words above are approved** as they stand.
+- **D-06: a nose concave's Rail Roll gets the same note,** under its own row: "Your Symmetrical rail already rolls deeper than this
+  Rail Roll, so it takes no foam off." Shown only when the whole board reads the same with that Rail Roll at 0, the concave kept.
+- **D-07: one more sentence on RAILS' GUIDE,** at the end of the Symmetrical card's How to shape note: "With a belly or a vee, do this
+  on the flat bottom first, then sand the belly or vee in."
 
 ## Not in this task
 
