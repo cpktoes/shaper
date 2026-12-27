@@ -11,6 +11,14 @@
  * when no board outside that group moved and every saved board was checked. Anything left out makes it a STOP, and so
  * does a run that read no boards at all.
  *
+ * What the "moved but should not have" count proves, and what it does not. Before and after are both worked out by this
+ * code, with one setting between them, so a board with no lift or no Symmetrical rail takes the same path both times. The
+ * count therefore proves only that the report's own reading of a board (which cuts lift, which rails are Symmetrical)
+ * agrees with the maths' reading of it. It cannot show that a saved board reads differently from what the live site shows.
+ * That the other boards are unchanged from before is proved by `lib/geometry/symmetrical-lift.test.ts`, which holds them
+ * to `symmetrical-lift-before.json`, the record of 937 boards written before the maths changed: test boards, not the
+ * shapers' own.
+ *
  * It prints the first eight characters of a board's id, its cuts, its Symmetrical rails and its litres only — never a
  * board's name, an account, a snapshot or a connection string. A board that could not be checked is counted, and listed
  * by its eight characters only where one rule gave it litres and the other did not.
