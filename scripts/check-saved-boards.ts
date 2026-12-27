@@ -123,6 +123,19 @@
  * It only reads; it never prints a board name, a snapshot, a user id or the connection string, and it never
  * changes the exit code.
  *
+ * `--belly-rail-report` (quick 261226-skr D-04, the 14 D-18 report rule; read-only, short board ids, cuts, settings and
+ * litres only): the founder's check, before the new rule goes live, of which saved boards' litres it moves. A belly, a vee,
+ * the Tri-Plane or a nose concave's Rail Roll under a Symmetrical rail now takes its foam off once, where it came off with
+ * the rail's own roll cut on top. For each board with both it prints the cuts that lift, with their depths, which of its
+ * rails are Symmetrical, and the litres before (`LIFTS_ADDED_FADE`) and after (the live rule), worked out in
+ * lib/models/belly-rail-report.ts (`bellyRailReportLines`):
+ *   belly-rail report: N saved boards; k open[, d did not open]; b with a cut that lifts a Symmetrical rail; m whose litres move
+ *   <short id>: <cuts> · Symmetrical: <rails> — <before> → <after> L (<move>)  one per such board, the largest move first
+ *   largest move: <short id>, <move> L                                         (or: largest move: none)
+ *   boards with no lift or no Symmetrical rail that moved: 0                   (anything but 0 is a fault: stop the go-live)
+ * A board that does not open is counted, never printed with data. It only reads (one select); it never prints a board
+ * name, a snapshot, a user id or the connection string, and it never changes the exit code.
+ *
  * Commands (D-20: nothing in package.json — no npm script, no dependency; `--no-install` means npx
  * can only ever run the tsx already in node_modules, never download one):
  *
@@ -150,6 +163,11 @@
  *   production, the tail-blend report — the founder only (quick 261113-psx), the same form as the surface report:
  *     npx vercel env pull --yes --environment=production .env.production.pull && CHECK_ENV_FILE=.env.production.pull npx --no-install tsx scripts/check-saved-boards.ts --tail-blend-report; rm -f .env.production.pull
  *   development, the tail-blend report: either development command above with ` --tail-blend-report` added.
+ *   production, the belly-rail report — the founder only (quick 261226-skr), with the connection file he writes by hand
+ *   for this one command (CLAUDE.md, Database) and deletes afterwards:
+ *     CHECK_ENV_FILE=<file> npx --no-install tsx scripts/check-saved-boards.ts --belly-rail-report
+ *   development, the belly-rail report: `npx --no-install vercel env run --` in front of
+ *     npx --no-install tsx scripts/check-saved-boards.ts --belly-rail-report
  *
  * Which env file is read is controlled by `CHECK_ENV_FILE` (default `.env.local`, resolved from the
  * current directory), exactly as scripts/check-preference-columns.ts: when the file exists, any
@@ -205,6 +223,7 @@ async function main(): Promise<void> {
   const { surfaceReportLines } = await import("../lib/models/surface-report");
   const { tailBlendReportLines } = await import("../lib/models/tail-blend-report");
   const { bottomReportLines } = await import("../lib/models/bottom-report");
+  const { bellyRailReportLines } = await import("../lib/models/belly-rail-report");
 
   type Mm = import("../lib/geometry/units").Mm;
   type TipStyle = import("../lib/geometry/blank").TipStyle;
@@ -221,6 +240,7 @@ async function main(): Promise<void> {
   const surfaceReportFlag = process.argv.includes("--surface-report");
   const tailBlendReportFlag = process.argv.includes("--tail-blend-report");
   const bottomReportFlag = process.argv.includes("--bottom-report");
+  const bellyRailReportFlag = process.argv.includes("--belly-rail-report");
   const floor = MIN_FOIL_THICKNESS_MM - FIT_EPSILON_MM;
 
   // Read-only: one select of every saved board's id, owner and snapshot, nothing else. The owner
@@ -237,7 +257,7 @@ async function main(): Promise<void> {
   let kept = 0;
   const moved: string[] = [];
   let noLongerFits = 0;
-  // --hard-edge-report (Phase 16 D-20), --rail-character-report (D-32), --surface-report (D-33, D-34) and --tail-blend-report (quick 261113-psx): each board's id and its opened fields
+  // --hard-edge-report (Phase 16 D-20), --rail-character-report (D-32), --surface-report (D-33, D-34), --tail-blend-report (quick 261113-psx) and --belly-rail-report (quick 261226-skr): each board's id and its opened fields
   // (null when it did not open) — the one collection both reports read.
   const hardEdgeRows: HardEdgeReportRow[] = [];
 
@@ -407,6 +427,9 @@ async function main(): Promise<void> {
   if (bottomReportFlag) {
     for (const line of bottomReportLines(rows.map(({ id, snapshot }) => ({ id, snapshot })))) console.log(line);
   }
+
+  // --belly-rail-report (quick 261226-skr): short ids, cuts, settings and litres only; never changes the exit code.
+  if (bellyRailReportFlag) for (const line of bellyRailReportLines(hardEdgeRows)) console.log(line);
 
   if (notOpened.length > 0) console.log(`boards that do not open: ${notOpened.join(", ")}`);
   if (moved.length > 0) console.log(`Phase 11 boards whose five thicknesses moved: ${moved.join(", ")}`);
