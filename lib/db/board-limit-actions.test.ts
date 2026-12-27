@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -408,5 +409,80 @@ describe("saveModel signed out: the practice rack's answer, on a test server onl
     standInNewBoardRefusal.mockResolvedValue({ reason: "board-limit", room: roomFor("free", 3) });
     await expect(saveModel(BOARD_ID, "Salt Fish", DESIGN)).rejects.toThrow("Sign in to save a board.");
     expect(standInNewBoardRefusal).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * What the limit never reaches, read off the action file itself (D-04). Opening, editing, renaming, locking, deleting
+ * and saving over a board a shaper already has are never counted, at any count. The surest way to hold that is that
+ * those functions cannot even name the limit's parts. A copy and a change of visibility are not listed here: the next
+ * plan limits those two.
+ */
+describe("app/design/actions.ts: the limit is named only where a new board is made (D-04)", () => {
+  const ACTIONS = readFileSync(new URL("../../app/design/actions.ts", import.meta.url), "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .split("\n")
+    .map((line) => line.replace(/(^|\s)\/\/.*$/, "$1"))
+    .join("\n");
+
+  /** Every part of the limit a write could reach for. */
+  const LIMIT_PARTS = [
+    "limitsInForce",
+    "boardCounts",
+    "ownerLock",
+    "newBoardRefusal",
+    "guardedBoardInsert",
+    "guardedCopyBump",
+    "standInNewBoardRefusal",
+    "roomOf",
+  ];
+
+  /** One exported action's code: from its own `export async function` to the next export, comments already gone. */
+  function actionCode(name: string): string {
+    const start = ACTIONS.indexOf(`export async function ${name}(`);
+    if (start < 0) throw new Error(`no ${name} in app/design/actions.ts`);
+    const next = ACTIONS.indexOf("\nexport ", start + 1);
+    return ACTIONS.slice(start, next < 0 ? undefined : next);
+  }
+
+  /** Which of the limit's parts a piece of code names. */
+  const partsNamedIn = (source: string) => LIMIT_PARTS.filter((part) => new RegExp(`\\b${part}\\b`).test(source));
+
+  /** `saveModel` cut at the last answer its new-board branch gives: before is the first save, after is a save-over. */
+  function saveModelBranches(): { firstSave: string; saveOver: string } {
+    const whole = actionCode("saveModel");
+    const cut = whole.lastIndexOf("isPublic };");
+    if (cut < 0) throw new Error("saveModel's new-board answer was not found");
+    return { firstSave: whole.slice(0, cut), saveOver: whole.slice(cut) };
+  }
+
+  it("the detector sees the limit where it is: a new board's save names the count, the lock and the guarded write", () => {
+    const { firstSave } = saveModelBranches();
+    expect(partsNamedIn(firstSave)).toEqual(expect.arrayContaining(["limitsInForce", "boardCounts", "ownerLock", "guardedBoardInsert"]));
+    expect(partsNamedIn("const limits = limitsInForce(entitlements);")).toEqual(["limitsInForce"]);
+    // A name inside a longer word is not that name.
+    expect(partsNamedIn("const notboardCountsAtAll = 1;")).toEqual([]);
+  });
+
+  it("a save over a saved board names none of it", () => {
+    const { saveOver } = saveModelBranches();
+    // The cut really is the save-over: it holds the one update of a saved board and no insert.
+    expect(saveOver).toContain("db.update(models)");
+    expect(saveOver).not.toMatch(/\.insert\(/);
+    expect(partsNamedIn(saveOver)).toEqual([]);
+  });
+
+  it.each(["renameModel", "setModelLocked", "deleteModel"])("%s names none of it", (name) => {
+    const source = actionCode(name);
+    expect(source.length).toBeGreaterThan(200);
+    expect(partsNamedIn(source)).toEqual([]);
+  });
+
+  it("each of those three is cut whole: it starts at its own name and holds no other action", () => {
+    for (const name of ["renameModel", "setModelLocked", "deleteModel"]) {
+      const source = actionCode(name);
+      expect(source.startsWith(`export async function ${name}(`), name).toBe(true);
+      expect([...source.matchAll(/export async function /g)], name).toHaveLength(1);
+    }
   });
 });

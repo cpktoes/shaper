@@ -116,7 +116,9 @@ function LimitContent({
               <Button type="button" variant="outline" data-lock-exempt data-board-limit-save-file onClick={saveAsFile}>
                 {LIMIT_COPY.saveFile}
               </Button>
-              <Link href={MY_BOARDS_ROUTE} data-board-limit-my-boards onClick={onLeave} className={buttonVariants({ variant: "outline" })}>
+              {/* Through `cn`, as the Button itself does: it drops the base style's see-through edge, so this link draws
+                  the same edge as the two buttons beside it. */}
+              <Link href={MY_BOARDS_ROUTE} data-board-limit-my-boards onClick={onLeave} className={cn(buttonVariants({ variant: "outline" }))}>
                 {LIMIT_COPY.myBoards}
               </Link>
             </>

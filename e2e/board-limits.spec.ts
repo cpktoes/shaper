@@ -1,7 +1,11 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { LIMIT_COPY, saveWindowWords } from "../components/limits/limit-copy";
+import { PRIVATE_BOARDS_URL } from "../components/setup/use-private-count";
 import type { TierView } from "../lib/entitlements/reader";
 import { LIMITS, TIER_NAMES, type TierId } from "../lib/entitlements/tier-table";
+import { boardFileName, readOneBoardFile } from "../lib/models/board-file";
+import { parseSnapshot } from "../lib/models/design-snapshot";
 import { PRICING_ROUTE } from "../lib/pricing/pricing-route";
 import { brandStandIn } from "./helpers/brand";
 import { standInClerk } from "./helpers/clerk";
@@ -81,7 +85,32 @@ async function openSaveWindow(page: Page, name: string): Promise<Locator> {
 async function boardOnScreen(page: Page) {
   await expect.poll(() => storedOpenBoard(page), SERVER).not.toBeNull();
   const kept = await storedOpenBoard(page);
-  return { design: kept?.snapshot.design, modelId: kept?.modelId };
+  return { design: kept?.snapshot.design, modelId: kept?.modelId, snapshot: kept?.snapshot };
+}
+
+/**
+ * A save that no limit stopped, as this signed-out suite ends one: the server has nobody signed in to save for, so the
+ * name box stays open with its own "couldn't save" line. That line is the proof the server was asked and answered with
+ * today's words; what matters here is that no limit window opened on the way.
+ */
+async function saveAndSeeNoWindow(page: Page, name: string): Promise<void> {
+  await saveWithName(page, name);
+  await expect(nameBox(page).getByText(/^Couldn't save/)).toBeVisible(SERVER);
+  await expect(limitWindow(page)).toHaveCount(0);
+}
+
+/** Counts every request this page makes to the count route from here on. */
+function countRouteRequests(page: Page): () => number {
+  let asked = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === PRIVATE_BOARDS_URL) asked += 1;
+  });
+  return () => asked;
+}
+
+/** A deep copy with every number rounded to a millionth, so two readings of one board compare as the same board. */
+function toTheMillionth<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value, (_key, v) => (typeof v === "number" ? Number(v.toFixed(6)) : v))) as T;
 }
 
 /** Every line drawn in the page's main drawing, as its own path text, with the mouse parked out of the way. */
@@ -123,6 +152,25 @@ test.describe("a full rack: Save on a new board opens a window, and the board st
     await expect(opened.locator("[data-board-limit-see-plans]")).toHaveAttribute("href", PRICING_ROUTE);
     await expect(opened.locator("[data-board-limit-not-now]")).toBeFocused();
     await expect(limitWindow(page)).toHaveCount(1);
+
+    // The two plain buttons and the plain link beside them are drawn alike: each has an edge that can be seen. Read with
+    // the focus moved off Not Now, whose own edge changes while it holds the focus, and polled because that edge fades
+    // back over a moment.
+    await opened.locator("[data-board-limit-title]").evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    const edgesDrawn = () =>
+      Promise.all(
+        ["not-now", "save-file", "my-boards"].map((control) =>
+          opened.locator(`[data-board-limit-${control}]`).evaluate((el) => {
+            const style = getComputedStyle(el);
+            return `${style.borderTopWidth} ${style.borderTopStyle} ${style.borderTopColor}`;
+          }),
+        ),
+      );
+    await expect.poll(async () => new Set(await edgesDrawn()).size, { timeout: 10_000 }).toBe(1);
+    const [edge] = await edgesDrawn();
+    expect(edge).toMatch(/^1px solid /);
+    expect(edge).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+    await opened.locator("[data-board-limit-not-now]").focus();
     await opened.screenshot({ path: testInfo.outputPath("window.png"), animations: "disabled" });
 
     // The refusal moved nothing: same address, and no error line was left anywhere.
@@ -142,3 +190,151 @@ test.describe("a full rack: Save on a new board opens a window, and the board st
     expect(page.url()).toBe(address);
   });
 });
+
+test.describe("Save as a File keeps the work (D-03)", () => {
+  test.beforeEach(() => {
+    test.setTimeout(240_000);
+  });
+
+  test("bl2. one file with the name that was typed, the same board inside it, the window still open and the board untouched", async ({ page }) => {
+    await start(page, "free");
+    await practiceCounts(page, { saved: LIMITS.free.savedBoards });
+    await openPreset(page, "fish", "TEMPLATE");
+    const before = await boardOnScreen(page);
+    const downloads: string[] = [];
+    page.on("download", (download) => downloads.push(download.suggestedFilename()));
+
+    const opened = await openSaveWindow(page, "Salt Fish");
+    const [download] = await Promise.all([page.waitForEvent("download"), opened.locator("[data-board-limit-save-file]").click()]);
+
+    // The file carries the typed name, and the window says so and stays where it is.
+    const fileName = boardFileName("Salt Fish");
+    expect(download.suggestedFilename()).toBe(fileName);
+    expect(fileName).toContain("Salt Fish");
+    await expect(opened.locator("[data-board-limit-file-note]")).toHaveText(LIMIT_COPY.savedAsFile(fileName));
+    await expect(opened).toBeVisible();
+    expect(downloads).toEqual([fileName]);
+
+    // The file reads back through the app's own reader as the board on screen, under the typed name.
+    const path = await download.path();
+    if (!path) throw new Error("the download has no file");
+    const result = readOneBoardFile(readFileSync(path, "utf8"), {});
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.name).toBe("Salt Fish");
+    expect(toTheMillionth(result.fields)).toEqual(toTheMillionth({ ...parseSnapshot(before.snapshot), boardName: "Salt Fish" }));
+
+    // Nothing on the board moved: it is still never saved, with the design it had.
+    await opened.locator("[data-board-limit-not-now]").click();
+    await expect(limitWindow(page)).toHaveCount(0);
+    const after = await boardOnScreen(page);
+    expect(after.modelId).toBeNull();
+    expect(after.design).toEqual(before.design);
+    await expect(saveButton(page)).toBeEnabled();
+  });
+});
+
+test.describe("where no limit applies, Save is exactly as it was", () => {
+  test.beforeEach(() => {
+    test.setTimeout(240_000);
+  });
+
+  for (const view of ["live-interim", "live-today"] as const) {
+    test(`bl3. as ${view} with a full practice rack: no window, and the count route is never asked`, async ({ page }) => {
+      await start(page, view);
+      await practiceCounts(page, { saved: LIMITS.free.savedBoards });
+      const asked = countRouteRequests(page);
+      await page.goto("/design/outline");
+      await saveAndSeeNoWindow(page, "Salt Fish");
+      expect(asked()).toBe(0);
+    });
+  }
+
+  test("bl4. the new plans on and nothing counted for this browser: no window", async ({ page }) => {
+    await start(page, "free");
+    await page.goto("/design/outline");
+    await saveAndSeeNoWindow(page, "Salt Fish");
+  });
+
+  test("bl5. the free plan with room for one more: no window", async ({ page }) => {
+    await start(page, "free");
+    await practiceCounts(page, { saved: LIMITS.free.savedBoards - 1 });
+    await page.goto("/design/outline");
+    await saveAndSeeNoWindow(page, "Salt Fish");
+  });
+});
+
+test.describe("the top plan at its number", () => {
+  test("bl6. the window has no plan to point at: no See Plans, and the other three ways on", async ({ page }) => {
+    test.setTimeout(240_000);
+    await start(page, "high");
+    await practiceCounts(page, { saved: LIMITS.high.savedBoards });
+    await page.goto("/design/outline");
+    const opened = await openSaveWindow(page, "Salt Fish");
+
+    const words = saveWindowWords(roomOf("high", LIMITS.high.savedBoards));
+    await expect(opened.locator("[data-board-limit-title]")).toHaveText(words.title);
+    await expect(opened.locator("[data-board-limit-body]")).toHaveText(words.body);
+    await expect(opened.locator("[data-board-limit-see-plans]")).toHaveCount(0);
+    await expect(opened.locator(`a[href="${PRICING_ROUTE}"]`)).toHaveCount(0);
+    await expect(opened.locator("[data-board-limit-not-now]")).toBeFocused();
+    await expect(opened.locator("[data-board-limit-save-file]")).toBeVisible();
+    await expect(opened.locator("[data-board-limit-my-boards]")).toBeVisible();
+  });
+});
+
+/**
+ * The window on a phone, upright and on its side. Three sizes, each set by hand on the two phone projects, so the
+ * finger-sized controls of a touch device are what is measured. A phone on its side is a short screen, whichever layout
+ * its width picks, so what is checked there is only that the whole window is on the screen.
+ */
+test.describe("the window fits a phone", () => {
+  const SIZES = [
+    { name: "a small phone upright", width: 360, height: 740 },
+    { name: "a phone upright", width: 390, height: 844 },
+    { name: "a phone on its side", width: 844, height: 390 },
+  ];
+
+  for (const size of SIZES) {
+    test(`bl7. ${size.name} (${size.width} by ${size.height}): the whole window is on the screen and every control takes a thumb`, async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name === "desktop", "a phone's sizes, measured with a phone's touch-sized controls");
+      test.setTimeout(240_000);
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await start(page, "free");
+      await practiceCounts(page, { saved: LIMITS.free.savedBoards });
+      await page.goto("/design/outline");
+      const opened = await openSaveWindow(page, "Salt Fish");
+      await opened.screenshot({ path: testInfo.outputPath(`window-${size.width}x${size.height}.png`), animations: "disabled" });
+
+      // Inside the screen on every side.
+      const box = await opened.boundingBox();
+      if (!box) throw new Error("the window has no box");
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(size.width + 0.5);
+      expect(box.y + box.height).toBeLessThanOrEqual(size.height + 0.5);
+
+      // Nothing cut off: the window shows all of its own content, with nothing to scroll to in either direction.
+      const fit = await opened.evaluate((el) => ({
+        across: el.scrollWidth - el.clientWidth,
+        down: el.scrollHeight - el.clientHeight,
+      }));
+      expect(fit.across).toBeLessThanOrEqual(1);
+      expect(fit.down).toBeLessThanOrEqual(1);
+
+      // Every control is whole, inside the window, and at least 44 dots tall.
+      for (const control of ["not-now", "save-file", "my-boards", "see-plans"]) {
+        const inside = await opened.locator(`[data-board-limit-${control}]`).boundingBox();
+        if (!inside) throw new Error(`${control} has no box`);
+        expect(inside.height, control).toBeGreaterThanOrEqual(44);
+        expect(inside.x, control).toBeGreaterThanOrEqual(box.x);
+        expect(inside.x + inside.width, control).toBeLessThanOrEqual(box.x + box.width + 0.5);
+        expect(inside.y + inside.height, control).toBeLessThanOrEqual(box.y + box.height + 0.5);
+      }
+
+      // The page behind it never scrolls sideways.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    });
+  }
+});
+
