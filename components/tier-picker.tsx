@@ -3,9 +3,12 @@
 /**
  * SEE THE APP AS (Phase 25, D-05, D-06, D-07, D-18; Phase 26, D-11): the founder's own way to look at the app as a shaper
  * on any of the three tiers, exactly as the live site is today, or as the live site will be until charging starts,
- * before any of it is live — and My own account to go back. Five views in all. The fifth (Phase 26, D-11) is the go-live
+ * before any of it is live — and My own account to go back. Six views in all. The fifth (Phase 26, D-11) is the go-live
  * switch's middle state: a signed-in shaper has the four Pro files, private boards and the brand with no limit while new
- * boards still start public, and a signed-out visitor is today's visitor, Export .brd File included.
+ * boards still start public, and a signed-out visitor is today's visitor, Export .brd File included. The sixth (Phase 28)
+ * is a signed-in shaper whose plan can't be read for a moment: the server answers as it does when the account's record
+ * could not be read, so no padlock is drawn, no plan is named and a save stops with "try again" (27-CONTEXT D-16). A
+ * signed-out visitor has no record to fail to read, so for one it changes nothing but the rules being on.
  *
  * Only on his machine. App Default Settings draws this row only outside a production build and only when the server
  * has said the picker is on (`useEntitlements().picker`, which is null on every production build and wherever
@@ -20,9 +23,9 @@
  *
  * The chooser is built like the dialog's Imperial and Metric pair: the same button, the same pressed colours, the same
  * 44-dot touch height on a finger (`coarse`, a pointer question, never a width rule). My own account takes the whole
- * first line; the next four views follow two to a line in D-06's order; the fifth takes the whole last line, so the four
- * above it keep their places and its long label is never squeezed into half a line (on a narrow phone it wraps inside
- * its own button).
+ * first line; the next four views follow two to a line in D-06's order; the fifth and the sixth each take a whole line
+ * at the foot, so the four above them keep their places and a long label is never squeezed into half a line (on a narrow
+ * phone it wraps inside its own button).
  *
  * `data-tier-switch` says which state the real switch is in (off, interim or on). A view never changes it.
  */
@@ -32,13 +35,14 @@ import { GROUP_LABEL_CLASS } from "@/components/app-settings-styles";
 import { tierViewClearCookieString, tierViewCookieString, type SwitchMode, type TierView } from "@/lib/entitlements/reader";
 import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 
-/** What the row can show as picked: one of the five views, or My own account (no cookie at all). */
+/** What the row can show as picked: one of the six views, or My own account (no cookie at all). */
 type TierChoice = TierView | "own";
 
 /**
- * The six choices in the order the founder ruled (D-18 first, then D-06, then Phase 26's D-11 last). The three tiers'
- * labels are their real names, read from the tier table (Phase 27, D-01), so a rename there renames these buttons too.
- * `wide` takes a whole line of the row.
+ * The seven choices in the order the founder ruled (D-18 first, then D-06, then Phase 26's D-11), with Phase 28's plan
+ * that can't be read last. The three tiers' labels are their real names, read from the tier table (Phase 27, D-01), so
+ * a rename there renames these buttons too. The last label is a first draft for the founder to mark up. `wide` takes a
+ * whole line of the row.
  */
 const CHOICES: { value: TierChoice; label: string; wide?: true }[] = [
   { value: "own", label: "My own account", wide: true },
@@ -47,6 +51,7 @@ const CHOICES: { value: TierChoice; label: string; wide?: true }[] = [
   { value: "high", label: TIER_NAMES.high },
   { value: "live-today", label: "As the live site is today" },
   { value: "live-interim", label: "As the live site will be until charging starts", wide: true },
+  { value: "unreadable", label: "When my plan can't be read", wide: true },
 ];
 
 /** Sets the picker's session cookie for a view, or removes it for My own account (D-18). The only thing the row writes. */
