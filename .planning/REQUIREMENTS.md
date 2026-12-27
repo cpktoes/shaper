@@ -15,12 +15,12 @@ retainer — the terms lean on simple, generous rules and Stripe's own seller te
 
 ### Tiers
 
-- [ ] **TIER-01**: Shaper Assistant offers three tiers: FAIR (the free one, its price shown as "Free"), GOOD ($6 a month) and EPIC ($15 a month), named by the founder from a mocked-up pricing page (sketch 029, 2026-12-25)
-- [ ] **TIER-02**: A free shaper uses every design screen at no cost — TEMPLATE (with WINGS), ROCKER, BOTTOM, RAILS with its Advanced menus, VOLUME, FINS with every fin model, SUMMARY, the 3D view and every GUIDE
-- [ ] **TIER-03**: A free shaper prints the Overview Sheet and the whole order form, its Bottom Contours and Rail Band Instructions pages included; every order form, on every tier, reads "Made with www.ShaperAssistant.com" at its foot (the founder, 2026-12-26). Printing needs a free account; a visitor without one still sees every preview (the founder, 2026-12-25)
-- [ ] **TIER-04**: A low-tier shaper also prints the Full Sized Template, the Paper Saver and RAILS' full-size rail, traces a template over a photo, and gets Export `.brd` File and Open as a Board from a `.brd`
-- [ ] **TIER-05**: A high-tier shaper also gets the One Long Sheet, the STEP file, the 3D `.dxf`, and their own branding on the order form, the 3D bay's walls and beside their boards in the Shop
-- [ ] **TIER-06**: Every shaper, on any tier, can still save and open the app's own board file, see a `.brd` file's preview, and delete their account
+- [x] **TIER-01**: Shaper Assistant offers three tiers: FAIR (the free one, its price shown as "Free"), GOOD ($6 a month) and EPIC ($15 a month), named by the founder from a mocked-up pricing page (sketch 029, 2026-12-25)
+- [x] **TIER-02**: A free shaper uses every design screen at no cost — TEMPLATE (with WINGS), ROCKER, BOTTOM, RAILS with its Advanced menus, VOLUME, FINS with every fin model, SUMMARY, the 3D view and every GUIDE
+- [x] **TIER-03**: A free shaper prints the Overview Sheet and the whole order form, its Bottom Contours and Rail Band Instructions pages included; every order form, on every tier, reads "Made with www.ShaperAssistant.com" at its foot (the founder, 2026-12-26). Printing needs a free account; a visitor without one still sees every preview (the founder, 2026-12-25)
+- [x] **TIER-04**: A low-tier shaper also prints the Full Sized Template, the Paper Saver and RAILS' full-size rail, traces a template over a photo, and gets Export `.brd` File and Open as a Board from a `.brd`
+- [x] **TIER-05**: A high-tier shaper also gets the One Long Sheet, the STEP file, the 3D `.dxf`, and their own branding on the order form, the 3D bay's walls and beside their boards in the Shop
+- [x] **TIER-06**: Every shaper, on any tier, can still save and open the app's own board file, see a `.brd` file's preview, and delete their account
 - [x] **TIER-07**: One tier table decides every lock, every limit and the pricing page, so moving a feature between tiers is a one-line change
 
 ### Saved boards
@@ -33,17 +33,17 @@ retainer — the terms lean on simple, generous rules and Stripe's own seller te
 
 - [x] **SRV-01**: The One Long Sheet, STEP, 3D `.dxf` and `.brd` export are built on the server and handed only to a shaper whose tier includes them, and the download still starts from the tap in Safari, on an iPhone and in the Home Screen app
 - [x] **SRV-02**: Every server check reads one entitlements reader; the founder's hand-set `{"plan":"pro"}` mark is retired so it is no longer a way around billing
-- [ ] **SRV-03**: The locks that can only live in the page (full-size printing, photo tracing, opening a `.brd` as a board) are listed in one place, each tested, and none of them ever strips a value from a saved board
+- [x] **SRV-03**: The locks that can only live in the page (full-size printing, photo tracing, opening a `.brd` as a board) are listed in one place, each tested, and none of them ever strips a value from a saved board
 
 ### Paying
 
-- [ ] **BILL-01**: Anyone can open a pricing page comparing the three tiers, monthly and yearly — $6 a month or $48 a year, and $15 a month or $120 a year — with tax added at checkout where it applies
+- [x] **BILL-01**: Anyone can open a pricing page comparing the three tiers, monthly and yearly — $6 a month or $48 a year, and $15 a month or $120 a year — with tax added at checkout where it applies
 - [ ] **BILL-02**: A signed-in shaper subscribes monthly or yearly through Stripe's hosted checkout, with Stripe Managed Payments as the seller collecting and filing sales tax and VAT
 - [ ] **BILL-03**: Paying unlocks the tier within seconds on every device the shaper is signed in on, without signing out and back in
 - [ ] **BILL-04**: A shaper upgrades, downgrades, switches between monthly and yearly, updates their card and cancels online in the app, without contacting anyone
 - [ ] **BILL-05**: Cancelling keeps the tier to the end of the paid period, then the account drops to Free under LIMIT-03
 - [ ] **BILL-06**: A shaper is emailed a receipt for every charge, a reminder before a yearly renewal, and a notice when a card fails; a failed card keeps the tier for a grace window before the account drops to Free
-- [ ] **BILL-07**: Every locked control says which tier unlocks it and leads to the pricing page
+- [x] **BILL-07**: Every locked control says which tier unlocks it and leads to the pricing page
 - [ ] **BILL-08**: Checkout shows the renewal terms beside the button and keeps a record of the shaper's consent, including the immediate-access agreement EU and UK buyers give
 - [ ] **BILL-09**: A shaper who asks within 14 days of their first payment is refunded in full, once per shaper; renewals are not refunded; anyone can cancel any time
 
@@ -99,26 +99,26 @@ Added by the founder on 2026-12-21, from the "Free accounts and discount codes" 
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| TIER-01 | Phase 27 | Pending |
-| TIER-02 | Phase 27 | Pending |
-| TIER-03 | Phase 27 | Pending |
-| TIER-04 | Phase 27 | Pending |
-| TIER-05 | Phase 27 | Pending |
-| TIER-06 | Phase 27 | Pending |
+| TIER-01 | Phase 27 | Complete |
+| TIER-02 | Phase 27 | Complete |
+| TIER-03 | Phase 27 | Complete |
+| TIER-04 | Phase 27 | Complete |
+| TIER-05 | Phase 27 | Complete |
+| TIER-06 | Phase 27 | Complete |
 | TIER-07 | Phase 25 | Complete |
 | LIMIT-01 | Phase 28 | Pending |
 | LIMIT-02 | Phase 28 | Pending |
 | LIMIT-03 | Phase 28 | Pending |
 | SRV-01 | Phase 26 | Complete |
 | SRV-02 | Phase 25 | Complete |
-| SRV-03 | Phase 27 | Pending |
-| BILL-01 | Phase 27 | Pending |
+| SRV-03 | Phase 27 | Complete |
+| BILL-01 | Phase 27 | Complete |
 | BILL-02 | Phase 29 | Pending |
 | BILL-03 | Phase 29 | Pending |
 | BILL-04 | Phase 29 | Pending |
 | BILL-05 | Phase 29 | Pending |
 | BILL-06 | Phase 29 | Pending |
-| BILL-07 | Phase 27 | Pending |
+| BILL-07 | Phase 27 | Complete |
 | BILL-08 | Phase 29 | Pending |
 | BILL-09 | Phase 29 | Pending |
 | GRANT-01 | Phase 29 | Pending |

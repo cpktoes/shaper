@@ -2,19 +2,19 @@
 gsd_state_version: 1.0
 milestone: v1.8
 milestone_name: Turn on Pro
-current_phase: 27
-current_phase_name: Tier Names, the Pricing Page and the Locks in the Page
-status: verifying
-stopped_at: Phase 27 built (12 of 12 plans), reviewed, secured, verified 9/9; waiting on the founder's walk (27-WALK.md, 27-UAT.md)
-last_updated: "2026-12-25T09:55:38.125Z"
-last_activity: 2026-12-25
-last_activity_desc: Phase 27 built and verified, human walk pending
+current_phase: 28
+current_phase_name: Saved-Board Limits That Never Take a Board Away
+status: planning
+stopped_at: Phase 27 complete (16 of 16 plans, the founder's walk 10 of 10, all gates in); waiting on his push, then a live look
+last_updated: "2026-12-27T02:34:47.237Z"
+last_activity: 2026-12-26
+last_activity_desc: Phase 27 complete, transitioned to Phase 28
 progress:
   total_phases: 9
-  completed_phases: 3
-  total_plans: 35
-  completed_plans: 35
-  percent: 33
+  completed_phases: 4
+  total_plans: 39
+  completed_plans: 39
+  percent: 44
 ---
 
 # Project State
@@ -24,14 +24,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-24)
 
 **Core value:** The rail-band and fin-placement calculators produce numbers a shaper trusts enough to cut foam to — everything else supports that.
-**Current focus:** Phase 27 — Tier Names, the Pricing Page and the Locks in the Page
+**Current focus:** Phase 28 — Saved-Board Limits That Never Take a Board Away
 
 ## Current Position
 
-Phase: 27 (Tier Names, the Pricing Page and the Locks in the Page) — AWAITING THE FOUNDER'S WALK
-Plan: 12 of 12
-Status: Built and verified; human checks pending
-Last activity: 2026-12-25 — Phase 27's closing gates
+Phase: 28 — Saved-Board Limits That Never Take a Board Away
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-26 — Phase 27 complete, transitioned to Phase 28
 
 Progress: [███░░░░░░░] 33% (v1.8, 3 of 9 phases)
 
@@ -39,7 +39,7 @@ Progress: [███░░░░░░░] 33% (v1.8, 3 of 9 phases)
 
 **Velocity:**
 
-- Total plans completed: 210
+- Total plans completed: 226
 - Average duration: - min
 - Total execution time: 0 hours
 
@@ -70,6 +70,7 @@ Progress: [███░░░░░░░] 33% (v1.8, 3 of 9 phases)
 | 24 | 6 | - | - |
 | 25 | 8 | - | - |
 | 26 | 9 | - | - |
+| 27 | 16 | - | - |
 
 **Recent Trend:**
 

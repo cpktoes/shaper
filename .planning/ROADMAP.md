@@ -93,7 +93,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 24: Stripe Confirmed and Set Up in Test Mode** - Before any code leans on it: Stripe Managed Payments confirmed as the legal seller for a US sole proprietor in California, both paid tiers priced in Stripe's test mode, and the founders' free months and half price tried there; nothing on the live site changes
 - [x] **Phase 25: One Tier Table Behind Every Check** (completed 2026-12-22, live 2026-12-24) - One tier table and one reader decide every lock and limit, the hand-set `{"plan":"pro"}` mark is retired into the app's own account record, and a switch keeps the live site exactly as it is until go-live
 - [x] **Phase 26: Pro Files Built on the Server** (completed and live 2026-12-24) - The One Long Sheet, STEP, 3D `.dxf` and `.brd` export made on the server and handed only to a shaper whose tier includes them, still saving from the tap in Safari, on an iPhone and from the Home Screen app
-- [ ] **Phase 27: Tier Names, the Pricing Page and the Locks in the Page** - The founder names the tiers from a mocked-up pricing page; the pricing page is built from the tier table; every screen gives each tier exactly what it includes, each lock naming the tier that unlocks it — behind the switch
+- [x] **Phase 27: Tier Names, the Pricing Page and the Locks in the Page** - The founder names the tiers from a mocked-up pricing page; the pricing page is built from the tier table; every screen gives each tier exactly what it includes, each lock naming the tier that unlocks it — behind the switch (completed 2026-12-26)
 - [ ] **Phase 28: Saved-Board Limits That Never Take a Board Away** - 3 / 25 / 100 boards (none / 5 / all private), checked on the server wherever a board is made, a plain message at the limit, and a downgrade that never deletes, hides or publishes a board — behind the switch
 - [ ] **Phase 29: Paying — Checkout, Managing a Plan and the Emails** - Stripe's hosted checkout, the tier unlocking within seconds on every device, upgrade, downgrade, switch, card and cancel in the app, receipts, renewal reminders and failed-card notices, the consent record, the 14-day refund, and free accounts and trials the founder grants — all with Stripe's test money
 - [ ] **Phase 30: The Founders' Reward** - Every account made before go-live is a founder: 3 free months of the low tier with no card, then half price kept while the plan never lapses (30 days to come back), every board kept, a Founder mark in the Shop
@@ -555,7 +555,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 24. Stripe Confirmed and Set Up in Test Mode | 6/6 | Complete    | 2026-12-21 |
 | 25. One Tier Table Behind Every Check | 8/8 | Complete    | 2026-12-22 |
 | 26. Pro Files Built on the Server | 9/9 | Complete    | 2026-12-24 |
-| 27. Tier Names, the Pricing Page and the Locks in the Page | 12/12 | In Progress|  |
+| 27. Tier Names, the Pricing Page and the Locks in the Page | 16/16 | Complete    | 2026-12-26 |
 | 28. Saved-Board Limits That Never Take a Board Away | 0/0 | Not started | — |
 | 29. Paying — Checkout, Managing a Plan and the Emails | 0/0 | Not started | — |
 | 30. The Founders' Reward | 0/0 | Not started | — |
