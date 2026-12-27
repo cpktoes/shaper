@@ -165,8 +165,12 @@ describe("the floor sentence on the presets (the maths' own flags)", () => {
 });
 
 describe("the note under a cut that takes no foam off (quick 261226-skr, D-02)", () => {
-  it("says so in the words drafted for the founder", () => {
+  it("says so in the words the founder approved, 2026-12-27", () => {
     expect(BOTTOM_COPY.takesNoFoam).toBe("Your Symmetrical rail already rolls deeper than this cut, so it takes no foam off.");
+  });
+
+  it("says the same of a Rail Roll, by its name", () => {
+    expect(BOTTOM_COPY.railRollTakesNoFoam).toBe("Your Symmetrical rail already rolls deeper than this Rail Roll, so it takes no foam off.");
   });
 });
 

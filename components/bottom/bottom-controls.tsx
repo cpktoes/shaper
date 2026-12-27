@@ -170,6 +170,9 @@ interface BottomControlsProps {
   /** The vees and bellies that take no foam off because a Symmetrical rail already rolls deeper (`cutsThatTakeNothing`,
    * quick 261226-skr, D-02), worked out beside the floor scan and settled with it. */
   noFoamCuts: readonly BottomSectionKey[];
+  /** The nose concave's Rail Roll when it was last found to take no foam off for the same reason (`railRollTakesNothing`,
+   * the founder, 2026-12-27), else 0. A shallower roll takes none either; a deeper one has not been looked at yet. */
+  noFoamRoll: Mm;
   /** On an upright phone, VIEWER's NOSE · CENTER · TAIL row picks the one section whose card shows beneath the pinned
    * drawing (D-27, RAILS' rule); the other two are hidden below the layout's width line and nowhere else. Left out
    * (DATA and GUIDE carry no row), all three cards show on every width. */
@@ -200,6 +203,7 @@ export const BottomControls = memo(function BottomControls({
   floorFlags,
   floorScanSettled,
   noFoamCuts,
+  noFoamRoll,
   showFinishedRail,
   onShowFinishedRail,
   phoneSection,
@@ -305,6 +309,7 @@ export const BottomControls = memo(function BottomControls({
             resolvedBottom[section].railRoll > 0,
           )}
           takesNoFoam={noFoamCuts.includes(section)}
+          noFoamRoll={noFoamRoll}
           flatNote={section === "tail" && channelsCut ? CHANNELS_COPY.flatNoteWithChannels : BOTTOM_COPY.flatNote}
           onLive={() => onLive(section)}
           onPick={(name) => onPick(section, name)}
@@ -352,6 +357,8 @@ interface BottomSectionCardProps {
   floor: string | null;
   /** Whether this cut takes no foam off this board, by the editor's last look (it trails a drag by a moment). */
   takesNoFoam: boolean;
+  /** The Rail Roll last found to take no foam off this board, or 0 (it trails a drag by a moment too). */
+  noFoamRoll: Mm;
   /** A flat section's one line (TAIL's names the channels when there are any). */
   flatNote: string;
   onLive: () => void;
@@ -376,6 +383,7 @@ function BottomSectionCard({
   hiddenOnPhone,
   floor,
   takesNoFoam,
+  noFoamRoll,
   flatNote,
   onLive,
   onPick,
@@ -389,6 +397,9 @@ function BottomSectionCard({
   const name = BOTTOM_SECTION_NAME[section];
   // The look trails a drag by a moment, so the live cut is asked too: the note never stands at Depth 0 or on another cut.
   const noFoam = takesNoFoam && (resolved.kind === "vee" || resolved.kind === "belly") && resolved.depth > 0;
+  // The roll the live cut carries is 0 at Depth 0 and on a cut that takes none, so the note stands on neither; and while the
+  // look trails a drag, a roll already past the one it judged never has the note beside it.
+  const rollNoFoam = resolved.railRoll > 0 && resolved.railRoll <= noFoamRoll;
 
   return (
     <div
@@ -465,14 +476,22 @@ function BottomSectionCard({
               </p>
             )}
           </div>
-        ) : rollNeedsDepth && !locked ? (
-          // Why the row is grey, in a line of its own under it so it stays at full strength (the founder, 2026-11-27).
-          // A locked board greys every row for its own reason and takes no hint.
+        ) : row === "railRoll" ? (
+          // Always in its box, a line under it or not, so a line that comes or goes mid-drag never redraws the slider in hand.
           <div key={row}>
             {mark}
-            <p data-bottom-roll-hint className={HINT_LINE}>
-              {BOTTOM_COPY.railRollNeedsDepth}
-            </p>
+            {/* Why the row is grey, in a line of its own under it so it stays at full strength (the founder, 2026-11-27).
+                A locked board greys every row for its own reason and takes no hint. */}
+            {rollNeedsDepth && !locked && (
+              <p data-bottom-roll-hint className={HINT_LINE}>
+                {BOTTOM_COPY.railRollNeedsDepth}
+              </p>
+            )}
+            {rollNoFoam && (
+              <p data-bottom-roll-no-foam className={HINT_LINE}>
+                {BOTTOM_COPY.railRollTakesNoFoam}
+              </p>
+            )}
           </div>
         ) : (
           mark

@@ -30,6 +30,7 @@ import {
   channelWallsAt,
   cutFoamOff,
   liftsFoamOff,
+  railRollInUse,
   resolveBottom,
   sectionsFoamOff,
   type BoardBottom,
@@ -233,6 +234,11 @@ export function designCrossSectionInput(
 /** Two sections cut the same area within this, in square millimetres: no foam between them, only rounding. */
 const SAME_SECTION_AREA = 1e-6;
 
+/** Whether a board's sections, worked out again, cut the same area at every station: no foam between the two boards. */
+function sameSections(sections: readonly BoardSection[], others: readonly BoardSection[]): boolean {
+  return others.length === sections.length && others.every((section, k) => Math.abs(section.area - sections[k].area) <= SAME_SECTION_AREA);
+}
+
 /**
  * The vees and bellies that take no foam off this board (quick 261226-skr, D-02): a Symmetrical rail already rolls deeper
  * than the cut everywhere it reaches, so BOTTOM says so. It is judged on the whole board and only by what it means: the
@@ -240,7 +246,8 @@ const SAME_SECTION_AREA = 1e-6;
  * when no station's area is any different. `sections` are the board's own, already worked out on the same inputs.
  *
  * A board with no Symmetrical rail names nothing, at once: every lift comes off there. A Spiral Vee and a rolled nose
- * concave hollow the board as well, so they always take foam and are never asked.
+ * concave hollow the board as well, so they always take foam and are never asked; a nose concave's Rail Roll is asked on
+ * its own (`railRollTakesNothing`).
  */
 export function cutsThatTakeNothing(
   geometry: OutlineGeometry,
@@ -257,9 +264,30 @@ export function cutsThatTakeNothing(
     if ((cut.kind !== "vee" && cut.kind !== "belly") || !(cut.depth > 0)) return false;
     if (!sections.some(({ station }) => cutFoamOff(cut, board, resolved.wingRule, station, board.railAt(station)) > 0)) return false;
     const without = { ...bottom, [key]: { ...bottom[key], depth: mm(0) } };
-    const others = boardSections(designCrossSectionInput(geometry, profile, rails, length, { bottom: without, board }));
-    return others.length === sections.length && others.every((section, k) => Math.abs(section.area - sections[k].area) <= SAME_SECTION_AREA);
+    return sameSections(sections, boardSections(designCrossSectionInput(geometry, profile, rails, length, { bottom: without, board })));
   });
+}
+
+/**
+ * Whether the nose concave's Rail Roll takes no foam off this board (quick 261226-skr; the founder, 2026-12-27): the
+ * Symmetrical nose rail already rolls deeper than it everywhere. Judged as `cutsThatTakeNothing` judges a cut: the
+ * board's sections are worked out again with that Rail Roll at 0 and everything else as it is, the concave included, and
+ * it takes nothing when no station's area is any different.
+ *
+ * A board with no roll in use, or whose nose rail is not Symmetrical, is answered at once: a roll stands at its full height
+ * out to the nose tip (`railRollAlong`), and an ordinary nose rail always gives that foam up.
+ */
+export function railRollTakesNothing(
+  geometry: OutlineGeometry,
+  profile: BoardSideProfile,
+  rails: RailBandSpec,
+  length: Mm,
+  { bottom, board }: { bottom: BoardBottom; board: BottomBoard },
+  sections: readonly BoardSection[],
+): boolean {
+  if (!(railRollInUse("nose", bottom.nose) > 0) || !railCountsLiftsOnce(rails, "nose")) return false;
+  const without = { ...bottom, nose: { ...bottom.nose, railRoll: mm(0) } };
+  return sameSections(sections, boardSections(designCrossSectionInput(geometry, profile, rails, length, { bottom: without, board })));
 }
 
 /** Same shape as `design-store.tsx`'s `templateValues` memo. The area is the outline TEMPLATE draws,

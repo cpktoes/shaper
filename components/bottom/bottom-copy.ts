@@ -76,8 +76,10 @@ export const BOTTOM_COPY = {
   /** Under the Rail Roll row while it is greyed at Depth 0 (the founder, 2026-11-27: "use your hint line"). */
   railRollNeedsDepth: "Set a Depth to roll the rail.",
   /** Under a vee's or a belly's Depth when a Symmetrical rail already rolls deeper than the cut everywhere, so the board
-   * reads the same with or without it (quick 261226-skr, D-02). A draft for the founder's look. */
+   * reads the same with or without it (quick 261226-skr, D-02). The founder approved the words 2026-12-27. */
   takesNoFoam: "Your Symmetrical rail already rolls deeper than this cut, so it takes no foam off.",
+  /** The same, under a nose concave's Rail Roll that the Symmetrical nose rail already rolls deeper than (the founder, 2026-12-27). */
+  railRollTakesNoFoam: "Your Symmetrical rail already rolls deeper than this Rail Roll, so it takes no foam off.",
   offStringer: "Off Stringer",
   offStringerLeft: "At the stringer",
   troughAt: "Trough At",

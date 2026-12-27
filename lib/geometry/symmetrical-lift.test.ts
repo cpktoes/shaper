@@ -32,6 +32,7 @@ import {
   LIVE_DESIGN_RULES,
   railAnchorStations,
   railBandsOnTheBottom,
+  railRollTakesNothing,
   railStringerDistances,
   railsOnTheBottom,
   summarizeDesign,
@@ -430,6 +431,98 @@ describe("BOTTOM's look for a cut that takes no foam off (D-02)", () => {
 
   it("judges each cut on its own: a Tri-Plane beside a Rolled Vee is named, the vee is not", () => {
     expect(named(withCuts(LONGBOARD, { ...TRI_PLANE, tail: "Rolled Vee" }))).toEqual(["center"]);
+  });
+});
+
+describe("BOTTOM's look for a Rail Roll that takes no foam off (the founder, 2026-12-27)", () => {
+  const TEARDROP = "Teardrop Nose Concave";
+  const NOSE_CONCAVES = [TEARDROP, "Blended Nose Concave", "Slight Single Concave Entry"] as const;
+  const takesNothing = (fields: DesignSummaryFields) => {
+    const { geometry, profile, rails, bottom, board, input } = boardParts(fields);
+    return railRollTakesNothing(geometry, profile, rails, fields.outline.length, { bottom, board }, boardSections(input));
+  };
+  const nosePatch = (fields: DesignSummaryFields, patch: Partial<BoardBottom["nose"]>) => ({
+    ...fields,
+    bottom: { ...fields.bottom!, nose: { ...fields.bottom!.nose, ...patch } },
+  });
+
+  /** Every roll the slider sets, 1/64" to 1/2", held to the litres: said exactly where the board reads what it reads with
+   * no roll, and never again once a deeper one has taken foam. Hands back how many of them, in 1/64", take nothing. */
+  const saidUpTo = (label: string, base: DesignSummaryFields, picks: LiftPicks): number => {
+    const without = litresNow(withCuts(base, picks));
+    const said = depths(1).map((railRollIn) => {
+      const board = withCuts(base, { ...picks, railRollIn });
+      const nothing = takesNothing(board);
+      const where = `${label}, ${railRollIn * 64}/64"`;
+      if (nothing) expect(litresNow(board), where).toBe(without);
+      else expect(litresNow(board), where).toBeLessThan(without);
+      return nothing;
+    });
+    const count = said.filter(Boolean).length;
+    expect(said, label).toEqual(said.map((_, k) => k < count));
+    return count;
+  };
+
+  it("on the Longboard's Teardrop: said up to 13/64\", and gone at 7/32\", the first roll that takes foam", () => {
+    expect(saidUpTo("the Longboard's Teardrop", LONGBOARD, { nose: TEARDROP })).toBe(13);
+    const flatNose = litresNow(withCuts(LONGBOARD, { nose: TEARDROP }));
+    expect(takesNothing(withCuts(LONGBOARD, { nose: TEARDROP, railRollIn: 13 / 64 }))).toBe(true);
+    expect(litresNow(withCuts(LONGBOARD, { nose: TEARDROP, railRollIn: 13 / 64 }))).toBe(flatNose);
+    expect(takesNothing(withCuts(LONGBOARD, { nose: TEARDROP, railRollIn: 7 / 32 }))).toBe(false);
+    expect(litresNow(withCuts(LONGBOARD, { nose: TEARDROP, railRollIn: 7 / 32 }))).toBeLessThan(flatNose);
+  }, 120_000);
+
+  it("goes by the litres on every preset with all rails Symmetrical, under all three nose concaves, at every roll", () => {
+    const counts = Object.fromEntries(
+      (["longboard", "midlength", "fish", "shortboard"] as const).map((id) => [
+        id,
+        NOSE_CONCAVES.map((nose) => saidUpTo(`${id} ${nose}`, liftPreset(id), { nose })),
+      ]),
+    );
+    // Both answers are met: some boards' rails roll deeper than a shallow roll, others give foam up to the very first.
+    expect(Math.max(...counts.longboard)).toBeGreaterThan(0);
+    expect(Math.max(...counts.fish)).toBeGreaterThan(0);
+    expect(counts.shortboard).toEqual([0, 0, 0]);
+  }, 240_000);
+
+  it("goes by the litres beside other cuts, on channels, with a Hard Edge tail, and Symmetrical at the nose alone", () => {
+    saidUpTo("beside a belly and a Rolled Vee, 6 channels", LONGBOARD, { nose: TEARDROP, ...BELLY, tail: "Rolled Vee", channels: 6 });
+    saidUpTo("beside a Tri-Plane", LONGBOARD, { nose: TEARDROP, ...TRI_PLANE });
+    saidUpTo("a Hard Edge tail", liftPreset("longboard", "hard"), { nose: TEARDROP });
+    saidUpTo("the nose alone", liftPreset("longboard", "nose"), { nose: TEARDROP });
+    saidUpTo("a 12' board", handSetLongboard({ lengthIn: 144, widthIn: 31 }), { nose: TEARDROP });
+  }, 240_000);
+
+  it("never says it with ordinary rails, nor with an ordinary nose rail, and the roll takes foam from the first 1/64\"", () => {
+    for (const rails of ["none", "center", "tail"] as const) {
+      for (const id of ["longboard", "shortboard"] as const) {
+        expect(saidUpTo(`${id}, ${rails}`, liftPreset(id, rails), { nose: TEARDROP }), `${id}, ${rails}`).toBe(0);
+      }
+    }
+  }, 240_000);
+
+  it("never says it at a roll of 0, at Depth 0, or on a cut that takes no Rail Roll", () => {
+    const rolled = withCuts(LONGBOARD, { nose: TEARDROP, railRollIn: 1 / 64 });
+    expect(takesNothing(rolled)).toBe(true);
+    expect(takesNothing(LONGBOARD)).toBe(false);
+    expect(takesNothing(withCuts(LONGBOARD, { nose: TEARDROP }))).toBe(false);
+    expect(takesNothing(nosePatch(rolled, { railRoll: mm(0) }))).toBe(false);
+    expect(takesNothing(nosePatch(rolled, { depth: mm(0) }))).toBe(false);
+    expect(takesNothing(nosePatch(withCuts(LONGBOARD, { nose: "Rolled Belly Entry" }), { railRoll: inchesToMm(1 / 64) }))).toBe(false);
+    expect(takesNothing(withCuts(LONGBOARD, { ...TRI_PLANE }))).toBe(false);
+  });
+
+  it("at Off Rail 0 the roll has no width to stand in: said at the deepest roll under a Symmetrical nose rail, never under an ordinary one", () => {
+    for (const [rails, said] of [["all", true], ["center", false]] as const) {
+      const board = (railRollIn: number) => nosePatch(withCuts(liftPreset("longboard", rails), { nose: TEARDROP, railRollIn }), { offRail: mm(0) });
+      expect(litresNow(board(1 / 2)), rails).toBe(litresNow(board(0)));
+      expect(takesNothing(board(1 / 2)), rails).toBe(said);
+    }
+  });
+
+  it("leaves the look for a whole cut as it was: a rolled nose concave is never named there", () => {
+    const { geometry, profile, rails, bottom, board, input } = boardParts(withCuts(LONGBOARD, { nose: TEARDROP, railRollIn: 1 / 64, ...TRI_PLANE }));
+    expect(cutsThatTakeNothing(geometry, profile, rails, LONGBOARD.outline.length, { bottom, board }, boardSections(input))).toEqual(["center"]);
   });
 });
 

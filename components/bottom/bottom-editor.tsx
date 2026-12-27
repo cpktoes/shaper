@@ -10,12 +10,12 @@ import { Slider } from "@/components/ui/slider";
 import { useUnits } from "@/components/units-provider";
 import { TabbedPanel } from "@/components/viewer/tabbed-panel";
 import { bottomStationSlider, formatBottomStation } from "@/lib/geometry/blank-reasons";
-import { bottomFloorFlags, cutKind, type BottomChannelsSpec, type BottomCutName, type BottomSectionKey } from "@/lib/geometry/bottom";
+import { bottomFloorFlags, cutKind, railRollInUse, type BottomChannelsSpec, type BottomCutName, type BottomSectionKey } from "@/lib/geometry/bottom";
 import type { BottomCutKey, SectionHeight } from "@/lib/geometry/bottom-draw";
 import { sideProfileRise } from "@/lib/geometry/bottom-side-view";
-import { cutsThatTakeNothing } from "@/lib/geometry/design";
+import { cutsThatTakeNothing, railRollTakesNothing } from "@/lib/geometry/design";
 import { sideProfileLines } from "@/lib/geometry/side-profile";
-import type { Mm } from "@/lib/geometry/units";
+import { mm, type Mm } from "@/lib/geometry/units";
 import { BOTTOM_COPY, BOTTOM_SECTION_NAME } from "./bottom-copy";
 import { BottomControls } from "./bottom-controls";
 import { BottomData } from "./bottom-data";
@@ -71,7 +71,8 @@ const PHONE_SECTIONS: readonly BottomSectionKey[] = ["nose", "center", "tail"];
  *
  * The floor scan (`bottomFloorFlags`, 50–75 ms on a full bottom) runs once here, on deferred copies so a drag keeps its
  * thumb under the finger, and feeds both the panel's sentence and DATA's note and cells — never a second scan. Beside it, on the same copies, runs
- * the look for a cut that takes no foam off under a Symmetrical rail (`cutsThatTakeNothing`), for the panel's note.
+ * the look for a cut, or a nose concave's Rail Roll, that takes no foam off under a Symmetrical rail (`cutsThatTakeNothing`,
+ * `railRollTakesNothing`), for the panel's notes.
  */
 export function BottomEditor() {
   const { outline, outlineGeometry, sideProfile, effectiveRails, bottom, bottomBoard, resolvedBottom, bottomSections, pickBottomCut, setChannelCount, boardName, modelId } =
@@ -101,6 +102,15 @@ export function BottomEditor() {
   const cutLength = useDeferredValue(outline.length);
   const noFoamCuts = useMemo(
     () => cutsThatTakeNothing(cutGeometry, cutProfile, cutRails, cutLength, { bottom: cutBottom, board: flagsBoard }, flagsSections),
+    [cutGeometry, cutProfile, cutRails, cutLength, cutBottom, flagsBoard, flagsSections],
+  );
+  // The nose's Rail Roll, asked the same way (the founder, 2026-12-27): the roll that was found to take nothing, or 0. One
+  // more pass over the sections, and only on a board with a roll in use and a Symmetrical nose rail.
+  const noFoamRoll = useMemo(
+    () =>
+      railRollTakesNothing(cutGeometry, cutProfile, cutRails, cutLength, { bottom: cutBottom, board: flagsBoard }, flagsSections)
+        ? railRollInUse("nose", cutBottom.nose)
+        : mm(0),
     [cutGeometry, cutProfile, cutRails, cutLength, cutBottom, flagsBoard, flagsSections],
   );
   // The scan has caught up once every deferred copy is the board as it is now; until then the flags are the last board's.
@@ -156,6 +166,7 @@ export function BottomEditor() {
             floorFlags={floorFlags}
             floorScanSettled={floorScanSettled}
             noFoamCuts={noFoamCuts}
+            noFoamRoll={noFoamRoll}
             showFinishedRail={showFinishedRail}
             onShowFinishedRail={setShowFinishedRail}
             // The row is VIEWER's, so only VIEWER narrows the cards beneath to one; DATA and GUIDE show all three.
