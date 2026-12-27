@@ -1,9 +1,11 @@
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { BOTTOM_COPY } from "../components/bottom/bottom-copy";
 import { presetDesignFields } from "../lib/blanks/preset-blanks";
-import type { BottomCutName } from "../lib/geometry/bottom";
+import { BOTTOM_DEPTH_STEP_IN, tidyRailRoll, type BottomCutName } from "../lib/geometry/bottom";
 import { summarizeDesign } from "../lib/geometry/design";
+import { formatBottomDepth } from "../lib/geometry/measure-display";
 import { BOARD_PRESETS } from "../lib/geometry/presets";
+import { inchesToMm, type Mm } from "../lib/geometry/units";
 import { DEFAULT_VOLUME_SPEC } from "../lib/geometry/volume";
 import { BANNER_DISMISSAL_KEY } from "../lib/models/banner-dismissal";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
@@ -25,12 +27,15 @@ import { goToScreen } from "./helpers/screens";
  * - VOLUME reads the litres the app's own `summarizeDesign` gives that board, fewer than the flat board's (D-01).
  * - BOTTOM says when a cut takes no foam off (D-02): under the Tri-Plane's Depth, in its own words, whole and inside the
  *   screen; never at Depth 0, never under the belly; and DATA's Foam off reads nothing for the Tri-Plane.
+ * - It says the same of a nose concave's Rail Roll, under its own row (the founder, 2026-12-27): there while the roll takes
+ *   nothing, gone at the first step that takes foam, gone at Depth 0, and gone with Symmetrical off at the nose.
  *
  * Every expected figure is the page's own first reading or the app's own maths; none is typed.
  */
 
 const BELLY: BottomCutName = "Continuous Belly / Rolled Mid";
 const TRI_PLANE: BottomCutName = "Tri-Plane Hull Center";
+const TEARDROP: BottomCutName = "Teardrop Nose Concave";
 
 const isPhone = (testInfo: TestInfo) => testInfo.project.name !== "desktop";
 const fold = (text: string | null) => (text ?? "").replace(/\s+/g, " ").trim();
@@ -60,19 +65,20 @@ async function openLongboard(page: Page) {
   }).toPass({ timeout: 90_000 });
 }
 
-/** Picks the center's cut on BOTTOM, retried until React owns the menu. */
-async function pickCenter(page: Page, name: BottomCutName) {
+/** Picks a section's cut on BOTTOM, retried until React owns the menu. */
+async function pickSection(page: Page, section: "nose" | "center", name: BottomCutName) {
   await goToScreen(page, "BOTTOM");
-  await showBottomSection(page, "center");
-  const echo = centerCard(page).locator("[data-bottom-cut-echo]");
+  await showBottomSection(page, section);
+  const echo = page.locator(`[data-bottom-card="${section}"] [data-bottom-cut-echo]`);
   await expect(async () => {
-    await page.getByRole("combobox", { name: BOTTOM_COPY.cutSelectName("center") }).click();
+    await page.getByRole("combobox", { name: BOTTOM_COPY.cutSelectName(section) }).click();
     await page.getByRole("option", { name, exact: true }).click({ timeout: 2_000 });
     await expect(echo).toHaveText(name, { timeout: 2_000 });
   }).toPass({ timeout: 60_000 });
   await bottomFloorScanSettled(page);
 }
 
+const pickCenter = (page: Page, name: BottomCutName) => pickSection(page, "center", name);
 const centerCard = (page: Page) => page.locator('[data-bottom-card="center"]');
 const noFoamNote = (page: Page) => page.locator("[data-bottom-no-foam]");
 const railsTab = (page: Page, name: "VIEWER" | "DATA") =>
@@ -237,4 +243,90 @@ test("BOTTOM says the Tri-Plane takes no foam off, under its Depth, and never at
 
   await pickCenter(page, BELLY);
   await expect(noFoamNote(page)).toHaveCount(0);
+});
+
+test("BOTTOM says a nose concave's Rail Roll takes no foam off, under its row, until the roll is deep enough or Symmetrical is off", async ({ page }) => {
+  // The deepest 1/64" step that leaves the board's litres as they are with no roll, by the app's own maths.
+  const fields = {
+    ...presetDesignFields(BOARD_PRESETS.find((p) => p.id === "longboard")!),
+    volume: DEFAULT_VOLUME_SPEC,
+    finsImportTemplate: true,
+    railsImportFoilThickness: true,
+  };
+  const { bottom } = boardWithBottom("longboard", { nose: TEARDROP });
+  const litres = (railRoll: Mm) => summarizeDesign({ ...fields, bottom: { ...bottom, nose: tidyRailRoll("nose", { ...bottom.nose, railRoll }) } }).volumeLitres;
+  const without = litres(inchesToMm(0));
+  let steps = 0;
+  while (steps < 32 && litres(inchesToMm((steps + 1) * BOTTOM_DEPTH_STEP_IN)) === without) steps++;
+  expect(steps).toBeGreaterThan(1);
+  expect(steps).toBeLessThan(31);
+
+  await openLongboard(page);
+  await pickSection(page, "nose", TEARDROP);
+  const card = page.locator('[data-bottom-card="nose"]');
+  const note = card.locator("[data-bottom-roll-no-foam]");
+  const roll = page.getByRole("slider", { name: BOTTOM_COPY.sliderName("nose", BOTTOM_COPY.railRoll), exact: true });
+  const rollReads = (k: number) =>
+    expect(card.getByText(/^Rail Roll — /).first()).toHaveText(`${BOTTOM_COPY.railRoll} — ${formatBottomDepth(inchesToMm(k * BOTTOM_DEPTH_STEP_IN), "imperial")}`);
+  // At 0 there is no roll to speak of.
+  await rollReads(0);
+  await expect(note).toHaveCount(0);
+
+  // One step up it is there, whole, right under its own slider.
+  await roll.press("ArrowRight");
+  await rollReads(1);
+  await expect(note).toHaveText(BOTTOM_COPY.railRollTakesNoFoam);
+  await expect(noFoamNote(page)).toHaveCount(0);
+  await note.scrollIntoViewIfNeeded();
+  await expect(note).toBeInViewport({ ratio: 1 });
+  const fits = await note.evaluate((el) => {
+    const { left, right } = el.getBoundingClientRect();
+    return el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight && left >= 0 && right <= window.innerWidth;
+  });
+  expect(fits).toBe(true);
+  const [noteBox, trackBox] = [(await note.boundingBox())!, (await roll.locator("xpath=ancestor::*[@data-slot='slider'][1]").boundingBox())!];
+  expect(noteBox.y).toBeGreaterThanOrEqual(trackBox.y);
+  expect(noteBox.y - (trackBox.y + trackBox.height)).toBeLessThan(40);
+
+  // It stays to the last step that takes nothing and goes at the next, the slider still in hand; one step back, it is back.
+  for (let k = 1; k < steps; k++) await page.keyboard.press("ArrowRight");
+  await rollReads(steps);
+  await bottomFloorScanSettled(page);
+  await expect(note).toHaveText(BOTTOM_COPY.railRollTakesNoFoam);
+  await page.keyboard.press("ArrowRight");
+  await rollReads(steps + 1);
+  await expect(note).toHaveCount(0);
+  await bottomFloorScanSettled(page);
+  await expect(note).toHaveCount(0);
+  await expect(roll).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await rollReads(steps);
+  await expect(note).toHaveText(BOTTOM_COPY.railRollTakesNoFoam);
+
+  // Greyed at Depth 0, the row gives its own reason and not this one.
+  const depth = page.getByRole("slider", { name: BOTTOM_COPY.sliderName("nose", BOTTOM_COPY.depth), exact: true });
+  await depth.press("Home");
+  await expect(card.locator("[data-bottom-roll-hint]")).toHaveText(BOTTOM_COPY.railRollNeedsDepth);
+  await expect(note).toHaveCount(0);
+  await depth.press("ArrowRight");
+  await expect(note).toHaveText(BOTTOM_COPY.railRollTakesNoFoam);
+
+  // Symmetrical off at the nose: an ordinary rail gives the roll's foam up, so nothing is said; ticked again, it is back.
+  const symmetrical = async (on: boolean) => {
+    await goToScreen(page, "RAILS");
+    if (isPhone(test.info())) await page.getByRole("tablist").filter({ hasText: "NOSE" }).getByRole("tab", { name: "NOSE" }).click();
+    const box = page.locator('[data-rail-group="nose"]').getByRole("checkbox", { name: "Symmetrical" });
+    await expect(async () => {
+      if ((await box.isChecked()) !== on) await box.click({ timeout: 2_000 });
+      await expect(box).toBeChecked({ checked: on, timeout: 2_000 });
+    }).toPass({ timeout: 60_000 });
+    await goToScreen(page, "BOTTOM");
+    await showBottomSection(page, "nose");
+    await rollReads(steps);
+    await bottomFloorScanSettled(page);
+  };
+  await symmetrical(false);
+  await expect(note).toHaveCount(0);
+  await symmetrical(true);
+  await expect(note).toHaveText(BOTTOM_COPY.railRollTakesNoFoam);
 });
