@@ -703,7 +703,15 @@ describe("design-store.tsx — the open board's Shop state is kept, dropped and 
     const actions = stripComments(readFileSync(new URL("../../app/design/actions.ts", import.meta.url), "utf8"));
     expect(actions).toMatch(/\|\s*\{\s*ok:\s*true;\s*id:\s*string;\s*locked\?:\s*true;\s*isPublic\?:\s*boolean;\s*shop\?:\s*RackShopState\s*\}/);
     expect(actions).toContain("return { ok: true, id: row.id, isPublic };");
-    expect(actions.split("isPublic };").length - 1).toBe(1);
+    // Phase 28: a first save is written one of two ways, today's insert or (with a saved-board limit in force) the
+    // guarded one, and each answers it. Both sit in saveModel's first-save branch, ahead of the save over a saved board,
+    // and nothing else in the file answers it.
+    expect(actions).toContain("return { ok: true, id, isPublic };");
+    expect(actions.split("isPublic };").length - 1).toBe(2);
+    const firstSave = actions.slice(actions.indexOf("if (modelId === null) {", actions.indexOf("export async function saveModel(")));
+    const saveOver = firstSave.indexOf("db.update(models)");
+    expect(saveOver).toBeGreaterThan(0);
+    expect(firstSave.slice(0, saveOver).split("isPublic };").length - 1).toBe(2);
   });
 
   it("every save of a saved board takes where it stands from the answer, and keeps what it knew when there is none (Phase 27, D-28)", () => {
@@ -760,6 +768,29 @@ describe("design-store.tsx — a first save's answer lands only on the board it 
     }
     // A request that fails late is kept from the board on screen too.
     expect(body).toMatch(/catch \(error\) \{\s*if \(boardOnScreenRef\.current === board\) throw error;/);
+  });
+
+  it("a first save refused for room asks for the limit window, throws BoardLimitError and sets nothing (Phase 28, D-02)", () => {
+    const body = handler("saveForFirstTime");
+    const guard = body.indexOf("if (boardOnScreenRef.current !== board) return;");
+    const shows = body.indexOf('showLimit({ kind: "save", reason: result.reason, room: result.room, name,');
+    const throws = body.indexOf("throw new BoardLimitError()");
+    // An answer for a board that has left the screen opens no window: the guard comes first.
+    expect(guard).toBeGreaterThan(0);
+    expect(shows).toBeGreaterThan(guard);
+    expect(throws).toBeGreaterThan(shows);
+    // The window is handed the fields that were sent, under the name that was typed, so it can keep the work as a file.
+    expect(body).toMatch(/fields: \{ \.\.\.sent, boardName: name \}/);
+    // Every reason the server can answer is named: a new one fails to compile at the never.
+    const refusal = body.slice(body.indexOf("if (!result.ok) {"), body.indexOf("const shop ="));
+    expect(refusal).toMatch(/switch \(result\.reason\) \{/);
+    for (const reason of ["no-display-name", "blocked-name", "board-limit", "private-limit"]) {
+      expect(refusal, reason).toContain(`case "${reason}":`);
+    }
+    expect(refusal).toMatch(/default: \{[\s\S]*const unhandled: never = result;/);
+    // A refusal changes nothing in the store: the board on screen is the never-saved board it was.
+    expect(refusal).not.toMatch(/setState\(|markSaved\(|lockedRef\.current =/);
+    expect(SOURCE).toMatch(/const \{ showLimit \} = useBoardLimit\(\);/);
   });
 
   it("a second press joins the save on its way only for the same board", () => {

@@ -227,6 +227,40 @@ export const RACK_STAND_IN_SAVE_COOKIE = "shaper-rack-stand-in-save";
 
 export const RACK_STAND_IN_SESSION_COOKIE = "shaper-rack-stand-in-session";
 
+/**
+ * The practice counts (Phase 28): how many saved and private boards a signed-out test visitor is played as having, so
+ * the browser suite (which has no database) can walk a full rack. Opt-in: without this cookie no practice count exists
+ * and nothing about the practice rack changes. Read on the server only, and never in a production build
+ * (`lib/rack-stand-in-server.ts`).
+ */
+export const RACK_STAND_IN_COUNTS_COOKIE = "shaper-rack-stand-in-counts";
+
+/** The most boards a practice count may claim: twice the largest plan, so "over the number" can be played on any plan. */
+export const RACK_STAND_IN_COUNTS_MAX = 200;
+
+/** What the practice counts cookie says: the saved and private boards, and whether the practice account has a display name. */
+export interface StandInCounts {
+  saved: number;
+  private: number;
+  named: boolean;
+}
+
+/**
+ * Reads the practice counts cookie: `<saved>.<private>`, with `.unnamed` on the end for an account that has no display
+ * name yet. `3.0` is 3 saved boards and none private; `25.5.unnamed` is 25 saved, 5 private and no display name.
+ * Anything else is null: no cookie, an empty one, words, a minus sign, a number over the maximum, or more private boards
+ * than saved ones.
+ */
+export function parseStandInCounts(value: string | undefined): StandInCounts | null {
+  if (value === undefined) return null;
+  const match = /^(\d{1,3})\.(\d{1,3})(\.unnamed)?$/.exec(value);
+  if (!match) return null;
+  const saved = Number(match[1]);
+  const privateBoards = Number(match[2]);
+  if (saved > RACK_STAND_IN_COUNTS_MAX || privateBoards > saved) return null;
+  return { saved, private: privateBoards, named: match[3] === undefined };
+}
+
 /** The session a visitor with no (or an unreadable) session cookie shares. */
 export const RACK_STAND_IN_SHARED_SESSION = "shared";
 

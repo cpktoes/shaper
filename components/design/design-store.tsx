@@ -77,7 +77,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useAuth } from "@clerk/nextjs";
 import { saveModel } from "@/app/design/actions";
 import { useCommunity } from "@/components/community-provider";
-import { BlockedNameError, NoDisplayNameError } from "@/lib/shop/shop-refusal";
+import { useBoardLimit } from "@/components/limits/board-limit-provider";
+import { BlockedNameError, BoardLimitError, NoDisplayNameError } from "@/lib/shop/shop-refusal";
 import {
   AUTOSAVE_DEBOUNCE_MS,
   decideAutosave,
@@ -795,6 +796,9 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   // The community provider sits above this one (app/layout.tsx). The server refusing a first save for want of a display
   // name opens its Pick a display name box (quick 261215-s5k).
   const { askForDisplayName } = useCommunity();
+  // Phase 28: where a first save refused for room asks for its window. The store hands over what the server answered
+  // and changes nothing of its own.
+  const { showLimit } = useBoardLimit();
   // Whether a saveModel call for this board is currently in flight — local to the provider
   // rather than a DesignState field, because no screen ever reads it directly; only the autosave
   // effect and performSave below need it, to satisfy decideAutosave's "never two concurrent
@@ -2106,6 +2110,11 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   // can't show (D-17) is thrown as `BlockedNameError`, which the name prompt turns into its one line. A refusal for want of
   // a display name (quick 261215-s5k) first asks the community provider to open the Pick a display name box, then throws
   // `NoDisplayNameError`, which the Save button and the name prompt answer by staying quiet.
+  //
+  // Phase 28 (D-02): a refusal because the plan has no room for another board asks the limit window to open, with the
+  // server's own numbers, the name that was typed and the fields that were sent (so the window can keep the work as a
+  // file), then throws `BoardLimitError`, answered the same quiet way. Nothing in the store changes: the board on screen
+  // is exactly the never-saved board it was. An answer for a board that has left the screen opens no window.
   const firstSaveRef = useRef<{ board: number; running: Promise<void> } | null>(null);
   const saveForFirstTime = (name: string): Promise<void> => {
     const board = boardOnScreenRef.current;
@@ -2118,11 +2127,22 @@ export function DesignProvider({ children }: { children: ReactNode }) {
         const result = await saveModel(null, name, { ...sent, boardName: name }, startedFromAtPress);
         if (boardOnScreenRef.current !== board) return;
         if (!result.ok) {
-          if (result.reason === "no-display-name") {
-            askForDisplayName();
-            throw new NoDisplayNameError();
+          switch (result.reason) {
+            case "no-display-name":
+              askForDisplayName();
+              throw new NoDisplayNameError();
+            case "blocked-name":
+              throw new BlockedNameError();
+            case "board-limit":
+            case "private-limit":
+              showLimit({ kind: "save", reason: result.reason, room: result.room, name, fields: { ...sent, boardName: name } });
+              throw new BoardLimitError();
+            default: {
+              // Every reason the server can answer is handled above: a new one fails to compile here.
+              const unhandled: never = result;
+              throw new Error(`Unhandled save refusal: ${JSON.stringify(unhandled)}`);
+            }
           }
-          throw new BlockedNameError();
         }
         const shop = result.isPublic === undefined ? null : result.isPublic ? "public" : "private";
         markSaved(result.id, name, shop, designSnapshotFieldsRef.current !== sent);

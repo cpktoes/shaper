@@ -18,24 +18,38 @@
 
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
+import {
+  limitsInForce,
+  newBoardRefusal,
+  roomOf,
+  type BoardCounts,
+  type BoardLimits,
+  type BoardRefusal,
+  type BoardRoom,
+} from "./entitlements/board-limits";
+import type { Entitlements } from "./entitlements/reader";
+import type { TierId } from "./entitlements/tier-table";
 import { rackShopState } from "./models/rack-models";
 import { parseRackOrderInput } from "./models/rack-order";
 import { shopStandInForRequest } from "./shop-stand-in-server";
 import type { ShopRefusal } from "./shop/shop-refusal";
 import { shopStandInViewer } from "./shop/shop-stand-in";
 import {
+  RACK_STAND_IN_COUNTS_COOKIE,
   RACK_STAND_IN_DEFAULT_COUNT,
   RACK_STAND_IN_MAX_COUNT,
   RACK_STAND_IN_HIDDEN_ID,
   RACK_STAND_IN_ROUTE,
   RACK_STAND_IN_SAVE_COOKIE,
   RACK_STAND_IN_SESSION_COOKIE,
+  parseStandInCounts,
   rackStandInRouteEnabled,
   rackStandInSession,
   resolveRackStandInSave,
   standInRackRows,
   standInRowsWithPublic,
   standInRowsWithUnhidden,
+  type StandInCounts,
 } from "./models/rack-stand-in";
 
 const STORE_KEY = "__shaperPracticeRackOrders";
@@ -306,4 +320,71 @@ export async function standInPrivateCountForRequest(): Promise<number | null> {
     await standInUnhiddenForRequest(),
   );
   return rows.filter((row) => rackShopState(row) === "private").length;
+}
+
+/**
+ * The practice counts for this request (Phase 28): how many saved and private boards the browser suite's visitor is
+ * played as having, read from the practice counts cookie. Null in a production build, without the practice flag, or
+ * without the cookie, so a real visitor is told nothing and every walk that sets no count sees no change.
+ */
+export async function standInBoardCountsForRequest(): Promise<StandInCounts | null> {
+  if (!rackStandInRouteEnabled({ nodeEnv: process.env.NODE_ENV, flag: process.env.SHAPER_RACK_STAND_IN })) return null;
+  return parseStandInCounts((await cookies()).get(RACK_STAND_IN_COUNTS_COOKIE)?.value);
+}
+
+/** What a practice branch works from: the limits in force, whose plan they are, the practice counts and the plan's own answer. */
+export interface StandInLimits {
+  limits: BoardLimits;
+  tier: TierId;
+  counts: BoardCounts;
+  /** False when the practice account is played as having no display name yet. */
+  named: boolean;
+  entitlements: Entitlements;
+}
+
+/**
+ * The practice limits in force for this request, or null. The one place a practice branch learns its limits.
+ *
+ * Null without the practice counts. Otherwise the one reader is asked, in the form that answers its unreadable and
+ * signed-in marks instead of throwing, and the rule decides: an account that couldn't be read, a visitor who is not
+ * played as signed in, and a site with the new tiers off or at interim all have no limit, so their branch answers as it
+ * does today. Keeping the reader in here means no Server Action names it or its marks for a practice answer.
+ */
+export async function standInLimitsForRequest(): Promise<StandInLimits | null> {
+  if (!rackStandInRouteEnabled({ nodeEnv: process.env.NODE_ENV, flag: process.env.SHAPER_RACK_STAND_IN })) return null;
+  const practice = await standInBoardCountsForRequest();
+  if (practice === null) return null;
+  // The reader is loaded only here, once a practice count is in play. Loading it with this file would bring the database
+  // client along, and this file has to stay loadable with no database: the Shop's actions import it, and their tests run
+  // with none.
+  const { resolveEntitlements } = await import("./entitlements-server");
+  const resolved = await resolveEntitlements();
+  const limits = limitsInForce({
+    limits: resolved.entitlements.limits,
+    unreadable: resolved.unreadable,
+    signedIn: resolved.signedIn,
+  });
+  if (limits === null) return null;
+  return {
+    limits,
+    tier: resolved.entitlements.tier,
+    counts: { saved: practice.saved, private: practice.private },
+    named: practice.named,
+    entitlements: resolved.entitlements,
+  };
+}
+
+/**
+ * Would the practice rack refuse a new board? The refusal with the practice numbers, or null when there is room or no
+ * practice limit is in force. `isPublicOf` works out from the plan's own answer whether the new board would be public,
+ * the same way the real write decides it. Nothing is stored and no database is read.
+ */
+export async function standInNewBoardRefusal(
+  isPublicOf: (entitlements: Entitlements) => boolean,
+): Promise<{ reason: BoardRefusal; room: BoardRoom } | null> {
+  if (!rackStandInRouteEnabled({ nodeEnv: process.env.NODE_ENV, flag: process.env.SHAPER_RACK_STAND_IN })) return null;
+  const practice = await standInLimitsForRequest();
+  if (practice === null) return null;
+  const reason = newBoardRefusal(practice.limits, practice.counts, isPublicOf(practice.entitlements));
+  return reason === null ? null : { reason, room: roomOf(practice.tier, practice.limits, practice.counts) };
 }

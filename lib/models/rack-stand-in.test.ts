@@ -1,13 +1,17 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { entitlementsFor, type TierView } from "@/lib/entitlements/reader";
+import { LIMITS } from "@/lib/entitlements/tier-table";
 import { inchesToMm } from "@/lib/geometry/units";
 import { BOARD_PRESETS } from "@/lib/geometry/presets";
 import { rackModelsFromRows, rackShopState } from "./rack-models";
 import {
   RACK_STAND_IN_COPY_ID,
   RACK_STAND_IN_COPY_ORIGIN,
+  RACK_STAND_IN_COUNTS_COOKIE,
+  RACK_STAND_IN_COUNTS_MAX,
   RACK_STAND_IN_DEFAULT_COUNT,
   RACK_STAND_IN_ENV,
   RACK_STAND_IN_HIDDEN_ID,
@@ -18,6 +22,7 @@ import {
   RACK_STAND_IN_SHARED_SESSION,
   RACK_STAND_IN_SLOW_SAVE_MS,
   STAND_IN_LONG_NAME,
+  parseStandInCounts,
   rackStandInRouteEnabled,
   rackStandInSession,
   resolveRackStandInSave,
@@ -404,5 +409,186 @@ describe("boundary: the practice rack's saves stay on the server and off the liv
       "app/design/actions.ts",
       "app/test-rack/page.tsx",
     ]);
+  });
+});
+
+describe("the practice counts cookie (Phase 28)", () => {
+  it("has a name of its own, beside the practice rack's other cookies", () => {
+    expect(RACK_STAND_IN_COUNTS_COOKIE).toBe("shaper-rack-stand-in-counts");
+    expect(new Set([RACK_STAND_IN_COUNTS_COOKIE, RACK_STAND_IN_SAVE_COOKIE, RACK_STAND_IN_SESSION_COOKIE]).size).toBe(3);
+  });
+
+  it.each([
+    ["3.0", { saved: 3, private: 0, named: true }],
+    ["25.5", { saved: 25, private: 5, named: true }],
+    ["25.5.unnamed", { saved: 25, private: 5, named: false }],
+    ["0.0", { saved: 0, private: 0, named: true }],
+    ["12.0", { saved: 12, private: 0, named: true }],
+    [`${RACK_STAND_IN_COUNTS_MAX}.${RACK_STAND_IN_COUNTS_MAX}`, { saved: RACK_STAND_IN_COUNTS_MAX, private: RACK_STAND_IN_COUNTS_MAX, named: true }],
+  ])("%j is read as its saved boards, its private boards and whether there is a display name", (value, counts) => {
+    expect(parseStandInCounts(value)).toEqual(counts);
+  });
+
+  it.each([
+    ["no cookie", undefined],
+    ["an empty cookie", ""],
+    ["words", "three.none"],
+    ["one number", "3"],
+    ["a minus sign", "-3.0"],
+    ["a minus sign on the private count", "3.-1"],
+    ["a decimal", "3.5.2"],
+    ["more than the maximum", `${RACK_STAND_IN_COUNTS_MAX + 1}.0`],
+    ["a four-figure number", "1000.0"],
+    ["more private boards than saved ones", "3.4"],
+    ["a different last word", "3.0.named"],
+    ["spaces", " 3.0 "],
+    ["an exponent", "3e1.0"],
+  ])("%s is no practice count at all", (_what, value) => {
+    expect(parseStandInCounts(value)).toBeNull();
+  });
+});
+
+/**
+ * The three server helpers that read the practice counts (Phase 28). They are loaded here with a dynamic import and
+ * stand-ins for the request's cookies and the one reader, so no database, Clerk or Next server is ever reached. The
+ * reader's answers are the real ones, built by the reader's own function.
+ */
+describe("the practice counts on the server (Phase 28): opt-in, and only where a limit is in force", () => {
+  const NOW = new Date("2026-12-27T12:00:00Z");
+  const request = { cookie: undefined as string | undefined, cookiesRead: 0, readerAsked: 0, view: "free" as TierView, signedIn: true, unreadable: false };
+
+  async function helpers() {
+    return await import("@/lib/rack-stand-in-server");
+  }
+
+  /** Whether a new board would be public, decided the way the real write decides it. */
+  const startsPublic = (plan: { has(feature: "private-by-default"): boolean }) => !plan.has("private-by-default");
+
+  beforeEach(() => {
+    vi.resetModules();
+    Object.assign(request, { cookie: undefined, cookiesRead: 0, readerAsked: 0, view: "free", signedIn: true, unreadable: false });
+    vi.stubEnv("NODE_ENV", "test");
+    vi.stubEnv("SHAPER_RACK_STAND_IN", "1");
+    vi.doMock("next/cache", () => ({ revalidatePath: vi.fn() }));
+    vi.doMock("next/headers", () => ({
+      cookies: async () => {
+        request.cookiesRead += 1;
+        return {
+          get: (name: string) =>
+            name === RACK_STAND_IN_COUNTS_COOKIE && request.cookie !== undefined ? { name, value: request.cookie } : undefined,
+        };
+      },
+    }));
+    vi.doMock("@/lib/entitlements-server", () => ({
+      resolveEntitlements: async () => {
+        request.readerAsked += 1;
+        return {
+          userId: null,
+          unreadable: request.unreadable,
+          signedIn: request.signedIn,
+          view: request.view,
+          entitlements: entitlementsFor({ record: null, mode: "off", signedIn: request.signedIn, view: request.view, now: NOW }),
+        };
+      },
+    }));
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.doUnmock("next/cache");
+    vi.doUnmock("next/headers");
+    vi.doUnmock("@/lib/entitlements-server");
+  });
+
+  it("with no practice counts cookie there is no count, no limit and no refusal, and the reader is never asked", async () => {
+    const { standInBoardCountsForRequest, standInLimitsForRequest, standInNewBoardRefusal } = await helpers();
+    expect(await standInBoardCountsForRequest()).toBeNull();
+    expect(await standInLimitsForRequest()).toBeNull();
+    expect(await standInNewBoardRefusal(startsPublic)).toBeNull();
+    expect(request.readerAsked).toBe(0);
+  });
+
+  it("a free shaper played with a full rack is refused a new board, with the practice numbers beside the plan's", async () => {
+    request.cookie = `${LIMITS.free.savedBoards}.0`;
+    const { standInBoardCountsForRequest, standInLimitsForRequest, standInNewBoardRefusal } = await helpers();
+    expect(await standInBoardCountsForRequest()).toEqual({ saved: LIMITS.free.savedBoards, private: 0, named: true });
+    const practice = await standInLimitsForRequest();
+    expect(practice).toMatchObject({ limits: LIMITS.free, tier: "free", counts: { saved: LIMITS.free.savedBoards, private: 0 }, named: true });
+    expect(practice?.entitlements.has("private-by-default")).toBe(false);
+    expect(await standInNewBoardRefusal(startsPublic)).toEqual({
+      reason: "board-limit",
+      room: { tier: "free", saved: LIMITS.free.savedBoards, savedLimit: LIMITS.free.savedBoards, private: 0, privateLimit: LIMITS.free.privateBoards },
+    });
+  });
+
+  it("with room left the practice rack refuses nothing", async () => {
+    request.cookie = `${LIMITS.free.savedBoards - 1}.0`;
+    expect(await (await helpers()).standInNewBoardRefusal(startsPublic)).toBeNull();
+  });
+
+  it("over the number is refused the same way, and the numbers are the cookie's own", async () => {
+    request.cookie = "12.0";
+    const refusal = await (await helpers()).standInNewBoardRefusal(startsPublic);
+    expect(refusal?.reason).toBe("board-limit");
+    expect(refusal?.room).toMatchObject({ saved: 12, savedLimit: LIMITS.free.savedBoards });
+  });
+
+  it("the visibility asked about is worked out from the plan's own answer: the high tier's new board is private", async () => {
+    request.view = "high";
+    request.cookie = `${LIMITS.high.savedBoards - 1}.${LIMITS.high.privateBoards - 1}`;
+    const { standInNewBoardRefusal, standInLimitsForRequest } = await helpers();
+    expect((await standInLimitsForRequest())?.entitlements.has("private-by-default")).toBe(true);
+    expect(await standInNewBoardRefusal(startsPublic)).toBeNull();
+    // A private new board on a plan whose private boards are used up is refused for those, not for the rack.
+    request.view = "low";
+    request.cookie = `10.${LIMITS.low.privateBoards}`;
+    expect(await standInNewBoardRefusal(startsPublic)).toBeNull();
+    expect((await standInNewBoardRefusal(() => false))?.reason).toBe("private-limit");
+  });
+
+  it("an account played without a display name says so, and the count is unchanged", async () => {
+    request.view = "low";
+    request.cookie = "25.5.unnamed";
+    expect(await (await helpers()).standInLimitsForRequest()).toMatchObject({ named: false, counts: { saved: 25, private: 5 }, tier: "low" });
+  });
+
+  it.each([
+    ["a visitor who is not played as signed in", { signedIn: false }],
+    ["an account whose plan couldn't be read", { unreadable: true }],
+    ["today's site", { view: "live-today" as TierView }],
+    ["the interim state", { view: "live-interim" as TierView }],
+  ])("%s has no practice limit, whatever the cookie says", async (_who, change) => {
+    Object.assign(request, change, { cookie: "12.0" });
+    const { standInBoardCountsForRequest, standInLimitsForRequest, standInNewBoardRefusal } = await helpers();
+    expect(await standInLimitsForRequest()).toBeNull();
+    expect(await standInNewBoardRefusal(startsPublic)).toBeNull();
+    // The count itself is still the cookie's: only the limit is not in force.
+    expect(await standInBoardCountsForRequest()).toEqual({ saved: 12, private: 0, named: true });
+  });
+
+  it.each([
+    ["a production build", { NODE_ENV: "production", SHAPER_RACK_STAND_IN: "1" }],
+    ["a server without the practice flag", { NODE_ENV: "test", SHAPER_RACK_STAND_IN: "" }],
+    ["a server whose practice flag is not exactly 1", { NODE_ENV: "development", SHAPER_RACK_STAND_IN: "true" }],
+  ])("on %s all three answer null before the request's cookies are opened", async (_where, env) => {
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+    request.cookie = "12.0";
+    const { standInBoardCountsForRequest, standInLimitsForRequest, standInNewBoardRefusal } = await helpers();
+    expect(await standInBoardCountsForRequest()).toBeNull();
+    expect(await standInLimitsForRequest()).toBeNull();
+    expect(await standInNewBoardRefusal(startsPublic)).toBeNull();
+    expect(request.cookiesRead).toBe(0);
+    expect(request.readerAsked).toBe(0);
+  });
+
+  it("each of the three opens with the literal switch every practice helper opens with", () => {
+    const source = readFileSync(join(fileURLToPath(new URL("../..", import.meta.url)), "lib/rack-stand-in-server.ts"), "utf8");
+    const GUARD = "if (!rackStandInRouteEnabled({ nodeEnv: process.env.NODE_ENV, flag: process.env.SHAPER_RACK_STAND_IN })) return null;";
+    for (const name of ["standInBoardCountsForRequest", "standInLimitsForRequest", "standInNewBoardRefusal"]) {
+      const at = source.indexOf(`export async function ${name}(`);
+      expect(at, name).toBeGreaterThanOrEqual(0);
+      const firstLine = source.slice(source.indexOf("{\n", source.indexOf("Promise<", at)) + 2).trimStart();
+      expect(firstLine.startsWith(GUARD), name).toBe(true);
+    }
   });
 });

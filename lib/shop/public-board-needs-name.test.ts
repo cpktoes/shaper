@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { models } from "@/lib/db/schema";
 import { entitlementsFor, type AccountRecord, type SwitchMode } from "@/lib/entitlements/reader";
@@ -99,6 +101,10 @@ const fake = vi.hoisted(() => {
     insert: (...args: unknown[]) => chain({ method: "insert", args }),
     update: (...args: unknown[]) => chain({ method: "update", args }),
     delete: (...args: unknown[]) => chain({ method: "delete", args }),
+    // Phase 28: with the new tiers switched on a first save counts the account's boards and writes the new one by a
+    // guarded insert, both raw statements, the write inside one batch. A batch here runs each statement in turn.
+    execute: (...args: unknown[]) => chain({ method: "execute", args }),
+    batch: async (items: unknown[]) => Promise.all(items),
   };
   return { state, db };
 });
@@ -118,8 +124,19 @@ const DESIGN = parseSnapshot(SOURCE.snapshot);
 /** The old Pro mark, as it was set by hand in Clerk. Since Phase 25 it decides nothing: only the account's record does. */
 const OLD_HAND_SET_MARK = { metadata: { plan: "pro" } };
 
+/** A raw statement's text and parameters (Phase 28's count read, owner lock and guarded insert). */
+const rendered = (statement: unknown) => new PgDialect().sqlToQuery(statement as SQL);
+
 function respond(calls: Call[]): unknown {
   const [first] = calls;
+  if (first.method === "execute") {
+    const { sql, params } = rendered(first.args[0]);
+    // A rack with room on it: no boards yet, and the guarded insert lands, answering the id it was handed.
+    if (sql.startsWith("select (select count(*)")) return { rows: [{ saved: 0, private: 0 }] };
+    if (sql.startsWith("select pg_advisory_xact_lock(")) return { rows: [{}] };
+    if (sql.startsWith('insert into "models"')) return { rows: [{ id: params[0] }] };
+    throw new Error(`unexpected raw statement: ${sql}`);
+  }
   if (first.method === "select") {
     const fields = Object.keys(first.args[0] as object).sort().join(",");
     if (fields === "rackOrder" || fields === "id,name,updatedAt") return [];
@@ -139,6 +156,16 @@ const boardInserts = () =>
   fake.state.statements
     .filter((calls) => calls[0].method === "insert" && calls[0].args[0] === models)
     .map((calls) => calls.find((call) => call.method === "values")?.args[0] as Record<string, unknown>);
+/**
+ * Every board row written by Phase 28's guarded insert, in order: the id it was handed and whether the row is public.
+ * Its parameters open with the id, the owner, the name, the snapshot and `is_public` (`lib/db/board-writes.test.ts`).
+ */
+const guardedBoardInserts = () =>
+  fake.state.statements
+    .filter((calls) => calls[0].method === "execute")
+    .map((calls) => rendered(calls[0].args[0]))
+    .filter(({ sql }) => sql.startsWith('insert into "models"'))
+    .map(({ params }) => ({ id: params[0], owner: params[1], isPublic: params[4] }));
 /** What every update of a board set, in order. */
 const boardUpdates = () =>
   fake.state.statements
@@ -195,12 +222,23 @@ describe("saveModel's first save without a display name (quick 261215-s5k, R1, R
   });
 
   it("with the new tiers switched on, a low-tier shaper's first save starts public and only the high tier's starts private (D-16)", async () => {
+    // Phase 28: with the tiers on, each save is counted and written by the guarded insert, with an id made on the
+    // server. Both shapers here have room on the rack, so what this case proves is unchanged: who starts public.
     readDisplayNamePreference.mockResolvedValue("Salt Line");
     accountRecordIs(LOW, { mode: "on" });
-    expect(await saveModel(null, "Salt Fish", DESIGN)).toEqual({ ok: true, id: NEW_ID, isPublic: true });
+    const low = await saveModel(null, "Salt Fish", DESIGN);
+    expect(low).toMatchObject({ ok: true, isPublic: true });
     accountRecordIs(HIGH, { mode: "on" });
-    expect(await saveModel(null, "Salt Fish", DESIGN)).toEqual({ ok: true, id: NEW_ID, isPublic: false });
-    expect(boardInserts().map((values) => values.isPublic)).toEqual([true, false]);
+    const high = await saveModel(null, "Salt Fish", DESIGN);
+    expect(high).toMatchObject({ ok: true, isPublic: false });
+    // The row each save wrote carries the same answer the page was given, under the id the page was given.
+    expect(guardedBoardInserts()).toEqual([
+      { id: (low as { id: string }).id, owner: SHAPER, isPublic: true },
+      { id: (high as { id: string }).id, owner: SHAPER, isPublic: false },
+    ]);
+    expect((low as { id: string }).id).not.toBe((high as { id: string }).id);
+    // Today's plain insert runs for neither.
+    expect(boardInserts()).toEqual([]);
   });
 
   it("an unreadable tier writes nothing on first save: it throws before any statement (Phase 25)", async () => {

@@ -19,6 +19,7 @@ const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
 const TIER_TABLE = "lib/entitlements/tier-table.ts";
 const READER = "lib/entitlements/reader.ts";
+const BOARD_LIMITS = "lib/entitlements/board-limits.ts";
 const SERVER_READER = "lib/entitlements-server.ts";
 
 function stripComments(source: string): string {
@@ -135,6 +136,13 @@ describe("the reader imports only the tier table", () => {
 
   it("neither pure file names React, a database, Clerk, Next or the billing folder in its code", () => {
     for (const file of [TIER_TABLE, READER]) expect(stripComments(read(file)), file).not.toMatch(IMPURE_NAMES);
+  });
+
+  it("the saved-board rule is the third pure file: lib/entitlements/board-limits.ts imports exactly ./tier-table (Phase 28)", () => {
+    const source = read(BOARD_LIMITS);
+    expect(importsOf(source)).toEqual(["./tier-table"]);
+    expect(pureFileViolation(BOARD_LIMITS, source, ["./tier-table"])).toBeNull();
+    expect(stripComments(source), BOARD_LIMITS).not.toMatch(IMPURE_NAMES);
   });
 
   it("the reader's one function takes no claims: its parameter names only record, mode, signedIn, view and now", () => {
