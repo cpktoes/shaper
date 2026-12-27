@@ -581,7 +581,7 @@ describe("the practice counts on the server (Phase 28): opt-in, and only where a
     expect(request.readerAsked).toBe(0);
   });
 
-  // Plan 28-03: the practice rack's private figure counts as the server counts.
+  // Plan 28-03: the practice rack's private figure counts as the server counts, and a board going private can be refused.
   it("the practice rack's private figure counts every row that is not public, hidden or not, and is the practice counts' own when they are set", async () => {
     const { standInPrivateCountForRequest } = await helpers();
     // A plain practice rack: every board on it is private, and nothing this session pressed has changed one.
@@ -595,6 +595,53 @@ describe("the practice counts on the server (Phase 28): opt-in, and only where a
     const body = source.slice(at, source.indexOf("\n}\n", at));
     expect(body).toContain("row.isPublic !== true");
     expect(body).not.toMatch(/rackShopState|hiddenAt/);
+  });
+
+  it("a board going private is refused on the practice rack only when the practice private boards are used up", async () => {
+    request.view = "low";
+    request.cookie = `25.${LIMITS.low.privateBoards}`;
+    const { standInGoingPrivateRefusal } = await helpers();
+    expect(await standInGoingPrivateRefusal()).toEqual({
+      reason: "private-limit",
+      room: { tier: "low", saved: 25, savedLimit: LIMITS.low.savedBoards, private: LIMITS.low.privateBoards, privateLimit: LIMITS.low.privateBoards },
+    });
+    request.cookie = `12.${LIMITS.low.privateBoards - 1}`;
+    expect(await standInGoingPrivateRefusal()).toBeNull();
+    // Over the number (after moving down a plan) is refused the same way, with the count as it is.
+    request.cookie = "25.9";
+    expect((await standInGoingPrivateRefusal())?.room).toMatchObject({ private: 9, privateLimit: LIMITS.low.privateBoards });
+  });
+
+  it.each([
+    ["no practice counts", { cookie: undefined }],
+    ["a visitor who is not played as signed in", { signedIn: false }],
+    ["an account whose plan couldn't be read", { unreadable: true }],
+    ["today's site", { view: "live-today" as TierView }],
+    ["the interim state", { view: "live-interim" as TierView }],
+  ])("%s: a board going private is never refused for a limit on the practice rack", async (_who, change) => {
+    Object.assign(request, { view: "low", cookie: `25.${LIMITS.low.privateBoards}` }, change);
+    expect(await (await helpers()).standInGoingPrivateRefusal()).toBeNull();
+  });
+
+  it.each([
+    ["a production build", { NODE_ENV: "production", SHAPER_RACK_STAND_IN: "1" }],
+    ["a server without the practice flag", { NODE_ENV: "test", SHAPER_RACK_STAND_IN: "" }],
+  ])("on %s a board going private is never refused, and the request's cookies are never opened", async (_where, env) => {
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+    Object.assign(request, { view: "low", cookie: `25.${LIMITS.low.privateBoards}` });
+    const { standInGoingPrivateRefusal, standInPrivateCountForRequest } = await helpers();
+    expect(await standInGoingPrivateRefusal()).toBeNull();
+    expect(await standInPrivateCountForRequest()).toBeNull();
+    expect(request.cookiesRead).toBe(0);
+    expect(request.readerAsked).toBe(0);
+  });
+
+  it("the going-private helper opens with the same literal switch", () => {
+    const source = readFileSync(join(fileURLToPath(new URL("../..", import.meta.url)), "lib/rack-stand-in-server.ts"), "utf8");
+    const GUARD = "if (!rackStandInRouteEnabled({ nodeEnv: process.env.NODE_ENV, flag: process.env.SHAPER_RACK_STAND_IN })) return null;";
+    const at = source.indexOf("export async function standInGoingPrivateRefusal(");
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(source.slice(source.indexOf("{\n", source.indexOf("Promise<", at)) + 2).trimStart().startsWith(GUARD)).toBe(true);
   });
 
   it("each of the three opens with the literal switch every practice helper opens with", () => {

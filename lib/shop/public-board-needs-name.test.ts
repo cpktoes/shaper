@@ -311,12 +311,23 @@ describe("duplicateModel without a display name (quick 261215-s5k, R2)", () => {
   });
 
   it("with the new tiers switched on, a low-tier shaper's copy starts public and only the high tier's starts private (D-16)", async () => {
+    // Phase 28: with the tiers on, each copy is counted and written by the guarded insert, with an id made on the
+    // server. Both shapers here have room on the rack, so what this case proves is unchanged: who starts public.
     readDisplayNamePreference.mockResolvedValue("Salt Line");
     accountRecordIs(LOW, { mode: "on" });
-    expect(await duplicateModel(BOARD_ID)).toEqual({ id: NEW_ID, saved: true });
+    const low = await duplicateModel(BOARD_ID);
+    expect(low).toMatchObject({ saved: true });
     accountRecordIs(HIGH, { mode: "on" });
-    expect(await duplicateModel(BOARD_ID)).toEqual({ id: NEW_ID, saved: true });
-    expect(boardInserts().map((values) => values.isPublic)).toEqual([true, false]);
+    const high = await duplicateModel(BOARD_ID);
+    expect(high).toMatchObject({ saved: true });
+    // The row each copy wrote is public or private by the tier alone, under the id the page was given.
+    expect(guardedBoardInserts()).toEqual([
+      { id: (low as { id: string }).id, owner: SHAPER, isPublic: true },
+      { id: (high as { id: string }).id, owner: SHAPER, isPublic: false },
+    ]);
+    expect((low as { id: string }).id).not.toBe((high as { id: string }).id);
+    // Today's plain insert runs for neither.
+    expect(boardInserts()).toEqual([]);
   });
 
   it("an unreadable tier writes nothing on a copy: it throws before the insert (Phase 25)", async () => {

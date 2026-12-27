@@ -19,6 +19,7 @@
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import {
+  goingPrivateRefusal,
   limitsInForce,
   newBoardRefusal,
   roomOf,
@@ -386,5 +387,19 @@ export async function standInNewBoardRefusal(
   const practice = await standInLimitsForRequest();
   if (practice === null) return null;
   const reason = newBoardRefusal(practice.limits, practice.counts, isPublicOf(practice.entitlements));
+  return reason === null ? null : { reason, room: roomOf(practice.tier, practice.limits, practice.counts) };
+}
+
+/**
+ * Would the practice rack refuse a board going private? The refusal with the practice numbers, or null when a private
+ * board is left or no practice limit is in force (no practice counts, a visitor, a plan that couldn't be read, the new
+ * tiers off or at interim). The practice counts' private number is taken as the shaper's other private boards, as the
+ * real write counts them. Nothing is stored and no database is read: it can only refuse.
+ */
+export async function standInGoingPrivateRefusal(): Promise<{ reason: "private-limit"; room: BoardRoom } | null> {
+  if (!rackStandInRouteEnabled({ nodeEnv: process.env.NODE_ENV, flag: process.env.SHAPER_RACK_STAND_IN })) return null;
+  const practice = await standInLimitsForRequest();
+  if (practice === null) return null;
+  const reason = goingPrivateRefusal(practice.limits, practice.counts.private);
   return reason === null ? null : { reason, room: roomOf(practice.tier, practice.limits, practice.counts) };
 }

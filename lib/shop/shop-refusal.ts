@@ -12,6 +12,10 @@
  * `BoardLimitError` is the same again for a first save refused because the rack is full (Phase 28): the store throws
  * it after it has asked the limit window to open. The Save button and the name box catch it by class and stay quiet:
  * the window says what happened, so no failure line is shown and nothing is kept to try again later.
+ *
+ * `private-limit` (Phase 28) is Make Private refused because every private board the plan keeps is used. It has no
+ * line of its own anywhere: the Board Rack opens the limit window with the numbers the server answered beside it
+ * (`setModelPublic`'s answer carries them), and the board stays as it was.
  */
 
 export type ShopRefusalReason =
@@ -20,6 +24,7 @@ export type ShopRefusalReason =
   | "signed-out"
   | "not-founder"
   | "not-premium"
+  | "private-limit"
   | "not-public"
   | "own-board"
   | "too-many-reports";
