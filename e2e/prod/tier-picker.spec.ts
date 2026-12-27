@@ -3,9 +3,12 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { BANNER_DISMISSAL_KEY } from "../../lib/models/banner-dismissal";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../../lib/models/toolbar-tip";
+import { BRAND_STAND_IN_COOKIE } from "../../lib/brand/brand-stand-in";
 import { TIER_VIEW_COOKIE } from "../../lib/entitlements/reader";
+import { PRO_FILE_STATUS } from "../../lib/pro-files/headers";
 import { YOUR_BRAND_COPY } from "../../components/brand/your-brand-copy";
 import { THREE_D_COPY } from "../../components/3d/three-d-copy";
+import { becomeNewVisitor, freshToken, postProFile, presetBoard, proFileForm, resultCookieOf } from "../helpers/pro-files";
 import { openAppSettings } from "../helpers/settings";
 
 /**
@@ -24,6 +27,10 @@ import { openAppSettings } from "../helpers/settings";
  *   file under `.next/static` (what a browser downloads) is read and none may carry the row's marker; a control marker
  *   that IS in the build (`data-app-settings-brand`) and a file count prove the scan reads real bundles.
  *
+ * The picker's sixth view (Phase 28, T-28-08), a signed-in shaper whose plan can't be read, is held to the same three:
+ * `tpp4` and `tpp5` send its cookie, with the stand-in's cookie that plays a signed-in shaper beside it exactly as the dev
+ * suite's `asUnreadable` does, and nothing changes on the page or in the server's own answer.
+ *
  * `next start` loads this machine's own Development settings, and the founder's Development settings may turn the
  * picker's own setting (`SHAPER_TIER_PICKER`) on for this local server. That is exactly why this spec is a real test
  * of the build-time guard, rather than of a setting that happens to be missing.
@@ -38,6 +45,20 @@ async function pickHighTier(page: Page) {
   const baseURL = test.info().project.use.baseURL;
   if (!baseURL) throw new Error("the Playwright project has no baseURL");
   await page.context().addCookies([{ name: TIER_VIEW_COOKIE, value: "high", url: baseURL }]);
+}
+
+/**
+ * The two cookies the dev suite's `asUnreadable` sets (`e2e/helpers/plan.ts`): the picker's sixth view, and the stand-in
+ * that plays a signed-in shaper. On the founder's machine they make the server answer as it does when an account's record
+ * could not be read. Here both must be dead.
+ */
+async function pickUnreadablePlan(page: Page) {
+  const baseURL = test.info().project.use.baseURL;
+  if (!baseURL) throw new Error("the Playwright project has no baseURL");
+  await page.context().addCookies([
+    { name: TIER_VIEW_COOKIE, value: "unreadable", url: baseURL },
+    { name: BRAND_STAND_IN_COOKIE, value: "wide", url: baseURL },
+  ]);
 }
 
 /** Every `.js` file under a folder, however deep. */
@@ -97,6 +118,44 @@ test.describe("See the app as (production build)", () => {
     await expect(first).toBeVisible({ timeout: 60_000 });
     await expect(first.locator('[data-sheet-part="logo"]')).toHaveCount(1);
     await expect(first.locator('[data-sheet-part^="brand-"]')).toHaveCount(0);
+  });
+
+  test("tpp4. a cookie holding the plan that can't be read changes nothing on the page: no row, YOUR BRAND keeps today's line, the CAD buttons stay greyed, and no padlock is drawn", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await pickUnreadablePlan(page);
+    await page.goto("/design/outline");
+    const dialog = await openAppSettings(page);
+    const section = dialog.locator("[data-app-settings-brand]");
+    // Today's line for a visitor, never the couldn't-be-loaded line the view gives on the founder's machine.
+    await expect(section.locator("[data-brand-locked]")).toHaveText(YOUR_BRAND_COPY.locked.notPremium);
+    await expect(dialog.getByText(YOUR_BRAND_COPY.locked.unreadable)).toHaveCount(0);
+    await expect(dialog.locator("[data-tier-picker]")).toHaveCount(0);
+    await expect(dialog.locator('[data-tier-choice="unreadable"]')).toHaveCount(0);
+    await expect(page.locator("[data-padlock]")).toHaveCount(0);
+
+    await page.goto("/design/3d");
+    const step = page.locator("[data-three-d-step]");
+    await expect(step).toBeVisible({ timeout: 60_000 });
+    await expect(step).toHaveText(THREE_D_COPY.exportStepButton);
+    await expect(step).toHaveAttribute("aria-disabled", "true");
+    await expect(page.locator("[data-three-d-cad-locked]")).toHaveText(THREE_D_COPY.exportCadLocked);
+    await expect(page.locator("[data-padlock]")).toHaveCount(0);
+  });
+
+  test("tpp5. with the same cookie the server's own answer is unchanged: a visitor asking for a STEP file is asked to sign in, never told the account couldn't be checked", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await pickUnreadablePlan(page);
+    const address = await becomeNewVisitor(page);
+    const token = freshToken();
+    const response = await postProFile(page, address, proFileForm({ kind: "step", token, payload: presetBoard("Shortboard", "Shortboard") }));
+    expect(response.status()).toBe(PRO_FILE_STATUS.signin);
+    expect(response.status()).not.toBe(PRO_FILE_STATUS.unreadable);
+    expect(resultCookieOf(response, token)).toBe("err:signin");
+    expect(response.headers()["content-disposition"]).toBeUndefined();
   });
 
   test("tpp3. no file a browser downloads carries the row's code", async ({}, testInfo) => {
