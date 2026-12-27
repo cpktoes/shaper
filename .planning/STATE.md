@@ -5,8 +5,8 @@ milestone_name: Turn on Pro
 current_phase: 28
 current_phase_name: Saved-Board Limits That Never Take a Board Away
 status: planning
-stopped_at: Phase 27 complete, live (main d9154372) and checked live by the founder 2026-12-26; quicks 261226-svh and 261226-skr LIVE 2026-12-27 (main 6344b1ab); next phase 28
-last_updated: "2026-12-27T02:34:47.237Z"
+stopped_at: Phase 28 context gathered; quicks 261226-svh and 261226-skr LIVE 2026-12-27 (main 6344b1ab); next /gsd-plan-phase 28
+last_updated: "2026-12-27T19:38:00.019Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 27 complete, transitioned to Phase 28
 progress:
@@ -755,9 +755,9 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-25T08:06:05.732Z
-Stopped at: Phase 27 built (12 of 12 plans), reviewed, secured, verified 9/9; waiting on the founder's walk (27-WALK.md, 27-UAT.md)
-Resume file: .planning/phases/27-tier-names-the-pricing-page-and-the-locks-in-the-page/27-WALK.md
+Last session: 2026-12-27T19:37:59.919Z
+Stopped at: Phase 28 context gathered; quicks 261226-svh and 261226-skr LIVE 2026-12-27 (main 6344b1ab); next /gsd-plan-phase 28
+Resume file: .planning/phases/28-saved-board-limits-that-never-take-a-board-away/28-CONTEXT.md
 Next action: the founder walks 27-WALK.md, then /gsd-verify-work 27
 
 ## Operator Next Steps
