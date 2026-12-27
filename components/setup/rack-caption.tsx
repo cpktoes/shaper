@@ -22,7 +22,7 @@
  * stands with the Shop is the Shop's mark right after the name — after the padlock when the board is locked too — a
  * small muted globe for a board in the Shop and a crossed-out eye for one the founder hid, with its note on hover and
  * for a screen reader (`rackShopMark`). The padlock keeps the place a shaper already finds it; the Shop's mark sits next
- * to the ⋯ menu where it is switched on and off, and it is the menu's own In the Shop globe.
+ * to the ⋯ menu where it is switched on and off, whose row says the same in words (quick 261226-svh).
  *
  * A private board shows a small outlined tag in that place, a crossed-out globe and the word PRIVATE in the main ink
  * (Phase 27, D-28, the founder 2026-12-26). The tag never shrinks: a long name is cut short first, and the caption is
@@ -68,9 +68,9 @@ interface RackCaptionProps {
   /** Where the board stands with the Community Board Shop as the rack shows it (Phase 21): the row's own state, or the
    * choice just made for it. */
   shop?: RackShopState;
-  /** The tier's answer for private boards (`useEntitlements().has("private-boards")`): which Make public row the ⋯ menu offers. */
+  /** The tier's answer for private boards (`useEntitlements().has("private-boards")`): which Shop row the ⋯ menu shows. */
   premium?: boolean;
-  /** A premium shaper's Make public tick was chosen. */
+  /** The Shop row that goes both ways was chosen. */
   onTogglePublic?: () => void;
   /** `Make public…` was chosen: the rack opens its one-way confirm. */
   onMakePublic?: () => void;
@@ -79,12 +79,16 @@ interface RackCaptionProps {
   /** The founder's Unhide was chosen. */
   onUnhide?: () => void;
   /** Whether private boards are padlocked for this shaper (Phase 27, D-13): a public board's ⋯ menu then offers the
-   * padlocked Make Private. */
+   * padlocked Make private. */
   privateLocked?: boolean;
-  /** The padlocked Make Private was chosen: the rack opens the lock window. */
+  /** The padlocked Make private was chosen: the rack opens the lock window. */
   onLockedPrivate?: () => void;
-  /** Whether the shaper's plan could not be read just now (D-24): the ⋯ menu then offers no Make public row of any kind. */
+  /** Whether the shaper's plan could not be read just now (D-24): the ⋯ menu then says where the board stands and
+   * offers nothing to press. */
   planUnread?: boolean;
+  /** How much of the private allowance is used, in the heading's own words, or null where nothing is counted (quick
+   * 261226-svh, D-02): the second line of the ⋯ menu's Shop row. */
+  privateCount?: string | null;
   /** Set after a Duplicate fails: shown under Open This Board until it is tried again (choosing
    * Duplicate again is the retry) or the page reloads. */
   duplicateError?: string | null;
@@ -120,6 +124,7 @@ export function RackCaption({
   privateLocked = false,
   onLockedPrivate = () => {},
   planUnread = false,
+  privateCount = null,
   duplicateError = null,
   lockError = null,
   carrying = null,
@@ -192,6 +197,7 @@ export function RackCaption({
             privateLocked={privateLocked}
             onLockedPrivate={onLockedPrivate}
             planUnread={planUnread}
+            privateCount={privateCount}
             moves={menuMoves}
             onOpenChange={onMenuOpenChange}
           />

@@ -176,6 +176,7 @@ export function phase27Words(): WordsEntry[] {
   const counted = rackPrivateCountText({ used: 2, limits: LIMITS.low, signedIn: true, planUnread: false });
   if (counted === null) throw new Error("no plan counts its private boards apart from its saved boards");
   add("On the line beside the heading, how many of the private boards are used", GOOD, counted);
+  add("The same line again, under the row of a board's menu that makes it public or private", GOOD, counted);
 
   on("The design pages, beside Save");
   add(

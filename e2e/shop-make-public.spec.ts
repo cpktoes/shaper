@@ -293,13 +293,15 @@ test.describe("Make public with the premium mark (UI E12)", () => {
 
 test.describe("how much of the private allowance is used (Phase 27, D-29)", () => {
   const countLine = (page: Page) => page.locator("[data-rack-private-count]");
+  /** The same words as the second line of the menu's Shop row (quick 261226-svh, D-02). */
+  const menuCount = (menu: Locator) => menu.locator("[data-rack-make-public] [data-rack-menu-private-count]");
   const words = (used: number) => RACK_COPY.privateUsed(used, LIMITS.low.privateBoards);
 
   test.beforeEach(async ({ page }) => {
     await quietRack(page);
   });
 
-  test("mp8. on the plan that counts them the heading says how many private boards are used, a count over the allowance included, and the number moves with the press", async ({
+  test("mp8. on the plan that counts them the heading and the menu's row say how many private boards are used, a count over the allowance included, and the number moves with the press", async ({
     page,
   }) => {
     test.setTimeout(120_000);
@@ -313,11 +315,16 @@ test.describe("how much of the private allowance is used (Phase 27, D-29)", () =
     }
 
     let menu = await openMenu(page, FIRST.name);
+    await expect(menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePublic })).toHaveCount(1);
+    await expect(menuCount(menu)).toHaveText(words(3));
     await menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePublic }).click();
     await expect(countLine(page)).toHaveText(words(2));
     await expectCaptionShop(page, FIRST.name, FIRST, SHOP_COPY.mark.public, SERVER);
 
     menu = await openMenu(page, FIRST.name);
+    await expect(menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePrivate })).toHaveCount(1);
+    await expect(menuCount(menu)).toHaveText(words(2));
+    await expect(countLine(page)).toHaveText(words(2));
     // The number moves before the save has landed; the rack is not opened again until it has.
     const saved = page.waitForResponse((response) => response.request().method() === "POST" && response.ok(), SERVER);
     await menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePrivate }).click();
@@ -328,6 +335,9 @@ test.describe("how much of the private allowance is used (Phase 27, D-29)", () =
     // Sixteen boards, one of them hidden by the founder: that one is a public board he hid, so fifteen are private.
     await openRack(page);
     await expect(countLine(page)).toHaveText(words(COUNT - 1));
+    menu = await openMenu(page, FIRST.name);
+    await expect(menuCount(menu)).toHaveText(words(COUNT - 1));
+    await closeMenu(page);
 
     // On one line of its own piece, inside the window, at every width a phone or a window has.
     const view = page.viewportSize()!;
@@ -348,6 +358,10 @@ test.describe("how much of the private allowance is used (Phase 27, D-29)", () =
       await openRack(page);
       await expect(page.getByRole("heading", { name: RACK_COPY.heading })).toBeVisible();
       await expect(countLine(page), what).toHaveCount(0);
+      const menu = await openMenu(page, FIRST.name);
+      await expect(menu.getByRole("menuitem", { name: RACK_COPY.saveAsFile }), what).toBeVisible();
+      await expect(menu.locator("[data-rack-menu-private-count]"), what).toHaveCount(0);
+      await closeMenu(page);
     };
     await quiet("nothing picked");
     await asVisitor(page, "low");

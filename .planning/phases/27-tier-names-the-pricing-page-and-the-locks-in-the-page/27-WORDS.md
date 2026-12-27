@@ -117,6 +117,7 @@ The new names in 2 and 3 do not wait for charging. They show on the live site as
 | The tag after a private board's name, beside a crossed-out globe | every shaper, on a private board, on the live site too | PRIVATE | nothing |
 | The note when a mouse rests on the tag, and what a screen reader says | every shaper, on a private board, on the live site too | Private. Only you can see this board. | nothing |
 | On the line beside the heading, how many of the private boards are used | GOOD | 2 of 5 private boards used | nothing |
+| The same line again, under the row of a board's menu that makes it public or private | GOOD | 2 of 5 private boards used | nothing |
 
 ### The design pages, beside Save
 

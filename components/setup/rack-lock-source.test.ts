@@ -81,6 +81,17 @@ describe("the Shop row is a command or plain words, never a tick (quick 261226-s
   });
 });
 
+describe("the private count is worked out once and drawn twice (quick 261226-svh, D-02)", () => {
+  it("the rack works it out once and hands the heading's own value down to the menu", () => {
+    expect(rack.match(/rackPrivateCountText\(/g) ?? []).toHaveLength(1);
+    expect(rack).toMatch(/privateCount=\{privateCount\}/);
+    expect(caption).toMatch(/privateCount=\{privateCount\}/);
+    for (const [name, source] of [["rack-card-menu.tsx", menu], ["rack-caption.tsx", caption]] as const) {
+      expect(source, name).not.toMatch(/rackPrivateCountText|privateUsed/);
+    }
+  });
+});
+
 describe("the lock window stands beside the rack, never inside the menu", () => {
   it("board-rack.tsx renders it once; the menu and the caption never do", () => {
     expect(rack.match(/<PlanLockDialog\b/g) ?? []).toHaveLength(1);

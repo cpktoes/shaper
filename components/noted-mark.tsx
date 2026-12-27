@@ -17,7 +17,7 @@
  *   one, and an empty one means "no note". The words reach a screen reader through the mark's own name, as before.
  * - The note never takes the pointer: React carries a portal's events up the component tree, so a click or a move on the
  *   note would reach the rename button and the hover rack's own handlers. It can be neither hovered nor clicked.
- * - Not a stop on the keyboard's Tab path: the mark stays a picture; the rack's ⋯ menu says In the Shop in words.
+ * - Not a stop on the keyboard's Tab path: the mark stays a picture; the rack's ⋯ menu says Board is public in words.
  */
 
 import type { ReactNode } from "react";

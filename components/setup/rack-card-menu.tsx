@@ -25,6 +25,9 @@
  * plain ink (quick 261213-363, the founder's ruling of 2026-12-13). Which row shows is `rackShopRowOf`'s one rule, and its
  * words are `rackShopRowWords`'.
  *
+ * On a plan that counts its private boards, the row that goes both ways carries the rack heading's own line under its words,
+ * `2 of 5 private boards used` (D-02), drawn as App Default Settings' row draws its second line.
+ *
  * Where there is nothing to press (a public board without private boards on the plan, or a plan that can't be read just now),
  * the menu says `Board is public` or `Board is private` as words only. They are the name of the small group that holds the
  * lock row, never a row themselves: Base UI lets the arrow keys stop on a disabled row too, and this way they never do, while
@@ -106,6 +109,9 @@ interface RackCardMenuProps {
   /** Whether the shaper's plan could not be read just now (D-24): the menu then says
    * where the board stands and offers nothing to press. */
   planUnread?: boolean;
+  /** How much of the private allowance is used, in the rack heading's own words, or null where nothing is counted (quick
+   * 261226-svh, D-02): the second line of the row that goes both ways. */
+  privateCount?: string | null;
   /** Move left / Move right above a divider (the hover rack; the swipe rack only with D-11 on). */
   moves?: RackCardMoves;
   /** The menu opened or closed. */
@@ -130,6 +136,7 @@ export function RackCardMenu({
   privateLocked = false,
   onLockedPrivate = () => {},
   planUnread = false,
+  privateCount = null,
   moves,
   onOpenChange,
   className,
@@ -198,7 +205,16 @@ export function RackCardMenu({
             </Menu.Item>
             {shopRow === "toggle" && (
               <Menu.Item data-rack-make-public onClick={onTogglePublic} className={SHOP_ROW_CLASS}>
-                {shopWords}
+                {privateCount === null ? (
+                  shopWords
+                ) : (
+                  <span className="flex-1 leading-tight">
+                    <span className="block">{shopWords}</span>
+                    <span data-rack-menu-private-count className="block text-[11px] text-surf-ink-muted">
+                      {privateCount}
+                    </span>
+                  </span>
+                )}
               </Menu.Item>
             )}
             {shopRow === "one-way" && (

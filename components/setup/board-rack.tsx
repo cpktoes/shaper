@@ -33,8 +33,8 @@
  * (`handleMoveOneStep`, which a keyboard on either rack reaches); while a ⋯ menu is open the rack
  * holds still, as it does under a dialog.
  *
- * Phase 21 (the Community Board Shop, D-01, D-03, D-17; UI § I): it also owns each board's Make public row. A premium
- * shaper's tick goes both ways at once (`handleTogglePublic`); a shaper without the mark opens the one-way confirm
+ * Phase 21 (the Community Board Shop, D-01, D-03, D-17; UI § I): it also owns each board's Shop row. A premium
+ * shaper's row goes both ways at once (`handleTogglePublic`); a shaper without the mark opens the one-way confirm
  * (`MakePublicDialog`, mounted here beside the rack's other dialogs and never inside the ⋯ menu's popup). A name the
  * Shop can't show is sent to Rename with the refusal line already in its slot. Whether the shaper carries the mark is
  * the tier's answer for private boards (`useEntitlements().has("private-boards")`, the server's hand-off; Phase 25);
@@ -45,12 +45,13 @@
  * `unhideModel` decides again on the server.
  *
  * Phase 27 (D-13): once charging has started, a signed-in shaper whose plan has no private boards finds a padlocked Make
- * Private on a public board. Choosing it opens the lock window, mounted here beside the rack's other dialogs, and does
+ * private on a public board. Choosing it opens the lock window, mounted here beside the rack's other dialogs, and does
  * nothing else: no save, no change to the board, nothing in the status pill.
  *
  * Phase 27 (D-29): on a plan whose private boards are counted apart from its saved boards, the heading's line also says
- * how many of the allowance are used (`rackPrivateCountText`). The rack holds every saved board, with no paging, so it is
- * counted here from the boards themselves, through the same Shop state the captions show: it moves with the tick.
+ * how many of the allowance are used (`rackPrivateCountText`), and the same line stands under the words of each board's Shop
+ * row in the ⋯ menu (quick 261226-svh, D-02). The rack holds every saved board, with no paging, so it is
+ * counted here from the boards themselves, through the same Shop state the captions show: it moves with the press.
  */
 
 import {
@@ -146,7 +147,7 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
   /** The board whose one-way Make public confirm is open (Phase 21, D-03), and the confirm's failure line. */
   const [makingPublic, setMakingPublic] = useState<RackModel | null>(null);
   const [makePublicError, setMakePublicError] = useState<string | null>(null);
-  /** The Shop state just chosen for a board, against the row the rack holds now: the tick moves at once and the caption
+  /** The Shop state just chosen for a board, against the row the rack holds now: the menu's words change at once and the caption
    * follows, until the page redraws with the saved state on a new row (as `chosenLocks` does for the lock). */
   const [chosenShop, setChosenShop] = useState<Record<string, { model: RackModel; shop: RackShopState }>>({});
   const premium = useEntitlements().has("private-boards");
@@ -430,7 +431,8 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
       return next;
     });
 
-  /** How much of the private allowance is used, or null (D-29): counted from the shaper's boards as the captions mark them. */
+  /** How much of the private allowance is used, or null (D-29): counted from the shaper's boards as the captions mark them.
+   * The heading's line and the ⋯ menu's row both draw this one value. */
   const privateCount = rackPrivateCountText({
     used: boards.filter((board) => board.model !== null && shopOf(board.model) === "private").length,
     limits,
@@ -445,8 +447,8 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
   };
 
   /**
-   * A premium shaper's Make public tick (Phase 21, D-03; UI E12): public if private, private again if public. The tick
-   * moves at once and the caption follows; any order save still on its way lands first, like Lock. A refusal for the
+   * A premium shaper's Shop row (Phase 21, D-03; UI E12): public if private, private again if public. The row's words
+   * change at once and the caption follows; any order save still on its way lands first, like Lock. A refusal for the
    * board's name opens Rename with the refusal line; any other failure puts the row back as it was and says so in the
    * rack's status pill. Once the server says yes, the board open in the editor, if it is this one, takes the new state
    * too, so its Shop's mark on the design pages follows (quick 261213-fah). On any failure it goes back with the row: it
@@ -476,8 +478,8 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
   };
 
   /**
-   * The founder's Unhide (quick 261213-363, the founder's ruling of 2026-12-13): the caption reads In the Shop at once and
-   * the Make public row comes back; any order save still on its way lands first, like Lock. On success nothing more — the
+   * The founder's Unhide (quick 261213-363, the founder's ruling of 2026-12-13): the caption shows the globe at once and
+   * the Shop row comes back; any order save still on its way lands first, like Lock. On success nothing more — the
    * action's answer draws the page again with the real row. Any failure puts the caption back to Hidden from the Shop and
    * says so in the rack's status pill. On success the board open in the editor, if it is this one, shows the globe in
    * place of the crossed eye on the design pages (quick 261213-fah).
@@ -626,6 +628,7 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
         privateLocked={privateLocked}
         onLockedPrivate={() => setPrivateLockOpen(true)}
         planUnread={planUnread}
+        privateCount={privateCount}
         duplicateError={model ? (duplicateErrors[model.id] ?? null) : null}
         lockError={model ? (lockErrors[model.id] ?? null) : null}
         carrying={kind === "swipe" ? carrying : null}
@@ -773,7 +776,7 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
         onConfirm={handleMakePublicConfirm}
         error={makePublicError}
       />
-      {/* The padlocked Make Private's window: beside the rack, outside every menu, where it keeps its focus and keys. */}
+      {/* The padlocked Make private's window: beside the rack, outside every menu, where it keeps its focus and keys. */}
       {privateLocked && <PlanLockDialog subject="private-boards" open={privateLockOpen} onOpenChange={setPrivateLockOpen} />}
       <DeleteConfirmDialog
         open={deletingModel !== null}
