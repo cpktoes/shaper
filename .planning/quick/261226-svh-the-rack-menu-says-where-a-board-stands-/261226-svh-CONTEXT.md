@@ -22,7 +22,7 @@ Would be nice for good uses to have a n of m private count too."
 - **D-02: The GOOD plan's row carries the count,** "2 of 5 private boards used", as a small muted second line under the row's
   words, on private and public boards alike. The same words, the same number and the same rule for when it shows as the rack's
   heading line (Phase 27 D-29, `rack-config.ts`). FAIR, EPIC and the live site today show no count.
-- **D-03 (Claude's reading, told to the founder):** the padlocked row stays for FAIR once charging starts, in the new words. "Just
+- **D-03 (confirmed by the founder, 2026-12-26: "right, keep the padlock row for FAIR i like that"):** the padlocked row stays for FAIR once charging starts, in the new words. "Just
   Board is public" covers every other case without private boards.
 - What a press does, who may do it, the one-way box and every server rule stay exactly as they are.
 - Nothing about enforcing the 5 (Phase 28).
