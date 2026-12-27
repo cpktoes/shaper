@@ -957,7 +957,10 @@ describe("the litres count the bottom's cut (Phase 17, D-05, D-20, D-21, D-33)",
     ({ board, section, name, litresOff }) => {
       const fields = fieldsOf(board);
       const fall = fallOf(fields, bottomOf(fields, { [section]: name }));
-      expect(fall).toBeGreaterThan(0);
+      // The Longboard's rails are Symmetrical, and their roll is already deeper than the Tri-Plane's planes everywhere, so
+      // the planes take no foam of their own (quick 261226-skr, D-01, D-02; the founder was told, 2026-12-26).
+      if (board === "longboard" && name === "Tri-Plane Hull Center") expect(fall).toBe(0);
+      else expect(fall).toBeGreaterThan(0);
       expect(fall).toBeLessThanOrEqual(litresOff * 1.005);
     },
   );

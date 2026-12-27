@@ -1092,7 +1092,7 @@
       "system": "imperial",
       "logo": "none",
       "bytes": 108745,
-      "sha256": "982077d46646f632d7060d90539d9e2928fd3cbe05f5b38090c2a2dee6760e1d"
+      "sha256": "6c9b1ad9ded9a5648041a147bd14ea1b9a307dc3a8a0ad679c59e15bd0edc715"
     },
     {
       "label": "longboard|soft|flat|4",
@@ -1120,21 +1120,21 @@
       "system": "imperial",
       "logo": "none",
       "bytes": 108745,
-      "sha256": "341069d8de50f68ed6e1083c60d9e1710dff4d4d95bc847e1ae23edc1297b19c"
+      "sha256": "9dd4541499287ed321edee28527dac932357b6d5e7d63de1ea146b6f1d790700"
     },
     {
       "label": "longboard|soft|rolled-vee|6",
       "system": "imperial",
       "logo": "none",
       "bytes": 108745,
-      "sha256": "e36f0857ea8c4e6405efd590f91e4d8d87b939f4ea3865325af8472c9ec169b5"
+      "sha256": "4959bdb3e135f776220060f3fd07a381952c0b4222947c2606773114dfd5c691"
     },
     {
       "label": "longboard|soft|rolled-vee|8",
       "system": "imperial",
       "logo": "none",
       "bytes": 108745,
-      "sha256": "80b1669e2ba0462a43e728af66eb764b9bc0180a8b5c5da2c4e1cbd655abc446"
+      "sha256": "b35f2f9d71ce8ac5bc8ab6a1c83ea9947afa8baa07e26f94fa780a984675bd20"
     },
     {
       "label": "fish|hard|rolled-vee|8|off-stringer-3in",

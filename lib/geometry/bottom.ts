@@ -1025,6 +1025,28 @@ export function sectionsFoamOff(resolved: ResolvedBottom, board: BottomBoard, s:
   return mm(held + Math.max(0, lift));
 }
 
+/**
+ * The lifts alone (quick 261226-skr, D-01, D-02): the foam the vees, the bellies, the Spiral Vee's vee, the Tri-Plane's
+ * planes and a nose concave's Rail Roll take off at station `s`, `y` out from the stringer. The very lift
+ * `sectionsFoamOff` adds to the concaves, never held by the floor and never below 0; nothing where the board has no width.
+ * Under a Symmetrical rail the lift shares its foam with the rail's own roll instead of adding to it (`rail-lift.ts`), so
+ * the litres need it on its own.
+ */
+export function liftsFoamOff(resolved: ResolvedBottom, board: BottomBoard, s: Mm, y: Mm): Mm {
+  if (board.railAt(s) <= 0) return mm(0);
+  return mm(Math.max(0, foamOffParts(resolved, board, s, y).lift));
+}
+
+/** Whether the bottom lifts the rail anywhere: a vee or a belly with a Depth, a Spiral Vee with a Vee Lift, or a Rail Roll
+ * in use. A concave, a double and the channels lift nothing. */
+export function bottomHasLift(resolved: ResolvedBottom): boolean {
+  return BOTTOM_SECTIONS.some((section) => {
+    const cut = resolved[section];
+    if (cut.kind === "flat" || !(cut.depth > 0)) return false;
+    return cut.kind === "vee" || cut.kind === "belly" || (cut.spiral && cut.veeLift > 0) || cut.railRoll > 0;
+  });
+}
+
 /** The most concave work a station holds: the planed thickness less the 1/4" floor (D-09), never below 0. */
 function stringerFloorCap(board: BottomBoard, s: Mm): number {
   return Math.max(0, board.thicknessAt(s) - BOTTOM_FLOOR);
@@ -1356,6 +1378,15 @@ export function bottomSampler(resolved: ResolvedBottom, board: BottomBoard): (st
 export function bottomSectionsSampler(resolved: ResolvedBottom, board: BottomBoard): (station: Mm, across: Mm) => Mm {
   const read = stationReaders(board);
   return (station, across) => sectionsFoamOff(resolved, read, station, mm(across + read.notchInner(station)));
+}
+
+/**
+ * `bottomSectionsSampler`'s twin for the lifts alone (quick 261226-skr): `liftsFoamOff` read exactly as that reads
+ * `sectionsFoamOff`, `across` in from the section's own inside edge plus a swallow's notch wall.
+ */
+export function bottomLiftsSampler(resolved: ResolvedBottom, board: BottomBoard): (station: Mm, across: Mm) => Mm {
+  const read = stationReaders(board);
+  return (station, across) => liftsFoamOff(resolved, read, station, mm(across + read.notchInner(station)));
 }
 
 /** The board's readers, each asked once per station (`lastStation`). */

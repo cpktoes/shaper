@@ -75,6 +75,7 @@ import {
   hardEdgeEndsAt,
   noseBlendStations,
 } from "./rail-bands";
+import { liftAdded, liftedUnderside, liftsCountOnce } from "./rail-lift";
 import {
   type Litres,
   MM_PER_INCH,
@@ -587,6 +588,14 @@ export interface CrossSectionVolumeInput {
    * every section is exactly as it was.
    */
   sectionsOffAt?: (station: Mm, across: Mm) => Mm;
+  /**
+   * The foam the lifts alone take off (quick 261226-skr, the founder, 2026-12-26, D-01, D-02): the vees, the bellies, the
+   * Spiral Vee's vee, the Tri-Plane and a nose concave's Rail Roll, read at the same station and `across` as `foamOffAt`
+   * (`bottomLiftsSampler` in bottom.ts). `design.ts` hands it in whenever the bottom has a lift. Under a Symmetrical rail
+   * that foam and the rail's own roll come off once, whichever goes deeper (`liftedUnderside` in rail-lift.ts); under
+   * every other rail it is never read. Absent, every section is exactly as it was.
+   */
+  liftsOffAt?: (station: Mm, across: Mm) => Mm;
 }
 
 /** `stationAreas` are full (both-rails) cross-section areas in square millimetres, nose-to-tail —
@@ -937,7 +946,9 @@ export interface RailCharacterRule {
  * that grows along the blend (`openedFinishedRail`). `rail`: on a domed deck, `"sixteenths"` builds each station's
  * rail from its thickness rounded to the nearest 1/16", which steps along the board; `"exact"` builds it from the
  * thickness itself, so the rail runs smooth. RAILS, DATA and the order form read `computeRailBands`, which keeps
- * the rounding, whichever rule the sections read.
+ * the rounding, whichever rule the sections read. `lifts`: how a vee, a belly or a Rail Roll and a Symmetrical rail share
+ * the foam (quick 261226-skr): `"added"` takes the lift off and then the rail's own roll as well, the same foam twice;
+ * `"once"` takes it off once, whichever goes deeper, the edge between them sanded (`rail-lift.ts`).
  */
 export interface SurfaceFit {
   wings: "shift" | "share";
@@ -945,11 +956,20 @@ export interface SurfaceFit {
   tail: "square" | "roll";
   tuck: "corner" | "open";
   rail: "sixteenths" | "exact";
+  lifts: "added" | "once";
 }
 
 /** What every rule before plan 16-16 does: the whole section shifts in with a wing, a wide rail is cut off, the deck
- * runs square to the tail's end, a sharp edge blends as a corner and a domed rail steps by sixteenths. */
-export const OLD_SURFACE_FIT: SurfaceFit = { wings: "shift", tips: "clip", tail: "square", tuck: "corner", rail: "sixteenths" };
+ * runs square to the tail's end, a sharp edge blends as a corner, a domed rail steps by sixteenths and a lift adds to a
+ * Symmetrical rail's own roll. */
+export const OLD_SURFACE_FIT: SurfaceFit = {
+  wings: "shift",
+  tips: "clip",
+  tail: "square",
+  tuck: "corner",
+  rail: "sixteenths",
+  lifts: "added",
+};
 
 /** How much of the tip's thickness the tail's roll takes off at the very end (D-38, the founder's pick). */
 export const TAIL_ROLL_SHARE = 1 / 3;
@@ -1064,11 +1084,22 @@ export const RAIL_CHARACTER_FADE: RailCharacterRule = {
  * share `RAIL_CHARACTER_FADE`'s; both come from the one `railCharacterFadeAt`, so they cannot drift. Since quick
  * 261127-kkw (the founder, 2026-11-27) it also reads the nose's two settings, Nose Rail Blends From and Nose Rail
  * Ends At, through `noseBlendStations`: a board that stores neither gets the centre station and the nose 12" station
- * back untouched, so its nose blends exactly as it did when the rule was fixed.
+ * back untouched, so its nose blends exactly as it did when the rule was fixed. Since quick 261226-skr (the founder,
+ * 2026-12-26) a lift under a Symmetrical rail comes off once, not on top of the rail's own roll (`lifts: "once"`).
  */
 export const SMOOTH_SURFACE_FADE: RailCharacterRule = {
   at: railCharacterFadeAt(hardEdgeBlendsFrom, hardEdgeEndsAt, noseBlendStations),
-  fit: { wings: "share", tips: "fit", tail: "roll", tuck: "open", rail: "exact" },
+  fit: { wings: "share", tips: "fit", tail: "roll", tuck: "open", rail: "exact", lifts: "once" },
+};
+
+/**
+ * The live rule as it stood before 2026-12-26 (quick 261226-skr): `SMOOTH_SURFACE_FADE` in everything but one thing, that a
+ * lift under a Symmetrical rail came off in full and the rail's own roll was then cut on top. Named by the pins and by
+ * `lib/models/belly-rail-report.ts` alone; no screen uses it.
+ */
+export const LIFTS_ADDED_FADE: RailCharacterRule = {
+  ...SMOOTH_SURFACE_FADE,
+  fit: { ...SMOOTH_SURFACE_FADE.fit!, lifts: "added" },
 };
 
 /** The rule the live litres and the 3D board use. */
@@ -1098,18 +1129,23 @@ const RAIL_EDGE_STEPS = 48;
 /** The index of the bottom edge in a half: where the rail's run ends and the bottom's begins. */
 const BOTTOM_EDGE_INDEX = SECTION_POINTS.deck + SECTION_POINTS.rail - 2;
 
-/** A point `h` above the planed bottom lifted by `f` of foam off (D-40, D-41), `apex` the height of the rail's outermost
- * point: the vee's or belly's rule — a point on the bottom by exactly `f`, the rail's lower run less the higher it
- * stands, the outermost point not at all; where `f` reaches `apex` the lift's own line. */
-function liftedBy(h: number, f: number, apex: number): number {
-  if (f === 0) return h;
-  if (!(apex > 0) || f >= apex) return Math.max(h, f);
-  return h + f * (1 - Math.min(1, h / apex));
-}
-
 /** A cut that is not a finite number takes nothing off: it must never end the foam (the code review's CR-01). */
 function foamRead(raw: number): number {
   return Number.isFinite(raw) ? Math.max(0, raw) : 0;
+}
+
+/** At one station, how much of the rail is Symmetrical (above 0, up to 1) and the foam the lifts alone take off across it
+ * (quick 261226-skr). Handed over only where some of the rail is, so no other section ever reads a lift on its own. */
+export interface SharedLift {
+  share: number;
+  liftAt: (across: Mm) => Mm;
+}
+
+/** The underside at a point of the rail `h` high and `y` across, where the sections take off `sections` in all: the one
+ * place this file asks `rail-lift.ts`, for the ring and for the channels' walls alike. */
+function lifted(h: number, sections: number, apex: number, y: number, shared?: SharedLift): number {
+  if (!shared) return liftAdded(h, sections, apex);
+  return liftedUnderside(h, sections, foamRead(shared.liftAt(mm(y))), apex, shared.share);
 }
 
 /**
@@ -1147,6 +1183,11 @@ function foamRead(raw: number): number {
  * starting outboard of it, on the rail's curve (`bottomedHalfWithWalls`, G-17-6): `thinAt` then flags only points at or
  * inboard of it, so BOTTOM's thin-rail warning still falls only on the bottom. Absent, the bottom is every point from
  * the bottom edge's index in, as always — on every ring laid as before, the same thing.
+ *
+ * `shared` (quick 261226-skr, D-01, D-02) is given where some of the station's rail is Symmetrical and the bottom has a
+ * lift: the lift and the rail's own roll then come off once, whichever goes deeper, the edge between them sanded
+ * (`liftedUnderside` in rail-lift.ts), where above they would both come off. The flat bottom reads the same either way,
+ * and so does everything else here: the deck, the place the foam ends, the channels cut last. Absent, the rule above.
  */
 export function bottomedHalfSection(
   half: HalfSectionPoints,
@@ -1154,6 +1195,7 @@ export function bottomedHalfSection(
   floor: Mm,
   sectionsOffAt?: (across: Mm) => Mm,
   bottomEdgeAt?: Mm,
+  shared?: SharedLift,
 ): { half: HalfSectionPoints; thinAt: Mm[]; railEdgeAt?: Mm } {
   const deckCount = SECTION_POINTS.deck;
   const out: [number, number][] = half.slice() as [number, number][];
@@ -1165,10 +1207,10 @@ export function bottomedHalfSection(
         // the vee or belly lifts the rail; the channel is then cut straight up into what that leaves (G-17-6, D-05)
         const total = foamRead(foamOffAt(mm(y)));
         const sections = foamRead(sectionsOffAt(mm(y)));
-        const lifted = liftedBy(h, sections, apex);
-        return total > sections ? Math.max(lifted, total) : lifted;
+        const rail = lifted(h, sections, apex, y, shared);
+        return total > sections ? Math.max(rail, total) : rail;
       }
-    : (y: number, h: number): number => liftedBy(h, foamRead(foamOffAt(mm(y))), apex);
+    : (y: number, h: number): number => lifted(h, foamRead(foamOffAt(mm(y))), apex, y, shared);
   // The underside, walked out from the stringer: the bottom's run backwards, then the rail's run up to its outermost
   // point. That point is the deck's and stays, unless a lift past its height ends the foam before it.
   for (let k = half.length - 1; k >= deckCount - 1; k--) {
@@ -1256,7 +1298,8 @@ function railRunHeightAt(half: HalfSectionPoints, y: number): number {
  * The walls that stand under the rail's curve at a station (G-17-6, the founder's ruling of 2026-11-10; D-10, D-21): a
  * wall lying between the half's bottom edge and its outermost point, where the channel's floor just inboard of it
  * (`foamOffAt` at the wall) stands above the rail lifted by the sections alone there (the vee's rule on the rail's own
- * height) by more than `WALL_MIN_STEP`. Null when none does — the ring is then laid as it always was.
+ * height, or the once-only rule where `shared` is given, the very height the ring is given there) by more than
+ * `WALL_MIN_STEP`. Null when none does — the ring is then laid as it always was.
  *
  * With one, the ring's walled run starts at a split on the rail's run outboard of the outermost standing wall: the
  * first original rail-run point outboard of it by more than `WALL_READ_GAP`, or — when that is the rail's outermost
@@ -1270,6 +1313,7 @@ function wallsUnderTheCurve(
   walls: readonly number[],
   foamOffAt: (across: Mm) => Mm,
   sectionsOffAt: (across: Mm) => Mm,
+  shared?: SharedLift,
 ): { standing: Set<number>; split: [number, number]; railRun: HalfSectionPoints } | null {
   const outermost = SECTION_POINTS.deck - 1;
   const [yOut, apex] = half[outermost];
@@ -1278,8 +1322,8 @@ function wallsUnderTheCurve(
   let outer = -Infinity;
   walls.forEach((w, j) => {
     if (!(w > yEdge && w < yOut)) return;
-    const lifted = liftedBy(railRunHeightAt(half, w), foamRead(sectionsOffAt(mm(w))), apex);
-    if (foamRead(foamOffAt(mm(w))) - lifted > WALL_MIN_STEP) {
+    const rail = lifted(railRunHeightAt(half, w), foamRead(sectionsOffAt(mm(w))), apex, w, shared);
+    if (foamRead(foamOffAt(mm(w))) - rail > WALL_MIN_STEP) {
       standing.add(j);
       outer = Math.max(outer, w);
     }
@@ -1335,7 +1379,8 @@ function wallsUnderTheCurve(
  * stretch's other points spread either side of it in proportion. `bottomEdgeRow` is that point's index. Every wall
  * keeps its two slots and the ring its length. A wall that does not stand there is held at its own across inside the
  * walled run (its two slots on one spot); one past the run's outer end is held at that end. With no wall standing under
- * the curve the ring is laid exactly as above, and `bottomEdgeRow` is absent.
+ * the curve the ring is laid exactly as above, and `bottomEdgeRow` is absent. `shared` is `bottomedHalfSection`'s own, and
+ * the walls under the curve are judged against the same underside.
  */
 export function bottomedHalfWithWalls(
   half: HalfSectionPoints,
@@ -1343,6 +1388,7 @@ export function bottomedHalfWithWalls(
   foamOffAt: (across: Mm) => Mm,
   floor: Mm,
   sectionsOffAt?: (across: Mm) => Mm,
+  shared?: SharedLift,
 ): { half: HalfSectionPoints; thinAt: Mm[]; railEdgeAt?: Mm; wallRows: number[]; bottomEdgeRow?: number } {
   const run = half.slice(BOTTOM_EDGE_INDEX);
   const edge = run[0];
@@ -1351,7 +1397,7 @@ export function bottomedHalfWithWalls(
   const yEdge = edge[0];
   const n = Math.min(walls.length, BOTTOM_WALL_SLOTS);
   // a wall standing under the rail's curve, if any: the walled run then starts on the rail's run outboard of it (G-17-6)
-  const curve = sectionsOffAt ? wallsUnderTheCurve(half, walls.slice(0, n), foamOffAt, sectionsOffAt) : null;
+  const curve = sectionsOffAt ? wallsUnderTheCurve(half, walls.slice(0, n), foamOffAt, sectionsOffAt, shared) : null;
   const yOuter = curve ? curve.split[0] : yEdge;
   // the walls in order out from the inside edge, inside the walled run
   const at: number[] = [];
@@ -1400,7 +1446,7 @@ export function bottomedHalfWithWalls(
     : [...half.slice(0, BOTTOM_EDGE_INDEX + 1), ...outward.slice(0, last).reverse()];
   const wallRows = tops.map((top) => BOTTOM_EDGE_INDEX + last - top.at);
   const bottomEdgeRow = curve && edgeAt >= 0 ? BOTTOM_EDGE_INDEX + last - edgeAt : undefined;
-  const cut = bottomedHalfSection(relaid, foamOffAt, floor, sectionsOffAt, curve ? mm(yEdge) : undefined);
+  const cut = bottomedHalfSection(relaid, foamOffAt, floor, sectionsOffAt, curve ? mm(yEdge) : undefined, shared);
   const out = cut.half.slice();
   tops.forEach((top, j) => {
     const row = wallRows[j];
@@ -1481,6 +1527,11 @@ function isSharp(character: RailCharacter): boolean {
   return character.hardEdge || character.sharpBottomTuck;
 }
 
+/** Whether a rail character's own roll reaches in under the board, so a lift there comes off once (quick 261226-skr). */
+function rollsUnder(character: RailCharacter): boolean {
+  return liftsCountOnce(character.symmetrical, character.hardEdge);
+}
+
 /**
  * The cross-sections the litres integrate, one per station — the ONE section function the litres and the
  * 3D board both read (D-05), with the rail character reaching each station by `rule` (an old hard-edge rule
@@ -1513,16 +1564,21 @@ export function boardSectionsWith(
   // An old rule never reads a fit (Phase 14 D-25's precedent): it runs today's arithmetic, wings and all.
   const fit = "at" in rule ? (rule.fit ?? OLD_SURFACE_FIT) : OLD_SURFACE_FIT;
   const tipThickness = thicknessAt(mm(0));
-  const { foamOffAt, bottomWallsAt, sectionsOffAt } = input;
+  const { foamOffAt, bottomWallsAt, sectionsOffAt, liftsOffAt } = input;
 
   // The bottom contours (Phase 17, D-05, D-21, research Pattern 2): once a section is finished — the wing move and the
   // tail roll done — its half has its bottom lifted by the foam off (`bottomedHalfSection`), set as the half the 3D
   // board draws, and its area corrected by the change the ring itself sees (the level variant, as `movedOn`). With no
   // sampler, or no foam off at this station, the section is returned exactly as it was built. On a board with
   // channels every section's bottom run is laid out afresh with its walls first (`bottomedHalfWithWalls`), so every
-  // ring of the board has the board's own length.
-  const bottomed = (built: BoardSection): BoardSection => {
+  // ring of the board has the board's own length. `symmetrical` is how much of the station's rail is Symmetrical: where any
+  // of it is, a lift and the rail's own roll come off once (quick 261226-skr), and only there are the lifts read alone.
+  const bottomed = (built: BoardSection, symmetrical: number): BoardSection => {
     if (!foamOffAt || !built.result) return built;
+    const shared: SharedLift | undefined =
+      fit.lifts === "once" && liftsOffAt && symmetrical > 0
+        ? { share: symmetrical, liftAt: (across) => liftsOffAt(built.station, across) }
+        : undefined;
     const half = built.drawn ?? built.blended ?? sampledFinishedRail(built.result, built.domed, built.halfWidth);
     // the vees and bellies alone, so the channels are cut straight up into the rail they leave (G-17-6, D-05)
     const sectionsAt = sectionsOffAt ? (across: Mm) => sectionsOffAt(built.station, across) : undefined;
@@ -1533,6 +1589,7 @@ export function boardSectionsWith(
         (across) => foamOffAt(built.station, across),
         BOTTOM_COLUMN_FLOOR,
         sectionsAt,
+        shared,
       );
       return {
         ...built,
@@ -1545,7 +1602,7 @@ export function boardSectionsWith(
         ...(walled.bottomEdgeRow !== undefined ? { bottomEdgeRow: walled.bottomEdgeRow } : {}),
       };
     }
-    const cut = bottomedHalfSection(half, (across) => foamOffAt(built.station, across), BOTTOM_COLUMN_FLOOR, sectionsAt);
+    const cut = bottomedHalfSection(half, (across) => foamOffAt(built.station, across), BOTTOM_COLUMN_FLOOR, sectionsAt, undefined, shared);
     if (cut.half.every((point, k) => point === half[k])) return built;
     return {
       ...built,
@@ -1631,6 +1688,7 @@ export function boardSectionsWith(
     const tipWeight = unitWeight(rawWeight);
     const hardWeight = sharedWeight(base.hardEdge, tip.hardEdge, tipWeight);
     const sharpness = sharedWeight(isSharp(base), isSharp(tip), tipWeight);
+    const symmetrical = sharedWeight(rollsUnder(base), rollsUnder(tip), tipWeight);
 
     const domed = deckPercent < 100;
     const railThickness = mm((thickness * deckPercent) / 100);
@@ -1727,7 +1785,7 @@ export function boardSectionsWith(
         blendArea: cut - area,
       };
       const rollReach = mm((1 - tipWeight) * baseResult.deckMark2 + tipWeight * tipResult.deckMark2);
-      sections.push(bottomed(rolled(move !== 0 ? movedOn(section, blended, rollReach) : section, blended)));
+      sections.push(bottomed(rolled(move !== 0 ? movedOn(section, blended, rollReach) : section, blended), symmetrical));
       continue;
     }
 
@@ -1749,12 +1807,12 @@ export function boardSectionsWith(
       blendArea: ended.blendArea,
     };
     if (move === 0 && !ended.fits && keep === 1) {
-      sections.push(bottomed(section));
+      sections.push(bottomed(section, symmetrical));
       continue;
     }
     const { half, exact } = endHalf(result, ended);
     const counted = ended.fits ? { ...section, drawn: half, area: exact } : section;
-    sections.push(bottomed(rolled(move !== 0 ? movedOn(counted, half, result.deckMark2) : counted, half)));
+    sections.push(bottomed(rolled(move !== 0 ? movedOn(counted, half, result.deckMark2) : counted, half), symmetrical));
   }
   return sections;
 }

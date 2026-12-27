@@ -27,6 +27,7 @@ import {
   OLD_SURFACE_FIT,
   RAIL_CHARACTER_FADE,
   type RailCharacterRule,
+  LIFTS_ADDED_FADE,
   SMOOTH_SURFACE_FADE,
   TAIL_ROLL_RUN_IN,
   TAIL_ROLL_SHARE,
@@ -1967,9 +1968,12 @@ describe("D-34 the rail fits into a narrow tip", () => {
   });
 
   it("OLD_SURFACE_FIT is what every rule before plan 16-16 does, and the live rule fits both", () => {
-    expect(OLD_SURFACE_FIT).toEqual({ wings: "shift", tips: "clip", tail: "square", tuck: "corner", rail: "sixteenths" });
+    expect(OLD_SURFACE_FIT).toEqual({ wings: "shift", tips: "clip", tail: "square", tuck: "corner", rail: "sixteenths", lifts: "added" });
     expect(RAIL_CHARACTER_FADE.fit).toBeUndefined();
-    expect(SMOOTH_SURFACE_FADE.fit).toEqual({ wings: "share", tips: "fit", tail: "roll", tuck: "open", rail: "exact" });
+    expect(SMOOTH_SURFACE_FADE.fit).toEqual({ wings: "share", tips: "fit", tail: "roll", tuck: "open", rail: "exact", lifts: "once" });
+    // the rule before 2026-12-26 is the live one in everything but how a lift and a Symmetrical rail share the foam
+    expect(LIFTS_ADDED_FADE).toEqual({ ...SMOOTH_SURFACE_FADE, fit: { ...SMOOTH_SURFACE_FADE.fit, lifts: "added" } });
+    expect(LIFTS_ADDED_FADE.at).toBe(SMOOTH_SURFACE_FADE.at);
   });
 });
 

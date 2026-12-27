@@ -5,13 +5,36 @@ import {
   boardInReach,
   boardParts,
   endsDigest,
+  handSetLongboard,
+  liftPreset,
   railsDigests,
   sectionsDigest,
   symmetricalLiftBoards,
   symmetricalSections,
+  withCuts,
+  type LiftPicks,
 } from "./__fixtures__/symmetrical-lift-boards";
-import { summarizeDesign } from "./design";
-import { boardSections } from "./volume";
+import {
+  buildBoardSurface,
+  enclosedVolumeMm3,
+  meshCheck,
+  placedHalfSection,
+  SURFACE_FACE,
+  surfaceStations,
+} from "./board-surface";
+import { BOTTOM_SECTIONS, cutKind, DEFAULT_BOTTOM, tidyRailRoll } from "./bottom";
+import { LIVE_DESIGN_RULES, summarizeDesign, summarizeDesignWith, type DesignSummaryFields } from "./design";
+import { sampledFinishedRail, SECTION_POINTS } from "./finished-rail";
+import { inchesToMm, mm } from "./units";
+import {
+  boardSections,
+  boardSectionsWith,
+  computeCrossSectionVolume,
+  LIFTS_ADDED_FADE,
+  SMOOTH_SURFACE_FADE,
+  type BoardSection,
+  type SectionRule,
+} from "./volume";
 
 /**
  * Quick 261226-skr (the founder, 2026-12-26, D-01 and D-02): under a Symmetrical (50/50) rail, a belly, a vee, the Spiral
@@ -60,19 +83,269 @@ describe("the record of every board as it read before", () => {
   });
 });
 
-describe("today's boards against the record, to the last digit", () => {
-  it("reads every board's litres, cross-sections, ends and RAILS sections as they were", () => {
+const OLD_RULES = { ...LIVE_DESIGN_RULES, hardEdge: LIFTS_ADDED_FADE };
+const litresNow = (fields: DesignSummaryFields) => summarizeDesign(fields).volumeLitres;
+const litresBefore = (fields: DesignSummaryFields) => summarizeDesignWith(fields, OLD_RULES).volumeLitres;
+
+/** The board with every lift taken away and its concaves and channels kept. */
+function withoutLifts(fields: DesignSummaryFields): DesignSummaryFields {
+  let bottom = fields.bottom!;
+  for (const section of BOTTOM_SECTIONS) {
+    const kind = cutKind(bottom[section].name);
+    if (kind === "vee" || kind === "belly") bottom = { ...bottom, [section]: DEFAULT_BOTTOM[section] };
+    else bottom = { ...bottom, [section]: tidyRailRoll(section, { ...bottom[section], veeLift: mm(0), railRoll: mm(0) }) };
+  }
+  return { ...fields, bottom };
+}
+
+describe("the boards against the record, to the last digit", () => {
+  it("under the old rule by name, every one of them reads its recorded litres and cross-sections", () => {
     const moved: string[] = [];
     for (const { label, fields } of BOARDS) {
       const row = ROW.get(label)!;
-      const parts = boardParts(fields);
-      const { length } = fields.outline;
-      if (summarizeDesign(fields).volumeLitres.toPrecision(17) !== row.litres) moved.push(`${label}: litres`);
-      if (sectionsDigest(boardSections(parts.input)) !== row.sections) moved.push(`${label}: sections`);
-      if (endsDigest(parts, length) !== row.ends) moved.push(`${label}: ends`);
-      const rails = railsDigests(parts, length);
-      for (const key of ["nose", "center", "tail", "domeTops"] as const) if (rails[key] !== row.rails[key]) moved.push(`${label}: RAILS ${key}`);
+      if (litresBefore(fields).toPrecision(17) !== row.litres) moved.push(`${label}: litres`);
+      if (sectionsDigest(boardSectionsWith(boardParts(fields).input, LIFTS_ADDED_FADE)) !== row.sections) moved.push(`${label}: sections`);
     }
     expect(moved).toEqual([]);
   }, 600_000);
+
+  it("today, every board with no lift, or with no Symmetrical rail, reads its recorded litres, cross-sections and blend ends", () => {
+    const moved: string[] = [];
+    let held = 0;
+    for (const { label, fields } of BOARDS) {
+      if (boardInReach(fields)) continue;
+      held++;
+      const row = ROW.get(label)!;
+      const parts = boardParts(fields);
+      if (litresNow(fields).toPrecision(17) !== row.litres) moved.push(`${label}: litres`);
+      if (sectionsDigest(boardSections(parts.input)) !== row.sections) moved.push(`${label}: sections`);
+      if (endsDigest(parts, fields.outline.length) !== row.ends) moved.push(`${label}: ends`);
+    }
+    expect(moved).toEqual([]);
+    expect(held).toBeGreaterThan(400);
+  }, 600_000);
+
+  it("today, every other board reads no less than it did and no more than the same board with its lifts taken away", () => {
+    const wrong: string[] = [];
+    let moved = 0;
+    let still = 0;
+    for (const { label, fields } of BOARDS) {
+      if (!boardInReach(fields)) continue;
+      const was = Number(ROW.get(label)!.litres);
+      const now = litresNow(fields);
+      const free = litresNow(withoutLifts(fields));
+      if (now < was - 1e-9) wrong.push(`${label}: ${was} to ${now}`);
+      if (now > free + 1e-9) wrong.push(`${label}: ${now} against ${free} with no lift`);
+      if (now.toPrecision(17) === ROW.get(label)!.litres) still++;
+      else moved++;
+    }
+    console.info(`${moved + still} boards with a lift and a Symmetrical rail: ${moved} read more litres, ${still} read the same`);
+    expect(wrong).toEqual([]);
+    expect(moved).toBeGreaterThan(200);
+  }, 600_000);
+
+  it("RAILS' three sections and its Domed Deck Band tops read as recorded on every board", () => {
+    const moved: string[] = [];
+    for (const { label, fields } of BOARDS) {
+      const rails = railsDigests(boardParts(fields), fields.outline.length);
+      for (const key of ["nose", "center", "tail", "domeTops"] as const) if (rails[key] !== ROW.get(label)!.rails[key]) moved.push(`${label}: ${key}`);
+    }
+    expect(moved).toEqual([]);
+  }, 600_000);
+});
+
+/* ============ what the new rule does ============ */
+
+const LONGBOARD = liftPreset("longboard");
+const FISH = liftPreset("fish");
+const SHORTBOARD = liftPreset("shortboard");
+const BELLY: LiftPicks = { center: "Continuous Belly / Rolled Mid" };
+const TRI_PLANE: LiftPicks = { center: "Tri-Plane Hull Center" };
+const EVERY_LIFT: Record<string, LiftPicks> = {
+  "Rolled Belly Entry": { nose: "Rolled Belly Entry" },
+  "Reverse Vee Nose": { nose: "Reverse Vee Nose" },
+  "Continuous Belly": BELLY,
+  "Tri-Plane": TRI_PLANE,
+  "Panel Vee": { tail: "Panel Vee" },
+  "Rolled Vee": { tail: "Rolled Vee" },
+};
+/** Depths from `from` 64ths to 1/2", a 1/64" at a time: BOTTOM's own steps. */
+const depths = (from: number) => Array.from({ length: 33 - from }, (_, k) => (from + k) / 64);
+
+const ringOf = (section: BoardSection) => section.drawn ?? section.blended ?? sampledFinishedRail(section.result!, section.domed, section.halfWidth);
+
+/** The deck's height over a point of a ring, straight between its two points either side. */
+function deckOver(half: readonly (readonly [number, number])[], y: number): number {
+  for (let k = 0; k + 1 < SECTION_POINTS.deck; k++) {
+    const [y0, h0] = half[k];
+    const [y1, h1] = half[k + 1];
+    if (y >= y0 && y <= y1) return y1 > y0 ? h0 + ((h1 - h0) * (y - y0)) / (y1 - y0) : Math.max(h0, h1);
+  }
+  return y <= half[0][0] ? half[0][1] : half[SECTION_POINTS.deck - 1][1];
+}
+
+/** The board's 3D surface, its sections at every ring, and the proof it is one closed skin a hair under the litres. */
+function closedSurface(fields: DesignSummaryFields) {
+  const { input: sections, geometry, profile } = boardParts(fields);
+  const input = { sections, geometry, rockerAt: profile.rockerAt };
+  const surface = buildBoardSurface(input);
+  expect(meshCheck(surface)).toEqual({ openEdges: 0, nonManifoldEdges: 0, misWoundEdges: 0, zeroAreaTriangles: 0 });
+  const litres = computeCrossSectionVolume(sections).volumeLitres;
+  const gap = (enclosedVolumeMm3(surface) / 1e6 - litres) / litres;
+  expect(gap).toBeLessThanOrEqual(0);
+  expect(gap).toBeGreaterThan(-0.0015);
+  return { surface, input, sections: boardSections(sections, surfaceStations(input)) };
+}
+
+describe("a lift on a Symmetrical rail comes off once (D-01, D-02)", () => {
+  it("on the Longboard a belly takes off less than half the foam it took twice, at 1/8\", 1/4\" and 3/8\"", () => {
+    const flat = litresNow(LONGBOARD);
+    for (const depthIn of [1 / 8, 1 / 4, 3 / 8]) {
+      const board = withCuts(LONGBOARD, { ...BELLY, depthIn });
+      expect(litresNow(board)).toBeGreaterThan(litresBefore(board));
+      expect(litresNow(board)).toBeLessThan(flat);
+      expect(flat - litresNow(board)).toBeLessThan((flat - litresBefore(board)) / 2);
+    }
+  });
+
+  it("on the Longboard the Tri-Plane leaves the flat board's litres exactly, at every Depth", () => {
+    const flat = litresNow(LONGBOARD);
+    for (const depthIn of depths(1)) expect(litresNow(withCuts(LONGBOARD, { ...TRI_PLANE, depthIn })), `${depthIn}`).toBe(flat);
+  }, 120_000);
+
+  it("never moves the stringer, and the underside never drops back on its way out to the rail nor passes the deck, on every lift", () => {
+    let walked = 0;
+    for (const base of [LONGBOARD, SHORTBOARD, FISH]) {
+      const parts = boardParts(base);
+      const stations = surfaceStations({ sections: parts.input, geometry: parts.geometry, rockerAt: parts.profile.rockerAt });
+      const plain = boardSections(parts.input, stations);
+      for (const [name, picks] of Object.entries(EVERY_LIFT)) {
+        for (const depthIn of [undefined, 1 / 2]) {
+          boardSections(boardParts(withCuts(base, { ...picks, depthIn }, parts.board)).input, stations).forEach((section, i) => {
+            if (!section.drawn) return;
+            walked++;
+            const half = section.drawn;
+            const before = ringOf(plain[i]);
+            expect(half[0]).toEqual(before[0]);
+            if (parts.board.notchInner(section.station) === 0) expect(half[half.length - 1]).toEqual(before[before.length - 1]);
+            for (let k = half.length - 1; k >= SECTION_POINTS.deck - 1; k--) {
+              expect(half[k][1], `${name} at ${section.station}`).toBeLessThanOrEqual(deckOver(half, half[k][0]) + 1e-9);
+              if (k < half.length - 1) expect(half[k][1], `${name} at ${section.station}`).toBeGreaterThanOrEqual(half[k + 1][1] - 1e-9);
+            }
+          });
+        }
+      }
+    }
+    expect(walked).toBeGreaterThan(1000);
+  }, 240_000);
+
+  const SWEEPS: Record<string, (inches: number) => DesignSummaryFields> = {
+    "the Longboard's belly": (d) => withCuts(LONGBOARD, { ...BELLY, depthIn: d }),
+    "the Longboard's Rolled Belly Entry": (d) => withCuts(LONGBOARD, { nose: "Rolled Belly Entry", depthIn: d }),
+    "the Longboard's Rolled Vee": (d) => withCuts(LONGBOARD, { tail: "Rolled Vee", depthIn: d }),
+    "the Longboard's Rail Roll": (d) => withCuts(LONGBOARD, { nose: "Teardrop Nose Concave", railRollIn: d }),
+    "the Fish's Tri-Plane": (d) => withCuts(FISH, { ...TRI_PLANE, depthIn: d }),
+  };
+  for (const [name, board] of Object.entries(SWEEPS)) {
+    it(`${name}, 0 to 1/2" a 1/64" at a time: litres never rise, and no step takes much more than the one before it`, () => {
+      const litres = depths(0).map((d) => litresNow(board(d)));
+      const taken = litres.slice(1).map((now, i) => litres[i] - now);
+      expect(litres[litres.length - 1]).toBeLessThan(litres[0]);
+      taken.forEach((step, i) => {
+        expect(step, `${i + 1}/64`).toBeGreaterThanOrEqual(-1e-9);
+        if (i > 0) expect(step - taken[i - 1], `${i + 1}/64`).toBeLessThan(0.005);
+      });
+    }, 120_000);
+  }
+
+  for (const [name, rails] of [["nose", "nose"], ["center", "center"], ["nose and center, with a Hard Edge tail", "hard"]] as const) {
+    it(`Symmetrical at its ${name}: the board bends no more sharply from one millimetre to the next than under the old rule`, () => {
+      const board = withCuts(liftPreset("longboard", rails), { nose: "Rolled Belly Entry", ...BELLY, tail: "Rolled Vee", depthIn: 1 / 2 });
+      const { input } = boardParts(board);
+      const ends = 260;
+      const stations = Array.from({ length: Math.floor(board.outline.length - 2 * ends) }, (_, k) => mm(ends + k));
+      const sharpest = (rule: SectionRule) => {
+        const area = boardSectionsWith(input, rule, stations).map((section) => section.area);
+        return Math.max(...area.slice(1, -1).map((a, i) => Math.abs(area[i] - 2 * a + area[i + 2])));
+      };
+      expect(sharpest(SMOOTH_SURFACE_FADE)).toBeLessThanOrEqual(1.1 * sharpest(LIFTS_ADDED_FADE));
+    }, 120_000);
+  }
+
+  it("the 3D board draws the litres' own sections on the Longboard's belly, point for point, every ring", () => {
+    const { surface, input, sections } = closedSurface(withCuts(LONGBOARD, BELLY));
+    let checked = 0;
+    surface.rings.forEach((ring, i) => {
+      const section = sections[i];
+      if (!section.drawn) return;
+      checked++;
+      const drawn = placedHalfSection(section, section.halfWidth, 0);
+      ring.right.forEach((v, k) => {
+        expect(surface.positions[3 * v + 1]).toBeCloseTo(drawn[k][0], 9);
+        expect(surface.positions[3 * v + 2] - input.rockerAt(ring.station)).toBeCloseTo(drawn[k][1], 9);
+      });
+    });
+    expect(checked).toBeGreaterThan(50);
+  });
+});
+
+describe("channels and thin foam under a lifted Symmetrical rail (the plan check)", () => {
+  for (const channels of [6, 8] as const) {
+    for (const [id, base] of [["Longboard", LONGBOARD], ["Shortboard", SHORTBOARD]] as const) {
+      it(`the ${id} with a belly, a Rolled Vee and ${channels} channels: one closed skin, every wall straight up, none lower than it was`, () => {
+        const board = withCuts(base, { ...BELLY, nose: "Teardrop Nose Concave", tail: "Rolled Vee", channels });
+        const { surface, sections, input } = closedSurface(board);
+        expect(Array.from(surface.faceKinds).some((kind) => kind === SURFACE_FACE.channelWall)).toBe(true);
+        const old = boardSectionsWith(input.sections, LIFTS_ADDED_FADE, surfaceStations(input));
+        const wall = (section: BoardSection, row: number) => section.drawn![row + 1][1] - section.drawn![row][1];
+        let standing = 0;
+        let underTheRoll = 0;
+        sections.forEach((section, i) => {
+          section.wallRows?.forEach((row, j) => {
+            const [top, foot] = [section.drawn![row], section.drawn![row + 1]];
+            expect(foot[0]).toBe(top[0]);
+            expect(wall(section, row)).toBeGreaterThanOrEqual(-1e-9);
+            if (wall(section, row) > 1e-6) standing++;
+            // Under the rail's roll the foam beside the channel is no longer taken twice, so the wall there stands taller.
+            expect(wall(section, row)).toBeGreaterThanOrEqual(wall(old[i], old[i].wallRows![j]) - 1e-9);
+            if (wall(section, row) > wall(old[i], old[i].wallRows![j]) + 1e-6) underTheRoll++;
+          });
+        });
+        expect(standing).toBeGreaterThan(50);
+        if (id === "Longboard") expect(underTheRoll).toBeGreaterThan(0);
+      }, 120_000);
+    }
+  }
+
+  for (const thicknessIn of [1 / 2, 3 / 4]) {
+    it(`a board ${thicknessIn}" thick with a 1/2" Rolled Belly Entry: the foam ends in one point on the deck, that point runs smoothly along the board, and the skin is closed`, () => {
+      const { sections } = closedSurface(withCuts(handSetLongboard({ lengthIn: 108, widthIn: 22.5, thicknessIn }), { nose: "Rolled Belly Entry", depthIn: 1 / 2 }));
+      const ended = sections.filter((section) => section.railEdgeAt !== undefined);
+      expect(ended.length).toBeGreaterThan(5);
+      for (const { drawn, railEdgeAt, halfWidth } of ended) {
+        const half = drawn!;
+        expect(railEdgeAt!).toBeLessThan(halfWidth);
+        const edge = Math.max(...half.map(([y]) => y));
+        expect(edge).toBeCloseTo(railEdgeAt!, 9);
+        // the deck out to the point and the bottom back from it, with nothing beyond, nothing crossed
+        for (let k = half.length - 1; k >= SECTION_POINTS.deck - 1; k--) expect(half[k][1]).toBeLessThanOrEqual(deckOver(half, half[k][0]) + 1e-9);
+      }
+    }, 120_000);
+  }
+
+  it("a lift coming up from nothing beside a 1/2\" deep concave starts from the very board there was, down to 1/2\" thick", () => {
+    const tiny = 1e-6;
+    for (const thicknessIn of [1 / 2, 3 / 4, 1]) {
+      const board = handSetLongboard({ lengthIn: 108, widthIn: 22.5, thicknessIn });
+      const stations = Array.from({ length: 270 }, (_, k) => mm(20 + k * 10));
+      const concave: LiftPicks = { nose: "Teardrop Nose Concave", depthIn: 1 / 2 };
+      const none = boardSections(boardParts(withCuts(board, concave)).input, stations);
+      const some = boardSections(boardParts(withCuts(board, { ...concave, railRollIn: tiny })).input, stations);
+      none.forEach((section, i) => {
+        if (!section.result) return;
+        const [a, b] = [ringOf(section), ringOf(some[i])];
+        a.forEach(([y, h], k) => expect(Math.hypot(b[k][0] - y, b[k][1] - h), `${thicknessIn}" at ${section.station}`).toBeLessThan(100 * inchesToMm(tiny)));
+      });
+    }
+  }, 120_000);
 });

@@ -9,13 +9,15 @@ import { symmetricalLiftFileDigests, type SymmetricalLiftFileDigests } from "./_
 
 /**
  * Quick 261226-skr: the files a board is made into, and its order form, for sixteen boards, held to the digests written
- * down before a lift on a Symmetrical rail counted once (`scripts/extract-symmetrical-lift-before.ts`).
+ * down before a lift on a Symmetrical rail counted once (`scripts/extract-symmetrical-lift-before.ts`). A board with no
+ * lift, or no Symmetrical rail, must still make every file byte for byte. The others' files must follow the new shape: one
+ * that still matched would be a file reading the old rule.
  */
 
 const FILES = (before as unknown as { files: ({ label: string } & SymmetricalLiftFileDigests)[] }).files;
 const BOARDS = symmetricalLiftBoards().filter((board) => SYMMETRICAL_LIFT_FILE_LABELS.includes(board.label));
 
-describe("sixteen boards' files as they were made before", () => {
+describe("sixteen boards' files against the ones made before", () => {
   it("are recorded for exactly the sixteen, some in the change's reach and some out of it", () => {
     expect(FILES.map((row) => row.label)).toEqual([...SYMMETRICAL_LIFT_FILE_LABELS]);
     expect(BOARDS).toHaveLength(16);
@@ -25,9 +27,22 @@ describe("sixteen boards' files as they were made before", () => {
   });
 
   for (const row of FILES) {
-    it(`${row.label}: the .brd, the STEP, the 3D .dxf and the order form in both systems`, () => {
-      const digests = symmetricalLiftFileDigests(BOARDS.find((board) => board.label === row.label)!);
-      expect({ label: row.label, ...digests }).toEqual(row);
-    }, 120_000);
+    const board = BOARDS.find((one) => one.label === row.label)!;
+    if (boardInReach(board.fields)) {
+      it(`${row.label}: the .brd, the STEP and the 3D .dxf follow the new shape`, () => {
+        const digests = symmetricalLiftFileDigests(board);
+        for (const file of ["brd", "step", "dxf"] as const) expect(digests[file], file).not.toBe(row[file]);
+      }, 120_000);
+    } else {
+      it(`${row.label}: the .brd, the STEP, the 3D .dxf and the order form in both systems, byte for byte`, () => {
+        expect({ label: row.label, ...symmetricalLiftFileDigests(board) }).toEqual(row);
+      }, 120_000);
+    }
   }
+
+  it("the Longboard's Tri-Plane, which takes no foam under its Symmetrical rails, makes the flat Longboard's own .dxf", () => {
+    const [flat, triPlane] = ["flat", "Tri-Plane Hull Center"].map((name) => BOARDS.find((one) => one.label === `sweep|longboard|all|${name}`)!);
+    const named = (board: typeof flat) => symmetricalLiftFileDigests({ ...board, label: "sweep|longboard|all|flat" }).dxf;
+    expect(named(triPlane)).toBe(named(flat));
+  }, 120_000);
 });

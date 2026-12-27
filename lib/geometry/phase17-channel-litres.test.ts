@@ -13,12 +13,13 @@ import {
   designSideProfile,
   LIVE_DESIGN_RULES,
   summarizeDesign,
+  summarizeDesignWith,
   type DesignSummaryFields,
 } from "./design";
 import { sampledFinishedRail, SECTION_POINTS } from "./finished-rail";
 import { buildOutline } from "./outline";
 import { mm } from "./units";
-import { boardSections, TAIL_ROLL_PANELS, tailRollStations } from "./volume";
+import { boardSections, LIFTS_ADDED_FADE, TAIL_ROLL_PANELS, tailRollStations } from "./volume";
 
 /**
  * Phase 17, plans 17-19 and 17-20 (gap G-17-6, the founder's ruling of 2026-11-10: "channels are the last cut, made after
@@ -54,6 +55,11 @@ const BOARDS = phase17ChannelBoards().map((board) => ({ ...board, fields: asD30R
 /** The finished rail's run in a half: its outermost point (the deck run's last) down to its bottom edge. */
 const OUTERMOST = SECTION_POINTS.deck - 1;
 const BOTTOM_EDGE = SECTION_POINTS.deck + SECTION_POINTS.rail - 2;
+
+/** The first half compares two ages of the channels' rule and nothing else, so it reads both with a lift adding to a
+ * Symmetrical rail's own roll, as it did then (`LIFTS_ADDED_FADE`; the Longboard's Rolled Vees moved with quick
+ * 261226-skr, 2026-12-26, and today's record below carries that move). */
+const CHANNELS_ONLY = { ...LIVE_DESIGN_RULES, hardEdge: LIFTS_ADDED_FADE };
 
 /** A cap a board other than a Hard Edge tail is held within, by preset. */
 const CAP_LITRES: Record<string, number> = { shortboard: 0.01, fish: 0.01, midlength: 0.01, longboard: 0.15 };
@@ -91,7 +97,7 @@ type Rule = "exact" | "hard edge, 1e-5 L" | "cap";
 const ROWS = BOARDS.map((board) => {
   const id = board.label.split("|")[0];
   const before = Number(PIN.litres[board.label]);
-  const after = summarizeDesign(board.fields).volumeLitres;
+  const after = summarizeDesignWith(board.fields, CHANNELS_ONLY).volumeLitres;
   const rule: Rule = !channelsReachTheRail(board.fields) ? "exact" : board.label.split("|")[1] === "hard" ? "hard edge, 1e-5 L" : "cap";
   return { board, id, before, after, rule };
 });

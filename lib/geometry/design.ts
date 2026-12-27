@@ -20,6 +20,8 @@ import {
   NOTCH_WALL_MIN,
   bottomHasChannels,
   bottomHasCut,
+  bottomHasLift,
+  bottomLiftsSampler,
   bottomSampler,
   bottomSectionsSampler,
   bottomWallSampler,
@@ -191,8 +193,12 @@ export function crossSectionFoam(
  * their walls stand (`bottomWallsAt`, `bottomWallSampler`), so every section is laid out with a vertical step at each
  * wall (D-10, D-21), and the foam the vees, bellies and concaves alone take off (`sectionsOffAt`,
  * `bottomSectionsSampler`), so the vee or belly lifts the finished rail and the channels are then cut straight up into
- * it, last (G-17-6, the founder's ruling of 2026-11-10). A flat bottom, or none, adds nothing at all: the input is key
- * for key what it always was; a bottom without channels adds the sampler alone, so its rings keep their usual length.
+ * it, last (G-17-6, the founder's ruling of 2026-11-10). With a lift (`bottomHasLift`) it also carries what the vees, the
+ * bellies and a Rail Roll take off on their own (`liftsOffAt`, `bottomLiftsSampler`), so under a Symmetrical rail that
+ * foam comes off once (quick 261226-skr, D-01, D-02). It is handed in whatever the rails say, because a caller may put
+ * other rails on the same input: opening a .brd builds one input on ordinary rails and tries Symmetrical ones on it
+ * (`brdOurRailHalves`). The sections themselves decide where it is read. A flat bottom, or none, adds nothing at all: the
+ * input is key for key what it always was; a bottom without channels adds no walls, so its rings keep their usual length.
  */
 export function designCrossSectionInput(
   geometry: OutlineGeometry,
@@ -213,6 +219,7 @@ export function designCrossSectionInput(
     ...(cut && resolved && bottomHasChannels(cut.bottom)
       ? { bottomWallsAt: bottomWallSampler(resolved, cut.board), sectionsOffAt: bottomSectionsSampler(resolved, cut.board) }
       : {}),
+    ...(cut && resolved && bottomHasLift(resolved) ? { liftsOffAt: bottomLiftsSampler(resolved, cut.board) } : {}),
   };
 }
 

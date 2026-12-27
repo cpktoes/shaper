@@ -16,6 +16,8 @@ import {
   bottomLitresLine,
   BOTTOM_MARK_FADE_MIN,
   bottomSampler,
+  bottomHasLift,
+  bottomLiftsSampler,
   bottomSectionsSampler,
   chan,
   CHANNEL_ANGLE_MAX,
@@ -59,6 +61,7 @@ import {
   resolveBottom,
   resolveCut,
   rise,
+  liftsFoamOff,
   sectionsFoamOff,
   sec,
   smoothstep,
@@ -2740,5 +2743,72 @@ describe("sectionsFoamOff (G-17-6): the vees, bellies and concaves alone — the
     }
     // the channels are cut there, so the two readers part somewhere — the sections' one leaves them out
     expect(parted).toBeGreaterThan(0);
+  });
+});
+
+/* ============ quick 261226-skr: the lifts alone (the founder, 2026-12-26) ============ */
+
+describe("liftsFoamOff: the vees, bellies, the Tri-Plane and a Rail Roll alone — a Symmetrical rail shares its foam with them", () => {
+  const board = boardById("longboard");
+  const s = [20, 200, 600, 1000, 1400, 1800, 2200, 2600].map(mm).filter((at) => at < board.length);
+  const across = (at: Mm) => Array.from({ length: 11 }, (_, k) => mm((board.railAt(at) * k) / 10));
+
+  it("on every cut of one kind is all of the sections' foam or none of it; a Spiral Vee and a rolled nose concave hold some of each", () => {
+    for (const section of BOTTOM_SECTIONS) {
+      for (const name of BOTTOM_CUT_NAMES[section]) {
+        const kind = cutKind(name);
+        if (kind === "flat") continue;
+        const resolved = resolveBottom(bottomOf(board, { [section]: name }), board);
+        const spiral = name === "Spiral Vee";
+        const lifts = kind === "vee" || kind === "belly" || spiral;
+        expect(bottomHasLift(resolved), name).toBe(lifts);
+        let most = 0;
+        for (const at of s) {
+          for (const y of across(at)) {
+            const lift = liftsFoamOff(resolved, board, at, y);
+            const all = sectionsFoamOff(resolved, board, at, y);
+            expect(lift, name).toBeGreaterThanOrEqual(0);
+            expect(lift, name).toBeLessThanOrEqual(all);
+            if (!spiral) expect(lift, name).toBe(lifts ? all : 0);
+            most = Math.max(most, lift);
+          }
+        }
+        expect(most > 0, name).toBe(lifts);
+      }
+    }
+    const rolled = bottomOf(board, { nose: "Teardrop Nose Concave" });
+    rolled.nose = { ...rolled.nose, railRoll: inchesToMm(1 / 4) };
+    const resolved = resolveBottom(rolled, board);
+    expect(bottomHasLift(resolved)).toBe(true);
+    const at = board.length - 200;
+    const W = board.railAt(mm(at));
+    // at the rail the roll alone; a third of the way out some of each
+    expect(liftsFoamOff(resolved, board, mm(at), W)).toBeGreaterThan(0);
+    expect(sectionsFoamOff(resolved, board, mm(at), mm(0))).toBeGreaterThan(liftsFoamOff(resolved, board, mm(at), mm(0)));
+  });
+
+  it("is nothing on a flat bottom, at a Depth of 0, under channels alone, and past either end of the board", () => {
+    const flat = resolveBottom(DEFAULT_BOTTOM, board);
+    expect(bottomHasLift(flat)).toBe(false);
+    const still = bottomOf(board, { center: "Continuous Belly / Rolled Mid" });
+    still.center = { ...still.center, depth: mm(0) };
+    expect(bottomHasLift(resolveBottom(still, board))).toBe(false);
+    const channels = { ...DEFAULT_BOTTOM, channels: startingChannels(6, board, DEFAULT_BOTTOM.channels) };
+    expect(bottomHasLift(resolveBottom(channels, board))).toBe(false);
+    const belly = resolveBottom(bottomOf(board, { center: "Continuous Belly / Rolled Mid" }), board);
+    for (const at of [-10, board.length + 10].map(mm)) if (board.railAt(at) <= 0) expect(liftsFoamOff(belly, board, at, mm(50))).toBe(0);
+  });
+
+  it("bottomLiftsSampler reads it as the sections' own sampler reads theirs: across plus a swallow's notch wall", () => {
+    const swallow = bottomBoardOf(phase16Boards().find((b) => b.label === "shortboard|swallow|hard")!.fields);
+    const resolved = resolveBottom(bottomOf(swallow, { tail: "Panel Vee" }), swallow);
+    const lifts = bottomLiftsSampler(resolved, swallow);
+    let inTheNotch = 0;
+    for (const at of Array.from({ length: 60 }, (_, k) => mm(k * 4))) {
+      const inner = swallow.notchInner(at);
+      if (inner > 0) inTheNotch++;
+      for (const y of [0, 10, 40, 80].map(mm)) expect(lifts(at, y)).toBe(liftsFoamOff(resolved, swallow, at, mm(y + inner)));
+    }
+    expect(inTheNotch).toBeGreaterThan(3);
   });
 });
