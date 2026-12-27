@@ -15,7 +15,7 @@
  * that starts after the tap has gone stale. The window stays open afterwards and says the file's name.
  *
  * It is mounted once, in the root layout beside the display name's box and never inside a menu, and it is drawn on the
- * lock window's pattern: the lock window's edge, no close cross, and focus starting on Not Now, so Enter or Space on a
+ * lock window's pattern: the lock window's edge and dimmed ground, no close cross, and focus starting on Not Now, so Enter or Space on a
  * window nobody asked for closes it and never leaves the page.
  *
  * It changes no board. It imports neither the design's store nor any Server Action: everything it shows and the fields
@@ -26,7 +26,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { useBoardLimit, type LimitShown } from "@/components/limits/board-limit-provider";
 import { LIMIT_COPY, limitWindowWords, saveFileName } from "@/components/limits/limit-copy";
-import { LOCK_EDGE } from "@/components/locks/plan-lock-dialog";
+import { LOCK_EDGE, LOCK_OVERLAY } from "@/components/locks/plan-lock-dialog";
 import { downloadBoardFile } from "@/components/setup/board-file-download";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -94,6 +94,7 @@ function LimitContent({
     <DialogContent
       data-board-limit={limit.kind}
       showCloseButton={false}
+      overlay={LOCK_OVERLAY}
       // Focus starts on Not Now (D-02): Enter or Space on a window nobody asked for closes it, and never leaves the page.
       initialFocus={notNowRef}
       className={cn("max-h-[85dvh] overflow-y-auto bg-surf-panel text-surf-ink sm:max-w-sm", LOCK_EDGE)}

@@ -344,15 +344,17 @@ const handsTheCard = (stripped: string, prop: string) => new RegExp(`<SignInDial
 
 describe("a lock window stands clear of what is under it, and no other window in the app changes", () => {
   const WINDOWS = [`${LOCKS_FOLDER}/plan-lock-dialog.tsx`, `${LOCKS_FOLDER}/print-account-dialog.tsx`];
+  /** Phase 28's full-rack window, drawn on the lock window's pattern: the same dimmed ground and the same edge. */
+  const LIMIT_WINDOW = "components/limits/board-limit-window.tsx";
   /** The one sign-in card. It asks for nothing of its own: it hands on what a lock window gives it. */
   const CARD = "components/auth/sign-in-dialog.tsx";
 
-  it("only the two lock windows ask for a ground of their own, and the sign-in card only hands one on", () => {
+  it("only the two lock windows and the full-rack window ask for a ground of their own, and the sign-in card only hands one on", () => {
     const files = screenFiles();
     expect(files.length).toBeGreaterThan(100);
-    expect(files).toEqual(expect.arrayContaining([CARD, ...WINDOWS]));
+    expect(files).toEqual(expect.arrayContaining([CARD, LIMIT_WINDOW, ...WINDOWS]));
     const asking = files.filter((file) => file !== "components/ui/dialog.tsx" && asksForAGround(code(file)));
-    expect(asking.sort()).toEqual([CARD, ...WINDOWS]);
+    expect(asking.sort()).toEqual([CARD, LIMIT_WINDOW, ...WINDOWS]);
 
     const card = code(CARD);
     // What it hands on is the optional prop's own value, with no default, so left out there is no ground and no edge.
@@ -397,7 +399,7 @@ describe("a lock window stands clear of what is under it, and no other window in
     expect(asksForAGround('<DialogContent className="p-4"><Drawing overlay={x} /></DialogContent>')).toBe(false);
   });
 
-  it.each(WINDOWS.map((file) => [file]))("%s asks for the shared dimmed ground, drawn inside another window too, and the stronger edge", (file) => {
+  it.each([...WINDOWS, LIMIT_WINDOW].map((file) => [file]))("%s asks for the shared dimmed ground, drawn inside another window too, and the stronger edge", (file) => {
     expect(code(file)).toContain("overlay={LOCK_OVERLAY}");
     expect(code(file)).toContain("LOCK_EDGE)}");
   });
