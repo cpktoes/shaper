@@ -5,7 +5,7 @@ milestone_name: Turn on Pro
 current_phase: 28
 current_phase_name: Saved-Board Limits That Never Take a Board Away
 status: planning
-stopped_at: Phase 27 complete, live (main d9154372) and checked live by the founder 2026-12-26; quick 261226-skr (belly on 50/50 rails) being measured; next phase 28
+stopped_at: Phase 27 complete, live (main d9154372) and checked live by the founder 2026-12-26; quicks 261226-svh and 261226-skr built, not pushed yet; next phase 28
 last_updated: "2026-12-27T02:34:47.237Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 27 complete, transitioned to Phase 28
@@ -570,6 +570,7 @@ Recent decisions affecting current work:
 | 261220-k0m | Photo Guide: a Crop Width slider (4"–60", kept as a share of the picked length, back to automatic on a new photo); Pick the Tips: the loupe 25% bigger at the same ×6, the arrow-keys tip ringed on a computer, the hint names the arrows (the founder) | 2026-12-20 | e9071822 | [261220-k0m-crop-width-slider-and-a-25-bigger-loupe](./quick/261220-k0m-crop-width-slider-and-a-25-bigger-loupe/) |
 | 261221-uix | Millennium Foam's revised design files: 19 blanks read their newer file, the 6'11"P its print-matching PLUG file (69.74 L), the 6'1"B drawn from its first file, four new blanks (6'0"CB, 6'9"F, 8'5"HS, 8'5"HT); 234 blanks, 205 from makers' files; every other maker byte-for-byte unchanged; e2e:prod and the production seed wait for Neon (the founder) | 2026-12-22 | 4005842e | [261221-uix-millennium-revised-shape3d-files](./quick/261221-uix-millennium-revised-shape3d-files/) |
 | 261226-svh | The Board Rack's menu says where a board stands and what the press does (Board is private - Make public, Board is public - Make private, or Board is public alone), with GOOD's count of private boards used. Not pushed yet | 2026-12-26 | 376c5c2e | [261226-svh-the-rack-menu-says-where-a-board-stands-](./quick/261226-svh-the-rack-menu-says-where-a-board-stands-/) |
+| 261226-skr | A belly, vee, Tri-Plane or Rail Roll on Symmetrical (50/50) rails takes its foam off once, not twice, in the litres, 3D and files; RAILS marks the rail from the full board before the cut; BOTTOM says when a cut or a Rail Roll takes no foam; the GUIDE says to cut the rail first. Not pushed yet | 2026-12-27 | f2c9bb6a | [261226-skr-belly-bottoms-on-50-50-rails-take-the-fo](./quick/261226-skr-belly-bottoms-on-50-50-rails-take-the-fo/) |
 
 ## Deferred Items
 
