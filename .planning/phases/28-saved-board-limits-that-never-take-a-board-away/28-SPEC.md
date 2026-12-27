@@ -1,6 +1,6 @@
 # Phase 28: Saved-Board Limits That Never Take a Board Away — SPEC
 
-**Written:** 2026-12-27 (planning, from ROADMAP § Phase 28, REQUIREMENTS.md and 28-CONTEXT.md D-01..D-21 and 28-RESEARCH.md)
+**Written:** 2026-12-27 (planning, from ROADMAP § Phase 28, REQUIREMENTS.md and 28-CONTEXT.md D-01..D-22 and 28-RESEARCH.md)
 **Requirements:** LIMIT-01, LIMIT-02, LIMIT-03
 
 **Design contract:** the founder was asked on 2026-12-27 whether he wanted a UI-SPEC first and chose "Plan from the pictures", for this phase only. The drawn examples he picked in the discussion, written down in 28-CONTEXT.md D-01..D-11, stand in for it, with two looks already live as the pattern: the sign-in strip (`components/auth/sign-in-banner.tsx`) and the lock window (`components/locks/`). The `ui.plan-gate` and `ui.safety-gate` checks will keep reporting a missing UI-SPEC; this approval is why planning and the build go on. He sees every new surface and every new word at the look.
@@ -45,6 +45,7 @@ Checkout, trials and granted tiers (29); whether a founder's older boards use up
 | EPIC private cap lowered below its saved cap | LIMIT-01 | dismissed | Not reachable with today's table |
 | Rack known full, Save pressed on an unnamed board | LIMIT-02 | resolved | Window at once, count asked afresh first (D-14) |
 | Count looks full but a board was deleted elsewhere | LIMIT-02 | resolved | The fresh count finds room and the name box opens (D-14) |
+| Import: two or more new boards that all fit | LIMIT-02 | resolved | The tick list with every board ticked (D-22); one new board that fits is as today |
 
 ## Prohibitions
 

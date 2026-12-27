@@ -456,7 +456,38 @@ Cross-cutting constraints: with the switch off or at `interim` nothing a shaper 
   3. After dropping to a lower tier, every board over the new limit still opens, edits and prints, private boards stay private, nothing is deleted, hidden or published, and only new boards are blocked.
   4. An account holding 100 boards still opens the home page and its Board Rack on a phone without a long wait, measured.
 
-**Plans**: TBD
+**Plans**: 11 plans in 6 waves (planned 2026-12-27; research rulings D-13..D-22, three of them the founder's own words; no UI-SPEC on his word, the pictures he picked stand in; the checker found faults on three looks and passed the fourth; 28-01's 26-file tracer accepted as one first slice). Executors: fable on the server's limit path, opus for screens and words, sonnet for the race script and the closing gate.
+
+**Wave 1**
+
+- [ ] 28-01-PLAN.md — The tracer: with charging on, a FAIR shaper with a full rack presses Save on a new board, the server refuses inside the write, a window opens and the work is kept
+- [ ] 28-02-PLAN.md — A sixth choice in See the App As, "When my plan can't be read", so this phase's screens can be walked with it
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 28-03-PLAN.md — Duplicate and Make Private are held to the limit on the server, and the rack and the server count private boards the same way
+- [ ] 28-04-PLAN.md — A script that proves, on the development database, that two saves at once cannot pass the limit
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 28-06-PLAN.md — The home page with 100 boards: the server sends each board's numbers, and a script measures the wait on a phone
+- [ ] 28-08-PLAN.md — The strip on the design pages, the full-rack window before the name box, and the name box's "board 3 of 3" line
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 28-05-PLAN.md — Import my designs is limited on the server, row by row, and names what it left out and why; the practice page can play it signed out
+- [ ] 28-07-PLAN.md — The Board Rack's heading count, the line after a drop, and the two ask-first boxes
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
+- [ ] 28-09-PLAN.md — Import my designs shows a tick list for any file with two or more new boards: all ticked when they fit, the first that fit when they don't; a name box on a row left out for its name; the display name given in the section
+- [ ] 28-10-PLAN.md — Three leftovers when a shaper opens another board while an answer is on its way
+
+**Wave 6** *(blocked on Wave 5 completion)*
+
+- [ ] 28-11-PLAN.md — One test listing every place a board is written, every new word on one page, the founder's walk list and the phase gate
+
+Cross-cutting constraints: every limit goes through one function, `limitsInForce`, which answers nothing with the switch off, at `interim`, signed out or for a plan that could not be read, so the live site does not change; no plan change ever writes to a board; the orchestrator, never an executor, runs the race script (after wave 2), the phone measurement (after wave 3), the production tests and the full browser suite (after wave 6).
 **UI hint**: yes
 
 ### Phase 29: Paying — Checkout, Managing a Plan and the Emails
@@ -556,7 +587,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 25. One Tier Table Behind Every Check | 8/8 | Complete    | 2026-12-22 |
 | 26. Pro Files Built on the Server | 9/9 | Complete    | 2026-12-24 |
 | 27. Tier Names, the Pricing Page and the Locks in the Page | 16/16 | Complete    | 2026-12-26 |
-| 28. Saved-Board Limits That Never Take a Board Away | 0/0 | Not started | — |
+| 28. Saved-Board Limits That Never Take a Board Away | 0/11 | Planned | — |
 | 29. Paying — Checkout, Managing a Plan and the Emails | 0/0 | Not started | — |
 | 30. The Founders' Reward | 0/0 | Not started | — |
 | 31. Terms, Privacy, a Billing FAQ and Telling the Shapers | 0/0 | Not started | — |

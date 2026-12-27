@@ -62,6 +62,8 @@ The founder answered D-13 and D-14. D-15 to D-21 are planning defaults he is tol
 - **D-20: No surface ever says "12 of 3" or "board 4 of 3".** Over the number the strip and the window say what the plan saves and how many they have.
 - **D-21: A board Import leaves out for its name gets a name box on its row.** Typing a name the Shop can show makes it tickable. A shaper with no display name gives one in the import section itself, not in the app's pop-up.
 
+- **D-22: Importing two or more new boards always shows the tick list.** The founder, 2026-12-27, on reading the plan check: "i dont mind a tick list for multi board imports". With the switch on and the plan readable, a file with two or more new boards (copies included) shows the list; when they all fit, all start ticked and Import can be pressed at once. One new board that fits comes in as today. A board with a name the Shop can't show that fits as private starts ticked, with a plain word that it comes in private, and has no name box. Switch off, `interim` or an unreadable plan: Import exactly as today. This widens D-09's "when everything fits, Import is as it is today".
+
 ### Claude's Discretion
 - The exact words, which the founder sees at the look. Plain and short, tier names from the tier table. Wording above is a first draft except where quoted from an earlier decision.
 - The server's rule in one pure, tested function, and the count taken inside the write itself, so nothing the page sends decides it. Two devices saving at the same instant may pass the limit by one; accept it or close it, and say which.
