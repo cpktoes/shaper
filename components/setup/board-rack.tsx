@@ -51,7 +51,8 @@
  * Phase 27 (D-29): on a plan whose private boards are counted apart from its saved boards, the heading's line also says
  * how many of the allowance are used (`rackPrivateCountText`), and the same line stands under the words of each board's Shop
  * row in the ⋯ menu (quick 261226-svh, D-02). The rack holds every saved board, with no paging, so it is
- * counted here from the boards themselves, through the same Shop state the captions show: it moves with the press.
+ * counted here from the boards themselves: it moves with the press. Since Phase 28 it counts what the server counts,
+ * every board that is not public, so a private board the founder also hid is one here too.
  */
 
 import {
@@ -82,6 +83,7 @@ import {
   holdToMoveEnabled,
   rackHeadingLine,
   rackPrivateCountText,
+  rackPrivateFigure,
   rackShowsStartedFrom,
   type RackKind,
 } from "@/components/setup/rack-config";
@@ -431,10 +433,11 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
       return next;
     });
 
-  /** How much of the private allowance is used, or null (D-29): counted from the shaper's boards as the captions mark them.
-   * The heading's line and the ⋯ menu's row both draw this one value. */
+  /** How much of the private allowance is used, or null (D-29): counted from the shaper's boards as the server counts
+   * them (`rackPrivateFigure`, Phase 28), every one that is not public, with a press made here already applied. The
+   * heading's line and the ⋯ menu's row both draw this one value. */
   const privateCount = rackPrivateCountText({
-    used: boards.filter((board) => board.model !== null && shopOf(board.model) === "private").length,
+    used: rackPrivateFigure(boards, shopOf),
     limits,
     signedIn,
     planUnread,

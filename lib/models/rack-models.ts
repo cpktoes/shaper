@@ -51,6 +51,12 @@ export interface RackModel {
   locked: boolean;
   /** Phase 21: `hidden` when the founder hid it, else `public` when it stands in the Shop, else `private`. */
   shop: RackShopState;
+  /**
+   * Phase 28: true when the board is not public, whether or not the founder hid it. This is what the server counts as a
+   * private board (`privateBoardsOf` in `lib/db/board-writes.ts`), so the rack's own count agrees with it. `shop` alone
+   * can't say: a private board the founder hid reads `hidden`, the same as a public one he hid.
+   */
+  countsPrivate: boolean;
   /** Phase 21 (D-24): the Shop board this one was copied from, by name, or null. */
   startedFromName: string | null;
 }
@@ -124,6 +130,7 @@ export function rackModelsAndDrops(
           updatedAt: row.updatedAt,
           locked: row.locked === true,
           shop: rackShopState(row),
+          countsPrivate: row.isPublic !== true,
           startedFromName: typeof row.startedFromName === "string" ? row.startedFromName : null,
         },
       ];

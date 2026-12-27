@@ -581,6 +581,22 @@ describe("the practice counts on the server (Phase 28): opt-in, and only where a
     expect(request.readerAsked).toBe(0);
   });
 
+  // Plan 28-03: the practice rack's private figure counts as the server counts.
+  it("the practice rack's private figure counts every row that is not public, hidden or not, and is the practice counts' own when they are set", async () => {
+    const { standInPrivateCountForRequest } = await helpers();
+    // A plain practice rack: every board on it is private, and nothing this session pressed has changed one.
+    const plain = standInRackRows(RACK_STAND_IN_DEFAULT_COUNT);
+    expect(await standInPrivateCountForRequest()).toBe(plain.filter((row) => row.isPublic !== true).length);
+    expect(await standInPrivateCountForRequest()).toBe(RACK_STAND_IN_DEFAULT_COUNT);
+    request.cookie = "25.5";
+    expect(await standInPrivateCountForRequest()).toBe(5);
+    const source = readFileSync(join(fileURLToPath(new URL("../..", import.meta.url)), "lib/rack-stand-in-server.ts"), "utf8");
+    const at = source.indexOf("export async function standInPrivateCountForRequest(");
+    const body = source.slice(at, source.indexOf("\n}\n", at));
+    expect(body).toContain("row.isPublic !== true");
+    expect(body).not.toMatch(/rackShopState|hiddenAt/);
+  });
+
   it("each of the three opens with the literal switch every practice helper opens with", () => {
     const source = readFileSync(join(fileURLToPath(new URL("../..", import.meta.url)), "lib/rack-stand-in-server.ts"), "utf8");
     const GUARD = "if (!rackStandInRouteEnabled({ nodeEnv: process.env.NODE_ENV, flag: process.env.SHAPER_RACK_STAND_IN })) return null;";

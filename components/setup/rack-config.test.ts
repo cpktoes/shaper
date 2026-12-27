@@ -12,11 +12,13 @@ import {
   rackHintText,
   countedPrivateAllowance,
   rackPrivateCountText,
+  rackPrivateFigure,
   rackShopRowOf,
   rackShopRowWords,
 } from "./rack-config";
 import { toHandoff, entitlementsFor, type TierView } from "@/lib/entitlements/reader";
 import { LIMITS } from "@/lib/entitlements/tier-table";
+import type { RackShopState } from "@/lib/models/rack-models";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
 
 describe("rackCaptionLines: the date line, and a copy's Started from on a line of its own (quick 261214-kh4)", () => {
@@ -166,6 +168,56 @@ describe("rackPrivateCountText: how much of the private allowance is used (Phase
     }
     expect(said(null, "on", null)).toBeNull();
     expect(said(null, "on", "high")).toBeNull();
+  });
+});
+
+describe("rackPrivateFigure: the rack's own count of private boards, agreeing with the server's (Phase 28)", () => {
+  type Row = { id: string; shop: RackShopState; countsPrivate: boolean };
+  /** A board as the rack holds it: its mark, and whether its row is not public. */
+  const board = (id: string, isPublic: boolean, hidden = false): { model: Row } => ({
+    model: { id, shop: hidden ? "hidden" : isPublic ? "public" : "private", countsPrivate: !isPublic },
+  });
+  /** No press made on this page: every board reads its own row's mark. */
+  const asSaved = (model: Row) => model.shop;
+  /** The presses made on this page, by board id, as the rack's `shopOf` reads them. */
+  const pressed = (choices: Record<string, RackShopState>) => (model: Row) => choices[model.id] ?? model.shop;
+
+  const RACK = [
+    board("private-1", false),
+    board("private-2", false),
+    board("public-1", true),
+    board("hidden-private", false, true),
+    board("hidden-public", true, true),
+  ];
+
+  it("counts every row that is not public: a private board the founder hid is one, a public board he hid is not", () => {
+    expect(rackPrivateFigure(RACK, asSaved)).toBe(3);
+    expect(rackPrivateFigure([board("hidden-private", false, true)], asSaved)).toBe(1);
+    expect(rackPrivateFigure([board("hidden-public", true, true)], asSaved)).toBe(0);
+  });
+
+  it("is the number of rows that are not public, for any mix of boards", () => {
+    for (let mask = 0; mask < 1 << 6; mask += 1) {
+      const rack = [0, 1, 2].map((i) => board(`b${i}`, (mask & (1 << (2 * i))) !== 0, (mask & (1 << (2 * i + 1))) !== 0));
+      expect(rackPrivateFigure(rack, asSaved), String(mask)).toBe(rack.filter((entry) => entry.model.countsPrivate).length);
+    }
+  });
+
+  it("moves with the shaper's own press on this page, before the server's redraw", () => {
+    expect(rackPrivateFigure(RACK, pressed({ "private-1": "public" }))).toBe(2);
+    expect(rackPrivateFigure(RACK, pressed({ "public-1": "private" }))).toBe(4);
+    expect(rackPrivateFigure(RACK, pressed({ "private-1": "public", "public-1": "private" }))).toBe(3);
+  });
+
+  it("the founder's Unhide never changes the count: it changes who sees a board, not whether it is public", () => {
+    expect(rackPrivateFigure(RACK, pressed({ "hidden-private": "public" }))).toBe(3);
+    expect(rackPrivateFigure(RACK, pressed({ "hidden-public": "public" }))).toBe(3);
+  });
+
+  it("skips the unsaved board and an empty rack counts none", () => {
+    expect(rackPrivateFigure([{ model: null }, ...RACK], asSaved)).toBe(3);
+    expect(rackPrivateFigure([], asSaved)).toBe(0);
+    expect(rackPrivateFigure([{ model: null }], asSaved)).toBe(0);
   });
 });
 
