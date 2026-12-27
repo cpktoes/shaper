@@ -847,7 +847,7 @@ test.describe("the Board Rack on a phone — the ⋯ menu's rows and a keyboard'
     await dismissBannerAndTip(page);
   });
 
-  test("19p. with D-11's switch off, the swipe rack's ⋯ is Rename, Duplicate, Save board as file…, Make public…, Lock board and Delete — no Move rows, and no Move button anywhere", async ({
+  test("19p. with D-11's switch off, the swipe rack's ⋯ is Rename, Duplicate, Save board as file…, Board is private - Make public…, Lock board and Delete — no Move rows, and no Move button anywhere", async ({
     page,
   }) => {
     test.skip(PHONE_MOVE_VIA_MENU, "D-11's switch is on: the swipe rack's ⋯ offers the moves (20p)");
@@ -855,7 +855,7 @@ test.describe("the Board Rack on a phone — the ⋯ menu's rows and a keyboard'
     await page.getByRole("button", { name: `Board actions for ${board(1).name}` }).click();
     const menu = page.getByRole("menu");
     await expect(menu).toBeVisible();
-    // Quick 261103-k8o: Save board as file… straight after Duplicate. Phase 21 (21-04): Make public… after it, for a
+    // Quick 261103-k8o: Save board as file… straight after Duplicate. Phase 21 (21-04): the Shop row after it, for a
     // shaper without the premium mark and a private board, as the practice rack's visitor and board are.
     await expect(menu.getByRole("menuitem")).toHaveText([
       "Rename",

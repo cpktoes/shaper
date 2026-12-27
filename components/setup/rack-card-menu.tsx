@@ -16,18 +16,24 @@
  * works on a locked board too (saving a copy changes nothing). It downloads the one board as a small
  * file, to keep or to send to a friend — `board-rack.tsx`'s `handleSaveAsFile`.
  *
- * Phase 21 (the Community Board Shop, D-01, D-03; UI § I): a Make public row sits between Save board as file… and the
- * lock row. For a premium shaper it is a tick-box row in the lock row's own grammar — `Make public`, and ticked `In the
- * Shop` with a small globe — that goes both ways. For a shaper without the mark, an old private board offers
- * `Make public…`, whose ellipsis says a box follows: the rack's one-way confirm, mounted beside the rack and never inside
- * this popup. A public board without the mark, and any board the founder hid, has no row — its caption says where it
- * stands — except on the founder's own rack, where a board he hid offers `Unhide` in that place, in plain ink (quick
- * 261213-363, the founder's ruling of 2026-12-13). Which row shows is `rackShopRowOf`'s one rule.
+ * Phase 21 (the Community Board Shop, D-01, D-03; UI § I) put the board's Shop row between Save board as file… and the lock
+ * row. Since quick 261226-svh (the founder, 2026-12-26) it says where the board stands, then what the press does. A plan with
+ * private boards goes both ways: `Board is private - Make public` and `Board is public - Make private`, each a plain command
+ * that takes effect at once. Without them, a private board's `Board is private - Make public…` ends in an ellipsis because a
+ * box follows: the rack's one-way confirm, mounted beside the rack and never inside this popup. A board the founder hid has
+ * no row, since its caption says where it stands, except on the founder's own rack, where it offers `Unhide` in that place, in
+ * plain ink (quick 261213-363, the founder's ruling of 2026-12-13). Which row shows is `rackShopRowOf`'s one rule, and its
+ * words are `rackShopRowWords`'.
  *
- * Phase 27 (D-13): once charging has started, a signed-in shaper whose plan has no private boards finds `Make Private` on
- * a public board, in plain ink with the paid padlock (the accent circle, never the muted padlock of the lock row below).
- * It is not greyed. Choosing it closes the menu and calls `onLockedPrivate`: the rack opens the lock window beside itself,
- * never inside this popup, and nothing about the board changes.
+ * Where there is nothing to press (a public board without private boards on the plan, or a plan that can't be read just now),
+ * the menu says `Board is public` or `Board is private` as words only. They are the name of the small group that holds the
+ * lock row, never a row themselves: Base UI lets the arrow keys stop on a disabled row too, and this way they never do, while
+ * a screen reader hears the words as it reaches Lock board.
+ *
+ * Phase 27 (D-13): once charging has started, a signed-in shaper whose plan has no private boards finds `Board is public -
+ * Make private` on a public board with the paid padlock (the accent circle, never the muted padlock of the lock row below).
+ * It is in plain ink, not greyed. Choosing it closes the menu and calls `onLockedPrivate`: the rack opens the lock window
+ * beside itself, never inside this popup, and nothing about the board changes.
  *
  * Phase 15 (the Move rows, D-12): given `moves`, the menu opens with `Move left` and `Move right`
  * above a divider, then today's three rows exactly as they were. A move that can't happen (the first
@@ -38,13 +44,12 @@
  */
 
 import { Menu } from "@base-ui/react/menu";
-import { GlobeIcon, LockIcon, MoreVerticalIcon } from "lucide-react";
+import { LockIcon, MoreVerticalIcon } from "lucide-react";
 import { BOARD_LOCK_COPY } from "@/components/design/board-lock-copy";
 import { lockedName, lockedNote } from "@/components/locks/lock-copy";
 import { LockedNote, PadlockBadge } from "@/components/locks/padlock";
-import { RACK_COPY, rackShopRowOf } from "@/components/setup/rack-config";
+import { RACK_COPY, rackShopRowOf, rackShopRowWords } from "@/components/setup/rack-config";
 import type { RackShopState } from "@/lib/models/rack-models";
-import { SHOP_COPY } from "@/lib/shop/shop-copy";
 import { cn } from "@/lib/utils";
 
 // The minimum-row-height override below is the same idiom volume-controls.tsx, fin-controls.tsx
@@ -52,6 +57,9 @@ import { cn } from "@/lib/utils";
 // thumb-sized on a touch pointer without changing their resting appearance to a mouse.
 const ROW_CLASS =
   "flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm outline-none select-none coarse:min-h-11 data-highlighted:bg-surf-well";
+
+/** The Shop row's words stand on one line at every width: the menu grows by a dot or two before they would break. */
+const SHOP_ROW_CLASS = cn(ROW_CLASS, "whitespace-nowrap text-surf-ink");
 
 /** A row that can't be chosen — a Move row that can't move, Delete on a locked board: dimmed, no
  * hover wash, the arrow cursor — and inert (Base UI). */
@@ -79,11 +87,11 @@ interface RackCardMenuProps {
   locked: boolean;
   /** The lock row was chosen: lock the board if it is open to change, unlock it if it is locked. */
   onToggleLock: () => void;
-  /** Where the board stands with the Community Board Shop (Phase 21): which Make public row, if any, it offers. */
+  /** Where the board stands with the Community Board Shop (Phase 21): which Shop row it shows. */
   shop: RackShopState;
   /** The tier's answer for private boards, as the server handed it down (`useEntitlements().has("private-boards")`). */
   premium: boolean;
-  /** The premium tick-box row was chosen: public if private, private if public. */
+  /** The row that goes both ways was chosen: public if private, private if public. */
   onTogglePublic: () => void;
   /** `Make public…` was chosen: the rack opens its one-way confirm. */
   onMakePublic: () => void;
@@ -91,11 +99,12 @@ interface RackCardMenuProps {
   canUnhide?: boolean;
   /** Unhide was chosen: the board goes back in the Shop. */
   onUnhide?: () => void;
-  /** Whether private boards are padlocked for this shaper (Phase 27, D-13): a public board then offers Make Private. */
+  /** Whether private boards are padlocked for this shaper (Phase 27, D-13): a public board's row then has the padlock. */
   privateLocked?: boolean;
-  /** The padlocked Make Private was chosen: the rack opens the lock window. It never changes the board. */
+  /** The padlocked row was chosen: the rack opens the lock window. It never changes the board. */
   onLockedPrivate?: () => void;
-  /** Whether the shaper's plan could not be read just now (D-24): the menu then offers no Make public row of any kind. */
+  /** Whether the shaper's plan could not be read just now (D-24): the menu then says
+   * where the board stands and offers nothing to press. */
   planUnread?: boolean;
   /** Move left / Move right above a divider (the hover rack; the swipe rack only with D-11 on). */
   moves?: RackCardMoves;
@@ -126,6 +135,19 @@ export function RackCardMenu({
   className,
 }: RackCardMenuProps) {
   const shopRow = rackShopRowOf({ shop, premium, canUnhide, privateLocked, planUnread });
+  /** The row's words, for every case below; nothing is drawn from them when there is no row. */
+  const shopWords = shopRow === null ? "" : rackShopRowWords({ row: shopRow, shop });
+  const lockRow = (
+    <Menu.CheckboxItem
+      checked={locked}
+      closeOnClick
+      onCheckedChange={() => onToggleLock()}
+      className={cn(ROW_CLASS, "text-surf-ink")}
+    >
+      {locked ? BOARD_LOCK_COPY.boardLocked : BOARD_LOCK_COPY.lockBoard}
+      {locked && <LockIcon aria-hidden className="ml-auto size-4 text-surf-ink-muted" />}
+    </Menu.CheckboxItem>
+  );
   return (
     <Menu.Root onOpenChange={onOpenChange ? (open) => onOpenChange(open) : undefined}>
       {/* Same fixed-square idiom phone-menu.tsx uses for its own icon-only trigger — 28px drawn
@@ -174,51 +196,49 @@ export function RackCardMenu({
             <Menu.Item onClick={onSaveAsFile} className={cn(ROW_CLASS, "text-surf-ink")}>
               {RACK_COPY.saveAsFile}
             </Menu.Item>
-            {shopRow === "tick" && (
-              <Menu.CheckboxItem
-                data-rack-make-public
-                checked={shop === "public"}
-                closeOnClick
-                onCheckedChange={() => onTogglePublic()}
-                className={cn(ROW_CLASS, "text-surf-ink")}
-              >
-                {shop === "public" ? SHOP_COPY.rack.inShop : SHOP_COPY.rack.makePublic}
-                {shop === "public" && <GlobeIcon aria-hidden className="ml-auto size-4 text-surf-ink-muted" />}
-              </Menu.CheckboxItem>
+            {shopRow === "toggle" && (
+              <Menu.Item data-rack-make-public onClick={onTogglePublic} className={SHOP_ROW_CLASS}>
+                {shopWords}
+              </Menu.Item>
             )}
             {shopRow === "one-way" && (
-              <Menu.Item data-rack-make-public onClick={onMakePublic} className={cn(ROW_CLASS, "text-surf-ink")}>
-                {SHOP_COPY.rack.makePublicDots}
+              <Menu.Item data-rack-make-public onClick={onMakePublic} className={SHOP_ROW_CLASS}>
+                {shopWords}
               </Menu.Item>
             )}
             {/* The founder's own hidden board (quick 261213-363): Unhide puts something back, so it is plain ink. */}
             {shopRow === "unhide" && (
-              <Menu.Item data-rack-unhide onClick={onUnhide} className={cn(ROW_CLASS, "text-surf-ink")}>
-                {SHOP_COPY.rack.unhide}
+              <Menu.Item data-rack-unhide onClick={onUnhide} className={SHOP_ROW_CLASS}>
+                {shopWords}
               </Menu.Item>
             )}
             {shopRow === "locked-private" && (
-              <LockedNote note={lockedNote(SHOP_COPY.rack.makePrivate, "private-boards")} menuRow>
+              <LockedNote note={lockedNote(shopWords, "private-boards")} menuRow>
                 <Menu.Item
                   data-rack-make-private
-                  aria-label={lockedName(SHOP_COPY.rack.makePrivate, "private-boards")}
+                  aria-label={lockedName(shopWords, "private-boards")}
                   onClick={onLockedPrivate}
-                  className={cn(ROW_CLASS, "text-surf-ink")}
+                  className={SHOP_ROW_CLASS}
                 >
-                  {SHOP_COPY.rack.makePrivate}
+                  {shopWords}
                   <PadlockBadge className="static ml-auto flex-none" />
                 </Menu.Item>
               </LockedNote>
             )}
-            <Menu.CheckboxItem
-              checked={locked}
-              closeOnClick
-              onCheckedChange={() => onToggleLock()}
-              className={cn(ROW_CLASS, "text-surf-ink")}
-            >
-              {locked ? BOARD_LOCK_COPY.boardLocked : BOARD_LOCK_COPY.lockBoard}
-              {locked && <LockIcon aria-hidden className="ml-auto size-4 text-surf-ink-muted" />}
-            </Menu.CheckboxItem>
+            {/* Words only: no press, no highlight, and not a touch target, so a phone keeps the room 44 dots would take. */}
+            {shopRow === "words" ? (
+              <Menu.Group>
+                <Menu.GroupLabel
+                  data-rack-shop-state
+                  className="cursor-default px-2 py-1.5 text-sm whitespace-nowrap text-surf-ink-muted select-none"
+                >
+                  {shopWords}
+                </Menu.GroupLabel>
+                {lockRow}
+              </Menu.Group>
+            ) : (
+              lockRow
+            )}
             {/* The one item that should draw the eye differently (UI-SPEC Visual Focal Points) —
                 the only place this color appears on the rack. */}
             {/* Greyed while the board is locked (quick 261008-lsy): Rename still works, and the server

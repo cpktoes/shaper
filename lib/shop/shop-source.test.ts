@@ -383,9 +383,12 @@ describe("the Shop's source contract (Phase 21, 21-08)", () => {
     expect(SHOP_COPY.hide.body).toBe("It leaves the Shop at once and stays private for its owner.");
     expect(SHOP_COPY.hide.cancel).toBe("Cancel");
     expect(SHOP_COPY.hide.confirm).toBe("Hide Board");
-    expect(SHOP_COPY.rack.makePublic).toBe("Make public");
-    expect(SHOP_COPY.rack.inShop).toBe("In the Shop");
-    expect(SHOP_COPY.rack.makePublicDots).toBe("Make public…");
+    // The ⋯ menu's row says where the board stands, then what the press does (quick 261226-svh, the founder 2026-12-26).
+    expect(SHOP_COPY.rack.makePublic).toBe("Board is private - Make public");
+    expect(SHOP_COPY.rack.makePublicDots).toBe("Board is private - Make public…");
+    expect(SHOP_COPY.rack.makePrivate).toBe("Board is public - Make private");
+    expect(SHOP_COPY.rack.isPublic).toBe("Board is public");
+    expect(SHOP_COPY.rack.isPrivate).toBe("Board is private");
     expect(SHOP_COPY.rack.confirmTitle("Fish")).toBe('Make "Fish" public?');
     expect(SHOP_COPY.rack.confirmBody).toBe(
       "It joins the Community Board Shop, where any shaper can see it, rate it and open a copy. It can't be made private again — only deleted.",
@@ -395,6 +398,8 @@ describe("the Shop's source contract (Phase 21, 21-08)", () => {
     // The rack card's Shop words left its Last touched line for the Shop's mark (quick 261213-fah, sketch 025).
     expect(Object.keys(SHOP_COPY.rack)).not.toContain("captionInShop");
     expect(Object.keys(SHOP_COPY.rack)).not.toContain("captionHidden");
+    // Nor does the menu's row say In the Shop any more (quick 261226-svh).
+    expect(Object.keys(SHOP_COPY.rack)).not.toContain("inShop");
     // A copy's Started from is its own line under Last touched (quick 261214-kh4), in the preview's own words.
     expect(SHOP_COPY.rack.captionStartedFrom("Fish")).toBe("Started from Fish");
     expect(SHOP_COPY.rack.captionStartedFrom("Fish")).toBe(SHOP_COPY.preview.startedFrom("Fish"));

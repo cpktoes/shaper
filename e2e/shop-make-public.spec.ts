@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { RACK_COPY } from "../components/setup/rack-config";
 import { LIMITS } from "../lib/entitlements/tier-table";
 import { SWIPE_STARTED_FROM_LINE } from "../lib/geometry/rack-layout";
@@ -21,9 +21,11 @@ import { tierView } from "./helpers/tier";
  * The saved board's side of the Community Board Shop (Phase 21, 21-04), on the practice rack of sixteen boards — the
  * last two its Shop fixtures: board 15 hidden by the founder, board 16 a copy started from Fish.
  *
- * A shaper without the premium mark (the suite's signed-out visitor) gets `Make public…` on a private board and the
- * one-way confirm; a private board's caption shows the PRIVATE tag (Phase 27, D-28); a premium shaper (the brand stand-in) gets a tick that goes both ways; a name the Shop can't show is
- * sent to Rename with the refusal line; a public board's caption shows the Shop's globe after its name and a hidden
+ * The board's menu says where the board stands, then what the press does (quick 261226-svh). A shaper without the premium
+ * mark (the suite's signed-out visitor) gets `Board is private - Make public…` on a private board and the one-way confirm,
+ * and `Board is public`, words only, once it is in the Shop; a private board's caption shows the PRIVATE tag (Phase 27,
+ * D-28); a premium shaper (the brand stand-in) gets a row that goes both ways; a name the Shop can't show is sent to Rename
+ * with the refusal line; a public board's caption shows the Shop's globe after its name and a hidden
  * board's the crossed-out eye (quick 261213-fah, sketch 025), while the Last touched line says the date alone and a copy
  * says Started from {name} on a line of its own beneath it, one line taller (quick 261214-kh4). The save box's own line is read
  * in `save-box-lines.spec.ts`.
@@ -117,6 +119,9 @@ async function openMenu(page: Page, name: string) {
   return menu;
 }
 
+/** The menu's words where there is nothing to press (quick 261226-svh). */
+const stateWords = (menu: Locator) => menu.locator("[data-rack-shop-state]");
+
 async function closeMenu(page: Page) {
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
@@ -127,7 +132,7 @@ test.describe("Make public without the premium mark (UI E11)", () => {
     await quietRack(page);
   });
 
-  test("mp1. a private board offers Make public… and no tick; Keep Private changes nothing; Make Public puts it in the Shop for good", async ({
+  test("mp1. a private board offers Board is private - Make public…; Keep Private changes nothing; Make Public puts it in the Shop for good, and the menu then says Board is public in words that can't be pressed", async ({
     page,
   }) => {
     await openRack(page);
@@ -135,7 +140,7 @@ test.describe("Make public without the premium mark (UI E11)", () => {
     await expectCaptionPrivate(page, FIRST.name);
 
     let menu = await openMenu(page, FIRST.name);
-    // Rename, Duplicate, Save board as file…, Make public…, then Delete — whatever Move rows stand above them.
+    // Rename, Duplicate, Save board as file…, the Shop row, then Delete — whatever Move rows stand above them.
     const rows = await menu.getByRole("menuitem").allTextContents();
     expect(rows.filter((row) => !/Move/.test(row)).map((row) => row.trim())).toEqual([
       "Rename",
@@ -162,10 +167,34 @@ test.describe("Make public without the premium mark (UI E11)", () => {
     await expect(page.locator("[data-make-public-dialog]")).toHaveCount(0, SERVER);
     await expectCaptionShop(page, FIRST.name, FIRST, SHOP_COPY.mark.public, SERVER);
 
-    // One-way: the row is gone, and nothing offers to make the board private again.
+    // One-way: the menu says the board is public, in words that name the lock row's group, and offers no press.
     menu = await openMenu(page, FIRST.name);
     await expect(menu.locator("[data-rack-make-public]")).toHaveCount(0);
+    const state = stateWords(menu);
+    await expect(state).toHaveText(SHOP_COPY.rack.isPublic);
+    await expect(menu.getByRole("group", { name: SHOP_COPY.rack.isPublic, exact: true }).getByRole("menuitemcheckbox")).toHaveText(["Lock board"]);
     await expect(menu.getByRole("menuitemcheckbox")).toHaveText(["Lock board"]);
+    await state.click();
+    await expect(menu).toBeVisible();
+    await expect(state).toHaveText(SHOP_COPY.rack.isPublic);
+
+    // The arrow keys walk every row and never stop on the words.
+    if (test.info().project.name === "desktop") {
+      const count = await menu.locator("[role^=menuitem]").count();
+      const stops = new Set<string>();
+      for (let press = 0; press < count + 2; press++) {
+        await page.keyboard.press("ArrowDown");
+        const stop = await page.evaluate(() => {
+          const focused = document.activeElement;
+          return { role: focused?.getAttribute("role") ?? "", words: focused?.textContent ?? "", state: focused?.closest("[data-rack-shop-state]") !== null };
+        });
+        expect(stop.state).toBe(false);
+        expect(stop.role).toMatch(/^menuitem/);
+        stops.add(stop.words);
+      }
+      expect(stops.size).toBe(count);
+      expect([...stops]).not.toContain(SHOP_COPY.rack.isPublic);
+    }
     await closeMenu(page);
   });
 
@@ -218,37 +247,38 @@ test.describe("Make public with the premium mark (UI E12)", () => {
     await brandStandIn(page, "wide");
   });
 
-  test("mp3. a premium shaper's tick goes both ways: Make public, In the Shop with the globe, and private again", async ({
+  test("mp3. a premium shaper's row goes both ways: Board is private - Make public, Board is public - Make private, and back again", async ({
     page,
   }) => {
     await openRack(page);
     let menu = await openMenu(page, FIRST.name);
     await expect(menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePublicDots })).toHaveCount(0);
-    const row = menu.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.makePublic });
-    await expect(row).toHaveAttribute("aria-checked", "false");
-    await expect(menu.getByRole("menuitemcheckbox")).toHaveText([SHOP_COPY.rack.makePublic, "Lock board"]);
+    await expect(stateWords(menu)).toHaveCount(0);
+    const row = menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePublic, exact: true });
+    await expect(row).toHaveText(SHOP_COPY.rack.makePublic);
+    await expect(row.locator("svg")).toHaveCount(0);
+    await expect(menu.getByRole("menuitemcheckbox")).toHaveText(["Lock board"]);
     await row.click();
     await expect(page.getByRole("menu")).toHaveCount(0);
     await expectCaptionShop(page, FIRST.name, FIRST, SHOP_COPY.mark.public, SERVER);
 
     menu = await openMenu(page, FIRST.name);
-    const ticked = menu.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.inShop });
-    await expect(ticked).toHaveAttribute("aria-checked", "true");
-    await expect(ticked.locator("svg")).toHaveCount(1);
-    await ticked.click();
+    const back = menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePrivate, exact: true });
+    await expect(back).toHaveText(SHOP_COPY.rack.makePrivate);
+    await expect(back.locator("svg")).toHaveCount(0);
+    await expect(stateWords(menu)).toHaveCount(0);
+    await expect(menu.getByRole("menuitemcheckbox")).toHaveText(["Lock board"]);
+    await back.click();
     await expect(page.getByRole("menu")).toHaveCount(0);
     await expectCaptionPrivate(page, FIRST.name, SERVER);
     await expect(captionLine(page, FIRST.name)).toHaveText(lastTouched(FIRST), SERVER);
 
     menu = await openMenu(page, FIRST.name);
-    await expect(menu.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.makePublic })).toHaveAttribute(
-      "aria-checked",
-      "false",
-    );
+    await expect(menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePublic, exact: true })).toHaveCount(1);
     await closeMenu(page);
   });
 
-  test("mp4. a board the founder hid says so on its caption and offers no Make public row, even to a premium shaper", async ({
+  test("mp4. a board the founder hid says so on its caption and offers no Shop row, even to a premium shaper", async ({
     page,
   }, testInfo) => {
     await openRack(page);
@@ -256,6 +286,7 @@ test.describe("Make public with the premium mark (UI E12)", () => {
     await expectCaptionShop(page, HIDDEN.name, HIDDEN, SHOP_COPY.mark.hidden);
     const menu = await openMenu(page, HIDDEN.name);
     await expect(menu.locator("[data-rack-make-public]")).toHaveCount(0);
+    await expect(stateWords(menu)).toHaveCount(0);
     await closeMenu(page);
   });
 });
@@ -268,7 +299,7 @@ test.describe("how much of the private allowance is used (Phase 27, D-29)", () =
     await quietRack(page);
   });
 
-  test("mp8. on the plan that counts them the heading says how many private boards are used, a count over the allowance included, and the number moves with the tick", async ({
+  test("mp8. on the plan that counts them the heading says how many private boards are used, a count over the allowance included, and the number moves with the press", async ({
     page,
   }) => {
     test.setTimeout(120_000);
@@ -282,14 +313,14 @@ test.describe("how much of the private allowance is used (Phase 27, D-29)", () =
     }
 
     let menu = await openMenu(page, FIRST.name);
-    await menu.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.makePublic }).click();
+    await menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePublic }).click();
     await expect(countLine(page)).toHaveText(words(2));
     await expectCaptionShop(page, FIRST.name, FIRST, SHOP_COPY.mark.public, SERVER);
 
     menu = await openMenu(page, FIRST.name);
     // The number moves before the save has landed; the rack is not opened again until it has.
     const saved = page.waitForResponse((response) => response.request().method() === "POST" && response.ok(), SERVER);
-    await menu.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.inShop }).click();
+    await menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePrivate }).click();
     await expect(countLine(page)).toHaveText(words(3));
     await expectCaptionPrivate(page, FIRST.name, SERVER);
     await (await saved).finished();
@@ -341,6 +372,7 @@ test.describe("the caption marks (UI E16, D-24)", () => {
     await expectCaptionShop(page, HIDDEN.name, HIDDEN, SHOP_COPY.mark.hidden);
     const menu = await openMenu(page, HIDDEN.name);
     await expect(menu.locator("[data-rack-make-public]")).toHaveCount(0);
+    await expect(stateWords(menu)).toHaveCount(0);
     await closeMenu(page);
   });
 

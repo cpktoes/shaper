@@ -2,7 +2,7 @@
 
 This page holds every new word a shaper will read once charging is on: on the locks, on the pricing page, in the save box and on paper.
 
-- **Most of them wait for charging.** The live site keeps today's words until you turn charging on. Your own picker already has the new names. Four do not wait and show as soon as this goes live: the order form's foot, the PRIVATE mark, "Trace a Photo" and "Full-Size".
+- **Most of them wait for charging.** The live site keeps today's words until you turn charging on. Your own picker already has the new names. Five do not wait and show as soon as this goes live: the order form's foot, the PRIVATE mark, "Trace a Photo", "Full-Size", and the words in a board's menu.
 - **How to mark it up.** Change anything you like in the column "The new words", or write a line under a table. Each change becomes a small follow-up in the app.
 - **A visitor** is someone who has not signed in. FAIR, GOOD and EPIC are shapers who have.
 - A check compares this page with the app. If the two ever differ, it says which line.
@@ -25,6 +25,7 @@ You saw the first words on the mock-up. These are different now, and why.
 - **The save box** tells GOOD how many private boards the plan has and how many are used, and tells EPIC that every board is saved private. It used to say only "You can make one private from your rack" to GOOD, and nothing to EPIC. You asked for both on your walk.
 - **"See plans and pricing"** stands under the sign-in card, wherever it opens. You asked for that on your walk too.
 - **"It can't be made private again — only deleted."** A paying shaper could have met this box while their plan couldn't be read, and for them it isn't true. You chose to hide the Shop choice in a board's menu for those moments, so they never see it.
+- **A board's menu** says where the board stands, then what the press does, in your words of 2026-12-26: "Board is private - Make public" and "Board is public - Make private". Where there is nothing to press, it says only "Board is public". This one does not wait for charging: it shows on the live site as soon as it is put there.
 - **Not words, but different from the mock-up:** the three pricing cards stack one under the other at the width where the rest of the app changes to its phone layout. The mock-up changed a little later.
 
 ## For you to decide
@@ -110,9 +111,9 @@ The new names in 2 and 3 do not wait for charging. They show on the live site as
 
 | Where it shows | Who sees it, and when | The new words | Today's words |
 |---|---|---|---|
-| A new padlocked row in a board's menu | FAIR, on a board that is in the Shop | Make Private | nothing |
-| Make Private, the window's title | FAIR | Private boards come with GOOD | nothing |
-| Make Private, the window's sentence | FAIR | Keeps a board out of the Community Board Shop. GOOD is $6 a month or $48 a year. | nothing |
+| A new padlocked row in a board's menu | FAIR, on a board that is in the Shop | Board is public - Make private | nothing |
+| Make private, the window's title | FAIR | Private boards come with GOOD | nothing |
+| Make private, the window's sentence | FAIR | Keeps a board out of the Community Board Shop. GOOD is $6 a month or $48 a year. | nothing |
 | The tag after a private board's name, beside a crossed-out globe | every shaper, on a private board, on the live site too | PRIVATE | nothing |
 | The note when a mouse rests on the tag, and what a screen reader says | every shaper, on a private board, on the live site too | Private. Only you can see this board. | nothing |
 | On the line beside the heading, how many of the private boards are used | GOOD | 2 of 5 private boards used | nothing |

@@ -88,7 +88,7 @@ test.describe("Save board as file… on the Board Rack (quick 261103-k8o)", () =
   }) => {
     await openRack(page);
     const menu = await openBoardMenu(page, FIRST.name);
-    // Rename, Duplicate, Save board as file…, Make public… (Phase 21, 21-04: a private board, a visitor without the
+    // Rename, Duplicate, Save board as file…, the Shop row (Phase 21, 21-04: a private board, a visitor without the
     // premium mark), then Delete — whatever Move rows stand above them.
     const rows = await menu.getByRole("menuitem").allTextContents();
     expect(rows.filter((row) => !/Move/.test(row)).map((row) => row.trim())).toEqual([

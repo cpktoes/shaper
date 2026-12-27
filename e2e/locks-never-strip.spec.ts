@@ -41,7 +41,7 @@ import { pressUntilPicked } from "./helpers/tier";
  *   value, the photo is still on the drawing, and the wing, the channels and the custom rocker can still be edited,
  *   with no padlock on any of their controls.
  * - n2. A private saved board is still private after the plan ends, and nothing is sent to the server by opening a
- *   board's menu or by pressing the padlocked Make Private.
+ *   board's menu or by pressing the padlocked Make private.
  * - n3. A visitor with no board at all still reaches the pricing page and a `.brd` preview's lock window.
  * - n4, n5. A shaper's own data is never locked: on the free plan Save board as file saves a file, Open a board file
  *   opens one, and Export my designs, Import my designs and Delete my account are there with no padlock.
@@ -509,7 +509,7 @@ async function shopMarks(page: Page, projectName: string, slotX: number): Promis
 }
 
 test.describe("a private saved board stays private when the plan ends (SRV-03)", () => {
-  test("n2. the plan ends on the Board Rack: every private board is still private, the padlocked Make Private only explains, and nothing is sent to the server", async ({
+  test("n2. the plan ends on the Board Rack: every private board is still private, the padlocked Make private only explains, and nothing is sent to the server", async ({
     page,
   }, testInfo) => {
     await freshPracticeRack(page);
@@ -519,7 +519,7 @@ test.describe("a private saved board stays private when the plan ends (SRV-03)",
 
     // On the highest plan every saved board starts private. One is put in the Shop, so the rack holds both kinds.
     const menu = await openBoardMenu(page, PUBLIC_BOARD.name);
-    await menu.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.makePublic }).click();
+    await menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePublic }).click();
     await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(caption(page, PUBLIC_BOARD.name).getByRole("img", { name: SHOP_COPY.mark.public })).toBeVisible(SERVER);
 
@@ -547,7 +547,7 @@ test.describe("a private saved board stays private when the plan ends (SRV-03)",
       await expect(page.getByRole("menu")).toHaveCount(0);
     }
 
-    // The public board's padlocked Make Private opens the window and is closed with Not Now.
+    // The public board's padlocked Make private opens the window and is closed with Not Now.
     await turnBoard(page, testInfo.project.name, PUBLIC_BOARD.id, slotX);
     await openBoardMenu(page, PUBLIC_BOARD.name);
     const makePrivate = page.locator("[data-rack-make-private]");

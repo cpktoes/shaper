@@ -18,13 +18,13 @@ import { pressUntilPicked } from "./helpers/tier";
 
 /**
  * The locks on a shaper's own things (Phase 27, plan 27-07): YOUR BRAND in App Default Settings, and the padlocked Make
- * Private in a board's menu on the Board Rack.
+ * private in a board's menu on the Board Rack.
  *
  * What each person sees once charging has started: a visitor, a FAIR shaper and a GOOD shaper read that a logo comes with
  * EPIC, with one padlocked button that opens the small lock window inside the settings. An EPIC shaper has the form.
- * On the rack a signed-in FAIR shaper's public board offers a padlocked Make Private, which explains and never writes; a
- * GOOD shaper has today's tick, and a visitor has no such row. With nothing picked (the suite's switch is pinned off, as
- * the live site) both places are exactly today's.
+ * On the rack a signed-in FAIR shaper's public board offers a padlocked Make private, which explains and never writes; a
+ * GOOD shaper's row goes both ways; and a visitor's menu says the board is public, in words alone. With nothing picked (the
+ * suite's switch is pinned off) both places are exactly the live site's.
  *
  * Two things cannot be played here. A record that could not be read has no stand-in: the line that shaper reads is held by
  * `components/brand/your-brand-copy.test.ts` and `lib/entitlements/lock.test.ts`. And the save box opens only for somebody
@@ -279,14 +279,14 @@ async function makePublicForGood(page: Page, name: string) {
   await expect(shopGlobe(page, name)).toBeVisible(SERVER);
 }
 
-test.describe("the Board Rack's padlocked Make Private (plan 27-07)", () => {
+test.describe("the Board Rack's padlocked Make private (plan 27-07)", () => {
   test.beforeEach(async ({ page }) => {
     test.setTimeout(240_000);
     await quietPage(page);
     await freshPracticeRack(page);
   });
 
-  test("a4. a FAIR shaper: a public board offers Make Private with a padlock; it opens the window beside the rack and changes nothing; a private board keeps today's one-way row", async ({
+  test("a4. a FAIR shaper: a public board offers Make private with a padlock; it opens the window beside the rack and changes nothing; a private board keeps today's one-way row", async ({
     page,
   }, testInfo) => {
     await asShaper(page, "free");
@@ -301,6 +301,8 @@ test.describe("the Board Rack's padlocked Make Private (plan 27-07)", () => {
     await expect(row.locator("[data-padlock]")).toHaveCount(1);
     await expect(row).not.toHaveAttribute("aria-disabled", "true");
     await expect(menu.locator("[data-rack-make-public]")).toHaveCount(0);
+    // The padlocked row says where the board stands by itself: no second line of words beside it.
+    await expect(menu.locator("[data-rack-shop-state]")).toHaveCount(0);
     // The padlock sits inside the row, at its right end, in line with the words.
     const boxes = await row.evaluate((el) => {
       const r = el.getBoundingClientRect();
@@ -364,14 +366,14 @@ test.describe("the Board Rack's padlocked Make Private (plan 27-07)", () => {
     await expect(menu.locator("[data-padlock]")).toHaveCount(0);
   });
 
-  test("a5. a GOOD shaper: today's tick, both ways, and no padlock", async ({ page }) => {
+  test("a5. a GOOD shaper: a board goes public, its row then offers private again, and there is no padlock", async ({ page }) => {
     await asShaper(page, lockTierOf("private-boards"));
     await openRack(page);
     let menu = await openMenu(page, FIRST.name);
-    await menu.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.makePublic }).click();
+    await menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePublic }).click();
     await expect(shopGlobe(page, FIRST.name)).toBeVisible(SERVER);
     menu = await openMenu(page, FIRST.name);
-    await expect(menu.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.inShop })).toHaveAttribute("aria-checked", "true");
+    await expect(menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePrivate })).toHaveCount(1);
     await expect(makePrivateRow(page)).toHaveCount(0);
     await expect(menu.locator("[data-padlock]")).toHaveCount(0);
   });
@@ -381,12 +383,13 @@ test.describe("the Board Rack's padlocked Make Private (plan 27-07)", () => {
     { who: "nothing picked (the switch off, as the live site)", play: async () => {} },
   ];
   for (const { who, play } of NO_ROW) {
-    test(`a6. ${who}: a public board's menu has no Make Private row`, async ({ page }) => {
+    test(`a6. ${who}: a public board's menu says Board is public, with nothing to press`, async ({ page }) => {
       await play(page);
       await openRack(page);
       await makePublicForGood(page, FIRST.name);
       const menu = await openMenu(page, FIRST.name);
       await expect(menu.getByRole("menuitem", { name: RACK_COPY.saveAsFile })).toBeVisible();
+      await expect(menu.locator("[data-rack-shop-state]")).toHaveText(SHOP_COPY.rack.isPublic);
       await expect(makePrivateRow(page)).toHaveCount(0);
       await expect(menu.locator("[data-rack-make-public]")).toHaveCount(0);
       await expect(menu.locator("[data-padlock]")).toHaveCount(0);

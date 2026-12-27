@@ -168,7 +168,7 @@ export function phase27Words(): WordsEntry[] {
   // A visitor has no saved boards, so only a signed-in shaper's rack can offer it.
   const signedInBelow = FAIR;
   add("A new padlocked row in a board's menu", `${signedInBelow}, on a board that is in the Shop`, SHOP_COPY.rack.makePrivate);
-  lockWindow("Make Private", "private-boards", signedInBelow);
+  lockWindow("Make private", "private-boards", signedInBelow);
   // D-28 and D-29. The mark's word is drawn in capitals by its class.
   const privateBoards = "every shaper, on a private board, on the live site too";
   add("The tag after a private board's name, beside a crossed-out globe", privateBoards, SHOP_COPY.mark.privateWord.toUpperCase());

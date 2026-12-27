@@ -126,7 +126,7 @@ test.describe("the founder's own hidden board, from its ⋯ menu on his rack", (
     await shopStandIn(page, "founder");
   });
 
-  test("u1. a board he hid offers Unhide, and one press puts it back In the Shop with Make public ticked, after a reload too", async ({
+  test("u1. a board he hid offers Unhide, and one press puts it back in the Shop, where the menu says Board is public - Make private, after a reload too", async ({
     page,
   }, testInfo) => {
     await openRack(page);
@@ -137,7 +137,7 @@ test.describe("the founder's own hidden board, from its ⋯ menu on his rack", (
     const unhide = menu.locator("[data-rack-unhide]");
     await expect(unhide).toHaveText(SHOP_COPY.rack.unhide);
     await expect(menu.locator("[data-rack-make-public]")).toHaveCount(0);
-    // It stands where Make public would: after Save board as file…, before the lock row.
+    // It stands where the Shop row would: after Save board as file…, before the lock row.
     const rows = (await menu.locator('[role="menuitem"], [role="menuitemcheckbox"]').allTextContents()).map((row) => row.trim());
     const at = rows.indexOf(SHOP_COPY.rack.unhide);
     expect(rows[at - 1]).toBe(RACK_COPY.saveAsFile);
@@ -149,17 +149,16 @@ test.describe("the founder's own hidden board, from its ⋯ menu on his rack", (
     await look(page, "rack-after-unhide");
 
     menu = await openMenu(page, HIDDEN.name);
-    const ticked = menu.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.inShop });
-    await expect(ticked).toHaveAttribute("aria-checked", "true");
+    await expect(menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePrivate })).toHaveCount(1);
     await expect(menu.locator("[data-rack-unhide]")).toHaveCount(0);
     await closeMenu(page);
 
-    // The server kept it: after a reload the board still stands In the Shop with its tick.
+    // The server kept it: after a reload the board still stands in the Shop, and its menu says so.
     await openRack(page);
     await turnBoard(page, testInfo.project.name, HIDDEN.id);
     await expectCaptionShop(page, HIDDEN.name, HIDDEN, SHOP_COPY.mark.public, SERVER);
     menu = await openMenu(page, HIDDEN.name);
-    await expect(menu.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.inShop })).toHaveAttribute("aria-checked", "true");
+    await expect(menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePrivate })).toHaveCount(1);
     await expect(menu.locator("[data-rack-unhide]")).toHaveCount(0);
     await closeMenu(page);
   });
@@ -328,7 +327,7 @@ test.describe("on the rack, nobody but the founder gets Unhide", () => {
     await freshPracticeRack(page);
   });
 
-  test("n3. a signed-out visitor without the premium mark: the crossed eye, and no Unhide or Make public row", async ({
+  test("n3. a signed-out visitor without the premium mark: the crossed eye, and no Unhide or Shop row", async ({
     page,
   }, testInfo) => {
     await openRack(page);
@@ -337,10 +336,12 @@ test.describe("on the rack, nobody but the founder gets Unhide", () => {
     const menu = await openMenu(page, HIDDEN.name);
     await expect(menu.locator("[data-rack-unhide]")).toHaveCount(0);
     await expect(menu.locator("[data-rack-make-public]")).toHaveCount(0);
+    // And no words about where it stands: the crossed eye says that.
+    await expect(menu.locator("[data-rack-shop-state]")).toHaveCount(0);
     await closeMenu(page);
   });
 
-  test("n4. a premium shaper who is not the founder: the crossed eye, and no Unhide or Make public row", async ({
+  test("n4. a premium shaper who is not the founder: the crossed eye, and no Unhide or Shop row", async ({
     page,
   }, testInfo) => {
     await brandStandIn(page, "wide");
@@ -351,6 +352,8 @@ test.describe("on the rack, nobody but the founder gets Unhide", () => {
     const menu = await openMenu(page, HIDDEN.name);
     await expect(menu.locator("[data-rack-unhide]")).toHaveCount(0);
     await expect(menu.locator("[data-rack-make-public]")).toHaveCount(0);
+    // And no words about where it stands: the crossed eye says that.
+    await expect(menu.locator("[data-rack-shop-state]")).toHaveCount(0);
     await closeMenu(page);
   });
 });

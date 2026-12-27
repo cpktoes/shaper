@@ -260,7 +260,7 @@ test.describe("See the app as (dev server)", () => {
     await expectBrandOpen(dialog);
   });
 
-  test("tp7. Low tier on the practice rack: a board's tick goes both ways, while YOUR BRAND stays locked", async ({ page }) => {
+  test("tp7. Low tier on the practice rack: a board goes public and private again from its menu, while YOUR BRAND stays locked", async ({ page }) => {
     const COUNT = 16;
     const FIRST = standInRackRows(COUNT)[0];
     await freshPracticeRack(page);
@@ -277,20 +277,20 @@ test.describe("See the app as (dev server)", () => {
       return menu;
     };
 
-    // The low tier has private boards: the tick, not the one-way Make public…
+    // The low tier has private boards: the row that goes both ways, not the one-way Make public…
     let menu = await openMenu();
     await expect(menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePublicDots })).toHaveCount(0);
-    const row = menu.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.makePublic });
-    await expect(row).toHaveAttribute("aria-checked", "false");
+    const row = menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePublic });
+    await expect(row).toHaveCount(1);
     await row.click();
     await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(caption.getByRole("img", { name: SHOP_COPY.mark.public })).toBeVisible(SERVER);
 
     // And back: the server's own check lets the low tier make it private again.
     menu = await openMenu();
-    const ticked = menu.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.inShop });
-    await expect(ticked).toHaveAttribute("aria-checked", "true");
-    await ticked.click();
+    const back = menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePrivate });
+    await expect(back).toHaveCount(1);
+    await back.click();
     await expect(page.getByRole("menu")).toHaveCount(0);
     // Private again: the PRIVATE tag in the globe's place (Phase 27, D-28).
     await expect(caption.locator("[data-shop-mark]")).toHaveCount(1);

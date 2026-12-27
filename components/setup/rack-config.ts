@@ -97,27 +97,25 @@ export function rackPrivateCountText({
   return allowance === null ? null : RACK_COPY.privateUsed(used, allowance);
 }
 
-/** The Shop row a saved board's ⋯ menu offers: the premium tick, the one-way `Make public…`, the founder's Unhide, the
- * padlocked Make Private, or none. */
-export type RackShopRow = "tick" | "one-way" | "unhide" | "locked-private" | null;
+/** The Shop row a saved board's ⋯ menu shows: the one that goes both ways, the one-way `Make public…`, the padlocked Make
+ * private, the words alone with nothing to press, the founder's Unhide, or none. */
+export type RackShopRow = "toggle" | "one-way" | "locked-private" | "words" | "unhide" | null;
 
 /**
- * Which Shop row a saved board's ⋯ menu offers — the one rule, read by `rack-card-menu.tsx`. Phase 21's rows are
- * unchanged: a premium shaper's private or public board offers the tick that goes both ways (D-03); without the mark, a
- * private board offers the one-way `Make public…` (D-01) and a public one offers nothing; a board the founder hid offers
- * no Make public row to anyone (D-17, D-26). The one addition (quick 261213-363, the founder's ruling of 2026-12-13): on
- * the founder's own rack, a board he hid offers Unhide in that place. `canUnhide` is the server's word on whether this is
- * the founder, and it changes nothing for a board that is not hidden.
- *
- * Phase 27 (D-13): once charging has started, a signed-in shaper whose plan has no private boards gets the padlocked Make
- * Private row on a public board, where the menu offered nothing before. It explains which plan private boards come with
- * and changes nothing. `privateLocked` says whether that is so; left out, or false, every answer is exactly as it was. It
- * is false with the go-live switch off or at interim, for a visitor, and for a shaper whose record could not be read
- * (D-16), so a paying shaper is never told they have no plan.
- *
- * D-24 (the founder, 2026-12-25): while a shaper's plan can't be read, the menu offers no Shop row at all, whichever state
- * the switch is in. The one-way box says a board "can't be made private again", which is untrue for a shaper whose plan
- * has private boards. The founder's Unhide stays: it asks nothing of a plan.
+ * Which Shop row a saved board's ⋯ menu shows: the one rule, read by `rack-card-menu.tsx` (quick 261226-svh, D-01). The
+ * menu always says where a board that is not hidden stands, and offers a press only where there is one to make:
+ * - a board the founder hid has no row, except on the founder's own rack, where it offers Unhide (Phase 21 D-17, D-26;
+ *   quick 261213-363). `canUnhide` is the server's word on whether this is the founder, and it changes nothing for a board
+ *   that is not hidden;
+ * - while a shaper's plan can't be read, the words alone, whichever state the switch is in (Phase 27, D-24, the founder,
+ *   2026-12-25). The one-way box says a board "can't be made private again", which is untrue for a shaper whose plan has
+ *   private boards;
+ * - a plan with private boards goes both ways, public or private at once (Phase 21, D-03);
+ * - without them, a private board offers the one-way `Make public…`, which opens its box (Phase 21, D-01);
+ * - and a public one says so in words only, or, once charging has started, offers a signed-in shaper the padlocked Make
+ *   private, which explains which plan private boards come with and changes nothing (Phase 27, D-13). `privateLocked` says
+ *   whether that is so. It is false with the go-live switch off or at interim, for a visitor, and for a shaper whose record
+ *   could not be read (D-16), so a paying shaper is never told they have no plan.
  */
 export function rackShopRowOf({
   shop,
@@ -133,10 +131,28 @@ export function rackShopRowOf({
   planUnread?: boolean;
 }): RackShopRow {
   if (shop === "hidden") return canUnhide ? "unhide" : null;
-  if (planUnread) return null;
-  if (premium) return "tick";
+  if (planUnread) return "words";
+  if (premium) return "toggle";
   if (shop === "private") return "one-way";
-  return privateLocked ? "locked-private" : null;
+  return privateLocked ? "locked-private" : "words";
+}
+
+/** The words on that row: where the board stands, then what the press does, in the founder's words of 2026-12-26 (quick
+ * 261226-svh, D-01). The padlocked row reads exactly as the open one does. */
+export function rackShopRowWords({ row, shop }: { row: Exclude<RackShopRow, null>; shop: RackShopState }): string {
+  const words = SHOP_COPY.rack;
+  switch (row) {
+    case "toggle":
+      return shop === "public" ? words.makePrivate : words.makePublic;
+    case "one-way":
+      return words.makePublicDots;
+    case "locked-private":
+      return words.makePrivate;
+    case "words":
+      return shop === "public" ? words.isPublic : words.isPrivate;
+    case "unhide":
+      return words.unhide;
+  }
 }
 
 /**

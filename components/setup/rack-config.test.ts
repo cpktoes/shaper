@@ -13,6 +13,7 @@ import {
   countedPrivateAllowance,
   rackPrivateCountText,
   rackShopRowOf,
+  rackShopRowWords,
 } from "./rack-config";
 import { toHandoff, entitlementsFor, type TierView } from "@/lib/entitlements/reader";
 import { LIMITS } from "@/lib/entitlements/tier-table";
@@ -244,80 +245,94 @@ describe("the rack's words file stays importable by the browser tests", () => {
   });
 });
 
-describe("rackShopRowOf: which Shop row a saved board's ⋯ menu offers (Phase 21; quick 261213-363)", () => {
-  // Every combination of where the board stands, the premium mark and the founder's mark: twelve rows.
+describe("the Shop row of a saved board's ⋯ menu: where the board stands, then what the press does (quick 261226-svh, D-01)", () => {
+  // Every combination of where the board stands, private boards on the plan and the founder's mark: twelve rows, each with
+  // the words the founder asked for on 2026-12-26, typed out.
   const TABLE = [
-    { shop: "private", premium: false, canUnhide: false, row: "one-way" },
-    { shop: "private", premium: false, canUnhide: true, row: "one-way" },
-    { shop: "private", premium: true, canUnhide: false, row: "tick" },
-    { shop: "private", premium: true, canUnhide: true, row: "tick" },
-    { shop: "public", premium: false, canUnhide: false, row: null },
-    { shop: "public", premium: false, canUnhide: true, row: null },
-    { shop: "public", premium: true, canUnhide: false, row: "tick" },
-    { shop: "public", premium: true, canUnhide: true, row: "tick" },
-    { shop: "hidden", premium: false, canUnhide: false, row: null },
-    { shop: "hidden", premium: false, canUnhide: true, row: "unhide" },
-    { shop: "hidden", premium: true, canUnhide: false, row: null },
-    { shop: "hidden", premium: true, canUnhide: true, row: "unhide" },
+    { shop: "private", premium: false, canUnhide: false, row: "one-way", words: "Board is private - Make public…" },
+    { shop: "private", premium: false, canUnhide: true, row: "one-way", words: "Board is private - Make public…" },
+    { shop: "private", premium: true, canUnhide: false, row: "toggle", words: "Board is private - Make public" },
+    { shop: "private", premium: true, canUnhide: true, row: "toggle", words: "Board is private - Make public" },
+    { shop: "public", premium: false, canUnhide: false, row: "words", words: "Board is public" },
+    { shop: "public", premium: false, canUnhide: true, row: "words", words: "Board is public" },
+    { shop: "public", premium: true, canUnhide: false, row: "toggle", words: "Board is public - Make private" },
+    { shop: "public", premium: true, canUnhide: true, row: "toggle", words: "Board is public - Make private" },
+    { shop: "hidden", premium: false, canUnhide: false, row: null, words: null },
+    { shop: "hidden", premium: false, canUnhide: true, row: "unhide", words: "Unhide" },
+    { shop: "hidden", premium: true, canUnhide: false, row: null, words: null },
+    { shop: "hidden", premium: true, canUnhide: true, row: "unhide", words: "Unhide" },
   ] as const;
 
-  for (const { shop, premium, canUnhide, row } of TABLE) {
-    it(`a ${shop} board, ${premium ? "premium" : "no premium mark"}, ${canUnhide ? "the founder" : "not the founder"}: ${row ?? "no row"}`, () => {
-      expect(rackShopRowOf({ shop, premium, canUnhide })).toBe(row);
+  /** The row a menu offers and the words on it, or null for no row. */
+  const read = (standing: Parameters<typeof rackShopRowOf>[0]) => {
+    const row = rackShopRowOf(standing);
+    return { row, words: row === null ? null : rackShopRowWords({ row, shop: standing.shop }) };
+  };
+
+  for (const { shop, premium, canUnhide, row, words } of TABLE) {
+    const plan = premium ? "private boards on the plan" : "no private boards on the plan";
+    it(`a ${shop} board, ${plan}, ${canUnhide ? "the founder" : "not the founder"}: ${words ?? "no row"}`, () => {
+      expect(read({ shop, premium, canUnhide })).toEqual({ row, words });
     });
   }
 
   it("the founder's mark changes nothing for a board that is not hidden", () => {
     for (const shop of ["private", "public"] as const) {
       for (const premium of [false, true]) {
-        expect(rackShopRowOf({ shop, premium, canUnhide: true })).toBe(rackShopRowOf({ shop, premium, canUnhide: false }));
+        expect(read({ shop, premium, canUnhide: true })).toEqual(read({ shop, premium, canUnhide: false }));
       }
     }
   });
 
   // Phase 27 (D-13): once charging has started, a signed-in shaper whose plan has no private boards.
-  it("private boards locked: a public board gets the padlocked Make Private row, founder or not", () => {
+  it("private boards locked: a public board gets the padlocked row in the same words as the open one, founder or not", () => {
     for (const canUnhide of [false, true]) {
-      expect(rackShopRowOf({ shop: "public", premium: false, canUnhide, privateLocked: true })).toBe("locked-private");
+      expect(read({ shop: "public", premium: false, canUnhide, privateLocked: true })).toEqual({
+        row: "locked-private",
+        words: "Board is public - Make private",
+      });
     }
   });
 
-  it("private boards locked: a private board keeps today's one-way row, and a hidden board keeps today's answer", () => {
-    expect(rackShopRowOf({ shop: "private", premium: false, canUnhide: false, privateLocked: true })).toBe("one-way");
+  it("private boards locked: a private board keeps the one-way row, and a hidden board keeps its answer", () => {
+    expect(read({ shop: "private", premium: false, canUnhide: false, privateLocked: true })).toEqual({
+      row: "one-way",
+      words: "Board is private - Make public…",
+    });
     expect(rackShopRowOf({ shop: "hidden", premium: false, canUnhide: true, privateLocked: true })).toBe("unhide");
     expect(rackShopRowOf({ shop: "hidden", premium: false, canUnhide: false, privateLocked: true })).toBeNull();
   });
 
-  it("a plan with private boards gets the tick, whatever privateLocked says", () => {
+  it("a plan with private boards goes both ways, whatever privateLocked says", () => {
     for (const shop of ["private", "public"] as const) {
-      expect(rackShopRowOf({ shop, premium: true, canUnhide: false, privateLocked: true })).toBe("tick");
+      expect(rackShopRowOf({ shop, premium: true, canUnhide: false, privateLocked: true })).toBe("toggle");
     }
   });
 
-  it("privateLocked false (the switch off or at interim, a visitor, or a record that could not be read) is today's menu in every case", () => {
-    for (const { shop, premium, canUnhide, row } of TABLE) {
-      expect(rackShopRowOf({ shop, premium, canUnhide, privateLocked: false })).toBe(row);
+  it("privateLocked false (the switch off or at interim, or a visitor) is the table above in every case", () => {
+    for (const { shop, premium, canUnhide, row, words } of TABLE) {
+      expect(read({ shop, premium, canUnhide, privateLocked: false })).toEqual({ row, words });
     }
   });
 
-  // D-24 (the founder, 2026-12-25): the one-way box is untrue for a shaper whose plan has private boards.
-  it("a plan that can't be read: no Shop row on a private or public board, whatever else is said", () => {
-    for (const shop of ["private", "public"] as const) {
+  // Phase 27, D-24 (the founder, 2026-12-25): the one-way box is untrue for a shaper whose plan has private boards.
+  it("a plan that can't be read: the words alone on a private or public board, whatever else is said", () => {
+    for (const [shop, words] of [["private", "Board is private"], ["public", "Board is public"]] as const) {
       for (const premium of [false, true]) {
         for (const canUnhide of [false, true]) {
           for (const privateLocked of [false, true]) {
-            expect(rackShopRowOf({ shop, premium, canUnhide, privateLocked, planUnread: true })).toBeNull();
+            expect(read({ shop, premium, canUnhide, privateLocked, planUnread: true })).toEqual({ row: "words", words });
           }
         }
       }
     }
   });
 
-  it("a plan that can't be read leaves the founder's Unhide alone, and planUnread false is today's menu", () => {
+  it("a plan that can't be read leaves a hidden board alone, and planUnread false is the table above", () => {
     expect(rackShopRowOf({ shop: "hidden", premium: false, canUnhide: true, planUnread: true })).toBe("unhide");
     expect(rackShopRowOf({ shop: "hidden", premium: false, canUnhide: false, planUnread: true })).toBeNull();
-    for (const { shop, premium, canUnhide, row } of TABLE) {
-      expect(rackShopRowOf({ shop, premium, canUnhide, planUnread: false })).toBe(row);
+    for (const { shop, premium, canUnhide, row, words } of TABLE) {
+      expect(read({ shop, premium, canUnhide, planUnread: false })).toEqual({ row, words });
     }
   });
 });

@@ -87,7 +87,7 @@ async function openMenu(page: Page, name: string) {
   return menu;
 }
 
-/** A shaper without the premium mark makes a board public: ⋯ → Make public… → the one-way confirm's Make Public. */
+/** A shaper without the premium mark makes a board public: ⋯ → Board is private - Make public… → the one-way confirm's Make Public. */
 async function makePublic(page: Page, name: string) {
   const menu = await openMenu(page, name);
   await menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePublicDots }).click();
@@ -454,7 +454,7 @@ test.describe("the mark follows the rack while the board is open", () => {
     await expect(topRowMark(page, SHOP_COPY.mark.pagePrivate)).toHaveCount(0);
   });
 
-  test("pm5. a premium shaper's tick on the open board brings the globe, and the tick again brings the private mark back", async ({
+  test("pm5. a premium shaper's Make public on the open board brings the globe, and Make private brings the private mark back", async ({
     page,
   }) => {
     await brandStandIn(page, "wide");
@@ -464,25 +464,21 @@ test.describe("the mark follows the rack while the board is open", () => {
 
     await backToRack(page);
     let menu = await openMenu(page, FIRST.name);
-    await menu.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.makePublic }).click();
+    await menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePublic }).click();
     await expect(page.getByRole("menu")).toHaveCount(0);
-    // The server's yes reaches the rack's tick first; the open board follows it.
+    // The server's yes reaches the rack's menu first; the open board follows it.
     menu = await openMenu(page, FIRST.name);
-    await expect(menu.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.inShop })).toHaveAttribute("aria-checked", "true", SERVER);
+    await expect(menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePrivate })).toHaveCount(1, SERVER);
     await page.keyboard.press("Escape");
     await goToScreen(page, "TEMPLATE", "/design/outline");
     await expect(topRowMark(page, SHOP_COPY.mark.pagePublic)).toBeVisible(SERVER);
 
     await backToRack(page);
     menu = await openMenu(page, FIRST.name);
-    await menu.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.inShop }).click();
+    await menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePrivate }).click();
     await expect(page.getByRole("menu")).toHaveCount(0);
     menu = await openMenu(page, FIRST.name);
-    await expect(menu.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.makePublic })).toHaveAttribute(
-      "aria-checked",
-      "false",
-      SERVER,
-    );
+    await expect(menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePublic })).toHaveCount(1, SERVER);
     await page.keyboard.press("Escape");
     await goToScreen(page, "TEMPLATE", "/design/outline");
     await expect(savedFace(page)).toHaveCount(1);
@@ -592,19 +588,19 @@ test.describe("the open board goes back when its Shop choice fails", () => {
 
   const barMark = (page: Page, words: string) => visibleBar(page).getByRole("img", { name: words });
 
-  test("pm17. a public board ticked private and opened at once says nothing of being private once the request fails", async ({
+  test("pm17. a public board made private and opened at once says nothing of being private once the request fails", async ({
     page,
   }) => {
     await brandStandIn(page, "wide");
     await openRack(page);
     const menu = await openMenu(page, FIRST.name);
-    await saved(page, () => menu.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.makePublic }).click());
+    await saved(page, () => menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePublic }).click());
     // Opened afresh, so the rack's own row for the board is the public one.
     await openRack(page);
 
     const request = await holdNextSave(page);
     const again = await openMenu(page, FIRST.name);
-    await again.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.inShop }).click();
+    await again.getByRole("menuitem", { name: SHOP_COPY.rack.makePrivate }).click();
     await openFromCaption(page, FIRST.name);
     // Opened the way the shaper just left it, before the server has answered.
     await expect(barMark(page, SHOP_COPY.mark.pagePrivate)).toBeVisible(SERVER);
@@ -614,7 +610,7 @@ test.describe("the open board goes back when its Shop choice fails", () => {
     await expect(barMark(page, SHOP_COPY.mark.pagePrivate)).toHaveCount(0);
   });
 
-  test("pm18. a private board ticked public and opened at once goes back to private when the server refuses its name", async ({
+  test("pm18. a private board made public and opened at once goes back to private when the server refuses its name", async ({
     page,
   }) => {
     await brandStandIn(page, "wide");
@@ -628,7 +624,7 @@ test.describe("the open board goes back when its Shop choice fails", () => {
 
     const request = await holdNextSave(page);
     const again = await openMenu(page, "Sh1t Stick");
-    await again.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.makePublic }).click();
+    await again.getByRole("menuitem", { name: SHOP_COPY.rack.makePublic }).click();
     await openFromCaption(page, "Sh1t Stick");
     await expect(barMark(page, SHOP_COPY.mark.pagePublic)).toBeVisible(SERVER);
 
@@ -664,12 +660,12 @@ test.describe("the open board goes back when its Shop choice fails", () => {
     await brandStandIn(page, "wide");
     await openRack(page);
     const menu = await openMenu(page, FIRST.name);
-    await saved(page, () => menu.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.makePublic }).click());
+    await saved(page, () => menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePublic }).click());
     await openRack(page);
 
     const request = await holdNextSave(page);
     const again = await openMenu(page, FIRST.name);
-    await again.getByRole("menuitemcheckbox", { name: SHOP_COPY.rack.inShop }).click();
+    await again.getByRole("menuitem", { name: SHOP_COPY.rack.makePrivate }).click();
     await openFromCaption(page, FIRST.name);
     await backToRack(page);
     await turnBoard(page, testInfo.project.name, SECOND.id);

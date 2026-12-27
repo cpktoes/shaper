@@ -86,20 +86,25 @@ export const SHOP_COPY = {
     failed: "Couldn't hide this board — try again.",
   },
   rack: {
-    makePublic: "Make public",
+    /** The ⋯ menu's row says where the board stands, then what the press does, in the founder's words of 2026-12-26 (quick
+     * 261226-svh). Which of these five shows is `rackShopRowWords`' one rule. This one: a private board, made public at once. */
+    makePublic: "Board is private - Make public",
     /** The ⋯ menu's row on a board the founder hid, on his own rack, where Make public would stand (quick 261213-363, the
      * founder's ruling of 2026-12-13). */
     unhide: "Unhide",
-    inShop: "In the Shop",
-    makePublicDots: "Make public…",
+    /** A private board whose shaper has no private boards: the ellipsis says a box follows. */
+    makePublicDots: "Board is private - Make public…",
+    /** A public board made private at once; or, once charging has started, the same words with the padlock for a shaper whose
+     * plan has no private boards (Phase 27, D-13), where the press opens the lock window and changes nothing. */
+    makePrivate: "Board is public - Make private",
+    /** Where the board stands, with nothing to press: words only. */
+    isPublic: "Board is public",
+    isPrivate: "Board is private",
     confirmTitle: (name: string) => `Make "${name}" public?`,
     confirmBody:
       "It joins the Community Board Shop, where any shaper can see it, rate it and open a copy. It can't be made private again — only deleted.",
     keepPrivate: "Keep Private",
     confirmAction: "Make Public",
-    /** The ⋯ menu's padlocked row on a public board, once charging has started, for a shaper whose plan has no private
-     * boards (Phase 27, D-13). It opens the lock window and changes nothing. */
-    makePrivate: "Make Private",
     publicFailed: "Couldn't make this board public — try again.",
     toggleFailed: "Couldn't save — try again.",
     /** A copy's own line under Last touched on the rack card, in the preview's own words (quick 261214-kh4, the founder
