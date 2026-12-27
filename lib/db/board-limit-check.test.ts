@@ -85,14 +85,14 @@ describe("a failure in words that never quote the database", () => {
     const wrapped = new Error("Failed query: select made-up-host.neon.invalid\nparams: check-board-limits-abc", {
       cause: driverError("42883"),
     });
-    expect(describeCheckFailure(wrapped)).toBe("a Error (from a NeonDbError, code 42883)");
+    expect(describeCheckFailure(wrapped)).toBe("an Error (from a NeonDbError, code 42883)");
   });
 
   it("drops a code or a name that is not a plain short word, since it could hold the host", () => {
     expect(describeCheckFailure(driverError("ep-made-up-host.neon.invalid"))).toBe("a NeonDbError");
     const odd = driverError("42883");
     odd.name = "ep-made-up-host.neon.invalid";
-    expect(describeCheckFailure(odd)).toBe("a error, code 42883");
+    expect(describeCheckFailure(odd)).toBe("an error, code 42883");
   });
 
   it("answers the check's own surprise in the check's own words", () => {

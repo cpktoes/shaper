@@ -40,7 +40,8 @@ function kindAndCode(error: unknown): string {
   const kind = PLAIN_WORD.test(named) ? named : "error";
   const raw = typeof error === "object" && error !== null && "code" in error ? (error as { code: unknown }).code : undefined;
   const code = (typeof raw === "string" || typeof raw === "number") && PLAIN_WORD.test(String(raw)) ? String(raw) : null;
-  return code === null ? `a ${kind}` : `a ${kind}, code ${code}`;
+  const words = `${/^[aeiou]/i.test(kind) ? "an" : "a"} ${kind}`;
+  return code === null ? words : `${words}, code ${code}`;
 }
 
 /**
