@@ -13,7 +13,8 @@
  * node_modules. No database.) The output is generated and must never be hand-edited.
  *
  * Each figure is `summarizeDesign(fields).volumeLitres.toPrecision(17)`, a string, so the test compares every digit a
- * double holds.
+ * double holds. The provenance names the commit whose code made the figures; where the maths or the test boards under
+ * lib/geometry are not committed yet, it says so, because that commit's own code would not make them.
  */
 import { execSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
@@ -26,7 +27,11 @@ const OUTPUT = path.resolve(process.cwd(), "lib/geometry/__fixtures__/phase17-ch
 
 function headCommit(): string {
   try {
-    return execSync("git rev-parse --short=8 HEAD", { encoding: "utf8" }).trim();
+    const head = execSync("git rev-parse --short=8 HEAD", { encoding: "utf8" }).trim();
+    const uncommitted = execSync("git status --porcelain -- lib/geometry ':(exclude)*.json' ':(exclude)*.test.ts'", {
+      encoding: "utf8",
+    }).trim();
+    return uncommitted ? `${head} with uncommitted changes under lib/geometry` : head;
   } catch {
     return "unknown";
   }
