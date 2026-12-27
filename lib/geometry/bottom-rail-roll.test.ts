@@ -406,17 +406,21 @@ describe("what follows a Rail Roll, with no formula of its own (quick 261125-mf8
     }
   });
 
-  it("the litres fall with a roll, and fall again with a bigger one; on the Longboard's Symmetrical rail a roll never adds any", () => {
+  it("the litres fall with a roll, and fall again with a bigger one; on the Longboard's Symmetrical rail a small roll takes nothing and a deeper one does", () => {
     for (const { id, fields, board } of PRESETS) {
-      const litres = [0, 1 / 8, 1 / 4].map((r) => {
+      const litresAt = (r: number) => {
         const patch = r > 0 ? { railRoll: inchesToMm(r) } : {};
         return summarizeDesign({ ...fields, bottom: noseBottom(board, "Blended Nose Concave", patch) }).volumeLitres;
-      });
+      };
+      const litres = [0, 1 / 8, 1 / 4].map(litresAt);
       if (id === "longboard") {
-        // Its nose rail is Symmetrical: the rail's own roll already goes deeper than a small Rail Roll, which then takes
-        // nothing (quick 261226-skr, D-01, D-02).
-        expect(litres[1], id).toBeLessThanOrEqual(litres[0]);
-        expect(litres[2], id).toBeLessThanOrEqual(litres[1]);
+        // Its nose rail is Symmetrical: the rail's own roll already goes deeper than a 1/8" or 1/4" Rail Roll, which then
+        // takes nothing at all. From 3/8" the roll reaches past it (quick 261226-skr, D-01, D-02).
+        expect(litres[1], id).toBe(litres[0]);
+        expect(litres[2], id).toBe(litres[0]);
+        const deeper = [3 / 8, 1 / 2].map(litresAt);
+        expect(deeper[0], id).toBeLessThan(litres[0]);
+        expect(deeper[1], id).toBeLessThan(deeper[0]);
         continue;
       }
       expect(litres[1], id).toBeLessThan(litres[0]);
