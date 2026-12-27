@@ -13,6 +13,7 @@ import {
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
 import { SHOP_COPY } from "../lib/shop/shop-copy";
 import { brandStandIn } from "./helpers/brand";
+import { hideDevBadge } from "./helpers/dev-badge";
 import { asShaper, asVisitor } from "./helpers/plan";
 import { freshPracticeRack } from "./helpers/practice-rack";
 import { tierView } from "./helpers/tier";
@@ -460,4 +461,50 @@ test.describe("the caption marks (UI E16, D-24)", () => {
     if (!after) throw new Error("no box for Shape a New Board");
     expect(Math.abs(after.y + after.height - (heading.y + heading.height))).toBeLessThanOrEqual(1.5);
   });
+});
+
+/**
+ * Pictures for the founder's look (quick 261226-svh): the whole window with the first board's menu open, one per case, on a
+ * computer and an iPhone, saved in the folder `LOOK_SHOTS` names. A plan that can't be read has no stand-in, so it has no
+ * picture: it is drawn as the live site's public board is.
+ */
+test.describe("the menu, pictured (only when LOOK_SHOTS is set)", () => {
+  const SHOTS: { name: string; plan: "free" | "low" | "high" | null; public: boolean; words: string }[] = [
+    { name: "1-live-site-private-board", plan: null, public: false, words: SHOP_COPY.rack.makePublicDots },
+    { name: "2-live-site-public-board", plan: null, public: true, words: SHOP_COPY.rack.isPublic },
+    { name: "3-good-private-board", plan: "low", public: false, words: SHOP_COPY.rack.makePublic },
+    { name: "4-good-public-board", plan: "low", public: true, words: SHOP_COPY.rack.makePrivate },
+    { name: "5-fair-public-board-padlocked", plan: "free", public: true, words: SHOP_COPY.rack.makePrivate },
+    { name: "6-epic-private-board", plan: "high", public: false, words: SHOP_COPY.rack.makePublic },
+    { name: "7-epic-public-board", plan: "high", public: true, words: SHOP_COPY.rack.makePrivate },
+  ];
+
+  for (const shot of SHOTS) {
+    test(`mp10. a picture of the menu: ${shot.name}`, async ({ page }, testInfo) => {
+      const folder = process.env.LOOK_SHOTS;
+      test.skip(!folder, "pictures only on request");
+      test.skip(testInfo.project.name === "android", "a computer and an iPhone");
+      test.setTimeout(240_000);
+      await hideDevBadge(page);
+      await quietRack(page);
+      if (shot.plan) await asShaper(page, shot.plan);
+      await page.goto(`${RACK_STAND_IN_ROUTE}?boards=3`);
+      await expect(page.locator("[data-rack-art][data-turn]")).toHaveCount(3, SERVER);
+      if (shot.public) {
+        // Whatever the plan, the first press of the Shop row makes the board public; without private boards its box asks first.
+        const first = await openMenu(page, FIRST.name);
+        await first.locator("[data-rack-make-public]").click();
+        const confirm = page.locator("[data-make-public-dialog]");
+        if (shot.plan === null || shot.plan === "free") await confirm.getByRole("button", { name: SHOP_COPY.rack.confirmAction }).click();
+        await expect(confirm).toHaveCount(0, SERVER);
+        await expect(captionMark(page, FIRST.name, SHOP_COPY.mark.public)).toBeVisible(SERVER);
+      }
+      const menu = await openMenu(page, FIRST.name);
+      await expect(menu).toContainText(shot.words);
+      await menu.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
+      const box = (await menu.boundingBox())!;
+      console.log(`[mp10] ${shot.name}-${testInfo.project.name} ${[box.x, box.y, box.width, box.height].map((n) => n.toFixed(1)).join(" ")}`);
+      await page.screenshot({ path: join(folder!, `${shot.name}-${testInfo.project.name}.png`), animations: "disabled" });
+    });
+  }
 });

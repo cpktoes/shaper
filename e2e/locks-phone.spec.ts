@@ -6,7 +6,7 @@ import { PHOTO_GUIDE_COPY } from "../components/outline/photo-guide-copy";
 import { BOARD_FILE_COPY } from "../components/setup/board-file-copy";
 import { RACK_COPY } from "../components/setup/rack-config";
 import { lockTierOf } from "../lib/entitlements/lock";
-import { TIER_NAMES, type FeatureId } from "../lib/entitlements/tier-table";
+import { LIMITS, TIER_NAMES, type FeatureId } from "../lib/entitlements/tier-table";
 import { brdFile } from "../lib/export/brd";
 import { BRD_FIT_COPY } from "../lib/export/brd-fit-preview";
 import { phase16Boards } from "../lib/geometry/__fixtures__/phase16-boards";
@@ -185,6 +185,31 @@ async function walkLockWindow(page: Page, control: Locator, subject: LockSubject
   await expect(dialog).toHaveCount(0, WINDOW_GONE);
   await expect(back, `the focus goes back to what opened the ${subject} window`).toBeFocused();
   await expect(note(page), `no hover note is left after the ${subject} window`).toHaveCount(0);
+}
+
+/** The words, and nothing else, each stand on one line, in the order drawn, and none is cut off by the row's edge. */
+async function expectOneLineEach(row: Locator, lines: readonly string[], what: string): Promise<void> {
+  const read = await row.evaluate((el) => {
+    const drawn: { words: string; lines: number }[] = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const tops = new Set(Array.from(range.getClientRects(), (rect) => Math.round(rect.top)));
+      drawn.push({ words: node.textContent ?? "", lines: tops.size });
+    }
+    return { drawn, cut: el.scrollWidth - el.clientWidth };
+  });
+  expect(read.drawn, `${what}: its words, each on one line`).toEqual(lines.map((words) => ({ words, lines: 1 })));
+  expect(read.cut, `${what}: its words fit`).toBeLessThanOrEqual(1);
+}
+
+/** A board's menu is no wider than it needs to be and stands inside the screen from left to right. */
+async function expectMenuNarrow(page: Page, menu: Locator, what: string): Promise<void> {
+  const box = await boxOf(menu);
+  expect(box.right - box.left, `${what}: how wide it is`).toBeLessThanOrEqual(260);
+  expect(box.left, `${what}: its left edge`).toBeGreaterThanOrEqual(0);
+  expect(box.right, `${what}: its right edge`).toBeLessThanOrEqual(page.viewportSize()!.width);
 }
 
 /* -- reaching each control ----------------------------------------------------------------------- */
@@ -367,7 +392,7 @@ test.describe("the locks on a phone (plan 27-09)", () => {
         await expect(settings).toBeVisible();
       });
 
-      test("ph7. the Board Rack: a public board's Make Private fits its menu, and its window fits the screen", async ({ page }) => {
+      test("ph7. the Board Rack: a public board's padlocked Make private fits its menu, and its window fits the screen", async ({ page }) => {
         const board = standInRackRows(16)[0];
         await asShaper(page, "free");
         await page.goto(`${RACK_STAND_IN_ROUTE}?boards=16`, SERVER);
@@ -391,12 +416,51 @@ test.describe("the locks on a phone (plan 27-09)", () => {
         await settled(menu);
         const row = page.locator("[data-rack-make-private]");
         await expectNamed(row, SHOP_COPY.rack.makePrivate, "private-boards");
-        await expectReachable(page, row, menu, "Make Private");
+        await expectMenuNarrow(page, menu, "FAIR's menu");
+        await expectOneLineEach(row, [SHOP_COPY.rack.makePrivate], "the padlocked row");
+        await expectReachable(page, row, menu, "the padlocked row");
         const box = await boxOf(row);
         expect(box.bottom - box.top).toBeGreaterThanOrEqual(THUMB);
         // The row goes with its menu, so the focus goes back to the button the menu came from.
         await walkLockWindow(page, row, "private-boards", actions);
         await expectNoSidewaysScroll(page, "the Board Rack");
+      });
+
+      test("ph7b. the Board Rack: GOOD's row, with its count under the words, fits the menu on a private board and on a public one", async ({ page }) => {
+        const board = standInRackRows(3)[0];
+        const allowance = LIMITS[lockTierOf("private-boards")].privateBoards;
+        await asShaper(page, lockTierOf("private-boards"));
+        await page.goto(`${RACK_STAND_IN_ROUTE}?boards=3`, SERVER);
+        await expect(page.locator("[data-rack-art][data-turn]")).toHaveCount(3, SERVER);
+        const actions = page.getByRole("button", { name: `Board actions for ${board.name}` });
+        await reactOwned(actions);
+        const menu = page.getByRole("menu");
+        const row = menu.locator("[data-rack-make-public]");
+        const faces = [
+          { words: SHOP_COPY.rack.makePublic, used: 3 },
+          { words: SHOP_COPY.rack.makePrivate, used: 2 },
+        ];
+        for (const { words, used } of faces) {
+          await actions.tap();
+          await expect(menu).toBeVisible();
+          await settled(menu);
+          await expectMenuNarrow(page, menu, "GOOD's menu");
+          await expectOneLineEach(row, [words, RACK_COPY.privateUsed(used, allowance)], words);
+          await expectReachable(page, row, menu, words);
+          const box = await boxOf(row);
+          expect(box.bottom - box.top, words).toBeGreaterThanOrEqual(THUMB);
+          // Told, not held: how tall the row stands and how wide the menu is, for the plan's summary.
+          const drawn = await boxOf(menu);
+          console.log(`[ph7b] ${size}: the row ${(box.bottom - box.top).toFixed(1)} tall, the menu ${(drawn.right - drawn.left).toFixed(1)} wide, ${drawn.left.toFixed(1)} from the left`);
+          await expectNoSidewaysScroll(page, "the Board Rack");
+          if (used === 3) {
+            await row.tap();
+            await expect(menu).toHaveCount(0);
+            await expect(
+              page.getByRole("group", { name: RACK_COPY.captionGroup(board.name) }).getByRole("img", { name: SHOP_COPY.mark.public }),
+            ).toBeVisible(SERVER);
+          }
+        }
       });
 
       test("ph8. a visitor at Print Order Form: Printing is free with an account fits, and both buttons can be reached", async ({ page }) => {
