@@ -47,8 +47,20 @@ Not here: checkout, trials and granted tiers (Phase 29), the founders' reward an
 - **D-10: Import never makes a private board the plan has no room for.** Today a board the Shop can't show (a name it can't show, or no display name on the account) comes in private. With the switch on, FAIR is asked for a display name first, as Save does, and a board with a name the Shop can't show is left out and named. GOOD does the same once its 5 private boards are used. EPIC is unchanged.
 
 ### After dropping a plan
-- **D-11: Over the plan's number, the rack shows the plain count and one reassuring line.** "FAIR saves 3 boards. You keep all 12, and they open, edit and print as before. To save a new one, get under 3 or see plans." Never "12 of 3 boards". It prints at the tier's level, so "print as before" must stay true for that shaper or be reworded.
+- **D-11: Over the plan's number, the rack shows the plain count and one reassuring line.** "FAIR saves 3 boards. You keep all 12, and they open, edit and print as before. To save a new one, get under 3 or see plans." Never "12 of 3 boards". It prints at the tier's level, so "print as before" must stay true for that shaper or be reworded. *(Reworded by D-15.)*
 - **D-12: Every board over the number behaves like any other.** It opens, edits, autosaves, renames, prints at the tier's level, saves as a file and can be deleted. Private boards stay private on any tier, and nothing in the database is written when a plan changes. — **Reversibility:** one-way — a board published or deleted by a plan change could never be taken back, so no code path may do it.
+
+### Rulings from planning research (2026-12-27)
+The founder answered D-13 and D-14. D-15 to D-21 are planning defaults he is told of and sees at the look.
+- **D-13: Duplicating a private board asks first when the copy would be public.** The founder's ruling. On GOOD and FAIR, a short box: "This board is private. The copy will be in the Shop." with Duplicate and Cancel. A copy of a public board goes straight through, and EPIC's copies stay private as now. Switch off or `interim`: as today.
+- **D-14: A full rack shows the window at once, before any name is asked.** The founder's ruling. Save on a never-saved board opens D-02's window straight away; Save as a File then names the file "Untitled Board" when the board has no name. A count that looks full is asked afresh at the press, so a board deleted elsewhere is not still counted. When the page did not know, the name box opens as usual and the server's refusal opens the window.
+- **D-15: The over-the-number line says "open, edit and save as before".** FAIR does not print full size, so "print as before" (D-11) is untrue: "FAIR saves 3 boards. You keep all 12, and they open, edit and save as before. To save a new one, get under 3 or see plans."
+- **D-16: The rack's heading counts saved boards only.** A board not yet saved may stand on the rack and is not in the number.
+- **D-17: The window for a refused copy has See Plans and Not Now.** It opens on My Boards already, and the board's own menu saves it as a file.
+- **D-18: The race is closed, and nothing changes when no limit applies.** Two devices saving at once can never pass the limit: a per-owner lock and a guarded write in one batch, proven by a script on the development database. No migration. Off and `interim` run today's statements.
+- **D-19: The speed to meet.** On the research's emulated phone and a production build, 100 boards are drawn no more than 2.0 s after 3 boards are, and the longest freeze is under 1.0 s. Today it is 3.3 s and 2.1 s; sending the server's own litres with each board gave 1.0 s and 0.48 s, and is this phase's fix.
+- **D-20: No surface ever says "12 of 3" or "board 4 of 3".** Over the number the strip and the window say what the plan saves and how many they have.
+- **D-21: A board Import leaves out for its name gets a name box on its row.** Typing a name the Shop can show makes it tickable. A shaper with no display name gives one in the import section itself, not in the app's pop-up.
 
 ### Claude's Discretion
 - The exact words, which the founder sees at the look. Plain and short, tier names from the tier table. Wording above is a first draft except where quoted from an earlier decision.
