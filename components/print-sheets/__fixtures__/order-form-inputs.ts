@@ -49,7 +49,7 @@ import {
 import { computeFinPlacement, importedFinTailFromOutline, type FinSetup } from "@/lib/geometry/fins";
 import { buildOutline } from "@/lib/geometry/outline";
 import { BOARD_PRESETS, type BoardPreset } from "@/lib/geometry/presets";
-import { computeRailBands } from "@/lib/geometry/rail-bands";
+import { computeRailBands, type RailBandSpec } from "@/lib/geometry/rail-bands";
 import { inchesToMm, type Mm, type UnitsSystem } from "@/lib/geometry/units";
 import { computeCrossSectionVolume, computeVolume, DEFAULT_VOLUME_SPEC } from "@/lib/geometry/volume";
 import { nextWing, outlineForFins, outlineWithoutWings } from "@/lib/geometry/wings";
@@ -87,6 +87,8 @@ export interface OrderFormInputOptions {
   blank?: boolean;
   /** The fin setup the FINS screen chose, instead of the preset's own. */
   finSetup?: FinSetup;
+  /** Rails to use instead of the preset's own. */
+  rails?: RailBandSpec;
   /** An outline to use instead of the preset's own (a different length, tail). */
   outline?: OutlineSpec;
   /** How many wings "+ Add a wing" has put on the board (one or two), placed where TEMPLATE's own rule stands them. */
@@ -143,7 +145,7 @@ export function orderFormInput(options: OrderFormInputOptions = {}): OrderFormSh
   const resolvedOutline = resolveWingStations(startOutline, fins, true).outline;
   const outlineGeometry = buildOutline(resolvedOutline);
   const sideProfile = designSideProfile({ outline: resolvedOutline, rocker: fields.rocker, foil: fields.foil, blank }, LIVE_DESIGN_RULES);
-  const effectiveRails = deriveEffectiveRails(fields.rails, sideProfile.effectiveFoil, true);
+  const effectiveRails = deriveEffectiveRails(options.rails ?? fields.rails, sideProfile.effectiveFoil, true);
   const railAnchors = railAnchorStations(sideProfile.effectiveFoil, resolvedOutline.length);
   const railStringers = railStringerDistances(outlineGeometry, railAnchors);
   const railBands = computeRailBands(effectiveRails, "sixteenths", railStringers);
