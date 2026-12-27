@@ -20,7 +20,7 @@ import { ZoomGrid } from "@/components/viewer/zoom-grid";
 import { cn } from "@/lib/utils";
 import { useUnits } from "@/components/units-provider";
 import { railPlotDots, type RailSectionKey, type RailSectionOutput } from "@/lib/geometry/rail-bands";
-import { finishedRailOnBottom, railBottomLineToBand, railBottomLowest, railPointOnBottom } from "@/lib/geometry/rail-bottom";
+import { finishedRailOnBottom, railBottomDrawn, railBottomLowest, railPointOnBottom } from "@/lib/geometry/rail-bottom";
 import { mm, type Mm, mmToInches } from "@/lib/geometry/units";
 import {
   CALLOUT_BOTTOM_PAD,
@@ -226,16 +226,14 @@ export function RailSectionPlot({
   // flat section into which a channel is cut carries a flat bottom ("Show channels too"): `onBottom` is
   // then the identity and only the channels are cut into the bottom line and the finished rail. With no
   // `bottom` (a section whose bottom is flat there with no channels) `onBottom` is the identity and the
-  // bottom is the straight connector it always was.
+  // bottom is the straight connector it always was. On a Symmetrical section with a lift the marks are ruled on the full
+  // board's flat bottom, before the cut (quick 261226-skr, D-03): `onBottom` moves them by a concave alone.
   const { bottom } = output;
   const onBottom = (p: Point2D): Point2D => (bottom ? railPointOnBottom(bottom, boardThickness, p) : p);
-  // The tuck band that rises from the last bottom mark (Tuck 1 on a single tuck, Tuck 2 otherwise; none on a Hard
-  // Edge): with channels, the planed bottom's line is carried on under it until the two meet (quick 261114-l2p, the
-  // founder: "Carry the line under the tuck") instead of ending at a channel's floor above the band's foot.
-  const bottomConn = segments.find((seg) => seg.key === "bottomConn");
-  const bandFromLastMark = bottomConn
-    ? segments.find((seg) => (seg.key === "tuck1" || seg.key === "tuck2") && seg.p2.x === bottomConn.p2.x && seg.p2.y === bottomConn.p2.y)
-    : undefined;
+  // The bottom's own line (`railBottomDrawn`, the one the printed plot draws too): with channels it is carried on under the
+  // tuck until the two meet (quick 261114-l2p, the founder: "Carry the line under the tuck"), and on a Symmetrical section
+  // with a lift it is the cut itself, rising off the flat bottom the marks stand on until it meets a band (D-03).
+  const bottomLine = railBottomDrawn(output);
   const segmentLines = segments.map((seg) => {
     const p1 = onBottom(seg.p1);
     const p2 = onBottom(seg.p2);
@@ -248,16 +246,8 @@ export function RailSectionPlot({
       color: RAIL_SEGMENT_COLORS[seg.key],
       // The planed bottom under a lifted rail: a line through the bottom's own samples, not a straight connector.
       bottomPoints:
-        bottom && seg.key === "bottomConn"
-          ? railBottomLineToBand(
-              bottom,
-              seg.p1.x,
-              seg.p2.x,
-              p2,
-              bandFromLastMark ? onBottom(bandFromLastMark.p1) : p2,
-            )
-              .map((p) => `${px(mmToInches(p.x))},${py(mmToInches(p.y))}`)
-              .join(" ")
+        bottomLine && seg.key === "bottomConn"
+          ? bottomLine.map((p) => `${px(mmToInches(p.x))},${py(mmToInches(p.y))}`).join(" ")
           : null,
     };
   });
@@ -271,7 +261,8 @@ export function RailSectionPlot({
   const finished = useMemo(() => {
     if (!showFinishedRail) return null;
     const rail = finishedRail(output, railPlotAxisMin(output, sharedXAxisMin));
-    // On a lifted rail (D-41) the finished rail stands on the planed bottom, through the same map as the bands.
+    // On a lifted rail (D-41) the finished rail stands on the planed bottom, through the same map as the bands; on a
+    // Symmetrical one it is the rail the litres count, the cut or the roll at each spot, whichever goes deeper.
     return output.bottom ? finishedRailOnBottom(rail, output.bottom, output.boardThickness) : rail;
   }, [showFinishedRail, output, sharedXAxisMin]);
   const projectMm = (p: Point2D) => ({ x: px(mmToInches(p.x)), y: py(mmToInches(p.y)) });

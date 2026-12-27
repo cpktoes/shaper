@@ -172,6 +172,7 @@ export function orderFormInput(options: OrderFormInputOptions = {}): OrderFormSh
     resolvedBottom,
     bottomBoard,
     railAnchors,
+    effectiveRails,
   );
 
   return {

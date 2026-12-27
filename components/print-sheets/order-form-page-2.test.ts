@@ -15,6 +15,7 @@ import { FOIL_THICKNESS_RANGE_IN } from "@/lib/geometry/foil";
 import { makerStandardRocker } from "@/lib/geometry/maker-default-rockers";
 import { columnUnitSuffix, formatMark, formatMarkBare, measureSlider } from "@/lib/geometry/measure-display";
 import { planingTable, thinningLine } from "@/lib/geometry/planing";
+import { BOARD_PRESETS } from "@/lib/geometry/presets";
 import { RAIL_DATA_LABEL_ORDER } from "@/lib/geometry/rail-bands";
 import { THINNING_START_MIN_MM, thinningStartRange } from "@/lib/geometry/tip-taper";
 import { inchesToMm, mm, mmToInches, UNITS_SYSTEMS, type Mm, type UnitsSystem } from "@/lib/geometry/units";
@@ -113,6 +114,24 @@ describe("the Rail Bands table on page 2", () => {
       }
     });
   }
+
+  it("on the Longboard with a 3/8\" belly every cell is the flat Longboard's, its Symmetrical rails marked from the full board: 3\", 2\" and 5 3/8\" at the center (quick 261226-skr, D-03)", () => {
+    const cells = (input: OrderFormSheetInput) => partsNamed(buildPage2(input, 2, 2).items, "rail-bands-cell").map((item) => item.text);
+    const belly = orderFormInput({ preset: "longboard", bottomPicks: { center: "Continuous Belly / Rolled Mid" } });
+    expect(belly.bottom.center.depth).toBeCloseTo(inchesToMm(3 / 8), 9);
+    expect(cells(belly)).toEqual(cells(orderFormInput({ preset: "longboard" })));
+    // The founder ruled these three readings himself, so they are checked as words.
+    const read = (label: string) => {
+      const row = railTableGroups(belly).flatMap((group) => group.rows).find((one) => one.label === label)!;
+      return railCellText(row.cells[1], "imperial").replace(/\s+/g, " ");
+    };
+    expect([read("Board Thickness"), read("Rail Mark 1"), read("Bottom Tuck 3")]).toEqual(['3"', '2"', '5 3/8"']);
+    // With Symmetrical off at the center the belly still thins that rail before it is marked.
+    const rails = BOARD_PRESETS.find((preset) => preset.id === "longboard")!.rails;
+    const ordinary = { ...rails, center: { ...rails.center, symmetrical: false } };
+    const thinned = orderFormInput({ preset: "longboard", rails: ordinary, bottomPicks: { center: "Continuous Belly / Rolled Mid" } });
+    expect(thinned.railBandsOnBottom.center.boardThickness).toBeLessThan(belly.railBandsOnBottom.center.boardThickness);
+  });
 
   it("sits where today's print puts it (measured on the Shortboard with no blank, Imperial)", () => {
     const input = orderFormInput({ blank: false });

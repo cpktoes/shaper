@@ -716,8 +716,8 @@ interface DesignContextValue {
    * litres, the 3D board and the CNC files end it. Null on a bottom that cuts nothing. */
   bottomSectionAt: (station: Mm) => BoardSection | null;
   /** `effectiveRails` with each anchor's thickness lowered by the rail lift there (`railsOnTheBottom`, D-22, D-35):
-   * the rail RAILS bands once a vee or a belly has lifted it. The SAME object as `effectiveRails` while the bottom
-   * lifts no rail. RAILS-only: the litres and the headline thickness never read it. */
+   * the rail RAILS bands once a vee or a belly has lifted it. A Symmetrical rail is never lowered: it is marked from the
+   * full board (quick 261226-skr, D-03). The SAME object as `effectiveRails` while no rail is lowered. RAILS-only: the litres and the headline thickness never read it. */
   railsOnBottom: RailBandSpec;
   /** `computeRailBands(railsOnBottom)` — what RAILS' plots, DATA and readout, the RAILS tile and the order form's Rail
    * Band Reference show. The SAME object as `railBands` while the bottom is flat and cuts no channel within every
@@ -1632,7 +1632,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   );
 
   // RAILS bands the rail the bottom leaves (D-22, D-35): its three anchors less the rail lift there, in a step only
-  // RAILS' own figures take — the litres above read `effectiveRails`. While no rail is lifted both are the very
+  // RAILS' own figures take — the litres above read `effectiveRails`. While no rail is lowered both are the very
   // objects `effectiveRails` and `railBands` are, so a flat board's RAILS is untouched.
   //
   // D-41 (the founder, 2026-11-08: "contour before rail shaping"): each lifted section's bands also carry the bottom
@@ -1642,6 +1642,9 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   // channels too"): both are drawn on RAILS, on View Full-Size and on the order form's Rail Band Reference, and the
   // rail RAILS bands is never thinned by either. A board whose bottom is flat with no channel within a section's reach
   // still gets `railBands` itself back.
+  //
+  // A Symmetrical section is marked from the full board, before the cut (quick 261226-skr, the founder, 2026-12-26, D-03):
+  // `railsOnTheBottom` leaves it whole, and the plot draws the cut rising off the flat bottom into the rail's own roll.
   const railsOnBottom = useMemo(
     () => railsOnTheBottom(effectiveRails, bottomRailLift(resolvedBottom, bottomBoard), railAnchors),
     [effectiveRails, resolvedBottom, bottomBoard, railAnchors],
@@ -1653,6 +1656,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
         resolvedBottom,
         bottomBoard,
         railAnchors,
+        effectiveRails,
       ),
     [railsOnBottom, effectiveRails, railBands, resolvedBottom, bottomBoard, railAnchors, railStringers],
   );

@@ -304,7 +304,7 @@ export function railsSectionsRead(parts: ReturnType<typeof boardParts>, length: 
   const stringers = railStringerDistances(geometry, anchors);
   const onBottom = railsOnTheBottom(rails, bottomRailLift(resolved, board), anchors);
   return {
-    sections: railBandsOnTheBottom(computeRailBands(onBottom, "sixteenths", stringers), resolved, board, anchors),
+    sections: railBandsOnTheBottom(computeRailBands(onBottom, "sixteenths", stringers), resolved, board, anchors, rails),
     domeTops: railDomeNudgeTops(geometry, anchors, onBottom),
   };
 }

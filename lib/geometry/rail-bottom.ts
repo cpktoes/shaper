@@ -4,7 +4,7 @@
  * contour before rail shaping"; and on 2026-11-11, "Always draw it": every concave is drawn too).
  *
  * A vee or a belly is cut before the rails are shaped. It lifts the bottom at the rail by the rail lift and lifts it
- * less toward the stringer, so the rail RAILS bands is thinner (`railsOnTheBottom` in `design.ts`) and the planed
+ * less toward the stringer, so the ordinary rail RAILS bands is thinner (`railsOnTheBottom` in `design.ts`) and the planed
  * bottom under it falls away toward the stringer at the cut's own angle. RAILS draws each rail in its own frame — x in
  * from the apex (0) toward the stringer, y up from the rail's bottom at its edge — so the rail itself stays exactly
  * where RAILS has always drawn it, and only the bottom inboard of it, and the marks that stand on that bottom, follow
@@ -28,12 +28,21 @@
  * and the rail is drawn exactly where it always was, or a concave's hollow ("Always draw it"), the channels' floors
  * held at the deck less the concave under them.
  *
+ * A SYMMETRICAL (50/50) RAIL UNDER A LIFT stands the other way round (quick 261226-skr, the founder, 2026-12-26, D-03: it
+ * is marked "from full 3\"", before the belly is cut). Its own lower half already takes the foam the belly takes, so the
+ * bands are the full board's and stay on its flat bottom (y = 0), where a shaper rules them before the cut; only a
+ * concave beside the lift moves them, by the map above. The bottom line is the cut itself, rising off that flat bottom
+ * out toward the rail until it meets a band. And the finished rail's underside asks `rail-lift.ts` point by point, the
+ * very rule the litres count: the cut or the roll, whichever goes deeper, the edge between them sanded. Such a section is
+ * known by its `lifts`; every other section is drawn exactly as above.
+ *
  * Pure: no React, browser or database import. A section with no `bottom` is never passed here by the plot.
  */
 
 import type { Point2D } from "./board";
 import type { FinishedRail, FinishedRailStep } from "./finished-rail";
-import type { RailSectionBottom, RailSectionOutput } from "./rail-bands";
+import type { RailSectionBottom, RailSectionOutput, RailSegment, RailSegmentKey } from "./rail-bands";
+import { liftedUnderside } from "./rail-lift";
 import { inchesToMm, mm, type Mm } from "./units";
 
 /** How finely the bottom is sampled across: every 1/8". A vee is straight; a belly's curve reads smooth at this. */
@@ -67,26 +76,39 @@ export interface RailSectionChannels {
  * rail (`design.ts` reads it off `sectionsFoamOff`, D-05; a concave's is above the lift, so its `across` stands above
  * 0). With `channels`, the channels' cut over the same reach (`channelCut`): a sample every 1/64" and two at every
  * wall, so each wall stands straight up at its own place — and held so that no channel's floor stands above the
- * section's deck (`boardThickness`), on a concave's hollow too.
+ * section's deck (`boardThickness`), on a concave's hollow too. With `liftsIn` (a Symmetrical section with a lift) the
+ * bottom is measured from the full board's flat bottom instead, and carries what the lifts take of it (`lifts`).
  */
 export function railSectionBottom(
   output: RailSectionOutput,
   lift: Mm,
   liftIn: (inFromRail: Mm) => Mm,
   channels?: RailSectionChannels,
+  liftsIn?: (inFromRail: Mm) => Mm,
 ): RailSectionBottom {
   const reach = -output.bounds.xAxisMin + RAIL_BOTTOM_REACH;
   const count = Math.ceil(reach / RAIL_BOTTOM_STEP);
+  const from = liftsIn ? 0 : lift;
   const across: Point2D[] = [];
+  const lifts: Point2D[] = [];
+  const sample = (inFromRail: Mm) => {
+    across.push({ x: mm(-inFromRail), y: mm(liftIn(inFromRail) - from) });
+    if (liftsIn) lifts.push({ x: mm(-inFromRail), y: liftsIn(inFromRail) });
+  };
+  // A vee turns at the stringer, so a Symmetrical section, whose finished rail is held to the litres', reads it there too.
+  const { stringer } = output;
   for (let k = count; k >= 1; k--) {
     const inFromRail = mm((reach * k) / count);
-    across.push({ x: mm(-inFromRail), y: mm(liftIn(inFromRail) - lift) });
+    if (liftsIn && stringer !== undefined && stringer > inFromRail && stringer < (reach * (k + 1)) / count) sample(stringer);
+    sample(inFromRail);
   }
-  across.push({ x: mm(0), y: mm(0) });
-  if (!channels) return { lift, across };
+  across.push({ x: mm(0), y: mm(lift - from) });
+  if (liftsIn) lifts.push({ x: mm(0), y: liftsIn(mm(0)) });
+  const bottom: RailSectionBottom = liftsIn ? { lift, across, lifts } : { lift, across };
+  if (!channels) return bottom;
   const deck = output.boardThickness;
   const channelCut = railChannelCut(reach, channels, (x, v) => Math.min(v, deck - readAcross(across, mm(x))));
-  return channelCut ? { lift, across, channelCut } : { lift, across };
+  return channelCut ? { ...bottom, channelCut } : bottom;
 }
 
 /** The channels' cut over `reach` in from the rail, x ascending to the apex — or undefined when it is 0 everywhere.
@@ -124,7 +146,8 @@ function railChannelCut(
 }
 
 /** How far the planed bottom stands below the rail's own bottom at `x` (negative under a vee or a belly), read
- * straight between the samples and held at the end sample beyond them. */
+ * straight between the samples and held at the end sample beyond them. On a Symmetrical section with a lift, how far the
+ * cut stands above the full board's flat bottom. */
 export function railBottomFall(bottom: RailSectionBottom, x: Mm): Mm {
   return readAcross(bottom.across, x);
 }
@@ -154,6 +177,11 @@ function railChannelDepth(bottom: RailSectionBottom, x: Mm): Mm {
   return bottom.channelCut ? readAcross(bottom.channelCut, x) : mm(0);
 }
 
+/** How far the lifts alone take the bottom up at `x` on a Symmetrical section — 0 on every other. */
+function railLiftsAt(bottom: RailSectionBottom, x: Mm): Mm {
+  return bottom.lifts ? readAcross(bottom.lifts, x) : mm(0);
+}
+
 /** The drawn bottom's height at `x`: the vee's or belly's fall, plus the channels cut into it. */
 export function railDrawnBottom(bottom: RailSectionBottom, x: Mm): Mm {
   return mm(railBottomFall(bottom, x) + railChannelDepth(bottom, x));
@@ -161,10 +189,11 @@ export function railDrawnBottom(bottom: RailSectionBottom, x: Mm): Mm {
 
 /**
  * A point of the rail's drawing, moved onto the bottom it stands on: down by the bottom's fall at its own x, all of it
- * on the bottom (y = 0), none of it at `thickness` (the deck), in proportion between.
+ * on the bottom (y = 0), none of it at `thickness` (the deck), in proportion between. On a Symmetrical section with a lift
+ * the marks stand on the bottom before the cut, so only a concave's part of it moves them.
  */
 export function railPointOnBottom(bottom: RailSectionBottom, thickness: Mm, p: Point2D): Point2D {
-  const fall = railBottomFall(bottom, p.x);
+  const fall = railBottomFall(bottom, p.x) - railLiftsAt(bottom, p.x);
   if (fall === 0) return p;
   const share = thickness > 0 ? 1 - p.y / thickness : 1;
   return { x: p.x, y: mm(p.y + fall * share) };
@@ -230,6 +259,75 @@ export function railBottomLineToBand(bottom: RailSectionBottom, from: Mm, to: Mm
   return line;
 }
 
+/** The bands that take foam off, and the board's thickness line: whichever of them the cut meets first ends its line. */
+const TUCK_BANDS: ReadonlySet<RailSegmentKey> = new Set<RailSegmentKey>(["tuck1", "tuck2"]);
+const DECK_BANDS: ReadonlySet<RailSegmentKey> = new Set<RailSegmentKey>(["band1", "band2", "domedBand", "boardConn"]);
+
+/**
+ * The bottom line to draw for a section, in the section's millimetres, or null where the plain straight connector is
+ * drawn (a section whose bottom is flat there). The one line RAILS' plot and the printed plot both draw.
+ *
+ * - On every section but a Symmetrical one with a lift: the planed bottom out to the last bottom mark, carried on under the
+ *   tuck band where a channel reaches that mark (`railBottomLineToBand`).
+ * - On a Symmetrical section with a lift (D-03): the cut itself, rising off the flat bottom the marks stand on, out to the
+ *   last bottom mark and on until it meets the highest tuck band standing over it, and ending there. Where the board is so
+ *   thin that the cut reaches the deck's bands first, it ends on them; where it meets no band at all, at the rail's edge.
+ */
+export function railBottomDrawn(output: RailSectionOutput): Point2D[] | null {
+  const { bottom, segments, boardThickness } = output;
+  const conn = segments.find((seg) => seg.key === "bottomConn");
+  if (!bottom || !conn) return null;
+  const on = (p: Point2D) => railPointOnBottom(bottom, boardThickness, p);
+  if (bottom.lifts) return cutLineToBand(bottom, conn, segments, on);
+  // The tuck band that rises from the last bottom mark (Tuck 1 on a single tuck, Tuck 2 otherwise; none on a Hard Edge).
+  const band = segments.find((seg) => TUCK_BANDS.has(seg.key) && seg.p2.x === conn.p2.x && seg.p2.y === conn.p2.y);
+  const foot = on(conn.p2);
+  return railBottomLineToBand(bottom, conn.p1.x, conn.p2.x, foot, band ? on(band.p1) : foot);
+}
+
+/** The cut's line on a Symmetrical section with a lift, from the stringer's side out to the first band it meets. */
+function cutLineToBand(
+  bottom: RailSectionBottom,
+  conn: RailSegment,
+  segments: readonly RailSegment[],
+  on: (p: Point2D) => Point2D,
+): Point2D[] {
+  const last = conn.p2.x;
+  const line = railBottomLine(bottom, conn.p1.x, last);
+  // No higher than the band's own foot: the line ends at the last bottom mark, as it does on a flat board.
+  if (line[line.length - 1].y <= on(conn.p2).y + 1e-9) return line;
+  const bands = segments
+    .filter((seg) => TUCK_BANDS.has(seg.key) || DECK_BANDS.has(seg.key))
+    .map((seg) => {
+      const [a, b] = [on(seg.p1), on(seg.p2)].sort((p, q) => p.x - q.x);
+      const y = (x: number) => a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x);
+      // above 0 while the line has not met it: over a tuck band, under a deck band
+      const side = DECK_BANDS.has(seg.key) ? -1 : 1;
+      return { from: a.x, to: b.x, y, gap: (p: { x: number; y: number }) => side * (p.y - y(p.x)) };
+    });
+  const onward = railBottomLine(bottom, last, mm(0));
+  let prev = onward[0];
+  for (const p of onward.slice(1)) {
+    let met: Point2D | null = null;
+    for (const band of bands) {
+      if (p.x < band.from || prev.x > band.to) continue;
+      // The piece from `prev` to `p`, held to the band's own reach (a wall's two points share an x).
+      const at = (x: number) => (p.x === prev.x ? p : { x: mm(x), y: mm(prev.y + ((p.y - prev.y) * (x - prev.x)) / (p.x - prev.x)) });
+      const start = at(Math.max(prev.x, band.from));
+      const end = at(Math.min(p.x, band.to));
+      if (band.gap(end) > 1e-9) continue;
+      const before = p.x === prev.x ? band.gap(prev) : band.gap(start);
+      const t = before <= 0 ? 0 : before / (before - band.gap(end));
+      const x = mm(start.x + (end.x - start.x) * t);
+      if (!met || x < met.x) met = { x, y: mm(band.y(x)) };
+    }
+    if (met) return [...line, met];
+    line.push(p);
+    prev = p;
+  }
+  return line;
+}
+
 /** The lowest the bottom falls anywhere from `from` out to the apex — 0 when it never falls below the rail's own
  * bottom — so a plot can make room for it. */
 export function railBottomLowest(bottom: RailSectionBottom, from: Mm): Mm {
@@ -250,8 +348,11 @@ export function railBottomLowest(bottom: RailSectionBottom, from: Mm): Mm {
  * points at the wall's own x — walking toward the stringer, the outboard (shallow) one first, then the deep one — so
  * the wall stands straight up. Everything above the underside, and every run no channel reaches, is drawn exactly as
  * without channels.
+ *
+ * On a Symmetrical section with a lift, `finishedRailLiftedOnce`.
  */
 export function finishedRailOnBottom(rail: FinishedRail, bottom: RailSectionBottom, thickness: Mm): FinishedRail {
+  if (bottom.lifts) return finishedRailLiftedOnce(rail, bottom, thickness);
   const on = (p: Point2D) => railPointOnBottom(bottom, thickness, p);
   const span = channelSpan(bottom);
   const underside = span ? undersideFrom(rail) : rail.steps.length;
@@ -286,6 +387,74 @@ export function finishedRailOnBottom(rail: FinishedRail, bottom: RailSectionBott
     at = step.to;
   });
   return { start: on(rail.start), steps, samples: rail.samples.map(on), chain: rail.chain.map(on) };
+}
+
+/**
+ * The finished rail of a Symmetrical section with a lift (quick 261226-skr, D-01, D-03): the very rail the litres count.
+ * The deck side is the flat board's own, as no cut in the bottom moves a deck. The underside goes point by point through `liftedUnderside`, the litres' own
+ * rule, in pieces no longer than 1/64" (the higher of two shapes cannot be followed by a curve's guide points), and the
+ * channels are then cut up into it as on every other section. Where a cut reaches the deck before the rail's edge, on a
+ * very thin board, the foam ends there in one point, deck and bottom both, as `bottomedHalfSection` ends the litres'.
+ */
+function finishedRailLiftedOnce(rail: FinishedRail, bottom: RailSectionBottom, thickness: Mm): FinishedRail {
+  const first = undersideFrom(rail);
+  const outermost = rail.steps[first - 1].to;
+  const under = (p: Point2D): Point2D => {
+    const y = liftedUnderside(p.y, railBottomFall(bottom, p.x), railLiftsAt(bottom, p.x), outermost.y, 1);
+    return y === p.y ? p : { x: p.x, y: mm(y) };
+  };
+  const deckLine: Point2D[] = [rail.start];
+  const bottomLine: Point2D[] = [];
+  let at = rail.start;
+  rail.steps.forEach((step, index) => {
+    const flat = runOf(at, step, (p) => p);
+    if (index < first) {
+      for (const t of flat.ts.slice(1)) deckLine.push(flat.at(t));
+    } else {
+      const ts = flat.straight ? pieces(Math.hypot(step.to.x - at.x, step.to.y - at.y)) : flat.ts;
+      const run: Run = { ...flat, at: (t) => under(flat.at(t)), ts };
+      const points = bottom.channelCut ? channelPieces(bottom, run, thickness) : ts.map(run.at);
+      bottomLine.push(...(bottomLine.length > 0 ? points.slice(1) : points));
+    }
+    at = step.to;
+  });
+  const end = foamEnd(deckLine, bottomLine);
+  const steps = end
+    ? [...deckLine.filter((p, k) => k > 0 && p.x < end.x), end, ...bottomLine.slice(end.from)].map((to): FinishedRailStep => ({ kind: "line", to }))
+    : [...rail.steps.slice(0, first), ...bottomLine.slice(1).map((to): FinishedRailStep => ({ kind: "line", to }))];
+  return { start: rail.start, steps, samples: rail.samples, chain: rail.chain };
+}
+
+/** Where along 0 to 1 a straight run of this length is sampled, so that no piece is longer than `RAIL_CHANNEL_STEP`. */
+function pieces(length: number): number[] {
+  const n = Math.max(1, Math.ceil(length / RAIL_CHANNEL_STEP));
+  return Array.from({ length: n + 1 }, (_, k) => k / n);
+}
+
+/**
+ * Where the foam ends on a board so thin that the lifted underside reaches the deck before the rail's edge: walked out
+ * from the stringer, the first place the two meet, found by halving. `from` is the first underside point inboard of it.
+ * Null on every board whose rail keeps its edge.
+ */
+function foamEnd(deckLine: readonly Point2D[], bottomLine: readonly Point2D[]): (Point2D & { from: number }) | null {
+  const deckAt = (x: number) => readAcross(deckLine, mm(x));
+  for (let k = bottomLine.length - 2; k >= 0; k--) {
+    const inner = bottomLine[k + 1];
+    const outer = bottomLine[k];
+    // At the rail's outermost point (index 0) deck and underside meet on every board: that is no end before the edge.
+    if (outer.y - deckAt(outer.x) <= 1e-9) continue;
+    let inside = 0;
+    let outside = 1;
+    for (let i = 0; i < 48; i++) {
+      const mid = (inside + outside) / 2;
+      const y = inner.y + (outer.y - inner.y) * mid;
+      if (y < deckAt(inner.x + (outer.x - inner.x) * mid)) inside = mid;
+      else outside = mid;
+    }
+    const x = mm(inner.x + (outer.x - inner.x) * outside);
+    return { x, y: mm(deckAt(x)), from: k + 1 };
+  }
+  return null;
 }
 
 /** One step of the rail as a run, standing on the bottom exactly as it is drawn without channels: where it is at `t`

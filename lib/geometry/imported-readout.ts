@@ -67,7 +67,7 @@ const TAIL_NAME: Record<TailShape["kind"], string> = {
 
 const FROM_TEMPLATE = "From TEMPLATE";
 const FROM_ROCKER_AND_FOIL = "From ROCKER & FOIL";
-/** RAILS' caption once a vee or a belly has lifted the rail (Phase 17, D-35, UI-SPEC open item 3): the three
+/** RAILS' caption once a vee or a belly has thinned a rail, which it never does to a Symmetrical one (Phase 17, D-35, UI-SPEC open item 3): the three
  * thicknesses are then the foil's less the bottom's lift at the rail, so the card names BOTTOM too. */
 const FROM_ROCKER_FOIL_AND_BOTTOM = "From ROCKER, FOIL & BOTTOM";
 /** VOLUME's caption names both screens it draws from: the length and width come from TEMPLATE, the

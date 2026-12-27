@@ -8,7 +8,9 @@ import {
   handSetLongboard,
   liftPreset,
   railsDigests,
+  railsSectionsRead,
   sectionsDigest,
+  sha256,
   symmetricalLiftBoards,
   symmetricalSections,
   withCuts,
@@ -22,9 +24,22 @@ import {
   SURFACE_FACE,
   surfaceStations,
 } from "./board-surface";
-import { BOTTOM_SECTIONS, cutKind, DEFAULT_BOTTOM, tidyRailRoll } from "./bottom";
-import { LIVE_DESIGN_RULES, summarizeDesign, summarizeDesignWith, type DesignSummaryFields } from "./design";
-import { sampledFinishedRail, SECTION_POINTS } from "./finished-rail";
+import { BOTTOM_SECTIONS, bottomHasChannels, cutKind, DEFAULT_BOTTOM, liftsFoamOff, tidyRailRoll } from "./bottom";
+import {
+  bottomRailLift,
+  LIVE_DESIGN_RULES,
+  railAnchorStations,
+  railBandsOnTheBottom,
+  railStringerDistances,
+  railsOnTheBottom,
+  summarizeDesign,
+  summarizeDesignWith,
+  type DesignSummaryFields,
+} from "./design";
+import type { Point2D } from "./board";
+import { finishedRail, sampledFinishedRail, SECTION_POINTS, type FinishedRail } from "./finished-rail";
+import { computeRailBands, railPlotDots, type RailSectionKey, type RailSectionOutput } from "./rail-bands";
+import { finishedRailOnBottom, railBottomDrawn, railBottomLine, railPointOnBottom } from "./rail-bottom";
 import { inchesToMm, mm } from "./units";
 import {
   boardSections,
@@ -42,6 +57,9 @@ import {
  *
  * `symmetrical-lift-before.json` was written by scripts/extract-symmetrical-lift-before.ts before any formula changed: the
  * litres, the cross-sections and RAILS' figures of every board in `symmetricalLiftBoards`. This file holds the app to it.
+ *
+ * RAILS then marks such a rail from the full board, before the cut (D-03), and draws the very rail the litres count: the
+ * last two groups, at the end of the file.
  */
 
 interface BeforeRow {
@@ -82,6 +100,12 @@ describe("the record of every board as it read before", () => {
     for (const key of ["nose", "center", "tail"] as const) expect(oneSection(key), key).toBeGreaterThan(20);
   });
 });
+
+/** The three sections with nothing cut in them, the board's channels left out too. */
+const NOTHING_CUT = (() => {
+  const { resolved } = boardParts(liftPreset("longboard"));
+  return { nose: resolved.nose, center: resolved.center, tail: resolved.tail, channels: resolved.channels };
+})();
 
 const OLD_RULES = { ...LIVE_DESIGN_RULES, hardEdge: LIFTS_ADDED_FADE };
 const litresNow = (fields: DesignSummaryFields) => summarizeDesign(fields).volumeLitres;
@@ -144,13 +168,54 @@ describe("the boards against the record, to the last digit", () => {
     expect(moved).toBeGreaterThan(200);
   }, 600_000);
 
-  it("RAILS' three sections and its Domed Deck Band tops read as recorded on every board", () => {
-    const moved: string[] = [];
+  it("RAILS: every section with no lift, or not Symmetrical, reads as recorded; every other is the flat board's own section, on its own bottom", () => {
+    const wrong: string[] = [];
+    let held = 0;
+    let full = 0;
     for (const { label, fields } of BOARDS) {
-      const rails = railsDigests(boardParts(fields), fields.outline.length);
-      for (const key of ["nose", "center", "tail", "domeTops"] as const) if (rails[key] !== ROW.get(label)!.rails[key]) moved.push(`${label}: ${key}`);
+      const parts = boardParts(fields);
+      const row = ROW.get(label)!;
+      const now = railsDigests(parts, fields.outline.length);
+      const { sections, domeTops } = railsSectionsRead(parts, fields.outline.length);
+      const flat = railsSectionsRead({ ...parts, resolved: { ...parts.resolved, ...NOTHING_CUT } }, fields.outline.length);
+      const symmetrical = symmetricalSections(fields);
+      const anchors = railAnchorStations(parts.profile.effectiveFoil, fields.outline.length);
+      const fromTheFullBoard: RailSectionKey[] = [];
+      for (const key of ["nose", "center", "tail"] as const) {
+        const { bottom, ...section } = sections[key];
+        // A lift is highest at the rail, so none there is none under this rail at all.
+        const s = anchors[key];
+        const lift = Math.max(...Array.from({ length: 65 }, (_, k) => liftsFoamOff(parts.resolved, parts.board, s, mm((parts.board.railAt(s) * k) / 64))));
+        const full = symmetrical.includes(key) && lift > 0;
+        if ((bottom?.lifts !== undefined) !== full) wrong.push(`${label}: ${key} is the wrong kind`);
+        if (!full) {
+          held++;
+          if (now[key] !== row.rails[key]) wrong.push(`${label}: ${key} moved`);
+          continue;
+        }
+        fromTheFullBoard.push(key);
+        const { bottom: _flatBottom, ...flatSection } = flat.sections[key];
+        void _flatBottom;
+        if (JSON.stringify(section) !== JSON.stringify(flatSection)) wrong.push(`${label}: ${key} is not the full board's`);
+      }
+      full += fromTheFullBoard.length;
+      // The Domed Deck Band's tops: the full board's on those sections, as they were on the others (with every tick off, the
+      // rule every rail had before, the three together are the record's own).
+      if (fromTheFullBoard.length === 0) {
+        if (now.domeTops !== row.rails.domeTops) wrong.push(`${label}: domeTops moved`);
+      } else {
+        const off = (key: RailSectionKey) => ({ ...parts.rails[key], symmetrical: false });
+        const old = railsSectionsRead({ ...parts, rails: { ...parts.rails, nose: off("nose"), center: off("center"), tail: off("tail") } }, fields.outline.length).domeTops;
+        if (sha256(JSON.stringify(old)) !== row.rails.domeTops) wrong.push(`${label}: domeTops are not the record's with every tick off`);
+        for (const key of ["nose", "center", "tail"] as const) {
+          if (domeTops[key] !== (fromTheFullBoard.includes(key) ? flat.domeTops : old)[key]) wrong.push(`${label}: ${key} domeTop`);
+        }
+      }
     }
-    expect(moved).toEqual([]);
+    console.info(`RAILS: ${held} sections as recorded, ${full} marked from the full board`);
+    expect(wrong).toEqual([]);
+    expect(held).toBeGreaterThan(2000);
+    expect(full).toBeGreaterThan(300);
   }, 600_000);
 });
 
@@ -348,4 +413,293 @@ describe("channels and thin foam under a lifted Symmetrical rail (the plan check
       });
     }
   }, 120_000);
+});
+
+/* ============ RAILS marks the full board and draws the rail the litres count (D-03) ============ */
+
+/** RAILS' sections for a board with its bands taken exact, as the litres take them, and the litres' own section at each. */
+function railsAndLitres(fields: DesignSummaryFields) {
+  const parts = boardParts(fields);
+  const { geometry, profile, board, rails, resolved, input } = parts;
+  const anchors = railAnchorStations(profile.effectiveFoil, fields.outline.length);
+  const stringers = railStringerDistances(geometry, anchors);
+  const onBottom = railsOnTheBottom(rails, bottomRailLift(resolved, board), anchors);
+  const bands = railBandsOnTheBottom(computeRailBands(onBottom, "exact", stringers), resolved, board, anchors, rails);
+  return { bands, sectionAt: (key: RailSectionKey) => boardSections(input, [anchors[key]])[0] };
+}
+
+const drawnRail = (output: RailSectionOutput): FinishedRail => {
+  const rail = finishedRail(output, output.bounds.xAxisMin);
+  return output.bottom ? finishedRailOnBottom(rail, output.bottom, output.boardThickness) : rail;
+};
+
+/** A finished rail as two fine lines, the deck out to the rail's outermost point and the underside back from it. */
+function railLines(rail: FinishedRail): { deck: Point2D[]; under: Point2D[] } {
+  const line: Point2D[] = [rail.start];
+  for (const step of rail.steps) {
+    const a = line[line.length - 1];
+    if (step.kind === "line") {
+      line.push(step.to);
+      continue;
+    }
+    for (let k = 1; k <= 400; k++) {
+      const t = k / 400;
+      const u = 1 - t;
+      const read = (axis: "x" | "y") =>
+        step.kind === "quad"
+          ? u * u * a[axis] + 2 * u * t * step.control[axis] + t * t * step.to[axis]
+          : u ** 3 * a[axis] + 3 * u * u * t * step.c1[axis] + 3 * u * t * t * step.c2[axis] + t ** 3 * step.to[axis];
+      line.push({ x: mm(read("x")), y: mm(read("y")) });
+    }
+  }
+  let out = 0;
+  line.forEach((p, k) => {
+    if (p.x > line[out].x) out = k;
+  });
+  return { deck: line.slice(0, out + 1), under: line.slice(out) };
+}
+
+/** How far a point stands from a line of points. */
+function offLine(p: { x: number; y: number }, line: readonly Point2D[]): number {
+  let least = Infinity;
+  for (let k = 1; k < line.length; k++) {
+    const [a, b] = [line[k - 1], line[k]];
+    if (Math.min(a.x, b.x) - p.x > least || p.x - Math.max(a.x, b.x) > least) continue;
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const length = dx * dx + dy * dy;
+    const t = length > 0 ? Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length)) : 0;
+    least = Math.min(least, Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy));
+  }
+  return least;
+}
+
+/** How far the litres' own section stands from RAILS' Finished Rail across the plot, deck and underside; `ring` is the
+ * section's points, `x` in from the rail as RAILS draws it. */
+function apart(output: RailSectionOutput, section: BoardSection) {
+  const lines = railLines(drawnRail(output));
+  const ring = ringOf(section).map(([y, h]) => ({ x: y - section.halfWidth, y: h }));
+  const inPlot = (points: { x: number; y: number }[]) => points.filter((p) => p.x >= output.bounds.xAxisMin);
+  const deck = Math.max(0, ...inPlot(ring.slice(0, SECTION_POINTS.deck)).map((p) => offLine(p, lines.deck)));
+  const underside = inPlot(ring.slice(SECTION_POINTS.deck));
+  return { deck, lines, ring, underside, under: Math.max(0, ...underside.map((p) => offLine(p, lines.under))) };
+}
+
+const domed = (fields: DesignSummaryFields, deckPercent: number): DesignSummaryFields => {
+  const section = (key: RailSectionKey) => ({ ...fields.rails[key], deckPercent });
+  return { ...fields, rails: { ...fields.rails, nose: section("nose"), center: section("center"), tail: section("tail") } };
+};
+
+/** The Longboard under a domed deck, at 85% and 75%: the founder's question of 2026-12-26. */
+const DOMED_BOARDS = [85, 75].flatMap((deckPercent) =>
+  Object.entries({
+    "3/8in belly": { ...BELLY, depthIn: 3 / 8 },
+    "1/2in belly": { ...BELLY, depthIn: 1 / 2 },
+    together: { nose: "Teardrop Nose Concave", ...BELLY, tail: "Rolled Vee" },
+    "Spiral Vee": { tail: "Spiral Vee" },
+    "Teardrop rolled": { nose: "Teardrop Nose Concave", railRollIn: 1 / 4 },
+  } as Record<string, LiftPicks>).map(([name, picks]) => ({ label: `domed|${deckPercent}|${name}`, fields: withCuts(domed(LONGBOARD, deckPercent), picks) })),
+);
+
+describe("RAILS' Finished Rail is the rail the litres count (D-03, the plan check)", () => {
+  it("on every board of the record with a lift under a Symmetrical rail, and under a domed deck: within 0.02 mm on a vee or a belly, 0.05 mm beside a concave", () => {
+    const wrong: string[] = [];
+    let compared = 0;
+    let ended = 0;
+    let most = 0;
+    for (const { label, fields } of [...BOARDS.filter((board) => boardInReach(board.fields)), ...DOMED_BOARDS]) {
+      const { bands, sectionAt } = railsAndLitres(fields);
+      const channels = bottomHasChannels(fields.bottom!);
+      const flat = railsAndLitres({ ...fields, bottom: undefined });
+      const plain = channels ? railsAndLitres({ ...fields, bottom: { ...fields.bottom!, channels: DEFAULT_BOTTOM.channels } }) : null;
+      for (const key of ["nose", "center", "tail"] as const) {
+        const output = bands[key];
+        if (!output.bottom?.lifts) continue;
+        compared++;
+        const section = sectionAt(key);
+        const read = apart(output, section);
+        // Where the tail runs narrow (a pin, a wing) or a single tuck runs wide, the litres' section is already that far from
+        // RAILS' on the flat board: the lift may add nothing to it.
+        const before = apart(flat.bands[key], flat.sectionAt(key));
+        const { across, lifts } = output.bottom;
+        const concave = across.some((p, k) => p.y - lifts[k].y > 1e-6);
+        const within = (limit: number, flatly: number) => Math.max(limit, flatly + 0.001);
+        // Beside a channel under the rail's curve the litres stand their points on straight lines between a few of the rail's, so
+        // within an inch of the edge a point may stand on the same board's rail with no channels instead.
+        const alone = plain?.sectionAt(key);
+        const aloneLine = alone && ringOf(alone).slice(SECTION_POINTS.deck - 1).map(([y, h]) => ({ x: mm(y - alone.halfWidth), y: mm(h) }));
+        const under = Math.max(
+          0,
+          ...read.underside.map((p) => {
+            const off = offLine(p, read.lines.under);
+            return aloneLine && p.x > -inchesToMm(1) ? Math.min(off, offLine(p, aloneLine)) : off;
+          }),
+        );
+        if (under > within(concave ? 0.05 : 0.02, before.under)) wrong.push(`${label}: ${key} underside ${under.toFixed(4)} mm, flat ${before.under.toFixed(4)}`);
+        const { deck: deckLine } = read.lines;
+        if (section.railEdgeAt !== undefined) {
+          // A very thin board, whose foam ends before the rail's edge: RAILS ends it in the same place, to a sixteenth, on its
+          // own deck (the litres' deck is straight between a few points there).
+          ended++;
+          expect(Math.abs(deckLine[deckLine.length - 1].x - (section.railEdgeAt - section.halfWidth)), `${label}: ${key}`).toBeLessThan(inchesToMm(1 / 16));
+          continue;
+        }
+        expect(deckLine[deckLine.length - 1].x, `${label}: ${key}`).toBeCloseTo(0, 9);
+        if (read.deck > within(0.02, before.deck)) wrong.push(`${label}: ${key} deck ${read.deck.toFixed(4)} mm, flat ${before.deck.toFixed(4)}`);
+        most = Math.max(most, Math.min(under, under - before.under < 0.001 ? 0 : under));
+      }
+    }
+    console.info(`${compared} lifted Symmetrical sections against the litres; ${ended} end before the rail's edge; the most a lift adds is ${most.toFixed(4)} mm`);
+    expect(wrong).toEqual([]);
+    expect(compared).toBeGreaterThan(400);
+    expect(ended).toBeGreaterThan(2);
+  }, 600_000);
+
+  it("never crosses itself, never falls below the cut and never leaves the deck, on every one of them", () => {
+    for (const { label, fields } of [...BOARDS.filter((board) => boardInReach(board.fields)), ...DOMED_BOARDS]) {
+      const { bands } = railsAndLitres(fields);
+      for (const key of ["nose", "center", "tail"] as const) {
+        const output = bands[key];
+        if (!output.bottom?.lifts) continue;
+        const { deck, under } = railLines(drawnRail(output));
+        let d = deck.length - 1;
+        let bad = 0;
+        for (let k = 1; k < under.length; k++) {
+          if (under[k].x > under[k - 1].x + 1e-9) bad++;
+          while (d > 1 && deck[d - 1].x > under[k].x) d--;
+          const [a, b] = [deck[d - 1], deck[d]];
+          const top = b.x > a.x ? a.y + ((b.y - a.y) * (Math.max(a.x, under[k].x) - a.x)) / (b.x - a.x) : Math.max(a.y, b.y);
+          if (under[k].y > top + 1e-6 || under[k].y < -1e-9) bad++;
+        }
+        expect(bad, `${label}: ${key}`).toBe(0);
+      }
+    }
+  }, 600_000);
+
+  it("under a domed deck the deck side, the taper and every mark are the full board's, whatever the belly's Depth", () => {
+    for (const deckPercent of [85, 75]) {
+      const flat = railsAndLitres(domed(LONGBOARD, deckPercent)).bands.center;
+      for (const depthIn of [3 / 8, 1 / 2]) {
+        const output = railsAndLitres(withCuts(domed(LONGBOARD, deckPercent), { ...BELLY, depthIn })).bands.center;
+        expect(output.thicknessEff).toBeCloseTo((flat.boardThickness * deckPercent) / 100, 9);
+        expect(output.result).toEqual(flat.result);
+        expect(railLines(drawnRail(output)).deck).toEqual(railLines(drawnRail(flat)).deck);
+      }
+    }
+  });
+
+  it("under a domed deck a belly still comes off once: more litres than when it came off twice, fewer than the flat bottom", () => {
+    for (const deckPercent of [85, 75]) {
+      const flat = domed(LONGBOARD, deckPercent);
+      for (const depthIn of [3 / 8, 1 / 2]) {
+        const cut = withCuts(flat, { ...BELLY, depthIn });
+        const [was, now, full] = [litresBefore(cut), litresNow(cut), litresNow(flat)];
+        console.info(`Longboard, Deck Profile ${deckPercent}%, belly ${depthIn}": ${was.toFixed(2)} L before, ${now.toFixed(2)} L now, ${full.toFixed(2)} L flat`);
+        expect(now).toBeGreaterThan(was);
+        expect(now).toBeLessThan(full);
+      }
+    }
+  });
+});
+
+describe("the lines RAILS draws under a lifted Symmetrical rail (D-03)", () => {
+  const shown = (fields: DesignSummaryFields) => railsSectionsRead(boardParts(fields), fields.outline.length).sections;
+  const onItsBottom = (output: RailSectionOutput, p: Point2D) => (output.bottom ? railPointOnBottom(output.bottom, output.boardThickness, p) : p);
+  const bandLine = (output: RailSectionOutput, key: string) => {
+    const band = output.segments.find((seg) => seg.key === key)!;
+    return [band.p1, band.p2].map((p) => onItsBottom(output, p));
+  };
+  const lastMark = (output: RailSectionOutput) => output.segments.find((seg) => seg.key === "bottomConn")!.p2;
+
+  it("on the Longboard's belly the bottom line starts on the cut at the stringer's side, never falls below the flat bottom, and ends on the Tuck 2 band; every mark stands where the flat board's does", () => {
+    const flat = shown(LONGBOARD).center;
+    const output = shown(withCuts(LONGBOARD, { ...BELLY, depthIn: 3 / 8 })).center;
+    const line = railBottomDrawn(output)!;
+    expect(line[0]).toEqual(railBottomLine(output.bottom!, mm(output.segments.find((seg) => seg.key === "bottomConn")!.p1.x), mm(0))[0]);
+    for (const p of line) expect(p.y).toBeGreaterThanOrEqual(0);
+    for (let k = 1; k < line.length; k++) expect(line[k].x).toBeGreaterThan(line[k - 1].x);
+    const end = line[line.length - 1];
+    expect(end.x).toBeGreaterThan(lastMark(output).x);
+    expect(end.x).toBeLessThan(0);
+    expect(offLine(end, bandLine(output, "tuck2"))).toBeLessThan(1e-9);
+    // before its end it stands over the band, so nothing of it is hidden in the foam the tuck takes
+    for (const p of line.slice(0, -1).filter((q) => q.x > lastMark(output).x)) expect(p.y).toBeGreaterThan(bandLine(output, "tuck2")[1].y);
+    for (const dot of railPlotDots(output.segments, output.result, output.domed)) expect(railPointOnBottom(output.bottom!, output.boardThickness, dot)).toBe(dot);
+    expect(railPlotDots(output.segments, output.result, output.domed)).toEqual(railPlotDots(flat.segments, flat.result, flat.domed));
+  });
+
+  it("with the Tri-Plane, whose planes the roll hides, it ends at the last bottom mark on the flat bottom, as on a flat board", () => {
+    const output = shown(withCuts(LONGBOARD, { ...TRI_PLANE, depthIn: 1 / 4 })).center;
+    const line = railBottomDrawn(output)!;
+    expect(line[line.length - 1]).toEqual(lastMark(output));
+  });
+
+  it("on a single tuck it ends on the Tuck 1 band", () => {
+    const base = { ...LONGBOARD, rails: { ...LONGBOARD.rails, center: { ...LONGBOARD.rails.center, singleTuck: true } } };
+    const output = shown(withCuts(base, BELLY)).center;
+    const line = railBottomDrawn(output)!;
+    expect(offLine(line[line.length - 1], bandLine(output, "tuck1"))).toBeLessThan(1e-9);
+  });
+
+  it("on every board of the record it ends on a band, at the last bottom mark or at the rail's edge, never in the air", () => {
+    const ends = { mark: 0, tuck: 0, deck: 0, edge: 0 };
+    const cutAtTheRail = Array.from({ length: 11 }, (_, k) => handSetLongboard({ lengthIn: 108, widthIn: 22.5, thicknessIn: 1 / 2 + k / 8 })).map((base, k) => ({
+      label: `belly 1/2in on ${1 / 2 + k / 8}in`,
+      fields: withCuts(base, { ...BELLY, depthIn: 1 / 2 }),
+    }));
+    for (const { label, fields } of [...BOARDS.filter((board) => boardInReach(board.fields)), ...DOMED_BOARDS, ...cutAtTheRail]) {
+      const sections = shown(fields);
+      for (const key of ["nose", "center", "tail"] as const) {
+        const output = sections[key];
+        if (!output.bottom?.lifts) continue;
+        const line = railBottomDrawn(output)!;
+        const end = line[line.length - 1];
+        const on = (bands: string[]) => bands.some((band) => output.segments.some((seg) => seg.key === band) && offLine(end, bandLine(output, band)) < 1e-6);
+        if (end.x === lastMark(output).x) ends.mark++;
+        else if (on(["tuck1", "tuck2"])) ends.tuck++;
+        else if (on(["band1", "band2", "domedBand", "boardConn"])) ends.deck++;
+        else if (end.x === 0 && on(["railConn"])) ends.edge++;
+        else expect.fail(`${label}: ${key} ends in the air at ${end.x}, ${end.y}`);
+      }
+    }
+    console.info(`the bottom line ends: ${JSON.stringify(ends)}`);
+    for (const count of Object.values(ends)) expect(count).toBeGreaterThan(0);
+  }, 300_000);
+
+  it("a Rail Roll moved from 0 to 1/64\" moves no drawn point by more than 1/64\"", () => {
+    const step = inchesToMm(1 / 64);
+    for (const base of [LONGBOARD, SHORTBOARD, FISH, domed(LONGBOARD, 85)]) {
+      for (const nose of ["Teardrop Nose Concave", "Blended Nose Concave", "Slight Single Concave Entry"] as const) {
+        const [none, some] = [0, 1 / 64].map((railRollIn) => shown(withCuts(base, { nose, railRollIn })).nose);
+        expect(none.bottom?.lifts, nose).toBeUndefined();
+        expect(some.bottom?.lifts, nose).toBeDefined();
+        const [was, now] = [none, some].map((output) => {
+          const { deck, under } = railLines(drawnRail(output));
+          const conn = output.segments.find((seg) => seg.key === "bottomConn")!;
+          return { deck, under, line: railBottomDrawn(output) ?? [conn.p1, conn.p2] };
+        });
+        for (const part of ["deck", "under"] as const) for (const p of now[part]) expect(offLine(p, was[part]), `${nose} ${part}`).toBeLessThanOrEqual(step);
+        // the line's last piece runs on along the tuck band, so it is held to the line and the bands together
+        const bandsWere = none.segments.filter((seg) => seg.key === "tuck1" || seg.key === "tuck2").map((seg) => bandLine(none, seg.key));
+        for (const p of now.line) expect(Math.min(offLine(p, was.line), ...bandsWere.map((band) => offLine(p, band))), `${nose} line`).toBeLessThanOrEqual(step);
+        none.segments.forEach((_, k) => {
+          const [a, b] = [none, some].map((output) => [output.segments[k].p1, output.segments[k].p2].map((p) => onItsBottom(output, p)));
+          a.forEach((p, e) => expect(Math.hypot(p.x - b[e].x, p.y - b[e].y), nose).toBeLessThanOrEqual(step));
+        });
+      }
+    }
+  });
+
+  it("with six and with eight channels every wall of the lifted tail stands straight up on the thick line and on the thin one", () => {
+    for (const base of [LONGBOARD, SHORTBOARD]) {
+      for (const channels of [6, 8] as const) {
+        const output = shown(withCuts(base, { ...BELLY, tail: "Rolled Vee", channels })).tail;
+        expect(output.bottom?.lifts).toBeDefined();
+        const drops = (points: readonly Point2D[]) => points.filter((p, k) => k > 0 && p.x === points[k - 1].x && Math.abs(p.y - points[k - 1].y) > 0.1).map((p) => p.x);
+        const thick = drops(railLines(drawnRail(output)).under);
+        const thin = drops(railBottomDrawn(output)!);
+        expect(thin.length).toBeGreaterThan(0);
+        for (const x of thin.filter((at) => at >= output.bounds.xAxisMin)) expect(thick).toContain(x);
+      }
+    }
+  });
 });

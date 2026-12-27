@@ -1156,7 +1156,7 @@ function lifted(h: number, sections: number, apex: number, y: number, shared?: S
  * - Every point under the deck at `y` across, `h` above the planed bottom, rises by `f · (1 − h / a)`, with
  *   `f = foamOffAt(y)` and `a` the height of the rail's outermost point: a point on the bottom by exactly `f`, the
  *   rail's lower run less the higher it stands, the outermost point not at all — a lifted, thinned rail (the founder,
- *   D-40). Out from the stringer a vee's or belly's lift only grows, so the underside only rises (no lip), and while
+ *   D-40); under a Symmetrical rail, `shared` below instead. Out from the stringer a vee's or belly's lift only grows, so the underside only rises (no lip), and while
  *   `f` is under `a` no point passes `a`, under the deck everywhere. Where `f` reaches `a` the rail there is cut away
  *   and the underside is the lift's own line, `f`.
  * - Nothing is clamped (D-40: "no lips should ever be present. The contour should extend to the rail and make it

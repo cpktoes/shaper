@@ -1147,14 +1147,23 @@ export interface RailSectionOutput {
  * "Always draw it"). On a flat bottom into which a channel is cut, `lift` is 0 and `across` is flat — the planed bottom
  * RAILS has always drawn. Either way `channelCut` carries the channels, cut last (the founder, 2026-11-11: "Show
  * channels too"). Read by `lib/geometry/rail-bottom.ts`.
+ *
+ * Under a Symmetrical rail a lift is different (quick 261226-skr, the founder, 2026-12-26, D-03: "Yes, from full 3\""): the
+ * rail is marked on the full board before the cut is made, so its bands are the flat board's own, y 0 is the full board's
+ * flat bottom, `across` is all the foam the sections take off measured up from there, and `lifts` says how much of it the
+ * lifts take.
  */
 export interface RailSectionBottom {
-  /** The rail lift at this section's station: the foam the bottom takes off at the rail. */
+  /** The rail lift at this section's station: the foam the cut takes off at the rail, before the rail is shaped. */
   lift: Mm;
   /** The bottom across, x ascending from well inboard of the plot to the apex (x = 0, y = 0): at each x, the foam
    * off there less the lift — below 0 under a vee or a belly, which takes less off toward the stringer; above 0 under a
-   * concave, which takes more. */
+   * concave, which takes more. With `lifts`, the foam off there itself, never less the lift. */
   across: Point2D[];
+  /** The lifts alone, across, sampled at the same places as `across`: present only on a Symmetrical section with a lift
+   * (quick 261226-skr, D-03). Then `across` starts from the full board's flat bottom, and the lift and the rail's own roll
+   * share the foam (`rail-lift.ts`). */
+  lifts?: Point2D[];
   /** The channels, cut last — after the vee or belly and after the rail is shaped (G-17-6, the founder's ruling of
    * 2026-11-10) — in the section's own frame: at each x, how far they take the bottom up above `across`. x ascending
    * over the same reach, out to the apex; 0 between channels; every standing wall two points at its own x, the

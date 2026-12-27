@@ -75,7 +75,7 @@ interface BottomSectionProps {
  * then written (`HEIGHT ×2.3`), with a break line across the slab's top when it would not fit. Under the straightedge
  * the ruler of the live cut's layout marks off the stringer (D-14, D-30): bare from a 548-dot box, its caption and the
  * gauge words from 625, none below 548. The finished rail from RAILS (D-13, D-41), when ticked, is the station's own
- * bottomed ring from the store's `bottomSections` — the rail RAILS bands, lifted and thinned by the cut — clipped to the
+ * bottomed ring from the store's `bottomSections` — the finished rail the litres count — clipped to the
  * slab.
  *
  * Like the top view the picture takes its own box's shape and every stroke and word is written in screen dots; the only

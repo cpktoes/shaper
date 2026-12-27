@@ -47,10 +47,10 @@ interface RailControlsProps {
    * agree with the same number. */
   spec: RailBandSpec;
   /** What the Inputs card's three figures read (Phase 17, D-35): the rails the bottom leaves (`railsOnBottom`), the
-   * foil's thickness less the rail lift at each anchor. Absent: `spec` itself. The sliders always read `spec`, the
+   * foil's thickness less the rail lift at each anchor whose rail is not Symmetrical. Absent: `spec` itself. The sliders always read `spec`, the
    * shaper's own numbers, so a lift is never written back into them. */
   importedSpec?: RailBandSpec;
-  /** Whether a vee or a belly lifts a rail, so the card's caption names BOTTOM (UI-SPEC open item 3). Default false. */
+  /** Whether a vee or a belly thins a rail, so the card's caption names BOTTOM (UI-SPEC open item 3). Default false. */
   importedFromBottom?: boolean;
   bands: Record<RailSectionKey, RailSectionOutput>;
   /** The top of each section's Domed Deck Band slider, in inches of nudge (quick 261116-tqs, D-04): the dome at the stringer

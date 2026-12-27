@@ -160,7 +160,7 @@ export function railPlotAxisMin(output: RailSectionOutput, sharedXAxisMin: Mm): 
  * as far as the planed bottom falls below the rail's own bottom across the plot, so the fall is
  * drawn inside it; `maxY` never moves, so neither does any drawn coordinate. A concave only ever
  * hollows the bottom up, above the rail's own bottom (the founder, 2026-11-11: "Always draw it"), so
- * it never moves the box. Without a `bottom` the box is exactly today's.
+ * it never moves the box; nor does a cut on a Symmetrical rail, drawn up from the full board's flat bottom. Without a `bottom` the box is exactly today's.
  */
 export function computeRailPlotBounds(output: RailSectionOutput, sharedXAxisMin: Mm, options?: { calloutRoom?: boolean }) {
   const xAxisMin = railPlotAxisMin(output, sharedXAxisMin);

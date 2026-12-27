@@ -1,3 +1,5 @@
+import { createElement, type ComponentProps } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 // `rail-section-plot.tsx` reads `useUnits()` (components/units-provider.tsx), which imports the
@@ -11,8 +13,10 @@ vi.mock("@/app/actions/units", () => ({ saveUnitsPreference: async () => {} }));
 
 import { DEFAULT_RAIL_BAND_SPEC, computeRailBands } from "@/lib/geometry/rail-bands";
 import { inchesToMm, mm, mmToInches } from "@/lib/geometry/units";
+import { UnitsProvider } from "@/components/units-provider";
 import { MIN_PINNED_FIT_SCALE } from "@/components/viewer/callout-primitives";
-import { railBottomLowest, railSectionBottom } from "@/lib/geometry/rail-bottom";
+import { boardParts, liftPreset, railsSectionsRead, withCuts } from "@/lib/geometry/__fixtures__/symmetrical-lift-boards";
+import { railBottomDrawn, railBottomLowest, railSectionBottom } from "@/lib/geometry/rail-bottom";
 import {
   CALLOUT_BOTTOM_PAD,
   CALLOUT_RIGHT_PAD,
@@ -20,6 +24,8 @@ import {
   buildRailLegend,
   computeRailPlotBounds,
   buildRailPlotGrid,
+  RailSectionPlot,
+  railPlotAxisMin,
   railPlotProjection,
   railPlotTicksFit,
   railPlotLeftLabelsFit,
@@ -435,5 +441,37 @@ describe("buildRailLegend's finishedRail option (quick 261102-gec plan 02, PC22)
       expect(plain.every((e) => e.swatch === undefined)).toBe(true);
       expect(plain.some((e) => e.label === "Finished Rail")).toBe(false);
     }
+  });
+});
+
+describe("the plot of a Symmetrical rail with a belly (quick 261226-skr, D-03)", () => {
+  const sectionsOf = (cut: boolean) => {
+    const base = liftPreset("longboard");
+    const fields = cut ? withCuts(base, { center: "Continuous Belly / Rolled Mid" }) : base;
+    return railsSectionsRead(boardParts(fields), fields.outline.length).sections;
+  };
+  const output = sectionsOf(true).center;
+  const flat = sectionsOf(false).center;
+  const axisMin = output.bounds.xAxisMin;
+  const imperial = { handoff: { system: "imperial", adoptIntoBrowser: null, promoteToAccount: null } } as ComponentProps<typeof UnitsProvider>;
+  const drawn = (section: typeof output) =>
+    renderToStaticMarkup(createElement(UnitsProvider, imperial, createElement(RailSectionPlot, { sectionKey: "center", output: section, xAxisMin: axisMin })));
+  const all = (markup: string, pattern: RegExp) => [...markup.matchAll(pattern)].map((match) => match[0]);
+
+  it("draws the cut's line as the printed plot does, from the one function they share", () => {
+    const { px, py } = railPlotProjection(output, axisMin);
+    const points = /data-rail-planed-bottom[^>]*points="([^"]*)"|points="([^"]*)"[^>]*data-rail-planed-bottom/.exec(drawn(output));
+    expect(points?.[1] ?? points?.[2]).toBe(
+      railBottomDrawn(output)!
+        .map((p) => `${px(mmToInches(p.x))},${py(mmToInches(p.y))}`)
+        .join(" "),
+    );
+  });
+
+  it("puts every mark, the box and the grid where the flat board has them", () => {
+    expect(railPlotAxisMin(output, axisMin)).toBe(railPlotAxisMin(flat, axisMin));
+    expect(computeRailPlotBounds(output, axisMin)).toEqual(computeRailPlotBounds(flat, axisMin));
+    expect(all(drawn(output), /<circle[^>]*>/g)).toEqual(all(drawn(flat), /<circle[^>]*>/g));
+    expect(all(drawn(output), /<text[^>]*>[^<]*/g)).toEqual(all(drawn(flat), /<text[^>]*>[^<]*/g));
   });
 });

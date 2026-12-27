@@ -369,7 +369,7 @@ describe("only the three nose concaves take a Rail Roll (quick 261125-mf8, D-01)
 });
 
 describe("what follows a Rail Roll, with no formula of its own (quick 261125-mf8, D-03)", () => {
-  it.each(PRESETS.map((p) => [p.id, p] as const))("%s: DATA's Rail lift reads the roll ahead of Deepest At, and RAILS thins the nose rail by it", (_id, { fields, board }) => {
+  it.each(PRESETS.map((p) => [p.id, p] as const))("%s: DATA's Rail lift reads the roll ahead of Deepest At, and RAILS thins the nose rail by it unless it is Symmetrical", (_id, { fields, board }) => {
     const profile = designSideProfile(fields, LIVE_DESIGN_RULES);
     const effective = deriveEffectiveRails(fields.rails, profile.effectiveFoil, fields.railsImportFoilThickness);
     const anchors = railAnchorStations(profile.effectiveFoil, fields.outline.length);
@@ -387,6 +387,11 @@ describe("what follows a Rail Roll, with no formula of its own (quick 261125-mf8
       const liftAt = bottomRailLift(resolved, board);
       expect(liftAt(anchors.nose), name).toBeCloseTo(cut.railRoll, TOL);
       const rails = railsOnTheBottom(effective, liftAt, anchors);
+      if (effective.nose.symmetrical) {
+        // The Longboard: a Symmetrical rail is marked from the full board, before the cut (quick 261226-skr, D-03).
+        expect(rails, name).toBe(effective);
+        continue;
+      }
       expect(rails.nose.boardThickness).toBeCloseTo(Math.max(BOTTOM_FLOOR, effective.nose.boardThickness - liftAt(anchors.nose)), TOL);
       expect(rails.nose.boardThickness).toBeLessThan(effective.nose.boardThickness);
       // The centre and tail rails stand behind the roll's End or in its last fade: the same rail where the lift there is

@@ -36,7 +36,7 @@ import {
 import { CALLOUT_PX, CALLOUT_TICK_SIZE, MIN_PINNED_FIT_SCALE } from "@/components/viewer/callout-sizes";
 import { finishedRail as buildFinishedRail, finishedRailPath } from "@/lib/geometry/finished-rail";
 import { railPlotDots, type RailSectionOutput } from "@/lib/geometry/rail-bands";
-import { finishedRailOnBottom, railBottomLineToBand, railBottomLowest, railPointOnBottom } from "@/lib/geometry/rail-bottom";
+import { finishedRailOnBottom, railBottomDrawn, railBottomLowest, railPointOnBottom } from "@/lib/geometry/rail-bottom";
 import type { Point2D } from "@/lib/geometry/board";
 import { inchesToMm, mmToInches, type Mm, type UnitsSystem } from "@/lib/geometry/units";
 import { DOT_MM, ORDER_FORM_LAYOUT } from "../order-form-layout";
@@ -206,20 +206,16 @@ export function drawRailSection(
   // Every band, moved onto the planed bottom the way the viewer moves it, the bottom itself drawn through the planed line.
   const { bottom } = output;
   const onBottom = (p: Point2D): Point2D => (bottom ? railPointOnBottom(bottom, boardThickness, p) : p);
-  const bottomConn = segments.find((seg) => seg.key === "bottomConn");
-  const bandFromLastMark = bottomConn
-    ? segments.find((seg) => (seg.key === "tuck1" || seg.key === "tuck2") && seg.p2.x === bottomConn.p2.x && seg.p2.y === bottomConn.p2.y)
-    : undefined;
+  const bottomLine = railBottomDrawn(output);
   const bandItems: SheetItem[] = [];
   for (const seg of segments) {
     const p1 = onBottom(seg.p1);
     const p2 = onBottom(seg.p2);
     const color = printColor(RAIL_SEGMENT_COLORS[seg.key]);
-    if (bottom && seg.key === "bottomConn") {
-      const line = railBottomLineToBand(bottom, seg.p1.x, seg.p2.x, p2, bandFromLastMark ? onBottom(bandFromLastMark.p1) : p2);
+    if (bottomLine && seg.key === "bottomConn") {
       bandItems.push({
         kind: "path",
-        d: line.map((p, i): SheetPathCommand => ({
+        d: bottomLine.map((p, i): SheetPathCommand => ({
           op: i === 0 ? "M" : "L",
           x: X(px(mmToInches(p.x))),
           y: Y(py(mmToInches(p.y))),

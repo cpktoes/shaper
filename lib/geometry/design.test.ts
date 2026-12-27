@@ -1115,14 +1115,35 @@ describe("RAILS bands the rail the bottom leaves, in a step only RAILS takes (Ph
     expect(railsOnTheBottom(effectiveRails, bottomRailLift(resolved, board), anchors)).toBe(effectiveRails);
   });
 
-  it("the Longboard's belly lowers its centre anchor by the belly's lift at the rail (D-35's second picture)", () => {
+  it("the Longboard's belly leaves its Symmetrical centre at the full board's thickness, and lowers the same rail with Symmetrical off by the belly's lift there (quick 261226-skr, D-03; D-35's second picture)", () => {
     const fields = fieldsOf("longboard");
     const { board, effectiveRails, anchors } = railsOf(fields);
     const resolved = resolveBottom(bottomOf(board, { center: "Continuous Belly / Rolled Mid" }), board);
-    const onBottom = railsOnTheBottom(effectiveRails, bottomRailLift(resolved, board), anchors);
+    const liftAt = bottomRailLift(resolved, board);
     const lift = foamOff(resolved, board, anchors.center, board.railAt(anchors.center));
     expect(lift).toBeGreaterThan(0);
+    // The stock Longboard is Symmetrical at all three: no rail is lowered, so its rails come back as they are.
+    for (const key of ["tail", "center", "nose"] as const) expect(effectiveRails[key].symmetrical).toBe(true);
+    expect(railsOnTheBottom(effectiveRails, liftAt, anchors)).toBe(effectiveRails);
+    // The center alone made ordinary: it is lowered by the lift, and the two beside it keep theirs.
+    const centerOrdinary = { ...effectiveRails, center: { ...effectiveRails.center, symmetrical: false } };
+    const onBottom = railsOnTheBottom(centerOrdinary, liftAt, anchors);
     expect(onBottom.center.boardThickness).toBeCloseTo(effectiveRails.center.boardThickness - lift, 9);
+    expect(onBottom.nose).toBe(effectiveRails.nose);
+    expect(onBottom.tail).toBe(effectiveRails.tail);
+  });
+
+  it("a Hard Edge tail is lowered by its lift whatever its Symmetrical tick says (quick 261226-skr)", () => {
+    const fields = fieldsOf("longboard");
+    const { board, effectiveRails, anchors } = railsOf(fields);
+    const resolved = resolveBottom(bottomOf(board, { tail: "Rolled Vee" }), board);
+    const liftAt = bottomRailLift(resolved, board);
+    expect(liftAt(anchors.tail)).toBeGreaterThan(0);
+    expect(railsOnTheBottom({ ...effectiveRails, tailHardEdge: false }, liftAt, anchors).tail).toBe(effectiveRails.tail);
+    expect(railsOnTheBottom({ ...effectiveRails, tailHardEdge: true }, liftAt, anchors).tail.boardThickness).toBeCloseTo(
+      effectiveRails.tail.boardThickness - liftAt(anchors.tail),
+      9,
+    );
   });
 
   it("a lift deeper than the rail can stand is held at RAILS' 1/4\" floor, never a rail of no thickness", () => {
@@ -1204,7 +1225,7 @@ describe("RAILS bands the rail the bottom leaves, in a step only RAILS takes (Ph
     const onBottom = railsOnTheBottom(effectiveRails, bottomRailLift(resolved, board), anchors);
     expect(onBottom).toBe(effectiveRails);
     const bands = computeRailBands(onBottom);
-    const drawn = railBandsOnTheBottom(bands, resolved, board, anchors);
+    const drawn = railBandsOnTheBottom(bands, resolved, board, anchors, effectiveRails);
     expect(drawn).not.toBe(bands);
     // the tail: a flat planed bottom (no lift, every point across at 0) with the channels cut into it
     const tailBottom = drawn.tail.bottom!;

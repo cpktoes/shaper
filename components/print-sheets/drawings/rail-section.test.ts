@@ -13,7 +13,8 @@ import { exampleRailCallouts, exampleRailOutput } from "@/components/rails/examp
 import { RAIL_CALLOUT_ANCHORS } from "@/components/rails/rail-callouts";
 import { finishedRail } from "@/lib/geometry/finished-rail";
 import { railPlotDots } from "@/lib/geometry/rail-bands";
-import { inchesToMm, mmToInches } from "@/lib/geometry/units";
+import { railBottomDrawn } from "@/lib/geometry/rail-bottom";
+import { inchesToMm, mm, mmToInches } from "@/lib/geometry/units";
 import { orderFormInput } from "../__fixtures__/order-form-inputs";
 import { DOT_MM, ORDER_FORM_LAYOUT } from "../order-form-layout";
 import { sharedPlotAxisMin } from "../order-form-page-1";
@@ -180,6 +181,39 @@ describe("drawRailSection: the plot as the RAILS screen draws it, fitted to its 
     );
     expect(halos.length > 0).toBe(leftLabelsInside);
     for (const halo of halos) expect((halo as Extract<SheetItem, { kind: "rect" }>).fill).toBe(L.palette.paper);
+  });
+});
+
+describe("drawRailSection on a Symmetrical rail with a belly (quick 261226-skr, D-03)", () => {
+  const input = orderFormInput({ preset: "longboard", bottomPicks: { center: "Continuous Belly / Rolled Mid" } });
+  const flat = orderFormInput({ preset: "longboard" });
+  const section = input.railBandsOnBottom.center;
+  const axisMin = sharedPlotAxisMin(input);
+  const paths = (part: string) => {
+    const { drawn, mmPerUnit, items } = drawRailSection(section, axisMin, input.system, BOX, { finishedRail: true });
+    const { px, py } = railPlotProjection(section, axisMin);
+    const onPaper = (p: { x: number; y: number }) => ({ x: drawn.x + px(mmToInches(mm(p.x))) * mmPerUnit, y: drawn.y + py(mmToInches(mm(p.y))) * mmPerUnit });
+    return { onPaper, paths: flattenItems(items).filter((item): item is PathItem => item.kind === "path" && item.part === part) };
+  };
+
+  it("prints the cut's line point for point as the screen draws it, starting above the flat bottom and ending on a tuck", () => {
+    const { onPaper, paths: bands } = paths("rail-plot-band");
+    const line = railBottomDrawn(section)!;
+    expect(bands).toHaveLength(1);
+    expect(bands[0].d).toHaveLength(line.length);
+    bands[0].d.forEach((command, k) => {
+      const at = onPaper(line[k]);
+      expect(command).toMatchObject({ op: k === 0 ? "M" : "L" });
+      expect((command as { x: number }).x).toBeCloseTo(at.x, 9);
+      expect((command as { y: number }).y).toBeCloseTo(at.y, 9);
+    });
+  });
+
+  it("prints the marks, the box and the thickness of the full board: the flat board's own", () => {
+    expect(section.result).toEqual(flat.railBandsOnBottom.center.result);
+    expect(computeRailPlotBounds(section, axisMin)).toEqual(computeRailPlotBounds(flat.railBandsOnBottom.center, sharedPlotAxisMin(flat)));
+    const dots = (of: typeof input) => flattenItems(draw(of, "center").items).filter((item) => item.kind === "path" && item.part === "rail-plot-dot");
+    expect(dots(input)).toEqual(dots(flat));
   });
 });
 

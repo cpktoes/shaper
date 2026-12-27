@@ -62,7 +62,7 @@ export function RailBandEditor() {
     updateRailNudge,
     resetRailAdvanced,
     // RAILS draws and tables the rail the bottom leaves (Phase 17, D-22, D-35, D-41): the very `railBands` while no
-    // vee or belly lifts a rail. The sliders below still read and write the shaper's own thicknesses (`effectiveRails`).
+    // vee or belly lifts a rail; a Symmetrical rail keeps the full board's bands (quick 261226-skr, D-03). The sliders below still read and write the shaper's own thicknesses (`effectiveRails`).
     railBandsOnBottom: bands,
     railDomeNudgeTop,
     outline,

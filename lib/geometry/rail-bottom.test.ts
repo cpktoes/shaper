@@ -59,6 +59,18 @@ const fieldsOf = (id: string): DesignSummaryFields => {
   return all.find((b) => b.label === `${id}|asis|${preset.rails.tailHardEdge ? "hard" : "soft"}`)!.fields;
 };
 
+/** The same board with ordinary rails: Symmetrical off at all three. A lift lowers these, where it leaves a Symmetrical one
+ * whole (quick 261226-skr, D-03). */
+const ordinary = (fields: DesignSummaryFields): DesignSummaryFields => ({
+  ...fields,
+  rails: {
+    ...fields.rails,
+    nose: { ...fields.rails.nose, symmetrical: false },
+    center: { ...fields.rails.center, symmetrical: false },
+    tail: { ...fields.rails.tail, symmetrical: false },
+  },
+});
+
 function railsSetup(fields: DesignSummaryFields, names: Partial<Record<BottomSectionKey, BottomCutName>>, channels?: ChannelCount) {
   const profile = designSideProfile(fields, LIVE_DESIGN_RULES);
   const board: BottomBoard = designBottomBoard(fields.outline, buildOutline(fields.outline), profile, designFinPlacement(fields));
@@ -74,7 +86,7 @@ function railsSetup(fields: DesignSummaryFields, names: Partial<Record<BottomSec
   const rails = railsOnTheBottom(effectiveRails, bottomRailLift(resolved, board), anchors);
   const flatBands = computeRailBands(effectiveRails);
   const liftedBands = computeRailBands(rails);
-  const bands = railBandsOnTheBottom(liftedBands, resolved, board, anchors);
+  const bands = railBandsOnTheBottom(liftedBands, resolved, board, anchors, effectiveRails);
   return { board, resolved, anchors, effectiveRails, rails, flatBands, liftedBands, bands };
 }
 
@@ -145,7 +157,7 @@ describe("railBandsOnTheBottom — which sections stand on a cut bottom (D-41)",
       ["midlength", { tail: "Rolled Vee" }, "tail"],
       ["longboard", { center: "Continuous Belly / Rolled Mid" }, "center"],
     ] as const) {
-      const { bands } = railsSetup(fieldsOf(id), names);
+      const { bands } = railsSetup(ordinary(fieldsOf(id)), names);
       const bottom = bands[key].bottom!;
       // inside the plot, every step in toward the stringer is no higher than the one outboard of it
       const inPlot = bottom.across.filter((p) => p.x >= bands[key].bounds.xAxisMin);
@@ -229,8 +241,9 @@ function channelsSetup(
   count: 4 | 6 | 8,
   change: (channels: BoardBottom["channels"]) => Partial<BoardBottom["channels"]> = () => ({}),
   changeCut: (cut: BoardBottom[BottomSectionKey]) => BoardBottom[BottomSectionKey] = (cut) => cut,
+  railsOf: (fields: DesignSummaryFields) => DesignSummaryFields = (fields) => fields,
 ) {
-  const fields = all.find((b) => b.label === label)!.fields;
+  const fields = railsOf(all.find((b) => b.label === label)!.fields);
   const profile = designSideProfile(fields, LIVE_DESIGN_RULES);
   const board: BottomBoard = designBottomBoard(fields.outline, buildOutline(fields.outline), profile, designFinPlacement(fields));
   const bottom: BoardBottom = structuredClone(DEFAULT_BOTTOM);
@@ -245,7 +258,7 @@ function channelsSetup(
   const anchors = railAnchorStations(profile.effectiveFoil, fields.outline.length);
   const rails = railsOnTheBottom(effectiveRails, bottomRailLift(resolved, board), anchors);
   const liftedBands = computeRailBands(rails);
-  const bands = railBandsOnTheBottom(liftedBands, resolved, board, anchors);
+  const bands = railBandsOnTheBottom(liftedBands, resolved, board, anchors, effectiveRails);
   return { board, resolved, anchors, effectiveRails, rails, liftedBands, bands };
 }
 
@@ -376,8 +389,20 @@ describe("G-17-6 — RAILS cuts the channels straight up into the Finished Rail 
     }
   });
 
-  it("the Longboard (the rolled rail) with a Rolled Vee and six channels: where the tuck's curve crosses a channel it is drawn in pieces no longer than 1/64\", each end the higher of the rail on the vee and the channel's floor; a wall under the curve drops by the floor's height above the rail there", () => {
-    const longboard = channelsSetup("longboard|asis|soft", { tail: "Rolled Vee" }, 6);
+  it.each([
+    ["Symmetrical, marked from the full board (quick 261226-skr)", (f: DesignSummaryFields) => f, () => ({})],
+    // An ordinary rail's tuck is shorter: its widest Bottom Tuck 3, and the channels moved out until one runs under it.
+    [
+      "ordinary, thinned by the vee",
+      (f: DesignSummaryFields) => {
+        const { tail, ...others } = ordinary(f).rails;
+        return { ...f, rails: { ...others, tail: { ...tail, nudges: { ...tail.nudges, bottomTuck3: inchesToMm(3 / 4) } } } };
+      },
+      (c: BoardBottom["channels"]) => ({ offStringer: mm(c.offStringer + inchesToMm(1.5)) }),
+    ],
+  ] as const)("the Longboard (the rolled rail, %s) with a Rolled Vee and six channels: where the tuck's curve crosses a channel it is drawn in pieces no longer than 1/64\", each end the higher of the rail on the vee and the channel's floor; a wall under the curve drops by the floor's height above the rail there", (_name, railsOf, change) => {
+    const longboard = channelsSetup("longboard|asis|soft", { tail: "Rolled Vee" }, 6, change, undefined, railsOf);
+    expect(longboard.bands.tail.bottom!.lifts !== undefined).toBe(longboard.effectiveRails.tail.symmetrical);
     const section = longboard.bands.tail;
     const bottom = section.bottom!;
     const T = section.boardThickness;
@@ -392,12 +417,12 @@ describe("G-17-6 — RAILS cuts the channels straight up into the Finished Rail 
     const apex = apexIndex(drawn);
     const floorAt = (x: number) => Math.min(railDrawnBottom(bottom, mm(x)), T);
 
-    // a wall under the tuck's curve: inside the x-span of one of the vee-only rail's underside curves
+    // a wall under the tuck's curve: inside the x-span of one of the rail's own underside curves (no map moves an x)
     const curveSpans: [number, number][] = [];
-    const veeEnds = endsOf(onVee);
-    for (let i = apexIndex(onVee); i < onVee.steps.length; i++) {
-      if (onVee.steps[i].kind !== "line") {
-        curveSpans.push([Math.min(veeEnds[i].x, onVee.steps[i].to.x), Math.max(veeEnds[i].x, onVee.steps[i].to.x)]);
+    const plainEnds = endsOf(plain);
+    for (let i = apexIndex(plain); i < plain.steps.length; i++) {
+      if (plain.steps[i].kind !== "line") {
+        curveSpans.push([Math.min(plainEnds[i].x, plain.steps[i].to.x), Math.max(plainEnds[i].x, plain.steps[i].to.x)]);
       }
     }
     const underCurve = standingWalls(longboard, "tail").filter((w) => curveSpans.some(([lo, hi]) => lo < w.x && w.x < hi));
@@ -951,8 +976,9 @@ describe("railBottomLineToBand — the planed bottom's line carried on under the
   });
 
   it("without channels, and on a section whose channels never reach the last mark, it is railBottomLine exactly", () => {
-    // The Longboard's soft tail rail on a Rolled Vee, no channels: a band rises from the last mark, nothing to carry.
-    const vee = railsSetup(fieldsOf("longboard"), { tail: "Rolled Vee" });
+    // The Longboard's soft tail rail on a Rolled Vee, no channels: a band rises from the last mark, nothing to carry. Its rail
+    // ordinary: a Symmetrical one is drawn by `railBottomDrawn`'s own line (quick 261226-skr).
+    const vee = railsSetup(ordinary(fieldsOf("longboard")), { tail: "Rolled Vee" });
     const { out, bottomConn, band } = parts(vee.bands, "tail");
     const bottom = out.bottom!;
     expect(band).toBeDefined();

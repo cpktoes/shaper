@@ -1457,8 +1457,9 @@ export interface BottomDataRow {
   width: Mm | null;
   /** The deepest cut: the most foam off across the station, the gap under a straightedge laid rail to rail. */
   deepest: Mm;
-  /** The vee's or belly's lift at the rail, or a nose concave's Rail Roll (`sectionsFoamOff` there) — the figure RAILS thins the rail by
-   * (`bottomRailLift`). A channel is cut after the rail is shaped and never counts here, even one that runs out
+  /** The vee's or belly's lift at the rail, or a nose concave's Rail Roll (`sectionsFoamOff` there): the cut's own lift, on the
+   * planed bottom before the rails are shaped. RAILS thins a rail by it (`bottomRailLift`) only where that rail is not
+   * Symmetrical; a Symmetrical one is marked from the full board (quick 261226-skr, D-03). A channel is cut after the rail is shaped and never counts here, even one that runs out
    * through the rail (the founder, 2026-11-11: "Match RAILS"; D-05, D-43). */
   railLift: Mm;
   /** The planed thickness less the cut at the stringer; `null` where the stringer is air (a swallow's notch) or there

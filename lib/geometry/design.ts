@@ -27,6 +27,7 @@ import {
   bottomWallSampler,
   channelFoamOff,
   channelWallsAt,
+  liftsFoamOff,
   resolveBottom,
   sectionsFoamOff,
   type BoardBottom,
@@ -44,6 +45,7 @@ import type { OutlineGeometry } from "./outline";
 import { buildOutline, foamHalfWidth, outlinePlanArea, sampleOutline, tailCutStation } from "./outline";
 import { computeRailBands, domedDeckBandNudgeTop, type RailBandSpec, type RailBandsOutput, type RailSectionKey } from "./rail-bands";
 import { railSectionBottom } from "./rail-bottom";
+import { liftsCountOnce } from "./rail-lift";
 import { curveHalfWidthAt, narrowestOutlineAt, outlineForFins, wingShareAt } from "./wings";
 import { resolveWingStations } from "./wing-lock";
 import {
@@ -328,7 +330,8 @@ export function railAnchorStations(foil: FoilSpec, length: Mm): RailAnchorStatio
  * The top of each RAILS section's Domed Deck Band slider (quick 261116-tqs, D-04): the nudge that puts the dome at the
  * stringer at that section (`domedDeckBandNudgeTop`), from the foam's half-width at the section's anchor station
  * (`foamHalfWidth`, the width the rail is cut into) and the section's board thickness as RAILS shows it (`rails` is the one
- * `railsOnTheBottom` hands RAILS, so a vee's or belly's thinner rail raises its top, exactly as its readout draws it). In inches.
+ * `railsOnTheBottom` hands RAILS, so the thinner rail a vee or a belly leaves raises its top, exactly as its readout draws it; a
+ * Symmetrical rail is not thinned). In inches.
  */
 export function railDomeNudgeTops(
   geometry: OutlineGeometry,
@@ -369,8 +372,15 @@ export function bottomRailLift(resolved: ResolvedBottom, board: BottomBoard): (s
  * shaping"). Each of the three anchors' `boardThickness` is lowered by the rail lift at its station (`liftAt`, built
  * by `bottomRailLift`), so RAILS' plots, DATA and its readout card show the thinner rail a vee or a belly leaves, or
  * a nose concave's Rail Roll (quick 261125-mf8).
- * When the lift is 0 at all three — a flat bottom, a concave alone — `rails` itself comes back, the same object, so a
- * flat board's every RAILS figure is untouched. A flat tail with channels keeps its rails too: a channel is cut after
+ *
+ * A SYMMETRICAL RAIL IS MARKED FROM THE FULL BOARD (quick 261226-skr, the founder, 2026-12-26, D-03, turning round the
+ * ruling above for these sections and for no other). Its own lower half already takes the foam a belly takes, so the lift
+ * and the rail share it (`rail-lift.ts`) and the section keeps its whole thickness here: the marks are ruled on the flat
+ * bottom before the cut is made. `liftsCountOnce` says which sections those are, never the tick alone: a Hard Edge tail is
+ * lowered like any other.
+ *
+ * When nothing is lowered at all three — a flat bottom, a concave alone, Symmetrical rails — `rails` itself comes back, the
+ * same object, so a flat board's every RAILS figure is untouched. A flat tail with channels keeps its rails too: a channel is cut after
  * the rail is shaped and never lifts it (the founder, 2026-11-11).
  *
  * RAILS-ONLY (research Pitfalls 5 and 6). This never runs inside `deriveEffectiveRails`: the rack card's headline
@@ -388,12 +398,18 @@ export function railsOnTheBottom(
   anchors: RailAnchorStations,
 ): RailBandSpec {
   const lift = { tail: liftAt(anchors.tail), center: liftAt(anchors.center), nose: liftAt(anchors.nose) };
-  if (lift.tail === 0 && lift.center === 0 && lift.nose === 0) return rails;
-  const lowered = (key: "tail" | "center" | "nose") =>
-    lift[key] === 0
+  const stays = (key: RailSectionKey) => lift[key] === 0 || railCountsLiftsOnce(rails, key);
+  if (stays("tail") && stays("center") && stays("nose")) return rails;
+  const lowered = (key: RailSectionKey) =>
+    stays(key)
       ? rails[key]
       : { ...rails[key], boardThickness: mm(Math.max(BOTTOM_FLOOR, rails[key].boardThickness - lift[key])) };
   return { ...rails, tail: lowered("tail"), center: lowered("center"), nose: lowered("nose") };
+}
+
+/** Whether a lift and this section's rail share the foam (`liftsCountOnce`): Symmetrical, and not a Hard Edge tail. */
+function railCountsLiftsOnce(rails: RailBandSpec, key: RailSectionKey): boolean {
+  return liftsCountOnce(rails[key].symmetrical, key === "tail" && rails.tailHardEdge);
 }
 
 /**
@@ -401,7 +417,7 @@ export function railsOnTheBottom(
  * draw it"). Each section stands on the bottom the vees, bellies and concaves leave at its anchor — `sectionsFoamOff`,
  * the one number without the channels (D-05) — read every 1/8" in from the rail (`railSectionBottom`):
  *
- * - Under a vee or a belly, or a nose concave's Rail Roll (quick 261125-mf8), the rail is lifted and thinned (D-41's
+ * - Under a vee or a belly, or a nose concave's Rail Roll (quick 261125-mf8), an ordinary rail is lifted and thinned (D-41's
  *   first half, D-22, D-35): the plot draws the planed
  *   bottom falling away under the rail at the cut's own angle, and `bands` are the bands of `railsOnTheBottom`'s
  *   rails, so the rail drawn on it is the thinner one.
@@ -413,6 +429,12 @@ export function railsOnTheBottom(
  *   they never lift the rail RAILS bands, and are handed over as their own cut (`channelFoamOff`) and walls
  *   (`channelWallsAt`, measured in from the rail on both sides of the stringer), so the plot cuts them into its bottom
  *   and its finished rail straight up at each wall (the founder, 2026-11-11: "Show channels too").
+ * - Under a Symmetrical rail the first of these is turned round (quick 261226-skr, the founder, 2026-12-26, D-03): the
+ *   bands are the full board's own, the plot stands on the flat bottom before the cut, and the section carries the lifts on
+ *   their own as well (`liftsFoamOff`), so the finished rail counts them once, as the litres do.
+ *
+ * `rails` are the board's rails, asked only which sections are Symmetrical: `effectiveRails`, or what `railsOnTheBottom`
+ * made of them. Every caller must hand them over, so none can draw one rail and mark another.
  *
  * A section whose bottom is flat within its reach and carries no channels is passed through as the same object — the
  * bottom's own number decides, never rounded, so a concave's faint end reaching a section still gives it its hollow.
@@ -423,6 +445,7 @@ export function railBandsOnTheBottom(
   resolved: ResolvedBottom,
   board: BottomBoard,
   anchors: RailAnchorStations,
+  rails: RailBandSpec,
 ): RailBandsOutput {
   // Every section flat (or 0 deep): the sections' foam is 0 everywhere, so only channels could give a section a bottom.
   const cutsNothing = (["nose", "center", "tail"] as const).every(
@@ -446,7 +469,10 @@ export function railBandsOnTheBottom(
       const bottom = railSectionBottom(bands[key], mm(0), liftIn, walls.length > 0 ? { cutIn, wallsIn } : undefined);
       return bottom.channelCut || bottom.across.some((p) => p.y !== 0) ? { ...bands[key], bottom } : bands[key];
     }
-    return { ...bands[key], bottom: railSectionBottom(bands[key], lift, liftIn, { cutIn, wallsIn }) };
+    const liftsIn = railCountsLiftsOnce(rails, key)
+      ? (inFromRail: Mm) => liftsFoamOff(resolved, board, station, mm(Math.abs(rail - inFromRail)))
+      : undefined;
+    return { ...bands[key], bottom: railSectionBottom(bands[key], lift, liftIn, { cutIn, wallsIn }, liftsIn) };
   };
   const tail = onBottom("tail");
   const center = onBottom("center");
