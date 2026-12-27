@@ -10,6 +10,7 @@ import {
   boardCountsQuery,
   guardedBoardInsert,
   guardedCopyBump,
+  guardedGoPrivate,
   ownerLock,
   privateBoardsOf,
   savedBoardsOf,
@@ -155,6 +156,27 @@ describe("a copy's count", () => {
   });
 });
 
+describe("a board going private", () => {
+  const BOARD_ID = "0000a8a0-0000-4000-8000-000000000001";
+
+  it("sets is_public false on the owner's own row by id, only where it is already private or a private board is left", () => {
+    expect(guardedGoPrivate(testDb, { id: BOARD_ID, owner: OWNER }, LIMITS.low.privateBoards).toSQL()).toEqual({
+      sql: `update "models" set "is_public" = $1 where ("models"."id" = $2 and "models"."clerk_user_id" = $3 and ("models"."is_public" = $4 or ${at(PRIVATE, 5)} < $6)) returning "id"`,
+      params: [false, BOARD_ID, OWNER, false, OWNER, LIMITS.low.privateBoards],
+    });
+  });
+
+  it("names the owner twice: once for whose row it is, once for whose private boards are counted", () => {
+    const { params } = guardedGoPrivate(testDb, { id: BOARD_ID, owner: OWNER }, 5).toSQL();
+    expect(params.filter((value) => value === OWNER)).toHaveLength(2);
+  });
+
+  it("writes nothing but the board's visibility: no name, no design, no lock and no hiding", () => {
+    const { sql } = guardedGoPrivate(testDb, { id: BOARD_ID, owner: OWNER }, 5).toSQL();
+    expect(sql.slice(0, sql.indexOf(" where "))).toBe('update "models" set "is_public" = $1');
+  });
+});
+
 describe("lib/db/board-writes.ts as a file", () => {
   const source = readFileSync(new URL("./board-writes.ts", import.meta.url), "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, "")
@@ -164,9 +186,11 @@ describe("lib/db/board-writes.ts as a file", () => {
     expect(source).not.toMatch(/from\s+["'](?:\.\/|@\/lib\/db\/)client["']/);
   });
 
-  it("never deletes a board and never changes one that is already saved, except to count a copy", () => {
+  it("never deletes a board, and changes a saved one only to count a copy or to make the owner's own board private when asked", () => {
     expect(source).not.toMatch(/\.delete\(|delete from/i);
-    expect([...source.matchAll(/\.update\(/g)]).toHaveLength(1);
-    expect(source).not.toMatch(/hidden_at\s*=|hiddenAt:/);
+    expect([...source.matchAll(/\.update\(/g)]).toHaveLength(2);
+    expect([...source.matchAll(/\.set\(\{\s*(\w+):/g)].map((m) => m[1])).toEqual(["copyCount", "isPublic"]);
+    // No statement here ever makes a board public or hides one: a plan change can publish nothing (D-12).
+    expect(source).not.toMatch(/isPublic:\s*true|hidden_at\s*=|hiddenAt:/);
   });
 });

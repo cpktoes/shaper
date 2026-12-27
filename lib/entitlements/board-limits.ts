@@ -73,6 +73,41 @@ export function newBoardRefusal(limits: BoardLimits, counts: BoardCounts, isPubl
   return null;
 }
 
+/**
+ * May a saved board go private? Null when it may. `otherPrivates` is how many of the owner's other boards are private
+ * already: the board being changed is not counted, so pressing twice is never refused for the board itself.
+ */
+export function goingPrivateRefusal(limits: BoardLimits, otherPrivates: number): "private-limit" | null {
+  return otherPrivates >= limits.privateBoards ? "private-limit" : null;
+}
+
+/**
+ * Should making a board public ask first (D-08)? Only when it couldn't be made private again: the shaper holds more
+ * private boards than the plan keeps, for example after moving down a plan. A plan with no private boards never asks
+ * this way, because it keeps its own one-way box.
+ */
+export function asksBeforePublic(limits: BoardLimits, privates: number): boolean {
+  return limits.privateBoards > 0 && privates > limits.privateBoards;
+}
+
+/** How the rack's heading counts: the plain count, the count against the plan's number, or over the number. */
+export type HeadingCount = "plain" | "of-limit" | "over";
+
+/** How close to its number the top plan's heading starts counting against it. */
+export const HEADING_NEAR_LIMIT = 10;
+
+/**
+ * How the Board Rack's heading counts `saved` boards (D-05, D-11). Over the plan's number it is `over`, on any plan:
+ * the heading then shows the plain count and one reassuring line, never a count in front of a smaller number. At or
+ * under the number a plan counts against it (`of-limit`), except the top plan, which keeps the plain count until it is
+ * within ten of its number.
+ */
+export function headingCount(limits: BoardLimits, tier: TierId, saved: number): HeadingCount {
+  if (saved > limits.savedBoards) return "over";
+  if (nextTierOf(tier) === null && saved < limits.savedBoards - HEADING_NEAR_LIMIT) return "plain";
+  return "of-limit";
+}
+
 /** The next plan up, or null for the top one. */
 export function nextTierOf(tier: TierId): TierId | null {
   const next = TIER_IDS[TIER_IDS.indexOf(tier) + 1];

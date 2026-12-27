@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { limitsInForce, newBoardRefusal, nextTierOf, roomOf, type BoardLimits } from "./board-limits";
+import {
+  asksBeforePublic,
+  goingPrivateRefusal,
+  headingCount,
+  limitsInForce,
+  newBoardRefusal,
+  nextTierOf,
+  roomOf,
+  type BoardLimits,
+} from "./board-limits";
 import { PRETEND_HIGH_RECORD, entitlementsFor, type Entitlements, type TierView } from "./reader";
 import { LIMITS, TIER_IDS, type TierId } from "./tier-table";
 
@@ -124,5 +133,86 @@ describe("nextTierOf and roomOf", () => {
       private: 2,
       privateLimit: LIMITS.free.privateBoards,
     });
+  });
+});
+
+describe("goingPrivateRefusal: a saved board going private, against the owner's other private boards", () => {
+  const low = limitsOf("low");
+  const high = limitsOf("high");
+
+  it("the low tier lets a board go private under its private number and refuses at and over it", () => {
+    expect(goingPrivateRefusal(low, low.privateBoards - 1)).toBeNull();
+    expect(goingPrivateRefusal(low, low.privateBoards)).toBe("private-limit");
+    expect(goingPrivateRefusal(low, low.privateBoards + 1)).toBe("private-limit");
+    expect(goingPrivateRefusal(low, 20)).toBe("private-limit");
+    expect(goingPrivateRefusal(low, 0)).toBeNull();
+  });
+
+  it("the high tier lets every board go private until all of its boards already are", () => {
+    expect(goingPrivateRefusal(high, 0)).toBeNull();
+    expect(goingPrivateRefusal(high, high.privateBoards - 1)).toBeNull();
+    expect(goingPrivateRefusal(high, high.privateBoards)).toBe("private-limit");
+  });
+
+  it("a plan with no private boards has none to give (that plan's own lock answers first on the page)", () => {
+    expect(goingPrivateRefusal(limitsOf("free"), 0)).toBe("private-limit");
+  });
+});
+
+describe("asksBeforePublic: making a board public asks first only when it couldn't be made private again (D-08)", () => {
+  const low = limitsOf("low");
+
+  it("the low tier asks only above its private number", () => {
+    expect(asksBeforePublic(low, 20)).toBe(true);
+    expect(asksBeforePublic(low, low.privateBoards + 1)).toBe(true);
+    expect(asksBeforePublic(low, low.privateBoards)).toBe(false);
+    expect(asksBeforePublic(low, low.privateBoards - 1)).toBe(false);
+    expect(asksBeforePublic(low, 0)).toBe(false);
+  });
+
+  it("a plan with no private boards never asks this way: it keeps its own one-way box", () => {
+    for (const privates of [0, 1, 3, 12]) expect(asksBeforePublic(limitsOf("free"), privates), String(privates)).toBe(false);
+  });
+
+  it("the high tier asks only if it is somehow over its own number", () => {
+    const high = limitsOf("high");
+    expect(asksBeforePublic(high, high.privateBoards)).toBe(false);
+    expect(asksBeforePublic(high, high.privateBoards + 1)).toBe(true);
+  });
+});
+
+describe("headingCount: how the rack's heading counts (D-05, D-11)", () => {
+  it.each(["free", "low"] as const)("the %s tier always counts against its number, and reads over above it", (tier) => {
+    const limits = limitsOf(tier);
+    expect(headingCount(limits, tier, 0)).toBe("of-limit");
+    expect(headingCount(limits, tier, limits.savedBoards - 1)).toBe("of-limit");
+    expect(headingCount(limits, tier, limits.savedBoards)).toBe("of-limit");
+    expect(headingCount(limits, tier, limits.savedBoards + 1)).toBe("over");
+    expect(headingCount(limits, tier, limits.savedBoards + 9)).toBe("over");
+  });
+
+  it("the top tier keeps the plain count until it is within ten of its number", () => {
+    const limits = limitsOf("high");
+    const near = limits.savedBoards - 10;
+    expect(headingCount(limits, "high", 0)).toBe("plain");
+    expect(headingCount(limits, "high", 37)).toBe("plain");
+    expect(headingCount(limits, "high", near - 1)).toBe("plain");
+    expect(headingCount(limits, "high", near)).toBe("of-limit");
+    expect(headingCount(limits, "high", near + 4)).toBe("of-limit");
+    expect(headingCount(limits, "high", limits.savedBoards)).toBe("of-limit");
+    expect(headingCount(limits, "high", limits.savedBoards + 1)).toBe("over");
+  });
+});
+
+describe("the rule names no board to change (D-12)", () => {
+  it("every function answers a value about a count, and none takes a board, an id or a database", async () => {
+    const source = (await import("node:fs")).readFileSync(new URL("./board-limits.ts", import.meta.url), "utf8");
+    const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+    const exported = [...code.matchAll(/export function (\w+)\(([^)]*)\)/g)].map((m) => ({ name: m[1], params: m[2] }));
+    expect(exported.map((fn) => fn.name).sort()).toEqual(
+      ["asksBeforePublic", "goingPrivateRefusal", "headingCount", "limitsInForce", "newBoardRefusal", "nextTierOf", "roomOf"].sort(),
+    );
+    for (const fn of exported) expect(fn.params, fn.name).not.toMatch(/\b(?:id|modelId|boardId|database|db|snapshot)\b/i);
+    expect(code).not.toMatch(/\b(?:delete|hide|publish|unpublish)\w*\s*\(/i);
   });
 });

@@ -6,6 +6,10 @@
  * on screen stays open. Its buttons are Not Now, Save as a File, Go to My Boards and See Plans; the top plan has no
  * plan above it, so its window has no See Plans.
  *
+ * The same window answers two other refusals, each with See Plans and Not Now only: a copy that the rack has no room
+ * for (D-17), and a board that can't go private because every private board the plan keeps is used (D-07). Neither has
+ * a never-saved board on screen, so neither offers a file or a way back to the rack.
+ *
  * Save as a File keeps the never-saved board as the app's own board file, the one Open a board file already reads. The
  * file is made inside the press itself, with nothing awaited first: Safari, an iPhone's above all, refuses a download
  * that starts after the tap has gone stale. The window stays open afterwards and says the file's name.
@@ -21,7 +25,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { useBoardLimit, type LimitShown } from "@/components/limits/board-limit-provider";
-import { LIMIT_COPY, saveFileName, saveWindowWords, type LimitWindowWords } from "@/components/limits/limit-copy";
+import { LIMIT_COPY, limitWindowWords, saveFileName } from "@/components/limits/limit-copy";
 import { LOCK_EDGE } from "@/components/locks/plan-lock-dialog";
 import { downloadBoardFile } from "@/components/setup/board-file-download";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -35,11 +39,6 @@ const SEE_PLANS_CLASS = "border-surf-on-accent bg-surf-accent text-surf-on-accen
 
 /** The home page, where the Board Rack is. */
 const MY_BOARDS_ROUTE = "/";
-
-/** The window's title and sentences for what was refused. */
-function wordsFor(limit: LimitShown): LimitWindowWords {
-  return saveWindowWords(limit.room);
-}
 
 export function BoardLimitWindow() {
   const { shown, close } = useBoardLimit();
@@ -78,7 +77,7 @@ function LimitContent({
   onLeave: () => void;
 }) {
   const notNowRef = useRef<HTMLButtonElement>(null);
-  const words = wordsFor(limit);
+  const words = limitWindowWords(limit);
   const hasPlanAbove = nextTierOf(limit.room.tier) !== null;
 
   /** Inside the press, with nothing awaited first (Safari saves a file only inside the tap). The window stays open. */

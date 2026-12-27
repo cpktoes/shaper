@@ -12,14 +12,17 @@
  * request and one transaction. Its first statement takes a lock on the owner (`ownerLock`), so a second save for the
  * same shaper waits until the first has finished. Its second statement writes the board only while the owner's count
  * is still under the plan's number (`guardedBoardInsert`), counted inside that same transaction. A save that finds no
- * room writes nothing and answers no row: that empty answer is the refusal. Nothing here ever deletes, hides,
- * publishes or changes a board that is already saved.
+ * room writes nothing and answers no row: that empty answer is the refusal.
+ *
+ * Nothing here ever deletes, hides or publishes a board. The only changes made to a board that is already saved are a
+ * copy's count on its original, and the owner's own board going private when they ask for it and one is left
+ * (`guardedGoPrivate`).
  *
  * It takes the database as a parameter and never imports "./client" (which dials Neon when it loads), so each
  * statement's exact SQL is pinned in a unit test with no database, in the idiom of `lib/pro-files/cap-store.ts`.
  */
 
-import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
+import { and, eq, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { NeonHttpDatabase } from "drizzle-orm/neon-http";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import * as schema from "@/lib/db/schema";
@@ -118,4 +121,25 @@ export function guardedCopyBump(database: Database, originalId: string, newId: s
         sql`exists (select 1 from ${models} as "made" where "made".${named(models.id)} = ${newId}::uuid)`,
       ),
     );
+}
+
+/**
+ * The owner's own board made private, only where that is allowed: the board is private already (so a second press is
+ * never refused for the board itself), or the owner's private boards are under the plan's private number. Sent in one
+ * batch after `ownerLock`, so two boards going private at once can never both pass. No row back means it was not
+ * changed: the plan has no private board left, or the board is not theirs. Nothing but the board's visibility is
+ * written.
+ */
+export function guardedGoPrivate(database: Database, board: { id: string; owner: string }, privateCap: number) {
+  return database
+    .update(models)
+    .set({ isPublic: false })
+    .where(
+      and(
+        eq(models.id, board.id),
+        eq(models.clerkUserId, board.owner),
+        or(eq(models.isPublic, false), sql`${privateBoardsOf(board.owner)} < ${privateCap}`),
+      ),
+    )
+    .returning({ id: models.id });
 }
