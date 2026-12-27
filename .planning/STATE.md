@@ -5,7 +5,7 @@ milestone_name: Turn on Pro
 current_phase: 28
 current_phase_name: Saved-Board Limits That Never Take a Board Away
 status: planning
-stopped_at: Phase 27 complete and live (main d9154372, 2026-12-26); two signed-in live checks with the founder; next /gsd-discuss-phase 28
+stopped_at: Phase 27 complete, live (main d9154372) and checked live by the founder 2026-12-26; quick 261226-skr (belly on 50/50 rails) being measured; next phase 28
 last_updated: "2026-12-27T02:34:47.237Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 27 complete, transitioned to Phase 28

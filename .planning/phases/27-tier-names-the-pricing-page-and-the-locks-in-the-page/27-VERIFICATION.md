@@ -43,7 +43,8 @@ The code holds. I found no gap. This rests on reading the code; the browser test
   (18:45 to 18:51), and pass with it held awake.
 - **Live 2026-12-26 as main d9154372.** Signed out, on a computer, iPad and iPhone size: all eight design screens open, no padlock or
   Pricing link anywhere, /pricing not found, the order form's foot reads Made with www.ShaperAssistant.com. The two signed-in
-  checks (after_push_checks above) are the founder's.
+  checks (after_push_checks above) passed by the founder's hand the same evening: "the live site all checks out (no ipad)". An upright
+  iPad with a saved board open has not been looked at.
 - Not run again: the full browser suite, last run whole at 8e8973eb before plans 13-16.
 
 ## Re-verification: plans 27-13 to 27-16 and the review fixes
