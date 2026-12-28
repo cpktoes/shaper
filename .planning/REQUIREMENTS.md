@@ -80,7 +80,7 @@ put off, not dropped. Each has the latest moment it can wait to.
 
 - **AFTER-01**: (was GRANT-01) The founder gives any shaper the low or the high tier for free, until a date or for good, and takes it back, from inside the app
 - **AFTER-02**: (was part of BILL-04) A shaper moves down a tier, or switches between monthly and yearly, without cancelling. Stripe's own page undercharged for this in the sandbox (to-do 2026-12-21), so its page must not offer it until this is built
-- **AFTER-03**: (was part of BILL-06) An emailed reminder before a yearly renewal. **Must be live before the first yearly plan renews, a year after launch**
+- **AFTER-03**: (was part of BILL-06) An emailed reminder before a yearly renewal. **Must be live before the first yearly plan renews, a year after launch**. Stripe says it always sends one itself before the 12-month mark (24-STRIPE-ANSWERS.md, question 4), so this may need confirming, not building
 - **AFTER-04**: (was part of BILL-09) A refund inside the 14 days without the founder doing it by hand
 - **AFTER-05**: (was GRANT-02) A free trial of a paid tier with no card
 - **AFTER-06**: (was part of FOUND-04) 30 days for a lapsed founder to come back at the founders' price. **Wanted before the first founder can lapse, about two months after launch**
