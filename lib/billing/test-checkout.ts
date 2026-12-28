@@ -4,7 +4,8 @@
  *
  * Phase 29 added what its own sandbox sitting needs: a portal link for each of the four portal setups, opening on the
  * portal's own page, straight on a new card, straight on cancelling, or straight on confirming a move up; a command that
- * makes Stripe bill a plan's next period today; and a fuller read-back of a plan, its last bill and that bill's charges.
+ * makes Stripe bill a plan today, with the rule for which of two ways it does so (`chooseRenew`); and a fuller read-back of
+ * a plan, its last bill and that bill's charges.
  *
  * The four cases are the ones on the founder's checklist: a buyer in California, one in the United Kingdom, one in Germany,
  * and a founding shaper who starts paying now at the founders' price (D-11). Every buyer is an example.com address with a
@@ -883,6 +884,151 @@ export function onePlanOf<T extends { id: string; status: string }>(plans: reado
   }
   if (plans.length === 0) return { status: "not-found", reason: "this customer has no plan" };
   return { status: "not-found", reason: `this customer has no plan that is still running (${plans.length} that are over)` };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// renew: making Stripe bill a plan today
+// ---------------------------------------------------------------------------------------------------------------------------
+
+/**
+ * `renew` exists so a bill, and a bill on a card that fails, can be seen without waiting a month. The first sitting
+ * (2026-12-28, 29-SANDBOX.md) showed that moving the billing date with nothing charged for the days left makes no bill at
+ * all, so that way is gone. Two ways do make a bill:
+ *
+ * - **the billing date** is moved to now and Stripe bills the change at once. That charges the days used so far, which is
+ *   nearly nothing on a plan bought the same day;
+ * - **the yearly price**: a monthly plan is moved to the same tier's yearly price, billed at once. That charges the
+ *   difference whatever the plan's age, and it leaves the test plan on the yearly price.
+ *
+ * The rule (`chooseRenew`): Stripe is asked first what moving the billing date would bill. If that comes to at least one
+ * dollar, the billing date is moved. If not, a monthly plan is moved to its yearly price. If neither will do, the plan
+ * cannot be billed today and nothing is changed.
+ */
+
+/** The least a bill must come to for moving the billing date to be worth doing: one US dollar, in cents. */
+export const RENEW_LEAST_CENTS = 100;
+
+/**
+ * What both ways send beside their own change: Stripe makes the bill at once (`always_invoice`), and the plan is changed
+ * even when the charge fails (`allow_incomplete`), which is how a failed renewal is seen. The latest bill comes back whole.
+ */
+export const RENEW_BEHAVIOURS = Object.freeze({ proration_behavior: "always_invoice", payment_behavior: "allow_incomplete", expand: ["latest_invoice"] } as const);
+
+/** The question put to Stripe first: what would moving this plan's billing date to now bill today? It changes nothing. */
+export interface RenewPreviewParams {
+  customer: string;
+  subscription: string;
+  subscription_details: { billing_cycle_anchor: { type: "now" }; proration_behavior: "always_invoice" };
+}
+
+export function renewPreviewParams(customerId: string, subscriptionId: string): RenewPreviewParams {
+  return {
+    customer: customerId,
+    subscription: subscriptionId,
+    subscription_details: { billing_cycle_anchor: { type: "now" }, proration_behavior: RENEW_BEHAVIOURS.proration_behavior },
+  };
+}
+
+/** The one change `renew` makes to a plan: its billing date moved to now, or its one item moved to another price. */
+export type RenewUpdateParams =
+  | { billing_cycle_anchor: { type: "now" }; proration_behavior: "always_invoice"; payment_behavior: "allow_incomplete"; expand: string[] }
+  | { items: { id: string; price: string }[]; proration_behavior: "always_invoice"; payment_behavior: "allow_incomplete"; expand: string[] };
+
+/**
+ * The lookup key of the same tier's yearly price in the same price list, for a plan on one of the catalogue's monthly prices.
+ * Null for a yearly price, for a price that is not in the catalogue, and for anything that is not a lookup key.
+ */
+export function yearlyKeyFor(lookupKey: unknown): string | null {
+  const price = PRICES.find((entry) => entry.lookupKey === lookupKey);
+  if (!price || price.interval !== "month") return null;
+  return PRICES.find((entry) => entry.set === price.set && entry.tier === price.tier && entry.interval === "year")?.lookupKey ?? null;
+}
+
+/** What `renew` knows about the plan before it chooses. */
+export interface RenewFacts {
+  /** What Stripe says moving the billing date to now would bill today, in cents. Null when Stripe gave no figure. */
+  previewDue: number | null;
+  /** The currency of that figure, for saying it. */
+  currency: string | null;
+  /** The lookup key of the price the plan is on, or null for a price with none. */
+  lookupKey: string | null;
+  /** The id of the plan's one item, or null when the plan does not have exactly one. */
+  itemId: string | null;
+  /** The id Stripe holds for the plan's yearly price (`yearlyKeyFor`), or null when there is none or it was not found. */
+  yearlyPriceId: string | null;
+}
+
+/** Which way `renew` goes, the request it sends, and what it says before sending it. `none` sends nothing. */
+export type RenewChoice =
+  | { way: "billing-date"; params: RenewUpdateParams; says: string }
+  | { way: "yearly-price"; params: RenewUpdateParams; yearlyLookupKey: string; says: string }
+  | { way: "none"; says: string };
+
+export function chooseRenew(facts: RenewFacts): RenewChoice {
+  const least = money(RENEW_LEAST_CENTS, facts.currency);
+  const previewed = facts.previewDue === null ? "Stripe gave no figure for moving the billing date to now" : `moving the billing date to now would bill ${money(facts.previewDue, facts.currency)}`;
+
+  if (facts.previewDue !== null && facts.previewDue >= RENEW_LEAST_CENTS) {
+    const { expand, ...behaviours } = RENEW_BEHAVIOURS;
+    return {
+      way: "billing-date",
+      params: { billing_cycle_anchor: { type: "now" }, ...behaviours, expand: [...expand] },
+      says: `${previewed}, which is at least ${least}: the billing date is moved to now and Stripe bills it at once`,
+    };
+  }
+
+  const yearlyLookupKey = yearlyKeyFor(facts.lookupKey);
+  if (yearlyLookupKey !== null && facts.itemId !== null && facts.yearlyPriceId !== null) {
+    const { expand, ...behaviours } = RENEW_BEHAVIOURS;
+    return {
+      way: "yearly-price",
+      params: { items: [{ id: facts.itemId, price: facts.yearlyPriceId }], ...behaviours, expand: [...expand] },
+      yearlyLookupKey,
+      says: `${previewed}, which is under ${least}: the plan is moved from ${facts.lookupKey} to ${yearlyLookupKey} and Stripe bills the difference at once. This leaves the test plan on the yearly price`,
+    };
+  }
+
+  const why =
+    yearlyLookupKey === null
+      ? `the plan is on ${facts.lookupKey ?? "a price with no lookup key"}, which has no yearly price in the catalogue to move to`
+      : facts.itemId === null
+        ? "the plan does not have exactly one item to move"
+        : `no switched-on price holds the lookup key ${yearlyLookupKey} in this sandbox`;
+  return { way: "none", says: `${previewed}, which is under ${least}, and ${why}. This plan cannot be billed today` };
+}
+
+/** What `renew` found once its change was made. */
+export interface RenewOutcome {
+  /** The plan's status after the change. */
+  statusAfter: string;
+  /** The lookup key of the price the plan is on after the change. */
+  lookupKeyAfter: string | null;
+  /** The id of the plan's latest bill before the change, or null for none. */
+  billBefore: string | null;
+  /** The plan's latest bill after the change. */
+  bill: ObservedBill | null;
+}
+
+/**
+ * What `renew` says after its change: what was done, the plan's status, the new bill's amount and whether it was paid,
+ * and, for the yearly way, that the test plan stays on the yearly price. `made` is false when Stripe made no new bill.
+ */
+export function renewOutcomeLines(choice: Exclude<RenewChoice, { way: "none" }>, outcome: RenewOutcome): { made: boolean; lines: string[] } {
+  const done =
+    choice.way === "billing-date"
+      ? "done: the billing date was moved to now, billed at once"
+      : `done: the plan was moved to ${choice.yearlyLookupKey}, with the difference billed at once`;
+  const lines = [done, `plan, after: ${outcome.statusAfter}, on ${outcome.lookupKeyAfter ?? "a price with no lookup key"}`];
+  if (choice.way === "yearly-price") lines.push(`this test plan is now on the yearly price (${choice.yearlyLookupKey}) and stays there: renew does not move it back`);
+
+  const bill = outcome.bill;
+  if (bill === null || bill.id === outcome.billBefore) {
+    lines.push(`Stripe made no new bill: the plan's latest bill is ${bill === null ? "none" : `still ${bill.id}`}`);
+    return { made: false, lines };
+  }
+  lines.push(`new bill: ${bill.id}, ${bill.status ?? "no status"}, amount ${money(bill.total, bill.currency)}, paid ${money(bill.amountPaid, bill.currency)}`);
+  lines.push(`the new bill was paid: ${bill.status === "paid" ? "yes" : `no (${bill.status ?? "no status"})`}`);
+  return { made: true, lines };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
