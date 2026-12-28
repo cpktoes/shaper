@@ -24,6 +24,10 @@
  * for word, and none for a shaper whose boards start private. The number used is read from the server as the box opens
  * (`usePrivateCount`), for the plan with a counted allowance alone. Saving never waits for it, and the box keeps room for
  * the longest form of the sentence from the start, so nothing moves when the number lands.
+ *
+ * Phase 28 (D-06): on a plan with a number of boards, one more line says which one this will be, every time: "This will
+ * be board 2 of 3." `useBoardNumberLine` owns the count and the words, and hands over the room to hold for them. With no
+ * room left, or a count that can't be read, the line stays empty; with no limit in force it does not exist at all.
  */
 
 import { useState } from "react";
@@ -38,6 +42,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useEntitlements } from "@/components/entitlements-provider";
+import { useBoardNumberLine } from "@/components/limits/board-limit-provider";
 import { useLock } from "@/components/locks/use-lock";
 import { countedPrivateAllowance } from "@/components/setup/rack-config";
 import { usePrivateCount } from "@/components/setup/use-private-count";
@@ -84,6 +89,8 @@ export function BoardNamePrompt({
   // How many private boards the plan has, when that is a number to count against, and how many are used (D-31).
   const allowance = countedPrivateAllowance({ limits, signedIn, planUnread: unreadable });
   const used = usePrivateCount(open, allowance);
+  // Which board this will be, on a plan that saves a number of them (Phase 28, D-06). Null where no limit applies.
+  const boardNumber = useBoardNumberLine(open);
   const lead = saveBoxLead({
     live,
     unreadable,
@@ -177,6 +184,19 @@ export function BoardNamePrompt({
             }}
           />
           {error && <p className="text-sm text-destructive">{error}</p>}
+          {boardNumber !== null && (
+            // One cell, as the Shop line's below: the words, and an unseen copy of the longest they can be.
+            <div className="grid *:[grid-area:1/1]">
+              {boardNumber.words !== null && (
+                <p data-save-box-board-number className="mt-1 text-xs text-surf-ink-muted">
+                  {boardNumber.words}
+                </p>
+              )}
+              <p aria-hidden data-save-box-board-number-room className="invisible mt-1 text-xs">
+                {boardNumber.room}
+              </p>
+            </div>
+          )}
           {lead !== null && (
             // One cell: the line, and under it an unseen copy of its longest form ("none yet" outruns any number), so
             // the box is as tall before the number lands as after.

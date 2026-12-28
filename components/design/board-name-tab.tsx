@@ -16,7 +16,8 @@
  * signed out, the sign-in step comes first and the name popup follows once they are in; signed in, the
  * popup ("Name this board", pre-filled with any name already typed into SUMMARY's Board Name box)
  * names the board AND saves it for the first time — through the same `saveForFirstTime` the top bar's
- * Save uses, so there is one first save, not two.
+ * Save uses, so there is one first save, not two. When the rack is full (Phase 28, D-14) that press opens the limit
+ * window instead, before any name is asked, exactly as Save does.
  *
  * Why it looks the way it does (planner's choices P-1 to P-8, recorded in the quick task's plan):
  * - P-1 muted 12px semibold sentence case, full ink and an underline on a computer's hover, no pencil
@@ -50,6 +51,7 @@ import { SignInDialog } from "@/components/auth/sign-in-dialog";
 import { BOARD_LOCK_COPY } from "@/components/design/board-lock-copy";
 import { bandBoardName, boardNameButtonLabel } from "@/components/design/board-name-copy";
 import { useDesign } from "@/components/design/design-store";
+import { useRackFullCheck } from "@/components/design/use-rack-full-check";
 import { NotedMark } from "@/components/noted-mark";
 import { BoardNamePrompt } from "@/components/setup/board-name-prompt";
 import { RenameDialog } from "@/components/setup/rename-dialog";
@@ -69,6 +71,7 @@ export function BoardNameTab({ touchClearance }: { touchClearance: boolean }) {
   const { boardName, modelId, locked, noteRenamed, setBoardName, saveForFirstTime } = useDesign();
   const shopMark = usePageShopMark();
   const { isSignedIn } = useUser();
+  const checkFull = useRackFullCheck();
   const [renameOpen, setRenameOpen] = useState(false);
   const [signInOpen, setSignInOpen] = useState(false);
   const [namePromptOpen, setNamePromptOpen] = useState(false);
@@ -93,21 +96,25 @@ export function BoardNameTab({ touchClearance }: { touchClearance: boolean }) {
     else setBoardName(name);
   };
 
-  const startNaming = () => {
+  // Async only for the wait on a rack that looks full, as the top bar's Save is.
+  const startNaming = async () => {
     if (!isSignedIn) {
       resumeAfterSignIn.current = true;
       setSignInOpen(true);
       return;
     }
+    // Checked with the board's present name, never one typed into the box: the box does not open on a full rack (D-14).
+    const full = checkFull(boardName.trim());
+    if (full !== false && (await full)) return;
     setNamePromptOpen(true);
   };
 
   useEffect(() => {
     if (isSignedIn && resumeAfterSignIn.current) {
       resumeAfterSignIn.current = false;
-      startNaming();
+      void startNaming();
     }
-    // startNaming only reads isSignedIn; this should fire when sign-in lands, not on every render
+    // startNaming reads current values via closure; this should fire when sign-in lands, not on every render
     // (the same deliberate narrow dependency list as save-button.tsx's resume effect).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSignedIn]);
@@ -120,7 +127,7 @@ export function BoardNameTab({ touchClearance }: { touchClearance: boolean }) {
         data-board-name-band
         aria-label={boardNameButtonLabel(shown, { saved, locked })}
         title={shown}
-        onClick={saved ? () => setRenameOpen(true) : startNaming}
+        onClick={() => (saved ? setRenameOpen(true) : void startNaming())}
         className={cn(
           "flex min-w-0 cursor-pointer items-center gap-1 rounded-t-lg border border-b-0 border-transparent px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-surf-ink-muted",
           "hover:text-surf-ink hover:underline focus-ring-accent",

@@ -77,10 +77,13 @@ test.describe("the save box says where a new board goes (D-31, D-32)", () => {
     const used = Number(/^\d+/.exec((await heading.textContent()) ?? "")?.[0]);
     expect(used).toBeGreaterThan(0);
     await expect(heading).toHaveText(RACK_COPY.privateUsed(used, ALLOWANCE));
+    expect(asked, "the rack asks nothing as it loads").toEqual([]);
 
     await page.goto("/design/outline");
     await expect(page.getByRole("button", { name: "Save Board", exact: true })).toBeVisible(SERVER);
-    expect(asked, "no page asks as it loads").toEqual([]);
+    await expect.poll(() => asked.length, SERVER).toBe(1);
+    await page.waitForTimeout(500);
+    expect(asked, "a design page asks once as it loads, for the strip").toHaveLength(1);
     await openBox(page);
     await expect(line(page)).toHaveText(`${SHOP_COPY.saveBox.leadAllowance(ALLOWANCE, used)}${LINK}`, SERVER);
     await expect(line(page).getByRole("link", { name: LINK })).toHaveAttribute("href", "/privacy");
@@ -155,24 +158,30 @@ test.describe("the save box says where a new board goes (D-31, D-32)", () => {
     expect(await page.evaluate(() => document.scrollingElement!.scrollWidth)).toBe(360);
   });
 
-  test("sb5. the plan whose boards start private: the box says so by the plan's name, and asks for no count", async ({ page }, testInfo) => {
+  test("sb5. the plan whose boards start private: the box says so by the plan's name, and only the board-number line asks for a count", async ({ page }, testInfo) => {
     await start(page, "high");
     const asked = countsAsked(page);
     await page.goto("/design/outline");
+    await expect.poll(() => asked.length, SERVER).toBe(1);
     await openBox(page);
     await expect(line(page)).toHaveText(`${SHOP_COPY.saveBox.leadStartsPrivate(TIER_NAMES.high)}${LINK}`);
     await expect(line(page).getByRole("link", { name: LINK })).toHaveAttribute("href", "/privacy");
-    expect(asked).toEqual([]);
+    await expect.poll(() => asked.length, SERVER).toBe(2);
+    await page.waitForTimeout(500);
+    expect(asked, "the strip's as the page loaded, and the board-number line's as the box opened").toHaveLength(2);
     await box(page).screenshot({ path: testInfo.outputPath("box.png"), animations: "disabled" });
   });
 
-  test("sb6. the free plan's line is as it was, and asks for no count", async ({ page }) => {
+  test("sb6. the free plan's line is as it was, and only the board-number line asks for a count", async ({ page }) => {
     await start(page, "free");
     const asked = countsAsked(page);
     await page.goto("/design/outline");
+    await expect.poll(() => asked.length, SERVER).toBe(1);
     await openBox(page);
     await expect(line(page)).toHaveText(`${SHOP_COPY.saveBox.leadComesWith(TIER_NAMES.low)}${LINK}`);
-    expect(asked).toEqual([]);
+    await expect.poll(() => asked.length, SERVER).toBe(2);
+    await page.waitForTimeout(500);
+    expect(asked, "the strip's as the page loaded, and the board-number line's as the box opened").toHaveLength(2);
   });
 
   for (const view of [null, "live-interim"] as const) {

@@ -99,6 +99,36 @@ describe("the save box's private count (Phase 27, D-31)", () => {
   });
 });
 
+describe("the save box says which board this will be (Phase 28, D-06)", () => {
+  const provider = stripComments(read("components/limits/board-limit-provider.tsx"));
+  const hook = provider.slice(provider.indexOf("export function useBoardNumberLine("));
+
+  it("draws the hook's words on a line of their own, over an unseen copy that holds their room, above the Shop line", () => {
+    expect(prompt.match(/\buseBoardNumberLine\(open\)/g)).toHaveLength(1);
+    expect(prompt).toMatch(/<p data-save-box-board-number className="mt-1 text-xs text-surf-ink-muted">\s*\{boardNumber\.words\}\s*<\/p>/);
+    expect(prompt).toMatch(/<p aria-hidden data-save-box-board-number-room className="invisible mt-1 text-xs">\s*\{boardNumber\.room\}\s*<\/p>/);
+    expect(prompt.indexOf("data-save-box-board-number ")).toBeLessThan(prompt.indexOf("data-save-box-shop-line"));
+  });
+
+  it("neither the line nor its room exists where no limit applies", () => {
+    expect(prompt).toMatch(/\{boardNumber !== null && \(\s*<div className="grid/);
+    expect(hook).toMatch(/if \(savedLimit === null\) return null;/);
+  });
+
+  it("asks afresh each time the box opens, only with a limit in force, and never joins the strip's own ask", () => {
+    expect(hook).toMatch(/const asking = open && savedLimit !== null;/);
+    expect(hook).toMatch(/if \(!asking\) return;/);
+    expect(hook.match(/askCount\(\)/g)).toHaveLength(1);
+    expect(hook).toMatch(/\}, \[asking, askCount\]\);/);
+    expect(hook).not.toMatch(/askCountOnLoad|\bcount\b/);
+  });
+
+  it("nothing about saving looks at it", () => {
+    const submit = prompt.slice(prompt.indexOf("const handleSubmit"), prompt.indexOf("return (\n    <Dialog"));
+    expect(submit).not.toMatch(/boardNumber/);
+  });
+});
+
 describe("the save box's refusal (UI E14)", () => {
   it("maps BlockedNameError to the one refusal sentence, in the existing error slot", () => {
     expect(SHOP_COPY.blockedName).toBe("Pick another name — this one can't be shown in the Shop.");

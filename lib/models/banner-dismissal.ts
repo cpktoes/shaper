@@ -65,3 +65,46 @@ export function writeBannerDismissal(): void {
     // Storage blocked — nothing more to do; see doc comment above.
   }
 }
+
+/**
+ * The full-rack strip's visibility rule and its own dismissal (Phase 28, D-01): the thin strip on the design pages that
+ * says a new board can't be saved because the rack is full. It keeps the sign-in banner's habits, one dismissal per visit
+ * in the same storage behind the same guards, under a key of its own, so putting one away never puts the other away.
+ */
+export const RACK_FULL_STRIP_DISMISSAL_KEY = "shaper-rack-full-strip-dismissed";
+
+export interface ShouldShowRackFullStripInput {
+  /** Whether the plan's saved-board number applies to this shaper (never with the plans off, at interim or unread). */
+  limited: boolean;
+  /** Whether the shaper is signed in, as the server says. A visitor has no rack to be full. */
+  signedIn: boolean;
+  /** Whether the board on screen has never been saved. Saving over a saved board still works, so it needs no strip. */
+  neverSaved: boolean;
+  /** Whether the page knows a count, and that count is at or over what the plan saves. */
+  full: boolean;
+  /** Whether this strip has already been dismissed this visit. */
+  dismissed: boolean;
+}
+
+/** Shown only when every one of these holds; any other combination hides it. */
+export function shouldShowRackFullStrip({ limited, signedIn, neverSaved, full, dismissed }: ShouldShowRackFullStripInput): boolean {
+  return limited && signedIn && neverSaved && full && !dismissed;
+}
+
+/** Reads whether this visit's full-rack strip has been dismissed; `false` whenever storage is missing or blocked. */
+export function readRackFullStripDismissal(): boolean {
+  try {
+    return sessionStorage.getItem(RACK_FULL_STRIP_DISMISSAL_KEY) === DISMISSED_VALUE;
+  } catch {
+    return false;
+  }
+}
+
+/** Records that this visit's full-rack strip has been dismissed, swallowing a storage failure as the banner's does. */
+export function writeRackFullStripDismissal(): void {
+  try {
+    sessionStorage.setItem(RACK_FULL_STRIP_DISMISSAL_KEY, DISMISSED_VALUE);
+  } catch {
+    // Storage blocked: the strip comes back on the next page, which is the right way to fail.
+  }
+}

@@ -793,6 +793,12 @@ describe("design-store.tsx — a first save's answer lands only on the board it 
     expect(SOURCE).toMatch(/const \{ showLimit \} = useBoardLimit\(\);/);
   });
 
+  it("snapshotFields is the board as that save would send it, and only reads (Phase 28, D-14)", () => {
+    expect(SOURCE).toMatch(/const snapshotFields = useCallback\(\(\): DesignSnapshotFields => designSnapshotFieldsRef\.current, \[\]\);/);
+    expect(SOURCE).toMatch(/\n    snapshotFields,\n/);
+    expect(allHandlers().map(({ name }) => name)).not.toContain("snapshotFields");
+  });
+
   it("a second press joins the save on its way only for the same board", () => {
     const body = handler("saveForFirstTime");
     expect(body).toMatch(/if \(firstSaveRef\.current\?\.board === board\) return firstSaveRef\.current\.running;/);

@@ -660,6 +660,9 @@ interface DesignContextValue {
    * Rejects when the save fails — the caller's dialog shows its own error. When another board has
    * taken the screen before the answer, it changes nothing and resolves. */
   saveForFirstTime: (name: string) => Promise<void>;
+  /** The board on screen as `saveForFirstTime` would send it right now, its present name included (Phase 28, D-14): what
+   * the full-rack window keeps as a file when it opens before a name is asked. It reads and changes nothing. */
+  snapshotFields: () => DesignSnapshotFields;
   /** VOLUME's one box, "Import Designed Board" (quick 261017-vdh, BRIEF 3b). Ticking it writes both
    * stored import flags on (the real outline AND the real rail and thickness data); unticking writes
    * both off and copies the currently effective length, width and centre thickness into the stored
@@ -2157,6 +2160,9 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     return running;
   };
 
+  // The board as that save would send it now, for the full-rack window that opens before a save is sent (Phase 28, D-14).
+  const snapshotFields = useCallback((): DesignSnapshotFields => designSnapshotFieldsRef.current, []);
+
   // The one path that actually calls `saveModel` for a board that already has a home — shared by
   // the autosave timer below and by `requestSave` (the nav's manual Save and its failure retry),
   // so the two paths can never drift into reporting status differently. A no-op while there is
@@ -2487,6 +2493,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     setModelId,
     markSaved,
     saveForFirstTime,
+    snapshotFields,
     toggleImportDesignedBoard,
     outlineGeometry,
     baseOutlineGeometry,

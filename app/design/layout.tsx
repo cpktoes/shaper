@@ -1,6 +1,7 @@
 import { SignInBanner } from "@/components/auth/sign-in-banner";
 import { BoardLockScope } from "@/components/design/board-lock-scope";
 import { PhoneUndoBar } from "@/components/design/phone-undo-bar";
+import { RackFullStrip } from "@/components/design/rack-full-strip";
 import { ToolbarTip } from "@/components/design/toolbar-tip";
 import { RailLegendProvider } from "@/components/rails/rail-legend-provider";
 
@@ -10,7 +11,9 @@ import { RailLegendProvider } from "@/components/rails/rail-legend-provider";
  * full-height flex sizing set up by the root layout's body down to the outline/rails/fins/volume
  * editors' own flex-1 panels; dropping this div collapses those panels to content height —
  * mounting `SignInBanner` (D-02) above `props.children` so the one-time sign-in offer appears on
- * every design screen and nowhere else, mounting `ToolbarTip` immediately below it for the same
+ * every design screen and nowhere else, mounting `RackFullStrip` (Phase 28, D-01) in the same place right
+ * after it (that one is for a signed-in shaper whose rack is full, the banner for a visitor, so the two are never
+ * drawn together), mounting `ToolbarTip` below them for the same
  * reason — once, so it appears on every design screen and nowhere else — sitting BELOW the
  * sign-in banner so the standing strip the app already ships keeps the position it has held for
  * two phases while the newer, one-time, device-specific note sits closest to the drawing it is
@@ -28,7 +31,7 @@ import { RailLegendProvider } from "@/components/rails/rail-legend-provider";
  * its context element — so it cannot disturb the flex sizing chain the rest of this comment is
  * about. `BoardLockScope` (quick 261008-lsy, Plan 02) wraps all of it so every control on a design
  * screen can grey itself while the open board is locked; it too paints no DOM of its own, and it
- * sits below the root layout's top bar, gear menu and ☰ sheet, which therefore stay usable. The banner and the tip are both `flex-none`; each editor already declares
+ * sits below the root layout's top bar, gear menu and ☰ sheet, which therefore stay usable. The banner, the strip and the tip are all `flex-none`; each editor already declares
  * `flex-1`/`min-h-0` on its own root, so adding any bar here does not disturb that sizing chain —
  * and `PhoneUndoBar` is fixed to the window at every width, so it never changes the layout.
  */
@@ -38,6 +41,7 @@ export default function DesignLayout(props: LayoutProps<"/design">) {
       <BoardLockScope>
         <div className="flex min-h-0 flex-1 flex-col">
           <SignInBanner />
+          <RackFullStrip />
           <ToolbarTip />
           {props.children}
           <PhoneUndoBar />

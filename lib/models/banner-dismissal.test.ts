@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   BANNER_DISMISSAL_KEY,
+  RACK_FULL_STRIP_DISMISSAL_KEY,
   readBannerDismissal,
+  readRackFullStripDismissal,
+  shouldShowRackFullStrip,
   shouldShowSignInBanner,
   writeBannerDismissal,
+  writeRackFullStripDismissal,
 } from "./banner-dismissal";
 
 describe("shouldShowSignInBanner", () => {
@@ -83,5 +87,58 @@ describe("readBannerDismissal / writeBannerDismissal", () => {
     expect(() => readBannerDismissal()).not.toThrow();
     expect(readBannerDismissal()).toBe(false);
     expect(() => writeBannerDismissal()).not.toThrow();
+  });
+});
+
+describe("shouldShowRackFullStrip (Phase 28, D-01)", () => {
+  const YES_NO = [true, false];
+  const combinations = YES_NO.flatMap((limited) =>
+    YES_NO.flatMap((signedIn) =>
+      YES_NO.flatMap((neverSaved) =>
+        YES_NO.flatMap((full) => YES_NO.map((dismissed) => ({ limited, signedIn, neverSaved, full, dismissed }))),
+      ),
+    ),
+  );
+
+  it("shows for exactly one of the thirty-two combinations: a limit, a shaper, a never-saved board, a full rack, not dismissed", () => {
+    expect(combinations).toHaveLength(32);
+    expect(combinations.filter(shouldShowRackFullStrip)).toEqual([
+      { limited: true, signedIn: true, neverSaved: true, full: true, dismissed: false },
+    ]);
+  });
+});
+
+describe("the full-rack strip's dismissal", () => {
+  afterEach(() => {
+    // @ts-expect-error test-only cleanup, as above
+    delete globalThis.sessionStorage;
+  });
+
+  it("has a key of its own, so dismissing one strip never dismisses the other", () => {
+    expect(RACK_FULL_STRIP_DISMISSAL_KEY).not.toBe(BANNER_DISMISSAL_KEY);
+    // @ts-expect-error assigning a fake sessionStorage for the node test environment
+    globalThis.sessionStorage = fakeSessionStorage();
+    writeRackFullStripDismissal();
+    expect(readRackFullStripDismissal()).toBe(true);
+    expect(readBannerDismissal()).toBe(false);
+  });
+
+  it("reads not dismissed, and never throws, with no storage, a stray value or storage that refuses", () => {
+    expect(readRackFullStripDismissal()).toBe(false);
+    expect(() => writeRackFullStripDismissal()).not.toThrow();
+    // @ts-expect-error assigning a fake sessionStorage for the node test environment
+    globalThis.sessionStorage = fakeSessionStorage({ [RACK_FULL_STRIP_DISMISSAL_KEY]: "yes" });
+    expect(readRackFullStripDismissal()).toBe(false);
+    // @ts-expect-error simulating a browser where sessionStorage access throws
+    globalThis.sessionStorage = {
+      getItem: () => {
+        throw new Error("SecurityError");
+      },
+      setItem: () => {
+        throw new Error("SecurityError");
+      },
+    };
+    expect(readRackFullStripDismissal()).toBe(false);
+    expect(() => writeRackFullStripDismissal()).not.toThrow();
   });
 });
