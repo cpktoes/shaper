@@ -1,5 +1,9 @@
-import { IMPORT_MAX_BOARDS, type ImportTotals } from "@/lib/account/import-designs";
+import type { DisplayNameSave } from "@/components/community-provider";
+import { LIMIT_COPY } from "@/components/limits/limit-copy";
+import { IMPORT_MAX_BOARDS, type ImportLeftOut, type ImportTotals } from "@/lib/account/import-designs";
 import { CONTACT_ADDRESS } from "@/lib/contact/message";
+import { TIER_NAMES, type TierId } from "@/lib/entitlements/tier-table";
+import { SHOP_COPY } from "@/lib/shop/shop-copy";
 import { BOARD_FILE_MAX_BYTES } from "@/lib/models/board-file";
 
 /** "board" or "boards". */
@@ -13,6 +17,13 @@ function nameList(names: readonly string[], shown = 6): string {
   if (names.length > shown) return `${names.slice(0, shown).join(", ")} and ${names.length - shown} more`;
   if (names.length <= 1) return names.join("");
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/** What a file would bring in, counted: "3 new boards", "3 new boards and 2 copies", or "2 boards to add as copies". */
+function fileHolds(newBoards: number, copies: number): string {
+  if (newBoards === 0) return `${copies} ${boards(copies)} to add as ${copies === 1 ? "a copy" : "copies"}`;
+  const fresh = `${newBoards} new ${boards(newBoards)}`;
+  return copies === 0 ? fresh : `${fresh} and ${copies} ${copies === 1 ? "copy" : "copies"}`;
 }
 
 /**
@@ -63,6 +74,60 @@ export const YOUR_DATA_COPY = Object.freeze({
         : `Also add the file's versions of those ${count} as copies ("Copy of …")`,
     nothingToAdd:
       "Every board in this file is already on your account. Tick the box to add the file's versions as copies.",
+    /**
+     * The tick list a file of two or more new boards becomes while a saved-board limit is in force (Phase 28, D-09, D-10,
+     * D-22). A plan's name is read from the tier table and is always "the … plan" inside a sentence (D-23); every number
+     * is the server's.
+     */
+    choose: Object.freeze({
+      /** What the file has, and how much room the plan has left for it. */
+      countLine: (count: { newBoards: number; copies: number; tier: TierId; roomFor: number }) =>
+        `This file has ${fileHolds(count.newBoards, count.copies)}. The ${TIER_NAMES[count.tier]} plan has ` +
+        `${count.roomFor === 0 ? "no room left" : `room for ${count.roomFor}`}.`,
+      chosenLine: (chosen: number, total: number) => `${chosen} of ${total} chosen`,
+      listLabel: "Boards in this file",
+      tickAll: "Tick all that fit",
+      untickAll: "Untick all",
+      seePlans: LIMIT_COPY.seePlans,
+      /** Said on a row that fits as a private board, on a plan whose boards usually start in the Shop. */
+      comesPrivate: "Comes in private.",
+      /** After the line about boards already on the account. */
+      takesNoRoom: (count: number) => (count === 1 ? "It takes no room." : "They take no room."),
+      /** Why a row can't be ticked. `needsDisplayName`: the account has none, and giving one would let the board in. */
+      rowReason: (reason: ImportLeftOut["reason"], needsDisplayName: boolean) => {
+        if (reason === "room") return "No room left.";
+        if (reason === "name") return "The Shop can't show this name.";
+        return needsDisplayName ? "Needs a display name." : "No private board left.";
+      },
+      /** Over the name box on a row the Shop's rule left out (D-21), and the box's own spoken label. */
+      renameHint: "Give it another name to add it.",
+      renameLabel: (name: string) => `Another name for ${name}`,
+      /** On Import while the server is being asked again. */
+      checking: "Checking…",
+    }),
+    /**
+     * The display name, asked for in the section itself (D-21). The label, Save and every refusal are the app's own
+     * words for them, read from the Shop's copy and never written again here.
+     */
+    displayName: Object.freeze({
+      label: SHOP_COPY.settings.label,
+      lead: "Your account has no display name yet, and the Shop shows one with every board. Pick one here and these boards can go in.",
+      save: SHOP_COPY.displayNameChoice.save,
+      refusal: (reason: Extract<DisplayNameSave, { ok: false }>["reason"]) => {
+        if (reason === "blocked-name") return SHOP_COPY.blockedName;
+        if (reason === "failed") return SHOP_COPY.rack.toggleFailed;
+        return SHOP_COPY.displayNameChoice[reason];
+      },
+    }),
+    /** The boards that did not come in and could not have, listed under the line that ends the import (D-09). */
+    leftOut: Object.freeze({
+      title: (count: number) => `${count} ${boards(count)} ${count === 1 ? "was" : "were"} left out.`,
+      reason: (reason: ImportLeftOut["reason"], count: number) => {
+        if (reason === "room") return "No room left on your plan:";
+        if (reason === "name") return `The Shop can't show ${count === 1 ? "this name" : "these names"}:`;
+        return `No room for ${count === 1 ? "a private board" : "private boards"}:`;
+      },
+    }),
     importButton: "Import",
     cancel: "Cancel",
     importing: (done: number, total: number) => `Importing… ${done} of ${total}`,

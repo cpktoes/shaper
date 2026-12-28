@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CONTACT_ADDRESS } from "@/lib/contact/message";
+import { TIER_IDS, TIER_NAMES } from "@/lib/entitlements/tier-table";
+import { SHOP_COPY } from "@/lib/shop/shop-copy";
 import { YOUR_DATA_COPY } from "./your-data-copy";
 
 /**
@@ -115,5 +117,89 @@ describe("the refusals and failures", () => {
     expect(IMPORT.checkFailed).toBe(`Couldn't check the boards on your account. Try again, or email ${CONTACT_ADDRESS}.`);
     expect(IMPORT.failed).toBe(`Couldn't import your designs. Try again, or email ${CONTACT_ADDRESS}.`);
     expect(IMPORT.signedOut).toBe("You've been signed out. Sign in again to import your designs.");
+  });
+});
+
+/** The tick list's words (Phase 28, D-09, D-10, D-22). A plan is "the … plan" inside a sentence (D-23), read from the table. */
+describe("the tick list's words", () => {
+  const CHOOSE = IMPORT.choose;
+
+  it("the count line says what the file has and how much room the plan has, naming each plan from the tier table", () => {
+    for (const tier of TIER_IDS) {
+      expect(CHOOSE.countLine({ newBoards: 40, copies: 0, tier, roomFor: 3 })).toBe(
+        `This file has 40 new boards. The ${TIER_NAMES[tier]} plan has room for 3.`,
+      );
+      expect(CHOOSE.countLine({ newBoards: 1, copies: 0, tier, roomFor: 0 })).toBe(
+        `This file has 1 new board. The ${TIER_NAMES[tier]} plan has no room left.`,
+      );
+    }
+  });
+
+  it("the count line counts copies as copies", () => {
+    const line = (newBoards: number, copies: number) => CHOOSE.countLine({ newBoards, copies, tier: "free", roomFor: 2 });
+    expect(line(3, 2)).toContain("This file has 3 new boards and 2 copies.");
+    expect(line(1, 1)).toContain("This file has 1 new board and 1 copy.");
+    expect(line(0, 2)).toContain("This file has 2 boards to add as copies.");
+    expect(line(0, 1)).toContain("This file has 1 board to add as a copy.");
+  });
+
+  it("the chosen line, the two buttons and the words on a row", () => {
+    expect(CHOOSE.chosenLine(3, 40)).toBe("3 of 40 chosen");
+    expect(CHOOSE.tickAll).toBe("Tick all that fit");
+    expect(CHOOSE.untickAll).toBe("Untick all");
+    expect(CHOOSE.seePlans).toBe("See Plans");
+    expect(CHOOSE.comesPrivate).toBe("Comes in private.");
+    expect(CHOOSE.takesNoRoom(1)).toBe("It takes no room.");
+    expect(CHOOSE.takesNoRoom(9)).toBe("They take no room.");
+  });
+
+  it("a row's reason, with a missing display name said as the thing that cures it", () => {
+    expect(CHOOSE.rowReason("room", false)).toBe("No room left.");
+    expect(CHOOSE.rowReason("name", false)).toBe("The Shop can't show this name.");
+    expect(CHOOSE.rowReason("private-room", false)).toBe("No private board left.");
+    expect(CHOOSE.rowReason("private-room", true)).toBe("Needs a display name.");
+  });
+
+  it("no word of it holds an em dash", () => {
+    const said = [
+      CHOOSE.countLine({ newBoards: 4, copies: 2, tier: "low", roomFor: 3 }),
+      CHOOSE.chosenLine(1, 2),
+      CHOOSE.rowReason("name", false),
+      CHOOSE.comesPrivate,
+      CHOOSE.listLabel,
+      CHOOSE.renameHint,
+      IMPORT.displayName.lead,
+      IMPORT.leftOut.title(2),
+      IMPORT.leftOut.reason("private-room", 2),
+    ];
+    for (const words of said) expect(words).not.toContain("\u2014");
+  });
+
+  it("the name box on a row, and Import while the server is asked again", () => {
+    expect(CHOOSE.renameHint).toBe("Give it another name to add it.");
+    expect(CHOOSE.renameLabel("Log")).toBe("Another name for Log");
+    expect(CHOOSE.checking).toBe("Checking…");
+  });
+
+  it("the display name's label, Save and refusals are the app's own words for them", () => {
+    const words = IMPORT.displayName;
+    expect(words.label).toBe(SHOP_COPY.settings.label);
+    expect(words.save).toBe(SHOP_COPY.displayNameChoice.save);
+    expect(words.refusal("blocked-name")).toBe(SHOP_COPY.blockedName);
+    expect(words.refusal("taken")).toBe(SHOP_COPY.displayNameChoice.taken);
+    expect(words.refusal("empty")).toBe(SHOP_COPY.displayNameChoice.empty);
+    expect(words.refusal("reserved")).toBe(SHOP_COPY.displayNameChoice.reserved);
+    expect(words.refusal("failed")).toBe(SHOP_COPY.rack.toggleFailed);
+  });
+
+  it("the left-out list's title and its three reasons, for one board and for several", () => {
+    const words = IMPORT.leftOut;
+    expect(words.title(1)).toBe("1 board was left out.");
+    expect(words.title(3)).toBe("3 boards were left out.");
+    expect(words.reason("room", 1)).toBe("No room left on your plan:");
+    expect(words.reason("name", 1)).toBe("The Shop can't show this name:");
+    expect(words.reason("name", 2)).toBe("The Shop can't show these names:");
+    expect(words.reason("private-room", 1)).toBe("No room for a private board:");
+    expect(words.reason("private-room", 2)).toBe("No room for private boards:");
   });
 });

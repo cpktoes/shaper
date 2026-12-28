@@ -7,7 +7,11 @@ import { describe, expect, it } from "vitest";
 import { BOARD_FILE_ACCEPT } from "@/lib/models/board-file";
 import { YOUR_DATA_CLASSES } from "./your-data-classes";
 import { YOUR_DATA_COPY } from "./your-data-copy";
-import { ImportDesignsView, doneLineTotals, type ImportDesignsViewProps, type ImportPreview } from "./import-designs-view";
+import { ImportDesignsView, ImportLeftOutList, ImportNameField, leftOutAfterImport, nameToSend, type ImportDesignsViewProps, type ImportPreview } from "./import-designs-view";
+import { importShowsList, tickRows, ticksAfterRefit, ticksFilledToRoom, type ImportTicks } from "./import-designs-view";
+import { importFit, tickableKeys, type ImportCandidate, type ImportLeftOut, type ImportRoom } from "@/lib/account/import-designs";
+import { LIMITS, type TierId } from "@/lib/entitlements/tier-table";
+import { PRICING_ROUTE } from "@/lib/pricing/pricing-route";
 
 /**
  * Import my designs' section on the Your data page (quick 261103-k8o, plan 02, R3, PC22), rendered on
@@ -185,53 +189,518 @@ function readStripped(relativePath: string): string {
 }
 
 /**
- * Phase 28 (plan 28-05): with a saved-board limit in force an import can leave boards out. Until plan 28-09 draws its
- * own list of them, their names stand in the done line where boards that could not be added are already listed. The
- * line is compared with the copy's own answer, so no sentence is typed here.
+ * Phase 28 (D-09, D-10, D-22): with a saved-board limit in force, a file of two or more new boards is a tick list. The
+ * plan's numbers come from the tier table and every sentence is compared with the copy's own answer.
  */
-describe("the done line when a limit left boards out (Phase 28, until plan 28-09 draws its own list)", () => {
-  const LEFT_OUT = [
-    { name: "Daily Driver", reason: "room" as const },
-    { name: "Log 9'4\"", reason: "name" as const },
-  ];
+const CHOOSE = IMPORT.choose;
 
-  it("still says how many were added, and names the two left-out boards where boards that couldn't be added are listed", () => {
-    const totals = { added: 2, alreadyThere: 1, copies: 0, failed: [], leftOut: LEFT_OUT };
-    const line = IMPORT.done(doneLineTotals(totals));
-    // The same line the copy writes for two boards that could not be added, so nothing about its layout is new.
-    expect(line).toBe(IMPORT.done({ added: 2, alreadyThere: 1, copies: 0, failed: ["Daily Driver", "Log 9'4\""] }));
-    expect(line.startsWith(IMPORT.done({ added: 2, alreadyThere: 1, copies: 0, failed: [] }))).toBe(true);
-    expect(line).toContain("Daily Driver");
-    expect(line).toContain("Log 9'4\"");
-    // Drawn as the status line, in the warning ink a line with boards that could not be added already takes.
-    const markup = render({ status: { text: line, tone: "warning" } });
-    expect(text(markup)).toContain(line);
-    expect(tags(markup, "p").find((tag) => tag.includes('role="status"'))).toContain("text-surf-warning-ink");
+/** The server's answer for a shaper on `tier` with this many boards. */
+function roomFor(tier: TierId, saved: number, more: Partial<ImportRoom> = {}): ImportRoom {
+  return {
+    tier,
+    saved,
+    savedLimit: LIMITS[tier].savedBoards,
+    private: 0,
+    privateLimit: LIMITS[tier].privateBoards,
+    named: true,
+    startsPrivate: tier === "high",
+    ...more,
+  };
+}
+
+/** A file's candidates, `new-1` on; `rude` are the places (from 1) of the boards whose name the Shop can't show. */
+function candidatesOf(count: number, rude: readonly number[] = []): ImportCandidate[] {
+  return Array.from({ length: count }, (_, i) => ({
+    key: `new-${i + 1}`,
+    name: `Board ${i + 1}`,
+    unshowable: rude.includes(i + 1),
+  }));
+}
+
+/** The first ticks, as the section makes them. */
+function firstTicks(candidates: readonly ImportCandidate[], room: ImportRoom): Set<string> {
+  return new Set(importFit(candidates, room).rows.filter((row) => row.fits).map((row) => row.key));
+}
+
+function ticksOf(candidates: ImportCandidate[], room: ImportRoom, ticked = firstTicks(candidates, room), copies = 0): ImportTicks {
+  return { candidates, copies, room, ticked, checking: false };
+}
+
+function previewWith(ticks: ImportTicks | null): ImportPreview {
+  return {
+    fileName: PREVIEW.fileName,
+    addNames: (ticks?.candidates ?? []).slice(0, (ticks?.candidates.length ?? 0) - (ticks?.copies ?? 0)).map((c) => c.name),
+    alreadyThere: ticks?.copies ?? 0,
+    unreadable: [],
+    includeCopies: (ticks?.copies ?? 0) > 0,
+    ticks,
+  };
+}
+
+const renderTicks = (ticks: ImportTicks | null) => render({ step: { kind: "preview", preview: previewWith(ticks) } });
+
+/** Each row of the tick list: its key, whether it is ticked, whether it can be pressed, and everything it says. */
+function rowsOf(markup: string) {
+  return [...markup.matchAll(/<li\b[^>]*data-import-tick-row="([^"]+)"[^>]*>([\s\S]*?)<\/li>/g)].map((m) => {
+    const box = tags(m[2], "input").find((tag) => tag.includes('type="checkbox"'))!;
+    return {
+      key: m[1],
+      ticked: /\schecked=""/.test(box),
+      disabled: /\sdisabled=""/.test(box),
+      words: text(m[2]).trim(),
+      comesPrivate: m[2].includes("data-import-comes-private"),
+      nameBox: m[2].includes("data-import-row-name"),
+    };
+  });
+}
+
+const keysOf = (rows: readonly { key: string; ticked: boolean }[]) => rows.filter((row) => row.ticked).map((row) => row.key);
+const importTag = (markup: string) => buttonNamed(markup, IMPORT.importButton);
+
+describe("the tick list: when it is drawn (D-22)", () => {
+  it("with no room answered the preview is today's, element for element", () => {
+    const today = render({ step: { kind: "preview", preview: PREVIEW } });
+    expect(render({ step: { kind: "preview", preview: { ...PREVIEW, ticks: null } } })).toBe(today);
+    expect(today).not.toContain("data-import-ticks");
   });
 
-  it("boards that couldn't be read come first, then the ones left out, each once", () => {
-    const totals = { added: 0, alreadyThere: 0, copies: 0, failed: ["board 3"], leftOut: LEFT_OUT };
-    expect(doneLineTotals(totals).failed).toEqual(["board 3", "Daily Driver", "Log 9'4\""]);
-    // The totals handed in are not changed.
-    expect(totals.failed).toEqual(["board 3"]);
+  it("one new board that fits: today's preview, with no list, and Import as today", () => {
+    const candidates = candidatesOf(1);
+    const markup = renderTicks(ticksOf(candidates, roomFor("free", 0)));
+    expect(markup).toBe(render({ step: { kind: "preview", preview: { ...previewWith(ticksOf(candidates, roomFor("free", 0))), ticks: null } } }));
+    expect(markup).not.toContain("data-import-ticks");
+    expect(importTag(markup)).not.toMatch(/\sdisabled=""/);
   });
 
-  it("with nothing left out, or no limit in force, the line is exactly today's", () => {
-    for (const totals of [
-      { added: 3, alreadyThere: 9, copies: 9, failed: ["Fish"] },
-      { added: 3, alreadyThere: 9, copies: 9, failed: ["Fish"], leftOut: [] },
-    ]) {
-      expect(IMPORT.done(doneLineTotals(totals))).toBe(IMPORT.done({ added: 3, alreadyThere: 9, copies: 9, failed: ["Fish"] }));
+  it("one new board that does not fit: the list, its one row unticked with its reason, and Import not offered", () => {
+    const markup = renderTicks(ticksOf(candidatesOf(1), roomFor("free", LIMITS.free.savedBoards)));
+    const rows = rowsOf(markup);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ ticked: false, disabled: true });
+    expect(rows[0].words).toContain(CHOOSE.rowReason("room", false));
+    expect(importTag(markup)).toMatch(/\sdisabled=""/);
+  });
+
+  it("two boards that both fit: the list with both ticked, the count line, and Import offered at once", () => {
+    const room = roomFor("free", 0);
+    const markup = renderTicks(ticksOf(candidatesOf(2), room));
+    expect(keysOf(rowsOf(markup))).toEqual(["new-1", "new-2"]);
+    expect(text(markup)).toContain(CHOOSE.countLine({ newBoards: 2, copies: 0, tier: "free", roomFor: room.savedLimit }));
+    expect(importTag(markup)).not.toMatch(/\sdisabled=""/);
+    // The list takes the place of the sentence that names what will be added.
+    expect(text(markup)).not.toContain(IMPORT.willAdd(2, ["Board 1", "Board 2"]));
+  });
+
+  it("the rule itself: two or more always, one only when it does not fit, none never", () => {
+    expect(importShowsList(candidatesOf(0), roomFor("free", 0))).toBe(false);
+    expect(importShowsList(candidatesOf(1), roomFor("free", 0))).toBe(false);
+    expect(importShowsList(candidatesOf(1), roomFor("free", LIMITS.free.savedBoards))).toBe(true);
+    expect(importShowsList(candidatesOf(2), roomFor("high", 0))).toBe(true);
+  });
+});
+
+describe("the tick list: what a row says (D-10, D-22)", () => {
+  it("the top plan with room and a name the Shop can't show: all three ticked, and no row says anything more than its name", () => {
+    const rows = rowsOf(renderTicks(ticksOf(candidatesOf(3, [2]), roomFor("high", 10))));
+    expect(keysOf(rows)).toEqual(["new-1", "new-2", "new-3"]);
+    expect(rows.map((row) => row.words)).toEqual(["Board 1", "Board 2", "Board 3"]);
+    expect(rows.some((row) => row.comesPrivate || row.nameBox)).toBe(false);
+  });
+
+  it("the server's mark alone draws nothing: two files that differ only in it are drawn the same on a plan whose boards all start private", () => {
+    const room = roomFor("high", 10);
+    expect(renderTicks(ticksOf(candidatesOf(2, [2]), room))).toBe(renderTicks(ticksOf(candidatesOf(2), room)));
+  });
+
+  it("the middle plan with private boards left: all ticked, and only that row says it comes in private, with no name box", () => {
+    const rows = rowsOf(renderTicks(ticksOf(candidatesOf(3, [2]), roomFor("low", 6, { private: 2 }))));
+    expect(keysOf(rows)).toEqual(["new-1", "new-2", "new-3"]);
+    expect(rows.map((row) => row.comesPrivate)).toEqual([false, true, false]);
+    expect(rows[1].words).toContain(CHOOSE.comesPrivate);
+    expect(rows[0].words).toBe("Board 1");
+    expect(rows[2].words).toBe("Board 3");
+    expect(rows.some((row) => row.nameBox)).toBe(false);
+  });
+
+  it("the middle plan with every private board used: that row is left out for its name, and the other two are ticked", () => {
+    const rows = rowsOf(renderTicks(ticksOf(candidatesOf(3, [2]), roomFor("low", 6, { private: LIMITS.low.privateBoards }))));
+    expect(keysOf(rows)).toEqual(["new-1", "new-3"]);
+    expect(rows[1]).toMatchObject({ ticked: false, disabled: true, comesPrivate: false });
+    expect(rows[1].words).toContain(CHOOSE.rowReason("name", false));
+  });
+});
+
+describe("the tick list: the ticks are held to the room (D-09)", () => {
+  const room = roomFor("free", LIMITS.free.savedBoards - 2);
+  const five = candidatesOf(5);
+
+  it("five new boards and room for two: the count line says so, the first two are ticked and the other three can't be", () => {
+    const markup = renderTicks(ticksOf(five, room));
+    expect(text(markup)).toContain(CHOOSE.countLine({ newBoards: 5, copies: 0, tier: "free", roomFor: 2 }));
+    expect(text(markup)).toContain(CHOOSE.chosenLine(2, 5));
+    const rows = rowsOf(markup);
+    expect(rows).toHaveLength(5);
+    expect(keysOf(rows)).toEqual(["new-1", "new-2"]);
+    expect(rows.map((row) => row.disabled)).toEqual([false, false, true, true, true]);
+    for (const row of rows.slice(2)) expect(row.words).toContain(CHOOSE.rowReason("room", false));
+  });
+
+  it("unticking one lets exactly one other be ticked", () => {
+    const one = new Set(["new-2"]);
+    expect(rowsOf(renderTicks(ticksOf(five, room, one))).map((row) => row.disabled)).toEqual([false, false, false, false, false]);
+    for (const key of ["new-1", "new-3", "new-4", "new-5"]) {
+      const two = new Set([...one, key]);
+      expect(tickableKeys(five, two, room).size, key).toBe(0);
+      expect(tickRows(five, room, two).filter((row) => !row.ticked && row.tickable)).toEqual([]);
     }
   });
 
-  it("the section hands its totals to the done line through it, and the view gains no control for it", () => {
-    const here = path.dirname(fileURLToPath(import.meta.url));
-    const section = readFileSync(path.join(here, "import-designs-section.tsx"), "utf8");
-    expect(section).toMatch(/COPY\.done\(doneLineTotals\(totals\)\)/);
-    // A call that fails for any reason but a signed-out one ends in the failure line the section already has; the
-    // display-name stop is one of those until plan 28-09 draws its field.
-    expect(section).not.toMatch(/no-display-name/);
+  it("the chosen line always matches the ticks, and with none ticked Import is not offered", () => {
+    for (const ticked of [[], ["new-4"], ["new-1", "new-5"]]) {
+      const markup = renderTicks(ticksOf(five, room, new Set(ticked)));
+      expect(text(markup)).toContain(CHOOSE.chosenLine(ticked.length, 5));
+      expect(keysOf(rowsOf(markup))).toEqual(ticked);
+      if (ticked.length === 0) expect(importTag(markup)).toMatch(/\sdisabled=""/);
+      else expect(importTag(markup)).not.toMatch(/\sdisabled=""/);
+    }
+  });
+
+  it("copies stand after the new boards, are counted, and each takes one place", () => {
+    const withCopies = [...candidatesOf(1), { key: "copy-2", name: "Copy of Log", unshowable: false }, { key: "copy-3", name: "Copy of Egg", unshowable: false }];
+    const markup = renderTicks(ticksOf(withCopies, room, undefined, 2));
+    expect(text(markup)).toContain(CHOOSE.countLine({ newBoards: 1, copies: 2, tier: "free", roomFor: 2 }));
+    expect(text(markup)).toContain(CHOOSE.takesNoRoom(2));
+    expect(rowsOf(markup).map((row) => row.key)).toEqual(["new-1", "copy-2", "copy-3"]);
+    expect(keysOf(rowsOf(markup))).toEqual(["new-1", "copy-2"]);
+  });
+
+  it("one new board is today's preview until its file's one copy joins it, and then the two are a list", () => {
+    const one = candidatesOf(1);
+    const both = [...one, { key: "copy-2", name: "Copy of Log", unshowable: false }];
+    expect(renderTicks(ticksOf(one, room))).not.toContain("data-import-ticks");
+    const ticked = ticksAfterRefit({ candidates: one, room }, new Set(["new-1"]), { candidates: both, room });
+    expect(keysOf(rowsOf(renderTicks(ticksOf(both, room, ticked, 1))))).toEqual(["new-1", "copy-2"]);
+  });
+
+  it("copies joining the list never tick a board the shaper unticked, and take only the room left", () => {
+    const three = candidatesOf(3);
+    const joined = [...three, { key: "copy-4", name: "Copy of Log", unshowable: false }, { key: "copy-5", name: "Copy of Egg", unshowable: false }];
+    // Room for two: the shaper kept only the second board.
+    expect([...ticksAfterRefit({ candidates: three, room }, new Set(["new-2"]), { candidates: joined, room })].sort()).toEqual(["copy-4", "new-2"]);
+    // The copies leave again: their ticks go with them and nothing else is ticked in their place.
+    expect([...ticksAfterRefit({ candidates: joined, room }, new Set(["new-2", "copy-4"]), { candidates: three, room })]).toEqual(["new-2"]);
+  });
+
+  it("the count line, the chosen line, both buttons and Import stand outside the part that scrolls", () => {
+    const markup = renderTicks(ticksOf(five, room));
+    const [list] = [...markup.matchAll(/<ul\b[^>]*>[\s\S]*?<\/ul>/g)].map((m) => m[0]);
+    expect(tags(list, "ul")[0]).toContain("overflow-y-auto");
+    const outside = markup.replace(list, "");
+    for (const words of [CHOOSE.chosenLine(2, 5), CHOOSE.tickAll, CHOOSE.untickAll, IMPORT.importButton]) {
+      expect(text(outside)).toContain(words);
+      expect(text(list)).not.toContain(words);
+    }
+  });
+
+  it("every button and row is finger-sized under a touch pointer, and nothing can be pressed while importing", () => {
+    const ticks = ticksOf(five, room);
+    const markup = renderTicks(ticks);
+    for (const button of tags(markup, "button")) expect(button).toContain("coarse:min-h-11");
+    for (const label of tags(markup, "label")) expect(label).toContain("coarse:min-h-11");
+    const busy = render({ step: { kind: "importing", preview: previewWith(ticks), done: 1, total: 2 } });
+    for (const button of tags(busy, "button")) expect(button).toMatch(/\sdisabled=""/);
+    expect(rowsOf(busy).every((row) => row.disabled)).toBe(true);
+  });
+
+  it("the top plan's room line offers no See Plans; the others do, and it goes to the pricing page", () => {
+    const seePlans = (tier: TierId) =>
+      tags(renderTicks(ticksOf(candidatesOf(2), roomFor(tier, 0))), "a").filter((tag) => tag.includes(`href="${PRICING_ROUTE}"`)).length;
+    expect(seePlans("high")).toBe(0);
+    expect(seePlans("low")).toBe(1);
+    expect(seePlans("free")).toBe(1);
+  });
+});
+
+describe("Tick all that fit and Untick all", () => {
+  it("keeps the shaper's own ticks and adds the first others the room allows, in the file's order", () => {
+    const room = roomFor("low", LIMITS.low.savedBoards - 3);
+    expect([...ticksFilledToRoom(candidatesOf(6), room, new Set(["new-5"]))].sort()).toEqual(["new-1", "new-2", "new-5"]);
+  });
+
+  it("never ticks a board left out for its name", () => {
+    const room = roomFor("free", 0);
+    expect([...ticksFilledToRoom(candidatesOf(3, [1]), room, new Set())]).toEqual(["new-2", "new-3"]);
+  });
+
+  it("of 500 boards and room for 100, ticks 100", () => {
+    const room = roomFor("high", 0);
+    const ticks = ticksFilledToRoom(candidatesOf(500), room, new Set());
+    expect(ticks.size).toBe(room.savedLimit);
+    expect(tickableKeys(candidatesOf(500), ticks, room).size).toBe(0);
+  });
+
+  it("with everything ticked that fits, Tick all that fit has nothing to do; with nothing ticked, neither has Untick all", () => {
+    const room = roomFor("free", 1);
+    const five = candidatesOf(5);
+    const full = renderTicks(ticksOf(five, room));
+    expect(buttonNamed(full, CHOOSE.tickAll)).toMatch(/\sdisabled=""/);
+    expect(buttonNamed(full, CHOOSE.untickAll)).not.toMatch(/\sdisabled=""/);
+    const none = renderTicks(ticksOf(five, room, new Set()));
+    expect(buttonNamed(none, CHOOSE.tickAll)).not.toMatch(/\sdisabled=""/);
+    expect(buttonNamed(none, CHOOSE.untickAll)).toMatch(/\sdisabled=""/);
+  });
+});
+
+describe("the section and the ticks, on the source", () => {
+  const section = readStripped("components/account/import-designs-section.tsx");
+  const view = readStripped("components/account/import-designs-view.tsx");
+
+  it("the first ticks come from the fit rule, a tick is allowed only by it, and only the ticked boards are sent", () => {
+    expect(section).toMatch(/importFit\(/);
+    expect(section).toMatch(/tickableKeys\(/);
+    expect(section).toMatch(/ticked\.has\(row\.key\)/);
+    expect(section).toMatch(/importBatches\(sending\)/);
+  });
+
+  it("neither file branches on the server's mark for a name: it is only handed to the fit rule", () => {
+    expect(view).not.toMatch(/\.unshowable\b/);
+    expect(section).not.toMatch(/(?:if\s*\(|&&|\|\||\?)[^\n;]*\.unshowable\s*(?:\)|&&|\|\||\?[^?])/);
+  });
+
+  it("each row is its own memoised part, and in a long file rows off the screen cost nothing to lay out", () => {
+    expect(view).toMatch(/ImportTickRow = memo\(/);
+    const listTag = (count: number) =>
+      tags(renderTicks(ticksOf(candidatesOf(count), roomFor("high", 0))), "ul")[0].replace(/&gt;/g, ">");
+    expect(listTag(500)).toContain("[content-visibility:auto]");
+    // A short list is always measured whole: a row that grew as it came onto the screen would move Import under a press.
+    expect(listTag(5)).not.toContain("content-visibility");
+  });
+});
+
+describe("a row left out for its name (D-10, D-21)", () => {
+  const used = roomFor("low", 6, { private: LIMITS.low.privateBoards });
+
+  it("is unticked, says why, and has a name box holding the board's name; no other row has one", () => {
+    const markup = renderTicks(ticksOf(candidatesOf(3, [2]), used));
+    const rows = rowsOf(markup);
+    expect(rows.map((row) => row.nameBox)).toEqual([false, true, false]);
+    expect(rows[1]).toMatchObject({ ticked: false, disabled: true });
+    expect(rows[1].words).toContain(CHOOSE.rowReason("name", false));
+    const box = tags(markup, "input").find((tag) => tag.includes("data-import-row-name"))!;
+    expect(box).toContain('value="Board 2"');
+    expect(box).toContain(`aria-label="${CHOOSE.renameLabel("Board 2")}"`);
+    expect(box).toContain("coarse:min-h-11");
+    // 16-dot text, so an iPhone does not zoom the page when the box takes focus.
+    expect(box).toContain("text-base");
+  });
+
+  it("one that fits as a private board keeps its tick and its word, with no reason and no name box", () => {
+    const [, row] = rowsOf(renderTicks(ticksOf(candidatesOf(3, [2]), roomFor("low", 6, { private: 1 }))));
+    expect(row).toMatchObject({ ticked: true, comesPrivate: true, nameBox: false });
+    expect(row.words).toBe(`Board 2 ${CHOOSE.comesPrivate}`);
+  });
+
+  it("given a name the Shop can show it can be ticked, and is ticked while there is room", () => {
+    const before = candidatesOf(3, [2]);
+    const after = before.map((c) => (c.key === "new-2" ? { ...c, name: "Log", unshowable: false } : c));
+    const ticked = ticksAfterRefit({ candidates: before, room: used }, firstTicks(before, used), { candidates: after, room: used });
+    const rows = rowsOf(renderTicks(ticksOf(after, used, ticked)));
+    expect(keysOf(rows)).toEqual(["new-1", "new-2", "new-3"]);
+    expect(rows[1]).toMatchObject({ words: "Log", nameBox: false });
+  });
+
+  it("when the Shop still can't show the new name nothing on the row changes, and the shaper's ticks stay", () => {
+    const before = candidatesOf(3, [2]);
+    const ticked = new Set(["new-3"]);
+    expect([...ticksAfterRefit({ candidates: before, room: used }, ticked, { candidates: before, room: used })]).toEqual(["new-3"]);
+  });
+
+  it("the board goes in under the name on its row: a copy's row keeps its Copy of, however the name was typed", () => {
+    expect(nameToSend("  Log  ", false)).toBe("Log");
+    expect(nameToSend("Copy of Log", false)).toBe("Copy of Log");
+    expect(nameToSend("Copy of Log", true)).toBe("Log");
+    expect(nameToSend("Log", true)).toBe("Log");
+    expect(nameToSend("   ", false)).toBeNull();
+    expect(nameToSend("Copy of ", true)).toBeNull();
+    // The section sends the row's own board, which carries the typed name.
+    const section = readStripped("components/account/import-designs-section.tsx");
+    expect(section).toMatch(/const sentRows = rows\s*\.filter\(\(row\) => ticked\.has\(row\.key\)\)/);
+    expect(section).toMatch(/sending = sentRows\.map\(\(row\) => row\.board\)/);
+  });
+
+  it("a row kept out twice over says its name first; with a new name it says no room, and a freed place lets it in", () => {
+    const room = roomFor("free", LIMITS.free.savedBoards - 2);
+    const before = candidatesOf(5, [4]);
+    const first = firstTicks(before, room);
+    const [, , third, fourth] = rowsOf(renderTicks(ticksOf(before, room, first)));
+    expect(third.words).toContain(CHOOSE.rowReason("room", false));
+    expect(fourth.words).toContain(CHOOSE.rowReason("name", false));
+    expect(fourth.nameBox).toBe(true);
+
+    const after = before.map((c) => (c.key === "new-4" ? { ...c, name: "Log", unshowable: false } : c));
+    const ticked = ticksAfterRefit({ candidates: before, room }, first, { candidates: after, room });
+    expect([...ticked].sort()).toEqual(["new-1", "new-2"]);
+    const renamed = rowsOf(renderTicks(ticksOf(after, room, ticked)))[3];
+    expect(renamed).toMatchObject({ disabled: true, nameBox: false });
+    expect(renamed.words).toBe(`Log ${CHOOSE.rowReason("room", false)}`);
+
+    expect(rowsOf(renderTicks(ticksOf(after, room, new Set(["new-1"]))))[3]).toMatchObject({ disabled: false, words: "Log" });
+  });
+
+  it("while the server is asked again Import waits and says so", () => {
+    const markup = renderTicks({ ...ticksOf(candidatesOf(3, [2]), used), checking: true });
+    expect(buttonNamed(markup, CHOOSE.checking)).toMatch(/\sdisabled=""/);
+  });
+});
+
+describe("a shaper with no display name (D-21)", () => {
+  const unnamed = roomFor("free", 0, { named: false });
+  const words = IMPORT.displayName;
+
+  it("is asked for one in the section, with a box and a Save, and every row says that is what it needs", () => {
+    const markup = renderTicks(ticksOf(candidatesOf(3), unnamed));
+    expect(markup).toContain("data-import-display-name");
+    expect(text(markup)).toContain(words.label);
+    expect(text(markup)).toContain(words.lead);
+    // Nothing is typed yet, so there is nothing to save.
+    expect(buttonNamed(markup, words.save)).toMatch(/\sdisabled=""/);
+    const rows = rowsOf(markup);
+    expect(keysOf(rows)).toEqual([]);
+    for (const row of rows) expect(row.words).toContain(CHOOSE.rowReason("private-room", true));
+  });
+
+  it("is not asked with a name, on a plan whose boards all start private, or with no limit in force", () => {
+    for (const ticks of [ticksOf(candidatesOf(3), roomFor("free", 0)), ticksOf(candidatesOf(3), roomFor("high", 0, { named: false })), null]) {
+      expect(renderTicks(ticks)).not.toContain("data-import-display-name");
+    }
+  });
+
+  it("the box is finger-sized with 16-dot text, and holds no more letters than a display name may", () => {
+    const markup = renderToStaticMarkup(createElement(ImportNameField, { onSave: async () => null }));
+    const box = tags(markup, "input")[0];
+    expect(box).toContain("coarse:min-h-11");
+    expect(box).toContain("text-base");
+    expect(box).toMatch(/maxLength="32"/i);
+  });
+
+  it("with a name saved, the first boards that fit are ticked", () => {
+    const three = candidatesOf(5);
+    const named = roomFor("free", 0);
+    const ticked = ticksAfterRefit({ candidates: three, room: unnamed }, new Set(), { candidates: three, room: named });
+    expect([...ticked]).toEqual(["new-1", "new-2", "new-3"]);
+  });
+
+  it("the name is saved the app's one way, the room is asked again, and the server's own stop shows the field and no failure line", () => {
+    const section = readStripped("components/account/import-designs-section.tsx");
+    expect(section).toMatch(/const \{ save \} = useCommunity\(\)/);
+    expect(section).toMatch(/await save\(name\)/);
+    const stop = section.indexOf('answer.reason === "no-display-name"');
+    expect(stop).toBeGreaterThan(-1);
+    expect(stop).toBeLessThan(section.indexOf("COPY.failed, \"warning\""));
+    for (const file of ["import-designs-section.tsx", "import-designs-view.tsx"]) {
+      expect(readFileSync(path.join(REPO_ROOT, "components/account", file), "utf8")).not.toContain("askForDisplayName");
+    }
+  });
+});
+
+describe("leftOutAfterImport: every board that did not come in and could not have (D-09)", () => {
+  const two = roomFor("free", LIMITS.free.savedBoards - 2);
+  const five = candidatesOf(5);
+  const entry = (n: number, reason: ImportLeftOut["reason"]): ImportLeftOut => ({ name: `Board ${n}`, reason });
+
+  it("no room: the three that could not be ticked, whichever two the shaper chose", () => {
+    expect(leftOutAfterImport(five, two, new Set(["new-1", "new-2"]), [])).toEqual([entry(3, "room"), entry(4, "room"), entry(5, "room")]);
+    expect(leftOutAfterImport(five, two, new Set(["new-2", "new-3"]), [])).toEqual([entry(1, "room"), entry(4, "room"), entry(5, "room")]);
+  });
+
+  it("a name the Shop can't show", () => {
+    const three = candidatesOf(3, [2]);
+    const room = roomFor("free", 0);
+    expect(leftOutAfterImport(three, room, firstTicks(three, room), [])).toEqual([entry(2, "name")]);
+  });
+
+  it("no private board left: the middle plan with all of them used and no display name", () => {
+    const room = roomFor("low", 6, { private: LIMITS.low.privateBoards, named: false });
+    expect(leftOutAfterImport(candidatesOf(2), room, new Set(), [])).toEqual([entry(1, "private-room"), entry(2, "private-room")]);
+  });
+
+  it("chosen off: with a place still free no board is listed, because each could have been ticked", () => {
+    expect(leftOutAfterImport(five, two, new Set(["new-1"]), [])).toEqual([]);
+  });
+
+  it("answered twice: a board the page already listed is listed once, with the server's reason", () => {
+    expect(leftOutAfterImport(five, two, new Set(["new-1", "new-2"]), [entry(4, "private-room")])).toEqual([
+      entry(3, "room"),
+      entry(4, "private-room"),
+      entry(5, "room"),
+    ]);
+  });
+
+  it("a ticked board the server left out comes after the page's own, with the server's reason", () => {
+    expect(leftOutAfterImport(five, two, new Set(["new-1", "new-2"]), [entry(2, "room")])).toEqual([
+      entry(3, "room"),
+      entry(4, "room"),
+      entry(5, "room"),
+      entry(2, "room"),
+    ]);
+  });
+
+  it("two boards with the same name are two lines, and the server's word goes to the one that was sent", () => {
+    const twins = five.map((c) => (c.key === "new-2" || c.key === "new-4" ? { ...c, name: "Log" } : c));
+    const chosen = new Set(["new-1", "new-2"]);
+    expect(leftOutAfterImport(twins, two, chosen, [])).toEqual([entry(3, "room"), { name: "Log", reason: "room" }, entry(5, "room")]);
+    expect(leftOutAfterImport(twins, two, chosen, [{ name: "Log", reason: "name" }])).toEqual([
+      entry(3, "room"),
+      { name: "Log", reason: "room" },
+      entry(5, "room"),
+      { name: "Log", reason: "name" },
+    ]);
+  });
+
+  it("an entry that matches no board is listed as the server gave it", () => {
+    expect(leftOutAfterImport(candidatesOf(1), roomFor("free", 0), new Set(["new-1"]), [{ name: "Elsewhere", reason: "room" }])).toEqual([
+      { name: "Elsewhere", reason: "room" },
+    ]);
+  });
+
+  it("all fit, all ticked and none left out: nothing, and no list is drawn", () => {
+    const room = roomFor("free", 0);
+    const pair = candidatesOf(2);
+    expect(leftOutAfterImport(pair, room, firstTicks(pair, room), [])).toEqual([]);
+    expect(render({ status: { text: "Added 2 boards", tone: "plain" }, leftOut: [] })).toBe(
+      render({ status: { text: "Added 2 boards", tone: "plain" } }),
+    );
+    expect(render({ leftOut: [] })).not.toContain("data-import-left-out");
+  });
+});
+
+describe("after Import: the done line, then the boards left out (D-09)", () => {
+  const LEFT_OUT: ImportLeftOut[] = [
+    { name: "Daily Driver", reason: "room" },
+    { name: "Log 9'4\"", reason: "name" },
+    { name: "Egg", reason: "room" },
+  ];
+  const totals = { added: 2, alreadyThere: 1, copies: 0, failed: [], leftOut: LEFT_OUT };
+
+  // Plan 28-05's stopgap wrote these names into the done line, among boards that couldn't be read. They have a list now.
+  it("the done line says how many were added and nothing of the boards left out, which the list names under their reasons", () => {
+    const line = IMPORT.done(totals);
+    expect(line).toBe(IMPORT.done({ added: 2, alreadyThere: 1, copies: 0, failed: [] }));
+    const markup = render({ status: { text: line, tone: "plain" }, leftOut: LEFT_OUT });
+    const words = text(markup);
+    expect(words.indexOf(line)).toBeGreaterThan(-1);
+    expect(words.indexOf(IMPORT.leftOut.title(3))).toBeGreaterThan(words.indexOf(line));
+    const list = text(renderToStaticMarkup(createElement(ImportLeftOutList, { leftOut: LEFT_OUT }))).trim();
+    expect(list).toBe(
+      `${IMPORT.leftOut.title(3)} ${IMPORT.leftOut.reason("room", 2)} Daily Driver Egg ${IMPORT.leftOut.reason("name", 1)} Log 9'4"`,
+    );
+  });
+
+  it("the section draws what leftOutAfterImport answers from the ticks as they stood at the press", () => {
+    const section = readStripped("components/account/import-designs-section.tsx");
+    expect(section).toMatch(/leftOutAfterImport\(rows, room, ticked, [^)]*\)/);
+    expect(section).toMatch(/COPY\.done\(totals\)/);
+    expect(section + readStripped("components/account/import-designs-view.tsx")).not.toContain("doneLineTotals");
   });
 });
 
