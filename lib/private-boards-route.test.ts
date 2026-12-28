@@ -170,10 +170,7 @@ describe("GET /api/private-boards", () => {
     const route = strip("app/api/private-boards/route.ts");
     expect(route).toMatch(/boardCounts\(db, userId\)/);
     expect(route).not.toMatch(/rackShopState|hiddenAt|entitlements|limits|LIMITS|tier/i);
-    // The older read of the same number goes through the same rule, so there is no second way to count.
-    const queries = strip("lib/db/queries.ts");
-    const count = queries.slice(queries.indexOf("export async function countPrivateBoards("));
-    expect(count.slice(0, count.indexOf("\n}\n"))).toMatch(/boardCounts\(db, clerkId\)/);
-    expect(queries).not.toMatch(/rackShopState/);
+    // The page's own reads hold no count at all, so there is no second way to count.
+    expect(strip("lib/db/queries.ts")).not.toMatch(/countPrivateBoards|boardCounts|rackShopState/);
   });
 });
