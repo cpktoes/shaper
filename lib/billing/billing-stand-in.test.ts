@@ -18,11 +18,13 @@ import {
   billingStandInFacts,
   billingStandInLinks,
   billingStandInPaymentOpen,
+  billingStandInPortalAddress,
   billingStandInStanding,
   type BillingStandInChoice,
 } from "./billing-stand-in";
 import { startCheckoutFor } from "./checkout";
-import { PLAN_MARK, PLAN_MARK_WELCOME, RETURN_PATHS } from "./return-path";
+import { planViewOf } from "./plan-view";
+import { PLAN_MARK, PLAN_MARK_CHANGED, PLAN_MARK_WELCOME, RETURN_PATHS } from "./return-path";
 import { PRICES } from "./stripe-catalog";
 
 /**
@@ -95,8 +97,9 @@ describe("when the stand-in is allowed at all", () => {
 });
 
 describe("the choices", () => {
-  it("are the seven a test can ask for, and no others", () => {
-    expect(CHOICES).toEqual(["none", "good-month", "good-year", "epic-month", "cancelling", "card-failed", "no-key"]);
+  it("are the eight a test can ask for, and no others", () => {
+    // Plan 29-05 added `stopped`, for the Your plan page's view of a plan whose card was never fixed.
+    expect(CHOICES).toEqual(["none", "good-month", "good-year", "epic-month", "cancelling", "card-failed", "stopped", "no-key"]);
   });
 
   it("a cookie names a choice only by exactly its name", () => {
@@ -118,6 +121,7 @@ describe("each choice is a set of paid facts, and the reader's own rule turns it
   it.each(MOMENTS)("at %s", (now) => {
     expect(readerSays("none", now)).toBeNull();
     expect(readerSays("no-key", now)).toBeNull();
+    expect(readerSays("stopped", now)).toBeNull();
 
     expect(readerSays("good-month", now)?.tier).toBe("low");
     expect(readerSays("good-year", now)?.tier).toBe("low");
@@ -167,6 +171,27 @@ describe("each choice is a set of paid facts, and the reader's own rule turns it
     expect(standing.fixBy!.getTime()).toBe(facts.pastDueSince!.getTime() + CARD_GRACE_DAYS * DAY);
     expect(standing.until.getTime()).toBe(standing.fixBy!.getTime());
     expect(standing.fixBy!.getTime()).toBeGreaterThan(now.getTime() + 2 * DAY);
+  });
+
+  it.each(MOMENTS)("stopped is a plan whose card failed more than the fourteen days ago, that Stripe has not yet cancelled: nothing is in force (at %s)", (now) => {
+    const facts = billingStandInFacts("stopped", now);
+    expect(facts.paidTier).toBe("low");
+    expect(facts.paidInterval).toBe("month");
+    expect(facts.paidStatus).toBe("past_due");
+    expect(facts.paidCancelAt).toBeNull();
+    expect(facts.pastDueSince!.getTime() + CARD_GRACE_DAYS * DAY).toBeLessThan(now.getTime() - DAY);
+    expect(readerSays("stopped", now)).toBeNull();
+  });
+
+  it.each(MOMENTS)("each choice is the Your plan view its name says (at %s)", (now) => {
+    const viewOf = (choice: BillingStandInChoice) => planViewOf(billingStandInFacts(choice, now), null, now).kind;
+    expect(viewOf("none")).toBe("none");
+    expect(viewOf("good-month")).toBe("paid");
+    expect(viewOf("good-year")).toBe("paid");
+    expect(viewOf("epic-month")).toBe("paid");
+    expect(viewOf("cancelling")).toBe("ending");
+    expect(viewOf("card-failed")).toBe("card-failed");
+    expect(viewOf("stopped")).toBe("stopped");
   });
 
   it("none and no-key carry no paid fact at all", () => {
@@ -264,6 +289,45 @@ describe("where the stand-in sends the browser, and where its page sends it back
 
   it("anything typed after a page is dropped", () => {
     expect(billingStandInLinks("/design/rails?next=https://evil.example#x")).toEqual({ paid: `/design/rails?${PLAN_MARK}=${PLAN_MARK_WELCOME}`, back: "/design/rails" });
+  });
+});
+
+describe("where the stand-in sends the browser from Your plan, and where its page sends it back (plan 29-05)", () => {
+  it("the address is the stand-in's own page on the same site, carrying one of the app's own pages with the changed mark", () => {
+    for (const path of RETURN_PATHS) {
+      const address = new URL(billingStandInPortalAddress("http://localhost:3295", path));
+      expect(address.origin).toBe("http://localhost:3295");
+      expect(address.pathname).toBe(BILLING_STAND_IN_ROUTE);
+      expect([...address.searchParams.keys()]).toEqual([BILLING_STAND_IN_TO]);
+      expect(address.searchParams.get(BILLING_STAND_IN_TO)).toBe(`${path}?${PLAN_MARK}=${PLAN_MARK_CHANGED}`);
+      expect(address.hash).toBe("");
+    }
+  });
+
+  it("both ways out lead back to that page with the changed mark, as Stripe's own page has one way back", () => {
+    for (const path of RETURN_PATHS) {
+      const to = new URL(billingStandInPortalAddress("http://localhost:3295", path)).searchParams.get(BILLING_STAND_IN_TO);
+      const marked = `${path}?${PLAN_MARK}=${PLAN_MARK_CHANGED}`;
+      expect(billingStandInLinks(to)).toEqual({ paid: marked, back: marked });
+    }
+  });
+
+  it.each([
+    ["the welcome mark typed in", `/pricing?${PLAN_MARK}=${PLAN_MARK_WELCOME}`],
+    ["the changed mark with more after it", `/pricing?${PLAN_MARK}=${PLAN_MARK_CHANGED}&next=https://evil.example`],
+    ["the changed mark with a hash after it", `/pricing?${PLAN_MARK}=${PLAN_MARK_CHANGED}#x`],
+    ["the changed mark in capitals", `/pricing?${PLAN_MARK}=CHANGED`],
+    ["another mark's name", `/pricing?plans=${PLAN_MARK_CHANGED}`],
+  ])("%s is a payment page's address like any other: the page alone, and the welcome mark for paid", (_name, to) => {
+    expect(billingStandInLinks(to)).toEqual({ paid: `/pricing?${PLAN_MARK}=${PLAN_MARK_WELCOME}`, back: "/pricing" });
+  });
+
+  it.each([
+    ["another site", `https://evil.example/pricing?${PLAN_MARK}=${PLAN_MARK_CHANGED}`],
+    ["a page that is not on the list", `/test-rack?${PLAN_MARK}=${PLAN_MARK_CHANGED}`],
+    ["a page with a dot-dot in it", `/design/../pricing?${PLAN_MARK}=${PLAN_MARK_CHANGED}`],
+  ])("the changed mark on %s lands on the home page", (_name, to) => {
+    expect(billingStandInLinks(to)).toEqual({ paid: `/?${PLAN_MARK}=${PLAN_MARK_WELCOME}`, back: "/" });
   });
 });
 
@@ -398,6 +462,15 @@ describe("the stand-in is dead in a real build, and only ever stands in for a ca
       expect(body.match(/kind: "go"/g)).toHaveLength(1);
       expect(body).toContain("allowedOrigin(");
     });
+
+    it("a stand-in press on a Your plan button never answers with an address that is not the stand-in's own page either (plan 29-05)", () => {
+      const body = functionText(source, "standInPortal");
+      expect(body).toMatch(/kind: "go", url: billingStandInPortalAddress\(origin, safeReturnPath\(returnTo\)\)/);
+      expect(body.match(/kind: "go"/g)).toHaveLength(1);
+      expect(body).toContain("allowedOrigin(");
+      // Which page was asked for is matched against the four, as on the real road.
+      expect(body).toContain("portalPageOf(page)");
+    });
   });
 });
 
@@ -430,6 +503,60 @@ describe("reading a plan back from Stripe is limited for each account", () => {
     expect(limit).toBeGreaterThanOrEqual(tries * 4);
     // And a script is still held to well under one read a second.
     expect(limit / (windowMs / 1000)).toBeLessThan(0.1);
+  });
+
+  it("Your plan asks Stripe only by that same limited road, and only when the stored copy is a minute old (plan 29-05, T-29-29)", () => {
+    const body = functionText(source, "readMyPlan");
+    const due = body.indexOf("planReadDue(");
+    const ask = body.indexOf("await refreshMyPlan()");
+    expect(due).toBeGreaterThan(0);
+    expect(due).toBeLessThan(ask);
+    // It never reaches the sync by a road of its own, which would be a road with no limit.
+    expect(body).not.toMatch(/syncForOwner|syncFromStripe/);
+    // And the whole file still asks Stripe for a plan in one place.
+    expect(source.match(/\bsyncForOwner\(/g)).toHaveLength(1);
+  });
+
+  it("Your plan looks for a bill to pay only for a failed card or a stopped plan, under the account's own limit (plan 29-05)", () => {
+    // An active plan can have an open bill too (a declined move up); that is not a failed renewal, and nothing is asked.
+    const body = functionText(source, "readMyPlan");
+    expect(body).toMatch(/if \(view\.kind !== "card-failed" && view\.kind !== "stopped"\) return view;\s*return \{ \.\.\.view, payPage: await billToPay\(/);
+    expect(body.match(/billToPay\(/g)).toHaveLength(1);
+    const helper = source.slice(source.indexOf("async function billToPay("), source.indexOf("async function storedPlan("));
+    expect(helper.indexOf("countedFor(billLooks, userId, PLAN_READ_LIMIT)")).toBeGreaterThan(0);
+    expect(helper.indexOf("countedFor(billLooks, userId, PLAN_READ_LIMIT)")).toBeLessThan(helper.indexOf("payPageFor("));
+  });
+
+  it("opening one of Stripe's pages is counted for the account too, before Stripe is asked for it (plan 29-05)", () => {
+    const body = functionText(source, "openPortal");
+    const count = body.indexOf("countedFor(portalOpens, userId, PORTAL_OPEN_LIMIT)");
+    const ask = body.indexOf("portalAddressFor(");
+    expect(count).toBeGreaterThan(0);
+    expect(count).toBeLessThan(ask);
+    const limit = numberNamed(source, "PORTAL_OPEN_LIMIT");
+    const windowMs = numberNamed(source, "PLAN_READ_WINDOW_MS");
+    // A shaper pressing every button a few times never meets it, and a script is held to well under one a second.
+    expect(limit).toBeGreaterThanOrEqual(10);
+    expect(limit / (windowMs / 1000)).toBeLessThan(0.1);
+    // The helper counts as the limit on reading a plan does: asked first, counted only when let through.
+    const helper = source.slice(source.indexOf("function countedFor("));
+    expect(helper.indexOf("peekVisitorWindow(")).toBeGreaterThan(0);
+    expect(helper.indexOf("peekVisitorWindow(")).toBeLessThan(helper.indexOf("recordVisitorHit("));
+  });
+
+  it("Your plan's actions take the customer and the plan from the caller's own row, and nothing about either from the browser (T-29-24)", () => {
+    const open = functionText(source, "openPortal");
+    expect(open).toMatch(/^export async function openPortal\(page: unknown, returnTo: unknown\)/);
+    expect(open).toContain("rowOfOwner(userId)");
+    expect(open).toMatch(/portalPageOf\(page\)/);
+    expect(open).toMatch(/safeReturnPath\(returnTo\)/);
+    expect(open).toMatch(/allowedOrigin\(/);
+    const read = functionText(source, "readMyPlan");
+    expect(read).toMatch(/^export async function readMyPlan\(\)/);
+    expect(read).toContain("rowOfOwner(userId)");
+    expect(read).toContain("readAccountEntitlement(userId)");
+    // Neither ever logs, stores or hands on a Stripe address: an address is answered to the caller and nothing else.
+    for (const body of [open, read]) expect(body).not.toMatch(/console\.\w+\([^)]*\b(url|address)\b/);
   });
 
   it("once met, it answers from the account's own record or asks them to try again, and never that there is no plan", () => {

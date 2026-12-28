@@ -1,6 +1,7 @@
 /**
  * Every word a shaper reads about paying (Phase 29): the agreement window before Stripe's page, the note on the way
- * back, and the lines shown when a plan can't be started. One file, so the founder marks up one page.
+ * back, the lines shown when a plan can't be started, the Your plan page (plan 29-05) and the strip that says a card
+ * has failed (plan 29-12). One file, so the founder marks up one page.
  *
  * A tier's name and a price are never typed here. The names and prices are `TIER_NAMES` and `TIER_PRICE_CENTS` in
  * `lib/entitlements/tier-table.ts`, and a price is written by `lib/pricing/price-text.ts`. These are only the words
@@ -16,6 +17,14 @@
  *
  * Three rules on what the words may say. Nothing promises that a price will stay the same. Nothing suggests a board is
  * ever taken away, because none is (Phase 28). And "plan" follows a plan's name.
+ *
+ * **Every sentence about a plan ending says every board is kept** (D-05, D-06): `KEPT_BOARDS_WORDS`, typed once.
+ *
+ * **Where to change a card (29-SANDBOX.md, 2026-12-28).** A card is changed on the plan's own page at Stripe, under
+ * Stripe's button "Change payment method", and saving a new card there also pays a missed bill. The app can only open
+ * Stripe's front page, so the words beside Update Card say where to press, with Stripe's button spelled as Stripe
+ * spells it (`stripeCardButton`). Whether paying a bill on its own page changes the card a plan uses is not known, so
+ * no sentence about Pay Now says that it does.
  *
  * This file is loaded by the browser (the window draws from it), so it imports nothing that knows Stripe: not the SDK,
  * not the price list with the founders' prices, not the database (`lib/billing/stripe-isolation.test.ts` follows its
@@ -134,6 +143,17 @@ export function agreementVersionOf(texts: readonly string[]): string {
  */
 export const AGREEMENT_WORDS_VERSION: string = agreementVersionOf(OFFERED_PLANS.map((plan) => agreementText(plan.lookupKey) ?? ""));
 
+/** The words every sentence about a plan ending carries: nothing is ever taken away when a plan ends (Phase 28). */
+export const KEPT_BOARDS_WORDS = "Every board you've saved is kept.";
+
+/** Stripe's own words for its button that changes the card a plan uses, spelled as Stripe spells it. */
+const STRIPE_CARD_BUTTON = "Change payment method";
+
+/** Where to press on Stripe's page to change the card. Stripe has no link straight to it. */
+const ON_STRIPES_PAGE = `On Stripe's page, open your plan, then press ${STRIPE_CARD_BUTTON}.`;
+
+const FREE_PLAN = `${TIER_NAMES.free} plan`;
+
 export const BILLING_COPY = Object.freeze({
   /** The note on the way back from paying, once the plan is there. */
   onPlan: (name: string): string => `You're on the ${name} plan.`,
@@ -160,5 +180,94 @@ export const BILLING_COPY = Object.freeze({
     tooMany: "That's a lot of tries. Wait a while and try again.",
     /** Anything else that went wrong on the way to Stripe's page. */
     tryAgain: "That didn't go through. Try again in a moment.",
+  },
+
+  /**
+   * The Your plan page (plan 29-05): in the account window beside Your data, and in the app's own window from the
+   * pricing page. A day is handed in already written out (`planViewDayText` in `plan-view.ts`).
+   */
+  yourPlan: {
+    /** The page's name: the account window's menu row, and the heading. */
+    label: "Your plan",
+    /** While the plan is being read. */
+    checking: "Checking your plan.",
+    /** A plan's name as the page's first line. */
+    planName: (name: string): string => `${name} plan`,
+    /** The price, as the agreement window says it. */
+    price: {
+      month: (price: string): string => `${price} ${A.month}, plus tax where it applies.`,
+      year: (price: string): string => `${price} ${A.year}, plus tax where it applies.`,
+    },
+    /** A plan that renews. */
+    renews: (day: string): string => `It renews on ${day}.`,
+    /** A plan that was cancelled and is still in force. `day` is its last day. */
+    ending: (day: string): string => `Your plan is cancelled. Its last day is ${day}. After that your account is on the ${FREE_PLAN}. ${KEPT_BOARDS_WORDS}`,
+    /** Under an ending plan: Stripe's own page holds the button that keeps it. */
+    keepIt: "Changed your mind? You can keep your plan on Stripe's page. Press Billing History to open it.",
+    /** A plan whose card failed, inside the days it is kept for. `day` is the last day to fix it. */
+    cardFailed: (name: string, day: string): string =>
+      `Your last payment didn't go through. Fix it by ${day} to keep your ${name} plan. After that day your account is on the ${FREE_PLAN}. ${KEPT_BOARDS_WORDS}`,
+    /** A plan whose card was not fixed in time, which Stripe is still trying to charge. */
+    stopped: (name: string): string =>
+      `Your ${name} plan has stopped because the payment didn't go through. Your account is on the ${FREE_PLAN} for now. ${KEPT_BOARDS_WORDS} Paying what is owed brings your plan back.`,
+    /** A plan that has ended. The name is null where the record never held one. */
+    ended: (name: string | null): string => `Your ${name === null ? "plan" : `${name} plan`} has ended. Your account is on the ${FREE_PLAN}. ${KEPT_BOARDS_WORDS}`,
+    /** No paid plan. */
+    free: `You're on the ${FREE_PLAN}, which is free.`,
+    /** A tier given by Shaper Assistant, with no plan paid for. */
+    granted: (name: string): string => `Your ${name} plan was given to you by Shaper Assistant. There is nothing to pay.`,
+    /** Under a granted plan that has an end. `day` is its last day. */
+    grantedUntil: (day: string): string => `Its last day is ${day}.`,
+    /** The plan could not be read just now. */
+    unreadable: "We couldn't check your plan just now. Try again in a moment.",
+    /** Payment is not switched on here. The pricing page's own sentence, typed once there. */
+    notOpen: PRICING_COPY.notOpen,
+    /** Nobody is signed in. */
+    signIn: "Sign in to see your plan.",
+
+    /** Stripe's own words for its button, for anything that needs them apart from the sentences below. */
+    stripeCardButton: STRIPE_CARD_BUTTON,
+    /** Beside Update Card on a plan that is paid up: where to press on Stripe's page. */
+    cardHow: `To change your card, press Update Card. ${ON_STRIPES_PAGE}`,
+    /** Beside Update Card on a plan with a payment owed: the same, and that a new card there pays it. */
+    cardHowOwed: `To fix it, press Update Card. ${ON_STRIPES_PAGE} Saving a new card there also pays what is owed.`,
+    /** Beside Pay Now. It says what the button opens and nothing about the card a plan uses. */
+    payHow: "Pay Now opens the bill itself. To change the card your plan uses, use Update Card.",
+
+    /** The buttons, in title case. */
+    buttons: {
+      card: "Update Card",
+      pay: "Pay Now",
+      bills: "Billing History",
+      cancel: "Cancel Plan",
+      seePlans: "See Plans",
+    },
+    /** The pricing page's line, for a shaper on a paid plan, that opens this page in the app's own window. */
+    manage: "Manage Your Plan",
+    /** That window's own close button. */
+    close: "Close",
+
+    /** Under the buttons, when a press went nowhere. */
+    refusals: {
+      /** Stripe's page could not be opened. */
+      tryAgain: "Stripe's page didn't open. Try again in a moment.",
+      /** The account has no customer at Stripe, or no plan to cancel. The stored copy may be a moment behind. */
+      noPlan: "We couldn't find a plan on your account. Try again in a moment.",
+      notOpen: PRICING_COPY.notOpen,
+      /** The session ended while the page was open. */
+      signedOut: "You've been signed out. Sign in and open Your plan again.",
+    },
+  },
+
+  /**
+   * The thin strip that says a card has failed (plan 29-12, D-06). `day` is the last day to fix it, already written
+   * out. One short line: the Your plan page says the rest.
+   */
+  cardFailedStrip: {
+    sentence: (name: string, day: string): string => `Your card didn't go through. Fix it by ${day} to keep your ${name} plan.`,
+    /** The strip's button, on to Stripe's page. */
+    fix: "Fix Card",
+    /** The cross that puts the strip away. */
+    dismiss: "Dismiss",
   },
 });

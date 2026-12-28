@@ -24,6 +24,8 @@
  *   the month, each paid up and renewing.
  * - `cancelling`: the lower plan by the month, cancelled, still in force until a day to come.
  * - `card-failed`: the lower plan by the month whose card failed two days ago, kept until the day to fix it by.
+ * - `stopped` (plan 29-05): the same plan whose card failed twenty days ago and was never fixed. Stripe has not yet
+ *   cancelled it, and nothing is in force.
  * - `no-key`: a server with no Stripe key, where payment is not open.
  *
  * The dates are counted from the start of today (by the world clock), so a choice reads the same all day and never
@@ -36,7 +38,7 @@
 import { paidStanding, type PaidStanding } from "@/lib/entitlements/reader";
 import type { PaidTierId } from "@/lib/entitlements/tier-table";
 import { AGREEMENT_WORDS_VERSION, offeredPlanOf, type PlanInterval } from "./billing-copy";
-import { PLAN_MARK_WELCOME, safeReturnPath, withPlanMark, type ReturnPath } from "./return-path";
+import { PLAN_MARK_CHANGED, PLAN_MARK_WELCOME, safeReturnPath, withPlanMark, type ReturnPath } from "./return-path";
 
 export const BILLING_STAND_IN_ENV = "SHAPER_BILLING_STAND_IN";
 
@@ -60,8 +62,8 @@ export function billingStandInEnabled(input: { nodeEnv: string | undefined; flag
 interface StandInPlan {
   tier: PaidTierId;
   interval: PlanInterval;
-  /** Paid up and renewing, cancelled and running out, or kept while its card is failing. */
-  state: "renewing" | "cancelling" | "card-failed";
+  /** Paid up and renewing, cancelled and running out, kept while its card is failing, or stopped because it was never fixed. */
+  state: "renewing" | "cancelling" | "card-failed" | "stopped";
 }
 
 /** Every answer a test can ask for, by cookie value. See the header for what each stands for. */
@@ -72,6 +74,7 @@ export const BILLING_STAND_IN_CHOICES = {
   "epic-month": { tier: "high", interval: "month", state: "renewing" },
   cancelling: { tier: "low", interval: "month", state: "cancelling" },
   "card-failed": { tier: "low", interval: "month", state: "card-failed" },
+  stopped: { tier: "low", interval: "month", state: "stopped" },
   "no-key": "no-key",
 } as const satisfies Record<string, StandInPlan | "no-key" | null>;
 
@@ -110,6 +113,8 @@ const DAYS_LEFT: Record<PlanInterval, number> = { month: 20, year: 200 };
 const CANCELLING_DAYS_LEFT = 10;
 /** How many days ago the failing card first failed. */
 const CARD_FAILED_DAYS_AGO = 2;
+/** How many days ago the card of a stopped plan first failed: well past the days a plan is kept for. */
+const STOPPED_DAYS_AGO = 20;
 
 const NO_FACTS: BillingStandInFacts = Object.freeze({
   paidTier: null,
@@ -140,7 +145,7 @@ export function billingStandInFacts(choice: BillingStandInChoice, now: Date): Bi
     return { ...facts, paidStatus: "active", paidPeriodEnd: stops, paidCancelAt: stops };
   }
   // The paid time ran out when the renewal's charge failed, and nothing has been paid since.
-  const failed = daysFromToday(-CARD_FAILED_DAYS_AGO);
+  const failed = daysFromToday(-(plan.state === "stopped" ? STOPPED_DAYS_AGO : CARD_FAILED_DAYS_AGO));
   return { ...facts, paidStatus: "past_due", paidPeriodEnd: failed, pastDueSince: failed };
 }
 
@@ -177,11 +182,26 @@ export function billingStandInAddress(origin: string, returnPath: ReturnPath): s
 }
 
 /**
+ * The address the stand-in sends a browser to where the real code would send it to one of Stripe's own pages from Your
+ * plan (plan 29-05): the same stand-in page, carrying the page to come back to with the mark Stripe's page adds on the
+ * way back from there. Both parts have already been matched against their fixed lists.
+ */
+export function billingStandInPortalAddress(origin: string, returnPath: ReturnPath): string {
+  return `${origin}${BILLING_STAND_IN_ROUTE}?${BILLING_STAND_IN_TO}=${encodeURIComponent(withPlanMark(returnPath, PLAN_MARK_CHANGED))}`;
+}
+
+/**
  * The two ways out of the stand-in's page, as Stripe's own page has them: paid (back to the page with the mark that
  * makes it ask the server what the shaper's plan is) and back (the page alone). `to` is whatever the address said, and
  * is matched against the app's own pages again here: anything else is the home page.
+ *
+ * A visit from Your plan (plan 29-05) has one way back, as Stripe's own page does: the page it came from with the
+ * changed mark, whatever was done there. So when `to` is exactly one of the app's own pages followed by that mark and
+ * nothing more, both ways out lead there. Anything else after a page is dropped, as it always was.
  */
 export function billingStandInLinks(to: unknown): { paid: string; back: string } {
   const path = safeReturnPath(to);
+  const changed = withPlanMark(path, PLAN_MARK_CHANGED);
+  if (to === changed) return { paid: changed, back: changed };
   return { paid: withPlanMark(path, PLAN_MARK_WELCOME), back: path };
 }

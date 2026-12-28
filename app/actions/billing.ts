@@ -2,7 +2,8 @@
 
 /**
  * Server Actions for paying (Phase 29, BILL-02): starting a checkout, and reading the caller's own plan again on the
- * way back from Stripe's page.
+ * way back from Stripe's page. And for the Your plan page (plan 29-05, BILL-04 to BILL-06): what the caller's plan is,
+ * and the address of Stripe's own page for their card, their bills or cancelling.
  *
  * **Who is always the session.** Each action awaits `auth()` first and takes no account, customer or plan id: the
  * account is the signed-in caller's own, and the Stripe customer is the one stored on that account's record
@@ -34,6 +35,16 @@
  * takes nothing from the browser, reads the caller's own record from the database, asks nothing of Stripe and writes
  * nothing.
  *
+ * **Your plan (plan 29-05).** `readMyPlan` answers the one view the page draws (`lib/billing/plan-view.ts`), from the
+ * caller's own row and nothing the browser sends. It asks Stripe first only when the stored copy is a minute old or
+ * more, and only by `refreshMyPlan`'s own limited road, so a change it finds sends the founder's note like any other.
+ * `openPortal` takes which of Stripe's pages is wanted and the page to come back to, both as `unknown`: the first is
+ * matched against four words, the second against the app's own pages, and the site is the browser's Origin matched
+ * against the fixed list. The customer and the plan are the caller's own row's and no other. The address it answers
+ * lets its holder into that customer's card and bills for a few minutes, so it is made on the press, answered to the
+ * caller alone and never stored or logged (`lib/billing/portal.ts`). Each account may ask for one `PORTAL_OPEN_LIMIT`
+ * times in the same window as above.
+ *
  * **The browser suite's stand-in for Stripe.** The suite runs signed out and must never send Stripe a request. Each
  * action hands a caller with NO session to its own stand-in function, and that function answers "sign in", exactly as
  * before, unless the suite's stand-in is in play (`lib/billing-stand-in-server.ts`: never in a production build, only
@@ -55,13 +66,16 @@ import {
   billingStandInCheckout,
   billingStandInFacts,
   billingStandInPaymentOpen,
+  billingStandInPortalAddress,
   billingStandInStanding,
 } from "@/lib/billing/billing-stand-in";
 import { startCheckoutFor } from "@/lib/billing/checkout";
 import { planStamp } from "@/lib/billing/plan-return-rules";
+import { fixedPlanView, planReadDue, planViewOf, portalPageOf, type PlanView } from "@/lib/billing/plan-view";
+import { payPageFor, portalAddressFor, portalSessionParams } from "@/lib/billing/portal";
 import { allowedOrigin, safeReturnPath } from "@/lib/billing/return-path";
 import { billingDepsForServer } from "@/lib/billing/server-deps";
-import { describeStripeError } from "@/lib/billing/stripe-client";
+import { describeStripeError, portalStripeForServer } from "@/lib/billing/stripe-client";
 import { syncForOwner } from "@/lib/billing/sync";
 import { readAccountEntitlement } from "@/lib/db/queries";
 import { requireEntitlements } from "@/lib/entitlements-server";
@@ -106,6 +120,19 @@ export type PlanStampResult =
   | { kind: "not-open" }
   | { kind: "try-again" };
 
+/** What reading the caller's plan for the Your plan page answers: the one view to draw, or that nobody is signed in. */
+export type MyPlanResult = { kind: "sign-in" } | PlanView;
+
+/** What a press on one of Your plan's buttons answers. Only `go` sends the browser anywhere. */
+export type OpenPortalResult =
+  /** Send the browser to Stripe's page at this address. */
+  | { kind: "go"; url: string }
+  | { kind: "sign-in" }
+  | { kind: "not-open" }
+  /** The account has no customer at Stripe, or no plan that can be cancelled. */
+  | { kind: "no-plan" }
+  | { kind: "try-again" };
+
 /** True when the caller's plan could be read and the new rules are on. False for off and interim; a throw for unreadable. */
 async function paymentIsOpen(): Promise<boolean> {
   return (await requireEntitlements()).live;
@@ -117,6 +144,37 @@ const PLAN_READ_LIMIT = 30;
 const PLAN_READ_WINDOW_MS = 10 * 60 * 1000;
 /** Each account's counted reads still inside the window. Held in this server copy's memory alone. */
 const planReads: VisitorWindowStore = new Map();
+
+/** How many times one account may ask for one of Stripe's own pages inside the same window. See the header. */
+const PORTAL_OPEN_LIMIT = 20;
+/** Each account's counted asks for a page still inside the window. */
+const portalOpens: VisitorWindowStore = new Map();
+/** Each account's counted looks for a bill to pay still inside the window, under the limit on reading a plan. */
+const billLooks: VisitorWindowStore = new Map();
+
+/** Counts one more for an account inside the window, and answers true; or answers false, counting nothing, at the limit. */
+function countedFor(store: VisitorWindowStore, userId: string, limit: number): boolean {
+  const nowMs = Date.now();
+  if (!peekVisitorWindow({ store, key: userId, nowMs, limit, windowMs: PLAN_READ_WINDOW_MS }).allowed) return false;
+  recordVisitorHit({ store, key: userId, nowMs, windowMs: PLAN_READ_WINDOW_MS });
+  return true;
+}
+
+/**
+ * True when the account's latest bill is open and has a page of its own to pay it on. Stripe is asked, under the
+ * account's own limit; past it, and on any failure, the answer is no and the page offers the card alone.
+ */
+async function billToPay(userId: string, stripeCustomerId: string | null): Promise<boolean> {
+  const portal = portalStripeForServer();
+  if (portal === null || stripeCustomerId === null) return false;
+  if (!countedFor(billLooks, userId, PLAN_READ_LIMIT)) return false;
+  try {
+    return (await payPageFor({ portal }, stripeCustomerId)) !== null;
+  } catch (error) {
+    console.error("billing: a bill to pay could not be looked for:", describeStripeError(error));
+    return false;
+  }
+}
 
 /** The answer that tells the window the words have changed, with the server's own words for the plan asked for. */
 function wordsChanged(lookupKey: unknown): StartCheckoutResult {
@@ -206,6 +264,61 @@ async function standInStamp(): Promise<PlanStampResult> {
   const now = new Date();
   const tier = billingStandInStanding(choice, now)?.tier ?? "free";
   return { kind: "stamp", stamp: planStamp(tier, { grantTier: null, grantEndsAt: null, ...billingStandInFacts(choice, now) }, now) };
+}
+
+/**
+ * `readMyPlan` for a caller with no session: "sign in", unless the browser suite's stand-in is in play. In play, the
+ * view is made from what the stand-in's cookie says Stripe holds, by the page's own rule. The tier the suite's pretend
+ * shaper is drawn as stands for the account's grant, so a tier held with no plan paid for reads as a given one. A
+ * failed card and a stopped plan are played as having a bill to pay. See the header.
+ */
+async function standInMyPlan(): Promise<MyPlanResult> {
+  const choice = await billingStandInForRequest();
+  if (choice === null) return { kind: "sign-in" };
+
+  let held: Awaited<ReturnType<typeof requireEntitlements>>;
+  try {
+    held = await requireEntitlements();
+  } catch {
+    return fixedPlanView("unreadable");
+  }
+  if (!held.live || !billingStandInPaymentOpen(choice)) return fixedPlanView("not-open");
+
+  const now = new Date();
+  const view = planViewOf(billingStandInFacts(choice, now), { grantTier: held.tier, grantEndsAt: null }, now);
+  return view.kind === "card-failed" || view.kind === "stopped" ? { ...view, payPage: true } : view;
+}
+
+/**
+ * `openPortal` for a caller with no session: "sign in", unless the browser suite's stand-in is in play. In play, the
+ * press is checked as a real one is (which page, the site, the page to come back to, and whether the plan the cookie
+ * names has such a page at all) and sent to the stand-in's own page in place of Stripe's. See the header.
+ */
+async function standInPortal(page: unknown, returnTo: unknown): Promise<OpenPortalResult> {
+  const choice = await billingStandInForRequest();
+  if (choice === null) return { kind: "sign-in" };
+
+  let open: boolean;
+  try {
+    open = await paymentIsOpen();
+  } catch {
+    return { kind: "try-again" };
+  }
+  if (!open || !billingStandInPaymentOpen(choice)) return { kind: "not-open" };
+
+  const wanted = portalPageOf(page);
+  if (wanted === null) return { kind: "try-again" };
+
+  const origin = allowedOrigin((await headers()).get("origin"));
+  if (origin === null) return { kind: "not-open" };
+
+  // The real road's own rule for whether there is anything to open, asked of the plan the cookie names.
+  const facts = billingStandInFacts(choice, new Date());
+  const pretend = facts.paidStatus === null ? null : "stand-in";
+  const row = { stripeCustomerId: pretend, stripeSubscriptionId: pretend, paidStatus: facts.paidStatus, paidCancelAt: facts.paidCancelAt };
+  if (portalSessionParams({ page: wanted, row, setupId: "stand-in", returnUrl: origin }) === null) return { kind: "no-plan" };
+
+  return { kind: "go", url: billingStandInPortalAddress(origin, safeReturnPath(returnTo)) };
 }
 
 export async function startCheckout(lookupKey: unknown, agreed: unknown, wordsVersion: unknown, returnTo: unknown): Promise<StartCheckoutResult> {
@@ -310,6 +423,79 @@ export async function myPlanStamp(): Promise<PlanStampResult> {
   try {
     return { kind: "stamp", stamp: planStamp(entitlements.tier, await readAccountEntitlement(userId), new Date()) };
   } catch {
+    return { kind: "try-again" };
+  }
+}
+
+/**
+ * The caller's own plan, as the one view the Your plan page draws. Stripe is asked first only when the stored copy is
+ * a minute old or more, by `refreshMyPlan`'s own limited road; whatever that answers, the view is made from the
+ * caller's own record. See the header.
+ */
+export async function readMyPlan(): Promise<MyPlanResult> {
+  const { userId } = await auth();
+  if (!userId) return standInMyPlan();
+
+  let open: boolean;
+  try {
+    open = await paymentIsOpen();
+  } catch {
+    return fixedPlanView("unreadable");
+  }
+  if (!open) return fixedPlanView("not-open");
+
+  const deps = billingDepsForServer();
+  if (deps === null) return fixedPlanView("not-open");
+
+  try {
+    let row = await deps.store.rowOfOwner(userId);
+    if (row !== null && row.stripeCustomerId !== null && planReadDue(row.billingSyncedAt, deps.now())) {
+      await refreshMyPlan();
+      row = await deps.store.rowOfOwner(userId);
+    }
+    const view = planViewOf(row, await readAccountEntitlement(userId), deps.now());
+    if (view.kind !== "card-failed" && view.kind !== "stopped") return view;
+    return { ...view, payPage: await billToPay(userId, row?.stripeCustomerId ?? null) };
+  } catch (error) {
+    console.error("billing: a plan could not be read for Your plan:", describeStripeError(error));
+    return fixedPlanView("unreadable");
+  }
+}
+
+/**
+ * The address of one of Stripe's own pages for the caller's own plan: the card, the bills, cancelling, or paying what
+ * is owed. Made on the press and answered to the caller alone. See the header.
+ */
+export async function openPortal(page: unknown, returnTo: unknown): Promise<OpenPortalResult> {
+  const { userId } = await auth();
+  if (!userId) return standInPortal(page, returnTo);
+
+  let open: boolean;
+  try {
+    open = await paymentIsOpen();
+  } catch {
+    return { kind: "try-again" };
+  }
+  if (!open) return { kind: "not-open" };
+
+  const deps = billingDepsForServer();
+  const portal = portalStripeForServer();
+  if (deps === null || portal === null) return { kind: "not-open" };
+
+  const wanted = portalPageOf(page);
+  if (wanted === null) return { kind: "try-again" };
+
+  const origin = allowedOrigin((await headers()).get("origin"));
+  if (origin === null) return { kind: "not-open" };
+
+  // One account, so many of Stripe's pages asked for in a while.
+  if (!countedFor(portalOpens, userId, PORTAL_OPEN_LIMIT)) return { kind: "try-again" };
+
+  try {
+    const row = await deps.store.rowOfOwner(userId);
+    return await portalAddressFor({ portal }, { page: wanted, row, origin, returnPath: safeReturnPath(returnTo) });
+  } catch (error) {
+    console.error("billing: one of Stripe's pages could not be opened:", describeStripeError(error));
     return { kind: "try-again" };
   }
 }
