@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { LOCK_COPY } from "../components/locks/lock-copy";
+import { LOCK_COPY, lockedName } from "../components/locks/lock-copy";
 import { PAGE_MARK_CREDIT, PAGE_MARK_SITE } from "../components/print-sheets/order-form-words";
 import { ORDER_FORM_LAYOUT } from "../components/print-sheets/order-form-layout";
 import { lockTierOf } from "../lib/entitlements/lock";
@@ -247,7 +247,7 @@ test.describe("RAILS' View Full-Size is free to look at; its Print is locked bel
     if (RAIL_TIER === "free") throw new Error("Full-size printing is free in the tier table, so there is no lock to test");
     await asShaper(page, "free");
     const { view, print } = await openFullSized(page);
-    await expect(print).toHaveAccessibleName(`Print, ${TIER_NAMES[RAIL_TIER]}`);
+    await expect(print).toHaveAccessibleName(lockedName("Print", "full-size-printing"));
     await expect(print).toHaveText("Print");
     await expect(print.locator("[data-padlock]")).toHaveCount(1);
     await expect(print).toBeEnabled();
@@ -273,7 +273,7 @@ test.describe("RAILS' View Full-Size is free to look at; its Print is locked bel
   test("p10. a visitor: the paid lock comes first, with its sign-in line, and never the account window", async ({ page }) => {
     await asVisitor(page);
     const { print } = await openFullSized(page);
-    await expect(print).toHaveAccessibleName(`Print, ${TIER_NAMES[RAIL_TIER]}`);
+    await expect(print).toHaveAccessibleName(lockedName("Print", "full-size-printing"));
     const prints = watchPrints(page);
     await print.click();
     const lock = railWindow(page);

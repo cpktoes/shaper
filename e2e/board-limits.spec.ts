@@ -167,7 +167,7 @@ test.describe("a full rack: Save on a new board opens a window, and the board st
     const words = saveWindowWords(roomOf("free", LIMITS.free.savedBoards));
     await expect(opened.locator("[data-board-limit-title]")).toHaveText(words.title);
     await expect(opened.locator("[data-board-limit-body]")).toHaveText(words.body);
-    await expect(opened.locator("[data-board-limit-body]")).toContainText(`${TIER_NAMES.free} saves ${LIMITS.free.savedBoards} boards and you have ${LIMITS.free.savedBoards}`);
+    await expect(opened.locator("[data-board-limit-body]")).toContainText(`The ${TIER_NAMES.free} plan saves ${LIMITS.free.savedBoards} boards and you have ${LIMITS.free.savedBoards}`);
     await expect(opened.locator("[data-board-limit-body]")).toContainText(LIMIT_COPY.staysOpen);
 
     // The four ways on, and focus on the one that changes nothing.

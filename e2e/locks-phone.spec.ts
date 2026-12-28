@@ -164,7 +164,7 @@ async function expectWindowFits(page: Page, dialog: Locator, buttons: { first: L
 /** The control says its plan, is not greyed and can be pressed. */
 async function expectNamed(control: Locator, label: string, feature: FeatureId): Promise<void> {
   await expect(control).toHaveAccessibleName(lockedName(label, feature), SERVER);
-  expect(lockedName(label, feature).endsWith(TIER_NAMES[lockTierOf(feature)])).toBe(true);
+  expect(lockedName(label, feature).endsWith(`${TIER_NAMES[lockTierOf(feature)]} plan`)).toBe(true);
   await expect(control.locator("[data-padlock]")).toHaveCount(1);
   await expect(control).toBeEnabled();
   await expect(control).not.toHaveAttribute("aria-disabled", /.*/);
