@@ -4,8 +4,11 @@ import { describe, expect, it } from "vitest";
 import { dollars, isCatalogueLookupKey, isFoundersLookupKey, LOOKUP_KEYS, PRICES, STRIPE_TAX_BEHAVIOR, STRIPE_TAX_CODE } from "./stripe-catalog";
 import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 import { offeredLookupKey } from "./founders-guard";
+import { moveUpSetupFor, PORTAL_SETUP_NAMES, RETIRED_PORTAL_MARKS } from "./portal-configs";
 import {
   type CheckoutPath,
+  type ObservedBill,
+  type ObservedBillCharge,
   type ObservedCharge,
   type ObservedCheckout,
   type ObservedInvoicePayment,
@@ -16,13 +19,18 @@ import {
   cardInGroups,
   CHECKOUT_PATHS,
   classifyCheckoutRefusal,
+  ENDED_PLAN_STATUSES,
   MANAGED_PAYMENTS_UNSUPPORTED_PARAMS,
+  money,
+  onePlanOf,
   OPTIONAL_CHECKOUT_PARAMS,
   optionalParamsIn,
   ownChargeOf,
   ownPaymentOf,
+  PORTAL_FLOWS,
   readTestCommand,
   refusedParamsIn,
+  subscriptionLines,
   summariseCheckout,
   summariseSubscription,
   TAX_STAND_IN,
@@ -31,6 +39,7 @@ import {
   TEST_CASES,
   TEST_COMMANDS,
   TEST_PORTAL_RETURN_URL,
+  TEST_PORTAL_SETUPS,
   TEST_SUCCESS_URL,
   testCaseAddressLine,
 } from "./test-checkout";
@@ -537,8 +546,8 @@ describe("when Stripe refuses a test checkout: drop one optional parameter, give
 });
 
 describe("readTestCommand: the tool's command reader", () => {
-  it("knows seven commands", () => {
-    expect(TEST_COMMANDS).toEqual(["cases", "open", "read", "portal", "subscription", "events", "tax-stand-in"]);
+  it("knows eight commands", () => {
+    expect(TEST_COMMANDS).toEqual(["cases", "open", "read", "portal", "subscription", "renew", "events", "tax-stand-in"]);
   });
 
   it("accepts cases and tax-stand-in on their own", () => {
@@ -559,25 +568,127 @@ describe("readTestCommand: the tool's command reader", () => {
     expect(readTestCommand(["read", "cs_test_a1B2"])).toEqual({ status: "ok", command: "read", sessionId: "cs_test_a1B2" });
   });
 
-  it("accepts portal with a customer id and either set, with and without a target", () => {
-    expect(readTestCommand(["portal", "cus_x1", "normal"])).toEqual({ status: "ok", command: "portal", customerId: "cus_x1", set: "normal", to: null });
-    expect(readTestCommand(["portal", "cus_x1", "founders"])).toEqual({ status: "ok", command: "portal", customerId: "cus_x1", set: "founders", to: null });
-    expect(readTestCommand(["portal", "cus_x1", "founders", "--to", "founders_low_year"])).toEqual({
+  it("the portal setups it opens are the four the catalogue script keeps, by the same names, and never a retired one", () => {
+    expect(TEST_PORTAL_SETUPS).toEqual(["manage", "move-up-month", "move-up-year", "founders"]);
+    expect(TEST_PORTAL_SETUPS).toEqual(PORTAL_SETUP_NAMES);
+    expect(TEST_PORTAL_SETUPS.filter((name) => RETIRED_PORTAL_MARKS.includes(name))).toEqual([]);
+  });
+
+  it("a portal link opens on one of three things: the portal's own page, a new card, or cancelling", () => {
+    expect(PORTAL_FLOWS).toEqual(["home", "card", "cancel"]);
+  });
+
+  it.each(TEST_PORTAL_SETUPS.map((setup) => [setup] as const))("accepts portal with a customer id and the %s setup, opening the portal's own page", (setup) => {
+    expect(readTestCommand(["portal", "cus_x1", setup])).toEqual({ status: "ok", command: "portal", customerId: "cus_x1", setup, flow: "home", to: null });
+  });
+
+  it("accepts portal manage straight on a new card, and straight on cancelling", () => {
+    expect(readTestCommand(["portal", "cus_x1", "manage", "--flow", "card"])).toEqual({
       status: "ok",
       command: "portal",
       customerId: "cus_x1",
-      set: "founders",
-      to: "founders_low_year",
+      setup: "manage",
+      flow: "card",
+      to: null,
+    });
+    expect(readTestCommand(["portal", "cus_x1", "manage", "--flow", "cancel"])).toEqual({
+      status: "ok",
+      command: "portal",
+      customerId: "cus_x1",
+      setup: "manage",
+      flow: "cancel",
+      to: null,
     });
   });
 
-  it.each(LOOKUP_KEYS.map((key) => [key]))("accepts --to %s", (key) => {
-    const answer = readTestCommand(["portal", "cus_x1", "normal", "--to", key]);
-    expect(answer).toMatchObject({ status: "ok", to: key });
+  it("accepts --flow before the words, on the founders' setup too, and home as the same as leaving it out", () => {
+    expect(readTestCommand(["portal", "--flow", "cancel", "cus_x1", "manage"])).toMatchObject({ status: "ok", setup: "manage", flow: "cancel" });
+    expect(readTestCommand(["portal", "cus_x1", "founders", "--flow", "card"])).toMatchObject({ status: "ok", setup: "founders", flow: "card", to: null });
+    expect(readTestCommand(["portal", "cus_x1", "manage", "--flow", "home"])).toEqual(readTestCommand(["portal", "cus_x1", "manage"]));
+  });
+
+  it("accepts a move-up setup straight on confirming the move to a price", () => {
+    expect(readTestCommand(["portal", "cus_x1", "move-up-month", "--to", "high_month"])).toEqual({
+      status: "ok",
+      command: "portal",
+      customerId: "cus_x1",
+      setup: "move-up-month",
+      flow: "home",
+      to: "high_month",
+    });
+    expect(readTestCommand(["portal", "cus_x1", "move-up-year", "--to", "high_year"])).toMatchObject({ status: "ok", setup: "move-up-year", to: "high_year" });
+  });
+
+  it.each(LOOKUP_KEYS.map((key) => [key]))("accepts --to %s on a move-up setup: what Stripe makes of a price outside the setup is worth seeing", (key) => {
+    const answer = readTestCommand(["portal", "cus_x1", "move-up-month", "--to", key]);
+    expect(answer).toMatchObject({ status: "ok", setup: "move-up-month", to: key });
+  });
+
+  it("--to is taken by exactly the setups a plan is moved up in, as the portal setups themselves name them", () => {
+    const moveUps = new Set<string>(LOOKUP_KEYS.flatMap((key) => moveUpSetupFor(key) ?? []));
+    expect(moveUps.size).toBe(2);
+    for (const setup of TEST_PORTAL_SETUPS) {
+      const answer = readTestCommand(["portal", "cus_x1", setup, "--to", "high_month"]);
+      expect(answer.status).toBe(moveUps.has(setup) ? "ok" : "refused");
+    }
+  });
+
+  it.each([["manage"], ["founders"]])("refuses --to with the %s setup: it is not a move-up one", (setup) => {
+    const reason = refusal(["portal", "cus_x1", setup, "--to", "high_month"]);
+    expect(reason).toContain("--to");
+    expect(reason).toContain("move-up-month or move-up-year");
+    expect(refusal(["portal", "cus_x1", setup, "--to", "founders_high_month"])).toContain("move-up-month or move-up-year");
+  });
+
+  it.each([
+    ["move-up-month", "card"],
+    ["move-up-month", "cancel"],
+    ["move-up-year", "cancel"],
+    ["move-up-year", "home"],
+  ])("refuses --flow with the %s setup (%s): a move-up setup has no flow of its own", (setup, flow) => {
+    const reason = refusal(["portal", "cus_x1", setup, "--flow", flow]);
+    expect(reason).toContain("--flow");
+    expect(reason).toContain("manage");
+  });
+
+  it.each([
+    [["portal", "cus_x1", "move-up-month", "--to", "high_month", "--flow", "card"]],
+    [["portal", "cus_x1", "manage", "--flow", "cancel", "--to", "high_month"]],
+    [["portal", "--to", "high_year", "--flow", "cancel", "cus_x1", "move-up-year"]],
+  ])("refuses --to and --flow together: %j", (args) => {
+    expect(refusal(args)).toContain("--to and --flow");
+  });
+
+  it("refuses the old normal setup by name, saying what took its place", () => {
+    const reason = refusal(["portal", "cus_x1", "normal"]);
+    expect(reason).toContain("no normal portal setup");
+    expect(reason).toContain("manage, move-up-month, move-up-year");
+    expect(refusal(["portal", "cus_x1", "normal", "--to", "high_month"])).toContain("no normal portal setup");
+    expect(refusal(["portal", "cus_x1", "normal", "--flow", "cancel"])).toContain("no normal portal setup");
+  });
+
+  it.each([["pay"], ["Card"], ["update"], ["cancel-now"], ["subscription_cancel"], [""]])("refuses the unknown flow %j", (flow) => {
+    expect(refusal(["portal", "cus_x1", "manage", "--flow", flow])).toContain("card or cancel");
+  });
+
+  it("refuses --flow and --to with nothing after them, and either given twice", () => {
+    expect(refusal(["portal", "cus_x1", "manage", "--flow"])).toContain("--flow needs");
+    expect(refusal(["portal", "cus_x1", "move-up-month", "--to"])).toContain("--to needs");
+    expect(refusal(["portal", "cus_x1", "manage", "--flow", "card", "--flow", "cancel"])).toContain("--flow was given twice");
+    expect(refusal(["portal", "cus_x1", "move-up-month", "--to", "high_month", "--to", "high_year"])).toContain("--to was given twice");
   });
 
   it("accepts subscription with a customer id", () => {
     expect(readTestCommand(["subscription", "cus_x1"])).toEqual({ status: "ok", command: "subscription", customerId: "cus_x1" });
+  });
+
+  it("accepts renew with a customer id, and nothing else", () => {
+    expect(readTestCommand(["renew", "cus_x1"])).toEqual({ status: "ok", command: "renew", customerId: "cus_x1" });
+    expect(refusal(["renew"])).toContain("renew <customer id>");
+    expect(refusal(["renew", "cus_x1", "now"])).toContain("renew <customer id>");
+    expect(refusal(["renew", "sub_x1"])).toContain("cus_");
+    expect(refusal(["renew", "cus_x1", "--to", "high_month"])).toContain("Unknown option");
+    expect(refusal(["renew", "cus_x1", "--flow", "cancel"])).toContain("Unknown option");
   });
 
   it("accepts events, defaulting to the last 60 minutes", () => {
@@ -587,13 +698,13 @@ describe("readTestCommand: the tool's command reader", () => {
     expect(readTestCommand(["events", "--minutes", "1440"])).toEqual({ status: "ok", command: "events", minutes: 1440 });
   });
 
-  it("refuses no command, listing the seven it knows", () => {
+  it("refuses no command, listing the eight it knows", () => {
     const reason = refusal([]);
     for (const command of TEST_COMMANDS) expect(reason).toContain(command);
     expect(reason).toContain("Nothing was read or changed.");
   });
 
-  it.each([["check"], ["--check"], ["--describe"], ["Open"], ["checkout"], [""]])("refuses the unknown command %s, listing the seven it knows", (command) => {
+  it.each([["check"], ["--check"], ["--describe"], ["Open"], ["checkout"], [""]])("refuses the unknown command %s, listing the eight it knows", (command) => {
     const reason = refusal([command]);
     for (const known of TEST_COMMANDS) expect(reason).toContain(known);
   });
@@ -632,16 +743,20 @@ describe("readTestCommand: the tool's command reader", () => {
   });
 
   it.each([["abc"], ["cs_test_a1"], ["cus_"], ["sub_x1"], ["cus_x 1"], ["founding-shaper@example.com"]])(
-    "refuses the customer id %s for portal and for subscription",
+    "refuses the customer id %s for portal, for subscription and for renew",
     (id) => {
-      expect(refusal(["portal", id, "normal"])).toContain("cus_");
+      expect(refusal(["portal", id, "manage"])).toContain("cus_");
       expect(refusal(["subscription", id])).toContain("cus_");
+      expect(refusal(["renew", id])).toContain("cus_");
     },
   );
 
-  it.each([["both"], ["founder"], ["Founders"], ["low_month"], [""]])("refuses the portal set %s", (set) => {
-    expect(refusal(["portal", "cus_x1", set])).toContain("normal or founders");
-  });
+  it.each([["both"], ["founder"], ["Founders"], ["low_month"], ["move-up"], ["move-up-week"], ["Manage"], ["bpc_x1"], [""]])(
+    "refuses the unknown portal setup %j, listing the four it opens",
+    (setup) => {
+      expect(refusal(["portal", "cus_x1", setup])).toContain("manage, move-up-month, move-up-year, founders");
+    },
+  );
 
   it("refuses portal with no set, and subscription with no customer", () => {
     expect(refusal(["portal", "cus_x1"])).toContain("portal <customer id>");
@@ -651,7 +766,7 @@ describe("readTestCommand: the tool's command reader", () => {
   it.each([["price_123"], ["founders_low_week"], ["founders_"], ["low"], ["Low_Month"], ["shaper_low"], [""]])(
     "refuses --to %s: the target must be one of the eight lookup keys",
     (to) => {
-      const reason = refusal(["portal", "cus_x1", "founders", "--to", to]);
+      const reason = refusal(["portal", "cus_x1", "move-up-year", "--to", to]);
       expect(reason).toContain("lookup key");
       expect(reason).toContain("founders_low_year");
     },
@@ -670,6 +785,11 @@ describe("readTestCommand: the tool's command reader", () => {
     ["an option with its value joined on", ["open", "ca", "--path=stand-in"]],
     ["an option that belongs to another command", ["read", "cs_test_a1", "--path", "managed"]],
     ["--to on open", ["open", "ca", "--to", "low_year"]],
+    ["--flow on open", ["open", "ca", "--flow", "cancel"]],
+    ["--flow on subscription", ["subscription", "cus_x1", "--flow", "cancel"]],
+    ["--path on portal", ["portal", "cus_x1", "manage", "--path", "managed"]],
+    ["an option with its value joined on, for portal", ["portal", "cus_x1", "manage", "--flow=cancel"]],
+    ["an extra word after a portal setup", ["portal", "cus_x1", "manage", "cancel"]],
     ["--minutes on read", ["read", "cs_test_a1", "--minutes", "5"]],
     ["--check", ["cases", "--check"]],
     ["a single-dash option", ["events", "-m", "5"]],
@@ -687,6 +807,13 @@ describe("readTestCommand: the tool's command reader", () => {
     [["cases", "--live"]],
     [["read", "cs_test_a1", "--live"]],
     [["portal", "cus_x1", "founders", "--live"]],
+    [["portal", "cus_x1", "manage", "--live"]],
+    [["portal", "--live", "cus_x1", "manage", "--flow", "cancel"]],
+    [["portal", "cus_x1", "manage", "--flow", "--live"]],
+    [["portal", "cus_x1", "move-up-month", "--to", "high_month", "--live"]],
+    [["portal", "cus_x1", "move-up-year", "--to", "--live"]],
+    [["renew", "cus_x1", "--live"]],
+    [["renew", "--live"]],
     [["subscription", "cus_x1", "--live"]],
     [["events", "--live"]],
     [["tax-stand-in", "--live"]],
@@ -700,14 +827,43 @@ describe("readTestCommand: the tool's command reader", () => {
 
   it("never repeats anything shaped like a key in a refusal", () => {
     const key = "sk_test_x1y2z3";
-    for (const args of [[key], ["open", key], ["read", key], ["portal", key, "normal"], ["cases", `--${key}`], ["events", "--minutes", key]]) {
+    for (const args of [
+      [key],
+      ["open", key],
+      ["read", key],
+      ["portal", key, "manage"],
+      ["portal", "cus_x1", key],
+      ["portal", "cus_x1", "manage", "--flow", key],
+      ["portal", "cus_x1", "move-up-month", "--to", key],
+      ["renew", key],
+      ["cases", `--${key}`],
+      ["events", "--minutes", key],
+    ]) {
       expect(refusal(args)).not.toContain("x1y2z3");
     }
   });
 
   it("every refusal is one line", () => {
-    for (const args of [[], ["nope"], ["open"], ["open", "mars"], ["read", "abc"], ["open", "ca", "--live"], ["events", "--minutes", "0"]]) {
-      expect(refusal(args)).not.toContain("\n");
+    for (const args of [
+      [],
+      ["nope"],
+      ["open"],
+      ["open", "mars"],
+      ["read", "abc"],
+      ["open", "ca", "--live"],
+      ["events", "--minutes", "0"],
+      ["portal", "cus_x1", "normal"],
+      ["portal", "cus_x1", "nope"],
+      ["portal", "cus_x1", "manage", "--to", "high_month"],
+      ["portal", "cus_x1", "move-up-month", "--flow", "card"],
+      ["portal", "cus_x1", "manage", "--flow", "nope"],
+      ["portal", "cus_x1", "move-up-month", "--to", "high_month", "--flow", "card"],
+      ["renew"],
+      ["renew", "cus_x1", "--live"],
+    ]) {
+      const reason = refusal(args);
+      expect(reason).not.toContain("\n");
+      expect(reason).toContain("Nothing was read or changed.");
     }
   });
 });
@@ -910,6 +1066,12 @@ describe("summariseSubscription: what a plan is on, and where it is going", () =
     managedPayments: true,
     scheduled: [],
     pendingUpdate: false,
+    periodEnd: 1800000000,
+    cancelAt: null,
+    canceledAt: null,
+    cancelFeedback: null,
+    latestBill: null,
+    charges: [],
     ...over,
   });
 
@@ -947,7 +1109,300 @@ describe("summariseSubscription: what a plan is on, and where it is going", () =
 
   it("keeps every field it was handed", () => {
     const given = observed({ cancelAtPeriodEnd: true, pendingUpdate: true, managedPayments: null });
-    expect(summariseSubscription(given)).toEqual({ ...given, set: "founders", everFounders: true });
+    expect(summariseSubscription(given)).toEqual({ ...given, set: "founders", everFounders: true, ending: true, payNowUrl: null });
+  });
+
+  it("carries the period's end, the cancel times, the last bill and its charges through untouched", () => {
+    const given = observed({
+      status: "past_due",
+      periodEnd: 1802000000,
+      cancelAt: 1802000000,
+      canceledAt: 1800500000,
+      cancelFeedback: "too_expensive",
+      latestBill: bill({ status: "open", amountPaid: 0 }),
+      charges: [charge({ status: "failed" })],
+    });
+    expect(summariseSubscription(given)).toMatchObject({
+      status: "past_due",
+      periodEnd: 1802000000,
+      cancelAt: 1802000000,
+      canceledAt: 1800500000,
+      cancelFeedback: "too_expensive",
+      latestBill: given.latestBill,
+      charges: given.charges,
+    });
+  });
+
+  it.each([
+    ["neither field says so", { cancelAt: null, cancelAtPeriodEnd: false }, false],
+    ["a time to end at is set, the way Stripe's page cancels a plan today", { cancelAt: 1802000000, cancelAtPeriodEnd: false }, true],
+    ["the older end-of-period mark is set", { cancelAt: null, cancelAtPeriodEnd: true }, true],
+    ["both are set", { cancelAt: 1802000000, cancelAtPeriodEnd: true }, true],
+  ] as [string, Partial<ObservedSubscription>, boolean][])("a plan is ending when %s", (_name, over, ending) => {
+    expect(summariseSubscription(observed(over)).ending).toBe(ending);
+  });
+
+  it.each([
+    ["an unpaid bill with a pay page", bill({ status: "open", amountPaid: 0 }), "https://invoice.stripe.com/i/test-pay-page"],
+    ["an unpaid bill with no pay page", bill({ status: "open", amountPaid: 0, payPageUrl: null }), null],
+    ["a paid bill", bill({ status: "paid" }), null],
+    ["a bill still being drawn up", bill({ status: "draft", amountPaid: 0 }), null],
+    ["a bill that was voided", bill({ status: "void", amountPaid: 0 }), null],
+    ["a bill with no status", bill({ status: null, amountPaid: 0 }), null],
+  ] as [string, ObservedBill, string | null][])("the pay-now link is offered only for an unpaid bill that has a pay page: %s", (_name, latestBill, payNowUrl) => {
+    expect(summariseSubscription(observed({ latestBill })).payNowUrl).toBe(payNowUrl);
+  });
+
+  it("with no bill there is no pay-now link", () => {
+    expect(summariseSubscription(observed({ latestBill: null })).payNowUrl).toBeNull();
+  });
+});
+
+/** A bill as the tool reads it. The figures are made up and are nobody's price. */
+function bill(over: Partial<ObservedBill> = {}): ObservedBill {
+  return {
+    id: "in_x1",
+    status: "paid",
+    total: 450,
+    amountPaid: 450,
+    currency: "usd",
+    payPageUrl: "https://invoice.stripe.com/i/test-pay-page",
+    ...over,
+  };
+}
+
+/** A charge on a bill as the tool reads it. */
+function charge(over: Partial<ObservedBillCharge> = {}): ObservedBillCharge {
+  return { id: "ch_x1", amount: 450, currency: "usd", status: "succeeded", refunded: false, amountRefunded: 0, disputed: false, ...over };
+}
+
+describe("subscriptionLines: what the tool prints for a plan's state, its last bill and that bill's charges", () => {
+  /** A stand-in for the script's own way of writing a moment, so the lines are the same on any machine. */
+  const when = (seconds: number) => `<${seconds}>`;
+
+  const plan = (over: Partial<ObservedSubscription>): ObservedSubscription => ({
+    id: "sub_x1",
+    status: "active",
+    livemode: false,
+    lookupKey: "low_month",
+    unitAmount: PRICES.find((price) => price.lookupKey === "low_month")?.cents ?? null,
+    interval: "month",
+    cancelAtPeriodEnd: false,
+    managedPayments: true,
+    scheduled: [],
+    pendingUpdate: false,
+    periodEnd: 1800000000,
+    cancelAt: null,
+    canceledAt: null,
+    cancelFeedback: null,
+    latestBill: bill(),
+    charges: [charge()],
+    ...over,
+  });
+
+  const lines = (over: Partial<ObservedSubscription>) => subscriptionLines(summariseSubscription(plan(over)), when);
+
+  it("a paid-up plan: status, the paid period's end, not ending, the bill and its one charge", () => {
+    expect(lines({})).toEqual([
+      "status: active",
+      "paid period ends: <1800000000>",
+      "set to end: no",
+      "cancelled on: not cancelled",
+      "last bill: in_x1, paid, total 4.50 usd (450), paid 4.50 usd (450), pay page: yes",
+      "charge ch_x1: 4.50 usd (450), succeeded, refunded: no, disputed: no",
+    ]);
+  });
+
+  it("a plan cancelled on Stripe's page: when it ends, when cancel was pressed and the reason given", () => {
+    const said = lines({ cancelAt: 1800000000, canceledAt: 1799000000, cancelFeedback: "too_expensive" });
+    expect(said).toContain("set to end: <1800000000>");
+    expect(said).toContain("cancelled on: <1799000000> (reason given: too_expensive)");
+  });
+
+  it("a plan cancelled with the question skipped says no reason was given", () => {
+    expect(lines({ cancelAt: 1800000000, canceledAt: 1799000000 })).toContain("cancelled on: <1799000000> (reason given: none)");
+  });
+
+  it("a plan marked the older way reads as ending at the end of the paid period", () => {
+    expect(lines({ cancelAtPeriodEnd: true })).toContain("set to end: at the end of the paid period");
+  });
+
+  it("a plan whose item reports no period says so, never a made-up date", () => {
+    expect(lines({ periodEnd: null })).toContain("paid period ends: not reported");
+  });
+
+  it("a renewal whose card failed: the status, the unpaid bill, its pay-now link and the failed charge", () => {
+    const said = lines({
+      status: "past_due",
+      latestBill: bill({ id: "in_x2", status: "open", amountPaid: 0 }),
+      charges: [charge({ id: "ch_x2", status: "failed" })],
+    });
+    expect(said).toEqual([
+      "status: past_due",
+      "paid period ends: <1800000000>",
+      "set to end: no",
+      "cancelled on: not cancelled",
+      "last bill: in_x2, open, total 4.50 usd (450), paid 0.00 usd (0), pay page: yes",
+      "the last bill is unpaid; its pay-now link:",
+      "https://invoice.stripe.com/i/test-pay-page",
+      "charge ch_x2: 4.50 usd (450), failed, refunded: no, disputed: no",
+    ]);
+  });
+
+  it("an unpaid bill with no pay page prints no link", () => {
+    const said = lines({ latestBill: bill({ status: "open", amountPaid: 0, payPageUrl: null }) });
+    expect(said).toContain("last bill: in_x1, open, total 4.50 usd (450), paid 0.00 usd (0), pay page: no");
+    expect(said.join("\n")).not.toContain("pay-now link");
+    expect(said.join("\n")).not.toContain("https://");
+  });
+
+  it("a paid bill never prints its pay page's link, only that it has one", () => {
+    expect(lines({}).join("\n")).not.toContain("https://");
+  });
+
+  it("a refunded charge says in full or in part, and a disputed one says so", () => {
+    expect(lines({ charges: [charge({ refunded: true, amountRefunded: 450 })] })).toContain(
+      "charge ch_x1: 4.50 usd (450), succeeded, refunded: in full, disputed: no",
+    );
+    expect(lines({ charges: [charge({ amountRefunded: 200 })] })).toContain(
+      "charge ch_x1: 4.50 usd (450), succeeded, refunded: in part, 2.00 usd (200), disputed: no",
+    );
+    expect(lines({ charges: [charge({ disputed: true })] })).toContain("charge ch_x1: 4.50 usd (450), succeeded, refunded: no, disputed: yes");
+  });
+
+  it("every charge tried for the bill is printed, in the order handed in", () => {
+    const said = lines({ charges: [charge({ id: "ch_new" }), charge({ id: "ch_old", status: "failed" })] });
+    expect(said.filter((line) => line.startsWith("charge "))).toEqual([
+      "charge ch_new: 4.50 usd (450), succeeded, refunded: no, disputed: no",
+      "charge ch_old: 4.50 usd (450), failed, refunded: no, disputed: no",
+    ]);
+  });
+
+  it("a bill with no charge, charges that could not be read, and no bill at all each say which", () => {
+    expect(lines({ charges: [] })).toContain("charges on the last bill: none found");
+    expect(lines({ charges: null })).toContain("charges on the last bill: not readable here");
+    const none = lines({ latestBill: null, charges: [] });
+    expect(none).toContain("last bill: none");
+    expect(none.join("\n")).not.toContain("charges on the last bill");
+  });
+
+  it("a bill with no status says so", () => {
+    expect(lines({ latestBill: bill({ status: null }) })).toContain("last bill: in_x1, no status, total 4.50 usd (450), paid 4.50 usd (450), pay page: yes");
+  });
+
+  it("every line is one line", () => {
+    for (const line of lines({ status: "past_due", latestBill: bill({ status: "open" }) })) expect(line).not.toContain("\n");
+  });
+});
+
+describe("money: an amount in a currency's smallest unit, with the raw figure beside it", () => {
+  it("reads as money and keeps the figure Stripe gave", () => {
+    expect(money(450, "usd")).toBe("4.50 usd (450)");
+    expect(money(0, "gbp")).toBe("0.00 gbp (0)");
+    expect(money(12345, "eur")).toBe("123.45 eur (12345)");
+  });
+
+  it("says so when there is no amount or no currency", () => {
+    expect(money(null, "usd")).toBe("not reported");
+    expect(money(450, null)).toBe("4.50 (no currency) (450)");
+  });
+});
+
+describe("onePlanOf: the customer's one plan that is still running", () => {
+  const plans = (...statuses: string[]) => statuses.map((status, index) => ({ id: `sub_${index + 1}`, status }));
+
+  it("a plan that is over is one that was cancelled or never got paid for", () => {
+    expect(ENDED_PLAN_STATUSES).toEqual(["canceled", "incomplete_expired"]);
+  });
+
+  it.each([["active"], ["past_due"], ["trialing"], ["unpaid"], ["incomplete"], ["paused"]])("a plan that is %s is still running", (status) => {
+    expect(onePlanOf(plans(status))).toEqual({ status: "found", plan: { id: "sub_1", status } });
+  });
+
+  it("plans that are over are passed by, so a customer who bought again has one plan", () => {
+    expect(onePlanOf(plans("canceled", "active", "incomplete_expired"))).toEqual({ status: "found", plan: { id: "sub_2", status: "active" } });
+  });
+
+  it("hands back the very plan it was given, whatever else it carries", () => {
+    const given = { id: "sub_x1", status: "past_due", items: ["an item"] };
+    const found = onePlanOf([given]);
+    expect(found.status === "found" && found.plan).toBe(given);
+  });
+
+  it("no plan, or only plans that are over, is not one plan, and the reason says so", () => {
+    expect(onePlanOf([])).toEqual({ status: "not-found", reason: "this customer has no plan" });
+    expect(onePlanOf(plans("canceled", "incomplete_expired"))).toEqual({
+      status: "not-found",
+      reason: "this customer has no plan that is still running (2 that are over)",
+    });
+  });
+
+  it("two running plans is not one plan: it names them rather than pick", () => {
+    expect(onePlanOf(plans("active", "canceled", "past_due"))).toEqual({
+      status: "not-found",
+      reason: "this customer has 2 plans still running (sub_1, sub_3)",
+    });
+  });
+});
+
+describe("the two scripts never delete, and the tool reaches a plan's charges only through its own bill", () => {
+  const read = (path: string) => readFileSync(fileURLToPath(new URL(`../../${path}`, import.meta.url)), "utf8");
+
+  it.each(["scripts/stripe-catalog.ts", "scripts/stripe-test-checkout.ts"])("%s calls no delete on anything in Stripe", (path) => {
+    const script = read(path);
+    expect(script).not.toMatch(/\.del\s*\(/);
+    expect(script).not.toMatch(/stripe\.[A-Za-z.]+\.(?:delete|cancel|remove)\s*\(/);
+  });
+
+  it("the catalogue script plans the setups, and switches an old one off by making it inactive", () => {
+    const script = read("scripts/stripe-catalog.ts");
+    expect(script).toContain("planPortalSetups(");
+    expect(script).toContain("stripe.billingPortal.configurations.update(action.id, { active: false })");
+    expect(script).toContain("as expected`");
+    expect(script).toContain("PORTAL_SETUPS.length");
+  });
+
+  it("the tool finds a setup by its mark, never by a typed id, and checks a move up against the plan's own price", () => {
+    const script = read("scripts/stripe-test-checkout.ts");
+    expect(script).toContain("findPortalSetupId(");
+    expect(script).toContain("moveUpSetupFor(");
+    expect(script).not.toMatch(/["'`]bpc_/);
+  });
+
+  it("the tool opens straight on a new card, on cancelling and on confirming a move, by Stripe's own three names", () => {
+    const script = read("scripts/stripe-test-checkout.ts");
+    expect(script).toContain('type: "payment_method_update"');
+    expect(script).toContain('type: "subscription_cancel"');
+    expect(script).toContain('type: "subscription_update_confirm"');
+  });
+
+  it("renew moves the billing date to now with no proration, and changes nothing else about the plan", () => {
+    const script = read("scripts/stripe-test-checkout.ts");
+    expect(script).toMatch(/stripe\.subscriptions\.update\(\s*plan\.id,\s*\{\s*billing_cycle_anchor: \{ type: "now" \},\s*proration_behavior: "none",\s*expand: \["latest_invoice"\],?\s*\}\s*\)/);
+    expect(script.match(/stripe\.subscriptions\.update\(/g) ?? []).toHaveLength(1);
+  });
+
+  it("a plan's charges are read from its latest bill's own payments, never from the customer's list of charges", () => {
+    const script = read("scripts/stripe-test-checkout.ts");
+    expect(script).toContain("stripe.invoicePayments.list({ invoice: billId");
+    expect(script).not.toMatch(/charges\.list\(\{\s*customer/);
+  });
+
+  it("the tool still refuses a live key before Stripe's SDK is loaded, and has no option that lets one through (T-29-11)", () => {
+    const script = read("scripts/stripe-test-checkout.ts");
+    const refusal = script.indexOf('if (verdict.mode !== "test")');
+    const sdk = script.indexOf('await import("stripe")');
+    expect(refusal).toBeGreaterThan(0);
+    expect(sdk).toBeGreaterThan(refusal);
+    expect(script.match(/await import\("stripe"\)/g) ?? []).toHaveLength(1);
+    expect(script).not.toMatch(/keyUse\(/);
+  });
+
+  it("every object the tool's new commands read is checked for test data", () => {
+    const script = read("scripts/stripe-test-checkout.ts");
+    for (const what of ["subscription ${", "invoice ${", "invoice payment ${", "charge ${", "portal session ${", "portal setup ${"]) {
+      expect(script).toContain(`mustBeTestData(\`${what}`);
+    }
   });
 });
 

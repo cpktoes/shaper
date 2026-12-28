@@ -1,23 +1,30 @@
 /**
  * KEEPS THE STRIPE CATALOGUE: the two products (the low and the high tier), their eight prices (four normal, four founders'
- * at half) and the two Customer Portal setups, exactly as `lib/billing/stripe-catalog.ts` and `lib/billing/portal-configs.ts`
- * describe them. The app finds each price by its fixed lookup key (`low_month`, `founders_high_year` and so on), never by a
- * pasted price id (Phase 24, D-13).
+ * at half) and the four Customer Portal setups (manage, move-up-month, move-up-year and founders), exactly as
+ * `lib/billing/stripe-catalog.ts` and `lib/billing/portal-configs.ts` describe them. The app finds each price by its fixed
+ * lookup key (`low_month`, `founders_high_year` and so on), never by a pasted price id (Phase 24, D-13).
  *
  * Safe to run again: it reads what Stripe holds first and only makes or repairs what differs, so a second run changes
  * nothing. It never deletes anything in Stripe, and it never edits a price's amount, currency, interval or tax behaviour:
  * Stripe fixes those when a price is made, so a wrong price is replaced by a new one that takes over the lookup key, and the
  * old one is switched off.
  *
+ * The old `normal` portal setup (Phase 24) let a plan be moved to any price and charged nothing on the day of a move up. It
+ * is switched off wherever it is found switched on, after the setups that take its place are made, and it stays in Stripe.
+ *
  * Every run that reaches Stripe ends with a read-back of everything it keeps:
  *   products: <n> of 2 as expected
  *   prices: <n> of 8 as expected
- *   portal setups: <n> of 2 as expected
- * then one plain line for each thing that is missing, different or extra, and exit 1; or, when nothing differs,
- *   catalogue as expected: 2 products, 8 prices, 2 portal setups; livemode <true|false> on every object
- * and exit 0. A run that makes or repairs prints one line per change first (or `nothing to change`) and then the same
- * read-back, so it can never report success on a catalogue that does not match. A price nobody asked for under either
- * product is reported and fails the read-back, but is never removed.
+ *   portal setups: <n> of 4 as expected
+ * then one plain line for each thing that is missing, different, extra or still to switch off, and exit 1; or, when nothing
+ * differs,
+ *   catalogue as expected: 2 products, 8 prices, 4 portal setups; livemode <true|false> on every object
+ * and exit 0. A run that makes or repairs prints one line per change first, such as
+ *   made portal setup manage
+ *   switched off portal setup normal (<its id>)
+ * (or `nothing to change`) and then the same read-back, so it can never report success on a catalogue that does not match.
+ * A price nobody asked for under either product is reported and fails the read-back, but is never removed. An old `normal`
+ * portal setup that is still switched on fails the read-back too, so `--check` cannot pass while one can still be opened.
  *
  * It refuses, with one plain line and before any request is sent, when no key reached it, when the value is not a Stripe
  * secret key, when the key is a live key and `--live` was not given, when `--live` was given with a test key, and when an
@@ -71,12 +78,14 @@ import {
   type PortalAction,
   type PortalSetupParams,
   describePortalAction,
+  describePortalSetup,
   observedPortalSetup,
   planPortalSetups,
   PORTAL_SETUPS,
   portalSetupParams,
   portalSetupProblems,
   portalSetupsListParams,
+  RETIRED_PORTAL_MARKS,
 } from "../lib/billing/portal-configs";
 
 /** The most rows Stripe hands back in one list. The catalogue is far smaller, so more than one page means a mis-read. */
@@ -186,8 +195,9 @@ function priceIds(catalogue: ObservedCatalogue): Map<string, string> {
 }
 
 /**
- * The read-back: three count lines, then one plain line for everything missing, different or extra. True only when Stripe
- * holds exactly the catalogue. Read-only: it compares and prints, and sends nothing.
+ * The read-back: three count lines, then one plain line for everything missing, different, extra or still to switch off.
+ * True only when Stripe holds exactly the catalogue and no old portal setup is still switched on. Read-only: it compares and
+ * prints, and sends nothing.
  */
 function readBack(state: StripeState, mode: StripeKeyMode): boolean {
   const cataloguePlan = planCatalogue(state.catalogue, mode);
@@ -265,10 +275,40 @@ async function carryOutCatalogueAction(stripe: Stripe, action: CatalogueAction, 
 
 /**
  * One portal setup's parameters, written out name by name against the SDK's own type, so the type check proves that every
- * name sent is one Stripe knows. The same parameters make a setup and repair one.
+ * name sent is one Stripe knows. The same parameters make a setup and repair one. A setup where a plan can't be changed
+ * sends that feature switched off and nothing else about it; one that does not state which changes wait, or a question on
+ * cancelling, leaves those names out.
  */
 function portalParamsForStripe(params: PortalSetupParams): Stripe.BillingPortal.ConfigurationCreateParams {
   const update = params.features.subscription_update;
+  const cancel = params.features.subscription_cancel;
+
+  let subscriptionUpdate: Stripe.BillingPortal.ConfigurationCreateParams.Features.SubscriptionUpdate = { enabled: false };
+  if (update.enabled) {
+    subscriptionUpdate = {
+      enabled: true,
+      default_allowed_updates: update.default_allowed_updates,
+      products: update.products.map((entry) => ({ product: entry.product, prices: entry.prices })),
+      proration_behavior: update.proration_behavior,
+    };
+    if (update.schedule_at_period_end !== undefined) {
+      subscriptionUpdate.schedule_at_period_end = {
+        conditions: update.schedule_at_period_end.conditions.map((condition) => ({ type: condition.type })),
+      };
+    }
+  }
+
+  let subscriptionCancel: Stripe.BillingPortal.ConfigurationCreateParams.Features.SubscriptionCancel = { enabled: false };
+  if (cancel.enabled) {
+    subscriptionCancel = { enabled: true, mode: cancel.mode };
+    if (cancel.cancellation_reason !== undefined) {
+      subscriptionCancel.cancellation_reason = {
+        enabled: cancel.cancellation_reason.enabled,
+        options: cancel.cancellation_reason.options,
+      };
+    }
+  }
+
   return {
     name: params.name,
     metadata: params.metadata,
@@ -281,34 +321,32 @@ function portalParamsForStripe(params: PortalSetupParams): Stripe.BillingPortal.
     login_page: { enabled: params.login_page.enabled },
     features: {
       customer_update: { enabled: params.features.customer_update.enabled },
-      subscription_update: {
-        enabled: update.enabled,
-        default_allowed_updates: update.default_allowed_updates,
-        products: update.products.map((entry) => ({ product: entry.product, prices: entry.prices })),
-        proration_behavior: update.proration_behavior,
-        schedule_at_period_end: {
-          conditions: update.schedule_at_period_end.conditions.map((condition) => ({ type: condition.type })),
-        },
-      },
-      subscription_cancel: {
-        enabled: params.features.subscription_cancel.enabled,
-        mode: params.features.subscription_cancel.mode,
-      },
+      subscription_update: subscriptionUpdate,
+      subscription_cancel: subscriptionCancel,
       payment_method_update: { enabled: params.features.payment_method_update.enabled },
       invoice_history: { enabled: params.features.invoice_history.enabled },
     },
   };
 }
 
-/** Carries out one step of the portal plan and prints one line for it. */
+/**
+ * Carries out one step of the portal plan and prints one line for it. A retired setup is switched off, which stops it
+ * being opened and keeps it in Stripe: nothing here deletes a setup.
+ */
 async function carryOutPortalAction(stripe: Stripe, action: PortalAction, ids: ReadonlyMap<string, string>): Promise<void> {
-  const params = portalParamsForStripe(portalSetupParams(action.set, ids));
-  if (action.kind === "create-portal-setup") {
-    await stripe.billingPortal.configurations.create(params);
-    console.log(`made portal setup ${action.set}`);
-  } else {
-    await stripe.billingPortal.configurations.update(action.id, params);
-    console.log(`updated portal setup ${action.set}: ${action.differences.join(", ")}`);
+  switch (action.kind) {
+    case "create-portal-setup":
+      await stripe.billingPortal.configurations.create(portalParamsForStripe(portalSetupParams(action.name, ids)));
+      console.log(`made portal setup ${action.name}`);
+      return;
+    case "update-portal-setup":
+      await stripe.billingPortal.configurations.update(action.id, portalParamsForStripe(portalSetupParams(action.name, ids)));
+      console.log(`updated portal setup ${action.name}: ${action.differences.join(", ")}`);
+      return;
+    case "switch-off-portal-setup":
+      await stripe.billingPortal.configurations.update(action.id, { active: false });
+      console.log(`switched off portal setup ${action.mark} (${action.id})`);
+      return;
   }
 }
 
@@ -329,10 +367,9 @@ async function main(): Promise<void> {
         `price ${price.lookupKey}: ${price.productId}, ${priceInDollars(price.cents, price.interval)}, tax ${STRIPE_TAX_BEHAVIOR}, ${price.set}`,
       );
     }
-    for (const setup of PORTAL_SETUPS) {
-      console.log(
-        `portal setup ${setup.set} (${setup.name}): ${setup.products.flatMap((product) => product.lookupKeys).join(", ")}`,
-      );
+    for (const setup of PORTAL_SETUPS) console.log(describePortalSetup(setup));
+    for (const mark of RETIRED_PORTAL_MARKS) {
+      console.log(`old portal setup ${mark}: switched off wherever it is still switched on, never deleted`);
     }
     // Loading the SDK here proves it loads with no key; the two figures are the SDK's own.
     const { default: Stripe } = await import("stripe");
@@ -384,7 +421,8 @@ async function main(): Promise<void> {
   // Products, then prices made or switched on, then old prices switched off: the planner's own order.
   for (const action of cataloguePlan.actions) await carryOutCatalogueAction(stripe, action, before.catalogue);
 
-  // The portal setups list price ids, so they are planned against the prices as they are now.
+  // The portal setups list price ids, so they are planned against the prices as they are now. The four are made or
+  // repaired first; an old setup is switched off last, so there is never a moment with nothing to open.
   const between = cataloguePlan.actions.length > 0 ? await readStripe(stripe, mode) : before;
   const ids = priceIds(between.catalogue);
   const portalPlan = planPortalSetups(between.portalSetups, ids, mode);
