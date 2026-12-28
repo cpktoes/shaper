@@ -7,6 +7,12 @@
  * one line to look at to know which Stripe account and which database a request can reach, and one place for a later
  * plan to add what every sync should also do.
  *
+ * The founder's note is built here too (plan 29-04, D-09), and only here. Every sync is handed the same `notify`, so
+ * whichever one makes a change sends the note: the shaper's return from Stripe, a press on Choose, or Stripe's own
+ * message. The note finds the account by the customer the sync names, asks Clerk for the shaper's name and email,
+ * and is sent after the request has been answered (Next's `after`), so no plan change waits on an email or fails
+ * because one could not be sent.
+ *
  * Null when there is no key that may be used here (`stripe-client.ts` says which may be used where). A caller treats
  * that as payment not being open.
  *
@@ -14,13 +20,48 @@
  * (`stripe-isolation.test.ts`).
  */
 
+import { clerkClient } from "@clerk/nextjs/server";
+import { after } from "next/server";
+import { planNoticeDeliveryForServer, planNotifier } from "@/lib/contact/plan-notice";
 import { db } from "@/lib/db/client";
-import { billingStoreOn } from "@/lib/db/billing-writes";
-import { stripeForServer } from "./stripe-client";
+import { billingStoreOn, type BillingStore } from "@/lib/db/billing-writes";
+import type { PlanEndingStripe } from "./end-plan";
+import type { StripeKeyMode } from "./stripe-catalog";
+import { planEndingStripeForServer, stripeForServer } from "./stripe-client";
 import type { SyncDeps } from "./sync";
 
-export function billingDepsForServer(): SyncDeps | null {
+/** What a real request is handed: what every sync and checkout needs, and what only Stripe's own messages need beside it. */
+export interface BillingServerDeps extends SyncDeps {
+  /** Which kind of key this server holds. A message from Stripe for the other kind is turned away. */
+  mode: StripeKeyMode;
+  /** The four requests that end a plan (plan 29-04). Kept out of what a sync or a checkout is handed. */
+  ending: PlanEndingStripe;
+}
+
+/** The name and email of the shaper a Stripe customer belongs to, asked of the account's record and then of Clerk. */
+async function shaperOfCustomer(store: BillingStore, stripeCustomerId: string): Promise<{ name: string | null; email: string | null }> {
+  const row = await store.rowOfCustomer(stripeCustomerId);
+  if (row === null) return { name: null, email: null };
+  const user = await (await clerkClient()).users.getUser(row.clerkUserId);
+  return { name: user.fullName, email: user.primaryEmailAddress?.emailAddress ?? null };
+}
+
+export function billingDepsForServer(): BillingServerDeps | null {
   const made = stripeForServer();
-  if (made === null) return null;
-  return { stripe: made.stripe, store: billingStoreOn(db), now: () => new Date() };
+  const ending = planEndingStripeForServer();
+  if (made === null || ending === null) return null;
+  const store = billingStoreOn(db);
+  return {
+    stripe: made.stripe,
+    store,
+    now: () => new Date(),
+    notify: planNotifier({
+      later: after,
+      delivery: planNoticeDeliveryForServer,
+      whoIs: (stripeCustomerId) => shaperOfCustomer(store, stripeCustomerId),
+      nowMs: () => new Date().getTime(),
+    }),
+    mode: made.mode,
+    ending,
+  };
 }

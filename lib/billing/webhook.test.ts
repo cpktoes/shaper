@@ -1,0 +1,833 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import Stripe from "stripe";
+import { describe, expect, it, vi } from "vitest";
+import { fakeBilling } from "./__fixtures__/fake-billing";
+import { endPlanOfCharge } from "./end-plan";
+import type { PlanChange } from "./plan-change";
+import { STRIPE_WEBHOOK_SECRET_ENV, verifyStripeMessage } from "./stripe-client";
+import { syncFromStripe } from "./sync";
+import {
+  STRIPE_EVENTS,
+  STRIPE_SIGNATURE_HEADER,
+  STRIPE_WEBHOOK_BODIES,
+  handleStripeEvent,
+  handleStripeWebhook,
+  unreadyStripeWebhook,
+  type StripeMessage,
+  type StripeWebhookDeps,
+  type StripeWebhookLogLevel,
+} from "./webhook";
+
+/**
+ * Stripe's own messages reaching the app (Phase 29, plan 29-04), pinned as sentences about what a message may and may
+ * not do. Nothing here reaches Stripe or a database: the signature is made with Stripe's own test header generator and
+ * a made-up secret, checked by the real verifier, and everything else the handler is handed is a stand-in.
+ *
+ * The secret below is made up, with words and hyphens in it, so nothing that scans for a real one can mistake it.
+ */
+
+const SECRET = ["whsec", "made-up-for-a-unit-test"].join("_");
+const OTHER_SECRET = ["whsec", "another-made-up-secret"].join("_");
+const ADDRESS = "https://www.shaperassistant.com/api/webhooks/stripe";
+const NOW_MS = Date.UTC(2027, 0, 10, 12, 0, 0);
+const NOW_SECONDS = Math.floor(NOW_MS / 1000);
+const CUSTOMER = "cus_test_shaper";
+const EMAIL = "shaper@example.com";
+
+type RecordedLog = { level: StripeWebhookLogLevel; line: string };
+
+/** One of Stripe's messages as it is sent: the envelope, and the thing it is about. */
+function payloadOf(type: string, object: Record<string, unknown>, overrides: Record<string, unknown> = {}) {
+  return { id: "evt_test_0001", object: "event", api_version: "2026-12-16.endive", created: NOW_SECONDS, livemode: false, type, data: { object }, ...overrides };
+}
+
+/** A request signed the way Stripe signs one, with its own generator. */
+function signedRequest(payload: unknown, options: { secret?: string; signedAtMs?: number; body?: string } = {}): Request {
+  const body = JSON.stringify(payload);
+  const header = Stripe.webhooks.generateTestHeaderString({
+    payload: body,
+    secret: options.secret ?? SECRET,
+    timestamp: Math.floor((options.signedAtMs ?? NOW_MS) / 1000),
+  });
+  return new Request(ADDRESS, { method: "POST", body: options.body ?? body, headers: { [STRIPE_SIGNATURE_HEADER]: header } });
+}
+
+function makeDeps(overrides: Partial<StripeWebhookDeps> = {}) {
+  const logs: RecordedLog[] = [];
+  const sync = vi.fn<(stripeCustomerId: string) => Promise<{ kind: string }>>(async () => ({ kind: "synced" }));
+  // The real verifier, with the made-up secret and a clock that stands still.
+  const verify = vi.fn((body: string, signature: string) => verifyStripeMessage(body, signature, SECRET, NOW_MS));
+  // What only a refund or a dispute asks for. Left alone, each stands for a customer of ours with nothing to end.
+  const knownCustomer = vi.fn<StripeWebhookDeps["knownCustomer"]>(async () => true);
+  const chargeOf = vi.fn<StripeWebhookDeps["chargeOf"]>(async () => null);
+  const endPlan = vi.fn<StripeWebhookDeps["endPlanOfCharge"]>(async () => ({ outcome: "nothing-to-end", subscriptionId: null, tier: null, interval: null }));
+  const noteRefund = vi.fn<StripeWebhookDeps["noteRefund"]>(async () => null);
+  const notify = vi.fn<(change: PlanChange, stripeCustomerId: string) => void>();
+  const deps: StripeWebhookDeps = {
+    ready: true,
+    verify,
+    keyMode: "test",
+    sync,
+    knownCustomer,
+    chargeOf,
+    endPlanOfCharge: endPlan,
+    noteRefund,
+    notify,
+    log: (level, line) => logs.push({ level, line }),
+    ...overrides,
+  };
+  return { deps, logs, sync, verify, knownCustomer, chargeOf, endPlan, noteRefund, notify };
+}
+
+const USER = "user_test_shaper";
+
+/**
+ * The handler joined to the pretend Stripe and the pretend record, the way the route joins it to the real ones: the
+ * real sync, the real rule for ending a charge's plan, and a record whose refund mark behaves as the real statement
+ * does. `order` lists what happened, in order, by the names a reader would use.
+ */
+function wired(overrides: Partial<StripeWebhookDeps> = {}) {
+  const fake = fakeBilling();
+  const customerId = fake.stripe.addCustomer(USER);
+  fake.store.addRow(USER, { stripeCustomerId: customerId });
+  const made = makeDeps({
+    sync: (id) => syncFromStripe(fake.deps, id),
+    knownCustomer: async (id) => (await fake.deps.store.rowOfCustomer(id)) !== null,
+    chargeOf: (id) => fake.ending.chargeOf(id),
+    endPlanOfCharge: (charge) => endPlanOfCharge({ ending: fake.ending }, charge),
+    noteRefund: (id, at) => fake.deps.store.noteRefund(id, at),
+    notify: (change, id) => {
+      fake.calls.push("notify");
+      return fake.deps.notify(change, id);
+    },
+    ...overrides,
+  });
+  /** The notes about a refund or a dispute. The sync's own notes (a new plan and so on) are left out. */
+  const notes = () => fake.notes.filter((note) => note.change.kind === "refunded" || note.change.kind === "disputed");
+  return { ...made, fake, customerId, notes, row: () => fake.store.rows.get(USER)! };
+}
+
+/** `charge.refunded` as Stripe sends it for a charge: the customer rides on the charge itself. */
+function refundMessage(charge: { id: string; customer: string | null; paymentIntent: string | null }, options: { full?: boolean; createdSeconds?: number } = {}) {
+  const full = options.full ?? true;
+  return payloadOf(
+    "charge.refunded",
+    {
+      id: charge.id,
+      object: "charge",
+      customer: charge.customer,
+      payment_intent: charge.paymentIntent,
+      refunded: full,
+      amount: 600,
+      amount_refunded: full ? 600 : 300,
+      billing_details: { email: EMAIL },
+    },
+    { created: options.createdSeconds ?? NOW_SECONDS },
+  );
+}
+
+/** `charge.dispute.created` as Stripe sends it: it names the charge by its id, and no customer. */
+function disputeMessage(chargeId: unknown) {
+  return payloadOf("charge.dispute.created", { id: "dp_test_0001", object: "dispute", charge: chargeId, amount: 600, reason: "fraudulent", evidence: { customer_email_address: EMAIL } });
+}
+
+/** No answer and no log line may carry any of these. */
+function expectNothingLeaked(bodyText: string, logs: RecordedLog[], needles: string[]) {
+  for (const needle of needles) {
+    expect(bodyText).not.toContain(needle);
+    for (const { line } of logs) expect(line).not.toContain(needle);
+  }
+}
+
+const PLAN_MESSAGES: [string, Record<string, unknown>][] = [
+  ["checkout.session.completed", { id: "cs_test_1", object: "checkout.session", customer: CUSTOMER, payment_status: "paid", customer_details: { email: EMAIL } }],
+  ["customer.subscription.created", { id: "sub_test_1", object: "subscription", customer: CUSTOMER, status: "active" }],
+  ["customer.subscription.updated", { id: "sub_test_1", object: "subscription", customer: CUSTOMER, status: "past_due" }],
+  ["customer.subscription.deleted", { id: "sub_test_1", object: "subscription", customer: CUSTOMER, status: "canceled" }],
+  ["invoice.paid", { id: "in_test_1", object: "invoice", customer: CUSTOMER, status: "paid", customer_email: EMAIL }],
+  ["invoice.payment_failed", { id: "in_test_1", object: "invoice", customer: CUSTOMER, status: "open", customer_email: EMAIL }],
+];
+
+describe("a server that cannot take a message turns every one away", () => {
+  it("no key or no signing secret: 400 with a fixed body, nothing verified, nothing read", async () => {
+    const { deps, logs, sync, verify } = makeDeps({ ready: false });
+    const response = await handleStripeWebhook(signedRequest(payloadOf("invoice.paid", { customer: CUSTOMER })), deps);
+    expect(response.status).toBe(400);
+    expect(await response.text()).toBe(STRIPE_WEBHOOK_BODIES.refused);
+    expect(verify).not.toHaveBeenCalled();
+    expect(sync).not.toHaveBeenCalled();
+    expect(logs).toEqual([{ level: "warn", line: "Stripe webhook: refused, this server has no Stripe key it may use or no signing secret" }]);
+  });
+
+  it("the stand-in for a server with no key refuses the same way, and nothing on it is ever reached", async () => {
+    const logs: RecordedLog[] = [];
+    const deps = unreadyStripeWebhook((level, line) => logs.push({ level, line }));
+    expect(deps.ready).toBe(false);
+    const response = await handleStripeWebhook(signedRequest(payloadOf("invoice.paid", { customer: CUSTOMER })), deps);
+    expect(response.status).toBe(400);
+    expect(await response.text()).toBe(STRIPE_WEBHOOK_BODIES.refused);
+    expect(logs).toHaveLength(1);
+    // Asked directly, every part of it refuses rather than doing anything.
+    expect(() => deps.verify("{}", "t=1,v1=none")).toThrow();
+    await expect(deps.sync(CUSTOMER)).rejects.toThrow();
+    await expect(deps.knownCustomer(CUSTOMER)).rejects.toThrow();
+    await expect(deps.chargeOf("ch_test_1")).rejects.toThrow();
+    await expect(deps.endPlanOfCharge({ id: "ch_test_1", customer: CUSTOMER, paymentIntent: null, refunded: true })).rejects.toThrow();
+    await expect(deps.noteRefund(CUSTOMER, new Date(NOW_MS))).rejects.toThrow();
+    expect(() => deps.notify({ kind: "refunded", tier: null, interval: null }, CUSTOMER)).toThrow();
+  });
+});
+
+describe("only a message Stripe signed is read (T-29-16, T-29-17)", () => {
+  it("no signature header: 400, nothing verified, the sync never called", async () => {
+    const { deps, sync, verify } = makeDeps();
+    const body = JSON.stringify(payloadOf("invoice.paid", { customer: CUSTOMER }));
+    const response = await handleStripeWebhook(new Request(ADDRESS, { method: "POST", body }), deps);
+    expect(response.status).toBe(400);
+    expect(await response.text()).toBe(STRIPE_WEBHOOK_BODIES.refused);
+    expect(verify).not.toHaveBeenCalled();
+    expect(sync).not.toHaveBeenCalled();
+  });
+
+  it("signed with another secret: 400, the sync never called", async () => {
+    const { deps, logs, sync, verify } = makeDeps();
+    const response = await handleStripeWebhook(signedRequest(payloadOf("invoice.paid", { customer: CUSTOMER }), { secret: OTHER_SECRET }), deps);
+    expect(response.status).toBe(400);
+    expect(await response.text()).toBe(STRIPE_WEBHOOK_BODIES.refused);
+    expect(verify).toHaveBeenCalledTimes(1);
+    expect(sync).not.toHaveBeenCalled();
+    expect(logs).toEqual([{ level: "warn", line: "Stripe webhook: refused, the signature did not verify" }]);
+  });
+
+  it("a body changed after it was signed: 400, the sync never called", async () => {
+    const { deps, sync } = makeDeps();
+    const changed = JSON.stringify(payloadOf("invoice.paid", { customer: "cus_test_someone_else" }));
+    const response = await handleStripeWebhook(signedRequest(payloadOf("invoice.paid", { customer: CUSTOMER }), { body: changed }), deps);
+    expect(response.status).toBe(400);
+    expect(sync).not.toHaveBeenCalled();
+  });
+
+  it("a signature that is not one at all: 400, the sync never called", async () => {
+    const { deps, sync } = makeDeps();
+    const body = JSON.stringify(payloadOf("invoice.paid", { customer: CUSTOMER }));
+    const request = new Request(ADDRESS, { method: "POST", body, headers: { [STRIPE_SIGNATURE_HEADER]: "let-me-in" } });
+    expect((await handleStripeWebhook(request, deps)).status).toBe(400);
+    expect(sync).not.toHaveBeenCalled();
+  });
+
+  it("signed more than Stripe's five minutes ago: 400, the sync never called", async () => {
+    const { deps, sync } = makeDeps();
+    const stale = signedRequest(payloadOf("invoice.paid", { customer: CUSTOMER }), { signedAtMs: NOW_MS - (5 * 60 + 1) * 1000 });
+    expect((await handleStripeWebhook(stale, deps)).status).toBe(400);
+    expect(sync).not.toHaveBeenCalled();
+  });
+
+  it("signed just inside the five minutes: taken", async () => {
+    const { deps, sync } = makeDeps();
+    const recent = signedRequest(payloadOf("invoice.paid", { customer: CUSTOMER }), { signedAtMs: NOW_MS - (5 * 60 - 1) * 1000 });
+    expect((await handleStripeWebhook(recent, deps)).status).toBe(200);
+    expect(sync).toHaveBeenCalledTimes(1);
+  });
+
+  it("a refusal says the same thing whatever was wrong, and never repeats what it was sent", async () => {
+    const { deps, logs } = makeDeps();
+    const response = await handleStripeWebhook(signedRequest(payloadOf("invoice.paid", { customer: CUSTOMER, customer_email: EMAIL }), { secret: OTHER_SECRET }), deps);
+    expectNothingLeaked(await response.text(), logs, [CUSTOMER, EMAIL, SECRET, OTHER_SECRET, "v1="]);
+  });
+});
+
+describe("a message for the other kind of key is turned away (T-29-19)", () => {
+  it("a live message on a server holding a test key: 400, the sync never called", async () => {
+    const { deps, logs, sync } = makeDeps({ keyMode: "test" });
+    const response = await handleStripeWebhook(signedRequest(payloadOf("invoice.paid", { customer: CUSTOMER }, { livemode: true })), deps);
+    expect(response.status).toBe(400);
+    expect(await response.text()).toBe(STRIPE_WEBHOOK_BODIES.refused);
+    expect(sync).not.toHaveBeenCalled();
+    expect(logs).toEqual([{ level: "warn", line: "Stripe webhook: refused, the message is for the other kind of key (test or live) than this server holds" }]);
+  });
+
+  it("a test message on a server holding a live key: 400, the sync never called", async () => {
+    const { deps, sync } = makeDeps({ keyMode: "live" });
+    const response = await handleStripeWebhook(signedRequest(payloadOf("invoice.paid", { customer: CUSTOMER }, { livemode: false })), deps);
+    expect(response.status).toBe(400);
+    expect(sync).not.toHaveBeenCalled();
+  });
+
+  it("a live message on a server holding a live key is taken", async () => {
+    const { deps, sync } = makeDeps({ keyMode: "live" });
+    const response = await handleStripeWebhook(signedRequest(payloadOf("invoice.paid", { customer: CUSTOMER }, { livemode: true })), deps);
+    expect(response.status).toBe(200);
+    expect(sync).toHaveBeenCalledExactlyOnceWith(CUSTOMER);
+  });
+
+  it("a message that does not say which it is, is turned away", async () => {
+    const { deps, sync } = makeDeps();
+    const { livemode: _livemode, ...unsaid } = payloadOf("invoice.paid", { customer: CUSTOMER });
+    void _livemode;
+    expect((await handleStripeWebhook(signedRequest(unsaid), deps)).status).toBe(400);
+    expect(sync).not.toHaveBeenCalled();
+  });
+});
+
+describe("a message only points at a customer: the app then asks Stripe (T-29-18)", () => {
+  it.each(PLAN_MESSAGES)("%s: the sync is called once, with the customer's id and nothing else", async (type, object) => {
+    const { deps, logs, sync } = makeDeps();
+    const response = await handleStripeWebhook(signedRequest(payloadOf(type, object)), deps);
+    expect(response.status).toBe(200);
+    const text = await response.text();
+    expect(text).toBe(STRIPE_WEBHOOK_BODIES.received);
+    expect(sync).toHaveBeenCalledExactlyOnceWith(CUSTOMER);
+    expect(sync.mock.calls[0]).toHaveLength(1);
+    expect(logs).toEqual([{ level: "info", line: `Stripe webhook: ${type}, the customer's plan was read from Stripe again` }]);
+    expectNothingLeaked(text, logs, [CUSTOMER, EMAIL]);
+  });
+
+  it("a customer Stripe sent along whole is read by its id", async () => {
+    const { deps, sync } = makeDeps();
+    const response = await handleStripeWebhook(signedRequest(payloadOf("invoice.paid", { customer: { id: CUSTOMER, object: "customer", email: EMAIL } })), deps);
+    expect(response.status).toBe(200);
+    expect(sync).toHaveBeenCalledExactlyOnceWith(CUSTOMER);
+  });
+
+  it("what the message says about the plan changes nothing that is asked: a made-up status and tier ride nowhere", async () => {
+    const said = makeDeps();
+    const plain = makeDeps();
+    const loud = { id: "sub_test_1", customer: CUSTOMER, status: "active", items: { data: [{ price: { product: "shaper_high", lookup_key: "high_year" } }] }, metadata: { tier: "high" } };
+    await handleStripeWebhook(signedRequest(payloadOf("customer.subscription.updated", loud)), said.deps);
+    await handleStripeWebhook(signedRequest(payloadOf("customer.subscription.updated", { customer: CUSTOMER })), plain.deps);
+    expect(said.sync.mock.calls).toEqual(plain.sync.mock.calls);
+    expect(said.sync.mock.calls).toEqual([[CUSTOMER]]);
+  });
+
+  it("the same message delivered twice: the sync is called each time, and both are answered 200", async () => {
+    const { deps, sync } = makeDeps();
+    const payload = payloadOf("invoice.paid", { customer: CUSTOMER });
+    const first = await handleStripeWebhook(signedRequest(payload), deps);
+    const second = await handleStripeWebhook(signedRequest(payload), deps);
+    expect([first.status, second.status]).toEqual([200, 200]);
+    expect(sync.mock.calls).toEqual([[CUSTOMER], [CUSTOMER]]);
+  });
+
+  it("a failed bill after a paid one, or the reverse: each only asks Stripe again, in the order they came", async () => {
+    const { deps, sync } = makeDeps();
+    for (const type of ["invoice.payment_failed", "invoice.paid", "invoice.payment_failed"]) {
+      expect((await handleStripeWebhook(signedRequest(payloadOf(type, { customer: CUSTOMER })), deps)).status).toBe(200);
+    }
+    expect(sync.mock.calls).toEqual([[CUSTOMER], [CUSTOMER], [CUSTOMER]]);
+  });
+
+  it("a customer no account holds: answered as received and ignored", async () => {
+    const { deps, logs } = makeDeps({ sync: vi.fn(async () => ({ kind: "no-record" })) });
+    const response = await handleStripeWebhook(signedRequest(payloadOf("invoice.paid", { customer: CUSTOMER })), deps);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(STRIPE_WEBHOOK_BODIES.ignored);
+    expect(logs).toEqual([{ level: "info", line: "Stripe webhook: invoice.paid, about a customer no account here holds; nothing was written" }]);
+  });
+});
+
+describe("what is ignored", () => {
+  it.each([
+    ["no customer at all", { id: "cs_test_1" }],
+    ["an empty customer", { customer: "" }],
+    ["a customer that is null", { customer: null }],
+    ["a customer that is a number", { customer: 42 }],
+    ["a customer object with no id", { customer: { email: EMAIL } }],
+  ])("a plan message with %s: 200, the sync never called", async (_name, object) => {
+    const { deps, logs, sync } = makeDeps();
+    const response = await handleStripeWebhook(signedRequest(payloadOf("checkout.session.completed", object)), deps);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(STRIPE_WEBHOOK_BODIES.ignored);
+    expect(sync).not.toHaveBeenCalled();
+    expect(logs).toEqual([{ level: "info", line: "Stripe webhook: checkout.session.completed named no customer; nothing to read" }]);
+  });
+
+  it("a type not in the list: 200, the sync never called, and the log names the type only", async () => {
+    const { deps, logs, sync } = makeDeps();
+    const response = await handleStripeWebhook(signedRequest(payloadOf("customer.updated", { id: CUSTOMER, customer: CUSTOMER, email: EMAIL })), deps);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(STRIPE_WEBHOOK_BODIES.ignored);
+    expect(sync).not.toHaveBeenCalled();
+    expect(logs).toEqual([{ level: "info", line: "Stripe webhook: ignored a message of type customer.updated" }]);
+  });
+
+  it("a type that is not a plain name is never copied into the log", async () => {
+    const { deps, logs } = makeDeps();
+    const odd = `invoice.paid\nStripe webhook: ${EMAIL}`;
+    const response = await handleStripeEvent({ type: odd, livemode: false, created: NOW_SECONDS, object: { customer: CUSTOMER } }, deps);
+    expect(response.status).toBe(200);
+    expect(logs).toEqual([{ level: "info", line: "Stripe webhook: ignored a message of type (not a plain name)" }]);
+  });
+
+  it("a message that is not an object at all is ignored the same way", async () => {
+    const { deps, sync } = makeDeps();
+    const message: StripeMessage = { type: "invoice.paid", livemode: false, created: NOW_SECONDS, object: "a text" };
+    expect((await handleStripeEvent(message, deps)).status).toBe(200);
+    expect(sync).not.toHaveBeenCalled();
+  });
+});
+
+describe("when the read of Stripe fails, Stripe is asked to send the message again (T-29-22)", () => {
+  it("the sync throws: 500 with a fixed body, and the error is not logged", async () => {
+    const thrown = new Error(`could not write ${CUSTOMER} for ${EMAIL}`);
+    const { deps, logs } = makeDeps({ sync: vi.fn(async () => Promise.reject(thrown)) });
+    const response = await handleStripeWebhook(signedRequest(payloadOf("invoice.paid", { customer: CUSTOMER })), deps);
+    expect(response.status).toBe(500);
+    const text = await response.text();
+    expect(text).toBe(STRIPE_WEBHOOK_BODIES.failed);
+    expect(logs).toEqual([{ level: "error", line: "Stripe webhook: invoice.paid, the plan could not be read or written; answering 500 so Stripe sends the message again" }]);
+    expectNothingLeaked(text, logs, [CUSTOMER, EMAIL, "could not write"]);
+  });
+});
+
+describe("a charge refunded in full ends the plan it paid for, and the founder is told once (D-07, T-29-23, T-29-49)", () => {
+  const REFUND_LATER_MS = NOW_MS + 60_000;
+
+  it("the plan is ended, the refund's time is kept, the founder is told, and the plan is read from Stripe again: 200", async () => {
+    const { deps, logs, fake, customerId, notes, row } = wired();
+    const plan = fake.stripe.addSubscription(customerId);
+    await syncFromStripe(fake.deps, customerId);
+    const charge = fake.stripe.addCharge(customerId, { subscription: plan, refunded: true });
+    fake.calls.length = 0;
+
+    const response = await handleStripeWebhook(signedRequest(refundMessage(charge)), deps);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(STRIPE_WEBHOOK_BODIES.received);
+
+    expect(plan.status).toBe("canceled");
+    // The time kept is the message's own, not the moment it happened to arrive.
+    expect(row().refundedAt).toEqual(new Date(NOW_SECONDS * 1000));
+    expect(notes()).toEqual([{ change: { kind: "refunded", tier: "low", interval: "month", refundedBefore: false }, stripeCustomerId: customerId }]);
+    expect(row()).toMatchObject({ paidStatus: "canceled", paidPlanCount: 0 });
+    expect(logs).toEqual([{ level: "info", line: "Stripe webhook: charge.refunded, the plan the charge paid for was ended and the customer's plan was read from Stripe again" }]);
+  });
+
+  it("in that order: the plan is ended, then the refund is noted, then the founder is told, then Stripe is read again", async () => {
+    const { deps, fake, customerId } = wired();
+    const plan = fake.stripe.addSubscription(customerId);
+    const charge = fake.stripe.addCharge(customerId, { subscription: plan, refunded: true });
+    await handleStripeWebhook(signedRequest(refundMessage(charge)), deps);
+    const order = fake.calls.filter((call) => /cancelSubscriptionNow|noteRefund|^notify$|listSubscriptions/.test(call));
+    expect(order).toEqual(["stripe.cancelSubscriptionNow", "store.noteRefund", "notify", "stripe.listSubscriptions"]);
+  });
+
+  it("the same refund message delivered again: no second note, and 200 both times", async () => {
+    const { deps, fake, customerId, notes, row } = wired();
+    const plan = fake.stripe.addSubscription(customerId);
+    const charge = fake.stripe.addCharge(customerId, { subscription: plan, refunded: true });
+
+    const first = await handleStripeWebhook(signedRequest(refundMessage(charge)), deps);
+    const again = await handleStripeWebhook(signedRequest(refundMessage(charge)), deps);
+    expect([first.status, again.status]).toEqual([200, 200]);
+    expect(notes()).toHaveLength(1);
+    expect(row().refundedAt).toEqual(new Date(NOW_SECONDS * 1000));
+    expect(fake.calls.filter((call) => call === "stripe.cancelSubscriptionNow")).toHaveLength(1);
+  });
+
+  it("a second, later refund on the same account: one more note, and it says this account was refunded before", async () => {
+    const { deps, fake, customerId, notes, row } = wired();
+    const first = fake.stripe.addSubscription(customerId);
+    await handleStripeWebhook(signedRequest(refundMessage(fake.stripe.addCharge(customerId, { subscription: first, refunded: true }))), deps);
+
+    const second = fake.stripe.addSubscription(customerId, { lookupKey: "high_year" });
+    const later = Math.floor(REFUND_LATER_MS / 1000);
+    await handleStripeWebhook(signedRequest(refundMessage(fake.stripe.addCharge(customerId, { subscription: second, refunded: true }), { createdSeconds: later })), deps);
+
+    expect(notes().map((note) => note.change)).toEqual([
+      { kind: "refunded", tier: "low", interval: "month", refundedBefore: false },
+      { kind: "refunded", tier: "high", interval: "year", refundedBefore: true },
+    ]);
+    expect(row().refundedAt).toEqual(new Date(later * 1000));
+  });
+
+  it("two live plans, one charge refunded: only that plan is ended, the note names it, and the account follows the plan that is left", async () => {
+    const { deps, fake, customerId, notes, row } = wired();
+    const kept = fake.stripe.addSubscription(customerId, { lookupKey: "high_month" });
+    const refunded = fake.stripe.addSubscription(customerId, { lookupKey: "low_month" });
+    await syncFromStripe(fake.deps, customerId);
+    const charge = fake.stripe.addCharge(customerId, { subscription: refunded, refunded: true });
+
+    expect((await handleStripeWebhook(signedRequest(refundMessage(charge)), deps)).status).toBe(200);
+    expect(refunded.status).toBe("canceled");
+    expect(kept.status).toBe("active");
+    expect(notes().map((note) => note.change)).toEqual([{ kind: "refunded", tier: "low", interval: "month", refundedBefore: false }]);
+    expect(row()).toMatchObject({ stripeSubscriptionId: kept.id, paidTier: "high", paidStatus: "active", paidPlanCount: 1 });
+  });
+
+  it("a part refund: 200, and nothing at all is asked, ended, noted or sent", async () => {
+    const { deps, logs, fake, customerId, notes, row } = wired();
+    const plan = fake.stripe.addSubscription(customerId);
+    const charge = fake.stripe.addCharge(customerId, { subscription: plan });
+    fake.calls.length = 0;
+
+    const response = await handleStripeWebhook(signedRequest(refundMessage(charge, { full: false })), deps);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(STRIPE_WEBHOOK_BODIES.ignored);
+    expect(fake.calls).toEqual([]);
+    expect(notes()).toEqual([]);
+    expect(plan.status).toBe("active");
+    expect(row().refundedAt).toBeNull();
+    expect(logs).toEqual([{ level: "info", line: "Stripe webhook: charge.refunded, a part refund; no plan was ended" }]);
+  });
+
+  it.each([
+    ["refunded said as a word", "true"],
+    ["refunded said as a number", 1],
+    ["refunded left out", undefined],
+  ])("only a charge Stripe itself marks refunded in full counts (%s): nothing is ended", async (_name, refunded) => {
+    const { deps, fake, customerId, endPlan } = wired();
+    const plan = fake.stripe.addSubscription(customerId);
+    const charge = fake.stripe.addCharge(customerId, { subscription: plan });
+    const payload = payloadOf("charge.refunded", { id: charge.id, customer: customerId, payment_intent: charge.paymentIntent, refunded, amount: 600, amount_refunded: 600 });
+    expect((await handleStripeWebhook(signedRequest(payload), deps)).status).toBe(200);
+    expect(plan.status).toBe("active");
+    expect(endPlan).not.toHaveBeenCalled();
+  });
+
+  it("a refund for a customer no account here holds: 200, and Stripe is never asked", async () => {
+    const { deps, logs, fake, notes } = wired();
+    const stray = fake.stripe.addCustomer("user_someone_else");
+    const theirs = fake.stripe.addSubscription(stray);
+    const charge = fake.stripe.addCharge(stray, { subscription: theirs, refunded: true });
+    fake.calls.length = 0;
+
+    const response = await handleStripeWebhook(signedRequest(refundMessage(charge)), deps);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(STRIPE_WEBHOOK_BODIES.ignored);
+    expect(fake.calls).toEqual(["store.rowOfCustomer"]);
+    expect(theirs.status).toBe("active");
+    expect(notes()).toEqual([]);
+    expect(logs).toEqual([{ level: "info", line: "Stripe webhook: charge.refunded, about a customer no account here holds; nothing was written" }]);
+  });
+
+  it("a refund that names no customer: 200, nothing asked", async () => {
+    const { deps, logs, fake } = wired();
+    fake.calls.length = 0;
+    const response = await handleStripeWebhook(signedRequest(refundMessage({ id: "ch_test_1", customer: null, paymentIntent: "pi_test_1" })), deps);
+    expect(response.status).toBe(200);
+    expect(fake.calls).toEqual([]);
+    expect(logs).toEqual([{ level: "info", line: "Stripe webhook: charge.refunded named no customer; nothing to read" }]);
+  });
+
+  it("a full refund of a charge that was no plan's bill: no plan ends, and the founder still hears of the refund", async () => {
+    const { deps, logs, fake, customerId, notes, row } = wired();
+    const plan = fake.stripe.addSubscription(customerId);
+    const charge = fake.stripe.addCharge(customerId, { subscription: null, refunded: true });
+
+    expect((await handleStripeWebhook(signedRequest(refundMessage(charge)), deps)).status).toBe(200);
+    expect(plan.status).toBe("active");
+    expect(notes().map((note) => note.change)).toEqual([{ kind: "refunded", tier: null, interval: null, refundedBefore: false }]);
+    expect(row().refundedAt).not.toBeNull();
+    expect(logs).toEqual([{ level: "info", line: "Stripe webhook: charge.refunded, there was no plan left to end; the customer's plan was read from Stripe again" }]);
+  });
+
+  it("what the message says about the plan is never used: the plan ended is the one Stripe says the charge paid for", async () => {
+    const { deps, fake, customerId, notes } = wired();
+    const paidFor = fake.stripe.addSubscription(customerId, { lookupKey: "low_month" });
+    const other = fake.stripe.addSubscription(customerId, { lookupKey: "high_month" });
+    const charge = fake.stripe.addCharge(customerId, { subscription: paidFor, refunded: true });
+    const payload = refundMessage(charge);
+    Object.assign(payload.data.object, { subscription: other.id, invoice: { subscription: other.id }, metadata: { tier: "high", subscription: other.id } });
+
+    await handleStripeWebhook(signedRequest(payload), deps);
+    expect(paidFor.status).toBe("canceled");
+    expect(other.status).toBe("active");
+    expect(notes()[0].change).toMatchObject({ tier: "low" });
+  });
+
+  it.each([
+    ["the plan cannot be ended", "cancelSubscriptionNow"],
+    ["the charge's bill cannot be found", "subscriptionOfCharge"],
+  ] as const)("%s: 500, so the message comes again, and nothing is noted or sent", async (_name, call) => {
+    const { deps, logs, fake, customerId, notes, row } = wired();
+    const plan = fake.stripe.addSubscription(customerId);
+    const charge = fake.stripe.addCharge(customerId, { subscription: plan, refunded: true });
+    fake.stripe.failNext(call, new Error(`Stripe is down for ${EMAIL}`));
+
+    const response = await handleStripeWebhook(signedRequest(refundMessage(charge)), deps);
+    expect(response.status).toBe(500);
+    const text = await response.text();
+    expect(text).toBe(STRIPE_WEBHOOK_BODIES.failed);
+    expect(notes()).toEqual([]);
+    expect(row().refundedAt).toBeNull();
+    expect(logs).toEqual([
+      {
+        level: "error",
+        line: "Stripe webhook: charge.refunded, the plan the charge paid for could not be ended or the refund could not be noted; answering 500 so Stripe sends the message again",
+      },
+    ]);
+    expectNothingLeaked(text, logs, [EMAIL, customerId, "Stripe is down"]);
+
+    // Sent again, it goes through, and the founder is told once.
+    expect((await handleStripeWebhook(signedRequest(refundMessage(charge)), deps)).status).toBe(200);
+    expect(notes()).toHaveLength(1);
+  });
+
+  it("the refund cannot be noted: 500, no note yet, and the message sent again notes it and tells the founder once", async () => {
+    const { deps, fake, customerId, notes } = wired();
+    const plan = fake.stripe.addSubscription(customerId);
+    const charge = fake.stripe.addCharge(customerId, { subscription: plan, refunded: true });
+    fake.store.failNext("noteRefund", new Error("the database is down"));
+
+    expect((await handleStripeWebhook(signedRequest(refundMessage(charge)), deps)).status).toBe(500);
+    expect(plan.status).toBe("canceled");
+    expect(notes()).toEqual([]);
+
+    expect((await handleStripeWebhook(signedRequest(refundMessage(charge)), deps)).status).toBe(200);
+    expect(notes().map((note) => note.change)).toEqual([{ kind: "refunded", tier: "low", interval: "month", refundedBefore: false }]);
+  });
+
+  it("the read of Stripe afterwards fails: 500, and the message sent again neither loses the note nor sends a second", async () => {
+    const { deps, fake, customerId, notes } = wired();
+    const plan = fake.stripe.addSubscription(customerId);
+    const charge = fake.stripe.addCharge(customerId, { subscription: plan, refunded: true });
+    fake.stripe.failNext("listSubscriptions", new Error("Stripe is down"));
+
+    expect((await handleStripeWebhook(signedRequest(refundMessage(charge)), deps)).status).toBe(500);
+    expect(notes()).toHaveLength(1);
+    expect((await handleStripeWebhook(signedRequest(refundMessage(charge)), deps)).status).toBe(200);
+    expect(notes()).toHaveLength(1);
+  });
+
+  it("a note that throws changes nothing: the plan is ended, the refund noted, Stripe read again, 200", async () => {
+    const notify = vi.fn(() => {
+      throw new Error("the mail is down");
+    });
+    const { deps, fake, customerId, row } = wired({ notify });
+    const plan = fake.stripe.addSubscription(customerId);
+    const charge = fake.stripe.addCharge(customerId, { subscription: plan, refunded: true });
+    const response = await handleStripeWebhook(signedRequest(refundMessage(charge)), deps);
+    expect(response.status).toBe(200);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(row()).toMatchObject({ paidStatus: "canceled" });
+    expect(row().refundedAt).not.toBeNull();
+  });
+
+  it("a refund message with no time it was made is not acted on", async () => {
+    const { deps, logs, fake, customerId, endPlan } = wired();
+    const plan = fake.stripe.addSubscription(customerId);
+    const charge = fake.stripe.addCharge(customerId, { subscription: plan, refunded: true });
+    const message: StripeMessage = { type: "charge.refunded", livemode: false, created: Number.NaN, object: refundMessage(charge).data.object };
+    const response = await handleStripeEvent(message, deps);
+    expect(response.status).toBe(200);
+    expect(endPlan).not.toHaveBeenCalled();
+    expect(plan.status).toBe("active");
+    expect(logs).toEqual([{ level: "info", line: "Stripe webhook: charge.refunded carried no time it was made; nothing was done" }]);
+  });
+});
+
+describe("a disputed charge ends the plan it paid for, and the founder is told once (D-07)", () => {
+  it("the charge is read from Stripe, its plan is ended, the founder is told, and the plan is read again: 200", async () => {
+    const { deps, logs, fake, customerId, notes, row } = wired();
+    const plan = fake.stripe.addSubscription(customerId, { lookupKey: "high_year" });
+    await syncFromStripe(fake.deps, customerId);
+    const charge = fake.stripe.addCharge(customerId, { subscription: plan });
+    fake.calls.length = 0;
+
+    const response = await handleStripeWebhook(signedRequest(disputeMessage(charge.id)), deps);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(STRIPE_WEBHOOK_BODIES.received);
+    expect(fake.calls[0]).toBe("stripe.chargeOf");
+    expect(plan.status).toBe("canceled");
+    expect(notes()).toEqual([{ change: { kind: "disputed", tier: "high", interval: "year" }, stripeCustomerId: customerId }]);
+    expect(row()).toMatchObject({ paidStatus: "canceled", paidPlanCount: 0 });
+    // A dispute is not a refund: the refund's time is not touched.
+    expect(row().refundedAt).toBeNull();
+    expect(fake.calls).not.toContain("store.noteRefund");
+    expect(logs).toEqual([{ level: "info", line: "Stripe webhook: charge.dispute.created, the plan the charge paid for was ended and the customer's plan was read from Stripe again" }]);
+  });
+
+  it("the same dispute message delivered again: nothing left to end, and no second note", async () => {
+    const { deps, fake, customerId, notes } = wired();
+    const plan = fake.stripe.addSubscription(customerId);
+    const charge = fake.stripe.addCharge(customerId, { subscription: plan });
+
+    const first = await handleStripeWebhook(signedRequest(disputeMessage(charge.id)), deps);
+    const again = await handleStripeWebhook(signedRequest(disputeMessage(charge.id)), deps);
+    expect([first.status, again.status]).toEqual([200, 200]);
+    expect(notes()).toHaveLength(1);
+    expect(fake.calls.filter((call) => call === "stripe.cancelSubscriptionNow")).toHaveLength(1);
+  });
+
+  it("a charge Stripe sent along whole is still read from Stripe by its id: what the message says of it is not used", async () => {
+    const { deps, fake, customerId } = wired();
+    const plan = fake.stripe.addSubscription(customerId);
+    const other = fake.stripe.addCustomer("user_someone_else");
+    const theirs = fake.stripe.addSubscription(other);
+    const charge = fake.stripe.addCharge(customerId, { subscription: plan });
+    const theirCharge = fake.stripe.addCharge(other, { subscription: theirs });
+    // The message claims the charge belongs to our customer and was paid by their payment.
+    const claimed = { id: theirCharge.id, customer: customerId, payment_intent: charge.paymentIntent };
+
+    const response = await handleStripeWebhook(signedRequest(disputeMessage(claimed)), deps);
+    expect(response.status).toBe(200);
+    // Stripe says that charge is another customer's, and no account here holds them: nothing ends.
+    expect(plan.status).toBe("active");
+    expect(theirs.status).toBe("active");
+  });
+
+  it("only the disputed charge's plan ends when the account holds two", async () => {
+    const { deps, fake, customerId, row } = wired();
+    const kept = fake.stripe.addSubscription(customerId, { lookupKey: "low_month" });
+    const disputed = fake.stripe.addSubscription(customerId, { lookupKey: "high_month" });
+    const charge = fake.stripe.addCharge(customerId, { subscription: disputed });
+    await handleStripeWebhook(signedRequest(disputeMessage(charge.id)), deps);
+    expect(disputed.status).toBe("canceled");
+    expect(kept.status).toBe("active");
+    expect(row()).toMatchObject({ stripeSubscriptionId: kept.id, paidTier: "low", paidPlanCount: 1 });
+  });
+
+  it.each([
+    ["no charge at all", undefined],
+    ["an empty charge", ""],
+    ["a charge that is a number", 42],
+  ])("a dispute naming %s: 200, nothing asked", async (_name, chargeId) => {
+    const { deps, logs, fake } = wired();
+    fake.calls.length = 0;
+    const response = await handleStripeWebhook(signedRequest(disputeMessage(chargeId)), deps);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(STRIPE_WEBHOOK_BODIES.ignored);
+    expect(fake.calls).toEqual([]);
+    expect(logs).toEqual([{ level: "info", line: "Stripe webhook: charge.dispute.created named no charge; nothing to read" }]);
+  });
+
+  it("a dispute over a charge Stripe does not have: 200, nothing ended", async () => {
+    const { deps, logs, fake, notes } = wired();
+    const response = await handleStripeWebhook(signedRequest(disputeMessage("ch_test_none")), deps);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(STRIPE_WEBHOOK_BODIES.ignored);
+    expect(notes()).toEqual([]);
+    expect(fake.calls).not.toContain("stripe.cancelSubscriptionNow");
+    expect(logs).toEqual([{ level: "info", line: "Stripe webhook: charge.dispute.created, about a charge Stripe does not have; nothing was ended" }]);
+  });
+
+  it("a dispute over a charge of a customer no account here holds: 200, nothing ended", async () => {
+    const { deps, logs, fake, notes } = wired();
+    const stray = fake.stripe.addCustomer("user_someone_else");
+    const theirs = fake.stripe.addSubscription(stray);
+    const charge = fake.stripe.addCharge(stray, { subscription: theirs });
+    const response = await handleStripeWebhook(signedRequest(disputeMessage(charge.id)), deps);
+    expect(response.status).toBe(200);
+    expect(theirs.status).toBe("active");
+    expect(notes()).toEqual([]);
+    expect(logs).toEqual([{ level: "info", line: "Stripe webhook: charge.dispute.created, about a customer no account here holds; nothing was written" }]);
+  });
+
+  it("a dispute over a charge that was no plan's bill: nothing ends and no note is sent", async () => {
+    const { deps, logs, fake, customerId, notes } = wired();
+    const plan = fake.stripe.addSubscription(customerId);
+    const charge = fake.stripe.addCharge(customerId, { subscription: null });
+    expect((await handleStripeWebhook(signedRequest(disputeMessage(charge.id)), deps)).status).toBe(200);
+    expect(plan.status).toBe("active");
+    expect(notes()).toEqual([]);
+    expect(logs).toEqual([{ level: "info", line: "Stripe webhook: charge.dispute.created, there was no plan left to end; the customer's plan was read from Stripe again" }]);
+  });
+
+  it.each([
+    ["the charge cannot be read", "chargeOf"],
+    ["the plan cannot be ended", "cancelSubscriptionNow"],
+  ] as const)("%s: 500, so the message comes again, and it then goes through with one note", async (_name, call) => {
+    const { deps, logs, fake, customerId, notes } = wired();
+    const plan = fake.stripe.addSubscription(customerId);
+    const charge = fake.stripe.addCharge(customerId, { subscription: plan });
+    fake.stripe.failNext(call, new Error(`Stripe is down for ${EMAIL}`));
+
+    const response = await handleStripeWebhook(signedRequest(disputeMessage(charge.id)), deps);
+    expect(response.status).toBe(500);
+    const text = await response.text();
+    expect(text).toBe(STRIPE_WEBHOOK_BODIES.failed);
+    expect(notes()).toEqual([]);
+    expectNothingLeaked(text, logs, [EMAIL, customerId, charge.id, "Stripe is down"]);
+
+    expect((await handleStripeWebhook(signedRequest(disputeMessage(charge.id)), deps)).status).toBe(200);
+    expect(notes()).toHaveLength(1);
+  });
+});
+
+describe("a refund or a dispute never rides on a plan message, and a plan message never ends a plan", () => {
+  it.each(PLAN_MESSAGES)("%s asks only for a fresh read: nothing is ended, noted or sent by the handler", async (type, object) => {
+    const { deps, sync, knownCustomer, chargeOf, endPlan, noteRefund, notify } = makeDeps();
+    await handleStripeWebhook(signedRequest(payloadOf(type, { ...object, refunded: true, charge: "ch_test_1" })), deps);
+    expect(sync).toHaveBeenCalledTimes(1);
+    for (const never of [knownCustomer, chargeOf, endPlan, noteRefund, notify]) expect(never).not.toHaveBeenCalled();
+  });
+});
+
+describe("the fixed words and the list of messages", () => {
+  it("the eight kinds of message Stripe is asked to send", () => {
+    expect([...STRIPE_EVENTS]).toEqual([
+      "checkout.session.completed",
+      "customer.subscription.created",
+      "customer.subscription.updated",
+      "customer.subscription.deleted",
+      "invoice.paid",
+      "invoice.payment_failed",
+      "charge.refunded",
+      "charge.dispute.created",
+    ]);
+    expect(Object.isFrozen(STRIPE_EVENTS)).toBe(true);
+  });
+
+  it("every answer is one of a few fixed bodies, and none can be changed", () => {
+    expect(Object.isFrozen(STRIPE_WEBHOOK_BODIES)).toBe(true);
+    expect(STRIPE_WEBHOOK_BODIES).toEqual({ refused: "Webhook refused", ignored: "Ignored", received: "Received", failed: "Webhook failed" });
+  });
+
+  it("the signature rides in Stripe's own header, and the secret's setting has one name", () => {
+    expect(STRIPE_SIGNATURE_HEADER).toBe("stripe-signature");
+    expect(STRIPE_WEBHOOK_SECRET_ENV).toBe("STRIPE_WEBHOOK_SECRET");
+  });
+});
+
+describe("the verifier itself", () => {
+  const body = JSON.stringify(payloadOf("invoice.paid", { customer: CUSTOMER }));
+  const header = (secret: string, atMs = NOW_MS) => Stripe.webhooks.generateTestHeaderString({ payload: body, secret, timestamp: Math.floor(atMs / 1000) });
+
+  it("answers the message cut down to what the app reads: its type, which kind of key it is for, when, and what it is about", () => {
+    expect(verifyStripeMessage(body, header(SECRET), SECRET, NOW_MS)).toEqual({ type: "invoice.paid", livemode: false, created: NOW_SECONDS, object: { customer: CUSTOMER } });
+  });
+
+  it("throws for another secret, a changed body and a stale signature", () => {
+    expect(() => verifyStripeMessage(body, header(OTHER_SECRET), SECRET, NOW_MS)).toThrow();
+    expect(() => verifyStripeMessage(`${body} `, header(SECRET), SECRET, NOW_MS)).toThrow();
+    expect(() => verifyStripeMessage(body, header(SECRET, NOW_MS - 10 * 60 * 1000), SECRET, NOW_MS)).toThrow();
+  });
+
+  it("an empty secret verifies nothing, even a message signed with an empty secret", () => {
+    expect(() => verifyStripeMessage(body, header(""), "", NOW_MS)).toThrow();
+  });
+});
+
+describe("the files themselves", () => {
+  const strip = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+  const core = strip(readFileSync(resolve(process.cwd(), "lib/billing/webhook.ts"), "utf8"));
+  const route = strip(readFileSync(resolve(process.cwd(), "app/api/webhooks/stripe/route.ts"), "utf8"));
+  const importsOf = (code: string) => [...code.matchAll(/\bfrom\s*["']([^"']+)["']/g)].map((found) => found[1]);
+
+  it("the handler imports no SDK, no database and no framework: everything arrives in its deps", () => {
+    for (const name of importsOf(core)) expect(name, name).toMatch(/^\.\/(stripe-catalog|plan-change|end-plan)$/);
+    expect(core).not.toMatch(/process\.env|console\.|Date\.now\(\)|new Date\(\)/);
+  });
+
+  it("the handler reads the request's raw text, and never parses it for itself", () => {
+    expect(core).toMatch(/await request\.text\(\)/);
+    expect(core).not.toMatch(/request\.json\(|JSON\.parse\(/);
+  });
+
+  it("nothing caught is ever handed to the log", () => {
+    expect(core).not.toMatch(/catch\s*\(/);
+    expect(route).not.toMatch(/catch\s*\(/);
+  });
+
+  it("the route asks the one factory, reads the secret by its one name, and hands the handler the request", () => {
+    expect(route).toMatch(/const deps = billingDepsForServer\(\)/);
+    expect(route).toMatch(/process\.env\[STRIPE_WEBHOOK_SECRET_ENV\]/);
+    expect(route).toMatch(/handleStripeWebhook\(/);
+    expect(route).toMatch(/syncFromStripe\(deps, /);
+    expect(route).not.toContain("STRIPE_WEBHOOK_SECRET\"");
+  });
+
+  it("the route never names the go-live switch: Stripe's messages are read whatever it says, and unlock nothing by themselves", () => {
+    expect(route).not.toMatch(/SHAPER_TIERS_LIVE|switchMode|requireEntitlements|resolveEntitlements/);
+  });
+});

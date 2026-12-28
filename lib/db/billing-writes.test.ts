@@ -1,14 +1,16 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { neon } from "@neondatabase/serverless";
+import { neon, neonConfig } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CONSENT_KIND_NEW,
   CONSENT_WINDOW_MS,
   attachCheckoutSessionStatement,
   billingRowStatement,
   billingStoreOn,
+  noteRefund,
+  noteRefundStatement,
   customerRowStatement,
   recentConsentCount,
   recentConsentCountStatement,
@@ -187,26 +189,62 @@ describe("the consent record (D-01)", () => {
   });
 });
 
-describe("the copy of a plan: the latest read of Stripe wins", () => {
-  it("writes the nine billing columns, only where the record was last written from an earlier read", () => {
-    const built = writePaidFactsStatement(testDb, "cus_test", FACTS, AT).toSQL();
+/** The eight columns that are the copy of a plan, in the order every statement names them. */
+const PLAN_COLUMN_NAMES = ["stripe_subscription_id", "paid_tier", "paid_interval", "paid_status", "paid_period_end", "paid_cancel_at", "past_due_since", "paid_plan_count"];
+
+/**
+ * A database that answers one statement with the rows it is given, and is never dialled: the driver's own request is
+ * caught before it leaves, so what is tested is how the real driver and query builder read a real answer.
+ */
+function answering(rows: unknown[][]) {
+  const sent: { query: string; params: unknown[] }[] = [];
+  neonConfig.fetchFunction = async (_address: unknown, request: { body: string }) => {
+    sent.push(JSON.parse(request.body));
+    const fields = (rows[0] ?? []).map((_value, at) => ({ name: `c${at}`, dataTypeID: 25 }));
+    return new Response(JSON.stringify({ command: "UPDATE", rowCount: rows.length, rowAsArray: true, fields, rows }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  return { database: drizzle(neon("postgresql://nobody:nothing@localhost/none"), { schema }), sent };
+}
+
+afterEach(() => {
+  neonConfig.fetchFunction = undefined;
+});
+
+describe("the copy of a plan: the latest read of Stripe wins, and one statement says what it changed (plan 29-04)", () => {
+  const built = writePaidFactsStatement(testDb, "cus_test", FACTS, AT).toSQL();
+  const WAS = PLAN_COLUMN_NAMES.map((name) => `"was"."${name}"`).join(", ");
+  const NOW = PLAN_COLUMN_NAMES.map((name) => `"account_entitlements"."${name}"`).join(", ");
+
+  it("is one statement: it locks the record, reads the plan as it was, writes the new one, and returns both", () => {
     expect(built.sql).toBe(
       'update "account_entitlements" set "stripe_subscription_id" = $1, "paid_tier" = $2, "paid_interval" = $3, "paid_status" = $4, ' +
         '"paid_period_end" = $5, "paid_cancel_at" = $6, "past_due_since" = $7, "billing_synced_at" = $8, "paid_plan_count" = $9 ' +
-        'where ("account_entitlements"."stripe_customer_id" = $10 and ("account_entitlements"."billing_synced_at" is null or ' +
-        '"account_entitlements"."billing_synced_at" < $11)) returning "clerk_user_id"',
+        `from (select "clerk_user_id", "billing_synced_at", ${PLAN_COLUMN_NAMES.map((name) => `"${name}"`).join(", ")} from "account_entitlements" ` +
+        'where "account_entitlements"."stripe_customer_id" = $10 for update) "was" ' +
+        'where ("account_entitlements"."clerk_user_id" = "was"."clerk_user_id" and ("was"."billing_synced_at" is null or "was"."billing_synced_at" < $11)) ' +
+        `returning "account_entitlements"."clerk_user_id", ${NOW}, ${WAS}`,
     );
     expect(built.params).toEqual(["sub_test", "low", "month", "active", "2027-02-10T12:00:00.000Z", null, null, AT.toISOString(), 1, "cus_test", AT.toISOString()]);
+    // One statement: nothing is read first and compared afterwards, where two writes could both see the same "before".
+    expect(built.sql.match(/\bupdate\b/g)).toHaveLength(2); // the verb, and the lock's `for update`
+    expect(built.sql).not.toContain(";");
+  });
+
+  it("the record is locked where it is read, so a second write waits and then reads what the first one wrote", () => {
+    expect(built.sql).toMatch(/from \(select [^)]* from "account_entitlements" where "account_entitlements"\."stripe_customer_id" = \$10 for update\) "was"/);
+  });
+
+  it("the guard is on the time the record was last written from Stripe, as it stood under the lock", () => {
+    expect(built.sql).toContain('("was"."billing_synced_at" is null or "was"."billing_synced_at" < $11)');
   });
 
   it("the time written and the time guarded against are the same one: when this read of Stripe began", () => {
-    const { params } = writePaidFactsStatement(testDb, "cus_test", FACTS, AT).toSQL();
-    expect(params[7]).toBe(params[10]);
+    expect(built.params[7]).toBe(built.params[10]);
   });
 
   it("it sets only billing columns: never the grant, the customer, the refund mark or the record's own dates", () => {
-    const set = columnsSet(writePaidFactsStatement(testDb, "cus_test", FACTS, AT).toSQL().sql);
-    expect(set).toEqual([
+    const columns = columnsSet(built.sql);
+    expect(columns).toEqual([
       "stripe_subscription_id",
       "paid_tier",
       "paid_interval",
@@ -218,8 +256,16 @@ describe("the copy of a plan: the latest read of Stripe wins", () => {
       "paid_plan_count",
     ]);
     for (const never of ["grant_tier", "grant_source", "grant_ends_at", "clerk_user_id", "stripe_customer_id", "refunded_at", "created_at", "updated_at"]) {
-      expect(set, never).not.toContain(never);
+      expect(columns, never).not.toContain(never);
     }
+  });
+
+  it("it never names the refund's column anywhere, to set it, read it or return it, nor the grant", () => {
+    expect(built.sql).not.toMatch(/refunded_at|grant_/);
+  });
+
+  it("it names one table and no other", () => {
+    expect([...built.sql.matchAll(/\b(?:update|from|join|into) "(\w+)"/g)].map((found) => found[1])).toEqual(["account_entitlements", "account_entitlements"]);
   });
 
   it("no plan at all is written as empty columns and a count of none", () => {
@@ -227,10 +273,106 @@ describe("the copy of a plan: the latest read of Stripe wins", () => {
     expect(writePaidFactsStatement(testDb, "cus_test", none, AT).toSQL().params.slice(0, 9)).toEqual([null, null, null, null, null, null, null, AT.toISOString(), 0]);
   });
 
-  it("answers true when a row was written and false when a newer read had already been", async () => {
-    const answering = (rows: unknown[]) => ({ update: () => ({ set: () => ({ where: () => ({ returning: async () => rows }) }) }) }) as unknown as BillingDatabase;
-    expect(await writePaidFacts(answering([{ clerkUserId: "user_test" }]), "cus_test", FACTS, AT)).toBe(true);
-    expect(await writePaidFacts(answering([]), "cus_test", FACTS, AT)).toBe(false);
+  it("answers the plan as it was and as it is, read from the one row the statement returns", async () => {
+    const { database, sent } = answering([
+      [
+        "user_test",
+        // As it is now.
+        "sub_new", "high", "year", "active", "2028-01-10 12:00:00+00", null, null, 1,
+        // As it was.
+        "sub_old", "low", "month", "past_due", "2027-01-05 12:00:00+00", "2027-01-06 12:00:00+00", "2027-01-07 12:00:00+00", 2,
+      ],
+    ]);
+    const written = await writePaidFacts(database, "cus_test", FACTS, AT);
+    expect(written).toEqual({
+      after: { subscriptionId: "sub_new", tier: "high", interval: "year", status: "active", periodEnd: new Date("2028-01-10T12:00:00.000Z"), cancelAt: null, pastDueSince: null, liveCount: 1 },
+      before: {
+        subscriptionId: "sub_old",
+        tier: "low",
+        interval: "month",
+        status: "past_due",
+        periodEnd: new Date("2027-01-05T12:00:00.000Z"),
+        cancelAt: new Date("2027-01-06T12:00:00.000Z"),
+        pastDueSince: new Date("2027-01-07T12:00:00.000Z"),
+        liveCount: 2,
+      },
+    });
+    // One request was sent for it, and it was the statement pinned above.
+    expect(sent).toHaveLength(1);
+    expect(sent[0].query).toBe(built.sql);
+  });
+
+  it("a record that held no plan reads as every column empty before", async () => {
+    const { database } = answering([["user_test", "sub_new", "low", "month", "active", "2027-02-10 12:00:00+00", null, null, 1, null, null, null, null, null, null, null, null]]);
+    const written = await writePaidFacts(database, "cus_test", FACTS, AT);
+    expect(written?.before).toEqual({ subscriptionId: null, tier: null, interval: null, status: null, periodEnd: null, cancelAt: null, pastDueSince: null, liveCount: null });
+    expect(written?.after.tier).toBe("low");
+  });
+
+  it("answers nothing when the guard stopped the write: a newer read had already been stored", async () => {
+    const { database, sent } = answering([]);
+    expect(await writePaidFacts(database, "cus_test", FACTS, AT)).toBeNull();
+    expect(sent).toHaveLength(1);
+  });
+});
+
+describe("the time of an account's latest refund (plan 29-04, D-07, T-29-23)", () => {
+  const REFUNDED_AT = new Date("2027-03-01T09:30:00.000Z");
+  const built = noteRefundStatement(testDb, "cus_test", REFUNDED_AT).toSQL();
+
+  it("is one statement: it locks the record, reads the time that stood there, writes the new one, and returns the earlier one", () => {
+    expect(built.sql).toBe(
+      'update "account_entitlements" set "refunded_at" = $1 ' +
+        'from (select "clerk_user_id", "refunded_at" from "account_entitlements" where "account_entitlements"."stripe_customer_id" = $2 for update) "was" ' +
+        'where ("account_entitlements"."clerk_user_id" = "was"."clerk_user_id" and ("was"."refunded_at" is null or "was"."refunded_at" < $3)) ' +
+        'returning "account_entitlements"."clerk_user_id", "was"."refunded_at"',
+    );
+    expect(built.params).toEqual([REFUNDED_AT.toISOString(), "cus_test", REFUNDED_AT.toISOString()]);
+    expect(built.sql).not.toContain(";");
+  });
+
+  it("it sets one column and no other: never the plan, the grant, the customer or the time of the last read", () => {
+    expect(columnsSet(built.sql)).toEqual(["refunded_at"]);
+  });
+
+  it("it is guarded on that same column: only where no refund is stored or the stored one is earlier", () => {
+    expect(built.sql).toContain('("was"."refunded_at" is null or "was"."refunded_at" < $3)');
+    // The time written and the time guarded against are the same one, so the same message a second time writes nothing.
+    expect(built.params[0]).toBe(built.params[2]);
+    // It is not held back by the plan's own guard: a refund is noted whenever Stripe was last read.
+    expect(built.sql).not.toContain("billing_synced_at");
+  });
+
+  it("it returns the earlier value, the one that stood there under the lock, and not the one it just wrote", () => {
+    expect(built.sql).toMatch(/returning "account_entitlements"\."clerk_user_id", "was"\."refunded_at"$/);
+  });
+
+  it("it names one table and no other", () => {
+    expect([...built.sql.matchAll(/\b(?:update|from|join|into) "(\w+)"/g)].map((found) => found[1])).toEqual(["account_entitlements", "account_entitlements"]);
+  });
+
+  it("a first refund answers that none stood there before", async () => {
+    const { database, sent } = answering([["user_test", null]]);
+    expect(await noteRefund(database, "cus_test", REFUNDED_AT)).toEqual({ before: null });
+    expect(sent).toHaveLength(1);
+    expect(sent[0].query).toBe(built.sql);
+  });
+
+  it("a later refund answers the time of the earlier one", async () => {
+    const { database } = answering([["user_test", "2027-02-01 08:00:00+00"]]);
+    expect(await noteRefund(database, "cus_test", REFUNDED_AT)).toEqual({ before: new Date("2027-02-01T08:00:00.000Z") });
+  });
+
+  it("the same time again, an earlier one, or a customer no record holds: nothing is written and nothing is answered", async () => {
+    const { database } = answering([]);
+    expect(await noteRefund(database, "cus_test", REFUNDED_AT)).toBeNull();
+  });
+
+  it("it is the only statement in the file that writes the refund's time", () => {
+    const source = readFileSync(resolve(process.cwd(), "lib/db/billing-writes.ts"), "utf8");
+    const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+    expect(code.match(/\.set\(\{[^}]*\brefundedAt\b/g)).toHaveLength(1);
+    expect(code).not.toMatch(/refunded_at/);
   });
 });
 
@@ -255,7 +397,7 @@ describe("the file itself", () => {
   it("billingStoreOn binds every function to the one database it is handed", async () => {
     const store = billingStoreOn(testDb);
     expect(Object.keys(store).sort()).toEqual(
-      ["attachCheckoutSession", "recentConsentCount", "recordConsent", "rememberCustomer", "replaceCustomer", "rowOfCustomer", "rowOfOwner", "writePaidFacts"],
+      ["attachCheckoutSession", "noteRefund", "recentConsentCount", "recordConsent", "rememberCustomer", "replaceCustomer", "rowOfCustomer", "rowOfOwner", "writePaidFacts"],
     );
   });
 });

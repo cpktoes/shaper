@@ -9,13 +9,21 @@
  * - **The consent record** (`billing_consents`): one row each time a shaper ticks the agreement window's box, written
  *   before Stripe is asked for anything (D-01).
  *
- * Three rules, each pinned as SQL in `billing-writes.test.ts`:
+ * Five rules, each pinned as SQL in `billing-writes.test.ts`:
  *
  * - **One customer per account.** `rememberCustomer` is one statement that keeps a customer id already stored and
  *   answers the one that is stored, so two tabs pressing Choose at once end up with the same customer.
  * - **The latest read of Stripe wins.** `writePaidFacts` writes only where the record was last written from an
  *   earlier read (`billing_synced_at` is empty or before this read began). Stripe's messages can arrive late, twice
  *   and out of order; an older read can never overwrite a newer one.
+ * - **One statement says what it changed** (plan 29-04). `writePaidFacts` locks the record, reads the plan as it was,
+ *   writes the new one and answers both, all in the one statement. The founder's note is decided from that answer, so
+ *   two reads of Stripe at the same moment can never both find "no plan before" and send two notes: the second one
+ *   waits for the first, and then finds the plan already there.
+ * - **A refund's time is written in one place** (plan 29-04, D-07). `noteRefund` is the only statement in the app that
+ *   writes it. It keeps the latest refund's time, and answers the time that stood there before, so the founder's note
+ *   can say whether this account was refunded before and the same message arriving twice writes nothing the second
+ *   time. No plan column is read or written by it, and the plan's own write never touches the refund's time.
  * - **Nothing here writes a board.** A plan starting, ending or failing changes what a shaper may do next, and never
  *   a board they have (`lib/db/board-limits-source.test.ts` follows this file's imports and holds that).
  *
@@ -55,6 +63,24 @@ export interface PaidFactsToWrite {
   cancelAt: Date | null;
   pastDueSince: Date | null;
   liveCount: number;
+}
+
+/** The copy of a plan as the record holds it. Every value is as stored; null where the record holds none. */
+export interface PlanCopy {
+  subscriptionId: string | null;
+  tier: string | null;
+  interval: string | null;
+  status: string | null;
+  periodEnd: Date | null;
+  cancelAt: Date | null;
+  pastDueSince: Date | null;
+  liveCount: number | null;
+}
+
+/** What one write of a plan's copy changed: the copy as it stood under the lock, and as it is now. */
+export interface PaidFactsWritten {
+  before: PlanCopy;
+  after: PlanCopy;
 }
 
 /** One yes: who agreed, to which plan and price, and the words they were shown. */
@@ -174,10 +200,34 @@ export function recentConsentCountStatement(database: BillingDatabase, clerkUser
 }
 
 /**
- * Writes the copy of a customer's plan, only where the record was last written from an earlier read of Stripe. Only
- * the billing columns are set: the grant, the customer id and the record's own dates are left as they are.
+ * Writes the copy of a customer's plan and answers what it changed, in one statement (see the header).
+ *
+ * The record is read inside the statement and locked there (`for update`), so a second write for the same customer
+ * waits for this one and then reads what this one wrote. The write lands only where the record, as it stood under the
+ * lock, was last written from an earlier read of Stripe; where it does not land, no row comes back.
+ *
+ * Only the billing columns are set: the grant, the customer id, the refund's time and the record's own dates are left
+ * as they are, and none of them is read or returned either.
  */
 export function writePaidFactsStatement(database: BillingDatabase, stripeCustomerId: string, facts: PaidFactsToWrite, fetchedAt: Date) {
+  const was = database
+    .select({
+      clerkUserId: accountEntitlements.clerkUserId,
+      billingSyncedAt: accountEntitlements.billingSyncedAt,
+      stripeSubscriptionId: accountEntitlements.stripeSubscriptionId,
+      paidTier: accountEntitlements.paidTier,
+      paidInterval: accountEntitlements.paidInterval,
+      paidStatus: accountEntitlements.paidStatus,
+      paidPeriodEnd: accountEntitlements.paidPeriodEnd,
+      paidCancelAt: accountEntitlements.paidCancelAt,
+      pastDueSince: accountEntitlements.pastDueSince,
+      paidPlanCount: accountEntitlements.paidPlanCount,
+    })
+    .from(accountEntitlements)
+    .where(eq(accountEntitlements.stripeCustomerId, stripeCustomerId))
+    .for("update")
+    .as("was");
+
   return database
     .update(accountEntitlements)
     .set({
@@ -191,13 +241,50 @@ export function writePaidFactsStatement(database: BillingDatabase, stripeCustome
       paidPlanCount: facts.liveCount,
       billingSyncedAt: fetchedAt,
     })
-    .where(
-      and(
-        eq(accountEntitlements.stripeCustomerId, stripeCustomerId),
-        or(isNull(accountEntitlements.billingSyncedAt), lt(accountEntitlements.billingSyncedAt, fetchedAt)),
-      ),
-    )
-    .returning({ clerkUserId: accountEntitlements.clerkUserId });
+    .from(was)
+    .where(and(eq(accountEntitlements.clerkUserId, was.clerkUserId), or(isNull(was.billingSyncedAt), lt(was.billingSyncedAt, fetchedAt))))
+    .returning({
+      clerkUserId: accountEntitlements.clerkUserId,
+      // As it is now.
+      subscriptionId: accountEntitlements.stripeSubscriptionId,
+      tier: accountEntitlements.paidTier,
+      interval: accountEntitlements.paidInterval,
+      status: accountEntitlements.paidStatus,
+      periodEnd: accountEntitlements.paidPeriodEnd,
+      cancelAt: accountEntitlements.paidCancelAt,
+      pastDueSince: accountEntitlements.pastDueSince,
+      liveCount: accountEntitlements.paidPlanCount,
+      // As it was, under the lock.
+      wasSubscriptionId: was.stripeSubscriptionId,
+      wasTier: was.paidTier,
+      wasInterval: was.paidInterval,
+      wasStatus: was.paidStatus,
+      wasPeriodEnd: was.paidPeriodEnd,
+      wasCancelAt: was.paidCancelAt,
+      wasPastDueSince: was.pastDueSince,
+      wasLiveCount: was.paidPlanCount,
+    });
+}
+
+/**
+ * Notes the time of a refund on the record that holds a customer, and answers the time that stood there before, in
+ * one statement. The record is locked where it is read, as in `writePaidFactsStatement`. It writes only where no
+ * refund is stored or the stored one is earlier; where it does not write, no row comes back.
+ */
+export function noteRefundStatement(database: BillingDatabase, stripeCustomerId: string, refundedAt: Date) {
+  const was = database
+    .select({ clerkUserId: accountEntitlements.clerkUserId, refundedAt: accountEntitlements.refundedAt })
+    .from(accountEntitlements)
+    .where(eq(accountEntitlements.stripeCustomerId, stripeCustomerId))
+    .for("update")
+    .as("was");
+
+  return database
+    .update(accountEntitlements)
+    .set({ refundedAt })
+    .from(was)
+    .where(and(eq(accountEntitlements.clerkUserId, was.clerkUserId), or(isNull(was.refundedAt), lt(was.refundedAt, refundedAt))))
+    .returning({ clerkUserId: accountEntitlements.clerkUserId, before: was.refundedAt });
 }
 
 /** The billing columns of an account's record, or null when the account has no record. */
@@ -252,10 +339,50 @@ export async function recentConsentCount(database: BillingDatabase, clerkUserId:
   return Number(row?.count ?? 0);
 }
 
-/** Writes the copy of a customer's plan. True when a row was written, false when a newer read had already been. */
-export async function writePaidFacts(database: BillingDatabase, stripeCustomerId: string, facts: PaidFactsToWrite, fetchedAt: Date): Promise<boolean> {
-  const written = await writePaidFactsStatement(database, stripeCustomerId, facts, fetchedAt);
-  return written.length > 0;
+/**
+ * Writes the copy of a customer's plan. Answers the copy as it was and as it is, or null when nothing was written: a
+ * newer read of Stripe had already been stored, or no record holds the customer.
+ */
+export async function writePaidFacts(
+  database: BillingDatabase,
+  stripeCustomerId: string,
+  facts: PaidFactsToWrite,
+  fetchedAt: Date,
+): Promise<PaidFactsWritten | null> {
+  const [row] = await writePaidFactsStatement(database, stripeCustomerId, facts, fetchedAt);
+  if (!row) return null;
+  return {
+    before: {
+      subscriptionId: row.wasSubscriptionId,
+      tier: row.wasTier,
+      interval: row.wasInterval,
+      status: row.wasStatus,
+      periodEnd: row.wasPeriodEnd,
+      cancelAt: row.wasCancelAt,
+      pastDueSince: row.wasPastDueSince,
+      liveCount: row.wasLiveCount,
+    },
+    after: {
+      subscriptionId: row.subscriptionId,
+      tier: row.tier,
+      interval: row.interval,
+      status: row.status,
+      periodEnd: row.periodEnd,
+      cancelAt: row.cancelAt,
+      pastDueSince: row.pastDueSince,
+      liveCount: row.liveCount,
+    },
+  };
+}
+
+/**
+ * Notes the time of a refund on a customer's record. Answers the time of the refund that stood there before (null for
+ * a first refund), or null when nothing was written: that refund or a later one is already noted, or no record holds
+ * the customer.
+ */
+export async function noteRefund(database: BillingDatabase, stripeCustomerId: string, refundedAt: Date): Promise<{ before: Date | null } | null> {
+  const [row] = await noteRefundStatement(database, stripeCustomerId, refundedAt);
+  return row ? { before: row.before } : null;
 }
 
 /**
@@ -270,7 +397,10 @@ export interface BillingStore {
   recordConsent(consent: ConsentToRecord): Promise<string>;
   attachCheckoutSession(consentId: string, checkoutSessionId: string): Promise<void>;
   recentConsentCount(clerkUserId: string, now: Date): Promise<number>;
-  writePaidFacts(stripeCustomerId: string, facts: PaidFactsToWrite, fetchedAt: Date): Promise<boolean>;
+  /** Null when nothing was written. Otherwise the plan's copy as it was and as it is, from the one statement. */
+  writePaidFacts(stripeCustomerId: string, facts: PaidFactsToWrite, fetchedAt: Date): Promise<PaidFactsWritten | null>;
+  /** Null when nothing was written. Otherwise the time of the refund noted before this one, or null for a first refund. */
+  noteRefund(stripeCustomerId: string, refundedAt: Date): Promise<{ before: Date | null } | null>;
 }
 
 /** The functions above, bound to one database. */
@@ -284,5 +414,6 @@ export function billingStoreOn(database: BillingDatabase): BillingStore {
     attachCheckoutSession: (consentId, checkoutSessionId) => attachCheckoutSession(database, consentId, checkoutSessionId),
     recentConsentCount: (clerkUserId, now) => recentConsentCount(database, clerkUserId, now),
     writePaidFacts: (stripeCustomerId, facts, fetchedAt) => writePaidFacts(database, stripeCustomerId, facts, fetchedAt),
+    noteRefund: (stripeCustomerId, refundedAt) => noteRefund(database, stripeCustomerId, refundedAt),
   };
 }

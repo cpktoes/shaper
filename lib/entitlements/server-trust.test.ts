@@ -875,10 +875,14 @@ function inventedRoute(path: string, source: string): string[] {
 }
 
 describe("no route handler hands anything out on a tier it could not read, or on the request's word (Phase 26, SRV-01; WR-04's remainder)", () => {
-  it("the walk found the route handlers: the blank catalogue, the Clerk webhook and the Pro files, at least", () => {
+  // Plan 29-04 added the Stripe webhook to this list on purpose: it is the fourth route handler, and the one a plan's
+  // news arrives by, so the walk must be seen to read it.
+  it("the walk found the route handlers: the blank catalogue, the two webhooks and the Pro files, at least", () => {
     const paths = ROUTE_FILES.map((file) => file.path);
-    expect(paths.length).toBeGreaterThanOrEqual(3);
-    expect(paths).toEqual(expect.arrayContaining(["app/api/blank-catalog/route.ts", "app/api/webhooks/clerk/route.ts", "app/api/pro-files/route.ts"]));
+    expect(paths.length).toBeGreaterThanOrEqual(4);
+    expect(paths).toEqual(
+      expect.arrayContaining(["app/api/blank-catalog/route.ts", "app/api/webhooks/clerk/route.ts", "app/api/webhooks/stripe/route.ts", "app/api/pro-files/route.ts"]),
+    );
     // Every one of them has an HTTP method this scan read to its end.
     for (const file of ROUTE_FILES) {
       const methods = functionsIn(file.path, file.source).filter((fn) => fn.exported && (HTTP_METHODS as readonly string[]).includes(fn.name));
@@ -1006,6 +1010,24 @@ describe("no route handler hands anything out on a tier it could not read, or on
     ["reads the tier in an arrow function at the top of the file", "const allowed = (tier: Answer) => tier.entitlements.has(F);\n\nexport async function POST() {\n  const tier = await resolveEntitlements();\n  if (tier.unreadable) return refuse();\n  return allowed(tier) ? file() : refuse();\n}\n", "outside a function this scan can read"],
   ])("an invented route that %s is refused, because this scan could not vouch for it", (_name, source, expected) => {
     expect(handlerShapeViolation("app/api/invented/route.ts", source)).toContain(expected);
+  });
+
+  it("the Stripe webhook reads no tier and takes nothing about one from the request: a message only names a customer (Phase 29, plan 29-04)", () => {
+    const WEBHOOK = "app/api/webhooks/stripe/route.ts";
+    const route = HANDLER_FILES.find((file) => file.path === WEBHOOK);
+    expect(route).toBeDefined();
+    // It asks the tier nothing, so it can hand nothing out on one it could not read.
+    expect(TIER_READERS.filter(({ path }) => path === WEBHOOK)).toEqual([]);
+    expect(handlerShapeViolation(WEBHOOK, route!.source)).toBeNull();
+    expect(requestTierViolation(WEBHOOK, route!.source)).toBeNull();
+    // The route itself reads nothing from the request: no form, no JSON, no header, no search text. It hands the
+    // request whole to the handler, which checks Stripe's signature before reading a word of it.
+    const code = codeOnly(route!.source);
+    expect(code).not.toMatch(/\brequest\s*\.\s*(?:formData|json|text|headers|url|nextUrl)\b/);
+    expect(code.match(/\bhandleStripeWebhook\s*\(\s*request\s*,/g) ?? []).toHaveLength(2);
+    // And the same scan does catch a webhook that takes a tier from what it was sent.
+    const invented = 'export async function POST(request: Request) {\n  const body = await request.json();\n  return body.tier === "high" ? unlock() : refuse();\n}\n';
+    expect(requestTierViolation(WEBHOOK, invented)).toContain("reads tier from the request");
   });
 
   it("the real serving code stops with a refusal before it looks at what the tier includes", () => {

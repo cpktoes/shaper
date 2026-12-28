@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FAKE_START, fakeBilling } from "./__fixtures__/fake-billing";
-import { syncForOwner, syncFromStripe } from "./sync";
+import { syncForOwner, syncFromStripe, type SyncDeps } from "./sync";
 
 /**
  * Reading a customer's plan from Stripe and writing the copy (Phase 29, plan 29-01), pinned as sentences about a
@@ -252,6 +252,239 @@ describe("the latest read of Stripe wins", () => {
     Object.assign(row(), { billingSyncedAt: fake.clock.peek() });
     expect(await syncFromStripe(fake.deps, customerId)).toMatchObject({ kind: "synced", written: false });
     expect(row().paidTier).toBeNull();
+  });
+});
+
+describe("the founder's note is sent by whichever read makes the change, once (D-09)", () => {
+  /** Holds each read of Stripe at the moment Stripe has answered and nothing has been written, until the test lets it go. */
+  function holdAfterStripeAnswers(fake: ReturnType<typeof fakeBilling>) {
+    const held: (() => void)[] = [];
+    const ask = fake.deps.stripe.listSubscriptions;
+    fake.deps.stripe.listSubscriptions = async (customerId) => {
+      const listed = await ask(customerId);
+      await new Promise<void>((letGo) => held.push(letGo));
+      return listed;
+    };
+    return held;
+  }
+
+  it("a plan that was paid for: one note, for a new plan, naming the customer it is about", async () => {
+    const { fake, customerId } = account();
+    fake.stripe.addSubscription(customerId);
+    const outcome = await syncFromStripe(fake.deps, customerId);
+    expect(fake.notes).toEqual([{ change: { kind: "new-plan", tier: "low", interval: "month" }, stripeCustomerId: customerId }]);
+    expect(outcome.kind === "synced" && outcome.changes).toEqual([{ kind: "new-plan", tier: "low", interval: "month" }]);
+  });
+
+  it("the note is sent after the write, never before it", async () => {
+    const { fake, customerId, row } = account();
+    fake.stripe.addSubscription(customerId);
+    const storedWhenTold: (string | null)[] = [];
+    const notify = vi.fn(() => {
+      storedWhenTold.push(row().paidTier);
+    });
+    await syncFromStripe({ ...fake.deps, notify }, customerId);
+    expect(storedWhenTold).toEqual(["low"]);
+  });
+
+  it("the shaper's return first, then Stripe's message: one note in all", async () => {
+    const { fake, customerId } = account();
+    fake.stripe.addSubscription(customerId);
+    const returned = await syncForOwner(fake.deps, USER);
+    const message = await syncFromStripe(fake.deps, customerId);
+    expect(fake.notes).toHaveLength(1);
+    expect(fake.notes[0].change.kind).toBe("new-plan");
+    expect(returned.kind === "synced" && returned.changes).toHaveLength(1);
+    expect(message).toMatchObject({ kind: "synced", written: true, changes: [] });
+  });
+
+  it("Stripe's message first, then the shaper's return: one note in all", async () => {
+    const { fake, customerId } = account();
+    fake.stripe.addSubscription(customerId);
+    const message = await syncFromStripe(fake.deps, customerId);
+    const returned = await syncForOwner(fake.deps, USER);
+    expect(fake.notes).toHaveLength(1);
+    expect(message.kind === "synced" && message.changes).toHaveLength(1);
+    expect(returned).toMatchObject({ kind: "synced", written: true, changes: [] });
+  });
+
+  it("two reads at once, the later one written first: one note, and the earlier read is left out by the guard", async () => {
+    const { fake, customerId, row } = account();
+    fake.stripe.addSubscription(customerId);
+    const held = holdAfterStripeAnswers(fake);
+    const earlier = syncFromStripe(fake.deps, customerId);
+    const later = syncFromStripe(fake.deps, customerId);
+    await vi.waitFor(() => expect(held).toHaveLength(2));
+
+    held[1]();
+    expect(await later).toMatchObject({ kind: "synced", written: true });
+    held[0]();
+    expect(await earlier).toMatchObject({ kind: "synced", written: false, changes: [] });
+
+    expect(fake.notes).toHaveLength(1);
+    expect(row()).toMatchObject({ paidTier: "low", paidStatus: "active" });
+  });
+
+  it("two reads at once, the earlier one written first: one note, because the later write finds nothing changed", async () => {
+    const { fake, customerId, row } = account();
+    fake.stripe.addSubscription(customerId);
+    const held = holdAfterStripeAnswers(fake);
+    const earlier = syncFromStripe(fake.deps, customerId);
+    const later = syncFromStripe(fake.deps, customerId);
+    await vi.waitFor(() => expect(held).toHaveLength(2));
+
+    held[0]();
+    expect(await earlier).toMatchObject({ kind: "synced", written: true });
+    held[1]();
+    expect(await later).toMatchObject({ kind: "synced", written: true, changes: [] });
+
+    expect(fake.notes).toHaveLength(1);
+    expect(row()).toMatchObject({ paidTier: "low", paidStatus: "active" });
+  });
+
+  it("the note is decided by what the write found stored, not by what this read saw when it began", async () => {
+    const { fake, customerId } = account();
+    fake.stripe.addSubscription(customerId);
+    const held = holdAfterStripeAnswers(fake);
+    // Both reads began when the record was empty. Had each compared against that, there would be two notes.
+    const first = syncFromStripe(fake.deps, customerId);
+    const second = syncFromStripe(fake.deps, customerId);
+    await vi.waitFor(() => expect(held).toHaveLength(2));
+    held[0]();
+    held[1]();
+    await Promise.all([first, second]);
+    expect(fake.notes).toHaveLength(1);
+  });
+
+  it("a move up, once it is paid for: one note", async () => {
+    const { fake, customerId } = account();
+    const plan = fake.stripe.addSubscription(customerId);
+    await syncFromStripe(fake.deps, customerId);
+    fake.notes.length = 0;
+
+    plan.items.data[0].price.product = fake.stripe.prices.find((price) => price.lookupKey === "high_month")!.product;
+    plan.latest_invoice = { status: "open", created: seconds(fake.clock.peek()) };
+    await syncFromStripe(fake.deps, customerId);
+    expect(fake.notes).toEqual([]);
+
+    plan.latest_invoice = { status: "paid", created: seconds(fake.clock.peek()) };
+    await syncFromStripe(fake.deps, customerId);
+    await syncFromStripe(fake.deps, customerId);
+    expect(fake.notes.map((note) => note.change)).toEqual([{ kind: "moved-up", tier: "high", interval: "month" }]);
+  });
+
+  it("a cancellation: one note when the plan is set to stop, with the day, and none when it then ends", async () => {
+    const { fake, customerId } = account();
+    const plan = fake.stripe.addSubscription(customerId);
+    await syncFromStripe(fake.deps, customerId);
+    fake.notes.length = 0;
+
+    plan.cancel_at = plan.items.data[0].current_period_end;
+    await syncFromStripe(fake.deps, customerId);
+    await syncFromStripe(fake.deps, customerId);
+    expect(fake.notes.map((note) => note.change)).toEqual([{ kind: "cancelled", tier: "low", interval: "month", endsAt: new Date(plan.cancel_at * 1000) }]);
+
+    Object.assign(plan, { status: "canceled", ended_at: plan.cancel_at, canceled_at: plan.cancel_at });
+    await syncFromStripe(fake.deps, customerId);
+    expect(fake.notes).toHaveLength(1);
+  });
+
+  it("a second live plan: one note when it first appears, and none on the next read", async () => {
+    const { fake, customerId } = account();
+    fake.stripe.addSubscription(customerId, { lookupKey: "high_month" });
+    await syncFromStripe(fake.deps, customerId);
+    fake.notes.length = 0;
+
+    fake.stripe.addSubscription(customerId, { lookupKey: "low_month" });
+    const found = await syncFromStripe(fake.deps, customerId);
+    expect(found.kind === "synced" && found.changes).toEqual([{ kind: "two-plans", tier: "high", interval: "month" }]);
+    await syncFromStripe(fake.deps, customerId);
+    expect(fake.notes.map((note) => note.change.kind)).toEqual(["two-plans"]);
+  });
+
+  it("a renewal, a failed card, a payment that restores the plan and a plan ending send nothing", async () => {
+    const { fake, customerId } = account();
+    const plan = fake.stripe.addSubscription(customerId);
+    await syncFromStripe(fake.deps, customerId);
+    fake.notes.length = 0;
+
+    plan.items.data[0].current_period_end += 30 * 24 * 60 * 60;
+    await syncFromStripe(fake.deps, customerId);
+    Object.assign(plan, { status: "past_due", latest_invoice: { status: "open", created: seconds(fake.clock.peek()) } });
+    await syncFromStripe(fake.deps, customerId);
+    Object.assign(plan, { status: "active", latest_invoice: { status: "paid", created: seconds(fake.clock.peek()) } });
+    await syncFromStripe(fake.deps, customerId);
+    Object.assign(plan, { status: "canceled", ended_at: seconds(fake.clock.peek()) });
+    await syncFromStripe(fake.deps, customerId);
+    expect(fake.notes).toEqual([]);
+  });
+
+  it("a plan that ended and is bought again is exactly one new plan", async () => {
+    const { fake, customerId } = account();
+    const old = fake.stripe.addSubscription(customerId);
+    await syncFromStripe(fake.deps, customerId);
+    Object.assign(old, { status: "canceled", ended_at: seconds(fake.clock.peek()) });
+    await syncFromStripe(fake.deps, customerId);
+    fake.notes.length = 0;
+
+    fake.clock.advance(DAY);
+    fake.stripe.addSubscription(customerId, { lookupKey: "high_month" });
+    await syncFromStripe(fake.deps, customerId);
+    await syncFromStripe(fake.deps, customerId);
+    expect(fake.notes.map((note) => note.change)).toEqual([{ kind: "new-plan", tier: "high", interval: "month" }]);
+  });
+
+  it("a note that throws changes neither the write nor the answer", async () => {
+    const { fake, customerId, row } = account();
+    fake.stripe.addSubscription(customerId);
+    const notify = vi.fn(() => {
+      throw new Error("the mail is down");
+    });
+    const outcome = await syncFromStripe({ ...fake.deps, notify }, customerId);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(outcome).toMatchObject({ kind: "synced", written: true, changes: [{ kind: "new-plan", tier: "low", interval: "month" }] });
+    expect(outcome.kind === "synced" && outcome.standing?.tier).toBe("low");
+    expect(row()).toMatchObject({ paidTier: "low", paidStatus: "active" });
+  });
+
+  it("a note that fails later, as a rejected promise, changes nothing either, and the next note is still tried", async () => {
+    const { fake, customerId } = account();
+    fake.stripe.addSubscription(customerId, { cancel_at: seconds(fake.clock.peek()) + 30 * 24 * 60 * 60 });
+    const notify = vi.fn(async () => Promise.reject(new Error("the mail is down")));
+    const outcome = await syncFromStripe({ ...fake.deps, notify }, customerId);
+    // A new plan already set to stop is two changes: each is tried in its own guard.
+    expect(notify).toHaveBeenCalledTimes(2);
+    expect(outcome.kind === "synced" && outcome.changes.map((change) => change.kind)).toEqual(["new-plan", "cancelled"]);
+  });
+
+  it("the outcome of a note is never read: a note that answers something odd changes nothing", async () => {
+    const { fake, customerId } = account();
+    fake.stripe.addSubscription(customerId);
+    const notify = vi.fn(() => "failed" as unknown as void);
+    expect(await syncFromStripe({ ...fake.deps, notify }, customerId)).toMatchObject({ kind: "synced", written: true });
+  });
+
+  it("nothing is sent for a customer no account holds, or when Stripe could not be read", async () => {
+    const fake = fakeBilling();
+    const stray = fake.stripe.addCustomer("user_someone_else");
+    fake.stripe.addSubscription(stray);
+    await syncFromStripe(fake.deps, stray);
+
+    const customerId = fake.stripe.addCustomer(USER);
+    fake.store.addRow(USER, { stripeCustomerId: customerId });
+    fake.stripe.addSubscription(customerId);
+    fake.stripe.failNext("listSubscriptions", new Error("Stripe is down"));
+    await expect(syncFromStripe(fake.deps, customerId)).rejects.toThrow("Stripe is down");
+    expect(fake.notes).toEqual([]);
+  });
+
+  it("a sync cannot be handed dependencies with no note in them: the type checker refuses it", () => {
+    const { fake } = account();
+    const { notify: _notify, ...without } = fake.deps;
+    void _notify;
+    // @ts-expect-error notify is required, so no caller of the sync can leave the founder's note out.
+    const refused: SyncDeps = without;
+    expect("notify" in refused).toBe(false);
   });
 });
 
