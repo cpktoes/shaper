@@ -456,7 +456,7 @@ Cross-cutting constraints: with the switch off or at `interim` nothing a shaper 
   3. After dropping to a lower tier, every board over the new limit still opens, edits and prints, private boards stay private, nothing is deleted, hidden or published, and only new boards are blocked.
   4. An account holding 100 boards still opens the home page and its Board Rack on a phone without a long wait, measured.
 
-**Plans**: 10/12 plans executed in 7 waves (planned 2026-12-27; research rulings D-13..D-22, three of them the founder's own words; no UI-SPEC on his word, the pictures he picked stand in; the checker found faults on three looks and passed the fourth; 28-01's 26-file tracer accepted as one first slice). Executors: fable on the server's limit path, opus for screens and words, sonnet for the race script and the closing gate.
+**Plans**: 11/12 plans executed in 7 waves (planned 2026-12-27; research rulings D-13..D-22, three of them the founder's own words; no UI-SPEC on his word, the pictures he picked stand in; the checker found faults on three looks and passed the fourth; 28-01's 26-file tracer accepted as one first slice). Executors: fable on the server's limit path, opus for screens and words, sonnet for the race script and the closing gate.
 
 **Wave 1**
 
@@ -485,7 +485,7 @@ Cross-cutting constraints: with the switch off or at `interim` nothing a shaper 
 
 **Wave 6** *(the founder's wording ruling D-23, 2026-12-27; blocked on Wave 5 completion)*
 
-- [ ] 28-12-PLAN.md — Wherever the app points at a plan it says "the GOOD plan", "the EPIC plan"
+- [x] 28-12-PLAN.md — Wherever the app points at a plan it says "the GOOD plan", "the EPIC plan"
 
 **Wave 7** *(blocked on Wave 6 completion)*
 
@@ -591,7 +591,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 25. One Tier Table Behind Every Check | 8/8 | Complete    | 2026-12-22 |
 | 26. Pro Files Built on the Server | 9/9 | Complete    | 2026-12-24 |
 | 27. Tier Names, the Pricing Page and the Locks in the Page | 16/16 | Complete    | 2026-12-26 |
-| 28. Saved-Board Limits That Never Take a Board Away | 10/12 | In Progress|  |
+| 28. Saved-Board Limits That Never Take a Board Away | 11/12 | In Progress|  |
 | 29. Paying — Checkout, Managing a Plan and the Emails | 0/0 | Not started | — |
 | 30. The Founders' Reward | 0/0 | Not started | — |
 | 31. Terms, Privacy, a Billing FAQ and Telling the Shapers | 0/0 | Not started | — |
