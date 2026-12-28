@@ -22,9 +22,16 @@ import Stripe from "stripe";
 import type { StripeInvoiceLike, StripeSubscriptionLike } from "./plan-state";
 import { STRIPE_KEY_ENV, classifyStripeKey, redactStripeKeys, type StripeKeyMode } from "./stripe-catalog";
 import type { BillingStripe, CheckoutSessionLike, StripePriceLike } from "./sync";
+import type { StripeMessage } from "./webhook";
 
 /** Vercel's name for the live site's environment. */
 export const LIVE_SITE_ENV = "production";
+
+/**
+ * The setting that holds the secret Stripe signs its messages with (plan 29-04). Only its name lives here: the webhook
+ * route reads the value and hands it to `verifyStripeMessage`, and this file never reads it.
+ */
+export const STRIPE_WEBHOOK_SECRET_ENV = "STRIPE_WEBHOOK_SECRET";
 
 /** How many of a customer's plans, prices or open checkouts are asked for at once. Far more than any account has. */
 const PAGE = 100;
@@ -142,6 +149,20 @@ export function billingStripeOn(client: Stripe): BillingStripe {
       await client.checkout.sessions.expire(sessionId);
     },
   };
+}
+
+/**
+ * Checks that a message is Stripe's own, with the SDK's verifier, and answers it cut down to what the app reads
+ * (plan 29-04). `body` is the request's text exactly as it arrived: the signature is over those very bytes, so it is
+ * checked before anything is parsed. Throws for a wrong or missing signature, a body changed after signing, and a
+ * signature older than Stripe's own five minutes at `receivedAtMs`. An empty secret verifies nothing.
+ *
+ * Needs no key: only the signing secret, which is handed in. Nothing thrown here is ever logged by a caller.
+ */
+export function verifyStripeMessage(body: string, signatureHeader: string, secret: string, receivedAtMs: number): StripeMessage {
+  if (secret === "") throw new Error("billing: no signing secret, so no message can be verified");
+  const event = Stripe.webhooks.constructEvent(body, signatureHeader, secret, undefined, undefined, receivedAtMs);
+  return { type: event.type, livemode: event.livemode, created: event.created, object: event.data.object };
 }
 
 /** The settings the key is read from: the process's own, or a stand-in handed in by a test. */

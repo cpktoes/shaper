@@ -16,11 +16,18 @@
 
 import { db } from "@/lib/db/client";
 import { billingStoreOn } from "@/lib/db/billing-writes";
+import type { StripeKeyMode } from "./stripe-catalog";
 import { stripeForServer } from "./stripe-client";
 import type { SyncDeps } from "./sync";
 
-export function billingDepsForServer(): SyncDeps | null {
+/** What a real request is handed: what every sync and checkout needs, and what only Stripe's own messages need beside it. */
+export interface BillingServerDeps extends SyncDeps {
+  /** Which kind of key this server holds. A message from Stripe for the other kind is turned away. */
+  mode: StripeKeyMode;
+}
+
+export function billingDepsForServer(): BillingServerDeps | null {
   const made = stripeForServer();
   if (made === null) return null;
-  return { stripe: made.stripe, store: billingStoreOn(db), now: () => new Date() };
+  return { stripe: made.stripe, store: billingStoreOn(db), now: () => new Date(), mode: made.mode };
 }

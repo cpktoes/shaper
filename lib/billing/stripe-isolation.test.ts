@@ -67,7 +67,12 @@ export const PURE_BILLING_MODULES = [
  * The server's ways in to Stripe (Phase 29): the Server Action files and route files that may reach a billing file that
  * imports the SDK. See the header. Each is held to be a `"use server"` file or a route file. A plan that adds one adds it here.
  */
-export const SERVER_ENTRY_POINTS = ["app/actions/billing.ts"];
+export const SERVER_ENTRY_POINTS = [
+  "app/actions/billing.ts",
+  // Plan 29-04: the address Stripe posts its own messages to. A route file, so nothing imports it. It reads the signing
+  // secret's name and Stripe's verifier from the client file, which is why it is named here.
+  "app/api/webhooks/stripe/route.ts",
+];
 
 /** The key's setting, by either of the two names the code has for it: the setting's own, and the constant that holds it. */
 const KEY_SETTING = /\bSTRIPE_SECRET_KEY\b|\bSTRIPE_KEY_ENV\b/;
@@ -388,8 +393,16 @@ describe("who may import Stripe's SDK (SC4, T-24-05)", () => {
     expect(entryPointViolation(path, files.find((file) => file.path === path)?.source)).toBeNull();
   });
 
-  it("the billing action is the one way in today, and it does reach a billing file that imports stripe", () => {
-    expect(SERVER_ENTRY_POINTS).toEqual(["app/actions/billing.ts"]);
+  // Plan 29-04 changed this case on purpose: the webhook route is the second way in, beside the billing action. The list is
+  // still pinned whole, so a third is a decision somebody makes here.
+  it("the billing action and the webhook route are the two ways in today, and each does reach a billing file that imports stripe", () => {
+    expect(SERVER_ENTRY_POINTS).toEqual(["app/actions/billing.ts", "app/api/webhooks/stripe/route.ts"]);
+    const route = files.find((file) => file.path === "app/api/webhooks/stripe/route.ts")!;
+    expect(isRouteFile(route.path)).toBe(true);
+    expect(billingSideDoorViolation(route.path, route.source, billingFilesImportingStripe(files), [])).toContain(
+      "app/api/webhooks/stripe/route.ts imports @/lib/billing/stripe-client",
+    );
+    expect(billingSideDoorViolation(route.path, route.source, billingFilesImportingStripe(files))).toBeNull();
     const action = files.find((file) => file.path === "app/actions/billing.ts")!;
     const stripeBilling = billingFilesImportingStripe(files);
     expect(stripeBilling).toContain("lib/billing/stripe-client");
