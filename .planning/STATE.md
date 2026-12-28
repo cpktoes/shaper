@@ -2,17 +2,17 @@
 gsd_state_version: 1.0
 milestone: v1.8
 milestone_name: Turn on Pro
-current_phase: 28
-current_phase_name: Saved-Board Limits That Never Take a Board Away
+current_phase: 29
+current_phase_name: Paying — Checkout, Managing a Plan and the Emails
 status: executing
-stopped_at: Phase 29 planned and checked (12 plans, 6 waves), next /gsd-execute-phase 29. Phase 28 built and checked, the founder walks 28-WALK.md
-last_updated: "2026-12-28T06:57:14.314Z"
+stopped_at: Phase 29 building (11 plans, 6 waves). Phase 28 built and checked, waiting for the founder's walk (28-WALK.md, 28-UAT.md)
+last_updated: "2026-12-28T16:38:39.125Z"
 last_activity: 2026-12-28
 last_activity_desc: Phase 28 built and checked, waiting for the founder's walk
 progress:
   total_phases: 9
   completed_phases: 4
-  total_plans: 51
+  total_plans: 62
   completed_plans: 51
   percent: 44
 ---
@@ -24,14 +24,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-24)
 
 **Core value:** The rail-band and fin-placement calculators produce numbers a shaper trusts enough to cut foam to — everything else supports that.
-**Current focus:** Phase 28 — Saved-Board Limits That Never Take a Board Away
+**Current focus:** Phase 29 — Paying — Checkout, Managing a Plan and the Emails
 
 ## Current Position
 
-Phase: 28 (Saved-Board Limits That Never Take a Board Away) — EXECUTING
-Plan: 12 of 12
-Status: Phase 28 built and checked, waiting for the founder's walk (28-UAT.md)
-Last activity: 2026-12-28 — Phase 28's closing checks done; verification 4/4, human_needed
+Phase: 29 (Paying — Checkout, Managing a Plan and the Emails) — EXECUTING
+Plan: 1 of 11
+Status: Executing Phase 29
+Last activity: 2026-12-28 — Phase 29 execution started; Phase 28 still waits for the founder's walk (28-UAT.md)
 
 Progress: [████░░░░░░] 44% (v1.8, 4 of 9 phases)
 
@@ -758,9 +758,9 @@ Items acknowledged and carried forward from previous milestone close:
 ## Session Continuity
 
 Last session: 2026-12-28T06:57:14.102Z
-Stopped at: Phase 28 built and checked, waiting for the founder's walk. Phase 29 planned (12 plans, 6 waves)
+Stopped at: Phase 29 building. Phase 28 built and checked, waiting for the founder's walk
 Resume file: .planning/phases/29-paying-checkout-managing-a-plan-and-the-emails/29-CONTEXT.md
-Next action: the founder walks 28-WALK.md; /gsd-execute-phase 29 on his yes
+Next action: the founder walks 28-WALK.md; Phase 29's wave 1, then his first test-money sitting (29-03)
 
 ## Operator Next Steps
 
