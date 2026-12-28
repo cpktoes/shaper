@@ -391,6 +391,33 @@ describe("the tick list: the ticks are held to the room (D-09)", () => {
     expect([...ticksAfterRefit({ candidates: joined, room }, new Set(["new-2", "copy-4"]), { candidates: three, room })]).toEqual(["new-2"]);
   });
 
+  it("a list that comes down to one board that fits: the page says it will be added, so it is ticked, even one unticked before", () => {
+    const one = candidatesOf(1);
+    const both = [...one, { key: "copy-2", name: "Copy of Log", unshowable: false }];
+    // Copies on, the new board unticked, copies off again. No list is drawn, and Import can be pressed.
+    for (const left of [["copy-2"], []]) {
+      const ticked = ticksAfterRefit({ candidates: both, room }, new Set(left), { candidates: one, room });
+      expect([...ticked]).toEqual(["new-1"]);
+    }
+    expect(renderTicks(ticksOf(one, room))).not.toContain("data-import-ticks");
+    expect(importTag(renderTicks(ticksOf(one, room)))).not.toMatch(/\sdisabled=""/);
+  });
+
+  it("the same for one board there was no room for, once a place comes free and the list comes down to it", () => {
+    const one = candidatesOf(1);
+    const both = [...one, { key: "copy-2", name: "Copy of Log", unshowable: false }];
+    const full = roomFor("free", LIMITS.free.savedBoards);
+    expect(firstTicks(one, full).size).toBe(0);
+    // The rack was full; copies were ticked, the server told of a place free since, and copies were unticked again.
+    const joined = ticksAfterRefit({ candidates: one, room: full }, new Set(), { candidates: both, room: full });
+    const heard = ticksAfterRefit({ candidates: both, room: full }, joined, { candidates: both, room });
+    expect([...ticksAfterRefit({ candidates: both, room }, heard, { candidates: one, room })]).toEqual(["new-1"]);
+    // And with the one board alone, when the room is what changed.
+    expect([...ticksAfterRefit({ candidates: one, room: full }, new Set(), { candidates: one, room })]).toEqual(["new-1"]);
+    // One that still does not fit is still a list, and still unticked.
+    expect([...ticksAfterRefit({ candidates: both, room: full }, new Set(), { candidates: one, room: full })]).toEqual([]);
+  });
+
   it("the count line, the chosen line, both buttons and Import stand outside the part that scrolls", () => {
     const markup = renderTicks(ticksOf(five, room));
     const [list] = [...markup.matchAll(/<ul\b[^>]*>[\s\S]*?<\/ul>/g)].map((m) => m[0]);

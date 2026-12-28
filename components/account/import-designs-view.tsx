@@ -188,8 +188,12 @@ export interface ImportChoice {
  * given. The shaper's own ticks stay wherever they still fit. The only boards ticked for them are ones they never had
  * the chance to tick: a board that has just joined the list, or one a name had kept out. A board they unticked, or one
  * there was simply no room for, is left as it is.
+ *
+ * Unless no list is drawn any more (`importShowsList`): then there is nothing to choose from, the page says the one board
+ * that fits will be added, and it is ticked whatever became of its tick before, so what Import sends is what the page says.
  */
 export function ticksAfterRefit(before: ImportChoice, ticked: ReadonlySet<string>, after: ImportChoice): Set<string> {
+  if (!importShowsList(after.candidates, after.room)) return ticksFilledToRoom(after.candidates, after.room, new Set());
   const stood = new Map(tickRows(before.candidates, before.room, ticked).map((row) => [row.key, row.reason]));
   const offered = after.candidates.filter(({ key }) => {
     const reason = stood.get(key);
