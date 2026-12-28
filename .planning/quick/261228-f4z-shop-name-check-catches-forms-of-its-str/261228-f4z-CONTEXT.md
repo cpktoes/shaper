@@ -18,3 +18,7 @@
 ## Proof wanted
 
 Unit tests written first and seen to fail; the exact word he typed, plain and disguised; a test that walks a small fixed list of honest words that look close (not the Mac's dictionary, which a build machine may lack). While building, run the whole Mac dictionary through old and new once, and put every newly blocked word in the SUMMARY.
+
+## Added after planning (the orchestrator, 2026-12-28)
+
+- **D-07: The plan's leftovers are closed too, as whole words written out by hand** in our own table, with the table's usual endings where they make sense and never as a rule on the whole list: shithouse, shitshow, shitstorm, shitbag, dipshit, horseshit, batshit, apeshit, dumbass, dickhead, bastards, rapists, fuk, fuks, fuker, fuking, niggaz. "Mishit", "Matsushita", "Dick" and "Jackass" (an animal, and a mild word) still pass.
