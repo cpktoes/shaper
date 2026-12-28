@@ -2,6 +2,10 @@
  * The Phase 24 test checkouts, as data: four test buyers, the two ways a test checkout is made, the commands the sandbox
  * test tool (`scripts/stripe-test-checkout.ts`) understands, and the sums it reads back from a finished checkout.
  *
+ * Phase 29 added what its own sandbox sitting needs: a portal link for each of the four portal setups, opening on the
+ * portal's own page, straight on a new card, straight on cancelling, or straight on confirming a move up; a command that
+ * makes Stripe bill a plan's next period today; and a fuller read-back of a plan, its last bill and that bill's charges.
+ *
  * The four cases are the ones on the founder's checklist: a buyer in California, one in the United Kingdom, one in Germany,
  * and a founding shaper who starts paying now at the founders' price (D-11). Every buyer is an example.com address with a
  * public business address, so no real person's details are ever written into Stripe.
@@ -353,16 +357,42 @@ export function classifyCheckoutRefusal(input: {
 // The tool's commands
 // ---------------------------------------------------------------------------------------------------------------------------
 
-/** The seven commands the test tool knows. */
-export const TEST_COMMANDS: readonly string[] = ["cases", "open", "read", "portal", "subscription", "events", "tax-stand-in"];
+/** The eight commands the test tool knows. */
+export const TEST_COMMANDS: readonly string[] = ["cases", "open", "read", "portal", "subscription", "renew", "events", "tax-stand-in"];
+
+/**
+ * The portal setups the tool can open, by the names `lib/billing/portal-configs.ts` gives them. They are typed here as well
+ * because this file may read only the price list, the founders' rule and the tier table; its test holds this list to that
+ * file's own, name for name.
+ */
+export type TestPortalSetup = "manage" | "move-up-month" | "move-up-year" | "founders";
+
+/** The four setups, in the catalogue script's own order. */
+export const TEST_PORTAL_SETUPS: readonly TestPortalSetup[] = ["manage", "move-up-month", "move-up-year", "founders"];
+
+/** The two setups a plan is moved up in. Only these take `--to`, and neither takes `--flow`. */
+const MOVE_UP_TEST_SETUPS: readonly TestPortalSetup[] = ["move-up-month", "move-up-year"];
+
+/** The setups `--flow` works with: every setup that is not a move-up one. */
+const FLOW_TEST_SETUPS: readonly TestPortalSetup[] = TEST_PORTAL_SETUPS.filter((setup) => !MOVE_UP_TEST_SETUPS.includes(setup));
+
+/** The name of the portal setup Phase 24 made for the normal prices. It is switched off now, and asking for it is refused by name. */
+const OLD_NORMAL_SETUP = "normal";
+
+/** What a portal link opens on: the portal's own page, straight on a new card, or straight on cancelling the plan. */
+export type PortalFlow = "home" | "card" | "cancel";
+
+/** The three. `home` is what a link opens on when no `--flow` is given. */
+export const PORTAL_FLOWS: readonly PortalFlow[] = ["home", "card", "cancel"];
 
 /** What the tool was asked to do, or why it refuses before doing anything. */
 export type TestCommand =
   | { status: "ok"; command: "cases" }
   | { status: "ok"; command: "open"; testCase: TestCase; path: CheckoutPath }
   | { status: "ok"; command: "read"; sessionId: string }
-  | { status: "ok"; command: "portal"; customerId: string; set: CatalogueSet; to: string | null }
+  | { status: "ok"; command: "portal"; customerId: string; setup: TestPortalSetup; flow: PortalFlow; to: string | null }
   | { status: "ok"; command: "subscription"; customerId: string }
+  | { status: "ok"; command: "renew"; customerId: string }
   | { status: "ok"; command: "events"; minutes: number }
   | { status: "ok"; command: "tax-stand-in" }
   | { status: "refused"; reason: string };
@@ -376,17 +406,21 @@ const USAGE: Readonly<Record<string, string>> = {
   cases: "cases",
   open: "open <case> [--path managed|stand-in]",
   read: "read <session id>",
-  portal: "portal <customer id> <normal|founders> [--to <lookup key>]",
+  portal: `portal <customer id> <${TEST_PORTAL_SETUPS.join("|")}> [--to <lookup key> | --flow card|cancel]`,
   subscription: "subscription <customer id>",
+  renew: "renew <customer id>",
   events: "events [--minutes <n>]",
   "tax-stand-in": "tax-stand-in",
 };
 
-/** The one option each command takes, where it takes one, and what must follow it. */
-const OPTION_OF: Readonly<Record<string, { name: string; needs: string } | undefined>> = {
-  open: { name: "--path", needs: "managed or stand-in" },
-  portal: { name: "--to", needs: `a lookup key (one of ${LOOKUP_KEYS.join(", ")})` },
-  events: { name: "--minutes", needs: `a whole number from 1 to ${MOST_EVENT_MINUTES}` },
+/** The options each command takes, where it takes any, and what must follow each. */
+const OPTIONS_OF: Readonly<Record<string, readonly { name: string; needs: string }[] | undefined>> = {
+  open: [{ name: "--path", needs: "managed or stand-in" }],
+  portal: [
+    { name: "--to", needs: `a lookup key (one of ${LOOKUP_KEYS.join(", ")})` },
+    { name: "--flow", needs: "card or cancel" },
+  ],
+  events: [{ name: "--minutes", needs: `a whole number from 1 to ${MOST_EVENT_MINUTES}` }],
 };
 
 /** How many plain words each command takes after its own name. */
@@ -396,6 +430,7 @@ const WORDS_OF: Readonly<Record<string, number>> = {
   read: 1,
   portal: 2,
   subscription: 1,
+  renew: 1,
   events: 0,
   "tax-stand-in": 0,
 };
@@ -415,10 +450,11 @@ function customerIdFrom(value: string): string | null {
 }
 
 /**
- * Reads the tool's command line. It knows exactly seven commands, each with its own arguments, and refuses everything else
- * with one plain line: no command, an unknown command, a missing or extra word, an unknown case, path or portal set, an id
- * of the wrong kind, a target that is not one of the eight lookup keys, a minutes value that is not a whole number from 1 to
- * 1440, and any option it does not know.
+ * Reads the tool's command line. It knows exactly eight commands, each with its own arguments, and refuses everything else
+ * with one plain line: no command, an unknown command, a missing or extra word, an unknown case, path, portal setup or
+ * flow, the old `normal` portal setup, an id of the wrong kind, a target that is not one of the eight lookup keys, `--to`
+ * with a setup a plan is not moved up in, `--flow` with one it is, the two together, a minutes value that is not a whole
+ * number from 1 to 1440, and any option it does not know.
  *
  * There is no `--live` option, and `--live` anywhere on the line is refused by name: this tool only ever works in the
  * sandbox, so there is nothing to type that lets a live key through.
@@ -433,26 +469,29 @@ export function readTestCommand(args: readonly string[]): TestCommand {
   if (!TEST_COMMANDS.includes(command)) return refusedCommand(`Unknown command ${said(command)}. ${known}`);
 
   const usage = `Type it as: ${USAGE[command]}.`;
-  const option = OPTION_OF[command];
+  const options = OPTIONS_OF[command] ?? [];
   const words: string[] = [];
-  let optionValue: string | null = null;
+  const optionValues = new Map<string, string>();
   for (let index = 0; index < rest.length; index += 1) {
     const argument = rest[index];
     if (!argument.startsWith("-")) {
       words.push(argument);
       continue;
     }
-    if (option === undefined || argument !== option.name) {
+    const option = options.find((entry) => entry.name === argument);
+    if (option === undefined) {
       return refusedCommand(`Unknown option ${said(argument)} for ${command}. ${usage}`);
     }
-    if (optionValue !== null) return refusedCommand(`${option.name} was given twice. ${usage}`);
+    if (optionValues.has(option.name)) return refusedCommand(`${option.name} was given twice. ${usage}`);
     const value = rest[index + 1];
     if (value === undefined || value.startsWith("-")) {
       return refusedCommand(`${option.name} needs ${option.needs} after it. ${usage}`);
     }
-    optionValue = value;
+    optionValues.set(option.name, value);
     index += 1;
   }
+  /** The value typed after one of this command's options, or null when the option was not typed. */
+  const valueOf = (name: string): string | null => optionValues.get(name) ?? null;
 
   const wanted = WORDS_OF[command];
   if (words.length < wanted) {
@@ -474,7 +513,8 @@ export function readTestCommand(args: readonly string[]): TestCommand {
       if (!testCase) {
         return refusedCommand(`Unknown case. The cases are ${TEST_CASES.map((entry) => entry.id).join(", ")}. ${usage}`);
       }
-      const path = optionValue === null ? "managed" : CHECKOUT_PATHS.find((entry) => entry === optionValue);
+      const typedPath = valueOf("--path");
+      const path = typedPath === null ? "managed" : CHECKOUT_PATHS.find((entry) => entry === typedPath);
       if (path === undefined) return refusedCommand(`--path must be managed or stand-in. ${usage}`);
       return { status: "ok", command: "open", testCase, path };
     }
@@ -493,12 +533,36 @@ export function readTestCommand(args: readonly string[]): TestCommand {
       if (customerId === null) {
         return refusedCommand(`That is not a customer id: one starts cus_ and is printed by the read command. ${usage}`);
       }
-      const set = (["normal", "founders"] as const).find((entry) => entry === words[1]);
-      if (set === undefined) return refusedCommand(`The portal setup must be normal or founders. ${usage}`);
-      if (optionValue !== null && !isCatalogueLookupKey(optionValue)) {
-        return refusedCommand(`--to must be a lookup key: one of ${LOOKUP_KEYS.join(", ")}. ${usage}`);
+      if (words[1] === OLD_NORMAL_SETUP) {
+        const inItsPlace = TEST_PORTAL_SETUPS.filter((entry) => entry !== "founders").join(", ");
+        return refusedCommand(`There is no ${OLD_NORMAL_SETUP} portal setup any more: ${inItsPlace} took its place. ${usage}`);
       }
-      return { status: "ok", command: "portal", customerId, set, to: optionValue };
+      const setup = TEST_PORTAL_SETUPS.find((entry) => entry === words[1]);
+      if (setup === undefined) return refusedCommand(`The portal setup must be one of ${TEST_PORTAL_SETUPS.join(", ")}. ${usage}`);
+
+      const to = valueOf("--to");
+      const typedFlow = valueOf("--flow");
+      if (to !== null && typedFlow !== null) {
+        return refusedCommand(`--to and --flow can't be used together: a link opens on one thing. ${usage}`);
+      }
+      if (to !== null) {
+        if (!MOVE_UP_TEST_SETUPS.includes(setup)) {
+          return refusedCommand(`--to only works with a move-up setup (${MOVE_UP_TEST_SETUPS.join(" or ")}); the ${setup} setup is not one. ${usage}`);
+        }
+        if (!isCatalogueLookupKey(to)) {
+          return refusedCommand(`--to must be a lookup key: one of ${LOOKUP_KEYS.join(", ")}. ${usage}`);
+        }
+        return { status: "ok", command: "portal", customerId, setup, flow: "home", to };
+      }
+      if (typedFlow === null) return { status: "ok", command: "portal", customerId, setup, flow: "home", to: null };
+      if (!FLOW_TEST_SETUPS.includes(setup)) {
+        return refusedCommand(
+          `--flow only works with the ${FLOW_TEST_SETUPS.join(" and ")} setups; a move-up setup opens on its own page or, with --to, on confirming the move. ${usage}`,
+        );
+      }
+      const flow = PORTAL_FLOWS.find((entry) => entry === typedFlow);
+      if (flow === undefined) return refusedCommand(`--flow must be card or cancel. ${usage}`);
+      return { status: "ok", command: "portal", customerId, setup, flow, to: null };
     }
     case "subscription": {
       const customerId = customerIdFrom(words[0]);
@@ -507,9 +571,17 @@ export function readTestCommand(args: readonly string[]): TestCommand {
       }
       return { status: "ok", command: "subscription", customerId };
     }
+    case "renew": {
+      const customerId = customerIdFrom(words[0]);
+      if (customerId === null) {
+        return refusedCommand(`That is not a customer id: one starts cus_ and is printed by the read command. ${usage}`);
+      }
+      return { status: "ok", command: "renew", customerId };
+    }
     case "events": {
-      if (optionValue === null) return { status: "ok", command: "events", minutes: DEFAULT_EVENT_MINUTES };
-      const minutes = /^[1-9][0-9]{0,3}$/.test(optionValue) ? Number(optionValue) : 0;
+      const typedMinutes = valueOf("--minutes");
+      if (typedMinutes === null) return { status: "ok", command: "events", minutes: DEFAULT_EVENT_MINUTES };
+      const minutes = /^[1-9][0-9]{0,3}$/.test(typedMinutes) ? Number(typedMinutes) : 0;
       if (minutes < 1 || minutes > MOST_EVENT_MINUTES) {
         return refusedCommand(`--minutes must be a whole number from 1 to ${MOST_EVENT_MINUTES}. ${usage}`);
       }
@@ -643,6 +715,38 @@ export function bankCheckLine(own: OwnPayment, charge: ObservedCharge | null): s
   return `bank's extra check: ${charge.threeDSecureResult} (charge ${charge.id}, this checkout's own payment)`;
 }
 
+/** An amount in a currency's smallest unit as money, with the raw figure beside it: `48.00 usd (4800)`. */
+export function money(amount: number | null, currency: string | null): string {
+  if (amount === null) return "not reported";
+  return `${(amount / 100).toFixed(2)} ${currency ?? "(no currency)"} (${amount})`;
+}
+
+/** A plan's latest bill (a Stripe invoice) as Stripe holds it, in plain fields. Amounts are in the smallest unit of `currency`. */
+export interface ObservedBill {
+  id: string;
+  /** `draft`, `open` (made out and not paid), `paid`, `uncollectible` or `void`. */
+  status: string | null;
+  total: number;
+  amountPaid: number;
+  currency: string;
+  /** The web address of Stripe's own page for paying this bill, or null when it has none. */
+  payPageUrl: string | null;
+}
+
+/** One charge tried for a bill, as Stripe holds it, in plain fields. */
+export interface ObservedBillCharge {
+  id: string;
+  amount: number;
+  currency: string;
+  /** `succeeded`, `pending` or `failed`. */
+  status: string;
+  /** True only when the whole charge was refunded. */
+  refunded: boolean;
+  /** How much of the charge was refunded, in the smallest unit of `currency`. */
+  amountRefunded: number;
+  disputed: boolean;
+}
+
 /** A plan (a Stripe subscription) as Stripe holds it, in plain fields. */
 export interface ObservedSubscription {
   id: string;
@@ -657,24 +761,128 @@ export interface ObservedSubscription {
   /** Changes of plan that are waiting for a later date, in order: the price each moves to, and when. */
   scheduled: { lookupKey: string | null; startsAt: number | null }[];
   pendingUpdate: boolean;
+  /** When the period the plan's one item is paid up to ends, in seconds, or null when Stripe does not say. */
+  periodEnd: number | null;
+  /** When the plan is set to end, in seconds, or null when it is not set to end at a named time. */
+  cancelAt: number | null;
+  /** When cancel was pressed, or when the plan ended, in seconds; null for a plan nobody has cancelled. */
+  canceledAt: number | null;
+  /** The answer picked for the question asking why, or null when none was given. */
+  cancelFeedback: string | null;
+  /** The plan's latest bill, or null when it has none. */
+  latestBill: ObservedBill | null;
+  /** Every charge tried for the latest bill, read from that bill's own payments. Null when they could not be read. */
+  charges: ObservedBillCharge[] | null;
 }
 
-/** A plan with the portal setup it opens and whether it ever leaves the founders' prices. */
+/** A plan with the price list it is on, whether it ever leaves the founders' prices, whether it is ending, and any bill to pay. */
 export interface SubscriptionSummary extends ObservedSubscription {
-  /** The portal setup the plan's current price opens, or null when that price is not in the catalogue. */
+  /** The price list the plan's current price belongs to, or null when that price is not in the catalogue. */
   set: CatalogueSet | null;
   /** True when the current price and every price a waiting change moves to are founders' prices. */
   everFounders: boolean;
+  /** True when the plan is set to end, by either of the two marks Stripe uses for that. */
+  ending: boolean;
+  /** The pay page of the latest bill, only when that bill is made out and unpaid. Null otherwise. */
+  payNowUrl: string | null;
 }
 
 /**
- * Adds the portal setup and the founders' answer to a plan. `everFounders` is the line D-09 is read from: for a founding
- * shaper's plan it must stay true through every change, and a false here means a normal price got in.
+ * Adds the price list, the founders' answer, whether the plan is ending and any bill waiting to be paid. `everFounders` is
+ * the line D-09 is read from: for a founding shaper's plan it must stay true through every change, and a false here means a
+ * normal price got in.
+ *
+ * A plan is ending when Stripe holds a time for it to end, or the older end-of-period mark: a plan cancelled on Stripe's
+ * page today carries the time and not the mark, so either one counts. The pay-now link is offered only for a bill whose
+ * status is `open`, which is Stripe's word for made out and not paid.
  */
 export function summariseSubscription(observed: ObservedSubscription): SubscriptionSummary {
   const everFounders =
     isFoundersLookupKey(observed.lookupKey) && observed.scheduled.every((change) => isFoundersLookupKey(change.lookupKey));
-  return { ...observed, set: portalSetForLookupKey(observed.lookupKey), everFounders };
+  const bill = observed.latestBill;
+  return {
+    ...observed,
+    set: portalSetForLookupKey(observed.lookupKey),
+    everFounders,
+    ending: observed.cancelAt !== null || observed.cancelAtPeriodEnd,
+    payNowUrl: bill !== null && bill.status === "open" ? bill.payPageUrl : null,
+  };
+}
+
+function yesOrNo(value: boolean): string {
+  return value ? "yes" : "no";
+}
+
+/** How much of one charge was refunded, in words. */
+function refundedInWords(charge: ObservedBillCharge): string {
+  if (charge.refunded) return "in full";
+  if (charge.amountRefunded > 0) return `in part, ${money(charge.amountRefunded, charge.currency)}`;
+  return "no";
+}
+
+/**
+ * The lines the tool prints for where a plan stands: its status, when the paid period ends, whether and when it is set to
+ * end, when cancel was pressed and the reason given, the latest bill, and every charge tried for that bill with whether it
+ * was refunded or disputed. `when` writes a moment Stripe gives in seconds; the script hands in its own.
+ *
+ * A bill's pay page is printed as a link only while the bill is unpaid, on a line of its own. A paid bill only says that it
+ * has one.
+ */
+export function subscriptionLines(summary: SubscriptionSummary, when: (seconds: number) => string): string[] {
+  const lines = [`status: ${summary.status}`];
+  lines.push(`paid period ends: ${summary.periodEnd === null ? "not reported" : when(summary.periodEnd)}`);
+  if (summary.cancelAt !== null) lines.push(`set to end: ${when(summary.cancelAt)}`);
+  else lines.push(`set to end: ${summary.cancelAtPeriodEnd ? "at the end of the paid period" : "no"}`);
+  lines.push(
+    summary.canceledAt === null
+      ? "cancelled on: not cancelled"
+      : `cancelled on: ${when(summary.canceledAt)} (reason given: ${summary.cancelFeedback ?? "none"})`,
+  );
+
+  const bill = summary.latestBill;
+  if (bill === null) {
+    lines.push("last bill: none");
+    return lines;
+  }
+  lines.push(
+    `last bill: ${bill.id}, ${bill.status ?? "no status"}, total ${money(bill.total, bill.currency)}, paid ${money(bill.amountPaid, bill.currency)}, pay page: ${yesOrNo(bill.payPageUrl !== null)}`,
+  );
+  if (summary.payNowUrl !== null) {
+    lines.push("the last bill is unpaid; its pay-now link:");
+    lines.push(summary.payNowUrl);
+  }
+  if (summary.charges === null) {
+    lines.push("charges on the last bill: not readable here");
+    return lines;
+  }
+  if (summary.charges.length === 0) lines.push("charges on the last bill: none found");
+  for (const charge of summary.charges) {
+    lines.push(
+      `charge ${charge.id}: ${money(charge.amount, charge.currency)}, ${charge.status}, refunded: ${refundedInWords(charge)}, disputed: ${yesOrNo(charge.disputed)}`,
+    );
+  }
+  return lines;
+}
+
+/** The statuses of a plan that is over: nothing more is billed on it, and it cannot be changed or cancelled again. */
+export const ENDED_PLAN_STATUSES: readonly string[] = ["canceled", "incomplete_expired"];
+
+/** The customer's one plan that is still running, or why there is not exactly one. */
+export type OnePlan<T> = { status: "found"; plan: T } | { status: "not-found"; reason: string };
+
+/**
+ * Picks the customer's one plan that is still running out of every plan they have or had. A plan that is over is passed by,
+ * so a customer who cancelled and bought again has one plan. A failed card leaves a plan running (`past_due`), so it still
+ * counts. With none, or more than one, there is no "the plan", and the reason says which: the tool never picks between two.
+ */
+export function onePlanOf<T extends { id: string; status: string }>(plans: readonly T[]): OnePlan<T> {
+  const running = plans.filter((plan) => !ENDED_PLAN_STATUSES.includes(plan.status));
+  if (running.length === 1) return { status: "found", plan: running[0] };
+  if (running.length > 1) {
+    return { status: "not-found", reason: `this customer has ${running.length} plans still running (${running.map((plan) => plan.id).join(", ")})` };
+  }
+  if (plans.length === 0) return { status: "not-found", reason: "this customer has no plan" };
+  return { status: "not-found", reason: `this customer has no plan that is still running (${plans.length} that are over)` };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------

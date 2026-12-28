@@ -1,7 +1,9 @@
 /**
- * THE SANDBOX TEST TOOL for Phase 24, and for the California run that is repeated on or after 2027-01-01. It opens each of
- * the four test checkouts (`lib/billing/test-checkout.ts`), reads a finished one back with its tax and the bank's extra
- * check, opens Stripe's Customer Portal with either setup, and shows what a change of plan did.
+ * THE SANDBOX TEST TOOL for Phase 24, for the California run that is repeated on or after 2027-01-01, and for Phase 29's
+ * sandbox sittings. It opens each of the four test checkouts (`lib/billing/test-checkout.ts`), reads a finished one back with
+ * its tax and the bank's extra check, opens Stripe's Customer Portal with any of the four setups (on its own page, straight
+ * on a new card, straight on cancelling, or straight on confirming a move up), makes Stripe bill a plan's next period today,
+ * and reads a plan back with its last bill and that bill's charges.
  *
  * It only ever works with a test key, in Stripe's sandbox. A live key is refused before Stripe's SDK is even loaded, and
  * there is no option that lets one through: `--live` is refused by name wherever it is typed. Anything Stripe hands back
@@ -26,12 +28,22 @@
  *   read a checkout back once it has been paid: tax, its share of the price, the buyer's country, the plan, the bank's check:
  *     npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-test-checkout.ts read <session id>
  *
- *   make a Customer Portal link with the normal or the founders' setup; with --to, a link that opens straight on
- *   "confirm this change" to the price named:
- *     npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-test-checkout.ts portal <customer id> <normal|founders> [--to <lookup key>]
+ *   make a Customer Portal link with one of the four setups: manage, move-up-month, move-up-year or founders. With nothing
+ *   more the link opens the portal's own page. `--flow card` opens straight on a new card and `--flow cancel` straight on
+ *   cancelling the customer's one plan (manage and founders only). `--to` opens straight on "confirm this change" to the
+ *   price named (the two move-up setups only), and is refused unless the plan's own price moves up in the setup named.
+ *   A link is printed once and is good for five minutes if it is not opened:
+ *     npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-test-checkout.ts portal <customer id> <setup> [--to <lookup key> | --flow card|cancel]
  *
- *   show a customer's plans: the price each is on, any change that is waiting, and whether every price is a founders' price:
+ *   show a customer's plans: the price each is on, its status, when the paid period ends, whether and when it is set to end,
+ *   any change that is waiting, the last bill with its status, total and amount paid, each charge tried for that bill with
+ *   whether it was refunded or disputed, and, while the last bill is unpaid, the link to Stripe's page for paying it:
  *     npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-test-checkout.ts subscription <customer id>
+ *
+ *   make Stripe bill the customer's one plan for its next period today: the billing date is moved to now, with nothing
+ *   charged or credited for the days left. This is how a renewal, or a renewal on a card that fails, is seen without
+ *   waiting a month. It changes that one test plan and nothing else:
+ *     npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-test-checkout.ts renew <customer id>
  *
  *   list what Stripe announced in the last n minutes (60 unless told), oldest first:
  *     npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-test-checkout.ts events [--minutes <n>]
@@ -41,27 +53,33 @@
  *
  * `vercel env run` hands the Development environment's settings to the command after `--`, which is how the key arrives.
  *
- * It builds no page, no webhook and no table: those are later phases. Everything it makes in the sandbox is a test
- * customer, a test checkout or a portal link, and it deletes nothing.
+ * It builds no page, no webhook and no table. Everything it makes in the sandbox is a test customer, a test checkout or a
+ * portal link; `renew` moves one test plan's billing date; and it deletes nothing and cancels nothing by itself.
  */
 
 // A type only: it is erased when the script runs, so Stripe's SDK is still loaded only after the key guard has passed.
 import type Stripe from "stripe";
 // Pure and SDK-free, so the command and the key are judged before Stripe's SDK is loaded or any client is made.
-import { type CatalogueSet, classifyStripeKey, redactStripeKeys } from "../lib/billing/stripe-catalog";
+import { classifyStripeKey, redactStripeKeys } from "../lib/billing/stripe-catalog";
 import {
   type ObservedPortalSetup,
+  type PortalSetupName,
   findPortalSetupId,
+  manageSetupFor,
+  moveUpSetupFor,
   observedPortalSetup,
+  portalSetupLists,
   portalSetupsListParams,
 } from "../lib/billing/portal-configs";
-import { portalSetForLookupKey } from "../lib/billing/founders-guard";
 import {
   type CheckoutPath,
+  type ObservedBill,
+  type ObservedBillCharge,
   type ObservedCharge,
   type ObservedCheckout,
   type ObservedInvoicePayment,
   type ObservedSubscription,
+  type PortalFlow,
   type TaxStandInRegistration,
   type TestCase,
   type TestCheckoutParams,
@@ -69,12 +87,15 @@ import {
   buildTestCheckoutParams,
   cardInGroups,
   classifyCheckoutRefusal,
+  money,
+  onePlanOf,
   OPTIONAL_CHECKOUT_PARAMS,
   optionalParamsIn,
   ownChargeOf,
   ownPaymentOf,
   readTestCommand,
   refusedParamsIn,
+  subscriptionLines,
   summariseCheckout,
   summariseSubscription,
   TAX_STAND_IN,
@@ -129,10 +150,15 @@ function when(seconds: number): string {
   return `${local} (${date.toISOString().slice(0, 16).replace("T", " ")} UTC)`;
 }
 
-/** An amount in a currency's smallest unit as money, with the raw figure beside it: `48.00 usd (4800)`. */
-function money(amount: number | null, currency: string | null): string {
-  if (amount === null) return "not reported";
-  return `${(amount / 100).toFixed(2)} ${currency ?? "(no currency)"} (${amount})`;
+/**
+ * The portal setups a plan on one price is opened with, in a few words: the one its card and cancelling are looked after
+ * in, and the one it is moved up in where there is one.
+ */
+function ownSetupsInWords(lookupKey: string | null): string {
+  const manage = manageSetupFor(lookupKey);
+  if (manage === null) return "none (the price is not in the catalogue)";
+  const moveUp = moveUpSetupFor(lookupKey);
+  return moveUp === null ? `${manage}; no move up from this price` : `${manage}; moves up in ${moveUp}`;
 }
 
 function yesNo(value: boolean): string {
@@ -364,7 +390,7 @@ async function readCheckout(stripe: Stripe, sessionId: string): Promise<number> 
     mustBeTestData(`subscription ${subscription.id}`, subscription.livemode);
     const lookupKey = subscription.items.data[0]?.price.lookup_key ?? null;
     console.log(`plan: ${lookupKey ?? "a price with no lookup key"}, ${subscription.status}`);
-    console.log(`plan's portal setup: ${portalSetForLookupKey(lookupKey) ?? "none (the price is not in the catalogue)"}`);
+    console.log(`plan's portal setups: ${ownSetupsInWords(lookupKey)}`);
   } else {
     console.log("plan: not reported");
   }
@@ -418,66 +444,161 @@ async function readPortalSetups(stripe: Stripe): Promise<ObservedPortalSetup[]> 
   });
 }
 
-/** Makes one Customer Portal link with the setup asked for, and with `to`, one that opens on confirming that change. */
-async function openPortal(stripe: Stripe, customerId: string, set: CatalogueSet, to: string | null): Promise<void> {
-  const configuration = findPortalSetupId(await readPortalSetups(stripe), set === "founders" ? "founders" : "manage");
+/** Every plan a customer has or had, each checked for test data. */
+async function plansOf(stripe: Stripe, customerId: string, expand: string[] = []): Promise<Stripe.Subscription[]> {
+  const page = await stripe.subscriptions.list({ customer: customerId, status: "all", limit: PAGE_SIZE, expand });
+  if (page.has_more) throw new Error(`This customer has more than ${PAGE_SIZE} plans, so they were not read whole.`);
+  for (const plan of page.data) mustBeTestData(`subscription ${plan.id}`, plan.livemode);
+  return page.data;
+}
+
+/**
+ * Makes one Customer Portal link with the setup asked for. It opens on the portal's own page, or straight on a new card,
+ * on cancelling the customer's one plan, or (with `to`) on confirming the change to that price. The link is printed once,
+ * to whoever ran the command, and is written nowhere.
+ */
+async function openPortal(stripe: Stripe, customerId: string, setup: PortalSetupName, flow: PortalFlow, to: string | null): Promise<void> {
+  const configuration = findPortalSetupId(await readPortalSetups(stripe), setup);
   if (configuration === null) {
-    throw new Error(`There is not exactly one switched-on ${set} portal setup in this sandbox: ${RUN_CATALOGUE_FIRST}.`);
+    throw new Error(`There is not exactly one switched-on ${setup} portal setup in this sandbox: ${RUN_CATALOGUE_FIRST}.`);
   }
 
-  const plans = await stripe.subscriptions.list({ customer: customerId, status: "active", limit: 10 });
-  for (const plan of plans.data) mustBeTestData(`subscription ${plan.id}`, plan.livemode);
-  const plan = plans.data.length === 1 ? plans.data[0] : null;
+  const one = onePlanOf(await plansOf(stripe, customerId));
+  const plan = one.status === "found" ? one.plan : null;
+  const noPlan = one.status === "not-found" ? one.reason : "this customer has one plan";
   const planKey = plan?.items.data[0]?.price.lookup_key ?? null;
-  const ownSet = portalSetForLookupKey(planKey);
 
   const params: Stripe.BillingPortal.SessionCreateParams = {
     customer: customerId,
     configuration,
     return_url: TEST_PORTAL_RETURN_URL,
   };
+  let opensOn = "the portal's own page";
+  if (flow === "card") {
+    params.flow_data = { type: "payment_method_update" };
+    opensOn = "a new card";
+  }
+  if (flow === "cancel") {
+    if (plan === null) throw new Error(`--flow cancel needs the customer's one plan, and ${noPlan}. No link was made.`);
+    params.flow_data = { type: "subscription_cancel", subscription_cancel: { subscription: plan.id } };
+    opensOn = `cancelling ${plan.id}`;
+  }
   if (to !== null) {
-    if (plan === null) {
-      throw new Error(`--to needs the customer to have exactly one active plan, and this one has ${plans.data.length}. No link was made.`);
-    }
+    if (plan === null) throw new Error(`--to needs the customer's one plan, and ${noPlan}. No link was made.`);
     if (plan.items.data.length !== 1) {
       throw new Error(`--to needs a plan with exactly one item, and ${plan.id} has ${plan.items.data.length}. No link was made.`);
     }
+    // The setup must be the one the plan's own price moves up in, exactly as the app will choose it: never the other period's.
+    const own = moveUpSetupFor(planKey);
+    if (own !== setup) {
+      const why = own === null ? "has no move up" : `moves up in ${own}`;
+      throw new Error(
+        `--to with the ${setup} setup needs a plan that moves up there, and ${plan.id} is on ${planKey ?? "a price with no lookup key"}, which ${why}. No link was made.`,
+      );
+    }
     const target = await priceFor(stripe, to);
-    // A link that opens straight on "confirm this change": the way round if the portal's own plan picker cannot do the move.
+    // A link that opens straight on "confirm this change": the server names the one price, and Stripe shows what is due today.
     params.flow_data = {
       type: "subscription_update_confirm",
-      subscription_update_confirm: { subscription: plan.id, items: [{ id: plan.items.data[0].id, price: target.id }] },
+      subscription_update_confirm: { subscription: plan.id, items: [{ id: plan.items.data[0].id, price: target.id, quantity: 1 }] },
     };
+    opensOn = `confirming the change to ${to}`;
   }
 
   console.log(`customer: ${customerId}`);
-  if (plan === null) console.log(`plan now: ${plans.data.length === 0 ? "no active plan" : `${plans.data.length} active plans`}`);
-  else console.log(`plan now: ${planKey ?? "a price with no lookup key"} on ${plan.id} (its own portal setup: ${ownSet ?? "none"})`);
-  console.log(`portal setup: ${set} (${configuration})`);
-  if (plan !== null && ownSet !== set) {
-    console.log("note: this is not the plan's own setup. The app never does this; here it is done on purpose, to see what Stripe shows.");
+  if (plan === null) console.log(`plan now: ${noPlan}`);
+  else console.log(`plan now: ${planKey ?? "a price with no lookup key"} on ${plan.id}, ${plan.status} (its own portal setups: ${ownSetupsInWords(planKey)})`);
+  console.log(`portal setup: ${setup} (${configuration})`);
+  if (plan !== null && manageSetupFor(planKey) !== setup && moveUpSetupFor(planKey) !== setup) {
+    console.log("note: this is not one of the plan's own setups. The app never does this; here it is done on purpose, to see what Stripe shows.");
   }
-  if (to === null) {
-    console.log("target: none (the link opens the portal's own page)");
-  } else {
-    console.log(`target: ${to} (the link opens straight on "confirm this change")`);
-    if (portalSetForLookupKey(to) !== set) {
-      console.log(`note: ${to} is not one of the ${set} setup's prices, so Stripe is expected to refuse this.`);
-    }
+  console.log(`opens on: ${opensOn}`);
+  if (to !== null && !portalSetupLists(setup, to)) {
+    console.log(`note: ${to} is not one of the ${setup} setup's prices, so Stripe is expected to refuse this.`);
   }
 
   const session = await stripe.billingPortal.sessions.create(params);
   mustBeTestData(`portal session ${session.id}`, session.livemode);
-  console.log("portal links are short-lived: open it straight away, and ask for a new one if it has expired");
+  console.log("this link is good for five minutes if it is not opened: open it straight away, and ask for a new one if it has run out");
   console.log("link:");
   console.log(session.url);
 }
 
-/** One plan as the plain shape the summary reads, with any change that is waiting for a later date. */
-async function observeSubscription(stripe: Stripe, subscription: Stripe.Subscription): Promise<ObservedSubscription> {
+/** A bill as the plain shape the summary reads. */
+function observedBill(invoice: Stripe.Invoice): ObservedBill {
+  mustBeTestData(`invoice ${invoice.id}`, invoice.livemode);
+  return {
+    id: invoice.id,
+    status: invoice.status,
+    total: invoice.total,
+    amountPaid: invoice.amount_paid,
+    currency: invoice.currency,
+    payPageUrl: invoice.hosted_invoice_url ?? null,
+  };
+}
+
+/** A charge as the plain shape the summary reads. */
+function observedBillCharge(charge: Stripe.Charge): ObservedBillCharge {
+  mustBeTestData(`charge ${charge.id}`, charge.livemode);
+  return {
+    id: charge.id,
+    amount: charge.amount,
+    currency: charge.currency,
+    status: charge.status,
+    refunded: charge.refunded,
+    amountRefunded: charge.amount_refunded,
+    disputed: charge.disputed,
+  };
+}
+
+/**
+ * Every charge tried for one bill, newest first, read from that bill's own payments (the bill, then the payments on it, then
+ * each payment's charges). It is never the customer's list of charges, which holds other bills' charges too. When Stripe
+ * will not let them be read from here it answers no charges and Stripe's own words: under Managed Payments Stripe is the
+ * seller, so whether a charge can be read at all is itself worth recording.
+ */
+async function chargesOfBill(stripe: Stripe, billId: string): Promise<{ charges: ObservedBillCharge[] | null; refused: string | null }> {
+  try {
+    const payments = await stripe.invoicePayments.list({ invoice: billId, limit: 10 });
+    const byId = new Map<string, ObservedBillCharge>();
+    for (const payment of payments.data) {
+      mustBeTestData(`invoice payment ${payment.id}`, payment.livemode);
+      const chargeId = idOf(payment.payment.charge);
+      const paymentIntentId = idOf(payment.payment.payment_intent);
+      const found =
+        chargeId !== null
+          ? [await stripe.charges.retrieve(chargeId)]
+          : paymentIntentId !== null
+            ? (await stripe.charges.list({ payment_intent: paymentIntentId, limit: 10 })).data
+            : [];
+      for (const charge of found) byId.set(charge.id, observedBillCharge(charge));
+    }
+    return { charges: [...byId.values()], refused: null };
+  } catch (error) {
+    const refusal = stripeRefusal(error);
+    if (refusal === null || !isRefusedRequest(refusal.type)) throw error;
+    return { charges: null, refused: typeof refusal.message === "string" ? redactStripeKeys(refusal.message) : "(Stripe gave no message)" };
+  }
+}
+
+/** The plan's latest bill, whether Stripe handed it back whole or as an id. */
+async function latestBillOf(stripe: Stripe, subscription: Stripe.Subscription): Promise<ObservedBill | null> {
+  const latest = subscription.latest_invoice;
+  if (latest === null) return null;
+  return observedBill(typeof latest === "string" ? await stripe.invoices.retrieve(latest) : latest);
+}
+
+/**
+ * One plan as the plain shape the summary reads, with any change that is waiting, its latest bill and that bill's charges.
+ * `chargesRefused` is Stripe's own words when it would not hand the charges over, and null otherwise.
+ */
+async function observeSubscription(
+  stripe: Stripe,
+  subscription: Stripe.Subscription,
+): Promise<{ observed: ObservedSubscription; chargesRefused: string | null }> {
   mustBeTestData(`subscription ${subscription.id}`, subscription.livemode);
-  const price = subscription.items.data[0]?.price;
+  const planItem = subscription.items.data[0];
+  const price = planItem?.price;
 
   const scheduled: ObservedSubscription["scheduled"] = [];
   const scheduleId = idOf(subscription.schedule);
@@ -494,7 +615,10 @@ async function observeSubscription(stripe: Stripe, subscription: Stripe.Subscrip
     }
   }
 
-  return {
+  const latestBill = await latestBillOf(stripe, subscription);
+  const read = latestBill === null ? { charges: [], refused: null } : await chargesOfBill(stripe, latestBill.id);
+
+  const observed: ObservedSubscription = {
     id: subscription.id,
     status: subscription.status,
     livemode: subscription.livemode,
@@ -505,25 +629,39 @@ async function observeSubscription(stripe: Stripe, subscription: Stripe.Subscrip
     managedPayments: managedPaymentsOf(subscription.managed_payments),
     scheduled,
     pendingUpdate: subscription.pending_update !== null && subscription.pending_update !== undefined,
+    // Stripe keeps the paid period on the plan's item, not on the plan.
+    periodEnd: planItem?.current_period_end ?? null,
+    cancelAt: subscription.cancel_at,
+    canceledAt: subscription.canceled_at,
+    cancelFeedback: subscription.cancellation_details?.feedback ?? null,
+    latestBill,
+    charges: read.charges,
   };
+  return { observed, chargesRefused: read.refused };
 }
 
-/** Shows every plan a customer has or had: where it is, where it is going, and whether it ever leaves the founders' prices. */
+/**
+ * Shows every plan a customer has or had: the price it is on, where it stands, where it is going, its last bill and that
+ * bill's charges, and whether it ever leaves the founders' prices.
+ */
 async function showSubscriptions(stripe: Stripe, customerId: string): Promise<void> {
-  const page = await stripe.subscriptions.list({ customer: customerId, status: "all", limit: PAGE_SIZE });
+  const plans = await plansOf(stripe, customerId, ["data.latest_invoice"]);
   console.log(`customer: ${customerId}`);
-  if (page.data.length === 0) {
+  if (plans.length === 0) {
     console.log("no plans for this customer");
     return;
   }
-  for (const subscription of page.data) {
-    const summary = summariseSubscription(await observeSubscription(stripe, subscription));
-    console.log(`subscription ${summary.id}: ${summary.status}`);
+  for (const subscription of plans) {
+    const { observed, chargesRefused } = await observeSubscription(stripe, subscription);
+    const summary = summariseSubscription(observed);
+    console.log(`subscription ${summary.id}:`);
     const amount = summary.unitAmount === null ? "no amount" : `${summary.unitAmount} cents`;
     console.log(`  price: ${summary.lookupKey ?? "a price with no lookup key"}, ${amount} per ${summary.interval ?? "(no period)"}`);
     if (subscription.items.data.length !== 1) console.log(`  note: this plan has ${subscription.items.data.length} items; only the first is shown`);
-    console.log(`  portal setup: ${summary.set ?? "none (the price is not in the catalogue)"}`);
-    console.log(`  cancels at the period's end: ${yesNo(summary.cancelAtPeriodEnd)}`);
+    console.log(`  price list: ${summary.set ?? "none (the price is not in the catalogue)"}`);
+    console.log(`  portal setups: ${ownSetupsInWords(summary.lookupKey)}`);
+    for (const line of subscriptionLines(summary, when)) console.log(`  ${line}`);
+    if (chargesRefused !== null) console.log(`  Stripe's own words on the charges: ${chargesRefused}`);
     console.log(`  managed payments: ${managedPaymentsInWords(summary.managedPayments)}`);
     if (summary.scheduled.length === 0) console.log("  scheduled changes: none");
     for (const change of summary.scheduled) {
@@ -534,6 +672,52 @@ async function showSubscriptions(stripe: Stripe, customerId: string): Promise<vo
     console.log(`  pending update: ${yesNo(summary.pendingUpdate)}`);
     console.log(`  every price is a founders' price: ${yesNo(summary.everFounders)}`);
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// renew
+// ---------------------------------------------------------------------------------------------------------------------------
+
+/**
+ * Makes Stripe bill the customer's one plan for its next period today, by moving the plan's billing date to now with nothing
+ * charged or credited for the days left. It changes that one test plan and nothing else, and prints what the new bill came
+ * to. Answers the exit code: 0 a new bill was made, 1 Stripe made none.
+ */
+async function renewPlan(stripe: Stripe, customerId: string): Promise<number> {
+  const one = onePlanOf(await plansOf(stripe, customerId));
+  if (one.status === "not-found") throw new Error(`renew needs the customer's one plan, and ${one.reason}. Nothing was changed.`);
+  const plan = one.plan;
+  const item = plan.items.data[0];
+  const billBefore = idOf(plan.latest_invoice);
+
+  console.log(`customer: ${customerId}`);
+  console.log(`plan: ${item?.price.lookup_key ?? "a price with no lookup key"} on ${plan.id}, ${plan.status}`);
+  console.log(`paid period ends, before: ${item === undefined ? "not reported" : when(item.current_period_end)}`);
+
+  // In this release of Stripe's SDK the billing date is moved with `{ type: "now" }`; the type check holds the shape.
+  const renewed = await stripe.subscriptions.update(plan.id, {
+    billing_cycle_anchor: { type: "now" },
+    proration_behavior: "none",
+    expand: ["latest_invoice"],
+  });
+  mustBeTestData(`subscription ${renewed.id}`, renewed.livemode);
+  console.log("the billing date was moved to now, with nothing charged or credited for the days left, so Stripe bills the next period today");
+  console.log(`plan, after: ${renewed.status}`);
+  const itemAfter = renewed.items.data[0];
+  console.log(`paid period ends, after: ${itemAfter === undefined ? "not reported" : when(itemAfter.current_period_end)}`);
+
+  const bill = await latestBillOf(stripe, renewed);
+  if (bill === null || bill.id === billBefore) {
+    console.error(`Stripe made no new bill: the plan's latest bill is ${bill === null ? "none" : `still ${bill.id}`}.`);
+    return 1;
+  }
+  console.log(`new bill: ${bill.id}, ${bill.status ?? "no status"}, total ${money(bill.total, bill.currency)}, paid ${money(bill.amountPaid, bill.currency)}`);
+  if (bill.status === "open" && bill.payPageUrl !== null) {
+    console.log("the new bill is unpaid; its pay-now link:");
+    console.log(bill.payPageUrl);
+  }
+  console.log(`a card can take a moment: read the plan back with: subscription ${customerId}`);
+  return 0;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -712,10 +896,13 @@ async function main(): Promise<void> {
       process.exitCode = await readCheckout(stripe, command.sessionId);
       return;
     case "portal":
-      await openPortal(stripe, command.customerId, command.set, command.to);
+      await openPortal(stripe, command.customerId, command.setup, command.flow, command.to);
       return;
     case "subscription":
       await showSubscriptions(stripe, command.customerId);
+      return;
+    case "renew":
+      process.exitCode = await renewPlan(stripe, command.customerId);
       return;
     case "events":
       await listEvents(stripe, command.minutes);

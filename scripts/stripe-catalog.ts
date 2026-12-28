@@ -1,23 +1,30 @@
 /**
  * KEEPS THE STRIPE CATALOGUE: the two products (the low and the high tier), their eight prices (four normal, four founders'
- * at half) and the two Customer Portal setups, exactly as `lib/billing/stripe-catalog.ts` and `lib/billing/portal-configs.ts`
- * describe them. The app finds each price by its fixed lookup key (`low_month`, `founders_high_year` and so on), never by a
- * pasted price id (Phase 24, D-13).
+ * at half) and the four Customer Portal setups (manage, move-up-month, move-up-year and founders), exactly as
+ * `lib/billing/stripe-catalog.ts` and `lib/billing/portal-configs.ts` describe them. The app finds each price by its fixed
+ * lookup key (`low_month`, `founders_high_year` and so on), never by a pasted price id (Phase 24, D-13).
  *
  * Safe to run again: it reads what Stripe holds first and only makes or repairs what differs, so a second run changes
  * nothing. It never deletes anything in Stripe, and it never edits a price's amount, currency, interval or tax behaviour:
  * Stripe fixes those when a price is made, so a wrong price is replaced by a new one that takes over the lookup key, and the
  * old one is switched off.
  *
+ * The old `normal` portal setup (Phase 24) let a plan be moved to any price and charged nothing on the day of a move up. It
+ * is switched off wherever it is found switched on, after the setups that take its place are made, and it stays in Stripe.
+ *
  * Every run that reaches Stripe ends with a read-back of everything it keeps:
  *   products: <n> of 2 as expected
  *   prices: <n> of 8 as expected
- *   portal setups: <n> of 2 as expected
- * then one plain line for each thing that is missing, different or extra, and exit 1; or, when nothing differs,
- *   catalogue as expected: 2 products, 8 prices, 2 portal setups; livemode <true|false> on every object
- * and exit 0. A run that makes or repairs prints one line per change first (or `nothing to change`) and then the same
- * read-back, so it can never report success on a catalogue that does not match. A price nobody asked for under either
- * product is reported and fails the read-back, but is never removed.
+ *   portal setups: <n> of 4 as expected
+ * then one plain line for each thing that is missing, different, extra or still to switch off, and exit 1; or, when nothing
+ * differs,
+ *   catalogue as expected: 2 products, 8 prices, 4 portal setups; livemode <true|false> on every object
+ * and exit 0. A run that makes or repairs prints one line per change first, such as
+ *   made portal setup manage
+ *   switched off portal setup normal (<its id>)
+ * (or `nothing to change`) and then the same read-back, so it can never report success on a catalogue that does not match.
+ * A price nobody asked for under either product is reported and fails the read-back, but is never removed. An old `normal`
+ * portal setup that is still switched on fails the read-back too, so `--check` cannot pass while one can still be opened.
  *
  * It refuses, with one plain line and before any request is sent, when no key reached it, when the value is not a Stripe
  * secret key, when the key is a live key and `--live` was not given, when `--live` was given with a test key, and when an
@@ -78,6 +85,7 @@ import {
   portalSetupParams,
   portalSetupProblems,
   portalSetupsListParams,
+  RETIRED_PORTAL_MARKS,
 } from "../lib/billing/portal-configs";
 
 /** The most rows Stripe hands back in one list. The catalogue is far smaller, so more than one page means a mis-read. */
@@ -187,8 +195,9 @@ function priceIds(catalogue: ObservedCatalogue): Map<string, string> {
 }
 
 /**
- * The read-back: three count lines, then one plain line for everything missing, different or extra. True only when Stripe
- * holds exactly the catalogue. Read-only: it compares and prints, and sends nothing.
+ * The read-back: three count lines, then one plain line for everything missing, different, extra or still to switch off.
+ * True only when Stripe holds exactly the catalogue and no old portal setup is still switched on. Read-only: it compares and
+ * prints, and sends nothing.
  */
 function readBack(state: StripeState, mode: StripeKeyMode): boolean {
   const cataloguePlan = planCatalogue(state.catalogue, mode);
@@ -359,6 +368,9 @@ async function main(): Promise<void> {
       );
     }
     for (const setup of PORTAL_SETUPS) console.log(describePortalSetup(setup));
+    for (const mark of RETIRED_PORTAL_MARKS) {
+      console.log(`old portal setup ${mark}: switched off wherever it is still switched on, never deleted`);
+    }
     // Loading the SDK here proves it loads with no key; the two figures are the SDK's own.
     const { default: Stripe } = await import("stripe");
     console.log(`stripe sdk ${Stripe.PACKAGE_VERSION}, api ${Stripe.API_VERSION}`);
@@ -409,7 +421,8 @@ async function main(): Promise<void> {
   // Products, then prices made or switched on, then old prices switched off: the planner's own order.
   for (const action of cataloguePlan.actions) await carryOutCatalogueAction(stripe, action, before.catalogue);
 
-  // The portal setups list price ids, so they are planned against the prices as they are now.
+  // The portal setups list price ids, so they are planned against the prices as they are now. The four are made or
+  // repaired first; an old setup is switched off last, so there is never a moment with nothing to open.
   const between = cataloguePlan.actions.length > 0 ? await readStripe(stripe, mode) : before;
   const ids = priceIds(between.catalogue);
   const portalPlan = planPortalSetups(between.portalSetups, ids, mode);
