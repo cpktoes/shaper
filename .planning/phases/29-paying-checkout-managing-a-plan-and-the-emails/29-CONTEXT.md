@@ -34,6 +34,11 @@ A signed-in shaper buys GOOD or EPIC, monthly or yearly, on Stripe's own checkou
 - **D-08: Stripe sends the shaper's emails; the app writes none of its own to shapers.** Receipts, refund notices and a reminder before the 12-month mark are always sent by Stripe. Failed-card and expiring-card emails are switched on in its settings. "Upcoming renewals" stays off, since on it would write before every monthly renewal. This probably covers AFTER-03 without building anything: confirm it.
 - **D-09: The founder gets a note at support@ for each new plan, move up, cancellation and refund,** the way he does for each new account (`user.created`, quick 261010-j2f), through the same Resend call, skipped where the key is unset. A note that can't send never holds up or fails the plan change.
 
+### Asked, not yet answered (2026-12-28)
+Neither is decided. Each must sit in a plan of its own that can be dropped or changed without touching the others.
+- **OPEN-1: One confirmation email from the app to the buyer after a purchase or a move up** (what they agreed to, that it renews, how to cancel). Recommended to him; it would change D-08. The law's reasons are in 29-RESEARCH.md § Legal Findings.
+- **OPEN-2: Opening without the UK and the EU until Stripe says who carries their duties.** Recommended to him. How a country is kept out is one of four questions he has been given for Stripe.
+
 ### Claude's Discretion
 Defaults the founder was not asked about. He is told of them and sees them at his look.
 - Choose while signed out opens the app's sign-in card, then carries on to the same plan's agreement window.
@@ -43,6 +48,7 @@ Defaults the founder was not asked about. He is told of them and sees them at hi
 - How D-04 is done: Stripe's portal page with `always_invoice`, or our own step that asks Stripe for the exact amount first. Whichever is shown right in the sandbox and quicker to prove.
 - Whether the portal shows moving down or changing the billing period: it must not, until AFTER-02.
 - The words, held in a copy file, in plain English, with "plan" after a plan's name (Phase 28, D-23).
+- Told to him 2026-12-28 as planned unless he objects: the refund rule adds "unless the law gives you more"; a disputed charge ends the plan at once; Stripe's yearly reminder is set to 30 days before; Stripe retries a failed card at 3, 5 and 7 days and then cancels, so nothing ends before day 14.
 - The best tier wins when an account holds both a grant and a paid plan.
 
 </decisions>
