@@ -10,7 +10,7 @@ import { YOUR_DATA_COPY } from "./your-data-copy";
 import { ImportDesignsView, ImportLeftOutList, ImportNameField, leftOutAfterImport, nameToSend, type ImportDesignsViewProps, type ImportPreview } from "./import-designs-view";
 import { importShowsList, tickRows, ticksAfterRefit, ticksFilledToRoom, type ImportTicks } from "./import-designs-view";
 import { importFit, tickableKeys, type ImportCandidate, type ImportLeftOut, type ImportRoom } from "@/lib/account/import-designs";
-import { LIMITS, type TierId } from "@/lib/entitlements/tier-table";
+import { LIMITS, TIER_IDS, type TierId } from "@/lib/entitlements/tier-table";
 import { PRICING_ROUTE } from "@/lib/pricing/pricing-route";
 
 /**
@@ -343,6 +343,29 @@ describe("the tick list: the ticks are held to the room (D-09)", () => {
     expect(keysOf(rows)).toEqual(["new-1", "new-2"]);
     expect(rows.map((row) => row.disabled)).toEqual([false, false, true, true, true]);
     for (const row of rows.slice(2)) expect(row.words).toContain(CHOOSE.rowReason("room", false));
+  });
+
+  it("what doesn't fit is told how to make room on every plan, the top one too; a file that fits is told nothing", () => {
+    for (const tier of TIER_IDS) {
+      const { savedBoards } = LIMITS[tier];
+      const full = roomFor(tier, savedBoards);
+      const says = (candidates: ImportCandidate[], at: ImportRoom) => text(renderTicks(ticksOf(candidates, at)));
+      expect(says(candidatesOf(1), full), tier).toContain("To make room, delete a board from your rack.");
+      expect(says(five, full), tier).toContain("To make room for more, delete boards from your rack.");
+      expect(says(five, roomFor(tier, savedBoards + 4)), tier).toContain(`To make room, get under ${savedBoards} saved boards.`);
+      expect(says(candidatesOf(2), roomFor(tier, 0)), tier).not.toContain("To make room");
+    }
+  });
+
+  it("says the boards will be in the Shop only where they will: not on the top plan, with no display name, or with no limit in force", () => {
+    const line = CHOOSE.inShop;
+    for (const count of [2, 5]) {
+      expect(text(renderTicks(ticksOf(candidatesOf(count), roomFor("free", 0))))).toContain(line);
+      expect(text(renderTicks(ticksOf(candidatesOf(count), roomFor("low", 0))))).toContain(line);
+      expect(text(renderTicks(ticksOf(candidatesOf(count), roomFor("high", 0))))).not.toContain(line);
+      expect(text(renderTicks(ticksOf(candidatesOf(count), roomFor("free", 0, { named: false }))))).not.toContain(line);
+    }
+    expect(text(renderTicks(null))).not.toContain(line);
   });
 
   it("unticking one lets exactly one other be ticked", () => {

@@ -263,6 +263,10 @@ function importWords(on: (screen: string) => void, add: Add): void {
   );
   add("The same line with copies", `${GOOD} with 12 boards, copies ticked`, choose.countLine({ newBoards: 3, copies: 2, tier: "low", roomFor: 13 }));
   add("The same line with copies only", `${FAIR} with 2 boards, copies ticked`, choose.countLine({ newBoards: 0, copies: 2, tier: "free", roomFor: 1 }));
+  add("After it, when the file holds more than fits", `${FAIR} with 2 boards, ${choosing}`, choose.makeRoom({ boards: 40, saved: 2, savedLimit: 3 })!);
+  add("After it, for one board with no room left", `${FAIR} with 3 boards, a file of one new board`, choose.makeRoom({ boards: 1, saved: 3, savedLimit: 3 })!);
+  add("After it, over the number", `${FAIR} with 12 boards, ${choosing}`, choose.makeRoom({ boards: 40, saved: 12, savedLimit: 3 })!);
+  add("Over Import, before anything is added", `${FAIR} and ${GOOD}, ${choosing}`, choose.inShop);
   add("How many are ticked", choosing, choose.chosenLine(1, 40));
   add("The first button over the list", choosing, choose.tickAll);
   add("The second button over the list", choosing, choose.untickAll);

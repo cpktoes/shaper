@@ -115,6 +115,10 @@ The example numbers: FAIR holds 2, 3 or 12 boards. GOOD holds 12, with 5 or 20 p
 | The same line with no room left | FAIR with 3 boards, a file of one new board | This file has 1 new board. The FAIR plan has no room left. | 1 board will be added: Board 1. |  |
 | The same line with copies | GOOD with 12 boards, copies ticked | This file has 3 new boards and 2 copies. The GOOD plan has room for 13. | new |  |
 | The same line with copies only | FAIR with 2 boards, copies ticked | This file has 2 boards to add as copies. The FAIR plan has room for 1. | new |  |
+| After it, when the file holds more than fits | FAIR with 2 boards, choosing a file of two or more new boards | To make room for more, delete boards from your rack. | new |  |
+| After it, for one board with no room left | FAIR with 3 boards, a file of one new board | To make room, delete a board from your rack. | new |  |
+| After it, over the number | FAIR with 12 boards, choosing a file of two or more new boards | To make room, get under 3 saved boards. | new |  |
+| Over Import, before anything is added | FAIR and GOOD, choosing a file of two or more new boards | Boards you add will be in the Shop. | new |  |
 | How many are ticked | choosing a file of two or more new boards | 1 of 40 chosen | new |  |
 | The first button over the list | choosing a file of two or more new boards | Tick all that fit | new |  |
 | The second button over the list | choosing a file of two or more new boards | Untick all | new |  |

@@ -259,6 +259,15 @@ function asksDisplayName({ candidates, room }: ImportTicks): boolean {
   return candidates.length > 0 && !room.named && !room.startsPrivate;
 }
 
+/**
+ * Will what comes in be in the Shop? Said before Import is pressed (a private board's copy, or a board that was private
+ * when its file was made, would otherwise go public unannounced). A row that comes in private says so itself. Said with
+ * the list only: one board that fits comes in as it always has (D-22).
+ */
+function saysInShop({ candidates, room }: ImportTicks): boolean {
+  return candidates.length > 0 && room.named && !room.startsPrivate;
+}
+
 /** True when Import would write nothing: no new board, and no copies asked for. */
 export function importWritesNothing(preview: ImportPreview): boolean {
   return preview.addNames.length === 0 && !(preview.includeCopies && preview.alreadyThere > 0);
@@ -421,6 +430,7 @@ export function ImportTickList({
   const rows = tickRows(candidates, room, ticked);
   const needsDisplayName = !room.named && !room.startsPrivate;
   const chosen = rows.filter((row) => row.ticked).length;
+  const makeRoom = words.makeRoom({ boards: candidates.length, saved: room.saved, savedLimit: room.savedLimit });
   const smallButton = `${CLASSES.buttonBase} ${CLASSES.outlinedButton}`;
 
   return (
@@ -432,6 +442,7 @@ export function ImportTickList({
           tier: room.tier,
           roomFor: Math.max(0, room.savedLimit - room.saved),
         })}
+        {makeRoom === null ? null : ` ${makeRoom}`}
         {nextTierOf(room.tier) === null ? null : (
           <>
             {" "}
@@ -704,6 +715,11 @@ export function ImportDesignsView({
               onSeePlans={onSeePlans}
             />
           )}
+          {list !== null && saysInShop(list) ? (
+            <p data-import-in-shop className="text-sm text-surf-ink">
+              {COPY.choose.inShop}
+            </p>
+          ) : null}
           <div className="flex flex-wrap gap-2 pt-1">
             <button
               type="button"

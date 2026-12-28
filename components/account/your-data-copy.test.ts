@@ -149,6 +149,13 @@ describe("the tick list's words", () => {
     expect(CHOOSE.untickAll).toBe("Untick all");
     expect(CHOOSE.seePlans).toBe("See Plans");
     expect(CHOOSE.comesPrivate).toBe("Comes in private.");
+    expect(CHOOSE.makeRoom({ boards: 1, saved: 2, savedLimit: 3 })).toBeNull();
+    expect(CHOOSE.makeRoom({ boards: 25, saved: 0, savedLimit: 25 })).toBeNull();
+    expect(CHOOSE.makeRoom({ boards: 1, saved: 3, savedLimit: 3 })).toBe("To make room, delete a board from your rack.");
+    expect(CHOOSE.makeRoom({ boards: 5, saved: 2, savedLimit: 3 })).toBe("To make room for more, delete boards from your rack.");
+    // Over the number, one deleted board would not be enough.
+    expect(CHOOSE.makeRoom({ boards: 1, saved: 12, savedLimit: 3 })).toBe("To make room, get under 3 saved boards.");
+    expect(CHOOSE.inShop).toBe("Boards you add will be in the Shop.");
     expect(CHOOSE.takesNoRoom(1)).toBe("It takes no room.");
     expect(CHOOSE.takesNoRoom(9)).toBe("They take no room.");
   });

@@ -148,6 +148,8 @@ test.describe("a file that holds more than the plan has room for (D-09)", () => 
 
     await expect(ticks(page)).toBeVisible(SERVER);
     await expect(ticks(page)).toContainText(countLine("free", 5, FREE_ONE_LEFT));
+    await expect(ticks(page)).toContainText("To make room for more, delete boards from your rack. See Plans");
+    await expect(page.locator("[data-import-in-shop]")).toHaveText(CHOOSE.inShop);
     await expect(rows(page)).toHaveCount(5);
     expect(await tickedNames(page)).toEqual(names.slice(0, 2));
     await expect(chosenLine(page)).toHaveText(CHOOSE.chosenLine(2, 5));
@@ -184,6 +186,8 @@ test.describe("a file that holds more than the plan has room for (D-09)", () => 
     await practiceCounts(page, { saved: LIMITS.high.savedBoards - 2 });
     await openWithFile(page, namesOf(5));
     await expect(ticks(page)).toContainText(countLine("high", 5, 2), SERVER);
+    await expect(ticks(page)).toContainText("To make room for more, delete boards from your rack.");
+    await expect(page.locator("[data-import-in-shop]")).toHaveCount(0);
     expect(await tickedNames(page)).toEqual(namesOf(2));
     await expect(page.locator("[data-import-see-plans]")).toHaveCount(0);
   });

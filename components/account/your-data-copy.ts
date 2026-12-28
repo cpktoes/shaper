@@ -84,6 +84,19 @@ export const YOUR_DATA_COPY = Object.freeze({
       countLine: (count: { newBoards: number; copies: number; tier: TierId; roomFor: number }) =>
         `This file has ${fileHolds(count.newBoards, count.copies)}. The ${TIER_NAMES[count.tier]} plan has ` +
         `${count.roomFor === 0 ? "no room left" : `room for ${count.roomFor}`}.`,
+      /**
+       * How to make room, said only when the file holds more than fits (D-02's two ways: this one, and See Plans after
+       * it). Over the plan's number one board deleted is not enough, so it names the number to get under.
+       */
+      makeRoom: ({ boards: total, saved, savedLimit }: { boards: number; saved: number; savedLimit: number }) => {
+        if (total <= savedLimit - saved) return null;
+        if (saved > savedLimit) return `To make room, get under ${savedLimit} saved boards.`;
+        return total === 1
+          ? "To make room, delete a board from your rack."
+          : "To make room for more, delete boards from your rack.";
+      },
+      /** On a plan whose boards start in the Shop, before anything is added: D-13's own words, for Import. */
+      inShop: "Boards you add will be in the Shop.",
       chosenLine: (chosen: number, total: number) => `${chosen} of ${total} chosen`,
       listLabel: "Boards in this file",
       tickAll: "Tick all that fit",
