@@ -16,10 +16,13 @@
 
 import { useState } from "react";
 import { UserButton, useUser } from "@clerk/nextjs";
-import { FolderOpen } from "lucide-react";
+import { CreditCard, FolderOpen } from "lucide-react";
 import { YOUR_DATA_COPY } from "@/components/account/your-data-copy";
 import { YourDataPage } from "@/components/account/your-data-page";
+import { YourPlanPage } from "@/components/account/your-plan-page";
 import { SignInDialog } from "@/components/auth/sign-in-dialog";
+import { useEntitlements } from "@/components/entitlements-provider";
+import { BILLING_COPY } from "@/lib/billing/billing-copy";
 
 /**
  * `onSignIn` (quick fix, 2026-10-18): when given, the signed-out "Sign in" button calls it and this control
@@ -32,6 +35,8 @@ import { SignInDialog } from "@/components/auth/sign-in-dialog";
 export function NavAuthControl({ onSignIn }: { onSignIn?: () => void } = {}) {
   const { isLoaded, isSignedIn } = useUser();
   const [dialogOpen, setDialogOpen] = useState(false);
+  // True only once charging has started. With the go-live switch off or at interim there is no plan to show.
+  const { live } = useEntitlements();
 
   // While Clerk resolves auth state (and, per UI-SPEC nav-auth-control/error, if it never
   // resolves at all — e.g. its script is blocked) this renders a fixed-size empty placeholder
@@ -77,12 +82,23 @@ export function NavAuthControl({ onSignIn }: { onSignIn?: () => void } = {}) {
     // Clerk's own Manage account and Sign out. Clerk only finds these when they are DIRECT
     // children of the avatar button — inside a fragment or a wrapper component they would vanish
     // silently. The `return <UserButton` opening below keeps its one line and its exact padding class.
+    //
+    // Phase 29 (plan 29-05, D-03): once charging has started the panel gains a second page of the app's own,
+    // Your plan (the plan, its price, the day it renews or ends, and the buttons to Stripe's own page), and the
+    // menu a Your plan row that opens the panel straight to it. Both come before Your data's. Each is written
+    // straight into the children behind `live &&`, never in a fragment or a component of its own, so it is
+    // either a direct child or nothing at all: with the go-live switch off or at interim the children are exactly
+    // what they were.
     return <UserButton appearance={{ elements: { userButtonTrigger: "coarse:p-2!" } }}>
       <UserButton.MenuItems>
         <UserButton.Action label="manageAccount" />
+        {live && <UserButton.Action label={BILLING_COPY.yourPlan.label} labelIcon={<CreditCard className="size-4" />} open="your-plan" />}
         <UserButton.Action label={YOUR_DATA_COPY.pageLabel} labelIcon={<FolderOpen className="size-4" />} open="your-data" />
         <UserButton.Action label="signOut" />
       </UserButton.MenuItems>
+      {live && <UserButton.UserProfilePage label={BILLING_COPY.yourPlan.label} url="your-plan" labelIcon={<CreditCard className="size-4" />}>
+        <YourPlanPage />
+      </UserButton.UserProfilePage>}
       <UserButton.UserProfilePage label={YOUR_DATA_COPY.pageLabel} url="your-data" labelIcon={<FolderOpen className="size-4" />}>
         <YourDataPage />
       </UserButton.UserProfilePage>

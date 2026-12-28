@@ -21,6 +21,10 @@ import { asShaper } from "../helpers/plan";
  * So here the page is an ordinary not-found page, and with every cookie that plays a paying shaper on a test server
  * sent to this build, coming back with Stripe's mark shows no note, names no plan and opens nothing.
  *
+ * The same goes for `/test-your-plan` (plan 29-05), where a test server draws the Your plan page for the suite: it
+ * reads the same flag the same way (`app/test-your-plan/page.tsx`), so in this build it is a not-found page too, and
+ * no Your plan page is drawn from any cookie.
+ *
  * The address is written out here rather than imported from the page, because a Next page file may export nothing but
  * the page and its metadata.
  *
@@ -29,6 +33,8 @@ import { asShaper } from "../helpers/plan";
  * be missing.
  */
 const BILLING_STAND_IN_ROUTE = "/test-stripe";
+/** Plan 29-05: where a test server draws the Your plan page for the suite. Written out for the same reason. */
+const YOUR_PLAN_STAND_IN_ROUTE = "/test-your-plan";
 
 const SERVER = { timeout: 60_000 };
 const CHOICES = Object.keys(BILLING_STAND_IN_CHOICES) as BillingStandInChoice[];
@@ -46,6 +52,9 @@ async function expectNotFound(page: Page, address: string) {
   await expect(page.locator("[data-billing-stand-in]")).toHaveCount(0);
   await expect(page.locator("[data-billing-stand-in-paid]")).toHaveCount(0);
   await expect(page.locator("[data-billing-stand-in-back]")).toHaveCount(0);
+  // And no Your plan page, nor the card it stands on at a test server's own address (plan 29-05).
+  await expect(page.locator("[data-your-plan]")).toHaveCount(0);
+  await expect(page.locator("[data-your-plan-stand-in-panel]")).toHaveCount(0);
 }
 
 test.describe("the stand-in for Stripe (production build)", () => {
@@ -57,6 +66,15 @@ test.describe("the stand-in for Stripe (production build)", () => {
   test("pbs1. the stand-in's page is only a not-found page, with or without a page to go back to in its address", async ({ page }) => {
     await expectNotFound(page, BILLING_STAND_IN_ROUTE);
     await expectNotFound(page, `${BILLING_STAND_IN_ROUTE}?to=%2Fdesign%2Frails`);
+  });
+
+  test("pbs4. the Your plan stand-in's page is only a not-found page, whatever cookies play a paying shaper (plan 29-05)", async ({ page }) => {
+    await expectNotFound(page, YOUR_PLAN_STAND_IN_ROUTE);
+    await asShaper(page, "low");
+    for (const choice of CHOICES) {
+      await billingStandIn(page, choice);
+      await expectNotFound(page, YOUR_PLAN_STAND_IN_ROUTE);
+    }
   });
 
   test("pbs2. with a plan to be seen as, the signed-in stand-in and each of the stand-in's choices all sent, the page is still not found", async ({ page }) => {

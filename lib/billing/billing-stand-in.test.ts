@@ -336,6 +336,8 @@ describe("where the stand-in sends the browser from Your plan, and where its pag
 
 const SERVER_GLUE = "lib/billing-stand-in-server.ts";
 const STAND_IN_PAGE = "app/test-stripe/page.tsx";
+/** Plan 29-05: the address the suite sees the Your plan page at, since Clerk's own window never draws under its keys. */
+const YOUR_PLAN_PAGE = "app/test-your-plan/page.tsx";
 const ACTIONS = "app/actions/billing.ts";
 
 /** Every code file under these folders, as repository-relative paths. */
@@ -374,7 +376,7 @@ describe("the stand-in is dead in a real build, and only ever stands in for a ca
   it("the server's glue and the stand-in's page each read the build's own word for where it runs, and the flag, as literals", () => {
     // That literal form is what Next writes in as "production" when it builds, which is what kills the stand-in there.
     const literal = /billingStandInEnabled\(\{\s*nodeEnv:\s*process\.env\.NODE_ENV,\s*flag:\s*process\.env\.SHAPER_BILLING_STAND_IN,?\s*\}\)/;
-    for (const file of [SERVER_GLUE, STAND_IN_PAGE]) {
+    for (const file of [SERVER_GLUE, STAND_IN_PAGE, YOUR_PLAN_PAGE]) {
       const source = code(file);
       expect(source, file).toMatch(literal);
       // Read nowhere else in the file, and never through a variable.
@@ -391,6 +393,17 @@ describe("the stand-in is dead in a real build, and only ever stands in for a ca
     // It reaches no Stripe code and no server-only code: the pure rules and nothing else of billing's.
     const imports = [...source.matchAll(/from "([^"]+)"/g)].map((found) => found[1]);
     expect(imports.sort()).toEqual(["@/lib/billing/billing-stand-in", "next", "next/navigation"]);
+  });
+
+  it("the Your plan stand-in's page is not found unless the stand-in is on, before it draws anything (plan 29-05)", () => {
+    const source = code(YOUR_PLAN_PAGE);
+    const guard = source.search(/if \(!enabled\)\s*\{?\s*notFound\(\)/);
+    expect(guard).toBeGreaterThan(0);
+    expect(guard).toBeLessThan(source.indexOf("<YourPlanPage"));
+    // It reads nothing from its address, and reaches the real page, the pure rules and nothing else of billing's.
+    expect(source).not.toMatch(/searchParams|cookies\(|headers\(/);
+    const imports = [...source.matchAll(/from "([^"]+)"/g)].map((found) => found[1]);
+    expect(imports.sort()).toEqual(["@/components/account/your-plan-page", "@/lib/billing/billing-stand-in", "next", "next/navigation"]);
   });
 
   it("the server's glue answers nothing for a signed-in caller, and nothing for a visitor the server does not count as a shaper, before it opens a cookie", () => {
@@ -423,7 +436,7 @@ describe("the stand-in is dead in a real build, and only ever stands in for a ca
     const naming = codeFiles("app", "components", "lib", "scripts")
       .filter((file) => !/\.test\.tsx?$/.test(file))
       .filter((file) => /SHAPER_BILLING_STAND_IN/.test(code(file)));
-    expect(naming).toEqual([STAND_IN_PAGE, SERVER_GLUE, "lib/billing/billing-stand-in.ts"].sort());
+    expect(naming).toEqual([STAND_IN_PAGE, YOUR_PLAN_PAGE, SERVER_GLUE, "lib/billing/billing-stand-in.ts"].sort());
   });
 
   describe("the billing actions", () => {
