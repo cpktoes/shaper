@@ -12,7 +12,27 @@ import * as schema from "./schema";
  * a schema scan (behavior 10) that fails the moment a future table with a clerk_user_id column is
  * added without joining the deletion — the blanks catalogue, which has no owner column, must never
  * be a target.
+ *
+ * Phase 29 (plan 29-01, D-01) adds the one table that has an owner column and is NOT deleted with the account:
+ * `billing_consents`, the record of each yes given in the agreement window before paying. It is kept on purpose, by
+ * name, in `KEPT_AFTER_DELETION` below, and behavior 10 holds both halves: every other owner table is deleted, and
+ * this one never is.
  */
+
+/**
+ * The tables that carry a `clerk_user_id` and are kept when the account is deleted, each with why.
+ *
+ * `billing_consents`: California's automatic renewal law asks a seller to keep proof of a buyer's consent for at least
+ * three years, or one year after the plan ends, whichever is longer (Bus. & Prof. Code 17602). The row holds the words
+ * agreed to, the plan, the price and the time, and an account id that no longer leads to anyone once the account is
+ * gone. The privacy page already says records the law requires are kept.
+ *
+ * Adding a table here is a decision about a shaper's data: it needs the founder's ruling and a line in the privacy
+ * page, never just an edit to get a test past.
+ */
+const KEPT_AFTER_DELETION: Readonly<Record<string, string>> = {
+  billing_consents: "proof of consent to a renewing plan, kept as the law requires (Phase 29, D-01)",
+};
 
 const testDb = drizzle(neon("postgresql://nobody:nothing@localhost/none"), { schema });
 
@@ -54,7 +74,7 @@ describe("accountDeletionStatements", () => {
     expect(accountDeletionStatements(testDb, "user_test")).toHaveLength(6);
   });
 
-  it("10. covers every schema table with a clerk_user_id column, and no other — the blanks catalogue is never a target", () => {
+  it("10. covers every schema table with a clerk_user_id column but the one kept by law, and no other — the blanks catalogue is never a target", () => {
     // Each schema export is typed as its own specific PgTableWithColumns<...> shape, which TS's
     // generic variance rules won't narrow to the plain `PgTable` union `is()` checks against at
     // runtime — the cast below bridges that, not a loosening of the runtime check itself.
@@ -66,6 +86,7 @@ describe("accountDeletionStatements", () => {
 
     expect(tablesWithOwner, "add the new owner-scoped table to accountDeletionStatements in lib/db/account-deletion.ts").toEqual([
       "account_entitlements",
+      "billing_consents",
       "model_ratings",
       "models",
       "pro_file_events",
@@ -73,11 +94,24 @@ describe("accountDeletionStatements", () => {
       "user_preferences",
     ]);
 
+    // The named exception: kept on purpose, and it is a real table that really has an owner column.
+    expect(Object.keys(KEPT_AFTER_DELETION)).toEqual(["billing_consents"]);
+    for (const kept of Object.keys(KEPT_AFTER_DELETION)) expect(tablesWithOwner, kept).toContain(kept);
+    const tablesDeleted = tablesWithOwner.filter((name) => !(name in KEPT_AFTER_DELETION));
+
     const statements = accountDeletionStatements(testDb, "user_test");
     expect(
       statements.length,
-      "the number of delete statements must match the number of clerk_user_id-owned tables above",
-    ).toBe(tablesWithOwner.length);
+      "the number of delete statements must match the number of clerk_user_id-owned tables above, less the ones kept by law",
+    ).toBe(tablesDeleted.length);
+
+    // Each statement deletes from one of the tables that go, each of those tables has its statement, and no statement
+    // ever touches a kept table.
+    const targets = statements.map((statement) => /^delete from "(\w+)"/.exec(statement.toSQL().sql)?.[1]);
+    expect([...targets].sort()).toEqual(tablesDeleted);
+    for (const kept of Object.keys(KEPT_AFTER_DELETION)) {
+      for (const statement of statements) expect(statement.toSQL().sql, kept).not.toContain(`"${kept}"`);
+    }
   });
 });
 

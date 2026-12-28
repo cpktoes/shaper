@@ -19,6 +19,8 @@ import { CommunityProvider } from "@/components/community-provider";
 import { DisplayNameDialog } from "@/components/community/display-name-dialog";
 import { BoardLimitProvider } from "@/components/limits/board-limit-provider";
 import { BoardLimitWindow } from "@/components/limits/board-limit-window";
+import { AgreementWindow } from "@/components/billing/agreement-window";
+import { PlanReturn } from "@/components/billing/plan-return";
 import { PrintTabNotice } from "@/components/template/print-tab-notice";
 import { AppSettingsProvider } from "@/components/app-settings-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -206,6 +208,12 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                                     {/* The window a full rack opens when a new board is saved (Phase 28, D-02). Beside
                                         the nav, never inside a menu. Draws nothing until a save is refused for room. */}
                                     <BoardLimitWindow />
+                                    {/* The window between Choose and Stripe's page: the price, that it renews, the
+                                        refund and a box to tick (Phase 29, D-01). Draws nothing until a plan is chosen. */}
+                                    <AgreementWindow />
+                                    {/* Back from Stripe's page: reads the shaper's plan again and says what they are
+                                        on (Phase 29). Draws nothing unless the address carries the mark. */}
+                                    <PlanReturn />
                                     {children}
                                   </div>
                                 </TooltipProvider>

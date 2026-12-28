@@ -32,11 +32,30 @@
  * charging has started. This file does not say "unreadable": the server's seam does, beside the answer, exactly as it
  * does when a real read fails (`lib/entitlements-server.ts`).
  *
+ * A paid plan (Phase 29). The record also carries what the app last read from Stripe about the account's plan, and
+ * `paidStanding` below is the one rule that turns those facts into paid time: a plan that renews is paid to the end of
+ * its period and three days more, a cancelled one to its end time exactly, and one whose card failed for 14 days from
+ * the first failure (D-06). The rule is asked with the time passed in, so a plan ends when a page next asks and no job
+ * has to run. It joins the grant in one place only, where the switch is on and no view is picked: there the better of
+ * the grant and the paid plan applies. With the switch off or at interim, and under the two live views, the grant
+ * alone decides exactly as before, so a paid plan changes nothing until charging starts.
+ *
  * Pure on purpose: it imports only the tier table (`lib/entitlements/purity.test.ts`), so it never reaches a database,
  * Clerk, React or Stripe.
  */
 
-import { FEATURES, FEATURE_IDS, GRANT_TIERS, LIMITS, TIER_IDS, TODAY_PRO_FEATURES, tierHas, type FeatureId, type TierId } from "./tier-table";
+import {
+  FEATURES,
+  FEATURE_IDS,
+  GRANT_TIERS,
+  LIMITS,
+  TIER_IDS,
+  TODAY_PRO_FEATURES,
+  tierHas,
+  type FeatureId,
+  type PaidTierId,
+  type TierId,
+} from "./tier-table";
 
 /** The server setting that is the go-live switch (D-01). Never a `NEXT_PUBLIC_` setting: the browser never reads it. */
 export const TIERS_LIVE_ENV = "SHAPER_TIERS_LIVE";
@@ -67,10 +86,20 @@ export const TIER_VIEWS = ["free", "low", "high", "live-today", "live-interim", 
 
 export type TierView = (typeof TIER_VIEWS)[number];
 
-/** What the account record holds about a grant: the tier's text and when it ends (null means no end date). */
+/**
+ * What the account record holds. About a grant: the tier's text and when it ends (null means no end date). About a paid
+ * plan (Phase 29), each as last read from Stripe and each optional, so a record with no paid facts is a record with no
+ * paid plan: the plan's tier text, Stripe's own word for its state, when the paid time ends, when a cancelled plan
+ * stops, and when a card first failed. What they mean is `paidStanding`'s decision alone.
+ */
 export interface AccountRecord {
   grantTier: string | null;
   grantEndsAt: Date | null;
+  paidTier?: string | null;
+  paidStatus?: string | null;
+  paidPeriodEnd?: Date | null;
+  paidCancelAt?: Date | null;
+  pastDueSince?: Date | null;
 }
 
 /** A pretend record on the high tier with no end date, for the browser suite's signed-out stand-ins. Never stored. */
@@ -93,6 +122,77 @@ function liveGrantTier(record: AccountRecord | null, now: Date): TierId | null {
   if (tier === undefined) return null;
   if (record.grantEndsAt !== null && !(record.grantEndsAt.getTime() > now.getTime())) return null;
   return tier;
+}
+
+/** The two tiers a paid plan can be on, lowest first. Any other text in a record's paid tier is no plan. */
+const PAID_TIERS: readonly PaidTierId[] = ["low", "high"];
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * How many days past the end of its paid period a plan that renews still counts as paid. Stripe takes the renewal
+ * payment at the period's end and the app hears a little later; without this room a shaper who is paying would be
+ * dropped at the renewal second.
+ */
+export const PAID_SLACK_DAYS = 3;
+
+/** How many days a plan is kept after its card first fails (D-06). */
+export const CARD_GRACE_DAYS = 14;
+
+/**
+ * A paid plan that counts right now: its tier, the moment it stops counting unless something changes, and, only while a
+ * card is failing, the day by which the card must be fixed (the same moment).
+ */
+export interface PaidStanding {
+  tier: PaidTierId;
+  until: Date;
+  fixBy: Date | null;
+}
+
+/** A time that can be compared, or null: a missing date and a date that is not a date are both no date. */
+function timeOf(date: Date | null | undefined): number | null {
+  if (!(date instanceof Date)) return null;
+  const time = date.getTime();
+  return Number.isNaN(time) ? null : time;
+}
+
+/**
+ * The one rule for paid access (Phase 29): does this record hold a paid plan that counts at `now`, and until when?
+ *
+ * - The tier must be exactly `low` or `high`. Any other text is no plan.
+ * - `active` (or `trialing`) with no cancel time: paid until the period's end plus `PAID_SLACK_DAYS`.
+ * - `active` (or `trialing`) with a cancel time: paid until that time exactly. A cancelled plan gets no extra days.
+ * - `past_due`: paid until the first-failure time plus `CARD_GRACE_DAYS` (D-06), or a cancel time if that comes first,
+ *   and `fixBy` says that day. With no first-failure time recorded there is nothing to count from, so nothing is paid.
+ * - Every other state (`canceled`, `unpaid`, `incomplete`, `incomplete_expired`, `paused`, anything unknown): nothing.
+ *
+ * The end counts the way a grant's end does: one second before it the plan stands, and at the end itself it is over.
+ */
+export function paidStanding(record: AccountRecord | null, now: Date): PaidStanding | null {
+  if (record === null) return null;
+  const tier = PAID_TIERS.find((candidate) => candidate === record.paidTier);
+  if (tier === undefined) return null;
+  const cancelAt = timeOf(record.paidCancelAt);
+  let until: number | null = null;
+  let fixBy: number | null = null;
+  if (record.paidStatus === "active" || record.paidStatus === "trialing") {
+    const periodEnd = timeOf(record.paidPeriodEnd);
+    until = cancelAt ?? (periodEnd === null ? null : periodEnd + PAID_SLACK_DAYS * DAY_MS);
+  } else if (record.paidStatus === "past_due") {
+    const firstFailure = timeOf(record.pastDueSince);
+    if (firstFailure === null) return null;
+    fixBy = firstFailure + CARD_GRACE_DAYS * DAY_MS;
+    until = cancelAt === null ? fixBy : Math.min(fixBy, cancelAt);
+  }
+  if (until === null || !(until > now.getTime())) return null;
+  return { tier, until: new Date(until), fixBy: fixBy === null ? null : new Date(fixBy) };
+}
+
+/** The better of two tiers, either of which may be none: the one that stands higher in the table. */
+function betterTier(a: TierId | null, b: TierId | null): TierId | null {
+  if (a === null) return b;
+  if (b === null) return a;
+  return TIER_IDS.indexOf(a) >= TIER_IDS.indexOf(b) ? a : b;
 }
 
 /** The answer under the new rules: the tier table decides, and the tier's own two counts are its limits. */
@@ -154,6 +254,9 @@ function interimAnswer(grant: TierId | null, signedIn: boolean): Entitlements {
  *    record is trusted while one can't be read. The server marks that answer unreadable for a signed-in shaper.
  * 6. Otherwise the switch's state decides: `on` is the tier table, `interim` is the interim answer, and `off` (or
  *    anything that is none of the three) is today's site.
+ * 7. A paid plan (Phase 29) counts in one of those cases only: the switch `on` with no view. There the tier is the
+ *    better of the live grant and the paid plan `paidStanding` finds; where they are equal nothing changes, and when
+ *    one ends the other still stands. Off, interim and both live views read the grant alone, as they always have.
  *
  * `signedIn` counts only when it is exactly `true`, and it changes the answer in the interim state alone: off and on
  * answer the same for a signed-in and a signed-out caller, as they always have.
@@ -171,7 +274,7 @@ export function entitlementsFor(input: {
   const grant = liveGrantTier(record, now);
   if (view === "live-today") return todayAnswer(grant);
   if (view === "live-interim") return interimAnswer(grant, signedIn === true);
-  if (mode === "on") return tieredAnswer(grant ?? "free");
+  if (mode === "on") return tieredAnswer(betterTier(grant, paidStanding(record, now)?.tier ?? null) ?? "free");
   if (mode === "interim") return interimAnswer(grant, signedIn === true);
   return todayAnswer(grant);
 }

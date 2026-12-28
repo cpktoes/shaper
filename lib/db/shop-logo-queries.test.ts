@@ -16,6 +16,11 @@ import { accountEntitlements, models, userPreferences } from "./schema";
  * Since Phase 25 (plan 25-04, SRV-02) the owner read also brings back the owner's own account record, from a left join
  * on `account_entitlements`, so the one reader can decide the owner's tier with no call to Clerk. The last block runs
  * `shopLogoOwnerOf` against a pretend database to pin what it asks for and what it answers.
+ *
+ * Since Phase 29 (plan 29-01) the same join also brings back the five facts of the owner's paid plan, because the reader
+ * now counts a paid plan as well as a grant: without them a shaper paying for the tier that has the Shop logo would
+ * lose their logo in the Shop. The pins below were widened for that and for nothing else: the owner's Stripe customer
+ * and plan ids, and every other billing column, are still never selected.
  */
 
 /** A pretend database: it records what one statement was built from and answers the rows a case set. */
@@ -139,7 +144,7 @@ describe("the Shop preview's logo reads (lib/db/shop-logo-queries.ts)", () => {
     for (const shape of shapes) expect(shape).not.toMatch(/clerkUserId\s*:/);
   });
 
-  it("reads the owner's account record only in shopLogoOwnerOf: a left join by the owner's id, its tier and end date and nothing else", () => {
+  it("reads the owner's account record only in shopLogoOwnerOf: a left join by the owner's id, the grant's tier and end date, the paid plan's five facts and nothing else", () => {
     const owner = functionBody(source, "shopLogoOwnerOf");
     expect(owner).toMatch(
       /\.leftJoin\(\s*accountEntitlements\s*,\s*eq\(\s*accountEntitlements\.clerkUserId\s*,\s*models\.clerkUserId\s*\)\s*\)/,
@@ -147,8 +152,15 @@ describe("the Shop preview's logo reads (lib/db/shop-logo-queries.ts)", () => {
     const shape = selectShapes(owner)[0];
     expect(shape).toMatch(/\bgrantTier\s*:\s*accountEntitlements\.grantTier\b/);
     expect(shape).toMatch(/\bgrantEndsAt\s*:\s*accountEntitlements\.grantEndsAt\b/);
-    // The record's own id, where the grant came from and its dates of writing are nobody's business here.
-    expect(shape).not.toMatch(/accountEntitlements\.(clerkUserId|grantSource|createdAt|updatedAt)\b/);
+    // Phase 29: the five facts of a paid plan the reader needs, each under the reader's own name for it.
+    for (const fact of ["paidTier", "paidStatus", "paidPeriodEnd", "paidCancelAt", "pastDueSince"]) {
+      expect(shape, fact).toMatch(new RegExp(`\\b${fact}\\s*:\\s*accountEntitlements\\.${fact}\\b`));
+    }
+    // The record's own id, where the grant came from and its dates of writing are nobody's business here, and nor are
+    // the owner's Stripe customer, their plan's id or anything else billing keeps.
+    expect(shape).not.toMatch(
+      /accountEntitlements\.(clerkUserId|grantSource|createdAt|updatedAt|stripeCustomerId|stripeSubscriptionId|paidInterval|refundedAt|billingSyncedAt|paidPlanCount)\b/,
+    );
     expect(functionBody(source, "shopLogoColumnsOf")).not.toMatch(/accountEntitlements/);
     // The record is joined once, never read on its own, and never by an id the caller hands in.
     expect(source.match(/leftJoin\(\s*accountEntitlements\b/g) ?? []).toHaveLength(1);
@@ -189,6 +201,8 @@ describe("shopLogoOwnerOf, run against a pretend database (Phase 25, plan 25-04)
   const OWNER = "user_test_board_owner";
   const dialect = new PgDialect();
   const sqlOf = (part: unknown) => dialect.sqlToQuery(part as SQL);
+  /** The five facts of a paid plan (Phase 29), as they come back for an owner who has none. */
+  const NO_PAID_PLAN = { paidTier: null, paidStatus: null, paidPeriodEnd: null, paidCancelAt: null, pastDueSince: null };
 
   beforeEach(() => {
     fake.built.selects.length = 0;
@@ -216,35 +230,56 @@ describe("shopLogoOwnerOf, run against a pretend database (Phase 25, plan 25-04)
     expect(where.params).toEqual([BOARD, true]);
   });
 
-  it("selects five things: the owner, their switch, whether they have a logo, and their record's tier and end date", async () => {
+  it("selects ten things: the owner, their switch, whether they have a logo, their record's tier and end date, and the paid plan's five facts", async () => {
     await shopLogoOwnerOf(BOARD);
-    expect(Object.keys(fake.built.selects[0]).sort()).toEqual(["brandInShop", "grantEndsAt", "grantTier", "hasLogo", "ownerId"]);
+    expect(Object.keys(fake.built.selects[0]).sort()).toEqual(
+      ["brandInShop", "grantEndsAt", "grantTier", "hasLogo", "ownerId", "paidCancelAt", "paidPeriodEnd", "paidStatus", "paidTier", "pastDueSince"],
+    );
     expect(fake.built.selects[0].grantTier).toBe(accountEntitlements.grantTier);
     expect(fake.built.selects[0].grantEndsAt).toBe(accountEntitlements.grantEndsAt);
+    expect(fake.built.selects[0].paidTier).toBe(accountEntitlements.paidTier);
+    expect(fake.built.selects[0].paidStatus).toBe(accountEntitlements.paidStatus);
+    expect(fake.built.selects[0].paidPeriodEnd).toBe(accountEntitlements.paidPeriodEnd);
+    expect(fake.built.selects[0].paidCancelAt).toBe(accountEntitlements.paidCancelAt);
+    expect(fake.built.selects[0].pastDueSince).toBe(accountEntitlements.pastDueSince);
   });
 
   it("an owner with a record: the answer carries it, as the reader's own record shape", async () => {
     const ends = new Date("2027-06-01T00:00:00Z");
-    fake.answer.rows = [{ ownerId: OWNER, brandInShop: null, hasLogo: true, grantTier: "high", grantEndsAt: ends }];
+    fake.answer.rows = [{ ownerId: OWNER, brandInShop: null, hasLogo: true, grantTier: "high", grantEndsAt: ends, ...NO_PAID_PLAN }];
     const answer = await shopLogoOwnerOf(BOARD);
-    expect(answer).toEqual({ ownerId: OWNER, brandInShop: null, hasLogo: true, record: { grantTier: "high", grantEndsAt: ends } });
+    expect(answer).toEqual({ ownerId: OWNER, brandInShop: null, hasLogo: true, record: { grantTier: "high", grantEndsAt: ends, ...NO_PAID_PLAN } });
     expect(Object.keys(answer!).sort()).toEqual(["brandInShop", "hasLogo", "ownerId", "record"]);
-    expect(Object.keys(answer!.record).sort()).toEqual(["grantEndsAt", "grantTier"]);
+    expect(Object.keys(answer!.record).sort()).toEqual(
+      ["grantEndsAt", "grantTier", "paidCancelAt", "paidPeriodEnd", "paidStatus", "paidTier", "pastDueSince"],
+    );
   });
 
-  it("an owner with no record (the join found nothing): a record of two nulls, which the reader reads as a free account", async () => {
-    fake.answer.rows = [{ ownerId: OWNER, brandInShop: false, hasLogo: false, grantTier: null, grantEndsAt: null }];
+  it("an owner who pays for a plan and holds no grant: the answer carries the paid plan's five facts as stored (Phase 29)", async () => {
+    const periodEnd = new Date("2027-02-01T00:00:00Z");
+    const paid = { paidTier: "high", paidStatus: "active", paidPeriodEnd: periodEnd, paidCancelAt: null, pastDueSince: null };
+    fake.answer.rows = [{ ownerId: OWNER, brandInShop: true, hasLogo: true, grantTier: null, grantEndsAt: null, ...paid }];
+    expect((await shopLogoOwnerOf(BOARD))?.record).toEqual({ grantTier: null, grantEndsAt: null, ...paid });
+  });
+
+  it("an owner with no record (the join found nothing): a record of seven nulls, which the reader reads as a free account", async () => {
+    fake.answer.rows = [{ ownerId: OWNER, brandInShop: false, hasLogo: false, grantTier: null, grantEndsAt: null, ...NO_PAID_PLAN }];
     expect(await shopLogoOwnerOf(BOARD)).toEqual({
       ownerId: OWNER,
       brandInShop: false,
       hasLogo: false,
-      record: { grantTier: null, grantEndsAt: null },
+      record: { grantTier: null, grantEndsAt: null, ...NO_PAID_PLAN },
     });
   });
 
+  it("a row that came back without the paid columns at all still answers nulls for them, never undefined", async () => {
+    fake.answer.rows = [{ ownerId: OWNER, brandInShop: false, hasLogo: false, grantTier: null, grantEndsAt: null }];
+    expect((await shopLogoOwnerOf(BOARD))?.record).toEqual({ grantTier: null, grantEndsAt: null, ...NO_PAID_PLAN });
+  });
+
   it("the tier text is handed on as stored, never tidied here: what it means is the reader's decision", async () => {
-    fake.answer.rows = [{ ownerId: OWNER, brandInShop: true, hasLogo: true, grantTier: " High ", grantEndsAt: null }];
-    expect((await shopLogoOwnerOf(BOARD))?.record).toEqual({ grantTier: " High ", grantEndsAt: null });
+    fake.answer.rows = [{ ownerId: OWNER, brandInShop: true, hasLogo: true, grantTier: " High ", grantEndsAt: null, ...NO_PAID_PLAN, paidTier: " Low " }];
+    expect((await shopLogoOwnerOf(BOARD))?.record).toEqual({ grantTier: " High ", grantEndsAt: null, ...NO_PAID_PLAN, paidTier: " Low " });
   });
 
   it("no such public board: null", async () => {

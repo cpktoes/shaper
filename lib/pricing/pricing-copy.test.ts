@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { FEATURES, FEATURE_IDS, TIER_IDS, TIER_NAMES, type FeatureId, type TierId } from "../entitlements/tier-table";
-import { choosePlan } from "./choose-plan";
+import {
+  agreementRequest,
+  choosePlan,
+  clearAgreementRequest,
+  lineUnderPlan,
+  requestAgreement,
+  sayUnderPlan,
+  subscribeToAgreementRequests,
+} from "./choose-plan";
 import { PRICING_COPY, boardsBullet, cellText, privateCountText } from "./pricing-copy";
 import { buildPricingModel } from "./pricing-model";
 
@@ -108,11 +116,90 @@ describe("the pricing page's words", () => {
   });
 });
 
-describe("choosePlan, the one function Phase 29 changes", () => {
-  it("answers that payment is not open, for both paid tiers, by the month or the year", () => {
+describe("choosePlan: what the screen does about a press on Choose (Phase 29)", () => {
+  const signedIn = { signedIn: true, held: "free", unreadable: false } as const;
+
+  it("nobody signed in: the sign-in card first, whatever else is true", () => {
     for (const tier of ["low", "high"] as const) {
-      for (const interval of ["month", "year"] as const) expect(choosePlan(tier, interval)).toEqual({ kind: "not-open" });
+      for (const held of TIER_IDS) {
+        for (const unreadable of [true, false]) expect(choosePlan({ signedIn: false, held, unreadable }, tier)).toEqual({ kind: "sign-in" });
+      }
     }
+  });
+
+  it("a plan that could not be read: nothing is sold on a guess, whichever card was pressed", () => {
+    for (const tier of ["low", "high"] as const) {
+      for (const held of TIER_IDS) expect(choosePlan({ signedIn: true, held, unreadable: true }, tier)).toEqual({ kind: "not-open" });
+    }
+  });
+
+  it("a card above the plan they hold: the agreement window", () => {
+    expect(choosePlan(signedIn, "low")).toEqual({ kind: "agree" });
+    expect(choosePlan(signedIn, "high")).toEqual({ kind: "agree" });
+    expect(choosePlan({ ...signedIn, held: "low" }, "high")).toEqual({ kind: "agree" });
+  });
+
+  it("the plan they hold, or one below it: nothing is bought", () => {
+    expect(choosePlan({ ...signedIn, held: "low" }, "low")).toEqual({ kind: "your-plan" });
+    expect(choosePlan({ ...signedIn, held: "high" }, "high")).toEqual({ kind: "your-plan" });
+    expect(choosePlan({ ...signedIn, held: "high" }, "low")).toEqual({ kind: "your-plan" });
+  });
+
+  it("the words the button itself can say", () => {
     expect(PRICING_COPY.notOpen).toBe("Payment isn't open yet.");
+    expect(PRICING_COPY.cantCheck).toBe("Try again in a moment.");
+    expect(PRICING_COPY.onHigherPlan).toBe("You're on a higher plan.");
+    // Each is drawn on one line in the room a card leaves under its button, as the line it replaced was.
+    for (const line of [PRICING_COPY.cantCheck, PRICING_COPY.onHigherPlan]) expect(line.length).toBeLessThanOrEqual(PRICING_COPY.notOpen.length + 1);
+    expect(PRICING_COPY.signInToChoose).toBe("Sign in to choose a plan");
+  });
+});
+
+describe("asking for the agreement window", () => {
+  it("a press is a request for one plan, paid how often, and each press is its own request", () => {
+    clearAgreementRequest();
+    expect(agreementRequest()).toBeNull();
+    requestAgreement("low", "month");
+    const first = agreementRequest();
+    expect(first).toMatchObject({ tier: "low", interval: "month" });
+    // The same object until something changes, so a screen that reads it twice does not draw twice.
+    expect(agreementRequest()).toBe(first);
+    requestAgreement("low", "month");
+    expect(agreementRequest()).not.toBe(first);
+    expect(agreementRequest()!.serial).toBe(first!.serial + 1);
+    requestAgreement("high", "year");
+    expect(agreementRequest()).toMatchObject({ tier: "high", interval: "year" });
+    clearAgreementRequest();
+    expect(agreementRequest()).toBeNull();
+  });
+
+  it("a line under a card belongs to one plan, and a new press clears every line", () => {
+    sayUnderPlan("low", "a line under the low card");
+    expect(lineUnderPlan("low")).toBe("a line under the low card");
+    expect(lineUnderPlan("high")).toBeNull();
+    sayUnderPlan("high", "a line under the high card");
+    sayUnderPlan("low", null);
+    expect(lineUnderPlan("low")).toBeNull();
+    expect(lineUnderPlan("high")).toBe("a line under the high card");
+    requestAgreement("low", "month");
+    expect(lineUnderPlan("high")).toBeNull();
+    clearAgreementRequest();
+  });
+
+  it("a listener hears every change, and none after it stops listening", () => {
+    let heard = 0;
+    const stop = subscribeToAgreementRequests(() => {
+      heard += 1;
+    });
+    requestAgreement("low", "year");
+    sayUnderPlan("low", "a line");
+    clearAgreementRequest();
+    // Putting away a request that is already away changes nothing, so nothing is said.
+    clearAgreementRequest();
+    expect(heard).toBe(3);
+    stop();
+    requestAgreement("high", "month");
+    expect(heard).toBe(3);
+    clearAgreementRequest();
   });
 });

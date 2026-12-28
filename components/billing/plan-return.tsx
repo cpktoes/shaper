@@ -1,0 +1,111 @@
+"use client";
+
+/**
+ * The landing after Stripe's page (Phase 29): when a shaper comes back from paying, this reads their plan again and
+ * tells them what they are on.
+ *
+ * Stripe sends the browser back to one of the app's own pages with a mark on the address, `?plan=welcome`
+ * (`lib/billing/return-path.ts`). The mark says where the browser has been and nothing about what the shaper has:
+ * anyone can type it, and all it does is make this ask the server.
+ *
+ * 1. The mark is taken off the address at once, so a reload or a copied link never repeats it.
+ * 2. The server is asked to read the shaper's own plan from Stripe (`refreshMyPlan`). Stripe can be a moment behind
+ *    its own page, so while the answer is not yet a plan it is asked again, up to five times, a second apart.
+ * 3. With a plan in force: a note names it, and the page is read again so every lock on it opens.
+ *    Still none after five tries: the note says the payment is still being checked. The plan then arrives by
+ *    Stripe's own message, and shows on the next page.
+ *
+ * Mounted once, beside the top bar. It draws nothing at all unless the address carried the mark, and nothing for a
+ * visitor who is signed out or where payment is not open.
+ */
+
+import { XIcon } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { refreshMyPlan } from "@/app/actions/billing";
+import { BILLING_COPY } from "@/lib/billing/billing-copy";
+import { PLAN_MARK, planMarkOf } from "@/lib/billing/return-path";
+import { TIER_NAMES } from "@/lib/entitlements/tier-table";
+
+/** How many times the server is asked, and how long between. */
+export const PLAN_RETURN_TRIES = 5;
+export const PLAN_RETURN_WAIT_MS = 1000;
+
+const wait = (ms: number) => new Promise<void>((done) => window.setTimeout(done, ms));
+
+/** The note to show when the asking is over, or null for no note at all. */
+async function askForPlan(isStale: () => boolean, onPlan: () => void): Promise<string | null> {
+  for (let attempt = 0; attempt < PLAN_RETURN_TRIES; attempt += 1) {
+    if (attempt > 0) await wait(PLAN_RETURN_WAIT_MS);
+    if (isStale()) return null;
+    let answer: Awaited<ReturnType<typeof refreshMyPlan>>;
+    try {
+      answer = await refreshMyPlan();
+    } catch {
+      answer = { kind: "try-again" };
+    }
+    if (isStale()) return null;
+    if (answer.kind === "plan") {
+      onPlan();
+      return BILLING_COPY.onPlan(TIER_NAMES[answer.tier]);
+    }
+    // Signed out, or payment is not open here: the mark was typed, or the session ended. Nothing to say.
+    if (answer.kind === "sign-in" || answer.kind === "not-open") return null;
+  }
+  return BILLING_COPY.stillChecking;
+}
+
+export function PlanReturn() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [note, setNote] = useState<string | null>(null);
+  // Whether the address carried the mark when the page loaded: not yet read, yes and still to be answered, or no (and
+  // no again once it has been answered). Stripe always sends the browser back with a full page load, so once is enough.
+  const marked = useRef<boolean | null>(null);
+
+  useEffect(() => {
+    if (marked.current === null) {
+      const address = new URL(window.location.href);
+      marked.current = planMarkOf(address.searchParams.get(PLAN_MARK)) !== null;
+      if (marked.current) {
+        address.searchParams.delete(PLAN_MARK);
+        const rest = address.searchParams.toString();
+        router.replace(`${pathname}${rest ? `?${rest}` : ""}${address.hash}`, { scroll: false });
+      }
+    }
+    if (!marked.current) return;
+
+    // An asking that is cut short (the page changed under it) is dropped, and this starts again from the first try.
+    let stale = false;
+    void askForPlan(
+      () => stale,
+      () => router.refresh(),
+    ).then((said) => {
+      if (stale) return;
+      marked.current = false;
+      if (said !== null) setNote(said);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [pathname, router]);
+
+  if (note === null) return null;
+  return (
+    <div data-plan-note data-print-hide className="flex flex-none flex-wrap items-center justify-center gap-3 bg-surf-canvas px-6 py-1.5 text-center text-surf-ink print:hidden">
+      <p role="status" aria-live="polite" className="text-sm text-surf-ink">
+        {note}
+      </p>
+      {/* The sign-in strip's cross: a 32-dot square (44 under a finger) that overflows the row rather than stretching it. */}
+      <button
+        type="button"
+        aria-label={BILLING_COPY.dismissNote}
+        data-plan-note-dismiss
+        onClick={() => setNote(null)}
+        className="flex size-8 coarse:size-11 shrink-0 -my-1.5 coarse:-my-3 items-center justify-center rounded-md text-surf-ink-muted transition-colors outline-none hover:text-surf-ink focus-visible:text-surf-ink"
+      >
+        <XIcon className="size-4" />
+      </button>
+    </div>
+  );
+}

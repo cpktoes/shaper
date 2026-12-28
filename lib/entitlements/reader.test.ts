@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  CARD_GRACE_DAYS,
+  PAID_SLACK_DAYS,
   PRETEND_HIGH_RECORD,
   SWITCH_MODES,
   TIERS_INTERIM_VALUE,
@@ -8,6 +10,7 @@ import {
   TIER_VIEWS,
   TIER_VIEW_COOKIE,
   entitlementsFor,
+  paidStanding,
   switchMode,
   tierViewChoice,
   tierViewClearCookieString,
@@ -233,6 +236,183 @@ describe("entitlementsFor: who has what", () => {
     const withAClaim = { record: null, mode: "off" as const, signedIn: true, view: null, now: NOW, sessionClaims: { metadata: { plan: "pro" } } };
     expect(entitlementsFor(withAClaim).tier).toBe("free");
     expect(entitlementsFor(withAClaim).has("branding")).toBe(false);
+  });
+});
+
+/**
+ * A paid plan (Phase 29, plan 29-01). Since charging was built the account record also holds what Stripe says about a
+ * plan the shaper pays for, and with the switch ON the reader answers the better of the grant and the paid plan. With
+ * the switch off, at interim, and under every dev view, the paid facts change nothing at all.
+ */
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const from = (ms: number) => new Date(NOW.getTime() + ms);
+
+/** An account with no grant that pays for the low tier, active, with the period ending tomorrow, unless told otherwise. */
+function paying(overrides: Partial<AccountRecord> = {}): AccountRecord {
+  return { grantTier: null, grantEndsAt: null, paidTier: "low", paidStatus: "active", paidPeriodEnd: TOMORROW, paidCancelAt: null, pastDueSince: null, ...overrides };
+}
+
+interface PaidRow {
+  shaper: string;
+  record: AccountRecord;
+  tier: TierId;
+}
+
+const PAID_ROWS: PaidRow[] = [
+  // A plan that renews: paid to the period's end, and three days more for a renewal message that is slow to arrive.
+  { shaper: "pays for the low tier, period ends tomorrow: on the low tier", record: paying(), tier: "low" },
+  { shaper: "pays for the high tier, period ends tomorrow: on the high tier", record: paying({ paidTier: "high" }), tier: "high" },
+  { shaper: "a plan on trial is a paid plan", record: paying({ paidStatus: "trialing" }), tier: "low" },
+  { shaper: "the period ended yesterday and the renewal has not been heard of yet: still on the plan", record: paying({ paidPeriodEnd: YESTERDAY }), tier: "low" },
+  { shaper: "the period ended 3 days ago less one second: still on the plan", record: paying({ paidPeriodEnd: from(-3 * DAY + SECOND) }), tier: "low" },
+  { shaper: "the period ended exactly 3 days ago (period end plus 3 days is this very moment): free", record: paying({ paidPeriodEnd: from(-3 * DAY) }), tier: "free" },
+  { shaper: "the period ended 3 days and one second ago: free", record: paying({ paidPeriodEnd: from(-3 * DAY - SECOND) }), tier: "free" },
+  { shaper: "an active plan with no period end stored: free, nothing is assumed", record: paying({ paidPeriodEnd: null }), tier: "free" },
+  { shaper: "an active plan whose period end is not a date: free", record: paying({ paidPeriodEnd: new Date("not a date") }), tier: "free" },
+
+  // A cancelled plan: it stops at its cancel time exactly, with no days of slack.
+  { shaper: "a cancelled plan one second before its cancel time: still on the plan", record: paying({ paidCancelAt: from(SECOND) }), tier: "low" },
+  { shaper: "a cancelled plan at its cancel time: free", record: paying({ paidCancelAt: NOW }), tier: "free" },
+  { shaper: "a cancelled plan one second after its cancel time: free", record: paying({ paidCancelAt: from(-SECOND) }), tier: "free" },
+  { shaper: "a cancel time that has passed ends the plan even when the stored period runs on for a month", record: paying({ paidCancelAt: YESTERDAY, paidPeriodEnd: from(30 * DAY) }), tier: "free" },
+  { shaper: "a cancel time ahead keeps the plan even when the stored period end is long past", record: paying({ paidCancelAt: TOMORROW, paidPeriodEnd: from(-30 * DAY) }), tier: "low" },
+  { shaper: "a cancel time that is not a date is no cancel time: the period end decides", record: paying({ paidCancelAt: new Date("not a date") }), tier: "low" },
+
+  // A card that failed (D-06): the plan is kept for 14 days from the first failure, and not a minute longer.
+  { shaper: "past due, the card first failed a moment ago: still on the plan", record: paying({ paidStatus: "past_due", pastDueSince: from(-SECOND) }), tier: "low" },
+  { shaper: "past due for 13 days 23 hours 59 minutes: still on the plan", record: paying({ paidStatus: "past_due", pastDueSince: from(-(13 * DAY + 23 * HOUR + 59 * MINUTE)) }), tier: "low" },
+  { shaper: "past due for 14 days exactly: free", record: paying({ paidStatus: "past_due", pastDueSince: from(-14 * DAY) }), tier: "free" },
+  { shaper: "past due for 14 days and a second: free", record: paying({ paidStatus: "past_due", pastDueSince: from(-14 * DAY - SECOND) }), tier: "free" },
+  { shaper: "past due with no first-failure time stored: free, never a plan with no end", record: paying({ paidStatus: "past_due", pastDueSince: null }), tier: "free" },
+  { shaper: "past due with a first-failure time that is not a date: free", record: paying({ paidStatus: "past_due", pastDueSince: new Date("not a date") }), tier: "free" },
+  { shaper: "past due on day 2, whatever the period end says: the period end is not read for a failed card", record: paying({ paidStatus: "past_due", pastDueSince: from(-2 * DAY), paidPeriodEnd: from(-40 * DAY) }), tier: "low" },
+  { shaper: "past due on day 2 and cancelled, cancel time already here: free, the sooner of the two ends it", record: paying({ paidStatus: "past_due", pastDueSince: from(-2 * DAY), paidCancelAt: NOW }), tier: "free" },
+  { shaper: "past due on day 2 and cancelled for next week: still on the plan", record: paying({ paidStatus: "past_due", pastDueSince: from(-2 * DAY), paidCancelAt: from(7 * DAY) }), tier: "low" },
+  { shaper: "past due on day 15 and cancelled for next week: free, the 14 days ran out first", record: paying({ paidStatus: "past_due", pastDueSince: from(-15 * DAY), paidCancelAt: from(7 * DAY) }), tier: "free" },
+
+  // Every other state Stripe has for a plan, and every text that is not one, gives nothing.
+  ...["canceled", "unpaid", "incomplete", "incomplete_expired", "paused", "", "ACTIVE", " active", "Past_Due"].map((status) => ({
+    shaper: `a plan whose status reads "${status}": free`,
+    record: paying({ paidTier: "high", paidStatus: status }),
+    tier: "free" as const,
+  })),
+  { shaper: "a plan with no status at all: free", record: paying({ paidStatus: null }), tier: "free" },
+  ...["pro", "HIGH", "Low", " low", "free", ""].map((text) => ({
+    shaper: `an active plan whose tier reads "${text}": free`,
+    record: paying({ paidTier: text }),
+    tier: "free" as const,
+  })),
+  { shaper: "an active plan with no tier at all: free", record: paying({ paidTier: null }), tier: "free" },
+
+  // A grant and a paid plan together: the better of the two, in either order.
+  { shaper: "a high grant and a paid low plan: the grant is better, high", record: paying({ grantTier: "high" }), tier: "high" },
+  { shaper: "a low grant and a paid high plan: the paid plan is better, high", record: paying({ grantTier: "low", paidTier: "high" }), tier: "high" },
+  { shaper: "a low grant and a paid low plan: both equal, low", record: paying({ grantTier: "low" }), tier: "low" },
+  { shaper: "a high grant and a paid high plan: both equal, high", record: paying({ grantTier: "high", paidTier: "high" }), tier: "high" },
+  { shaper: "a high grant that ended yesterday and a paid low plan: the paid plan is what is left, low", record: paying({ grantTier: "high", grantEndsAt: YESTERDAY }), tier: "low" },
+  { shaper: "a low grant and a high plan that was cancelled yesterday: the grant is what is left, low", record: paying({ grantTier: "low", paidTier: "high", paidCancelAt: YESTERDAY }), tier: "low" },
+  { shaper: "a high grant and a plan 20 days past due: the grant is untouched by the failed card, high", record: paying({ grantTier: "high", paidStatus: "past_due", pastDueSince: from(-20 * DAY) }), tier: "high" },
+  { shaper: "a grant that ended and a plan that ended: free", record: paying({ grantTier: "high", grantEndsAt: YESTERDAY, paidStatus: "canceled" }), tier: "free" },
+];
+
+describe("a paid plan (Phase 29): with the switch on, the better of the grant and the plan that is paid for", () => {
+  it.each(PAID_ROWS)("$shaper", (row) => {
+    for (const signedIn of [true, false]) {
+      const answer = entitlementsFor({ record: row.record, mode: "on", signedIn, view: null, now: NOW });
+      expect(answer.tier).toBe(row.tier);
+      expect(answer.live).toBe(true);
+      expect(featuresOf(answer)).toEqual(whatTheTableGives(row.tier));
+      expect(answer.limits).toEqual({ ...LIMITS[row.tier] });
+    }
+  });
+
+  it("the two lengths of time are 3 days after a period's end and 14 days after a card first fails (D-06)", () => {
+    expect(PAID_SLACK_DAYS).toBe(3);
+    expect(CARD_GRACE_DAYS).toBe(14);
+  });
+
+  it("a record written before billing, with no paid fields at all, answers exactly as it always has", () => {
+    for (const mode of SWITCH_MODES) {
+      for (const record of [HIGH, LOW, { grantTier: null, grantEndsAt: null }]) {
+        const before = entitlementsFor({ record, mode, signedIn: true, view: null, now: NOW });
+        const withNulls = entitlementsFor({ record: paying({ ...record, paidTier: null, paidStatus: null, paidPeriodEnd: null }), mode, signedIn: true, view: null, now: NOW });
+        expect(withNulls.tier, mode).toBe(before.tier);
+        expect(featuresOf(withNulls), mode).toEqual(featuresOf(before));
+        expect(withNulls.limits, mode).toEqual(before.limits);
+      }
+    }
+  });
+
+  describe("off, interim and every dev view are untouched by a paid plan", () => {
+    /** The best paid plan there is, laid over a row's own record: if paid facts could leak anywhere, this would show. */
+    const withAPaidPlan = (record: AccountRecord | null): AccountRecord => paying({ ...(record ?? {}), paidTier: "high", paidPeriodEnd: from(300 * DAY) });
+    const UNTOUCHED = ROWS.filter((row) => row.mode !== "on" || row.view !== null);
+
+    it("the rows asked again are every off row, every interim row and every row under a view", () => {
+      expect(UNTOUCHED.length).toBe(ROWS.filter((row) => row.mode === "off").length + ROWS.filter((row) => row.mode === "interim").length + ROWS.filter((row) => row.mode === "on" && row.view !== null).length);
+      expect(ROWS.filter((row) => row.mode === "off" && row.view === null).length).toBeGreaterThanOrEqual(11);
+      expect(ROWS.filter((row) => row.mode === "interim" && row.view === null).length).toBeGreaterThanOrEqual(10);
+      for (const view of TIER_VIEWS) expect(UNTOUCHED.some((row) => row.view === view), view).toBe(true);
+    });
+
+    it.each(UNTOUCHED)("with a paid high plan on the record as well: $shaper", (row) => {
+      for (const signedIn of askedAs(row)) {
+        const said = signedIn ? "signed in" : "signed out";
+        const answer = entitlementsFor({ record: withAPaidPlan(row.record), mode: row.mode, signedIn, view: row.view, now: NOW });
+        expect(answer.tier, said).toBe(row.tier);
+        expect(answer.live, said).toBe(row.live);
+        expect(featuresOf(answer), said).toEqual(row.features);
+        expect(answer.limits, said).toEqual({ savedBoards: row.savedBoards, privateBoards: row.privateBoards });
+      }
+    });
+
+    it("with the switch on and no view, the same paid plan does change the answer: the rule above is not vacuous", () => {
+      expect(entitlementsFor({ record: withAPaidPlan(null), mode: "on", signedIn: true, view: null, now: NOW }).tier).toBe("high");
+      expect(entitlementsFor({ record: withAPaidPlan(null), mode: "off", signedIn: true, view: null, now: NOW })).toMatchObject({ tier: "free", live: false });
+      expect(featuresOf(entitlementsFor({ record: withAPaidPlan(null), mode: "interim", signedIn: true, view: null, now: NOW }))).toEqual(INTERIM_SHAPER.features);
+    });
+  });
+});
+
+describe("paidStanding: what a paid plan is worth at a moment, and until when", () => {
+  it("no record, and a record with no paid plan: nothing", () => {
+    expect(paidStanding(null, NOW)).toBeNull();
+    expect(paidStanding(HIGH, NOW)).toBeNull();
+    expect(paidStanding({ grantTier: "high", grantEndsAt: null, paidTier: null, paidStatus: null }, NOW)).toBeNull();
+  });
+
+  it("a plan that renews: paid until 3 days after the period's end, and there is no card to fix", () => {
+    expect(paidStanding(paying(), NOW)).toEqual({ tier: "low", until: new Date(TOMORROW.getTime() + 3 * DAY), fixBy: null });
+  });
+
+  it("a cancelled plan: paid until its cancel time exactly", () => {
+    expect(paidStanding(paying({ paidTier: "high", paidCancelAt: from(5 * DAY) }), NOW)).toEqual({ tier: "high", until: from(5 * DAY), fixBy: null });
+  });
+
+  it("a failed card: paid until 14 days after the first failure, and that day is the day to fix the card by", () => {
+    const firstFailed = from(-2 * DAY);
+    const fixBy = new Date(firstFailed.getTime() + 14 * DAY);
+    expect(paidStanding(paying({ paidStatus: "past_due", pastDueSince: firstFailed }), NOW)).toEqual({ tier: "low", until: fixBy, fixBy });
+  });
+
+  it("a failed card on a cancelled plan: it ends at the sooner time, and the day to fix the card by is still the 14th", () => {
+    const firstFailed = from(-2 * DAY);
+    const standing = paidStanding(paying({ paidStatus: "past_due", pastDueSince: firstFailed, paidCancelAt: from(3 * DAY) }), NOW);
+    expect(standing).toEqual({ tier: "low", until: from(3 * DAY), fixBy: new Date(firstFailed.getTime() + 14 * DAY) });
+  });
+
+  it("the grant is not read: a paid plan stands or falls on its own five facts", () => {
+    expect(paidStanding(paying({ grantTier: "high" }), NOW)?.tier).toBe("low");
+    expect(paidStanding(paying({ grantTier: "high", paidStatus: "canceled" }), NOW)).toBeNull();
+  });
+
+  it("the same record a day apart: paid at one moment and not at the next, with nothing stored in between", () => {
+    const record = paying({ paidCancelAt: TOMORROW });
+    expect(paidStanding(record, NOW)?.tier).toBe("low");
+    expect(paidStanding(record, TOMORROW)).toBeNull();
   });
 });
 

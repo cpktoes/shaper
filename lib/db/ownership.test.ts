@@ -28,6 +28,8 @@ const USER_BLANKS_ACTIONS_PATH = join(REPO_ROOT, "app/actions/user-blanks.ts");
 const BRAND_IN_SHOP_ACTIONS_PATH = join(REPO_ROOT, "app/actions/brand-in-shop.ts");
 // Phase 21 (21-05, D-04): the shaper's display name, saved on their account (21-08 walks it).
 const DISPLAY_NAME_ACTIONS_PATH = join(REPO_ROOT, "app/actions/display-name.ts");
+// Phase 29 (plan 29-01): starting a checkout and reading the caller's own plan back from Stripe.
+const BILLING_ACTIONS_PATH = join(REPO_ROOT, "app/actions/billing.ts");
 const BLANKS_READ_PATH = join(REPO_ROOT, "lib/db/blanks.ts");
 const SCHEMA_PATH = join(REPO_ROOT, "lib/db/schema.ts");
 
@@ -88,6 +90,7 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
   const userBlanksActionsSource = stripComments(readFileSync(USER_BLANKS_ACTIONS_PATH, "utf8"));
   const brandInShopActionsSource = stripComments(readFileSync(BRAND_IN_SHOP_ACTIONS_PATH, "utf8"));
   const displayNameActionsSource = stripComments(readFileSync(DISPLAY_NAME_ACTIONS_PATH, "utf8"));
+  const billingActionsSource = stripComments(readFileSync(BILLING_ACTIONS_PATH, "utf8"));
 
   it("every exported async function in app/design/actions.ts, app/actions/units.ts, app/actions/print-instructions.ts, app/actions/fit-defaults.ts, app/actions/blank-makers.ts, app/actions/rack-order.ts, app/actions/starred-blanks.ts, app/actions/brand.ts, app/actions/brand-in-shop.ts and app/actions/display-name.ts awaits auth() before any database call", () => {
     const fns = [
@@ -103,6 +106,7 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
       ...exportedAsyncFunctions(userBlanksActionsSource),
       ...exportedAsyncFunctions(brandInShopActionsSource),
       ...exportedAsyncFunctions(displayNameActionsSource),
+      ...exportedAsyncFunctions(billingActionsSource),
     ];
     expect(fns.length).toBeGreaterThan(0);
     for (const fn of fns) {
@@ -133,6 +137,7 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
       ...exportedFunctionSignatures(userBlanksActionsSource),
       ...exportedFunctionSignatures(brandInShopActionsSource),
       ...exportedFunctionSignatures(displayNameActionsSource),
+      ...exportedFunctionSignatures(billingActionsSource),
     ];
     expect(signatures.length).toBeGreaterThan(0);
     const offenders = signatures.filter((fn) => /userId|ownerId|clerkUserId/.test(fn.params));
@@ -210,6 +215,25 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
     // Mirrors the assertion above for app/actions/print-instructions.ts (Phase 21, 21-10, D-31).
     const fns = exportedAsyncFunctions(brandInShopActionsSource).map((fn) => fn.name).sort();
     expect(fns).toEqual(["saveBrandInShopPreference"]);
+  });
+
+  it("app/actions/billing.ts exports exactly the expected actions and no others, and each awaits auth() before anything else", () => {
+    // Phase 29 (plan 29-01): the account is always the session's own. Neither action takes an account, a customer or a
+    // plan's id, and nothing is asked of the reader, Stripe or the database before the caller is known.
+    const fns = exportedAsyncFunctions(billingActionsSource);
+    expect(fns.map((fn) => fn.name).sort()).toEqual(["refreshMyPlan", "startCheckout"]);
+    for (const fn of fns) {
+      const authIndex = fn.body.indexOf("await auth()");
+      expect(authIndex, `${fn.name} never calls await auth()`).toBeGreaterThanOrEqual(0);
+      for (const later of ["requireEntitlements(", "paymentIsOpen(", "billingDepsForServer(", "startCheckoutFor(", "syncForOwner(", "headers("]) {
+        const at = fn.body.indexOf(later);
+        if (at >= 0) expect(authIndex, `${fn.name} reaches ${later}) before await auth()`).toBeLessThan(at);
+      }
+      // Signed out is answered before anything else is done.
+      expect(fn.body.slice(authIndex, authIndex + 120), fn.name).toMatch(/await auth\(\);\s*if \(!userId\) return \{ kind: "sign-in" \};/);
+    }
+    expect(fns.find((fn) => fn.name === "refreshMyPlan")!.params.trim()).toBe("");
+    expect(fns.find((fn) => fn.name === "startCheckout")!.params).toBe("lookupKey: unknown, agreed: unknown, wordsVersion: unknown, returnTo: unknown");
   });
 
   it("app/actions/display-name.ts exports exactly the expected action and no others", () => {

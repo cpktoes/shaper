@@ -73,8 +73,14 @@ export const PRICING_COPY = Object.freeze({
   /** The cards' buttons. */
   start: "Start Designing",
   choose: (name: string): string => `Choose ${name} Plan`,
-  /** Under a Choose button once it is pressed, until checkout is built (Phase 29). */
+  /** Under a Choose button once it is pressed, wherever payment is not switched on. */
   notOpen: "Payment isn't open yet.",
+  /** Under a Choose button when the shaper's own plan could not be read just now (Phase 29). One line, as below. */
+  cantCheck: "Try again in a moment.",
+  /** Under a Choose button on a plan below the one the shaper holds (Phase 29). One line: the card leaves room for no more. */
+  onHigherPlan: "You're on a higher plan.",
+  /** The sign-in card's heading when Choose is pressed by someone who is signed out (Phase 29). */
+  signInToChoose: "Sign in to choose a plan",
   /** On the card of the plan a signed-in shaper has. */
   yourPlan: "Your plan",
 

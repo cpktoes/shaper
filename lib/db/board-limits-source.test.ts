@@ -565,6 +565,10 @@ const PLAN_REACTOR_FILES = [
   "scripts/move-hand-marks.ts",
   "scripts/stripe-catalog.ts",
   "scripts/stripe-test-checkout.ts",
+  // Phase 29 (plan 29-01): the actions that start a checkout and read a plan back from Stripe, and the one file that
+  // writes what Stripe says to the account record. A plan starting or ending never touches a board.
+  "app/actions/billing.ts",
+  "lib/db/billing-writes.ts",
 ];
 const planReactorsIn = (repo: Repo) =>
   [...repo.keys()].filter((path) => PLAN_REACTOR_FILES.includes(path) || PLAN_REACTOR_FOLDERS.some((f) => path.startsWith(f))).sort();

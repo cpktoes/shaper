@@ -1,0 +1,457 @@
+import { describe, expect, it } from "vitest";
+import { TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
+import { CARD_GRACE_DAYS } from "@/lib/entitlements/reader";
+import { FAKE_START, fakeBilling, type FakeBilling } from "./__fixtures__/fake-billing";
+import { AGREEMENT_WORDS_VERSION, OFFERED_PLANS, agreementText } from "./billing-copy";
+import {
+  CHECKOUT_OPEN_MINUTES,
+  CONSENT_ID_KEY,
+  MAX_CONSENTS_AN_HOUR,
+  OFFERED_LOOKUP_KEYS,
+  OWNER_ID_KEY,
+  buildCheckoutParams,
+  priceForPlan,
+  startCheckoutFor,
+  type CheckoutInput,
+} from "./checkout";
+import { LIVE_STATUSES } from "./plan-state";
+import { PRICES, STRIPE_CURRENCY, lookupKeyFor } from "./stripe-catalog";
+import { MANAGED_PAYMENTS_UNSUPPORTED_PARAMS, refusedParamsIn } from "./test-checkout";
+
+/**
+ * Starting a checkout (Phase 29, BILL-02), pinned as what happens on the server between the agreement window's button
+ * and Stripe's page. Stripe and the record are the stand-ins in `__fixtures__/fake-billing.ts`.
+ */
+
+const USER = "user_test_shaper";
+const ORIGIN = "http://localhost:3000";
+const DAY = 24 * 60 * 60 * 1000;
+const seconds = (date: Date) => Math.floor(date.getTime() / 1000);
+
+function press(overrides: Partial<CheckoutInput> = {}): CheckoutInput {
+  return { clerkUserId: USER, lookupKey: "low_month", agreed: true, wordsVersion: AGREEMENT_WORDS_VERSION, origin: ORIGIN, returnPath: "/pricing", ...overrides };
+}
+
+/** Nothing was asked of Stripe and nothing was written. */
+function expectUntouched(fake: FakeBilling) {
+  expect(fake.calls).toEqual([]);
+  expect(fake.store.consents).toEqual([]);
+  expect(fake.stripe.sessions).toEqual([]);
+  expect(fake.stripe.customers).toEqual([]);
+}
+
+describe("the plans that can be bought", () => {
+  it("are the four normal prices, by their lookup keys", () => {
+    expect(OFFERED_LOOKUP_KEYS).toEqual(["low_month", "low_year", "high_month", "high_year"]);
+    expect(OFFERED_LOOKUP_KEYS).toEqual((["low", "high"] as const).flatMap((tier) => (["month", "year"] as const).map((interval) => lookupKeyFor("normal", tier, interval))));
+  });
+
+  it.each(PRICES.filter((price) => price.set === "founders").map((price) => [price.lookupKey]))("a founders' price (%s) is refused before anything is asked or written", async (lookupKey) => {
+    const fake = fakeBilling();
+    expect(await startCheckoutFor(fake.deps, press({ lookupKey }))).toEqual({ kind: "unknown-plan" });
+    expectUntouched(fake);
+  });
+
+  it.each([["price_fake_low_month"], ["low"], ["free_month"], ["LOW_MONTH"], ["low_month "], [""], [null], [undefined], [600], [{ lookupKey: "low_month" }], [["low_month"]]])(
+    "an unknown plan (%s) is refused before anything is asked or written",
+    async (lookupKey) => {
+      const fake = fakeBilling();
+      expect(await startCheckoutFor(fake.deps, press({ lookupKey }))).toEqual({ kind: "unknown-plan" });
+      expectUntouched(fake);
+    },
+  );
+});
+
+describe("the yes and the words", () => {
+  it.each([[false], ["true"], [1], [null], [undefined], [{}], [[true]]])("a tick of %s is not a yes: nothing is asked or written", async (agreed) => {
+    const fake = fakeBilling();
+    expect(await startCheckoutFor(fake.deps, press({ agreed }))).toEqual({ kind: "not-agreed" });
+    expectUntouched(fake);
+  });
+
+  it.each([["an-older-version"], [""], [null], [undefined], [AGREEMENT_WORDS_VERSION.toUpperCase() + "x"], [[AGREEMENT_WORDS_VERSION]]])(
+    "a yes to words of version %s is refused: nothing is asked or written",
+    async (wordsVersion) => {
+      const fake = fakeBilling();
+      expect(await startCheckoutFor(fake.deps, press({ wordsVersion }))).toEqual({ kind: "words-changed" });
+      expectUntouched(fake);
+    },
+  );
+});
+
+describe("the request sent to Stripe", () => {
+  const input = { customerId: "cus_test", clerkUserId: USER, priceId: "price_test", consentId: "consent-test-id", origin: ORIGIN, returnPath: "/design/rails" as const, now: FAKE_START };
+
+  it("is a subscription with Stripe as the seller, for the account's own customer, one price, carrying the consent row's id", () => {
+    expect(buildCheckoutParams(input)).toEqual({
+      mode: "subscription",
+      managed_payments: { enabled: true },
+      customer: "cus_test",
+      client_reference_id: USER,
+      line_items: [{ price: "price_test", quantity: 1 }],
+      metadata: { consent_id: "consent-test-id", clerk_user_id: USER },
+      subscription_data: { metadata: { consent_id: "consent-test-id", clerk_user_id: USER } },
+      success_url: "http://localhost:3000/design/rails?plan=welcome",
+      cancel_url: "http://localhost:3000/design/rails",
+      expires_at: seconds(FAKE_START) + 31 * 60,
+    });
+    expect(CONSENT_ID_KEY).toBe("consent_id");
+    expect(OWNER_ID_KEY).toBe("clerk_user_id");
+  });
+
+  it("sends none of the sixteen parameters Stripe refuses when it is the seller", () => {
+    expect(MANAGED_PAYMENTS_UNSUPPORTED_PARAMS).toHaveLength(16);
+    expect(refusedParamsIn(buildCheckoutParams(input))).toEqual([]);
+    // The check can fail: one of the sixteen added by hand is found.
+    expect(refusedParamsIn({ ...buildCheckoutParams(input), automatic_tax: { enabled: true } })).toEqual(["automatic_tax"]);
+  });
+
+  it("carries no amount, no currency and no email: the price is Stripe's own, by its id", () => {
+    const sent = JSON.stringify(buildCheckoutParams(input));
+    expect(sent).not.toMatch(/unit_amount|price_data|currency|customer_email|amount/);
+  });
+
+  it("stays open 31 minutes, a minute over the shortest Stripe allows", () => {
+    expect(CHECKOUT_OPEN_MINUTES).toBe(31);
+    expect(buildCheckoutParams(input).expires_at - seconds(FAKE_START)).toBe(31 * 60);
+  });
+
+  it("the way back after backing out carries no mark, and the way back after paying carries only the welcome mark", () => {
+    const params = buildCheckoutParams({ ...input, returnPath: "/" });
+    expect(params.cancel_url).toBe("http://localhost:3000/");
+    expect(params.success_url).toBe("http://localhost:3000/?plan=welcome");
+  });
+});
+
+describe("a first purchase", () => {
+  it("answers the address of Stripe's page", async () => {
+    const fake = fakeBilling();
+    const outcome = await startCheckoutFor(fake.deps, press());
+    expect(outcome).toEqual({ kind: "go", url: fake.stripe.sessions[0].url });
+    expect(fake.stripe.sessions).toHaveLength(1);
+  });
+
+  it("writes the consent row before Stripe is asked for a checkout, and notes the checkout on the row after", async () => {
+    const fake = fakeBilling();
+    await startCheckoutFor(fake.deps, press());
+    const consent = fake.calls.indexOf("store.recordConsent");
+    const session = fake.calls.indexOf("stripe.createCheckoutSession");
+    const attach = fake.calls.indexOf("store.attachCheckoutSession");
+    expect(consent).toBeGreaterThan(-1);
+    expect(consent).toBeLessThan(session);
+    expect(session).toBeLessThan(attach);
+    expect(fake.store.consents[0].checkoutSessionId).toBe(fake.stripe.sessions[0].id);
+  });
+
+  it.each(OFFERED_PLANS.map((plan) => [plan.lookupKey, plan] as const))("%s: the consent row holds who, the plan, the tier table's price, and the very words shown", async (lookupKey, plan) => {
+    const fake = fakeBilling();
+    const at = fake.clock.peek();
+    await startCheckoutFor(fake.deps, press({ lookupKey }));
+    expect(fake.store.consents).toHaveLength(1);
+    expect(fake.store.consents[0]).toMatchObject({
+      clerkUserId: USER,
+      kind: "new",
+      tier: plan.tier,
+      interval: plan.interval,
+      amountCents: TIER_PRICE_CENTS[plan.tier][plan.interval],
+      currency: "usd",
+      wordsVersion: AGREEMENT_WORDS_VERSION,
+      words: agreementText(lookupKey),
+    });
+    expect(fake.store.consents[0].createdAt.getTime()).toBeGreaterThanOrEqual(at.getTime());
+  });
+
+  it("the checkout carries the consent row's id twice, the account's id, the plan's own price and the row's id as its idempotency key", async () => {
+    const fake = fakeBilling();
+    await startCheckoutFor(fake.deps, press({ lookupKey: "high_year", returnPath: "/design/fins" }));
+    const [session] = fake.stripe.sessions;
+    const [consent] = fake.store.consents;
+    expect(session.params.metadata).toEqual({ consent_id: consent.id, clerk_user_id: USER });
+    expect(session.params.subscription_data.metadata).toEqual({ consent_id: consent.id, clerk_user_id: USER });
+    expect(session.params.client_reference_id).toBe(USER);
+    expect(session.params.line_items).toEqual([{ price: "price_fake_high_year", quantity: 1 }]);
+    expect(session.idempotencyKey).toBe(`checkout:${consent.id}`);
+    expect(session.params.success_url).toBe("http://localhost:3000/design/fins?plan=welcome");
+    expect(refusedParamsIn(session.params)).toEqual([]);
+  });
+
+  it("no checkout without a consent id: when the row can't be written, Stripe is never asked for one", async () => {
+    const fake = fakeBilling();
+    fake.store.failNext("recordConsent", new Error("the consent row was not written"));
+    await expect(startCheckoutFor(fake.deps, press())).rejects.toThrow("the consent row was not written");
+    expect(fake.calls).not.toContain("stripe.createCheckoutSession");
+    expect(fake.stripe.sessions).toEqual([]);
+  });
+
+  it("every checkout ever made names a consent row that exists", async () => {
+    const fake = fakeBilling();
+    for (const lookupKey of OFFERED_LOOKUP_KEYS) await startCheckoutFor(fake.deps, press({ lookupKey }));
+    expect(fake.stripe.sessions).toHaveLength(4);
+    for (const session of fake.stripe.sessions) {
+      const consent = fake.store.consents.find((row) => row.id === session.params.metadata.consent_id);
+      expect(consent, session.id).toBeDefined();
+      expect(consent!.checkoutSessionId).toBe(session.id);
+    }
+  });
+
+  it("when Stripe fails to make the checkout, the yes that was given stays on record with no checkout noted", async () => {
+    const fake = fakeBilling();
+    fake.stripe.failNext("createCheckoutSession", new Error("Stripe is down"));
+    await expect(startCheckoutFor(fake.deps, press())).rejects.toThrow("Stripe is down");
+    expect(fake.store.consents).toHaveLength(1);
+    expect(fake.store.consents[0].checkoutSessionId).toBeNull();
+  });
+
+  it("a checkout Stripe gives no address for is not a place to send anyone", async () => {
+    const fake = fakeBilling();
+    const real = fake.deps.stripe.createCheckoutSession;
+    fake.deps.stripe.createCheckoutSession = async (params, key) => ({ ...(await real(params, key)), url: null });
+    expect(await startCheckoutFor(fake.deps, press())).toEqual({ kind: "no-address" });
+  });
+});
+
+describe("one customer per account", () => {
+  it("the first press makes the customer, by a key made of the account's id, and stores it", async () => {
+    const fake = fakeBilling();
+    await startCheckoutFor(fake.deps, press());
+    expect(fake.stripe.customers).toHaveLength(1);
+    expect(fake.stripe.customers[0]).toMatchObject({ clerkUserId: USER, idempotencyKey: `customer:${USER}` });
+    expect(fake.store.rows.get(USER)!.stripeCustomerId).toBe(fake.stripe.customers[0].id);
+    expect(fake.stripe.sessions[0].customer).toBe(fake.stripe.customers[0].id);
+  });
+
+  it("a second press uses the stored customer and makes no other", async () => {
+    const fake = fakeBilling();
+    await startCheckoutFor(fake.deps, press());
+    await startCheckoutFor(fake.deps, press({ lookupKey: "high_month" }));
+    expect(fake.stripe.customers).toHaveLength(1);
+    expect(fake.calls.filter((call) => call === "stripe.createCustomer")).toHaveLength(1);
+    expect(new Set(fake.stripe.sessions.map((session) => session.customer)).size).toBe(1);
+  });
+
+  it("an account that already has a record (a grant) keeps it, and gains the customer beside it", async () => {
+    const fake = fakeBilling();
+    fake.store.addRow(USER, { grantTier: "low" });
+    await startCheckoutFor(fake.deps, press({ lookupKey: "high_month" }));
+    expect(fake.store.rows.get(USER)).toMatchObject({ grantTier: "low", stripeCustomerId: fake.stripe.customers[0].id });
+  });
+
+  it("two tabs at once: the customer stored first is the one both use", async () => {
+    const fake = fakeBilling();
+    const theOtherTabs = fake.stripe.addCustomer(USER);
+    fake.store.raceCustomer(USER, theOtherTabs);
+    await startCheckoutFor(fake.deps, press());
+    expect(fake.store.rows.get(USER)!.stripeCustomerId).toBe(theOtherTabs);
+    expect(fake.stripe.sessions[0].customer).toBe(theOtherTabs);
+  });
+
+  it("a stored customer Stripe no longer has is replaced by a new one, under a new key, and the old plan's copy is emptied", async () => {
+    const fake = fakeBilling();
+    const gone = fake.stripe.addCustomer(USER);
+    fake.store.addRow(USER, { stripeCustomerId: gone, paidTier: "high", paidStatus: "active", stripeSubscriptionId: "sub_of_the_gone_customer" });
+    fake.stripe.loseCustomer(gone);
+
+    expect((await startCheckoutFor(fake.deps, press())).kind).toBe("go");
+    const made = fake.stripe.customers.at(-1)!;
+    expect(made.id).not.toBe(gone);
+    expect(made.idempotencyKey).toBe(`customer:${USER}:after:${gone}`);
+    expect(fake.store.rows.get(USER)).toMatchObject({ stripeCustomerId: made.id, paidTier: null, paidStatus: null, stripeSubscriptionId: null });
+    expect(fake.stripe.sessions[0].customer).toBe(made.id);
+  });
+
+  it("a stored customer Stripe still has is not made again", async () => {
+    const fake = fakeBilling();
+    const stored = fake.stripe.addCustomer(USER);
+    fake.store.addRow(USER, { stripeCustomerId: stored });
+    await startCheckoutFor(fake.deps, press());
+    expect(fake.calls).not.toContain("stripe.createCustomer");
+    expect(fake.stripe.sessions[0].customer).toBe(stored);
+  });
+});
+
+describe("never two plans", () => {
+  /** An account whose customer has one plan in this state, which the record has never heard of. */
+  function withAPlan(status: string, since: Date | null = null) {
+    const fake = fakeBilling();
+    const customerId = fake.stripe.addCustomer(USER);
+    fake.store.addRow(USER, { stripeCustomerId: customerId });
+    const paid = status === "active" || status === "trialing";
+    const invoice = { status: paid ? "paid" : "open", created: seconds(since ?? fake.clock.peek()) };
+    fake.stripe.addSubscription(customerId, { status, latest_invoice: invoice });
+    return fake;
+  }
+
+  it("the five live statuses are the ones checked", () => {
+    expect([...LIVE_STATUSES]).toEqual(["active", "past_due", "trialing", "incomplete", "unpaid"]);
+    expect(CARD_GRACE_DAYS).toBe(14);
+  });
+
+  it.each([
+    ["active", null, true],
+    ["trialing", null, true],
+    ["past_due", 2, true],
+    ["past_due", 14, false],
+    ["unpaid", null, false],
+    ["incomplete", null, false],
+  ] as const)("a plan that is %s (first failed %s days ago): they have a plan, and unlocked is %s", async (status, daysAgo, unlocked) => {
+    const base = fakeBilling().clock.peek();
+    const fake = withAPlan(status, daysAgo === null ? null : new Date(base.getTime() - daysAgo * DAY));
+    // A stored plan that was paid for and then failed: the record holds its tier, so only the 14 days decide.
+    if (status === "past_due") Object.assign(fake.store.rows.get(USER)!, { paidTier: "low", paidStatus: "active", stripeSubscriptionId: fake.stripe.subscriptions[0].id });
+
+    expect(await startCheckoutFor(fake.deps, press({ lookupKey: "high_year" }))).toEqual({ kind: "have-plan", unlocked });
+    // Nothing was agreed to and nothing was sold.
+    expect(fake.store.consents).toEqual([]);
+    expect(fake.stripe.sessions).toEqual([]);
+    expect(fake.calls).not.toContain("stripe.createCheckoutSession");
+  });
+
+  it.each(LIVE_STATUSES.map((status) => [status]))("for a plan that is %s, what Stripe says is written before the answer is given", async (status) => {
+    const fake = withAPlan(status);
+    await startCheckoutFor(fake.deps, press());
+    expect(fake.calls).toContain("store.writePaidFacts");
+    expect(fake.store.rows.get(USER)).toMatchObject({ paidStatus: status, paidPlanCount: 1 });
+    expect(fake.store.rows.get(USER)!.billingSyncedAt).not.toBeNull();
+  });
+
+  it("a shaper who paid and whose news never arrived is unlocked by the press itself", async () => {
+    const fake = withAPlan("active");
+    expect(fake.store.rows.get(USER)!.paidTier).toBeNull();
+    expect(await startCheckoutFor(fake.deps, press())).toEqual({ kind: "have-plan", unlocked: true });
+    expect(fake.store.rows.get(USER)).toMatchObject({ paidTier: "low", paidStatus: "active" });
+  });
+
+  it("a plan that ended does not stand in the way of buying again", async () => {
+    const fake = withAPlan("canceled");
+    expect((await startCheckoutFor(fake.deps, press())).kind).toBe("go");
+    expect(fake.stripe.sessions).toHaveLength(1);
+  });
+
+  it("a second tab's press closes the first tab's open checkout, so only one can be paid", async () => {
+    const fake = fakeBilling();
+    await startCheckoutFor(fake.deps, press());
+    fake.clock.advance(5000);
+    await startCheckoutFor(fake.deps, press());
+    expect(fake.stripe.sessions.map((session) => session.status)).toEqual(["expired", "open"]);
+  });
+
+  it("only older checkouts are closed: a newer one, from a tab that pressed a moment later, is left alone", async () => {
+    const fake = fakeBilling();
+    await startCheckoutFor(fake.deps, press());
+    const [first] = fake.stripe.sessions;
+    // A tab that pressed a moment later already has its checkout by the time this one looks.
+    const real = fake.deps.stripe.openCheckoutSessions;
+    fake.deps.stripe.openCheckoutSessions = async (customerId) => [...(await real(customerId)), { id: "cs_fake_9999", url: "https://checkout.stripe.example/later", created: first.created + 3600 }];
+    fake.clock.advance(5000);
+    await startCheckoutFor(fake.deps, press());
+    expect(fake.calls.filter((call) => call === "stripe.expireCheckoutSession")).toHaveLength(1);
+    expect(first.status).toBe("expired");
+  });
+
+  it("of two made in the same second, exactly one survives: the one with the higher id", async () => {
+    const fake = fakeBilling();
+    const twin = { id: "", created: 0 };
+    const real = fake.deps.stripe.openCheckoutSessions;
+    const expired: string[] = [];
+    fake.deps.stripe.expireCheckoutSession = async (id) => void expired.push(id);
+
+    // Seen from the lower id: the twin is newer, and is left alone.
+    fake.deps.stripe.openCheckoutSessions = async (customerId) => {
+      const mine = (await real(customerId)).at(-1)!;
+      Object.assign(twin, { id: `${mine.id}_z`, created: mine.created });
+      return [mine, { ...twin, url: null }];
+    };
+    await startCheckoutFor(fake.deps, press());
+    expect(expired).toEqual([]);
+
+    // Seen from the higher id: the twin is older, and is closed.
+    fake.deps.stripe.openCheckoutSessions = async (customerId) => {
+      const mine = (await real(customerId)).at(-1)!;
+      return [mine, { id: mine.id.slice(0, -1), url: null, created: mine.created }];
+    };
+    await startCheckoutFor(fake.deps, press());
+    expect(expired).toHaveLength(1);
+  });
+
+  it("an older checkout that can't be closed (it was paid or closed a moment ago) does not stop this one", async () => {
+    const fake = fakeBilling();
+    await startCheckoutFor(fake.deps, press());
+    fake.clock.advance(5000);
+    fake.stripe.failNext("expireCheckoutSession", new Error("only an open checkout can be expired"));
+    expect((await startCheckoutFor(fake.deps, press())).kind).toBe("go");
+  });
+});
+
+describe("no more than ten starts in an hour", () => {
+  it("the tenth press in an hour is the last one answered with a checkout", async () => {
+    const fake = fakeBilling();
+    expect(MAX_CONSENTS_AN_HOUR).toBe(10);
+    for (let at = 0; at < 10; at += 1) expect((await startCheckoutFor(fake.deps, press())).kind, `press ${at + 1}`).toBe("go");
+    const calls = fake.calls.length;
+    expect(await startCheckoutFor(fake.deps, press())).toEqual({ kind: "too-many" });
+    expect(fake.store.consents).toHaveLength(10);
+    expect(fake.stripe.sessions).toHaveLength(10);
+    expect(fake.calls.slice(calls)).not.toContain("stripe.createCheckoutSession");
+    expect(fake.calls.slice(calls)).not.toContain("store.recordConsent");
+  });
+
+  it("an hour later they can start again", async () => {
+    const fake = fakeBilling();
+    for (let at = 0; at < 10; at += 1) await startCheckoutFor(fake.deps, press());
+    fake.clock.advance(60 * 60 * 1000);
+    expect((await startCheckoutFor(fake.deps, press())).kind).toBe("go");
+  });
+
+  it("another account's starts are not counted against this one", async () => {
+    const fake = fakeBilling();
+    for (let at = 0; at < 10; at += 1) await startCheckoutFor(fake.deps, press({ clerkUserId: "user_someone_else" }));
+    expect((await startCheckoutFor(fake.deps, press())).kind).toBe("go");
+  });
+});
+
+describe("the price is Stripe's, checked against the tier table", () => {
+  const plan = OFFERED_PLANS[0];
+  const right = { id: "price_test", active: true, currency: STRIPE_CURRENCY, unit_amount: plan.cents, product: "shaper_low", interval: "month" };
+
+  it("the one active price with the plan's own amount, in dollars, on the plan's product, by the plan's interval, is the price", () => {
+    expect(priceForPlan([right], plan)).toEqual(right);
+  });
+
+  it.each([
+    ["an amount a cent off", { unit_amount: plan.cents + 1 }],
+    ["the founders' half amount", { unit_amount: plan.cents / 2 }],
+    ["no amount", { unit_amount: null }],
+    ["another currency", { currency: "eur" }],
+    ["the other tier's product", { product: "shaper_high" }],
+    ["a product that is not ours", { product: "prod_someone_elses" }],
+    ["the other interval", { interval: "year" }],
+    ["a price charged once", { interval: null }],
+    ["a price that is not active", { active: false }],
+  ])("%s is not the price", (_name, change) => {
+    expect(priceForPlan([{ ...right, ...change }], plan)).toBeNull();
+  });
+
+  it("no price, or two active prices under the one key, is not a price", () => {
+    expect(priceForPlan([], plan)).toBeNull();
+    expect(priceForPlan([right, { ...right, id: "price_another" }], plan)).toBeNull();
+  });
+
+  it.each([
+    ["an amount that differs from the tier table", { unit_amount: 599 }],
+    ["another currency", { currency: "eur" }],
+    ["the other tier's product", { product: "shaper_high" }],
+  ])("Stripe's price with %s: nothing is agreed to on record and nothing is sold", async (_name, change) => {
+    const fake = fakeBilling();
+    Object.assign(fake.stripe.prices.find((price) => price.lookupKey === "low_month")!, change);
+    expect(await startCheckoutFor(fake.deps, press())).toEqual({ kind: "price-mismatch" });
+    expect(fake.store.consents).toEqual([]);
+    expect(fake.stripe.sessions).toEqual([]);
+  });
+
+  it("Stripe has no active price under the key: nothing is sold", async () => {
+    const fake = fakeBilling();
+    fake.stripe.prices.find((price) => price.lookupKey === "low_month")!.active = false;
+    expect(await startCheckoutFor(fake.deps, press())).toEqual({ kind: "price-mismatch" });
+    expect(fake.stripe.sessions).toEqual([]);
+  });
+});
