@@ -217,9 +217,12 @@ describe("everything that reads or changes a plan is handed the one set of depen
 
     // And no caller of the sync writes a notify of its own: each hands on the factory's answer whole (the rule above),
     // and none names one beside it.
+    // The rule catches a caller that writes its own, and lets the factory's through.
+    expect("notify: () => {},").toMatch(/\bnotify\s*:(?!\s*deps\.notify\b)/);
+    expect("notify: deps.notify,").not.toMatch(/\bnotify\s*:(?!\s*deps\.notify\b)/);
     for (const path of ["app/actions/billing.ts", WEBHOOK_ROUTE]) {
       const code = files.find((file) => file.path === path)!.code;
-      expect(code, path).not.toMatch(/\bnotify\s*:\s*(?!deps\.notify\b)/);
+      expect(code, path).not.toMatch(/\bnotify\s*:(?!\s*deps\.notify\b)/);
     }
   });
 
@@ -233,7 +236,7 @@ describe("everything that reads or changes a plan is handed the one set of depen
   });
 
   it("the dependencies are built in one file: no other makes the key's client or binds the database for billing", () => {
-    const builders = files.filter((file) => /\b(stripeForServer|billingStoreOn|billingStripeOn)\s*\(/.test(file.code)).map((file) => file.path);
+    const builders = files.filter((file) => /\b(stripeForServer|billingStoreOn|billingStripeOn|planEndingStripeForServer|planEndingStripeOn)\s*\(/.test(file.code)).map((file) => file.path);
     // The factory, and the two files that define what it calls.
     expect(builders.sort()).toEqual(["lib/billing/server-deps.ts", "lib/billing/stripe-client.ts", "lib/db/billing-writes.ts"].sort());
     const factory = files.find((file) => file.path === FACTORY)!;

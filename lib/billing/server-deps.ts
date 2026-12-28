@@ -25,14 +25,17 @@ import { after } from "next/server";
 import { planNoticeDeliveryForServer, planNotifier } from "@/lib/contact/plan-notice";
 import { db } from "@/lib/db/client";
 import { billingStoreOn, type BillingStore } from "@/lib/db/billing-writes";
+import type { PlanEndingStripe } from "./end-plan";
 import type { StripeKeyMode } from "./stripe-catalog";
-import { stripeForServer } from "./stripe-client";
+import { planEndingStripeForServer, stripeForServer } from "./stripe-client";
 import type { SyncDeps } from "./sync";
 
 /** What a real request is handed: what every sync and checkout needs, and what only Stripe's own messages need beside it. */
 export interface BillingServerDeps extends SyncDeps {
   /** Which kind of key this server holds. A message from Stripe for the other kind is turned away. */
   mode: StripeKeyMode;
+  /** The four requests that end a plan (plan 29-04). Kept out of what a sync or a checkout is handed. */
+  ending: PlanEndingStripe;
 }
 
 /** The name and email of the shaper a Stripe customer belongs to, asked of the account's record and then of Clerk. */
@@ -45,7 +48,8 @@ async function shaperOfCustomer(store: BillingStore, stripeCustomerId: string): 
 
 export function billingDepsForServer(): BillingServerDeps | null {
   const made = stripeForServer();
-  if (made === null) return null;
+  const ending = planEndingStripeForServer();
+  if (made === null || ending === null) return null;
   const store = billingStoreOn(db);
   return {
     stripe: made.stripe,
@@ -58,5 +62,6 @@ export function billingDepsForServer(): BillingServerDeps | null {
       nowMs: () => new Date().getTime(),
     }),
     mode: made.mode,
+    ending,
   };
 }

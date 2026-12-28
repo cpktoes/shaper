@@ -15,17 +15,32 @@
  * is the one thing read from the message. So a message that is old, repeated or out of order can do no harm: each one
  * only sets off a fresh read, and an older read can never overwrite a newer one.
  *
+ * **A refund or a dispute ends one plan, the one the charge paid for** (D-07). Stripe's message that a charge was
+ * refunded in full, or disputed with the buyer's bank, is the only kind that does more than set off a read. The plan
+ * is found from Stripe's own record of the charge (`deps.endPlanOfCharge`), never from what the message says about a
+ * plan, and it is ended at once. A refund's time is then kept on the account (`deps.noteRefund`), the founder is told,
+ * and the customer is read from Stripe again, so the account follows whatever plan is left. A part refund ends
+ * nothing. The app decides nothing about whether a refund was due: that is the founder's rule, applied by hand.
+ *
+ * **The founder is told of a refund or a dispute once.** A refund's note is sent only when the refund's time was
+ * newly kept, straight after it is kept and before the read of Stripe, so a message that fails later and comes again
+ * can neither lose the note nor send it twice. The note says whether this account was refunded before. A dispute's
+ * note is sent only by the delivery that ended the plan. A note that cannot be sent changes nothing else.
+ *
  * **Answers.** 400 "Webhook refused" for everything turned away, the same words whatever was wrong, so a stranger
  * probing the address learns nothing. 200 for a message that was acted on or ignored. 500 "Webhook failed" when the
- * read of Stripe or the write failed, which asks Stripe to send the message again; it retries for days.
+ * read of Stripe, the write or the ending of a plan failed, which asks Stripe to send the message again; it retries
+ * for days.
  *
  * **Logs.** Fixed sentences and the message's type, nothing else. A caught error is never logged: a database error's
  * message carries the values of its query. No log line and no answer ever carries a customer, an account, an email,
- * the secret or any of the message's text.
+ * a charge, the secret or any of the message's text.
  *
  * No import from Stripe's SDK, the database, Next, `process.env` or `console`: everything arrives in `deps`.
  */
 
+import type { ChargeLike, EndedPlan } from "./end-plan";
+import type { PlanChange } from "./plan-change";
 import type { StripeKeyMode } from "./stripe-catalog";
 
 export type StripeWebhookLogLevel = "info" | "warn" | "error";
@@ -52,6 +67,16 @@ export interface StripeWebhookDeps {
   keyMode: StripeKeyMode;
   /** Reads the customer's plans from Stripe and writes the copy: `syncFromStripe`. Handed the customer's id and nothing else. */
   sync: (stripeCustomerId: string) => Promise<{ kind: string }>;
+  /** True when an account here holds this Stripe customer. A refund or a dispute about anyone else is left alone. */
+  knownCustomer: (stripeCustomerId: string) => Promise<boolean>;
+  /** A charge read from Stripe by its id. A dispute's message names its charge and nothing more. Null when Stripe has none. */
+  chargeOf: (chargeId: string) => Promise<ChargeLike | null>;
+  /** Ends the plan a charge paid for, found from Stripe's own record of the charge: `endPlanOfCharge`. */
+  endPlanOfCharge: (charge: ChargeLike) => Promise<EndedPlan>;
+  /** Keeps a refund's time on the account. Null when it was already kept; otherwise the time of the refund before it, if any. */
+  noteRefund: (stripeCustomerId: string, refundedAt: Date) => Promise<{ before: Date | null } | null>;
+  /** Tells the founder of a refund or a dispute. The same note every sync is handed. What it answers is never read. */
+  notify: (change: PlanChange, stripeCustomerId: string) => void | Promise<void>;
   log: (level: StripeWebhookLogLevel, line: string) => void;
 }
 
@@ -112,7 +137,18 @@ export function unreadyStripeWebhook(log: StripeWebhookDeps["log"]): StripeWebho
   const refuse = () => {
     throw new Error("billing: this server cannot take Stripe's messages");
   };
-  return { ready: false, verify: refuse, keyMode: "test", sync: async () => refuse(), log };
+  return {
+    ready: false,
+    verify: refuse,
+    keyMode: "test",
+    sync: async () => refuse(),
+    knownCustomer: async () => refuse(),
+    chargeOf: async () => refuse(),
+    endPlanOfCharge: async () => refuse(),
+    noteRefund: async () => refuse(),
+    notify: refuse,
+    log,
+  };
 }
 
 /** Takes one request at the public address. See the header for what is turned away and what each answer means. */
@@ -148,9 +184,123 @@ export async function handleStripeWebhook(request: Request, deps: StripeWebhookD
   return handleStripeEvent(message, deps);
 }
 
+/** A refund's charge as its message carries it. Only the charge's id, its customer, its payment and Stripe's own mark are read. */
+function chargeOfRefund(object: unknown, customer: string): ChargeLike | null {
+  if (typeof object !== "object" || object === null) return null;
+  const { id, payment_intent: paymentIntent, refunded } = object as { id?: unknown; payment_intent?: unknown; refunded?: unknown };
+  const chargeId = idOf(id);
+  if (chargeId === null) return null;
+  return { id: chargeId, customer, paymentIntent: idOf(paymentIntent), refunded: refunded === true };
+}
+
+/** Tells the founder, in a guard of its own: a note that cannot be sent changes nothing else. */
+async function tell(deps: StripeWebhookDeps, change: PlanChange, stripeCustomerId: string): Promise<void> {
+  try {
+    await deps.notify(change, stripeCustomerId);
+  } catch {
+    // Nothing about it is logged: what was thrown could carry a shaper's email.
+  }
+}
+
+/**
+ * A charge refunded, or disputed with the buyer's bank. See the header. `charge.refunded` carries the charge, and its
+ * customer, itself; `charge.dispute.created` names only the charge, which is then read from Stripe.
+ */
+async function handleRefundOrDispute(message: StripeMessage, deps: StripeWebhookDeps, type: string): Promise<Response> {
+  const isRefund = message.type === REFUND_EVENT;
+  const failed = () => {
+    deps.log("error", `Stripe webhook: ${type}, the plan the charge paid for could not be ended or the refund could not be noted; answering 500 so Stripe sends the message again`);
+    return textResponse(STRIPE_WEBHOOK_BODIES.failed, 500);
+  };
+
+  let charge: ChargeLike | null;
+  let refundedAt: Date | null = null;
+
+  if (isRefund) {
+    // Only Stripe's own mark that the whole charge went back counts. A part refund ends nothing.
+    if (typeof message.object !== "object" || message.object === null || (message.object as { refunded?: unknown }).refunded !== true) {
+      deps.log("info", `Stripe webhook: ${type}, a part refund; no plan was ended`);
+      return textResponse(STRIPE_WEBHOOK_BODIES.ignored, 200);
+    }
+    const customer = customerOf(message.object);
+    if (customer === null) {
+      deps.log("info", `Stripe webhook: ${type} named no customer; nothing to read`);
+      return textResponse(STRIPE_WEBHOOK_BODIES.ignored, 200);
+    }
+    // The refund's time is the message's own, so the same message a second time is the same refund.
+    const madeAtMs = typeof message.created === "number" ? message.created * 1000 : Number.NaN;
+    if (!Number.isFinite(madeAtMs) || madeAtMs <= 0) {
+      deps.log("info", `Stripe webhook: ${type} carried no time it was made; nothing was done`);
+      return textResponse(STRIPE_WEBHOOK_BODIES.ignored, 200);
+    }
+    refundedAt = new Date(madeAtMs);
+    charge = chargeOfRefund(message.object, customer);
+  } else {
+    const chargeId = typeof message.object === "object" && message.object !== null ? idOf((message.object as { charge?: unknown }).charge) : null;
+    if (chargeId === null) {
+      deps.log("info", `Stripe webhook: ${type} named no charge; nothing to read`);
+      return textResponse(STRIPE_WEBHOOK_BODIES.ignored, 200);
+    }
+    try {
+      // Asked of Stripe by its id, even when the message sent the charge along whole.
+      charge = await deps.chargeOf(chargeId);
+    } catch {
+      return failed();
+    }
+  }
+
+  if (charge === null) {
+    deps.log("info", `Stripe webhook: ${type}, about a charge Stripe does not have; nothing was ended`);
+    return textResponse(STRIPE_WEBHOOK_BODIES.ignored, 200);
+  }
+  const stripeCustomerId = charge.customer;
+  if (stripeCustomerId === null) {
+    deps.log("info", `Stripe webhook: ${type} named no customer; nothing to read`);
+    return textResponse(STRIPE_WEBHOOK_BODIES.ignored, 200);
+  }
+
+  let ended: EndedPlan;
+  try {
+    if (!(await deps.knownCustomer(stripeCustomerId))) {
+      deps.log("info", `Stripe webhook: ${type}, about a customer no account here holds; nothing was written`);
+      return textResponse(STRIPE_WEBHOOK_BODIES.ignored, 200);
+    }
+
+    ended = await deps.endPlanOfCharge(charge);
+
+    if (refundedAt !== null) {
+      // Kept after the plan is ended and before the read of Stripe. Only the delivery that newly keeps it tells the founder.
+      const noted = await deps.noteRefund(stripeCustomerId, refundedAt);
+      if (noted !== null) await tell(deps, { kind: "refunded", tier: ended.tier, interval: ended.interval, refundedBefore: noted.before !== null }, stripeCustomerId);
+    } else if (ended.outcome === "ended") {
+      await tell(deps, { kind: "disputed", tier: ended.tier, interval: ended.interval }, stripeCustomerId);
+    }
+  } catch {
+    // Never log the caught error or its message. See the header.
+    return failed();
+  }
+
+  try {
+    await deps.sync(stripeCustomerId);
+  } catch {
+    deps.log("error", `Stripe webhook: ${type}, the plan could not be read or written; answering 500 so Stripe sends the message again`);
+    return textResponse(STRIPE_WEBHOOK_BODIES.failed, 500);
+  }
+
+  deps.log(
+    "info",
+    ended.outcome === "ended"
+      ? `Stripe webhook: ${type}, the plan the charge paid for was ended and the customer's plan was read from Stripe again`
+      : `Stripe webhook: ${type}, there was no plan left to end; the customer's plan was read from Stripe again`,
+  );
+  return textResponse(STRIPE_WEBHOOK_BODIES.received, 200);
+}
+
 /** Acts on one message whose signature and kind of key have been checked. */
 export async function handleStripeEvent(message: StripeMessage, deps: StripeWebhookDeps): Promise<Response> {
   const type = typeForLog(message.type);
+
+  if (message.type === REFUND_EVENT || message.type === DISPUTE_EVENT) return handleRefundOrDispute(message, deps, type);
 
   if (!PLAN_EVENTS.includes(message.type)) {
     deps.log("info", `Stripe webhook: ignored a message of type ${type}`);

@@ -1,3 +1,4 @@
+import { endPlanOfCharge } from "@/lib/billing/end-plan";
 import { billingDepsForServer } from "@/lib/billing/server-deps";
 import { STRIPE_WEBHOOK_SECRET_ENV, verifyStripeMessage } from "@/lib/billing/stripe-client";
 import { syncFromStripe } from "@/lib/billing/sync";
@@ -14,6 +15,8 @@ import { handleStripeWebhook, unreadyStripeWebhook, type StripeWebhookLogLevel }
  * - **Stripe, the database and the clock** come from `billingDepsForServer()`, the one place they are joined, exactly
  *   as for a shaper's own press on Choose. With no Stripe key that may be used here it answers nothing, and every
  *   message is turned away.
+ * - **Ending a plan** after a full refund or a dispute uses the factory's own plan-ending requests, the refund's time
+ *   is kept through the factory's own database, and the founder's note is the one every sync is handed.
  * - **The signing secret** is read by its one name, per request and never when the file loads. Without one, every
  *   message is turned away. It is handed to Stripe's own verifier and goes nowhere else.
  * - **Logs** are the handler's fixed sentences, written as they are.
@@ -37,6 +40,11 @@ export async function POST(request: Request): Promise<Response> {
     verify: (body, signature) => verifyStripeMessage(body, signature, secret, Date.now()),
     keyMode: deps.mode,
     sync: (stripeCustomerId) => syncFromStripe(deps, stripeCustomerId),
+    knownCustomer: async (stripeCustomerId) => (await deps.store.rowOfCustomer(stripeCustomerId)) !== null,
+    chargeOf: (chargeId) => deps.ending.chargeOf(chargeId),
+    endPlanOfCharge: (charge) => endPlanOfCharge(deps, charge),
+    noteRefund: (stripeCustomerId, refundedAt) => deps.store.noteRefund(stripeCustomerId, refundedAt),
+    notify: deps.notify,
     log,
   });
 }

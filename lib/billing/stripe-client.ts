@@ -19,6 +19,7 @@
  */
 
 import Stripe from "stripe";
+import type { ChargeLike, PlanEndingStripe } from "./end-plan";
 import type { StripeInvoiceLike, StripeSubscriptionLike } from "./plan-state";
 import { STRIPE_KEY_ENV, classifyStripeKey, redactStripeKeys, type StripeKeyMode } from "./stripe-catalog";
 import type { BillingStripe, CheckoutSessionLike, StripePriceLike } from "./sync";
@@ -151,6 +152,71 @@ export function billingStripeOn(client: Stripe): BillingStripe {
   };
 }
 
+/** One of the SDK's charges, cut down to the fields the app reads. */
+function chargeLike(charge: Stripe.Charge): ChargeLike {
+  return {
+    id: charge.id,
+    customer: charge.customer === null || charge.customer === undefined ? null : idOf(charge.customer),
+    paymentIntent: charge.payment_intent === null || charge.payment_intent === undefined ? null : idOf(charge.payment_intent),
+    refunded: charge.refunded === true,
+  };
+}
+
+/**
+ * The four requests that end a plan (plan 29-04): read a charge, find the plan whose bill it paid, read that plan, and
+ * cancel it. Kept apart from `billingStripeOn`'s seven, so a sync or a checkout is never handed a way to cancel
+ * anything. None of them refunds, charges or changes a price.
+ */
+export function planEndingStripeOn(client: Stripe): PlanEndingStripe {
+  return {
+    async chargeOf(chargeId) {
+      try {
+        return chargeLike(await client.charges.retrieve(chargeId));
+      } catch (error) {
+        if (isMissing(error)) return null;
+        throw error;
+      }
+    },
+
+    async subscriptionOfCharge(paymentIntentId) {
+      // Stripe's own road from a payment to the bill it paid, and from the bill to its plan.
+      const listed = await client.invoicePayments.list({
+        payment: { type: "payment_intent", payment_intent: paymentIntentId },
+        expand: ["data.invoice"],
+        limit: PAGE,
+      });
+      for (const payment of listed.data) {
+        const invoice = payment.invoice;
+        if (typeof invoice !== "object" || invoice === null || invoice.deleted === true) continue;
+        const subscription = invoice.parent?.subscription_details?.subscription;
+        if (subscription !== null && subscription !== undefined) return idOf(subscription);
+      }
+      return null;
+    },
+
+    async planOf(subscriptionId) {
+      try {
+        return subscriptionLike(await client.subscriptions.retrieve(subscriptionId));
+      } catch (error) {
+        if (isMissing(error)) return null;
+        throw error;
+      }
+    },
+
+    async cancelSubscriptionNow(subscriptionId) {
+      try {
+        // At once, with no bill for the part of the period used and no final bill.
+        await client.subscriptions.cancel(subscriptionId, { prorate: false, invoice_now: false });
+        return true;
+      } catch (error) {
+        // A plan Stripe no longer has, or one already cancelled, has nothing left to cancel.
+        if (isMissing(error)) return false;
+        throw error;
+      }
+    },
+  };
+}
+
 /**
  * Checks that a message is Stripe's own, with the SDK's verifier, and answers it cut down to what the app reads
  * (plan 29-04). `body` is the request's text exactly as it arrived: the signature is over those very bytes, so it is
@@ -168,14 +234,32 @@ export function verifyStripeMessage(body: string, signatureHeader: string, secre
 /** The settings the key is read from: the process's own, or a stand-in handed in by a test. */
 export type KeySettings = Readonly<Record<string, string | undefined>>;
 
+/** The server's own settings. The one place this file reaches for them. */
+const SERVER_SETTINGS: KeySettings = process.env;
+
 /**
- * Stripe for a request the server is handling, or null when there is no key that may be used here: none set, one
- * that is not a Stripe secret key, a live key off the live site, or a test key on it.
+ * The SDK's client for a request the server is handling, or null when there is no key that may be used here: none set,
+ * one that is not a Stripe secret key, a live key off the live site, or a test key on it. Never leaves this file.
  */
-export function stripeForServer(settings: KeySettings = process.env): { stripe: BillingStripe; mode: StripeKeyMode } | null {
+function clientForServer(settings: KeySettings): { client: Stripe; mode: StripeKeyMode } | null {
   const key = settings[STRIPE_KEY_ENV];
   const verdict = classifyStripeKey(key);
   if (verdict.status !== "ok" || typeof key !== "string") return null;
   if (!keyPlace(verdict.mode, settings.VERCEL_ENV)) return null;
-  return { stripe: billingStripeOn(new Stripe(key)), mode: verdict.mode };
+  return { client: new Stripe(key), mode: verdict.mode };
+}
+
+/** Stripe for a request the server is handling, or null when there is no key that may be used here. */
+export function stripeForServer(settings: KeySettings = SERVER_SETTINGS): { stripe: BillingStripe; mode: StripeKeyMode } | null {
+  const made = clientForServer(settings);
+  return made === null ? null : { stripe: billingStripeOn(made.client), mode: made.mode };
+}
+
+/**
+ * The four plan-ending requests for a request the server is handling (plan 29-04), under exactly the same rule for
+ * which key may be used where. Null wherever `stripeForServer` is null.
+ */
+export function planEndingStripeForServer(settings: KeySettings = SERVER_SETTINGS): PlanEndingStripe | null {
+  const made = clientForServer(settings);
+  return made === null ? null : planEndingStripeOn(made.client);
 }

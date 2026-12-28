@@ -9,6 +9,8 @@ import {
   attachCheckoutSessionStatement,
   billingRowStatement,
   billingStoreOn,
+  noteRefund,
+  noteRefundStatement,
   customerRowStatement,
   recentConsentCount,
   recentConsentCountStatement,
@@ -314,6 +316,66 @@ describe("the copy of a plan: the latest read of Stripe wins, and one statement 
   });
 });
 
+describe("the time of an account's latest refund (plan 29-04, D-07, T-29-23)", () => {
+  const REFUNDED_AT = new Date("2027-03-01T09:30:00.000Z");
+  const built = noteRefundStatement(testDb, "cus_test", REFUNDED_AT).toSQL();
+
+  it("is one statement: it locks the record, reads the time that stood there, writes the new one, and returns the earlier one", () => {
+    expect(built.sql).toBe(
+      'update "account_entitlements" set "refunded_at" = $1 ' +
+        'from (select "clerk_user_id", "refunded_at" from "account_entitlements" where "account_entitlements"."stripe_customer_id" = $2 for update) "was" ' +
+        'where ("account_entitlements"."clerk_user_id" = "was"."clerk_user_id" and ("was"."refunded_at" is null or "was"."refunded_at" < $3)) ' +
+        'returning "account_entitlements"."clerk_user_id", "was"."refunded_at"',
+    );
+    expect(built.params).toEqual([REFUNDED_AT.toISOString(), "cus_test", REFUNDED_AT.toISOString()]);
+    expect(built.sql).not.toContain(";");
+  });
+
+  it("it sets one column and no other: never the plan, the grant, the customer or the time of the last read", () => {
+    expect(columnsSet(built.sql)).toEqual(["refunded_at"]);
+  });
+
+  it("it is guarded on that same column: only where no refund is stored or the stored one is earlier", () => {
+    expect(built.sql).toContain('("was"."refunded_at" is null or "was"."refunded_at" < $3)');
+    // The time written and the time guarded against are the same one, so the same message a second time writes nothing.
+    expect(built.params[0]).toBe(built.params[2]);
+    // It is not held back by the plan's own guard: a refund is noted whenever Stripe was last read.
+    expect(built.sql).not.toContain("billing_synced_at");
+  });
+
+  it("it returns the earlier value, the one that stood there under the lock, and not the one it just wrote", () => {
+    expect(built.sql).toMatch(/returning "account_entitlements"\."clerk_user_id", "was"\."refunded_at"$/);
+  });
+
+  it("it names one table and no other", () => {
+    expect([...built.sql.matchAll(/\b(?:update|from|join|into) "(\w+)"/g)].map((found) => found[1])).toEqual(["account_entitlements", "account_entitlements"]);
+  });
+
+  it("a first refund answers that none stood there before", async () => {
+    const { database, sent } = answering([["user_test", null]]);
+    expect(await noteRefund(database, "cus_test", REFUNDED_AT)).toEqual({ before: null });
+    expect(sent).toHaveLength(1);
+    expect(sent[0].query).toBe(built.sql);
+  });
+
+  it("a later refund answers the time of the earlier one", async () => {
+    const { database } = answering([["user_test", "2027-02-01 08:00:00+00"]]);
+    expect(await noteRefund(database, "cus_test", REFUNDED_AT)).toEqual({ before: new Date("2027-02-01T08:00:00.000Z") });
+  });
+
+  it("the same time again, an earlier one, or a customer no record holds: nothing is written and nothing is answered", async () => {
+    const { database } = answering([]);
+    expect(await noteRefund(database, "cus_test", REFUNDED_AT)).toBeNull();
+  });
+
+  it("it is the only statement in the file that writes the refund's time", () => {
+    const source = readFileSync(resolve(process.cwd(), "lib/db/billing-writes.ts"), "utf8");
+    const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+    expect(code.match(/\.set\(\{[^}]*\brefundedAt\b/g)).toHaveLength(1);
+    expect(code).not.toMatch(/refunded_at/);
+  });
+});
+
 describe("the file itself", () => {
   const source = readFileSync(resolve(process.cwd(), "lib/db/billing-writes.ts"), "utf8");
   const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
@@ -335,7 +397,7 @@ describe("the file itself", () => {
   it("billingStoreOn binds every function to the one database it is handed", async () => {
     const store = billingStoreOn(testDb);
     expect(Object.keys(store).sort()).toEqual(
-      ["attachCheckoutSession", "recentConsentCount", "recordConsent", "rememberCustomer", "replaceCustomer", "rowOfCustomer", "rowOfOwner", "writePaidFacts"],
+      ["attachCheckoutSession", "noteRefund", "recentConsentCount", "recordConsent", "rememberCustomer", "replaceCustomer", "rowOfCustomer", "rowOfOwner", "writePaidFacts"],
     );
   });
 });

@@ -9,6 +9,9 @@
  *   real statement does: `writePaidFacts` writes only where the row was last written from an earlier read, and
  *   answers the plan as it stood at the very moment of the write and as it is now (`lib/db/billing-writes.ts`).
  * - **The clock** moves on one second each time it is read, so two reads of Stripe are never at the same moment.
+ * - **Ending a plan** (plan 29-04): `ending` is the four requests that end one, over the same pretend plans, and
+ *   `addCharge` makes a charge that paid a plan's bill (or no plan's). The record's `noteRefund` keeps the latest
+ *   refund's time and answers the one before, as the real statement does.
  * - **The founder's note** (plan 29-04) is a list: `notes` holds every change a sync told of, with the customer it
  *   was about, in order. Nothing is sent anywhere.
  *
@@ -19,6 +22,7 @@
 import type { BillingRow, BillingStore, ConsentToRecord, PaidFactsToWrite, PlanCopy } from "@/lib/db/billing-writes";
 import { CONSENT_WINDOW_MS } from "@/lib/db/billing-writes";
 import type { AccountRecord } from "@/lib/entitlements/reader";
+import type { ChargeLike, PlanEndingStripe } from "../end-plan";
 import type { PlanChange } from "../plan-change";
 import type { StripeInvoiceLike, StripeSubscriptionLike } from "../plan-state";
 import { PRICES, PRODUCTS, STRIPE_CURRENCY } from "../stripe-catalog";
@@ -54,10 +58,16 @@ export interface FakeConsent extends ConsentToRecord {
   checkoutSessionId: string | null;
 }
 
-/** A row as the pretend record keeps it: the billing columns and the grant beside them. */
+/** A charge at the pretend Stripe, and the plan whose bill it paid (null for a charge that paid no plan's bill). */
+export interface FakeCharge extends ChargeLike {
+  subscriptionId: string | null;
+}
+
+/** A row as the pretend record keeps it: the billing columns, and the grant and the latest refund's time beside them. */
 export interface FakeRow extends BillingRow {
   grantTier: string | null;
   grantEndsAt: Date | null;
+  refundedAt: Date | null;
 }
 
 /** One change a sync told the founder of, and the customer it was about. */
@@ -73,6 +83,8 @@ export interface FakeBilling {
   calls: string[];
   /** Every change `deps.notify` was told of, in order. A test may empty it. */
   notes: FakeNote[];
+  /** The four requests that end a plan, over the same pretend plans and charges. Each is recorded in `calls` as `stripe.<name>`. */
+  ending: PlanEndingStripe;
   clock: {
     /** The time now, without moving it on. */
     peek(): Date;
@@ -84,6 +96,12 @@ export interface FakeBilling {
     subscriptions: FakeSubscription[];
     prices: (StripePriceLike & { lookupKey: string })[];
     sessions: FakeSession[];
+    charges: FakeCharge[];
+    /**
+     * Makes a charge to a customer. With a `subscription` it paid that plan's bill; with `subscription: null` it paid
+     * no plan's. `paymentIntent: null` is a charge with no payment behind it that Stripe can name.
+     */
+    addCharge(customerId: string, options?: { subscription?: FakeSubscription | null; refunded?: boolean; paymentIntent?: string | null }): FakeCharge;
     /** Makes a customer as if an earlier press had, and answers its id. */
     addCustomer(clerkUserId: string): string;
     /** Deletes a customer at the pretend Stripe. */
@@ -93,7 +111,7 @@ export interface FakeBilling {
     /** The buyer pays on Stripe's page: the checkout is complete and its plan is active with a paid invoice. */
     pay(sessionId: string): FakeSubscription;
     /** Makes the next request named fail with this error, once. */
-    failNext(call: keyof BillingStripe, error: unknown): void;
+    failNext(call: keyof BillingStripe | keyof PlanEndingStripe, error: unknown): void;
   };
   store: {
     rows: Map<string, FakeRow>;
@@ -135,6 +153,7 @@ export function fakeBilling(): FakeBilling {
   const customers: FakeCustomer[] = [];
   const subscriptions: FakeSubscription[] = [];
   const sessions: FakeSession[] = [];
+  const charges: FakeCharge[] = [];
   const prices = PRICES.map((price) => ({
     id: `price_fake_${price.lookupKey}`,
     lookupKey: price.lookupKey,
@@ -153,6 +172,7 @@ export function fakeBilling(): FakeBilling {
     clerkUserId,
     grantTier: null,
     grantEndsAt: null,
+    refundedAt: null,
     stripeCustomerId: null,
     stripeSubscriptionId: null,
     paidTier: null,
@@ -177,9 +197,10 @@ export function fakeBilling(): FakeBilling {
     liveCount: row.paidPlanCount,
   });
   const billingOf = (row: FakeRow): BillingRow => {
-    const { grantTier: _grantTier, grantEndsAt: _grantEndsAt, ...billing } = row;
+    const { grantTier: _grantTier, grantEndsAt: _grantEndsAt, refundedAt: _refundedAt, ...billing } = row;
     void _grantTier;
     void _grantEndsAt;
+    void _refundedAt;
     return { ...billing };
   };
 
@@ -217,6 +238,48 @@ export function fakeBilling(): FakeBilling {
     };
     subscriptions.push(subscription);
     return subscription;
+  };
+
+  const addCharge: FakeBilling["stripe"]["addCharge"] = (customerId, options = {}) => {
+    const subscription = options.subscription ?? null;
+    const charge: FakeCharge = {
+      id: next("ch"),
+      customer: customerId,
+      paymentIntent: options.paymentIntent === undefined ? next("pi") : options.paymentIntent,
+      refunded: options.refunded ?? false,
+      subscriptionId: subscription?.id ?? null,
+    };
+    charges.push(charge);
+    return charge;
+  };
+
+  const ending: PlanEndingStripe = {
+    async chargeOf(chargeId) {
+      asked("stripe.chargeOf");
+      const charge = charges.find((one) => one.id === chargeId);
+      if (!charge) return null;
+      return { id: charge.id, customer: charge.customer, paymentIntent: charge.paymentIntent, refunded: charge.refunded };
+    },
+    async subscriptionOfCharge(paymentIntentId) {
+      asked("stripe.subscriptionOfCharge");
+      return charges.find((one) => one.paymentIntent === paymentIntentId)?.subscriptionId ?? null;
+    },
+    async planOf(subscriptionId) {
+      asked("stripe.planOf");
+      const found = subscriptions.find((one) => one.id === subscriptionId);
+      if (!found) return null;
+      const { customer: _customer, ...plan } = found;
+      void _customer;
+      return structuredClone(plan);
+    },
+    async cancelSubscriptionNow(subscriptionId) {
+      asked("stripe.cancelSubscriptionNow");
+      const found = subscriptions.find((one) => one.id === subscriptionId);
+      // As the real request answers for a plan Stripe no longer has, or one already cancelled.
+      if (!found || found.status === "canceled") return false;
+      Object.assign(found, { status: "canceled", canceled_at: seconds(), ended_at: seconds() });
+      return true;
+    },
   };
 
   const stripe: BillingStripe = {
@@ -350,6 +413,16 @@ export function fakeBilling(): FakeBilling {
       });
       return { before, after: planCopyOf(row) };
     },
+    async noteRefund(customerId, refundedAt) {
+      asked("store.noteRefund");
+      const row = rowOfCustomer(customerId);
+      if (!row) return null;
+      // The real statement's guard: only where no refund is stored, or the stored one is earlier.
+      if (row.refundedAt !== null && !(row.refundedAt.getTime() < refundedAt.getTime())) return null;
+      const before = row.refundedAt;
+      row.refundedAt = refundedAt;
+      return { before };
+    },
   };
 
   return {
@@ -367,6 +440,7 @@ export function fakeBilling(): FakeBilling {
     },
     calls,
     notes,
+    ending,
     clock: {
       peek: () => new Date(time),
       set: (to) => {
@@ -381,6 +455,8 @@ export function fakeBilling(): FakeBilling {
       subscriptions,
       prices,
       sessions,
+      charges,
+      addCharge,
       addCustomer: (clerkUserId) => addCustomer(clerkUserId),
       loseCustomer: (customerId) => {
         const customer = customers.find((one) => one.id === customerId);

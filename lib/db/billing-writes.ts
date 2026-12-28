@@ -9,7 +9,7 @@
  * - **The consent record** (`billing_consents`): one row each time a shaper ticks the agreement window's box, written
  *   before Stripe is asked for anything (D-01).
  *
- * Four rules, each pinned as SQL in `billing-writes.test.ts`:
+ * Five rules, each pinned as SQL in `billing-writes.test.ts`:
  *
  * - **One customer per account.** `rememberCustomer` is one statement that keeps a customer id already stored and
  *   answers the one that is stored, so two tabs pressing Choose at once end up with the same customer.
@@ -20,6 +20,10 @@
  *   writes the new one and answers both, all in the one statement. The founder's note is decided from that answer, so
  *   two reads of Stripe at the same moment can never both find "no plan before" and send two notes: the second one
  *   waits for the first, and then finds the plan already there.
+ * - **A refund's time is written in one place** (plan 29-04, D-07). `noteRefund` is the only statement in the app that
+ *   writes it. It keeps the latest refund's time, and answers the time that stood there before, so the founder's note
+ *   can say whether this account was refunded before and the same message arriving twice writes nothing the second
+ *   time. No plan column is read or written by it, and the plan's own write never touches the refund's time.
  * - **Nothing here writes a board.** A plan starting, ending or failing changes what a shaper may do next, and never
  *   a board they have (`lib/db/board-limits-source.test.ts` follows this file's imports and holds that).
  *
@@ -262,6 +266,27 @@ export function writePaidFactsStatement(database: BillingDatabase, stripeCustome
     });
 }
 
+/**
+ * Notes the time of a refund on the record that holds a customer, and answers the time that stood there before, in
+ * one statement. The record is locked where it is read, as in `writePaidFactsStatement`. It writes only where no
+ * refund is stored or the stored one is earlier; where it does not write, no row comes back.
+ */
+export function noteRefundStatement(database: BillingDatabase, stripeCustomerId: string, refundedAt: Date) {
+  const was = database
+    .select({ clerkUserId: accountEntitlements.clerkUserId, refundedAt: accountEntitlements.refundedAt })
+    .from(accountEntitlements)
+    .where(eq(accountEntitlements.stripeCustomerId, stripeCustomerId))
+    .for("update")
+    .as("was");
+
+  return database
+    .update(accountEntitlements)
+    .set({ refundedAt })
+    .from(was)
+    .where(and(eq(accountEntitlements.clerkUserId, was.clerkUserId), or(isNull(was.refundedAt), lt(was.refundedAt, refundedAt))))
+    .returning({ clerkUserId: accountEntitlements.clerkUserId, before: was.refundedAt });
+}
+
 /** The billing columns of an account's record, or null when the account has no record. */
 export async function billingRowOf(database: BillingDatabase, clerkUserId: string): Promise<BillingRow | null> {
   const [row] = await billingRowStatement(database, clerkUserId);
@@ -351,6 +376,16 @@ export async function writePaidFacts(
 }
 
 /**
+ * Notes the time of a refund on a customer's record. Answers the time of the refund that stood there before (null for
+ * a first refund), or null when nothing was written: that refund or a later one is already noted, or no record holds
+ * the customer.
+ */
+export async function noteRefund(database: BillingDatabase, stripeCustomerId: string, refundedAt: Date): Promise<{ before: Date | null } | null> {
+  const [row] = await noteRefundStatement(database, stripeCustomerId, refundedAt);
+  return row ? { before: row.before } : null;
+}
+
+/**
  * What billing's callers ask of the database, as plain functions. The real one is `billingStoreOn(database)`; the
  * tests hand in a stand-in that keeps a row in memory and guards its write the same way.
  */
@@ -364,6 +399,8 @@ export interface BillingStore {
   recentConsentCount(clerkUserId: string, now: Date): Promise<number>;
   /** Null when nothing was written. Otherwise the plan's copy as it was and as it is, from the one statement. */
   writePaidFacts(stripeCustomerId: string, facts: PaidFactsToWrite, fetchedAt: Date): Promise<PaidFactsWritten | null>;
+  /** Null when nothing was written. Otherwise the time of the refund noted before this one, or null for a first refund. */
+  noteRefund(stripeCustomerId: string, refundedAt: Date): Promise<{ before: Date | null } | null>;
 }
 
 /** The functions above, bound to one database. */
@@ -377,5 +414,6 @@ export function billingStoreOn(database: BillingDatabase): BillingStore {
     attachCheckoutSession: (consentId, checkoutSessionId) => attachCheckoutSession(database, consentId, checkoutSessionId),
     recentConsentCount: (clerkUserId, now) => recentConsentCount(database, clerkUserId, now),
     writePaidFacts: (stripeCustomerId, facts, fetchedAt) => writePaidFacts(database, stripeCustomerId, facts, fetchedAt),
+    noteRefund: (stripeCustomerId, refundedAt) => noteRefund(database, stripeCustomerId, refundedAt),
   };
 }
