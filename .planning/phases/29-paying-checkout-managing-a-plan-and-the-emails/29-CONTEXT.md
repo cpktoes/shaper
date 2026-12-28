@@ -39,6 +39,8 @@ Neither is decided. Each must sit in a plan of its own that can be dropped or ch
 - **OPEN-1: One confirmation email from the app to the buyer after a purchase or a move up** (what they agreed to, that it renews, how to cancel). Recommended to him; it would change D-08. The law's reasons are in 29-RESEARCH.md § Legal Findings.
 - **OPEN-2: Opening without the UK and the EU until Stripe says who carries their duties.** Recommended to him. How a country is kept out is one of four questions he has been given for Stripe.
 
+Stripe's reply came 2026-12-28 (29-STRIPE-REPLY.md) and moved both recommendations: OPEN-1 to no email, with a real receipt read before opening; OPEN-2 firmer, with the app itself doing the keeping out. Both still wait for his answer.
+
 ### Claude's Discretion
 Defaults the founder was not asked about. He is told of them and sees them at his look.
 - Choose while signed out opens the app's sign-in card, then carries on to the same plan's agreement window.
