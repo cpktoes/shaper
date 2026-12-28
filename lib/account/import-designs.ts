@@ -26,9 +26,15 @@
  *
  * Nothing is converted (CLAUDE.md Rule 2): a file is the stored data, every length in millimetres.
  *
+ * Phase 28 (D-09, D-10, D-21): with a saved-board limit in force an import can no longer add more boards than the plan
+ * saves, or a private board the plan has no room for. `importFit` below is the one rule for which of a file's new
+ * boards fit and why the others do not. The page's tick list and the practice answer both read it; the server's own
+ * guarded write, row by row, is still what decides.
+ *
  * Pure: no React, browser, database or Clerk import.
  */
 import { z } from "zod";
+import type { BoardRoom } from "@/lib/entitlements/board-limits";
 import { readBoardEntry, readBoardFileContents, UNTITLED_BOARD_NAME } from "@/lib/models/board-file";
 import type { DesignSnapshotFields, ParseSnapshotOptions } from "@/lib/models/design-snapshot";
 import { orderWithNewBoardFirst, RACK_ORDER_MAX_IDS, type SavedRackEntry } from "@/lib/models/rack-order";
@@ -240,6 +246,167 @@ export function orderWithImportedBoardsFirst(
   return addedIds.reduce<string[]>((order, id) => orderWithNewBoardFirst(savedEntries, order, id), [...stored]);
 }
 
+/**
+ * The room an import has (Phase 28): the plan's numbers and what the shaper has, as the server read them, with the two
+ * facts that decide whether a new board would be in the Shop. `named` is false for an account with no display name
+ * yet; `startsPrivate` is true on a plan whose new boards all start private.
+ */
+export interface ImportRoom extends BoardRoom {
+  named: boolean;
+  startsPrivate: boolean;
+}
+
+/**
+ * A board an import left out, and the one reason to tell the shaper: `room` (the plan saves no more boards), `name`
+ * (the Shop can't show its name, and the plan has no private board left to keep it as), or `private-room` (the account
+ * has no display name, so the board would be private, and no private board is left).
+ */
+export interface ImportLeftOut {
+  name: string;
+  reason: "room" | "name" | "private-room";
+}
+
+/** One board an import would add, as the fit rule reads it. `unshowable` is the server's answer for its name. */
+export interface ImportCandidate {
+  key: string;
+  name: string;
+  unshowable: boolean;
+}
+
+/** The fit rule's answer for one candidate. `reason` is null exactly when it fits. */
+export interface ImportFitRow {
+  key: string;
+  name: string;
+  fits: boolean;
+  reason: ImportLeftOut["reason"] | null;
+  /** Whether the board would be in the Shop. Decided before room is looked at, and never changed to make it fit. */
+  isPublic: boolean;
+}
+
+/** The fit rule's answer for a whole list of candidates. */
+export interface ImportFit {
+  rows: ImportFitRow[];
+  /** The most candidates that can be ticked at once. */
+  maxTicked: number;
+  /** True when no candidate is left out for any reason. */
+  allFit: boolean;
+  /** True when a board is left out only because the account has no display name: giving one would let it in. */
+  needsDisplayName: boolean;
+}
+
+/** The places left as a list is walked: saved boards, and private boards among them. Never below none. */
+interface PlacesLeft {
+  saved: number;
+  private: number;
+}
+
+function placesLeft(room: ImportRoom): PlacesLeft {
+  return { saved: Math.max(0, room.savedLimit - room.saved), private: Math.max(0, room.privateLimit - room.private) };
+}
+
+/**
+ * Would this board be in the Shop? Only on a plan whose boards start there, from an account with a display name, under
+ * a name the Shop can show: the rule a save follows. Everything else would be a private board.
+ */
+function wouldBePublic(candidate: ImportCandidate, room: ImportRoom): boolean {
+  return !room.startsPrivate && room.named && !candidate.unshowable;
+}
+
+/**
+ * Why a board does not fit the places left, or null when it does. A public board needs one saved place; a private one
+ * needs a saved place and a private place.
+ *
+ * When more than one thing keeps a board out, the reason is the one more room would not cure. A board that would be
+ * private for its name, with no private place left, is told `name` (a new name lets it in). One that would be private
+ * for want of a display name is told `private-room` (a display name lets it in). Both are said whether or not the
+ * saved places are used up too. Only then `room`. On a plan whose boards all start private neither a name nor a
+ * display name is why, so a board with no saved place left is told `room`.
+ */
+function reasonLeftOut(candidate: ImportCandidate, room: ImportRoom, left: PlacesLeft): ImportLeftOut["reason"] | null {
+  if (wouldBePublic(candidate, room)) return left.saved > 0 ? null : "room";
+  if (left.private <= 0) {
+    if (!room.startsPrivate) return candidate.unshowable ? "name" : "private-room";
+    return left.saved > 0 ? "private-room" : "room";
+  }
+  return left.saved > 0 ? null : "room";
+}
+
+/** The places a board that fits takes: one saved place, and one private place when it is private. */
+function spend(left: PlacesLeft, isPublic: boolean): void {
+  left.saved -= 1;
+  if (!isPublic) left.private -= 1;
+}
+
+/**
+ * Which of these boards fit (D-09, D-10): the candidates are walked in the order given (a file's new boards, then its
+ * copies), and each one that fits takes its places, so the first ones that fit are the ones chosen. Whether a board
+ * would be public or private is decided first and never changed to make it fit: a private board with no private place
+ * left is left out, and named with its reason.
+ */
+export function importFit(candidates: readonly ImportCandidate[], room: ImportRoom): ImportFit {
+  const left = placesLeft(room);
+  const rows = candidates.map((candidate): ImportFitRow => {
+    const isPublic = wouldBePublic(candidate, room);
+    const reason = reasonLeftOut(candidate, room, left);
+    if (reason === null) spend(left, isPublic);
+    return { key: candidate.key, name: candidate.name, fits: reason === null, reason, isPublic };
+  });
+  return {
+    rows,
+    // Walking in order already chooses as many as can be chosen: every board costs one saved place, and a private
+    // board is passed over only when no private place is left for any of them.
+    maxTicked: rows.filter((row) => row.fits).length,
+    allFit: rows.every((row) => row.fits),
+    needsDisplayName: !room.named && !room.startsPrivate && rows.some((row) => row.reason === "private-room"),
+  };
+}
+
+/**
+ * The candidates that could still be ticked as the ticks stand: the ticked ones take their places first, in the order
+ * given, and every other candidate is asked whether it would fit what is left. Worked out in one pass, for a list of
+ * any length. A board the fit rule leaves out for its name is never among them while no private place is left.
+ */
+export function tickableKeys(candidates: readonly ImportCandidate[], ticked: ReadonlySet<string>, room: ImportRoom): Set<string> {
+  const left = placesLeft(room);
+  for (const candidate of candidates) {
+    if (ticked.has(candidate.key) && reasonLeftOut(candidate, room, left) === null) spend(left, wouldBePublic(candidate, room));
+  }
+  const keys = new Set<string>();
+  for (const candidate of candidates) {
+    if (!ticked.has(candidate.key) && reasonLeftOut(candidate, room, left) === null) keys.add(candidate.key);
+  }
+  return keys;
+}
+
+/** May one more board be ticked as the ticks stand? True when any candidate not yet ticked would still fit. */
+export function canTickMore(candidates: readonly ImportCandidate[], ticked: ReadonlySet<string>, room: ImportRoom): boolean {
+  return tickableKeys(candidates, ticked, room).size > 0;
+}
+
+/**
+ * Must the shaper give a display name before anything is imported (D-10)? True when every board would be left out for
+ * want of one: the account has none, the plan's boards start in the Shop, and no private board is left to keep one as.
+ */
+export function displayNameNeeded(room: ImportRoom): boolean {
+  return !room.named && !room.startsPrivate && room.private >= room.privateLimit;
+}
+
+/** The most names the preview's read checks against the Shop's rule in one call: a file's own cap. */
+export const IMPORT_NAMES_MAX = IMPORT_MAX_BOARDS;
+
+/** The longest name the preview's read checks, in characters: a board's own longest name. */
+export const IMPORT_NAME_MAX_CHARS = 200;
+
+/**
+ * The preview's names, untrusted: a list of at most `IMPORT_NAMES_MAX` strings of at most `IMPORT_NAME_MAX_CHARS`
+ * characters. Anything else counts as no names at all, so a huge or malformed list costs nothing.
+ */
+export function parseImportNames(names: unknown): string[] {
+  if (!Array.isArray(names) || names.length > IMPORT_NAMES_MAX) return [];
+  if (!names.every((name) => typeof name === "string" && name.length <= IMPORT_NAME_MAX_CHARS)) return [];
+  return names as string[];
+}
+
 /** What listMyBoardIds answers: the signed-in shaper's own board ids, for the preview. */
 export type ListMyBoardIdsResult = { signedIn: true; ids: string[] } | { signedIn: false };
 
@@ -254,17 +421,26 @@ export interface ImportTotals {
   alreadyThere: number;
   copies: number;
   failed: string[];
+  /** The boards a limit left out, in the order they were refused (Phase 28). Missing means none. */
+  leftOut?: ImportLeftOut[];
 }
 
 /** No boards yet. */
-export const NO_IMPORT_TOTALS: ImportTotals = Object.freeze({ added: 0, alreadyThere: 0, copies: 0, failed: [] }) as ImportTotals;
+export const NO_IMPORT_TOTALS: ImportTotals = Object.freeze({
+  added: 0,
+  alreadyThere: 0,
+  copies: 0,
+  failed: [],
+  leftOut: [],
+}) as ImportTotals;
 
-/** Two totals added together. */
+/** Two totals added together. A call that left nothing out says nothing about it, and that counts as none. */
 export function addImportTotals(a: ImportTotals, b: ImportTotals): ImportTotals {
   return {
     added: a.added + b.added,
     alreadyThere: a.alreadyThere + b.alreadyThere,
     copies: a.copies + b.copies,
     failed: [...a.failed, ...b.failed],
+    leftOut: [...(a.leftOut ?? []), ...(b.leftOut ?? [])],
   };
 }
