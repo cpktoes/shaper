@@ -1,20 +1,22 @@
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
-import { overLineWords } from "../components/limits/limit-copy";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { LIMIT_COPY, copyAskWords, copyWindowWords, overLineWords, publicAskWords, type AskWords } from "../components/limits/limit-copy";
 import { RACK_COPY, rackHeadingFor, rackHeadingLine, type RackHeading, type RackKind } from "../components/setup/rack-config";
 import { roomOf } from "../lib/entitlements/board-limits";
 import { LIMITS, type TierId } from "../lib/entitlements/tier-table";
 import { BOARD_PRESETS } from "../lib/geometry/presets";
 import { BANNER_DISMISSAL_KEY } from "../lib/models/banner-dismissal";
 import { IN_PROGRESS_KEY } from "../lib/models/rack-order";
-import { RACK_STAND_IN_ROUTE } from "../lib/models/rack-stand-in";
+import { RACK_STAND_IN_ROUTE, standInRackRows } from "../lib/models/rack-stand-in";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
 import { PRICING_ROUTE } from "../lib/pricing/pricing-route";
+import { SHOP_COPY } from "../lib/shop/shop-copy";
 import { brandStandIn } from "./helpers/brand";
 import { hideDevBadge } from "./helpers/dev-badge";
 import { practiceCounts } from "./helpers/limits";
 import { asShaper, asUnreadable, asVisitor } from "./helpers/plan";
 import { freshPracticeRack } from "./helpers/practice-rack";
+import { settled } from "./helpers/settings";
 import { tierView } from "./helpers/tier";
 
 /**
@@ -78,6 +80,77 @@ async function expectNoOverCount(page: Page) {
 async function lookShot(page: Page, name: string) {
   if (!process.env.LOOK_SHOTS) return;
   await page.screenshot({ path: join(process.env.LOOK_SHOTS, `${name}-${test.info().project.name}.png`), animations: "disabled" });
+}
+
+/** The practice rack's first two boards: private, like every one of its boards until a walk changes one. */
+const [FIRST, SECOND] = standInRackRows(2);
+
+const captionFor = (page: Page, name: string) => page.getByRole("group", { name: RACK_COPY.captionGroup(name) });
+/** The Shop's mark after a caption's name: the globe for a public board, the Private tag for a private one. */
+const captionMark = (page: Page, name: string, words: string) => captionFor(page, name).getByRole("img", { name: words });
+const shopRow = (menu: Locator) => menu.locator("[data-rack-make-public]");
+const askBox = (page: Page) => page.locator("[data-ask-first]");
+const limitWindow = (page: Page) => page.locator("[data-board-limit]");
+
+async function openMenu(page: Page, name: string) {
+  const menu = page.getByRole("menu");
+  // The menu a press has just closed stays in the page while it fades: waited out, so the rows below are the new menu's.
+  await expect(menu).toHaveCount(0);
+  // A press that lands while the rack is still drawing itself again is lost, so the menu is asked for until it is there.
+  await expect(async () => {
+    if (!(await menu.isVisible())) await page.getByRole("button", { name: `Board actions for ${name}` }).click();
+    await expect(menu).toBeVisible({ timeout: 3_000 });
+  }).toPass(SERVER);
+  return menu;
+}
+
+async function pressDuplicate(page: Page, name: string) {
+  const menu = await openMenu(page, name);
+  await menu.getByRole("menuitem", { name: LIMIT_COPY.duplicate, exact: true }).click();
+}
+
+/** Presses the row that goes both ways on a private board. */
+async function pressMakePublic(page: Page, name: string) {
+  const menu = await openMenu(page, name);
+  await expect(shopRow(menu)).toContainText(SHOP_COPY.rack.makePublic);
+  await shopRow(menu).click();
+}
+
+/** Turns a board so its caption shows: a finger's rack brings a focused board to the middle; a mouse rests on it. */
+async function turnBoard(page: Page, key: string) {
+  const button = page.locator(`[data-rack-board="${key}"]`);
+  if (rackKind() === "hover") {
+    await button.scrollIntoViewIfNeeded();
+    const box = await button.boundingBox();
+    if (!box) throw new Error(`no box for board ${key}`);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 8 });
+  } else {
+    await button.focus();
+  }
+  await expect(page.locator(`[data-rack-art="${key}"]`)).toHaveAttribute("data-turn", "90");
+}
+
+/** The ask-first box with these words, open and settled, its two buttons named, and the focus never on the one that acts. */
+async function expectAsk(page: Page, kind: "copy" | "public", words: AskWords): Promise<Locator> {
+  const box = page.locator(`[data-ask-first="${kind}"]`);
+  await expect(box).toBeVisible();
+  await settled(box);
+  await expect(askBox(page)).toHaveCount(1);
+  await expect(box.getByRole("heading")).toHaveText(words.title);
+  await expect(box).toContainText(words.body);
+  await expect(box.locator("[data-ask-first-cancel]")).toHaveText(words.cancel);
+  await expect(box.locator("[data-ask-first-confirm]")).toHaveText(words.confirm);
+  await expect(box.locator("[data-ask-first-confirm]")).not.toBeFocused();
+  return box;
+}
+
+/** Every Server Action the page asks for from here on: a save, a copy, a change of visibility. */
+function countAsks(page: Page): { made: number } {
+  const asks = { made: 0 };
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.headers()["next-action"] !== undefined) asks.made += 1;
+  });
+  return asks;
 }
 
 test.describe("the heading counts the saved boards against the plan (D-05)", () => {
@@ -201,4 +274,171 @@ test.describe("where nothing is counted, the heading is today's line", () => {
       await expect(page.locator("[data-rack-private-count]")).toHaveCount(0);
     });
   }
+});
+
+test.describe("Duplicate on a private board asks first where the copy would be public (D-13)", () => {
+  for (const [i, tier] of (["low", "free"] as const).entries()) {
+    test(`bla${i + 1}. ${tier}: the box says the copy will be in the Shop; Cancel asks the server nothing, and Duplicate asks for the copy`, async ({
+      page,
+    }) => {
+      test.setTimeout(240_000);
+      await quietRack(page);
+      await asShaper(page, tier);
+      await openRack(page, 3);
+      const asks = countAsks(page);
+
+      await pressDuplicate(page, FIRST.name);
+      let box = await expectAsk(page, "copy", copyAskWords());
+      if (tier === "low") await lookShot(page, "ask-copy");
+      await box.locator("[data-ask-first-cancel]").click();
+      await expect(askBox(page)).toHaveCount(0);
+      expect(asks.made).toBe(0);
+      await expect(page.locator("[data-rack-board]")).toHaveCount(3);
+      await expect(captionFor(page, FIRST.name)).not.toContainText(RACK_COPY.duplicateFailed);
+
+      await pressDuplicate(page, FIRST.name);
+      box = await expectAsk(page, "copy", copyAskWords());
+      expect(asks.made).toBe(0);
+      await box.locator("[data-ask-first-confirm]").click();
+      // The suite has nobody to copy for, so the copy is asked for and fails: the box stays open and says so.
+      await expect(box).toContainText(RACK_COPY.duplicateFailed, SERVER);
+      expect(asks.made).toBe(1);
+      await expect(box.locator("[data-ask-first-confirm]")).toBeEnabled();
+      await box.locator("[data-ask-first-cancel]").click();
+      await expect(askBox(page)).toHaveCount(0);
+    });
+  }
+
+  test("bla3. a public board's copy goes straight through, with no box", async ({ page }) => {
+    test.setTimeout(240_000);
+    await quietRack(page);
+    await asShaper(page, "low");
+    await openRack(page, 3);
+    await pressMakePublic(page, FIRST.name);
+    await expect(captionMark(page, FIRST.name, SHOP_COPY.mark.public)).toBeVisible(SERVER);
+    await pressDuplicate(page, FIRST.name);
+    await expect(captionFor(page, FIRST.name)).toContainText(RACK_COPY.duplicateFailed, SERVER);
+    await expect(askBox(page)).toHaveCount(0);
+  });
+
+  test("bla4. the top plan's copies stay private, so nothing is asked", async ({ page }) => {
+    test.setTimeout(180_000);
+    await quietRack(page);
+    await asShaper(page, "high");
+    await openRack(page, 3);
+    await pressDuplicate(page, FIRST.name);
+    await expect(captionFor(page, FIRST.name)).toContainText(RACK_COPY.duplicateFailed, SERVER);
+    await expect(askBox(page)).toHaveCount(0);
+  });
+
+  test("bla5. before charging starts neither press asks anything, on a rack over every number", async ({ page }) => {
+    test.setTimeout(240_000);
+    await quietRack(page);
+    await tierView(page, "live-interim");
+    await brandStandIn(page, "wide");
+    await openRack(page, 6);
+    await pressDuplicate(page, FIRST.name);
+    await expect(captionFor(page, FIRST.name)).toContainText(RACK_COPY.duplicateFailed, SERVER);
+    await expect(askBox(page)).toHaveCount(0);
+    await pressMakePublic(page, FIRST.name);
+    await expect(captionMark(page, FIRST.name, SHOP_COPY.mark.public)).toBeVisible(SERVER);
+    await expect(askBox(page)).toHaveCount(0);
+  });
+
+  test("bla6. a full rack: the box comes before the server is asked, and the server still refuses, in the window worded for a copy", async ({
+    page,
+  }) => {
+    test.setTimeout(240_000);
+    await quietRack(page);
+    await asShaper(page, "free");
+    await practiceCounts(page, { saved: LIMITS.free.savedBoards });
+    await openRack(page, 3);
+    const asks = countAsks(page);
+
+    await pressDuplicate(page, FIRST.name);
+    const box = await expectAsk(page, "copy", copyAskWords());
+    await expect(limitWindow(page)).toHaveCount(0);
+    expect(asks.made).toBe(0);
+    await box.locator("[data-ask-first-confirm]").click();
+
+    const refused = page.locator('[data-board-limit="copy"]');
+    await expect(refused).toBeVisible(SERVER);
+    await expect(askBox(page)).toHaveCount(0);
+    const words = copyWindowWords(roomOf("free", LIMITS.free, { saved: LIMITS.free.savedBoards, private: 0 }), FIRST.name);
+    await expect(refused.locator("[data-board-limit-body]")).toHaveText(words.body);
+    await expect(refused.locator("[data-board-limit-not-now]")).toBeFocused();
+    await refused.locator("[data-board-limit-not-now]").click();
+    await expect(limitWindow(page)).toHaveCount(0);
+    await expect(askBox(page)).toHaveCount(0);
+    await expect(page.locator("[data-rack-board]")).toHaveCount(3);
+  });
+});
+
+test.describe("Make Public asks first only when it couldn't be made private again (D-08)", () => {
+  const KEPT = LIMITS.low.privateBoards;
+
+  test("blp1. over the plan's private number: Cancel changes nothing, Make Public makes it public; at the number the next one switches at once", async ({
+    page,
+  }) => {
+    test.setTimeout(300_000);
+    await quietRack(page);
+    await asShaper(page, "low");
+    await openRack(page, KEPT + 1);
+    const asks = countAsks(page);
+    const words = publicAskWords(KEPT + 1, KEPT, "low", FIRST.name);
+    expect(words.body).toContain(String(KEPT + 1));
+
+    await pressMakePublic(page, FIRST.name);
+    let box = await expectAsk(page, "public", words);
+    await lookShot(page, "ask-public");
+    await box.locator("[data-ask-first-cancel]").click();
+    await expect(askBox(page)).toHaveCount(0);
+    expect(asks.made).toBe(0);
+    await expect(captionMark(page, FIRST.name, SHOP_COPY.mark.private)).toBeVisible();
+
+    await pressMakePublic(page, FIRST.name);
+    box = await expectAsk(page, "public", words);
+    await box.locator("[data-ask-first-confirm]").click();
+    await expect(askBox(page)).toHaveCount(0, SERVER);
+    await expect(captionMark(page, FIRST.name, SHOP_COPY.mark.public)).toBeVisible(SERVER);
+    expect(asks.made).toBe(1);
+
+    // Now at the number: the second board switches at once.
+    await turnBoard(page, SECOND.id);
+    await pressMakePublic(page, SECOND.name);
+    await expect(captionMark(page, SECOND.name, SHOP_COPY.mark.public)).toBeVisible(SERVER);
+    await expect(askBox(page)).toHaveCount(0);
+  });
+
+  test("blp2. a name the Shop can't show: the box gives way to Rename, with the reason in it", async ({ page }) => {
+    test.setTimeout(300_000);
+    await quietRack(page);
+    await asShaper(page, "low");
+    await openRack(page, KEPT + 1);
+    const menu = await openMenu(page, FIRST.name);
+    await menu.getByRole("menuitem", { name: "Rename" }).click();
+    const rename = page.getByRole("dialog", { name: "Rename board" });
+    await rename.getByLabel("Board name").fill("Sh1t Stick");
+    await rename.getByRole("button", { name: "Save" }).click();
+    await expect(rename).toHaveCount(0, SERVER);
+    await expect(captionFor(page, "Sh1t Stick")).toBeVisible(SERVER);
+
+    await pressMakePublic(page, "Sh1t Stick");
+    const box = await expectAsk(page, "public", publicAskWords(KEPT + 1, KEPT, "low", "Sh1t Stick"));
+    await box.locator("[data-ask-first-confirm]").click();
+    await expect(rename.getByText(SHOP_COPY.blockedName, { exact: true })).toBeVisible(SERVER);
+    await expect(askBox(page)).toHaveCount(0);
+    await expect(rename.getByLabel("Board name")).toBeFocused();
+  });
+
+  test("blp3. a plan with no private boards keeps its own one-way box", async ({ page }) => {
+    test.setTimeout(180_000);
+    await quietRack(page);
+    await asShaper(page, "free");
+    await openRack(page, KEPT + 1);
+    const menu = await openMenu(page, FIRST.name);
+    await menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePublicDots }).click();
+    await expect(page.locator("[data-make-public-dialog]")).toBeVisible();
+    await expect(askBox(page)).toHaveCount(0);
+  });
 });

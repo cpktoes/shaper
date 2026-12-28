@@ -63,6 +63,11 @@
  * Phase 28 (D-05, D-11): with a limit in force the heading counts the saved boards against the plan (`rackHeadingFor`), and
  * a shaper with more boards than the plan saves reads the plain count and one line under it that says every board is kept.
  * That is all that changes: a board over the number stands on the rack like any other, with every menu row it had (D-12).
+ *
+ * Phase 28 (D-08, D-13): two presses ask first, in one short box (`AskFirstDialog`, mounted here beside the others). Duplicate
+ * on a private board, on a plan whose copies start in the Shop; and Make Public when the shaper has more private boards than
+ * the plan keeps, so it couldn't be made private again. Cancel asks the server nothing. Everywhere else, and wherever no
+ * limit is in force, both presses go straight through as they always have.
  */
 
 import {
@@ -81,8 +86,9 @@ import { useEntitlements } from "@/components/entitlements-provider";
 import { useCommunity } from "@/components/community-provider";
 import { BOARD_LOCK_COPY } from "@/components/design/board-lock-copy";
 import { useDesign } from "@/components/design/design-store";
+import { AskFirstDialog } from "@/components/limits/ask-first-dialog";
 import { useBoardLimit } from "@/components/limits/board-limit-provider";
-import type { OverLineWords } from "@/components/limits/limit-copy";
+import { copyAskWords, publicAskWords, type AskWords, type OverLineWords } from "@/components/limits/limit-copy";
 import { useCoarsePointer } from "@/components/design/use-viewer-media";
 import { PlanLockDialog } from "@/components/locks/plan-lock-dialog";
 import { useLock } from "@/components/locks/use-lock";
@@ -94,6 +100,7 @@ import { RackCaption } from "@/components/setup/rack-caption";
 import {
   RACK_COPY,
   holdToMoveEnabled,
+  rackCountsPrivate,
   rackHeadingFor,
   rackPrivateCountText,
   rackPrivateFigure,
@@ -105,7 +112,7 @@ import { RenameDialog } from "@/components/setup/rename-dialog";
 import { SwipeRack } from "@/components/setup/swipe-rack";
 import { useRackBoards, type RackBoard, type RackBoardEntry, type RackFocusRequest } from "@/components/setup/use-rack-boards";
 import { useRackOrder } from "@/components/setup/use-rack-order";
-import { limitsInForce } from "@/lib/entitlements/board-limits";
+import { asksBeforePublic, limitsInForce } from "@/lib/entitlements/board-limits";
 import { DROP_STRIP } from "@/lib/geometry/rack-layout";
 import type { RackModel, RackShopState } from "@/lib/models/rack-models";
 import { PRICING_ROUTE } from "@/lib/pricing/pricing-route";
@@ -144,6 +151,16 @@ interface TurnState {
   joined: string;
   keys: readonly string[];
   turned: string | null;
+}
+
+/** The ask-first box (Phase 28): which press it is about, the board, and its words as they stood at the press, so they
+ * neither change under the shaper while the press runs nor blank out while the box closes. */
+interface AskFirst {
+  kind: "copy" | "public";
+  model: RackModel;
+  words: AskWords;
+  error: string | null;
+  open: boolean;
 }
 
 export function BoardRack({
@@ -187,6 +204,8 @@ export function BoardRack({
   const { limits, tier } = useEntitlements();
   /** The limits in force, or null: the plans off or at interim, a visitor, or a plan that can't be read. */
   const boardLimits = limitsInForce({ limits, unreadable: planUnread, signedIn });
+  /** Whether the plan's new boards, copies included, start private. */
+  const startsPrivate = useEntitlements().has("private-by-default");
   const privateLocked = privateLock === "padlock" && signedIn;
   const [privateLockOpen, setPrivateLockOpen] = useState(false);
   // The shaper's plan now has private boards: the window is closed for good, so it can never come back on its own.
@@ -199,6 +218,11 @@ export function BoardRack({
   /** The board whose Shop row was pressed last. A refusal that comes back about any other board opens no window: by
    * then the shaper has moved on, and a window about a board they are no longer on would only confuse. */
   const lastShopPress = useRef<RackModel | null>(null);
+  /** The same for Duplicate: the board it was pressed on last. */
+  const lastCopyPress = useRef<RackModel | null>(null);
+  /** The box that asks before a copy of a private board, or before a board that couldn't be made private again goes public. */
+  const [askFirst, setAskFirst] = useState<AskFirst | null>(null);
+  const askFirstOpen = askFirst !== null && askFirst.open;
   const [duplicateErrors, setDuplicateErrors] = useState<Record<string, string>>({});
   /** A board's lock row failed (quick 261008-lsy): the words shown under its Open This Board. */
   const [lockErrors, setLockErrors] = useState<Record<string, string>>({});
@@ -323,7 +347,7 @@ export function BoardRack({
 
   const openKey = hasInProgress ? IN_PROGRESS_KEY : modelId;
   const frozen =
-    renamingModel !== null || deletingModel !== null || makingPublic !== null || privateLockOpen || limitShown !== null || menuOpen;
+    renamingModel !== null || deletingModel !== null || makingPublic !== null || privateLockOpen || askFirstOpen || limitShown !== null || menuOpen;
   // The saved boards in the order they stand, from the boards the rack DRAWS: drop places and the
   // Move rows are worked out against those, so a board the browser couldn't draw (left out by
   // useRackBoards) never shifts a move by one place (code review IN-01).
@@ -377,28 +401,64 @@ export function BoardRack({
     if (next !== null) requestFocus(next);
   };
 
-  const handleDuplicate = async (model: RackModel) => {
+  const askBefore = (kind: AskFirst["kind"], model: RackModel, words: AskWords) =>
+    setAskFirst({ kind, model, words, error: null, open: true });
+  /** Closes the ask-first box if it is about `model` (any board when left out). Its words stay drawn as it fades. */
+  const closeAskFirst = (model?: RackModel) =>
+    setAskFirst((prev) => (prev === null || (model !== undefined && prev.model !== model) ? prev : { ...prev, open: false }));
+
+  /** The box's confirm: runs the press the box stood in front of. The box closes once it has landed, or once the refusal has
+   * a window of its own; a press that failed keeps it open with the reason. An answer about a box since cancelled, or about
+   * another board, changes nothing here. */
+  const handleAskFirstConfirm = async () => {
+    const asked = askFirst;
+    if (!asked) return;
+    const settle = (next: Partial<AskFirst>) =>
+      setAskFirst((prev) => (prev !== null && prev.open && prev.model === asked.model && prev.kind === asked.kind ? { ...prev, ...next } : prev));
+    settle({ error: null });
+    if (asked.kind === "copy") {
+      settle((await handleDuplicate(asked.model)) ? { open: false } : { error: RACK_COPY.duplicateFailed });
+    } else {
+      settle((await handleTogglePublic(asked.model)) ? { open: false } : { error: SHOP_COPY.rack.publicFailed });
+    }
+  };
+
+  /** Duplicate was pressed (Phase 28, D-13). A copy of a private board asks first where the copy would be public: a plan with
+   * a limit in force whose new boards don't start private. Any other copy is made at once. */
+  const handleDuplicatePress = (model: RackModel) => {
+    lastCopyPress.current = model;
+    if (boardLimits !== null && !startsPrivate && rackCountsPrivate(model, shopOf)) askBefore("copy", model, copyAskWords());
+    else void handleDuplicate(model);
+  };
+
+  /** Answers false only when the copy failed for no reason of its own, so the ask-first box can stay open and say so. */
+  const handleDuplicate = async (model: RackModel): Promise<boolean> => {
     clearDuplicateError(model.id);
     await flushAndSettle();
     try {
       const result = await duplicateModel(model.id);
       if (!result.saved) {
+        // Every refusal below is said somewhere else, so the ask-first box goes first: only one box is ever open.
+        closeAskFirst(model);
         switch (result.reason) {
           case "no-display-name":
             // No display name on the account (quick 261215-s5k): nothing was written; the name box opens.
             askForDisplayName();
-            return;
+            return true;
           case "blocked-name":
             // A would-be-public copy whose name the Shop can't show (Phase 21, D-17): nothing was written.
             setDuplicateErrors((prev) => ({ ...prev, [model.id]: SHOP_COPY.blockedName }));
             announce(SHOP_COPY.blockedName, { visible: false });
-            return;
+            return true;
           case "board-limit":
           case "private-limit":
             // The plan has no room for another board (Phase 28, D-17): nothing was written. The limit window says so
-            // with the server's own numbers; no error line is shown and the rack is as it was.
-            showLimit({ kind: "copy", reason: result.reason, room: result.room, name: model.name });
-            return;
+            // with the server's own numbers; no error line is shown and the rack is as it was. Dropped when Duplicate has
+            // been pressed on another board since, whose own answer is on its way.
+            if (lastCopyPress.current === model) {
+              showLimit({ kind: "copy", reason: result.reason, room: result.room, name: model.name });
+            }
+            return true;
           default: {
             // Every reason the server can answer is handled above: a new one stops the build here.
             const unhandled: never = result;
@@ -408,9 +468,11 @@ export function BoardRack({
       }
       // The copy stands beside its original (D-02, D-16) — said to a screen reader, no pill.
       announce(RACK_COPY.duplicated(model.name), { visible: false });
+      return true;
     } catch {
       setDuplicateErrors((prev) => ({ ...prev, [model.id]: RACK_COPY.duplicateFailed }));
       announce(RACK_COPY.duplicateFailed, { visible: false });
+      return false;
     }
   };
 
@@ -479,11 +541,13 @@ export function BoardRack({
       return next;
     });
 
-  /** How much of the private allowance is used, or null (D-29): counted from the shaper's boards as the server counts
-   * them (`rackPrivateFigure`, Phase 28), every one that is not public, with a press made here already applied. The
-   * heading's line and the ⋯ menu's row both draw this one value. */
+  /** The shaper's private boards, counted from the shaper's boards as the server counts
+   * them (`rackPrivateFigure`, Phase 28), every one that is not public, with a press made here already applied. */
+  const privateFigure = rackPrivateFigure(boards, shopOf);
+  /** How much of the private allowance is used, or null (D-29). The heading's line and the ⋯ menu's row both draw this one
+   * value. */
   const privateCount = rackPrivateCountText({
-    used: rackPrivateFigure(boards, shopOf),
+    used: privateFigure,
     limits,
     signedIn,
     planUnread,
@@ -520,8 +584,10 @@ export function BoardRack({
    * Make Private refused because every private board the plan keeps is used (Phase 28, D-07) is one of those
    * failures: the row and the board's mark go back to what they were, and the limit window opens with the server's
    * numbers in place of the status pill. The row itself is never padlocked or reworded for it.
+   *
+   * Answers false only when the save failed for no reason of its own, so the ask-first box can stay open and say so.
    */
-  const handleTogglePublic = async (model: RackModel) => {
+  const handleTogglePublic = async (model: RackModel): Promise<boolean> => {
     const next = shopOf(model) !== "public";
     lastShopPress.current = model;
     chooseShop(model, next ? "public" : "private");
@@ -530,22 +596,41 @@ export function BoardRack({
       const result = await setModelPublic(model.id, next);
       if (result.ok) {
         setOpenBoardShop(model.id, next ? "public" : "private");
-        return;
+        return true;
       }
       chooseShop(model, null);
       // Opened with the choice in that moment, the board goes back to what the server still holds (Phase 27, D-28).
       setOpenBoardShop(model.id, model.shop);
-      if (result.reason === "blocked-name") renameAfterRefusal(model);
-      else if (result.reason === "no-display-name") askForDisplayName();
-      else if (result.reason === "private-limit") {
+      if (result.reason === "blocked-name") {
+        closeAskFirst(model);
+        renameAfterRefusal(model);
+        return true;
+      }
+      if (result.reason === "no-display-name") {
+        closeAskFirst(model);
+        askForDisplayName();
+        return true;
+      }
+      if (result.reason === "private-limit") {
         // Dropped when the shaper has pressed another board's Shop row since: the row above already went back.
         if (lastShopPress.current === model) showLimit({ kind: "private", reason: result.reason, room: result.room, name: model.name });
-      } else announce(SHOP_COPY.rack.toggleFailed);
+        return true;
+      }
+      announce(SHOP_COPY.rack.toggleFailed);
     } catch {
       chooseShop(model, null);
       setOpenBoardShop(model.id, model.shop);
       announce(SHOP_COPY.rack.toggleFailed);
     }
+    return false;
+  };
+
+  /** The row that goes both ways was pressed. Making a board public asks first only when it couldn't be made private again:
+   * the shaper has more private boards than the plan keeps (Phase 28, D-08). Otherwise it switches at once. */
+  const handleTogglePublicPress = (model: RackModel) => {
+    if (boardLimits !== null && shopOf(model) === "private" && asksBeforePublic(boardLimits, privateFigure)) {
+      askBefore("public", model, publicAskWords(privateFigure, boardLimits.privateBoards, tier, model.name));
+    } else void handleTogglePublic(model);
   };
 
   /**
@@ -686,13 +771,13 @@ export function BoardRack({
         variant={kind}
         onOpen={() => openBoard(board)}
         onRename={model ? () => setRenamingModel(model) : undefined}
-        onDuplicate={model ? () => void handleDuplicate(model) : undefined}
+        onDuplicate={model ? () => handleDuplicatePress(model) : undefined}
         onSaveAsFile={model ? () => handleSaveAsFile(model) : undefined}
         onDelete={model ? () => setDeletingModel(model) : undefined}
         onToggleLock={model ? () => void handleToggleLock(model) : undefined}
         shop={model ? shopOf(model) : "private"}
         premium={premium}
-        onTogglePublic={model ? () => void handleTogglePublic(model) : undefined}
+        onTogglePublic={model ? () => handleTogglePublicPress(model) : undefined}
         onMakePublic={model ? () => handleMakePublic(model) : undefined}
         canUnhide={canUnhide}
         onUnhide={model ? () => void handleUnhide(model) : undefined}
@@ -847,6 +932,19 @@ export function BoardRack({
         boardName={makingPublic?.name ?? ""}
         onConfirm={handleMakePublicConfirm}
         error={makePublicError}
+      />
+      <AskFirstDialog
+        open={askFirstOpen}
+        onOpenChange={(next) => {
+          if (!next) closeAskFirst();
+        }}
+        kind={askFirst?.kind ?? "copy"}
+        title={askFirst?.words.title ?? ""}
+        body={askFirst?.words.body ?? ""}
+        confirm={askFirst?.words.confirm ?? ""}
+        cancel={askFirst?.words.cancel ?? ""}
+        onConfirm={handleAskFirstConfirm}
+        error={askFirst?.error ?? null}
       />
       {/* The padlocked Make private's window: beside the rack, outside every menu, where it keeps its focus and keys. */}
       {privateLocked && <PlanLockDialog subject="private-boards" open={privateLockOpen} onOpenChange={setPrivateLockOpen} />}

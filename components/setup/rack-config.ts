@@ -167,10 +167,16 @@ export function rackPrivateFigure<Model extends { shop: RackShopState; countsPri
   boards: readonly { model: Model | null }[],
   shopOf: (model: Model) => RackShopState,
 ): number {
-  return boards.filter(({ model }) => {
-    if (model === null) return false;
-    return model.shop === "hidden" ? model.countsPrivate : shopOf(model) === "private";
-  }).length;
+  return boards.filter(({ model }) => model !== null && rackCountsPrivate(model, shopOf)).length;
+}
+
+/** Whether one saved board counts as private as the rack shows it now: the rule `rackPrivateFigure` counts by, asked too
+ * before a copy of the board is made (Phase 28, D-13), so a private board the founder hid is asked about like any other. */
+export function rackCountsPrivate<Model extends { shop: RackShopState; countsPrivate: boolean }>(
+  model: Model,
+  shopOf: (model: Model) => RackShopState,
+): boolean {
+  return model.shop === "hidden" ? model.countsPrivate : shopOf(model) === "private";
 }
 
 /** The Shop row a saved board's ⋯ menu shows: the one that goes both ways, the one-way `Make public…`, the padlocked Make

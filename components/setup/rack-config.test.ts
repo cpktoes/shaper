@@ -14,6 +14,7 @@ import {
   rackHintText,
   countedPrivateAllowance,
   rackPrivateCountText,
+  rackCountsPrivate,
   rackPrivateFigure,
   rackShopRowOf,
   rackShopRowWords,
@@ -321,6 +322,17 @@ describe("rackPrivateFigure: the rack's own count of private boards, agreeing wi
   it("the founder's Unhide never changes the count: it changes who sees a board, not whether it is public", () => {
     expect(rackPrivateFigure(RACK, pressed({ "hidden-private": "public" }))).toBe(3);
     expect(rackPrivateFigure(RACK, pressed({ "hidden-public": "public" }))).toBe(3);
+  });
+
+  it("one board is private by the same rule: hidden ones by their row, the rest by the press made here", () => {
+    const [privateOne, , publicOne, hiddenPrivate, hiddenPublic] = RACK.map((entry) => entry.model);
+    expect(rackCountsPrivate(privateOne, asSaved)).toBe(true);
+    expect(rackCountsPrivate(privateOne, pressed({ "private-1": "public" }))).toBe(false);
+    expect(rackCountsPrivate(publicOne, asSaved)).toBe(false);
+    expect(rackCountsPrivate(publicOne, pressed({ "public-1": "private" }))).toBe(true);
+    expect(rackCountsPrivate(hiddenPrivate, asSaved)).toBe(true);
+    expect(rackCountsPrivate(hiddenPrivate, pressed({ "hidden-private": "public" }))).toBe(true);
+    expect(rackCountsPrivate(hiddenPublic, asSaved)).toBe(false);
   });
 
   it("skips the unsaved board and an empty rack counts none", () => {

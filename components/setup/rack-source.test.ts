@@ -348,3 +348,31 @@ describe("the heading counts against the plan (Phase 28, D-05, D-11)", () => {
     expect(home.match(/savedElsewhere=/g) ?? []).toHaveLength(1);
   });
 });
+
+describe("the two presses that ask first (Phase 28, D-08, D-13)", () => {
+  const rack = code("components/setup/board-rack.tsx");
+
+  it("the rack holds still under the ask-first box, as it does under every other box", () => {
+    const frozen = /const frozen =([^;]*);/.exec(rack)?.[1] ?? "";
+    expect(frozen).toMatch(/\baskFirstOpen\b/);
+    expect(rack).toMatch(/<AskFirstDialog\s+open=\{askFirstOpen\}/);
+  });
+
+  it("the menu's rows go through the question, never straight to the save", () => {
+    expect(rack).toMatch(/onDuplicate=\{model \? \(\) => handleDuplicatePress\(model\) : undefined\}/);
+    expect(rack).toMatch(/onTogglePublic=\{model \? \(\) => handleTogglePublicPress\(model\) : undefined\}/);
+  });
+
+  it("neither box can open unless a limit is in force", () => {
+    const asks = rack.match(/if \(boardLimits !== null && [^;]*askBefore\(/g) ?? [];
+    expect(asks).toHaveLength(2);
+    expect(rack.match(/\baskBefore\(/g) ?? []).toHaveLength(2);
+  });
+
+  it("the box is mounted once beside the rack, never in the menu or the caption", () => {
+    expect(rack.match(/<AskFirstDialog\b/g) ?? []).toHaveLength(1);
+    for (const path of ["components/setup/rack-card-menu.tsx", "components/setup/rack-caption.tsx"]) {
+      expect(code(path), path).not.toMatch(/AskFirstDialog|ask-first-dialog/);
+    }
+  });
+});
