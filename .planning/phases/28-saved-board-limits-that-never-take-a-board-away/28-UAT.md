@@ -1,5 +1,5 @@
 ---
-status: testing
+status: complete
 phase: 28-saved-board-limits-that-never-take-a-board-away
 source: [28-VERIFICATION.md]
 started: 2026-12-28T12:00:00Z
@@ -10,10 +10,7 @@ The founder's tick list for all of this, step by step, is `28-WALK.md`.
 
 ## Current Test
 
-number: 6
-name: Mark up 28-WORDS.md and tick Things to decide, the Vercel preview setting included.
-expected: The words are approved or marked up, and previews are confirmed to need a Vercel sign-in.
-awaiting: user response
+[testing complete]
 
 ## Tests
 
@@ -47,7 +44,7 @@ note: the pricing heading changed on the walk (46044146). Vercel previews: his s
 
 total: 6
 passed: 6
-issues: 1
+issues: 0
 pending: 0
 skipped: 0
 blocked: 0
@@ -55,7 +52,7 @@ blocked: 0
 ## Gaps
 
 - truth: "A name the Shop can't show never stands in the Shop"
-  status: fixed, awaiting the founder's retry
+  status: resolved (2026-12-28, the founder tried the same board again: "1 good")
   reason: "The founder made a board named with a listed word's -er form public, and it stood in the Shop"
   severity: major
   test: 2

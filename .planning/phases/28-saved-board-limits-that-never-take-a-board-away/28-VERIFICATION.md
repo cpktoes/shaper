@@ -1,7 +1,8 @@
 ---
 phase: 28-saved-board-limits-that-never-take-a-board-away
 verified: 2026-12-28T06:30:00Z
-status: human_needed
+status: passed
+human_walk: "2026-12-28, the founder, computer and phone: 28-UAT.md, 6 of 6"
 score: 4/4 success criteria verified
 behavior_unverified: 0
 overrides_applied: 0
@@ -36,7 +37,7 @@ human_verification:
 
 **Phase Goal:** Each tier saves up to its number of boards and private boards, checked on the server wherever a board is made, and dropping a tier or cancelling never deletes, hides or publishes a board, behind the switch until go-live.
 **Verified:** 2026-12-27 (Pacific), at HEAD 2da6c75d against 06c197c3
-**Status:** human_needed (the one gap is closed; only the founder's walk remains)
+**Status:** passed (the one gap is closed, and the founder walked it on 2026-12-28: 28-UAT.md, 6 of 6)
 **Re-verification:** 2026-12-28, by the orchestrator, of the one gap only
 
 ## Success criteria

@@ -25,9 +25,9 @@ retainer — the terms lean on simple, generous rules and Stripe's own seller te
 
 ### Saved boards
 
-- [ ] **LIMIT-01**: A free shaper saves up to 3 boards, all public in the Shop; a low-tier shaper up to 25, of which up to 5 private; a high-tier shaper up to 100, private by default
-- [ ] **LIMIT-02**: A shaper at their limit is told plainly why a new board won't save and how to make room (upgrade, or delete a board); the limit is checked on the server on every path that creates a board (save, duplicate, Open as a Copy, Import my designs, Open as a Board)
-- [ ] **LIMIT-03**: Dropping a tier or cancelling never deletes, hides or publishes a board — boards over the new limit stay openable and editable, private boards stay private, and only new boards are blocked
+- [x] **LIMIT-01**: A free shaper saves up to 3 boards, all public in the Shop; a low-tier shaper up to 25, of which up to 5 private; a high-tier shaper up to 100, private by default
+- [x] **LIMIT-02**: A shaper at their limit is told plainly why a new board won't save and how to make room (upgrade, or delete a board); the limit is checked on the server on every path that creates a board (save, duplicate, Open as a Copy, Import my designs, Open as a Board)
+- [x] **LIMIT-03**: Dropping a tier or cancelling never deletes, hides or publishes a board — boards over the new limit stay openable and editable, private boards stay private, and only new boards are blocked
 
 ### Locks on the server
 
@@ -116,9 +116,9 @@ put off, not dropped. Each has the latest moment it can wait to.
 | TIER-05 | Phase 27 | Complete |
 | TIER-06 | Phase 27 | Complete |
 | TIER-07 | Phase 25 | Complete |
-| LIMIT-01 | Phase 28 | Pending |
-| LIMIT-02 | Phase 28 | Pending |
-| LIMIT-03 | Phase 28 | Pending |
+| LIMIT-01 | Phase 28 | Complete |
+| LIMIT-02 | Phase 28 | Complete |
+| LIMIT-03 | Phase 28 | Complete |
 | SRV-01 | Phase 26 | Complete |
 | SRV-02 | Phase 25 | Complete |
 | SRV-03 | Phase 27 | Complete |

@@ -21,3 +21,5 @@ The case that could write one board over another is fixed (`30b17cfc`). These ar
    name, as a new board. Forget the remembered save when another board takes the screen.
 3. **"Saving…" on the wrong board.** While a first save is on its way, the top bar's Save reads "Saving…" and can't be
    pressed on a different board. The name in the tab band still saves it.
+
+**Closed 2026-12-28:** built in Phase 28 (its SUMMARY files) and walked by the founder.

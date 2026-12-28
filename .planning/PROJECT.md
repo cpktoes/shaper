@@ -187,7 +187,12 @@ discuss here" — renumbered v1.8, since photo tracing took v1.7). The build gui
 **So far (2026-12-24):** Phases 24–26 of nine are done. Stripe is set up in test mode; one tier table and one reader decide
 every lock, and Pro is held in the app's own account record instead of a mark in Clerk; the STEP file, the 3D .dxf, the
 One Long Sheet and the .brd are made on the server. Live as main `469dacb6` in the interim state: every signed-in shaper
-has every Pro feature until charging starts. Next, Phase 27: tier names, the pricing page and the locks.
+has every Pro feature until charging starts.
+
+**Since then (2026-12-28):** Phase 27 (the names FAIR, GOOD and EPIC, the pricing page and the padlocks) went live on
+2026-12-26. Phase 28 (saved-board limits: 3, 25 and 100 boards, checked on the server wherever a board is made, and no board
+ever deleted, hidden or published by a change of plan) is done and walked by the founder, and goes live together with
+paying. Phase 29 (paying) is being built.
 
 **Goal:** Let shapers pay for Shaper Assistant through a simple three-tier plan — a free tier plus a low-volume and a
 high-volume paid tier — that feels like great value: cheap enough that people leave auto-pay on, priced so the app is

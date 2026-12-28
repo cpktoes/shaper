@@ -5,16 +5,16 @@ milestone_name: Turn on Pro
 current_phase: 29
 current_phase_name: Paying — Checkout, Managing a Plan and the Emails
 status: executing
-stopped_at: Phase 29 building (11 plans, 6 waves). Phase 28 built and checked, waiting for the founder's walk (28-WALK.md, 28-UAT.md)
+stopped_at: Phase 29 building (11 plans, 6 waves). Phase 28 complete, the founder's walk passed 2026-12-28; not live yet, goes live with paying
 last_updated: "2026-12-28T16:38:39.125Z"
 last_activity: 2026-12-28
-last_activity_desc: Phase 28 built and checked, waiting for the founder's walk
+last_activity_desc: Phase 28 complete; Phase 29 building, first test-money sitting started
 progress:
   total_phases: 9
-  completed_phases: 4
+  completed_phases: 5
   total_plans: 62
   completed_plans: 51
-  percent: 44
+  percent: 56
 ---
 
 # Project State
@@ -29,11 +29,11 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 ## Current Position
 
 Phase: 29 (Paying — Checkout, Managing a Plan and the Emails) — EXECUTING
-Plan: 1 of 11
+Plan: 3 of 11 (29-01 and 29-02 done; 29-03, 29-04 and 29-11 under way)
 Status: Executing Phase 29
-Last activity: 2026-12-28 — Phase 29 execution started; Phase 28 still waits for the founder's walk (28-UAT.md)
+Last activity: 2026-12-28 — Phase 28 complete (28-UAT.md, 6 of 6); Phase 29's first test-money sitting started
 
-Progress: [████░░░░░░] 44% (v1.8, 4 of 9 phases)
+Progress: [██████░░░░] 56% (v1.8, 5 of 9 phases)
 
 ## Performance Metrics
 
