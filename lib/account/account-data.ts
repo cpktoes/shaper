@@ -109,7 +109,54 @@ export function isDeleteConfirmed(typed: string): boolean {
 }
 
 /** What deleteMyAccount answers (D-03). `account-not-closed` means the boards and settings are
- * already gone but Clerk refused to close the account; pressing again finishes the job. */
+ * already gone but Clerk refused to close the account; pressing again finishes the job.
+ * `plan-not-ended` (Phase 29) means the account's paid plan could not be ended at Stripe, so
+ * nothing at all was deleted and the account is still open; pressing again tries the plan again. */
 export type DeleteMyAccountResult =
   | { deleted: true }
-  | { deleted: false; reason: "signed-out" | "not-confirmed" | "account-not-closed" };
+  | { deleted: false; reason: "signed-out" | "not-confirmed" | "plan-not-ended" | "account-not-closed" };
+
+/**
+ * What the plan step is handed (Phase 29, plan 29-07). Both are built on the server, by the Delete my
+ * account action and by the address Clerk's own messages arrive at; nothing here knows Stripe or the
+ * database, so this file stays safe for a browser to load.
+ */
+export type PlanEndingSteps = {
+  /** The account's customer at Stripe, from its own record. Null for an account with no record, or
+   * with a record that never reached Stripe (a plan given by hand). */
+  customerOf: (accountId: string) => Promise<string | null>;
+  /** The way to end everything an account holds at Stripe, or null on a server with no Stripe key
+   * it may use. Asked for only once a customer is known, so an account that never paid needs no key. */
+  ender: () => ((accountId: string) => Promise<unknown>) | null;
+};
+
+/** How the plan step came out. Only `not-ended` stops a delete. */
+export type PlanEndingOutcome = "nothing-to-end" | "ended" | "not-ended";
+
+/**
+ * Ends an account's paid plan before the account is deleted (Phase 29, plan 29-07; T-29-35). A shaper
+ * whose account is gone has no way left to cancel, so a plan that is still running must never
+ * outlive the account: this runs first on both roads to a deleted account, and whoever calls it
+ * deletes nothing when it answers `not-ended`.
+ *
+ * - No customer at Stripe: there is nothing to end, and Stripe is never asked.
+ * - A customer, on a server with no usable key: `not-ended`.
+ * - A customer, and Stripe fails or can't be reached: `not-ended`. The error is swallowed here and
+ *   never logged, because it can carry the account's or the customer's id.
+ * - Otherwise every plan the account holds is ended and its open checkouts are closed: `ended`.
+ *
+ * A record that could not be READ rejects, as a failed delete always has: it is never taken for an
+ * account with no plan.
+ */
+export async function endPlanOfAccount(steps: PlanEndingSteps, accountId: string): Promise<PlanEndingOutcome> {
+  const customer = await steps.customerOf(accountId);
+  if (customer === null) return "nothing-to-end";
+  const end = steps.ender();
+  if (end === null) return "not-ended";
+  try {
+    await end(accountId);
+  } catch {
+    return "not-ended";
+  }
+  return "ended";
+}

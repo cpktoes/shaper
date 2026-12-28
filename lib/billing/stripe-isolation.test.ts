@@ -74,6 +74,10 @@ export const SERVER_ENTRY_POINTS = [
   // Plan 29-04: the address Stripe posts its own messages to. A route file, so nothing imports it. It reads the signing
   // secret's name and Stripe's verifier from the client file, which is why it is named here.
   "app/api/webhooks/stripe/route.ts",
+  // Plan 29-07: Delete my account ends the account's plan at Stripe before anything is deleted, so the file its action
+  // lives in is handed billing's own dependencies. A "use server" file: the Your data page that calls it gets a way to
+  // call it and none of its code.
+  "app/actions/account.ts",
 ];
 
 /** The key's setting, by either of the two names the code has for it: the setting's own, and the constant that holds it. */
@@ -391,14 +395,40 @@ describe("who may import Stripe's SDK (SC4, T-24-05)", () => {
     expect(said.some((sentence) => sentence.includes("app/actions/billing.ts -> "))).toBe(true);
   });
 
+  // Plan 29-07: the account actions reach Stripe through billing's one factory and never through the client file itself, so
+  // the side-door rule has nothing to say about them. What needs the stop is the Your data page, which a browser loads.
+  it("the Your data page is seen importing the account actions, and they are seen reaching stripe through the factory: only the stop keeps the rule quiet", () => {
+    const page = files.find((file) => file.path === "components/account/your-data-page.tsx")!;
+    expect(specifiersOf(page.source)).toContain("@/app/actions/account");
+    const action = files.find((file) => file.path === "app/actions/account.ts")!;
+    expect(isUseServer(action.source)).toBe(true);
+    expect(specifiersOf(action.source)).toContain("@/lib/billing/server-deps");
+    expect(specifiersOf(action.source)).toContain("@/lib/billing/end-plan");
+    // The SDK's own file is never imported by the account actions: everything comes from the factory.
+    expect(specifiersOf(action.source).filter((specifier) => /stripe-client/.test(specifier))).toEqual([]);
+    expect(importsStripe(action.source)).toBe(false);
+    // Taken off the list, the action is a way through, and the page is caught.
+    const said = browserReachViolations(
+      files,
+      SERVER_ENTRY_POINTS.filter((path) => path !== "app/actions/account.ts"),
+    );
+    const aboutThePage = said.filter((sentence) => sentence.startsWith("components/account/your-data-page.tsx can be loaded by a browser and reaches "));
+    expect(aboutThePage).toHaveLength(1);
+    // The sentence names the way there, and it leads through the account actions.
+    expect(aboutThePage[0]).toContain("(components/account/your-data-page.tsx -> app/actions/account.ts -> lib/billing/");
+    // With the stop in place the rule has nothing to say about the page.
+    expect(browserReachViolations(files).filter((sentence) => sentence.includes("your-data-page"))).toEqual([]);
+  });
+
   it.each(SERVER_ENTRY_POINTS.map((path) => [path]))("%s, a server entry point, is a \"use server\" file or a route file", (path) => {
     expect(entryPointViolation(path, files.find((file) => file.path === path)?.source)).toBeNull();
   });
 
-  // Plan 29-04 changed this case on purpose: the webhook route is the second way in, beside the billing action. The list is
-  // still pinned whole, so a third is a decision somebody makes here.
-  it("the billing action and the webhook route are the two ways in today, and each does reach a billing file that imports stripe", () => {
-    expect(SERVER_ENTRY_POINTS).toEqual(["app/actions/billing.ts", "app/api/webhooks/stripe/route.ts"]);
+  // Plan 29-04 changed this case on purpose: the webhook route is the second way in, beside the billing action. Plan 29-07
+  // changed it again: the account actions are the third, because deleting an account ends its plan first. The list is still
+  // pinned whole, so another is a decision somebody makes here.
+  it("the billing action, the webhook route and the account actions are the ways in today, and the first two each reach a billing file that imports stripe", () => {
+    expect(SERVER_ENTRY_POINTS).toEqual(["app/actions/billing.ts", "app/api/webhooks/stripe/route.ts", "app/actions/account.ts"]);
     const route = files.find((file) => file.path === "app/api/webhooks/stripe/route.ts")!;
     expect(isRouteFile(route.path)).toBe(true);
     expect(billingSideDoorViolation(route.path, route.source, billingFilesImportingStripe(files), [])).toContain(

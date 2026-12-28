@@ -1,8 +1,13 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { REFUND_DAYS } from "@/lib/billing/billing-copy";
+import { billingStandInFacts, type BillingStandInChoice } from "@/lib/billing/billing-stand-in";
+import { PLAN_VIEW_KINDS, fixedPlanView, planViewOf } from "@/lib/billing/plan-view";
 import { CONTACT_ADDRESS } from "@/lib/contact/message";
 import { TIER_IDS, TIER_NAMES } from "@/lib/entitlements/tier-table";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
-import { YOUR_DATA_COPY } from "./your-data-copy";
+import { YOUR_DATA_COPY, deletePlanLine } from "./your-data-copy";
 
 /**
  * Import my designs' words on the Your data page (quick 261103-k8o, plan 02, PC23): sentence case, the
@@ -209,5 +214,91 @@ describe("the tick list's words", () => {
     expect(words.reason("name", 2)).toBe("The Shop can't show these names:");
     expect(words.reason("private-room", 1)).toBe("No room for a private board:");
     expect(words.reason("private-room", 2)).toBe("No room for private boards:");
+  });
+});
+
+/**
+ * Delete my account and a paid plan (Phase 29, plan 29-07; Claude's Discretion in 29-CONTEXT.md). Deleting an account
+ * ends its plan at once, so the box that asks "for good?" says so to a shaper who has one, and to nobody else. A plan's
+ * name is read from the tier table and is always followed by the word plan (D-23).
+ */
+describe("the delete box's line about a paid plan", () => {
+  const DELETE = YOUR_DATA_COPY.delete;
+  const NOW = new Date("2027-01-10T12:00:00.000Z");
+  /** The view Your plan would draw for one of the browser suite's choices of what Stripe holds. */
+  const viewOf = (choice: BillingStandInChoice) => planViewOf(billingStandInFacts(choice, NOW), null, NOW);
+
+  it("says the plan ends now, that nothing more is charged, and the refund rule in the agreement's own number of days", () => {
+    for (const tier of ["low", "high"] as const) {
+      expect(DELETE.planEnds(TIER_NAMES[tier])).toBe(
+        `Your ${TIER_NAMES[tier]} plan ends now and you aren't charged again. There's no refund for the time you've paid for, ` +
+          `unless you ask within ${REFUND_DAYS} days of your first payment or the law gives you more.`,
+      );
+    }
+    expect(REFUND_DAYS).toBe(14);
+    // A plan whose name is not known is still said to end.
+    expect(DELETE.planEnds(null)).toMatch(/^Your plan ends now and you aren't charged again\. /);
+  });
+
+  it("says a plan that could not be ended left everything in place, with the way to try again", () => {
+    expect(DELETE.planNotEnded).toBe(`We couldn't end your plan, so nothing was deleted. Try again, or email ${CONTACT_ADDRESS}.`);
+  });
+
+  it.each([
+    ["a plan that renews", "good-month", "low"],
+    ["a plan paid by the year", "good-year", "low"],
+    ["the higher plan", "epic-month", "high"],
+    ["a cancelled plan still running", "cancelling", "low"],
+    ["a plan kept while its card is failing", "card-failed", "low"],
+  ] as const)("%s gets the line, with its own name", (_name, choice, tier) => {
+    const view = viewOf(choice);
+    expect(["paid", "ending", "card-failed"]).toContain(view.kind);
+    expect(deletePlanLine(view)).toBe(DELETE.planEnds(TIER_NAMES[tier]));
+  });
+
+  it("nobody else does: no plan, a plan that has stopped, one given by Shaper Assistant, one that can't be read, payment not open, signed out", () => {
+    expect(deletePlanLine(viewOf("none"))).toBeNull();
+    expect(viewOf("stopped").kind).toBe("stopped");
+    expect(deletePlanLine(viewOf("stopped"))).toBeNull();
+    const given = planViewOf(null, { grantTier: "high", grantEndsAt: null }, NOW);
+    expect(given.kind).toBe("granted");
+    expect(deletePlanLine(given)).toBeNull();
+    expect(deletePlanLine(fixedPlanView("unreadable"))).toBeNull();
+    expect(deletePlanLine(fixedPlanView("not-open"))).toBeNull();
+    expect(deletePlanLine({ kind: "sign-in" })).toBeNull();
+  });
+
+  it("every view Your plan can draw has been decided, and exactly three of them get the line", () => {
+    const named = PLAN_VIEW_KINDS.filter((kind) => deletePlanLine({ kind, name: TIER_NAMES.low }) !== null);
+    expect([...named].sort()).toEqual(["card-failed", "ending", "paid"]);
+  });
+
+  it("no word of it holds an em dash, and the four lines the box has always had are unchanged", () => {
+    for (const words of [DELETE.planEnds(TIER_NAMES.low), DELETE.planNotEnded]) expect(words).not.toContain("\u2014");
+    expect(DELETE.consequences).toEqual([
+      "Every saved board on your account is deleted. Use Export my designs above first if you want a copy.",
+      "Your settings are deleted: units, fit and tip defaults, blank makers, starred blanks, your rack order and your brand.",
+      "Your account is closed and you're signed out.",
+      "There's no undo. We can't bring any of it back.",
+    ]);
+  });
+});
+
+/** The page's own text, comments stripped: how it asks about the plan and what it says for each answer to Delete. */
+describe("the Your data page asks about a plan only once charging has started", () => {
+  const source = readFileSync(fileURLToPath(new URL("./your-data-page.tsx", import.meta.url)), "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|\s)\/\/.*$/gm, "$1");
+
+  it("the plan is read from the server in one place, behind the go-live switch", () => {
+    expect(source).toMatch(/const \{ live \} = useEntitlements\(\);/);
+    expect([...source.matchAll(/\breadMyPlan\(/g)]).toHaveLength(1);
+    // Nothing is asked with the switch off or at interim: the line that leaves stands right above the one read.
+    expect(source).toMatch(/if \(!live\) return;\s*(?:const [^;]+;\s*)?readMyPlan\(\)/);
+  });
+
+  it("the line the box shows is the one the rule answers, and a plan that could not be ended says so", () => {
+    expect(source).toMatch(/deletePlanLine\(/);
+    expect(source).toMatch(/result\.reason === "plan-not-ended"[\s\S]{0,160}COPY\.delete\.planNotEnded/);
   });
 });

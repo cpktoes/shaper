@@ -1,6 +1,7 @@
 import type { DisplayNameSave } from "@/components/community-provider";
 import { LIMIT_COPY } from "@/components/limits/limit-copy";
 import { IMPORT_MAX_BOARDS, type ImportLeftOut, type ImportTotals } from "@/lib/account/import-designs";
+import { REFUND_DAYS } from "@/lib/billing/billing-copy";
 import { CONTACT_ADDRESS } from "@/lib/contact/message";
 import { TIER_NAMES, type TierId } from "@/lib/entitlements/tier-table";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
@@ -189,6 +190,14 @@ export const YOUR_DATA_COPY = Object.freeze({
       "Your account is closed and you're signed out.",
       "There's no undo. We can't bring any of it back.",
     ]),
+    /**
+     * One more line in the box, for a shaper with a paid plan alone (Phase 29, plan 29-07): deleting the account ends
+     * the plan at once. `name` is the plan's name from the tier table, always followed by the word plan. The refund
+     * rule is the agreement's own, in its own number of days.
+     */
+    planEnds: (name: string | null) =>
+      `Your ${name === null ? "plan" : `${name} plan`} ends now and you aren't charged again. ` +
+      `There's no refund for the time you've paid for, unless you ask within ${REFUND_DAYS} days of your first payment or the law gives you more.`,
     fieldLabel: "Type DELETE to confirm",
     confirmButton: "Delete my account forever",
     cancel: "Keep my account",
@@ -197,7 +206,21 @@ export const YOUR_DATA_COPY = Object.freeze({
     accountNotClosed:
       "Your saved boards and settings are deleted, but your account couldn't be closed. " +
       `Press Delete my account forever again, or email ${CONTACT_ADDRESS}.`,
+    /** The paid plan could not be ended at Stripe, so the delete stopped before it removed anything. */
+    planNotEnded: `We couldn't end your plan, so nothing was deleted. Try again, or email ${CONTACT_ADDRESS}.`,
     signedOut: "You've been signed out. Sign in again to delete your account.",
     failed: `Something went wrong. Try again, or email ${CONTACT_ADDRESS}.`,
   }),
 });
+
+/**
+ * The delete box's line about a paid plan, or null when it has none to show (Phase 29, plan 29-07). Only a plan Stripe
+ * is still running gets it: one that renews, one cancelled and running out its paid time, and one kept while its card
+ * is failing. Everyone else reads the box exactly as it has always been: no plan, a plan that has already stopped, a
+ * plan given by Shaper Assistant (nothing is charged for it), a plan that couldn't be read, and a signed-out caller.
+ * `view` is what Your plan's own read answers.
+ */
+export function deletePlanLine(view: { kind: string; name?: string | null }): string | null {
+  if (view.kind !== "paid" && view.kind !== "ending" && view.kind !== "card-failed") return null;
+  return YOUR_DATA_COPY.delete.planEnds(view.name ?? null);
+}

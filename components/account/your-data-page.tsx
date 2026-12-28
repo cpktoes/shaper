@@ -27,15 +27,24 @@
  * there. Everything happens in place on this page for the reason D-04 gives, and its file picker's
  * hidden input lives inside this page's root, because Clerk's panel treats anything outside itself
  * as out of reach while it is open.
+ *
+ * Phase 29 (plan 29-07): deleting an account ends its paid plan at once, so the confirmation says so to a
+ * shaper who has one. Once charging has started (the go-live switch on), the box asks the server what the
+ * plan is as it opens (`readMyPlan`, the same read Your plan draws from) and shows one more line for a plan
+ * Stripe is still running; for everyone else, and with the switch off or at interim, the box reads exactly
+ * as it always has and the server is not asked. The line is for reading only: whether a plan is ended is
+ * decided by the server when Delete is pressed, never by what this page was told.
  */
 
 import { useEffect, useRef, useState } from "react";
 import { useClerk } from "@clerk/nextjs";
 import { deleteMyAccount, exportMyDesigns } from "@/app/actions/account";
+import { readMyPlan } from "@/app/actions/billing";
 import { designsExportFileName, isDeleteConfirmed } from "@/lib/account/account-data";
 import { ImportDesignsSection } from "@/components/account/import-designs-section";
 import { YOUR_DATA_CLASSES as CLASSES } from "@/components/account/your-data-classes";
-import { YOUR_DATA_COPY as COPY } from "@/components/account/your-data-copy";
+import { YOUR_DATA_COPY as COPY, deletePlanLine } from "@/components/account/your-data-copy";
+import { useEntitlements } from "@/components/entitlements-provider";
 
 // The page's class strings, shared with Import my designs' section since quick 261103-k8o.
 const SECTION_CLASS = CLASSES.section;
@@ -62,20 +71,43 @@ export function YourDataPage() {
   const [deleted, setDeleted] = useState(false);
   const [deleteStatus, setDeleteStatus] = useState<DeleteStatus>(null);
 
+  // Phase 29: the confirmation's line about a paid plan, or null for none. Asked of the server each time the box opens.
+  const { live } = useEntitlements();
+  const [planLine, setPlanLine] = useState<string | null>(null);
+  // Counts the asks, so an answer that arrives after the box was closed or opened again is dropped.
+  const planAsk = useRef(0);
+
   // D-04: the field takes focus the moment the confirmation opens, so the shaper can type at once.
   useEffect(() => {
     if (confirming) fieldRef.current?.focus();
   }, [confirming]);
 
+  const askAboutPlan = () => {
+    setPlanLine(null);
+    if (!live) return;
+    const asked = (planAsk.current += 1);
+    readMyPlan().then(
+      (view) => {
+        if (planAsk.current === asked) setPlanLine(deletePlanLine(view));
+      },
+      () => {
+        // The plan couldn't be read: the box stays as it is. The server still ends the plan when Delete is pressed.
+      },
+    );
+  };
+
   const openConfirmation = () => {
     setDeleteStatus(null);
     setConfirming(true);
+    askAboutPlan();
   };
 
   const keepAccount = () => {
     setTyped("");
     setDeleteStatus(null);
     setConfirming(false);
+    planAsk.current += 1;
+    setPlanLine(null);
   };
 
   const handleDelete = async () => {
@@ -108,6 +140,9 @@ export function YourDataPage() {
     if (result.reason === "account-not-closed") {
       // The typed word stays, so pressing again finishes the job (D-03).
       setDeleteStatus({ text: COPY.delete.accountNotClosed, tone: "warning" });
+    } else if (result.reason === "plan-not-ended") {
+      // Nothing was deleted. The typed word stays, so pressing again tries the plan again.
+      setDeleteStatus({ text: COPY.delete.planNotEnded, tone: "warning" });
     } else if (result.reason === "signed-out") {
       setDeleteStatus({ text: COPY.delete.signedOut, tone: "plain" });
     } else {
@@ -187,6 +222,7 @@ export function YourDataPage() {
               {COPY.delete.consequences.map((line) => (
                 <li key={line}>{line}</li>
               ))}
+              {planLine !== null && <li data-delete-plan-line>{planLine}</li>}
             </ul>
             <label htmlFor="your-data-delete-word" className={`${TITLE_CLASS} mt-1`}>
               {COPY.delete.fieldLabel}
