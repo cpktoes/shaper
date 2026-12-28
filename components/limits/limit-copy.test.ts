@@ -146,7 +146,10 @@ describe("privateWindowWords: a board refused private because the private boards
   it("above the number the title says what the plan keeps and how many they have, never a count in front of a smaller number", () => {
     const words = privateWindowWords(room("low", 25, 20));
     expect(words.title).toBe(`The ${LOW} plan keeps ${LOW_PRIVATE} boards private and you have 20`);
-    expect(words.body).toBe(`Make another board public or delete one, or the ${HIGH} plan keeps every board private. Nothing changes on this board.`);
+    // One board made public would not be enough from here, so the way forward is the number to get under.
+    expect(words.body).toBe(
+      `To make this one private, get under ${LOW_PRIVATE} private boards, or the ${HIGH} plan keeps every board private. Nothing changes on this board.`,
+    );
   });
 
   it("the top plan's window names no plan above it", () => {
