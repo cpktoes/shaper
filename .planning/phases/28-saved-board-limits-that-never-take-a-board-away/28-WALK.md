@@ -86,7 +86,7 @@ Pick **EPIC**. Delete down to three boards and press Export my designs. Call tha
 Then pick **FAIR**.
 
 - [ ] Delete two boards, so one is left. Import your small file. Two new boards, both ticked in a list, and one press of Import brings them in. (D-22)
-- [ ] Delete one board and import the small file again. One new board that fits comes in as it does today, with no list.
+- [ ] Delete one board and import the small file again. One new board that fits comes in with no list, and over Import it says "This board will be in the Shop." (D-22, D-25)
 - [ ] Delete down to one board and import your full file. The line says how many new boards it has and that the FAIR plan has room for 2. The first two are ticked. (D-09)
 - [ ] The line also says how to make room, with See Plans after it. (D-02)
 - [ ] Over Import it says "Boards you add will be in the Shop." This is new: a private board's copy would otherwise have gone public without a word. Pick EPIC and it is gone. (D-13)
@@ -178,5 +178,4 @@ Tick the ones you are happy with. Write a line under the ones you are not.
 - [ ] **Signed out, "When my plan can't be read"** shows the site as a visitor sees it after charging starts, with padlocks. It does not show today's site.
 - [ ] **Save on a full rack** checks the count first. On a slow phone it can look idle for up to five seconds.
 - [ ] **Preview copies of the site.** In Vercel, open the project's Settings, then Deployment Protection, and check that a visitor must sign in to Vercel to open a preview. Previews use the real boards but never apply the plan limits, so once charging starts, someone who could open one and sign in could save past their number. Claude can't see this setting.
-- [ ] **Importing just one board** on FAIR or GOOD puts it in the Shop without saying so, even a copy of a private board, because you ruled that one board comes in as it does today. With two or more, the page says "Boards you add will be in the Shop." Say if you want that line for one board too.
 - [ ] **The new sentence over the private number** reads "To make this one private, get under 5 private boards, or the EPIC plan keeps every board private."

@@ -149,7 +149,7 @@ test.describe("a file that holds more than the plan has room for (D-09)", () => 
     await expect(ticks(page)).toBeVisible(SERVER);
     await expect(ticks(page)).toContainText(countLine("free", 5, FREE_ONE_LEFT));
     await expect(ticks(page)).toContainText("To make room for more, delete boards from your rack. See Plans");
-    await expect(page.locator("[data-import-in-shop]")).toHaveText(CHOOSE.inShop);
+    await expect(page.locator("[data-import-in-shop]")).toHaveText(CHOOSE.inShop(5));
     await expect(rows(page)).toHaveCount(5);
     expect(await tickedNames(page)).toEqual(names.slice(0, 2));
     await expect(chosenLine(page)).toHaveText(CHOOSE.chosenLine(2, 5));
@@ -213,6 +213,7 @@ test.describe("a file that fits (D-22)", () => {
     await expect(panel(page).getByText(IMPORT.willAdd(1, namesOf(1)), { exact: true })).toBeVisible(SERVER);
     await expect(importButton(page)).toBeEnabled();
     await expect(ticks(page)).toHaveCount(0);
+    await expect(page.locator("[data-import-in-shop]")).toHaveText(CHOOSE.inShop(1));
   });
 });
 

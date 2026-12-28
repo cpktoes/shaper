@@ -155,7 +155,8 @@ describe("the tick list's words", () => {
     expect(CHOOSE.makeRoom({ boards: 5, saved: 2, savedLimit: 3 })).toBe("To make room for more, delete boards from your rack.");
     // Over the number, one deleted board would not be enough.
     expect(CHOOSE.makeRoom({ boards: 1, saved: 12, savedLimit: 3 })).toBe("To make room, get under 3 saved boards.");
-    expect(CHOOSE.inShop).toBe("Boards you add will be in the Shop.");
+    expect(CHOOSE.inShop(1)).toBe("This board will be in the Shop.");
+    expect(CHOOSE.inShop(2)).toBe("Boards you add will be in the Shop.");
     expect(CHOOSE.takesNoRoom(1)).toBe("It takes no room.");
     expect(CHOOSE.takesNoRoom(9)).toBe("They take no room.");
   });

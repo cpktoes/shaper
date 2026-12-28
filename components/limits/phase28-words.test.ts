@@ -266,7 +266,8 @@ function importWords(on: (screen: string) => void, add: Add): void {
   add("After it, when the file holds more than fits", `${FAIR} with 2 boards, ${choosing}`, choose.makeRoom({ boards: 40, saved: 2, savedLimit: 3 })!);
   add("After it, for one board with no room left", `${FAIR} with 3 boards, a file of one new board`, choose.makeRoom({ boards: 1, saved: 3, savedLimit: 3 })!);
   add("After it, over the number", `${FAIR} with 12 boards, ${choosing}`, choose.makeRoom({ boards: 40, saved: 12, savedLimit: 3 })!);
-  add("Over Import, before anything is added", `${FAIR} and ${GOOD}, ${choosing}`, choose.inShop);
+  add("Over Import, before anything is added", `${FAIR} and ${GOOD}, ${choosing}`, choose.inShop(2));
+  add("The same line for one board", `${FAIR} and ${GOOD}, choosing a file of one new board`, choose.inShop(1));
   add("How many are ticked", choosing, choose.chosenLine(1, 40));
   add("The first button over the list", choosing, choose.tickAll);
   add("The second button over the list", choosing, choose.untickAll);

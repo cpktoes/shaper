@@ -119,6 +119,7 @@ The example numbers: FAIR holds 2, 3 or 12 boards. GOOD holds 12, with 5 or 20 p
 | After it, for one board with no room left | FAIR with 3 boards, a file of one new board | To make room, delete a board from your rack. | new |  |
 | After it, over the number | FAIR with 12 boards, choosing a file of two or more new boards | To make room, get under 3 saved boards. | new |  |
 | Over Import, before anything is added | FAIR and GOOD, choosing a file of two or more new boards | Boards you add will be in the Shop. | new |  |
+| The same line for one board | FAIR and GOOD, choosing a file of one new board | This board will be in the Shop. | new |  |
 | How many are ticked | choosing a file of two or more new boards | 1 of 40 chosen | new |  |
 | The first button over the list | choosing a file of two or more new boards | Tick all that fit | new |  |
 | The second button over the list | choosing a file of two or more new boards | Untick all | new |  |

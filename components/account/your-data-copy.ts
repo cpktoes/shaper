@@ -95,8 +95,8 @@ export const YOUR_DATA_COPY = Object.freeze({
           ? "To make room, delete a board from your rack."
           : "To make room for more, delete boards from your rack.";
       },
-      /** On a plan whose boards start in the Shop, before anything is added: D-13's own words, for Import. */
-      inShop: "Boards you add will be in the Shop.",
+      /** On a plan whose boards start in the Shop, before anything is added: D-13's own words, for Import (D-25). */
+      inShop: (count: number) => (count === 1 ? "This board will be in the Shop." : "Boards you add will be in the Shop."),
       chosenLine: (chosen: number, total: number) => `${chosen} of ${total} chosen`,
       listLabel: "Boards in this file",
       tickAll: "Tick all that fit",

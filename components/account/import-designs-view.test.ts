@@ -264,10 +264,15 @@ describe("the tick list: when it is drawn (D-22)", () => {
     expect(today).not.toContain("data-import-ticks");
   });
 
-  it("one new board that fits: today's preview, with no list, and Import as today", () => {
+  it("one new board that fits: today's preview and the Shop line (D-25), with no list, and Import as today", () => {
     const candidates = candidatesOf(1);
     const markup = renderTicks(ticksOf(candidates, roomFor("free", 0)));
-    expect(markup).toBe(render({ step: { kind: "preview", preview: { ...previewWith(ticksOf(candidates, roomFor("free", 0))), ticks: null } } }));
+    const line = markup.match(/<p data-import-in-shop[^>]*>[^<]*<\/p>/)?.[0] ?? "";
+    expect(text(line).trim()).toBe(CHOOSE.inShop(1));
+    // Take the line out and what is left is today's preview, element for element.
+    expect(markup.replace(line, "")).toBe(
+      render({ step: { kind: "preview", preview: { ...previewWith(ticksOf(candidates, roomFor("free", 0))), ticks: null } } }),
+    );
     expect(markup).not.toContain("data-import-ticks");
     expect(importTag(markup)).not.toMatch(/\sdisabled=""/);
   });
@@ -358,14 +363,17 @@ describe("the tick list: the ticks are held to the room (D-09)", () => {
   });
 
   it("says the boards will be in the Shop only where they will: not on the top plan, with no display name, or with no limit in force", () => {
-    const line = CHOOSE.inShop;
-    for (const count of [2, 5]) {
+    for (const count of [1, 2, 5]) {
+      const line = CHOOSE.inShop(count);
       expect(text(renderTicks(ticksOf(candidatesOf(count), roomFor("free", 0))))).toContain(line);
       expect(text(renderTicks(ticksOf(candidatesOf(count), roomFor("low", 0))))).toContain(line);
       expect(text(renderTicks(ticksOf(candidatesOf(count), roomFor("high", 0))))).not.toContain(line);
       expect(text(renderTicks(ticksOf(candidatesOf(count), roomFor("free", 0, { named: false }))))).not.toContain(line);
     }
-    expect(text(renderTicks(null))).not.toContain(line);
+    expect(renderTicks(null)).not.toContain("data-import-in-shop");
+    // One board the Shop can't show comes in private on GOOD, and one there is no room for does not come in at all.
+    expect(renderTicks(ticksOf([{ ...candidatesOf(1)[0], unshowable: true }], roomFor("low", 0)))).not.toContain("data-import-in-shop");
+    expect(renderTicks(ticksOf(candidatesOf(1), roomFor("free", LIMITS.free.savedBoards)))).not.toContain("data-import-in-shop");
   });
 
   it("unticking one lets exactly one other be ticked", () => {

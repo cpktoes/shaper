@@ -261,11 +261,11 @@ function asksDisplayName({ candidates, room }: ImportTicks): boolean {
 
 /**
  * Will what comes in be in the Shop? Said before Import is pressed (a private board's copy, or a board that was private
- * when its file was made, would otherwise go public unannounced). A row that comes in private says so itself. Said with
- * the list only: one board that fits comes in as it always has (D-22).
+ * when its file was made, would otherwise go public unannounced), for one board as for many (D-25). Not said when none
+ * of them could go in, or when all that could would come in private.
  */
 function saysInShop({ candidates, room }: ImportTicks): boolean {
-  return candidates.length > 0 && room.named && !room.startsPrivate;
+  return importFit(candidates, room).rows.some((row) => row.fits && row.isPublic);
 }
 
 /** True when Import would write nothing: no new board, and no copies asked for. */
@@ -715,9 +715,9 @@ export function ImportDesignsView({
               onSeePlans={onSeePlans}
             />
           )}
-          {list !== null && saysInShop(list) ? (
+          {ticks !== null && saysInShop(ticks) ? (
             <p data-import-in-shop className="text-sm text-surf-ink">
-              {COPY.choose.inShop}
+              {COPY.choose.inShop(ticks.candidates.length)}
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2 pt-1">
