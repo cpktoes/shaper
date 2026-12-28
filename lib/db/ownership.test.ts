@@ -218,10 +218,10 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
   });
 
   it("app/actions/billing.ts exports exactly the expected actions and no others, and each awaits auth() before anything else", () => {
-    // Phase 29 (plan 29-01): the account is always the session's own. Neither action takes an account, a customer or a
+    // Phase 29 (plan 29-01): the account is always the session's own. No action takes an account, a customer or a
     // plan's id, and nothing is asked of the reader, Stripe or the database before the caller is known.
     const fns = exportedAsyncFunctions(billingActionsSource);
-    expect(fns.map((fn) => fn.name).sort()).toEqual(["refreshMyPlan", "startCheckout"]);
+    expect(fns.map((fn) => fn.name).sort()).toEqual(["myPlanStamp", "refreshMyPlan", "startCheckout"]);
     for (const fn of fns) {
       const authIndex = fn.body.indexOf("await auth()");
       expect(authIndex, `${fn.name} never calls await auth()`).toBeGreaterThanOrEqual(0);
@@ -229,10 +229,17 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
         const at = fn.body.indexOf(later);
         if (at >= 0) expect(authIndex, `${fn.name} reaches ${later}) before await auth()`).toBeLessThan(at);
       }
-      // Signed out is answered before anything else is done.
-      expect(fn.body.slice(authIndex, authIndex + 120), fn.name).toMatch(/await auth\(\);\s*if \(!userId\) return \{ kind: "sign-in" \};/);
+      // Signed out is answered before anything else is done. Each action hands that caller to its own stand-in function
+      // (plan 29-11), whose first two lines answer "sign in" unless the browser suite's stand-in is in play.
+      const handedTo = /await auth\(\);\s*if \(!userId\) return (standIn\w+)\([^;]*\);/.exec(fn.body.slice(authIndex, authIndex + 120))?.[1];
+      expect(handedTo, fn.name).toBeDefined();
+      const standIn = billingActionsSource.slice(billingActionsSource.indexOf(`async function ${handedTo}(`));
+      expect(standIn.slice(standIn.indexOf("> {") + 3), handedTo).toMatch(
+        /^\s*const choice = await billingStandInForRequest\(\);\s*if \(choice === null\) return \{ kind: "sign-in" \};/,
+      );
     }
     expect(fns.find((fn) => fn.name === "refreshMyPlan")!.params.trim()).toBe("");
+    expect(fns.find((fn) => fn.name === "myPlanStamp")!.params.trim()).toBe("");
     expect(fns.find((fn) => fn.name === "startCheckout")!.params).toBe("lookupKey: unknown, agreed: unknown, wordsVersion: unknown, returnTo: unknown");
   });
 
