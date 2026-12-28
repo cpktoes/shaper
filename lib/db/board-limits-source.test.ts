@@ -491,16 +491,21 @@ const WRITER_CALLERS: Readonly<Record<string, readonly string[]>> = {
   [`${ACCOUNT_DELETION}#deleteAccountData`]: [ACCOUNT_ACTIONS, CLERK_ROUTE],
 };
 
-/** The top-level functions of one file, with whether each is exported. */
-function functionsOf(repo: Repo, path: string): { name: string; exported: boolean; node: ts.FunctionDeclaration }[] {
-  return parse(path, repo.get(path)!)
-    .statements.filter(ts.isFunctionDeclaration)
-    .filter((node) => node.name && node.body)
-    .map((node) => ({
-      name: node.name!.text,
-      exported: (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Export) !== 0,
-      node,
-    }));
+type Fn = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
+
+/** The top-level functions of one file, declared or held in a `const`, with whether each is exported. */
+function functionsOf(repo: Repo, path: string): { name: string; exported: boolean; node: Fn }[] {
+  type Found = { name: string; exported: boolean; node: Fn };
+  const exported = (node: ts.Declaration) => (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Export) !== 0;
+  return parse(path, repo.get(path)!).statements.flatMap((node): Found[] => {
+    if (ts.isFunctionDeclaration(node)) return node.name && node.body ? [{ name: node.name.text, exported: exported(node), node }] : [];
+    if (!ts.isVariableStatement(node)) return [];
+    return node.declarationList.declarations.flatMap((held): Found[] => {
+      const fn = held.initializer;
+      if (!ts.isIdentifier(held.name) || !fn || !(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn))) return [];
+      return [{ name: held.name.text, exported: exported(held), node: fn }];
+    });
+  });
 }
 
 /** Every identifier a node uses as code. */
@@ -605,7 +610,7 @@ const LIMIT_PARTS = [
 ];
 
 /** The Server Actions that make a board or make one private, found from their writes. */
-function boardMakingActions(repo: Repo): { key: string; node: ts.FunctionDeclaration; file: string }[] {
+function boardMakingActions(repo: Repo): { key: string; node: Fn; file: string }[] {
   const writes = writesIn(repo);
   return [...repo.keys()]
     .filter((path) => /^\s*(\/\*[\s\S]*?\*\/\s*)?["']use server["']/.test(repo.get(path)!))
@@ -651,11 +656,14 @@ function behindTheLock(call: ts.CallExpression): boolean {
   );
 }
 
-/** The `if (limits !== null …)` blocks of a function that always leave: by returning, or by going to the next board. */
+/** The only two ways a limited branch may be asked for. One more condition would let a board slip past the limit. */
+const LIMITED_CONDITIONS = ["limits !== null", "limits !== null && room !== null"];
+
+/** The limited blocks of a function that always leave: by returning, or by going to the next board. */
 function limitedBranches(node: ts.Node): ts.IfStatement[] {
   const branches: ts.IfStatement[] = [];
   walk(node, (child) => {
-    if (!ts.isIfStatement(child) || !/\blimits !== null\b/.test(child.expression.getText())) return;
+    if (!ts.isIfStatement(child) || !LIMITED_CONDITIONS.includes(child.expression.getText())) return;
     if (!ts.isBlock(child.thenStatement)) return;
     const last = child.thenStatement.statements.at(-1);
     if (last && (ts.isReturnStatement(last) || ts.isContinueStatement(last))) branches.push(child);
@@ -663,8 +671,48 @@ function limitedBranches(node: ts.Node): ts.IfStatement[] {
   return branches;
 }
 
+/** What takes a board away. An action that makes boards may never use one, to make room or for any other reason. */
+const TAKES_A_BOARD_AWAY = ["deleteModel", "deleteAccountData", "deleteMyAccount", "accountDeletionStatements", "hideModel", "hideModelById"];
+
+/**
+ * What is wrong with the account webhook's one allowed delete, one line each. The route may only hand it to the handler,
+ * once, and the handler may only use it once, below the line that turns every message but `user.deleted` away.
+ */
+function accountDeleteOffences(routeSource: string, handlerSource: string): string[] {
+  const offences: string[] = [];
+  const route = parse("route.ts", routeSource);
+  let named = 0;
+  walk(route, (node) => {
+    if (ts.isIdentifier(node) && node.text === "deleteAccountData") named += 1;
+  });
+  const [call, ...more] = callsOf(route, "deleteAccountData");
+  const property = call?.parent.parent;
+  const handedOver =
+    call !== undefined &&
+    ts.isArrowFunction(call.parent) &&
+    ts.isPropertyAssignment(property) &&
+    property.name.getText() === "deleteAccountData" &&
+    ts.isCallExpression(property.parent.parent) &&
+    property.parent.parent.expression.getText() === "handleClerkWebhook";
+  // Its import, the property it is handed over as, and the one call.
+  if (!handedOver || more.length > 0 || named !== 3) offences.push("the route does more with the account delete than hand it to the handler");
+
+  const uses: number[] = [];
+  const turnedAway: number[] = [];
+  walk(parse("handler.ts", handlerSource), (node) => {
+    if (ts.isPropertyAccessExpression(node) && node.name.text === "deleteAccountData") uses.push(node.getStart());
+    if (!ts.isIfStatement(node) || node.expression.getText() !== 'event.type !== "user.deleted"' || !ts.isBlock(node.thenStatement)) return;
+    const last = node.thenStatement.statements.at(-1);
+    if (last && ts.isReturnStatement(last)) turnedAway.push(node.getEnd());
+  });
+  if (uses.length !== 1 || !turnedAway.some((end) => end < uses[0])) {
+    offences.push("the handler can delete an account's boards for a message other than user.deleted");
+  }
+  return offences;
+}
+
 /** What is wrong with how one board-making action holds to the limit, one line each. */
-function limitOffences(action: { key: string; node: ts.FunctionDeclaration; file: string }, writes: Write[]): string[] {
+function limitOffences(action: { key: string; node: Fn; file: string }, writes: Write[]): string[] {
   const offences: string[] = [];
   const say = (words: string) => offences.push(`${action.key} ${words}`);
   const body = action.node.getText();
@@ -676,6 +724,8 @@ function limitOffences(action: { key: string; node: ts.FunctionDeclaration; file
       say(`hands limitsInForce something other than the reader's answer: ${call.getText()}`);
     }
   }
+  const used = namesUsed(action.node);
+  for (const name of TAKES_A_BOARD_AWAY) if (used.has(name)) say(`uses ${name}, which takes a board away`);
   const guarded = [...callsOf(action.node, "guardedBoardInsert"), ...callsOf(action.node, "guardedGoPrivate")];
   if (guarded.length === 0) say("writes through no guarded statement");
   if (guarded.some((call) => !behindTheLock(call))) say("sends a guarded statement without the owner's lock in front of it");
@@ -694,7 +744,7 @@ const REPO = readRepo();
 const WRITES = writesIn(REPO);
 
 /** The statements of a named function in a real file. */
-function functionIn(path: string, name: string): ts.FunctionDeclaration {
+function functionIn(path: string, name: string): Fn {
   const found = functionsOf(REPO, path).find((fn) => fn.name === name);
   if (!found) throw new Error(`no ${name} in ${path}`);
   return found.node;
@@ -756,6 +806,10 @@ describe("nothing that reacts to a plan changing can write a board (D-12)", () =
     expect(reactorOffences(REPO)).toEqual([]);
   });
 
+  it("the account delete is handed to the webhook's handler once, and used once, after every other message has left", () => {
+    expect(accountDeleteOffences(REPO.get(CLERK_ROUTE)!, REPO.get("lib/clerk-webhook.ts")!)).toEqual([]);
+  });
+
   it("the account webhook's one delete is for an account that is deleted, not for a plan that changed", async () => {
     const deleted: string[] = [];
     const deps: ClerkWebhookDeps = {
@@ -804,7 +858,7 @@ describe("a new board and a new private board ask the limit; nothing else does (
   });
 
   it("saving over a saved board names none of them: everything after saveModel's first-save branch", () => {
-    const statements = [...functionIn(DESIGN_ACTIONS, "saveModel").body!.statements];
+    const statements = [...(functionIn(DESIGN_ACTIONS, "saveModel").body as ts.Block).statements];
     const firstSave = statements.findIndex((s) => ts.isIfStatement(s) && s.expression.getText() === "modelId === null");
     expect(firstSave).toBeGreaterThan(0);
     const saveOver = statements.slice(firstSave + 1);
@@ -903,6 +957,44 @@ describe("the detectors catch an offender and pass a clean file", () => {
       }`,
     });
     expect(limitOffences(boardMakingActions(careful)[0], writesIn(careful))).toEqual([]);
+  });
+
+  it("an action that slips past the limit, or takes a board away to make room, is caught", () => {
+    const action = (condition: string, extra = "") =>
+      made({
+        "app/x.ts": `"use server"; import { models } from "@/lib/db/schema"; export const copy = async (db: any) => {
+          const entitlements = await requireEntitlements();
+          const limits = limitsInForce(entitlements); ${extra}
+          if (${condition}) { await db.batch([ownerLock(db, "o"), guardedBoardInsert(db, {}, limits)]); return; }
+          await db.insert(models).values({ name: "x" });
+        };`,
+      });
+    const offences = (repo: Repo) => boardMakingActions(repo).flatMap((one) => limitOffences(one, writesIn(repo)));
+    expect(offences(action("limits !== null"))).toEqual([]);
+    expect(offences(action("limits !== null && !isCopy"))).toEqual(["app/x.ts#copy has a plain insert that can run while a limit is in force"]);
+    expect(offences(action("limits !== null", "await deleteModel(oldest);"))).toEqual(["app/x.ts#copy uses deleteModel, which takes a board away"]);
+  });
+
+  it("an exported arrow function that reaches a writer is found", () => {
+    const repo = made({
+      "app/x.ts": `import { drop } from "@/lib/drop"; export const makeRoom = async () => { await drop(); };`,
+      "lib/drop.ts": `import { models } from "@/lib/db/schema"; export async function drop(db: any) { await db.delete(models); }`,
+    });
+    expect(writingExports(repo)).toEqual(["app/x.ts#makeRoom", "lib/drop.ts#drop"]);
+  });
+
+  it("a second use of the account delete is caught, in the route and in the handler", () => {
+    const route = REPO.get(CLERK_ROUTE)!;
+    const handler = REPO.get("lib/clerk-webhook.ts")!;
+    const inRoute = route.replace("  return handleClerkWebhook(", '  if (request.headers.get("x-plan")) await deleteAccountData(db, "x");\n  return handleClerkWebhook(');
+    const inHandler = handler.replace(
+      '  if (event.type !== "user.deleted") {',
+      '  if (event.type.startsWith("subscription")) await deps.deleteAccountData("x");\n  if (event.type !== "user.deleted") {',
+    );
+    expect(inRoute).not.toBe(route);
+    expect(inHandler).not.toBe(handler);
+    expect(accountDeleteOffences(inRoute, handler)).toHaveLength(1);
+    expect(accountDeleteOffences(route, inHandler)).toHaveLength(1);
   });
 
   it("the real repository is being read: the schema, the actions and the script are in it", () => {
