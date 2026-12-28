@@ -550,7 +550,7 @@ describe("design-store.tsx — an untouched new board follows the live tip defau
   });
 
   it("no handler that sets state skips startedFrom except opening a preset or a saved board, the save bookkeeping and undo", () => {
-    const exempt = new Set(["applyPreset", "applyModel", "applyBoardFile", "setModelId", "setOpenBoardLocked", "setOpenBoardShop", "noteRenamed", "flushAutosave", "performSave", "undoEdit", "redoEdit"]);
+    const exempt = new Set(["applyPreset", "applyModel", "applyBoardFile", "setModelId", "setOpenBoardLocked", "setOpenBoardShop", "unlinkDeletedBoard", "noteBoardRenamed", "noteRenamed", "flushAutosave", "performSave", "undoEdit", "redoEdit"]);
     for (const { name, body } of allHandlers()) {
       if (exempt.has(name)) continue;
       expect(body, `${name} edits the board without startedFrom`).toContain("startedFrom(");
@@ -612,7 +612,7 @@ describe("design-store.tsx — the board lock is the real guard (quick 261008-ls
   });
 
   it("the bookkeeping handlers never mark the board dirty", () => {
-    for (const name of ["setOpenBoardLocked", "setOpenBoardShop", "noteRenamed", "flushAutosave"]) {
+    for (const name of ["setOpenBoardLocked", "setOpenBoardShop", "unlinkDeletedBoard", "noteBoardRenamed", "noteRenamed", "flushAutosave"]) {
       expect(handler(name), name).not.toMatch(/\bdirty:\s*true\b/);
     }
   });
@@ -758,6 +758,15 @@ describe("design-store.tsx — a first save's answer lands only on the board it 
     expect([...SOURCE.matchAll(BUMP)]).toHaveLength(4);
   });
 
+  it("the number is state too, raised with the ref in those four places, so the page can draw from it (Phase 28)", () => {
+    // Read as one line pair: wherever the ref counts, the state takes the same number, and nothing else ever sets it.
+    const pair = /boardOnScreenRef\.current \+= 1;\s*setBoardOnScreen\(boardOnScreenRef\.current\);/g;
+    expect([...SOURCE.matchAll(pair)]).toHaveLength(4);
+    expect([...SOURCE.matchAll(/setBoardOnScreen\(/g)]).toHaveLength(4);
+    expect(SOURCE).toMatch(/const \[boardOnScreen, setBoardOnScreen\] = useState\(0\);/);
+    expect(SOURCE).toMatch(/\n    boardOnScreen,\n/);
+  });
+
   it("an answer for a board that has left the screen marks nothing, asks nothing and refuses nothing", () => {
     const body = handler("saveForFirstTime");
     expect(body).toMatch(/const board = boardOnScreenRef\.current;/);
@@ -816,26 +825,63 @@ describe("design-store.tsx — a first save's answer lands only on the board it 
   });
 });
 
-describe("design-store.tsx — a late answer about a saved board changes only that board's lock and Shop state", () => {
-  it("both setters take the board's id and do nothing unless it is the board open now", () => {
+describe("design-store.tsx — a late answer about a saved board changes only the board it was about", () => {
+  it("all four setters take the board's id and do nothing unless it is the board open now", () => {
     const guard = /^[^{]*\{\s*if \(openModelIdRef\.current !== modelId\) return;/;
-    for (const name of ["setOpenBoardLocked", "setOpenBoardShop"]) {
+    const signatures = {
+      setOpenBoardLocked: "modelId: string, next: boolean",
+      setOpenBoardShop: "modelId: string, next: RackShopState",
+      unlinkDeletedBoard: "modelId: string",
+      noteBoardRenamed: "modelId: string, name: string, locked: boolean",
+    };
+    for (const [name, signature] of Object.entries(signatures)) {
       const body = handler(name);
-      expect(body, name).toMatch(new RegExp(`const ${name} = \\(modelId: string, next: `));
+      expect(body, name).toContain(`const ${name} = (${signature}) => {`);
       expect(body.slice(body.indexOf("=>")), name).toMatch(guard);
+      expect(SOURCE, `${name} is on the store's value`).toMatch(new RegExp(`\\n    ${name},\\n`));
     }
+  });
+
+  it("a deleted open board becomes a never-saved one, and nothing else about it changes (Phase 28)", () => {
+    const body = handler("unlinkDeletedBoard");
+    expect(body.slice(body.indexOf("return;") + "return;".length).trim()).toMatch(/^setModelId\(null\);\s*\};$/);
+  });
+
+  it("a renamed open board takes the name by noteRenamed when locked and by setBoardName when not (Phase 28)", () => {
+    const body = handler("noteBoardRenamed");
+    expect(body.slice(body.indexOf("return;") + "return;".length).trim()).toMatch(
+      /^if \(locked\) noteRenamed\(name\);\s*else setBoardName\(name\);\s*\};$/,
+    );
   });
 
   it("every caller names the board it is about, rather than checking for itself", () => {
     const files = ["../setup/board-rack.tsx", "../setup/setup-screen.tsx", "./save-button.tsx"];
     for (const file of files) {
       const source = stripComments(readFileSync(new URL(file, import.meta.url), "utf8"));
-      const calls = [...source.matchAll(/setOpenBoard(?:Locked|Shop)\(([^,()]*)/g)];
+      const calls = [...source.matchAll(/(?:setOpenBoard(?:Locked|Shop)|unlinkDeletedBoard|noteBoardRenamed)\(([^,()]*)/g)];
       expect(calls.length, file).toBeGreaterThan(0);
-      for (const [call, first] of calls) expect(first, `${file}: ${call}`).toMatch(/^(model\.id|id)$/);
+      for (const [call, first] of calls) expect(first, `${file}: ${call}`).toMatch(/^(model\.id|id|deleted\.id|renamingModel\.id)$/);
       // A ref read when the rack was left is stale by the time a late answer arrives.
       expect(source, file).not.toContain("openId");
     }
+  });
+
+  it("the rack's Delete and Rename hand their answers to the store and compare nothing (Phase 28)", () => {
+    const rack = stripComments(readFileSync(new URL("../setup/board-rack.tsx", import.meta.url), "utf8"));
+    const between = (from: string, to: string) => {
+      expect(rack.indexOf(from), from).toBeGreaterThan(0);
+      return rack.slice(rack.indexOf(from), rack.indexOf(to, rack.indexOf(from)));
+    };
+    const rename = between("const handleRenameConfirm =", "const handleDeleteConfirm =");
+    const remove = between("const handleDeleteConfirm =", "const askBefore =");
+    expect(rename).toContain("noteBoardRenamed(renamingModel.id, name, openBoardLocked);");
+    expect(remove).toContain("unlinkDeletedBoard(deleted.id);");
+    // The answer first, then the store: a rename or a delete that failed never reaches it.
+    expect(rename.indexOf("noteBoardRenamed(")).toBeGreaterThan(rename.indexOf("if (!result.ok) return result;"));
+    expect(remove.indexOf("unlinkDeletedBoard(")).toBeGreaterThan(remove.indexOf("await deleteModel("));
+    for (const body of [rename, remove]) expect(body).not.toMatch(/\bmodelId\b/);
+    // The three setters that name no board are the store's own business here.
+    expect(rack).not.toMatch(/\b(?:setModelId|setBoardName|noteRenamed)\b/);
   });
 });
 

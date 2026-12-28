@@ -623,6 +623,10 @@ interface DesignContextValue {
   setBoardName: (next: string) => void;
   setFinSystem: (next: FinSystem) => void;
   setModelId: (next: string | null) => void;
+  /** Which board has the screen: a number that rises by one each time another board takes it (a preset, a saved board, a
+   * board file, or the board this browser kept, brought back as the page loads), and never for anything done to the same
+   * board. A never-saved board has no id, so this is how the page tells one from the next. */
+  boardOnScreen: number;
   /** Whether the open saved board is locked (quick 261008-lsy): while true the store refuses every
    * design change, nothing autosaves, and the top bar's Save is an Unlock button. */
   locked: boolean;
@@ -635,6 +639,12 @@ interface DesignContextValue {
   /** Changes the open board's Shop state in the store — bookkeeping only, after the server has stored the change (the
    * rack's Make public, premium tick and Unhide, or opening the open board again). Changes nothing in the design. */
   setOpenBoardShop: (modelId: string, next: RackShopState) => void;
+  /** The Board Rack deleted this saved board: if it is the one open now, the open board becomes a never-saved one, its
+   * design exactly as it was, so the next Save makes a new saved board. If another board is open, nothing changes. */
+  unlinkDeletedBoard: (modelId: string) => void;
+  /** The Board Rack renamed this saved board: if it is the one open now, the store's name follows, so the next autosave
+   * can't write the old one back. `locked` is whether the open board is locked. If another board is open, nothing changes. */
+  noteBoardRenamed: (modelId: string, name: string, locked: boolean) => void;
   /** The board open in the editor was renamed from the Board Rack: updates only the store's name
    * (no edit, no autosave, no undo step), so a locked board's name stays in step with the rack. */
   noteRenamed: (name: string) => void;
@@ -854,7 +864,10 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   // Which board has the screen: it counts up each time a different board replaces the one on it (a preset, a saved
   // board, a board file, the board brought back on load), never for an edit, a rename, Undo, a lock or a Shop change.
   // A board has no id before its first save, so this is how that save knows its answer is still about the board shown.
+  // The ref is what a late answer reads; the state is the same number for the page to draw from (Phase 28), raised in the
+  // same four places, so the Save button can tell which board it is waiting about.
   const boardOnScreenRef = useRef(0);
+  const [boardOnScreen, setBoardOnScreen] = useState(0);
 
   // The saved board open right now, kept current after every commit. An answer that arrives late (a save, the rack's
   // lock or Shop change, the top bar's Unlock) names its board, and changes nothing unless that board is this one.
@@ -1057,6 +1070,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     openBoardPendingRef.current = null;
     openBoardRestoredRef.current = true;
     boardOnScreenRef.current += 1;
+    setBoardOnScreen(boardOnScreenRef.current);
     clearOpenBoardCopy();
     // The photo traced on TEMPLATE belongs to the board it was traced on, so it goes with that board (Phase 23, D-16).
     dropTemplatePhoto();
@@ -1085,6 +1099,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     openBoardPendingRef.current = null;
     openBoardRestoredRef.current = true;
     boardOnScreenRef.current += 1;
+    setBoardOnScreen(boardOnScreenRef.current);
     clearOpenBoardCopy();
     // Same as applyPreset: a traced photo never follows the shaper to another board, the same board opened again included.
     dropTemplatePhoto();
@@ -1128,6 +1143,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     openBoardPendingRef.current = null;
     openBoardRestoredRef.current = true;
     boardOnScreenRef.current += 1;
+    setBoardOnScreen(boardOnScreenRef.current);
     clearOpenBoardCopy();
     // A traced photo is dropped here too; a board file never carries one.
     dropTemplatePhoto();
@@ -1377,6 +1393,20 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   // 261008-lsy). Bookkeeping only — no dirty, no undo step — so the store never holds a stale name
   // that the first save after Unlock would write back over the rename.
   const noteRenamed = (name: string) => setState((prev) => ({ ...prev, boardName: name }));
+
+  // The Board Rack's Delete and Rename, once the server has answered (Phase 28). Each names its board, like the two
+  // setters above, because the shaper may have opened another one since: a late Delete must never unlink the board now
+  // open, whose next Save would then make a second copy of it, and a late Rename must never name it.
+  const unlinkDeletedBoard = (modelId: string) => {
+    if (openModelIdRef.current !== modelId) return;
+    setModelId(null);
+  };
+  // A locked board refuses design changes, so its name is kept in step without one.
+  const noteBoardRenamed = (modelId: string, name: string, locked: boolean) => {
+    if (openModelIdRef.current !== modelId) return;
+    if (locked) noteRenamed(name);
+    else setBoardName(name);
+  };
 
   // The shaper's own first, deliberate save (D-08's "only does real work the first time") —
   // there was no modelId for the autosave effect to target until this moment, so it cannot have
@@ -2260,6 +2290,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
       const copy = parseOpenBoardCopy(readOpenBoardCopy());
       if (!copy) return;
       boardOnScreenRef.current += 1;
+      setBoardOnScreen(boardOnScreenRef.current);
       pendingEditKeyRef.current = undefined;
       lockedRef.current = copy.locked;
       openBoardOwnerRef.current = copy.ownerId;
@@ -2432,11 +2463,14 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     finSystem: state.finSystem,
     blank: state.blank,
     modelId: state.modelId,
+    boardOnScreen,
     locked: state.locked,
     startedFromBoard: state.startedFromBoard,
     setOpenBoardLocked,
     shop: state.shop,
     setOpenBoardShop,
+    unlinkDeletedBoard,
+    noteBoardRenamed,
     noteRenamed,
     flushAutosave,
     hasBoardInProgress: state.boardStarted,

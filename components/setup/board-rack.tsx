@@ -171,16 +171,14 @@ export function BoardRack({
   onContinue,
   canUnhide = false,
 }: BoardRackProps) {
-  // Read for delete (see handleDeleteConfirm below) and for rename (see handleRenameConfirm) —
-  // renaming the board currently open in the editor changes the store's label too, or the next
-  // autosave would silently write the old name back over the rename.
+  // Delete and Rename hand their answers to the store with the board's id (handleDeleteConfirm and
+  // handleRenameConfirm below); the store alone decides whether that board is the one open now.
   const {
     modelId,
-    setModelId,
-    setBoardName,
     setOpenBoardLocked,
     setOpenBoardShop,
-    noteRenamed,
+    unlinkDeletedBoard,
+    noteBoardRenamed,
     flushAutosave,
     locked: openBoardLocked,
   } = useDesign();
@@ -377,12 +375,9 @@ export function BoardRack({
     if (!result.ok) return result;
     // The board being renamed may be the one open in the editor right now — the shared store
     // still holds its old name, and the next autosave would write that stale name straight back
-    // over the rename we just confirmed. Keeping the store in sync is what stops that.
-    // A locked board refuses design changes in the store, so its name is kept in step without one.
-    if (renamingModel.id === modelId) {
-      if (openBoardLocked) noteRenamed(name);
-      else setBoardName(name);
-    }
+    // over the rename we just confirmed. Keeping the store in sync is what stops that. The store does
+    // nothing if another board has been opened since.
+    noteBoardRenamed(renamingModel.id, name, openBoardLocked);
   };
 
   const handleDeleteConfirm = async () => {
@@ -391,9 +386,10 @@ export function BoardRack({
     const deleted = deletingModel;
     await deleteModel(deleted.id);
     // The deleted board may be the one open in the editor right now — the design stays on
-    // screen exactly as it was (D-13 doesn't touch it), but modelId is cleared so the next Save
-    // creates a fresh row instead of trying to write over one that no longer exists.
-    if (modelId === deleted.id) setModelId(null);
+    // screen exactly as it was (D-13 doesn't touch it), but the store unlinks it so the next Save
+    // creates a fresh row instead of trying to write over one that no longer exists. Another board
+    // opened while the delete was on its way is left alone.
+    unlinkDeletedBoard(deleted.id);
     // Spoken, not shown; the turn — and the focus — go to the next board in order (the previous
     // when it was last), UI E10.
     announce(RACK_COPY.deleted(deleted.name), { visible: false });
