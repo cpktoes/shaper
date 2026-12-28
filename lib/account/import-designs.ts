@@ -407,13 +407,26 @@ export function parseImportNames(names: unknown): string[] {
   return names as string[];
 }
 
-/** What listMyBoardIds answers: the signed-in shaper's own board ids, for the preview. */
-export type ListMyBoardIdsResult = { signedIn: true; ids: string[] } | { signedIn: false };
+/**
+ * What listMyBoardIds answers: the signed-in shaper's own board ids, for the preview.
+ *
+ * Since Phase 28, with a saved-board limit in force it also answers `room` (the plan's numbers and what the shaper has,
+ * as the server read them) and `unshowable` (for each name it was handed, in order, whether the Shop can't show it).
+ * With no limit in force (the new plans off or at interim, or a plan that couldn't be read) neither is there and the
+ * answer is exactly what it always was: read them as `answer.room ?? null` and `answer.unshowable ?? []`.
+ */
+export type ListMyBoardIdsResult =
+  | { signedIn: true; ids: string[]; room?: ImportRoom; unshowable?: boolean[] }
+  | { signedIn: false };
 
-/** What importMyDesigns answers for one call. */
+/**
+ * What importMyDesigns answers for one call. `leftOut` is there whenever a saved-board limit is in force (empty when
+ * every board came in) and never otherwise. `no-display-name` (Phase 28, D-10): nothing was written, because every
+ * board would have been left out for want of a display name.
+ */
 export type ImportMyDesignsResult =
-  | { imported: true; added: number; alreadyThere: number; copies: number; failed: string[] }
-  | { imported: false; reason: "signed-out" | "invalid" };
+  | { imported: true; added: number; alreadyThere: number; copies: number; failed: string[]; leftOut?: ImportLeftOut[] }
+  | { imported: false; reason: "signed-out" | "invalid" | "no-display-name" };
 
 /** An import's running totals, summed over its calls. */
 export interface ImportTotals {
