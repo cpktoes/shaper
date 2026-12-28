@@ -509,7 +509,7 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 
 *Shortened by the founder on 2026-12-27: free trials, his own screen for giving a tier away, refunds by the app, moving down or switching monthly and yearly, and the yearly renewal reminder wait until just after launch (AFTER-01 to AFTER-05 in REQUIREMENTS.md).*
 
-**Plans**: 4/11 plans executed, in 6 waves (planned 2026-12-28; the buyer's email dropped the same day, D-10; no UI-SPEC, as in 27 and 28; it stops twice for the founder's test-money sittings)
+**Plans**: 5/11 plans executed, in 6 waves (planned 2026-12-28; the buyer's email dropped the same day, D-10; no UI-SPEC, as in 27 and 28; it stops twice for the founder's test-money sittings)
 
 **Wave 1**
 
@@ -518,7 +518,7 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 29-03-PLAN.md — The founder's first sitting: Stripe's test settings, one test purchase, and how a move up is really charged
+- [x] 29-03-PLAN.md — The founder's first sitting: Stripe's test settings, one test purchase, and how a move up is really charged
 - [x] 29-04-PLAN.md — Stripe's messages reach the app; refunds and disputes end the plan they paid for; the founder's notes
 - [x] 29-11-PLAN.md — Signing in on the way, coming back to the same page with the board as it was, other devices catching up
 
@@ -624,7 +624,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 26. Pro Files Built on the Server | 9/9 | Complete    | 2026-12-24 |
 | 27. Tier Names, the Pricing Page and the Locks in the Page | 16/16 | Complete    | 2026-12-26 |
 | 28. Saved-Board Limits That Never Take a Board Away | 12/12 | Complete | 2026-12-28 |
-| 29. Paying — Checkout, Managing a Plan and the Emails | 4/11 | In Progress|  |
+| 29. Paying — Checkout, Managing a Plan and the Emails | 5/11 | In Progress|  |
 | 30. The Founders' Reward | 0/0 | Not started | — |
 | 31. Terms, Privacy, a Billing FAQ and Telling the Shapers | 0/0 | Not started | — |
 | 32. Test Money Run-Through and Go-Live | 0/0 | Not started | — |

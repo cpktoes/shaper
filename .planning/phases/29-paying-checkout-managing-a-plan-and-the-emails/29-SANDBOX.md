@@ -101,7 +101,7 @@ What Stripe reports:
 
 **A declined card, then the bank's check, the same day.** On the account he bought GOOD with (`cus_VtYVjtGBrJIJt1`), its card changed on the plan's page to 0341, then `portal cus_VtYVjtGBrJIJt1 move-up-month --to high_month`:
 
-- Confirmed once: Stripe went to "Select a payment method" and said "We couldn't process your payment. Choose a payment method to use for Shaper Assistant Plan: GOOD." At Stripe the 8.99 was declined and nothing taken; the plan stayed GOOD and active with the move waiting (a pending update that expires after about a day; the bill's own next try is dated after that). What Stripe does with the bill when the move expires was not watched.
+- Confirmed once: Stripe went to "Select a payment method" and said "We couldn't process your payment. Choose a payment method to use for Shaper Assistant Plan: GOOD." At Stripe the 8.99 was declined and nothing taken; the plan stayed GOOD and active with the move waiting (a pending update that expires after about a day; the bill's own next try is dated after that). Stripe's docs say the bill is voided and the move dropped when it expires, 23 hours after the press, so that later try never comes; this was read, not watched.
 - On the same page he added 3184 and pressed Pay and save: the bank's window opened. While it was open the plan was still GOOD, active, nothing charged.
 - Complete: "Plan updated", EPIC, "Bills monthly on the 28th, $16.29 due Jan 28, 2027". One charge of 8.99 on 3184, the same bill now paid, no waiting change, renewal date unmoved, and 3184 is the plan's card.
 - For the app: after a declined move the plan is active with an OPEN latest bill, so an open bill alone is not a failed renewal; only `past_due` is.
@@ -140,9 +140,15 @@ What Stripe reports:
 npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-test-checkout.ts portal cus_Vqzo0OX2l6sULp manage --flow cancel
 ```
 
-What you saw:
+What you saw, 2026-12-28:
+
+- One page, "Review your changes": "Your plan stays active until December 28, 2027.", then "Reason for cancellation (optional)" with eight choices, then Cancel plan. He left the reasons blank.
+- "Plan canceled", "Access ends on December 28, 2027", "You still have access until then and can reactivate anytime."
 
 What Stripe reports:
+
+- B is still active on EPIC, set to end at exactly the end of the paid time, no reason kept, nothing refunded, no new charge. (December 28 and not 21 because the billing tests that day moved B's date.)
+- Stripe sets the end as a date (`cancel_at`) and leaves `cancel_at_period_end` false.
 
 ## Verdicts
 
@@ -151,3 +157,6 @@ Changing the card with "Change payment method" on the plan's page at Stripe char
 
 MOVE_UP_MECHANISM: portal-confirm
 Stripe's own confirm page showed the right amount, charged once with two tabs open, kept the old plan on a declined card and while the bank was being asked, and moved up only when paid.
+
+CLI: yes
+He said yes, installed Stripe's command-line tool himself and signed it in to the sandbox only; its sign-in stopped working once the same day and `stripe login --new-session` mended it.
