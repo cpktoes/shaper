@@ -722,6 +722,9 @@ describe("the Community Board Shop's visibility (Phase 21, 21-04)", () => {
  * than the owner column; the founder reads the boards he hid (quick 261213-363); and a copy raises its original's count.
  * Each is named here with the proof that stands in for the walk, so a new file in this family is a decision somebody had to make, not a gap nobody saw. The Shop's
  * one delete — a shaper taking back their own rating (quick 261213-34o) — is held to the walk's own rule here.
+ *
+ * Phase 29 (plan 29-04) adds a seventh, for a different reason: `lib/db/billing-writes.ts` is keyed by Stripe's customer.
+ * Its case below says why and names its proof.
  */
 describe("files kept out of the owner walk on purpose (Phase 21, 21-08)", () => {
   const exists = (path: string) => existsSync(join(REPO_ROOT, path));
@@ -765,6 +768,27 @@ describe("files kept out of the owner walk on purpose (Phase 21, 21-08)", () => 
     expect(source).not.toMatch(/clerkUserId/);
     expect(source.match(/\bdb\.update\(models\)/g) ?? []).toHaveLength(1);
     expect(source).not.toMatch(/\bdb\.(insert|delete|select)\s*\(/);
+  });
+
+  // Phase 29 (plan 29-04). Billing's own statements cannot be held to the owner walk either: most are keyed by Stripe's
+  // customer, not by the account's id, because that is how Stripe's own messages name an account. A message is acted on
+  // only after Stripe's signature on it has been checked (lib/billing/webhook.ts), so the customer's id is vouched for by
+  // Stripe; the statements a shaper's own press reaches are keyed by the session's own id (app/actions/billing.ts, walked
+  // above). The file takes its database as a parameter and never says `db.`, so the walk could not read it anyway.
+  it("lib/db/billing-writes.ts: keyed by Stripe's customer or by the session's own id; lib/db/billing-writes.test.ts pins every statement's SQL", () => {
+    expect(exists("lib/db/billing-writes.ts")).toBe(true);
+    expect(exists("lib/db/billing-writes.test.ts")).toBe(true);
+    expect(readSource("lib/db/billing-writes.test.ts")).toContain("lib/db/billing-writes.ts");
+    const source = stripComments(readSource("lib/db/billing-writes.ts"));
+    // Every function that updates the account record is handed whose it is, the account's own id or its Stripe customer,
+    // and names that very value against its own column.
+    const updaters = source.split(/(?=\bexport\s+(?:async\s+)?function\s)/).filter((part) => /\.update\s*\(\s*accountEntitlements\b/.test(part));
+    expect(updaters.length).toBeGreaterThan(0);
+    for (const body of updaters) {
+      expect(body, body.slice(0, 80)).toMatch(/eq\(\s*accountEntitlements\.(clerkUserId|stripeCustomerId)\s*,\s*\1\s*\)/);
+    }
+    // And it takes nothing away: no statement here deletes.
+    expect(source).not.toMatch(/\.delete\s*\(/);
   });
 
   it("lib/db/shop-writes.ts: every delete names the owning user, in the walk's own form (quick 261213-34o — a shaper takes back only their own rating)", () => {

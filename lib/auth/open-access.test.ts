@@ -183,6 +183,39 @@ describe("open access (D-01)", () => {
     expect(proxySource).not.toContain("createRouteMatcher");
   });
 
+  it("the Stripe webhook is a public route guarded only by Stripe's signature: one async POST and nothing else (Phase 29, plan 29-04)", () => {
+    const webhookRoutePath = join(APP_DIR, "api", "webhooks", "stripe", "route.ts");
+    expect(existsSync(webhookRoutePath)).toBe(true);
+
+    const stripped = stripComments(readFileSync(webhookRoutePath, "utf8"));
+
+    // S1: declares an async POST function and hands the request to the handler that checks Stripe's signature.
+    expect(stripped).toMatch(/export\s+async\s+function\s+POST\s*\(/);
+    expect(stripped).toMatch(/\bhandleStripeWebhook\s*\(/);
+    expect(stripped).toMatch(/\bverifyStripeMessage\s*\(/);
+
+    // S2: that POST is the file's one export. No other HTTP method, written as a function or as a constant, and no
+    // setting exported beside it.
+    for (const method of ["GET", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]) {
+      expect(stripped).not.toMatch(new RegExp(`export\\s+(?:async\\s+)?function\\s+${method}\\b`));
+      expect(stripped).not.toMatch(new RegExp(`export\\s+(?:const|let|var)\\s+${method}\\b`));
+    }
+    expect(stripped.match(/\bexport\b/g) ?? []).toHaveLength(1);
+
+    // S3: the same rules as the Clerk webhook. Stripe's own server is never signed in, so a guard of Clerk's or a
+    // redirect here would refuse every real message.
+    expect(stripped).not.toMatch(/\bauth\s*\(/);
+    expect(stripped).not.toMatch(/\bcurrentUser\s*\(/);
+    expect(stripped).not.toMatch(/\bredirect\s*\(/);
+    expect(stripped).not.toMatch(/\bnotFound\s*\(/);
+    expect(stripped).not.toMatch(/\.protect\s*\(/);
+
+    // S4: proxy.ts still runs clerkMiddleware on this route and gates nothing (D-01), as for the Clerk webhook above.
+    const proxySource = stripComments(readFileSync(PROXY_PATH, "utf8"));
+    expect(proxySource).toContain("/(api|trpc)(.*)");
+    expect(proxySource).not.toContain("createRouteMatcher");
+  });
+
   it("the Pro files' route is open to a request and decides for itself: POST only, no guard of Clerk's, no redirect (Phase 26)", () => {
     const proFilesRoutePath = join(APP_DIR, "api", "pro-files", "route.ts");
     expect(existsSync(proFilesRoutePath)).toBe(true);

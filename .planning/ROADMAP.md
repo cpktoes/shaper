@@ -94,7 +94,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 25: One Tier Table Behind Every Check** (completed 2026-12-22, live 2026-12-24) - One tier table and one reader decide every lock and limit, the hand-set `{"plan":"pro"}` mark is retired into the app's own account record, and a switch keeps the live site exactly as it is until go-live
 - [x] **Phase 26: Pro Files Built on the Server** (completed and live 2026-12-24) - The One Long Sheet, STEP, 3D `.dxf` and `.brd` export made on the server and handed only to a shaper whose tier includes them, still saving from the tap in Safari, on an iPhone and from the Home Screen app
 - [x] **Phase 27: Tier Names, the Pricing Page and the Locks in the Page** - The founder names the tiers from a mocked-up pricing page; the pricing page is built from the tier table; every screen gives each tier exactly what it includes, each lock naming the tier that unlocks it — behind the switch (completed 2026-12-26)
-- [ ] **Phase 28: Saved-Board Limits That Never Take a Board Away** - 3 / 25 / 100 boards (none / 5 / all private), checked on the server wherever a board is made, a plain message at the limit, and a downgrade that never deletes, hides or publishes a board — behind the switch
+- [x] **Phase 28: Saved-Board Limits That Never Take a Board Away** - 3 / 25 / 100 boards (none / 5 / all private), checked on the server wherever a board is made, a plain message at the limit, and a downgrade that never deletes, hides or publishes a board — behind the switch
 - [ ] **Phase 29: Paying — Checkout, Managing a Plan and the Emails** - Stripe's hosted checkout, the tier unlocking within seconds on every device, moving up to EPIC, card and cancel in the app, receipts and failed-card notices, the consent record, and the 14-day refund done by hand — all with Stripe's test money
 - [ ] **Phase 30: The Founders' Reward** - Every account made before go-live is a founder: 1 free month of the low tier with no card, then half price kept while the plan never lapses, and every board kept
 - [ ] **Phase 31: Terms, Privacy, a Billing FAQ and Telling the Shapers** - The terms and privacy page rewritten for Stripe, renewals, cancelling, refunds and price changes; a plain-English billing FAQ; and every shaper told what is changing before launch day
@@ -623,7 +623,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 25. One Tier Table Behind Every Check | 8/8 | Complete    | 2026-12-22 |
 | 26. Pro Files Built on the Server | 9/9 | Complete    | 2026-12-24 |
 | 27. Tier Names, the Pricing Page and the Locks in the Page | 16/16 | Complete    | 2026-12-26 |
-| 28. Saved-Board Limits That Never Take a Board Away | 12/12 | In Progress|  |
+| 28. Saved-Board Limits That Never Take a Board Away | 12/12 | Complete | 2026-12-28 |
 | 29. Paying — Checkout, Managing a Plan and the Emails | 2/11 | In Progress|  |
 | 30. The Founders' Reward | 0/0 | Not started | — |
 | 31. Terms, Privacy, a Billing FAQ and Telling the Shapers | 0/0 | Not started | — |

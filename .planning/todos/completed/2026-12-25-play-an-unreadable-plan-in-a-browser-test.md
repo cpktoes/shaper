@@ -21,3 +21,5 @@ the source text. One of those pinned a fault for a while (WR-02, the One Long Sh
 Add a sixth stand-in beside the dev picker's five, never in a production build, that makes the server report the record as
 unreadable for this browser. Then walk the screens once as that shaper: no padlock anywhere, YOUR BRAND's line, the save
 box, the One Long Sheet, the rack's Shop row. Phase 28's board cap needs the same state, so build it there.
+
+**Closed 2026-12-28:** built in Phase 28 (its SUMMARY files) and walked by the founder.

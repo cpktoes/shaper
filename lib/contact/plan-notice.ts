@@ -1,0 +1,195 @@
+/**
+ * The founder's note for a plan change (Phase 29, plan 29-04, D-09). When a shaper starts a paid plan, moves up,
+ * cancels, is refunded in full, has a charge disputed, or is found holding two plans at once, this file builds one
+ * short plain-text email to support@shaperassistant.com and sends it through the Contact form's own Resend call
+ * (`sendWithResend`), exactly as the sign-up note does (`sign-up-notice.ts`).
+ *
+ * **It goes to support@ and nobody else.** No email is ever addressed to a shaper: Stripe sends the receipts and the
+ * failed-card emails, and the app sends the buyer nothing (D-08, D-10). The shaper's address appears only as the
+ * address a reply would go to, so the founder can answer the note and reach them.
+ *
+ * **A note never holds up or fails a plan change.** `notifyFounderOfPlanChange` answers "sent", "skipped" or
+ * "failed" and never throws. `planNotifier` is what a sync is handed: it comes back at once, hands the lookup and the
+ * send on to run after the request is answered, and nothing it does can throw into the sync.
+ *
+ * **Where there is no mail key nothing is sent**, the same rule and the same key as the sign-up note: only the live
+ * site holds Resend's key. On a computer, in a preview and under the browser suite a plan change sends no email.
+ *
+ * What a note carries: the kind of change, the plan's name and how often it is paid, the shaper's name and email
+ * where they could be looked up, Stripe's own customer id (it is what the founder searches Stripe's dashboard by),
+ * and when, in Pacific time. Never the account's own id here, a card, an amount or a key. This file logs nothing
+ * itself; the one line a failed send writes is `sendWithResend`'s, with a status and Resend's error name only.
+ *
+ * A plan's name is read from the tier table, never typed here (`lib/entitlements/names-source.test.ts`).
+ *
+ * No React, Next or Clerk import: lib/contact/ may not import @clerk/ (boundary (d) in delivery.test.ts). The lookup
+ * of who a customer is, and Next's `after`, are handed in by `lib/billing/server-deps.ts`.
+ */
+
+import type { PlanChange, PlanChangeKind } from "@/lib/billing/plan-change";
+import { TIER_NAMES } from "@/lib/entitlements/tier-table";
+import { resolveContactDelivery, sendWithResend, type ContactDelivery } from "./delivery";
+import { CONTACT_EMAIL_PATTERN, CONTACT_LIMITS, CONTACT_RECIPIENT, CONTACT_SENDER, oneLine, type ResendSendBody } from "./message";
+import { formatSignUpTime } from "./sign-up-notice";
+
+export type PlanNoticeOutcome = "sent" | "skipped" | "failed";
+
+/** Who a note is about, as far as it is known. Each is null when it could not be found. */
+export interface PlanNoticeWho {
+  name: string | null;
+  email: string | null;
+  /** Stripe's id for the customer: what the founder looks the account up by in Stripe's dashboard. */
+  stripeCustomerId: string | null;
+}
+
+export const PLAN_NOTICE_COPY = {
+  subjectLead: "Shaper Assistant plan:",
+  planWord: "plan",
+  intervals: { month: "monthly", year: "yearly" },
+  planUnknown: "(not known)",
+  whoUnknown: "(not known)",
+  refundedBefore: "Refunded before: YES. This account has been refunded before.",
+  refundedFirst: "Refunded before: no. This is the first refund on this account.",
+  signOff: "Sent automatically by shaperassistant.com when a plan changes.",
+  kinds: {
+    "new-plan": { subject: "new plan", intro: "A shaper just started a paid plan on Shaper Assistant." },
+    "moved-up": { subject: "moved up", intro: "A shaper just moved up to a higher plan on Shaper Assistant." },
+    cancelled: { subject: "cancelled", intro: "A shaper just cancelled their plan on Shaper Assistant." },
+    "two-plans": {
+      subject: "two plans on one account",
+      intro:
+        "An account on Shaper Assistant now holds two plans at once at Stripe. Look at the account in Stripe: one of the two should be cancelled, and may need refunding.",
+    },
+    refunded: { subject: "refunded", intro: "A charge was refunded in full on Shaper Assistant, and the plan it paid for is ended." },
+    disputed: {
+      subject: "charge disputed",
+      intro: "A shaper's bank has disputed the charge for a plan, so that plan has been ended. The dispute is in Stripe's dashboard.",
+    },
+  },
+} as const satisfies { kinds: Record<PlanChangeKind, { subject: string; intro: string }>; [other: string]: unknown };
+
+/** Stripe's customer ids are `cus_` and plain letters and digits. Anything else is left out of a note rather than printed. */
+const PLAIN_CUSTOMER_ID = /^cus_[A-Za-z0-9_]{1,80}$/;
+
+function capped(text: string, max: number): string {
+  return text.length > max ? text.slice(0, max) : text;
+}
+
+/** "<name> plan, monthly", or null when the plan is not known. The name is the tier table's. */
+function planText(change: PlanChange): string | null {
+  const copy = PLAN_NOTICE_COPY;
+  if (change.tier !== "low" && change.tier !== "high") return null;
+  const named = `${TIER_NAMES[change.tier]} ${copy.planWord}`;
+  const interval = change.interval === "month" || change.interval === "year" ? copy.intervals[change.interval] : null;
+  return interval === null ? named : `${named}, ${interval}`;
+}
+
+/** The exact Resend request: text only (never an `html` key), to support@, reply_to the shaper when their address is usable. */
+export function buildPlanNotice(change: PlanChange, who: PlanNoticeWho, nowMs: number): ResendSendBody {
+  const copy = PLAN_NOTICE_COPY;
+  const words = Object.hasOwn(copy.kinds, change.kind) ? copy.kinds[change.kind] : undefined;
+  if (words === undefined) throw new Error("plan note: a kind of change with no words");
+
+  const plan = planText(change);
+  const name = capped(oneLine(who.name ?? ""), CONTACT_LIMITS.nameMax);
+  const email = capped(oneLine(who.email ?? ""), CONTACT_LIMITS.emailMax);
+  const customer = who.stripeCustomerId !== null && PLAIN_CUSTOMER_ID.test(who.stripeCustomerId) ? who.stripeCustomerId : null;
+
+  const subject = capped(oneLine(`${copy.subjectLead} ${words.subject}${plan === null ? "" : ` (${plan})`}`), CONTACT_LIMITS.subjectMax);
+
+  const lines: string[] = [words.intro, "", `Plan: ${plan ?? copy.planUnknown}`];
+  if (change.kind === "cancelled" && change.endsAt instanceof Date) lines.push(`Ends: ${formatSignUpTime(change.endsAt.getTime())}`);
+  if (change.kind === "refunded") lines.push(change.refundedBefore === true ? copy.refundedBefore : copy.refundedFirst);
+  lines.push(`Name: ${name !== "" ? name : copy.whoUnknown}`, `Email: ${email !== "" ? email : copy.whoUnknown}`);
+  if (customer !== null) lines.push(`Stripe customer: ${customer}`);
+  lines.push(`When: ${formatSignUpTime(nowMs)}`, "", "--", copy.signOff);
+
+  const replyTo = email !== "" && CONTACT_EMAIL_PATTERN.test(email) ? email : CONTACT_RECIPIENT;
+  return { from: CONTACT_SENDER, to: [CONTACT_RECIPIENT], subject, text: lines.join("\n"), reply_to: replyTo };
+}
+
+/**
+ * Sends one note through the Contact form's own Resend call. `none` (no key on this server, or the browser suite's
+ * stand-in switch) is "skipped" with no network; the stand-in never touches the network either. Anything thrown while
+ * building or sending is "failed". Never throws.
+ */
+export async function notifyFounderOfPlanChange(
+  change: PlanChange,
+  who: PlanNoticeWho,
+  deps: { delivery: ContactDelivery; nowMs: number; fetchImpl?: typeof fetch },
+): Promise<PlanNoticeOutcome> {
+  const { delivery } = deps;
+  if (delivery.kind === "none") return "skipped";
+  if (delivery.kind === "stand-in") return delivery.outcome === "sent" ? "sent" : "failed";
+
+  try {
+    const body = buildPlanNotice(change, who, deps.nowMs);
+    const result = await sendWithResend(body, delivery.apiKey, deps.fetchImpl, "plan note");
+    return result.ok ? "sent" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+/**
+ * How a plan note is delivered on this server: the same switch and the same key as the sign-up note, written the way
+ * the Clerk route writes it (`app/api/webhooks/clerk/route.ts`). A note has no browser behind it, so there is no
+ * stand-in choice: with the browser suite's stand-in switched on the real key is never read and nothing is sent.
+ */
+export function planNoticeDeliveryForServer(): ContactDelivery {
+  return resolveContactDelivery({
+    nodeEnv: process.env.NODE_ENV,
+    standInFlag: process.env.SHAPER_CONTACT_STAND_IN,
+    standInChoice: undefined,
+    apiKey: process.env.RESEND_API_KEY,
+  });
+}
+
+/** What a notifier is built from. Each is handed in, so the note can be tested with no Clerk, no Next and no network. */
+export interface PlanNotifierParts {
+  /** Runs the work after the request has been answered. On the server this is Next's `after`. */
+  later: (task: () => Promise<void>) => void;
+  /** How a note is delivered on this server, asked once for each note. */
+  delivery: () => ContactDelivery;
+  /** The name and email of the shaper a Stripe customer belongs to. May throw, or answer nulls. */
+  whoIs: (stripeCustomerId: string) => Promise<{ name: string | null; email: string | null }>;
+  nowMs: () => number;
+  /** The send itself. Left out, it is `notifyFounderOfPlanChange`. */
+  send?: (change: PlanChange, who: PlanNoticeWho, deps: { delivery: ContactDelivery; nowMs: number }) => Promise<PlanNoticeOutcome>;
+}
+
+/**
+ * What every sync is handed as its `notify` (`lib/billing/sync.ts`). It comes back at once: the lookup of who the
+ * customer is and the send are handed to `later`, so neither a shaper's return from Stripe nor the answer to Stripe's
+ * message waits on an email. Nothing is looked up where no note would be sent. A shaper who cannot be looked up is no
+ * reason to lose the note: it goes without their name and email. Nothing here throws, now or afterwards.
+ */
+export function planNotifier(parts: PlanNotifierParts): (change: PlanChange, stripeCustomerId: string) => void {
+  const send = parts.send ?? notifyFounderOfPlanChange;
+
+  return (change, stripeCustomerId) => {
+    const task = async (): Promise<void> => {
+      try {
+        const delivery = parts.delivery();
+        if (delivery.kind === "none") return;
+        const nowMs = parts.nowMs();
+        let who: { name: string | null; email: string | null } = { name: null, email: null };
+        try {
+          who = await parts.whoIs(stripeCustomerId);
+        } catch {
+          // Clerk or the database could not be asked: the founder still hears of the change, by the customer's id.
+        }
+        await send(change, { name: who.name, email: who.email, stripeCustomerId }, { delivery, nowMs });
+      } catch {
+        // A note that cannot be sent is dropped. Nothing is logged: what was thrown could carry a shaper's email.
+      }
+    };
+
+    try {
+      parts.later(task);
+    } catch {
+      // Not inside a request that can run work afterwards: do it now, without waiting on it.
+      void task();
+    }
+  };
+}

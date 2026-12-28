@@ -5,16 +5,16 @@ milestone_name: Turn on Pro
 current_phase: 29
 current_phase_name: Paying — Checkout, Managing a Plan and the Emails
 status: executing
-stopped_at: Phase 29 building (11 plans, 6 waves). Phase 28 built and checked, waiting for the founder's walk (28-WALK.md, 28-UAT.md)
+stopped_at: Phase 29 building (11 plans, 6 waves). Phase 28 complete, the founder's walk passed 2026-12-28; not live yet, goes live with paying
 last_updated: "2026-12-28T16:38:39.125Z"
 last_activity: 2026-12-28
-last_activity_desc: Phase 28 built and checked, waiting for the founder's walk
+last_activity_desc: Phase 28 complete; Phase 29 building, first test-money sitting started
 progress:
   total_phases: 9
-  completed_phases: 4
+  completed_phases: 5
   total_plans: 62
   completed_plans: 51
-  percent: 44
+  percent: 56
 ---
 
 # Project State
@@ -29,11 +29,11 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 ## Current Position
 
 Phase: 29 (Paying — Checkout, Managing a Plan and the Emails) — EXECUTING
-Plan: 1 of 11
+Plan: 3 of 11 (29-01 and 29-02 done; 29-03, 29-04 and 29-11 under way)
 Status: Executing Phase 29
-Last activity: 2026-12-28 — Phase 29 execution started; Phase 28 still waits for the founder's walk (28-UAT.md)
+Last activity: 2026-12-28 — Phase 28 complete (28-UAT.md, 6 of 6); Phase 29's first test-money sitting started
 
-Progress: [████░░░░░░] 44% (v1.8, 4 of 9 phases)
+Progress: [██████░░░░] 56% (v1.8, 5 of 9 phases)
 
 ## Performance Metrics
 
@@ -572,6 +572,7 @@ Recent decisions affecting current work:
 | 261220-k0m | Photo Guide: a Crop Width slider (4"–60", kept as a share of the picked length, back to automatic on a new photo); Pick the Tips: the loupe 25% bigger at the same ×6, the arrow-keys tip ringed on a computer, the hint names the arrows (the founder) | 2026-12-20 | e9071822 | [261220-k0m-crop-width-slider-and-a-25-bigger-loupe](./quick/261220-k0m-crop-width-slider-and-a-25-bigger-loupe/) |
 | 261221-uix | Millennium Foam's revised design files: 19 blanks read their newer file, the 6'11"P its print-matching PLUG file (69.74 L), the 6'1"B drawn from its first file, four new blanks (6'0"CB, 6'9"F, 8'5"HS, 8'5"HT); 234 blanks, 205 from makers' files; every other maker byte-for-byte unchanged; e2e:prod and the production seed wait for Neon (the founder) | 2026-12-22 | 4005842e | [261221-uix-millennium-revised-shape3d-files](./quick/261221-uix-millennium-revised-shape3d-files/) |
 | 261226-svh | The Board Rack's menu says where a board stands and what the press does (Board is private - Make public, Board is public - Make private, or Board is public alone), with GOOD's count of private boards used. LIVE 2026-12-27 as main 6344b1ab | 2026-12-26 | 376c5c2e | [261226-svh-the-rack-menu-says-where-a-board-stands-](./quick/261226-svh-the-rack-menu-says-where-a-board-stands-/) |
+| 261228-f4z | The Shop's name check refuses the forms of its strongest words (-er, -ing and so on) and the common joined-up ones, plain or disguised, and still lets honest names through (Spicy, Groper, Bitchin' Fish). Found on the founder's Phase 28 walk; covers saving, renaming, Make Public, copying, importing and display names. Built on turn-on-pro, not live yet | 2026-12-28 | 3e96bd66 | [261228-f4z-shop-name-check-catches-forms-of-its-str](./quick/261228-f4z-shop-name-check-catches-forms-of-its-str/) |
 | 261226-skr | A belly, vee, Tri-Plane or Rail Roll on Symmetrical (50/50) rails takes its foam off once, not twice, in the litres, 3D and files; RAILS marks the rail from the full board before the cut; BOTTOM says when a cut or a Rail Roll takes no foam; the GUIDE says to cut the rail first. LIVE 2026-12-27 as main 6344b1ab | 2026-12-27 | f2c9bb6a | [261226-skr-belly-bottoms-on-50-50-rails-take-the-fo](./quick/261226-skr-belly-bottoms-on-50-50-rails-take-the-fo/) |
 
 ## Deferred Items

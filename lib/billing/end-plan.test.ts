@@ -1,0 +1,371 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import type Stripe from "stripe";
+import { describe, expect, it, vi } from "vitest";
+import { FAKE_PRODUCT, fakeBilling } from "./__fixtures__/fake-billing";
+import { endPlanForOwner, endPlanOfCharge } from "./end-plan";
+import { LIVE_STATUSES } from "./plan-state";
+import { planEndingStripeOn } from "./stripe-client";
+import { syncFromStripe, type CheckoutParams } from "./sync";
+
+/**
+ * Ending a plan at once (Phase 29, plan 29-04, D-07; T-29-49). A charge refunded in full or disputed with the buyer's
+ * bank ends the plan that charge paid for, and only that one. An account being deleted ends every plan it has.
+ *
+ * Nothing here reaches Stripe: the rules run against the pretend Stripe in `__fixtures__/fake-billing.ts`, and the
+ * four real requests are checked against a pretend SDK client that records what it was asked.
+ */
+
+const USER = "user_test_shaper";
+
+function account() {
+  const fake = fakeBilling();
+  const customerId = fake.stripe.addCustomer(USER);
+  fake.store.addRow(USER, { stripeCustomerId: customerId });
+  return { fake, customerId, row: () => fake.store.rows.get(USER)! };
+}
+
+/** What the two functions are handed: the sync's own dependencies and the four requests that end a plan. */
+const ends = (fake: ReturnType<typeof fakeBilling>) => ({ ...fake.deps, ending: fake.ending });
+
+/** Only what was asked of Stripe to end a plan, in order. */
+const endingCalls = (calls: string[]) => calls.filter((call) => /chargeOf|subscriptionOfCharge|planOf|cancelSubscriptionNow/.test(call));
+
+describe("endPlanOfCharge: the plan a charge paid for is ended, and only that one", () => {
+  it("finds the plan the charge's own bill belongs to and cancels it at once", async () => {
+    const { fake, customerId } = account();
+    const plan = fake.stripe.addSubscription(customerId);
+    const charge = fake.stripe.addCharge(customerId, { subscription: plan });
+
+    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "ended", subscriptionId: plan.id, tier: "low", interval: "month" });
+    expect(plan.status).toBe("canceled");
+    expect(plan.ended_at).not.toBeNull();
+    expect(endingCalls(fake.calls)).toEqual(["stripe.subscriptionOfCharge", "stripe.planOf", "stripe.cancelSubscriptionNow"]);
+  });
+
+  it.each([...LIVE_STATUSES, "paused"] as string[])("a plan that is %s is ended", async (status) => {
+    const { fake, customerId } = account();
+    const plan = fake.stripe.addSubscription(customerId, { status });
+    const charge = fake.stripe.addCharge(customerId, { subscription: plan });
+    expect((await endPlanOfCharge(ends(fake), charge)).outcome).toBe("ended");
+    expect(plan.status).toBe("canceled");
+  });
+
+  it("a charge with no payment behind it that Stripe can name is no plan's bill: nothing is asked and nothing ends", async () => {
+    const { fake, customerId } = account();
+    const plan = fake.stripe.addSubscription(customerId);
+    const charge = fake.stripe.addCharge(customerId, { subscription: null, paymentIntent: null });
+    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "nothing-to-end", subscriptionId: null, tier: null, interval: null });
+    expect(endingCalls(fake.calls)).toEqual([]);
+    expect(plan.status).toBe("active");
+  });
+
+  it("a charge that is no plan's bill ends nothing, whatever plans the customer has", async () => {
+    const { fake, customerId } = account();
+    const plan = fake.stripe.addSubscription(customerId);
+    const charge = fake.stripe.addCharge(customerId, { subscription: null });
+    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "nothing-to-end", subscriptionId: null, tier: null, interval: null });
+    expect(endingCalls(fake.calls)).toEqual(["stripe.subscriptionOfCharge"]);
+    expect(plan.status).toBe("active");
+  });
+
+  it.each([["canceled"], ["incomplete_expired"]])("a plan already %s counts as done: it is not cancelled again", async (status) => {
+    const { fake, customerId } = account();
+    const plan = fake.stripe.addSubscription(customerId, { status });
+    const charge = fake.stripe.addCharge(customerId, { subscription: plan });
+    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "nothing-to-end", subscriptionId: plan.id, tier: "low", interval: "month" });
+    expect(endingCalls(fake.calls)).toEqual(["stripe.subscriptionOfCharge", "stripe.planOf"]);
+  });
+
+  it("the same charge a second time finds nothing left to end", async () => {
+    const { fake, customerId } = account();
+    const plan = fake.stripe.addSubscription(customerId);
+    const charge = fake.stripe.addCharge(customerId, { subscription: plan });
+    expect((await endPlanOfCharge(ends(fake), charge)).outcome).toBe("ended");
+    expect((await endPlanOfCharge(ends(fake), charge)).outcome).toBe("nothing-to-end");
+  });
+
+  it("a plan Stripe no longer has counts as done", async () => {
+    const { fake, customerId } = account();
+    const plan = fake.stripe.addSubscription(customerId);
+    const charge = fake.stripe.addCharge(customerId, { subscription: plan });
+    fake.stripe.subscriptions.length = 0;
+    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "nothing-to-end", subscriptionId: plan.id, tier: null, interval: null });
+    expect(endingCalls(fake.calls)).toEqual(["stripe.subscriptionOfCharge", "stripe.planOf"]);
+  });
+
+  it("a plan that ended between the look and the cancel counts as done", async () => {
+    const { fake, customerId } = account();
+    const plan = fake.stripe.addSubscription(customerId);
+    const charge = fake.stripe.addCharge(customerId, { subscription: plan });
+    const cancel = fake.ending.cancelSubscriptionNow;
+    const racing = {
+      ...fake.ending,
+      cancelSubscriptionNow: async (id: string) => {
+        // Another delivery of the same message got there first.
+        await cancel(id);
+        return cancel(id);
+      },
+    };
+    expect(await endPlanOfCharge({ ending: racing }, charge)).toEqual({ outcome: "nothing-to-end", subscriptionId: plan.id, tier: "low", interval: "month" });
+  });
+
+  it.each([["subscriptionOfCharge"], ["planOf"], ["cancelSubscriptionNow"]] as const)(
+    "any other answer from Stripe (%s fails) is thrown, so the caller can ask for the message again",
+    async (call) => {
+      const { fake, customerId } = account();
+      const plan = fake.stripe.addSubscription(customerId);
+      const charge = fake.stripe.addCharge(customerId, { subscription: plan });
+      fake.stripe.failNext(call, new Error("Stripe is down"));
+      await expect(endPlanOfCharge(ends(fake), charge)).rejects.toThrow("Stripe is down");
+    },
+  );
+
+  it("two live plans, one charge refunded: only that charge's plan is cancelled, and the account reads as the other's tier (T-29-49)", async () => {
+    const { fake, customerId, row } = account();
+    const kept = fake.stripe.addSubscription(customerId, { lookupKey: "low_month" });
+    fake.clock.advance(60_000);
+    const refunded = fake.stripe.addSubscription(customerId, { lookupKey: "high_month" });
+    const charge = fake.stripe.addCharge(customerId, { subscription: refunded, refunded: true });
+    await syncFromStripe(fake.deps, customerId);
+    expect(row()).toMatchObject({ paidTier: "high", paidPlanCount: 2 });
+
+    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "ended", subscriptionId: refunded.id, tier: "high", interval: "month" });
+    expect(refunded.status).toBe("canceled");
+    expect(kept.status).toBe("active");
+    expect(kept.ended_at).toBeNull();
+
+    const after = await syncFromStripe(fake.deps, customerId);
+    expect(row()).toMatchObject({ stripeSubscriptionId: kept.id, paidTier: "low", paidStatus: "active", paidPlanCount: 1 });
+    expect(after.kind === "synced" && after.standing?.tier).toBe("low");
+  });
+
+  it("the other way round: the lower plan's charge refunded leaves the higher one in force", async () => {
+    const { fake, customerId, row } = account();
+    const refunded = fake.stripe.addSubscription(customerId, { lookupKey: "low_month" });
+    const kept = fake.stripe.addSubscription(customerId, { lookupKey: "high_year" });
+    const charge = fake.stripe.addCharge(customerId, { subscription: refunded, refunded: true });
+
+    await endPlanOfCharge(ends(fake), charge);
+    const after = await syncFromStripe(fake.deps, customerId);
+    expect(kept.status).toBe("active");
+    expect(row()).toMatchObject({ stripeSubscriptionId: kept.id, paidTier: "high", paidInterval: "year" });
+    expect(after.kind === "synced" && after.standing?.tier).toBe("high");
+  });
+
+  it("another customer's plan is never touched", async () => {
+    const { fake, customerId } = account();
+    const other = fake.stripe.addCustomer("user_someone_else");
+    const theirs = fake.stripe.addSubscription(other);
+    const mine = fake.stripe.addSubscription(customerId);
+    await endPlanOfCharge(ends(fake), fake.stripe.addCharge(customerId, { subscription: mine }));
+    expect(theirs.status).toBe("active");
+  });
+});
+
+describe("endPlanForOwner: an account that is going away ends everything it has at Stripe", () => {
+  const checkoutFor = (customerId: string): CheckoutParams => ({
+    mode: "subscription",
+    managed_payments: { enabled: true },
+    customer: customerId,
+    client_reference_id: USER,
+    line_items: [{ price: "price_fake_low_month", quantity: 1 }],
+    metadata: {},
+    subscription_data: { metadata: {} },
+    success_url: "https://www.shaperassistant.com/pricing",
+    cancel_url: "https://www.shaperassistant.com/pricing",
+    expires_at: 0,
+  });
+
+  it("cancels every plan that has not ended and expires every open checkout", async () => {
+    const { fake, customerId } = account();
+    const first = fake.stripe.addSubscription(customerId);
+    const second = fake.stripe.addSubscription(customerId, { lookupKey: "high_month", status: "past_due" });
+    const ended = fake.stripe.addSubscription(customerId, { status: "canceled" });
+    const open = await fake.deps.stripe.createCheckoutSession(checkoutFor(customerId), "key-one");
+    fake.calls.length = 0;
+
+    expect(await endPlanForOwner(ends(fake), USER)).toEqual({ kind: "done", plansEnded: 2, checkoutsExpired: 1 });
+    expect(first.status).toBe("canceled");
+    expect(second.status).toBe("canceled");
+    expect(fake.stripe.sessions.find((session) => session.id === open.id)?.status).toBe("expired");
+    // The plan that had already ended is not cancelled again.
+    expect(fake.calls.filter((call) => call === "stripe.cancelSubscriptionNow")).toHaveLength(2);
+    expect(ended.status).toBe("canceled");
+  });
+
+  it("checkouts are closed before plans are listed, so a plan paid for a moment earlier is still found and ended", async () => {
+    const { fake, customerId } = account();
+    fake.stripe.addSubscription(customerId);
+    await fake.deps.stripe.createCheckoutSession(checkoutFor(customerId), "key-one");
+    fake.calls.length = 0;
+    await endPlanForOwner(ends(fake), USER);
+    const order = fake.calls.filter((call) => /expireCheckoutSession|listSubscriptions/.test(call));
+    expect(order).toEqual(["stripe.expireCheckoutSession", "stripe.listSubscriptions"]);
+  });
+
+  it("a checkout that can no longer be closed (paid or expired a moment ago) does not stop the rest", async () => {
+    const { fake, customerId } = account();
+    const plan = fake.stripe.addSubscription(customerId);
+    await fake.deps.stripe.createCheckoutSession(checkoutFor(customerId), "key-one");
+    fake.stripe.failNext("expireCheckoutSession", new Error("only an open checkout can be expired"));
+    expect(await endPlanForOwner(ends(fake), USER)).toEqual({ kind: "done", plansEnded: 1, checkoutsExpired: 0 });
+    expect(plan.status).toBe("canceled");
+  });
+
+  it("an account with no record, or with no customer at Stripe, has nothing to end and Stripe is not asked", async () => {
+    const fake = fakeBilling();
+    expect(await endPlanForOwner(ends(fake), USER)).toEqual({ kind: "no-customer" });
+    fake.store.addRow(USER);
+    expect(await endPlanForOwner(ends(fake), USER)).toEqual({ kind: "no-customer" });
+    expect(fake.calls.filter((call) => call.startsWith("stripe."))).toEqual([]);
+  });
+
+  it("a customer Stripe no longer has counts as done", async () => {
+    const { fake, customerId } = account();
+    fake.stripe.addSubscription(customerId);
+    fake.stripe.loseCustomer(customerId);
+    expect(await endPlanForOwner(ends(fake), USER)).toEqual({ kind: "done", plansEnded: 0, checkoutsExpired: 0 });
+    expect(fake.calls).not.toContain("stripe.cancelSubscriptionNow");
+    expect(fake.calls).not.toContain("stripe.openCheckoutSessions");
+  });
+
+  it("another account's plans and checkouts are left alone", async () => {
+    const { fake, customerId } = account();
+    fake.stripe.addSubscription(customerId);
+    const other = fake.stripe.addCustomer("user_someone_else");
+    fake.store.addRow("user_someone_else", { stripeCustomerId: other });
+    const theirs = fake.stripe.addSubscription(other);
+    const theirCheckout = await fake.deps.stripe.createCheckoutSession(checkoutFor(other), "key-theirs");
+    await endPlanForOwner(ends(fake), USER);
+    expect(theirs.status).toBe("active");
+    expect(fake.stripe.sessions.find((session) => session.id === theirCheckout.id)?.status).toBe("open");
+  });
+
+  it("a plan that could not be cancelled is thrown, so the caller knows it is not done", async () => {
+    const { fake, customerId } = account();
+    fake.stripe.addSubscription(customerId);
+    fake.stripe.failNext("cancelSubscriptionNow", new Error("Stripe is down"));
+    await expect(endPlanForOwner(ends(fake), USER)).rejects.toThrow("Stripe is down");
+  });
+
+  it("run a second time it finds nothing left", async () => {
+    const { fake, customerId } = account();
+    fake.stripe.addSubscription(customerId);
+    await endPlanForOwner(ends(fake), USER);
+    expect(await endPlanForOwner(ends(fake), USER)).toEqual({ kind: "done", plansEnded: 0, checkoutsExpired: 0 });
+  });
+});
+
+describe("the four real requests, against a pretend SDK client", () => {
+  const missing = () => Object.assign(new Error("No such thing"), { type: "StripeInvalidRequestError", code: "resource_missing" });
+  const down = () => Object.assign(new Error("Stripe is down"), { type: "StripeAPIError" });
+
+  function pretendClient(parts: Record<string, unknown>) {
+    return parts as unknown as Stripe;
+  }
+
+  it("a charge is read by its id and cut down to what the app reads", async () => {
+    const retrieve = vi.fn(async () => ({
+      id: "ch_test_1",
+      customer: "cus_test_1",
+      payment_intent: "pi_test_1",
+      refunded: true,
+      amount: 600,
+      amount_refunded: 600,
+      billing_details: { email: "shaper@example.com" },
+    }));
+    const ending = planEndingStripeOn(pretendClient({ charges: { retrieve } }));
+    expect(await ending.chargeOf("ch_test_1")).toEqual({ id: "ch_test_1", customer: "cus_test_1", paymentIntent: "pi_test_1", refunded: true });
+    expect(retrieve).toHaveBeenCalledExactlyOnceWith("ch_test_1");
+  });
+
+  it("a customer or a payment Stripe sent along whole is read by its id, and one that is missing is null", async () => {
+    const whole = planEndingStripeOn(
+      pretendClient({ charges: { retrieve: async () => ({ id: "ch_test_1", customer: { id: "cus_test_1" }, payment_intent: { id: "pi_test_1" }, refunded: false, amount: 600, amount_refunded: 0 }) } }),
+    );
+    expect(await whole.chargeOf("ch_test_1")).toMatchObject({ customer: "cus_test_1", paymentIntent: "pi_test_1", refunded: false });
+    const bare = planEndingStripeOn(pretendClient({ charges: { retrieve: async () => ({ id: "ch_test_2", customer: null, payment_intent: null, refunded: false, amount: 600, amount_refunded: 0 }) } }));
+    expect(await bare.chargeOf("ch_test_2")).toMatchObject({ customer: null, paymentIntent: null });
+  });
+
+  it("a charge Stripe does not have is null, and any other failure is thrown", async () => {
+    expect(await planEndingStripeOn(pretendClient({ charges: { retrieve: async () => Promise.reject(missing()) } })).chargeOf("ch_none")).toBeNull();
+    await expect(planEndingStripeOn(pretendClient({ charges: { retrieve: async () => Promise.reject(down()) } })).chargeOf("ch_test_1")).rejects.toThrow("Stripe is down");
+  });
+
+  it("the plan behind a payment is found through the bill that payment paid", async () => {
+    const list = vi.fn(async () => ({
+      data: [{ invoice: { id: "in_test_1", parent: { type: "subscription_details", subscription_details: { subscription: "sub_test_1" } } } }],
+    }));
+    const ending = planEndingStripeOn(pretendClient({ invoicePayments: { list } }));
+    expect(await ending.subscriptionOfCharge("pi_test_1")).toBe("sub_test_1");
+    expect(list).toHaveBeenCalledExactlyOnceWith({ payment: { type: "payment_intent", payment_intent: "pi_test_1" }, expand: ["data.invoice"], limit: 100 });
+  });
+
+  it.each([
+    ["a plan Stripe sent along whole", [{ invoice: { id: "in_1", parent: { subscription_details: { subscription: { id: "sub_test_2" } } } } }], "sub_test_2"],
+    ["no bill at all", [], null],
+    ["a bill that is no plan's (a one-off)", [{ invoice: { id: "in_1", parent: null } }], null],
+    ["a bill that was not sent along", [{ invoice: "in_1" }], null],
+    ["a deleted bill", [{ invoice: { id: "in_1", deleted: true } }], null],
+    ["the first bill a one-off and the second a plan's", [{ invoice: { id: "in_1", parent: null } }, { invoice: { id: "in_2", parent: { subscription_details: { subscription: "sub_test_3" } } } }], "sub_test_3"],
+  ])("%s", async (_name, data, expected) => {
+    const ending = planEndingStripeOn(pretendClient({ invoicePayments: { list: async () => ({ data }) } }));
+    expect(await ending.subscriptionOfCharge("pi_test_1")).toBe(expected);
+  });
+
+  it("a plan is read by its id, cut down as the sync reads one; a plan Stripe does not have is null; any other failure is thrown", async () => {
+    const retrieve = vi.fn(async () => ({
+      id: "sub_test_1",
+      status: "past_due",
+      created: 1_800_000_000,
+      cancel_at: null,
+      cancel_at_period_end: false,
+      canceled_at: null,
+      ended_at: null,
+      latest_invoice: "in_test_1",
+      customer: "cus_test_1",
+      items: { data: [{ current_period_start: 1_800_000_000, current_period_end: 1_802_592_000, price: { product: FAKE_PRODUCT.high, recurring: { interval: "year" } } }] },
+    }));
+    const plan = await planEndingStripeOn(pretendClient({ subscriptions: { retrieve } })).planOf("sub_test_1");
+    expect(plan).toMatchObject({ id: "sub_test_1", status: "past_due", items: { data: [{ price: { product: FAKE_PRODUCT.high, recurring: { interval: "year" } } }] } });
+    expect(plan).not.toHaveProperty("customer");
+    expect(retrieve).toHaveBeenCalledExactlyOnceWith("sub_test_1");
+    expect(await planEndingStripeOn(pretendClient({ subscriptions: { retrieve: async () => Promise.reject(missing()) } })).planOf("sub_none")).toBeNull();
+    await expect(planEndingStripeOn(pretendClient({ subscriptions: { retrieve: async () => Promise.reject(down()) } })).planOf("sub_test_1")).rejects.toThrow("Stripe is down");
+  });
+
+  it("a plan is cancelled at once, with no part bill and no final bill", async () => {
+    const cancel = vi.fn(async () => ({ id: "sub_test_1", status: "canceled" }));
+    expect(await planEndingStripeOn(pretendClient({ subscriptions: { cancel } })).cancelSubscriptionNow("sub_test_1")).toBe(true);
+    expect(cancel).toHaveBeenCalledExactlyOnceWith("sub_test_1", { prorate: false, invoice_now: false });
+  });
+
+  it("cancelling a plan Stripe no longer has answers false, and any other failure is thrown", async () => {
+    expect(await planEndingStripeOn(pretendClient({ subscriptions: { cancel: async () => Promise.reject(missing()) } })).cancelSubscriptionNow("sub_none")).toBe(false);
+    await expect(planEndingStripeOn(pretendClient({ subscriptions: { cancel: async () => Promise.reject(down()) } })).cancelSubscriptionNow("sub_test_1")).rejects.toThrow("Stripe is down");
+  });
+
+  it("there are exactly four, and none of them refunds, charges or changes a price", () => {
+    expect(Object.keys(planEndingStripeOn(pretendClient({}))).sort()).toEqual(["cancelSubscriptionNow", "chargeOf", "planOf", "subscriptionOfCharge"]);
+    const source = readFileSync(resolve(process.cwd(), "lib/billing/stripe-client.ts"), "utf8");
+    const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+    expect(code).not.toMatch(/\.refunds\b|\.charges\.(create|update|capture)|\.subscriptions\.(create|update)\b|\.disputes\b/);
+  });
+});
+
+describe("the file itself", () => {
+  const source = readFileSync(resolve(process.cwd(), "lib/billing/end-plan.ts"), "utf8");
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+
+  it("imports no SDK, no database connection and no framework: its Stripe requests arrive in deps", () => {
+    const imports = [...code.matchAll(/\bfrom\s*["']([^"']+)["']/g)].map((found) => found[1]);
+    expect(imports.filter((name) => !/^\.\/(sync|plan-state|stripe-catalog)$|^@\/lib\/db\/billing-writes$/.test(name))).toEqual([]);
+    expect(code).not.toMatch(/process\.env|console\.|Date\.now\(\)|new Date\(\)/);
+  });
+
+  it("decides nothing about whether a refund was due: it reads no amount and no date", () => {
+    expect(code).not.toMatch(/amountRefunded|\.amount\b|periodEnd|created/);
+  });
+});

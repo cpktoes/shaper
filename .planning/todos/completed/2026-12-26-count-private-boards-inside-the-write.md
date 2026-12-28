@@ -21,3 +21,4 @@ resolves_phase: 28
    should not depend on it.
 3. ~~Each save's answer could carry the board's Shop state.~~ Done in Phase 27 (`a8f1ee49`): every save of a saved board
    now answers with where it stands, and the open board takes it.
+**Closed 2026-12-28:** built in Phase 28 (its SUMMARY files) and walked by the founder.

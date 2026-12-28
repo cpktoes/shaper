@@ -1,0 +1,344 @@
+import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { PlanChange } from "@/lib/billing/plan-change";
+import { TIER_NAMES } from "@/lib/entitlements/tier-table";
+import { RESEND_SEND_URL } from "./delivery";
+import { CONTACT_LIMITS, CONTACT_RECIPIENT, CONTACT_SENDER } from "./message";
+import {
+  PLAN_NOTICE_COPY,
+  buildPlanNotice,
+  notifyFounderOfPlanChange,
+  planNoticeDeliveryForServer,
+  planNotifier,
+  type PlanNoticeWho,
+} from "./plan-notice";
+
+/**
+ * The founder's note for a plan change (Phase 29, plan 29-04, D-09): one short plain-text email to support@ for each
+ * new plan, move up, cancellation, refund, disputed charge and doubled plan. The Pacific-time strings are literals, as
+ * in sign-up-notice.test.ts, never worked out again inside the test. A plan's name is read from the tier table.
+ */
+
+const NOW_WINTER = Date.UTC(2026, 11, 1, 20, 0);
+const WHEN_WINTER = "Tuesday, December 1, 2026 at 12:00 PM PST (Pacific time)";
+const ENDS = new Date(Date.UTC(2026, 9, 10, 21, 15));
+const ENDS_TEXT = "Saturday, October 10, 2026 at 2:15 PM PDT (Pacific time)";
+const USER_ID = "user_test_2abc";
+const CUSTOMER = "cus_test_shaper";
+
+const JANE: PlanNoticeWho = { name: "Jane Shaper", email: "jane@example.com", stripeCustomerId: CUSTOMER };
+const NOBODY: PlanNoticeWho = { name: null, email: null, stripeCustomerId: null };
+
+const NEW_PLAN: PlanChange = { kind: "new-plan", tier: "low", interval: "month" };
+
+describe("buildPlanNotice", () => {
+  it("builds the exact email for a new plan", () => {
+    const body = buildPlanNotice(NEW_PLAN, JANE, NOW_WINTER);
+    expect(body).toEqual({
+      from: CONTACT_SENDER,
+      to: [CONTACT_RECIPIENT],
+      subject: `Shaper Assistant plan: new plan (${TIER_NAMES.low} plan, monthly)`,
+      text: [
+        "A shaper just started a paid plan on Shaper Assistant.",
+        "",
+        `Plan: ${TIER_NAMES.low} plan, monthly`,
+        "Name: Jane Shaper",
+        "Email: jane@example.com",
+        `Stripe customer: ${CUSTOMER}`,
+        `When: ${WHEN_WINTER}`,
+        "",
+        "--",
+        "Sent automatically by shaperassistant.com when a plan changes.",
+      ].join("\n"),
+      reply_to: "jane@example.com",
+    });
+  });
+
+  it("goes to support@ and nobody else, from the site's own sender, as text only", () => {
+    for (const kind of ["new-plan", "moved-up", "cancelled", "two-plans", "refunded", "disputed"] as const) {
+      const body = buildPlanNotice({ kind, tier: "high", interval: "year" }, JANE, NOW_WINTER);
+      expect(body.to, kind).toEqual([CONTACT_RECIPIENT]);
+      expect(body.from, kind).toBe(CONTACT_SENDER);
+      expect("html" in body, kind).toBe(false);
+      expect(Object.keys(body).sort(), kind).toEqual(["from", "reply_to", "subject", "text", "to"]);
+    }
+  });
+
+  it("no email is ever addressed to the shaper: their address is only where a reply would go (D-08)", () => {
+    const body = buildPlanNotice(NEW_PLAN, JANE, NOW_WINTER);
+    expect(body.to).not.toContain("jane@example.com");
+    expect(JSON.stringify({ to: body.to, from: body.from })).not.toContain("jane@example.com");
+  });
+
+  it.each([
+    ["moved-up", "moved up", "A shaper just moved up to a higher plan on Shaper Assistant."],
+    ["cancelled", "cancelled", "A shaper just cancelled their plan on Shaper Assistant."],
+    ["disputed", "charge disputed", "A shaper's bank has disputed the charge for a plan, so that plan has been ended. The dispute is in Stripe's dashboard."],
+  ] as const)("%s: the subject names the kind and the plan, and the body says what happened", (kind, word, intro) => {
+    const body = buildPlanNotice({ kind, tier: "high", interval: "year" }, JANE, NOW_WINTER);
+    expect(body.subject).toBe(`Shaper Assistant plan: ${word} (${TIER_NAMES.high} plan, yearly)`);
+    expect(body.text.split("\n")[0]).toBe(intro);
+    expect(body.text).toContain(`Plan: ${TIER_NAMES.high} plan, yearly`);
+    expect(body.text).toContain(`When: ${WHEN_WINTER}`);
+  });
+
+  it("a cancellation says the day the plan ends, in Pacific time", () => {
+    const body = buildPlanNotice({ kind: "cancelled", tier: "low", interval: "month", endsAt: ENDS }, JANE, NOW_WINTER);
+    expect(body.text).toContain(`Ends: ${ENDS_TEXT}`);
+    expect(buildPlanNotice({ kind: "cancelled", tier: "low", interval: "month" }, JANE, NOW_WINTER).text).not.toContain("Ends:");
+  });
+
+  it("two plans on one account: it says to look at the account in Stripe", () => {
+    const body = buildPlanNotice({ kind: "two-plans", tier: "high", interval: "month" }, JANE, NOW_WINTER);
+    expect(body.subject).toBe(`Shaper Assistant plan: two plans on one account (${TIER_NAMES.high} plan, monthly)`);
+    expect(body.text.split("\n")[0]).toBe(
+      "An account on Shaper Assistant now holds two plans at once at Stripe. Look at the account in Stripe: one of the two should be cancelled, and may need refunding.",
+    );
+    expect(body.text).toContain(`Stripe customer: ${CUSTOMER}`);
+  });
+
+  it("a refund says whether this account was refunded before, either way", () => {
+    const first = buildPlanNotice({ kind: "refunded", tier: "low", interval: "month", refundedBefore: false }, JANE, NOW_WINTER);
+    const again = buildPlanNotice({ kind: "refunded", tier: "low", interval: "month", refundedBefore: true }, JANE, NOW_WINTER);
+    expect(first.subject).toBe(`Shaper Assistant plan: refunded (${TIER_NAMES.low} plan, monthly)`);
+    expect(first.text.split("\n")[0]).toBe("A charge was refunded in full on Shaper Assistant, and the plan it paid for is ended.");
+    expect(first.text).toContain("Refunded before: no. This is the first refund on this account.");
+    expect(again.text).toContain("Refunded before: YES. This account has been refunded before.");
+    expect(first.text).not.toContain("Refunded before: YES");
+    // Only a refund's note carries the line.
+    expect(buildPlanNotice(NEW_PLAN, JANE, NOW_WINTER).text).not.toContain("Refunded before");
+  });
+
+  it("a plan that is not known is said to be not known, and no name is made up for it", () => {
+    const body = buildPlanNotice({ kind: "refunded", tier: null, interval: null, refundedBefore: false }, JANE, NOW_WINTER);
+    expect(body.subject).toBe("Shaper Assistant plan: refunded");
+    expect(body.text).toContain("Plan: (not known)");
+    const half = buildPlanNotice({ kind: "new-plan", tier: "high", interval: null }, JANE, NOW_WINTER);
+    expect(half.text).toContain(`Plan: ${TIER_NAMES.high} plan\n`);
+  });
+
+  it("a shaper who could not be looked up: the note goes without them, and replies come back to support@", () => {
+    const body = buildPlanNotice(NEW_PLAN, NOBODY, NOW_WINTER);
+    expect(body.text).toContain("Name: (not known)");
+    expect(body.text).toContain("Email: (not known)");
+    expect(body.text).not.toContain("Stripe customer:");
+    expect(body.reply_to).toBe(CONTACT_RECIPIENT);
+  });
+
+  it("replies to support@ itself when the account's email is not a usable address", () => {
+    expect(buildPlanNotice(NEW_PLAN, { ...JANE, email: "not an email" }, NOW_WINTER).reply_to).toBe(CONTACT_RECIPIENT);
+  });
+
+  it("a name with line breaks in it cannot add a header or a line of its own, and is cut to length", () => {
+    const body = buildPlanNotice(NEW_PLAN, { ...JANE, name: `Jane\r\nBcc: evil@example.com ${"z".repeat(300)}` }, NOW_WINTER);
+    expect(body.subject).not.toMatch(/[\r\n]/);
+    const nameLine = body.text.split("\n").find((line) => line.startsWith("Name: "))!;
+    expect(nameLine.length).toBeLessThanOrEqual("Name: ".length + CONTACT_LIMITS.nameMax);
+    expect(body.text.split("\n").filter((line) => line.startsWith("Bcc:"))).toEqual([]);
+  });
+
+  it("a customer id that is not a plain id is left out rather than printed", () => {
+    const body = buildPlanNotice(NEW_PLAN, { ...JANE, stripeCustomerId: "cus_x\nBcc: evil@example.com" }, NOW_WINTER);
+    expect(body.text).not.toContain("Stripe customer:");
+    expect(body.text).not.toContain("evil@example.com");
+  });
+
+  it("never carries the account's own id", () => {
+    const body = buildPlanNotice(NEW_PLAN, { ...JANE, clerkUserId: USER_ID } as PlanNoticeWho, NOW_WINTER);
+    expect(JSON.stringify(body)).not.toContain(USER_ID);
+  });
+
+  it("every plan name in a note is read from the tier table", () => {
+    for (const tier of ["low", "high"] as const) {
+      expect(buildPlanNotice({ kind: "new-plan", tier, interval: "month" }, JANE, NOW_WINTER).text).toContain(`Plan: ${TIER_NAMES[tier]} plan, monthly`);
+    }
+  });
+
+  it("has words for all six kinds", () => {
+    expect(Object.keys(PLAN_NOTICE_COPY.kinds).sort()).toEqual(["cancelled", "disputed", "moved-up", "new-plan", "refunded", "two-plans"]);
+  });
+});
+
+function fakeFetch(response: { ok: boolean; status: number; json: () => Promise<unknown> }) {
+  return vi.fn().mockResolvedValue(response);
+}
+
+describe("notifyFounderOfPlanChange", () => {
+  const nowMs = NOW_WINTER;
+
+  it("with no delivery it is 'skipped' and the network is never touched", async () => {
+    const fetchImpl = vi.fn();
+    expect(await notifyFounderOfPlanChange(NEW_PLAN, JANE, { delivery: { kind: "none" }, nowMs, fetchImpl })).toBe("skipped");
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("the stand-in answers as it is told and never touches the network", async () => {
+    const fetchImpl = vi.fn();
+    expect(await notifyFounderOfPlanChange(NEW_PLAN, JANE, { delivery: { kind: "stand-in", outcome: "sent" }, nowMs, fetchImpl })).toBe("sent");
+    expect(await notifyFounderOfPlanChange(NEW_PLAN, JANE, { delivery: { kind: "stand-in", outcome: "failed" }, nowMs, fetchImpl })).toBe("failed");
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("with Resend's key and a 200 { id } it is 'sent', with one request to Resend's address carrying the note", async () => {
+    const fetchImpl = fakeFetch({ ok: true, status: 200, json: async () => ({ id: "re_1" }) });
+    const outcome = await notifyFounderOfPlanChange(NEW_PLAN, JANE, { delivery: { kind: "resend", apiKey: "re-made-up-for-a-unit-test" }, nowMs, fetchImpl });
+    expect(outcome).toBe("sent");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl.mock.calls[0][0]).toBe(RESEND_SEND_URL);
+    expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toEqual(buildPlanNotice(NEW_PLAN, JANE, nowMs));
+  });
+
+  it("a 500 is 'failed', with one log line that names the plan note and carries nothing about the shaper", async () => {
+    const fetchImpl = fakeFetch({ ok: false, status: 500, json: async () => ({ name: "application_error", message: "jane@example.com" }) });
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const outcome = await notifyFounderOfPlanChange(NEW_PLAN, JANE, { delivery: { kind: "resend", apiKey: "re-made-up-for-a-unit-test" }, nowMs, fetchImpl });
+    expect(outcome).toBe("failed");
+    expect(spy).toHaveBeenCalledExactlyOnceWith("Shaper: plan note did not send", { status: 500, errorName: "application_error" });
+    expect(JSON.stringify(spy.mock.calls)).not.toContain("jane@example.com");
+    expect(JSON.stringify(spy.mock.calls)).not.toContain(CUSTOMER);
+    spy.mockRestore();
+  });
+
+  it("a fetch that throws is 'failed', and nothing is thrown", async () => {
+    const fetchImpl = vi.fn().mockRejectedValue(new Error("network down"));
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(notifyFounderOfPlanChange(NEW_PLAN, JANE, { delivery: { kind: "resend", apiKey: "re-made-up-for-a-unit-test" }, nowMs, fetchImpl })).resolves.toBe("failed");
+    spy.mockRestore();
+  });
+
+  it("a change it cannot put into words is 'failed', and nothing is thrown", async () => {
+    const fetchImpl = vi.fn();
+    const odd = { kind: "something-else", tier: "low", interval: "month" } as unknown as PlanChange;
+    await expect(notifyFounderOfPlanChange(odd, JANE, { delivery: { kind: "resend", apiKey: "re-made-up-for-a-unit-test" }, nowMs, fetchImpl })).resolves.toBe("failed");
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe("planNoticeDeliveryForServer: the same switch and the same key as the sign-up note", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("no key on this server: nothing is sent", () => {
+    vi.stubEnv("SHAPER_CONTACT_STAND_IN", "");
+    vi.stubEnv("RESEND_API_KEY", "");
+    expect(planNoticeDeliveryForServer()).toEqual({ kind: "none" });
+  });
+
+  it("with Resend's key it is sent through Resend", () => {
+    vi.stubEnv("SHAPER_CONTACT_STAND_IN", "");
+    vi.stubEnv("RESEND_API_KEY", "  re-made-up-for-a-unit-test  ");
+    expect(planNoticeDeliveryForServer()).toEqual({ kind: "resend", apiKey: "re-made-up-for-a-unit-test" });
+  });
+
+  it("with the browser suite's stand-in switched on the real key is never read: a note has no cookie, so it is skipped", () => {
+    vi.stubEnv("SHAPER_CONTACT_STAND_IN", "1");
+    vi.stubEnv("RESEND_API_KEY", "re-made-up-for-a-unit-test");
+    expect(planNoticeDeliveryForServer()).toEqual({ kind: "none" });
+  });
+
+  it("is written as the Clerk route writes it: the literal reads, and no stand-in choice", () => {
+    const source = readFileSync(new URL("./plan-notice.ts", import.meta.url), "utf8");
+    expect(source).toContain("nodeEnv: process.env.NODE_ENV");
+    expect(source).toContain("standInFlag: process.env.SHAPER_CONTACT_STAND_IN");
+    expect(source).toContain("standInChoice: undefined");
+    expect(source).toContain("apiKey: process.env.RESEND_API_KEY");
+  });
+});
+
+describe("planNotifier: what every sync is handed", () => {
+  const RESEND = { kind: "resend", apiKey: "re-made-up-for-a-unit-test" } as const;
+
+  function setUp(overrides: Partial<Parameters<typeof planNotifier>[0]> = {}) {
+    const tasks: (() => Promise<void>)[] = [];
+    const whoIs = vi.fn(async () => ({ name: "Jane Shaper", email: "jane@example.com" }));
+    const send = vi.fn(async () => "sent" as const);
+    const notify = planNotifier({ later: (task) => void tasks.push(task), delivery: () => RESEND, whoIs, nowMs: () => NOW_WINTER, send, ...overrides });
+    return { notify, tasks, whoIs, send };
+  }
+
+  it("nothing is looked up and nothing is sent while the request is being answered: the work is handed on for afterwards", async () => {
+    const { notify, tasks, whoIs, send } = setUp();
+    expect(notify(NEW_PLAN, CUSTOMER)).toBeUndefined();
+    expect(tasks).toHaveLength(1);
+    expect(whoIs).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+
+    await tasks[0]();
+    expect(whoIs).toHaveBeenCalledExactlyOnceWith(CUSTOMER);
+    expect(send).toHaveBeenCalledExactlyOnceWith(NEW_PLAN, { name: "Jane Shaper", email: "jane@example.com", stripeCustomerId: CUSTOMER }, { delivery: RESEND, nowMs: NOW_WINTER });
+  });
+
+  it("where no mail key is set nobody is looked up and nothing is sent", async () => {
+    const { notify, tasks, whoIs, send } = setUp({ delivery: () => ({ kind: "none" }) });
+    notify(NEW_PLAN, CUSTOMER);
+    await tasks[0]();
+    expect(whoIs).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("when the shaper cannot be looked up the note goes without their name and email", async () => {
+    const { notify, tasks, send } = setUp({ whoIs: vi.fn(async () => Promise.reject(new Error("Clerk is down"))) });
+    notify(NEW_PLAN, CUSTOMER);
+    await tasks[0]();
+    expect(send).toHaveBeenCalledExactlyOnceWith(NEW_PLAN, { name: null, email: null, stripeCustomerId: CUSTOMER }, { delivery: RESEND, nowMs: NOW_WINTER });
+  });
+
+  it("a send that throws, a delivery that cannot be read or a clock that fails: nothing is thrown, now or afterwards", async () => {
+    const failing = [
+      setUp({ send: vi.fn(async () => Promise.reject(new Error("the mail is down"))) }),
+      setUp({
+        delivery: () => {
+          throw new Error("no settings");
+        },
+      }),
+      setUp({
+        nowMs: () => {
+          throw new Error("no clock");
+        },
+      }),
+    ];
+    for (const { notify, tasks } of failing) {
+      expect(() => notify(NEW_PLAN, CUSTOMER)).not.toThrow();
+      await expect(tasks[0]()).resolves.toBeUndefined();
+    }
+  });
+
+  it("where the work cannot be handed on for afterwards it is done straight away, and still nothing is thrown", async () => {
+    const whoIs = vi.fn(async () => ({ name: null, email: null }));
+    const send = vi.fn(async () => "sent" as const);
+    const notify = planNotifier({
+      later: () => {
+        throw new Error("not inside a request");
+      },
+      delivery: () => RESEND,
+      whoIs,
+      nowMs: () => NOW_WINTER,
+      send,
+    });
+    expect(() => notify(NEW_PLAN, CUSTOMER)).not.toThrow();
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  });
+
+  it("each change is its own note", async () => {
+    const { notify, tasks, send } = setUp();
+    notify(NEW_PLAN, CUSTOMER);
+    notify({ kind: "cancelled", tier: "low", interval: "month", endsAt: ENDS }, CUSTOMER);
+    for (const task of tasks) await task();
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("boundary: the plan note keeps to what lib/contact/ allows", () => {
+  it("imports nothing from react, next or @clerk/, and nothing that reaches Stripe", () => {
+    const source = readFileSync(new URL("./plan-notice.ts", import.meta.url), "utf8");
+    expect(source).not.toMatch(/from\s+["'](react|next|@clerk\/)/);
+    const imports = [...source.matchAll(/\bfrom\s*["']([^"']+)["']/g)].map((found) => found[1]);
+    expect(imports.sort()).toEqual(["./delivery", "./message", "./sign-up-notice", "@/lib/billing/plan-change", "@/lib/entitlements/tier-table"].sort());
+  });
+
+  it("logs nothing itself: the one line a failure writes is the sender's, with a status and an error's name", () => {
+    const source = readFileSync(new URL("./plan-notice.ts", import.meta.url), "utf8");
+    expect(source.replace(/\/\*[\s\S]*?\*\//g, "")).not.toMatch(/console\./);
+  });
+});
