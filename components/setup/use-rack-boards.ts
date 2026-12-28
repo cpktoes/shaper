@@ -1,12 +1,16 @@
 "use client";
 
 /**
- * Every board on the Board Rack (Phase 15), worked out once per list change: its card numbers and
- * its rack art — the board standing on its tail and turning — from its OWN data through
- * `rackBoardFigures`, the same pipeline the server already ran on it and the same one TEMPLATE and
- * ROCKER draw from. A saved board reads its own stored snapshot; the unsaved board reads the design
- * store's own fields, live. Nothing here is a cached picture: the paths the rack draws are computed
- * from these figures every time the rack draws (R1, the SPEC's prohibition).
+ * Every board on the Board Rack (Phase 15): its card numbers and its rack art, the board standing on
+ * its tail and turning, from its OWN data through the same pipeline TEMPLATE and ROCKER draw from.
+ *
+ * A saved board's numbers come with it from the server, which works them out from the stored board on
+ * every request (Phase 28, D-19); only its art is worked out here, from its own stored snapshot, once
+ * per list change. Working the litres out again on the page was nearly all of the wait on a rack of a
+ * hundred boards: about two seconds of a phone standing still. The unsaved board has no stored row, so
+ * both its numbers and its art are worked out here, live from the design store's own fields. Nothing
+ * here is a cached picture: the paths the rack draws are computed from these figures every time the
+ * rack draws (R1, the SPEC's prohibition).
  *
  * A board whose figures can't be worked out is dropped (not drawn, not counted, not a gap) and
  * logged, never thrown during render — so one bad board can never take the home page down, the one
@@ -17,9 +21,9 @@
 import { useMemo } from "react";
 import { useDesign } from "@/components/design/design-store";
 import { RACK_COPY } from "@/components/setup/rack-config";
-import type { DesignSummary, DesignSummaryFields } from "@/lib/geometry/design";
+import type { DesignSummary } from "@/lib/geometry/design";
 import type { RackBoardArt } from "@/lib/geometry/rack-art";
-import { rackBoardFigures, type RackBoardFigures, type RackModel } from "@/lib/models/rack-models";
+import { rackBoardArtOf, rackBoardFigures, type RackModel } from "@/lib/models/rack-models";
 import { IN_PROGRESS_KEY, type InProgressRackEntry, type SavedRackEntry } from "@/lib/models/rack-order";
 
 /** One board as the rack draws it. */
@@ -48,10 +52,10 @@ export interface RackFocusRequest {
   n: number;
 }
 
-/** The board's figures, or null when they can't be worked out — logged, never thrown. */
-function figuresOrNull(label: string, fields: DesignSummaryFields): RackBoardFigures | null {
+/** What was worked out for a board, or null when it can't be: logged, never thrown. */
+function workedOutOrNull<Worked>(label: string, workOut: () => Worked): Worked | null {
   try {
-    return rackBoardFigures(fields);
+    return workOut();
   } catch (error) {
     console.error(`Shaper: dropped the rack board for ${label} — its numbers could not be worked out`, error);
     return null;
@@ -59,19 +63,22 @@ function figuresOrNull(label: string, fields: DesignSummaryFields): RackBoardFig
 }
 
 /**
- * The rack's boards, in the order given, each with its numbers and art. A saved board's figures are
- * worked out once per list change; the unsaved board's whenever the design store's fields change.
+ * The rack's boards, in the order given, each with its numbers and art. A saved board's numbers are the
+ * server's and its art is worked out once per list change; the unsaved board's numbers and art are
+ * worked out whenever the design store's fields change.
  */
 export function useRackBoards(entries: readonly RackBoardEntry[]): RackBoard[] {
   const { outline, rails, foil, rocker, blank, railsImportFoilThickness, volume, boardName } = useDesign();
 
-  // Saved boards: from their own stored snapshots, once per list.
-  const savedFigures = useMemo(() => {
-    const figures = new Map<string, RackBoardFigures | null>();
+  // Saved boards: the art from their own stored snapshots, once per list. Their numbers came with them.
+  const savedArt = useMemo(() => {
+    const arts = new Map<string, RackBoardArt | null>();
     for (const entry of entries) {
-      if (entry.kind === "saved") figures.set(entry.id, figuresOrNull(`saved board ${entry.id}`, entry.model.snapshot));
+      if (entry.kind === "saved") {
+        arts.set(entry.id, workedOutOrNull(`saved board ${entry.id}`, () => rackBoardArtOf(entry.model.snapshot)));
+      }
     }
-    return figures;
+    return arts;
   }, [entries]);
 
   // The unsaved board: from the design store's own fields (there is no stored row to read yet).
@@ -79,7 +86,9 @@ export function useRackBoards(entries: readonly RackBoardEntry[]): RackBoard[] {
   const inProgressFigures = useMemo(
     () =>
       hasInProgress
-        ? figuresOrNull("the board in progress", { outline, rails, foil, rocker, blank, railsImportFoilThickness, volume })
+        ? workedOutOrNull("the board in progress", () =>
+            rackBoardFigures({ outline, rails, foil, rocker, blank, railsImportFoilThickness, volume }),
+          )
         : null,
     [hasInProgress, outline, rails, foil, rocker, blank, railsImportFoilThickness, volume],
   );
@@ -99,17 +108,17 @@ export function useRackBoards(entries: readonly RackBoardEntry[]): RackBoard[] {
         });
         continue;
       }
-      const figures = savedFigures.get(entry.id);
-      if (!figures) continue;
+      const art = savedArt.get(entry.id);
+      if (!art) continue;
       boards.push({
         key: entry.id,
         kind: "saved",
         name: entry.model.name,
-        summary: figures.summary,
-        art: figures.art,
+        summary: entry.model.summary,
+        art,
         model: entry.model,
       });
     }
     return boards;
-  }, [entries, savedFigures, inProgressFigures, boardName]);
+  }, [entries, savedArt, inProgressFigures, boardName]);
 }

@@ -295,3 +295,25 @@ describe("room for a copy's Started from line (quick 261214-kh4)", () => {
     expect(code("components/setup/hover-rack.tsx")).toMatch(/closest\("\[data-rack-caption\]"\)/);
   });
 });
+
+describe("D-19: a saved board's numbers come from the server, never worked out again on the page (Phase 28)", () => {
+  const hook = code("components/setup/use-rack-boards.ts");
+  const savedStart = hook.indexOf("const savedArt = useMemo(");
+  const saved = hook.slice(savedStart, hook.indexOf("}, [entries]);", savedStart));
+
+  it("the hook's saved-board branch works out only the art, never the numbers", () => {
+    expect(savedStart).toBeGreaterThanOrEqual(0);
+    expect(saved).toMatch(/kind === "saved"/);
+    expect(saved).toMatch(/\brackBoardArtOf\b/);
+    expect(saved).not.toMatch(/summarizeDesign|rackBoardFigures|rackBoardSummary/);
+  });
+
+  it("a saved board's numbers are read off the board the server sent, and only the unsaved board's are worked out", () => {
+    expect(hook).toMatch(/summary: entry\.model\.summary\b/);
+    expect(hook).not.toMatch(/summarizeDesign|rackBoardSummary/);
+    // Named twice: the import, and the unsaved board's one call.
+    expect(hook.match(/\brackBoardFigures\b/g) ?? []).toHaveLength(2);
+    const unsaved = hook.slice(hook.indexOf("const inProgressFigures = useMemo("));
+    expect(unsaved.match(/\brackBoardFigures\b/g) ?? []).toHaveLength(1);
+  });
+});
