@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { guideFixtureBoards } from "@/lib/geometry/__fixtures__/guide-fixture-boards";
 import { BOARD_PRESETS } from "@/lib/geometry/presets";
 import { standInRackRows } from "@/lib/models/rack-stand-in";
-import { BLOCKED_WORDS } from "./blocked-words.list";
+import { BLOCKED_WORDS, HONEST_FORMS, STRONG_ANYWHERE, STRONG_WITH_ENDINGS } from "./blocked-words.list";
 import { BLOCKED_WORD_SOURCE, isBlockedName, normaliseName } from "./blocked-words";
 
 /**
@@ -190,6 +190,198 @@ describe("the list itself", () => {
   it("is still a list that refuses something real: every entry that cleans up to a word blocks itself", () => {
     const refused = BLOCKED_WORDS.filter((entry) => normaliseName(entry) !== "").every((entry) => isBlockedName(entry));
     expect(refused).toBe(true);
+  });
+});
+
+describe("quick 261228-f4z: the forms of the strongest words are refused", () => {
+  it.each(["fucker", "Fucker", "FUCKER", "The Fucker 5'10"])("refuses the word that reached the Shop: %s", (name) => {
+    expect(isBlockedName(name)).toBe(true);
+  });
+
+  it.each(["Fuck3r", "Fuuuucker", "Fücker", "Big-Fúcker"])("refuses it disguised: %s", (name) => {
+    expect(isBlockedName(name)).toBe(true);
+  });
+
+  it.each(["motherfuckers", "clusterfucked", "fuckface", "assholes", "A55hole5", "jizzed"])(
+    "refuses three words anywhere inside a word: %s",
+    (name) => {
+      expect(isBlockedName(name)).toBe(true);
+    },
+  );
+
+  // One or more for each kind of ending.
+  it.each([
+    "shits",
+    "shitter",
+    "shitters",
+    "shitted",
+    "shittier",
+    "shittiest",
+    "shitting",
+    "shittin'",
+    "shithead",
+    "shitfaced",
+    "shithole",
+    "bullshitter",
+    "cunts",
+    "cunty",
+    "bitched",
+    "bitchy",
+    "whores",
+    "whoring",
+    "sluts",
+    "slutty",
+    "wanker",
+    "wankers",
+    "twats",
+    "dildos",
+    "pussies",
+    "pussying",
+    "cocksucker",
+    "cocksuckers",
+    "niggers",
+    "niggas",
+    "faggots",
+    "fags",
+    "kikes",
+    "trannies",
+    "ragheads",
+  ])("refuses a strong word with an ordinary ending: %s", (name) => {
+    expect(isBlockedName(name)).toBe(true);
+  });
+
+  // D-07: the joined-up words, plurals and misspellings the plan first left out.
+  it.each([
+    "shithouse",
+    "shitshow",
+    "shitstorm",
+    "shitbag",
+    "dipshit",
+    "horseshit",
+    "batshit",
+    "apeshit",
+    "dumbass",
+    "dickhead",
+    "bastards",
+    "rapists",
+    "fuk",
+    "fuks",
+    "fuker",
+    "fuking",
+    "niggaz",
+    "Shithouses",
+    "Dumbasses",
+    "D1ckheads",
+    "Dipsh!t",
+    "Fuuuuk",
+  ])("refuses a joined-up word, plural or misspelling written out by hand: %s", (name) => {
+    expect(isBlockedName(name)).toBe(true);
+  });
+
+  it.each(["Sh1thead", "Shiiithead", "Wh0ring", "Sluuuutty", "W4nker", "Pu55ies", "Puuussies", "C0cksuck3rs", "N1gga5"])(
+    "refuses a form disguised: %s",
+    (name) => {
+      expect(isBlockedName(name)).toBe(true);
+    },
+  );
+
+  it("refuses every row of the table: the word, its plural and each second spelling", () => {
+    expect(STRONG_WITH_ENDINGS.length).toBeGreaterThan(30);
+    const tried = STRONG_WITH_ENDINGS.flatMap(([word, ...spellings]) => [
+      word,
+      `${word}s`,
+      ...spellings.map((spelling) => `${spelling}ed`),
+    ]);
+    expect(tried.filter((name) => !isBlockedName(name))).toEqual([]);
+  });
+});
+
+describe("quick 261228-f4z: honest names that look close still pass", () => {
+  // A fixed list, not the Mac's dictionary, which a build machine may lack.
+  it.each([
+    "Bitchin' Fish",
+    "Bitchin",
+    "Bitching",
+    "B1tchin",
+    "Biiitchin Fish",
+    "Niggardly",
+    "Scunthorpe",
+    "Matsushita",
+    "Mishit",
+    "Hancock",
+    "Cockatoo",
+    "Swanky",
+    "Sweetwater",
+    "Dick",
+    "Dick Brewer",
+    "Pussycat",
+    "Pussyfoot",
+    "Shittim",
+    "Shiitake",
+    "Wankel",
+    "Twatt",
+    "Whorl",
+    "Whortleberry",
+    "Faggin",
+    "Fagin",
+    "Fager",
+    "Fages",
+    "Sluter",
+    "Kiker",
+    "Ojos Negros",
+    "Fishmonger",
+    "Beanery",
+    "Glass Hole",
+    "Bass Hole",
+    "Niger",
+    "Nigeria",
+    // Beside the D-07 words.
+    "Jackass",
+    "Bustard",
+    "Rapier",
+    "Dumbo",
+    "Horseshoe",
+    "Batfish",
+    "Dipper",
+    "Fukui",
+    "Fukuoka",
+    "Fukushima",
+  ])("lets %s through", (name) => {
+    expect(isBlockedName(name)).toBe(false);
+  });
+
+  // D-01: these words have no endings, because an ending on the whole list would refuse ordinary words.
+  it.each([
+    "spicy",
+    "spiced",
+    "spicing",
+    "cumin",
+    "groper",
+    "groping",
+    "titer",
+    "titter",
+    "cocky",
+    "cocker",
+    "cocked",
+    "vibratory",
+    "anally",
+    "barebacked",
+  ])("leaves the weaker words without endings: %s", (name) => {
+    expect(isBlockedName(name)).toBe(false);
+  });
+});
+
+describe("quick 261228-f4z: our own tables of strong words", () => {
+  it("are lowercase a to z only, with no word twice across the two groups", () => {
+    const every = [...STRONG_ANYWHERE, ...STRONG_WITH_ENDINGS.flat(), ...HONEST_FORMS];
+    expect(every.filter((entry) => !/^[a-z]+$/.test(entry))).toEqual([]);
+    const words = [...STRONG_ANYWHERE, ...STRONG_WITH_ENDINGS.map(([word]) => word)];
+    expect(new Set(words).size).toBe(words.length);
+  });
+
+  it("every honest form kept passes the check", () => {
+    expect(HONEST_FORMS.length).toBeGreaterThan(0);
+    expect(HONEST_FORMS.filter((name) => isBlockedName(name))).toEqual([]);
   });
 });
 
