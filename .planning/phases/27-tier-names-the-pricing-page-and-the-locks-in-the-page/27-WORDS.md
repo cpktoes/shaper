@@ -181,8 +181,8 @@ The new names in 2 and 3 do not wait for charging. They show on the live site as
 | Where it shows | Who sees it, and when | The new words | Today's words |
 |---|---|---|---|
 | The browser tab | everyone | Shaper Assistant Pricing | nothing |
-| The headline | everyone | Design free. Pay when you cut. | nothing |
-| The line under it | everyone | Every design screen is free on every plan. The paid plans add the true-size printing and the files. | nothing |
+| The headline | everyone | Design and Shape Your Next Board | nothing |
+| The line under it | everyone | Design any board for free. The paid plans add full-size templates to trace onto your blank, and files for a CNC cutter. | nothing |
 | The switch's name | heard by a screen reader, not drawn | Billing | nothing |
 | The switch, its first side (the one it opens on) | everyone | Monthly | nothing |
 | The switch, its second side | everyone | Yearly save a third | nothing |

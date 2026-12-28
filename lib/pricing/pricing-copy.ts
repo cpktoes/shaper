@@ -23,8 +23,8 @@ export const PRICING_COPY = Object.freeze({
   footerLink: "Pricing",
   /** The line under the sign-in card, wherever the card opens (D-30). */
   signInCardLink: "See plans and pricing",
-  headline: "Design free. Pay when you cut.",
-  lead: "Every design screen is free on every plan. The paid plans add the true-size printing and the files.",
+  headline: "Design and Shape Your Next Board",
+  lead: "Design any board for free. The paid plans add full-size templates to trace onto your blank, and files for a CNC cutter.",
 
   /** The Monthly and Yearly switch (D-04). A year is eight months' price, which is what "save a third" says. */
   interval: {
