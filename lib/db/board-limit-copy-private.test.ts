@@ -626,6 +626,19 @@ describe("app/design/actions.ts: the page supplies no count, cap, tier or visibi
     );
   });
 
+  it("a first save takes the same four things it always did: a board's id, its name, its design and the board it was copied from", () => {
+    const head = actionCode("saveModel").slice(0, actionCode("saveModel").indexOf("Promise<"));
+    const taken = [...head.matchAll(/^\s{2}(\w+)\??:/gm)].map(([, name]) => name);
+    expect(taken).toEqual(["modelId", "name", "snapshot", "startedFromBoard"]);
+  });
+
+  it("a copy's count is only ever raised for a board id the server made itself", () => {
+    const source = actionCode("saveModel");
+    expect(ACTIONS.match(/guardedCopyBump\(/g)).toHaveLength(1);
+    expect(source).toContain("const id = crypto.randomUUID();");
+    expect(source).toContain("guardedCopyBump(db, startedFromId, id)");
+  });
+
   it.each(["duplicateModel", "setModelPublic"])("%s reads its limits from the plan's own answer, and never names the reader's unreadable mark", (name) => {
     const source = actionCode(name);
     expect(source).toContain("limitsInForce(entitlements)");

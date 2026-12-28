@@ -154,8 +154,9 @@ async function placeNewBoardFirst(userId: string, newId: string): Promise<void> 
     if (stored !== null) {
       await storeRackOrder(userId, orderWithNewBoardFirst(await listRackEntries(userId), stored, newId));
     }
-  } catch (error) {
-    console.error("Shaper: couldn't place the new board first in the rack", error);
+  } catch {
+    // The message alone: a database error can carry the account id.
+    console.error("Shaper: couldn't place the new board first in the rack");
   }
 }
 
@@ -170,8 +171,9 @@ async function placeCopyBesideOriginal(userId: string, originalId: string, copyI
       userId,
       orderAfterDuplicate(await listRackEntries(userId), await readStoredRackOrder(userId), originalId, copyId),
     );
-  } catch (error) {
-    console.error("Shaper: couldn't place the copy beside its original in the rack", error);
+  } catch {
+    // The message alone: a database error can carry the account id.
+    console.error("Shaper: couldn't place the copy beside its original in the rack");
   }
 }
 
@@ -289,8 +291,9 @@ export async function saveModel(
       let inTheShop = false;
       try {
         inTheShop = (await shopWriteTargetOf(startedFrom.id, userId)) !== null;
-      } catch (error) {
-        console.error("Shaper: couldn't check the board this copy started from", error);
+      } catch {
+        // The message alone: a database error can carry the account id.
+        console.error("Shaper: couldn't check the board this copy started from");
       }
       if (!inTheShop) startedFrom = null;
     }
@@ -336,8 +339,9 @@ export async function saveModel(
       if (stored !== null) {
         await storeRackOrder(userId, orderWithNewBoardFirst(await listRackEntries(userId), stored, row.id));
       }
-    } catch (error) {
-      console.error("Shaper: couldn't place the new board first in the rack", error);
+    } catch {
+      // The message alone: a database error can carry the account id.
+      console.error("Shaper: couldn't place the new board first in the rack");
     }
 
     revalidatePath("/");
@@ -559,8 +563,9 @@ export async function duplicateModel(modelId: string): Promise<DuplicateModelRes
       userId,
       orderAfterDuplicate(await listRackEntries(userId), await readStoredRackOrder(userId), modelId, row.id),
     );
-  } catch (error) {
-    console.error("Shaper: couldn't place the copy beside its original in the rack", error);
+  } catch {
+    // The message alone: a database error can carry the account id.
+    console.error("Shaper: couldn't place the copy beside its original in the rack");
   }
 
   revalidatePath("/");
