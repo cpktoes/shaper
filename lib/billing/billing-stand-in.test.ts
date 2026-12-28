@@ -1,0 +1,434 @@
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { CARD_GRACE_DAYS, PAID_SLACK_DAYS, paidStanding } from "@/lib/entitlements/reader";
+import { fakeBilling } from "./__fixtures__/fake-billing";
+import { AGREEMENT_WORDS_VERSION, OFFERED_PLANS } from "./billing-copy";
+import {
+  BILLING_STAND_IN_CHOICES,
+  BILLING_STAND_IN_COOKIE,
+  BILLING_STAND_IN_ENV,
+  BILLING_STAND_IN_ROUTE,
+  BILLING_STAND_IN_TO,
+  billingStandInAddress,
+  billingStandInCheckout,
+  billingStandInChoice,
+  billingStandInEnabled,
+  billingStandInFacts,
+  billingStandInLinks,
+  billingStandInPaymentOpen,
+  billingStandInStanding,
+  type BillingStandInChoice,
+} from "./billing-stand-in";
+import { startCheckoutFor } from "./checkout";
+import { PLAN_MARK, PLAN_MARK_WELCOME, RETURN_PATHS } from "./return-path";
+import { PRICES } from "./stripe-catalog";
+
+/**
+ * The browser suite's stand-in for Stripe (Phase 29, plan 29-11, threat T-29-09).
+ *
+ * The suite runs signed out with no Stripe key, and it must never send Stripe a request. So a test picks, with one
+ * cookie, what Stripe would say about its pretend shaper, and the two billing actions answer from that. A door like
+ * that must not exist where money moves, so this file holds three things:
+ *
+ * 1. The rules themselves: when the stand-in is allowed at all, what each choice stands for, and that the reader's own
+ *    rule (`paidStanding`) turns each choice's facts into the plan its name says.
+ * 2. That the stand-in's checks on a press are the real ones, in the real order, asked of the real code beside it.
+ * 3. The source of the three files that carry it: each reads the build's own word for where it is running, the
+ *    actions take the stand-in only for a caller with no session, and nothing a browser loads can reach it.
+ */
+
+const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const read = (path: string) => readFileSync(join(REPO_ROOT, path), "utf8");
+
+function stripComments(source: string): string {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .split("\n")
+    .map((line) => line.replace(/(^|\s)\/\/.*$/, "$1"))
+    .join("\n");
+}
+const code = (path: string) => stripComments(read(path));
+
+const DAY = 24 * 60 * 60 * 1000;
+const CHOICES = Object.keys(BILLING_STAND_IN_CHOICES) as BillingStandInChoice[];
+
+/** Moments across a day and across a year's end, so no choice depends on what time a test happens to run. */
+const MOMENTS = [
+  new Date("2026-12-28T00:00:00.000Z"),
+  new Date("2026-12-28T12:34:56.000Z"),
+  new Date("2026-12-28T23:59:59.999Z"),
+  new Date("2026-12-31T23:59:59.999Z"),
+  new Date("2027-01-01T00:00:00.000Z"),
+  new Date("2027-02-28T08:00:00.000Z"),
+];
+
+describe("when the stand-in is allowed at all", () => {
+  it.each([
+    ["development", "1", true],
+    ["test", "1", true],
+    [undefined, "1", true],
+    ["production", "1", false],
+    ["production", undefined, false],
+    ["development", undefined, false],
+    ["development", "", false],
+    ["development", "0", false],
+    ["development", "true", false],
+    ["development", "yes", false],
+    ["development", " 1", false],
+    ["development", "1 ", false],
+    ["development", "11", false],
+  ] as const)("a %s build with the flag %s: %s", (nodeEnv, flag, expected) => {
+    expect(billingStandInEnabled({ nodeEnv, flag })).toBe(expected);
+  });
+
+  it("a production build is off whatever the flag says", () => {
+    for (const flag of ["1", "0", "", "true", undefined]) expect(billingStandInEnabled({ nodeEnv: "production", flag })).toBe(false);
+  });
+
+  it("the flag and the cookie go by the names the suite sets", () => {
+    expect(BILLING_STAND_IN_ENV).toBe("SHAPER_BILLING_STAND_IN");
+    expect(BILLING_STAND_IN_COOKIE).toBe("shaper-billing-stand-in");
+    expect(BILLING_STAND_IN_ROUTE).toBe("/test-stripe");
+  });
+});
+
+describe("the choices", () => {
+  it("are the seven a test can ask for, and no others", () => {
+    expect(CHOICES).toEqual(["none", "good-month", "good-year", "epic-month", "cancelling", "card-failed", "no-key"]);
+  });
+
+  it("a cookie names a choice only by exactly its name", () => {
+    for (const choice of CHOICES) expect(billingStandInChoice(choice)).toBe(choice);
+    for (const raw of [undefined, "", "paid", "good-month".toUpperCase(), "good-month ", "good_month", "epic-year", "constructor", "__proto__", "toString", "hasOwnProperty"]) {
+      expect(billingStandInChoice(raw), String(raw)).toBeNull();
+    }
+  });
+
+  it("only no-key says payment is not open", () => {
+    for (const choice of CHOICES) expect(billingStandInPaymentOpen(choice), choice).toBe(choice !== "no-key");
+  });
+});
+
+describe("each choice is a set of paid facts, and the reader's own rule turns it into the plan its name says", () => {
+  /** What the reader makes of a choice's facts: asked of `paidStanding` here, not of the stand-in's own helper. */
+  const readerSays = (choice: BillingStandInChoice, now: Date) => paidStanding({ grantTier: null, grantEndsAt: null, ...billingStandInFacts(choice, now) }, now);
+
+  it.each(MOMENTS)("at %s", (now) => {
+    expect(readerSays("none", now)).toBeNull();
+    expect(readerSays("no-key", now)).toBeNull();
+
+    expect(readerSays("good-month", now)?.tier).toBe("low");
+    expect(readerSays("good-year", now)?.tier).toBe("low");
+    expect(readerSays("epic-month", now)?.tier).toBe("high");
+    expect(readerSays("cancelling", now)?.tier).toBe("low");
+    expect(readerSays("card-failed", now)?.tier).toBe("low");
+  });
+
+  it.each(MOMENTS)("the three plans that renew are paid up, by the month or the year their name says, with no end and no failed card (at %s)", (now) => {
+    for (const [choice, interval] of [
+      ["good-month", "month"],
+      ["good-year", "year"],
+      ["epic-month", "month"],
+    ] as const) {
+      const facts = billingStandInFacts(choice, now);
+      expect(facts.paidInterval, choice).toBe(interval);
+      expect(facts.paidStatus, choice).toBe("active");
+      expect(facts.paidCancelAt, choice).toBeNull();
+      expect(facts.pastDueSince, choice).toBeNull();
+      const standing = readerSays(choice, now)!;
+      expect(standing.fixBy, choice).toBeNull();
+      // Paid to the end of its period, plus the reader's own few days of room.
+      expect(standing.until.getTime(), choice).toBe(facts.paidPeriodEnd!.getTime() + PAID_SLACK_DAYS * DAY);
+      expect(facts.paidPeriodEnd!.getTime(), choice).toBeGreaterThan(now.getTime() + 7 * DAY);
+    }
+    // A year's plan runs longer than a month's.
+    expect(billingStandInFacts("good-year", now).paidPeriodEnd!.getTime()).toBeGreaterThan(billingStandInFacts("good-month", now).paidPeriodEnd!.getTime());
+  });
+
+  it.each(MOMENTS)("cancelling is a plan still in force that stops on a day to come, with no extra days (at %s)", (now) => {
+    const facts = billingStandInFacts("cancelling", now);
+    expect(facts.paidStatus).toBe("active");
+    expect(facts.paidCancelAt).not.toBeNull();
+    const standing = readerSays("cancelling", now)!;
+    expect(standing.until.getTime()).toBe(facts.paidCancelAt!.getTime());
+    expect(standing.fixBy).toBeNull();
+    expect(standing.until.getTime()).toBeGreaterThan(now.getTime() + 2 * DAY);
+  });
+
+  it.each(MOMENTS)("card-failed is a plan kept for now, with the day by which the card must be fixed still to come (at %s)", (now) => {
+    const facts = billingStandInFacts("card-failed", now);
+    expect(facts.paidStatus).toBe("past_due");
+    expect(facts.pastDueSince).not.toBeNull();
+    expect(facts.pastDueSince!.getTime()).toBeLessThan(now.getTime());
+    const standing = readerSays("card-failed", now)!;
+    expect(standing.fixBy).not.toBeNull();
+    expect(standing.fixBy!.getTime()).toBe(facts.pastDueSince!.getTime() + CARD_GRACE_DAYS * DAY);
+    expect(standing.until.getTime()).toBe(standing.fixBy!.getTime());
+    expect(standing.fixBy!.getTime()).toBeGreaterThan(now.getTime() + 2 * DAY);
+  });
+
+  it("none and no-key carry no paid fact at all", () => {
+    for (const choice of ["none", "no-key"] as const) {
+      expect(billingStandInFacts(choice, MOMENTS[1])).toEqual({
+        paidTier: null,
+        paidInterval: null,
+        paidStatus: null,
+        paidPeriodEnd: null,
+        paidCancelAt: null,
+        pastDueSince: null,
+      });
+    }
+  });
+
+  it("a choice's facts are the same all day, so a day read off one page is the day read off the next", () => {
+    for (const choice of CHOICES) {
+      expect(billingStandInFacts(choice, MOMENTS[0]), choice).toEqual(billingStandInFacts(choice, MOMENTS[2]));
+    }
+    // And they move on with the calendar, so a plan never runs out however long the suite is kept.
+    expect(billingStandInFacts("good-month", MOMENTS[0]).paidPeriodEnd!.getTime()).toBeLessThan(billingStandInFacts("good-month", MOMENTS[5]).paidPeriodEnd!.getTime());
+  });
+
+  it("the stand-in's own answer is the reader's, for every choice at every moment", () => {
+    for (const now of MOMENTS) for (const choice of CHOICES) expect(billingStandInStanding(choice, now), `${choice} at ${now.toISOString()}`).toEqual(readerSays(choice, now));
+  });
+});
+
+describe("a press under the stand-in is checked as a real press is", () => {
+  const ASKED = { clerkUserId: "user_test_shaper", origin: "http://localhost:3292", returnPath: "/" } as const;
+  const good = { lookupKey: "low_month", agreed: true, wordsVersion: AGREEMENT_WORDS_VERSION };
+
+  it("each of the four plans on offer, ticked, under this build's words, goes on", async () => {
+    for (const plan of OFFERED_PLANS) {
+      const press = { ...good, lookupKey: plan.lookupKey };
+      expect(billingStandInCheckout(press), plan.lookupKey).toBe("go");
+      expect((await startCheckoutFor(fakeBilling().deps, { ...ASKED, ...press })).kind, plan.lookupKey).toBe("go");
+    }
+  });
+
+  it.each([
+    ["a founders' price", { ...good, lookupKey: PRICES.find((price) => price.set === "founders")!.lookupKey }],
+    ["a price's own id", { ...good, lookupKey: "price_fake_low_month" }],
+    ["no plan", { ...good, lookupKey: undefined }],
+    ["a plan that is not text", { ...good, lookupKey: { lookupKey: "low_month" } }],
+    ["no tick", { ...good, agreed: false }],
+    ["a tick that is only truthy", { ...good, agreed: "true" }],
+    ["a tick of one", { ...good, agreed: 1 }],
+    ["older words", { ...good, wordsVersion: "0000000000000000" }],
+    ["no words", { ...good, wordsVersion: undefined }],
+    ["an unknown plan with no tick: the plan is said first", { ...good, lookupKey: "nothing", agreed: false }],
+    ["no tick under older words: the tick is said first", { ...good, agreed: false, wordsVersion: "old" }],
+  ])("%s is refused, with the real code's own answer", async (_name, press) => {
+    const fake = fakeBilling();
+    const real = await startCheckoutFor(fake.deps, { ...ASKED, ...press });
+    expect(real.kind).not.toBe("go");
+    expect(billingStandInCheckout(press)).toBe(real.kind);
+    // The real code refused before it asked Stripe for anything, so there is nothing more for a stand-in to copy.
+    expect(fake.calls).toEqual([]);
+  });
+});
+
+describe("where the stand-in sends the browser, and where its page sends it back", () => {
+  it("the address is the stand-in's own page on the same site, carrying one of the app's own pages and nothing else", () => {
+    for (const path of RETURN_PATHS) {
+      const address = new URL(billingStandInAddress("http://localhost:3292", path));
+      expect(address.origin).toBe("http://localhost:3292");
+      expect(address.pathname).toBe(BILLING_STAND_IN_ROUTE);
+      expect([...address.searchParams.keys()]).toEqual([BILLING_STAND_IN_TO]);
+      expect(address.searchParams.get(BILLING_STAND_IN_TO)).toBe(path);
+      expect(address.hash).toBe("");
+    }
+  });
+
+  it("paid goes back to the page with the mark that makes it ask the server, and back goes to the page alone", () => {
+    for (const path of RETURN_PATHS) {
+      expect(billingStandInLinks(path)).toEqual({ paid: `${path}?${PLAN_MARK}=${PLAN_MARK_WELCOME}`, back: path });
+    }
+  });
+
+  it.each([
+    ["nothing", undefined],
+    ["another site", "https://evil.example/design/rails"],
+    ["another site with no scheme", "//evil.example"],
+    ["a backslash dressed as a path", "/\\evil.example"],
+    ["a script", "javascript:alert(1)"],
+    ["a page that is not on the list", "/test-rack"],
+    ["a page with a dot-dot in it", "/design/../pricing"],
+    ["an encoded page", "%2Fdesign%2Frails"],
+    ["the same key twice", ["/design/rails", "/design/fins"]],
+    ["a number", 7],
+  ])("%s lands on the home page, whatever the address said", (_name, to) => {
+    expect(billingStandInLinks(to)).toEqual({ paid: `/?${PLAN_MARK}=${PLAN_MARK_WELCOME}`, back: "/" });
+  });
+
+  it("anything typed after a page is dropped", () => {
+    expect(billingStandInLinks("/design/rails?next=https://evil.example#x")).toEqual({ paid: `/design/rails?${PLAN_MARK}=${PLAN_MARK_WELCOME}`, back: "/design/rails" });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The source of the files that carry the stand-in.
+
+const SERVER_GLUE = "lib/billing-stand-in-server.ts";
+const STAND_IN_PAGE = "app/test-stripe/page.tsx";
+const ACTIONS = "app/actions/billing.ts";
+
+/** Every code file under these folders, as repository-relative paths. */
+function codeFiles(...folders: string[]): string[] {
+  const out: string[] = [];
+  const walk = (dir: string) => {
+    if (!existsSync(dir)) return;
+    for (const name of readdirSync(dir)) {
+      if (name === "node_modules" || name.startsWith(".")) continue;
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) walk(path);
+      else if (/\.(ts|tsx|mts|mjs|js)$/.test(name) && !name.endsWith(".d.ts")) out.push(relative(REPO_ROOT, path).split(sep).join("/"));
+    }
+  };
+  for (const folder of folders) walk(join(REPO_ROOT, folder));
+  return out.sort();
+}
+
+/** The text of one function, from its name to the brace that closes it. */
+function functionText(source: string, name: string): string {
+  const start = source.search(new RegExp(`(?:export )?async function ${name}\\(`));
+  if (start < 0) throw new Error(`no function ${name}`);
+  const open = source.indexOf("{", source.indexOf("): Promise<", start));
+  let depth = 0;
+  for (let at = open; at < source.length; at += 1) {
+    if (source[at] === "{") depth += 1;
+    else if (source[at] === "}") {
+      depth -= 1;
+      if (depth === 0) return source.slice(start, at + 1);
+    }
+  }
+  throw new Error(`${name} never closes`);
+}
+
+describe("the stand-in is dead in a real build, and only ever stands in for a caller with no session", () => {
+  it("the server's glue and the stand-in's page each read the build's own word for where it runs, and the flag, as literals", () => {
+    // That literal form is what Next writes in as "production" when it builds, which is what kills the stand-in there.
+    const literal = /billingStandInEnabled\(\{\s*nodeEnv:\s*process\.env\.NODE_ENV,\s*flag:\s*process\.env\.SHAPER_BILLING_STAND_IN,?\s*\}\)/;
+    for (const file of [SERVER_GLUE, STAND_IN_PAGE]) {
+      const source = code(file);
+      expect(source, file).toMatch(literal);
+      // Read nowhere else in the file, and never through a variable.
+      expect(source.match(/process\.env\b/g), file).toHaveLength(2);
+      expect(source, file).not.toMatch(/process\.env\s*\[/);
+    }
+  });
+
+  it("the page is not found unless the stand-in is on, before it reads anything from its address", () => {
+    const source = code(STAND_IN_PAGE);
+    const guard = source.search(/if \(!enabled\)\s*\{?\s*notFound\(\)/);
+    expect(guard).toBeGreaterThan(0);
+    expect(guard).toBeLessThan(source.indexOf("searchParams)"));
+    // It reaches no Stripe code and no server-only code: the pure rules and nothing else of billing's.
+    const imports = [...source.matchAll(/from "([^"]+)"/g)].map((found) => found[1]);
+    expect(imports.sort()).toEqual(["@/lib/billing/billing-stand-in", "next", "next/navigation"]);
+  });
+
+  it("the server's glue answers nothing for a signed-in caller, and nothing for a visitor the server does not count as a shaper, before it opens a cookie", () => {
+    const source = code(SERVER_GLUE);
+    const body = functionText(source, "billingStandInForRequest");
+    const steps = ["billingStandInEnabled(", "await auth()", "if (userId) return null;", "signedIn) return null;", "cookies()"].map((step) => body.indexOf(step));
+    for (const at of steps) expect(at).toBeGreaterThanOrEqual(0);
+    expect(steps).toEqual([...steps].sort((a, b) => a - b));
+    expect(source.match(/cookies\(\)/g)).toHaveLength(1);
+  });
+
+  it("nothing a browser loads imports the server's glue: the actions alone do", () => {
+    const importers = codeFiles("app", "components", "lib", "scripts")
+      .filter((file) => !/\.test\.tsx?$/.test(file) && file !== SERVER_GLUE)
+      .filter((file) => /billing-stand-in-server/.test(code(file)));
+    for (const file of importers) expect(file.startsWith("components/"), file).toBe(false);
+    for (const file of importers) expect(/^\s*["']use client["']/.test(read(file)), file).toBe(false);
+    expect(importers).toContain(ACTIONS);
+  });
+
+  it("the flag is set in the suite's own dev-server settings and named nowhere a real server reads its settings", () => {
+    expect(code("playwright.config.ts")).toMatch(/SHAPER_BILLING_STAND_IN:\s*"1"/);
+    expect(code("playwright.prod.config.ts")).not.toContain("SHAPER_BILLING_STAND_IN");
+    const naming = codeFiles("app", "components", "lib", "scripts")
+      .filter((file) => !/\.test\.tsx?$/.test(file))
+      .filter((file) => /SHAPER_BILLING_STAND_IN/.test(code(file)));
+    expect(naming).toEqual([STAND_IN_PAGE, SERVER_GLUE, "lib/billing/billing-stand-in.ts"].sort());
+  });
+
+  describe("the billing actions", () => {
+    const source = code(ACTIONS);
+    const exported = [...source.matchAll(/export async function (\w+)\(/g)].map((found) => found[1]);
+
+    it("every action finds out who is asking first, and hands a caller with no session to its stand-in and to nothing else", () => {
+      expect(exported.length).toBeGreaterThanOrEqual(2);
+      for (const name of exported) {
+        const body = functionText(source, name);
+        expect(body, name).toMatch(/\{\s*const \{ userId \} = await auth\(\);\s*if \(!userId\) return standIn\w+\([^;]*\);/);
+        // The real road never asks the stand-in: past that line the stand-in is not named again.
+        const afterGate = body.slice(body.indexOf("if (!userId) return standIn") + 1).replace(/^[^;]*;/, "");
+        expect(afterGate, name).not.toMatch(/standIn|billingStandIn/);
+      }
+    });
+
+    it("every stand-in asks whether it is in play before anything else, and answers as signed out when it is not", () => {
+      const standIns = [...source.matchAll(/async function (standIn\w+)\(/g)].map((found) => found[1]);
+      expect(standIns.length).toBe(exported.length);
+      for (const name of standIns) {
+        const body = functionText(source, name);
+        expect(body, name).toMatch(/\{\s*const choice = await billingStandInForRequest\(\);\s*if \(choice === null\) return \{ kind: "sign-in" \};/);
+        // A stand-in reaches neither Stripe nor the database nor the account's record.
+        expect(body, name).not.toMatch(/billingDepsForServer|syncForOwner|startCheckoutFor|readAccountEntitlement|\bdb\b/);
+      }
+      // And the stand-in is asked only from inside those functions.
+      expect(source.match(/billingStandInForRequest\(\)/g)).toHaveLength(standIns.length);
+    });
+
+    it("a stand-in press never answers with an address that is not the stand-in's own page", () => {
+      const body = functionText(source, "standInCheckout");
+      expect(body).toMatch(/kind: "go", url: billingStandInAddress\(origin, safeReturnPath\(returnTo\)\)/);
+      expect(body.match(/kind: "go"/g)).toHaveLength(1);
+      expect(body).toContain("allowedOrigin(");
+    });
+  });
+});
+
+describe("reading a plan back from Stripe is limited for each account", () => {
+  const source = code(ACTIONS);
+  const numberNamed = (text: string, name: string) => {
+    const found = new RegExp(`const ${name} = ([0-9_* ]+);`).exec(text);
+    if (!found) throw new Error(`no ${name}`);
+    return found[1].split("*").reduce((product, part) => product * Number(part.replace(/_/g, "").trim()), 1);
+  };
+
+  it("the limit is counted for the account, before Stripe is asked", () => {
+    const body = functionText(source, "refreshMyPlan");
+    const peek = body.indexOf("peekVisitorWindow(");
+    const count = body.indexOf("recordVisitorHit(");
+    const ask = body.indexOf("syncForOwner(");
+    expect(peek).toBeGreaterThan(0);
+    expect(peek).toBeLessThan(count);
+    expect(count).toBeLessThan(ask);
+    expect(body).toMatch(/peekVisitorWindow\(\{[^}]*key: userId/);
+    expect(body).toMatch(/recordVisitorHit\(\{[^}]*key: userId/);
+  });
+
+  it("a return's five tries, from several tabs at once, never meet it", () => {
+    const limit = numberNamed(source, "PLAN_READ_LIMIT");
+    const windowMs = numberNamed(source, "PLAN_READ_WINDOW_MS");
+    const tries = numberNamed(code("components/billing/plan-return.tsx"), "PLAN_RETURN_TRIES");
+    expect(tries).toBe(5);
+    // Four returns inside one window, each using every try, is more than a shaper paying ever makes.
+    expect(limit).toBeGreaterThanOrEqual(tries * 4);
+    // And a script is still held to well under one read a second.
+    expect(limit / (windowMs / 1000)).toBeLessThan(0.1);
+  });
+
+  it("once met, it answers from the account's own record or asks them to try again, and never that there is no plan", () => {
+    const body = functionText(source, "storedPlan");
+    expect(body).toContain("readAccountEntitlement(userId)");
+    expect(body).toContain('kind: "try-again"');
+    expect(body).not.toContain("no-plan");
+    expect(body).not.toMatch(/syncForOwner|billingDepsForServer/);
+  });
+});

@@ -1,0 +1,73 @@
+import { expect, test, type Page } from "@playwright/test";
+import {
+  BILLING_STAND_IN_COOKIE,
+  BILLING_STAND_IN_ROUTE,
+  billingStandInStanding,
+  type BillingStandInChoice,
+} from "../../lib/billing/billing-stand-in";
+import { tierView } from "./tier";
+
+/**
+ * The suite's stand-in for Stripe (Phase 29, plan 29-11). The suite runs signed out with no Stripe key and must never
+ * send Stripe a request, so a test says here what Stripe would say about its pretend shaper.
+ *
+ * `billingStandIn(page, choice)` sets the stand-in's cookie, which the dev server's billing actions read for a caller
+ * with no session (`lib/billing-stand-in-server.ts`; honoured only because `playwright.config.ts` turns the stand-in
+ * on, and never in a production build). From then on:
+ *
+ * - a press on the agreement window's Continue to Payment is checked as a real one is, and lands on the stand-in's
+ *   own page (`/test-stripe`) where Stripe's page would be;
+ * - on the way back, the plan the page is told about is the choice's: none, a plan by the month or the year, one
+ *   cancelled, one whose card failed; and `no-key` plays a server where payment is not open.
+ *
+ * With no call the stand-in is not in play, and a press is answered as any signed-out caller's is.
+ *
+ * The stand-in only answers the suite's pretend SHAPER, so play one first (`asShaper` or `asUnreadable` in
+ * `e2e/helpers/plan.ts`). A plain visitor is asked to sign in, as on the live site.
+ *
+ * It can be called before the first `goto` or in the middle of a walk: a cookie set now is sent with the next request.
+ */
+export async function billingStandIn(page: Page, choice: BillingStandInChoice): Promise<void> {
+  const baseURL = test.info().project.use.baseURL;
+  if (!baseURL) throw new Error("the Playwright project has no baseURL");
+  await page.context().addCookies([{ name: BILLING_STAND_IN_COOKIE, value: choice, url: baseURL }]);
+}
+
+/**
+ * What paying does, played for the suite: from now on Stripe holds `choice`'s plan (the stand-in's cookie) AND the
+ * app's own record of the shaper says the same (the tier the page is drawn as, `tierView`). On the live site those are
+ * one event, Stripe's message being written to the account; here they are two cookies, set together.
+ *
+ * Call it while the browser is on the stand-in's page, before pressing Paid.
+ */
+export async function standInNowHolds(page: Page, choice: BillingStandInChoice): Promise<void> {
+  await billingStandIn(page, choice);
+  await tierView(page, billingStandInStanding(choice, new Date())?.tier ?? "free");
+}
+
+/** The stand-in's page, and its two ways out. */
+export const standInPage = (page: Page) => page.locator("[data-billing-stand-in]");
+export const standInPaid = (page: Page) => page.locator("[data-billing-stand-in-paid]");
+export const standInBack = (page: Page) => page.locator("[data-billing-stand-in-back]");
+
+/** True for an address on the stand-in's page. */
+export const onStandInPage = (url: URL) => url.pathname === BILLING_STAND_IN_ROUTE;
+
+/**
+ * Asks the development server for each of these pages once, before a walk that will move between them by a plain link
+ * or by the browser's own address, the way a shaper goes to Stripe's page and comes back.
+ *
+ * This suite's development server builds a page the first time it is asked for. While it builds, the page being left
+ * can load itself again, and on the iPhone that drops the move under way: measured in plan 29-11, where the first
+ * press of a run went to the payment page, the pricing page reloaded itself 650 ms later, and the browser never left
+ * (the same trap as `gotoLanded` in `brd-fit-preview.spec.ts`). A production build builds nothing on the way and has
+ * no live reload, so a shaper never meets it. Asked for once here, every page is already built when the walk moves.
+ */
+export async function builtOnce(page: Page, ...paths: string[]): Promise<void> {
+  for (const path of [...paths, BILLING_STAND_IN_ROUTE]) {
+    await expect(async () => {
+      await page.goto(path);
+      await expect(page).toHaveURL((url) => url.pathname === path, { timeout: 5_000 });
+    }).toPass({ timeout: 120_000 });
+  }
+}
