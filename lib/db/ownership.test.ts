@@ -221,7 +221,7 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
     // Phase 29 (plan 29-01): the account is always the session's own. No action takes an account, a customer or a
     // plan's id, and nothing is asked of the reader, Stripe or the database before the caller is known.
     const fns = exportedAsyncFunctions(billingActionsSource);
-    expect(fns.map((fn) => fn.name).sort()).toEqual(["myPlanStamp", "refreshMyPlan", "startCheckout"]);
+    expect(fns.map((fn) => fn.name).sort()).toEqual(["myPlanStamp", "openPortal", "readMyPlan", "refreshMyPlan", "startCheckout"]);
     for (const fn of fns) {
       const authIndex = fn.body.indexOf("await auth()");
       expect(authIndex, `${fn.name} never calls await auth()`).toBeGreaterThanOrEqual(0);
@@ -240,6 +240,8 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
     }
     expect(fns.find((fn) => fn.name === "refreshMyPlan")!.params.trim()).toBe("");
     expect(fns.find((fn) => fn.name === "myPlanStamp")!.params.trim()).toBe("");
+    expect(fns.find((fn) => fn.name === "readMyPlan")!.params.trim()).toBe("");
+    expect(fns.find((fn) => fn.name === "openPortal")!.params).toBe("page: unknown, returnTo: unknown");
     expect(fns.find((fn) => fn.name === "startCheckout")!.params).toBe("lookupKey: unknown, agreed: unknown, wordsVersion: unknown, returnTo: unknown");
   });
 
