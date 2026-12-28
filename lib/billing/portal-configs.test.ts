@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   type ObservedPortalSetup,
+  type PortalAction,
   type PortalSetupFromStripe,
   type PortalSetupName,
   CANCEL_REASON_ENABLED,
@@ -28,6 +29,7 @@ import {
   portalSetupProblems,
   portalSetupsListParams,
   RETIRED_PORTAL_MARKS,
+  retiredSetupNotes,
 } from "./portal-configs";
 import { isFoundersLookupKey, LOOKUP_KEYS, PRICES, PRODUCTS } from "./stripe-catalog";
 
@@ -62,6 +64,7 @@ function desiredSetup(name: PortalSetupName) {
 /** What is the same on every setup right after the script made it. */
 const ON_EVERY_SETUP = {
   active: true,
+  isDefault: false,
   livemode: false,
   headline: "Shaper Assistant",
   privacyUrl: "https://www.shaperassistant.com/privacy",
@@ -189,6 +192,11 @@ function oldNormal(overrides: Partial<ObservedPortalSetup> = {}): ObservedPortal
     cancelReasonOptions: [],
     ...overrides,
   };
+}
+
+/** The old setup where Stripe made it the account's default, as the sandbox had it on 2026-12-28. */
+function oldDefault(overrides: Partial<ObservedPortalSetup> = {}): ObservedPortalSetup {
+  return oldNormal({ isDefault: true, ...overrides });
 }
 
 /** The lookup keys one setup lists, in its own order. */
@@ -813,11 +821,122 @@ describe("planPortalSetups: the old normal setup is switched off, never deleted 
 
   it("no step of any plan is a delete", () => {
     const kinds = new Set(
-      [planPortalSetups([], PRICE_IDS, "test"), planPortalSetups([oldNormal(), setup("founders", { headline: "x" })], PRICE_IDS, "test")].flatMap(
-        (plan) => plan.actions.map((action) => action.kind),
-      ),
+      [
+        planPortalSetups([], PRICE_IDS, "test"),
+        planPortalSetups([oldNormal(), setup("founders", { headline: "x" }), oldDefault({ id: "bpc_normal_twin" })], PRICE_IDS, "test"),
+      ].flatMap((plan) => plan.actions.map((action) => action.kind)),
     );
-    expect([...kinds].sort()).toEqual(["create-portal-setup", "switch-off-portal-setup", "update-portal-setup"]);
+    expect([...kinds].sort()).toEqual(["create-portal-setup", "switch-off-portal-setup", "turn-off-plan-changes", "update-portal-setup"]);
+  });
+});
+
+/** What Stripe would hold once a plan's steps for the retired setups were carried out. */
+function afterRetiring(observed: readonly ObservedPortalSetup[], actions: readonly PortalAction[]): ObservedPortalSetup[] {
+  return observed.map((found) => {
+    const action = actions.find((entry) => "id" in entry && entry.id === found.id);
+    if (action?.kind === "switch-off-portal-setup") return { ...found, active: false };
+    if (action?.kind === "turn-off-plan-changes") return { ...found, updateEnabled: false };
+    return found;
+  });
+}
+
+describe("planPortalSetups: an old setup that is Stripe's default stays on, and only its plan changes are turned off (D-02)", () => {
+  const turnOff = { kind: "turn-off-plan-changes", id: "bpc_normal", mark: "normal" };
+
+  it("beside four matching setups, turning off its plan changes is the one thing left to do", () => {
+    expect(planPortalSetups([...allFour(), oldDefault()], PRICE_IDS, "test")).toEqual({
+      actions: [turnOff],
+      problems: [],
+      asExpected: 4,
+    });
+  });
+
+  it("that step comes after everything else is made", () => {
+    expect(planPortalSetups([oldDefault(), setup("founders")], PRICE_IDS, "test").actions).toEqual([
+      { kind: "create-portal-setup", name: "manage" },
+      { kind: "create-portal-setup", name: "move-up-month" },
+      { kind: "create-portal-setup", name: "move-up-year" },
+      turnOff,
+    ]);
+  });
+
+  it("once no plan can be changed in it there is nothing left to do, though it is still switched on (D-03)", () => {
+    expect(planPortalSetups([...allFour(), oldDefault({ updateEnabled: false })], PRICE_IDS, "test")).toEqual({
+      actions: [],
+      problems: [],
+      asExpected: 4,
+    });
+  });
+
+  it.each([
+    ["the default one alone", [oldDefault()]],
+    ["one that is not the default alone", [oldNormal()]],
+    ["both", [oldDefault(), oldNormal({ id: "bpc_normal_twin" })]],
+  ] as const)("carrying out the plan and planning again gives no steps: %s (D-04)", (_what, old) => {
+    const start = [...allFour(), ...old];
+    const first = planPortalSetups(start, PRICE_IDS, "test");
+    expect(first.actions).toHaveLength(old.length);
+    expect(planPortalSetups(afterRetiring(start, first.actions), PRICE_IDS, "test")).toEqual({
+      actions: [],
+      problems: [],
+      asExpected: 4,
+    });
+  });
+
+  it("beside one that is not the default, each is treated on its own", () => {
+    const plan = planPortalSetups([...allFour(), oldDefault(), oldNormal({ id: "bpc_normal_twin" })], PRICE_IDS, "test");
+    expect(plan.actions).toEqual([turnOff, { kind: "switch-off-portal-setup", id: "bpc_normal_twin", mark: "normal" }]);
+  });
+
+  it("one that is not the default is still switched off, even with no plan change in it (D-01)", () => {
+    expect(planPortalSetups([...allFour(), oldNormal({ updateEnabled: false })], PRICE_IDS, "test").actions).toEqual([
+      { kind: "switch-off-portal-setup", id: "bpc_normal", mark: "normal" },
+    ]);
+  });
+
+  it("nothing else about the default one is compared", () => {
+    const other = { headline: "Something else", products: null, prorationBehavior: "always_invoice", cancelEnabled: false };
+    expect(planPortalSetups([...allFour(), oldDefault({ ...other, updateEnabled: false })], PRICE_IDS, "test").actions).toEqual([]);
+    expect(planPortalSetups([...allFour(), oldDefault(other)], PRICE_IDS, "test").actions).toEqual([turnOff]);
+  });
+
+  it("being the default is never a difference on one of the four, and an unmarked default setup is left alone", () => {
+    expect(planPortalSetups(fourWith(setup("manage", { isDefault: true })), PRICE_IDS, "test")).toEqual({
+      actions: [],
+      problems: [],
+      asExpected: 4,
+    });
+    expect(planPortalSetups([...allFour(), oldDefault({ id: "bpc_own", mark: null })], PRICE_IDS, "test")).toEqual({
+      actions: [],
+      problems: [],
+      asExpected: 4,
+    });
+  });
+
+  it("the wrong mode's data stops that too", () => {
+    expect(planPortalSetups([oldDefault({ livemode: true })], PRICE_IDS, "test").actions).toEqual([]);
+  });
+});
+
+describe("retiredSetupNotes: one plain line for an old setup that is rightly still on (D-03)", () => {
+  it("says which one it is, that it can't be switched off, and that no plan can be changed in it", () => {
+    expect(retiredSetupNotes([...allFour(), oldDefault({ updateEnabled: false })])).toEqual([
+      "left switched on: portal setup normal (bpc_normal), Stripe's default setup, which can't be switched off; no plan can be changed in it",
+    ]);
+  });
+
+  it.each([
+    ["there is no old setup", []],
+    ["the default one still lets a plan be changed", [oldDefault()]],
+    ["the old one is not the default", [oldNormal({ updateEnabled: false })]],
+    ["the default one is already off", [oldDefault({ active: false, updateEnabled: false })]],
+    ["the default one carries no mark", [oldDefault({ mark: null, updateEnabled: false })]],
+  ] as const)("says nothing when %s", (_what, old) => {
+    expect(retiredSetupNotes([...allFour(), ...old])).toEqual([]);
+  });
+
+  it("says nothing about one of the four being the default", () => {
+    expect(retiredSetupNotes(fourWith(setup("manage", { isDefault: true })))).toEqual([]);
   });
 });
 
@@ -832,6 +951,7 @@ function keptByStripe(name: PortalSetupName): PortalSetupFromStripe {
   return {
     id: `bpc_kept_${name}`,
     active: true,
+    is_default: false,
     livemode: false,
     metadata: params.metadata,
     name: params.name,
@@ -945,6 +1065,11 @@ describe("reading the setups back from Stripe: the price list has to be asked fo
     expect(observedPortalSetup(keptByStripe(name))).toEqual(setup(name, { id: `bpc_kept_${name}` }));
   });
 
+  it("whether a setup is Stripe's default is read", () => {
+    expect(observedPortalSetup(keptByStripe("manage")).isDefault).toBe(false);
+    expect(observedPortalSetup({ ...keptByStripe("manage"), is_default: true }).isDefault).toBe(true);
+  });
+
   it("a setup with no mark reads as unmarked", () => {
     expect(observedPortalSetup({ ...keptByStripe("manage"), metadata: null }).mark).toBeNull();
   });
@@ -1053,6 +1178,36 @@ describe("describePortalAction: one plain line for each thing a check finds miss
   it("an old setup to switch off", () => {
     expect(describePortalAction({ kind: "switch-off-portal-setup", id: "bpc_old", mark: "normal" })).toBe(
       "to switch off: portal setup normal (bpc_old), the old setup that let a plan be moved to any price",
+    );
+  });
+
+  it("an old setup whose plan changes are to be turned off", () => {
+    expect(describePortalAction({ kind: "turn-off-plan-changes", id: "bpc_old", mark: "normal" })).toBe(
+      "to turn off: plan changes in portal setup normal (bpc_old), the old setup that stays on because it is Stripe's default",
+    );
+  });
+});
+
+describe("the catalogue script and an old setup that is Stripe's default", () => {
+  const script = readFileSync(fileURLToPath(new URL("../../scripts/stripe-catalog.ts", import.meta.url)), "utf8");
+
+  it("turns off its plan changes and names nothing else in that request (D-02)", () => {
+    expect(script).toContain(
+      "stripe.billingPortal.configurations.update(action.id, { features: { subscription_update: { enabled: false } } })",
+    );
+    expect(script).toContain(
+      "turned off plan changes in portal setup ${action.mark} (${action.id}), which stays on because it is Stripe's default",
+    );
+  });
+
+  it("prints the line for one that is rightly still on as information, never among the lines that fail a check (D-03)", () => {
+    expect(script).toContain("for (const line of retiredSetupNotes(state.portalSetups)) console.log(line);");
+    expect(script.split("retiredSetupNotes(")).toHaveLength(2);
+  });
+
+  it("says in its description what becomes of an old setup, both ways", () => {
+    expect(script).toContain(
+      "old portal setup ${mark}: switched off wherever it is still switched on, never deleted; where it is Stripe's default it can't be switched off, so its plan changes are turned off instead",
     );
   });
 });

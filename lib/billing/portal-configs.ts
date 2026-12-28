@@ -16,7 +16,8 @@
  *   Nothing in Phase 29 opens it; Phase 30 decides what a founding shaper's page offers.
  *
  * The old `normal` setup listed every normal price, charged nothing on the day of a move up and let a plan be moved down. It
- * is retired: the catalogue script switches it off wherever it finds it switched on, and never deletes it.
+ * is retired and never deleted: the catalogue script switches it off wherever it finds it switched on. Where it is Stripe's
+ * default setup it can't be switched off, so there it stays on and only its plan changes are turned off.
  *
  * Each setup is marked in Stripe (`shaper_catalogue: manage` and so on) so the script and the server find it by that mark,
  * never by a pasted id.
@@ -66,7 +67,8 @@ export const PORTAL_SETUP_NAMES: readonly PortalSetupName[] = ["manage", "move-u
 
 /**
  * The marks of setups this file no longer describes. A switched-on setup carrying one is switched off by the catalogue
- * script, never repaired and never deleted. `normal` was Phase 24's setup for the normal prices.
+ * script or, where it is Stripe's default, left on with its plan changes turned off; it is never repaired and never
+ * deleted. `normal` was Phase 24's setup for the normal prices.
  */
 export const RETIRED_PORTAL_MARKS: readonly string[] = ["normal"];
 
@@ -394,6 +396,8 @@ export function portalSetupsListParams(limit: number): { active: true; limit: nu
 export interface PortalSetupFromStripe {
   id: string;
   active: boolean;
+  /** Whether this is the account's default setup: the one opened when a link names none, never able to be switched off. */
+  is_default: boolean;
   livemode: boolean;
   metadata: Readonly<Record<string, string>> | null;
   name: string | null;
@@ -433,6 +437,7 @@ export function observedPortalSetup(found: PortalSetupFromStripe): ObservedPorta
   return {
     id: found.id,
     active: found.active,
+    isDefault: found.is_default,
     livemode: found.livemode,
     mark: found.metadata?.[PORTAL_MARK_KEY] ?? null,
     name: found.name,
@@ -463,6 +468,8 @@ export function observedPortalSetup(found: PortalSetupFromStripe): ObservedPorta
 export interface ObservedPortalSetup {
   id: string;
   active: boolean;
+  /** Whether this is the account's default setup: the one opened when a link names none, never able to be switched off. */
+  isDefault: boolean;
   livemode: boolean;
   /** The value of the `shaper_catalogue` mark, or null for a setup the script did not make (Stripe's own default one). */
   mark: string | null;
@@ -496,15 +503,20 @@ export interface ObservedPortalSetup {
   invoiceHistory: boolean;
 }
 
-/** One step of the portal plan: make a setup, repair the one found (saying what differs), or switch a retired one off. */
+/**
+ * One step of the portal plan: make a setup, repair the one found (saying what differs), or deal with a retired one. A
+ * retired one is switched off, unless it is Stripe's default: Stripe never lets that one be switched off, so its plan
+ * changes are turned off instead.
+ */
 export type PortalAction =
   | { kind: "create-portal-setup"; name: PortalSetupName }
   | { kind: "update-portal-setup"; id: string; name: PortalSetupName; differences: string[] }
-  | { kind: "switch-off-portal-setup"; id: string; mark: string };
+  | { kind: "switch-off-portal-setup"; id: string; mark: string }
+  | { kind: "turn-off-plan-changes"; id: string; mark: string };
 
 /** The whole portal plan. */
 export interface PortalPlan {
-  /** In the order they must run: setups made or repaired first, then retired ones switched off. Never a delete. */
+  /** In the order they must run: setups made or repaired first, then retired ones dealt with. Never a delete. */
   actions: PortalAction[];
   /** What stops a setup from being made or repaired, one plain sentence each. */
   problems: string[];
@@ -518,13 +530,36 @@ function carrying(observed: readonly ObservedPortalSetup[], name: PortalSetupNam
   return observed.filter((found) => found.active && found.mark === name);
 }
 
-/** The switched-on setups carrying a retired mark: each is to be switched off. */
-function retiredAndSwitchedOn(observed: readonly ObservedPortalSetup[]): PortalAction[] {
-  return observed.flatMap((found): PortalAction[] =>
-    found.active && found.mark !== null && RETIRED_PORTAL_MARKS.includes(found.mark)
-      ? [{ kind: "switch-off-portal-setup", id: found.id, mark: found.mark }]
-      : [],
+/** The switched-on setups carrying a retired mark, in the order Stripe handed them back. */
+function retiredAndSwitchedOn(observed: readonly ObservedPortalSetup[]): (ObservedPortalSetup & { mark: string })[] {
+  return observed.filter(
+    (found): found is ObservedPortalSetup & { mark: string } =>
+      found.active && found.mark !== null && RETIRED_PORTAL_MARKS.includes(found.mark),
   );
+}
+
+/**
+ * What is left to do about the retired setups. One that is not Stripe's default is switched off, whatever it holds. The
+ * default one can't be, so its plan changes are turned off, and once they are there is nothing left to do about it.
+ */
+function retiredActions(observed: readonly ObservedPortalSetup[]): PortalAction[] {
+  return retiredAndSwitchedOn(observed).flatMap((found): PortalAction[] => {
+    if (!found.isDefault) return [{ kind: "switch-off-portal-setup", id: found.id, mark: found.mark }];
+    return found.updateEnabled ? [{ kind: "turn-off-plan-changes", id: found.id, mark: found.mark }] : [];
+  });
+}
+
+/**
+ * One plain line for each retired setup that is rightly still switched on: it is Stripe's default, and no plan can be
+ * changed in it. The read-back prints these as information. They are not problems, and they never fail a check.
+ */
+export function retiredSetupNotes(observed: readonly ObservedPortalSetup[]): string[] {
+  return retiredAndSwitchedOn(observed)
+    .filter((found) => found.isDefault && !found.updateEnabled)
+    .map(
+      (found) =>
+        `left switched on: portal setup ${found.mark} (${found.id}), Stripe's default setup, which can't be switched off; no plan can be changed in it`,
+    );
 }
 
 /** True when two lists hold the same things, in any order. */
@@ -631,7 +666,7 @@ function wrongModeSetups(observed: readonly ObservedPortalSetup[], mode: StripeK
 /**
  * What stops a run before anything at all is changed: the wrong mode's data, or a doubled mark. A price that does not exist
  * yet is not among them, because a first run makes the prices before it plans the setups. Nor is a retired setup, however
- * many there are: every one of them is switched off, so there is nothing to guess.
+ * many there are: each one is judged alone, so there is nothing to guess.
  */
 export function portalSetupProblems(observed: readonly ObservedPortalSetup[], mode: StripeKeyMode): string[] {
   const wrongMode = wrongModeSetups(observed, mode);
@@ -640,12 +675,14 @@ export function portalSetupProblems(observed: readonly ObservedPortalSetup[], mo
 }
 
 /**
- * Decides what must be done so that Stripe holds exactly the four setups and no retired one, given each lookup key's price
- * id as Stripe holds it now. Four matching setups and no retired one get an empty plan. Setups with no mark, a mark this
- * file does not know, or switched off are left alone.
+ * Decides what must be done so that Stripe holds exactly the four setups and no retired one that can still move a plan,
+ * given each lookup key's price id as Stripe holds it now. The plan is empty when the four match and either no retired setup
+ * is switched on, or the only one on is Stripe's default with no plan change in it. Setups with no mark, a mark this file
+ * does not know, or switched off are left alone.
  *
- * A switched-on setup carrying a retired mark is switched off, after everything else is made, whatever it holds: it is never
- * compared, repaired or deleted. So a check cannot pass while one is still switched on.
+ * A switched-on setup carrying a retired mark is switched off, after everything else is made, whatever it holds; Stripe's
+ * default one, which can't be, only has its plan changes turned off. Neither is ever compared, repaired or deleted. So a
+ * check cannot pass while a retired setup is on, unless it is the default one with no plan change in it.
  *
  * Lists are compared as sets, so the same prices in another order are not a difference. The wrong mode's data stops
  * everything. Two switched-on setups with one mark, a setup whose prices are not all there, or a setup that lists prices and
@@ -692,7 +729,7 @@ export function planPortalSetups(
     if (differences.length > 0) actions.push({ kind: "update-portal-setup", id: found.id, name: setup.name, differences });
     else asExpected += 1;
   }
-  return { actions: [...actions, ...retiredAndSwitchedOn(observed)], problems, asExpected };
+  return { actions: [...actions, ...retiredActions(observed)], problems, asExpected };
 }
 
 /**
@@ -713,5 +750,7 @@ export function describePortalAction(action: PortalAction): string {
       return `differs: portal setup ${action.name} (${action.id}): ${action.differences.join(", ")}`;
     case "switch-off-portal-setup":
       return `to switch off: portal setup ${action.mark} (${action.id}), the old setup that let a plan be moved to any price`;
+    case "turn-off-plan-changes":
+      return `to turn off: plan changes in portal setup ${action.mark} (${action.id}), the old setup that stays on because it is Stripe's default`;
   }
 }
