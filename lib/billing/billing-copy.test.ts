@@ -277,7 +277,6 @@ describe("the move-up window's words (plan 29-06; D-01, D-04)", () => {
     expect(PRICING_COPY.choose(HIGH)).toBe(`Choose ${HIGH} Plan`);
     expect(BILLING_COPY.moveUp.how(HIGH)).toBe(`You can move up to the ${HIGH} plan any time and pay only the difference for the rest of the time you have paid for.`);
     expect(BILLING_COPY.moveUp.how(HIGH)).not.toMatch(/\$|\d/);
-    expect(BILLING_COPY.moveUp.notNow).toBe("Your plan can't move up just now. Try again in a moment.");
   });
 });
 

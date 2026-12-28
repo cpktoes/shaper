@@ -244,8 +244,6 @@ export const BILLING_COPY = Object.freeze({
     button: (name: string): string => `Move Up to ${name} Plan`,
     /** Above the button: what moving up costs, with no figure. */
     how: (name: string): string => `You can move up to the ${name} plan any time and pay only the difference for the rest of the time you have paid for.`,
-    /** Under the button, when the server finds the plan can't move up after all. The page above says how it stands. */
-    notNow: "Your plan can't move up just now. Try again in a moment.",
   },
 
   /**

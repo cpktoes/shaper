@@ -23,6 +23,13 @@
  * app's own (the Your data page's rule, D-04 of quick 261006-g4u). Each button is dimmed from its press until the
  * browser has left, and a press that goes nowhere says so in a line a screen reader hears arrive.
  *
+ * **Moving up (plan 29-06).** Under a lower paid plan that is paid up and renewing, the page offers the move to the
+ * higher plan, with a line that it costs only the difference. In the app's own window the button puts this window away
+ * and asks for the agreement window (`onMoveUp`), where the words are read and ticked. In Clerk's window nothing of
+ * the app's own may open, so there the same words are a plain link to the plans page, whose own button does the same.
+ * The offer is only a hint: the server decides at the press, from Stripe, whether the plan can move. It is drawn under
+ * the plan's own block and outside it, so that block's buttons stay the ones that open Stripe's pages.
+ *
  * The look is Your data's own (`YOUR_DATA_CLASSES`): the live theme's colours, and every button 44 dots tall under a
  * finger. Every word is in `lib/billing/billing-copy.ts`. A day is written in the shaper's own time zone.
  */
@@ -34,10 +41,12 @@ import { YourPlanDialog } from "@/components/billing/your-plan-dialog";
 import { BILLING_COPY } from "@/lib/billing/billing-copy";
 import { fixedPlanView, planButtonsOf, planViewDayText, type PlanButton, type PlanView, type PortalPage } from "@/lib/billing/plan-view";
 import { TIER_NAMES } from "@/lib/entitlements/tier-table";
+import { requestAgreement } from "@/lib/pricing/choose-plan";
 import { PRICING_ROUTE } from "@/lib/pricing/pricing-route";
 import { cn } from "@/lib/utils";
 
 const COPY = BILLING_COPY.yourPlan;
+const MOVE_UP = BILLING_COPY.moveUp;
 
 /** What the page says for each answer to a press that sends the browser nowhere. */
 const SAID: Record<Exclude<OpenPortalResult["kind"], "go">, string> = {
@@ -103,9 +112,15 @@ function linesOf(view: PlanView, day: string | null): string[] {
 
 export function YourPlanPage({
   heading = true,
+  onMoveUp,
 }: {
   /** False where the window around the page already says its name (the app's own window from the pricing page). */
   heading?: boolean;
+  /**
+   * In the app's own window: what Move Up does, which is to put this window away and ask for the agreement window.
+   * Left out in Clerk's window, where the same words are a link to the plans page.
+   */
+  onMoveUp?: () => void;
 }) {
   // Not yet answered: null. The server's answer otherwise, which is a view or that nobody is signed in.
   const [answer, setAnswer] = useState<MyPlanResult | null>(null);
@@ -165,10 +180,14 @@ export function YourPlanPage({
     setSaid(SAID[result.kind]);
   };
 
-  const frame = (kind: string, body: ReactNode) => (
-    <div data-your-plan={kind} className="flex flex-col gap-4 text-surf-ink">
-      {heading && <h1 className="text-base font-semibold text-surf-ink">{COPY.label}</h1>}
-      {body}
+  // `after` is drawn under the plan's own block and outside it: the offer to move up.
+  const frame = (kind: string, body: ReactNode, after: ReactNode = null) => (
+    <div className="flex flex-col gap-4 text-surf-ink">
+      <div data-your-plan={kind} className="flex flex-col gap-4 text-surf-ink">
+        {heading && <h1 className="text-base font-semibold text-surf-ink">{COPY.label}</h1>}
+        {body}
+      </div>
+      {after}
     </div>
   );
 
@@ -187,6 +206,8 @@ export function YourPlanPage({
   const lines = linesOf(view, planViewDayText(view));
   const buttons = planButtonsOf(view);
   const owed = owes(view);
+  const higher = TIER_NAMES.high;
+  const moveUpLook = cn(CLASSES.buttonBase, CLASSES.accentButton);
 
   return frame(
     view.kind,
@@ -245,6 +266,23 @@ export function YourPlanPage({
         </section>
       )}
     </>,
+    view.canMoveUp && (
+      <section data-your-plan-move-up-block className={CLASSES.section}>
+        <p data-your-plan-move-up-how className={CLASSES.body}>
+          {MOVE_UP.how(higher)}
+        </p>
+        {onMoveUp ? (
+          <button type="button" data-your-plan-move-up disabled={waiting !== null} onClick={onMoveUp} className={moveUpLook}>
+            {MOVE_UP.button(higher)}
+          </button>
+        ) : (
+          // A plain link that loads the plans page whole, so Clerk's window closes behind it.
+          <a href={PRICING_ROUTE} data-your-plan-move-up className={moveUpLook}>
+            {MOVE_UP.button(higher)}
+          </a>
+        )}
+      </section>
+    ),
   );
 }
 
@@ -262,6 +300,11 @@ export function ManageYourPlan({ className }: { className?: string }) {
     setOpening((count) => count + 1);
     setOpen(true);
   };
+  // Move Up puts this window away and asks for the agreement window, which asks the server what the plan can do.
+  const moveUp = () => {
+    setOpen(false);
+    requestAgreement("high", "month", "ask");
+  };
   return (
     <>
       <button
@@ -277,7 +320,7 @@ export function ManageYourPlan({ className }: { className?: string }) {
         {COPY.manage}
       </button>
       <YourPlanDialog open={open} onOpenChange={setOpen}>
-        {opening > 0 && <YourPlanPage key={opening} heading={false} />}
+        {opening > 0 && <YourPlanPage key={opening} heading={false} onMoveUp={moveUp} />}
       </YourPlanDialog>
     </>
   );
