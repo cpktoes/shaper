@@ -152,8 +152,8 @@ export const BILLING_COPY = Object.freeze({
     havePlan: "You already have a plan, and it's unlocked.",
     /** They already have a plan, and it is waiting on a payment. */
     planWaiting: "Your plan is waiting on a payment. Update your card in Your plan.",
-    /** The window's words are older than the server's. */
-    wordsChanged: "These terms have changed since this page was opened. Reload the page and choose your plan again.",
+    /** The window's words were older than the server's. The window now shows the server's, with the box unticked. */
+    wordsChanged: "These terms have changed since this page was opened. Read them again, then tick the box to go on.",
     /** The box was not ticked. */
     notAgreed: "Tick the box to go on.",
     /** Too many starts in an hour. */

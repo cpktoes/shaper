@@ -17,13 +17,28 @@
  *
  * Mounted once, beside the top bar. It draws nothing at all unless the address carried the mark, and nothing for a
  * visitor who is signed out or where payment is not open.
+ *
+ * Three quiet jobs ride along (plan 29-11), each by the rules in `lib/billing/plan-return-rules.ts`:
+ *
+ * - **Back where they were.** On every move between pages it remembers the page the shaper is on, in this tab's own
+ *   memory for the visit, unless nobody works there (the plans page, Terms, Privacy, Contact). The agreement window
+ *   sends that page to the server with the press, and the server sends them back to it after paying. The board they
+ *   were shaping is already kept by the design screens themselves as the page is left
+ *   (`components/design/design-store.tsx`), so it is there when they land.
+ * - **Other tabs.** When the asking above finds a plan, this browser's other tabs are told on one named channel, and
+ *   each reads its page again, so every lock on them opens with no reload.
+ * - **Other devices.** When a tab comes to the front, for a signed-in shaper with the plans live and no more than once
+ *   in thirty seconds, it asks the server for the short text that says what plan they hold (`myPlanStamp`) and reads the
+ *   page again when that text shows a change. A plan bought on a phone shows on the computer that way.
  */
 
 import { XIcon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { refreshMyPlan } from "@/app/actions/billing";
+import { myPlanStamp, refreshMyPlan } from "@/app/actions/billing";
+import { useEntitlements } from "@/components/entitlements-provider";
 import { BILLING_COPY } from "@/lib/billing/billing-copy";
+import { PLAN_CHANNEL, PLAN_RETURN_PATH_KEY, pathToRemember, planChanged, planCheckDue } from "@/lib/billing/plan-return-rules";
 import { PLAN_MARK, planMarkOf } from "@/lib/billing/return-path";
 import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 
@@ -63,6 +78,75 @@ export function PlanReturn() {
   // no again once it has been answered). Stripe always sends the browser back with a full page load, so once is enough.
   const marked = useRef<boolean | null>(null);
 
+  const { signedIn, live, tier } = useEntitlements();
+  // The plan this page is drawn for, for the quiet check's first answer.
+  const pageTier = useRef(tier);
+  useEffect(() => {
+    pageTier.current = tier;
+  }, [tier]);
+  // The last stamp the server answered with, and when it was last asked. Null: not yet.
+  const lastStamp = useRef<string | null>(null);
+  const lastAsked = useRef<number | null>(null);
+  // This browser's other tabs.
+  const channel = useRef<BroadcastChannel | null>(null);
+
+  // Back where they were: remember the page being worked on. Only ever sent to the server, by the agreement window.
+  useEffect(() => {
+    const path = pathToRemember(pathname);
+    if (path === null) return;
+    try {
+      window.sessionStorage.setItem(PLAN_RETURN_PATH_KEY, path);
+    } catch {
+      // A browser that keeps no memory for the visit: paying brings them back to the home page.
+    }
+  }, [pathname]);
+
+  // Other tabs: told that the plan changed, read this page again. The message says nothing; the server is asked.
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const tabs = new BroadcastChannel(PLAN_CHANNEL);
+    tabs.onmessage = () => {
+      // The page is about to be drawn for the new plan, so the next quiet check starts from that.
+      lastStamp.current = null;
+      router.refresh();
+    };
+    channel.current = tabs;
+    return () => {
+      channel.current = null;
+      tabs.close();
+    };
+  }, [router]);
+
+  // Other devices: a tab that comes to the front asks what plan the shaper holds, and reads the page again on a change.
+  useEffect(() => {
+    if (!signedIn || !live) return;
+    let gone = false;
+    const check = async () => {
+      if (document.visibilityState !== "visible") return;
+      const nowMs = Date.now();
+      if (!planCheckDue(nowMs, lastAsked.current)) return;
+      lastAsked.current = nowMs;
+      let answer: Awaited<ReturnType<typeof myPlanStamp>>;
+      try {
+        answer = await myPlanStamp();
+      } catch {
+        return;
+      }
+      if (gone || answer.kind !== "stamp") return;
+      const changed = planChanged({ stamp: answer.stamp, lastStamp: lastStamp.current, pageTier: pageTier.current });
+      lastStamp.current = answer.stamp;
+      if (changed) router.refresh();
+    };
+    const cameToFront = () => void check();
+    document.addEventListener("visibilitychange", cameToFront);
+    window.addEventListener("focus", cameToFront);
+    return () => {
+      gone = true;
+      document.removeEventListener("visibilitychange", cameToFront);
+      window.removeEventListener("focus", cameToFront);
+    };
+  }, [signedIn, live, router]);
+
   useEffect(() => {
     if (marked.current === null) {
       const address = new URL(window.location.href);
@@ -79,7 +163,12 @@ export function PlanReturn() {
     let stale = false;
     void askForPlan(
       () => stale,
-      () => router.refresh(),
+      () => {
+        router.refresh();
+        // This page is about to be drawn for the new plan; and this browser's other tabs are told to do the same.
+        lastStamp.current = null;
+        channel.current?.postMessage(PLAN_MARK);
+      },
     ).then((said) => {
       if (stale) return;
       marked.current = false;

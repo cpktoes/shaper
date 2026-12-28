@@ -22,19 +22,52 @@
  * on the server (`syncForOwner`) and the reader decides. `refreshMyPlan` is that read, for the page the shaper lands
  * on. Anyone can call it at any time; it can only ever write what Stripe says about the caller's own customer.
  *
+ * **Reading a plan back is limited for each account.** `refreshMyPlan` asks Stripe on every call, so one account may
+ * make it `PLAN_READ_LIMIT` times in `PLAN_READ_WINDOW_MS` and no more. A shaper coming back from paying uses five at
+ * most, so nobody paying ever meets it. Once met, the answer comes from the account's own stored record instead: the
+ * plan it holds, or "try again", and never that there is no plan. The count is kept in this server copy's memory, as
+ * the Contact form's is (`lib/rate-limit/visitor-window.ts` says what that does and does not hold back).
+ *
+ * **The stamp, for other tabs and devices.** `myPlanStamp` answers a short text saying what plan the caller holds and
+ * when that could change (`lib/billing/plan-return-rules.ts`). A tab that comes to the front asks for it and reads its
+ * page again when it differs from the last one, so a plan bought on a phone shows on the computer without a reload. It
+ * takes nothing from the browser, reads the caller's own record from the database, asks nothing of Stripe and writes
+ * nothing.
+ *
+ * **The browser suite's stand-in for Stripe.** The suite runs signed out and must never send Stripe a request. Each
+ * action hands a caller with NO session to its own stand-in function, and that function answers "sign in", exactly as
+ * before, unless the suite's stand-in is in play (`lib/billing-stand-in-server.ts`: never in a production build, only
+ * with the suite's flag, only for the suite's pretend shaper, only with its cookie). A signed-in caller never reaches
+ * a stand-in. In play, a press is checked as a real one is (the plan, the tick, the words, the site and the page) and
+ * is sent to the stand-in's own page in place of Stripe's, and a plan is read from the cookie's choice in place of
+ * Stripe. A stand-in asks nothing of Stripe or the database and writes nothing (`lib/billing/billing-stand-in.test.ts`).
+ *
  * Stripe, the database and the clock all come from `billingDepsForServer()`. A failure is logged as a fixed line and
  * the kind of error, never a message, a key or an id, and the caller is told to try again.
  */
 
 import { auth } from "@clerk/nextjs/server";
 import { headers } from "next/headers";
+import { billingStandInForRequest } from "@/lib/billing-stand-in-server";
+import { AGREEMENT_WORDS_VERSION, agreementWords, type AgreementWords } from "@/lib/billing/billing-copy";
+import {
+  billingStandInAddress,
+  billingStandInCheckout,
+  billingStandInFacts,
+  billingStandInPaymentOpen,
+  billingStandInStanding,
+} from "@/lib/billing/billing-stand-in";
 import { startCheckoutFor } from "@/lib/billing/checkout";
+import { planStamp } from "@/lib/billing/plan-return-rules";
 import { allowedOrigin, safeReturnPath } from "@/lib/billing/return-path";
 import { billingDepsForServer } from "@/lib/billing/server-deps";
 import { describeStripeError } from "@/lib/billing/stripe-client";
 import { syncForOwner } from "@/lib/billing/sync";
+import { readAccountEntitlement } from "@/lib/db/queries";
 import { requireEntitlements } from "@/lib/entitlements-server";
+import { paidStanding } from "@/lib/entitlements/reader";
 import type { PaidTierId } from "@/lib/entitlements/tier-table";
+import { peekVisitorWindow, recordVisitorHit, type VisitorWindowStore } from "@/lib/rate-limit/visitor-window";
 
 /** What starting a checkout answers. Only `go` sends the browser anywhere. */
 export type StartCheckoutResult =
@@ -45,7 +78,12 @@ export type StartCheckoutResult =
   | { kind: "not-open" }
   /** They already have a plan. `unlocked` is false when it is waiting on a payment. */
   | { kind: "have-plan"; unlocked: boolean }
-  | { kind: "words-changed" }
+  /**
+   * The words the window showed are not this build's. The server's own words for the plan come back with their
+   * version, so the window can show them, unticked, and the shaper agrees to what the server will store. `words` is
+   * null only when the plan itself is not one on offer.
+   */
+  | { kind: "words-changed"; words: AgreementWords | null; version: string }
   | { kind: "not-agreed" }
   | { kind: "too-many" }
   | { kind: "try-again" };
@@ -60,14 +98,119 @@ export type RefreshPlanResult =
   | { kind: "no-plan" }
   | { kind: "try-again" };
 
+/** What asking for the stamp answers. Only `stamp` says anything about a plan. */
+export type PlanStampResult =
+  | { kind: "stamp"; stamp: string }
+  | { kind: "sign-in" }
+  /** The new rules are not on here, so there is no plan to watch. */
+  | { kind: "not-open" }
+  | { kind: "try-again" };
+
 /** True when the caller's plan could be read and the new rules are on. False for off and interim; a throw for unreadable. */
 async function paymentIsOpen(): Promise<boolean> {
   return (await requireEntitlements()).live;
 }
 
+/** How many times one account may have its plan read from Stripe inside the window below. See the header. */
+const PLAN_READ_LIMIT = 30;
+/** Ten minutes. */
+const PLAN_READ_WINDOW_MS = 10 * 60 * 1000;
+/** Each account's counted reads still inside the window. Held in this server copy's memory alone. */
+const planReads: VisitorWindowStore = new Map();
+
+/** The answer that tells the window the words have changed, with the server's own words for the plan asked for. */
+function wordsChanged(lookupKey: unknown): StartCheckoutResult {
+  return { kind: "words-changed", words: agreementWords(lookupKey), version: AGREEMENT_WORDS_VERSION };
+}
+
+/**
+ * The plan the account's own stored record holds, for a caller who has met the limit on reading Stripe. Never "no
+ * plan": the record can be a moment behind Stripe, so with no plan in it the answer is to try again.
+ */
+async function storedPlan(userId: string): Promise<RefreshPlanResult> {
+  try {
+    const standing = paidStanding(await readAccountEntitlement(userId), new Date());
+    return standing === null ? { kind: "try-again" } : { kind: "plan", tier: standing.tier };
+  } catch {
+    return { kind: "try-again" };
+  }
+}
+
+/**
+ * `startCheckout` for a caller with no session: "sign in", unless the browser suite's stand-in is in play. In play, the
+ * press is checked as a real one is and sent to the stand-in's own page in place of Stripe's. See the header.
+ */
+async function standInCheckout(lookupKey: unknown, agreed: unknown, wordsVersion: unknown, returnTo: unknown): Promise<StartCheckoutResult> {
+  const choice = await billingStandInForRequest();
+  if (choice === null) return { kind: "sign-in" };
+
+  let open: boolean;
+  try {
+    open = await paymentIsOpen();
+  } catch {
+    return { kind: "try-again" };
+  }
+  if (!open || !billingStandInPaymentOpen(choice)) return { kind: "not-open" };
+
+  const origin = allowedOrigin((await headers()).get("origin"));
+  if (origin === null) return { kind: "not-open" };
+
+  switch (billingStandInCheckout({ lookupKey, agreed, wordsVersion })) {
+    case "unknown-plan":
+      return { kind: "not-open" };
+    case "not-agreed":
+      return { kind: "not-agreed" };
+    case "words-changed":
+      return wordsChanged(lookupKey);
+    case "go":
+      return { kind: "go", url: billingStandInAddress(origin, safeReturnPath(returnTo)) };
+  }
+}
+
+/**
+ * `refreshMyPlan` for a caller with no session: "sign in", unless the browser suite's stand-in is in play. In play, the
+ * plan is what the stand-in's cookie says Stripe holds, by the reader's own rule. See the header.
+ */
+async function standInPlan(): Promise<RefreshPlanResult> {
+  const choice = await billingStandInForRequest();
+  if (choice === null) return { kind: "sign-in" };
+
+  let open: boolean;
+  try {
+    open = await paymentIsOpen();
+  } catch {
+    return { kind: "try-again" };
+  }
+  if (!open || !billingStandInPaymentOpen(choice)) return { kind: "not-open" };
+
+  const standing = billingStandInStanding(choice, new Date());
+  return standing === null ? { kind: "no-plan" } : { kind: "plan", tier: standing.tier };
+}
+
+/**
+ * `myPlanStamp` for a caller with no session: "sign in", unless the browser suite's stand-in is in play. In play, the
+ * stamp is made from what the stand-in's cookie says Stripe holds. See the header.
+ */
+async function standInStamp(): Promise<PlanStampResult> {
+  const choice = await billingStandInForRequest();
+  if (choice === null) return { kind: "sign-in" };
+
+  let open: boolean;
+  try {
+    open = await paymentIsOpen();
+  } catch {
+    return { kind: "try-again" };
+  }
+  if (!open || !billingStandInPaymentOpen(choice)) return { kind: "not-open" };
+
+  const now = new Date();
+  const tier = billingStandInStanding(choice, now)?.tier ?? "free";
+  return { kind: "stamp", stamp: planStamp(tier, { grantTier: null, grantEndsAt: null, ...billingStandInFacts(choice, now) }, now) };
+}
+
 export async function startCheckout(lookupKey: unknown, agreed: unknown, wordsVersion: unknown, returnTo: unknown): Promise<StartCheckoutResult> {
   const { userId } = await auth();
-  if (!userId) return { kind: "sign-in" };
+  if (!userId) return standInCheckout(lookupKey, agreed, wordsVersion, returnTo);
 
   let open: boolean;
   try {
@@ -99,9 +242,10 @@ export async function startCheckout(lookupKey: unknown, agreed: unknown, wordsVe
       case "have-plan":
         return { kind: "have-plan", unlocked: outcome.unlocked };
       case "not-agreed":
-      case "words-changed":
       case "too-many":
         return { kind: outcome.kind };
+      case "words-changed":
+        return wordsChanged(lookupKey);
       case "unknown-plan":
         return { kind: "not-open" };
       case "price-mismatch":
@@ -119,7 +263,7 @@ export async function startCheckout(lookupKey: unknown, agreed: unknown, wordsVe
 
 export async function refreshMyPlan(): Promise<RefreshPlanResult> {
   const { userId } = await auth();
-  if (!userId) return { kind: "sign-in" };
+  if (!userId) return standInPlan();
 
   let open: boolean;
   try {
@@ -132,12 +276,40 @@ export async function refreshMyPlan(): Promise<RefreshPlanResult> {
   const deps = billingDepsForServer();
   if (deps === null) return { kind: "not-open" };
 
+  // One account, so many reads of Stripe in a while: past that, the account's own record answers.
+  const nowMs = Date.now();
+  if (!peekVisitorWindow({ store: planReads, key: userId, nowMs, limit: PLAN_READ_LIMIT, windowMs: PLAN_READ_WINDOW_MS }).allowed) return storedPlan(userId);
+  recordVisitorHit({ store: planReads, key: userId, nowMs, windowMs: PLAN_READ_WINDOW_MS });
+
   try {
     const synced = await syncForOwner(deps, userId);
     if (synced.kind !== "synced" || synced.standing === null) return { kind: "no-plan" };
     return { kind: "plan", tier: synced.standing.tier };
   } catch (error) {
     console.error("billing: a plan could not be read from Stripe:", describeStripeError(error));
+    return { kind: "try-again" };
+  }
+}
+
+/**
+ * The stamp of the caller's own plan: what they hold and when that could change, as one short text. Read from their
+ * own record and nothing else; nothing is asked of Stripe and nothing is written. See the header.
+ */
+export async function myPlanStamp(): Promise<PlanStampResult> {
+  const { userId } = await auth();
+  if (!userId) return standInStamp();
+
+  let entitlements: Awaited<ReturnType<typeof requireEntitlements>>;
+  try {
+    entitlements = await requireEntitlements();
+  } catch {
+    return { kind: "try-again" };
+  }
+  if (!entitlements.live) return { kind: "not-open" };
+
+  try {
+    return { kind: "stamp", stamp: planStamp(entitlements.tier, await readAccountEntitlement(userId), new Date()) };
+  } catch {
     return { kind: "try-again" };
   }
 }

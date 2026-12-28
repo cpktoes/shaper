@@ -12,6 +12,7 @@ import { PRICING_COPY } from "../lib/pricing/pricing-copy";
 import { PRICING_GROUPS, buildPricingModel } from "../lib/pricing/pricing-model";
 import { PRICING_ROUTE } from "../lib/pricing/pricing-route";
 import { THEME_STORAGE_KEY } from "../lib/theme";
+import { billingStandIn, builtOnce, onStandInPage, standInPage } from "./helpers/billing";
 import { hideDevBadge } from "./helpers/dev-badge";
 import { asShaper, asUnreadable, asVisitor } from "./helpers/plan";
 import { openAppSettings } from "./helpers/settings";
@@ -217,10 +218,15 @@ test.describe("the pricing page (plan 27-03)", () => {
     await expect(page.locator("[data-pricing-page]")).toHaveCount(0);
   });
 
-  test("p4. Choose opens the agreement window with that plan's own words, its button to payment dimmed until the box is ticked, and goes nowhere", async ({ page }) => {
+  test("p4. Choose opens the agreement window with that plan's own words, its button to payment dimmed until the box is ticked, going nowhere until it is pressed; pressed, it goes on to the payment page", async ({
+    page,
+  }) => {
     // Phase 29 (plan 29-01, D-01). Until then every press said payment wasn't open, on a line under the button.
-    // Nothing here presses Continue to Payment: the suite never reaches Stripe.
+    // The suite never reaches Stripe: the last press here lands on the stand-in's page (plan 29-11, e2e/helpers/billing.ts),
+    // and e2e/billing.spec.ts walks the purchase from there.
     await asShaper(page, "free");
+    await billingStandIn(page, "none");
+    await builtOnce(page, PRICING_ROUTE);
     await openPricing(page);
     const agreement = page.locator("[data-agreement]");
     const go = page.locator("[data-agreement-go]");
@@ -281,6 +287,14 @@ test.describe("the pricing page (plan 27-03)", () => {
     await card(page, "low").locator('[data-pricing-choose="low"]').click();
     await expect(tick).not.toBeChecked();
     await expect(go).toBeDisabled();
+
+    // Ticked and pressed, the window says nothing and the browser goes on to the payment page, for the page it left.
+    await expect(agreement).toHaveAttribute("data-agreement", offeredLookupKey("low", "year"));
+    await tick.check();
+    await go.click();
+    await expect(standInPage(page)).toBeVisible(SERVER);
+    await expect(page).toHaveURL(onStandInPage);
+    await expect(page.locator("[data-pricing-page]")).toHaveCount(0);
   });
 
   test("p4b. a visitor who presses Choose is asked to sign in first, and no agreement window opens", async ({ page }) => {

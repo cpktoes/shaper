@@ -12,7 +12,12 @@
  * pricing page's own files import no billing code, so the button asks and this window listens. It draws nothing until
  * it is asked for.
  *
- * - The button on to Stripe is dimmed until the box is ticked, and while the server is answering.
+ * - The press tells the server which page the shaper was on before the plans page, so paying brings them back to
+ *   it with their work, and to the home page when there was none.
+ * - The button on to Stripe is dimmed until the box is ticked, and from the press until the browser has left: a second
+ *   press, however quick, starts nothing.
+ * - If the terms changed while the page was open, the server sends its own words back. The window shows those in place
+ *   of the old ones with the box unticked again, so what a shaper agrees to is always what the server stores.
  * - The server decides everything: this window sends which plan, the tick, the version of the words it showed and
  *   where to come back to, and does what the answer says. On `go` the browser leaves for Stripe's page.
  * - If the shaper turns out to have a plan already, the window says which it is (in force, or waiting on a payment)
@@ -23,12 +28,13 @@
  */
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { startCheckout, type StartCheckoutResult } from "@/app/actions/billing";
 import { LOCK_EDGE } from "@/components/locks/plan-lock-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { AGREEMENT_WORDS_VERSION, BILLING_COPY, agreementWords, offeredLookupKey } from "@/lib/billing/billing-copy";
+import { AGREEMENT_WORDS_VERSION, BILLING_COPY, agreementWords, offeredLookupKey, type AgreementWords } from "@/lib/billing/billing-copy";
+import { PLAN_RETURN_PATH_KEY } from "@/lib/billing/plan-return-rules";
 import { HOME_PATH } from "@/lib/billing/return-path";
 import {
   agreementRequest,
@@ -50,6 +56,20 @@ const SAID: Record<Exclude<StartCheckoutResult["kind"], "go" | "have-plan">, str
   "too-many": BILLING_COPY.refusals.tooMany,
   "try-again": BILLING_COPY.refusals.tryAgain,
 };
+
+/**
+ * The page the shaper was on before the plans page, as this tab remembered it (`components/billing/plan-return.tsx`),
+ * or null. It is only ever sent to the server, which matches it against its own list of the app's pages: the browser
+ * never goes to it.
+ */
+function rememberedPath(): string | null {
+  try {
+    return window.sessionStorage.getItem(PLAN_RETURN_PATH_KEY);
+  } catch {
+    // A browser that keeps no memory for the visit: they come back to the home page.
+    return null;
+  }
+}
 
 /** The server asks for no window: one only ever follows a press. */
 function noRequest(): AgreementRequest | null {
@@ -90,29 +110,43 @@ function AgreementContent({ request }: { request: AgreementRequest }) {
   const [ticked, setTicked] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
+  // The server's own words and their version, once it has said the ones this page came with are out of date.
+  const [fresh, setFresh] = useState<{ words: AgreementWords; version: string } | null>(null);
+  // True from a press until its answer is dealt with, and for good once the browser is leaving. Held in a ref as well
+  // as on the button, so a second press in the same instant, before the button has been redrawn dimmed, starts nothing.
+  const pressed = useRef(false);
 
   const lookupKey = offeredLookupKey(request.tier, request.interval);
-  const words = agreementWords(lookupKey);
+  const words = fresh?.words ?? agreementWords(lookupKey);
   if (words === null) return null;
 
   const go = async () => {
-    if (!ticked || waiting) return;
+    if (!ticked || waiting || pressed.current) return;
+    pressed.current = true;
     setWaiting(true);
     setSaid(null);
     let answer: StartCheckoutResult;
     try {
-      answer = await startCheckout(lookupKey, ticked, AGREEMENT_WORDS_VERSION, HOME_PATH);
+      answer = await startCheckout(lookupKey, ticked, fresh?.version ?? AGREEMENT_WORDS_VERSION, rememberedPath() ?? HOME_PATH);
     } catch {
       answer = { kind: "try-again" };
     }
     // Closed while the server was answering: they changed their mind, so nothing more happens here.
     if (agreementRequest()?.serial !== request.serial) return;
     if (answer.kind === "go") {
-      // The button stays dimmed while the browser leaves.
+      // The button stays dimmed, and a press stays refused, while the browser leaves.
       window.location.assign(answer.url);
       return;
     }
+    pressed.current = false;
     setWaiting(false);
+    if (answer.kind === "words-changed") {
+      // The new words take the old ones' place, and the yes given to the old ones is not carried over to them.
+      if (answer.words !== null) setFresh({ words: answer.words, version: answer.version });
+      setTicked(false);
+      setSaid(BILLING_COPY.refusals.wordsChanged);
+      return;
+    }
     if (answer.kind === "have-plan") {
       // The server has just read their plan from Stripe: draw the page under the window again, so it shows.
       setSaid(answer.unlocked ? BILLING_COPY.refusals.havePlan : BILLING_COPY.refusals.planWaiting);

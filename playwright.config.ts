@@ -96,6 +96,15 @@ export default defineConfig({
       // reads the literal process.env.NODE_ENV). playwright.prod.config.ts strips this whole env block, so it never
       // reaches a production server either.
       SHAPER_YOUR_DATA_STAND_IN: "1",
+      // Phase 29 (plan 29-11): the stand-in for Stripe. This suite runs signed out with no Stripe key and must never send
+      // Stripe a request, so with this on the shaper-billing-stand-in cookie (e2e/helpers/billing.ts) picks what Stripe
+      // would say about the suite's pretend shaper: no plan, a plan by the month or the year, one cancelled, one whose
+      // card failed, or a server with no key. A press on Continue to Payment then lands on /test-stripe, the page the
+      // suite sees where Stripe's own would be. Test-only, never set in Vercel or in any env file, honoured only outside
+      // a production build and only for a caller with no session (lib/billing-stand-in-server.ts and
+      // app/test-stripe/page.tsx read the literal process.env.NODE_ENV). playwright.prod.config.ts strips this whole env
+      // block, so it never reaches a production server either.
+      SHAPER_BILLING_STAND_IN: "1",
       // Phase 25 (D-03, D-04): the go-live switch, pinned OFF for this suite. The suite proves today's site: nothing new
       // locked, nothing new limited. The founder's own Development setting turns the new tiers on for his machine, and a
       // setting already in the server's process outranks any env file Next loads, so this "0" wins over it and the suite
