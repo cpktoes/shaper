@@ -40,24 +40,24 @@ result: pass (2026-12-28, on the computer, the founder: "the walk trough all loo
 
 ### 6. Mark up 28-WORDS.md and tick Things to decide, the Vercel preview setting included.
 expected: The words are approved or marked up, and previews are confirmed to need a Vercel sign-in.
-result: [pending]
-note: the pricing heading changed on the walk (46044146). The Vercel preview setting has not been reported yet.
+result: pass (2026-12-28)
+note: the pricing heading changed on the walk (46044146). Vercel previews: his screenshot shows Vercel Authentication on, Require Log In, Standard Protection (everything except the live site's own address), which is what is needed. The words and the three other things to decide are taken from "the walk trough all looks good" and "phone walk all works good"; he was told so and can still mark any of them.
 
 ## Summary
 
 total: 6
-passed: 5
+passed: 6
 issues: 1
-pending: 1
+pending: 0
 skipped: 0
 blocked: 0
 
 ## Gaps
 
 - truth: "A name the Shop can't show never stands in the Shop"
-  status: failed
+  status: fixed, awaiting the founder's retry
   reason: "The founder made a board named with a listed word's -er form public, and it stood in the Shop"
   severity: major
   test: 2
   artifacts: [lib/shop/blocked-words.ts, lib/shop/blocked-words.list.ts]
-  fix: quick 261228-f4z
+  fix: quick 261228-f4z (merged 690b03ab)
