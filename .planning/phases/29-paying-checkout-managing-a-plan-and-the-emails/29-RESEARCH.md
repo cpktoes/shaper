@@ -480,24 +480,26 @@ Not a rename phase. One item of state outside git: the two portal setups already
 | A9 | A setup listing both periods cannot hide the switch | Pattern 4 | None; `manage` has update off anyway |
 | A10 | Hosted invoice page works under Managed Payments | Pattern 6 | Drop "Pay now" |
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+None of these is still open for research. Each was decided by the founder, carried into 29-CONTEXT.md as one of its two open rulings (each with its own plan or line), handed to Stripe as one of the four questions he was given, or is proved at one of the two sittings. Marked 2026-12-28.
 
 ### Founder decides
-1. **Confirmation email (conflicts with D-08).** Recommend one email of our own per purchase and move-up, sent through the existing Resend call: the words agreed, cancellation policy, how to cancel, support address. Alternative: rely on Stripe/Link's receipt and accept that California's and the EU's "keep a copy" duty is probably unmet. Ask Stripe support first whether Link's receipt carries these.
-2. **EU withdrawal button.** Recommend asking Stripe whether Link provides it. If not, a "Withdraw from this purchase" button on Your plan for 14 days that emails support@ (and acknowledges to the buyer, again touching D-08).
-3. **UK rules from 1 January 2027.** Who sends the six-monthly reminders and cooling-off notices, Link or the app? Ask Stripe support before go-live. Alternative: do not sell to the UK at first.
-4. **Refund rule wording (D-07).** Recommend "... unless the law gives you more" in the window and terms (UK renewal cooling-off; a second purchase's statutory right).
-5. **Dispute:** end the plan at once? Recommend yes.
-6. **Retry setting:** agree to custom 3/5/7 then cancel.
-7. **Renewal reminder timing:** set 30 days.
+1. **Confirmation email (conflicts with D-08).** Recommend one email of our own per purchase and move-up, sent through the existing Resend call: the words agreed, cancellation policy, how to cancel, support address. Alternative: rely on Stripe/Link's receipt and accept that California's and the EU's "keep a copy" duty is probably unmet. Ask Stripe support first whether Link's receipt carries these. **RESOLVED:** carried as OPEN-1 in 29-CONTEXT.md, which waits for his answer. Plan 29-10 builds it on his yes and is dropped whole on his no; no other plan depends on it.
+2. **EU withdrawal button.** Recommend asking Stripe whether Link provides it. If not, a "Withdraw from this purchase" button on Your plan for 14 days that emails support@ (and acknowledges to the buyer, again touching D-08). **RESOLVED:** one of the four questions given to Stripe, and part of OPEN-2 in 29-CONTEXT.md (opening without the UK and the EU until Stripe says who carries their duties). Nothing is built for it in this phase; it is a line in the go-live to-do (plan 29-08).
+3. **UK rules from 1 January 2027.** Who sends the six-monthly reminders and cooling-off notices, Link or the app? Ask Stripe support before go-live. Alternative: do not sell to the UK at first. **RESOLVED:** the same: a question for Stripe and part of OPEN-2; a line in the go-live to-do.
+4. **Refund rule wording (D-07).** Recommend "... unless the law gives you more" in the window and terms (UK renewal cooling-off; a second purchase's statutory right). **RESOLVED:** told to him 2026-12-28 and planned (29-CONTEXT.md, Claude's Discretion): the rule adds "unless the law gives you more". D-07.
+5. **Dispute:** end the plan at once? Recommend yes. **RESOLVED:** yes, told to him 2026-12-28 (29-CONTEXT.md, Claude's Discretion). Plan 29-04 ends the plan that charge paid for.
+6. **Retry setting:** agree to custom 3/5/7 then cancel. **RESOLVED:** D-06 and 29-CONTEXT.md, Claude's Discretion. Plan 29-03 Part 1 sets it: tries on day 3, 8 and 15 after the first failure, then cancel, so Stripe ends nothing before day 14; the app itself drops to FAIR at day 14.
+7. **Renewal reminder timing:** set 30 days. **RESOLVED:** 30 days, told to him 2026-12-28 (29-CONTEXT.md, Claude's Discretion); set at the first sitting (plan 29-03). D-08.
 
 ### Sandbox proves
-1. Move-up: amounts agree; decline; 3-D Secure; double press (A1, A2).
-2. Card update restores a failed renewal; "Pay now" (A3, A10).
-3. Refund and dispute events arrive; what the subscription does (A4, A5).
-4. Cancel sets `cancel_at`; the reason question shows and is skippable.
-5. What Stripe and Link actually email, including the yearly reminder's words.
-6. Test clocks or anchor reset for renewals (A8).
+1. Move-up: amounts agree; decline; 3-D Secure; double press (A1, A2). **RESOLVED:** the first sitting (plan 29-03), whose verdict plan 29-06 reads.
+2. Card update restores a failed renewal; "Pay now" (A3, A10). **RESOLVED:** the first sitting (plan 29-03), verdict line `CARD_FIX:`.
+3. Refund and dispute events arrive; what the subscription does (A4, A5). **RESOLVED:** the second sitting (plan 29-09), where Stripe's tool is allowed; otherwise an open item for Phase 32.
+4. Cancel sets `cancel_at`; the reason question shows and is skippable. **RESOLVED:** the first sitting (plan 29-03) and again through the app at the second (plan 29-09).
+5. What Stripe and Link actually email, including the yearly reminder's words. **RESOLVED:** read at the second sitting (plan 29-09); the yearly reminder is one of the four questions given to Stripe.
+6. Test clocks or anchor reset for renewals (A8). **RESOLVED:** the sandbox tool's `renew` command (plan 29-02) forces a renewal; test clocks are not used.
 
 ## Environment Availability
 
