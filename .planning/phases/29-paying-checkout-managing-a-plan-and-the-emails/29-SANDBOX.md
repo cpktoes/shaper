@@ -16,7 +16,7 @@ Then it is read back with `--check`.
 
 What you saw: 2026-12-28, "made portal setup manage", "move-up-month" and "move-up-year", then `Could not finish: You cannot set active: false on your default PortalConfiguration.`
 
-What Stripe reports: products 2 of 2, prices 8 of 8, portal setups 4 of 4. The old normal setup is still on: Stripe made it the account's default one, and a default setup can't be switched off. The new setups are complete, and every portal link the tool makes names its own setup, so the sitting goes on. OPEN, for the catalogue tool before the second sitting: leave a default setup on but take the plan moves out of it, and let `--check` pass once that is so.
+What Stripe reports: products 2 of 2, prices 8 of 8, portal setups 4 of 4. The old normal setup is still on: Stripe made it the account's default one, and a default setup can't be switched off. The new setups are complete, and every portal link the tool makes names its own setup, so the sitting goes on. Mended the same day (quick 261228-gjg): his second run printed `turned off plan changes in portal setup normal`, which stays on as Stripe's default, and ended `catalogue as expected: 2 products, 8 prices, 4 portal setups; livemode false on every object`.
 
 ## Settings
 
@@ -26,7 +26,7 @@ What you saw, 2026-12-28, on Billing > Revenue recovery > Retries in the sandbox
 - When the first payment attempt for a renewal fails: leave the subscription past-due.
 - If all retries for a payment fail: cancel the subscription.
 - Subscription is active when its most recent invoice is settled. Invoice status after all retries: leave the invoice past-due.
-- Emails to customers, and Managed Payments refunds: not reported yet.
+- Emails to customers (failed payments, expiring cards and the confirm-payment link on, upcoming renewals off) and Managed Payments refunds ("Email me for approval"): "emails and refunds done". He did not say whether a time for the yearly reminder was offered.
 
 Stripe's help page says each number counts from the try before it, so the tries fall on days 3, 8 and 15 and the cancel on day 15.
 
