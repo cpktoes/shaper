@@ -12,11 +12,11 @@ Read 2026-12-28 with `--check`: products 2 of 2, prices 8 of 8, portal setups 1 
 npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-catalog.ts
 ```
 
-Then it is read back with `--check`: 4 of 4, exit 0.
+Then it is read back with `--check`.
 
-What you saw:
+What you saw: 2026-12-28, "made portal setup manage", "move-up-month" and "move-up-year", then `Could not finish: You cannot set active: false on your default PortalConfiguration.`
 
-What Stripe reports:
+What Stripe reports: products 2 of 2, prices 8 of 8, portal setups 4 of 4. The old normal setup is still on: Stripe made it the account's default one, and a default setup can't be switched off. The new setups are complete, and every portal link the tool makes names its own setup, so the sitting goes on. OPEN, for the catalogue tool before the second sitting: leave a default setup on but take the plan moves out of it, and let `--check` pass once that is so.
 
 ## Settings
 
