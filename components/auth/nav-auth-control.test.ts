@@ -118,6 +118,81 @@ describe("nav-auth-control.tsx — source contract", () => {
   });
 });
 
+describe("nav-auth-control.tsx — the account window's own pages (quick 261006-g4u; Phase 29, plan 29-05)", () => {
+  // Clerk finds a menu row or a page only when it is a DIRECT child of the avatar button (a row, of its menu). Inside
+  // a fragment or a component of its own it vanishes silently, and Clerk never draws its window in the browser suite,
+  // so the source is where this can be held.
+  const source = readStripped(NAV_PATH);
+  const lines = (text: string) =>
+    text
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line !== "");
+  const menuStart = source.indexOf("<UserButton.MenuItems>");
+  const menuEnd = source.indexOf("</UserButton.MenuItems>");
+  const buttonEnd = source.indexOf("</UserButton>");
+  const rows = lines(source.slice(menuStart + "<UserButton.MenuItems>".length, menuEnd));
+  const pages = lines(source.slice(menuEnd + "</UserButton.MenuItems>".length, buttonEnd));
+
+  const YOUR_DATA_ROW = '<UserButton.Action label={YOUR_DATA_COPY.pageLabel} labelIcon={<FolderOpen className="size-4" />} open="your-data" />';
+  const YOUR_DATA_PAGE = [
+    '<UserButton.UserProfilePage label={YOUR_DATA_COPY.pageLabel} url="your-data" labelIcon={<FolderOpen className="size-4" />}>',
+    "<YourDataPage />",
+    "</UserButton.UserProfilePage>",
+  ];
+  const YOUR_PLAN_ROW = '{live && <UserButton.Action label={BILLING_COPY.yourPlan.label} labelIcon={<CreditCard className="size-4" />} open="your-plan" />}';
+  const YOUR_PLAN_PAGE = [
+    '{live && <UserButton.UserProfilePage label={BILLING_COPY.yourPlan.label} url="your-plan" labelIcon={<CreditCard className="size-4" />}>',
+    "<YourPlanPage />",
+    "</UserButton.UserProfilePage>}",
+  ];
+
+  it("the avatar button's opening keeps its one line and its exact padding class", () => {
+    expect(menuStart).toBeGreaterThan(0);
+    expect(menuEnd).toBeGreaterThan(menuStart);
+    expect(buttonEnd).toBeGreaterThan(menuEnd);
+    expect(source.split("\n").map((line) => line.trim())).toContain('return <UserButton appearance={{ elements: { userButtonTrigger: "coarse:p-2!" } }}>');
+    // And the menu is the first thing inside it: nothing stands between the button and its children.
+    const opening = 'return <UserButton appearance={{ elements: { userButtonTrigger: "coarse:p-2!" } }}>';
+    expect(source.slice(source.indexOf(opening) + opening.length, menuStart).trim()).toBe("");
+  });
+
+  it("the menu's rows are direct children, in order: Manage account, Your plan, Your data, Sign out", () => {
+    expect(rows).toEqual(['<UserButton.Action label="manageAccount" />', YOUR_PLAN_ROW, YOUR_DATA_ROW, '<UserButton.Action label="signOut" />']);
+  });
+
+  it("the two pages are direct children of the avatar button, Your plan first, each holding its own page and nothing else", () => {
+    expect(pages).toEqual([...YOUR_PLAN_PAGE, ...YOUR_DATA_PAGE]);
+  });
+
+  it("no fragment, wrapper or component of the app's own stands between the avatar button and a row or a page", () => {
+    const block = source.slice(menuStart, buttonEnd);
+    expect(block).not.toMatch(/<>|<\/>|Fragment|<div|<span/);
+    const tags = [...block.matchAll(/<([A-Z][\w.]*)/g)].map((found) => found[1]);
+    expect([...new Set(tags)].sort()).toEqual(["CreditCard", "FolderOpen", "UserButton.Action", "UserButton.MenuItems", "UserButton.UserProfilePage", "YourDataPage", "YourPlanPage"]);
+  });
+
+  it("Your plan's row and page are there only once charging has started, by the one answer the whole app reads", () => {
+    expect(source).toMatch(/const \{ live \} = useEntitlements\(\);/);
+    expect(source.match(/\{live && /g)).toHaveLength(2);
+    // Each is the element itself behind the switch, so it is a direct child or nothing at all.
+    expect(YOUR_PLAN_ROW).toMatch(/^\{live && <UserButton\.Action [^<]*(<CreditCard [^>]*\/>)[^<]*\/>\}$/);
+    expect(YOUR_PLAN_PAGE[0]).toMatch(/^\{live && <UserButton\.UserProfilePage /);
+  });
+
+  it("with the switch off or at interim the children are exactly what they were before Your plan", () => {
+    expect(rows.filter((row) => !row.includes("live &&"))).toEqual(['<UserButton.Action label="manageAccount" />', YOUR_DATA_ROW, '<UserButton.Action label="signOut" />']);
+    expect(pages.slice(YOUR_PLAN_PAGE.length)).toEqual(YOUR_DATA_PAGE);
+  });
+
+  it("Your plan's name comes from the billing words, the same in the row and on the page", () => {
+    expect(source.match(/BILLING_COPY\.yourPlan\.label/g)).toHaveLength(2);
+    expect(source).toMatch(/open="your-plan"/);
+    expect(source).toMatch(/url="your-plan"/);
+    expect(source.match(/open="your-plan"/g)).toHaveLength(1);
+  });
+});
+
 describe("nav-auth-control.tsx — compiled-CSS proof the important flag outranks an ordinary rule (D-05 fallback)", () => {
   it("coarse:p-2! compiles to a padding declaration carrying !important, inside a coarse-pointer media rule", async () => {
     const css = await compileCandidates(["coarse:p-2!"]);

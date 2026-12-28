@@ -5,6 +5,7 @@ import { priceText } from "@/lib/pricing/price-text";
 import {
   AGREEMENT_WORDS_VERSION,
   BILLING_COPY,
+  KEPT_BOARDS_WORDS,
   OFFERED_PLANS,
   REFUND_DAYS,
   agreementText,
@@ -27,7 +28,7 @@ function everyWord(): string[] {
   const found: string[] = [];
   const visit = (value: unknown) => {
     if (typeof value === "string") found.push(value);
-    else if (typeof value === "function") visit((value as (name: string) => unknown)("NAME"));
+    else if (typeof value === "function") visit((value as (name: string, day: string) => unknown)("NAME", "Jan 20, 2027"));
     else if (value && typeof value === "object") Object.values(value).forEach(visit);
   };
   visit(BILLING_COPY);
@@ -207,6 +208,142 @@ describe("the notes and the refusals", () => {
     const refusals = Object.values(BILLING_COPY.refusals);
     expect(new Set(refusals).size).toBe(refusals.length);
     for (const line of refusals) expect(line).toMatch(/^[A-Z].*\.$/);
+  });
+});
+
+describe("Your plan's words (plan 29-05; D-03, D-05, D-06)", () => {
+  const words = BILLING_COPY.yourPlan;
+  const DAY = "Jan 20, 2027";
+  const FREE = TIER_NAMES.free;
+
+  it("the page goes by one name, in the account window's menu and at its head", () => {
+    expect(words.label).toBe("Your plan");
+  });
+
+  it("a plan is named with plan after its name, and its price reads as the agreement window's does", () => {
+    expect(words.planName(TIER_NAMES.low)).toBe(`${TIER_NAMES.low} plan`);
+    expect(words.price.month(priceText(TIER_PRICE_CENTS.low.month))).toBe(`${priceText(TIER_PRICE_CENTS.low.month)} a month, plus tax where it applies.`);
+    expect(words.price.year(priceText(TIER_PRICE_CENTS.high.year))).toBe(`${priceText(TIER_PRICE_CENTS.high.year)} a year, plus tax where it applies.`);
+    expect(words.renews(DAY)).toBe(`It renews on ${DAY}.`);
+  });
+
+  // California taxes online software from 2027-01-01, so a renewal there is charged more than the plain price. The
+  // page says so in the agreement's own words, and never works out or shows an amount of tax.
+  it("wherever a price is shown it says tax is added where it applies, in the agreement window's own words", () => {
+    for (const plan of OFFERED_PLANS) {
+      const price = priceText(plan.cents);
+      const shown = words.price[plan.interval](price);
+      const agreed = agreementWords(plan.lookupKey)!.lines[0];
+      expect(shown, plan.lookupKey).toMatch(/, plus tax where it applies\.$/);
+      // The agreement says "The NAME plan is" and then exactly what the page shows.
+      expect(agreed, plan.lookupKey).toBe(`The ${TIER_NAMES[plan.tier]} plan is ${shown}`);
+      // The one figure in it is the plan's own price: no amount of tax, no total and no percentage.
+      expect(shown.replace(price, ""), plan.lookupKey).not.toMatch(/[0-9$%]/);
+    }
+  });
+
+  it("the kept-boards words are one sentence, typed once", () => {
+    expect(KEPT_BOARDS_WORDS).toBe("Every board you've saved is kept.");
+  });
+
+  it("every sentence about a plan ending says that every board is kept", () => {
+    const endings = [
+      words.ending(DAY),
+      words.cardFailed(TIER_NAMES.low, DAY),
+      words.stopped(TIER_NAMES.low),
+      words.ended(TIER_NAMES.low),
+      words.ended(null),
+    ];
+    for (const sentence of endings) expect(sentence, sentence).toContain(KEPT_BOARDS_WORDS);
+    // And each says where the account stands afterwards, by the free plan's own name.
+    for (const sentence of endings) expect(sentence, sentence).toContain(`${FREE} plan`);
+  });
+
+  it("an ending plan says its last day, and a failed card the day to fix it by", () => {
+    expect(words.ending(DAY)).toBe(`Your plan is cancelled. Its last day is ${DAY}. After that your account is on the ${FREE} plan. ${KEPT_BOARDS_WORDS}`);
+    expect(words.cardFailed(TIER_NAMES.low, DAY)).toBe(
+      `Your last payment didn't go through. Fix it by ${DAY} to keep your ${TIER_NAMES.low} plan. After that day your account is on the ${FREE} plan. ${KEPT_BOARDS_WORDS}`,
+    );
+  });
+
+  it("a stopped plan says why, and that paying brings it back", () => {
+    expect(words.stopped(TIER_NAMES.high)).toBe(
+      `Your ${TIER_NAMES.high} plan has stopped because the payment didn't go through. Your account is on the ${FREE} plan for now. ${KEPT_BOARDS_WORDS} Paying what is owed brings your plan back.`,
+    );
+  });
+
+  it("a plan that has ended says so with its name, or without one when the name was never stored", () => {
+    expect(words.ended(TIER_NAMES.low)).toBe(`Your ${TIER_NAMES.low} plan has ended. Your account is on the ${FREE} plan. ${KEPT_BOARDS_WORDS}`);
+    expect(words.ended(null)).toBe(`Your plan has ended. Your account is on the ${FREE} plan. ${KEPT_BOARDS_WORDS}`);
+  });
+
+  it("the free plan, a plan given by Shaper Assistant, and the three views with nothing to manage each have their sentence", () => {
+    expect(words.free).toBe(`You're on the ${FREE} plan, which is free.`);
+    expect(words.granted(TIER_NAMES.high)).toBe(`Your ${TIER_NAMES.high} plan was given to you by Shaper Assistant. There is nothing to pay.`);
+    expect(words.grantedUntil(DAY)).toBe(`Its last day is ${DAY}.`);
+    expect(words.unreadable).toBe("We couldn't check your plan just now. Try again in a moment.");
+    expect(words.notOpen).toBe(PRICING_COPY.notOpen);
+    expect(words.signIn).toBe("Sign in to see your plan.");
+  });
+
+  it("the buttons are in title case, and each is its own word", () => {
+    expect(words.buttons).toEqual({ card: "Update Card", pay: "Pay Now", bills: "Billing History", cancel: "Cancel Plan", seePlans: "See Plans" });
+    expect(words.manage).toBe("Manage Your Plan");
+    for (const button of [...Object.values(words.buttons), words.manage]) expect(button, button).toMatch(/^([A-Z][a-z]+)( [A-Z][a-z]+)*$/);
+  });
+
+  // Found in the founder's sandbox sitting, 2026-12-28 (29-SANDBOX.md): the card is changed on the plan's own page at
+  // Stripe, under Stripe's button "Change payment method". The app can only open Stripe's front page, so the words
+  // beside Update Card say where to press, and Stripe's button is spelled exactly as Stripe spells it.
+  it("beside Update Card the page says where to press on Stripe's page, in Stripe's own words for its button", () => {
+    expect(words.stripeCardButton).toBe("Change payment method");
+    expect(words.cardHow).toBe("To change your card, press Update Card. On Stripe's page, open your plan, then press Change payment method.");
+    expect(words.cardHowOwed).toBe(
+      "To fix it, press Update Card. On Stripe's page, open your plan, then press Change payment method. Saving a new card there also pays what is owed.",
+    );
+    for (const sentence of [words.cardHow, words.cardHowOwed]) {
+      expect(sentence).toContain(words.buttons.card);
+      expect(sentence).toContain(`open your plan, then press ${words.stripeCardButton}.`);
+    }
+  });
+
+  it("only the card's own words say that what is owed gets paid, and nothing says Pay Now changes the card a plan uses", () => {
+    expect(words.cardHowOwed).toContain("also pays what is owed");
+    expect(words.cardHow).not.toMatch(/owed/);
+    expect(words.payHow).toBe("Pay Now opens the bill itself. To change the card your plan uses, use Update Card.");
+    // Whether paying on the bill's own page moves the plan's card is not known, so no sentence about Pay Now says it does.
+    expect(words.payHow).not.toMatch(/\b(new card|saves?|becomes?|updates? your card|changes? your card)\b/i);
+  });
+
+  it("a plan that is ending says where it can be kept, without quoting a button of Stripe's that was never seen", () => {
+    expect(words.keepIt).toBe("Changed your mind? You can keep your plan on Stripe's page. Press Billing History to open it.");
+  });
+
+  it("a press that goes nowhere says so, each in its own sentence", () => {
+    expect(words.refusals).toEqual({
+      tryAgain: "Stripe's page didn't open. Try again in a moment.",
+      noPlan: "We couldn't find a plan on your account. Try again in a moment.",
+      notOpen: PRICING_COPY.notOpen,
+      signedOut: "You've been signed out. Sign in and open Your plan again.",
+    });
+  });
+
+  it("while the plan is being read the page says so, and its own window has a close button", () => {
+    expect(words.checking).toBe("Checking your plan.");
+    expect(words.close).toBe("Close");
+  });
+});
+
+describe("the failed-card strip's words, for plan 29-12 (D-06)", () => {
+  it("says the card failed and the day to fix it by, with the plan's name, on one short line", () => {
+    const sentence = BILLING_COPY.cardFailedStrip.sentence(TIER_NAMES.low, "Jan 20, 2027");
+    expect(sentence).toBe(`Your card didn't go through. Fix it by Jan 20, 2027 to keep your ${TIER_NAMES.low} plan.`);
+    expect(sentence.length).toBeLessThan(90);
+  });
+
+  it("has its button and the cross's name", () => {
+    expect(BILLING_COPY.cardFailedStrip.fix).toBe("Fix Card");
+    expect(BILLING_COPY.cardFailedStrip.dismiss).toBe("Dismiss");
   });
 });
 

@@ -21,6 +21,8 @@
 import Stripe from "stripe";
 import type { ChargeLike, PlanEndingStripe } from "./end-plan";
 import type { StripeInvoiceLike, StripeSubscriptionLike } from "./plan-state";
+import type { PortalStripe } from "./portal";
+import { observedPortalSetup, portalSetupsListParams } from "./portal-configs";
 import { STRIPE_KEY_ENV, classifyStripeKey, redactStripeKeys, type StripeKeyMode } from "./stripe-catalog";
 import type { BillingStripe, CheckoutSessionLike, StripePriceLike } from "./sync";
 import type { StripeMessage } from "./webhook";
@@ -218,6 +220,37 @@ export function planEndingStripeOn(client: Stripe): PlanEndingStripe {
 }
 
 /**
+ * The three requests Your plan makes of Stripe (plan 29-05): read the portal setups, make one visit to Stripe's own
+ * page, and read a customer's newest bill. Kept apart from `billingStripeOn`'s seven, as the plan-ending four are, so
+ * a sync or a checkout is never handed a way to open anyone's page. None of them charges, refunds or changes a plan.
+ */
+export function portalStripeOn(client: Stripe): PortalStripe {
+  return {
+    async portalSetups() {
+      const listed = await client.billingPortal.configurations.list(portalSetupsListParams(PAGE));
+      return listed.data.map((found) => observedPortalSetup(found));
+    },
+
+    async createPortalSession(params) {
+      const session = await client.billingPortal.sessions.create(params);
+      return session.url ?? null;
+    },
+
+    async latestBill(customerId) {
+      try {
+        const listed = await client.invoices.list({ customer: customerId, limit: 1 });
+        const bill = listed.data[0];
+        return bill === undefined ? null : { status: bill.status ?? null, payPage: bill.hosted_invoice_url ?? null };
+      } catch (error) {
+        // A customer Stripe no longer has is a customer with no bill.
+        if (isMissing(error)) return null;
+        throw error;
+      }
+    },
+  };
+}
+
+/**
  * Checks that a message is Stripe's own, with the SDK's verifier, and answers it cut down to what the app reads
  * (plan 29-04). `body` is the request's text exactly as it arrived: the signature is over those very bytes, so it is
  * checked before anything is parsed. Throws for a wrong or missing signature, a body changed after signing, and a
@@ -262,4 +295,13 @@ export function stripeForServer(settings: KeySettings = SERVER_SETTINGS): { stri
 export function planEndingStripeForServer(settings: KeySettings = SERVER_SETTINGS): PlanEndingStripe | null {
   const made = clientForServer(settings);
   return made === null ? null : planEndingStripeOn(made.client);
+}
+
+/**
+ * Your plan's three requests for a request the server is handling (plan 29-05), under exactly the same rule for which
+ * key may be used where. Null wherever `stripeForServer` is null.
+ */
+export function portalStripeForServer(settings: KeySettings = SERVER_SETTINGS): PortalStripe | null {
+  const made = clientForServer(settings);
+  return made === null ? null : portalStripeOn(made.client);
 }

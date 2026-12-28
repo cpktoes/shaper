@@ -10,9 +10,14 @@
  * What each plan has arrives from the server, worked out from the tier table (`buildPricingModel`), and so does the
  * plan of a signed-in shaper, for the Your plan mark. Three across at the app's own 820-dot line and above, one under
  * the other below it. Every word is in `lib/pricing/pricing-copy.ts`.
+ *
+ * A signed-in shaper on a paid plan also gets one line under the cards, Manage Your Plan (Phase 29, D-03), which opens
+ * the Your plan page in the app's own window. The line, its word and its window are the account folder's own
+ * (`components/account/your-plan-page.tsx`): this file only decides who sees it.
  */
 
 import { useState } from "react";
+import { ManageYourPlan } from "@/components/account/your-plan-page";
 import { PricingCard } from "@/components/pricing/pricing-card";
 import { PricingTable } from "@/components/pricing/pricing-table";
 import { useUnits } from "@/components/units-provider";
@@ -81,6 +86,8 @@ export function PricingView({
       <p data-pricing-tax className="mt-3 text-[13px] text-surf-ink-muted">
         {PRICING_COPY.tax}
       </p>
+      {/* Only for a shaper whose own plan is a paid one. A visitor, the free plan and an unreadable plan see no line. */}
+      {currentTier !== null && currentTier !== "free" && <ManageYourPlan className="mt-2" />}
 
       <div data-pricing-promises className={cn(THREE_ACROSS, "mt-[30px] mb-10 gap-5 max-shell:gap-3.5")}>
         {promises.map((promise) => (

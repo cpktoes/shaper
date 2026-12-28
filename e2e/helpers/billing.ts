@@ -54,6 +54,24 @@ export const standInBack = (page: Page) => page.locator("[data-billing-stand-in-
 export const onStandInPage = (url: URL) => url.pathname === BILLING_STAND_IN_ROUTE;
 
 /**
+ * The address the suite sees the Your plan page at (plan 29-05). Under the suite's fake Clerk keys Clerk never draws
+ * its account window, so the real page is drawn here on a box painted as Clerk's card is (`app/test-your-plan/page.tsx`;
+ * not found in a production build). What it shows is the stand-in's choice: play a shaper and call `billingStandIn`
+ * first. Written out here because a Next page file may export nothing but the page and its metadata.
+ */
+export const YOUR_PLAN_STAND_IN_ROUTE = "/test-your-plan";
+
+/** The Your plan page, wherever it is drawn. Its `data-your-plan` says which view it shows, or `checking` until it knows. */
+export const yourPlan = (page: Page) => page.locator("[data-your-plan]");
+
+/** Opens the Your plan page at the suite's own address and waits until the server has said what the plan is. */
+export async function openYourPlan(page: Page): Promise<void> {
+  await page.goto(YOUR_PLAN_STAND_IN_ROUTE);
+  await expect(yourPlan(page)).toBeVisible({ timeout: 90_000 });
+  await expect(yourPlan(page)).not.toHaveAttribute("data-your-plan", "checking", { timeout: 90_000 });
+}
+
+/**
  * Asks the development server for each of these pages once, before a walk that will move between them by a plain link
  * or by the browser's own address, the way a shaper goes to Stripe's page and comes back.
  *

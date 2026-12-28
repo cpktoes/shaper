@@ -1,0 +1,284 @@
+"use client";
+
+/**
+ * The Your plan page (Phase 29, plan 29-05; D-03, D-05, D-06): what plan a shaper is on, what it costs and the day it
+ * renews or ends, with buttons to Stripe's own page for the card, the bills and cancelling.
+ *
+ * It is drawn in two places from this one component: inside Clerk's account window, beside Your data (the avatar
+ * menu's Your plan row, `components/auth/nav-auth-control.tsx`), and in the app's own window from the pricing page's
+ * Manage Your Plan line (`ManageYourPlan` below).
+ *
+ * **The server decides everything.** The page asks the server what the plan is as it opens (`readMyPlan`) and draws
+ * the one view it is answered with (`lib/billing/plan-view.ts`). A press asks the server for the address of Stripe's
+ * page (`openPortal`) and the browser leaves for it. The page sends which button was pressed and the page it is on,
+ * and nothing about who the shaper is or what they pay for.
+ *
+ * **Changing a card (29-SANDBOX.md, 2026-12-28).** The card is changed on the plan's own page at Stripe, under
+ * Stripe's button Change payment method, and saving a new card there also pays a missed bill. The app can only open
+ * Stripe's front page, so beside Update Card the page says where to press, before the press. Where a payment is owed,
+ * Update Card is the main button and Pay Now the second. Nothing here says Pay Now changes the card a plan uses: that
+ * is not known.
+ *
+ * **In place, never in a pop-up.** Clerk's window keeps the keyboard to itself, so nothing here opens a window of the
+ * app's own (the Your data page's rule, D-04 of quick 261006-g4u). Each button is dimmed from its press until the
+ * browser has left, and a press that goes nowhere says so in a line a screen reader hears arrive.
+ *
+ * The look is Your data's own (`YOUR_DATA_CLASSES`): the live theme's colours, and every button 44 dots tall under a
+ * finger. Every word is in `lib/billing/billing-copy.ts`. A day is written in the shaper's own time zone.
+ */
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { openPortal, readMyPlan, type MyPlanResult, type OpenPortalResult } from "@/app/actions/billing";
+import { YOUR_DATA_CLASSES as CLASSES } from "@/components/account/your-data-classes";
+import { YourPlanDialog } from "@/components/billing/your-plan-dialog";
+import { BILLING_COPY } from "@/lib/billing/billing-copy";
+import { fixedPlanView, planButtonsOf, planViewDayText, type PlanButton, type PlanView, type PortalPage } from "@/lib/billing/plan-view";
+import { TIER_NAMES } from "@/lib/entitlements/tier-table";
+import { PRICING_ROUTE } from "@/lib/pricing/pricing-route";
+import { cn } from "@/lib/utils";
+
+const COPY = BILLING_COPY.yourPlan;
+
+/** What the page says for each answer to a press that sends the browser nowhere. */
+const SAID: Record<Exclude<OpenPortalResult["kind"], "go">, string> = {
+  "sign-in": COPY.refusals.signedOut,
+  "not-open": COPY.refusals.notOpen,
+  "no-plan": COPY.refusals.noPlan,
+  "try-again": COPY.refusals.tryAgain,
+};
+
+/** Each button's word, and the mark the browser tests find it by. */
+const BUTTONS: Record<PlanButton, { word: string; mark: string }> = {
+  card: { word: COPY.buttons.card, mark: "data-your-plan-card" },
+  pay: { word: COPY.buttons.pay, mark: "data-your-plan-pay" },
+  bills: { word: COPY.buttons.bills, mark: "data-your-plan-bills" },
+  cancel: { word: COPY.buttons.cancel, mark: "data-your-plan-cancel" },
+  "see-plans": { word: COPY.buttons.seePlans, mark: "data-your-plan-see-plans" },
+};
+
+/** True where a payment is owed: there the card is the main button, since a new card on Stripe's page also pays it. */
+const owes = (view: PlanView) => view.kind === "card-failed" || view.kind === "stopped";
+
+/** The plan's name as the view's first line, or null for a view that names none. */
+function titleOf(view: PlanView): string | null {
+  switch (view.kind) {
+    case "paid":
+    case "ending":
+    case "card-failed":
+    case "stopped":
+    case "granted":
+      return view.name === null ? null : COPY.planName(view.name);
+    case "none":
+      // A plan that has ended leaves the account on the free plan, which is what the heading names.
+      return COPY.planName(TIER_NAMES.free);
+    case "unreadable":
+    case "not-open":
+      return null;
+  }
+}
+
+/** The view's sentences, one to a line, in the order they are read. `day` is the view's own day, already written out. */
+function linesOf(view: PlanView, day: string | null): string[] {
+  const price = view.priceText !== null && view.interval !== null ? COPY.price[view.interval](view.priceText) : null;
+  const name = view.name;
+  switch (view.kind) {
+    case "paid":
+      return [price, day === null ? null : COPY.renews(day)].filter((line) => line !== null);
+    case "ending":
+      return day === null ? [COPY.unreadable] : [COPY.ending(day), COPY.keepIt];
+    case "card-failed":
+      return day === null || name === null ? [COPY.unreadable] : [price, COPY.cardFailed(name, day)].filter((line) => line !== null);
+    case "stopped":
+      return name === null ? [COPY.unreadable] : [price, COPY.stopped(name)].filter((line) => line !== null);
+    case "granted":
+      return name === null ? [COPY.unreadable] : [COPY.granted(name), day === null ? null : COPY.grantedUntil(day)].filter((line) => line !== null);
+    case "none":
+      return [view.ended ? COPY.ended(name) : COPY.free];
+    case "unreadable":
+      return [COPY.unreadable];
+    case "not-open":
+      return [COPY.notOpen];
+  }
+}
+
+export function YourPlanPage({
+  heading = true,
+}: {
+  /** False where the window around the page already says its name (the app's own window from the pricing page). */
+  heading?: boolean;
+}) {
+  // Not yet answered: null. The server's answer otherwise, which is a view or that nobody is signed in.
+  const [answer, setAnswer] = useState<MyPlanResult | null>(null);
+  // Which button's press is on its way to Stripe's page.
+  const [waiting, setWaiting] = useState<PortalPage | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
+  // True from a press until its answer is dealt with, and for good once the browser is leaving. Held in a ref as well
+  // as on the buttons, so a second press in the same instant, before the buttons are redrawn dimmed, starts nothing.
+  const pressed = useRef(false);
+
+  useEffect(() => {
+    let gone = false;
+    readMyPlan().then(
+      (read) => {
+        if (!gone) setAnswer(read);
+      },
+      () => {
+        if (!gone) setAnswer(fixedPlanView("unreadable"));
+      },
+    );
+    return () => {
+      gone = true;
+    };
+  }, []);
+
+  // Back from Stripe's page by the browser's own Back button, the page comes back just as it was left, with its
+  // buttons still dimmed. Wake them.
+  useEffect(() => {
+    const cameBack = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      pressed.current = false;
+      setWaiting(null);
+    };
+    window.addEventListener("pageshow", cameBack);
+    return () => window.removeEventListener("pageshow", cameBack);
+  }, []);
+
+  const open = async (page: PortalPage) => {
+    if (pressed.current) return;
+    pressed.current = true;
+    setWaiting(page);
+    setSaid(null);
+    let result: OpenPortalResult;
+    try {
+      // The page the shaper is on, for the way back. The server matches it against its own list of the app's pages.
+      result = await openPortal(page, window.location.pathname);
+    } catch {
+      result = { kind: "try-again" };
+    }
+    if (result.kind === "go") {
+      // The buttons stay dimmed, and a press stays refused, while the browser leaves.
+      window.location.assign(result.url);
+      return;
+    }
+    pressed.current = false;
+    setWaiting(null);
+    setSaid(SAID[result.kind]);
+  };
+
+  const frame = (kind: string, body: ReactNode) => (
+    <div data-your-plan={kind} className="flex flex-col gap-4 text-surf-ink">
+      {heading && <h1 className="text-base font-semibold text-surf-ink">{COPY.label}</h1>}
+      {body}
+    </div>
+  );
+
+  if (answer === null) {
+    return frame(
+      "checking",
+      <p className={CLASSES.body} role="status" aria-live="polite">
+        {COPY.checking}
+      </p>,
+    );
+  }
+  if (answer.kind === "sign-in") return frame("sign-in", <p className={CLASSES.body}>{COPY.signIn}</p>);
+
+  const view = answer;
+  const title = titleOf(view);
+  const lines = linesOf(view, planViewDayText(view));
+  const buttons = planButtonsOf(view);
+  const owed = owes(view);
+
+  return frame(
+    view.kind,
+    <>
+      <section className={CLASSES.section} aria-labelledby={title === null ? undefined : "your-plan-name"}>
+        {title !== null && (
+          <h2 id="your-plan-name" data-your-plan-name className={CLASSES.title}>
+            {title}
+          </h2>
+        )}
+        {lines.map((line) => (
+          <p key={line} data-your-plan-line className={CLASSES.body}>
+            {line}
+          </p>
+        ))}
+      </section>
+
+      {buttons.length > 0 && (
+        <section className={CLASSES.section}>
+          {/* Where to press on Stripe's page, said before the press. */}
+          {buttons.includes("card") && (
+            <p data-your-plan-card-how className={CLASSES.body}>
+              {owed ? COPY.cardHowOwed : COPY.cardHow}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {buttons.map((button) => {
+              const { word, mark } = BUTTONS[button];
+              // One main button at most: the card where a payment is owed, See Plans where there is no plan.
+              const main = button === "see-plans" || (button === "card" && owed);
+              const look = cn(CLASSES.buttonBase, main ? CLASSES.accentButton : CLASSES.outlinedButton);
+              if (button === "see-plans") {
+                // A plain link that loads the plans page whole, so Clerk's window closes behind it.
+                return (
+                  <a key={button} href={PRICING_ROUTE} {...{ [mark]: "" }} className={look}>
+                    {word}
+                  </a>
+                );
+              }
+              return (
+                <button key={button} type="button" {...{ [mark]: "" }} disabled={waiting !== null} onClick={() => void open(button)} className={look}>
+                  {word}
+                </button>
+              );
+            })}
+          </div>
+          {buttons.includes("pay") && (
+            <p data-your-plan-pay-how className={CLASSES.body}>
+              {COPY.payHow}
+            </p>
+          )}
+          {/* Always in the page, so a screen reader hears the words arrive. */}
+          <p role="status" aria-live="polite" data-your-plan-said className="text-sm text-surf-warning-ink empty:hidden">
+            {said}
+          </p>
+        </section>
+      )}
+    </>,
+  );
+}
+
+/**
+ * The pricing page's line for a shaper on a paid plan (D-03, "the pricing page links to it"): Manage Your Plan, which
+ * opens the Your plan page in the app's own window. The window is mounted here, beside the line, and never inside a
+ * menu. The page inside it is first drawn when the window is opened, so nothing is asked of the server until then.
+ */
+export function ManageYourPlan({ className }: { className?: string }) {
+  const [open, setOpen] = useState(false);
+  // How many times the window has been opened. Each opening is a new page, so the plan is read again; and the page
+  // stays drawn while the window closes, so its words never blank out on the way.
+  const [opening, setOpening] = useState(0);
+  const show = () => {
+    setOpening((count) => count + 1);
+    setOpen(true);
+  };
+  return (
+    <>
+      <button
+        type="button"
+        data-manage-your-plan
+        onClick={show}
+        // A text button in the line: 44 dots tall for a finger, with no change to the line a mouse sees.
+        className={cn(
+          "cursor-pointer rounded-sm text-sm font-bold text-surf-accent-ink underline-offset-4 hover:underline focus-ring-accent coarse:inline-flex coarse:min-h-11 coarse:items-center",
+          className,
+        )}
+      >
+        {COPY.manage}
+      </button>
+      <YourPlanDialog open={open} onOpenChange={setOpen}>
+        {opening > 0 && <YourPlanPage key={opening} heading={false} />}
+      </YourPlanDialog>
+    </>
+  );
+}

@@ -18,6 +18,11 @@
  * Mounted once, beside the top bar. It draws nothing at all unless the address carried the mark, and nothing for a
  * visitor who is signed out or where payment is not open.
  *
+ * **Back from changing a plan (plan 29-05).** Stripe's own page for the card, the bills and cancelling sends the
+ * browser back with the other mark, `?plan=changed`, whatever was done there. That mark is taken off the address the
+ * same way, the server is asked once to read the plan from Stripe, and the page is read again, here and in this
+ * browser's other tabs. No note is shown: nothing was bought, and Your plan says how things stand.
+ *
  * Three quiet jobs ride along (plan 29-11), each by the rules in `lib/billing/plan-return-rules.ts`:
  *
  * - **Back where they were.** On every move between pages it remembers the page the shaper is on, in this tab's own
@@ -39,7 +44,7 @@ import { myPlanStamp, refreshMyPlan } from "@/app/actions/billing";
 import { useEntitlements } from "@/components/entitlements-provider";
 import { BILLING_COPY } from "@/lib/billing/billing-copy";
 import { PLAN_CHANNEL, PLAN_RETURN_PATH_KEY, pathToRemember, planChanged, planCheckDue } from "@/lib/billing/plan-return-rules";
-import { PLAN_MARK, planMarkOf } from "@/lib/billing/return-path";
+import { PLAN_MARK, PLAN_MARK_CHANGED, planMarkOf, type PlanMarkValue } from "@/lib/billing/return-path";
 import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 
 /** How many times the server is asked, and how long between. */
@@ -74,9 +79,10 @@ export function PlanReturn() {
   const router = useRouter();
   const pathname = usePathname();
   const [note, setNote] = useState<string | null>(null);
-  // Whether the address carried the mark when the page loaded: not yet read, yes and still to be answered, or no (and
-  // no again once it has been answered). Stripe always sends the browser back with a full page load, so once is enough.
-  const marked = useRef<boolean | null>(null);
+  // The mark the address carried when the page loaded: not yet read (null), a mark still to be answered, or none
+  // (false, and false again once it has been answered). Stripe always sends the browser back with a full page load,
+  // so once is enough.
+  const marked = useRef<PlanMarkValue | false | null>(null);
 
   const { signedIn, live, tier } = useEntitlements();
   // The plan this page is drawn for, for the quiet check's first answer.
@@ -150,7 +156,7 @@ export function PlanReturn() {
   useEffect(() => {
     if (marked.current === null) {
       const address = new URL(window.location.href);
-      marked.current = planMarkOf(address.searchParams.get(PLAN_MARK)) !== null;
+      marked.current = planMarkOf(address.searchParams.get(PLAN_MARK)) ?? false;
       if (marked.current) {
         address.searchParams.delete(PLAN_MARK);
         const rest = address.searchParams.toString();
@@ -161,14 +167,32 @@ export function PlanReturn() {
 
     // An asking that is cut short (the page changed under it) is dropped, and this starts again from the first try.
     let stale = false;
+    const readAgain = () => {
+      router.refresh();
+      // This page is about to be drawn for the plan as it is now; and this browser's other tabs are told to do the same.
+      lastStamp.current = null;
+      channel.current?.postMessage(PLAN_MARK);
+    };
+
+    if (marked.current === PLAN_MARK_CHANGED) {
+      // Back from Stripe's own page for the card, the bills or cancelling: one read of the plan, and no note.
+      void refreshMyPlan()
+        .catch(() => null)
+        .then((answer) => {
+          if (stale) return;
+          marked.current = false;
+          // Signed out, or payment is not open here: the mark was typed, or the session ended. Nothing to read again.
+          if (answer !== null && (answer.kind === "sign-in" || answer.kind === "not-open")) return;
+          readAgain();
+        });
+      return () => {
+        stale = true;
+      };
+    }
+
     void askForPlan(
       () => stale,
-      () => {
-        router.refresh();
-        // This page is about to be drawn for the new plan; and this browser's other tabs are told to do the same.
-        lastStamp.current = null;
-        channel.current?.postMessage(PLAN_MARK);
-      },
+      readAgain,
     ).then((said) => {
       if (stale) return;
       marked.current = false;
