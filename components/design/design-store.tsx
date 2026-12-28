@@ -635,6 +635,12 @@ interface DesignContextValue {
   /** Changes the open board's Shop state in the store — bookkeeping only, after the server has stored the change (the
    * rack's Make public, premium tick and Unhide, or opening the open board again). Changes nothing in the design. */
   setOpenBoardShop: (modelId: string, next: RackShopState) => void;
+  /** The Board Rack deleted this saved board: if it is the one open now, the open board becomes a never-saved one, its
+   * design exactly as it was, so the next Save makes a new saved board. If another board is open, nothing changes. */
+  unlinkDeletedBoard: (modelId: string) => void;
+  /** The Board Rack renamed this saved board: if it is the one open now, the store's name follows, so the next autosave
+   * can't write the old one back. `locked` is whether the open board is locked. If another board is open, nothing changes. */
+  noteBoardRenamed: (modelId: string, name: string, locked: boolean) => void;
   /** The board open in the editor was renamed from the Board Rack: updates only the store's name
    * (no edit, no autosave, no undo step), so a locked board's name stays in step with the rack. */
   noteRenamed: (name: string) => void;
@@ -1377,6 +1383,20 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   // 261008-lsy). Bookkeeping only — no dirty, no undo step — so the store never holds a stale name
   // that the first save after Unlock would write back over the rename.
   const noteRenamed = (name: string) => setState((prev) => ({ ...prev, boardName: name }));
+
+  // The Board Rack's Delete and Rename, once the server has answered (Phase 28). Each names its board, like the two
+  // setters above, because the shaper may have opened another one since: a late Delete must never unlink the board now
+  // open, whose next Save would then make a second copy of it, and a late Rename must never name it.
+  const unlinkDeletedBoard = (modelId: string) => {
+    if (openModelIdRef.current !== modelId) return;
+    setModelId(null);
+  };
+  // A locked board refuses design changes, so its name is kept in step without one.
+  const noteBoardRenamed = (modelId: string, name: string, locked: boolean) => {
+    if (openModelIdRef.current !== modelId) return;
+    if (locked) noteRenamed(name);
+    else setBoardName(name);
+  };
 
   // The shaper's own first, deliberate save (D-08's "only does real work the first time") —
   // there was no modelId for the autosave effect to target until this moment, so it cannot have
@@ -2437,6 +2457,8 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     setOpenBoardLocked,
     shop: state.shop,
     setOpenBoardShop,
+    unlinkDeletedBoard,
+    noteBoardRenamed,
     noteRenamed,
     flushAutosave,
     hasBoardInProgress: state.boardStarted,
