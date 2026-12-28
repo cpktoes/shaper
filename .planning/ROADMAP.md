@@ -456,7 +456,7 @@ Cross-cutting constraints: with the switch off or at `interim` nothing a shaper 
   3. After dropping to a lower tier, every board over the new limit still opens, edits and prints, private boards stay private, nothing is deleted, hidden or published, and only new boards are blocked.
   4. An account holding 100 boards still opens the home page and its Board Rack on a phone without a long wait, measured.
 
-**Plans**: 6/12 plans executed in 7 waves (planned 2026-12-27; research rulings D-13..D-22, three of them the founder's own words; no UI-SPEC on his word, the pictures he picked stand in; the checker found faults on three looks and passed the fourth; 28-01's 26-file tracer accepted as one first slice). Executors: fable on the server's limit path, opus for screens and words, sonnet for the race script and the closing gate.
+**Plans**: 7/12 plans executed in 7 waves (planned 2026-12-27; research rulings D-13..D-22, three of them the founder's own words; no UI-SPEC on his word, the pictures he picked stand in; the checker found faults on three looks and passed the fourth; 28-01's 26-file tracer accepted as one first slice). Executors: fable on the server's limit path, opus for screens and words, sonnet for the race script and the closing gate.
 
 **Wave 1**
 
@@ -475,7 +475,7 @@ Cross-cutting constraints: with the switch off or at `interim` nothing a shaper 
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 28-05-PLAN.md — Import my designs is limited on the server, row by row, and names what it left out and why; the practice page can play it signed out
+- [x] 28-05-PLAN.md — Import my designs is limited on the server, row by row, and names what it left out and why; the practice page can play it signed out
 - [ ] 28-07-PLAN.md — The Board Rack's heading count, the line after a drop, and the two ask-first boxes
 
 **Wave 5** *(blocked on Wave 4 completion)*
@@ -591,7 +591,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 25. One Tier Table Behind Every Check | 8/8 | Complete    | 2026-12-22 |
 | 26. Pro Files Built on the Server | 9/9 | Complete    | 2026-12-24 |
 | 27. Tier Names, the Pricing Page and the Locks in the Page | 16/16 | Complete    | 2026-12-26 |
-| 28. Saved-Board Limits That Never Take a Board Away | 6/12 | In Progress|  |
+| 28. Saved-Board Limits That Never Take a Board Away | 7/12 | In Progress|  |
 | 29. Paying — Checkout, Managing a Plan and the Emails | 0/0 | Not started | — |
 | 30. The Founders' Reward | 0/0 | Not started | — |
 | 31. Terms, Privacy, a Billing FAQ and Telling the Shapers | 0/0 | Not started | — |
