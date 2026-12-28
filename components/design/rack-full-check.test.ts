@@ -43,12 +43,14 @@ describe("useRackFullCheck", () => {
   const askCount = vi.fn<() => Promise<BoardCounts | null>>();
   const showLimit = vi.fn();
   const FIELDS = { boardName: "", outline: "the outline" };
+  /** The store's number for the board on screen: a different board, saved or not, is a different number. */
+  let onScreen = 1;
 
   /** The check as a control on the page holds it, for a free shaper whose page knows `known`. */
   function check(known: BoardCounts | null, entitlements: Record<string, unknown> = {}) {
     page.entitlements = { tier: "free", limits: LIMITS.free, unreadable: false, signedIn: true, ...entitlements };
     page.limit = { count: known, askCount, showLimit };
-    page.design = { modelId: null, snapshotFields: () => FIELDS };
+    page.design = { modelId: null, snapshotFields: () => FIELDS, boardOnScreenNow: () => onScreen };
     const held: ReturnType<typeof useRackFullCheck>[] = [];
     renderToStaticMarkup(
       createElement(function Control() {
@@ -62,6 +64,7 @@ describe("useRackFullCheck", () => {
   beforeEach(() => {
     askCount.mockReset();
     showLimit.mockReset();
+    onScreen = 1;
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -100,6 +103,26 @@ describe("useRackFullCheck", () => {
     askCount.mockResolvedValue(fresh);
     expect(await check(has(3))("")).toBe(false);
     expect(showLimit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["still full", has(3)],
+    ["with room now", has(2)],
+    ["not to be read", null],
+  ])("another board, saved or not, took the screen while the count was out, and it is %s: the press stops, with no window", async (_what, fresh) => {
+    let land: (counts: BoardCounts | null) => void = () => undefined;
+    askCount.mockReturnValue(new Promise((resolve) => (land = resolve)));
+    const answer = check(has(3))("Fish");
+    onScreen = 2;
+    land(fresh);
+    expect(await answer).toBe(true);
+    expect(showLimit).not.toHaveBeenCalled();
+
+    // The board now on screen has a check of its own.
+    askCount.mockResolvedValue(has(3));
+    expect(await check(has(3))("Second")).toBe(true);
+    expect(showLimit).toHaveBeenCalledTimes(1);
+    expect(showLimit.mock.calls[0][0]).toMatchObject({ name: "Second" });
   });
 
   it("two quick presses, from either control, ask once and open one window", async () => {
@@ -171,6 +194,18 @@ describe("where the check runs, on the source", () => {
     expect(body.indexOf("setNamePromptOpen(true)")).toBeGreaterThan(checked);
     expect(text.match(/setNamePromptOpen\(true\)/g)).toHaveLength(1);
     expect(text).toMatch(/resumeAfterSignIn\.current = false;\s*void startNaming\(\);/);
+  });
+
+  it("the press remembers which board it was about, and nothing opens for any other: the one check Save and the tab band share", () => {
+    const text = source("./use-rack-full-check.ts");
+    const remembers = text.indexOf("const boardAtPress = boardOnScreenNow();");
+    const moved = text.indexOf("if (boardOnScreenNow() !== boardAtPress) return true;");
+    const waited = text.indexOf("await withinTheWait(");
+    // A press that has nothing to wait for has already gone on.
+    expect(remembers).toBeGreaterThan(text.indexOf("return false;"));
+    expect(waited).toBeGreaterThan(remembers);
+    expect(moved).toBeGreaterThan(waited);
+    expect(text.indexOf("showLimit({")).toBeGreaterThan(moved);
   });
 
   it("a saved board that took the screen while the count was out gets no window and no name box", () => {

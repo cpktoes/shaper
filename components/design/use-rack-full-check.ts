@@ -11,6 +11,9 @@
  * fresh count that is full too opens the window. A fresh count that can't be read, or that is slow, lets the press go on:
  * the server counts for itself, and its refusal opens the same window.
  *
+ * The press is about the board that was on screen when it was made. If any other board, saved or not, has the screen when
+ * the count arrives, the press is over: no window and no name box open over a board nobody pressed Save on.
+ *
  * It chooses only which words come first. No count from here is ever sent to the server.
  */
 
@@ -54,13 +57,13 @@ function withinTheWait(asked: Promise<BoardCounts | null>): Promise<BoardCounts 
 
 /**
  * Answers `checkFull(name)`. `false`, at once, means go on: nothing looks full. Otherwise it is a promise: `true` means
- * stop (the window is open, or an earlier press is still being checked), `false` means go on. `name` is the board's
- * present name, empty when it has none, and is what Save as a File calls the file.
+ * stop (the window is open, an earlier press is still being checked, or another board has the screen), `false` means go
+ * on. `name` is the board's present name, empty when it has none, and is what Save as a File calls the file.
  */
 export function useRackFullCheck(): (name: string) => false | Promise<boolean> {
   const { tier, limits: planLimits, unreadable, signedIn } = useEntitlements();
   const { count, askCount, showLimit } = useBoardLimit();
-  const { modelId, snapshotFields } = useDesign();
+  const { modelId, snapshotFields, boardOnScreenNow } = useDesign();
   // The board on screen as it is when the answer lands, not as it was at the press.
   const modelIdRef = useRef(modelId);
   useEffect(() => {
@@ -73,10 +76,13 @@ export function useRackFullCheck(): (name: string) => false | Promise<boolean> {
       if (checking) return Promise.resolve(true);
       if (limits === null || !looksFull(limits, count)) return false;
       checking = true;
+      const boardAtPress = boardOnScreenNow();
       return (async () => {
         try {
           const fresh = await withinTheWait(askCount());
-          // A saved board has taken the screen since the press: there is no first save left to stop or to start.
+          // Another board, saved or not, has taken the screen since the press: the press was about the last one.
+          if (boardOnScreenNow() !== boardAtPress) return true;
+          // The board on screen is a saved one by now: there is no first save left to stop or to start.
           if (modelIdRef.current !== null) return true;
           if (fresh === null || rackFullDecision({ limits, known: count, fresh }) === "proceed") return false;
           showLimit({
@@ -92,6 +98,6 @@ export function useRackFullCheck(): (name: string) => false | Promise<boolean> {
         }
       })();
     },
-    [planLimits, unreadable, signedIn, count, askCount, showLimit, snapshotFields, tier],
+    [planLimits, unreadable, signedIn, count, askCount, showLimit, snapshotFields, boardOnScreenNow, tier],
   );
 }
