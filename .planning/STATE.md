@@ -5,8 +5,8 @@ milestone_name: Turn on Pro
 current_phase: 28
 current_phase_name: Saved-Board Limits That Never Take a Board Away
 status: executing
-stopped_at: Phase 28 building, 12 of 12 plans done; all built, reviewed and security-checked; closing checks running; nothing pushed; next /gsd-execute-phase 28
-last_updated: "2026-12-27T21:46:51.590Z"
+stopped_at: Phase 29 context gathered; research under way. Phase 28 built, closing checks running
+last_updated: "2026-12-28T06:57:14.314Z"
 last_activity: 2026-12-27
 last_activity_desc: Phase 28 building, 12 of 12 plans done
 progress:
@@ -757,10 +757,10 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-27T19:37:59.919Z
-Stopped at: Phase 28 context gathered; quicks 261226-svh and 261226-skr LIVE 2026-12-27 (main 6344b1ab); next /gsd-plan-phase 28
-Resume file: .planning/phases/28-saved-board-limits-that-never-take-a-board-away/28-CONTEXT.md
-Next action: the founder walks 27-WALK.md, then /gsd-verify-work 27
+Last session: 2026-12-28T06:57:14.102Z
+Stopped at: Phase 29 context gathered; research under way. Phase 28 built, closing checks running
+Resume file: .planning/phases/29-paying-checkout-managing-a-plan-and-the-emails/29-CONTEXT.md
+Next action: the founder walks 28-WALK.md once Phase 28's closing checks are green; Phase 29 research, then its plans
 
 ## Operator Next Steps
 
