@@ -11,6 +11,14 @@
  * 3. Pick the plan that governs, and turn it into the facts to store (`plan-state.ts` holds both rules).
  * 4. Write them, only where the record was last written from an earlier read (`lib/db/billing-writes.ts`). So two
  *    reads that cross can only end with the newer one stored.
+ * 5. Tell the founder what that write changed (plan 29-04, D-09): a new plan, a move up, a cancellation, a second
+ *    plan on one account. The write itself answers the plan as it was and as it is, `plan-change.ts` says what the
+ *    difference is worth telling, and `deps.notify` is called once for each. Because every road runs this same
+ *    function, the note is sent by whichever read makes the change: the shaper coming back from Stripe's page, a
+ *    press on Choose, or Stripe's own message. The others find nothing changed and send nothing.
+ *
+ * A note never holds up or fails a plan change. Each one is tried in its own guard, what it answers is never read, and
+ * a note that throws changes neither what was written nor what this function answers.
  *
  * A customer Stripe no longer has reads as a customer with no plan.
  *
@@ -21,8 +29,9 @@
  * imports neither Stripe's SDK nor a database connection, and it never reads the go-live switch.
  */
 
-import type { BillingRow, BillingStore } from "@/lib/db/billing-writes";
+import type { BillingRow, BillingStore, PlanCopy } from "@/lib/db/billing-writes";
 import { paidStanding, type PaidStanding } from "@/lib/entitlements/reader";
+import { planChangesOf, type PlanChange, type PlanSnapshot } from "./plan-change";
 import { governingSubscription, liveCount, paidFactsFrom, type PaidFacts, type StripeSubscriptionLike } from "./plan-state";
 
 /** A price as far as the app reads one. Every name is Stripe's own. */
@@ -79,11 +88,17 @@ export interface BillingStripe {
   expireCheckoutSession(sessionId: string): Promise<void>;
 }
 
-/** What a sync or a checkout is handed: Stripe, the database and the clock. */
+/** What a sync or a checkout is handed: Stripe, the database, the clock and the founder's note. */
 export interface SyncDeps {
   stripe: BillingStripe;
   store: BillingStore;
   now: () => Date;
+  /**
+   * Tells the founder of one change to a customer's plan (D-09). Required, so no caller of the sync can leave it out:
+   * the real one is built once, in `server-deps.ts`. It should come back at once and do its sending afterwards. What
+   * it answers is never read, and nothing it throws reaches the caller.
+   */
+  notify: (change: PlanChange, stripeCustomerId: string) => void | Promise<void>;
 }
 
 export type SyncOutcome =
@@ -102,6 +117,8 @@ export type SyncOutcome =
       liveCount: number;
       /** What the stored facts are worth at this moment, by the reader's own rule. Null: no paid plan in force. */
       standing: PaidStanding | null;
+      /** What this read's own write changed that the founder was told of. Empty when it changed nothing, or was left out. */
+      changes: PlanChange[];
     };
 
 /** The stored facts of a record, in the shape `plan-state.ts` works in. */
@@ -115,6 +132,11 @@ function factsOfRow(row: BillingRow): PaidFacts {
     cancelAt: row.paidCancelAt,
     pastDueSince: row.pastDueSince,
   };
+}
+
+/** A stored copy of a plan, as far as a change to it is judged by. */
+function snapshotOf(copy: PlanCopy): PlanSnapshot {
+  return { tier: copy.tier, interval: copy.interval, status: copy.status, cancelAt: copy.cancelAt, liveCount: copy.liveCount };
 }
 
 /** What a set of facts is worth at a moment, asked of the reader's own rule. */
@@ -134,8 +156,8 @@ export function standingOf(facts: PaidFacts, now: Date): PaidStanding | null {
 }
 
 /**
- * Reads one customer's plans from Stripe and writes the copy. See the header for the four steps. Throws what Stripe or
- * the database throws: a caller decides what a failure means for its own road.
+ * Reads one customer's plans from Stripe, writes the copy and tells the founder what changed. See the header for the
+ * five steps. Throws what Stripe or the database throws: a caller decides what a failure means for its own road.
  */
 export async function syncFromStripe(deps: SyncDeps, stripeCustomerId: string): Promise<SyncOutcome> {
   const fetchedAt = deps.now();
@@ -151,12 +173,25 @@ export async function syncFromStripe(deps: SyncDeps, stripeCustomerId: string): 
   });
   const live = liveCount(subscriptions);
 
-  const written = await deps.store.writePaidFacts(stripeCustomerId, { ...facts, liveCount: live }, fetchedAt);
+  const wrote = await deps.store.writePaidFacts(stripeCustomerId, { ...facts, liveCount: live }, fetchedAt);
+  const written = wrote !== null;
   // Left out because a newer read was already stored: what is stored is that newer read, so answer with it.
   const after = written ? null : await deps.store.rowOfCustomer(stripeCustomerId);
   const stored = after === null ? facts : factsOfRow(after);
 
-  return { kind: "synced", clerkUserId: before.clerkUserId, written, facts: stored, liveCount: live, standing: standingOf(stored, fetchedAt) };
+  // What this write changed, judged by the copy the write itself found under its lock, never by the read above: two
+  // reads that began at the same moment both saw the same record then, and only one of them changed it.
+  const changes = wrote === null ? [] : planChangesOf(snapshotOf(wrote.before), snapshotOf(wrote.after));
+  for (const change of changes) {
+    try {
+      await deps.notify(change, stripeCustomerId);
+    } catch {
+      // A note that cannot be sent never holds up or fails a plan change (D-09). Nothing about it is logged here:
+      // an error from the mail or the account lookup could carry a shaper's email.
+    }
+  }
+
+  return { kind: "synced", clerkUserId: before.clerkUserId, written, facts: stored, liveCount: live, standing: standingOf(stored, fetchedAt), changes };
 }
 
 /** The same for an account: finds the account's own stored customer and syncs it. */

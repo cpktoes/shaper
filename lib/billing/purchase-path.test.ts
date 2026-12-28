@@ -131,6 +131,9 @@ describe("everything that reads or changes a plan is handed the one set of depen
   /** The three functions, and the two files that define them and hand their own `deps` on to each other. */
   const GUARDED = ["syncFromStripe", "syncForOwner", "startCheckoutFor"] as const;
   const DEFINED_IN = ["lib/billing/sync.ts", "lib/billing/checkout.ts"];
+  /** Plan 29-04: the address Stripe's own messages arrive at, the third caller of the sync. */
+  const WEBHOOK_ROUTE = "app/api/webhooks/stripe/route.ts";
+  const NOTE_FILE = "lib/contact/plan-notice.ts";
 
   const strip = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
 
@@ -168,10 +171,11 @@ describe("everything that reads or changes a plan is handed the one set of depen
 
   const files = codeFiles();
 
-  it("the walk reads the real code, the action and the factory among it", () => {
+  it("the walk reads the real code, the action, the webhook route and the factory among it", () => {
     const paths = files.map((file) => file.path);
     expect(files.length).toBeGreaterThan(150);
     expect(paths).toContain("app/actions/billing.ts");
+    expect(paths).toContain(WEBHOOK_ROUTE);
     expect(paths).toContain(FACTORY);
     for (const path of DEFINED_IN) expect(paths).toContain(path);
   });
@@ -185,6 +189,47 @@ describe("everything that reads or changes a plan is handed the one set of depen
     const called = [...action.code.matchAll(/\b(syncFromStripe|syncForOwner|startCheckoutFor)\s*\(/g)].map((found) => found[1]);
     expect(called.sort()).toEqual(["startCheckoutFor", "syncForOwner"]);
     expect(GUARDED).toContain("syncFromStripe");
+  });
+
+  it("the webhook route is seen calling the sync, handed the factory's answer like every other caller (plan 29-04)", () => {
+    const route = files.find((file) => file.path === WEBHOOK_ROUTE)!;
+    const called = [...route.code.matchAll(/\b(syncFromStripe|syncForOwner|startCheckoutFor)\s*\(/g)].map((found) => found[1]);
+    expect(called).toEqual(["syncFromStripe"]);
+    expect(route.code).toMatch(/\bconst\s+deps\s*=\s*billingDepsForServer\(\)/);
+    expect(wrongCalls(route.path, route.code)).toEqual([]);
+    // Taken away, the factory's line is what the rule misses.
+    expect(wrongCalls(route.path, route.code.replace("billingDepsForServer()", "somethingElse()"))).toHaveLength(1);
+  });
+
+  it("the founder's note is built in the factory and nowhere else, so it never depends on which caller ran the sync (plan 29-04, D-09)", () => {
+    const factory = files.find((file) => file.path === FACTORY)!;
+    // The factory hands every caller a notify, and it is the plan note.
+    expect(factory.code).toMatch(/\bnotify\s*:/);
+    expect(factory.code).toMatch(/\bplanNotifier\(/);
+    expect(factory.code).toMatch(/\bplanNoticeDeliveryForServer\b/);
+    // The send is handed to Next's `after`, so neither the shaper's return nor Stripe's answer waits on it.
+    expect(factory.code).toMatch(/import\s*\{[^}]*\bafter\b[^}]*\}\s*from\s*"next\/server"/);
+    expect(factory.code).toMatch(/\blater\s*:\s*after\b/);
+
+    // No other file under app/ or lib/ builds a notifier or sends the plan note: the note file defines them, the factory uses them.
+    const noters = files.filter((file) => /\b(planNotifier|notifyFounderOfPlanChange|planNoticeDeliveryForServer)\b/.test(file.code)).map((file) => file.path);
+    expect(noters.sort()).toEqual([FACTORY, NOTE_FILE].sort());
+
+    // And no caller of the sync writes a notify of its own: each hands on the factory's answer whole (the rule above),
+    // and none names one beside it.
+    for (const path of ["app/actions/billing.ts", WEBHOOK_ROUTE]) {
+      const code = files.find((file) => file.path === path)!.code;
+      expect(code, path).not.toMatch(/\bnotify\s*:\s*(?!deps\.notify\b)/);
+    }
+  });
+
+  it("the sync itself decides the notes from its own write, and calls the notify it was handed", () => {
+    const sync = files.find((file) => file.path === "lib/billing/sync.ts")!;
+    expect(sync.code).toMatch(/\bplanChangesOf\(/);
+    expect(sync.code).toMatch(/\bdeps\.notify\(/);
+    expect(sync.code).toMatch(/notify\s*:\s*\(change: PlanChange, stripeCustomerId: string\)/);
+    // Required: no `?` after its name.
+    expect(sync.code).not.toMatch(/\bnotify\?\s*:/);
   });
 
   it("the dependencies are built in one file: no other makes the key's client or binds the database for billing", () => {

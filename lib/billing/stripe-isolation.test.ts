@@ -61,6 +61,8 @@ export const PURE_BILLING_MODULES = [
   // Phase 29 (plan 29-01): Stripe's answer turned into the facts the app keeps, and where a shaper lands after paying.
   "lib/billing/plan-state.ts",
   "lib/billing/return-path.ts",
+  // Phase 29 (plan 29-04): what one write of a plan's copy changed, as the founder is told it.
+  "lib/billing/plan-change.ts",
 ];
 
 /**

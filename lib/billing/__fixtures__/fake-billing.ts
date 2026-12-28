@@ -6,17 +6,20 @@
  *   (`BillingStripe` in `sync.ts`) the way Stripe does where it matters: the same idempotency key answers the same
  *   customer or checkout, a customer that is gone has no plans, and a checkout that is paid for becomes a plan.
  * - **The pretend record** keeps one row an account and a list of consent rows, and its guarded write behaves as the
- *   real statement does: `writePaidFacts` writes only where the row was last written from an earlier read
- *   (`lib/db/billing-writes.ts`).
+ *   real statement does: `writePaidFacts` writes only where the row was last written from an earlier read, and
+ *   answers the plan as it stood at the very moment of the write and as it is now (`lib/db/billing-writes.ts`).
  * - **The clock** moves on one second each time it is read, so two reads of Stripe are never at the same moment.
+ * - **The founder's note** (plan 29-04) is a list: `notes` holds every change a sync told of, with the customer it
+ *   was about, in order. Nothing is sent anywhere.
  *
  * `calls` lists everything asked of either, in order, so a test can hold that the consent row was written before the
  * checkout was made, or that Stripe was not asked at all.
  */
 
-import type { BillingRow, BillingStore, ConsentToRecord, PaidFactsToWrite } from "@/lib/db/billing-writes";
+import type { BillingRow, BillingStore, ConsentToRecord, PaidFactsToWrite, PlanCopy } from "@/lib/db/billing-writes";
 import { CONSENT_WINDOW_MS } from "@/lib/db/billing-writes";
 import type { AccountRecord } from "@/lib/entitlements/reader";
+import type { PlanChange } from "../plan-change";
 import type { StripeInvoiceLike, StripeSubscriptionLike } from "../plan-state";
 import { PRICES, PRODUCTS, STRIPE_CURRENCY } from "../stripe-catalog";
 import type { BillingStripe, CheckoutParams, CheckoutSessionLike, StripePriceLike, SyncDeps } from "../sync";
@@ -57,11 +60,19 @@ export interface FakeRow extends BillingRow {
   grantEndsAt: Date | null;
 }
 
+/** One change a sync told the founder of, and the customer it was about. */
+export interface FakeNote {
+  change: PlanChange;
+  stripeCustomerId: string;
+}
+
 export interface FakeBilling {
   /** What `syncFromStripe`, `syncForOwner` and `startCheckoutFor` are handed. */
   deps: SyncDeps;
   /** Everything asked of the pretend Stripe (`stripe.<name>`) and the pretend record (`store.<name>`), in order. */
   calls: string[];
+  /** Every change `deps.notify` was told of, in order. A test may empty it. */
+  notes: FakeNote[];
   clock: {
     /** The time now, without moving it on. */
     peek(): Date;
@@ -110,6 +121,7 @@ export function fakeBilling(): FakeBilling {
   const seconds = () => Math.floor(time / 1000);
 
   const calls: string[] = [];
+  const notes: FakeNote[] = [];
   const failures = new Map<string, unknown>();
   const asked = (name: string) => {
     calls.push(name);
@@ -153,6 +165,17 @@ export function fakeBilling(): FakeBilling {
     paidPlanCount: null,
   });
   const rowOfCustomer = (customerId: string) => [...rows.values()].find((row) => row.stripeCustomerId === customerId) ?? null;
+  /** The copy of a plan a row holds, as the real write returns it. */
+  const planCopyOf = (row: FakeRow): PlanCopy => ({
+    subscriptionId: row.stripeSubscriptionId,
+    tier: row.paidTier,
+    interval: row.paidInterval,
+    status: row.paidStatus,
+    periodEnd: row.paidPeriodEnd,
+    cancelAt: row.paidCancelAt,
+    pastDueSince: row.pastDueSince,
+    liveCount: row.paidPlanCount,
+  });
   const billingOf = (row: FakeRow): BillingRow => {
     const { grantTier: _grantTier, grantEndsAt: _grantEndsAt, ...billing } = row;
     void _grantTier;
@@ -308,9 +331,12 @@ export function fakeBilling(): FakeBilling {
     async writePaidFacts(customerId, facts: PaidFactsToWrite, fetchedAt) {
       asked("store.writePaidFacts");
       const row = rowOfCustomer(customerId);
-      if (!row) return false;
+      if (!row) return null;
       // The real statement's guard: only where the row was last written from an earlier read.
-      if (row.billingSyncedAt !== null && !(row.billingSyncedAt.getTime() < fetchedAt.getTime())) return false;
+      if (row.billingSyncedAt !== null && !(row.billingSyncedAt.getTime() < fetchedAt.getTime())) return null;
+      // As the real statement does under its lock: the plan as it stands at the moment of this write, not as it stood
+      // when the caller last read it.
+      const before = planCopyOf(row);
       Object.assign(row, {
         stripeSubscriptionId: facts.subscriptionId,
         paidTier: facts.tier,
@@ -322,7 +348,7 @@ export function fakeBilling(): FakeBilling {
         paidPlanCount: facts.liveCount,
         billingSyncedAt: fetchedAt,
       });
-      return true;
+      return { before, after: planCopyOf(row) };
     },
   };
 
@@ -335,8 +361,12 @@ export function fakeBilling(): FakeBilling {
         time += 1000;
         return at;
       },
+      notify: (change, stripeCustomerId) => {
+        notes.push({ change, stripeCustomerId });
+      },
     },
     calls,
+    notes,
     clock: {
       peek: () => new Date(time),
       set: (to) => {
