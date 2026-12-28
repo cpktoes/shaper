@@ -5,7 +5,8 @@
  * https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words, originally compiled by
  * Shutterstock and released under the Creative Commons Attribution 4.0 International licence (CC-BY-4.0):
  * https://creativecommons.org/licenses/by/4.0/
- * Changes made to the original: 30 entries removed, listed below; nothing else was added or edited.
+ * Changes made to the original: 30 entries removed, listed below; nothing else was added to or edited in
+ * BLOCKED_WORDS. The three tables under it (quick 261228-f4z) are our own and are not part of LDNOOBW's list.
  *
  * Pruned (D-25): entries that are also an ordinary first name, a surname, a brand or a mild word a shaper
  * might honestly name a board with. A real shaper called Dick must be able to put "Dick Brewer Gun" in the
@@ -42,9 +43,10 @@
  *   - 2 girls 1 cup: its digit drops out in the normaliser, leaving the ordinary phrase girls cup; the spelled-out forms stay
  *
  * Every slur, every sexual term and every obscenity stays. This file is the founder's to edit by hand: one
- * entry per line, lowercase, a word or a short phrase. Matching is whole-word only, after the name is cleaned
- * up (lowercase, accents and number-for-letter tricks undone), so an entry never blocks a longer word that
- * merely contains it.
+ * entry per line, lowercase, a word or a short phrase. An entry of BLOCKED_WORDS is matched as a whole word
+ * only, after the name is cleaned up (lowercase, accents and number-for-letter tricks undone), so it never
+ * blocks a longer word that merely contains it. It takes no endings either: for the forms of the strongest
+ * words, see STRONG_ANYWHERE and STRONG_WITH_ENDINGS below the list.
  *
  * SERVER ONLY: nothing the browser loads may import this file, or every visitor would download the list.
  * `blocked-words.test.ts` walks the tree and fails if anything does.
@@ -423,4 +425,93 @@ export const BLOCKED_WORDS: readonly string[] = [
   "yiffy",
   "zoophilia",
   "🖕",
+];
+
+/**
+ * OUR OWN, not LDNOOBW's (quick 261228-f4z, D-02). Words refused ANYWHERE inside a word of a name, so
+ * every longer form is refused with them. Only for a word that no honest word holds: before adding one by
+ * hand, look for it inside ordinary words, because "ass" or "cock" here would refuse Bass and Hancock.
+ * Lowercase, a to z.
+ */
+export const STRONG_ANYWHERE: readonly string[] = [
+  "fuck",
+  "asshole",
+  "jizz",
+];
+
+/**
+ * OUR OWN, not LDNOOBW's (quick 261228-f4z, D-01, D-02, D-07). The other strongest words, refused as whole
+ * words with an ordinary ending on them. Endings go on these words only, never on the whole list above.
+ *
+ * One row per word. The first entry is the word: it is refused as it stands and with s, head, face or hole
+ * after it (the endings are in `blocked-words.ts`). Any further entry is how the word is spelled in front of
+ * es, er, ed, y, ing and the like, which is what gets the English right with no spelling rules in code
+ * (shitt-er, whor-ing, pussi-es). A row with only the word is a noun and takes the first set of endings only.
+ *
+ * To add a word by hand: one row, lowercase, a to z. Give it a second spelling only if it takes those vowel
+ * endings, and never the plain word if that makes an honest name (Fages, Fagin and Sluter are surnames,
+ * which is why the second spellings of fag and slut double the last letter).
+ *
+ * No row for these, because an ending makes an honest word: spic (spicy), mong (monger), beaner (beanery),
+ * coon (Cooner) and negro (Negros, as in Ojos Negros). Whatever LDNOOBW holds of them stays refused.
+ */
+export const STRONG_WITH_ENDINGS: readonly (readonly [string, ...string[]])[] = [
+  // Obscenities.
+  ["shit", "shitt"],
+  ["bullshit", "bullshitt"],
+  ["dipshit", "dipshitt"],
+  ["horseshit", "horseshitt"],
+  ["batshit", "batshitt"],
+  ["apeshit", "apeshitt"],
+  ["shithouse"],
+  ["shitshow"],
+  ["shitstorm"],
+  ["shitbag"],
+  ["fuk", "fuk"],
+  ["cunt", "cunt"],
+  ["bitch", "bitch"],
+  ["whore", "whor"],
+  ["slut", "slutt"],
+  ["wank", "wank"],
+  ["twat", "twatt"],
+  ["dildo", "dildo"],
+  ["pussy", "pussi", "pussy"],
+  ["cocksuck", "cocksuck"],
+  ["arsehole"],
+  ["dumbass", "dumbass"],
+  ["dickhead"],
+  ["bastard"],
+  ["rapist"],
+  ["camslut"],
+  ["camwhore"],
+  // Slurs.
+  ["nigger", "nigger"],
+  ["nigga", "nigga"],
+  ["niggaz"],
+  ["faggot", "faggot"],
+  ["fag", "fagg"],
+  ["kike"],
+  ["paki"],
+  ["raghead"],
+  ["towelhead"],
+  ["wetback"],
+  ["tranny", "tranni"],
+  ["jigaboo"],
+  ["jiggaboo"],
+  ["jiggerboo"],
+  ["darkie"],
+  ["pikey"],
+  ["shemale"],
+  ["slanteye"],
+];
+
+/**
+ * OUR OWN (quick 261228-f4z, D-03). Forms the table above would make that are honest board names, taken
+ * back out: "Bitchin' Fish" is surf praise, and Faggin is a surname, the way Dick is a first name. Add one by
+ * hand if the Shop refuses an honest name because of an ending. It does not take a word off BLOCKED_WORDS.
+ */
+export const HONEST_FORMS: readonly string[] = [
+  "bitchin",
+  "bitching",
+  "faggin",
 ];

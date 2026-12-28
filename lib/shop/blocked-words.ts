@@ -6,12 +6,13 @@
  * Server Actions import this file (`blocked-words.test.ts` walks the tree and says so). No React, no
  * browser API, no database.
  *
- * The check is a whole-word match after the name is cleaned up, never a substring match, so a rude
- * word hiding inside an ordinary one (Classic, Scunthorpe, Spoon, Cockatoo) is left alone while a
- * disguised one (`Sh1t Stick`, `a$$ hat`) is caught.
+ * The name is cleaned up, then each word of it is matched whole, so a rude word hiding inside an
+ * ordinary one (Classic, Scunthorpe, Spoon, Cockatoo) is left alone while a disguised one (`Sh1t Stick`,
+ * `a$$ hat`) is caught. The strongest words are also refused with an ordinary ending on them, and three
+ * of them anywhere inside a word (quick 261228-f4z).
  */
 
-import { BLOCKED_WORDS } from "./blocked-words.list";
+import { BLOCKED_WORDS, HONEST_FORMS, STRONG_ANYWHERE, STRONG_WITH_ENDINGS } from "./blocked-words.list";
 
 /** Where the list came from and how it was trimmed, for anything that wants to say so. */
 export const BLOCKED_WORD_SOURCE = "LDNOOBW/en, CC-BY-4.0, pruned (D-25)";
@@ -28,6 +29,12 @@ const LEET: Readonly<Record<string, string>> = {
   $: "s",
   "!": "i",
 };
+
+/** The endings a strong word takes as it is written. */
+const ENDINGS_ON_THE_WORD = ["s", "head", "heads", "face", "faces", "faced", "hole", "holes"] as const;
+
+/** The endings that go on a row's other spellings: shitt-er, whor-ing, pussi-es. */
+const ENDINGS_ON_A_SPELLING = ["es", "er", "ers", "ed", "y", "ier", "iest", "ing", "in"] as const;
 
 /**
  * The cleaned-up name, before repeated letters are collapsed: NFKD with accents dropped, lowercase,
@@ -92,11 +99,24 @@ function buildIndex(entries: readonly string[]): {
   return { words, stretchedWords, phrases };
 }
 
-const INDEX = buildIndex(BLOCKED_WORDS);
+/** Every form of the strong words, written out, with the honest ones taken back out. */
+function strongForms(): string[] {
+  const honest = new Set(HONEST_FORMS);
+  return STRONG_WITH_ENDINGS.flatMap(([word, ...spellings]) => [
+    word,
+    ...ENDINGS_ON_THE_WORD.map((ending) => word + ending),
+    ...spellings.flatMap((spelling) => ENDINGS_ON_A_SPELLING.map((ending) => spelling + ending)),
+  ]).filter((form) => !honest.has(form));
+}
+
+// Both are built once, when the file loads.
+const INDEX = buildIndex([...BLOCKED_WORDS, ...strongForms()]);
+const SQUEEZED_ANYWHERE = STRONG_ANYWHERE.map(collapseAll);
 
 /**
- * True when a name holds a blocked word or phrase, as a whole word. Never throws: a non-string, an
- * empty string and a string of blanks all answer false.
+ * True when a name holds a blocked word or phrase as a whole word, a strong word with an ordinary
+ * ending, or one of STRONG_ANYWHERE inside any word. Never throws: a non-string, an empty string and a
+ * string of blanks all answer false.
  *
  * A word stretched on purpose (`Shiiit`, `Fuuuuck`) is also tried with every repeat squeezed to one
  * letter; a word that was not stretched is not, so an ordinary word such as `as` or `bob` never
@@ -111,8 +131,12 @@ export function isBlockedName(value: unknown): boolean {
     if (padded.includes(phrase)) return true;
   }
   for (const word of folded.split(" ")) {
-    if (INDEX.words.has(collapseRuns(word))) return true;
-    if (/([a-z])\1\1/.test(word) && INDEX.stretchedWords.has(collapseAll(word))) return true;
+    const cut = collapseRuns(word);
+    if (INDEX.words.has(cut) || STRONG_ANYWHERE.some((strong) => cut.includes(strong))) return true;
+    if (/([a-z])\1\1/.test(word)) {
+      const squeezed = collapseAll(word);
+      if (INDEX.stretchedWords.has(squeezed) || SQUEEZED_ANYWHERE.some((strong) => squeezed.includes(strong))) return true;
+    }
   }
   return false;
 }
