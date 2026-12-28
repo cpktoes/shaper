@@ -175,4 +175,5 @@ Tick the ones you are happy with. Write a line under the ones you are not.
 
 - [ ] **Signed out, "When my plan can't be read"** shows the site as a visitor sees it after charging starts, with padlocks. It does not show today's site.
 - [ ] **Save on a full rack** checks the count first. On a slow phone it can look idle for up to five seconds.
+- [ ] **Preview copies of the site.** In Vercel, open the project's Settings, then Deployment Protection, and check that a visitor must sign in to Vercel to open a preview. Previews use the real boards but never apply the plan limits, so once charging starts, someone who could open one and sign in could save past their number. Claude can't see this setting.
 - [ ] **The new sentence over the private number** reads "To make this one private, get under 5 private boards, or the EPIC plan keeps every board private."
