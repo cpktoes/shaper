@@ -1,4 +1,8 @@
----
+# Parked: one confirmation email to the buyer
+
+Not a plan of this phase. The founder ruled it out on 2026-12-28 (D-10). It is kept in case a real receipt turns out to be missing the renewal terms, the cancellation policy or how to cancel. What follows is the old plan 29-10 as written.
+
+```yaml
 phase: 29-paying-checkout-managing-a-plan-and-the-emails
 plan: 10
 type: execute
@@ -62,7 +66,7 @@ must_haves:
     - statement: "No other email to a shaper may be added under this plan: no reminder, no marketing, no cancellation email."
       status: resolved
       verification: judgment
----
+```
 
 <objective>
 **Waits for the founder's answer.** OPEN-1 was asked on 2026-12-28 and again at the first sitting: should the app send the buyer one confirmation email of its own after a purchase or a move up? It was recommended because California asks for a confirmation the buyer can keep, with the renewal terms and how to cancel, and EU law asks for one on a lasting medium; Stripe's receipt may not carry all of it. A yes changes D-08 by one email. A no drops this plan whole.

@@ -46,7 +46,6 @@ No task waits on a test file from an earlier wave: every new test is written fir
 - [ ] `e2e/your-data-plan.spec.ts`; `lib/clerk-webhook.test.ts` and `lib/entitlements/move-plan.test.ts` extended: 29-07
 - [ ] `components/billing/phase29-words.test.ts`, `e2e/phase29-pictures.spec.ts`: 29-08
 - [ ] `lib/billing/dev-forward.test.ts`: 29-09-01
-- [ ] `lib/contact/buyer-confirmation.test.ts`: 29-10 (only on the founder's yes)
 
 ## Per-Task Verification Map
 
@@ -78,10 +77,8 @@ No task waits on a test file from an earlier wave: every new test is written fir
 | 29-09-01 | 09 | 6 | BILL-03 | T-29-42, T-29-52 | The start script never prints, writes or passes the signing value on a command line and never goes live; sandbox only; the development database carries the columns | unit + dry run + sandbox read-back | `npx vitest run lib/billing/dev-forward.test.ts lib/billing/stripe-isolation.test.ts --maxWorkers=2`; `npx --no-install tsx scripts/stripe-dev.ts --dry-run`; `npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-catalog.ts --check` | `dev-forward.test.ts` written first | pending |
 | 29-09-02 | 09 | 6 | all seven | T-29-43 | The founder alone pays, refunds and deletes; he types no secret | manual (founder's sitting 2) | none: read back by 29-09-03 | n/a | pending |
 | 29-09-03 | 09 | 6 | all seven | T-29-43 | A part not walked is an open item, never a pass | sandbox read-back | `grep -c "^WALK: " .planning/phases/29-paying-checkout-managing-a-plan-and-the-emails/29-SANDBOX.md` | page exists by then | pending |
-| 29-10-01 | 10 | 6 | BILL-08 | none | The founder's own answer to OPEN-1 | decision (checkpoint) | none | n/a | pending |
-| 29-10-02 | 10 | 6 | BILL-06, BILL-08 | T-29-44, T-29-45, T-29-46 | The address comes only from Clerk; one confirmation per change whichever read of Stripe makes it; a failed send fails nothing | unit | `npx vitest run lib/contact lib/billing lib/db/billing-writes.test.ts components/billing/phase29-words.test.ts lib/db/board-limits-source.test.ts --maxWorkers=2` | `buyer-confirmation.test.ts` written first | pending |
 
-Every row also runs `npx tsc --noEmit` and `npm run lint`. Plan 29-10 runs only on the founder's yes to OPEN-1.
+Every row also runs `npx tsc --noEmit` and `npm run lint`.
 
 ## Manual-Only Verifications
 

@@ -34,12 +34,9 @@ A signed-in shaper buys GOOD or EPIC, monthly or yearly, on Stripe's own checkou
 - **D-08: Stripe sends the shaper's emails; the app writes none of its own to shapers.** Receipts, refund notices and a reminder before the 12-month mark are always sent by Stripe. Failed-card and expiring-card emails are switched on in its settings. "Upcoming renewals" stays off, since on it would write before every monthly renewal. This probably covers AFTER-03 without building anything: confirm it.
 - **D-09: The founder gets a note at support@ for each new plan, move up, cancellation and refund,** the way he does for each new account (`user.created`, quick 261010-j2f), through the same Resend call, skipped where the key is unset. A note that can't send never holds up or fails the plan change.
 
-### Asked, not yet answered (2026-12-28)
-Neither is decided. Each must sit in a plan of its own that can be dropped or changed without touching the others.
-- **OPEN-1: One confirmation email from the app to the buyer after a purchase or a move up** (what they agreed to, that it renews, how to cancel). Recommended to him; it would change D-08. The law's reasons are in 29-RESEARCH.md § Legal Findings.
-- **OPEN-2: Opening without the UK and the EU until Stripe says who carries their duties.** Recommended to him. How a country is kept out is one of four questions he has been given for Stripe.
-
-Stripe's reply came 2026-12-28 (29-STRIPE-REPLY.md) and moved both recommendations: OPEN-1 to no email, with a real receipt read before opening; OPEN-2 firmer, with the app itself doing the keeping out. Both still wait for his answer.
+### Settled 2026-12-28, after Stripe's reply (29-STRIPE-REPLY.md)
+- **D-10: No email of our own to the buyer; Stripe's receipt is the copy they keep** (the founder: "yes happy"; was OPEN-1). D-08 stands as ruled. A real receipt is read before selling opens to everybody. Only if it is missing the renewal terms, the cancellation policy or how to cancel is one short email built, from the parked sheet 29-BUYER-EMAIL-IF-NEEDED.md.
+- **D-11: Selling opens in every country, the UK and the EU included, relying on Stripe** (the founder: "open with UK and EU and rely on stripe"; was OPEN-2). He was told that Stripe could not confirm who carries the EU's withdrawal function or the UK's rules from 1 January 2027. The app keeps no country out and builds nothing for either. D-01's words still cover starting straight away, and the refund rule still says "unless the law gives you more".
 
 ### Claude's Discretion
 Defaults the founder was not asked about. He is told of them and sees them at his look.

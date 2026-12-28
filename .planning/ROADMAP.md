@@ -509,7 +509,7 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 
 *Shortened by the founder on 2026-12-27: free trials, his own screen for giving a tier away, refunds by the app, moving down or switching monthly and yearly, and the yearly renewal reminder wait until just after launch (AFTER-01 to AFTER-05 in REQUIREMENTS.md).*
 
-**Plans**: 0/12 plans executed, in 6 waves (planned 2026-12-28; no UI-SPEC, as in 27 and 28; it stops twice for the founder's test-money sittings)
+**Plans**: 0/11 plans executed, in 6 waves (planned 2026-12-28; the buyer's email dropped the same day, D-10; no UI-SPEC, as in 27 and 28; it stops twice for the founder's test-money sittings)
 
 **Wave 1**
 
@@ -539,7 +539,6 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 **Wave 6** *(blocked on Wave 5 completion)*
 
 - [ ] 29-09-PLAN.md — The founder's second sitting: the whole paying path with test money
-- [ ] 29-10-PLAN.md — One confirmation email to the buyer (waits for the founder's answer; dropped whole on a no)
 **UI hint**: yes
 
 ### Phase 30: The Founders' Reward
@@ -624,7 +623,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 26. Pro Files Built on the Server | 9/9 | Complete    | 2026-12-24 |
 | 27. Tier Names, the Pricing Page and the Locks in the Page | 16/16 | Complete    | 2026-12-26 |
 | 28. Saved-Board Limits That Never Take a Board Away | 12/12 | In Progress|  |
-| 29. Paying — Checkout, Managing a Plan and the Emails | 0/12 | Planned | — |
+| 29. Paying — Checkout, Managing a Plan and the Emails | 0/11 | Planned | — |
 | 30. The Founders' Reward | 0/0 | Not started | — |
 | 31. Terms, Privacy, a Billing FAQ and Telling the Shapers | 0/0 | Not started | — |
 | 32. Test Money Run-Through and Go-Live | 0/0 | Not started | — |
