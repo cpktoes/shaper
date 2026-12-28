@@ -101,27 +101,29 @@ What Stripe reports:
 
 ## A failed renewal and a new card
 
-A's new card:
+Done on shaper C (`cus_VqzrFvY1rpSuTb`, EPIC by the month, Germany), not on A: the two ways first written here do not work.
+
+- `--flow card` changes only the customer's default card, never the plan's own (see Moving up).
+- `renew` moved B's billing date and Stripe made **no bill**, so nothing was charged and nothing failed. A short trial ended early, and one left to run out, each gave a bill of 0 on a plan already paid to 2027. What does bill today is moving the billing date AND asking for the time used to be billed, which only charges something on a plan that has run for some days:
 
 ```bash
-npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-test-checkout.ts portal cus_VqzjSE8IpkxGys manage --flow card
+~/.stripe/bin/stripe subscriptions update <plan id> -d "billing_cycle_anchor[type]=now" -d proration_behavior=always_invoice -d payment_behavior=allow_incomplete
 ```
 
-Bill A's next month today:
+The tool's `renew` needs mending before the second sitting (29-09 uses it on a plan bought minutes before).
 
-```bash
-npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-test-checkout.ts renew cus_VqzjSE8IpkxGys
-```
+What he saw:
 
-Read A's plan:
-
-```bash
-npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-test-checkout.ts subscription cus_VqzjSE8IpkxGys
-```
-
-What you saw:
+- A: the card had not been changed when the bill was made, so 3.32 was charged to A's good card (4242) and paid. Nothing learnt about failure.
+- C: "Change payment method" on the plan's page, card ending 0341; the page then showed 0341. The form asked for a zip code and, for Stripe's Link, a phone number.
+- C after the failed bill: Stripe's front page showed "Outstanding invoices", 3.95 with a **Pay now** button, and under Active plans the EPIC plan marked **Overdue**, "$3.95 was due Dec 28, 2026", Visa 0341.
+- C: Change payment method, card ending 4242, saved; the plan's page showed 4242.
 
 What Stripe reports:
+
+- The bill of 3.95 was declined on 0341 (`card_declined`), left open, the plan `past_due`, nothing cancelled, the next try 3 days later: the 3, 5 and 7 day schedule holds.
+- On saving 4242, Stripe charged the 3.95 to it at once and the plan was `active` again; about five seconds later 4242 became the plan's card and the customer's default. One press did all of it. He was asked not to press Pay now.
+- Not learnt: whether paying the bill on its own pay page with a new card also moves the plan's card. So Update Card is the way to offer first.
 
 ## Cancelling
 
@@ -133,3 +135,7 @@ What you saw:
 
 What Stripe reports:
 
+## Verdicts
+
+CARD_FIX: pays-by-itself
+Changing the card with "Change payment method" on the plan's page at Stripe charged the missed bill to the new card in the same press and the plan was active again within seconds.
