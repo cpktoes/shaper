@@ -32,7 +32,8 @@ export const metadata: Metadata = {
  * out with no database — can see a rack of one, fifteen or thirty boards (`?boards=N`, clamped to
  * 1-100). The stand-in boards pass through `rackModelsFromRows`, the same check a real saved board
  * passes on `/`. `?startedFrom=` renames the original of the copy fixture (board 16, a copy of Fish), so the suite can
- * test a copy's own Started from line with a short and a long name (quick 261214-kh4).
+ * test a copy's own Started from line with a short and a long name (quick 261214-kh4). `?heavy=1` puts a maker's blank on
+ * every board, for `scripts/measure-rack.ts` (Phase 28, D-19); without it the boards are what they have always been.
  *
  * The flag this reads is set only in `playwright.config.ts`'s `webServer.env`, which
  * `playwright.prod.config.ts` strips — so this route is provably dead in a real build
@@ -57,7 +58,7 @@ export default async function TestRackPage({
     notFound();
   }
 
-  const { boards, startedFrom } = await searchParams;
+  const { boards, startedFrom, heavy } = await searchParams;
   // The order this browser's practice-rack session last saved (lib/rack-stand-in-server.ts), read
   // the way app/page.tsx reads a shaper's own: null until a board is moved.
   const rackOrder = await standInRackOrderForRequest();
@@ -78,7 +79,10 @@ export default async function TestRackPage({
           standInRowsWithPublic(
             standInRowsWithLocks(
               standInRowsWithNames(
-                standInRowsWithStartedFrom(standInRackRows(standInBoardCount(boards)), startedFrom),
+                standInRowsWithStartedFrom(
+                  standInRackRows(standInBoardCount(boards), { heavy: heavy === "1" }),
+                  startedFrom,
+                ),
                 names,
               ),
               locks,
