@@ -509,7 +509,37 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 
 *Shortened by the founder on 2026-12-27: free trials, his own screen for giving a tier away, refunds by the app, moving down or switching monthly and yearly, and the yearly renewal reminder wait until just after launch (AFTER-01 to AFTER-05 in REQUIREMENTS.md).*
 
-**Plans**: TBD
+**Plans**: 0/12 plans executed, in 6 waves (planned 2026-12-28; no UI-SPEC, as in 27 and 28; it stops twice for the founder's test-money sittings)
+
+**Wave 1**
+
+- [ ] 29-01-PLAN.md — A shaper picks GOOD, ticks the box, pays on Stripe's page and has the plan
+- [ ] 29-02-PLAN.md — What Stripe's own pages may offer: card, cancel, move up; and the test tool's commands
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 29-03-PLAN.md — The founder's first sitting: Stripe's test settings, one test purchase, and how a move up is really charged
+- [ ] 29-04-PLAN.md — Stripe's messages reach the app; refunds and disputes end the plan they paid for; the founder's notes
+- [ ] 29-11-PLAN.md — Signing in on the way, coming back to the same page with the board as it was, other devices catching up
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 29-05-PLAN.md — Your plan in the account window
+
+**Wave 4** *(blocked on Wave 3 completion; 29-06 also waits for the first sitting)*
+
+- [ ] 29-06-PLAN.md — Moving up from GOOD to EPIC, the difference paid that day
+- [ ] 29-07-PLAN.md — Deleting an account ends its plan first
+- [ ] 29-12-PLAN.md — The strip that says a card failed
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
+- [ ] 29-08-PLAN.md — Every new word on one page, the walk sheet, the go-live list and the phase gate
+
+**Wave 6** *(blocked on Wave 5 completion)*
+
+- [ ] 29-09-PLAN.md — The founder's second sitting: the whole paying path with test money
+- [ ] 29-10-PLAN.md — One confirmation email to the buyer (waits for the founder's answer; dropped whole on a no)
 **UI hint**: yes
 
 ### Phase 30: The Founders' Reward
@@ -594,7 +624,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 26. Pro Files Built on the Server | 9/9 | Complete    | 2026-12-24 |
 | 27. Tier Names, the Pricing Page and the Locks in the Page | 16/16 | Complete    | 2026-12-26 |
 | 28. Saved-Board Limits That Never Take a Board Away | 12/12 | In Progress|  |
-| 29. Paying — Checkout, Managing a Plan and the Emails | 0/0 | Not started | — |
+| 29. Paying — Checkout, Managing a Plan and the Emails | 0/12 | Planned | — |
 | 30. The Founders' Reward | 0/0 | Not started | — |
 | 31. Terms, Privacy, a Billing FAQ and Telling the Shapers | 0/0 | Not started | — |
 | 32. Test Money Run-Through and Go-Live | 0/0 | Not started | — |

@@ -5,7 +5,7 @@ milestone_name: Turn on Pro
 current_phase: 28
 current_phase_name: Saved-Board Limits That Never Take a Board Away
 status: executing
-stopped_at: Phase 29 context gathered; research under way. Phase 28 built, closing checks running
+stopped_at: Phase 29 planned (12 plans, 6 waves), plan check finishing. Phase 28 built, closing checks running, then the founder walks 28-WALK.md
 last_updated: "2026-12-28T06:57:14.314Z"
 last_activity: 2026-12-27
 last_activity_desc: Phase 28 building, 12 of 12 plans done
