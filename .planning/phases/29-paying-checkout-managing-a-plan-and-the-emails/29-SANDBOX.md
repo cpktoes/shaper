@@ -85,9 +85,13 @@ B's move up:
 npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-test-checkout.ts portal cus_Vqzo0OX2l6sULp move-up-year --to high_year
 ```
 
-What you saw:
+What you saw, 2026-12-28:
+
+- A, good card, two tabs: "they both say $7.01", then "confirmed in both tabs".
 
 What Stripe reports:
+
+- A: now EPIC by the month, active. One new bill of 7.01, paid by one charge of 7.01, both made the moment you confirmed. The second confirm charged nothing. Paid until Jan 21, 2027, as before. No waiting change.
 
 ## A failed renewal and a new card
 
