@@ -7,7 +7,8 @@
  *
  * A tier's name and a price are never typed here. The name is `TIER_NAMES[lockTierOf(feature)]`, the lowest tier that
  * has the feature, worked out from the tier table, so moving a feature between tiers moves the name in every window.
- * The price is `TIER_PRICE_CENTS` written by `priceText`.
+ * The price is `TIER_PRICE_CENTS` written by `priceText`. In a sentence a plan is always "the {name} plan" and in a label
+ * "{name} plan", never the bare name (Phase 28, D-23); `thePlan` and `planLabel` are the two places that build them.
  *
  * A lock subject is one locked thing a shaper can press. Most subjects are a feature of the same name. Full-size
  * printing is one feature that locks three controls (the Full-Size Template, the Paper Saver and RAILS' full-size
@@ -118,17 +119,27 @@ function tierNameOf(feature: FeatureId): string {
   return TIER_NAMES[lockTierOf(feature)];
 }
 
-/** "{TIER} is {month} a month or {year} a year.", from the table's own cents. The free tier has no price, so no line. */
+/** "the {TIER} plan", as a sentence names one. `The` starts a sentence, `the` stands inside one. */
+function thePlan(tier: TierId, the: "The" | "the"): string {
+  return `${the} ${TIER_NAMES[tier]} plan`;
+}
+
+/** "{TIER} plan", for a label that is not a sentence: a hover note and a spoken name. */
+function planLabel(feature: FeatureId): string {
+  return `${tierNameOf(feature)} plan`;
+}
+
+/** "The {TIER} plan is {month} a month or {year} a year.", from the table's own cents. The free tier has no price, so no line. */
 function priceLine(tier: TierId): string | null {
   if (tier === "free") return null;
   const price = TIER_PRICE_CENTS[tier];
-  return `${TIER_NAMES[tier]} is ${priceText(price.month)} a month or ${priceText(price.year)} a year.`;
+  return `${thePlan(tier, "The")} is ${priceText(price.month)} a month or ${priceText(price.year)} a year.`;
 }
 
-/** "{What} comes with {TIER}" for one subject. */
+/** "{What} comes with the {TIER} plan" for one subject. */
 function titleOf(subject: LockSubject): string {
   const words = SUBJECT_WORDS[subject];
-  return `${words.what} ${words.plural ? "come" : "comes"} with ${tierNameOf(LOCK_SUBJECT_FEATURE[subject])}`;
+  return `${words.what} ${words.plural ? "come" : "comes"} with ${thePlan(lockTierOf(LOCK_SUBJECT_FEATURE[subject]), "the")}`;
 }
 
 /** What a window is drawn from, for one subject: its finished title and its one sentence. */
@@ -157,12 +168,12 @@ const REFUSAL_WORDS: Readonly<Record<LockRefusalFeature, { what: string; plural:
   "long-sheet": { what: "The One Long Sheet", plural: false },
 });
 
-/** Every refusal line, built once: "{What} come with {TIER}." */
+/** Every refusal line, built once: "{What} come with the {TIER} plan." */
 function refusalsCopy(): Readonly<Record<LockRefusalFeature, string>> {
   const out = {} as Record<LockRefusalFeature, string>;
   for (const feature of LOCK_REFUSAL_FEATURES) {
     const words = REFUSAL_WORDS[feature];
-    out[feature] = `${words.what} ${words.plural ? "come" : "comes"} with ${tierNameOf(feature)}.`;
+    out[feature] = `${words.what} ${words.plural ? "come" : "comes"} with ${thePlan(lockTierOf(feature), "the")}.`;
   }
   return Object.freeze(out);
 }
@@ -181,7 +192,7 @@ export const LOCK_COPY = Object.freeze({
    * never told to tap a padlocked button. In every other case the view says its own whole sentence.
    */
   lockedRailCaption: "Shown smaller than actual size.",
-  /** "{TIER} is {month} a month or {year} a year." for a paid tier; null for the free one. */
+  /** "The {TIER} plan is {month} a month or {year} a year." for a paid tier; null for the free one. */
   priceLine,
   /** Each subject's title and its one sentence. */
   subjects: subjectsCopy(),
@@ -213,14 +224,14 @@ export function lockWindowWords(subject: LockSubject, roll: string): { title: st
   return { title: words.title, body: price === null ? sentence : `${sentence} ${price}`, tier: tierNameOf(feature) };
 }
 
-/** A locked control's spoken name: its own label, a comma, then the name of the tier that has it. */
+/** A locked control's spoken name: its own label, a comma, then the plan that has it: "Print, {TIER} plan". */
 export function lockedName(label: string, feature: FeatureId): string {
-  return `${label}, ${tierNameOf(feature)}`;
+  return `${label}, ${planLabel(feature)}`;
 }
 
-/** A locked control's hover note, for a mouse: its own label, a colon, then the name of the tier that has it. */
+/** A locked control's hover note, for a mouse: its own label, a colon, then the plan that has it: "Print: {TIER} plan". */
 export function lockedNote(label: string, feature: FeatureId): string {
-  return `${label}: ${tierNameOf(feature)}`;
+  return `${label}: ${planLabel(feature)}`;
 }
 
 /**

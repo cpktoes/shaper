@@ -54,8 +54,8 @@ export const PRICING_COPY = Object.freeze({
     low: "For the few boards a year you cut yourself.",
     high: "For shapers with customers, a plotter or a CNC cutter.",
   },
-  /** Above a paid card's bullets. */
-  everythingIn: (below: string): string => `Everything in ${below}, plus`,
+  /** Above a paid card's bullets. Each function here takes a plan's bare name and says "plan" after it (Phase 28, D-23). */
+  everythingIn: (below: string): string => `Everything in the ${below} plan, plus`,
   /** The cards' bullets, by the model's keys. The three that say board counts are `boardsBullet` below. */
   bullets: {
     screens: "Every design screen, every GUIDE and the 3D view",
@@ -72,7 +72,7 @@ export const PRICING_COPY = Object.freeze({
 
   /** The cards' buttons. */
   start: "Start Designing",
-  choose: (name: string): string => `Choose ${name}`,
+  choose: (name: string): string => `Choose ${name} Plan`,
   /** Under a Choose button once it is pressed, until checkout is built (Phase 29). */
   notOpen: "Payment isn't open yet.",
   /** On the card of the plan a signed-in shaper has. */
@@ -87,7 +87,7 @@ export const PRICING_COPY = Object.freeze({
     },
     oneBoard: {
       title: "One board this year?",
-      body: (free: string): string => `Take one month, print your template, then go back to ${free}. Your boards stay.`,
+      body: (free: string): string => `Take one month, print your template, then go back to the ${free} plan. Your boards stay.`,
     },
   },
 

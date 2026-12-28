@@ -155,7 +155,7 @@ export const SHOP_COPY = {
     /** The leads once charging has started (Phase 27, D-14, D-31, D-32), picked by `saveBoxLead` below. Each ends with a space,
      * like `lead`, because the link follows it. This one names the plan private boards come with, handed in from the tier
      * table. */
-    leadComesWith: (tierName: string) => `Saved boards join the Community Board Shop. Private boards come with ${tierName}. `,
+    leadComesWith: (tierName: string) => `Saved boards join the Community Board Shop. Private boards come with the ${tierName} plan. `,
     /** A shaper whose plan has some private boards (D-31): how many, and how many are used. While the count is on its way,
      * or if it never comes (`used` null), the sentence stops after the rack instead of guessing. */
     leadAllowance: (allowance: number, used: number | null) =>

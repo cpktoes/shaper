@@ -26,13 +26,14 @@ You saw the first words on the mock-up. These are different now, and why.
 - **"See plans and pricing"** stands under the sign-in card, wherever it opens. You asked for that on your walk too.
 - **"It can't be made private again — only deleted."** A paying shaper could have met this box while their plan couldn't be read, and for them it isn't true. You chose to hide the Shop choice in a board's menu for those moments, so they never see it.
 - **A board's menu** says where the board stands, then what the press does, in your words of 2026-12-26: "Board is private - Make public" and "Board is public - Make private". Where there is nothing to press, it says only "Board is public". This one does not wait for charging: it shows on the live site as soon as it is put there.
+- **A plan's name is followed by the word "plan"** wherever a sentence, a note or a button names one: "comes with the GOOD plan", "Trace a Photo: GOOD plan", "Choose GOOD Plan". It used to be the bare name. You asked for that on 2026-12-27. The name stands alone only where it is a heading: on the pricing cards, over the table's columns and in your own picker.
 - **Not words, but different from the mock-up:** the three pricing cards stack one under the other at the width where the rest of the app changes to its phone layout. The mock-up changed a little later.
 
 ## For you to decide
 
 All four are answered (the founder, 2026-12-26: "1 ok. 2 trace a photo. 3 full-size. 4 All ( I may chang the count later).").
 
-1. **The window behind Add Your Logo.** "Your Logo comes with EPIC", then "Puts your logo on order forms, in the 3D bay and in the Shop." **Answered: OK.** The words stay.
+1. **The window behind Add Your Logo.** "Your Logo comes with the EPIC plan", then "Puts your logo on order forms, in the 3D bay and in the Shop." **Answered: OK.** The words stay.
 2. **The Camera had two names.** **Answered: "Trace a Photo",** on its button, its menu, its note and what a screen reader says. "Photo Guide" has gone.
 3. **"Full Sized" and "Full-Size".** **Answered: "Full-Size" everywhere:** the Full-Size Template, RAILS' View Full-Size and the full-size rail.
 4. **"All" private boards on EPIC.** **Answered: "All".** You may change the count later. It is one number in the tier table, and "All" follows it by rule.
@@ -49,71 +50,71 @@ The new names in 2 and 3 do not wait for charging. They show on the live site as
 | The main button, which goes to the pricing page | anyone who presses a padlocked button | See Plans | nothing |
 | The line under the window's words | a visitor only | Already have a plan? Sign in | nothing |
 | The heading over the sign-in card, from that line | a visitor only | Sign in to use your plan | Sign in to save your boards |
-| The note when a mouse rests on it (the Camera shown here; every padlocked button follows it) | on a computer, a visitor and FAIR | Trace a Photo: GOOD | Trace a Photo |
-| The name a screen reader says (the Camera shown here; every padlocked button follows it) | a visitor and FAIR | Trace a Photo, GOOD | Trace a Photo |
+| The note when a mouse rests on it (the Camera shown here; every padlocked button follows it) | on a computer, a visitor and FAIR | Trace a Photo: GOOD plan | Trace a Photo |
+| The name a screen reader says (the Camera shown here; every padlocked button follows it) | a visitor and FAIR | Trace a Photo, GOOD plan | Trace a Photo |
 
 ### TEMPLATE
 
 | Where it shows | Who sees it, and when | The new words | Today's words |
 |---|---|---|---|
-| The Camera, the window's title | a visitor and FAIR | Trace a Photo comes with GOOD | nothing |
-| The Camera, the window's sentence | a visitor and FAIR | Puts a photo of a board behind your outline so you can trace its template. GOOD is $6 a month or $48 a year. | nothing |
+| The Camera, the window's title | a visitor and FAIR | Trace a Photo comes with the GOOD plan | nothing |
+| The Camera, the window's sentence | a visitor and FAIR | Puts a photo of a board behind your outline so you can trace its template. The GOOD plan is $6 a month or $48 a year. | nothing |
 
 ### Print Template
 
 | Where it shows | Who sees it, and when | The new words | Today's words |
 |---|---|---|---|
-| Print, with the Full-Size Template picked, the window's title | a visitor and FAIR | Full-Size Template comes with GOOD | nothing |
-| Print, with the Full-Size Template picked, the window's sentence | a visitor and FAIR | Prints your outline at true size, ready to trace onto foam. GOOD is $6 a month or $48 a year. | nothing |
-| Print, with the Paper Saver picked, the window's title | a visitor and FAIR | Paper Saver comes with GOOD | nothing |
-| Print, with the Paper Saver picked, the window's sentence | a visitor and FAIR | Prints your outline at true size on landscape pages. GOOD is $6 a month or $48 a year. | nothing |
+| Print, with the Full-Size Template picked, the window's title | a visitor and FAIR | Full-Size Template comes with the GOOD plan | nothing |
+| Print, with the Full-Size Template picked, the window's sentence | a visitor and FAIR | Prints your outline at true size, ready to trace onto foam. The GOOD plan is $6 a month or $48 a year. | nothing |
+| Print, with the Paper Saver picked, the window's title | a visitor and FAIR | Paper Saver comes with the GOOD plan | nothing |
+| Print, with the Paper Saver picked, the window's sentence | a visitor and FAIR | Prints your outline at true size on landscape pages. The GOOD plan is $6 a month or $48 a year. | nothing |
 | The line on the One Long Sheet's card | a visitor, FAIR and GOOD | True-size on one page, for a 24" roll. Downloads as a PDF for a print shop or plotter. | One long sheet for a plotter is a premium feature. |
-| Download PDF, with the One Long Sheet picked, the window's title | a visitor, FAIR and GOOD | One Long Sheet comes with EPIC | nothing |
-| Download PDF, with the One Long Sheet picked, the window's sentence | a visitor, FAIR and GOOD | Saves your half template as one page for a 24" roll. EPIC is $15 a month or $120 a year. | nothing |
-| The same sentence for a shaper who works in Metric | a visitor, FAIR and GOOD, in Metric | Saves your half template as one page for a 610 mm roll. EPIC is $15 a month or $120 a year. | nothing |
+| Download PDF, with the One Long Sheet picked, the window's title | a visitor, FAIR and GOOD | One Long Sheet comes with the EPIC plan | nothing |
+| Download PDF, with the One Long Sheet picked, the window's sentence | a visitor, FAIR and GOOD | Saves your half template as one page for a 24" roll. The EPIC plan is $15 a month or $120 a year. | nothing |
+| The same sentence for a shaper who works in Metric | a visitor, FAIR and GOOD, in Metric | Saves your half template as one page for a 610 mm roll. The EPIC plan is $15 a month or $120 a year. | nothing |
 
 ### RAILS, View Full-Size
 
 | Where it shows | Who sees it, and when | The new words | Today's words |
 |---|---|---|---|
-| Print, the window's title | a visitor and FAIR | Full-Size Rail comes with GOOD | nothing |
-| Print, the window's sentence | a visitor and FAIR | Prints your rail cross-sections at true size. GOOD is $6 a month or $48 a year. | nothing |
+| Print, the window's title | a visitor and FAIR | Full-Size Rail comes with the GOOD plan | nothing |
+| Print, the window's sentence | a visitor and FAIR | Prints your rail cross-sections at true size. The GOOD plan is $6 a month or $48 a year. | nothing |
 | The line over the drawing on a phone held upright, while Print has a padlock | a visitor and FAIR, on a phone | Shown smaller than actual size. | Shown smaller than actual size — tap Print for the full-size rail. |
 
 ### Opening a .brd file
 
 | Where it shows | Who sees it, and when | The new words | Today's words |
 |---|---|---|---|
-| Open as a Board, the window's title | a visitor and FAIR | Open as a Board comes with GOOD | nothing |
-| Open as a Board, the window's sentence | a visitor and FAIR | Opens a .brd file as a board you can edit. GOOD is $6 a month or $48 a year. | nothing |
+| Open as a Board, the window's title | a visitor and FAIR | Open as a Board comes with the GOOD plan | nothing |
+| Open as a Board, the window's sentence | a visitor and FAIR | Opens a .brd file as a board you can edit. The GOOD plan is $6 a month or $48 a year. | nothing |
 
 ### 3D
 
 | Where it shows | Who sees it, and when | The new words | Today's words |
 |---|---|---|---|
-| Export .brd File, the window's title | a visitor and FAIR | Export .brd File comes with GOOD | nothing |
-| Export .brd File, the window's sentence | a visitor and FAIR | Saves your board for AkuShaper and Shape3D. GOOD is $6 a month or $48 a year. | nothing |
-| Export STEP File, the window's title | a visitor, FAIR and GOOD | STEP File comes with EPIC | CAD files are a premium feature. |
-| Export STEP File, the window's sentence | a visitor, FAIR and GOOD | Saves your board as a solid for CAD programs. EPIC is $15 a month or $120 a year. | nothing |
-| Export 3D .dxf File, the window's title | a visitor, FAIR and GOOD | 3D .dxf File comes with EPIC | CAD files are a premium feature. |
-| Export 3D .dxf File, the window's sentence | a visitor, FAIR and GOOD | Saves your board as a 3D surface for cutting software. EPIC is $15 a month or $120 a year. | nothing |
+| Export .brd File, the window's title | a visitor and FAIR | Export .brd File comes with the GOOD plan | nothing |
+| Export .brd File, the window's sentence | a visitor and FAIR | Saves your board for AkuShaper and Shape3D. The GOOD plan is $6 a month or $48 a year. | nothing |
+| Export STEP File, the window's title | a visitor, FAIR and GOOD | STEP File comes with the EPIC plan | CAD files are a premium feature. |
+| Export STEP File, the window's sentence | a visitor, FAIR and GOOD | Saves your board as a solid for CAD programs. The EPIC plan is $15 a month or $120 a year. | nothing |
+| Export 3D .dxf File, the window's title | a visitor, FAIR and GOOD | 3D .dxf File comes with the EPIC plan | CAD files are a premium feature. |
+| Export 3D .dxf File, the window's sentence | a visitor, FAIR and GOOD | Saves your board as a 3D surface for cutting software. The EPIC plan is $15 a month or $120 a year. | nothing |
 
 ### App Default Settings, YOUR BRAND
 
 | Where it shows | Who sees it, and when | The new words | Today's words |
 |---|---|---|---|
-| The line under the heading | a visitor, FAIR and GOOD | Your logo on order forms, in the 3D bay and in the Shop comes with EPIC. | Put your own logo and contact details on the order form and on the 3D bay's walls. Branding is a premium feature. |
+| The line under the heading | a visitor, FAIR and GOOD | Your logo on order forms, in the 3D bay and in the Shop comes with the EPIC plan. | Put your own logo and contact details on the order form and on the 3D bay's walls. Branding is a premium feature. |
 | The padlocked button | a visitor, FAIR and GOOD | Add Your Logo | nothing |
-| Add Your Logo, the window's title | a visitor, FAIR and GOOD | Your Logo comes with EPIC | nothing |
-| Add Your Logo, the window's sentence | a visitor, FAIR and GOOD | Puts your logo on order forms, in the 3D bay and in the Shop. EPIC is $15 a month or $120 a year. | nothing |
+| Add Your Logo, the window's title | a visitor, FAIR and GOOD | Your Logo comes with the EPIC plan | nothing |
+| Add Your Logo, the window's sentence | a visitor, FAIR and GOOD | Puts your logo on order forms, in the 3D bay and in the Shop. The EPIC plan is $15 a month or $120 a year. | nothing |
 
 ### The Board Rack
 
 | Where it shows | Who sees it, and when | The new words | Today's words |
 |---|---|---|---|
 | A new padlocked row in a board's menu | FAIR, on a board that is in the Shop | Board is public - Make private | nothing |
-| Make private, the window's title | FAIR | Private boards come with GOOD | nothing |
-| Make private, the window's sentence | FAIR | Keeps a board out of the Community Board Shop. GOOD is $6 a month or $48 a year. | nothing |
+| Make private, the window's title | FAIR | Private boards come with the GOOD plan | nothing |
+| Make private, the window's sentence | FAIR | Keeps a board out of the Community Board Shop. The GOOD plan is $6 a month or $48 a year. | nothing |
 | The tag after a private board's name, beside a crossed-out globe | every shaper, on a private board, on the live site too | PRIVATE | nothing |
 | The note when a mouse rests on the tag, and what a screen reader says | every shaper, on a private board, on the live site too | Private. Only you can see this board. | nothing |
 | On the line beside the heading, how many of the private boards are used | GOOD | 2 of 5 private boards used | nothing |
@@ -130,7 +131,7 @@ The new names in 2 and 3 do not wait for charging. They show on the live site as
 
 | Where it shows | Who sees it, and when | The new words | Today's words |
 |---|---|---|---|
-| The line under the board's name | FAIR | Saved boards join the Community Board Shop. Private boards come with GOOD. How the Shop works | Saved boards join the Community Board Shop. Private boards are a premium feature. How the Shop works |
+| The line under the board's name | FAIR | Saved boards join the Community Board Shop. Private boards come with the GOOD plan. How the Shop works | Saved boards join the Community Board Shop. Private boards are a premium feature. How the Shop works |
 | The same line, on the plan with some private boards | GOOD, with two private boards | Saved boards join the Community Board Shop. You can make 5 private from your rack, and you've used 2. How the Shop works | Saved boards join the Community Board Shop. Private boards are a premium feature. How the Shop works |
 | The same line, with no private board yet | GOOD | Saved boards join the Community Board Shop. You can make 5 private from your rack, and you've used none yet. How the Shop works | Saved boards join the Community Board Shop. Private boards are a premium feature. How the Shop works |
 | The same line, for the moment before the number is in, or if it can't be read | GOOD | Saved boards join the Community Board Shop. You can make 5 private from your rack. How the Shop works | Saved boards join the Community Board Shop. Private boards are a premium feature. How the Shop works |
@@ -158,10 +159,10 @@ The new names in 2 and 3 do not wait for charging. They show on the live site as
 
 | Where it shows | Who sees it, and when | The new words | Today's words |
 |---|---|---|---|
-| 3D, under Export .brd File | a shaper whose plan has just ended | .brd files come with GOOD. | Board files are a premium feature. |
-| 3D, under Export STEP File | a shaper whose plan has just ended | STEP files come with EPIC. | CAD files are a premium feature. |
-| 3D, under Export 3D .dxf File | a shaper whose plan has just ended | 3D .dxf files come with EPIC. | CAD files are a premium feature. |
-| Print Template, under the One Long Sheet | a shaper whose plan has just ended | The One Long Sheet comes with EPIC. | One long sheet for a plotter is a premium feature. |
+| 3D, under Export .brd File | a shaper whose plan has just ended | .brd files come with the GOOD plan. | Board files are a premium feature. |
+| 3D, under Export STEP File | a shaper whose plan has just ended | STEP files come with the EPIC plan. | CAD files are a premium feature. |
+| 3D, under Export 3D .dxf File | a shaper whose plan has just ended | 3D .dxf files come with the EPIC plan. | CAD files are a premium feature. |
+| Print Template, under the One Long Sheet | a shaper whose plan has just ended | The One Long Sheet comes with the EPIC plan. | One long sheet for a plotter is a premium feature. |
 
 ### The sign-in card
 
@@ -191,7 +192,7 @@ The new names in 2 and 3 do not wait for charging. They show on the live site as
 | The second promise | everyone | Your boards stay yours | nothing |
 | The second promise, its words | everyone | Dropping a plan never deletes, hides or makes public a board. You just can't save new ones past your plan's number. | nothing |
 | The third promise | everyone | One board this year? | nothing |
-| The third promise, its words | everyone | Take one month, print your template, then go back to FAIR. Your boards stay. | nothing |
+| The third promise, its words | everyone | Take one month, print your template, then go back to the FAIR plan. Your boards stay. | nothing |
 
 ### The pricing page, the three cards
 
@@ -212,25 +213,25 @@ The new names in 2 and 3 do not wait for charging. They show on the live site as
 | GOOD, the yearly price | with Yearly picked | $48 a year | nothing |
 | GOOD, under the yearly price | with Yearly picked | $4 a month, paid once a year | nothing |
 | GOOD, its one line | everyone | For the few boards a year you cut yourself. | nothing |
-| GOOD, above the list | everyone | Everything in FAIR, plus | nothing |
+| GOOD, above the list | everyone | Everything in the FAIR plan, plus | nothing |
 | GOOD, list item 1 | everyone | Full-Size Template and Paper Saver | nothing |
 | GOOD, list item 2 | everyone | 25 saved boards, 5 of them private | nothing |
 | GOOD, list item 3 | everyone | Trace a template from a photo | nothing |
 | GOOD, list item 4 | everyone | Export .brd files, and open one as a board | nothing |
-| GOOD, the button | everyone | Choose GOOD | nothing |
+| GOOD, the button | everyone | Choose GOOD Plan | nothing |
 | EPIC, the band | everyone | EPIC | nothing |
 | EPIC, the price | with Monthly picked | $15 a month | nothing |
 | EPIC, under the price | with Monthly picked | or $120 a year | nothing |
 | EPIC, the yearly price | with Yearly picked | $120 a year | nothing |
 | EPIC, under the yearly price | with Yearly picked | $10 a month, paid once a year | nothing |
 | EPIC, its one line | everyone | For shapers with customers, a plotter or a CNC cutter. | nothing |
-| EPIC, above the list | everyone | Everything in GOOD, plus | nothing |
+| EPIC, above the list | everyone | Everything in the GOOD plan, plus | nothing |
 | EPIC, list item 1 | everyone | STEP and 3D .dxf files | nothing |
 | EPIC, list item 2 | everyone, in Imperial | One Long Sheet for a 24" plotter | nothing |
 | EPIC, list item 2 in Metric | everyone, in Metric | One Long Sheet for a 610 mm plotter | nothing |
 | EPIC, list item 3 | everyone | Your logo on order forms, in the 3D bay and in the Shop | nothing |
 | EPIC, list item 4 | everyone | 100 saved boards, private from the start | nothing |
-| EPIC, the button | everyone | Choose EPIC | nothing |
+| EPIC, the button | everyone | Choose EPIC Plan | nothing |
 | Under a Choose button once it is pressed | everyone, until payment is built | Payment isn't open yet. | nothing |
 | In place of the button on a shaper's own plan | a signed-in shaper | Your plan | nothing |
 
