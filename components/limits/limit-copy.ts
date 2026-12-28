@@ -64,8 +64,8 @@ function thePlan(tier: TierId, the: "The" | "the"): string {
 }
 
 /** "The {name} plan saves N boards": the first fact of every sentence about a full rack. */
-function planSaves(room: BoardRoom, the: "The" | "the" = "The"): string {
-  return `${thePlan(room.tier, the)} saves ${boards(room.savedLimit)}`;
+function planSaves(room: BoardRoom): string {
+  return `${thePlan(room.tier, "The")} saves ${boards(room.savedLimit)}`;
 }
 
 /** The board's name inside a sentence, or "this board" when it has none. */
@@ -201,7 +201,8 @@ export function stripWords(room: BoardRoom): StripWords {
   const counted = `${room.saved} of ${boards(room.savedLimit)} saved.`;
   const text =
     room.saved > room.savedLimit
-      ? `${LIMIT_COPY.rackFullTitle}: ${planSaves(room, "the")} and you have ${room.saved}.`
+      ? // Without "Your rack is full:" in front, which took it to three lines on a small phone.
+        `${planSaves(room)} and you have ${room.saved}.`
       : room.saved === room.savedLimit
         ? `${LIMIT_COPY.rackFullTitle}: ${counted}`
         : counted;

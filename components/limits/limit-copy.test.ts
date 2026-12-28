@@ -204,7 +204,7 @@ describe("stripWords: the strip over a never-saved board when the rack is full (
   });
 
   it("above the number it says what the plan saves and how many they have (D-20)", () => {
-    expect(stripWords(room("free", 12)).text).toBe(`Your rack is full: the ${FREE} plan saves ${FREE_SAVES} boards and you have 12.`);
+    expect(stripWords(room("free", 12)).text).toBe(`The ${FREE} plan saves ${FREE_SAVES} boards and you have 12.`);
   });
 
   it("carries the dismiss button's spoken label", () => {

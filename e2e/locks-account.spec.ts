@@ -371,6 +371,8 @@ test.describe("the Board Rack's padlocked Make private (plan 27-07)", () => {
     await openRack(page);
     let menu = await openMenu(page, FIRST.name);
     await menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePublic }).click();
+    // The practice rack holds more private boards than this plan keeps, so Make Public asks first (Phase 28, D-08).
+    await page.locator('[data-ask-first="public"] [data-ask-first-confirm]').click();
     await expect(shopGlobe(page, FIRST.name)).toBeVisible(SERVER);
     menu = await openMenu(page, FIRST.name);
     await expect(menu.getByRole("menuitem", { name: SHOP_COPY.rack.makePrivate })).toHaveCount(1);
