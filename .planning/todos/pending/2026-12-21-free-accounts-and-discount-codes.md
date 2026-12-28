@@ -45,3 +45,8 @@ Not confirmed either way. Coupons and promotion codes are not on Managed Payment
 probably work; the portal can take codes once "Use promotion codes" is switched on in its setup; whether a discount
 survives a change of plan is undocumented. Stripe's advice: try it in the sandbox (put a coupon on a test subscription,
 change plan in the portal, see whether the discount is still there). Full reply in `24-STRIPE-ANSWERS.md` section 2.
+
+## Put off (2026-12-27)
+
+The founder put free accounts (AFTER-01) and free trials (AFTER-05) off until just after launch. A founder's free time
+is 1 month, not 3.

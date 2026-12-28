@@ -101,6 +101,8 @@ Progress: [███░░░░░░░] 33% (v1.8, 3 of 9 phases)
 
 ### Decisions
 
+- **2026-12-27, the shorter road to charging (the founder):** seven things wait until just after launch (AFTER-01 to AFTER-07 in REQUIREMENTS.md) and founders get 1 free month, not 3. Phase 31's words are drafted while Phase 29 is built.
+
 **Phase 15 — The Board Rack (2026-10-05 → 10-06, live 10-06):**
 
 - The pointer picks the rack (D-04): a mouse gets the hover rack, a finger the swipe rack, at any width — behaviour, never layout.

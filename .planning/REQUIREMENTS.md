@@ -6,7 +6,7 @@
 
 Decided by the founder on 2026-12-20 after the research: Stripe directly, with Stripe Managed Payments as the legal
 seller handling sales tax and VAT (he sells from California; SB 122 taxes SaaS there from 2027-01-01); the research's
-free tier; $6/mo · $48/yr and $15/mo · $120/yr; boards 3 / 25 / 100; founders get 3 free months, then half price;
+free tier; $6/mo · $48/yr and $15/mo · $120/yr; boards 3 / 25 / 100; founders get 1 free month (3 until his ruling of 2026-12-27), then half price;
 hand-marked Pro accounts treated as founders; `.brd` export and Open as a Board move to the low tier, announced (his ruling of 2026-12-21; first the high tier);
 photo tracing from the low tier; refunds within 14 days of a shaper's first payment, once per shaper. No lawyer on
 retainer — the terms lean on simple, generous rules and Stripe's own seller terms.
@@ -40,29 +40,26 @@ retainer — the terms lean on simple, generous rules and Stripe's own seller te
 - [x] **BILL-01**: Anyone can open a pricing page comparing the three tiers, monthly and yearly — $6 a month or $48 a year, and $15 a month or $120 a year — with tax added at checkout where it applies
 - [ ] **BILL-02**: A signed-in shaper subscribes monthly or yearly through Stripe's hosted checkout, with Stripe Managed Payments as the seller collecting and filing sales tax and VAT
 - [ ] **BILL-03**: Paying unlocks the tier within seconds on every device the shaper is signed in on, without signing out and back in
-- [ ] **BILL-04**: A shaper upgrades, downgrades, switches between monthly and yearly, updates their card and cancels online in the app, without contacting anyone
+- [ ] **BILL-04**: A shaper upgrades from GOOD to EPIC, updates their card and cancels online in the app, without contacting anyone. *(Moving down, and switching between monthly and yearly, wait for AFTER-02; until then a shaper cancels and buys again.)*
 - [ ] **BILL-05**: Cancelling keeps the tier to the end of the paid period, then the account drops to Free under LIMIT-03
-- [ ] **BILL-06**: A shaper is emailed a receipt for every charge, a reminder before a yearly renewal, and a notice when a card fails; a failed card keeps the tier for a grace window before the account drops to Free
+- [ ] **BILL-06**: A shaper is emailed a receipt for every charge and a notice when a card fails; a failed card keeps the tier for a grace window before the account drops to Free. *(The reminder before a yearly renewal is AFTER-03.)*
 - [x] **BILL-07**: Every locked control says which tier unlocks it and leads to the pricing page
 - [ ] **BILL-08**: Checkout shows the renewal terms beside the button and keeps a record of the shaper's consent, including the immediate-access agreement EU and UK buyers give
-- [ ] **BILL-09**: A shaper who asks within 14 days of their first payment is refunded in full, once per shaper; renewals are not refunded; anyone can cancel any time
+- [ ] **BILL-09**: A shaper who asks within 14 days of their first payment is refunded in full, once per shaper; renewals are not refunded; anyone can cancel any time. *(At launch they ask by email and the founder refunds them in Stripe's dashboard; the app must still notice a refund and drop the account to Free.)*
 
 ### Free accounts and trials
 
 Added by the founder on 2026-12-21, from the "Free accounts and discount codes" to-do (discount codes stay a to-do).
 
-- [ ] **GRANT-01**: The founder can give any shaper the low or the high tier for free — until a date or for good — and take it back, from inside the app, with no card and no Stripe; when a free tier ends or is taken back, the account drops to Free under LIMIT-03
-- [ ] **GRANT-02**: A shaper can start a free trial of a paid tier with no card needed; when it ends, the account drops to Free under LIMIT-03 unless they have paid. Which tier, how long, and whether every new sign-up gets one are the founder's settings, decided when Phase 29 is discussed
-- [ ] **GRANT-03**: A shaper on a free tier or a trial sees which tier they have and the day it ends
+- [ ] **GRANT-03**: A founder on their free month sees which tier they have and the day it ends
 
 ### Founders
 
 - [ ] **FOUND-01**: Every account that exists before billing goes live — the accounts the founder marked Pro by hand included — is recorded as a founder automatically
-- [ ] **FOUND-02**: A founder gets 3 months of the low tier free with no card needed, then can stay on it at half price ($3 a month or $24 a year)
+- [ ] **FOUND-02**: A founder gets 1 month of the low tier free with no card needed, then can stay on it at half price ($3 a month or $24 a year). *(Was 3 months; the founder, 2026-12-27.)*
 - [ ] **FOUND-03**: Within 60 days of launch a founder can take the high tier at half price instead ($7.50 a month or $60 a year)
-- [ ] **FOUND-04**: A founder keeps the founders' price as long as their plan never lapses; after a cancel or a failed card they have 30 days to come back at that price
+- [ ] **FOUND-04**: A founder keeps the founders' price as long as their plan never lapses. *(The 30 days to come back at that price are AFTER-06.)*
 - [ ] **FOUND-05**: A founder keeps every board saved before launch, even beyond their tier's limit
-- [ ] **FOUND-06**: A founder's boards carry a Founder mark in the Shop
 
 ### Terms and privacy
 
@@ -75,6 +72,19 @@ Added by the founder on 2026-12-21, from the "Free accounts and discount codes" 
 - [ ] **LAUNCH-01**: Before any real card, the whole path runs with Stripe's test money: buy, unlock, cancel, re-lock, a declined renewal, a card needing the bank's extra check, a refund, a founder's expired card, and deleting an account with a live plan
 - [ ] **LAUNCH-02**: The site is on Vercel's paid plan before the first real charge, and test keys and live keys can never be mixed up
 - [ ] **LAUNCH-03**: Shapers are told what is changing — the tiers, the founders' reward and `.brd` moving to the low tier — before launch day
+
+## Just after launch
+
+The founder chose a shorter road to charging on 2026-12-27 ("Shorter plan and 1 month free"). These were in v1.8 and are
+put off, not dropped. Each has the latest moment it can wait to.
+
+- **AFTER-01**: (was GRANT-01) The founder gives any shaper the low or the high tier for free, until a date or for good, and takes it back, from inside the app
+- **AFTER-02**: (was part of BILL-04) A shaper moves down a tier, or switches between monthly and yearly, without cancelling. Stripe's own page undercharged for this in the sandbox (to-do 2026-12-21), so its page must not offer it until this is built
+- **AFTER-03**: (was part of BILL-06) An emailed reminder before a yearly renewal. **Must be live before the first yearly plan renews, a year after launch**
+- **AFTER-04**: (was part of BILL-09) A refund inside the 14 days without the founder doing it by hand
+- **AFTER-05**: (was GRANT-02) A free trial of a paid tier with no card
+- **AFTER-06**: (was part of FOUND-04) 30 days for a lapsed founder to come back at the founders' price. **Wanted before the first founder can lapse, about two months after launch**
+- **AFTER-07**: (was FOUND-06) A Founder mark on a founder's boards in the Shop
 
 ## Future Requirements
 
@@ -121,15 +131,12 @@ Added by the founder on 2026-12-21, from the "Free accounts and discount codes" 
 | BILL-07 | Phase 27 | Complete |
 | BILL-08 | Phase 29 | Pending |
 | BILL-09 | Phase 29 | Pending |
-| GRANT-01 | Phase 29 | Pending |
-| GRANT-02 | Phase 29 | Pending |
 | GRANT-03 | Phase 29 | Pending |
 | FOUND-01 | Phase 30 | Pending |
 | FOUND-02 | Phase 30 | Pending |
 | FOUND-03 | Phase 30 | Pending |
 | FOUND-04 | Phase 30 | Pending |
 | FOUND-05 | Phase 30 | Pending |
-| FOUND-06 | Phase 30 | Pending |
 | LEGAL-01 | Phase 31 | Pending |
 | LEGAL-02 | Phase 31 | Pending |
 | LEGAL-03 | Phase 31 | Pending |
@@ -143,10 +150,10 @@ every price in Stripe's test mode.
 
 **Coverage:**
 
-- v1.8 requirements: 37 total (GRANT-01..03 added 2026-12-21)
-- Mapped to phases: 37
+- v1.8 requirements: 34 total (GRANT-01, GRANT-02 and FOUND-06 put off until after launch, 2026-12-27)
+- Mapped to phases: 34
 - Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-12-20*
-*Last updated: 2026-12-25 — Phase 27's rulings on what Free prints (TIER-03, TIER-04); 2026-12-21 — `.brd` export and Open as a Board moved from the high tier to the low tier (the founder)*
+*Last updated: 2026-12-27 — the shorter road to charging and the 1 free month (the founder); 2026-12-25 — Phase 27's rulings on what Free prints (TIER-03, TIER-04); 2026-12-21 — `.brd` export and Open as a Board moved from the high tier to the low tier (the founder)*

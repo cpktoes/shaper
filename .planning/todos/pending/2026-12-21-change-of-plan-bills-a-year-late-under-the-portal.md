@@ -27,3 +27,9 @@ Before any real shaper can change plan (Phases 29 and 30): decide how a change i
 so an upgrade is charged on the day, or switching a monthly-to-yearly move to bill at once), repeat the three changes
 in the sandbox and read the bills back, and confirm the confirm screens match what is charged. Also try a cancel while
 items are waiting.
+
+## Narrowed (2026-12-27)
+
+The founder's shorter road to charging puts off moving down and switching between monthly and yearly (AFTER-02). For
+launch only GOOD to EPIC on the same billing period is offered, and it must charge rightly on the day; the portal setups
+in `lib/billing/portal-configs.ts` must stop listing the other changes.
