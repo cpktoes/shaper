@@ -48,8 +48,12 @@ describe("board-name-tab.tsx source contracts", () => {
     expect(source).toMatch(/renameModel\(/);
   });
 
-  it("keeps the open board's name in step the way the rack does: noteRenamed when locked, setBoardName when not", () => {
-    expect(source).toMatch(/if \(locked\) noteRenamed\(name\);\s*else setBoardName\(name\);/);
+  it("hands the renamed board's own id to the store, so a late answer can't rename a board opened since (Phase 28)", () => {
+    expect(source).toContain("noteBoardRenamed(modelId, name, locked);");
+    // The answer first, then the store: a refused name never reaches it.
+    expect(source.indexOf("noteBoardRenamed(modelId")).toBeGreaterThan(source.indexOf("if (!result.ok) throw new BlockedNameError();"));
+    // The two setters that name no board are the store's own business.
+    expect(source).not.toMatch(/\b(?:setBoardName|noteRenamed)\b/);
   });
 
   it("a saved board's press renames, with no check of the rack; only a never-saved board's press is checked (Phase 28, D-04, D-14)", () => {

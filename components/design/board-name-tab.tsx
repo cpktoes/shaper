@@ -68,7 +68,7 @@ const SHORT_TOUCH_BOX =
   "coarse:relative coarse:after:absolute coarse:after:inset-x-0 coarse:after:-inset-y-0.5 coarse:after:z-10 coarse:after:content-['']";
 
 export function BoardNameTab({ touchClearance }: { touchClearance: boolean }) {
-  const { boardName, modelId, locked, noteRenamed, setBoardName, saveForFirstTime } = useDesign();
+  const { boardName, modelId, locked, noteBoardRenamed, saveForFirstTime } = useDesign();
   const shopMark = usePageShopMark();
   const { isSignedIn } = useUser();
   const checkFull = useRackFullCheck();
@@ -92,8 +92,8 @@ export function BoardNameTab({ touchClearance }: { touchClearance: boolean }) {
     // rename box's own error place, and nothing changes.
     const result = await renameModel(modelId, name);
     if (!result.ok) throw new BlockedNameError();
-    if (locked) noteRenamed(name);
-    else setBoardName(name);
+    // Named by its own id (Phase 28): if another board was opened while the answer was on its way, that board keeps its name.
+    noteBoardRenamed(modelId, name, locked);
   };
 
   // Async only for the wait on a rack that looks full, as the top bar's Save is.
