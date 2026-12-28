@@ -55,38 +55,38 @@ describe("saveWindowWords: a new board refused because the rack is full (D-02)",
   it("at the number: what the plan saves, how many they have, the two ways to make room, and that the board stays open", () => {
     expect(saveWindowWords(room("free", FREE_SAVES))).toEqual({
       title: "Your rack is full",
-      body: `${FREE} saves ${FREE_SAVES} boards and you have ${FREE_SAVES}. To save this one, delete a board, or ${LOW} saves ${LOW_SAVES}. This board stays open here.`,
+      body: `The ${FREE} plan saves ${FREE_SAVES} boards and you have ${FREE_SAVES}. To save this one, delete a board, or the ${LOW} plan saves ${LOW_SAVES}. This board stays open here.`,
     });
     expect(saveWindowWords(room("low", LOW_SAVES)).body).toBe(
-      `${LOW} saves ${LOW_SAVES} boards and you have ${LOW_SAVES}. To save this one, delete a board, or ${HIGH} saves ${HIGH_SAVES}. This board stays open here.`,
+      `The ${LOW} plan saves ${LOW_SAVES} boards and you have ${LOW_SAVES}. To save this one, delete a board, or the ${HIGH} plan saves ${HIGH_SAVES}. This board stays open here.`,
     );
   });
 
   it("over the number: the same two facts and how far to come down, never a count in front of a smaller number (D-20)", () => {
     expect(saveWindowWords(room("free", 12)).body).toBe(
-      `${FREE} saves ${FREE_SAVES} boards and you have 12. To save a new one, get under ${FREE_SAVES}, or ${LOW} saves ${LOW_SAVES}. This board stays open here.`,
+      `The ${FREE} plan saves ${FREE_SAVES} boards and you have 12. To save a new one, get under ${FREE_SAVES}, or the ${LOW} plan saves ${LOW_SAVES}. This board stays open here.`,
     );
   });
 
   it("the top plan's window names no plan above it", () => {
     expect(saveWindowWords(room("high", HIGH_SAVES)).body).toBe(
-      `${HIGH} saves ${HIGH_SAVES} boards and you have ${HIGH_SAVES}. To save this one, delete a board. This board stays open here.`,
+      `The ${HIGH} plan saves ${HIGH_SAVES} boards and you have ${HIGH_SAVES}. To save this one, delete a board. This board stays open here.`,
     );
     expect(saveWindowWords(room("high", HIGH_SAVES + 5)).body).toBe(
-      `${HIGH} saves ${HIGH_SAVES} boards and you have ${HIGH_SAVES + 5}. To save a new one, get under ${HIGH_SAVES}. This board stays open here.`,
+      `The ${HIGH} plan saves ${HIGH_SAVES} boards and you have ${HIGH_SAVES + 5}. To save a new one, get under ${HIGH_SAVES}. This board stays open here.`,
     );
   });
 
   it("a rack that had room again by the time it was counted says so, rather than quote a count that reads as room", () => {
     const { body } = saveWindowWords(room("free", FREE_SAVES - 1));
-    expect(body).toBe(`${FREE} saves ${FREE_SAVES} boards and your rack was full a moment ago. Press Save to try again. This board stays open here.`);
+    expect(body).toBe(`The ${FREE} plan saves ${FREE_SAVES} boards and your rack was full a moment ago. Press Save to try again. This board stays open here.`);
   });
 
   it("every tier's window names that tier, and says the board stays open", () => {
     for (const tier of TIER_IDS) {
       const { title, body } = saveWindowWords(room(tier, LIMITS[tier].savedBoards));
       expect(title).toBe(LIMIT_COPY.rackFullTitle);
-      expect(body.startsWith(`${TIER_NAMES[tier]} saves ${LIMITS[tier].savedBoards} boards`), tier).toBe(true);
+      expect(body.startsWith(`The ${TIER_NAMES[tier]} plan saves ${LIMITS[tier].savedBoards} boards`), tier).toBe(true);
       expect(body.endsWith(LIMIT_COPY.staysOpen), tier).toBe(true);
     }
   });
@@ -109,16 +109,16 @@ describe("copyWindowWords: a copy refused because the rack is full (D-02, D-17)"
   it("at the number: the same two facts, worded for the board being copied", () => {
     expect(copyWindowWords(room("free", FREE_SAVES), "Fish")).toEqual({
       title: "Your rack is full",
-      body: `${FREE} saves ${FREE_SAVES} boards and you have ${FREE_SAVES}. To copy Fish, delete a board, or ${LOW} saves ${LOW_SAVES}.`,
+      body: `The ${FREE} plan saves ${FREE_SAVES} boards and you have ${FREE_SAVES}. To copy Fish, delete a board, or the ${LOW} plan saves ${LOW_SAVES}.`,
     });
   });
 
   it("over the number it says how far to come down, and the top plan names no plan above it", () => {
     expect(copyWindowWords(room("low", 40), "Salt Fish").body).toBe(
-      `${LOW} saves ${LOW_SAVES} boards and you have 40. To copy Salt Fish, get under ${LOW_SAVES}, or ${HIGH} saves ${HIGH_SAVES}.`,
+      `The ${LOW} plan saves ${LOW_SAVES} boards and you have 40. To copy Salt Fish, get under ${LOW_SAVES}, or the ${HIGH} plan saves ${HIGH_SAVES}.`,
     );
     expect(copyWindowWords(room("high", HIGH_SAVES), "Fish").body).toBe(
-      `${HIGH} saves ${HIGH_SAVES} boards and you have ${HIGH_SAVES}. To copy Fish, delete a board.`,
+      `The ${HIGH} plan saves ${HIGH_SAVES} boards and you have ${HIGH_SAVES}. To copy Fish, delete a board.`,
     );
   });
 
@@ -128,7 +128,7 @@ describe("copyWindowWords: a copy refused because the rack is full (D-02, D-17)"
 
   it("a rack that had room again by the time it was counted says so", () => {
     expect(copyWindowWords(room("free", FREE_SAVES - 1), "Fish").body).toBe(
-      `${FREE} saves ${FREE_SAVES} boards and your rack was full a moment ago. Press Duplicate to try again.`,
+      `The ${FREE} plan saves ${FREE_SAVES} boards and your rack was full a moment ago. Press Duplicate to try again.`,
     );
   });
 });
@@ -139,14 +139,14 @@ describe("privateWindowWords: a board refused private because the private boards
   it("at the number: all of them are used, the ways forward, and that nothing changes on the board", () => {
     expect(privateWindowWords(room("low", 12, LOW_PRIVATE))).toEqual({
       title: `All ${LOW_PRIVATE} private boards are used`,
-      body: `Make another board public or delete one, or ${HIGH} keeps every board private. Nothing changes on this board.`,
+      body: `Make another board public or delete one, or the ${HIGH} plan keeps every board private. Nothing changes on this board.`,
     });
   });
 
   it("above the number the title says what the plan keeps and how many they have, never a count in front of a smaller number", () => {
     const words = privateWindowWords(room("low", 25, 20));
-    expect(words.title).toBe(`${LOW} keeps ${LOW_PRIVATE} boards private and you have 20`);
-    expect(words.body).toBe(`Make another board public or delete one, or ${HIGH} keeps every board private. Nothing changes on this board.`);
+    expect(words.title).toBe(`The ${LOW} plan keeps ${LOW_PRIVATE} boards private and you have 20`);
+    expect(words.body).toBe(`Make another board public or delete one, or the ${HIGH} plan keeps every board private. Nothing changes on this board.`);
   });
 
   it("the top plan's window names no plan above it", () => {
@@ -157,14 +157,14 @@ describe("privateWindowWords: a board refused private because the private boards
 
   it("a plan with no private boards says so, and which plan has them", () => {
     expect(privateWindowWords(room("free", 2, 0))).toEqual({
-      title: `${FREE} keeps no boards private`,
-      body: `${LOW} keeps ${LOW_PRIVATE} boards private. Nothing changes on this board.`,
+      title: `The ${FREE} plan keeps no boards private`,
+      body: `The ${LOW} plan keeps ${LOW_PRIVATE} boards private. Nothing changes on this board.`,
     });
   });
 
   it("private boards that were free again by the time they were counted say so", () => {
     expect(privateWindowWords(room("low", 12, LOW_PRIVATE - 1))).toEqual({
-      title: `${LOW} keeps ${LOW_PRIVATE} boards private`,
+      title: `The ${LOW} plan keeps ${LOW_PRIVATE} boards private`,
       body: "Your private boards were all used a moment ago. Try again. Nothing changes on this board.",
     });
   });
@@ -204,7 +204,7 @@ describe("stripWords: the strip over a never-saved board when the rack is full (
   });
 
   it("above the number it says what the plan saves and how many they have (D-20)", () => {
-    expect(stripWords(room("free", 12)).text).toBe(`Your rack is full: ${FREE} saves ${FREE_SAVES} boards and you have 12.`);
+    expect(stripWords(room("free", 12)).text).toBe(`Your rack is full: the ${FREE} plan saves ${FREE_SAVES} boards and you have 12.`);
   });
 
   it("carries the dismiss button's spoken label", () => {
@@ -233,11 +233,11 @@ describe("headingCountWords and overLineWords: the Board Rack's heading (D-05, D
 
   it("the over line is the ruled sentence, with see plans as the words that become a link (D-15)", () => {
     expect(overLineWords(room("free", 12))).toEqual({
-      text: `${FREE} saves ${FREE_SAVES} boards. You keep all 12, and they open, edit and save as before. To save a new one, get under ${FREE_SAVES} or see plans.`,
+      text: `The ${FREE} plan saves ${FREE_SAVES} boards. You keep all 12, and they open, edit and save as before. To save a new one, get under ${FREE_SAVES} or see plans.`,
       linkWords: "see plans",
     });
     const { text, linkWords } = overLineWords(room("low", 40));
-    expect(text).toBe(`${LOW} saves ${LOW_SAVES} boards. You keep all 40, and they open, edit and save as before. To save a new one, get under ${LOW_SAVES} or see plans.`);
+    expect(text).toBe(`The ${LOW} plan saves ${LOW_SAVES} boards. You keep all 40, and they open, edit and save as before. To save a new one, get under ${LOW_SAVES} or see plans.`);
     // The link's words stand once in the sentence, so the page can cut the sentence around them.
     expect(text.split(linkWords!)).toHaveLength(2);
     expect(text).not.toMatch(/print/i);
@@ -245,14 +245,14 @@ describe("headingCountWords and overLineWords: the Board Rack's heading (D-05, D
 
   it("the top plan's over line has no plan to point at and no link words", () => {
     expect(overLineWords(room("high", HIGH_SAVES + 5))).toEqual({
-      text: `${HIGH} saves ${HIGH_SAVES} boards. You keep all ${HIGH_SAVES + 5}, and they open, edit and save as before. To save a new one, get under ${HIGH_SAVES}.`,
+      text: `The ${HIGH} plan saves ${HIGH_SAVES} boards. You keep all ${HIGH_SAVES + 5}, and they open, edit and save as before. To save a new one, get under ${HIGH_SAVES}.`,
       linkWords: null,
     });
   });
 
   it("under the number it promises nothing about getting under it", () => {
     const { text, linkWords } = overLineWords(room("free", 2));
-    expect(text).toBe(`${FREE} saves ${FREE_SAVES} boards. You keep all 2, and they open, edit and save as before.`);
+    expect(text).toBe(`The ${FREE} plan saves ${FREE_SAVES} boards. You keep all 2, and they open, edit and save as before.`);
     expect(linkWords).toBeNull();
   });
 });
@@ -282,7 +282,7 @@ describe("publicAskWords: making a board public that couldn't be made private ag
     const LOW_PRIVATE = LIMITS.low.privateBoards;
     expect(publicAskWords(20, LOW_PRIVATE, "low", "Salt Fish")).toEqual({
       title: 'Make "Salt Fish" public?',
-      body: `You have 20 private boards and ${LOW} keeps ${LOW_PRIVATE}. You won't be able to make this one private again until you're under ${LOW_PRIVATE}.`,
+      body: `You have 20 private boards and the ${LOW} plan keeps ${LOW_PRIVATE}. You won't be able to make this one private again until you're under ${LOW_PRIVATE}.`,
       confirm: "Make Public",
       cancel: "Cancel",
     });
@@ -352,11 +352,31 @@ describe("no surface ever says 12 of 3 or board 4 of 3 (D-20)", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("wherever a sentence names a plan, the word plan follows its name (D-23)", () => {
+    const offenders: string[] = [];
+    let naming = 0;
+    const bare = new RegExp(`\\b(?:${Object.values(TIER_NAMES).join("|")})\\b(?! plan\\b)`);
+    for (const tier of TIER_IDS) {
+      for (const count of [0, 2, 3, 4, 5, 20, 25, 100, 120]) {
+        for (const limit of [0, 1, 3, 5, 25, 100]) {
+          for (const sentence of everySentence(tier, count, limit)) {
+            if (Object.values(TIER_NAMES).some((name) => sentence.includes(name))) naming += 1;
+            if (bare.test(sentence)) offenders.push(sentence);
+            // The start of a sentence takes a capital, and the middle of one does not.
+            if (/(?:^|[.?!] )the /.test(sentence) || /[^.?!] The (?!copy)/.test(sentence)) offenders.push(`the wrong case in: ${sentence}`);
+          }
+        }
+      }
+    }
+    expect(naming).toBeGreaterThan(300);
+    expect(offenders).toEqual([]);
+  });
+
   it("above the number each surface still says how many the shaper has, as a plain fact", () => {
     const over = room("free", 12);
     for (const sentence of [saveWindowWords(over).body, copyWindowWords(over, "Fish").body, stripWords(over).text, overLineWords(over).text]) {
       expect(sentence).toContain("12");
-      expect(sentence).toContain(`${FREE} saves ${FREE_SAVES} boards`);
+      expect(sentence.toLowerCase()).toContain(`the ${FREE} plan saves ${FREE_SAVES} boards`.toLowerCase());
     }
   });
 });

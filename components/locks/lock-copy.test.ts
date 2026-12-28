@@ -24,11 +24,11 @@ import {
 /** A roll's width as text, the way `formatMark` would hand it over. Only the One Long Sheet's sentence uses it. */
 const ROLL = '24"';
 
-/** "{TIER} is {month} a month or {year} a year.", worked out here from the table for the tier that has a feature. */
+/** "The {TIER} plan is {month} a month or {year} a year.", worked out here from the table for the tier that has a feature. */
 function priceLineFor(tier: TierId): string {
   if (tier === "free") throw new Error("a free feature has no lock to word");
   const price = TIER_PRICE_CENTS[tier];
-  return `${TIER_NAMES[tier]} is ${priceText(price.month)} a month or ${priceText(price.year)} a year.`;
+  return `The ${TIER_NAMES[tier]} plan is ${priceText(price.month)} a month or ${priceText(price.year)} a year.`;
 }
 
 /** Every string the file exports, however deep, with the functions called on plain arguments. */
@@ -67,7 +67,7 @@ describe("Open as a Board's lock window", () => {
   it("its title names the tier that has it, from the table, in capitals", () => {
     expect(words.title).toContain(name);
     expect(name).toBe(name.toUpperCase());
-    expect(words.title).toBe(`Open as a Board comes with ${name}`);
+    expect(words.title).toBe(`Open as a Board comes with the ${name} plan`);
     expect(words.tier).toBe(name);
   });
 
@@ -130,12 +130,12 @@ describe("the eleven lock subjects", () => {
     expect([...unworded].sort()).toEqual(["private-by-default", "shop-logo"]);
   });
 
-  it.each(LOCK_SUBJECTS.map((subject) => [subject] as const))("%s has a title that ends in its tier's name in capitals, and one sentence", (subject) => {
+  it.each(LOCK_SUBJECTS.map((subject) => [subject] as const))("%s has a title that ends in its plan, the tier's name in capitals, and one sentence", (subject) => {
     const name = TIER_NAMES[lockTierOf(LOCK_SUBJECT_FEATURE[subject])];
     const { title, sentence } = LOCK_COPY.subjects[subject];
     expect(name).toBe(name.toUpperCase());
     expect(title).toMatch(/ comes? with /);
-    expect(title.endsWith(` with ${name}`)).toBe(true);
+    expect(title.endsWith(` with the ${name} plan`)).toBe(true);
     const said = sentence(ROLL);
     expect(said.length).toBeGreaterThan(20);
     expect(said.endsWith(".")).toBe(true);
@@ -167,7 +167,7 @@ describe("the eleven lock subjects", () => {
     };
     for (const subject of LOCK_SUBJECTS) {
       const name = TIER_NAMES[lockTierOf(LOCK_SUBJECT_FEATURE[subject])];
-      expect(LOCK_COPY.subjects[subject].title).toBe(`${starts[subject]}${name}`);
+      expect(LOCK_COPY.subjects[subject].title).toBe(`${starts[subject]}the ${name} plan`);
     }
   });
 
@@ -210,21 +210,21 @@ describe("the One Long Sheet's sentence holds the roll's width in the shaper's o
 describe("a locked control's spoken name and hover note", () => {
   const name = TIER_NAMES[lockTierOf("brd-open")];
 
-  it("the spoken name is the label, a comma, then the tier's name from the table", () => {
-    expect(lockedName("Open as a Board", "brd-open")).toBe(`Open as a Board, ${name}`);
-    expect(lockedName("Open as a Board", "brd-open").endsWith(name)).toBe(true);
+  it("the spoken name is the label, a comma, then the plan: the tier's name from the table and the word plan", () => {
+    expect(lockedName("Open as a Board", "brd-open")).toBe(`Open as a Board, ${name} plan`);
+    expect(lockedName("Open as a Board", "brd-open").endsWith(`${name} plan`)).toBe(true);
   });
 
-  it("the hover note is the label, a colon, then the tier's name from the table", () => {
-    expect(lockedNote("Open as a Board", "brd-open")).toBe(`Open as a Board: ${name}`);
+  it("the hover note is the label, a colon, then the plan", () => {
+    expect(lockedNote("Open as a Board", "brd-open")).toBe(`Open as a Board: ${name} plan`);
   });
 
-  it("both name the right tier for every subject's feature", () => {
+  it("both name the right plan for every subject's feature", () => {
     for (const subject of LOCK_SUBJECTS) {
       const feature = LOCK_SUBJECT_FEATURE[subject];
       const tier = TIER_NAMES[lockTierOf(feature)];
-      expect(lockedName("Print", feature)).toBe(`Print, ${tier}`);
-      expect(lockedNote("Print", feature)).toBe(`Print: ${tier}`);
+      expect(lockedName("Print", feature)).toBe(`Print, ${tier} plan`);
+      expect(lockedNote("Print", feature)).toBe(`Print: ${tier} plan`);
     }
   });
 });
@@ -233,7 +233,7 @@ describe("the price line", () => {
   it("is built from the table's cents for each paid tier, and the free tier has none", () => {
     for (const tier of ["low", "high"] as const) {
       const price = TIER_PRICE_CENTS[tier];
-      expect(LOCK_COPY.priceLine(tier)).toBe(`${TIER_NAMES[tier]} is ${priceText(price.month)} a month or ${priceText(price.year)} a year.`);
+      expect(LOCK_COPY.priceLine(tier)).toBe(`The ${TIER_NAMES[tier]} plan is ${priceText(price.month)} a month or ${priceText(price.year)} a year.`);
     }
     expect(LOCK_COPY.priceLine("free")).toBeNull();
   });
@@ -243,7 +243,7 @@ describe("the price line", () => {
     const high = LOCK_COPY.priceLine("high")!;
     expect(low).not.toBe(high);
     for (const [tier, line] of [["low", low], ["high", high]] as const) {
-      expect(line.startsWith(`${TIER_NAMES[tier]} is `)).toBe(true);
+      expect(line.startsWith(`The ${TIER_NAMES[tier]} plan is `)).toBe(true);
       expect(line).toContain(priceText(TIER_PRICE_CENTS[tier].month));
       expect(line).toContain(priceText(TIER_PRICE_CENTS[tier].year));
     }
@@ -300,9 +300,9 @@ describe("what the screen says when the server refuses a file after a plan lapse
     ["step-export", "STEP files come with "],
     ["dxf-export", "3D .dxf files come with "],
     ["long-sheet", "The One Long Sheet comes with "],
-  ] as const)("%s: names the file and the tier that has it, from the table", (feature, start) => {
+  ] as const)("%s: names the file and the plan that has it, from the table", (feature, start) => {
     const name = TIER_NAMES[lockTierOf(feature)];
-    expect(lockRefusal(feature)).toBe(`${start}${name}.`);
+    expect(lockRefusal(feature)).toBe(`${start}the ${name} plan.`);
     expect(LOCK_COPY.refusals[feature]).toBe(lockRefusal(feature));
   });
 });
@@ -326,6 +326,16 @@ describe("the house rules for every word in the file", () => {
     for (const said of words) {
       expect(said.length).toBeGreaterThan(0);
       expect(said).toBe(said.trim());
+    }
+  });
+
+  it("wherever a tier is named the word plan follows it, except the bare name a window hands its screen (D-23 of Phase 28)", () => {
+    const names = TIER_IDS.map((tier) => TIER_NAMES[tier]);
+    const sentences = words.filter((said) => !names.includes(said as never));
+    const naming = sentences.filter((said) => names.some((name) => said.includes(name)));
+    expect(naming.length).toBeGreaterThan(40);
+    for (const said of naming) {
+      for (const name of names) expect(said, said).not.toMatch(new RegExp(`\\b${name}\\b(?! plan\\b)`));
     }
   });
 
