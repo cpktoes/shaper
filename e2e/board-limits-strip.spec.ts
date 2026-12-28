@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Download, type Locator, type Page } from "@playwright/test";
-import { LIMIT_COPY, saveWindowWords, stripWords } from "../components/limits/limit-copy";
+import { LIMIT_COPY, nameBoxLineWords, saveWindowWords, stripWords } from "../components/limits/limit-copy";
 import { BOARD_FILE_COPY } from "../components/setup/board-file-copy";
 import { RACK_COPY } from "../components/setup/rack-config";
 import { PRIVATE_BOARDS_URL } from "../components/setup/use-private-count";
@@ -10,6 +10,7 @@ import { boardFileName, boardFileText, buildBoardFile, readOneBoardFile } from "
 import { parseSnapshot } from "../lib/models/design-snapshot";
 import { RACK_STAND_IN_ROUTE, standInRackRows } from "../lib/models/rack-stand-in";
 import { PRICING_ROUTE } from "../lib/pricing/pricing-route";
+import { SHOP_COPY } from "../lib/shop/shop-copy";
 import { standInClerk } from "./helpers/clerk";
 import { hideDevBadge } from "./helpers/dev-badge";
 import { dismissStrips, openPreset } from "./helpers/guide";
@@ -23,8 +24,8 @@ import { tierView } from "./helpers/tier";
 
 /**
  * What the design pages say about the number of boards a plan saves, before a save is ever sent (Phase 28, plan 28-08;
- * D-01, D-06, D-14, D-20): the strip over a never-saved board when the rack is full, and the full-rack window that opens at
- * the press, before any name is asked.
+ * D-01, D-06, D-14, D-20): the strip over a never-saved board when the rack is full, the full-rack window that opens at
+ * the press, before any name is asked, and the name box's line that says which board this will be.
  *
  * The suite is signed out and has no database. `standInClerk` makes the browser believe a shaper is signed in, `asShaper`
  * plays that shaper's plan on the server, and `practiceCounts` plays how many boards they already have, read through the
@@ -38,6 +39,10 @@ const SERVER = { timeout: 90_000 };
 const strip = (page: Page) => page.locator("[data-rack-full-strip]");
 const nameBox = (page: Page) => page.getByRole("dialog", { name: "Name this board" });
 const limitWindow = (page: Page) => page.locator("[data-board-limit]");
+/** The name box's line that says which board this will be, and the unseen copy that holds its room. */
+const numberLine = (page: Page) => nameBox(page).locator("[data-save-box-board-number]");
+const numberRoom = (page: Page) => nameBox(page).locator("[data-save-box-board-number-room]");
+const shopLine = (page: Page) => nameBox(page).locator("[data-save-box-shop-line]");
 /** The board's name at the end of the tab band, pressed to name (or rename) the board. */
 const bandName = (page: Page) => page.locator("[data-board-name-band]");
 const saveButton = (page: Page) => page.getByRole("button", { name: "Save Board", exact: true });
@@ -97,6 +102,18 @@ async function windowAtOnce(page: Page, control: Locator): Promise<Locator> {
   await expect(limitWindow(page)).toHaveCount(1);
   expect(await page.evaluate(() => (window as unknown as { __nameBoxSeen: boolean }).__nameBoxSeen), "no name was asked for").toBe(false);
   return opened;
+}
+
+/** Opens the name box with Save, on a page whose rack is not known to be full. */
+async function openNameBox(page: Page): Promise<Locator> {
+  const save = saveButton(page);
+  await expect(save).toBeVisible(SERVER);
+  await expect(async () => {
+    if (!(await nameBox(page).isVisible())) await save.click();
+    await expect(nameBox(page)).toBeVisible({ timeout: 3_000 });
+  }).toPass(SERVER);
+  await settled(nameBox(page));
+  return nameBox(page);
 }
 
 /** Presses Save as a File in the open window and answers the file the browser received. */
@@ -400,6 +417,190 @@ test.describe("a full rack: the window at the press, before any name is asked (D
       }).toPass(SERVER);
       await expect(limitWindow(page)).toHaveCount(0);
       await expect(strip(page)).toHaveCount(0);
+    });
+  }
+});
+
+test.describe("the box that names a new board says which one it will be (D-06, D-20)", () => {
+  test.beforeEach(() => {
+    test.setTimeout(240_000);
+  });
+
+  for (const [tier, saved, privates] of [
+    ["free", 1, 0],
+    ["low", 11, 2],
+    ["high", 12, 12],
+  ] as const) {
+    test(`bls15. the ${tier} plan with ${saved} saved: the line counts the board about to be saved, beside the Shop line`, async ({ page }) => {
+      await start(page, tier, saved, privates);
+      await page.goto("/design/outline");
+      await openNameBox(page);
+      const limit = LIMITS[tier].savedBoards;
+      const words = nameBoxLineWords(saved, limit);
+      expect(words).toContain(`board ${saved + 1} of ${limit}`);
+      await expect(numberLine(page)).toHaveText(words!, SERVER);
+      await expect(shopLine(page)).toBeVisible();
+      if (tier === "low") {
+        await expect(shopLine(page)).toHaveText(`${SHOP_COPY.saveBox.leadAllowance(LIMITS.low.privateBoards!, privates)}${SHOP_COPY.saveBox.link}`, SERVER);
+      }
+      await look(page, `name-box-${tier}`);
+    });
+  }
+
+  test("bls16. the number arrives a moment after the box opens: the box and its Save button are exactly where they were", async ({ page }) => {
+    await start(page, "free", 1);
+    let land: () => void = () => undefined;
+    const landed = new Promise<void>((resolve) => (land = resolve));
+    await page.route(`**${PRIVATE_BOARDS_URL}`, async (route) => {
+      await landed;
+      await route.continue();
+    });
+    await page.goto("/design/outline");
+    const box = await openNameBox(page);
+    const save = box.getByRole("button", { name: "Save", exact: true });
+    await expect(numberRoom(page)).toHaveCount(1);
+    await expect(numberLine(page)).toHaveCount(0);
+    const before = [await box.boundingBox(), await save.boundingBox()];
+    land();
+    await expect(numberLine(page)).toBeVisible(SERVER);
+    expect([await box.boundingBox(), await save.boundingBox()]).toEqual(before);
+  });
+
+  test("bls17. a count that can't be read: no board-number line, no error, and Save there to press", async ({ page }) => {
+    await start(page, "free", 1);
+    await page.route(`**${PRIVATE_BOARDS_URL}`, (route) => route.abort());
+    await page.goto("/design/outline");
+    const failed = page.waitForEvent("requestfailed", { predicate: (request) => request.url().endsWith(PRIVATE_BOARDS_URL), ...SERVER });
+    const box = await openNameBox(page);
+    await failed;
+    await page.waitForTimeout(500);
+    await expect(numberLine(page)).toHaveCount(0);
+    await expect(shopLine(page)).toBeVisible();
+    await expect(box.locator(".text-destructive")).toHaveCount(0);
+    await expect(box.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+  });
+
+  test("bls18. the box's own count finds no room: no board-number line, and the server's refusal opens the window at Save", async ({ page }) => {
+    const saved = LIMITS.free.savedBoards + 9;
+    await start(page, "free", saved);
+    await page.route(`**${PRIVATE_BOARDS_URL}`, (route) => route.abort());
+    const failed = page.waitForEvent("requestfailed", { predicate: (request) => request.url().endsWith(PRIVATE_BOARDS_URL), ...SERVER });
+    await page.goto("/design/outline");
+    await failed;
+    await page.unroute(`**${PRIVATE_BOARDS_URL}`);
+    const answered = countAnswered(page);
+    const box = await openNameBox(page);
+    expect(await (await answered).json()).toEqual({ used: 0, saved });
+    await expect(strip(page), "the page knows now").toHaveCount(1);
+    await expect(numberLine(page)).toHaveCount(0);
+
+    await box.getByLabel("Board name").fill("Salt Fish");
+    await box.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(limitWindow(page)).toBeVisible(SERVER);
+    await expect(nameBox(page)).toHaveCount(0);
+    const body = limitWindow(page).locator("[data-board-limit-body]");
+    await expect(body).toHaveText(saveWindowWords(roomOf("free", saved)).body);
+    expect(await body.textContent()).not.toMatch(/\d+ of \d+/);
+  });
+
+  for (const view of ["live-today", "live-interim", "unreadable"] as const) {
+    test(`bls19. as ${view}: the box has no board-number line and holds no room for one`, async ({ page }) => {
+      await quiet(page);
+      if (view === "unreadable") await asUnreadable(page);
+      else {
+        await asShaper(page, "free");
+        await tierView(page, view);
+      }
+      await practiceCounts(page, { saved: 1 });
+      const asked = countRouteRequests(page);
+      await page.goto("/design/outline");
+      const box = await openNameBox(page);
+      await page.waitForTimeout(500);
+      await expect(numberLine(page)).toHaveCount(0);
+      await expect(numberRoom(page)).toHaveCount(0);
+      await expect(box.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+      expect(asked()).toBe(0);
+    });
+  }
+});
+
+/**
+ * The strip and the name box on a phone, upright and on its side, with a phone's touch-sized controls. A phone on its side
+ * is a short screen, whichever layout its width picks.
+ */
+test.describe("the strip and the name box fit a phone", () => {
+  const SIZES = [
+    { name: "a small phone upright", width: 360, height: 740 },
+    { name: "a phone upright", width: 390, height: 844 },
+    { name: "a phone on its side", width: 844, height: 390 },
+  ];
+
+  async function expectNoSidewaysScroll(page: Page) {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  }
+  /** The element is whole on the screen, and shows all of its own words. */
+  async function expectWhole(locator: Locator, size: { width: number; height: number }, what: string) {
+    const box = await locator.boundingBox();
+    if (!box) throw new Error(`${what} has no box`);
+    expect(box.x, what).toBeGreaterThanOrEqual(0);
+    expect(box.y, what).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, what).toBeLessThanOrEqual(size.width + 0.5);
+    expect(box.y + box.height, what).toBeLessThanOrEqual(size.height + 0.5);
+    expect(await locator.evaluate((el) => el.scrollWidth - el.clientWidth), `${what} cut off across`).toBeLessThanOrEqual(1);
+    return box;
+  }
+
+  for (const size of SIZES) {
+    test(`bls20. ${size.name} (${size.width} by ${size.height}): the strip, at the number and over it`, async ({ page }) => {
+      test.skip(test.info().project.name === "desktop", "a phone's sizes, measured with a phone's touch-sized controls");
+      test.setTimeout(240_000);
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await start(page, "free", LIMITS.free.savedBoards);
+      for (const saved of [LIMITS.free.savedBoards, LIMITS.free.savedBoards + 9]) {
+        await practiceCounts(page, { saved });
+        await page.goto("/design/outline");
+        await expect(strip(page).locator("p")).toHaveText(stripWords(roomOf("free", saved)).text, SERVER);
+        await look(page, `strip-${saved}-${size.width}x${size.height}`);
+        const box = await expectWhole(strip(page), size, "the strip");
+        await expectWhole(strip(page).locator("p"), size, "the sentence");
+        // The count is never split across the two lines.
+        for (const count of await strip(page).locator("p span").all()) expect((await count.boundingBox())!.height).toBeLessThanOrEqual(21);
+        // One line on its side, and never more than two upright: every dot is taken from the drawing.
+        expect(box.height).toBeLessThanOrEqual(size.width > size.height ? 37 : 57);
+        for (const control of ["see-plans", "dismiss"]) {
+          const inside = await expectWhole(strip(page).locator(`[data-rack-full-${control}]`), size, control);
+          expect(inside.height, control).toBeGreaterThanOrEqual(44);
+        }
+        await expectNoSidewaysScroll(page);
+      }
+      // A finger on the cross puts it away.
+      await strip(page).locator("[data-rack-full-dismiss]").tap();
+      await expect(strip(page)).toHaveCount(0);
+    });
+
+    test(`bls21. ${size.name} (${size.width} by ${size.height}): the name box with its board number and its longest Shop line`, async ({ page }) => {
+      test.skip(test.info().project.name === "desktop", "a phone's sizes, measured with a phone's touch-sized controls");
+      test.setTimeout(240_000);
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await start(page, "low", 11, 0);
+      await page.goto("/design/outline");
+      const box = await openNameBox(page);
+      await expect(numberLine(page)).toBeVisible(SERVER);
+      await expect(shopLine(page)).toHaveText(`${SHOP_COPY.saveBox.leadAllowance(LIMITS.low.privateBoards!, 0)}${SHOP_COPY.saveBox.link}`, SERVER);
+      await look(page, `name-box-${size.width}x${size.height}`);
+      await expectWhole(box, size, "the box");
+      await expectWhole(numberLine(page), size, "the board-number line");
+      await expectWhole(shopLine(page), size, "the Shop line");
+      for (const name of ["Save", "Close"]) {
+        const button = await expectWhole(box.getByRole("button", { name, exact: true }), size, name);
+        expect(button.height, name).toBeGreaterThanOrEqual(44);
+      }
+      await expectNoSidewaysScroll(page);
+
+      // With the box's failure line under the field too, Save can still be reached.
+      await box.getByRole("button", { name: "Save", exact: true }).tap();
+      await expect(box.locator(".text-destructive")).toBeVisible();
+      await expectWhole(box.getByRole("button", { name: "Save", exact: true }), size, "Save under an error line");
     });
   }
 });

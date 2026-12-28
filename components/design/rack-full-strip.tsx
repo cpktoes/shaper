@@ -79,7 +79,18 @@ export function RackFullStrip() {
       className="flex flex-none items-center justify-center gap-4 bg-surf-canvas px-6 py-2 text-center max-shell:gap-2 max-shell:px-3 print:hidden"
     >
       <div className="flex min-w-0 items-center gap-2 max-shell:gap-3">
-        <p className="min-w-0 text-balance text-sm text-surf-ink">{words.text}</p>
+        <p className="min-w-0 text-balance text-sm text-surf-ink">
+          {/* "3 of 3" stays on one line where a phone gives the sentence a second. */}
+          {words.text.split(/(\d+ of \d+)/).map((part, i) =>
+            i % 2 === 1 ? (
+              <span key={i} className="whitespace-nowrap">
+                {part}
+              </span>
+            ) : (
+              part
+            ),
+          )}
+        </p>
         {nextTierOf(entitlements.tier) !== null && (
           // A finger's 44 dots without a taller strip: the box overflows the line, as the cross's square does.
           <Link

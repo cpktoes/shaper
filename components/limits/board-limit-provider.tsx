@@ -20,9 +20,10 @@
  * for the window from inside the store.
  */
 
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useEntitlements } from "@/components/entitlements-provider";
 import { boardCountOf } from "@/components/limits/board-count";
+import { nameBoxLineWords } from "@/components/limits/limit-copy";
 import { PRIVATE_BOARDS_URL } from "@/components/setup/use-private-count";
 import { limitsInForce, type BoardCounts, type BoardRefusal, type BoardRoom } from "@/lib/entitlements/board-limits";
 import type { DesignSnapshotFields } from "@/lib/models/design-snapshot";
@@ -125,4 +126,50 @@ export function useBoardLimit(): BoardLimitValue {
   const value = useContext(BoardLimitContext);
   if (!value) throw new Error("useBoardLimit must be used inside a BoardLimitProvider");
   return value;
+}
+
+/** The name box's board-number line: its words, or null while there are none to say, and the longest it can ever read. */
+export interface BoardNumberLine {
+  words: string | null;
+  /** Drawn unseen to hold the line's room from the moment the box opens, so nothing moves when the words arrive. */
+  room: string;
+}
+
+/**
+ * "This will be board 2 of 3." for the box that names a new board (D-06). It asks for the count afresh each time the box
+ * opens and reads that answer alone, never an older known count: while the answer is out, when it can't be read, and when
+ * it leaves no room for another board, the line says nothing rather than guess. Null when no limit is in force: the line
+ * and its room do not exist then, and nothing is asked for.
+ *
+ * The box stays mounted while it is closed, so its opening is one change of `open` and one request, in development too.
+ */
+export function useBoardNumberLine(open: boolean): BoardNumberLine | null {
+  const { askCount } = useBoardLimit();
+  const savedLimit = limitsInForce(useEntitlements())?.savedBoards ?? null;
+  const [answer, setAnswer] = useState<BoardCounts | null>(null);
+  // Forgotten as the box opens and not as it closes, so the line never changes under the closing fade (the box's own
+  // Shop line does the same, `components/setup/use-private-count.ts`).
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setAnswer(null);
+  }
+
+  const asking = open && savedLimit !== null;
+  useEffect(() => {
+    if (!asking) return;
+    let stillOpen = true;
+    void askCount().then((counts) => {
+      if (stillOpen) setAnswer(counts);
+    });
+    return () => {
+      stillOpen = false;
+    };
+  }, [asking, askCount]);
+
+  if (savedLimit === null) return null;
+  return {
+    words: answer === null ? null : nameBoxLineWords(answer.saved, savedLimit),
+    room: nameBoxLineWords(savedLimit - 1, savedLimit) ?? "",
+  };
 }
