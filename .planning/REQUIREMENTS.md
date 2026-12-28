@@ -44,7 +44,7 @@ retainer — the terms lean on simple, generous rules and Stripe's own seller te
 - [ ] **BILL-05**: Cancelling keeps the tier to the end of the paid period, then the account drops to Free under LIMIT-03
 - [ ] **BILL-06**: A shaper is emailed a receipt for every charge and a notice when a card fails; a failed card keeps the tier for a grace window before the account drops to Free. *(The reminder before a yearly renewal is AFTER-03.)*
 - [x] **BILL-07**: Every locked control says which tier unlocks it and leads to the pricing page
-- [ ] **BILL-08**: Checkout shows the renewal terms beside the button and keeps a record of the shaper's consent, including the immediate-access agreement EU and UK buyers give
+- [ ] **BILL-08**: The app shows the renewal terms with one tick box just before Stripe's checkout and keeps a record of the shaper's consent, including the immediate-access agreement EU and UK buyers give
 - [ ] **BILL-09**: A shaper who asks within 14 days of their first payment is refunded in full, once per shaper; renewals are not refunded; anyone can cancel any time. *(At launch they ask by email and the founder refunds them in Stripe's dashboard; the app must still notice a refund and drop the account to Free.)*
 
 ### Free accounts and trials

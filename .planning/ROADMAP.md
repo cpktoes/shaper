@@ -501,7 +501,7 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 **Requirements**: BILL-02, BILL-03, BILL-04, BILL-05, BILL-06, BILL-08, BILL-09
 **Success Criteria** (what must be TRUE):
 
-  1. From the pricing page a signed-in shaper subscribes monthly or yearly in Stripe's hosted checkout, which shows the renewal terms beside the button and adds tax with Stripe as the seller; the app keeps a record of the shaper's consent, including the immediate-access agreement EU and UK buyers give.
+  1. From the pricing page a signed-in shaper subscribes monthly or yearly in Stripe's hosted checkout, which adds tax with Stripe as the seller; the renewal terms and one tick box stand in the app's own window just before it (Stripe refuses our words beside its button; the founder's D-01, 2026-12-27), and the app keeps a record of the shaper's consent, including the immediate-access agreement EU and UK buyers give.
   2. Within seconds of paying, the tier is unlocked on every device the shaper is signed in on, without signing out and back in.
   3. In the app, without contacting anyone, a shaper moves up from GOOD to EPIC and is charged rightly on the day, updates their card and cancels; Stripe's own page offers no move down and no switch between monthly and yearly; a cancelled plan keeps its tier to the end of the paid period, then the account drops to Free with every board kept.
   4. The shaper is emailed a receipt for every charge and a notice when a card fails; a failed card keeps the tier for a grace window before the account drops to Free.
