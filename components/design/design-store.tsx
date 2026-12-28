@@ -623,6 +623,10 @@ interface DesignContextValue {
   setBoardName: (next: string) => void;
   setFinSystem: (next: FinSystem) => void;
   setModelId: (next: string | null) => void;
+  /** Which board has the screen: a number that rises by one each time another board takes it (a preset, a saved board, a
+   * board file, or the board this browser kept, brought back as the page loads), and never for anything done to the same
+   * board. A never-saved board has no id, so this is how the page tells one from the next. */
+  boardOnScreen: number;
   /** Whether the open saved board is locked (quick 261008-lsy): while true the store refuses every
    * design change, nothing autosaves, and the top bar's Save is an Unlock button. */
   locked: boolean;
@@ -860,7 +864,10 @@ export function DesignProvider({ children }: { children: ReactNode }) {
   // Which board has the screen: it counts up each time a different board replaces the one on it (a preset, a saved
   // board, a board file, the board brought back on load), never for an edit, a rename, Undo, a lock or a Shop change.
   // A board has no id before its first save, so this is how that save knows its answer is still about the board shown.
+  // The ref is what a late answer reads; the state is the same number for the page to draw from (Phase 28), raised in the
+  // same four places, so the Save button can tell which board it is waiting about.
   const boardOnScreenRef = useRef(0);
+  const [boardOnScreen, setBoardOnScreen] = useState(0);
 
   // The saved board open right now, kept current after every commit. An answer that arrives late (a save, the rack's
   // lock or Shop change, the top bar's Unlock) names its board, and changes nothing unless that board is this one.
@@ -1063,6 +1070,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     openBoardPendingRef.current = null;
     openBoardRestoredRef.current = true;
     boardOnScreenRef.current += 1;
+    setBoardOnScreen(boardOnScreenRef.current);
     clearOpenBoardCopy();
     // The photo traced on TEMPLATE belongs to the board it was traced on, so it goes with that board (Phase 23, D-16).
     dropTemplatePhoto();
@@ -1091,6 +1099,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     openBoardPendingRef.current = null;
     openBoardRestoredRef.current = true;
     boardOnScreenRef.current += 1;
+    setBoardOnScreen(boardOnScreenRef.current);
     clearOpenBoardCopy();
     // Same as applyPreset: a traced photo never follows the shaper to another board, the same board opened again included.
     dropTemplatePhoto();
@@ -1134,6 +1143,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     openBoardPendingRef.current = null;
     openBoardRestoredRef.current = true;
     boardOnScreenRef.current += 1;
+    setBoardOnScreen(boardOnScreenRef.current);
     clearOpenBoardCopy();
     // A traced photo is dropped here too; a board file never carries one.
     dropTemplatePhoto();
@@ -2280,6 +2290,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
       const copy = parseOpenBoardCopy(readOpenBoardCopy());
       if (!copy) return;
       boardOnScreenRef.current += 1;
+      setBoardOnScreen(boardOnScreenRef.current);
       pendingEditKeyRef.current = undefined;
       lockedRef.current = copy.locked;
       openBoardOwnerRef.current = copy.ownerId;
@@ -2452,6 +2463,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     finSystem: state.finSystem,
     blank: state.blank,
     modelId: state.modelId,
+    boardOnScreen,
     locked: state.locked,
     startedFromBoard: state.startedFromBoard,
     setOpenBoardLocked,

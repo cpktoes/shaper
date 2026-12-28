@@ -27,6 +27,10 @@
  * With a full rack (Phase 28, D-14) a first save never gets as far as the name prompt: `useRackFullCheck` runs first, and
  * when it finds the rack full the limit window is already open and this press is over. The save resumed after sign-in
  * goes through the same function, so it is checked the same way.
+ *
+ * Everything this button waits for belongs to the board it was about (Phase 28): it stays on the page while the shaper
+ * opens another board, so "Saving…", "Not saved", the name box and a save waiting for a display name each go with the
+ * store's `boardOnScreen` number and read as off for any other board. The board now on screen always has a clean Save.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -45,27 +49,43 @@ import { BlockedNameError, BoardLimitError, NoDisplayNameError } from "@/lib/sho
 
 export function SaveButton() {
   const { isSignedIn } = useUser();
-  const { boardName, modelId, saveStatus, saveForFirstTime, requestSave, locked, setOpenBoardLocked } = useDesign();
+  const { boardName, modelId, boardOnScreen, saveStatus, saveForFirstTime, requestSave, locked, setOpenBoardLocked } = useDesign();
   const { displayName, askedByServer } = useCommunity();
   const checkFull = useRackFullCheck();
   const [signInOpen, setSignInOpen] = useState(false);
-  const [namePromptOpen, setNamePromptOpen] = useState(false);
+  // The board the name box was opened for, or null when it is shut: an answer about an older board's save can't shut the
+  // box, or clear the name being typed in it, once another board has the screen.
+  const [namePromptBoard, setNamePromptBoard] = useState<number | null>(null);
+  const namePromptOpen = namePromptBoard === boardOnScreen;
+  const setNamePromptOpen = (next: boolean) => {
+    setNamePromptBoard((prev) => (next ? boardOnScreen : prev === boardOnScreen ? null : prev));
+  };
   // The name a skip-the-dialog save sent when the Shop refused it (Phase 21, D-17): the name prompt
   // opens on that name with the refusal line, so the shaper picks another one there.
   const [refusedName, setRefusedName] = useState<string | null>(null);
-  // Only the button's own first-save request is "saving" here — once modelId exists, the
-  // store's saveStatus is the single source of truth and this stays false.
-  const [firstSaveInFlight, setFirstSaveInFlight] = useState(false);
+  // The board whose first save is on its way, or null. Only the button's own first-save request is
+  // "saving" here — once modelId exists, the store's saveStatus is the single source of truth.
+  const [firstSaveInFlight, setFirstSaveInFlight] = useState<number | null>(null);
+  const savingThisBoard = firstSaveInFlight === boardOnScreen;
   // Set when the skip-the-dialog first save (below) rejects — the dialog-driven path has its own
   // error state inside BoardNamePrompt and never touches this; this is only for the direct call
-  // site, which has nothing else to show a failure through.
-  const [firstSaveError, setFirstSaveError] = useState<string | null>(null);
+  // site, which has nothing else to show a failure through. It carries the board it is about.
+  const [firstSaveError, setFirstSaveError] = useState<{ board: number; line: string } | null>(null);
+  const failedThisBoard = firstSaveError?.board === boardOnScreen;
   // Set when a signed-out shaper presses Save — consumed the moment isSignedIn flips to true so
   // the interrupted save resumes automatically instead of requiring a second click.
   const resumeSaveAfterSignIn = useRef(false);
   // The name of a first save the server refused for want of a display name (quick 261215-s5k): the Pick a display name
   // box is open, and the moment a name is saved this save runs again by itself, as the sign-in resume above does.
+  // The name goes with the board it was typed for: once another board has the screen it is forgotten, or the new board
+  // would be saved under the old one's name. (The store only ever refuses a save while its board is on screen.)
   const resumeSaveAfterName = useRef<string | null>(null);
+  const resumeSaveBoard = useRef(boardOnScreen);
+  // The board on screen as it is after a wait, not as it was at the press.
+  const boardNow = useRef(boardOnScreen);
+  useEffect(() => {
+    boardNow.current = boardOnScreen;
+  });
   // The Unlock button's own request, recorded with the board it belongs to so opening another board
   // never shows a stale "Unlocking…" or "Not unlocked".
   const [unlockState, setUnlockState] = useState<{ modelId: string; kind: "busy" | "failed" } | null>(null);
@@ -91,14 +111,15 @@ export function SaveButton() {
   // The same call serves the tab band's "Untitled" name (quick 261008-raw), so the two can never
   // drift. This button keeps its own "Saving…" face around it.
   const runFirstSave = async (name: string) => {
-    setFirstSaveInFlight(true);
+    const board = boardOnScreen;
+    setFirstSaveInFlight(board);
     try {
       await saveForFirstTime(name);
     } catch (error) {
       if (error instanceof NoDisplayNameError) resumeSaveAfterName.current = name;
       throw error;
     } finally {
-      setFirstSaveInFlight(false);
+      setFirstSaveInFlight((prev) => (prev === board ? null : prev));
     }
   };
 
@@ -118,7 +139,10 @@ export function SaveButton() {
     // A full rack is said before any name is asked (D-14): the window is open, so there is nothing more to do here.
     const full = checkFull(trimmed);
     if (full !== false && (await full)) return;
+    // Another board took the screen while the count was out: the press, and the name it read, were about the last one.
+    if (boardNow.current !== boardOnScreen) return;
     if (!trimmed) {
+      setRefusedName(null);
       setNamePromptOpen(true);
       return;
     }
@@ -143,7 +167,7 @@ export function SaveButton() {
     if (error instanceof NoDisplayNameError) return;
     if (error instanceof BoardLimitError) return;
     console.error("Shaper: first save failed", error);
-    setFirstSaveError("Couldn't save — check your connection and try again.");
+    setFirstSaveError({ board: boardOnScreen, line: "Couldn't save — check your connection and try again." });
   };
 
   useEffect(() => {
@@ -156,6 +180,14 @@ export function SaveButton() {
     // changes, so the dependency list is deliberately narrow.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSignedIn]);
+
+  // Another board has the screen: a save still waiting for a display name was the last board's, and is forgotten. Declared
+  // before the resume below, because effects run in order.
+  useEffect(() => {
+    if (resumeSaveBoard.current === boardOnScreen) return;
+    resumeSaveBoard.current = boardOnScreen;
+    resumeSaveAfterName.current = null;
+  }, [boardOnScreen]);
 
   // The display name arrives (the Pick a display name box saved one, which also ends the server's ask): finish the first
   // save that was waiting for it. Watching the ask as well as the name covers a stale tab that already held a name.
@@ -178,7 +210,7 @@ export function SaveButton() {
   if (modelId === null) {
     return (
       <>
-        {firstSaveError ? (
+        {failedThisBoard ? (
           <button
             type="button"
             onClick={() => void startSave()}
@@ -188,12 +220,13 @@ export function SaveButton() {
             Not saved
           </button>
         ) : (
-          <Button onClick={() => void startSave()} disabled={firstSaveInFlight} aria-label="Save Board">
-            {firstSaveInFlight ? "Saving…" : "Save"}
+          <Button onClick={() => void startSave()} disabled={savingThisBoard} aria-label="Save Board">
+            {savingThisBoard ? "Saving…" : "Save"}
           </Button>
         )}
         <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} />
         <BoardNamePrompt
+          key={boardOnScreen}
           open={namePromptOpen}
           onOpenChange={(next) => {
             setNamePromptOpen(next);

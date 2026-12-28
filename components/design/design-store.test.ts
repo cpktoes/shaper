@@ -758,6 +758,15 @@ describe("design-store.tsx — a first save's answer lands only on the board it 
     expect([...SOURCE.matchAll(BUMP)]).toHaveLength(4);
   });
 
+  it("the number is state too, raised with the ref in those four places, so the page can draw from it (Phase 28)", () => {
+    // Read as one line pair: wherever the ref counts, the state takes the same number, and nothing else ever sets it.
+    const pair = /boardOnScreenRef\.current \+= 1;\s*setBoardOnScreen\(boardOnScreenRef\.current\);/g;
+    expect([...SOURCE.matchAll(pair)]).toHaveLength(4);
+    expect([...SOURCE.matchAll(/setBoardOnScreen\(/g)]).toHaveLength(4);
+    expect(SOURCE).toMatch(/const \[boardOnScreen, setBoardOnScreen\] = useState\(0\);/);
+    expect(SOURCE).toMatch(/\n    boardOnScreen,\n/);
+  });
+
   it("an answer for a board that has left the screen marks nothing, asks nothing and refuses nothing", () => {
     const body = handler("saveForFirstTime");
     expect(body).toMatch(/const board = boardOnScreenRef\.current;/);
