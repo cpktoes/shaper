@@ -88,10 +88,14 @@ npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-test-chec
 What you saw, 2026-12-28:
 
 - A, good card, two tabs: "they both say $7.01", then "confirmed in both tabs".
+- B, after typing the card ending 0341 (declines when charged) on the new-card link: "$84.78 plan updated it says".
 
 What Stripe reports:
 
 - A: now EPIC by the month, active. One new bill of 7.01, paid by one charge of 7.01, both made the moment you confirmed. The second confirm charged nothing. Paid until Jan 21, 2027, as before. No waiting change.
+- B: now EPIC by the year, active. One new bill of 84.78 (UK tax in it), paid by one charge of 84.78 the same minute. Paid until Dec 21, 2027, as before. **But the OLD card (ending 3184) paid it.** The new-card link made 0341 the customer's default card and left the plan's own card (`subscription.default_payment_method`) on 3184, and a plan's own card always wins. So the declined card has not been tried yet.
+
+**What this means for the app.** A shaper who types a new card on that link would think they had changed it, and the plan would go on charging the old one: a failed renewal would stay failed. Stripe's docs agree on both halves: the link sets only the customer's default, and with Managed Payments the app may not change the plan's own card itself ("Customers can update it through the Customer Portal"). Next to try: Stripe's own front page (`portal <customer> manage`, no `--flow`), where the plan's card may be changed. Plan 29-05's card button waits for that answer.
 
 ## A failed renewal and a new card
 
