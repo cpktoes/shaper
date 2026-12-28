@@ -456,7 +456,7 @@ Cross-cutting constraints: with the switch off or at `interim` nothing a shaper 
   3. After dropping to a lower tier, every board over the new limit still opens, edits and prints, private boards stay private, nothing is deleted, hidden or published, and only new boards are blocked.
   4. An account holding 100 boards still opens the home page and its Board Rack on a phone without a long wait, measured.
 
-**Plans**: 4/11 plans executed in 6 waves (planned 2026-12-27; research rulings D-13..D-22, three of them the founder's own words; no UI-SPEC on his word, the pictures he picked stand in; the checker found faults on three looks and passed the fourth; 28-01's 26-file tracer accepted as one first slice). Executors: fable on the server's limit path, opus for screens and words, sonnet for the race script and the closing gate.
+**Plans**: 6/11 plans executed in 6 waves (planned 2026-12-27; research rulings D-13..D-22, three of them the founder's own words; no UI-SPEC on his word, the pictures he picked stand in; the checker found faults on three looks and passed the fourth; 28-01's 26-file tracer accepted as one first slice). Executors: fable on the server's limit path, opus for screens and words, sonnet for the race script and the closing gate.
 
 **Wave 1**
 
@@ -470,8 +470,8 @@ Cross-cutting constraints: with the switch off or at `interim` nothing a shaper 
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 28-06-PLAN.md — The home page with 100 boards: the server sends each board's numbers, and a script measures the wait on a phone
-- [ ] 28-08-PLAN.md — The strip on the design pages, the full-rack window before the name box, and the name box's "board 3 of 3" line
+- [x] 28-06-PLAN.md — The home page with 100 boards: the server sends each board's numbers, and a script measures the wait on a phone
+- [x] 28-08-PLAN.md — The strip on the design pages, the full-rack window before the name box, and the name box's "board 3 of 3" line
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
@@ -587,7 +587,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 25. One Tier Table Behind Every Check | 8/8 | Complete    | 2026-12-22 |
 | 26. Pro Files Built on the Server | 9/9 | Complete    | 2026-12-24 |
 | 27. Tier Names, the Pricing Page and the Locks in the Page | 16/16 | Complete    | 2026-12-26 |
-| 28. Saved-Board Limits That Never Take a Board Away | 4/11 | In Progress|  |
+| 28. Saved-Board Limits That Never Take a Board Away | 6/11 | In Progress|  |
 | 29. Paying — Checkout, Managing a Plan and the Emails | 0/0 | Not started | — |
 | 30. The Founders' Reward | 0/0 | Not started | — |
 | 31. Terms, Privacy, a Billing FAQ and Telling the Shapers | 0/0 | Not started | — |

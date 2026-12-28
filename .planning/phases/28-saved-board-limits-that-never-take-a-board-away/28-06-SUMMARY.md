@@ -198,3 +198,7 @@ None: no surface beyond the plan's list.
 ## Self-Check: PASSED
 
 All 10 files exist and both task commits (`a6ccfb72`, `4824a8a7`) are on the branch. The only files changed since the base commit are the plan's 10 and this SUMMARY.
+
+## The orchestrator's measurement (2026-12-27, after wave 3's merge, alone on the machine)
+
+`npx --no-install tsx scripts/measure-rack.ts`: exit 0, PASS. 3 boards drawn at 4.77 s, 100 boards at 5.96 s (the middle of three visits each): 1.2 s later, against the 2.0 s allowed. Longest freeze with 100 boards 0.43 s, against under 1.0 s allowed. The Mac's own speed check read 699 ms before and 678 ms after, so the machine was steady. Research had measured 3.3 s and 2.1 s before the change. ROADMAP criterion 4 and D-19 are met on the emulated phone; a real phone is the founder's to try (28-WALK.md).
