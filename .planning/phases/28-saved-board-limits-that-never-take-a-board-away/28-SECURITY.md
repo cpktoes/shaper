@@ -1,14 +1,13 @@
 ---
 phase: 28
 slug: saved-board-limits-that-never-take-a-board-away
-status: draft
+status: verified
 # threats_open = count of OPEN threats at or above workflow.security_block_on severity (the blocking gate)
 threats_open: 0
 asvs_level: 1
 register_authored_at_plan_time: true
 created: 2026-12-27
-# This audit covers plans 28-01 to 28-10 and 28-12. Plan 28-11 was still being built: its rows are marked "pending 28-11".
-# Set status to verified only after the follow-up audit of 28-11.
+# Two passes: plans 28-01 to 28-10 and 28-12 at 426cfcb6, then plan 28-11 at d8e9efeb.
 ---
 
 # Phase 28 — Security
@@ -27,7 +26,7 @@ created: 2026-12-27
 > deletes, hides or publishes a board, and saving over, renaming, locking and deleting are never counted. The test-only
 > stand-ins that play a full rack, and the picker's new "plan can't be read" view, answer nothing in a production
 > build. With the switch off or at `interim`, which is the live site today, none of it runs. Every safeguard the
-> eleven built plans promised is in the code. Nothing here blocks the phase. Plan 28-11 is still to be checked.
+> twelve plans promised is in the code. Nothing here blocks the phase.
 
 ---
 
@@ -60,7 +59,7 @@ created: 2026-12-27
 | T-28-05 | 01 | Information disclosure | low | accept | AR-28-01. As built: `actions.ts:270`, `:313-318` (counted with the session's own id) | closed |
 | T-28-06 | 01 | Denial of service | low | accept | AR-28-02. As built: `board-writes.ts:68-70` (keyed on the owner alone); no other advisory lock anywhere in the app (searched) | closed |
 | T-28-07 | 01 | Tampering | medium | mitigate | `lib/entitlements/board-limits.ts:58-60`; `lib/entitlements-server.ts:173-176`, `:184-186`, asked before any count at `actions.ts:259`. Tests `lib/entitlements/board-limits.test.ts:46`, `board-limit-actions.test.ts:373` | closed |
-| T-28-SC | 01 to 10 | Tampering | high | mitigate | `package.json` and `package-lock.json` are identical between `06c197c3` and HEAD (the comparison prints nothing). Plan 11's own row is pending with the rest of 28-11 | closed |
+| T-28-SC | 01 to 11 | Tampering | high | mitigate | `package.json` and `package-lock.json` are identical between `06c197c3` and `d8e9efeb` (the comparison prints nothing). Plan 11's source test uses the TypeScript compiler, already a dependency (`package.json:58`) | closed |
 | T-28-08 | 02 | Elevation of privilege | medium | mitigate | `lib/entitlements-server.ts:89-97`, `lib/entitlements/reader.ts:194-196`; the view only marks the answer unreadable, `:129-138`. Tests `lib/entitlements-server.test.ts:613-645`. Production build `e2e/prod/tier-picker.spec.ts:123-159` (see UF-4) | closed |
 | T-28-09 | 02 | Spoofing | high | mitigate | `lib/entitlements-server.ts:136-138`, `:152-153` (no pretend record is handed over in the view), `reader.ts:170`. Tests `lib/entitlements-server.test.ts:512`, `:566`, `:646`. `lib/entitlements/stand-in-source.test.ts` has no commit in the phase and ran green | closed |
 | T-28-10 | 02 | Denial of service | low | accept | AR-28-03. As built: `reader.ts:209-211`; the picker is mounted only outside a production build, `components/app-settings-dialog.tsx:82`, `:402` | closed |
@@ -99,20 +98,20 @@ created: 2026-12-27
 | T-28-43 | 10 | Tampering | medium | mitigate | `design-store.tsx:1403-1406`. Test `components/design/design-store.test.ts:834-886` | closed |
 | T-28-44 | 10 | Tampering | low | mitigate | `components/design/save-button.tsx:82-83`, `:186-190`. Test `components/design/save-button-source.test.ts:44` | closed |
 | T-28-45 | 10 | Denial of service | low | mitigate | `save-button.tsx:59-74`. Browser `e2e/late-answers.spec.ts:138`, `:168` | closed |
-| T-28-46 | 11 | Tampering | high | mitigate | **Pending 28-11.** `lib/db/board-limits-source.test.ts` is not on the branch. What is true today, by search: every write to the boards table is in `actions.ts`, `account.ts`, `board-writes.ts`, `lib/db/shop-writes.ts`, `lib/db/copy-count.ts`, `lib/db/account-deletion.ts` and `scripts/check-board-limits.ts`, and none of them reacts to a plan change | pending 28-11 |
-| T-28-47 | 11 | Tampering | high | mitigate | **Pending 28-11.** True today: both package files, the migrations, the schema, both Playwright configs, `e2e/interim.spec.ts` and `lib/geometry` are identical to the phase start | pending 28-11 |
-| T-28-48 | 11 | Elevation of privilege | high | mitigate | **Pending 28-11.** True today: each function that inserts a board or sets one private names `limitsInForce` (`actions.ts:266`, `:514`, `:709`; `account.ts:287`) | pending 28-11 |
-| T-28-49 | 11 | Repudiation | medium | mitigate | **Pending 28-11.** `28-WORDS.md` is not on the branch | pending 28-11 |
-| T-28-50 | 11 | Tampering | high | mitigate | **Pending 28-11.** `28-WALK.md` is not on the branch | pending 28-11 |
+| T-28-46 | 11 | Tampering | high | mitigate | `lib/db/board-limits-source.test.ts`. The list of every statement that writes the boards table is at `:306-467`: 20 statements, the same 20 my own search of the code finds. It is held both ways at `:704-711`; only the seven listed files may write, `:713-718`; the table handed to anything unknown fails, `:720-722`; who may call each writer is listed at `:473-492` and held at `:735-744`. Files that react to a plan (everything under `app/api/webhooks/`, `lib/billing/`, `lib/entitlements/`, and five named files, `:556-563`) may reach no file that writes a board, `:755-757`. The one exception is at `:579`: the account webhook reaches the account-deletion file. That delete runs only for Clerk's "user deleted" message: `lib/clerk-webhook.ts:118-121` returns before it for every other message, and the case at `:759-780` holds five plan messages to no delete. No database rule deletes a board when another row goes (`lib/db/schema.ts:155` is the only cascade and it runs from a board to its ratings). The detectors are tried on made-up offenders, `:840-906`. 22 cases, green. What it would not catch is UF-7 | closed |
+| T-28-47 | 11 | Tampering | high | mitigate | Checked by the auditor: nothing differs from the phase start `06c197c3` in `package.json`, `package-lock.json`, `drizzle/`, `lib/db/schema.ts`, either Playwright config, `vitest.config.ts`, `next.config.ts`, `proxy.ts`, `e2e/interim.spec.ts`, `lib/geometry`, or any `__fixtures__` or `-snapshots` folder. The runs are the plan's own, on record in 28-11-SUMMARY ("Nothing reaches the live site", "The gate, line by line"): `e2e/interim.spec.ts` passed unedited, and the eleven older specs gave 111 passed, 13 skipped. Two of those eleven (`e2e/save-box-lines.spec.ts`, `e2e/tier-picker.spec.ts`) had been edited by plans 28-08 and 28-02, for cases with the plans on, and the summary says so. No browser spec was run by the auditor | closed |
+| T-28-48 | 11 | Elevation of privilege | high | mitigate | Same test. The Server Actions that insert a board or can set one private are found from their writes and must be exactly four, `:608-627`, `:786-795`. Each must ask the one reader, hand its answer unchanged to `limitsInForce`, write through a guarded statement behind the owner's lock, and keep today's plain statements after a limited branch that leaves, `:667-691`, `:797-799`. Rename, lock, delete and saving over name no part of the limit, `:801-815`. A made-up action that skips the limit is caught, `:887-906`. In the code: `app/design/actions.ts:261`, `:268`, `:308-314` (save), `:512`, `:518`, `:534-539` (copy), `:708`, `:714-719` (Make Private); `app/actions/account.ts:284-287`, `:323-362` (Import). The check's limits are in UF-7 | closed |
+| T-28-49 | 11 | Repudiation | medium | mitigate | `28-WORDS.md` is in the phase folder: 11 screens, 120 rows, each with who sees it and what stood there before. `components/limits/phase28-words.test.ts:423-446` compares the page and the code both ways (a row missing, a row extra, or a word, a "who", a "before" or a note that differs), held at `:462-466`; every plain string of the limit's own copy file must be on the page, `:529-534`. Every key the phase added to the Import copy is on the list (checked by the auditor). Green. The list of what counts as a new word is written by hand in the test, and whether the founder has read the page is his walk (28-WALK.md, "The words") | closed |
+| T-28-50 | 11 | Tampering | high | mitigate | `28-WALK.md:144-166` holds both proofs as text, with their commands and the orchestrator's results of 2026-12-27. 28-11-SUMMARY ("What the orchestrator still has to run") says the plan ran neither. The race script and its guard (T-28-17) are unchanged since the first audit. That the plan ran neither is its own statement; the repository cannot show it either way | closed |
 | T-28-60 | 12 | Information disclosure | none given | mitigate | `e2e/interim.spec.ts` is identical to the phase start. Since the code review the only server file changed is `lib/db/queries.ts` (one unused function removed); 28-12 changed words files. The spec's run is on record in 28-12-SUMMARY; not run by the auditor | closed |
 | T-28-61 | 12 | Tampering | none given | mitigate | `lib/entitlements/names-source.test.ts` is identical to the phase start and ran green at HEAD | closed |
 
-*Status: open · closed · open — below high threshold (non-blocking) · pending 28-11*
+*Status: open · closed · open — below high threshold (non-blocking)*
 *Severity: critical > high > medium > low — only open threats at or above workflow.security_block_on count toward threats_open*
 *Disposition: mitigate (implementation required) · accept (documented risk) · transfer (third-party)*
 
-53 threats (T-28-SC counted once): 46 mitigate, 7 accept, 0 transfer. 41 mitigations closed, 7 accepted, 5 pending
-28-11, none open. Two threats (plan 12) were written without a severity; both are closed, and either would have counted
+53 threats (T-28-SC counted once): 46 mitigate, 7 accept, 0 transfer. 46 mitigations closed, 7 accepted, none
+pending, none open. Two threats (plan 12) were written without a severity; both are closed, and either would have counted
 as critical had it been open.
 
 ---
@@ -159,8 +158,7 @@ are what the audit found beyond them.
 | UF-4 | **The production-build cases written for this phase have no recorded run**: `e2e/prod/board-limits.spec.ts`, `tier-picker.spec.ts` tpp4 and tpp5, `test-rack.spec.ts:43-53`, `your-data-stand-in.spec.ts:56-76`. The guards are in the code and their unit tests are green. Low | Run `npm run test:e2e:prod` at the push gate and record it |
 | UF-5 | **The copy-count bump does not name the owner of the new row** (`lib/db/board-writes.ts:121`). Safe today because the id is made on the server in the same batch. Low | Name the owner in the `exists`, or pin the one caller in 28-11's source test |
 | UF-6 | **`saveModel`'s parameter list is pinned by no test**, and rule 1 of `server-trust.test.ts` knows plan words, not count words. The other three limited actions are pinned. Low | One line beside `lib/db/board-limit-copy-private.test.ts:620-627`, or in 28-11's source test |
-
----
+| UF-7 | **Plan 11's source test had blind spots** (second pass; nothing wrong in the code): a second use of the account delete in the webhook, a board-making action that deletes to make room, an exported arrow function, and one more condition on a limited branch all passed it. Low | Pin each of the four, before billing messages reach that webhook |
 
 ### What was done about them (the orchestrator, 2026-12-27)
 
@@ -168,12 +166,13 @@ are what the audit found beyond them.
 - **UF-2:** left as it is. It exists only with a limit in force, and saving or renaming has always told a shaper this one name at a time.
 - **UF-3:** closed. All five log lines in `app/design/actions.ts`, the three older ones too, now write their message alone.
 - **UF-4:** closed. The production-build run passed on `426cfcb6`: 105 passed, 9 skipped by their own rules, exit 0. blp1, blp2, tpp4, tpp5 and both signed-out practice cases are in it.
+- **UF-7:** closed. `lib/db/board-limits-source.test.ts` now pins all four, each tried on a made-up offender. Odd spellings of the table's name are left, since nobody writes one by accident.
 - **UF-5 and UF-6:** closed by two cases in `lib/db/board-limit-copy-private.test.ts`: a copy count is raised only for an id the server made, and a first save takes the same four things it always did.
 
 ## Carried notes (no threat id)
 
-1. **This file covers eleven of twelve plans.** Plan 28-11's five threats, four of them high, are pending. Do not treat
-   this as the phase's last word until they are checked.
+1. **Two passes.** Plan 28-11 was checked at `d8e9efeb`, the rest at `426cfcb6`. Line numbers in `app/design/actions.ts`
+   are as each pass read them: the log-line edits of `43a00380` moved everything from line 159 down by 1 to 5 lines.
 2. **Two proofs are the orchestrator's runs, not the auditor's.** The race proof on the development database
    (28-04-SUMMARY) and the 100-board speed measurement (28-06-SUMMARY). Neither can be run without a database or a build.
 3. **The browser specs were not run by the auditor.** They are cited as present, with the runs recorded in the plans'
@@ -198,6 +197,7 @@ are what the audit found beyond them.
 | Audit Date | Threats Total | Closed | Open | Run By |
 |------------|---------------|--------|------|--------|
 | 2026-12-27 | 53 (46 mitigate, 7 accept, 0 transfer), plans 28-01 to 28-12; 5 pending 28-11 | 48 (41 mitigations, 7 accepted) | 0 | gsd-security-auditor (Fable), source `426cfcb6`, phase start `06c197c3`; 14 unit test files / 609 tests run on one worker and green; package files, migrations, schema, Playwright configs, `e2e/interim.spec.ts`, `lib/geometry` and the pinned source tests compared against the phase start. No build, server, browser test or database run by the auditor; no env file read |
+| 2026-12-27, second pass | the six rows that waited for 28-11 | 53 in all (46 mitigations, 7 accepted) | 0 | gsd-security-auditor (Fable), source `d8e9efeb`; 9 unit test files / 249 tests on one worker, green. No build, server, browser test or database; no env file read |
 
 ---
 
@@ -206,6 +206,6 @@ are what the audit found beyond them.
 - [x] All threats have a disposition (mitigate / accept / transfer)
 - [x] Accepted risks documented in Accepted Risks Log
 - [x] `threats_open: 0` confirmed
-- [ ] `status: verified` set in frontmatter (waits for the follow-up audit of plan 28-11)
+- [x] `status: verified` set in frontmatter
 
-**Approval:** plans 28-01 to 28-10 and 28-12 checked 2026-12-27. Plan 28-11 pending.
+**Approval:** all twelve plans checked 2026-12-27.
