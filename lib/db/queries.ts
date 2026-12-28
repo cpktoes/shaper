@@ -262,18 +262,44 @@ export async function readBrandInShopPreference(clerkId: string): Promise<boolea
 }
 
 /**
- * An account's own record of its tier (Phase 25): the grant's tier text and its end date, or `null` when the account has
- * no row (every free account). One `select` of the two columns the reader needs, scoped to the account, nothing
- * written. What the texts mean is `lib/entitlements/reader.ts`'s decision, not this read's. A database error is left to
- * propagate, so the caller can say the tier is unreadable instead of quietly treating the account as free
- * (`lib/entitlements-server.ts`).
+ * An account's own record of its tier (Phase 25): the grant's tier text and its end date, and (Phase 29) what the app
+ * last read from Stripe about the account's paid plan: its tier text, Stripe's word for its state, when the paid time
+ * ends, when a cancelled plan stops and when a card first failed. `null` when the account has no row (every free
+ * account that never started a checkout). One `select` of the seven columns the reader needs, scoped to the account,
+ * nothing written. What the texts and dates mean is `lib/entitlements/reader.ts`'s decision, not this read's. A
+ * database error is left to propagate, so the caller can say the tier is unreadable instead of quietly treating the
+ * account as free (`lib/entitlements-server.ts`).
  */
-export async function readAccountEntitlement(
-  clerkId: string,
-): Promise<{ grantTier: string | null; grantEndsAt: Date | null } | null> {
-  const [row] = await db.select({ grantTier: accountEntitlements.grantTier, grantEndsAt: accountEntitlements.grantEndsAt })
+export async function readAccountEntitlement(clerkId: string): Promise<{
+  grantTier: string | null;
+  grantEndsAt: Date | null;
+  paidTier: string | null;
+  paidStatus: string | null;
+  paidPeriodEnd: Date | null;
+  paidCancelAt: Date | null;
+  pastDueSince: Date | null;
+} | null> {
+  const [row] = await db
+    .select({
+      grantTier: accountEntitlements.grantTier,
+      grantEndsAt: accountEntitlements.grantEndsAt,
+      paidTier: accountEntitlements.paidTier,
+      paidStatus: accountEntitlements.paidStatus,
+      paidPeriodEnd: accountEntitlements.paidPeriodEnd,
+      paidCancelAt: accountEntitlements.paidCancelAt,
+      pastDueSince: accountEntitlements.pastDueSince,
+    })
     .from(accountEntitlements)
     .where(eq(accountEntitlements.clerkUserId, clerkId))
     .limit(1);
-  return row ? { grantTier: row.grantTier, grantEndsAt: row.grantEndsAt } : null;
+  if (!row) return null;
+  return {
+    grantTier: row.grantTier,
+    grantEndsAt: row.grantEndsAt,
+    paidTier: row.paidTier,
+    paidStatus: row.paidStatus,
+    paidPeriodEnd: row.paidPeriodEnd,
+    paidCancelAt: row.paidCancelAt,
+    pastDueSince: row.pastDueSince,
+  };
 }

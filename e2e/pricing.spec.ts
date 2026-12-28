@@ -1,4 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { agreementWords, offeredLookupKey, type PlanInterval } from "../lib/billing/billing-copy";
+import { PLAN_MARK, PLAN_MARK_WELCOME } from "../lib/billing/return-path";
 import { TIER_IDS, TIER_NAMES, TIER_PRICE_CENTS, type PaidTierId } from "../lib/entitlements/tier-table";
 import { formatMark } from "../lib/geometry/measure-display";
 import { LONG_SHEET_ROLL_WIDTH_MM } from "../lib/geometry/template";
@@ -11,7 +13,7 @@ import { PRICING_GROUPS, buildPricingModel } from "../lib/pricing/pricing-model"
 import { PRICING_ROUTE } from "../lib/pricing/pricing-route";
 import { THEME_STORAGE_KEY } from "../lib/theme";
 import { hideDevBadge } from "./helpers/dev-badge";
-import { asShaper, asVisitor } from "./helpers/plan";
+import { asShaper, asUnreadable, asVisitor } from "./helpers/plan";
 import { openAppSettings } from "./helpers/settings";
 import { tierView } from "./helpers/tier";
 
@@ -215,29 +217,150 @@ test.describe("the pricing page (plan 27-03)", () => {
     await expect(page.locator("[data-pricing-page]")).toHaveCount(0);
   });
 
-  test("p4. each Choose button says payment isn't open yet, under itself, moves nothing and goes nowhere", async ({ page }) => {
-    await asVisitor(page);
+  test("p4. Choose opens the agreement window with that plan's own words, its button to payment dimmed until the box is ticked, and goes nowhere", async ({ page }) => {
+    // Phase 29 (plan 29-01, D-01). Until then every press said payment wasn't open, on a line under the button.
+    // Nothing here presses Continue to Payment: the suite never reaches Stripe.
+    await asShaper(page, "free");
     await openPricing(page);
-    for (const tier of PAID) {
+    const agreement = page.locator("[data-agreement]");
+    const go = page.locator("[data-agreement-go]");
+    const tick = page.locator("[data-agreement-tick]");
+    await expect(agreement).toHaveCount(0);
+
+    const press = async (tier: PaidTierId, which: PlanInterval) => {
+      const words = agreementWords(offeredLookupKey(tier, which))!;
       const choose = card(page, tier).locator(`[data-pricing-choose="${tier}"]`);
-      const line = card(page, tier).locator("[data-pricing-not-open]");
       await expect(choose).toHaveText(PRICING_COPY.choose(TIER_NAMES[tier]));
       await expect(choose).toBeEnabled();
       await expect(choose).not.toHaveAttribute("aria-disabled", /.*/);
       expect(await choose.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
-      await expect(line).toHaveCount(0);
       await choose.scrollIntoViewIfNeeded();
       const cardBefore = await box(card(page, tier));
       await choose.click();
-      await expect(card(page, tier).getByRole("status")).toHaveText(PRICING_COPY.notOpen);
-      await expect(line).toBeVisible();
-      const cardAfter = await box(card(page, tier));
-      expect(cardAfter.height).toBeCloseTo(cardBefore.height, 0);
-      const [button, words] = [await box(choose), await box(line)];
-      expect(words.y).toBeGreaterThanOrEqual(button.y + button.height - 1);
-      expect(words.y + words.height).toBeLessThanOrEqual(cardAfter.y + cardAfter.height);
+
+      // The window is this plan's, at this price, in the page's own words.
+      await expect(agreement).toBeVisible();
+      await expect(agreement).toHaveAttribute("data-agreement", offeredLookupKey(tier, which));
+      await expect(page.getByRole("dialog", { name: words.title })).toBeVisible();
+      await expect(agreement.locator("[data-agreement-lines] p")).toHaveText([...words.lines]);
+      await expect(agreement.locator("label")).toHaveText(words.tick);
+      await expect(go).toHaveText(words.go);
+      await expect(page.locator("[data-agreement-cancel]")).toHaveText(words.cancel);
+
+      // Dimmed until the box is ticked, and dimmed again when it is cleared.
+      await expect(tick).not.toBeChecked();
+      await expect(go).toBeDisabled();
+      await tick.check();
+      await expect(go).toBeEnabled();
+      await tick.uncheck();
+      await expect(go).toBeDisabled();
+      // The box sits in a row a finger can't miss.
+      expect((await box(agreement.locator("label"))).height).toBeGreaterThanOrEqual(44);
+
+      // Nothing was said under the button, the card did not move and the page went nowhere.
+      await expect(card(page, tier).locator("[data-pricing-line]")).toHaveCount(0);
+      await expect(page).toHaveURL((url) => url.pathname === PRICING_ROUTE);
+      await page.locator("[data-agreement-cancel]").click();
+      await expect(agreement).toHaveCount(0);
+      expect((await box(card(page, tier))).height).toBeCloseTo(cardBefore.height, 0);
+      await expect(page).toHaveURL((url) => url.pathname === PRICING_ROUTE);
+    };
+
+    for (const tier of PAID) await press(tier, "month");
+    // Paying yearly, the window quotes the year's price.
+    await interval(page, "year").click();
+    await expect(interval(page, "year")).toHaveAttribute("aria-pressed", "true");
+    for (const tier of PAID) await press(tier, "year");
+    expect(agreementWords(offeredLookupKey("low", "year"))!.lines).not.toEqual(agreementWords(offeredLookupKey("low", "month"))!.lines);
+
+    // A window opened again starts with nothing ticked.
+    await card(page, "low").locator('[data-pricing-choose="low"]').click();
+    await tick.check();
+    await page.keyboard.press("Escape");
+    await expect(agreement).toHaveCount(0);
+    await card(page, "low").locator('[data-pricing-choose="low"]').click();
+    await expect(tick).not.toBeChecked();
+    await expect(go).toBeDisabled();
+  });
+
+  test("p4b. a visitor who presses Choose is asked to sign in first, and no agreement window opens", async ({ page }) => {
+    await asVisitor(page);
+    await openPricing(page);
+    for (const tier of PAID) {
+      await card(page, tier).locator(`[data-pricing-choose="${tier}"]`).click();
+      const signIn = page.getByRole("dialog", { name: PRICING_COPY.signInToChoose });
+      await expect(signIn).toBeVisible();
+      await expect(page.locator("[data-agreement]")).toHaveCount(0);
+      await expect(card(page, tier).locator("[data-pricing-line]")).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await expect(signIn).toHaveCount(0);
       await expect(page).toHaveURL((url) => url.pathname === PRICING_ROUTE);
     }
+  });
+
+  test("p4c. a press that opens no window says why in one line under the button, moving nothing: a plan below their own, and a plan that can't be read", async ({ page }) => {
+    // The narrowest the three cards ever stand side by side, and a roomy computer window.
+    for (const width of [820, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      const said = async (tier: PaidTierId, expected: string) => {
+        const choose = card(page, tier).locator(`[data-pricing-choose="${tier}"]`);
+        const line = card(page, tier).locator("[data-pricing-line]");
+        await expect(line).toHaveCount(0);
+        await choose.scrollIntoViewIfNeeded();
+        const cardBefore = await box(card(page, tier));
+        await choose.click();
+        await expect(card(page, tier).getByRole("status")).toHaveText(expected);
+        await expect(line).toBeVisible();
+        await expect(page.locator("[data-agreement]")).toHaveCount(0);
+        const cardAfter = await box(card(page, tier));
+        expect(cardAfter.height).toBeCloseTo(cardBefore.height, 0);
+        const [button, words] = [await box(choose), await box(line)];
+        expect(words.height, `${width}: one line`).toBeLessThanOrEqual(17);
+        expect(words.y).toBeGreaterThanOrEqual(button.y + button.height - 1);
+        expect(words.y + words.height).toBeLessThanOrEqual(cardAfter.y + cardAfter.height);
+        await expect(page).toHaveURL((url) => url.pathname === PRICING_ROUTE);
+      };
+
+      await asShaper(page, "high");
+      await openPricing(page);
+      await said("low", PRICING_COPY.onHigherPlan);
+
+      // Nothing is sold on a guess: with the plan unreadable, neither button opens the window.
+      await asUnreadable(page);
+      await openPricing(page);
+      for (const tier of PAID) await said(tier, PRICING_COPY.cantCheck);
+    }
+  });
+
+  test("p4d. a plan above their own opens the window: the server decides from the account whether one is already paid for", async ({ page }) => {
+    // What the page knows is the plan in force, which can be a gift. Buying never replaces one, so the press is let
+    // through and the server answers from Stripe.
+    await asShaper(page, "low");
+    await openPricing(page);
+    await card(page, "high").locator('[data-pricing-choose="high"]').click();
+    await expect(page.locator("[data-agreement]")).toHaveAttribute("data-agreement", offeredLookupKey("high", "month"));
+    await expect(card(page, "high").locator("[data-pricing-line]")).toHaveCount(0);
+  });
+
+  test("p4e. the mark Stripe's page sends back is taken off the address at once, and by itself it shows no note and unlocks nothing", async ({ page }) => {
+    // Anyone can type the mark. All it does is make the page ask the server, which answers from the account.
+    await asVisitor(page);
+    await page.goto(`${PRICING_ROUTE}?${PLAN_MARK}=${PLAN_MARK_WELCOME}&from=somewhere#plans`);
+    await expect(page.locator("[data-pricing-page]")).toBeVisible(SERVER);
+    await expect(page).toHaveURL((url) => url.pathname === PRICING_ROUTE && url.search === "?from=somewhere" && url.hash === "#plans");
+    await expect(page.locator("[data-plan-note]")).toHaveCount(0);
+    await expect(page.locator("[data-pricing-your-plan]")).toHaveCount(0);
+    for (const tier of PAID) await expect(card(page, tier).locator(`[data-pricing-choose="${tier}"]`)).toBeVisible();
+
+    // A value that is not the mark is left alone.
+    await page.goto(`${PRICING_ROUTE}?${PLAN_MARK}=free-forever`);
+    await expect(page.locator("[data-pricing-page]")).toBeVisible(SERVER);
+    await page.waitForFunction(() => {
+      const button = document.querySelector("[data-pricing-interval]");
+      return !!button && Object.keys(button).some((key) => key.startsWith("__reactFiber"));
+    });
+    await expect(page).toHaveURL((url) => url.search === "?plan=free-forever");
+    await expect(page.locator("[data-plan-note]")).toHaveCount(0);
   });
 
   test("p5. a signed-in shaper sees Your plan on their own plan's card alone", async ({ page }) => {

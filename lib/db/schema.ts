@@ -83,6 +83,28 @@
  * constraint widened in production. Its one index serves the hourly count: an account's rows, newest first. It is
  * read and written only through `lib/pro-files/cap-store.ts`, and a shaper's rows are deleted with their account
  * (`lib/db/account-deletion.ts`).
+ *
+ * Billing (Phase 29, migration 0023) adds eleven columns to `accountEntitlements`, beside the grant's and all nullable:
+ * the account's one Stripe customer (`stripe_customer_id`, unique, so a customer belongs to one account), the plan
+ * Stripe holds for it (`stripe_subscription_id`), and what the app last read from Stripe about that plan: its tier
+ * (`paid_tier`, `low` or `high`), whether it bills by the month or the year (`paid_interval`), Stripe's own word for its
+ * state (`paid_status`), when the paid time ends (`paid_period_end`), when a cancelled plan stops (`paid_cancel_at`),
+ * when a card first failed (`past_due_since`), when a refund was noticed (`refunded_at`), when Stripe was last asked
+ * (`billing_synced_at`) and how many plans Stripe held as live at that moment (`paid_plan_count`: more than one is a
+ * mistake the founder is told about). Billing writes only these eleven columns, through `lib/db/billing-writes.ts`, and
+ * never the grant's; the grant's writers never write these. What the facts mean for a shaper is decided in one place,
+ * `paidStanding` in `lib/entitlements/reader.ts`, at the moment a page asks, so no job has to run when paid time ends.
+ * The texts are allow-listed in code, never in a CHECK.
+ *
+ * `billingConsents` (Phase 29, migration 0023, D-01) is the record of what a shaper agreed to before going to Stripe's
+ * checkout: one row per press of the agreement window's button, written before any request to Stripe, holding the
+ * account, when, whether it was a new plan or a move up (`kind`: `new` or `move-up`), the plan's tier, monthly or yearly,
+ * the price in cents and its currency, the version of the words and the exact words shown. `checkout_session_id` is
+ * filled in once Stripe has made the checkout. THESE ROWS ARE KEPT WHEN THE ACCOUNT IS DELETED: California asks a seller
+ * to keep proof of consent for three years, or one year after the plan ends if that is longer (D-01), and the privacy
+ * page already says records kept for legal reasons stay. So this is the one table with a `clerk_user_id` column that
+ * `lib/db/account-deletion.ts` leaves alone, by a named exception in its test. Its index serves the count of an
+ * account's rows in the last hour (ten an hour at most). Written only through `lib/db/billing-writes.ts`.
  */
 
 import type { BlankCurves, BlankRecord, BlankRockerOption, BlankStation } from "@/lib/geometry/blank";
@@ -304,9 +326,56 @@ export const accountEntitlements = pgTable("account_entitlements", {
   grantEndsAt: timestamp("grant_ends_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
-});
+  // Billing's own eleven columns (Phase 29, migration 0023), all nullable. Only lib/db/billing-writes.ts writes them.
+  // The account's one Stripe customer. Unique below, so one customer can never belong to two accounts.
+  stripeCustomerId: text("stripe_customer_id"),
+  // The plan Stripe holds for that customer, as last read.
+  stripeSubscriptionId: text("stripe_subscription_id"),
+  // `low` or `high`: the allow-list is the reader's, never a CHECK.
+  paidTier: text("paid_tier"),
+  // `month` or `year`.
+  paidInterval: text("paid_interval"),
+  // Stripe's own word for the plan's state (`active`, `past_due`, `canceled` and so on), stored as given.
+  paidStatus: text("paid_status"),
+  // When the time already paid for ends.
+  paidPeriodEnd: timestamp("paid_period_end", { withTimezone: true }),
+  // When a cancelled plan stops, or when an ended one stopped. Null for a plan that renews.
+  paidCancelAt: timestamp("paid_cancel_at", { withTimezone: true }),
+  // When a card first failed. Kept from the first failure, cleared as soon as the plan is no longer past due (D-06).
+  pastDueSince: timestamp("past_due_since", { withTimezone: true }),
+  // When a full refund was noticed (D-07). Written by the refund handling, not by the sync.
+  refundedAt: timestamp("refunded_at", { withTimezone: true }),
+  // When Stripe was last asked. A write lands only when its own fetch started after this.
+  billingSyncedAt: timestamp("billing_synced_at", { withTimezone: true }),
+  // How many live plans Stripe held at the last sync. One is right; more is a mistake to tell the founder about.
+  paidPlanCount: integer("paid_plan_count"),
+}, (table) => [uniqueIndex("account_entitlements_stripe_customer_idx").on(table.stripeCustomerId)]);
 
 export type AccountEntitlementRow = typeof accountEntitlements.$inferSelect;
+
+export const billingConsents = pgTable(
+  "billing_consents",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    // Kept after the account is deleted (D-01): see the header. Never a foreign key, for the same reason.
+    clerkUserId: text("clerk_user_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    // `new` (a first plan) or `move-up`. The allowed kinds live in code, never in a CHECK.
+    kind: text("kind").notNull(),
+    tier: text("tier").notNull(),
+    interval: text("interval").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    currency: text("currency").notNull(),
+    // Which wording was shown, and the exact words themselves, so a later change of wording never rewrites the record.
+    wordsVersion: text("words_version").notNull(),
+    words: text("words").notNull(),
+    // Stripe's checkout for this agreement, once it has been made.
+    checkoutSessionId: text("checkout_session_id"),
+  },
+  (table) => [index("billing_consents_owner_idx").on(table.clerkUserId, table.createdAt.desc())],
+);
+
+export type BillingConsentRow = typeof billingConsents.$inferSelect;
 
 export const proFileEvents = pgTable(
   "pro_file_events",

@@ -1,0 +1,314 @@
+import { describe, expect, it } from "vitest";
+import { paidStanding } from "@/lib/entitlements/reader";
+import {
+  LIVE_STATUSES,
+  NO_PAID_FACTS,
+  governingSubscription,
+  hasLivePlan,
+  isLiveStatus,
+  liveCount,
+  paidFactsFrom,
+  storedTier,
+  tierOfProduct,
+  type StoredPlan,
+  type StripeSubscriptionLike,
+} from "./plan-state";
+import { PRODUCTS } from "./stripe-catalog";
+
+/**
+ * Stripe's answer turned into the facts the account record keeps (Phase 29, plan 29-01), pinned as sentences about a
+ * shaper's plan. Every subscription here is made up in this file: no Stripe account and no network.
+ */
+
+const LOW_PRODUCT = PRODUCTS.find((product) => product.tier === "low")!.id;
+const HIGH_PRODUCT = PRODUCTS.find((product) => product.tier === "high")!.id;
+
+/** Seconds, as Stripe counts time. */
+const T0 = Date.UTC(2027, 0, 10, 12, 0, 0) / 1000;
+const DAY = 24 * 60 * 60;
+const at = (seconds: number) => new Date(seconds * 1000);
+
+function plan(overrides: Partial<Omit<StripeSubscriptionLike, "items">> & { product?: string; interval?: string; periodStart?: number; periodEnd?: number; noItems?: boolean } = {}): StripeSubscriptionLike {
+  const { product = LOW_PRODUCT, interval = "month", periodStart = T0, periodEnd = T0 + 30 * DAY, noItems = false, ...rest } = overrides;
+  return {
+    id: "sub_made_up_one",
+    status: "active",
+    created: T0,
+    cancel_at: null,
+    cancel_at_period_end: false,
+    canceled_at: null,
+    ended_at: null,
+    latest_invoice: { status: "paid", created: T0 },
+    items: { data: noItems ? [] : [{ current_period_start: periodStart, current_period_end: periodEnd, price: { product, recurring: { interval } } }] },
+    ...rest,
+  };
+}
+
+const NOTHING_STORED: StoredPlan = { subscriptionId: null, paidTier: null, paidStatus: null, pastDueSince: null };
+
+describe("which of Stripe's statuses is a live plan", () => {
+  it("the five that still exist and may yet be paid for, and no other", () => {
+    expect([...LIVE_STATUSES]).toEqual(["active", "past_due", "trialing", "incomplete", "unpaid"]);
+    for (const status of LIVE_STATUSES) expect(isLiveStatus(status), status).toBe(true);
+    for (const status of ["canceled", "incomplete_expired", "paused", "", "ACTIVE", " active", null, undefined, 1, {}]) {
+      expect(isLiveStatus(status), String(status)).toBe(false);
+    }
+  });
+
+  it("counts a customer's live plans, and says whether there is any", () => {
+    expect(liveCount([])).toBe(0);
+    expect(hasLivePlan([])).toBe(false);
+    expect(liveCount([plan({ status: "canceled" }), plan({ status: "incomplete_expired" })])).toBe(0);
+    expect(hasLivePlan([plan({ status: "canceled" })])).toBe(false);
+    for (const status of LIVE_STATUSES) expect(hasLivePlan([plan({ status: "canceled" }), plan({ status })]), status).toBe(true);
+    expect(liveCount([plan(), plan({ id: "sub_made_up_two", status: "past_due" }), plan({ status: "canceled" })])).toBe(2);
+  });
+
+  it("a live plan on a product that is not ours still counts: nobody with one is sold a second", () => {
+    expect(hasLivePlan([plan({ product: "prod_someone_elses" })])).toBe(true);
+  });
+});
+
+describe("a plan's tier comes from its product, never from a lookup key (24-REVIEW WR-02)", () => {
+  it("the two products are the two tiers", () => {
+    expect(tierOfProduct(LOW_PRODUCT)).toBe("low");
+    expect(tierOfProduct(HIGH_PRODUCT)).toBe("high");
+  });
+
+  it("anything else is no tier: a lookup key, a price id, another product, nothing", () => {
+    for (const value of ["low_month", "high_year", "low", "high", "price_made_up", "prod_someone_elses", "", null, undefined, 7, {}]) {
+      expect(tierOfProduct(value), String(value)).toBeNull();
+    }
+  });
+
+  it("a product Stripe sent along whole is read by its id", () => {
+    const whole = plan();
+    const expanded: StripeSubscriptionLike = { ...whole, items: { data: [{ ...whole.items.data[0], price: { product: { id: HIGH_PRODUCT }, recurring: { interval: "year" } } }] } };
+    expect(paidFactsFrom(expanded, NOTHING_STORED)).toMatchObject({ tier: "high", interval: "year" });
+  });
+});
+
+describe("which plan governs when Stripe lists more than one", () => {
+  it("none listed: none governs", () => {
+    expect(governingSubscription([])).toBeNull();
+  });
+
+  it("a live plan before an ended one, whichever is newer or higher", () => {
+    const ended = plan({ id: "sub_ended", status: "canceled", product: HIGH_PRODUCT, created: T0 + 9 * DAY });
+    const live = plan({ id: "sub_live", status: "active", product: LOW_PRODUCT, created: T0 });
+    expect(governingSubscription([ended, live])?.id).toBe("sub_live");
+    expect(governingSubscription([live, ended])?.id).toBe("sub_live");
+  });
+
+  it("of two live plans, the higher tier, whichever is newer", () => {
+    const low = plan({ id: "sub_low", product: LOW_PRODUCT, created: T0 + 5 * DAY });
+    const high = plan({ id: "sub_high", product: HIGH_PRODUCT, created: T0 });
+    expect(governingSubscription([low, high])?.id).toBe("sub_high");
+    expect(governingSubscription([high, low])?.id).toBe("sub_high");
+  });
+
+  it("of two alike, the newest", () => {
+    const older = plan({ id: "sub_older", created: T0 });
+    const newer = plan({ id: "sub_newer", created: T0 + DAY });
+    expect(governingSubscription([older, newer])?.id).toBe("sub_newer");
+    expect(governingSubscription([newer, older])?.id).toBe("sub_newer");
+  });
+
+  it("of ended plans only, the higher tier and then the newest, so the last plan held is the one remembered", () => {
+    const first = plan({ id: "sub_first", status: "canceled", created: T0 });
+    const last = plan({ id: "sub_last", status: "canceled", created: T0 + 40 * DAY });
+    expect(governingSubscription([first, last])?.id).toBe("sub_last");
+  });
+
+  it("leaves the list it was handed as it was", () => {
+    const list = [plan({ id: "sub_b", status: "canceled" }), plan({ id: "sub_a" })];
+    governingSubscription(list);
+    expect(list.map((one) => one.id)).toEqual(["sub_b", "sub_a"]);
+  });
+});
+
+describe("the tier the record held that still counts", () => {
+  it.each(LIVE_STATUSES.map((status) => [status]))("a stored plan that is %s still holds its tier", (status) => {
+    expect(storedTier({ ...NOTHING_STORED, paidTier: "high", paidStatus: status })).toBe("high");
+  });
+
+  it.each([["canceled"], ["incomplete_expired"], ["paused"], [null], [""]])("a stored plan whose status is %s is no tier at all", (status) => {
+    expect(storedTier({ ...NOTHING_STORED, paidTier: "high", paidStatus: status })).toBeNull();
+  });
+
+  it("a tier text that is neither tier is no tier, and so is no record", () => {
+    expect(storedTier({ ...NOTHING_STORED, paidTier: "HIGH", paidStatus: "active" })).toBeNull();
+    expect(storedTier({ ...NOTHING_STORED, paidTier: "pro", paidStatus: "active" })).toBeNull();
+    expect(storedTier(null)).toBeNull();
+  });
+});
+
+describe("the facts stored for a plan", () => {
+  it("Stripe lists no plan: every fact is empty", () => {
+    expect(paidFactsFrom(null, null)).toEqual(NO_PAID_FACTS);
+    expect(paidFactsFrom(null, { subscriptionId: "sub_made_up_one", paidTier: "high", paidStatus: "active", pastDueSince: null })).toEqual(NO_PAID_FACTS);
+  });
+
+  it("a first purchase that was paid: the tier, monthly, active, and the period's end from the plan's item", () => {
+    expect(paidFactsFrom(plan(), null)).toEqual({
+      subscriptionId: "sub_made_up_one",
+      tier: "low",
+      interval: "month",
+      status: "active",
+      periodEnd: at(T0 + 30 * DAY),
+      cancelAt: null,
+      pastDueSince: null,
+    });
+  });
+
+  it("a yearly plan on the higher tier", () => {
+    expect(paidFactsFrom(plan({ product: HIGH_PRODUCT, interval: "year", periodEnd: T0 + 365 * DAY }), NOTHING_STORED)).toMatchObject({
+      tier: "high",
+      interval: "year",
+      periodEnd: at(T0 + 365 * DAY),
+    });
+  });
+
+  it("a billing period that is neither a month nor a year is stored as none", () => {
+    expect(paidFactsFrom(plan({ interval: "week" }), null).interval).toBeNull();
+  });
+
+  it("a plan with no item at all: no tier, no period end, and the reader gives nothing for it", () => {
+    const facts = paidFactsFrom(plan({ noItems: true }), null);
+    expect(facts).toMatchObject({ tier: null, interval: null, periodEnd: null, status: "active" });
+  });
+});
+
+describe("a tier only goes up on a paid invoice", () => {
+  const UNPAID = [["open"], ["draft"], ["uncollectible"], ["void"], [null]] as const;
+
+  it.each(UNPAID)("a first purchase whose invoice is %s stores no tier: a declined card unlocks nothing", (status) => {
+    const facts = paidFactsFrom(plan({ status: "incomplete", latest_invoice: { status, created: T0 } }), null);
+    expect(facts.tier).toBeNull();
+    expect(facts.status).toBe("incomplete");
+  });
+
+  it("an invoice Stripe did not send along counts as not paid", () => {
+    expect(paidFactsFrom(plan({ latest_invoice: "in_made_up" }), null).tier).toBeNull();
+    expect(paidFactsFrom(plan({ latest_invoice: null }), null).tier).toBeNull();
+  });
+
+  it.each(UNPAID)("a move up whose invoice is %s keeps the tier the record held", (status) => {
+    const stored: StoredPlan = { subscriptionId: "sub_made_up_one", paidTier: "low", paidStatus: "active", pastDueSince: null };
+    expect(paidFactsFrom(plan({ product: HIGH_PRODUCT, latest_invoice: { status, created: T0 } }), stored).tier).toBe("low");
+  });
+
+  it("a move up that was paid stores the higher tier", () => {
+    const stored: StoredPlan = { subscriptionId: "sub_made_up_one", paidTier: "low", paidStatus: "active", pastDueSince: null };
+    expect(paidFactsFrom(plan({ product: HIGH_PRODUCT }), stored).tier).toBe("high");
+  });
+
+  it("the same tier with an unpaid renewal invoice stays as it is: a renewal on its way is not a raise", () => {
+    const stored: StoredPlan = { subscriptionId: "sub_made_up_one", paidTier: "high", paidStatus: "active", pastDueSince: null };
+    expect(paidFactsFrom(plan({ product: HIGH_PRODUCT, latest_invoice: { status: "open", created: T0 + 30 * DAY } }), stored).tier).toBe("high");
+  });
+
+  it("a lower tier at Stripe is written whether or not its invoice is paid: a tier may always come down", () => {
+    const stored: StoredPlan = { subscriptionId: "sub_made_up_one", paidTier: "high", paidStatus: "active", pastDueSince: null };
+    expect(paidFactsFrom(plan({ product: LOW_PRODUCT, latest_invoice: { status: "open", created: T0 } }), stored).tier).toBe("low");
+  });
+
+  it.each([["canceled"], ["incomplete_expired"], [null]])(
+    "buying again after a stored plan whose status is %s is a first purchase: unpaid, it stores no tier",
+    (endedStatus) => {
+      const stored: StoredPlan = { subscriptionId: "sub_the_old_one", paidTier: "high", paidStatus: endedStatus, pastDueSince: null };
+      const again = plan({ id: "sub_the_new_one", product: HIGH_PRODUCT, status: "incomplete", latest_invoice: { status: "open", created: T0 } });
+      expect(paidFactsFrom(again, stored).tier).toBeNull();
+      expect(paidFactsFrom({ ...again, status: "active", latest_invoice: { status: "paid", created: T0 } }, stored).tier).toBe("high");
+    },
+  );
+});
+
+describe("when a plan ends", () => {
+  it("a plan that renews has no end time", () => {
+    expect(paidFactsFrom(plan(), null).cancelAt).toBeNull();
+  });
+
+  it("cancelled in Stripe's portal: cancel_at is set and cancel_at_period_end stays false", () => {
+    const facts = paidFactsFrom(plan({ cancel_at: T0 + 30 * DAY, cancel_at_period_end: false }), null);
+    expect(facts.cancelAt).toEqual(at(T0 + 30 * DAY));
+    expect(facts.status).toBe("active");
+  });
+
+  it("cancelled the older way: cancel_at_period_end with no cancel_at ends at the period's end", () => {
+    expect(paidFactsFrom(plan({ cancel_at_period_end: true, periodEnd: T0 + 12 * DAY }), null).cancelAt).toEqual(at(T0 + 12 * DAY));
+  });
+
+  it("both set: cancel_at is the time", () => {
+    expect(paidFactsFrom(plan({ cancel_at: T0 + 5 * DAY, cancel_at_period_end: true }), null).cancelAt).toEqual(at(T0 + 5 * DAY));
+  });
+
+  it("an ended plan is stored as Stripe gives it: its status, and when it ended", () => {
+    const ended = plan({ status: "canceled", ended_at: T0 + 31 * DAY, canceled_at: T0 + 3 * DAY, cancel_at: T0 + 30 * DAY });
+    const facts = paidFactsFrom(ended, { subscriptionId: "sub_made_up_one", paidTier: "low", paidStatus: "active", pastDueSince: null });
+    expect(facts).toMatchObject({ status: "canceled", tier: "low", cancelAt: at(T0 + 31 * DAY), pastDueSince: null });
+  });
+
+  it("an ended plan with no end time of its own falls back to when it was to end, then to when it was cancelled", () => {
+    expect(paidFactsFrom(plan({ status: "canceled", cancel_at: T0 + 30 * DAY, canceled_at: T0 + 3 * DAY }), null).cancelAt).toEqual(at(T0 + 30 * DAY));
+    expect(paidFactsFrom(plan({ status: "canceled", canceled_at: T0 + 3 * DAY }), null).cancelAt).toEqual(at(T0 + 3 * DAY));
+  });
+
+  it("the reader gives an ended plan nothing, whatever tier and dates are stored for it", () => {
+    const facts = paidFactsFrom(plan({ status: "canceled", ended_at: T0 + 31 * DAY }), null);
+    const record = { grantTier: null, grantEndsAt: null, paidTier: facts.tier, paidStatus: facts.status, paidPeriodEnd: facts.periodEnd, paidCancelAt: facts.cancelAt, pastDueSince: facts.pastDueSince };
+    expect(paidStanding(record, at(T0))).toBeNull();
+  });
+});
+
+describe("the first failed charge is remembered once (D-06)", () => {
+  const stored = (pastDueSince: Date | null, paidStatus = "past_due"): StoredPlan => ({ subscriptionId: "sub_made_up_one", paidTier: "low", paidStatus, pastDueSince });
+  const failing = (invoiceCreated: number) => plan({ status: "past_due", latest_invoice: { status: "open", created: invoiceCreated }, periodStart: T0 + 30 * DAY, periodEnd: T0 + 60 * DAY });
+
+  it("the first time a plan is seen past due, the time is the unpaid invoice's own", () => {
+    const facts = paidFactsFrom(failing(T0 + 30 * DAY), stored(null, "active"));
+    expect(facts.status).toBe("past_due");
+    expect(facts.pastDueSince).toEqual(at(T0 + 30 * DAY));
+    expect(facts.tier).toBe("low");
+  });
+
+  it("a second failed charge never moves it: the stored time is kept", () => {
+    const first = at(T0 + 30 * DAY);
+    expect(paidFactsFrom(failing(T0 + 33 * DAY), stored(first)).pastDueSince).toEqual(first);
+    expect(paidFactsFrom(failing(T0 + 38 * DAY), stored(first)).pastDueSince).toEqual(first);
+  });
+
+  it("failed then paid: the time is cleared as soon as the plan is no longer past due", () => {
+    const paidAgain = plan({ status: "active", latest_invoice: { status: "paid", created: T0 + 30 * DAY } });
+    expect(paidFactsFrom(paidAgain, stored(at(T0 + 30 * DAY))).pastDueSince).toBeNull();
+  });
+
+  it("paid then failed again a month later: a new first failure, counted from the new unpaid invoice", () => {
+    const afterPaying = paidFactsFrom(plan({ status: "active" }), stored(at(T0 + 30 * DAY)));
+    expect(afterPaying.pastDueSince).toBeNull();
+    const next = paidFactsFrom(failing(T0 + 60 * DAY), { subscriptionId: "sub_made_up_one", paidTier: "low", paidStatus: afterPaying.status, pastDueSince: afterPaying.pastDueSince });
+    expect(next.pastDueSince).toEqual(at(T0 + 60 * DAY));
+  });
+
+  it("the stored time belongs to the stored plan: another plan past due starts its own count", () => {
+    const other = { ...failing(T0 + 90 * DAY), id: "sub_another_plan" };
+    expect(paidFactsFrom(other, stored(at(T0 + 30 * DAY))).pastDueSince).toEqual(at(T0 + 90 * DAY));
+  });
+
+  it.each([
+    ["Stripe did not send the invoice along", "in_made_up"],
+    ["there is no invoice", null],
+  ] as const)("past due is never stored without a time: when %s, it counts from when the unpaid period began", (_name, invoice) => {
+    const facts = paidFactsFrom({ ...failing(T0), latest_invoice: invoice }, stored(null, "active"));
+    expect(facts.pastDueSince).toEqual(at(T0 + 30 * DAY));
+  });
+
+  it("past due with no invoice and no item still gets a time: when the plan was made", () => {
+    const facts = paidFactsFrom(plan({ status: "past_due", latest_invoice: null, noItems: true, created: T0 + 2 * DAY }), null);
+    expect(facts.pastDueSince).toEqual(at(T0 + 2 * DAY));
+  });
+
+  it.each(LIVE_STATUSES.filter((status) => status !== "past_due").map((status) => [status]))("a plan that is %s stores no first-failure time", (status) => {
+    expect(paidFactsFrom(plan({ status }), stored(at(T0))).pastDueSince).toBeNull();
+  });
+});

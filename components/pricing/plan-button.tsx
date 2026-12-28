@@ -4,18 +4,27 @@
  * The button at the foot of a plan's card on the pricing page (Phase 27, BILL-01), and the mark that stands there on the
  * plan a signed-in shaper already has.
  *
- * The free card's Start Designing goes to the home page. A paid card's Choose asks one function, `choosePlan`, and shows
- * what it answers. Until Phase 29 builds checkout that answer is always "Payment isn't open yet.", said under the
- * button, with the address unchanged; Phase 29 changes `choosePlan` and not this file. The button is never greyed and
- * never blocked, so nobody is left pressing something that says nothing.
+ * The free card's Start Designing goes to the home page. A paid card's Choose asks one rule, `choosePlan`, what to do
+ * with what the page knows about the shaper (Phase 29):
+ *
+ * - Signed out: the app's sign-in card opens.
+ * - Their plan could not be read: a line under the button says so, and they can press again.
+ * - A plan above the one they hold: the agreement window is asked for. It is drawn once for the whole app, beside the
+ *   top bar (`components/billing/agreement-window.tsx`), so this file imports no billing code; it asks through
+ *   `lib/pricing/choose-plan.ts` and shows, under the button, whatever line the window writes back.
+ * - The plan they hold or one below it: a line says where a plan is changed.
+ *
+ * The button is never greyed and never blocked, so nobody is left pressing something that says nothing.
  */
 
 import { CheckIcon } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
+import { SignInDialog } from "@/components/auth/sign-in-dialog";
+import { useEntitlements } from "@/components/entitlements-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { PaidTierId, TierId } from "@/lib/entitlements/tier-table";
-import { choosePlan } from "@/lib/pricing/choose-plan";
+import { choosePlan, lineUnderPlan, requestAgreement, sayUnderPlan, subscribeToAgreementRequests } from "@/lib/pricing/choose-plan";
 import { PRICING_COPY } from "@/lib/pricing/pricing-copy";
 import type { PricingInterval } from "@/lib/pricing/pricing-model";
 import { cn } from "@/lib/utils";
@@ -38,23 +47,44 @@ function YourPlan({ className }: { className?: string }) {
   );
 }
 
+/** The server draws no line: a line only ever follows a press. */
+function noLine(): string | null {
+  return null;
+}
+
+/**
+ * The line under a paid card's button or mark. Drawn in the card's own bottom room, so nothing moves when it appears,
+ * and always on the page, so a screen reader hears the words arrive.
+ */
+function PlanLine({ tier }: { tier: PaidTierId }) {
+  const readLine = useCallback(() => lineUnderPlan(tier), [tier]);
+  const line = useSyncExternalStore(subscribeToAgreementRequests, readLine, noLine);
+  return (
+    <p role="status" className="absolute inset-x-0 top-full mt-1 text-center text-[13px] leading-4 text-surf-ink">
+      {line !== null && <span data-pricing-line>{line}</span>}
+    </p>
+  );
+}
+
 function ChooseButton({ tier, name, interval }: { tier: PaidTierId; name: string; interval: PricingInterval }) {
-  const [notOpen, setNotOpen] = useState(false);
+  const { signedIn, tier: held, unreadable } = useEntitlements();
+  const [signInOpen, setSignInOpen] = useState(false);
+
+  const press = () => {
+    const answer = choosePlan({ signedIn, held, unreadable }, tier);
+    if (answer.kind === "sign-in") setSignInOpen(true);
+    else if (answer.kind === "agree") requestAgreement(tier, interval);
+    else sayUnderPlan(tier, answer.kind === "not-open" ? PRICING_COPY.cantCheck : PRICING_COPY.onHigherPlan);
+  };
+
   return (
     <div className="relative">
-      <Button
-        type="button"
-        data-pricing-choose={tier}
-        onClick={() => setNotOpen(choosePlan(tier, interval).kind === "not-open")}
-        className={cn(PLAN_BUTTON, CHOOSE_COLOURS)}
-      >
+      <Button type="button" data-pricing-choose={tier} onClick={press} className={cn(PLAN_BUTTON, CHOOSE_COLOURS)}>
         {PRICING_COPY.choose(name)}
       </Button>
-      {/* Drawn in the card's own bottom room, so nothing moves when it appears. Always on the page, so a screen reader
-          hears the words arrive. */}
-      <p role="status" className="absolute inset-x-0 top-full mt-1 text-center text-[13px] leading-4 text-surf-ink">
-        {notOpen && <span data-pricing-not-open>{PRICING_COPY.notOpen}</span>}
-      </p>
+      <PlanLine tier={tier} />
+      {/* Beside the button, never inside a menu. Opened as every other sign-in card in the app is. */}
+      {!signedIn && <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title={PRICING_COPY.signInToChoose} />}
     </div>
   );
 }
