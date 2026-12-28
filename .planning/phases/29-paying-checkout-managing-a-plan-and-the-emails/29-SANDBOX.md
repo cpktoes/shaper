@@ -20,13 +20,21 @@ What Stripe reports: products 2 of 2, prices 8 of 8, portal setups 4 of 4. The o
 
 ## Settings
 
-What you saw:
+What you saw, 2026-12-28, on Billing > Revenue recovery > Retries in the sandbox:
+
+- Card payments > Manage: three tries, 3, 5 and 7 days. Set.
+- When the first payment attempt for a renewal fails: leave the subscription past-due.
+- If all retries for a payment fail: cancel the subscription.
+- Subscription is active when its most recent invoice is settled. Invoice status after all retries: leave the invoice past-due.
+- Emails to customers, and Managed Payments refunds: not reported yet.
+
+Stripe's help page says each number counts from the try before it, so the tries fall on days 3, 8 and 15 and the cancel on day 15.
 
 What Stripe reports:
 
 ## Stripe's command-line tool
 
-What you saw:
+What you saw: yes to installing it. Version 1.57.0 installed 2026-12-28 with Stripe's own script (this Mac has no Homebrew), and `stripe login` done.
 
 What Stripe reports:
 
