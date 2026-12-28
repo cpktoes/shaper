@@ -99,6 +99,15 @@ What Stripe reports:
 
 **The answer, the same day.** On Stripe's front page, Wallet lists the cards and calls 0341 "Default", which says nothing about the plan. The plan's own page (Overview, then the plan) has "Payment method" with a **Change payment method** button. After he used it, `subscription.default_payment_method` was 0341: the plan's own card moved. So changing the card must go by the plan's page. There is no link straight to that page, so the app opens Stripe's front page and says where to press, and it can read whether the plan's card is still another one than the customer's default.
 
+**A declined card, then the bank's check, the same day.** On the account he bought GOOD with (`cus_VtYVjtGBrJIJt1`), its card changed on the plan's page to 0341, then `portal cus_VtYVjtGBrJIJt1 move-up-month --to high_month`:
+
+- Confirmed once: Stripe went to "Select a payment method" and said "We couldn't process your payment. Choose a payment method to use for Shaper Assistant Plan: GOOD." At Stripe the 8.99 was declined and nothing taken; the plan stayed GOOD and active with the move waiting (a pending update that expires after about a day; the bill's own next try is dated after that). What Stripe does with the bill when the move expires was not watched.
+- On the same page he added 3184 and pressed Pay and save: the bank's window opened. While it was open the plan was still GOOD, active, nothing charged.
+- Complete: "Plan updated", EPIC, "Bills monthly on the 28th, $16.29 due Jan 28, 2027". One charge of 8.99 on 3184, the same bill now paid, no waiting change, renewal date unmoved, and 3184 is the plan's card.
+- For the app: after a declined move the plan is active with an OPEN latest bill, so an open bill alone is not a failed renewal; only `past_due` is.
+
+**California tax from Jan 1, 2027.** The next bill is 15.00 plus 1.29. Same San Francisco address and same tax code as today's bills, which Stripe marked exempt with no tax. California's SB 122 taxes software used online from Jan 1, 2027, by the buyer's address. Stripe works it out and adds it by itself; our prices stay before tax.
+
 ## A failed renewal and a new card
 
 Done on shaper C (`cus_VqzrFvY1rpSuTb`, EPIC by the month, Germany), not on A: the two ways first written here do not work.
@@ -139,3 +148,6 @@ What Stripe reports:
 
 CARD_FIX: pays-by-itself
 Changing the card with "Change payment method" on the plan's page at Stripe charged the missed bill to the new card in the same press and the plan was active again within seconds.
+
+MOVE_UP_MECHANISM: portal-confirm
+Stripe's own confirm page showed the right amount, charged once with two tabs open, kept the old plan on a declined card and while the bank was being asked, and moved up only when paid.
