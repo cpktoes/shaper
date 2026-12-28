@@ -20,6 +20,7 @@
 
 import Stripe from "stripe";
 import type { ChargeLike, PlanEndingStripe } from "./end-plan";
+import type { MoveUpPlanLike, MoveUpStripe } from "./move-up";
 import type { StripeInvoiceLike, StripeSubscriptionLike } from "./plan-state";
 import type { PortalStripe } from "./portal";
 import { observedPortalSetup, portalSetupsListParams } from "./portal-configs";
@@ -250,6 +251,54 @@ export function portalStripeOn(client: Stripe): PortalStripe {
   };
 }
 
+/** One of the SDK's subscriptions, cut down to what moving up reads: its state, and each item's own id and price. */
+export function moveUpPlanLike(subscription: Stripe.Subscription): MoveUpPlanLike {
+  return {
+    id: subscription.id,
+    status: subscription.status,
+    cancel_at: subscription.cancel_at ?? null,
+    cancel_at_period_end: subscription.cancel_at_period_end === true,
+    items: {
+      data: subscription.items.data.map((item) => ({
+        id: item.id,
+        current_period_end: item.current_period_end,
+        price: { id: item.price.id, product: idOf(item.price.product), recurring: item.price.recurring ? { interval: item.price.recurring.interval } : null },
+      })),
+    },
+  };
+}
+
+/**
+ * Moving up's three requests (plan 29-06): read a customer's plans with each item's own id and price, list the portal
+ * setups, and open Stripe's own page straight on confirming one change. Kept apart from `billingStripeOn`'s seven and
+ * from Your plan's three, so nothing else is handed a way to open the page that changes a plan. The page charges
+ * nothing until the shaper confirms on it; the request carries the key handed in, so the same press opens one page.
+ */
+export function moveUpStripeOn(client: Stripe): MoveUpStripe {
+  return {
+    async plansOf(customerId) {
+      try {
+        const listed = await client.subscriptions.list({ customer: customerId, status: "all", limit: PAGE });
+        return listed.data.map(moveUpPlanLike);
+      } catch (error) {
+        // A customer Stripe no longer has is a customer with no plans.
+        if (isMissing(error)) return [];
+        throw error;
+      }
+    },
+
+    async portalSetups() {
+      const listed = await client.billingPortal.configurations.list(portalSetupsListParams(PAGE));
+      return listed.data.map((found) => observedPortalSetup(found));
+    },
+
+    async createMoveUpSession(params, idempotencyKey) {
+      const session = await client.billingPortal.sessions.create(params, { idempotencyKey });
+      return session.url ?? null;
+    },
+  };
+}
+
 /**
  * Checks that a message is Stripe's own, with the SDK's verifier, and answers it cut down to what the app reads
  * (plan 29-04). `body` is the request's text exactly as it arrived: the signature is over those very bytes, so it is
@@ -304,4 +353,13 @@ export function planEndingStripeForServer(settings: KeySettings = SERVER_SETTING
 export function portalStripeForServer(settings: KeySettings = SERVER_SETTINGS): PortalStripe | null {
   const made = clientForServer(settings);
   return made === null ? null : portalStripeOn(made.client);
+}
+
+/**
+ * Moving up's three requests for a request the server is handling (plan 29-06), under exactly the same rule for which
+ * key may be used where. Null wherever `stripeForServer` is null.
+ */
+export function moveUpStripeForServer(settings: KeySettings = SERVER_SETTINGS): MoveUpStripe | null {
+  const made = clientForServer(settings);
+  return made === null ? null : moveUpStripeOn(made.client);
 }

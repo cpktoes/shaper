@@ -11,6 +11,9 @@ import {
   agreementText,
   agreementVersionOf,
   agreementWords,
+  moveUpText,
+  moveUpWords,
+  moveUpWordsVersion,
   offeredLookupKey,
   offeredPlanOf,
   wordsMark,
@@ -35,6 +38,10 @@ function everyWord(): string[] {
   for (const key of KEYS) {
     visit(agreementWords(key));
     visit(agreementText(key));
+  }
+  for (const interval of ["month", "year"] as const) {
+    visit(moveUpWords(interval, "Jan 20, 2027"));
+    visit(moveUpText(interval, "Jan 20, 2027"));
   }
   return found;
 }
@@ -182,6 +189,95 @@ describe("the words' version changes whenever a word does", () => {
 
   it("the version of the words as they stand today, pinned so that a change of words shows up here as a line to change on purpose", () => {
     expect(AGREEMENT_WORDS_VERSION).toBe("a937a3980f4a5bd8");
+  });
+});
+
+describe("the move-up window's words (plan 29-06; D-01, D-04)", () => {
+  const DAY = "Jan 20, 2027";
+  const LOW = TIER_NAMES.low;
+  const HIGH = TIER_NAMES.high;
+
+  it.each(["month", "year"] as const)("by the %s: the difference today, that Stripe shows the amount, the renewal day and price, starting once paid, cancelling and the refund", (interval) => {
+    const words = moveUpWords(interval, DAY);
+    const price = priceText(TIER_PRICE_CENTS.high[interval]);
+    expect(words.title).toBe(`Move up to the ${HIGH} plan`);
+    expect(words.lines).toEqual([
+      `Today you pay the difference for the rest of the ${interval} you have paid for, plus tax where it applies.`,
+      "Stripe's next page shows the exact amount before you confirm.",
+      `Your renewal day stays ${DAY}.`,
+      `From that day the ${HIGH} plan is ${price} a ${interval}, plus tax where it applies, and it renews every ${interval} at that price until you cancel.`,
+      `Your ${HIGH} plan starts as soon as the payment goes through. If it does not go through, you stay on the ${LOW} plan.`,
+      "You can cancel any time in Your plan, and you keep your plan to the end of the time you have paid for.",
+      "Ask within 14 days of your first payment and you get a full refund, or more where the law gives you more.",
+    ]);
+    expect(words.tick).toBe(`I agree, and I ask for my ${HIGH} plan to start now.`);
+    expect(words.go).toBe("Continue to Payment");
+    expect(words.cancel).toBe("Cancel");
+  });
+
+  it("the cancel and refund sentences are the first purchase's own, word for word, and the buttons are the same two", () => {
+    const first = agreementWords("high_month")!;
+    for (const interval of ["month", "year"] as const) {
+      const words = moveUpWords(interval, DAY);
+      expect(words.lines).toContain(first.lines[2]);
+      expect(words.lines).toContain(first.lines[3]);
+      expect([words.go, words.cancel]).toEqual([first.go, first.cancel]);
+    }
+  });
+
+  it("no amount to pay today is in them: the only figure is the price the plan renews at, from the tier table", () => {
+    for (const interval of ["month", "year"] as const) {
+      const text = moveUpText(interval, DAY);
+      const figures = text.match(/\$[\d.,]+/g) ?? [];
+      expect(figures).toEqual([priceText(TIER_PRICE_CENTS.high[interval])]);
+      // The lower plan's price is never set beside it for anyone to subtract.
+      expect(text).not.toContain(priceText(TIER_PRICE_CENTS.low[interval]));
+    }
+  });
+
+  it("wherever money is named it says tax is added where it applies", () => {
+    for (const interval of ["month", "year"] as const) {
+      const { lines } = moveUpWords(interval, DAY);
+      expect(lines[0]).toMatch(/plus tax where it applies\.$/);
+      expect(lines[3]).toContain(", plus tax where it applies,");
+    }
+  });
+
+  it("a monthly plan's words never say year, and a yearly plan's never say month", () => {
+    expect(moveUpText("month", DAY)).not.toMatch(/year/i);
+    expect(moveUpText("year", DAY)).not.toMatch(/month/i);
+  });
+
+  it("the text stored with a yes is the title, the seven lines and the tick box's label, a line each, and not the buttons", () => {
+    for (const interval of ["month", "year"] as const) {
+      const words = moveUpWords(interval, DAY);
+      const text = moveUpText(interval, DAY);
+      expect(text.split("\n")).toEqual([words.title, ...words.lines, words.tick]);
+      expect(words.lines).toHaveLength(7);
+      expect(text).not.toContain(words.go);
+    }
+  });
+
+  it("the version is the mark of that very text: another period, another day or another word is another version", () => {
+    const version = moveUpWordsVersion("month", DAY);
+    expect(version).toBe(wordsMark(moveUpText("month", DAY)));
+    expect(moveUpWordsVersion("month", DAY)).toBe(version);
+    expect(moveUpWordsVersion("year", DAY)).not.toBe(version);
+    expect(moveUpWordsVersion("month", "Jan 21, 2027")).not.toBe(version);
+    expect(version).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it("the first purchase's words and their version are untouched by them", () => {
+    expect(AGREEMENT_WORDS_VERSION).toBe(agreementVersionOf(KEYS.map((key) => agreementText(key)!)));
+    for (const interval of ["month", "year"] as const) expect(moveUpWordsVersion(interval, DAY)).not.toBe(AGREEMENT_WORDS_VERSION);
+  });
+
+  it("Your plan's button names the plan to move up to, in the pricing page's own title case, with a line that names no figure", () => {
+    expect(BILLING_COPY.moveUp.button(HIGH)).toBe(`Move Up to ${HIGH} Plan`);
+    expect(PRICING_COPY.choose(HIGH)).toBe(`Choose ${HIGH} Plan`);
+    expect(BILLING_COPY.moveUp.how(HIGH)).toBe(`You can move up to the ${HIGH} plan any time and pay only the difference for the rest of the time you have paid for.`);
+    expect(BILLING_COPY.moveUp.how(HIGH)).not.toMatch(/\$|\d/);
+    expect(BILLING_COPY.moveUp.notNow).toBe("Your plan can't move up just now. Try again in a moment.");
   });
 });
 

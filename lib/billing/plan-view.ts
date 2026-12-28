@@ -4,7 +4,8 @@
  *
  * **One view at a time.** Whatever the record holds, the page shows exactly one of these:
  *
- * - `paid`: a plan that renews. Its name, its price and the day it renews.
+ * - `paid`: a plan that renews. Its name, its price and the day it renews. On the lower paid plan it also says the
+ *   plan can move up to the higher one (plan 29-06).
  * - `ending`: a plan that was cancelled and is still in force. The day it stops.
  * - `card-failed`: a plan whose card failed inside the fourteen days it is kept for (D-06). The day to fix it by.
  * - `stopped`: a plan whose card was not fixed in those days, which Stripe has not yet cancelled. Paying brings it back.
@@ -56,6 +57,11 @@ export interface PlanView {
   ended: boolean;
   /** For a failed card and a stopped plan: true when there is a bill of the plan's that can be paid on its own page. */
   payPage: boolean;
+  /**
+   * True for the lower paid plan, paid up and renewing: the page offers moving up to the higher one (plan 29-06). Only
+   * a hint for what to draw. Whether the plan really can move up is decided on the server at the press, from Stripe.
+   */
+  canMoveUp: boolean;
 }
 
 /** The facts about a paid plan, under the account record's own names. */
@@ -74,7 +80,7 @@ export interface GrantFacts {
   grantEndsAt: Date | null;
 }
 
-const BLANK: Omit<PlanView, "kind"> = Object.freeze({ tier: null, name: null, priceText: null, interval: null, day: null, fixBy: null, ended: false, payPage: false });
+const BLANK: Omit<PlanView, "kind"> = Object.freeze({ tier: null, name: null, priceText: null, interval: null, day: null, fixBy: null, ended: false, payPage: false, canMoveUp: false });
 
 /** A view that says one thing and carries nothing else: payment not open, or a plan that can't be read. */
 export function fixedPlanView(kind: "not-open" | "unreadable"): PlanView {
@@ -118,7 +124,9 @@ export function planViewOf(row: PlanFacts | null, grant: GrantFacts | null, now:
       if (status === "past_due") return { ...plan, kind: "card-failed", fixBy: standing.until.toISOString() };
       if (cancelAt !== null) return { ...plan, kind: "ending", day: standing.until.toISOString() };
       const renews = timeOf(row.paidPeriodEnd);
-      return { ...plan, kind: "paid", day: renews === null ? null : new Date(renews).toISOString() };
+      // The lower paid plan, paid up, by the month or the year: the one plan that can move up.
+      const canMoveUp = tier === "low" && status === "active" && interval !== null;
+      return { ...plan, kind: "paid", day: renews === null ? null : new Date(renews).toISOString(), canMoveUp };
     }
     if (status === "past_due") return { ...plan, kind: "stopped" };
     // Stripe's word is still "active", with no cancel time, and the paid time ran out days ago: the copy is out of

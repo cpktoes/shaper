@@ -15,6 +15,12 @@
  * - The server refuses a yes given to an older version, so a page left open across a change of words can't agree to
  *   words it never showed.
  *
+ * **Moving up has its own words (plan 29-06).** `moveUpWords` is what a shaper on the lower paid plan reads before
+ * Stripe's page: that today they pay the difference for the rest of their paid time, that Stripe's page shows the exact
+ * amount, the day and the price the plan renews at, and the same cancel and refund sentences. They carry the plan's
+ * own renewal day, so their version is worked out from that very text (`moveUpWordsVersion`) and the first purchase's
+ * version is not touched by them.
+ *
  * Three rules on what the words may say. Nothing promises that a price will stay the same. Nothing suggests a board is
  * ever taken away, because none is (Phase 28). And "plan" follows a plan's name.
  *
@@ -87,6 +93,10 @@ export interface AgreementWords {
 const EVERY: Record<PlanInterval, string> = { month: "every month", year: "every year" };
 const A: Record<PlanInterval, string> = { month: "a month", year: "a year" };
 
+/** Two sentences a first purchase and a move up both carry, typed once so they can never drift apart. */
+const CANCEL_WORDS = "You can cancel any time in Your plan, and you keep your plan to the end of the time you have paid for.";
+const REFUND_WORDS = `Ask within ${REFUND_DAYS} days of your first payment and you get a full refund, or more where the law gives you more.`;
+
 /** The agreement window's words for the plan under a lookup key, or null when no such plan is on offer. */
 export function agreementWords(lookupKey: unknown): AgreementWords | null {
   const plan = offeredPlanOf(lookupKey);
@@ -97,8 +107,8 @@ export function agreementWords(lookupKey: unknown): AgreementWords | null {
     lines: [
       `The ${name} plan is ${priceText(plan.cents)} ${A[plan.interval]}, plus tax where it applies.`,
       `It renews ${EVERY[plan.interval]} at that price until you cancel.`,
-      "You can cancel any time in Your plan, and you keep your plan to the end of the time you have paid for.",
-      `Ask within ${REFUND_DAYS} days of your first payment and you get a full refund, or more where the law gives you more.`,
+      CANCEL_WORDS,
+      REFUND_WORDS,
       "Your plan starts straight away.",
     ],
     tick: "I agree, and I ask for my plan to start now.",
@@ -143,6 +153,52 @@ export function agreementVersionOf(texts: readonly string[]): string {
  */
 export const AGREEMENT_WORDS_VERSION: string = agreementVersionOf(OFFERED_PLANS.map((plan) => agreementText(plan.lookupKey) ?? ""));
 
+/** The plan a move up leaves, the plan it reaches, and the stretch of paid time the difference is for. */
+const MOVE_FROM = TIER_NAMES.low;
+const MOVE_TO = TIER_NAMES.high;
+const REST_OF: Record<PlanInterval, string> = { month: "the rest of the month you have paid for", year: "the rest of the year you have paid for" };
+
+/**
+ * The agreement window's words for moving up from the lower paid plan to the higher one (plan 29-06; D-01, D-04).
+ * `interval` is the plan's own period, which a move up never changes. `renewsOn` is the day the plan renews, already
+ * written out for where the shaper is.
+ *
+ * No amount is in them. Stripe works out the difference and its own page shows it before the shaper confirms, so the
+ * words say that and name only the price the plan renews at, from the tier table.
+ */
+export function moveUpWords(interval: PlanInterval, renewsOn: string): AgreementWords {
+  const price = priceText(TIER_PRICE_CENTS.high[interval]);
+  return {
+    title: `Move up to the ${MOVE_TO} plan`,
+    lines: [
+      `Today you pay the difference for ${REST_OF[interval]}, plus tax where it applies.`,
+      "Stripe's next page shows the exact amount before you confirm.",
+      `Your renewal day stays ${renewsOn}.`,
+      `From that day the ${MOVE_TO} plan is ${price} ${A[interval]}, plus tax where it applies, and it renews ${EVERY[interval]} at that price until you cancel.`,
+      `Your ${MOVE_TO} plan starts as soon as the payment goes through. If it does not go through, you stay on the ${MOVE_FROM} plan.`,
+      CANCEL_WORDS,
+      REFUND_WORDS,
+    ],
+    tick: `I agree, and I ask for my ${MOVE_TO} plan to start now.`,
+    go: "Continue to Payment",
+    cancel: "Cancel",
+  };
+}
+
+/** The words a shaper agreed to for a move up, as one text: the title, each line and the tick box's label, a line each. */
+export function moveUpText(interval: PlanInterval, renewsOn: string): string {
+  const words = moveUpWords(interval, renewsOn);
+  return [words.title, ...words.lines, words.tick].join("\n");
+}
+
+/**
+ * The version of one set of move-up words: the mark of that very text. It changes with a word, the price, a tier's name,
+ * the period and the renewal day, so a yes can only ever be given to the words the server would show at that moment.
+ */
+export function moveUpWordsVersion(interval: PlanInterval, renewsOn: string): string {
+  return wordsMark(moveUpText(interval, renewsOn));
+}
+
 /** The words every sentence about a plan ending carries: nothing is ever taken away when a plan ends (Phase 28). */
 export const KEPT_BOARDS_WORDS = "Every board you've saved is kept.";
 
@@ -180,6 +236,16 @@ export const BILLING_COPY = Object.freeze({
     tooMany: "That's a lot of tries. Wait a while and try again.",
     /** Anything else that went wrong on the way to Stripe's page. */
     tryAgain: "That didn't go through. Try again in a moment.",
+  },
+
+  /** Moving up from the lower paid plan to the higher one (plan 29-06), on the Your plan page. */
+  moveUp: {
+    /** The button, in title case as the pricing page's own is. */
+    button: (name: string): string => `Move Up to ${name} Plan`,
+    /** Above the button: what moving up costs, with no figure. */
+    how: (name: string): string => `You can move up to the ${name} plan any time and pay only the difference for the rest of the time you have paid for.`,
+    /** Under the button, when the server finds the plan can't move up after all. The page above says how it stands. */
+    notNow: "Your plan can't move up just now. Try again in a moment.",
   },
 
   /**

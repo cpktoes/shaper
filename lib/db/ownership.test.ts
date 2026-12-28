@@ -221,11 +221,21 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
     // Phase 29 (plan 29-01): the account is always the session's own. No action takes an account, a customer or a
     // plan's id, and nothing is asked of the reader, Stripe or the database before the caller is known.
     const fns = exportedAsyncFunctions(billingActionsSource);
-    expect(fns.map((fn) => fn.name).sort()).toEqual(["myPlanStamp", "openPortal", "readMyPlan", "refreshMyPlan", "startCheckout"]);
+    expect(fns.map((fn) => fn.name).sort()).toEqual(["moveUpOffer", "myPlanStamp", "openPortal", "readMyPlan", "refreshMyPlan", "startCheckout", "startMoveUp"]);
     for (const fn of fns) {
       const authIndex = fn.body.indexOf("await auth()");
       expect(authIndex, `${fn.name} never calls await auth()`).toBeGreaterThanOrEqual(0);
-      for (const later of ["requireEntitlements(", "paymentIsOpen(", "billingDepsForServer(", "startCheckoutFor(", "syncForOwner(", "headers("]) {
+      for (const later of [
+        "requireEntitlements(",
+        "paymentIsOpen(",
+        "billingDepsForServer(",
+        "moveUpStripeForServer(",
+        "startCheckoutFor(",
+        "moveUpOfferFor(",
+        "startMoveUpFor(",
+        "syncForOwner(",
+        "headers(",
+      ]) {
         const at = fn.body.indexOf(later);
         if (at >= 0) expect(authIndex, `${fn.name} reaches ${later}) before await auth()`).toBeLessThan(at);
       }
@@ -243,6 +253,10 @@ describe("ownership (D-11's counterpart: never trust client-supplied identity)",
     expect(fns.find((fn) => fn.name === "readMyPlan")!.params.trim()).toBe("");
     expect(fns.find((fn) => fn.name === "openPortal")!.params).toBe("page: unknown, returnTo: unknown");
     expect(fns.find((fn) => fn.name === "startCheckout")!.params).toBe("lookupKey: unknown, agreed: unknown, wordsVersion: unknown, returnTo: unknown");
+    // Moving up (plan 29-06): the browser names no plan, no price and no amount. It sends its yes, the version of the
+    // words it showed, the page to come back to, and its time zone, which only decides how a day is written.
+    expect(fns.find((fn) => fn.name === "moveUpOffer")!.params).toBe("timeZone: unknown");
+    expect(fns.find((fn) => fn.name === "startMoveUp")!.params).toBe("agreed: unknown, wordsVersion: unknown, returnTo: unknown, timeZone: unknown");
   });
 
   it("app/actions/display-name.ts exports exactly the expected action and no others", () => {
