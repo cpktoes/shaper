@@ -7,9 +7,9 @@ import { describe, expect, it } from "vitest";
 import { BOARD_FILE_ACCEPT } from "@/lib/models/board-file";
 import { YOUR_DATA_CLASSES } from "./your-data-classes";
 import { YOUR_DATA_COPY } from "./your-data-copy";
-import { ImportDesignsView, doneLineTotals, type ImportDesignsViewProps, type ImportPreview } from "./import-designs-view";
+import { ImportDesignsView, ImportLeftOutList, ImportNameField, leftOutAfterImport, nameToSend, type ImportDesignsViewProps, type ImportPreview } from "./import-designs-view";
 import { importShowsList, tickRows, ticksAfterRefit, ticksFilledToRoom, type ImportTicks } from "./import-designs-view";
-import { importFit, tickableKeys, type ImportCandidate, type ImportRoom } from "@/lib/account/import-designs";
+import { importFit, tickableKeys, type ImportCandidate, type ImportLeftOut, type ImportRoom } from "@/lib/account/import-designs";
 import { LIMITS, type TierId } from "@/lib/entitlements/tier-table";
 import { PRICING_ROUTE } from "@/lib/pricing/pricing-route";
 
@@ -473,54 +473,230 @@ describe("the section and the ticks, on the source", () => {
   });
 });
 
-/**
- * Phase 28 (plan 28-05): with a saved-board limit in force an import can leave boards out. Until plan 28-09 draws its
- * own list of them, their names stand in the done line where boards that could not be added are already listed. The
- * line is compared with the copy's own answer, so no sentence is typed here.
- */
-describe("the done line when a limit left boards out (Phase 28, until plan 28-09 draws its own list)", () => {
-  const LEFT_OUT = [
-    { name: "Daily Driver", reason: "room" as const },
-    { name: "Log 9'4\"", reason: "name" as const },
-  ];
+describe("a row left out for its name (D-10, D-21)", () => {
+  const used = roomFor("low", 6, { private: LIMITS.low.privateBoards });
 
-  it("still says how many were added, and names the two left-out boards where boards that couldn't be added are listed", () => {
-    const totals = { added: 2, alreadyThere: 1, copies: 0, failed: [], leftOut: LEFT_OUT };
-    const line = IMPORT.done(doneLineTotals(totals));
-    // The same line the copy writes for two boards that could not be added, so nothing about its layout is new.
-    expect(line).toBe(IMPORT.done({ added: 2, alreadyThere: 1, copies: 0, failed: ["Daily Driver", "Log 9'4\""] }));
-    expect(line.startsWith(IMPORT.done({ added: 2, alreadyThere: 1, copies: 0, failed: [] }))).toBe(true);
-    expect(line).toContain("Daily Driver");
-    expect(line).toContain("Log 9'4\"");
-    // Drawn as the status line, in the warning ink a line with boards that could not be added already takes.
-    const markup = render({ status: { text: line, tone: "warning" } });
-    expect(text(markup)).toContain(line);
-    expect(tags(markup, "p").find((tag) => tag.includes('role="status"'))).toContain("text-surf-warning-ink");
+  it("is unticked, says why, and has a name box holding the board's name; no other row has one", () => {
+    const markup = renderTicks(ticksOf(candidatesOf(3, [2]), used));
+    const rows = rowsOf(markup);
+    expect(rows.map((row) => row.nameBox)).toEqual([false, true, false]);
+    expect(rows[1]).toMatchObject({ ticked: false, disabled: true });
+    expect(rows[1].words).toContain(CHOOSE.rowReason("name", false));
+    const box = tags(markup, "input").find((tag) => tag.includes("data-import-row-name"))!;
+    expect(box).toContain('value="Board 2"');
+    expect(box).toContain(`aria-label="${CHOOSE.renameLabel("Board 2")}"`);
+    expect(box).toContain("coarse:min-h-11");
+    // 16-dot text, so an iPhone does not zoom the page when the box takes focus.
+    expect(box).toContain("text-base");
   });
 
-  it("boards that couldn't be read come first, then the ones left out, each once", () => {
-    const totals = { added: 0, alreadyThere: 0, copies: 0, failed: ["board 3"], leftOut: LEFT_OUT };
-    expect(doneLineTotals(totals).failed).toEqual(["board 3", "Daily Driver", "Log 9'4\""]);
-    // The totals handed in are not changed.
-    expect(totals.failed).toEqual(["board 3"]);
+  it("one that fits as a private board keeps its tick and its word, with no reason and no name box", () => {
+    const [, row] = rowsOf(renderTicks(ticksOf(candidatesOf(3, [2]), roomFor("low", 6, { private: 1 }))));
+    expect(row).toMatchObject({ ticked: true, comesPrivate: true, nameBox: false });
+    expect(row.words).toBe(`Board 2 ${CHOOSE.comesPrivate}`);
   });
 
-  it("with nothing left out, or no limit in force, the line is exactly today's", () => {
-    for (const totals of [
-      { added: 3, alreadyThere: 9, copies: 9, failed: ["Fish"] },
-      { added: 3, alreadyThere: 9, copies: 9, failed: ["Fish"], leftOut: [] },
-    ]) {
-      expect(IMPORT.done(doneLineTotals(totals))).toBe(IMPORT.done({ added: 3, alreadyThere: 9, copies: 9, failed: ["Fish"] }));
+  it("given a name the Shop can show it can be ticked, and is ticked while there is room", () => {
+    const before = candidatesOf(3, [2]);
+    const after = before.map((c) => (c.key === "new-2" ? { ...c, name: "Log", unshowable: false } : c));
+    const ticked = ticksAfterRefit({ candidates: before, room: used }, firstTicks(before, used), { candidates: after, room: used });
+    const rows = rowsOf(renderTicks(ticksOf(after, used, ticked)));
+    expect(keysOf(rows)).toEqual(["new-1", "new-2", "new-3"]);
+    expect(rows[1]).toMatchObject({ words: "Log", nameBox: false });
+  });
+
+  it("when the Shop still can't show the new name nothing on the row changes, and the shaper's ticks stay", () => {
+    const before = candidatesOf(3, [2]);
+    const ticked = new Set(["new-3"]);
+    expect([...ticksAfterRefit({ candidates: before, room: used }, ticked, { candidates: before, room: used })]).toEqual(["new-3"]);
+  });
+
+  it("the board goes in under the name on its row: a copy's row keeps its Copy of, however the name was typed", () => {
+    expect(nameToSend("  Log  ", false)).toBe("Log");
+    expect(nameToSend("Copy of Log", false)).toBe("Copy of Log");
+    expect(nameToSend("Copy of Log", true)).toBe("Log");
+    expect(nameToSend("Log", true)).toBe("Log");
+    expect(nameToSend("   ", false)).toBeNull();
+    expect(nameToSend("Copy of ", true)).toBeNull();
+    // The section sends the row's own board, which carries the typed name.
+    const section = readStripped("components/account/import-designs-section.tsx");
+    expect(section).toMatch(/const sentRows = rows\s*\.filter\(\(row\) => ticked\.has\(row\.key\)\)/);
+    expect(section).toMatch(/sending = sentRows\.map\(\(row\) => row\.board\)/);
+  });
+
+  it("a row kept out twice over says its name first; with a new name it says no room, and a freed place lets it in", () => {
+    const room = roomFor("free", LIMITS.free.savedBoards - 2);
+    const before = candidatesOf(5, [4]);
+    const first = firstTicks(before, room);
+    const [, , third, fourth] = rowsOf(renderTicks(ticksOf(before, room, first)));
+    expect(third.words).toContain(CHOOSE.rowReason("room", false));
+    expect(fourth.words).toContain(CHOOSE.rowReason("name", false));
+    expect(fourth.nameBox).toBe(true);
+
+    const after = before.map((c) => (c.key === "new-4" ? { ...c, name: "Log", unshowable: false } : c));
+    const ticked = ticksAfterRefit({ candidates: before, room }, first, { candidates: after, room });
+    expect([...ticked].sort()).toEqual(["new-1", "new-2"]);
+    const renamed = rowsOf(renderTicks(ticksOf(after, room, ticked)))[3];
+    expect(renamed).toMatchObject({ disabled: true, nameBox: false });
+    expect(renamed.words).toBe(`Log ${CHOOSE.rowReason("room", false)}`);
+
+    expect(rowsOf(renderTicks(ticksOf(after, room, new Set(["new-1"]))))[3]).toMatchObject({ disabled: false, words: "Log" });
+  });
+
+  it("while the server is asked again Import waits and says so", () => {
+    const markup = renderTicks({ ...ticksOf(candidatesOf(3, [2]), used), checking: true });
+    expect(buttonNamed(markup, CHOOSE.checking)).toMatch(/\sdisabled=""/);
+  });
+});
+
+describe("a shaper with no display name (D-21)", () => {
+  const unnamed = roomFor("free", 0, { named: false });
+  const words = IMPORT.displayName;
+
+  it("is asked for one in the section, with a box and a Save, and every row says that is what it needs", () => {
+    const markup = renderTicks(ticksOf(candidatesOf(3), unnamed));
+    expect(markup).toContain("data-import-display-name");
+    expect(text(markup)).toContain(words.label);
+    expect(text(markup)).toContain(words.lead);
+    // Nothing is typed yet, so there is nothing to save.
+    expect(buttonNamed(markup, words.save)).toMatch(/\sdisabled=""/);
+    const rows = rowsOf(markup);
+    expect(keysOf(rows)).toEqual([]);
+    for (const row of rows) expect(row.words).toContain(CHOOSE.rowReason("private-room", true));
+  });
+
+  it("is not asked with a name, on a plan whose boards all start private, or with no limit in force", () => {
+    for (const ticks of [ticksOf(candidatesOf(3), roomFor("free", 0)), ticksOf(candidatesOf(3), roomFor("high", 0, { named: false })), null]) {
+      expect(renderTicks(ticks)).not.toContain("data-import-display-name");
     }
   });
 
-  it("the section hands its totals to the done line through it, and the view gains no control for it", () => {
-    const here = path.dirname(fileURLToPath(import.meta.url));
-    const section = readFileSync(path.join(here, "import-designs-section.tsx"), "utf8");
-    expect(section).toMatch(/COPY\.done\(doneLineTotals\(totals\)\)/);
-    // A call that fails for any reason but a signed-out one ends in the failure line the section already has; the
-    // display-name stop is one of those until plan 28-09 draws its field.
-    expect(section).not.toMatch(/no-display-name/);
+  it("the box is finger-sized with 16-dot text, and holds no more letters than a display name may", () => {
+    const markup = renderToStaticMarkup(createElement(ImportNameField, { onSave: async () => null }));
+    const box = tags(markup, "input")[0];
+    expect(box).toContain("coarse:min-h-11");
+    expect(box).toContain("text-base");
+    expect(box).toMatch(/maxLength="32"/i);
+  });
+
+  it("with a name saved, the first boards that fit are ticked", () => {
+    const three = candidatesOf(5);
+    const named = roomFor("free", 0);
+    const ticked = ticksAfterRefit({ candidates: three, room: unnamed }, new Set(), { candidates: three, room: named });
+    expect([...ticked]).toEqual(["new-1", "new-2", "new-3"]);
+  });
+
+  it("the name is saved the app's one way, the room is asked again, and the server's own stop shows the field and no failure line", () => {
+    const section = readStripped("components/account/import-designs-section.tsx");
+    expect(section).toMatch(/const \{ save \} = useCommunity\(\)/);
+    expect(section).toMatch(/await save\(name\)/);
+    const stop = section.indexOf('answer.reason === "no-display-name"');
+    expect(stop).toBeGreaterThan(-1);
+    expect(stop).toBeLessThan(section.indexOf("COPY.failed, \"warning\""));
+    for (const file of ["import-designs-section.tsx", "import-designs-view.tsx"]) {
+      expect(readFileSync(path.join(REPO_ROOT, "components/account", file), "utf8")).not.toContain("askForDisplayName");
+    }
+  });
+});
+
+describe("leftOutAfterImport: every board that did not come in and could not have (D-09)", () => {
+  const two = roomFor("free", LIMITS.free.savedBoards - 2);
+  const five = candidatesOf(5);
+  const entry = (n: number, reason: ImportLeftOut["reason"]): ImportLeftOut => ({ name: `Board ${n}`, reason });
+
+  it("no room: the three that could not be ticked, whichever two the shaper chose", () => {
+    expect(leftOutAfterImport(five, two, new Set(["new-1", "new-2"]), [])).toEqual([entry(3, "room"), entry(4, "room"), entry(5, "room")]);
+    expect(leftOutAfterImport(five, two, new Set(["new-2", "new-3"]), [])).toEqual([entry(1, "room"), entry(4, "room"), entry(5, "room")]);
+  });
+
+  it("a name the Shop can't show", () => {
+    const three = candidatesOf(3, [2]);
+    const room = roomFor("free", 0);
+    expect(leftOutAfterImport(three, room, firstTicks(three, room), [])).toEqual([entry(2, "name")]);
+  });
+
+  it("no private board left: the middle plan with all of them used and no display name", () => {
+    const room = roomFor("low", 6, { private: LIMITS.low.privateBoards, named: false });
+    expect(leftOutAfterImport(candidatesOf(2), room, new Set(), [])).toEqual([entry(1, "private-room"), entry(2, "private-room")]);
+  });
+
+  it("chosen off: with a place still free no board is listed, because each could have been ticked", () => {
+    expect(leftOutAfterImport(five, two, new Set(["new-1"]), [])).toEqual([]);
+  });
+
+  it("answered twice: a board the page already listed is listed once, with the server's reason", () => {
+    expect(leftOutAfterImport(five, two, new Set(["new-1", "new-2"]), [entry(4, "private-room")])).toEqual([
+      entry(3, "room"),
+      entry(4, "private-room"),
+      entry(5, "room"),
+    ]);
+  });
+
+  it("a ticked board the server left out comes after the page's own, with the server's reason", () => {
+    expect(leftOutAfterImport(five, two, new Set(["new-1", "new-2"]), [entry(2, "room")])).toEqual([
+      entry(3, "room"),
+      entry(4, "room"),
+      entry(5, "room"),
+      entry(2, "room"),
+    ]);
+  });
+
+  it("two boards with the same name are two lines, and the server's word goes to the one that was sent", () => {
+    const twins = five.map((c) => (c.key === "new-2" || c.key === "new-4" ? { ...c, name: "Log" } : c));
+    const chosen = new Set(["new-1", "new-2"]);
+    expect(leftOutAfterImport(twins, two, chosen, [])).toEqual([entry(3, "room"), { name: "Log", reason: "room" }, entry(5, "room")]);
+    expect(leftOutAfterImport(twins, two, chosen, [{ name: "Log", reason: "name" }])).toEqual([
+      entry(3, "room"),
+      { name: "Log", reason: "room" },
+      entry(5, "room"),
+      { name: "Log", reason: "name" },
+    ]);
+  });
+
+  it("an entry that matches no board is listed as the server gave it", () => {
+    expect(leftOutAfterImport(candidatesOf(1), roomFor("free", 0), new Set(["new-1"]), [{ name: "Elsewhere", reason: "room" }])).toEqual([
+      { name: "Elsewhere", reason: "room" },
+    ]);
+  });
+
+  it("all fit, all ticked and none left out: nothing, and no list is drawn", () => {
+    const room = roomFor("free", 0);
+    const pair = candidatesOf(2);
+    expect(leftOutAfterImport(pair, room, firstTicks(pair, room), [])).toEqual([]);
+    expect(render({ status: { text: "Added 2 boards", tone: "plain" }, leftOut: [] })).toBe(
+      render({ status: { text: "Added 2 boards", tone: "plain" } }),
+    );
+    expect(render({ leftOut: [] })).not.toContain("data-import-left-out");
+  });
+});
+
+describe("after Import: the done line, then the boards left out (D-09)", () => {
+  const LEFT_OUT: ImportLeftOut[] = [
+    { name: "Daily Driver", reason: "room" },
+    { name: "Log 9'4\"", reason: "name" },
+    { name: "Egg", reason: "room" },
+  ];
+  const totals = { added: 2, alreadyThere: 1, copies: 0, failed: [], leftOut: LEFT_OUT };
+
+  // Plan 28-05's stopgap wrote these names into the done line, among boards that couldn't be read. They have a list now.
+  it("the done line says how many were added and nothing of the boards left out, which the list names under their reasons", () => {
+    const line = IMPORT.done(totals);
+    expect(line).toBe(IMPORT.done({ added: 2, alreadyThere: 1, copies: 0, failed: [] }));
+    const markup = render({ status: { text: line, tone: "plain" }, leftOut: LEFT_OUT });
+    const words = text(markup);
+    expect(words.indexOf(line)).toBeGreaterThan(-1);
+    expect(words.indexOf(IMPORT.leftOut.title(3))).toBeGreaterThan(words.indexOf(line));
+    const list = text(renderToStaticMarkup(createElement(ImportLeftOutList, { leftOut: LEFT_OUT }))).trim();
+    expect(list).toBe(
+      `${IMPORT.leftOut.title(3)} ${IMPORT.leftOut.reason("room", 2)} Daily Driver Egg ${IMPORT.leftOut.reason("name", 1)} Log 9'4"`,
+    );
+  });
+
+  it("the section draws what leftOutAfterImport answers from the ticks as they stood at the press", () => {
+    const section = readStripped("components/account/import-designs-section.tsx");
+    expect(section).toMatch(/leftOutAfterImport\(rows, room, ticked, [^)]*\)/);
+    expect(section).toMatch(/COPY\.done\(totals\)/);
+    expect(section + readStripped("components/account/import-designs-view.tsx")).not.toContain("doneLineTotals");
   });
 });
 

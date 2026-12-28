@@ -17,24 +17,31 @@
  * fit, and a row that can't be ticked says why. What fits, and why not, is `importFit`'s answer alone
  * (`lib/account/import-designs.ts`); this file only draws it, and the server decides every board again. A limit is
  * words and boxes here, never a padlock: a shaper's own data is never locked.
+ *
+ * A board left out for its name can be given another on its row, a shaper with no display name gives one right here
+ * (`ImportNameField`), and after Import the page names every board that did not come in and could not have
+ * (`ImportLeftOutList`).
  */
 
 import Link from "next/link";
-import { memo, type Ref } from "react";
+import { memo, useId, useState, type FormEvent, type Ref } from "react";
 import {
+  IMPORT_NAME_MAX_CHARS,
+  boardCopyName,
   canTickMore,
   importFit,
   tickableKeys,
   type ImportCandidate,
   type ImportLeftOut,
   type ImportRoom,
-  type ImportTotals,
 } from "@/lib/account/import-designs";
 import { nextTierOf } from "@/lib/entitlements/board-limits";
 import { BOARD_FILE_ACCEPT } from "@/lib/models/board-file";
 import { YOUR_DATA_CLASSES as CLASSES } from "@/components/account/your-data-classes";
 import { YOUR_DATA_COPY } from "@/components/account/your-data-copy";
+import type { DisplayNameSave } from "@/components/community-provider";
 import { PRICING_ROUTE } from "@/lib/pricing/pricing-route";
+import { DISPLAY_NAME_MAX } from "@/lib/shop/display-name-limit";
 
 const COPY = YOUR_DATA_COPY.import;
 
@@ -84,11 +91,22 @@ export interface ImportDesignsViewProps {
   onTick?: (key: string, ticked: boolean) => void;
   onTickAll?: () => void;
   onUntickAll?: () => void;
+  /** A row's name box was left with this typed in it. Keeps its identity from draw to draw, like `onTick`. */
+  onRename?: (key: string, typed: string) => void;
+  /** Saves a display name: null once it is saved, or why it was not. */
+  onSaveDisplayName?: (name: string) => Promise<DisplayNameRefused | null>;
+  /** The boards the last import left out, listed under the line that ends it. */
+  leftOut?: readonly ImportLeftOut[];
   /** See Plans was pressed: the caller closes whatever stands over the page. */
   onSeePlans?: () => void;
 }
 
+/** Why a display name was not saved. */
+export type DisplayNameRefused = Extract<DisplayNameSave, { ok: false }>["reason"];
+
 const NOTHING = () => {};
+const NO_NAME_SAVED = () => Promise.resolve<DisplayNameRefused | null>("failed");
+const NONE_LEFT_OUT: readonly ImportLeftOut[] = [];
 
 /** One row of the tick list as it stands: ticked or not, whether it could be, and what it has to say. */
 export interface ImportTickRowState {
@@ -181,20 +199,116 @@ export function ticksAfterRefit(before: ImportChoice, ticked: ReadonlySet<string
 }
 
 /**
- * An import's totals as the done line reads them (Phase 28, plan 28-05). With a saved-board limit in force an import
- * can leave boards out, and until plan 28-09 draws its own list of them with their reasons, their names stand where
- * boards that could not be added are already listed: after the ones that couldn't be read. With nothing left out the
- * totals are handed back as they came, so the line is exactly what it always was.
+ * Every board that did not come in and could not have, each once, with the one reason to tell the shaper (D-09). Reading
+ * the server's list alone is not enough: only the ticked boards are sent, so it never hears of the ones that could not
+ * be ticked. `candidates`, `room` and `ticked` are as they stood when Import was pressed.
+ *
+ * First the page's own, in the file's order: every row left unticked that could not have been ticked, with the fit
+ * rule's reason for it. A row that could have been ticked and was not is the shaper's own choice and is not here. Then
+ * the boards the server left out. Each of its entries is matched to one board by name, a ticked one first because those
+ * are what was sent: a board the page already named is not named twice and takes the server's reason, and an entry that
+ * matches none stands as the server gave it. So two boards with one name are two lines, and one board is never two.
  */
-export function doneLineTotals(totals: ImportTotals): ImportTotals {
-  const leftOut = totals.leftOut ?? [];
-  if (leftOut.length === 0) return totals;
-  return { ...totals, failed: [...totals.failed, ...leftOut.map((board) => board.name)] };
+export function leftOutAfterImport(
+  candidates: readonly ImportCandidate[],
+  room: ImportRoom,
+  ticked: ReadonlySet<string>,
+  fromServer: readonly ImportLeftOut[],
+): ImportLeftOut[] {
+  const byPage = new Map<string, ImportLeftOut>();
+  for (const { key, name, reason } of tickRows(candidates, room, ticked)) {
+    if (reason !== null) byPage.set(key, { name, reason });
+  }
+  const sentFirst = [
+    ...candidates.filter((candidate) => ticked.has(candidate.key)),
+    ...candidates.filter((candidate) => !ticked.has(candidate.key)),
+  ];
+  const matched = new Set<string>();
+  const after: ImportLeftOut[] = [];
+  for (const entry of fromServer) {
+    const board = sentFirst.find((candidate) => candidate.name === entry.name && !matched.has(candidate.key));
+    if (board !== undefined) matched.add(board.key);
+    if (board !== undefined && byPage.has(board.key)) byPage.set(board.key, entry);
+    else after.push(entry);
+  }
+  return [...byPage.values(), ...after];
+}
+
+/** What a copy's name begins with, exactly as the server writes it. */
+const COPY_PREFIX = boardCopyName("");
+
+/**
+ * The board's name to send for what was typed on its row, or null when there is no name in it. A copy always goes in as
+ * "Copy of …", which is put there when the board is saved, so those words are taken off a copy's typed name first.
+ */
+export function nameToSend(typed: string, copy: boolean): string | null {
+  const name = typed.trim();
+  const own = copy && `${name} `.startsWith(COPY_PREFIX) ? name.slice(COPY_PREFIX.length).trim() : name;
+  return own === "" ? null : own;
+}
+
+/**
+ * Is a display name asked for in the section (D-21)? Only when the server's room says the account has none, on a plan
+ * whose boards start in the Shop, and the file has a board to bring in.
+ */
+function asksDisplayName({ candidates, room }: ImportTicks): boolean {
+  return candidates.length > 0 && !room.named && !room.startsPrivate;
 }
 
 /** True when Import would write nothing: no new board, and no copies asked for. */
 export function importWritesNothing(preview: ImportPreview): boolean {
   return preview.addNames.length === 0 && !(preview.includeCopies && preview.alreadyThere > 0);
+}
+
+/** A typed field on this page: 16-dot text, so an iPhone does not zoom the page when it takes focus. */
+const FIELD_CLASS =
+  "min-h-9 w-full max-w-xs rounded-md border border-surf-line bg-surf-panel px-3 text-base text-surf-ink outline-none " +
+  "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-surf-accent-ink disabled:opacity-60 coarse:min-h-11";
+
+/**
+ * The name box on a row the Shop's rule left out (D-21). What is typed is the row's own until the box is left, or Enter
+ * is pressed; only then is the server asked whether the Shop can show it. A name it can't show stays in the box to fix.
+ */
+function ImportRowName({
+  rowKey,
+  name,
+  disabled,
+  onRename,
+}: {
+  rowKey: string;
+  name: string;
+  disabled: boolean;
+  onRename: (key: string, typed: string) => void;
+}) {
+  const [typed, setTyped] = useState(name);
+  const hintId = useId();
+  return (
+    <div className="flex flex-col gap-1 pb-2 pl-6">
+      <p id={hintId} className="text-xs text-surf-ink-muted">
+        {COPY.choose.renameHint}
+      </p>
+      <input
+        type="text"
+        data-import-row-name
+        aria-label={COPY.choose.renameLabel(name)}
+        aria-describedby={hintId}
+        maxLength={IMPORT_NAME_MAX_CHARS}
+        autoComplete="off"
+        spellCheck={false}
+        value={typed}
+        disabled={disabled}
+        onChange={(event) => setTyped(event.target.value)}
+        onBlur={() => {
+          if (typed.trim() === "") setTyped(name);
+          else if (typed.trim() !== name) onRename(rowKey, typed);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") event.currentTarget.blur();
+        }}
+        className={FIELD_CLASS}
+      />
+    </div>
+  );
 }
 
 interface ImportTickRowProps {
@@ -205,7 +319,11 @@ interface ImportTickRowProps {
   /** What the row says beside its name, or null for nothing. */
   word: string | null;
   comesPrivate: boolean;
+  /** Left out for its name, so it is offered another. */
+  nameBox: boolean;
+  importing: boolean;
   onTick: (key: string, ticked: boolean) => void;
+  onRename: (key: string, typed: string) => void;
 }
 
 /**
@@ -220,7 +338,10 @@ const ImportTickRow = memo(function ImportTickRow({
   disabled,
   word,
   comesPrivate,
+  nameBox,
+  importing,
   onTick,
+  onRename,
 }: ImportTickRowProps) {
   return (
     <li
@@ -247,6 +368,7 @@ const ImportTickRow = memo(function ImportTickRow({
           </span>
         )}
       </label>
+      {nameBox ? <ImportRowName rowKey={rowKey} name={name} disabled={importing} onRename={onRename} /> : null}
     </li>
   );
 });
@@ -257,6 +379,7 @@ interface ImportTickListProps {
   onTick: (key: string, ticked: boolean) => void;
   onTickAll: () => void;
   onUntickAll: () => void;
+  onRename: (key: string, typed: string) => void;
   onSeePlans: () => void;
 }
 
@@ -266,7 +389,15 @@ interface ImportTickListProps {
  * them stay in reach however long the file is. The list takes about half the screen's height at most, a little less on
  * a short one, and scrolls inside its own box.
  */
-export function ImportTickList({ ticks, importing, onTick, onTickAll, onUntickAll, onSeePlans }: ImportTickListProps) {
+export function ImportTickList({
+  ticks,
+  importing,
+  onTick,
+  onTickAll,
+  onUntickAll,
+  onRename,
+  onSeePlans,
+}: ImportTickListProps) {
   const { candidates, copies, room, ticked } = ticks;
   const words = COPY.choose;
   const rows = tickRows(candidates, room, ticked);
@@ -340,10 +471,117 @@ export function ImportTickList({ ticks, importing, onTick, onTickAll, onUntickAl
                   : null
             }
             comesPrivate={row.comesPrivate}
+            nameBox={row.reason === "name"}
+            importing={importing}
             onTick={onTick}
+            onRename={onRename}
           />
         ))}
       </ul>
+    </div>
+  );
+}
+
+/**
+ * The display name, asked for in the section itself and never in the app's own pop-up (D-21): this page lives inside
+ * Clerk's account panel, which keeps the keyboard to itself, so a pop-up under it would take no typing. A refused name
+ * says why in the app's own words and stays in the box to fix.
+ */
+export function ImportNameField({
+  disabled = false,
+  onSave,
+}: {
+  disabled?: boolean;
+  onSave: (name: string) => Promise<DisplayNameRefused | null>;
+}) {
+  const [typed, setTyped] = useState("");
+  const [refused, setRefused] = useState<DisplayNameRefused | null>(null);
+  const [saving, setSaving] = useState(false);
+  const words = COPY.displayName;
+  const fieldId = useId();
+  const empty = typed.trim() === "";
+
+  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (empty || saving || disabled) return;
+    setSaving(true);
+    const answer = await onSave(typed);
+    setSaving(false);
+    setRefused(answer);
+  };
+
+  return (
+    <form data-import-display-name onSubmit={(event) => void onSubmit(event)} className="flex flex-col gap-1 pt-1">
+      <p id={`${fieldId}-lead`} className="text-sm text-surf-ink">
+        {words.lead}
+      </p>
+      <label htmlFor={fieldId} className="pt-1 text-sm font-semibold text-surf-ink">
+        {words.label}
+      </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          id={fieldId}
+          type="text"
+          maxLength={DISPLAY_NAME_MAX}
+          autoComplete="nickname"
+          autoCapitalize="words"
+          spellCheck={false}
+          value={typed}
+          disabled={disabled}
+          aria-describedby={`${fieldId}-lead`}
+          aria-invalid={(refused !== null && refused !== "failed") || undefined}
+          onChange={(event) => {
+            setTyped(event.target.value);
+            setRefused(null);
+          }}
+          className={FIELD_CLASS}
+        />
+        <button
+          type="submit"
+          disabled={disabled || empty || saving}
+          className={`${CLASSES.buttonBase} ${CLASSES.outlinedButton}`}
+        >
+          {words.save}
+        </button>
+      </div>
+      {refused === null ? null : (
+        <p role="alert" data-reason={refused} className="text-sm text-surf-warning-ink">
+          {words.refusal(refused)}
+        </p>
+      )}
+    </form>
+  );
+}
+
+const REASONS: readonly ImportLeftOut["reason"][] = ["room", "name", "private-room"];
+
+/**
+ * The boards an import left out, by name under their reasons (D-09): what `leftOutAfterImport` answers, one line a
+ * board. A long list scrolls inside its own box. With none left out nothing is drawn.
+ */
+export function ImportLeftOutList({ leftOut }: { leftOut: readonly ImportLeftOut[] }) {
+  if (leftOut.length === 0) return null;
+  const words = COPY.leftOut;
+  const groups = REASONS.map((reason) => ({ reason, boards: leftOut.filter((board) => board.reason === reason) }));
+  return (
+    <div data-import-left-out className="flex flex-col gap-2 text-sm text-surf-ink">
+      <p className="font-medium text-surf-warning-ink">{words.title(leftOut.length)}</p>
+      <div className="flex max-h-[50dvh] flex-col gap-2 overflow-y-auto">
+        {groups.map(({ reason, boards }) =>
+          boards.length === 0 ? null : (
+            <div key={reason} data-import-left-out-reason={reason}>
+              <p>{words.reason(reason, boards.length)}</p>
+              <ul className="list-disc pl-5">
+                {boards.map((board, i) => (
+                  <li key={i} className="break-words">
+                    {board.name}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ),
+        )}
+      </div>
     </div>
   );
 }
@@ -360,6 +598,9 @@ export function ImportDesignsView({
   onTick = NOTHING,
   onTickAll = NOTHING,
   onUntickAll = NOTHING,
+  onRename = NOTHING,
+  onSaveDisplayName = NO_NAME_SAVED,
+  leftOut = NONE_LEFT_OUT,
   onSeePlans = NOTHING,
 }: ImportDesignsViewProps) {
   const preview = step.kind === "preview" || step.kind === "importing" ? step.preview : null;
@@ -429,6 +670,9 @@ export function ImportDesignsView({
             </label>
           ) : null}
           {nothingToAdd ? <p className={CLASSES.body}>{COPY.nothingToAdd}</p> : null}
+          {ticks !== null && asksDisplayName(ticks) ? (
+            <ImportNameField disabled={importing} onSave={onSaveDisplayName} />
+          ) : null}
           {list === null ? null : (
             <ImportTickList
               ticks={list}
@@ -436,6 +680,7 @@ export function ImportDesignsView({
               onTick={onTick}
               onTickAll={onTickAll}
               onUntickAll={onUntickAll}
+              onRename={onRename}
               onSeePlans={onSeePlans}
             />
           )}
@@ -446,7 +691,11 @@ export function ImportDesignsView({
               disabled={importing || !canImport || ticks?.checking === true}
               className={`${CLASSES.buttonBase} ${CLASSES.accentButton}`}
             >
-              {step.kind === "importing" ? COPY.importing(step.done, step.total) : COPY.importButton}
+              {step.kind === "importing"
+                ? COPY.importing(step.done, step.total)
+                : ticks?.checking === true
+                  ? COPY.choose.checking
+                  : COPY.importButton}
             </button>
             <button
               type="button"
@@ -469,6 +718,7 @@ export function ImportDesignsView({
       >
         {status?.text ?? ""}
       </p>
+      <ImportLeftOutList leftOut={leftOut} />
     </section>
   );
 }

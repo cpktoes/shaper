@@ -1,7 +1,9 @@
+import type { DisplayNameSave } from "@/components/community-provider";
 import { LIMIT_COPY } from "@/components/limits/limit-copy";
 import { IMPORT_MAX_BOARDS, type ImportLeftOut, type ImportTotals } from "@/lib/account/import-designs";
 import { CONTACT_ADDRESS } from "@/lib/contact/message";
 import { TIER_NAMES, type TierId } from "@/lib/entitlements/tier-table";
+import { SHOP_COPY } from "@/lib/shop/shop-copy";
 import { BOARD_FILE_MAX_BYTES } from "@/lib/models/board-file";
 
 /** "board" or "boards". */
@@ -96,6 +98,34 @@ export const YOUR_DATA_COPY = Object.freeze({
         if (reason === "room") return "No room left.";
         if (reason === "name") return "The Shop can't show this name.";
         return needsDisplayName ? "Needs a display name." : "No private board left.";
+      },
+      /** Over the name box on a row the Shop's rule left out (D-21), and the box's own spoken label. */
+      renameHint: "Give it another name to add it.",
+      renameLabel: (name: string) => `Another name for ${name}`,
+      /** On Import while the server is being asked again. */
+      checking: "Checking…",
+    }),
+    /**
+     * The display name, asked for in the section itself (D-21). The label, Save and every refusal are the app's own
+     * words for them, read from the Shop's copy and never written again here.
+     */
+    displayName: Object.freeze({
+      label: SHOP_COPY.settings.label,
+      lead: "Your account has no display name yet, and the Shop shows one with every board. Pick one here and these boards can go in.",
+      save: SHOP_COPY.displayNameChoice.save,
+      refusal: (reason: Extract<DisplayNameSave, { ok: false }>["reason"]) => {
+        if (reason === "blocked-name") return SHOP_COPY.blockedName;
+        if (reason === "failed") return SHOP_COPY.rack.toggleFailed;
+        return SHOP_COPY.displayNameChoice[reason];
+      },
+    }),
+    /** The boards that did not come in and could not have, listed under the line that ends the import (D-09). */
+    leftOut: Object.freeze({
+      title: (count: number) => `${count} ${boards(count)} ${count === 1 ? "was" : "were"} left out.`,
+      reason: (reason: ImportLeftOut["reason"], count: number) => {
+        if (reason === "room") return "No room left on your plan:";
+        if (reason === "name") return `The Shop can't show ${count === 1 ? "this name" : "these names"}:`;
+        return `No room for ${count === 1 ? "a private board" : "private boards"}:`;
       },
     }),
     importButton: "Import",

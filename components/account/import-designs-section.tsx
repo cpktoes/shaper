@@ -12,20 +12,18 @@
  * 3. Import sends the boards a few at a time (`importBatches`, PC16), each call adding only what isn't
  *    on the account; Cancel sends nothing. The page ends with one plain line of what happened.
  *
- * Phase 28 (plan 28-05): with a saved-board limit in force the server can leave boards out, and names them. Their
- * names are carried through the totals and, until plan 28-09 draws its own list, stand in the done line where boards
- * that could not be added are already listed (`doneLineTotals`). A call the server stops for any reason but a
- * signed-out one ends in the failure line below, the stop for a missing display name included.
- *
- * Phase 28 (plan 28-09, D-09, D-22): while a limit is in force the same first question also brings back how much room
- * the plan has and which of the file's names the Shop can't show, and a file of two or more new boards becomes a tick
- * list. `importFit` picks the first ticks and allows every later one, only the ticked boards are sent, and the server
- * still decides each of them. When no room is answered (the new plans off or at interim, or a plan that couldn't be
- * read) nothing here differs from before: every board in the file is sent, as it always was.
+ * Phase 28 (D-09, D-10, D-21, D-22): while a saved-board limit is in force the same first question also brings back how
+ * much room the plan has and which of the file's names the Shop can't show, and a file of two or more new boards becomes
+ * a tick list. `importFit` picks the first ticks and allows every later one, only the ticked boards are sent, each under
+ * the name on its row, and the server still decides every one of them. A new name for a board, and a display name for the
+ * account, are both given here in the section; the server is then asked again, because only it knows which names the Shop
+ * can show. At the end the page names every board that could not come in. When no room is answered (the new plans off or
+ * at interim, or a plan that couldn't be read) nothing here differs from before: every board in the file is sent, as it
+ * always was.
  */
 
 import { useClerk } from "@clerk/nextjs";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { importMyDesigns, listMyBoardIds } from "@/app/actions/account";
 import {
   NO_IMPORT_TOTALS,
@@ -39,20 +37,24 @@ import {
   tickableKeys,
   type ImportBoard,
   type ImportCandidate,
+  type ImportLeftOut,
   type ImportRoom,
   type ImportTotals,
 } from "@/lib/account/import-designs";
 import { BOARD_FILE_MAX_BYTES } from "@/lib/models/board-file";
 import {
   ImportDesignsView,
-  doneLineTotals,
+  leftOutAfterImport,
+  nameToSend,
   ticksAfterRefit,
   ticksFilledToRoom,
+  type DisplayNameRefused,
   type ImportPreview,
   type ImportStatus,
   type ImportStep,
 } from "@/components/account/import-designs-view";
 import { YOUR_DATA_COPY } from "@/components/account/your-data-copy";
+import { useCommunity } from "@/components/community-provider";
 
 const COPY = YOUR_DATA_COPY.import;
 
@@ -65,8 +67,10 @@ interface LoadedFile {
   unreadable: string[];
   accountIds: ReadonlySet<string>;
   includeCopies: boolean;
-  /** The room the server answered, or null when no saved-board limit is in force. The three below it are only read then. */
+  /** The room the server answered, or null when no saved-board limit is in force; everything below is only read then. */
   room: ImportRoom | null;
+  /** The names given to boards on their rows, by the board's place in the file. */
+  renamed: ReadonlyMap<number, string>;
   /** The server's word on each name it has been handed: true when the Shop can't show it. */
   judged: ReadonlyMap<string, boolean>;
   ticked: ReadonlySet<string>;
@@ -82,7 +86,8 @@ interface FileRow extends ImportCandidate {
 
 /** The file's new boards in its order, then its copies when they are wanted, each under the name its row would take. */
 function rowsOf(file: LoadedFile): FileRow[] {
-  const plan = planImport(file.boards, file.accountIds, file.includeCopies);
+  const named = file.boards.map((board) => ({ ...board, name: file.renamed.get(board.position) ?? board.name }));
+  const plan = planImport(named, file.accountIds, file.includeCopies);
   const row = (copy: boolean) => (board: ImportBoard): FileRow => {
     const name = copy ? boardCopyName(board.name) : board.name;
     // Until a copy's own name has been judged, the original's answer stands in for it.
@@ -147,8 +152,10 @@ export function ImportDesignsSection() {
   const [loaded, setLoaded] = useState<LoadedFile | null>(null);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [status, setStatus] = useState<ImportStatus>(null);
+  const [leftOut, setLeftOut] = useState<readonly ImportLeftOut[]>([]);
   const lastToken = useRef(0);
   const { closeUserProfile } = useClerk();
+  const { save } = useCommunity();
 
   const stopWith = (text: string, tone: "plain" | "warning") => {
     setPhase("idle");
@@ -161,6 +168,7 @@ export function ImportDesignsSection() {
     if (inputRef.current) inputRef.current.value = "";
     if (file === null) return;
     setStatus(null);
+    setLeftOut([]);
     if (file.size > BOARD_FILE_MAX_BYTES) {
       stopWith(COPY.tooBig, "warning");
       return;
@@ -202,6 +210,7 @@ export function ImportDesignsSection() {
       accountIds: new Set(answer.ids),
       includeCopies: false,
       room: answer.room ?? null,
+      renamed: new Map(),
       judged: judgedWith(new Map(), read.boards.map((board) => board.name), answer),
       ticked: new Set(),
       asking: 0,
@@ -218,11 +227,19 @@ export function ImportDesignsSection() {
   /**
    * Asks the server again while the preview stands, about the names the rows now carry, and fits the ticks to its
    * answer. Import waits until it is back. An answer for a file that has gone changes nothing.
+   *
+   * `rename` is a board's new name, typed on its row: it is taken only when the server says the Shop can show it, and
+   * until then, and after a no, the row stays as it was.
    */
-  const askAgain = async (file: LoadedFile) => {
+  const askAgain = async (current: LoadedFile, rename?: { position: number; name: string }) => {
+    const withRename = (to: LoadedFile): LoadedFile =>
+      rename === undefined ? to : { ...to, renamed: new Map(to.renamed).set(rename.position, rename.name) };
+    const file = withRename(current);
     const update = (change: (current: LoadedFile) => LoadedFile) =>
       setLoaded((current) => (current !== null && current.token === file.token ? change(current) : current));
-    const names = rowsOf(file).map((row) => row.name);
+    const rows = rowsOf(file);
+    const names = rows.map((row) => row.name);
+    const newName = rows.find((row) => row.board.position === rename?.position)?.name;
     update((current) => ({ ...current, asking: current.asking + 1 }));
     let answer: Awaited<ReturnType<typeof listMyBoardIds>> | null;
     try {
@@ -242,15 +259,39 @@ export function ImportDesignsSection() {
     }
     const heard = answer;
     setStatus(null);
-    update((current) =>
-      refitted(current, {
+    update((current) => {
+      const next: LoadedFile = {
         ...current,
         accountIds: new Set(heard.ids),
         room: heard.room ?? null,
         judged: judgedWith(current.judged, names, heard),
         asking: current.asking - 1,
-      }),
-    );
+      };
+      const canShow = newName !== undefined && next.judged.get(newName) === false;
+      return refitted(current, canShow ? withRename(next) : next);
+    });
+  };
+
+  const handleRename = (key: string, typed: string) => {
+    if (loaded === null) return;
+    const row = rowsOf(loaded).find((candidate) => candidate.key === key);
+    const name = row === undefined ? null : nameToSend(typed, row.copy);
+    if (row === undefined || name === null || name === row.board.name) return;
+    void askAgain(loaded, { position: row.board.position, name });
+  };
+  // The rows are memoised, so they are handed one function that never changes and always calls the newest of these.
+  const newestRename = useRef(handleRename);
+  useEffect(() => {
+    newestRename.current = handleRename;
+  });
+  const onRename = useCallback((key: string, typed: string) => newestRename.current(key, typed), []);
+
+  /** Saves the display name the app's one way, then asks for the room again: with a name, boards can go in the Shop. */
+  const handleSaveDisplayName = async (name: string): Promise<DisplayNameRefused | null> => {
+    const answer = await save(name);
+    if (!answer.ok) return answer.reason;
+    if (loaded !== null) await askAgain(loaded);
+    return null;
   };
 
   const handleToggleCopies = (includeCopies: boolean) => {
@@ -285,16 +326,19 @@ export function ImportDesignsSection() {
   const handleImport = async () => {
     if (loaded === null) return;
     const { includeCopies, room, ticked } = loaded;
+    const rows = rowsOf(loaded);
     let sending: readonly ImportBoard[] = loaded.boards;
     let leftAlone = 0;
     if (room !== null) {
       // Only the ticked boards are sent. The ones already on the account that are not going in as copies stay behind,
       // and are still counted in the line that ends the import, as they always were.
-      const rows = rowsOf(loaded);
-      const chosen = new Set(rows.filter((row) => ticked.has(row.key)).map((row) => row.board.position));
-      const fresh = new Set(rows.filter((row) => !row.copy).map((row) => row.board.position));
-      sending = loaded.boards.filter((board) => chosen.has(board.position));
-      leftAlone = loaded.boards.filter((board) => !chosen.has(board.position) && !fresh.has(board.position)).length;
+      const sentRows = rows
+        .filter((row) => ticked.has(row.key))
+        .sort((a, b) => a.board.position - b.board.position);
+      sending = sentRows.map((row) => row.board);
+      const newBoards = rows.filter((row) => !row.copy).length;
+      const sentCopies = sentRows.filter((row) => row.copy).length;
+      leftAlone = loaded.boards.length - newBoards - sentCopies;
     }
     setPhase("importing");
     setProgress({ done: 0, total: sending.length });
@@ -313,6 +357,14 @@ export function ImportDesignsSection() {
           return;
         }
         const addedSoFar = totals.added + totals.copies;
+        if (answer.reason === "no-display-name" && addedSoFar === 0) {
+          // Nothing was written, and a display name is all that is missing: back to the preview, which asks for one.
+          const unnamed: LoadedFile = { ...loaded, room: room === null ? null : { ...room, named: false } };
+          setLoaded(refitted(loaded, unnamed));
+          setPhase("preview");
+          await askAgain(unnamed);
+          return;
+        }
         stopWith(addedSoFar > 0 ? COPY.partial(addedSoFar) : COPY.failed, "warning");
         return;
       }
@@ -320,9 +372,9 @@ export function ImportDesignsSection() {
       sent += batch.length;
       setProgress({ done: sent, total: sending.length });
     }
-    // A board left out is said in the warning ink, like one that couldn't be read.
-    const anyNotAdded = doneLineTotals(totals).failed.length > 0;
-    stopWith(COPY.done(doneLineTotals(totals)), anyNotAdded ? "warning" : "plain");
+    stopWith(COPY.done(totals), totals.failed.length > 0 ? "warning" : "plain");
+    const refused = totals.leftOut ?? [];
+    setLeftOut(room === null ? refused : leftOutAfterImport(rows, room, ticked, refused));
   };
 
   const handleCancel = () => {
@@ -371,6 +423,9 @@ export function ImportDesignsSection() {
       onTick={handleTick}
       onTickAll={handleTickAll}
       onUntickAll={handleUntickAll}
+      onRename={onRename}
+      onSaveDisplayName={handleSaveDisplayName}
+      leftOut={leftOut}
       // Clerk's account panel is its own layer: closed, or it would stay open over the pricing page.
       onSeePlans={() => closeUserProfile()}
     />
