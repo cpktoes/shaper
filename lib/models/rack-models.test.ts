@@ -23,7 +23,15 @@ import { DEFAULT_FALLBACK_ROCKER } from "@/lib/geometry/rocker";
 import { inchesToMm, mm } from "@/lib/geometry/units";
 import { DEFAULT_VOLUME_SPEC } from "@/lib/geometry/volume";
 import { SNAPSHOT_BOARD_LENGTH_MM, buildSnapshot, type DesignSnapshotFields } from "./design-snapshot";
-import { rackBoardFigures, rackModelsAndDrops, rackModelsFromRows, type RackRow } from "./rack-models";
+import {
+  rackBoardArtOf,
+  rackBoardFigures,
+  rackBoardSummary,
+  rackModelsAndDrops,
+  rackModelsFromRows,
+  type RackRow,
+} from "./rack-models";
+import { RACK_STAND_IN_MAX_COUNT, standInRackRows } from "./rack-stand-in";
 
 /** WR-05: one saved board that can't be drawn drops only its own rack card, never the page. */
 
@@ -347,5 +355,84 @@ describe("a saved board's bottom reaches its rack card (Phase 17, D-24)", () => 
     expect(log).not.toHaveBeenCalled();
     expect(result.models[0].snapshot.bottom).toEqual(edge);
     expect(Number.isFinite(rackBoardFigures(result.models[0].snapshot).summary.volumeLitres)).toBe(true);
+  });
+});
+
+/**
+ * Phase 28 (D-19): the server sends each saved board's card numbers with the board, so a phone showing a hundred boards no
+ * longer works out a hundred boards' litres again. Where the numbers are worked out changed; the numbers did not. These
+ * cases hold that: what the server sends is exactly what the page used to work out from the same stored board.
+ */
+describe("a saved board carries its own card numbers from the server (Phase 28, D-19)", () => {
+  /** What the page used to work out for a saved board, from the board as it was read. */
+  const asThePageDid = (snapshot: DesignSnapshotFields) => rackBoardFigures(snapshot).summary;
+
+  const presetSnapshot = (preset: (typeof BOARD_PRESETS)[number]): DesignSnapshotFields => ({
+    ...presetDesignFields(preset),
+    volume: DEFAULT_VOLUME_SPEC,
+    finsImportTemplate: true,
+    railsImportFoilThickness: true,
+    boardName: preset.name,
+    finSystem: "fcs2",
+  });
+
+  const fishFields = presetSnapshot(BOARD_PRESETS.find((preset) => preset.id === "fish")!);
+  const fishBoard = designBottomBoard(
+    fishFields.outline,
+    buildOutline(fishFields.outline),
+    designSideProfile(fishFields, LIVE_DESIGN_RULES),
+    designFinPlacement(fishFields),
+  );
+  const CUT: DesignSnapshotFields = { ...fishFields, bottom: { ...DEFAULT_BOTTOM, tail: startingCut("tail", "Panel Vee", fishBoard) } };
+  const TOO_WIDE: DesignSnapshotFields = {
+    ...FIELDS,
+    blank: null,
+    outline: { ...FIELDS.outline, length: inchesToMm(72), widePointWidth: inchesToMm(31) },
+  };
+
+  const CASES: [string, DesignSnapshotFields][] = [
+    ...BOARD_PRESETS.map((preset): [string, DesignSnapshotFields] => [preset.name, presetSnapshot(preset)]),
+    ["a hand-set board", { ...FIELDS, blank: null }],
+    ["a board with a tail cut and its own fins", CUT],
+    ["a board too wide for its length", TOO_WIDE],
+  ];
+
+  it.each(CASES)("%s: the two halves together are the whole, and the board carries the same numbers", (_, fields) => {
+    const figures = rackBoardFigures(fields);
+    expect({ summary: rackBoardSummary(fields), art: rackBoardArtOf(fields) }).toEqual(figures);
+
+    const [model] = rackModelsFromRows([row("board", fields)], vi.fn());
+    expect(model.summary).toEqual(asThePageDid(model.snapshot));
+    expect(model.summary).toEqual(figures.summary);
+    // The numbers cross from the server to the page as plain data and arrive unchanged.
+    expect(JSON.parse(JSON.stringify(model.summary))).toEqual(model.summary);
+  });
+
+  it("the cases above are the boards they say they are: one really is cut, one really is held in", () => {
+    expect(bottomHasCut(CUT.bottom!)).toBe(true);
+    expect(rackBoardSummary(CUT).volumeLitres).toBeLessThan(rackBoardSummary(fishFields).volumeLitres);
+    const held = holdOutlineToLength(TOO_WIDE.outline);
+    expect(held).not.toBe(TOO_WIDE.outline);
+    // Both halves hold the outline first: the number is the held width, and the picture is the held outline's.
+    expect(rackBoardSummary(TOO_WIDE).widePointWidth).toBe(held.widePointWidth);
+    expect(rackBoardArtOf(TOO_WIDE)).toEqual(rackBoardArtOf({ ...TOO_WIDE, outline: held }));
+  });
+
+  // A hundred boards worked out twice over: it carries its own limit, as the practice rack's own checks do.
+  it("every board on the largest practice rack carries exactly the numbers the page used to work out", () => {
+    const log = vi.fn();
+    const models = rackModelsFromRows(standInRackRows(RACK_STAND_IN_MAX_COUNT), log);
+    expect(models).toHaveLength(RACK_STAND_IN_MAX_COUNT);
+    expect(log).not.toHaveBeenCalled();
+    for (const model of models) expect(model.summary, model.name).toEqual(asThePageDid(model.snapshot));
+  }, 60_000);
+
+  it("a board whose numbers can't be worked out is still dropped and logged by its id", () => {
+    const log = vi.fn();
+    const crafted = row("crafted", { ...FIELDS, outline: { ...FIELDS.outline, length: mm(500) } });
+    const result = rackModelsAndDrops([crafted, row("after", FIELDS)], log);
+    expect(result.dropped).toEqual(["crafted"]);
+    expect(result.models.map((model) => model.id)).toEqual(["after"]);
+    expect(String(log.mock.calls[0][0])).toContain("crafted");
   });
 });

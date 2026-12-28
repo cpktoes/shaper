@@ -14,9 +14,10 @@
  * Pure: no React, browser or database import, and never the blank catalogue's disk reader — the
  * presets' own blanks ship with the app in `preset-blanks`, which is all this reads.
  */
-import { presetDesignFields } from "@/lib/blanks/preset-blanks";
+import { PRESET_BLANKS, presetDesignFields } from "@/lib/blanks/preset-blanks";
+import type { BoardBlank } from "@/lib/geometry/blank";
 import { BOARD_PRESETS } from "@/lib/geometry/presets";
-import { inchesToMm } from "@/lib/geometry/units";
+import { inchesToMm, mm, type Mm } from "@/lib/geometry/units";
 import { DEFAULT_VOLUME_SPEC } from "@/lib/geometry/volume";
 import { buildSnapshot, type DesignSnapshotFields } from "./design-snapshot";
 import type { RackRow } from "./rack-models";
@@ -107,8 +108,27 @@ function presetFields(presetIndex: number, name: string): DesignSnapshotFields {
   };
 }
 
+/**
+ * The maker's blank a hand-set practice board sits in when the rack is asked to be heavy (Phase 28, D-19): of the
+ * catalogue blanks that ship with the app (the presets' own, so nothing is read from disk or the database), the shortest
+ * one at least as long as the board, or the longest of them when none is. The board sits centred on it. It is there for
+ * its weight, not to be shaped: a saved board carries its blank's own rows, which about doubles what travels to the page.
+ */
+function heavyBlank(fields: DesignSnapshotFields, boardLength: Mm): BoardBlank | null {
+  if (fields.blank === null) return null;
+  const byLength = [...PRESET_BLANKS.blanks].sort((a, b) => a.lengthMm - b.lengthMm);
+  const copy = byLength.find((blank) => blank.lengthMm >= boardLength) ?? byLength[byLength.length - 1];
+  return { ...fields.blank, copy, placement: mm(0) };
+}
+
+/** What a practice rack may be asked for beyond its number of boards. */
+export interface StandInRackOptions {
+  /** Phase 28 (D-19): every board carries a maker's blank, as a real shaper's boards do. Left out, today's rack. */
+  heavy?: boolean;
+}
+
 /** Row `i`'s name and design: the four presets first, then the hand-set recipes cycled. */
-function standInBoard(i: number): { name: string; fields: DesignSnapshotFields } {
+function standInBoard(i: number, heavy: boolean): { name: string; fields: DesignSnapshotFields } {
   if (i < BOARD_PRESETS.length) {
     const name = BOARD_PRESETS[i].name;
     return { name, fields: presetFields(i, name) };
@@ -118,9 +138,10 @@ function standInBoard(i: number): { name: string; fields: DesignSnapshotFields }
   const pass = Math.floor(handSetIndex / HAND_SET_RECIPES.length);
   const name = i === LONG_NAME_ROW ? STAND_IN_LONG_NAME : pass === 0 ? recipe.name : `${recipe.name} #${pass + 1}`;
   const fields = presetFields(recipe.preset, name);
+  const length = inchesToMm(recipe.inches);
   return {
     name,
-    fields: { ...fields, outline: { ...fields.outline, length: inchesToMm(recipe.inches) }, blank: null },
+    fields: { ...fields, outline: { ...fields.outline, length }, blank: heavy ? heavyBlank(fields, length) : null },
   };
 }
 
@@ -129,10 +150,14 @@ function standInBoard(i: number): { name: string; fields: DesignSnapshotFields }
  * one hour before the last, so the rack's automatic order is the list order. Deterministic — the
  * same count always gives the same boards. Every row passes `rackModelsFromRows` (the same check a
  * real saved board passes), proven for every count from 1 to 100 by `rack-stand-in.test.ts`.
+ *
+ * `heavy` puts a maker's blank on every board, the hand-set ones included, so `scripts/measure-rack.ts` can measure the
+ * heaviest rack a shaper could hold. Without it the rows are exactly what every browser test has always seen.
  */
-export function standInRackRows(count: number): RackRow[] {
+export function standInRackRows(count: number, options: StandInRackOptions = {}): RackRow[] {
+  const heavy = options.heavy === true;
   return Array.from({ length: count }, (_, i) => {
-    const { name, fields } = standInBoard(i);
+    const { name, fields } = standInBoard(i, heavy);
     const id = `stand-in-${String(i + 1).padStart(2, "0")}`;
     const updatedAt = new Date(NEWEST_SAVE_MS - i * HOUR_MS);
     const row: RackRow = { id, name, snapshot: JSON.parse(JSON.stringify(buildSnapshot(fields))), updatedAt };

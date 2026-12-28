@@ -14,6 +14,11 @@
  * browser. The models handed back still carry no picture: the browser works the art out again from
  * each board's own snapshot.
  *
+ * Phase 28 (D-19): each model does carry its card numbers (`summary`). Working out the litres is nearly
+ * all of the work, and a phone doing it again for a hundred boards stood still for about two seconds.
+ * They are worked out from the stored board on every request and stored nowhere, so they can never lag
+ * behind the board.
+ *
  * Pure: no React, browser or database import.
  */
 import { LIVE_DESIGN_RULES, designSideProfile, summarizeDesign, type DesignSummary, type DesignSummaryFields } from "@/lib/geometry/design";
@@ -46,6 +51,11 @@ export interface RackModel {
   id: string;
   name: string;
   snapshot: DesignSnapshotFields;
+  /**
+   * Phase 28 (D-19): the board's card numbers, worked out on the server from `snapshot` on every request, by the same
+   * function the page used to call (`rackBoardFigures`). The page prints these and never works a saved board's out again.
+   */
+  summary: DesignSummary;
   updatedAt: Date;
   /** True only when the stored value is exactly true: a locked board can't be changed by accident. */
   locked: boolean;
@@ -74,9 +84,19 @@ export interface RackBoardFigures {
 }
 
 /**
- * The one way a board's rack figures are worked out: its card numbers (`summarizeDesign`) and its
- * rack art from its own side profile (`designSideProfile` under the live rules) and its own outline.
- * Throws when either can't be worked out.
+ * The outline as the design pages draw it (quick 261113-si7's hold: a board too wide for its length, or with its wide
+ * point past a short board's window, is held in; the go-live review's IN-04, 2026-11-14). A hand-made board file can
+ * carry such a board, and its rack card must read and draw the same board the pages do. A board inside its size comes
+ * back as the very same object.
+ */
+function asDrawnOnThePages(fields: DesignSummaryFields): DesignSummaryFields {
+  const held = holdOutlineToLength(fields.outline);
+  return held === fields.outline ? fields : { ...fields, outline: held };
+}
+
+/**
+ * A board's card numbers: the first half of `rackBoardFigures`, and nearly all of its work. The server calls it for every
+ * saved board; the page only for the board not saved yet (through `rackBoardFigures`). Throws when they can't be worked out.
  *
  * Phase 17 (threat T-04-11): the board's own fins and FINS' Import Template box go into the summary
  * with it, because a tail cut's Deepest At follows the front fins exactly as FINS places them (D-03).
@@ -85,20 +105,31 @@ export interface RackBoardFigures {
  * board. A board saved without a bottom has none to pass — it reads flat, the fins are read nowhere,
  * and its card is what it always was.
  */
-export function rackBoardFigures(fields: DesignSummaryFields): RackBoardFigures {
-  // The outline as the design pages draw it (quick 261113-si7's hold: a board too wide for its length, or with its
-  // wide point past a short board's window, is held in — the go-live review's IN-04, 2026-11-14): a hand-made board
-  // file can carry such a board, and its rack card must read and draw the same board the pages do.
-  const held = holdOutlineToLength(fields.outline);
-  const asDrawn = held === fields.outline ? fields : { ...fields, outline: held };
-  const summary = summarizeDesign({
+export function rackBoardSummary(fields: DesignSummaryFields): DesignSummary {
+  const asDrawn = asDrawnOnThePages(fields);
+  return summarizeDesign({
     ...asDrawn,
     fins: asDrawn.fins,
     finsImportTemplate: asDrawn.finsImportTemplate,
     bottom: asDrawn.bottom,
   });
-  const art = buildRackBoardArt(designSideProfile(asDrawn, LIVE_DESIGN_RULES), buildOutline(asDrawn.outline));
-  return { summary, art };
+}
+
+/**
+ * A board's rack art, from its own side profile (`designSideProfile` under the live rules) and its own outline: the
+ * second half of `rackBoardFigures`, and the light one. Throws when it can't be worked out.
+ */
+export function rackBoardArtOf(fields: DesignSummaryFields): RackBoardArt {
+  const asDrawn = asDrawnOnThePages(fields);
+  return buildRackBoardArt(designSideProfile(asDrawn, LIVE_DESIGN_RULES), buildOutline(asDrawn.outline));
+}
+
+/**
+ * The one way a board's rack figures are worked out: its card numbers (`rackBoardSummary`) and its rack art
+ * (`rackBoardArtOf`), both from the outline the design pages draw. Throws when either can't be worked out.
+ */
+export function rackBoardFigures(fields: DesignSummaryFields): RackBoardFigures {
+  return { summary: rackBoardSummary(fields), art: rackBoardArtOf(fields) };
 }
 
 /** The boards that made the rack, and the ids of the ones left out, in the order they came. */
@@ -121,12 +152,14 @@ export function rackModelsAndDrops(
   const models = rows.flatMap((row) => {
     try {
       const snapshot = parseSnapshot(row.snapshot, options);
-      rackBoardFigures(snapshot);
+      // Both halves, so a board the rack can't draw is still dropped here; only the numbers travel to the page.
+      const { summary } = rackBoardFigures(snapshot);
       return [
         {
           id: row.id,
           name: row.name,
           snapshot,
+          summary,
           updatedAt: row.updatedAt,
           locked: row.locked === true,
           shop: rackShopState(row),

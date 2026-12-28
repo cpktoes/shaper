@@ -163,6 +163,36 @@ describe("standInRackRows", () => {
   });
 });
 
+describe("a heavy practice rack: every board in a maker's blank (Phase 28, D-19)", () => {
+  it("answers 100 rows that each pass the rack's own validation and each carry a blank, nothing logged", () => {
+    const log = vi.fn();
+    const models = rackModelsFromRows(standInRackRows(100, { heavy: true }), log);
+    expect(models).toHaveLength(100);
+    expect(log).not.toHaveBeenCalled();
+    for (const model of models) {
+      expect(model.snapshot.blank, model.name).not.toBeNull();
+      expect(model.snapshot.blank!.copy.stations.length, model.name).toBeGreaterThan(0);
+    }
+  }, 60_000);
+
+  it("changes nothing but the hand-set boards' blanks: same names, lengths and order", () => {
+    const plain = rackModelsFromRows(standInRackRows(20));
+    const heavy = rackModelsFromRows(standInRackRows(20, { heavy: true }));
+    const withoutBlank = (models: typeof plain) =>
+      models.map((model) => ({ ...model, summary: null, snapshot: { ...model.snapshot, blank: null } }));
+    expect(withoutBlank(heavy)).toEqual(withoutBlank(plain));
+    expect(heavy.slice(0, 4)).toEqual(plain.slice(0, 4));
+  });
+
+  it("without the choice the rows are exactly today's: the hand-set boards carry no blank", () => {
+    const rows = standInRackRows(100);
+    expect(standInRackRows(100, {})).toEqual(rows);
+    expect(standInRackRows(100, { heavy: false })).toEqual(rows);
+    const blanks = rackModelsFromRows(rows).map((model) => model.snapshot.blank !== null);
+    expect(blanks).toEqual(Array.from({ length: 100 }, (_, i) => i < BOARD_PRESETS.length));
+  });
+});
+
 describe("standInRowsWithLocks (quick 261008-lsy)", () => {
   it("marks exactly the named boards locked and leaves every other field alone", () => {
     const rows = standInRackRows(3);
