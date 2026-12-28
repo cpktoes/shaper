@@ -10,9 +10,9 @@ The founder's tick list for all of this, step by step, is `28-WALK.md`.
 
 ## Current Test
 
-number: 4
-name: Your phone, upright and sideways, with a 100-board rack.
-expected: Every button is easy to reach, and the wait feels all right.
+number: 6
+name: Mark up 28-WORDS.md and tick Things to decide, the Vercel preview setting included.
+expected: The words are approved or marked up, and previews are confirmed to need a Vercel sign-in.
 awaiting: user response
 
 ## Tests
@@ -32,8 +32,7 @@ result: pass (2026-12-28, on the computer, the founder: "the walk trough all loo
 
 ### 4. Your phone, upright and sideways, with a 100-board rack.
 expected: Every button is easy to reach, and the wait feels all right.
-result: [pending]
-note: the walk was on the computer; the phone is still to be asked for.
+result: pass (2026-12-28, on his phone over Wi-Fi, the founder: "phone walk all works good")
 
 ### 5. Your plan can't be read, the site until charging starts, switching plans, and the late-answer steps.
 expected: No limit is claimed; the interim site looks as today; no board changes on a switch; a late answer never touches another board.
@@ -47,9 +46,9 @@ note: the pricing heading changed on the walk (46044146). The Vercel preview set
 ## Summary
 
 total: 6
-passed: 4
+passed: 5
 issues: 1
-pending: 2
+pending: 1
 skipped: 0
 blocked: 0
 
