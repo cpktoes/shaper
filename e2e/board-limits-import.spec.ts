@@ -487,6 +487,8 @@ test.describe("on a phone, upright and on its side", () => {
         page,
       }, testInfo) => {
         test.skip(testInfo.project.name === "desktop", "a phone's own sizes and pointer");
+        // Reading a file of 500 boards alone takes the test server's iPhone engine 24 to 30 seconds (as bi11).
+        if (count > 100) test.setTimeout(240_000);
         await page.setViewportSize(size);
         // One board is left out for its name, so a name box is on the page too.
         await asShaper(page, "free");
