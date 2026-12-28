@@ -131,7 +131,7 @@ put off, not dropped. Each has the latest moment it can wait to.
 | BILL-07 | Phase 27 | Complete |
 | BILL-08 | Phase 29 | Pending |
 | BILL-09 | Phase 29 | Pending |
-| GRANT-03 | Phase 29 | Pending |
+| GRANT-03 | Phase 30 | Pending |
 | FOUND-01 | Phase 30 | Pending |
 | FOUND-02 | Phase 30 | Pending |
 | FOUND-03 | Phase 30 | Pending |
