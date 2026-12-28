@@ -7,6 +7,7 @@ import {
   IMPORT_NAME_MAX_CHARS,
   boardCopyName,
   importBatches,
+  importFit,
   orderWithImportedBoardsFirst,
   planImport,
   readDesignsFileText,
@@ -74,6 +75,18 @@ const HIGH: AccountRecord = { grantTier: "high", grantEndsAt: null };
 const LOW: AccountRecord = { grantTier: "low", grantEndsAt: null };
 /** The old Pro mark, as it was set by hand in Clerk. Since Phase 25 it decides nothing: only the account's record does. */
 const OLD_HAND_SET_MARK = { metadata: { plan: "pro" } };
+
+/**
+ * Phase 28 (plan 28-05): the practice limits a signed-out caller is played with on a test server. The real helper
+ * (`standInLimitsForRequest` in `lib/rack-stand-in-server.ts`) answers null in a production build, without the practice
+ * flag or the practice counts cookie, for a visitor, for a plan that couldn't be read and with the new plans off or at
+ * interim; `lib/models/rack-stand-in.test.ts` proves each of those. Here it is a fake each case sets, null unless said.
+ */
+// The type is named without an import line: `lib/models/rack-stand-in.test.ts` lists every file that imports the
+// practice rack's server file, and a test is not one of them.
+type StandInLimits = import("@/lib/rack-stand-in-server").StandInLimits;
+const standInLimitsForRequest = vi.hoisted(() => vi.fn<() => Promise<StandInLimits | null>>(async () => null));
+vi.mock("@/lib/rack-stand-in-server", () => ({ standInLimitsForRequest }));
 
 type Call = { method: string; args: unknown[] };
 const fake = vi.hoisted(() => {
@@ -297,6 +310,8 @@ beforeEach(() => {
   resolveCarryOverTipStyle.mockClear();
   resolveEntitlements.mockReset();
   accountRecordIs(null);
+  standInLimitsForRequest.mockReset();
+  standInLimitsForRequest.mockResolvedValue(null);
 });
 
 /** The file's boards as the page sends them. */
@@ -1011,5 +1026,134 @@ describe("Import my designs with a saved-board limit in force (Phase 28)", () =>
       expect(guardedWrites()).toEqual([]);
       expect(savedNow()).toBe(limit);
     });
+  });
+});
+
+/**
+ * Phase 28 (plan 28-05, T-28-26): the practice page can play a limited import signed out. On a test server alone, a
+ * signed-out caller with the practice counts is answered as a signed-in shaper with no boards and the practice room,
+ * so plan 28-09's tick list can be walked with no account and no database. Nothing is read from the database and
+ * nothing is written; without the practice limits both actions answer exactly as they always have.
+ */
+describe("the practice answer for a signed-out caller (Phase 28, test servers only)", () => {
+  const BLOCKED_NAME = "Sh1t Stick";
+  const NO_RECORD: AccountRecord | null = null;
+
+  /** The practice shaper: a plan from the real tier table with the new plans on, and the counts a test's cookie says. */
+  function practiceIs(record: AccountRecord | null, counts: { saved: number; private?: number }, named = true) {
+    const entitlements = entitlementsFor({ record, mode: "on", signedIn: true, view: null, now: new Date() });
+    const tier = entitlements.tier;
+    standInLimitsForRequest.mockResolvedValue({
+      limits: { savedBoards: LIMITS[tier].savedBoards, privateBoards: LIMITS[tier].privateBoards },
+      tier,
+      counts: { saved: counts.saved, private: counts.private ?? 0 },
+      named,
+      entitlements,
+    });
+  }
+  const roomOfPractice = (tier: TierId, saved: number, privateBoards: number, named: boolean): ImportRoom => ({
+    tier,
+    saved,
+    savedLimit: LIMITS[tier].savedBoards,
+    private: privateBoards,
+    privateLimit: LIMITS[tier].privateBoards,
+    named,
+    startsPrivate: tier === "high",
+  });
+  const nothingTouched = () => {
+    expect(fake.state.statements).toEqual([]);
+    expect(fake.state.batches).toEqual([]);
+    expect(revalidatePath).not.toHaveBeenCalled();
+    // The action itself never asks the reader for a practice answer: the helper is what holds it.
+    expect(resolveEntitlements).not.toHaveBeenCalled();
+  };
+
+  it("with the practice counts, listMyBoardIds answers as a signed-in shaper with no boards and the practice room", async () => {
+    practiceIs(NO_RECORD, { saved: 1 });
+    expect(await listMyBoardIds(["Fish", BLOCKED_NAME])).toEqual({
+      signedIn: true,
+      ids: [],
+      room: roomOfPractice("free", 1, 0, true),
+      unshowable: [false, true],
+    });
+    nothingTouched();
+  });
+
+  it("the practice room says when the practice account has no display name, and a plan whose boards start private", async () => {
+    practiceIs(LOW, { saved: 12, private: 3 }, false);
+    expect(await listMyBoardIds()).toEqual({ signedIn: true, ids: [], room: roomOfPractice("low", 12, 3, false), unshowable: [] });
+    practiceIs(HIGH, { saved: 98, private: 98 }, false);
+    // A plan whose boards start private never needs the display name, as on a real account.
+    expect(await listMyBoardIds()).toEqual({ signedIn: true, ids: [], room: roomOfPractice("high", 98, 98, true), unshowable: [] });
+    nothingTouched();
+  });
+
+  it("with the practice counts, importMyDesigns answers what the fit rule says would land and be left out, and writes nothing", async () => {
+    practiceIs(NO_RECORD, { saved: LIMITS.free.savedBoards - 2 });
+    const [a, b, c, d] = entriesOf([1, 2, 3, 4]);
+    const rude = { ...c, name: BLOCKED_NAME };
+    const room = roomOfPractice("free", LIMITS.free.savedBoards - 2, 0, true);
+    const fit = importFit(
+      [a, b, rude, d].map((entry, i) => ({ key: String(i), name: entry.name, unshowable: entry.name === BLOCKED_NAME })),
+      room,
+    );
+    expect(await importMyDesigns([a, b, rude, d], false)).toEqual({
+      imported: true,
+      added: fit.maxTicked,
+      alreadyThere: 0,
+      copies: 0,
+      failed: [],
+      leftOut: [
+        { name: BLOCKED_NAME, reason: "name" },
+        { name: d.name, reason: "room" },
+      ],
+    });
+    expect(fit.rows.map((row) => row.reason)).toEqual([null, null, "name", "room"]);
+    expect(account.boards).toEqual([]);
+    nothingTouched();
+  });
+
+  it("the practice import names a board it can't read, as the real one does, and refuses a request that is not one", async () => {
+    practiceIs(HIGH, { saved: 0 });
+    const [good, bad] = entriesOf([1, 2]);
+    const broken = { ...bad, design: { version: 5, design: { outline: { length: -1 } } } };
+    expect(await importMyDesigns([good, broken], true)).toEqual({
+      imported: true,
+      added: 1,
+      alreadyThere: 0,
+      copies: 0,
+      failed: [bad.name],
+      leftOut: [],
+    });
+    expect(await importMyDesigns("not a list", false)).toEqual({ imported: false, reason: "invalid" });
+    expect(await importMyDesigns([good], "yes")).toEqual({ imported: false, reason: "invalid" });
+    nothingTouched();
+    // No Tip Style is looked up either: the practice shaper has no settings to read.
+    expect(resolveCarryOverTipStyle).not.toHaveBeenCalled();
+  });
+
+  it("a practice account with no display name and no private board left is asked for one, as a real one is", async () => {
+    practiceIs(NO_RECORD, { saved: 0 }, false);
+    expect(await importMyDesigns(entriesOf([1, 2]), false)).toEqual({ imported: false, reason: "no-display-name" });
+    nothingTouched();
+  });
+
+  it("without the practice limits (no cookie, a production build, a visitor, a plan that can't be read, interim) both actions answer exactly as today", async () => {
+    standInLimitsForRequest.mockResolvedValue(null);
+    expect(await listMyBoardIds(["Fish", BLOCKED_NAME])).toEqual({ signedIn: false });
+    expect(await importMyDesigns(entriesOf([1, 2]), false)).toEqual({ imported: false, reason: "signed-out" });
+    // An invalid request from a signed-out caller is still told signed out first, as always.
+    expect(await importMyDesigns("not a list", false)).toEqual({ imported: false, reason: "signed-out" });
+    expect(standInLimitsForRequest).toHaveBeenCalledTimes(3);
+    nothingTouched();
+  });
+
+  it("a signed-in shaper is never asked about practice limits: the real account answers", async () => {
+    session.userId = SHAPER;
+    practiceIs(NO_RECORD, { saved: LIMITS.free.savedBoards });
+    putOnAccount(entriesOf([0]));
+    expect(await listMyBoardIds()).toEqual({ signedIn: true, ids: entriesOf([0]).map((e) => e.id) });
+    expect(await importMyDesigns(entriesOf([1]), false)).toEqual({ imported: true, added: 1, alreadyThere: 0, copies: 0, failed: [] });
+    expect(standInLimitsForRequest).not.toHaveBeenCalled();
   });
 });

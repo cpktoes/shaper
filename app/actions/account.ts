@@ -20,6 +20,10 @@
  * made public or private to make it fit. With no limit in force (the new plans off or at interim) the statements are
  * the ones these actions have always sent.
  *
+ * For the browser suite alone, both actions can play that limited import for a signed-out caller (the practice
+ * answer, below): the suite has no account and no database, and the tick list still has to be walked. It is dead in a
+ * production build, reads no database and writes nothing.
+ *
  * Nothing here logs a caught error: a Drizzle or Clerk error message can carry the account id
  * (the same rule lib/clerk-webhook.ts follows).
  */
@@ -35,6 +39,7 @@ import { models, userPreferences } from "@/lib/db/schema";
 import { limitsInForce, roomOf } from "@/lib/entitlements/board-limits";
 import { requireEntitlements, resolveEntitlements } from "@/lib/entitlements-server";
 import { resolveCarryOverTipStyle } from "@/lib/fit-defaults-server";
+import { standInLimitsForRequest, type StandInLimits } from "@/lib/rack-stand-in-server";
 import {
   buildDesignsExport,
   isDeleteConfirmed,
@@ -97,6 +102,47 @@ async function storeRackOrder(clerkId: string, ids: readonly string[]): Promise<
     });
 }
 
+// ---------------------------------------------------------------------------------------------
+// Import my designs' practice answer (Phase 28, T-28-26), for the browser suite alone. The suite is
+// signed out and has no database, so on a test server a signed-out caller with the practice counts is
+// answered as a shaper with those counts and no boards. `standInLimitsForRequest` is the one way in:
+// it answers null in a production build (its literal-environment guard), without the practice flag or
+// the practice counts cookie, for a visitor, for a plan that couldn't be read and with the new plans
+// off or at interim, and it holds the reader, so neither action names it for a practice answer. These
+// two helpers read no database and write nothing. Module-private, like the rack helpers above.
+// ---------------------------------------------------------------------------------------------
+
+/** The practice shaper's room, built the way a real account's is: a plan whose boards start private never needs the name. */
+function practiceImportRoom(practice: StandInLimits): ImportRoom {
+  const startsPrivate = practice.entitlements.has("private-by-default");
+  return {
+    ...roomOf(practice.tier, practice.limits, practice.counts),
+    named: startsPrivate ? true : practice.named,
+    startsPrivate,
+  };
+}
+
+/**
+ * What a limited import would answer for the practice shaper, who has no boards: the request is read by the real
+ * rules, and the fit rule the page's own list reads says which boards would land and which would be left out, and
+ * why. Nothing is stored, so every call is answered against the practice counts as the cookie gives them.
+ */
+function practiceImportAnswer(practice: StandInLimits, boards: unknown, includeCopies: unknown): ImportMyDesignsResult {
+  const request = parseImportRequest(boards, includeCopies);
+  if (request === null) return { imported: false, reason: "invalid" };
+  const read = readImportEntries(request.entries, {});
+  const plan = planImport(read.boards, new Set<string>(), request.includeCopies);
+  const room = practiceImportRoom(practice);
+  if (plan.writes.length > 0 && displayNameNeeded(room)) return { imported: false, reason: "no-display-name" };
+  const fit = importFit(
+    plan.writes.map((write, i) => ({ key: String(i), name: write.name, unshowable: isBlockedName(write.name) })),
+    room,
+  );
+  const leftOut: ImportLeftOut[] = [];
+  for (const row of fit.rows) if (row.reason !== null) leftOut.push({ name: row.name, reason: row.reason });
+  return { imported: true, added: fit.rows.length - leftOut.length, alreadyThere: 0, copies: 0, failed: read.failed, leftOut };
+}
+
 /**
  * Export my designs (D-02): every saved board of the signed-in shaper and their settings row, as
  * stored, built into the download file by `buildDesignsExport`. Signed out, nothing is read and
@@ -135,7 +181,22 @@ export async function exportMyDesigns(): Promise<ExportMyDesignsResult> {
  */
 export async function listMyBoardIds(names?: unknown): Promise<ListMyBoardIdsResult> {
   const { userId } = await auth();
-  if (!userId) return { signedIn: false };
+  if (!userId) {
+    // The browser suite has no account and no database, so on a test server it can play a shaper with a limited rack
+    // (Phase 28): the practice answer is a signed-in shaper with no boards and the practice room. The helper answers
+    // null in a production build, without its practice counts and wherever no limit applies, and then the answer is
+    // the one it has always been.
+    const practice = await standInLimitsForRequest();
+    if (practice !== null) {
+      return {
+        signedIn: true,
+        ids: [],
+        room: practiceImportRoom(practice),
+        unshowable: parseImportNames(names).map((name) => isBlockedName(name)),
+      };
+    }
+    return { signedIn: false };
+  }
 
   const rows = await db.select({ id: models.id })
     .from(models)
@@ -204,7 +265,14 @@ export async function listMyBoardIds(names?: unknown): Promise<ListMyBoardIdsRes
  */
 export async function importMyDesigns(boards: unknown, includeCopies: unknown): Promise<ImportMyDesignsResult> {
   const { userId } = await auth();
-  if (!userId) return { imported: false, reason: "signed-out" };
+  if (!userId) {
+    // The practice answer (Phase 28), as in the preview's read above: what a limited import would add and leave out
+    // for the browser suite's practice shaper, with nothing read from the database and nothing written. Null in a
+    // production build and wherever no practice limit applies, and then the answer is the one it has always been.
+    const practice = await standInLimitsForRequest();
+    if (practice !== null) return practiceImportAnswer(practice, boards, includeCopies);
+    return { imported: false, reason: "signed-out" };
+  }
 
   const request = parseImportRequest(boards, includeCopies);
   if (request === null) return { imported: false, reason: "invalid" };

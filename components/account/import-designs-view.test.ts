@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { BOARD_FILE_ACCEPT } from "@/lib/models/board-file";
 import { YOUR_DATA_CLASSES } from "./your-data-classes";
 import { YOUR_DATA_COPY } from "./your-data-copy";
-import { ImportDesignsView, type ImportDesignsViewProps, type ImportPreview } from "./import-designs-view";
+import { ImportDesignsView, doneLineTotals, type ImportDesignsViewProps, type ImportPreview } from "./import-designs-view";
 
 /**
  * Import my designs' section on the Your data page (quick 261103-k8o, plan 02, R3, PC22), rendered on
@@ -183,6 +183,57 @@ function stripComments(source: string): string {
 function readStripped(relativePath: string): string {
   return stripComments(readFileSync(path.join(REPO_ROOT, relativePath), "utf8"));
 }
+
+/**
+ * Phase 28 (plan 28-05): with a saved-board limit in force an import can leave boards out. Until plan 28-09 draws its
+ * own list of them, their names stand in the done line where boards that could not be added are already listed. The
+ * line is compared with the copy's own answer, so no sentence is typed here.
+ */
+describe("the done line when a limit left boards out (Phase 28, until plan 28-09 draws its own list)", () => {
+  const LEFT_OUT = [
+    { name: "Daily Driver", reason: "room" as const },
+    { name: "Log 9'4\"", reason: "name" as const },
+  ];
+
+  it("still says how many were added, and names the two left-out boards where boards that couldn't be added are listed", () => {
+    const totals = { added: 2, alreadyThere: 1, copies: 0, failed: [], leftOut: LEFT_OUT };
+    const line = IMPORT.done(doneLineTotals(totals));
+    // The same line the copy writes for two boards that could not be added, so nothing about its layout is new.
+    expect(line).toBe(IMPORT.done({ added: 2, alreadyThere: 1, copies: 0, failed: ["Daily Driver", "Log 9'4\""] }));
+    expect(line.startsWith(IMPORT.done({ added: 2, alreadyThere: 1, copies: 0, failed: [] }))).toBe(true);
+    expect(line).toContain("Daily Driver");
+    expect(line).toContain("Log 9'4\"");
+    // Drawn as the status line, in the warning ink a line with boards that could not be added already takes.
+    const markup = render({ status: { text: line, tone: "warning" } });
+    expect(text(markup)).toContain(line);
+    expect(tags(markup, "p").find((tag) => tag.includes('role="status"'))).toContain("text-surf-warning-ink");
+  });
+
+  it("boards that couldn't be read come first, then the ones left out, each once", () => {
+    const totals = { added: 0, alreadyThere: 0, copies: 0, failed: ["board 3"], leftOut: LEFT_OUT };
+    expect(doneLineTotals(totals).failed).toEqual(["board 3", "Daily Driver", "Log 9'4\""]);
+    // The totals handed in are not changed.
+    expect(totals.failed).toEqual(["board 3"]);
+  });
+
+  it("with nothing left out, or no limit in force, the line is exactly today's", () => {
+    for (const totals of [
+      { added: 3, alreadyThere: 9, copies: 9, failed: ["Fish"] },
+      { added: 3, alreadyThere: 9, copies: 9, failed: ["Fish"], leftOut: [] },
+    ]) {
+      expect(IMPORT.done(doneLineTotals(totals))).toBe(IMPORT.done({ added: 3, alreadyThere: 9, copies: 9, failed: ["Fish"] }));
+    }
+  });
+
+  it("the section hands its totals to the done line through it, and the view gains no control for it", () => {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const section = readFileSync(path.join(here, "import-designs-section.tsx"), "utf8");
+    expect(section).toMatch(/COPY\.done\(doneLineTotals\(totals\)\)/);
+    // A call that fails for any reason but a signed-out one ends in the failure line the section already has; the
+    // display-name stop is one of those until plan 28-09 draws its field.
+    expect(section).not.toMatch(/no-display-name/);
+  });
+});
 
 describe("the section's source contract", () => {
   const view = readStripped("components/account/import-designs-view.tsx");
