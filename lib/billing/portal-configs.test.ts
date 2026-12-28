@@ -1187,3 +1187,27 @@ describe("describePortalAction: one plain line for each thing a check finds miss
     );
   });
 });
+
+describe("the catalogue script and an old setup that is Stripe's default", () => {
+  const script = readFileSync(fileURLToPath(new URL("../../scripts/stripe-catalog.ts", import.meta.url)), "utf8");
+
+  it("turns off its plan changes and names nothing else in that request (D-02)", () => {
+    expect(script).toContain(
+      "stripe.billingPortal.configurations.update(action.id, { features: { subscription_update: { enabled: false } } })",
+    );
+    expect(script).toContain(
+      "turned off plan changes in portal setup ${action.mark} (${action.id}), which stays on because it is Stripe's default",
+    );
+  });
+
+  it("prints the line for one that is rightly still on as information, never among the lines that fail a check (D-03)", () => {
+    expect(script).toContain("for (const line of retiredSetupNotes(state.portalSetups)) console.log(line);");
+    expect(script.split("retiredSetupNotes(")).toHaveLength(2);
+  });
+
+  it("says in its description what becomes of an old setup, both ways", () => {
+    expect(script).toContain(
+      "old portal setup ${mark}: switched off wherever it is still switched on, never deleted; where it is Stripe's default it can't be switched off, so its plan changes are turned off instead",
+    );
+  });
+});
