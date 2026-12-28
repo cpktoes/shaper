@@ -138,7 +138,8 @@ function nextPlanKeeps(room: BoardRoom, the: "The" | "the"): string {
 /**
  * The window a board refused private opens (D-07): every private board the plan keeps is used. At the number the
  * title says all of them are used; above it the title says what the plan keeps and how many the shaper has, as two
- * plain facts. The board is as it was, and the window says so.
+ * plain facts, and the body gives the number to get under, since freeing one board would not be enough there. The
+ * board is as it was, and the window says so.
  */
 export function privateWindowWords(room: BoardRoom): LimitWindowWords {
   const plan = thePlan(room.tier, "The");
@@ -162,9 +163,13 @@ export function privateWindowWords(room: BoardRoom): LimitWindowWords {
         ? "Your 1 private board is used"
         : `All ${room.privateLimit} private boards are used`;
   const next = nextPlanKeeps(room, "the");
+  const way =
+    room.private > room.privateLimit
+      ? `To make this one private, get under ${room.privateLimit} private ${room.privateLimit === 1 ? "board" : "boards"}`
+      : "Make another board public or delete one";
   return {
     title,
-    body: `Make another board public or delete one${next === "" ? "" : `, or ${next}`}. ${LIMIT_COPY.nothingChanges}`,
+    body: `${way}${next === "" ? "" : `, or ${next}`}. ${LIMIT_COPY.nothingChanges}`,
   };
 }
 
