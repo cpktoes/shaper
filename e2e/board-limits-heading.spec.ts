@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { BOARD_LOCK_COPY } from "../components/design/board-lock-copy";
 import { LIMIT_COPY, copyAskWords, copyWindowWords, overLineWords, publicAskWords, type AskWords } from "../components/limits/limit-copy";
 import { RACK_COPY, rackHeadingFor, rackHeadingLine, type RackHeading, type RackKind } from "../components/setup/rack-config";
 import { roomOf } from "../lib/entitlements/board-limits";
@@ -441,4 +442,216 @@ test.describe("Make Public asks first only when it couldn't be made private agai
     await expect(page.locator("[data-make-public-dialog]")).toBeVisible();
     await expect(askBox(page)).toHaveCount(0);
   });
+});
+
+test("blk1. at a full rack a locked board can still make room: its menu offers Unlock, and once unlocked it can be deleted", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await quietRack(page);
+  await asShaper(page, "free");
+  await practiceCounts(page, { saved: LIMITS.free.savedBoards });
+  await openRack(page, LIMITS.free.savedBoards);
+  const padlock = captionFor(page, FIRST.name).getByRole("img", { name: BOARD_LOCK_COPY.padlock });
+  const lockRow = (menu: Locator) => menu.getByRole("menuitemcheckbox");
+  const deleteRow = (menu: Locator) => menu.getByRole("menuitem", { name: "Delete", exact: true });
+
+  let menu = await openMenu(page, FIRST.name);
+  await expect(lockRow(menu)).toHaveText(BOARD_LOCK_COPY.lockBoard);
+  await lockRow(menu).click();
+  await expect(padlock).toBeVisible(SERVER);
+
+  // Locked: Delete is greyed, and the ticked row beside it is the way to unlock.
+  menu = await openMenu(page, FIRST.name);
+  await expect(deleteRow(menu)).toHaveAttribute("aria-disabled", "true");
+  await expect(lockRow(menu)).toHaveText(BOARD_LOCK_COPY.boardLocked);
+  await expect(lockRow(menu)).toBeChecked();
+  await expect(lockRow(menu)).not.toHaveAttribute("aria-disabled", "true");
+  await lockRow(menu).click();
+  await expect(padlock).toHaveCount(0, SERVER);
+
+  menu = await openMenu(page, FIRST.name);
+  await expect(deleteRow(menu)).not.toHaveAttribute("aria-disabled", "true");
+  await deleteRow(menu).click();
+  await expect(page.getByRole("alertdialog")).toContainText(FIRST.name);
+});
+
+/**
+ * The heading, the over line and both boxes on a phone. Three sizes, each set by hand on the two phone projects, so the
+ * finger-sized controls of a touch device are what is measured.
+ */
+test.describe("on a phone, upright and on its side", () => {
+  const SIZES = [
+    { name: "a small phone upright", width: 360, height: 740 },
+    { name: "a phone upright", width: 390, height: 844 },
+    { name: "a phone on its side", width: 844, height: 390 },
+  ];
+  type Size = (typeof SIZES)[number];
+
+  test.beforeEach(({}, testInfo) => {
+    test.skip(testInfo.project.name === "desktop", "a phone's sizes, measured with a phone's touch-sized controls");
+  });
+
+  /** No sideways scroll: the window and every scroller around the rack are pushed sideways, and none of them moves. The
+   * swipe rack itself runs past the page's side margins on purpose, so an ancestor's own width says nothing. */
+  async function expectNoSideways(page: Page) {
+    const moved = await page.evaluate(() => {
+      const out: string[] = [];
+      let el: Element | null = document.querySelector("[data-rack-block]");
+      if (!el) throw new Error("no rack on the page");
+      for (; el; el = el.parentElement) {
+        const before = el.scrollLeft;
+        el.scrollLeft = before + 40;
+        if (el.scrollLeft !== before) out.push(`${el.tagName} moved ${el.scrollLeft - before}`);
+        el.scrollLeft = before;
+      }
+      return out;
+    });
+    expect(moved).toEqual([]);
+  }
+
+  /** Every line of an element's own words stands whole inside the screen, read from the drawn text and not its box. */
+  async function expectWhole(words: Locator, width: number) {
+    const lines = await words.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return Array.from(range.getClientRects()).map((rect) => ({ left: rect.left, right: rect.right }));
+    });
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) {
+      expect(line.left).toBeGreaterThanOrEqual(0);
+      expect(line.right).toBeLessThanOrEqual(width);
+    }
+    expect(await words.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+
+  const headingLine = (page: Page) => headingRow(page).locator("p").first();
+
+  /** A heading's count and its hint, on one line each at most: a number is never split from what it counts. */
+  async function expectOneLine(words: Locator) {
+    const tops = await words.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return Array.from(range.getClientRects())
+        .filter((rect) => rect.width > 0)
+        .map((rect) => Math.round(rect.top));
+    });
+    expect(new Set(tops).size).toBe(1);
+  }
+
+  /** The box inside the screen on every side, nothing cut off, and each of its two buttons whole and a thumb tall. */
+  async function expectBoxFits(page: Page, opened: Locator, size: Size) {
+    const box = await opened.boundingBox();
+    if (!box) throw new Error("the box has no box");
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(size.width + 0.5);
+    expect(box.y + box.height).toBeLessThanOrEqual(size.height + 0.5);
+    const fit = await opened.evaluate((el) => ({ across: el.scrollWidth - el.clientWidth, down: el.scrollHeight - el.clientHeight }));
+    expect(fit.across).toBeLessThanOrEqual(1);
+    expect(fit.down).toBeLessThanOrEqual(1);
+    for (const control of ["cancel", "confirm"]) {
+      const inside = await opened.locator(`[data-ask-first-${control}]`).boundingBox();
+      if (!inside) throw new Error(`${control} has no box`);
+      expect(inside.height, control).toBeGreaterThanOrEqual(44);
+      expect(inside.x, control).toBeGreaterThanOrEqual(box.x);
+      expect(inside.x + inside.width, control).toBeLessThanOrEqual(box.x + box.width + 0.5);
+      expect(inside.y, control).toBeGreaterThanOrEqual(box.y);
+      expect(inside.y + inside.height, control).toBeLessThanOrEqual(box.y + box.height + 0.5);
+    }
+    await expectNoSideways(page);
+  }
+
+  for (const size of SIZES) {
+    const at = `${size.width}x${size.height}`;
+
+    test(`blf1. ${size.name} (${size.width} by ${size.height}): the heading at a full rack, and with the private count beside it`, async ({
+      page,
+    }) => {
+      test.setTimeout(240_000);
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await quietRack(page);
+      await asShaper(page, "free");
+      await practiceCounts(page, { saved: 3 });
+      await openRack(page, 3);
+      await expectHeading(page, headingOf("free", 3).line);
+      await expectWhole(headingLine(page), size.width);
+      await expectOneLine(headingLine(page));
+      await expectNoSideways(page);
+      await lookShot(page, `heading-free-3-${at}`);
+
+      await asShaper(page, "low");
+      await practiceCounts(page, { saved: 12 });
+      await openRack(page, 12);
+      await expectHeading(page, headingOf("low", 12).line);
+      const privates = page.locator("[data-rack-private-count]");
+      await expect(privates).toBeVisible();
+      for (const words of [headingLine(page), privates]) {
+        await expectWhole(words, size.width);
+        await expectOneLine(words);
+      }
+      await expectNoSideways(page);
+      await lookShot(page, `heading-low-12-${at}`);
+    });
+
+    test(`blf2. ${size.name} (${size.width} by ${size.height}): the over line wraps inside the screen, and its link takes a thumb`, async ({
+      page,
+    }) => {
+      test.setTimeout(180_000);
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await quietRack(page);
+      await asShaper(page, "free");
+      await practiceCounts(page, { saved: 12 });
+      await openRack(page, 12);
+      await expectHeading(page, headingOf("free", 12).line);
+      await expect(overLine(page)).toHaveText(overLineWords(roomOf("free", LIMITS.free, { saved: 12, private: 0 })).text);
+      await expectWhole(overLine(page), size.width);
+      await expectNoSideways(page);
+      await lookShot(page, `heading-over-${at}`);
+
+      const link = overLine(page).locator("[data-rack-over-see-plans]");
+      const box = await link.boundingBox();
+      if (!box) throw new Error("the link has no box");
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      // Its box overflows the line, so the line is no taller for it: every line of the sentence is the same step down.
+      const { height, step } = await overLine(page).evaluate((el) => ({
+        height: el.getBoundingClientRect().height,
+        step: Number.parseFloat(getComputedStyle(el).lineHeight),
+      }));
+      expect(Math.abs(height / step - Math.round(height / step))).toBeLessThanOrEqual(0.1);
+      // And a thumb anywhere down that box reaches the link, never the rack under it or the heading above it.
+      for (const along of [2, box.height / 2, box.height - 2]) {
+        const hit = await page.evaluate(
+          ([x, y]) => document.elementFromPoint(x, y)?.closest("[data-rack-over-see-plans]") !== null,
+          [box.x + box.width / 2, box.y + along] as const,
+        );
+        expect(hit, `${along} dots down the link`).toBe(true);
+      }
+    });
+
+    test(`blf3. ${size.name} (${size.width} by ${size.height}): each ask-first box is whole on the screen and both buttons take a thumb`, async ({
+      page,
+    }) => {
+      test.setTimeout(240_000);
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await quietRack(page);
+      await asShaper(page, "low");
+      const kept = LIMITS.low.privateBoards;
+      await openRack(page, kept + 1);
+
+      await pressDuplicate(page, FIRST.name);
+      const copy = await expectAsk(page, "copy", copyAskWords());
+      await expectBoxFits(page, copy, size);
+      await lookShot(page, `ask-copy-${at}`);
+      await copy.locator("[data-ask-first-cancel]").click();
+      await expect(askBox(page)).toHaveCount(0);
+
+      await pressMakePublic(page, FIRST.name);
+      const open = await expectAsk(page, "public", publicAskWords(kept + 1, kept, "low", FIRST.name));
+      await expectBoxFits(page, open, size);
+      await lookShot(page, `ask-public-${at}`);
+      await open.locator("[data-ask-first-cancel]").click();
+      await expect(askBox(page)).toHaveCount(0);
+    });
+  }
 });
