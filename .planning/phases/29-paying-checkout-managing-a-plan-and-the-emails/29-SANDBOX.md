@@ -97,6 +97,8 @@ What Stripe reports:
 
 **What this means for the app.** A shaper who types a new card on that link would think they had changed it, and the plan would go on charging the old one: a failed renewal would stay failed. Stripe's docs agree on both halves: the link sets only the customer's default, and with Managed Payments the app may not change the plan's own card itself ("Customers can update it through the Customer Portal"). Next to try: Stripe's own front page (`portal <customer> manage`, no `--flow`), where the plan's card may be changed. Plan 29-05's card button waits for that answer.
 
+**The answer, the same day.** On Stripe's front page, Wallet lists the cards and calls 0341 "Default", which says nothing about the plan. The plan's own page (Overview, then the plan) has "Payment method" with a **Change payment method** button. After he used it, `subscription.default_payment_method` was 0341: the plan's own card moved. So changing the card must go by the plan's page. There is no link straight to that page, so the app opens Stripe's front page and says where to press, and it can read whether the plan's card is still another one than the customer's default.
+
 ## A failed renewal and a new card
 
 A's new card:
