@@ -347,6 +347,12 @@ describe("the stand-in is dead in a real build, and only ever stands in for a ca
     expect(importers).toContain(ACTIONS);
   });
 
+  it("neither of the stand-in's own files can reach Stripe, the database or the founder's notes", () => {
+    const importsOf = (file: string) => [...code(file).matchAll(/from "([^"]+)"/g)].map((found) => found[1]);
+    expect(importsOf("lib/billing/billing-stand-in.ts").sort()).toEqual(["./billing-copy", "./return-path", "@/lib/entitlements/reader", "@/lib/entitlements/tier-table"].sort());
+    expect(importsOf(SERVER_GLUE).sort()).toEqual(["./billing/billing-stand-in", "./entitlements-server", "@clerk/nextjs/server", "next/headers"].sort());
+  });
+
   it("the flag is set in the suite's own dev-server settings and named nowhere a real server reads its settings", () => {
     expect(code("playwright.config.ts")).toMatch(/SHAPER_BILLING_STAND_IN:\s*"1"/);
     expect(code("playwright.prod.config.ts")).not.toContain("SHAPER_BILLING_STAND_IN");
@@ -379,6 +385,8 @@ describe("the stand-in is dead in a real build, and only ever stands in for a ca
         expect(body, name).toMatch(/\{\s*const choice = await billingStandInForRequest\(\);\s*if \(choice === null\) return \{ kind: "sign-in" \};/);
         // A stand-in reaches neither Stripe nor the database nor the account's record.
         expect(body, name).not.toMatch(/billingDepsForServer|syncForOwner|startCheckoutFor|readAccountEntitlement|\bdb\b/);
+        // And it never sends the founder a note about a plan: that is built with the real road's own parts alone.
+        expect(body, name).not.toMatch(/notify|planNotifier|sendPlanNotice/i);
       }
       // And the stand-in is asked only from inside those functions.
       expect(source.match(/billingStandInForRequest\(\)/g)).toHaveLength(standIns.length);

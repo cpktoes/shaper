@@ -124,22 +124,58 @@ function countLoads(page: Page): () => number {
   return () => loads;
 }
 
-/** The answers the server gives this page's quiet checks from now on, as the texts it sent. */
-function watchStamps(page: Page): string[] {
-  const stamps: string[] = [];
+/** One answer the server gave a page's quiet check: the text it sent, and when the page asked. */
+interface StampSeen {
+  text: string;
+  askedAt: number;
+}
+
+/** The answers the server gives this page's quiet checks from now on. */
+function watchStamps(page: Page): StampSeen[] {
+  const stamps: StampSeen[] = [];
+  const asked = new Map<unknown, number>();
+  page.on("request", (request) => {
+    if (isServerCall(request)) asked.set(request, Date.now());
+  });
   page.on("response", (response) => {
     if (!isServerCall(response.request())) return;
     void response
       .text()
       .then((text) => {
-        if (text.includes('"kind":"stamp"')) stamps.push(text);
+        if (text.includes('"kind":"stamp"')) stamps.push({ text, askedAt: asked.get(response.request()) ?? Date.now() });
       })
       .catch(() => {});
   });
   return stamps;
 }
 
-/** What a tab coming to the front tells the page. */
+/** Brings the tab to the front until `heard` passes. Told twice inside thirty seconds, the page still asks only once. */
+async function heardAtTheFront(page: Page, heard: () => Promise<void>, timeout = 90_000): Promise<void> {
+  await expect(async () => {
+    await comeToFront(page);
+    await heard();
+  }).toPass({ timeout });
+}
+
+/**
+ * From this page's next load on, only the test brings the tab to the front. A browser under test can tell a page it
+ * has come to the front at moments of its own, and a quiet check made then would use up the thirty seconds a test is
+ * about to count. The browser's own word is stopped before the app hears it; the test's (`comeToFront`) is not.
+ */
+async function frontOnlyWhenTold(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const own = (event: Event) => {
+      if (event.isTrusted && (event.target === window || event.target === document)) event.stopImmediatePropagation();
+    };
+    window.addEventListener("focus", own, true);
+    window.addEventListener("visibilitychange", own, true);
+  });
+}
+
+/**
+ * What a tab coming to the front tells the page. The page only listens once its own start-up has finished, a moment
+ * after it is drawn, so a test that needs the page to have heard it tells it again until it has (`heardAtTheFront`).
+ */
 async function comeToFront(page: Page): Promise<void> {
   await page.evaluate(() => {
     document.dispatchEvent(new Event("visibilitychange"));
@@ -627,6 +663,8 @@ test.describe("back where they were, and other tabs and devices (plan 29-11)", (
     // The other tab: the rack, counted against the free plan.
     const other = await page.context().newPage();
     await quietPage(other);
+    // Told by the first tab alone: it makes no quiet check of its own on the way.
+    await frontOnlyWhenTold(other);
     await other.goto(`${RACK_STAND_IN_ROUTE}?boards=2`);
     await expect(other.locator("[data-rack-board]")).toHaveCount(2, SERVER);
     await expect(rackLine(other)).toHaveText(rackLineFor("free", 2), SERVER);
@@ -657,15 +695,17 @@ test.describe("back where they were, and other tabs and devices (plan 29-11)", (
   test("r4. a tab that comes to the front after the plan changed somewhere else is drawn again, asking no more than once in thirty seconds", async ({ page }) => {
     await asShaper(page, "free");
     await billingStandIn(page, "none");
+    await frontOnlyWhenTold(page);
+    const stamps = watchStamps(page);
     await openPricing(page);
     await expect(card(page, "free").locator("[data-pricing-your-plan]")).toBeVisible();
     const loads = countLoads(page);
-    const stamps = watchStamps(page);
+    expect(stamps, "a page that has only loaded has asked nothing").toHaveLength(0);
 
     // A tab that comes to the front with nothing changed asks once and draws nothing again.
-    const firstAsked = Date.now();
-    await comeToFront(page);
-    await expect.poll(() => stamps.length, SERVER).toBe(1);
+    await heardAtTheFront(page, async () => {
+      await expect.poll(() => stamps.length, { timeout: 3_000 }).toBe(1);
+    });
     await expect(card(page, "free").locator("[data-pricing-your-plan]")).toBeVisible();
 
     // The plan is bought on another device. This tab knows nothing of it.
@@ -679,14 +719,18 @@ test.describe("back where they were, and other tabs and devices (plan 29-11)", (
     await expect(card(page, "free").locator("[data-pricing-your-plan]")).toBeVisible();
 
     // Once the thirty seconds are up, the next time it comes to the front it asks, and the page is drawn for the plan.
-    await expect(async () => {
-      await comeToFront(page);
-      await expect(card(page, LOW).locator("[data-pricing-your-plan]")).toBeVisible({ timeout: 2_500 });
-    }).toPass({ timeout: PLAN_CHECK_EVERY_MS + 60_000 });
-    expect(Date.now() - firstAsked, "not asked again inside the thirty seconds").toBeGreaterThanOrEqual(PLAN_CHECK_EVERY_MS);
+    await heardAtTheFront(
+      page,
+      async () => {
+        await expect(card(page, LOW).locator("[data-pricing-your-plan]")).toBeVisible({ timeout: 2_500 });
+      },
+      PLAN_CHECK_EVERY_MS + 60_000,
+    );
     await expect(page.locator("[data-pricing-your-plan]")).toHaveCount(1);
     expect(stamps).toHaveLength(2);
-    expect(stamps[1]).not.toBe(stamps[0]);
+    expect(stamps[1].text).not.toBe(stamps[0].text);
+    // Half a second of room for the two clocks: the page's, which counts the thirty seconds, and this test's.
+    expect(stamps[1].askedAt - stamps[0].askedAt, "not asked again inside the thirty seconds").toBeGreaterThanOrEqual(PLAN_CHECK_EVERY_MS - 500);
     expect(loads(), "the page was read again, never loaded again").toBe(0);
     // A quiet check never shows a note.
     await expect(planNote(page)).toHaveCount(0);
@@ -695,14 +739,16 @@ test.describe("back where they were, and other tabs and devices (plan 29-11)", (
   test("r5. a tab opened before the plan changed is drawn for it the first time it comes to the front", async ({ page }) => {
     await asShaper(page, "free");
     await billingStandIn(page, "none");
+    await frontOnlyWhenTold(page);
+    const stamps = watchStamps(page);
     await openPricing(page);
     await expect(card(page, "free").locator("[data-pricing-your-plan]")).toBeVisible();
     const loads = countLoads(page);
-    const stamps = watchStamps(page);
 
     await standInNowHolds(page, HOLDING.high);
-    await comeToFront(page);
-    await expect(card(page, "high").locator("[data-pricing-your-plan]")).toBeVisible(SERVER);
+    await heardAtTheFront(page, async () => {
+      await expect(card(page, "high").locator("[data-pricing-your-plan]")).toBeVisible({ timeout: 2_500 });
+    });
     await expect(page.locator("[data-pricing-your-plan]")).toHaveCount(1);
     expect(stamps).toHaveLength(1);
     expect(loads()).toBe(0);
@@ -715,12 +761,16 @@ test.describe("back where they were, and other tabs and devices (plan 29-11)", (
       if (isServerCall(request)) calls.push(request.url());
     });
 
+    await frontOnlyWhenTold(page);
     await asVisitor(page);
     await billingStandIn(page, "good-month");
     await openPricing(page);
     const settled = calls.length;
-    for (let again = 0; again < 3; again += 1) await comeToFront(page);
-    await page.waitForTimeout(2_000);
+    // Told over a few seconds, so the page is certainly listening by the last of them.
+    for (let again = 0; again < 4; again += 1) {
+      await comeToFront(page);
+      await page.waitForTimeout(800);
+    }
     expect(calls.length).toBe(settled);
 
     await tierView(page, "live-today");
@@ -729,8 +779,10 @@ test.describe("back where they were, and other tabs and devices (plan 29-11)", (
     await expect(page.locator("[data-site-footer]")).toHaveCount(1, SERVER);
     await page.waitForTimeout(1_000);
     const quiet = calls.length;
-    for (let again = 0; again < 3; again += 1) await comeToFront(page);
-    await page.waitForTimeout(2_000);
+    for (let again = 0; again < 4; again += 1) {
+      await comeToFront(page);
+      await page.waitForTimeout(800);
+    }
     expect(calls.length).toBe(quiet);
   });
 
