@@ -5,15 +5,15 @@ milestone_name: Turn on Pro
 current_phase: 28
 current_phase_name: Saved-Board Limits That Never Take a Board Away
 status: executing
-stopped_at: Phase 28 building, 7 of 12 plans done; Import my designs keeps to the plan's numbers on the server; nothing pushed; next /gsd-execute-phase 28
+stopped_at: Phase 28 building, 8 of 12 plans done; wave 4 merged, the rack counts against the plan; nothing pushed; next /gsd-execute-phase 28
 last_updated: "2026-12-27T21:46:51.590Z"
 last_activity: 2026-12-27
-last_activity_desc: Phase 28 building, 7 of 12 plans done
+last_activity_desc: Phase 28 building, 8 of 12 plans done
 progress:
   total_phases: 9
   completed_phases: 4
   total_plans: 51
-  completed_plans: 46
+  completed_plans: 47
   percent: 44
 ---
 
@@ -29,9 +29,9 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 ## Current Position
 
 Phase: 28 (Saved-Board Limits That Never Take a Board Away) — EXECUTING
-Plan: 8 of 12
+Plan: 9 of 12
 Status: Executing Phase 28
-Last activity: 2026-12-27 — Phase 28, 7 of 12 plans done (Import my designs keeps to the plan's numbers on the server)
+Last activity: 2026-12-27 — Phase 28, 8 of 12 plans done (wave 4 merged, the rack counts against the plan)
 
 Progress: [███░░░░░░░] 33% (v1.8, 3 of 9 phases)
 
