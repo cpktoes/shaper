@@ -9,7 +9,6 @@
  */
 
 import { desc, eq } from "drizzle-orm";
-import { boardCounts } from "./board-writes";
 import { db } from "./client";
 import { accountEntitlements, models, userPreferences } from "./schema";
 import { parseUnitsPreference } from "@/lib/units-preference";
@@ -65,20 +64,6 @@ export async function listModels(clerkId: string): Promise<ListedModel[]> {
     .from(models)
     .where(eq(models.clerkUserId, clerkId))
     .orderBy(desc(models.updatedAt), desc(models.id));
-}
-
-/**
- * How many of one shaper's saved boards are private (Phase 27, D-31; Phase 28): every board of theirs that is not public.
- * It is counted by `boardCounts`, the one counting rule in `lib/db/board-writes.ts` that the server's own writes are held
- * to, so a private board the founder also hid from the Shop is still one. The database does the counting; no board's
- * design is read. (A stored board too damaged to open is counted here and left off the rack; there is no other
- * difference between this number and the rack's own.)
- *
- * `app/api/private-boards/route.ts` asks the same rule for both of its numbers. Read-only contract, same register as
- * `listModels`: one read, nothing written. A database error is left to propagate.
- */
-export async function countPrivateBoards(clerkId: string): Promise<number> {
-  return (await boardCounts(db, clerkId)).private;
 }
 
 /**

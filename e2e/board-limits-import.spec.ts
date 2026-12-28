@@ -47,8 +47,7 @@ const namesOf = (count: number) => Array.from({ length: count }, (_, i) => board
 function designsFile(names: readonly string[]) {
   const rows = names.map((name, i) => {
     const when = new Date(Date.UTC(2026, 0, 1, 0, i));
-    const id = `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`;
-    return { id, name, snapshot: SNAPSHOT, createdAt: when, updatedAt: when } as unknown as ModelRow;
+    return { id: boardId(i + 1), name, snapshot: SNAPSHOT, createdAt: when, updatedAt: when } as unknown as ModelRow;
   });
   const now = new Date(Date.UTC(2026, 11, 27));
   return {
@@ -57,6 +56,9 @@ function designsFile(names: readonly string[]) {
     buffer: Buffer.from(JSON.stringify(buildDesignsExport(rows, null, now))),
   };
 }
+
+/** The id the file gives its nth board. */
+const boardId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 const panel = (page: Page) => page.locator("[data-your-data-stand-in-panel]");
 const ticks = (page: Page) => page.locator("[data-import-ticks]");
@@ -207,6 +209,47 @@ test.describe("a file that fits (D-22)", () => {
     await expect(panel(page).getByText(IMPORT.willAdd(1, namesOf(1)), { exact: true })).toBeVisible(SERVER);
     await expect(importButton(page)).toBeEnabled();
     await expect(ticks(page)).toHaveCount(0);
+  });
+});
+
+test.describe("a file whose list comes down to one board that fits (D-22)", () => {
+  test("bi17. unticked while the copies stood beside it, then the copies taken away: the page says it will be added, and Import adds it", async ({
+    page,
+  }) => {
+    await asShaper(page, "free");
+    await practiceCounts(page, { saved: LIMITS.free.savedBoards - 2 });
+    // The practice shaper has no boards of their own, so the file's second board is put on their account on the way back.
+    let turned = 0;
+    await page.route("**/test-your-data", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const response = await route.fetch();
+      const answer = await response.text();
+      const body = answer.replace('"signedIn":true,"ids":[]', `"signedIn":true,"ids":["${boardId(2)}"]`);
+      if (body !== answer) turned += 1;
+      await route.fulfill({ response, body });
+    });
+    const [fresh, there] = namesOf(2);
+    await openWithFile(page, [fresh, there]);
+    await expect(panel(page).getByText(IMPORT.willAdd(1, [fresh]), { exact: true })).toBeVisible(SERVER);
+    await expect(ticks(page)).toHaveCount(0);
+
+    const copies = panel(page).getByRole("checkbox", { name: IMPORT.copiesBox(1) });
+    await copies.check();
+    await expect(rows(page)).toHaveCount(2);
+    // The copy's own name is asked about, and Import waits for the answer.
+    await expect(importButton(page)).toBeEnabled(SERVER);
+    expect(turned, "both of the page's questions were answered with that board on the account").toBe(2);
+    expect(await tickedNames(page)).toEqual([fresh, `Copy of ${there}`]);
+    await box(page, fresh).uncheck();
+    await copies.uncheck();
+
+    await expect(ticks(page)).toHaveCount(0);
+    await expect(panel(page).getByText(IMPORT.willAdd(1, [fresh]), { exact: true })).toBeVisible();
+    await importButton(page).click();
+    await expect(
+      panel(page).getByText(IMPORT.done({ added: 1, alreadyThere: 1, copies: 0, failed: [] }), { exact: true }),
+    ).toBeVisible(SERVER);
+    await expect(leftOutList(page)).toHaveCount(0);
   });
 });
 

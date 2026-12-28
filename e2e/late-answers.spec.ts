@@ -179,14 +179,19 @@ test("la3. a first save that failed: Not saved stays with its own board", async 
   expect(await samePage(page), "the page was never loaded again").toBe(true);
 });
 
-test("la4. a press still waiting for the rack's count when another board is opened: nothing is saved under the old name", async ({ page }) => {
-  // A press goes on by itself after five seconds without a count. Stretched here, so a slow machine can't end the wait
-  // before the other board is open.
-  await page.addInitScript(() => {
+/**
+ * A press goes on by itself after five seconds without a count. Stretched here, before the page loads, so a slow machine
+ * can't end the wait before the other board is open.
+ */
+const stretchTheWait = (page: Page) =>
+  page.addInitScript(() => {
     const real = window.setTimeout;
     window.setTimeout = ((run: TimerHandler, ms?: number, ...rest: unknown[]) =>
       real(run, ms === 5_000 ? 120_000 : ms, ...rest)) as typeof window.setTimeout;
   });
+
+test("la4. a press still waiting for the rack's count when another board is opened: nothing is saved under the old name", async ({ page }) => {
+  await stretchTheWait(page);
   await practiceCounts(page, { saved: LIMITS.free.savedBoards });
   await openPreset(page, "fish", "TEMPLATE");
   await markPage(page);
@@ -221,3 +226,38 @@ test("la4. a press still waiting for the rack's count when another board is open
   await expect(nameBox(page).getByLabel("Board name")).toHaveValue("");
   expect(await samePage(page), "the page was never loaded again").toBe(true);
 });
+
+for (const { id, pressed, press, name } of [
+  { id: "la5", pressed: "Save", press: (page: Page) => saveButton(page).click(), name: FIRST_NAME },
+  { id: "la6", pressed: "Untitled in the tab band", press: (page: Page) => page.locator("[data-board-name-band]").click(), name: null },
+]) {
+  test(`${id}. ${pressed}, still waiting for the rack's count when another never-saved board is opened, and the rack is still full: no window opens over the new board`, async ({
+    page,
+  }) => {
+    await stretchTheWait(page);
+    await practiceCounts(page, { saved: LIMITS.free.savedBoards });
+    await openPreset(page, "fish", "TEMPLATE");
+    await markPage(page);
+    await expect(page.locator("[data-rack-full-strip]")).toBeVisible(SERVER);
+    if (name !== null) await nameOnSummary(page, name);
+
+    const count = await hold(page, (request) => new URL(request.url()).pathname === PRIVATE_BOARDS_URL);
+    await press(page);
+    await expect.poll(count.asked, SERVER).toBe(1);
+
+    await openAnotherPreset(page, "shortboard");
+    const answered = page.waitForResponse((response) => new URL(response.url()).pathname === PRIVATE_BOARDS_URL, SERVER);
+    count.release();
+    await (await answered).finished();
+    await page.waitForTimeout(NOTHING_HAPPENS_MS);
+
+    await expect(limitWindow(page)).toHaveCount(0);
+    await expect(nameBox(page)).toHaveCount(0);
+    await expect(saveButton(page)).toHaveText("Save");
+    await expect(saveButton(page)).toBeEnabled();
+    // The new board's own press is about the new board: the rack is full, so its window opens.
+    await saveButton(page).click();
+    await expect(limitWindow(page)).toHaveCount(1, SERVER);
+    expect(await samePage(page), "the page was never loaded again").toBe(true);
+  });
+}

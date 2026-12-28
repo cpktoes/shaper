@@ -808,6 +808,12 @@ describe("design-store.tsx — a first save's answer lands only on the board it 
     expect(allHandlers().map(({ name }) => name)).not.toContain("snapshotFields");
   });
 
+  it("boardOnScreenNow reads that number after a wait, never a draw behind it, and only reads (Phase 28)", () => {
+    expect(SOURCE).toMatch(/const boardOnScreenNow = useCallback\(\(\): number => boardOnScreenRef\.current, \[\]\);/);
+    expect(SOURCE).toMatch(/\n    boardOnScreenNow,\n/);
+    expect(allHandlers().map(({ name }) => name)).not.toContain("boardOnScreenNow");
+  });
+
   it("a second press joins the save on its way only for the same board", () => {
     const body = handler("saveForFirstTime");
     expect(body).toMatch(/if \(firstSaveRef\.current\?\.board === board\) return firstSaveRef\.current\.running;/);
