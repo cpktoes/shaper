@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
 import { auth } from "@clerk/nextjs/server";
+import { rackSavedElsewhere } from "@/components/setup/rack-config";
 import { SetupScreen } from "@/components/setup/setup-screen";
 import { ShopShelf } from "@/components/shop/shop-shelf";
 import { listModels, readRackOrder } from "@/lib/db/queries";
@@ -71,6 +72,7 @@ async function BoardRackData({ userId, shop, canUnhide }: { userId: string; shop
   });
 
   let rows: Awaited<ReturnType<typeof listModels>> = [];
+  let listed = true;
   try {
     rows = await listModels(userId);
   } catch (error) {
@@ -79,6 +81,7 @@ async function BoardRackData({ userId, shop, canUnhide }: { userId: string; shop
     // rather than invisible.
     console.error("Shaper: failed to list saved boards", error);
     rows = [];
+    listed = false;
   }
 
   // One corrupt snapshot — one that doesn't parse, or whose card numbers can't be worked out —
@@ -95,5 +98,11 @@ async function BoardRackData({ userId, shop, canUnhide }: { userId: string; shop
   models = rackModelsFromRows(rows, undefined, { tipStyle });
   const rackOrder = await orderRead;
 
-  return <SetupScreen models={models} rackOrder={rackOrder} shop={shop} canUnhide={canUnhide} />;
+  // The rack's heading counts against the plan (Phase 28, D-05). A board left off above still counts, and after a failed
+  // read this is null, so the heading never says a shaper has none.
+  const savedElsewhere = rackSavedElsewhere(listed, rows.length, models.length);
+
+  return (
+    <SetupScreen models={models} rackOrder={rackOrder} savedElsewhere={savedElsewhere} shop={shop} canUnhide={canUnhide} />
+  );
 }

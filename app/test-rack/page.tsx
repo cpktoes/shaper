@@ -13,6 +13,7 @@ import {
   standInRowsWithUnhidden,
 } from "@/lib/models/rack-stand-in";
 import {
+  standInBoardCountsForRequest,
   standInLocksForRequest,
   standInNamesForRequest,
   standInPublicForRequest,
@@ -72,6 +73,9 @@ export default async function TestRackPage({
   // the founder at all — the Shop stand-in's founder cookie, read through its own guarded reader.
   const unhidden = await standInUnhiddenForRequest();
   const canUnhide = await standInRackFounderForRequest();
+  // The heading counts against a plan only for a walk that plays a count (Phase 28): without the practice counts it is
+  // null, as after a failed read, so no other walk of this rack gains a word.
+  const savedElsewhere = (await standInBoardCountsForRequest()) === null ? null : 0;
   return (
     <SetupScreen
       models={rackModelsFromRows(
@@ -93,6 +97,7 @@ export default async function TestRackPage({
         ),
       )}
       rackOrder={rackOrder}
+      savedElsewhere={savedElsewhere}
       canUnhide={canUnhide}
     />
   );

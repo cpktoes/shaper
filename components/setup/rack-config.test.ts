@@ -7,17 +7,22 @@ import {
   movesOffered,
   rackCountText,
   rackHeadingLine,
+  rackHeadingFor,
+  rackSavedElsewhere,
   rackCaptionLines,
   rackShowsStartedFrom,
   rackHintText,
   countedPrivateAllowance,
   rackPrivateCountText,
+  rackCountsPrivate,
   rackPrivateFigure,
   rackShopRowOf,
   rackShopRowWords,
 } from "./rack-config";
 import { toHandoff, entitlementsFor, type TierView } from "@/lib/entitlements/reader";
-import { LIMITS } from "@/lib/entitlements/tier-table";
+import { LIMIT_COPY, overLineWords } from "@/components/limits/limit-copy";
+import { limitsInForce, roomOf } from "@/lib/entitlements/board-limits";
+import { LIMITS, TIER_IDS, type TierId } from "@/lib/entitlements/tier-table";
 import type { RackShopState } from "@/lib/models/rack-models";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
 
@@ -106,6 +111,111 @@ describe("R7 / D-08: the heading's line always shows the count and the hint", ()
     expect(rackHeadingLine(1, "hover", false).startsWith("1 board · ")).toBe(true);
     expect(rackHeadingLine(15, "swipe", true)).toBe("15 boards · tap ⋯ to move");
     expect(rackHeadingLine(15, "hover", false)).toContain(" · ");
+  });
+});
+
+describe("rackSavedElsewhere: the saved boards that count but can't stand on the rack (Phase 28)", () => {
+  it("is null when the list could not be read, so nothing is ever claimed about a count", () => {
+    expect(rackSavedElsewhere(false, 0, 0)).toBeNull();
+    expect(rackSavedElsewhere(false, 12, 11)).toBeNull();
+  });
+
+  it("is how many saved boards could not be drawn: none, or the ones left off", () => {
+    expect(rackSavedElsewhere(true, 0, 0)).toBe(0);
+    expect(rackSavedElsewhere(true, 12, 12)).toBe(0);
+    expect(rackSavedElsewhere(true, 12, 11)).toBe(1);
+  });
+});
+
+describe("rackHeadingFor: the heading counts against the plan (Phase 28, D-05, D-11, D-15, D-16, D-20)", () => {
+  const HINT = " · point to turn, drag to move";
+  /** The heading for a shaper on `tier` with `saved` boards on the rack, every one of them saved unless said. */
+  const heading = (tier: TierId, saved: number, over: Partial<Parameters<typeof rackHeadingFor>[0]> = {}) =>
+    rackHeadingFor({ limits: LIMITS[tier], tier, savedOnRack: saved, savedElsewhere: 0, boardsOnRack: saved, kind: "hover", viaMenu: false, ...over });
+
+  /** The over line as the words file has it: its sentence is never typed here. */
+  const overWords = (tier: TierId, saved: number) => overLineWords(roomOf(tier, LIMITS[tier], { saved, private: 0 }));
+
+  it("with no limit in force, or a list that could not be read, it is today's line and says nothing else", () => {
+    for (const kind of ["hover", "swipe"] as const) {
+      for (const viaMenu of [false, true]) {
+        for (const boardsOnRack of [0, 1, 3, 12, 101]) {
+          const today = { line: rackHeadingLine(boardsOnRack, kind, viaMenu), over: null };
+          expect(heading("free", boardsOnRack, { limits: null, kind, viaMenu })).toEqual(today);
+          expect(heading("free", boardsOnRack, { savedElsewhere: null, kind, viaMenu })).toEqual(today);
+          // A list that could not be read leaves nothing saved on the rack: never "0 of 3 boards".
+          expect(heading("free", 0, { savedElsewhere: null, boardsOnRack, kind, viaMenu })).toEqual(today);
+        }
+      }
+    }
+  });
+
+  it("from the server's own hand-off, off, interim, a visitor and an unreadable plan all read today's line", () => {
+    const now = new Date(Date.UTC(2026, 11, 27));
+    const said = (view: TierView | null, mode: "off" | "interim" | "on", marks: { unreadable?: boolean; signedIn?: boolean } = {}) => {
+      const answer = entitlementsFor({ record: { grantTier: null, grantEndsAt: null }, mode, signedIn: true, view, now });
+      const handoff = toHandoff(answer, { unreadable: false, signedIn: true, picker: null, ...marks });
+      return heading(handoff.tier, 2, { limits: limitsInForce(handoff) });
+    };
+    const today = { line: `2 boards${HINT}`, over: null };
+    for (const mode of ["off", "interim"] as const) expect(said(null, mode), mode).toEqual(today);
+    for (const view of ["live-today", "live-interim"] as const) expect(said(view, "on"), view).toEqual(today);
+    expect(said(null, "on", { signedIn: false })).toEqual(today);
+    expect(said(null, "on", { unreadable: true })).toEqual(today);
+    expect(said(null, "on")).toEqual({ line: `2 of 3 boards${HINT}`, over: null });
+  });
+
+  it("a board not saved yet stands on the rack and is not in the number (D-16)", () => {
+    expect(heading("free", 2, { boardsOnRack: 3 })).toEqual({ line: `2 of 3 boards${HINT}`, over: null });
+    expect(heading("free", 0, { boardsOnRack: 1 }).line).toBe(`0 of 3 boards${HINT}`);
+  });
+
+  it("the first two plans always count against their number", () => {
+    expect(heading("free", 3)).toEqual({ line: `3 of 3 boards${HINT}`, over: null });
+    expect(heading("low", 12)).toEqual({ line: `12 of 25 boards${HINT}`, over: null });
+    expect(heading("low", 25).line).toBe(`25 of 25 boards${HINT}`);
+  });
+
+  it("the top plan keeps the plain count until it has 90", () => {
+    expect(heading("high", 1).line).toBe(`1 board${HINT}`);
+    expect(heading("high", 37)).toEqual({ line: `37 boards${HINT}`, over: null });
+    expect(heading("high", 89).line).toBe(`89 boards${HINT}`);
+    expect(heading("high", 90).line).toBe(`90 of 100 boards${HINT}`);
+    expect(heading("high", 94)).toEqual({ line: `94 of 100 boards${HINT}`, over: null });
+  });
+
+  it("over the number it is the plain count, and one line that says every board is kept (D-11, D-15)", () => {
+    expect(heading("free", 12)).toEqual({
+      line: `12 boards${HINT}`,
+      over: overWords("free", 12),
+    });
+    expect(heading("free", 12).over?.text).toContain("12");
+    expect(heading("free", 12).over?.linkWords).toBe(LIMIT_COPY.seePlansInLine);
+    expect(heading("low", 26)).toEqual({ line: `26 boards${HINT}`, over: overWords("low", 26) });
+    expect(heading("low", 26).over?.linkWords).toBe(LIMIT_COPY.seePlansInLine);
+    // The top plan has no plan above it to point at.
+    expect(heading("high", 101).line).toBe(`101 boards${HINT}`);
+    expect(heading("high", 101).over?.linkWords).toBeNull();
+  });
+
+  it("a saved board that could not be drawn still counts", () => {
+    expect(heading("free", 2, { savedElsewhere: 1 }).line).toBe(`3 of 3 boards${HINT}`);
+    expect(heading("free", 3, { savedElsewhere: 1 }).line).toBe(`4 boards${HINT}`);
+    expect(heading("free", 3, { savedElsewhere: 1 }).over).toEqual(overWords("free", 4));
+  });
+
+  it("never puts a larger number in front of a smaller one, for any count on any plan (D-20)", () => {
+    for (const tier of TIER_IDS) {
+      for (let saved = 0; saved <= 120; saved += 1) {
+        for (const kind of ["hover", "swipe"] as const) {
+          const { line, over } = heading(tier, saved, { kind });
+          expect(over !== null, `${tier} ${saved}`).toBe(saved > LIMITS[tier].savedBoards);
+          for (const [said, before, after] of `${line} ${over?.text ?? ""}`.matchAll(/(\d+) of (\d+)/g)) {
+            expect(Number(before), `${tier} ${saved}: ${said}`).toBeLessThanOrEqual(Number(after));
+          }
+        }
+      }
+    }
   });
 });
 
@@ -212,6 +322,17 @@ describe("rackPrivateFigure: the rack's own count of private boards, agreeing wi
   it("the founder's Unhide never changes the count: it changes who sees a board, not whether it is public", () => {
     expect(rackPrivateFigure(RACK, pressed({ "hidden-private": "public" }))).toBe(3);
     expect(rackPrivateFigure(RACK, pressed({ "hidden-public": "public" }))).toBe(3);
+  });
+
+  it("one board is private by the same rule: hidden ones by their row, the rest by the press made here", () => {
+    const [privateOne, , publicOne, hiddenPrivate, hiddenPublic] = RACK.map((entry) => entry.model);
+    expect(rackCountsPrivate(privateOne, asSaved)).toBe(true);
+    expect(rackCountsPrivate(privateOne, pressed({ "private-1": "public" }))).toBe(false);
+    expect(rackCountsPrivate(publicOne, asSaved)).toBe(false);
+    expect(rackCountsPrivate(publicOne, pressed({ "public-1": "private" }))).toBe(true);
+    expect(rackCountsPrivate(hiddenPrivate, asSaved)).toBe(true);
+    expect(rackCountsPrivate(hiddenPrivate, pressed({ "hidden-private": "public" }))).toBe(true);
+    expect(rackCountsPrivate(hiddenPublic, asSaved)).toBe(false);
   });
 
   it("skips the unsaved board and an empty rack counts none", () => {

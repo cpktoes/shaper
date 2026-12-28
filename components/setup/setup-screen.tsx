@@ -21,6 +21,9 @@ interface SetupScreenProps {
    * arranged them. Null or absent means they never have, and the rack keeps today's automatic
    * order. Read in `app/page.tsx` from 15-08; `BoardRack` applies it through `applyStoredOrder`. */
   rackOrder?: readonly string[] | null;
+  /** Saved boards that count but could not be put on the rack, or null when the board list could not be read (Phase 28):
+   * the rack's heading then counts nothing against the plan. */
+  savedElsewhere?: number | null;
   /** Phase 21 (D-16): the Community Board Shop's home section — `app/page.tsx` passes its server-rendered
    * shelf inside a `Suspense`; the practice rack (`app/test-rack`) passes nothing. */
   shop?: ReactNode;
@@ -52,7 +55,7 @@ type PendingReplacement =
  * from a file opens straight away as a new, unsaved board (`applyBoardFile`) when nothing is in
  * progress, and otherwise waits behind the same confirm, in its own words ("Open this board file?").
  */
-export function SetupScreen({ models, rackOrder = null, shop = null, canUnhide = false }: SetupScreenProps) {
+export function SetupScreen({ models, rackOrder = null, savedElsewhere = null, shop = null, canUnhide = false }: SetupScreenProps) {
   const { applyPreset, applyModel, applyBoardFile, hasBoardInProgress, modelId, setOpenBoardShop } = useDesign();
   const router = useRouter();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -170,6 +173,7 @@ export function SetupScreen({ models, rackOrder = null, shop = null, canUnhide =
         <BoardRack
           entries={rackEntries}
           rackOrder={rackOrder}
+          savedElsewhere={savedElsewhere}
           onSelectModel={handleSelectModel}
           onContinue={goToEditor}
           canUnhide={canUnhide}

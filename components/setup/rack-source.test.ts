@@ -317,3 +317,62 @@ describe("D-19: a saved board's numbers come from the server, never worked out a
     expect(unsaved.match(/\brackBoardFigures\b/g) ?? []).toHaveLength(1);
   });
 });
+
+describe("the heading counts against the plan (Phase 28, D-05, D-11)", () => {
+  const rack = code("components/setup/board-rack.tsx");
+
+  it("both racks' lines come from the one rule, and the rack never builds a count of its own", () => {
+    expect(rack).toMatch(/className="coarse:hidden">\{headingFor\("hover"\)\.line\}/);
+    expect(rack).toMatch(/className="hidden coarse:inline">\{headingFor\("swipe"\)\.line\}/);
+    expect(rack.match(/\brackHeadingFor\(/g) ?? []).toHaveLength(1);
+    expect(rack).not.toMatch(/\brackHeadingLine\b|\brackCountText\b|headingCountWords|overLineWords/);
+  });
+
+  it("the limits are the page's own answer with both of its marks, so a visitor and an unreadable plan have none", () => {
+    expect(rack).toMatch(/limitsInForce\(\{ limits, unreadable: planUnread, signedIn \}\)/);
+  });
+
+  it("the count travels from both pages through the setup screen, and is null unless a page says otherwise", () => {
+    expect(code("components/setup/setup-screen.tsx")).toMatch(/savedElsewhere = null/);
+    expect(code("components/setup/setup-screen.tsx")).toMatch(/savedElsewhere=\{savedElsewhere\}/);
+    expect(rack).toMatch(/savedElsewhere = null/);
+    expect(code("app/test-rack/page.tsx")).toMatch(/standInBoardCountsForRequest\(\)\) === null \? null : 0/);
+  });
+
+  it("a failed read of the board list on the home page claims no count", () => {
+    const home = code("app/page.tsx");
+    const failed = home.slice(home.indexOf("rows = await listModels(userId)"), home.indexOf("const tipStyle"));
+    expect(failed).toMatch(/catch \(error\) \{[\s\S]*?listed = false;/);
+    expect(home).toMatch(/rackSavedElsewhere\(listed, rows\.length, models\.length\)/);
+    // The signed-out page and the one drawn while the list loads say nothing about a count either.
+    expect(home.match(/savedElsewhere=/g) ?? []).toHaveLength(1);
+  });
+});
+
+describe("the two presses that ask first (Phase 28, D-08, D-13)", () => {
+  const rack = code("components/setup/board-rack.tsx");
+
+  it("the rack holds still under the ask-first box, as it does under every other box", () => {
+    const frozen = /const frozen =([^;]*);/.exec(rack)?.[1] ?? "";
+    expect(frozen).toMatch(/\baskFirstOpen\b/);
+    expect(rack).toMatch(/<AskFirstDialog\s+open=\{askFirstOpen\}/);
+  });
+
+  it("the menu's rows go through the question, never straight to the save", () => {
+    expect(rack).toMatch(/onDuplicate=\{model \? \(\) => handleDuplicatePress\(model\) : undefined\}/);
+    expect(rack).toMatch(/onTogglePublic=\{model \? \(\) => handleTogglePublicPress\(model\) : undefined\}/);
+  });
+
+  it("neither box can open unless a limit is in force", () => {
+    const asks = rack.match(/if \(boardLimits !== null && [^;]*askBefore\(/g) ?? [];
+    expect(asks).toHaveLength(2);
+    expect(rack.match(/\baskBefore\(/g) ?? []).toHaveLength(2);
+  });
+
+  it("the box is mounted once beside the rack, never in the menu or the caption", () => {
+    expect(rack.match(/<AskFirstDialog\b/g) ?? []).toHaveLength(1);
+    for (const path of ["components/setup/rack-card-menu.tsx", "components/setup/rack-caption.tsx"]) {
+      expect(code(path), path).not.toMatch(/AskFirstDialog|ask-first-dialog/);
+    }
+  });
+});
