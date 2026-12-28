@@ -467,9 +467,13 @@ describe("the section and the ticks, on the source", () => {
     expect(section).not.toMatch(/(?:if\s*\(|&&|\|\||\?)[^\n;]*\.unshowable\s*(?:\)|&&|\|\||\?[^?])/);
   });
 
-  it("each row is its own memoised part, and rows off the screen cost nothing to lay out", () => {
+  it("each row is its own memoised part, and in a long file rows off the screen cost nothing to lay out", () => {
     expect(view).toMatch(/ImportTickRow = memo\(/);
-    expect(view).toContain("[content-visibility:auto]");
+    const listTag = (count: number) =>
+      tags(renderTicks(ticksOf(candidatesOf(count), roomFor("high", 0))), "ul")[0].replace(/&gt;/g, ">");
+    expect(listTag(500)).toContain("[content-visibility:auto]");
+    // A short list is always measured whole: a row that grew as it came onto the screen would move Import under a press.
+    expect(listTag(5)).not.toContain("content-visibility");
   });
 });
 

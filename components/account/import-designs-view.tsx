@@ -328,8 +328,8 @@ interface ImportTickRowProps {
 
 /**
  * One board of the tick list. Memoised and handed plain values only, so a tick redraws its own row and not the other
- * 499; a row off the screen is not laid out at all until it is scrolled to. The word stands inside the label, so a
- * screen reader hears why a box can't be ticked as part of the box's own name.
+ * 499. The word stands inside the label, so a screen reader hears why a box can't be ticked as part of the box's own
+ * name.
  */
 const ImportTickRow = memo(function ImportTickRow({
   rowKey,
@@ -346,7 +346,7 @@ const ImportTickRow = memo(function ImportTickRow({
   return (
     <li
       data-import-tick-row={rowKey}
-      className="border-b border-surf-line-faint px-2 [contain-intrinsic-size:auto_2.25rem] [content-visibility:auto] last:border-b-0 coarse:[contain-intrinsic-size:auto_2.75rem]"
+      className="border-b border-surf-line-faint px-2 last:border-b-0"
     >
       <label
         className={`flex min-h-9 flex-wrap items-center gap-x-2 py-1 text-sm coarse:min-h-11 ${
@@ -363,7 +363,11 @@ const ImportTickRow = memo(function ImportTickRow({
         {/* A long name wraps where it can, and mid-word only when it has to. */}
         <span className="min-w-0 flex-1 basis-32 break-words">{name}</span>
         {word === null ? null : (
-          <span data-import-comes-private={comesPrivate || undefined} className="ml-auto text-xs text-surf-ink-muted">
+          <span
+            data-import-comes-private={comesPrivate || undefined}
+            // At the row's end; on a row with a name box, on a line of its own under the name and over the box.
+            className={`text-xs text-surf-ink-muted ${nameBox ? "basis-full pl-6" : "ml-auto"}`}
+          >
             {word}
           </span>
         )}
@@ -372,6 +376,16 @@ const ImportTickRow = memo(function ImportTickRow({
     </li>
   );
 });
+
+/**
+ * In a long file a row off the screen is not laid out until it is scrolled to, and until then it counts as one plain row
+ * tall. Only in a long one: a list this long fills its box whatever its rows turn out to measure, so nothing around it
+ * can move. In a short list a row with a name box would grow as it came onto the screen and push Import down under the
+ * finger pressing it.
+ */
+const LONG_LIST = 40;
+const LONG_LIST_ROWS =
+  "[&>li]:[contain-intrinsic-size:auto_2.25rem] [&>li]:[content-visibility:auto] coarse:[&>li]:[contain-intrinsic-size:auto_2.75rem]";
 
 interface ImportTickListProps {
   ticks: ImportTicks;
@@ -454,7 +468,9 @@ export function ImportTickList({
       </div>
       <ul
         aria-label={words.listLabel}
-        className="max-h-[50dvh] overflow-y-auto rounded-md border border-surf-line [@media(max-height:500px)]:max-h-[40dvh]"
+        className={`max-h-[50dvh] overflow-y-auto rounded-md border border-surf-line [@media(max-height:500px)]:max-h-[40dvh] ${
+          rows.length > LONG_LIST ? LONG_LIST_ROWS : ""
+        }`}
       >
         {rows.map((row) => (
           <ImportTickRow

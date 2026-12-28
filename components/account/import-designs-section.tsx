@@ -158,6 +158,8 @@ export function ImportDesignsSection() {
   const { save } = useCommunity();
 
   const stopWith = (text: string, tone: "plain" | "warning") => {
+    // Whatever the server is still being asked about this file, its answer can't touch the line that ends it.
+    lastToken.current += 1;
     setPhase("idle");
     setLoaded(null);
     setStatus({ text, tone });
@@ -243,7 +245,9 @@ export function ImportDesignsSection() {
     update((current) => ({ ...current, asking: current.asking + 1 }));
     let answer: Awaited<ReturnType<typeof listMyBoardIds>> | null;
     try {
-      answer = await askAbout(names);
+      // Asked once more if the first try is lost on the way (a phone's connection drops): it only reads, so asking
+      // twice changes nothing, and the shaper would otherwise have to type the name again to try again.
+      answer = await askAbout(names).catch(() => askAbout(names));
     } catch {
       answer = null;
     }
