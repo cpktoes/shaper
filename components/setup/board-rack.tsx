@@ -51,7 +51,14 @@
  * Phase 27 (D-29): on a plan whose private boards are counted apart from its saved boards, the heading's line also says
  * how many of the allowance are used (`rackPrivateCountText`), and the same line stands under the words of each board's Shop
  * row in the ⋯ menu (quick 261226-svh, D-02). The rack holds every saved board, with no paging, so it is
- * counted here from the boards themselves, through the same Shop state the captions show: it moves with the press.
+ * counted here from the boards themselves: it moves with the press. Since Phase 28 it counts what the server counts,
+ * every board that is not public, so a private board the founder also hid is one here too.
+ *
+ * Phase 28 (D-02, D-07, D-17): with the new plans on, the server can refuse Duplicate at a full rack and Make Private
+ * when every private board the plan keeps is used. Either refusal opens the one limit window (`showLimit`, mounted in
+ * the root layout) with the numbers the server answered, and changes nothing here: no copy, no error line, and the
+ * board's Shop row and mark read as they did before the press. The menu's rows are never padlocked or reworded for
+ * it; the press is always offered and the window explains. While the window is open the rack holds still.
  */
 
 import {
@@ -69,6 +76,7 @@ import { useEntitlements } from "@/components/entitlements-provider";
 import { useCommunity } from "@/components/community-provider";
 import { BOARD_LOCK_COPY } from "@/components/design/board-lock-copy";
 import { useDesign } from "@/components/design/design-store";
+import { useBoardLimit } from "@/components/limits/board-limit-provider";
 import { useCoarsePointer } from "@/components/design/use-viewer-media";
 import { PlanLockDialog } from "@/components/locks/plan-lock-dialog";
 import { useLock } from "@/components/locks/use-lock";
@@ -82,6 +90,7 @@ import {
   holdToMoveEnabled,
   rackHeadingLine,
   rackPrivateCountText,
+  rackPrivateFigure,
   rackShowsStartedFrom,
   type RackKind,
 } from "@/components/setup/rack-config";
@@ -165,6 +174,11 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
   // The server refusing a board's way into the Shop for want of a display name opens the Pick a display name box
   // (quick 261215-s5k); the shaper presses Duplicate or Make public again once a name is saved.
   const { askForDisplayName } = useCommunity();
+  // The server refusing a copy or a Make Private for the plan's numbers opens the limit window (Phase 28).
+  const { showLimit, shown: limitShown } = useBoardLimit();
+  /** The board whose Shop row was pressed last. A refusal that comes back about any other board opens no window: by
+   * then the shaper has moved on, and a window about a board they are no longer on would only confuse. */
+  const lastShopPress = useRef<RackModel | null>(null);
   const [duplicateErrors, setDuplicateErrors] = useState<Record<string, string>>({});
   /** A board's lock row failed (quick 261008-lsy): the words shown under its Open This Board. */
   const [lockErrors, setLockErrors] = useState<Record<string, string>>({});
@@ -288,7 +302,8 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
   if (boards.length === 0) return null;
 
   const openKey = hasInProgress ? IN_PROGRESS_KEY : modelId;
-  const frozen = renamingModel !== null || deletingModel !== null || makingPublic !== null || privateLockOpen || menuOpen;
+  const frozen =
+    renamingModel !== null || deletingModel !== null || makingPublic !== null || privateLockOpen || limitShown !== null || menuOpen;
   // The saved boards in the order they stand, from the boards the rack DRAWS: drop places and the
   // Move rows are worked out against those, so a board the browser couldn't draw (left out by
   // useRackBoards) never shifts a move by one place (code review IN-01).
@@ -348,15 +363,28 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
     try {
       const result = await duplicateModel(model.id);
       if (!result.saved) {
-        // No display name on the account (quick 261215-s5k): nothing was written; the name box opens.
-        if (result.reason === "no-display-name") {
-          askForDisplayName();
-          return;
+        switch (result.reason) {
+          case "no-display-name":
+            // No display name on the account (quick 261215-s5k): nothing was written; the name box opens.
+            askForDisplayName();
+            return;
+          case "blocked-name":
+            // A would-be-public copy whose name the Shop can't show (Phase 21, D-17): nothing was written.
+            setDuplicateErrors((prev) => ({ ...prev, [model.id]: SHOP_COPY.blockedName }));
+            announce(SHOP_COPY.blockedName, { visible: false });
+            return;
+          case "board-limit":
+          case "private-limit":
+            // The plan has no room for another board (Phase 28, D-17): nothing was written. The limit window says so
+            // with the server's own numbers; no error line is shown and the rack is as it was.
+            showLimit({ kind: "copy", reason: result.reason, room: result.room, name: model.name });
+            return;
+          default: {
+            // Every reason the server can answer is handled above: a new one stops the build here.
+            const unhandled: never = result;
+            return unhandled;
+          }
         }
-        // A would-be-public copy whose name the Shop can't show (Phase 21, D-17): nothing was written.
-        setDuplicateErrors((prev) => ({ ...prev, [model.id]: SHOP_COPY.blockedName }));
-        announce(SHOP_COPY.blockedName, { visible: false });
-        return;
       }
       // The copy stands beside its original (D-02, D-16) — said to a screen reader, no pill.
       announce(RACK_COPY.duplicated(model.name), { visible: false });
@@ -431,10 +459,11 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
       return next;
     });
 
-  /** How much of the private allowance is used, or null (D-29): counted from the shaper's boards as the captions mark them.
-   * The heading's line and the ⋯ menu's row both draw this one value. */
+  /** How much of the private allowance is used, or null (D-29): counted from the shaper's boards as the server counts
+   * them (`rackPrivateFigure`, Phase 28), every one that is not public, with a press made here already applied. The
+   * heading's line and the ⋯ menu's row both draw this one value. */
   const privateCount = rackPrivateCountText({
-    used: boards.filter((board) => board.model !== null && shopOf(board.model) === "private").length,
+    used: rackPrivateFigure(boards, shopOf),
     limits,
     signedIn,
     planUnread,
@@ -453,9 +482,14 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
    * rack's status pill. Once the server says yes, the board open in the editor, if it is this one, takes the new state
    * too, so its Shop's mark on the design pages follows (quick 261213-fah). On any failure it goes back with the row: it
    * may have been opened with the choice while the save was on its way.
+   *
+   * Make Private refused because every private board the plan keeps is used (Phase 28, D-07) is one of those
+   * failures: the row and the board's mark go back to what they were, and the limit window opens with the server's
+   * numbers in place of the status pill. The row itself is never padlocked or reworded for it.
    */
   const handleTogglePublic = async (model: RackModel) => {
     const next = shopOf(model) !== "public";
+    lastShopPress.current = model;
     chooseShop(model, next ? "public" : "private");
     await flushAndSettle();
     try {
@@ -469,7 +503,10 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
       setOpenBoardShop(model.id, model.shop);
       if (result.reason === "blocked-name") renameAfterRefusal(model);
       else if (result.reason === "no-display-name") askForDisplayName();
-      else announce(SHOP_COPY.rack.toggleFailed);
+      else if (result.reason === "private-limit") {
+        // Dropped when the shaper has pressed another board's Shop row since: the row above already went back.
+        if (lastShopPress.current === model) showLimit({ kind: "private", reason: result.reason, room: result.room, name: model.name });
+      } else announce(SHOP_COPY.rack.toggleFailed);
     } catch {
       chooseShop(model, null);
       setOpenBoardShop(model.id, model.shop);

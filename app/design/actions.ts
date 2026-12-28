@@ -32,13 +32,20 @@
  * (`private-boards`). All three decide from the account's own record, through the tier table, so a mark set by hand in
  * Clerk counts for nothing here. If the record can't be read, none of them guesses: each throws before anything is
  * written, because treating a failed read as a free account would publish a Pro shaper's private design.
+ *
+ * Phase 28 (saved-board limits): with the new tiers on, the three presses that can pass one of a plan's numbers are
+ * each counted on the server, inside their own write: a first save and a copy (a new board), and Make Private (one
+ * more private board). Each is one batch that first takes a lock on the owner and then writes only while their count
+ * is under the number, so two devices at once can never both pass. The count is the database's and the number is the
+ * tier table's: nothing the page sends decides either. With no limit in force every one of them sends exactly the
+ * statements it always has. Nothing here ever deletes, hides or publishes a board because of a limit.
  */
 
 import { auth } from "@clerk/nextjs/server";
 import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { boardCopyName, boardIdOf } from "@/lib/account/import-designs";
-import { boardCounts, guardedBoardInsert, guardedCopyBump, ownerLock, wroteARow } from "@/lib/db/board-writes";
+import { boardCounts, guardedBoardInsert, guardedCopyBump, guardedGoPrivate, ownerLock, wroteARow } from "@/lib/db/board-writes";
 import { copyCountIncrement } from "@/lib/db/copy-count";
 import { db } from "@/lib/db/client";
 import { readDisplayNamePreference } from "@/lib/db/queries";
@@ -59,11 +66,12 @@ import {
   saveStandInLock,
   saveStandInName,
   saveStandInPublic,
+  standInGoingPrivateRefusal,
   standInNewBoardRefusal,
   standInPublicContext,
 } from "@/lib/rack-stand-in-server";
 import { isBlockedName } from "@/lib/shop/blocked-words";
-import type { ShopRefusal } from "@/lib/shop/shop-refusal";
+import type { ShopRefusalReason } from "@/lib/shop/shop-refusal";
 import {
   orderAfterDuplicate,
   orderWithNewBoardFirst,
@@ -148,6 +156,22 @@ async function placeNewBoardFirst(userId: string, newId: string): Promise<void> 
     }
   } catch (error) {
     console.error("Shaper: couldn't place the new board first in the rack", error);
+  }
+}
+
+/**
+ * The copy stands right after its original, and the whole rack order is stored (D-02, D-16), for the guarded copy
+ * below. A failed placement is logged and never fails the duplicate: the copy simply stands first, where the rack puts
+ * any board it has no place for.
+ */
+async function placeCopyBesideOriginal(userId: string, originalId: string, copyId: string): Promise<void> {
+  try {
+    await storeRackOrder(
+      userId,
+      orderAfterDuplicate(await listRackEntries(userId), await readStoredRackOrder(userId), originalId, copyId),
+    );
+  } catch (error) {
+    console.error("Shaper: couldn't place the copy beside its original in the rack", error);
   }
 }
 
@@ -415,15 +439,16 @@ export async function renameModel(modelId: string, name: string): Promise<Rename
   return { ok: true };
 }
 
-export interface DuplicateModelResult {
-  /** The copy's id; absent when nothing was written. */
-  id?: string;
-  /** False only when the copy was refused before anything was written (Phase 21, D-17). */
-  saved: boolean;
-  /** Why the copy was refused: it would be public and its name can't be shown in the Shop, or the account has no display
-   * name to show beside it (quick 261215-s5k). */
-  reason?: "blocked-name" | "no-display-name";
-}
+/**
+ * What `duplicateModel` answers. `saved: true` carries the copy's id. `saved: false` means nothing was written, and
+ * says why: the copy would be public and its name can't be shown in the Shop (Phase 21, D-17), the account has no
+ * display name to show beside it (quick 261215-s5k), or the plan has no room for another board (Phase 28, D-17).
+ * That last answer carries `room`, the server's own count beside the plan's numbers, for the window the rack opens.
+ */
+export type DuplicateModelResult =
+  | { saved: true; id: string }
+  | { saved: false; reason: "blocked-name" | "no-display-name" }
+  | { saved: false; reason: BoardRefusal; room: BoardRoom };
 
 /**
  * Branches a copy of one of the shaper's own boards (D-09/D-13) — the deliberate way to riff on a
@@ -442,10 +467,25 @@ export interface DuplicateModelResult {
  *
  * Whether the copy starts private is asked of the account's tier, as a first save asks (Phase 25). If the account's
  * record can't be read no copy is made: this throws before the insert and the rack says it couldn't duplicate.
+ *
+ * With a saved-board limit in force (Phase 28, D-17, D-18) a copy is a new board and is counted like one. A full rack
+ * is refused before any name is judged. Otherwise the copy is written by one batch that first takes a lock on the
+ * owner and then inserts only while their count is still under the plan's number, so two copies at once can never
+ * both pass. Whether the copy is public is decided by the tier alone, before the limit is read, and never changed
+ * because of which room is left. With no limit in force none of that runs: the statements are the ones this action has
+ * always sent. A board that is not the caller's is answered as it always was, before anything is counted.
  */
 export async function duplicateModel(modelId: string): Promise<DuplicateModelResult> {
   const { userId } = await auth();
-  if (!userId) throw new Error("Sign in to duplicate a board.");
+  if (!userId) {
+    // The browser suite has no account and no database, so on a test server it can play a shaper whose rack is full
+    // (Phase 28): the practice rack answers a copy's refusal here, as it answers a first save's. It answers null in a
+    // production build, without its practice counts, and for a visitor no limit applies to, and then the answer is the
+    // one it has always been.
+    const practice = await standInNewBoardRefusal(startsPublic);
+    if (practice !== null) return { saved: false, ...practice };
+    throw new Error("Sign in to duplicate a board.");
+  }
 
   const [source] = await db.select({ name: models.name, snapshot: models.snapshot })
     .from(models)
@@ -467,10 +507,45 @@ export async function duplicateModel(modelId: string): Promise<DuplicateModelRes
   // written. A would-be-public copy whose name can't be shown in the Shop is refused before it is written.
   const entitlements = await requireEntitlements();
   const isPublic = !entitlements.has("private-by-default");
+  // Phase 28 (D-17, D-18): the plan's two numbers, or null when no limit is in force (the new tiers off or at interim),
+  // in which case every line below runs exactly as it always has. With a limit, the account's boards are counted now
+  // and a full rack is refused at once, before any name is judged. This early count only saves a wasted step; the
+  // guarded write further down is what decides.
+  const limits = limitsInForce(entitlements);
+  if (limits !== null) {
+    const counts = await boardCounts(db, userId);
+    const refusal = newBoardRefusal(limits, counts, isPublic);
+    if (refusal !== null) return { saved: false, reason: refusal, room: roomOf(entitlements.tier, limits, counts) };
+  }
   if (isPublic && isBlockedName(copyName)) return { saved: false, reason: "blocked-name" };
   // Quick 261215-s5k (D-04 as amended by D-36, D-39): a copy that would be public shows its maker, so an account with no
   // display name is refused here too, before anything is written. A Pro shaper's private copy never reads the name.
   if (isPublic && (await readDisplayNamePreference(userId)) === null) return { saved: false, reason: "no-display-name" };
+
+  // Phase 28 (D-18): with a limit in force the copy is written by one batch, which is one transaction. It takes a lock
+  // on the owner, so a second save or copy of theirs waits for this one, and then inserts only while their count is
+  // still under the plan's number. The id is made here. The copy is unlocked, as every copy is: the guarded insert
+  // leaves the lock at its unset default. No row back means there was no room after all (another device saved first):
+  // nothing was written, and the answer is the refusal with freshly read numbers.
+  if (limits !== null) {
+    const id = crypto.randomUUID();
+    const [, made] = await db.batch([
+      ownerLock(db, userId),
+      guardedBoardInsert(db, { id, owner: userId, name: copyName, snapshot: envelope, isPublic, startedFromId: null, startedFromName: null }, limits),
+    ]);
+    if (!wroteARow(made)) {
+      const counts = await boardCounts(db, userId);
+      return {
+        saved: false,
+        reason: newBoardRefusal(limits, counts, isPublic) ?? "board-limit",
+        room: roomOf(entitlements.tier, limits, counts),
+      };
+    }
+    await placeCopyBesideOriginal(userId, modelId, id);
+    revalidatePath("/");
+    if (isPublic) revalidatePath("/shop");
+    return { id, saved: true };
+  }
 
   const [row] = await db.insert(models)
     .values({ clerkUserId: userId, name: copyName, snapshot: envelope, locked: false, isPublic })
@@ -558,8 +633,15 @@ export async function setModelLocked(modelId: string, locked: boolean): Promise<
   return { saved: true };
 }
 
-/** What `setModelPublic` answers: stored, or a refusal the rack shows in words (Phase 21). */
-export type SetModelPublicResult = { ok: true } | ShopRefusal;
+/**
+ * What `setModelPublic` answers: stored, or a refusal the rack shows in words (Phase 21). One refusal carries more than
+ * its reason (Phase 28, D-07): `private-limit`, a board that can't go private because every private board the plan
+ * keeps is used, answers `room`, the server's own count beside the plan's numbers, for the window the rack opens.
+ */
+export type SetModelPublicResult =
+  | { ok: true }
+  | { ok: false; reason: Exclude<ShopRefusalReason, "private-limit"> }
+  | { ok: false; reason: "private-limit"; room: BoardRoom };
 
 /**
  * Makes one of the shaper's own boards public, or (only on a tier that has private boards) private again (Phase 21,
@@ -581,6 +663,12 @@ export type SetModelPublicResult = { ok: true } | ShopRefusal;
  * - The update writes `isPublic` and nothing else — not the design, not `updatedAt`, so "Last touched" keeps meaning
  *   when the board itself last changed — constrained on both the row id and the owner, like every mutation here.
  * - It never clears `hiddenAt`: a board the founder hid stays out of the Shop whatever this says.
+ * - With a saved-board limit in force (Phase 28, D-07, D-18) going private is held to the plan's private number inside
+ *   the write: one batch takes a lock on the owner and then changes the board only while it is private already or
+ *   their private boards are under the number, so two boards going private at once can never both pass. When nothing
+ *   was changed, one read of the caller's own row tells why: their own public board means the private boards are used
+ *   (`private-limit`, with the server's numbers), and a board that is not theirs gets the answer it always got and no
+ *   numbers. Going public is never counted. With no limit in force today's one update runs, unchanged.
  */
 export async function setModelPublic(modelId: string, isPublic: boolean): Promise<SetModelPublicResult> {
   const { userId } = await auth();
@@ -595,6 +683,12 @@ export async function setModelPublic(modelId: string, isPublic: boolean): Promis
     if (!isPublic && !(await requireEntitlements()).has("private-boards")) {
       return { ok: false, reason: "not-premium" };
     }
+    // Phase 28: the practice rack can play a shaper whose private boards are all used. It answers null without its
+    // practice counts and wherever no limit is in force, and then nothing here changes.
+    if (!isPublic) {
+      const limit = await standInGoingPrivateRefusal();
+      if (limit !== null) return { ok: false, ...limit };
+    }
     if (isPublic && practice.name === null) return { ok: false, reason: "not-public" };
     if (isPublic && practice.name !== null && isBlockedName(practice.name)) return { ok: false, reason: "blocked-name" };
     return (await saveStandInPublic(modelId, isPublic)) ? { ok: true } : { ok: false, reason: "signed-out" };
@@ -608,6 +702,33 @@ export async function setModelPublic(modelId: string, isPublic: boolean): Promis
     // could not be read is never answered as a free account: nothing is decided and nothing is written.
     const entitlements = await requireEntitlements();
     if (!entitlements.has("private-boards")) return { ok: false, reason: "not-premium" };
+    // Phase 28 (D-07, D-18): with a limit in force the board goes private by one batch, which is one transaction. It
+    // takes a lock on the owner, so a second press of theirs waits for this one, and then changes the board only while
+    // it is private already or their private boards are still under the plan's number. Nothing is counted here first:
+    // the database decides, inside the write.
+    const limits = limitsInForce(entitlements);
+    if (limits !== null) {
+      const [, changed] = await db.batch([
+        ownerLock(db, userId),
+        guardedGoPrivate(db, { id: modelId, owner: userId }, limits.privateBoards),
+      ]);
+      if (changed.length === 0) {
+        // Nothing was changed. One read of the caller's own row tells why. No row: the board is not theirs, and the
+        // answer is the one it always was, with no numbers. Their own board, still public: the private boards are
+        // used, and the answer carries the server's own count. (Their own board, private by now: another device got
+        // there first, and what was asked for is so.)
+        const [board] = await db.select({ isPublic: models.isPublic })
+          .from(models)
+          .where(and(eq(models.id, modelId), eq(models.clerkUserId, userId)));
+        if (!board) return { ok: false, reason: "not-public" };
+        if (board.isPublic) {
+          return { ok: false, reason: "private-limit", room: roomOf(entitlements.tier, limits, await boardCounts(db, userId)) };
+        }
+      }
+      revalidatePath("/");
+      revalidatePath("/shop");
+      return { ok: true };
+    }
   }
 
   if (isPublic) {

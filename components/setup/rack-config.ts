@@ -80,7 +80,8 @@ export function countedPrivateAllowance({
  * D-29, the founder 2026-12-26: "how many of the private board allowance you've used"): `2 of 5 private boards used`.
  *
  * Only a plan with a counted allowance has one to read (`countedPrivateAllowance` above). A count over the allowance is
- * said as it is, since nothing is ever taken away. `used` is the rack's own private boards: one the founder hid is a public board he hid.
+ * said as it is, since nothing is ever taken away. `used` is the rack's own count of private boards (`rackPrivateFigure`
+ * below): every board that is not public, so a private board the founder also hid is still one, as the server counts it.
  */
 export function rackPrivateCountText({
   used,
@@ -95,6 +96,26 @@ export function rackPrivateCountText({
 }): string | null {
   const allowance = countedPrivateAllowance({ limits, signedIn, planUnread });
   return allowance === null ? null : RACK_COPY.privateUsed(used, allowance);
+}
+
+/**
+ * The rack's own count of private boards (Phase 28): every saved board on it that is not public, which is exactly what
+ * the server counts (`privateBoardsOf` in `lib/db/board-writes.ts`), so the heading's number and the number a save or a
+ * Make Private is held to always agree.
+ *
+ * `shopOf` is where a board stands as the rack shows it now, with a press made on this page already applied, so the
+ * count moves with the press and not a moment later. A board the founder hid is counted by its own row
+ * (`countsPrivate`): its mark says only `hidden`, and nothing a shaper or the founder can press on a hidden board
+ * (his Unhide) changes whether it is public. The unsaved board is never counted.
+ */
+export function rackPrivateFigure<Model extends { shop: RackShopState; countsPrivate: boolean }>(
+  boards: readonly { model: Model | null }[],
+  shopOf: (model: Model) => RackShopState,
+): number {
+  return boards.filter(({ model }) => {
+    if (model === null) return false;
+    return model.shop === "hidden" ? model.countsPrivate : shopOf(model) === "private";
+  }).length;
 }
 
 /** The Shop row a saved board's ⋯ menu shows: the one that goes both ways, the one-way `Make public…`, the padlocked Make

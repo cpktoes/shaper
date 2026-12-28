@@ -123,6 +123,34 @@ describe("rackModelsFromRows", () => {
     ]);
   });
 
+  it("says which boards count as private: every one that is not public, hidden or not (Phase 28)", () => {
+    const withShop = (id: string, extra: Partial<RackRow>): RackRow => ({ ...row(id, FIELDS), ...extra });
+    const result = rackModelsFromRows(
+      [
+        withShop("hidden-public", { isPublic: true, hiddenAt: new Date(1) }),
+        withShop("hidden-private", { isPublic: false, hiddenAt: new Date(1) }),
+        withShop("public", { isPublic: true, hiddenAt: null }),
+        withShop("private", { isPublic: false, hiddenAt: null }),
+        withShop("null", { isPublic: null }),
+        row("none", FIELDS),
+      ],
+      vi.fn(),
+    );
+    // The caption's mark still says hidden for both hidden boards; only the count tells them apart.
+    expect(result.map((model) => [model.id, model.shop, model.countsPrivate])).toEqual([
+      ["hidden-public", "hidden", false],
+      ["hidden-private", "hidden", true],
+      ["public", "public", false],
+      ["private", "private", true],
+      ["null", "private", true],
+      ["none", "private", true],
+    ]);
+    // For a board that is not hidden the two never disagree.
+    for (const model of result.filter((made) => made.shop !== "hidden")) {
+      expect(model.countsPrivate, model.id).toBe(model.shop === "private");
+    }
+  });
+
   describe("a board saved under Phase 11 takes the Tip Style it is handed (D-14)", () => {
     /** An UNTYPED version-4 envelope with a Phase 11 blank — no cut on the blank — so no typed
      * literal is left without a cut once 12-09 makes the cut required. */

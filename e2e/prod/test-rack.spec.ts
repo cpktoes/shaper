@@ -3,6 +3,7 @@ import { BANNER_DISMISSAL_KEY } from "../../lib/models/banner-dismissal";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../../lib/models/toolbar-tip";
 import { NOT_FOUND_COPY } from "../../lib/error-pages/copy";
 import { RACK_STAND_IN_ROUTE } from "../../lib/models/rack-stand-in";
+import { practiceCounts } from "../helpers/limits";
 import { freshPracticeRack } from "../helpers/practice-rack";
 
 /**
@@ -35,15 +36,17 @@ test.describe("the practice rack (production build)", () => {
 });
 
 /**
- * The save box's count (Phase 27, D-31). On a test server the practice rack answers it for a signed-out caller; a real
- * build must count nothing for them, even one who sends the practice rack's cookies.
+ * The page's count of a shaper's boards (Phase 27, D-31; Phase 28: saved and private). On a test server the practice
+ * rack answers it for a signed-out caller; a real build must count nothing for them, even one who sends the practice
+ * rack's cookies and its practice counts.
  */
 test.describe("the private boards count (production build)", () => {
   test("signed out with the practice rack's cookies, nothing is counted and the answer is never stored", async ({ page }) => {
     await freshPracticeRack(page);
+    await practiceCounts(page, { saved: 25, private: 5 });
     const response = await page.request.get("/api/private-boards");
     expect(response.status()).toBe(200);
-    expect(await response.json()).toEqual({ used: null });
+    expect(await response.json()).toEqual({ used: null, saved: null });
     const cacheControl = response.headers()["cache-control"] ?? "";
     expect(cacheControl).toContain("private");
     expect(cacheControl).toContain("no-store");

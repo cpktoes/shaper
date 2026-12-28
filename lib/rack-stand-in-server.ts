@@ -19,6 +19,7 @@
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import {
+  goingPrivateRefusal,
   limitsInForce,
   newBoardRefusal,
   roomOf,
@@ -29,7 +30,6 @@ import {
 } from "./entitlements/board-limits";
 import type { Entitlements } from "./entitlements/reader";
 import type { TierId } from "./entitlements/tier-table";
-import { rackShopState } from "./models/rack-models";
 import { parseRackOrderInput } from "./models/rack-order";
 import { shopStandInForRequest } from "./shop-stand-in-server";
 import type { ShopRefusal } from "./shop/shop-refusal";
@@ -48,7 +48,6 @@ import {
   resolveRackStandInSave,
   standInRackRows,
   standInRowsWithPublic,
-  standInRowsWithUnhidden,
   type StandInCounts,
 } from "./models/rack-stand-in";
 
@@ -308,18 +307,20 @@ export async function standInUnhiddenForRequest(): Promise<Set<string>> {
 }
 
 /**
- * How many private boards the practice rack holds for this browser's session (Phase 27, D-31), as the save box asks for a
- * signed-out caller: null when the practice rack is off, so a real visitor is told nothing. Counted as `countPrivateBoards`
- * counts an account's, over the boards a plain `/test-rack` shows (`?boards=` is that page's own and unknown here), with
- * what this session has made public, private or unhidden.
+ * How many private boards the practice rack holds for this browser's session (Phase 27, D-31), as the page asks for a
+ * signed-out caller: null when the practice rack is off, so a real visitor is told nothing.
+ *
+ * When a test has set the practice counts (Phase 28) the answer is their private number, so the count a page is told
+ * and the count a practice save is held to are the same one. Otherwise it is counted as the server counts an account's
+ * (`privateBoardsOf` in `lib/db/board-writes.ts`): every row that is not public, hidden or not, over the boards a plain
+ * `/test-rack` shows (`?boards=` is that page's own and unknown here), with what this session has made public or private.
  */
 export async function standInPrivateCountForRequest(): Promise<number | null> {
   if (!rackStandInRouteEnabled({ nodeEnv: process.env.NODE_ENV, flag: process.env.SHAPER_RACK_STAND_IN })) return null;
-  const rows = standInRowsWithUnhidden(
-    standInRowsWithPublic(standInRackRows(RACK_STAND_IN_DEFAULT_COUNT), await standInPublicForRequest()),
-    await standInUnhiddenForRequest(),
-  );
-  return rows.filter((row) => rackShopState(row) === "private").length;
+  const practice = await standInBoardCountsForRequest();
+  if (practice !== null) return practice.private;
+  const rows = standInRowsWithPublic(standInRackRows(RACK_STAND_IN_DEFAULT_COUNT), await standInPublicForRequest());
+  return rows.filter((row) => row.isPublic !== true).length;
 }
 
 /**
@@ -386,5 +387,19 @@ export async function standInNewBoardRefusal(
   const practice = await standInLimitsForRequest();
   if (practice === null) return null;
   const reason = newBoardRefusal(practice.limits, practice.counts, isPublicOf(practice.entitlements));
+  return reason === null ? null : { reason, room: roomOf(practice.tier, practice.limits, practice.counts) };
+}
+
+/**
+ * Would the practice rack refuse a board going private? The refusal with the practice numbers, or null when a private
+ * board is left or no practice limit is in force (no practice counts, a visitor, a plan that couldn't be read, the new
+ * tiers off or at interim). The practice counts' private number is taken as the shaper's other private boards, as the
+ * real write counts them. Nothing is stored and no database is read: it can only refuse.
+ */
+export async function standInGoingPrivateRefusal(): Promise<{ reason: "private-limit"; room: BoardRoom } | null> {
+  if (!rackStandInRouteEnabled({ nodeEnv: process.env.NODE_ENV, flag: process.env.SHAPER_RACK_STAND_IN })) return null;
+  const practice = await standInLimitsForRequest();
+  if (practice === null) return null;
+  const reason = goingPrivateRefusal(practice.limits, practice.counts.private);
   return reason === null ? null : { reason, room: roomOf(practice.tier, practice.limits, practice.counts) };
 }
