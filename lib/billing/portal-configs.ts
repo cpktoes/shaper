@@ -1,21 +1,43 @@
 /**
- * The two Customer Portal setups. The Customer Portal is Stripe's own page where a paying shaper changes plan, updates a
- * card, reads invoices and cancels. Stripe allows only one price per product and billing period in a single setup, so the
- * normal prices and the founders' half prices cannot share one: there are two, and the server will open the one that matches
- * the price a shaper's plan is on (Phase 24, D-19). A shaper on a founders' price is therefore only ever offered founders'
- * prices, and nobody else is ever offered one (D-09).
+ * The Customer Portal setups. The Customer Portal is Stripe's own page where a paying shaper updates a card, reads their
+ * bills, cancels, and moves up to the higher paid tier. What the page offers is decided by the setup it is opened with, so
+ * each setup here offers only what the app means to offer at that moment, and the server opens the one that fits.
  *
- * Each setup is marked in Stripe (`shaper_catalogue: normal` or `shaper_catalogue: founders`) so the script and, later, the
- * server find it by that mark, never by a pasted id.
+ * There are four:
+ *
+ * - `manage`: a new card, the bills, and cancelling at the end of the paid time, with one optional question asking why
+ *   (Phase 29, D-05). A plan cannot be changed there at all, which is what keeps moving down and switching between monthly
+ *   and yearly off the page until they are built (AFTER-02).
+ * - `move-up-month` and `move-up-year`: moving up from the lower paid tier to the higher one at the same billing period,
+ *   charged for the days left on the day of the move (D-04). Each lists exactly those two prices, so there is nothing lower
+ *   and no other period to pick.
+ * - `founders`: the founders' half prices, left exactly as Phase 24 made it. Stripe allows only one price per product and
+ *   billing period in a single setup, so those prices could never share a setup with the normal ones (Phase 24, D-19).
+ *   Nothing in Phase 29 opens it; Phase 30 decides what a founding shaper's page offers.
+ *
+ * The old `normal` setup listed every normal price, charged nothing on the day of a move up and let a plan be moved down. It
+ * is retired: the catalogue script switches it off wherever it finds it switched on, and never deletes it.
+ *
+ * Each setup is marked in Stripe (`shaper_catalogue: manage` and so on) so the script and the server find it by that mark,
+ * never by a pasted id.
  *
  * "Founders" here means the founders' price, never the site's owner (`lib/founder.ts`).
  *
  * Pure on purpose: it imports only the price list beside it, so every rule here is tested with no Stripe account.
  */
 
-import { type CatalogueSet, type StripeKeyMode, PRICES, PRODUCTS } from "./stripe-catalog";
+import {
+  type BillingInterval,
+  type StripeKeyMode,
+  type Tier,
+  isCatalogueLookupKey,
+  isFoundersLookupKey,
+  lookupKeyFor,
+  PRICES,
+  PRODUCTS,
+} from "./stripe-catalog";
 
-/** The name of the mark each setup carries in Stripe. Its value is the set: `normal` or `founders`. */
+/** The name of the mark each setup carries in Stripe. Its value is the setup's own name. */
 export const PORTAL_MARK_KEY = "shaper_catalogue";
 
 /** The name a shaper sees at the top of the portal (D-02). */
@@ -30,31 +52,129 @@ export const PORTAL_TERMS_URL = "https://www.shaperassistant.com/terms";
 /** Where the portal's "back" link returns a shaper when the server names no other page. */
 export const PORTAL_RETURN_URL = "https://www.shaperassistant.com/";
 
-/** One portal setup: which set it serves, its name in Stripe's dashboard, and the prices it lets a shaper move between. */
+/**
+ * A portal setup's name, which is also the value of its mark in Stripe. A name of its own, apart from the price list's two
+ * sets: three of the four setups serve the normal prices, so a setup is no longer the same thing as a set of prices.
+ */
+export type PortalSetupName = "manage" | "move-up-month" | "move-up-year" | "founders";
+
+/** The two setups a plan is moved up in, one for each billing period. */
+export type MoveUpSetupName = "move-up-month" | "move-up-year";
+
+/** The four setups' names, in the order the script makes them. */
+export const PORTAL_SETUP_NAMES: readonly PortalSetupName[] = ["manage", "move-up-month", "move-up-year", "founders"];
+
+/**
+ * The marks of setups this file no longer describes. A switched-on setup carrying one is switched off by the catalogue
+ * script, never repaired and never deleted. `normal` was Phase 24's setup for the normal prices.
+ */
+export const RETIRED_PORTAL_MARKS: readonly string[] = ["normal"];
+
+/**
+ * How a move up is charged: the difference for the days left is billed and taken on the day of the move (D-04). Phase 24's
+ * `create_prorations` only set the difference aside for the next bill, which for a yearly plan is a year away, and the page
+ * showed figures that were never charged (24-STRIPE-ANSWERS.md, section 11).
+ */
+export const MOVE_UP_PRORATION = "always_invoice";
+
+/** Whether cancelling in the manage setup asks why. One question, and Stripe's page lets it be skipped (D-05). */
+export const CANCEL_REASON_ENABLED = true;
+
+/** The answers the question offers: Stripe's own eight, in the order Stripe lists them. */
+export const CANCEL_REASON_OPTIONS: readonly string[] = [
+  "too_expensive",
+  "missing_features",
+  "switched_service",
+  "unused",
+  "customer_service",
+  "too_complex",
+  "low_quality",
+  "other",
+];
+
+/** The tier a plan is moved up from, and the tier it is moved up to. */
+const MOVE_UP_FROM: Tier = "low";
+const MOVE_UP_TO: Tier = "high";
+
+/** The move-up setup for each billing period. */
+const MOVE_UP_SETUP_OF: Readonly<Record<BillingInterval, MoveUpSetupName>> = {
+  month: "move-up-month",
+  year: "move-up-year",
+};
+
+/** One portal setup: its name, what it is called in Stripe's dashboard, and the prices it lets a shaper move between. */
 export interface PortalSetup {
-  set: CatalogueSet;
-  name: string;
+  /** The setup's own name, which is also the value of its mark in Stripe. */
+  name: PortalSetupName;
+  /** What the setup is called in Stripe's dashboard. */
+  title: string;
+  /** The prices a plan may be moved between, product by product. Empty for a setup where a plan cannot be changed. */
   products: { productId: string; lookupKeys: string[] }[];
 }
 
-/** The lookup keys one setup lists for one product: that set's monthly and yearly price, in the catalogue's order. */
-function keysFor(set: CatalogueSet, productId: string): string[] {
-  return PRICES.filter((price) => price.set === set && price.productId === productId).map((price) => price.lookupKey);
+function titleOf(name: PortalSetupName): string {
+  return `${PORTAL_HEADLINE} - ${name}`;
 }
 
-function setupFor(set: CatalogueSet): PortalSetup {
+/** The manage setup lists no price: a plan cannot be changed there. */
+function manageSetup(): PortalSetup {
+  return { name: "manage", title: titleOf("manage"), products: [] };
+}
+
+/** A move-up setup lists two prices at one billing period: the tier moved up from, then the tier moved up to. */
+function moveUpSetup(interval: BillingInterval): PortalSetup {
+  const name = MOVE_UP_SETUP_OF[interval];
+  const keys = [lookupKeyFor("normal", MOVE_UP_FROM, interval), lookupKeyFor("normal", MOVE_UP_TO, interval)];
   return {
-    set,
-    name: `${PORTAL_HEADLINE} - ${set}`,
-    products: PRODUCTS.map((product) => ({ productId: product.id, lookupKeys: keysFor(set, product.id) })),
+    name,
+    title: titleOf(name),
+    products: keys.map((key) => {
+      const price = PRICES.find((entry) => entry.lookupKey === key);
+      if (!price) throw new Error(`The price list has no price ${key}, so the ${name} portal setup can't be described.`);
+      return { productId: price.productId, lookupKeys: [key] };
+    }),
+  };
+}
+
+/** The founders' setup lists each product's founders' monthly and yearly price, in the catalogue's order, as Phase 24 made it. */
+function foundersSetup(): PortalSetup {
+  return {
+    name: "founders",
+    title: titleOf("founders"),
+    products: PRODUCTS.map((product) => ({
+      productId: product.id,
+      lookupKeys: PRICES.filter((price) => price.set === "founders" && price.productId === product.id).map((price) => price.lookupKey),
+    })),
   };
 }
 
 /**
- * The two setups: `normal` lists `low_month`, `low_year`, `high_month` and `high_year`; `founders` lists the four
- * `founders_` keys the same way. They share no price.
+ * The four setups. `manage` lists no price; `move-up-month` lists `low_month` and `high_month`; `move-up-year` lists
+ * `low_year` and `high_year`; `founders` lists the four `founders_` keys. No setup lists a normal price beside a founders' one.
  */
-export const PORTAL_SETUPS: readonly PortalSetup[] = [setupFor("normal"), setupFor("founders")];
+export const PORTAL_SETUPS: readonly PortalSetup[] = [manageSetup(), moveUpSetup("month"), moveUpSetup("year"), foundersSetup()];
+
+/** How a plan may be changed in one setup, as sent to Stripe: not at all, or between the prices listed. */
+export type PortalUpdateParams =
+  | { enabled: false }
+  | {
+      enabled: true;
+      default_allowed_updates: string[];
+      products: { product: string; prices: string[] }[];
+      proration_behavior: string;
+      /** Which changes wait for the end of the period already paid for. Left out where a setup holds no such change. */
+      schedule_at_period_end?: { conditions: { type: string }[] };
+    };
+
+/** Whether a plan may be cancelled in one setup, as sent to Stripe, and whether the page asks why. */
+export type PortalCancelParams =
+  | { enabled: false }
+  | {
+      enabled: true;
+      mode: string;
+      /** The question asking why. Left out where a setup does not state one. */
+      cancellation_reason?: { enabled: boolean; options: string[] };
+    };
 
 /** What the script sends to Stripe to make or repair one setup. Every name here is one of Stripe's own parameter names. */
 export interface PortalSetupParams {
@@ -65,14 +185,8 @@ export interface PortalSetupParams {
   login_page: { enabled: boolean };
   features: {
     customer_update: { enabled: boolean };
-    subscription_update: {
-      enabled: boolean;
-      default_allowed_updates: string[];
-      products: { product: string; prices: string[] }[];
-      proration_behavior: string;
-      schedule_at_period_end: { conditions: { type: string }[] };
-    };
-    subscription_cancel: { enabled: boolean; mode: string };
+    subscription_update: PortalUpdateParams;
+    subscription_cancel: PortalCancelParams;
     payment_method_update: { enabled: boolean };
     invoice_history: { enabled: boolean };
   };
@@ -96,39 +210,102 @@ const CUSTOMER_UPDATE_ENABLED = false;
 /** A shaper may change the price they are on, and nothing else (not a quantity, not a promotion code). */
 const ALLOWED_UPDATES = ["price"];
 
-/** A change of plan is charged or credited for the part of the period that is left. */
-const PRORATION_BEHAVIOR = "create_prorations";
+/**
+ * How the founders' setup charges a change of plan, as Phase 24 made it: the difference is set aside for the next bill.
+ * Phase 30 decides whether a founding shaper's move up is billed on the day instead; nothing in Phase 29 opens this setup.
+ */
+const FOUNDERS_PRORATION = "create_prorations";
 
-/** A move to a cheaper price, or from yearly to monthly, waits for the end of the period already paid for. */
-const SCHEDULE_CONDITIONS = ["decreasing_item_amount", "shortening_interval"];
+/**
+ * In the founders' setup a move to a cheaper price, or from yearly to monthly, waits for the end of the period already paid
+ * for. A move-up setup states no such rule: it lists two prices at one period, so nothing in it is a move down.
+ */
+const FOUNDERS_SCHEDULE_CONDITIONS = ["decreasing_item_amount", "shortening_interval"];
 
 /** Cancelling takes effect at the end of the period already paid for. */
 const CANCEL_MODE = "at_period_end";
 
-function setupOf(set: CatalogueSet): PortalSetup {
-  const setup = PORTAL_SETUPS.find((entry) => entry.set === set);
-  if (!setup) throw new Error(`There is no portal setup for ${set}.`);
+function setupOf(name: PortalSetupName): PortalSetup {
+  const setup = PORTAL_SETUPS.find((entry) => entry.name === name);
+  if (!setup) throw new Error(`There is no portal setup named ${String(name).slice(0, 40)}.`);
   return setup;
+}
+
+/** The lookup keys one setup lists, in the setup's own order. */
+function keysOf(setup: PortalSetup): string[] {
+  return setup.products.flatMap((product) => product.lookupKeys);
 }
 
 /** The lookup keys of one setup that have no price id yet, in the setup's own order. */
 function keysWithoutPrice(setup: PortalSetup, priceIdByLookupKey: ReadonlyMap<string, string>): string[] {
-  return setup.products.flatMap((product) => product.lookupKeys).filter((key) => !priceIdByLookupKey.has(key));
+  return keysOf(setup).filter((key) => !priceIdByLookupKey.has(key));
+}
+
+/** The price lists of one setup as Stripe takes them: each product with the ids of its listed prices. */
+function listedForStripe(setup: PortalSetup, priceIdByLookupKey: ReadonlyMap<string, string>): { product: string; prices: string[] }[] {
+  return setup.products.map((product) => ({
+    product: product.productId,
+    prices: product.lookupKeys.map((key) => priceIdByLookupKey.get(key) ?? ""),
+  }));
+}
+
+/** What one setup's page offers, by its name. Card updates and the bills are on everywhere and are not part of this. */
+function ownFeatures(
+  setup: PortalSetup,
+  priceIdByLookupKey: ReadonlyMap<string, string>,
+): { subscription_update: PortalUpdateParams; subscription_cancel: PortalCancelParams } {
+  switch (setup.name) {
+    case "manage":
+      return {
+        // Off, with no price and no product named: nothing on this page can move a plan down or to another period.
+        subscription_update: { enabled: false },
+        subscription_cancel: {
+          enabled: true,
+          mode: CANCEL_MODE,
+          cancellation_reason: { enabled: CANCEL_REASON_ENABLED, options: [...CANCEL_REASON_OPTIONS] },
+        },
+      };
+    case "move-up-month":
+    case "move-up-year":
+      return {
+        subscription_update: {
+          enabled: true,
+          default_allowed_updates: [...ALLOWED_UPDATES],
+          products: listedForStripe(setup, priceIdByLookupKey),
+          proration_behavior: MOVE_UP_PRORATION,
+        },
+        // Cancelling is the manage setup's job; this page is for the one move.
+        subscription_cancel: { enabled: false },
+      };
+    case "founders":
+      return {
+        subscription_update: {
+          enabled: true,
+          default_allowed_updates: [...ALLOWED_UPDATES],
+          products: listedForStripe(setup, priceIdByLookupKey),
+          proration_behavior: FOUNDERS_PRORATION,
+          schedule_at_period_end: { conditions: FOUNDERS_SCHEDULE_CONDITIONS.map((type) => ({ type })) },
+        },
+        subscription_cancel: { enabled: true, mode: CANCEL_MODE },
+      };
+  }
 }
 
 /**
  * The parameters for one setup, given each lookup key's price id as Stripe holds it now. The same object is sent to make a
- * setup and to repair one. Refuses, naming the lookup key, when a price of this setup has no id.
+ * setup and to repair one. Refuses, naming the lookup key, when a price of this setup has no id, and refuses a name that is
+ * not one of the four.
  */
-export function portalSetupParams(set: CatalogueSet, priceIdByLookupKey: ReadonlyMap<string, string>): PortalSetupParams {
-  const setup = setupOf(set);
+export function portalSetupParams(name: PortalSetupName, priceIdByLookupKey: ReadonlyMap<string, string>): PortalSetupParams {
+  const setup = setupOf(name);
   const missing = keysWithoutPrice(setup, priceIdByLookupKey);
   if (missing.length > 0) {
-    throw new Error(`The ${set} portal setup can't be written: no price was found for ${missing.join(", ")}.`);
+    throw new Error(`The ${name} portal setup can't be written: no price was found for ${missing.join(", ")}.`);
   }
+  const own = ownFeatures(setup, priceIdByLookupKey);
   return {
-    name: setup.name,
-    metadata: { [PORTAL_MARK_KEY]: set },
+    name: setup.title,
+    metadata: { [PORTAL_MARK_KEY]: name },
     business_profile: {
       headline: PORTAL_HEADLINE,
       privacy_policy_url: PORTAL_PRIVACY_URL,
@@ -138,21 +315,57 @@ export function portalSetupParams(set: CatalogueSet, priceIdByLookupKey: Readonl
     login_page: { enabled: LOGIN_PAGE_ENABLED },
     features: {
       customer_update: { enabled: CUSTOMER_UPDATE_ENABLED },
-      subscription_update: {
-        enabled: true,
-        default_allowed_updates: [...ALLOWED_UPDATES],
-        products: setup.products.map((product) => ({
-          product: product.productId,
-          prices: product.lookupKeys.map((key) => priceIdByLookupKey.get(key) ?? ""),
-        })),
-        proration_behavior: PRORATION_BEHAVIOR,
-        schedule_at_period_end: { conditions: SCHEDULE_CONDITIONS.map((type) => ({ type })) },
-      },
-      subscription_cancel: { enabled: true, mode: CANCEL_MODE },
+      subscription_update: own.subscription_update,
+      subscription_cancel: own.subscription_cancel,
       payment_method_update: { enabled: true },
       invoice_history: { enabled: true },
     },
   };
+}
+
+/**
+ * Which setup a plan is moved up in, from the lookup key of the price the plan is on: the monthly move-up setup for the
+ * lower paid tier by the month, the yearly one for the lower paid tier by the year, and null for everything else. A plan
+ * already on the higher paid tier has nowhere to move up to; a plan on a founders' price is never moved up in a normal
+ * setup; and a value that is not one of the eight catalogue keys, of any type, opens nothing.
+ *
+ * The setup follows the price the plan is on as Stripe holds it, never anything a browser sends (D-04).
+ */
+export function moveUpSetupFor(lookupKey: unknown): MoveUpSetupName | null {
+  if (typeof lookupKey !== "string") return null;
+  const price = PRICES.find((entry) => entry.lookupKey === lookupKey);
+  if (!price || price.set !== "normal" || price.tier !== MOVE_UP_FROM) return null;
+  return MOVE_UP_SETUP_OF[price.interval];
+}
+
+/**
+ * Which setup a plan's card, bills and cancelling are looked after in, from the lookup key of the price the plan is on:
+ * `manage` for a normal price, `founders` for a founders' price (as Phase 24 left it), and null for anything that is not one
+ * of the eight catalogue keys.
+ */
+export function manageSetupFor(lookupKey: unknown): "manage" | "founders" | null {
+  if (!isCatalogueLookupKey(lookupKey)) return null;
+  return isFoundersLookupKey(lookupKey) ? "founders" : "manage";
+}
+
+/** True when a setup lists the price holding that lookup key. The manage setup lists none. */
+export function portalSetupLists(name: PortalSetupName, lookupKey: string): boolean {
+  return keysOf(setupOf(name)).includes(lookupKey);
+}
+
+/** One setup in a plain line, for the catalogue script's description: what its page offers and what it does not. */
+export function describePortalSetup(setup: PortalSetup): string {
+  const lead = `portal setup ${setup.name} (${setup.title}):`;
+  const keys = keysOf(setup);
+  switch (setup.name) {
+    case "manage":
+      return `${lead} a new card, the bills, and cancelling at the end of the paid time with one optional question asking why; no change of plan`;
+    case "move-up-month":
+    case "move-up-year":
+      return `${lead} a move up from ${keys[0]} to ${keys[1]}, charged that day; a new card and the bills; no cancelling`;
+    case "founders":
+      return `${lead} as Phase 24 made it, a change between ${keys.join(", ")}, a new card, the bills and cancelling at the end of the paid time`;
+  }
 }
 
 /** One product in a setup's list, with the ids of the prices a shaper may move between. */
@@ -197,7 +410,12 @@ export interface PortalSetupFromStripe {
       proration_behavior: string | null;
       schedule_at_period_end?: { conditions?: readonly { type: string }[] } | null;
     };
-    subscription_cancel: { enabled: boolean; mode: string | null };
+    subscription_cancel: {
+      enabled: boolean;
+      mode: string | null;
+      /** The question asking why: whether it is asked, and the answers offered. */
+      cancellation_reason?: { enabled: boolean; options?: readonly string[] | null } | null;
+    };
     payment_method_update: { enabled: boolean };
     invoice_history: { enabled: boolean };
   };
@@ -205,11 +423,13 @@ export interface PortalSetupFromStripe {
 
 /**
  * Turns Stripe's answer for one setup into the plain shape the plan reads. A price list Stripe left out stays "not handed
- * back" (null) and is never turned into an empty list; a list Stripe handed back as empty or as nothing-listed is empty.
+ * back" (null) and is never turned into an empty list; a list Stripe handed back as empty or as nothing-listed is empty. A
+ * setup that says nothing about the question asking why reads as not asking it.
  */
 export function observedPortalSetup(found: PortalSetupFromStripe): ObservedPortalSetup {
   const update = found.features.subscription_update;
   const cancel = found.features.subscription_cancel;
+  const reason = cancel.cancellation_reason ?? null;
   return {
     id: found.id,
     active: found.active,
@@ -232,6 +452,8 @@ export function observedPortalSetup(found: PortalSetupFromStripe): ObservedPorta
     scheduleConditions: (update.schedule_at_period_end?.conditions ?? []).map((condition) => condition.type),
     cancelEnabled: cancel.enabled,
     cancelMode: cancel.mode,
+    cancelReasonEnabled: reason?.enabled ?? false,
+    cancelReasonOptions: [...(reason?.options ?? [])],
     paymentMethodUpdate: found.features.payment_method_update.enabled,
     invoiceHistory: found.features.invoice_history.enabled,
   };
@@ -261,31 +483,48 @@ export interface ObservedPortalSetup {
    * read as "no prices listed": a list that was not handed back cannot be compared.
    */
   products: PortalListedProduct[] | null;
+  /** How a change of plan is charged: `always_invoice` bills it on the day, `create_prorations` leaves it for the next bill. */
   prorationBehavior: string | null;
   scheduleConditions: string[];
   cancelEnabled: boolean;
   cancelMode: string | null;
+  /** Whether cancelling asks why. */
+  cancelReasonEnabled: boolean;
+  /** The answers the question offers. */
+  cancelReasonOptions: string[];
   paymentMethodUpdate: boolean;
   invoiceHistory: boolean;
 }
 
-/** One step of the portal plan: make a setup, or repair the one found, saying what differs. */
+/** One step of the portal plan: make a setup, repair the one found (saying what differs), or switch a retired one off. */
 export type PortalAction =
-  | { kind: "create-portal-setup"; set: CatalogueSet }
-  | { kind: "update-portal-setup"; id: string; set: CatalogueSet; differences: string[] };
+  | { kind: "create-portal-setup"; name: PortalSetupName }
+  | { kind: "update-portal-setup"; id: string; name: PortalSetupName; differences: string[] }
+  | { kind: "switch-off-portal-setup"; id: string; mark: string };
 
 /** The whole portal plan. */
 export interface PortalPlan {
+  /** In the order they must run: setups made or repaired first, then retired ones switched off. Never a delete. */
   actions: PortalAction[];
   /** What stops a setup from being made or repaired, one plain sentence each. */
   problems: string[];
-  /** How many of the two setups already are exactly as described here. */
+  /** How many of the four setups already are exactly as described here. */
   asExpected: number;
 }
 
-/** The switched-on setups carrying one set's mark. */
-function carrying(observed: readonly ObservedPortalSetup[], set: CatalogueSet): ObservedPortalSetup[] {
-  return observed.filter((found) => found.active && found.mark === set);
+/** The switched-on setups carrying one setup's mark. A name that is not one of the four carries nothing. */
+function carrying(observed: readonly ObservedPortalSetup[], name: PortalSetupName): ObservedPortalSetup[] {
+  if (!PORTAL_SETUP_NAMES.includes(name)) return [];
+  return observed.filter((found) => found.active && found.mark === name);
+}
+
+/** The switched-on setups carrying a retired mark: each is to be switched off. */
+function retiredAndSwitchedOn(observed: readonly ObservedPortalSetup[]): PortalAction[] {
+  return observed.flatMap((found): PortalAction[] =>
+    found.active && found.mark !== null && RETIRED_PORTAL_MARKS.includes(found.mark)
+      ? [{ kind: "switch-off-portal-setup", id: found.id, mark: found.mark }]
+      : [],
+  );
 }
 
 /** True when two lists hold the same things, in any order. */
@@ -296,10 +535,56 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
 }
 
 /**
- * How a setup found in Stripe differs from the one wanted, one short phrase per difference. Empty when it matches. It is
- * only ever given a setup whose price list Stripe handed back.
+ * How the plan changes a setup found in Stripe allows differ from the ones wanted. `listed` is the price list Stripe handed
+ * back; it is read only where the setup wanted lets a plan be changed, and the caller never hands in a list that was not
+ * handed back.
  */
-function setupDifferences(found: ObservedPortalSetup & { products: PortalListedProduct[] }, wanted: PortalSetupParams): string[] {
+function updateDifferences(found: ObservedPortalSetup, listed: readonly PortalListedProduct[], update: PortalUpdateParams): string[] {
+  if (!update.enabled) return found.updateEnabled ? ["plan changes are switched on"] : [];
+
+  const differences: string[] = [];
+  if (!found.updateEnabled) differences.push("plan changes are switched off");
+  if (!sameSet(found.allowedUpdates, update.default_allowed_updates)) differences.push("what a plan change may alter");
+  for (const product of update.products) {
+    const entries = listed.filter((entry) => entry.productId === product.product);
+    const prices = entries.flatMap((entry) => entry.priceIds);
+    if (entries.length !== 1 || !sameSet(prices, product.prices)) differences.push(`the prices listed for ${product.product}`);
+  }
+  const wantedProducts = update.products.map((product) => product.product);
+  const strangers = [...new Set(listed.map((entry) => entry.productId))].filter((id) => !wantedProducts.includes(id));
+  if (strangers.length > 0) differences.push(`a product listed that is not in the catalogue (${strangers.join(", ")})`);
+  if (found.prorationBehavior !== update.proration_behavior) differences.push("how a change of plan is charged");
+  // Compared only where the setup states which changes wait: a move-up setup states none, and holds no move down.
+  const waiting = update.schedule_at_period_end;
+  if (waiting !== undefined && !sameSet(found.scheduleConditions, waiting.conditions.map((condition) => condition.type))) {
+    differences.push("which changes wait for the period's end");
+  }
+  return differences;
+}
+
+/** How cancelling in a setup found in Stripe differs from what is wanted, the question asking why included. */
+function cancelDifferences(found: ObservedPortalSetup, cancel: PortalCancelParams): string[] {
+  if (!cancel.enabled) return found.cancelEnabled ? ["cancelling is switched on"] : [];
+
+  const differences: string[] = [];
+  if (!found.cancelEnabled) differences.push("cancelling is switched off");
+  if (found.cancelMode !== cancel.mode) differences.push("when a cancellation takes effect");
+  // Compared only where the setup states the question: the founders' setup is compared exactly as Phase 24 compared it.
+  const reason = cancel.cancellation_reason;
+  if (reason !== undefined) {
+    if (found.cancelReasonEnabled !== reason.enabled) {
+      differences.push(`the question asking why on cancelling is switched ${found.cancelReasonEnabled ? "on" : "off"}`);
+    }
+    if (!sameSet(found.cancelReasonOptions, reason.options)) differences.push("the reasons offered when cancelling");
+  }
+  return differences;
+}
+
+/**
+ * How a setup found in Stripe differs from the one wanted, one short phrase per difference. Empty when it matches. `listed`
+ * is the setup's price list as Stripe handed it back, and is read only where the setup wanted lets a plan be changed.
+ */
+function setupDifferences(found: ObservedPortalSetup, listed: readonly PortalListedProduct[], wanted: PortalSetupParams): string[] {
   const differences: string[] = [];
   if (found.name !== wanted.name) differences.push("the name");
   if (found.headline !== wanted.business_profile.headline) differences.push("the headline");
@@ -313,42 +598,26 @@ function setupDifferences(found: ObservedPortalSetup & { products: PortalListedP
     differences.push(found.customerUpdate ? "buyers may edit their own details" : "buyers may not edit their own details");
   }
 
-  const update = wanted.features.subscription_update;
-  if (!found.updateEnabled) differences.push("plan changes are switched off");
-  if (!sameSet(found.allowedUpdates, update.default_allowed_updates)) differences.push("what a plan change may alter");
-  for (const product of update.products) {
-    const listed = found.products.filter((entry) => entry.productId === product.product);
-    const prices = listed.flatMap((entry) => entry.priceIds);
-    if (listed.length !== 1 || !sameSet(prices, product.prices)) differences.push(`the prices listed for ${product.product}`);
-  }
-  const wantedProducts = update.products.map((product) => product.product);
-  const strangers = [...new Set(found.products.map((entry) => entry.productId))].filter((id) => !wantedProducts.includes(id));
-  if (strangers.length > 0) differences.push(`a product listed that is not in the catalogue (${strangers.join(", ")})`);
-  if (found.prorationBehavior !== update.proration_behavior) differences.push("how a change of plan is charged");
-  if (!sameSet(found.scheduleConditions, update.schedule_at_period_end.conditions.map((condition) => condition.type))) {
-    differences.push("which changes wait for the period's end");
-  }
-
-  if (!found.cancelEnabled) differences.push("cancelling is switched off");
-  if (found.cancelMode !== wanted.features.subscription_cancel.mode) differences.push("when a cancellation takes effect");
+  differences.push(...updateDifferences(found, listed, wanted.features.subscription_update));
+  differences.push(...cancelDifferences(found, wanted.features.subscription_cancel));
   if (!found.paymentMethodUpdate) differences.push("card updates are switched off");
   if (!found.invoiceHistory) differences.push("invoice history is switched off");
   return differences;
 }
 
-/** The problems that hold for one set whatever the price ids are: two switched-on setups carrying its mark. */
-function doubledMark(observed: readonly ObservedPortalSetup[], set: CatalogueSet): string | null {
-  const found = carrying(observed, set);
+/** The problems that hold for one setup whatever the price ids are: two switched-on setups carrying its mark. */
+function doubledMark(observed: readonly ObservedPortalSetup[], name: PortalSetupName): string | null {
+  const found = carrying(observed, name);
   if (found.length < 2) return null;
-  return `More than one portal setup is marked ${PORTAL_MARK_KEY}: ${set} (${found.map((entry) => entry.id).join(", ")}). Switch off all but one in Stripe; the script will not guess which to keep.`;
+  return `More than one portal setup is marked ${PORTAL_MARK_KEY}: ${name} (${found.map((entry) => entry.id).join(", ")}). Switch off all but one in Stripe; the script will not guess which to keep.`;
 }
 
 /**
  * The plain sentence for a setup whose price list Stripe did not hand back. It is a fault in how the setup was read, not in
  * the setup, so nothing is planned for it: repairing a setup that may be right would prove nothing.
  */
-function priceListNotHandedBack(found: ObservedPortalSetup, set: CatalogueSet): string {
-  return `Stripe did not hand back the prices listed in the ${set} portal setup (${found.id}), so it can't be compared and nothing is planned for it. Stripe leaves that list out unless it is asked for by name (${PORTAL_PRICE_LIST_EXPAND}).`;
+function priceListNotHandedBack(found: ObservedPortalSetup, name: PortalSetupName): string {
+  return `Stripe did not hand back the prices listed in the ${name} portal setup (${found.id}), so it can't be compared and nothing is planned for it. Stripe leaves that list out unless it is asked for by name (${PORTAL_PRICE_LIST_EXPAND}).`;
 }
 
 /** Setups Stripe handed back from the other mode: live ones under a test key, or test ones under a live key. */
@@ -361,21 +630,26 @@ function wrongModeSetups(observed: readonly ObservedPortalSetup[], mode: StripeK
 
 /**
  * What stops a run before anything at all is changed: the wrong mode's data, or a doubled mark. A price that does not exist
- * yet is not among them, because a first run makes the prices before it plans the setups.
+ * yet is not among them, because a first run makes the prices before it plans the setups. Nor is a retired setup, however
+ * many there are: every one of them is switched off, so there is nothing to guess.
  */
 export function portalSetupProblems(observed: readonly ObservedPortalSetup[], mode: StripeKeyMode): string[] {
   const wrongMode = wrongModeSetups(observed, mode);
   if (wrongMode.length > 0) return wrongMode;
-  return PORTAL_SETUPS.flatMap((setup) => doubledMark(observed, setup.set) ?? []);
+  return PORTAL_SETUP_NAMES.flatMap((name) => doubledMark(observed, name) ?? []);
 }
 
 /**
- * Decides what must be done so that Stripe holds exactly the two setups, given each lookup key's price id as Stripe holds it
- * now. Two matching setups get an empty plan. Setups with no mark, another mark, or switched off are left alone.
+ * Decides what must be done so that Stripe holds exactly the four setups and no retired one, given each lookup key's price
+ * id as Stripe holds it now. Four matching setups and no retired one get an empty plan. Setups with no mark, a mark this
+ * file does not know, or switched off are left alone.
+ *
+ * A switched-on setup carrying a retired mark is switched off, after everything else is made, whatever it holds: it is never
+ * compared, repaired or deleted. So a check cannot pass while one is still switched on.
  *
  * Lists are compared as sets, so the same prices in another order are not a difference. The wrong mode's data stops
- * everything. Two switched-on setups with one mark, a setup whose prices are not all there, or a setup whose price list
- * Stripe did not hand back, is a problem for that setup alone, and no action is planned for it.
+ * everything. Two switched-on setups with one mark, a setup whose prices are not all there, or a setup that lists prices and
+ * whose price list Stripe did not hand back, is a problem for that setup alone, and no action is planned for it.
  */
 export function planPortalSetups(
   observed: readonly ObservedPortalSetup[],
@@ -389,45 +663,55 @@ export function planPortalSetups(
   const problems: string[] = [];
   let asExpected = 0;
   for (const setup of PORTAL_SETUPS) {
-    const doubled = doubledMark(observed, setup.set);
+    const doubled = doubledMark(observed, setup.name);
     if (doubled !== null) {
       problems.push(doubled);
       continue;
     }
     const missing = keysWithoutPrice(setup, priceIdByLookupKey);
     if (missing.length > 0) {
-      problems.push(`The ${setup.set} portal setup can't be planned: no price was found for ${missing.join(", ")}.`);
+      problems.push(`The ${setup.name} portal setup can't be planned: no price was found for ${missing.join(", ")}.`);
       continue;
     }
-    const found = carrying(observed, setup.set)[0];
+    const found = carrying(observed, setup.name)[0];
     if (!found) {
-      actions.push({ kind: "create-portal-setup", set: setup.set });
+      actions.push({ kind: "create-portal-setup", name: setup.name });
       continue;
     }
-    const listed = found.products;
-    if (listed === null) {
-      problems.push(priceListNotHandedBack(found, setup.set));
-      continue;
+    const wanted = portalSetupParams(setup.name, priceIdByLookupKey);
+    // A price list is needed only to judge a setup that lets a plan be changed. Manage lists none, so it is judged without.
+    let listed: readonly PortalListedProduct[] = [];
+    if (wanted.features.subscription_update.enabled) {
+      if (found.products === null) {
+        problems.push(priceListNotHandedBack(found, setup.name));
+        continue;
+      }
+      listed = found.products;
     }
-    const differences = setupDifferences({ ...found, products: listed }, portalSetupParams(setup.set, priceIdByLookupKey));
-    if (differences.length > 0) actions.push({ kind: "update-portal-setup", id: found.id, set: setup.set, differences });
+    const differences = setupDifferences(found, listed, wanted);
+    if (differences.length > 0) actions.push({ kind: "update-portal-setup", id: found.id, name: setup.name, differences });
     else asExpected += 1;
   }
-  return { actions, problems, asExpected };
+  return { actions: [...actions, ...retiredAndSwitchedOn(observed)], problems, asExpected };
 }
 
 /**
- * The id of the one switched-on setup carrying a set's mark, or null when there is none or more than one. Phase 29's server
- * opens the portal with this id, choosing the set by the price a shaper's plan is on.
+ * The id of the one switched-on setup carrying a setup's mark, or null when there is none or more than one. The server opens
+ * the portal with this id. A name that is not one of the four finds nothing, so a retired setup can never be opened.
  */
-export function findPortalSetupId(observed: readonly ObservedPortalSetup[], set: CatalogueSet): string | null {
-  const found = carrying(observed, set);
+export function findPortalSetupId(observed: readonly ObservedPortalSetup[], name: PortalSetupName): string | null {
+  const found = carrying(observed, name);
   return found.length === 1 ? found[0].id : null;
 }
 
-/** One step of the portal plan as the line a read-only check prints: what is missing or different, never what was done. */
+/** One step of the portal plan as the line a read-only check prints: what is missing, different or still on, never what was done. */
 export function describePortalAction(action: PortalAction): string {
-  return action.kind === "create-portal-setup"
-    ? `missing: portal setup ${action.set}`
-    : `differs: portal setup ${action.set} (${action.id}): ${action.differences.join(", ")}`;
+  switch (action.kind) {
+    case "create-portal-setup":
+      return `missing: portal setup ${action.name}`;
+    case "update-portal-setup":
+      return `differs: portal setup ${action.name} (${action.id}): ${action.differences.join(", ")}`;
+    case "switch-off-portal-setup":
+      return `to switch off: portal setup ${action.mark} (${action.id}), the old setup that let a plan be moved to any price`;
+  }
 }

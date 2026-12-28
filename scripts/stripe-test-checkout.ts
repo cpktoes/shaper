@@ -420,7 +420,7 @@ async function readPortalSetups(stripe: Stripe): Promise<ObservedPortalSetup[]> 
 
 /** Makes one Customer Portal link with the setup asked for, and with `to`, one that opens on confirming that change. */
 async function openPortal(stripe: Stripe, customerId: string, set: CatalogueSet, to: string | null): Promise<void> {
-  const configuration = findPortalSetupId(await readPortalSetups(stripe), set);
+  const configuration = findPortalSetupId(await readPortalSetups(stripe), set === "founders" ? "founders" : "manage");
   if (configuration === null) {
     throw new Error(`There is not exactly one switched-on ${set} portal setup in this sandbox: ${RUN_CATALOGUE_FIRST}.`);
   }

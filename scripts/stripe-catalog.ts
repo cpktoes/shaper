@@ -71,6 +71,7 @@ import {
   type PortalAction,
   type PortalSetupParams,
   describePortalAction,
+  describePortalSetup,
   observedPortalSetup,
   planPortalSetups,
   PORTAL_SETUPS,
@@ -265,10 +266,40 @@ async function carryOutCatalogueAction(stripe: Stripe, action: CatalogueAction, 
 
 /**
  * One portal setup's parameters, written out name by name against the SDK's own type, so the type check proves that every
- * name sent is one Stripe knows. The same parameters make a setup and repair one.
+ * name sent is one Stripe knows. The same parameters make a setup and repair one. A setup where a plan can't be changed
+ * sends that feature switched off and nothing else about it; one that does not state which changes wait, or a question on
+ * cancelling, leaves those names out.
  */
 function portalParamsForStripe(params: PortalSetupParams): Stripe.BillingPortal.ConfigurationCreateParams {
   const update = params.features.subscription_update;
+  const cancel = params.features.subscription_cancel;
+
+  let subscriptionUpdate: Stripe.BillingPortal.ConfigurationCreateParams.Features.SubscriptionUpdate = { enabled: false };
+  if (update.enabled) {
+    subscriptionUpdate = {
+      enabled: true,
+      default_allowed_updates: update.default_allowed_updates,
+      products: update.products.map((entry) => ({ product: entry.product, prices: entry.prices })),
+      proration_behavior: update.proration_behavior,
+    };
+    if (update.schedule_at_period_end !== undefined) {
+      subscriptionUpdate.schedule_at_period_end = {
+        conditions: update.schedule_at_period_end.conditions.map((condition) => ({ type: condition.type })),
+      };
+    }
+  }
+
+  let subscriptionCancel: Stripe.BillingPortal.ConfigurationCreateParams.Features.SubscriptionCancel = { enabled: false };
+  if (cancel.enabled) {
+    subscriptionCancel = { enabled: true, mode: cancel.mode };
+    if (cancel.cancellation_reason !== undefined) {
+      subscriptionCancel.cancellation_reason = {
+        enabled: cancel.cancellation_reason.enabled,
+        options: cancel.cancellation_reason.options,
+      };
+    }
+  }
+
   return {
     name: params.name,
     metadata: params.metadata,
@@ -281,34 +312,32 @@ function portalParamsForStripe(params: PortalSetupParams): Stripe.BillingPortal.
     login_page: { enabled: params.login_page.enabled },
     features: {
       customer_update: { enabled: params.features.customer_update.enabled },
-      subscription_update: {
-        enabled: update.enabled,
-        default_allowed_updates: update.default_allowed_updates,
-        products: update.products.map((entry) => ({ product: entry.product, prices: entry.prices })),
-        proration_behavior: update.proration_behavior,
-        schedule_at_period_end: {
-          conditions: update.schedule_at_period_end.conditions.map((condition) => ({ type: condition.type })),
-        },
-      },
-      subscription_cancel: {
-        enabled: params.features.subscription_cancel.enabled,
-        mode: params.features.subscription_cancel.mode,
-      },
+      subscription_update: subscriptionUpdate,
+      subscription_cancel: subscriptionCancel,
       payment_method_update: { enabled: params.features.payment_method_update.enabled },
       invoice_history: { enabled: params.features.invoice_history.enabled },
     },
   };
 }
 
-/** Carries out one step of the portal plan and prints one line for it. */
+/**
+ * Carries out one step of the portal plan and prints one line for it. A retired setup is switched off, which stops it
+ * being opened and keeps it in Stripe: nothing here deletes a setup.
+ */
 async function carryOutPortalAction(stripe: Stripe, action: PortalAction, ids: ReadonlyMap<string, string>): Promise<void> {
-  const params = portalParamsForStripe(portalSetupParams(action.set, ids));
-  if (action.kind === "create-portal-setup") {
-    await stripe.billingPortal.configurations.create(params);
-    console.log(`made portal setup ${action.set}`);
-  } else {
-    await stripe.billingPortal.configurations.update(action.id, params);
-    console.log(`updated portal setup ${action.set}: ${action.differences.join(", ")}`);
+  switch (action.kind) {
+    case "create-portal-setup":
+      await stripe.billingPortal.configurations.create(portalParamsForStripe(portalSetupParams(action.name, ids)));
+      console.log(`made portal setup ${action.name}`);
+      return;
+    case "update-portal-setup":
+      await stripe.billingPortal.configurations.update(action.id, portalParamsForStripe(portalSetupParams(action.name, ids)));
+      console.log(`updated portal setup ${action.name}: ${action.differences.join(", ")}`);
+      return;
+    case "switch-off-portal-setup":
+      await stripe.billingPortal.configurations.update(action.id, { active: false });
+      console.log(`switched off portal setup ${action.mark} (${action.id})`);
+      return;
   }
 }
 
@@ -329,11 +358,7 @@ async function main(): Promise<void> {
         `price ${price.lookupKey}: ${price.productId}, ${priceInDollars(price.cents, price.interval)}, tax ${STRIPE_TAX_BEHAVIOR}, ${price.set}`,
       );
     }
-    for (const setup of PORTAL_SETUPS) {
-      console.log(
-        `portal setup ${setup.set} (${setup.name}): ${setup.products.flatMap((product) => product.lookupKeys).join(", ")}`,
-      );
-    }
+    for (const setup of PORTAL_SETUPS) console.log(describePortalSetup(setup));
     // Loading the SDK here proves it loads with no key; the two figures are the SDK's own.
     const { default: Stripe } = await import("stripe");
     console.log(`stripe sdk ${Stripe.PACKAGE_VERSION}, api ${Stripe.API_VERSION}`);
