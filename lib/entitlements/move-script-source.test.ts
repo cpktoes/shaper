@@ -1,8 +1,11 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { getTableColumns } from "drizzle-orm";
+import { neon } from "@neondatabase/serverless";
+import { and, eq, getTableColumns, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/neon-http";
 import { describe, expect, it } from "vitest";
 import { accountEntitlements } from "@/lib/db/schema";
+import type { GrantSource } from "./tier-table";
 
 /**
  * The source contract of the founder's move script, `scripts/move-hand-marks.ts` (Phase 25, D-09, D-11, D-13, D-15).
@@ -13,6 +16,20 @@ import { accountEntitlements } from "@/lib/db/schema";
  * Clerk, that it says counts and nothing about a person, and that no connection is opened before the settings and the
  * key have been judged. Each rule is a small detector that answers a plain sentence or null, tried on invented
  * offenders as well as run over the real file.
+ *
+ * Phase 29 (plan 29-07) changed three of the script's statements on purpose, and this file with them, in the open.
+ * The account record used to hold nothing but the grant; it now also holds billing's facts (an account's Stripe
+ * customer and what Stripe said of its plan). So:
+ *
+ * - The insert no longer "does nothing" where a row exists. Billing makes a row the first time a shaper presses
+ *   Choose, so a hand-marked shaper could have a row with no grant on it, and doing nothing would pass them by. The
+ *   insert now writes the grant onto a row that holds NO grant at all, and still writes nothing onto a row that holds
+ *   any part of one. It names the three grant columns and no billing column.
+ * - The delete is limited to rows with no Stripe customer.
+ * - There is one update, where before there was none: behind the same flag, it clears the three grant columns of a
+ *   hand-mark row that HAS a Stripe customer, and leaves the row and everything billing wrote on it.
+ *
+ * The three statements are held word for word below, and the SQL those same words become is pinned beside them.
  */
 
 const SCRIPT = "scripts/move-hand-marks.ts";
@@ -61,23 +78,103 @@ function consoleArguments(code: string): { method: string; args: string }[] {
 const NEVER_PRINTED =
   /\b(?:id|email|emailAddress|emailAddresses|firstName|lastName|username|publicMetadata|accounts|rows|user|users|toWrite|written|removed|secretKey|settingsFile|resolved|env|message|stack|JSON)\b/;
 
+/** The only SQL the script may write by hand: the three grant values of the row its insert was about to make. */
+const EXCLUDED = ["sql`excluded.grant_tier`", "sql`excluded.grant_source`", "sql`excluded.grant_ends_at`"];
+
+/** The record's columns the move is about, and the one of billing's it may read and test (never write). */
+const GRANT_COLUMNS = ["grantTier", "grantSource", "grantEndsAt"];
+const MOVE_MAY_NAME = ["clerkUserId", ...GRANT_COLUMNS, "stripeCustomerId"];
+/** Every other column of the record: billing's own, and the two dates. The script never names one. */
+const NEVER_NAMED = Object.keys(getTableColumns(accountEntitlements)).filter((name) => !MOVE_MAY_NAME.includes(name));
+
 /** Answers a plain sentence when the script writes to the record in a way the move is not allowed to, or null. */
 function writeViolation(code: string): string | null {
-  if (/\.\s*update\s*\(/.test(code)) return `${SCRIPT} calls .update(: the move never changes a row that exists`;
-  if (/onConflictDoUpdate/.test(code)) return `${SCRIPT} uses onConflictDoUpdate: the move never overwrites a row something else wrote`;
-  if (/\.\s*(?:execute|batch)\s*\(|\bsql\s*`|\bsql\s*\.\s*raw\b/.test(code)) return `${SCRIPT} runs SQL of its own writing: its only writes are the one insert and the one guarded delete`;
-  if (!/\.onConflictDoNothing\s*\(/.test(code)) return `${SCRIPT} holds no insert that does nothing on a conflict: a second run could fail or overwrite`;
+  if (/\.\s*(?:execute|batch)\s*\(|\bsql\s*\.\s*raw\b/.test(code)) return `${SCRIPT} runs SQL of its own writing: its only writes are the one insert, the one guarded delete and the one guarded update`;
+  const byHand = [...code.matchAll(/\bsql\s*`[^`]*`/g)].map((found) => found[0].replace(/\s+/g, ""));
+  if (byHand.some((text) => !EXCLUDED.includes(text))) return `${SCRIPT} runs SQL of its own writing: the only SQL it may write by hand is the three grant values an insert carries`;
+  const named = NEVER_NAMED.find((name) => new RegExp(`\\b${name}\\b`).test(code));
+  if (named) return `${SCRIPT} names ${named}: billing's columns are billing's alone, and the move writes the grant and nothing else`;
+  if (/\bstripeCustomerId\s*:(?!\s*accountEntitlements\.stripeCustomerId\b)/.test(code)) return `${SCRIPT} gives stripeCustomerId a value: the move may read an account's Stripe customer and never write it`;
+
   if (count(code, /\.\s*insert\s*\(/g) !== 1) return `${SCRIPT} must hold exactly one insert`;
+  if (/onConflictDoNothing/.test(code)) return `${SCRIPT} uses onConflictDoNothing: a marked account whose row billing made first would be passed by and lose Pro`;
   const insert = statementAround(code, code.search(/\.\s*insert\s*\(/));
-  if (!/\.onConflictDoNothing\s*\(/.test(insert)) return `${SCRIPT}'s insert does not end in onConflictDoNothing`;
+  if (count(code, /onConflictDoUpdate/g) !== 1 || !/\.onConflictDoUpdate\s*\(/.test(insert)) {
+    return `${SCRIPT} holds no insert with a rule for a row that already exists: a second run could fail or overwrite`;
+  }
+  if (!/setWhere:\s*and\(\s*isNull\(accountEntitlements\.grantTier\),\s*isNull\(accountEntitlements\.grantSource\),\s*isNull\(accountEntitlements\.grantEndsAt\),?\s*\)/.test(insert)) {
+    return `${SCRIPT}'s insert can write onto a row that already holds a grant: the move never overwrites a row something else wrote`;
+  }
+  const set = /\bset:\s*\{([^}]*)\}/.exec(insert)?.[1] ?? "";
+  const setNames = [...set.matchAll(/(\w+)\s*:/g)].map((found) => found[1]);
+  if (setNames.join(",") !== GRANT_COLUMNS.join(",")) return `${SCRIPT}'s insert writes something other than the three grant columns onto a row that exists: it touches no billing column`;
+  if (!/target:\s*accountEntitlements\.clerkUserId\b/.test(insert)) return `${SCRIPT}'s insert does not say which row is the one that already exists: it must be the account's own`;
+
   const deletes = count(code, /\.\s*delete\s*\(/g);
   if (deletes !== 1) return `${SCRIPT} holds ${deletes} deletes: it may hold exactly one, the one behind --remove-unmarked`;
   const removal = statementAround(code, code.search(/\.\s*delete\s*\(/));
   if (!removal.includes("removeUnmarked")) return `${SCRIPT}'s delete is not behind removeUnmarked: Pro is taken back only when the founder asks`;
   if (!removal.includes('"hand-mark"')) return `${SCRIPT}'s delete is not limited to hand-mark rows: the site owner's row and a later phase's row are never removed`;
   if (!/\.where\s*\(/.test(removal)) return `${SCRIPT}'s delete has no where: it would empty the record`;
+  if (!/isNull\(accountEntitlements\.stripeCustomerId\)/.test(removal)) return `${SCRIPT}'s delete can remove a row that has a Stripe customer: that row holds a paying shaper's plan`;
+
+  const updates = count(code, /\.\s*update\s*\(/g);
+  if (updates !== 1) return `${SCRIPT} holds ${updates} updates: it may hold exactly one, the clearing behind --remove-unmarked`;
+  const clearing = statementAround(code, code.search(/\.\s*update\s*\(/));
+  if (!clearing.includes("removeUnmarked")) return `${SCRIPT}'s update is not behind removeUnmarked: Pro is taken back only when the founder asks`;
+  if (!/\.set\(\s*\{\s*grantTier:\s*null,\s*grantSource:\s*null,\s*grantEndsAt:\s*null,?\s*\}\s*\)/.test(clearing)) {
+    return `${SCRIPT}'s update does something other than clear the three grant columns: it never changes a grant and never touches a billing column`;
+  }
+  if (!clearing.includes('"hand-mark"')) return `${SCRIPT}'s update is not limited to hand-mark rows: the site owner's row and a later phase's row are never cleared`;
+  if (!/\.where\s*\(/.test(clearing)) return `${SCRIPT}'s update has no where: it would clear every grant in the record`;
+  if (!/isNotNull\(accountEntitlements\.stripeCustomerId\)/.test(clearing)) return `${SCRIPT}'s update is not limited to rows with a Stripe customer: a row with none is removed, never left behind empty`;
   return null;
 }
+
+/** A text with every run of white space taken out, so two layouts of the same words compare equal. */
+const squash = (text: string) => text.replace(/\s+/g, "").replace(/,(?=[)}\]])/g, "");
+
+/** The script's three writes, word for word. */
+const INSERT_WORDS = `
+  db
+    .insert(accountEntitlements)
+    .values(toWrite)
+    .onConflictDoUpdate({
+      target: accountEntitlements.clerkUserId,
+      set: { grantTier: sql\`excluded.grant_tier\`, grantSource: sql\`excluded.grant_source\`, grantEndsAt: sql\`excluded.grant_ends_at\` },
+      setWhere: and(isNull(accountEntitlements.grantTier), isNull(accountEntitlements.grantSource), isNull(accountEntitlements.grantEndsAt)),
+    })
+    .returning({ key: accountEntitlements.clerkUserId })`;
+const DELETE_WORDS = `
+  db
+    .delete(accountEntitlements)
+    .where(
+      and(
+        inArray(accountEntitlements.clerkUserId, plan.removable),
+        eq(accountEntitlements.grantSource, "hand-mark" satisfies GrantSource),
+        isNull(accountEntitlements.stripeCustomerId),
+      ),
+    )
+    .returning({ key: accountEntitlements.clerkUserId })`;
+const UPDATE_WORDS = `
+  db
+    .update(accountEntitlements)
+    .set({ grantTier: null, grantSource: null, grantEndsAt: null })
+    .where(
+      and(
+        inArray(accountEntitlements.clerkUserId, plan.clearable),
+        eq(accountEntitlements.grantSource, "hand-mark" satisfies GrantSource),
+        isNotNull(accountEntitlements.stripeCustomerId),
+      ),
+    )
+    .returning({ key: accountEntitlements.clerkUserId })`;
+
+/** A small script that keeps every rule, for the invented offenders to be made from. */
+const KEPT = [
+  `const written = toWrite.length > 0 ? await ${INSERT_WORDS.trim()} : [];`,
+  `const removed = options.removeUnmarked && plan.removable.length > 0 ? await ${DELETE_WORDS.trim()} : [];`,
+  `const cleared = options.removeUnmarked && plan.clearable.length > 0 ? await ${UPDATE_WORDS.trim()} : [];`,
+].join("\n");
 
 /** Answers a plain sentence when the script could change something in Clerk, or null. It may only list accounts. */
 function clerkViolation(code: string): string | null {
@@ -105,28 +202,59 @@ function printViolation(code: string): string | null {
   return null;
 }
 
-describe("the move script can only add, and removes only behind the one flag (D-11, D-15)", () => {
-  it("its one insert does nothing on a conflict, it holds no update, and its one delete is behind removeUnmarked and limited to hand-mark rows", () => {
+describe("the move script can only add, and takes Pro back only behind the one flag (D-11, D-15; plan 29-07)", () => {
+  it("its one insert writes the grant onto no row that holds one, its one delete and its one update are behind removeUnmarked and limited to hand-mark rows", () => {
     expect(writeViolation(CODE)).toBeNull();
-    expect(CODE).toContain("onConflictDoNothing");
-    expect(CODE).not.toContain(".update(");
-    expect(CODE).not.toContain("onConflictDoUpdate");
+    expect(writeViolation(KEPT)).toBeNull();
+    expect(count(CODE, /\.insert\(/g)).toBe(1);
     expect(count(CODE, /\.delete\(/g)).toBe(1);
+    expect(count(CODE, /\.update\(/g)).toBe(1);
+    expect(CODE).not.toContain("onConflictDoNothing");
   });
 
-  it("the insert writes exactly the rows the rules hand it", () => {
-    expect(CODE).toMatch(/db\.insert\(accountEntitlements\)\.values\(toWrite\)\.onConflictDoNothing\(\)/);
+  it("the insert writes exactly the rows the rules hand it, word for word", () => {
+    expect(squash(CODE)).toContain(squash(INSERT_WORDS));
     expect(CODE).toMatch(/const toWrite = moveRows\(plan\);/);
+    expect(squash(CODE)).toContain(squash(`const written = toWrite.length > 0 ? await ${INSERT_WORDS} : [];`));
   });
 
-  it("the delete names the planned list and the hand-mark source together, and counts what the database really removed", () => {
+  it("the delete names the planned list, the hand-mark source and no Stripe customer together, and counts what the database really removed", () => {
     const removal = statementAround(CODE, CODE.search(/\.\s*delete\s*\(/));
     expect(removal).toMatch(/options\.removeUnmarked\s*&&\s*plan\.removable\.length\s*>\s*0/);
-    expect(removal).toMatch(/and\(\s*inArray\(accountEntitlements\.clerkUserId,\s*plan\.removable\),\s*eq\(accountEntitlements\.grantSource,\s*"hand-mark"/);
+    expect(squash(removal)).toContain(squash(DELETE_WORDS));
     expect(removal).toMatch(/\.returning\(/);
   });
 
-  it("--check stops before any write: its block returns above the insert and the delete", () => {
+  it("the update names the planned list, the hand-mark source and a Stripe customer together, clears the three grant columns and nothing else, and counts what the database really cleared", () => {
+    const clearing = statementAround(CODE, CODE.search(/\.\s*update\s*\(/));
+    expect(clearing).toMatch(/options\.removeUnmarked\s*&&\s*plan\.clearable\.length\s*>\s*0/);
+    expect(squash(clearing)).toContain(squash(UPDATE_WORDS));
+    expect(clearing).toMatch(/\.returning\(/);
+  });
+
+  it("what is printed as removed and as cleared is what the database handed back, each from its own statement", () => {
+    expect(CODE).toMatch(/const removedCount = options\.removeUnmarked \? removed\.length : null;/);
+    expect(CODE).toMatch(/const clearedCount = options\.removeUnmarked \? cleared\.length : null;/);
+    expect(CODE).toMatch(/moveLines\(\{ instance: use\.instance, accounts, plan, moved, removed: removedCount, cleared: clearedCount \}\)/);
+  });
+
+  it("the record is read with the account's Stripe customer beside its grant, and with no other billing column", () => {
+    const read = statementAround(CODE, CODE.indexOf("const readRecord"));
+    expect(squash(read)).toContain(
+      squash(`db.select({
+        id: accountEntitlements.clerkUserId,
+        grantTier: accountEntitlements.grantTier,
+        grantSource: accountEntitlements.grantSource,
+        grantEndsAt: accountEntitlements.grantEndsAt,
+        stripeCustomerId: accountEntitlements.stripeCustomerId,
+      }).from(accountEntitlements)`),
+    );
+    expect(count(CODE, /\bstripeCustomerId\b/g)).toBe(4);
+    for (const name of NEVER_NAMED) expect(CODE, name).not.toMatch(new RegExp(`\\b${name}\\b`));
+    expect(NEVER_NAMED).toEqual(expect.arrayContaining(["paidTier", "paidStatus", "stripeSubscriptionId", "refundedAt", "billingSyncedAt"]));
+  });
+
+  it("--check stops before any write: its block returns above the insert, the delete and the update", () => {
     const check = CODE.search(/if\s*\(options\.check\)\s*\{/);
     expect(check).toBeGreaterThan(-1);
     const closes = CODE.indexOf("\n  }", check);
@@ -135,6 +263,7 @@ describe("the move script can only add, and removes only behind the one flag (D-
     expect(block).not.toMatch(/\.\s*(?:insert|delete|update)\s*\(/);
     expect(CODE.search(/\.\s*insert\s*\(/)).toBeGreaterThan(closes);
     expect(CODE.search(/\.\s*delete\s*\(/)).toBeGreaterThan(closes);
+    expect(CODE.search(/\.\s*update\s*\(/)).toBeGreaterThan(closes);
   });
 
   it("removing is refused, before any write, when the accounts and the record do not belong together", () => {
@@ -142,6 +271,7 @@ describe("the move script can only add, and removes only behind the one flag (D-
     expect(refusal).toBeGreaterThan(-1);
     expect(refusal).toBeLessThan(CODE.search(/\.\s*insert\s*\(/));
     expect(refusal).toBeLessThan(CODE.search(/\.\s*delete\s*\(/));
+    expect(refusal).toBeLessThan(CODE.search(/\.\s*update\s*\(/));
   });
 
   it("every run, a check included, proves Clerk's list was read whole before the database is even loaded (review WR-02)", () => {
@@ -161,6 +291,7 @@ describe("the move script can only add, and removes only behind the one flag (D-
     expect(pairing).toBeLessThan(CODE.search(/if\s*\(options\.check\)\s*\{/));
     expect(pairing).toBeLessThan(CODE.search(/\.\s*insert\s*\(/));
     expect(pairing).toBeLessThan(CODE.search(/\.\s*delete\s*\(/));
+    expect(pairing).toBeLessThan(CODE.search(/\.\s*update\s*\(/));
     // Counts only: the two reads are distinct-owner counts, never a list of who.
     const reads = [...CODE.matchAll(/countDistinct\(models\.clerkUserId\)/g)];
     expect(reads.length).toBe(2);
@@ -168,38 +299,133 @@ describe("the move script can only add, and removes only behind the one flag (D-
   });
 
   it("a run that may write ends in the same read-back as --check, from a fresh read", () => {
-    const afterWrites = CODE.slice(CODE.search(/\.\s*delete\s*\(/));
+    const lastWrite = Math.max(CODE.search(/\.\s*insert\s*\(/), CODE.search(/\.\s*delete\s*\(/), CODE.search(/\.\s*update\s*\(/));
+    const afterWrites = CODE.slice(lastWrite);
     expect(afterWrites).toMatch(/summariseCheck\(accounts,\s*await readRecord\(\)\)/);
     expect(afterWrites).toMatch(/if\s*\(checkFails\(summary\)\)\s*process\.exitCode\s*=\s*1/);
   });
 
   it.each([
-    ["updates a row", "await db.update(accountEntitlements).set({ grantTier: 'high' });", "calls .update("],
-    ["overwrites on a conflict", "await db.insert(t).values(r).onConflictDoNothing(); await db.insert(t).values(r).onConflictDoUpdate({});", "onConflictDoUpdate"],
-    ["inserts with no conflict rule", "await db.insert(accountEntitlements).values(rows);", "holds no insert that does nothing on a conflict"],
-    ["runs SQL of its own", "await db.insert(t).values(r).onConflictDoNothing(); await db.execute(sql`delete from account_entitlements`);", "runs SQL of its own writing"],
-    [
-      "deletes with no flag",
-      'const a = await db.insert(t).values(r).onConflictDoNothing(); const b = await db.delete(t).where(eq(t.grantSource, "hand-mark"));',
-      "not behind removeUnmarked",
-    ],
-    [
-      "deletes rows of any source",
-      "const a = await db.insert(t).values(r).onConflictDoNothing(); const b = options.removeUnmarked ? await db.delete(t).where(inArray(t.clerkUserId, plan.removable)) : [];",
-      "not limited to hand-mark rows",
-    ],
-    [
-      "deletes twice",
-      'const a = await db.insert(t).values(r).onConflictDoNothing(); const b = options.removeUnmarked ? await db.delete(t).where(eq(t.grantSource, "hand-mark")) : []; await db.delete(t);',
-      "holds 2 deletes",
-    ],
-    [
-      "deletes with no where",
-      'const a = await db.insert(t).values(r).onConflictDoNothing(); const b = options.removeUnmarked ? await db.delete(t).returning({ source: "hand-mark" }) : [];',
-      "has no where",
-    ],
+    ["changes a grant", `${KEPT}\nawait db.update(accountEntitlements).set({ grantTier: "high" });`, "holds 2 updates"],
+    ["clears grants with no flag", KEPT.replace("options.removeUnmarked && plan.clearable.length > 0", "plan.clearable.length > 0"), "update is not behind removeUnmarked"],
+    ["clears a row whatever its source", KEPT.replace(/(plan\.clearable\),\s*)eq\(accountEntitlements\.grantSource, "hand-mark" satisfies GrantSource\),/, "$1"), "update is not limited to hand-mark rows"],
+    ["clears rows that have no Stripe customer too", KEPT.replace(/isNotNull\(accountEntitlements\.stripeCustomerId\),?/, ""), "update is not limited to rows with a Stripe customer"],
+    ["clears every grant in the record", KEPT.replace(/\.set\(\{ grantTier: null, grantSource: null, grantEndsAt: null \}\)\s*\.where\([\s\S]*?\n    \)/, '.set({ grantTier: null, grantSource: null, grantEndsAt: null }).returning({ source: "hand-mark", has: isNotNull(accountEntitlements.stripeCustomerId) })'), "update has no where"],
+    ["sets a grant instead of clearing it", KEPT.replace(".set({ grantTier: null, grantSource: null, grantEndsAt: null })", '.set({ grantTier: "low", grantSource: null, grantEndsAt: null })'), "does something other than clear the three grant columns"],
+    ["clears a billing column as well", KEPT.replace(".set({ grantTier: null, grantSource: null, grantEndsAt: null })", ".set({ grantTier: null, grantSource: null, grantEndsAt: null, paidTier: null })"), "names paidTier"],
+    ["writes an account's Stripe customer", KEPT.replace(".set({ grantTier: null, grantSource: null, grantEndsAt: null })", ".set({ grantTier: null, grantSource: null, grantEndsAt: null, stripeCustomerId: null })"), "gives stripeCustomerId a value"],
+    ["does nothing where a row exists", KEPT.replace(/\.onConflictDoUpdate\(\{[\s\S]*?\n    \}\)/, ".onConflictDoNothing()"), "uses onConflictDoNothing"],
+    ["inserts with no conflict rule", KEPT.replace(/\.onConflictDoUpdate\(\{[\s\S]*?\n    \}\)/, ""), "holds no insert with a rule for a row that already exists"],
+    ["writes over any row that exists", KEPT.replace(/\s*setWhere:[^\n]*\n/, "\n"), "can write onto a row that already holds a grant"],
+    ["writes over a row whose grant has only its end date", KEPT.replace(", isNull(accountEntitlements.grantEndsAt)),", "),"), "can write onto a row that already holds a grant"],
+    ["writes a billing column onto a row that exists", KEPT.replace("grantEndsAt: sql`excluded.grant_ends_at` }", "grantEndsAt: sql`excluded.grant_ends_at`, paidTier: null }"), "names paidTier"],
+    ["writes only part of the grant onto a row that exists", KEPT.replace("grantSource: sql`excluded.grant_source`, ", ""), "writes something other than the three grant columns"],
+    ["inserts twice", `${KEPT}\nawait db.insert(accountEntitlements).values(toWrite);`, "must hold exactly one insert"],
+    ["runs SQL of its own", `${KEPT}\nawait db.execute(sql\`delete from account_entitlements\`);`, "runs SQL of its own writing"],
+    ["writes other SQL by hand", KEPT.replace("sql`excluded.grant_tier`", "sql`'high'`"), "the only SQL it may write by hand"],
+    ["builds SQL from a value", KEPT.replace("sql`excluded.grant_tier`", "sql`${tier}`"), "the only SQL it may write by hand"],
+    ["deletes with no flag", KEPT.replace("options.removeUnmarked && plan.removable.length > 0", "plan.removable.length > 0"), "delete is not behind removeUnmarked"],
+    ["deletes rows of any source", KEPT.replace(/(plan\.removable\),\s*)eq\(accountEntitlements\.grantSource, "hand-mark" satisfies GrantSource\),/, "$1"), "delete is not limited to hand-mark rows"],
+    ["deletes twice", `${KEPT}\nawait db.delete(accountEntitlements);`, "holds 2 deletes"],
+    ["deletes with no where", KEPT.replace(/\.delete\(accountEntitlements\)\s*\.where\([\s\S]*?\n    \)/, '.delete(accountEntitlements).returning({ source: "hand-mark", none: isNull(accountEntitlements.stripeCustomerId) })'), "delete has no where"],
+    ["deletes a row that has a Stripe customer", KEPT.replace(/isNull\(accountEntitlements\.stripeCustomerId\),\s*\),\s*\)\s*\.returning/, "),).returning"), "delete can remove a row that has a Stripe customer"],
   ])("an invented script that %s is caught with a plain sentence", (_name, invented, expected) => {
+    expect(invented, "the invented script is the kept one, unchanged").not.toBe(KEPT);
     expect(writeViolation(invented)).toContain(expected);
+  });
+});
+
+/**
+ * The same three statements, built here from the very words held above and read as the SQL they become (the idiom of
+ * lib/db/billing-writes.test.ts: a statement is built and read, never run; the database is never dialled).
+ */
+describe("the SQL the move script's three writes become (plan 29-07)", () => {
+  const db = drizzle(neon("postgresql://nobody:nothing@localhost/none"));
+  const toWrite: { clerkUserId: string; grantTier: "high"; grantSource: GrantSource; grantEndsAt: null }[] = [
+    { clerkUserId: "user_made-up-a", grantTier: "high", grantSource: "hand-mark", grantEndsAt: null },
+    { clerkUserId: "user_made-up-owner", grantTier: "high", grantSource: "site-owner", grantEndsAt: null },
+  ];
+  const plan = { removable: ["user_made-up-b"], clearable: ["user_made-up-c"] };
+
+  const insert = db
+    .insert(accountEntitlements)
+    .values(toWrite)
+    .onConflictDoUpdate({
+      target: accountEntitlements.clerkUserId,
+      set: { grantTier: sql`excluded.grant_tier`, grantSource: sql`excluded.grant_source`, grantEndsAt: sql`excluded.grant_ends_at` },
+      setWhere: and(isNull(accountEntitlements.grantTier), isNull(accountEntitlements.grantSource), isNull(accountEntitlements.grantEndsAt)),
+    })
+    .returning({ key: accountEntitlements.clerkUserId });
+  const removal = db
+    .delete(accountEntitlements)
+    .where(
+      and(
+        inArray(accountEntitlements.clerkUserId, plan.removable),
+        eq(accountEntitlements.grantSource, "hand-mark" satisfies GrantSource),
+        isNull(accountEntitlements.stripeCustomerId),
+      ),
+    )
+    .returning({ key: accountEntitlements.clerkUserId });
+  const clearing = db
+    .update(accountEntitlements)
+    .set({ grantTier: null, grantSource: null, grantEndsAt: null })
+    .where(
+      and(
+        inArray(accountEntitlements.clerkUserId, plan.clearable),
+        eq(accountEntitlements.grantSource, "hand-mark" satisfies GrantSource),
+        isNotNull(accountEntitlements.stripeCustomerId),
+      ),
+    )
+    .returning({ key: accountEntitlements.clerkUserId });
+
+  it("the insert: a new row gets the grant, a row with no grant at all gets the grant written onto it, and a row that holds any part of one is not touched", () => {
+    const built = insert.toSQL();
+    const [, conflict] = built.sql.split(" on conflict ");
+    expect(conflict).toBe(
+      '("clerk_user_id") do update set "grant_tier" = excluded.grant_tier, "grant_source" = excluded.grant_source, "grant_ends_at" = excluded.grant_ends_at ' +
+        'where ("account_entitlements"."grant_tier" is null and "account_entitlements"."grant_source" is null and "account_entitlements"."grant_ends_at" is null) ' +
+        'returning "clerk_user_id"',
+    );
+    // What is written onto a row that exists is the three grant columns and nothing of billing's.
+    expect(conflict).not.toMatch(/stripe_|paid_|past_due|refunded|billing_synced|updated_at|created_at/);
+    // The values carried are the account, the tier, where the grant came from and its end date (none); every other
+    // column is left to its default.
+    expect(built.params).toEqual(["user_made-up-a", "high", "hand-mark", null, "user_made-up-owner", "high", "site-owner", null]);
+  });
+
+  it("the names written by hand are the record's own column names", () => {
+    const columns = getTableColumns(accountEntitlements);
+    expect([columns.grantTier.name, columns.grantSource.name, columns.grantEndsAt.name]).toEqual(["grant_tier", "grant_source", "grant_ends_at"]);
+    expect(EXCLUDED).toEqual(["grant_tier", "grant_source", "grant_ends_at"].map((name) => `sql\`excluded.${name}\``));
+  });
+
+  it("the delete: only a hand-mark row, of a listed account, that has no Stripe customer", () => {
+    expect(removal.toSQL()).toEqual({
+      sql:
+        'delete from "account_entitlements" where ("account_entitlements"."clerk_user_id" in ($1) and "account_entitlements"."grant_source" = $2 ' +
+        'and "account_entitlements"."stripe_customer_id" is null) returning "clerk_user_id"',
+      params: ["user_made-up-b", "hand-mark"],
+    });
+  });
+
+  it("the update: the three grant columns are cleared on a hand-mark row that has a Stripe customer, and the row and everything billing wrote stay", () => {
+    expect(clearing.toSQL()).toEqual({
+      sql:
+        'update "account_entitlements" set "grant_tier" = $1, "grant_source" = $2, "grant_ends_at" = $3 where ("account_entitlements"."clerk_user_id" in ($4) ' +
+        'and "account_entitlements"."grant_source" = $5 and "account_entitlements"."stripe_customer_id" is not null) returning "clerk_user_id"',
+      params: [null, null, null, "user_made-up-c", "hand-mark"],
+    });
+  });
+
+  it("the statements read here are the script's own: its words, squashed, are the words these were built from", () => {
+    // This file's own text, with the backslash a template text needs before a backtick taken out.
+    const here = squash(readFileSync(fileURLToPath(import.meta.url), "utf8")).replace(/\\`/g, "`");
+    for (const words of [INSERT_WORDS, DELETE_WORDS, UPDATE_WORDS]) {
+      const body = squash(words).replace(/^db/, "");
+      // Once in the constant, once in the statement built in this block.
+      expect(here.split(body).length - 1, words).toBeGreaterThanOrEqual(2);
+      expect(squash(CODE)).toContain(body);
+    }
   });
 });
 
@@ -332,21 +558,57 @@ describe("no connection is opened before the settings and the key have been judg
   it("a comment can never satisfy or trip a rule: the whole header is stripped before anything is judged", () => {
     expect(SOURCE).toContain("MOVES THE HAND-MARKED PRO ACCOUNTS");
     expect(CODE).not.toContain("MOVES THE HAND-MARKED PRO ACCOUNTS");
-    expect(SOURCE).toContain("There is no update anywhere in this file.");
-    expect(CODE).not.toContain("There is no update anywhere in this file.");
+    expect(SOURCE).toContain("A normal run never changes a row that already holds a grant.");
+    expect(CODE).not.toContain("A normal run never changes a row that already holds a grant.");
   });
 });
 
-describe("the removal is written for the record as it stands today (D-15)", () => {
-  it("the account record has exactly the six columns this script was written for", () => {
+describe("the removal is written for the record as it stands today (D-15; plan 29-07)", () => {
+  // Plan 29-07 changed this case on purpose. It held the record to six columns, and failed the day billing's eleven
+  // arrived (migration 0023), which is what it was for: --remove-unmarked deleted the whole row, and a row had begun
+  // to hold a paying shaper's plan. The script now deletes a row only when it has no Stripe customer and clears the
+  // grant on one that has, so the list below is the seventeen columns that rule was written for.
+  it("the account record has exactly the seventeen columns this script was written for", () => {
     const columns = Object.keys(getTableColumns(accountEntitlements));
     expect(
       columns,
-      "the account record has a new column. scripts/move-hand-marks.ts --remove-unmarked deletes the whole row, which was " +
-        "right while the row held nothing but the grant. With a seventh column the row also holds something another phase " +
-        "wrote (billing, the founding shapers' months), so --remove-unmarked must be changed from deleting the row to " +
-        "clearing its three grant columns (grant_tier, grant_source, grant_ends_at) before it is trusted again. Change the " +
-        "script and its tests first, then this list.",
-    ).toEqual(["clerkUserId", "grantTier", "grantSource", "grantEndsAt", "createdAt", "updatedAt"]);
+      "the account record has a new column. scripts/move-hand-marks.ts --remove-unmarked deletes a row only when it has " +
+        "no Stripe customer, which is right while everything else a row can hold beside the grant is billing's and " +
+        "hangs off that customer. A new column may be something a row with no customer can hold (the founding shapers' " +
+        "months, say), and deleting the row would lose it. Decide whether a row holding it may still be deleted, change " +
+        "the script and its tests first, then this list.",
+    ).toEqual([
+      "clerkUserId",
+      "grantTier",
+      "grantSource",
+      "grantEndsAt",
+      "createdAt",
+      "updatedAt",
+      "stripeCustomerId",
+      "stripeSubscriptionId",
+      "paidTier",
+      "paidInterval",
+      "paidStatus",
+      "paidPeriodEnd",
+      "paidCancelAt",
+      "pastDueSince",
+      "refundedAt",
+      "billingSyncedAt",
+      "paidPlanCount",
+    ]);
+  });
+
+  it("everything a row holds beside the grant and its two dates is billing's, and every statement of billing's that writes the record is handed the Stripe customer", () => {
+    const beside = Object.keys(getTableColumns(accountEntitlements)).filter((name) => !["clerkUserId", ...GRANT_COLUMNS, "createdAt", "updatedAt"].includes(name));
+    expect(beside).toHaveLength(11);
+    expect(beside[0]).toBe("stripeCustomerId");
+    // The one file that writes them. Each of its statements that writes the record takes the customer: it stores one,
+    // swaps one, or finds its row by one. So a row with no Stripe customer holds nothing of billing's.
+    const writes = stripComments(readFileSync(fileURLToPath(new URL("../db/billing-writes.ts", import.meta.url)), "utf8"));
+    for (const name of beside) expect(writes, name).toMatch(new RegExp(`\\b${name}\\b`));
+    const writers = writes.split(/(?=\bexport\s+(?:async\s+)?function\s)/).filter((part) => /\.\s*(?:insert|update)\s*\(\s*accountEntitlements\b/.test(part));
+    const named = writers.map((part) => /function\s+(\w+)\s*\(([^)]*)\)/.exec(part)!);
+    expect(named.map((found) => found[1]).sort()).toEqual(["noteRefundStatement", "rememberCustomerStatement", "replaceCustomerStatement", "writePaidFactsStatement"]);
+    for (const [, name, params] of named) expect(params, name).toMatch(/\bstripeCustomerId: string\b/);
   });
 });

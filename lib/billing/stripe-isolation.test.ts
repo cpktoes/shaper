@@ -78,6 +78,10 @@ export const SERVER_ENTRY_POINTS = [
   // lives in is handed billing's own dependencies. A "use server" file: the Your data page that calls it gets a way to
   // call it and none of its code.
   "app/actions/account.ts",
+  // Plan 29-07: an account deleted from Clerk's side has its plan ended first too, so the address Clerk's own messages
+  // arrive at is handed billing's dependencies as well. A route file: nothing imports it, the server runs it for a
+  // request that Clerk has signed.
+  "app/api/webhooks/clerk/route.ts",
 ];
 
 /** The key's setting, by either of the two names the code has for it: the setting's own, and the constant that holds it. */
@@ -420,15 +424,29 @@ describe("who may import Stripe's SDK (SC4, T-24-05)", () => {
     expect(browserReachViolations(files).filter((sentence) => sentence.includes("your-data-page"))).toEqual([]);
   });
 
+  // Plan 29-07: the Clerk webhook route reaches Stripe the same way, through the factory, and holds no SDK or key itself.
+  it("the Clerk webhook route is a route file that reaches stripe through the factory alone, with no SDK and no key setting in it", () => {
+    const route = files.find((file) => file.path === "app/api/webhooks/clerk/route.ts")!;
+    expect(isRouteFile(route.path)).toBe(true);
+    expect(specifiersOf(route.source)).toContain("@/lib/billing/server-deps");
+    expect(specifiersOf(route.source)).toContain("@/lib/billing/end-plan");
+    expect(specifiersOf(route.source).filter((specifier) => /stripe-client/.test(specifier))).toEqual([]);
+    expect(stripeReach(route.source)).toBeNull();
+    // No file a browser loads imports it: a route is run by the server, never imported.
+    const importers = files.filter((file) => file.path !== route.path && !isTestFile(file.path) && specifiersOf(file.source).some((specifier) => /webhooks\/clerk\/route/.test(specifier)));
+    expect(importers.map((file) => file.path)).toEqual([]);
+  });
+
   it.each(SERVER_ENTRY_POINTS.map((path) => [path]))("%s, a server entry point, is a \"use server\" file or a route file", (path) => {
     expect(entryPointViolation(path, files.find((file) => file.path === path)?.source)).toBeNull();
   });
 
   // Plan 29-04 changed this case on purpose: the webhook route is the second way in, beside the billing action. Plan 29-07
-  // changed it again: the account actions are the third, because deleting an account ends its plan first. The list is still
-  // pinned whole, so another is a decision somebody makes here.
-  it("the billing action, the webhook route and the account actions are the ways in today, and the first two each reach a billing file that imports stripe", () => {
-    expect(SERVER_ENTRY_POINTS).toEqual(["app/actions/billing.ts", "app/api/webhooks/stripe/route.ts", "app/actions/account.ts"]);
+  // changed it again: the account actions are the third and Clerk's webhook route the fourth, because an account that is
+  // deleted, by either road, has its plan ended first. The list is still pinned whole, so another is a decision somebody
+  // makes here.
+  it("the billing action, the Stripe webhook route, the account actions and the Clerk webhook route are the ways in today, and the first two each reach a billing file that imports stripe", () => {
+    expect(SERVER_ENTRY_POINTS).toEqual(["app/actions/billing.ts", "app/api/webhooks/stripe/route.ts", "app/actions/account.ts", "app/api/webhooks/clerk/route.ts"]);
     const route = files.find((file) => file.path === "app/api/webhooks/stripe/route.ts")!;
     expect(isRouteFile(route.path)).toBe(true);
     expect(billingSideDoorViolation(route.path, route.source, billingFilesImportingStripe(files), [])).toContain(

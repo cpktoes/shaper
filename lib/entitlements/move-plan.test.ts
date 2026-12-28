@@ -30,6 +30,10 @@ import { GRANT_SOURCES } from "./tier-table";
  * database. The script itself only fetches, calls these, and writes what they say.
  *
  * Account ids, keys and addresses here are short and made up.
+ *
+ * Phase 29 (plan 29-07): the account record now holds billing's facts beside the grant, so a row is no longer the
+ * move's alone. A row that has a Stripe customer is never deleted, only has its hand-given grant cleared; and a row
+ * billing made for a marked account, holding no grant yet, has the grant written onto it.
  */
 
 const SOURCE = readFileSync(fileURLToPath(new URL("./move-plan.ts", import.meta.url)), "utf8");
@@ -51,12 +55,23 @@ const ownerNoMark = (id: string): ClerkAccount => accountFromClerk({ id, publicM
 /** An ordinary account with no mark. */
 const plain = (id: string): ClerkAccount => accountFromClerk({ id, publicMetadata: {} });
 
-/** A row as the move writes it. */
+/** A row as the move writes it: the grant, and no Stripe customer. */
 const row = (id: string, grantSource: string | null, over: Partial<RecordRow> = {}): RecordRow => ({
   id,
   grantTier: "high",
   grantSource,
   grantEndsAt: null,
+  stripeCustomerId: null,
+  ...over,
+});
+
+/** A row billing made: the account has a Stripe customer, and nobody has given it a plan. */
+const billingRow = (id: string, over: Partial<RecordRow> = {}): RecordRow => ({
+  id,
+  grantTier: null,
+  grantSource: null,
+  grantEndsAt: null,
+  stripeCustomerId: `cus_made-up-${id}`,
   ...over,
 });
 
@@ -87,7 +102,7 @@ describe("planMove on an empty record: the first run", () => {
   });
 
   it("no accounts and no rows plan nothing", () => {
-    expect(planMove([], [])).toEqual({ insert: [], alreadyHeld: 0, leftAlone: 0, markGone: 0, removable: [] });
+    expect(planMove([], [])).toEqual({ insert: [], grantOnto: [], alreadyHeld: 0, leftAlone: 0, markGone: 0, removable: [], clearable: [] });
   });
 
   it("the two sources it writes are the two the tier table names", () => {
@@ -123,6 +138,7 @@ describe("planMove run again (D-11)", () => {
       grantTier: written.grantTier,
       grantSource: written.grantSource,
       grantEndsAt: written.grantEndsAt,
+      stripeCustomerId: null,
     }));
     const second = planMove(accounts, written);
     expect(second.insert).toEqual([]);
@@ -199,6 +215,7 @@ describe("planMove and a mark taken away (D-15)", () => {
       grantTier: written.grantTier,
       grantSource: written.grantSource,
       grantEndsAt: written.grantEndsAt,
+      stripeCustomerId: null,
     }));
     const second = planMove(developmentAccounts, [...productionRows, ...inserted]);
     expect(second.removable).toEqual([]);
@@ -244,6 +261,158 @@ describe("planMove and a mark taken away (D-15)", () => {
   it("a hand-mark row is removable whatever tier or end date it now holds: its source is what says the move wrote it", () => {
     const plan = planMove([plain("user_a")], [row("user_a", "hand-mark", { grantTier: "low", grantEndsAt: SOME_DAY })]);
     expect(plan.removable).toEqual(["user_a"]);
+  });
+});
+
+/**
+ * Phase 29 (plan 29-07). Before billing, a row held nothing but the grant, so taking Pro back could delete it whole.
+ * Now a row may also hold the account's Stripe customer and everything Stripe said about its plan, and deleting that
+ * would cut a paying shaper off from the plan they pay for. So removal is split in two by one fact about the row.
+ */
+describe("planMove and a row that billing also writes to (plan 29-07)", () => {
+  it("a hand-mark row with no Stripe customer and no mark left is removable, exactly as before", () => {
+    const plan = planMove([plain("user_a")], [row("user_a", "hand-mark")]);
+    expect(plan.removable).toEqual(["user_a"]);
+    expect(plan.clearable).toEqual([]);
+    expect(plan.markGone).toBe(1);
+  });
+
+  it("the same row with a Stripe customer is NOT removable: it is listed to have its grant cleared, and the row stays", () => {
+    const plan = planMove([plain("user_a")], [row("user_a", "hand-mark", { stripeCustomerId: "cus_made-up-a" })]);
+    expect(plan.removable).toEqual([]);
+    expect(plan.clearable).toEqual(["user_a"]);
+    expect(plan.markGone).toBe(1);
+  });
+
+  it("each row goes one way or the other, never both, and never either when the mark is still there", () => {
+    const rows = [
+      row("user_a", "hand-mark"),
+      row("user_b", "hand-mark", { stripeCustomerId: "cus_made-up-b" }),
+      row("user_c", "hand-mark", { stripeCustomerId: "cus_made-up-c" }),
+      row("user_d", "hand-mark"),
+    ];
+    const plan = planMove([plain("user_a"), plain("user_b"), marked("user_c"), marked("user_d")], rows);
+    expect(plan.removable).toEqual(["user_a"]);
+    expect(plan.clearable).toEqual(["user_b"]);
+    expect(plan.removable.filter((id) => plan.clearable.includes(id))).toEqual([]);
+    expect(plan.alreadyHeld).toBe(2);
+  });
+
+  it("a row with a customer whose account Clerk did not list is neither removed nor cleared: not listed is not unmarked (review WR-01)", () => {
+    const plan = planMove([marked("user_b")], [row("user_gone", "hand-mark", { stripeCustomerId: "cus_made-up-gone" }), row("user_b", "hand-mark")]);
+    expect(plan.removable).toEqual([]);
+    expect(plan.clearable).toEqual([]);
+    expect(plan.markGone).toBe(1);
+  });
+
+  it("the site owner's row is never cleared either, with or without a customer", () => {
+    const rows = [row("user_owner", "site-owner", { stripeCustomerId: "cus_made-up-owner" }), row("user_past_owner", "site-owner")];
+    for (const accounts of [[], [plain("user_owner"), plain("user_past_owner")], [ownerNoMark("user_owner")]]) {
+      const plan = planMove(accounts, rows);
+      expect(plan.removable).toEqual([]);
+      expect(plan.clearable).toEqual([]);
+    }
+  });
+
+  it("a row something else wrote is never cleared, customer or not", () => {
+    const rows = [
+      row("user_a", "founding-months", { stripeCustomerId: "cus_made-up-a" }),
+      row("user_b", "subscription", { grantTier: "low", stripeCustomerId: "cus_made-up-b" }),
+      billingRow("user_c"),
+      row("user_d", "Hand-Mark", { stripeCustomerId: "cus_made-up-d" }),
+    ];
+    const plan = planMove([plain("user_a"), plain("user_b"), plain("user_c"), plain("user_d")], rows);
+    expect(plan.removable).toEqual([]);
+    expect(plan.clearable).toEqual([]);
+    expect(plan.markGone).toBe(0);
+  });
+
+  it("a customer written as an empty text is still a customer: when in doubt the row is kept", () => {
+    const plan = planMove([plain("user_a")], [row("user_a", "hand-mark", { stripeCustomerId: "" })]);
+    expect(plan.removable).toEqual([]);
+    expect(plan.clearable).toEqual(["user_a"]);
+  });
+});
+
+/**
+ * Phase 29 (plan 29-07). Billing makes an account's row the first time the shaper presses Choose, with no grant on it.
+ * A hand-marked shaper who did that before the move ran has a row already, and an insert that does nothing where a row
+ * exists would pass them by: they would lose Pro at go-live. So the grant is written onto that row.
+ */
+describe("planMove and a marked account whose row holds no grant yet (plan 29-07)", () => {
+  it("the grant is listed to be written onto the row, as a hand mark, and the account is not counted as left alone", () => {
+    const plan = planMove([marked("user_a")], [billingRow("user_a")]);
+    expect(plan.grantOnto).toEqual([{ id: "user_a", source: "hand-mark" }]);
+    expect(plan.insert).toEqual([]);
+    expect(plan.leftAlone).toBe(0);
+    expect(plan.alreadyHeld).toBe(0);
+    expect(plan.markGone).toBe(0);
+    expect(plan.removable).toEqual([]);
+    expect(plan.clearable).toEqual([]);
+  });
+
+  it("the site owner's account is written onto its row as the site owner's", () => {
+    expect(planMove([ownerNoMark("user_owner")], [billingRow("user_owner")]).grantOnto).toEqual([{ id: "user_owner", source: "site-owner" }]);
+    expect(planMove([owner("user_owner")], [billingRow("user_owner")]).grantOnto).toEqual([{ id: "user_owner", source: "site-owner" }]);
+  });
+
+  it("a row with no grant and no customer either is written onto the same way", () => {
+    const plan = planMove([marked("user_a")], [billingRow("user_a", { stripeCustomerId: null })]);
+    expect(plan.grantOnto).toEqual([{ id: "user_a", source: "hand-mark" }]);
+  });
+
+  it.each([
+    ["a tier and no source", billingRow("user_a", { grantTier: "low" })],
+    ["a source and no tier", billingRow("user_a", { grantSource: "founding-months" })],
+    ["an end date alone", billingRow("user_a", { grantEndsAt: SOME_DAY })],
+    ["the move's own source and no tier", billingRow("user_a", { grantSource: "hand-mark" })],
+  ])("a row that holds any part of a grant (%s) is something else's: nothing is written onto it", (_name, existing) => {
+    const plan = planMove([marked("user_a")], [existing]);
+    expect(plan.grantOnto).toEqual([]);
+    expect(plan.insert).toEqual([]);
+    expect(plan.leftAlone).toBe(1);
+  });
+
+  it("an account with no mark and a billing row is not the move's business at all", () => {
+    const plan = planMove([plain("user_a")], [billingRow("user_a")]);
+    expect(plan).toEqual({ insert: [], grantOnto: [], alreadyHeld: 0, leftAlone: 0, markGone: 0, removable: [], clearable: [] });
+  });
+
+  it("new rows and grants onto rows are written as the same four values: an account id and the grant, and no billing column", () => {
+    const plan = planMove([marked("user_new"), marked("user_paying"), owner("user_owner")], [billingRow("user_paying"), billingRow("user_owner")]);
+    expect(plan.insert).toEqual([{ id: "user_new", source: "hand-mark" }]);
+    expect(plan.grantOnto).toEqual([
+      { id: "user_paying", source: "hand-mark" },
+      { id: "user_owner", source: "site-owner" },
+    ]);
+    const rows = moveRows(plan);
+    expect(rows).toEqual([
+      { clerkUserId: "user_new", grantTier: "high", grantSource: "hand-mark", grantEndsAt: null },
+      { clerkUserId: "user_paying", grantTier: "high", grantSource: "hand-mark", grantEndsAt: null },
+      { clerkUserId: "user_owner", grantTier: "high", grantSource: "site-owner", grantEndsAt: null },
+    ]);
+    for (const written of rows) expect(Object.keys(written).sort()).toEqual(["clerkUserId", "grantEndsAt", "grantSource", "grantTier"]);
+  });
+
+  it("once the grant is on the row, with the customer still beside it, the next run finds it held: the move is still its own fixed point", () => {
+    const accounts = [marked("user_paying"), owner("user_owner")];
+    const before = [billingRow("user_paying"), billingRow("user_owner")];
+    const after = before.map((existing): RecordRow => {
+      const written = moveRows(planMove(accounts, before)).find((made) => made.clerkUserId === existing.id)!;
+      return { ...existing, grantTier: written.grantTier, grantSource: written.grantSource, grantEndsAt: written.grantEndsAt };
+    });
+    expect(after.every((existing) => existing.stripeCustomerId !== null)).toBe(true);
+    const second = planMove(accounts, after);
+    expect(second.grantOnto).toEqual([]);
+    expect(second.insert).toEqual([]);
+    expect(second.alreadyHeld).toBe(2);
+  });
+
+  it("a cleared row is a billing row again: nothing more to take, and a mark set again is written back onto it", () => {
+    const cleared = billingRow("user_a");
+    expect(planMove([plain("user_a")], [cleared]).clearable).toEqual([]);
+    expect(planMove([plain("user_a")], [cleared]).markGone).toBe(0);
+    expect(planMove([marked("user_a")], [cleared]).grantOnto).toEqual([{ id: "user_a", source: "hand-mark" }]);
   });
 });
 
@@ -372,6 +541,27 @@ describe("summariseCheck: the read-back the founder is shown", () => {
     expect(plan.insert.length).toBe(summary.missing);
     expect(plan.alreadyHeld).toBe(summary.held);
     expect(plan.markGone).toBe(summary.gone);
+  });
+
+  it("a marked account whose row holds no grant yet would lose Pro at the deploy: the check fails until the move writes onto it (plan 29-07)", () => {
+    const accounts = [marked("user_paying"), marked("user_a")];
+    const before = [billingRow("user_paying"), row("user_a", "hand-mark")];
+    const summary = summariseCheck(accounts, before);
+    expect(summary).toEqual({ marked: 2, held: 1, missing: 0, differ: 1, other: 0, gone: 0 });
+    expect(checkFails(summary)).toBe(true);
+    // What the check calls a row that differs is exactly what the plan would write onto.
+    expect(planMove(accounts, before).grantOnto.length).toBe(summary.differ);
+
+    const after = [billingRow("user_paying", { grantTier: "high", grantSource: "hand-mark" }), row("user_a", "hand-mark")];
+    expect(summariseCheck(accounts, after)).toEqual({ marked: 2, held: 2, missing: 0, differ: 0, other: 0, gone: 0 });
+    expect(checkFails(summariseCheck(accounts, after))).toBe(false);
+  });
+
+  it("a billing row for an account with no mark is counted under other, and a row whose grant was cleared is no longer counted as gone (plan 29-07)", () => {
+    const summary = summariseCheck([plain("user_a"), plain("user_b")], [billingRow("user_a"), row("user_b", "hand-mark", { stripeCustomerId: "cus_made-up-b" })]);
+    expect(summary).toEqual({ marked: 0, held: 0, missing: 0, differ: 0, other: 1, gone: 1 });
+    const cleared = summariseCheck([plain("user_a"), plain("user_b")], [billingRow("user_a"), billingRow("user_b")]);
+    expect(cleared).toEqual({ marked: 0, held: 0, missing: 0, differ: 0, other: 2, gone: 0 });
   });
 });
 
@@ -675,7 +865,7 @@ describe("moveLines and checkLines: fixed sentences that hold only counts (D-13)
 
   it("a move's lines, word for word", () => {
     const plan = planMove(accounts, rows);
-    expect(moveLines({ instance: "development", accounts, plan, moved: 1, removed: null })).toEqual([
+    expect(moveLines({ instance: "development", accounts, plan, moved: 1, removed: null, cleared: null })).toEqual([
       "accounts read from Clerk's development instance: 3",
       "marked Pro by hand: 1; the site owner's own: 1",
       "moved this run: 1; already held: 1; left alone (written by something else): 0",
@@ -684,23 +874,45 @@ describe("moveLines and checkLines: fixed sentences that hold only counts (D-13)
 
   it("a run that was asked to remove says how many it removed, even when that is none", () => {
     const plan = planMove(accounts, rows);
-    const lines = moveLines({ instance: "production", accounts, plan, moved: 0, removed: 0 });
+    const lines = moveLines({ instance: "production", accounts, plan, moved: 0, removed: 0, cleared: 0 });
     expect(lines[0]).toBe("accounts read from Clerk's production instance: 3");
-    expect(lines[lines.length - 1]).toBe("removed because the mark is gone: 0");
-    expect(moveLines({ instance: "production", accounts, plan, moved: 0, removed: 4 })).toContain("removed because the mark is gone: 4");
+    expect(lines[lines.length - 2]).toBe("removed because the mark is gone: 0");
+    expect(moveLines({ instance: "production", accounts, plan, moved: 0, removed: 4, cleared: 0 })).toContain("removed because the mark is gone: 4");
+  });
+
+  it("a run that was asked to remove also says how many rows it kept with Pro cleared, because the account has a Stripe customer (plan 29-07)", () => {
+    const plan = planMove(accounts, rows);
+    const lines = moveLines({ instance: "production", accounts, plan, moved: 0, removed: 1, cleared: 2 });
+    expect(lines.slice(-2)).toEqual([
+      "removed because the mark is gone: 1",
+      "Pro cleared and the row kept, because the account has a Stripe customer: 2",
+    ]);
+    // A run that was not asked to remove says neither.
+    const normal = moveLines({ instance: "production", accounts, plan, moved: 0, removed: null, cleared: null });
+    expect(normal).toHaveLength(3);
+    expect(normal.join("\n")).not.toMatch(/removed|cleared/);
+  });
+
+  it("moved counts a grant written onto a row billing made just as it counts a new row (plan 29-07)", () => {
+    const paying = [marked("user_paying"), marked("user_new")];
+    const plan = planMove(paying, [billingRow("user_paying")]);
+    expect(plan.insert.length + plan.grantOnto.length).toBe(2);
+    expect(moveLines({ instance: "development", accounts: paying, plan, moved: 2, removed: null, cleared: null })[2]).toBe(
+      "moved this run: 2; already held: 0; left alone (written by something else): 0",
+    );
   });
 
   it("moved is the number the database really wrote, not the number planned", () => {
     const plan = planMove(accounts, rows);
     expect(plan.insert.length).toBe(1);
-    expect(moveLines({ instance: "development", accounts, plan, moved: 0, removed: null })[2]).toBe(
+    expect(moveLines({ instance: "development", accounts, plan, moved: 0, removed: null, cleared: null })[2]).toBe(
       "moved this run: 0; already held: 1; left alone (written by something else): 0",
     );
   });
 
   it("the site owner's account is counted as the site owner's, not as marked by hand", () => {
     const plan = planMove([owner("user_o"), ownerNoMark("user_p"), marked("user_q")], []);
-    const lines = moveLines({ instance: "development", accounts: [owner("user_o"), ownerNoMark("user_p"), marked("user_q")], plan, moved: 3, removed: null });
+    const lines = moveLines({ instance: "development", accounts: [owner("user_o"), ownerNoMark("user_p"), marked("user_q")], plan, moved: 3, removed: null, cleared: null });
     expect(lines[1]).toBe("marked Pro by hand: 1; the site owner's own: 2");
   });
 
@@ -727,8 +939,8 @@ describe("moveLines and checkLines: fixed sentences that hold only counts (D-13)
   it("no line names an account: with ids user_secret_1 and user_secret_2 nothing printed contains user_", () => {
     const plan = planMove(accounts, rows);
     const lines = [
-      ...moveLines({ instance: "development", accounts, plan, moved: 1, removed: null }),
-      ...moveLines({ instance: "production", accounts, plan, moved: 1, removed: 1 }),
+      ...moveLines({ instance: "development", accounts, plan, moved: 1, removed: null, cleared: null }),
+      ...moveLines({ instance: "production", accounts, plan, moved: 1, removed: 1, cleared: 1 }),
       ...checkLines(summariseCheck(accounts, rows)),
     ];
     for (const line of lines) {
@@ -741,7 +953,7 @@ describe("moveLines and checkLines: fixed sentences that hold only counts (D-13)
   it("every line is its fixed words with only numbers changing", () => {
     const plan = planMove(accounts, rows);
     const lines = [
-      ...moveLines({ instance: "development", accounts, plan, moved: 1, removed: 2 }),
+      ...moveLines({ instance: "development", accounts, plan, moved: 1, removed: 2, cleared: 3 }),
       ...checkLines(summariseCheck(accounts, rows)),
     ];
     const shapes = lines.map((line) => line.replace(/\d+/g, "#"));
@@ -750,6 +962,7 @@ describe("moveLines and checkLines: fixed sentences that hold only counts (D-13)
       "marked Pro by hand: #; the site owner's own: #",
       "moved this run: #; already held: #; left alone (written by something else): #",
       "removed because the mark is gone: #",
+      "Pro cleared and the row kept, because the account has a Stripe customer: #",
       "marked in Clerk and held in the record: # of #",
       "marked in Clerk but missing from the record: #",
       "in the record as moved, but the mark is gone from Clerk: #",

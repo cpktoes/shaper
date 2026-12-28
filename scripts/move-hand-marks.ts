@@ -9,13 +9,21 @@
  * What it does, and what it can never do:
  *
  * - It only reads Clerk. It lists the accounts and never changes one: the old mark stays where it is (D-09).
- * - A normal run only adds. Its one write is an insert that does nothing where an account already has a row, so
- *   running it again changes nothing, a mark set later is picked up by the next run, and a row something else wrote is
- *   never overwritten (D-11). There is no update anywhere in this file.
- * - Pro is taken back only by `--remove-unmarked` (D-15): it deletes rows that were written from a hand mark and whose
- *   account Clerk listed this run without any mark, never the site owner's row, never a row something else wrote and
- *   never the row of an account Clerk did not list, and prints how many. It refuses when the accounts Clerk listed and
+ * - A normal run only adds. Its one write is an insert. Where an account has no row it makes one. Where the account's
+ *   row already holds a grant, or any part of one, it does nothing, so running it again changes nothing, a mark set
+ *   later is picked up by the next run, and a row something else wrote is never overwritten (D-11).
+ *   A normal run never changes a row that already holds a grant.
+ * - Since billing (Phase 29) an account can have a row with no grant on it at all: billing makes one the first time a
+ *   shaper presses Choose. For a marked account, the same insert writes the grant ONTO that row, so a hand-marked
+ *   shaper who looked at paying before this ran keeps Pro. It writes the three grant columns and never one of billing's.
+ * - Pro is taken back only by `--remove-unmarked` (D-15), only from rows that were written from a hand mark and whose
+ *   account Clerk listed this run without any mark: never the site owner's row, never a row something else wrote and
+ *   never the row of an account Clerk did not list. It prints how many. It refuses when the accounts Clerk listed and
  *   the record plainly do not belong together.
+ * - It takes Pro back one of two ways (Phase 29). A row with no Stripe customer holds nothing but the grant and is
+ *   deleted. A row WITH a Stripe customer also holds the shaper's paid plan, so the row is kept and only its three
+ *   grant columns are cleared: the one update in this file. Each statement tests the Stripe customer again in the
+ *   database, so a shaper who pressed Choose a moment before is never deleted.
  * - It also refuses a removal when hand-mark rows exist and not one listed account still carries the hand mark: the
  *   marks look cleared (Phase 32), and removing would take Pro from everyone.
  * - Before any run (a check included) it proves it read every account: the distinct accounts read must equal the total
@@ -147,7 +155,7 @@ async function main(): Promise<void> {
   }
 
   // 5. Read the record. Relative imports on purpose: the script always uses the lib/ files that sit next to it.
-  const { and, countDistinct, eq, inArray } = await import("drizzle-orm");
+  const { and, countDistinct, eq, inArray, isNotNull, isNull, sql } = await import("drizzle-orm");
   const { db } = await import("../lib/db/client");
   const { accountEntitlements, models } = await import("../lib/db/schema");
   const readRecord = (): Promise<RecordRow[]> =>
@@ -157,6 +165,7 @@ async function main(): Promise<void> {
         grantTier: accountEntitlements.grantTier,
         grantSource: accountEntitlements.grantSource,
         grantEndsAt: accountEntitlements.grantEndsAt,
+        stripeCustomerId: accountEntitlements.stripeCustomerId,
       })
       .from(accountEntitlements);
   const rows = await readRecord();
@@ -201,14 +210,24 @@ async function main(): Promise<void> {
   const plan = planMove(accounts, rows);
   const toWrite = moveRows(plan);
 
-  // The one write of a normal run. Where an account already has a row, the database itself does nothing.
+  // The one write of a normal run. Where an account has no row, one is made. Where its row holds no grant at all (a row
+  // billing made), the grant is written onto it and nothing of billing's is touched. Where its row holds any part of a
+  // grant, the database itself does nothing. What it hands back is what it really wrote.
   const written =
     toWrite.length > 0
-      ? await db.insert(accountEntitlements).values(toWrite).onConflictDoNothing().returning({ key: accountEntitlements.clerkUserId })
+      ? await db
+          .insert(accountEntitlements)
+          .values(toWrite)
+          .onConflictDoUpdate({
+            target: accountEntitlements.clerkUserId,
+            set: { grantTier: sql`excluded.grant_tier`, grantSource: sql`excluded.grant_source`, grantEndsAt: sql`excluded.grant_ends_at` },
+            setWhere: and(isNull(accountEntitlements.grantTier), isNull(accountEntitlements.grantSource), isNull(accountEntitlements.grantEndsAt)),
+          })
+          .returning({ key: accountEntitlements.clerkUserId })
       : [];
 
-  // D-15: the one removal, only when asked, and only of rows written from a hand mark. What it hands back is what the
-  // database really removed.
+  // D-15: the one removal, only when asked, and only of rows written from a hand mark that have no Stripe customer. What
+  // it hands back is what the database really removed.
   const removed =
     options.removeUnmarked && plan.removable.length > 0
       ? await db
@@ -217,6 +236,25 @@ async function main(): Promise<void> {
             and(
               inArray(accountEntitlements.clerkUserId, plan.removable),
               eq(accountEntitlements.grantSource, "hand-mark" satisfies GrantSource),
+              isNull(accountEntitlements.stripeCustomerId),
+            ),
+          )
+          .returning({ key: accountEntitlements.clerkUserId })
+      : [];
+
+  // D-15, since billing: a hand-mark row that has a Stripe customer also holds the shaper's paid plan, so it is kept and
+  // only its three grant columns are cleared. The one update in this file, only when asked. What it hands back is what
+  // the database really cleared.
+  const cleared =
+    options.removeUnmarked && plan.clearable.length > 0
+      ? await db
+          .update(accountEntitlements)
+          .set({ grantTier: null, grantSource: null, grantEndsAt: null })
+          .where(
+            and(
+              inArray(accountEntitlements.clerkUserId, plan.clearable),
+              eq(accountEntitlements.grantSource, "hand-mark" satisfies GrantSource),
+              isNotNull(accountEntitlements.stripeCustomerId),
             ),
           )
           .returning({ key: accountEntitlements.clerkUserId })
@@ -224,7 +262,8 @@ async function main(): Promise<void> {
 
   const moved = written.length;
   const removedCount = options.removeUnmarked ? removed.length : null;
-  for (const line of moveLines({ instance: use.instance, accounts, plan, moved, removed: removedCount })) console.log(line);
+  const clearedCount = options.removeUnmarked ? cleared.length : null;
+  for (const line of moveLines({ instance: use.instance, accounts, plan, moved, removed: removedCount, cleared: clearedCount })) console.log(line);
 
   // The same read-back as --check, from a fresh read, decides how the run ends.
   const summary = summariseCheck(accounts, await readRecord());

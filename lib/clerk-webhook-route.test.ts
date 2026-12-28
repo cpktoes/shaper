@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildSignedWebhookRequest, buildUnsignedRequest, createTestSigningSecret } from "./clerk-webhook-test-signing";
+import { STRIPE_KEY_ENV } from "./billing/stripe-catalog";
 import { RESEND_SEND_URL } from "./contact/delivery";
 import { CONTACT_RECIPIENT, CONTACT_SENDER } from "./contact/message";
 
@@ -18,7 +19,23 @@ import { CONTACT_RECIPIENT, CONTACT_SENDER } from "./contact/message";
  * every database call in this file goes through a `vi.spyOn(db, "batch")` — nothing here makes a
  * real network call. This is the mechanical proof that POST really wires verifyWebhook, the
  * signing-secret check, and deleteAccountData together in the order the core assumes.
+ *
+ * Phase 29 (plan 29-07): the route now reads the account's own record before it deletes anything, to end a paid plan
+ * first. That read is a database call of its own, outside the batch this file spies on, so it is answered here by
+ * `accountRecord.read`: no record unless a case says otherwise. Nothing here reaches Stripe: this file's server holds
+ * no Stripe key (it is blanked below), and the one case with a Stripe customer proves that such a server deletes
+ * nothing. A plan really being ended is proved with a pretend Stripe in lib/account/account-data.test.ts and
+ * lib/billing/end-plan.test.ts.
  */
+
+const accountRecord = vi.hoisted(() => ({
+  /** What the route's read of the account's record answers: the account's Stripe customer, or null for no record. */
+  read: null as unknown as import("vitest").Mock<(clerkUserId: string) => Promise<{ stripeCustomerId: string | null } | null>>,
+}));
+vi.mock("@/lib/db/billing-writes", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/db/billing-writes")>()),
+  billingRowOf: (_database: unknown, clerkUserId: string) => accountRecord.read(clerkUserId),
+}));
 
 const ROUTE_USER_ID = "user_test_route";
 const PINNED_MODELS_SQL = 'delete from "models" where "models"."clerk_user_id" = $1 returning "id"';
@@ -52,6 +69,8 @@ beforeAll(async () => {
   // switch start blank; the sign-up cases below stub a fake key per case and restore it.
   vi.stubEnv("RESEND_API_KEY", "");
   vi.stubEnv("SHAPER_CONTACT_STAND_IN", "");
+  // Phase 29: no case in this file may ever reach Stripe. This server holds no Stripe key.
+  vi.stubEnv(STRIPE_KEY_ENV, "");
 
   routeModule = await import("@/app/api/webhooks/clerk/route");
   POST = routeModule.POST as typeof POST;
@@ -72,6 +91,8 @@ beforeEach(() => {
   // Fresh spy per test (restored below): vi.spyOn on an already-mocked property returns the same
   // mock instance rather than a new one, which would otherwise leak call history across tests.
   batchSpy = vi.spyOn(db, "batch");
+  // Phase 29: an account with no record, so no plan to end, unless a case says otherwise.
+  accountRecord.read = vi.fn(async () => null);
 });
 
 afterEach(() => {
@@ -141,6 +162,8 @@ describe("POST /api/webhooks/clerk (the real route)", () => {
 
     expect(response.status).toBe(200);
     expect(await response.text()).toBe("Deleted: saved boards 1, settings rows 1, saved blanks 2, ratings 1, account records 1, file counts 3");
+    // Phase 29: the account's own record was read first, for the account the signed message names.
+    expect(accountRecord.read.mock.calls).toEqual([[ROUTE_USER_ID]]);
     expect(batchSpy).toHaveBeenCalledTimes(1);
     const statements = batchSpy.mock.calls[0][0] as { toSQL: () => { sql: string; params: unknown[] } }[];
     expect(statements).toHaveLength(6);
@@ -203,6 +226,63 @@ describe("POST /api/webhooks/clerk (the real route)", () => {
 
     expect(response.status).toBe(500);
     expect(await response.text()).toBe("Webhook failed");
+  });
+
+  it("R13. an account with a Stripe customer, on a server with no Stripe key: 500 'Plan not ended', nothing is deleted and nothing is sent anywhere (plan 29-07)", async () => {
+    accountRecord.read = vi.fn(async () => ({ stripeCustomerId: "cus_made-up-customer" }));
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await POST(signedRequest(userDeletedBody(ROUTE_USER_ID)));
+      const body = await response.text();
+
+      expect(response.status).toBe(500);
+      expect(body).toBe("Plan not ended");
+      expect(batchSpy).not.toHaveBeenCalled();
+      expect(fetchSpy).not.toHaveBeenCalled();
+      const logged = JSON.stringify(errorSpy.mock.calls);
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      for (const said of [body, logged]) {
+        expect(said).not.toContain(ROUTE_USER_ID);
+        expect(said).not.toContain("cus_made-up-customer");
+      }
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("R14. the account's record can't be read: 500 so Clerk retries, and nothing is deleted. A record that can't be read is never taken for no plan (plan 29-07)", async () => {
+    accountRecord.read = vi.fn(async () => Promise.reject(new Error(`Failed query: ...\nparams: ["${ROUTE_USER_ID}"]`)));
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await POST(signedRequest(userDeletedBody(ROUTE_USER_ID)));
+
+      expect(response.status).toBe(500);
+      expect(await response.text()).toBe("Plan not ended");
+      expect(batchSpy).not.toHaveBeenCalled();
+      expect(JSON.stringify(errorSpy.mock.calls)).not.toContain(ROUTE_USER_ID);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("R15. a record with no Stripe customer (a plan given by hand) has nothing to end: the delete runs, with no Stripe key needed (plan 29-07)", async () => {
+    accountRecord.read = vi.fn(async () => ({ stripeCustomerId: null }));
+    batchSpy.mockResolvedValue([[], [], [], [], [{ clerkUserId: ROUTE_USER_ID }], []]);
+    const response = await POST(signedRequest(userDeletedBody(ROUTE_USER_ID)));
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("Deleted: saved boards 0, settings rows 0, saved blanks 0, ratings 0, account records 1, file counts 0");
+    expect(batchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("R16. a message that is not user.deleted, and one that is refused, never read the account's record (plan 29-07)", async () => {
+    const other = await POST(signedRequest(JSON.stringify({ type: "session.created", data: { object: "session", id: "sess_test" } })));
+    expect(other.status).toBe(200);
+    const unsigned = await POST(buildUnsignedRequest("https://www.shaperassistant.com/api/webhooks/clerk", userDeletedBody(ROUTE_USER_ID)));
+    expect(unsigned.status).toBe(400);
+    expect(accountRecord.read).not.toHaveBeenCalled();
+    expect(batchSpy).not.toHaveBeenCalled();
   });
 
   it("R7. the route module exports POST only — no GET, PUT, PATCH, DELETE or HEAD", () => {
