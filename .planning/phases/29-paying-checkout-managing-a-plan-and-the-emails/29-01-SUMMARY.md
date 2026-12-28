@@ -280,3 +280,10 @@ All in `lib/billing/billing-copy.ts` unless noted. First drafts, for the founder
 - Both task commits are in the log: `19099d54` and `4cb1a4e3`.
 - `package.json` and `package-lock.json` are unchanged from the base commit.
 - Not claimed: the development database has not been migrated, and one unit test fails on purpose. Both are said at the top.
+
+## The orchestrator's steps, done after the merge (2026-12-28)
+
+- Before: the account line read eleven columns `missing`, `billing_consents missing (0 of 11 columns)`, `drizzle migrations recorded: 23`, exit 1.
+- Migration 0023 applied to the development database, then read back: every column there, `billing_consents` 11 of 11 with its index, `drizzle migrations recorded: 24`, exit 0. A second migrate changed nothing.
+- The app's own read of an account that does not exist printed `no row reads as no record`.
+- Production has not been given it. That is the founder's step before this branch is next pushed.
