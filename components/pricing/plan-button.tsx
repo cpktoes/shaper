@@ -7,7 +7,10 @@
  * The free card's Start Designing goes to the home page. A paid card's Choose asks one rule, `choosePlan`, what to do
  * with what the page knows about the shaper (Phase 29):
  *
- * - Signed out: the app's sign-in card opens.
+ * - Signed out: the app's sign-in card opens, and the card pressed is remembered in this tab for the visit. Once the
+ *   page knows the shaper is signed in, the same plan is chosen for them by itself, as if they had pressed again: the
+ *   agreement window opens, or the line under the button says why not. Closing the sign-in card without signing in
+ *   forgets the card. (Plan 29-11.)
  * - Their plan could not be read: a line under the button says so, and they can press again.
  * - A plan above the one they hold: the agreement window is asked for. It is drawn once for the whole app, beside the
  *   top bar (`components/billing/agreement-window.tsx`), so this file imports no billing code; it asks through
@@ -17,9 +20,11 @@
  * The button is never greyed and never blocked, so nobody is left pressing something that says nothing.
  */
 
+import { useUser } from "@clerk/nextjs";
 import { CheckIcon } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { SignInDialog } from "@/components/auth/sign-in-dialog";
 import { useEntitlements } from "@/components/entitlements-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -66,15 +71,89 @@ function PlanLine({ tier }: { tier: PaidTierId }) {
   );
 }
 
+/** Where the card a visitor pressed is kept while they sign in: this tab's own memory, for the visit. */
+const CHOSEN_KEY = "shaper-plan-chosen";
+const INTERVALS: readonly PricingInterval[] = ["month", "year"];
+/** What is kept: the plan's own id and how it is paid, and nothing else. */
+const chosenText = (tier: PaidTierId, interval: PricingInterval) => `${tier}:${interval}`;
+
+function rememberChosen(tier: PaidTierId, interval: PricingInterval): void {
+  try {
+    window.sessionStorage.setItem(CHOSEN_KEY, chosenText(tier, interval));
+  } catch {
+    // A browser that keeps no memory for the visit: they press Choose again once signed in.
+  }
+}
+
+function forgetChosen(): void {
+  try {
+    window.sessionStorage.removeItem(CHOSEN_KEY);
+  } catch {
+    // Nothing was kept.
+  }
+}
+
+/** How this card was to be paid when a visitor pressed it, or null when it is not the card they pressed. */
+function chosenInterval(tier: PaidTierId): PricingInterval | null {
+  try {
+    const kept = window.sessionStorage.getItem(CHOSEN_KEY);
+    return INTERVALS.find((interval) => chosenText(tier, interval) === kept) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** What a signed-in shaper's choice of a plan does: the agreement window, or the line under the button that says why not. */
+function carryOut(answer: Exclude<ReturnType<typeof choosePlan>, { kind: "sign-in" }>, tier: PaidTierId, interval: PricingInterval): void {
+  if (answer.kind === "agree") requestAgreement(tier, interval);
+  else sayUnderPlan(tier, answer.kind === "not-open" ? PRICING_COPY.cantCheck : PRICING_COPY.onHigherPlan);
+}
+
+/**
+ * Sign in, then carry on. When this is the card a visitor pressed before signing in, and the page now knows them as
+ * signed in, the same plan is chosen for them once. The page only learns of a sign-in when it is read again, so it is
+ * read again here the moment the sign-in card reports a session (the sign-in card reads the page again only for the
+ * lock windows, `components/locks/locks-source.test.ts`).
+ */
+function useCarryOnAfterSignIn(tier: TierId, current: boolean): void {
+  const { signedIn, tier: held, unreadable } = useEntitlements();
+  const { isSignedIn } = useUser();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (tier === "free") return;
+    const interval = chosenInterval(tier);
+    if (interval === null) return;
+    if (!signedIn) {
+      if (isSignedIn === true) router.refresh();
+      return;
+    }
+    // Once only: a reload, or the next visit to this page, chooses nothing by itself.
+    forgetChosen();
+    // Signed in, it turns out to be the plan they already hold: its card shows the mark, and there is nothing to choose.
+    if (current) return;
+    const answer = choosePlan({ signedIn, held, unreadable }, tier);
+    if (answer.kind !== "sign-in") carryOut(answer, tier, interval);
+  }, [tier, current, signedIn, held, unreadable, isSignedIn, router]);
+}
+
 function ChooseButton({ tier, name, interval }: { tier: PaidTierId; name: string; interval: PricingInterval }) {
   const { signedIn, tier: held, unreadable } = useEntitlements();
+  const { isSignedIn } = useUser();
   const [signInOpen, setSignInOpen] = useState(false);
 
   const press = () => {
     const answer = choosePlan({ signedIn, held, unreadable }, tier);
-    if (answer.kind === "sign-in") setSignInOpen(true);
-    else if (answer.kind === "agree") requestAgreement(tier, interval);
-    else sayUnderPlan(tier, answer.kind === "not-open" ? PRICING_COPY.cantCheck : PRICING_COPY.onHigherPlan);
+    if (answer.kind === "sign-in") {
+      rememberChosen(tier, interval);
+      setSignInOpen(true);
+    } else carryOut(answer, tier, interval);
+  };
+
+  const handleSignInOpen = (open: boolean) => {
+    setSignInOpen(open);
+    // Closed without signing in: they changed their mind, so nothing is chosen for them later.
+    if (!open && isSignedIn !== true) forgetChosen();
   };
 
   return (
@@ -84,7 +163,7 @@ function ChooseButton({ tier, name, interval }: { tier: PaidTierId; name: string
       </Button>
       <PlanLine tier={tier} />
       {/* Beside the button, never inside a menu. Opened as every other sign-in card in the app is. */}
-      {!signedIn && <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title={PRICING_COPY.signInToChoose} />}
+      {!signedIn && <SignInDialog open={signInOpen} onOpenChange={handleSignInOpen} title={PRICING_COPY.signInToChoose} />}
     </div>
   );
 }
@@ -101,6 +180,7 @@ export function PlanButton({
   /** True on the plan this signed-in shaper has. */
   current: boolean;
 }) {
+  useCarryOnAfterSignIn(tier, current);
   if (tier === "free") {
     return (
       <div className="flex flex-col gap-2">

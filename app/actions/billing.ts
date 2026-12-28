@@ -28,6 +28,12 @@
  * plan it holds, or "try again", and never that there is no plan. The count is kept in this server copy's memory, as
  * the Contact form's is (`lib/rate-limit/visitor-window.ts` says what that does and does not hold back).
  *
+ * **The stamp, for other tabs and devices.** `myPlanStamp` answers a short text saying what plan the caller holds and
+ * when that could change (`lib/billing/plan-return-rules.ts`). A tab that comes to the front asks for it and reads its
+ * page again when it differs from the last one, so a plan bought on a phone shows on the computer without a reload. It
+ * takes nothing from the browser, reads the caller's own record from the database, asks nothing of Stripe and writes
+ * nothing.
+ *
  * **The browser suite's stand-in for Stripe.** The suite runs signed out and must never send Stripe a request. Each
  * action hands a caller with NO session to its own stand-in function, and that function answers "sign in", exactly as
  * before, unless the suite's stand-in is in play (`lib/billing-stand-in-server.ts`: never in a production build, only
@@ -44,8 +50,15 @@ import { auth } from "@clerk/nextjs/server";
 import { headers } from "next/headers";
 import { billingStandInForRequest } from "@/lib/billing-stand-in-server";
 import { AGREEMENT_WORDS_VERSION, agreementWords, type AgreementWords } from "@/lib/billing/billing-copy";
-import { billingStandInAddress, billingStandInCheckout, billingStandInPaymentOpen, billingStandInStanding } from "@/lib/billing/billing-stand-in";
+import {
+  billingStandInAddress,
+  billingStandInCheckout,
+  billingStandInFacts,
+  billingStandInPaymentOpen,
+  billingStandInStanding,
+} from "@/lib/billing/billing-stand-in";
 import { startCheckoutFor } from "@/lib/billing/checkout";
+import { planStamp } from "@/lib/billing/plan-return-rules";
 import { allowedOrigin, safeReturnPath } from "@/lib/billing/return-path";
 import { billingDepsForServer } from "@/lib/billing/server-deps";
 import { describeStripeError } from "@/lib/billing/stripe-client";
@@ -83,6 +96,14 @@ export type RefreshPlanResult =
   | { kind: "plan"; tier: PaidTierId }
   /** No paid plan is in force yet. On the way back from paying, the page asks again in a moment. */
   | { kind: "no-plan" }
+  | { kind: "try-again" };
+
+/** What asking for the stamp answers. Only `stamp` says anything about a plan. */
+export type PlanStampResult =
+  | { kind: "stamp"; stamp: string }
+  | { kind: "sign-in" }
+  /** The new rules are not on here, so there is no plan to watch. */
+  | { kind: "not-open" }
   | { kind: "try-again" };
 
 /** True when the caller's plan could be read and the new rules are on. False for off and interim; a throw for unreadable. */
@@ -166,6 +187,27 @@ async function standInPlan(): Promise<RefreshPlanResult> {
   return standing === null ? { kind: "no-plan" } : { kind: "plan", tier: standing.tier };
 }
 
+/**
+ * `myPlanStamp` for a caller with no session: "sign in", unless the browser suite's stand-in is in play. In play, the
+ * stamp is made from what the stand-in's cookie says Stripe holds. See the header.
+ */
+async function standInStamp(): Promise<PlanStampResult> {
+  const choice = await billingStandInForRequest();
+  if (choice === null) return { kind: "sign-in" };
+
+  let open: boolean;
+  try {
+    open = await paymentIsOpen();
+  } catch {
+    return { kind: "try-again" };
+  }
+  if (!open || !billingStandInPaymentOpen(choice)) return { kind: "not-open" };
+
+  const now = new Date();
+  const tier = billingStandInStanding(choice, now)?.tier ?? "free";
+  return { kind: "stamp", stamp: planStamp(tier, { grantTier: null, grantEndsAt: null, ...billingStandInFacts(choice, now) }, now) };
+}
+
 export async function startCheckout(lookupKey: unknown, agreed: unknown, wordsVersion: unknown, returnTo: unknown): Promise<StartCheckoutResult> {
   const { userId } = await auth();
   if (!userId) return standInCheckout(lookupKey, agreed, wordsVersion, returnTo);
@@ -245,6 +287,29 @@ export async function refreshMyPlan(): Promise<RefreshPlanResult> {
     return { kind: "plan", tier: synced.standing.tier };
   } catch (error) {
     console.error("billing: a plan could not be read from Stripe:", describeStripeError(error));
+    return { kind: "try-again" };
+  }
+}
+
+/**
+ * The stamp of the caller's own plan: what they hold and when that could change, as one short text. Read from their
+ * own record and nothing else; nothing is asked of Stripe and nothing is written. See the header.
+ */
+export async function myPlanStamp(): Promise<PlanStampResult> {
+  const { userId } = await auth();
+  if (!userId) return standInStamp();
+
+  let entitlements: Awaited<ReturnType<typeof requireEntitlements>>;
+  try {
+    entitlements = await requireEntitlements();
+  } catch {
+    return { kind: "try-again" };
+  }
+  if (!entitlements.live) return { kind: "not-open" };
+
+  try {
+    return { kind: "stamp", stamp: planStamp(entitlements.tier, await readAccountEntitlement(userId), new Date()) };
+  } catch {
     return { kind: "try-again" };
   }
 }

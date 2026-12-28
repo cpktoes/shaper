@@ -12,6 +12,8 @@
  * pricing page's own files import no billing code, so the button asks and this window listens. It draws nothing until
  * it is asked for.
  *
+ * - The press tells the server which page the shaper was on before the plans page, so paying brings them back to
+ *   it with their work, and to the home page when there was none.
  * - The button on to Stripe is dimmed until the box is ticked, and from the press until the browser has left: a second
  *   press, however quick, starts nothing.
  * - If the terms changed while the page was open, the server sends its own words back. The window shows those in place
@@ -32,6 +34,7 @@ import { LOCK_EDGE } from "@/components/locks/plan-lock-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AGREEMENT_WORDS_VERSION, BILLING_COPY, agreementWords, offeredLookupKey, type AgreementWords } from "@/lib/billing/billing-copy";
+import { PLAN_RETURN_PATH_KEY } from "@/lib/billing/plan-return-rules";
 import { HOME_PATH } from "@/lib/billing/return-path";
 import {
   agreementRequest,
@@ -53,6 +56,20 @@ const SAID: Record<Exclude<StartCheckoutResult["kind"], "go" | "have-plan">, str
   "too-many": BILLING_COPY.refusals.tooMany,
   "try-again": BILLING_COPY.refusals.tryAgain,
 };
+
+/**
+ * The page the shaper was on before the plans page, as this tab remembered it (`components/billing/plan-return.tsx`),
+ * or null. It is only ever sent to the server, which matches it against its own list of the app's pages: the browser
+ * never goes to it.
+ */
+function rememberedPath(): string | null {
+  try {
+    return window.sessionStorage.getItem(PLAN_RETURN_PATH_KEY);
+  } catch {
+    // A browser that keeps no memory for the visit: they come back to the home page.
+    return null;
+  }
+}
 
 /** The server asks for no window: one only ever follows a press. */
 function noRequest(): AgreementRequest | null {
@@ -110,7 +127,7 @@ function AgreementContent({ request }: { request: AgreementRequest }) {
     setSaid(null);
     let answer: StartCheckoutResult;
     try {
-      answer = await startCheckout(lookupKey, ticked, fresh?.version ?? AGREEMENT_WORDS_VERSION, HOME_PATH);
+      answer = await startCheckout(lookupKey, ticked, fresh?.version ?? AGREEMENT_WORDS_VERSION, rememberedPath() ?? HOME_PATH);
     } catch {
       answer = { kind: "try-again" };
     }

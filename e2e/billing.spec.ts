@@ -1,12 +1,16 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page, type Response } from "@playwright/test";
+import { RACK_COPY, rackHeadingFor, type RackKind } from "../components/setup/rack-config";
 import { AGREEMENT_WORDS_VERSION, BILLING_COPY, agreementWords, offeredLookupKey, type PlanInterval } from "../lib/billing/billing-copy";
-import { BILLING_STAND_IN_TO } from "../lib/billing/billing-stand-in";
+import { BILLING_STAND_IN_TO, type BillingStandInChoice } from "../lib/billing/billing-stand-in";
+import { PLAN_CHANNEL, PLAN_CHECK_EVERY_MS, PLAN_RETURN_PATH_KEY } from "../lib/billing/plan-return-rules";
 import { HOME_PATH, PLAN_MARK, PLAN_MARK_WELCOME } from "../lib/billing/return-path";
-import { TIER_NAMES, type PaidTierId } from "../lib/entitlements/tier-table";
+import { lockTierOf } from "../lib/entitlements/lock";
+import { LIMITS, TIER_NAMES, type PaidTierId, type TierId } from "../lib/entitlements/tier-table";
 import { NOT_FOUND_COPY } from "../lib/error-pages/copy";
 import { BANNER_DISMISSAL_KEY } from "../lib/models/banner-dismissal";
+import { RACK_STAND_IN_ROUTE } from "../lib/models/rack-stand-in";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
 import { PRICING_COPY } from "../lib/pricing/pricing-copy";
 import { PRICING_ROUTE } from "../lib/pricing/pricing-route";
@@ -14,7 +18,10 @@ import { THEME_STORAGE_KEY } from "../lib/theme";
 import { billingStandIn, builtOnce, standInBack, standInNowHolds, standInPage, standInPaid } from "./helpers/billing";
 import { brandStandIn } from "./helpers/brand";
 import { hideDevBadge } from "./helpers/dev-badge";
+import { practiceCounts } from "./helpers/limits";
+import { storedOpenBoard } from "./helpers/open-board";
 import { asShaper, asVisitor } from "./helpers/plan";
+import { freshPracticeRack } from "./helpers/practice-rack";
 import { tierView } from "./helpers/tier";
 
 /**
@@ -98,6 +105,114 @@ function nextBillingAnswer(page: Page): Promise<string> {
     }, SERVER)
     .then(() => text);
 }
+
+/** The stand-in's choice that is a paid plan on this tier, by the month. */
+const HOLDING: Record<PaidTierId, BillingStandInChoice> = { low: "good-month", high: "epic-month" };
+
+/** Deck Profile's far end, in percent (`e2e/rails-advanced.spec.ts` holds the slider to it). */
+const DECK_PROFILE_END = 100;
+
+/** The plan that has full-size printing: the one RAILS' padlocked Print asks for. */
+const PRINT_TIER = lockTierOf("full-size-printing");
+
+/** How many times this page has loaded whole from now on: a page that is only read again by the app does not load. */
+function countLoads(page: Page): () => number {
+  let loads = 0;
+  page.on("load", () => {
+    loads += 1;
+  });
+  return () => loads;
+}
+
+/** The answers the server gives this page's quiet checks from now on, as the texts it sent. */
+function watchStamps(page: Page): string[] {
+  const stamps: string[] = [];
+  page.on("response", (response) => {
+    if (!isServerCall(response.request())) return;
+    void response
+      .text()
+      .then((text) => {
+        if (text.includes('"kind":"stamp"')) stamps.push(text);
+      })
+      .catch(() => {});
+  });
+  return stamps;
+}
+
+/** What a tab coming to the front tells the page. */
+async function comeToFront(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+  });
+}
+
+/** Opens RAILS and waits until React owns its toolbar, so a press or a key is never lost. */
+async function openRails(page: Page): Promise<void> {
+  await expect(async () => {
+    await page.goto("/design/rails");
+    await expect(page).toHaveURL((url) => url.pathname === "/design/rails", { timeout: 5_000 });
+  }).toPass(SERVER);
+  await railsReady(page);
+}
+
+async function railsReady(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () => {
+      const button = document.querySelector("[data-viewer-toolbar] button");
+      return !!button && Object.keys(button).some((key) => key.startsWith("__reactProps"));
+    },
+    undefined,
+    SERVER,
+  );
+}
+
+/** The centre rail's Deck Profile row: its label, which reads the setting, and its slider. On a phone, behind the CENTER tab. */
+async function deckProfile(page: Page): Promise<{ label: Locator; slider: Locator }> {
+  if (onPhone()) {
+    const tab = page.getByRole("tablist").filter({ hasText: "NOSE" }).getByRole("tab", { name: "CENTER" });
+    await expect(async () => {
+      await tab.click();
+      await expect(tab).toHaveAttribute("aria-selected", "true", { timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
+  }
+  const label = page.locator('[data-rail-group="center"]').getByText(/^Deck Profile — /);
+  await expect(label).toBeVisible();
+  return { label, slider: label.locator("xpath=..").getByRole("slider") };
+}
+
+/** Moves Deck Profile to its far end and answers what its label then reads: never what it read at `start`. */
+async function moveDeckProfile(row: { label: Locator; slider: Locator }, start: string): Promise<string> {
+  await expect(async () => {
+    await row.slider.press("End");
+    await expect(row.label).not.toHaveText(start, { timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  await expect.poll(async () => Number(await row.slider.inputValue())).toBe(DECK_PROFILE_END);
+  return (await row.label.textContent())!;
+}
+
+/** RAILS' View Full-Size, opened, with its footer's Print button: found by its place, so it is found locked or not. */
+async function openFullSized(page: Page): Promise<{ view: Locator; print: Locator }> {
+  const opener = page.getByRole("button", { name: "View Full-Size" });
+  const view = page.locator("[data-view-full-sized-dialog]");
+  await expect(async () => {
+    if (!(await view.isVisible())) await opener.click();
+    await expect(view).toBeVisible({ timeout: 5_000 });
+  }).toPass(SERVER);
+  await expect(view.locator('[data-actual-size-box="plot"] svg').first()).toBeVisible();
+  return { view, print: view.locator('[data-slot="dialog-footer"] button') };
+}
+
+/** Which rack this project's pointer gets: a mouse the hover rack, a finger the swipe rack. */
+const rackKind = (): RackKind => (onPhone() ? "swipe" : "hover");
+
+/** The one of the rack heading's two lines that this pointer shows. */
+const rackLine = (page: Page) =>
+  page.getByRole("heading", { name: RACK_COPY.heading, exact: true }).locator("..").locator("p").first().locator("span").filter({ visible: true });
+
+/** The line a shaper on `tier` with `saved` boards reads over the rack. */
+const rackLineFor = (tier: TierId, saved: number) =>
+  rackHeadingFor({ limits: LIMITS[tier], tier, savedOnRack: saved, savedElsewhere: 0, boardsOnRack: saved, kind: rackKind() }).line;
 
 /** A picture for the founder's look: nothing unless `LOOK_SHOTS` names a folder. */
 async function look(page: Page, name: string): Promise<void> {
@@ -406,5 +521,285 @@ test.describe("buying a plan (plan 29-11)", () => {
       await cancel.click();
       await expect(agreement(page)).toHaveCount(0);
     }
+  });
+});
+
+test.describe("back where they were, and other tabs and devices (plan 29-11)", () => {
+  test.beforeEach(async ({ page }) => {
+    test.setTimeout(420_000);
+    await quietPage(page);
+  });
+
+  test("r1. from RAILS with a slider moved, through a padlock's See Plans: the purchase lands back on RAILS with the slider where it was, the note, a clean address and the padlock gone", async ({
+    page,
+  }) => {
+    if (PRINT_TIER === "free") throw new Error("Full-size printing is free in the tier table, so there is no padlock to start from");
+    await asShaper(page, "free");
+    await billingStandIn(page, "none");
+    await builtOnce(page, HOME_PATH, PRICING_ROUTE, "/design/rails");
+
+    // A board in the middle of being shaped.
+    await openRails(page);
+    const before = await deckProfile(page);
+    const start = (await before.label.textContent())!;
+    const moved = await moveDeckProfile(before, start);
+
+    // The padlock, its window, and See Plans.
+    const first = await openFullSized(page);
+    await expect(first.print.locator("[data-padlock]")).toHaveCount(1);
+    await first.print.click();
+    const lock = page.locator('[data-plan-lock="full-size-rail"]');
+    await expect(lock).toBeVisible();
+    await expect(lock.locator("[data-plan-lock-title]")).toContainText(TIER_NAMES[PRINT_TIER]);
+    await lock.locator("[data-plan-lock-see-plans]").click();
+    await expect(page.locator("[data-pricing-page]")).toBeVisible(SERVER);
+    await expect(page).toHaveURL((url) => url.pathname === PRICING_ROUTE);
+    // The plans page is not a place to come back to: the page before it still is.
+    expect(await page.evaluate((key) => window.sessionStorage.getItem(key), PLAN_RETURN_PATH_KEY)).toBe("/design/rails");
+
+    // The plan the padlock named, through the window, to the payment page.
+    await openWindow(page, PRINT_TIER);
+    await tick(page).check();
+    const presses: string[] = [];
+    page.on("request", (request) => {
+      if (isServerCall(request) && (request.postData() ?? "").includes(AGREEMENT_WORDS_VERSION)) presses.push(request.postData() ?? "");
+    });
+    await go(page).click();
+    await expect(standInPage(page)).toBeVisible(SERVER);
+    expect(presses).toHaveLength(1);
+    expect(JSON.parse(presses[0]).at(-1), "the page sent to the server to come back to").toBe("/design/rails");
+    expect(new URL(page.url()).searchParams.get(BILLING_STAND_IN_TO)).toBe("/design/rails");
+    // The board was kept by the browser as the app was left, with the change not yet saved anywhere else.
+    const kept = await storedOpenBoard(page);
+    expect(kept).not.toBeNull();
+    expect(kept!.dirty).toBe(true);
+
+    // Paid: back on RAILS, with the note, a clean address and the board as it was left.
+    await standInNowHolds(page, HOLDING[PRINT_TIER]);
+    await standInPaid(page).click();
+    await expect(page).toHaveURL((url) => url.pathname === "/design/rails", SERVER);
+    await expect(planNote(page)).toBeVisible(SERVER);
+    await expect(planNote(page)).toContainText(BILLING_COPY.onPlan(TIER_NAMES[PRINT_TIER]));
+    await expect(page).toHaveURL((url) => url.pathname === "/design/rails" && url.search === "" && url.hash === "");
+    await railsReady(page);
+    const after = await deckProfile(page);
+    await expect(after.label).toHaveText(moved);
+    await expect(after.label).not.toHaveText(start);
+    expect(Number(await after.slider.inputValue())).toBe(DECK_PROFILE_END);
+
+    // And what was locked is open.
+    const second = await openFullSized(page);
+    await expect(second.print).toBeVisible();
+    await expect(second.print.locator("[data-padlock]")).toHaveCount(0);
+  });
+
+  test("r2. backing out of the payment page from RAILS lands back on RAILS too, with the slider where it was and no note", async ({ page }) => {
+    await asShaper(page, "free");
+    await billingStandIn(page, "none");
+    await builtOnce(page, HOME_PATH, PRICING_ROUTE, "/design/rails");
+    await openRails(page);
+    const before = await deckProfile(page);
+    const start = (await before.label.textContent())!;
+    const moved = await moveDeckProfile(before, start);
+
+    // Straight to the plans page by its address this time: the page is left whole, and the tab still remembers RAILS.
+    await openPricing(page);
+    expect(await page.evaluate((key) => window.sessionStorage.getItem(key), PLAN_RETURN_PATH_KEY)).toBe("/design/rails");
+    await openWindow(page, LOW);
+    await tick(page).check();
+    await go(page).click();
+    await expect(standInPage(page)).toBeVisible(SERVER);
+
+    await standInBack(page).click();
+    await expect(page).toHaveURL((url) => url.pathname === "/design/rails" && url.search === "", SERVER);
+    await railsReady(page);
+    await expect((await deckProfile(page)).label).toHaveText(moved);
+    await expect(planNote(page)).toHaveCount(0);
+  });
+
+  test("r3. a second tab open on the rack is drawn again for the new plan after the first tab's purchase, with no reload", async ({ page }) => {
+    await asShaper(page, "free");
+    await billingStandIn(page, "none");
+    await freshPracticeRack(page);
+    await practiceCounts(page, { saved: 2 });
+    await builtOnce(page, RACK_STAND_IN_ROUTE, HOME_PATH, PRICING_ROUTE);
+
+    // The other tab: the rack, counted against the free plan.
+    const other = await page.context().newPage();
+    await quietPage(other);
+    await other.goto(`${RACK_STAND_IN_ROUTE}?boards=2`);
+    await expect(other.locator("[data-rack-board]")).toHaveCount(2, SERVER);
+    await expect(rackLine(other)).toHaveText(rackLineFor("free", 2), SERVER);
+    expect(rackLineFor(LOW, 2)).not.toBe(rackLineFor("free", 2));
+    const otherLoads = countLoads(other);
+
+    // This tab: the purchase.
+    await openPricing(page);
+    await openWindow(page, LOW);
+    await tick(page).check();
+    await go(page).click();
+    await expect(standInPage(page)).toBeVisible(SERVER);
+    await standInNowHolds(page, HOLDING[LOW]);
+    // Nothing has told the other tab yet: it still reads the free plan's count.
+    await expect(rackLine(other)).toHaveText(rackLineFor("free", 2));
+    await standInPaid(page).click();
+    await expect(planNote(page)).toContainText(BILLING_COPY.onPlan(TIER_NAMES[LOW]), SERVER);
+
+    // The other tab, untouched by the test, now counts against the plan just bought.
+    await expect(rackLine(other)).toHaveText(rackLineFor(LOW, 2), SERVER);
+    await expect(other.locator("[data-rack-board]")).toHaveCount(2);
+    expect(otherLoads(), "the other tab was read again, never loaded again").toBe(0);
+    // The note is the buying tab's alone.
+    await expect(planNote(other)).toHaveCount(0);
+    await other.close();
+  });
+
+  test("r4. a tab that comes to the front after the plan changed somewhere else is drawn again, asking no more than once in thirty seconds", async ({ page }) => {
+    await asShaper(page, "free");
+    await billingStandIn(page, "none");
+    await openPricing(page);
+    await expect(card(page, "free").locator("[data-pricing-your-plan]")).toBeVisible();
+    const loads = countLoads(page);
+    const stamps = watchStamps(page);
+
+    // A tab that comes to the front with nothing changed asks once and draws nothing again.
+    const firstAsked = Date.now();
+    await comeToFront(page);
+    await expect.poll(() => stamps.length, SERVER).toBe(1);
+    await expect(card(page, "free").locator("[data-pricing-your-plan]")).toBeVisible();
+
+    // The plan is bought on another device. This tab knows nothing of it.
+    await standInNowHolds(page, HOLDING[LOW]);
+    await expect(card(page, "free").locator("[data-pricing-your-plan]")).toBeVisible();
+
+    // Coming to the front again and again inside the thirty seconds asks nothing more.
+    for (let again = 0; again < 5; again += 1) await comeToFront(page);
+    await page.waitForTimeout(2_000);
+    expect(stamps).toHaveLength(1);
+    await expect(card(page, "free").locator("[data-pricing-your-plan]")).toBeVisible();
+
+    // Once the thirty seconds are up, the next time it comes to the front it asks, and the page is drawn for the plan.
+    await expect(async () => {
+      await comeToFront(page);
+      await expect(card(page, LOW).locator("[data-pricing-your-plan]")).toBeVisible({ timeout: 2_500 });
+    }).toPass({ timeout: PLAN_CHECK_EVERY_MS + 60_000 });
+    expect(Date.now() - firstAsked, "not asked again inside the thirty seconds").toBeGreaterThanOrEqual(PLAN_CHECK_EVERY_MS);
+    await expect(page.locator("[data-pricing-your-plan]")).toHaveCount(1);
+    expect(stamps).toHaveLength(2);
+    expect(stamps[1]).not.toBe(stamps[0]);
+    expect(loads(), "the page was read again, never loaded again").toBe(0);
+    // A quiet check never shows a note.
+    await expect(planNote(page)).toHaveCount(0);
+  });
+
+  test("r5. a tab opened before the plan changed is drawn for it the first time it comes to the front", async ({ page }) => {
+    await asShaper(page, "free");
+    await billingStandIn(page, "none");
+    await openPricing(page);
+    await expect(card(page, "free").locator("[data-pricing-your-plan]")).toBeVisible();
+    const loads = countLoads(page);
+    const stamps = watchStamps(page);
+
+    await standInNowHolds(page, HOLDING.high);
+    await comeToFront(page);
+    await expect(card(page, "high").locator("[data-pricing-your-plan]")).toBeVisible(SERVER);
+    await expect(page.locator("[data-pricing-your-plan]")).toHaveCount(1);
+    expect(stamps).toHaveLength(1);
+    expect(loads()).toBe(0);
+    await expect(planNote(page)).toHaveCount(0);
+  });
+
+  test("r6. a visitor never asks: coming to the front makes no call, and neither does a shaper seen as the live site today", async ({ page }) => {
+    const calls: string[] = [];
+    page.on("request", (request) => {
+      if (isServerCall(request)) calls.push(request.url());
+    });
+
+    await asVisitor(page);
+    await billingStandIn(page, "good-month");
+    await openPricing(page);
+    const settled = calls.length;
+    for (let again = 0; again < 3; again += 1) await comeToFront(page);
+    await page.waitForTimeout(2_000);
+    expect(calls.length).toBe(settled);
+
+    await tierView(page, "live-today");
+    await brandStandIn(page, "wide");
+    await page.goto(HOME_PATH);
+    await expect(page.locator("[data-site-footer]")).toHaveCount(1, SERVER);
+    await page.waitForTimeout(1_000);
+    const quiet = calls.length;
+    for (let again = 0; again < 3; again += 1) await comeToFront(page);
+    await page.waitForTimeout(2_000);
+    expect(calls.length).toBe(quiet);
+  });
+
+  test("r7. sign in, then carry on: the card a visitor pressed is chosen for them once the page knows they are signed in, once only, and not at all if they closed the sign-in card", async ({
+    page,
+  }) => {
+    const signInCard = page.getByRole("dialog", { name: PRICING_COPY.signInToChoose });
+    const becomeVisitor = async () => {
+      await page.context().clearCookies();
+      await asVisitor(page);
+    };
+
+    // 1. A sign-in that loads the page again, as a sign-in through another site does.
+    await becomeVisitor();
+    await openPricing(page);
+    await page.locator('[data-pricing-interval="year"]').click();
+    await expect(page.locator('[data-pricing-interval="year"]')).toHaveAttribute("aria-pressed", "true");
+    await choose(page, "high").click();
+    await expect(signInCard).toBeVisible();
+    await expect(agreement(page)).toHaveCount(0);
+    // Signed in.
+    await asShaper(page, "free");
+    await billingStandIn(page, "none");
+    await openPricing(page);
+    // The same plan, paid the same way, with nothing ticked for them.
+    await expect(agreement(page)).toBeVisible(SERVER);
+    await expect(agreement(page)).toHaveAttribute("data-agreement", offeredLookupKey("high", "year"));
+    await expect(tick(page)).not.toBeChecked();
+    await expect(go(page)).toBeDisabled();
+    await expect(signInCard).toHaveCount(0);
+    await page.locator("[data-agreement-cancel]").click();
+    await expect(agreement(page)).toHaveCount(0);
+    // Once only: the page loaded again chooses nothing by itself.
+    await openPricing(page);
+    await page.waitForTimeout(1_500);
+    await expect(agreement(page)).toHaveCount(0);
+
+    // 2. A sign-in in the card itself: the page is read again without loading, and carries on.
+    await becomeVisitor();
+    await openPricing(page);
+    await choose(page, LOW).click();
+    await expect(signInCard).toBeVisible();
+    const loads = countLoads(page);
+    await asShaper(page, "free");
+    await billingStandIn(page, "none");
+    // The page is read again, as it is the moment the sign-in card reports a session.
+    await page.evaluate((name) => {
+      const tabs = new BroadcastChannel(name);
+      tabs.postMessage("read-again");
+      tabs.close();
+    }, PLAN_CHANNEL);
+    await expect(agreement(page)).toBeVisible(SERVER);
+    await expect(agreement(page)).toHaveAttribute("data-agreement", offeredLookupKey(LOW, "month"));
+    await expect(signInCard).toHaveCount(0);
+    expect(loads()).toBe(0);
+    await page.locator("[data-agreement-cancel]").click();
+
+    // 3. The sign-in card closed by hand: nothing is chosen for them when they sign in later.
+    await becomeVisitor();
+    await openPricing(page);
+    await choose(page, LOW).click();
+    await expect(signInCard).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(signInCard).toHaveCount(0);
+    await asShaper(page, "free");
+    await billingStandIn(page, "none");
+    await openPricing(page);
+    await page.waitForTimeout(1_500);
+    await expect(agreement(page)).toHaveCount(0);
+    await expect(card(page, LOW).locator("[data-pricing-line]")).toHaveCount(0);
   });
 });
