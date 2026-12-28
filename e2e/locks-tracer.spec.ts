@@ -152,8 +152,8 @@ test.describe("the locks' tracer: Open as a Board, its window and the way to the
 
     // Open as a Board: in its place, with the padlock, named for the plan, not greyed and not blocked.
     const open = preview.locator("[data-brd-fit-open]");
-    await expect(open).toHaveAccessibleName(`${BRD_FIT_COPY.openBoard}, ${OPEN_TIER_NAME}`);
-    expect(lockedName(BRD_FIT_COPY.openBoard, "brd-open")).toBe(`${BRD_FIT_COPY.openBoard}, ${OPEN_TIER_NAME}`);
+    await expect(open).toHaveAccessibleName(`${BRD_FIT_COPY.openBoard}, ${OPEN_TIER_NAME} plan`);
+    expect(lockedName(BRD_FIT_COPY.openBoard, "brd-open")).toBe(`${BRD_FIT_COPY.openBoard}, ${OPEN_TIER_NAME} plan`);
     await expect(open).toContainText(BRD_FIT_COPY.openBoard);
     await expect(open.locator("[data-padlock]")).toHaveCount(1);
     await expect(open).toBeEnabled();
@@ -168,7 +168,7 @@ test.describe("the locks' tracer: Open as a Board, its window and the way to the
     await expect(page).toHaveURL((url) => url.pathname === "/");
     await expect(dialog.locator("[data-plan-lock-title]")).toContainText(OPEN_TIER_NAME);
     const body = dialog.locator("[data-plan-lock-body]");
-    await expect(body).toContainText(`${OPEN_TIER_NAME} is ${priceText(TIER_PRICE_CENTS[OPEN_TIER].month)} a month`);
+    await expect(body).toContainText(`The ${OPEN_TIER_NAME} plan is ${priceText(TIER_PRICE_CENTS[OPEN_TIER].month)} a month`);
     await expect(body).toContainText(`${priceText(TIER_PRICE_CENTS[OPEN_TIER].year)} a year`);
     await expect(dialog.locator("[data-plan-lock-see-plans]")).toHaveText(LOCK_COPY.seePlans);
     const notNow = dialog.locator("[data-plan-lock-not-now]");
@@ -328,7 +328,7 @@ test.describe("the locks' tracer: Open as a Board, its window and the way to the
     const preview = await openPreview(page);
     const open = preview.locator("[data-brd-fit-open]");
     // A visitor sees a FAIR shaper's locks.
-    await expect(open).toHaveAccessibleName(`${BRD_FIT_COPY.openBoard}, ${OPEN_TIER_NAME}`);
+    await expect(open).toHaveAccessibleName(`${BRD_FIT_COPY.openBoard}, ${OPEN_TIER_NAME} plan`);
     await expect(open.locator("[data-padlock]")).toHaveCount(1);
 
     await open.click();

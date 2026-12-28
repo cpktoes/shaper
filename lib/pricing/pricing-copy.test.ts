@@ -85,10 +85,10 @@ describe("the pricing page's words", () => {
     );
   });
 
-  it("put the name they are given into the sentence", () => {
-    expect(PRICING_COPY.everythingIn(NAME)).toBe(`Everything in ${NAME}, plus`);
-    expect(PRICING_COPY.choose(NAME)).toBe(`Choose ${NAME}`);
-    expect(PRICING_COPY.promises.oneBoard.body(NAME)).toBe(`Take one month, print your template, then go back to ${NAME}. Your boards stay.`);
+  it("put the name they are given into the sentence, with the word plan after it (Phase 28, D-23)", () => {
+    expect(PRICING_COPY.everythingIn(NAME)).toBe(`Everything in the ${NAME} plan, plus`);
+    expect(PRICING_COPY.choose(NAME)).toBe(`Choose ${NAME} Plan`);
+    expect(PRICING_COPY.promises.oneBoard.body(NAME)).toBe(`Take one month, print your template, then go back to the ${NAME} plan. Your boards stay.`);
   });
 
   it("put the roll's width they are given into the One Long Sheet's bullet and row", () => {

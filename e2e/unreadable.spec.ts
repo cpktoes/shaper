@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { THREE_D_COPY } from "../components/3d/three-d-copy";
 import { YOUR_BRAND_COPY } from "../components/brand/your-brand-copy";
+import { lockedName } from "../components/locks/lock-copy";
 import { PHOTO_GUIDE_COPY } from "../components/outline/photo-guide-copy";
 import { RACK_COPY } from "../components/setup/rack-config";
 import { lockTierOf } from "../lib/entitlements/lock";
@@ -485,6 +486,6 @@ test.describe("the same view with nobody signed in is a visitor: there is no rec
     const camera = page.locator("[data-photo-guide-button]");
     await expect(camera).toBeVisible(SERVER);
     await expect(camera.locator("[data-padlock]")).toHaveCount(1);
-    await expect(camera).toHaveAccessibleName(`${PHOTO_GUIDE_COPY.button}, ${TIER_NAMES[lockTierOf("photo-trace")]}`);
+    await expect(camera).toHaveAccessibleName(lockedName(PHOTO_GUIDE_COPY.button, "photo-trace"));
   });
 });

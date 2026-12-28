@@ -78,7 +78,7 @@ async function expectBrandPadlocked(section: Locator) {
   await expect(section.locator("[data-brand-locked]")).toContainText(BRAND_TIER_NAME);
   const add = section.locator("[data-brand-add-logo]");
   await expect(add).toHaveText(YOUR_BRAND_COPY.locked.addLogo);
-  await expect(add).toHaveAccessibleName(new RegExp(`${BRAND_TIER_NAME}$`));
+  await expect(add).toHaveAccessibleName(new RegExp(`${BRAND_TIER_NAME} plan$`));
   await expect(add.locator("[data-padlock]")).toHaveCount(1);
   await expect(add).toBeEnabled();
   await expect(add).not.toHaveAttribute("aria-disabled", /.*/);
@@ -296,7 +296,7 @@ test.describe("the Board Rack's padlocked Make private (plan 27-07)", () => {
     let menu = await openMenu(page, FIRST.name);
     const row = makePrivateRow(page);
     await expect(row).toHaveText(SHOP_COPY.rack.makePrivate);
-    await expect(row).toHaveAccessibleName(new RegExp(`${PRIVATE_TIER_NAME}$`));
+    await expect(row).toHaveAccessibleName(new RegExp(`${PRIVATE_TIER_NAME} plan$`));
     await expect(menu.locator("[data-padlock]")).toHaveCount(1);
     await expect(row.locator("[data-padlock]")).toHaveCount(1);
     await expect(row).not.toHaveAttribute("aria-disabled", "true");

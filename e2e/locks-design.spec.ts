@@ -6,11 +6,10 @@ import { RAILS_GUIDE_WORDS } from "../components/guide/words/rails";
 import { ROCKER_GUIDE_WORDS } from "../components/guide/words/rocker";
 import { TEMPLATE_GUIDE_WORDS } from "../components/guide/words/template";
 import { VOLUME_GUIDE_WORDS } from "../components/guide/words/volume";
-import { LOCK_COPY, lockRefusal } from "../components/locks/lock-copy";
+import { LOCK_COPY, lockedName, lockRefusal } from "../components/locks/lock-copy";
 import { PHOTO_GUIDE_COPY } from "../components/outline/photo-guide-copy";
 import { presetDesignFields } from "../lib/blanks/preset-blanks";
-import { lockTierOf } from "../lib/entitlements/lock";
-import { TIER_NAMES, type FeatureId } from "../lib/entitlements/tier-table";
+import type { FeatureId } from "../lib/entitlements/tier-table";
 import { THRUSTER_FRONT_MODELS } from "../lib/geometry/fins";
 import { BOARD_PRESETS } from "../lib/geometry/presets";
 import { DEFAULT_VOLUME_SPEC } from "../lib/geometry/volume";
@@ -42,7 +41,6 @@ const SERVER = { timeout: 90_000 };
 /** A closed window fades out on a page that can be busy for seconds in a long run (`locks-tracer.spec.ts`). */
 const WINDOW_GONE = { timeout: 30_000 };
 
-const tierNameOf = (feature: FeatureId) => TIER_NAMES[lockTierOf(feature)];
 
 const padlocks = (page: Page) => page.locator("[data-padlock]");
 const anyLockWindow = (page: Page) => page.locator("[data-plan-lock]");
@@ -77,7 +75,7 @@ async function closeWindow(page: Page): Promise<void> {
 
 /** A padlocked control is named for its plan, and is never greyed, dimmed or blocked. */
 async function expectPadlocked(control: Locator, label: string, feature: FeatureId): Promise<void> {
-  await expect(control).toHaveAccessibleName(`${label}, ${tierNameOf(feature)}`, SERVER);
+  await expect(control).toHaveAccessibleName(lockedName(label, feature), SERVER);
   await expect(control.locator("[data-padlock]")).toHaveCount(1);
   await expect(control).toBeEnabled();
   await expect(control).not.toHaveAttribute("aria-disabled", /.*/);

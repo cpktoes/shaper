@@ -7,7 +7,8 @@
  *
  * A tier's name and a plan's number are never typed here. The name is `TIER_NAMES[tier]` and the number is the plan's
  * own limit, read from the tier table or from the numbers the server answered, so renaming a plan or changing what it
- * saves moves every sentence at once.
+ * saves moves every sentence at once. In a sentence a plan is always "the {name} plan", never the bare name (D-23), and
+ * `thePlan` is the one place that builds it.
  *
  * One rule runs through every sentence (D-20): a count above its limit is never written as "12 of 3". Over the number
  * a sentence says what the plan saves and how many the shaper has, as two plain facts.
@@ -57,9 +58,14 @@ function boards(count: number): string {
   return count === 1 ? "1 board" : `${count} boards`;
 }
 
-/** "{plan} saves N boards": the first fact of every sentence about a full rack. */
-function planSaves(room: BoardRoom): string {
-  return `${TIER_NAMES[room.tier]} saves ${boards(room.savedLimit)}`;
+/** "the {name} plan", as a sentence names one (D-23). `The` starts a sentence, `the` stands inside one. */
+function thePlan(tier: TierId, the: "The" | "the"): string {
+  return `${the} ${TIER_NAMES[tier]} plan`;
+}
+
+/** "The {name} plan saves N boards": the first fact of every sentence about a full rack. */
+function planSaves(room: BoardRoom, the: "The" | "the" = "The"): string {
+  return `${thePlan(room.tier, the)} saves ${boards(room.savedLimit)}`;
 }
 
 /** The board's name inside a sentence, or "this board" when it has none. */
@@ -71,7 +77,7 @@ function named(boardName: string): string {
 /** ", or the next plan up saves N", or nothing for the top plan. */
 function nextPlanSaves(room: BoardRoom): string {
   const next = nextTierOf(room.tier);
-  return next === null ? "" : `, or ${TIER_NAMES[next]} saves ${LIMITS[next].savedBoards}`;
+  return next === null ? "" : `, or ${thePlan(next, "the")} saves ${LIMITS[next].savedBoards}`;
 }
 
 /**
@@ -120,13 +126,13 @@ export function copyWindowWords(room: BoardRoom, boardName: string): LimitWindow
   };
 }
 
-/** ", or the next plan up keeps every board private" (or keeps N), or nothing for the top plan. */
-function nextPlanKeeps(room: BoardRoom): string {
+/** "the next plan up keeps every board private" (or keeps N), or nothing for the top plan. */
+function nextPlanKeeps(room: BoardRoom, the: "The" | "the"): string {
   const next = nextTierOf(room.tier);
   if (next === null) return "";
   const { savedBoards, privateBoards } = LIMITS[next];
   const keeps = privateBoards >= savedBoards ? "every board" : boards(privateBoards);
-  return `${TIER_NAMES[next]} keeps ${keeps} private`;
+  return `${thePlan(next, the)} keeps ${keeps} private`;
 }
 
 /**
@@ -135,16 +141,16 @@ function nextPlanKeeps(room: BoardRoom): string {
  * plain facts. The board is as it was, and the window says so.
  */
 export function privateWindowWords(room: BoardRoom): LimitWindowWords {
-  const tier = TIER_NAMES[room.tier];
-  const next = nextPlanKeeps(room);
+  const plan = thePlan(room.tier, "The");
   if (room.privateLimit <= 0) {
+    const next = nextPlanKeeps(room, "The");
     // A plan with no private boards. Its own lock answers first on the page; this is the server's answer in words.
     return {
-      title: `${tier} keeps no boards private`,
+      title: `${plan} keeps no boards private`,
       body: next === "" ? LIMIT_COPY.nothingChanges : `${next}. ${LIMIT_COPY.nothingChanges}`,
     };
   }
-  const keeps = `${tier} keeps ${boards(room.privateLimit)} private`;
+  const keeps = `${plan} keeps ${boards(room.privateLimit)} private`;
   if (room.private < room.privateLimit) {
     // They were all used when the change was asked for, and one was free again by the time they were counted.
     return { title: keeps, body: `Your private boards were all used a moment ago. Try again. ${LIMIT_COPY.nothingChanges}` };
@@ -155,6 +161,7 @@ export function privateWindowWords(room: BoardRoom): LimitWindowWords {
       : room.privateLimit === 1
         ? "Your 1 private board is used"
         : `All ${room.privateLimit} private boards are used`;
+  const next = nextPlanKeeps(room, "the");
   return {
     title,
     body: `Make another board public or delete one${next === "" ? "" : `, or ${next}`}. ${LIMIT_COPY.nothingChanges}`,
@@ -194,7 +201,7 @@ export function stripWords(room: BoardRoom): StripWords {
   const counted = `${room.saved} of ${boards(room.savedLimit)} saved.`;
   const text =
     room.saved > room.savedLimit
-      ? `${LIMIT_COPY.rackFullTitle}: ${planSaves(room)} and you have ${room.saved}.`
+      ? `${LIMIT_COPY.rackFullTitle}: ${planSaves(room, "the")} and you have ${room.saved}.`
       : room.saved === room.savedLimit
         ? `${LIMIT_COPY.rackFullTitle}: ${counted}`
         : counted;
@@ -257,7 +264,7 @@ export function publicAskWords(privates: number, limit: number, tier: TierId, bo
   const trimmed = boardName.trim();
   return {
     title: trimmed === "" ? "Make this board public?" : `Make "${trimmed}" public?`,
-    body: `You have ${privates} private ${privates === 1 ? "board" : "boards"} and ${TIER_NAMES[tier]} keeps ${limit}. You won't be able to make this one private again until you're under ${limit}.`,
+    body: `You have ${privates} private ${privates === 1 ? "board" : "boards"} and ${thePlan(tier, "the")} keeps ${limit}. You won't be able to make this one private again until you're under ${limit}.`,
     confirm: LIMIT_COPY.makePublic,
     cancel: LIMIT_COPY.cancel,
   };

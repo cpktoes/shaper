@@ -84,9 +84,9 @@ describe("YOUR BRAND's wall-logo words are the contract's, character for charact
 });
 
 describe("YOUR BRAND's words once charging has started (Phase 27, D-06, D-16)", () => {
-  it("the line puts the plan's name it is given into the sentence", () => {
+  it("the line puts the plan's name it is given into the sentence, with the word plan after it (Phase 28, D-23)", () => {
     expect(YOUR_BRAND_COPY.locked.comesWith("PLAN")).toBe(
-      "Your logo on order forms, in the 3D bay and in the Shop comes with PLAN.",
+      "Your logo on order forms, in the 3D bay and in the Shop comes with the PLAN plan.",
     );
     expect(YOUR_BRAND_COPY.locked.addLogo).toBe("Add Your Logo");
   });

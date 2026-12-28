@@ -42,11 +42,11 @@ export const YOUR_BRAND_COPY = Object.freeze({
     unreadable: "Your brand couldn't be loaded. Reload the page to try again.",
     /**
      * The line once charging has started (Phase 27, D-06), for anyone whose plan lacks a logo: a visitor and every tier
-     * below the one that has it. The plan's name is handed in from the tier table, never typed here. One line speaks for
-     * the order form, the 3D bay and the Shop, which are two features in the table; `your-brand-copy.test.ts` fails if
-     * they ever part.
+     * below the one that has it. The plan's bare name is handed in from the tier table, never typed here, and the line
+     * says "the … plan" around it (Phase 28, D-23). One line speaks for the order form, the 3D bay and the Shop, which
+     * are two features in the table; `your-brand-copy.test.ts` fails if they ever part.
      */
-    comesWith: (tierName: string) => `Your logo on order forms, in the 3D bay and in the Shop comes with ${tierName}.`,
+    comesWith: (tierName: string) => `Your logo on order forms, in the 3D bay and in the Shop comes with the ${tierName} plan.`,
     /** The padlocked button under that line. It opens the lock window and nothing else. */
     addLogo: "Add Your Logo",
   }),

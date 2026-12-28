@@ -10,7 +10,7 @@ import { SHOP_COPY, saveBoxLead } from "./shop-copy";
 const TODAY = "Saved boards join the Community Board Shop. Private boards are a premium feature. ";
 const PLAIN = "Saved boards join the Community Board Shop. ";
 const FROM_RACK = "Saved boards join the Community Board Shop. You can make one private from your rack. ";
-const comesWith = (name: string) => `Saved boards join the Community Board Shop. Private boards come with ${name}. `;
+const comesWith = (name: string) => `Saved boards join the Community Board Shop. Private boards come with the ${name} plan. `;
 
 /** A shaper whose plan has some private boards, with their count not in yet. */
 const COUNTED = {

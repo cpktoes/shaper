@@ -216,7 +216,7 @@ test.describe("the Print Template window's locks (plan 27-05)", () => {
     await asShaper(page, "free");
     await openWindow(page);
     const prints = watchPrints(page);
-    expect(LOCKED_PRINT.endsWith(TIER_NAMES[FULL_SIZE_TIER])).toBe(true);
+    expect(LOCKED_PRINT.endsWith(`${TIER_NAMES[FULL_SIZE_TIER]} plan`)).toBe(true);
 
     // The Full-Size Template is still the card picked when the window opens.
     await expect(cardOf(page, "full")).toHaveAttribute("aria-pressed", "true");
@@ -313,7 +313,7 @@ test.describe("the Print Template window's locks (plan 27-05)", () => {
       const asked = routeRequestsOf(page);
       await openWindow(page);
       const prints = watchPrints(page);
-      expect(LOCKED_DOWNLOAD.endsWith(TIER_NAMES[SHEET_TIER])).toBe(true);
+      expect(LOCKED_DOWNLOAD.endsWith(`${TIER_NAMES[SHEET_TIER]} plan`)).toBe(true);
 
       await pick(page, "long-sheet");
       await expectFreeSheetPreview(page, "imperial");
