@@ -16,6 +16,9 @@
  * No React import, so the browser tests can import this file to know which way the switch is set.
  */
 
+import { headingCountWords, overLineWords, type OverLineWords } from "@/components/limits/limit-copy";
+import { headingCount, roomOf, type BoardLimits } from "@/lib/entitlements/board-limits";
+import type { TierId } from "@/lib/entitlements/tier-table";
 import type { RackShopState } from "@/lib/models/rack-models";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
 
@@ -51,6 +54,58 @@ export function rackHintText(kind: RackKind, viaMenu: boolean = PHONE_MOVE_VIA_M
  * `15 boards · point to turn, drag to move`. */
 export function rackHeadingLine(count: number, kind: RackKind, viaMenu: boolean = PHONE_MOVE_VIA_MENU): string {
   return `${rackCountText(count)} · ${rackHintText(kind, viaMenu)}`;
+}
+
+/**
+ * How many of a shaper's saved boards count but can't stand on the rack (Phase 28), or null when the list of saved boards
+ * could not be read. One corrupt board is left off the rack (`rackModelsFromRows`), and the server still counts it, so the
+ * heading does too. Null is not nought: with no list there is no count, and the heading then claims nothing.
+ */
+export function rackSavedElsewhere(read: boolean, rows: number, onRack: number): number | null {
+  return read ? rows - onRack : null;
+}
+
+/** What the rack's heading says: its one muted line, and the line under it for a shaper over their plan's number. */
+export interface RackHeading {
+  line: string;
+  over: OverLineWords | null;
+}
+
+/**
+ * The heading's words for every plan and count (Phase 28, D-05, D-11, D-16): `2 of 3 boards`, then the same middle dot and
+ * hint as ever. The rule for how a plan counts is `headingCount` and the words are `limit-copy.ts`'s, so nothing here can
+ * say "12 of 3": over the number the line is the plain count and `over` carries the sentence that says the rest.
+ *
+ * `boardsOnRack` is every board standing on the rack, the unsaved one included, which is what today's line counts. The
+ * plan's number is about saved boards alone: `savedOnRack` and the ones that could not be drawn (`savedElsewhere`). With
+ * no limit in force, or a list that could not be read, it is today's own line (`rackHeadingLine`) and nothing more.
+ */
+export function rackHeadingFor({
+  limits,
+  tier,
+  savedOnRack,
+  savedElsewhere,
+  boardsOnRack,
+  kind,
+  viaMenu = PHONE_MOVE_VIA_MENU,
+}: {
+  limits: BoardLimits | null;
+  tier: TierId;
+  savedOnRack: number;
+  savedElsewhere: number | null;
+  boardsOnRack: number;
+  kind: RackKind;
+  viaMenu?: boolean;
+}): RackHeading {
+  if (limits === null || savedElsewhere === null) return { line: rackHeadingLine(boardsOnRack, kind, viaMenu), over: null };
+  const saved = savedOnRack + savedElsewhere;
+  const counts = headingCount(limits, tier, saved);
+  const said = counts === "of-limit" ? headingCountWords(saved, limits.savedBoards) : rackCountText(saved);
+  return {
+    line: `${said} · ${rackHintText(kind, viaMenu)}`,
+    // The over line is about saved boards only; the private number is not in its words.
+    over: counts === "over" ? overLineWords(roomOf(tier, limits, { saved, private: 0 })) : null,
+  };
 }
 
 /**

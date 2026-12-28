@@ -59,6 +59,10 @@
  * the root layout) with the numbers the server answered, and changes nothing here: no copy, no error line, and the
  * board's Shop row and mark read as they did before the press. The menu's rows are never padlocked or reworded for
  * it; the press is always offered and the window explains. While the window is open the rack holds still.
+ *
+ * Phase 28 (D-05, D-11): with a limit in force the heading counts the saved boards against the plan (`rackHeadingFor`), and
+ * a shaper with more boards than the plan saves reads the plain count and one line under it that says every board is kept.
+ * That is all that changes: a board over the number stands on the rack like any other, with every menu row it had (D-12).
  */
 
 import {
@@ -70,6 +74,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import Link from "next/link";
 import { unhideModel } from "@/app/actions/shop";
 import { deleteModel, duplicateModel, renameModel, setModelLocked, setModelPublic } from "@/app/design/actions";
 import { useEntitlements } from "@/components/entitlements-provider";
@@ -77,6 +82,7 @@ import { useCommunity } from "@/components/community-provider";
 import { BOARD_LOCK_COPY } from "@/components/design/board-lock-copy";
 import { useDesign } from "@/components/design/design-store";
 import { useBoardLimit } from "@/components/limits/board-limit-provider";
+import type { OverLineWords } from "@/components/limits/limit-copy";
 import { useCoarsePointer } from "@/components/design/use-viewer-media";
 import { PlanLockDialog } from "@/components/locks/plan-lock-dialog";
 import { useLock } from "@/components/locks/use-lock";
@@ -88,7 +94,7 @@ import { RackCaption } from "@/components/setup/rack-caption";
 import {
   RACK_COPY,
   holdToMoveEnabled,
-  rackHeadingLine,
+  rackHeadingFor,
   rackPrivateCountText,
   rackPrivateFigure,
   rackShowsStartedFrom,
@@ -99,8 +105,10 @@ import { RenameDialog } from "@/components/setup/rename-dialog";
 import { SwipeRack } from "@/components/setup/swipe-rack";
 import { useRackBoards, type RackBoard, type RackBoardEntry, type RackFocusRequest } from "@/components/setup/use-rack-boards";
 import { useRackOrder } from "@/components/setup/use-rack-order";
+import { limitsInForce } from "@/lib/entitlements/board-limits";
 import { DROP_STRIP } from "@/lib/geometry/rack-layout";
 import type { RackModel, RackShopState } from "@/lib/models/rack-models";
+import { PRICING_ROUTE } from "@/lib/pricing/pricing-route";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
 import {
   IN_PROGRESS_KEY,
@@ -118,6 +126,9 @@ interface BoardRackProps {
   entries: BoardRackEntry[];
   /** The shaper's stored order (D-03): saved board ids, or null / absent for the automatic order. */
   rackOrder?: readonly string[] | null;
+  /** Saved boards that count but could not be put on the rack; null when the list could not be read (Phase 28), and the
+   * heading is then the plain line. */
+  savedElsewhere?: number | null;
   onSelectModel: (model: RackModel) => void;
   onContinue: () => void;
   /** The founder's mark, decided on the server and handed down as one boolean (quick 261213-363): a board he hid offers
@@ -135,7 +146,14 @@ interface TurnState {
   turned: string | null;
 }
 
-export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue, canUnhide = false }: BoardRackProps) {
+export function BoardRack({
+  entries,
+  rackOrder = null,
+  savedElsewhere = null,
+  onSelectModel,
+  onContinue,
+  canUnhide = false,
+}: BoardRackProps) {
   // Read for delete (see handleDeleteConfirm below) and for rename (see handleRenameConfirm) —
   // renaming the board currently open in the editor changes the store's label too, or the next
   // autosave would silently write the old name back over the rename.
@@ -165,8 +183,10 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
   const privateLock = useLock("private-boards");
   // While the plan can't be read, no Shop row is offered (D-24): the one-way box would be untrue for a paying shaper.
   const { signedIn, unreadable: planUnread } = useEntitlements();
-  // The plan's two board counts, for the private count on the heading's line (D-29).
-  const { limits } = useEntitlements();
+  // The plan and its two board counts, for the heading's line: the private count (D-29) and the saved one (Phase 28).
+  const { limits, tier } = useEntitlements();
+  /** The limits in force, or null: the plans off or at interim, a visitor, or a plan that can't be read. */
+  const boardLimits = limitsInForce({ limits, unreadable: planUnread, signedIn });
   const privateLocked = privateLock === "padlock" && signedIn;
   const [privateLockOpen, setPrivateLockOpen] = useState(false);
   // The shaper's plan now has private boards: the window is closed for good, so it can never come back on its own.
@@ -469,6 +489,20 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
     planUnread,
   });
 
+  /** The heading's words for each rack. The saved boards are counted from the entries, so one this browser could not draw
+   * still counts; the unsaved board is never in the number (D-16). */
+  const headingFor = (rack: RackKind) =>
+    rackHeadingFor({
+      limits: boardLimits,
+      tier,
+      savedOnRack: entries.filter((entry) => entry.kind === "saved").length,
+      savedElsewhere,
+      boardsOnRack: boards.length,
+      kind: rack,
+    });
+  /** The line for a shaper over the plan's number: the same for either rack. */
+  const overLine = headingFor(kind).over;
+
   /** Rename, opened on a board whose name the Shop refused, with the refusal already in its slot (D-17). */
   const renameAfterRefusal = (model: RackModel) => {
     setRenameError(SHOP_COPY.blockedName);
@@ -728,8 +762,8 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
               stands at the end of the line, and on a phone the two go under the heading together. */}
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs leading-[1.4] font-semibold text-surf-ink-muted">
             <p>
-              <span className="coarse:hidden">{rackHeadingLine(boards.length, "hover")}</span>
-              <span className="hidden coarse:inline">{rackHeadingLine(boards.length, "swipe")}</span>
+              <span className="coarse:hidden">{headingFor("hover").line}</span>
+              <span className="hidden coarse:inline">{headingFor("swipe").line}</span>
             </p>
             {privateCount !== null && (
               <p data-rack-private-count className="whitespace-nowrap text-surf-ink">
@@ -738,6 +772,7 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
             )}
           </div>
         </div>
+        {overLine !== null && <OverLine words={overLine} />}
         {/* On a short screen (D-06, height alone) the gap under the heading is 8, so the rack takes the
             screen; the swipe rack's own 16-dot top room tucks up into whichever gap applies. */}
         <div className="mt-6 max-shell:mt-4 [@media(max-height:500px)]:mt-2">
@@ -827,5 +862,35 @@ export function BoardRack({ entries, rackOrder = null, onSelectModel, onContinue
         avoid={pillAvoid}
       />
     </section>
+  );
+}
+
+/**
+ * The one line under the heading for a shaper with more boards than the plan saves (Phase 28, D-11, D-15), in the muted ink
+ * the heading's own line uses. Its last words are the link to the plans page; the rest is plain text. On a touch screen the
+ * link is a thumb tall without the line growing: its box overflows the line above and below, and stands over the rack's
+ * empty top room rather than under it.
+ */
+function OverLine({ words }: { words: OverLineWords }) {
+  const { text, linkWords } = words;
+  const at = linkWords === null ? -1 : text.lastIndexOf(linkWords);
+  return (
+    <p data-rack-over-line className="mt-2 text-xs leading-[1.4] text-surf-ink-muted">
+      {linkWords === null || at < 0 ? (
+        text
+      ) : (
+        <>
+          {text.slice(0, at)}
+          <Link
+            href={PRICING_ROUTE}
+            data-rack-over-see-plans
+            className="font-bold whitespace-nowrap text-surf-accent-ink underline-offset-4 outline-none hover:underline focus-visible:underline coarse:relative coarse:z-10 coarse:-my-3.5 coarse:inline-flex coarse:h-11 coarse:items-center"
+          >
+            {linkWords}
+          </Link>
+          {text.slice(at + linkWords.length)}
+        </>
+      )}
+    </p>
   );
 }
