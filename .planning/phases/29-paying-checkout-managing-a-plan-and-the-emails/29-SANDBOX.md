@@ -46,9 +46,11 @@ The app runs with the plans switched on, on this Mac. Claude starts it and gives
 SHAPER_TIERS_LIVE=1 npm run dev
 ```
 
-What you saw:
+What you saw, 2026-12-28: "bought the GOOD plan, padlocks are gone", and "tax line said $0". Bought with a new test account, because your own account was made EPIC by hand and shows no padlocks. The line on landing and the slider: not said yet.
 
-What Stripe reports:
+What Stripe reports: customer `cus_VtYVjtGBrJIJt1`, plan `sub_1UrlPtGzfZJVvc42N1kVSLGw`, GOOD by the month, active, paid until Jan 28, 2027. Bill 6.00, tax 0.00 (US, CA), paid 6.00; one charge of 6.00, not refunded. Sold through Managed Payments.
+
+What the app kept: one agreement, GOOD by the month, 600 cents, usd, with its checkout attached.
 
 ## Moving up
 
