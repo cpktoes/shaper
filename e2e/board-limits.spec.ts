@@ -25,6 +25,9 @@ import { tierView } from "./helpers/tier";
  * `practiceCounts` plays how many boards they already have. The server's refusal is the real Server Action's answer,
  * given from the practice count instead of a database's.
  *
+ * Since plan 28-08 (D-14) the page knows its count, so a full rack opens the window at the press with no name asked. One
+ * case, bl2, keeps the count unknown, so the server's own refusal through the name box stays walked.
+ *
  * Every word checked here is read from the file the page itself reads, never typed into the spec.
  */
 
@@ -68,16 +71,38 @@ async function saveWithName(page: Page, name: string): Promise<void> {
   await nameBox(page).getByRole("button", { name: "Save", exact: true }).click();
 }
 
-/**
- * The way in to the full-rack window, in one place: Save, a name, the box's Save, and the window is there with the name
- * box gone. Every case that reaches the window comes through here.
- */
-async function openSaveWindow(page: Page, name: string): Promise<Locator> {
-  await saveWithName(page, name);
+/** The full-rack window once it is there, with the name box gone. */
+async function windowOpened(page: Page): Promise<Locator> {
   const opened = page.locator('[data-board-limit="save"]');
   await expect(opened).toBeVisible(SERVER);
   await expect(nameBox(page)).toHaveCount(0);
   await settled(opened);
+  return opened;
+}
+
+/** The strip that says the rack is full: once it is there, the page knows the count. */
+async function rackKnownFull(page: Page): Promise<void> {
+  await expect(page.locator("[data-rack-full-strip]")).toBeVisible(SERVER);
+}
+
+/**
+ * The way in to the full-rack window at a rack the page knows is full (D-14): Save, and the window is there. No name is
+ * asked for on the way: every change to the page is watched from before the press until the window is up, and the name
+ * box must never have been in it. Every case that reaches the window comes through here, except the one that keeps the
+ * count unknown.
+ */
+async function openSaveWindow(page: Page): Promise<Locator> {
+  await rackKnownFull(page);
+  await page.evaluate(() => {
+    const seen = window as unknown as { __nameBoxSeen: boolean };
+    seen.__nameBoxSeen = false;
+    new MutationObserver(() => {
+      if (document.getElementById("board-name-input")) seen.__nameBoxSeen = true;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await saveButton(page).click();
+  const opened = await windowOpened(page);
+  expect(await page.evaluate(() => (window as unknown as { __nameBoxSeen: boolean }).__nameBoxSeen), "no name was asked for").toBe(false);
   return opened;
 }
 
@@ -124,17 +149,19 @@ test.describe("a full rack: Save on a new board opens a window, and the board st
     test.setTimeout(240_000);
   });
 
-  test("bl1. the free plan at its number: the server refuses, the window says why with four ways on, and nothing on the board moves", async ({ page }, testInfo) => {
+  test("bl1. the free plan at its number: Save opens the window before any name is asked, it says why with four ways on, and nothing on the board moves", async ({ page }, testInfo) => {
     await start(page, "free");
     await practiceCounts(page, { saved: LIMITS.free.savedBoards });
     await openPreset(page, "fish", "TEMPLATE");
+    // The strip takes a line of the page, so the drawing is read once it is there.
+    await rackKnownFull(page);
     const address = page.url();
     const before = await boardOnScreen(page);
     expect(before.modelId).toBeNull();
     const linesBefore = await drawnLines(page);
     expect(linesBefore.length).toBeGreaterThan(0);
 
-    const opened = await openSaveWindow(page, "Salt Fish");
+    const opened = await openSaveWindow(page);
 
     // What the plan saves, how many they have, and that the board stays open: the page's own words for these numbers.
     const words = saveWindowWords(roomOf("free", LIMITS.free.savedBoards));
@@ -196,15 +223,22 @@ test.describe("Save as a File keeps the work (D-03)", () => {
     test.setTimeout(240_000);
   });
 
-  test("bl2. one file with the name that was typed, the same board inside it, the window still open and the board untouched", async ({ page }) => {
+  test("bl2. the count unknown to the page: a name is typed, the server refuses with its own numbers, and one file keeps the board under that name", async ({ page }) => {
     await start(page, "free");
+    // The page never learns the count, so nothing says the rack is full until the server does.
+    await page.route(`**${PRIVATE_BOARDS_URL}`, (route) => route.abort());
     await practiceCounts(page, { saved: LIMITS.free.savedBoards });
     await openPreset(page, "fish", "TEMPLATE");
     const before = await boardOnScreen(page);
     const downloads: string[] = [];
     page.on("download", (download) => downloads.push(download.suggestedFilename()));
 
-    const opened = await openSaveWindow(page, "Salt Fish");
+    await expect(page.locator("[data-rack-full-strip]")).toHaveCount(0);
+    await saveWithName(page, "Salt Fish");
+    const opened = await windowOpened(page);
+    await expect(opened.locator("[data-board-limit-body]")).toHaveText(saveWindowWords(roomOf("free", LIMITS.free.savedBoards)).body);
+    // The server's numbers are the page's now: the strip has them too.
+    await expect(page.locator("[data-rack-full-strip]")).toBeVisible();
     const [download] = await Promise.all([page.waitForEvent("download"), opened.locator("[data-board-limit-save-file]").click()]);
 
     // The file carries the typed name, and the window says so and stays where it is.
@@ -270,7 +304,7 @@ test.describe("the top plan at its number", () => {
     await start(page, "high");
     await practiceCounts(page, { saved: LIMITS.high.savedBoards });
     await page.goto("/design/outline");
-    const opened = await openSaveWindow(page, "Salt Fish");
+    const opened = await openSaveWindow(page);
 
     const words = saveWindowWords(roomOf("high", LIMITS.high.savedBoards));
     await expect(opened.locator("[data-board-limit-title]")).toHaveText(words.title);
@@ -303,7 +337,7 @@ test.describe("the window fits a phone", () => {
       await start(page, "free");
       await practiceCounts(page, { saved: LIMITS.free.savedBoards });
       await page.goto("/design/outline");
-      const opened = await openSaveWindow(page, "Salt Fish");
+      const opened = await openSaveWindow(page);
       await opened.screenshot({ path: testInfo.outputPath(`window-${size.width}x${size.height}.png`), animations: "disabled" });
 
       // Inside the screen on every side.

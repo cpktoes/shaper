@@ -1,9 +1,13 @@
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
-import { LIMIT_COPY, stripWords } from "../components/limits/limit-copy";
+import { expect, test, type Download, type Locator, type Page } from "@playwright/test";
+import { LIMIT_COPY, saveWindowWords, stripWords } from "../components/limits/limit-copy";
+import { BOARD_FILE_COPY } from "../components/setup/board-file-copy";
 import { RACK_COPY } from "../components/setup/rack-config";
 import { PRIVATE_BOARDS_URL } from "../components/setup/use-private-count";
 import { LIMITS, type TierId } from "../lib/entitlements/tier-table";
+import { boardFileName, boardFileText, buildBoardFile, readOneBoardFile } from "../lib/models/board-file";
+import { parseSnapshot } from "../lib/models/design-snapshot";
 import { RACK_STAND_IN_ROUTE, standInRackRows } from "../lib/models/rack-stand-in";
 import { PRICING_ROUTE } from "../lib/pricing/pricing-route";
 import { standInClerk } from "./helpers/clerk";
@@ -12,12 +16,15 @@ import { dismissStrips, openPreset } from "./helpers/guide";
 import { practiceCounts } from "./helpers/limits";
 import { asShaper, asUnreadable } from "./helpers/plan";
 import { freshPracticeRack } from "./helpers/practice-rack";
+import { storedOpenBoard } from "./helpers/open-board";
 import { goToScreen } from "./helpers/screens";
+import { settled } from "./helpers/settings";
 import { tierView } from "./helpers/tier";
 
 /**
  * What the design pages say about the number of boards a plan saves, before a save is ever sent (Phase 28, plan 28-08;
- * D-01, D-06, D-14, D-20): the strip over a never-saved board when the rack is full.
+ * D-01, D-06, D-14, D-20): the strip over a never-saved board when the rack is full, and the full-rack window that opens at
+ * the press, before any name is asked.
  *
  * The suite is signed out and has no database. `standInClerk` makes the browser believe a shaper is signed in, `asShaper`
  * plays that shaper's plan on the server, and `practiceCounts` plays how many boards they already have, read through the
@@ -29,6 +36,10 @@ import { tierView } from "./helpers/tier";
 const SERVER = { timeout: 90_000 };
 
 const strip = (page: Page) => page.locator("[data-rack-full-strip]");
+const nameBox = (page: Page) => page.getByRole("dialog", { name: "Name this board" });
+const limitWindow = (page: Page) => page.locator("[data-board-limit]");
+/** The board's name at the end of the tab band, pressed to name (or rename) the board. */
+const bandName = (page: Page) => page.locator("[data-board-name-band]");
 const saveButton = (page: Page) => page.getByRole("button", { name: "Save Board", exact: true });
 
 /** The numbers the page works with for a shaper on `tier` with `saved` boards and no private ones. */
@@ -66,6 +77,71 @@ function countRouteRequests(page: Page): () => number {
 /** The next answer of the count route, whatever it says. */
 const countAnswered = (page: Page) =>
   page.waitForResponse((response) => new URL(response.url()).pathname === PRIVATE_BOARDS_URL, SERVER);
+
+/**
+ * Presses `control` and answers the full-rack window it opens. Every change to the page is watched from before the press
+ * until the window is up: the name box must never have been in it (D-14).
+ */
+async function windowAtOnce(page: Page, control: Locator): Promise<Locator> {
+  await page.evaluate(() => {
+    const seen = window as unknown as { __nameBoxSeen: boolean };
+    seen.__nameBoxSeen = false;
+    new MutationObserver(() => {
+      if (document.getElementById("board-name-input")) seen.__nameBoxSeen = true;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await control.click();
+  const opened = page.locator('[data-board-limit="save"]');
+  await expect(opened).toBeVisible(SERVER);
+  await settled(opened);
+  await expect(limitWindow(page)).toHaveCount(1);
+  expect(await page.evaluate(() => (window as unknown as { __nameBoxSeen: boolean }).__nameBoxSeen), "no name was asked for").toBe(false);
+  return opened;
+}
+
+/** Presses Save as a File in the open window and answers the file the browser received. */
+async function keepAsFile(page: Page, opened: Locator): Promise<Download> {
+  const [download] = await Promise.all([page.waitForEvent("download"), opened.locator("[data-board-limit-save-file]").click()]);
+  return download;
+}
+
+async function readBack(download: Download) {
+  const path = await download.path();
+  if (!path) throw new Error("the download has no file");
+  const result = readOneBoardFile(readFileSync(path, "utf8"), {});
+  if (!result.ok) throw new Error("the file does not read back");
+  return result;
+}
+
+/** A deep copy with every number rounded to a millionth, so two readings of one board compare as the same board. */
+function toTheMillionth<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value, (_key, v) => (typeof v === "number" ? Number(v.toFixed(6)) : v))) as T;
+}
+
+/** One small edit on TEMPLATE, waited for until this browser has kept it, and the board as it then stands. */
+async function editBoard(page: Page) {
+  await expect.poll(() => storedOpenBoard(page), SERVER).not.toBeNull();
+  const before = JSON.stringify((await storedOpenBoard(page))?.snapshot.design);
+  const slider = page.getByRole("slider").nth(1);
+  await slider.focus();
+  await slider.press("ArrowRight");
+  await slider.press("ArrowRight");
+  await expect.poll(async () => JSON.stringify((await storedOpenBoard(page))?.snapshot.design), SERVER).not.toBe(before);
+  // The copy is written a moment after the last change; let the last press land in it.
+  await page.waitForTimeout(1_000);
+  return storedOpenBoard(page);
+}
+
+/** Opens the first saved board of the practice rack on TEMPLATE, and answers its name. */
+async function openSavedBoard(page: Page): Promise<string> {
+  const [first] = standInRackRows(4);
+  await page.goto(`${RACK_STAND_IN_ROUTE}?boards=4`);
+  await expect(page.locator("[data-rack-art][data-turn]")).toHaveCount(4, SERVER);
+  await page.getByRole("group", { name: RACK_COPY.captionGroup(first.name) }).getByRole("button", { name: RACK_COPY.open }).click();
+  await page.waitForURL("**/design/outline", SERVER);
+  await expect(bandName(page)).toHaveText(first.name, SERVER);
+  return first.name;
+}
 
 /** A picture for the founder's look: nothing unless `LOOK_SHOTS` names a folder. */
 async function look(page: Page, name: string): Promise<void> {
@@ -145,21 +221,16 @@ test.describe("the strip over a board that has never been saved, when the rack i
   });
 
   test("bls5. a saved board open: no strip, at the plan's number and over it", async ({ page }) => {
-    const [first] = standInRackRows(4);
     await start(page, "free", LIMITS.free.savedBoards);
     await freshPracticeRack(page);
     for (const saved of [LIMITS.free.savedBoards, LIMITS.free.savedBoards + 9]) {
       await practiceCounts(page, { saved });
-      await page.goto(`${RACK_STAND_IN_ROUTE}?boards=4`);
-      await expect(page.locator("[data-rack-art][data-turn]")).toHaveCount(4, SERVER);
-      await page.getByRole("group", { name: RACK_COPY.captionGroup(first.name) }).getByRole("button", { name: RACK_COPY.open }).click();
-      await page.waitForURL("**/design/outline", SERVER);
-      await expect(page.locator("[data-board-name-band]")).toHaveText(first.name, SERVER);
+      const name = await openSavedBoard(page);
 
       // Loaded afresh, the saved board comes back a moment after the page does, so a count may be asked for: whatever it
       // says, nothing is drawn.
       await page.reload();
-      await expect(page.locator("[data-board-name-band]")).toHaveText(first.name, SERVER);
+      await expect(bandName(page)).toHaveText(name, SERVER);
       await page.waitForTimeout(1_500);
       await expect(strip(page)).toHaveCount(0);
     }
@@ -201,4 +272,134 @@ test.describe("the strip over a board that has never been saved, when the rack i
     await page.emulateMedia({ media: "print" });
     await expect(strip(page)).toBeHidden();
   });
+});
+
+test.describe("a full rack: the window at the press, before any name is asked (D-14)", () => {
+  test.beforeEach(() => {
+    test.setTimeout(240_000);
+  });
+
+  test("bls9. a board with no name: Save opens the window with fresh numbers, the file is an untitled one, and the board and its last edit stay", async ({ page }) => {
+    await start(page, "free", LIMITS.free.savedBoards);
+    const asked = countRouteRequests(page);
+    await openPreset(page, "fish", "TEMPLATE");
+    await expect(strip(page)).toBeVisible(SERVER);
+    const before = await editBoard(page);
+    expect(before?.modelId).toBeNull();
+
+    const opened = await windowAtOnce(page, saveButton(page));
+    await expect(opened.locator("[data-board-limit-body]")).toHaveText(saveWindowWords(roomOf("free", LIMITS.free.savedBoards)).body);
+    expect(asked(), "one ask as the page loaded, and a fresh one at the press").toBe(2);
+    await look(page, "window-at-once");
+
+    const download = await keepAsFile(page, opened);
+    const fileName = boardFileName(LIMIT_COPY.untitledFile);
+    expect(download.suggestedFilename()).toBe(fileName);
+    await expect(opened.locator("[data-board-limit-file-note]")).toHaveText(LIMIT_COPY.savedAsFile(fileName));
+    const kept = await readBack(download);
+    expect(kept.name).toBe(LIMIT_COPY.untitledFile);
+    expect(toTheMillionth({ ...kept.fields, boardName: "" })).toEqual(toTheMillionth(parseSnapshot(before?.snapshot)));
+
+    await opened.locator("[data-board-limit-not-now]").click();
+    await expect(limitWindow(page)).toHaveCount(0);
+    const after = await storedOpenBoard(page);
+    expect(after?.modelId).toBeNull();
+    expect(after?.snapshot.design).toEqual(before?.snapshot.design);
+    await expect(bandName(page)).toHaveText("Untitled");
+    await expect(saveButton(page)).toBeEnabled();
+    await expect(page.getByText("Not saved")).toHaveCount(0);
+  });
+
+  test("bls10. a board file opens as usual at a full rack, and Save opens the window with the board's own name on its file", async ({ page }) => {
+    const name = "Friend's Fish";
+    const fields = parseSnapshot(standInRackRows(4)[1].snapshot);
+    await start(page, "free", LIMITS.free.savedBoards);
+    await page.goto("/");
+    const file = { name: boardFileName(name), mimeType: "application/json", buffer: Buffer.from(boardFileText(buildBoardFile(name, fields, new Date())), "utf8") };
+    await expect(async () => {
+      const [chooser] = await Promise.all([
+        page.waitForEvent("filechooser", { timeout: 5_000 }),
+        page.getByRole("button", { name: BOARD_FILE_COPY.button }).click({ timeout: 5_000 }),
+      ]);
+      await chooser.setFiles(file);
+      await expect(page).toHaveURL(/\/design\/outline$/, { timeout: 15_000 });
+    }).toPass(SERVER);
+    await expect(strip(page)).toBeVisible(SERVER);
+    await expect.poll(async () => (await storedOpenBoard(page))?.snapshot.design.boardName, SERVER).toBe(name);
+    const before = await storedOpenBoard(page);
+
+    const opened = await windowAtOnce(page, saveButton(page));
+    const download = await keepAsFile(page, opened);
+    expect(download.suggestedFilename()).toBe(boardFileName(name));
+    const kept = await readBack(download);
+    expect(kept.name).toBe(name);
+    expect(toTheMillionth(kept.fields)).toEqual(toTheMillionth(parseSnapshot(before?.snapshot)));
+
+    await opened.locator("[data-board-limit-not-now]").click();
+    await expect(limitWindow(page)).toHaveCount(0);
+    const after = await storedOpenBoard(page);
+    expect(after?.modelId).toBeNull();
+    expect(after?.snapshot.design).toEqual(before?.snapshot.design);
+  });
+
+  test("bls11. a board deleted on another device since the page loaded: the name box opens, no window, and the strip goes", async ({ page }) => {
+    await start(page, "free", LIMITS.free.savedBoards);
+    await page.goto("/design/outline");
+    await expect(strip(page)).toBeVisible(SERVER);
+    await practiceCounts(page, { saved: LIMITS.free.savedBoards - 1 });
+    await saveButton(page).click();
+    await expect(nameBox(page)).toBeVisible(SERVER);
+    await expect(limitWindow(page)).toHaveCount(0);
+    await expect(strip(page)).toHaveCount(0);
+  });
+
+  test("bls12. a saved board at a full rack saves over as ever: no window, no name box and no count asked for (D-04)", async ({ page }) => {
+    await start(page, "free", LIMITS.free.savedBoards);
+    await freshPracticeRack(page);
+    const asked = countRouteRequests(page);
+    await openSavedBoard(page);
+    const slider = page.getByRole("slider").nth(1);
+    await slider.focus();
+    await slider.press("ArrowRight");
+    // The save over is sent and answered. (The answer is a failure here: this suite's server has nobody signed in.)
+    const notSaved = page.getByRole("button", { name: "Not saved" }).filter({ visible: true });
+    await expect(notSaved).toBeVisible(SERVER);
+    const sent = page.waitForRequest((request) => request.method() === "POST" && "next-action" in request.headers(), SERVER);
+    await notSaved.click();
+    await sent;
+    await expect(notSaved).toBeVisible(SERVER);
+    await expect(limitWindow(page)).toHaveCount(0);
+    await expect(nameBox(page)).toHaveCount(0);
+    expect(asked()).toBe(0);
+  });
+
+  test("bls13. the board's name in the tab band does the same: the window at the press, and no name box", async ({ page }) => {
+    await start(page, "free", LIMITS.free.savedBoards);
+    await page.goto("/design/outline");
+    await expect(strip(page)).toBeVisible(SERVER);
+    const opened = await windowAtOnce(page, bandName(page));
+    const download = await keepAsFile(page, opened);
+    expect(download.suggestedFilename()).toBe(boardFileName(LIMIT_COPY.untitledFile));
+    await opened.locator("[data-board-limit-not-now]").click();
+    await expect(limitWindow(page)).toHaveCount(0);
+    await expect(nameBox(page)).toHaveCount(0);
+    await expect(bandName(page)).toHaveText("Untitled");
+  });
+
+  for (const [what, prepare] of [
+    ["room on the rack", (page: Page) => practiceCounts(page, { saved: LIMITS.free.savedBoards - 1 })],
+    ["the count unknown to the page", (page: Page) => page.route(`**${PRIVATE_BOARDS_URL}`, (route) => route.abort())],
+  ] as const) {
+    test(`bls14. the name in the tab band with ${what}: the name box opens as ever, and no window`, async ({ page }) => {
+      await start(page, "free", LIMITS.free.savedBoards);
+      await prepare(page);
+      await page.goto("/design/outline");
+      await expect(async () => {
+        if (!(await nameBox(page).isVisible())) await bandName(page).click();
+        await expect(nameBox(page)).toBeVisible({ timeout: 3_000 });
+      }).toPass(SERVER);
+      await expect(limitWindow(page)).toHaveCount(0);
+      await expect(strip(page)).toHaveCount(0);
+    });
+  }
 });

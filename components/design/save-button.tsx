@@ -23,6 +23,10 @@
  * Signed out, pressing Save opens `SignInDialog` and, once the shaper signs in, continues
  * straight into the name prompt and the save they were reaching for — it never drops them back
  * on the screen to press Save again (UI-SPEC "Flow note").
+ *
+ * With a full rack (Phase 28, D-14) a first save never gets as far as the name prompt: `useRackFullCheck` runs first, and
+ * when it finds the rack full the limit window is already open and this press is over. The save resumed after sign-in
+ * goes through the same function, so it is checked the same way.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -33,6 +37,7 @@ import { SignInDialog } from "@/components/auth/sign-in-dialog";
 import { BoardNamePrompt } from "@/components/setup/board-name-prompt";
 import { useCommunity } from "@/components/community-provider";
 import { useDesign } from "@/components/design/design-store";
+import { useRackFullCheck } from "@/components/design/use-rack-full-check";
 import { BOARD_LOCK_COPY } from "@/components/design/board-lock-copy";
 import { setModelLocked } from "@/app/design/actions";
 import { SHOP_COPY } from "@/lib/shop/shop-copy";
@@ -42,6 +47,7 @@ export function SaveButton() {
   const { isSignedIn } = useUser();
   const { boardName, modelId, saveStatus, saveForFirstTime, requestSave, locked, setOpenBoardLocked } = useDesign();
   const { displayName, askedByServer } = useCommunity();
+  const checkFull = useRackFullCheck();
   const [signInOpen, setSignInOpen] = useState(false);
   const [namePromptOpen, setNamePromptOpen] = useState(false);
   // The name a skip-the-dialog save sent when the Shop refused it (Phase 21, D-17): the name prompt
@@ -96,7 +102,8 @@ export function SaveButton() {
     }
   };
 
-  const startSave = () => {
+  // Async only for the wait on a rack that looks full: every other press runs straight through, with nothing awaited.
+  const startSave = async () => {
     if (!isSignedIn) {
       resumeSaveAfterSignIn.current = true;
       setSignInOpen(true);
@@ -108,6 +115,9 @@ export function SaveButton() {
       return;
     }
     const trimmed = boardName.trim();
+    // A full rack is said before any name is asked (D-14): the window is open, so there is nothing more to do here.
+    const full = checkFull(trimmed);
+    if (full !== false && (await full)) return;
     if (!trimmed) {
       setNamePromptOpen(true);
       return;
@@ -139,7 +149,7 @@ export function SaveButton() {
   useEffect(() => {
     if (isSignedIn && resumeSaveAfterSignIn.current) {
       resumeSaveAfterSignIn.current = false;
-      startSave();
+      void startSave();
     }
     // startSave reads current boardName/modelId/designSnapshotFields via closure; re-running
     // this effect on every render (not just on isSignedIn) would fire on unrelated state
@@ -171,14 +181,14 @@ export function SaveButton() {
         {firstSaveError ? (
           <button
             type="button"
-            onClick={startSave}
+            onClick={() => void startSave()}
             className="min-w-20 text-left text-sm text-surf-warning-ink underline-offset-4 hover:underline"
             aria-live="polite"
           >
             Not saved
           </button>
         ) : (
-          <Button onClick={startSave} disabled={firstSaveInFlight} aria-label="Save Board">
+          <Button onClick={() => void startSave()} disabled={firstSaveInFlight} aria-label="Save Board">
             {firstSaveInFlight ? "Saving…" : "Save"}
           </Button>
         )}

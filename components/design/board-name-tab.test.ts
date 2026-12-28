@@ -52,6 +52,11 @@ describe("board-name-tab.tsx source contracts", () => {
     expect(source).toMatch(/if \(locked\) noteRenamed\(name\);\s*else setBoardName\(name\);/);
   });
 
+  it("a saved board's press renames, with no check of the rack; only a never-saved board's press is checked (Phase 28, D-04, D-14)", () => {
+    expect(source).toMatch(/onClick=\{\(\) => \(saved \? setRenameOpen\(true\) : void startNaming\(\)\)\}/);
+    expect(source.match(/checkFull\(/g)).toHaveLength(1);
+  });
+
   it("is exempt from the board lock's sweeps: renaming never changes the design", () => {
     expect(source).toMatch(/<button[^>]*data-lock-exempt/);
   });
