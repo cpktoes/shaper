@@ -14,6 +14,7 @@
  */
 
 import type { Ref } from "react";
+import type { ImportTotals } from "@/lib/account/import-designs";
 import { BOARD_FILE_ACCEPT } from "@/lib/models/board-file";
 import { YOUR_DATA_CLASSES as CLASSES } from "@/components/account/your-data-classes";
 import { YOUR_DATA_COPY } from "@/components/account/your-data-copy";
@@ -47,6 +48,18 @@ export interface ImportDesignsViewProps {
   onToggleCopies: (checked: boolean) => void;
   onImport: () => void;
   onCancel: () => void;
+}
+
+/**
+ * An import's totals as the done line reads them (Phase 28, plan 28-05). With a saved-board limit in force an import
+ * can leave boards out, and until plan 28-09 draws its own list of them with their reasons, their names stand where
+ * boards that could not be added are already listed: after the ones that couldn't be read. With nothing left out the
+ * totals are handed back as they came, so the line is exactly what it always was.
+ */
+export function doneLineTotals(totals: ImportTotals): ImportTotals {
+  const leftOut = totals.leftOut ?? [];
+  if (leftOut.length === 0) return totals;
+  return { ...totals, failed: [...totals.failed, ...leftOut.map((board) => board.name)] };
 }
 
 /** True when Import would write nothing: no new board, and no copies asked for. */

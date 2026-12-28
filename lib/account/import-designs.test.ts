@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildDesignsExport } from "@/lib/account/account-data";
 import type { ModelRow } from "@/lib/db/schema";
+import { LIMITS, type TierId } from "@/lib/entitlements/tier-table";
 import {
   BOARD_FILE_MAX_BYTES,
   UNTITLED_BOARD_NAME,
@@ -23,7 +24,15 @@ import {
   planImport,
   readDesignsFileText,
   readImportEntries,
+  NO_IMPORT_TOTALS,
+  addImportTotals,
+  canTickMore,
+  displayNameNeeded,
+  importFit,
+  tickableKeys,
   type ImportBoard,
+  type ImportCandidate,
+  type ImportRoom,
 } from "./import-designs";
 
 /**
@@ -311,5 +320,194 @@ describe("orderWithImportedBoardsFirst — everything an import adds stands at t
     const folded = [a, b, c].reduce<string[]>((list, id) => orderWithNewBoardFirst(entries, list, id), stored);
     expect(order).toEqual(folded);
     expect(order.slice(3)).toEqual(orderWithNewBoardFirst(entries, stored, a).filter((id) => id !== a && id !== b && id !== c));
+  });
+});
+
+/**
+ * Phase 28 (plan 28-05; D-09, D-10, D-21): which of a file's new boards fit the plan, and why the others do not. One
+ * pure rule for the page's tick list and for the practice answer; the server's guarded write is still what decides.
+ *
+ * A plan's numbers are read from the tier table, never typed, so a number the founder changes there changes here.
+ */
+describe("importFit: the first boards that fit, two budgets, never a private board without private room", () => {
+  /** A plan's room for a shaper with this many saved and private boards. The lower plans start boards in the Shop. */
+  const roomFor = (tier: TierId, saved: number, privateBoards = 0, named = true): ImportRoom => ({
+    tier,
+    saved,
+    savedLimit: LIMITS[tier].savedBoards,
+    private: privateBoards,
+    privateLimit: LIMITS[tier].privateBoards,
+    named,
+    startsPrivate: tier === "high",
+  });
+  /** Candidates named a, b, c…; a capital letter is a name the Shop can't show. */
+  const candidates = (letters: string): ImportCandidate[] =>
+    [...letters].map((letter, i) => ({ key: `k${i}`, name: `Board ${letter}`, unshowable: letter !== letter.toLowerCase() }));
+  const reasons = (letters: string, room: ImportRoom) => importFit(candidates(letters), room).rows.map((row) => row.reason);
+  const FREE_SAVES = LIMITS.free.savedBoards;
+  const LOW_PRIVATE = LIMITS.low.privateBoards;
+  const HIGH_SAVES = LIMITS.high.savedBoards;
+
+  it("the free plan with room for 2 and a file of 5 showable boards: the first 2 fit, the other 3 are left out for room", () => {
+    const fit = importFit(candidates("abcde"), roomFor("free", FREE_SAVES - 2));
+    expect(fit.rows.map((row) => row.fits)).toEqual([true, true, false, false, false]);
+    expect(fit.rows.map((row) => row.reason)).toEqual([null, null, "room", "room", "room"]);
+    expect(fit.rows.map((row) => row.isPublic)).toEqual([true, true, true, true, true]);
+    expect(fit.rows.map((row) => [row.key, row.name])).toEqual(candidates("abcde").map((c) => [c.key, c.name]));
+    expect(fit.maxTicked).toBe(2);
+    expect(fit.allFit).toBe(false);
+    expect(fit.needsDisplayName).toBe(false);
+  });
+
+  it("the free plan, room for 2, the second name unshowable: it is left out for its name and takes no room, and the third fits", () => {
+    const fit = importFit(candidates("aBc"), roomFor("free", FREE_SAVES - 2));
+    expect(fit.rows.map((row) => row.reason)).toEqual([null, "name", null]);
+    expect(fit.rows.map((row) => row.isPublic)).toEqual([true, false, true]);
+    expect(fit.maxTicked).toBe(2);
+    expect(fit.allFit).toBe(false);
+  });
+
+  it("the free plan with no display name: nothing fits, every reason is private-room, and a display name would change that", () => {
+    const fit = importFit(candidates("abc"), roomFor("free", 0, 0, false));
+    expect(fit.rows.map((row) => row.fits)).toEqual([false, false, false]);
+    expect(fit.rows.map((row) => row.reason)).toEqual(["private-room", "private-room", "private-room"]);
+    expect(fit.maxTicked).toBe(0);
+    expect(fit.needsDisplayName).toBe(true);
+    expect(displayNameNeeded(roomFor("free", 0, 0, false))).toBe(true);
+    // With the name given, the same file fits.
+    expect(importFit(candidates("abc"), roomFor("free", 0)).allFit).toBe(true);
+    expect(displayNameNeeded(roomFor("free", 0))).toBe(false);
+  });
+
+  it("the low tier one under its private number: the first unshowable name fits as the last private board, the second is left out for its name, the showable one is public", () => {
+    const fit = importFit(candidates("ABc"), roomFor("low", 10, LOW_PRIVATE - 1));
+    expect(fit.rows.map((row) => [row.fits, row.reason, row.isPublic])).toEqual([
+      [true, null, false],
+      [false, "name", false],
+      [true, null, true],
+    ]);
+    expect(fit.maxTicked).toBe(2);
+    expect(fit.allFit).toBe(false);
+  });
+
+  it("the low tier with its private boards used and no display name: every board is left out for private-room", () => {
+    const room = roomFor("low", 10, LOW_PRIVATE, false);
+    const fit = importFit(candidates("abc"), room);
+    expect(fit.rows.map((row) => row.reason)).toEqual(["private-room", "private-room", "private-room"]);
+    expect(fit.needsDisplayName).toBe(true);
+    expect(displayNameNeeded(room)).toBe(true);
+    // One private board still free: no display name is asked for yet, and the first board takes it.
+    expect(displayNameNeeded(roomFor("low", 10, LOW_PRIVATE - 1, false))).toBe(false);
+    expect(reasons("abc", roomFor("low", 10, LOW_PRIVATE - 1, false))).toEqual([null, "private-room", "private-room"]);
+  });
+
+  it("the high tier two under its number: 2 fit, as private boards, whatever their names", () => {
+    const fit = importFit(candidates("aBcD"), roomFor("high", HIGH_SAVES - 2, 40));
+    expect(fit.rows.map((row) => [row.fits, row.reason, row.isPublic])).toEqual([
+      [true, null, false],
+      [true, null, false],
+      [false, "room", false],
+      [false, "room", false],
+    ]);
+    expect(fit.maxTicked).toBe(2);
+    // Every one of its boards private already: still plain room, never a word about a name or a display name.
+    expect(reasons("aBc", roomFor("high", HIGH_SAVES - 2, HIGH_SAVES - 2, false))).toEqual([null, null, "room"]);
+    expect(displayNameNeeded(roomFor("high", HIGH_SAVES, HIGH_SAVES, false))).toBe(false);
+  });
+
+  it("the high tier with room and a file of 3, one name unshowable: all 3 fit and nothing is left out", () => {
+    const fit = importFit(candidates("aBc"), roomFor("high", 10, 10));
+    expect(fit.rows.map((row) => row.fits)).toEqual([true, true, true]);
+    expect(fit.rows.map((row) => row.reason)).toEqual([null, null, null]);
+    expect(fit.allFit).toBe(true);
+    expect(fit.maxTicked).toBe(3);
+  });
+
+  it("the low tier with private room and a file of 3, one name unshowable: all 3 fit, that one as a private board", () => {
+    const fit = importFit(candidates("aBc"), roomFor("low", 10, 2));
+    expect(fit.rows.map((row) => [row.fits, row.isPublic])).toEqual([
+      [true, true],
+      [true, false],
+      [true, true],
+    ]);
+    expect(fit.allFit).toBe(true);
+  });
+
+  it("any candidate left out, for room, a name or private room, means not all fit", () => {
+    expect(importFit(candidates("abcd"), roomFor("free", 0)).allFit).toBe(false);
+    expect(importFit(candidates("aB"), roomFor("free", 0)).allFit).toBe(false);
+    expect(importFit(candidates("ab"), roomFor("low", 0, LOW_PRIVATE - 1, false)).allFit).toBe(false);
+  });
+
+  it("everything fits: every candidate fits and all of them can be ticked", () => {
+    const fit = importFit(candidates("abc"), roomFor("free", 0));
+    expect(fit.rows.every((row) => row.fits && row.reason === null)).toBe(true);
+    expect(fit.maxTicked).toBe(3);
+    expect(fit.allFit).toBe(true);
+    // No candidates at all: nothing is left out, and nothing can be ticked.
+    expect(importFit([], roomFor("free", 0))).toEqual({ rows: [], maxTicked: 0, allFit: true, needsDisplayName: false });
+  });
+
+  it("canTickMore: room for 2 and 2 ticked is no; unticking one is yes; a board left out for its name can never be ticked", () => {
+    const room = roomFor("free", FREE_SAVES - 2);
+    const list = candidates("abCd");
+    expect(canTickMore(list, new Set(["k0", "k1"]), room)).toBe(false);
+    expect(tickableKeys(list, new Set(["k0", "k1"]), room)).toEqual(new Set());
+    expect(canTickMore(list, new Set(["k0"]), room)).toBe(true);
+    // With one place open, either showable board may take it; the unshowable one never may.
+    expect(tickableKeys(list, new Set(["k0"]), room)).toEqual(new Set(["k1", "k3"]));
+    expect(tickableKeys(list, new Set(), room)).toEqual(new Set(["k0", "k1", "k3"]));
+    // Room for 2 and only a name the Shop can't show left to tick: nothing more can be ticked.
+    expect(canTickMore(candidates("A"), new Set(), room)).toBe(false);
+    // A tick on a board that is not in the list spends nothing.
+    expect(canTickMore(list, new Set(["nobody"]), room)).toBe(true);
+  });
+
+  it("a private board costs one saved place and one private place; a public board costs one saved place", () => {
+    // The low tier, 2 saved places left and 1 private place left.
+    const room = roomFor("low", LIMITS.low.savedBoards - 2, LOW_PRIVATE - 1);
+    // A private board, then a public one: both places are spent, and the private place is spent once.
+    expect(reasons("Abc", room)).toEqual([null, null, "room"]);
+    // Two that would be private: the second has no private place though a saved place is left for the public one.
+    expect(reasons("ABc", room)).toEqual([null, "name", null]);
+    // Two public boards spend the two saved places and no private one; the board after them is out of room both ways.
+    expect(reasons("abC", room)).toEqual([null, null, "room"]);
+    expect(tickableKeys(candidates("ABc"), new Set(["k2"]), room)).toEqual(new Set(["k0", "k1"]));
+    expect(tickableKeys(candidates("ABc"), new Set(["k0", "k2"]), room)).toEqual(new Set());
+  });
+
+  it("a board kept out twice over reports the reason more room would not cure", () => {
+    const room = roomFor("free", FREE_SAVES - 2);
+    // The fourth board's name can't be shown: it is told so, though the room was used before its turn.
+    expect(reasons("abcDe", room)).toEqual([null, null, "room", "name", "room"]);
+    // The same file with that name made showable: plain room.
+    expect(reasons("abcde", room)).toEqual([null, null, "room", "room", "room"]);
+    // No display name and a name the Shop can't show: the name is said first, since a display name alone would not cure it.
+    expect(reasons("Ab", roomFor("free", 0, 0, false))).toEqual(["name", "private-room"]);
+  });
+
+  it("a shaper over the plan's number has no room, and no count ever goes below none", () => {
+    const fit = importFit(candidates("ab"), roomFor("free", 12));
+    expect(fit.rows.map((row) => row.reason)).toEqual(["room", "room"]);
+    expect(fit.maxTicked).toBe(0);
+    expect(reasons("A", roomFor("low", 3, 20))).toEqual(["name"]);
+  });
+
+  it("an import's totals carry the boards left out, in order", () => {
+    expect(NO_IMPORT_TOTALS.leftOut).toEqual([]);
+    const a = { added: 1, alreadyThere: 0, copies: 0, failed: ["x"], leftOut: [{ name: "One", reason: "room" as const }] };
+    const b = { added: 2, alreadyThere: 1, copies: 1, failed: [], leftOut: [{ name: "Two", reason: "name" as const }] };
+    // A call that left nothing out says nothing about it, and the totals keep what they had.
+    expect(addImportTotals(a, { added: 0, alreadyThere: 0, copies: 0, failed: [] })).toEqual(a);
+    expect(addImportTotals(a, b)).toEqual({
+      added: 3,
+      alreadyThere: 1,
+      copies: 1,
+      failed: ["x"],
+      leftOut: [
+        { name: "One", reason: "room" },
+        { name: "Two", reason: "name" },
+      ],
+    });
   });
 });

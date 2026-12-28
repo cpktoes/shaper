@@ -11,6 +11,11 @@
  *    copies box starts off for every file.
  * 3. Import sends the boards a few at a time (`importBatches`, PC16), each call adding only what isn't
  *    on the account; Cancel sends nothing. The page ends with one plain line of what happened.
+ *
+ * Phase 28 (plan 28-05): with a saved-board limit in force the server can leave boards out, and names them. Their
+ * names are carried through the totals and, until plan 28-09 draws its own list, stand in the done line where boards
+ * that could not be added are already listed (`doneLineTotals`). A call the server stops for any reason but a
+ * signed-out one ends in the failure line below, the stop for a missing display name included.
  */
 
 import { useRef, useState } from "react";
@@ -27,6 +32,7 @@ import {
 import { BOARD_FILE_MAX_BYTES } from "@/lib/models/board-file";
 import {
   ImportDesignsView,
+  doneLineTotals,
   type ImportPreview,
   type ImportStatus,
   type ImportStep,
@@ -139,7 +145,9 @@ export function ImportDesignsSection() {
       sent += batch.length;
       setProgress(sent);
     }
-    stopWith(COPY.done(totals), totals.failed.length > 0 ? "warning" : "plain");
+    // A board left out is said in the warning ink, like one that couldn't be read.
+    const anyNotAdded = doneLineTotals(totals).failed.length > 0;
+    stopWith(COPY.done(doneLineTotals(totals)), anyNotAdded ? "warning" : "plain");
   };
 
   const handleCancel = () => {
