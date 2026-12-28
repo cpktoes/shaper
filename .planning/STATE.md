@@ -5,10 +5,10 @@ milestone_name: Turn on Pro
 current_phase: 28
 current_phase_name: Saved-Board Limits That Never Take a Board Away
 status: executing
-stopped_at: Phase 29 planned and checked (12 plans, 6 waves), next /gsd-execute-phase 29. Phase 28 built, phone checks running, then the founder walks 28-WALK.md
+stopped_at: Phase 29 planned and checked (12 plans, 6 waves), next /gsd-execute-phase 29. Phase 28 built and checked, the founder walks 28-WALK.md
 last_updated: "2026-12-28T06:57:14.314Z"
-last_activity: 2026-12-27
-last_activity_desc: Phase 28 building, 12 of 12 plans done
+last_activity: 2026-12-28
+last_activity_desc: Phase 28 built and checked, waiting for the founder's walk
 progress:
   total_phases: 9
   completed_phases: 4
@@ -30,10 +30,10 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 
 Phase: 28 (Saved-Board Limits That Never Take a Board Away) — EXECUTING
 Plan: 12 of 12
-Status: Executing Phase 28
-Last activity: 2026-12-27 — Phase 28, 12 of 12 plans done (all built, reviewed and security-checked; closing checks running)
+Status: Phase 28 built and checked, waiting for the founder's walk (28-UAT.md)
+Last activity: 2026-12-28 — Phase 28's closing checks done; verification 4/4, human_needed
 
-Progress: [███░░░░░░░] 33% (v1.8, 3 of 9 phases)
+Progress: [████░░░░░░] 44% (v1.8, 4 of 9 phases)
 
 ## Performance Metrics
 
@@ -758,9 +758,9 @@ Items acknowledged and carried forward from previous milestone close:
 ## Session Continuity
 
 Last session: 2026-12-28T06:57:14.102Z
-Stopped at: Phase 29 context gathered; research under way. Phase 28 built, closing checks running
+Stopped at: Phase 28 built and checked, waiting for the founder's walk. Phase 29 planned (12 plans, 6 waves)
 Resume file: .planning/phases/29-paying-checkout-managing-a-plan-and-the-emails/29-CONTEXT.md
-Next action: the founder walks 28-WALK.md once Phase 28's closing checks are green; Phase 29 research, then its plans
+Next action: the founder walks 28-WALK.md; /gsd-execute-phase 29 on his yes
 
 ## Operator Next Steps
 

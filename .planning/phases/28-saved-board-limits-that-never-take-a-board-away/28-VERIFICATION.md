@@ -1,22 +1,16 @@
 ---
 phase: 28-saved-board-limits-that-never-take-a-board-away
 verified: 2026-12-28T06:30:00Z
-status: gaps_found
-score: 3/4 success criteria verified (criterion 2 partial)
+status: human_needed
+score: 4/4 success criteria verified
 behavior_unverified: 0
 overrides_applied: 0
-gaps:
-  - truth: "SC2: a shaper at the limit is told plainly why and how to make room (upgrade on the pricing page, or delete a board), on every path, Import my designs included"
-    status: partial
-    reason: "Import my designs says how much room the plan has and links See Plans, but no sentence on that path ever says that deleting a board makes room. On the EPIC plan, which has no plan above it, no way to make room is said at all. Save, Duplicate, Open as a Copy and Open as a Board all say both ways."
-    artifacts:
-      - path: "components/account/your-data-copy.ts"
-        issue: "Lines 84-86 (count line), 98 (row word 'No room left.'), 126 ('No room left on your plan:') never mention deleting a board"
-      - path: "components/account/import-designs-view.tsx"
-        issue: "Lines 425-450 draw the count line with See Plans only, and nothing when there is no plan above"
-    missing:
-      - "One sentence on the Import section, shown when the file holds more than fits, saying that deleting a board on the rack makes room (with See Plans where there is a plan above)"
-      - "Its row in 28-WORDS.md and the word test that holds it"
+re_verification:
+  previous_status: gaps_found
+  previous_score: 3/4
+  gaps_closed:
+    - "Import my designs says that deleting boards from the rack makes room, with See Plans where a plan stands above (98bafb4b, 4cedeeb4)"
+  gaps_remaining: []
 human_verification:
   - test: "Walk 28-WALK.md: FAIR at and over the number (computer)"
     expected: "Heading, strip, window before the name box, Save as a File, over-number line, nothing taken away"
@@ -42,31 +36,23 @@ human_verification:
 
 **Phase Goal:** Each tier saves up to its number of boards and private boards, checked on the server wherever a board is made, and dropping a tier or cancelling never deletes, hides or publishes a board, behind the switch until go-live.
 **Verified:** 2026-12-27 (Pacific), at HEAD 2da6c75d against 06c197c3
-**Status:** gaps_found (one narrow wording gap; otherwise only the founder's walk remains)
-**Re-verification:** No
+**Status:** human_needed (the one gap is closed; only the founder's walk remains)
+**Re-verification:** 2026-12-28, by the orchestrator, of the one gap only
 
 ## Success criteria
 
 | # | Criterion | Status | Evidence |
 |---|-----------|--------|----------|
 | 1 | FAIR 3 all public; GOOD 25 with 5 private; EPIC 100, private by default | VERIFIED | Numbers only in `lib/entitlements/tier-table.ts:92-96`. Rule `lib/entitlements/board-limits.ts:56-77`. Statements `lib/db/board-writes.ts:68-101` (owner lock, insert only under the number), `:132-145` (go private). Save `app/design/actions.ts:261-330`, copy `:510-545`, Make Private `:700-730`, Import `app/actions/account.ts:284-362`. Race proof on the development database: 28-04-SUMMARY (orchestrator's run) |
-| 2 | Told why and how to make room on every path; server refuses when the page is bypassed | PARTIAL | Server refusal: verified on every path; no action takes a count, plan or visibility from the page. Save and both Opens-as-a-new-board: `components/design/design-store.tsx:2163-2180`, window `components/limits/board-limit-window.tsx:93-137`, words `components/limits/limit-copy.ts:88-101`. Duplicate: `components/setup/board-rack.tsx:450-458`, `limit-copy.ts:114-127`. Import: room and See Plans only, never "delete a board" (see Gap) |
+| 2 | Told why and how to make room on every path; server refuses when the page is bypassed | VERIFIED (was partial) | Server refusal: verified on every path; no action takes a count, plan or visibility from the page. Save and both Opens-as-a-new-board: `components/design/design-store.tsx:2163-2180`, window `components/limits/board-limit-window.tsx:93-137`, words `components/limits/limit-copy.ts:88-101`. Duplicate: `components/setup/board-rack.tsx:450-458`, `limit-copy.ts:114-127`. Import: the count line says to delete boards from the rack, with See Plans (98bafb4b) |
 | 3 | After a drop every board opens, edits and prints; private stays private; nothing deleted, hidden or published | VERIFIED | Update paths ask no limit (`app/design/actions.ts:335-372` save over; rename, lock, delete name no part of it). The only new writes are inserts and `guardedGoPrivate`, which writes `isPublic: false` at the owner's press. `lib/db/board-limits-source.test.ts` lists every write site. No print file was changed for limits |
 | 4 | 100 boards open the home page and rack on a phone without a long wait, measured | VERIFIED | Server sends each board's numbers (`lib/models/rack-models.ts:152-168`), page works out art only (`components/setup/use-rack-boards.ts`). 28-06-SUMMARY, orchestrator's run: 100 boards 1.2 s after 3 (limit 2.0 s), longest freeze 0.43 s (limit 1.0 s), emulated phone |
 
-**Score:** 3/4 verified, 1 partial.
+**Score:** 4/4 verified.
 
-## Gap
+## Gap (closed)
 
-Import my designs is the one path that does not say deleting a board makes room. The shaper reads "The FAIR plan has room for 1. See Plans", "No room left." and "No room left on your plan:". On EPIC they read "no room left" with no way forward. D-09 does not ask for the sentence, and the founder's picture of the import list is not in the repo, so this may be what he picked. If so, accept it with:
-
-```yaml
-overrides:
-  - must_have: "SC2: a shaper at the limit is told plainly why and how to make room (upgrade on the pricing page, or delete a board), on every path, Import my designs included"
-    reason: "The import list follows the founder's picture (D-09): the room there is and See Plans are enough"
-    accepted_by: "{name}"
-    accepted_at: "{ISO timestamp}"
-```
+The first pass found that Import my designs never said deleting a board makes room. 98bafb4b added the sentence to the count line, for EPIC too, and says over Import that the boards will be in the Shop. 4cedeeb4 says the same for a single board (D-25). The words are in `28-WORDS.md` and held by `components/limits/phase28-words.test.ts`. Seen on the iPhone engine 2026-12-28.
 
 ## Founder's rulings
 
@@ -100,21 +86,28 @@ All of D-01 to D-24 were checked against the code. None is missing or partly don
 | Debt markers added by the phase (TBD, FIXME, XXX, TODO, HACK) | none |
 | Production-build browser run at 426cfcb6 (orchestrator's) | exit 0, 105 passed, 9 skipped by their own rules |
 | Phase walks on desktop, iPhone and Android (28-11-SUMMARY) | on record |
-| Full browser suite (orchestrator's) | pending, not passed |
+| Production-build browser run on the finished code (orchestrator's) | exit 0, 105 passed, 9 skipped by their own rules |
+| Full browser suite (orchestrator's), in parts on the test server | every test has passed, with one exception below |
 
-The production run predates two later source changes: the log lines in `app/design/actions.ts` and one sentence in `components/limits/limit-copy.ts`. No probes are declared.
+No probes are declared.
+
+The full suite's parts ran on different commits: desktop at 426cfcb6, the iPhone at d8e9efeb, Android at fbe4fd1f. The Import page's checks were run again after its wording changed (59 passed, 7 skipped).
+
+- **The exception:** `brd-fit-preview` b10 on the iPhone wants the blank suggestions within 5 s of picking a board file. The test server takes 11.6 to 13.1 s when quiet. The code from before this phase (06c197c3) takes 12.1 to 15.6 s on the same server, and the finished code's production build takes 2.8 s and passes 3 of 3. So it is the test server's speed, older than this phase.
+- **Time limits:** seven long walks (three on the desktop, four on the iPhone) ran past 30 s twice on a busy Mac and passed twice each with 120 s. So did the 500-board Import checks, which now have their own limit (5a12bf77). One rail-lift unit test ran past 5 s once and passed alone twice, 12 of 12.
+- **Not explained:** `fit-defaults` on Android found App Default Settings' Done button off the screen twice, in a second run started beside the iPhone one. It passed in the main run and 6 of 6 alone.
 
 ## Requirements
 
 | Requirement | Status |
 |---|---|
 | LIMIT-01 | Satisfied |
-| LIMIT-02 | Satisfied except the Import "delete a board" sentence |
+| LIMIT-02 | Satisfied |
 | LIMIT-03 | Satisfied |
 
 ## Worth telling the founder (not gaps)
 
-- With charging on, Import's "add as copies" puts a copy of a private board in the Shop on FAIR and GOOD without saying so. Import has added boards as public since before this phase, and D-13 covers Duplicate only (`app/actions/account.ts:322`).
+- Settled since: Import now says when the boards it adds will be in the Shop (D-25).
 - No limit applies on Vercel preview copies, which read the real boards. His walk list asks him to check they need a Vercel sign-in.
 
 ## Human verification
