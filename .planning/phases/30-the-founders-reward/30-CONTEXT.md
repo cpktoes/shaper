@@ -36,6 +36,15 @@ AFTER-06 (30 days to come back) and AFTER-07 (a mark on their boards).
 - **D-08: The shapers he marked Pro by hand keep EPIC for nothing, with no end date.** (26-CONTEXT) They are early users too, so if one is
   ever taken off that mark they are owed the early user's price inside the 60 days.
 - **D-09: He runs every step on production himself,** and the backfill reads its count back. No agent does.
+- **D-17: Both windows before Stripe's page carry one more line, with a link, naming the Terms of Service by their date.** It reads "Our Terms
+  of Service, dated [day], apply to your plan." For every buyer, not only early users, in the first plan's window and the move up's. It is
+  part of the words that are stored and versioned. The day is read from the terms page itself (the Effective date line of
+  `content/legal/terms.md`), never typed twice, and a test holds the two together. The link opens /terms in a new tab, so the window and a
+  ticked box are not lost. Changing the terms' date then changes the words' version, on purpose. (2026-12-29: "yes to the first three";
+  the notice to shapers waits for this line)
+- **D-18: The words beside the box say that the plan renews.** For a first plan: "I agree that my plan renews until I cancel, and I ask for
+  it to start now." For every buyer. The move-up window's box takes the matching sentence, proposed in plan 30-04 and his to mark up: "I
+  agree that my EPIC plan renews until I cancel, and I ask for it to start now." (2026-12-29: "yes to the first three")
 
 ### Defaults he was not asked about
 He is told of them, sees them at his look, and may overturn any.
