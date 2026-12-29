@@ -193,3 +193,18 @@ None. No app code changed. The walk sheet and the to-do hold no key, secret, web
 - Commits `a99b7bcc`, `bd1d95f9` and `d8a4ff7e` are in the branch's history.
 - STATE.md, ROADMAP.md, REQUIREMENTS.md, 29-CONTEXT.md, the legal pages and 29-09's files are untouched.
 - "Passed" here means the plan's files and commits are as described. The unit suite still has the one failing rule under "Read first".
+
+## The gate again, on the code with the review's fixes (2026-12-28)
+
+| Check | Result |
+|---|---|
+| Unit tests over billing, contact, database, plans, account, sign-in, Shop and every component | 8,321 passed, 2 skipped, 7 failed while the Mac slept; the six files holding those 7 then passed whole, 680 of 680 |
+| Type check and lint | both exit 0 (3 lint warnings, no errors) |
+| Production build and `e2e/prod/` | 117 passed, 9 skipped, exit 0 |
+| The seven browser specs on desktop, iphone and android, two at a time | 287 passed, 108 skipped, 13 failed |
+| Those 13, one at a time, with the same tests on all three | 31 passed, 20 skipped, exit 0 |
+
+The 13 did not repeat. The dev server logged full page reloads and chunks that failed to load during the first run, which
+fits the pages that were sent back or timed out. In two of them (`billing.spec.ts` b1, `pricing.spec.ts` p4) the page went
+back to the pricing page instead of on to payment. That was not traced further. The real step to Stripe's page is on the
+second sitting's walk, and on a production build it is Phase 32's to see.
