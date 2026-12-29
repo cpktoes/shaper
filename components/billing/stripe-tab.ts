@@ -12,7 +12,8 @@
  *
  * **Without a tab, this tab goes, as it always did**: where the browser blocks it, where the tab was closed before the
  * address came, and in the app installed on a Home Screen or a computer. An installed app has no tabs, and what it does
- * with one, and whether it notices the shaper coming back from it, is not known. The same where the shaper took the empty
+ * with one, and whether it notices the shaper coming back from it, is not known. (A browser that fills the whole screen is
+ * still a browser, and gets its tab.) The same where the shaper took the empty
  * tab to another site before the address came: a browser then refuses to let its link be cut, so that tab is closed, since
  * left open it could move a tab that is about to be on Stripe's page. A press never ends in nothing: one of these buttons
  * is how a plan is cancelled.
@@ -22,7 +23,7 @@
  * Both live in this tab's own memory and nothing is kept.
  */
 
-import { readRunningInstalled } from "@/components/install/use-install-advice";
+import { readInAppWindow } from "@/components/install/use-install-advice";
 
 /** When this tab last opened Stripe's page beside it, or null for never. */
 let openedMs: number | null = null;
@@ -33,7 +34,7 @@ const readers = new Set<() => void>();
 /** An empty tab for Stripe's page, or null where this tab must go instead. Call it inside the press, before any wait. */
 export function openStripeTab(): Window | null {
   try {
-    if (readRunningInstalled()) return null;
+    if (readInAppWindow()) return null;
     const tab = window.open("", "_blank");
     // A browser inside another app may have no second tab to give and hand back the app's own: that is no tab.
     return tab === window ? null : tab;

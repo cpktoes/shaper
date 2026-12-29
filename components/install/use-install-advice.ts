@@ -25,13 +25,15 @@ import {
 import { installAdvice, type InstallWay } from "@/lib/install/install-way";
 import { installOffer, noInstallOffer, openInstallOffer, subscribeInstallOffer } from "./install-offer";
 
-/** Every display mode an installed app can run in: any match means the shaper is already in the app. */
-const INSTALLED_DISPLAY_MODES = [
-  "(display-mode: standalone)",
-  "(display-mode: fullscreen)",
-  "(display-mode: minimal-ui)",
-  "(display-mode: window-controls-overlay)",
-] as const;
+/** The display modes only an installed app runs in. */
+const APP_WINDOW_MODES = ["(display-mode: standalone)", "(display-mode: minimal-ui)", "(display-mode: window-controls-overlay)"] as const;
+
+/**
+ * Every display mode an installed app can run in: any match is taken to mean the shaper is already in the app. A plain
+ * browser that fills the whole screen says "fullscreen" as well, and only goes without the install note until it is a
+ * window again.
+ */
+const INSTALLED_DISPLAY_MODES = [...APP_WINDOW_MODES, "(display-mode: fullscreen)"] as const;
 
 /** The browser's own facts never change while a page is open, so their subscription never fires. */
 function subscribeNever(): () => void {
@@ -62,11 +64,23 @@ function subscribeRunningInstalled(onStoreChange: () => void): () => void {
   };
 }
 
-/** Whether the page is running as the installed app. In the browser only. `components/billing/stripe-tab.ts` asks it too. */
-export function readRunningInstalled(): boolean {
+function runsInOneOf(modes: readonly string[]): boolean {
   // The iPhone's own flag, true in a Home Screen app on older iOS that never matched a display mode.
   const iosStandalone = (navigator as Navigator & { standalone?: boolean }).standalone === true;
-  return iosStandalone || INSTALLED_DISPLAY_MODES.some((query) => window.matchMedia(query).matches);
+  return iosStandalone || modes.some((query) => window.matchMedia(query).matches);
+}
+
+/** Whether the page is running as the installed app. In the browser only. */
+function readRunningInstalled(): boolean {
+  return runsInOneOf(INSTALLED_DISPLAY_MODES);
+}
+
+/**
+ * Whether the page is in an installed app's own window, which has no tabs, and not merely in a browser that fills the
+ * whole screen, which has them. In the browser only. `components/billing/stripe-tab.ts` asks it.
+ */
+export function readInAppWindow(): boolean {
+  return runsInOneOf(APP_WINDOW_MODES);
 }
 
 function serverRunningInstalled(): boolean {

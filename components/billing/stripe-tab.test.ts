@@ -29,14 +29,14 @@ function strayTab(): PretendTab {
 }
 
 /** The module with nothing remembered, on a browser that opens `tab` and runs as an installed app or not. */
-async function browser({ tab = null as PretendTab | "this window" | null, displayMode = false, homeScreen = false, throws = false, noMatchMedia = false } = {}) {
+async function browser({ tab = null as PretendTab | "this window" | null, displayMode = "browser", homeScreen = false, throws = false, noMatchMedia = false } = {}) {
   vi.resetModules();
   const open = vi.fn(() => {
     if (throws) throw new Error("no tabs here");
     return tab === "this window" ? window : tab;
   });
   const assign = vi.fn();
-  const matchMedia = noMatchMedia ? undefined : () => ({ matches: displayMode });
+  const matchMedia = noMatchMedia ? undefined : (query: string) => ({ matches: query === `(display-mode: ${displayMode})` });
   vi.stubGlobal("window", { open, location: { assign }, matchMedia, addEventListener: vi.fn() });
   vi.stubGlobal("navigator", { standalone: homeScreen });
   return { open, assign, ...(await import("./stripe-tab")) };
@@ -60,11 +60,21 @@ describe("an empty tab, inside the press", () => {
 
   it.each([
     ["on an iPhone's Home Screen", { homeScreen: true }],
-    ["installed anywhere else", { displayMode: true }],
+    ["installed anywhere else", { displayMode: "standalone" }],
+    ["installed with a small bar", { displayMode: "minimal-ui" }],
+    ["installed with its buttons in the title bar", { displayMode: "window-controls-overlay" }],
   ])("is never opened in the app %s", async (_where, how) => {
     const { open, openStripeTab } = await browser({ tab: pretendTab(), ...how });
     expect(openStripeTab()).toBeNull();
     expect(open).not.toHaveBeenCalled();
+  });
+
+  it("is opened in a browser that fills the whole screen, which names itself as an installed app might", async () => {
+    // Measured in Chromium, 2026-12-29: a full-screen window matches "fullscreen" and no longer "browser".
+    const tab = pretendTab();
+    const { open, openStripeTab } = await browser({ tab, displayMode: "fullscreen" });
+    expect(openStripeTab()).toBe(tab);
+    expect(open).toHaveBeenCalledTimes(1);
   });
 
   it("is none where the browser blocks it, by saying nothing or by refusing", async () => {
