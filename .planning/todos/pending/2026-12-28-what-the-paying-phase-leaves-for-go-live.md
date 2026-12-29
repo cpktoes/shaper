@@ -81,6 +81,19 @@ The founder does each of these, in Stripe's live dashboard. They are the sandbox
 - [ ] **Limits, paying and the Shop's rude-name fix go live together** (an agent pushes on the founder's word). The three are
       on this branch: Phase 28's saved-board limits, Phase 29's paying, and the quick task of 2026-12-28.
 
+## Found by the code review and the security check, small, to settle before charging opens
+
+None can happen while the switch is off or at interim. `29-REVIEW.md` and `29-SECURITY.md` have the detail.
+
+- [ ] **A payment nobody hears about** (IN-06; an agent). If a shaper pays in another tab in the second their account is being
+      deleted, Stripe's message names nobody we know and is ignored. Send the founder a note instead.
+- [ ] **"Refunded before" is lost when an account is deleted** (IN-07; the founder says whether it matters). His rule is one
+      refund for each shaper. Someone who deletes the account and signs up again reads as never refunded.
+- [ ] **A wrong Stripe key must not empty a shaper's plan** (UF-10; an agent). The check that reads a plan back takes Stripe's
+      "no such customer" to mean "no plan". Stripe says the same to a key of the wrong kind. Deleting an account is already
+      guarded against this, and reading a plan is not.
+- [ ] **For the privacy page (Phase 31):** Stripe is also sent the account's sign-in id and the number of the agreement.
+
 ## Phase 32: to see with test money on a production build
 
 An agent sets these up and the founder walks them, beside what LAUNCH-01 already names.
@@ -95,6 +108,8 @@ An agent sets these up and the founder walks them, beside what LAUNCH-01 already
 
 ## To keep an eye on
 
+- **Refunding by hand: any full refund ends the whole plan.** That includes refunding only the small charge for moving up. To
+  give back that charge and leave the plan running, refund a part of it, not all.
 - **The EU's withdrawal button and the UK's rules from 1 January 2027.** The founder accepted both (D-11): selling opens in
   every country, relying on Stripe. Stripe's support could not say who carries either. Look again if Stripe ever says that
   it does not. Nothing is built for either.
