@@ -153,3 +153,12 @@ No other file was touched. No package was installed. Nothing here is a stand-in 
 - `0a27463a` fix(29-09): Ctrl-C just as Stripe's tool answers stops before either program starts
 - `18d8dc44` docs(29-09): the start script, how it was checked and what is left
 - `4683964b` fix(29-09): the start script's helper no longer spells the plans' switch in code
+
+## The first real start (2026-12-28)
+
+The founder's first start stopped at once: Stripe's tool 1.57.0 will not listen unless it is told which messages to pass
+on (`must specify events to forward using --events, --all-snapshot, or --all-thin`). The script now gives it the app's own
+list, `STRIPE_EVENTS` in `lib/billing/webhook.ts`: the same eight the live address will be sent. Started again for real on
+port 3105: the app came up, the tool said it was ready with its signing value struck out, the pricing page answered 200, an
+unsigned message was refused with 400, and no signing value showed anywhere in the output. No message from Stripe itself
+had arrived yet; the founder's sitting shows that.

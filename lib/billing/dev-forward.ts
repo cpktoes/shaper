@@ -17,10 +17,12 @@
  * Test money only. The tool is never passed its live flag, and the script refuses to run with that flag in its own
  * arguments or with a live key anywhere in its settings.
  *
- * No SDK, no framework and nothing of the machine's is imported here: only the price list's own check of a key.
+ * No SDK, no framework and nothing of the machine's is imported here: only the price list's own check of a key and the
+ * app's own list of the messages it takes.
  */
 
 import { STRIPE_KEY_ENV, classifyStripeKey } from "./stripe-catalog";
+import { STRIPE_EVENTS } from "./webhook";
 
 /** The address the app answers Stripe at (`app/api/webhooks/stripe/route.ts`). */
 export const STRIPE_WEBHOOK_PATH = "/api/webhooks/stripe";
@@ -247,9 +249,13 @@ export function shownPath(path: string, home: string | undefined): string {
 /** Where Stripe's tool is installed when it is not on the PATH, as the founder would type it. */
 const TOOL_HOME_SHOWN = `~/${TOOL_HOME_PLACE}`;
 
-/** What Stripe's tool is started with to listen and pass messages on to the app. Never its live flag. */
+/**
+ * What Stripe's tool is started with to listen and pass messages on to the app. Never its live flag. The tool refuses
+ * to listen unless it is told which messages to pass on (the founder's first start, 2026-12-28), so it is given the
+ * app's own list: the same ones the live site's address will be sent.
+ */
 export function listenArgs(port: number): string[] {
-  return ["listen", "--forward-to", forwardAddress(port)];
+  return ["listen", "--events", STRIPE_EVENTS.join(","), "--forward-to", forwardAddress(port)];
 }
 
 /** What the script was asked to do, or why it refuses before doing anything. */

@@ -30,6 +30,11 @@ import {
 } from "./dev-forward";
 import { TIERS_LIVE_ENV } from "@/lib/entitlements/reader";
 
+/** The eight messages the app takes, written out: Stripe's tool will not listen without being told which to pass on. */
+const EVENTS =
+  "checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted," +
+  "invoice.paid,invoice.payment_failed,charge.refunded,charge.dispute.created";
+
 /**
  * The start line for a sitting with test money (Phase 29, plan 29-09, threat T-29-52): one line the founder types that
  * starts the app with Stripe's test messages reaching it. The value Stripe signs those messages with is taken from
@@ -325,7 +330,7 @@ describe("liveKeySettingIn: a live key anywhere in the settings", () => {
 describe("what Stripe's tool is asked to do", () => {
   it("is asked for its signing value with its own option, and to listen and forward, and nothing more", () => {
     expect(PRINT_SECRET_ARGS).toEqual(["listen", "--print-secret"]);
-    expect(listenArgs(3000)).toEqual(["listen", "--forward-to", "localhost:3000/api/webhooks/stripe"]);
+    expect(listenArgs(3000)).toEqual(["listen", "--events", EVENTS, "--forward-to", "localhost:3000/api/webhooks/stripe"]);
   });
 
   it("is never passed its live flag", () => {
@@ -611,7 +616,7 @@ describe("runDevForward: a real start, with made-up programs", () => {
     const { deps, toolCalls, interrupt } = rig();
     const run = runDevForward(deps);
     await settle();
-    expect(toolCalls.map((call) => call.args)).toEqual([["listen", "--print-secret"], ["listen", "--forward-to", "localhost:3000/api/webhooks/stripe"]]);
+    expect(toolCalls.map((call) => call.args)).toEqual([["listen", "--print-secret"], ["listen", "--events", EVENTS, "--forward-to", "localhost:3000/api/webhooks/stripe"]]);
     for (const call of toolCalls) {
       expect(call.tool).toBe(TOOL);
       expect(JSON.stringify(call.args)).not.toContain("whsec");
@@ -799,7 +804,7 @@ describe("the start script itself (scripts/stripe-dev.ts), read as text", () => 
 
   it("the helper imports no SDK, no framework and nothing of the machine's", () => {
     const imports = [...helper.matchAll(/\bfrom\s*["']([^"']+)["']/g)].map((match) => match[1]);
-    expect(imports).toEqual(["./stripe-catalog"]);
+    expect(imports).toEqual(["./stripe-catalog", "./webhook"]);
     expect(helper).not.toMatch(/\bprocess\.(?:env|exit|argv|on|once|stdout|stderr|kill|cwd|execPath)\b/);
     expect(helper).not.toMatch(/\bconsole\.(?:log|error|warn|info)\b/);
   });
