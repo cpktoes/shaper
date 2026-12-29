@@ -44,7 +44,7 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { openPortal, readMyPlan, type MyPlanResult, type OpenPortalResult } from "@/app/actions/billing";
 import { YOUR_DATA_CLASSES as CLASSES } from "@/components/account/your-data-classes";
-import { goToStripe, onPlanReadAgain, openStripeTab } from "@/components/billing/stripe-tab";
+import { closeStripeTab, goToStripe, onPlanReadAgain, openStripeTab } from "@/components/billing/stripe-tab";
 import { YourPlanDialog } from "@/components/billing/your-plan-dialog";
 import { BILLING_COPY } from "@/lib/billing/billing-copy";
 import { fixedPlanView, planButtonsOf, planViewDayText, type PlanButton, type PlanView, type PortalPage } from "@/lib/billing/plan-view";
@@ -195,7 +195,7 @@ export function YourPlanPage({
     pressed.current = false;
     setWaiting(null);
     if (result.kind === "go") return;
-    tab?.close();
+    closeStripeTab(tab);
     setSaid(SAID[result.kind]);
   };
 

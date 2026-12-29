@@ -24,7 +24,9 @@
  * shaper comes back by changing tabs, often in under thirty seconds, and Stripe's own message about what they did there
  * may not have arrived. So the first return after such a press, however late, and every return for ten minutes after it
  * reads the plan from Stripe itself, whatever the quiet check's thirty seconds say. More than the first, because the words
- * on where to press at Stripe stand in the app: a shaper may come back to read them before anything is changed.
+ * on where to press at Stripe stand in the app: a shaper may come back to read them before anything is changed. Never
+ * twice within two seconds, though, unless Stripe has been opened again in between: a window hears of one return more than
+ * once, and gets the keyboard back for other reasons too.
  *
  * **The channel.** A tab that has just found the shaper's new plan says so on one named channel, and this browser's
  * other tabs read their pages again. The message says nothing: each tab asks the server for itself.
@@ -46,6 +48,9 @@ export const PLAN_CHECK_EVERY_MS = 30_000;
 
 /** For this long after Stripe's page was opened in a tab of its own, every return to the app reads the plan from Stripe. */
 export const STRIPE_VISIT_MS = 10 * 60_000;
+
+/** Two returns closer together than this are one return. */
+export const STRIPE_READ_APART_MS = 2_000;
 
 /**
  * Pages nobody is working on a board at, so none is a place to come back to: the plans page, Terms, Privacy and
@@ -91,6 +96,7 @@ export function planCheckDue(nowMs: number, lastMs: number | null): boolean {
 export function stripeReadDue(nowMs: number, openedMs: number | null, readMs: number | null): boolean {
   if (openedMs === null) return false;
   if (readMs === null || readMs < openedMs) return true;
+  if (nowMs - readMs < STRIPE_READ_APART_MS) return false;
   return nowMs - openedMs < STRIPE_VISIT_MS;
 }
 

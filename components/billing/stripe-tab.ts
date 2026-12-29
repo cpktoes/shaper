@@ -12,8 +12,10 @@
  *
  * **Without a tab, this tab goes, as it always did**: where the browser blocks it, where the tab was closed before the
  * address came, and in the app installed on a Home Screen or a computer. An installed app has no tabs, and what it does
- * with one, and whether it notices the shaper coming back from it, is not known. A press never ends in nothing: one of
- * these buttons is how a plan is cancelled.
+ * with one, and whether it notices the shaper coming back from it, is not known. The same where the shaper took the empty
+ * tab to another site before the address came: a browser then refuses to let its link be cut, so that tab is closed, since
+ * left open it could move a tab that is about to be on Stripe's page. A press never ends in nothing: one of these buttons
+ * is how a plan is cancelled.
  *
  * **Coming back.** This file remembers when it last opened Stripe, so the next returns to the app's tab read the plan from
  * Stripe itself (`components/billing/plan-return.tsx`), and it carries the word from there to an open Your plan page.
@@ -30,21 +32,37 @@ const readers = new Set<() => void>();
 
 /** An empty tab for Stripe's page, or null where this tab must go instead. Call it inside the press, before any wait. */
 export function openStripeTab(): Window | null {
-  if (readRunningInstalled()) return null;
   try {
-    return window.open("", "_blank");
+    if (readRunningInstalled()) return null;
+    const tab = window.open("", "_blank");
+    // A browser inside another app may have no second tab to give and hand back the app's own: that is no tab.
+    return tab === window ? null : tab;
   } catch {
     return null;
   }
 }
 
+/** Closes the tab, where there is one and it can be closed. It never throws, so whatever the page does next is done. */
+export function closeStripeTab(tab: Window | null): void {
+  try {
+    tab?.close();
+  } catch {
+    // Not the app's to close.
+  }
+}
+
 /** Sends the browser to Stripe's page: in `tab`, or in this one where there is none. Answers which of the two went. */
 export function goToStripe(tab: Window | null, url: string): "beside" | "here" {
-  if (tab !== null && !tab.closed) {
-    tab.opener = null;
-    tab.location.replace(url);
-    openedMs = Date.now();
-    return "beside";
+  try {
+    if (tab !== null && !tab.closed) {
+      tab.opener = null;
+      tab.location.replace(url);
+      openedMs = Date.now();
+      return "beside";
+    }
+  } catch {
+    // No longer the app's to send: it is on another site, or is no real tab (see the header).
+    closeStripeTab(tab);
   }
   window.location.assign(url);
   return "here";

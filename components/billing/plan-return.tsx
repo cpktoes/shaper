@@ -158,7 +158,9 @@ export function PlanReturn() {
         lastAsked.current = nowMs;
         const read = await refreshMyPlan().catch(() => null);
         reading.current = false;
-        // Signed out, or payment is not open here: nothing to read again.
+        // Signed out somewhere else: an open Your plan page reads itself, and stops showing the last account's plan.
+        if (read?.kind === "sign-in") planReadAgain();
+        // Signed out, or payment is not open here: nothing else to read again.
         if (gone || read?.kind === "sign-in" || read?.kind === "not-open") return;
         readAgain();
         return;
