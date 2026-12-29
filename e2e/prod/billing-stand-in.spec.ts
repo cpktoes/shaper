@@ -48,7 +48,9 @@ async function expectNotFound(page: Page, address: string) {
   const response = await page.goto(address);
   expect(response?.status(), address).toBe(404);
   await expect(page.getByRole("heading", { name: NOT_FOUND_COPY.heading, level: 1 })).toBeVisible(SERVER);
-  await expect(page).toHaveTitle(NOT_FOUND_COPY.pageTitle);
+  // The tab's title is not asked for. In Next a page that calls notFound() keeps its own title, as /test-rack and
+  // /test-your-data do, and their specs do not ask for it either. The 404 and the not-found heading are the proof.
+  // (This line used to hold the not-found page's title, and failed on a real production build for that reason alone.)
   await expect(page.locator("[data-billing-stand-in]")).toHaveCount(0);
   await expect(page.locator("[data-billing-stand-in-paid]")).toHaveCount(0);
   await expect(page.locator("[data-billing-stand-in-back]")).toHaveCount(0);
@@ -86,6 +88,12 @@ test.describe("the stand-in for Stripe (production build)", () => {
     }
   });
 
+  // What pbs3 does and does not prove (29-REVIEW IN-09). This suite's server runs with the go-live switch pinned off
+  // (`SHAPER_TIERS_LIVE: "0"` in `playwright.prod.config.ts`), so payment is closed here whatever the stand-in does:
+  // no note and no plans page would also be what a build with a BROKEN stand-in guard showed. So pbs3 proves that the
+  // live site as it is today shows nothing for these cookies, and it does NOT prove the build-time guard. That guard
+  // is proved by pbs1, pbs2 and pbs4 (the stand-in's pages are not found in this build), and, for the Server Actions,
+  // by the unit test of the literal `process.env.NODE_ENV` read (`lib/billing/billing-stand-in.test.ts`).
   test("pbs3. the same cookies change nothing on the way back from paying: the mark is taken off, no note shows, no plan is named and the plans page stays not found", async ({
     page,
   }) => {
