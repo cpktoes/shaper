@@ -348,13 +348,17 @@ describe("a lock window stands clear of what is under it, and no other window in
   const LIMIT_WINDOW = "components/limits/board-limit-window.tsx";
   /** The one sign-in card. It asks for nothing of its own: it hands on what a lock window gives it. */
   const CARD = "components/auth/sign-in-dialog.tsx";
+  /** The app's own window for the Your plan page. It can be open over a design page, so it is kept off paper. */
+  const YOUR_PLAN_WINDOW = "components/billing/your-plan-dialog.tsx";
 
-  it("only the two lock windows and the full-rack window ask for a ground of their own, and the sign-in card only hands one on", () => {
+  it("only the two lock windows and the full-rack window ask for a ground of their own, the Your plan window only keeps the ordinary one off paper, and the sign-in card only hands one on", () => {
     const files = screenFiles();
     expect(files.length).toBeGreaterThan(100);
     expect(files).toEqual(expect.arrayContaining([CARD, LIMIT_WINDOW, ...WINDOWS]));
     const asking = files.filter((file) => file !== "components/ui/dialog.tsx" && asksForAGround(code(file)));
-    expect(asking.sort()).toEqual([CARD, LIMIT_WINDOW, ...WINDOWS]);
+    expect(asking.sort()).toEqual([YOUR_PLAN_WINDOW, CARD, LIMIT_WINDOW, ...WINDOWS].sort());
+    // The Your plan window stands on the ordinary ground: all it asks is that the ground is never printed (plan 29-12).
+    expect(code(YOUR_PLAN_WINDOW).match(/overlay=\{[^}]*\}\}?/g)).toEqual(['overlay={{ className: "print:hidden" }}']);
 
     const card = code(CARD);
     // What it hands on is the optional prop's own value, with no default, so left out there is no ground and no edge.
