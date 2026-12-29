@@ -251,10 +251,20 @@ Counted on the practice database after the sitting, by kind and never by account
 - The first account: one from the first sitting (GOOD by the month, 600 cents), and three for GOOD by the year at 4,800 cents, one for each press of Continue to Payment. Each has its checkout attached and the exact words shown.
 - The second account, deleted: both of its agreements are still there with their words, GOOD by the month (600 cents) and the move up to EPIC by the month (1,500 cents). Its record is gone.
 
+### The three fixes, tried by him on 2026-12-29
+
+What you saw, on Clerk's real card and Stripe's sandbox pages: "1-3 good. 4 opens in the same tab as the app." Then, after one more fix (`dc70b4c5`), "opens in a new tab now".
+
+- Signing up from Choose, Yearly, GOOD: still on the pricing page, and the plan's window opened by itself.
+- Signing in from TEMPLATE with a slider moved: the same screen, the slider where he left it.
+- Update Card: at first in the app's own tab. A browser that fills the whole screen names itself as an installed app can, and the app took it for one. That is the likely cause: a full-screen Chromium was measured doing it, and the fix for it worked, but he was not asked to confirm his window was full screen.
+
+What Stripe reports: nothing was bought or changed, so nothing was read back.
+
 WALK: open items
 
-- Signing up from Choose, and signing in from a design screen, left the shaper on the home page. Fixed 2026-12-29 (quick task 261229-1a8) and tested with a stand-in for Clerk's card. Open until he has seen the real card do it.
-- Stripe's card, bill and cancel pages take the app's own tab. He asked for a new tab. Built 2026-12-29 (the same quick task). Open until he has tried Update Card once.
+- Signing up from Choose, and signing in from a design screen, left the shaper on the home page. Fixed 2026-12-29 (quick task 261229-1a8) and tested with a stand-in for Clerk's card. Closed: he saw the real card do it the same day.
+- Stripe's card, bill and cancel pages take the app's own tab. He asked for a new tab. Built 2026-12-29 (the same quick task). Closed: he saw Update Card do it the same day. Not tried: a real phone, which waits for Phase 32.
 - The app says "keep" where Stripe's button says "Reactivate plan". Done 2026-12-29 (the same quick task).
 - No email has been read. Waits for Phase 32: a real receipt before selling opens to everybody.
 - The live site's sign-up code must be seen to reach an inbox and not spam. Waits for Phase 32.
