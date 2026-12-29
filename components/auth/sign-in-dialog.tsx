@@ -64,11 +64,20 @@
  * there. A press closes the card first, because the top bar and the phone's menu stay up from page to page (and because a
  * shaper may already be on the pricing page, where nothing would move), and `onSeePricing` tells a window under the card to
  * close with it. Like the consent line it is this app's frame, never part of Clerk's form.
+ *
+ * Quick 261229-1a8: the card leaves the shaper on the page it is open over. Left to itself Clerk goes to the home page
+ * once somebody is signed in, which lost the plan a visitor had just chosen and the save they were in the middle of. So
+ * `ClerkCard` hands it this page's own address (`lib/auth/stay-on-page.ts`), twice: `forceRedirectUrl` is for signing in
+ * and `signUpForceRedirectUrl` for the sign-up half of the same card. They are the "force" pair, not the "fallback" one,
+ * because a fallback gives way to an address written in the address bar. Going to the page already open loads nothing:
+ * the app's own router takes Clerk's step (`#/factor-one`) off the address and keeps the board and its undo history. A
+ * sign-in through Google, and at times one in Safari, does load the page again; the open board is kept in the browser, and
+ * the page is still this one. No opener passes an address, and the root layout's `ClerkProvider` has none.
  */
 
 import { SignIn, useUser } from "@clerk/nextjs";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, type ComponentProps } from "react";
 import { CONSENT_LINK, SignUpConsent } from "@/components/auth/sign-up-consent";
 import { useEntitlements } from "@/components/entitlements-provider";
@@ -78,6 +87,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { stayOnPage } from "@/lib/auth/stay-on-page";
 import { PRICING_COPY } from "@/lib/pricing/pricing-copy";
 import { PRICING_ROUTE } from "@/lib/pricing/pricing-route";
 import { cn } from "@/lib/utils";
@@ -121,6 +131,15 @@ export function SignInPricingLink({ onPress }: { onPress: () => void }) {
   );
 }
 
+/**
+ * Clerk's own card, which leaves the shaper on this page (see the header). Drawn only inside the open popup, so the page's
+ * address is only ever read in the browser, and it follows the page if that changes while the card is open.
+ */
+function ClerkCard() {
+  const here = stayOnPage(usePathname(), useSearchParams().toString());
+  return <SignIn routing="hash" withSignUp forceRedirectUrl={here} signUpForceRedirectUrl={here} />;
+}
+
 export function SignInDialog({
   open,
   onOpenChange,
@@ -152,7 +171,7 @@ export function SignInDialog({
         <DialogHeader>
           <DialogTitle className="text-surf-ink">{title}</DialogTitle>
         </DialogHeader>
-        <SignIn routing="hash" withSignUp />
+        <ClerkCard />
         <SignUpConsent />
         <SignInPricingLink
           onPress={() => {
