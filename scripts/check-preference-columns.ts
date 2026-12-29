@@ -43,7 +43,11 @@
  * `stripe_subscription_id` text, `paid_tier` text, `paid_interval` text, `paid_status` text, `paid_period_end`,
  * `paid_cancel_at`, `past_due_since`, `refunded_at` and `billing_synced_at` timestamp with time zone, and
  * `paid_plan_count` integer, with the index that lets one Stripe customer belong to one account only
- * (`account_entitlements_stripe_customer_idx`). And line 9 checks that the `billing_consents` table exists with its eleven
+ * (`account_entitlements_stripe_customer_idx`). And line 7 also checks the two columns migration 0024 adds to
+ * `account_entitlements` (Phase 30, the early users' reward): `founding_launch_at` timestamp with time zone (the launch
+ * moment, and the mark that makes an account an early user: its free month and its 60 days of half price are both
+ * worked out from it) and `paid_amount_cents` integer (what the account's plan really charges each period, so a
+ * half-price plan can be told from a full-price one). And line 9 checks that the `billing_consents` table exists with its eleven
  * columns and its index, migration 0023 (Phase 29, D-01: one row for each yes given in the agreement window before paying:
  * the account, when, the plan, monthly or yearly, the price in cents, the currency, the version of the words and the
  * words themselves, and Stripe's checkout once there is one). The index is read from `pg_indexes`
@@ -65,7 +69,7 @@
  *   model_ratings: model_id uuid, clerk_user_id text, stars smallint, created_at timestamp with time zone, updated_at timestamp with time zone (5 of 5 columns)
  *   blanks: curves jsonb, rocker_name text, rockers jsonb (3 of 3 columns)
  *   display name key: 7 of 7 spellings of Salt Line fold to saltline here, as the app folds them; this database's \s alone takes out a no-break space: yes
- *   account_entitlements: clerk_user_id text, grant_tier text, grant_source text, grant_ends_at timestamp with time zone, created_at timestamp with time zone, updated_at timestamp with time zone, stripe_customer_id text, stripe_subscription_id text, paid_tier text, paid_interval text, paid_status text, paid_period_end timestamp with time zone, paid_cancel_at timestamp with time zone, past_due_since timestamp with time zone, refunded_at timestamp with time zone, billing_synced_at timestamp with time zone, paid_plan_count integer (17 of 17 columns), primary key present, customer index present
+ *   account_entitlements: clerk_user_id text, grant_tier text, grant_source text, grant_ends_at timestamp with time zone, created_at timestamp with time zone, updated_at timestamp with time zone, stripe_customer_id text, stripe_subscription_id text, paid_tier text, paid_interval text, paid_status text, paid_period_end timestamp with time zone, paid_cancel_at timestamp with time zone, past_due_since timestamp with time zone, refunded_at timestamp with time zone, billing_synced_at timestamp with time zone, paid_plan_count integer, founding_launch_at timestamp with time zone, paid_amount_cents integer (19 of 19 columns), primary key present, customer index present
  *   pro_file_events: id bigint, clerk_user_id text, kind text, made_at timestamp with time zone (4 of 4 columns), index present
  *   billing_consents: id uuid, clerk_user_id text, created_at timestamp with time zone, kind text, tier text, interval text, amount_cents integer, currency text, words_version text, words text, checkout_session_id text (11 of 11 columns), index present
  *   drizzle migrations recorded: <n>
@@ -81,11 +85,13 @@
  * `user_blanks missing (0 of 6 columns)` when the table is not there at all; line 4 the same for
  * `model_ratings` (`model_ratings missing (0 of 5 columns)`). Line 5 (`blanks:`, migration 0020, Phase 22) reads `missing` in
  * place of any of the three new `blanks` columns it did not find (`blanks: curves missing, rocker_name missing, rockers missing
- * (0 of 3 columns)` before the migration). Line 7 (`account_entitlements:`, migrations 0021 and 0023, Phases 25 and 29) reads
- * `missing` in place of any of the seventeen columns it did not find (the eleven billing columns before migration 0023:
- * `… stripe_customer_id missing, … paid_plan_count missing (6 of 17 columns)`), ends `primary key missing` when the table has
- * no primary key and `customer index missing` when it has no `account_entitlements_stripe_customer_idx`, and reads
- * `account_entitlements missing (0 of 17 columns)` when the table is not there at all. Line 8 (`pro_file_events:`,
+ * (0 of 3 columns)` before the migration). Line 7 (`account_entitlements:`, migrations 0021, 0023 and 0024, Phases 25, 29 and
+ * 30) reads `missing` in place of any of the nineteen columns it did not find (the eleven billing columns before migration
+ * 0023: `… stripe_customer_id missing, … paid_plan_count missing, founding_launch_at missing, paid_amount_cents missing
+ * (6 of 19 columns)`; the early users' two before migration 0024: `… founding_launch_at missing, paid_amount_cents missing
+ * (17 of 19 columns)`), ends `primary key missing` when the table has no primary key and `customer index missing` when it
+ * has no `account_entitlements_stripe_customer_idx`, and reads `account_entitlements missing (0 of 19 columns)` when the
+ * table is not there at all. Line 8 (`pro_file_events:`,
  * migration 0022, Phase 26) reads `missing` in place of any of the four columns it did not find, ends `index missing`
  * when the table has no `pro_file_events_user_time_idx`, and reads `pro_file_events missing (0 of 4 columns)` when the
  * table is not there at all. Line 9 (`billing_consents:`, migration 0023, Phase 29) reads `missing` in place of any of the
@@ -93,8 +99,8 @@
  * `billing_consents missing (0 of 11 columns)` when the table is not there at all. Exits 1 when fewer than
  * 20 of the 20 columns match their types, when fewer than 6 of the 6 `models` columns match theirs,
  * when fewer than 6 of the 6 `user_blanks` columns match theirs, when fewer than 5 of the 5
- * `model_ratings` columns match theirs, when fewer than 3 of the 3 `blanks` curve columns match theirs, when fewer than 17 of
- * the 17 `account_entitlements` columns match theirs or its primary key or its customer index is missing, when fewer than 4
+ * `model_ratings` columns match theirs, when fewer than 3 of the 3 `blanks` curve columns match theirs, when fewer than 19 of
+ * the 19 `account_entitlements` columns match theirs or its primary key or its customer index is missing, when fewer than 4
  * of the 4 `pro_file_events` columns match theirs or its index is missing, when fewer than 11 of the 11 `billing_consents`
  * columns match theirs or its index is missing, when the retired column's actual state differs from the
  * expected one, when migration 0018's index is missing, when the index still counts spaces (migration 0019 not
@@ -154,7 +160,17 @@
  *   (0 of 11 columns)` and exit 1 first, then `(17 of 17 columns), primary key present, customer index present`,
  *   `billing_consents: id uuid, … (11 of 11 columns), index present` and exit 0 after the migration, with one more
  *   migration recorded. The live site reads these columns as soon as the code that names them is deployed, so this
- *   one goes to production before that push.
+ *   one goes to production before that push. (Those counts are of the seventeen columns the record had then. Since
+ *   migration 0024 this line counts nineteen, so the same two states read `(6 of 19 columns)` and `(17 of 19 columns)`.)
+ *
+ *   Phase 30 (migration 0024, the early users' reward) — ADDITIVE, so before the push: line 7 reads the two new
+ *   columns as `founding_launch_at missing, paid_amount_cents missing (17 of 19 columns), primary key present, customer
+ *   index present` and exit 1 first, then `… founding_launch_at timestamp with time zone, paid_amount_cents integer
+ *   (19 of 19 columns), primary key present, customer index present` and exit 0 after the migration, with one more
+ *   migration recorded. Every signed-in page reads the launch moment as soon as the code that names it is deployed,
+ *   so this one goes to production before that push too. A production that has not had migration 0023 yet takes both
+ *   in one run of the migrate command: its first check then reads `(6 of 19 columns)` and `billing_consents missing
+ *   (0 of 11 columns)`, and its second `(19 of 19 columns)`, `(11 of 11 columns)` and two more migrations recorded.
  *
  * Which env file is read is controlled by `CHECK_ENV_FILE` (default `.env.local`, resolved from the
  * current directory), mirroring `SEED_ENV_FILE` in scripts/seed-blanks.ts: when the file exists, any
@@ -258,6 +274,8 @@ const BLANKS_COLUMNS = [
  * and its plan at Stripe, the tier paid for, monthly or yearly, the plan's status, when the paid time ends, when a
  * cancelled plan stops, when a card first failed, when a refund was given, when Stripe was last read, and how many
  * plans are in force at once (one, unless something went wrong).
+ * Phase 30, migration 0024, adds the last two: the launch moment that makes an account an early user, and what the
+ * account's plan really charges each period.
  */
 const ACCOUNT_ENTITLEMENTS_COLUMNS = [
   { name: "clerk_user_id", type: "text" },
@@ -277,6 +295,9 @@ const ACCOUNT_ENTITLEMENTS_COLUMNS = [
   { name: "refunded_at", type: "timestamp with time zone" },
   { name: "billing_synced_at", type: "timestamp with time zone" },
   { name: "paid_plan_count", type: "integer" },
+  // Phase 30, migration 0024: the early users' reward.
+  { name: "founding_launch_at", type: "timestamp with time zone" },
+  { name: "paid_amount_cents", type: "integer" },
 ] as const;
 
 /** Phase 25, migration 0021: the account record's primary key, as Postgres names it. Expected present. */
