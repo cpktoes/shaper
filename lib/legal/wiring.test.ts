@@ -98,7 +98,7 @@ describe("components/auth/sign-in-dialog.tsx draws the consent line under Clerk'
   });
 
   it("keeps the one combined SignIn withSignUp, never a separate SignUp", () => {
-    expect(stripped).toContain("<SignIn routing=\"hash\" withSignUp />");
+    expect(stripped).toContain('<SignIn routing="hash" withSignUp forceRedirectUrl={here} signUpForceRedirectUrl={here} />');
     expect(stripped).not.toMatch(/<SignUp\b/);
   });
 });

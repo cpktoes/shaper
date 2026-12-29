@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createElement, type ComponentProps } from "react";
@@ -56,5 +56,44 @@ describe("the sign-in card's pricing link", () => {
     const card = source.slice(source.indexOf("export function SignInDialog("));
     expect(card.indexOf("<SignInPricingLink")).toBeGreaterThan(card.indexOf("<SignUpConsent"));
     expect(card).toMatch(/onPress=\{\(\) => \{\s*onOpenChange\(false\);\s*onSeePricing\?\.\(\);\s*\}\}/);
+  });
+});
+
+/**
+ * Where the card leaves the shaper (quick 261229-1a8). Clerk's own card never draws under a test, so what can be held here
+ * is what the app hands it: the page it is open over, for both halves of the card, from one place and nowhere else.
+ * `e2e/sign-in-stays.spec.ts` plays Clerk's part in a browser, and the founder signs up with the real card.
+ */
+describe("the card leaves the shaper on the page they were on", () => {
+  const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+  const code = (path: string) =>
+    readFileSync(join(ROOT, path), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/(^|\s)\/\/.*$/gm, "$1");
+  const DIALOG = "components/auth/sign-in-dialog.tsx";
+  const source = code(DIALOG);
+
+  it("both halves of the card are handed the page's own address, made by the one rule", () => {
+    expect(source).toContain("const here = stayOnPage(usePathname(), useSearchParams().toString());");
+    expect(source.match(/<SignIn\s[^>]*>/g)).toEqual(['<SignIn routing="hash" withSignUp forceRedirectUrl={here} signUpForceRedirectUrl={here} />']);
+  });
+
+  it("the address is only read inside the open popup, above the consent line", () => {
+    const body = source.slice(source.indexOf("export function SignInDialog("));
+    expect(body.match(/<ClerkCard \/>/g)).toHaveLength(1);
+    expect(body.indexOf("<ClerkCard />")).toBeGreaterThan(body.indexOf("<DialogContent"));
+    expect(body.indexOf("<ClerkCard />")).toBeLessThan(body.indexOf("<SignUpConsent"));
+    expect(body).not.toMatch(/usePathname|useSearchParams|stayOnPage/);
+  });
+
+  it("nothing else in the app tells Clerk where to go after signing in, and no opener passes the card an address", () => {
+    const files = ["app", "components", "lib"].flatMap((folder) =>
+      readdirSync(join(ROOT, folder), { recursive: true, encoding: "utf8" })
+        .filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name))
+        .map((name) => `${folder}/${name}`),
+    );
+    expect(files.length).toBeGreaterThan(300);
+    const telling = files.filter((path) => /(force|fallback)RedirectUrl|(ForceRedirect|FallbackRedirect)Url|afterSign(In|Up)Url|redirect_url/i.test(code(path)));
+    expect(telling).toEqual([DIALOG]);
   });
 });

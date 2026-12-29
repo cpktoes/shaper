@@ -315,7 +315,7 @@ describe("there is still one sign-in card (the file's own header says why)", () 
 
   it("exactly one <SignIn, the combined one, and never a <SignUp", () => {
     expect(source.match(/<SignIn\s/g) ?? []).toHaveLength(1);
-    expect(source).toContain('<SignIn routing="hash" withSignUp />');
+    expect(source).toContain('<SignIn routing="hash" withSignUp forceRedirectUrl={here} signUpForceRedirectUrl={here} />');
     expect(source).not.toMatch(/<SignUp\b/);
     expect(importsOf(source)).toContain("@clerk/nextjs");
     expect(source).not.toMatch(/import\s*\{[^}]*\bSignUp\b[^}]*\}\s*from\s*"@clerk\/nextjs"/);
