@@ -358,6 +358,75 @@ describe("the four real requests, against a pretend SDK client", () => {
     expect(await ending.subscriptionOfCharge("pi_test_1")).toBe(expected);
   });
 
+  // 29-REVIEW WR-05. Every shape above was written by hand to suit the lookup. This one was not: the file is what
+  // Stripe's sandbox really answered when asked for the bill a payment paid (API version as the app pins it), with
+  // its ids replaced by made-up ones and nothing else changed. The real lookup is run over it.
+  describe("the charge-to-plan lookup over Stripe's own answer (29-REVIEW WR-05)", () => {
+    type Answer = { object: string; data: Record<string, unknown>[]; has_more: boolean; url: string };
+    const real = (): Answer => JSON.parse(readFileSync(resolve(process.cwd(), "lib/billing/__fixtures__/invoice-payment-answer.json"), "utf8"));
+    /** The real answer with one thing about its bill changed. */
+    const withBill = (change: (bill: Record<string, unknown>) => unknown): Answer => {
+      const answer = real();
+      answer.data[0].invoice = change(answer.data[0].invoice as Record<string, unknown>);
+      return answer;
+    };
+    const lookedUp = (answer: Answer) => planEndingStripeOn(pretendClient({ invoicePayments: { list: async () => answer } })).subscriptionOfCharge("pi_example_payment");
+
+    it("the file is Stripe's list of invoice payments, one of them, with the bill sent along whole", () => {
+      const answer = real();
+      expect(answer).toMatchObject({ object: "list", has_more: false, url: "/v1/invoice_payments" });
+      expect(answer.data).toHaveLength(1);
+      expect(answer.data[0]).toMatchObject({
+        object: "invoice_payment",
+        status: "paid",
+        payment: { type: "payment_intent", payment_intent: "pi_example_payment" },
+        invoice: { object: "invoice", id: "in_example_bill", parent: { type: "subscription_details", subscription_details: { subscription: "sub_example_plan" } } },
+      });
+      // No real id is kept in it: every id is one of the made-up ones.
+      const ids = readFileSync(resolve(process.cwd(), "lib/billing/__fixtures__/invoice-payment-answer.json"), "utf8").match(/"(?:inpay|pi|in|sub|cus|ch)_[^"]*"/g);
+      expect(ids).toEqual(['"inpay_example_payment"', '"pi_example_payment"', '"in_example_bill"', '"sub_example_plan"']);
+    });
+
+    it("the real lookup finds the plan in it", async () => {
+      expect(await lookedUp(real())).toBe("sub_example_plan");
+    });
+
+    it("the question the app asks names the payment the way Stripe's own answer does", async () => {
+      const list = vi.fn(async () => real());
+      await planEndingStripeOn(pretendClient({ invoicePayments: { list } })).subscriptionOfCharge("pi_example_payment");
+      expect(list).toHaveBeenCalledExactlyOnceWith({ payment: real().data[0].payment, expand: ["data.invoice"], limit: 100 });
+    });
+
+    it.each<[string, () => Answer]>([
+      ["Stripe lists no bill for the payment", () => ({ ...real(), data: [] })],
+      ["the bill was not sent along whole, only its id", () => withBill((bill) => bill.id)],
+      ["the bill has no parent: a one-off bill, no plan's", () => withBill((bill) => ({ ...bill, parent: null }))],
+      ["the bill's parent is a quote, with no plan's details", () => withBill((bill) => ({ ...bill, parent: { type: "quote_details", quote_details: { quote: "qt_example_quote" }, subscription_details: null } }))],
+      ["the plan's details name no plan", () => withBill((bill) => ({ ...bill, parent: { type: "subscription_details", quote_details: null, subscription_details: { metadata: {}, subscription: null } } }))],
+      ["the bill was deleted", () => withBill((bill) => ({ id: bill.id, object: "invoice", deleted: true }))],
+      ["the plan sits on the bill itself, where Stripe kept it before bills had a parent: that older shape is not read", () => withBill((bill) => ({ ...bill, parent: undefined, subscription: "sub_example_plan" }))],
+    ])("the same answer, but %s: no plan is found", async (_name, answer) => {
+      expect(await lookedUp(answer())).toBeNull();
+    });
+
+    it("a plan sent along whole in the same answer is read by its id", async () => {
+      const whole = withBill((bill) => ({ ...bill, parent: { type: "subscription_details", quote_details: null, subscription_details: { metadata: {}, subscription: { id: "sub_example_plan", object: "subscription" } } } }));
+      expect(await lookedUp(whole)).toBe("sub_example_plan");
+    });
+
+    it("a refund of that payment ends the plan the answer names, through the real lookup", async () => {
+      const { fake, customerId, row } = account();
+      const plan = fake.stripe.addSubscription(customerId, { id: "sub_example_plan" });
+      await syncFromStripe(fake.deps, customerId);
+      const lookup = planEndingStripeOn(pretendClient({ invoicePayments: { list: async () => real() } }));
+      const ending = { ...fake.ending, subscriptionOfCharge: lookup.subscriptionOfCharge };
+      const ended = await endPlanOfCharge({ ending }, { id: "ch_example_charge", customer: customerId, paymentIntent: "pi_example_payment", refunded: true });
+      expect(ended).toMatchObject({ outcome: "ended", planFound: true, subscriptionId: plan.id });
+      await syncFromStripe(fake.deps, customerId);
+      expect(row()).toMatchObject({ paidStatus: "canceled", paidPlanCount: 0 });
+    });
+  });
+
   it("a plan is read by its id, cut down as the sync reads one; a plan Stripe does not have is null; any other failure is thrown", async () => {
     const retrieve = vi.fn(async () => ({
       id: "sub_test_1",

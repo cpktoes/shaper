@@ -1,0 +1,38 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "inpay_example_payment",
+      "object": "invoice_payment",
+      "amount_paid": 10502,
+      "amount_requested": 10502,
+      "currency": "usd",
+      "is_default": true,
+      "livemode": false,
+      "payment": {
+        "payment_intent": "pi_example_payment",
+        "type": "payment_intent"
+      },
+      "status": "paid",
+      "invoice": {
+        "id": "in_example_bill",
+        "object": "invoice",
+        "status": "paid",
+        "billing_reason": "subscription_update",
+        "livemode": false,
+        "parent": {
+          "quote_details": null,
+          "subscription_details": {
+            "metadata": {
+              "shaper_test": "ca"
+            },
+            "subscription": "sub_example_plan"
+          },
+          "type": "subscription_details"
+        }
+      }
+    }
+  ],
+  "has_more": false,
+  "url": "/v1/invoice_payments"
+}
