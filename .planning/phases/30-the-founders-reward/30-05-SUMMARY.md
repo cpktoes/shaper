@@ -71,7 +71,19 @@ metrics:
 
 **One script the founder runs on launch day marks every account made before launch as an early user and, in the same all-or-nothing write, ends the EPIC plans the old Pro tag gave; the hand-marks script can never hand one back or take a mark away; and the early users' half prices are proved unable to reach a browser.**
 
-## FIRST: the runs against development were not made. They are the orchestrator's.
+## The runs against development: made by the orchestrator, 2026-12-29, all as they should be
+
+- Look (`--check --launch-at now`): 5 accounts listed, 5 to mark, nothing written, exit 0. The real run marked 5 (one already pays and keeps its plan
+  and price); `--check` alone read it back, exit 0. A different moment was refused, exit 1. `--move-launch-to now`: looked, moved 5, read back, exit 0.
+- The site owner's plan on development stands on 2 accounts, the same before and after every run.
+- `move-hand-marks.ts --check`: the three launch-day sentences, 2 accounts still carrying the old tag, exit 0.
+- Development held no plan from the old tag, so one made-up row was added to prove the ending: `--check` alone failed on it (exit 1), the run ended
+  it at the launch moment exactly, the read-back passed, and the row was removed (1 removed, none left).
+- Development now holds a launch moment: 2026-12-29 3:20 PM Pacific. Plan 30-09's sitting moves it.
+
+What the plan's executor wrote before those runs:
+
+### The runs as first handed over
 
 By the brief's ruling no run against a database or Clerk was made from this worktree. The code, its unit tests and its
 refusals (run with an emptied environment, touching nothing) are done. These are the lines to run from the phase's own
