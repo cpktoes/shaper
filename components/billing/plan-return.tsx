@@ -205,11 +205,12 @@ export function PlanReturn() {
 
   if (note === null) return null;
   return (
-    <div data-plan-note data-print-hide className="flex flex-none flex-wrap items-center justify-center gap-3 bg-surf-canvas px-6 py-1.5 text-center text-surf-ink print:hidden">
-      <p role="status" aria-live="polite" className="text-sm text-surf-ink">
+    <div data-plan-note data-print-hide className="flex flex-none items-center justify-center gap-3 bg-surf-canvas px-6 py-1.5 text-center text-surf-ink max-shell:px-3 print:hidden">
+      <p role="status" aria-live="polite" className="min-w-0 text-sm text-balance text-surf-ink">
         {note}
       </p>
-      {/* The sign-in strip's cross: a 32-dot square (44 under a finger) that overflows the row rather than stretching it. */}
+      {/* The sign-in strip's cross: a 32-dot square (44 under a finger) that overflows the row rather than stretching it. It
+          stays beside the words when a phone gives them a second line, and never takes a line of its own. */}
       <button
         type="button"
         aria-label={BILLING_COPY.dismissNote}
