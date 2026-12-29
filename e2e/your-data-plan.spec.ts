@@ -112,7 +112,7 @@ test.describe("Delete my account and a paid plan (plan 29-07)", () => {
     ["a cancelled plan still running out its paid time", "low", "cancelling"],
     ["a plan kept while its card is failing", "low", "card-failed"],
   ] as const) {
-    test(`${name}: the box says the plan ends now, by the plan's own name`, async ({ page }) => {
+    test(`${name}: the box says the plan ends when the account is deleted, by the plan's own name`, async ({ page }) => {
       await play(page, as, holds);
       await openYourData(page);
       // Nothing about a plan before the box is opened.

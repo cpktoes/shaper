@@ -17,12 +17,13 @@
  *
  * **Moving up has its own words (plan 29-06).** `moveUpWords` is what a shaper on the lower paid plan reads before
  * Stripe's page: that today they pay the difference for the rest of their paid time, that Stripe's page shows the exact
- * amount, the day and the price the plan renews at, and the same cancel and refund sentences. They carry the plan's
+ * amount, the day and the price the plan renews at, and the same renewal, cancel and refund words. They carry the plan's
  * own renewal day, so their version is worked out from that very text (`moveUpWordsVersion`) and the first purchase's
  * version is not touched by them.
  *
- * Three rules on what the words may say. Nothing promises that a price will stay the same. Nothing suggests a board is
- * ever taken away, because none is (Phase 28). And "plan" follows a plan's name.
+ * Three rules on what the words may say. Nothing promises that a price will stay the same, and both windows say how
+ * long before a renewal a shaper is told of a change (`PRICE_NOTICE_DAYS`, the terms' own number of days). Nothing
+ * suggests a board is ever taken away, because none is (Phase 28). And "plan" follows a plan's name.
  *
  * **Every sentence about a plan ending says every board is kept** (D-05, D-06): `KEPT_BOARDS_WORDS`, typed once.
  *
@@ -38,6 +39,7 @@
  * `billing-copy.test.ts` holds them equal to the price list's own normal prices.
  */
 
+import { CONTACT_ADDRESS } from "@/lib/contact/message";
 import { TIER_NAMES, TIER_PRICE_CENTS, type PaidTierId } from "@/lib/entitlements/tier-table";
 import { priceText } from "@/lib/pricing/price-text";
 import { PRICING_COPY } from "@/lib/pricing/pricing-copy";
@@ -77,6 +79,9 @@ export function offeredPlanOf(lookupKey: unknown): OfferedPlan | null {
 /** How many days after the first payment a shaper can ask for all their money back. */
 export const REFUND_DAYS = 14;
 
+/** How many days before a renewal a shaper is told that the price will change. The terms (section 8) promise the same. */
+export const PRICE_NOTICE_DAYS = 30;
+
 /** The agreement window's words for one plan. */
 export interface AgreementWords {
   title: string;
@@ -93,9 +98,15 @@ export interface AgreementWords {
 const EVERY: Record<PlanInterval, string> = { month: "every month", year: "every year" };
 const A: Record<PlanInterval, string> = { month: "a month", year: "a year" };
 
-/** Two sentences a first purchase and a move up both carry, typed once so they can never drift apart. */
+/**
+ * Words a first purchase and a move up both carry, typed once so they can never drift apart: that the plan renews and
+ * how a change of price is told, how to cancel, and the refund. The renewal words follow "It" in one window and "it" in
+ * the other.
+ */
+const renewsWords = (interval: PlanInterval): string =>
+  `renews ${EVERY[interval]} until you cancel. If the price is going to change, we tell you at least ${PRICE_NOTICE_DAYS} days before you renew.`;
 const CANCEL_WORDS = "You can cancel any time in Your plan, and you keep your plan to the end of the time you have paid for.";
-const REFUND_WORDS = `Ask within ${REFUND_DAYS} days of your first payment and you get a full refund, or more where the law gives you more.`;
+const REFUND_WORDS = `Email ${CONTACT_ADDRESS} within ${REFUND_DAYS} days of your first payment and you get a full refund, or more where the law gives you more.`;
 
 /** The agreement window's words for the plan under a lookup key, or null when no such plan is on offer. */
 export function agreementWords(lookupKey: unknown): AgreementWords | null {
@@ -106,7 +117,7 @@ export function agreementWords(lookupKey: unknown): AgreementWords | null {
     title: `Start your ${name} plan`,
     lines: [
       `The ${name} plan is ${priceText(plan.cents)} ${A[plan.interval]}, plus tax where it applies.`,
-      `It renews ${EVERY[plan.interval]} at that price until you cancel.`,
+      `It ${renewsWords(plan.interval)}`,
       CANCEL_WORDS,
       REFUND_WORDS,
       "Your plan starts straight away.",
@@ -174,7 +185,7 @@ export function moveUpWords(interval: PlanInterval, renewsOn: string): Agreement
       `Today you pay the difference for ${REST_OF[interval]}, plus tax where it applies.`,
       "Stripe's next page shows the exact amount before you confirm.",
       `Your renewal day stays ${renewsOn}.`,
-      `From that day the ${MOVE_TO} plan is ${price} ${A[interval]}, plus tax where it applies, and it renews ${EVERY[interval]} at that price until you cancel.`,
+      `From that day the ${MOVE_TO} plan is ${price} ${A[interval]}, plus tax where it applies, and it ${renewsWords(interval)}`,
       `Your ${MOVE_TO} plan starts as soon as the payment goes through. If it does not go through, you stay on the ${MOVE_FROM} plan.`,
       CANCEL_WORDS,
       REFUND_WORDS,
@@ -301,7 +312,7 @@ export const BILLING_COPY = Object.freeze({
     /** Beside Update Card on a plan with a payment owed: the same, and that a new card there pays it. */
     cardHowOwed: `To fix it, press Update Card. ${ON_STRIPES_PAGE} Saving a new card there also pays what is owed.`,
     /** Beside Pay Now. It says what the button opens and nothing about the card a plan uses. */
-    payHow: "Pay Now opens the bill itself. To change the card your plan uses, use Update Card.",
+    payHow: "Pay Now opens the unpaid bill. To change the card your plan uses, press Update Card.",
 
     /** The buttons, in title case. */
     buttons: {

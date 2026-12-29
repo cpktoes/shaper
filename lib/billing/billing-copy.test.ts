@@ -1,5 +1,9 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { CONTACT_ADDRESS } from "@/lib/contact/message";
 import { TIER_NAMES, TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
+import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 import { PRICING_COPY } from "@/lib/pricing/pricing-copy";
 import { priceText } from "@/lib/pricing/price-text";
 import {
@@ -7,6 +11,7 @@ import {
   BILLING_COPY,
   KEPT_BOARDS_WORDS,
   OFFERED_PLANS,
+  PRICE_NOTICE_DAYS,
   REFUND_DAYS,
   agreementText,
   agreementVersionOf,
@@ -88,7 +93,7 @@ describe("the agreement window's words (D-01, BILL-08)", () => {
     const price = priceText(plan.cents);
     expect(words.title).toBe(`Start your ${name} plan`);
     expect(words.lines[0]).toBe(`The ${name} plan is ${price} a ${plan.interval}, plus tax where it applies.`);
-    expect(words.lines[1]).toBe(`It renews every ${plan.interval} at that price until you cancel.`);
+    expect(words.lines[1]).toBe(`It renews every ${plan.interval} until you cancel. If the price is going to change, we tell you at least 30 days before you renew.`);
     // The other tier's name and the other interval are nowhere in this plan's window.
     const other = TIER_NAMES[plan.tier === "low" ? "high" : "low"];
     const text = agreementText(key)!;
@@ -101,9 +106,9 @@ describe("the agreement window's words (D-01, BILL-08)", () => {
       const { lines } = agreementWords(key)!;
       expect(lines).toHaveLength(5);
       expect(lines[0]).toMatch(/plus tax where it applies\.$/);
-      expect(lines[1]).toMatch(/^It renews every (month|year) at that price until you cancel\.$/);
+      expect(lines[1]).toMatch(/^It renews every (month|year) until you cancel\. If the price is going to change, we tell you at least 30 days before you renew\.$/);
       expect(lines[2]).toBe("You can cancel any time in Your plan, and you keep your plan to the end of the time you have paid for.");
-      expect(lines[3]).toBe("Ask within 14 days of your first payment and you get a full refund, or more where the law gives you more.");
+      expect(lines[3]).toBe("Email support@shaperassistant.com within 14 days of your first payment and you get a full refund, or more where the law gives you more.");
       expect(lines[4]).toBe("Your plan starts straight away.");
     }
     expect(REFUND_DAYS).toBe(14);
@@ -129,13 +134,29 @@ describe("the agreement window's words (D-01, BILL-08)", () => {
       [
         `Start your ${TIER_NAMES.low} plan`,
         `The ${TIER_NAMES.low} plan is ${priceText(TIER_PRICE_CENTS.low.month)} a month, plus tax where it applies.`,
-        "It renews every month at that price until you cancel.",
+        "It renews every month until you cancel. If the price is going to change, we tell you at least 30 days before you renew.",
         "You can cancel any time in Your plan, and you keep your plan to the end of the time you have paid for.",
-        "Ask within 14 days of your first payment and you get a full refund, or more where the law gives you more.",
+        "Email support@shaperassistant.com within 14 days of your first payment and you get a full refund, or more where the law gives you more.",
         "Your plan starts straight away.",
         "I agree, and I ask for my plan to start now.",
       ].join("\n"),
     );
+  });
+
+  it("the notice before a price changes is the number of days the terms promise", () => {
+    const terms = readFileSync(fileURLToPath(new URL(`../../${LEGAL_DOCUMENTS.terms.file}`, import.meta.url)), "utf8");
+    const promised = [...terms.matchAll(/We may change prices with at least (\d+) days' notice before your next renewal\./g)].map((found) => Number(found[1]));
+    expect(promised).toEqual([PRICE_NOTICE_DAYS]);
+    for (const key of KEYS) expect(agreementText(key)).toContain(`at least ${PRICE_NOTICE_DAYS} days before you renew`);
+    for (const interval of ["month", "year"] as const) expect(moveUpText(interval, "Jan 20, 2027")).toContain(`at least ${PRICE_NOTICE_DAYS} days before you renew`);
+  });
+
+  it("nothing in either window can be read as a promise about the price, and both say whom to write to for the refund", () => {
+    const texts = [...KEYS.map((key) => agreementText(key)!), moveUpText("month", "Jan 20, 2027"), moveUpText("year", "Jan 20, 2027")];
+    for (const text of texts) {
+      expect(text).not.toMatch(/at that price/);
+      expect(text).toContain(`Email ${CONTACT_ADDRESS} within ${REFUND_DAYS} days`);
+    }
   });
 
   it("the four plans' texts are four different texts", () => {
@@ -175,12 +196,18 @@ describe("the words' version changes whenever a word does", () => {
     expect(seen.size).toBeGreaterThan(texts.join("").length * 2);
   });
 
-  it("a price that changes changes the version: 14 days to 30, a dollar more, a new name", () => {
-    const edits: [string, string][] = [["14 days", "30 days"], [priceText(TIER_PRICE_CENTS.low.month), priceText(TIER_PRICE_CENTS.low.month + 100)], [TIER_NAMES.high, "BEST"]];
+  it("a figure that changes changes the version: another number of days for the refund or for the notice of a price, a dollar more, a new name", () => {
+    const seen = new Set([AGREEMENT_WORDS_VERSION]);
+    // Both numbers of days are in the words, so each is changed into the other: the refund's alone, then the notice's.
+    const edits: [string, string][] = [["14 days", "30 days"], ["30 days", "14 days"], [priceText(TIER_PRICE_CENTS.low.month), priceText(TIER_PRICE_CENTS.low.month + 100)], [TIER_NAMES.high, "BEST"]];
     for (const [from, to] of edits) {
       expect(texts.some((text) => text.includes(from)), from).toBe(true);
-      expect(agreementVersionOf(texts.map((text) => text.replaceAll(from, to))), from).not.toBe(AGREEMENT_WORDS_VERSION);
+      const version = agreementVersionOf(texts.map((text) => text.replaceAll(from, to)));
+      expect(version, from).not.toBe(AGREEMENT_WORDS_VERSION);
+      seen.add(version);
     }
+    // And each change gives a version of its own.
+    expect(seen.size).toBe(edits.length + 1);
   });
 
   it("two plans' words swapped is another version: which plan the words belong to is part of it", () => {
@@ -188,7 +215,7 @@ describe("the words' version changes whenever a word does", () => {
   });
 
   it("the version of the words as they stand today, pinned so that a change of words shows up here as a line to change on purpose", () => {
-    expect(AGREEMENT_WORDS_VERSION).toBe("a937a3980f4a5bd8");
+    expect(AGREEMENT_WORDS_VERSION).toBe("5cdb28bcabcd6ec0");
   });
 });
 
@@ -205,20 +232,22 @@ describe("the move-up window's words (plan 29-06; D-01, D-04)", () => {
       `Today you pay the difference for the rest of the ${interval} you have paid for, plus tax where it applies.`,
       "Stripe's next page shows the exact amount before you confirm.",
       `Your renewal day stays ${DAY}.`,
-      `From that day the ${HIGH} plan is ${price} a ${interval}, plus tax where it applies, and it renews every ${interval} at that price until you cancel.`,
+      `From that day the ${HIGH} plan is ${price} a ${interval}, plus tax where it applies, and it renews every ${interval} until you cancel. If the price is going to change, we tell you at least 30 days before you renew.`,
       `Your ${HIGH} plan starts as soon as the payment goes through. If it does not go through, you stay on the ${LOW} plan.`,
       "You can cancel any time in Your plan, and you keep your plan to the end of the time you have paid for.",
-      "Ask within 14 days of your first payment and you get a full refund, or more where the law gives you more.",
+      "Email support@shaperassistant.com within 14 days of your first payment and you get a full refund, or more where the law gives you more.",
     ]);
     expect(words.tick).toBe(`I agree, and I ask for my ${HIGH} plan to start now.`);
     expect(words.go).toBe("Continue to Payment");
     expect(words.cancel).toBe("Cancel");
   });
 
-  it("the cancel and refund sentences are the first purchase's own, word for word, and the buttons are the same two", () => {
-    const first = agreementWords("high_month")!;
+  it("the renewal, cancel and refund words are the first purchase's own, word for word, and the buttons are the same two", () => {
     for (const interval of ["month", "year"] as const) {
+      const first = agreementWords(offeredLookupKey("high", interval))!;
       const words = moveUpWords(interval, DAY);
+      // The price line ends with the first window's second line, but for its opening "It".
+      expect(words.lines[3].endsWith(`, and ${first.lines[1].replace(/^It/, "it")}`)).toBe(true);
       expect(words.lines).toContain(first.lines[2]);
       expect(words.lines).toContain(first.lines[3]);
       expect([words.go, words.cancel]).toEqual([first.go, first.cancel]);
@@ -411,7 +440,7 @@ describe("Your plan's words (plan 29-05; D-03, D-05, D-06)", () => {
   it("only the card's own words say that what is owed gets paid, and nothing says Pay Now changes the card a plan uses", () => {
     expect(words.cardHowOwed).toContain("also pays what is owed");
     expect(words.cardHow).not.toMatch(/owed/);
-    expect(words.payHow).toBe("Pay Now opens the bill itself. To change the card your plan uses, use Update Card.");
+    expect(words.payHow).toBe("Pay Now opens the unpaid bill. To change the card your plan uses, press Update Card.");
     // Whether paying on the bill's own page moves the plan's card is not known, so no sentence about Pay Now says it does.
     expect(words.payHow).not.toMatch(/\b(new card|saves?|becomes?|updates? your card|changes? your card)\b/i);
   });

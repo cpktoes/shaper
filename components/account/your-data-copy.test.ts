@@ -228,16 +228,18 @@ describe("the delete box's line about a paid plan", () => {
   /** The view Your plan would draw for one of the browser suite's choices of what Stripe holds. */
   const viewOf = (choice: BillingStandInChoice) => planViewOf(billingStandInFacts(choice, NOW), null, NOW);
 
-  it("says the plan ends now, that nothing more is charged, and the refund rule in the agreement's own number of days", () => {
+  it("says the plan ends as soon as the account is deleted, that nothing more is charged, and the refund rule in the agreement's own number of days", () => {
     for (const tier of ["low", "high"] as const) {
       expect(DELETE.planEnds(TIER_NAMES[tier])).toBe(
-        `Your ${TIER_NAMES[tier]} plan ends now and you aren't charged again. There's no refund for the time you've paid for, ` +
+        `Your ${TIER_NAMES[tier]} plan ends as soon as your account is deleted, and you aren't charged again. There's no refund for the time you've paid for, ` +
           `unless you ask within ${REFUND_DAYS} days of your first payment or the law gives you more.`,
       );
     }
     expect(REFUND_DAYS).toBe(14);
+    // It is read before the button that deletes is pressed, so nothing in it may sound as if the plan has ended already.
+    expect(DELETE.planEnds(TIER_NAMES.low)).not.toMatch(/\bnow\b/);
     // A plan whose name is not known is still said to end.
-    expect(DELETE.planEnds(null)).toMatch(/^Your plan ends now and you aren't charged again\. /);
+    expect(DELETE.planEnds(null)).toMatch(/^Your plan ends as soon as your account is deleted, and you aren't charged again\. There's no refund /);
   });
 
   it("says a plan that could not be ended left everything in place, with the way to try again", () => {

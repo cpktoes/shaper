@@ -16,9 +16,9 @@
  * That rewrites everything from the "Every new or changed word" heading down. What stands above it is written by hand
  * and is never touched. Without the variable the test only compares.
  *
- * One hand-written part quotes the code: "Words worth a second look". Each of its items that is still on the page must
- * quote the string as it is built (`SECOND_LOOK`), so an item can be taken off the page once it is settled, and one that
- * stays can never quote words the app no longer says.
+ * One hand-written part can quote the code: "Words worth a second look". Any item on it must quote the string as it is
+ * built (`SECOND_LOOK`), so an item can be taken off the page once it is settled, and one that stays can never quote
+ * words the app no longer says. The founder settled every item on 2026-12-29, so there are none on it now.
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -282,16 +282,11 @@ function founderNotes(on: (screen: string) => void, add: Add): void {
   add("The last line", always, PLAN_NOTICE_COPY.signOff);
 }
 
-/** The strings the hand-written "Words worth a second look" quotes, by the letter that opens the item. */
-const SECOND_LOOK: Readonly<Record<string, readonly string[]>> = {
-  a: [BILLING_COPY.cardFailedStrip.sentence(GOOD, DAY)],
-  c: [BILLING_COPY.yourPlan.payHow],
-  d: [BILLING_COPY.cardFailedStrip.fix, BILLING_COPY.yourPlan.buttons.card],
-  e: [YOUR_DATA_COPY.delete.planEnds(GOOD)],
-  f: [BILLING_COPY.moveUp.button(EPIC)],
-  g: [agreementWords("low_month")!.lines[1]],
-  h: [agreementWords("low_month")!.lines[3]],
-};
+/**
+ * The strings the hand-written "Words worth a second look" quotes, by the letter that opens the item. Empty since the
+ * founder settled every item on 2026-12-29. A new item on the page needs its strings here, under its letter.
+ */
+const SECOND_LOOK: Readonly<Record<string, readonly string[]>> = {};
 
 /* -- the page ------------------------------------------------------------------------------------- */
 
@@ -380,6 +375,19 @@ function secondLookItems(page: string): Map<string, string> {
   return new Map([...section.matchAll(/^- \(([a-z])\)([\s\S]*?)(?=^- \([a-z]\)|(?![\s\S]))/gm)].map((found) => [found[1], found[2]]));
 }
 
+/** What is wrong with the items under "Words worth a second look": one with no strings here, or one that misquotes them. */
+function secondLookComplaints(page: string, quotes: Readonly<Record<string, readonly string[]>>): string[] {
+  const out: string[] = [];
+  for (const [letter, text] of secondLookItems(page)) {
+    if (!Object.hasOwn(quotes, letter)) {
+      out.push(`Item (${letter}) is on the page and not in SECOND_LOOK.`);
+      continue;
+    }
+    for (const words of quotes[letter]) if (!text.includes(`"${words}"`)) out.push(`Item (${letter}) does not quote "${words}".`);
+  }
+  return out;
+}
+
 const WORDS = phase29Words();
 
 if (WRITE) {
@@ -403,11 +411,16 @@ describe("29-WORDS.md is the code's own words, row for row", () => {
   });
 
   it("every item still under Words worth a second look quotes the words as the app builds them", () => {
-    for (const [letter, text] of secondLookItems(PAGE)) {
-      const quoted = SECOND_LOOK[letter];
-      expect(quoted, `item (${letter}) is not in SECOND_LOOK`).toBeDefined();
-      for (const words of quoted) expect(text, `item (${letter})`).toContain(`"${words}"`);
-    }
+    expect(secondLookComplaints(PAGE, SECOND_LOOK)).toEqual([]);
+  });
+
+  // The founder has settled every item, so the page may hold none. This keeps the check above honest for the next one.
+  it("that check works on an item: one quoted as built passes, and a misquoted one or one nobody listed is named", () => {
+    const pay = BILLING_COPY.yourPlan.payHow;
+    const pageWith = (item: string) => `${SECOND_LOOK_HEADING}\n\n${item}\n\n## Next\n`;
+    expect(secondLookComplaints(pageWith(`- (a) Beside Pay Now: "${pay}"\n  My suggestion: leave it.`), { a: [pay] })).toEqual([]);
+    expect(secondLookComplaints(pageWith('- (a) Beside Pay Now: "Something else."'), { a: [pay] })).toEqual([`Item (a) does not quote "${pay}".`]);
+    expect(secondLookComplaints(pageWith(`- (z) Beside Pay Now: "${pay}"`), { a: [pay] })).toEqual(["Item (z) is on the page and not in SECOND_LOOK."]);
   });
 
   it("the page has no em dash anywhere", () => {
@@ -502,7 +515,7 @@ describe("what the words may say", () => {
   });
 
   it("every sentence to a shaper about a plan ending carries the kept-boards words, but for the strip and the delete box", () => {
-    const ending = /has ended|has stopped|is cancelled|to keep your|plan ends now/;
+    const ending = /has ended|has stopped|is cancelled|to keep your|plan ends as soon as/;
     const offenders = WORDS.filter((entry) => ending.test(entry.words) && !entry.words.includes(KEPT_BOARDS_WORDS));
     // The strip is one short line, and Your plan, one press away, says the rest. Deleting an account does delete its
     // boards, and that box says so itself.
