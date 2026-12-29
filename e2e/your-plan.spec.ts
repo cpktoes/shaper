@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { expect, test, type Locator, type Page, type Response } from "@playwright/test";
 import { BILLING_COPY, type PlanInterval } from "../lib/billing/billing-copy";
 import { BILLING_STAND_IN_TO, billingStandInFacts, type BillingStandInChoice } from "../lib/billing/billing-stand-in";
-import { PLAN_CHECK_EVERY_MS } from "../lib/billing/plan-return-rules";
+import { PLAN_CHECK_EVERY_MS, STRIPE_READ_APART_MS } from "../lib/billing/plan-return-rules";
 import { planViewDayText, planViewOf, type PlanButton, type PlanViewKind } from "../lib/billing/plan-view";
 import { HOME_PATH, PLAN_MARK, PLAN_MARK_CHANGED } from "../lib/billing/return-path";
 import { TIER_NAMES, TIER_PRICE_CENTS, type PaidTierId, type TierId } from "../lib/entitlements/tier-table";
@@ -336,9 +336,12 @@ test.describe("Your plan (plan 29-05)", () => {
     const from = Date.now();
     await standInNowHolds(page, "cancelling");
     await comeToFront(page);
+    const firstReturn = Date.now();
     await expect(yourPlan(page)).toHaveAttribute("data-your-plan", "ending", SERVER);
     await expect(yourPlan(page).locator("[data-your-plan-line]").last()).toHaveText(COPY.keepIt);
     await standInNowHolds(page, "good-month");
+    // Two returns inside two seconds are read as one, and nobody changes a plan at Stripe that fast: this is the next one.
+    await page.waitForTimeout(Math.max(0, firstReturn + STRIPE_READ_APART_MS + 100 - Date.now()));
     await comeToFront(page);
     await expect(yourPlan(page)).toHaveAttribute("data-your-plan", "paid", SERVER);
     expect(Date.now() - from, "two returns in under thirty seconds").toBeLessThan(PLAN_CHECK_EVERY_MS);
@@ -364,6 +367,26 @@ test.describe("Your plan (plan 29-05)", () => {
     await stripe.waitForTimeout(2_500);
     await expect(stripe.locator("[data-plan-note]")).toHaveCount(0);
     await expect(stripe).toHaveURL((url) => url.pathname === HOME_PATH && url.search === "");
+  });
+
+  test("y12. signed out while Stripe's page was open: coming back, Your plan stops showing the plan, and nothing goes on asking", async ({ page }) => {
+    await frontOnlyWhenTold(page);
+    await noLiveReload(page);
+    await play(page, { as: "low", holds: "good-month" });
+    await openYourPlan(page);
+    await expect(yourPlan(page)).toHaveAttribute("data-your-plan", "paid");
+    const stripe = await stripeTab(page, () => button(page, "card").click());
+    // Signed out in another tab: the server knows nobody, and this page has not been told.
+    await page.context().clearCookies();
+    let asked = 0;
+    page.on("request", (request) => {
+      if (isServerCall(request)) asked += 1;
+    });
+    await comeToFront(page);
+    await expect(yourPlan(page)).toHaveAttribute("data-your-plan", "sign-in", SERVER);
+    await page.waitForTimeout(2_500);
+    expect(asked, "one read for the return and one for the page, and then nothing").toBe(2);
+    await stripe.close();
   });
 
   test("y4. Billing History, Cancel Plan, Pay Now and Update Card each open Stripe's page in a tab of its own, one after another", async ({ page }) => {
@@ -392,6 +415,20 @@ test.describe("Your plan (plan 29-05)", () => {
       page.on("popup", (tab) => void tab.close());
       await page.route("**/*", async (route) => {
         if (isServerCall(route.request())) await new Promise((done) => setTimeout(done, 2_000));
+        await route.continue();
+      });
+    },
+    "the shaper had taken it to another site before Stripe's address came": async (page: Page) => {
+      const ELSEWHERE = "https://elsewhere.example/";
+      await page.context().route(`${ELSEWHERE}**`, (route) => route.fulfill({ contentType: "text/html", body: "Another site" }));
+      let there = () => {};
+      const arrived = new Promise<void>((done) => {
+        there = done;
+      });
+      page.on("popup", (tab) => void tab.evaluate((to) => window.location.assign(to), ELSEWHERE).then(() => tab.waitForURL(ELSEWHERE)).then(there));
+      await page.route("**/*", async (route) => {
+        // The press's own asking, and no other, waits until the tab is there.
+        if (isServerCall(route.request()) && (route.request().postData() ?? "").includes('"card"')) await arrived;
         await route.continue();
       });
     },

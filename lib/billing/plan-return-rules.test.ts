@@ -9,6 +9,7 @@ import {
   PLAN_CHANNEL,
   PLAN_CHECK_EVERY_MS,
   PLAN_RETURN_PATH_KEY,
+  STRIPE_READ_APART_MS,
   STRIPE_VISIT_MS,
   pathToRemember,
   planChanged,
@@ -178,6 +179,19 @@ describe("when a tab that comes to the front reads the plan from Stripe itself (
     expect(stripeReadDue(OPENED + STRIPE_VISIT_MS - 1, OPENED, OPENED + 2_000)).toBe(true);
     expect(stripeReadDue(OPENED + STRIPE_VISIT_MS, OPENED, OPENED + 2_000)).toBe(false);
   });
+
+  it("not twice within two seconds: a window that hears of one return twice, or is clicked about in, reads once", () => {
+    expect(STRIPE_READ_APART_MS).toBe(2_000);
+    const read = OPENED + 5_000;
+    expect(stripeReadDue(read, OPENED, read)).toBe(false);
+    expect(stripeReadDue(read + STRIPE_READ_APART_MS - 1, OPENED, read)).toBe(false);
+    expect(stripeReadDue(read + STRIPE_READ_APART_MS, OPENED, read)).toBe(true);
+  });
+
+  it("a new press is always read, however short a time ago the last read was", () => {
+    expect(stripeReadDue(OPENED + 1, OPENED, OPENED - 1)).toBe(true);
+    expect(stripeReadDue(OPENED, OPENED, OPENED - 1)).toBe(true);
+  });
 });
 
 describe("when the answer means the page is drawn again", () => {
@@ -274,8 +288,10 @@ describe("other tabs and the tab that comes to the front", () => {
     expect(source).toMatch(/new BroadcastChannel\(PLAN_CHANNEL\)/);
     expect(source).toContain(".postMessage(");
     expect(source).toMatch(/\.onmessage = \(\) => \{[^}]*router\.refresh\(\);\s*\}/);
-    // An open Your plan page is told wherever the page is read again: the answer from Stripe, another tab's word, the quiet check.
-    expect(source.match(/planReadAgain\(\);/g)).toHaveLength(3);
+    // An open Your plan page is told wherever the page is read again (the answer from Stripe, another tab's word, the quiet
+    // check), and once more where the read finds nobody signed in, so it stops showing the last account's plan.
+    expect(source.match(/planReadAgain\(\);/g)).toHaveLength(4);
+    expect(source).toMatch(/if \(read\?\.kind === "sign-in"\) planReadAgain\(\);/);
     expect(source.match(/router\.refresh\(\);/g)).toHaveLength(3);
     // What is said on the channel is a fixed word: nothing about the account or the plan rides on it.
     expect(source.match(/\.postMessage\(([^)]*)\)/g)).toEqual([".postMessage(PLAN_MARK)"]);

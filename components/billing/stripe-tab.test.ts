@@ -14,18 +14,30 @@ interface PretendTab {
   closed: boolean;
   opener: unknown;
   location: { replace: ReturnType<typeof vi.fn> };
+  close: ReturnType<typeof vi.fn>;
 }
-const pretendTab = (closed = false): PretendTab => ({ closed, opener: "the app", location: { replace: vi.fn() } });
+const pretendTab = (closed = false): PretendTab => ({ closed, opener: "the app", location: { replace: vi.fn() }, close: vi.fn() });
+
+const refused = () => {
+  throw new Error("another site's tab");
+};
+/** A tab the shaper took to another site before Stripe's address came: a browser will not let its link be cut. */
+function strayTab(): PretendTab {
+  const tab = pretendTab();
+  Object.defineProperty(tab, "opener", { get: () => "the app", set: refused });
+  return tab;
+}
 
 /** The module with nothing remembered, on a browser that opens `tab` and runs as an installed app or not. */
-async function browser({ tab = null as PretendTab | null, displayMode = false, homeScreen = false, throws = false } = {}) {
+async function browser({ tab = null as PretendTab | "this window" | null, displayMode = false, homeScreen = false, throws = false, noMatchMedia = false } = {}) {
   vi.resetModules();
   const open = vi.fn(() => {
     if (throws) throw new Error("no tabs here");
-    return tab;
+    return tab === "this window" ? window : tab;
   });
   const assign = vi.fn();
-  vi.stubGlobal("window", { open, location: { assign }, matchMedia: () => ({ matches: displayMode }), addEventListener: vi.fn() });
+  const matchMedia = noMatchMedia ? undefined : () => ({ matches: displayMode });
+  vi.stubGlobal("window", { open, location: { assign }, matchMedia, addEventListener: vi.fn() });
   vi.stubGlobal("navigator", { standalone: homeScreen });
   return { open, assign, ...(await import("./stripe-tab")) };
 }
@@ -59,6 +71,11 @@ describe("an empty tab, inside the press", () => {
     expect((await browser()).openStripeTab()).toBeNull();
     expect((await browser({ throws: true })).openStripeTab()).toBeNull();
   });
+
+  it("is none where the browser hands back the app's own window, or can't say whether the app is installed", async () => {
+    expect((await browser({ tab: "this window" })).openStripeTab()).toBeNull();
+    expect((await browser({ tab: pretendTab(), noMatchMedia: true })).openStripeTab()).toBeNull();
+  });
 });
 
 describe("going to Stripe's page", () => {
@@ -86,6 +103,45 @@ describe("going to Stripe's page", () => {
     expect(assign.mock.calls).toEqual([[STRIPE]]);
     expect(tab?.location.replace.mock.calls ?? []).toEqual([]);
     expect(stripeOpenedMs()).toBeNull();
+  });
+
+  it.each([
+    ["its link to the app can't be cut", strayTab],
+    [
+      "it can't be sent on",
+      () => {
+        const tab = pretendTab();
+        tab.location.replace.mockImplementation(refused);
+        return tab;
+      },
+    ],
+    [
+      "it can't be closed either",
+      () => {
+        const tab = strayTab();
+        tab.close.mockImplementation(refused);
+        return tab;
+      },
+    ],
+  ])("sends this tab where the other one is no longer the app's (%s), closes that one, and remembers nothing", async (_why, made) => {
+    const tab = made();
+    const { assign, goToStripe, stripeOpenedMs } = await browser();
+    expect(goToStripe(tab as unknown as Window, STRIPE)).toBe("here");
+    expect(assign.mock.calls).toEqual([[STRIPE]]);
+    expect(tab.close).toHaveBeenCalledTimes(1);
+    expect(stripeOpenedMs()).toBeNull();
+  });
+});
+
+describe("closing the empty tab when nothing opened", () => {
+  it("closes it, and never throws: with no tab, or one that can't be closed, the page still says why", async () => {
+    const { closeStripeTab } = await browser();
+    const tab = pretendTab();
+    closeStripeTab(tab as unknown as Window);
+    expect(tab.close).toHaveBeenCalledTimes(1);
+    tab.close.mockImplementation(refused);
+    expect(() => closeStripeTab(tab as unknown as Window)).not.toThrow();
+    expect(() => closeStripeTab(null)).not.toThrow();
   });
 });
 
@@ -117,7 +173,8 @@ describe("who opens a tab", () => {
     expect(page.match(/openStripeTab\(\)/g)).toHaveLength(1);
     expect(press.indexOf("openStripeTab()")).toBeGreaterThan(0);
     expect(press.indexOf("openStripeTab()")).toBeLessThan(press.indexOf("await "));
-    expect(press).toMatch(/if \(result\.kind === "go"\) return;\s*tab\?\.close\(\);/);
+    expect(press).toMatch(/if \(result\.kind === "go"\) return;\s*closeStripeTab\(tab\);\s*setSaid\(SAID\[result\.kind\]\);/);
+    expect(page).not.toMatch(/\.close\(/);
     // The one way to Stripe's page is through this file, with the address the server answered with.
     expect(page.match(/goToStripe\([^)]*\)/g)).toEqual(["goToStripe(tab, result.url)"]);
     expect(page).not.toMatch(/window\.open|location\.(assign|replace|href)/);
