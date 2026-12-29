@@ -101,6 +101,9 @@ An agent sets these up and the founder walks them, beside what LAUNCH-01 already
 - [ ] Buying from the phone itself, on the real address.
 - [ ] Deleting a test account **from Clerk's side** while its plan is live. Its plan must be cancelled at Stripe. Clerk's
       messages don't reach the founder's Mac, so the second sitting covers only deleting from inside the app.
+- [ ] A new account's sign-up code reaching the inbox and not spam (at the second sitting the practice one went to spam).
+- [ ] What the app says after a move up the bank turns down.
+- [ ] A real phone as the second device: its padlocks go within seconds of buying on the computer.
 - [ ] A disputed charge. It should end the plan at once and send the founder a note. Stripe has a test card for it.
 - [ ] One of the founder's notes arriving at support@ (D-09). Only the live site holds the mail key, so none has been seen.
 - [ ] A bill made by a month simply running out. The bills at the sittings were made early, by hand.

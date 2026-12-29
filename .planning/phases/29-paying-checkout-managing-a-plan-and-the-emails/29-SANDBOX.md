@@ -169,60 +169,95 @@ Before it, 2026-12-28: the catalogue check passes, the practice database has all
 
 ### 1. Your plan
 
-What you saw:
+What you saw: 2026-12-28, "part 1 good, it says EPIC plan $15 a month".
 
-What Stripe reports:
+What Stripe reports: read before the sitting: `sub_1UrlPtGzfZJVvc42N1kVSLGw`, EPIC by the month, active, not set to end.
 
 ### 2. Cancel, then keep
 
-What you saw:
+What you saw: Stripe's page for the plan read "Canceled", "Ends Jan 28, 2027" and "No charges scheduled". The button that takes the plan back is "Reactivate plan", on the plan's own page. Then "all matched, plan is reactivated": the app had named the last day and said the boards are kept, Print had no padlock, and Your plan read as in part 1 afterwards.
 
-What Stripe reports:
+What Stripe reports: not read between the two presses, so the end being set rests on Stripe's own page ("Ends Jan 28, 2027"). Before part 3's bill the plan was active and paid to Jan 28, 2027, and the plan went on being billed, so the end had been cleared.
 
 ### 3. A card that fails
 
-What you saw:
+What you saw: "the new bill was paid: no, strip is showing", then "all matched, strip cleared after the new card". The checks he was given: the day to fix it by was Jan 11, 2027, the strip stood over the rack too, Print had no padlock, the cross hid it until a new tab, Fix Card opened Your plan, and after 4242 Your plan read $120 a year.
 
-What Stripe reports:
+The renew line printed: moved from high_month to high_year, bill `in_1UrtjKGzfZJVvc42aHueZNJ7` open, 105.06, paid 0.00, plan past_due.
+
+What Stripe reports: bill `in_1UrtjKGzfZJVvc42aHueZNJ7`, 105.06. The bill was made on 2026-12-28 at 23:17 and not paid, with the plan past_due; the app's day, Jan 11, 2027, is 14 days later. Paid in full at 23:23 by the new card, one successful charge.
 
 ### 4. A full refund
 
-What you saw:
+What you saw: "all matched, padlocks are back". He refunded the 105.06 payment in Stripe's sandbox dashboard. The checks he was given: the padlocks are back after a reload, Your plan says the EPIC plan has ended and the account is on FAIR, and every board is on the rack with none changed between private and public.
 
-What Stripe reports:
+What Stripe reports: the 105.06 charge refunded in full at 23:31:58, and the plan cancelled at 23:32:00, by the app.
 
 ### 5. A second test account buys by the year, from RAILS
 
-What you saw:
+What you saw: "my sign up code went to spam FYI. THen it just signed me up as Fair without asking for payment." The window for the plan did not open after signing up.
 
-What Stripe reports:
+On the second account (`cus_VthZJk6uzZhr1H`) the walked-away payment became a real one: "oops i forgot to hit yearly. I also hit confirm already on the bank test". It bought GOOD by the month with 3184, and Stripe's messages reached the app and were answered 200 within two seconds. The walked-away payment and the yearly purchase from RAILS move to the first account, on FAIR since part 4.
+
+Before that, Stripe's page had filled in a remembered Link shopper from an older test (shaper-de) and said "We could not calculate tax for this address". "Pay without Link" was the way past it. Not the app's doing.
+
+The walked-away payment, first account, GOOD by the year with 3184: "A as expected".
+
+The yearly purchase from RAILS, first account, 4242: "all five matched, padlock went in Safari too". The five: back on RAILS, the slider where it was, the line that says GOOD, no padlock on Print, and a second browser's padlock gone within seconds. The second device was Safari on the same Mac, not a phone.
+
+What Stripe reports: second account: one plan, GOOD by the month, one charge of 6.00. First account, walked away: the 48.00 payment had reached the bank's check (made 00:47:01) and is cancelled, its checkout expired at 00:47:30, a new checkout opened at once, and nothing was charged. First account, bought: `sub_1UrvC3GzfZJVvc42xu2eYUda`, GOOD by the year, active, 48.00 paid in one charge, paid to Dec 29, 2027. No other live plan. (The test address's tax is 0 until 2027-01-01.)
 
 ### 6. Move up in the app
 
-What you saw:
+What you saw: on the second account, GOOD by the month to EPIC by the month, minutes after buying: "$8.99, all matched, I'm on EPIC now".
 
-What Stripe reports:
+What Stripe reports: one charge of 8.99, the amount he was shown, and the plan on EPIC by the month. The bank's check stood between: the bill first read unpaid (00:41:14) and was paid ten seconds later, and only then did the plan move (`pending_update_applied`). The renewal day was not read from Stripe before the account was deleted; he checked it in the app.
 
 ### 7. Delete that account
 
-What you saw:
+What you saw: the second account, on EPIC. "account deleted, the box said all three" (the plan ends, no more charges, the refund rule).
 
-What Stripe reports:
+What Stripe reports: `cus_VthZJk6uzZhr1H`'s plan is canceled, ended 2026-12-29 00:43:44, a second before Stripe's message about it reached the app. The app answered 200 and wrote nothing, since no account holds that customer any more. Two charges, 6.00 and 8.99, neither refunded. No checkout left open.
 
 ### 8. The emails
 
-What you saw:
+What you saw: "no emails came", beyond the sign-up code, in either inbox. So nothing has been read: a real receipt is read before selling opens to everybody (D-10).
 
-What Stripe reports:
+What Stripe reports: nothing to read back. A sandbox often sends none.
 
 ### 9. California
 
-What you saw:
+What you saw: not walked. It waits for 2027-01-01.
 
-What Stripe reports:
+What Stripe reports: waits with it.
 
 ### The ten spare minutes: a move up the bank turns down
 
-What you saw:
+What you saw: not walked. The first sitting showed Stripe keeping the old plan on a declined card. What the app itself says afterwards has not been seen.
 
-What Stripe reports:
+What Stripe reports: waits with it.
+
+### Asked for on the walk
+
+- **Stripe's pages in a new tab.** "when I click Update card under Your Plan, it takes away from the app and over to the stripe pages. Can we open the stripe page as a new tab so it's easier to get back to the app?" Stripe's page for one plan shows no link back to the app, only its first page does.
+- **"Reactivate", not "keep"**, in the app's line on a cancelled plan (29-WORDS.md, item b): Stripe's button reads "Reactivate plan".
+- **FAULT: signing up from Choose loses the plan.** After Choose GOOD Plan and signing up, the shaper is on the home page, on FAIR, and nothing asks for payment. The app's log shows the page going from /pricing to / as the sign-up finished. Nothing in the app tells Clerk where to go afterwards (no redirect setting in `app/layout.tsx` or `components/auth/sign-in-dialog.tsx`), so its own default, the home page, is used, and the carry-on in `components/pricing/plan-button.tsx` waits on a page the shaper has left. The browser tests can't see it: Clerk's real card is never drawn there. The same card is opened from the design screens, so signing in there needs looking at too. (Seen 2026-12-29 in the app's log: signing in from /design/outline also ended on /.)
+- **The sign-up code went to spam.** This is Clerk's practice service, which sends from its own address. The live site's has to be checked before launch.
+
+### The agreements the app kept
+
+Counted on the practice database after the sitting, by kind and never by account id:
+
+- The first account: one from the first sitting (GOOD by the month, 600 cents), and three for GOOD by the year at 4,800 cents, one for each press of Continue to Payment. Each has its checkout attached and the exact words shown.
+- The second account, deleted: both of its agreements are still there with their words, GOOD by the month (600 cents) and the move up to EPIC by the month (1,500 cents). Its record is gone.
+
+WALK: open items
+
+- Signing up from Choose, and signing in from a design screen, left the shaper on the home page. Needs a fix: quick task 261229-1a8.
+- Stripe's card, bill and cancel pages take the app's own tab. He asked for a new tab: the same quick task.
+- The app says "keep" where Stripe's button says "Reactivate plan": the same quick task.
+- No email has been read. Waits for Phase 32: a real receipt before selling opens to everybody.
+- The live site's sign-up code must be seen to reach an inbox and not spam. Waits for Phase 32.
+- The second device was Safari on the same Mac. A real phone waits for Phase 32.
+- What the app says after a move up the bank turns down. Waits for Phase 32.
+- The California tax line. Waits for 2027-01-01 (its own to-do).
