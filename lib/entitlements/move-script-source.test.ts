@@ -37,6 +37,11 @@ import type { GrantSource } from "./tier-table";
  * The script itself was not changed here. Its removal rule is rewritten for the new mark in plan 30-05, before any row
  * holds a launch moment: until then `--remove-unmarked` still deletes a row with no Stripe customer, which would lose
  * an early user's mark if a row held one.
+ *
+ * Phase 30 (plan 30-03) then gave `paidAmountCents` its writer, and the last case below was changed for it in the
+ * open, as plan 30-01 said it would be: billing's columns are now twelve, the price a plan charges among them, and the
+ * launch moment alone is set apart. Billing's file now names the launch moment too, to read it; it is still no
+ * statement's to write (`lib/db/billing-writes.test.ts` holds that).
  */
 
 const SCRIPT = "scripts/move-hand-marks.ts";
@@ -612,17 +617,22 @@ describe("the removal is written for the record as it stands today (D-15; plan 2
     ]);
   });
 
-  // Plan 30-01 changed this case too, in the open. It held everything beside the grant to billing's eleven columns.
-  // The early users' two are now set apart by name before that is checked, and nothing else may be: `foundingLaunchAt`
-  // is not billing's at all (billing never writes it), and `paidAmountCents` is billing's but no statement writes it
-  // until plan 30-03, which then moves it into the eleven's check.
-  it("everything a row holds beside the grant, its two dates and the early users' two columns is billing's, and every statement of billing's that writes the record is handed the Stripe customer", () => {
-    const EARLY_USERS_COLUMNS = ["foundingLaunchAt", "paidAmountCents"];
+  // Plan 30-01 changed this case too, in the open. It held everything beside the grant to billing's eleven columns,
+  // and set the early users' two apart by name before that was checked: `foundingLaunchAt` is not billing's at all
+  // (billing never writes it), and `paidAmountCents` was billing's with no statement yet to write it.
+  //
+  // Plan 30-03 changed it again, in the open: the plan's one guarded write now sets `paidAmountCents`, so it is the
+  // twelfth of billing's columns and is held to the same rule as the other eleven (named in billing's file, written
+  // only by a statement that is handed the Stripe customer). The launch moment alone is still set apart, and nothing
+  // else may be.
+  it("everything a row holds beside the grant, its two dates and the launch moment is billing's, and every statement of billing's that writes the record is handed the Stripe customer", () => {
+    const EARLY_USERS_COLUMNS = ["foundingLaunchAt"];
     const all = Object.keys(getTableColumns(accountEntitlements));
     for (const name of EARLY_USERS_COLUMNS) expect(all, name).toContain(name);
     const beside = all.filter((name) => !["clerkUserId", ...GRANT_COLUMNS, "createdAt", "updatedAt", ...EARLY_USERS_COLUMNS].includes(name));
-    expect(beside).toHaveLength(11);
+    expect(beside).toHaveLength(12);
     expect(beside[0]).toBe("stripeCustomerId");
+    expect(beside).toContain("paidAmountCents");
     // The one file that writes them. Each of its statements that writes the record takes the customer: it stores one,
     // swaps one, or finds its row by one. So a row with no Stripe customer holds nothing of billing's.
     const writes = stripComments(readFileSync(fileURLToPath(new URL("../db/billing-writes.ts", import.meta.url)), "utf8"));

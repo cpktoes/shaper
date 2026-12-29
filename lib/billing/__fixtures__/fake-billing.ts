@@ -17,6 +17,9 @@
  *   refund's time and answers the one before, as the real statement does.
  * - **The founder's note** (plan 29-04) is a list: `notes` holds every change a sync told of, with the customer it
  *   was about, in order. Nothing is sent anywhere.
+ * - **What a plan charges** (Phase 30, plan 30-03): a pretend plan's item carries its price's own id and figure, from
+ *   the eight prices held here, as Stripe's list does. The pretend record keeps that figure with the plan's other
+ *   facts, and keeps a launch moment that only a test sets (`addRow`, or the row itself): no write here touches it.
  *
  * `calls` lists everything asked of either, in order, so a test can hold that the consent row was written before the
  * checkout was made, or that Stripe was not asked at all.
@@ -194,6 +197,8 @@ export function fakeBilling(): FakeBilling {
     pastDueSince: null,
     billingSyncedAt: null,
     paidPlanCount: null,
+    paidAmountCents: null,
+    foundingLaunchAt: null,
   });
   const rowOfCustomer = (customerId: string) => [...rows.values()].find((row) => row.stripeCustomerId === customerId) ?? null;
   /** The copy of a plan a row holds, as the real write returns it. */
@@ -206,6 +211,8 @@ export function fakeBilling(): FakeBilling {
     cancelAt: row.paidCancelAt,
     pastDueSince: row.pastDueSince,
     liveCount: row.paidPlanCount,
+    amountCents: row.paidAmountCents,
+    foundingLaunchAt: row.foundingLaunchAt,
   });
   const billingOf = (row: FakeRow): BillingRow => {
     const { grantTier: _grantTier, grantEndsAt: _grantEndsAt, refundedAt: _refundedAt, ...billing } = row;
@@ -241,7 +248,7 @@ export function fakeBilling(): FakeBilling {
           {
             current_period_start: start,
             current_period_end: start + (price.interval === "year" ? 365 : 30) * DAY_SECONDS,
-            price: { product: price.product, recurring: price.interval === null ? null : { interval: price.interval } },
+            price: { id: price.id, unit_amount: price.unit_amount, product: price.product, recurring: price.interval === null ? null : { interval: price.interval } },
           },
         ],
       },
@@ -386,6 +393,7 @@ export function fakeBilling(): FakeBilling {
           paidCancelAt: null,
           pastDueSince: null,
           paidPlanCount: 0,
+          paidAmountCents: null,
           billingSyncedAt: at,
         });
       }
@@ -425,6 +433,7 @@ export function fakeBilling(): FakeBilling {
         paidCancelAt: facts.cancelAt,
         pastDueSince: facts.pastDueSince,
         paidPlanCount: facts.liveCount,
+        paidAmountCents: facts.amountCents,
         billingSyncedAt: fetchedAt,
       });
       return { before, after: planCopyOf(row) };
@@ -525,6 +534,7 @@ export function fakeBilling(): FakeBilling {
           paidPeriodEnd: row.paidPeriodEnd,
           paidCancelAt: row.paidCancelAt,
           pastDueSince: row.pastDueSince,
+          foundingLaunchAt: row.foundingLaunchAt,
         };
       },
     },

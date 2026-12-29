@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PlanChange } from "@/lib/billing/plan-change";
-import { TIER_NAMES } from "@/lib/entitlements/tier-table";
+import { TIER_NAMES, TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
+import { priceText } from "@/lib/pricing/price-text";
 import { RESEND_SEND_URL } from "./delivery";
 import { CONTACT_LIMITS, CONTACT_RECIPIENT, CONTACT_SENDER } from "./message";
 import {
@@ -17,6 +18,11 @@ import {
  * The founder's note for a plan change (Phase 29, plan 29-04, D-09): one short plain-text email to support@ for each
  * new plan, move up, cancellation, refund, disputed charge and doubled plan. The Pacific-time strings are literals, as
  * in sign-up-notice.test.ts, never worked out again inside the test. A plan's name is read from the tier table.
+ *
+ * Phase 30 (plan 30-03): a note says what the plan really charges when the change carries a price, and there is a
+ * seventh kind, for a plan found at the early user's price on an account that is not an early user's. Every note built
+ * with no price is word for word what it was, and the older cases here still say so. No price is typed in this file:
+ * each is read from the tier table, halved for the early user's, and written by `priceText`.
  */
 
 const NOW_WINTER = Date.UTC(2026, 11, 1, 20, 0);
@@ -55,7 +61,7 @@ describe("buildPlanNotice", () => {
   });
 
   it("goes to support@ and nobody else, from the site's own sender, as text only", () => {
-    for (const kind of ["new-plan", "moved-up", "cancelled", "two-plans", "refunded", "disputed"] as const) {
+    for (const kind of ["new-plan", "moved-up", "cancelled", "two-plans", "refunded", "disputed", "unearned-price"] as const) {
       const body = buildPlanNotice({ kind, tier: "high", interval: "year" }, JANE, NOW_WINTER);
       expect(body.to, kind).toEqual([CONTACT_RECIPIENT]);
       expect(body.from, kind).toBe(CONTACT_SENDER);
@@ -189,8 +195,150 @@ describe("buildPlanNotice", () => {
     }
   });
 
-  it("has words for all six kinds", () => {
-    expect(Object.keys(PLAN_NOTICE_COPY.kinds).sort()).toEqual(["cancelled", "disputed", "moved-up", "new-plan", "refunded", "two-plans"]);
+  // Changed in the open by Phase 30 (plan 30-03): six kinds became seven, the new one being a plan found at the early
+  // user's price on an account that is not an early user's.
+  it("has words for all seven kinds", () => {
+    expect(Object.keys(PLAN_NOTICE_COPY.kinds).sort()).toEqual(["cancelled", "disputed", "moved-up", "new-plan", "refunded", "two-plans", "unearned-price"]);
+  });
+});
+
+describe("the price a plan really charges, in the founder's note (Phase 30)", () => {
+  const NORMAL = TIER_PRICE_CENTS.low.month;
+  const HALF = NORMAL / 2;
+  const priceLines = (text: string) => text.split("\n").filter((line) => line.startsWith("Price:"));
+
+  it("builds the exact email for a new plan at the early user's price: one more line, straight under the plan", () => {
+    const body = buildPlanNotice({ ...NEW_PLAN, amountCents: HALF }, JANE, NOW_WINTER);
+    expect(body).toEqual({
+      from: CONTACT_SENDER,
+      to: [CONTACT_RECIPIENT],
+      subject: `Shaper Assistant plan: new plan (${TIER_NAMES.low} plan, monthly)`,
+      text: [
+        "A shaper just started a paid plan on Shaper Assistant.",
+        "",
+        `Plan: ${TIER_NAMES.low} plan, monthly`,
+        `Price: ${priceText(HALF)} a month (the early user's price)`,
+        "Name: Jane Shaper",
+        "Email: jane@example.com",
+        `Stripe customer: ${CUSTOMER}`,
+        `When: ${WHEN_WINTER}`,
+        "",
+        "--",
+        "Sent automatically by shaperassistant.com when a plan changes.",
+      ].join("\n"),
+      reply_to: "jane@example.com",
+    });
+  });
+
+  it("at the normal price the line says the price and nothing after it", () => {
+    const body = buildPlanNotice({ ...NEW_PLAN, amountCents: NORMAL }, JANE, NOW_WINTER);
+    expect(priceLines(body.text)).toEqual([`Price: ${priceText(NORMAL)} a month`]);
+    expect(body.text).not.toContain("early user");
+  });
+
+  it.each([
+    ["low", "month", "a month"],
+    ["low", "year", "a year"],
+    ["high", "month", "a month"],
+    ["high", "year", "a year"],
+  ] as const)("the %s plan by the %s: the tier table's price reads plain, half of it reads as the early user's", (tier, interval, words) => {
+    const normal = TIER_PRICE_CENTS[tier][interval];
+    const at = (amountCents: number) => priceLines(buildPlanNotice({ kind: "new-plan", tier, interval, amountCents }, JANE, NOW_WINTER).text);
+    expect(at(normal)).toEqual([`Price: ${priceText(normal)} ${words}`]);
+    expect(at(normal / 2)).toEqual([`Price: ${priceText(normal / 2)} ${words} (the early user's price)`]);
+    expect(at(normal + 100)).toEqual([`Price: ${priceText(normal + 100)} ${words}`]);
+  });
+
+  it("a move up and a cancellation carry it too, and a cancellation's sits above the day it ends", () => {
+    const high = TIER_PRICE_CENTS.high.year / 2;
+    const moved = buildPlanNotice({ kind: "moved-up", tier: "high", interval: "year", amountCents: high }, JANE, NOW_WINTER);
+    expect(priceLines(moved.text)).toEqual([`Price: ${priceText(high)} a year (the early user's price)`]);
+
+    const cancelled = buildPlanNotice({ kind: "cancelled", tier: "low", interval: "month", endsAt: ENDS, amountCents: HALF }, JANE, NOW_WINTER);
+    const lines = cancelled.text.split("\n");
+    expect(lines.slice(2, 5)).toEqual([`Plan: ${TIER_NAMES.low} plan, monthly`, `Price: ${priceText(HALF)} a month (the early user's price)`, `Ends: ${ENDS_TEXT}`]);
+  });
+
+  it("a note built with no price has no Price line and is word for word what it was, for every kind", () => {
+    for (const kind of Object.keys(PLAN_NOTICE_COPY.kinds) as PlanChange["kind"][]) {
+      const without = buildPlanNotice({ kind, tier: "low", interval: "month", planFate: "ended" }, JANE, NOW_WINTER);
+      expect(priceLines(without.text), kind).toEqual([]);
+      expect(without.text, kind).not.toContain("early user's price)");
+      // The same change with a price differs by that one line and nothing else.
+      const withPrice = buildPlanNotice({ kind, tier: "low", interval: "month", planFate: "ended", amountCents: NORMAL }, JANE, NOW_WINTER);
+      expect(withPrice.subject, kind).toBe(without.subject);
+      expect(withPrice.text.split("\n").filter((line) => !line.startsWith("Price:")), kind).toEqual(without.text.split("\n"));
+      expect(priceLines(withPrice.text), kind).toHaveLength(1);
+    }
+  });
+
+  it.each([[0], [-300], [1.5], [Number.NaN], [Number.POSITIVE_INFINITY], [null], ["300"]])("a price that is not a whole number of cents above zero (%s) is left out, never printed", (amountCents) => {
+    const body = buildPlanNotice({ ...NEW_PLAN, amountCents } as unknown as PlanChange, JANE, NOW_WINTER);
+    expect(body).toEqual(buildPlanNotice(NEW_PLAN, JANE, NOW_WINTER));
+  });
+
+  it("a price on a plan or a period that is not known is said as it is, and never called the early user's", () => {
+    const noPlan = buildPlanNotice({ kind: "new-plan", tier: null, interval: "month", amountCents: HALF }, JANE, NOW_WINTER);
+    expect(priceLines(noPlan.text)).toEqual([`Price: ${priceText(HALF)} a month`]);
+    const noPeriod = buildPlanNotice({ kind: "new-plan", tier: "low", interval: null, amountCents: HALF }, JANE, NOW_WINTER);
+    expect(priceLines(noPeriod.text)).toEqual([`Price: ${priceText(HALF)}`]);
+  });
+
+  it("the line adds a price and nothing else about the account (T-30-23)", () => {
+    const body = buildPlanNotice({ ...NEW_PLAN, amountCents: HALF }, { ...JANE, clerkUserId: USER_ID } as PlanNoticeWho, NOW_WINTER);
+    expect(JSON.stringify(body)).not.toContain(USER_ID);
+    expect(Object.keys(body).sort()).toEqual(["from", "reply_to", "subject", "text", "to"]);
+    expect(body.subject).toBe(buildPlanNotice(NEW_PLAN, JANE, NOW_WINTER).subject);
+  });
+});
+
+describe("a plan at the early user's price on an account that is not an early user's (Phase 30, T-30-22)", () => {
+  const HALF = TIER_PRICE_CENTS.low.month / 2;
+  const FOUND = "a plan is at the early user's price on an account that is not an early user's";
+
+  it("builds the exact email: what was found, that nothing was changed, and where to look", () => {
+    const body = buildPlanNotice({ kind: "unearned-price", tier: "low", interval: "month", amountCents: HALF }, JANE, NOW_WINTER);
+    expect(body).toEqual({
+      from: CONTACT_SENDER,
+      to: [CONTACT_RECIPIENT],
+      subject: `Shaper Assistant plan: ${FOUND} (${TIER_NAMES.low} plan, monthly)`,
+      text: [
+        "A plan is at the early user's price on an account that is not an early user's. Nothing was changed. Look at this plan in Stripe.",
+        "",
+        `Plan: ${TIER_NAMES.low} plan, monthly`,
+        `Price: ${priceText(HALF)} a month (the early user's price)`,
+        "Name: Jane Shaper",
+        "Email: jane@example.com",
+        `Stripe customer: ${CUSTOMER}`,
+        `When: ${WHEN_WINTER}`,
+        "",
+        "--",
+        "Sent automatically by shaperassistant.com when a plan changes.",
+      ].join("\n"),
+      reply_to: "jane@example.com",
+    });
+  });
+
+  it("the subject is whole for every plan: nothing is cut off its end", () => {
+    for (const tier of ["low", "high"] as const) {
+      for (const interval of ["month", "year"] as const) {
+        const { subject } = buildPlanNotice({ kind: "unearned-price", tier, interval, amountCents: 1 }, JANE, NOW_WINTER);
+        expect(subject.length).toBeLessThan(CONTACT_LIMITS.subjectMax);
+        expect(subject.endsWith(")")).toBe(true);
+      }
+    }
+  });
+
+  it("it carries Stripe's customer id, which is how the founder finds the plan", () => {
+    const body = buildPlanNotice({ kind: "unearned-price", tier: "high", interval: "year", amountCents: TIER_PRICE_CENTS.high.year / 2 }, JANE, NOW_WINTER);
+    expect(body.text).toContain(`Stripe customer: ${CUSTOMER}`);
+    expect(body.text).toContain(`Price: ${priceText(TIER_PRICE_CENTS.high.year / 2)} a year (the early user's price)`);
+  });
+
+  it("it never says the plan was ended, cancelled or refunded: nothing was done to it", () => {
+    const { subject, text } = buildPlanNotice({ kind: "unearned-price", tier: "low", interval: "month", amountCents: HALF }, JANE, NOW_WINTER);
+    for (const said of [subject, text]) expect(said).not.toMatch(/ended|cancelled|refunded/i);
+    expect(text).toContain("Nothing was changed.");
   });
 });
 
@@ -369,7 +517,11 @@ describe("boundary: the plan note keeps to what lib/contact/ allows", () => {
     const source = readFileSync(new URL("./plan-notice.ts", import.meta.url), "utf8");
     expect(source).not.toMatch(/from\s+["'](react|next|@clerk\/)/);
     const imports = [...source.matchAll(/\bfrom\s*["']([^"']+)["']/g)].map((found) => found[1]);
-    expect(imports.sort()).toEqual(["./delivery", "./message", "./sign-up-notice", "@/lib/billing/plan-change", "@/lib/entitlements/tier-table"].sort());
+    // Changed in the open by Phase 30 (plan 30-03): the price a note says is written by the one function that writes
+    // every price on the site, so that file joins the list. It imports nothing itself.
+    expect(imports.sort()).toEqual(
+      ["./delivery", "./message", "./sign-up-notice", "@/lib/billing/plan-change", "@/lib/entitlements/tier-table", "@/lib/pricing/price-text"].sort(),
+    );
   });
 
   it("logs nothing itself: the one line a failure writes is the sender's, with a status and an error's name", () => {

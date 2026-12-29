@@ -298,6 +298,66 @@ describe("endPlanForOwner: an account that is going away ends everything it has 
     await endPlanForOwner(ends(fake), USER);
     expect(await endPlanForOwner(ends(fake), USER)).toEqual({ kind: "done", plansEnded: 0, checkoutsExpired: 0 });
   });
+
+  // Phase 30 (plan 30-03): the same road with an early user's half-price plan. No new code: the cases prove it. The
+  // record itself (the launch moment and the stored price with it) is then deleted whole by the account's deletion,
+  // which `lib/db/account-deletion.test.ts` holds.
+  describe("an early user's account that is going away (Phase 30)", () => {
+    const LAUNCH = new Date("2026-12-01T17:00:00.000Z");
+    const HALF_PRICES = ["founders_low_month", "founders_low_year", "founders_high_month", "founders_high_year"] as const;
+
+    it.each(HALF_PRICES)("a half-price plan on the price %s is ended at Stripe, so a deleted account is never charged again", async (lookupKey) => {
+      const { fake, customerId, row } = account();
+      row().foundingLaunchAt = LAUNCH;
+      const plan = fake.stripe.addSubscription(customerId, { lookupKey });
+      await syncFromStripe(fake.deps, customerId);
+      expect(row().paidAmountCents).toBe(plan.items.data[0].price.unit_amount);
+      fake.calls.length = 0;
+
+      expect(await endPlanForOwner(ends(fake), USER)).toEqual({ kind: "done", plansEnded: 1, checkoutsExpired: 0 });
+      expect(plan.status).toBe("canceled");
+      expect(plan.ended_at).not.toBeNull();
+      expect(fake.calls.filter((call) => call === "stripe.cancelSubscriptionNow")).toHaveLength(1);
+    });
+
+    it("ending it asks Stripe to cancel and nothing else: no refund, no charge, no change of price", async () => {
+      const { fake, customerId, row } = account();
+      row().foundingLaunchAt = LAUNCH;
+      fake.stripe.addSubscription(customerId, { lookupKey: "founders_low_month" });
+      await syncFromStripe(fake.deps, customerId);
+      fake.calls.length = 0;
+      await endPlanForOwner(ends(fake), USER);
+      const asked = fake.calls.filter((call) => call.startsWith("stripe."));
+      const allowed = ["stripe.openCheckoutSessions", "stripe.listSubscriptions", "stripe.customerExists", "stripe.cancelSubscriptionNow", "stripe.expireCheckoutSession"];
+      expect(asked.filter((call) => !allowed.includes(call))).toEqual([]);
+      expect(asked.filter((call) => call === "stripe.cancelSubscriptionNow")).toHaveLength(1);
+    });
+
+    it("an early user with a plan with a payment owed, and one already set to stop: both are ended", async () => {
+      for (const overrides of [{ status: "past_due" }, { cancel_at: Math.floor(LAUNCH.getTime() / 1000) + 90 * 24 * 60 * 60 }]) {
+        const { fake, customerId, row } = account();
+        row().foundingLaunchAt = LAUNCH;
+        const plan = fake.stripe.addSubscription(customerId, { lookupKey: "founders_high_month", ...overrides });
+        expect(await endPlanForOwner(ends(fake), USER)).toMatchObject({ kind: "done", plansEnded: 1 });
+        expect(plan.status).toBe("canceled");
+      }
+    });
+
+    it("an early user who never started a plan has nothing to end, and Stripe is not asked", async () => {
+      const fake = fakeBilling();
+      fake.store.addRow(USER, { foundingLaunchAt: LAUNCH });
+      expect(await endPlanForOwner(ends(fake), USER)).toEqual({ kind: "no-customer" });
+      expect(fake.calls.filter((call) => call.startsWith("stripe."))).toEqual([]);
+    });
+
+    it("ending the plan writes nothing to the record: the launch moment is left for the deletion to take with the row", async () => {
+      const { fake, customerId, row } = account();
+      row().foundingLaunchAt = LAUNCH;
+      fake.stripe.addSubscription(customerId, { lookupKey: "founders_low_month" });
+      await endPlanForOwner(ends(fake), USER);
+      expect(row().foundingLaunchAt).toBe(LAUNCH);
+    });
+  });
 });
 
 describe("the four real requests, against a pretend SDK client", () => {

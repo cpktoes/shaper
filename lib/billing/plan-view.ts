@@ -11,6 +11,8 @@
  * - `stopped`: a plan whose card was not fixed in those days, which Stripe has not yet cancelled. Paying brings it back.
  * - `none`: no paid plan. `ended` says whether there was one that has ended, and then `name` is that plan's.
  * - `granted`: a tier given by Shaper Assistant, with no plan paid for. Its end day, or none.
+ * - `free-month`: an early user's free month (Phase 30, D-05): the lower paid plan for nothing, with no plan at
+ *   Stripe, the day it ends and the last day a plan can be started at half price.
  * - `unreadable`: the copy of the plan can't be trusted just now, so nothing is claimed either way.
  * - `not-open`: payment is not switched on here.
  *
@@ -21,6 +23,18 @@
  * **A paid plan is shown before a grant.** An account with both sees the plan it pays for, since that is the one with
  * a card, a renewal day and a cancel button. A plan that has ended gives way to a grant that is still in force.
  *
+ * **The price is the one the plan really charges** (Phase 30, D-15). The record holds the figure on the plan's own
+ * price at Stripe, and the price line is that figure: an early user on a half-price plan reads half, never the tier
+ * table's. A record synced before the figure was stored holds none, and then the tier table's price is shown, as it
+ * always was. `halfPrice` says the plan is charged less than the table's price for its own tier and period.
+ *
+ * **The free month** (Phase 30, D-05, D-12). `planViewOf` may be handed where an early user stands (`earlyStanding`,
+ * the reader's own rule) as a fourth thing. It is optional, and with none every view is exactly what it was. With one,
+ * an early user on no paid plan and no grant sees the free month while it runs, with its end and the last day of half
+ * price, and after it the free plan's view goes on carrying the last day of half price until that day has passed. A
+ * plan that is paid for, a plan with a payment owed and a grant in force are each shown as they always were, and carry
+ * neither day. Each day is checked against the view's own clock, so a day that has passed is never shown.
+ *
  * **Days.** A view carries instants, as text, and never a day already written out: the page writes the day in the
  * shaper's own time zone (`planDayText`). A last day (an ending plan's, a grant's, a fix-by day) is the day of the
  * last instant the plan still stands, so the day shown is never later than the day it really stops
@@ -29,13 +43,13 @@
  * Pure and loaded by the browser: no React, no database, no Stripe, no clock of its own.
  */
 
-import { paidStanding } from "@/lib/entitlements/reader";
+import { paidStanding, type EarlyStanding } from "@/lib/entitlements/reader";
 import { GRANT_TIERS, TIER_NAMES, TIER_PRICE_CENTS, type PaidTierId, type TierId } from "@/lib/entitlements/tier-table";
 import { priceText } from "@/lib/pricing/price-text";
 import type { PlanInterval } from "./billing-copy";
 
 /** Every view the page can draw. See the header. */
-export const PLAN_VIEW_KINDS = ["not-open", "unreadable", "none", "paid", "ending", "card-failed", "stopped", "granted"] as const;
+export const PLAN_VIEW_KINDS = ["not-open", "unreadable", "none", "paid", "ending", "card-failed", "stopped", "granted", "free-month"] as const;
 
 export type PlanViewKind = (typeof PLAN_VIEW_KINDS)[number];
 
@@ -46,7 +60,10 @@ export interface PlanView {
   tier: TierId | null;
   /** That tier's name from the tier table, to be followed by the word plan. */
   name: string | null;
-  /** The plan's price, written out, for a paid plan whose period is known. Tax is not in it. */
+  /**
+   * The plan's price, written out, for a paid plan whose period is known: what the plan really charges, or the tier
+   * table's price where the record holds no figure. Tax is not in it.
+   */
   priceText: string | null;
   interval: PlanInterval | null;
   /** An instant: when a paid plan renews, when an ending plan stops, or when a grant ends. Null where there is none. */
@@ -62,6 +79,15 @@ export interface PlanView {
    * a hint for what to draw. Whether the plan really can move up is decided on the server at the press, from Stripe.
    */
   canMoveUp: boolean;
+  /** An instant, for the free month alone: when an early user's free month ends. Null on every other view. */
+  freeUntil: string | null;
+  /**
+   * An instant: until when an early user can still start a plan at half price. Set on the free month's view and on the
+   * view of no plan while that day is ahead, and null on every other view.
+   */
+  halfPriceUntil: string | null;
+  /** True when the plan shown is charged less than the tier table's price for its own tier and period. */
+  halfPrice: boolean;
 }
 
 /** The facts about a paid plan, under the account record's own names. */
@@ -72,6 +98,8 @@ export interface PlanFacts {
   paidPeriodEnd: Date | null;
   paidCancelAt: Date | null;
   pastDueSince: Date | null;
+  /** What the plan really charges each period, in cents. Optional: facts with none are a record synced before it was stored. */
+  paidAmountCents?: number | null;
 }
 
 /** The grant on an account's record. */
@@ -80,7 +108,20 @@ export interface GrantFacts {
   grantEndsAt: Date | null;
 }
 
-const BLANK: Omit<PlanView, "kind"> = Object.freeze({ tier: null, name: null, priceText: null, interval: null, day: null, fixBy: null, ended: false, payPage: false, canMoveUp: false });
+const BLANK: Omit<PlanView, "kind"> = Object.freeze({
+  tier: null,
+  name: null,
+  priceText: null,
+  interval: null,
+  day: null,
+  fixBy: null,
+  ended: false,
+  payPage: false,
+  canMoveUp: false,
+  freeUntil: null,
+  halfPriceUntil: null,
+  halfPrice: false,
+});
 
 /** A view that says one thing and carries nothing else: payment not open, or a plan that can't be read. */
 export function fixedPlanView(kind: "not-open" | "unreadable"): PlanView {
@@ -107,8 +148,25 @@ function liveGrantTier(grant: GrantFacts | null, now: Date): PaidTierId | null {
   return ends !== null && ends > now.getTime() ? tier : null;
 }
 
-/** The view for an account: its stored plan (or none), its grant (or none), and the time. */
-export function planViewOf(row: PlanFacts | null, grant: GrantFacts | null, now: Date): PlanView {
+/** The tier an early user is on during the free month: the lower paid plan, as the reader has it. */
+const FREE_MONTH_TIER: PaidTierId = "low";
+
+/** A stored price in cents, or null: only a whole number above zero is one. Anything else reads as none stored. */
+function storedCents(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : null;
+}
+
+/** An instant still ahead of `now`, as text, or null: a day that has passed or is not a time is never handed on. */
+function aheadOf(date: Date | null | undefined, now: Date): string | null {
+  const time = timeOf(date);
+  return time !== null && time > now.getTime() ? new Date(time).toISOString() : null;
+}
+
+/**
+ * The view for an account: its stored plan (or none), its grant (or none), the time, and, where the caller has it,
+ * where an early user stands (Phase 30). The fourth is optional, and with none the answer is what it always was.
+ */
+export function planViewOf(row: PlanFacts | null, grant: GrantFacts | null, now: Date, early?: EarlyStanding | null): PlanView {
   const tier = row === null ? null : (PAID_TIERS.find((candidate) => candidate === row.paidTier) ?? null);
   const status = row?.paidStatus ?? null;
   const cancelAt = timeOf(row?.paidCancelAt);
@@ -116,7 +174,17 @@ export function planViewOf(row: PlanFacts | null, grant: GrantFacts | null, now:
 
   if (row !== null && tier !== null) {
     const interval = INTERVALS.find((candidate) => candidate === row.paidInterval) ?? null;
-    const plan = { ...BLANK, tier, name: TIER_NAMES[tier], interval, priceText: interval === null ? null : priceText(TIER_PRICE_CENTS[tier][interval]) };
+    // What the plan really charges, where the record holds it; the tier table's price for a record that holds none.
+    const listed = interval === null ? null : TIER_PRICE_CENTS[tier][interval];
+    const charged = storedCents(row.paidAmountCents);
+    const plan = {
+      ...BLANK,
+      tier,
+      name: TIER_NAMES[tier],
+      interval,
+      priceText: listed === null ? null : priceText(charged ?? listed),
+      halfPrice: listed !== null && charged !== null && charged < listed,
+    };
     const standing = paidStanding({ grantTier: null, grantEndsAt: null, ...row }, now);
 
     if (standing !== null) {
@@ -140,10 +208,17 @@ export function planViewOf(row: PlanFacts | null, grant: GrantFacts | null, now:
     return { ...BLANK, kind: "granted", tier: grantTier, name: TIER_NAMES[grantTier], day: ends === null ? null : new Date(ends).toISOString() };
   }
 
+  // No paid plan in view and no grant in force. An early user's two days, each only while it is still ahead.
+  const freeUntil = aheadOf(early?.freeUntil, now);
+  const halfPriceUntil = aheadOf(early?.halfPriceUntil, now);
+
+  // The free month: the lower paid plan for nothing. A plan that ended inside the month leaves this, as the reader does.
+  if (freeUntil !== null) return { ...BLANK, kind: "free-month", tier: FREE_MONTH_TIER, name: TIER_NAMES[FREE_MONTH_TIER], freeUntil, halfPriceUntil };
+
   // A plan Stripe has ended, or a cancelled one whose time has passed before Stripe's word for it arrived.
   const ended = status === "canceled" || status === "unpaid" || (renewing && tier !== null && cancelAt !== null);
-  if (ended) return { ...BLANK, kind: "none", ended: true, tier, name: tier === null ? null : TIER_NAMES[tier] };
-  return { ...BLANK, kind: "none", tier: "free", name: TIER_NAMES.free };
+  if (ended) return { ...BLANK, kind: "none", ended: true, tier, name: tier === null ? null : TIER_NAMES[tier], halfPriceUntil };
+  return { ...BLANK, kind: "none", tier: "free", name: TIER_NAMES.free, halfPriceUntil };
 }
 
 /** A button on the page. `pay` is the bill's own pay page; the rest are named for what they open. */
@@ -165,6 +240,9 @@ export function planButtonsOf(view: PlanView): PlanButton[] {
       return view.payPage ? ["card", "pay", "bills", "cancel"] : ["card", "bills", "cancel"];
     case "none":
       return view.ended ? ["see-plans", "bills"] : ["see-plans"];
+    case "free-month":
+      // The free month is the app's own record: there is no plan at Stripe, so nothing here opens one of its pages.
+      return ["see-plans"];
     case "granted":
     case "unreadable":
     case "not-open":
