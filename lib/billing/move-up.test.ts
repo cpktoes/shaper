@@ -665,7 +665,34 @@ describe("the browser suite's stand-in is judged by the same rule", () => {
 
   it("every choice is answered", () => {
     // 29-REVIEW WR-02 added `unfinished` on purpose: a first payment that was never finished.
-    expect(Object.keys(BILLING_STAND_IN_CHOICES).sort()).toEqual(["cancelling", "card-failed", "epic-month", "good-month", "good-year", "no-key", "none", "stopped", "unfinished"]);
+    // Plan 30-02 added the six early users on purpose. The list was nine.
+    expect(Object.keys(BILLING_STAND_IN_CHOICES).sort()).toEqual([
+      "cancelling",
+      "card-failed",
+      "early-after-60",
+      "early-after-free",
+      "early-free",
+      "early-good-late",
+      "early-good-month",
+      "early-last-week",
+      "epic-month",
+      "good-month",
+      "good-year",
+      "no-key",
+      "none",
+      "stopped",
+      "unfinished",
+    ]);
+  });
+
+  it("an early user is judged by what Stripe holds, as anyone is: the two who pay are offered the move, the four who do not buy", () => {
+    for (const choice of ["early-good-month", "early-good-late"] as const) {
+      const day = planDayText(billingStandInFacts(choice, NOW).paidPeriodEnd, ZONE)!;
+      expect(offerFor(choice), choice).toMatchObject({ kind: "move-up", interval: "month", wordsVersion: moveUpWordsVersion("month", day) });
+    }
+    for (const choice of ["early-free", "early-last-week", "early-after-free", "early-after-60"] as const) {
+      expect(offerFor(choice), choice).toEqual({ kind: "buy" });
+    }
   });
 
   it("the two paid-up choices on the lower plan are offered the move, each in its own period's words", () => {

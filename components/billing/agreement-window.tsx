@@ -41,7 +41,16 @@
  * A press on a card below the shaper's own asks the same question and opens Your plan where there is a plan paid for.
  * While the server is being asked nothing is drawn, and an answer that opens nothing is said under the card's button.
  *
- * Every word comes from `lib/billing/billing-copy.ts`.
+ * **An early user (Phase 30, D-11).** A shaper who had an account before launch day is handed their own view by the
+ * server (`early`, from the root layout): what the paid plans cost them while half price can still be started, and
+ * whether the free month is what they are on. For them the first-purchase window draws the early user's words
+ * (`lib/billing/early-copy.ts`): their price with the usual one beside it, that half price lasts while the plan keeps
+ * running, and, in the free month, that they are charged today and the free month ends today. It sends those words'
+ * own version. The server works the same words out again from the account's own record before it stores a yes, and it
+ * alone picks the price, so a view that has gone stale costs nobody anything: the press comes back with the server's
+ * words, unticked. For everyone else `early` is null and the window is exactly what it was.
+ *
+ * Every word comes from `lib/billing/billing-copy.ts` and, for an early user, `lib/billing/early-copy.ts`.
  */
 
 import { useRouter } from "next/navigation";
@@ -52,9 +61,11 @@ import { YourPlanDialog } from "@/components/billing/your-plan-dialog";
 import { LOCK_EDGE } from "@/components/locks/plan-lock-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { AGREEMENT_WORDS_VERSION, BILLING_COPY, agreementWords, offeredLookupKey, type AgreementWords } from "@/lib/billing/billing-copy";
+import { AGREEMENT_WORDS_VERSION, BILLING_COPY, agreementWords, offeredLookupKey, offeredPlanOf, type AgreementWords } from "@/lib/billing/billing-copy";
+import { earlyAgreementVersion, earlyAgreementWords, type EarlyAgreementInput } from "@/lib/billing/early-copy";
 import { PLAN_RETURN_PATH_KEY } from "@/lib/billing/plan-return-rules";
 import { HOME_PATH } from "@/lib/billing/return-path";
+import type { EarlyUserView } from "@/lib/entitlements/founding";
 import {
   agreementRequest,
   clearAgreementRequest,
@@ -200,7 +211,22 @@ function noRequest(): AgreementRequest | null {
   return null;
 }
 
-export function AgreementWindow() {
+/**
+ * What the early user's words for one plan are made from, or null when this shaper is shown the normal words: nobody's
+ * view, a view with no prices (half price can no longer be started), or a plan that is not on offer.
+ */
+function earlyWordsFor(lookupKey: string, early: EarlyUserView | null): EarlyAgreementInput | null {
+  const plan = offeredPlanOf(lookupKey);
+  if (plan === null || early === null || early.cents === null) return null;
+  return { lookupKey: plan.lookupKey, earlyCents: early.cents[plan.tier][plan.interval], usualCents: plan.cents, freeMonth: early.freeUntil !== null };
+}
+
+export function AgreementWindow({
+  early = null,
+}: {
+  /** What this shaper is owed as an early user, worked out by the server, or null for everyone else. */
+  early?: EarlyUserView | null;
+}) {
   const router = useRouter();
   const shown = useSyncExternalStore(subscribeToAgreementRequests, agreementRequest, noRequest);
   // What the server answered for a press that had to ask it first, kept with the press it answers.
@@ -268,7 +294,7 @@ export function AgreementWindow() {
     <>
       <Dialog open={agreement !== null} onOpenChange={handleOpenChange}>
         {/* A new press is a new window: nothing ticked, nothing said. */}
-        {drawn !== null && drawn.view.kind === "buy" && <BuyContent key={drawn.serial} serial={drawn.serial} lookupKey={drawn.view.lookupKey} />}
+        {drawn !== null && drawn.view.kind === "buy" && <BuyContent key={drawn.serial} serial={drawn.serial} lookupKey={drawn.view.lookupKey} early={early} />}
         {drawn !== null && drawn.view.kind === "move-up" && (
           <AgreementContent
             key={drawn.serial}
@@ -289,16 +315,24 @@ export function AgreementWindow() {
   );
 }
 
-/** The first-purchase window for one plan: its own words, and a press that starts a checkout. */
-function BuyContent({ serial, lookupKey }: { serial: number; lookupKey: string }) {
-  const words = agreementWords(lookupKey);
+/**
+ * The first-purchase window for one plan: its own words, and a press that starts a checkout. An early user who can
+ * still start at half price reads the early user's words and sends their version; everyone else, and an early user
+ * whose words can't be said from the view, reads the normal ones. Either way the server has the last word on both.
+ */
+function BuyContent({ serial, lookupKey, early }: { serial: number; lookupKey: string; early: EarlyUserView | null }) {
+  const said = earlyWordsFor(lookupKey, early);
+  const earlyWords = said === null ? null : earlyAgreementWords(said);
+  const earlyVersion = said === null ? null : earlyAgreementVersion(said);
+  const mine = earlyWords !== null && earlyVersion !== null ? { words: earlyWords, version: earlyVersion } : null;
+  const words = mine?.words ?? agreementWords(lookupKey);
   if (words === null) return null;
   return (
     <AgreementContent
       serial={serial}
       mark={lookupKey}
       words={words}
-      version={AGREEMENT_WORDS_VERSION}
+      version={mine?.version ?? AGREEMENT_WORDS_VERSION}
       press={(ticked, version) => pressToBuy(lookupKey, ticked, version)}
     />
   );

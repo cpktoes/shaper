@@ -14,6 +14,9 @@
  * A signed-in shaper on a paid plan also gets one line under the cards, Manage Your Plan (Phase 29, D-03), which opens
  * the Your plan page in the app's own window. The line, its word and its window are the account folder's own
  * (`components/account/your-plan-page.tsx`): this file only decides who sees it.
+ *
+ * An early user's own view (Phase 30) arrives from the server too and is handed on to the two paid cards as it is: the
+ * free month's end, and what the paid plans cost that one account. This file reads none of it.
  */
 
 import { useState } from "react";
@@ -21,6 +24,7 @@ import { ManageYourPlan } from "@/components/account/your-plan-page";
 import { PricingCard } from "@/components/pricing/pricing-card";
 import { PricingTable } from "@/components/pricing/pricing-table";
 import { useUnits } from "@/components/units-provider";
+import type { EarlyUserView } from "@/lib/entitlements/founding";
 import type { TierId } from "@/lib/entitlements/tier-table";
 import { formatMark } from "@/lib/geometry/measure-display";
 import { LONG_SHEET_ROLL_WIDTH_MM } from "@/lib/geometry/template";
@@ -34,10 +38,13 @@ const THREE_ACROSS = "grid grid-cols-3 max-shell:grid-cols-1";
 export function PricingView({
   model,
   currentTier,
+  early,
 }: {
   model: PricingModel;
   /** The signed-in shaper's plan, or null for a visitor and for a shaper whose plan could not be read. */
   currentTier: TierId | null;
+  /** What this shaper is owed as an early user, worked out by the server, or null for everyone else. */
+  early: EarlyUserView | null;
 }) {
   const { system } = useUnits();
   const [billing, setBilling] = useState<PricingInterval>("month");
@@ -80,7 +87,7 @@ export function PricingView({
 
       <ul data-pricing-cards className={cn(THREE_ACROSS, "gap-4")}>
         {model.cards.map((card) => (
-          <PricingCard key={card.tier} card={card} interval={billing} roll={roll} current={card.tier === currentTier} />
+          <PricingCard key={card.tier} card={card} interval={billing} roll={roll} current={card.tier === currentTier} early={early} />
         ))}
       </ul>
       <p data-pricing-tax className="mt-3 text-[13px] text-surf-ink-muted">

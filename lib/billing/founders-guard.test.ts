@@ -9,7 +9,10 @@ import {
   PRICES,
   PRODUCTS,
 } from "./stripe-catalog";
-import { type FoundersOffer, FOUNDERS_OFFERS, offeredLookupKey, portalSetForLookupKey } from "./founders-guard";
+import { HALF_PRICE_DAYS, foundingDates } from "@/lib/entitlements/founding";
+import { earlyStanding } from "@/lib/entitlements/reader";
+import { TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
+import { type FoundersOffer, FOUNDERS_OFFERS, foundersCents, foundersOfferAt, offeredLookupKey, portalSetForLookupKey } from "./founders-guard";
 
 /**
  * Phase 24, D-09: a founding shaper is never offered a normal price for a tier their offer covers, and nobody else can
@@ -278,5 +281,83 @@ describe("portalSetForLookupKey: which portal setup a plan opens (D-19, T-24-12)
       const covered = COVERED[combination.foundersOffer].includes(combination.tier);
       expect(portalSetForLookupKey(key)).toBe(covered ? "founders" : "normal");
     }
+  });
+});
+
+describe("foundersOfferAt: who is offered the founders' prices (Phase 30, D-02, D-20, T-30-06)", () => {
+  const LAUNCH = new Date("2027-01-20T17:00:00.000Z");
+  const DAY = 24 * 60 * 60 * 1000;
+  const at = (days: number, ms = 0) => new Date(LAUNCH.getTime() + days * DAY + ms);
+  /** Where a record with this launch moment stands at a moment, by the reader's own rule. */
+  const standingAt = (now: Date) => earlyStanding({ grantTier: null, grantEndsAt: null, foundingLaunchAt: LAUNCH }, now);
+
+  it("while the 60 days are open the offer is both tiers, from the launch moment to one second before their end", () => {
+    for (const now of [at(0), at(10), at(31), at(45), at(HALF_PRICE_DAYS, -1000)]) {
+      expect(foundersOfferAt(standingAt(now)), now.toISOString()).toBe("low-and-high");
+    }
+  });
+
+  it("at the end of the 60 days and after, there is no offer", () => {
+    for (const now of [at(HALF_PRICE_DAYS), at(HALF_PRICE_DAYS, 1000), at(70), at(400)]) {
+      expect(standingAt(now)?.halfPriceEndedAt, now.toISOString()).toEqual(foundingDates(LAUNCH)!.halfPriceUntil);
+      expect(foundersOfferAt(standingAt(now)), now.toISOString()).toBe("none");
+    }
+  });
+
+  it("an account that is not an early user, or whose launch moment is still to come, has no standing and no offer", () => {
+    expect(earlyStanding({ grantTier: null, grantEndsAt: null }, at(10))).toBeNull();
+    expect(standingAt(at(-1))).toBeNull();
+    expect(foundersOfferAt(standingAt(at(-1)))).toBe("none");
+    expect(foundersOfferAt(null)).toBe("none");
+    expect(foundersOfferAt(undefined)).toBe("none");
+  });
+
+  it.each([
+    ["a text where the date should be", { halfPriceUntil: "2027-03-21T17:00:00.000Z" }],
+    ["a number", { halfPriceUntil: 1_800_000_000_000 }],
+    ["a date that is not a time", { halfPriceUntil: new Date("never") }],
+    ["true", { halfPriceUntil: true }],
+    ["nothing in it", {}],
+    ["a word", "low-and-high"],
+    ["a founders' key", "founders_low_month"],
+  ])("a standing that holds %s is no offer: a wrong value never earns half price", (_name, standing) => {
+    expect(foundersOfferAt(standing as never)).toBe("none");
+  });
+
+  it("it never answers low-only: one date ends half price for both tiers (D-02)", () => {
+    const answers = new Set([at(0), at(31), at(59), at(60), at(61), at(-5)].map((now) => foundersOfferAt(standingAt(now))));
+    expect([...answers].sort()).toEqual(["low-and-high", "none"]);
+  });
+
+  it("the offer it answers is exactly what the price rule needs: the founders' key inside the 60 days, the normal key after", () => {
+    for (const tier of TIERS) {
+      for (const interval of INTERVALS) {
+        expect(keyOf({ foundersOffer: foundersOfferAt(standingAt(at(10))), tier, interval })).toBe(`${FOUNDERS_KEY_PREFIX}${tier}_${interval}`);
+        expect(keyOf({ foundersOffer: foundersOfferAt(standingAt(at(70))), tier, interval })).toBe(`${tier}_${interval}`);
+        expect(keyOf({ foundersOffer: foundersOfferAt(null), tier, interval })).toBe(`${tier}_${interval}`);
+      }
+    }
+  });
+});
+
+describe("foundersCents: what each founders' price is (Phase 30, D-03)", () => {
+  it("is the price list's own figure for each tier and billing period, and exactly half the tier table's", () => {
+    for (const tier of TIERS) {
+      for (const interval of INTERVALS) {
+        const listed = PRICES.find((price) => price.set === "founders" && price.tier === tier && price.interval === interval)!;
+        expect(foundersCents(tier, interval), `${tier} ${interval}`).toBe(listed.cents);
+        expect(foundersCents(tier, interval)! * 2, `${tier} ${interval}`).toBe(TIER_PRICE_CENTS[tier][interval]);
+      }
+    }
+  });
+
+  it.each([
+    ["the free tier", "free", "month"],
+    ["a founders' key as the tier", "founders_low_month", "month"],
+    ["a period the list does not have", "low", "week"],
+    ["nothing", undefined, undefined],
+    ["a number where the tier should be", 2, "month"],
+  ])("%s has no founders' price: nothing is made up", (_name, tier, interval) => {
+    expect(foundersCents(tier, interval)).toBeNull();
   });
 });

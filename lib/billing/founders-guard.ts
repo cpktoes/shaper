@@ -14,6 +14,14 @@
  * shapers). It never means the site's owner, whose mark lives in `lib/founder.ts`; that file is not imported here, and a
  * test holds this file to that.
  *
+ * Who is offered the founders' prices (Phase 30, D-02, D-20). `foundersOfferAt` is the one rule: an account is offered
+ * them while the 60 days after its launch moment are open, and never otherwise. It is handed where the account stands,
+ * which the reader worked out from the account's own record (`earlyStanding` in `lib/entitlements/reader.ts`), and it
+ * asks nothing about an earlier plan: a first purchase and a new start after a plan ended are the same question, so an
+ * early user whose plan ended inside the 60 days is offered half price again until that same date. `foundersCents` is
+ * what each of those prices is, read from the price list, for the server to hand an early user's own page and to check
+ * Stripe's price against.
+ *
  * Pure on purpose: it imports only the price list beside it, so the rule is tested with no Stripe account and no network.
  */
 
@@ -56,6 +64,39 @@ const TIERS: readonly Tier[] = PRODUCTS.map((product) => product.tier);
 
 /** The billing periods that can be asked for: the catalogue's own. */
 const INTERVALS: readonly BillingInterval[] = [...new Set(PRICES.map((price) => price.interval))];
+
+/**
+ * Where an account stands on the 60 days, as far as a price goes: the end of the 60 days while they are open, and null
+ * once they are over. The reader's own `EarlyStanding` fits this shape; it is written out here because this file imports
+ * nothing but the price list.
+ */
+export interface FoundersStanding {
+  halfPriceUntil: Date | null;
+}
+
+/**
+ * The founders' offer an account stands at (Phase 30, D-02, D-20): both paid tiers at the founders' price while the 60
+ * days are open, and none at all otherwise. No standing (not an early user, or a launch moment still to come), a
+ * standing whose 60 days are over, and anything that is not a real time are each `none`, so a wrong value is offered the
+ * normal price and never the half one. Nothing about an earlier plan is asked.
+ *
+ * It never answers `low-only`. That value predates the ruling that one date ends half price for both tiers, and plan
+ * 30-04 takes it out.
+ */
+export function foundersOfferAt(standing: FoundersStanding | null | undefined): FoundersOffer {
+  if (standing === null || standing === undefined || typeof standing !== "object") return "none";
+  const until = standing.halfPriceUntil;
+  return until instanceof Date && !Number.isNaN(until.getTime()) ? "low-and-high" : "none";
+}
+
+/**
+ * What a founders' price is, in US cents, for one tier and billing period: the price list's own figure, typed there and
+ * nowhere else. Null for anything that is not exactly one of the list's tiers and periods, so nothing is ever made up.
+ */
+export function foundersCents(tier: unknown, interval: unknown): number | null {
+  const price = PRICES.find((one) => one.set === "founders" && one.tier === tier && one.interval === interval);
+  return price === undefined ? null : price.cents;
+}
 
 /** The lookup key to ask Stripe for, or why none is given. A reason never repeats the value that was refused. */
 export type OfferedLookupKey = { status: "ok"; lookupKey: string } | { status: "refused"; reason: string };

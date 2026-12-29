@@ -2,7 +2,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { CARD_GRACE_DAYS, PAID_SLACK_DAYS, paidStanding } from "@/lib/entitlements/reader";
+import { FREE_MONTH_STRIP_DAYS, foundingDates } from "@/lib/entitlements/founding";
+import { CARD_GRACE_DAYS, PAID_SLACK_DAYS, earlyStanding, paidStanding } from "@/lib/entitlements/reader";
 import { fakeBilling } from "./__fixtures__/fake-billing";
 import { AGREEMENT_WORDS_VERSION, OFFERED_PLANS } from "./billing-copy";
 import {
@@ -16,13 +17,14 @@ import {
   billingStandInChoice,
   billingStandInEnabled,
   billingStandInFacts,
+  billingStandInLaunch,
   billingStandInLinks,
   billingStandInPaymentOpen,
   billingStandInPortalAddress,
   billingStandInStanding,
   type BillingStandInChoice,
 } from "./billing-stand-in";
-import { startCheckoutFor } from "./checkout";
+import { checkoutOfferFor, startCheckoutFor } from "./checkout";
 import { planViewOf } from "./plan-view";
 import { PLAN_MARK, PLAN_MARK_CHANGED, PLAN_MARK_WELCOME, RETURN_PATHS } from "./return-path";
 import { PRICES } from "./stripe-catalog";
@@ -97,11 +99,29 @@ describe("when the stand-in is allowed at all", () => {
 });
 
 describe("the choices", () => {
-  it("are the nine a test can ask for, and no others", () => {
+  it("are the fifteen a test can ask for, and no others", () => {
     // Plan 29-05 added `stopped`, for the Your plan page's view of a plan whose card was never fixed.
     // 29-REVIEW WR-02 added `unfinished`, on purpose: a first payment that was never finished, so the browser suite
     // can show the words a press is answered with. The list was eight.
-    expect(CHOICES).toEqual(["none", "good-month", "good-year", "epic-month", "cancelling", "card-failed", "stopped", "unfinished", "no-key"]);
+    // Plan 30-02 added the six early users, on purpose: each also names when its pretend shaper's launch moment was.
+    // The list was nine.
+    expect(CHOICES).toEqual([
+      "none",
+      "good-month",
+      "good-year",
+      "epic-month",
+      "cancelling",
+      "card-failed",
+      "stopped",
+      "unfinished",
+      "no-key",
+      "early-free",
+      "early-last-week",
+      "early-after-free",
+      "early-after-60",
+      "early-good-month",
+      "early-good-late",
+    ]);
   });
 
   it("a cookie names a choice only by exactly its name", () => {
@@ -131,6 +151,14 @@ describe("each choice is a set of paid facts, and the reader's own rule turns it
     expect(readerSays("epic-month", now)?.tier).toBe("high");
     expect(readerSays("cancelling", now)?.tier).toBe("low");
     expect(readerSays("card-failed", now)?.tier).toBe("low");
+
+    // Phase 30: four early users with no plan at Stripe, and two who pay for the lower plan by the month.
+    for (const choice of ["early-free", "early-last-week", "early-after-free", "early-after-60"] as const) expect(readerSays(choice, now), choice).toBeNull();
+    for (const choice of ["early-good-month", "early-good-late"] as const) {
+      expect(readerSays(choice, now), choice).toMatchObject({ tier: "low", fixBy: null });
+      expect(billingStandInFacts(choice, now).paidCancelAt, choice).toBeNull();
+      expect(billingStandInFacts(choice, now), choice).toMatchObject({ paidInterval: "month", paidStatus: "active" });
+    }
   });
 
   it.each(MOMENTS)("the three plans that renew are paid up, by the month or the year their name says, with no end and no failed card (at %s)", (now) => {
@@ -225,6 +253,157 @@ describe("each choice is a set of paid facts, and the reader's own rule turns it
 
   it("the stand-in's own answer is the reader's, for every choice at every moment", () => {
     for (const now of MOMENTS) for (const choice of CHOICES) expect(billingStandInStanding(choice, now), `${choice} at ${now.toISOString()}`).toEqual(readerSays(choice, now));
+  });
+});
+
+describe("the six early users: when each one's launch moment was (Phase 30, plan 30-02)", () => {
+  const EARLY = CHOICES.filter((choice) => choice.startsWith("early-"));
+  /** Where the reader's own rule puts a choice's pretend shaper, with no grant: asked here, not of any helper. */
+  const stands = (choice: BillingStandInChoice, now: Date) =>
+    earlyStanding({ grantTier: null, grantEndsAt: null, ...billingStandInFacts(choice, now), foundingLaunchAt: billingStandInLaunch(choice, now) }, now);
+  /** Every day of two years, at an odd time of day. */
+  const EVERY_DAY = Array.from({ length: 731 }, (_, day) => new Date(Date.UTC(2026, 11, 1 + day, 7, 13, 5)));
+
+  it("there are six, and every older choice has no launch moment: it is not an early user", () => {
+    expect(EARLY).toHaveLength(6);
+    for (const now of MOMENTS) {
+      for (const choice of CHOICES.filter((one) => !EARLY.includes(one))) {
+        expect(billingStandInLaunch(choice, now), choice).toBeNull();
+        expect(stands(choice, now), choice).toBeNull();
+      }
+    }
+  });
+
+  it.each([
+    ["early-free", 10],
+    ["early-good-month", 10],
+    ["early-after-free", 40],
+    ["early-after-60", 70],
+    ["early-good-late", 70],
+  ] as const)("%s launched %i days before the start of today", (choice, days) => {
+    for (const now of MOMENTS) {
+      const today = Math.floor(now.getTime() / DAY) * DAY;
+      expect(billingStandInLaunch(choice, now)?.getTime(), now.toISOString()).toBe(today - days * DAY);
+    }
+  });
+
+  it("a launch moment is the same all day, so a day read off one page is the day read off the next", () => {
+    for (const choice of EARLY) {
+      expect(billingStandInLaunch(choice, MOMENTS[0]), choice).toEqual(billingStandInLaunch(choice, MOMENTS[2]));
+      expect(billingStandInLaunch(choice, MOMENTS[0])!.getTime() % DAY, choice).toBe(0);
+    }
+  });
+
+  it("early-free is on the free month with most of it left, and can start at half price", () => {
+    for (const now of EVERY_DAY) {
+      const standing = stands("early-free", now)!;
+      expect(standing.freeUntil!.getTime() - now.getTime(), now.toISOString()).toBeGreaterThan(FREE_MONTH_STRIP_DAYS * DAY);
+      expect(standing.halfPriceUntil, now.toISOString()).not.toBeNull();
+    }
+  });
+
+  it("early-last-week is on the free month, inside its last week, with three days left wherever a month can end then", () => {
+    let exact = 0;
+    for (const now of EVERY_DAY) {
+      const today = Math.floor(now.getTime() / DAY) * DAY;
+      const standing = stands("early-last-week", now)!;
+      const left = (standing.freeUntil!.getTime() - today) / DAY;
+      expect(left, now.toISOString()).toBeGreaterThanOrEqual(3);
+      expect(left, now.toISOString()).toBeLessThan(FREE_MONTH_STRIP_DAYS);
+      expect(standing.halfPriceUntil, now.toISOString()).not.toBeNull();
+      // And it is the free month the one rule for dates gives that launch moment, not one worked out here.
+      expect(standing.freeUntil).toEqual(foundingDates(billingStandInLaunch("early-last-week", now))!.freeUntil);
+      if (left === 3) exact += 1;
+    }
+    // Three days exactly on all but the seven days a year no free month can end on (Mar 29 to 31, and the 31st that
+    // follows a month of thirty days): fourteen or so in these two years.
+    expect(EVERY_DAY.length - exact).toBeLessThanOrEqual(15);
+    expect(EVERY_DAY.length - exact).toBeGreaterThan(0);
+  });
+
+  it("early-after-free is past the free month and can still start at half price", () => {
+    for (const now of EVERY_DAY) {
+      const standing = stands("early-after-free", now)!;
+      expect(standing.freeUntil, now.toISOString()).toBeNull();
+      expect(standing.halfPriceUntil, now.toISOString()).not.toBeNull();
+      expect(standing.halfPriceEndedAt, now.toISOString()).toBeNull();
+    }
+  });
+
+  it("early-after-60 is past both: no free month, no half price, and the day half price ended is still known", () => {
+    for (const now of EVERY_DAY) {
+      const standing = stands("early-after-60", now)!;
+      expect(standing).toMatchObject({ freeUntil: null, halfPriceUntil: null });
+      expect(standing.halfPriceEndedAt!.getTime(), now.toISOString()).toBeLessThan(now.getTime());
+    }
+  });
+
+  it("the two who pay are on their paid plan, never on the free month: one inside the 60 days, one after", () => {
+    for (const now of EVERY_DAY) {
+      expect(stands("early-good-month", now), now.toISOString()).toMatchObject({ freeUntil: null, halfPriceEndedAt: null });
+      expect(stands("early-good-month", now)!.halfPriceUntil, now.toISOString()).not.toBeNull();
+      expect(stands("early-good-late", now), now.toISOString()).toMatchObject({ freeUntil: null, halfPriceUntil: null });
+    }
+  });
+
+  it("the stand-in's file still knows no price: it imports no price list and types no founders' key", () => {
+    const source = readFileSync(join(REPO_ROOT, "lib/billing/billing-stand-in.ts"), "utf8");
+    expect(source).not.toMatch(/stripe-catalog|founders-guard|early-copy/);
+    expect(source).not.toMatch(/founders_/);
+  });
+});
+
+describe("a press under the stand-in by an early user is checked as a real one is (Phase 30)", () => {
+  const ASKED = { clerkUserId: "user_test_early", origin: "http://localhost:3292", returnPath: "/" } as const;
+  const NOW = new Date("2027-01-10T12:00:00.000Z");
+  /** The pretend shaper's standing, with no grant, and the offer the real road's own rule makes them for a plan. */
+  const standingOf = (choice: BillingStandInChoice) =>
+    earlyStanding({ grantTier: null, grantEndsAt: null, ...billingStandInFacts(choice, NOW), foundingLaunchAt: billingStandInLaunch(choice, NOW) }, NOW);
+
+  it("inside the 60 days the early words' version goes on, and the normal words' version is sent back, on both roads", async () => {
+    for (const choice of ["early-free", "early-last-week", "early-after-free"] as const) {
+      for (const plan of OFFERED_PLANS) {
+        const early = standingOf(choice);
+        const offer = checkoutOfferFor(plan, early)!;
+        expect(offer.version, `${choice} ${plan.lookupKey}`).not.toBe(AGREEMENT_WORDS_VERSION);
+
+        const yes = { lookupKey: plan.lookupKey, agreed: true, wordsVersion: offer.version };
+        expect(billingStandInCheckout({ ...yes, choice, offerVersion: offer.version })).toBe("go");
+        expect((await startCheckoutFor(fakeBilling().deps, { ...ASKED, ...yes, early })).kind).toBe("go");
+
+        const stale = { ...yes, wordsVersion: AGREEMENT_WORDS_VERSION };
+        expect(billingStandInCheckout({ ...stale, choice, offerVersion: offer.version })).toBe("words-changed");
+        expect((await startCheckoutFor(fakeBilling().deps, { ...ASKED, ...stale, early })).kind).toBe("words-changed");
+      }
+    }
+  });
+
+  it("past the 60 days the normal words go on and an early version is sent back, on both roads", async () => {
+    const inside = standingOf("early-free");
+    for (const plan of OFFERED_PLANS) {
+      const early = standingOf("early-after-60");
+      const offer = checkoutOfferFor(plan, early)!;
+      expect(offer.version).toBe(AGREEMENT_WORDS_VERSION);
+      expect(offer.lookupKey).toBe(plan.lookupKey);
+
+      const yes = { lookupKey: plan.lookupKey, agreed: true, wordsVersion: AGREEMENT_WORDS_VERSION };
+      expect(billingStandInCheckout({ ...yes, choice: "early-after-60", offerVersion: offer.version })).toBe("go");
+      expect((await startCheckoutFor(fakeBilling().deps, { ...ASKED, ...yes, early })).kind).toBe("go");
+
+      const earlyVersion = checkoutOfferFor(plan, inside)!.version;
+      const late = { ...yes, wordsVersion: earlyVersion };
+      expect(billingStandInCheckout({ ...late, choice: "early-after-60", offerVersion: offer.version })).toBe("words-changed");
+      expect((await startCheckoutFor(fakeBilling().deps, { ...ASKED, ...late, early })).kind).toBe("words-changed");
+    }
+  });
+
+  it("the plan and the tick are still said first, whatever version is expected", () => {
+    const offerVersion = checkoutOfferFor(OFFERED_PLANS[0], standingOf("early-free"))!.version;
+    expect(billingStandInCheckout({ lookupKey: "nothing", agreed: true, wordsVersion: offerVersion, choice: "early-free", offerVersion })).toBe("unknown-plan");
+    expect(billingStandInCheckout({ lookupKey: PRICES.find((price) => price.set === "founders")!.lookupKey, agreed: true, wordsVersion: offerVersion, choice: "early-free", offerVersion })).toBe(
+      "unknown-plan",
+    );
+    expect(billingStandInCheckout({ lookupKey: OFFERED_PLANS[0].lookupKey, agreed: false, wordsVersion: offerVersion, choice: "early-free", offerVersion })).toBe("not-agreed");
   });
 });
 

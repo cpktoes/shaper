@@ -13,6 +13,11 @@ import { describe, expect, it } from "vitest";
  * - None types a price: every figure comes from the tier table.
  * - The card types no colour: each plan's band is the theme's own, set in `app/globals.css` (D-20, D-21).
  * - None types a word a shaper reads: they are all in `lib/pricing/pricing-copy.ts`, the founder's one page to mark up.
+ *
+ * An early user's own prices (Phase 30) do reach that one account's page, and they arrive as a value the server hands
+ * down, worked out for the account it found to be an early user (`lib/early-user-server.ts`, imported by the page's
+ * server file alone). No pricing file imports them, so the rules above stand as they were: the page a visitor or any
+ * other shaper loads carries no early price at all.
  */
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
