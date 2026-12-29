@@ -271,8 +271,8 @@ export const BILLING_COPY = Object.freeze({
     renews: (day: string): string => `It renews on ${day}.`,
     /** A plan that was cancelled and is still in force. `day` is its last day. */
     ending: (day: string): string => `Your plan is cancelled. Its last day is ${day}. After that your account is on the ${FREE_PLAN}. ${KEPT_BOARDS_WORDS}`,
-    /** Under an ending plan: Stripe's own page holds the button that keeps it. */
-    keepIt: "Changed your mind? You can keep your plan on Stripe's page. Press Billing History to open it.",
+    /** Under an ending plan: Stripe's own page holds the button that takes it back, Reactivate plan (29-SANDBOX.md, 2026-12-28). */
+    keepIt: "Changed your mind? Press Billing History. On Stripe's page you can reactivate your plan.",
     /** A plan whose card failed, inside the days it is kept for. `day` is the last day to fix it. */
     cardFailed: (name: string, day: string): string =>
       `Your last payment didn't go through. Fix it by ${day} to keep your ${name} plan. After that day your account is on the ${FREE_PLAN}. ${KEPT_BOARDS_WORDS}`,

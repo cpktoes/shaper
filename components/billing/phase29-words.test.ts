@@ -285,7 +285,6 @@ function founderNotes(on: (screen: string) => void, add: Add): void {
 /** The strings the hand-written "Words worth a second look" quotes, by the letter that opens the item. */
 const SECOND_LOOK: Readonly<Record<string, readonly string[]>> = {
   a: [BILLING_COPY.cardFailedStrip.sentence(GOOD, DAY)],
-  b: [BILLING_COPY.yourPlan.keepIt],
   c: [BILLING_COPY.yourPlan.payHow],
   d: [BILLING_COPY.cardFailedStrip.fix, BILLING_COPY.yourPlan.buttons.card],
   e: [YOUR_DATA_COPY.delete.planEnds(GOOD)],

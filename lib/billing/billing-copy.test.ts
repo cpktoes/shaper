@@ -416,8 +416,8 @@ describe("Your plan's words (plan 29-05; D-03, D-05, D-06)", () => {
     expect(words.payHow).not.toMatch(/\b(new card|saves?|becomes?|updates? your card|changes? your card)\b/i);
   });
 
-  it("a plan that is ending says where it can be kept, without quoting a button of Stripe's that was never seen", () => {
-    expect(words.keepIt).toBe("Changed your mind? You can keep your plan on Stripe's page. Press Billing History to open it.");
+  it("a plan that is ending says where it can be taken back, in Stripe's own word for it", () => {
+    expect(words.keepIt).toBe("Changed your mind? Press Billing History. On Stripe's page you can reactivate your plan.");
   });
 
   it("a press that goes nowhere says so, each in its own sentence", () => {

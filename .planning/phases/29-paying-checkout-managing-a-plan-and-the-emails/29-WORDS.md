@@ -21,11 +21,6 @@ The last two were found while writing this page.
   It does not say that boards are kept. Your plan, one press away, does.
   My suggestion: leave it. One more sentence makes three lines on a phone, and they come out of the drawing.
 
-- (b) On a cancelled plan: "Changed your mind? You can keep your plan on Stripe's page. Press Billing History to open it."
-  Stripe's own word for this is reactivate, so a shaper would be looking for "keep" and not find it.
-  My suggestion: "Changed your mind? Press Billing History. On Stripe's page you can reactivate your plan."
-  Part 2 of your walk shows what Stripe's button really says. Settle it after that.
-
 - (c) Beside Pay Now: "Pay Now opens the bill itself. To change the card your plan uses, use Update Card."
   It says "uses" and "use" side by side, and every other line says "press".
   My suggestion: "Pay Now opens the unpaid bill. To change the card your plan uses, press Update Card."
@@ -189,7 +184,7 @@ You will not find these, and nothing is missing. You put them off on 2026-12-27.
 | Over Move Up | a shaper paying for GOOD | You can move up to the EPIC plan any time and pay only the difference for the rest of the time you have paid for. |  |
 | The Move Up button | a shaper paying for GOOD | Move Up to EPIC Plan |  |
 | Cancelled | a shaper who has cancelled, until the last day | Your plan is cancelled. Its last day is Jan 28, 2027. After that your account is on the FAIR plan. Every board you've saved is kept. |  |
-| Cancelled: how to keep the plan | a shaper who has cancelled, until the last day | Changed your mind? You can keep your plan on Stripe's page. Press Billing History to open it. |  |
+| Cancelled: how to keep the plan | a shaper who has cancelled, until the last day | Changed your mind? Press Billing History. On Stripe's page you can reactivate your plan. |  |
 | The card failed, on GOOD | a shaper whose card failed, for 14 days | Your last payment didn't go through. Fix it by Jan 28, 2027 to keep your GOOD plan. After that day your account is on the FAIR plan. Every board you've saved is kept. |  |
 | The card failed, on EPIC | a shaper whose card failed, for 14 days | Your last payment didn't go through. Fix it by Jan 28, 2027 to keep your EPIC plan. After that day your account is on the FAIR plan. Every board you've saved is kept. |  |
 | The plan has stopped, on GOOD | a shaper whose card was not fixed in those 14 days | Your GOOD plan has stopped because the payment didn't go through. Your account is on the FAIR plan for now. Every board you've saved is kept. Paying what is owed brings your plan back. |  |
