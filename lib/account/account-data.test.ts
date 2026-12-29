@@ -27,6 +27,8 @@ const world = vi.hoisted(() => ({
   billing: null as unknown as import("@/lib/billing/__fixtures__/fake-billing").FakeBilling,
   /** False plays a server with no Stripe key it may use. */
   keyHeld: true,
+  /** True plays a Preview deployment (29-REVIEW WR-01). */
+  preview: false,
   /** The next read of the account's record fails, once. */
   recordReadFails: false,
   dataDeleteFails: false,
@@ -76,7 +78,7 @@ vi.mock("@/lib/db/billing-writes", async (importOriginal) => ({
 }));
 // What a real request is handed, built over the pretend Stripe; nothing at all on a server with no key.
 vi.mock("@/lib/billing/server-deps", () => ({
-  billingDepsForServer: () => (world.keyHeld ? { ...world.billing.deps, ending: world.billing.ending, mode: "test" } : null),
+  billingDepsForServer: () => (world.keyHeld ? { ...world.billing.deps, ending: world.billing.ending, mode: "test", previewDeployment: world.preview } : null),
 }));
 
 const { deleteMyAccount } = await import("@/app/actions/account");
@@ -349,7 +351,7 @@ describe("deleteMyAccount (D-03; Phase 29: the plan is ended first)", () => {
   let fake: FakeBilling;
   beforeEach(() => {
     fake = fakeBilling();
-    Object.assign(world, { userId: SHAPER, billing: fake, keyHeld: true, recordReadFails: false, dataDeleteFails: false, clerkRefuses: false });
+    Object.assign(world, { userId: SHAPER, billing: fake, keyHeld: true, preview: false, recordReadFails: false, dataDeleteFails: false, clerkRefuses: false });
     world.dataDeleted = [];
     world.closed = [];
   });
@@ -509,6 +511,46 @@ describe("deleteMyAccount (D-03; Phase 29: the plan is ended first)", () => {
     expect(askedOfStripe()).toEqual([]);
     expect(ran()).toEqual(["data.delete", "clerk.deleteUser"]);
     expect(world.closed).toEqual([SHAPER]);
+  });
+
+  // 29-REVIEW WR-01: never close an account while its plan may be charging.
+  it("Stripe does not know the customer while the record says the plan is live: plan-not-ended, nothing is deleted and the account is not closed", async () => {
+    const { customerId, plan } = paying(SHAPER);
+    fake.store.rows.get(SHAPER)!.paidStatus = "active";
+    fake.stripe.loseCustomer(customerId);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await deleteMyAccount("DELETE")).toEqual({ deleted: false, reason: "plan-not-ended" });
+      expect(ran()).toEqual([]);
+      expect(plan.status).toBe("active");
+      expect(fake.store.rows.has(SHAPER)).toBe(true);
+      expect(world.closed).toEqual([]);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it("on a Preview deployment a shaper with a customer at Stripe is refused: nothing is deleted, and Stripe is not asked", async () => {
+    const { plan } = paying(SHAPER);
+    world.preview = true;
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await deleteMyAccount("DELETE")).toEqual({ deleted: false, reason: "plan-not-ended" });
+      expect(ran()).toEqual([]);
+      expect(askedOfStripe()).toEqual([]);
+      expect(plan.status).toBe("active");
+      expect(fake.store.rows.has(SHAPER)).toBe(true);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it("on a Preview deployment a shaper with no customer at Stripe is deleted as anywhere", async () => {
+    world.preview = true;
+    fake.store.addRow(SHAPER, { grantTier: "high" });
+    expect(await deleteMyAccount("DELETE")).toEqual({ deleted: true });
+    expect(askedOfStripe()).toEqual([]);
+    expect(ran()).toEqual(["data.delete", "clerk.deleteUser"]);
   });
 
   it("a plan that had already ended, and a customer Stripe no longer has, are nothing left to end: the delete goes on", async () => {

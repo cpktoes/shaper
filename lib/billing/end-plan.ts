@@ -10,6 +10,14 @@
  * **An account that is going away ends everything it has.** `endPlanForOwner` closes the account's open checkouts and
  * cancels every plan of its customer that has not already ended. It is here for the account-deletion plan to call.
  *
+ * **An account is never closed while its plan may be charging** (29-REVIEW WR-01). "Stripe has no such customer" is
+ * what Stripe says of a customer that was deleted, and it is also exactly what it says to a key of the other kind: a
+ * test key asked about a live customer. So two cases refuse, by throwing, and the callers turn that into "nothing was
+ * deleted, try again". On a Preview deployment, which reads the live site's database with at most a test key, an
+ * account with a customer at Stripe is never ended or deleted at all. Anywhere else, a customer Stripe does not know
+ * is taken for gone only when the account's record holds no live plan; a record that still says a plan is live means
+ * the plan was not seen, not that it is over.
+ *
  * **Done twice is done once.** A plan that has already ended, a plan or a customer Stripe no longer has, and a charge
  * that was no plan's bill all count as nothing left to end, so Stripe's message can arrive twice. Any other failure
  * from Stripe is thrown, so the caller can ask for the message again.
@@ -26,7 +34,7 @@
  */
 
 import type { BillingStore } from "@/lib/db/billing-writes";
-import { tierOfProduct, type StripeSubscriptionLike } from "./plan-state";
+import { isLiveStatus, tierOfProduct, type StripeSubscriptionLike } from "./plan-state";
 import type { BillingInterval, Tier } from "./stripe-catalog";
 import type { BillingStripe } from "./sync";
 
@@ -113,6 +121,8 @@ export async function endPlanForOwner(
     stripe: Pick<BillingStripe, "customerExists" | "openCheckoutSessions" | "expireCheckoutSession" | "listSubscriptions">;
     store: Pick<BillingStore, "rowOfOwner">;
     ending: Pick<PlanEndingStripe, "cancelSubscriptionNow">;
+    /** True on a Preview deployment, where an account with a customer at Stripe is refused. See the header. */
+    previewDeployment: boolean;
   },
   clerkUserId: string,
 ): Promise<OwnerEnding> {
@@ -120,8 +130,16 @@ export async function endPlanForOwner(
   const customerId = row?.stripeCustomerId ?? null;
   if (customerId === null) return { kind: "no-customer" };
 
-  // A customer Stripe no longer has holds no plan and no checkout.
-  if (!(await deps.stripe.customerExists(customerId))) return { kind: "done", plansEnded: 0, checkoutsExpired: 0 };
+  // Thrown with fixed words and no id: a caller may not log what is thrown, and this says nothing it could not.
+  if (deps.previewDeployment) throw new Error("plan not ended: a Preview deployment never ends a plan");
+
+  if (!(await deps.stripe.customerExists(customerId))) {
+    // The record still says a plan is live, and Stripe says it has never heard of the customer: far more likely the
+    // wrong kind of key than a deleted customer. Refuse, so the account is not closed over a plan that still charges.
+    if (isLiveStatus(row?.paidStatus)) throw new Error("plan not ended: Stripe does not know this customer, and the record holds a live plan");
+    // A customer Stripe no longer has, on a record with no live plan, holds no plan and no checkout.
+    return { kind: "done", plansEnded: 0, checkoutsExpired: 0 };
+  }
 
   let checkoutsExpired = 0;
   for (const session of await deps.stripe.openCheckoutSessions(customerId)) {

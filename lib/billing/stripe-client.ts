@@ -37,6 +37,9 @@ export const LIVE_SITE_ENV = "production";
  */
 export const STRIPE_WEBHOOK_SECRET_ENV = "STRIPE_WEBHOOK_SECRET";
 
+/** Vercel's name for a Preview deployment's environment. */
+export const PREVIEW_ENV = "preview";
+
 /** How many of a customer's plans, prices or open checkouts are asked for at once. Far more than any account has. */
 const PAGE = 100;
 
@@ -319,6 +322,18 @@ export type KeySettings = Readonly<Record<string, string | undefined>>;
 /** The server's own settings. The one place this file reaches for them. */
 const SERVER_SETTINGS: KeySettings = process.env;
 
+/** Vercel's own word for where the code is running: the one read of it in this file. Not set on a developer's machine. */
+const placeOf = (settings: KeySettings): string | undefined => settings.VERCEL_ENV;
+
+/**
+ * True on a Preview deployment (29-REVIEW WR-01). A Preview reads and writes the live site's database while holding,
+ * at most, a test key, and Stripe tells a test key that a live customer does not exist. So a Preview can never be
+ * sure an account's plan is ended, and never deletes an account that has a customer at Stripe (`end-plan.ts`).
+ */
+export function isPreviewDeployment(settings: KeySettings = SERVER_SETTINGS): boolean {
+  return placeOf(settings) === PREVIEW_ENV;
+}
+
 /**
  * The SDK's client for a request the server is handling, or null when there is no key that may be used here: none set,
  * one that is not a Stripe secret key, a live key off the live site, or a test key on it. Never leaves this file.
@@ -327,7 +342,7 @@ function clientForServer(settings: KeySettings): { client: Stripe; mode: StripeK
   const key = settings[STRIPE_KEY_ENV];
   const verdict = classifyStripeKey(key);
   if (verdict.status !== "ok" || typeof key !== "string") return null;
-  if (!keyPlace(verdict.mode, settings.VERCEL_ENV)) return null;
+  if (!keyPlace(verdict.mode, placeOf(settings))) return null;
   return { client: new Stripe(key), mode: verdict.mode };
 }
 

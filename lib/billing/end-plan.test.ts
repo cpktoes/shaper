@@ -26,7 +26,7 @@ function account() {
 }
 
 /** What the two functions are handed: the sync's own dependencies and the four requests that end a plan. */
-const ends = (fake: ReturnType<typeof fakeBilling>) => ({ ...fake.deps, ending: fake.ending });
+const ends = (fake: ReturnType<typeof fakeBilling>, previewDeployment = false) => ({ ...fake.deps, ending: fake.ending, previewDeployment });
 
 /** Only what was asked of Stripe to end a plan, in order. */
 const endingCalls = (calls: string[]) => calls.filter((call) => /chargeOf|subscriptionOfCharge|planOf|cancelSubscriptionNow/.test(call));
@@ -221,13 +221,56 @@ describe("endPlanForOwner: an account that is going away ends everything it has 
     expect(fake.calls.filter((call) => call.startsWith("stripe."))).toEqual([]);
   });
 
-  it("a customer Stripe no longer has counts as done", async () => {
+  it("a customer Stripe no longer has counts as done, on a record that holds no live plan", async () => {
     const { fake, customerId } = account();
     fake.stripe.addSubscription(customerId);
     fake.stripe.loseCustomer(customerId);
     expect(await endPlanForOwner(ends(fake), USER)).toEqual({ kind: "done", plansEnded: 0, checkoutsExpired: 0 });
     expect(fake.calls).not.toContain("stripe.cancelSubscriptionNow");
     expect(fake.calls).not.toContain("stripe.openCheckoutSessions");
+  });
+
+  it.each([null, "canceled", "incomplete_expired", "paused"])("the same when the record's plan is %s: there is nothing that could still charge", async (paidStatus) => {
+    const { fake, customerId, row } = account();
+    row().paidStatus = paidStatus;
+    fake.stripe.loseCustomer(customerId);
+    expect(await endPlanForOwner(ends(fake), USER)).toEqual({ kind: "done", plansEnded: 0, checkoutsExpired: 0 });
+  });
+
+  // 29-REVIEW WR-01: "no such customer" is also what Stripe says to a key of the other kind.
+  it.each([...LIVE_STATUSES])("Stripe does not know the customer and the record still says the plan is %s: refused, so the account is not closed", async (paidStatus) => {
+    const { fake, customerId, row } = account();
+    const plan = fake.stripe.addSubscription(customerId);
+    row().paidStatus = paidStatus;
+    fake.stripe.loseCustomer(customerId);
+    await expect(endPlanForOwner(ends(fake), USER)).rejects.toThrow("plan not ended");
+    expect(plan.status).toBe("active");
+    expect(fake.calls).not.toContain("stripe.cancelSubscriptionNow");
+  });
+
+  it("what is thrown then names no account and no customer", async () => {
+    const { fake, customerId, row } = account();
+    row().paidStatus = "active";
+    fake.stripe.loseCustomer(customerId);
+    const thrown = await endPlanForOwner(ends(fake), USER).catch((error: unknown) => error);
+    expect(String(thrown)).not.toContain(customerId);
+    expect(String(thrown)).not.toContain(USER);
+  });
+
+  it("on a Preview deployment an account with a customer at Stripe is refused, and Stripe is never asked", async () => {
+    const { fake, customerId } = account();
+    const plan = fake.stripe.addSubscription(customerId);
+    fake.calls.length = 0;
+    await expect(endPlanForOwner(ends(fake, true), USER)).rejects.toThrow("plan not ended");
+    expect(fake.calls.filter((call) => call.startsWith("stripe."))).toEqual([]);
+    expect(plan.status).toBe("active");
+  });
+
+  it("on a Preview deployment an account with no customer at Stripe has nothing to end, as anywhere", async () => {
+    const fake = fakeBilling();
+    expect(await endPlanForOwner(ends(fake, true), USER)).toEqual({ kind: "no-customer" });
+    fake.store.addRow(USER);
+    expect(await endPlanForOwner(ends(fake, true), USER)).toEqual({ kind: "no-customer" });
   });
 
   it("another account's plans and checkouts are left alone", async () => {
