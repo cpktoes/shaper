@@ -16,6 +16,15 @@
  * 4. **Never two plans.** Ask Stripe what plans the customer has. If one is live, write what Stripe says first
  *    (`syncFromStripe`) and only then answer that they have a plan. So a shaper who paid and whose news never arrived
  *    is unlocked by this very press, and nobody is ever charged twice.
+ *
+ *    **An unfinished first payment never locks Choose** (29-REVIEW WR-02). A card declined on Stripe's page, or a
+ *    bank's check left half done, leaves a plan Stripe calls `incomplete` for up to 23 hours. Nothing was charged for
+ *    it. While its checkout is open the app may not touch that plan or its bill, and Stripe's own way to cancel it is
+ *    to expire the checkout. So when every live plan is `incomplete`, the customer's open checkouts are expired (one
+ *    that can't be is left) and the plans are asked for again. None live: carry on to a new checkout, as for anyone.
+ *    One that is not `incomplete` (it was paid that very second): they have a plan, as above. Still only `incomplete`:
+ *    `unfinished`, which starts nothing and asks them to try again in a few minutes. An `incomplete` plan is NEVER
+ *    cancelled here and its bill is never voided: it may have been paid that second.
  * 5. No more than `MAX_CONSENTS_AN_HOUR` starts in an hour.
  * 6. Ask Stripe for the price, and refuse unless it is exactly the tier table's amount, in dollars, on the right
  *    product, charged as often as the plan says.
@@ -30,7 +39,7 @@
 
 import { CONSENT_KIND_NEW } from "@/lib/db/billing-writes";
 import { AGREEMENT_WORDS_VERSION, OFFERED_PLANS, agreementText, offeredPlanOf, type OfferedPlan } from "./billing-copy";
-import { hasLivePlan, tierOfProduct } from "./plan-state";
+import { hasLivePlan, isLiveStatus, tierOfProduct, type StripeSubscriptionLike } from "./plan-state";
 import { PLAN_MARK_WELCOME, withPlanMark, type ReturnPath } from "./return-path";
 import { STRIPE_CURRENCY } from "./stripe-catalog";
 import { syncFromStripe, type CheckoutParams, type StripePriceLike, type SyncDeps } from "./sync";
@@ -72,6 +81,11 @@ export type CheckoutOutcome =
   | { kind: "words-changed" }
   /** They have a live plan already. `unlocked`: the reader gives its tier right now; false means it waits on a payment. */
   | { kind: "have-plan"; unlocked: boolean }
+  /**
+   * Their only plan is one whose first payment was never finished, and Stripe has not closed it yet. Nothing was
+   * charged, nothing is started, and they can try again in a few minutes.
+   */
+  | { kind: "unfinished" }
   | { kind: "too-many" }
   /** Stripe's price is not the tier table's, or Stripe has no one active price under the key. Nothing is sold. */
   | { kind: "price-mismatch" }
@@ -136,6 +150,15 @@ async function customerFor(deps: SyncDeps, clerkUserId: string): Promise<string>
   return (await deps.store.replaceCustomer(clerkUserId, stored, made, deps.now())) ?? made;
 }
 
+/** Stripe's word for a plan whose first payment has not gone through. Nothing has been charged for it. */
+const UNFINISHED_STATUS = "incomplete";
+
+/** True when the customer has a live plan and every live plan is one whose first payment was never finished. */
+export function onlyUnfinishedPlans(subscriptions: readonly StripeSubscriptionLike[]): boolean {
+  const live = subscriptions.filter((subscription) => isLiveStatus(subscription.status));
+  return live.length > 0 && live.every((subscription) => subscription.status === UNFINISHED_STATUS);
+}
+
 /** Starts a checkout for the signed-in caller. See the header for the order. Throws what Stripe or the database throws. */
 export async function startCheckoutFor(deps: SyncDeps, input: CheckoutInput): Promise<CheckoutOutcome> {
   const plan = offeredPlanOf(input.lookupKey);
@@ -147,7 +170,22 @@ export async function startCheckoutFor(deps: SyncDeps, input: CheckoutInput): Pr
 
   const customerId = await customerFor(deps, input.clerkUserId);
 
-  if (hasLivePlan(await deps.stripe.listSubscriptions(customerId))) {
+  let plans = await deps.stripe.listSubscriptions(customerId);
+  if (onlyUnfinishedPlans(plans)) {
+    // Expiring its checkout is Stripe's own way to cancel an unfinished plan. The plan itself is never cancelled here.
+    for (const open of await deps.stripe.openCheckoutSessions(customerId)) {
+      // One that was paid or closed a moment ago can't be closed again, and that is fine.
+      await deps.stripe.expireCheckoutSession(open.id).catch(() => undefined);
+    }
+    plans = await deps.stripe.listSubscriptions(customerId);
+    if (onlyUnfinishedPlans(plans)) {
+      // Stripe is still closing it. What Stripe says is written, and nothing is started.
+      await syncFromStripe(deps, customerId);
+      return { kind: "unfinished" };
+    }
+  }
+
+  if (hasLivePlan(plans)) {
     const synced = await syncFromStripe(deps, customerId);
     return { kind: "have-plan", unlocked: synced.kind === "synced" && synced.standing !== null };
   }

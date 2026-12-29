@@ -97,9 +97,11 @@ describe("when the stand-in is allowed at all", () => {
 });
 
 describe("the choices", () => {
-  it("are the eight a test can ask for, and no others", () => {
+  it("are the nine a test can ask for, and no others", () => {
     // Plan 29-05 added `stopped`, for the Your plan page's view of a plan whose card was never fixed.
-    expect(CHOICES).toEqual(["none", "good-month", "good-year", "epic-month", "cancelling", "card-failed", "stopped", "no-key"]);
+    // 29-REVIEW WR-02 added `unfinished`, on purpose: a first payment that was never finished, so the browser suite
+    // can show the words a press is answered with. The list was eight.
+    expect(CHOICES).toEqual(["none", "good-month", "good-year", "epic-month", "cancelling", "card-failed", "stopped", "unfinished", "no-key"]);
   });
 
   it("a cookie names a choice only by exactly its name", () => {
@@ -122,6 +124,7 @@ describe("each choice is a set of paid facts, and the reader's own rule turns it
     expect(readerSays("none", now)).toBeNull();
     expect(readerSays("no-key", now)).toBeNull();
     expect(readerSays("stopped", now)).toBeNull();
+    expect(readerSays("unfinished", now)).toBeNull();
 
     expect(readerSays("good-month", now)?.tier).toBe("low");
     expect(readerSays("good-year", now)?.tier).toBe("low");
@@ -194,6 +197,11 @@ describe("each choice is a set of paid facts, and the reader's own rule turns it
     expect(viewOf("stopped")).toBe("stopped");
   });
 
+  it.each(MOMENTS)("unfinished is Stripe's incomplete with no tier ever paid for: Your plan goes on showing the free plan, with nothing ended (at %s)", (now) => {
+    expect(billingStandInFacts("unfinished", now)).toEqual({ paidTier: null, paidInterval: null, paidStatus: "incomplete", paidPeriodEnd: null, paidCancelAt: null, pastDueSince: null });
+    expect(planViewOf(billingStandInFacts("unfinished", now), null, now)).toMatchObject({ kind: "none", tier: "free", ended: false });
+  });
+
   it("none and no-key carry no paid fact at all", () => {
     for (const choice of ["none", "no-key"] as const) {
       expect(billingStandInFacts(choice, MOMENTS[1])).toEqual({
@@ -251,6 +259,31 @@ describe("a press under the stand-in is checked as a real press is", () => {
     expect(billingStandInCheckout(press)).toBe(real.kind);
     // The real code refused before it asked Stripe for anything, so there is nothing more for a stand-in to copy.
     expect(fake.calls).toEqual([]);
+  });
+});
+
+describe("a press while the last payment was never finished (29-REVIEW WR-02)", () => {
+  const ASKED = { clerkUserId: "user_test_shaper", origin: "http://localhost:3292", returnPath: "/" } as const;
+  const good = { lookupKey: "low_month", agreed: true, wordsVersion: AGREEMENT_WORDS_VERSION };
+
+  it("the unfinished choice answers a good press as the real code answers one whose only plan Stripe has not closed", async () => {
+    const fake = fakeBilling();
+    const customerId = fake.stripe.addCustomer(ASKED.clerkUserId);
+    fake.store.addRow(ASKED.clerkUserId, { stripeCustomerId: customerId });
+    fake.stripe.addSubscription(customerId, { status: "incomplete", latest_invoice: { status: "open", created: 0 } });
+    const real = await startCheckoutFor(fake.deps, { ...ASKED, ...good });
+    expect(real.kind).toBe("unfinished");
+    expect(billingStandInCheckout({ ...good, choice: "unfinished" })).toBe(real.kind);
+  });
+
+  it("the plan, the tick and the words are still said first, in the real order", () => {
+    expect(billingStandInCheckout({ ...good, lookupKey: "nothing", choice: "unfinished" })).toBe("unknown-plan");
+    expect(billingStandInCheckout({ ...good, agreed: false, choice: "unfinished" })).toBe("not-agreed");
+    expect(billingStandInCheckout({ ...good, wordsVersion: "old", choice: "unfinished" })).toBe("words-changed");
+  });
+
+  it("every other choice that can press goes on as it always did", () => {
+    for (const choice of CHOICES.filter((one) => one !== "unfinished")) expect(billingStandInCheckout({ ...good, choice }), choice).toBe("go");
   });
 });
 

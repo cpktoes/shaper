@@ -104,6 +104,8 @@ export type StartCheckoutResult =
   | { kind: "not-open" }
   /** They already have a plan. `unlocked` is false when it is waiting on a payment. */
   | { kind: "have-plan"; unlocked: boolean }
+  /** Their last payment was never finished and Stripe has not closed it yet. Nothing was charged; try again in a few minutes. */
+  | { kind: "unfinished" }
   /**
    * The words the window showed are not this build's. The server's own words for the plan come back with their
    * version, so the window can show them, unticked, and the shaper agrees to what the server will store. `words` is
@@ -264,11 +266,13 @@ async function standInCheckout(lookupKey: unknown, agreed: unknown, wordsVersion
   const origin = allowedOrigin((await headers()).get("origin"));
   if (origin === null) return { kind: "not-open" };
 
-  switch (billingStandInCheckout({ lookupKey, agreed, wordsVersion })) {
+  switch (billingStandInCheckout({ lookupKey, agreed, wordsVersion, choice })) {
     case "unknown-plan":
       return { kind: "not-open" };
     case "not-agreed":
       return { kind: "not-agreed" };
+    case "unfinished":
+      return { kind: "unfinished" };
     case "words-changed":
       return wordsChanged(lookupKey);
     case "go":
@@ -459,6 +463,7 @@ export async function startCheckout(lookupKey: unknown, agreed: unknown, wordsVe
         return { kind: "have-plan", unlocked: outcome.unlocked };
       case "not-agreed":
       case "too-many":
+      case "unfinished":
         return { kind: outcome.kind };
       case "words-changed":
         return wordsChanged(lookupKey);

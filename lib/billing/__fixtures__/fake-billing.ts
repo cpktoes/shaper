@@ -8,6 +8,9 @@
  * - **The pretend record** keeps one row an account and a list of consent rows, and its guarded write behaves as the
  *   real statement does: `writePaidFacts` writes only where the row was last written from an earlier read, and
  *   answers the plan as it stood at the very moment of the write and as it is now (`lib/db/billing-writes.ts`).
+ * - **A first payment left unfinished** (29-REVIEW WR-02): `declineFirstPayment` plays a card declined on Stripe's
+ *   page. The checkout stays open and its plan waits, `incomplete`, with an unpaid bill. Expiring that checkout is
+ *   what ends the plan, as at Stripe, unless the test says Stripe is slow to close it.
  * - **The clock** moves on one second each time it is read, so two reads of Stripe are never at the same moment.
  * - **Ending a plan** (plan 29-04): `ending` is the four requests that end one, over the same pretend plans, and
  *   `addCharge` makes a charge that paid a plan's bill (or no plan's). The record's `noteRefund` keeps the latest
@@ -50,6 +53,8 @@ export interface FakeSession extends CheckoutSessionLike {
   status: "open" | "expired" | "complete";
   params: CheckoutParams;
   idempotencyKey: string;
+  /** The plan left waiting by a first payment that was never finished on this checkout, and whether Stripe is slow to close it. */
+  unfinished?: { subscriptionId: string; closesSlowly: boolean };
 }
 
 export interface FakeConsent extends ConsentToRecord {
@@ -110,6 +115,12 @@ export interface FakeBilling {
     addSubscription(customerId: string, overrides?: Partial<Omit<FakeSubscription, "items" | "customer">> & { lookupKey?: string }): FakeSubscription;
     /** The buyer pays on Stripe's page: the checkout is complete and its plan is active with a paid invoice. */
     pay(sessionId: string): FakeSubscription;
+    /**
+     * The buyer's card is declined on Stripe's page, or their bank's check is left half done: the checkout stays open
+     * and its plan waits, `incomplete`, with an unpaid bill. Expiring the checkout then ends that plan, as at Stripe.
+     * With `closesSlowly`, the plan is still `incomplete` after the checkout is expired.
+     */
+    declineFirstPayment(sessionId: string, options?: { closesSlowly?: boolean }): FakeSubscription;
     /** Makes the next request named fail with this error, once. */
     failNext(call: keyof BillingStripe | keyof PlanEndingStripe, error: unknown): void;
   };
@@ -328,6 +339,11 @@ export function fakeBilling(): FakeBilling {
       const session = sessions.find((one) => one.id === sessionId);
       if (!session || session.status !== "open") throw Object.assign(new Error("only an open checkout can be expired"), { type: "StripeInvalidRequestError" });
       session.status = "expired";
+      // Expiring the checkout is what ends the plan its unfinished first payment left behind.
+      const waiting = subscriptions.find((one) => one.id === session.unfinished?.subscriptionId);
+      if (waiting && waiting.status === "incomplete" && session.unfinished?.closesSlowly !== true) {
+        Object.assign(waiting, { status: "incomplete_expired", ended_at: seconds() });
+      }
     },
   };
 
@@ -470,6 +486,15 @@ export function fakeBilling(): FakeBilling {
         const price = prices.find((one) => one.id === session.params.line_items[0].price);
         if (!price) throw new Error("the fake's checkout names a price it does not have");
         return addSubscription(session.customer, { lookupKey: price.lookupKey });
+      },
+      declineFirstPayment: (sessionId, options = {}) => {
+        const session = sessions.find((one) => one.id === sessionId);
+        if (!session || session.status !== "open") throw new Error("the fake can only decline a payment on an open checkout");
+        const price = prices.find((one) => one.id === session.params.line_items[0].price);
+        if (!price) throw new Error("the fake's checkout names a price it does not have");
+        const waiting = addSubscription(session.customer, { lookupKey: price.lookupKey, status: "incomplete", latest_invoice: { status: "open", created: seconds() } });
+        session.unfinished = { subscriptionId: waiting.id, closesSlowly: options.closesSlowly === true };
+        return waiting;
       },
       failNext: (call, error) => {
         failures.set(`stripe.${call}`, error);
