@@ -1,0 +1,118 @@
+THE PLAIN NOTICE, AND THE SHORT ONE FOR THE SITE
+Draft, 2026-12-29. No offer and no prices in either.
+
+BEFORE IT IS SENT
+- Phase 30 (the free month) has to be built first. The notice promises it.
+- The new terms have to be on /terms the same day. The notice links to them.
+- [NEW TERMS DAY] is 14 days after the day it is sent. If launch day is 14
+  days away or more, use launch day for both.
+- Do not send it to the accounts marked by hand. They keep the EPIC plan, so
+  most of this is untrue for them. They get their own few lines.
+- [POSTAL ADDRESS] is typed into the sending service by the owner, never here.
+
+WHAT IT CAN LINK TO
+The pricing page is "not found" until launch day, so there is no link to it.
+The Pricing link at the foot of the site also appears only on launch day.
+/terms works today, and so does replying to the email. So the notice says
+everything itself and links to /terms alone.
+
+SUBJECT
+Your Shaper Assistant account changes on [LAUNCH DAY]
+
+PREVIEW LINE
+What changes, what stays free, and what happens to your saved boards.
+
+FROM: Shaper Assistant <support@shaperassistant.com>
+
+======================= THE EMAIL STARTS HERE =======================
+
+Hi,
+
+This is a notice about your Shaper Assistant account.
+
+Until now, everything in Shaper Assistant has been free with an account.
+On [LAUNCH DAY], some features move to paid plans. There will be three
+plans: FAIR, which is free, and GOOD and EPIC, which are paid.
+
+Your account will be on the GOOD plan, at no charge, from [LAUNCH DAY]
+to [LAST FREE DAY]. After that it goes to the FAIR plan. You don't need
+to do anything, and you won't be charged unless you choose to pay for a
+plan.
+
+YOUR SAVED BOARDS
+
+Every board you've saved is kept. They open, edit and save as before,
+and your private boards stay private. The GOOD plan saves up to 25
+boards, and 5 of them can be private. The FAIR plan saves up to 3. If
+you have more than that, you keep them all. You just can't add another
+until you're under the number.
+
+WHAT STOPS ON [LAUNCH DAY]
+
+These move to the EPIC plan:
+
+- STEP and 3D .dxf files
+- The One Long Sheet
+- Your logo and contact details on order forms, and your logo in the 3D
+  bay and the Shop. If you've added them, we keep them on your account,
+  but they stop showing.
+
+WHAT STOPS AFTER [LAST FREE DAY]
+
+These move to the GOOD plan:
+
+- Printing the Full-Size Template, the Paper Saver and the full-size
+  rail
+- Tracing a template from a photo
+- Exporting .brd files, and opening one as a board
+- Making a board private
+
+WHAT STAYS FREE
+
+Every design screen and GUIDE, the 3D view, every blank and fin model,
+the Overview Sheet and the order form.
+
+OUR TERMS
+
+We've updated our terms to cover paid plans, and which boards are public
+or private. They apply to you from [NEW TERMS DAY], or from the day you
+buy a plan if that comes first. Read them here:
+https://www.shaperassistant.com/terms
+
+On [LAUNCH DAY] a pricing page opens on the site. It shows what each
+plan includes, and what applies to accounts made before that day.
+
+If anything isn't clear, just reply to this email.
+
+Shaper Assistant
+[POSTAL ADDRESS]
+
+======================== THE EMAIL ENDS HERE ========================
+
+
+ON THE SITE, UNTIL LAUNCH DAY
+
+A strip like the one for a failed card, which can be put away. It isn't
+built yet.
+
+Signed in, the strip:
+  Plans start on [LAUNCH DAY]. Every board you've saved is kept.
+  Button: What Changes
+
+What the button opens:
+  Plans start on [LAUNCH DAY]
+  Your account will be on the GOOD plan, at no charge, until [LAST FREE
+  DAY]. After that it goes to the FAIR plan, which is free. You won't be
+  charged unless you choose to pay for a plan.
+  On [LAUNCH DAY], STEP and 3D .dxf files, the One Long Sheet and your
+  logo move to the EPIC plan. After [LAST FREE DAY], full-size printing,
+  photo tracing, .brd files and making a board private need the GOOD
+  plan.
+  Every board you've saved is kept, and private boards stay private.
+  Our new terms apply to you from [NEW TERMS DAY], or from the day you
+  buy a plan if that comes first.
+  Links: Read the Terms. Close.
+
+Signed out, the strip:
+  Plans start on [LAUNCH DAY]. Designing stays free. From that day,
+  printing needs a free account.
