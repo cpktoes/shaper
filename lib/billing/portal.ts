@@ -16,6 +16,11 @@
  * the id in memory for the life of this server: one server holds one Stripe key, so one setup. A setup that can't be
  * found, or that two setups claim to be, opens nothing.
  *
+ * That holds whatever price the plan is on, an early user's half price included (Phase 30, plan 30-04): the row this
+ * file is handed carries no price, so no price can pick a setup. The old `founders` setup, where a plan on a half price
+ * once had its card and cancelling looked after and could be moved between four prices, is retired. The six move-up
+ * setups are opened by `move-up.ts` alone, each straight on confirming its one change.
+ *
  * **What each button opens.**
  *
  * - The card and the bills: the setup's front page, and nothing opened straight away.

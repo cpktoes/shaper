@@ -67,6 +67,13 @@
  * higher plan unlocks only when the one sync reads a paid bill. Each account may ask `MOVE_UP_ASK_LIMIT` times in the
  * same window as above.
  *
+ * **An early user's move up (Phase 30, plan 30-04).** Both hand the move the two things the one reader answered for
+ * this request and nothing from the browser: where the caller's own record stands as an early user, and whether the
+ * account is held on the top plan for good. A lower plan at the early user's half price moves up at half price while
+ * that account's 60 days are open and at the normal price once they are over, each in words that name the price
+ * really charged; an account held for good is sold nothing. When the 60 days ended while the window stood open,
+ * `startMoveUp` answers the normal-price words with `why: "price"` and the moment they ended, as `startCheckout` does.
+ *
  * **The browser suite's stand-in for Stripe.** The suite runs signed out and must never send Stripe a request. Each
  * action hands a caller with NO session to its own stand-in function, and that function answers "sign in", exactly as
  * before, unless the suite's stand-in is in play (`lib/billing-stand-in-server.ts`: never in a production build, only
@@ -87,9 +94,11 @@ import {
   billingStandInAddress,
   billingStandInCheckout,
   billingStandInFacts,
+  billingStandInLaunch,
   billingStandInPaymentOpen,
   billingStandInPortalAddress,
   billingStandInStanding,
+  type BillingStandInChoice,
 } from "@/lib/billing/billing-stand-in";
 import { checkoutOfferFor, startCheckoutFor, wordsChangedFor, type WordsChanged } from "@/lib/billing/checkout";
 import { moveUpOfferFor, moveUpOfferOf, pretendMoveUpPlans, startMoveUpFor } from "@/lib/billing/move-up";
@@ -104,7 +113,7 @@ import { readAccountEntitlement } from "@/lib/db/queries";
 import { standInEarlyStanding, standInHeldForGood, standInPlanFacts } from "@/lib/early-user-server";
 import { entitlementsOrThrow, requireEntitlements, resolveEntitlements } from "@/lib/entitlements-server";
 import { paidStanding, type EarlyStanding } from "@/lib/entitlements/reader";
-import type { PaidTierId } from "@/lib/entitlements/tier-table";
+import type { PaidTierId, TierId } from "@/lib/entitlements/tier-table";
 import { peekVisitorWindow, recordVisitorHit, type VisitorWindowStore } from "@/lib/rate-limit/visitor-window";
 
 /** What starting a checkout answers. Only `go` sends the browser anywhere. */
@@ -182,8 +191,12 @@ export type StartMoveUpResult =
   | { kind: "go"; url: string }
   /** The plan can't move up (any more). Your plan says how it stands. */
   | { kind: "your-plan" }
-  /** The words the window showed are not the ones the server would show now. Its own come back, to be agreed to. */
-  | { kind: "words-changed"; words: AgreementWords; wordsVersion: string }
+  /**
+   * The words the window showed are not the ones the server would show now. Its own come back, to be agreed to.
+   * `why` is `price` only when the press was for the half-price move and the caller's 60 days have since ended;
+   * `halfPriceEndedAt` is then the moment they ended, as text, for the window to name the day.
+   */
+  | { kind: "words-changed"; words: AgreementWords; wordsVersion: string; why: "price" | "words"; halfPriceEndedAt: string | null }
   | { kind: "not-agreed" }
   | { kind: "too-many" }
   | { kind: "sign-in" }
@@ -426,24 +439,40 @@ async function standInPortal(page: unknown, returnTo: unknown): Promise<OpenPort
 }
 
 /**
+ * What the stand-in's pretend shaper is offered for a move up at `now`, by the real road's own rule
+ * (`moveUpOfferOf`). A choice with a launch moment is a pretend early user: its paid plan is on the early user's half
+ * price, and where it stands is the reader's own answer for the pretend record (`standInEarlyStanding`). Every other
+ * choice is on the normal prices with no standing, exactly as before there were early users. A pretend shaper held on
+ * the top plan plays an account held for good, which is sold nothing: a plan it pays for is never moved (D-21).
+ */
+function standInMoveUpOfferAt(choice: BillingStandInChoice, heldTier: TierId, timeZone: unknown, now: Date): ReturnType<typeof moveUpOfferOf> {
+  const pretend = pretendMoveUpPlans(billingStandInFacts(choice, now), billingStandInLaunch(choice, now) === null ? "normal" : "founders");
+  const offer = moveUpOfferOf(pretend.plans, pretend.prices, zoneOf(timeZone), standInEarlyStanding(choice, heldTier, now));
+  // Held on the top plan for good: a plan the pretend shaper pays for is never moved, and with no plan there is
+  // nothing to move, exactly as on the real road.
+  if (offer.kind !== "buy" && standInHeldForGood(choice, heldTier, now)) return { kind: "your-plan", standing: "not-good" };
+  return offer;
+}
+
+/**
  * `moveUpOffer` for a caller with no session: "sign in", unless the browser suite's stand-in is in play. In play, the
- * plan the cookie names is judged by the real road's own rule: the two paid-up choices on the lower plan are offered
- * the move, no plan may buy, and every other choice is sent to Your plan. See the header.
+ * plan the cookie names is judged by the real road's own rule: the paid-up choices on the lower plan are offered the
+ * move (an early user's at the price that account is owed), no plan may buy, and every other choice is sent to Your
+ * plan. See the header.
  */
 async function standInMoveUpOffer(timeZone: unknown): Promise<MoveUpOfferResult> {
   const choice = await billingStandInForRequest();
   if (choice === null) return { kind: "sign-in" };
 
-  let open: boolean;
+  let held: Awaited<ReturnType<typeof requireEntitlements>>;
   try {
-    open = await paymentIsOpen();
+    held = await requireEntitlements();
   } catch {
     return { kind: "try-again" };
   }
-  if (!open || !billingStandInPaymentOpen(choice)) return { kind: "not-open" };
+  if (!held.live || !billingStandInPaymentOpen(choice)) return { kind: "not-open" };
 
-  const pretend = pretendMoveUpPlans(billingStandInFacts(choice, new Date()));
-  const offer = moveUpOfferOf(pretend.plans, pretend.prices, zoneOf(timeZone));
+  const offer = standInMoveUpOfferAt(choice, held.tier, timeZone, new Date());
   if (offer.kind === "move-up") return { kind: "move-up", words: offer.words, wordsVersion: offer.wordsVersion };
   return { kind: offer.kind };
 }
@@ -457,22 +486,24 @@ async function standInMoveUp(agreed: unknown, wordsVersion: unknown, returnTo: u
   const choice = await billingStandInForRequest();
   if (choice === null) return { kind: "sign-in" };
 
-  let open: boolean;
+  let held: Awaited<ReturnType<typeof requireEntitlements>>;
   try {
-    open = await paymentIsOpen();
+    held = await requireEntitlements();
   } catch {
     return { kind: "try-again" };
   }
-  if (!open || !billingStandInPaymentOpen(choice)) return { kind: "not-open" };
+  if (!held.live || !billingStandInPaymentOpen(choice)) return { kind: "not-open" };
 
   const origin = allowedOrigin((await headers()).get("origin"));
   if (origin === null) return { kind: "not-open" };
 
   if (agreed !== true) return { kind: "not-agreed" };
-  const pretend = pretendMoveUpPlans(billingStandInFacts(choice, new Date()));
-  const offer = moveUpOfferOf(pretend.plans, pretend.prices, zoneOf(timeZone));
+  const offer = standInMoveUpOfferAt(choice, held.tier, timeZone, new Date());
   if (offer.kind !== "move-up") return { kind: "your-plan" };
-  if (wordsVersion !== offer.wordsVersion) return { kind: "words-changed", words: offer.words, wordsVersion: offer.wordsVersion };
+  // A stand-in's words only ever differ as words: the suite cannot make the 60 days end under an open window.
+  if (wordsVersion !== offer.wordsVersion) {
+    return { kind: "words-changed", words: offer.words, wordsVersion: offer.wordsVersion, why: "words", halfPriceEndedAt: null };
+  }
 
   return { kind: "go", url: billingStandInAddress(origin, safeReturnPath(returnTo)) };
 }
@@ -671,13 +702,15 @@ export async function moveUpOffer(timeZone: unknown): Promise<MoveUpOfferResult>
   const { userId } = await auth();
   if (!userId) return standInMoveUpOffer(timeZone);
 
-  let open: boolean;
+  // What the server itself read about the caller: whether payment is open, where they stand as an early user, and
+  // whether the account is held on the top plan for good. A record that could not be read offers nothing.
+  let buyer: Awaited<ReturnType<typeof buyerOnRecord>>;
   try {
-    open = await paymentIsOpen();
+    buyer = await buyerOnRecord();
   } catch {
     return { kind: "try-again" };
   }
-  if (!open) return { kind: "not-open" };
+  if (!buyer.open) return { kind: "not-open" };
 
   const deps = billingDepsForServer();
   const moveUp = moveUpStripeForServer();
@@ -687,7 +720,10 @@ export async function moveUpOffer(timeZone: unknown): Promise<MoveUpOfferResult>
   if (!countedFor(moveUpAsks, userId, MOVE_UP_ASK_LIMIT)) return { kind: "try-again" };
 
   try {
-    const offer = await moveUpOfferFor({ billing: deps, moveUp }, { clerkUserId: userId, timeZone: zoneOf(timeZone) });
+    const offer = await moveUpOfferFor(
+      { billing: deps, moveUp },
+      { clerkUserId: userId, timeZone: zoneOf(timeZone), early: buyer.early, heldForGood: buyer.heldForGood },
+    );
     switch (offer.kind) {
       case "move-up":
         return { kind: "move-up", words: offer.words, wordsVersion: offer.wordsVersion };
@@ -695,7 +731,7 @@ export async function moveUpOffer(timeZone: unknown): Promise<MoveUpOfferResult>
       case "your-plan":
         return { kind: offer.kind };
       case "price-mismatch":
-        console.error("billing: Stripe's price for a plan is not the tier table's, so no move up was offered");
+        console.error("billing: Stripe's price for a plan is not the app's own figure for it, so no move up was offered");
         return { kind: "try-again" };
     }
   } catch (error) {
@@ -713,14 +749,14 @@ export async function startMoveUp(agreed: unknown, wordsVersion: unknown, return
   const { userId } = await auth();
   if (!userId) return standInMoveUp(agreed, wordsVersion, returnTo, timeZone);
 
-  let open: boolean;
+  let buyer: Awaited<ReturnType<typeof buyerOnRecord>>;
   try {
-    open = await paymentIsOpen();
+    buyer = await buyerOnRecord();
   } catch {
     // Their plan could not be read. Nothing is sold on a guess.
     return { kind: "try-again" };
   }
-  if (!open) return { kind: "not-open" };
+  if (!buyer.open) return { kind: "not-open" };
 
   const deps = billingDepsForServer();
   const moveUp = moveUpStripeForServer();
@@ -735,13 +771,23 @@ export async function startMoveUp(agreed: unknown, wordsVersion: unknown, return
   try {
     const outcome = await startMoveUpFor(
       { billing: deps, moveUp },
-      { clerkUserId: userId, agreed, wordsVersion, origin, returnPath: safeReturnPath(returnTo), timeZone: zoneOf(timeZone) },
+      {
+        clerkUserId: userId,
+        agreed,
+        wordsVersion,
+        origin,
+        returnPath: safeReturnPath(returnTo),
+        timeZone: zoneOf(timeZone),
+        // The server's own read of the caller's record for this request, never anything the browser sent.
+        early: buyer.early,
+        heldForGood: buyer.heldForGood,
+      },
     );
     switch (outcome.kind) {
       case "go":
         return { kind: "go", url: outcome.url };
       case "words-changed":
-        return { kind: "words-changed", words: outcome.words, wordsVersion: outcome.wordsVersion };
+        return { kind: "words-changed", words: outcome.words, wordsVersion: outcome.wordsVersion, why: outcome.why, halfPriceEndedAt: outcome.halfPriceEndedAt };
       case "not-agreed":
       case "too-many":
         return { kind: outcome.kind };
@@ -750,10 +796,10 @@ export async function startMoveUp(agreed: unknown, wordsVersion: unknown, return
         // No plan to move, or one that can't move from here: Your plan says how things stand.
         return { kind: "your-plan" };
       case "price-mismatch":
-        console.error("billing: Stripe's price for a plan is not the tier table's, so no move up was started");
+        console.error("billing: Stripe's price for a plan is not the app's own figure for it, so no move up was started");
         return { kind: "try-again" };
       case "no-setup":
-        console.error("billing: Stripe has no one move-up setup for this plan's period, so no move up was started");
+        console.error("billing: Stripe has no one setup for this plan's move up, so no move up was started");
         return { kind: "try-again" };
       case "no-address":
         console.error("billing: Stripe made a move-up page and gave no address for it");

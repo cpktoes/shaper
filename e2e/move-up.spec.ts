@@ -2,18 +2,23 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page, type Response } from "@playwright/test";
 import { BILLING_COPY, agreementWords, moveUpWords, moveUpWordsVersion, offeredLookupKey, type AgreementWords, type PlanInterval } from "../lib/billing/billing-copy";
-import { BILLING_STAND_IN_CHOICES, BILLING_STAND_IN_TO, billingStandInFacts, billingStandInStanding, type BillingStandInChoice } from "../lib/billing/billing-stand-in";
+import { BILLING_STAND_IN_CHOICES, BILLING_STAND_IN_TO, billingStandInFacts, billingStandInLaunch, billingStandInStanding, type BillingStandInChoice } from "../lib/billing/billing-stand-in";
+import { EARLY_COPY, earlyMoveUpVersion, earlyMoveUpWords, type EarlyMoveUpInput } from "../lib/billing/early-copy";
+import { foundersCents } from "../lib/billing/founders-guard";
 import { planDayText } from "../lib/billing/plan-view";
 import { HOME_PATH } from "../lib/billing/return-path";
-import { TIER_NAMES, type PaidTierId } from "../lib/entitlements/tier-table";
+import { foundingDates, lastWholeDayText } from "../lib/entitlements/founding";
+import { TIER_NAMES, TIER_PRICE_CENTS, type PaidTierId } from "../lib/entitlements/tier-table";
 import { BANNER_DISMISSAL_KEY } from "../lib/models/banner-dismissal";
 import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
+import { priceText } from "../lib/pricing/price-text";
 import { PRICING_COPY } from "../lib/pricing/pricing-copy";
 import { PRICING_ROUTE } from "../lib/pricing/pricing-route";
 import { THEME_STORAGE_KEY } from "../lib/theme";
 import { billingStandIn, builtOnce, openYourPlan, standInBack, standInNowHolds, standInPage, standInPaid, yourPlan } from "./helpers/billing";
 import { brandStandIn } from "./helpers/brand";
 import { hideDevBadge } from "./helpers/dev-badge";
+import { asEarlyUser, type EarlyChoice } from "./helpers/early";
 import { asShaper } from "./helpers/plan";
 import { tierView } from "./helpers/tier";
 
@@ -27,6 +32,10 @@ import { tierView } from "./helpers/tier";
  * and it lands on the stand-in's page where Stripe's own confirm page would be. Paying is `standInNowHolds`. The
  * stand-in has no choice for the higher plan by the year, so after a yearly move up the shaper is played as holding
  * the higher plan by the month: what is checked on the way back is the plan's name, which is the same.
+ *
+ * An early user's move up (Phase 30, plan 30-04; D-10) is walked the same way at the end of this file: the stand-in's
+ * two early choices that pay for the lower plan, one inside the 60 days and one after them, each played by
+ * `asEarlyUser` (`e2e/helpers/early.ts`). The window must name the price the plans page shows and the price charged.
  *
  * Every plan name, price and sentence checked here is read from the file the page itself reads, never typed.
  */
@@ -122,6 +131,32 @@ async function moveUpWordsFor(page: Page, choice: BillingStandInChoice): Promise
   const day = planDayText(facts.paidPeriodEnd, zone);
   if (facts.paidInterval === null || day === null) throw new Error(`${choice} has no plan to move up from`);
   return { words: moveUpWords(facts.paidInterval, day), version: moveUpWordsVersion(facts.paidInterval, day), interval: facts.paidInterval, zone, day };
+}
+
+/**
+ * What the server's words for an early user's move up are made from, for one of the stand-in's early choices that pays
+ * for the lower plan, in this browser's own time zone. Inside the 60 days the higher plan is at half its usual price;
+ * after them it is at the usual price, and the words name the last whole day half price could be started.
+ */
+async function earlyMoveUpSaid(page: Page, choice: EarlyChoice): Promise<{ said: EarlyMoveUpInput; zone: string }> {
+  const zone = await zoneOf(page);
+  const now = new Date();
+  const facts = billingStandInFacts(choice, now);
+  const day = planDayText(facts.paidPeriodEnd, zone);
+  if (facts.paidInterval === null || day === null) throw new Error(`${choice} has no plan to move up from`);
+  const halfPriceUntil = foundingDates(billingStandInLaunch(choice, now))!.halfPriceUntil;
+  const inside = now.getTime() < new Date(halfPriceUntil).getTime();
+  const usualCents = TIER_PRICE_CENTS[HIGH][facts.paidInterval];
+  return {
+    said: {
+      interval: facts.paidInterval,
+      renewsOn: day,
+      cents: inside ? foundersCents(HIGH, facts.paidInterval)! : usualCents,
+      usualCents,
+      halfPriceLastDay: inside ? null : lastWholeDayText(halfPriceUntil, zone),
+    },
+    zone,
+  };
 }
 
 /** Plays a shaper drawn as the tier a choice's plan is worth today, with Stripe holding that plan. */
@@ -555,5 +590,107 @@ test.describe("moving up to the higher plan (plan 29-06)", () => {
       await button.scrollIntoViewIfNeeded();
       await expect(button).toBeInViewport({ ratio: 0.99 });
     }
+  });
+});
+
+test.describe("an early user moves up to the higher plan (plan 30-04)", () => {
+  test.beforeEach(async ({ page }) => {
+    test.setTimeout(300_000);
+    await quietPage(page);
+  });
+
+  test("m13 early-good-month. inside the 60 days, paying for the lower plan at half price: the higher plan's card and the move-up window name the same half price, one press reaches the server, Stripe's page, then home on the higher plan", async ({
+    page,
+  }) => {
+    const choice = "early-good-month" as const;
+    await asEarlyUser(page, choice);
+    await builtOnce(page, HOME_PATH, PRICING_ROUTE);
+    await openPricing(page);
+    await expect(card(page, LOW).locator("[data-pricing-your-plan]")).toBeVisible();
+
+    // The page: the higher plan's card shows half its usual price.
+    const halfCents = foundersCents(HIGH, "month")!;
+    const usualCents = TIER_PRICE_CENTS[HIGH].month;
+    expect(halfCents * 2).toBe(usualCents);
+    await expect(card(page, HIGH).locator("[data-pricing-month]")).toHaveText(priceText(halfCents));
+
+    const { said: input, zone } = await earlyMoveUpSaid(page, choice);
+    expect(input).toMatchObject({ interval: "month", cents: halfCents, usualCents, halfPriceLastDay: null });
+    const words = earlyMoveUpWords(input)!;
+    const version = earlyMoveUpVersion(input)!;
+    const presses: string[] = [];
+    page.on("request", (request) => {
+      if (isServerCall(request) && (request.postData() ?? "").includes(version)) presses.push(request.postData() ?? "");
+    });
+
+    // The window: the same half price as the card, said as the early user's, and never the usual price as what is owed.
+    await openMoveUp(page);
+    await expectWords(page, words);
+    const lines = words.lines.join(" ");
+    expect(lines).toContain(priceText(halfCents));
+    expect(lines).toContain(EARLY_COPY.moveUpHalf(priceText(usualCents)));
+    await expect(agreement(page)).toContainText(input.renewsOn);
+    // Never the normal move-up words, which would name the usual price while the card names half of it.
+    expect(version).not.toBe(moveUpWordsVersion("month", input.renewsOn));
+    await expect(agreement(page).locator("[data-agreement-lines] p")).not.toHaveText([...moveUpWords("month", input.renewsOn).lines]);
+
+    // Dimmed until the box is ticked, then one press, carrying that window's own version and no plan, price or amount.
+    await expect(go(page)).toBeDisabled();
+    await tick(page).check();
+    await go(page).dblclick();
+    await expect(standInPage(page)).toBeVisible(SERVER);
+    expect(presses, "one press reached the server").toHaveLength(1);
+    expect(JSON.parse(presses[0])).toEqual([true, version, HOME_PATH, zone]);
+    expect(presses[0]).not.toContain("founders");
+
+    // Paid on Stripe's page: from now on Stripe and the app's own record both say the higher plan.
+    await standInNowHolds(page, "epic-month");
+    await standInPaid(page).click();
+    await expect(page).toHaveURL((url) => url.pathname === HOME_PATH, SERVER);
+    await expect(planNote(page)).toBeVisible(SERVER);
+    await expect(planNote(page)).toContainText(BILLING_COPY.onPlan(TIER_NAMES[HIGH]));
+    await expect(agreement(page)).toHaveCount(0);
+  });
+
+  test("m14 early-good-late. after the 60 days, still paying for the lower plan at half price: the higher plan's card and the move-up window name the usual price, and the window says the last day half price could be started", async ({
+    page,
+  }) => {
+    const choice = "early-good-late" as const;
+    await asEarlyUser(page, choice);
+    await builtOnce(page, HOME_PATH, PRICING_ROUTE);
+    await openPricing(page);
+    await expect(card(page, LOW).locator("[data-pricing-your-plan]")).toBeVisible();
+
+    // The page: the higher plan's card shows its usual price, with no half-price line.
+    const usualCents = TIER_PRICE_CENTS[HIGH].month;
+    await expect(card(page, HIGH).locator("[data-pricing-month]")).toHaveText(priceText(usualCents));
+    await expect(card(page, HIGH).locator("[data-pricing-early-price]")).toHaveCount(0);
+
+    const { said: input, zone } = await earlyMoveUpSaid(page, choice);
+    expect(input).toMatchObject({ interval: "month", cents: usualCents, usualCents });
+    expect(input.halfPriceLastDay).not.toBeNull();
+    const words = earlyMoveUpWords(input)!;
+    const version = earlyMoveUpVersion(input)!;
+    const presses: string[] = [];
+    page.on("request", (request) => {
+      if (isServerCall(request) && (request.postData() ?? "").includes(version)) presses.push(request.postData() ?? "");
+    });
+
+    // The window: the usual price, and before it the sentence that says the half price's last day has passed.
+    await openMoveUp(page);
+    await expectWords(page, words);
+    const late = EARLY_COPY.moveUpLate(TIER_NAMES[HIGH], input.halfPriceLastDay!);
+    expect(words.lines).toContain(late);
+    await expect(agreement(page).locator("[data-agreement-lines]")).toContainText(late);
+    expect(words.lines.join(" ")).toContain(priceText(usualCents));
+    expect(words.lines.join(" ")).not.toContain(priceText(foundersCents(HIGH, "month")!));
+    await expect(agreement(page)).toContainText(input.renewsOn);
+
+    await expect(go(page)).toBeDisabled();
+    await tick(page).check();
+    await go(page).click();
+    await expect(standInPage(page)).toBeVisible(SERVER);
+    expect(presses, "one press reached the server").toHaveLength(1);
+    expect(JSON.parse(presses[0])).toEqual([true, version, HOME_PATH, zone]);
   });
 });

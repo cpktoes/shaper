@@ -48,13 +48,20 @@ function setupFromStripe(mark: string | null, id: string): PortalSetupFromStripe
 
 const setup = (mark: string | null, id: string): ObservedPortalSetup => observedPortalSetup(setupFromStripe(mark, id));
 
-/** Every setup a real account holds: the one for managing a plan, the two for moving up, the founders' and Stripe's own. */
+/**
+ * Every setup a real account holds: the one for managing a plan, the six for moving up (two for a normal price, and
+ * since plan 30-04 four for an early user's half price) and Stripe's own. The old free-choice `founders` setup is
+ * retired and switched off, so it is not among them.
+ */
 const EVERY_SETUP = [
   setup(null, "bpc_made-up-stripes-own-default"),
   setup("move-up-month", "bpc_made-up-move-up-month"),
+  setup("founders-move-up-month", "bpc_made-up-half-month"),
   setup("manage", MANAGE),
   setup("move-up-year", "bpc_made-up-move-up-year"),
-  setup("founders", "bpc_made-up-founders"),
+  setup("founders-move-up-year", "bpc_made-up-half-year"),
+  setup("founders-late-move-up-month", "bpc_made-up-late-month"),
+  setup("founders-late-move-up-year", "bpc_made-up-late-year"),
 ];
 
 /** A stand-in for Stripe's portal: it keeps what it was asked and answers what the test hands it. */
@@ -242,8 +249,28 @@ describe("the manage setup is the only one opened (T-29-27)", () => {
     }
   });
 
+  it("a plan on an early user's half price is looked after in the manage setup like any other: no price can pick a setup, because the row carries none (plan 30-04)", async () => {
+    // The row a page is opened for holds a customer, a plan's id, its status and when it is set to end. No price.
+    expect(Object.keys(row()).sort()).toEqual(["paidCancelAt", "paidStatus", "stripeCustomerId", "stripeSubscriptionId"]);
+    // Even with the retired free-choice setup still switched on at Stripe, beside every early move-up setup.
+    const setups = [...EVERY_SETUP, setup("founders", "bpc_made-up-retired-founders")];
+    for (const page of PORTAL_PAGES) {
+      for (const paidStatus of ["active", "past_due", "canceled"]) {
+        forgetPortalSetup();
+        const fake = fakePortal({ setups });
+        await ask(fake, page, row({ paidStatus }));
+        for (const session of fake.sessions) expect(session.configuration, `${page} ${paidStatus}`).toBe(MANAGE);
+      }
+    }
+    // And the file that makes these sessions knows no price and no early user's setup at all.
+    const code = readFileSync(join(REPO_ROOT, "lib/billing/portal.ts"), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+    expect(code).not.toMatch(/founders|lookup_?key|move-up/i);
+  });
+
   it.each([
     ["no setup carries the mark", EVERY_SETUP.filter((one) => one.mark !== "manage")],
+    ["only the two retired setups are there", [setup("normal", "bpc_made-up-retired"), setup("founders", "bpc_made-up-retired-founders")]],
+    ["only the six move-up setups are there", EVERY_SETUP.filter((one) => one.mark !== null && one.mark !== "manage")],
     ["two setups carry the mark, so neither can be trusted", [...EVERY_SETUP, setup("manage", "bpc_made-up-second-manage")]],
     ["Stripe holds no setup at all", []],
     ["only the retired setup is there", [setup("normal", "bpc_made-up-retired")]],

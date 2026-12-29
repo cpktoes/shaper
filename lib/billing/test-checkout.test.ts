@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { dollars, isCatalogueLookupKey, isFoundersLookupKey, LOOKUP_KEYS, PRICES, STRIPE_TAX_BEHAVIOR, STRIPE_TAX_CODE } from "./stripe-catalog";
 import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 import { offeredLookupKey } from "./founders-guard";
-import { moveUpSetupFor, PORTAL_SETUP_NAMES, RETIRED_PORTAL_MARKS } from "./portal-configs";
+import { MOVE_UP_SETUP_NAMES, PORTAL_SETUP_NAMES, RETIRED_PORTAL_MARKS } from "./portal-configs";
 import {
   type CheckoutPath,
   type ObservedBill,
@@ -44,6 +44,7 @@ import {
   TEST_CASES,
   TEST_COMMANDS,
   TEST_PORTAL_RETURN_URL,
+  RETIRED_TEST_SETUPS,
   TEST_PORTAL_SETUPS,
   TEST_SUCCESS_URL,
   testCaseAddressLine,
@@ -574,10 +575,25 @@ describe("readTestCommand: the tool's command reader", () => {
     expect(readTestCommand(["read", "cs_test_a1B2"])).toEqual({ status: "ok", command: "read", sessionId: "cs_test_a1B2" });
   });
 
-  it("the portal setups it opens are the four the catalogue script keeps, by the same names, and never a retired one", () => {
-    expect(TEST_PORTAL_SETUPS).toEqual(["manage", "move-up-month", "move-up-year", "founders"]);
+  // Plan 30-04 made this list seven on purpose: the old free-choice `founders` setup is retired, and four early
+  // move-up setups took its place. It was manage, the two move-up ones and founders.
+  it("the portal setups it opens are the seven the catalogue script keeps, by the same names, and never a retired one", () => {
+    expect(TEST_PORTAL_SETUPS).toEqual([
+      "manage",
+      "move-up-month",
+      "move-up-year",
+      "founders-move-up-month",
+      "founders-move-up-year",
+      "founders-late-move-up-month",
+      "founders-late-move-up-year",
+    ]);
     expect(TEST_PORTAL_SETUPS).toEqual(PORTAL_SETUP_NAMES);
     expect(TEST_PORTAL_SETUPS.filter((name) => RETIRED_PORTAL_MARKS.includes(name))).toEqual([]);
+    // The setups it refuses by name are exactly the retired ones, and what took each one's place is a setup it opens.
+    expect(Object.keys(RETIRED_TEST_SETUPS)).toEqual(RETIRED_PORTAL_MARKS);
+    for (const inItsPlace of Object.values(RETIRED_TEST_SETUPS)) {
+      for (const name of inItsPlace) expect(TEST_PORTAL_SETUPS).toContain(name);
+    }
   });
 
   it("a portal link opens on one of three things: the portal's own page, a new card, or cancelling", () => {
@@ -607,10 +623,16 @@ describe("readTestCommand: the tool's command reader", () => {
     });
   });
 
-  it("accepts --flow before the words, on the founders' setup too, and home as the same as leaving it out", () => {
+  it("accepts --flow before the words, and home as the same as leaving it out", () => {
     expect(readTestCommand(["portal", "--flow", "cancel", "cus_x1", "manage"])).toMatchObject({ status: "ok", setup: "manage", flow: "cancel" });
-    expect(readTestCommand(["portal", "cus_x1", "founders", "--flow", "card"])).toMatchObject({ status: "ok", setup: "founders", flow: "card", to: null });
     expect(readTestCommand(["portal", "cus_x1", "manage", "--flow", "home"])).toEqual(readTestCommand(["portal", "cus_x1", "manage"]));
+  });
+
+  it("--flow is taken by manage alone: a plan on any price, a founders' one included, has its card and cancelling looked after there", () => {
+    for (const setup of TEST_PORTAL_SETUPS) {
+      const answer = readTestCommand(["portal", "cus_x1", setup, "--flow", "card"]);
+      expect(answer.status, setup).toBe(setup === "manage" ? "ok" : "refused");
+    }
   });
 
   it("accepts a move-up setup straight on confirming the move to a price", () => {
@@ -625,25 +647,35 @@ describe("readTestCommand: the tool's command reader", () => {
     expect(readTestCommand(["portal", "cus_x1", "move-up-year", "--to", "high_year"])).toMatchObject({ status: "ok", setup: "move-up-year", to: "high_year" });
   });
 
+  it.each([
+    ["founders-move-up-month", "founders_high_month"],
+    ["founders-move-up-year", "founders_high_year"],
+    ["founders-late-move-up-month", "high_month"],
+    ["founders-late-move-up-year", "high_year"],
+  ] as const)("accepts the early move-up setup %s straight on confirming the move to %s", (setup, to) => {
+    expect(readTestCommand(["portal", "cus_x1", setup, "--to", to])).toEqual({ status: "ok", command: "portal", customerId: "cus_x1", setup, flow: "home", to });
+  });
+
   it.each(LOOKUP_KEYS.map((key) => [key]))("accepts --to %s on a move-up setup: what Stripe makes of a price outside the setup is worth seeing", (key) => {
     const answer = readTestCommand(["portal", "cus_x1", "move-up-month", "--to", key]);
     expect(answer).toMatchObject({ status: "ok", setup: "move-up-month", to: key });
   });
 
+  // Plan 30-04: the move-up setups were two, and are six.
   it("--to is taken by exactly the setups a plan is moved up in, as the portal setups themselves name them", () => {
-    const moveUps = new Set<string>(LOOKUP_KEYS.flatMap((key) => moveUpSetupFor(key) ?? []));
-    expect(moveUps.size).toBe(2);
+    const moveUps = new Set<string>(MOVE_UP_SETUP_NAMES);
+    expect(moveUps.size).toBe(6);
     for (const setup of TEST_PORTAL_SETUPS) {
       const answer = readTestCommand(["portal", "cus_x1", setup, "--to", "high_month"]);
       expect(answer.status).toBe(moveUps.has(setup) ? "ok" : "refused");
     }
   });
 
-  it.each([["manage"], ["founders"]])("refuses --to with the %s setup: it is not a move-up one", (setup) => {
-    const reason = refusal(["portal", "cus_x1", setup, "--to", "high_month"]);
+  it("refuses --to with the manage setup: it is not a move-up one", () => {
+    const reason = refusal(["portal", "cus_x1", "manage", "--to", "high_month"]);
     expect(reason).toContain("--to");
-    expect(reason).toContain("move-up-month or move-up-year");
-    expect(refusal(["portal", "cus_x1", setup, "--to", "founders_high_month"])).toContain("move-up-month or move-up-year");
+    expect(reason).toContain(MOVE_UP_SETUP_NAMES.join(", "));
+    expect(refusal(["portal", "cus_x1", "manage", "--to", "founders_high_month"])).toContain("the manage setup is not one");
   });
 
   it.each([
@@ -651,6 +683,8 @@ describe("readTestCommand: the tool's command reader", () => {
     ["move-up-month", "cancel"],
     ["move-up-year", "cancel"],
     ["move-up-year", "home"],
+    ["founders-move-up-month", "cancel"],
+    ["founders-late-move-up-year", "card"],
   ])("refuses --flow with the %s setup (%s): a move-up setup has no flow of its own", (setup, flow) => {
     const reason = refusal(["portal", "cus_x1", setup, "--flow", flow]);
     expect(reason).toContain("--flow");
@@ -671,6 +705,15 @@ describe("readTestCommand: the tool's command reader", () => {
     expect(reason).toContain("manage, move-up-month, move-up-year");
     expect(refusal(["portal", "cus_x1", "normal", "--to", "high_month"])).toContain("no normal portal setup");
     expect(refusal(["portal", "cus_x1", "normal", "--flow", "cancel"])).toContain("no normal portal setup");
+  });
+
+  it("refuses the old free-choice founders' setup by name, saying what took its place: no link is ever made for a retired setup", () => {
+    const reason = refusal(["portal", "cus_x1", "founders"]);
+    expect(reason).toContain("no founders portal setup");
+    expect(reason).toContain("manage, founders-move-up-month, founders-move-up-year, founders-late-move-up-month, founders-late-move-up-year");
+    expect(refusal(["portal", "cus_x1", "founders", "--to", "founders_high_month"])).toContain("no founders portal setup");
+    expect(refusal(["portal", "cus_x1", "founders", "--flow", "cancel"])).toContain("no founders portal setup");
+    expect(refusal(["portal", "cus_x1", "founders", "--flow", "card"])).toContain("no founders portal setup");
   });
 
   it.each([["pay"], ["Card"], ["update"], ["cancel-now"], ["subscription_cancel"], [""]])("refuses the unknown flow %j", (flow) => {
@@ -758,9 +801,11 @@ describe("readTestCommand: the tool's command reader", () => {
   );
 
   it.each([["both"], ["founder"], ["Founders"], ["low_month"], ["move-up"], ["move-up-week"], ["Manage"], ["bpc_x1"], [""]])(
-    "refuses the unknown portal setup %j, listing the four it opens",
+    "refuses the unknown portal setup %j, listing the seven it opens",
     (setup) => {
-      expect(refusal(["portal", "cus_x1", setup])).toContain("manage, move-up-month, move-up-year, founders");
+      expect(refusal(["portal", "cus_x1", setup])).toContain(
+        "manage, move-up-month, move-up-year, founders-move-up-month, founders-move-up-year, founders-late-move-up-month, founders-late-move-up-year",
+      );
     },
   );
 
@@ -812,7 +857,7 @@ describe("readTestCommand: the tool's command reader", () => {
     [["open", "--live", "ca"]],
     [["cases", "--live"]],
     [["read", "cs_test_a1", "--live"]],
-    [["portal", "cus_x1", "founders", "--live"]],
+    [["portal", "cus_x1", "founders-move-up-month", "--live"]],
     [["portal", "cus_x1", "manage", "--live"]],
     [["portal", "--live", "cus_x1", "manage", "--flow", "cancel"]],
     [["portal", "cus_x1", "manage", "--flow", "--live"]],
@@ -859,6 +904,7 @@ describe("readTestCommand: the tool's command reader", () => {
       ["open", "ca", "--live"],
       ["events", "--minutes", "0"],
       ["portal", "cus_x1", "normal"],
+      ["portal", "cus_x1", "founders"],
       ["portal", "cus_x1", "nope"],
       ["portal", "cus_x1", "manage", "--to", "high_month"],
       ["portal", "cus_x1", "move-up-month", "--flow", "card"],
@@ -1531,7 +1577,12 @@ describe("the two scripts never delete, and the tool reaches a plan's charges on
   it("the tool finds a setup by its mark, never by a typed id, and checks a move up against the plan's own price", () => {
     const script = read("scripts/stripe-test-checkout.ts");
     expect(script).toContain("findPortalSetupId(");
-    expect(script).toContain("moveUpSetupFor(");
+    // Plan 30-04: a founders' price of the lower tier moves up in two setups, so the tool asks for every setup a plan
+    // on the price moves up in. It asked `moveUpSetupFor(`, which answered one.
+    expect(script).toContain("const own = moveUpSetupsFrom(planKey);");
+    expect(script).toContain("if (!own.some((name) => name === setup)) {");
+    // And it no longer picks a setup for a plan's card and cancelling by its price: that is always manage.
+    expect(script).not.toContain("manageSetupFor");
     expect(script).not.toMatch(/["'`]bpc_/);
   });
 

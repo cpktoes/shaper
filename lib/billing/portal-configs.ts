@@ -3,21 +3,37 @@
  * bills, cancels, and moves up to the higher paid tier. What the page offers is decided by the setup it is opened with, so
  * each setup here offers only what the app means to offer at that moment, and the server opens the one that fits.
  *
- * There are four:
+ * There are seven, and in none of them can a shaper choose a price for themselves:
  *
  * - `manage`: a new card, the bills, and cancelling at the end of the paid time, with one optional question asking why
  *   (Phase 29, D-05). A plan cannot be changed there at all, which is what keeps moving down and switching between monthly
- *   and yearly off the page until they are built (AFTER-02).
+ *   and yearly off the page until they are built (AFTER-02). A plan on any price is looked after there, a founders' price
+ *   included.
  * - `move-up-month` and `move-up-year`: moving up from the lower paid tier to the higher one at the same billing period,
  *   charged for the days left on the day of the move (D-04). Each lists exactly those two prices, so there is nothing lower
  *   and no other period to pick.
- * - `founders`: the founders' half prices, left exactly as Phase 24 made it. Stripe allows only one price per product and
- *   billing period in a single setup, so those prices could never share a setup with the normal ones (Phase 24, D-19).
- *   Nothing in Phase 29 opens it; Phase 30 decides what a founding shaper's page offers.
+ * - `founders-move-up-month` and `founders-move-up-year` (Phase 30, D-10): the same one move for a founding shaper whose 60
+ *   days are still open, from the founders' price of the lower tier to the founders' price of the higher one.
+ * - `founders-late-move-up-month` and `founders-late-move-up-year` (Phase 30, D-10): the same one move once the 60 days
+ *   are over, from the founders' price of the lower tier to the NORMAL price of the higher one.
  *
- * The old `normal` setup listed every normal price, charged nothing on the day of a move up and let a plan be moved down. It
- * is retired and never deleted: the catalogue script switches it off wherever it finds it switched on. Where it is Stripe's
- * default setup it can't be switched off, so there it stays on and only its plan changes are turned off.
+ * Every move-up setup lists exactly two prices, the one the plan is on and the one it moves to, on two products. Stripe
+ * allows only one price for each product and billing period in a single setup, so a normal and a founders' price of the
+ * same plan can never share one (Phase 24, D-19), and which of the three moves a plan makes is decided by which setup the
+ * server opens (`moveUpSetupForMove`), never by anything a shaper picks on Stripe's page.
+ *
+ * Two setups are retired, and never deleted: the catalogue script switches each off wherever it finds it switched on.
+ * Where one is Stripe's default setup it can't be switched off, so there it stays on and only its plan changes are turned
+ * off.
+ *
+ * - `normal` (Phase 24) listed every normal price, charged nothing on the day of a move up and let a plan be moved down.
+ * - `founders` (Phase 24) listed all four founders' prices, so a founding shaper opened in it could choose among them,
+ *   and could still take the higher tier at half price after the 60 days were over. Phase 30 retired it (the to-do of
+ *   2026-12-21): the four early move-up setups above took its place.
+ *
+ * Nothing waits for a period's end in any setup now: no setup lists a move down or a change of period. So the question
+ * Phase 24 left open, whether Stripe's page allows a fourth change while one is waiting (24-STRIPE-ANSWERS.md, section
+ * 11), no longer has a case to arise in.
  *
  * Each setup is marked in Stripe (`shaper_catalogue: manage` and so on) so the script and the server find it by that mark,
  * never by a pasted id.
@@ -27,16 +43,7 @@
  * Pure on purpose: it imports only the price list beside it, so every rule here is tested with no Stripe account.
  */
 
-import {
-  type BillingInterval,
-  type StripeKeyMode,
-  type Tier,
-  isCatalogueLookupKey,
-  isFoundersLookupKey,
-  lookupKeyFor,
-  PRICES,
-  PRODUCTS,
-} from "./stripe-catalog";
+import { type BillingInterval, type CatalogueSet, type StripeKeyMode, type Tier, lookupKeyFor, PRICES } from "./stripe-catalog";
 
 /** The name of the mark each setup carries in Stripe. Its value is the setup's own name. */
 export const PORTAL_MARK_KEY = "shaper_catalogue";
@@ -53,24 +60,39 @@ export const PORTAL_TERMS_URL = "https://www.shaperassistant.com/terms";
 /** Where the portal's "back" link returns a shaper when the server names no other page. */
 export const PORTAL_RETURN_URL = "https://www.shaperassistant.com/";
 
+/** The six setups a plan is moved up in: one for each of the three moves, at each billing period. */
+export type MoveUpSetupName =
+  | "move-up-month"
+  | "move-up-year"
+  | "founders-move-up-month"
+  | "founders-move-up-year"
+  | "founders-late-move-up-month"
+  | "founders-late-move-up-year";
+
 /**
  * A portal setup's name, which is also the value of its mark in Stripe. A name of its own, apart from the price list's two
- * sets: three of the four setups serve the normal prices, so a setup is no longer the same thing as a set of prices.
+ * sets: a setup is not the same thing as a set of prices.
  */
-export type PortalSetupName = "manage" | "move-up-month" | "move-up-year" | "founders";
+export type PortalSetupName = "manage" | MoveUpSetupName;
 
-/** The two setups a plan is moved up in, one for each billing period. */
-export type MoveUpSetupName = "move-up-month" | "move-up-year";
-
-/** The four setups' names, in the order the script makes them. */
-export const PORTAL_SETUP_NAMES: readonly PortalSetupName[] = ["manage", "move-up-month", "move-up-year", "founders"];
+/** The seven setups' names, in the order the script makes them. */
+export const PORTAL_SETUP_NAMES: readonly PortalSetupName[] = [
+  "manage",
+  "move-up-month",
+  "move-up-year",
+  "founders-move-up-month",
+  "founders-move-up-year",
+  "founders-late-move-up-month",
+  "founders-late-move-up-year",
+];
 
 /**
  * The marks of setups this file no longer describes. A switched-on setup carrying one is switched off by the catalogue
  * script or, where it is Stripe's default, left on with its plan changes turned off; it is never repaired and never
- * deleted. `normal` was Phase 24's setup for the normal prices.
+ * deleted, and the server can never find one to open. `normal` was Phase 24's setup for the normal prices; `founders` was
+ * its setup for the founders' prices, where a shaper could choose among four (retired by Phase 30).
  */
-export const RETIRED_PORTAL_MARKS: readonly string[] = ["normal"];
+export const RETIRED_PORTAL_MARKS: readonly string[] = ["normal", "founders"];
 
 /**
  * How a move up is charged: the difference for the days left is billed and taken on the day of the move (D-04). Phase 24's
@@ -98,11 +120,39 @@ export const CANCEL_REASON_OPTIONS: readonly string[] = [
 const MOVE_UP_FROM: Tier = "low";
 const MOVE_UP_TO: Tier = "high";
 
-/** The move-up setup for each billing period. */
-const MOVE_UP_SETUP_OF: Readonly<Record<BillingInterval, MoveUpSetupName>> = {
-  month: "move-up-month",
-  year: "move-up-year",
-};
+/** One move up: the setup it is made in, its billing period, and the price list of the price left and of the price moved to. */
+interface MoveUpMove {
+  name: MoveUpSetupName;
+  interval: BillingInterval;
+  /** The price list of the lower tier's price the plan is on. */
+  from: CatalogueSet;
+  /** The price list of the higher tier's price the plan moves to. */
+  to: CatalogueSet;
+}
+
+/**
+ * The six moves, in the order their setups are made. A normal price moves to a normal price. A founders' price moves to
+ * a founders' price while the 60 days are open, and to a normal price after them. No move starts on a normal price and
+ * lands on a founders' one.
+ */
+const MOVE_UP_MOVES: readonly MoveUpMove[] = [
+  { name: "move-up-month", interval: "month", from: "normal", to: "normal" },
+  { name: "move-up-year", interval: "year", from: "normal", to: "normal" },
+  { name: "founders-move-up-month", interval: "month", from: "founders", to: "founders" },
+  { name: "founders-move-up-year", interval: "year", from: "founders", to: "founders" },
+  { name: "founders-late-move-up-month", interval: "month", from: "founders", to: "normal" },
+  { name: "founders-late-move-up-year", interval: "year", from: "founders", to: "normal" },
+];
+
+/** The two lookup keys a move's setup lists: the price left, then the price moved to. */
+function keysOfMove(move: MoveUpMove): [string, string] {
+  return [lookupKeyFor(move.from, MOVE_UP_FROM, move.interval), lookupKeyFor(move.to, MOVE_UP_TO, move.interval)];
+}
+
+/** The move a setup's name stands for, or undefined for the manage setup. */
+function moveOf(name: PortalSetupName): MoveUpMove | undefined {
+  return MOVE_UP_MOVES.find((move) => move.name === name);
+}
 
 /** One portal setup: its name, what it is called in Stripe's dashboard, and the prices it lets a shaper move between. */
 export interface PortalSetup {
@@ -124,37 +174,25 @@ function manageSetup(): PortalSetup {
 }
 
 /** A move-up setup lists two prices at one billing period: the tier moved up from, then the tier moved up to. */
-function moveUpSetup(interval: BillingInterval): PortalSetup {
-  const name = MOVE_UP_SETUP_OF[interval];
-  const keys = [lookupKeyFor("normal", MOVE_UP_FROM, interval), lookupKeyFor("normal", MOVE_UP_TO, interval)];
+function moveUpSetup(move: MoveUpMove): PortalSetup {
   return {
-    name,
-    title: titleOf(name),
-    products: keys.map((key) => {
+    name: move.name,
+    title: titleOf(move.name),
+    products: keysOfMove(move).map((key) => {
       const price = PRICES.find((entry) => entry.lookupKey === key);
-      if (!price) throw new Error(`The price list has no price ${key}, so the ${name} portal setup can't be described.`);
+      if (!price) throw new Error(`The price list has no price ${key}, so the ${move.name} portal setup can't be described.`);
       return { productId: price.productId, lookupKeys: [key] };
     }),
   };
 }
 
-/** The founders' setup lists each product's founders' monthly and yearly price, in the catalogue's order, as Phase 24 made it. */
-function foundersSetup(): PortalSetup {
-  return {
-    name: "founders",
-    title: titleOf("founders"),
-    products: PRODUCTS.map((product) => ({
-      productId: product.id,
-      lookupKeys: PRICES.filter((price) => price.set === "founders" && price.productId === product.id).map((price) => price.lookupKey),
-    })),
-  };
-}
-
 /**
- * The four setups. `manage` lists no price; `move-up-month` lists `low_month` and `high_month`; `move-up-year` lists
- * `low_year` and `high_year`; `founders` lists the four `founders_` keys. No setup lists a normal price beside a founders' one.
+ * The seven setups. `manage` lists no price. Each of the six move-up setups lists two: `move-up-month` lists `low_month`
+ * and `high_month`; `founders-move-up-month` lists `founders_low_month` and `founders_high_month`;
+ * `founders-late-move-up-month` lists `founders_low_month` and `high_month`; and the three yearly ones list the same by
+ * the year. No setup lists a normal and a founders' price of the same tier and period.
  */
-export const PORTAL_SETUPS: readonly PortalSetup[] = [manageSetup(), moveUpSetup("month"), moveUpSetup("year"), foundersSetup()];
+export const PORTAL_SETUPS: readonly PortalSetup[] = [manageSetup(), ...MOVE_UP_MOVES.map(moveUpSetup)];
 
 /** How a plan may be changed in one setup, as sent to Stripe: not at all, or between the prices listed. */
 export type PortalUpdateParams =
@@ -164,8 +202,6 @@ export type PortalUpdateParams =
       default_allowed_updates: string[];
       products: { product: string; prices: string[] }[];
       proration_behavior: string;
-      /** Which changes wait for the end of the period already paid for. Left out where a setup holds no such change. */
-      schedule_at_period_end?: { conditions: { type: string }[] };
     };
 
 /** Whether a plan may be cancelled in one setup, as sent to Stripe, and whether the page asks why. */
@@ -212,18 +248,6 @@ const CUSTOMER_UPDATE_ENABLED = false;
 /** A shaper may change the price they are on, and nothing else (not a quantity, not a promotion code). */
 const ALLOWED_UPDATES = ["price"];
 
-/**
- * How the founders' setup charges a change of plan, as Phase 24 made it: the difference is set aside for the next bill.
- * Phase 30 decides whether a founding shaper's move up is billed on the day instead; nothing in Phase 29 opens this setup.
- */
-const FOUNDERS_PRORATION = "create_prorations";
-
-/**
- * In the founders' setup a move to a cheaper price, or from yearly to monthly, waits for the end of the period already paid
- * for. A move-up setup states no such rule: it lists two prices at one period, so nothing in it is a move down.
- */
-const FOUNDERS_SCHEDULE_CONDITIONS = ["decreasing_item_amount", "shortening_interval"];
-
 /** Cancelling takes effect at the end of the period already paid for. */
 const CANCEL_MODE = "at_period_end";
 
@@ -256,47 +280,35 @@ function ownFeatures(
   setup: PortalSetup,
   priceIdByLookupKey: ReadonlyMap<string, string>,
 ): { subscription_update: PortalUpdateParams; subscription_cancel: PortalCancelParams } {
-  switch (setup.name) {
-    case "manage":
-      return {
-        // Off, with no price and no product named: nothing on this page can move a plan down or to another period.
-        subscription_update: { enabled: false },
-        subscription_cancel: {
-          enabled: true,
-          mode: CANCEL_MODE,
-          cancellation_reason: { enabled: CANCEL_REASON_ENABLED, options: [...CANCEL_REASON_OPTIONS] },
-        },
-      };
-    case "move-up-month":
-    case "move-up-year":
-      return {
-        subscription_update: {
-          enabled: true,
-          default_allowed_updates: [...ALLOWED_UPDATES],
-          products: listedForStripe(setup, priceIdByLookupKey),
-          proration_behavior: MOVE_UP_PRORATION,
-        },
-        // Cancelling is the manage setup's job; this page is for the one move.
-        subscription_cancel: { enabled: false },
-      };
-    case "founders":
-      return {
-        subscription_update: {
-          enabled: true,
-          default_allowed_updates: [...ALLOWED_UPDATES],
-          products: listedForStripe(setup, priceIdByLookupKey),
-          proration_behavior: FOUNDERS_PRORATION,
-          schedule_at_period_end: { conditions: FOUNDERS_SCHEDULE_CONDITIONS.map((type) => ({ type })) },
-        },
-        subscription_cancel: { enabled: true, mode: CANCEL_MODE },
-      };
+  if (setup.name === "manage") {
+    return {
+      // Off, with no price and no product named: nothing on this page can move a plan down or to another period.
+      subscription_update: { enabled: false },
+      subscription_cancel: {
+        enabled: true,
+        mode: CANCEL_MODE,
+        cancellation_reason: { enabled: CANCEL_REASON_ENABLED, options: [...CANCEL_REASON_OPTIONS] },
+      },
+    };
   }
+  // Each of the six move-up setups, normal or early: the one change between its two prices, billed that day. No setup
+  // states a change that waits for the period's end, because none lists a move down or another period.
+  return {
+    subscription_update: {
+      enabled: true,
+      default_allowed_updates: [...ALLOWED_UPDATES],
+      products: listedForStripe(setup, priceIdByLookupKey),
+      proration_behavior: MOVE_UP_PRORATION,
+    },
+    // Cancelling is the manage setup's job; this page is for the one move.
+    subscription_cancel: { enabled: false },
+  };
 }
 
 /**
  * The parameters for one setup, given each lookup key's price id as Stripe holds it now. The same object is sent to make a
  * setup and to repair one. Refuses, naming the lookup key, when a price of this setup has no id, and refuses a name that is
- * not one of the four.
+ * not one of the seven.
  */
 export function portalSetupParams(name: PortalSetupName, priceIdByLookupKey: ReadonlyMap<string, string>): PortalSetupParams {
   const setup = setupOf(name);
@@ -326,29 +338,41 @@ export function portalSetupParams(name: PortalSetupName, priceIdByLookupKey: Rea
 }
 
 /**
- * Which setup a plan is moved up in, from the lookup key of the price the plan is on: the monthly move-up setup for the
- * lower paid tier by the month, the yearly one for the lower paid tier by the year, and null for everything else. A plan
- * already on the higher paid tier has nowhere to move up to; a plan on a founders' price is never moved up in a normal
- * setup; and a value that is not one of the eight catalogue keys, of any type, opens nothing.
+ * Which setup one move up is made in, from the lookup key of the price the plan is on and the lookup key of the price it
+ * moves to. Only three moves have a setup, each by the month and by the year:
  *
- * The setup follows the price the plan is on as Stripe holds it, never anything a browser sends (D-04).
+ * - the normal price of the lower tier to the normal price of the higher: `move-up-<period>`;
+ * - the founders' price of the lower tier to the founders' price of the higher: `founders-move-up-<period>`;
+ * - the founders' price of the lower tier to the normal price of the higher: `founders-late-move-up-<period>`.
+ *
+ * Every other pair is null: a move down or across, a change of period, a normal price to a founders' one, a plan already
+ * on the higher tier, and any value that is not a catalogue key, of any type. The setup named lists exactly those two
+ * prices and no other, so opening it can make that one move and nothing else.
+ *
+ * Both keys are the server's own: the first is the price the plan is on as Stripe holds it at that moment, the second the
+ * target the server chose. Neither is ever anything a browser sends (D-04, D-10).
  */
-export function moveUpSetupFor(lookupKey: unknown): MoveUpSetupName | null {
-  if (typeof lookupKey !== "string") return null;
-  const price = PRICES.find((entry) => entry.lookupKey === lookupKey);
-  if (!price || price.set !== "normal" || price.tier !== MOVE_UP_FROM) return null;
-  return MOVE_UP_SETUP_OF[price.interval];
+export function moveUpSetupForMove(fromLookupKey: unknown, toLookupKey: unknown): MoveUpSetupName | null {
+  if (typeof fromLookupKey !== "string" || typeof toLookupKey !== "string") return null;
+  const move = MOVE_UP_MOVES.find((one) => {
+    const [from, to] = keysOfMove(one);
+    return from === fromLookupKey && to === toLookupKey;
+  });
+  return move === undefined ? null : move.name;
 }
 
 /**
- * Which setup a plan's card, bills and cancelling are looked after in, from the lookup key of the price the plan is on:
- * `manage` for a normal price, `founders` for a founders' price (as Phase 24 left it), and null for anything that is not one
- * of the eight catalogue keys.
+ * The setups a plan on one price can be moved up in, in the order they are made: one for a normal price of the lower
+ * tier, two for a founders' price of it (inside the 60 days and after them), and none for anything else. For the sandbox
+ * tool's own lines; the app always asks `moveUpSetupForMove`, with the target it chose.
  */
-export function manageSetupFor(lookupKey: unknown): "manage" | "founders" | null {
-  if (!isCatalogueLookupKey(lookupKey)) return null;
-  return isFoundersLookupKey(lookupKey) ? "founders" : "manage";
+export function moveUpSetupsFrom(lookupKey: unknown): MoveUpSetupName[] {
+  if (typeof lookupKey !== "string") return [];
+  return MOVE_UP_MOVES.filter((move) => keysOfMove(move)[0] === lookupKey).map((move) => move.name);
 }
+
+/** The six move-up setups' names, in the order they are made. */
+export const MOVE_UP_SETUP_NAMES: readonly MoveUpSetupName[] = MOVE_UP_MOVES.map((move) => move.name);
 
 /** True when a setup lists the price holding that lookup key. The manage setup lists none. */
 export function portalSetupLists(name: PortalSetupName, lookupKey: string): boolean {
@@ -359,15 +383,10 @@ export function portalSetupLists(name: PortalSetupName, lookupKey: string): bool
 export function describePortalSetup(setup: PortalSetup): string {
   const lead = `portal setup ${setup.name} (${setup.title}):`;
   const keys = keysOf(setup);
-  switch (setup.name) {
-    case "manage":
-      return `${lead} a new card, the bills, and cancelling at the end of the paid time with one optional question asking why; no change of plan`;
-    case "move-up-month":
-    case "move-up-year":
-      return `${lead} a move up from ${keys[0]} to ${keys[1]}, charged that day; a new card and the bills; no cancelling`;
-    case "founders":
-      return `${lead} as Phase 24 made it, a change between ${keys.join(", ")}, a new card, the bills and cancelling at the end of the paid time`;
+  if (moveOf(setup.name) === undefined) {
+    return `${lead} a new card, the bills, and cancelling at the end of the paid time with one optional question asking why; no change of plan`;
   }
+  return `${lead} a move up from ${keys[0]} to ${keys[1]}, charged that day; a new card and the bills; no cancelling`;
 }
 
 /** One product in a setup's list, with the ids of the prices a shaper may move between. */
@@ -520,11 +539,11 @@ export interface PortalPlan {
   actions: PortalAction[];
   /** What stops a setup from being made or repaired, one plain sentence each. */
   problems: string[];
-  /** How many of the four setups already are exactly as described here. */
+  /** How many of the seven setups already are exactly as described here. */
   asExpected: number;
 }
 
-/** The switched-on setups carrying one setup's mark. A name that is not one of the four carries nothing. */
+/** The switched-on setups carrying one setup's mark. A name that is not one of the seven carries nothing. */
 function carrying(observed: readonly ObservedPortalSetup[], name: PortalSetupName): ObservedPortalSetup[] {
   if (!PORTAL_SETUP_NAMES.includes(name)) return [];
   return observed.filter((found) => found.active && found.mark === name);
@@ -589,11 +608,7 @@ function updateDifferences(found: ObservedPortalSetup, listed: readonly PortalLi
   const strangers = [...new Set(listed.map((entry) => entry.productId))].filter((id) => !wantedProducts.includes(id));
   if (strangers.length > 0) differences.push(`a product listed that is not in the catalogue (${strangers.join(", ")})`);
   if (found.prorationBehavior !== update.proration_behavior) differences.push("how a change of plan is charged");
-  // Compared only where the setup states which changes wait: a move-up setup states none, and holds no move down.
-  const waiting = update.schedule_at_period_end;
-  if (waiting !== undefined && !sameSet(found.scheduleConditions, waiting.conditions.map((condition) => condition.type))) {
-    differences.push("which changes wait for the period's end");
-  }
+  // Which changes wait for the period's end is not compared: no setup states any, because none holds a move down.
   return differences;
 }
 
@@ -604,7 +619,7 @@ function cancelDifferences(found: ObservedPortalSetup, cancel: PortalCancelParam
   const differences: string[] = [];
   if (!found.cancelEnabled) differences.push("cancelling is switched off");
   if (found.cancelMode !== cancel.mode) differences.push("when a cancellation takes effect");
-  // Compared only where the setup states the question: the founders' setup is compared exactly as Phase 24 compared it.
+  // Compared only where the setup states the question.
   const reason = cancel.cancellation_reason;
   if (reason !== undefined) {
     if (found.cancelReasonEnabled !== reason.enabled) {
@@ -675,8 +690,8 @@ export function portalSetupProblems(observed: readonly ObservedPortalSetup[], mo
 }
 
 /**
- * Decides what must be done so that Stripe holds exactly the four setups and no retired one that can still move a plan,
- * given each lookup key's price id as Stripe holds it now. The plan is empty when the four match and either no retired setup
+ * Decides what must be done so that Stripe holds exactly the seven setups and no retired one that can still move a plan,
+ * given each lookup key's price id as Stripe holds it now. The plan is empty when the seven match and either no retired setup
  * is switched on, or the only one on is Stripe's default with no plan change in it. Setups with no mark, a mark this file
  * does not know, or switched off are left alone.
  *
@@ -734,7 +749,7 @@ export function planPortalSetups(
 
 /**
  * The id of the one switched-on setup carrying a setup's mark, or null when there is none or more than one. The server opens
- * the portal with this id. A name that is not one of the four finds nothing, so a retired setup can never be opened.
+ * the portal with this id. A name that is not one of the seven finds nothing, so a retired setup can never be opened.
  */
 export function findPortalSetupId(observed: readonly ObservedPortalSetup[], name: PortalSetupName): string | null {
   const found = carrying(observed, name);

@@ -2,10 +2,11 @@
  * The Phase 24 test checkouts, as data: four test buyers, the two ways a test checkout is made, the commands the sandbox
  * test tool (`scripts/stripe-test-checkout.ts`) understands, and the sums it reads back from a finished checkout.
  *
- * Phase 29 added what its own sandbox sitting needs: a portal link for each of the four portal setups, opening on the
+ * Phase 29 added what its own sandbox sitting needs: a portal link for each of the portal setups, opening on the
  * portal's own page, straight on a new card, straight on cancelling, or straight on confirming a move up; a command that
  * makes Stripe bill a plan today, with the rule for which of two ways it does so (`chooseRenew`); and a fuller read-back of
- * a plan, its last bill and that bill's charges.
+ * a plan, its last bill and that bill's charges. Phase 30 made the setups seven (manage, and six a plan is moved up in),
+ * and a link for either of the two retired ones is refused by name.
  *
  * The four cases are the ones on the founder's checklist: a buyer in California, one in the United Kingdom, one in Germany,
  * and a founding shaper who starts paying now at the founders' price (D-11). Every buyer is an example.com address with a
@@ -366,19 +367,41 @@ export const TEST_COMMANDS: readonly string[] = ["cases", "open", "read", "porta
  * because this file may read only the price list, the founders' rule and the tier table; its test holds this list to that
  * file's own, name for name.
  */
-export type TestPortalSetup = "manage" | "move-up-month" | "move-up-year" | "founders";
+export type TestPortalSetup =
+  | "manage"
+  | "move-up-month"
+  | "move-up-year"
+  | "founders-move-up-month"
+  | "founders-move-up-year"
+  | "founders-late-move-up-month"
+  | "founders-late-move-up-year";
 
-/** The four setups, in the catalogue script's own order. */
-export const TEST_PORTAL_SETUPS: readonly TestPortalSetup[] = ["manage", "move-up-month", "move-up-year", "founders"];
+/** The seven setups, in the catalogue script's own order. */
+export const TEST_PORTAL_SETUPS: readonly TestPortalSetup[] = [
+  "manage",
+  "move-up-month",
+  "move-up-year",
+  "founders-move-up-month",
+  "founders-move-up-year",
+  "founders-late-move-up-month",
+  "founders-late-move-up-year",
+];
 
-/** The two setups a plan is moved up in. Only these take `--to`, and neither takes `--flow`. */
-const MOVE_UP_TEST_SETUPS: readonly TestPortalSetup[] = ["move-up-month", "move-up-year"];
+/** The six setups a plan is moved up in. Only these take `--to`, and none of them takes `--flow`. */
+const MOVE_UP_TEST_SETUPS: readonly TestPortalSetup[] = TEST_PORTAL_SETUPS.filter((setup) => setup !== "manage");
 
-/** The setups `--flow` works with: every setup that is not a move-up one. */
+/** The setups `--flow` works with: every setup that is not a move-up one, which is manage alone. */
 const FLOW_TEST_SETUPS: readonly TestPortalSetup[] = TEST_PORTAL_SETUPS.filter((setup) => !MOVE_UP_TEST_SETUPS.includes(setup));
 
-/** The name of the portal setup Phase 24 made for the normal prices. It is switched off now, and asking for it is refused by name. */
-const OLD_NORMAL_SETUP = "normal";
+/**
+ * The two portal setups Phase 24 made that are switched off now, each with the setups that took its place. `normal`
+ * listed every normal price; `founders` listed all four founders' prices, so a shaper could choose among them (retired
+ * by Phase 30). Asking for either is refused by name: no link is ever made for a retired setup.
+ */
+export const RETIRED_TEST_SETUPS: Readonly<Record<string, readonly TestPortalSetup[]>> = {
+  normal: ["manage", "move-up-month", "move-up-year"],
+  founders: ["manage", "founders-move-up-month", "founders-move-up-year", "founders-late-move-up-month", "founders-late-move-up-year"],
+};
 
 /** What a portal link opens on: the portal's own page, straight on a new card, or straight on cancelling the plan. */
 export type PortalFlow = "home" | "card" | "cancel";
@@ -453,8 +476,8 @@ function customerIdFrom(value: string): string | null {
 /**
  * Reads the tool's command line. It knows exactly eight commands, each with its own arguments, and refuses everything else
  * with one plain line: no command, an unknown command, a missing or extra word, an unknown case, path, portal setup or
- * flow, the old `normal` portal setup, an id of the wrong kind, a target that is not one of the eight lookup keys, `--to`
- * with a setup a plan is not moved up in, `--flow` with one it is, the two together, a minutes value that is not a whole
+ * flow, the old `normal` or `founders` portal setup, an id of the wrong kind, a target that is not one of the eight lookup
+ * keys, `--to` with a setup a plan is not moved up in, `--flow` with one it is, the two together, a minutes value that is not a whole
  * number from 1 to 1440, and any option it does not know.
  *
  * There is no `--live` option, and `--live` anywhere on the line is refused by name: this tool only ever works in the
@@ -534,9 +557,9 @@ export function readTestCommand(args: readonly string[]): TestCommand {
       if (customerId === null) {
         return refusedCommand(`That is not a customer id: one starts cus_ and is printed by the read command. ${usage}`);
       }
-      if (words[1] === OLD_NORMAL_SETUP) {
-        const inItsPlace = TEST_PORTAL_SETUPS.filter((entry) => entry !== "founders").join(", ");
-        return refusedCommand(`There is no ${OLD_NORMAL_SETUP} portal setup any more: ${inItsPlace} took its place. ${usage}`);
+      const retired = Object.keys(RETIRED_TEST_SETUPS).find((entry) => entry === words[1]);
+      if (retired !== undefined) {
+        return refusedCommand(`There is no ${retired} portal setup any more: ${RETIRED_TEST_SETUPS[retired].join(", ")} took its place. ${usage}`);
       }
       const setup = TEST_PORTAL_SETUPS.find((entry) => entry === words[1]);
       if (setup === undefined) return refusedCommand(`The portal setup must be one of ${TEST_PORTAL_SETUPS.join(", ")}. ${usage}`);
@@ -548,7 +571,7 @@ export function readTestCommand(args: readonly string[]): TestCommand {
       }
       if (to !== null) {
         if (!MOVE_UP_TEST_SETUPS.includes(setup)) {
-          return refusedCommand(`--to only works with a move-up setup (${MOVE_UP_TEST_SETUPS.join(" or ")}); the ${setup} setup is not one. ${usage}`);
+          return refusedCommand(`--to only works with a move-up setup (${MOVE_UP_TEST_SETUPS.join(", ")}); the ${setup} setup is not one. ${usage}`);
         }
         if (!isCatalogueLookupKey(to)) {
           return refusedCommand(`--to must be a lookup key: one of ${LOOKUP_KEYS.join(", ")}. ${usage}`);
@@ -558,7 +581,7 @@ export function readTestCommand(args: readonly string[]): TestCommand {
       if (typedFlow === null) return { status: "ok", command: "portal", customerId, setup, flow: "home", to: null };
       if (!FLOW_TEST_SETUPS.includes(setup)) {
         return refusedCommand(
-          `--flow only works with the ${FLOW_TEST_SETUPS.join(" and ")} setups; a move-up setup opens on its own page or, with --to, on confirming the move. ${usage}`,
+          `--flow only works with the ${FLOW_TEST_SETUPS.join(" and ")} setup; a move-up setup opens on its own page or, with --to, on confirming the move. ${usage}`,
         );
       }
       const flow = PORTAL_FLOWS.find((entry) => entry === typedFlow);

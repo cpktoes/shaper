@@ -1,6 +1,8 @@
 /**
  * KEEPS THE STRIPE CATALOGUE: the two products (the low and the high tier), their eight prices (four normal, four founders'
- * at half) and the four Customer Portal setups (manage, move-up-month, move-up-year and founders), exactly as
+ * at half) and the seven Customer Portal setups (manage, and six in which a plan is moved up: move-up-month and
+ * move-up-year for a normal price, founders-move-up-month and founders-move-up-year for a founders' price inside the 60
+ * days, founders-late-move-up-month and founders-late-move-up-year for one after them), exactly as
  * `lib/billing/stripe-catalog.ts` and `lib/billing/portal-configs.ts` describe them. The app finds each price by its fixed
  * lookup key (`low_month`, `founders_high_year` and so on), never by a pasted price id (Phase 24, D-13).
  *
@@ -9,28 +11,30 @@
  * Stripe fixes those when a price is made, so a wrong price is replaced by a new one that takes over the lookup key, and the
  * old one is switched off.
  *
- * The old `normal` portal setup (Phase 24) let a plan be moved to any price and charged nothing on the day of a move up. It
- * is switched off wherever it is found switched on, after the setups that take its place are made, and it stays in Stripe.
- * Stripe never lets an account's default setup be switched off, so where the old one is the default it is left on, its plan
- * changes are turned off and nothing else about it is touched.
+ * Two old portal setups are retired. `normal` (Phase 24) let a plan be moved to any normal price and charged nothing on the
+ * day of a move up. `founders` (Phase 24) listed all four founders' prices, so a shaper opened in it could choose among
+ * them, after the 60 days too (retired by Phase 30). Each is switched off wherever it is found switched on, after the
+ * setups that take its place are made, and it stays in Stripe. Stripe never lets an account's default setup be switched
+ * off, so where an old one is the default it is left on, its plan changes are turned off and nothing else about it is
+ * touched.
  *
  * Every run that reaches Stripe ends with a read-back of everything it keeps:
  *   products: <n> of 2 as expected
  *   prices: <n> of 8 as expected
- *   portal setups: <n> of 4 as expected
+ *   portal setups: <n> of 7 as expected
  * then, for an old default setup with no plan change left in it, one line that is information and not a problem:
  *   left switched on: portal setup normal (<its id>), Stripe's default setup, which can't be switched off; no plan can be changed in it
  * then one plain line for each thing that is missing, different, extra or still to switch off or turn off, and exit 1; or,
  * when nothing differs,
- *   catalogue as expected: 2 products, 8 prices, 4 portal setups; livemode <true|false> on every object
+ *   catalogue as expected: 2 products, 8 prices, 7 portal setups; livemode <true|false> on every object
  * and exit 0. A run that makes or repairs prints one line per change first, such as
- *   made portal setup manage
- *   switched off portal setup normal (<its id>)
+ *   made portal setup founders-move-up-month
+ *   switched off portal setup founders (<its id>)
  *   turned off plan changes in portal setup normal (<its id>), which stays on because it is Stripe's default
  * (or `nothing to change`) and then the same read-back, so it can never report success on a catalogue that does not match.
  * A price nobody asked for under either product is reported and fails the read-back, but is never removed. An old `normal`
- * portal setup that is still switched on fails the read-back too, unless it is Stripe's default and no plan can be changed
- * in it, so `--check` cannot pass while an old setup can still move a plan.
+ * or `founders` portal setup that is still switched on fails the read-back too, unless it is Stripe's default and no plan
+ * can be changed in it, so `--check` cannot pass while an old setup can still move a plan.
  *
  * It refuses, with one plain line and before any request is sent, when no key reached it, when the value is not a Stripe
  * secret key, when the key is a live key and `--live` was not given, when `--live` was given with a test key, and when an
@@ -285,8 +289,8 @@ async function carryOutCatalogueAction(stripe: Stripe, action: CatalogueAction, 
 /**
  * One portal setup's parameters, written out name by name against the SDK's own type, so the type check proves that every
  * name sent is one Stripe knows. The same parameters make a setup and repair one. A setup where a plan can't be changed
- * sends that feature switched off and nothing else about it; one that does not state which changes wait, or a question on
- * cancelling, leaves those names out.
+ * sends that feature switched off and nothing else about it; one that states no question on cancelling leaves that name
+ * out. No setup states a change that waits for a period's end: none lists a move down or another period.
  */
 function portalParamsForStripe(params: PortalSetupParams): Stripe.BillingPortal.ConfigurationCreateParams {
   const update = params.features.subscription_update;
@@ -300,11 +304,6 @@ function portalParamsForStripe(params: PortalSetupParams): Stripe.BillingPortal.
       products: update.products.map((entry) => ({ product: entry.product, prices: entry.prices })),
       proration_behavior: update.proration_behavior,
     };
-    if (update.schedule_at_period_end !== undefined) {
-      subscriptionUpdate.schedule_at_period_end = {
-        conditions: update.schedule_at_period_end.conditions.map((condition) => ({ type: condition.type })),
-      };
-    }
   }
 
   let subscriptionCancel: Stripe.BillingPortal.ConfigurationCreateParams.Features.SubscriptionCancel = { enabled: false };
@@ -437,7 +436,7 @@ async function main(): Promise<void> {
   // Products, then prices made or switched on, then old prices switched off: the planner's own order.
   for (const action of cataloguePlan.actions) await carryOutCatalogueAction(stripe, action, before.catalogue);
 
-  // The portal setups list price ids, so they are planned against the prices as they are now. The four are made or
+  // The portal setups list price ids, so they are planned against the prices as they are now. The seven are made or
   // repaired first; an old setup is dealt with last, so there is never a moment with nothing to open.
   const between = cataloguePlan.actions.length > 0 ? await readStripe(stripe, mode) : before;
   const ids = priceIds(between.catalogue);
