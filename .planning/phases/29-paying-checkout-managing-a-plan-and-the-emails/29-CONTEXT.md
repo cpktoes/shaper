@@ -37,6 +37,7 @@ A signed-in shaper buys GOOD or EPIC, monthly or yearly, on Stripe's own checkou
 ### Settled 2026-12-28, after Stripe's reply (29-STRIPE-REPLY.md)
 - **D-10: No email of our own to the buyer; Stripe's receipt is the copy they keep** (the founder: "yes happy"; was OPEN-1). D-08 stands as ruled. A real receipt is read before selling opens to everybody. Only if it is missing the renewal terms, the cancellation policy or how to cancel is one short email built, from the parked sheet 29-BUYER-EMAIL-IF-NEEDED.md.
 - **D-11: Selling opens in every country, the UK and the EU included, relying on Stripe** (the founder: "open with UK and EU and rely on stripe"; was OPEN-2). He was told that Stripe could not confirm who carries the EU's withdrawal function or the UK's rules from 1 January 2027. The app keeps no country out and builds nothing for either. D-01's words still cover starting straight away, and the refund rule still says "unless the law gives you more".
+- **D-12: Moving up brings no refund of its own.** The 14 days count from a shaper's first payment and nothing else, "unless the law gives you more" (the founder, 2026-12-28: "leave the refund as is, one simple rule, no additional refund"). The move-up window's words stand as built, and plan 29-08 keeps the terms and the help words to the same one rule.
 
 ### Claude's Discretion
 Defaults the founder was not asked about. He is told of them and sees them at his look.
