@@ -1,0 +1,62 @@
+PLAIN NOTICE, FOR COMPARISON WITH launch-email.txt
+It tells people what changes and nothing else: no prices, no half price, no
+"choose a plan". The offer has to be on the pricing page instead. Read
+rules.md, section 2, before using it: leaving out the postal address is
+arguable under US law, but Resend's own rules still ask for one.
+
+SUBJECT
+Your Shaper Assistant account changes on [LAUNCH DAY]
+
+PREVIEW LINE
+What changes, what stays free, and what happens to your saved boards.
+
+FROM: Shaper Assistant <support@shaperassistant.com>
+
+======================= THE EMAIL STARTS HERE =======================
+
+Hi,
+
+This is a notice about your Shaper Assistant account.
+
+Until now, everything in Shaper Assistant has been free with an account.
+On [LAUNCH DAY] that changes, and some features move to paid plans.
+
+Your account will be on the GOOD plan, at no charge, from [LAUNCH DAY]
+to [LAST FREE DAY]. After that it will be on the FAIR plan, which is
+free. You don't need to do anything, and you won't be charged.
+
+YOUR SAVED BOARDS
+
+Every board you've saved is kept. They open, edit and save as before,
+and your private boards stay private. The GOOD plan saves up to 25
+boards and the FAIR plan up to 3. If you have more than that, you keep
+them all, but you can't save a new one until you're under the number.
+
+WHAT YOUR ACCOUNT WON'T HAVE FROM [LAUNCH DAY]
+
+- STEP and 3D .dxf files
+- The One Long Sheet
+- Your logo and contact details on order forms, and your logo in the 3D
+  bay and the Shop. If you've added them, we keep them on your account,
+  but they stop showing.
+
+WHAT YOUR ACCOUNT WON'T HAVE AFTER [LAST FREE DAY]
+
+- Printing the Full-Size Template, the Paper Saver and the full-size
+  rail
+- Tracing a template from a photo
+- Exporting .brd files, and opening one as a board
+- Making a board private
+
+WHAT STAYS FREE
+
+Every design screen and GUIDE, the 3D view, every blank and fin model,
+the Overview Sheet and the order form.
+
+What each plan includes, and what applies to accounts made before
+[LAUNCH DAY], is listed here:
+https://www.shaperassistant.com/pricing
+
+If anything isn't clear, just reply to this email.
+
+Shaper Assistant

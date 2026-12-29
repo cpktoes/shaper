@@ -1,0 +1,129 @@
+SUBJECT (best first; use one)
+1. Your Shaper Assistant account changes on [LAUNCH DAY]
+2. Shaper Assistant plans and prices start on [LAUNCH DAY]
+3. Thanks for being early: a free month of the GOOD plan
+
+PREVIEW LINE
+You get the GOOD plan free for a month, then half price. Every board you've saved is kept.
+
+FROM: Shaper Assistant <support@shaperassistant.com>
+
+======================= THE EMAIL STARTS HERE =======================
+
+YOUR ACCOUNT CHANGES ON [LAUNCH DAY]
+
+Hi,
+
+Until now, everything in Shaper Assistant has been free with an account.
+On [LAUNCH DAY] we're starting three plans: the FAIR plan, which is
+free, and two paid ones, the GOOD plan and the EPIC plan.
+
+You were here early, so this is what happens to your account:
+
+- The GOOD plan is free for a month. It runs from [LAUNCH DAY] to [LAST
+  FREE DAY]. No card needed, and nothing for you to do.
+- After that, you choose. Pick a paid plan by [HALF PRICE UNTIL] and you
+  pay half price. Do nothing and your account goes to the FAIR plan.
+  You're never charged unless you choose a paid plan.
+- Every board you've saved is kept. That's true on every plan, even if
+  you have more boards than the plan's number. They open, edit and save
+  as before, and your private boards stay private.
+
+
+WHAT STOPS BEING FREE
+---------------------
+
+These move to the EPIC plan on [LAUNCH DAY]. Your free month doesn't
+include them:
+- STEP and 3D .dxf files
+- The One Long Sheet
+- Your logo and contact details on order forms, and your logo in the 3D
+  bay and the Shop. If you've added them, we keep them on your account,
+  but they stop showing.
+
+These move to the GOOD plan, so you have them until [LAST FREE DAY]:
+- Printing the Full-Size Template, the Paper Saver and the full-size
+  rail
+- Tracing a template from a photo
+- Exporting .brd files, and opening one as a board
+- Making a board private, for up to 5 boards
+
+Each plan also has a number of boards you can save: 3 on the FAIR plan,
+25 on the GOOD plan and 100 on the EPIC plan. If you have more than
+that, you keep them all. You just can't save a new one until you're
+under the number.
+
+The rest stays free: every design screen and GUIDE, the 3D view, every
+blank and fin model, the Overview Sheet and the order form.
+
+
+HALF PRICE FOR EARLY USERS
+--------------------------
+
+Start the GOOD plan or the EPIC plan by [HALF PRICE UNTIL] and you pay
+half, for as long as your plan never lapses. If you start after that
+day, you pay the normal price.
+
+FAIR: free
+GOOD
+  Normal price: $6 a month or $48 a year
+  Early users:  $3 a month or $24 a year
+EPIC
+  Normal price: $15 a month or $120 a year
+  Early users:  $7.50 a month or $60 a year
+
+Prices in US dollars. Tax is added at checkout where it applies. Cancel
+any time and keep your plan to the end of the time you've paid for.
+
+See Plans and Pricing:
+https://www.shaperassistant.com/pricing
+
+
+EVERYTHING, SIDE BY SIDE
+------------------------
+
+                                             FAIR     GOOD     EPIC
+
+Designing
+  Every design screen and GUIDE              Yes      Yes      Yes
+  Every blank, fin model and Advanced menu   Yes      Yes      Yes
+  Save and open Shaper Assistant board files Yes      Yes      Yes
+  Preview a .brd file                        Yes      Yes      Yes
+  Trace a template from a photo              -        Yes      Yes
+
+Saved boards
+  Boards you can save                        3        25       100
+  Of those, private                          None     5        All
+  New boards start                           Public   Public   Private
+
+Printing
+  Overview Sheet                             Yes      Yes      Yes
+  Order form                                 Yes      Yes      Your Brand
+  Full-Size Template and Paper Saver         -        Yes      Yes
+  Full-size rail                             -        Yes      Yes
+  One Long Sheet, for a 24" plotter          -        -        Yes
+
+Files
+  Export .brd File                           -        Yes      Yes
+  Open a .brd as a board                     -        Yes      Yes
+  STEP and 3D .dxf                           -        -        Yes
+
+Your brand
+  Logo and contact on the order form         -        -        Yes
+  Logo in the 3D bay and the Shop            -        -        Yes
+
+
+Thank you for being here from the start. If anything isn't clear, just
+reply to this email.
+
+Shaper Assistant
+
+--
+You're getting this because you have an account at shaperassistant.com.
+It tells you about changes to your account, and it's also an
+advertisement for our paid plans.
+
+Don't want emails about plans and offers? Unsubscribe:
+{{{RESEND_UNSUBSCRIBE_URL}}}
+
+Shaper Assistant, [POSTAL ADDRESS]

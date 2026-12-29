@@ -42,8 +42,10 @@ the public pages know nothing of it yet.
       Three more lines to look at are listed under them.
 - [ ] **Keep the refund rule to one rule everywhere** (an agent): 14 days from the first payment, more where the law gives
       more, and moving up brings no new days (D-12).
-- [ ] **Settle the wordings under "Words worth a second look" in `29-WORDS.md`** (the founder). The agreement window's own
-      words, items (g) and (h), before the first real yes is stored.
+- [x] **The wordings under "Words worth a second look" in `29-WORDS.md`**: settled 2026-12-29, "use all suggested words"
+      (quick 261229-bwb).
+- [ ] **The terms and the 30 days.** The agreement now promises at least 30 days' notice of a price change. Nothing in the app
+      sends one: the founder writes to everyone on a plan before he raises a price.
 
 ## Phase 32: the live Stripe account
 
@@ -106,11 +108,18 @@ An agent sets these up and the founder walks them, beside what LAUNCH-01 already
 - [ ] A real phone as the second device: its padlocks go within seconds of buying on the computer.
 - [ ] A disputed charge. It should end the plan at once and send the founder a note. Stripe has a test card for it.
 - [ ] One of the founder's notes arriving at support@ (D-09). Only the live site holds the mail key, so none has been seen.
+- [ ] Buying EPIC as a first plan, and a yearly move up with the app's own button. Both use the roads that were walked for GOOD and
+      for the monthly move up.
+- [ ] A failed card reaching its fourteenth day, and a cancelled plan reaching its end. Only the unit tests have seen either.
 - [ ] A bill made by a month simply running out. The bills at the sittings were made early, by hand.
 - [ ] The refund of the second sitting, and the emails, if that sitting could not show them.
 
 ## To keep an eye on
 
+- **A refund after a move up, inside the 14 days, gives back both payments.** Suggested to the founder on 2026-12-29 and taken as his
+  answer from "use all suggested words"; he was told so and has not said otherwise.
+- **A screen left open and in front does not change by itself.** If a plan is bought on another device meanwhile, it shows when the
+  shaper switches away and back, or reloads. Known, and small.
 - **Refunding by hand: any full refund ends the whole plan.** That includes refunding only the small charge for moving up. To
   give back that charge and leave the plan running, refund a part of it, not all.
 - **The EU's withdrawal button and the UK's rules from 1 January 2027.** The founder accepted both (D-11): selling opens in

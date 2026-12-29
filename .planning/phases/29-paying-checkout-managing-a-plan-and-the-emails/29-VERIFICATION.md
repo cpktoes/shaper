@@ -1,10 +1,15 @@
 ---
 phase: 29-paying-checkout-managing-a-plan-and-the-emails
 verified: 2026-12-29T15:28:25Z
-status: human_needed
-score: 4/5 must-haves verified
+status: passed
+score: 5/5 must-haves verified (one by an override)
 behavior_unverified: 0
-overrides_applied: 0
+overrides_applied: 1
+overrides:
+  - must_have: "The shaper is emailed a receipt for every charge and a notice when a card fails; a failed card keeps the tier for a grace window before the account drops to Free"
+    reason: "Stripe sends both (D-08, D-10). The sandbox sent none. The founder ruled on 2026-12-28 that a real receipt is read before selling opens to everybody; it is on the go-live list with the live settings."
+    accepted_by: "the founder, by D-10"
+    accepted_at: "2026-12-28"
 human_verification:
   - test: "Criterion 4, the emails half (BILL-06). Say that the receipt and failed-card emails are carried to go-live, or ask for them to be seen with test money now."
     expected: "Either an override on criterion 4 (suggested in the report), or a receipt and a failed-card email read."
@@ -38,6 +43,17 @@ deferred:
 **Phase Goal:** A signed-in shaper can buy a plan, move up to EPIC, update a card and cancel entirely in the app, the tier unlocking within seconds, all with test money, behind the switch, with no real card taken.
 **Status:** human_needed. No gap was found in the code. One criterion (4) is only half provable, and there are small things only the founder can settle.
 **Re-verification:** No, initial verification. HEAD 6945da98, branch turn-on-pro.
+
+## After the verification (the orchestrator, 2026-12-29)
+
+The verifier's status was human_needed, for the four items in the frontmatter. How each stands:
+
+1. **Emails:** already the founder's ruling (D-10), so carried to go-live by the override above. No email has been read by anybody.
+2. **A screen left in front:** a known limit, on the go-live list. The founder has been told, not asked.
+3. **Refund after a move up:** both payments go back, as suggested to him; taken from "use all suggested words", and he was told so.
+4. **Who pressed what:** at both sittings he typed the cards, pressed Refund and changed the settings himself (29-SANDBOX.md).
+
+Items (g) and (h) of the agreement words were settled the same day (quick 261229-bwb).
 
 ## What was run
 
