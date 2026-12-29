@@ -4,16 +4,16 @@ slug: paying-checkout-managing-a-plan-and-the-emails
 status: draft
 # threats_open = count of OPEN threats at or above workflow.security_block_on severity (the blocking gate)
 threats_open: 0
-# threats_waiting = threats that can only be settled by the founder's second sitting (plan 29-09) or by his
-# production migration before the next push. They are NOT closed. Three of the four are high.
-threats_waiting: 4
+# threats_waiting = as audited, four that only the founder's second sitting (plan 29-09) could settle, or his
+# production migration before the next push. The sitting settled three on 2026-12-29. The one left (W-1, high) is the migration.
+threats_waiting: 1
 asvs_level: 1
 register_authored_at_plan_time: true
 created: 2026-12-28
 # Audited at 7d8c0457 on turn-on-pro. The audit was asked for at ebc8d030; the branch moved twice while it ran
 # (plan 29-08 merged, then two docs commits). Outside .planning the only differences are plan 29-08's words test
-# and pictures spec, and a spacing change in components/billing/plan-return.tsx. Not "verified" until the four
-# waiting threats settle.
+# and pictures spec, and a spacing change in components/billing/plan-return.tsx. Not "verified" until
+# W-1 settles.
 ---
 
 # Phase 29 — Security
@@ -110,28 +110,28 @@ created: 2026-12-28
 | T-29-39 | 08 | Information disclosure | medium | mitigate | 29-WALK.md, 29-WORDS.md and the go-live to-do hold no key, signing secret, web address or settings-file name (searched by pattern at `7d8c0457`; `grep -c "https://"` is 0 on each, the plan's gate at `29-08-PLAN.md:170`). The production lines carry `<file>`, never a name | closed |
 | T-29-40 | 08 | Repudiation | medium | mitigate | `components/billing/phase29-words.test.ts:393-418` holds 29-WORDS.md to the code row for row; run here on one worker, 14 of 14. The agreement's words carry a version, `lib/billing/billing-copy.ts:154`, `:198`, checked at `checkout.ts:167` and `move-up.ts:288` and stored with the yes at `checkout.ts:206`, `move-up.ts:308`; test `phase29-words.test.ts:514` | closed |
 | T-29-41 | 08 | Tampering | high | mitigate | The pages are in place: 29-WALK.md `:5-29` and the to-do `:15-28` both open with production's migration 0023 before the next push, the founder's own read-back (17 of 17, 11 of 11, the count one higher) and "no agent does"; the to-do names the signing secret's one place and the no-preview rule at `:62-65`. The step itself has not been taken | waiting (W-1) |
-| T-29-42 | 09 | Information disclosure | medium | mitigate | The record is not written yet: 29-SANDBOX.md's "The second sitting" is nine blank parts at `7d8c0457`. So far clean (see T-29-13), and 29-09-START-SCRIPT.md holds no secret or id | waiting (W-2) |
-| T-29-43 | 09 | Repudiation | high | mitigate | Nothing has been claimed yet: every part of the second sitting is blank, and the page has no `WALK:` line | waiting (W-3) |
+| T-29-42 | 09 | Information disclosure | medium | mitigate | The record was written at `7c3ac165`. Searched 2026-12-29: no web address, key, signing secret, Stripe account id, Clerk id or email address in 29-SANDBOX.md or 29-09-SUMMARY.md | closed (W-2) |
+| T-29-43 | 09 | Repudiation | high | mitigate | The record sets what he saw beside what Stripe reports, part by part, says in words where Stripe was not read (part 2's end between the two presses, part 6's renewal day), and lists emails, California and the declined move up as not walked. It ends `WALK: open items` | closed (W-3) |
 | T-29-47 | 11 | Tampering | high | mitigate | Kept in the browser at `components/billing/plan-return.tsx:100-108`, read in one place and only ever sent as `returnTo`: `components/billing/agreement-window.tsx:97-99`, `:167`, `:183`. Judged on the server like any other: `billing.ts:457`, `:684`. Test `lib/billing/plan-return-rules.test.ts:225-240` | closed |
 | T-29-48 | 11 | Information disclosure | low | mitigate | `billing.ts:519-536`: sign-in first, no parameter, the caller's own record, no write, no Stripe. Test `lib/db/ownership.test.ts:252` | closed |
 | T-29-49 | 04 | Tampering | high | mitigate | From the charge to the bill it paid to that bill's plan, and only that plan: `end-plan.ts:90-112`, `stripe-client.ts:187-201`. Two live plans raise a note: `lib/billing/plan-change.ts:92`. Tests `end-plan.test.ts:124-156`, `:364-417` (Stripe's own sandbox answer kept as a file and run through the real lookup), `webhook.test.ts:443`, `:718`. A real refund and a real dispute have not been seen yet: 29-WALK.md part 4 and the go-live list carry them | closed |
 | T-29-50 | 12 | Information disclosure | low | mitigate | `card-failed-server.ts:42-47`, `:50-67`: the caller's own record, the stand-in only with no session, a day and a plan's name handed down. Tests `card-failed-server.test.ts:73-148`, `:206` | closed |
 | T-29-51 | 12 | Denial of service | low | mitigate | `card-failed-server.ts:52` (a shaper on the free plan costs no second read), `:70` (remembered for the request). Tests `card-failed-server.test.ts:143`, `:219-225` | closed |
-| T-29-52 | 09 | Information disclosure | high | mitigate | The code and its tests are in place: the value is asked of Stripe's tool over a pipe and kept in memory, `scripts/stripe-dev.ts:168-170`, `dev-forward.ts:54`, `:97-105`; handed to the app through its settings only, `dev-forward.ts:183-185`, `scripts/stripe-dev.ts:199-202`, `:218`; everything either program prints is filtered, `dev-forward.ts:112-116`; Stripe's tool gets a short list of settings and no key, `:188-222`; no live flag, `:251-253`, `:270-273`, `:285-290`. Tests `dev-forward.test.ts:98-164`, `:256`, `:294`, `:331`, `:610`, `:627`, `:778-788`. **The script has never been started for real** (29-09-START-SCRIPT.md says so) | waiting (W-4) |
+| T-29-52 | 09 | Information disclosure | high | mitigate | The code and its tests are in place: the value is asked of Stripe's tool over a pipe and kept in memory, `scripts/stripe-dev.ts:168-170`, `dev-forward.ts:54`, `:97-105`; handed to the app through its settings only, `dev-forward.ts:183-185`, `scripts/stripe-dev.ts:199-202`, `:218`; everything either program prints is filtered, `dev-forward.ts:112-116`; Stripe's tool gets a short list of settings and no key, `:188-222`; no live flag, `:251-253`, `:270-273`, `:285-290`. Tests `dev-forward.test.ts:98-164`, `:256`, `:294`, `:331`, `:610`, `:627`, `:778-788`. Started for real twice on 2026-12-28/29 after `0af5bcad`: the orchestrator's run on port 3105 printed no signing secret, and the founder's run took Stripe's messages all through the sitting (29-SANDBOX.md parts 3 to 7). His own window was not searched; it prints through the same filter. No tracked file holds a signing secret | closed (W-4) |
 | T-29-SC | all | Tampering | high | mitigate | `git diff e042f421^ 7d8c0457 -- package.json package-lock.json` is empty across the phase's commits. Stripe's command-line tool is the founder's own install in his home folder (29-SANDBOX.md) and the start script never looks for it among the project's packages. To be looked at once more when plan 29-09 ends | closed |
 
 *Status: open · closed · waiting · open — below high threshold (non-blocking)*
 *Severity: critical > high > medium > low — only open threats at or above workflow.security_block_on count toward threats_open*
 *Disposition: mitigate (implementation required) · accept (documented risk) · transfer (third-party)*
 
-**Counts:** 50 threats. 46 closed (one of them the accepted T-29-20, one with an accepted part, T-29-25). 0 open. 4 waiting.
+**Counts:** 50 threats. 49 closed (one of them the accepted T-29-20, one with an accepted part, T-29-25). 0 open. 1 waiting (W-1, the production migration before the next push).
 
 ---
 
 ## Waiting: what will settle each
 
-None of these is closed, and none is a safeguard missing from code that is built. Each waits on something that has not
-happened yet.
+As audited on 2026-12-28, none of these was closed, and none was a safeguard missing from code that is built. The second
+sitting settled W-2, W-3 and W-4 on 2026-12-29 (the register's rows say how). **Only W-1 still waits.**
 
 | # | Threat | Severity | What is in place today | What settles it |
 |---|--------|----------|------------------------|-----------------|
@@ -209,6 +209,7 @@ None blocks. UF-1 to UF-7 are the plans' own summaries' flags; UF-8 to UF-10 wer
 | Audit Date | Threats Total | Closed | Open | Run By |
 |------------|---------------|--------|------|--------|
 | 2026-12-28 | 50 | 46 | 0 open, 4 waiting (W-1 to W-4) | gsd-security-auditor (Fable), at `7d8c0457` |
+| 2026-12-29 | 50 | 49 | 0 open, 1 waiting (W-1) | the orchestrator, from the second sitting's record at `7c3ac165`; not a new audit |
 
 ---
 
@@ -217,7 +218,7 @@ None blocks. UF-1 to UF-7 are the plans' own summaries' flags; UF-8 to UF-10 wer
 - [x] All threats have a disposition (mitigate / accept / transfer)
 - [x] Accepted risks documented in Accepted Risks Log
 - [x] `threats_open: 0` confirmed
-- [ ] The four waiting threats settled (W-1 to W-4)
+- [ ] The four waiting threats settled (W-2, W-3 and W-4 on 2026-12-29; W-1 waits for the production migration)
 - [ ] `status: verified` set in frontmatter
 
 **Approval:** pending. Nothing that is built is missing a safeguard. Not verified until the second sitting is recorded and production has migration 0023.
