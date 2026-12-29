@@ -12,9 +12,9 @@ key-files:
     - lib/billing/dev-forward.test.ts
   modified: []
 actuals:
-  tokens: 17347   # chars/4 over the 69,389 characters added across the three files; this note is not counted
+  tokens: 17588   # chars/4 over the 70,354 characters of added and removed lines across the three files; this note is not counted
   tasks: 0        # no whole task of the plan is finished: this is the first half of Task 1
-  commits: 3      # the script with its tests, one small fix, this note
+  commits: 5      # the script with its tests, two small fixes, this note twice
 ---
 
 # Phase 29 Plan 09, part 1: the start script
@@ -64,7 +64,7 @@ Each of these is one plain line, and nothing is started:
 | What is wrong | What it says |
 |---|---|
 | Stripe's tool is not installed | it was looked for on the PATH and at `~/.stripe/bin/stripe` |
-| The line was typed without `npx vercel env run --` in front, so no test key reached it | the whole line to type |
+| The line was typed without `npx vercel env run --` in front, so no test key reached it | what the line needs in it, and to type it whole as the walk sheet has it |
 | Port 3000 is already in use | stop that dev server yourself, then type the same line again. The script never stops another program |
 | Stripe's tool is not signed in, or its sign-in has expired | the one line that mends it: `~/.stripe/bin/stripe login --new-session` |
 | `PORT` is not a whole number from 1024 to 65535 | so |
@@ -75,13 +75,14 @@ While it is running: if Stripe's tool stops or loses its sign-in, it says which,
 
 | Check | Result |
 |---|---|
-| `npx vitest run lib/billing/dev-forward.test.ts lib/billing/stripe-isolation.test.ts lib/entitlements/names-source.test.ts --maxWorkers=2` | 3 files, all passed; 110 of them are the new file's |
+| `npx vitest run lib/billing/dev-forward.test.ts lib/billing/stripe-isolation.test.ts lib/entitlements/names-source.test.ts --maxWorkers=2` | 3 files, 290 tests, all passed; 111 of them are the new file's |
 | `lib/billing/stripe-isolation.test.ts` | passes unedited |
 | `npx tsc --noEmit` | exit 0 |
 | `npx eslint` on the three files | exit 0 |
 | `npx --no-install tsx scripts/stripe-dev.ts --dry-run` | exit 0, prints `localhost:3000/api/webhooks/stripe`, and `grep -c 'whsec_'` on its output is 0 |
 | The same dry run with the live flag, with `PORT=80`, with a mistyped option | each refused in one line, exit 1 |
-| The whole unit suite, `npx vitest run --maxWorkers=2` | still running on a heavily loaded Mac when this note was first committed; the result is added below when it ends |
+| Every unit test that walks the source folders (43 files) plus the new file, on one worker | 43 of 44 files passed, 2,020 of 2,021 tests. The one failure is not this work's: see "A finding" below |
+| The whole unit suite, `npx vitest run --maxWorkers=2` | started, then stopped by me after 26 minutes without an answer: see below |
 
 The dry run's own words, as run in this worktree:
 
@@ -96,7 +97,19 @@ A real start would do these four things, in this order:
 The signing value is never shown, never written to a file and never put on a command line.
 ```
 
-The 110 tests hand the script's rules made-up programs and a made-up signing value. None starts a real program or reaches the network.
+The 111 tests hand the script's rules made-up programs and a made-up signing value. None starts a real program or reaches the network.
+
+## The whole unit suite was not finished, and what was run in its place
+
+The plan names three checks: the two unit files, the type check and the dry run. All three were run and passed. Beside them I started the whole unit suite, because several tests read every source file and could notice new ones. With other work running on the Mac it had given no answer after 26 minutes and the Mac's load had climbed past 30, so I stopped my own run, by its process id, and ran in its place every unit test that reads the source folders: 43 files, on one worker, 97 seconds. Those are the only unit tests that can change their answer when three new files appear that nothing else imports.
+
+That narrower run earned its keep. It found that the helper had spelled the plans' go-live switch in code, which a standing rule allows in two files only (`lib/entitlements/switch-source.test.ts` and `lib/pro-files/route-source.test.ts`). Fixed in the third commit: the refusal for a line typed without the Vercel command now quotes the line from that command on, and the script's header still shows the whole line as a comment, held to the switch's real name by a test.
+
+The 365 unit files that do not read the source folders were not run here. The orchestrator's own full run after the merge covers them.
+
+## A finding, not this work's
+
+`components/locks/locks-source.test.ts` fails in this worktree: "only the two lock windows and the full-rack window ask for a ground of their own". It finds a fifth window asking for one, `components/billing/your-plan-dialog.tsx`. That file and the test are both as they were in the commit this worktree started from (93de14fa); nothing under `components/` was touched here. So the brief's "every unit test is green in your base" does not hold for this one test. I did not edit the test or the window: either Your plan's window should be added to that test's list on purpose, or the window should stop asking for its own dimmed ground. That is a ruling for the orchestrator.
 
 ## What was not checked, said plainly
 
@@ -112,7 +125,7 @@ If the first real start goes wrong, the line it prints says which of the cases a
 
 - The plan's precondition (`scripts/stripe-catalog.ts --check` through the Vercel command) and the same check inside the task's verify line: skipped here, not run.
 - All of part 2 of Task 1: the column check, reading the founder's test plan back, checking the walk sheet's lines against the sandbox, and adding `## The second sitting` to `29-SANDBOX.md`. The task's last verify step (the count of that heading) belongs to that part.
-- The walk sheet (`29-WALK.md`, plan 29-08's) should quote the start line exactly as above. The helper holds that line as `START_LINE` and a test holds the script's own header to it.
+- The walk sheet (`29-WALK.md`, plan 29-08's) should quote the start line exactly as above. The helper holds the line from the Vercel command on as `START_LINE_FROM_VERCEL`, and a test holds the script's own header to the whole line, switch included.
 
 ## Where this differs from the plan
 
@@ -126,7 +139,9 @@ If the first real start goes wrong, the line it prints says which of the cases a
 
 **5. A Ctrl-C in the first second or two** (added, second commit). Pressed while the tool is still being asked for its value, it says "Stopped. Nothing was started." and starts neither program.
 
-**6. Two more checks were run than the plan names:** the linter on the three files, and `lib/entitlements/names-source.test.ts`, which walks every file under `lib/` and `scripts/`.
+**6. More checks were run than the plan names:** the linter on the three files, and every unit test that reads the source folders, as told above.
+
+**6a. The refusal for a missing test key does not quote the whole start line** (changed, third commit). It quotes it from `npx vercel env run --` on, because the first word of the whole line is the plans' switch and only two files may name that in code. The plan's artifact list is unaffected: the founder's line is unchanged.
 
 **7. The checkout is the agent worktree**, not the phase worktree the plan names, and the commits were made there, as the orchestrator ruled.
 
@@ -136,3 +151,5 @@ No other file was touched. No package was installed. Nothing here is a stand-in 
 
 - `0703e8d6` feat(29-09): one line starts the app with Stripe's test messages reaching it, and no secret is typed or shown
 - `0a27463a` fix(29-09): Ctrl-C just as Stripe's tool answers stops before either program starts
+- `18d8dc44` docs(29-09): the start script, how it was checked and what is left
+- `4683964b` fix(29-09): the start script's helper no longer spells the plans' switch in code
