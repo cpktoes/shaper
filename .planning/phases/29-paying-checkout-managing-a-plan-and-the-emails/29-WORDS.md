@@ -146,6 +146,7 @@ You will not find these, and nothing is missing. You put them off on 2026-12-27.
 | The terms changed while the page was open | rarely: the window then shows the new terms with the box unticked | These terms have changed since this page was opened. Read them again, then tick the box to go on. |  |
 | They already have a plan | a shaper who bought on another device a moment ago | You already have a plan, and it's unlocked. |  |
 | They already have a plan, and its card failed | a shaper whose plan waits on a payment | Your plan is waiting on a payment. Update your card in Your plan. |  |
+| Their last payment was never finished | a shaper whose first payment stopped at the card or at the bank's check, if Stripe is still closing it | Your last payment wasn't finished, so you weren't charged. Stripe is still closing it. Please try again in a few minutes. |  |
 | They were signed out meanwhile | rarely | You've been signed out. Sign in and choose your plan again. |  |
 | Too many tries | after ten in an hour | That's a lot of tries. Wait a while and try again. |  |
 | Anything else | rarely | That didn't go through. Try again in a moment. |  |
@@ -249,6 +250,12 @@ You will not find these, and nothing is missing. You put them off on 2026-12-27.
 | refunded: the first line | you, when a charge is refunded in full | A charge was refunded in full on Shaper Assistant, and the plan it paid for is ended. |  |
 | charge disputed: the subject | you, when a shaper's bank disputes a charge | Shaper Assistant plan: charge disputed (GOOD plan, monthly) |  |
 | charge disputed: the first line | you, when a shaper's bank disputes a charge | A shaper's bank has disputed the charge for a plan, so that plan has been ended. The dispute is in Stripe's dashboard. |  |
+| refunded, the plan was over already: the subject | you, rarely | Shaper Assistant plan: refunded (GOOD plan, monthly) |  |
+| refunded, the plan was over already: the first line | you, rarely | A charge was refunded in full on Shaper Assistant. The plan it paid for had already ended. |  |
+| refunded, no plan found: the subject | you, if the charge's plan can't be found. Look in Stripe | Shaper Assistant plan: refunded, NO PLAN WAS ENDED (GOOD plan, monthly) |  |
+| refunded, no plan found: the first line | you, if the charge's plan can't be found. Look in Stripe | A charge was refunded in full on Shaper Assistant. NO PLAN WAS ENDED. Look at this customer in Stripe and cancel any plan still running. |  |
+| charge disputed, no plan found: the subject | you, if the charge's plan can't be found. Look in Stripe | Shaper Assistant plan: charge disputed, NO PLAN WAS ENDED (GOOD plan, monthly) |  |
+| charge disputed, no plan found: the first line | you, if the charge's plan can't be found. Look in Stripe | A shaper's bank has disputed a charge on Shaper Assistant. NO PLAN WAS ENDED. Look at this customer in Stripe and cancel any plan still running. The dispute is in Stripe's dashboard. |  |
 | The plan | you, in every note | Plan: GOOD plan, monthly |  |
 | The day it ends | you, when a shaper cancels | Ends: Thursday, January 28, 2027 at 12:00 PM PST (Pacific time) |  |
 | Whether it is the first refund: yes | you, when a charge is refunded in full | Refunded before: no. This is the first refund on this account. |  |

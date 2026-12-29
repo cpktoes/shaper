@@ -44,6 +44,7 @@ For every test card, use any future date, any three numbers for the code, and an
 |---|---|
 | 4242 4242 4242 4242 | always pays |
 | 4000 0000 0000 0341 | saves fine, then declines when it is charged |
+| 4000 0027 6000 3184 | opens the bank's own check before it pays |
 
 ## Before you start
 
@@ -129,7 +130,17 @@ On the live site you refund the same way, by hand. If a shaper asks Stripe inste
 ## 5. A second test account buys by the year, from RAILS
 
 - [ ] Sign out. Open the pricing page (the link is at the foot of the home page), press **Yearly**, and press **Choose GOOD Plan**. The sign-in card opens.
-- [ ] Sign up there with a second test email address. The window for the GOOD plan should open by itself, with nothing ticked. If it doesn't, write that down and carry on. Press **Cancel** in it.
+- [ ] Sign up there with a second test email address. The window for the GOOD plan should open by itself, with nothing ticked. If it doesn't, write that down and press Choose GOOD Plan again.
+
+First, a payment you walk away from:
+
+- [ ] Tick the box and go on. Pay with 4000 0027 6000 3184. When the bank's test window opens, press nothing in it. Press the browser's Back button until you are in the app again.
+- [ ] The app does not say you have a plan, and the padlocks are still there.
+- [ ] On the pricing page press **Choose GOOD Plan** again, tick, and go on. Stripe's page should open as if nothing had happened. If the window says "Your last payment wasn't finished, so you weren't charged..." instead, wait a few minutes and press again. Write down which it was, and how long it took:
+- [ ] Don't pay there. Press Stripe's own way back to Shaper Assistant.
+
+Then get ready to buy for real:
+
 - [ ] Set See the App As to **My own account** again.
 - [ ] Sign in to the same account on your phone, over Wi-Fi, and leave the app open there on RAILS. Ask Claude for the address to type. If it won't open on the phone, use a second browser on the Mac.
 

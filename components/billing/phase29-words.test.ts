@@ -36,7 +36,7 @@ import {
   moveUpWords,
   type PlanInterval,
 } from "@/lib/billing/billing-copy";
-import type { PlanChange, PlanChangeKind } from "@/lib/billing/plan-change";
+import type { ChargePlanFate, PlanChange, PlanChangeKind } from "@/lib/billing/plan-change";
 import { planDayText } from "@/lib/billing/plan-view";
 import { PLAN_NOTICE_COPY, buildPlanNotice, type PlanNoticeWho } from "@/lib/contact/plan-notice";
 import { TIER_NAMES } from "@/lib/entitlements/tier-table";
@@ -92,8 +92,8 @@ const NOTES: Record<PlanChangeKind, { change: PlanChange; when: string }> = {
   "moved-up": { change: { kind: "moved-up", tier: "high", interval: "month" }, when: "a shaper moves up and the difference is paid" },
   cancelled: { change: { kind: "cancelled", tier: "high", interval: "year", endsAt: NOTE_ENDS }, when: "a shaper cancels" },
   "two-plans": { change: { kind: "two-plans", tier: "high", interval: "month" }, when: "one account holds two plans, which should never happen" },
-  refunded: { change: { kind: "refunded", tier: "low", interval: "month", refundedBefore: false }, when: "a charge is refunded in full" },
-  disputed: { change: { kind: "disputed", tier: "low", interval: "month" }, when: "a shaper's bank disputes a charge" },
+  refunded: { change: { kind: "refunded", tier: "low", interval: "month", refundedBefore: false, planFate: "ended" }, when: "a charge is refunded in full" },
+  disputed: { change: { kind: "disputed", tier: "low", interval: "month", planFate: "ended" }, when: "a shaper's bank disputes a charge" },
 };
 
 /** The full list, screen by screen. */
@@ -151,6 +151,7 @@ export function phase29Words(): WordsEntry[] {
   add("The terms changed while the page was open", "rarely: the window then shows the new terms with the box unticked", refusals.wordsChanged);
   add("They already have a plan", "a shaper who bought on another device a moment ago", refusals.havePlan);
   add("They already have a plan, and its card failed", "a shaper whose plan waits on a payment", refusals.planWaiting);
+  add("Their last payment was never finished", "a shaper whose first payment stopped at the card or at the bank's check, if Stripe is still closing it", refusals.unfinished);
   add("They were signed out meanwhile", "rarely", refusals.signedOut);
   add("Too many tries", "after ten in an hour", refusals.tooMany);
   add("Anything else", "rarely", refusals.tryAgain);
@@ -257,6 +258,15 @@ function founderNotes(on: (screen: string) => void, add: Add): void {
     add(`${named}: the subject`, you(kind), subject);
     add(`${named}: the first line`, you(kind), text.split("\n")[0]);
   }
+  // A refund or a disputed charge whose plan was not ended by it (29-REVIEW CR-01).
+  const other = (kind: "refunded" | "disputed", planFate: ChargePlanFate, place: string, when: string) => {
+    const note = body(kind, { ...NOTES[kind].change, planFate });
+    add(`${place}: the subject`, when, note.subject);
+    add(`${place}: the first line`, when, note.text.split("\n")[0]);
+  };
+  other("refunded", "already-ended", "refunded, the plan was over already", "you, rarely");
+  other("refunded", "not-found", "refunded, no plan found", "you, if the charge's plan can't be found. Look in Stripe");
+  other("disputed", "not-found", "charge disputed, no plan found", "you, if the charge's plan can't be found. Look in Stripe");
   const { text } = body("new-plan");
   const always = "you, in every note";
   add("The plan", always, lineOf(text, "Plan:"));
