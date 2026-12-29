@@ -141,7 +141,7 @@ function sdkSubscription(overrides: Record<string, unknown> = {}) {
           id: "si_test",
           current_period_start: 1_800_000_000,
           current_period_end: 1_802_592_000,
-          price: { id: "price_test", product: "shaper_low", recurring: { interval: "month", interval_count: 1 }, lookup_key: null },
+          price: { id: "price_test", product: "shaper_low", recurring: { interval: "month", interval_count: 1 }, lookup_key: null, unit_amount: 311, currency: "usd", nickname: "never read" },
         },
       ],
     },
@@ -165,7 +165,8 @@ describe("the seven requests, as the SDK is asked them", () => {
         canceled_at: null,
         ended_at: null,
         latest_invoice: { status: "paid", created: 1_800_000_001 },
-        items: { data: [{ current_period_start: 1_800_000_000, current_period_end: 1_802_592_000, price: { product: "shaper_low", recurring: { interval: "month" } } }] },
+        // The price's own id and what it charges ride along (Phase 30): the figure a plan really charges is Stripe's.
+        items: { data: [{ current_period_start: 1_800_000_000, current_period_end: 1_802_592_000, price: { id: "price_test", unit_amount: 311, product: "shaper_low", recurring: { interval: "month" } } }] },
       },
     ]);
   });
@@ -251,6 +252,21 @@ describe("subscriptionLike: one of the SDK's subscriptions, cut down to what the
 
   it("nothing about the card, the invoice's address or the customer rides along", () => {
     expect(JSON.stringify(subscriptionLike(sdkSubscription()))).not.toMatch(/pm_never_read|never-read|cus_test|amount_paid/);
+  });
+
+  // Phase 30 (plan 30-03): what a plan really charges is read from the price on the plan, so an early user's half
+  // price is stored and shown as it is.
+  it("each item's price carries its own id and what it charges, and nothing else of the price", () => {
+    const [item] = subscriptionLike(sdkSubscription()).items.data;
+    expect(item.price).toEqual({ id: "price_test", unit_amount: 311, product: "shaper_low", recurring: { interval: "month" } });
+  });
+
+  it("a price with no single figure (one charged by tiers, say) reads as no figure, never as nothing at all", () => {
+    for (const unitAmount of [null, undefined]) {
+      const tiered = sdkSubscription();
+      (tiered.items.data[0].price as unknown as { unit_amount: unknown }).unit_amount = unitAmount;
+      expect(subscriptionLike(tiered).items.data[0].price.unit_amount, String(unitAmount)).toBeNull();
+    }
   });
 });
 

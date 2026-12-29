@@ -29,8 +29,13 @@ const T0 = Date.UTC(2027, 0, 10, 12, 0, 0) / 1000;
 const DAY = 24 * 60 * 60;
 const at = (seconds: number) => new Date(seconds * 1000);
 
-function plan(overrides: Partial<Omit<StripeSubscriptionLike, "items">> & { product?: string; interval?: string; periodStart?: number; periodEnd?: number; noItems?: boolean } = {}): StripeSubscriptionLike {
-  const { product = LOW_PRODUCT, interval = "month", periodStart = T0, periodEnd = T0 + 30 * DAY, noItems = false, ...rest } = overrides;
+function plan(
+  overrides: Partial<Omit<StripeSubscriptionLike, "items">> & { product?: string; interval?: string; periodStart?: number; periodEnd?: number; noItems?: boolean; amount?: unknown } = {},
+): StripeSubscriptionLike {
+  const { product = LOW_PRODUCT, interval = "month", periodStart = T0, periodEnd = T0 + 30 * DAY, noItems = false, amount, ...rest } = overrides;
+  // A plan made with an `amount` carries its price's own id and figure, as Stripe's list does (Phase 30). One made
+  // with none carries neither, as every plan in this file did before.
+  const priced = "amount" in overrides ? { id: "price_made_up", unit_amount: amount as number | null } : {};
   return {
     id: "sub_made_up_one",
     status: "active",
@@ -40,7 +45,7 @@ function plan(overrides: Partial<Omit<StripeSubscriptionLike, "items">> & { prod
     canceled_at: null,
     ended_at: null,
     latest_invoice: { status: "paid", created: T0 },
-    items: { data: noItems ? [] : [{ current_period_start: periodStart, current_period_end: periodEnd, price: { product, recurring: { interval } } }] },
+    items: { data: noItems ? [] : [{ current_period_start: periodStart, current_period_end: periodEnd, price: { ...priced, product, recurring: { interval } } }] },
     ...rest,
   };
 }
@@ -225,6 +230,9 @@ describe("the facts stored for a plan", () => {
       periodEnd: at(T0 + 30 * DAY),
       cancelAt: null,
       pastDueSince: null,
+      // Phase 30 (plan 30-03) added what the plan charges to the facts, in the open. This plan's price carries no
+      // figure, so there is none to store.
+      amountCents: null,
     });
   });
 
@@ -386,5 +394,82 @@ describe("the first failed charge is remembered once (D-06)", () => {
 
   it.each(LIVE_STATUSES.filter((status) => status !== "past_due").map((status) => [status]))("a plan that is %s stores no first-failure time", (status) => {
     expect(paidFactsFrom(plan({ status }), stored(at(T0))).pastDueSince).toBeNull();
+  });
+});
+
+/**
+ * What a plan really charges (Phase 30, plan 30-03; D-15, T-30-20). An early user's plan is on a price of its own at
+ * half the tier table's, so the figure to store is the one on the plan's own price at Stripe, never the table's. The
+ * figures below are made up: what matters is that the one handed in is the one that comes out.
+ */
+describe("what a plan really charges is read from the price on the plan (Phase 30)", () => {
+  const SAME: StoredPlan = { subscriptionId: "sub_made_up_one", paidTier: "low", paidStatus: "active", pastDueSince: null };
+
+  it("the first item's own price, in cents, whatever the tier table says that plan costs", () => {
+    expect(paidFactsFrom(plan({ amount: 311 }), null).amountCents).toBe(311);
+    expect(paidFactsFrom(plan({ amount: 311, interval: "year" }), null).amountCents).toBe(311);
+    expect(paidFactsFrom(plan({ amount: 777, product: HIGH_PRODUCT }), null).amountCents).toBe(777);
+  });
+
+  it("a plan with no item, or a price that carries no figure, stores none", () => {
+    expect(paidFactsFrom(plan({ noItems: true }), null).amountCents).toBeNull();
+    // As every plan in this file was made before Phase 30: a price with no figure on it at all.
+    expect(paidFactsFrom(plan(), null).amountCents).toBeNull();
+    expect(paidFactsFrom(plan({ amount: null }), null).amountCents).toBeNull();
+  });
+
+  it.each([[0], [-300], [2.5], [Number.NaN], [Number.POSITIVE_INFINITY], ["300"], [true], [{}], [2_147_483_648]])(
+    "a figure that is not a whole number above zero that the record can hold (%s) is stored as none",
+    (amount) => {
+      expect(paidFactsFrom(plan({ amount }), null).amountCents).toBeNull();
+    },
+  );
+
+  it("no plan at Stripe: no figure, with every other fact empty", () => {
+    expect(paidFactsFrom(null, SAME).amountCents).toBeNull();
+    expect(NO_PAID_FACTS.amountCents).toBeNull();
+  });
+
+  it("it is whatever Stripe has on the plan at each read: a renewal, a failed card and a cancellation leave it as it is", () => {
+    const renewed = plan({ amount: 311, periodStart: T0 + 30 * DAY, periodEnd: T0 + 60 * DAY, latest_invoice: { status: "paid", created: T0 + 30 * DAY } });
+    expect(paidFactsFrom(renewed, { ...SAME, amountCents: 311 }).amountCents).toBe(311);
+    const failing = plan({ amount: 311, status: "past_due", latest_invoice: { status: "open", created: T0 + 30 * DAY } });
+    expect(paidFactsFrom(failing, { ...SAME, amountCents: 311 })).toMatchObject({ status: "past_due", tier: "low", amountCents: 311 });
+    const cancelled = plan({ amount: 311, cancel_at: T0 + 30 * DAY });
+    expect(paidFactsFrom(cancelled, { ...SAME, amountCents: 311 })).toMatchObject({ cancelAt: at(T0 + 30 * DAY), amountCents: 311 });
+  });
+
+  it("an ended plan is stored as Stripe gives it, its price with it", () => {
+    const ended = plan({ amount: 311, status: "canceled", ended_at: T0 + 31 * DAY });
+    expect(paidFactsFrom(ended, { ...SAME, amountCents: 311 })).toMatchObject({ status: "canceled", tier: "low", amountCents: 311 });
+  });
+
+  // The price stored always belongs to the tier stored. A tier only goes up on a paid invoice, so while a higher
+  // plan's bill is unpaid the record keeps the tier it held, and it keeps that tier's price with it: a shaper is never
+  // shown the lower plan at the higher plan's price.
+  it("a move up that has not been paid keeps the price the record held with the tier it held, and one that has been paid stores the new price", () => {
+    const unpaid = plan({ amount: 777, product: HIGH_PRODUCT, latest_invoice: { status: "open", created: T0 } });
+    expect(paidFactsFrom(unpaid, { ...SAME, amountCents: 311 })).toMatchObject({ tier: "low", amountCents: 311 });
+    // A record that held the plan before any price was stored has none to keep.
+    expect(paidFactsFrom(unpaid, SAME)).toMatchObject({ tier: "low", amountCents: null });
+    expect(paidFactsFrom(unpaid, { ...SAME, amountCents: 2.5 })).toMatchObject({ tier: "low", amountCents: null });
+    const paid = plan({ amount: 777, product: HIGH_PRODUCT });
+    expect(paidFactsFrom(paid, { ...SAME, amountCents: 311 })).toMatchObject({ tier: "high", amountCents: 777 });
+  });
+
+  it("a first payment never finished stores no tier and no price: nothing was charged", () => {
+    const unfinished = plan({ amount: 311, status: "incomplete", latest_invoice: { status: "open", created: T0 } });
+    expect(paidFactsFrom(unfinished, NOTHING_STORED)).toMatchObject({ tier: null, amountCents: null });
+    // Nor is a price lent from another plan the record held.
+    expect(paidFactsFrom({ ...unfinished, id: "sub_another_plan" }, { ...SAME, amountCents: 311 })).toMatchObject({ tier: null, amountCents: null });
+  });
+
+  it("a plan on a product that is not ours stores no tier, and so no price", () => {
+    expect(paidFactsFrom(plan({ amount: 311, product: "prod_someone_elses" }), SAME)).toMatchObject({ tier: null, amountCents: null });
+  });
+
+  it("a plan that moved down to a lower tier stores the lower plan's own price", () => {
+    const stored: StoredPlan = { subscriptionId: "sub_made_up_one", paidTier: "high", paidStatus: "active", pastDueSince: null, amountCents: 777 };
+    expect(paidFactsFrom(plan({ amount: 311, latest_invoice: { status: "open", created: T0 } }), stored)).toMatchObject({ tier: "low", amountCents: 311 });
   });
 });

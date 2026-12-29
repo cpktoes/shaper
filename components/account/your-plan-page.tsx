@@ -84,6 +84,8 @@ function titleOf(view: PlanView): string | null {
     case "card-failed":
     case "stopped":
     case "granted":
+    // An early user's free month (Phase 30): the plan they are on for nothing, named as a plan that was given is.
+    case "free-month":
       return view.name === null ? null : COPY.planName(view.name);
     case "none":
       // A plan that has ended leaves the account on the free plan, which is what the heading names.
@@ -111,6 +113,10 @@ function linesOf(view: PlanView, day: string | null): string[] {
       return name === null ? [COPY.unreadable] : [COPY.granted(name), day === null ? null : COPY.grantedUntil(day)].filter((line) => line !== null);
     case "none":
       return [view.ended ? COPY.ended(name) : COPY.free];
+    case "free-month":
+      // No line of its own yet. Plan 30-07 writes this view's sentences, and until the server hands an early user's
+      // standing to the plan's view (plan 30-04) no shaper is answered with it.
+      return [];
     case "unreadable":
       return [COPY.unreadable];
     case "not-open":

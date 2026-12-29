@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
 import { FAKE_START, fakeBilling } from "./__fixtures__/fake-billing";
+import { PRICES } from "./stripe-catalog";
 import { syncForOwner, syncFromStripe, type SyncDeps } from "./sync";
 
 /**
@@ -567,6 +569,130 @@ describe("the founder's note is sent by whichever read makes the change, once (D
     // @ts-expect-error notify is required, so no caller of the sync can leave the founder's note out.
     const refused: SyncDeps = without;
     expect("notify" in refused).toBe(false);
+  });
+});
+
+/**
+ * What a plan really charges (Phase 30, plan 30-03; D-15). An early user's plan is on one of the four prices at half,
+ * so the record keeps the figure on the plan's own price at Stripe, and never the tier table's. Every figure here is
+ * read from the price list, never typed.
+ */
+describe("what a plan really charges is stored beside its other facts (Phase 30)", () => {
+  const centsOf = (lookupKey: string) => PRICES.find((price) => price.lookupKey === lookupKey)!.cents;
+  const LAUNCH = new Date("2027-01-02T17:00:00.000Z");
+
+  it.each(PRICES.map((price) => [price.lookupKey, price.tier, price.interval] as const))("a plan on the price %s stores that price's own figure", async (lookupKey, tier, interval) => {
+    const { fake, customerId, row } = account();
+    fake.stripe.addSubscription(customerId, { lookupKey });
+    const outcome = await syncFromStripe(fake.deps, customerId);
+    expect(row()).toMatchObject({ paidTier: tier, paidInterval: interval, paidStatus: "active", paidAmountCents: centsOf(lookupKey) });
+    expect(outcome.kind === "synced" && outcome.facts.amountCents).toBe(centsOf(lookupKey));
+  });
+
+  it("an early user's plan is stored at the half price it is charged, never at the tier table's", async () => {
+    const { fake, customerId, row } = account();
+    fake.stripe.addSubscription(customerId, { lookupKey: "founders_low_month" });
+    await syncFromStripe(fake.deps, customerId);
+    expect(row().paidAmountCents).toBe(centsOf("founders_low_month"));
+    expect(row().paidAmountCents).toBe(TIER_PRICE_CENTS.low.month / 2);
+    expect(row().paidAmountCents).not.toBe(TIER_PRICE_CENTS.low.month);
+  });
+
+  it("it is written in the plan's one guarded write, and no other request is made for it", async () => {
+    const { fake, customerId } = account();
+    fake.stripe.addSubscription(customerId, { lookupKey: "founders_high_year" });
+    await syncFromStripe(fake.deps, customerId);
+    expect(fake.calls).toEqual(["store.rowOfCustomer", "stripe.listSubscriptions", "store.writePaidFacts"]);
+  });
+
+  it("no plan at Stripe, or a customer Stripe no longer has: the price is cleared with the rest", async () => {
+    const { fake, customerId, row } = account();
+    const plan = fake.stripe.addSubscription(customerId, { lookupKey: "founders_low_month" });
+    await syncFromStripe(fake.deps, customerId);
+    expect(row().paidAmountCents).toBe(centsOf("founders_low_month"));
+    fake.stripe.subscriptions.splice(fake.stripe.subscriptions.indexOf(plan), 1);
+    await syncFromStripe(fake.deps, customerId);
+    expect(row()).toMatchObject({ paidTier: null, paidStatus: null, paidAmountCents: null, paidPlanCount: 0 });
+
+    fake.stripe.addSubscription(customerId, { lookupKey: "founders_low_month" });
+    await syncFromStripe(fake.deps, customerId);
+    expect(row().paidAmountCents).toBe(centsOf("founders_low_month"));
+    fake.stripe.loseCustomer(customerId);
+    await syncFromStripe(fake.deps, customerId);
+    expect(row()).toMatchObject({ paidTier: null, paidAmountCents: null });
+  });
+
+  it("a customer swapped for a new one empties what the old customer's plan charged", async () => {
+    const { fake, customerId, row } = account();
+    fake.stripe.addSubscription(customerId, { lookupKey: "founders_low_month" });
+    await syncFromStripe(fake.deps, customerId);
+    await fake.deps.store.replaceCustomer(USER, customerId, "cus_fake_the_new_one", fake.clock.peek());
+    expect(row()).toMatchObject({ stripeCustomerId: "cus_fake_the_new_one", paidTier: null, paidAmountCents: null });
+  });
+
+  it("a price with no figure at Stripe stores none, and the plan is stored all the same", async () => {
+    const { fake, customerId, row } = account();
+    const plan = fake.stripe.addSubscription(customerId);
+    plan.items.data[0].price.unit_amount = null;
+    await syncFromStripe(fake.deps, customerId);
+    expect(row()).toMatchObject({ paidTier: "low", paidStatus: "active", paidAmountCents: null });
+  });
+
+  it("a move up that has not been paid keeps the price with the tier the record held", async () => {
+    const { fake, customerId, row } = account();
+    const plan = fake.stripe.addSubscription(customerId, { lookupKey: "founders_low_month" });
+    await syncFromStripe(fake.deps, customerId);
+
+    const high = fake.stripe.prices.find((price) => price.lookupKey === "founders_high_month")!;
+    Object.assign(plan.items.data[0].price, { id: high.id, unit_amount: high.unit_amount, product: high.product });
+    plan.latest_invoice = { status: "open", created: seconds(fake.clock.peek()) };
+    await syncFromStripe(fake.deps, customerId);
+    expect(row()).toMatchObject({ paidTier: "low", paidAmountCents: centsOf("founders_low_month") });
+
+    plan.latest_invoice = { status: "paid", created: seconds(fake.clock.peek()) };
+    await syncFromStripe(fake.deps, customerId);
+    expect(row()).toMatchObject({ paidTier: "high", paidAmountCents: centsOf("founders_high_month") });
+  });
+
+  it("a read left out by the guard answers the price that is stored", async () => {
+    const { fake, customerId, row } = account();
+    fake.stripe.addSubscription(customerId, { lookupKey: "founders_low_year" });
+    await syncFromStripe(fake.deps, customerId);
+    // A read that began before the one already stored.
+    const early = new Date(row().billingSyncedAt!.getTime() - 60_000);
+    const outcome = await syncFromStripe({ ...fake.deps, now: () => early }, customerId);
+    expect(outcome).toMatchObject({ kind: "synced", written: false });
+    expect(outcome.kind === "synced" && outcome.facts.amountCents).toBe(centsOf("founders_low_year"));
+  });
+
+  it("the launch moment is read beside the plan's facts and is never written: a sync, a plan ending and no plan at all leave it as it was", async () => {
+    const { fake, customerId, row } = account();
+    row().foundingLaunchAt = LAUNCH;
+    expect((await fake.deps.store.rowOfCustomer(customerId))!.foundingLaunchAt).toEqual(LAUNCH);
+    expect((await fake.deps.store.rowOfOwner(USER))!.foundingLaunchAt).toEqual(LAUNCH);
+
+    const plan = fake.stripe.addSubscription(customerId, { lookupKey: "founders_low_month" });
+    await syncFromStripe(fake.deps, customerId);
+    expect(row().foundingLaunchAt).toEqual(LAUNCH);
+    Object.assign(plan, { status: "canceled", ended_at: seconds(fake.clock.peek()) });
+    await syncFromStripe(fake.deps, customerId);
+    expect(row().foundingLaunchAt).toEqual(LAUNCH);
+    fake.stripe.loseCustomer(customerId);
+    await syncFromStripe(fake.deps, customerId);
+    expect(row()).toMatchObject({ paidTier: null, paidAmountCents: null, foundingLaunchAt: LAUNCH });
+  });
+
+  it("the write answers the plan as it was and as it is with its price, and the row's own launch moment on both", async () => {
+    const { fake, customerId, row } = account();
+    row().foundingLaunchAt = LAUNCH;
+    fake.stripe.addSubscription(customerId, { lookupKey: "founders_low_month" });
+    const writes: unknown[] = [];
+    const { store } = fake.deps;
+    await syncFromStripe({ ...fake.deps, store: { ...store, writePaidFacts: async (...args) => (writes.push(await store.writePaidFacts(...args)), writes[0] as Awaited<ReturnType<typeof store.writePaidFacts>>) } }, customerId);
+    expect(writes[0]).toMatchObject({
+      before: { tier: null, amountCents: null, foundingLaunchAt: LAUNCH },
+      after: { tier: "low", amountCents: centsOf("founders_low_month"), foundingLaunchAt: LAUNCH },
+    });
   });
 });
 

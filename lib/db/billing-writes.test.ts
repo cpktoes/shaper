@@ -31,6 +31,12 @@ import * as schema from "./schema";
 /**
  * Everything billing asks of the database (Phase 29, plan 29-01), pinned as the exact SQL each statement sends. The
  * database here is never dialled (the idiom of account-deletion.test.ts): a statement is built and read, not run.
+ *
+ * Phase 30 (plan 30-03) changed the SQL pinned here on purpose, in the open: the rows billing reads now carry what a
+ * plan really charges (`paid_amount_cents`, which billing writes) and the launch moment that makes an account an early
+ * user (`founding_launch_at`, which billing reads and never writes). The plan's one guarded write sets the price beside
+ * the plan's other facts and returns it as it was and as it is, with the launch moment beside them. A describe block of
+ * its own, below, holds that no statement in the file sets the launch moment.
  */
 
 const testDb = drizzle(neon("postgresql://nobody:nothing@localhost/none"), { schema });
@@ -38,7 +44,7 @@ const testDb = drizzle(neon("postgresql://nobody:nothing@localhost/none"), { sch
 const AT = new Date("2027-01-10T12:00:00.000Z");
 const BILLING_COLUMNS =
   '"clerk_user_id", "stripe_customer_id", "stripe_subscription_id", "paid_tier", "paid_interval", "paid_status", ' +
-  '"paid_period_end", "paid_cancel_at", "past_due_since", "billing_synced_at", "paid_plan_count"';
+  '"paid_period_end", "paid_cancel_at", "past_due_since", "billing_synced_at", "paid_plan_count", "paid_amount_cents", "founding_launch_at"';
 
 const CONSENT: ConsentToRecord = {
   clerkUserId: "user_test",
@@ -60,6 +66,8 @@ const FACTS: PaidFactsToWrite = {
   cancelAt: null,
   pastDueSince: null,
   liveCount: 1,
+  // An early user's price, made up: what matters is that the figure handed in is the one sent.
+  amountCents: 311,
 };
 
 /** Every column a statement sets, read from its SQL. */
@@ -124,10 +132,12 @@ describe("one customer per account", () => {
     const built = replaceCustomerStatement(testDb, "user_test", "cus_gone", "cus_new", AT).toSQL();
     expect(built.sql).toBe(
       'update "account_entitlements" set "stripe_customer_id" = $1, "stripe_subscription_id" = $2, "paid_tier" = $3, "paid_interval" = $4, ' +
-        '"paid_status" = $5, "paid_period_end" = $6, "paid_cancel_at" = $7, "past_due_since" = $8, "billing_synced_at" = $9, "paid_plan_count" = $10 ' +
-        'where ("account_entitlements"."clerk_user_id" = $11 and "account_entitlements"."stripe_customer_id" = $12) returning "stripe_customer_id"',
+        '"paid_status" = $5, "paid_period_end" = $6, "paid_cancel_at" = $7, "past_due_since" = $8, "billing_synced_at" = $9, "paid_plan_count" = $10, ' +
+        '"paid_amount_cents" = $11 ' +
+        'where ("account_entitlements"."clerk_user_id" = $12 and "account_entitlements"."stripe_customer_id" = $13) returning "stripe_customer_id"',
     );
-    expect(built.params).toEqual(["cus_new", null, null, null, null, null, null, null, AT.toISOString(), 0, "user_test", "cus_gone"]);
+    // The old customer's plan is emptied whole, what it charged with it (Phase 30).
+    expect(built.params).toEqual(["cus_new", null, null, null, null, null, null, null, AT.toISOString(), 0, null, "user_test", "cus_gone"]);
   });
 
   it("when another tab swapped it first, the function answers what is stored now", async () => {
@@ -189,8 +199,8 @@ describe("the consent record (D-01)", () => {
   });
 });
 
-/** The eight columns that are the copy of a plan, in the order every statement names them. */
-const PLAN_COLUMN_NAMES = ["stripe_subscription_id", "paid_tier", "paid_interval", "paid_status", "paid_period_end", "paid_cancel_at", "past_due_since", "paid_plan_count"];
+/** The nine columns that are the copy of a plan, in the order every statement names them: Phase 29's eight, and what the plan really charges (Phase 30). */
+const PLAN_COLUMN_NAMES = ["stripe_subscription_id", "paid_tier", "paid_interval", "paid_status", "paid_period_end", "paid_cancel_at", "past_due_since", "paid_plan_count", "paid_amount_cents"];
 
 /**
  * A database that answers one statement with the rows it is given, and is never dialled: the driver's own request is
@@ -218,28 +228,28 @@ describe("the copy of a plan: the latest read of Stripe wins, and one statement 
   it("is one statement: it locks the record, reads the plan as it was, writes the new one, and returns both", () => {
     expect(built.sql).toBe(
       'update "account_entitlements" set "stripe_subscription_id" = $1, "paid_tier" = $2, "paid_interval" = $3, "paid_status" = $4, ' +
-        '"paid_period_end" = $5, "paid_cancel_at" = $6, "past_due_since" = $7, "billing_synced_at" = $8, "paid_plan_count" = $9 ' +
+        '"paid_period_end" = $5, "paid_cancel_at" = $6, "past_due_since" = $7, "billing_synced_at" = $8, "paid_plan_count" = $9, "paid_amount_cents" = $10 ' +
         `from (select "clerk_user_id", "billing_synced_at", ${PLAN_COLUMN_NAMES.map((name) => `"${name}"`).join(", ")} from "account_entitlements" ` +
-        'where "account_entitlements"."stripe_customer_id" = $10 for update) "was" ' +
-        'where ("account_entitlements"."clerk_user_id" = "was"."clerk_user_id" and ("was"."billing_synced_at" is null or "was"."billing_synced_at" < $11)) ' +
-        `returning "account_entitlements"."clerk_user_id", ${NOW}, ${WAS}`,
+        'where "account_entitlements"."stripe_customer_id" = $11 for update) "was" ' +
+        'where ("account_entitlements"."clerk_user_id" = "was"."clerk_user_id" and ("was"."billing_synced_at" is null or "was"."billing_synced_at" < $12)) ' +
+        `returning "account_entitlements"."clerk_user_id", ${NOW}, ${WAS}, "account_entitlements"."founding_launch_at"`,
     );
-    expect(built.params).toEqual(["sub_test", "low", "month", "active", "2027-02-10T12:00:00.000Z", null, null, AT.toISOString(), 1, "cus_test", AT.toISOString()]);
+    expect(built.params).toEqual(["sub_test", "low", "month", "active", "2027-02-10T12:00:00.000Z", null, null, AT.toISOString(), 1, 311, "cus_test", AT.toISOString()]);
     // One statement: nothing is read first and compared afterwards, where two writes could both see the same "before".
     expect(built.sql.match(/\bupdate\b/g)).toHaveLength(2); // the verb, and the lock's `for update`
     expect(built.sql).not.toContain(";");
   });
 
   it("the record is locked where it is read, so a second write waits and then reads what the first one wrote", () => {
-    expect(built.sql).toMatch(/from \(select [^)]* from "account_entitlements" where "account_entitlements"\."stripe_customer_id" = \$10 for update\) "was"/);
+    expect(built.sql).toMatch(/from \(select [^)]* from "account_entitlements" where "account_entitlements"\."stripe_customer_id" = \$11 for update\) "was"/);
   });
 
   it("the guard is on the time the record was last written from Stripe, as it stood under the lock", () => {
-    expect(built.sql).toContain('("was"."billing_synced_at" is null or "was"."billing_synced_at" < $11)');
+    expect(built.sql).toContain('("was"."billing_synced_at" is null or "was"."billing_synced_at" < $12)');
   });
 
   it("the time written and the time guarded against are the same one: when this read of Stripe began", () => {
-    expect(built.params[7]).toBe(built.params[10]);
+    expect(built.params[7]).toBe(built.params[11]);
   });
 
   it("it sets only billing columns: never the grant, the customer, the refund mark or the record's own dates", () => {
@@ -254,8 +264,9 @@ describe("the copy of a plan: the latest read of Stripe wins, and one statement 
       "past_due_since",
       "billing_synced_at",
       "paid_plan_count",
+      "paid_amount_cents",
     ]);
-    for (const never of ["grant_tier", "grant_source", "grant_ends_at", "clerk_user_id", "stripe_customer_id", "refunded_at", "created_at", "updated_at"]) {
+    for (const never of ["grant_tier", "grant_source", "grant_ends_at", "clerk_user_id", "stripe_customer_id", "refunded_at", "created_at", "updated_at", "founding_launch_at"]) {
       expect(columns, never).not.toContain(never);
     }
   });
@@ -268,9 +279,23 @@ describe("the copy of a plan: the latest read of Stripe wins, and one statement 
     expect([...built.sql.matchAll(/\b(?:update|from|join|into) "(\w+)"/g)].map((found) => found[1])).toEqual(["account_entitlements", "account_entitlements"]);
   });
 
-  it("no plan at all is written as empty columns and a count of none", () => {
-    const none: PaidFactsToWrite = { subscriptionId: null, tier: null, interval: null, status: null, periodEnd: null, cancelAt: null, pastDueSince: null, liveCount: 0 };
-    expect(writePaidFactsStatement(testDb, "cus_test", none, AT).toSQL().params.slice(0, 9)).toEqual([null, null, null, null, null, null, null, AT.toISOString(), 0]);
+  it("no plan at all is written as empty columns and a count of none: what the plan charged is cleared with the rest", () => {
+    const none: PaidFactsToWrite = { subscriptionId: null, tier: null, interval: null, status: null, periodEnd: null, cancelAt: null, pastDueSince: null, liveCount: 0, amountCents: null };
+    expect(writePaidFactsStatement(testDb, "cus_test", none, AT).toSQL().params.slice(0, 10)).toEqual([null, null, null, null, null, null, null, AT.toISOString(), 0, null]);
+  });
+
+  it("what the plan charges is written as it is handed in, in its own column, beside the plan's other facts", () => {
+    const params = (amountCents: number | null) => writePaidFactsStatement(testDb, "cus_test", { ...FACTS, amountCents }, AT).toSQL().params;
+    expect(params(311)[9]).toBe(311);
+    expect(params(1234)[9]).toBe(1234);
+    expect(params(null)[9]).toBeNull();
+    // Nothing else moves with it.
+    expect(params(1234).filter((_value, at) => at !== 9)).toEqual(params(311).filter((_value, at) => at !== 9));
+  });
+
+  it("the launch moment is read back with the answer and never set: it is the row's own, the same before and after", () => {
+    expect(built.sql).toMatch(/returning .*"account_entitlements"\."founding_launch_at"$/);
+    expect(built.sql.match(/founding_launch_at/g)).toHaveLength(1);
   });
 
   it("answers the plan as it was and as it is, read from the one row the statement returns", async () => {
@@ -278,14 +303,28 @@ describe("the copy of a plan: the latest read of Stripe wins, and one statement 
       [
         "user_test",
         // As it is now.
-        "sub_new", "high", "year", "active", "2028-01-10 12:00:00+00", null, null, 1,
+        "sub_new", "high", "year", "active", "2028-01-10 12:00:00+00", null, null, 1, 6111,
         // As it was.
-        "sub_old", "low", "month", "past_due", "2027-01-05 12:00:00+00", "2027-01-06 12:00:00+00", "2027-01-07 12:00:00+00", 2,
+        "sub_old", "low", "month", "past_due", "2027-01-05 12:00:00+00", "2027-01-06 12:00:00+00", "2027-01-07 12:00:00+00", 2, 311,
+        // The row's own launch moment.
+        "2027-01-02 17:00:00+00",
       ],
     ]);
     const written = await writePaidFacts(database, "cus_test", FACTS, AT);
+    const foundingLaunchAt = new Date("2027-01-02T17:00:00.000Z");
     expect(written).toEqual({
-      after: { subscriptionId: "sub_new", tier: "high", interval: "year", status: "active", periodEnd: new Date("2028-01-10T12:00:00.000Z"), cancelAt: null, pastDueSince: null, liveCount: 1 },
+      after: {
+        subscriptionId: "sub_new",
+        tier: "high",
+        interval: "year",
+        status: "active",
+        periodEnd: new Date("2028-01-10T12:00:00.000Z"),
+        cancelAt: null,
+        pastDueSince: null,
+        liveCount: 1,
+        amountCents: 6111,
+        foundingLaunchAt,
+      },
       before: {
         subscriptionId: "sub_old",
         tier: "low",
@@ -295,6 +334,8 @@ describe("the copy of a plan: the latest read of Stripe wins, and one statement 
         cancelAt: new Date("2027-01-06T12:00:00.000Z"),
         pastDueSince: new Date("2027-01-07T12:00:00.000Z"),
         liveCount: 2,
+        amountCents: 311,
+        foundingLaunchAt,
       },
     });
     // One request was sent for it, and it was the statement pinned above.
@@ -303,10 +344,22 @@ describe("the copy of a plan: the latest read of Stripe wins, and one statement 
   });
 
   it("a record that held no plan reads as every column empty before", async () => {
-    const { database } = answering([["user_test", "sub_new", "low", "month", "active", "2027-02-10 12:00:00+00", null, null, 1, null, null, null, null, null, null, null, null]]);
+    const { database } = answering([["user_test", "sub_new", "low", "month", "active", "2027-02-10 12:00:00+00", null, null, 1, 311, null, null, null, null, null, null, null, null, null, null]]);
     const written = await writePaidFacts(database, "cus_test", FACTS, AT);
-    expect(written?.before).toEqual({ subscriptionId: null, tier: null, interval: null, status: null, periodEnd: null, cancelAt: null, pastDueSince: null, liveCount: null });
-    expect(written?.after.tier).toBe("low");
+    expect(written?.before).toEqual({
+      subscriptionId: null,
+      tier: null,
+      interval: null,
+      status: null,
+      periodEnd: null,
+      cancelAt: null,
+      pastDueSince: null,
+      liveCount: null,
+      amountCents: null,
+      // An account that is not an early user's holds no launch moment, before or after.
+      foundingLaunchAt: null,
+    });
+    expect(written?.after).toMatchObject({ tier: "low", amountCents: 311, foundingLaunchAt: null });
   });
 
   it("answers nothing when the guard stopped the write: a newer read had already been stored", async () => {
@@ -373,6 +426,66 @@ describe("the time of an account's latest refund (plan 29-04, D-07, T-29-23)", (
     const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
     expect(code.match(/\.set\(\{[^}]*\brefundedAt\b/g)).toHaveLength(1);
     expect(code).not.toMatch(/refunded_at/);
+  });
+});
+
+/**
+ * The launch moment (Phase 30, plan 30-03; T-30-21). It is the one stored fact that makes an account an early user, and
+ * the free month and the half price are both worked out from it. Only the early users' script writes it. Billing reads
+ * it beside a plan's facts, to tell an early user's half-price plan from a half-price plan on an account not owed one,
+ * and must never be able to set it: a statement that did could hand out the early users' reward, or take it away.
+ */
+describe("billing reads the launch moment and never writes it (T-30-21)", () => {
+  const source = readFileSync(resolve(process.cwd(), "lib/db/billing-writes.ts"), "utf8");
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+
+  it("both reads of a record select it, beside what the plan charges", () => {
+    for (const statement of [billingRowStatement(testDb, "user_test"), customerRowStatement(testDb, "cus_test")]) {
+      expect(statement.toSQL().sql).toMatch(/^select .*"paid_amount_cents", "founding_launch_at" from "account_entitlements" /);
+    }
+  });
+
+  it("not one of the four statements that write the record sets it", () => {
+    const writers = {
+      rememberCustomer: rememberCustomerStatement(testDb, "user_test", "cus_test").toSQL().sql,
+      replaceCustomer: replaceCustomerStatement(testDb, "user_test", "cus_gone", "cus_new", AT).toSQL().sql,
+      writePaidFacts: writePaidFactsStatement(testDb, "cus_test", FACTS, AT).toSQL().sql,
+      noteRefund: noteRefundStatement(testDb, "cus_test", AT).toSQL().sql,
+    };
+    for (const [name, sql] of Object.entries(writers)) {
+      expect(sql, name).not.toMatch(/"founding_launch_at" = /);
+      // Every `set` of the statement, the one after `do update` included.
+      for (const set of sql.matchAll(/\bset (.*?)(?: from | where | returning |$)/g)) expect(set[1], name).not.toContain("founding_launch_at");
+    }
+  });
+
+  it("the one statement that can make a record leaves it to the column's own default, which is none", () => {
+    const { sql } = rememberCustomerStatement(testDb, "user_test", "cus_test").toSQL();
+    const names = /\(([^)]*)\) values \(([^)]*)\)/.exec(sql);
+    const columns = names![1].split(", ").map((name) => name.replaceAll('"', ""));
+    const values = names![2].split(", ");
+    expect(columns).toContain("founding_launch_at");
+    expect(values[columns.indexOf("founding_launch_at")]).toBe("default");
+    expect(values[columns.indexOf("paid_amount_cents")]).toBe("default");
+  });
+
+  it("the file's own words say the same: no `set` and no `values` in it names the launch moment", () => {
+    const written = [...code.matchAll(/\.(?:set|values)\(\{[\s\S]*?\}\)/g)].map((found) => found[0]);
+    // The four writers of the record, and the two of the consent record.
+    expect(written).toHaveLength(6);
+    for (const block of written) expect(block).not.toMatch(/foundingLaunchAt|founding_launch_at/);
+    // It is named only where it is selected, returned and handed on: as the schema's own column, or as a read value.
+    for (const found of code.matchAll(/^.*\bfoundingLaunchAt\b.*$/gm)) {
+      expect(found[0], found[0].trim()).toMatch(/foundingLaunchAt: (?:accountEntitlements\.foundingLaunchAt|row\.foundingLaunchAt|Date \| null)\b/);
+    }
+    expect(code).toMatch(/foundingLaunchAt: accountEntitlements\.foundingLaunchAt/);
+  });
+
+  it("what the plan charges is written by the plan's own guarded write and emptied with a customer that is gone, and by nothing else", () => {
+    expect(columnsSet(writePaidFactsStatement(testDb, "cus_test", FACTS, AT).toSQL().sql)).toContain("paid_amount_cents");
+    expect(columnsSet(replaceCustomerStatement(testDb, "user_test", "cus_gone", "cus_new", AT).toSQL().sql)).toContain("paid_amount_cents");
+    expect(rememberCustomerStatement(testDb, "user_test", "cus_test").toSQL().sql).not.toMatch(/"paid_amount_cents" = /);
+    expect(noteRefundStatement(testDb, "cus_test", AT).toSQL().sql).not.toContain("paid_amount_cents");
   });
 });
 

@@ -27,6 +27,17 @@
  * - **Nothing here writes a board.** A plan starting, ending or failing changes what a shaper may do next, and never
  *   a board they have (`lib/db/board-limits-source.test.ts` follows this file's imports and holds that).
  *
+ * Phase 30 added two things, and a sixth rule with them:
+ *
+ * - **What a plan really charges** (`paid_amount_cents`) is one more of the plan's facts. The plan's one guarded write
+ *   sets it beside the others, from the price on the plan at Stripe, and it is emptied with them when a customer is
+ *   swapped. So an early user's half price is stored as it is charged.
+ * - **The launch moment is read here and never written.** `founding_launch_at` is the mark that makes an account an
+ *   early user, and only the early users' script the founder runs writes it. Billing selects it beside a plan's facts,
+ *   so the founder can be told of a half-price plan on an account that is not owed one, and no statement in this file
+ *   sets it: not the write of a plan, not the swap of a customer, not the making of a record
+ *   (`billing-writes.test.ts` holds each, threat T-30-21).
+ *
  * Every function takes the database as a parameter, so the statements are tested with a database that is never
  * dialled and the callers are tested with a stand-in (`lib/billing/__fixtures__/fake-billing.ts`).
  */
@@ -51,6 +62,10 @@ export interface BillingRow {
   pastDueSince: Date | null;
   billingSyncedAt: Date | null;
   paidPlanCount: number | null;
+  /** What the plan really charges each period, in cents, as last read from Stripe. Null on a record synced before Phase 30, and with no plan. */
+  paidAmountCents: number | null;
+  /** The launch moment: set only on an early user's record, and only by the early users' script. Read here, never written. */
+  foundingLaunchAt: Date | null;
 }
 
 /**
@@ -66,9 +81,15 @@ export interface PaidFactsToWrite {
   cancelAt: Date | null;
   pastDueSince: Date | null;
   liveCount: number;
+  /** What the plan really charges each period, in cents. Null with no plan, or where the price carries no figure. */
+  amountCents: number | null;
 }
 
-/** The copy of a plan as the record holds it. Every value is as stored; null where the record holds none. */
+/**
+ * The copy of a plan as the record holds it. Every value is as stored; null where the record holds none. The launch
+ * moment rides along with it: it is the row's own and no write of a plan changes it, so it is the same on the copy as
+ * it was and the copy as it is.
+ */
 export interface PlanCopy {
   subscriptionId: string | null;
   tier: string | null;
@@ -78,6 +99,8 @@ export interface PlanCopy {
   cancelAt: Date | null;
   pastDueSince: Date | null;
   liveCount: number | null;
+  amountCents: number | null;
+  foundingLaunchAt: Date | null;
 }
 
 /** What one write of a plan's copy changed: the copy as it stood under the lock, and as it is now. */
@@ -118,6 +141,9 @@ const BILLING_COLUMNS = {
   pastDueSince: accountEntitlements.pastDueSince,
   billingSyncedAt: accountEntitlements.billingSyncedAt,
   paidPlanCount: accountEntitlements.paidPlanCount,
+  paidAmountCents: accountEntitlements.paidAmountCents,
+  // Selected, and never set: no statement in this file writes the launch moment (see the header).
+  foundingLaunchAt: accountEntitlements.foundingLaunchAt,
 } as const;
 
 /** The billing columns of one account's record. */
@@ -162,6 +188,7 @@ export function replaceCustomerStatement(database: BillingDatabase, clerkUserId:
       paidCancelAt: null,
       pastDueSince: null,
       paidPlanCount: 0,
+      paidAmountCents: null,
       billingSyncedAt: at,
     })
     .where(and(eq(accountEntitlements.clerkUserId, clerkUserId), eq(accountEntitlements.stripeCustomerId, goneCustomerId)))
@@ -210,7 +237,8 @@ export function recentConsentCountStatement(database: BillingDatabase, clerkUser
  * lock, was last written from an earlier read of Stripe; where it does not land, no row comes back.
  *
  * Only the billing columns are set: the grant, the customer id, the refund's time and the record's own dates are left
- * as they are, and none of them is read or returned either.
+ * as they are, and none of them is read or returned either. The launch moment is returned and never set: it is read
+ * from the row as written, and is the same before and after.
  */
 export function writePaidFactsStatement(database: BillingDatabase, stripeCustomerId: string, facts: PaidFactsToWrite, fetchedAt: Date) {
   const was = database
@@ -225,6 +253,7 @@ export function writePaidFactsStatement(database: BillingDatabase, stripeCustome
       paidCancelAt: accountEntitlements.paidCancelAt,
       pastDueSince: accountEntitlements.pastDueSince,
       paidPlanCount: accountEntitlements.paidPlanCount,
+      paidAmountCents: accountEntitlements.paidAmountCents,
     })
     .from(accountEntitlements)
     .where(eq(accountEntitlements.stripeCustomerId, stripeCustomerId))
@@ -242,6 +271,7 @@ export function writePaidFactsStatement(database: BillingDatabase, stripeCustome
       paidCancelAt: facts.cancelAt,
       pastDueSince: facts.pastDueSince,
       paidPlanCount: facts.liveCount,
+      paidAmountCents: facts.amountCents,
       billingSyncedAt: fetchedAt,
     })
     .from(was)
@@ -257,6 +287,7 @@ export function writePaidFactsStatement(database: BillingDatabase, stripeCustome
       cancelAt: accountEntitlements.paidCancelAt,
       pastDueSince: accountEntitlements.pastDueSince,
       liveCount: accountEntitlements.paidPlanCount,
+      amountCents: accountEntitlements.paidAmountCents,
       // As it was, under the lock.
       wasSubscriptionId: was.stripeSubscriptionId,
       wasTier: was.paidTier,
@@ -266,6 +297,9 @@ export function writePaidFactsStatement(database: BillingDatabase, stripeCustome
       wasCancelAt: was.paidCancelAt,
       wasPastDueSince: was.pastDueSince,
       wasLiveCount: was.paidPlanCount,
+      wasAmountCents: was.paidAmountCents,
+      // The row's own launch moment, which this statement never sets.
+      foundingLaunchAt: accountEntitlements.foundingLaunchAt,
     });
 }
 
@@ -364,6 +398,8 @@ export async function writePaidFacts(
       cancelAt: row.wasCancelAt,
       pastDueSince: row.wasPastDueSince,
       liveCount: row.wasLiveCount,
+      amountCents: row.wasAmountCents,
+      foundingLaunchAt: row.foundingLaunchAt,
     },
     after: {
       subscriptionId: row.subscriptionId,
@@ -374,6 +410,8 @@ export async function writePaidFacts(
       cancelAt: row.cancelAt,
       pastDueSince: row.pastDueSince,
       liveCount: row.liveCount,
+      amountCents: row.amountCents,
+      foundingLaunchAt: row.foundingLaunchAt,
     },
   };
 }

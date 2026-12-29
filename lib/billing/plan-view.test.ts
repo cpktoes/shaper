@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { CARD_GRACE_DAYS, PAID_SLACK_DAYS, entitlementsFor, paidStanding } from "@/lib/entitlements/reader";
+import { foundingDates } from "@/lib/entitlements/founding";
+import { CARD_GRACE_DAYS, PAID_SLACK_DAYS, earlyStanding, entitlementsFor, paidStanding, type EarlyStanding } from "@/lib/entitlements/reader";
 import { TIER_NAMES, TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
 import { priceText } from "@/lib/pricing/price-text";
 import {
@@ -26,7 +27,16 @@ import {
  * into one view. Every rule is asked here with a row, a grant and a time, with no Stripe, no database and no screen.
  *
  * Every plan's name and price is read from the tier table, never typed.
+ *
+ * Phase 30 (plan 30-03) added three things to every view, in the open: `freeUntil` and `halfPriceUntil` (an early
+ * user's two days, each null where it does not apply) and `halfPrice` (true when the plan is charged less than the
+ * tier table's price). The four whole views pinned below from Phase 29 each gained those three lines, empty, and
+ * nothing else about them changed: called with a row, a grant and a time, as every caller did, the view says exactly
+ * what it said. A ninth kind, `free-month`, was added to the list. The new rules have describe blocks of their own.
  */
+
+/** What every view holds of Phase 30's three when there is no early standing and no price below the table's. */
+const NO_EARLY = { freeUntil: null, halfPriceUntil: null, halfPrice: false } as const;
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = new Date("2027-01-10T12:00:00.000Z");
@@ -46,7 +56,7 @@ const view = (row: PlanFacts | null, now: Date = NOW, grant: { grantTier: string
 describe("each view, from the facts the record keeps", () => {
   it("no row and no grant: the free plan, with nothing ended and no price", () => {
     for (const row of [null, NO_PLAN]) {
-      expect(view(row)).toEqual<PlanView>({ kind: "none", tier: "free", name: TIER_NAMES.free, priceText: null, interval: null, day: null, fixBy: null, ended: false, payPage: false, canMoveUp: false });
+      expect(view(row)).toEqual<PlanView>({ kind: "none", tier: "free", name: TIER_NAMES.free, priceText: null, interval: null, day: null, fixBy: null, ended: false, payPage: false, canMoveUp: false, ...NO_EARLY });
     }
   });
 
@@ -69,6 +79,7 @@ describe("each view, from the facts the record keeps", () => {
       payPage: false,
       // Only the lower paid plan has anywhere to move up to.
       canMoveUp: tier === "low",
+      ...NO_EARLY,
     });
   });
 
@@ -195,6 +206,7 @@ describe("a tier held by a grant", () => {
       ended: false,
       payPage: false,
       canMoveUp: false,
+      ...NO_EARLY,
     });
     expect(view(NO_PLAN, NOW, { grantTier: "low", grantEndsAt: at(30) })).toMatchObject({ kind: "granted", tier: "low", day: at(30).toISOString() });
   });
@@ -266,10 +278,12 @@ describe("which view offers moving up (plan 29-06)", () => {
 });
 
 describe("the views that say only one thing", () => {
-  it("there are eight kinds, and two of them carry nothing but their kind", () => {
-    expect([...PLAN_VIEW_KINDS]).toEqual(["not-open", "unreadable", "none", "paid", "ending", "card-failed", "stopped", "granted"]);
+  // Phase 30 (plan 30-03) brought the list from eight to nine, in the open: the early users' free month is a view of
+  // its own, the last in the list.
+  it("there are nine kinds, and two of them carry nothing but their kind", () => {
+    expect([...PLAN_VIEW_KINDS]).toEqual(["not-open", "unreadable", "none", "paid", "ending", "card-failed", "stopped", "granted", "free-month"]);
     for (const kind of ["not-open", "unreadable"] as const) {
-      expect(fixedPlanView(kind)).toEqual<PlanView>({ kind, tier: null, name: null, priceText: null, interval: null, day: null, fixBy: null, ended: false, payPage: false, canMoveUp: false });
+      expect(fixedPlanView(kind)).toEqual<PlanView>({ kind, tier: null, name: null, priceText: null, interval: null, day: null, fixBy: null, ended: false, payPage: false, canMoveUp: false, ...NO_EARLY });
     }
   });
 });
@@ -313,7 +327,14 @@ describe("which buttons each view offers, and no others", () => {
   });
 
   it("the pay page is never offered on a plan whose card has not failed", () => {
-    for (const kind of ["paid", "ending", "none", "granted"] as const) expect(planButtonsOf(withKind(kind, { payPage: true })), kind).not.toContain("pay");
+    for (const kind of ["paid", "ending", "none", "granted", "free-month"] as const) expect(planButtonsOf(withKind(kind, { payPage: true })), kind).not.toContain("pay");
+  });
+
+  // Phase 30: the free month is the app's own record, with nothing at Stripe to open (D-05).
+  it("the free month: See Plans, and nothing that opens one of Stripe's pages", () => {
+    const buttons = planButtonsOf(withKind("free-month", { payPage: true, ended: true }));
+    expect(buttons).toEqual(["see-plans"]);
+    for (const button of buttons) expect(portalPageOf(button)).toBeNull();
   });
 
   // After a move up whose payment was declined, Stripe leaves the plan `active` with its latest bill OPEN and the
@@ -381,8 +402,269 @@ describe("the day a shaper reads is the calendar day of the stored instant where
     expect(planViewDayText({ ...base, kind: "ending", day: midnight }, "UTC")).toBe("Jan 20, 2027");
     expect(planViewDayText({ ...base, kind: "granted", day: midnight }, "UTC")).toBe("Jan 20, 2027");
     expect(planViewDayText({ ...base, kind: "card-failed", fixBy: midnight }, "UTC")).toBe("Jan 20, 2027");
-    for (const kind of ["none", "stopped", "unreadable", "not-open"] as const) expect(planViewDayText({ ...base, kind, day: midnight, fixBy: midnight }, "UTC")).toBeNull();
+    for (const kind of ["none", "stopped", "unreadable", "not-open", "free-month"] as const) expect(planViewDayText({ ...base, kind, day: midnight, fixBy: midnight }, "UTC")).toBeNull();
     expect(planViewDayText({ ...base, kind: "granted", day: null }, "UTC")).toBeNull();
+  });
+});
+
+/**
+ * The price a plan really charges (Phase 30, plan 30-03; D-15, T-30-24). The record now holds the figure on the plan's
+ * own price at Stripe, and the price line is that figure. The figures here are made up or worked out from the tier
+ * table's; none is one of the four half prices typed out.
+ */
+describe("the price shown is the price the plan really charges (Phase 30)", () => {
+  const PLANS = [
+    ["low", "month"],
+    ["low", "year"],
+    ["high", "month"],
+    ["high", "year"],
+  ] as const;
+
+  it.each(PLANS)("a %s plan by the %s at half the tier table's price shows that half, and says it is charged less", (tier, interval) => {
+    const half = TIER_PRICE_CENTS[tier][interval] / 2;
+    const found = view(renewing({ paidTier: tier, paidInterval: interval, paidAmountCents: half }));
+    expect(found).toMatchObject({ kind: "paid", tier, interval, priceText: priceText(half), halfPrice: true });
+    expect(found.priceText).not.toBe(priceText(TIER_PRICE_CENTS[tier][interval]));
+  });
+
+  it.each(PLANS)("a %s plan by the %s stored at the tier table's own price shows it, and is not charged less", (tier, interval) => {
+    const found = view(renewing({ paidTier: tier, paidInterval: interval, paidAmountCents: TIER_PRICE_CENTS[tier][interval] }));
+    expect(found).toMatchObject({ kind: "paid", priceText: priceText(TIER_PRICE_CENTS[tier][interval]), halfPrice: false });
+  });
+
+  it.each([[undefined], [null]])("a row synced before the price was stored (%s) falls back to the tier table's price, and is not said to be charged less", (paidAmountCents) => {
+    for (const [tier, interval] of PLANS) {
+      const found = view(renewing({ paidTier: tier, paidInterval: interval, paidAmountCents }));
+      expect(found).toMatchObject({ kind: "paid", priceText: priceText(TIER_PRICE_CENTS[tier][interval]), halfPrice: false });
+    }
+  });
+
+  it.each([[0], [-300], [2.5], [Number.NaN], [Number.POSITIVE_INFINITY], ["300" as unknown as number]])("a stored figure that is no price (%s) is treated as none stored", (paidAmountCents) => {
+    expect(view(renewing({ paidAmountCents }))).toMatchObject({ priceText: priceText(TIER_PRICE_CENTS.low.month), halfPrice: false });
+  });
+
+  it("it is any figure below the table's that counts as charged less, and one cent under is enough", () => {
+    const listed = TIER_PRICE_CENTS.low.month;
+    expect(view(renewing({ paidAmountCents: listed - 1 }))).toMatchObject({ priceText: priceText(listed - 1), halfPrice: true });
+    expect(view(renewing({ paidAmountCents: listed }))).toMatchObject({ halfPrice: false });
+    // A plan charged more than the table says (a price that rose, say) shows what it is charged.
+    expect(view(renewing({ paidAmountCents: listed + 100 }))).toMatchObject({ priceText: priceText(listed + 100), halfPrice: false });
+  });
+
+  it("the comparison is with the table's price for the plan's own tier and period, never another's", () => {
+    // The lower plan's yearly price is below the higher plan's monthly one only by accident of the figures: each is
+    // judged against its own.
+    const lowYear = TIER_PRICE_CENTS.low.year;
+    expect(view(renewing({ paidTier: "low", paidInterval: "year", paidAmountCents: lowYear }))).toMatchObject({ halfPrice: false });
+    expect(view(renewing({ paidTier: "high", paidInterval: "year", paidAmountCents: lowYear }))).toMatchObject({ halfPrice: true });
+  });
+
+  it("every view of a paid plan carries the same price: ending, a failed card and a stopped plan", () => {
+    const half = TIER_PRICE_CENTS.low.month / 2;
+    expect(view(cancelled({ paidAmountCents: half }))).toMatchObject({ kind: "ending", priceText: priceText(half), halfPrice: true });
+    expect(view(failing({ paidAmountCents: half }))).toMatchObject({ kind: "card-failed", priceText: priceText(half), halfPrice: true });
+    expect(view(failing({ paidAmountCents: half, pastDueSince: at(-CARD_GRACE_DAYS - 1) }))).toMatchObject({ kind: "stopped", priceText: priceText(half), halfPrice: true });
+  });
+
+  it("a plan with no period stored still types no price, stored figure or not", () => {
+    expect(view(renewing({ paidInterval: null, paidAmountCents: 311 }))).toMatchObject({ kind: "paid", priceText: null, halfPrice: false });
+  });
+
+  it("a view that is not of a plan in force carries no price and is never said to be charged less", () => {
+    const half = TIER_PRICE_CENTS.low.month / 2;
+    expect(view(renewing({ paidStatus: "canceled", paidAmountCents: half }))).toMatchObject({ kind: "none", ended: true, priceText: null, halfPrice: false });
+    expect(view({ ...NO_PLAN, paidAmountCents: half })).toMatchObject({ kind: "none", priceText: null, halfPrice: false });
+    expect(view(renewing({ paidStatus: "canceled", paidAmountCents: half }), NOW, { grantTier: "high", grantEndsAt: null })).toMatchObject({ kind: "granted", priceText: null, halfPrice: false });
+    for (const kind of ["not-open", "unreadable"] as const) expect(fixedPlanView(kind).halfPrice).toBe(false);
+  });
+
+  it("moving up is offered from the lower plan at either price", () => {
+    expect(view(renewing({ paidAmountCents: TIER_PRICE_CENTS.low.month / 2 })).canMoveUp).toBe(true);
+  });
+});
+
+/**
+ * The early users' free month in Your plan's facts (Phase 30, plan 30-03; D-05, D-12). The view is handed where an
+ * early user stands (`earlyStanding`, the reader's own rule) as a fourth, optional thing. The words and the finished
+ * screen are plan 30-07's, and the actions hand the standing over in plan 30-04: until then no caller hands one.
+ */
+describe("the free month, and half price after it (Phase 30)", () => {
+  const LAUNCH = at(-3);
+  const DATES = foundingDates(LAUNCH)!;
+  const early = (now: Date, record: { grantTier?: string | null; grantEndsAt?: Date | null } & Partial<PlanFacts> = {}): EarlyStanding | null =>
+    earlyStanding({ grantTier: null, grantEndsAt: null, ...record, foundingLaunchAt: LAUNCH }, now);
+  const FREE_MONTH_VIEW: PlanView = {
+    kind: "free-month",
+    tier: "low",
+    name: TIER_NAMES.low,
+    priceText: null,
+    interval: null,
+    day: null,
+    fixBy: null,
+    ended: false,
+    payPage: false,
+    canMoveUp: false,
+    freeUntil: DATES.freeUntil.toISOString(),
+    halfPriceUntil: DATES.halfPriceUntil.toISOString(),
+    halfPrice: false,
+  };
+
+  it("an early user in the free month, with no paid plan and no grant: the free-month view, on the lower paid plan, with both days", () => {
+    for (const row of [null, NO_PLAN]) expect(planViewOf(row, null, NOW, early(NOW))).toEqual<PlanView>(FREE_MONTH_VIEW);
+    expect(FREE_MONTH_VIEW.freeUntil).not.toBe(FREE_MONTH_VIEW.halfPriceUntil);
+  });
+
+  it("the free month counts here exactly when the reader counts it, to the instant", () => {
+    const lastInstant = new Date(DATES.freeUntil.getTime() - 1);
+    expect(planViewOf(null, null, lastInstant, early(lastInstant))).toMatchObject({ kind: "free-month" });
+    expect(entitlementsFor({ record: { grantTier: null, grantEndsAt: null, foundingLaunchAt: LAUNCH }, mode: "on", signedIn: true, view: null, now: lastInstant }).tier).toBe("low");
+    expect(planViewOf(null, null, DATES.freeUntil, early(DATES.freeUntil))).toMatchObject({ kind: "none", tier: "free" });
+    expect(entitlementsFor({ record: { grantTier: null, grantEndsAt: null, foundingLaunchAt: LAUNCH }, mode: "on", signedIn: true, view: null, now: DATES.freeUntil }).tier).toBe("free");
+  });
+
+  it("the free month over and half price still open, on no plan: the free plan's view, with the last day of half price", () => {
+    const later = at(1, DATES.freeUntil);
+    expect(planViewOf(null, null, later, early(later))).toEqual<PlanView>({
+      kind: "none",
+      tier: "free",
+      name: TIER_NAMES.free,
+      priceText: null,
+      interval: null,
+      day: null,
+      fixBy: null,
+      ended: false,
+      payPage: false,
+      canMoveUp: false,
+      freeUntil: null,
+      halfPriceUntil: DATES.halfPriceUntil.toISOString(),
+      halfPrice: false,
+    });
+  });
+
+  it("a plan that ended inside the 60 days can be started again at half price until that same day (D-20)", () => {
+    const later = at(1, DATES.freeUntil);
+    const ended = renewing({ paidStatus: "canceled", paidCancelAt: at(-1, later), paidPeriodEnd: at(-1, later) });
+    expect(planViewOf(ended, null, later, early(later, ended))).toMatchObject({ kind: "none", ended: true, name: TIER_NAMES.low, freeUntil: null, halfPriceUntil: DATES.halfPriceUntil.toISOString() });
+  });
+
+  it("with the free month and the 60 days both over: exactly the answer with no standing at all", () => {
+    const over = DATES.halfPriceUntil;
+    expect(early(over)).toMatchObject({ freeUntil: null, halfPriceUntil: null });
+    for (const row of [null, NO_PLAN, renewing({ paidPeriodEnd: at(20, over) }), renewing({ paidStatus: "canceled" })]) {
+      expect(planViewOf(row, null, over, early(over, row ?? {}))).toEqual(planViewOf(row, null, over));
+    }
+    // And one instant before the end, the day is still there.
+    const justBefore = new Date(over.getTime() - 1);
+    expect(planViewOf(null, null, justBefore, early(justBefore))).toMatchObject({ kind: "none", halfPriceUntil: over.toISOString() });
+  });
+
+  it("a grant in force: the granted view, with no free month and nothing urging a plan", () => {
+    for (const grant of [
+      { grantTier: "high", grantEndsAt: null },
+      { grantTier: "low", grantEndsAt: at(30) },
+    ]) {
+      const found = planViewOf(null, grant, NOW, early(NOW, grant));
+      expect(found).toEqual(planViewOf(null, grant, NOW));
+      expect(found).toMatchObject({ kind: "granted", freeUntil: null, halfPriceUntil: null });
+    }
+    // Even handed a standing that claims a free month, a grant in force is what is shown.
+    const claimed: EarlyStanding = { freeUntil: DATES.freeUntil, halfPriceUntil: DATES.halfPriceUntil, halfPriceEndedAt: null };
+    expect(planViewOf(null, { grantTier: "high", grantEndsAt: null }, NOW, claimed)).toMatchObject({ kind: "granted", tier: "high", freeUntil: null, halfPriceUntil: null });
+  });
+
+  it("a grant that has run out inside the free month leaves the free month", () => {
+    const grant = { grantTier: "high", grantEndsAt: at(-1) };
+    expect(planViewOf(null, grant, NOW, early(NOW, grant))).toMatchObject({ kind: "free-month", tier: "low" });
+  });
+
+  it("a paid plan in force is the view, with the free month given up and no day of half price on it (D-11)", () => {
+    for (const row of [renewing(), cancelled(), failing(), renewing({ paidTier: "high", paidInterval: "year" })]) {
+      const found = planViewOf(row, null, NOW, early(NOW, row));
+      expect(found).toEqual(planViewOf(row, null, NOW));
+      expect(found).toMatchObject({ freeUntil: null, halfPriceUntil: null });
+    }
+    // Even handed a standing that claims a free month, the plan that is paid for is what is shown.
+    const claimed: EarlyStanding = { freeUntil: DATES.freeUntil, halfPriceUntil: DATES.halfPriceUntil, halfPriceEndedAt: null };
+    expect(planViewOf(renewing(), null, NOW, claimed)).toMatchObject({ kind: "paid", freeUntil: null, halfPriceUntil: null });
+    expect(planViewOf(failing({ pastDueSince: at(-20) }), null, NOW, claimed)).toMatchObject({ kind: "stopped", freeUntil: null, halfPriceUntil: null });
+  });
+
+  it("a paid plan that ended inside the free month leaves the free month, as the reader does", () => {
+    const ended = renewing({ paidStatus: "canceled", paidCancelAt: at(-1), paidPeriodEnd: at(-1) });
+    expect(planViewOf(ended, null, NOW, early(NOW, ended))).toEqual<PlanView>(FREE_MONTH_VIEW);
+    expect(entitlementsFor({ record: { grantTier: null, grantEndsAt: null, ...ended, foundingLaunchAt: LAUNCH }, mode: "on", signedIn: true, view: null, now: NOW }).tier).toBe("low");
+  });
+
+  it("no standing, in each way a caller can say so, is today's answer", () => {
+    const rows = [null, NO_PLAN, renewing(), cancelled(), failing(), failing({ pastDueSince: null }), renewing({ paidStatus: "canceled" }), renewing({ paidStatus: "unpaid" }), renewing({ paidPeriodEnd: null })];
+    const grants = [null, { grantTier: "high", grantEndsAt: null }, { grantTier: "low", grantEndsAt: at(-1) }];
+    for (const row of rows) {
+      for (const grant of grants) {
+        const three = planViewOf(row, grant, NOW);
+        expect(planViewOf(row, grant, NOW, null)).toEqual(three);
+        expect(planViewOf(row, grant, NOW, undefined)).toEqual(three);
+        // An account that is not an early user's has no standing, and one whose days are all over has an empty one.
+        expect(planViewOf(row, grant, NOW, earlyStanding({ grantTier: null, grantEndsAt: null }, NOW))).toEqual(three);
+        expect(planViewOf(row, grant, NOW, { freeUntil: null, halfPriceUntil: null, halfPriceEndedAt: at(-1) })).toEqual(three);
+        expect(three).toMatchObject({ freeUntil: null, halfPriceUntil: null });
+      }
+    }
+  });
+
+  it("a day that has passed, or is not a time, is never shown: the view checks each day against its own clock", () => {
+    const stale: EarlyStanding = { freeUntil: NOW, halfPriceUntil: NOW, halfPriceEndedAt: null };
+    expect(planViewOf(null, null, NOW, stale)).toEqual(planViewOf(null, null, NOW));
+    const notATime: EarlyStanding = { freeUntil: new Date(Number.NaN), halfPriceUntil: new Date(Number.NaN), halfPriceEndedAt: null };
+    expect(planViewOf(null, null, NOW, notATime)).toEqual(planViewOf(null, null, NOW));
+    // A free month with its end ahead and half price already over cannot happen by the dates; if handed one, the free
+    // month still shows and no day of half price does.
+    const odd: EarlyStanding = { freeUntil: at(5), halfPriceUntil: at(-1), halfPriceEndedAt: null };
+    expect(planViewOf(null, null, NOW, odd)).toMatchObject({ kind: "free-month", freeUntil: at(5).toISOString(), halfPriceUntil: null });
+  });
+
+  it("the view and the reader never disagree about the free month, across the launch, both ends and every state of a plan", () => {
+    const rows = [null, renewing(), cancelled(), failing(), renewing({ paidStatus: "canceled" })];
+    for (const row of rows) {
+      for (const days of [-5, -3, -2, 0, 10, 27, 28, 29, 40, 56, 57, 58, 80]) {
+        const now = at(days);
+        const record = { grantTier: null, grantEndsAt: null, ...(row ?? {}), foundingLaunchAt: LAUNCH };
+        const standing = earlyStanding(record, now);
+        const found = planViewOf(row, null, now, standing);
+        const said = `${row?.paidStatus ?? "no plan"} at ${days} days reads ${found.kind}`;
+        // The view never claims a free month the reader does not give, and whoever it shows one to is on the lower
+        // paid plan by the reader's own rule.
+        if (found.kind === "free-month") {
+          expect(standing?.freeUntil, said).not.toBeNull();
+          expect(entitlementsFor({ record, mode: "on", signedIn: true, view: null, now }).tier, said).toBe("low");
+        }
+        // And whoever the reader gives the free month to is shown it, with one exception: a plan the record still
+        // holds as running, whose payment is owed or whose copy is out of date, stays in view (see the next case).
+        if (standing?.freeUntil != null) expect(["free-month", "stopped", "unreadable"], said).toContain(found.kind);
+        expect(found.freeUntil === null, said).toBe(found.kind !== "free-month");
+      }
+    }
+  });
+
+  // By the dates this cannot happen: a card can only fail at a renewal, and the first renewal is a month after the
+  // launch at the earliest, which is when the free month ends. If the record ever said so all the same, the plan with
+  // a payment owed is what the page shows, because Stripe is still trying to charge it and the shaper needs its card
+  // and cancel buttons.
+  it("a plan whose payment is still owed stays in view even where the reader gives the free month", () => {
+    const stopped = failing({ pastDueSince: at(-CARD_GRACE_DAYS - 1), paidPeriodEnd: at(-CARD_GRACE_DAYS - 1) });
+    const standing = earlyStanding({ grantTier: null, grantEndsAt: null, ...stopped, foundingLaunchAt: at(-20) }, NOW);
+    expect(standing?.freeUntil).not.toBeNull();
+    const found = planViewOf(stopped, null, NOW, standing);
+    expect(found).toMatchObject({ kind: "stopped", freeUntil: null, halfPriceUntil: null });
+    expect(planButtonsOf(found)).toContain("card");
+  });
+
+  // The same for a copy that is out of date: Stripe's word is still "active" and the paid time ran out days ago, so
+  // nothing can be said of the plan until it is read again, and a free month is not claimed over it.
+  it("a plan whose copy is out of date still reads as one that can't be read", () => {
+    const stale = renewing({ paidPeriodEnd: at(-PAID_SLACK_DAYS - 1) });
+    const standing = earlyStanding({ grantTier: null, grantEndsAt: null, ...stale, foundingLaunchAt: at(-20) }, NOW);
+    expect(standing?.freeUntil).not.toBeNull();
+    expect(planViewOf(stale, null, NOW, standing)).toEqual(fixedPlanView("unreadable"));
   });
 });
 

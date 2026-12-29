@@ -32,6 +32,16 @@
  * - **An ended plan is stored as Stripe gives it**: its status and when it ended. What that means for a shaper is the
  *   reader's decision (`paidStanding` in `lib/entitlements/reader.ts`), and for an ended plan the answer is no paid
  *   access.
+ * - **What a plan charges is read from the price on the plan** (Phase 30, D-15): the first item's own price at Stripe,
+ *   in cents, never the tier table's figure. An early user's plan is on a price of its own at half, and this is how
+ *   the record comes to hold what they really pay. Only a whole number of cents above zero that the record's column
+ *   can hold is a figure; anything else is stored as none (threat T-30-20). It is read afresh at every sync, so a
+ *   renewal, a failed card and a cancellation each leave it exactly as Stripe has it: nothing here ever decides that
+ *   a price has lapsed.
+ * - **The price stored belongs to the tier stored.** Where a tier is held back because the higher plan's bill is not
+ *   paid, the price the record held for that plan is held with it, and a plan that stores no tier (a first payment
+ *   never finished, a product that is not ours) stores no price. So a shaper is never shown one plan at another
+ *   plan's price.
  *
  * Every time here is one of Stripe's own, in seconds, turned into a date. Nothing reads a clock.
  *
@@ -69,7 +79,12 @@ export interface StripeSubscriptionLike {
     data: readonly {
       current_period_start: number;
       current_period_end: number;
-      price: { product: string | { id: string }; recurring: { interval: string } | null };
+      /**
+       * The price the item is on. `id` and `unit_amount` are Stripe's own: the price's id and what it charges each
+       * period, in cents (null for a price with no single figure). Both are optional here so a plan built by hand
+       * with neither still reads, as a plan with no figure.
+       */
+      price: { id?: string; unit_amount?: number | null; product: string | { id: string }; recurring: { interval: string } | null };
     }[];
   };
   /** The latest invoice when Stripe was asked to send it along; its id alone, or nothing, when it was not. */
@@ -88,6 +103,8 @@ export interface PaidFacts {
   cancelAt: Date | null;
   /** When the card first failed. Set exactly while the plan is past due. */
   pastDueSince: Date | null;
+  /** What the plan really charges each period, in cents, from the price on the plan at Stripe. Null where there is no such figure. */
+  amountCents: number | null;
 }
 
 /** What the account record held before this read of Stripe, as far as the rules above need it. */
@@ -96,6 +113,8 @@ export interface StoredPlan {
   paidTier: string | null;
   paidStatus: string | null;
   pastDueSince: Date | null;
+  /** What the record held as the plan's price. Read only where the tier is held back, to hold its price back with it. */
+  amountCents?: number | null;
 }
 
 /** The facts of an account with no plan at Stripe. */
@@ -107,6 +126,7 @@ export const NO_PAID_FACTS: PaidFacts = Object.freeze({
   periodEnd: null,
   cancelAt: null,
   pastDueSince: null,
+  amountCents: null,
 });
 
 const TIERS: readonly Tier[] = ["low", "high"];
@@ -192,6 +212,18 @@ export function storedTier(stored: StoredPlan | null, subscriptionId: string | n
 const dateOf = (seconds: number | null | undefined): Date | null =>
   typeof seconds === "number" && Number.isFinite(seconds) ? new Date(seconds * 1000) : null;
 
+/** The largest figure the record's own column can hold (a Postgres `integer`). */
+const MOST_CENTS = 2_147_483_647;
+
+/**
+ * A price in cents, or null: only a whole number above zero that the record can hold is one. Stripe sends none for a
+ * price charged by tiers, and anything that is not a plain figure is treated the same way, so a bad value is stored as
+ * no price and can never stop the plan's other facts from being written.
+ */
+export function centsOf(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value > 0 && value <= MOST_CENTS ? value : null;
+}
+
 /**
  * The facts to store for the plan that governs, given what the record held before. `subscription` is null when Stripe
  * lists no plan at all, and the facts are then all null. See the header for each rule.
@@ -207,6 +239,10 @@ export function paidFactsFrom(subscription: StripeSubscriptionLike | null, store
   const held = storedTier(stored, subscription.id);
   const atStripe = tierOfSubscription(subscription);
   const tier = rank(atStripe) > rank(held) && invoice?.status !== "paid" ? held : atStripe;
+  // The price belongs to the tier. With no tier stored there is no price to store. Where the tier is held back, so is
+  // the price the record held for this plan. Otherwise it is the figure on the plan's own price at Stripe.
+  const heldBack = tier !== atStripe;
+  const amountCents = tier === null ? null : centsOf(heldBack ? stored?.amountCents : item?.price.unit_amount);
 
   const periodEnd = item?.current_period_end ?? null;
   const ending = subscription.cancel_at ?? (subscription.cancel_at_period_end ? periodEnd : null);
@@ -227,5 +263,6 @@ export function paidFactsFrom(subscription: StripeSubscriptionLike | null, store
     periodEnd: dateOf(periodEnd),
     cancelAt: dateOf(cancelAt),
     pastDueSince,
+    amountCents,
   };
 }

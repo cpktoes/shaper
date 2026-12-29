@@ -88,7 +88,14 @@ export function subscriptionLike(subscription: Stripe.Subscription): StripeSubsc
       data: subscription.items.data.map((item) => ({
         current_period_start: item.current_period_start,
         current_period_end: item.current_period_end,
-        price: { product: idOf(item.price.product), recurring: item.price.recurring ? { interval: item.price.recurring.interval } : null },
+        // The price's own id and what it charges each period (Phase 30): the figure the record keeps for a plan is
+        // this one, so an early user's half price is stored as it is. Nothing else of the price rides along.
+        price: {
+          id: item.price.id,
+          unit_amount: item.price.unit_amount ?? null,
+          product: idOf(item.price.product),
+          recurring: item.price.recurring ? { interval: item.price.recurring.interval } : null,
+        },
       })),
     },
   };

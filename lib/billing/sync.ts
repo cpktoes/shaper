@@ -10,7 +10,9 @@
  *    Stripe is asked (29-REVIEW WR-04), so the stamp says as nearly as it can when Stripe was asked, and a read that
  *    was slow to find its record is not stamped older than the answer it holds.
  * 2. Ask Stripe for every plan the customer has ever had, each with its latest invoice.
- * 3. Pick the plan that governs, and turn it into the facts to store (`plan-state.ts` holds both rules).
+ * 3. Pick the plan that governs, and turn it into the facts to store (`plan-state.ts` holds both rules). What the plan
+ *    really charges is one of them (Phase 30): the figure on the plan's own price at Stripe, written beside the rest in
+ *    the one guarded write of step 4, so an early user's half price is stored as it is charged.
  * 4. Write them, only where the record was last written from an earlier read (`lib/db/billing-writes.ts`). So two
  *    reads that cross can only end with the newer one stored.
  * 5. Tell the founder what that write changed (plan 29-04, D-09): a new plan, a move up, a cancellation, a second
@@ -136,6 +138,7 @@ function factsOfRow(row: BillingRow): PaidFacts {
     periodEnd: row.paidPeriodEnd,
     cancelAt: row.paidCancelAt,
     pastDueSince: row.pastDueSince,
+    amountCents: row.paidAmountCents,
   };
 }
 
@@ -178,6 +181,7 @@ export async function syncFromStripe(deps: SyncDeps, stripeCustomerId: string): 
     paidTier: before.paidTier,
     paidStatus: before.paidStatus,
     pastDueSince: before.pastDueSince,
+    amountCents: before.paidAmountCents,
   });
   const live = countedPlans(subscriptions);
 
