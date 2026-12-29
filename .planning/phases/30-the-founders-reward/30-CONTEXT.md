@@ -1,0 +1,95 @@
+# Phase 30: The Early Users' Reward - Context
+
+**Gathered:** 2026-12-29
+**Status:** Ready for planning
+**Source:** the founder's rulings of 2026-12-20 to 2026-12-29 (REQUIREMENTS.md, 24-CONTEXT.md, his messages of 2026-12-29). No separate
+discussion was held: he wants to charge as soon as it can be done right.
+
+<domain>
+## Phase Boundary
+
+Everyone with an account before launch day is an early user (the code and these pages say "founding shaper" or "founders' price"; **the
+screen says "early user"**, never "founder", which is also the site's owner). They get GOOD free for a month from launch day, with no
+card, then half price for as long as their plan never lapses, and they keep every board. All of it is built behind the switch, with
+Stripe's test money. Nothing goes live in this phase.
+
+Requirements: FOUND-01 to FOUND-05 and GRANT-03. Not here: the notice email and the terms (Phase 31), the switch and live Stripe (Phase 32),
+AFTER-06 (30 days to come back) and AFTER-07 (a mark on their boards).
+</domain>
+
+<decisions>
+## Implementation Decisions
+
+### Ruled by the founder
+- **D-01: The free month starts on launch day for everyone** and ends on one date. (2026-12-29: "launch day for everyone")
+- **D-02: GOOD or EPIC can be started at half price until 60 days after launch day,** one date for both. After it, an early user who has
+  not started pays the normal price. (2026-12-29: "keep the 60 days", "same 60 days for GOOD"; this settles FOUND-03's and the
+  roadmap's open question)
+- **D-03: Half price is $3 a month or $24 a year for GOOD, $7.50 a month or $60 a year for EPIC,** as four prices of their own in Stripe,
+  offered by the server alone and only to an early user. (24-CONTEXT D-08, D-09)
+- **D-04: Half price lasts as long as the plan never lapses.** A failed card keeps it through the 14 days. (FOUND-04; "for as long as they
+  stay signed up on a paid tier")
+- **D-05: The free month is the app's own record, not a Stripe trial.** No checkout, no card, nothing to press. (24-CONTEXT D-10)
+- **D-06: An early user can start paying before the free month ends.** (24-CONTEXT D-11, "Start paying now")
+- **D-07: Every board saved before launch is kept, even past the plan's number.** Phase 28 built this for everybody; prove it holds here.
+  (FOUND-05)
+- **D-08: The shapers he marked Pro by hand keep EPIC for nothing, with no end date.** (26-CONTEXT) They are early users too, so if one is
+  ever taken off that mark they are owed the early user's price inside the 60 days.
+- **D-09: He runs every step on production himself,** and the backfill reads its count back. No agent does.
+
+### Defaults he was not asked about
+He is told of them, sees them at his look, and may overturn any.
+- **D-10:** An early user on half-price GOOD who moves up inside the 60 days pays half price for EPIC; after the 60 days, moving up is at
+  EPIC's normal price, and the window says so before they agree.
+- **D-11:** Paying during the free month starts the plan, and its charge, that day. The button says so. The rest of the free month is given up.
+- **D-12:** The free month shows in Your plan ("free until" its day, and the half price with its own last day), on the pricing page, and as one
+  dismissible strip in the last 7 days. After it ends, the pricing page and Your plan go on showing half price until the 60-day date. No email.
+- **D-13:** The dates are worked out once from one launch moment, held in one place, and every screen reads them from there. Days are shown in the
+  shaper's own time zone, as the renewal day already is.
+- **D-14:** An account made after the launch moment is never an early user, and deleting an account and signing up again does not make one.
+- **D-15:** The refund rule and the agreement window are the same for an early user, at the price they really pay.
+- **D-16:** If prices rise later, what "half" means then is decided then, with 30 days' notice. No screen promises that a price never changes.
+
+### Claude's Discretion
+- How launch day is recorded (a setting, a row, or the backfill's own argument), so long as it is one moment, the founder sets it, and a wrong or
+  missing value gives nobody anything by mistake and takes nothing away from a paying shaper.
+- How "never lapsed" is worked out from what the account record already holds.
+
+### Speed
+Fewest plans that do it properly. Leave out nothing about money, security, tests or his look.
+</decisions>
+
+<canonical_refs>
+## Canonical References
+
+- `.planning/REQUIREMENTS.md`, FOUND-01 to FOUND-05, GRANT-03, AFTER-06, AFTER-07
+- `.planning/ROADMAP.md`, Phase 30
+- `.planning/phases/24-stripe-confirmed-and-set-up-in-test-mode/24-STRIPE-ANSWERS.md`, section 9 (the recipe, "What Phase 30 must still decide") and section 11
+- `.planning/phases/24-stripe-confirmed-and-set-up-in-test-mode/24-CONTEXT.md`, D-08 to D-12, D-19
+- `.planning/phases/29-paying-checkout-managing-a-plan-and-the-emails/29-CONTEXT.md`, `29-SANDBOX.md` (how Stripe's pages really behave: moving up
+  through the confirm page, the card on the plan's own page), `29-REVIEW.md`, `29-SECURITY.md`
+- `.planning/phases/25-one-tier-table-behind-every-check/25-CONTEXT.md` and `25-GO-LIVE-CHECKLIST.md` (the account record and the move script)
+- To-dos: `2026-12-21-founders-portal-choices-after-day-60.md`, `2026-12-25-founders-price-list-follow-every-import.md`,
+  `2026-12-28-what-the-paying-phase-leaves-for-go-live.md`, `2026-12-29-the-launch-email-to-early-users.md`
+- `CLAUDE.md`, Database: additive changes migrate production first, and the founder runs it
+</canonical_refs>
+
+<code_context>
+## Existing Code Insights
+
+- `lib/billing/founders-guard.ts`: which price an early user is offered (`none`, `low-only`, `low-and-high`). Its `low-only` after day 60 predates
+  D-02 and must change: after the 60 days a **new** start is at normal prices, while a plan already running at half price goes on.
+- `lib/billing/portal-configs.ts`, `scripts/stripe-catalog.ts`: two portal setups for each price set. Since Phase 29 the app opens only the setups with
+  plan changes off, and moving up goes through the app's own window and Stripe's confirm page (`lib/billing/move-up.ts`).
+- `lib/billing/checkout.ts`, `billing-copy.ts` (`agreementWords`, the words' version), `app/actions/billing.ts`: buying. Today only normal prices.
+- `lib/entitlements/reader.ts`: a grant with an end date already works (`grantTier`, `grantEndsAt`); a paid plan and a grant take the better.
+- `account_entitlements` and `scripts/move-hand-marks.ts`: the record, and a script with `--check` to model the backfill on.
+- `components/pricing/*`, `components/account/your-plan-page.tsx`, `components/design/card-failed-strip.tsx`: where the reward shows.
+</code_context>
+
+<deferred>
+## Deferred Ideas
+
+- AFTER-06, 30 days to come back at half price, wanted before the first early user can lapse. AFTER-07, a mark in the Shop.
+- Discount codes (their own to-do).
+</deferred>
