@@ -119,7 +119,7 @@ Done on shaper C (`cus_VqzrFvY1rpSuTb`, EPIC by the month, Germany), not on A: t
 ~/.stripe/bin/stripe subscriptions update <plan id> -d "billing_cycle_anchor[type]=now" -d proration_behavior=always_invoice -d payment_behavior=allow_incomplete
 ```
 
-The tool's `renew` needs mending before the second sitting (29-09 uses it on a plan bought minutes before).
+The tool's `renew` was mended in plan 29-06 and tried by the founder the same day on A, billed hours before: it moved A from EPIC by the month to EPIC by the year, and Stripe made a bill of 105.02 and charged it to 4242 at once. So it makes a real bill at any age of a monthly plan. Seeing that bill fail is for the second sitting (29-09), with the plan's own card changed to 0341 first.
 
 What he saw:
 
