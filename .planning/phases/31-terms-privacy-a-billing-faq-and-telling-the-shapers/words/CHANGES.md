@@ -141,6 +141,10 @@ The national "click to cancel" rule was struck down in 2025, and the old rule wa
 
 ## Yours to decide
 
+**Answered 2026-12-29 ("yes to the first three, no lawyer"):** 1, a week, with the terms line in the window first. 2, the suggested words.
+6, yes: unused time is refunded if the site ever closes, and it is now in the terms draft (sections 8 and 9). 3, no lawyer: the address
+question stays open, and Stripe can be asked for nothing. 4, 5, 7 and 8 stand as suggested unless he says otherwise.
+
 1. **Notice: a week or 14 days?** Suggest a week, with the terms line added to the window first. If that line slips, use 14 days.
 2. **The words beside the box.** Now: "I agree, and I ask for my plan to start now." Suggest: "I agree that my plan renews until I cancel, and I ask for it to start now." The law asks for a yes to the renewing itself.
 3. **Your address on the site.** You didn't ask about this one. California's rules for selling online seem to want your legal name, refund policy and full street address shown before payment ([section 17538](https://california.public.law/codes/business_and_professions_code_section_17538)). Another asks for a name, address and phone number, and the state's complaint office ([Civil Code 1789.3](https://california.public.law/codes/civil_code_section_1789.3)). The terms give your town and ZIP only. I'm not sure how these apply when Stripe takes the payment. Suggest: ask Stripe, and pay a lawyer for one hour on this before launch. A PO box alone doesn't seem to be enough; a private mailbox may be.

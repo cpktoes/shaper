@@ -35,7 +35,7 @@ with the table, etc. Basically the pricing page."
 What it found that shapes the launch:
 
 - **The terms promise 14 days' notice before a meaningful change to them** (`content/legal/terms.md`, section 13). So the new terms
-  and the notice come first. The terms already say some features may need a paid plan and may change at any time (sections 3 and 8), so launch day itself may not need the 14 days; the changed terms do. Put to the founder 2026-12-29: about a week's notice, with the new terms reaching existing accounts 14 days after the notice and a buyer agreeing to them on buying. His answer is awaited.
+  and the notice come first. The terms already say some features may need a paid plan and may change at any time (sections 3 and 8), so launch day itself may not need the 14 days; the changed terms do. Put to the founder 2026-12-29: about a week's notice, with the new terms reaching existing accounts 14 days after the notice and a buyer agreeing to them on buying. **He agreed the same day**; the payment window names the terms first (Phase 30, D-17).
 - **The privacy page promises no marketing email unless a shaper opts in** (line 37), and nobody has been asked. The full email is
   partly an advert. So the plain notice goes out (his ruling, below).
 - /pricing is "not found" until the switch is on, so a link to it is dead before launch day.

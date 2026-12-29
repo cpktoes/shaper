@@ -47,6 +47,12 @@ the public pages know nothing of it yet.
 - [ ] **The terms and the 30 days.** The agreement now promises at least 30 days' notice of a price change. Nothing in the app
       sends one: the founder writes to everyone on a plan before he raises a price.
 
+- [ ] **The address on the site.** California's rules for online sellers may want a full street address, and perhaps a phone number, shown
+      before payment; the terms show a town and ZIP. The founder decided against a lawyer (2026-12-29). Ask Stripe whether its checkout or
+      receipt already covers this as merchant of record, then he decides. Quoted in Phase 31's `words/CHANGES.md`, decision 3.
+- [ ] **A price rise or a cut to a plan is not built.** The terms will promise 30 days' email and that a cut waits for each shaper's renewal.
+      Neither may be done until it is.
+
 ## Phase 32: the live Stripe account
 
 The founder does each of these, in Stripe's live dashboard. They are the sandbox's settings again (`29-SANDBOX.md`, Settings).

@@ -101,7 +101,7 @@ Progress: [███████░░░] 67% (v1.8, 6 of 9 phases)
 
 ### Decisions
 
-- **2026-12-29, telling the early users (the founder):** a plain notice with no offer, to everyone, with his home address; the half price is shown in the app and on /pricing. The free month starts on launch day for everyone; either plan starts at half price until 60 days after launch. The terms ask for 14 days' notice of a change to them; how long before launch the notice goes out is being asked (a week or 14 days). Half price, once started, lasts while the plan never lapses.
+- **2026-12-29, telling the early users (the founder):** a plain notice with no offer, to everyone, with his home address; the half price is shown in the app and on /pricing. The free month starts on launch day for everyone; either plan starts at half price until 60 days after launch. The terms ask for 14 days' notice of a change to them; he agreed to about a week between the notice and launch day, once the payment window names the terms. The box says the plan renews (D-18). If the site ever closes, unused time is refunded. No lawyer. Half price, once started, lasts while the plan never lapses.
 - **2026-12-27, the shorter road to charging (the founder):** seven things wait until just after launch (AFTER-01 to AFTER-07 in REQUIREMENTS.md) and founders get 1 free month, not 3. Phase 31's words are drafted while Phase 29 is built.
 
 **Phase 15 — The Board Rack (2026-10-05 → 10-06, live 10-06):**
