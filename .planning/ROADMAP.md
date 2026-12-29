@@ -556,29 +556,34 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 
 *Shortened by the founder on 2026-12-27: 1 free month, not 3; the Founder mark and the 30 days to come back wait until just after launch (AFTER-06, AFTER-07). Settled 2026-12-29 by the founder: the free month starts on launch day for everyone, and either plan can be started at half price until the same day, 60 days after launch; after that, full price.*
 
-**Plans**: 7 plans, in 5 waves (planned 2026-12-29; no UI-SPEC, as in 27, 28 and 29; never more than two plans at once; it stops once, at the end, for the founder's test-money sitting; the window's terms line and the new words beside the box, D-17 and D-18, are built here for every buyer)
+**Plans**: 9 plans, in 6 waves (planned 2026-12-29, revised the same day after the plan check; no UI-SPEC, as in 27, 28 and 29; never more than two plans at once; it stops once, at the end, for the founder's test-money sitting; the window's terms line and the new words beside the box, D-17 and D-18, and the seller's name and address, D-19, are built here for every buyer; his own account is never charged, D-21)
 
 **Wave 1**
 
-- [ ] 30-01-PLAN.md — An early user has the GOOD plan free, sees the day it ends, starts paying at $3 a month and comes back on it
+- [ ] 30-01-PLAN.md — The record and the rule: one launch moment on each account, and the free month and the 60 days worked out from it in one place
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 30-02-PLAN.md — The script the founder runs to mark the early users, with a look first and a read-back; what he does at go-live
-- [ ] 30-03-PLAN.md — A half-price plan on every road: its real price stored and shown, moving up, refunds, deleted accounts, and who is offered which price at every door
+- [ ] 30-02-PLAN.md — An early user has the GOOD plan free, sees the day it ends, starts paying at $3 a month and comes back on it
+- [ ] 30-03-PLAN.md — A half-price plan's real price stored, shown in Your plan and told to the founder; refunds, deleted accounts and renewals proved
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 30-04-PLAN.md — The window before payment, for every buyer: the Terms of Service line and the words that say the plan renews; every early user's window
-- [ ] 30-05-PLAN.md — The pricing page, Your plan and the last week's strip for an early user; the free month ending with every board kept
+- [ ] 30-04-PLAN.md — Moving up at the right price, Your plan handed its early facts, and who is offered which price at every door
+- [ ] 30-05-PLAN.md — The script the founder runs to mark the early users, with a look first and a read-back; his own plan untouched; what he does at go-live
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 30-06-PLAN.md — Every new word on one page, the walk sheet, the go-live list and the phase gate
+- [ ] 30-06-PLAN.md — The window before payment, for every buyer: the Terms of Service line, the words that say the plan renews, and who is selling; every early user's window
+- [ ] 30-07-PLAN.md — The pricing page, Your plan and the last week's strip for an early user; the free month ending with every board kept
 
-**Wave 5** *(blocked on Wave 4 completion, the code review, the security check and the built-site run)*
+**Wave 5** *(blocked on Wave 4 completion)*
 
-- [ ] 30-07-PLAN.md — The founder's sitting: half price bought and moved up with test money
+- [ ] 30-08-PLAN.md — Every new word on one page, the walk sheet, the go-live list and the phase gate
+
+**Wave 6** *(blocked on Wave 5 completion, the code review, the security check and the built-site run)*
+
+- [ ] 30-09-PLAN.md — The founder's sitting: half price bought and moved up with test money
 
 **UI hint**: yes
 

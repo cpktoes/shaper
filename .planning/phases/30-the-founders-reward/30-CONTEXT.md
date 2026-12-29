@@ -43,8 +43,23 @@ AFTER-06 (30 days to come back) and AFTER-07 (a mark on their boards).
   ticked box are not lost. Changing the terms' date then changes the words' version, on purpose. (2026-12-29: "yes to the first three";
   the notice to shapers waits for this line)
 - **D-18: The words beside the box say that the plan renews.** For a first plan: "I agree that my plan renews until I cancel, and I ask for
-  it to start now." For every buyer. The move-up window's box takes the matching sentence, proposed in plan 30-04 and his to mark up: "I
+  it to start now." For every buyer. The move-up window's box takes the matching sentence, proposed in plan 30-06 and his to mark up: "I
   agree that my EPIC plan renews until I cancel, and I ask for it to start now." (2026-12-29: "yes to the first three")
+- **D-19: Both payment windows show every buyer the seller's legal name and full street address.** A line of its own above the box, no
+  smaller than the price, with a line on how to get it by email (California's section 17538(d), as he read it; no lawyer). The name and
+  the address come from two server settings he fills in himself: his home address at first and a private mailbox's later, so changing the
+  settings must be all it takes, with no code change, no change to the words' version and nobody asked to agree again. That keeps the line
+  outside the words that are stored and versioned. It is a home address, so: never in the repository, a test, a picture, a log or an
+  error, and sent to a browser only for an open payment window, never in a public page's HTML or a file everyone downloads. With nothing
+  set, a development copy says so and goes on working; a live site sells nothing until it is set. (2026-12-29: "home address at first.
+  Need money then can add a mailbox and change the address later")
+- **D-20: An early user whose plan ends inside the 60 days can start again at half price until the 60-day date.** A plan that has ended is
+  a new purchase like any other, so after that date it is at the normal price, as D-02 says. (2026-12-29: "yes to half price restart")
+- **D-21: His own account is never charged.** It holds EPIC with no end date as the site owner's grant (Phase 25). The marking script, the
+  hand-marks script and the free month never touch or shorten that grant; no screen urges him to pay and the server sells that account
+  nothing; and launch day's read-back shows his row is still EPIC with no end date. The real-money purchase on launch day is made from a
+  separate new account at the normal price, and then refunded. (2026-12-29: "My own account should not be charged at all. i want to give
+  myself a free slot")
 
 ### Defaults he was not asked about
 He is told of them, sees them at his look, and may overturn any.
