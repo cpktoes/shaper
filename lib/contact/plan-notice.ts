@@ -15,6 +15,10 @@
  * **Where there is no mail key nothing is sent**, the same rule and the same key as the sign-up note: only the live
  * site holds Resend's key. On a computer, in a preview and under the browser suite a plan change sends no email.
  *
+ * **A refund's or a dispute's note says what really became of the plan** (29-REVIEW CR-01): ended by this message,
+ * already ended before it, or not found at all, in which case NO PLAN WAS ENDED and the note sends the founder to
+ * Stripe to cancel whatever is still running.
+ *
  * What a note carries: the kind of change, the plan's name and how often it is paid, the shaper's name and email
  * where they could be looked up, Stripe's own customer id (it is what the founder searches Stripe's dashboard by),
  * and when, in Pacific time. Never the account's own id here, a card, an amount or a key. This file logs nothing
@@ -66,6 +70,31 @@ export const PLAN_NOTICE_COPY = {
       intro: "A shaper's bank has disputed the charge for a plan, so that plan has been ended. The dispute is in Stripe's dashboard.",
     },
   },
+  /**
+   * A refund's and a dispute's words when the plan was NOT ended by the message (29-REVIEW CR-01). The words above are
+   * true only when it was. "already-ended": the plan was found and had ended before. "not-found": no plan could be
+   * found for the charge, nothing was ended, and the founder must look: it is said in the subject too.
+   */
+  planFates: {
+    refunded: {
+      "already-ended": { subject: "refunded", intro: "A charge was refunded in full on Shaper Assistant. The plan it paid for had already ended." },
+      "not-found": {
+        subject: "refunded, NO PLAN WAS ENDED",
+        intro: "A charge was refunded in full on Shaper Assistant. NO PLAN WAS ENDED. Look at this customer in Stripe and cancel any plan still running.",
+      },
+    },
+    disputed: {
+      "already-ended": {
+        subject: "charge disputed",
+        intro: "A shaper's bank has disputed the charge for a plan. That plan had already ended. The dispute is in Stripe's dashboard.",
+      },
+      "not-found": {
+        subject: "charge disputed, NO PLAN WAS ENDED",
+        intro:
+          "A shaper's bank has disputed a charge on Shaper Assistant. NO PLAN WAS ENDED. Look at this customer in Stripe and cancel any plan still running. The dispute is in Stripe's dashboard.",
+      },
+    },
+  },
 } as const satisfies { kinds: Record<PlanChangeKind, { subject: string; intro: string }>; [other: string]: unknown };
 
 /** Stripe's customer ids are `cus_` and plain letters and digits. Anything else is left out of a note rather than printed. */
@@ -84,11 +113,23 @@ function planText(change: PlanChange): string | null {
   return interval === null ? named : `${named}, ${interval}`;
 }
 
+/**
+ * The subject word and first line for a change. A refund or a dispute says the plan was ended only when the message
+ * ended it. Any other answer, and a change that does not say, gets the words that claim no ending: for one that does
+ * not say, the cautious ones that send the founder to look.
+ */
+function wordsFor(change: PlanChange): { subject: string; intro: string } {
+  const copy = PLAN_NOTICE_COPY;
+  if (change.kind !== "refunded" && change.kind !== "disputed") return copy.kinds[change.kind];
+  if (change.planFate === "ended") return copy.kinds[change.kind];
+  return copy.planFates[change.kind][change.planFate === "already-ended" ? "already-ended" : "not-found"];
+}
+
 /** The exact Resend request: text only (never an `html` key), to support@, reply_to the shaper when their address is usable. */
 export function buildPlanNotice(change: PlanChange, who: PlanNoticeWho, nowMs: number): ResendSendBody {
   const copy = PLAN_NOTICE_COPY;
-  const words = Object.hasOwn(copy.kinds, change.kind) ? copy.kinds[change.kind] : undefined;
-  if (words === undefined) throw new Error("plan note: a kind of change with no words");
+  if (!Object.hasOwn(copy.kinds, change.kind)) throw new Error("plan note: a kind of change with no words");
+  const words = wordsFor(change);
 
   const plan = planText(change);
   const name = capped(oneLine(who.name ?? ""), CONTACT_LIMITS.nameMax);

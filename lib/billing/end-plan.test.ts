@@ -37,7 +37,7 @@ describe("endPlanOfCharge: the plan a charge paid for is ended, and only that on
     const plan = fake.stripe.addSubscription(customerId);
     const charge = fake.stripe.addCharge(customerId, { subscription: plan });
 
-    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "ended", subscriptionId: plan.id, tier: "low", interval: "month" });
+    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "ended", planFound: true, subscriptionId: plan.id, tier: "low", interval: "month" });
     expect(plan.status).toBe("canceled");
     expect(plan.ended_at).not.toBeNull();
     expect(endingCalls(fake.calls)).toEqual(["stripe.subscriptionOfCharge", "stripe.planOf", "stripe.cancelSubscriptionNow"]);
@@ -55,7 +55,7 @@ describe("endPlanOfCharge: the plan a charge paid for is ended, and only that on
     const { fake, customerId } = account();
     const plan = fake.stripe.addSubscription(customerId);
     const charge = fake.stripe.addCharge(customerId, { subscription: null, paymentIntent: null });
-    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "nothing-to-end", subscriptionId: null, tier: null, interval: null });
+    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "nothing-to-end", planFound: false, subscriptionId: null, tier: null, interval: null });
     expect(endingCalls(fake.calls)).toEqual([]);
     expect(plan.status).toBe("active");
   });
@@ -64,7 +64,7 @@ describe("endPlanOfCharge: the plan a charge paid for is ended, and only that on
     const { fake, customerId } = account();
     const plan = fake.stripe.addSubscription(customerId);
     const charge = fake.stripe.addCharge(customerId, { subscription: null });
-    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "nothing-to-end", subscriptionId: null, tier: null, interval: null });
+    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "nothing-to-end", planFound: false, subscriptionId: null, tier: null, interval: null });
     expect(endingCalls(fake.calls)).toEqual(["stripe.subscriptionOfCharge"]);
     expect(plan.status).toBe("active");
   });
@@ -73,7 +73,7 @@ describe("endPlanOfCharge: the plan a charge paid for is ended, and only that on
     const { fake, customerId } = account();
     const plan = fake.stripe.addSubscription(customerId, { status });
     const charge = fake.stripe.addCharge(customerId, { subscription: plan });
-    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "nothing-to-end", subscriptionId: plan.id, tier: "low", interval: "month" });
+    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "nothing-to-end", planFound: true, subscriptionId: plan.id, tier: "low", interval: "month" });
     expect(endingCalls(fake.calls)).toEqual(["stripe.subscriptionOfCharge", "stripe.planOf"]);
   });
 
@@ -85,12 +85,12 @@ describe("endPlanOfCharge: the plan a charge paid for is ended, and only that on
     expect((await endPlanOfCharge(ends(fake), charge)).outcome).toBe("nothing-to-end");
   });
 
-  it("a plan Stripe no longer has counts as done", async () => {
+  it("a plan Stripe cannot show ends nothing, and is told apart from one that had already ended: no plan was found", async () => {
     const { fake, customerId } = account();
     const plan = fake.stripe.addSubscription(customerId);
     const charge = fake.stripe.addCharge(customerId, { subscription: plan });
     fake.stripe.subscriptions.length = 0;
-    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "nothing-to-end", subscriptionId: plan.id, tier: null, interval: null });
+    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "nothing-to-end", planFound: false, subscriptionId: plan.id, tier: null, interval: null });
     expect(endingCalls(fake.calls)).toEqual(["stripe.subscriptionOfCharge", "stripe.planOf"]);
   });
 
@@ -107,7 +107,7 @@ describe("endPlanOfCharge: the plan a charge paid for is ended, and only that on
         return cancel(id);
       },
     };
-    expect(await endPlanOfCharge({ ending: racing }, charge)).toEqual({ outcome: "nothing-to-end", subscriptionId: plan.id, tier: "low", interval: "month" });
+    expect(await endPlanOfCharge({ ending: racing }, charge)).toEqual({ outcome: "nothing-to-end", planFound: true, subscriptionId: plan.id, tier: "low", interval: "month" });
   });
 
   it.each([["subscriptionOfCharge"], ["planOf"], ["cancelSubscriptionNow"]] as const)(
@@ -130,7 +130,7 @@ describe("endPlanOfCharge: the plan a charge paid for is ended, and only that on
     await syncFromStripe(fake.deps, customerId);
     expect(row()).toMatchObject({ paidTier: "high", paidPlanCount: 2 });
 
-    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "ended", subscriptionId: refunded.id, tier: "high", interval: "month" });
+    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "ended", planFound: true, subscriptionId: refunded.id, tier: "high", interval: "month" });
     expect(refunded.status).toBe("canceled");
     expect(kept.status).toBe("active");
     expect(kept.ended_at).toBeNull();

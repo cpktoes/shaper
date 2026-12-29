@@ -75,7 +75,8 @@ describe("buildPlanNotice", () => {
     ["cancelled", "cancelled", "A shaper just cancelled their plan on Shaper Assistant."],
     ["disputed", "charge disputed", "A shaper's bank has disputed the charge for a plan, so that plan has been ended. The dispute is in Stripe's dashboard."],
   ] as const)("%s: the subject names the kind and the plan, and the body says what happened", (kind, word, intro) => {
-    const body = buildPlanNotice({ kind, tier: "high", interval: "year" }, JANE, NOW_WINTER);
+    // A dispute's note says the plan was ended only when the message ended it (29-REVIEW CR-01), so the test says so.
+    const body = buildPlanNotice({ kind, tier: "high", interval: "year", planFate: "ended" }, JANE, NOW_WINTER);
     expect(body.subject).toBe(`Shaper Assistant plan: ${word} (${TIER_NAMES.high} plan, yearly)`);
     expect(body.text.split("\n")[0]).toBe(intro);
     expect(body.text).toContain(`Plan: ${TIER_NAMES.high} plan, yearly`);
@@ -98,8 +99,8 @@ describe("buildPlanNotice", () => {
   });
 
   it("a refund says whether this account was refunded before, either way", () => {
-    const first = buildPlanNotice({ kind: "refunded", tier: "low", interval: "month", refundedBefore: false }, JANE, NOW_WINTER);
-    const again = buildPlanNotice({ kind: "refunded", tier: "low", interval: "month", refundedBefore: true }, JANE, NOW_WINTER);
+    const first = buildPlanNotice({ kind: "refunded", tier: "low", interval: "month", refundedBefore: false, planFate: "ended" }, JANE, NOW_WINTER);
+    const again = buildPlanNotice({ kind: "refunded", tier: "low", interval: "month", refundedBefore: true, planFate: "ended" }, JANE, NOW_WINTER);
     expect(first.subject).toBe(`Shaper Assistant plan: refunded (${TIER_NAMES.low} plan, monthly)`);
     expect(first.text.split("\n")[0]).toBe("A charge was refunded in full on Shaper Assistant, and the plan it paid for is ended.");
     expect(first.text).toContain("Refunded before: no. This is the first refund on this account.");
@@ -109,9 +110,43 @@ describe("buildPlanNotice", () => {
     expect(buildPlanNotice(NEW_PLAN, JANE, NOW_WINTER).text).not.toContain("Refunded before");
   });
 
+  // 29-REVIEW CR-01. These used to be absent: one first line served every refund, and it said the plan was ended.
+  it("a refund's note says the plan was ended only when it was: three first lines, never one", () => {
+    const of = (planFate: PlanChange["planFate"]) => buildPlanNotice({ kind: "refunded", tier: "low", interval: "month", refundedBefore: false, planFate }, JANE, NOW_WINTER);
+    expect(of("ended").text.split("\n")[0]).toBe("A charge was refunded in full on Shaper Assistant, and the plan it paid for is ended.");
+    expect(of("already-ended").text.split("\n")[0]).toBe("A charge was refunded in full on Shaper Assistant. The plan it paid for had already ended.");
+    expect(of("already-ended").subject).toBe(`Shaper Assistant plan: refunded (${TIER_NAMES.low} plan, monthly)`);
+    expect(of("not-found").text.split("\n")[0]).toBe(
+      "A charge was refunded in full on Shaper Assistant. NO PLAN WAS ENDED. Look at this customer in Stripe and cancel any plan still running.",
+    );
+    expect(of("not-found").subject).toBe(`Shaper Assistant plan: refunded, NO PLAN WAS ENDED (${TIER_NAMES.low} plan, monthly)`);
+    for (const fate of ["already-ended", "not-found"] as const) expect(of(fate).text).not.toMatch(/is ended|has been ended/);
+  });
+
+  it("a dispute's note the same: ended, already ended, or NO PLAN WAS ENDED with where to look", () => {
+    const of = (planFate: PlanChange["planFate"]) => buildPlanNotice({ kind: "disputed", tier: null, interval: null, planFate }, JANE, NOW_WINTER);
+    expect(of("not-found").subject).toBe("Shaper Assistant plan: charge disputed, NO PLAN WAS ENDED");
+    expect(of("not-found").text.split("\n")[0]).toBe(
+      "A shaper's bank has disputed a charge on Shaper Assistant. NO PLAN WAS ENDED. Look at this customer in Stripe and cancel any plan still running. The dispute is in Stripe's dashboard.",
+    );
+    expect(of("not-found").text).toContain(`Stripe customer: ${CUSTOMER}`);
+    expect(of("already-ended").text.split("\n")[0]).toBe("A shaper's bank has disputed the charge for a plan. That plan had already ended. The dispute is in Stripe's dashboard.");
+    for (const fate of ["already-ended", "not-found"] as const) expect(of(fate).text).not.toMatch(/is ended|has been ended/);
+  });
+
+  it("a refund or a dispute that does not say what became of the plan never claims an ending: it sends the founder to look", () => {
+    for (const kind of ["refunded", "disputed"] as const) {
+      const body = buildPlanNotice({ kind, tier: "low", interval: "month" }, JANE, NOW_WINTER);
+      expect(body.subject, kind).toContain("NO PLAN WAS ENDED");
+      expect(body.text, kind).not.toMatch(/is ended|has been ended/);
+    }
+  });
+
   it("a plan that is not known is said to be not known, and no name is made up for it", () => {
-    const body = buildPlanNotice({ kind: "refunded", tier: null, interval: null, refundedBefore: false }, JANE, NOW_WINTER);
-    expect(body.subject).toBe("Shaper Assistant plan: refunded");
+    // The wrong words this test pinned (29-REVIEW CR-01): a refund with no plan known read "refunded", with a first
+    // line saying its plan was ended. With no plan found it now says so in the subject.
+    const body = buildPlanNotice({ kind: "refunded", tier: null, interval: null, refundedBefore: false, planFate: "not-found" }, JANE, NOW_WINTER);
+    expect(body.subject).toBe("Shaper Assistant plan: refunded, NO PLAN WAS ENDED");
     expect(body.text).toContain("Plan: (not known)");
     const half = buildPlanNotice({ kind: "new-plan", tier: "high", interval: null }, JANE, NOW_WINTER);
     expect(half.text).toContain(`Plan: ${TIER_NAMES.high} plan\n`);

@@ -14,6 +14,10 @@
  * that was no plan's bill all count as nothing left to end, so Stripe's message can arrive twice. Any other failure
  * from Stripe is thrown, so the caller can ask for the message again.
  *
+ * **Nothing to end is not one thing** (29-REVIEW CR-01). A plan that was found and had already ended is settled. A
+ * charge whose plan could not be found at all is not: a plan may still be running. `EndedPlan.planFound` tells the two
+ * apart, so the founder's note never says a plan was ended when none was.
+ *
  * This file decides nothing about whether a refund was due. That rule is the founder's, applied by hand in Stripe's
  * dashboard (D-07). By the time a message reaches here the money has already gone back.
  *
@@ -53,6 +57,12 @@ export interface PlanEndingStripe {
 export interface EndedPlan {
   /** "ended": this call cancelled it. "nothing-to-end": there was no plan, or it had already ended. */
   outcome: "ended" | "nothing-to-end";
+  /**
+   * False when the road from the charge to its plan found no plan: a charge with no payment Stripe names, a payment
+   * that paid no plan's bill, or a plan Stripe cannot show. Nothing was ended then, and a plan may still be running.
+   * True with "nothing-to-end" means the plan was found and had already ended.
+   */
+  planFound: boolean;
   /** The plan the charge paid for, where Stripe names one. */
   subscriptionId: string | null;
   /** That plan's own tier and how often it is paid, where Stripe still has it. For the founder's note. */
@@ -70,7 +80,7 @@ const INTERVALS: readonly BillingInterval[] = ["month", "year"];
 
 /** Ends the plan a charge paid for. See the header. */
 export async function endPlanOfCharge(deps: { ending: PlanEndingStripe }, charge: ChargeLike): Promise<EndedPlan> {
-  const nothing: EndedPlan = { outcome: "nothing-to-end", subscriptionId: null, tier: null, interval: null };
+  const nothing: EndedPlan = { outcome: "nothing-to-end", planFound: false, subscriptionId: null, tier: null, interval: null };
   if (charge.paymentIntent === null) return nothing;
 
   const subscriptionId = await deps.ending.subscriptionOfCharge(charge.paymentIntent);
@@ -82,6 +92,7 @@ export async function endPlanOfCharge(deps: { ending: PlanEndingStripe }, charge
   const item = plan.items.data[0];
   const named: EndedPlan = {
     outcome: "nothing-to-end",
+    planFound: true,
     subscriptionId,
     tier: tierOfProduct(item?.price.product),
     interval: INTERVALS.find((interval) => interval === item?.price.recurring?.interval) ?? null,
