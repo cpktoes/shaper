@@ -13,7 +13,7 @@ progress:
   total_phases: 9
   completed_phases: 5
   total_plans: 62
-  completed_plans: 56
+  completed_plans: 57
   percent: 56
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 ## Current Position
 
 Phase: 29 (Paying — Checkout, Managing a Plan and the Emails) — EXECUTING
-Plan: 7 of 11 (29-01 to 29-05, 29-07 and 29-11 done; 29-06 and 29-12 under way)
+Plan: 8 of 11 (29-01 to 29-07 and 29-11 done; 29-12, the failed-card strip, under way)
 Status: Executing Phase 29
 Last activity: 2026-12-28 — Phase 28 complete (28-UAT.md, 6 of 6); Phase 29's first test-money sitting started
 
