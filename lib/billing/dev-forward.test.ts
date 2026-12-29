@@ -559,6 +559,22 @@ describe("runDevForward: what stops it before anything is started", () => {
     expect(said).toEqual(["Stopped. Nothing was started."]);
   });
 
+  it("Ctrl-C just as Stripe's tool answers: neither program is started", async () => {
+    let interrupt!: () => void;
+    const interrupted = new Promise<void>((done) => (interrupt = done));
+    const { deps, said, did } = rig({
+      interrupted,
+      printSecret: async () => {
+        interrupt();
+        await settle();
+        return { ok: true, printed: `${VALUE}\n`, complained: "" };
+      },
+    });
+    expect(await runDevForward(deps)).toBe(0);
+    expect(did).toEqual(["look for the tool", "ask about the port"]);
+    expect(said).toEqual(["Stopped. Nothing was started."]);
+  });
+
   it("what the tool printed is not shown even when it failed after printing a value", async () => {
     const { deps, said } = rig({
       printSecret: async () => ({ ok: false, printed: `${VALUE}\n`, complained: `it broke while printing ${VALUE}\n` }),

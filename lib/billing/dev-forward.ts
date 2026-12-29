@@ -445,6 +445,10 @@ export async function runDevForward(deps: DevForwardDeps): Promise<number> {
     return 1;
   }
   known.push(value);
+  if (heard.ctrlC) {
+    say(`Stopped. ${NOTHING_STARTED}`);
+    return 0;
+  }
 
   say("Starting Stripe's tool and the app. The first start takes a little while.");
 
