@@ -1,6 +1,6 @@
-import { readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PRICING_ROUTE } from "@/lib/pricing/pricing-route";
 import {
   HOME_PATH,
@@ -97,6 +97,38 @@ describe("allowedOrigin: the site a shaper is sent back to", () => {
       expect(allowedOrigin(origin)).toBe(origin);
     },
   );
+
+  // 29-REVIEW IN-03: a dev server's address is a return site only outside a production build.
+  it.each([["http://localhost:3000"], ["http://localhost:3100"], ["http://localhost:3107"], ["http://localhost:65535"]])(
+    "in a production build %s is no site at all, and the live site still is",
+    (origin) => {
+      expect(allowedOrigin(origin, true)).toBeNull();
+      expect(allowedOrigin(origin, false)).toBe(origin);
+      expect(allowedOrigin(LIVE_ORIGIN, true)).toBe(LIVE_ORIGIN);
+    },
+  );
+
+  it("left to itself it asks the build: a production build refuses localhost, anything else allows it", () => {
+    const before = process.env.NODE_ENV;
+    try {
+      vi.stubEnv("NODE_ENV", "production");
+      expect(allowedOrigin("http://localhost:3000")).toBeNull();
+      expect(allowedOrigin(LIVE_ORIGIN)).toBe(LIVE_ORIGIN);
+      for (const build of ["development", "test"]) {
+        vi.stubEnv("NODE_ENV", build);
+        expect(allowedOrigin("http://localhost:3000"), build).toBe("http://localhost:3000");
+      }
+    } finally {
+      vi.unstubAllEnvs();
+      expect(process.env.NODE_ENV).toBe(before);
+    }
+  });
+
+  it("the build is read in the literal form Next writes in when it builds, never through a variable", () => {
+    const source = readFileSync(resolve(process.cwd(), "lib/billing/return-path.ts"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(source).toMatch(/productionBuild: boolean = process\.env\.NODE_ENV === "production"/);
+    expect(source.match(/process\.env/g)).toHaveLength(1);
+  });
 
   it.each([
     ["another site", "https://evil.example"],
