@@ -10,7 +10,10 @@
  *
  * - It only reads Clerk. It lists the accounts, keeps each one's id and the time it was made, and nothing else about
  *   a person. It never reads the old Pro tag there and never changes an account.
- * - A run with `--check` writes nothing. It says, in counts and plain days, exactly what a real run would do.
+ * - A run with `--check` writes nothing. With a first moment or a move typed, it says, in counts and plain days,
+ *   exactly what that run would do. Typed on its own once the record holds its launch moment, it is the read-back: it
+ *   fails, with exit code 1, when an account made before the moment is not marked or a plan from the old Pro tag has
+ *   no end date or ends at another instant.
  * - A real run is one batch, written together or not at all. It writes two columns and no other:
  *     1. the launch moment, onto the record of every account made before that moment that has none (a new row holding
  *        only the account and the moment, or the moment written onto a row that exists and holds none);
@@ -66,6 +69,7 @@ import {
   type EarlyAccount,
   type EarlyRow,
   accountsForGuards,
+  checkStage,
   creationTimeRefusal,
   earlyAccountFrom,
   earlyCheckFails,
@@ -226,7 +230,9 @@ async function main(): Promise<void> {
     return;
   }
 
-  // 7. --check: read only. Nothing below this block runs, and nothing in it writes.
+  // 7. --check: read only. Nothing below this block runs, and nothing in it writes. A check of a first moment or of
+  // a move is a look at what that run would do. A check typed on its own, of the moment the record already holds, is
+  // the read-back: it fails when anything a run must leave is missing.
   if (options.check) {
     const summary = summariseEarlyCheck({
       accounts,
@@ -235,7 +241,7 @@ async function main(): Promise<void> {
       movedFrom: verdict.movedFrom,
       slip: verdict.slip,
       production: options.production,
-      stage: "look",
+      stage: checkStage(verdict.kind),
       siteOwnerPlansBefore: null,
     });
     for (const line of earlyCheckLines(summary)) console.log(line);

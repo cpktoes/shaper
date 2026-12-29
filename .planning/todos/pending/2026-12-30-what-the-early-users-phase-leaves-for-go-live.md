@@ -102,8 +102,10 @@ From step 3 on, this script gives no plan for a Pro tag, whatever Clerk says. St
       `Read back from the record: everything is as it should be.`
 - [ ] Read it back once more on its own:
       `EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --check`
-      It must finish without a line that starts `FAILED`, and show `Made before the launch moment and still not
-      marked: 0`, `EPIC plans from the old Pro tag with no end date: 0`, and the line for your own plan unchanged.
+      It must end `Read back from the record: everything is as it should be.`, with no line that starts `FAILED`,
+      and show `Made before the launch moment and still not marked: 0`, `EPIC plans from the old Pro tag with no end
+      date: 0`, and the line for your own plan unchanged. Typed on its own like this, `--check` is the read-back: if
+      an account were left unmarked or an old-tag plan left with no end date, it would say `FAILED` and why.
 
 The launch moment is the instant of that real run. The old tag's plans end at that same instant, so no shaper is ever
 left with neither the old plan nor the free month. If the real run fails, nothing was written: the moment and the
@@ -126,8 +128,9 @@ public, as it will on the GOOD plan.
       `EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --move-launch-to now`
 - [ ] Then read it back:
       `EARLY_ENV_FILE=<file> npx --no-install tsx scripts/mark-early-users.ts --production --check`
-      No line that starts `FAILED`, nothing left to mark, `EPIC plans from the old Pro tag with no end date: 0`, and the
-      line for your own plan unchanged.
+      It must end `Read back from the record: everything is as it should be.`, with no line that starts `FAILED`:
+      nothing left to mark, `EPIC plans from the old Pro tag with no end date: 0`, and the line for your own plan
+      unchanged.
 
 Now everyone who had an account when the switch went on is an early user. Every early user's free month and 60 days
 end those few minutes later than step 3 set them, never earlier.

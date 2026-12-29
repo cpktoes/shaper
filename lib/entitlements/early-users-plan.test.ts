@@ -5,6 +5,7 @@ import {
   type EarlyAccount,
   type EarlyRow,
   accountsForGuards,
+  checkStage,
   creationTimeRefusal,
   earlyAccountFrom,
   earlyCheckFails,
@@ -727,6 +728,61 @@ describe("summariseEarlyCheck: what the founder is shown, before and after", () 
     expect(summary.failures).toEqual(["FAILED: accounts made before the launch moment that are still not marked: 1. Run it again."]);
     expect(earlyCheckFails(summary)).toBe(true);
     expect(earlyCheckLines(summary).at(-1)).toBe("This check FAILED. Read the lines that start with FAILED.");
+  });
+
+  describe("a check typed on its own, once the record holds its launch moment, is a read-back and fails as one", () => {
+    // Nothing typed (or the very moment the record holds): every writing run is behind it, so what a run must leave must be there.
+    const alone = (over: Partial<Parameters<typeof summariseEarlyCheck>[0]> = {}) =>
+      summariseEarlyCheck({ accounts, rows: marked, launchAt: LAUNCH, movedFrom: null, slip: false, production: true, stage: checkStage("held"), siteOwnerPlansBefore: null, ...over });
+
+    it("checkStage: the record's own moment is read back; a first moment and a move are looked at", () => {
+      expect(checkStage("held")).toBe("read-back");
+      expect(checkStage("first")).toBe("look");
+      expect(checkStage("move")).toBe("look");
+    });
+
+    it("with everything in place it passes, and says so in the read-back's own words", () => {
+      const summary = alone();
+      expect(summary.failures).toEqual([]);
+      expect(earlyCheckFails(summary)).toBe(false);
+      const lines = earlyCheckLines(summary);
+      expect(lines).toContain("Made before the launch moment and still not marked: 0");
+      expect(lines).toContain(`${TOP} plans from the old Pro tag with no end date: 0`);
+      expect(lines.at(-1)).toBe("Read back from the record: everything is as it should be.");
+      expect(lines).not.toContain("This was a look: nothing was written.");
+    });
+
+    it("an account made before the moment that is not marked fails it", () => {
+      const summary = alone({ accounts: [...accounts, made("user_missed", -MINUTE)] });
+      expect(summary.failures).toEqual(["FAILED: accounts made before the launch moment that are still not marked: 1. Run it again."]);
+      expect(earlyCheckFails(summary)).toBe(true);
+    });
+
+    it("a plan from the old Pro tag left with no end date fails it, and so does one that ends at another instant", () => {
+      const open = alone({ rows: marked.map((one) => (one.id === "user_tagged-a" ? { ...one, grantEndsAt: null } : one)) });
+      expect(open.failures).toEqual([`FAILED: ${TOP} plans from the old Pro tag that still have no end date: 1.`]);
+      expect(earlyCheckFails(open)).toBe(true);
+      const elsewhere = alone({ rows: marked.map((one) => (one.id === "user_tagged-b" ? { ...one, grantEndsAt: new Date(LAUNCH.getTime() + MINUTE) } : one)) });
+      expect(elsewhere.failures).toEqual([`FAILED: ${TOP} plans from the old Pro tag that end at some other instant than the launch moment: 1.`]);
+      expect(earlyCheckFails(elsewhere)).toBe(true);
+    });
+
+    it("an account made after the moment is nothing left to mark: the check still passes", () => {
+      const summary = alone({ accounts: [...accounts, made("user_later-still", DAY)] });
+      expect(summary.unmarked).toBe(0);
+      expect(earlyCheckFails(summary)).toBe(false);
+    });
+
+    it("the look before the first run, and the look at a move, still fail on none of these: nothing has been written for them yet", () => {
+      const first = summariseEarlyCheck({ accounts, rows: firstRows, launchAt: LAUNCH, movedFrom: null, slip: false, production: true, stage: checkStage("first"), siteOwnerPlansBefore: null });
+      expect(first.unmarked).toBeGreaterThan(0);
+      expect(first.handMarkOpen).toBe(2);
+      expect(earlyCheckFails(first)).toBe(false);
+      const later = new Date(LAUNCH.getTime() + 10 * MINUTE);
+      const move = summariseEarlyCheck({ accounts, rows: marked, launchAt: later, movedFrom: LAUNCH, slip: false, production: true, stage: checkStage("move"), siteOwnerPlansBefore: null });
+      expect(move.unmarked).toBe(1);
+      expect(earlyCheckFails(move)).toBe(false);
+    });
   });
 
   it("the same account is no failure on a look: it is what a run would mark", () => {

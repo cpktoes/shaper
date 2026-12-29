@@ -503,9 +503,25 @@ function spanText(ms: number): string {
     .join(" and ");
 }
 
+/**
+ * How a `--check` is judged, from the kind of launch moment it works with. A check that would set the first moment, or
+ * move it, is a look at what that run would do: nothing has been written for it yet, so nothing can be missing. A check
+ * of the moment the record already holds, with nothing new typed, is a read-back: every writing run is behind it, so
+ * everything a run must leave has to be there, and the check fails when it is not (an account made before the moment
+ * still not marked, a plan from the old Pro tag with no end date or ending at another instant). That is the check the
+ * founder types on its own after a run, and its exit code is what he goes by.
+ */
+export function checkStage(kind: "first" | "held" | "move"): "look" | "read-back" {
+  return kind === "held" ? "read-back" : "look";
+}
+
 /** What a look or a read-back found. Counts and days only. */
 export interface EarlySummary {
-  /** `look`: nothing was written by this run (a check). `read-back`: the fresh read at the end of a run that wrote. */
+  /**
+   * `look`: a check of what a first run or a move would do; nothing has been written for it. `read-back`: the record
+   * read against what a run must have left, either the fresh read at the end of a run that wrote or a check typed on
+   * its own once the record holds its launch moment (`checkStage`).
+   */
   stage: "look" | "read-back";
   production: boolean;
   /** The one moment this run works with. */
@@ -552,9 +568,10 @@ export interface EarlySummary {
  * changes nothing. What fails:
  *
  * - the record holds more than one launch moment;
- * - after a writing run, an account made before the moment is still not marked;
- * - after a writing run, a plan from the old Pro tag has no end date, or ends at an instant that is not the launch
- *   moment (the grant's end and the free month's start must be one instant, so nobody is left with neither);
+ * - on a read-back (after a writing run, or a check typed on its own once the record holds its moment), an account
+ *   made before the moment is still not marked;
+ * - on a read-back, a plan from the old Pro tag has no end date, or ends at an instant that is not the launch moment
+ *   (the grant's end and the free month's start must be one instant, so nobody is left with neither);
  * - on production, a marked account that was made at or after its moment (off production that is a plain note, so the
  *   founder's sitting can play a later day);
  * - on production, no account holds the site owner's own plan;

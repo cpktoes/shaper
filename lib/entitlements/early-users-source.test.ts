@@ -281,7 +281,10 @@ describe("the early users' script writes two columns, in one batch, and nothing 
     const block = CODE.slice(check, closes);
     expect(block).toMatch(/return;\s*$/);
     expect(block).not.toMatch(/\.\s*(?:insert|delete|update|batch)\s*\(/);
-    expect(block).toMatch(/stage: "look"/);
+    // What kind of check it is comes from the rules, never from a word typed here: a first moment or a move is looked
+    // at, and the record's own moment is read back and can fail (`checkStage`).
+    expect(block).toMatch(/stage: checkStage\(verdict\.kind\),\s*siteOwnerPlansBefore: null,/);
+    expect(block).not.toMatch(/stage: "(?:look|read-back)"/);
     for (const write of [/\.\s*insert\s*\(/, /\.\s*update\s*\(/, /\.\s*batch\s*\(/]) expect(CODE.search(write)).toBeGreaterThan(closes);
   });
 
