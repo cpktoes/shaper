@@ -30,6 +30,18 @@
  *   word for it is `incomplete`, nothing is in force, and a press on Continue to Payment is told so.
  * - `no-key`: a server with no Stripe key, where payment is not open.
  *
+ * **Six early users (Phase 30).** Each of these also says when the pretend shaper's launch moment was
+ * (`billingStandInLaunch`), which is what makes an account an early user; every choice above has none. What a launch
+ * moment is worth (a free month, 60 days of half price) is never decided here: the reader's own `earlyStanding` decides
+ * it, as for a real account.
+ *
+ * - `early-free`: launched ten days ago, no plan at Stripe. The free month has most of its days left.
+ * - `early-last-week`: no plan at Stripe, and a launch moment that leaves three days of the free month.
+ * - `early-after-free`: launched forty days ago, no plan at Stripe. The free month is over; the 60 days are open.
+ * - `early-after-60`: launched seventy days ago, no plan at Stripe. The free month and the 60 days are both over.
+ * - `early-good-month`: launched ten days ago, and pays for the lower plan by the month, paid up and renewing.
+ * - `early-good-late`: launched seventy days ago, and pays for the lower plan by the month, paid up and renewing.
+ *
  * The dates are counted from the start of today (by the world clock), so a choice reads the same all day and never
  * runs out, however long the suite is kept.
  *
@@ -37,7 +49,7 @@
  * that knows Stripe's SDK or its price list (`lib/billing/stripe-isolation.test.ts`).
  */
 
-import { paidStanding, type PaidStanding } from "@/lib/entitlements/reader";
+import { earlyStanding, paidStanding, type PaidStanding } from "@/lib/entitlements/reader";
 import type { PaidTierId } from "@/lib/entitlements/tier-table";
 import { AGREEMENT_WORDS_VERSION, offeredPlanOf, type PlanInterval } from "./billing-copy";
 import { PLAN_MARK_CHANGED, PLAN_MARK_WELCOME, safeReturnPath, withPlanMark, type ReturnPath } from "./return-path";
@@ -79,6 +91,14 @@ export const BILLING_STAND_IN_CHOICES = {
   stopped: { tier: "low", interval: "month", state: "stopped" },
   unfinished: "unfinished",
   "no-key": "no-key",
+  // Phase 30: six early users. What Stripe holds for each is here; when each one's launch moment was is
+  // `billingStandInLaunch`.
+  "early-free": null,
+  "early-last-week": null,
+  "early-after-free": null,
+  "early-after-60": null,
+  "early-good-month": { tier: "low", interval: "month", state: "renewing" },
+  "early-good-late": { tier: "low", interval: "month", state: "renewing" },
 } as const satisfies Record<string, StandInPlan | "unfinished" | "no-key" | null>;
 
 export type BillingStandInChoice = keyof typeof BILLING_STAND_IN_CHOICES;
@@ -154,6 +174,53 @@ export function billingStandInFacts(choice: BillingStandInChoice, now: Date): Bi
   return { ...facts, paidStatus: "past_due", paidPeriodEnd: failed, pastDueSince: failed };
 }
 
+/** How many days before today each early choice's launch moment was. `early-last-week` is worked out, below. */
+const LAUNCHED_DAYS_AGO: Partial<Record<BillingStandInChoice, number>> = {
+  "early-free": 10,
+  "early-good-month": 10,
+  "early-after-free": 40,
+  "early-after-60": 70,
+  "early-good-late": 70,
+};
+
+/** How many days of the free month `early-last-week` has left. */
+const LAST_WEEK_DAYS_LEFT = 3;
+
+/**
+ * The start of the day whose free month ends `daysLeft` days after the start of today, asked of the reader's own rule
+ * for an early user. A free month is a calendar month, so on a few days of a year no launch day's month ends exactly
+ * then (nothing ends on Mar 29, 30 or 31, since a launch on Feb 28 ends on Mar 28 and one on Mar 1 ends on Apr 1; and
+ * nothing ends on the 31st that follows a month of thirty days). On those days this is the launch day whose month ends
+ * soonest after: a day or a few more, and still inside its last week. It is never a day whose free month is already
+ * over.
+ */
+function launchLeavingDays(today: number, daysLeft: number): Date {
+  const wanted = today + daysLeft * DAY_MS;
+  // Twenty days ago is always early enough: its free month has at least eight days left. Each day further back leaves
+  // one day fewer, or the same; the last one that still reaches the wanted day is the answer.
+  let launch = today - 20 * DAY_MS;
+  for (let ago = 21; ago <= 31; ago += 1) {
+    const earlier = today - ago * DAY_MS;
+    // The free month's end for a shaper with that launch moment and nothing else: null once it is over.
+    const ends = earlyStanding({ grantTier: null, grantEndsAt: null, foundingLaunchAt: new Date(earlier) }, new Date(today))?.freeUntil?.getTime();
+    if (ends === undefined || ends < wanted) break;
+    launch = earlier;
+  }
+  return new Date(launch);
+}
+
+/**
+ * The launch moment a choice's pretend shaper carries on their record at `now`, or null for every choice that is not
+ * an early user (Phase 30). It is always the start of a day by the world clock, as the paid facts' dates are, so two
+ * reads on the same day agree to the millisecond and a day read off one page is the day read off the next.
+ */
+export function billingStandInLaunch(choice: BillingStandInChoice, now: Date): Date | null {
+  const today = Math.floor(now.getTime() / DAY_MS) * DAY_MS;
+  if (choice === "early-last-week") return launchLeavingDays(today, LAST_WEEK_DAYS_LEFT);
+  const ago = LAUNCHED_DAYS_AGO[choice];
+  return ago === undefined ? null : new Date(today - ago * DAY_MS);
+}
+
 /**
  * What a choice's facts are worth at `now`, asked of the reader's own rule: the plan in force, until when, and the
  * day to fix a failing card by. Null for no plan.
@@ -167,16 +234,27 @@ export type BillingStandInCheckout = "unknown-plan" | "not-agreed" | "words-chan
 
 /**
  * The checks a real press must pass before Stripe is asked for anything, in the real order (`startCheckoutFor`'s first
- * three lines): the plan is one of the four on offer, the box is ticked, the words are this build's.
- * `billing-stand-in.test.ts` asks the real code the same questions and holds the answers equal.
+ * lines): the plan is one of the four on offer, the box is ticked, the words are the ones the server would show this
+ * shaper now. `billing-stand-in.test.ts` asks the real code the same questions and holds the answers equal.
+ *
+ * `offerVersion` is the version of the words the server worked out for the pretend shaper's own offer (Phase 30: an
+ * early user inside the 60 days is shown the early user's words, and their version is another). The action hands it
+ * in from the real road's own rule; this file knows no price, so it works none out. Left out, the words are this
+ * build's normal ones, as for anyone who is not an early user.
  *
  * Then, as on the real road, what Stripe holds: with the `unfinished` choice the press is told the last payment was
  * never finished, and goes nowhere. Every other choice goes on.
  */
-export function billingStandInCheckout(input: { lookupKey: unknown; agreed: unknown; wordsVersion: unknown; choice?: BillingStandInChoice }): BillingStandInCheckout {
+export function billingStandInCheckout(input: {
+  lookupKey: unknown;
+  agreed: unknown;
+  wordsVersion: unknown;
+  choice?: BillingStandInChoice;
+  offerVersion?: string;
+}): BillingStandInCheckout {
   if (offeredPlanOf(input.lookupKey) === null) return "unknown-plan";
   if (input.agreed !== true) return "not-agreed";
-  if (input.wordsVersion !== AGREEMENT_WORDS_VERSION) return "words-changed";
+  if (input.wordsVersion !== (input.offerVersion ?? AGREEMENT_WORDS_VERSION)) return "words-changed";
   if (input.choice === "unfinished") return "unfinished";
   return "go";
 }

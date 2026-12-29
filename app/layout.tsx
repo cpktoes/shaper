@@ -33,6 +33,7 @@ import { resolveStarredBlanksHandoff } from "@/lib/starred-blanks-server";
 import { resolveBrandHandoff } from "@/lib/brand-server";
 import { resolveCommunityHandoff } from "@/lib/community-server";
 import { resolveEntitlementsHandoff } from "@/lib/entitlements-server";
+import { resolveEarlyUser } from "@/lib/early-user-server";
 import { PRIVACY_ROUTE } from "@/lib/privacy/copy";
 import { TERMS_ROUTE } from "@/lib/legal/documents";
 
@@ -87,6 +88,10 @@ export const viewport: Viewport = {
  * extra wait; the fit-defaults provider mounts above the design store so a brand-new board's tips
  * can come from it (D-09/D-19), and the blank makers provider sits just inside it so the nav's gear
  * menu, the phone menu and the ROCKER blank list can all read it.
+ *
+ * A ninth answer rides in the same `Promise.all` (Phase 30): what this shaper is owed as an early user, a shaper who
+ * had an account before launch day. It is no provider's: it goes to the agreement window alone, which is drawn here
+ * once for the whole app, so the window an early user ticks shows their own price. It is null for everyone else.
  */
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const [
@@ -98,6 +103,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     brandHandoff,
     communityHandoff,
     entitlementsHandoff,
+    earlyUser,
   ] = await Promise.all([
     resolveUnitsHandoff(),
     resolvePrintRailInstructionsHandoff(),
@@ -107,6 +113,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     resolveBrandHandoff(),
     resolveCommunityHandoff(),
     resolveEntitlementsHandoff(),
+    // What this shaper is owed as an early user (Phase 30): the agreement window's own words and prices for them.
+    // It reads the same answer the line above does, remembered for the request, so it costs no second read.
+    resolveEarlyUser(),
   ]);
   return (
     // ClerkProvider is the outermost app-level provider — it owns nothing about the theme or
@@ -210,7 +219,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                                     <BoardLimitWindow />
                                     {/* The window between Choose and Stripe's page: the price, that it renews, the
                                         refund and a box to tick (Phase 29, D-01). Draws nothing until a plan is chosen. */}
-                                    <AgreementWindow />
+                                    <AgreementWindow early={earlyUser} />
                                     {/* Back from Stripe's page: reads the shaper's plan again and says what they are
                                         on (Phase 29). Draws nothing unless the address carries the mark. */}
                                     <PlanReturn />

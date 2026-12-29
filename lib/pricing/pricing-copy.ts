@@ -84,6 +84,23 @@ export const PRICING_COPY = Object.freeze({
   /** On the card of the plan a signed-in shaper has. */
   yourPlan: "Your plan",
 
+  /**
+   * What an early user reads on the cards (Phase 30, D-06, D-11, D-12): a shaper who had an account before launch day.
+   * On a screen they are an "early user", never a founder. Each sentence is a function of what it is handed: no day, no
+   * price and no plan's name is typed here, and the early user's prices themselves arrive from the server, for that one
+   * account's page alone.
+   */
+  early: {
+    /** Under the price, while the free month is what the shaper is on. `day` is its last whole day, already written out. */
+    freeThrough: (day: string): string => `Free for you through ${day}. No card needed.`,
+    /** Under an early user's price. `usual` is the usual price with how often it is paid, as the card writes a price. */
+    halfPrice: (usual: string): string => `Half price for early users. Usually ${usual}.`,
+    /** The button under Your plan on the free month's own card: paying starts the plan, and its charge, that day (D-11). */
+    startPayingNow: "Start Paying Now",
+    /** The other paid card's button during the free month, in place of Choose: paying starts that day there too. */
+    payNow: (name: string): string => `Pay for ${name} Plan Now`,
+  },
+
   /** The three promises under the cards. */
   promises: {
     cancel: { title: "Cancel any time", body: "You keep your plan to the end of the time you've paid for." },

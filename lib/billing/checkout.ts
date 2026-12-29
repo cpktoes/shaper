@@ -3,15 +3,42 @@
  * agreement window's button and their browser being sent to Stripe's page.
  *
  * The browser supplies four things and each is checked here, never trusted: which plan (a lookup key, matched against
- * the four on offer), a yes (must be exactly true), the version of the words it showed (must be this build's), and the
- * page to come back to (already cut down to one of the app's own by `return-path.ts`). It never supplies a price, an
- * amount, a customer or an account: the price is asked of Stripe by its lookup key and checked against the tier table,
- * and the account is the signed-in caller's own.
+ * the four on offer), a yes (must be exactly true), the version of the words it showed (must be the one the server
+ * would show this account now), and the page to come back to (already cut down to one of the app's own by
+ * `return-path.ts`). It never supplies a price, an amount, a customer or an account: the price is asked of Stripe by a
+ * lookup key the server picks and checked against the server's own figure, and the account is the signed-in caller's
+ * own.
+ *
+ * **The server alone picks the price (Phase 30, D-03).** `checkoutOfferFor` is the offer the server will stand behind
+ * for one account at one moment: which of Stripe's prices, what that price must be in cents, and the words with their
+ * version. It is worked out from the plan's name and from where the account stands as an early user, which the action
+ * reads from the account's own record and never from the browser (`early`). An early user inside the 60 days is offered
+ * the founders' price by the one rule for that (`foundersOfferAt` and `offeredLookupKey` in `founders-guard.ts`), with
+ * the early user's words (`early-copy.ts`); everyone else is offered the normal price with the normal words. Nothing
+ * about an earlier plan is asked, so a plan that ended inside the 60 days is started again at half price (D-20).
+ *
+ * **The words' version is the proof of which offer was shown.** The normal words and each plan's early words have
+ * different versions, so a press whose version is not the offer's own is answered with the server's own words,
+ * unticked, and nothing is stored or charged. A press that arrives after the 60 days, or from an account that is not an
+ * early user, can therefore never be charged a price it was not shown, and nobody can be sold half price by sending an
+ * early version: the price follows the record, the version only has to agree with it.
+ *
+ * **When the price is what changed, the answer says so.** A window left open across the end of the 60 days sends the
+ * early version of a plan's words to a server whose offer for that account is now the normal price. That answer carries
+ * `why: "price"` and the moment the 60 days ended, so the window can say that half price has passed, and on which day.
+ * Every other mismatch (a word changed, the free month ended, a version nobody knows) is `why: "words"` with no day.
+ *
+ * **An account held for good is never sold a plan (D-21).** The site owner's own account and the accounts marked by
+ * hand hold the top tier by a grant with no end date, and are never to be charged. The action hands that fact in from
+ * the server's own read of the record (`heldForGood`), and such a press is answered as already having the plan before
+ * the yes is looked at, before anything is read or written, and before Stripe is asked for anything, whichever of the
+ * four plans it names and whatever version it carries.
  *
  * The order matters, and `checkout.test.ts` pins it:
  *
- * 1. The plan must be one of the four on offer. A founders' price can never be asked for.
- * 2. The yes and the words' version.
+ * 1. The plan must be one of the four on offer. A founders' price can never be asked for by name. Then an account held
+ *    for good is told it has the plan, and nothing more happens.
+ * 2. The yes, then the words' version against the offer's.
  * 3. **One customer per account.** Find the account's Stripe customer or make it, and store it.
  * 4. **Never two plans.** Ask Stripe what plans the customer has. If one is live, write what Stripe says first
  *    (`syncFromStripe`) and only then answer that they have a plan. So a shaper who paid and whose news never arrived
@@ -26,9 +53,9 @@
  *    `unfinished`, which starts nothing and asks them to try again in a few minutes. An `incomplete` plan is NEVER
  *    cancelled here and its bill is never voided: it may have been paid that second.
  * 5. No more than `MAX_CONSENTS_AN_HOUR` starts in an hour.
- * 6. Ask Stripe for the price, and refuse unless it is exactly the tier table's amount, in dollars, on the right
+ * 6. Ask Stripe for the offer's price, and refuse unless it is exactly the offer's amount, in dollars, on the right
  *    product, charged as often as the plan says.
- * 7. **Write the consent row**, and only then
+ * 7. **Write the consent row**, at the offer's cents and with the offer's words, and only then
  * 8. ask Stripe for the checkout, carrying the row's id. No row, no checkout.
  * 9. Note the checkout on the row, and close every older checkout still open for the customer, so two tabs can't both
  *    be paid.
@@ -38,13 +65,25 @@
  */
 
 import { CONSENT_KIND_NEW } from "@/lib/db/billing-writes";
-import { AGREEMENT_WORDS_VERSION, OFFERED_PLANS, agreementText, offeredPlanOf, type OfferedPlan } from "./billing-copy";
+import type { EarlyStanding } from "@/lib/entitlements/reader";
+import { AGREEMENT_WORDS_VERSION, OFFERED_PLANS, agreementText, agreementWords, offeredPlanOf, type AgreementWords, type OfferedPlan } from "./billing-copy";
+import { earlyAgreementText, earlyAgreementVersion, earlyAgreementWords, type EarlyAgreementInput } from "./early-copy";
+import { foundersCents, foundersOfferAt, offeredLookupKey } from "./founders-guard";
 import { hasLivePlan, isLiveStatus, tierOfProduct, type StripeSubscriptionLike } from "./plan-state";
 import { PLAN_MARK_WELCOME, withPlanMark, type ReturnPath } from "./return-path";
-import { STRIPE_CURRENCY } from "./stripe-catalog";
+import { STRIPE_CURRENCY, isFoundersLookupKey } from "./stripe-catalog";
 import { syncFromStripe, type CheckoutParams, type StripePriceLike, type SyncDeps } from "./sync";
 
-/** The lookup keys of the four plans on offer. Nothing else can be bought. */
+/** The answer to a press whose words are not the server's own offer's. See `CheckoutOutcome`. */
+export interface WordsChanged {
+  kind: "words-changed";
+  words: AgreementWords;
+  version: string;
+  why: "price" | "words";
+  halfPriceEndedAt: string | null;
+}
+
+/** The lookup keys of the four plans on offer. A browser can name nothing else. */
 export const OFFERED_LOOKUP_KEYS: readonly string[] = OFFERED_PLANS.map((plan) => plan.lookupKey);
 
 /** How long Stripe keeps a checkout open, in minutes. Stripe allows 30 minutes to 24 hours. */
@@ -70,6 +109,17 @@ export interface CheckoutInput {
   origin: string;
   /** The page to come back to, already matched against the fixed list. */
   returnPath: ReturnPath;
+  /**
+   * Where the account stands as an early user, from the server's own read of its record (`resolveEntitlements().early`).
+   * Never from the browser's request. Left out or null, the account is not an early user and is offered the normal
+   * price: that is the answer for every account until the go-live switch is on.
+   */
+  early?: EarlyStanding | null;
+  /**
+   * True when the account holds the top tier by a grant with no end date, from the server's own read of its record
+   * (`resolveEntitlements().heldForGood`). Never from the browser's request. Only exactly true counts.
+   */
+  heldForGood?: boolean;
 }
 
 export type CheckoutOutcome =
@@ -78,7 +128,15 @@ export type CheckoutOutcome =
   /** The lookup key is not one of the four on offer. */
   | { kind: "unknown-plan" }
   | { kind: "not-agreed" }
-  | { kind: "words-changed" }
+  /**
+   * The version sent is not the version of the offer the server would make this account now. Nothing was stored or
+   * asked of Stripe. The offer's own words and their version come back, to be shown unticked.
+   *
+   * `why` is `price` only when what was sent is the early version of this same plan's words and the offer is now the
+   * normal price because the account's 60 days have ended; `halfPriceEndedAt` is then the moment they ended, as text.
+   * For every other mismatch `why` is `words` and there is no moment.
+   */
+  | WordsChanged
   /** They have a live plan already. `unlocked`: the reader gives its tier right now; false means it waits on a payment. */
   | { kind: "have-plan"; unlocked: boolean }
   /**
@@ -87,7 +145,10 @@ export type CheckoutOutcome =
    */
   | { kind: "unfinished" }
   | { kind: "too-many" }
-  /** Stripe's price is not the tier table's, or Stripe has no one active price under the key. Nothing is sold. */
+  /**
+   * Stripe's price is not the offer's own figure, Stripe has no one active price under the key, or the price list
+   * could not stand behind an offer at all. Nothing is sold.
+   */
   | { kind: "price-mismatch" }
   /** Stripe made the checkout and gave no address for it. */
   | { kind: "no-address" };
@@ -125,8 +186,94 @@ export function buildCheckoutParams(input: CheckoutParamsInput): CheckoutParams 
   };
 }
 
-/** The one active price that is exactly the plan's own, or null. */
-export function priceForPlan(prices: readonly StripePriceLike[], plan: OfferedPlan): StripePriceLike | null {
+/**
+ * The offer the server will stand behind for one account at one moment (Phase 30): which of Stripe's prices, what that
+ * price must be, and the words a yes to it is stored with.
+ */
+export interface CheckoutOffer {
+  /** The name of the price asked of Stripe. A founders' key only for an account whose own record earns it. */
+  lookupKey: string;
+  /** What that price must be at Stripe, in US cents, and what the yes is stored at. */
+  cents: number;
+  /** The window's words for exactly this offer. */
+  words: AgreementWords;
+  /** The same words as one text: what is stored with the yes. */
+  text: string;
+  /** The version a press must send to agree to this offer. */
+  version: string;
+}
+
+/**
+ * The server's own offer for a plan, from where the account stands as an early user (see the header). `plan` is one of
+ * the four a browser may name; `early` is the reader's answer for the account's own record, or null.
+ *
+ * The price's name comes from the guard's one rule (`offeredLookupKey`) for the offer `foundersOfferAt` answers: the
+ * founders' key while the account's 60 days are open, and the normal key for everyone else. A founders' key carries the
+ * price list's own cents and the early user's words, with the charged-today line only while the free month is what the
+ * account is on. A normal key carries the tier table's cents and the normal words.
+ *
+ * Null when the price list could not stand behind an offer (no key, no figure, or words that can't be said): nothing is
+ * then sold at any price.
+ */
+export function checkoutOfferFor(plan: OfferedPlan, early: EarlyStanding | null | undefined): CheckoutOffer | null {
+  const standing = early ?? null;
+  const offered = offeredLookupKey({ foundersOffer: foundersOfferAt(standing), tier: plan.tier, interval: plan.interval });
+  if (offered.status !== "ok") return null;
+
+  if (!isFoundersLookupKey(offered.lookupKey)) {
+    // The normal price is the plan's own key and nothing else.
+    if (offered.lookupKey !== plan.lookupKey) return null;
+    const words = agreementWords(plan.lookupKey);
+    const text = agreementText(plan.lookupKey);
+    if (words === null || text === null) return null;
+    return { lookupKey: plan.lookupKey, cents: plan.cents, words, text, version: AGREEMENT_WORDS_VERSION };
+  }
+
+  const cents = foundersCents(plan.tier, plan.interval);
+  if (cents === null) return null;
+  const said: EarlyAgreementInput = { lookupKey: plan.lookupKey, earlyCents: cents, usualCents: plan.cents, freeMonth: standing !== null && standing.freeUntil !== null };
+  const words = earlyAgreementWords(said);
+  const text = earlyAgreementText(said);
+  const version = earlyAgreementVersion(said);
+  if (words === null || text === null || version === null) return null;
+  return { lookupKey: offered.lookupKey, cents, words, text, version };
+}
+
+/** The versions the early user's words for one plan can have: with the charged-today line, and without it. */
+function earlyVersionsOf(plan: OfferedPlan): string[] {
+  const cents = foundersCents(plan.tier, plan.interval);
+  if (cents === null) return [];
+  return [true, false]
+    .map((freeMonth) => earlyAgreementVersion({ lookupKey: plan.lookupKey, earlyCents: cents, usualCents: plan.cents, freeMonth }))
+    .filter((version): version is string => version !== null);
+}
+
+/**
+ * The answer to a press whose version is not the offer's: the offer's own words and version, and why they differ.
+ *
+ * The price is what changed only when all three hold: the server's offer is the normal price, the account's own record
+ * says its 60 days have ended, and what was sent is the early version of this same plan's words. Then the moment they
+ * ended rides along, for the window to name the day. A stranger who sends an early version was never offered half
+ * price, so nothing is said to them about a day it ended: theirs is a change of words, like any other.
+ */
+export function wordsChangedFor(plan: OfferedPlan, offer: CheckoutOffer, early: EarlyStanding | null | undefined, sentVersion: unknown): WordsChanged {
+  const ended = early?.halfPriceEndedAt;
+  const endedAt = ended instanceof Date && !Number.isNaN(ended.getTime()) ? ended.toISOString() : null;
+  const priceChanged = endedAt !== null && !isFoundersLookupKey(offer.lookupKey) && typeof sentVersion === "string" && earlyVersionsOf(plan).includes(sentVersion);
+  return {
+    kind: "words-changed",
+    words: offer.words,
+    version: offer.version,
+    why: priceChanged ? "price" : "words",
+    halfPriceEndedAt: priceChanged ? endedAt : null,
+  };
+}
+
+/**
+ * The one active price that is exactly the plan's own, or null. `plan.cents` is what the price must be: the tier
+ * table's figure for a normal price, the price list's own for a founders' one.
+ */
+export function priceForPlan(prices: readonly StripePriceLike[], plan: Pick<OfferedPlan, "tier" | "interval" | "cents">): StripePriceLike | null {
   const active = prices.filter((price) => price.active);
   if (active.length !== 1) return null;
   const [price] = active;
@@ -163,10 +310,14 @@ export function onlyUnfinishedPlans(subscriptions: readonly StripeSubscriptionLi
 export async function startCheckoutFor(deps: SyncDeps, input: CheckoutInput): Promise<CheckoutOutcome> {
   const plan = offeredPlanOf(input.lookupKey);
   if (plan === null) return { kind: "unknown-plan" };
+  // Held on the top tier for good (D-21): never sold a plan. Said before the yes is looked at, so nothing is asked of
+  // them, and before anything is read, written or asked of Stripe.
+  if (input.heldForGood === true) return { kind: "have-plan", unlocked: true };
   if (input.agreed !== true) return { kind: "not-agreed" };
-  if (input.wordsVersion !== AGREEMENT_WORDS_VERSION) return { kind: "words-changed" };
-  const words = agreementText(plan.lookupKey);
-  if (words === null) return { kind: "unknown-plan" };
+  // The offer for this account now, from the server's own read of its record. The browser named only the plan.
+  const offer = checkoutOfferFor(plan, input.early);
+  if (offer === null) return { kind: "price-mismatch" };
+  if (input.wordsVersion !== offer.version) return wordsChangedFor(plan, offer, input.early, input.wordsVersion);
 
   const customerId = await customerFor(deps, input.clerkUserId);
 
@@ -193,7 +344,7 @@ export async function startCheckoutFor(deps: SyncDeps, input: CheckoutInput): Pr
   const now = deps.now();
   if ((await deps.store.recentConsentCount(input.clerkUserId, now)) >= MAX_CONSENTS_AN_HOUR) return { kind: "too-many" };
 
-  const price = priceForPlan(await deps.stripe.activePrices(plan.lookupKey), plan);
+  const price = priceForPlan(await deps.stripe.activePrices(offer.lookupKey), { tier: plan.tier, interval: plan.interval, cents: offer.cents });
   if (price === null) return { kind: "price-mismatch" };
 
   const consentId = await deps.store.recordConsent({
@@ -201,10 +352,10 @@ export async function startCheckoutFor(deps: SyncDeps, input: CheckoutInput): Pr
     kind: CONSENT_KIND_NEW,
     tier: plan.tier,
     interval: plan.interval,
-    amountCents: plan.cents,
+    amountCents: offer.cents,
     currency: STRIPE_CURRENCY,
-    wordsVersion: AGREEMENT_WORDS_VERSION,
-    words,
+    wordsVersion: offer.version,
+    words: offer.text,
   });
 
   const params = buildCheckoutParams({

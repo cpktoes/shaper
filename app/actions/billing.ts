@@ -11,9 +11,17 @@
  *
  * **What the browser sends is checked, never trusted.** `startCheckout` takes which plan (a lookup key), the tick, the
  * version of the words that were shown and the page to come back to. Each arrives as `unknown`. The key is matched
- * against the four plans on offer, the tick must be exactly true, the version must be this build's, and the page is
- * matched against the app's own pages (`lib/billing/return-path.ts`). The site to come back to is the browser's own
- * Origin matched against a fixed list, never echoed. No price, amount or customer is ever taken from the browser.
+ * against the four plans on offer, the tick must be exactly true, the version must be the one the server would show
+ * this account now, and the page is matched against the app's own pages (`lib/billing/return-path.ts`). The site to
+ * come back to is the browser's own Origin matched against a fixed list, never echoed. No price, amount or customer is
+ * ever taken from the browser.
+ *
+ * **The server alone picks the price (Phase 30, D-03).** An early user inside the 60 days is sold a plan at the
+ * founders' price, and everyone else at the normal one. Which it is comes from where the caller's own account record
+ * stands, as the one reader answered it for this request (`resolveEntitlements().early`), and is handed to the checkout
+ * by this file. The browser still sends one of the same four plan names and nothing about a price; a founders' key sent
+ * as the plan is an unknown plan, as it always was. The words an early user is shown have a version of their own, so a
+ * press that does not carry the version of the server's own offer is answered with the server's words, unticked.
  *
  * **Payment is open only where the new rules are on.** Each action asks the one reader (`requireEntitlements`) and
  * goes on only when its answer is live, so with the go-live switch off or at interim these actions do nothing at all.
@@ -71,7 +79,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { headers } from "next/headers";
 import { billingStandInForRequest } from "@/lib/billing-stand-in-server";
-import { AGREEMENT_WORDS_VERSION, agreementWords, type AgreementWords } from "@/lib/billing/billing-copy";
+import { offeredPlanOf, type AgreementWords } from "@/lib/billing/billing-copy";
 import {
   billingStandInAddress,
   billingStandInCheckout,
@@ -80,7 +88,7 @@ import {
   billingStandInPortalAddress,
   billingStandInStanding,
 } from "@/lib/billing/billing-stand-in";
-import { startCheckoutFor } from "@/lib/billing/checkout";
+import { checkoutOfferFor, startCheckoutFor, wordsChangedFor, type WordsChanged } from "@/lib/billing/checkout";
 import { moveUpOfferFor, moveUpOfferOf, pretendMoveUpPlans, startMoveUpFor } from "@/lib/billing/move-up";
 import { planStamp } from "@/lib/billing/plan-return-rules";
 import { fixedPlanView, planReadDue, planViewOf, portalPageOf, type PlanView } from "@/lib/billing/plan-view";
@@ -90,8 +98,9 @@ import { billingDepsForServer } from "@/lib/billing/server-deps";
 import { describeStripeError, moveUpStripeForServer, portalStripeForServer } from "@/lib/billing/stripe-client";
 import { syncForOwner } from "@/lib/billing/sync";
 import { readAccountEntitlement } from "@/lib/db/queries";
-import { requireEntitlements } from "@/lib/entitlements-server";
-import { paidStanding } from "@/lib/entitlements/reader";
+import { standInEarlyStanding, standInHeldForGood } from "@/lib/early-user-server";
+import { entitlementsOrThrow, requireEntitlements, resolveEntitlements } from "@/lib/entitlements-server";
+import { paidStanding, type EarlyStanding } from "@/lib/entitlements/reader";
 import type { PaidTierId } from "@/lib/entitlements/tier-table";
 import { peekVisitorWindow, recordVisitorHit, type VisitorWindowStore } from "@/lib/rate-limit/visitor-window";
 
@@ -107,11 +116,16 @@ export type StartCheckoutResult =
   /** Their last payment was never finished and Stripe has not closed it yet. Nothing was charged; try again in a few minutes. */
   | { kind: "unfinished" }
   /**
-   * The words the window showed are not this build's. The server's own words for the plan come back with their
-   * version, so the window can show them, unticked, and the shaper agrees to what the server will store. `words` is
-   * null only when the plan itself is not one on offer.
+   * The words the window showed are not the ones the server would show this account now: a word changed, or the offer
+   * did (Phase 30: the early user's price and the normal one have different words). The server's own words for its own
+   * offer come back with their version, so the window can show them, unticked, and the shaper agrees to what the
+   * server will store.
+   *
+   * `why` is `price` when what changed is the price: the 60 days in which an early user could start at half price ended
+   * while the window stood open. `halfPriceEndedAt` is then the moment they ended, for the window to name the day in
+   * the shaper's own time zone. Otherwise `why` is `words` and there is no moment.
    */
-  | { kind: "words-changed"; words: AgreementWords | null; version: string }
+  | { kind: "words-changed"; words: AgreementWords | null; version: string; why: "price" | "words"; halfPriceEndedAt: string | null }
   | { kind: "not-agreed" }
   | { kind: "too-many" }
   | { kind: "try-again" };
@@ -178,6 +192,18 @@ async function paymentIsOpen(): Promise<boolean> {
   return (await requireEntitlements()).live;
 }
 
+/**
+ * What the server itself read about the caller, for a purchase: whether payment is open (as `paymentIsOpen` says it),
+ * where their own account record stands as an early user, and whether the account is held on the top tier for good
+ * (the site owner's own and the accounts marked by hand, which are never sold a plan: D-21). A throw when the record
+ * could not be read, exactly as `requireEntitlements` throws. All of it is the one reader's answer for this request;
+ * nothing here comes from the browser.
+ */
+async function buyerOnRecord(): Promise<{ open: boolean; early: EarlyStanding | null; heldForGood: boolean }> {
+  const resolved = await resolveEntitlements();
+  return { open: entitlementsOrThrow(resolved).live, early: resolved.early ?? null, heldForGood: resolved.heldForGood === true };
+}
+
 /** How many times one account may have its plan read from Stripe inside the window below. See the header. */
 const PLAN_READ_LIMIT = 30;
 /** Ten minutes. */
@@ -229,9 +255,12 @@ async function billToPay(userId: string, stripeCustomerId: string | null): Promi
   }
 }
 
-/** The answer that tells the window the words have changed, with the server's own words for the plan asked for. */
-function wordsChanged(lookupKey: unknown): StartCheckoutResult {
-  return { kind: "words-changed", words: agreementWords(lookupKey), version: AGREEMENT_WORDS_VERSION };
+/**
+ * The answer that tells the window the words have changed: the words and the version of the server's own offer, and
+ * whether it is the price that changed, with the moment half price ended when it is.
+ */
+function wordsChanged(answer: WordsChanged): StartCheckoutResult {
+  return { kind: "words-changed", words: answer.words, version: answer.version, why: answer.why, halfPriceEndedAt: answer.halfPriceEndedAt };
 }
 
 /**
@@ -250,31 +279,45 @@ async function storedPlan(userId: string): Promise<RefreshPlanResult> {
 /**
  * `startCheckout` for a caller with no session: "sign in", unless the browser suite's stand-in is in play. In play, the
  * press is checked as a real one is and sent to the stand-in's own page in place of Stripe's. See the header.
+ *
+ * The words it must carry are the ones of the offer the real road's own rule (`checkoutOfferFor`) makes the pretend
+ * shaper: the early user's words where the launch moment the cookie names leaves the 60 days open, and the normal
+ * words otherwise (Phase 30).
  */
 async function standInCheckout(lookupKey: unknown, agreed: unknown, wordsVersion: unknown, returnTo: unknown): Promise<StartCheckoutResult> {
   const choice = await billingStandInForRequest();
   if (choice === null) return { kind: "sign-in" };
 
-  let open: boolean;
+  let held: Awaited<ReturnType<typeof requireEntitlements>>;
   try {
-    open = await paymentIsOpen();
+    held = await requireEntitlements();
   } catch {
     return { kind: "try-again" };
   }
-  if (!open || !billingStandInPaymentOpen(choice)) return { kind: "not-open" };
+  if (!held.live || !billingStandInPaymentOpen(choice)) return { kind: "not-open" };
 
   const origin = allowedOrigin((await headers()).get("origin"));
   if (origin === null) return { kind: "not-open" };
 
-  switch (billingStandInCheckout({ lookupKey, agreed, wordsVersion, choice })) {
-    case "unknown-plan":
-      return { kind: "not-open" };
-    case "not-agreed":
-      return { kind: "not-agreed" };
+  // The offer the server would make this pretend shaper now, for the plan pressed. Null for a plan nobody offers.
+  const now = new Date();
+  const plan = offeredPlanOf(lookupKey);
+  const early = standInEarlyStanding(choice, held.tier, now);
+  const offer = plan === null ? null : checkoutOfferFor(plan, early);
+
+  const said = billingStandInCheckout({ lookupKey, agreed, wordsVersion, choice, offerVersion: offer?.version });
+  if (said === "unknown-plan" || plan === null) return { kind: "not-open" };
+  // A pretend shaper held on the top tier plays an account held for good, which is never sold a plan: answered as the
+  // real road answers one, right after the plan is known and before the yes is looked at (D-21).
+  if (standInHeldForGood(choice, held.tier, now)) return { kind: "have-plan", unlocked: true };
+  if (said === "not-agreed") return { kind: "not-agreed" };
+  // The price list could not stand behind an offer: nothing is sold, as on the real road.
+  if (offer === null) return { kind: "try-again" };
+  switch (said) {
     case "unfinished":
       return { kind: "unfinished" };
     case "words-changed":
-      return wordsChanged(lookupKey);
+      return wordsChanged(wordsChangedFor(plan, offer, early, wordsVersion));
     case "go":
       return { kind: "go", url: billingStandInAddress(origin, safeReturnPath(returnTo)) };
   }
@@ -432,14 +475,14 @@ export async function startCheckout(lookupKey: unknown, agreed: unknown, wordsVe
   const { userId } = await auth();
   if (!userId) return standInCheckout(lookupKey, agreed, wordsVersion, returnTo);
 
-  let open: boolean;
+  let buyer: Awaited<ReturnType<typeof buyerOnRecord>>;
   try {
-    open = await paymentIsOpen();
+    buyer = await buyerOnRecord();
   } catch {
     // Their plan could not be read. Nothing is sold on a guess.
     return { kind: "try-again" };
   }
-  if (!open) return { kind: "not-open" };
+  if (!buyer.open) return { kind: "not-open" };
 
   const deps = billingDepsForServer();
   if (deps === null) return { kind: "not-open" };
@@ -455,6 +498,10 @@ export async function startCheckout(lookupKey: unknown, agreed: unknown, wordsVe
       wordsVersion,
       origin,
       returnPath: safeReturnPath(returnTo),
+      // Where the account's own record stands as an early user, and whether it is held on the top tier for good, as
+      // the server read them. Never the browser's word.
+      early: buyer.early,
+      heldForGood: buyer.heldForGood,
     });
     switch (outcome.kind) {
       case "go":
@@ -466,11 +513,11 @@ export async function startCheckout(lookupKey: unknown, agreed: unknown, wordsVe
       case "unfinished":
         return { kind: outcome.kind };
       case "words-changed":
-        return wordsChanged(lookupKey);
+        return wordsChanged(outcome);
       case "unknown-plan":
         return { kind: "not-open" };
       case "price-mismatch":
-        console.error("billing: Stripe's price for a plan is not the tier table's, so nothing was sold");
+        console.error("billing: Stripe's price for a plan is not the one the server offers, so nothing was sold");
         return { kind: "try-again" };
       case "no-address":
         console.error("billing: Stripe made a checkout and gave no address for it");

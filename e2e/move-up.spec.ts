@@ -328,7 +328,8 @@ test.describe("moving up to the higher plan (plan 29-06)", () => {
       await page.context().clearCookies();
       await holding(page, choice);
       await openYourPlan(page);
-      const offered = choice === "good-month" || choice === "good-year";
+      // The four who pay for the lower plan and are paid up: two as anyone, two as early users (plan 30-02).
+      const offered = choice === "good-month" || choice === "good-year" || choice === "early-good-month" || choice === "early-good-late";
       await expect(moveUpButton(page), choice).toHaveCount(offered ? 1 : 0);
       await expect(moveUpBlock(page), choice).toHaveCount(offered ? 1 : 0);
       if (!offered) continue;

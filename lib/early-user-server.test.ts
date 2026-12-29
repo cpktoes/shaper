@@ -1,0 +1,385 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BILLING_STAND_IN_CHOICES, BILLING_STAND_IN_COOKIE, billingStandInFacts, billingStandInLaunch, type BillingStandInChoice } from "@/lib/billing/billing-stand-in";
+import { PRICES } from "@/lib/billing/stripe-catalog";
+import { BRAND_STAND_IN_COOKIE } from "@/lib/brand/brand-stand-in";
+import { HALF_PRICE_DAYS, foundingDates } from "@/lib/entitlements/founding";
+import { TIER_VIEW_COOKIE, earlyStanding, type AccountRecord } from "@/lib/entitlements/reader";
+import { TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
+
+/**
+ * What the shaper looking at a page is owed as an early user (Phase 30, plan 30-02; D-03, D-12). Clerk's session, the
+ * request's cookies and the account record's one read are fakes; the reader's rules, the one rule for an early user's
+ * dates, the price list and the suite's stand-in underneath are the real ones.
+ */
+
+const SHAPER = "user_shaper_30_02";
+const NOW = new Date("2027-02-01T18:00:00.000Z");
+const DAY_MS = 24 * 60 * 60 * 1000;
+const daysFromNow = (days: number) => new Date(NOW.getTime() + days * DAY_MS);
+
+const session = vi.hoisted(() => ({ userId: null as string | null }));
+vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn(async () => ({ userId: session.userId, sessionClaims: null })) }));
+
+const jar = vi.hoisted(() => ({ values: {} as Record<string, string> }));
+vi.mock("next/headers", () => ({
+  cookies: vi.fn(async () => ({
+    get: (name: string) => (Object.hasOwn(jar.values, name) ? { name, value: jar.values[name] } : undefined),
+  })),
+}));
+
+const readAccountEntitlement = vi.hoisted(() => vi.fn<(clerkId: string) => Promise<AccountRecord | null>>(async () => null));
+vi.mock("@/lib/db/queries", () => ({ readAccountEntitlement }));
+
+const { earlyUserViewOf, resolveEarlyUser, resolveEarlyUserNow, standInEarlyRecord, standInEarlyStanding, standInHeldForGood } = await import("./early-user-server");
+
+/** An early user whose launch moment was `daysAgo` days ago, with nothing else on their record. */
+function launched(daysAgo: number, over: Partial<AccountRecord> = {}): AccountRecord {
+  return { grantTier: null, grantEndsAt: null, foundingLaunchAt: daysFromNow(-daysAgo), ...over };
+}
+
+/** The four founders' prices, as the price list has them: the only place this test learns them from. */
+const cents = (tier: "low" | "high", interval: "month" | "year") => PRICES.find((price) => price.set === "founders" && price.tier === tier && price.interval === interval)!.cents;
+const ALL_FOUR = { low: { month: cents("low", "month"), year: cents("low", "year") }, high: { month: cents("high", "month"), year: cents("high", "year") } };
+
+const PAID_UP = { paidTier: "low", paidStatus: "active", paidPeriodEnd: daysFromNow(20), paidCancelAt: null, pastDueSince: null } as const;
+
+function settings(values: { live?: string; nodeEnv?: string; vercelEnv?: string; suite?: boolean }) {
+  vi.stubEnv("NODE_ENV", values.nodeEnv ?? "development");
+  vi.stubEnv("SHAPER_TIERS_LIVE", values.live ?? "1");
+  vi.stubEnv("VERCEL_ENV", values.vercelEnv);
+  const flag = values.suite ? "1" : undefined;
+  vi.stubEnv("SHAPER_TIER_PICKER", flag);
+  vi.stubEnv("SHAPER_BRAND_STAND_IN", flag);
+  vi.stubEnv("SHAPER_BILLING_STAND_IN", flag);
+}
+
+let errorLog: ReturnType<typeof vi.spyOn>;
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+  session.userId = SHAPER;
+  jar.values = {};
+  readAccountEntitlement.mockReset();
+  readAccountEntitlement.mockResolvedValue(null);
+  settings({});
+  errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  errorLog.mockRestore();
+});
+
+describe("the four prices an early user's page is handed", () => {
+  it("are the price list's founders' prices, each exactly half the tier table's", () => {
+    for (const tier of ["low", "high"] as const) {
+      for (const interval of ["month", "year"] as const) expect(ALL_FOUR[tier][interval] * 2).toBe(TIER_PRICE_CENTS[tier][interval]);
+    }
+  });
+});
+
+describe("a signed-in early user, from their own record", () => {
+  it("ten days into the free month: both ends as instants, and the four early prices", async () => {
+    readAccountEntitlement.mockResolvedValue(launched(10));
+    const dates = foundingDates(daysFromNow(-10))!;
+    expect(await resolveEarlyUserNow()).toEqual({
+      freeUntil: dates.freeUntil.toISOString(),
+      halfPriceUntil: dates.halfPriceUntil.toISOString(),
+      cents: ALL_FOUR,
+    });
+    // Only the caller's own record is ever asked for, and it is read once.
+    expect(readAccountEntitlement.mock.calls).toEqual([[SHAPER]]);
+  });
+
+  it("past the free month and inside the 60 days: no free month, the end of the 60 days, and the four early prices", async () => {
+    readAccountEntitlement.mockResolvedValue(launched(40));
+    expect(await resolveEarlyUserNow()).toEqual({ freeUntil: null, halfPriceUntil: foundingDates(daysFromNow(-40))!.halfPriceUntil.toISOString(), cents: ALL_FOUR });
+  });
+
+  it("one second before the 60 days end there is still a view; at their end, and after, there is none", async () => {
+    readAccountEntitlement.mockResolvedValue({ ...launched(HALF_PRICE_DAYS), foundingLaunchAt: new Date(daysFromNow(-HALF_PRICE_DAYS).getTime() + 1000) });
+    expect(await resolveEarlyUserNow()).toMatchObject({ freeUntil: null, cents: ALL_FOUR });
+    for (const daysAgo of [HALF_PRICE_DAYS, HALF_PRICE_DAYS + 1, 70, 400]) {
+      readAccountEntitlement.mockResolvedValue(launched(daysAgo));
+      expect(await resolveEarlyUserNow(), `${daysAgo} days`).toBeNull();
+    }
+  });
+
+  it("paying inside the 60 days: on their paid plan, not the free month, and the early prices still ride along", async () => {
+    readAccountEntitlement.mockResolvedValue(launched(10, PAID_UP));
+    expect(await resolveEarlyUserNow()).toEqual({ freeUntil: null, halfPriceUntil: foundingDates(daysFromNow(-10))!.halfPriceUntil.toISOString(), cents: ALL_FOUR });
+  });
+
+  it("a paid plan that ended inside the 60 days: the free month again while it is open, and half price until the same date (D-20)", async () => {
+    readAccountEntitlement.mockResolvedValue(launched(10, { ...PAID_UP, paidStatus: "canceled" }));
+    const dates = foundingDates(daysFromNow(-10))!;
+    expect(await resolveEarlyUserNow()).toEqual({ freeUntil: dates.freeUntil.toISOString(), halfPriceUntil: dates.halfPriceUntil.toISOString(), cents: ALL_FOUR });
+  });
+
+  it.each([
+    ["no record at all", null],
+    ["a record with no launch moment", { grantTier: null, grantEndsAt: null }],
+    ["a paying shaper who is not an early user", { grantTier: null, grantEndsAt: null, ...PAID_UP }],
+    ["a launch moment still to come", launched(-3)],
+    ["a launch moment that is not a time", launched(10, { foundingLaunchAt: new Date("never") })],
+    ["a launch moment kept as text", launched(10, { foundingLaunchAt: "2027-01-22T18:00:00.000Z" as unknown as Date })],
+  ])("%s: nothing, so the page is what any shaper sees", async (_what, record) => {
+    readAccountEntitlement.mockResolvedValue(record);
+    expect(await resolveEarlyUserNow()).toBeNull();
+  });
+
+  it("a record that can't be read: nothing, and no error reaches the page or names the account", async () => {
+    readAccountEntitlement.mockRejectedValue(new Error(`Failed query, params: ["${SHAPER}"]`));
+    expect(await resolveEarlyUserNow()).toBeNull();
+    expect(JSON.stringify(errorLog.mock.calls)).not.toContain(SHAPER);
+  });
+
+  it.each([
+    ["off", undefined, undefined],
+    ["off", "0", undefined],
+    ["at interim", "interim", undefined],
+    ["on, but on a preview", "1", "preview"],
+  ])("the switch %s (%s): nothing, whatever the record holds", async (_state, live, vercelEnv) => {
+    vi.stubEnv("SHAPER_TIERS_LIVE", live);
+    vi.stubEnv("VERCEL_ENV", vercelEnv);
+    readAccountEntitlement.mockResolvedValue(launched(10));
+    expect(await resolveEarlyUserNow()).toBeNull();
+  });
+
+  it("is never answered from the suite's cookies", async () => {
+    settings({ suite: true });
+    jar.values = { [BILLING_STAND_IN_COOKIE]: "early-free", [BRAND_STAND_IN_COOKIE]: "wide" };
+    readAccountEntitlement.mockResolvedValue({ grantTier: null, grantEndsAt: null });
+    expect(await resolveEarlyUserNow()).toBeNull();
+  });
+});
+
+describe("an account held for good is shown nothing of this (D-21)", () => {
+  it.each([
+    ["in the free month", 10],
+    ["after it, inside the 60 days", 40],
+    ["after the 60 days", 70],
+  ])("the top tier by a grant with no end date, %s: no view at all", async (_when, daysAgo) => {
+    readAccountEntitlement.mockResolvedValue(launched(daysAgo, { grantTier: "high", grantEndsAt: null }));
+    expect(await resolveEarlyUserNow()).toBeNull();
+  });
+
+  it("with a paid plan on the record as well: still no view", async () => {
+    readAccountEntitlement.mockResolvedValue(launched(10, { grantTier: "high", grantEndsAt: null, ...PAID_UP }));
+    expect(await resolveEarlyUserNow()).toBeNull();
+  });
+
+  it.each([
+    ["the top tier with an end date still to come", { grantTier: "high", grantEndsAt: daysFromNow(30) }],
+    ["the lower tier with no end date", { grantTier: "low", grantEndsAt: null }],
+    ["the top tier whose end date has passed", { grantTier: "high", grantEndsAt: daysFromNow(-1) }],
+  ])("%s is not held for good: an early user's prices are still theirs inside the 60 days", async (_what, grant) => {
+    readAccountEntitlement.mockResolvedValue(launched(40, grant));
+    expect(await resolveEarlyUserNow()).toMatchObject({ halfPriceUntil: foundingDates(daysFromNow(-40))!.halfPriceUntil.toISOString(), cents: ALL_FOUR });
+  });
+});
+
+describe("the view a standing is worth", () => {
+  const at = (daysAgo: number, over: Partial<AccountRecord> = {}) => earlyStanding(launched(daysAgo, over), NOW);
+
+  it("nothing for no standing, and for one past both the free month and the 60 days", () => {
+    expect(earlyUserViewOf(null)).toBeNull();
+    expect(at(70)).not.toBeNull();
+    expect(earlyUserViewOf(at(70))).toBeNull();
+  });
+
+  it("the prices ride along exactly while half price is on offer, and each is the price list's own", () => {
+    for (let daysAgo = 0; daysAgo < HALF_PRICE_DAYS; daysAgo += 1) expect(earlyUserViewOf(at(daysAgo))?.cents, `${daysAgo} days`).toEqual(ALL_FOUR);
+    for (const daysAgo of [HALF_PRICE_DAYS, 61, 90]) expect(earlyUserViewOf(at(daysAgo)), `${daysAgo} days`).toBeNull();
+  });
+
+  it("carries no date as a Date, no account and no price's name: only two texts and four numbers", () => {
+    const view = earlyUserViewOf(at(10))!;
+    expect(Object.keys(view).sort()).toEqual(["cents", "freeUntil", "halfPriceUntil"]);
+    expect(JSON.parse(JSON.stringify(view))).toEqual(view);
+    expect(JSON.stringify(view)).not.toMatch(/founders|price_|low_month|user_/);
+  });
+});
+
+describe("signed out", () => {
+  beforeEach(() => {
+    session.userId = null;
+  });
+
+  it("a visitor: nothing, and no record is read", async () => {
+    expect(await resolveEarlyUserNow()).toBeNull();
+    expect(readAccountEntitlement).not.toHaveBeenCalled();
+  });
+
+  /** The suite's pretend shaper, drawn on `tier`, with Stripe standing in as `choice`. */
+  function pretend(choice: BillingStandInChoice, tier = "low") {
+    settings({ suite: true, live: "0" });
+    jar.values = { [TIER_VIEW_COOKIE]: tier, [BRAND_STAND_IN_COOKIE]: "wide", [BILLING_STAND_IN_COOKIE]: choice };
+  }
+
+  it("the suite's early-free choice: the free month's end and the four prices, the same all day", async () => {
+    pretend("early-free");
+    const dates = foundingDates(billingStandInLaunch("early-free", NOW))!;
+    const expected = { freeUntil: dates.freeUntil.toISOString(), halfPriceUntil: dates.halfPriceUntil.toISOString(), cents: ALL_FOUR };
+    expect(await resolveEarlyUserNow()).toEqual(expected);
+    vi.setSystemTime(new Date("2027-02-01T23:59:00.000Z"));
+    expect(await resolveEarlyUserNow()).toEqual(expected);
+    expect(readAccountEntitlement).not.toHaveBeenCalled();
+  });
+
+  it("early-last-week: still on the free month; early-after-free and early-good-month: half price with no free month", async () => {
+    pretend("early-last-week");
+    expect(await resolveEarlyUserNow()).toMatchObject({ freeUntil: foundingDates(billingStandInLaunch("early-last-week", NOW))!.freeUntil.toISOString(), cents: ALL_FOUR });
+    for (const choice of ["early-after-free", "early-good-month"] as const) {
+      pretend(choice);
+      expect(await resolveEarlyUserNow(), choice).toEqual({
+        freeUntil: null,
+        halfPriceUntil: foundingDates(billingStandInLaunch(choice, NOW))!.halfPriceUntil.toISOString(),
+        cents: ALL_FOUR,
+      });
+    }
+  });
+
+  it("early-after-60 and early-good-late: past both, so nothing", async () => {
+    for (const choice of ["early-after-60", "early-good-late"] as const) {
+      pretend(choice);
+      expect(await resolveEarlyUserNow(), choice).toBeNull();
+    }
+  });
+
+  const NOT_EARLY = (Object.keys(BILLING_STAND_IN_CHOICES) as BillingStandInChoice[]).filter((choice) => !choice.startsWith("early-"));
+  it.each(NOT_EARLY)("the suite's %s choice is not an early user: nothing", async (choice) => {
+    pretend(choice);
+    expect(await resolveEarlyUserNow()).toBeNull();
+  });
+
+  it("a pretend shaper held on the top tier is shown nothing, for every choice: an account marked by hand (D-21)", async () => {
+    for (const choice of Object.keys(BILLING_STAND_IN_CHOICES) as BillingStandInChoice[]) {
+      pretend(choice, "high");
+      expect(await resolveEarlyUserNow(), choice).toBeNull();
+    }
+  });
+
+  it.each(["live-today", "live-interim", "unreadable"])("the early-free choice seen as %s: nothing", async (view) => {
+    pretend("early-free", view);
+    expect(await resolveEarlyUserNow()).toBeNull();
+  });
+
+  it("the early-free cookie with no pretend shaper, and in a production build: nothing", async () => {
+    pretend("early-free");
+    delete jar.values[BRAND_STAND_IN_COOKIE];
+    expect(await resolveEarlyUserNow()).toBeNull();
+    pretend("early-free");
+    settings({ suite: true, live: "1", nodeEnv: "production" });
+    expect(await resolveEarlyUserNow()).toBeNull();
+  });
+});
+
+describe("the suite's pretend record", () => {
+  it("is the launch moment and the paid facts the choice names, with no grant unless the pretend shaper is held on the top tier", () => {
+    for (const choice of Object.keys(BILLING_STAND_IN_CHOICES) as BillingStandInChoice[]) {
+      for (const tier of ["free", "low"] as const) {
+        expect(standInEarlyRecord(choice, tier, NOW), `${choice} on ${tier}`).toEqual({
+          grantTier: null,
+          grantEndsAt: null,
+          ...billingStandInFacts(choice, NOW),
+          foundingLaunchAt: billingStandInLaunch(choice, NOW),
+        });
+      }
+      expect(standInEarlyRecord(choice, "high", NOW), choice).toMatchObject({ grantTier: "high", grantEndsAt: null });
+    }
+  });
+
+  it("its standing is the reader's own answer for that record", () => {
+    for (const choice of Object.keys(BILLING_STAND_IN_CHOICES) as BillingStandInChoice[]) {
+      for (const tier of ["free", "low", "high"] as const) {
+        expect(standInEarlyStanding(choice, tier, NOW), `${choice} on ${tier}`).toEqual(earlyStanding(standInEarlyRecord(choice, tier, NOW), NOW));
+      }
+    }
+  });
+
+  it("a pretend shaper held on the top tier is on that, never on the free month (D-08)", () => {
+    expect(standInEarlyStanding("early-free", "low", NOW)?.freeUntil).not.toBeNull();
+    expect(standInEarlyStanding("early-free", "high", NOW)?.freeUntil).toBeNull();
+  });
+
+  it("a pretend shaper held on the top tier is held for good, whatever Stripe is said to hold, and no other is (D-21)", () => {
+    for (const choice of Object.keys(BILLING_STAND_IN_CHOICES) as BillingStandInChoice[]) {
+      expect(standInHeldForGood(choice, "high", NOW), choice).toBe(true);
+      expect(standInHeldForGood(choice, "low", NOW), choice).toBe(false);
+      expect(standInHeldForGood(choice, "free", NOW), choice).toBe(false);
+    }
+  });
+});
+
+describe("what the file may do, and who may import it", () => {
+  const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
+  const strip = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+  const source = strip(readFileSync(join(REPO_ROOT, "lib/early-user-server.ts"), "utf8"));
+
+  it("is remembered for the request, so the layout and the pricing page asking together ask once", () => {
+    expect(source).toMatch(/export const resolveEarlyUser = cache\(resolveEarlyUserNow\);/);
+    expect(typeof resolveEarlyUser).toBe("function");
+  });
+
+  it("reads no record itself, asks nothing of Stripe and writes nothing: the reader's one answer is all it uses", () => {
+    // Every file it imports, by name: the stand-in's glue and facts, the guard (and through it the price list), the
+    // reader's one answer, the two pure rule files, the tier table and React. No database, no Stripe client.
+    const imports = [...source.matchAll(/from "([^"]+)"/g)].map((found) => found[1]).sort();
+    expect(imports).toEqual([
+      "@/lib/billing-stand-in-server",
+      "@/lib/billing/billing-stand-in",
+      "@/lib/billing/founders-guard",
+      "@/lib/entitlements-server",
+      "@/lib/entitlements/founding",
+      "@/lib/entitlements/reader",
+      "@/lib/entitlements/tier-table",
+      "react",
+    ]);
+    expect(source).not.toMatch(/readAccountEntitlement|@\/lib\/db\//);
+    expect(source).not.toMatch(/stripe-client|server-deps|syncForOwner|billing-writes/);
+    expect(source).not.toMatch(/\.\s*(insert|update|delete|batch|execute|set)\s*\(/);
+    expect(source.match(/await resolveEntitlements\(\)/g)).toHaveLength(1);
+  });
+
+  it("takes nothing from the caller: no parameter, no search, no header", () => {
+    expect(source).toMatch(/export async function resolveEarlyUserNow\(\): Promise<EarlyUserView \| null>/);
+    expect(source).not.toMatch(/searchParams|headers\(|cookies\(/);
+  });
+
+  it("types no price: the four figures come from the price list through the guard", () => {
+    expect(source).not.toMatch(/\b\d{3,}\b/);
+    expect(source).toMatch(/foundersCents\(/);
+    expect(source).toMatch(/foundersOfferAt\(/);
+  });
+
+  /** Every code file under the given folders, as repository-relative paths. */
+  function codeFiles(...folders: string[]): string[] {
+    const out: string[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        if (name === "node_modules" || name.startsWith(".")) continue;
+        const full = join(dir, name);
+        if (statSync(full).isDirectory()) walk(full);
+        else if (/\.(ts|tsx)$/.test(name)) out.push(relative(REPO_ROOT, full).split(sep).join("/"));
+      }
+    };
+    for (const folder of folders) walk(join(REPO_ROOT, folder));
+    return out.sort();
+  }
+
+  it("is imported by server files only: the pricing page, the root layout and the billing actions, and by nothing a browser loads", () => {
+    const importers = codeFiles("app", "components", "lib", "scripts")
+      .filter((file) => !/\.test\.tsx?$/.test(file) && file !== "lib/early-user-server.ts")
+      .filter((file) => /from "@\/lib\/early-user-server"/.test(strip(readFileSync(join(REPO_ROOT, file), "utf8"))));
+    expect(importers).toEqual(["app/actions/billing.ts", "app/layout.tsx", "app/pricing/page.tsx"]);
+    for (const file of importers) {
+      expect(file.startsWith("components/"), file).toBe(false);
+      expect(/^\s*["']use client["']/.test(readFileSync(join(REPO_ROOT, file), "utf8")), file).toBe(false);
+    }
+  });
+});

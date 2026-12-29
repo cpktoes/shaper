@@ -1,0 +1,124 @@
+/**
+ * The early user's words in the agreement window (Phase 30, D-11, D-15): what a shaper who had an account before launch
+ * day reads and ticks before Stripe's page, when the plan they are starting is at the early user's price.
+ *
+ * The window is the same window every buyer gets (`lib/billing/billing-copy.ts`), with three things said differently:
+ * the price is the early user's, with the usual one beside it; half price lasts as long as the plan keeps running; and,
+ * only while the free month is still what the shaper is on, that paying starts the charge today and ends the free month
+ * today. Every other sentence (that the plan renews, how to cancel, the refund, when it starts), the words beside the
+ * box and both buttons are the normal window's own, read from it and never typed a second time, so a change made there
+ * is made here too.
+ *
+ * **These words are evidence, like the normal ones (D-15).** What is ticked is stored with the account: the words
+ * themselves (`earlyAgreementText`), the price really charged, and the words' version. The version is worked out from
+ * that very text (`earlyAgreementVersion`), so it is different for each plan, different with and without the free-month
+ * sentence, and different from the normal window's. That makes the version the proof of which offer was shown: the
+ * server only takes a yes whose version is the one it would show this account now, so a press can never be charged a
+ * price it did not read (`lib/billing/checkout.ts`).
+ *
+ * No sentence a shaper agrees to carries a date, so the words and their version are the same in every time zone.
+ *
+ * **No price is known here.** This file is loaded by the browser (the window draws from it), so it imports no price
+ * list: each price arrives as a number. The server hands an early user's own page what the plans cost that one account
+ * (`lib/early-user-server.ts`), and the server works the same words out again from its own figures before it stores a
+ * yes. On a screen the shaper is an "early user", never a founder.
+ *
+ * Two rules on what the words may say, as in the normal window: nothing promises that a price never changes (D-16), and
+ * nothing suggests a board is ever taken away.
+ */
+
+import { TIER_NAMES } from "@/lib/entitlements/tier-table";
+import { priceText } from "@/lib/pricing/price-text";
+import { PRICING_COPY } from "@/lib/pricing/pricing-copy";
+import { agreementWords, offeredPlanOf, wordsMark, type AgreementWords, type PlanInterval } from "./billing-copy";
+
+/** What the early user's words for one plan are made from. One object, so a later line needs no new parameter. */
+export interface EarlyAgreementInput {
+  /** Which plan: the name its normal price goes by, one of the four a browser may send. Never a founders' key. */
+  lookupKey: unknown;
+  /** What the plan costs this early user each period, in US cents. */
+  earlyCents: number;
+  /** What the plan usually costs each period, in US cents. */
+  usualCents: number;
+  /** True only while the free month is what the shaper is on. Anything but exactly true leaves the sentence out. */
+  freeMonth: boolean;
+}
+
+/** After a price: how often it is paid. The pricing page's own two words, typed once there. */
+const A: Record<PlanInterval, string> = { month: PRICING_COPY.aMonth, year: PRICING_COPY.aYear };
+
+/** The sentences only an early user reads. Each is a function of what it is handed, or a plain sentence. */
+export const EARLY_COPY = Object.freeze({
+  /** The price line. `price` and `usual` are already written out; `period` is "a month" or "a year". */
+  price: (name: string, price: string, period: string, usual: string): string =>
+    `The ${name} plan is ${price} ${period} for you, plus tax where it applies. That is the early user's price, half the usual ${usual}.`,
+  /** How long half price lasts. It promises nothing about what the usual price will be. */
+  keepingIt: "You keep half price for as long as your plan keeps running. A plan that ends and is started again later may be at the usual price.",
+  /** Only while the free month is in force (D-11). */
+  chargedToday: "You are charged today, and your free month ends today.",
+  /**
+   * Said in the window, above its button, when the 60 days ended while the window stood open: the price is what
+   * changed, and the shaper is told so plainly, never just that the terms changed. `day` is the last whole day half
+   * price could be started, already written out in the shaper's own time zone. It is not one of the words agreed to:
+   * the normal words take the early ones' place under it, unticked.
+   */
+  priceChanged: (day: string): string =>
+    `Half price could be started until ${day}, and that day has passed. This plan is now at its usual price. Read the new price, then tick the box to go on.`,
+});
+
+/** A price in cents that can be written: a whole number of cents above nothing. */
+function isPrice(cents: unknown): cents is number {
+  return typeof cents === "number" && Number.isInteger(cents) && cents > 0;
+}
+
+/**
+ * The agreement window's words for an early user starting one plan, in the shape the normal window's are, or null when
+ * they can't be said truthfully: no such plan is on offer, a price is not a whole number of cents, or the early price is
+ * not exactly half the usual one (the price line says "half", so it is only ever written when that is so).
+ *
+ * In order: the title, the price, that it renews, that half price lasts while the plan runs, the charged-today line (the
+ * free month only), then how to cancel, the refund and when it starts.
+ */
+export function earlyAgreementWords(input: EarlyAgreementInput): AgreementWords | null {
+  const plan = offeredPlanOf(input.lookupKey);
+  if (plan === null) return null;
+  const normal = agreementWords(plan.lookupKey);
+  if (normal === null) return null;
+  if (!isPrice(input.earlyCents) || !isPrice(input.usualCents) || input.earlyCents * 2 !== input.usualCents) return null;
+
+  // The normal window's lines are its price, then that it renews, then the rest. The price is the one line replaced.
+  const [, renewing, ...rest] = normal.lines;
+  if (renewing === undefined) return null;
+  return {
+    title: normal.title,
+    lines: [
+      EARLY_COPY.price(TIER_NAMES[plan.tier], priceText(input.earlyCents), A[plan.interval], priceText(input.usualCents)),
+      renewing,
+      EARLY_COPY.keepingIt,
+      ...(input.freeMonth === true ? [EARLY_COPY.chargedToday] : []),
+      ...rest,
+    ],
+    tick: normal.tick,
+    go: normal.go,
+    cancel: normal.cancel,
+  };
+}
+
+/**
+ * The words an early user agreed to for one plan, as one text: the title, each line and the tick box's label, a line
+ * each. This is what is stored with their yes. Null when the words can't be said (see `earlyAgreementWords`).
+ */
+export function earlyAgreementText(input: EarlyAgreementInput): string | null {
+  const words = earlyAgreementWords(input);
+  return words === null ? null : [words.title, ...words.lines, words.tick].join("\n");
+}
+
+/**
+ * The version of one set of early words: the mark of that very text, worked out as the normal words' version is. It
+ * changes with a word, either price, the plan and the free-month sentence, so a yes can only ever be given to the words
+ * the server would show that account at that moment. Null when the words can't be said.
+ */
+export function earlyAgreementVersion(input: EarlyAgreementInput): string | null {
+  const text = earlyAgreementText(input);
+  return text === null ? null : wordsMark(text);
+}

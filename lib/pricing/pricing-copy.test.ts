@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FEATURES, FEATURE_IDS, TIER_IDS, TIER_NAMES, type FeatureId, type TierId } from "../entitlements/tier-table";
+import { FEATURES, FEATURE_IDS, TIER_IDS, TIER_NAMES, TIER_PRICE_CENTS, type FeatureId, type TierId } from "../entitlements/tier-table";
 import {
   agreementRequest,
   choosePlan,
@@ -9,6 +9,7 @@ import {
   sayUnderPlan,
   subscribeToAgreementRequests,
 } from "./choose-plan";
+import { priceText } from "./price-text";
 import { PRICING_COPY, boardsBullet, cellText, privateCountText } from "./pricing-copy";
 import { buildPricingModel } from "./pricing-model";
 
@@ -113,6 +114,41 @@ describe("the pricing page's words", () => {
     expect(privateCountText(0, 3)).toBe("None");
     expect(privateCountText(5, 25)).toBe("5");
     expect(privateCountText(100, 100)).toBe("All");
+  });
+});
+
+describe("what an early user reads on the cards (Phase 30, plan 30-02; D-06, D-11, D-12)", () => {
+  const { early } = PRICING_COPY;
+
+  it("the free month's line names the day it is handed and says no card is needed", () => {
+    expect(early.freeThrough("Jan 28, 2027")).toBe("Free for you through Jan 28, 2027. No card needed.");
+    expect(early.freeThrough("THE-DAY")).toBe("Free for you through THE-DAY. No card needed.");
+  });
+
+  it("the half-price line says who it is for and the usual price it is handed, as the card writes a price", () => {
+    const usual = [priceText(TIER_PRICE_CENTS.low.month), PRICING_COPY.aMonth].join(" ");
+    expect(early.halfPrice(usual)).toBe(`Half price for early users. Usually ${usual}.`);
+    expect(early.halfPrice("THE-USUAL")).toBe("Half price for early users. Usually THE-USUAL.");
+  });
+
+  it("the button that starts paying in the free month says that it is now", () => {
+    expect(early.startPayingNow).toBe("Start Paying Now");
+    expect(early.payNow(NAME)).toBe(`Pay for ${NAME} Plan Now`);
+  });
+
+  it("each is a function of what it is handed: no day, no price and no plan's name is typed", () => {
+    for (const written of [early.freeThrough(""), early.halfPrice(""), early.payNow(""), early.startPayingNow]) {
+      expect(written).not.toMatch(/\d/);
+      for (const tier of TIER_IDS) expect(written).not.toMatch(new RegExp(`\\b${TIER_NAMES[tier]}\\b`));
+    }
+  });
+
+  it("calls the shaper an early user, never a founder, and promises nothing about what a price will be", () => {
+    for (const written of [early.freeThrough(NAME), early.halfPrice(NAME), early.payNow(NAME), early.startPayingNow]) {
+      expect(written).not.toMatch(/found(er|ing)/i);
+      expect(written).not.toMatch(PRICE_PROMISE);
+    }
+    expect(early.halfPrice(NAME)).toMatch(/early users/);
   });
 });
 
