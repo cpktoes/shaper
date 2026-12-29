@@ -488,7 +488,8 @@ describe("an unfinished first payment never locks Choose (29-REVIEW WR-02)", () 
   it("a paid plan beside an unfinished one: they have a plan, as before, and no checkout of theirs is expired by this", async () => {
     const { fake, session } = await declined();
     fake.stripe.addSubscription(session.customer, { lookupKey: "low_month" });
-    expect(await startCheckoutFor(fake.deps, press())).toMatchObject({ kind: "have-plan" });
+    // Unlocked: the paid plan governs over the unfinished one (29-REVIEW WR-03).
+    expect(await startCheckoutFor(fake.deps, press())).toEqual({ kind: "have-plan", unlocked: true });
     expect(session.status).toBe("open");
     expect(fake.calls).not.toContain("stripe.expireCheckoutSession");
   });

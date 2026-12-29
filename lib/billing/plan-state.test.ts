@@ -6,6 +6,7 @@ import {
   governingSubscription,
   hasLivePlan,
   isLiveStatus,
+  countedPlans,
   liveCount,
   paidFactsFrom,
   storedTier,
@@ -64,6 +65,25 @@ describe("which of Stripe's statuses is a live plan", () => {
     expect(liveCount([plan(), plan({ id: "sub_made_up_two", status: "past_due" }), plan({ status: "canceled" })])).toBe(2);
   });
 
+  // 29-REVIEW WR-03: the founder's "two plans" note is not for a paid plan beside a first payment never finished.
+  it("the two-plans count leaves an unfinished first payment out beside a plan that got further, and only then", () => {
+    expect(countedPlans([])).toBe(0);
+    expect(countedPlans([plan({ status: "canceled" })])).toBe(0);
+    for (const status of LIVE_STATUSES) expect(countedPlans([plan({ status })]), status).toBe(1);
+    for (const status of LIVE_STATUSES.filter((live) => live !== "incomplete")) {
+      expect(countedPlans([plan({ status }), plan({ status: "incomplete" })]), status).toBe(1);
+      expect(countedPlans([plan({ status }), plan({ status: "incomplete" }), plan({ status: "incomplete" })]), status).toBe(1);
+      expect(countedPlans([plan({ status }), plan({ status: "active" }), plan({ status: "incomplete" })]), status).toBe(2);
+    }
+    // Two live plans that both got further are two, as they always were.
+    expect(countedPlans([plan(), plan({ status: "past_due" }), plan({ status: "canceled" })])).toBe(2);
+    expect(countedPlans([plan(), plan({ status: "unpaid" })])).toBe(2);
+    // Nothing but unfinished ones: counted as before.
+    expect(countedPlans([plan({ status: "incomplete" }), plan({ status: "incomplete" })])).toBe(2);
+    // Selling a second plan is another question, and an unfinished one still stands in its way there.
+    expect(liveCount([plan(), plan({ status: "incomplete" })])).toBe(2);
+  });
+
   it("a live plan on a product that is not ours still counts: nobody with one is sold a second", () => {
     expect(hasLivePlan([plan({ product: "prod_someone_elses" })])).toBe(true);
   });
@@ -91,6 +111,38 @@ describe("a plan's tier comes from its product, never from a lookup key (24-REVI
 describe("which plan governs when Stripe lists more than one", () => {
   it("none listed: none governs", () => {
     expect(governingSubscription([])).toBeNull();
+  });
+
+  // 29-REVIEW WR-03: every live status used to stand on one level, so an unpaid higher plan governed over a paid one.
+  it.each([
+    ["incomplete", "a first payment never finished"],
+    ["unpaid", "a plan Stripe gave up charging"],
+    ["past_due", "a plan whose card failed"],
+  ])("a paid-up plan governs over a higher, newer plan that is %s (%s)", (status) => {
+    for (const paidUp of ["active", "trialing"]) {
+      const paying = plan({ id: "sub_paying", status: paidUp, product: LOW_PRODUCT, created: T0 });
+      const other = plan({ id: "sub_other", status, product: HIGH_PRODUCT, created: T0 + 9 * DAY, latest_invoice: { status: "open", created: T0 + 9 * DAY } });
+      expect(governingSubscription([other, paying])?.id, paidUp).toBe("sub_paying");
+      expect(governingSubscription([paying, other])?.id, paidUp).toBe("sub_paying");
+      // What is stored is the plan they pay for: its own tier, in force.
+      expect(paidFactsFrom(governingSubscription([other, paying]), NOTHING_STORED)).toMatchObject({ subscriptionId: "sub_paying", tier: "low", status: paidUp });
+    }
+  });
+
+  it.each(["incomplete", "unpaid"])("a failed card that may yet be fixed governs over a higher, newer plan that is %s", (status) => {
+    const failing = plan({ id: "sub_failing", status: "past_due", product: LOW_PRODUCT, created: T0 });
+    const other = plan({ id: "sub_other", status, product: HIGH_PRODUCT, created: T0 + 9 * DAY });
+    expect(governingSubscription([other, failing])?.id).toBe("sub_failing");
+    expect(governingSubscription([failing, other])?.id).toBe("sub_failing");
+  });
+
+  it("the whole order: paid up, then a failed card, then the other live ones, then ended; tier and age only within one level", () => {
+    const order = ["active", "past_due", "unpaid", "canceled"];
+    const plans = order.map((status, index) => plan({ id: `sub_${status}`, status, product: index === 0 ? LOW_PRODUCT : HIGH_PRODUCT, created: T0 + index * DAY }));
+    for (let from = 0; from < plans.length; from += 1) expect(governingSubscription([...plans.slice(from)].reverse())?.id).toBe(`sub_${order[from]}`);
+    // Active and trialing stand together, and so do incomplete and unpaid: there the higher tier decides.
+    expect(governingSubscription([plan({ id: "sub_a", status: "active" }), plan({ id: "sub_t", status: "trialing", product: HIGH_PRODUCT })])?.id).toBe("sub_t");
+    expect(governingSubscription([plan({ id: "sub_i", status: "incomplete", product: HIGH_PRODUCT }), plan({ id: "sub_u", status: "unpaid" })])?.id).toBe("sub_i");
   });
 
   it("a live plan before an ended one, whichever is newer or higher", () => {

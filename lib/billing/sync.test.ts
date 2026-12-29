@@ -222,6 +222,36 @@ describe("more than one plan", () => {
     expect(outcome).toMatchObject({ kind: "synced", liveCount: 2 });
   });
 
+  // 29-REVIEW WR-03.
+  it("a paid plan beside a higher one whose first payment was never finished: the paid one governs, the shaper stays unlocked, and the founder gets no two-plans note", async () => {
+    const { fake, customerId, row } = account();
+    const paid = fake.stripe.addSubscription(customerId, { lookupKey: "low_month" });
+    await syncFromStripe(fake.deps, customerId);
+    fake.notes.length = 0;
+    fake.clock.advance(DAY);
+    fake.stripe.addSubscription(customerId, { lookupKey: "high_month", status: "incomplete", latest_invoice: { status: "open", created: seconds(fake.clock.peek()) } });
+
+    const outcome = await syncFromStripe(fake.deps, customerId);
+    expect(row()).toMatchObject({ stripeSubscriptionId: paid.id, paidTier: "low", paidStatus: "active", paidPlanCount: 1 });
+    expect(outcome).toMatchObject({ kind: "synced", liveCount: 1 });
+    expect(outcome.kind === "synced" && outcome.standing?.tier).toBe("low");
+    expect(fake.notes).toEqual([]);
+  });
+
+  it("a paid plan beside a higher one Stripe gave up charging: the paid one governs, and the founder is told of two plans", async () => {
+    const { fake, customerId, row } = account();
+    const paid = fake.stripe.addSubscription(customerId, { lookupKey: "low_month" });
+    await syncFromStripe(fake.deps, customerId);
+    fake.notes.length = 0;
+    fake.clock.advance(DAY);
+    fake.stripe.addSubscription(customerId, { lookupKey: "high_month", status: "unpaid", latest_invoice: { status: "open", created: seconds(fake.clock.peek()) } });
+
+    const outcome = await syncFromStripe(fake.deps, customerId);
+    expect(row()).toMatchObject({ stripeSubscriptionId: paid.id, paidTier: "low", paidStatus: "active", paidPlanCount: 2 });
+    expect(outcome.kind === "synced" && outcome.standing?.tier).toBe("low");
+    expect(fake.notes.map((note) => note.change.kind)).toEqual(["two-plans"]);
+  });
+
   it("an ended plan beside a live one: the live one governs", async () => {
     const { fake, customerId, row } = account();
     fake.stripe.addSubscription(customerId, { lookupKey: "high_month", status: "canceled", ended_at: seconds(FAKE_START) });

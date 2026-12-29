@@ -4,8 +4,14 @@
  *
  * The rules, each of them here so each can be tested with no Stripe account and no network:
  *
- * - **Which plan counts.** A customer should have one plan. When Stripe lists more than one, the one that governs is a
- *   live one before an ended one, then the higher tier, then the newest (`governingSubscription`).
+ * - **Which plan counts.** A customer should have one plan. When Stripe lists more than one, the one that governs is
+ *   the one in the strongest standing, then the higher tier, then the newest (`governingSubscription`). Standing comes
+ *   first so that a plan a shaper is paying for always governs over one that gives them nothing (29-REVIEW WR-03):
+ *   paid up (`active`, `trialing`), then a failed card still within its days (`past_due`), then any other plan that
+ *   still exists (`incomplete`, `unpaid`), then an ended one.
+ * - **Two plans on one account** is a mistake the founder is told about. A first payment that was never finished
+ *   (`incomplete`) beside a plan that got further is not a second plan: nobody was charged for it and Stripe drops it
+ *   within a day, so it is left out of the count (`countedPlans`).
  * - **A plan's tier comes from its product**, never from the price's lookup key alone: a price that is replaced hands
  *   its lookup key to the new price and leaves old plans on a price with no key (24-REVIEW WR-02). The two products'
  *   ids never change.
@@ -129,19 +135,40 @@ export function liveCount(subscriptions: readonly StripeSubscriptionLike[]): num
   return subscriptions.filter((subscription) => isLiveStatus(subscription.status)).length;
 }
 
+/**
+ * How many plans count toward the founder's "two plans on one account" note. Every live plan, except that a first
+ * payment never finished (`incomplete`) is left out beside a plan that got further than that: it charged nobody, and
+ * Stripe drops it by itself within a day. Where every live plan is unfinished, they are all counted, as before.
+ */
+export function countedPlans(subscriptions: readonly StripeSubscriptionLike[]): number {
+  const live = subscriptions.filter((subscription) => isLiveStatus(subscription.status));
+  const finished = live.filter((subscription) => subscription.status !== "incomplete");
+  return finished.length > 0 ? finished.length : live.length;
+}
+
 /** True when the customer has any live plan, on any product: nobody with one is sold a second. */
 export function hasLivePlan(subscriptions: readonly StripeSubscriptionLike[]): boolean {
   return liveCount(subscriptions) > 0;
 }
 
 /**
- * The plan that governs, or null when Stripe lists none: a live one before an ended one, then the higher tier, then
- * the newest. The list is not changed.
+ * How strong a plan's standing is, for choosing the one that governs: paid up and in force (3), a card that failed
+ * and may yet be fixed (2), any other plan that still exists and gives no access (1), ended (0).
+ */
+function strength(status: string): number {
+  if (status === "active" || status === "trialing") return 3;
+  if (status === "past_due") return 2;
+  return isLiveStatus(status) ? 1 : 0;
+}
+
+/**
+ * The plan that governs, or null when Stripe lists none: the strongest standing first (see `strength`), then the
+ * higher tier, then the newest. The list is not changed.
  */
 export function governingSubscription(subscriptions: readonly StripeSubscriptionLike[]): StripeSubscriptionLike | null {
   const ordered = [...subscriptions].sort((a, b) => {
-    const live = Number(isLiveStatus(b.status)) - Number(isLiveStatus(a.status));
-    if (live !== 0) return live;
+    const standing = strength(b.status) - strength(a.status);
+    if (standing !== 0) return standing;
     const tier = rank(tierOfSubscription(b)) - rank(tierOfSubscription(a));
     if (tier !== 0) return tier;
     return b.created - a.created;

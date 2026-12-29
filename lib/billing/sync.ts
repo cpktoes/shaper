@@ -32,7 +32,7 @@
 import type { BillingRow, BillingStore, PlanCopy } from "@/lib/db/billing-writes";
 import { paidStanding, type PaidStanding } from "@/lib/entitlements/reader";
 import { planChangesOf, type PlanChange, type PlanSnapshot } from "./plan-change";
-import { governingSubscription, liveCount, paidFactsFrom, type PaidFacts, type StripeSubscriptionLike } from "./plan-state";
+import { countedPlans, governingSubscription, paidFactsFrom, type PaidFacts, type StripeSubscriptionLike } from "./plan-state";
 
 /** A price as far as the app reads one. Every name is Stripe's own. */
 export interface StripePriceLike {
@@ -113,7 +113,10 @@ export type SyncOutcome =
       written: boolean;
       /** The facts now stored: this read's, or the newer read's when this one was left out. */
       facts: PaidFacts;
-      /** How many live plans Stripe listed. One is right. */
+      /**
+       * How many live plans Stripe listed, as the "two plans" note counts them (`countedPlans`): a first payment never
+       * finished is left out beside a plan that got further. One is right.
+       */
       liveCount: number;
       /** What the stored facts are worth at this moment, by the reader's own rule. Null: no paid plan in force. */
       standing: PaidStanding | null;
@@ -171,7 +174,7 @@ export async function syncFromStripe(deps: SyncDeps, stripeCustomerId: string): 
     paidStatus: before.paidStatus,
     pastDueSince: before.pastDueSince,
   });
-  const live = liveCount(subscriptions);
+  const live = countedPlans(subscriptions);
 
   const wrote = await deps.store.writePaidFacts(stripeCustomerId, { ...facts, liveCount: live }, fetchedAt);
   const written = wrote !== null;
