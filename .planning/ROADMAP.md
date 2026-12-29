@@ -556,7 +556,7 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 
 *Shortened by the founder on 2026-12-27: 1 free month, not 3; the Founder mark and the 30 days to come back wait until just after launch (AFTER-06, AFTER-07). Settled 2026-12-29 by the founder: the free month starts on launch day for everyone, and either plan can be started at half price until the same day, 60 days after launch; after that, full price.*
 
-**Plans**: 9 plans, in 6 waves (planned 2026-12-29, revised the same day after the plan check; no UI-SPEC, as in 27, 28 and 29; never more than two plans at once; it stops once, at the end, for the founder's test-money sitting; the window's terms line and the new words beside the box, D-17 and D-18, and the seller's name and address, D-19, are built here for every buyer; his own account is never charged, D-21)
+**Plans**: 9 plans, in 6 waves (planned 2026-12-29, revised the same day after the plan check; no UI-SPEC, as in 27, 28 and 29; never more than two plans at once; it stops once, at the end, for the founder's test-money sitting; the window's terms line and the new words beside the box, D-17 and D-18, and the seller's name and address, D-19, are built here for every buyer; his own account is never charged, D-21; everyone signed up before launch gets the same deal, so the plans from the old Pro tag end at the launch moment, D-22)
 
 **Wave 1**
 
@@ -570,7 +570,7 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 **Wave 3** *(blocked on Wave 2 completion)*
 
 - [ ] 30-04-PLAN.md — Moving up at the right price, Your plan handed its early facts, and who is offered which price at every door
-- [ ] 30-05-PLAN.md — The script the founder runs to mark the early users, with a look first and a read-back; his own plan untouched; what he does at go-live
+- [ ] 30-05-PLAN.md — The script the founder runs to mark the early users, with a look first and a read-back; the plans from the old Pro tag ended in the same write; his own plan untouched; what he does at go-live
 
 **Wave 4** *(blocked on Wave 3 completion)*
 

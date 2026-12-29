@@ -33,8 +33,9 @@ AFTER-06 (30 days to come back) and AFTER-07 (a mark on their boards).
 - **D-06: An early user can start paying before the free month ends.** (24-CONTEXT D-11, "Start paying now")
 - **D-07: Every board saved before launch is kept, even past the plan's number.** Phase 28 built this for everybody; prove it holds here.
   (FOUND-05)
-- **D-08: The shapers he marked Pro by hand keep EPIC for nothing, with no end date.** (26-CONTEXT) They are early users too, so if one is
-  ever taken off that mark they are owed the early user's price inside the 60 days.
+- **D-08: Overturned by the founder on 2026-12-29, and replaced by the last ruling in this list.** It read: the shapers he marked Pro by
+  hand keep EPIC for nothing, with no end date (26-CONTEXT). What stands of it: they are early users too, like everyone signed up
+  before launch. D-22 is the rule now.
 - **D-09: He runs every step on production himself,** and the backfill reads its count back. No agent does.
 - **D-17: Both windows before Stripe's page carry one more line, with a link, naming the Terms of Service by their date.** It reads "Our Terms
   of Service, dated [day], apply to your plan." For every buyer, not only early users, in the first plan's window and the move up's. It is
@@ -60,6 +61,19 @@ AFTER-06 (30 days to come back) and AFTER-07 (a mark on their boards).
   nothing; and launch day's read-back shows his row is still EPIC with no end date. The real-money purchase on launch day is made from a
   separate new account at the normal price, and then refunded. (2026-12-29: "My own account should not be charged at all. i want to give
   myself a free slot")
+- **D-22: Everyone signed up before launch gets the same deal, and the Pro tag he once set by hand counts for nothing from launch day.**
+  This overturns D-08. On launch day the EPIC grants whose source is `hand-mark` end, in the same write that sets the launch moment, so
+  nobody is ever left with neither, and those accounts are early users exactly like everyone else: GOOD free for the month, half price
+  for 60 days, every board kept. Boards past GOOD's numbers stay theirs under Phase 28's rule; their logo, the long sheet and the other
+  things only EPIC has need EPIC again. Until launch nothing changes for them. Only that source ends: never his own account's grant
+  (D-21), never a paid plan, never a grant from anywhere else. The reader, `heldForGood` and the server's refusal to sell stay as built:
+  they now protect his own account and any plan he gives away later. No screen, word, walk step or go-live check treats these accounts
+  differently from any other early user. At launch, once the read-back shows no hand-mark grant left open, he clears the old tag in
+  Clerk himself, by hand, on the dozen or so accounts that carry it, and never his own account's role; nothing depends on him having
+  done it, because from launch day the hand-marks script gives no plan for a tag. A launch that moves takes the end of those grants
+  with it, so the two are always one instant (the plan's choice, his to overturn). (2026-12-29: "Let's ignore the pro tag I gave people
+  earlier, period. Everybody who is signed up before launch gets the same deal. They are all early users, period. I just gave a few.
+  Some extra features to test out during the trial." and "In fact, at launch, we should just manually remove the pro tags.")
 
 ### Defaults he was not asked about
 He is told of them, sees them at his look, and may overturn any.
