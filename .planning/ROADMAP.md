@@ -562,7 +562,7 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 ### Phase 31: Terms, Privacy, a Billing FAQ and Telling the Shapers
 
 **Goal**: The terms, the privacy page and a plain-English billing FAQ describe the paid tiers honestly, and every shaper hears what is changing before launch day
-**Depends on**: Phase 30 to finish; its words are drafted ahead of it, so the notice to shapers can start early (2026-12-27). **The terms promise 14 days' notice before a meaningful change, so launch day is at least 14 days after shapers are told** (found 2026-12-29)
+**Depends on**: Phase 30 to finish; its words are drafted ahead of it, so the notice to shapers can start early (2026-12-27). The terms promise 14 days' notice before a meaningful change to them (section 13). The terms already say some features may need a paid plan and may change at any time (sections 3 and 8), so launch day itself may not need the 14 days; the changed terms do. Put to the founder 2026-12-29: about a week's notice, with the new terms reaching existing accounts 14 days after the notice and a buyer agreeing to them on buying. His answer is awaited
 **Requirements**: LEGAL-01, LEGAL-02, LEGAL-03, LAUNCH-03
 **Success Criteria** (what must be TRUE):
 
