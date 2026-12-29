@@ -145,13 +145,13 @@ The national "click to cancel" rule was struck down in 2025, and the old rule wa
 6, yes: unused time is refunded if the site ever closes, and it is now in the terms draft (sections 8 and 9). 3, no lawyer. Stripe
 answered that it can't say. Read since: the phone number rule (1789.3) doesn't seem to reach us, and 17538 lets someone who works from
 home show a private mailbox's street address instead. He chose his home address
-for now, and a mailbox later (the go-live to-do has the detail). 4, 5, 7 and 8 stand as suggested unless he says otherwise.
+for now, and a mailbox later (the go-live to-do has the detail). 4, 5 and 8 stand as suggested unless he says otherwise.
 
 1. **Notice: a week or 14 days?** Suggest a week, with the terms line added to the window first. If that line slips, use 14 days.
 2. **The words beside the box.** Now: "I agree, and I ask for my plan to start now." Suggest: "I agree that my plan renews until I cancel, and I ask for it to start now." The law asks for a yes to the renewing itself.
 3. **Your address on the site.** You didn't ask about this one. California's rules for selling online seem to want your legal name, refund policy and full street address shown before payment ([section 17538](https://california.public.law/codes/business_and_professions_code_section_17538)). Another asks for a name, address and phone number, and the state's complaint office ([Civil Code 1789.3](https://california.public.law/codes/civil_code_section_1789.3)). The terms give your town and ZIP only. I'm not sure how these apply when Stripe takes the payment. Suggest: ask Stripe, and pay a lawyer for one hour on this before launch. A PO box alone doesn't seem to be enough; a private mailbox may be.
 4. **Early users moving up after 60 days pay full price for EPIC.** That was a default, not your ruling, and the drafts now say it. Suggest: keep it.
-5. **Half price and switching.** An early user who wants to go from monthly to yearly has to cancel first, and that loses the half price. The FAQ warns them. Suggest: keep the warning, and switch anyone who asks by hand until it's built.
+5. **Half price and switching.** An early user who wants to go from monthly to yearly has to cancel first. Inside the 60 days they can start again at half price (your ruling, 2026-12-29); after them, that loses it. The FAQ warns them. Suggest: keep the warning, and switch anyone who asks by hand until it's built.
 6. **If you ever close the site, do paying shapers get their unused time back?** The terms say only "reasonable notice". Suggest: yes, and add "We refund any time you've paid for and can't use." Not in the draft, because it's a new promise.
-7. **The accounts you marked by hand.** They keep EPIC, so the notice is wrong for them. Suggest: a few lines from you to each.
+7. **The accounts you marked by hand.** Answered 2026-12-29: they are early users like everyone else, so they get the same notice.
 8. **Does the notice need a way to unsubscribe?** It's an account notice, so US law probably doesn't ask for one. Resend may. Suggest: ask Resend before sending.

@@ -39,7 +39,8 @@ What it found that shapes the launch:
 - **The privacy page promises no marketing email unless a shaper opts in** (line 37), and nobody has been asked. The full email is
   partly an advert. So the plain notice goes out (his ruling, below).
 - /pricing is "not found" until the switch is on, so a link to it is dead before launch day.
-- The hand-marked accounts hold EPIC for good: they are written to on their own.
+- **Overturned 2026-12-29 (the founder): the accounts he marked Pro by hand are early users like everyone else** ("Everybody who is signed up
+  before launch gets the same deal"). They get the same notice. Their free EPIC ends on launch day.
 - As a Resend broadcast all 260 can go at once on the free plan. Resend asks that people opted in, and for a valid address.
 
 ## To settle with him (Phase 30 and 31)

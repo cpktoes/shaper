@@ -20,13 +20,13 @@ You keep every one. They open and edit as before, and private boards stay privat
 Yes. Email support@shaperassistant.com within 14 days of your first payment and you get a full refund, once for each shaper. If you moved up in those 14 days, you get both payments back. Your plan ends when you're refunded. Renewals aren't refunded. If the law where you live gives you more, you get more.
 
 **6. Can I change plans?**
-You can move up from GOOD to EPIC any time and pay only the difference for the rest of the time you've paid for. To move down, or to switch between monthly and yearly, cancel first, then choose again when your plan ends. If you're on half price, wait: letting your plan end gives up the half price.
+You can move up from GOOD to EPIC any time and pay only the difference for the rest of the time you've paid for. To move down, or to switch between monthly and yearly, cancel first, then choose again when your plan ends. If you're on half price, you can start again at half price until [HALF PRICE UNTIL]. After that day, letting your plan end gives up the half price.
 
 **7. What if my card fails?**
 You keep your plan for 14 days while Stripe tries again. Stripe emails you, and the app shows you the day to fix it by. After that your account goes to the FAIR plan, with every board kept.
 
 **8. I had an account before plans started. What do I get?**
-The GOOD plan free for a month from [LAUNCH DAY], with no card. Start a paid plan by [HALF PRICE UNTIL] and you pay half: GOOD is $3 a month or $24 a year, and EPIC is $7.50 a month or $60 a year. It stays half for as long as your plan never lapses. Moving up to EPIC at half price has to happen by the same day.
+The GOOD plan free for a month from [LAUNCH DAY], with no card. Start a paid plan by [HALF PRICE UNTIL] and you pay half: GOOD is $3 a month or $24 a year, and EPIC is $7.50 a month or $60 a year. It stays half for as long as your plan never lapses. If it ends before that day, you can start again at half price until then. Moving up to EPIC at half price has to happen by the same day.
 
 **9. Can prices or plans change?**
 Yes. If you're paying, we email you at least 30 days before a new price starts, and it only starts when you renew. The same goes for anything taken off your plan. You can cancel before then.

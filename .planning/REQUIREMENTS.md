@@ -7,7 +7,7 @@
 Decided by the founder on 2026-12-20 after the research: Stripe directly, with Stripe Managed Payments as the legal
 seller handling sales tax and VAT (he sells from California; SB 122 taxes SaaS there from 2027-01-01); the research's
 free tier; $6/mo · $48/yr and $15/mo · $120/yr; boards 3 / 25 / 100; founders get 1 free month (3 until his ruling of 2026-12-27), then half price;
-hand-marked Pro accounts treated as founders; `.brd` export and Open as a Board move to the low tier, announced (his ruling of 2026-12-21; first the high tier);
+hand-marked Pro accounts treated as founders (and, his ruling of 2026-12-29, exactly like every other: their free EPIC ends on launch day; only his own account keeps it); `.brd` export and Open as a Board move to the low tier, announced (his ruling of 2026-12-21; first the high tier);
 photo tracing from the low tier; refunds within 14 days of a shaper's first payment, once per shaper. No lawyer on
 retainer — the terms lean on simple, generous rules and Stripe's own seller terms.
 

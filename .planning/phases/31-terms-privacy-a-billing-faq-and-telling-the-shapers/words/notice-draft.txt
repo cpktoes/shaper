@@ -6,8 +6,8 @@ BEFORE IT IS SENT
 - The new terms have to be on /terms the same day. The notice links to them.
 - [NEW TERMS DAY] is 14 days after the day it is sent. If launch day is 14
   days away or more, use launch day for both.
-- Do not send it to the accounts marked by hand. They keep the EPIC plan, so
-  most of this is untrue for them. They get their own few lines.
+- It goes to everyone who has an account, the ones marked Pro by hand
+  included: they are early users like the rest (the founder, 2026-12-29).
 - [POSTAL ADDRESS] is typed into the sending service by the owner, never here.
 
 WHAT IT CAN LINK TO
