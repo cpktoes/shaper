@@ -46,6 +46,9 @@
  * **Your plan (plan 29-05).** `readMyPlan` answers the one view the page draws (`lib/billing/plan-view.ts`), from the
  * caller's own row and nothing the browser sends. It asks Stripe first only when the stored copy is a minute old or
  * more, and only by `refreshMyPlan`'s own limited road, so a change it finds sends the founder's note like any other.
+ * The view is also handed where the caller stands as an early user, as the one reader answered it for this request
+ * (Phase 30, plan 30-04), so a shaper in the free month sees the free month with its two days and one past it sees the
+ * last day half price can be started.
  * `openPortal` takes which of Stripe's pages is wanted and the page to come back to, both as `unknown`: the first is
  * matched against four words, the second against the app's own pages, and the site is the browser's Origin matched
  * against the fixed list. The customer and the plan are the caller's own row's and no other. The address it answers
@@ -98,7 +101,7 @@ import { billingDepsForServer } from "@/lib/billing/server-deps";
 import { describeStripeError, moveUpStripeForServer, portalStripeForServer } from "@/lib/billing/stripe-client";
 import { syncForOwner } from "@/lib/billing/sync";
 import { readAccountEntitlement } from "@/lib/db/queries";
-import { standInEarlyStanding, standInHeldForGood } from "@/lib/early-user-server";
+import { standInEarlyStanding, standInHeldForGood, standInPlanFacts } from "@/lib/early-user-server";
 import { entitlementsOrThrow, requireEntitlements, resolveEntitlements } from "@/lib/entitlements-server";
 import { paidStanding, type EarlyStanding } from "@/lib/entitlements/reader";
 import type { PaidTierId } from "@/lib/entitlements/tier-table";
@@ -195,9 +198,9 @@ async function paymentIsOpen(): Promise<boolean> {
 /**
  * What the server itself read about the caller, for a purchase: whether payment is open (as `paymentIsOpen` says it),
  * where their own account record stands as an early user, and whether the account is held on the top tier for good
- * (the site owner's own and the accounts marked by hand, which are never sold a plan: D-21). A throw when the record
- * could not be read, exactly as `requireEntitlements` throws. All of it is the one reader's answer for this request;
- * nothing here comes from the browser.
+ * (the site owner's own, and any account given a plan with no end date, which are never sold a plan: D-21). A throw
+ * when the record could not be read, exactly as `requireEntitlements` throws. All of it is the one reader's answer for
+ * this request; nothing here comes from the browser.
  */
 async function buyerOnRecord(): Promise<{ open: boolean; early: EarlyStanding | null; heldForGood: boolean }> {
   const resolved = await resolveEntitlements();
@@ -366,9 +369,11 @@ async function standInStamp(): Promise<PlanStampResult> {
 
 /**
  * `readMyPlan` for a caller with no session: "sign in", unless the browser suite's stand-in is in play. In play, the
- * view is made from what the stand-in's cookie says Stripe holds, by the page's own rule. The tier the suite's pretend
- * shaper is drawn as stands for the account's grant, so a tier held with no plan paid for reads as a given one. A
- * failed card and a stopped plan are played as having a bill to pay. See the header.
+ * view is made from what the stand-in's cookie says Stripe holds, by the page's own rule. For a choice that is not an
+ * early user, the tier the suite's pretend shaper is drawn as stands for the account's grant, so a tier held with no
+ * plan paid for reads as a given one. For an early user the grant is only ever the top tier held for good, and the
+ * view is handed where that pretend shaper stands, so a free month reads as a free month (`standInPlanFacts`). A failed
+ * card and a stopped plan are played as having a bill to pay. See the header.
  */
 async function standInMyPlan(): Promise<MyPlanResult> {
   const choice = await billingStandInForRequest();
@@ -383,7 +388,8 @@ async function standInMyPlan(): Promise<MyPlanResult> {
   if (!held.live || !billingStandInPaymentOpen(choice)) return fixedPlanView("not-open");
 
   const now = new Date();
-  const view = planViewOf(billingStandInFacts(choice, now), { grantTier: held.tier, grantEndsAt: null }, now);
+  const facts = standInPlanFacts(choice, held.tier, now);
+  const view = planViewOf(facts.row, facts.grant, now, facts.early);
   return view.kind === "card-failed" || view.kind === "stopped" ? { ...view, payPage: true } : view;
 }
 
@@ -591,13 +597,14 @@ export async function readMyPlan(): Promise<MyPlanResult> {
   const { userId } = await auth();
   if (!userId) return standInMyPlan();
 
-  let open: boolean;
+  // Whether payment is open, and where the caller's own record stands as an early user: the one reader's answer.
+  let onRecord: Awaited<ReturnType<typeof buyerOnRecord>>;
   try {
-    open = await paymentIsOpen();
+    onRecord = await buyerOnRecord();
   } catch {
     return fixedPlanView("unreadable");
   }
-  if (!open) return fixedPlanView("not-open");
+  if (!onRecord.open) return fixedPlanView("not-open");
 
   const deps = billingDepsForServer();
   if (deps === null) return fixedPlanView("not-open");
@@ -608,7 +615,7 @@ export async function readMyPlan(): Promise<MyPlanResult> {
       await refreshMyPlan();
       row = await deps.store.rowOfOwner(userId);
     }
-    const view = planViewOf(row, await readAccountEntitlement(userId), deps.now());
+    const view = planViewOf(row, await readAccountEntitlement(userId), deps.now(), onRecord.early);
     if (view.kind !== "card-failed" && view.kind !== "stopped") return view;
     return { ...view, payPage: await billToPay(userId, row?.stripeCustomerId ?? null) };
   } catch (error) {

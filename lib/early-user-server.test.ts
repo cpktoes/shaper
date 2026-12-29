@@ -3,11 +3,13 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BILLING_STAND_IN_CHOICES, BILLING_STAND_IN_COOKIE, billingStandInFacts, billingStandInLaunch, type BillingStandInChoice } from "@/lib/billing/billing-stand-in";
+import { planViewOf } from "@/lib/billing/plan-view";
 import { PRICES } from "@/lib/billing/stripe-catalog";
 import { BRAND_STAND_IN_COOKIE } from "@/lib/brand/brand-stand-in";
 import { HALF_PRICE_DAYS, foundingDates } from "@/lib/entitlements/founding";
 import { TIER_VIEW_COOKIE, earlyStanding, type AccountRecord } from "@/lib/entitlements/reader";
-import { TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
+import { TIER_NAMES, TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
+import { priceText } from "@/lib/pricing/price-text";
 
 /**
  * What the shaper looking at a page is owed as an early user (Phase 30, plan 30-02; D-03, D-12). Clerk's session, the
@@ -33,7 +35,7 @@ vi.mock("next/headers", () => ({
 const readAccountEntitlement = vi.hoisted(() => vi.fn<(clerkId: string) => Promise<AccountRecord | null>>(async () => null));
 vi.mock("@/lib/db/queries", () => ({ readAccountEntitlement }));
 
-const { earlyUserViewOf, resolveEarlyUser, resolveEarlyUserNow, standInEarlyRecord, standInEarlyStanding, standInHeldForGood } = await import("./early-user-server");
+const { earlyUserViewOf, resolveEarlyUser, resolveEarlyUserNow, standInEarlyRecord, standInEarlyStanding, standInHeldForGood, standInPlanFacts } = await import("./early-user-server");
 
 /** An early user whose launch moment was `daysAgo` days ago, with nothing else on their record. */
 function launched(daysAgo: number, over: Partial<AccountRecord> = {}): AccountRecord {
@@ -257,7 +259,7 @@ describe("signed out", () => {
     expect(await resolveEarlyUserNow()).toBeNull();
   });
 
-  it("a pretend shaper held on the top tier is shown nothing, for every choice: an account marked by hand (D-21)", async () => {
+  it("a pretend shaper held on the top tier is shown nothing, for every choice: an account held for good, the site owner's own or a plan given with no end date (D-21)", async () => {
     for (const choice of Object.keys(BILLING_STAND_IN_CHOICES) as BillingStandInChoice[]) {
       pretend(choice, "high");
       expect(await resolveEarlyUserNow(), choice).toBeNull();
@@ -302,7 +304,7 @@ describe("the suite's pretend record", () => {
     }
   });
 
-  it("a pretend shaper held on the top tier is on that, never on the free month (D-08)", () => {
+  it("a pretend shaper held on the top tier stands for an account held for good, and is on that, never on the free month (D-21)", () => {
     expect(standInEarlyStanding("early-free", "low", NOW)?.freeUntil).not.toBeNull();
     expect(standInEarlyStanding("early-free", "high", NOW)?.freeUntil).toBeNull();
   });
@@ -313,6 +315,150 @@ describe("the suite's pretend record", () => {
       expect(standInHeldForGood(choice, "low", NOW), choice).toBe(false);
       expect(standInHeldForGood(choice, "free", NOW), choice).toBe(false);
     }
+  });
+});
+
+describe("what the stand-in hands Your plan (plan 30-04)", () => {
+  const ALL = Object.keys(BILLING_STAND_IN_CHOICES) as BillingStandInChoice[];
+  const EARLY = ALL.filter((choice) => choice.startsWith("early-"));
+  const OLDER = ALL.filter((choice) => !choice.startsWith("early-"));
+  const viewOf = (choice: BillingStandInChoice, tier: "free" | "low" | "high") => {
+    const facts = standInPlanFacts(choice, tier, NOW);
+    return planViewOf(facts.row, facts.grant, NOW, facts.early);
+  };
+
+  it("there are nine older choices and six early ones", () => {
+    expect(OLDER).toHaveLength(9);
+    expect(EARLY).toHaveLength(6);
+  });
+
+  it("early-free beside a pretend shaper on the lower plan: no grant, a standing with a free month, and the free month's view on the lower paid plan", () => {
+    const facts = standInPlanFacts("early-free", "low", NOW);
+    const dates = foundingDates(billingStandInLaunch("early-free", NOW))!;
+    expect(facts.grant).toBeNull();
+    expect(facts.early?.freeUntil).toEqual(dates.freeUntil);
+    expect(viewOf("early-free", "low")).toMatchObject({
+      kind: "free-month",
+      tier: "low",
+      name: TIER_NAMES.low,
+      freeUntil: dates.freeUntil.toISOString(),
+      halfPriceUntil: dates.halfPriceUntil.toISOString(),
+      halfPrice: false,
+    });
+  });
+
+  it("early-last-week beside the lower plan: the free month's view too, with the few days it has left", () => {
+    const dates = foundingDates(billingStandInLaunch("early-last-week", NOW))!;
+    expect(viewOf("early-last-week", "low")).toMatchObject({ kind: "free-month", tier: "low", freeUntil: dates.freeUntil.toISOString() });
+  });
+
+  it("early-free beside a pretend shaper held on the top tier: the grant is the top tier with no end date, and the view is that plan, given, with no free month (D-21)", () => {
+    const facts = standInPlanFacts("early-free", "high", NOW);
+    expect(facts.grant).toEqual({ grantTier: "high", grantEndsAt: null });
+    expect(facts.early?.freeUntil).toBeNull();
+    expect(viewOf("early-free", "high")).toMatchObject({ kind: "granted", tier: "high", name: TIER_NAMES.high, day: null, freeUntil: null, halfPriceUntil: null });
+  });
+
+  it("every early choice beside a pretend shaper held on the top tier and paying nothing shows the given top plan, never a free month", () => {
+    for (const choice of EARLY.filter((one) => billingStandInFacts(one, NOW).paidStatus === null)) {
+      expect(viewOf(choice, "high"), choice).toMatchObject({ kind: "granted", tier: "high", freeUntil: null });
+    }
+  });
+
+  it("early-after-free beside a pretend shaper on no plan: no plan, with the last day of half price still ahead", () => {
+    const facts = standInPlanFacts("early-after-free", "free", NOW);
+    expect(facts.grant).toBeNull();
+    expect(viewOf("early-after-free", "free")).toMatchObject({
+      kind: "none",
+      tier: "free",
+      ended: false,
+      freeUntil: null,
+      halfPriceUntil: foundingDates(billingStandInLaunch("early-after-free", NOW))!.halfPriceUntil.toISOString(),
+    });
+  });
+
+  it("early-after-60: exactly what a shaper who is not an early user sees", () => {
+    expect(standInPlanFacts("early-after-60", "free", NOW).early).not.toBeNull();
+    expect(viewOf("early-after-60", "free")).toEqual(planViewOf(billingStandInFacts("none", NOW), null, NOW));
+    expect(viewOf("early-after-60", "free")).toEqual(viewOf("none", "free"));
+  });
+
+  it.each(["early-good-month", "early-good-late"] as const)("%s: a paid lower plan at the founders' price by the month, so its price is half and it says so", (choice) => {
+    const facts = standInPlanFacts(choice, "low", NOW);
+    expect(facts.grant).toBeNull();
+    expect(facts.row).toEqual({ ...billingStandInFacts(choice, NOW), paidAmountCents: cents("low", "month") });
+    expect(viewOf(choice, "low")).toMatchObject({
+      kind: "paid",
+      tier: "low",
+      interval: "month",
+      priceText: priceText(cents("low", "month")),
+      halfPrice: true,
+      canMoveUp: true,
+      freeUntil: null,
+      halfPriceUntil: null,
+    });
+    // Never the tier table's price: that is what a plan with no stored figure would read.
+    expect(viewOf(choice, "low").priceText).not.toBe(priceText(TIER_PRICE_CENTS.low.month));
+  });
+
+  it("the early choices that pay nothing carry no price of their own", () => {
+    for (const choice of EARLY.filter((one) => billingStandInFacts(one, NOW).paidStatus === null)) {
+      expect(standInPlanFacts(choice, "low", NOW).row, choice).toEqual(billingStandInFacts(choice, NOW));
+    }
+  });
+
+  it("an early choice's standing is the stand-in's own, by the reader's rule", () => {
+    for (const choice of EARLY) {
+      for (const tier of ["free", "low", "high"] as const) {
+        expect(standInPlanFacts(choice, tier, NOW).early, `${choice} on ${tier}`).toEqual(standInEarlyStanding(choice, tier, NOW));
+      }
+    }
+  });
+
+  it.each(OLDER)("the older %s choice: the same row and the same grant the stand-in has always handed, and no standing", (choice) => {
+    for (const tier of ["free", "low", "high"] as const) {
+      const facts = standInPlanFacts(choice, tier, NOW);
+      expect(facts.row, tier).toEqual(billingStandInFacts(choice, NOW));
+      expect(facts.grant, tier).toEqual({ grantTier: tier, grantEndsAt: null });
+      expect(facts.early, tier).toBeNull();
+      // So the view is, field for field, what the page drew before this plan.
+      expect(viewOf(choice, tier), tier).toEqual(planViewOf(billingStandInFacts(choice, NOW), { grantTier: tier, grantEndsAt: null }, NOW));
+    }
+  });
+});
+
+describe("Your plan is handed where an early user stands (plan 30-04)", () => {
+  const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
+  const strip = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+  const actions = strip(readFileSync(join(REPO_ROOT, "app/actions/billing.ts"), "utf8"));
+  const bodyOf = (name: string) => {
+    const from = actions.indexOf(`async function ${name}(`);
+    if (from < 0) throw new Error(`no ${name}`);
+    const next = actions.indexOf("\nasync function ", from + 1);
+    const nextExport = actions.indexOf("\nexport async function ", from + 1);
+    const ends = [next, nextExport].filter((at) => at > from);
+    return actions.slice(from, ends.length === 0 ? undefined : Math.min(...ends));
+  };
+
+  it("a real shaper's view is made from their own row, their own record and the early standing the server read for this request", () => {
+    const body = bodyOf("readMyPlan");
+    expect(body).toMatch(/planViewOf\(row, await readAccountEntitlement\(userId\), deps\.now\(\), \w+\.early\)/);
+    // The standing is the one reader's answer for this request: nothing here works one out, and the browser sends nothing.
+    expect(body).toMatch(/await buyerOnRecord\(\)/);
+    expect(body).not.toMatch(/earlyStanding\(|standInEarlyStanding\(/);
+    expect(body).toMatch(/^async function readMyPlan\(\)/);
+  });
+
+  it("the stand-in's view is made from the three things standInPlanFacts answers for the cookie's choice", () => {
+    const body = bodyOf("standInMyPlan");
+    expect(body).toMatch(/standInPlanFacts\(choice, held\.tier, now\)/);
+    expect(body).toMatch(/planViewOf\(facts\.row, facts\.grant, now, facts\.early\)/);
+  });
+
+  it("no call in the actions hands the plan's view fewer than four things", () => {
+    const calls = [...actions.matchAll(/planViewOf\(([^;]*)\);/g)].map((found) => found[1]);
+    expect(calls).toHaveLength(2);
+    for (const call of calls) expect(call.split(",").length, call).toBe(4);
   });
 });
 
@@ -328,12 +474,14 @@ describe("what the file may do, and who may import it", () => {
 
   it("reads no record itself, asks nothing of Stripe and writes nothing: the reader's one answer is all it uses", () => {
     // Every file it imports, by name: the stand-in's glue and facts, the guard (and through it the price list), the
-    // reader's one answer, the two pure rule files, the tier table and React. No database, no Stripe client.
+    // plan view's two types (plan 30-04: what the stand-in hands Your plan), the reader's one answer, the two pure rule
+    // files, the tier table and React. No database, no Stripe client.
     const imports = [...source.matchAll(/from "([^"]+)"/g)].map((found) => found[1]).sort();
     expect(imports).toEqual([
       "@/lib/billing-stand-in-server",
       "@/lib/billing/billing-stand-in",
       "@/lib/billing/founders-guard",
+      "@/lib/billing/plan-view",
       "@/lib/entitlements-server",
       "@/lib/entitlements/founding",
       "@/lib/entitlements/reader",
