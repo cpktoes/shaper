@@ -16,7 +16,7 @@ import { TIER_IDS, TIER_NAMES, TIER_PRICE_CENTS } from "./tier-table";
  * `lib/entitlements/tier-table.ts`, and this test fails the day a file types its own.
  *
  * It walks every `.ts` and `.tsx` file under `app/`, `components/`, `lib/` and `scripts/` that is not a unit test, and
- * holds six rules:
+ * holds seven rules:
  *
  * 1. Outside the tier table, no file holds a tier's name in capitals as a whole word.
  * 2. No file under `lib/` or `scripts/` holds an old stand-in name ("Low tier", "High tier") inside a string. This one
@@ -32,13 +32,24 @@ import { TIER_IDS, TIER_NAMES, TIER_PRICE_CENTS } from "./tier-table";
  *    English words (a fair price, a good rail, an epic day), so a lower or mixed-case form is flagged only where it
  *    stands as a name: followed by the word plan, tier or shaper, or straight after "comes with", "come with" or
  *    "back to". Anything looser would fail an honest sentence.
+ * 7. No file a browser loads reaches the Stripe price list by ANY road (Phase 30, plan 30-05; T-30-15). Rule 5 sees a
+ *    direct import only. Since Phase 30 the server reads the founders' prices to hand an early user's own page their
+ *    own four prices (`lib/early-user-server.ts`), so the list now sits one server file away from a page. This rule
+ *    starts from every file marked for the browser, every background worker and every file under `components/`,
+ *    follows every import to the end (plain, lazy, re-exported, required, a worker's address), and fails with the whole
+ *    road named when it reaches the price list. An import that brings in only types is no road: it is erased before
+ *    the page is built. A file of Server Actions is reached and not walked through: the page gets only the actions'
+ *    addresses. A road the walk cannot read (a name worked out at run time, a path that names no file) is an error,
+ *    never a pass. The same walk, started from the pricing page's own server file, does reach the list, which proves
+ *    it can see.
  *
  * This file never types a tier's name or a price either: every pattern and every invented offender below is built from
  * `TIER_NAMES` and `TIER_PRICE_CENTS`. The values themselves are pinned in `lib/entitlements/tier-table.test.ts`.
  *
  * They are text checks: a determined rewrite could slip past one. Rule 5 sees a direct import only, not a file that
- * hands the price list on. They are here so that an ordinary edit (a price typed into a sentence, a name typed on a
- * button, a page reaching for the price list) fails a test and is looked at by a person.
+ * hands the price list on; rule 7 follows the files that hand it on. They are here so that an ordinary edit (a price
+ * typed into a sentence, a name typed on a button, a page reaching for the price list) fails a test and is looked at by
+ * a person.
  */
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -240,6 +251,372 @@ function catalogueImportViolation(path: string, stripped: string): string | null
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Rule 7: no file a browser loads reaches the price list by any road (Phase 30, plan 30-05)
+// ---------------------------------------------------------------------------------------------------------------------
+//
+// Rule 5 sees a direct import. This walk follows every import to the end, in the manner of
+// `lib/export/pro-files-source.test.ts`, whose readers are copied here: the house copies these helpers and does not
+// share them between test files.
+
+const blank = (text: string) => text.replace(/[^\n]/g, " ");
+
+/** Where a regular expression literal that starts at `at` ends, or `at` itself when the slash there is a division. */
+function regexEnd(source: string, at: number): number {
+  let before = at - 1;
+  while (before >= 0 && /\s/.test(source[before])) before--;
+  const afterOperator = before < 0 || "(,=:[!&|?{};+-*%~^".includes(source[before]);
+  const afterWord = /\b(?:return|typeof|case|void|else)$/.test(source.slice(Math.max(0, before - 9), before + 1));
+  if (!afterOperator && !afterWord) return at;
+  let inClass = false;
+  for (let i = at + 1; i < source.length; i++) {
+    const c = source[i];
+    if (c === "\n") return at;
+    if (c === "\\") i++;
+    else if (c === "[") inClass = true;
+    else if (c === "]") inClass = false;
+    else if (c === "/" && !inClass) {
+      let end = i + 1;
+      while (end < source.length && /[a-z]/.test(source[end])) end++;
+      return end;
+    }
+  }
+  return at;
+}
+
+/**
+ * The source with every comment blanked out, in place, so every character keeps its position. With `blankStrings` the
+ * insides of strings, template literals and regular expressions are blanked too (their quotes and `${ }` stay), which
+ * leaves only code: an `import(` written inside a string can then never be mistaken for one in the code. The same reader
+ * as `lib/export/pro-files-source.test.ts` (the house copies these helpers and does not share them between test files).
+ */
+function stripInPlace(source: string, blankStrings: boolean): string {
+  const n = source.length;
+  const plainRun = /[^"'`/{}]+/y;
+  /** One entry per `${` still open inside a template literal: how many `{` are open inside it. */
+  const holes: number[] = [];
+  let inTemplate = false;
+  let out = "";
+  let i = 0;
+  while (i < n) {
+    if (inTemplate) {
+      const start = i;
+      let closedBy = "";
+      while (i < n) {
+        if (source[i] === "\\") i += 2;
+        else if (source[i] === "`") {
+          i++;
+          inTemplate = false;
+          closedBy = "`";
+          break;
+        } else if (source[i] === "$" && source[i + 1] === "{") {
+          i += 2;
+          holes.push(0);
+          inTemplate = false;
+          closedBy = "${";
+          break;
+        } else i++;
+      }
+      i = Math.min(i, n);
+      const text = source.slice(start, i);
+      out += blankStrings ? blank(text.slice(0, text.length - closedBy.length)) + closedBy : text;
+      continue;
+    }
+    const c = source[i];
+    const next = source[i + 1];
+    if (c === "/" && next === "/") {
+      const end = source.indexOf("\n", i);
+      const stop = end === -1 ? n : end;
+      out += " ".repeat(stop - i);
+      i = stop;
+    } else if (c === "/" && next === "*") {
+      const end = source.indexOf("*/", i + 2);
+      const stop = end === -1 ? n : end + 2;
+      out += blank(source.slice(i, stop));
+      i = stop;
+    } else if (c === '"' || c === "'") {
+      const start = i;
+      i++;
+      while (i < n && source[i] !== c && source[i] !== "\n") i += source[i] === "\\" ? 2 : 1;
+      const closed = source[i] === c;
+      if (closed) i++;
+      i = Math.min(i, n);
+      const text = source.slice(start, i);
+      out += blankStrings ? c + blank(text.slice(1, closed ? -1 : undefined)) + (closed ? c : "") : text;
+    } else if (c === "`") {
+      out += c;
+      i++;
+      inTemplate = true;
+    } else if (c === "{") {
+      if (holes.length > 0) holes[holes.length - 1]++;
+      out += c;
+      i++;
+    } else if (c === "}") {
+      if (holes.length > 0) {
+        if (holes[holes.length - 1] === 0) {
+          holes.pop();
+          inTemplate = true;
+        } else holes[holes.length - 1]--;
+      }
+      out += c;
+      i++;
+    } else if (c === "/") {
+      const end = regexEnd(source, i);
+      if (end > i) {
+        const text = source.slice(i, end);
+        const lastSlash = text.lastIndexOf("/");
+        out += blankStrings ? "/" + blank(text.slice(1, lastSlash)) + text.slice(lastSlash) : text;
+        i = end;
+      } else {
+        out += c;
+        i++;
+      }
+    } else {
+      plainRun.lastIndex = i;
+      const run = plainRun.exec(source);
+      const text = run ? run[0] : c;
+      out += text;
+      i += text.length;
+    }
+  }
+  return out;
+}
+
+/** How one file comes to load another. */
+type Road = "import" | "export from" | "import()" | "require()" | "new URL(…, import.meta.url)";
+
+interface Edge {
+  /** The module as written: `@/lib/x`, `./x`, a package's name. */
+  specifier: string;
+  road: Road;
+}
+
+/** A name, a namespace or a `{ … }` list: what stands between `import` and `from`. */
+const CLAUSE_PART = String.raw`(?:[\w$]+|\*\s*as\s+[\w$]+|\{[^}]*\})`;
+const IMPORT_FROM = new RegExp(
+  String.raw`(?:^|[\n;])\s*import\s+(type\s+)?(${CLAUSE_PART}(?:\s*,\s*${CLAUSE_PART})?)\s*from\s*(["'\`])([^"'\`\n]+)\3`,
+  "g",
+);
+const EXPORT_FROM = /(?:^|[\n;])\s*export\s+(type\s+)?(\*(?:\s*as\s+[\w$]+)?|\{[^}]*\})\s*from\s*(["'`])([^"'`\n]+)\3/g;
+const BARE_IMPORT = /(?:^|[\n;])\s*import\s*(["'`])([^"'`\n]+)\1/g;
+/** Anything that looks like an import or re-export statement, read loosely: the strict readers above must account for every one. */
+const ANY_FROM = /(?:^|[\n;])\s*(?:import|export)\b[^;'"`]*?\bfrom\s*["'`][^"'`\n]+["'`]/g;
+
+/** True when a `{ … }` list brings in only types: every named piece is marked `type`, and there is at least one. */
+function namesOnlyTypes(clause: string): boolean {
+  const list = /^\{([^}]*)\}$/.exec(clause.trim());
+  if (!list) return false;
+  const pieces = list[1].split(",").map((piece) => piece.trim()).filter((piece) => piece !== "");
+  return pieces.length > 0 && pieces.every((piece) => /^type\s/.test(piece));
+}
+
+/** Where the call that opens at `open` (the index of its `(`) closes, in code with strings blanked; -1 when it never does. */
+function callEnd(code: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < code.length; i++) {
+    if (code[i] === "(") depth++;
+    else if (code[i] === ")" && --depth === 0) return i;
+  }
+  return -1;
+}
+
+/**
+ * Every road out of one file, and anything in it this walk cannot read. An import that brings in only types is erased
+ * from the page before it is built, so it is no road (the whole statement marked `type`, or every named piece marked so).
+ * Whatever cannot be read (a lazy import of a computed name, a worker started from an address worked out at run time, an
+ * import statement the strict readers do not recognise) is reported and fails the suite: a road this walk cannot follow
+ * must never pass as no road at all.
+ */
+function roadsOf(source: string): { edges: Edge[]; unreadable: string[] } {
+  const text = stripInPlace(source, false);
+  const code = stripInPlace(source, true);
+  const edges: Edge[] = [];
+  const unreadable: string[] = [];
+
+  let statements = 0;
+  for (const m of text.matchAll(IMPORT_FROM)) {
+    statements++;
+    if (m[1] === undefined && !namesOnlyTypes(m[2])) edges.push({ specifier: m[4], road: "import" });
+  }
+  for (const m of text.matchAll(EXPORT_FROM)) {
+    statements++;
+    if (m[1] === undefined && !namesOnlyTypes(m[2])) edges.push({ specifier: m[4], road: "export from" });
+  }
+  for (const m of text.matchAll(BARE_IMPORT)) edges.push({ specifier: m[2], road: "import" });
+  const loose = [...text.matchAll(ANY_FROM)].length;
+  if (loose !== statements) unreadable.push(`${loose - statements} import or export statement(s) the walk cannot read`);
+
+  // The three calls are found in code with strings blanked (so one written inside a string is not a call), and their
+  // literal argument is then read at the same place in the text with strings kept: blanking keeps every position.
+  const literalAt = (pattern: RegExp, at: number) => {
+    pattern.lastIndex = at;
+    return pattern.exec(text);
+  };
+  for (const m of code.matchAll(/\bimport\s*\(/g)) {
+    const literal = literalAt(/import\s*\(\s*(["'`])([^"'`\n$]+)\1\s*[,)]/y, m.index);
+    if (literal) edges.push({ specifier: literal[2], road: "import()" });
+    else unreadable.push("an import() of a name worked out at run time");
+  }
+  for (const m of code.matchAll(/\brequire\s*\(/g)) {
+    const literal = literalAt(/require\s*\(\s*(["'`])([^"'`\n$]+)\1\s*\)/y, m.index);
+    if (literal) edges.push({ specifier: literal[2], road: "require()" });
+    else unreadable.push("a require() of a name worked out at run time");
+  }
+  for (const m of code.matchAll(/\bnew\s+URL\s*\(/g)) {
+    const literal = literalAt(/new\s+URL\s*\(\s*(["'`])([^"'`\n$]+)\1\s*,\s*import\.meta\.url\s*\)/y, m.index);
+    if (literal) {
+      edges.push({ specifier: literal[2], road: "new URL(…, import.meta.url)" });
+      continue;
+    }
+    // An address that does not start from this file (`new URL(request.url)`) is a web address, not a road to a file.
+    const open = m.index + m[0].length - 1;
+    const close = callEnd(code, open);
+    if (close === -1 || /\bimport\s*\.\s*meta\b/.test(code.slice(open, close))) {
+      unreadable.push("a new URL(…, import.meta.url) whose file is worked out at run time");
+    }
+  }
+  // A worker is started from a file's address: the address must be written out where the worker is made.
+  for (const m of code.matchAll(/\bnew\s+(?:Shared)?Worker\s*\(/g)) {
+    const made = /\s*new\s+URL\s*\(/y;
+    made.lastIndex = m.index + m[0].length;
+    if (!made.test(code)) unreadable.push("a worker started from an address not written out beside it");
+  }
+  return { edges, unreadable };
+}
+
+/** A set of source files to walk: the real repository, or a few invented files in a test. */
+interface Tree {
+  /** Repository path to source, for every code file that may be walked. */
+  code: ReadonlyMap<string, string>;
+  /** True when a path that is not in `code` is still really there (a data file, a picture, a test, a fixture, a folder). */
+  exists: (path: string) => boolean;
+}
+
+const NEVER_FOLLOWED = (path: string) => TEST_FILE.test(path) || path.split("/").includes("__fixtures__");
+
+/**
+ * The repository file an import names, or null when it leads to no code this walk follows: a package, a data file or a
+ * picture, and a test file or a fixture (never roots and never followed). A name that resolves to nothing, or to a code
+ * file outside the walked folders, is an error: a mistyped path or an unwalked folder can never pass as "reaches nothing".
+ */
+function resolveRoad(tree: Tree, from: string, specifier: string): string | null {
+  let base: string;
+  if (specifier.startsWith("@/")) base = specifier.slice(2);
+  else if (specifier.startsWith(".")) {
+    const parts = from.split("/").slice(0, -1);
+    for (const part of specifier.split("/")) {
+      if (part === "..") parts.pop();
+      else if (part !== "." && part !== "") parts.push(part);
+    }
+    base = parts.join("/");
+  } else return null;
+  const candidates = [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`];
+  for (const candidate of candidates) {
+    if (!CODE_FILE.test(candidate)) continue;
+    if (NEVER_FOLLOWED(candidate)) {
+      if (tree.exists(candidate)) return null;
+      continue;
+    }
+    if (tree.code.has(candidate)) return candidate;
+    if (tree.exists(candidate)) throw new Error(`${from} reaches ${candidate}, a code file outside the walked folders`);
+  }
+  if (tree.exists(base)) return null;
+  throw new Error(`${from} imports ${specifier}, which names no file`);
+}
+
+/** True when a file's first statement is this directive. */
+function startsWithDirective(source: string, directive: "use client" | "use server"): boolean {
+  return new RegExp(`^\\s*["']${directive}["']`).test(stripInPlace(source, false));
+}
+
+const isWorker = (path: string) => /\.worker\.tsx?$/.test(path);
+
+interface Walked {
+  /** Where the walk starts: every file marked for the browser, every worker, and every file under `components/`. */
+  roots: string[];
+  /** Every file reached, with the file it was first reached from and by which road (null for a root). */
+  reached: Map<string, { from: string; road: Road } | null>;
+  /** Everything the walk could not read, as `file: what`. */
+  unreadable: string[];
+}
+
+/** The folder whose every file is a place to start from, marked for the browser or not: a browser file may load any of them. */
+const COMPONENTS_FOLDER = "components/";
+
+/** True for a file the walk starts from: marked for the browser, a background worker, or anything under `components/`. */
+function isBrowserRoot(path: string, source: string): boolean {
+  return isWorker(path) || path.startsWith(COMPONENTS_FOLDER) || startsWithDirective(source, "use client");
+}
+
+/**
+ * Follows every road from the roots to the end. The roots are every file whose first statement is the browser
+ * directive, every worker and every file under `components/`; `startFrom` replaces them (the tests use it to show the
+ * walk does find the price list from the server's own page).
+ *
+ * One kind of file is reached but not walked through: a file of Server Actions (its first statement is `"use server"`).
+ * A page that imports one receives only the actions' addresses to call; the framework keeps the file's own code, and
+ * everything that file imports, on the server. A file of Server Actions under `components/` would still be a root and
+ * walked: a root is always read.
+ */
+function followRoads(tree: Tree, startFrom?: readonly string[]): Walked {
+  const paths = [...tree.code.keys()].sort();
+  const roots = startFrom ? [...startFrom] : paths.filter((path) => isBrowserRoot(path, tree.code.get(path)!));
+  const reached: Walked["reached"] = new Map(roots.map((root) => [root, null]));
+  const unreadable: string[] = [];
+  const queue = [...roots];
+  for (let at = 0; at < queue.length; at++) {
+    const file = queue[at];
+    const source = tree.code.get(file);
+    if (source === undefined) throw new Error(`${file} is not a walked file`);
+    if (reached.get(file) !== null && startsWithDirective(source, "use server")) continue;
+    const { edges, unreadable: unread } = roadsOf(source);
+    for (const what of unread) unreadable.push(`${file}: ${what}`);
+    for (const edge of edges) {
+      const target = resolveRoad(tree, file, edge.specifier);
+      if (target !== null && !reached.has(target)) {
+        reached.set(target, { from: file, road: edge.road });
+        queue.push(target);
+      }
+    }
+  }
+  return { roots, reached, unreadable };
+}
+
+/** The road the walk took to a file, from its root, one file to a line: what a failure prints. */
+function roadTo(walked: Walked, path: string): string {
+  const steps = [path];
+  for (let step = walked.reached.get(path); step; step = walked.reached.get(step.from)) steps.unshift(`${step.from}  —${step.road}→`);
+  return steps.join("\n    ");
+}
+
+/**
+ * Judges a finished walk. One plain sentence with the whole road when the walk reached the price list, and null when it
+ * did not. The road names the file the walk started from, every file between, and how each loads the next.
+ */
+function catalogueRoadViolation(walked: Walked): string | null {
+  if (!walked.reached.has(CATALOGUE)) return null;
+  return `A file a browser loads can reach the Stripe price list, which holds the founders' half prices and must stay on the server. Read a name or a normal price from ${TIER_TABLE} instead, or hand the page its figures from the server. The road:\n    ${roadTo(walked, CATALOGUE)}`;
+}
+
+/** The folders the walk reads. `scripts/` is not one of them: a browser file that reached a script would be an error. */
+const ROAD_FOLDERS = ["app", "components", "lib"];
+
+/** The real repository: every source file under `app/`, `components/` and `lib/`, test files and fixtures left out. */
+function repositoryTree(): Tree {
+  const files = new Map<string, string>();
+  for (const path of sourceFiles(ROAD_FOLDERS)) files.set(path, read(path));
+  return { code: files, exists: (path) => existsSync(join(REPO_ROOT, path)) };
+}
+
+/** A few invented files, as a tree: nothing exists but what is written. */
+function inventedTree(files: Record<string, string>): Tree {
+  return { code: new Map(Object.entries(files)), exists: () => false };
+}
+
+// Read and walked once while the file loads, not inside a test, so a busy machine cannot time one test out.
+const REPOSITORY = repositoryTree();
+const BROWSER = followRoads(REPOSITORY);
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Rule 6: a tier's name in lower or mixed case, in the files of words
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -369,6 +746,51 @@ describe("the founders' prices cannot reach a browser (T-27-07)", () => {
     const readers = WALKED.filter((path) => specifiersOf(code(path)).some((specifier) => namesTheCatalogue(path, specifier)));
     expect(readers).toEqual(expect.arrayContaining([TEST_CHECKOUT, "lib/billing/portal-configs.ts", "scripts/stripe-catalog.ts"]));
     expect(readers.filter((path) => BROWSER_FOLDERS.some((folder) => path.startsWith(folder)))).toEqual([]);
+  });
+});
+
+describe("the founders' prices cannot reach a browser by any road (Phase 30, T-30-15)", () => {
+  it("the walk starts from every file marked for the browser, every worker and every file under components/, and goes on past them", () => {
+    const components = [...REPOSITORY.code.keys()].filter((path) => path.startsWith("components/"));
+    expect(components.length).toBeGreaterThan(50);
+    for (const path of components) expect(BROWSER.roots, path).toContain(path);
+    // Pages marked for the browser are roots too, and so is every worker.
+    expect(BROWSER.roots.some((path) => path.startsWith("app/"))).toBe(true);
+    const workers = [...REPOSITORY.code.keys()].filter((path) => /\.worker\.tsx?$/.test(path));
+    expect(workers.length).toBeGreaterThanOrEqual(1);
+    for (const worker of workers) expect(BROWSER.roots, worker).toContain(worker);
+    // Far more files are reached than started from under lib/: the walk goes on past its roots.
+    expect([...BROWSER.reached.keys()].filter((path) => path.startsWith("lib/")).length).toBeGreaterThan(50);
+  });
+
+  it("the walk reads every road it meets: no computed import, no worker from an unwritten address", () => {
+    expect(BROWSER.unreadable).toEqual([]);
+  });
+
+  it("no file a browser loads reaches the Stripe price list, by any road", () => {
+    // A failure prints the road: the file the walk started from, every file between, and the price list.
+    expect(catalogueRoadViolation(BROWSER)).toBeNull();
+    expect(BROWSER.reached.has(CATALOGUE)).toBe(false);
+  });
+
+  it("the price list is a real file the walk could reach: it is among the files read", () => {
+    expect(REPOSITORY.code.has(CATALOGUE)).toBe(true);
+  });
+
+  it("the very same walk, started from the pricing page's own server file, does reach the price list through the early user's server file", () => {
+    const PAGE = "app/pricing/page.tsx";
+    const EARLY = "lib/early-user-server.ts";
+    // The pricing page is a server file: it is no root of the browser's walk.
+    expect(BROWSER.roots).not.toContain(PAGE);
+    expect(BROWSER.reached.has(EARLY)).toBe(false);
+    const server = followRoads(REPOSITORY, [PAGE]);
+    expect(server.reached.has(CATALOGUE)).toBe(true);
+    expect(catalogueRoadViolation(server)).toContain(`${PAGE}  —import→`);
+    // The page loads the early user's server file itself, and that file alone already leads to the list.
+    expect(server.reached.get(EARLY)).toEqual({ from: PAGE, road: "import" });
+    const fromEarly = followRoads(REPOSITORY, [EARLY]);
+    expect(fromEarly.reached.has(CATALOGUE)).toBe(true);
+    expect(roadTo(fromEarly, CATALOGUE).startsWith(`${EARLY}  —import→`)).toBe(true);
   });
 });
 
@@ -536,5 +958,117 @@ describe("the detectors see what they claim", () => {
     expect(fine("export const title = `${subject} comes with ${TIER_NAMES[tier]}`;\n")).toBeNull();
     expect(fine("export const line = `You are back to ${TIER_NAMES.free}.`;\n")).toBeNull();
     expect(fine(`// comes with ${lower(LOW_NAME)}, the ${lower(HIGH_NAME)} plan\nexport const x = 1;\n`)).toBeNull();
+  });
+
+  // --- Rule 7: the walk, on invented files -------------------------------------------------------------------------
+
+  const CLIENT = '"use client";\n';
+  const LIST = 'export const PRICES = [{ set: "founders" }];\n';
+  const ROAD_SENTENCE =
+    "A file a browser loads can reach the Stripe price list, which holds the founders' half prices and must stay on the server. Read a name or a normal price from lib/entitlements/tier-table.ts instead, or hand the page its figures from the server. The road:\n    ";
+
+  it("an invented browser file that reaches the price list through two other files is caught, with the whole road named", () => {
+    const walked = followRoads(
+      inventedTree({
+        "app/pricing/plan-picker.tsx": `${CLIENT}import { halfPriceLine } from "@/lib/pricing/half-price-words";\nexport function Picker() { return halfPriceLine(); }\n`,
+        "lib/pricing/half-price-words.ts": 'export { halfPriceLine } from "../billing/founders-words";\n',
+        "lib/billing/founders-words.ts": 'import { PRICES } from "./stripe-catalog";\nexport const halfPriceLine = () => String(PRICES.length);\n',
+        "lib/billing/stripe-catalog.ts": LIST,
+      }),
+    );
+    expect(walked.roots).toEqual(["app/pricing/plan-picker.tsx"]);
+    expect(catalogueRoadViolation(walked)).toBe(
+      `${ROAD_SENTENCE}app/pricing/plan-picker.tsx  —import→\n    lib/pricing/half-price-words.ts  —export from→\n    lib/billing/founders-words.ts  —import→\n    lib/billing/stripe-catalog.ts`,
+    );
+    // Rule 5 alone does not see it: no page or component names the list itself. That is why rule 7 exists.
+    expect(catalogueImportViolation("app/pricing/plan-picker.tsx", `import { halfPriceLine } from "@/lib/pricing/half-price-words";\n`)).toBeNull();
+  });
+
+  it("an invented browser file that reaches the price list by a lazy import is caught", () => {
+    const walked = followRoads(
+      inventedTree({
+        "components/pricing/plan-card.tsx": `${CLIENT}import { loadPrices } from "@/lib/pricing/load-prices";\nexport const Card = () => loadPrices();\n`,
+        "lib/pricing/load-prices.ts": 'export const loadPrices = async () => (await import("@/lib/billing/stripe-catalog")).PRICES;\n',
+        "lib/billing/stripe-catalog.ts": LIST,
+      }),
+    );
+    expect(catalogueRoadViolation(walked)).toBe(
+      `${ROAD_SENTENCE}components/pricing/plan-card.tsx  —import→\n    lib/pricing/load-prices.ts  —import()→\n    lib/billing/stripe-catalog.ts`,
+    );
+  });
+
+  it("an invented browser file that imports only a type from the price list passes: a type is erased before the page is built", () => {
+    const tree = (line: string) =>
+      inventedTree({
+        "components/pricing/plan-card.tsx": `${CLIENT}${line}\nexport const Card = () => null;\n`,
+        "lib/billing/stripe-catalog.ts": LIST,
+      });
+    for (const line of [
+      'import type { CataloguePrice } from "@/lib/billing/stripe-catalog";',
+      'import { type CataloguePrice, type Tier } from "@/lib/billing/stripe-catalog";',
+      'export type { CataloguePrice } from "@/lib/billing/stripe-catalog";',
+    ]) {
+      const walked = followRoads(tree(line));
+      expect(walked.unreadable, line).toEqual([]);
+      expect(catalogueRoadViolation(walked), line).toBeNull();
+    }
+    // The same file bringing in one real thing beside the type is a road again.
+    const mixed = followRoads(tree('import { PRICES, type CataloguePrice } from "@/lib/billing/stripe-catalog";'));
+    expect(catalogueRoadViolation(mixed)).toContain("components/pricing/plan-card.tsx  —import→\n    lib/billing/stripe-catalog.ts");
+  });
+
+  it.each([
+    ["a component not marked for the browser at all", { "components/pricing/prices.ts": 'import { PRICES } from "@/lib/billing/stripe-catalog";\nexport const all = PRICES;\n' }, "components/pricing/prices.ts  —import→"],
+    ["a background worker", { "lib/pricing/prices.worker.ts": 'import { PRICES } from "../billing/stripe-catalog";\npostMessage(PRICES);\n' }, "lib/pricing/prices.worker.ts  —import→"],
+    ["a browser file, by a require", { "app/pricing/picker.tsx": `${CLIENT}export const all = () => require("@/lib/billing/stripe-catalog").PRICES;\n` }, "app/pricing/picker.tsx  —require()→"],
+    ["a browser file, by a bare import", { "app/pricing/picker.tsx": `${CLIENT}import "../../lib/billing/stripe-catalog";\n` }, "app/pricing/picker.tsx  —import→"],
+    ["a browser file, with the extension written", { "app/pricing/picker.tsx": `${CLIENT}import { PRICES } from "@/lib/billing/stripe-catalog.ts";\nexport const all = PRICES;\n` }, "app/pricing/picker.tsx  —import→"],
+  ] as [string, Record<string, string>, string][])("an invented offender, %s, is caught", (_name, files, firstStep) => {
+    const walked = followRoads(inventedTree({ ...files, "lib/billing/stripe-catalog.ts": LIST }));
+    expect(catalogueRoadViolation(walked)).toContain(`${firstStep}\n    lib/billing/stripe-catalog.ts`);
+  });
+
+  it("a file of Server Actions is where the walk stops, and a server page is no place it starts", () => {
+    const files = {
+      "components/pricing/plan-buttons.tsx": `${CLIENT}import { startCheckout } from "@/app/actions/billing";\nexport const Buttons = () => startCheckout;\n`,
+      "app/actions/billing.ts": '"use server";\nimport { PRICES } from "@/lib/billing/stripe-catalog";\nexport async function startCheckout() { return PRICES.length; }\n',
+      "app/pricing/page.tsx": 'import { PRICES } from "@/lib/billing/stripe-catalog";\nexport default function Page() { return PRICES.length; }\n',
+      "lib/billing/stripe-catalog.ts": LIST,
+    };
+    const walked = followRoads(inventedTree(files));
+    expect(walked.roots).toEqual(["components/pricing/plan-buttons.tsx"]);
+    expect(walked.reached.has("app/actions/billing.ts")).toBe(true);
+    expect(catalogueRoadViolation(walked)).toBeNull();
+    // Take the directive away and the very same road is caught.
+    const open = followRoads(inventedTree({ ...files, "app/actions/billing.ts": files["app/actions/billing.ts"].replace('"use server";\n', "") }));
+    expect(catalogueRoadViolation(open)).toContain("app/actions/billing.ts  —import→\n    lib/billing/stripe-catalog.ts");
+  });
+
+  it("a road the walk cannot read is an error, never a pass", () => {
+    const unreadableIn = (line: string) => followRoads(inventedTree({ "components/x.tsx": `${CLIENT}${line}\n` })).unreadable;
+    expect(unreadableIn("export const load = (name: string) => import(name);")).toEqual(["components/x.tsx: an import() of a name worked out at run time"]);
+    expect(unreadableIn("export const load = (name: string) => import(`@/lib/billing/${name}`);")).toHaveLength(1);
+    expect(unreadableIn("export const load = (name: string) => require(name);")).toEqual(["components/x.tsx: a require() of a name worked out at run time"]);
+    expect(unreadableIn("export const start = (address: URL) => new Worker(address);")).toEqual(["components/x.tsx: a worker started from an address not written out beside it"]);
+    // An import that names no file, and one that leaves the walked folders, each stop the suite with an error.
+    expect(() => followRoads(inventedTree({ "components/x.tsx": `${CLIENT}import { PRICES } from "@/lib/billing/stripe-catalogue";\n` }))).toThrow(/names no file/);
+    const outside: Tree = {
+      code: new Map([["components/x.tsx", `${CLIENT}import { run } from "@/scripts/stripe-catalog";\n`]]),
+      exists: (path) => path === "scripts/stripe-catalog.ts",
+    };
+    expect(() => followRoads(outside)).toThrow(/a code file outside the walked folders/);
+  });
+
+  it("an honest browser file that reads the tier table, a package and a comment that names the list reach nothing", () => {
+    const walked = followRoads(
+      inventedTree({
+        "components/pricing/plan-card.tsx": `${CLIENT}import { useState } from "react";\nimport { TIER_NAMES } from "@/lib/entitlements/tier-table";\n// import { PRICES } from "@/lib/billing/stripe-catalog";\nconst note = 'import("@/lib/billing/stripe-catalog")';\nexport const Card = () => [useState, TIER_NAMES, note];\n`,
+        "lib/entitlements/tier-table.ts": "export const TIER_NAMES = {};\n",
+        "lib/billing/stripe-catalog.ts": LIST,
+      }),
+    );
+    expect(walked.unreadable).toEqual([]);
+    expect([...walked.reached.keys()].sort()).toEqual(["components/pricing/plan-card.tsx", "lib/entitlements/tier-table.ts"]);
+    expect(catalogueRoadViolation(walked)).toBeNull();
   });
 });
