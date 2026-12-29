@@ -553,6 +553,35 @@ test.describe("buying a plan (plan 29-11)", () => {
       await expect(agreement(page)).toHaveCount(0);
     }
   });
+
+  // Quick 261229-bwb: the longer words made this window scroll on a phone held sideways, and it opened at its box to tick,
+  // with the plan's name and price above the top edge.
+  test("b8. on a phone held sideways, where the window is taller than the screen, it opens at its first line, and the box and both buttons are a scroll away", async ({ page }) => {
+    await asShaper(page, "free");
+    await billingStandIn(page, "none");
+    await page.setViewportSize({ width: 844, height: 340 });
+    await openPricing(page);
+    await openWindow(page, "high", "month");
+    const window = agreement(page);
+    // The words are taller than the window here: were they not, this would prove nothing.
+    expect(await window.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
+    await page.waitForTimeout(400);
+    expect(await window.evaluate((el) => el.scrollTop)).toBe(0);
+    await expect(window.locator("[data-agreement-title]")).toBeInViewport({ ratio: 0.99 });
+    await expect(window.locator("[data-agreement-lines] p").first()).toBeInViewport({ ratio: 0.99 });
+
+    // A keyboard's first stop is still the box to tick.
+    if (!onPhone()) {
+      await page.keyboard.press("Tab");
+      await expect(tick(page)).toBeFocused();
+    }
+    await tick(page).check();
+    await expect(go(page)).toBeEnabled();
+    for (const button of [page.locator("[data-agreement-cancel]"), go(page)]) {
+      await button.scrollIntoViewIfNeeded();
+      await expect(button).toBeInViewport({ ratio: 0.99 });
+    }
+  });
 });
 
 test.describe("back where they were, and other tabs and devices (plan 29-11)", () => {

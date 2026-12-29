@@ -533,4 +533,26 @@ test.describe("moving up to the higher plan (plan 29-06)", () => {
       await expect(agreement(page)).toHaveCount(0);
     }
   });
+
+  // Quick 261229-bwb: this window has always been taller than a phone held sideways, and opened at its box to tick.
+  test("m12. on a phone held sideways, where the window is taller than the screen, it opens at its first line, and the box and both buttons are a scroll away", async ({ page }) => {
+    await holding(page, "good-month");
+    await page.setViewportSize({ width: 844, height: 340 });
+    await openPricing(page);
+    await openMoveUp(page);
+    await settled(agreement(page));
+    // The words are taller than the window here: were they not, this would prove nothing.
+    expect(await agreement(page).evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
+    await page.waitForTimeout(400);
+    expect(await agreement(page).evaluate((el) => el.scrollTop)).toBe(0);
+    await expect(agreement(page).locator("[data-agreement-title]")).toBeInViewport({ ratio: 0.99 });
+    await expect(agreement(page).locator("[data-agreement-lines] p").first()).toBeInViewport({ ratio: 0.99 });
+
+    await tick(page).check();
+    await expect(go(page)).toBeEnabled();
+    for (const button of [cancel(page), go(page)]) {
+      await button.scrollIntoViewIfNeeded();
+      await expect(button).toBeInViewport({ ratio: 0.99 });
+    }
+  });
 });

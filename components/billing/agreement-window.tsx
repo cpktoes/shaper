@@ -14,6 +14,8 @@
  *
  * - The press tells the server which page the shaper was on before the plans page, so paying brings them back to
  *   it with their work, and to the home page when there was none.
+ * - It opens at its first line, on any screen. The window itself takes the focus and not the box to tick, which stands
+ *   near its foot: on a phone held sideways that scrolled the plan and its price out of sight before they were read.
  * - The button on to Stripe is dimmed until the box is ticked, and from the press until the browser has left: a second
  *   press, however quick, starts nothing.
  * - If the terms changed while the page was open, the server sends its own words back. The window shows those in place
@@ -334,6 +336,9 @@ function AgreementContent({
   // as on the button, so a second press in the same instant, before the button has been redrawn dimmed, starts nothing.
   const pressed = useRef(false);
 
+  // What takes the focus as the window opens, so it stays at its first line (see the header).
+  const windowRef = useRef<HTMLDivElement>(null);
+
   const words = fresh?.words ?? first;
 
   const go = async () => {
@@ -373,6 +378,8 @@ function AgreementContent({
 
   return (
     <DialogContent
+      ref={windowRef}
+      initialFocus={windowRef}
       data-agreement={mark}
       showCloseButton={false}
       // The lock windows' panel and edge, on the ordinary ground every other window stands on: this one was asked for.
