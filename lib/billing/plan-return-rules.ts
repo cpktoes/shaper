@@ -20,6 +20,12 @@
  * once in thirty seconds, and reads its page again when the answer shows a change. The first answer is held against the
  * plan the page was drawn for; every later one against the answer before it.
  *
+ * **Back from Stripe's tab.** Your plan opens Stripe's page in a tab of its own (`components/billing/stripe-tab.ts`), so a
+ * shaper comes back by changing tabs, often in under thirty seconds, and Stripe's own message about what they did there
+ * may not have arrived. So the first return after such a press, however late, and every return for ten minutes after it
+ * reads the plan from Stripe itself, whatever the quiet check's thirty seconds say. More than the first, because the words
+ * on where to press at Stripe stand in the app: a shaper may come back to read them before anything is changed.
+ *
  * **The channel.** A tab that has just found the shaper's new plan says so on one named channel, and this browser's
  * other tabs read their pages again. The message says nothing: each tab asks the server for itself.
  *
@@ -37,6 +43,9 @@ export const PLAN_CHANNEL = "shaper-plan";
 
 /** A tab that comes to the front asks for the stamp no more often than this. */
 export const PLAN_CHECK_EVERY_MS = 30_000;
+
+/** For this long after Stripe's page was opened in a tab of its own, every return to the app reads the plan from Stripe. */
+export const STRIPE_VISIT_MS = 10 * 60_000;
 
 /**
  * Pages nobody is working on a board at, so none is a place to come back to: the plans page, Terms, Privacy and
@@ -73,6 +82,16 @@ export function planCheckDue(nowMs: number, lastMs: number | null): boolean {
   // A clock that was set back must not shut the tab out for good.
   if (nowMs < lastMs) return true;
   return nowMs - lastMs >= PLAN_CHECK_EVERY_MS;
+}
+
+/**
+ * Whether a tab that has just come to the front reads the plan from Stripe itself. `openedMs` is when it last opened
+ * Stripe's page in a tab of its own, and `readMs` when it last read the plan for a return; null for never.
+ */
+export function stripeReadDue(nowMs: number, openedMs: number | null, readMs: number | null): boolean {
+  if (openedMs === null) return false;
+  if (readMs === null || readMs < openedMs) return true;
+  return nowMs - openedMs < STRIPE_VISIT_MS;
 }
 
 /**

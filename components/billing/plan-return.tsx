@@ -21,9 +21,11 @@
  * **Back from changing a plan (plan 29-05).** Stripe's own page for the card, the bills and cancelling sends the
  * browser back with the other mark, `?plan=changed`, whatever was done there. That mark is taken off the address the
  * same way, the server is asked once to read the plan from Stripe, and the page is read again, here and in this
- * browser's other tabs. No note is shown: nothing was bought, and Your plan says how things stand.
+ * browser's other tabs. No note is shown: nothing was bought, and Your plan says how things stand. Stripe's page is
+ * usually in a tab of its own by then (`components/billing/stripe-tab.ts`), so the app opens again in that tab; the tab
+ * the shaper left is one of the others, and shows the change as well.
  *
- * Three quiet jobs ride along (plan 29-11), each by the rules in `lib/billing/plan-return-rules.ts`:
+ * Four quiet jobs ride along (plan 29-11; the third is quick 261229-1a8), each by the rules in `lib/billing/plan-return-rules.ts`:
  *
  * - **Back where they were.** On every move between pages it remembers the page the shaper is on, in this tab's own
  *   memory for the visit, unless nobody works there (the plans page, Terms, Privacy, Contact). The agreement window
@@ -31,7 +33,9 @@
  *   were shaping is already kept by the design screens themselves as the page is left
  *   (`components/design/design-store.tsx`), so it is there when they land.
  * - **Other tabs.** When the asking above finds a plan, this browser's other tabs are told on one named channel, and
- *   each reads its page again, so every lock on them opens with no reload.
+ *   each reads its page again, so every lock on them opens with no reload. A Your plan page open there reads again too.
+ * - **Back from Stripe's tab.** Once Your plan has opened Stripe's page beside this tab, coming back here reads the plan
+ *   from Stripe, with no wait of thirty seconds, and then the page and an open Your plan page are read again.
  * - **Other devices.** When a tab comes to the front, for a signed-in shaper with the plans live and no more than once
  *   in thirty seconds, it asks the server for the short text that says what plan they hold (`myPlanStamp`) and reads the
  *   page again when that text shows a change. A plan bought on a phone shows on the computer that way.
@@ -39,11 +43,12 @@
 
 import { XIcon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { myPlanStamp, refreshMyPlan } from "@/app/actions/billing";
+import { planReadAgain, stripeOpenedMs } from "@/components/billing/stripe-tab";
 import { useEntitlements } from "@/components/entitlements-provider";
 import { BILLING_COPY } from "@/lib/billing/billing-copy";
-import { PLAN_CHANNEL, PLAN_RETURN_PATH_KEY, pathToRemember, planChanged, planCheckDue } from "@/lib/billing/plan-return-rules";
+import { PLAN_CHANNEL, PLAN_RETURN_PATH_KEY, pathToRemember, planChanged, planCheckDue, stripeReadDue } from "@/lib/billing/plan-return-rules";
 import { PLAN_MARK, PLAN_MARK_CHANGED, planMarkOf, type PlanMarkValue } from "@/lib/billing/return-path";
 import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 
@@ -96,6 +101,19 @@ export function PlanReturn() {
   // This browser's other tabs.
   const channel = useRef<BroadcastChannel | null>(null);
 
+  // When the plan was last read from Stripe because the shaper came back from its tab, and whether one is on its way.
+  const lastRead = useRef<number | null>(null);
+  const reading = useRef(false);
+
+  // The plan has just been read from Stripe: this page is about to be drawn for it, an open Your plan page reads it too,
+  // and this browser's other tabs are told to do the same.
+  const readAgain = useCallback(() => {
+    router.refresh();
+    lastStamp.current = null;
+    planReadAgain();
+    channel.current?.postMessage(PLAN_MARK);
+  }, [router]);
+
   // Back where they were: remember the page being worked on. Only ever sent to the server, by the agreement window.
   useEffect(() => {
     const path = pathToRemember(pathname);
@@ -114,6 +132,7 @@ export function PlanReturn() {
     tabs.onmessage = () => {
       // The page is about to be drawn for the new plan, so the next quiet check starts from that.
       lastStamp.current = null;
+      planReadAgain();
       router.refresh();
     };
     channel.current = tabs;
@@ -123,13 +142,27 @@ export function PlanReturn() {
     };
   }, [router]);
 
-  // Other devices: a tab that comes to the front asks what plan the shaper holds, and reads the page again on a change.
+  // Back from Stripe's tab, and other devices: a tab that comes to the front reads the plan from Stripe where it has just
+  // sent the shaper there; otherwise it asks what plan they hold, and reads the page again on a change.
   useEffect(() => {
     if (!signedIn || !live) return;
     let gone = false;
     const check = async () => {
       if (document.visibilityState !== "visible") return;
       const nowMs = Date.now();
+      // Coming to the front is heard twice, as the tab showing and as the window having the keyboard: one reading answers both.
+      if (reading.current) return;
+      if (stripeReadDue(nowMs, stripeOpenedMs(), lastRead.current)) {
+        reading.current = true;
+        lastRead.current = nowMs;
+        lastAsked.current = nowMs;
+        const read = await refreshMyPlan().catch(() => null);
+        reading.current = false;
+        // Signed out, or payment is not open here: nothing to read again.
+        if (gone || read?.kind === "sign-in" || read?.kind === "not-open") return;
+        readAgain();
+        return;
+      }
       if (!planCheckDue(nowMs, lastAsked.current)) return;
       lastAsked.current = nowMs;
       let answer: Awaited<ReturnType<typeof myPlanStamp>>;
@@ -141,7 +174,9 @@ export function PlanReturn() {
       if (gone || answer.kind !== "stamp") return;
       const changed = planChanged({ stamp: answer.stamp, lastStamp: lastStamp.current, pageTier: pageTier.current });
       lastStamp.current = answer.stamp;
-      if (changed) router.refresh();
+      if (!changed) return;
+      planReadAgain();
+      router.refresh();
     };
     const cameToFront = () => void check();
     document.addEventListener("visibilitychange", cameToFront);
@@ -151,7 +186,7 @@ export function PlanReturn() {
       document.removeEventListener("visibilitychange", cameToFront);
       window.removeEventListener("focus", cameToFront);
     };
-  }, [signedIn, live, router]);
+  }, [signedIn, live, router, readAgain]);
 
   useEffect(() => {
     if (marked.current === null) {
@@ -167,13 +202,6 @@ export function PlanReturn() {
 
     // An asking that is cut short (the page changed under it) is dropped, and this starts again from the first try.
     let stale = false;
-    const readAgain = () => {
-      router.refresh();
-      // This page is about to be drawn for the plan as it is now; and this browser's other tabs are told to do the same.
-      lastStamp.current = null;
-      channel.current?.postMessage(PLAN_MARK);
-    };
-
     if (marked.current === PLAN_MARK_CHANGED) {
       // Back from Stripe's own page for the card, the bills or cancelling: one read of the plan, and no note.
       void refreshMyPlan()
@@ -201,7 +229,7 @@ export function PlanReturn() {
     return () => {
       stale = true;
     };
-  }, [pathname, router]);
+  }, [pathname, router, readAgain]);
 
   if (note === null) return null;
   return (

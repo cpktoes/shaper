@@ -62,7 +62,8 @@ function subscribeRunningInstalled(onStoreChange: () => void): () => void {
   };
 }
 
-function readRunningInstalled(): boolean {
+/** Whether the page is running as the installed app. In the browser only. `components/billing/stripe-tab.ts` asks it too. */
+export function readRunningInstalled(): boolean {
   // The iPhone's own flag, true in a Home Screen app on older iOS that never matched a display mode.
   const iosStandalone = (navigator as Navigator & { standalone?: boolean }).standalone === true;
   return iosStandalone || INSTALLED_DISPLAY_MODES.some((query) => window.matchMedia(query).matches);

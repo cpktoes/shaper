@@ -11,8 +11,13 @@
  *
  * **The server decides everything.** The page asks the server what the plan is as it opens (`readMyPlan`) and draws
  * the one view it is answered with (`lib/billing/plan-view.ts`). A press asks the server for the address of Stripe's
- * page (`openPortal`) and the browser leaves for it. The page sends which button was pressed and the page it is on,
- * and nothing about who the shaper is or what they pay for.
+ * page (`openPortal`) and opens it. The page sends which button was pressed and the page it is on, and nothing about who
+ * the shaper is or what they pay for.
+ *
+ * **Stripe's page opens in a tab of its own (quick 261229-1a8)**, so the app stays where it was, with this page open and
+ * its words on where to press at Stripe still there to read (`components/billing/stripe-tab.ts`). When the shaper comes
+ * back to the app the plan is read again and this page shows the change, keeping what it showed until the answer is in.
+ * Where there can be no tab (the browser blocks it, or the app is installed) this one leaves for Stripe instead.
  *
  * **Changing a card (29-SANDBOX.md, 2026-12-28).** The card is changed on the plan's own page at Stripe, under
  * Stripe's button Change payment method, and saving a new card there also pays a missed bill. The app can only open
@@ -21,8 +26,9 @@
  * is not known.
  *
  * **In place, never in a pop-up.** Clerk's window keeps the keyboard to itself, so nothing here opens a window of the
- * app's own (the Your data page's rule, D-04 of quick 261006-g4u). Each button is dimmed from its press until the
- * browser has left, and a press that goes nowhere says so in a line a screen reader hears arrive.
+ * app's own (the Your data page's rule, D-04 of quick 261006-g4u); Stripe's tab is the browser's. Every button is dimmed
+ * from a press until Stripe's page is on its way to its tab, or until this tab has left for it, and a press that goes
+ * nowhere says so in a line a screen reader hears arrive.
  *
  * **Moving up (plan 29-06).** Under a lower paid plan that is paid up and renewing, the page offers the move to the
  * higher plan, with a line that it costs only the difference. In the app's own window the button puts this window away
@@ -38,6 +44,7 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { openPortal, readMyPlan, type MyPlanResult, type OpenPortalResult } from "@/app/actions/billing";
 import { YOUR_DATA_CLASSES as CLASSES } from "@/components/account/your-data-classes";
+import { goToStripe, onPlanReadAgain, openStripeTab } from "@/components/billing/stripe-tab";
 import { YourPlanDialog } from "@/components/billing/your-plan-dialog";
 import { BILLING_COPY } from "@/lib/billing/billing-copy";
 import { fixedPlanView, planButtonsOf, planViewDayText, type PlanButton, type PlanView, type PortalPage } from "@/lib/billing/plan-view";
@@ -49,7 +56,7 @@ import { cn } from "@/lib/utils";
 const COPY = BILLING_COPY.yourPlan;
 const MOVE_UP = BILLING_COPY.moveUp;
 
-/** What the page says for each answer to a press that sends the browser nowhere. */
+/** What the page says for each answer to a press that opens nothing. */
 const SAID: Record<Exclude<OpenPortalResult["kind"], "go">, string> = {
   "sign-in": COPY.refusals.signedOut,
   "not-open": COPY.refusals.notOpen,
@@ -128,27 +135,37 @@ export function YourPlanPage({
   // Which button's press is on its way to Stripe's page.
   const [waiting, setWaiting] = useState<PortalPage | null>(null);
   const [said, setSaid] = useState<string | null>(null);
-  // True from a press until its answer is dealt with, and for good once the browser is leaving. Held in a ref as well
+  // True from a press until its answer is dealt with, and for good once this tab is leaving. Held in a ref as well
   // as on the buttons, so a second press in the same instant, before the buttons are redrawn dimmed, starts nothing.
   const pressed = useRef(false);
 
   useEffect(() => {
-    let gone = false;
-    readMyPlan().then(
-      (read) => {
-        if (!gone) setAnswer(read);
-      },
-      () => {
-        if (!gone) setAnswer(fixedPlanView("unreadable"));
-      },
-    );
+    // Which asking is the latest. An older answer that arrives after a newer asking is dropped, as is any once the page has gone.
+    let asked = 0;
+    const read = () => {
+      asked += 1;
+      const mine = asked;
+      readMyPlan().then(
+        (found) => {
+          if (mine === asked) setAnswer(found);
+        },
+        () => {
+          // The first asking says it couldn't be read. A later one leaves what is on the page.
+          if (mine === asked) setAnswer((before) => before ?? fixedPlanView("unreadable"));
+        },
+      );
+    };
+    read();
+    // And again whenever the app has found that the plan may have changed: back from Stripe's tab, or told by another one.
+    const stop = onPlanReadAgain(read);
     return () => {
-      gone = true;
+      asked = -1;
+      stop();
     };
   }, []);
 
-  // Back from Stripe's page by the browser's own Back button, the page comes back just as it was left, with its
-  // buttons still dimmed. Wake them.
+  // Where this tab itself went to Stripe's page, the browser's own Back button brings the page back just as it was left,
+  // with its buttons still dimmed. Wake them.
   useEffect(() => {
     const cameBack = (event: PageTransitionEvent) => {
       if (!event.persisted) return;
@@ -164,6 +181,8 @@ export function YourPlanPage({
     pressed.current = true;
     setWaiting(page);
     setSaid(null);
+    // Inside the press and before the server is asked: a browser blocks a tab that is opened any later.
+    const tab = openStripeTab();
     let result: OpenPortalResult;
     try {
       // The page the shaper is on, for the way back. The server matches it against its own list of the app's pages.
@@ -171,13 +190,12 @@ export function YourPlanPage({
     } catch {
       result = { kind: "try-again" };
     }
-    if (result.kind === "go") {
-      // The buttons stay dimmed, and a press stays refused, while the browser leaves.
-      window.location.assign(result.url);
-      return;
-    }
+    // Where this tab is the one leaving, the buttons stay dimmed and a press stays refused until it has.
+    if (result.kind === "go" && goToStripe(tab, result.url) === "here") return;
     pressed.current = false;
     setWaiting(null);
+    if (result.kind === "go") return;
+    tab?.close();
     setSaid(SAID[result.kind]);
   };
 

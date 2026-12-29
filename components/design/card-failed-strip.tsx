@@ -17,7 +17,8 @@
  * **Fix Card opens Your plan** (`components/account/your-plan-page.tsx`) in the app's own window over the page, as the
  * pricing page's Manage Your Plan does. Stripe's front page alone leaves a shaper guessing which button changes the card
  * their plan uses, and a wrong guess changes another; Your plan says what to press before they go, and that saving a new
- * card there also pays what is owed. Leaving for Stripe, the way back and a press that goes nowhere are all that page's.
+ * card there also pays what is owed. Opening Stripe's page, coming back from it and a press that opens nothing are all
+ * that page's.
  *
  * The window stands beside the strip and not in it, so it stays open if the strip goes while the page is read again. Its
  * code is a plain import: the agreement window in the root layout already carries the same page to every screen.
