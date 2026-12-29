@@ -90,9 +90,10 @@ describe("premium is decided on the server only (R5, D-05, T-19-02)", () => {
     }
   });
 
-  it("the tier table imports nothing, and the reader imports only the tier table", () => {
+  it("the tier table and the early users' dates import nothing, and the reader imports only those two (Phase 30)", () => {
     expect(importsOf(read("lib/entitlements/tier-table.ts"))).toEqual([]);
-    expect([...new Set(importsOf(read("lib/entitlements/reader.ts")))]).toEqual(["./tier-table"]);
+    expect(importsOf(read("lib/entitlements/founding.ts"))).toEqual([]);
+    expect([...new Set(importsOf(read("lib/entitlements/reader.ts")))].sort()).toEqual(["./founding", "./tier-table"]);
   });
 });
 

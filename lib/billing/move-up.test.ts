@@ -580,7 +580,9 @@ describe("the higher plan unlocks only once Stripe says the bill is paid, and th
   /** What Stripe holds once the shaper has confirmed on its page: the same plan, now on the higher product. */
   function confirmedAtStripe(billing: FakeBilling, held: FakeSubscription, invoiceStatus: string): void {
     const item = held.items.data[0];
-    held.items = { data: [{ ...item, price: { ...item.price, product: FAKE_PRODUCT.high } }] };
+    // The whole price moves with the plan, as at Stripe: its product, its id and what it charges.
+    const price = billing.stripe.prices.find((one) => one.lookupKey === "high_month")!;
+    held.items = { data: [{ ...item, price: { ...item.price, id: price.id, unit_amount: price.unit_amount, product: FAKE_PRODUCT.high } }] };
     held.latest_invoice = { status: invoiceStatus, created: Math.floor(billing.clock.peek().getTime() / 1000) };
   }
 
