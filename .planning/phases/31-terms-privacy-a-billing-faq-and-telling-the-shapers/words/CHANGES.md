@@ -144,7 +144,8 @@ The national "click to cancel" rule was struck down in 2025, and the old rule wa
 **Answered 2026-12-29 ("yes to the first three, no lawyer"):** 1, a week, with the terms line in the window first. 2, the suggested words.
 6, yes: unused time is refunded if the site ever closes, and it is now in the terms draft (sections 8 and 9). 3, no lawyer. Stripe
 answered that it can't say. Read since: the phone number rule (1789.3) doesn't seem to reach us, and 17538 lets someone who works from
-home show a private mailbox's street address instead. Which address is still his to pick (the go-live to-do has the detail). 4, 5, 7 and 8 stand as suggested unless he says otherwise.
+home show a private mailbox's street address instead. He chose his home address
+for now, and a mailbox later (the go-live to-do has the detail). 4, 5, 7 and 8 stand as suggested unless he says otherwise.
 
 1. **Notice: a week or 14 days?** Suggest a week, with the terms line added to the window first. If that line slips, use 14 days.
 2. **The words beside the box.** Now: "I agree, and I ask for my plan to start now." Suggest: "I agree that my plan renews until I cancel, and I ask for it to start now." The law asks for a yes to the renewing itself.

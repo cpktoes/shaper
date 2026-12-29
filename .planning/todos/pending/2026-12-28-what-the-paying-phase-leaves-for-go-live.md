@@ -60,7 +60,10 @@ the public pages know nothing of it yet.
         street address is shown instead, once USPS Form 1583 and the shop's acknowledgment are signed. A post office box is not in it.
       - Civil Code 1789.3 (the phone number) does not seem to reach us: 1789.2 limits it to electronic shopping systems for tangible
         goods and physical services, and leaves out computerized data.
-      - Open, the founder's: a private mailbox (suggested) or his home address. Either way it is never kept in this repository.
+      - **Settled 2026-12-29 (the founder): his home address at first, on the site and in the notice, and a private mailbox's once money
+        comes in.** Changing it is one setting on the live site. It is never kept in this repository.
+- [ ] **His own account is never charged** ("i want to give myself a free slot", 2026-12-29). It holds EPIC with no end date as the site
+      owner's grant (Phase 25). On launch day read back that it still does. The real-money purchase is made from a separate new account.
 - [ ] **A price rise or a cut to a plan is not built.** The terms will promise 30 days' email and that a cut waits for each shaper's renewal.
       Neither may be done until it is.
 
