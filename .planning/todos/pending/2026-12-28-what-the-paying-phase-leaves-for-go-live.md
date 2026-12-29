@@ -50,6 +50,17 @@ the public pages know nothing of it yet.
 - [ ] **The address on the site.** California's rules for online sellers may want a full street address, and perhaps a phone number, shown
       before payment; the terms show a town and ZIP. The founder decided against a lawyer (2026-12-29). Ask Stripe whether its checkout or
       receipt already covers this as merchant of record, then he decides. Quoted in Phase 31's `words/CHANGES.md`, decision 3.
+      **Stripe answered 2026-12-29: it can't say; its documents claim nothing about either law.** The text itself, read the same day on
+      california.public.law (not legal advice):
+      - Section 17538(d) looks as if it reaches us: whoever sells or supplies a service online to a buyer in California shows, before
+        taking payment, the refund policy, the legal name and the full street address the business is run from. It may be on the
+        screen where the order is placed (our payment window), no smaller than the offer, with a line saying how to get it by email
+        (sent within five days). Not certain: whether a web app counts as a "service" here, and what Stripe collecting the money changes.
+      - Its way out for someone working from home, 17538(d)(3) with 17538.5(b)(2): a private mailbox at a mail-receiving shop, whose
+        street address is shown instead, once USPS Form 1583 and the shop's acknowledgment are signed. A post office box is not in it.
+      - Civil Code 1789.3 (the phone number) does not seem to reach us: 1789.2 limits it to electronic shopping systems for tangible
+        goods and physical services, and leaves out computerized data.
+      - Open, the founder's: a private mailbox (suggested) or his home address. Either way it is never kept in this repository.
 - [ ] **A price rise or a cut to a plan is not built.** The terms will promise 30 days' email and that a cut waits for each shaper's renewal.
       Neither may be done until it is.
 
