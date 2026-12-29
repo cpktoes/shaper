@@ -7,7 +7,7 @@ import {
   LONG_LINE_LEFT_OUT,
   NPM_DEV_SCRIPT,
   PRINT_SECRET_ARGS,
-  START_LINE,
+  START_LINE_FROM_VERCEL,
   STRIPE_WEBHOOK_PATH,
   TOOL_HOME_PLACE,
   type DevChild,
@@ -28,6 +28,7 @@ import {
   toolPlaces,
   whyToolEnded,
 } from "./dev-forward";
+import { TIERS_LIVE_ENV } from "@/lib/entitlements/reader";
 
 /**
  * The start line for a sitting with test money (Phase 29, plan 29-09, threat T-29-52): one line the founder types that
@@ -239,7 +240,7 @@ describe("toolEnv: Stripe's tool is handed only what it needs", () => {
     [SECRET_NAME]: VALUE,
     DATABASE_URL: "postgres://made-up.example/db",
     CLERK_SECRET_KEY: "made-up-clerk-value",
-    SHAPER_TIERS_LIVE: "1",
+    [TIERS_LIVE_ENV]: "1",
     EMPTY: undefined,
   };
 
@@ -388,7 +389,7 @@ function rig(overrides: Partial<DevForwardDeps> = {}, more: { env?: DevEnv; prin
     HOME,
     STRIPE_SECRET_KEY: TEST_KEY,
     DATABASE_URL: "postgres://made-up.example/db",
-    SHAPER_TIERS_LIVE: "1",
+    [TIERS_LIVE_ENV]: "1",
   };
   const deps: DevForwardDeps = {
     args: [],
@@ -490,12 +491,12 @@ describe("runDevForward: what stops it before anything is started", () => {
     expect(said[0]).toMatch(/whole number from 1024 to 65535/);
   });
 
-  it("no test key reached it: it names the whole line to type", async () => {
+  it("no test key reached it: it says what the line needs in it", async () => {
     const { deps, said, did } = rig({}, { env: { HOME, PATH: "/usr/bin" } });
     expect(await runDevForward(deps)).toBe(1);
     expect(did).toEqual(["look for the tool"]);
     expect(said).toHaveLength(1);
-    expect(said[0]).toContain(START_LINE);
+    expect(said[0]).toContain(START_LINE_FROM_VERCEL);
     expect(said[0]).toMatch(/Nothing was started/);
   });
 
@@ -810,8 +811,15 @@ describe("the start script itself (scripts/stripe-dev.ts), read as text", () => 
     expect(source).toMatch(/NPM_DEV_SCRIPT/);
   });
 
-  it("the line the founder types is the one the helper quotes", () => {
-    expect(START_LINE).toBe("SHAPER_TIERS_LIVE=1 npx vercel env run -- npx tsx scripts/stripe-dev.ts");
-    expect(source).toContain(START_LINE);
+  it("the script's header shows the whole line: the plans' switch set to 1, then the part the helper quotes", () => {
+    expect(START_LINE_FROM_VERCEL).toBe("npx vercel env run -- npx tsx scripts/stripe-dev.ts");
+    expect(source).toContain(` *   ${TIERS_LIVE_ENV}=1 ${START_LINE_FROM_VERCEL}\n`);
+  });
+
+  it("the plans' switch is named in a comment only: neither file reads it or holds its name in code", () => {
+    const uncommented = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(uncommented(source)).not.toContain(TIERS_LIVE_ENV);
+    expect(uncommented(helper)).not.toContain(TIERS_LIVE_ENV);
+    expect(uncommented(`/* ${TIERS_LIVE_ENV} */ const line = "${TIERS_LIVE_ENV}=1";`)).toContain(TIERS_LIVE_ENV);
   });
 });

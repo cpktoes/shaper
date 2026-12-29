@@ -31,8 +31,12 @@ export const DEFAULT_DEV_PORT = 3000;
 /** What `npm run dev` runs. A test holds this to package.json, so the script is looked at the day that changes. */
 export const NPM_DEV_SCRIPT = "next dev";
 
-/** The whole line the founder types. */
-export const START_LINE = "SHAPER_TIERS_LIVE=1 npx vercel env run -- npx tsx scripts/stripe-dev.ts";
+/**
+ * The line the founder types, from the Vercel command on. The whole line starts with the plans' own switch set to 1 in
+ * front of this. That switch is named in code by two files only (`lib/entitlements/switch-source.test.ts`), so it is
+ * not spelled here: the script's header and the walk sheet show the line whole.
+ */
+export const START_LINE_FROM_VERCEL = "npx vercel env run -- npx tsx scripts/stripe-dev.ts";
 
 /** What is shown in place of a signing value or a key. */
 export const HIDDEN_SIGNING_VALUE = "<signing value>";
@@ -412,7 +416,9 @@ export async function runDevForward(deps: DevForwardDeps): Promise<number> {
   }
   const key = classifyStripeKey(deps.env[STRIPE_KEY_ENV]);
   if (key.status !== "ok" || key.mode !== "test") {
-    say(`No Stripe test key reached this script, so the app could not take a test payment. ${NOTHING_STARTED} Type the whole line: ${START_LINE}`);
+    say(
+      `No Stripe test key reached this script, so the app could not take a test payment. ${NOTHING_STARTED} Type the line whole, as the walk sheet has it: it needs "${START_LINE_FROM_VERCEL}" in it.`,
+    );
     return 1;
   }
   if (await deps.portTaken(port)) {
