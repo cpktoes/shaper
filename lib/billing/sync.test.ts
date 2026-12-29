@@ -57,6 +57,58 @@ describe("syncFromStripe: what Stripe says is what is stored", () => {
     expect(fake.calls.indexOf("stripe.listSubscriptions")).toBeLessThan(fake.calls.indexOf("store.writePaidFacts"));
   });
 
+  // 29-REVIEW WR-04: the stamp used to be taken before the record was read, so a read that was slow to find its
+  // record carried an older stamp than the answer it held.
+  it("the time is noted after the record is read and just before Stripe is asked, with nothing between", async () => {
+    const { fake, customerId, row } = account();
+    fake.stripe.addSubscription(customerId);
+    const order: string[] = [];
+    const { store, stripe, now } = fake.deps;
+    const deps: SyncDeps = {
+      ...fake.deps,
+      now: () => {
+        order.push("now");
+        return now();
+      },
+      store: { ...store, rowOfCustomer: async (id) => (order.push("record"), store.rowOfCustomer(id)), writePaidFacts: async (...args) => (order.push("write"), store.writePaidFacts(...args)) },
+      stripe: { ...stripe, listSubscriptions: async (id) => (order.push("stripe"), stripe.listSubscriptions(id)) },
+    };
+    const stamp = fake.clock.peek();
+    await syncFromStripe(deps, customerId);
+    expect(order).toEqual(["record", "now", "stripe", "write"]);
+    // One reading of the clock, and it is the time written.
+    expect(row().billingSyncedAt).toEqual(stamp);
+  });
+
+  it("a read that was slow to find its record is stamped when it asks Stripe, so the fresher answer it holds is the one kept", async () => {
+    const { fake, customerId, row } = account();
+    const plan = fake.stripe.addSubscription(customerId);
+    // The slow read begins first, and waits on the record.
+    let letRecordGo: () => void = () => undefined;
+    const waiting = new Promise<void>((letGo) => (letRecordGo = letGo));
+    const { store } = fake.deps;
+    const slow: SyncDeps = { ...fake.deps, store: { ...store, rowOfCustomer: async (id) => (await waiting, store.rowOfCustomer(id)) } };
+    const first = syncFromStripe(slow, customerId);
+
+    // A second read begins after it, asks Stripe while the plan is still active, and is written.
+    expect(await syncFromStripe(fake.deps, customerId)).toMatchObject({ kind: "synced", written: true });
+    expect(row()).toMatchObject({ paidStatus: "active" });
+
+    // The plan ends at Stripe. Only now does the slow read find its record and ask Stripe: it holds the newer answer.
+    Object.assign(plan, { status: "canceled", ended_at: seconds(fake.clock.peek()) });
+    letRecordGo();
+    expect(await first).toMatchObject({ kind: "synced", written: true });
+    expect(row()).toMatchObject({ paidStatus: "canceled", paidPlanCount: 0 });
+  });
+
+  it("an account with no record never reads the clock or Stripe", async () => {
+    const fake = fakeBilling();
+    const now = vi.fn(fake.deps.now);
+    expect(await syncFromStripe({ ...fake.deps, now }, "cus_nobody_at_all")).toEqual({ kind: "no-record" });
+    expect(now).not.toHaveBeenCalled();
+    expect(fake.calls).toEqual(["store.rowOfCustomer"]);
+  });
+
   it("asks Stripe once and writes once", async () => {
     const { fake, customerId } = account();
     fake.stripe.addSubscription(customerId);

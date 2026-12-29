@@ -6,7 +6,9 @@
  * It never trusts what it was told. Whatever set it off, it asks Stripe what the customer's plans are right now and
  * writes that:
  *
- * 1. Note the time.
+ * 1. Read the account's record, then note the time. The time is noted after the record is read and just before
+ *    Stripe is asked (29-REVIEW WR-04), so the stamp says as nearly as it can when Stripe was asked, and a read that
+ *    was slow to find its record is not stamped older than the answer it holds.
  * 2. Ask Stripe for every plan the customer has ever had, each with its latest invoice.
  * 3. Pick the plan that governs, and turn it into the facts to store (`plan-state.ts` holds both rules).
  * 4. Write them, only where the record was last written from an earlier read (`lib/db/billing-writes.ts`). So two
@@ -163,10 +165,13 @@ export function standingOf(facts: PaidFacts, now: Date): PaidStanding | null {
  * five steps. Throws what Stripe or the database throws: a caller decides what a failure means for its own road.
  */
 export async function syncFromStripe(deps: SyncDeps, stripeCustomerId: string): Promise<SyncOutcome> {
-  const fetchedAt = deps.now();
   const before = await deps.store.rowOfCustomer(stripeCustomerId);
   if (before === null) return { kind: "no-record" };
 
+  // The stamp, taken with nothing between it and the question to Stripe. It is still taken BEFORE Stripe is asked,
+  // never after it answers: an answer can only be as old as its question, so a stamp from before the question never
+  // claims to be fresher than it is.
+  const fetchedAt = deps.now();
   const subscriptions = await deps.stripe.listSubscriptions(stripeCustomerId);
   const facts = paidFactsFrom(governingSubscription(subscriptions), {
     subscriptionId: before.stripeSubscriptionId,
