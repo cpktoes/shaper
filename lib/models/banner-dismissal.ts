@@ -108,3 +108,41 @@ export function writeRackFullStripDismissal(): void {
     // Storage blocked: the strip comes back on the next page, which is the right way to fail.
   }
 }
+
+/**
+ * The failed-card strip's visibility rule and its own dismissal (Phase 29, D-06): the thin strip on the design pages and
+ * above the rack that says a card failed and by which day to fix it. It keeps the same habits again, one dismissal per
+ * visit under a key of its own: put away it stays away for the visit, and on the next visit, while the card is still
+ * failed, it is back. Whether there is anything to say is the server's answer (`lib/billing/card-failed-server.ts`).
+ */
+export const CARD_FAILED_STRIP_DISMISSAL_KEY = "shaper-card-failed-strip-dismissed";
+
+export interface ShouldShowCardFailedStripInput {
+  /** Whether the server handed the page a failed card to tell the shaper about. */
+  failed: boolean;
+  /** Whether this strip has already been dismissed this visit. */
+  dismissed: boolean;
+}
+
+/** Shown only with something to say, and only until it is put away. */
+export function shouldShowCardFailedStrip({ failed, dismissed }: ShouldShowCardFailedStripInput): boolean {
+  return failed && !dismissed;
+}
+
+/** Reads whether this visit's failed-card strip has been dismissed; `false` whenever storage is missing or blocked. */
+export function readCardFailedStripDismissal(): boolean {
+  try {
+    return sessionStorage.getItem(CARD_FAILED_STRIP_DISMISSAL_KEY) === DISMISSED_VALUE;
+  } catch {
+    return false;
+  }
+}
+
+/** Records that this visit's failed-card strip has been dismissed, swallowing a storage failure as the banner's does. */
+export function writeCardFailedStripDismissal(): void {
+  try {
+    sessionStorage.setItem(CARD_FAILED_STRIP_DISMISSAL_KEY, DISMISSED_VALUE);
+  } catch {
+    // Storage blocked: the strip comes back on the next page, which is the right way to fail.
+  }
+}

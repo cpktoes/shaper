@@ -5,8 +5,9 @@
  * renews or ends, with buttons to Stripe's own page for the card, the bills and cancelling.
  *
  * It is drawn in two places from this one component: inside Clerk's account window, beside Your data (the avatar
- * menu's Your plan row, `components/auth/nav-auth-control.tsx`), and in the app's own window from the pricing page's
- * Manage Your Plan line (`ManageYourPlan` below).
+ * menu's Your plan row, `components/auth/nav-auth-control.tsx`), and in the app's own window (`useYourPlanWindow` below)
+ * from the pricing page's Manage Your Plan line and from the failed-card strip's Fix Card
+ * (`components/design/card-failed-strip.tsx`).
  *
  * **The server decides everything.** The page asks the server what the plan is as it opens (`readMyPlan`) and draws
  * the one view it is answered with (`lib/billing/plan-view.ts`). A press asks the server for the address of Stripe's
@@ -34,7 +35,7 @@
  * finger. Every word is in `lib/billing/billing-copy.ts`. A day is written in the shaper's own time zone.
  */
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { openPortal, readMyPlan, type MyPlanResult, type OpenPortalResult } from "@/app/actions/billing";
 import { YOUR_DATA_CLASSES as CLASSES } from "@/components/account/your-data-classes";
 import { YourPlanDialog } from "@/components/billing/your-plan-dialog";
@@ -286,17 +287,22 @@ export function YourPlanPage({
   );
 }
 
+/** How soon after opening a press behind the window still counts as the second half of a double press. */
+const DOUBLE_PRESS_MS = 500;
+
 /**
- * The pricing page's line for a shaper on a paid plan (D-03, "the pricing page links to it"): Manage Your Plan, which
- * opens the Your plan page in the app's own window. The window is mounted here, beside the line, and never inside a
- * menu. The page inside it is first drawn when the window is opened, so nothing is asked of the server until then.
+ * The Your plan page in the app's own window, for whatever opens it: `show` is what the button does, and `planWindow` is
+ * drawn beside that button and never inside a menu. The page inside is first drawn when the window is opened, so nothing
+ * is asked of the server until then. `opener` is the button, which has the focus again once the window closes.
  */
-export function ManageYourPlan({ className }: { className?: string }) {
+export function useYourPlanWindow(opener: RefObject<HTMLElement | null>): { show: () => void; planWindow: ReactNode } {
   const [open, setOpen] = useState(false);
   // How many times the window has been opened. Each opening is a new page, so the plan is read again; and the page
   // stays drawn while the window closes, so its words never blank out on the way.
   const [opening, setOpening] = useState(0);
+  const openedAt = useRef(0);
   const show = () => {
+    openedAt.current = performance.now();
     setOpening((count) => count + 1);
     setOpen(true);
   };
@@ -305,9 +311,30 @@ export function ManageYourPlan({ className }: { className?: string }) {
     setOpen(false);
     requestAgreement("high", "month", "ask");
   };
+  // The second half of a double press lands behind the window that the first half opened, and must not shut it.
+  const change = (next: boolean, { reason }: { reason: string }) => {
+    if (!next && reason === "outside-press" && performance.now() - openedAt.current < DOUBLE_PRESS_MS) return;
+    setOpen(next);
+  };
+  const planWindow = (
+    <YourPlanDialog open={open} onOpenChange={change} finalFocus={opener}>
+      {opening > 0 && <YourPlanPage key={opening} heading={false} onMoveUp={moveUp} />}
+    </YourPlanDialog>
+  );
+  return { show, planWindow };
+}
+
+/**
+ * The pricing page's line for a shaper on a paid plan (D-03, "the pricing page links to it"): Manage Your Plan, which
+ * opens the Your plan page in the app's own window, mounted here beside the line.
+ */
+export function ManageYourPlan({ className }: { className?: string }) {
+  const line = useRef<HTMLButtonElement | null>(null);
+  const { show, planWindow } = useYourPlanWindow(line);
   return (
     <>
       <button
+        ref={line}
         type="button"
         data-manage-your-plan
         onClick={show}
@@ -319,9 +346,7 @@ export function ManageYourPlan({ className }: { className?: string }) {
       >
         {COPY.manage}
       </button>
-      <YourPlanDialog open={open} onOpenChange={setOpen}>
-        {opening > 0 && <YourPlanPage key={opening} heading={false} onMoveUp={moveUp} />}
-      </YourPlanDialog>
+      {planWindow}
     </>
   );
 }

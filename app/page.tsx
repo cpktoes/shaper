@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
 import { auth } from "@clerk/nextjs/server";
+import { CardFailedStrip } from "@/components/design/card-failed-strip";
 import { rackSavedElsewhere } from "@/components/setup/rack-config";
 import { SetupScreen } from "@/components/setup/setup-screen";
 import { ShopShelf } from "@/components/shop/shop-shelf";
+import { resolveCardFailedNotice } from "@/lib/billing/card-failed-server";
 import { listModels, readRackOrder } from "@/lib/db/queries";
 import { isFounderClaims } from "@/lib/founder";
 import { resolveCarryOverTipStyle } from "@/lib/fit-defaults-server";
@@ -44,14 +46,37 @@ export default async function Home() {
     </Suspense>
   );
 
-  // No bottom bar here since quick 261003-q2f removed the old bottom tab bar: on a phone the six
-  // screens are reached from the top bar's menu, so the page is just the setup screen.
-  if (!userId) return <SetupScreen models={[]} shop={shop} />;
-  return (
-    <Suspense fallback={<SetupScreen models={[]} shop={shop} />}>
-      <BoardRackData userId={userId} shop={shop} canUnhide={isFounderClaims(sessionClaims)} />
+  // Phase 29 (D-06): the strip for a shaper whose card failed, above the rack and outside its scroller, as it stands above
+  // the drawing on the design pages. In its own Suspense boundary with no fallback, so the rack never waits on it.
+  const cardFailed = (
+    <Suspense fallback={null}>
+      <CardFailedAboveTheRack />
     </Suspense>
   );
+
+  // No bottom bar here since quick 261003-q2f removed the old bottom tab bar: on a phone the six
+  // screens are reached from the top bar's menu, so the page is just the setup screen.
+  if (!userId) {
+    return (
+      <>
+        {cardFailed}
+        <SetupScreen models={[]} shop={shop} />
+      </>
+    );
+  }
+  return (
+    <>
+      {cardFailed}
+      <Suspense fallback={<SetupScreen models={[]} shop={shop} />}>
+        <BoardRackData userId={userId} shop={shop} canUnhide={isFounderClaims(sessionClaims)} />
+      </Suspense>
+    </>
+  );
+}
+
+/** Asks the server whether this shaper's card failed, and draws nothing at all for everyone else. */
+async function CardFailedAboveTheRack() {
+  return <CardFailedStrip notice={await resolveCardFailedNotice()} />;
 }
 
 /**

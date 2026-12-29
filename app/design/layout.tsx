@@ -1,9 +1,11 @@
 import { SignInBanner } from "@/components/auth/sign-in-banner";
 import { BoardLockScope } from "@/components/design/board-lock-scope";
+import { CardFailedStrip } from "@/components/design/card-failed-strip";
 import { PhoneUndoBar } from "@/components/design/phone-undo-bar";
 import { RackFullStrip } from "@/components/design/rack-full-strip";
 import { ToolbarTip } from "@/components/design/toolbar-tip";
 import { RailLegendProvider } from "@/components/rails/rail-legend-provider";
+import { resolveCardFailedNotice } from "@/lib/billing/card-failed-server";
 
 /**
  * Nested layout for every /design/* screen. Shared chrome now lives one level up, in the root
@@ -13,7 +15,9 @@ import { RailLegendProvider } from "@/components/rails/rail-legend-provider";
  * mounting `SignInBanner` (D-02) above `props.children` so the one-time sign-in offer appears on
  * every design screen and nowhere else, mounting `RackFullStrip` (Phase 28, D-01) in the same place right
  * after it (that one is for a signed-in shaper whose rack is full, the banner for a visitor, so the two are never
- * drawn together), mounting `ToolbarTip` below them for the same
+ * drawn together), mounting `CardFailedStrip` (Phase 29, D-06) right after that, for a shaper whose card failed (rarely
+ * the full-rack strip stands above it: a full rack and a failed card are both true, and each says its own thing),
+ * mounting `ToolbarTip` below them for the same
  * reason — once, so it appears on every design screen and nowhere else — sitting BELOW the
  * sign-in banner so the standing strip the app already ships keeps the position it has held for
  * two phases while the newer, one-time, device-specific note sits closest to the drawing it is
@@ -31,17 +35,25 @@ import { RailLegendProvider } from "@/components/rails/rail-legend-provider";
  * its context element — so it cannot disturb the flex sizing chain the rest of this comment is
  * about. `BoardLockScope` (quick 261008-lsy, Plan 02) wraps all of it so every control on a design
  * screen can grey itself while the open board is locked; it too paints no DOM of its own, and it
- * sits below the root layout's top bar, gear menu and ☰ sheet, which therefore stay usable. The banner, the strip and the tip are all `flex-none`; each editor already declares
+ * sits below the root layout's top bar, gear menu and ☰ sheet, which therefore stay usable. The banner, the two strips and the tip are all `flex-none`; each editor already declares
  * `flex-1`/`min-h-0` on its own root, so adding any bar here does not disturb that sizing chain —
  * and `PhoneUndoBar` is fixed to the window at every width, so it never changes the layout.
+ *
+ * `async` because it waits for one answer from the server, whether this shaper's card failed (`resolveCardFailedNotice`):
+ * remembered for the request, never asked of Stripe, and at most one read of the account's own record, made only for a
+ * signed-in shaper on a paid plan once charging is on. Everyone else is answered from what the root layout has already
+ * read. Next keeps this layout as a shaper walks from page to page, so the answer is asked for again on a fresh load and
+ * whenever the page is read again, which is what coming back from Stripe's page does (`components/billing/plan-return.tsx`).
  */
-export default function DesignLayout(props: LayoutProps<"/design">) {
+export default async function DesignLayout(props: LayoutProps<"/design">) {
+  const cardFailed = await resolveCardFailedNotice();
   return (
     <RailLegendProvider>
       <BoardLockScope>
         <div className="flex min-h-0 flex-1 flex-col">
           <SignInBanner />
           <RackFullStrip />
+          <CardFailedStrip notice={cardFailed} />
           <ToolbarTip />
           {props.children}
           <PhoneUndoBar />
