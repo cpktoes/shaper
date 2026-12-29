@@ -2,6 +2,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import Stripe from "stripe";
 import { describe, expect, it, vi } from "vitest";
+import { foundingDates } from "@/lib/entitlements/founding";
+import { earlyStanding, entitlementsFor } from "@/lib/entitlements/reader";
+import { TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
 import { fakeBilling } from "./__fixtures__/fake-billing";
 import { endPlanOfCharge } from "./end-plan";
 import type { PlanChange } from "./plan-change";
@@ -400,6 +403,72 @@ describe("a charge refunded in full ends the plan it paid for, and the founder i
     expect(notes()).toEqual([{ change: { kind: "refunded", tier: "low", interval: "month", refundedBefore: false, planFate: "ended" }, stripeCustomerId: customerId }]);
     expect(row()).toMatchObject({ paidStatus: "canceled", paidPlanCount: 0 });
     expect(logs).toEqual([{ level: "info", line: "Stripe webhook: charge.refunded, the plan the charge paid for was ended and the customer's plan was read from Stripe again" }]);
+  });
+
+  // Phase 30 (plan 30-03): the same road with an early user's half-price plan. No new code: the cases prove it.
+  describe("an early user's half-price plan, refunded in full (Phase 30)", () => {
+    const HALF = TIER_PRICE_CENTS.low.month / 2;
+    /** What the reader makes of the record at a moment, with the go-live switch on. */
+    const tierAt = (fake: ReturnType<typeof fakeBilling>, now: Date) => entitlementsFor({ record: fake.store.recordOf(USER), mode: "on", signedIn: true, view: null, now }).tier;
+
+    it("after the free month: the plan is ended, the account reads as the free plan, and its launch moment is still there", async () => {
+      // Launched about six weeks before the fake's clock: the free month is over and the 60 days are not.
+      const LAUNCH = new Date("2026-12-01T17:00:00.000Z");
+      const { deps, fake, customerId, notes, row } = wired();
+      row().foundingLaunchAt = LAUNCH;
+      const plan = fake.stripe.addSubscription(customerId, { lookupKey: "founders_low_month" });
+      await syncFromStripe(fake.deps, customerId);
+      expect(row()).toMatchObject({ paidTier: "low", paidStatus: "active", paidAmountCents: HALF });
+      expect(tierAt(fake, fake.clock.peek())).toBe("low");
+      const charge = fake.stripe.addCharge(customerId, { subscription: plan, refunded: true });
+
+      const response = await handleStripeWebhook(signedRequest(refundMessage(charge)), deps);
+      expect(response.status).toBe(200);
+
+      expect(plan.status).toBe("canceled");
+      expect(row()).toMatchObject({ paidStatus: "canceled", paidPlanCount: 0, refundedAt: new Date(NOW_SECONDS * 1000) });
+      const now = fake.clock.peek();
+      expect(tierAt(fake, now)).toBe("free");
+      // Still an early user's account: the launch moment was not touched, so half price is still theirs to start
+      // again until the 60 days are over (D-20), and no free month comes back.
+      expect(row().foundingLaunchAt).toBe(LAUNCH);
+      expect(earlyStanding(fake.store.recordOf(USER), now)).toMatchObject({ freeUntil: null, halfPriceUntil: foundingDates(LAUNCH)!.halfPriceUntil });
+      // The founder is told of the refund as for any plan, and of nothing else.
+      expect(notes()).toEqual([{ change: { kind: "refunded", tier: "low", interval: "month", refundedBefore: false, planFate: "ended" }, stripeCustomerId: customerId }]);
+      expect(fake.notes.map((note) => note.change.kind)).toEqual(["new-plan", "refunded"]);
+    });
+
+    it("inside the free month (a plan started early): the plan is ended, and the account is back on what is left of its free month", async () => {
+      const LAUNCH = new Date("2027-01-02T17:00:00.000Z");
+      const { deps, fake, customerId, row } = wired();
+      row().foundingLaunchAt = LAUNCH;
+      const plan = fake.stripe.addSubscription(customerId, { lookupKey: "founders_high_year" });
+      await syncFromStripe(fake.deps, customerId);
+      expect(tierAt(fake, fake.clock.peek())).toBe("high");
+      const charge = fake.stripe.addCharge(customerId, { subscription: plan, refunded: true });
+
+      expect((await handleStripeWebhook(signedRequest(refundMessage(charge)), deps)).status).toBe(200);
+      expect(plan.status).toBe("canceled");
+      expect(row()).toMatchObject({ paidStatus: "canceled", paidPlanCount: 0 });
+      // The free month is worked out from the launch moment alone, so a refund neither ends it early nor adds to it.
+      const dates = foundingDates(LAUNCH)!;
+      expect(row().foundingLaunchAt).toBe(LAUNCH);
+      expect(tierAt(fake, fake.clock.peek())).toBe("low");
+      expect(tierAt(fake, dates.freeUntil)).toBe("free");
+    });
+
+    it("the same refund delivered again changes nothing more", async () => {
+      const LAUNCH = new Date("2026-12-01T17:00:00.000Z");
+      const { deps, fake, customerId, notes, row } = wired();
+      row().foundingLaunchAt = LAUNCH;
+      const plan = fake.stripe.addSubscription(customerId, { lookupKey: "founders_low_month" });
+      const charge = fake.stripe.addCharge(customerId, { subscription: plan, refunded: true });
+      await handleStripeWebhook(signedRequest(refundMessage(charge)), deps);
+      await handleStripeWebhook(signedRequest(refundMessage(charge)), deps);
+      expect(notes()).toHaveLength(1);
+      expect(fake.calls.filter((call) => call === "stripe.cancelSubscriptionNow")).toHaveLength(1);
+      expect(row().foundingLaunchAt).toBe(LAUNCH);
+    });
   });
 
   it("in that order: the plan is ended, then the refund is noted, then the founder is told, then Stripe is read again", async () => {

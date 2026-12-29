@@ -86,8 +86,18 @@ const JANE: PlanNoticeWho = { name: "Jane Shaper", email: "jane@example.com", st
 const NOTE_AT = Date.UTC(2027, 0, 5, 20, 0);
 const NOTE_ENDS = new Date(Date.UTC(2027, 0, 28, 20, 0));
 
-/** One change of each kind, and the row's words for when its note is sent. */
-const NOTES: Record<PlanChangeKind, { change: PlanChange; when: string }> = {
+/**
+ * The one kind of note this page leaves out, on purpose and in the open (Phase 30, plan 30-03): "unearned-price", the
+ * note for a plan found at the early user's price on an account that is not an early user's. It was added by Phase 30,
+ * so its words, and the Price line a note can now carry, are on Phase 30's page (plan 30-08), never here: this page is
+ * Phase 29's, the founder has marked it up, and it must not change. Every note below is built with no price, so each
+ * is word for word what Phase 29 shipped.
+ */
+const NOT_ON_THIS_PAGE = "unearned-price" satisfies PlanChangeKind;
+type Phase29Kind = Exclude<PlanChangeKind, typeof NOT_ON_THIS_PAGE>;
+
+/** One change of each of Phase 29's kinds, and the row's words for when its note is sent. */
+const NOTES: Record<Phase29Kind, { change: PlanChange; when: string }> = {
   "new-plan": { change: { kind: "new-plan", tier: "low", interval: "month" }, when: "a shaper buys a plan" },
   "moved-up": { change: { kind: "moved-up", tier: "high", interval: "month" }, when: "a shaper moves up and the difference is paid" },
   cancelled: { change: { kind: "cancelled", tier: "high", interval: "year", endsAt: NOTE_ENDS }, when: "a shaper cancels" },
@@ -245,14 +255,15 @@ function yourPlanWords(on: (screen: string) => void, add: Add): void {
 /** The founder's own notes at support@ (D-09): each kind's subject and first line, then the lines they share. */
 function founderNotes(on: (screen: string) => void, add: Add): void {
   on("Your own notes at support@");
-  const you = (kind: PlanChangeKind) => `you, when ${NOTES[kind].when}`;
-  const body = (kind: PlanChangeKind, change = NOTES[kind].change) => buildPlanNotice(change, JANE, NOTE_AT);
+  const you = (kind: Phase29Kind) => `you, when ${NOTES[kind].when}`;
+  const body = (kind: Phase29Kind, change = NOTES[kind].change) => buildPlanNotice(change, JANE, NOTE_AT);
   const lineOf = (text: string, start: string) => {
     const found = text.split("\n").filter((line) => line.startsWith(start));
     if (found.length !== 1) throw new Error(`the note has ${found.length} lines that start with "${start}"`);
     return found[0];
   };
-  for (const kind of Object.keys(NOTES) as PlanChangeKind[]) {
+  // Phase 29's kinds only: the kind Phase 30 added is left out (see NOT_ON_THIS_PAGE).
+  for (const kind of Object.keys(NOTES) as Phase29Kind[]) {
     const { subject, text } = body(kind);
     const named = PLAN_NOTICE_COPY.kinds[kind].subject;
     add(`${named}: the subject`, you(kind), subject);
@@ -475,7 +486,12 @@ describe("the list leaves nothing out", () => {
   });
 
   it("every kind of note the founder gets is there, with its subject, its first line and every other line it can hold", () => {
-    for (const kind of Object.keys(PLAN_NOTICE_COPY.kinds) as PlanChangeKind[]) {
+    // Every kind the code has words for, but the one Phase 30 added, whose note is on Phase 30's page (plan 30-08).
+    // Any other kind added later still fails here until somebody decides which page it belongs on.
+    const kinds = (Object.keys(PLAN_NOTICE_COPY.kinds) as PlanChangeKind[]).filter((kind): kind is Phase29Kind => kind !== NOT_ON_THIS_PAGE);
+    expect([...kinds].sort()).toEqual(Object.keys(NOTES).sort());
+    expect(Object.keys(PLAN_NOTICE_COPY.kinds)).toContain(NOT_ON_THIS_PAGE);
+    for (const kind of kinds) {
       const { subject, text } = buildPlanNotice(NOTES[kind].change, JANE, NOTE_AT);
       expect(said).toContain(subject);
       const lines = text.split("\n").filter((line) => line !== "" && line !== "--" && !line.startsWith("Plan:"));

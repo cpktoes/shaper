@@ -21,17 +21,31 @@
  *
  * What a note carries: the kind of change, the plan's name and how often it is paid, the shaper's name and email
  * where they could be looked up, Stripe's own customer id (it is what the founder searches Stripe's dashboard by),
- * and when, in Pacific time. Never the account's own id here, a card, an amount or a key. This file logs nothing
- * itself; the one line a failed send writes is `sendWithResend`'s, with a status and Resend's error name only.
+ * and when, in Pacific time. Never the account's own id here, a card or a key. This file logs nothing itself; the one
+ * line a failed send writes is `sendWithResend`'s, with a status and Resend's error name only.
  *
- * A plan's name is read from the tier table, never typed here (`lib/entitlements/names-source.test.ts`).
+ * **Since Phase 30 a note says what the plan really charges** (plan 30-03, D-15; this sentence used to say a note
+ * never carries an amount). An early user's plan is charged half the normal price, so a note that named only the plan
+ * would leave the founder reading the normal price into it. A change that carries a price gains one line under the
+ * plan, "Price:" with the figure and how often, and "(the early user's price)" after it when it is below the tier
+ * table's. It is the price on the plan, never what one charge came to and never anything about a card. A change that
+ * carries no price gets no line, and its note is word for word what it was.
+ *
+ * **One more kind, also Phase 30** (T-30-22): a plan found at the early user's price on an account that is not an
+ * early user's. Half price is sold by the server alone and only to an early user, so this should never happen; the
+ * note is there in case a price is ever changed somewhere the app does not see. It says nothing was changed and sends
+ * the founder to look at the plan in Stripe.
+ *
+ * A plan's name is read from the tier table, never typed here (`lib/entitlements/names-source.test.ts`), and so is the
+ * normal price a plan's own is held against. The figure is written by `priceText`, like every price on the site.
  *
  * No React, Next or Clerk import: lib/contact/ may not import @clerk/ (boundary (d) in delivery.test.ts). The lookup
  * of who a customer is, and Next's `after`, are handed in by `lib/billing/server-deps.ts`.
  */
 
 import type { PlanChange, PlanChangeKind } from "@/lib/billing/plan-change";
-import { TIER_NAMES } from "@/lib/entitlements/tier-table";
+import { TIER_NAMES, TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
+import { priceText } from "@/lib/pricing/price-text";
 import { resolveContactDelivery, sendWithResend, type ContactDelivery } from "./delivery";
 import { CONTACT_EMAIL_PATTERN, CONTACT_LIMITS, CONTACT_RECIPIENT, CONTACT_SENDER, oneLine, type ResendSendBody } from "./message";
 import { formatSignUpTime } from "./sign-up-notice";
@@ -51,6 +65,10 @@ export const PLAN_NOTICE_COPY = {
   planWord: "plan",
   intervals: { month: "monthly", year: "yearly" },
   planUnknown: "(not known)",
+  /** The line that says what the plan really charges (Phase 30): "Price: <figure> a month", and the words after it at half price. */
+  priceLead: "Price:",
+  priceIntervals: { month: "a month", year: "a year" },
+  earlyPrice: "(the early user's price)",
   whoUnknown: "(not known)",
   refundedBefore: "Refunded before: YES. This account has been refunded before.",
   refundedFirst: "Refunded before: no. This is the first refund on this account.",
@@ -68,6 +86,10 @@ export const PLAN_NOTICE_COPY = {
     disputed: {
       subject: "charge disputed",
       intro: "A shaper's bank has disputed the charge for a plan, so that plan has been ended. The dispute is in Stripe's dashboard.",
+    },
+    "unearned-price": {
+      subject: "a plan is at the early user's price on an account that is not an early user's",
+      intro: "A plan is at the early user's price on an account that is not an early user's. Nothing was changed. Look at this plan in Stripe.",
     },
   },
   /**
@@ -114,6 +136,22 @@ function planText(change: PlanChange): string | null {
 }
 
 /**
+ * "Price: <figure> a month", or null when the change carries no price. The figure is the one handed in, written by
+ * `priceText`. "(the early user's price)" follows it when the plan and how often it is paid are both known and the
+ * figure is below the tier table's for them. Anything that is not a whole number of cents above zero is left out.
+ */
+function priceLine(change: PlanChange): string | null {
+  const copy = PLAN_NOTICE_COPY;
+  const cents = change.amountCents;
+  if (typeof cents !== "number" || !Number.isInteger(cents) || cents <= 0) return null;
+  const interval = change.interval === "month" || change.interval === "year" ? change.interval : null;
+  const tier = change.tier === "low" || change.tier === "high" ? change.tier : null;
+  const said = interval === null ? `${copy.priceLead} ${priceText(cents)}` : `${copy.priceLead} ${priceText(cents)} ${copy.priceIntervals[interval]}`;
+  const early = tier !== null && interval !== null && cents < TIER_PRICE_CENTS[tier][interval];
+  return early ? `${said} ${copy.earlyPrice}` : said;
+}
+
+/**
  * The subject word and first line for a change. A refund or a dispute says the plan was ended only when the message
  * ended it. Any other answer, and a change that does not say, gets the words that claim no ending: for one that does
  * not say, the cautious ones that send the founder to look.
@@ -139,6 +177,8 @@ export function buildPlanNotice(change: PlanChange, who: PlanNoticeWho, nowMs: n
   const subject = capped(oneLine(`${copy.subjectLead} ${words.subject}${plan === null ? "" : ` (${plan})`}`), CONTACT_LIMITS.subjectMax);
 
   const lines: string[] = [words.intro, "", `Plan: ${plan ?? copy.planUnknown}`];
+  const price = priceLine(change);
+  if (price !== null) lines.push(price);
   if (change.kind === "cancelled" && change.endsAt instanceof Date) lines.push(`Ends: ${formatSignUpTime(change.endsAt.getTime())}`);
   if (change.kind === "refunded") lines.push(change.refundedBefore === true ? copy.refundedBefore : copy.refundedFirst);
   lines.push(`Name: ${name !== "" ? name : copy.whoUnknown}`, `Email: ${email !== "" ? email : copy.whoUnknown}`);

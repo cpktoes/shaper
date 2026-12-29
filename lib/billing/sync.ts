@@ -16,7 +16,8 @@
  * 4. Write them, only where the record was last written from an earlier read (`lib/db/billing-writes.ts`). So two
  *    reads that cross can only end with the newer one stored.
  * 5. Tell the founder what that write changed (plan 29-04, D-09): a new plan, a move up, a cancellation, a second
- *    plan on one account. The write itself answers the plan as it was and as it is, `plan-change.ts` says what the
+ *    plan on one account, and (Phase 30) a plan found at the early user's price on an account that is not an early
+ *    user's. A new plan, a move up and a cancellation carry the price the plan really charges. The write itself answers the plan as it was and as it is, `plan-change.ts` says what the
  *    difference is worth telling, and `deps.notify` is called once for each. Because every road runs this same
  *    function, the note is sent by whichever read makes the change: the shaper coming back from Stripe's page, a
  *    press on Choose, or Stripe's own message. The others find nothing changed and send nothing.
@@ -142,9 +143,20 @@ function factsOfRow(row: BillingRow): PaidFacts {
   };
 }
 
-/** A stored copy of a plan, as far as a change to it is judged by. */
+/**
+ * A stored copy of a plan, as far as a change to it is judged by. Since Phase 30 that includes what the plan really
+ * charges and whether the account is an early user: the record holding a launch moment is what makes it one.
+ */
 function snapshotOf(copy: PlanCopy): PlanSnapshot {
-  return { tier: copy.tier, interval: copy.interval, status: copy.status, cancelAt: copy.cancelAt, liveCount: copy.liveCount };
+  return {
+    tier: copy.tier,
+    interval: copy.interval,
+    status: copy.status,
+    cancelAt: copy.cancelAt,
+    liveCount: copy.liveCount,
+    amountCents: copy.amountCents,
+    early: copy.foundingLaunchAt !== null,
+  };
 }
 
 /** What a set of facts is worth at a moment, asked of the reader's own rule. */

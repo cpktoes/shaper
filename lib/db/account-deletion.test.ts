@@ -17,6 +17,10 @@ import * as schema from "./schema";
  * `billing_consents`, the record of each yes given in the agreement window before paying. It is kept on purpose, by
  * name, in `KEPT_AFTER_DELETION` below, and behavior 10 holds both halves: every other owner table is deleted, and
  * this one never is.
+ *
+ * Phase 30 (plan 30-03) adds no table and no statement. Its case (behavior 15) says what the existing delete means for
+ * an early user: the launch moment and the price a plan really charges both live on the account's own record, so they
+ * go with it, whole, and the proof of consent to the half price stays.
  */
 
 /**
@@ -166,6 +170,45 @@ describe("deleteAccountData", () => {
     expect(first).toEqual({ boards: 2, settings: 1, savedBlanks: 1, ratings: 1, entitlements: 1, proFileEvents: 1 });
     expect(second).toEqual({ boards: 0, settings: 0, savedBlanks: 0, ratings: 0, entitlements: 0, proFileEvents: 0 });
     expect(batchSpy).toHaveBeenCalledTimes(2);
+    batchSpy.mockRestore();
+  });
+});
+
+describe("an early user's account that is deleted (Phase 30)", () => {
+  const columnsOf = (table: PgTable) => getTableConfig(table).columns.map((column) => column.name);
+
+  it("15. the launch moment and the stored price go with the account's record, whole, and the proof of consent stays", () => {
+    // Both live on the account's own record and nowhere else.
+    expect(columnsOf(schema.accountEntitlements as unknown as PgTable)).toEqual(expect.arrayContaining(["founding_launch_at", "paid_amount_cents"]));
+    const schemaTables = Object.values(schema).filter((value) => is(value, PgTable)) as unknown as PgTable[];
+    const holders = schemaTables.filter((table) => columnsOf(table).some((name) => name === "founding_launch_at" || name === "paid_amount_cents"));
+    expect(holders.map((table) => getTableConfig(table).name)).toEqual(["account_entitlements"]);
+
+    // That record is deleted as a row. Nothing is blanked column by column, so nothing of it can be left behind: no
+    // launch moment survives to make the next account at that address an early user (D-14).
+    const statements = accountDeletionStatements(testDb, "user_test").map((statement) => statement.toSQL());
+    const record = statements.filter((statement) => statement.sql.includes('"account_entitlements"'));
+    expect(record).toEqual([{ sql: 'delete from "account_entitlements" where "account_entitlements"."clerk_user_id" = $1 returning "clerk_user_id"', params: ["user_test"] }]);
+    for (const statement of statements) {
+      expect(statement.sql).toMatch(/^delete from "/);
+      expect(statement.sql).not.toMatch(/\bupdate\b|\bset\b/);
+      expect(statement.params).toEqual(["user_test"]);
+    }
+
+    // The proof of what was agreed to, the half price in it, is kept: no statement names its table.
+    expect(columnsOf(schema.billingConsents as unknown as PgTable)).toEqual(expect.arrayContaining(["clerk_user_id", "amount_cents", "words", "words_version"]));
+    for (const statement of statements) expect(statement.sql).not.toContain('"billing_consents"');
+  });
+
+  it("16. deleting twice is as harmless for an early user as for anyone: the second run finds no record", async () => {
+    const batchSpy = vi
+      .spyOn(testDb, "batch")
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .mockResolvedValueOnce([[], [], [], [], [{ clerkUserId: "user_test" }], []] as any)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .mockResolvedValueOnce([[], [], [], [], [], []] as any);
+    expect((await deleteAccountData(testDb, "user_test")).entitlements).toBe(1);
+    expect((await deleteAccountData(testDb, "user_test")).entitlements).toBe(0);
     batchSpy.mockRestore();
   });
 });
