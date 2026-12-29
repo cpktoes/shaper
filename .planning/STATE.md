@@ -5,10 +5,10 @@ milestone_name: Turn on Pro
 current_phase: 29
 current_phase_name: Paying — Checkout, Managing a Plan and the Emails
 status: executing
-stopped_at: Phase 29 building (11 plans, 6 waves). Phase 28 complete, the founder's walk passed 2026-12-28; not live yet, goes live with paying
+stopped_at: Phase 29 built (11 of 11), waiting for the founder's short check of the real sign-in card, then verification. Not live yet; goes live with Phase 28, production migration 0023 first
 last_updated: "2026-12-28T16:38:39.125Z"
-last_activity: 2026-12-28
-last_activity_desc: Phase 28 complete; Phase 29 building, first test-money sitting started
+last_activity: 2026-12-29
+last_activity_desc: Phase 29's second test-money sitting walked, its three fixes built and reviewed
 progress:
   total_phases: 9
   completed_phases: 5
@@ -29,9 +29,9 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 ## Current Position
 
 Phase: 29 (Paying — Checkout, Managing a Plan and the Emails) — EXECUTING
-Plan: 11 of 11 (the second sitting walked 2026-12-29; quick task 261229-1a8 fixes what it found, then the phase is verified)
+Plan: 11 of 11 (the second sitting walked 2026-12-29; quick task 261229-1a8 fixed what it found; next his short check of the real sign-in card, then the phase is verified)
 Status: Executing Phase 29
-Last activity: 2026-12-28 — Phase 28 complete (28-UAT.md, 6 of 6); Phase 29's first test-money sitting started
+Last activity: 2026-12-29 — Phase 29's second test-money sitting walked; its three fixes built and reviewed (quick 261229-1a8)
 
 Progress: [██████░░░░] 56% (v1.8, 5 of 9 phases)
 
@@ -574,6 +574,7 @@ Recent decisions affecting current work:
 | 261226-svh | The Board Rack's menu says where a board stands and what the press does (Board is private - Make public, Board is public - Make private, or Board is public alone), with GOOD's count of private boards used. LIVE 2026-12-27 as main 6344b1ab | 2026-12-26 | 376c5c2e | [261226-svh-the-rack-menu-says-where-a-board-stands-](./quick/261226-svh-the-rack-menu-says-where-a-board-stands-/) |
 | 261228-f4z | The Shop's name check refuses the forms of its strongest words (-er, -ing and so on) and the common joined-up ones, plain or disguised, and still lets honest names through (Spicy, Groper, Bitchin' Fish). Found on the founder's Phase 28 walk; covers saving, renaming, Make Public, copying, importing and display names. Built on turn-on-pro, not live yet | 2026-12-28 | 3e96bd66 | [261228-f4z-shop-name-check-catches-forms-of-its-str](./quick/261228-f4z-shop-name-check-catches-forms-of-its-str/) |
 | 261228-gjg | The Stripe setup tool no longer stops on an old plan page that Stripe won't switch off: it leaves the page on, turns off its plan changes, and its check can pass. Found on the founder's first sandbox run of Phase 29 | 2026-12-28 | 4abe118f | [261228-gjg-the-catalogue-tool-copes-with-a-retired-setup](./quick/261228-gjg-the-catalogue-tool-copes-with-a-retired-setup/) |
+| 261229-1a8 | Signing in or signing up leaves a shaper on the page they were on, with the board and Undo as they were, and a plan chosen first opens its window by itself. Update Card, Billing History, Cancel Plan and Pay Now open Stripe in a new tab and the app catches up on coming back. A cancelled plan's line says reactivate. From the founder's second test-money sitting; reviewed, the review's gaps closed. Built on turn-on-pro, not live yet; his short check of the real sign-in card is still to come | 2026-12-29 | 3d612caf | [261229-1a8-signing-in-keeps-a-shaper-on-the-page-th](./quick/261229-1a8-signing-in-keeps-a-shaper-on-the-page-th/) |
 | 261226-skr | A belly, vee, Tri-Plane or Rail Roll on Symmetrical (50/50) rails takes its foam off once, not twice, in the litres, 3D and files; RAILS marks the rail from the full board before the cut; BOTTOM says when a cut or a Rail Roll takes no foam; the GUIDE says to cut the rail first. LIVE 2026-12-27 as main 6344b1ab | 2026-12-27 | f2c9bb6a | [261226-skr-belly-bottoms-on-50-50-rails-take-the-fo](./quick/261226-skr-belly-bottoms-on-50-50-rails-take-the-fo/) |
 
 ## Deferred Items

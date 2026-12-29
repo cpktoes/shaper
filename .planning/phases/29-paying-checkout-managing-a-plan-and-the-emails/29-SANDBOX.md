@@ -253,9 +253,9 @@ Counted on the practice database after the sitting, by kind and never by account
 
 WALK: open items
 
-- Signing up from Choose, and signing in from a design screen, left the shaper on the home page. Needs a fix: quick task 261229-1a8.
-- Stripe's card, bill and cancel pages take the app's own tab. He asked for a new tab: the same quick task.
-- The app says "keep" where Stripe's button says "Reactivate plan": the same quick task.
+- Signing up from Choose, and signing in from a design screen, left the shaper on the home page. Fixed 2026-12-29 (quick task 261229-1a8) and tested with a stand-in for Clerk's card. Open until he has seen the real card do it.
+- Stripe's card, bill and cancel pages take the app's own tab. He asked for a new tab. Built 2026-12-29 (the same quick task). Open until he has tried Update Card once.
+- The app says "keep" where Stripe's button says "Reactivate plan". Done 2026-12-29 (the same quick task).
 - No email has been read. Waits for Phase 32: a real receipt before selling opens to everybody.
 - The live site's sign-up code must be seen to reach an inbox and not spam. Waits for Phase 32.
 - The second device was Safari on the same Mac. A real phone waits for Phase 32.
