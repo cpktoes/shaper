@@ -12,12 +12,20 @@ import {
 import { HALF_PRICE_DAYS, foundingDates } from "@/lib/entitlements/founding";
 import { earlyStanding } from "@/lib/entitlements/reader";
 import { TIER_PRICE_CENTS } from "@/lib/entitlements/tier-table";
-import { type FoundersOffer, FOUNDERS_OFFERS, foundersCents, foundersOfferAt, offeredLookupKey, portalSetForLookupKey } from "./founders-guard";
+import * as foundersGuard from "./founders-guard";
+import { type FoundersOffer, FOUNDERS_OFFERS, foundersCents, foundersOfferAt, offeredLookupKey } from "./founders-guard";
 
 /**
- * Phase 24, D-09: a founding shaper is never offered a normal price for a tier their offer covers, and nobody else can
+ * Phase 24, D-09: an early user is never offered a normal price for a tier their offer covers, and nobody else can
  * reach a founders' price. The rule under test is the one place a lookup key is chosen, so these tests are the half of
  * that proof that needs no Stripe account.
+ *
+ * Phase 30 (plan 30-04, D-02) corrected the rule in the open: there are two offers, not three. The third, for an early
+ * user after the 60 days who kept half price on the lower tier alone, was built for a rule the founder has since
+ * changed: one date ends half price for both tiers. Its rows here are gone, the walk is eight combinations where it
+ * was twelve, and the old name is now refused like any other unknown word. The function that named a portal setup from
+ * a plan's price is gone with its tests, the case from the old review that pinned a founders' plan of the lower tier
+ * to a founders' setup among them: a setup is chosen for one move now (`portal-configs.test.ts`).
  *
  * The tier and period lists below are read from the catalogue, never typed here, so a tier or a billing period added to
  * the catalogue is walked the day it appears.
@@ -31,10 +39,9 @@ const COMBINATIONS = FOUNDERS_OFFERS.flatMap((foundersOffer) =>
   TIERS.flatMap((tier) => INTERVALS.map((interval) => ({ foundersOffer, tier, interval }))),
 );
 
-/** The tiers each offer covers, written out here on purpose: this is the ruling (FOUND-02, FOUND-03) the code is held to. */
+/** The tiers each offer covers, written out here on purpose: this is the ruling (FOUND-02, D-02) the code is held to. */
 const COVERED: Record<FoundersOffer, Tier[]> = {
   none: [],
-  "low-only": ["low"],
   "low-and-high": ["low", "high"],
 };
 
@@ -45,15 +52,27 @@ function keyOf(input: { foundersOffer: unknown; tier: unknown; interval: unknown
   return answer.lookupKey;
 }
 
-describe("the three founders' offers", () => {
-  it("are none, low-only and low-and-high, in that order", () => {
-    expect(FOUNDERS_OFFERS).toEqual(["none", "low-only", "low-and-high"]);
+describe("the two founders' offers", () => {
+  it("are none and low-and-high, in that order: one date ends half price for both tiers (D-02)", () => {
+    expect(FOUNDERS_OFFERS).toEqual(["none", "low-and-high"]);
   });
 
-  it("the walk below covers twelve combinations: three offers, two tiers, two billing periods", () => {
+  it("the walk below covers eight combinations: two offers, two tiers, two billing periods", () => {
     expect(TIERS).toEqual(["low", "high"]);
     expect(INTERVALS).toEqual(["month", "year"]);
-    expect(COMBINATIONS).toHaveLength(12);
+    expect(COMBINATIONS).toHaveLength(8);
+  });
+
+  it("the old one-tier offer is not an offer any more: it is refused for every tier and period, never read as half price for the lower tier", () => {
+    for (const tier of TIERS) {
+      for (const interval of INTERVALS) {
+        expect(offeredLookupKey({ foundersOffer: "low-only", tier, interval }).status, `${tier} ${interval}`).toBe("refused");
+      }
+    }
+  });
+
+  it("the file no longer names a portal setup from a plan's price, and nothing in the app asks it to", () => {
+    expect(Object.keys(foundersGuard).sort()).toEqual(["FOUNDERS_OFFERS", "foundersCents", "foundersOfferAt", "offeredLookupKey"]);
   });
 });
 
@@ -82,22 +101,8 @@ describe("offeredLookupKey: which price a person is offered (D-09, T-24-11)", ()
     ["low", "year", "founders_low_year"],
     ["high", "month", "founders_high_month"],
     ["high", "year", "founders_high_year"],
-  ])("a founding shaper inside the 60 days (low-and-high) is given the founders' %s tier %s price", (tier, interval, expected) => {
+  ])("an early user inside the 60 days (low-and-high) is given the founders' %s tier %s price", (tier, interval, expected) => {
     expect(offeredLookupKey({ foundersOffer: "low-and-high", tier, interval })).toEqual({ status: "ok", lookupKey: expected });
-  });
-
-  it.each([
-    ["low", "month", "founders_low_month"],
-    ["low", "year", "founders_low_year"],
-  ])("a founding shaper after the 60 days (low-only) is still given the founders' %s tier %s price", (tier, interval, expected) => {
-    expect(offeredLookupKey({ foundersOffer: "low-only", tier, interval })).toEqual({ status: "ok", lookupKey: expected });
-  });
-
-  it.each([
-    ["high", "month", "high_month"],
-    ["high", "year", "high_year"],
-  ])("a founding shaper after the 60 days (low-only) is given the normal %s tier %s price (FOUND-03)", (tier, interval, expected) => {
-    expect(offeredLookupKey({ foundersOffer: "low-only", tier, interval })).toEqual({ status: "ok", lookupKey: expected });
   });
 
   it.each(COMBINATIONS)(
@@ -116,7 +121,7 @@ describe("offeredLookupKey: which price a person is offered (D-09, T-24-11)", ()
     },
   );
 
-  it("a founding shaper inside their offer is never given a normal key for a tier the offer covers", () => {
+  it("an early user inside their offer is never given a normal key for a tier the offer covers", () => {
     for (const foundersOffer of FOUNDERS_OFFERS) {
       for (const tier of COVERED[foundersOffer]) {
         for (const interval of INTERVALS) {
@@ -126,7 +131,8 @@ describe("offeredLookupKey: which price a person is offered (D-09, T-24-11)", ()
     }
   });
 
-  it("the twelve answers are the eight catalogue keys and nothing else", () => {
+  it("the eight answers are the eight catalogue keys, each once, and nothing else", () => {
+    expect(COMBINATIONS.map(keyOf)).toHaveLength(new Set(COMBINATIONS.map(keyOf)).size);
     const answers = new Set(COMBINATIONS.map(keyOf));
     expect([...answers].sort()).toEqual([...LOOKUP_KEYS].sort());
   });
@@ -184,6 +190,7 @@ describe("offeredLookupKey: which price a person is offered (D-09, T-24-11)", ()
 
   const BAD_OFFERS: [string, unknown][] = [
     ["the word founders", "founders"],
+    ["the old one-tier offer", "low-only"],
     ["true", true],
     ["a capitalised offer", "Low-And-High"],
     ["an empty string", ""],
@@ -237,50 +244,10 @@ describe("offeredLookupKey: which price a person is offered (D-09, T-24-11)", ()
   });
 });
 
-describe("portalSetForLookupKey: which portal setup a plan opens (D-19, T-24-12)", () => {
-  const foundersKeys = LOOKUP_KEYS.filter((key) => key.startsWith(FOUNDERS_KEY_PREFIX));
-  const normalKeys = LOOKUP_KEYS.filter((key) => !key.startsWith(FOUNDERS_KEY_PREFIX));
-
+describe("the catalogue's two price lists", () => {
   it("the catalogue holds four founders' keys and four normal keys", () => {
-    expect(foundersKeys).toEqual(["founders_low_month", "founders_low_year", "founders_high_month", "founders_high_year"]);
-    expect(normalKeys).toEqual(["low_month", "low_year", "high_month", "high_year"]);
-  });
-
-  it.each(foundersKeys.map((key) => [key]))("a plan on %s opens the founders' setup", (key) => {
-    expect(portalSetForLookupKey(key)).toBe("founders");
-  });
-
-  it.each(normalKeys.map((key) => [key]))("a plan on %s opens the normal setup", (key) => {
-    expect(portalSetForLookupKey(key)).toBe("normal");
-  });
-
-  it.each([
-    ["a made-up key that only starts with founders_", "founders_low_week"],
-    ["the founders' prefix alone", "founders_"],
-    ["a founders' key with a space after it", "founders_low_month "],
-    ["a capitalised key", "Low_Month"],
-    ["a made-up normal key", "mid_month"],
-    ["a price id", "price_123"],
-    ["a product id", "shaper_low"],
-    ["the set name founders", "founders"],
-    ["the set name normal", "normal"],
-    ["an empty string", ""],
-    ["null (a price with no lookup key)", null],
-    ["nothing at all", undefined],
-    ["a number", 300],
-    ["true", true],
-    ["a key in a list", ["founders_low_month"]],
-    ["an object", { lookupKey: "founders_low_month" }],
-  ])("%s opens no setup", (_name, value) => {
-    expect(portalSetForLookupKey(value)).toBeNull();
-  });
-
-  it("the setup follows the price offered: every key the rule offers opens the setup of its own set", () => {
-    for (const combination of COMBINATIONS) {
-      const key = keyOf(combination);
-      const covered = COVERED[combination.foundersOffer].includes(combination.tier);
-      expect(portalSetForLookupKey(key)).toBe(covered ? "founders" : "normal");
-    }
+    expect(LOOKUP_KEYS.filter((key) => key.startsWith(FOUNDERS_KEY_PREFIX))).toEqual(["founders_low_month", "founders_low_year", "founders_high_month", "founders_high_year"]);
+    expect(LOOKUP_KEYS.filter((key) => !key.startsWith(FOUNDERS_KEY_PREFIX))).toEqual(["low_month", "low_year", "high_month", "high_year"]);
   });
 });
 
@@ -332,7 +299,7 @@ describe("foundersOfferAt: who is offered the founders' prices (Phase 30, D-02, 
     for (const days of [21, 45, 59, HALF_PRICE_DAYS, 61]) expect(foundersOfferAt(earlyStanding(ended, at(days)))).toBe(foundersOfferAt(standingAt(at(days))));
   });
 
-  it("it never answers low-only: one date ends half price for both tiers (D-02)", () => {
+  it("it answers one of the two offers and nothing else: one date ends half price for both tiers (D-02)", () => {
     const answers = new Set([at(0), at(31), at(59), at(60), at(61), at(-5)].map((now) => foundersOfferAt(standingAt(now))));
     expect([...answers].sort()).toEqual(["low-and-high", "none"]);
   });

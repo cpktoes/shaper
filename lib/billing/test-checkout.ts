@@ -21,8 +21,8 @@
  *
  * "Founders" here means the founders' price, never the site's owner (`lib/founder.ts`).
  *
- * Pure on purpose: it imports only the price list and the founders' rule beside it, plus the tier table for the tiers' names,
- * and no part of Stripe's SDK. The script hands these plain objects to the SDK, where the type check proves every name.
+ * Pure on purpose: it imports only the price list beside it, plus the tier table for the tiers' names, and no part of
+ * Stripe's SDK. The script hands these plain objects to the SDK, where the type check proves every name.
  */
 
 import {
@@ -37,7 +37,6 @@ import {
   STRIPE_TAX_BEHAVIOR,
   STRIPE_TAX_CODE,
 } from "./stripe-catalog";
-import { portalSetForLookupKey } from "./founders-guard";
 import { TIER_NAMES } from "@/lib/entitlements/tier-table";
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -364,8 +363,8 @@ export const TEST_COMMANDS: readonly string[] = ["cases", "open", "read", "porta
 
 /**
  * The portal setups the tool can open, by the names `lib/billing/portal-configs.ts` gives them. They are typed here as well
- * because this file may read only the price list, the founders' rule and the tier table; its test holds this list to that
- * file's own, name for name.
+ * because this file may read only the price list and the tier table; its test holds this list to that file's own, name
+ * for name.
  */
 export type TestPortalSetup =
   | "manage"
@@ -814,7 +813,8 @@ export interface SubscriptionSummary extends ObservedSubscription {
 /**
  * Adds the price list, the founders' answer, whether the plan is ending and any bill waiting to be paid. `everFounders` is
  * the line D-09 is read from: for a founding shaper's plan it must stay true through every change, and a false here means a
- * normal price got in.
+ * normal price got in. The one change that rightly lands on a normal price is a move up after the 60 days (Phase 30),
+ * which takes a half-price plan of the lower tier to the higher tier's normal price.
  *
  * A plan is ending when Stripe holds a time for it to end, or the older end-of-period mark: a plan cancelled on Stripe's
  * page today carries the time and not the mark, so either one counts. The pay-now link is offered only for a bill whose
@@ -826,7 +826,8 @@ export function summariseSubscription(observed: ObservedSubscription): Subscript
   const bill = observed.latestBill;
   return {
     ...observed,
-    set: portalSetForLookupKey(observed.lookupKey),
+    // Said from the lookup key itself: one of the eight catalogue keys is on the founders' list or the normal one.
+    set: !isCatalogueLookupKey(observed.lookupKey) ? null : isFoundersLookupKey(observed.lookupKey) ? "founders" : "normal",
     everFounders,
     ending: observed.cancelAt !== null || observed.cancelAtPeriodEnd,
     payNowUrl: bill !== null && bill.status === "open" ? bill.payPageUrl : null,

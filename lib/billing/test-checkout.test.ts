@@ -108,13 +108,13 @@ describe("the four test cases", () => {
         lookupKey: testCase.lookupKey,
       });
     }
+    // Plan 30-04: there is one founders' offer now. The old one-tier offer was walked here too, and is refused.
     const founders = caseOf("founders");
-    for (const foundersOffer of ["low-only", "low-and-high"]) {
-      expect(offeredLookupKey({ foundersOffer, ...tierAndPeriod(founders) })).toEqual({
-        status: "ok",
-        lookupKey: "founders_low_month",
-      });
-    }
+    expect(offeredLookupKey({ foundersOffer: "low-and-high", ...tierAndPeriod(founders) })).toEqual({
+      status: "ok",
+      lookupKey: "founders_low_month",
+    });
+    expect(offeredLookupKey({ foundersOffer: "low-only", ...tierAndPeriod(founders) }).status).toBe("refused");
   });
 
   it("carry the labels, emails, cards and addresses on the founder's checklist", () => {
