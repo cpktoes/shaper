@@ -160,3 +160,69 @@ Stripe's own confirm page showed the right amount, charged once with two tabs op
 
 CLI: yes
 He said yes, installed Stripe's command-line tool himself and signed it in to the sandbox only; its sign-in stopped working once the same day and `stripe login --new-session` mended it.
+
+## The second sitting
+
+The steps are in `29-WALK.md`. Each part takes what the founder saw, then what Stripe reports.
+
+Before it, 2026-12-28: the catalogue check passes, the practice database has all its columns, and `cus_VtYVjtGBrJIJt1` is on EPIC by the month, active, not set to end.
+
+### 1. Your plan
+
+What you saw:
+
+What Stripe reports:
+
+### 2. Cancel, then keep
+
+What you saw:
+
+What Stripe reports:
+
+### 3. A card that fails
+
+What you saw:
+
+What Stripe reports:
+
+### 4. A full refund
+
+What you saw:
+
+What Stripe reports:
+
+### 5. A second test account buys by the year, from RAILS
+
+What you saw:
+
+What Stripe reports:
+
+### 6. Move up in the app
+
+What you saw:
+
+What Stripe reports:
+
+### 7. Delete that account
+
+What you saw:
+
+What Stripe reports:
+
+### 8. The emails
+
+What you saw:
+
+What Stripe reports:
+
+### 9. California
+
+What you saw:
+
+What Stripe reports:
+
+### The ten spare minutes: a move up the bank turns down
+
+What you saw:
+
+What Stripe reports:
