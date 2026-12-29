@@ -329,7 +329,7 @@ export const BILLING_COPY = Object.freeze({
    */
   cardFailedStrip: {
     sentence: (name: string, day: string): string => `Your card didn't go through. Fix it by ${day} to keep your ${name} plan.`,
-    /** The strip's button, on to Stripe's page. */
+    /** The strip's button, which opens Your plan: that page says what to press on Stripe's, before the press. */
     fix: "Fix Card",
     /** The cross that puts the strip away. */
     dismiss: "Dismiss",

@@ -14,31 +14,25 @@
  * whether the strip was put away this visit, and which day it is where the shaper is. So it draws once the page is awake,
  * never first with another place's day and never for a moment after it was put away.
  *
- * **Fix Card goes the way Your plan's Update Card goes** (`components/account/your-plan-page.tsx`): the server is asked
- * for the address of Stripe's own page (`openPortal`) and the browser leaves for it, with the page it is on for the way
- * back. Nothing here says who the shaper is or what they owe. It is dimmed from the press until the browser has left, and
- * a press that goes nowhere says so in the sentence's place, so the strip never grows.
+ * **Fix Card opens Your plan** (`components/account/your-plan-page.tsx`) in the app's own window over the page, as the
+ * pricing page's Manage Your Plan does. Stripe's front page alone leaves a shaper guessing which button changes the card
+ * their plan uses, and a wrong guess changes another; Your plan says what to press before they go, and that saving a new
+ * card there also pays what is owed. Leaving for Stripe, the way back and a press that goes nowhere are all that page's.
+ *
+ * The window stands beside the strip and not in it, so it stays open if the strip goes while the page is read again. Its
+ * code is a plain import: the agreement window in the root layout already carries the same page to every screen.
  *
  * Every word is in `lib/billing/billing-copy.ts`: the card, the day and the plan, and nothing about boards.
  */
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useRef, useSyncExternalStore, type RefObject } from "react";
 import { XIcon } from "lucide-react";
-import { openPortal, type OpenPortalResult } from "@/app/actions/billing";
+import { useYourPlanWindow } from "@/components/account/your-plan-page";
 import { BILLING_COPY } from "@/lib/billing/billing-copy";
 import { planLastDayText } from "@/lib/billing/plan-view";
 import { readCardFailedStripDismissal, shouldShowCardFailedStrip, writeCardFailedStripDismissal } from "@/lib/models/banner-dismissal";
 
 const COPY = BILLING_COPY.cardFailedStrip;
-const REFUSALS = BILLING_COPY.yourPlan.refusals;
-
-/** What the strip says for each answer to a press that sends the browser nowhere: Your plan's own words. */
-const SAID: Record<Exclude<OpenPortalResult["kind"], "go">, string> = {
-  "sign-in": REFUSALS.signedOut,
-  "not-open": REFUSALS.notOpen,
-  "no-plan": REFUSALS.noPlan,
-  "try-again": REFUSALS.tryAgain,
-};
 
 /** Same-tab listeners, as the sign-in banner's: the browser's own `storage` event only reaches other tabs. */
 const dismissalListeners = new Set<() => void>();
@@ -60,55 +54,28 @@ export function CardFailedStrip({
   notice: { fixBy: string; name: string } | null;
 }) {
   const dismissed = useSyncExternalStore(subscribeToDismissal, readCardFailedStripDismissal, getServerDismissed);
-  const [waiting, setWaiting] = useState(false);
-  const [said, setSaid] = useState<string | null>(null);
-  // Held in a ref as well as on the button, so a second press before the button is redrawn dimmed starts nothing.
-  const pressed = useRef(false);
+  const fix = useRef<HTMLButtonElement | null>(null);
+  const { show, planWindow } = useYourPlanWindow(fix);
 
-  // Back from Stripe's page by the browser's own Back button, the page comes back just as it was left, with the button
-  // still dimmed. Wake it.
-  useEffect(() => {
-    const cameBack = (event: PageTransitionEvent) => {
-      if (!event.persisted) return;
-      pressed.current = false;
-      setWaiting(false);
-    };
-    window.addEventListener("pageshow", cameBack);
-    return () => window.removeEventListener("pageshow", cameBack);
-  }, []);
+  // The window is drawn whatever becomes of the strip, and always in the same place, so it is never put away with it.
+  const day = notice === null ? null : planLastDayText(notice.fixBy);
+  const shown = notice !== null && day !== null && shouldShowCardFailedStrip({ failed: true, dismissed });
+  return (
+    <>
+      {shown && <Strip name={notice.name} day={day} fix={fix} onFix={show} />}
+      {planWindow}
+    </>
+  );
+}
 
-  if (notice === null || !shouldShowCardFailedStrip({ failed: true, dismissed })) return null;
-  const day = planLastDayText(notice.fixBy);
-  if (day === null) return null;
-
-  const fixCard = async () => {
-    if (pressed.current) return;
-    pressed.current = true;
-    setWaiting(true);
-    setSaid(null);
-    let result: OpenPortalResult;
-    try {
-      // The page the shaper is on, for the way back. The server matches it against its own list of the app's pages.
-      result = await openPortal("card", window.location.pathname);
-    } catch {
-      result = { kind: "try-again" };
-    }
-    if (result.kind === "go") {
-      // The button stays dimmed, and a press stays refused, while the browser leaves.
-      window.location.assign(result.url);
-      return;
-    }
-    pressed.current = false;
-    setWaiting(false);
-    setSaid(SAID[result.kind]);
-  };
-
+/** The strip itself: the sentence, Fix Card and the cross. */
+function Strip({ name, day, fix, onFix }: { name: string; day: string; fix: RefObject<HTMLButtonElement | null>; onFix: () => void }) {
   const handleDismiss = () => {
     writeCardFailedStripDismissal();
     for (const listener of dismissalListeners) listener();
   };
 
-  const [before, after] = COPY.sentence(notice.name, day).split(day);
+  const [before, after] = COPY.sentence(name, day).split(day);
 
   return (
     <div
@@ -119,23 +86,19 @@ export function CardFailedStrip({
       <div className="flex min-w-0 items-center gap-2 max-shell:gap-3">
         {/* This sentence is longer than the full-rack strip's. On the narrowest phones it is drawn a little smaller, by width
             alone, so that it still takes two lines and not three; from about 412 dots it is the app's ordinary size. */}
-        <p role="status" aria-live="polite" className="min-w-0 text-balance text-sm text-surf-ink max-shell:text-[length:clamp(0.75rem,3.4vw,0.875rem)]">
-          {said ?? (
-            <>
-              {before}
-              {/* The day stays on one line where a phone gives the sentence a second. */}
-              <span className="whitespace-nowrap">{day}</span>
-              {after}
-            </>
-          )}
+        <p className="min-w-0 text-balance text-sm text-surf-ink max-shell:text-[length:clamp(0.75rem,3.4vw,0.875rem)]">
+          {before}
+          {/* The day stays on one line where a phone gives the sentence a second. */}
+          <span className="whitespace-nowrap">{day}</span>
+          {after}
         </p>
         {/* A finger's 44 dots without a taller strip: the box overflows the line, as the cross's square does. */}
         <button
+          ref={fix}
           type="button"
           data-card-failed-fix
-          disabled={waiting}
-          onClick={() => void fixCard()}
-          className="inline-flex shrink-0 cursor-pointer items-center justify-center text-sm font-bold whitespace-nowrap text-surf-accent-ink underline-offset-4 outline-none hover:underline focus-visible:underline disabled:cursor-not-allowed disabled:opacity-60 coarse:-my-3 coarse:h-11 coarse:min-w-11"
+          onClick={onFix}
+          className="inline-flex shrink-0 cursor-pointer items-center justify-center text-sm font-bold whitespace-nowrap text-surf-accent-ink underline-offset-4 outline-none hover:underline focus-visible:underline coarse:-my-3 coarse:h-11 coarse:min-w-11"
         >
           {COPY.fix}
         </button>

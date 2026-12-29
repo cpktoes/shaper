@@ -4,10 +4,11 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { BILLING_COPY } from "../lib/billing/billing-copy";
 import { BILLING_STAND_IN_CHOICES, BILLING_STAND_IN_TO, billingStandInFacts, type BillingStandInChoice } from "../lib/billing/billing-stand-in";
 import { planViewDayText, planViewOf } from "../lib/billing/plan-view";
-import { HOME_PATH } from "../lib/billing/return-path";
+import { PLAN_CHANNEL } from "../lib/billing/plan-return-rules";
+import { HOME_PATH, PLAN_MARK, PLAN_MARK_CHANGED } from "../lib/billing/return-path";
 import { LIMITS, TIER_NAMES } from "../lib/entitlements/tier-table";
 import { THEME_STORAGE_KEY } from "../lib/theme";
-import { billingStandIn, builtOnce, standInNowHolds, standInPage, standInPaid } from "./helpers/billing";
+import { billingStandIn, builtOnce, standInNowHolds, standInPage, standInPaid, yourPlan } from "./helpers/billing";
 import { hideDevBadge } from "./helpers/dev-badge";
 import { dismissStrips, openPreset } from "./helpers/guide";
 import { practiceCounts } from "./helpers/limits";
@@ -17,8 +18,9 @@ import { tierView } from "./helpers/tier";
 
 /**
  * The strip that tells a shaper their card failed, walked in a browser on a computer, an iPhone and an Android phone
- * (Phase 29, plan 29-12; D-06, BILL-06): on the design pages and above the rack, with the day to fix it by, Fix Card out
- * to Stripe's page, and a cross that puts it away for the visit.
+ * (Phase 29, plan 29-12; D-06, BILL-06): on the design pages and above the rack, with the day to fix it by, Fix Card,
+ * which opens Your plan over the page, and a cross that puts it away for the visit. Your plan itself is walked in
+ * `e2e/your-plan.spec.ts`; here it is opened from the strip, left for Stripe's page and closed.
  *
  * The suite is signed out and never sends Stripe a request. `asShaper` plays a signed-in shaper on the lower paid plan and
  * the stand-in (`e2e/helpers/billing.ts`) says what Stripe holds, so `card-failed` is a plan whose card failed two days
@@ -30,12 +32,16 @@ import { tierView } from "./helpers/tier";
 /** A page's first visit is built by the development server on the way, and so is a Server Action's first call. */
 const SERVER = { timeout: 90_000 };
 const COPY = BILLING_COPY.cardFailedStrip;
-const REFUSALS = BILLING_COPY.yourPlan.refusals;
+const PLAN = BILLING_COPY.yourPlan;
 const RAILS = screenHref("RAILS");
 
 const strip = (page: Page) => page.locator("[data-card-failed-strip]");
 const fixCard = (page: Page) => page.locator("[data-card-failed-fix]");
 const cross = (page: Page) => page.locator("[data-card-failed-dismiss]");
+/** The app's own window for Your plan, its card button and its Close. */
+const planWindow = (page: Page) => page.locator("[data-your-plan-dialog]");
+const updateCard = (page: Page) => planWindow(page).locator("[data-your-plan-card]");
+const closePlan = (page: Page) => planWindow(page).locator("[data-your-plan-close]");
 const fullRackStrip = (page: Page) => page.locator("[data-rack-full-strip]");
 /** The rack page's own scroller content, and a design page's drawing. */
 const rackPage = (page: Page) => page.locator("[data-setup-content]");
@@ -67,6 +73,24 @@ async function sentence(page: Page): Promise<string> {
 
 /** Presses with a finger on a phone and with the mouse on a computer. */
 const press = (control: Locator) => (onPhone() ? control.tap() : control.click());
+
+/** Presses Fix Card and waits for Your plan to say the card failed. */
+async function openFromStrip(page: Page) {
+  await press(fixCard(page));
+  await expect(page.getByRole("dialog", { name: PLAN.label })).toBeVisible(SERVER);
+  await expect(yourPlan(page)).toHaveAttribute("data-your-plan", "card-failed", SERVER);
+}
+
+/** Waits until a window has finished opening and stands still. */
+async function still(locator: Locator) {
+  await expect
+    .poll(async () => {
+      const first = await box(locator);
+      await locator.page().waitForTimeout(120);
+      return JSON.stringify(first) === JSON.stringify(await box(locator));
+    })
+    .toBe(true);
+}
 
 /** A picture for the founder's look: nothing unless `LOOK_SHOTS` names a folder. */
 async function look(page: Page, name: string): Promise<void> {
@@ -115,7 +139,7 @@ test.describe("the strip that says a card failed (plan 29-12)", () => {
     expect((await box(rackPage(page))).y).toBeGreaterThanOrEqual(above.y + above.height - 0.5);
   });
 
-  test("cf2. Fix Card leaves for Stripe's page once however fast it is pressed, and the way back is the page it was pressed on; the card mended, the strip is gone", async ({ page }) => {
+  test("cf2. Fix Card opens Your plan over the page, which says where to press on Stripe's page; Update Card there leaves for it, and the way back is the page the shaper was on; the card mended, the strip is gone", async ({ page }) => {
     for (const from of [RAILS, HOME_PATH]) {
       await cardFailed(page);
       await page.goto(from);
@@ -125,12 +149,22 @@ test.describe("the strip that says a card failed (plan 29-12)", () => {
         if (request.method() === "POST" && request.headers()["next-action"] && (request.postData() ?? "").includes('"card"')) asked.push(request.postData() ?? "");
       };
       page.on("request", listen);
-      await fixCard(page).dblclick();
+
+      // The window is drawn only when it is asked for, and it opens over the page the shaper is on.
+      await expect(planWindow(page)).toHaveCount(0);
+      await openFromStrip(page);
+      expect(new URL(page.url()).pathname).toBe(from);
+      await expect(planWindow(page)).toHaveCount(1);
+      await expect(planWindow(page).locator("[data-your-plan-card-how]")).toHaveText(PLAN.cardHowOwed);
+      await expect(updateCard(page)).toHaveText(PLAN.buttons.card);
+      // Pressing Fix Card has asked nothing about Stripe's page.
+      expect(asked).toEqual([]);
+
+      await press(updateCard(page));
       await expect(standInPage(page)).toBeVisible(SERVER);
       page.off("request", listen);
-      // One ask, and all it says is which of Stripe's pages and where the shaper was.
       expect(asked.map((body) => JSON.parse(body))).toEqual([["card", from]]);
-      expect(new URL(page.url()).searchParams.get(BILLING_STAND_IN_TO)).toMatch(new RegExp(`^${from}\\?`));
+      expect(new URL(page.url()).searchParams.get(BILLING_STAND_IN_TO)).toBe(`${from}?${PLAN_MARK}=${PLAN_MARK_CHANGED}`);
 
       // A new card saved on Stripe's page pays what is owed: the plan is paid up again.
       await standInNowHolds(page, "good-month");
@@ -138,6 +172,7 @@ test.describe("the strip that says a card failed (plan 29-12)", () => {
       await expect(page).toHaveURL((url) => url.pathname === from && url.search === "", SERVER);
       await expect(from === RAILS ? drawing(page).first() : rackPage(page)).toBeVisible(SERVER);
       await expect(strip(page)).toHaveCount(0);
+      await expect(planWindow(page)).toHaveCount(0);
     }
   });
 
@@ -166,23 +201,59 @@ test.describe("the strip that says a card failed (plan 29-12)", () => {
     await again.close();
   });
 
-  test("cf4. a press that has nowhere to go says so in the sentence's place, and Fix Card wakes again", async ({ page }) => {
+  test("cf4. Close puts the window away with the board untouched, the strip still there and the focus back on Fix Card; and the window opens again", async ({ page }) => {
     await cardFailed(page);
-    await page.goto(RAILS);
+    await openPreset(page, "fish", "TEMPLATE");
+    await goToScreen(page, "RAILS");
+    await expect(page).toHaveURL((url) => url.pathname === RAILS, SERVER);
     await expect(strip(page)).toBeVisible(SERVER);
-    const height = (await box(strip(page))).height;
+    await expect(drawing(page).first()).toBeVisible(SERVER);
 
-    // The plan ended while the page was open, then payment was switched off on the server.
-    await billingStandIn(page, "none");
-    await press(fixCard(page));
-    await expect(strip(page).locator("p")).toHaveText(REFUSALS.noPlan, SERVER);
-    await expect(fixCard(page)).toBeEnabled();
-    expect((await box(strip(page))).height).toBeLessThanOrEqual(height + 0.5);
-    await billingStandIn(page, "no-key");
-    await press(fixCard(page));
-    await expect(strip(page).locator("p")).toHaveText(REFUSALS.notOpen, SERVER);
-    await expect(fixCard(page)).toBeEnabled();
-    expect(new URL(page.url()).pathname).toBe(RAILS);
+    // Pressed twice in a hurry it opens once and stays open: the second press must not land behind the window and shut it.
+    await fixCard(page).dblclick();
+    await expect(yourPlan(page)).toHaveAttribute("data-your-plan", "card-failed", SERVER);
+    await still(planWindow(page));
+    // A press behind it later does put it away.
+    await page.waitForTimeout(600);
+    await page.mouse.click(5, page.viewportSize()!.height / 2);
+    await expect(planWindow(page)).toHaveCount(0);
+    const board = () => drawing(page).first().locator("svg").evaluateAll((all) => all.map((svg) => svg.outerHTML));
+    const before = await board();
+    expect(before.length).toBeGreaterThan(0);
+
+    for (const way of ["Close", "Escape"] as const) {
+      await openFromStrip(page);
+      if (way === "Close") await press(closePlan(page));
+      else await page.keyboard.press("Escape");
+      await expect(planWindow(page)).toHaveCount(0);
+      await expect(fixCard(page)).toBeFocused();
+      await expect(strip(page)).toBeVisible();
+      expect(new URL(page.url()).pathname).toBe(RAILS);
+      expect(await board(), way).toEqual(before);
+    }
+  });
+
+  test("cf10. the window stays open while the page is read again, even when the strip goes: the card was mended in another tab", async ({ page }) => {
+    await cardFailed(page);
+    for (const path of [RAILS, HOME_PATH]) {
+      await cardFailed(page);
+      await page.goto(path);
+      await expect(strip(page), path).toBeVisible(SERVER);
+      await openFromStrip(page);
+      // Another tab says the plan changed, which makes this page read itself again.
+      await standInNowHolds(page, "good-month");
+      await page.evaluate((name) => {
+        const tabs = new BroadcastChannel(name);
+        tabs.postMessage("changed");
+        tabs.close();
+      }, PLAN_CHANNEL);
+      await expect(strip(page), path).toHaveCount(0, SERVER);
+      await page.waitForTimeout(500);
+      await expect(planWindow(page), path).toBeVisible();
+      await expect(yourPlan(page), path).toHaveAttribute("data-your-plan", "card-failed");
+      await press(closePlan(page));
+      await expect(planWindow(page), path).toHaveCount(0);
+    }
   });
 
   /** Loads RAILS and the rack and finds no strip, and no word of one in what the server sent. */
@@ -221,16 +292,20 @@ test.describe("the strip that says a card failed (plan 29-12)", () => {
     await expectNoStrip(page, "a visitor");
   });
 
-  test("cf7. the strip is never on paper", async ({ page }) => {
+  test("cf7. neither the strip nor its window is ever on paper", async ({ page }) => {
     await cardFailed(page);
     await page.goto(RAILS);
     await expect(strip(page)).toBeVisible(SERVER);
     await expect(strip(page)).toHaveAttribute("data-print-hide");
+    // Nor is the window, printed with it open.
+    await openFromStrip(page);
     await page.emulateMedia({ media: "print" });
     await expect(strip(page)).toBeHidden();
+    await expect(planWindow(page)).toBeHidden();
+    await expect(page.locator('[data-slot="dialog-overlay"]')).toBeHidden();
   });
 
-  test("cf8. it fits a small phone, a phone upright, a phone on its side and a computer, in a light theme and a dark one, and the drawing is still there", async ({ page }) => {
+  test("cf8. it fits, and its window too, a small phone, a phone upright, a phone on its side and a computer, in a light theme and a dark one, and the drawing is still there", async ({ page }) => {
     const sizes = onPhone()
       ? [
           { name: "small", width: 360, height: 640 },
@@ -271,9 +346,9 @@ test.describe("the strip that says a card failed (plan 29-12)", () => {
               expect(where.width, at).toBeGreaterThanOrEqual(44);
             }
           }
-          // The widest days and the longest thing a press can answer take no more room than that either.
+          // The widest days take no more room than that either.
           const paragraph = strip(page).locator("p");
-          for (const words of [...["Sep 28, 2026", "Nov 30, 2028"].map((day) => COPY.sentence(TIER_NAMES.low, day)), ...Object.values(REFUSALS)]) {
+          for (const words of ["Sep 28, 2026", "Nov 30, 2028"].map((day) => COPY.sentence(TIER_NAMES.low, day))) {
             const lines = await paragraph.evaluate((el, text) => {
               // Measured on a copy, so the page's own words are left alone.
               const copy = el.cloneNode(false) as HTMLElement;
@@ -294,6 +369,24 @@ test.describe("the strip that says a card failed (plan 29-12)", () => {
             expect(drawn.y, at).toBeGreaterThanOrEqual(over.y + over.height);
             expect(size.height - drawn.y, `${at}: dots of drawing on the screen`).toBeGreaterThanOrEqual(150);
           }
+
+          // Its window: whole on the screen with nothing out of its side, and everything in it can be scrolled to.
+          await openFromStrip(page);
+          await still(planWindow(page));
+          await look(page, `card-failed-window-${path === RAILS ? "rails" : "rack"}-${theme}-${size.name}`);
+          const frame = await box(planWindow(page));
+          expect(frame.x, at).toBeGreaterThanOrEqual(0);
+          expect(frame.x + frame.width, at).toBeLessThanOrEqual(size.width);
+          expect(frame.y, at).toBeGreaterThanOrEqual(0);
+          expect(frame.y + frame.height, at).toBeLessThanOrEqual(size.height);
+          expect(await planWindow(page).evaluate((el) => el.scrollWidth - el.clientWidth), at).toBeLessThanOrEqual(0);
+          for (const piece of [planWindow(page).locator("[data-your-plan-card-how]"), updateCard(page), closePlan(page)]) {
+            await piece.scrollIntoViewIfNeeded();
+            const where = await box(piece);
+            expect(where.y, at).toBeGreaterThanOrEqual(frame.y - 0.5);
+            expect(where.y + where.height, at).toBeLessThanOrEqual(frame.y + frame.height + 0.5);
+          }
+          if (onPhone()) for (const control of [updateCard(page), closePlan(page)]) expect((await box(control)).height, at).toBeGreaterThanOrEqual(44);
         }
       }
     }
