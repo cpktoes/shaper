@@ -1024,7 +1024,7 @@ describe("the early users' free month (Phase 30): with the switch on, the low ti
       expect(heldForGood({ ...HIGH, ...paidFor("low") }, NOW)).toBe(true);
     });
 
-    it("an account marked by hand is an early user too: inside the 60 days it is still owed the early user's price (D-08)", () => {
+    it("an account whose top-tier plan came from the old Pro tag is an early user like any other (Phase 30, D-22)", () => {
       expect(earlyStanding(OWNER, NOW)).toEqual({ freeUntil: null, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null });
     });
 

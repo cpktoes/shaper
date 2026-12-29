@@ -10,6 +10,7 @@ import {
   classifyClerkKey,
   failureLine,
   keyUse,
+  launchHeld,
   listingRefusal,
   moveLines,
   moveRows,
@@ -34,6 +35,12 @@ import { GRANT_SOURCES } from "./tier-table";
  * Phase 29 (plan 29-07): the account record now holds billing's facts beside the grant, so a row is no longer the
  * move's alone. A row that has a Stripe customer is never deleted, only has its hand-given grant cleared; and a row
  * billing made for a marked account, holding no grant yet, has the grant written onto it.
+ *
+ * Phase 30 (plan 30-05; that phase's D-21 and D-22): a row can also hold the launch moment, the mark that makes an
+ * account an early user. From the first launch moment the record holds, the old Pro tag gives nothing: no grant is
+ * written for a tag, nothing is taken back, and a row that holds a launch moment can never be removed. The site owner's
+ * own row is written and checked exactly as before. Every test this file held before is unchanged but for the new
+ * field on a row; the launch-day cases are the last block before the lines.
  */
 
 const SOURCE = readFileSync(fileURLToPath(new URL("./move-plan.ts", import.meta.url)), "utf8");
@@ -62,6 +69,7 @@ const row = (id: string, grantSource: string | null, over: Partial<RecordRow> = 
   grantSource,
   grantEndsAt: null,
   stripeCustomerId: null,
+  foundingLaunchAt: null,
   ...over,
 });
 
@@ -72,6 +80,7 @@ const billingRow = (id: string, over: Partial<RecordRow> = {}): RecordRow => ({
   grantSource: null,
   grantEndsAt: null,
   stripeCustomerId: `cus_made-up-${id}`,
+  foundingLaunchAt: null,
   ...over,
 });
 
@@ -139,6 +148,7 @@ describe("planMove run again (D-11)", () => {
       grantSource: written.grantSource,
       grantEndsAt: written.grantEndsAt,
       stripeCustomerId: null,
+      foundingLaunchAt: null,
     }));
     const second = planMove(accounts, written);
     expect(second.insert).toEqual([]);
@@ -216,6 +226,7 @@ describe("planMove and a mark taken away (D-15)", () => {
       grantSource: written.grantSource,
       grantEndsAt: written.grantEndsAt,
       stripeCustomerId: null,
+      foundingLaunchAt: null,
     }));
     const second = planMove(developmentAccounts, [...productionRows, ...inserted]);
     expect(second.removable).toEqual([]);
@@ -856,6 +867,320 @@ describe("classifyClerkKey and keyUse: the wrong Clerk instance is refused befor
         expect(text).not.toContain("pk_");
       }
     }
+  });
+});
+
+describe("from launch day the old Pro tag gives nothing (Phase 30, D-21, D-22)", () => {
+  const LAUNCH = new Date("2027-01-05T17:00:00.000Z");
+  const STILL_AHEAD = new Date("2099-01-01T00:00:00.000Z");
+
+  /** A row the early users' script made: the launch moment and nothing else. */
+  const earlyRow = (id: string, over: Partial<RecordRow> = {}): RecordRow => ({
+    id,
+    grantTier: null,
+    grantSource: null,
+    grantEndsAt: null,
+    stripeCustomerId: null,
+    foundingLaunchAt: LAUNCH,
+    ...over,
+  });
+  /** The row of an account that carried the old tag, as the early users' script leaves it: the grant ended at the launch moment. */
+  const endedRow = (id: string, over: Partial<RecordRow> = {}): RecordRow => row(id, "hand-mark", { grantEndsAt: LAUNCH, foundingLaunchAt: LAUNCH, ...over });
+  /** The site owner's own row after the early users' script ran: his grant untouched, and the launch moment beside it. */
+  const ownerRowAfter = (id: string, over: Partial<RecordRow> = {}): RecordRow => row(id, "site-owner", { foundingLaunchAt: LAUNCH, ...over });
+
+  describe("launchHeld", () => {
+    it("is false for an empty record and for rows that hold no launch moment", () => {
+      expect(launchHeld([])).toBe(false);
+      expect(launchHeld([row("user_a", "hand-mark"), row("user_owner", "site-owner"), billingRow("user_b")])).toBe(false);
+    });
+
+    it("is true as soon as any one row holds a launch moment, whether that moment has come or is still ahead", () => {
+      expect(launchHeld([row("user_a", "hand-mark"), earlyRow("user_b")])).toBe(true);
+      expect(launchHeld([earlyRow("user_b", { foundingLaunchAt: STILL_AHEAD })])).toBe(true);
+      expect(launchHeld([billingRow("user_c", { foundingLaunchAt: LAUNCH })])).toBe(true);
+    });
+  });
+
+  describe("while no row holds a launch moment, every answer is exactly what it was", () => {
+    const accounts = [marked("user_a"), marked("user_new"), owner("user_owner"), plain("user_c"), plain("user_gone")];
+    const rows = [row("user_a", "hand-mark"), row("user_owner", "site-owner"), row("user_gone", "hand-mark"), billingRow("user_c")];
+
+    it("the plan, the rows to write and the check hold no count of old tags, and the lines are the ones they always were", () => {
+      const plan = planMove(accounts, rows);
+      expect(plan).toEqual({ insert: [{ id: "user_new", source: "hand-mark" }], grantOnto: [], alreadyHeld: 2, leftAlone: 0, markGone: 1, removable: ["user_gone"], clearable: [] });
+      expect("oldTags" in plan).toBe(false);
+      expect(moveRows(plan)).toEqual([{ clerkUserId: "user_new", grantTier: "high", grantSource: "hand-mark", grantEndsAt: null }]);
+      const summary = summariseCheck(accounts, rows);
+      expect(summary).toEqual({ marked: 3, held: 2, missing: 1, differ: 0, other: 1, gone: 1 });
+      expect("oldTags" in summary).toBe(false);
+      expect(checkLines(summary)).toHaveLength(5);
+      expect(moveLines({ instance: "development", accounts, plan, moved: 1, removed: null, cleared: null })).toHaveLength(3);
+      expect(removalRefusal(accounts, rows)).toBeNull();
+    });
+  });
+
+  describe("planMove with a launch moment held: an account that carries the old tag is never written", () => {
+    it.each([
+      ["has no row at all (a tag set after launch, or an account never moved)", []],
+      ["has a row billing made, with no grant on it", [billingRow("user_tagged")]],
+      ["has a row the early users' script made, with no grant on it", [earlyRow("user_tagged")]],
+      ["has a row billing made that also holds the launch moment", [billingRow("user_tagged", { foundingLaunchAt: LAUNCH })]],
+      ["has its hand-mark grant ended at the launch moment", [endedRow("user_tagged")]],
+      ["has its hand-mark grant ended, and a Stripe customer", [endedRow("user_tagged", { stripeCustomerId: "cus_made-up-tagged" })]],
+    ] as [string, RecordRow[]][])("a tagged account that %s is not written, and is counted as still carrying the old tag", (_name, own) => {
+      // Somebody else's row holds the launch moment: launch day is on the record whatever this account's own row holds.
+      const rows = [...own, earlyRow("user_somebody")];
+      const plan = planMove([marked("user_tagged"), plain("user_somebody")], rows);
+      expect(plan.insert).toEqual([]);
+      expect(plan.grantOnto).toEqual([]);
+      expect(moveRows(plan)).toEqual([]);
+      expect(plan.oldTags).toBe(1);
+      expect(plan.alreadyHeld).toBe(0);
+      expect(plan.leftAlone).toBe(0);
+      expect(plan.removable).toEqual([]);
+      expect(plan.clearable).toEqual([]);
+    });
+
+    it("moveRows hands back no row whose source is the hand mark's, however many tagged accounts Clerk lists", () => {
+      const accounts = [marked("user_a"), marked("user_b"), marked("user_c"), ownerNoMark("user_owner"), plain("user_d")];
+      const rows = [endedRow("user_a"), billingRow("user_b"), earlyRow("user_d")];
+      const plan = planMove(accounts, rows);
+      expect(moveRows(plan)).toEqual([{ clerkUserId: "user_owner", grantTier: "high", grantSource: "site-owner", grantEndsAt: null }]);
+      expect(moveRows(plan).some((written) => written.grantSource === "hand-mark")).toBe(false);
+      expect(plan.oldTags).toBe(3);
+    });
+
+    it("a launch moment that is still ahead stops it just the same: nothing waits for the day to come", () => {
+      const plan = planMove([marked("user_tagged")], [earlyRow("user_somebody", { foundingLaunchAt: STILL_AHEAD })]);
+      expect(moveRows(plan)).toEqual([]);
+      expect(plan.oldTags).toBe(1);
+    });
+
+    it("running it again and again writes nothing for a tag: the plan from what a run left is the same plan", () => {
+      const accounts = [marked("user_a"), marked("user_b"), owner("user_owner")];
+      const rows = [endedRow("user_a"), ownerRowAfter("user_owner")];
+      for (let run = 0; run < 3; run += 1) {
+        const plan = planMove(accounts, rows);
+        expect(moveRows(plan)).toEqual([]);
+        expect(plan.alreadyHeld).toBe(1);
+        expect(plan.oldTags).toBe(3);
+      }
+    });
+
+    it("nothing is listed to be removed or cleared, whatever became of a tag: no early user's mark can be taken", () => {
+      const accounts = [plain("user_cleared"), plain("user_cleared-paying"), plain("user_early"), ownerNoMark("user_owner")];
+      const rows = [
+        endedRow("user_cleared"),
+        endedRow("user_cleared-paying", { stripeCustomerId: "cus_made-up-paying" }),
+        row("user_never-ended", "hand-mark"),
+        earlyRow("user_early"),
+        ownerRowAfter("user_owner"),
+      ];
+      const plan = planMove([...accounts, plain("user_never-ended")], rows);
+      expect(plan.removable).toEqual([]);
+      expect(plan.clearable).toEqual([]);
+      expect(plan.markGone).toBe(0);
+      expect(plan.oldTags).toBe(0);
+    });
+  });
+
+  describe("planMove with a launch moment held: the site owner's own account is planned exactly as before (D-21)", () => {
+    it("with no row, a row is made with the site owner's source", () => {
+      const plan = planMove([owner("user_owner"), plain("user_a")], [earlyRow("user_a")]);
+      expect(plan.insert).toEqual([{ id: "user_owner", source: "site-owner" }]);
+      expect(moveRows(plan)).toEqual([{ clerkUserId: "user_owner", grantTier: "high", grantSource: "site-owner", grantEndsAt: null }]);
+    });
+
+    it("with a row that holds a launch moment and no grant, the grant is written onto it", () => {
+      const plan = planMove([ownerNoMark("user_owner")], [earlyRow("user_owner")]);
+      expect(plan.grantOnto).toEqual([{ id: "user_owner", source: "site-owner" }]);
+      expect(plan.insert).toEqual([]);
+      expect(moveRows(plan)).toEqual([{ clerkUserId: "user_owner", grantTier: "high", grantSource: "site-owner", grantEndsAt: null }]);
+    });
+
+    it("with a row billing made, holding no launch moment and no grant, the grant is written onto it", () => {
+      const plan = planMove([owner("user_owner"), plain("user_a")], [billingRow("user_owner"), earlyRow("user_a")]);
+      expect(plan.grantOnto).toEqual([{ id: "user_owner", source: "site-owner" }]);
+    });
+
+    it("with his row as it should be, with or without the launch moment on it, it is already held and nothing is written", () => {
+      for (const own of [ownerRowAfter("user_owner"), row("user_owner", "site-owner")]) {
+        const plan = planMove([owner("user_owner"), plain("user_a")], [own, earlyRow("user_a")]);
+        expect(plan.alreadyHeld).toBe(1);
+        expect(moveRows(plan)).toEqual([]);
+        expect(plan.removable).toEqual([]);
+        expect(plan.clearable).toEqual([]);
+      }
+    });
+  });
+
+  describe("the site owner's row is never removable and never clearable (D-21)", () => {
+    const listings: [string, (id: string) => ClerkAccount[]][] = [
+      ["listed with his role", (id) => [ownerNoMark(id)]],
+      ["listed without it", (id) => [plain(id)]],
+      ["not listed at all", () => []],
+    ];
+    const cases = listings.flatMap(([listing, list]) =>
+      [true, false].flatMap((moment) =>
+        [true, false].map((customer) => ({
+          name: `${listing}, ${moment ? "with" : "without"} a launch moment, ${customer ? "with" : "without"} a Stripe customer`,
+          list,
+          moment,
+          customer,
+        })),
+      ),
+    );
+
+    it("there are twelve cases: three listings, with and without a launch moment, with and without a Stripe customer", () => {
+      expect(cases).toHaveLength(12);
+    });
+
+    it.each(cases)("$name", ({ list, moment, customer }) => {
+      const own = row("user_owner", "site-owner", {
+        foundingLaunchAt: moment ? LAUNCH : null,
+        stripeCustomerId: customer ? "cus_made-up-owner" : null,
+      });
+      // A hand-mark row of a listed, untagged account beside it: before launch that one may be taken back, his never.
+      const rows = [own, row("user_other", "hand-mark")];
+      const accounts = [...list("user_owner"), plain("user_other"), marked("user_still-tagged")];
+      const plan = planMove(accounts, rows);
+      expect(plan.removable).not.toContain("user_owner");
+      expect(plan.clearable).not.toContain("user_owner");
+      expect(moveRows(plan).filter((written) => written.clerkUserId === "user_owner")).toEqual([]);
+      // With a launch moment on the record nothing at all is listed; without one, only the other account's row.
+      expect(plan.removable).toEqual(moment ? [] : ["user_other"]);
+      expect(plan.clearable).toEqual([]);
+    });
+  });
+
+  describe("summariseCheck with a launch moment held", () => {
+    const accounts = [owner("user_owner"), marked("user_a"), marked("user_b"), marked("user_new-tag"), plain("user_c"), plain("user_d")];
+    const rows = [ownerRowAfter("user_owner"), endedRow("user_a"), endedRow("user_b"), earlyRow("user_c"), earlyRow("user_d"), endedRow("user_tag-cleared")];
+
+    it("speaks of the site owner's account alone in its marked, held, missing and differ counts, and counts the tags on their own", () => {
+      const summary = summariseCheck(accounts, rows);
+      expect(summary).toEqual({ marked: 1, held: 1, missing: 0, differ: 0, other: 5, gone: 0, oldTags: 4 });
+      expect(checkFails(summary)).toBe(false);
+    });
+
+    it("every row is still counted once", () => {
+      const summary = summariseCheck(accounts, rows);
+      expect(summary.held + summary.differ + summary.other + summary.gone).toBe(rows.length);
+    });
+
+    it("a hand-mark row with an end date is no difference, and a tagged account with no row is not missing", () => {
+      const summary = summariseCheck([marked("user_a"), marked("user_no-row"), ownerNoMark("user_owner")], [endedRow("user_a"), ownerRowAfter("user_owner")]);
+      expect(summary).toEqual({ marked: 1, held: 1, missing: 0, differ: 0, other: 1, gone: 0, oldTags: 2 });
+      expect(checkFails(summary)).toBe(false);
+    });
+
+    it("fails when the site owner's row is missing", () => {
+      const summary = summariseCheck([ownerNoMark("user_owner"), marked("user_a")], [endedRow("user_a")]);
+      expect(summary).toMatchObject({ marked: 1, held: 0, missing: 1, differ: 0 });
+      expect(checkFails(summary)).toBe(true);
+    });
+
+    it.each([
+      ["has an end date", ownerRowAfter("user_owner", { grantEndsAt: SOME_DAY })],
+      ["is on the lower tier", ownerRowAfter("user_owner", { grantTier: "low" })],
+      ["holds a launch moment and no grant", earlyRow("user_owner")],
+      ["was moved as a hand mark and ended with the others", endedRow("user_owner")],
+    ])("fails when the site owner's row %s: it would not keep him on the top plan", (_name, own) => {
+      const summary = summariseCheck([owner("user_owner"), marked("user_a")], [own, endedRow("user_a")]);
+      expect(summary).toMatchObject({ marked: 1, held: 0, missing: 0, differ: 1 });
+      expect(checkFails(summary)).toBe(true);
+    });
+
+    it("the site owner's row whose role is gone is still counted as gone, and never as a failure", () => {
+      const summary = summariseCheck([plain("user_was-owner"), marked("user_a")], [ownerRowAfter("user_was-owner"), endedRow("user_a")]);
+      expect(summary).toEqual({ marked: 0, held: 0, missing: 0, differ: 0, other: 1, gone: 1, oldTags: 1 });
+      expect(checkFails(summary)).toBe(false);
+    });
+
+    it("the site owner's own account is counted among the tags when it carries one too: the count is of every account with the tag", () => {
+      expect(summariseCheck([owner("user_owner")], [ownerRowAfter("user_owner")]).oldTags).toBe(1);
+      expect(summariseCheck([ownerNoMark("user_owner")], [ownerRowAfter("user_owner")]).oldTags).toBe(0);
+    });
+
+    it("the plan and the check agree after launch too: what one would write is what the other calls missing", () => {
+      const listed = [ownerNoMark("user_owner"), marked("user_a"), marked("user_b")];
+      const record = [endedRow("user_a"), earlyRow("user_c")];
+      const plan = planMove(listed, record);
+      expect(plan.insert.length).toBe(summariseCheck(listed, record).missing);
+      expect(plan.oldTags).toBe(summariseCheck(listed, record).oldTags);
+    });
+  });
+
+  describe("removalRefusal with a launch moment held: taking back is over", () => {
+    const SENTENCE =
+      "Refusing to remove anything: launch day is on the record, so no account holds a plan from the old Pro tag any more and there is nothing to take back. Nothing was changed.";
+
+    it("refuses in one fixed sentence when everything else would have let it go ahead", () => {
+      const accounts = [marked("user_a"), plain("user_b"), owner("user_owner")];
+      const rows = [endedRow("user_a"), endedRow("user_b"), ownerRowAfter("user_owner")];
+      expect(removalRefusal(accounts, rows)).toBe(SENTENCE);
+      expect(planMove(accounts, rows).removable).toEqual([]);
+      expect(planMove(accounts, rows).clearable).toEqual([]);
+    });
+
+    it("comes ahead of its other three reasons", () => {
+      // Clerk listed nobody; the key and the database do not belong together; the marks look cleared.
+      expect(removalRefusal([], [endedRow("user_a")])).toBe(SENTENCE);
+      expect(removalRefusal([marked("user_dev_1")], [endedRow("user_a"), ownerRowAfter("user_owner")])).toBe(SENTENCE);
+      expect(removalRefusal([plain("user_a"), ownerNoMark("user_owner")], [endedRow("user_a"), ownerRowAfter("user_owner")])).toBe(SENTENCE);
+    });
+
+    it("one row holding a launch moment is enough, even one still ahead", () => {
+      expect(removalRefusal([marked("user_a"), plain("user_b")], [row("user_b", "hand-mark"), earlyRow("user_c", { foundingLaunchAt: STILL_AHEAD })])).toBe(SENTENCE);
+    });
+
+    it("names no account", () => {
+      expect(removalRefusal([marked("user_secret_1")], [endedRow("user_secret_1")])).not.toContain("user_");
+    });
+  });
+
+  describe("moveLines and checkLines with a launch moment held", () => {
+    const accounts = [owner("user_secret_1"), marked("user_secret_2"), marked("user_secret_3"), plain("user_secret_4")];
+    const rows = [ownerRowAfter("user_secret_1"), endedRow("user_secret_2"), earlyRow("user_secret_4")];
+
+    it("a check's lines, word for word: the launch-day sentences, the count of tags, then the five lines as they are", () => {
+      expect(checkLines(summariseCheck(accounts, rows))).toEqual([
+        "Launch day is on the record: the old Pro tag in Clerk gives no plan now.",
+        "Accounts still carrying the old Pro tag in Clerk: 3. Clearing them is yours to do by hand, and nothing waits for it.",
+        "The counts of marked, missing and differing accounts below are of the site owner's own account alone.",
+        "marked in Clerk and held in the record: 1 of 1",
+        "marked in Clerk but missing from the record: 0",
+        "in the record as moved, but the mark is gone from Clerk: 0",
+        "record rows that differ from what their mark asks for (tier, end date): 0",
+        "rows written by something else, left alone: 2",
+      ]);
+    });
+
+    it("a run's lines, word for word: the site owner's lines as they are, and one sentence that no plan was given for a tag", () => {
+      const plan = planMove(accounts, rows);
+      expect(moveLines({ instance: "production", accounts, plan, moved: 0, removed: null, cleared: null })).toEqual([
+        "accounts read from Clerk's production instance: 4",
+        "marked Pro by hand: 2; the site owner's own: 1",
+        "moved this run: 0; already held: 1; left alone (written by something else): 0",
+        "Launch day is on the record, so this run gave no plan for the old Pro tag.",
+      ]);
+    });
+
+    it("when every tag is cleared the count reads none", () => {
+      const cleared = [ownerNoMark("user_secret_1"), plain("user_secret_2"), plain("user_secret_3")];
+      expect(checkLines(summariseCheck(cleared, rows))[1]).toBe(
+        "Accounts still carrying the old Pro tag in Clerk: 0. Clearing them is yours to do by hand, and nothing waits for it.",
+      );
+    });
+
+    it("no line names an account", () => {
+      const lines = [...checkLines(summariseCheck(accounts, rows)), ...moveLines({ instance: "production", accounts, plan: planMove(accounts, rows), moved: 0, removed: null, cleared: null })];
+      for (const line of lines) {
+        expect(line).not.toContain("user_");
+        expect(line).not.toContain("secret");
+      }
+    });
   });
 });
 

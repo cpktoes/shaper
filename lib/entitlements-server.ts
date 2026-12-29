@@ -34,8 +34,9 @@
  * - **An early user's standing** (Phase 30): beside the plan, the answer says where the one record it read stands on the
  *   early users' reward (`early`: whether the free month is what the shaper is on, whether the 60 days of half price
  *   are open, and the day they ended once they have), and whether the account holds the top tier by a grant with no
- *   end date (`heldForGood`: the site owner's own account and the accounts marked by hand, which are never sold a
- *   plan). Both are the reader's own rules over that one record, asked at the same moment as the plan: no second read,
+ *   end date (`heldForGood`: the site owner's own account, and any account given the plan with no end date, which
+ *   are never sold a plan; a plan from the old Pro tag ends at the launch moment, Phase 30, D-22). Both are the
+ *   reader's own rules over that one record, asked at the same moment as the plan: no second read,
  *   and nothing the browser sends. There is no standing at all for a visitor, a record that can't be read, a dev view,
  *   and whenever the switch is not on, because those are exactly the cases where the reader does not look at the
  *   launch moment either.
@@ -98,9 +99,11 @@ export interface ResolvedEntitlements {
    */
   early: EarlyStanding | null;
   /**
-   * True when the record handed to the reader holds the top tier by a grant with no end date (Phase 30, D-08, D-21):
-   * the site owner's own account and the accounts marked by hand. Such an account is never sold a plan. False wherever
-   * there was no record: a visitor, a record that could not be read, and a picked tier, which reads none.
+   * True when the record handed to the reader holds the top tier by a grant with no end date (Phase 30, D-21, D-22):
+   * the site owner's own account, and any account given the plan with no end date. Such an account is never sold a
+   * plan. A plan from the old Pro tag ends at the launch moment (Phase 30, D-22), so it is not one of them from then
+   * on. False wherever there was no record: a visitor, a record that could not be read, and a picked tier, which reads
+   * none.
    */
   heldForGood: boolean;
 }
