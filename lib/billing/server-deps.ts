@@ -27,7 +27,7 @@ import { db } from "@/lib/db/client";
 import { billingStoreOn, type BillingStore } from "@/lib/db/billing-writes";
 import type { PlanEndingStripe } from "./end-plan";
 import type { StripeKeyMode } from "./stripe-catalog";
-import { planEndingStripeForServer, stripeForServer } from "./stripe-client";
+import { isPreviewDeployment, planEndingStripeForServer, stripeForServer } from "./stripe-client";
 import type { SyncDeps } from "./sync";
 
 /** What a real request is handed: what every sync and checkout needs, and what only Stripe's own messages need beside it. */
@@ -36,6 +36,11 @@ export interface BillingServerDeps extends SyncDeps {
   mode: StripeKeyMode;
   /** The four requests that end a plan (plan 29-04). Kept out of what a sync or a checkout is handed. */
   ending: PlanEndingStripe;
+  /**
+   * True on a Preview deployment (29-REVIEW WR-01). There an account that has a customer at Stripe is never deleted:
+   * `endPlanForOwner` refuses, because a Preview's key cannot see a live plan to end it.
+   */
+  previewDeployment: boolean;
 }
 
 /** The name and email of the shaper a Stripe customer belongs to, asked of the account's record and then of Clerk. */
@@ -63,5 +68,6 @@ export function billingDepsForServer(): BillingServerDeps | null {
     }),
     mode: made.mode,
     ending,
+    previewDeployment: isPreviewDeployment(),
   };
 }

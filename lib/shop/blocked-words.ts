@@ -10,6 +10,11 @@
  * ordinary one (Classic, Scunthorpe, Spoon, Cockatoo) is left alone while a disguised one (`Sh1t Stick`,
  * `a$$ hat`) is caught. The strongest words are also refused with an ordinary ending on them, and three
  * of them anywhere inside a word (quick 261228-f4z).
+ *
+ * A doubled letter does not get one of the strongest words past the check either (29-REVIEW WR-06):
+ * `Fuuck`, `Shiit`, `Cuunt`, `Asshoole`. That squeeze is tried against the strongest words and their
+ * forms ONLY, never against the whole list, where it would refuse an honest name for an entry that
+ * squeezes down to an ordinary word.
  */
 
 import { BLOCKED_WORDS, HONEST_FORMS, STRONG_ANYWHERE, STRONG_WITH_ENDINGS } from "./blocked-words.list";
@@ -99,9 +104,12 @@ function buildIndex(entries: readonly string[]): {
   return { words, stretchedWords, phrases };
 }
 
+/** The honest forms, as a set: never made into a strong form, and never refused for a doubled letter. */
+const HONEST: ReadonlySet<string> = new Set(HONEST_FORMS);
+
 /** Every form of the strong words, written out, with the honest ones taken back out. */
 function strongForms(): string[] {
-  const honest = new Set(HONEST_FORMS);
+  const honest = HONEST;
   return STRONG_WITH_ENDINGS.flatMap(([word, ...spellings]) => [
     word,
     ...ENDINGS_ON_THE_WORD.map((ending) => word + ending),
@@ -109,18 +117,26 @@ function strongForms(): string[] {
   ]).filter((form) => !honest.has(form));
 }
 
-// Both are built once, when the file loads.
-const INDEX = buildIndex([...BLOCKED_WORDS, ...strongForms()]);
+// All of these are built once, when the file loads.
+const STRONG_FORMS = strongForms();
+const INDEX = buildIndex([...BLOCKED_WORDS, ...STRONG_FORMS]);
 const SQUEEZED_ANYWHERE = STRONG_ANYWHERE.map(collapseAll);
+/** The strongest words and their forms alone, each with every repeat squeezed to one letter. Never the whole list. */
+const STRONG_SQUEEZED: ReadonlySet<string> = new Set(STRONG_FORMS.map((form) => collapseAll(normaliseName(form))));
 
 /**
  * True when a name holds a blocked word or phrase as a whole word, a strong word with an ordinary
  * ending, or one of STRONG_ANYWHERE inside any word. Never throws: a non-string, an empty string and a
  * string of blanks all answer false.
  *
- * A word stretched on purpose (`Shiiit`, `Fuuuuck`) is also tried with every repeat squeezed to one
- * letter; a word that was not stretched is not, so an ordinary word such as `as` or `bob` never
- * collides with an entry squeezed down to match it.
+ * A word stretched on purpose (`Shiiit`, `Fuuuuck`) is also tried against the whole list with every
+ * repeat squeezed to one letter; a word that was not stretched is not, so an ordinary word such as
+ * `as` or `bob` never collides with an entry squeezed down to match it.
+ *
+ * The strongest words are held harder (29-REVIEW WR-06), because one doubled letter used to be enough
+ * to get past: every word is squeezed and looked through for the three words refused anywhere, and a
+ * word with any doubled letter is squeezed and tried against the strongest words' own forms, unless it
+ * is one of HONEST_FORMS as written. No other entry of the list is ever matched this way.
  */
 export function isBlockedName(value: unknown): boolean {
   const folded = foldName(value);
@@ -133,10 +149,14 @@ export function isBlockedName(value: unknown): boolean {
   for (const word of folded.split(" ")) {
     const cut = collapseRuns(word);
     if (INDEX.words.has(cut) || STRONG_ANYWHERE.some((strong) => cut.includes(strong))) return true;
-    if (/([a-z])\1\1/.test(word)) {
-      const squeezed = collapseAll(word);
-      if (INDEX.stretchedWords.has(squeezed) || SQUEEZED_ANYWHERE.some((strong) => squeezed.includes(strong))) return true;
-    }
+    const squeezed = collapseAll(word);
+    // The three refused anywhere: no honest word holds one, squeezed or not, so every word is looked through.
+    if (SQUEEZED_ANYWHERE.some((strong) => squeezed.includes(strong))) return true;
+    // The other strongest words and their forms: a doubled letter anywhere in the word no longer hides one.
+    // An honest form as it is written (Twatt, the village) is let past.
+    if (/([a-z])\1/.test(word) && !HONEST.has(cut) && STRONG_SQUEEZED.has(squeezed)) return true;
+    // The whole list: only for a word stretched on purpose, three of a letter or more.
+    if (/([a-z])\1\1/.test(word) && INDEX.stretchedWords.has(squeezed)) return true;
   }
   return false;
 }

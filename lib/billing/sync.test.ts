@@ -57,6 +57,58 @@ describe("syncFromStripe: what Stripe says is what is stored", () => {
     expect(fake.calls.indexOf("stripe.listSubscriptions")).toBeLessThan(fake.calls.indexOf("store.writePaidFacts"));
   });
 
+  // 29-REVIEW WR-04: the stamp used to be taken before the record was read, so a read that was slow to find its
+  // record carried an older stamp than the answer it held.
+  it("the time is noted after the record is read and just before Stripe is asked, with nothing between", async () => {
+    const { fake, customerId, row } = account();
+    fake.stripe.addSubscription(customerId);
+    const order: string[] = [];
+    const { store, stripe, now } = fake.deps;
+    const deps: SyncDeps = {
+      ...fake.deps,
+      now: () => {
+        order.push("now");
+        return now();
+      },
+      store: { ...store, rowOfCustomer: async (id) => (order.push("record"), store.rowOfCustomer(id)), writePaidFacts: async (...args) => (order.push("write"), store.writePaidFacts(...args)) },
+      stripe: { ...stripe, listSubscriptions: async (id) => (order.push("stripe"), stripe.listSubscriptions(id)) },
+    };
+    const stamp = fake.clock.peek();
+    await syncFromStripe(deps, customerId);
+    expect(order).toEqual(["record", "now", "stripe", "write"]);
+    // One reading of the clock, and it is the time written.
+    expect(row().billingSyncedAt).toEqual(stamp);
+  });
+
+  it("a read that was slow to find its record is stamped when it asks Stripe, so the fresher answer it holds is the one kept", async () => {
+    const { fake, customerId, row } = account();
+    const plan = fake.stripe.addSubscription(customerId);
+    // The slow read begins first, and waits on the record.
+    let letRecordGo: () => void = () => undefined;
+    const waiting = new Promise<void>((letGo) => (letRecordGo = letGo));
+    const { store } = fake.deps;
+    const slow: SyncDeps = { ...fake.deps, store: { ...store, rowOfCustomer: async (id) => (await waiting, store.rowOfCustomer(id)) } };
+    const first = syncFromStripe(slow, customerId);
+
+    // A second read begins after it, asks Stripe while the plan is still active, and is written.
+    expect(await syncFromStripe(fake.deps, customerId)).toMatchObject({ kind: "synced", written: true });
+    expect(row()).toMatchObject({ paidStatus: "active" });
+
+    // The plan ends at Stripe. Only now does the slow read find its record and ask Stripe: it holds the newer answer.
+    Object.assign(plan, { status: "canceled", ended_at: seconds(fake.clock.peek()) });
+    letRecordGo();
+    expect(await first).toMatchObject({ kind: "synced", written: true });
+    expect(row()).toMatchObject({ paidStatus: "canceled", paidPlanCount: 0 });
+  });
+
+  it("an account with no record never reads the clock or Stripe", async () => {
+    const fake = fakeBilling();
+    const now = vi.fn(fake.deps.now);
+    expect(await syncFromStripe({ ...fake.deps, now }, "cus_nobody_at_all")).toEqual({ kind: "no-record" });
+    expect(now).not.toHaveBeenCalled();
+    expect(fake.calls).toEqual(["store.rowOfCustomer"]);
+  });
+
   it("asks Stripe once and writes once", async () => {
     const { fake, customerId } = account();
     fake.stripe.addSubscription(customerId);
@@ -220,6 +272,36 @@ describe("more than one plan", () => {
     const outcome = await syncFromStripe(fake.deps, customerId);
     expect(row()).toMatchObject({ paidTier: "high", paidPlanCount: 2 });
     expect(outcome).toMatchObject({ kind: "synced", liveCount: 2 });
+  });
+
+  // 29-REVIEW WR-03.
+  it("a paid plan beside a higher one whose first payment was never finished: the paid one governs, the shaper stays unlocked, and the founder gets no two-plans note", async () => {
+    const { fake, customerId, row } = account();
+    const paid = fake.stripe.addSubscription(customerId, { lookupKey: "low_month" });
+    await syncFromStripe(fake.deps, customerId);
+    fake.notes.length = 0;
+    fake.clock.advance(DAY);
+    fake.stripe.addSubscription(customerId, { lookupKey: "high_month", status: "incomplete", latest_invoice: { status: "open", created: seconds(fake.clock.peek()) } });
+
+    const outcome = await syncFromStripe(fake.deps, customerId);
+    expect(row()).toMatchObject({ stripeSubscriptionId: paid.id, paidTier: "low", paidStatus: "active", paidPlanCount: 1 });
+    expect(outcome).toMatchObject({ kind: "synced", liveCount: 1 });
+    expect(outcome.kind === "synced" && outcome.standing?.tier).toBe("low");
+    expect(fake.notes).toEqual([]);
+  });
+
+  it("a paid plan beside a higher one Stripe gave up charging: the paid one governs, and the founder is told of two plans", async () => {
+    const { fake, customerId, row } = account();
+    const paid = fake.stripe.addSubscription(customerId, { lookupKey: "low_month" });
+    await syncFromStripe(fake.deps, customerId);
+    fake.notes.length = 0;
+    fake.clock.advance(DAY);
+    fake.stripe.addSubscription(customerId, { lookupKey: "high_month", status: "unpaid", latest_invoice: { status: "open", created: seconds(fake.clock.peek()) } });
+
+    const outcome = await syncFromStripe(fake.deps, customerId);
+    expect(row()).toMatchObject({ stripeSubscriptionId: paid.id, paidTier: "low", paidStatus: "active", paidPlanCount: 2 });
+    expect(outcome.kind === "synced" && outcome.standing?.tier).toBe("low");
+    expect(fake.notes.map((note) => note.change.kind)).toEqual(["two-plans"]);
   });
 
   it("an ended plan beside a live one: the live one governs", async () => {

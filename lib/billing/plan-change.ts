@@ -24,7 +24,8 @@
  *
  * A refund and a disputed charge are told too, but they are not found here: Stripe's own message says so, and the
  * webhook sends those two notes itself (`lib/billing/webhook.ts`). `PlanChange` carries all six kinds so the note has
- * one shape to put into words.
+ * one shape to put into words. Those two also carry what became of the plan the charge paid for (`ChargePlanFate`),
+ * because the note must never say a plan was ended when none was (29-REVIEW CR-01).
  *
  * No Stripe SDK, no database, no clock.
  */
@@ -35,6 +36,13 @@ import type { BillingInterval, Tier } from "./stripe-catalog";
 /** What happened to a plan that the founder is told about. */
 export type PlanChangeKind = "new-plan" | "moved-up" | "cancelled" | "two-plans" | "refunded" | "disputed";
 
+/**
+ * What became of the plan a refunded or disputed charge paid for. "ended": this message ended it. "already-ended": the
+ * plan was found and had ended before. "not-found": no plan could be found for the charge, so NOTHING was ended and a
+ * plan may still be running and charging.
+ */
+export type ChargePlanFate = "ended" | "already-ended" | "not-found";
+
 /** One thing to tell the founder. The tier and how often it is paid are the plan's own, or null where they are not known. */
 export interface PlanChange {
   kind: PlanChangeKind;
@@ -44,6 +52,8 @@ export interface PlanChange {
   endsAt?: Date | null;
   /** For a refund: true when a refund had been noticed on this account before this one. */
   refundedBefore?: boolean;
+  /** For a refund or a dispute: what became of the plan the charge paid for. Left out, a note reads it as "not-found". */
+  planFate?: ChargePlanFate;
 }
 
 /** The stored copy of a plan, as far as a change is judged by. Every value is as the record holds it. */

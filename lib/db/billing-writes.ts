@@ -53,7 +53,10 @@ export interface BillingRow {
   paidPlanCount: number | null;
 }
 
-/** The copy of a plan to write: Stripe's facts, and how many live plans the customer has (one is right). */
+/**
+ * The copy of a plan to write: Stripe's facts, and how many live plans the customer has (one is right). The count is
+ * the sync's (`countedPlans` in `lib/billing/plan-state.ts`): a first payment never finished is not a second plan.
+ */
 export interface PaidFactsToWrite {
   subscriptionId: string | null;
   tier: string | null;

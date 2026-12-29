@@ -143,6 +143,10 @@ export type PlanEndingOutcome = "nothing-to-end" | "ended" | "not-ended";
  * - A customer, on a server with no usable key: `not-ended`.
  * - A customer, and Stripe fails or can't be reached: `not-ended`. The error is swallowed here and
  *   never logged, because it can carry the account's or the customer's id.
+ * - A customer, on a Preview deployment: `not-ended`, always. A Preview reads the live site's
+ *   database with at most a test key, which cannot see a live plan (29-REVIEW WR-01).
+ * - A customer Stripe says it does not know, while the account's record still holds a live plan:
+ *   `not-ended`. That answer is what a key of the wrong kind gets, so it is not taken for "gone".
  * - Otherwise every plan the account holds is ended and its open checkouts are closed: `ended`.
  *
  * A record that could not be READ rejects, as a failed delete always has: it is never taken for an

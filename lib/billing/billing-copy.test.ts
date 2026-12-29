@@ -295,6 +295,12 @@ describe("the notes and the refusals", () => {
     expect(BILLING_COPY.refusals.havePlan).toBe("You already have a plan, and it's unlocked.");
   });
 
+  it("a first payment that was never finished says nothing was charged and when to try again (29-REVIEW WR-02)", () => {
+    expect(BILLING_COPY.refusals.unfinished).toBe("Your last payment wasn't finished, so you weren't charged. Stripe is still closing it. Please try again in a few minutes.");
+    // It sends nobody to Your plan: that page has nothing to fix for a payment that was never finished.
+    expect(BILLING_COPY.refusals.unfinished).not.toMatch(/Your plan|Update/);
+  });
+
   it("a session that ended while the window was open says to sign in again", () => {
     expect(BILLING_COPY.refusals.signedOut).toBe("You've been signed out. Sign in and choose your plan again.");
   });

@@ -26,6 +26,8 @@
  * - `card-failed`: the lower plan by the month whose card failed two days ago, kept until the day to fix it by.
  * - `stopped` (plan 29-05): the same plan whose card failed twenty days ago and was never fixed. Stripe has not yet
  *   cancelled it, and nothing is in force.
+ * - `unfinished` (29-REVIEW WR-02): a first payment that was never finished, which Stripe has not closed yet. Stripe's
+ *   word for it is `incomplete`, nothing is in force, and a press on Continue to Payment is told so.
  * - `no-key`: a server with no Stripe key, where payment is not open.
  *
  * The dates are counted from the start of today (by the world clock), so a choice reads the same all day and never
@@ -75,8 +77,9 @@ export const BILLING_STAND_IN_CHOICES = {
   cancelling: { tier: "low", interval: "month", state: "cancelling" },
   "card-failed": { tier: "low", interval: "month", state: "card-failed" },
   stopped: { tier: "low", interval: "month", state: "stopped" },
+  unfinished: "unfinished",
   "no-key": "no-key",
-} as const satisfies Record<string, StandInPlan | "no-key" | null>;
+} as const satisfies Record<string, StandInPlan | "unfinished" | "no-key" | null>;
 
 export type BillingStandInChoice = keyof typeof BILLING_STAND_IN_CHOICES;
 
@@ -132,6 +135,8 @@ const NO_FACTS: BillingStandInFacts = Object.freeze({
 export function billingStandInFacts(choice: BillingStandInChoice, now: Date): BillingStandInFacts {
   const plan = BILLING_STAND_IN_CHOICES[choice];
   if (plan === null || plan === "no-key") return { ...NO_FACTS };
+  // Stripe's own word for a plan whose first payment never went through. No tier was ever paid for, so none is held.
+  if (plan === "unfinished") return { ...NO_FACTS, paidStatus: "incomplete" };
 
   const today = Math.floor(now.getTime() / DAY_MS) * DAY_MS;
   const daysFromToday = (days: number) => new Date(today + days * DAY_MS);
@@ -158,17 +163,21 @@ export function billingStandInStanding(choice: BillingStandInChoice, now: Date):
 }
 
 /** What the stand-in says about a press on the agreement window's button. */
-export type BillingStandInCheckout = "unknown-plan" | "not-agreed" | "words-changed" | "go";
+export type BillingStandInCheckout = "unknown-plan" | "not-agreed" | "words-changed" | "unfinished" | "go";
 
 /**
  * The checks a real press must pass before Stripe is asked for anything, in the real order (`startCheckoutFor`'s first
  * three lines): the plan is one of the four on offer, the box is ticked, the words are this build's.
  * `billing-stand-in.test.ts` asks the real code the same questions and holds the answers equal.
+ *
+ * Then, as on the real road, what Stripe holds: with the `unfinished` choice the press is told the last payment was
+ * never finished, and goes nowhere. Every other choice goes on.
  */
-export function billingStandInCheckout(input: { lookupKey: unknown; agreed: unknown; wordsVersion: unknown }): BillingStandInCheckout {
+export function billingStandInCheckout(input: { lookupKey: unknown; agreed: unknown; wordsVersion: unknown; choice?: BillingStandInChoice }): BillingStandInCheckout {
   if (offeredPlanOf(input.lookupKey) === null) return "unknown-plan";
   if (input.agreed !== true) return "not-agreed";
   if (input.wordsVersion !== AGREEMENT_WORDS_VERSION) return "words-changed";
+  if (input.choice === "unfinished") return "unfinished";
   return "go";
 }
 

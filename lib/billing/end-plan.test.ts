@@ -26,7 +26,7 @@ function account() {
 }
 
 /** What the two functions are handed: the sync's own dependencies and the four requests that end a plan. */
-const ends = (fake: ReturnType<typeof fakeBilling>) => ({ ...fake.deps, ending: fake.ending });
+const ends = (fake: ReturnType<typeof fakeBilling>, previewDeployment = false) => ({ ...fake.deps, ending: fake.ending, previewDeployment });
 
 /** Only what was asked of Stripe to end a plan, in order. */
 const endingCalls = (calls: string[]) => calls.filter((call) => /chargeOf|subscriptionOfCharge|planOf|cancelSubscriptionNow/.test(call));
@@ -37,7 +37,7 @@ describe("endPlanOfCharge: the plan a charge paid for is ended, and only that on
     const plan = fake.stripe.addSubscription(customerId);
     const charge = fake.stripe.addCharge(customerId, { subscription: plan });
 
-    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "ended", subscriptionId: plan.id, tier: "low", interval: "month" });
+    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "ended", planFound: true, subscriptionId: plan.id, tier: "low", interval: "month" });
     expect(plan.status).toBe("canceled");
     expect(plan.ended_at).not.toBeNull();
     expect(endingCalls(fake.calls)).toEqual(["stripe.subscriptionOfCharge", "stripe.planOf", "stripe.cancelSubscriptionNow"]);
@@ -55,7 +55,7 @@ describe("endPlanOfCharge: the plan a charge paid for is ended, and only that on
     const { fake, customerId } = account();
     const plan = fake.stripe.addSubscription(customerId);
     const charge = fake.stripe.addCharge(customerId, { subscription: null, paymentIntent: null });
-    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "nothing-to-end", subscriptionId: null, tier: null, interval: null });
+    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "nothing-to-end", planFound: false, subscriptionId: null, tier: null, interval: null });
     expect(endingCalls(fake.calls)).toEqual([]);
     expect(plan.status).toBe("active");
   });
@@ -64,7 +64,7 @@ describe("endPlanOfCharge: the plan a charge paid for is ended, and only that on
     const { fake, customerId } = account();
     const plan = fake.stripe.addSubscription(customerId);
     const charge = fake.stripe.addCharge(customerId, { subscription: null });
-    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "nothing-to-end", subscriptionId: null, tier: null, interval: null });
+    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "nothing-to-end", planFound: false, subscriptionId: null, tier: null, interval: null });
     expect(endingCalls(fake.calls)).toEqual(["stripe.subscriptionOfCharge"]);
     expect(plan.status).toBe("active");
   });
@@ -73,7 +73,7 @@ describe("endPlanOfCharge: the plan a charge paid for is ended, and only that on
     const { fake, customerId } = account();
     const plan = fake.stripe.addSubscription(customerId, { status });
     const charge = fake.stripe.addCharge(customerId, { subscription: plan });
-    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "nothing-to-end", subscriptionId: plan.id, tier: "low", interval: "month" });
+    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "nothing-to-end", planFound: true, subscriptionId: plan.id, tier: "low", interval: "month" });
     expect(endingCalls(fake.calls)).toEqual(["stripe.subscriptionOfCharge", "stripe.planOf"]);
   });
 
@@ -85,12 +85,12 @@ describe("endPlanOfCharge: the plan a charge paid for is ended, and only that on
     expect((await endPlanOfCharge(ends(fake), charge)).outcome).toBe("nothing-to-end");
   });
 
-  it("a plan Stripe no longer has counts as done", async () => {
+  it("a plan Stripe cannot show ends nothing, and is told apart from one that had already ended: no plan was found", async () => {
     const { fake, customerId } = account();
     const plan = fake.stripe.addSubscription(customerId);
     const charge = fake.stripe.addCharge(customerId, { subscription: plan });
     fake.stripe.subscriptions.length = 0;
-    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "nothing-to-end", subscriptionId: plan.id, tier: null, interval: null });
+    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "nothing-to-end", planFound: false, subscriptionId: plan.id, tier: null, interval: null });
     expect(endingCalls(fake.calls)).toEqual(["stripe.subscriptionOfCharge", "stripe.planOf"]);
   });
 
@@ -107,7 +107,7 @@ describe("endPlanOfCharge: the plan a charge paid for is ended, and only that on
         return cancel(id);
       },
     };
-    expect(await endPlanOfCharge({ ending: racing }, charge)).toEqual({ outcome: "nothing-to-end", subscriptionId: plan.id, tier: "low", interval: "month" });
+    expect(await endPlanOfCharge({ ending: racing }, charge)).toEqual({ outcome: "nothing-to-end", planFound: true, subscriptionId: plan.id, tier: "low", interval: "month" });
   });
 
   it.each([["subscriptionOfCharge"], ["planOf"], ["cancelSubscriptionNow"]] as const)(
@@ -130,7 +130,7 @@ describe("endPlanOfCharge: the plan a charge paid for is ended, and only that on
     await syncFromStripe(fake.deps, customerId);
     expect(row()).toMatchObject({ paidTier: "high", paidPlanCount: 2 });
 
-    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "ended", subscriptionId: refunded.id, tier: "high", interval: "month" });
+    expect(await endPlanOfCharge(ends(fake), charge)).toEqual({ outcome: "ended", planFound: true, subscriptionId: refunded.id, tier: "high", interval: "month" });
     expect(refunded.status).toBe("canceled");
     expect(kept.status).toBe("active");
     expect(kept.ended_at).toBeNull();
@@ -221,13 +221,56 @@ describe("endPlanForOwner: an account that is going away ends everything it has 
     expect(fake.calls.filter((call) => call.startsWith("stripe."))).toEqual([]);
   });
 
-  it("a customer Stripe no longer has counts as done", async () => {
+  it("a customer Stripe no longer has counts as done, on a record that holds no live plan", async () => {
     const { fake, customerId } = account();
     fake.stripe.addSubscription(customerId);
     fake.stripe.loseCustomer(customerId);
     expect(await endPlanForOwner(ends(fake), USER)).toEqual({ kind: "done", plansEnded: 0, checkoutsExpired: 0 });
     expect(fake.calls).not.toContain("stripe.cancelSubscriptionNow");
     expect(fake.calls).not.toContain("stripe.openCheckoutSessions");
+  });
+
+  it.each([null, "canceled", "incomplete_expired", "paused"])("the same when the record's plan is %s: there is nothing that could still charge", async (paidStatus) => {
+    const { fake, customerId, row } = account();
+    row().paidStatus = paidStatus;
+    fake.stripe.loseCustomer(customerId);
+    expect(await endPlanForOwner(ends(fake), USER)).toEqual({ kind: "done", plansEnded: 0, checkoutsExpired: 0 });
+  });
+
+  // 29-REVIEW WR-01: "no such customer" is also what Stripe says to a key of the other kind.
+  it.each([...LIVE_STATUSES])("Stripe does not know the customer and the record still says the plan is %s: refused, so the account is not closed", async (paidStatus) => {
+    const { fake, customerId, row } = account();
+    const plan = fake.stripe.addSubscription(customerId);
+    row().paidStatus = paidStatus;
+    fake.stripe.loseCustomer(customerId);
+    await expect(endPlanForOwner(ends(fake), USER)).rejects.toThrow("plan not ended");
+    expect(plan.status).toBe("active");
+    expect(fake.calls).not.toContain("stripe.cancelSubscriptionNow");
+  });
+
+  it("what is thrown then names no account and no customer", async () => {
+    const { fake, customerId, row } = account();
+    row().paidStatus = "active";
+    fake.stripe.loseCustomer(customerId);
+    const thrown = await endPlanForOwner(ends(fake), USER).catch((error: unknown) => error);
+    expect(String(thrown)).not.toContain(customerId);
+    expect(String(thrown)).not.toContain(USER);
+  });
+
+  it("on a Preview deployment an account with a customer at Stripe is refused, and Stripe is never asked", async () => {
+    const { fake, customerId } = account();
+    const plan = fake.stripe.addSubscription(customerId);
+    fake.calls.length = 0;
+    await expect(endPlanForOwner(ends(fake, true), USER)).rejects.toThrow("plan not ended");
+    expect(fake.calls.filter((call) => call.startsWith("stripe."))).toEqual([]);
+    expect(plan.status).toBe("active");
+  });
+
+  it("on a Preview deployment an account with no customer at Stripe has nothing to end, as anywhere", async () => {
+    const fake = fakeBilling();
+    expect(await endPlanForOwner(ends(fake, true), USER)).toEqual({ kind: "no-customer" });
+    fake.store.addRow(USER);
+    expect(await endPlanForOwner(ends(fake, true), USER)).toEqual({ kind: "no-customer" });
   });
 
   it("another account's plans and checkouts are left alone", async () => {
@@ -313,6 +356,75 @@ describe("the four real requests, against a pretend SDK client", () => {
   ])("%s", async (_name, data, expected) => {
     const ending = planEndingStripeOn(pretendClient({ invoicePayments: { list: async () => ({ data }) } }));
     expect(await ending.subscriptionOfCharge("pi_test_1")).toBe(expected);
+  });
+
+  // 29-REVIEW WR-05. Every shape above was written by hand to suit the lookup. This one was not: the file is what
+  // Stripe's sandbox really answered when asked for the bill a payment paid (API version as the app pins it), with
+  // its ids replaced by made-up ones and nothing else changed. The real lookup is run over it.
+  describe("the charge-to-plan lookup over Stripe's own answer (29-REVIEW WR-05)", () => {
+    type Answer = { object: string; data: Record<string, unknown>[]; has_more: boolean; url: string };
+    const real = (): Answer => JSON.parse(readFileSync(resolve(process.cwd(), "lib/billing/__fixtures__/invoice-payment-answer.json"), "utf8"));
+    /** The real answer with one thing about its bill changed. */
+    const withBill = (change: (bill: Record<string, unknown>) => unknown): Answer => {
+      const answer = real();
+      answer.data[0].invoice = change(answer.data[0].invoice as Record<string, unknown>);
+      return answer;
+    };
+    const lookedUp = (answer: Answer) => planEndingStripeOn(pretendClient({ invoicePayments: { list: async () => answer } })).subscriptionOfCharge("pi_example_payment");
+
+    it("the file is Stripe's list of invoice payments, one of them, with the bill sent along whole", () => {
+      const answer = real();
+      expect(answer).toMatchObject({ object: "list", has_more: false, url: "/v1/invoice_payments" });
+      expect(answer.data).toHaveLength(1);
+      expect(answer.data[0]).toMatchObject({
+        object: "invoice_payment",
+        status: "paid",
+        payment: { type: "payment_intent", payment_intent: "pi_example_payment" },
+        invoice: { object: "invoice", id: "in_example_bill", parent: { type: "subscription_details", subscription_details: { subscription: "sub_example_plan" } } },
+      });
+      // No real id is kept in it: every id is one of the made-up ones.
+      const ids = readFileSync(resolve(process.cwd(), "lib/billing/__fixtures__/invoice-payment-answer.json"), "utf8").match(/"(?:inpay|pi|in|sub|cus|ch)_[^"]*"/g);
+      expect(ids).toEqual(['"inpay_example_payment"', '"pi_example_payment"', '"in_example_bill"', '"sub_example_plan"']);
+    });
+
+    it("the real lookup finds the plan in it", async () => {
+      expect(await lookedUp(real())).toBe("sub_example_plan");
+    });
+
+    it("the question the app asks names the payment the way Stripe's own answer does", async () => {
+      const list = vi.fn(async () => real());
+      await planEndingStripeOn(pretendClient({ invoicePayments: { list } })).subscriptionOfCharge("pi_example_payment");
+      expect(list).toHaveBeenCalledExactlyOnceWith({ payment: real().data[0].payment, expand: ["data.invoice"], limit: 100 });
+    });
+
+    it.each<[string, () => Answer]>([
+      ["Stripe lists no bill for the payment", () => ({ ...real(), data: [] })],
+      ["the bill was not sent along whole, only its id", () => withBill((bill) => bill.id)],
+      ["the bill has no parent: a one-off bill, no plan's", () => withBill((bill) => ({ ...bill, parent: null }))],
+      ["the bill's parent is a quote, with no plan's details", () => withBill((bill) => ({ ...bill, parent: { type: "quote_details", quote_details: { quote: "qt_example_quote" }, subscription_details: null } }))],
+      ["the plan's details name no plan", () => withBill((bill) => ({ ...bill, parent: { type: "subscription_details", quote_details: null, subscription_details: { metadata: {}, subscription: null } } }))],
+      ["the bill was deleted", () => withBill((bill) => ({ id: bill.id, object: "invoice", deleted: true }))],
+      ["the plan sits on the bill itself, where Stripe kept it before bills had a parent: that older shape is not read", () => withBill((bill) => ({ ...bill, parent: undefined, subscription: "sub_example_plan" }))],
+    ])("the same answer, but %s: no plan is found", async (_name, answer) => {
+      expect(await lookedUp(answer())).toBeNull();
+    });
+
+    it("a plan sent along whole in the same answer is read by its id", async () => {
+      const whole = withBill((bill) => ({ ...bill, parent: { type: "subscription_details", quote_details: null, subscription_details: { metadata: {}, subscription: { id: "sub_example_plan", object: "subscription" } } } }));
+      expect(await lookedUp(whole)).toBe("sub_example_plan");
+    });
+
+    it("a refund of that payment ends the plan the answer names, through the real lookup", async () => {
+      const { fake, customerId, row } = account();
+      const plan = fake.stripe.addSubscription(customerId, { id: "sub_example_plan" });
+      await syncFromStripe(fake.deps, customerId);
+      const lookup = planEndingStripeOn(pretendClient({ invoicePayments: { list: async () => real() } }));
+      const ending = { ...fake.ending, subscriptionOfCharge: lookup.subscriptionOfCharge };
+      const ended = await endPlanOfCharge({ ending }, { id: "ch_example_charge", customer: customerId, paymentIntent: "pi_example_payment", refunded: true });
+      expect(ended).toMatchObject({ outcome: "ended", planFound: true, subscriptionId: plan.id });
+      await syncFromStripe(fake.deps, customerId);
+      expect(row()).toMatchObject({ paidStatus: "canceled", paidPlanCount: 0 });
+    });
   });
 
   it("a plan is read by its id, cut down as the sync reads one; a plan Stripe does not have is null; any other failure is thrown", async () => {

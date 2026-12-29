@@ -27,6 +27,14 @@
  * can neither lose the note nor send it twice. The note says whether this account was refunded before. A dispute's
  * note is sent only by the delivery that ended the plan. A note that cannot be sent changes nothing else.
  *
+ * **The note says what really became of the plan** (29-REVIEW CR-01). One of three things: this message ended it; it
+ * was found and had already ended; or no plan could be found for the charge, so NO PLAN WAS ENDED and one may still be
+ * running and charging. The third is the one the founder must act on: a refund's note says so in its subject, a
+ * dispute sends a note of its own for it, and each delivery that finds it writes an error line. A dispute whose plan
+ * had already ended sends no note. A dispute's "no plan was found" note has no stored mark to make it once only, so it
+ * is sent after the read of Stripe, by the delivery that is answered 200: a delivery that fails and comes again does
+ * not send it twice. Stripe delivering one answered message twice over, which it rarely does, would send it twice.
+ *
  * **Answers.** 400 "Webhook refused" for everything turned away, the same words whatever was wrong, so a stranger
  * probing the address learns nothing. 200 for a message that was acted on or ignored. 500 "Webhook failed" when the
  * read of Stripe, the write or the ending of a plan failed, which asks Stripe to send the message again; it retries
@@ -40,7 +48,7 @@
  */
 
 import type { ChargeLike, EndedPlan } from "./end-plan";
-import type { PlanChange } from "./plan-change";
+import type { ChargePlanFate, PlanChange } from "./plan-change";
 import type { StripeKeyMode } from "./stripe-catalog";
 
 export type StripeWebhookLogLevel = "info" | "warn" | "error";
@@ -202,6 +210,19 @@ async function tell(deps: StripeWebhookDeps, change: PlanChange, stripeCustomerI
   }
 }
 
+/** What became of the plan a charge paid for, as the founder's note and the log say it. */
+function fateOf(ended: EndedPlan): ChargePlanFate {
+  if (ended.outcome === "ended") return "ended";
+  return ended.planFound ? "already-ended" : "not-found";
+}
+
+/** The end of the last log line of a refund or a dispute that went through, by what became of the plan. */
+const DONE_LINES: Readonly<Record<ChargePlanFate, string>> = Object.freeze({
+  ended: "the plan the charge paid for was ended and the customer's plan was read from Stripe again",
+  "already-ended": "the plan the charge paid for had already ended; the customer's plan was read from Stripe again",
+  "not-found": "no plan was ended; the customer's plan was read from Stripe again",
+});
+
 /**
  * A charge refunded, or disputed with the buyer's bank. See the header. `charge.refunded` carries the charge, and its
  * customer, itself; `charge.dispute.created` names only the charge, which is then read from Stripe.
@@ -260,6 +281,7 @@ async function handleRefundOrDispute(message: StripeMessage, deps: StripeWebhook
   }
 
   let ended: EndedPlan;
+  let planFate: ChargePlanFate;
   try {
     if (!(await deps.knownCustomer(stripeCustomerId))) {
       deps.log("info", `Stripe webhook: ${type}, about a customer no account here holds; nothing was written`);
@@ -267,13 +289,22 @@ async function handleRefundOrDispute(message: StripeMessage, deps: StripeWebhook
     }
 
     ended = await deps.endPlanOfCharge(charge);
+    planFate = fateOf(ended);
+
+    // The one outcome somebody must act on: money went back, or is disputed, and no plan was ended. Said in the log by
+    // every delivery that finds it, before anything later can fail.
+    if (planFate === "not-found") {
+      deps.log("error", `Stripe webhook: ${type}, NO PLAN WAS ENDED: no plan could be found for the charge, so one may still be running; look at the customer in Stripe`);
+    }
 
     if (refundedAt !== null) {
       // Kept after the plan is ended and before the read of Stripe. Only the delivery that newly keeps it tells the founder.
       const noted = await deps.noteRefund(stripeCustomerId, refundedAt);
-      if (noted !== null) await tell(deps, { kind: "refunded", tier: ended.tier, interval: ended.interval, refundedBefore: noted.before !== null }, stripeCustomerId);
-    } else if (ended.outcome === "ended") {
-      await tell(deps, { kind: "disputed", tier: ended.tier, interval: ended.interval }, stripeCustomerId);
+      if (noted !== null) {
+        await tell(deps, { kind: "refunded", tier: ended.tier, interval: ended.interval, refundedBefore: noted.before !== null, planFate }, stripeCustomerId);
+      }
+    } else if (planFate === "ended") {
+      await tell(deps, { kind: "disputed", tier: ended.tier, interval: ended.interval, planFate }, stripeCustomerId);
     }
   } catch {
     // Never log the caught error or its message. See the header.
@@ -287,12 +318,12 @@ async function handleRefundOrDispute(message: StripeMessage, deps: StripeWebhook
     return textResponse(STRIPE_WEBHOOK_BODIES.failed, 500);
   }
 
-  deps.log(
-    "info",
-    ended.outcome === "ended"
-      ? `Stripe webhook: ${type}, the plan the charge paid for was ended and the customer's plan was read from Stripe again`
-      : `Stripe webhook: ${type}, there was no plan left to end; the customer's plan was read from Stripe again`,
-  );
+  // A dispute with no plan found: told here, by the delivery that is answered 200. See the header for why not sooner.
+  if (refundedAt === null && planFate === "not-found") {
+    await tell(deps, { kind: "disputed", tier: ended.tier, interval: ended.interval, planFate }, stripeCustomerId);
+  }
+
+  deps.log("info", `Stripe webhook: ${type}, ${DONE_LINES[planFate]}`);
   return textResponse(STRIPE_WEBHOOK_BODIES.received, 200);
 }
 

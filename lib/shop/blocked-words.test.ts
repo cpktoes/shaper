@@ -296,6 +296,62 @@ describe("quick 261228-f4z: the forms of the strongest words are refused", () =>
   });
 });
 
+describe("29-REVIEW WR-06: a doubled letter no longer gets one of the strongest words past the check", () => {
+  // The five names the code review ran against the check as it stood: every one of them passed as a clean name.
+  it.each(["Fuuck Stick", "Fucck Stick", "Shiit Stick", "Asshoole", "Cuunt"])("refuses %s", (name) => {
+    expect(isBlockedName(name)).toBe(true);
+  });
+
+  it.each(["FUUCK", "Fuckk", "Motherfuucker", "Assholle", "Aasshole", "Jiizz", "Shiit", "Shitt", "Shiithead", "Biitch", "Bitchh", "Whoore", "Sluut", "Cunnt", "Cuunts", "Twaat", "Pussyy", "Sh1it Stick", "Cüunt", "Twaatt"])(
+    "refuses the same trick on the other strongest words and their forms: %s",
+    (name) => {
+      expect(isBlockedName(name)).toBe(true);
+    },
+  );
+
+  // Honest names holding doubled letters close to those words. None was refused before, and none is now.
+  it.each([
+    "Bass",
+    "Grass",
+    "Assassin",
+    "Shirt",
+    "Cannon",
+    "Kook's Class",
+    "Glass Slipper",
+    "Bassoon",
+    "Shiitake",
+    "Mississippi Mud",
+    "Hawaiian Gun",
+    "Hull Cruiser",
+    "Buttery Egg",
+    "Scuttle",
+    "Butter Knife",
+    "Kitty Hawk",
+    "Sassy Fish",
+    "Bitchin' Fiish",
+    "Faggin",
+    "Twatt",
+    "Twatt Bay Twin",
+    "Passion Fruit",
+    "Cockatoo",
+    "Coffee Table",
+    "Wookiee",
+  ])("still allows the honest name %s", (name) => {
+    expect(isBlockedName(name)).toBe(false);
+  });
+
+  it("the squeeze is for the strongest words only: a doubled letter never matches the rest of the list squeezed", () => {
+    // "ass" is on the whole list and squeezes down to "as". A word is tried against the whole list squeezed only
+    // when it is stretched to three of a letter, as before, so these names with one doubled letter stay names.
+    expect(isBlockedName("ass")).toBe(true);
+    for (const name of ["As Good As It Gets", "Aas", "Bob's Twin", "Bobb's Twin", "Con Air", "Conn Air"]) {
+      expect(isBlockedName(name), name).toBe(false);
+    }
+    // A stretched word is still tried against the whole list.
+    expect(isBlockedName("Asssss")).toBe(true);
+  });
+});
+
 describe("quick 261228-f4z: honest names that look close still pass", () => {
   // A fixed list, not the Mac's dictionary, which a build machine may lack.
   it.each([

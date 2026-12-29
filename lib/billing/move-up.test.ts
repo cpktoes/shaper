@@ -664,7 +664,8 @@ describe("the browser suite's stand-in is judged by the same rule", () => {
   };
 
   it("every choice is answered", () => {
-    expect(Object.keys(BILLING_STAND_IN_CHOICES).sort()).toEqual(["cancelling", "card-failed", "epic-month", "good-month", "good-year", "no-key", "none", "stopped"]);
+    // 29-REVIEW WR-02 added `unfinished` on purpose: a first payment that was never finished.
+    expect(Object.keys(BILLING_STAND_IN_CHOICES).sort()).toEqual(["cancelling", "card-failed", "epic-month", "good-month", "good-year", "no-key", "none", "stopped", "unfinished"]);
   });
 
   it("the two paid-up choices on the lower plan are offered the move, each in its own period's words", () => {
@@ -680,6 +681,8 @@ describe("the browser suite's stand-in is judged by the same rule", () => {
   it("every other choice answers as its standing says", () => {
     expect(offerFor("none")).toEqual({ kind: "buy" });
     expect(offerFor("no-key")).toEqual({ kind: "buy" });
+    // A payment that was never finished holds no plan to move up from: they buy, as anyone does.
+    expect(offerFor("unfinished")).toEqual({ kind: "buy" });
     expect(offerFor("epic-month")).toEqual({ kind: "your-plan", standing: "not-good" });
     expect(offerFor("cancelling")).toEqual({ kind: "your-plan", standing: "ending" });
     expect(offerFor("card-failed")).toEqual({ kind: "your-plan", standing: "card-failed" });

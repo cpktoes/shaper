@@ -61,7 +61,7 @@ function makeDeps(overrides: Partial<StripeWebhookDeps> = {}) {
   // What only a refund or a dispute asks for. Left alone, each stands for a customer of ours with nothing to end.
   const knownCustomer = vi.fn<StripeWebhookDeps["knownCustomer"]>(async () => true);
   const chargeOf = vi.fn<StripeWebhookDeps["chargeOf"]>(async () => null);
-  const endPlan = vi.fn<StripeWebhookDeps["endPlanOfCharge"]>(async () => ({ outcome: "nothing-to-end", subscriptionId: null, tier: null, interval: null }));
+  const endPlan = vi.fn<StripeWebhookDeps["endPlanOfCharge"]>(async () => ({ outcome: "nothing-to-end", planFound: false, subscriptionId: null, tier: null, interval: null }));
   const noteRefund = vi.fn<StripeWebhookDeps["noteRefund"]>(async () => null);
   const notify = vi.fn<(change: PlanChange, stripeCustomerId: string) => void>();
   const deps: StripeWebhookDeps = {
@@ -397,7 +397,7 @@ describe("a charge refunded in full ends the plan it paid for, and the founder i
     expect(plan.status).toBe("canceled");
     // The time kept is the message's own, not the moment it happened to arrive.
     expect(row().refundedAt).toEqual(new Date(NOW_SECONDS * 1000));
-    expect(notes()).toEqual([{ change: { kind: "refunded", tier: "low", interval: "month", refundedBefore: false }, stripeCustomerId: customerId }]);
+    expect(notes()).toEqual([{ change: { kind: "refunded", tier: "low", interval: "month", refundedBefore: false, planFate: "ended" }, stripeCustomerId: customerId }]);
     expect(row()).toMatchObject({ paidStatus: "canceled", paidPlanCount: 0 });
     expect(logs).toEqual([{ level: "info", line: "Stripe webhook: charge.refunded, the plan the charge paid for was ended and the customer's plan was read from Stripe again" }]);
   });
@@ -434,8 +434,8 @@ describe("a charge refunded in full ends the plan it paid for, and the founder i
     await handleStripeWebhook(signedRequest(refundMessage(fake.stripe.addCharge(customerId, { subscription: second, refunded: true }), { createdSeconds: later })), deps);
 
     expect(notes().map((note) => note.change)).toEqual([
-      { kind: "refunded", tier: "low", interval: "month", refundedBefore: false },
-      { kind: "refunded", tier: "high", interval: "year", refundedBefore: true },
+      { kind: "refunded", tier: "low", interval: "month", refundedBefore: false, planFate: "ended" },
+      { kind: "refunded", tier: "high", interval: "year", refundedBefore: true, planFate: "ended" },
     ]);
     expect(row().refundedAt).toEqual(new Date(later * 1000));
   });
@@ -450,7 +450,7 @@ describe("a charge refunded in full ends the plan it paid for, and the founder i
     expect((await handleStripeWebhook(signedRequest(refundMessage(charge)), deps)).status).toBe(200);
     expect(refunded.status).toBe("canceled");
     expect(kept.status).toBe("active");
-    expect(notes().map((note) => note.change)).toEqual([{ kind: "refunded", tier: "low", interval: "month", refundedBefore: false }]);
+    expect(notes().map((note) => note.change)).toEqual([{ kind: "refunded", tier: "low", interval: "month", refundedBefore: false, planFate: "ended" }]);
     expect(row()).toMatchObject({ stripeSubscriptionId: kept.id, paidTier: "high", paidStatus: "active", paidPlanCount: 1 });
   });
 
@@ -509,16 +509,64 @@ describe("a charge refunded in full ends the plan it paid for, and the founder i
     expect(logs).toEqual([{ level: "info", line: "Stripe webhook: charge.refunded named no customer; nothing to read" }]);
   });
 
-  it("a full refund of a charge that was no plan's bill: no plan ends, and the founder still hears of the refund", async () => {
+  // 29-REVIEW CR-01. This test used to pin the wrong words: it held that the plain "refunded" note went out, whose
+  // first line says "the plan it paid for is ended", while the plan stayed active. The note now says what happened.
+  it("a full refund whose plan cannot be found: no plan ends, the founder is told NO PLAN WAS ENDED, and it is logged as an error", async () => {
     const { deps, logs, fake, customerId, notes, row } = wired();
     const plan = fake.stripe.addSubscription(customerId);
     const charge = fake.stripe.addCharge(customerId, { subscription: null, refunded: true });
 
     expect((await handleStripeWebhook(signedRequest(refundMessage(charge)), deps)).status).toBe(200);
     expect(plan.status).toBe("active");
-    expect(notes().map((note) => note.change)).toEqual([{ kind: "refunded", tier: null, interval: null, refundedBefore: false }]);
+    expect(notes().map((note) => note.change)).toEqual([{ kind: "refunded", tier: null, interval: null, refundedBefore: false, planFate: "not-found" }]);
     expect(row().refundedAt).not.toBeNull();
-    expect(logs).toEqual([{ level: "info", line: "Stripe webhook: charge.refunded, there was no plan left to end; the customer's plan was read from Stripe again" }]);
+    expect(logs).toEqual([
+      {
+        level: "error",
+        line: "Stripe webhook: charge.refunded, NO PLAN WAS ENDED: no plan could be found for the charge, so one may still be running; look at the customer in Stripe",
+      },
+      { level: "info", line: "Stripe webhook: charge.refunded, no plan was ended; the customer's plan was read from Stripe again" },
+    ]);
+  });
+
+  it.each([
+    ["a charge with no payment behind it that Stripe can name", { subscription: null, refunded: true, paymentIntent: null }],
+    ["a payment that paid no plan's bill", { subscription: null, refunded: true }],
+  ] as const)("the same for %s: the note never says a plan was ended", async (_name, options) => {
+    const { deps, fake, customerId, notes } = wired();
+    fake.stripe.addSubscription(customerId);
+    const charge = fake.stripe.addCharge(customerId, options);
+    await handleStripeWebhook(signedRequest(refundMessage(charge)), deps);
+    expect(notes().map((note) => note.change.planFate)).toEqual(["not-found"]);
+  });
+
+  it("a full refund whose plan Stripe cannot show: nothing was ended, so the founder is told to look", async () => {
+    const { deps, fake, customerId, notes } = wired();
+    const plan = fake.stripe.addSubscription(customerId);
+    const charge = fake.stripe.addCharge(customerId, { subscription: plan, refunded: true });
+    fake.stripe.subscriptions.length = 0;
+    await handleStripeWebhook(signedRequest(refundMessage(charge)), deps);
+    expect(notes().map((note) => note.change)).toEqual([{ kind: "refunded", tier: null, interval: null, refundedBefore: false, planFate: "not-found" }]);
+  });
+
+  it("a full refund of a charge whose plan had already ended: the note says so, and nothing is logged as an error", async () => {
+    const { deps, logs, fake, customerId, notes } = wired();
+    const plan = fake.stripe.addSubscription(customerId, { status: "canceled" });
+    const charge = fake.stripe.addCharge(customerId, { subscription: plan, refunded: true });
+
+    expect((await handleStripeWebhook(signedRequest(refundMessage(charge)), deps)).status).toBe(200);
+    expect(notes().map((note) => note.change)).toEqual([{ kind: "refunded", tier: "low", interval: "month", refundedBefore: false, planFate: "already-ended" }]);
+    expect(fake.calls).not.toContain("stripe.cancelSubscriptionNow");
+    expect(logs).toEqual([{ level: "info", line: "Stripe webhook: charge.refunded, the plan the charge paid for had already ended; the customer's plan was read from Stripe again" }]);
+  });
+
+  it("a refund with no plan found, delivered again: the founder is told once, and each delivery logs the error", async () => {
+    const { deps, logs, fake, customerId, notes } = wired();
+    const charge = fake.stripe.addCharge(customerId, { subscription: null, refunded: true });
+    await handleStripeWebhook(signedRequest(refundMessage(charge)), deps);
+    await handleStripeWebhook(signedRequest(refundMessage(charge)), deps);
+    expect(notes()).toHaveLength(1);
+    expect(logs.filter((log) => log.level === "error")).toHaveLength(2);
   });
 
   it("what the message says about the plan is never used: the plan ended is the one Stripe says the charge paid for", async () => {
@@ -573,8 +621,9 @@ describe("a charge refunded in full ends the plan it paid for, and the founder i
     expect(plan.status).toBe("canceled");
     expect(notes()).toEqual([]);
 
+    // By then the plan had been ended, by the delivery before: the note says it had already ended, which is true.
     expect((await handleStripeWebhook(signedRequest(refundMessage(charge)), deps)).status).toBe(200);
-    expect(notes().map((note) => note.change)).toEqual([{ kind: "refunded", tier: "low", interval: "month", refundedBefore: false }]);
+    expect(notes().map((note) => note.change)).toEqual([{ kind: "refunded", tier: "low", interval: "month", refundedBefore: false, planFate: "already-ended" }]);
   });
 
   it("the read of Stripe afterwards fails: 500, and the message sent again neither loses the note nor sends a second", async () => {
@@ -629,7 +678,7 @@ describe("a disputed charge ends the plan it paid for, and the founder is told o
     expect(await response.text()).toBe(STRIPE_WEBHOOK_BODIES.received);
     expect(fake.calls[0]).toBe("stripe.chargeOf");
     expect(plan.status).toBe("canceled");
-    expect(notes()).toEqual([{ change: { kind: "disputed", tier: "high", interval: "year" }, stripeCustomerId: customerId }]);
+    expect(notes()).toEqual([{ change: { kind: "disputed", tier: "high", interval: "year", planFate: "ended" }, stripeCustomerId: customerId }]);
     expect(row()).toMatchObject({ paidStatus: "canceled", paidPlanCount: 0 });
     // A dispute is not a refund: the refund's time is not touched.
     expect(row().refundedAt).toBeNull();
@@ -713,14 +762,55 @@ describe("a disputed charge ends the plan it paid for, and the founder is told o
     expect(logs).toEqual([{ level: "info", line: "Stripe webhook: charge.dispute.created, about a customer no account here holds; nothing was written" }]);
   });
 
-  it("a dispute over a charge that was no plan's bill: nothing ends and no note is sent", async () => {
+  // 29-REVIEW CR-01. This test used to hold that no note was sent: a disputed charge with no plan found was silent.
+  it("a dispute over a charge whose plan cannot be found: nothing ends, the founder is told NO PLAN WAS ENDED, and it is logged as an error", async () => {
     const { deps, logs, fake, customerId, notes } = wired();
     const plan = fake.stripe.addSubscription(customerId);
     const charge = fake.stripe.addCharge(customerId, { subscription: null });
     expect((await handleStripeWebhook(signedRequest(disputeMessage(charge.id)), deps)).status).toBe(200);
     expect(plan.status).toBe("active");
+    expect(notes().map((note) => note.change)).toEqual([{ kind: "disputed", tier: null, interval: null, planFate: "not-found" }]);
+    expect(logs).toEqual([
+      {
+        level: "error",
+        line: "Stripe webhook: charge.dispute.created, NO PLAN WAS ENDED: no plan could be found for the charge, so one may still be running; look at the customer in Stripe",
+      },
+      { level: "info", line: "Stripe webhook: charge.dispute.created, no plan was ended; the customer's plan was read from Stripe again" },
+    ]);
+  });
+
+  it("that note is sent after the read of Stripe, so a delivery that fails and comes again sends it once, not twice", async () => {
+    const { deps, fake, customerId, notes } = wired();
+    const charge = fake.stripe.addCharge(customerId, { subscription: null });
+    fake.stripe.failNext("listSubscriptions", new Error("Stripe is down"));
+
+    expect((await handleStripeWebhook(signedRequest(disputeMessage(charge.id)), deps)).status).toBe(500);
     expect(notes()).toEqual([]);
-    expect(logs).toEqual([{ level: "info", line: "Stripe webhook: charge.dispute.created, there was no plan left to end; the customer's plan was read from Stripe again" }]);
+
+    fake.calls.length = 0;
+    expect((await handleStripeWebhook(signedRequest(disputeMessage(charge.id)), deps)).status).toBe(200);
+    expect(notes()).toHaveLength(1);
+    const order = fake.calls.filter((call) => /^notify$|listSubscriptions/.test(call));
+    expect(order).toEqual(["stripe.listSubscriptions", "notify"]);
+  });
+
+  it("a dispute over a charge whose plan had already ended: nothing to do, and no note", async () => {
+    const { deps, logs, fake, customerId, notes } = wired();
+    const plan = fake.stripe.addSubscription(customerId, { status: "canceled" });
+    const charge = fake.stripe.addCharge(customerId, { subscription: plan });
+    expect((await handleStripeWebhook(signedRequest(disputeMessage(charge.id)), deps)).status).toBe(200);
+    expect(notes()).toEqual([]);
+    expect(logs).toEqual([{ level: "info", line: "Stripe webhook: charge.dispute.created, the plan the charge paid for had already ended; the customer's plan was read from Stripe again" }]);
+  });
+
+  it("a note about no plan found that throws changes nothing: still 200", async () => {
+    const notify = vi.fn(() => {
+      throw new Error("the mail is down");
+    });
+    const { deps, fake, customerId } = wired({ notify });
+    const charge = fake.stripe.addCharge(customerId, { subscription: null });
+    expect((await handleStripeWebhook(signedRequest(disputeMessage(charge.id)), deps)).status).toBe(200);
+    expect(notify).toHaveBeenCalledTimes(1);
   });
 
   it.each([

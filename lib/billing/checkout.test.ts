@@ -10,6 +10,7 @@ import {
   OFFERED_LOOKUP_KEYS,
   OWNER_ID_KEY,
   buildCheckoutParams,
+  onlyUnfinishedPlans,
   priceForPlan,
   startCheckoutFor,
   type CheckoutInput,
@@ -292,7 +293,8 @@ describe("never two plans", () => {
     ["past_due", 2, true],
     ["past_due", 14, false],
     ["unpaid", null, false],
-    ["incomplete", null, false],
+    // `incomplete` stood here, answered "they have a plan, waiting on a payment". 29-REVIEW WR-02 changed that on
+    // purpose: an unfinished first payment is no plan to wait on, and it has its own tests further down.
   ] as const)("a plan that is %s (first failed %s days ago): they have a plan, and unlocked is %s", async (status, daysAgo, unlocked) => {
     const base = fakeBilling().clock.peek();
     const fake = withAPlan(status, daysAgo === null ? null : new Date(base.getTime() - daysAgo * DAY));
@@ -379,6 +381,140 @@ describe("never two plans", () => {
     fake.clock.advance(5000);
     fake.stripe.failNext("expireCheckoutSession", new Error("only an open checkout can be expired"));
     expect((await startCheckoutFor(fake.deps, press())).kind).toBe("go");
+  });
+});
+
+describe("an unfinished first payment never locks Choose (29-REVIEW WR-02)", () => {
+  /** A shaper whose card was declined on Stripe's page a moment ago: the checkout is still open, its plan waits. */
+  async function declined(options: { closesSlowly?: boolean } = {}) {
+    const fake = fakeBilling();
+    const first = await startCheckoutFor(fake.deps, press());
+    expect(first.kind).toBe("go");
+    const session = fake.stripe.sessions[0];
+    const waiting = fake.stripe.declineFirstPayment(session.id, options);
+    fake.calls.length = 0;
+    return { fake, session, waiting };
+  }
+  const row = (fake: FakeBilling) => fake.store.rows.get(USER)!;
+
+  it("only an account whose every live plan is incomplete counts as unfinished", () => {
+    const plan = (status: string) => ({ ...fakeBilling().stripe.addSubscription("cus_made-up", { status }) });
+    expect(onlyUnfinishedPlans([])).toBe(false);
+    expect(onlyUnfinishedPlans([plan("incomplete")])).toBe(true);
+    expect(onlyUnfinishedPlans([plan("incomplete"), plan("incomplete")])).toBe(true);
+    expect(onlyUnfinishedPlans([plan("incomplete"), plan("canceled"), plan("incomplete_expired")])).toBe(true);
+    expect(onlyUnfinishedPlans([plan("canceled")])).toBe(false);
+    for (const status of LIVE_STATUSES.filter((live) => live !== "incomplete")) {
+      expect(onlyUnfinishedPlans([plan(status)]), status).toBe(false);
+      expect(onlyUnfinishedPlans([plan("incomplete"), plan(status)]), status).toBe(false);
+    }
+  });
+
+  it("a declined card with its checkout still open: the checkout is expired, Stripe drops the plan, and the press starts a new checkout", async () => {
+    const { fake, session, waiting } = await declined();
+    const answer = await startCheckoutFor(fake.deps, press({ lookupKey: "high_year" }));
+    expect(answer.kind).toBe("go");
+    expect(session.status).toBe("expired");
+    expect(waiting.status).toBe("incomplete_expired");
+    expect(fake.stripe.sessions).toHaveLength(2);
+    expect(fake.stripe.sessions[1]).toMatchObject({ status: "open" });
+    expect(fake.store.consents).toHaveLength(2);
+  });
+
+  it("in this order: the plans, the open checkouts, the expiry, the plans again; then the limit, the price, the yes, and only then the checkout", async () => {
+    const { fake } = await declined();
+    await startCheckoutFor(fake.deps, press());
+    const order = fake.calls.filter((call) => /listSubscriptions|openCheckoutSessions|expireCheckoutSession|recentConsentCount|activePrices|recordConsent|createCheckoutSession/.test(call));
+    expect(order).toEqual([
+      "stripe.listSubscriptions",
+      "stripe.openCheckoutSessions",
+      "stripe.expireCheckoutSession",
+      "stripe.listSubscriptions",
+      "store.recentConsentCount",
+      "stripe.activePrices",
+      "store.recordConsent",
+      "stripe.createCheckoutSession",
+      // The checkouts older than the new one are closed, as on every press: there are none left.
+      "stripe.openCheckoutSessions",
+    ]);
+  });
+
+  it("Stripe is still closing it: unfinished, which starts nothing and stores no yes", async () => {
+    const { fake, session, waiting } = await declined({ closesSlowly: true });
+    expect(await startCheckoutFor(fake.deps, press())).toEqual({ kind: "unfinished" });
+    expect(session.status).toBe("expired");
+    expect(waiting.status).toBe("incomplete");
+    expect(fake.store.consents).toHaveLength(1);
+    expect(fake.stripe.sessions).toHaveLength(1);
+    expect(fake.calls).not.toContain("stripe.createCheckoutSession");
+    expect(fake.calls).not.toContain("store.recordConsent");
+    // What Stripe says is written all the same, and it unlocks nothing.
+    expect(row(fake)).toMatchObject({ paidStatus: "incomplete", paidTier: null, paidPlanCount: 1 });
+    expect(fake.notes).toEqual([]);
+  });
+
+  it("a few minutes later Stripe has closed it, and the same press goes through", async () => {
+    const { fake, waiting } = await declined({ closesSlowly: true });
+    expect((await startCheckoutFor(fake.deps, press())).kind).toBe("unfinished");
+    Object.assign(waiting, { status: "incomplete_expired" });
+    expect((await startCheckoutFor(fake.deps, press())).kind).toBe("go");
+  });
+
+  it("an unfinished plan with no checkout left open (it ran out on its own): unfinished, and nothing is expired", async () => {
+    const fake = fakeBilling();
+    const customerId = fake.stripe.addCustomer(USER);
+    fake.store.addRow(USER, { stripeCustomerId: customerId });
+    fake.stripe.addSubscription(customerId, { status: "incomplete", latest_invoice: { status: "open", created: seconds(fake.clock.peek()) } });
+    expect(await startCheckoutFor(fake.deps, press())).toEqual({ kind: "unfinished" });
+    expect(fake.calls).not.toContain("stripe.expireCheckoutSession");
+    expect(fake.store.consents).toEqual([]);
+  });
+
+  it("paid that very second, so the checkout can't be expired: they have a plan, it is unlocked, and nothing more is sold", async () => {
+    const { fake, session, waiting } = await declined();
+    const expire = fake.deps.stripe.expireCheckoutSession;
+    fake.deps.stripe.expireCheckoutSession = async (id) => {
+      // The bank's check came through as the press arrived: the checkout is complete and its plan is paid.
+      session.status = "complete";
+      Object.assign(waiting, { status: "active", latest_invoice: { status: "paid", created: seconds(fake.clock.peek()) } });
+      return expire(id);
+    };
+    expect(await startCheckoutFor(fake.deps, press({ lookupKey: "high_year" }))).toEqual({ kind: "have-plan", unlocked: true });
+    expect(waiting.status).toBe("active");
+    expect(fake.stripe.sessions).toHaveLength(1);
+    expect(row(fake)).toMatchObject({ paidTier: "low", paidStatus: "active" });
+  });
+
+  it("a paid plan beside an unfinished one: they have a plan, as before, and no checkout of theirs is expired by this", async () => {
+    const { fake, session } = await declined();
+    fake.stripe.addSubscription(session.customer, { lookupKey: "low_month" });
+    // Unlocked: the paid plan governs over the unfinished one (29-REVIEW WR-03).
+    expect(await startCheckoutFor(fake.deps, press())).toEqual({ kind: "have-plan", unlocked: true });
+    expect(session.status).toBe("open");
+    expect(fake.calls).not.toContain("stripe.expireCheckoutSession");
+  });
+
+  it("the limit of starts in an hour still holds after an unfinished payment is cleared, and unfinished itself uses none up", async () => {
+    const { fake } = await declined({ closesSlowly: true });
+    for (let press_ = 0; press_ < 5; press_ += 1) expect((await startCheckoutFor(fake.deps, press())).kind).toBe("unfinished");
+    expect(fake.store.consents).toHaveLength(1);
+
+    const cleared = await declined();
+    for (let more = 1; more < MAX_CONSENTS_AN_HOUR; more += 1) {
+      cleared.fake.store.consents.push({ ...cleared.fake.store.consents[0], id: `consent_made-up_${more}` });
+    }
+    expect(await startCheckoutFor(cleared.fake.deps, press())).toEqual({ kind: "too-many" });
+    expect(cleared.fake.stripe.sessions.filter((one) => one.status === "open")).toEqual([]);
+  });
+
+  it("the unfinished plan is never cancelled and its bill never voided here: the file holds no way to do either", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const code = readFileSync(resolve(process.cwd(), "lib/billing/checkout.ts"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+    expect(code).not.toMatch(/cancelSubscription|subscriptions\.cancel|voidInvoice|invoices?\.void|\bending\b/);
+    const { fake, waiting } = await declined({ closesSlowly: true });
+    await startCheckoutFor(fake.deps, press());
+    expect(waiting).toMatchObject({ status: "incomplete", canceled_at: null, ended_at: null });
   });
 });
 

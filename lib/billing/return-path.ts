@@ -7,6 +7,8 @@
  *
  * - **The site** is matched against a fixed list, the live site and this machine's own dev servers, and the address
  *   used is the list's own spelling, never the text that was sent (`allowedOrigin`). Anything else is no site at all.
+ *   A dev server's address is on the list only outside a production build (29-REVIEW IN-03): the live site is a
+ *   production build, and there `localhost` is no site at all.
  * - **The page** is matched against a fixed list of the app's own pages (`safeReturnPath`). Anything else, however it
  *   is dressed up, is the home page. A question mark, a hash and everything after either are dropped.
  *
@@ -67,10 +69,15 @@ export function safeReturnPath(value: unknown): ReturnPath {
 /**
  * The site to send a shaper back to, or null when the browser's own account of where it is cannot be used. The answer
  * is always the list's own spelling: the live site, or `http://localhost:` and a port number.
+ *
+ * `productionBuild` is true in a production build, where only the live site is a site. Left out, it is read from the
+ * literal `process.env.NODE_ENV`, the form Next writes in as "production" when it builds, so on the live site the
+ * `localhost` branch can never be reached. A test hands it in.
  */
-export function allowedOrigin(origin: unknown): string | null {
+export function allowedOrigin(origin: unknown, productionBuild: boolean = process.env.NODE_ENV === "production"): string | null {
   if (typeof origin !== "string") return null;
   if (origin === LIVE_ORIGIN) return LIVE_ORIGIN;
+  if (productionBuild) return null;
   const local = /^http:\/\/localhost:([1-9][0-9]{0,4})$/.exec(origin);
   if (local === null) return null;
   const port = Number(local[1]);

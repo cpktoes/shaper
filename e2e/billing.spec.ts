@@ -402,6 +402,27 @@ test.describe("buying a plan (plan 29-11)", () => {
     await expect(planNote(page)).toHaveCount(0);
   });
 
+  // 29-REVIEW WR-02: an unfinished first payment used to lock Choose with words that pointed at Your plan, where
+  // there was nothing to fix.
+  test("b3b. a shaper whose last payment was never finished: the press says nothing was charged and to try again in a few minutes, goes nowhere, and points at no other page", async ({ page }) => {
+    await asShaper(page, "free");
+    await billingStandIn(page, "unfinished");
+    await openPricing(page);
+    await openWindow(page, "low");
+    await tick(page).check();
+    await go(page).click();
+    await expect(said(page)).toHaveText(BILLING_COPY.refusals.unfinished, SERVER);
+    await expect(said(page)).not.toContainText("Your plan");
+    await expect(page).toHaveURL((url) => url.pathname === PRICING_ROUTE);
+    // The window is theirs again, to press in a few minutes.
+    await expect(tick(page)).toBeChecked();
+    await expect(go(page)).toBeEnabled();
+    await look(page, "b3b-unfinished");
+    await page.locator("[data-agreement-cancel]").click();
+    await expect(agreement(page)).toHaveCount(0);
+    await expect(planNote(page)).toHaveCount(0);
+  });
+
   test("b4. terms that changed while the page was open: the server's words are shown with the box unticked again, and a second yes goes on", async ({ page }) => {
     await asShaper(page, "free");
     await billingStandIn(page, "none");

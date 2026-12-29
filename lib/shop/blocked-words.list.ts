@@ -509,9 +509,13 @@ export const STRONG_WITH_ENDINGS: readonly (readonly [string, ...string[]])[] = 
  * OUR OWN (quick 261228-f4z, D-03). Forms the table above would make that are honest board names, taken
  * back out: "Bitchin' Fish" is surf praise, and Faggin is a surname, the way Dick is a first name. Add one by
  * hand if the Shop refuses an honest name because of an ending. It does not take a word off BLOCKED_WORDS.
+ *
+ * Since 29-REVIEW WR-06 a strong word with a letter doubled is refused too, and a name on this list is let past
+ * that as well: Twatt is a village in Orkney and another in Shetland, and one doubled letter away from a row above.
  */
 export const HONEST_FORMS: readonly string[] = [
   "bitchin",
   "bitching",
   "faggin",
+  "twatt",
 ];

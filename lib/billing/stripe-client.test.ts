@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import type Stripe from "stripe";
 import { describe, expect, it, vi } from "vitest";
 import { STRIPE_KEY_ENV } from "./stripe-catalog";
-import { LIVE_SITE_ENV, billingStripeOn, describeStripeError, keyPlace, stripeForServer, subscriptionLike } from "./stripe-client";
+import { LIVE_SITE_ENV, PREVIEW_ENV, billingStripeOn, describeStripeError, isPreviewDeployment, keyPlace, stripeForServer, subscriptionLike } from "./stripe-client";
 import type { CheckoutParams } from "./sync";
 
 /**
@@ -251,6 +251,14 @@ describe("subscriptionLike: one of the SDK's subscriptions, cut down to what the
 
   it("nothing about the card, the invoice's address or the customer rides along", () => {
     expect(JSON.stringify(subscriptionLike(sdkSubscription()))).not.toMatch(/pm_never_read|never-read|cus_test|amount_paid/);
+  });
+});
+
+describe("isPreviewDeployment: where an account with a customer at Stripe is never deleted (29-REVIEW WR-01)", () => {
+  it("is Vercel's own word for a Preview, and nothing else", () => {
+    expect(PREVIEW_ENV).toBe("preview");
+    expect(isPreviewDeployment({ VERCEL_ENV: "preview" })).toBe(true);
+    for (const place of ["production", "development", "", "Preview", undefined]) expect(isPreviewDeployment({ VERCEL_ENV: place }), String(place)).toBe(false);
   });
 });
 

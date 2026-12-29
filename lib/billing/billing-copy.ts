@@ -228,6 +228,11 @@ export const BILLING_COPY = Object.freeze({
     havePlan: "You already have a plan, and it's unlocked.",
     /** They already have a plan, and it is waiting on a payment. */
     planWaiting: "Your plan is waiting on a payment. Update your card in Your plan.",
+    /**
+     * Their only plan is one whose first payment was never finished (a declined card, a bank's check left half done),
+     * and Stripe has not closed it yet (29-REVIEW WR-02). Nothing was charged and nothing is started.
+     */
+    unfinished: "Your last payment wasn't finished, so you weren't charged. Stripe is still closing it. Please try again in a few minutes.",
     /** The window's words were older than the server's. The window now shows the server's, with the box unticked. */
     wordsChanged: "These terms have changed since this page was opened. Read them again, then tick the box to go on.",
     /** The box was not ticked. */
