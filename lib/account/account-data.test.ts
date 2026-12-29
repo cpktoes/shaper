@@ -1,5 +1,6 @@
 import { getTableColumns } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeBilling, type FakeBilling } from "@/lib/billing/__fixtures__/fake-billing";
 import { BRAND_PREFERENCE_KEYS } from "@/lib/brand-preference";
 import { brandFixtureLogo } from "@/lib/brand/__fixtures__/brand-fixture-logos";
 import { SALT_LINE_LINES } from "@/lib/brand/brand-stand-in";
@@ -8,8 +9,77 @@ import {
   buildDesignsExport,
   DELETE_CONFIRMATION_WORD,
   designsExportFileName,
+  endPlanOfAccount,
   isDeleteConfirmed,
+  type PlanEndingSteps,
 } from "./account-data";
+
+/**
+ * Phase 29 (plan 29-07): Delete my account itself is run further down, the real Server Action, against a session, a
+ * record, a Stripe and a Clerk that are all pretend. Everything the action reaches outside itself is replaced here, so
+ * nothing in this file dials a database, Stripe or Clerk. `world` is what each case sets: who is signed in, whether this
+ * server holds a Stripe key, and what should fail. The data delete and Clerk write their names into the pretend Stripe's
+ * own list of what it was asked (`world.billing.calls`), so one list holds every step in the order it really ran.
+ */
+const world = vi.hoisted(() => ({
+  userId: null as string | null,
+  /** The pretend Stripe and the pretend account record, made fresh for each case. */
+  billing: null as unknown as import("@/lib/billing/__fixtures__/fake-billing").FakeBilling,
+  /** False plays a server with no Stripe key it may use. */
+  keyHeld: true,
+  /** The next read of the account's record fails, once. */
+  recordReadFails: false,
+  dataDeleteFails: false,
+  clerkRefuses: false,
+  /** The accounts whose data was deleted, and the accounts Clerk was asked to close. */
+  dataDeleted: [] as string[],
+  closed: [] as string[],
+}));
+
+vi.mock("@clerk/nextjs/server", () => ({
+  auth: vi.fn(async () => ({ userId: world.userId, sessionClaims: null })),
+  clerkClient: vi.fn(async () => ({
+    users: {
+      deleteUser: async (id: string) => {
+        world.billing.calls.push("clerk.deleteUser");
+        if (world.clerkRefuses) throw new Error(`Clerk refused to delete ${id}`);
+        world.closed.push(id);
+      },
+    },
+  })),
+}));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/db/client", () => ({ db: { pretend: "database" } }));
+vi.mock("@/lib/fit-defaults-server", () => ({ resolveCarryOverTipStyle: vi.fn() }));
+vi.mock("@/lib/rack-stand-in-server", () => ({ standInLimitsForRequest: vi.fn(async () => null) }));
+vi.mock("@/lib/entitlements-server", () => ({ requireEntitlements: vi.fn(), resolveEntitlements: vi.fn() }));
+// The one batch that removes an account's data. Here it removes the pretend record too, as the real batch does.
+vi.mock("@/lib/db/account-deletion", () => ({
+  deleteAccountData: async (_database: unknown, id: string) => {
+    world.billing.calls.push("data.delete");
+    if (world.dataDeleteFails) throw new Error(`Failed query: delete from "models"\nparams: ["${id}"]`);
+    world.dataDeleted.push(id);
+    const had = world.billing.store.rows.delete(id);
+    return { boards: 2, settings: 1, savedBlanks: 0, ratings: 0, entitlements: had ? 1 : 0, proFileEvents: 0 };
+  },
+}));
+// The account's own record, read from the pretend one.
+vi.mock("@/lib/db/billing-writes", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/db/billing-writes")>()),
+  billingRowOf: async (_database: unknown, id: string) => {
+    if (world.recordReadFails) {
+      world.recordReadFails = false;
+      throw new Error(`Failed query: select from "account_entitlements"\nparams: ["${id}"]`);
+    }
+    return world.billing.deps.store.rowOfOwner(id);
+  },
+}));
+// What a real request is handed, built over the pretend Stripe; nothing at all on a server with no key.
+vi.mock("@/lib/billing/server-deps", () => ({
+  billingDepsForServer: () => (world.keyHeld ? { ...world.billing.deps, ending: world.billing.ending, mode: "test" } : null),
+}));
+
+const { deleteMyAccount } = await import("@/app/actions/account");
 
 /**
  * Quick 261006-g4u (2026-10-06): the file Export my designs downloads (D-02), built from fake rows —
@@ -205,5 +275,253 @@ describe("isDeleteConfirmed (D-04)", () => {
     expect(isDeleteConfirmed("DELET")).toBe(false);
     expect(isDeleteConfirmed("DELETE ACCOUNT")).toBe(false);
     expect(isDeleteConfirmed("delete me")).toBe(false);
+  });
+});
+
+/**
+ * The plan step both roads to a deleted account run first (Phase 29, plan 29-07; T-29-35): Delete my account, and
+ * Clerk's own deletion through the signed message. An account's data must never be deleted while its plan could still
+ * charge, so this step answers `not-ended` whenever that could not be made sure.
+ */
+describe("endPlanOfAccount: the plan is ended before anything is deleted", () => {
+  const ACCOUNT = "user_made-up-shaper";
+
+  function steps(options: { customer?: string | null; ender?: "none" | "works" | "throws"; readFails?: boolean } = {}) {
+    const asked: string[] = [];
+    const made: PlanEndingSteps = {
+      customerOf: async (id) => {
+        asked.push(`customerOf ${id}`);
+        if (options.readFails) throw new Error("the record could not be read");
+        return options.customer === undefined ? "cus_made-up" : options.customer;
+      },
+      ender: () => {
+        asked.push("ender");
+        if (options.ender === "none") return null;
+        return async (id) => {
+          asked.push(`end ${id}`);
+          if (options.ender === "throws") throw new Error("Stripe could not be reached");
+          return { kind: "done" };
+        };
+      },
+    };
+    return { made, asked };
+  }
+
+  it("an account with no Stripe customer has nothing to end: Stripe is not asked for, and no key is looked for", async () => {
+    const { made, asked } = steps({ customer: null });
+    expect(await endPlanOfAccount(made, ACCOUNT)).toBe("nothing-to-end");
+    expect(asked).toEqual([`customerOf ${ACCOUNT}`]);
+  });
+
+  it("an account with a customer has everything it holds at Stripe ended, for that account alone", async () => {
+    const { made, asked } = steps();
+    expect(await endPlanOfAccount(made, ACCOUNT)).toBe("ended");
+    expect(asked).toEqual([`customerOf ${ACCOUNT}`, "ender", `end ${ACCOUNT}`]);
+  });
+
+  it("a customer on a server that holds no key: not ended", async () => {
+    const { made, asked } = steps({ ender: "none" });
+    expect(await endPlanOfAccount(made, ACCOUNT)).toBe("not-ended");
+    expect(asked).toEqual([`customerOf ${ACCOUNT}`, "ender"]);
+  });
+
+  it("Stripe can't be reached: not ended, and the error goes no further", async () => {
+    const { made } = steps({ ender: "throws" });
+    await expect(endPlanOfAccount(made, ACCOUNT)).resolves.toBe("not-ended");
+  });
+
+  it("a record that could not be read is never taken for an account with no plan: it rejects", async () => {
+    const { made, asked } = steps({ readFails: true });
+    await expect(endPlanOfAccount(made, ACCOUNT)).rejects.toThrow();
+    expect(asked).toEqual([`customerOf ${ACCOUNT}`]);
+  });
+});
+
+/**
+ * Delete my account, the real action (Phase 29, plan 29-07; T-29-35, T-29-36, T-29-38). A shaper who deletes their
+ * account must not go on being charged with no way left to cancel, so the plan is ended at Stripe before anything is
+ * deleted, and a plan that could not be ended stops the delete.
+ */
+describe("deleteMyAccount (D-03; Phase 29: the plan is ended first)", () => {
+  const SHAPER = "user_test_shaper";
+  const OTHER = "user_someone_else";
+
+  let fake: FakeBilling;
+  beforeEach(() => {
+    fake = fakeBilling();
+    Object.assign(world, { userId: SHAPER, billing: fake, keyHeld: true, recordReadFails: false, dataDeleteFails: false, clerkRefuses: false });
+    world.dataDeleted = [];
+    world.closed = [];
+  });
+
+  /** Gives an account a customer at the pretend Stripe, stored on its record, and one live plan. */
+  function paying(account: string) {
+    const customerId = fake.stripe.addCustomer(account);
+    fake.store.addRow(account, { stripeCustomerId: customerId });
+    return { customerId, plan: fake.stripe.addSubscription(customerId) };
+  }
+
+  /** The steps that change something, in the order they really ran: a plan ended at Stripe, the data delete, and Clerk. */
+  const ran = () => fake.calls.filter((call) => /^(stripe\.(cancelSubscriptionNow|expireCheckoutSession)|data\.delete|clerk\.deleteUser)$/.test(call));
+  const askedOfStripe = () => fake.calls.filter((call) => call.startsWith("stripe."));
+
+  it("signed out: nothing happens, and neither the record nor Stripe is asked anything", async () => {
+    paying(SHAPER);
+    world.userId = null;
+    expect(await deleteMyAccount("DELETE")).toEqual({ deleted: false, reason: "signed-out" });
+    expect(fake.calls).toEqual([]);
+  });
+
+  it.each<[unknown]>([["DELET"], [""], ["delete me"], [undefined], [{ toString: (): string => "DELETE" }]])(
+    "the typed word wrong (%j): nothing is removed, and neither the record nor Stripe is asked anything",
+    async (typed) => {
+      const { plan } = paying(SHAPER);
+      expect(await deleteMyAccount(typed as string)).toEqual({ deleted: false, reason: "not-confirmed" });
+      expect(fake.calls).toEqual([]);
+      expect(plan.status).toBe("active");
+    },
+  );
+
+  it("a paying shaper: the plan is ended at Stripe, then the data is deleted, then the account is closed, in that order", async () => {
+    const { plan } = paying(SHAPER);
+    expect(await deleteMyAccount(" delete ")).toEqual({ deleted: true });
+    expect(ran()).toEqual(["stripe.cancelSubscriptionNow", "data.delete", "clerk.deleteUser"]);
+    expect(plan.status).toBe("canceled");
+    expect(world.dataDeleted).toEqual([SHAPER]);
+    expect(world.closed).toEqual([SHAPER]);
+  });
+
+  it("every plan the account holds is ended and its open checkouts closed; another account's plan is left alone (T-29-36)", async () => {
+    const { customerId, plan } = paying(SHAPER);
+    const second = fake.stripe.addSubscription(customerId, { lookupKey: "high_month", status: "past_due" });
+    const others = paying(OTHER);
+    expect(await deleteMyAccount("DELETE")).toEqual({ deleted: true });
+    expect([plan.status, second.status]).toEqual(["canceled", "canceled"]);
+    expect(others.plan.status).toBe("active");
+    expect(world.dataDeleted).toEqual([SHAPER]);
+    expect(world.closed).toEqual([SHAPER]);
+    expect(fake.store.rows.has(OTHER)).toBe(true);
+  });
+
+  it("the Stripe customer is kept: nothing is asked of Stripe but closing checkouts and ending plans", async () => {
+    const { customerId } = paying(SHAPER);
+    await deleteMyAccount("DELETE");
+    expect(fake.stripe.customers.find((customer) => customer.id === customerId)?.gone).toBe(false);
+    expect([...new Set(askedOfStripe())].sort()).toEqual(["stripe.cancelSubscriptionNow", "stripe.customerExists", "stripe.listSubscriptions", "stripe.openCheckoutSessions"]);
+  });
+
+  it("no record at all: the plan step is skipped and the rest runs as it always has", async () => {
+    expect(await deleteMyAccount("DELETE")).toEqual({ deleted: true });
+    expect(askedOfStripe()).toEqual([]);
+    expect(ran()).toEqual(["data.delete", "clerk.deleteUser"]);
+  });
+
+  it("a record with no Stripe customer (a plan given by hand): the plan step is skipped, on a server with no key too", async () => {
+    fake.store.addRow(SHAPER, { grantTier: "high" });
+    world.keyHeld = false;
+    expect(await deleteMyAccount("DELETE")).toEqual({ deleted: true });
+    expect(askedOfStripe()).toEqual([]);
+    expect(ran()).toEqual(["data.delete", "clerk.deleteUser"]);
+  });
+
+  it("a customer on a server with no usable key: plan-not-ended, nothing is deleted and the account is not closed", async () => {
+    const { plan } = paying(SHAPER);
+    world.keyHeld = false;
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await deleteMyAccount("DELETE")).toEqual({ deleted: false, reason: "plan-not-ended" });
+      expect(ran()).toEqual([]);
+      expect(askedOfStripe()).toEqual([]);
+      expect(plan.status).toBe("active");
+      expect(fake.store.rows.has(SHAPER)).toBe(true);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it.each([["listSubscriptions"], ["cancelSubscriptionNow"], ["customerExists"], ["openCheckoutSessions"]] as const)(
+    "Stripe fails at %s: plan-not-ended, nothing is deleted, the account is not closed, and nothing about the account is logged",
+    async (call) => {
+      const { customerId } = paying(SHAPER);
+      fake.stripe.failNext(call, new Error(`Stripe is down for ${customerId} of ${SHAPER}`));
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        expect(await deleteMyAccount("DELETE")).toEqual({ deleted: false, reason: "plan-not-ended" });
+        expect(fake.calls).not.toContain("data.delete");
+        expect(fake.calls).not.toContain("clerk.deleteUser");
+        expect(world.dataDeleted).toEqual([]);
+        expect(world.closed).toEqual([]);
+        const said = JSON.stringify(logged.mock.calls);
+        expect(said).not.toContain(SHAPER);
+        expect(said).not.toContain(customerId);
+        expect(said).not.toContain("Stripe is down");
+      } finally {
+        logged.mockRestore();
+      }
+    },
+  );
+
+  it("pressing again after Stripe came back finishes the job", async () => {
+    const { plan } = paying(SHAPER);
+    fake.stripe.failNext("cancelSubscriptionNow", new Error("Stripe is down"));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await deleteMyAccount("DELETE")).toEqual({ deleted: false, reason: "plan-not-ended" });
+    } finally {
+      logged.mockRestore();
+    }
+    expect(plan.status).toBe("active");
+    expect(ran()).toEqual(["stripe.cancelSubscriptionNow"]);
+    expect(await deleteMyAccount("DELETE")).toEqual({ deleted: true });
+    expect(plan.status).toBe("canceled");
+    expect(ran()).toEqual(["stripe.cancelSubscriptionNow", "stripe.cancelSubscriptionNow", "data.delete", "clerk.deleteUser"]);
+  });
+
+  it("the record can't be read: it rejects as a failed delete always has, with nothing deleted and Stripe not asked", async () => {
+    const { plan } = paying(SHAPER);
+    world.recordReadFails = true;
+    await expect(deleteMyAccount("DELETE")).rejects.toThrow();
+    expect(fake.calls).toEqual([]);
+    expect(plan.status).toBe("active");
+  });
+
+  it("the data delete fails after the plan was ended: it rejects, and the account is not closed", async () => {
+    const { plan } = paying(SHAPER);
+    world.dataDeleteFails = true;
+    await expect(deleteMyAccount("DELETE")).rejects.toThrow();
+    expect(plan.status).toBe("canceled");
+    expect(ran()).toEqual(["stripe.cancelSubscriptionNow", "data.delete"]);
+    expect(world.closed).toEqual([]);
+  });
+
+  it("Clerk refuses: account-not-closed, and pressing again finds no record, skips the plan step and closes the account", async () => {
+    paying(SHAPER);
+    world.clerkRefuses = true;
+    expect(await deleteMyAccount("DELETE")).toEqual({ deleted: false, reason: "account-not-closed" });
+    expect(world.dataDeleted).toEqual([SHAPER]);
+    expect(fake.store.rows.has(SHAPER)).toBe(false);
+
+    world.clerkRefuses = false;
+    fake.calls.length = 0;
+    // No key now either: with no record there is no customer to end a plan for, so none is needed.
+    world.keyHeld = false;
+    expect(await deleteMyAccount("DELETE")).toEqual({ deleted: true });
+    expect(askedOfStripe()).toEqual([]);
+    expect(ran()).toEqual(["data.delete", "clerk.deleteUser"]);
+    expect(world.closed).toEqual([SHAPER]);
+  });
+
+  it("a plan that had already ended, and a customer Stripe no longer has, are nothing left to end: the delete goes on", async () => {
+    const { customerId, plan } = paying(SHAPER);
+    plan.status = "canceled";
+    expect(await deleteMyAccount("DELETE")).toEqual({ deleted: true });
+    expect(fake.calls).not.toContain("stripe.cancelSubscriptionNow");
+
+    world.userId = OTHER;
+    const others = paying(OTHER);
+    fake.stripe.loseCustomer(others.customerId);
+    expect(await deleteMyAccount("DELETE")).toEqual({ deleted: true });
+    expect(world.dataDeleted).toEqual([SHAPER, OTHER]);
+    expect(customerId).not.toBe(others.customerId);
   });
 });

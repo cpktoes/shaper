@@ -816,10 +816,15 @@ describe("nothing that reacts to a plan changing can write a board (D-12)", () =
 
   it("the account webhook's one delete is for an account that is deleted, not for a plan that changed", async () => {
     const deleted: string[] = [];
+    // Phase 29 (plan 29-07): the handler ends the account's plan at Stripe before the delete. It is its own dependency.
+    const plansEnded: string[] = [];
     const deps: ClerkWebhookDeps = {
       signingSecretSet: true,
       verify: async () => {
         throw new Error("not used");
+      },
+      endPlan: async (id) => {
+        plansEnded.push(id);
       },
       deleteAccountData: async (id) => {
         deleted.push(id);
@@ -832,9 +837,52 @@ describe("nothing that reacts to a plan changing can write a board (D-12)", () =
     for (const type of ["user.updated", "subscription.updated", "subscription.deleted", "subscriptionItem.canceled", "subscriptionItem.ended"]) {
       await handleClerkEvent(event(type), deps);
       expect(deleted, type).toEqual([]);
+      expect(plansEnded, type).toEqual([]);
     }
     await handleClerkEvent(event("user.deleted"), deps);
     expect(deleted).toEqual(["user_made-up-shaper"]);
+    expect(plansEnded).toEqual(["user_made-up-shaper"]);
+  });
+
+  // Phase 29 (plan 29-07): Clerk's own deletion now ends the account's paid plan first. That gave the route billing's
+  // files to import, and the handler one more thing it is handed. Neither may be a new way to a board.
+  it("ending a plan first gives the account webhook no new way to a board: its reach is still the account delete alone", () => {
+    expect(writersReachedFrom(REPO, CLERK_ROUTE)).toEqual([ACCOUNT_DELETION]);
+    // The route is seen reaching billing, so the line above is about the route as it stands today.
+    const reached = importsOf(REPO, CLERK_ROUTE).map((target) => target.from);
+    expect(reached).toEqual(expect.arrayContaining(["lib/billing/end-plan.ts", "lib/billing/server-deps.ts", "lib/db/billing-writes.ts", "lib/account/account-data.ts"]));
+    // And nothing the plan step itself reaches can write a board, the pure step it shares with Delete my account included.
+    for (const path of ["lib/billing/end-plan.ts", "lib/billing/server-deps.ts", "lib/db/billing-writes.ts", "lib/account/account-data.ts"]) {
+      expect(writersReachedFrom(REPO, path), path).toEqual([]);
+    }
+  });
+
+  it("the plan step is handed to the handler as its own property, never the delete under another name, and is used once, between the line that turns other messages away and the delete", () => {
+    const route = parse("route.ts", REPO.get(CLERK_ROUTE)!);
+    const handed: ts.PropertyAssignment[] = [];
+    walk(route, (node) => {
+      if (!ts.isPropertyAssignment(node) || node.name.getText() !== "endPlan") return;
+      if (ts.isCallExpression(node.parent.parent) && node.parent.parent.expression.getText() === "handleClerkWebhook") handed.push(node);
+    });
+    expect(handed).toHaveLength(1);
+    expect(handed[0].getText()).not.toMatch(/deleteAccountData|\bdb\b/);
+    expect(handed[0].getText()).toMatch(/endPlanOfAccount\(/);
+
+    const uses: number[] = [];
+    const deletes: number[] = [];
+    const turnedAway: number[] = [];
+    walk(parse("handler.ts", REPO.get("lib/clerk-webhook.ts")!), (node) => {
+      if (ts.isPropertyAccessExpression(node) && node.name.text === "endPlan") uses.push(node.getStart());
+      if (ts.isPropertyAccessExpression(node) && node.name.text === "deleteAccountData") deletes.push(node.getStart());
+      if (!ts.isIfStatement(node) || node.expression.getText() !== 'event.type !== "user.deleted"' || !ts.isBlock(node.thenStatement)) return;
+      const last = node.thenStatement.statements.at(-1);
+      if (last && ts.isReturnStatement(last)) turnedAway.push(node.getEnd());
+    });
+    expect(uses).toHaveLength(1);
+    expect(deletes).toHaveLength(1);
+    expect(turnedAway).toHaveLength(1);
+    expect(turnedAway[0]).toBeLessThan(uses[0]);
+    expect(uses[0]).toBeLessThan(deletes[0]);
   });
 });
 

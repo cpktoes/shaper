@@ -12,11 +12,19 @@
  * - An account marked Pro by hand is written as the high tier with no end date, saying it came from a hand mark (D-08).
  *   The site owner's own account is written the same way, saying it is the site owner's (D-10), whether or not it also
  *   carries the Pro mark.
- * - An account that already has a row is never written again, whatever the row holds (D-11). A row the move did not
- *   write, or one whose tier or end date something else changed, is counted as left alone.
- * - A normal run never removes anything. A row may be removed only when the founder asks, and only when the move wrote
- *   it from a hand mark and Clerk listed that account this run without any mark (D-15). An account Clerk did not list
- *   is never removed: not listed is not the same as unmarked. The site owner's row is never removable.
+ * - An account whose row already holds a grant, or any part of one, is never written again, whatever the row holds
+ *   (D-11). A row the move did not write, or one whose tier or end date something else changed, is counted as left alone.
+ * - A row that holds NO grant at all is a row billing made (Phase 29): the account has pressed Choose, so it has a
+ *   Stripe customer, and nobody has given it a plan. A marked account with such a row has the grant written ONTO that
+ *   row, so a hand-marked shaper who looked at paying before the move ran still keeps Pro. Billing's columns are never
+ *   part of what is written.
+ * - A normal run never removes anything. Pro may be taken back only when the founder asks, and only from a row the move
+ *   wrote from a hand mark whose account Clerk listed this run without any mark (D-15). An account Clerk did not list
+ *   is never touched: not listed is not the same as unmarked. The site owner's row is never touched.
+ * - Taking Pro back is done one of two ways, by one fact about the row (Phase 29, plan 29-07). A row with no Stripe
+ *   customer holds nothing but the grant, and is removed. A row WITH a Stripe customer also holds what Stripe said of
+ *   the shaper's plan, so it is kept and only its grant is cleared: removing it would cut a paying shaper off from the
+ *   plan they pay for.
  * - Everything printed is a fixed sentence holding counts (D-13). No id, name, email, key or address is ever printed.
  *
  * Pure on purpose: it imports the account's type from `./hand-mark` and two types from the tier table, and nothing
@@ -41,20 +49,32 @@ export interface RecordRow {
   grantTier: string | null;
   grantSource: string | null;
   grantEndsAt: Date | null;
+  /** The account's customer at Stripe (Phase 29), or null. A row that has one holds billing's facts beside the grant. */
+  stripeCustomerId: string | null;
 }
 
 /** What one run of the move would do. */
 export interface MovePlan {
   /** Marked accounts with no row yet: these are written. */
   insert: { id: string; source: GrantSource }[];
+  /** Marked accounts whose row exists and holds no grant at all (a row billing made): the grant is written onto that row. */
+  grantOnto: { id: string; source: GrantSource }[];
   /** Marked accounts whose row is exactly what their mark asks for. */
   alreadyHeld: number;
   /** Marked accounts whose row differs (another source, tier or end date). Never touched. */
   leftAlone: number;
   /** Rows the move wrote whose account carries no mark any more, or was not listed. Never removed by a normal run. */
   markGone: number;
-  /** The ids of the rows `--remove-unmarked` may delete: written from a hand mark, on an account Clerk listed this run without the mark. */
+  /**
+   * The ids of the rows `--remove-unmarked` may delete: written from a hand mark, on an account Clerk listed this run
+   * without the mark, and with no Stripe customer.
+   */
   removable: string[];
+  /**
+   * The ids of the rows `--remove-unmarked` clears the grant on and keeps: the same rows, but with a Stripe customer.
+   * Never in `removable` as well.
+   */
+  clearable: string[];
 }
 
 /** What the check found. Every row is counted once, under `held`, `differ`, `other` or `gone`. */
@@ -82,6 +102,11 @@ function wantedSource(account: ClerkAccount): GrantSource | null {
 /** True when a row keeps its account Pro today and for good: the high tier, with no end date. */
 function keepsPro(row: RecordRow): boolean {
   return row.grantTier === MOVED_TIER && row.grantEndsAt === null;
+}
+
+/** True for a row that holds no grant at all: no tier, no source and no end date. Any one of the three makes it somebody's. */
+function holdsNoGrant(row: RecordRow): boolean {
+  return row.grantTier === null && row.grantSource === null && row.grantEndsAt === null;
 }
 
 /** True for a row the move itself wrote, by what the row says of its source. */
@@ -115,12 +140,13 @@ function rowsById(rows: readonly RecordRow[]): Map<string, RecordRow> {
 
 /**
  * Decides what one run does, from the accounts Clerk listed and the rows the record holds. It changes nothing itself.
- * The script's one insert does nothing where a row already exists, so these counts are for the printout: the database's
- * own rule, not this plan, is what makes overwriting impossible.
+ * The script's one insert writes onto a row that exists only where that row holds no grant at all, and its delete and
+ * its update each test the row's Stripe customer again, so these lists say what a run is asked to do: the database's
+ * own rules, not this plan, are what make overwriting a grant or deleting a paying shaper's row impossible.
  */
 export function planMove(accounts: readonly ClerkAccount[], rows: readonly RecordRow[]): MovePlan {
   const byId = rowsById(rows);
-  const plan: MovePlan = { insert: [], alreadyHeld: 0, leftAlone: 0, markGone: 0, removable: [] };
+  const plan: MovePlan = { insert: [], grantOnto: [], alreadyHeld: 0, leftAlone: 0, markGone: 0, removable: [], clearable: [] };
   const markedIds = new Set<string>();
   const listedIds = new Set<string>();
 
@@ -131,6 +157,7 @@ export function planMove(accounts: readonly ClerkAccount[], rows: readonly Recor
     markedIds.add(account.id);
     const row = byId.get(account.id);
     if (row === undefined) plan.insert.push({ id: account.id, source: wanted });
+    else if (holdsNoGrant(row)) plan.grantOnto.push({ id: account.id, source: wanted });
     else if (row.grantSource === wanted && keepsPro(row)) plan.alreadyHeld += 1;
     else plan.leftAlone += 1;
   }
@@ -138,24 +165,32 @@ export function planMove(accounts: readonly ClerkAccount[], rows: readonly Recor
   for (const row of byId.values()) {
     if (markedIds.has(row.id) || !isMovedRow(row)) continue;
     plan.markGone += 1;
-    // Only a row written from a hand mark may ever be removed, the site owner's row never, and only when Clerk listed
-    // that account THIS run and listed it without the mark. "Not in the list" is not "the mark is gone": a list that
-    // came back short, or a key beside the wrong database, would otherwise take Pro from accounts that still carry the
-    // mark (review WR-01). An account that really left Clerk already lost its row through the user.deleted webhook.
-    if (row.grantSource === HAND_MARK_SOURCE && listedIds.has(row.id)) plan.removable.push(row.id);
+    // Pro may only ever be taken back from a row written from a hand mark, the site owner's row never, and only when
+    // Clerk listed that account THIS run and listed it without the mark. "Not in the list" is not "the mark is gone": a
+    // list that came back short, or a key beside the wrong database, would otherwise take Pro from accounts that still
+    // carry the mark (review WR-01). An account that really left Clerk already lost its row through the user.deleted webhook.
+    if (row.grantSource !== HAND_MARK_SOURCE || !listedIds.has(row.id)) continue;
+    // A row with a Stripe customer also holds the shaper's paid plan, so it is kept and only its grant is cleared.
+    // Anything but a plain null counts as a customer: when in doubt the row is kept.
+    if (row.stripeCustomerId === null) plan.removable.push(row.id);
+    else plan.clearable.push(row.id);
   }
 
   return plan;
 }
 
-/** The rows a plan's inserts become: the high tier, no end date, and where the grant came from. */
+/**
+ * The rows a plan writes: the high tier, no end date, and where the grant came from. One list for both kinds, a new
+ * row and a grant written onto a row billing made, because the script's one statement decides which it is for each
+ * account at the moment it writes. Nothing of billing's is ever in it.
+ */
 export function moveRows(plan: MovePlan): {
   clerkUserId: string;
   grantTier: TierId;
   grantSource: GrantSource;
   grantEndsAt: null;
 }[] {
-  return plan.insert.map(({ id, source }) => ({
+  return [...plan.insert, ...plan.grantOnto].map(({ id, source }) => ({
     clerkUserId: id,
     grantTier: MOVED_TIER,
     grantSource: source,
@@ -354,8 +389,9 @@ export function keyUse(keyClass: ClerkInstance | null, production: boolean): Key
 }
 
 /**
- * What a run that may write prints once it is done: fixed sentences with counts. `moved` and `removed` are what the
- * database really wrote and removed, not what was planned; `removed` is null on a run that was not asked to remove.
+ * What a run that may write prints once it is done: fixed sentences with counts. `moved`, `removed` and `cleared` are
+ * what the database really wrote, removed and cleared, not what was planned; `removed` and `cleared` are null on a run
+ * that was not asked to take Pro back. `moved` counts a grant written onto a row billing made as it counts a new row.
  */
 export function moveLines(input: {
   instance: ClerkInstance;
@@ -363,6 +399,7 @@ export function moveLines(input: {
   plan: MovePlan;
   moved: number;
   removed: number | null;
+  cleared: number | null;
 }): string[] {
   const unique = uniqueAccounts(input.accounts);
   const siteOwners = unique.filter((account) => wantedSource(account) === SITE_OWNER_SOURCE).length;
@@ -373,6 +410,7 @@ export function moveLines(input: {
     `moved this run: ${input.moved}; already held: ${input.plan.alreadyHeld}; left alone (written by something else): ${input.plan.leftAlone}`,
   ];
   if (input.removed !== null) lines.push(`removed because the mark is gone: ${input.removed}`);
+  if (input.cleared !== null) lines.push(`Pro cleared and the row kept, because the account has a Stripe customer: ${input.cleared}`);
   return lines;
 }
 

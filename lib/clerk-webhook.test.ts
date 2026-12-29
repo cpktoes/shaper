@@ -37,8 +37,12 @@ function makeDeps(overrides: Partial<ClerkWebhookDeps> = {}): {
   verify: ReturnType<typeof vi.fn>;
   deleteAccountData: ReturnType<typeof vi.fn>;
   notifySignUp: ReturnType<typeof vi.fn>;
+  endPlan: ReturnType<typeof vi.fn>;
+  /** The plan step and the delete, in the order they really ran. */
+  order: string[];
 } {
   const logs: RecordedLog[] = [];
+  const order: string[] = [];
   const verify = vi.fn(async () => ({
     type: "user.deleted",
     object: "event",
@@ -46,17 +50,44 @@ function makeDeps(overrides: Partial<ClerkWebhookDeps> = {}): {
     event_attributes: { http_request: { client_ip: "", user_agent: "" } },
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
   })) as any;
-  const deleteAccountData = vi.fn(async (): Promise<AccountDataDeleted> => ({ boards: 2, settings: 1, savedBlanks: 3, ratings: 4, entitlements: 1, proFileEvents: 5 }));
+  const given = {
+    // Phase 29 (plan 29-07): ending the account's plan at Stripe, which runs before the delete. Here it has nothing to end.
+    endPlan: vi.fn(async (): Promise<void> => {}),
+    deleteAccountData: vi.fn(async (): Promise<AccountDataDeleted> => ({ boards: 2, settings: 1, savedBlanks: 3, ratings: 4, entitlements: 1, proFileEvents: 5 })),
+    ...overrides,
+  };
+  const endPlan = vi.fn(async (id: string) => {
+    order.push("endPlan");
+    return given.endPlan(id);
+  });
+  const deleteAccountData = vi.fn(async (id: string) => {
+    order.push("deleteAccountData");
+    return given.deleteAccountData(id);
+  });
   const notifySignUp = vi.fn(async (): Promise<SignUpNoticeOutcome> => "sent");
   const deps: ClerkWebhookDeps = {
     signingSecretSet: true,
     verify,
-    deleteAccountData,
     notifySignUp,
     log: (level, line) => logs.push({ level, line }),
     ...overrides,
+    endPlan,
+    deleteAccountData,
   };
-  return { deps, logs, verify, deleteAccountData, notifySignUp };
+  return { deps, logs, verify, deleteAccountData, notifySignUp, endPlan, order };
+}
+
+/** A verify that answers one message of this type about this account. */
+function verifyOf(type: string, ...account: [id?: unknown]) {
+  // An id handed in as `undefined` is a message with no id, so it is told apart from no id handed in at all.
+  const id = account.length === 0 ? USER_ID : account[0];
+  return vi.fn(async () => ({
+    type,
+    object: "event",
+    data: { object: "user", id, deleted: true },
+    event_attributes: { http_request: { client_ip: "", user_agent: "" } },
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  })) as any;
 }
 
 function fakeRequest(): Request {
@@ -263,6 +294,152 @@ describe("handleClerkWebhook", () => {
  * email (so Clerk never retries a sign-up note), one fixed log line per outcome, and nothing
  * identifying in any body or log line.
  */
+/**
+ * Phase 29 (plan 29-07; T-29-35, T-29-36, T-29-37): an account deleted from Clerk's own side, by the shaper in Clerk's
+ * panel or by the founder in Clerk's dashboard, never passes through Delete my account. So the plan is ended here too,
+ * before anything is deleted, and a plan that could not be ended stops the delete and asks Clerk to send the message
+ * again. The account is only ever the one Clerk's verified message names.
+ */
+describe("user.deleted ends the account's paid plan before anything is deleted (plan 29-07)", () => {
+  it("the plan is ended for the account the message names, and only then is its data deleted", async () => {
+    const { deps, endPlan, deleteAccountData, order } = makeDeps();
+    const response = await handleClerkWebhook(fakeRequest(), deps);
+
+    expect(response.status).toBe(200);
+    expect(order).toEqual(["endPlan", "deleteAccountData"]);
+    expect(endPlan).toHaveBeenCalledTimes(1);
+    expect(endPlan).toHaveBeenCalledWith(USER_ID);
+    expect(deleteAccountData).toHaveBeenCalledWith(USER_ID);
+  });
+
+  it("the delete does not start until the plan step has finished", async () => {
+    let finish: () => void = () => {};
+    const { deps, order } = makeDeps({ endPlan: vi.fn(() => new Promise<void>((resolve) => (finish = resolve))) });
+    const answered = handleClerkWebhook(fakeRequest(), deps);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(order).toEqual(["endPlan"]);
+    finish();
+    expect((await answered).status).toBe(200);
+    expect(order).toEqual(["endPlan", "deleteAccountData"]);
+  });
+
+  it("the plan can't be ended -> 500 with its own fixed body so Clerk retries, nothing is deleted, one error line that names nobody", async () => {
+    const stripeShapedError = new Error(`No such customer: cus_made-up-customer (account ${USER_ID})`);
+    const { deps, logs, deleteAccountData, order } = makeDeps({ endPlan: vi.fn(async () => Promise.reject(stripeShapedError)) });
+    const response = await handleClerkWebhook(fakeRequest(), deps);
+    const bodyText = await response.text();
+
+    expect(response.status).toBe(500);
+    expect(bodyText).toBe(CLERK_WEBHOOK_BODIES.planNotEnded);
+    expect(bodyText).toBe("Plan not ended");
+    expect(deleteAccountData).not.toHaveBeenCalled();
+    expect(order).toEqual(["endPlan"]);
+    const errorLines = logs.filter((l) => l.level === "error");
+    expect(errorLines).toHaveLength(1);
+    expect(logs).toHaveLength(1);
+    expectNothingLeaked(bodyText, logs, [USER_ID, stripeShapedError.message, "cus_made-up-customer"]);
+  });
+
+  it("a plan step that throws something that is not an Error is answered the same way", async () => {
+    const { deps, deleteAccountData } = makeDeps({ endPlan: vi.fn(async () => Promise.reject("no key on this server")) });
+    const response = await handleClerkWebhook(fakeRequest(), deps);
+    expect(response.status).toBe(500);
+    expect(await response.text()).toBe(CLERK_WEBHOOK_BODIES.planNotEnded);
+    expect(deleteAccountData).not.toHaveBeenCalled();
+  });
+
+  it("Clerk's retry after the plan could be ended deletes the data: the second delivery runs both steps", async () => {
+    const endPlan = vi.fn<(id: string) => Promise<void>>().mockRejectedValueOnce(new Error("Stripe is down")).mockResolvedValue(undefined);
+    const { deps, deleteAccountData, order } = makeDeps({ endPlan });
+    expect((await handleClerkWebhook(fakeRequest(), deps)).status).toBe(500);
+    expect(deleteAccountData).not.toHaveBeenCalled();
+    expect((await handleClerkWebhook(fakeRequest(), deps)).status).toBe(200);
+    expect(order).toEqual(["endPlan", "endPlan", "deleteAccountData"]);
+  });
+
+  it("a second delivery after a success finds no plan and no data, and is answered as handled", async () => {
+    const { deps, order } = makeDeps({
+      deleteAccountData: vi
+        .fn<() => Promise<AccountDataDeleted>>()
+        .mockResolvedValueOnce({ boards: 2, settings: 1, savedBlanks: 0, ratings: 0, entitlements: 1, proFileEvents: 0 })
+        .mockResolvedValue({ boards: 0, settings: 0, savedBlanks: 0, ratings: 0, entitlements: 0, proFileEvents: 0 }),
+    });
+    expect((await handleClerkWebhook(fakeRequest(), deps)).status).toBe(200);
+    const again = await handleClerkWebhook(fakeRequest(), deps);
+    expect(again.status).toBe(200);
+    expect(await again.text()).toBe("Deleted: saved boards 0, settings rows 0, saved blanks 0, ratings 0, account records 0, file counts 0");
+    expect(order).toEqual(["endPlan", "deleteAccountData", "endPlan", "deleteAccountData"]);
+  });
+
+  it("the data delete failing after the plan was ended is still 'Webhook failed', so the two failures can be told apart", async () => {
+    const { deps, order } = makeDeps({ deleteAccountData: vi.fn(async () => Promise.reject(new Error("database is down"))) });
+    const response = await handleClerkWebhook(fakeRequest(), deps);
+    expect(response.status).toBe(500);
+    expect(await response.text()).toBe(CLERK_WEBHOOK_BODIES.failed);
+    expect(order).toEqual(["endPlan", "deleteAccountData"]);
+  });
+
+  it.each(["user.updated", "session.created", "email.created", "subscription.updated", "subscription.deleted", "subscriptionItem.canceled", "user.created"])(
+    "%s ends nobody's plan and deletes nothing",
+    async (eventType) => {
+      const { deps, endPlan, deleteAccountData, order } = makeDeps({ verify: verifyOf(eventType) });
+      const response = await handleClerkWebhook(fakeRequest(), deps);
+      expect(response.status).toBe(200);
+      expect(endPlan).not.toHaveBeenCalled();
+      expect(deleteAccountData).not.toHaveBeenCalled();
+      expect(order).toEqual([]);
+    },
+  );
+
+  it.each([
+    ["missing id", undefined],
+    ["empty string id", ""],
+    ["non-string id", 12345],
+  ])("user.deleted with %s ends nobody's plan", async (_label, id) => {
+    const { deps, endPlan, order } = makeDeps({ verify: verifyOf("user.deleted", id) });
+    const response = await handleClerkWebhook(fakeRequest(), deps);
+    expect(await response.text()).toBe(CLERK_WEBHOOK_BODIES.nothingToDelete);
+    expect(endPlan).not.toHaveBeenCalled();
+    expect(order).toEqual([]);
+  });
+
+  it("an unsigned or refused request ends nobody's plan", async () => {
+    const refused = makeDeps({ verify: vi.fn(async () => Promise.reject(new Error("no matching signature found"))) });
+    expect((await handleClerkWebhook(fakeRequest(), refused.deps)).status).toBe(400);
+    expect(refused.endPlan).not.toHaveBeenCalled();
+
+    const noSecret = makeDeps({ signingSecretSet: false });
+    expect((await handleClerkWebhook(fakeRequest(), noSecret.deps)).status).toBe(400);
+    expect(noSecret.endPlan).not.toHaveBeenCalled();
+  });
+
+  it("real signatures: the account whose plan is ended is the one in the signed body, and a changed body ends nobody's", async () => {
+    const { key, secret } = createTestSigningSecret();
+    const url = "https://www.shaperassistant.com/api/webhooks/clerk";
+    const body = JSON.stringify({ type: "user.deleted", data: { object: "user", id: USER_ID, deleted: true } });
+    const signed = makeDeps({ verify: verifyReal(secret) });
+    expect((await handleClerkWebhook(buildSignedWebhookRequest({ url, body, key }), signed.deps)).status).toBe(200);
+    expect(signed.endPlan).toHaveBeenCalledWith(USER_ID);
+
+    const original = buildSignedWebhookRequest({ url, body, key });
+    const tampered = new Request(url, {
+      method: "POST",
+      body: JSON.stringify({ type: "user.deleted", data: { object: "user", id: "user_someone_else", deleted: true } }),
+      headers: original.headers,
+    });
+    const changed = makeDeps({ verify: verifyReal(secret) });
+    expect((await handleClerkWebhook(tampered, changed.deps)).status).toBe(400);
+    expect(changed.endPlan).not.toHaveBeenCalled();
+    expect(changed.deleteAccountData).not.toHaveBeenCalled();
+  });
+
+  it("the fixed bodies are eight, and none of them could name an account", () => {
+    expect(Object.keys(CLERK_WEBHOOK_BODIES)).toHaveLength(8);
+    expect(new Set(Object.values(CLERK_WEBHOOK_BODIES)).size).toBe(8);
+    for (const body of Object.values(CLERK_WEBHOOK_BODIES)) expect(body).not.toMatch(/user_|cus_|sub_|@/);
+  });
+});
+
 describe("user.created (quick 261010-j2f)", () => {
   const SIGN_UP_NAME = "Jane Shaper";
   const SIGN_UP_EMAIL = "jane@example.com";

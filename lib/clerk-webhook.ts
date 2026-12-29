@@ -32,8 +32,19 @@ import type { SignUpNoticeOutcome, SignUpUser } from "./contact/sign-up-notice";
  * (a Resend reply lost to the timeout may still have delivered), and could end with Clerk
  * switching off the endpoint that also carries account deletion. A thrown notifySignUp counts as
  * "failed"; the caught error is never logged, and no body or log line here ever carries the new
- * shaper's name, email address or Clerk id. The response bodies are seven fixed strings, none
+ * shaper's name, email address or Clerk id. The response bodies are eight fixed strings, none
  * identifying.
+ *
+ * Phase 29 (plan 29-07): an account deleted from Clerk's side never passes through the app's own
+ * Delete my account, so its paid plan is ended here too. For `user.deleted` alone, `deps.endPlan`
+ * runs before `deps.deleteAccountData`, for the account Clerk's verified message names and no
+ * other. If the plan can't be ended nothing is deleted and the answer is a 500 with its own fixed
+ * body ("Plan not ended"), so Clerk sends the message again: an account's data must never be
+ * deleted while its plan could still charge. A second delivery after a success finds no plan and
+ * no data and is answered as handled. The caught error is never logged; Stripe's can carry the
+ * customer's id. Ending a plan is a separate dependency from the delete on purpose, so the rule
+ * that this file uses the delete once, for `user.deleted` alone, stays as it was
+ * (lib/db/board-limits-source.test.ts).
  */
 
 /**
@@ -55,17 +66,24 @@ export type ClerkWebhookLogLevel = "info" | "warn" | "error";
 export type ClerkWebhookDeps = {
   signingSecretSet: boolean;
   verify: (request: Request) => Promise<WebhookEvent>;
+  /**
+   * Ends every paid plan the account holds at Stripe, at once (Phase 29). Resolves when nothing of
+   * the account's is left running there, which includes an account that never paid; rejects when
+   * that could not be made sure (Stripe can't be reached, or this server has no Stripe key).
+   */
+  endPlan: (clerkUserId: string) => Promise<void>;
   deleteAccountData: (clerkUserId: string) => Promise<AccountDataDeleted>;
   notifySignUp: (user: SignUpUser) => Promise<SignUpNoticeOutcome>;
   log: (level: ClerkWebhookLogLevel, line: string) => void;
 };
 
-/** The seven fixed response bodies that never carry anything identifying. */
+/** The eight fixed response bodies that never carry anything identifying. */
 export const CLERK_WEBHOOK_BODIES = Object.freeze({
   refused: "Webhook refused",
   ignored: "Ignored",
   nothingToDelete: "Nothing to delete",
   failed: "Webhook failed",
+  planNotEnded: "Plan not ended",
   signUpEmailSent: "Sign-up email sent",
   signUpEmailSkipped: "Sign-up email skipped: no email key on this server",
   signUpEmailFailed: "Sign-up email failed",
@@ -124,6 +142,14 @@ export async function handleClerkEvent(event: WebhookEvent, deps: ClerkWebhookDe
   if (typeof clerkUserId !== "string" || clerkUserId.length === 0) {
     deps.log("info", "Clerk webhook: user.deleted carried no usable id — nothing to delete");
     return textResponse(CLERK_WEBHOOK_BODIES.nothingToDelete, 200);
+  }
+
+  try {
+    await deps.endPlan(clerkUserId);
+  } catch {
+    // Never log the caught error or its message: Stripe's can carry the customer's id, Drizzle's the account's.
+    deps.log("error", "Clerk webhook: user.deleted — the account's plan could not be ended, so nothing was deleted; answering 500 so Clerk retries");
+    return textResponse(CLERK_WEBHOOK_BODIES.planNotEnded, 500);
   }
 
   try {

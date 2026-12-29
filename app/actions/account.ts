@@ -24,15 +24,22 @@
  * answer, below): the suite has no account and no database, and the tick list still has to be walked. It is dead in a
  * production build, reads no database and writes nothing.
  *
- * Nothing here logs a caught error: a Drizzle or Clerk error message can carry the account id
+ * Phase 29 (plan 29-07): Delete my account ends the account's paid plan at Stripe before anything is deleted, so a
+ * shaper is never charged for an account they can no longer sign in to. That is the one thing here that reaches Stripe,
+ * and it does so through billing's own dependencies (`billingDepsForServer`), never a client built here.
+ *
+ * Nothing here logs a caught error: a Drizzle, Clerk or Stripe error message can carry the account id
  * (the same rule lib/clerk-webhook.ts follows).
  */
 
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { endPlanForOwner } from "@/lib/billing/end-plan";
+import { billingDepsForServer } from "@/lib/billing/server-deps";
 import { db } from "@/lib/db/client";
 import { deleteAccountData } from "@/lib/db/account-deletion";
+import { billingRowOf } from "@/lib/db/billing-writes";
 import { boardCounts, guardedBoardInsert, ownerLock, wroteARow } from "@/lib/db/board-writes";
 import { readDisplayNamePreference } from "@/lib/db/queries";
 import { models, userPreferences } from "@/lib/db/schema";
@@ -42,9 +49,11 @@ import { resolveCarryOverTipStyle } from "@/lib/fit-defaults-server";
 import { standInLimitsForRequest, type StandInLimits } from "@/lib/rack-stand-in-server";
 import {
   buildDesignsExport,
+  endPlanOfAccount,
   isDeleteConfirmed,
   type DeleteMyAccountResult,
   type ExportMyDesignsResult,
+  type PlanEndingSteps,
 } from "@/lib/account/account-data";
 import {
   boardLabel,
@@ -403,20 +412,42 @@ export async function importMyDesigns(boards: unknown, includeCopies: unknown): 
 }
 
 /**
- * Delete my account (D-03), in this order, and never another:
+ * What Delete my account's plan step is handed: the account's own record, read by the account it is asked for, and
+ * billing's own way to end everything that account holds at Stripe. Stripe is reached only through
+ * `billingDepsForServer()`, which answers nothing on a server with no key it may use.
+ */
+const PLAN_ENDING: PlanEndingSteps = {
+  customerOf: async (accountId) => (await billingRowOf(db, accountId))?.stripeCustomerId ?? null,
+  ender: () => {
+    const deps = billingDepsForServer();
+    return deps === null ? null : (accountId) => endPlanForOwner(deps, accountId);
+  },
+};
+
+/**
+ * Delete my account (D-03; Phase 29, plan 29-07), in this order, and never another:
  *
  * 1. Who is asking comes from the sign-in session alone. Signed out, nothing happens.
  * 2. The typed word is checked again here, so a request that skipped the page's confirmation
  *    removes nothing (`not-confirmed`).
- * 3. The shaper's saved boards, settings and saved blanks (quick 261016-mkb) leave the database in
+ * 3. The shaper's paid plan is ended at Stripe, at once: every plan their own record's Stripe
+ *    customer holds is cancelled and any checkout still open is closed. An account with no record,
+ *    or whose record never reached Stripe, skips this step and Stripe is not asked. If the plan
+ *    can't be ended (Stripe can't be reached, or this server holds no Stripe key) the answer is
+ *    `plan-not-ended` and NOTHING is deleted: a deleted account must never go on being charged.
+ *    Pressing again is safe, a plan already ended is simply found ended. The customer itself is
+ *    kept at Stripe, and so is the record of what the shaper agreed to when they paid: both are
+ *    evidence of a sale, and neither is in the batch below.
+ * 4. The shaper's saved boards, settings and saved blanks (quick 261016-mkb) leave the database in
  *    ONE all-or-nothing batch (`deleteAccountData`, the same delete Clerk's user.deleted message
- *    runs). If it fails it
+ *    runs), and the account's record with its Stripe customer goes with them. If it fails it
  *    rejects with nothing removed, and the page says so.
- * 4. Only then is the account closed in Clerk. Data goes first so this action itself guarantees
+ * 5. Only then is the account closed in Clerk. Data goes first so this action itself guarantees
  *    the rows are gone, even where Clerk's message can never arrive (the local dev server). If
  *    Clerk refuses, the answer is `account-not-closed`: the boards and settings are already gone,
- *    and pressing again is safe — step 3 then finds nothing and step 4 is retried. Clerk's later
- *    user.deleted message likewise finds nothing and is answered as handled.
+ *    and pressing again is safe: step 3 then finds no record and is skipped, step 4 finds nothing
+ *    and step 5 is retried. Clerk's later user.deleted message likewise finds nothing and is
+ *    answered as handled.
  */
 export async function deleteMyAccount(confirmation: string): Promise<DeleteMyAccountResult> {
   const { userId } = await auth();
@@ -424,6 +455,12 @@ export async function deleteMyAccount(confirmation: string): Promise<DeleteMyAcc
 
   if (typeof confirmation !== "string" || !isDeleteConfirmed(confirmation)) {
     return { deleted: false, reason: "not-confirmed" };
+  }
+
+  if ((await endPlanOfAccount(PLAN_ENDING, userId)) === "not-ended") {
+    // Logged without the error or the account: either can name the shaper.
+    console.error("Shaper: an account's plan couldn't be ended, so the account was not deleted");
+    return { deleted: false, reason: "plan-not-ended" };
   }
 
   await deleteAccountData(db, userId);
