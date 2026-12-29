@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, test, type Locator, type Page, type Response } from "@playwright/test";
 import { BILLING_COPY, type PlanInterval } from "../lib/billing/billing-copy";
 import { BILLING_STAND_IN_TO, billingStandInFacts, type BillingStandInChoice } from "../lib/billing/billing-stand-in";
+import { PLAN_CHECK_EVERY_MS } from "../lib/billing/plan-return-rules";
 import { planViewDayText, planViewOf, type PlanButton, type PlanViewKind } from "../lib/billing/plan-view";
 import { HOME_PATH, PLAN_MARK, PLAN_MARK_CHANGED } from "../lib/billing/return-path";
 import { TIER_NAMES, TIER_PRICE_CENTS, type PaidTierId, type TierId } from "../lib/entitlements/tier-table";
@@ -11,7 +12,23 @@ import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
 import { priceText } from "../lib/pricing/price-text";
 import { PRICING_ROUTE } from "../lib/pricing/pricing-route";
 import { THEME_STORAGE_KEY } from "../lib/theme";
-import { YOUR_PLAN_STAND_IN_ROUTE, billingStandIn, builtOnce, onStandInPage, openYourPlan, standInBack, standInPage, standInPaid, yourPlan } from "./helpers/billing";
+import {
+  YOUR_PLAN_STAND_IN_ROUTE,
+  billingStandIn,
+  builtOnce,
+  comeToFront,
+  frontOnlyWhenTold,
+  leaveStripeTab,
+  noLiveReload,
+  onStandInPage,
+  openYourPlan,
+  standInBack,
+  standInNowHolds,
+  standInPage,
+  standInPaid,
+  stripeTab,
+  yourPlan,
+} from "./helpers/billing";
 import { brandStandIn } from "./helpers/brand";
 import { hideDevBadge } from "./helpers/dev-badge";
 import { asShaper, asUnreadable, asVisitor } from "./helpers/plan";
@@ -23,8 +40,9 @@ import { tierView } from "./helpers/tier";
  *
  * The suite is signed out, has no Stripe key and never sends Stripe a request. A signed-in shaper is played by
  * `asShaper` (`e2e/helpers/plan.ts`) and Stripe by the stand-in (`e2e/helpers/billing.ts`): its cookie says what plan
- * Stripe holds, and a press on one of the page's buttons is checked by the server as a real one is and lands on the
- * stand-in's page where Stripe's would be.
+ * Stripe holds, and a press on one of the page's buttons is checked by the server as a real one is and opens the
+ * stand-in's page where Stripe's would be: in a tab of its own, or in this one where there can be no tab (quick
+ * 261229-1a8). A browser under test shows every tab at once, so coming back to the app is played (`comeToFront`).
  *
  * Clerk never draws its account window under the suite's fake keys, so the page is walked at `/test-your-plan`, where
  * the real page stands on a box painted as Clerk's card is, and in the app's own window from the pricing page. The
@@ -279,63 +297,147 @@ test.describe("Your plan (plan 29-05)", () => {
     expect(await buttonsDrawn(page)).toEqual([]);
   });
 
-  test("y3. Update Card leaves for Stripe's page with every button dimmed, and coming back lands on a clean address with the plan read again and no welcome note", async ({
-    page,
-  }) => {
+  test("y3. Update Card opens Stripe's page in a tab of its own; this page stays with its buttons working, and each time the shaper comes back it shows what changed, with no thirty seconds to wait", async ({ page }) => {
+    await frontOnlyWhenTold(page);
+    await noLiveReload(page);
     await play(page, { as: "low", holds: "good-month" });
-    await builtOnce(page, HOME_PATH, YOUR_PLAN_STAND_IN_ROUTE);
     await openYourPlan(page);
     await expect(yourPlan(page)).toHaveAttribute("data-your-plan", "paid");
-
-    // Every button is dimmed from the press until the browser has left: written down by the page itself as it goes.
-    await page.evaluate(() => {
-      const buttons = [...document.querySelectorAll<HTMLButtonElement>("[data-your-plan] button")];
-      window.addEventListener("pagehide", () => {
-        window.sessionStorage.setItem("your-plan-spec-left", JSON.stringify(buttons.map((one) => one.disabled)));
-      });
+    let loads = 0;
+    page.on("load", () => {
+      loads += 1;
     });
-    await button(page, "card").click();
-    await expect(page).toHaveURL(onStandInPage, SERVER);
-    await expect(standInPage(page)).toBeVisible(SERVER);
+
+    // Dimmed while the server is asked, with the tab there already and nothing in it.
+    let answer = () => {};
+    const held = new Promise<void>((done) => {
+      answer = done;
+    });
+    await page.route("**/*", async (route) => {
+      if (isServerCall(route.request())) await held;
+      await route.continue();
+    });
+    const stripe = await stripeTab(page, async () => {
+      await button(page, "card").click();
+      for (const which of ["card", "bills", "cancel"] as const) await expect(button(page, which)).toBeDisabled();
+      expect(page.context().pages().map((one) => one.url())).toContain("about:blank");
+      answer();
+    });
+    await page.unroute("**/*");
     // The page to come back to is the app's own, with the mark Stripe's page adds on the way back from there. The
     // suite's own address is not one of the app's pages, so the way back is the home page.
-    expect(new URL(page.url()).searchParams.get(BILLING_STAND_IN_TO)).toBe(`${HOME_PATH}?${PLAN_MARK}=${PLAN_MARK_CHANGED}`);
-    expect(JSON.parse((await page.evaluate(() => window.sessionStorage.getItem("your-plan-spec-left"))) ?? "null")).toEqual([true, true, true]);
+    expect(new URL(stripe.url()).searchParams.get(BILLING_STAND_IN_TO)).toBe(`${HOME_PATH}?${PLAN_MARK}=${PLAN_MARK_CHANGED}`);
+    expect(await stripe.evaluate(() => window.opener === null), "Stripe's page has no way to reach the app's tab").toBe(true);
+    // The app is where it was, and every button can be pressed again.
+    await expect(page).toHaveURL((url) => url.pathname === YOUR_PLAN_STAND_IN_ROUTE);
+    for (const which of ["card", "bills", "cancel"] as const) await expect(button(page, which)).toBeEnabled();
 
-    // Both ways out of Stripe's page lead back the same way.
-    await expect(standInPaid(page)).toHaveAttribute("href", `${HOME_PATH}?${PLAN_MARK}=${PLAN_MARK_CHANGED}`);
-    await expect(standInBack(page)).toHaveAttribute("href", `${HOME_PATH}?${PLAN_MARK}=${PLAN_MARK_CHANGED}`);
-
-    // Coming back: the plan is read from Stripe once more, the mark is taken off the address, and no note is shown.
-    const planRead = serverAnswers(page, '"kind":"plan"');
-    await standInBack(page).click();
-    await planRead;
-    await expect(page).toHaveURL((url) => url.pathname === HOME_PATH && url.search === "", SERVER);
-    await page.waitForTimeout(2_500);
+    // Cancelled there, then back; taken back there, then back again: both inside the quiet check's thirty seconds.
+    const from = Date.now();
+    await standInNowHolds(page, "cancelling");
+    await comeToFront(page);
+    await expect(yourPlan(page)).toHaveAttribute("data-your-plan", "ending", SERVER);
+    await expect(yourPlan(page).locator("[data-your-plan-line]").last()).toHaveText(COPY.keepIt);
+    await standInNowHolds(page, "good-month");
+    await comeToFront(page);
+    await expect(yourPlan(page)).toHaveAttribute("data-your-plan", "paid", SERVER);
+    expect(Date.now() - from, "two returns in under thirty seconds").toBeLessThan(PLAN_CHECK_EVERY_MS);
+    expect(loads, "the page was read again, never loaded again").toBe(0);
     await expect(page.locator("[data-plan-note]")).toHaveCount(0);
-    await expect(page).toHaveURL((url) => url.pathname === HOME_PATH && url.search === "");
+    await stripe.close();
   });
 
-  test("y4. Billing History, Cancel Plan and Pay Now each leave for Stripe's page too", async ({ page }) => {
+  test("y11. Stripe's own way back opens the app in Stripe's tab, on a clean address with the plan read again and no welcome note; and the page the shaper left shows the change too", async ({ page }) => {
+    await frontOnlyWhenTold(page);
+    await noLiveReload(page);
+    await play(page, { as: "low", holds: "good-month" });
+    await openYourPlan(page);
+    const stripe = await stripeTab(page, () => button(page, "cancel").click());
+    // Both ways out of Stripe's page lead back the same way.
+    for (const way of [standInPaid, standInBack]) await expect(way(stripe)).toHaveAttribute("href", `${HOME_PATH}?${PLAN_MARK}=${PLAN_MARK_CHANGED}`);
+    await standInNowHolds(page, "cancelling");
+    const planRead = serverAnswers(stripe, '"kind":"plan"');
+    await leaveStripeTab(stripe, standInBack, HOME_PATH);
+    await planRead;
+    // Nothing brought the first tab to the front: it was told by the other one.
+    await expect(yourPlan(page)).toHaveAttribute("data-your-plan", "ending", SERVER);
+    await stripe.waitForTimeout(2_500);
+    await expect(stripe.locator("[data-plan-note]")).toHaveCount(0);
+    await expect(stripe).toHaveURL((url) => url.pathname === HOME_PATH && url.search === "");
+  });
+
+  test("y4. Billing History, Cancel Plan, Pay Now and Update Card each open Stripe's page in a tab of its own, one after another", async ({ page }) => {
+    await noLiveReload(page);
     await play(page, { as: "low", holds: "card-failed" });
-    await builtOnce(page, YOUR_PLAN_STAND_IN_ROUTE);
+    await openYourPlan(page);
+    await expect(yourPlan(page)).toHaveAttribute("data-your-plan", "card-failed");
     for (const which of ["bills", "cancel", "pay", "card"] as const) {
-      await openYourPlan(page);
-      await expect(yourPlan(page)).toHaveAttribute("data-your-plan", "card-failed");
-      await button(page, which).click();
-      await expect(page, which).toHaveURL(onStandInPage, SERVER);
-      await expect(standInPage(page)).toBeVisible(SERVER);
+      const stripe = await stripeTab(page, () => button(page, which).click());
+      await expect(button(page, which), which).toBeEnabled();
+      await stripe.close();
+      await expect(page, which).toHaveURL((url) => url.pathname === YOUR_PLAN_STAND_IN_ROUTE);
     }
   });
 
-  test("y5. a press that has nowhere to go says so in the page, and the buttons wake again", async ({ page }) => {
+  const NO_TAB = {
+    "the browser blocks it": (page: Page) =>
+      page.addInitScript(() => {
+        window.open = () => null;
+      }),
+    "the app is installed": (page: Page) =>
+      page.addInitScript(() => {
+        Object.defineProperty(window.navigator, "standalone", { get: () => true });
+      }),
+    "it was closed before Stripe's address came": async (page: Page) => {
+      page.on("popup", (tab) => void tab.close());
+      await page.route("**/*", async (route) => {
+        if (isServerCall(route.request())) await new Promise((done) => setTimeout(done, 2_000));
+        await route.continue();
+      });
+    },
+  } as const;
+  for (const [why, how] of Object.entries(NO_TAB)) {
+    test(`y10. no tab of its own, because ${why}: this tab leaves for Stripe's page with every button dimmed, and coming back lands on a clean address with the plan read again`, async ({ page }) => {
+      await play(page, { as: "low", holds: "good-month" });
+      await builtOnce(page, HOME_PATH, YOUR_PLAN_STAND_IN_ROUTE);
+      await how(page);
+      await openYourPlan(page);
+      await expect(yourPlan(page)).toHaveAttribute("data-your-plan", "paid", SERVER);
+
+      // Every button is dimmed from the press until the browser has left: written down by the page itself as it goes.
+      await page.evaluate(() => {
+        const buttons = [...document.querySelectorAll<HTMLButtonElement>("[data-your-plan] button")];
+        window.addEventListener("pagehide", () => {
+          window.sessionStorage.setItem("your-plan-spec-left", JSON.stringify(buttons.map((one) => one.disabled)));
+        });
+      });
+      await button(page, "card").click();
+      await expect(page).toHaveURL(onStandInPage, SERVER);
+      await expect(standInPage(page)).toBeVisible(SERVER);
+      expect(page.context().pages()).toHaveLength(1);
+      expect(JSON.parse((await page.evaluate(() => window.sessionStorage.getItem("your-plan-spec-left"))) ?? "null")).toEqual([true, true, true]);
+
+      const planRead = serverAnswers(page, '"kind":"plan"');
+      await standInBack(page).click();
+      await planRead;
+      await expect(page).toHaveURL((url) => url.pathname === HOME_PATH && url.search === "", SERVER);
+      await page.waitForTimeout(2_500);
+      await expect(page.locator("[data-plan-note]")).toHaveCount(0);
+      await expect(page).toHaveURL((url) => url.pathname === HOME_PATH && url.search === "");
+    });
+  }
+
+  test("y5. a press that has nowhere to go says so in the page, its empty tab is closed again, and the buttons wake", async ({ page }) => {
     await play(page, { as: "low", holds: "good-month" });
     await openYourPlan(page);
     await expect(yourPlan(page)).toHaveAttribute("data-your-plan", "paid");
     // Stripe stops holding the plan while the page is open, as when it ends in another tab.
     await billingStandIn(page, "none");
+    const opened = page.waitForEvent("popup");
     await button(page, "cancel").click();
+    const tab = await opened;
     await expect(said(page)).toHaveText(COPY.refusals.noPlan, SERVER);
+    await expect.poll(() => tab.isClosed()).toBe(true);
     await expect(page).toHaveURL((url) => url.pathname === YOUR_PLAN_STAND_IN_ROUTE);
     for (const which of ["card", "bills", "cancel"] as const) await expect(button(page, which)).toBeEnabled();
 
@@ -344,6 +446,7 @@ test.describe("Your plan (plan 29-05)", () => {
     await button(page, "card").click();
     await expect(said(page)).toHaveText(COPY.refusals.notOpen, SERVER);
     await expect(button(page, "card")).toBeEnabled();
+    await expect.poll(() => page.context().pages().length).toBe(1);
   });
 
   test("y6. every view fits a 360-dot phone with nothing cut, in a light theme and a dark one; and a computer's window too", async ({ page }) => {
@@ -390,9 +493,10 @@ test.describe("Your plan (plan 29-05)", () => {
     }
   });
 
-  test("y7. on the pricing page a shaper on a paid plan has Manage Your Plan, which opens the same page in the app's own window; its card button leaves for Stripe's page and comes back to the pricing page", async ({
+  test("y7. on the pricing page a shaper on a paid plan has Manage Your Plan, which opens the same page in the app's own window; its card button opens Stripe's page in a tab of its own, whose way back is the pricing page", async ({
     page,
   }) => {
+    await noLiveReload(page);
     await play(page, { as: "low", holds: "good-month" });
     await builtOnce(page, PRICING_ROUTE);
     await page.goto(PRICING_ROUTE);
@@ -448,16 +552,18 @@ test.describe("Your plan (plan 29-05)", () => {
     await manage(page).click();
     await expect(dialog(page).locator("[data-your-plan]")).toHaveAttribute("data-your-plan", "paid", SERVER);
 
-    // From the window, the card button leaves for Stripe's page, and the way back is the pricing page.
-    await button(page, "card").click();
-    await expect(page).toHaveURL(onStandInPage, SERVER);
-    expect(new URL(page.url()).searchParams.get(BILLING_STAND_IN_TO)).toBe(`${PRICING_ROUTE}?${PLAN_MARK}=${PLAN_MARK_CHANGED}`);
-    await standInBack(page).click();
-    await expect(page).toHaveURL((url) => url.pathname === PRICING_ROUTE && url.search === "", SERVER);
-    await expect(page.locator("[data-pricing-page]")).toBeVisible(SERVER);
-    await page.waitForTimeout(2_500);
-    await expect(page.locator("[data-plan-note]")).toHaveCount(0);
-    await expect(dialog(page)).toHaveCount(0);
+    // From the window, the card button opens Stripe's page beside this one, which keeps its window; and Stripe's way back
+    // is the pricing page, in the new tab.
+    const stripe = await stripeTab(page, () => button(page, "card").click());
+    expect(new URL(stripe.url()).searchParams.get(BILLING_STAND_IN_TO)).toBe(`${PRICING_ROUTE}?${PLAN_MARK}=${PLAN_MARK_CHANGED}`);
+    await expect(dialog(page)).toBeVisible();
+    await expect(page).toHaveURL((url) => url.pathname === PRICING_ROUTE);
+    await leaveStripeTab(stripe, standInBack, PRICING_ROUTE);
+    await expect(stripe.locator("[data-pricing-page]")).toBeVisible(SERVER);
+    await stripe.waitForTimeout(2_500);
+    await expect(stripe.locator("[data-plan-note]")).toHaveCount(0);
+    await expect(dialog(stripe)).toHaveCount(0);
+    await expect(dialog(page)).toBeVisible();
   });
 
   test("y8. the pricing page shows no Manage Your Plan line to a visitor, to a shaper on the free plan or to one whose plan can't be read", async ({ page }) => {

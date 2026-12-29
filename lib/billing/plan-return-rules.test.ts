@@ -9,11 +9,13 @@ import {
   PLAN_CHANNEL,
   PLAN_CHECK_EVERY_MS,
   PLAN_RETURN_PATH_KEY,
+  STRIPE_VISIT_MS,
   pathToRemember,
   planChanged,
   planCheckDue,
   planStamp,
   stampTier,
+  stripeReadDue,
 } from "./plan-return-rules";
 import { HOME_PATH, RETURN_PATHS, safeReturnPath } from "./return-path";
 
@@ -155,6 +157,29 @@ describe("when a tab that comes to the front may ask", () => {
   });
 });
 
+describe("when a tab that comes to the front reads the plan from Stripe itself (quick 261229-1a8)", () => {
+  const OPENED = 1_000_000;
+
+  it("never, where it has not sent the shaper to Stripe in a tab of its own", () => {
+    expect(stripeReadDue(OPENED, null, null)).toBe(false);
+    expect(stripeReadDue(OPENED, null, 5)).toBe(false);
+  });
+
+  it("the first time after a press, however soon and however late, and whatever was read before it", () => {
+    for (const after of [0, 1_500, STRIPE_VISIT_MS, 3 * 60 * 60_000]) {
+      expect(stripeReadDue(OPENED + after, OPENED, null), `${after}`).toBe(true);
+      expect(stripeReadDue(OPENED + after, OPENED, OPENED - 1), `${after}`).toBe(true);
+    }
+  });
+
+  it("every time for ten minutes after the press, and then the quiet check has it again", () => {
+    expect(STRIPE_VISIT_MS).toBe(600_000);
+    expect(stripeReadDue(OPENED + 5_000, OPENED, OPENED + 2_000)).toBe(true);
+    expect(stripeReadDue(OPENED + STRIPE_VISIT_MS - 1, OPENED, OPENED + 2_000)).toBe(true);
+    expect(stripeReadDue(OPENED + STRIPE_VISIT_MS, OPENED, OPENED + 2_000)).toBe(false);
+  });
+});
+
 describe("when the answer means the page is drawn again", () => {
   it("the first answer is held against the plan the page was drawn for", () => {
     expect(planChanged({ stamp: "low|x|", lastStamp: null, pageTier: "low" })).toBe(false);
@@ -249,6 +274,9 @@ describe("other tabs and the tab that comes to the front", () => {
     expect(source).toMatch(/new BroadcastChannel\(PLAN_CHANNEL\)/);
     expect(source).toContain(".postMessage(");
     expect(source).toMatch(/\.onmessage = \(\) => \{[^}]*router\.refresh\(\);\s*\}/);
+    // An open Your plan page is told wherever the page is read again: the answer from Stripe, another tab's word, the quiet check.
+    expect(source.match(/planReadAgain\(\);/g)).toHaveLength(3);
+    expect(source.match(/router\.refresh\(\);/g)).toHaveLength(3);
     // What is said on the channel is a fixed word: nothing about the account or the plan rides on it.
     expect(source.match(/\.postMessage\(([^)]*)\)/g)).toEqual([".postMessage(PLAN_MARK)"]);
   });
@@ -260,6 +288,9 @@ describe("other tabs and the tab that comes to the front", () => {
     expect(source).toContain("myPlanStamp()");
     expect(source).toMatch(/addEventListener\("visibilitychange"/);
     expect(source).toMatch(/addEventListener\("focus"/);
+    // Back from Stripe's tab comes first, and asks through the limited read of Stripe, once for the two events of one return.
+    expect(source).toMatch(/if \(reading\.current\) return;\s*if \(stripeReadDue\(nowMs, stripeOpenedMs\(\), lastRead\.current\)\) \{/);
+    expect(source.indexOf("stripeReadDue(nowMs")).toBeLessThan(source.indexOf("planCheckDue(nowMs"));
     // It never draws a note and never moves the page: all it can do is read the page again.
     const check = source.slice(source.indexOf("planCheckDue("), source.indexOf('addEventListener("visibilitychange"'));
     expect(check).not.toMatch(/setNote|router\.(push|replace)|location\./);

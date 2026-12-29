@@ -15,7 +15,7 @@ import { TOOLBAR_TIP_DISMISSAL_KEY } from "../lib/models/toolbar-tip";
 import { PRICING_COPY } from "../lib/pricing/pricing-copy";
 import { PRICING_ROUTE } from "../lib/pricing/pricing-route";
 import { THEME_STORAGE_KEY } from "../lib/theme";
-import { billingStandIn, builtOnce, standInBack, standInNowHolds, standInPage, standInPaid } from "./helpers/billing";
+import { billingStandIn, builtOnce, comeToFront, frontOnlyWhenTold, standInBack, standInNowHolds, standInPage, standInPaid } from "./helpers/billing";
 import { brandStandIn } from "./helpers/brand";
 import { hideDevBadge } from "./helpers/dev-badge";
 import { practiceCounts } from "./helpers/limits";
@@ -155,32 +155,6 @@ async function heardAtTheFront(page: Page, heard: () => Promise<void>, timeout =
     await comeToFront(page);
     await heard();
   }).toPass({ timeout });
-}
-
-/**
- * From this page's next load on, only the test brings the tab to the front. A browser under test can tell a page it
- * has come to the front at moments of its own, and a quiet check made then would use up the thirty seconds a test is
- * about to count. The browser's own word is stopped before the app hears it; the test's (`comeToFront`) is not.
- */
-async function frontOnlyWhenTold(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const own = (event: Event) => {
-      if (event.isTrusted && (event.target === window || event.target === document)) event.stopImmediatePropagation();
-    };
-    window.addEventListener("focus", own, true);
-    window.addEventListener("visibilitychange", own, true);
-  });
-}
-
-/**
- * What a tab coming to the front tells the page. The page only listens once its own start-up has finished, a moment
- * after it is drawn, so a test that needs the page to have heard it tells it again until it has (`heardAtTheFront`).
- */
-async function comeToFront(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    document.dispatchEvent(new Event("visibilitychange"));
-    window.dispatchEvent(new Event("focus"));
-  });
 }
 
 /** Opens RAILS and waits until React owns its toolbar, so a press or a key is never lost. */

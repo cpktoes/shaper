@@ -8,7 +8,7 @@ import { PLAN_CHANNEL } from "../lib/billing/plan-return-rules";
 import { HOME_PATH, PLAN_MARK, PLAN_MARK_CHANGED } from "../lib/billing/return-path";
 import { LIMITS, TIER_NAMES } from "../lib/entitlements/tier-table";
 import { THEME_STORAGE_KEY } from "../lib/theme";
-import { billingStandIn, builtOnce, standInNowHolds, standInPage, standInPaid, yourPlan } from "./helpers/billing";
+import { billingStandIn, builtOnce, comeToFront, frontOnlyWhenTold, leaveStripeTab, noLiveReload, standInNowHolds, standInPaid, stripeTab, yourPlan } from "./helpers/billing";
 import { hideDevBadge } from "./helpers/dev-badge";
 import { dismissStrips, openPreset } from "./helpers/guide";
 import { practiceCounts } from "./helpers/limits";
@@ -20,7 +20,7 @@ import { tierView } from "./helpers/tier";
  * The strip that tells a shaper their card failed, walked in a browser on a computer, an iPhone and an Android phone
  * (Phase 29, plan 29-12; D-06, BILL-06): on the design pages and above the rack, with the day to fix it by, Fix Card,
  * which opens Your plan over the page, and a cross that puts it away for the visit. Your plan itself is walked in
- * `e2e/your-plan.spec.ts`; here it is opened from the strip, left for Stripe's page and closed.
+ * `e2e/your-plan.spec.ts`; here it is opened from the strip, opens Stripe's page in a tab of its own, and is closed.
  *
  * The suite is signed out and never sends Stripe a request. `asShaper` plays a signed-in shaper on the lower paid plan and
  * the stand-in (`e2e/helpers/billing.ts`) says what Stripe holds, so `card-failed` is a plan whose card failed two days
@@ -139,7 +139,9 @@ test.describe("the strip that says a card failed (plan 29-12)", () => {
     expect((await box(rackPage(page))).y).toBeGreaterThanOrEqual(above.y + above.height - 0.5);
   });
 
-  test("cf2. Fix Card opens Your plan over the page, which says where to press on Stripe's page; Update Card there leaves for it, and the way back is the page the shaper was on; the card mended, the strip is gone", async ({ page }) => {
+  test("cf2. Fix Card opens Your plan over the page, which says where to press on Stripe's page; Update Card there opens it in a tab of its own; the card mended, coming back to either tab finds the strip gone and Your plan paid up", async ({ page }) => {
+    await frontOnlyWhenTold(page);
+    await noLiveReload(page);
     for (const from of [RAILS, HOME_PATH]) {
       await cardFailed(page);
       await page.goto(from);
@@ -160,19 +162,26 @@ test.describe("the strip that says a card failed (plan 29-12)", () => {
       // Pressing Fix Card has asked nothing about Stripe's page.
       expect(asked).toEqual([]);
 
-      await press(updateCard(page));
-      await expect(standInPage(page)).toBeVisible(SERVER);
+      const stripe = await stripeTab(page, () => press(updateCard(page)));
       page.off("request", listen);
       expect(asked.map((body) => JSON.parse(body))).toEqual([["card", from]]);
-      expect(new URL(page.url()).searchParams.get(BILLING_STAND_IN_TO)).toBe(`${from}?${PLAN_MARK}=${PLAN_MARK_CHANGED}`);
+      expect(new URL(stripe.url()).searchParams.get(BILLING_STAND_IN_TO)).toBe(`${from}?${PLAN_MARK}=${PLAN_MARK_CHANGED}`);
 
-      // A new card saved on Stripe's page pays what is owed: the plan is paid up again.
+      // A new card saved on Stripe's page pays what is owed: the plan is paid up again. Back in the app's own tab, the
+      // strip goes and the window, still open, says so.
       await standInNowHolds(page, "good-month");
-      await standInPaid(page).click();
-      await expect(page).toHaveURL((url) => url.pathname === from && url.search === "", SERVER);
-      await expect(from === RAILS ? drawing(page).first() : rackPage(page)).toBeVisible(SERVER);
-      await expect(strip(page)).toHaveCount(0);
-      await expect(planWindow(page)).toHaveCount(0);
+      await comeToFront(page);
+      await expect(strip(page)).toHaveCount(0, SERVER);
+      await expect(yourPlan(page)).toHaveAttribute("data-your-plan", "paid", SERVER);
+      await expect(planWindow(page)).toBeVisible();
+      expect(new URL(page.url()).pathname).toBe(from);
+
+      // Stripe's own way back is the page the shaper was on, in its own tab: no strip, and no window.
+      await leaveStripeTab(stripe, standInPaid, from);
+      await expect(from === RAILS ? drawing(stripe).first() : rackPage(stripe)).toBeVisible(SERVER);
+      await expect(strip(stripe)).toHaveCount(0);
+      await expect(planWindow(stripe)).toHaveCount(0);
+      await stripe.close();
     }
   });
 
@@ -233,7 +242,7 @@ test.describe("the strip that says a card failed (plan 29-12)", () => {
     }
   });
 
-  test("cf10. the window stays open while the page is read again, even when the strip goes: the card was mended in another tab", async ({ page }) => {
+  test("cf10. the window stays open while the page is read again, even when the strip goes: the card was mended in another tab, and the window says so", async ({ page }) => {
     await cardFailed(page);
     for (const path of [RAILS, HOME_PATH]) {
       await cardFailed(page);
@@ -250,7 +259,7 @@ test.describe("the strip that says a card failed (plan 29-12)", () => {
       await expect(strip(page), path).toHaveCount(0, SERVER);
       await page.waitForTimeout(500);
       await expect(planWindow(page), path).toBeVisible();
-      await expect(yourPlan(page), path).toHaveAttribute("data-your-plan", "card-failed");
+      await expect(yourPlan(page), path).toHaveAttribute("data-your-plan", "paid", SERVER);
       await press(closePlan(page));
       await expect(planWindow(page), path).toHaveCount(0);
     }

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   BILLING_STAND_IN_COOKIE,
   BILLING_STAND_IN_ROUTE,
@@ -88,4 +88,71 @@ export async function builtOnce(page: Page, ...paths: string[]): Promise<void> {
       await expect(page).toHaveURL((url) => url.pathname === path, { timeout: 5_000 });
     }).toPass({ timeout: 120_000 });
   }
+}
+
+/** What the development server says to a page when anything has been built, each of which can make the page load itself again. */
+const LIVE_RELOAD = ["sync", "building", "built", "reloadPage", "addedPage", "removedPage", "clientChanges", "serverOnlyChanges", "serverComponentChanges", "middlewareChanges"];
+
+/**
+ * From here on no page of this browser loads itself again because the development server has built something. For a walk
+ * that opens Stripe's stand-in beside a page and goes on using that page: `builtOnce` is not enough there, since the first
+ * such tab of a run is a new build whatever was asked for before, and on the iPhone the page behind it then loads itself
+ * again 0.4 s after the tab has arrived (measured 2026-12-29, every run on a fresh server). A production build has no live
+ * reload, so a shaper never meets it. It holds for every page loaded after it is called.
+ */
+export async function noLiveReload(page: Page): Promise<void> {
+  await page.context().routeWebSocket(/\/_next\/hmr/, (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((message) => {
+      const said = typeof message === "string" ? /^\{"type":"(\w+)"/.exec(message)?.[1] : undefined;
+      if (said === undefined || !LIVE_RELOAD.includes(said)) socket.send(message);
+    });
+  });
+}
+
+/** Presses one of Your plan's buttons and answers the tab it opens, once Stripe's stand-in is in it (quick 261229-1a8). */
+export async function stripeTab(page: Page, press: () => Promise<void>): Promise<Page> {
+  const opened = page.waitForEvent("popup");
+  await press();
+  const tab = await opened;
+  await expect(tab).toHaveURL(onStandInPage, { timeout: 90_000 });
+  await expect(standInPage(tab)).toBeVisible({ timeout: 90_000 });
+  return tab;
+}
+
+/**
+ * Stripe's own way back, pressed in its tab until the browser has left for `path`. The stand-in is one of this app's own
+ * pages, so it reads itself again when it hears of a change, and that can drop a link's move under way. Stripe's can't.
+ */
+export async function leaveStripeTab(tab: Page, way: (page: Page) => Locator, path: string): Promise<void> {
+  await expect(async () => {
+    if (onStandInPage(new URL(tab.url()))) await way(tab).click();
+    await expect(tab).toHaveURL((url) => url.pathname === path && url.search === "", { timeout: 10_000 });
+  }).toPass({ timeout: 90_000 });
+}
+
+/**
+ * From this page's next load on, only the test brings the tab to the front. A browser under test can tell a page it
+ * has come to the front at moments of its own, and a quiet check made then would use up the thirty seconds a test is
+ * about to count. The browser's own word is stopped before the app hears it; the test's (`comeToFront`) is not.
+ */
+export async function frontOnlyWhenTold(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const own = (event: Event) => {
+      if (event.isTrusted && (event.target === window || event.target === document)) event.stopImmediatePropagation();
+    };
+    window.addEventListener("focus", own, true);
+    window.addEventListener("visibilitychange", own, true);
+  });
+}
+
+/**
+ * What a tab coming to the front tells the page. The page only listens once its own start-up has finished, a moment
+ * after it is drawn, so a test that needs the page to have heard it tells it again until it has.
+ */
+export async function comeToFront(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+  });
 }
