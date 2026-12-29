@@ -564,8 +564,8 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 30-02-PLAN.md — An early user has the GOOD plan free, sees the day it ends, starts paying at $3 a month and comes back on it
-- [ ] 30-03-PLAN.md — A half-price plan's real price stored, shown in Your plan and told to the founder; refunds, deleted accounts and renewals proved
+- [x] 30-02-PLAN.md — An early user has the GOOD plan free, sees the day it ends, starts paying at $3 a month and comes back on it
+- [x] 30-03-PLAN.md — A half-price plan's real price stored, shown in Your plan and told to the founder; refunds, deleted accounts and renewals proved
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
@@ -653,6 +653,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 27. Tier Names, the Pricing Page and the Locks in the Page | 16/16 | Complete    | 2026-12-26 |
 | 28. Saved-Board Limits That Never Take a Board Away | 12/12 | Complete | 2026-12-28 |
 | 29. Paying — Checkout, Managing a Plan and the Emails | 11/11 | Complete | 2026-12-29 |
-| 30. The Founders' Reward | 1/9 | In Progress| — |
+| 30. The Founders' Reward | 3/9 | In Progress| — |
 | 31. Terms, Privacy, a Billing FAQ and Telling the Shapers | 0/0 | Not started | — |
 | 32. Test Money Run-Through and Go-Live | 0/0 | Not started | — |
