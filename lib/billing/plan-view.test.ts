@@ -46,7 +46,7 @@ const view = (row: PlanFacts | null, now: Date = NOW, grant: { grantTier: string
 describe("each view, from the facts the record keeps", () => {
   it("no row and no grant: the free plan, with nothing ended and no price", () => {
     for (const row of [null, NO_PLAN]) {
-      expect(view(row)).toEqual<PlanView>({ kind: "none", tier: "free", name: TIER_NAMES.free, priceText: null, interval: null, day: null, fixBy: null, ended: false, payPage: false });
+      expect(view(row)).toEqual<PlanView>({ kind: "none", tier: "free", name: TIER_NAMES.free, priceText: null, interval: null, day: null, fixBy: null, ended: false, payPage: false, canMoveUp: false });
     }
   });
 
@@ -67,6 +67,8 @@ describe("each view, from the facts the record keeps", () => {
       fixBy: null,
       ended: false,
       payPage: false,
+      // Only the lower paid plan has anywhere to move up to.
+      canMoveUp: tier === "low",
     });
   });
 
@@ -192,6 +194,7 @@ describe("a tier held by a grant", () => {
       fixBy: null,
       ended: false,
       payPage: false,
+      canMoveUp: false,
     });
     expect(view(NO_PLAN, NOW, { grantTier: "low", grantEndsAt: at(30) })).toMatchObject({ kind: "granted", tier: "low", day: at(30).toISOString() });
   });
@@ -231,11 +234,42 @@ describe("a tier held by a grant", () => {
   });
 });
 
+describe("which view offers moving up (plan 29-06)", () => {
+  it("the lower paid plan, paid up and renewing, by the month or the year, and no other", () => {
+    expect(view(renewing()).canMoveUp).toBe(true);
+    expect(view(renewing({ paidInterval: "year" })).canMoveUp).toBe(true);
+    expect(view(renewing({ paidTier: "high" })).canMoveUp).toBe(false);
+    expect(view(renewing({ paidTier: "high", paidInterval: "year" })).canMoveUp).toBe(false);
+  });
+
+  it("a plan that is ending, a failed card, a stopped plan, an ended plan and no plan are offered nothing", () => {
+    expect(view(cancelled())).toMatchObject({ kind: "ending", canMoveUp: false });
+    expect(view(failing())).toMatchObject({ kind: "card-failed", canMoveUp: false });
+    expect(view(failing({ paidPeriodEnd: at(-20), pastDueSince: at(-20) }))).toMatchObject({ kind: "stopped", canMoveUp: false });
+    expect(view(renewing({ paidStatus: "canceled" }))).toMatchObject({ kind: "none", canMoveUp: false });
+    expect(view(null)).toMatchObject({ kind: "none", canMoveUp: false });
+  });
+
+  it("a tier that was given, a plan in its free first days and a plan with no period stored are offered nothing", () => {
+    expect(view(null, NOW, { grantTier: "low", grantEndsAt: null })).toMatchObject({ kind: "granted", canMoveUp: false });
+    expect(view(renewing({ paidStatus: "trialing" }))).toMatchObject({ kind: "paid", canMoveUp: false });
+    expect(view(renewing({ paidInterval: null }))).toMatchObject({ kind: "paid", canMoveUp: false });
+  });
+
+  it("the lower paid plan held beside a gift of the higher one is still offered: the plan paid for is the one shown", () => {
+    expect(view(renewing(), NOW, { grantTier: "high", grantEndsAt: null })).toMatchObject({ kind: "paid", tier: "low", canMoveUp: true });
+  });
+
+  it("the two views that carry nothing offer nothing", () => {
+    for (const kind of ["not-open", "unreadable"] as const) expect(fixedPlanView(kind).canMoveUp).toBe(false);
+  });
+});
+
 describe("the views that say only one thing", () => {
   it("there are eight kinds, and two of them carry nothing but their kind", () => {
     expect([...PLAN_VIEW_KINDS]).toEqual(["not-open", "unreadable", "none", "paid", "ending", "card-failed", "stopped", "granted"]);
     for (const kind of ["not-open", "unreadable"] as const) {
-      expect(fixedPlanView(kind)).toEqual<PlanView>({ kind, tier: null, name: null, priceText: null, interval: null, day: null, fixBy: null, ended: false, payPage: false });
+      expect(fixedPlanView(kind)).toEqual<PlanView>({ kind, tier: null, name: null, priceText: null, interval: null, day: null, fixBy: null, ended: false, payPage: false, canMoveUp: false });
     }
   });
 });

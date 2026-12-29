@@ -45,6 +45,17 @@
  * caller alone and never stored or logged (`lib/billing/portal.ts`). Each account may ask for one `PORTAL_OPEN_LIMIT`
  * times in the same window as above.
  *
+ * **Moving up (plan 29-06).** `moveUpOffer` answers what a press on the higher plan's button should open for the
+ * caller: the move-up window with the server's own words, the first-purchase window, or Your plan. `startMoveUp` takes
+ * the tick, the version of the words that were shown and the page to come back to, and answers the address of
+ * Stripe's own page, opened straight on confirming the one change (`lib/billing/move-up.ts`). The browser names no
+ * plan, no price and no amount in either: the plan is the caller's own at Stripe, the move is always to the higher
+ * plan for the same period, and Stripe works out and shows the figure. Both also take the browser's time zone, as
+ * `unknown`, for one thing only: writing the day the plan renews as the shaper's own calendar reads it, the way Your
+ * plan does. A zone nobody knows is the server's own. The yes is stored before Stripe is asked for the page, and the
+ * higher plan unlocks only when the one sync reads a paid bill. Each account may ask `MOVE_UP_ASK_LIMIT` times in the
+ * same window as above.
+ *
  * **The browser suite's stand-in for Stripe.** The suite runs signed out and must never send Stripe a request. Each
  * action hands a caller with NO session to its own stand-in function, and that function answers "sign in", exactly as
  * before, unless the suite's stand-in is in play (`lib/billing-stand-in-server.ts`: never in a production build, only
@@ -70,12 +81,13 @@ import {
   billingStandInStanding,
 } from "@/lib/billing/billing-stand-in";
 import { startCheckoutFor } from "@/lib/billing/checkout";
+import { moveUpOfferFor, moveUpOfferOf, pretendMoveUpPlans, startMoveUpFor } from "@/lib/billing/move-up";
 import { planStamp } from "@/lib/billing/plan-return-rules";
 import { fixedPlanView, planReadDue, planViewOf, portalPageOf, type PlanView } from "@/lib/billing/plan-view";
 import { payPageFor, portalAddressFor, portalSessionParams } from "@/lib/billing/portal";
 import { allowedOrigin, safeReturnPath } from "@/lib/billing/return-path";
 import { billingDepsForServer } from "@/lib/billing/server-deps";
-import { describeStripeError, portalStripeForServer } from "@/lib/billing/stripe-client";
+import { describeStripeError, moveUpStripeForServer, portalStripeForServer } from "@/lib/billing/stripe-client";
 import { syncForOwner } from "@/lib/billing/sync";
 import { readAccountEntitlement } from "@/lib/db/queries";
 import { requireEntitlements } from "@/lib/entitlements-server";
@@ -133,6 +145,32 @@ export type OpenPortalResult =
   | { kind: "no-plan" }
   | { kind: "try-again" };
 
+/** What asking about a move up answers. Only `move-up` carries words to agree to. */
+export type MoveUpOfferResult =
+  /** The caller's plan can move up. The window shows these words, and sends this version back with the yes. */
+  | { kind: "move-up"; words: AgreementWords; wordsVersion: string }
+  /** No plan is paid for, so the higher plan is bought as any plan is. */
+  | { kind: "buy" }
+  /** A plan is paid for and can't move up from here. Your plan says how it stands. */
+  | { kind: "your-plan" }
+  | { kind: "sign-in" }
+  | { kind: "not-open" }
+  | { kind: "try-again" };
+
+/** What starting a move up answers. Only `go` sends the browser anywhere. */
+export type StartMoveUpResult =
+  /** Send the browser to Stripe's page at this address, opened on confirming the change. */
+  | { kind: "go"; url: string }
+  /** The plan can't move up (any more). Your plan says how it stands. */
+  | { kind: "your-plan" }
+  /** The words the window showed are not the ones the server would show now. Its own come back, to be agreed to. */
+  | { kind: "words-changed"; words: AgreementWords; wordsVersion: string }
+  | { kind: "not-agreed" }
+  | { kind: "too-many" }
+  | { kind: "sign-in" }
+  | { kind: "not-open" }
+  | { kind: "try-again" };
+
 /** True when the caller's plan could be read and the new rules are on. False for off and interim; a throw for unreadable. */
 async function paymentIsOpen(): Promise<boolean> {
   return (await requireEntitlements()).live;
@@ -158,6 +196,19 @@ function countedFor(store: VisitorWindowStore, userId: string, limit: number): b
   if (!peekVisitorWindow({ store, key: userId, nowMs, limit, windowMs: PLAN_READ_WINDOW_MS }).allowed) return false;
   recordVisitorHit({ store, key: userId, nowMs, windowMs: PLAN_READ_WINDOW_MS });
   return true;
+}
+
+/** How many times one account may ask about, or start, a move up inside the same window. See the header. */
+const MOVE_UP_ASK_LIMIT = 20;
+/** Each account's counted asks about a move up still inside the window. */
+const moveUpAsks: VisitorWindowStore = new Map();
+
+/**
+ * The time zone a browser named, for writing a day, or undefined for anything that is not shaped like one. It is only
+ * ever handed to the day's formatter, which falls back to the server's own zone for a name it does not know.
+ */
+function zoneOf(value: unknown): string | undefined {
+  return typeof value === "string" && /^[A-Za-z0-9_+\-/]{1,64}$/.test(value) ? value : undefined;
 }
 
 /**
@@ -319,6 +370,58 @@ async function standInPortal(page: unknown, returnTo: unknown): Promise<OpenPort
   if (portalSessionParams({ page: wanted, row, setupId: "stand-in", returnUrl: origin }) === null) return { kind: "no-plan" };
 
   return { kind: "go", url: billingStandInPortalAddress(origin, safeReturnPath(returnTo)) };
+}
+
+/**
+ * `moveUpOffer` for a caller with no session: "sign in", unless the browser suite's stand-in is in play. In play, the
+ * plan the cookie names is judged by the real road's own rule: the two paid-up choices on the lower plan are offered
+ * the move, no plan may buy, and every other choice is sent to Your plan. See the header.
+ */
+async function standInMoveUpOffer(timeZone: unknown): Promise<MoveUpOfferResult> {
+  const choice = await billingStandInForRequest();
+  if (choice === null) return { kind: "sign-in" };
+
+  let open: boolean;
+  try {
+    open = await paymentIsOpen();
+  } catch {
+    return { kind: "try-again" };
+  }
+  if (!open || !billingStandInPaymentOpen(choice)) return { kind: "not-open" };
+
+  const pretend = pretendMoveUpPlans(billingStandInFacts(choice, new Date()));
+  const offer = moveUpOfferOf(pretend.plans, pretend.prices, zoneOf(timeZone));
+  if (offer.kind === "move-up") return { kind: "move-up", words: offer.words, wordsVersion: offer.wordsVersion };
+  return { kind: offer.kind };
+}
+
+/**
+ * `startMoveUp` for a caller with no session: "sign in", unless the browser suite's stand-in is in play. In play, the
+ * press is checked as a real one is (the tick, whether the plan the cookie names can move up, the words, the site and
+ * the page) and sent to the stand-in's own page in place of Stripe's. See the header.
+ */
+async function standInMoveUp(agreed: unknown, wordsVersion: unknown, returnTo: unknown, timeZone: unknown): Promise<StartMoveUpResult> {
+  const choice = await billingStandInForRequest();
+  if (choice === null) return { kind: "sign-in" };
+
+  let open: boolean;
+  try {
+    open = await paymentIsOpen();
+  } catch {
+    return { kind: "try-again" };
+  }
+  if (!open || !billingStandInPaymentOpen(choice)) return { kind: "not-open" };
+
+  const origin = allowedOrigin((await headers()).get("origin"));
+  if (origin === null) return { kind: "not-open" };
+
+  if (agreed !== true) return { kind: "not-agreed" };
+  const pretend = pretendMoveUpPlans(billingStandInFacts(choice, new Date()));
+  const offer = moveUpOfferOf(pretend.plans, pretend.prices, zoneOf(timeZone));
+  if (offer.kind !== "move-up") return { kind: "your-plan" };
+  if (wordsVersion !== offer.wordsVersion) return { kind: "words-changed", words: offer.words, wordsVersion: offer.wordsVersion };
+
+  return { kind: "go", url: billingStandInAddress(origin, safeReturnPath(returnTo)) };
 }
 
 export async function startCheckout(lookupKey: unknown, agreed: unknown, wordsVersion: unknown, returnTo: unknown): Promise<StartCheckoutResult> {
@@ -496,6 +599,109 @@ export async function openPortal(page: unknown, returnTo: unknown): Promise<Open
     return await portalAddressFor({ portal }, { page: wanted, row, origin, returnPath: safeReturnPath(returnTo) });
   } catch (error) {
     console.error("billing: one of Stripe's pages could not be opened:", describeStripeError(error));
+    return { kind: "try-again" };
+  }
+}
+
+/**
+ * What a press on the higher plan's button should open for the caller: the move-up window with the server's own
+ * words, the first-purchase window, or Your plan. Read from Stripe for the caller's own customer; nothing is written
+ * and no page of Stripe's is opened. See the header.
+ */
+export async function moveUpOffer(timeZone: unknown): Promise<MoveUpOfferResult> {
+  const { userId } = await auth();
+  if (!userId) return standInMoveUpOffer(timeZone);
+
+  let open: boolean;
+  try {
+    open = await paymentIsOpen();
+  } catch {
+    return { kind: "try-again" };
+  }
+  if (!open) return { kind: "not-open" };
+
+  const deps = billingDepsForServer();
+  const moveUp = moveUpStripeForServer();
+  if (deps === null || moveUp === null) return { kind: "not-open" };
+
+  // One account, so many asks of Stripe in a while.
+  if (!countedFor(moveUpAsks, userId, MOVE_UP_ASK_LIMIT)) return { kind: "try-again" };
+
+  try {
+    const offer = await moveUpOfferFor({ billing: deps, moveUp }, { clerkUserId: userId, timeZone: zoneOf(timeZone) });
+    switch (offer.kind) {
+      case "move-up":
+        return { kind: "move-up", words: offer.words, wordsVersion: offer.wordsVersion };
+      case "buy":
+      case "your-plan":
+        return { kind: offer.kind };
+      case "price-mismatch":
+        console.error("billing: Stripe's price for a plan is not the tier table's, so no move up was offered");
+        return { kind: "try-again" };
+    }
+  } catch (error) {
+    console.error("billing: a move up could not be looked into:", describeStripeError(error));
+    return { kind: "try-again" };
+  }
+}
+
+/**
+ * Starts the caller's own plan moving up to the higher plan for the same period: stores their yes, then answers the
+ * address of Stripe's own page, opened on confirming that one change. Nothing is charged until they confirm there, and
+ * the higher plan unlocks only once Stripe says the bill is paid. See the header.
+ */
+export async function startMoveUp(agreed: unknown, wordsVersion: unknown, returnTo: unknown, timeZone: unknown): Promise<StartMoveUpResult> {
+  const { userId } = await auth();
+  if (!userId) return standInMoveUp(agreed, wordsVersion, returnTo, timeZone);
+
+  let open: boolean;
+  try {
+    open = await paymentIsOpen();
+  } catch {
+    // Their plan could not be read. Nothing is sold on a guess.
+    return { kind: "try-again" };
+  }
+  if (!open) return { kind: "not-open" };
+
+  const deps = billingDepsForServer();
+  const moveUp = moveUpStripeForServer();
+  if (deps === null || moveUp === null) return { kind: "not-open" };
+
+  const origin = allowedOrigin((await headers()).get("origin"));
+  if (origin === null) return { kind: "not-open" };
+
+  // One account, so many asks of Stripe in a while.
+  if (!countedFor(moveUpAsks, userId, MOVE_UP_ASK_LIMIT)) return { kind: "too-many" };
+
+  try {
+    const outcome = await startMoveUpFor(
+      { billing: deps, moveUp },
+      { clerkUserId: userId, agreed, wordsVersion, origin, returnPath: safeReturnPath(returnTo), timeZone: zoneOf(timeZone) },
+    );
+    switch (outcome.kind) {
+      case "go":
+        return { kind: "go", url: outcome.url };
+      case "words-changed":
+        return { kind: "words-changed", words: outcome.words, wordsVersion: outcome.wordsVersion };
+      case "not-agreed":
+      case "too-many":
+        return { kind: outcome.kind };
+      case "buy":
+      case "your-plan":
+        // No plan to move, or one that can't move from here: Your plan says how things stand.
+        return { kind: "your-plan" };
+      case "price-mismatch":
+        console.error("billing: Stripe's price for a plan is not the tier table's, so no move up was started");
+        return { kind: "try-again" };
+      case "no-setup":
+        console.error("billing: Stripe has no one move-up setup for this plan's period, so no move up was started");
+        return { kind: "try-again" };
+      case "no-address":
+        console.error("billing: Stripe made a move-up page and gave no address for it");
+        return { kind: "try-again" };
+    }
+  } catch (error) {
+    console.error("billing: a move up could not be started:", describeStripeError(error));
     return { kind: "try-again" };
   }
 }

@@ -12,10 +12,14 @@
  *   agreement window opens, or the line under the button says why not. Closing the sign-in card without signing in
  *   forgets the card. (Plan 29-11.)
  * - Their plan could not be read: a line under the button says so, and they can press again.
- * - A plan above the one they hold: the agreement window is asked for. It is drawn once for the whole app, beside the
- *   top bar (`components/billing/agreement-window.tsx`), so this file imports no billing code; it asks through
- *   `lib/pricing/choose-plan.ts` and shows, under the button, whatever line the window writes back.
- * - The plan they hold or one below it: a line says where a plan is changed.
+ * - No paid plan, and a paid card pressed: the agreement window is asked for. It is drawn once for the whole app,
+ *   beside the top bar (`components/billing/agreement-window.tsx`), so this file imports no billing code; it asks
+ *   through `lib/pricing/choose-plan.ts` and shows, under the button, whatever line the window writes back.
+ * - On the lower paid plan, pressing the higher one (plan 29-06): the window is asked for the same way, and asks the
+ *   server first. A plan that is paid for is offered the move up, paying only the difference; a plan that was given
+ *   buys as anyone does; a plan that can't move from here opens Your plan.
+ * - A card below the plan they hold: a line says they are on a higher plan, and where the server finds a plan they
+ *   pay for, Your plan opens, since that is where a plan is changed.
  *
  * The button is never greyed and never blocked, so nobody is left pressing something that says nothing.
  */
@@ -105,8 +109,21 @@ function chosenInterval(tier: PaidTierId): PricingInterval | null {
 
 /** What a signed-in shaper's choice of a plan does: the agreement window, or the line under the button that says why not. */
 function carryOut(answer: Exclude<ReturnType<typeof choosePlan>, { kind: "sign-in" }>, tier: PaidTierId, interval: PricingInterval): void {
-  if (answer.kind === "agree") requestAgreement(tier, interval);
-  else sayUnderPlan(tier, answer.kind === "not-open" ? PRICING_COPY.cantCheck : PRICING_COPY.onHigherPlan);
+  switch (answer.kind) {
+    case "agree":
+    case "ask":
+      // `ask`: the window asks the server first whether this is a move up, a first purchase or one for Your plan.
+      requestAgreement(tier, interval, answer.kind);
+      return;
+    case "your-plan":
+      // The request first, since a new request clears every line; then the line, which stays whatever the server says.
+      requestAgreement(tier, interval, "see");
+      sayUnderPlan(tier, PRICING_COPY.onHigherPlan);
+      return;
+    case "not-open":
+      sayUnderPlan(tier, PRICING_COPY.cantCheck);
+      return;
+  }
 }
 
 /**

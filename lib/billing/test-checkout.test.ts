@@ -18,6 +18,7 @@ import {
   buildTestCheckoutParams,
   cardInGroups,
   CHECKOUT_PATHS,
+  chooseRenew,
   classifyCheckoutRefusal,
   ENDED_PLAN_STATUSES,
   MANAGED_PAYMENTS_UNSUPPORTED_PARAMS,
@@ -30,6 +31,10 @@ import {
   PORTAL_FLOWS,
   readTestCommand,
   refusedParamsIn,
+  RENEW_BEHAVIOURS,
+  RENEW_LEAST_CENTS,
+  renewOutcomeLines,
+  renewPreviewParams,
   subscriptionLines,
   summariseCheckout,
   summariseSubscription,
@@ -42,6 +47,7 @@ import {
   TEST_PORTAL_SETUPS,
   TEST_SUCCESS_URL,
   testCaseAddressLine,
+  yearlyKeyFor,
 } from "./test-checkout";
 
 /**
@@ -1345,6 +1351,166 @@ describe("onePlanOf: the customer's one plan that is still running", () => {
   });
 });
 
+describe("renew: which way a plan is billed today, and what is sent", () => {
+  const monthly = (over: Partial<Parameters<typeof chooseRenew>[0]> = {}) => ({
+    previewDue: 0,
+    currency: "usd",
+    lookupKey: "low_month",
+    itemId: "si_x1",
+    yearlyPriceId: "price_low_year",
+    ...over,
+  });
+  const bill = (over: Partial<ObservedBill> = {}): ObservedBill => ({ id: "in_new", status: "paid", total: 5400, amountPaid: 5400, currency: "usd", payPageUrl: null, ...over });
+
+  it("one dollar is the least a moved billing date must bill, and both ways bill at once and change the plan even on a failed card", () => {
+    expect(RENEW_LEAST_CENTS).toBe(100);
+    expect(RENEW_BEHAVIOURS).toEqual({ proration_behavior: "always_invoice", payment_behavior: "allow_incomplete", expand: ["latest_invoice"] });
+  });
+
+  it("the preview asks about the billing date moved to now on this customer's plan, and nothing else", () => {
+    expect(renewPreviewParams("cus_x1", "sub_x1")).toEqual({
+      customer: "cus_x1",
+      subscription: "sub_x1",
+      subscription_details: { billing_cycle_anchor: { type: "now" }, proration_behavior: "always_invoice" },
+    });
+  });
+
+  it.each([
+    ["low_month", "low_year"],
+    ["high_month", "high_year"],
+    ["founders_low_month", "founders_low_year"],
+    ["founders_high_month", "founders_high_year"],
+  ])("the yearly price of %s is %s: the same tier in the same price list", (from, to) => {
+    expect(LOOKUP_KEYS).toContain(from);
+    expect(LOOKUP_KEYS).toContain(to);
+    expect(yearlyKeyFor(from)).toBe(to);
+  });
+
+  it("every monthly price in the catalogue has a yearly one, and it costs more", () => {
+    for (const price of PRICES.filter((entry) => entry.interval === "month")) {
+      const yearly = PRICES.find((entry) => entry.lookupKey === yearlyKeyFor(price.lookupKey));
+      expect(yearly, price.lookupKey).toMatchObject({ tier: price.tier, set: price.set, interval: "year" });
+      expect(yearly!.cents, price.lookupKey).toBeGreaterThan(price.cents);
+    }
+  });
+
+  it.each([["low_year"], ["high_year"], ["founders_low_year"], ["some_other_price"], [null], [undefined], [7], [""]])(
+    "there is no yearly price to move to from %s",
+    (from) => {
+      expect(yearlyKeyFor(from)).toBeNull();
+    },
+  );
+
+  it.each([[100], [101], [600], [12000]])("a preview of %i cents moves the billing date, whatever price the plan is on", (previewDue) => {
+    for (const lookupKey of ["low_month", "high_year", "some_other_price", null]) {
+      const choice = chooseRenew(monthly({ previewDue, lookupKey, itemId: null, yearlyPriceId: null }));
+      expect(choice.way).toBe("billing-date");
+      if (choice.way !== "billing-date") return;
+      expect(choice.params).toEqual({
+        billing_cycle_anchor: { type: "now" },
+        proration_behavior: "always_invoice",
+        payment_behavior: "allow_incomplete",
+        expand: ["latest_invoice"],
+      });
+      expect(choice.says).toContain(money(previewDue, "usd"));
+      expect(choice.says).toContain("the billing date is moved to now");
+    }
+  });
+
+  it.each([[0], [1], [99], [-250], [null]])("a preview of %s cents moves a monthly plan to its yearly price instead", (previewDue) => {
+    const choice = chooseRenew(monthly({ previewDue }));
+    expect(choice.way).toBe("yearly-price");
+    if (choice.way !== "yearly-price") return;
+    expect(choice.yearlyLookupKey).toBe("low_year");
+    expect(choice.params).toEqual({
+      items: [{ id: "si_x1", price: "price_low_year" }],
+      proration_behavior: "always_invoice",
+      payment_behavior: "allow_incomplete",
+      expand: ["latest_invoice"],
+    });
+    // The date is not moved as well: one change, not two.
+    expect(choice.params).not.toHaveProperty("billing_cycle_anchor");
+    expect(choice.says).toContain("from low_month to low_year");
+    expect(choice.says).toContain("This leaves the test plan on the yearly price");
+    expect(choice.says).toContain(previewDue === null ? "Stripe gave no figure" : money(previewDue, "usd"));
+  });
+
+  it("a founders' monthly plan moves to the founders' yearly price, never to a normal one", () => {
+    const choice = chooseRenew(monthly({ lookupKey: "founders_high_month", yearlyPriceId: "price_founders_high_year" }));
+    expect(choice).toMatchObject({ way: "yearly-price", yearlyLookupKey: "founders_high_year" });
+  });
+
+  it.each([
+    ["a yearly plan", { lookupKey: "high_year", yearlyPriceId: null }, "has no yearly price in the catalogue to move to"],
+    ["a price outside the catalogue", { lookupKey: "some_other_price", yearlyPriceId: null }, "has no yearly price in the catalogue to move to"],
+    ["a price with no lookup key", { lookupKey: null, yearlyPriceId: null }, "a price with no lookup key"],
+    ["a plan without exactly one item", { itemId: null }, "does not have exactly one item"],
+    ["a sandbox without the yearly price", { yearlyPriceId: null }, "no switched-on price holds the lookup key low_year"],
+  ] as const)("%s with a preview under a dollar cannot be billed today, and nothing is sent", (_name, over, why) => {
+    for (const previewDue of [0, 99, null]) {
+      const choice = chooseRenew(monthly({ ...over, previewDue }));
+      expect(choice.way).toBe("none");
+      expect(choice).not.toHaveProperty("params");
+      expect(choice.says).toContain(why);
+      expect(choice.says).toContain("This plan cannot be billed today");
+    }
+  });
+
+  it("the two requests are never the same object twice: a caller that changes one does not change the next", () => {
+    const first = chooseRenew(monthly({ previewDue: 500 }));
+    const second = chooseRenew(monthly({ previewDue: 500 }));
+    if (first.way !== "billing-date" || second.way !== "billing-date") throw new Error("expected the billing date");
+    first.params.expand.push("customer");
+    expect(second.params.expand).toEqual(["latest_invoice"]);
+    expect(RENEW_BEHAVIOURS.expand).toEqual(["latest_invoice"]);
+  });
+
+  describe("what it says afterwards", () => {
+    const dated = chooseRenew(monthly({ previewDue: 450 }));
+    const yearly = chooseRenew(monthly());
+    if (dated.way === "none" || yearly.way === "none") throw new Error("expected a change");
+
+    it("a paid bill after moving the date: what was done, the status, the amount and that it was paid", () => {
+      const { made, lines } = renewOutcomeLines(dated, { statusAfter: "active", lookupKeyAfter: "low_month", billBefore: "in_old", bill: bill({ total: 450, amountPaid: 450 }) });
+      expect(made).toBe(true);
+      expect(lines).toEqual([
+        "done: the billing date was moved to now, billed at once",
+        "plan, after: active, on low_month",
+        `new bill: in_new, paid, amount ${money(450, "usd")}, paid ${money(450, "usd")}`,
+        "the new bill was paid: yes",
+      ]);
+    });
+
+    it("the yearly way says the test plan stays on the yearly price", () => {
+      const { made, lines } = renewOutcomeLines(yearly, { statusAfter: "active", lookupKeyAfter: "low_year", billBefore: "in_old", bill: bill() });
+      expect(made).toBe(true);
+      expect(lines[0]).toBe("done: the plan was moved to low_year, with the difference billed at once");
+      expect(lines[1]).toBe("plan, after: active, on low_year");
+      expect(lines[2]).toBe("this test plan is now on the yearly price (low_year) and stays there: renew does not move it back");
+      expect(lines[4]).toBe("the new bill was paid: yes");
+    });
+
+    it("a card that failed: the bill is there and it says plainly that it was not paid, with the plan's status", () => {
+      const { made, lines } = renewOutcomeLines(dated, { statusAfter: "past_due", lookupKeyAfter: "low_month", billBefore: "in_old", bill: bill({ status: "open", amountPaid: 0 }) });
+      expect(made).toBe(true);
+      expect(lines).toContain("plan, after: past_due, on low_month");
+      expect(lines).toContain(`new bill: in_new, open, amount ${money(5400, "usd")}, paid ${money(0, "usd")}`);
+      expect(lines).toContain("the new bill was paid: no (open)");
+    });
+
+    it.each([
+      ["the same bill as before", bill({ id: "in_old" }), "still in_old"],
+      ["no bill at all", null, "none"],
+    ])("%s is no new bill, and it never says one was paid", (_name, latest, said) => {
+      const { made, lines } = renewOutcomeLines(dated, { statusAfter: "active", lookupKeyAfter: "low_month", billBefore: "in_old", bill: latest });
+      expect(made).toBe(false);
+      expect(lines.at(-1)).toContain("Stripe made no new bill");
+      expect(lines.at(-1)).toContain(said);
+      expect(lines.join("\n")).not.toContain("was paid");
+    });
+  });
+});
+
 describe("the two scripts never delete, and the tool reaches a plan's charges only through its own bill", () => {
   const read = (path: string) => readFileSync(fileURLToPath(new URL(`../../${path}`, import.meta.url)), "utf8");
 
@@ -1376,10 +1542,38 @@ describe("the two scripts never delete, and the tool reaches a plan's charges on
     expect(script).toContain('type: "subscription_update_confirm"');
   });
 
-  it("renew moves the billing date to now with no proration, and changes nothing else about the plan", () => {
+  it("renew changes a plan in one request only, the one the rule chose, after asking Stripe for a preview that changes nothing", () => {
     const script = read("scripts/stripe-test-checkout.ts");
-    expect(script).toMatch(/stripe\.subscriptions\.update\(\s*plan\.id,\s*\{\s*billing_cycle_anchor: \{ type: "now" \},\s*proration_behavior: "none",\s*expand: \["latest_invoice"\],?\s*\}\s*\)/);
+    // The first sitting found that moving the date with nothing charged for the days left makes no bill: that way is gone.
+    expect(script).not.toContain('proration_behavior: "none"');
+    expect(script).toContain("stripe.subscriptions.update(plan.id, choice.params)");
     expect(script.match(/stripe\.subscriptions\.update\(/g) ?? []).toHaveLength(1);
+    expect(script.match(/stripe\.subscriptions\.[A-Za-z]+\(/g)?.filter((call) => !/\.(?:list|retrieve|update)\($/.test(call)) ?? []).toEqual([]);
+
+    const renew = script.slice(script.indexOf("async function renewPlan("), script.indexOf("// events"));
+    const [asked, chosen, stopped, changed] = [
+      renew.indexOf("previewOfBillingDate("),
+      renew.indexOf("chooseRenew("),
+      renew.indexOf('if (choice.way === "none")'),
+      renew.indexOf("stripe.subscriptions.update("),
+    ];
+    expect(asked).toBeGreaterThan(0);
+    expect(chosen).toBeGreaterThan(asked);
+    expect(stopped).toBeGreaterThan(chosen);
+    expect(changed).toBeGreaterThan(stopped);
+    // The preview is Stripe's own "what would this bill" request, with the pure half's parameters.
+    expect(script).toContain("stripe.invoices.createPreview(renewPreviewParams(customerId, planId))");
+    expect(script.match(/stripe\.invoices\.[A-Za-z]+\(/g)?.filter((call) => !/\.(?:retrieve|createPreview)\($/.test(call)) ?? []).toEqual([]);
+    // It still works on the customer's one plan only.
+    expect(renew).toContain("onePlanOf(await plansOf(stripe, customerId))");
+  });
+
+  it("the tool's header says that renew charges the test card, and that the yearly way leaves the plan on the yearly price", () => {
+    const header = read("scripts/stripe-test-checkout.ts").split("*/")[0];
+    expect(header).toContain("THIS CHARGES THE TEST CARD");
+    expect(header).toContain("LEAVES THE TEST PLAN ON THE YEARLY PRICE");
+    expect(header).not.toContain("nothing\n *   charged");
+    expect(header).not.toMatch(/nothing\s+\*?\s*charged or credited/);
   });
 
   it("a plan's charges are read from its latest bill's own payments, never from the customer's list of charges", () => {

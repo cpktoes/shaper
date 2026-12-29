@@ -133,10 +133,23 @@ describe("choosePlan: what the screen does about a press on Choose (Phase 29)", 
     }
   });
 
-  it("a card above the plan they hold: the agreement window", () => {
+  it("no paid plan, and a paid card pressed: the agreement window", () => {
     expect(choosePlan(signedIn, "low")).toEqual({ kind: "agree" });
     expect(choosePlan(signedIn, "high")).toEqual({ kind: "agree" });
-    expect(choosePlan({ ...signedIn, held: "low" }, "high")).toEqual({ kind: "agree" });
+  });
+
+  it("on the lower paid plan, pressing the higher one: the server is asked, since only it can tell a plan paid for from one given (plan 29-06)", () => {
+    expect(choosePlan({ ...signedIn, held: "low" }, "high")).toEqual({ kind: "ask" });
+  });
+
+  it("the five answers are the only ones, across every plan held and every card pressed", () => {
+    const kinds = new Set<string>();
+    for (const tier of ["low", "high"] as const) {
+      for (const held of TIER_IDS) {
+        for (const isSignedIn of [true, false]) for (const unreadable of [true, false]) kinds.add(choosePlan({ signedIn: isSignedIn, held, unreadable }, tier).kind);
+      }
+    }
+    expect([...kinds].sort()).toEqual(["agree", "ask", "not-open", "sign-in", "your-plan"]);
   });
 
   it("the plan they hold, or one below it: nothing is bought", () => {
@@ -171,6 +184,26 @@ describe("asking for the agreement window", () => {
     expect(agreementRequest()).toMatchObject({ tier: "high", interval: "year" });
     clearAgreementRequest();
     expect(agreementRequest()).toBeNull();
+  });
+
+  it("a request says what the press wants: the window at once unless it says otherwise (plan 29-06)", () => {
+    requestAgreement("low", "month");
+    expect(agreementRequest()!.want).toBe("agree");
+    requestAgreement("high", "month", "ask");
+    expect(agreementRequest()).toMatchObject({ tier: "high", interval: "month", want: "ask" });
+    requestAgreement("low", "year", "see");
+    expect(agreementRequest()).toMatchObject({ tier: "low", interval: "year", want: "see" });
+    clearAgreementRequest();
+  });
+
+  it("a line said after a request stays: a press on a card below their own says its line and asks to see Your plan", () => {
+    requestAgreement("low", "month", "see");
+    sayUnderPlan("low", "a line under the low card");
+    expect(lineUnderPlan("low")).toBe("a line under the low card");
+    // Putting the request away leaves the line where it is.
+    clearAgreementRequest();
+    expect(lineUnderPlan("low")).toBe("a line under the low card");
+    sayUnderPlan("low", null);
   });
 
   it("a line under a card belongs to one plan, and a new press clears every line", () => {

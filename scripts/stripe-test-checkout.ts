@@ -2,8 +2,8 @@
  * THE SANDBOX TEST TOOL for Phase 24, for the California run that is repeated on or after 2027-01-01, and for Phase 29's
  * sandbox sittings. It opens each of the four test checkouts (`lib/billing/test-checkout.ts`), reads a finished one back with
  * its tax and the bank's extra check, opens Stripe's Customer Portal with any of the four setups (on its own page, straight
- * on a new card, straight on cancelling, or straight on confirming a move up), makes Stripe bill a plan's next period today,
- * and reads a plan back with its last bill and that bill's charges.
+ * on a new card, straight on cancelling, or straight on confirming a move up), makes Stripe bill a plan today, and reads a
+ * plan back with its last bill and that bill's charges.
  *
  * It only ever works with a test key, in Stripe's sandbox. A live key is refused before Stripe's SDK is even loaded, and
  * there is no option that lets one through: `--live` is refused by name wherever it is typed. Anything Stripe hands back
@@ -40,10 +40,17 @@
  *   whether it was refunded or disputed, and, while the last bill is unpaid, the link to Stripe's page for paying it:
  *     npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-test-checkout.ts subscription <customer id>
  *
- *   make Stripe bill the customer's one plan for its next period today: the billing date is moved to now, with nothing
- *   charged or credited for the days left. This is how a renewal, or a renewal on a card that fails, is seen without
- *   waiting a month. It changes that one test plan and nothing else:
+ *   make Stripe bill the customer's one plan today, and charge its card. This is how a bill, or a bill on a card that
+ *   fails, is seen without waiting a month. THIS CHARGES THE TEST CARD: a real bill is made in the sandbox and Stripe tries
+ *   the card for it. It first asks Stripe what moving the plan's billing date to now would bill. If that comes to at
+ *   least one dollar, the billing date is moved to now and the bill is made at once (the days used so far are charged,
+ *   which is nearly nothing on a plan bought the same day). If not, a monthly plan is moved to the same tier's yearly
+ *   price and the difference is billed at once, WHICH LEAVES THE TEST PLAN ON THE YEARLY PRICE. If neither will do (a
+ *   yearly plan bought today, or a price outside the catalogue) it says the plan cannot be billed today and changes
+ *   nothing. Before the change it says which way it is going and why; after, the amount, whether the bill was paid, and
+ *   the plan's status. It changes that one test plan and nothing else:
  *     npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-test-checkout.ts renew <customer id>
+ *     exit 0: a new bill was made, paid or not. exit 1: no bill was made.
  *
  *   list what Stripe announced in the last n minutes (60 unless told), oldest first:
  *     npx --no-install vercel env run -- npx --no-install tsx scripts/stripe-test-checkout.ts events [--minutes <n>]
@@ -54,7 +61,8 @@
  * `vercel env run` hands the Development environment's settings to the command after `--`, which is how the key arrives.
  *
  * It builds no page, no webhook and no table. Everything it makes in the sandbox is a test customer, a test checkout or a
- * portal link; `renew` moves one test plan's billing date; and it deletes nothing and cancels nothing by itself.
+ * portal link; `renew` bills one test plan, by moving its billing date or by moving it to its yearly price; and it deletes
+ * nothing and cancels nothing by itself.
  */
 
 // A type only: it is erased when the script runs, so Stripe's SDK is still loaded only after the key guard has passed.
@@ -86,6 +94,7 @@ import {
   bankCheckLine,
   buildTestCheckoutParams,
   cardInGroups,
+  chooseRenew,
   classifyCheckoutRefusal,
   money,
   onePlanOf,
@@ -95,6 +104,8 @@ import {
   ownPaymentOf,
   readTestCommand,
   refusedParamsIn,
+  renewOutcomeLines,
+  renewPreviewParams,
   subscriptionLines,
   summariseCheckout,
   summariseSubscription,
@@ -104,6 +115,7 @@ import {
   TEST_MARK_KEY,
   TEST_PORTAL_RETURN_URL,
   testCaseAddressLine,
+  yearlyKeyFor,
 } from "../lib/billing/test-checkout";
 
 /** The most rows asked for in one list. Every list here is far shorter in a sandbox used for these tests. */
@@ -679,40 +691,81 @@ async function showSubscriptions(stripe: Stripe, customerId: string): Promise<vo
 // ---------------------------------------------------------------------------------------------------------------------------
 
 /**
- * Makes Stripe bill the customer's one plan for its next period today, by moving the plan's billing date to now with nothing
- * charged or credited for the days left. It changes that one test plan and nothing else, and prints what the new bill came
- * to. Answers the exit code: 0 a new bill was made, 1 Stripe made none.
+ * What Stripe says moving this plan's billing date to now would bill today. It changes nothing. When Stripe refuses the
+ * question, its own words are printed and there is no figure, which `chooseRenew` reads as "not worth moving the date".
+ */
+async function previewOfBillingDate(stripe: Stripe, customerId: string, planId: string): Promise<{ due: number | null; currency: string | null }> {
+  try {
+    const preview = await stripe.invoices.createPreview(renewPreviewParams(customerId, planId));
+    mustBeTestData("invoice preview", preview.livemode);
+    return { due: preview.amount_due, currency: preview.currency };
+  } catch (error) {
+    const refusal = stripeRefusal(error);
+    if (refusal === null || !isRefusedRequest(refusal.type)) throw error;
+    console.log(`Stripe would not say what moving the billing date would bill: ${typeof refusal.message === "string" ? redactStripeKeys(refusal.message) : "(Stripe gave no message)"}`);
+    return { due: null, currency: null };
+  }
+}
+
+/** The id of the switched-on price holding a lookup key in this sandbox, or null when there is none. */
+async function priceIdFor(stripe: Stripe, lookupKey: string): Promise<string | null> {
+  const page = await stripe.prices.list({ lookup_keys: [lookupKey], limit: 10 });
+  const price = page.data.find((found) => found.lookup_key === lookupKey && found.active);
+  if (!price) return null;
+  mustBeTestData(`price ${price.id}`, price.livemode);
+  return price.id;
+}
+
+/**
+ * Makes Stripe bill the customer's one plan today and try its card. Which of the two ways it goes, and the request each
+ * sends, is `chooseRenew` (`lib/billing/test-checkout.ts`): the billing date moved to now when Stripe says that would bill
+ * at least a dollar, else a monthly plan moved to its yearly price, else nothing at all. It says what it will do before it
+ * does it, and afterwards the amount, whether the bill was paid and the plan's status. It changes that one test plan and
+ * nothing else. Answers the exit code: 0 a new bill was made, 1 none was.
  */
 async function renewPlan(stripe: Stripe, customerId: string): Promise<number> {
   const one = onePlanOf(await plansOf(stripe, customerId));
   if (one.status === "not-found") throw new Error(`renew needs the customer's one plan, and ${one.reason}. Nothing was changed.`);
   const plan = one.plan;
   const item = plan.items.data[0];
+  const lookupKey = item?.price.lookup_key ?? null;
   const billBefore = idOf(plan.latest_invoice);
 
   console.log(`customer: ${customerId}`);
-  console.log(`plan: ${item?.price.lookup_key ?? "a price with no lookup key"} on ${plan.id}, ${plan.status}`);
+  console.log(`plan, before: ${lookupKey ?? "a price with no lookup key"} on ${plan.id}, ${plan.status}`);
   console.log(`paid period ends, before: ${item === undefined ? "not reported" : when(item.current_period_end)}`);
+  console.log(`latest bill, before: ${billBefore ?? "none"}`);
 
-  // In this release of Stripe's SDK the billing date is moved with `{ type: "now" }`; the type check holds the shape.
-  const renewed = await stripe.subscriptions.update(plan.id, {
-    billing_cycle_anchor: { type: "now" },
-    proration_behavior: "none",
-    expand: ["latest_invoice"],
+  const preview = await previewOfBillingDate(stripe, customerId, plan.id);
+  // The yearly price is looked for only where the plan is on a monthly price of the catalogue.
+  const yearlyKey = yearlyKeyFor(lookupKey);
+  const choice = chooseRenew({
+    previewDue: preview.due,
+    currency: preview.currency ?? item?.price.currency ?? null,
+    lookupKey,
+    itemId: plan.items.data.length === 1 && item !== undefined ? item.id : null,
+    yearlyPriceId: yearlyKey === null ? null : await priceIdFor(stripe, yearlyKey),
   });
-  mustBeTestData(`subscription ${renewed.id}`, renewed.livemode);
-  console.log("the billing date was moved to now, with nothing charged or credited for the days left, so Stripe bills the next period today");
-  console.log(`plan, after: ${renewed.status}`);
-  const itemAfter = renewed.items.data[0];
-  console.log(`paid period ends, after: ${itemAfter === undefined ? "not reported" : when(itemAfter.current_period_end)}`);
-
-  const bill = await latestBillOf(stripe, renewed);
-  if (bill === null || bill.id === billBefore) {
-    console.error(`Stripe made no new bill: the plan's latest bill is ${bill === null ? "none" : `still ${bill.id}`}.`);
+  console.log(`${choice.says}.`);
+  if (choice.way === "none") {
+    console.error("Nothing was changed.");
     return 1;
   }
-  console.log(`new bill: ${bill.id}, ${bill.status ?? "no status"}, total ${money(bill.total, bill.currency)}, paid ${money(bill.amountPaid, bill.currency)}`);
-  if (bill.status === "open" && bill.payPageUrl !== null) {
+
+  // The one request that changes anything. The type check holds both shapes against this release of Stripe's SDK.
+  const renewed = await stripe.subscriptions.update(plan.id, choice.params);
+  mustBeTestData(`subscription ${renewed.id}`, renewed.livemode);
+  const itemAfter = renewed.items.data[0];
+  const bill = await latestBillOf(stripe, renewed);
+  const outcome = renewOutcomeLines(choice, { statusAfter: renewed.status, lookupKeyAfter: itemAfter?.price.lookup_key ?? null, billBefore, bill });
+  for (const line of outcome.lines) console.log(line);
+  console.log(`paid period ends, after: ${itemAfter === undefined ? "not reported" : when(itemAfter.current_period_end)}`);
+  if (!outcome.made) {
+    console.error("No new bill was made.");
+    return 1;
+  }
+
+  if (bill !== null && bill.status === "open" && bill.payPageUrl !== null) {
     console.log("the new bill is unpaid; its pay-now link:");
     console.log(bill.payPageUrl);
   }

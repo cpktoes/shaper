@@ -24,12 +24,29 @@
  *   and the page under it is read again, so the plan shows there too.
  * - Every answer but `go` is said in the window, in a line a screen reader hears arrive, and the shaper can try again.
  *
+ * **Moving up (plan 29-06).** The same window serves a shaper on the lower paid plan who presses the higher one. That
+ * press asks the server first (`moveUpOffer`), because the page can't tell a plan that is paid for from one that was
+ * given, and then one of three things opens:
+ *
+ * - a plan that can move up: this window, with the server's own move-up words (the difference today, that Stripe's
+ *   next page shows the exact amount, the day and price it renews at, the same cancel and refund sentences) and the
+ *   same one box. Its press goes to `startMoveUp`, which sends no plan, price or amount: only the yes, the words'
+ *   version, the page to come back to and the browser's time zone, so the renewal day reads as Your plan's does;
+ * - no plan paid for: this window with the first-purchase words, as for anyone;
+ * - a plan that can't move from here (ending, a failed card, the higher plan already): the Your plan page in the
+ *   app's own window, which says how things stand.
+ *
+ * A press on a card below the shaper's own asks the same question and opens Your plan where there is a plan paid for.
+ * While the server is being asked nothing is drawn, and an answer that opens nothing is said under the card's button.
+ *
  * Every word comes from `lib/billing/billing-copy.ts`.
  */
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { startCheckout, type StartCheckoutResult } from "@/app/actions/billing";
+import { moveUpOffer, startCheckout, startMoveUp, type MoveUpOfferResult, type StartCheckoutResult, type StartMoveUpResult } from "@/app/actions/billing";
+import { YourPlanPage } from "@/components/account/your-plan-page";
+import { YourPlanDialog } from "@/components/billing/your-plan-dialog";
 import { LOCK_EDGE } from "@/components/locks/plan-lock-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -39,19 +56,33 @@ import { HOME_PATH } from "@/lib/billing/return-path";
 import {
   agreementRequest,
   clearAgreementRequest,
+  requestAgreement,
+  sayUnderPlan,
   subscribeToAgreementRequests,
   type AgreementRequest,
 } from "@/lib/pricing/choose-plan";
+import { PRICING_COPY } from "@/lib/pricing/pricing-copy";
 import { cn } from "@/lib/utils";
 
 /** The app's primary button, as the lock window's See Plans. */
 const PRIMARY_CLASS = "border-surf-on-accent bg-surf-accent text-surf-on-accent hover:bg-surf-accent/85";
 
-/** What the window says for each answer that keeps it open. */
-const SAID: Record<Exclude<StartCheckoutResult["kind"], "go" | "have-plan">, string> = {
+/** The mark the move-up window carries where a first purchase's carries its plan's lookup key. */
+const MOVE_UP_MARK = "move-up";
+
+/** What the window says for each answer to a first purchase's press that keeps it open. */
+const SAID: Record<Exclude<StartCheckoutResult["kind"], "go" | "have-plan" | "words-changed">, string> = {
   "sign-in": BILLING_COPY.refusals.signedOut,
   "not-open": BILLING_COPY.refusals.notOpen,
-  "words-changed": BILLING_COPY.refusals.wordsChanged,
+  "not-agreed": BILLING_COPY.refusals.notAgreed,
+  "too-many": BILLING_COPY.refusals.tooMany,
+  "try-again": BILLING_COPY.refusals.tryAgain,
+};
+
+/** The same, for a move up's press. */
+const MOVE_UP_SAID: Record<Exclude<StartMoveUpResult["kind"], "go" | "your-plan" | "words-changed">, string> = {
+  "sign-in": BILLING_COPY.refusals.signedOut,
+  "not-open": BILLING_COPY.refusals.notOpen,
   "not-agreed": BILLING_COPY.refusals.notAgreed,
   "too-many": BILLING_COPY.refusals.tooMany,
   "try-again": BILLING_COPY.refusals.tryAgain,
@@ -71,17 +102,144 @@ function rememberedPath(): string | null {
   }
 }
 
+/**
+ * The time zone this browser is set to, for the server to write the renewal day in, or null where the browser will not
+ * say. Your plan writes its days in the same zone, so the two read alike.
+ */
+function browserTimeZone(): string | null {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** What one press on the window's button came to, whichever kind of window it is. */
+type PressAnswer =
+  /** Leave for Stripe's page. */
+  | { kind: "go"; url: string }
+  /** The server's own words, to be shown unticked. `words` is null only when the plan itself is not on offer. */
+  | { kind: "words-changed"; words: AgreementWords | null; version: string }
+  /** The plan can't move up after all: Your plan says how it stands. */
+  | { kind: "your-plan" }
+  /** A line to say in the window. `readAgain`: the page under the window is read again as well. */
+  | { kind: "said"; line: string; readAgain?: boolean };
+
+/** What the window shows for a request: one of the two sets of words, or the Your plan page in its own window. */
+type View =
+  | { kind: "buy"; lookupKey: string }
+  | { kind: "move-up"; words: AgreementWords; version: string }
+  | { kind: "your-plan" };
+
+/** A view, and the press it answers. */
+interface Found {
+  serial: number;
+  view: View;
+}
+
+/** The first-purchase window for a request's plan. */
+const buyView = (request: AgreementRequest): View => ({ kind: "buy", lookupKey: offeredLookupKey(request.tier, request.interval) });
+
+/**
+ * What to show for a press that asked the server first, or null for an answer that opens nothing. `ask` is a press on
+ * the plan above the shaper's own; `see` is a press on a plan below it.
+ */
+function viewFor(request: AgreementRequest, answer: MoveUpOfferResult): View | null {
+  if (request.want === "see") return answer.kind === "your-plan" || answer.kind === "move-up" ? { kind: "your-plan" } : null;
+  switch (answer.kind) {
+    case "move-up":
+      return { kind: "move-up", words: answer.words, version: answer.wordsVersion };
+    case "buy":
+    // Signed out in the server's eyes: the first-purchase window, whose own press says to sign in again.
+    case "sign-in":
+      return buyView(request);
+    case "your-plan":
+      return { kind: "your-plan" };
+    case "not-open":
+    case "try-again":
+      return null;
+  }
+}
+
+/** A first purchase's press, as the window reads it. */
+async function pressToBuy(lookupKey: string, ticked: boolean, version: string): Promise<PressAnswer> {
+  const answer = await startCheckout(lookupKey, ticked, version, rememberedPath() ?? HOME_PATH);
+  switch (answer.kind) {
+    case "go":
+      return answer;
+    case "words-changed":
+      return { kind: "words-changed", words: answer.words, version: answer.version };
+    case "have-plan":
+      // The server has just read their plan from Stripe: the page under the window is read again, so it shows.
+      return { kind: "said", line: answer.unlocked ? BILLING_COPY.refusals.havePlan : BILLING_COPY.refusals.planWaiting, readAgain: true };
+    default:
+      return { kind: "said", line: SAID[answer.kind] };
+  }
+}
+
+/** A move up's press, as the window reads it. Nothing names the plan, the price or an amount. */
+async function pressToMoveUp(ticked: boolean, version: string): Promise<PressAnswer> {
+  const answer = await startMoveUp(ticked, version, rememberedPath() ?? HOME_PATH, browserTimeZone());
+  switch (answer.kind) {
+    case "go":
+      return answer;
+    case "words-changed":
+      return { kind: "words-changed", words: answer.words, version: answer.wordsVersion };
+    case "your-plan":
+      return { kind: "your-plan" };
+    default:
+      return { kind: "said", line: MOVE_UP_SAID[answer.kind] };
+  }
+}
+
 /** The server asks for no window: one only ever follows a press. */
 function noRequest(): AgreementRequest | null {
   return null;
 }
 
 export function AgreementWindow() {
+  const router = useRouter();
   const shown = useSyncExternalStore(subscribeToAgreementRequests, agreementRequest, noRequest);
-  // What was last shown stays drawn while the window closes, so its words never blank out on the way.
-  const [drawn, setDrawn] = useState<AgreementRequest | null>(null);
-  if (shown !== null && shown !== drawn) setDrawn(shown);
-  const request = shown ?? drawn;
+  // What the server answered for a press that had to ask it first, kept with the press it answers.
+  const [found, setFound] = useState<Found | null>(null);
+  // What the request shows now: at once for a first purchase, and nothing while the server is being asked.
+  const answered = shown !== null && found !== null && found.serial === shown.serial ? found.view : null;
+  const view: View | null = shown === null ? null : shown.want === "agree" ? buyView(shown) : answered;
+  const agreement = view !== null && view.kind !== "your-plan" ? view : null;
+  const planOpen = view !== null && view.kind === "your-plan";
+
+  // What was last shown stays drawn while its window closes, so its words never blank out on the way.
+  const [drawn, setDrawn] = useState<Found | null>(null);
+  if (shown !== null && agreement !== null && (drawn === null || drawn.serial !== shown.serial || drawn.view.kind !== agreement.kind)) {
+    setDrawn({ serial: shown.serial, view: agreement });
+  }
+  // The press Your plan was last opened for. Each opening is a new page, so the plan is read again.
+  const [planFor, setPlanFor] = useState<number | null>(null);
+  if (shown !== null && planOpen && planFor !== shown.serial) setPlanFor(shown.serial);
+
+  // A press that asks the server first: a move up, a first purchase, Your plan, or a line under the card's button.
+  useEffect(() => {
+    if (shown === null || shown.want === "agree") return;
+    const request = shown;
+    let gone = false;
+    void moveUpOffer(browserTimeZone())
+      .catch((): MoveUpOfferResult => ({ kind: "try-again" }))
+      .then((answer) => {
+        // Put away, or pressed again, while the server was answering: this answer belongs to nothing now.
+        if (gone || agreementRequest()?.serial !== request.serial) return;
+        const next = viewFor(request, answer);
+        if (next !== null) {
+          setFound({ serial: request.serial, view: next });
+          return;
+        }
+        clearAgreementRequest();
+        // A press on a card below their own has said its line already.
+        if (request.want === "ask") sayUnderPlan(request.tier, answer.kind === "not-open" ? PRICING_COPY.notOpen : PRICING_COPY.cantCheck);
+      });
+    return () => {
+      gone = true;
+    };
+  }, [shown]);
 
   // Back from Stripe's page by the browser's own Back button, the page comes back just as it was left, with this
   // window still waiting. Put it away.
@@ -97,15 +255,74 @@ export function AgreementWindow() {
     if (!open) clearAgreementRequest();
   };
 
+  // The server found the plan can't move up after all: this press now shows Your plan, and the page is read again.
+  const showYourPlan = (serial: number) => {
+    setFound({ serial, view: { kind: "your-plan" } });
+    router.refresh();
+  };
+
   return (
-    <Dialog open={shown !== null} onOpenChange={handleOpenChange}>
-      {/* A new press is a new window: nothing ticked, nothing said. */}
-      {request !== null && <AgreementContent key={request.serial} request={request} />}
-    </Dialog>
+    <>
+      <Dialog open={agreement !== null} onOpenChange={handleOpenChange}>
+        {/* A new press is a new window: nothing ticked, nothing said. */}
+        {drawn !== null && drawn.view.kind === "buy" && <BuyContent key={drawn.serial} serial={drawn.serial} lookupKey={drawn.view.lookupKey} />}
+        {drawn !== null && drawn.view.kind === "move-up" && (
+          <AgreementContent
+            key={drawn.serial}
+            serial={drawn.serial}
+            mark={MOVE_UP_MARK}
+            words={drawn.view.words}
+            version={drawn.view.version}
+            press={pressToMoveUp}
+            onYourPlan={() => showYourPlan(drawn.serial)}
+          />
+        )}
+      </Dialog>
+      {/* Beside the agreement window and never inside it or a menu: one window at a time. */}
+      <YourPlanDialog open={planOpen} onOpenChange={handleOpenChange}>
+        {planFor !== null && <YourPlanPage key={planFor} heading={false} onMoveUp={() => requestAgreement("high", "month", "ask")} />}
+      </YourPlanDialog>
+    </>
   );
 }
 
-function AgreementContent({ request }: { request: AgreementRequest }) {
+/** The first-purchase window for one plan: its own words, and a press that starts a checkout. */
+function BuyContent({ serial, lookupKey }: { serial: number; lookupKey: string }) {
+  const words = agreementWords(lookupKey);
+  if (words === null) return null;
+  return (
+    <AgreementContent
+      serial={serial}
+      mark={lookupKey}
+      words={words}
+      version={AGREEMENT_WORDS_VERSION}
+      press={(ticked, version) => pressToBuy(lookupKey, ticked, version)}
+    />
+  );
+}
+
+/**
+ * The window itself: the words it is handed, one box, and a button whose press it is handed too. It knows nothing
+ * about which kind of window it is; `mark` is what the browser tests find it by.
+ */
+function AgreementContent({
+  serial,
+  mark,
+  words: first,
+  version: firstVersion,
+  press,
+  onYourPlan,
+}: {
+  /** The press this window answers. */
+  serial: number;
+  mark: string;
+  words: AgreementWords;
+  version: string;
+  /** Sends the yes to the server with the version of the words being shown, and reads its answer. */
+  press: (ticked: boolean, version: string) => Promise<PressAnswer>;
+  /** For a move up: the plan can't move after all. */
+  onYourPlan?: () => void;
+}) {
   const router = useRouter();
   const [ticked, setTicked] = useState(false);
   const [waiting, setWaiting] = useState(false);
@@ -116,23 +333,21 @@ function AgreementContent({ request }: { request: AgreementRequest }) {
   // as on the button, so a second press in the same instant, before the button has been redrawn dimmed, starts nothing.
   const pressed = useRef(false);
 
-  const lookupKey = offeredLookupKey(request.tier, request.interval);
-  const words = fresh?.words ?? agreementWords(lookupKey);
-  if (words === null) return null;
+  const words = fresh?.words ?? first;
 
   const go = async () => {
     if (!ticked || waiting || pressed.current) return;
     pressed.current = true;
     setWaiting(true);
     setSaid(null);
-    let answer: StartCheckoutResult;
+    let answer: PressAnswer;
     try {
-      answer = await startCheckout(lookupKey, ticked, fresh?.version ?? AGREEMENT_WORDS_VERSION, rememberedPath() ?? HOME_PATH);
+      answer = await press(ticked, fresh?.version ?? firstVersion);
     } catch {
-      answer = { kind: "try-again" };
+      answer = { kind: "said", line: BILLING_COPY.refusals.tryAgain };
     }
     // Closed while the server was answering: they changed their mind, so nothing more happens here.
-    if (agreementRequest()?.serial !== request.serial) return;
+    if (agreementRequest()?.serial !== serial) return;
     if (answer.kind === "go") {
       // The button stays dimmed, and a press stays refused, while the browser leaves.
       window.location.assign(answer.url);
@@ -147,18 +362,17 @@ function AgreementContent({ request }: { request: AgreementRequest }) {
       setSaid(BILLING_COPY.refusals.wordsChanged);
       return;
     }
-    if (answer.kind === "have-plan") {
-      // The server has just read their plan from Stripe: draw the page under the window again, so it shows.
-      setSaid(answer.unlocked ? BILLING_COPY.refusals.havePlan : BILLING_COPY.refusals.planWaiting);
-      router.refresh();
+    if (answer.kind === "your-plan") {
+      onYourPlan?.();
       return;
     }
-    setSaid(SAID[answer.kind]);
+    setSaid(answer.line);
+    if (answer.readAgain) router.refresh();
   };
 
   return (
     <DialogContent
-      data-agreement={lookupKey}
+      data-agreement={mark}
       showCloseButton={false}
       // The lock windows' panel and edge, on the ordinary ground every other window stands on: this one was asked for.
       className={cn("max-h-[85dvh] overflow-y-auto bg-surf-panel text-surf-ink sm:max-w-sm", LOCK_EDGE)}
