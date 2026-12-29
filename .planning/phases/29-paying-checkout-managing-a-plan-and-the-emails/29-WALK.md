@@ -72,7 +72,7 @@ If it says Stripe's tool is not signed in, type this, choose the sandbox, and st
 ## 1. Your plan
 
 - [ ] Open your picture's menu. There is a **Your plan** row. Press it. (D-03)
-- [ ] It reads EPIC plan, "$15 a month, plus tax where it applies." and "It renews on Jan 28, 2027." (D-03)
+- [ ] You bought GOOD and moved it up at the first sitting, so it reads EPIC plan, "$15 a month, plus tax where it applies." and "It renews on Jan 28, 2027." (D-03)
 - [ ] There are three buttons: Update Card, Billing History and Cancel Plan. Nothing offers moving down, or changing between monthly and yearly.
 
 ## 2. Cancel, then keep
