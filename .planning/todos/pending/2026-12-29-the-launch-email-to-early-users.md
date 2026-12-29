@@ -37,8 +37,7 @@ What it found that shapes the launch:
 - **The terms promise 14 days' notice before a meaningful change to them** (`content/legal/terms.md`, section 13). So the new terms
   and the notice come first, and launch day is at least 14 days after.
 - **The privacy page promises no marketing email unless a shaper opts in** (line 37), and nobody has been asked. The full email is
-  partly an advert. Suggested to him: the plain notice to everyone with a PO box at its foot, the offer in the app and on /pricing.
-  His answer is awaited.
+  partly an advert. So the plain notice goes out (his ruling, below).
 - /pricing is "not found" until the switch is on, so a link to it is dead before launch day.
 - The hand-marked accounts hold EPIC for good: they are written to on their own.
 - As a Resend broadcast all 260 can go at once on the free plan. Resend asks that people opted in, and for a valid address.
@@ -49,7 +48,9 @@ What it found that shapes the launch:
   60 days from launch, and the email names the day. The email goes out as soon as the launch day is certain, ahead of it.
 - Settled 2026-12-29 ("launch day for everyone, same 60 days for GOOD"): the free month starts on launch day for everyone, and an
   early user can start GOOD or EPIC at half price until the same day, 60 days after launch. After that, full price. For Phase 30.
-- He would rather have no postal address in the email ("we need to research i prefer no address"). Being looked up.
+- **Settled 2026-12-29 ("plain notice, home address"): the plain notice goes to everyone, with his home address at its foot.** The
+  offer is shown in the app and on /pricing. He types the address into the sending service himself; it is never kept in this
+  repository or a chat. Every reader will see it, and it can't be taken back once sent.
 - Roughly 260 accounts on 2026-12-29.
 
 ## To check before it is sent

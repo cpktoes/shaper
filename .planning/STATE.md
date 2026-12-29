@@ -5,16 +5,16 @@ milestone_name: Turn on Pro
 current_phase: 29
 current_phase_name: Paying — Checkout, Managing a Plan and the Emails
 status: executing
-stopped_at: Phase 29 built (11 of 11), the founder's check of the last fixes passed 2026-12-29; being verified. Not live yet; goes live with Phase 28, production migration 0023 first
-last_updated: "2026-12-28T16:38:39.125Z"
+stopped_at: Phase 29 complete 2026-12-29 (verified, the founder's walk passed). Not live yet; goes live with Phase 28, production migration 0023 first. Next: Phase 31's terms and privacy words drafted for the founder, and Phase 30
+last_updated: "2026-12-29T17:05:00.000Z"
 last_activity: 2026-12-29
-last_activity_desc: Phase 29's second test-money sitting walked, its three fixes built and reviewed
+last_activity_desc: Phase 29 complete; the launch notice decided
 progress:
   total_phases: 9
-  completed_phases: 5
+  completed_phases: 6
   total_plans: 62
   completed_plans: 60
-  percent: 56
+  percent: 67
 ---
 
 # Project State
@@ -28,12 +28,12 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 
 ## Current Position
 
-Phase: 29 (Paying — Checkout, Managing a Plan and the Emails) — EXECUTING
-Plan: 11 of 11 (the second sitting walked 2026-12-29; quick task 261229-1a8 fixed what it found; his check of the real sign-in card passed the same day; the phase is being verified)
-Status: Executing Phase 29
-Last activity: 2026-12-29 — Phase 29's second test-money sitting walked; its three fixes built and reviewed (quick 261229-1a8)
+Phase: 29 (Paying — Checkout, Managing a Plan and the Emails) — COMPLETE
+Plan: 11 of 11 (the second sitting walked 2026-12-29; quick task 261229-1a8 fixed what it found; his check of the real sign-in card passed the same day; verified)
+Status: Phase 29 complete; next Phase 31's words drafted early, and Phase 30
+Last activity: 2026-12-29 — Phase 29 complete (29-VERIFICATION.md); the paying words settled (quick 261229-bwb); the launch notice decided
 
-Progress: [██████░░░░] 56% (v1.8, 5 of 9 phases)
+Progress: [███████░░░] 67% (v1.8, 6 of 9 phases)
 
 ## Performance Metrics
 
@@ -101,6 +101,7 @@ Progress: [██████░░░░] 56% (v1.8, 5 of 9 phases)
 
 ### Decisions
 
+- **2026-12-29, telling the early users (the founder):** a plain notice with no offer, to everyone, with his home address; the half price is shown in the app and on /pricing. The free month starts on launch day for everyone; either plan starts at half price until 60 days after launch. The terms ask for 14 days' notice, so launch is at least 14 days after it goes out. Half price, once started, lasts while the plan never lapses.
 - **2026-12-27, the shorter road to charging (the founder):** seven things wait until just after launch (AFTER-01 to AFTER-07 in REQUIREMENTS.md) and founders get 1 free month, not 3. Phase 31's words are drafted while Phase 29 is built.
 
 **Phase 15 — The Board Rack (2026-10-05 → 10-06, live 10-06):**
@@ -762,9 +763,9 @@ Items acknowledged and carried forward from previous milestone close:
 ## Session Continuity
 
 Last session: 2026-12-28T06:57:14.102Z
-Stopped at: Phase 29 building. Phase 28 built and checked, waiting for the founder's walk
+Stopped at: Phase 29 complete 2026-12-29
 Resume file: .planning/phases/29-paying-checkout-managing-a-plan-and-the-emails/29-CONTEXT.md
-Next action: the founder walks 28-WALK.md; Phase 29's wave 1, then his first test-money sitting (29-03)
+Next action: draft Phase 31's terms and privacy words for the founder to read, then plan Phase 30
 
 ## Operator Next Steps
 

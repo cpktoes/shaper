@@ -38,14 +38,14 @@ retainer — the terms lean on simple, generous rules and Stripe's own seller te
 ### Paying
 
 - [x] **BILL-01**: Anyone can open a pricing page comparing the three tiers, monthly and yearly — $6 a month or $48 a year, and $15 a month or $120 a year — with tax added at checkout where it applies
-- [ ] **BILL-02**: A signed-in shaper subscribes monthly or yearly through Stripe's hosted checkout, with Stripe Managed Payments as the seller collecting and filing sales tax and VAT
-- [ ] **BILL-03**: Paying unlocks the tier within seconds on every device the shaper is signed in on, without signing out and back in
-- [ ] **BILL-04**: A shaper upgrades from GOOD to EPIC, updates their card and cancels online in the app, without contacting anyone. *(Moving down, and switching between monthly and yearly, wait for AFTER-02; until then a shaper cancels and buys again.)*
-- [ ] **BILL-05**: Cancelling keeps the tier to the end of the paid period, then the account drops to Free under LIMIT-03
-- [ ] **BILL-06**: A shaper is emailed a receipt for every charge and a notice when a card fails; a failed card keeps the tier for a grace window before the account drops to Free. *(The reminder before a yearly renewal is AFTER-03.)*
+- [x] **BILL-02**: A signed-in shaper subscribes monthly or yearly through Stripe's hosted checkout, with Stripe Managed Payments as the seller collecting and filing sales tax and VAT
+- [x] **BILL-03**: Paying unlocks the tier within seconds on every device the shaper is signed in on, without signing out and back in
+- [x] **BILL-04**: A shaper upgrades from GOOD to EPIC, updates their card and cancels online in the app, without contacting anyone. *(Moving down, and switching between monthly and yearly, wait for AFTER-02; until then a shaper cancels and buys again.)*
+- [x] **BILL-05**: Cancelling keeps the tier to the end of the paid period, then the account drops to Free under LIMIT-03
+- [x] **BILL-06**: A shaper is emailed a receipt for every charge and a notice when a card fails; a failed card keeps the tier for a grace window before the account drops to Free. *(The reminder before a yearly renewal is AFTER-03.)*
 - [x] **BILL-07**: Every locked control says which tier unlocks it and leads to the pricing page
-- [ ] **BILL-08**: The app shows the renewal terms with one tick box just before Stripe's checkout and keeps a record of the shaper's consent, including the immediate-access agreement EU and UK buyers give
-- [ ] **BILL-09**: A shaper who asks within 14 days of their first payment is refunded in full, once per shaper; renewals are not refunded; anyone can cancel any time. *(At launch they ask by email and the founder refunds them in Stripe's dashboard; the app must still notice a refund and drop the account to Free.)*
+- [x] **BILL-08**: The app shows the renewal terms with one tick box just before Stripe's checkout and keeps a record of the shaper's consent, including the immediate-access agreement EU and UK buyers give
+- [x] **BILL-09**: A shaper who asks within 14 days of their first payment is refunded in full, once per shaper; renewals are not refunded; anyone can cancel any time. *(At launch they ask by email and the founder refunds them in Stripe's dashboard; the app must still notice a refund and drop the account to Free.)*
 
 ### Free accounts and trials
 
@@ -123,14 +123,14 @@ put off, not dropped. Each has the latest moment it can wait to.
 | SRV-02 | Phase 25 | Complete |
 | SRV-03 | Phase 27 | Complete |
 | BILL-01 | Phase 27 | Complete |
-| BILL-02 | Phase 29 | Pending |
-| BILL-03 | Phase 29 | Pending |
-| BILL-04 | Phase 29 | Pending |
-| BILL-05 | Phase 29 | Pending |
-| BILL-06 | Phase 29 | Pending |
+| BILL-02 | Phase 29 | Complete |
+| BILL-03 | Phase 29 | Complete |
+| BILL-04 | Phase 29 | Complete |
+| BILL-05 | Phase 29 | Complete |
+| BILL-06 | Phase 29 | Complete |
 | BILL-07 | Phase 27 | Complete |
-| BILL-08 | Phase 29 | Pending |
-| BILL-09 | Phase 29 | Pending |
+| BILL-08 | Phase 29 | Complete |
+| BILL-09 | Phase 29 | Complete |
 | GRANT-03 | Phase 30 | Pending |
 | FOUND-01 | Phase 30 | Pending |
 | FOUND-02 | Phase 30 | Pending |

@@ -95,7 +95,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 26: Pro Files Built on the Server** (completed and live 2026-12-24) - The One Long Sheet, STEP, 3D `.dxf` and `.brd` export made on the server and handed only to a shaper whose tier includes them, still saving from the tap in Safari, on an iPhone and from the Home Screen app
 - [x] **Phase 27: Tier Names, the Pricing Page and the Locks in the Page** - The founder names the tiers from a mocked-up pricing page; the pricing page is built from the tier table; every screen gives each tier exactly what it includes, each lock naming the tier that unlocks it — behind the switch (completed 2026-12-26)
 - [x] **Phase 28: Saved-Board Limits That Never Take a Board Away** - 3 / 25 / 100 boards (none / 5 / all private), checked on the server wherever a board is made, a plain message at the limit, and a downgrade that never deletes, hides or publishes a board — behind the switch
-- [ ] **Phase 29: Paying — Checkout, Managing a Plan and the Emails** - Stripe's hosted checkout, the tier unlocking within seconds on every device, moving up to EPIC, card and cancel in the app, receipts and failed-card notices, the consent record, and the 14-day refund done by hand — all with Stripe's test money
+- [x] **Phase 29: Paying — Checkout, Managing a Plan and the Emails** - Stripe's hosted checkout, the tier unlocking within seconds on every device, moving up to EPIC, card and cancel in the app, receipts and failed-card notices, the consent record, and the 14-day refund done by hand — all with Stripe's test money
 - [ ] **Phase 30: The Founders' Reward** - Every account made before go-live is a founder: 1 free month of the low tier with no card, then half price kept while the plan never lapses, and every board kept
 - [ ] **Phase 31: Terms, Privacy, a Billing FAQ and Telling the Shapers** - The terms and privacy page rewritten for Stripe, renewals, cancelling, refunds and price changes; a plain-English billing FAQ; and every shaper told what is changing before launch day
 - [ ] **Phase 32: Test Money Run-Through and Go-Live** - The whole paying path proven with Stripe's test money, the site on Vercel's paid plan with live and test keys kept apart, the switch turned on, and the founder's own first real purchase refunded
@@ -554,7 +554,7 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
   3. A founder keeps the founders' price as long as the plan never lapses; a failed card keeps it through the grace window.
   4. A founder keeps every board saved before launch, even beyond their tier's limit.
 
-*Shortened by the founder on 2026-12-27: 1 free month, not 3; the Founder mark and the 30 days to come back wait until just after launch (AFTER-06, AFTER-07). To settle when this phase is discussed: how long a founder whose free month has ended, and who has not paid yet, can still start at half price.*
+*Shortened by the founder on 2026-12-27: 1 free month, not 3; the Founder mark and the 30 days to come back wait until just after launch (AFTER-06, AFTER-07). Settled 2026-12-29 by the founder: the free month starts on launch day for everyone, and either plan can be started at half price until the same day, 60 days after launch; after that, full price.*
 
 **Plans**: TBD
 **UI hint**: yes
@@ -562,7 +562,7 @@ Cross-cutting constraints: every limit goes through one function, `limitsInForce
 ### Phase 31: Terms, Privacy, a Billing FAQ and Telling the Shapers
 
 **Goal**: The terms, the privacy page and a plain-English billing FAQ describe the paid tiers honestly, and every shaper hears what is changing before launch day
-**Depends on**: Phase 30 to finish; its words are drafted while Phase 29 is built, so the notice to shapers can start early (2026-12-27)
+**Depends on**: Phase 30 to finish; its words are drafted ahead of it, so the notice to shapers can start early (2026-12-27). **The terms promise 14 days' notice before a meaningful change, so launch day is at least 14 days after shapers are told** (found 2026-12-29)
 **Requirements**: LEGAL-01, LEGAL-02, LEGAL-03, LAUNCH-03
 **Success Criteria** (what must be TRUE):
 
@@ -624,7 +624,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 (v1.0, complete) → 5 → 
 | 26. Pro Files Built on the Server | 9/9 | Complete    | 2026-12-24 |
 | 27. Tier Names, the Pricing Page and the Locks in the Page | 16/16 | Complete    | 2026-12-26 |
 | 28. Saved-Board Limits That Never Take a Board Away | 12/12 | Complete | 2026-12-28 |
-| 29. Paying — Checkout, Managing a Plan and the Emails | 11/11 | In Progress|  |
+| 29. Paying — Checkout, Managing a Plan and the Emails | 11/11 | Complete | 2026-12-29 |
 | 30. The Founders' Reward | 0/0 | Not started | — |
 | 31. Terms, Privacy, a Billing FAQ and Telling the Shapers | 0/0 | Not started | — |
 | 32. Test Money Run-Through and Go-Live | 0/0 | Not started | — |
