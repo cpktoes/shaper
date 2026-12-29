@@ -35,10 +35,10 @@ import type { ClerkAccount } from "./hand-mark";
 import type { GrantSource, TierId } from "./tier-table";
 
 /** Where a row the move writes says it came from, for an account marked Pro by hand. */
-const HAND_MARK_SOURCE: GrantSource = "hand-mark";
+export const HAND_MARK_SOURCE: GrantSource = "hand-mark";
 
 /** Where a row the move writes says it came from, for the site owner's own account. */
-const SITE_OWNER_SOURCE: GrantSource = "site-owner";
+export const SITE_OWNER_SOURCE: GrantSource = "site-owner";
 
 /** The tier every moved account is written on: exactly what a hand-marked account has today. */
 const MOVED_TIER: TierId = "high";
@@ -100,7 +100,7 @@ function wantedSource(account: ClerkAccount): GrantSource | null {
 }
 
 /** True when a row keeps its account Pro today and for good: the high tier, with no end date. */
-function keepsPro(row: RecordRow): boolean {
+export function keepsPro(row: RecordRow): boolean {
   return row.grantTier === MOVED_TIER && row.grantEndsAt === null;
 }
 
