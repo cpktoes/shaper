@@ -242,3 +242,7 @@ its context and its sandbox notes listed in the brief were not read; the fixes w
 
 _Fixed: 2026-12-29T03:19:36Z_
 _Iteration: 1_
+
+## The two-writers check, run by the orchestrator on the development database (2026-12-28)
+
+Two full runs, twenty rounds of three cases each and the known order once: 61 of 61 right both times. Exactly one of two equal writes answered a change every time, and an older read never won, whichever landed first (18 times the newer landed first, 22 times the older did). A first try stopped after 15 right answers when a query failed, and the removal of its record was reported as failed too; the internet had been dropping that evening and the next run found no record left, so a lost connection is the likely cause, but the first script did not print the error's code, so this is not proven. The invented record was read back as gone.
