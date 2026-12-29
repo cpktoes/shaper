@@ -26,6 +26,14 @@
  *   the shaper's plan, so it is kept and only its grant is cleared: removing it would cut a paying shaper off from the
  *   plan they pay for.
  * - Everything printed is a fixed sentence holding counts (D-13). No id, name, email, key or address is ever printed.
+ * - From launch day the old Pro tag gives nothing (Phase 30, that phase's D-22: everyone signed up before launch gets
+ *   the same deal). A row can also hold the launch moment, the mark that makes an account an early user, and as soon as
+ *   any row holds one: an account that carries the tag is never written, whatever its row holds, so a tag left in
+ *   Clerk can never hand the top plan back; nothing is listed to be removed or cleared, because removing a row would
+ *   take an early user's mark with it; and the check speaks of the site owner's account alone, with the accounts still
+ *   carrying the tag counted on a line of their own. The site owner's own account is planned, written and checked
+ *   exactly as before (Phase 30, D-21). None of this waits for a tag to be cleared. While no row holds a launch moment,
+ *   every answer here is exactly what it was.
  *
  * Pure on purpose: it imports the account's type from `./hand-mark` and two types from the tier table, and nothing
  * else. It never says what the old mark looked like; that is `./hand-mark`'s alone.
@@ -35,10 +43,10 @@ import type { ClerkAccount } from "./hand-mark";
 import type { GrantSource, TierId } from "./tier-table";
 
 /** Where a row the move writes says it came from, for an account marked Pro by hand. */
-const HAND_MARK_SOURCE: GrantSource = "hand-mark";
+export const HAND_MARK_SOURCE: GrantSource = "hand-mark";
 
 /** Where a row the move writes says it came from, for the site owner's own account. */
-const SITE_OWNER_SOURCE: GrantSource = "site-owner";
+export const SITE_OWNER_SOURCE: GrantSource = "site-owner";
 
 /** The tier every moved account is written on: exactly what a hand-marked account has today. */
 const MOVED_TIER: TierId = "high";
@@ -51,6 +59,8 @@ export interface RecordRow {
   grantEndsAt: Date | null;
   /** The account's customer at Stripe (Phase 29), or null. A row that has one holds billing's facts beside the grant. */
   stripeCustomerId: string | null;
+  /** The launch moment (Phase 30), or null: the mark that makes an account an early user. Never written by the move. */
+  foundingLaunchAt: Date | null;
 }
 
 /** What one run of the move would do. */
@@ -75,6 +85,11 @@ export interface MovePlan {
    * Never in `removable` as well.
    */
   clearable: string[];
+  /**
+   * Only when the record holds a launch moment (Phase 30, D-22): how many listed accounts still carry the old Pro tag
+   * in Clerk. None of them is written. Absent while no row holds a launch moment.
+   */
+  oldTags?: number;
 }
 
 /** What the check found. Every row is counted once, under `held`, `differ`, `other` or `gone`. */
@@ -91,6 +106,13 @@ export interface CheckSummary {
   other: number;
   /** Rows the move wrote whose account carries no mark any more. Counted, never a failure (D-15). */
   gone: number;
+  /**
+   * Only when the record holds a launch moment (Phase 30, D-22): how many listed accounts still carry the old Pro tag
+   * in Clerk. Counted, never a failure: clearing them is the founder's own hand, and nothing waits for it. The five
+   * counts above are then of the site owner's account alone, with every other row under `other`. Absent while no row
+   * holds a launch moment.
+   */
+  oldTags?: number;
 }
 
 /** The source the move would write for an account, or null for an account that carries no mark. */
@@ -100,7 +122,7 @@ function wantedSource(account: ClerkAccount): GrantSource | null {
 }
 
 /** True when a row keeps its account Pro today and for good: the high tier, with no end date. */
-function keepsPro(row: RecordRow): boolean {
+export function keepsPro(row: RecordRow): boolean {
   return row.grantTier === MOVED_TIER && row.grantEndsAt === null;
 }
 
@@ -112,6 +134,21 @@ function holdsNoGrant(row: RecordRow): boolean {
 /** True for a row the move itself wrote, by what the row says of its source. */
 function isMovedRow(row: RecordRow): boolean {
   return row.grantSource === HAND_MARK_SOURCE || row.grantSource === SITE_OWNER_SOURCE;
+}
+
+/**
+ * True as soon as any row of the record holds a launch moment (Phase 30, D-22), whether that moment has come or is
+ * still ahead. From then on the old Pro tag gives nothing: the early users' script sets the launch moment and ends the
+ * plans the tag gave in one write, and this script must never hand one back. Anything but a plain null counts as a
+ * moment: when in doubt, nothing is given for a tag.
+ */
+export function launchHeld(rows: readonly RecordRow[]): boolean {
+  return rows.some((row) => row.foundingLaunchAt !== null);
+}
+
+/** How many of these accounts still carry the old Pro tag in Clerk, the site owner's own included when it carries one. */
+function tagsCarried(accounts: readonly ClerkAccount[]): number {
+  return accounts.filter((account) => account.handMark !== null).length;
 }
 
 /**
@@ -143,17 +180,27 @@ function rowsById(rows: readonly RecordRow[]): Map<string, RecordRow> {
  * The script's one insert writes onto a row that exists only where that row holds no grant at all, and its delete and
  * its update each test the row's Stripe customer again, so these lists say what a run is asked to do: the database's
  * own rules, not this plan, are what make overwriting a grant or deleting a paying shaper's row impossible.
+ *
+ * With a launch moment on the record (Phase 30, D-22) it plans the site owner's own account and nothing else: no
+ * account is written for a tag, and `removable` and `clearable` are always empty.
  */
 export function planMove(accounts: readonly ClerkAccount[], rows: readonly RecordRow[]): MovePlan {
   const byId = rowsById(rows);
   const plan: MovePlan = { insert: [], grantOnto: [], alreadyHeld: 0, leftAlone: 0, markGone: 0, removable: [], clearable: [] };
   const markedIds = new Set<string>();
   const listedIds = new Set<string>();
+  const unique = uniqueAccounts(accounts);
+  // Phase 30 (D-22): launch day is on the record, so the old Pro tag gives nothing and nothing is taken back.
+  const afterLaunch = launchHeld(rows);
+  if (afterLaunch) plan.oldTags = tagsCarried(unique);
 
-  for (const account of uniqueAccounts(accounts)) {
+  for (const account of unique) {
     listedIds.add(account.id);
     const wanted = wantedSource(account);
     if (wanted === null) continue;
+    // A tagged account is never written from launch day on, whatever its row holds: no row, a row with no grant on
+    // it, or a grant that ended. Only the site owner's own account is still planned.
+    if (afterLaunch && wanted === HAND_MARK_SOURCE) continue;
     markedIds.add(account.id);
     const row = byId.get(account.id);
     if (row === undefined) plan.insert.push({ id: account.id, source: wanted });
@@ -164,6 +211,9 @@ export function planMove(accounts: readonly ClerkAccount[], rows: readonly Recor
 
   for (const row of byId.values()) {
     if (markedIds.has(row.id) || !isMovedRow(row)) continue;
+    // From launch day a row from the old tag is history: its grant ended with everyone's, and the row holds an early
+    // user's mark. It is never counted as a mark gone and never listed to be removed or cleared.
+    if (afterLaunch && row.grantSource === HAND_MARK_SOURCE) continue;
     plan.markGone += 1;
     // Pro may only ever be taken back from a row written from a hand mark, the site owner's row never, and only when
     // Clerk listed that account THIS run and listed it without the mark. "Not in the list" is not "the mark is gone": a
@@ -198,15 +248,24 @@ export function moveRows(plan: MovePlan): {
   }));
 }
 
-/** Reads the move back: every marked account against its row, and every other row counted once. Changes nothing. */
+/**
+ * Reads the move back: every marked account against its row, and every other row counted once. Changes nothing. With a
+ * launch moment on the record (Phase 30, D-22) the marked accounts are the site owner's alone, a row from the old tag
+ * is counted under `other` whatever its end date, and the accounts still carrying the tag are counted in `oldTags`.
+ */
 export function summariseCheck(accounts: readonly ClerkAccount[], rows: readonly RecordRow[]): CheckSummary {
   const byId = rowsById(rows);
   const summary: CheckSummary = { marked: 0, held: 0, missing: 0, differ: 0, other: 0, gone: 0 };
   const markedIds = new Set<string>();
+  const unique = uniqueAccounts(accounts);
+  // Phase 30 (D-22): with launch day on the record the tag asks for nothing, so only the site owner's account is checked.
+  const afterLaunch = launchHeld(rows);
+  if (afterLaunch) summary.oldTags = tagsCarried(unique);
 
-  for (const account of uniqueAccounts(accounts)) {
+  for (const account of unique) {
     const wanted = wantedSource(account);
     if (wanted === null) continue;
+    if (afterLaunch && wanted === HAND_MARK_SOURCE) continue;
     markedIds.add(account.id);
     summary.marked += 1;
     const row = byId.get(account.id);
@@ -218,14 +277,18 @@ export function summariseCheck(accounts: readonly ClerkAccount[], rows: readonly
 
   for (const row of byId.values()) {
     if (markedIds.has(row.id)) continue;
-    if (isMovedRow(row)) summary.gone += 1;
+    // From launch day a row from the old tag is left alone like any other: its ended grant is no difference.
+    if (isMovedRow(row) && !(afterLaunch && row.grantSource === HAND_MARK_SOURCE)) summary.gone += 1;
     else summary.other += 1;
   }
 
   return summary;
 }
 
-/** True when the check must end in failure: a marked account is missing from the record, or its row would not keep it Pro. */
+/**
+ * True when the check must end in failure: a marked account is missing from the record, or its row would not keep it
+ * Pro. With a launch moment on the record that is the site owner's account alone: a tag still in Clerk never fails it.
+ */
 export function checkFails(summary: CheckSummary): boolean {
   return summary.missing > 0 || summary.differ > 0;
 }
@@ -237,8 +300,14 @@ export function checkFails(summary: CheckSummary): boolean {
  * development key beside the real database, say); or hand-mark rows exist and not one listed account still carries the
  * hand mark, which is what the record looks like on the day the old marks are cleared from Clerk (Phase 32) and would
  * take Pro from everyone and lose the only list of who was marked (review WR-03). No reason names an account.
+ *
+ * Ahead of all three (Phase 30, D-22): with a launch moment on the record, taking back is over. Every plan the old tag
+ * gave ended at the launch moment, and removing a row would take an early user's mark with it.
  */
 export function removalRefusal(accounts: readonly ClerkAccount[], rows: readonly RecordRow[]): string | null {
+  if (launchHeld(rows)) {
+    return "Refusing to remove anything: launch day is on the record, so no account holds a plan from the old Pro tag any more and there is nothing to take back. Nothing was changed.";
+  }
   if (accounts.length === 0) {
     return "Refusing to remove anything: Clerk listed no account at all, so every moved account would look unmarked. Nothing was changed.";
   }
@@ -411,12 +480,26 @@ export function moveLines(input: {
   ];
   if (input.removed !== null) lines.push(`removed because the mark is gone: ${input.removed}`);
   if (input.cleared !== null) lines.push(`Pro cleared and the row kept, because the account has a Stripe customer: ${input.cleared}`);
+  if (input.plan.oldTags !== undefined) lines.push("Launch day is on the record, so this run gave no plan for the old Pro tag.");
   return lines;
 }
 
-/** What the check prints: five fixed sentences with counts. It never says which account a count is about. */
+/**
+ * What the check prints: five fixed sentences with counts. It never says which account a count is about. With a launch
+ * moment on the record (Phase 30, D-22) three sentences come first: that the old Pro tag gives no plan now, how many
+ * accounts still carry it, and that the counts after them are of the site owner's own account.
+ */
 export function checkLines(summary: CheckSummary): string[] {
+  const launchDay =
+    summary.oldTags === undefined
+      ? []
+      : [
+          "Launch day is on the record: the old Pro tag in Clerk gives no plan now.",
+          `Accounts still carrying the old Pro tag in Clerk: ${summary.oldTags}. Clearing them is yours to do by hand, and nothing waits for it.`,
+          "The counts of marked, missing and differing accounts below are of the site owner's own account alone.",
+        ];
   return [
+    ...launchDay,
     `marked in Clerk and held in the record: ${summary.held} of ${summary.marked}`,
     `marked in Clerk but missing from the record: ${summary.missing}`,
     `in the record as moved, but the mark is gone from Clerk: ${summary.gone}`,

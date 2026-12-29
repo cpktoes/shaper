@@ -563,6 +563,9 @@ const PLAN_REACTOR_FILES = [
   "lib/entitlements-server.ts",
   "lib/clerk-webhook.ts",
   "scripts/move-hand-marks.ts",
+  // Phase 30 (plan 30-05): the early users' script. A plan the old Pro tag gave ending at the launch moment is one more
+  // road to a lower plan, and it writes no board (D-07).
+  "scripts/mark-early-users.ts",
   "scripts/stripe-catalog.ts",
   "scripts/stripe-test-checkout.ts",
   // Phase 29 (plan 29-01): the actions that start a checkout and read a plan back from Stripe, and the one file that

@@ -48,7 +48,8 @@
  * plan (D-21). Off, interim and the two live views never look at the moment. The dates themselves are not this file's:
  * `founding.ts` is the one rule for them, and `earlyStanding` below says where a record stands by asking it.
  * `heldForGood` says whether a record holds the top tier by a grant with no end date, which is how the site owner's
- * own account and the accounts marked by hand are recorded: such an account is never sold a plan.
+ * own account is recorded, and any account given the plan with no end date: such an account is never sold a plan. A
+ * plan from the old Pro tag is not one of them from launch day: it ends at the launch moment (Phase 30, D-22).
  *
  * Pure on purpose: it imports only the tier table and the early users' dates (`lib/entitlements/purity.test.ts`), so it
  * never reaches a database, Clerk, React or Stripe.
@@ -253,10 +254,11 @@ export function earlyStanding(record: AccountRecord | null, now: Date): EarlySta
 }
 
 /**
- * Is this record held on the top tier for good (Phase 30, D-08, D-21)? True only when the grant in force is the top
- * tier and has no end date, which is how the site owner's own account and the accounts the founder marked by hand are
- * recorded. Such an account is never charged and never sold a plan, and nothing shortens what it holds. A grant with
- * an end date, a grant of the lower tier, a text that is no tier, and no grant are each not held for good.
+ * Is this record held on the top tier for good (Phase 30, D-21, D-22)? True only when the grant in force is the top
+ * tier and has no end date, which is how the site owner's own account is recorded, and any account given the plan
+ * with no end date. Such an account is never charged and never sold a plan, and nothing shortens what it holds. A plan
+ * from the old Pro tag ends at the launch moment (Phase 30, D-22), so from then on it is not held for good. A grant
+ * with an end date, a grant of the lower tier, a text that is no tier, and no grant are each not held for good.
  */
 export function heldForGood(record: AccountRecord | null, now: Date): boolean {
   if (record === null) return false;

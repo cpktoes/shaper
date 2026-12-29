@@ -1,10 +1,23 @@
 /**
- * MOVES THE HAND-MARKED PRO ACCOUNTS INTO THE APP'S OWN ACCOUNT RECORD (Phase 25, D-08 to D-15).
+ * MOVES THE HAND-MARKED PRO ACCOUNTS INTO THE APP'S OWN ACCOUNT RECORD (Phase 25, D-08 to D-15), AND FROM LAUNCH DAY
+ * KEEPS THE SITE OWNER'S OWN ROW AND NOTHING ELSE (Phase 30, that phase's D-21 and D-22).
  *
- * Before the tiers, the founder made an account Pro by setting a mark on it by hand in Clerk. The app stops reading
- * that mark. So that no shaper loses anything, this script copies every account that carries the mark, and the site
- * owner's own account, into the `account_entitlements` table as the high tier with no end date, each row saying where
- * its grant came from (`hand-mark`, or `site-owner`). It runs BEFORE the code that ignores the mark ships.
+ * Before launch day. Before the tiers, the founder made an account Pro by setting a mark on it by hand in Clerk. The
+ * app stopped reading that mark. So that no shaper lost anything, this script copies every account that carries the
+ * mark, and the site owner's own account, into the `account_entitlements` table as the high tier with no end date,
+ * each row saying where its grant came from (`hand-mark`, or `site-owner`). It ran BEFORE the code that ignores the
+ * mark shipped. Until a launch moment is on the record it does exactly what it always did, as set out below.
+ *
+ * From launch day. As soon as any row of the record holds a launch moment (the early users' script,
+ * `scripts/mark-early-users.ts`, writes it), this script's one job is the site owner's own row: it writes that row
+ * where it is missing, checks it, and counts the accounts still carrying the old mark in Clerk. It gives nothing for a
+ * mark, however often it runs and whatever Clerk lists, and it takes nothing back: `--remove-unmarked` is refused, and
+ * its delete and its update can never reach a row that holds a launch moment.
+ *
+ * Why (Phase 30, D-22): the founder ruled that everyone signed up before launch gets the same deal, so the plans the
+ * old mark gave end at the launch moment and those shapers are early users like everyone else. A mark left in Clerk
+ * must therefore never hand the top plan back, and removing a row would take an early user's mark with it. Clearing
+ * the marks in Clerk is the founder's own hand, and nothing here waits for it.
  *
  * What it does, and what it can never do:
  *
@@ -26,6 +39,9 @@
  *   database, so a shaper who pressed Choose a moment before is never deleted.
  * - It also refuses a removal when hand-mark rows exist and not one listed account still carries the hand mark: the
  *   marks look cleared (Phase 32), and removing would take Pro from everyone.
+ * - From launch day a removal is refused outright, ahead of those reasons (Phase 30). And the delete and the update
+ *   each test, in the database itself, that the row holds no launch moment: even a run that got past the refusal could
+ *   never delete or empty a row that holds an early user's mark.
  * - Before any run (a check included) it proves it read every account: the distinct accounts read must equal the total
  *   Clerk reports, and on `--production` one of them must be the site owner's own. Otherwise it stops and says so.
  * - Before any run (a check included) it counts, never names, who owns a board in the database and how many of those
@@ -154,7 +170,8 @@ async function main(): Promise<void> {
     return;
   }
 
-  // 5. Read the record. Relative imports on purpose: the script always uses the lib/ files that sit next to it.
+  // 5. Read the record, each row with its Stripe customer and its launch moment beside the grant. Relative imports on
+  // purpose: the script always uses the lib/ files that sit next to it.
   const { and, countDistinct, eq, inArray, isNotNull, isNull, sql } = await import("drizzle-orm");
   const { db } = await import("../lib/db/client");
   const { accountEntitlements, models } = await import("../lib/db/schema");
@@ -166,6 +183,7 @@ async function main(): Promise<void> {
         grantSource: accountEntitlements.grantSource,
         grantEndsAt: accountEntitlements.grantEndsAt,
         stripeCustomerId: accountEntitlements.stripeCustomerId,
+        foundingLaunchAt: accountEntitlements.foundingLaunchAt,
       })
       .from(accountEntitlements);
   const rows = await readRecord();
@@ -197,8 +215,8 @@ async function main(): Promise<void> {
     return;
   }
 
-  // 7. A run that may write. Removing is refused outright, before any write, when the accounts and the record do not
-  // belong together.
+  // 7. A run that may write. Removing is refused outright, before any write, when launch day is on the record (Phase
+  // 30: there is nothing left to take back) or when the accounts and the record do not belong together.
   if (options.removeUnmarked) {
     const refusal = removalRefusal(accounts, rows);
     if (refusal !== null) {
@@ -211,8 +229,10 @@ async function main(): Promise<void> {
   const toWrite = moveRows(plan);
 
   // The one write of a normal run. Where an account has no row, one is made. Where its row holds no grant at all (a row
-  // billing made), the grant is written onto it and nothing of billing's is touched. Where its row holds any part of a
-  // grant, the database itself does nothing. What it hands back is what it really wrote.
+  // billing made, or one the early users' script made), the grant is written onto it and nothing else on the row is
+  // touched. Where its row holds any part of a grant, the database itself does nothing. What it hands back is what it
+  // really wrote. From launch day the rules hand it the site owner's own row at most (Phase 30, D-22), so its condition
+  // is as it was: his grant must still be written onto a row that holds a launch moment and no grant.
   const written =
     toWrite.length > 0
       ? await db
@@ -226,8 +246,9 @@ async function main(): Promise<void> {
           .returning({ key: accountEntitlements.clerkUserId })
       : [];
 
-  // D-15: the one removal, only when asked, and only of rows written from a hand mark that have no Stripe customer. What
-  // it hands back is what the database really removed.
+  // D-15: the one removal, only when asked, and only of rows written from a hand mark that have no Stripe customer and
+  // hold no launch moment (Phase 30: a row with an early user's mark is never deleted). What it hands back is what the
+  // database really removed.
   const removed =
     options.removeUnmarked && plan.removable.length > 0
       ? await db
@@ -237,14 +258,15 @@ async function main(): Promise<void> {
               inArray(accountEntitlements.clerkUserId, plan.removable),
               eq(accountEntitlements.grantSource, "hand-mark" satisfies GrantSource),
               isNull(accountEntitlements.stripeCustomerId),
+              isNull(accountEntitlements.foundingLaunchAt),
             ),
           )
           .returning({ key: accountEntitlements.clerkUserId })
       : [];
 
   // D-15, since billing: a hand-mark row that has a Stripe customer also holds the shaper's paid plan, so it is kept and
-  // only its three grant columns are cleared. The one update in this file, only when asked. What it hands back is what
-  // the database really cleared.
+  // only its three grant columns are cleared. The one update in this file, only when asked, and never on a row that
+  // holds a launch moment (Phase 30). What it hands back is what the database really cleared.
   const cleared =
     options.removeUnmarked && plan.clearable.length > 0
       ? await db
@@ -255,6 +277,7 @@ async function main(): Promise<void> {
               inArray(accountEntitlements.clerkUserId, plan.clearable),
               eq(accountEntitlements.grantSource, "hand-mark" satisfies GrantSource),
               isNotNull(accountEntitlements.stripeCustomerId),
+              isNull(accountEntitlements.foundingLaunchAt),
             ),
           )
           .returning({ key: accountEntitlements.clerkUserId })

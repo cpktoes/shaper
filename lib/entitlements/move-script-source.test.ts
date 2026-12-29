@@ -42,6 +42,21 @@ import type { GrantSource } from "./tier-table";
  * open, as plan 30-01 said it would be: billing's columns are now twelve, the price a plan charges among them, and the
  * launch moment alone is set apart. Billing's file now names the launch moment too, to read it; it is still no
  * statement's to write (`lib/db/billing-writes.test.ts` holds that).
+ *
+ * Phase 30 (plan 30-05) then changed the script for the new mark, and this file with it, in the open, before any row
+ * holds a launch moment (that phase's D-21 and D-22: from launch day the old Pro tag gives nothing, and no early
+ * user's mark may be taken). Three things:
+ *
+ * - The record is read with each row's launch moment beside its Stripe customer, because the rules need it: once any
+ *   row holds one, they hand back no row to write for a tag and refuse every removal.
+ * - The delete and the update each gained one condition, tested in the database itself as the Stripe customer is: the
+ *   row holds no launch moment. So even a run that got past the refusal could never delete or empty a row that holds an
+ *   early user's mark. Both still name the hand mark's own source, so the site owner's row is out of reach as before.
+ * - The script may now name the launch moment, to read it and to test it, and may never give it a value: writing it is
+ *   the early users' script's alone (`early-users-source.test.ts`).
+ *
+ * The insert's own condition is unchanged on purpose: the site owner's grant must still be written onto his row when
+ * that row holds a launch moment and no grant. The nineteen-column pin stays as plan 30-01 left it.
  */
 
 const SCRIPT = "scripts/move-hand-marks.ts";
@@ -93,9 +108,12 @@ const NEVER_PRINTED =
 /** The only SQL the script may write by hand: the three grant values of the row its insert was about to make. */
 const EXCLUDED = ["sql`excluded.grant_tier`", "sql`excluded.grant_source`", "sql`excluded.grant_ends_at`"];
 
-/** The record's columns the move is about, and the one of billing's it may read and test (never write). */
+/**
+ * The record's columns the move is about, the one of billing's it may read and test (never write), and the early
+ * users' launch moment, which it may read and test and never write either (plan 30-05).
+ */
 const GRANT_COLUMNS = ["grantTier", "grantSource", "grantEndsAt"];
-const MOVE_MAY_NAME = ["clerkUserId", ...GRANT_COLUMNS, "stripeCustomerId"];
+const MOVE_MAY_NAME = ["clerkUserId", ...GRANT_COLUMNS, "stripeCustomerId", "foundingLaunchAt"];
 /** Every other column of the record: billing's own, and the two dates. The script never names one. */
 const NEVER_NAMED = Object.keys(getTableColumns(accountEntitlements)).filter((name) => !MOVE_MAY_NAME.includes(name));
 
@@ -107,6 +125,7 @@ function writeViolation(code: string): string | null {
   const named = NEVER_NAMED.find((name) => new RegExp(`\\b${name}\\b`).test(code));
   if (named) return `${SCRIPT} names ${named}: billing's columns are billing's alone, and the move writes the grant and nothing else`;
   if (/\bstripeCustomerId\s*:(?!\s*accountEntitlements\.stripeCustomerId\b)/.test(code)) return `${SCRIPT} gives stripeCustomerId a value: the move may read an account's Stripe customer and never write it`;
+  if (/\bfoundingLaunchAt\s*:(?!\s*accountEntitlements\.foundingLaunchAt\b)/.test(code)) return `${SCRIPT} gives foundingLaunchAt a value: the launch moment is the early users' script's alone to write`;
 
   if (count(code, /\.\s*insert\s*\(/g) !== 1) return `${SCRIPT} must hold exactly one insert`;
   if (/onConflictDoNothing/.test(code)) return `${SCRIPT} uses onConflictDoNothing: a marked account whose row billing made first would be passed by and lose Pro`;
@@ -129,6 +148,7 @@ function writeViolation(code: string): string | null {
   if (!removal.includes('"hand-mark"')) return `${SCRIPT}'s delete is not limited to hand-mark rows: the site owner's row and a later phase's row are never removed`;
   if (!/\.where\s*\(/.test(removal)) return `${SCRIPT}'s delete has no where: it would empty the record`;
   if (!/isNull\(accountEntitlements\.stripeCustomerId\)/.test(removal)) return `${SCRIPT}'s delete can remove a row that has a Stripe customer: that row holds a paying shaper's plan`;
+  if (!/isNull\(accountEntitlements\.foundingLaunchAt\)/.test(removal)) return `${SCRIPT}'s delete can remove a row that holds a launch moment: that row holds an early user's mark`;
 
   const updates = count(code, /\.\s*update\s*\(/g);
   if (updates !== 1) return `${SCRIPT} holds ${updates} updates: it may hold exactly one, the clearing behind --remove-unmarked`;
@@ -140,6 +160,7 @@ function writeViolation(code: string): string | null {
   if (!clearing.includes('"hand-mark"')) return `${SCRIPT}'s update is not limited to hand-mark rows: the site owner's row and a later phase's row are never cleared`;
   if (!/\.where\s*\(/.test(clearing)) return `${SCRIPT}'s update has no where: it would clear every grant in the record`;
   if (!/isNotNull\(accountEntitlements\.stripeCustomerId\)/.test(clearing)) return `${SCRIPT}'s update is not limited to rows with a Stripe customer: a row with none is removed, never left behind empty`;
+  if (!/isNull\(accountEntitlements\.foundingLaunchAt\)/.test(clearing)) return `${SCRIPT}'s update can clear a row that holds a launch moment: from launch day nothing is taken back`;
   return null;
 }
 
@@ -165,6 +186,7 @@ const DELETE_WORDS = `
         inArray(accountEntitlements.clerkUserId, plan.removable),
         eq(accountEntitlements.grantSource, "hand-mark" satisfies GrantSource),
         isNull(accountEntitlements.stripeCustomerId),
+        isNull(accountEntitlements.foundingLaunchAt),
       ),
     )
     .returning({ key: accountEntitlements.clerkUserId })`;
@@ -177,6 +199,7 @@ const UPDATE_WORDS = `
         inArray(accountEntitlements.clerkUserId, plan.clearable),
         eq(accountEntitlements.grantSource, "hand-mark" satisfies GrantSource),
         isNotNull(accountEntitlements.stripeCustomerId),
+        isNull(accountEntitlements.foundingLaunchAt),
       ),
     )
     .returning({ key: accountEntitlements.clerkUserId })`;
@@ -230,14 +253,14 @@ describe("the move script can only add, and takes Pro back only behind the one f
     expect(squash(CODE)).toContain(squash(`const written = toWrite.length > 0 ? await ${INSERT_WORDS} : [];`));
   });
 
-  it("the delete names the planned list, the hand-mark source and no Stripe customer together, and counts what the database really removed", () => {
+  it("the delete names the planned list, the hand-mark source, no Stripe customer and no launch moment together, and counts what the database really removed", () => {
     const removal = statementAround(CODE, CODE.search(/\.\s*delete\s*\(/));
     expect(removal).toMatch(/options\.removeUnmarked\s*&&\s*plan\.removable\.length\s*>\s*0/);
     expect(squash(removal)).toContain(squash(DELETE_WORDS));
     expect(removal).toMatch(/\.returning\(/);
   });
 
-  it("the update names the planned list, the hand-mark source and a Stripe customer together, clears the three grant columns and nothing else, and counts what the database really cleared", () => {
+  it("the update names the planned list, the hand-mark source, a Stripe customer and no launch moment together, clears the three grant columns and nothing else, and counts what the database really cleared", () => {
     const clearing = statementAround(CODE, CODE.search(/\.\s*update\s*\(/));
     expect(clearing).toMatch(/options\.removeUnmarked\s*&&\s*plan\.clearable\.length\s*>\s*0/);
     expect(squash(clearing)).toContain(squash(UPDATE_WORDS));
@@ -250,7 +273,7 @@ describe("the move script can only add, and takes Pro back only behind the one f
     expect(CODE).toMatch(/moveLines\(\{ instance: use\.instance, accounts, plan, moved, removed: removedCount, cleared: clearedCount \}\)/);
   });
 
-  it("the record is read with the account's Stripe customer beside its grant, and with no other billing column", () => {
+  it("the record is read with the account's Stripe customer and its launch moment beside its grant, and with no other billing column", () => {
     const read = statementAround(CODE, CODE.indexOf("const readRecord"));
     expect(squash(read)).toContain(
       squash(`db.select({
@@ -259,9 +282,14 @@ describe("the move script can only add, and takes Pro back only behind the one f
         grantSource: accountEntitlements.grantSource,
         grantEndsAt: accountEntitlements.grantEndsAt,
         stripeCustomerId: accountEntitlements.stripeCustomerId,
+        foundingLaunchAt: accountEntitlements.foundingLaunchAt,
       }).from(accountEntitlements)`),
     );
     expect(count(CODE, /\bstripeCustomerId\b/g)).toBe(4);
+    // The launch moment is named in the read (twice: the key and the column), in the delete and in the update, and
+    // nowhere else: the insert's own condition is as it was.
+    expect(count(CODE, /\bfoundingLaunchAt\b/g)).toBe(4);
+    expect(statementAround(CODE, CODE.search(/\.\s*insert\s*\(/))).not.toContain("foundingLaunchAt");
     for (const name of NEVER_NAMED) expect(CODE, name).not.toMatch(new RegExp(`\\b${name}\\b`));
     expect(NEVER_NAMED).toEqual(expect.arrayContaining(["paidTier", "paidStatus", "stripeSubscriptionId", "refundedAt", "billingSyncedAt"]));
   });
@@ -340,7 +368,11 @@ describe("the move script can only add, and takes Pro back only behind the one f
     ["deletes rows of any source", KEPT.replace(/(plan\.removable\),\s*)eq\(accountEntitlements\.grantSource, "hand-mark" satisfies GrantSource\),/, "$1"), "delete is not limited to hand-mark rows"],
     ["deletes twice", `${KEPT}\nawait db.delete(accountEntitlements);`, "holds 2 deletes"],
     ["deletes with no where", KEPT.replace(/\.delete\(accountEntitlements\)\s*\.where\([\s\S]*?\n    \)/, '.delete(accountEntitlements).returning({ source: "hand-mark", none: isNull(accountEntitlements.stripeCustomerId) })'), "delete has no where"],
-    ["deletes a row that has a Stripe customer", KEPT.replace(/isNull\(accountEntitlements\.stripeCustomerId\),\s*\),\s*\)\s*\.returning/, "),).returning"), "delete can remove a row that has a Stripe customer"],
+    ["deletes a row that has a Stripe customer", KEPT.replace(/isNull\(accountEntitlements\.stripeCustomerId\),\s*isNull\(accountEntitlements\.foundingLaunchAt\),\s*\),\s*\)\s*\.returning/, "isNull(accountEntitlements.foundingLaunchAt),),).returning"), "delete can remove a row that has a Stripe customer"],
+    ["deletes a row that holds a launch moment", KEPT.replace(/(isNull\(accountEntitlements\.stripeCustomerId\),\s*)isNull\(accountEntitlements\.foundingLaunchAt\),/, "$1"), "delete can remove a row that holds a launch moment"],
+    ["clears a row that holds a launch moment", KEPT.replace(/(isNotNull\(accountEntitlements\.stripeCustomerId\),\s*)isNull\(accountEntitlements\.foundingLaunchAt\),/, "$1"), "update can clear a row that holds a launch moment"],
+    ["clears the launch moment as well", KEPT.replace(".set({ grantTier: null, grantSource: null, grantEndsAt: null })", ".set({ grantTier: null, grantSource: null, grantEndsAt: null, foundingLaunchAt: null })"), "gives foundingLaunchAt a value"],
+    ["writes a launch moment onto a row that exists", KEPT.replace("grantEndsAt: sql`excluded.grant_ends_at` }", "grantEndsAt: sql`excluded.grant_ends_at`, foundingLaunchAt: null }"), "gives foundingLaunchAt a value"],
   ])("an invented script that %s is caught with a plain sentence", (_name, invented, expected) => {
     expect(invented, "the invented script is the kept one, unchanged").not.toBe(KEPT);
     expect(writeViolation(invented)).toContain(expected);
@@ -375,6 +407,7 @@ describe("the SQL the move script's three writes become (plan 29-07)", () => {
         inArray(accountEntitlements.clerkUserId, plan.removable),
         eq(accountEntitlements.grantSource, "hand-mark" satisfies GrantSource),
         isNull(accountEntitlements.stripeCustomerId),
+        isNull(accountEntitlements.foundingLaunchAt),
       ),
     )
     .returning({ key: accountEntitlements.clerkUserId });
@@ -386,6 +419,7 @@ describe("the SQL the move script's three writes become (plan 29-07)", () => {
         inArray(accountEntitlements.clerkUserId, plan.clearable),
         eq(accountEntitlements.grantSource, "hand-mark" satisfies GrantSource),
         isNotNull(accountEntitlements.stripeCustomerId),
+        isNull(accountEntitlements.foundingLaunchAt),
       ),
     )
     .returning({ key: accountEntitlements.clerkUserId });
@@ -411,20 +445,21 @@ describe("the SQL the move script's three writes become (plan 29-07)", () => {
     expect(EXCLUDED).toEqual(["grant_tier", "grant_source", "grant_ends_at"].map((name) => `sql\`excluded.${name}\``));
   });
 
-  it("the delete: only a hand-mark row, of a listed account, that has no Stripe customer", () => {
+  it("the delete: only a hand-mark row, of a listed account, that has no Stripe customer and holds no launch moment", () => {
     expect(removal.toSQL()).toEqual({
       sql:
         'delete from "account_entitlements" where ("account_entitlements"."clerk_user_id" in ($1) and "account_entitlements"."grant_source" = $2 ' +
-        'and "account_entitlements"."stripe_customer_id" is null) returning "clerk_user_id"',
+        'and "account_entitlements"."stripe_customer_id" is null and "account_entitlements"."founding_launch_at" is null) returning "clerk_user_id"',
       params: ["user_made-up-b", "hand-mark"],
     });
   });
 
-  it("the update: the three grant columns are cleared on a hand-mark row that has a Stripe customer, and the row and everything billing wrote stay", () => {
+  it("the update: the three grant columns are cleared on a hand-mark row that has a Stripe customer and holds no launch moment, and the row and everything billing wrote stay", () => {
     expect(clearing.toSQL()).toEqual({
       sql:
         'update "account_entitlements" set "grant_tier" = $1, "grant_source" = $2, "grant_ends_at" = $3 where ("account_entitlements"."clerk_user_id" in ($4) ' +
-        'and "account_entitlements"."grant_source" = $5 and "account_entitlements"."stripe_customer_id" is not null) returning "clerk_user_id"',
+        'and "account_entitlements"."grant_source" = $5 and "account_entitlements"."stripe_customer_id" is not null ' +
+        'and "account_entitlements"."founding_launch_at" is null) returning "clerk_user_id"',
       params: [null, null, null, "user_made-up-c", "hand-mark"],
     });
   });
@@ -583,8 +618,9 @@ describe("the removal is written for the record as it stands today (D-15; plan 2
   //
   // Plan 30-01 brought it to nineteen, in the open (see the header). The two new columns are the last two. One of
   // them is exactly the case the sentence below warns of: a row with no Stripe customer CAN hold a launch moment, and
-  // deleting that row would lose an early user's mark. No row holds one yet (only plan 30-05's script writes it), and
-  // plan 30-05 rewrites the removal rule for it before it does.
+  // deleting that row would lose an early user's mark. Plan 30-05 rewrote the removal rule for it before any row held
+  // one: with a launch moment on the record every removal is refused, and the delete and the update each require, in
+  // the database itself, a row that holds none. The list of columns is as plan 30-01 left it.
   it("the account record has exactly the nineteen columns: the seventeen this script was written for and the early users' two", () => {
     const columns = Object.keys(getTableColumns(accountEntitlements));
     expect(

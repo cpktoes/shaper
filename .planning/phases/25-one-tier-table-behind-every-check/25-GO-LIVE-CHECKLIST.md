@@ -1,5 +1,11 @@
 # Go-live checklist for Phases 25 and 26 (one go-live, your ruling D-10)
 
+> **Note, 2026-12-29 (Phase 30, D-22).** From launch day the Pro tag gives no plan, and the plans it gave end at the
+> launch moment: everyone signed up before launch gets the same deal. "Taking Pro back" below is refused by the script
+> from then on. And this page's note that clearing the tags and deleting the script must be one step is overtaken: you
+> clear the tags by hand at launch, and the script stays, for the row that holds your own plan. Your steps are in
+> `.planning/todos/pending/2026-12-30-what-the-early-users-phase-leaves-for-go-live.md`.
+
 This page is for you, the founder, to follow by hand. Every step says what it does to the live site and to your
 shapers' accounts, the one command to type, and what you should see. Tick each box as you go. If a line you see is
 not the line written here, stop and ask before the next step.
