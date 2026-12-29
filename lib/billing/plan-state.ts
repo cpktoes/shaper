@@ -20,6 +20,9 @@
  *   declined card from handing out a plan, on a first purchase and on a move up alike.
  * - **A stored plan that has ended is no plan.** A stored tier counts only while the stored status is one of
  *   `LIVE_STATUSES`. So buying again after a plan ended is a first purchase, and an unpaid one unlocks nothing.
+ * - **A stored tier belongs to the stored plan.** It counts only when the plan Stripe is being read for is that same
+ *   plan, by its id (29-REVIEW IN-05). With two plans on one account, the tier one of them was paid up to is never
+ *   lent to the other: another plan's tier is written only on its own paid invoice.
  * - **When a plan ends is read from either of Stripe's two ways of saying so**: `cancel_at`, or `cancel_at_period_end`
  *   with the period's end. A plan cancelled in Stripe's portal sets the first and leaves the second false.
  * - **The first failed charge is remembered once.** While a plan is past due, the time its card first failed is the
@@ -176,9 +179,13 @@ export function governingSubscription(subscriptions: readonly StripeSubscription
   return ordered[0] ?? null;
 }
 
-/** The tier the record held that still counts: only `low` or `high`, and only while the stored plan is live. */
-export function storedTier(stored: StoredPlan | null): Tier | null {
+/**
+ * The tier the record held that still counts for the plan `subscriptionId`: only `low` or `high`, only while the
+ * stored plan is live, and only when the stored plan is that very plan. A tier stored for another plan is no tier.
+ */
+export function storedTier(stored: StoredPlan | null, subscriptionId: string | null): Tier | null {
   if (stored === null || !isLiveStatus(stored.paidStatus)) return null;
+  if (subscriptionId === null || stored.subscriptionId !== subscriptionId) return null;
   return TIERS.find((tier) => tier === stored.paidTier) ?? null;
 }
 
@@ -197,7 +204,7 @@ export function paidFactsFrom(subscription: StripeSubscriptionLike | null, store
   const live = isLiveStatus(subscription.status);
 
   // A tier only goes up on a paid invoice. At or below the stored tier it is written as Stripe has it.
-  const held = storedTier(stored);
+  const held = storedTier(stored, subscription.id);
   const atStripe = tierOfSubscription(subscription);
   const tier = rank(atStripe) > rank(held) && invoice?.status !== "paid" ? held : atStripe;
 

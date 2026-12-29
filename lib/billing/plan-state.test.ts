@@ -180,18 +180,33 @@ describe("which plan governs when Stripe lists more than one", () => {
 });
 
 describe("the tier the record held that still counts", () => {
+  // 29-REVIEW IN-05 gave `storedTier` a second thing to be told, which plan is being read, so these three tests now
+  // say it: the stored plan and the plan being read are the same one.
+  const SAME = "sub_made_up_one";
+  const STORED: StoredPlan = { ...NOTHING_STORED, subscriptionId: SAME };
+
   it.each(LIVE_STATUSES.map((status) => [status]))("a stored plan that is %s still holds its tier", (status) => {
-    expect(storedTier({ ...NOTHING_STORED, paidTier: "high", paidStatus: status })).toBe("high");
+    expect(storedTier({ ...STORED, paidTier: "high", paidStatus: status }, SAME)).toBe("high");
   });
 
   it.each([["canceled"], ["incomplete_expired"], ["paused"], [null], [""]])("a stored plan whose status is %s is no tier at all", (status) => {
-    expect(storedTier({ ...NOTHING_STORED, paidTier: "high", paidStatus: status })).toBeNull();
+    expect(storedTier({ ...STORED, paidTier: "high", paidStatus: status }, SAME)).toBeNull();
   });
 
   it("a tier text that is neither tier is no tier, and so is no record", () => {
-    expect(storedTier({ ...NOTHING_STORED, paidTier: "HIGH", paidStatus: "active" })).toBeNull();
-    expect(storedTier({ ...NOTHING_STORED, paidTier: "pro", paidStatus: "active" })).toBeNull();
-    expect(storedTier(null)).toBeNull();
+    expect(storedTier({ ...STORED, paidTier: "HIGH", paidStatus: "active" }, SAME)).toBeNull();
+    expect(storedTier({ ...STORED, paidTier: "pro", paidStatus: "active" }, SAME)).toBeNull();
+    expect(storedTier(null, SAME)).toBeNull();
+  });
+
+  it("a tier stored for another plan is no tier for this one: it counts only for the same plan, by its id (29-REVIEW IN-05)", () => {
+    const stored: StoredPlan = { ...STORED, paidTier: "high", paidStatus: "active" };
+    expect(storedTier(stored, SAME)).toBe("high");
+    expect(storedTier(stored, "sub_another")).toBeNull();
+    expect(storedTier(stored, null)).toBeNull();
+    // A record that names no plan lends its tier to nobody.
+    expect(storedTier({ ...stored, subscriptionId: null }, SAME)).toBeNull();
+    expect(storedTier({ ...stored, subscriptionId: null }, null)).toBeNull();
   });
 });
 
@@ -248,6 +263,15 @@ describe("a tier only goes up on a paid invoice", () => {
   it.each(UNPAID)("a move up whose invoice is %s keeps the tier the record held", (status) => {
     const stored: StoredPlan = { subscriptionId: "sub_made_up_one", paidTier: "low", paidStatus: "active", pastDueSince: null };
     expect(paidFactsFrom(plan({ product: HIGH_PRODUCT, latest_invoice: { status, created: T0 } }), stored).tier).toBe("low");
+  });
+
+  it.each(UNPAID)("another plan's stored tier is never lent to a new plan whose own invoice is %s (29-REVIEW IN-05)", (status) => {
+    const stored: StoredPlan = { subscriptionId: "sub_the_old_one", paidTier: "low", paidStatus: "active", pastDueSince: null };
+    const other = plan({ id: "sub_the_new_one", product: HIGH_PRODUCT, latest_invoice: { status, created: T0 } });
+    // Before, this read "low": the old plan's tier, on a plan nobody had paid for.
+    expect(paidFactsFrom(other, stored).tier).toBeNull();
+    // Paid, the new plan holds its own tier.
+    expect(paidFactsFrom({ ...other, latest_invoice: { status: "paid", created: T0 } }, stored).tier).toBe("high");
   });
 
   it("a move up that was paid stores the higher tier", () => {
