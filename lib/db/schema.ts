@@ -96,6 +96,14 @@
  * `paidStanding` in `lib/entitlements/reader.ts`, at the moment a page asks, so no job has to run when paid time ends.
  * The texts are allow-listed in code, never in a CHECK.
  *
+ * The early users' reward (Phase 30, migration 0024) adds two more columns to `accountEntitlements`, both nullable.
+ * `founding_launch_at` is the launch moment, and holding one is what makes an account an early user: the free month and
+ * the 60 days of half price are both worked out from it, in one place (`lib/entitlements/founding.ts`), at the moment a
+ * page asks. It is written only by the early users' script the founder runs (plan 30-05), never by a page, a Server
+ * Action or billing, and an account with none is simply not an early user. `paid_amount_cents` is what the plan really
+ * charges each period, as last read from Stripe, so a half-price plan can be told from a full-price one; billing writes
+ * it beside its other facts and writes nothing else of these two.
+ *
  * `billingConsents` (Phase 29, migration 0023, D-01) is the record of what a shaper agreed to before going to Stripe's
  * checkout: one row per press of the agreement window's button, written before any request to Stripe, holding the
  * account, when, whether it was a new plan or a move up (`kind`: `new` or `move-up`), the plan's tier, monthly or yearly,
@@ -349,6 +357,14 @@ export const accountEntitlements = pgTable("account_entitlements", {
   billingSyncedAt: timestamp("billing_synced_at", { withTimezone: true }),
   // How many live plans Stripe held at the last sync. One is right; more is a mistake to tell the founder about.
   paidPlanCount: integer("paid_plan_count"),
+  // The early users' two columns (Phase 30, migration 0024), both nullable.
+  // The launch moment, and the mark that makes an account an early user: the free month and the 60 days of half price
+  // are worked out from it (lib/entitlements/founding.ts). Written only by the early users' script the founder runs,
+  // never by a page, a Server Action or billing. Null for every account that is not an early user.
+  foundingLaunchAt: timestamp("founding_launch_at", { withTimezone: true }),
+  // What the plan really charges each period, in cents, as last read from Stripe. Billing writes this one, and never
+  // the launch moment.
+  paidAmountCents: integer("paid_amount_cents"),
 }, (table) => [uniqueIndex("account_entitlements_stripe_customer_idx").on(table.stripeCustomerId)]);
 
 export type AccountEntitlementRow = typeof accountEntitlements.$inferSelect;

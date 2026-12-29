@@ -264,9 +264,9 @@ export async function readBrandInShopPreference(clerkId: string): Promise<boolea
 /**
  * An account's own record of its tier (Phase 25): the grant's tier text and its end date, and (Phase 29) what the app
  * last read from Stripe about the account's paid plan: its tier text, Stripe's word for its state, when the paid time
- * ends, when a cancelled plan stops and when a card first failed. `null` when the account has no row (every free
- * account that never started a checkout). One `select` of the seven columns the reader needs, scoped to the account,
- * nothing written. What the texts and dates mean is `lib/entitlements/reader.ts`'s decision, not this read's. A
+ * ends, when a cancelled plan stops and when a card first failed, and (Phase 30) the launch moment that makes an
+ * account an early user. `null` when the account has no row (every free account that never started a checkout and is
+ * no early user). One `select` of the eight columns the reader needs, scoped to the account, nothing written. What the texts and dates mean is `lib/entitlements/reader.ts`'s decision, not this read's. A
  * database error is left to propagate, so the caller can say the tier is unreadable instead of quietly treating the
  * account as free (`lib/entitlements-server.ts`).
  */
@@ -278,6 +278,7 @@ export async function readAccountEntitlement(clerkId: string): Promise<{
   paidPeriodEnd: Date | null;
   paidCancelAt: Date | null;
   pastDueSince: Date | null;
+  foundingLaunchAt: Date | null;
 } | null> {
   const [row] = await db
     .select({
@@ -288,6 +289,7 @@ export async function readAccountEntitlement(clerkId: string): Promise<{
       paidPeriodEnd: accountEntitlements.paidPeriodEnd,
       paidCancelAt: accountEntitlements.paidCancelAt,
       pastDueSince: accountEntitlements.pastDueSince,
+      foundingLaunchAt: accountEntitlements.foundingLaunchAt,
     })
     .from(accountEntitlements)
     .where(eq(accountEntitlements.clerkUserId, clerkId))
@@ -301,5 +303,6 @@ export async function readAccountEntitlement(clerkId: string): Promise<{
     paidPeriodEnd: row.paidPeriodEnd,
     paidCancelAt: row.paidCancelAt,
     pastDueSince: row.pastDueSince,
+    foundingLaunchAt: row.foundingLaunchAt,
   };
 }

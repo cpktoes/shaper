@@ -9,7 +9,9 @@ import {
   TIER_PICKER_ENV,
   TIER_VIEWS,
   TIER_VIEW_COOKIE,
+  earlyStanding,
   entitlementsFor,
+  heldForGood,
   paidStanding,
   switchMode,
   tierViewChoice,
@@ -22,6 +24,7 @@ import {
   type SwitchMode,
   type TierView,
 } from "./reader";
+import { foundingDates } from "./founding";
 import { FEATURES, FEATURE_IDS, LIMITS, TIER_IDS, TODAY_PRO_FEATURES, type FeatureId, type TierId } from "./tier-table";
 
 /**
@@ -760,6 +763,286 @@ describe("toHandoff: the answer as plain JSON for the page", () => {
         const handoff = toHandoff(fair, { unreadable: false, signedIn, picker: null });
         expect(JSON.parse(JSON.stringify(handoff)).signedIn).toBe(signedIn);
       }
+    });
+  });
+});
+
+/**
+ * The early users' free month (Phase 30, plan 30-01). The account record can also hold the launch moment, and holding
+ * one is what makes an account an early user. With the switch ON, an early user with no grant in force and no paid plan
+ * is on the low tier for nothing for one calendar month from that moment, worked out from the record alone (D-05). It
+ * is joined as the better of three, so it never lowers or ends a grant or a paid plan (D-21). With the switch off, at
+ * interim, and under every dev view, the launch moment changes nothing at all.
+ *
+ * The dates are `founding.ts`'s (its own test holds them to the second). Here they are read back from it, never typed
+ * twice: what is pinned is what the reader does with them.
+ */
+describe("the early users' free month (Phase 30): with the switch on, the low tier for a month from the launch moment", () => {
+  /** The launch moment of these cases: ten days before the moment most of them ask at. */
+  const LAUNCH = from(-10 * DAY);
+  const { freeUntil: FREE_UNTIL, halfPriceUntil: HALF_PRICE_UNTIL } = foundingDates(LAUNCH)!;
+  const at = (moment: Date, ms: number) => new Date(moment.getTime() + ms);
+
+  /** An early user with no grant and no paid plan, unless told otherwise. */
+  function early(overrides: Partial<AccountRecord> = {}): AccountRecord {
+    return { grantTier: null, grantEndsAt: null, foundingLaunchAt: LAUNCH, ...overrides };
+  }
+  /** A plan that is paid for at any of the moments asked here: active, its period ending long after the 60 days. */
+  const paidFor = (tier: string): Partial<AccountRecord> => ({ paidTier: tier, paidStatus: "active", paidPeriodEnd: at(HALF_PRICE_UNTIL, 400 * DAY), paidCancelAt: null, pastDueSince: null });
+  const tierAt = (record: AccountRecord | null, now: Date) => entitlementsFor({ record, mode: "on", signedIn: true, view: null, now }).tier;
+
+  it("the dates these cases stand on: the free month ends a calendar month after the launch moment, the 60 days later still", () => {
+    expect(FREE_UNTIL.getTime()).toBeGreaterThan(NOW.getTime());
+    expect(HALF_PRICE_UNTIL.getTime()).toBe(LAUNCH.getTime() + 60 * DAY);
+    expect(HALF_PRICE_UNTIL.getTime()).toBeGreaterThan(FREE_UNTIL.getTime());
+  });
+
+  it("an early user with no plan is on the low tier, with everything the table gives it and its own two counts", () => {
+    for (const signedIn of [true, false]) {
+      const answer = entitlementsFor({ record: early(), mode: "on", signedIn, view: null, now: NOW });
+      expect(answer.tier).toBe("low");
+      expect(answer.live).toBe(true);
+      expect(featuresOf(answer)).toEqual(whatTheTableGives("low"));
+      expect(answer.limits).toEqual({ ...LIMITS.low });
+    }
+  });
+
+  it("it needs nothing of billing: a record that holds the launch moment and no other fact is enough (D-05)", () => {
+    const record: AccountRecord = { grantTier: null, grantEndsAt: null, foundingLaunchAt: LAUNCH };
+    expect(Object.keys(record).sort()).toEqual(["foundingLaunchAt", "grantEndsAt", "grantTier"]);
+    expect(tierAt(record, NOW)).toBe("low");
+  });
+
+  it.each([
+    ["one second before the launch moment: free, the month has not started", () => at(LAUNCH, -SECOND), "free"],
+    ["at the launch moment itself: on the low tier", () => LAUNCH, "low"],
+    ["one second into the free month: on the low tier", () => at(LAUNCH, SECOND), "low"],
+    ["ten days in: on the low tier", () => NOW, "low"],
+    ["one second before the free month's end: still on the low tier", () => at(FREE_UNTIL, -SECOND), "low"],
+    ["at the free month's end moment: free", () => FREE_UNTIL, "free"],
+    ["one second after the free month's end: free", () => at(FREE_UNTIL, SECOND), "free"],
+    ["inside the 60 days but past the free month: free, half price is a price and not a plan", () => at(HALF_PRICE_UNTIL, -DAY), "free"],
+    ["a year on: free", () => at(LAUNCH, 365 * DAY), "free"],
+  ] as const)("%s", (_name, when, tier) => {
+    expect(tierAt(early(), when())).toBe(tier);
+  });
+
+  it.each([
+    ["no record at all", null],
+    ["a record with no launch moment", { grantTier: null, grantEndsAt: null }],
+    ["a record whose launch moment is null", early({ foundingLaunchAt: null })],
+    ["a record whose launch moment is undefined", early({ foundingLaunchAt: undefined })],
+    ["a launch moment that is a Date but not a time", early({ foundingLaunchAt: new Date("not a date") })],
+    ["a launch moment that is a text", early({ foundingLaunchAt: "2026-12-11T12:00:00.000Z" as unknown as Date })],
+    ["a launch moment that is a number", early({ foundingLaunchAt: LAUNCH.getTime() as unknown as Date })],
+    ["a launch moment still to come", early({ foundingLaunchAt: from(DAY) })],
+  ] as [string, AccountRecord | null][])("%s: an account that is not an early user, free, and never an error", (_name, record) => {
+    expect(tierAt(record, NOW)).toBe("free");
+    expect(earlyStanding(record, NOW)).toBeNull();
+    expect(heldForGood(record, NOW)).toBe(false);
+  });
+
+  describe("a paid plan or a grant beside the free month: the better tier wins, and a tie changes nothing", () => {
+    it.each([
+      ["a paid low plan: both equal, low", early(paidFor("low")), "low"],
+      ["a paid high plan (they started paying early, D-06): the plan is better, high", early(paidFor("high")), "high"],
+      ["a low grant with no end date: both equal, low", early({ grantTier: "low" }), "low"],
+      ["a high grant with no end date: the grant is better, high", early({ grantTier: "high" }), "high"],
+      ["a high grant that ended yesterday: the free month is what is left, low", early({ grantTier: "high", grantEndsAt: YESTERDAY }), "low"],
+      ["a plan that was cancelled and has ended: the free month is what is left, low", early({ ...paidFor("high"), paidCancelAt: YESTERDAY }), "low"],
+      ["a plan whose status reads canceled: the free month is what is left, low", early({ ...paidFor("high"), paidStatus: "canceled" }), "low"],
+      ["a card that failed 20 days ago: the plan is gone and the free month still stands, low", early({ ...paidFor("high"), paidStatus: "past_due", pastDueSince: from(-20 * DAY) }), "low"],
+    ] as [string, AccountRecord, TierId][])("%s", (_name, record, tier) => {
+      expect(tierAt(record, NOW)).toBe(tier);
+    });
+
+    it("after the free month a paid plan stands on its own: the month's end takes nothing from a shaper who pays", () => {
+      for (const tier of ["low", "high"] as const) {
+        expect(tierAt(early(paidFor(tier)), at(FREE_UNTIL, -SECOND))).toBe(tier);
+        expect(tierAt(early(paidFor(tier)), FREE_UNTIL)).toBe(tier);
+        expect(tierAt(early(paidFor(tier)), at(HALF_PRICE_UNTIL, DAY))).toBe(tier);
+      }
+    });
+
+    it("the free month never lowers or ends a grant: for a grant in force the tier is never below the grant's, at any moment (D-21)", () => {
+      const moments = [at(LAUNCH, -DAY), at(LAUNCH, -SECOND), LAUNCH, NOW, at(FREE_UNTIL, -SECOND), FREE_UNTIL, at(FREE_UNTIL, SECOND), at(HALF_PRICE_UNTIL, -SECOND), HALF_PRICE_UNTIL, at(LAUNCH, 365 * DAY)];
+      for (const grantTier of ["low", "high"] as const) {
+        for (const grantEndsAt of [null, at(LAUNCH, 800 * DAY)]) {
+          for (const now of moments) {
+            const withMoment = tierAt(early({ grantTier, grantEndsAt }), now);
+            const without = tierAt({ grantTier, grantEndsAt }, now);
+            expect(TIER_IDS.indexOf(withMoment), `${grantTier} at ${now.toISOString()}`).toBeGreaterThanOrEqual(TIER_IDS.indexOf(grantTier));
+            expect(TIER_IDS.indexOf(withMoment), `${grantTier} at ${now.toISOString()}`).toBeGreaterThanOrEqual(TIER_IDS.indexOf(without));
+          }
+        }
+      }
+    });
+
+    it("nor a paid plan: with a launch moment on the record a paying shaper is never answered below what they are without it", () => {
+      for (const tier of ["low", "high"] as const) {
+        for (const now of [at(LAUNCH, -SECOND), LAUNCH, NOW, FREE_UNTIL, HALF_PRICE_UNTIL, at(LAUNCH, 365 * DAY)]) {
+          const without = tierAt({ grantTier: null, grantEndsAt: null, ...paidFor(tier) }, now);
+          expect(without).toBe(tier);
+          expect(tierAt(early(paidFor(tier)), now)).toBe(tier);
+        }
+      }
+    });
+  });
+
+  describe("off, interim and every dev view are untouched by a launch moment (T-30-03)", () => {
+    /** A launch moment ten days old, laid over a row's own record: if the moment could leak anywhere, this would show. */
+    const withALaunchMoment = (record: AccountRecord | null): AccountRecord => ({ grantTier: null, grantEndsAt: null, ...(record ?? {}), foundingLaunchAt: LAUNCH });
+    const UNTOUCHED = ROWS.filter((row) => row.mode !== "on" || row.view !== null);
+
+    it("the rows asked again are every off row, every interim row and every row under a view", () => {
+      expect(UNTOUCHED.length).toBe(ROWS.filter((row) => row.mode === "off").length + ROWS.filter((row) => row.mode === "interim").length + ROWS.filter((row) => row.mode === "on" && row.view !== null).length);
+      expect(UNTOUCHED.some((row) => row.mode === "off" && row.view === null)).toBe(true);
+      expect(UNTOUCHED.some((row) => row.mode === "interim" && row.view === null)).toBe(true);
+      for (const view of TIER_VIEWS) expect(UNTOUCHED.some((row) => row.view === view), view).toBe(true);
+    });
+
+    it.each(UNTOUCHED)("with a launch moment on the record as well: $shaper", (row) => {
+      for (const signedIn of askedAs(row)) {
+        const said = signedIn ? "signed in" : "signed out";
+        const answer = entitlementsFor({ record: withALaunchMoment(row.record), mode: row.mode, signedIn, view: row.view, now: NOW });
+        expect(answer.tier, said).toBe(row.tier);
+        expect(answer.live, said).toBe(row.live);
+        expect(featuresOf(answer), said).toEqual(row.features);
+        expect(answer.limits, said).toEqual({ savedBoards: row.savedBoards, privateBoards: row.privateBoards });
+      }
+    });
+
+    it("every on row with no view that holds a grant answers as before too: the moment only ever helps an account with nothing", () => {
+      const WITH_A_GRANT = ROWS.filter((row) => row.mode === "on" && row.view === null && row.tier !== "free");
+      expect(WITH_A_GRANT.length).toBeGreaterThanOrEqual(2);
+      for (const row of WITH_A_GRANT) {
+        const answer = entitlementsFor({ record: withALaunchMoment(row.record), mode: "on", signedIn: true, view: null, now: NOW });
+        expect(TIER_IDS.indexOf(answer.tier), row.shaper).toBeGreaterThanOrEqual(TIER_IDS.indexOf(row.tier));
+      }
+    });
+
+    it("with the switch on and no view, the same launch moment does change the answer: the rule above is not vacuous", () => {
+      expect(entitlementsFor({ record: withALaunchMoment(null), mode: "on", signedIn: true, view: null, now: NOW }).tier).toBe("low");
+      expect(entitlementsFor({ record: withALaunchMoment(null), mode: "off", signedIn: true, view: null, now: NOW })).toMatchObject({ tier: "free", live: false });
+      expect(featuresOf(entitlementsFor({ record: withALaunchMoment(null), mode: "interim", signedIn: true, view: null, now: NOW }))).toEqual(INTERIM_SHAPER.features);
+      expect(entitlementsFor({ record: withALaunchMoment(null), mode: "on", signedIn: true, view: "free", now: NOW }).tier).toBe("free");
+      expect(entitlementsFor({ record: withALaunchMoment(null), mode: "on", signedIn: true, view: "live-today", now: NOW })).toMatchObject({ tier: "free", live: false });
+    });
+  });
+
+  describe("earlyStanding: where an early user stands at a moment", () => {
+    it("in the free month with no plan: the free month's end, and the 60 days open", () => {
+      expect(earlyStanding(early(), NOW)).toEqual({ freeUntil: FREE_UNTIL, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null });
+    });
+
+    it("the free month's end is there one second before it and gone at the end moment, exactly when the reader answers free", () => {
+      expect(earlyStanding(early(), at(FREE_UNTIL, -SECOND))?.freeUntil).toEqual(FREE_UNTIL);
+      expect(tierAt(early(), at(FREE_UNTIL, -SECOND))).toBe("low");
+      expect(earlyStanding(early(), FREE_UNTIL)).toEqual({ freeUntil: null, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null });
+      expect(tierAt(early(), FREE_UNTIL)).toBe("free");
+    });
+
+    it("one second before the 60 days' end they are open and no ended day is named; at the end moment they are closed and it is", () => {
+      expect(earlyStanding(early(), at(HALF_PRICE_UNTIL, -SECOND))).toEqual({ freeUntil: null, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null });
+      expect(earlyStanding(early(), HALF_PRICE_UNTIL)).toEqual({ freeUntil: null, halfPriceUntil: null, halfPriceEndedAt: HALF_PRICE_UNTIL });
+      expect(earlyStanding(early(), at(HALF_PRICE_UNTIL, SECOND))).toEqual({ freeUntil: null, halfPriceUntil: null, halfPriceEndedAt: HALF_PRICE_UNTIL });
+    });
+
+    it("a year on the account still has a standing, and it names the day the 60 days ended", () => {
+      expect(earlyStanding(early(), at(LAUNCH, 365 * DAY))).toEqual({ freeUntil: null, halfPriceUntil: null, halfPriceEndedAt: HALF_PRICE_UNTIL });
+    });
+
+    it("before the launch moment there is no standing at all, and at it there is", () => {
+      expect(earlyStanding(early(), at(LAUNCH, -SECOND))).toBeNull();
+      expect(earlyStanding(early(), LAUNCH)).toEqual({ freeUntil: FREE_UNTIL, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null });
+    });
+
+    it("a shaper on a paid plan or a grant is on that, not on the free month: no free month's end, and the 60 days still open", () => {
+      for (const record of [early(paidFor("low")), early(paidFor("high")), early({ grantTier: "low" }), early({ grantTier: "high" }), early({ grantTier: "low", grantEndsAt: TOMORROW })]) {
+        expect(earlyStanding(record, NOW)).toEqual({ freeUntil: null, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null });
+      }
+    });
+
+    it("when a grant or a plan ends inside the free month, the free month is what the shaper is on again", () => {
+      expect(earlyStanding(early({ grantTier: "low", grantEndsAt: TOMORROW }), at(TOMORROW, -SECOND))?.freeUntil).toBeNull();
+      expect(earlyStanding(early({ grantTier: "low", grantEndsAt: TOMORROW }), TOMORROW)?.freeUntil).toEqual(FREE_UNTIL);
+      expect(earlyStanding(early({ ...paidFor("low"), paidCancelAt: TOMORROW }), at(TOMORROW, -SECOND))?.freeUntil).toBeNull();
+      expect(earlyStanding(early({ ...paidFor("low"), paidCancelAt: TOMORROW }), TOMORROW)?.freeUntil).toEqual(FREE_UNTIL);
+    });
+
+    it("an early user whose paid plan ended inside the 60 days is still offered half price until that same date (D-20)", () => {
+      const ended = at(FREE_UNTIL, 5 * DAY);
+      for (const record of [
+        early({ ...paidFor("low"), paidCancelAt: ended }),
+        early({ ...paidFor("high"), paidStatus: "canceled", paidCancelAt: ended }),
+        early({ ...paidFor("low"), paidStatus: "past_due", pastDueSince: at(ended, -14 * DAY) }),
+      ]) {
+        const justAfter = earlyStanding(record, at(ended, SECOND));
+        expect(justAfter).toEqual({ freeUntil: null, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null });
+        expect(earlyStanding(record, at(HALF_PRICE_UNTIL, -SECOND))?.halfPriceUntil).toEqual(HALF_PRICE_UNTIL);
+        // After that date a plan that has ended is a new purchase at the normal price, as D-02 says.
+        expect(earlyStanding(record, HALF_PRICE_UNTIL)).toEqual({ freeUntil: null, halfPriceUntil: null, halfPriceEndedAt: HALF_PRICE_UNTIL });
+      }
+    });
+
+    it("the standing keeps no fact about a plan: the same answer whatever the record's paid facts say, once nothing is paid for", () => {
+      const now = at(FREE_UNTIL, 10 * DAY);
+      const plain = earlyStanding(early(), now);
+      for (const status of ["canceled", "unpaid", "incomplete", "incomplete_expired", "paused"]) {
+        expect(earlyStanding(early({ ...paidFor("high"), paidStatus: status }), now), status).toEqual(plain);
+      }
+    });
+
+    it("a time to ask at that is not a time gives no standing", () => {
+      expect(earlyStanding(early(), new Date("not a date"))).toBeNull();
+    });
+  });
+
+  describe("held for good: the site owner's own plan is untouched by any of it (D-08, D-21, T-30-05)", () => {
+    /** The site owner's row as the move writes it (the top tier, no end date), now holding the launch moment too. */
+    const OWNER = early({ grantTier: "high", grantEndsAt: null });
+
+    it.each([
+      ["one second before the launch moment", () => at(LAUNCH, -SECOND)],
+      ["at the launch moment", () => LAUNCH],
+      ["through the free month", () => NOW],
+      ["at the free month's end", () => FREE_UNTIL],
+      ["at the 60 days' end", () => HALF_PRICE_UNTIL],
+      ["a year on", () => at(LAUNCH, 365 * DAY)],
+    ] as const)("%s: on the top tier, with no free month, and held for good", (_name, when) => {
+      const now = when();
+      const answer = entitlementsFor({ record: OWNER, mode: "on", signedIn: true, view: null, now });
+      expect(answer.tier).toBe("high");
+      expect(featuresOf(answer)).toEqual(whatTheTableGives("high"));
+      expect(answer.limits).toEqual({ ...LIMITS.high });
+      expect(earlyStanding(OWNER, now)?.freeUntil ?? null).toBeNull();
+      expect(heldForGood(OWNER, now)).toBe(true);
+    });
+
+    it("the same grant with no launch moment on the row is held for good as well: the mark is the grant, not the moment", () => {
+      expect(heldForGood(HIGH, NOW)).toBe(true);
+      expect(heldForGood({ ...HIGH, ...paidFor("low") }, NOW)).toBe(true);
+    });
+
+    it("an account marked by hand is an early user too: inside the 60 days it is still owed the early user's price (D-08)", () => {
+      expect(earlyStanding(OWNER, NOW)).toEqual({ freeUntil: null, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null });
+    });
+
+    it.each([
+      ["the top tier with an end date still ahead", early({ grantTier: "high", grantEndsAt: at(LAUNCH, 800 * DAY) })],
+      ["the lower tier with no end date", early({ grantTier: "low", grantEndsAt: null })],
+      ["no grant", early()],
+      ["no grant, on a paid top-tier plan: paying is not being held", early(paidFor("high"))],
+      ["the top tier with an end date that has passed", early({ grantTier: "high", grantEndsAt: YESTERDAY })],
+      ["the top tier with an end date that is not a time", early({ grantTier: "high", grantEndsAt: new Date("not a date") })],
+      ["a tier text that is not exactly the top tier's", early({ grantTier: " High ", grantEndsAt: null })],
+      ["the old word pro", early({ grantTier: "pro", grantEndsAt: null })],
+    ] as [string, AccountRecord][])("%s is not held for good", (_name, record) => {
+      expect(heldForGood(record, NOW)).toBe(false);
+    });
+
+    it("no record is not held for good", () => {
+      expect(heldForGood(null, NOW)).toBe(false);
     });
   });
 });

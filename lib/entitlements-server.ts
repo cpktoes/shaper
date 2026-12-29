@@ -31,6 +31,15 @@
  *   check after it is the real code for that state (27-CONTEXT D-16). It grants nothing: all it can do is make every
  *   write stop with "try again". A signed-out visitor has no record to fail to read, so the view marks nothing for one.
  *
+ * - **An early user's standing** (Phase 30): beside the plan, the answer says where the one record it read stands on the
+ *   early users' reward (`early`: whether the free month is what the shaper is on, whether the 60 days of half price
+ *   are open, and the day they ended once they have), and whether the account holds the top tier by a grant with no
+ *   end date (`heldForGood`: the site owner's own account and the accounts marked by hand, which are never sold a
+ *   plan). Both are the reader's own rules over that one record, asked at the same moment as the plan: no second read,
+ *   and nothing the browser sends. There is no standing at all for a visitor, a record that can't be read, a dev view,
+ *   and whenever the switch is not on, because those are exactly the cases where the reader does not look at the
+ *   launch moment either.
+ *
  * `process.env.NODE_ENV` and the four settings are read as literal property accesses, never through a variable,
  * because that literal form is what Next inlines at build time: a production build reads `"production"`, so the picker
  * and the stand-in are dead there and the request's cookies are never even opened for them.
@@ -44,12 +53,15 @@ import { readAccountEntitlement } from "./db/queries";
 import {
   PRETEND_HIGH_RECORD,
   TIER_VIEW_COOKIE,
+  earlyStanding,
   entitlementsFor,
+  heldForGood,
   switchMode,
   tierViewChoice,
   tierViewEnabled,
   toHandoff,
   type AccountRecord,
+  type EarlyStanding,
   type Entitlements,
   type EntitlementsHandoff,
   type SwitchMode,
@@ -78,6 +90,19 @@ export interface ResolvedEntitlements {
   /** The dev picker's view, or null (always null in a production build). */
   view: TierView | null;
   entitlements: Entitlements;
+  /**
+   * Where this request's shaper stands as an early user (Phase 30), by the reader's own rule over the one record that
+   * was read: the free month's end while the free month is what they are on, the end of the 60 days while half price
+   * can still be started, and that same end once it has passed. Null for an account that is not an early user, and
+   * always null for a visitor, a record that could not be read, a dev view, and whenever the switch is not on.
+   */
+  early: EarlyStanding | null;
+  /**
+   * True when the record handed to the reader holds the top tier by a grant with no end date (Phase 30, D-08, D-21):
+   * the site owner's own account and the accounts marked by hand. Such an account is never sold a plan. False wherever
+   * there was no record: a visitor, a record that could not be read, and a picked tier, which reads none.
+   */
+  heldForGood: boolean;
 }
 
 /** Which of its three states (off, interim, on) is the go-live switch in on this server? */
@@ -153,12 +178,20 @@ export async function resolveEntitlementsNow(): Promise<ResolvedEntitlements> {
     else record = PRETEND_HIGH_RECORD;
   }
 
+  const mode = tiersLive();
+  // One moment for the plan and for the standing beside it, so the two can never disagree across an end.
+  const now = new Date();
+  // The standing is answered only where the reader itself looks at the launch moment: the switch on, no dev view, and
+  // a record that was really read. Everywhere else there is none, whatever the record holds.
+  const standingApplies = mode === "on" && view === null && !unreadable;
   return {
     userId: userId ?? null,
     unreadable,
     signedIn,
     view,
-    entitlements: entitlementsFor({ record, mode: tiersLive(), signedIn, view, now: new Date() }),
+    entitlements: entitlementsFor({ record, mode, signedIn, view, now }),
+    early: standingApplies ? earlyStanding(record, now) : null,
+    heldForGood: heldForGood(record, now),
   };
 }
 

@@ -5,9 +5,10 @@
  *
  * The owner's tier comes from the app's own record (Phase 25, SRV-02), read in the SAME statement that finds the owner:
  * a left join on `account_entitlements` by the owner's id brings back the grant's tier text and its end date and
- * (Phase 29) the five facts of the owner's paid plan the reader needs, and nothing else of the record: never the
- * owner's Stripe customer or plan id. Without the paid facts a shaper who pays for the tier that has the Shop logo
- * would lose their logo in the Shop. Clerk is not asked about anyone. An owner with no record comes back with every
+ * (Phase 29) the five facts of the owner's paid plan the reader needs, and (Phase 30) the launch moment that makes the
+ * owner an early user, and nothing else of the record: never the owner's Stripe customer or plan id, and never what
+ * their plan charges. Without the paid facts a shaper who pays for the tier that has the Shop logo would lose their
+ * logo in the Shop; the launch moment rides along so the owner is read here exactly as they are read on their own pages. Clerk is not asked about anyone. An owner with no record comes back with every
  * one null, which `lib/entitlements/reader.ts` reads as a free account; what the texts mean is the reader's decision,
  * not this file's.
  *
@@ -31,7 +32,8 @@ import { accountEntitlements, models, userPreferences } from "./schema";
 /**
  * A public board's owner, their switch (null = never set, reads as on), whether they have a paper logo, and their own
  * account record as the one reader takes it (`AccountRecord` in `lib/entitlements/reader.ts`): the grant's tier text
- * and its end date and the paid plan's five facts, every one null for an owner with no record.
+ * and its end date, the paid plan's five facts and the early user's launch moment, every one null for an owner with no
+ * record.
  */
 export async function shopLogoOwnerOf(boardId: string): Promise<{
   ownerId: string;
@@ -45,6 +47,7 @@ export async function shopLogoOwnerOf(boardId: string): Promise<{
     paidPeriodEnd: Date | null;
     paidCancelAt: Date | null;
     pastDueSince: Date | null;
+    foundingLaunchAt: Date | null;
   };
 } | null> {
   const [row] = await db
@@ -59,6 +62,7 @@ export async function shopLogoOwnerOf(boardId: string): Promise<{
       paidPeriodEnd: accountEntitlements.paidPeriodEnd,
       paidCancelAt: accountEntitlements.paidCancelAt,
       pastDueSince: accountEntitlements.pastDueSince,
+      foundingLaunchAt: accountEntitlements.foundingLaunchAt,
     })
     .from(models)
     .leftJoin(userPreferences, eq(userPreferences.clerkUserId, models.clerkUserId))
@@ -78,6 +82,7 @@ export async function shopLogoOwnerOf(boardId: string): Promise<{
       paidPeriodEnd: row.paidPeriodEnd ?? null,
       paidCancelAt: row.paidCancelAt ?? null,
       pastDueSince: row.pastDueSince ?? null,
+      foundingLaunchAt: row.foundingLaunchAt ?? null,
     },
   };
 }

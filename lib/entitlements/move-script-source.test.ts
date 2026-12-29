@@ -30,6 +30,13 @@ import type { GrantSource } from "./tier-table";
  *   hand-mark row that HAS a Stripe customer, and leaves the row and everything billing wrote on it.
  *
  * The three statements are held word for word below, and the SQL those same words become is pinned beside them.
+ *
+ * Phase 30 (plan 30-01) added two columns to the record, and the pin on its columns below was brought from seventeen
+ * to nineteen in the open: the launch moment that makes an account an early user (`foundingLaunchAt`, written only by
+ * the early users' script) and what a plan really charges (`paidAmountCents`, billing's, written from plan 30-03 on).
+ * The script itself was not changed here. Its removal rule is rewritten for the new mark in plan 30-05, before any row
+ * holds a launch moment: until then `--remove-unmarked` still deletes a row with no Stripe customer, which would lose
+ * an early user's mark if a row held one.
  */
 
 const SCRIPT = "scripts/move-hand-marks.ts";
@@ -567,8 +574,13 @@ describe("the removal is written for the record as it stands today (D-15; plan 2
   // Plan 29-07 changed this case on purpose. It held the record to six columns, and failed the day billing's eleven
   // arrived (migration 0023), which is what it was for: --remove-unmarked deleted the whole row, and a row had begun
   // to hold a paying shaper's plan. The script now deletes a row only when it has no Stripe customer and clears the
-  // grant on one that has, so the list below is the seventeen columns that rule was written for.
-  it("the account record has exactly the seventeen columns this script was written for", () => {
+  // grant on one that has, so the list below was the seventeen columns that rule was written for.
+  //
+  // Plan 30-01 brought it to nineteen, in the open (see the header). The two new columns are the last two. One of
+  // them is exactly the case the sentence below warns of: a row with no Stripe customer CAN hold a launch moment, and
+  // deleting that row would lose an early user's mark. No row holds one yet (only plan 30-05's script writes it), and
+  // plan 30-05 rewrites the removal rule for it before it does.
+  it("the account record has exactly the nineteen columns: the seventeen this script was written for and the early users' two", () => {
     const columns = Object.keys(getTableColumns(accountEntitlements));
     expect(
       columns,
@@ -595,11 +607,20 @@ describe("the removal is written for the record as it stands today (D-15; plan 2
       "refundedAt",
       "billingSyncedAt",
       "paidPlanCount",
+      "foundingLaunchAt",
+      "paidAmountCents",
     ]);
   });
 
-  it("everything a row holds beside the grant and its two dates is billing's, and every statement of billing's that writes the record is handed the Stripe customer", () => {
-    const beside = Object.keys(getTableColumns(accountEntitlements)).filter((name) => !["clerkUserId", ...GRANT_COLUMNS, "createdAt", "updatedAt"].includes(name));
+  // Plan 30-01 changed this case too, in the open. It held everything beside the grant to billing's eleven columns.
+  // The early users' two are now set apart by name before that is checked, and nothing else may be: `foundingLaunchAt`
+  // is not billing's at all (billing never writes it), and `paidAmountCents` is billing's but no statement writes it
+  // until plan 30-03, which then moves it into the eleven's check.
+  it("everything a row holds beside the grant, its two dates and the early users' two columns is billing's, and every statement of billing's that writes the record is handed the Stripe customer", () => {
+    const EARLY_USERS_COLUMNS = ["foundingLaunchAt", "paidAmountCents"];
+    const all = Object.keys(getTableColumns(accountEntitlements));
+    for (const name of EARLY_USERS_COLUMNS) expect(all, name).toContain(name);
+    const beside = all.filter((name) => !["clerkUserId", ...GRANT_COLUMNS, "createdAt", "updatedAt", ...EARLY_USERS_COLUMNS].includes(name));
     expect(beside).toHaveLength(11);
     expect(beside[0]).toBe("stripeCustomerId");
     // The one file that writes them. Each of its statements that writes the record takes the customer: it stores one,

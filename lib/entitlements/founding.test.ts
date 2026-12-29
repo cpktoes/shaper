@@ -1,0 +1,260 @@
+import { describe, expect, it } from "vitest";
+import { planDayText, planLastDayText } from "@/lib/billing/plan-view";
+import {
+  FREE_MONTHS,
+  FREE_MONTH_STRIP_DAYS,
+  HALF_PRICE_DAYS,
+  foundingDates,
+  foundingWindow,
+  lastWholeDayText,
+  type EarlyUserView,
+} from "./founding";
+
+/**
+ * The one rule for an early user's dates (Phase 30, D-01, D-02, D-13), pinned as sentences about a shaper.
+ *
+ * Everything an early user is given hangs from one stored moment, the launch moment. These cases hold the two ends
+ * worked out from it to the second, the launches that fall on a month's last days, a launch still to come, every value
+ * that is not a moment at all, and the one day a sentence may promise something "through" or "by".
+ */
+
+const SECOND = 1000;
+const DAY = 24 * 60 * 60 * SECOND;
+
+/** An invented launch moment: part-way through a day, as a real one will be. */
+const LAUNCH = new Date("2027-01-20T17:00:00.000Z");
+const FREE_UNTIL = new Date("2027-02-20T17:00:00.000Z");
+const HALF_PRICE_UNTIL = new Date("2027-03-21T17:00:00.000Z");
+
+const from = (moment: Date, ms: number) => new Date(moment.getTime() + ms);
+
+/** Every value that is not a launch moment. Each must read as an account that is not an early user. */
+const NOT_A_MOMENT: [string, unknown][] = [
+  ["nothing stored (null)", null],
+  ["no field at all (undefined)", undefined],
+  ["a text that reads like a time", "2027-01-20T17:00:00.000Z"],
+  ["an empty text", ""],
+  ["a number of milliseconds", LAUNCH.getTime()],
+  ["zero", 0],
+  ["a Date that is not a time", new Date("not a date")],
+  ["a plain object", { getTime: () => LAUNCH.getTime() }],
+  ["true", true],
+];
+
+describe("the three lengths of time", () => {
+  it("the free month is one calendar month, half price can be started for 60 days, and the strip shows in the last 7 days", () => {
+    expect(FREE_MONTHS).toBe(1);
+    expect(HALF_PRICE_DAYS).toBe(60);
+    expect(FREE_MONTH_STRIP_DAYS).toBe(7);
+  });
+});
+
+describe("foundingDates: every early-user date comes from the launch moment alone (D-13)", () => {
+  it("the free month ends one calendar month after the launch moment, to the millisecond, at the same time of day", () => {
+    const dates = foundingDates(LAUNCH);
+    expect(dates?.launchAt.toISOString()).toBe("2027-01-20T17:00:00.000Z");
+    expect(dates?.freeUntil.toISOString()).toBe(FREE_UNTIL.toISOString());
+  });
+
+  it("half price can be started until exactly 60 days of 24 hours after the launch moment", () => {
+    const dates = foundingDates(LAUNCH);
+    expect(dates?.halfPriceUntil.toISOString()).toBe(HALF_PRICE_UNTIL.toISOString());
+    expect(dates!.halfPriceUntil.getTime() - LAUNCH.getTime()).toBe(60 * DAY);
+  });
+
+  it("keeps the seconds and the milliseconds of the launch moment", () => {
+    const dates = foundingDates(new Date("2027-01-20T17:04:05.678Z"));
+    expect(dates?.freeUntil.toISOString()).toBe("2027-02-20T17:04:05.678Z");
+    expect(dates?.halfPriceUntil.toISOString()).toBe("2027-03-21T17:04:05.678Z");
+  });
+
+  it.each([
+    ["Jan 31 in a year with a short February: the last day of February, the 28th", "2027-01-31T17:00:00.000Z", "2027-02-28T17:00:00.000Z"],
+    ["Jan 31 in a leap year: the last day of February, the 29th", "2028-01-31T17:00:00.000Z", "2028-02-29T17:00:00.000Z"],
+    ["Jan 30 in a year with a short February: the 28th too", "2027-01-30T17:00:00.000Z", "2027-02-28T17:00:00.000Z"],
+    ["Jan 29 in a leap year: the 29th", "2028-01-29T17:00:00.000Z", "2028-02-29T17:00:00.000Z"],
+    ["Feb 28: Mar 28, the same day number, not March's last day", "2027-02-28T17:00:00.000Z", "2027-03-28T17:00:00.000Z"],
+    ["Feb 29: Mar 29", "2028-02-29T17:00:00.000Z", "2028-03-29T17:00:00.000Z"],
+    ["Mar 31: Apr 30, April's last day", "2027-03-31T17:00:00.000Z", "2027-04-30T17:00:00.000Z"],
+    ["Dec 31: Jan 31 of the next year", "2026-12-31T17:00:00.000Z", "2027-01-31T17:00:00.000Z"],
+    ["Dec 15: Jan 15 of the next year", "2026-12-15T08:30:00.000Z", "2027-01-15T08:30:00.000Z"],
+    ["the first second of a month: the first second of the next", "2027-05-01T00:00:00.000Z", "2027-06-01T00:00:00.000Z"],
+    ["the last second of Jan 31: the last second of February", "2027-01-31T23:59:59.000Z", "2027-02-28T23:59:59.000Z"],
+  ])("a launch on %s", (_name, launch, freeUntil) => {
+    expect(foundingDates(new Date(launch))?.freeUntil.toISOString()).toBe(freeUntil);
+  });
+
+  it("the 60 days are days of 24 hours whatever the month: from Dec 31 they end on Mar 1", () => {
+    expect(foundingDates(new Date("2026-12-31T17:00:00.000Z"))?.halfPriceUntil.toISOString()).toBe("2027-03-01T17:00:00.000Z");
+  });
+
+  it("the free month always ends before the 60 days do", () => {
+    for (const launch of ["2027-01-31T17:00:00.000Z", "2027-02-01T00:00:00.000Z", "2027-07-31T12:00:00.000Z", "2026-12-31T23:59:59.000Z"]) {
+      const dates = foundingDates(new Date(launch))!;
+      expect(dates.freeUntil.getTime(), launch).toBeGreaterThan(dates.launchAt.getTime());
+      expect(dates.halfPriceUntil.getTime(), launch).toBeGreaterThan(dates.freeUntil.getTime());
+    }
+  });
+
+  it("hands back its own copy of the launch moment: changing the answer never changes the record's date", () => {
+    const stored = new Date(LAUNCH);
+    const dates = foundingDates(stored)!;
+    dates.launchAt.setUTCFullYear(1999);
+    expect(stored.toISOString()).toBe(LAUNCH.toISOString());
+  });
+
+  it.each(NOT_A_MOMENT)("%s is no launch moment: no dates at all", (_name, value) => {
+    expect(foundingDates(value as Date)).toBeNull();
+  });
+
+  it("a moment so far off that its dates could not be times gives no dates, never a date that is not one", () => {
+    expect(foundingDates(new Date(8.64e15))).toBeNull();
+  });
+});
+
+describe("foundingWindow: which of the two windows is open at a moment", () => {
+  it("at the launch moment itself both windows open", () => {
+    expect(foundingWindow(LAUNCH, LAUNCH)).toMatchObject({ early: true, freeMonthOpen: true, halfPriceOpen: true });
+  });
+
+  it("one second before the launch moment the account holds the mark and neither window is open", () => {
+    const window = foundingWindow(LAUNCH, from(LAUNCH, -SECOND));
+    expect(window).toMatchObject({ early: true, freeMonthOpen: false, halfPriceOpen: false });
+    expect(window.dates?.freeUntil.toISOString()).toBe(FREE_UNTIL.toISOString());
+  });
+
+  it("a launch a year off opens nothing today", () => {
+    expect(foundingWindow(from(LAUNCH, 365 * DAY), LAUNCH)).toMatchObject({ early: true, freeMonthOpen: false, halfPriceOpen: false });
+  });
+
+  it("one second before the free month's end it is open; at the end moment it is closed, and half price is still open", () => {
+    expect(foundingWindow(LAUNCH, from(FREE_UNTIL, -SECOND))).toMatchObject({ freeMonthOpen: true, halfPriceOpen: true });
+    expect(foundingWindow(LAUNCH, FREE_UNTIL)).toMatchObject({ early: true, freeMonthOpen: false, halfPriceOpen: true });
+    expect(foundingWindow(LAUNCH, from(FREE_UNTIL, SECOND))).toMatchObject({ freeMonthOpen: false, halfPriceOpen: true });
+  });
+
+  it("the free month's end is held to the millisecond", () => {
+    expect(foundingWindow(LAUNCH, from(FREE_UNTIL, -1)).freeMonthOpen).toBe(true);
+    expect(foundingWindow(LAUNCH, FREE_UNTIL).freeMonthOpen).toBe(false);
+  });
+
+  it("one second before the 60 days' end half price is open; at the end moment it is closed", () => {
+    expect(foundingWindow(LAUNCH, from(HALF_PRICE_UNTIL, -SECOND))).toMatchObject({ early: true, freeMonthOpen: false, halfPriceOpen: true });
+    expect(foundingWindow(LAUNCH, from(HALF_PRICE_UNTIL, -1)).halfPriceOpen).toBe(true);
+    expect(foundingWindow(LAUNCH, HALF_PRICE_UNTIL)).toMatchObject({ early: true, freeMonthOpen: false, halfPriceOpen: false });
+    expect(foundingWindow(LAUNCH, from(HALF_PRICE_UNTIL, SECOND)).halfPriceOpen).toBe(false);
+  });
+
+  it("years later the account is still an early user by its mark, with both windows long closed and the same dates", () => {
+    const window = foundingWindow(LAUNCH, from(LAUNCH, 3 * 365 * DAY));
+    expect(window).toMatchObject({ early: true, freeMonthOpen: false, halfPriceOpen: false });
+    expect(window.dates?.halfPriceUntil.toISOString()).toBe(HALF_PRICE_UNTIL.toISOString());
+  });
+
+  it("the dates it hands back are foundingDates' own", () => {
+    expect(foundingWindow(LAUNCH, LAUNCH).dates).toEqual(foundingDates(LAUNCH));
+  });
+
+  it.each(NOT_A_MOMENT)("%s is not an early user: no window and no dates, and never a throw", (_name, value) => {
+    for (const now of [from(LAUNCH, -DAY), LAUNCH, from(LAUNCH, 10 * DAY), from(LAUNCH, 400 * DAY)]) {
+      expect(foundingWindow(value as Date, now)).toEqual({ early: false, freeMonthOpen: false, halfPriceOpen: false, dates: null });
+    }
+  });
+
+  it("a time to ask at that is not a time opens nothing", () => {
+    expect(foundingWindow(LAUNCH, new Date("not a date"))).toMatchObject({ early: true, freeMonthOpen: false, halfPriceOpen: false });
+  });
+});
+
+describe("lastWholeDayText: the day a shaper is promised something through or by (D-13)", () => {
+  const LA = "America/Los_Angeles";
+
+  it("an instant at 09:00 gives the day before", () => {
+    // 09:00 on Feb 20 in Los Angeles: Feb 20 is partly gone, so the last day that is theirs whole is Feb 19.
+    expect(lastWholeDayText("2027-02-20T17:00:00.000Z", LA)).toBe("Feb 19, 2027");
+  });
+
+  it("an instant at local midnight gives the day before: the day that starts at that moment is not theirs at all", () => {
+    expect(lastWholeDayText("2027-02-20T08:00:00.000Z", LA)).toBe("Feb 19, 2027");
+  });
+
+  it("an instant at 23:59 gives the day before, though almost the whole day is theirs", () => {
+    expect(lastWholeDayText("2027-02-21T07:59:00.000Z", LA)).toBe("Feb 19, 2027");
+  });
+
+  it("two time zones either side of the date line give their own days for the same instant", () => {
+    // 17:00 UTC on Feb 20 is 09:00 on Feb 20 in Los Angeles and 06:00 on Feb 21 in Auckland.
+    const instant = "2027-02-20T17:00:00.000Z";
+    expect(lastWholeDayText(instant, LA)).toBe("Feb 19, 2027");
+    expect(lastWholeDayText(instant, "Pacific/Auckland")).toBe("Feb 20, 2027");
+    expect(lastWholeDayText(instant, "Pacific/Honolulu")).toBe("Feb 19, 2027");
+    expect(lastWholeDayText(instant, "UTC")).toBe("Feb 19, 2027");
+  });
+
+  it("the day before the first of a month is the last day of the month before, and of the year before", () => {
+    expect(lastWholeDayText("2027-03-01T17:00:00.000Z", LA)).toBe("Feb 28, 2027");
+    expect(lastWholeDayText("2028-03-01T17:00:00.000Z", LA)).toBe("Feb 29, 2028");
+    expect(lastWholeDayText("2027-01-01T17:00:00.000Z", LA)).toBe("Dec 31, 2026");
+  });
+
+  it("a clock change never moves the day: the day before the morning the clocks go forward, and back", () => {
+    // Los Angeles: clocks go forward on Mar 14, 2027 and back on Nov 7, 2027.
+    expect(lastWholeDayText("2027-03-14T07:30:00.000Z", LA)).toBe("Mar 12, 2027");
+    expect(lastWholeDayText("2027-03-14T17:00:00.000Z", LA)).toBe("Mar 13, 2027");
+    expect(lastWholeDayText("2027-03-15T06:59:00.000Z", LA)).toBe("Mar 13, 2027");
+    expect(lastWholeDayText("2027-11-07T17:00:00.000Z", LA)).toBe("Nov 6, 2027");
+    expect(lastWholeDayText("2027-11-08T07:59:00.000Z", LA)).toBe("Nov 6, 2027");
+  });
+
+  it("is written exactly as planDayText writes a day: the day before, in the form of a renewal day", () => {
+    for (const timeZone of [LA, "Pacific/Auckland", "Europe/London", "UTC"]) {
+      for (const instant of ["2027-02-20T17:00:00.000Z", "2027-03-21T17:00:00.000Z", "2027-01-01T00:30:00.000Z", "2027-06-30T23:59:59.000Z"]) {
+        const said = lastWholeDayText(instant, timeZone);
+        // Away from a clock change, the day before is the day of the instant 24 hours earlier.
+        expect(said, `${instant} ${timeZone}`).toBe(planDayText(new Date(new Date(instant).getTime() - DAY), timeZone));
+        expect(said, `${instant} ${timeZone}`).toMatch(/^[A-Z][a-z]{2} \d{1,2}, \d{4}$/);
+      }
+    }
+  });
+
+  it("is not planLastDayText's rule: that one names the day the thing stops on, which is only partly theirs", () => {
+    const instant = "2027-02-20T17:00:00.000Z";
+    expect(planLastDayText(instant, LA)).toBe("Feb 20, 2027");
+    expect(lastWholeDayText(instant, LA)).toBe("Feb 19, 2027");
+  });
+
+  it("takes a Date as well as a text, and gives the same day", () => {
+    expect(lastWholeDayText(new Date("2027-02-20T17:00:00.000Z"), LA)).toBe("Feb 19, 2027");
+  });
+
+  it("an early user's two promised days, from one launch moment: through Feb 19 for the free month, by Mar 20 for half price", () => {
+    const dates = foundingDates(LAUNCH)!;
+    expect(lastWholeDayText(dates.freeUntil, LA)).toBe("Feb 19, 2027");
+    expect(lastWholeDayText(dates.halfPriceUntil, LA)).toBe("Mar 20, 2027");
+  });
+
+  it("with no time zone, or one the browser does not know, it is the browser's own day and still a day", () => {
+    expect(lastWholeDayText("2027-02-20T17:00:00.000Z")).toMatch(/^Feb (19|20), 2027$/);
+    expect(lastWholeDayText("2027-02-20T17:00:00.000Z", "Not/AZone")).toBe(lastWholeDayText("2027-02-20T17:00:00.000Z"));
+  });
+
+  it("nothing, and a text that is not a time, give no day", () => {
+    expect(lastWholeDayText(null, LA)).toBeNull();
+    expect(lastWholeDayText("not a date", LA)).toBeNull();
+    expect(lastWholeDayText("", LA)).toBeNull();
+    expect(lastWholeDayText(new Date("not a date"), LA)).toBeNull();
+  });
+});
+
+describe("EarlyUserView: what a page is handed about an early user", () => {
+  it("is plain values: two text instants or null, and each paid plan's price in cents by the month and the year, or null", () => {
+    const offered: EarlyUserView = {
+      freeUntil: FREE_UNTIL.toISOString(),
+      halfPriceUntil: HALF_PRICE_UNTIL.toISOString(),
+      cents: { low: { month: 1, year: 2 }, high: { month: 3, year: 4 } },
+    };
+    const past: EarlyUserView = { freeUntil: null, halfPriceUntil: null, cents: null };
+    expect(JSON.parse(JSON.stringify(offered))).toEqual(offered);
+    expect(JSON.parse(JSON.stringify(past))).toEqual(past);
+  });
+});

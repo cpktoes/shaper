@@ -40,10 +40,21 @@
  * the grant and the paid plan applies. With the switch off or at interim, and under the two live views, the grant
  * alone decides exactly as before, so a paid plan changes nothing until charging starts.
  *
- * Pure on purpose: it imports only the tier table (`lib/entitlements/purity.test.ts`), so it never reaches a database,
- * Clerk, React or Stripe.
+ * The early users' free month (Phase 30, D-01, D-05). The record can also hold the launch moment, and holding one is
+ * what makes an account an early user. For one calendar month from that moment an early user with no grant in force
+ * and no paid plan is on the low tier for nothing: no checkout, no card and nothing at Stripe, because the answer is
+ * worked out here from the record alone. It joins in the same one place a paid plan does, the switch on with no view
+ * picked, and only ever as the better of three, so it can raise an answer and can never lower or end a grant or a paid
+ * plan (D-21). Off, interim and the two live views never look at the moment. The dates themselves are not this file's:
+ * `founding.ts` is the one rule for them, and `earlyStanding` below says where a record stands by asking it.
+ * `heldForGood` says whether a record holds the top tier by a grant with no end date, which is how the site owner's
+ * own account and the accounts marked by hand are recorded: such an account is never sold a plan.
+ *
+ * Pure on purpose: it imports only the tier table and the early users' dates (`lib/entitlements/purity.test.ts`), so it
+ * never reaches a database, Clerk, React or Stripe.
  */
 
+import { foundingWindow } from "./founding";
 import {
   FEATURES,
   FEATURE_IDS,
@@ -90,7 +101,9 @@ export type TierView = (typeof TIER_VIEWS)[number];
  * What the account record holds. About a grant: the tier's text and when it ends (null means no end date). About a paid
  * plan (Phase 29), each as last read from Stripe and each optional, so a record with no paid facts is a record with no
  * paid plan: the plan's tier text, Stripe's own word for its state, when the paid time ends, when a cancelled plan
- * stops, and when a card first failed. What they mean is `paidStanding`'s decision alone.
+ * stops, and when a card first failed. What they mean is `paidStanding`'s decision alone. About an early user (Phase
+ * 30): the launch moment, optional too, so a record with none is not an early user's. What it means is `earlyStanding`'s
+ * decision alone.
  */
 export interface AccountRecord {
   grantTier: string | null;
@@ -100,6 +113,7 @@ export interface AccountRecord {
   paidPeriodEnd?: Date | null;
   paidCancelAt?: Date | null;
   pastDueSince?: Date | null;
+  foundingLaunchAt?: Date | null;
 }
 
 /** A pretend record on the high tier with no end date, for the browser suite's signed-out stand-ins. Never stored. */
@@ -195,6 +209,60 @@ function betterTier(a: TierId | null, b: TierId | null): TierId | null {
   return TIER_IDS.indexOf(a) >= TIER_IDS.indexOf(b) ? a : b;
 }
 
+/** The tier an early user is on for nothing during the free month (Phase 30, D-01): the lower paid plan. */
+const FREE_MONTH_TIER: PaidTierId = "low";
+
+/**
+ * Where an early user stands right now (Phase 30). Each of the three is a moment or null.
+ */
+export interface EarlyStanding {
+  /** The free month's end, only while the free month is what the shaper is on. */
+  freeUntil: Date | null;
+  /** The end of the 60 days, while a plan can still be started at half price. Null once they are over. */
+  halfPriceUntil: Date | null;
+  /** That same end once it has passed, so a sentence can still name the day. Null while the 60 days are open. */
+  halfPriceEndedAt: Date | null;
+}
+
+/**
+ * The one rule for where an early user stands (Phase 30): null for a record that is not an early user's (no record, no
+ * launch moment, or a moment that is not a time) and for one whose launch moment has not come. Otherwise:
+ *
+ * - `halfPriceUntil` is the end of the 60 days while they are open, and null after. A paid plan that has ended changes
+ *   nothing here (D-20): an early user whose plan ended inside the 60 days is offered half price until that same date,
+ *   so this answer keeps no fact about an ended plan.
+ * - `halfPriceEndedAt` is that same end once it has passed, and null before.
+ * - `freeUntil` is the free month's end only while the free month is what the shaper is on: the month is open, no
+ *   grant is in force and no paid plan counts. A shaper on a grant or a paid plan is on that, not on the free month.
+ *
+ * The dates and both windows come from `foundingWindow`, the one rule for them. The ends count as every end here does:
+ * one second before, the window is open, and at the end moment it is closed.
+ */
+export function earlyStanding(record: AccountRecord | null, now: Date): EarlyStanding | null {
+  if (record === null) return null;
+  const window = foundingWindow(record.foundingLaunchAt, now);
+  if (!window.early || window.dates === null) return null;
+  // A launch moment still to come gives nothing yet. Written so that a time that is not a time gives nothing either.
+  if (!(now.getTime() >= window.dates.launchAt.getTime())) return null;
+  const onTheFreeMonth = window.freeMonthOpen && liveGrantTier(record, now) === null && paidStanding(record, now) === null;
+  return {
+    freeUntil: onTheFreeMonth ? window.dates.freeUntil : null,
+    halfPriceUntil: window.halfPriceOpen ? window.dates.halfPriceUntil : null,
+    halfPriceEndedAt: window.halfPriceOpen ? null : window.dates.halfPriceUntil,
+  };
+}
+
+/**
+ * Is this record held on the top tier for good (Phase 30, D-08, D-21)? True only when the grant in force is the top
+ * tier and has no end date, which is how the site owner's own account and the accounts the founder marked by hand are
+ * recorded. Such an account is never charged and never sold a plan, and nothing shortens what it holds. A grant with
+ * an end date, a grant of the lower tier, a text that is no tier, and no grant are each not held for good.
+ */
+export function heldForGood(record: AccountRecord | null, now: Date): boolean {
+  if (record === null) return false;
+  return liveGrantTier(record, now) === TIER_IDS[TIER_IDS.length - 1] && record.grantEndsAt === null;
+}
+
 /** The answer under the new rules: the tier table decides, and the tier's own two counts are its limits. */
 function tieredAnswer(tier: TierId): Entitlements {
   return {
@@ -257,6 +325,9 @@ function interimAnswer(grant: TierId | null, signedIn: boolean): Entitlements {
  * 7. A paid plan (Phase 29) counts in one of those cases only: the switch `on` with no view. There the tier is the
  *    better of the live grant and the paid plan `paidStanding` finds; where they are equal nothing changes, and when
  *    one ends the other still stands. Off, interim and both live views read the grant alone, as they always have.
+ * 8. The early users' free month (Phase 30) counts in that same one case only. While `earlyStanding` says the free
+ *    month is what the shaper is on, the low tier is joined as the better of three, so it can never answer below a
+ *    grant or a paid plan. Off, interim, both live views and every picked tier never look at the launch moment.
  *
  * `signedIn` counts only when it is exactly `true`, and it changes the answer in the interim state alone: off and on
  * answer the same for a signed-in and a signed-out caller, as they always have.
@@ -274,7 +345,10 @@ export function entitlementsFor(input: {
   const grant = liveGrantTier(record, now);
   if (view === "live-today") return todayAnswer(grant);
   if (view === "live-interim") return interimAnswer(grant, signedIn === true);
-  if (mode === "on") return tieredAnswer(betterTier(grant, paidStanding(record, now)?.tier ?? null) ?? "free");
+  if (mode === "on") {
+    const freeMonth = earlyStanding(record, now)?.freeUntil ? FREE_MONTH_TIER : null;
+    return tieredAnswer(betterTier(betterTier(grant, paidStanding(record, now)?.tier ?? null), freeMonth) ?? "free");
+  }
   if (mode === "interim") return interimAnswer(grant, signedIn === true);
   return todayAnswer(grant);
 }

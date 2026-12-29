@@ -870,3 +870,267 @@ describe("whether the shaper is signed in travels to the page from the server's 
     expect(Object.keys(handoff).sort()).toEqual(["features", "limits", "live", "picker", "signedIn", "tier", "unreadable"]);
   });
 });
+
+/**
+ * Phase 30 (plan 30-01): the early users' free month, end to end through the server's own answer. The record's read is
+ * the same fake every case above uses; the reader, the one rule for the dates and the tier table underneath are the
+ * real ones. The clock is set, so every date below is typed once and checked exactly.
+ */
+describe("an early user's free month, in the server's own answer (Phase 30, D-01, D-05, D-21)", () => {
+  /** The launch moment on the record, the moment the cases ask at (ten days in), and the two ends worked out from it. */
+  const LAUNCH = new Date("2027-01-20T17:00:00.000Z");
+  const TEN_DAYS_IN = new Date("2027-01-30T17:00:00.000Z");
+  const FREE_UNTIL = new Date("2027-02-20T17:00:00.000Z");
+  const HALF_PRICE_UNTIL = new Date("2027-03-21T17:00:00.000Z");
+
+  /** An early user's record: no grant, no paid plan, and the launch moment. */
+  const EARLY: AccountRecord = { grantTier: null, grantEndsAt: null, foundingLaunchAt: LAUNCH };
+  /** The same account before this plan: the same record with no launch moment on it. */
+  const NOT_EARLY: AccountRecord = { grantTier: null, grantEndsAt: null };
+  /** The site owner's row as the move writes it (the top tier, no end date), holding the launch moment too. */
+  const OWNER: AccountRecord = { grantTier: "high", grantEndsAt: null, foundingLaunchAt: LAUNCH };
+
+  const featuresOf = (entitlements: { has(feature: (typeof FEATURE_IDS)[number]): boolean }) => FEATURE_IDS.filter((feature) => entitlements.has(feature));
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: TEN_DAYS_IN });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("the one path: a signed-in shaper whose record holds a launch moment ten days old, the switch on, is on the low tier with both ends named", async () => {
+    settings({ live: "1" });
+    readAccountEntitlement.mockResolvedValue(EARLY);
+    const resolved = await resolveEntitlementsNow();
+    expect(resolved.userId).toBe(SHAPER);
+    expect(resolved.signedIn).toBe(true);
+    expect(resolved.unreadable).toBe(false);
+    expect(resolved.entitlements.tier).toBe("low");
+    expect(resolved.entitlements.live).toBe(true);
+    expect(featuresOf(resolved.entitlements)).toEqual(FEATURE_IDS.filter((feature) => tierHas("low", feature)));
+    expect(resolved.entitlements.limits).toEqual({ ...LIMITS.low });
+    expect(resolved.early).toEqual({ freeUntil: FREE_UNTIL, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null });
+    // One calendar month after the moment, and sixty days of 24 hours after it.
+    expect(resolved.early?.freeUntil?.toISOString()).toBe("2027-02-20T17:00:00.000Z");
+    expect(resolved.early!.halfPriceUntil!.getTime() - LAUNCH.getTime()).toBe(60 * 24 * 60 * 60 * 1000);
+    expect(resolved.heldForGood).toBe(false);
+    expect(readAccountEntitlement).toHaveBeenCalledTimes(1);
+    expect(readAccountEntitlement).toHaveBeenCalledWith(SHAPER);
+  });
+
+  it("a check that writes sees the same plan: requireEntitlements answers the low tier for that shaper", async () => {
+    settings({ live: "1" });
+    readAccountEntitlement.mockResolvedValue(EARLY);
+    expect((await requireEntitlements()).tier).toBe("low");
+  });
+
+  it("it is the same in a production build, where no cookie is ever opened", async () => {
+    settings({ nodeEnv: "production", live: "1", picker: "1", brandStandIn: "1" });
+    jar.values = { [TIER_VIEW_COOKIE]: "free" };
+    readAccountEntitlement.mockResolvedValue(EARLY);
+    const resolved = await resolveEntitlementsNow();
+    expect(resolved.entitlements.tier).toBe("low");
+    expect(resolved.early?.freeUntil).toEqual(FREE_UNTIL);
+    expect(cookies).not.toHaveBeenCalled();
+  });
+
+  it("one second before the free month's end the answer is the low tier; at the end moment it is free, and half price is still open", async () => {
+    settings({ live: "1" });
+    readAccountEntitlement.mockResolvedValue(EARLY);
+    vi.setSystemTime(new Date(FREE_UNTIL.getTime() - 1000));
+    const before = await resolveEntitlementsNow();
+    expect(before.entitlements.tier).toBe("low");
+    expect(before.early?.freeUntil).toEqual(FREE_UNTIL);
+    vi.setSystemTime(FREE_UNTIL);
+    const atTheEnd = await resolveEntitlementsNow();
+    expect(atTheEnd.entitlements.tier).toBe("free");
+    expect(atTheEnd.early).toEqual({ freeUntil: null, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null });
+  });
+
+  it("at the 60 days' end the standing says they are over and names the day they ended", async () => {
+    settings({ live: "1" });
+    readAccountEntitlement.mockResolvedValue(EARLY);
+    vi.setSystemTime(new Date(HALF_PRICE_UNTIL.getTime() - 1000));
+    expect((await resolveEntitlementsNow()).early).toEqual({ freeUntil: null, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null });
+    vi.setSystemTime(HALF_PRICE_UNTIL);
+    const after = await resolveEntitlementsNow();
+    expect(after.entitlements.tier).toBe("free");
+    expect(after.early).toEqual({ freeUntil: null, halfPriceUntil: null, halfPriceEndedAt: HALF_PRICE_UNTIL });
+  });
+
+  it("a launch moment still to come gives nothing: free, and no standing", async () => {
+    settings({ live: "1" });
+    readAccountEntitlement.mockResolvedValue(EARLY);
+    vi.setSystemTime(new Date(LAUNCH.getTime() - 1000));
+    const resolved = await resolveEntitlementsNow();
+    expect(resolved.entitlements.tier).toBe("free");
+    expect(resolved.early).toBeNull();
+  });
+
+  it("an account that is not an early user has no standing: no record, a record with no moment, and a moment that is not a time", async () => {
+    settings({ live: "1" });
+    for (const record of [null, NOT_EARLY, { ...NOT_EARLY, foundingLaunchAt: null }, { ...NOT_EARLY, foundingLaunchAt: new Date("not a date") }]) {
+      readAccountEntitlement.mockResolvedValue(record);
+      const resolved = await resolveEntitlementsNow();
+      expect(resolved.unreadable).toBe(false);
+      expect(resolved.entitlements.tier).toBe("free");
+      expect(resolved.early).toBeNull();
+      expect(resolved.heldForGood).toBe(false);
+    }
+    expect(errorLog).not.toHaveBeenCalled();
+  });
+
+  describe("no standing, and exactly the plan they had before", () => {
+    /** The answer for the same account with no launch moment on its record: what it was before this plan. */
+    async function withAndWithout(): Promise<[Awaited<ReturnType<typeof resolveEntitlementsNow>>, Awaited<ReturnType<typeof resolveEntitlementsNow>>]> {
+      readAccountEntitlement.mockResolvedValue(EARLY);
+      const withMoment = await resolveEntitlementsNow();
+      readAccountEntitlement.mockResolvedValue(NOT_EARLY);
+      const without = await resolveEntitlementsNow();
+      return [withMoment, without];
+    }
+
+    function expectTheSamePlan(a: Awaited<ReturnType<typeof resolveEntitlementsNow>>, b: Awaited<ReturnType<typeof resolveEntitlementsNow>>) {
+      expect(a.entitlements.tier).toBe(b.entitlements.tier);
+      expect(a.entitlements.live).toBe(b.entitlements.live);
+      expect(featuresOf(a.entitlements)).toEqual(featuresOf(b.entitlements));
+      expect(a.entitlements.limits).toEqual(b.entitlements.limits);
+      expect(a.unreadable).toBe(b.unreadable);
+      expect(a.signedIn).toBe(b.signedIn);
+    }
+
+    it.each([
+      ["the switch off", {}, "free", false],
+      ["the switch at interim", { live: "interim" }, "high", false],
+      ["the switch set to 1 on a Preview deployment, which is off", { live: "1", vercelEnv: "preview" }, "free", false],
+      ["the switch typed wrong", { live: "true" }, "free", false],
+    ] as const)("%s", async (_name, env, tier, live) => {
+      settings(env);
+      const [withMoment, without] = await withAndWithout();
+      expect(withMoment.early).toBeNull();
+      expect(withMoment.entitlements.tier).toBe(tier);
+      expect(withMoment.entitlements.live).toBe(live);
+      expectTheSamePlan(withMoment, without);
+    });
+
+    it("a visitor: free, no standing, not held for good, and the database is never read", async () => {
+      session.userId = null;
+      settings({ live: "1" });
+      readAccountEntitlement.mockResolvedValue(EARLY);
+      const resolved = await resolveEntitlementsNow();
+      expect(resolved.userId).toBeNull();
+      expect(resolved.signedIn).toBe(false);
+      expect(resolved.entitlements.tier).toBe("free");
+      expect(resolved.early).toBeNull();
+      expect(resolved.heldForGood).toBe(false);
+      expect(readAccountEntitlement).not.toHaveBeenCalled();
+    });
+
+    it("a record that can't be read: unreadable, the free answer for drawing, no standing, not held for good, and a write still stops", async () => {
+      settings({ live: "1" });
+      readAccountEntitlement.mockRejectedValue(new Error("connection reset"));
+      const resolved = await resolveEntitlementsNow();
+      expect(resolved.unreadable).toBe(true);
+      expect(resolved.entitlements.tier).toBe("free");
+      expect(resolved.early).toBeNull();
+      expect(resolved.heldForGood).toBe(false);
+      await expect(requireEntitlements()).rejects.toThrow(TIER_UNREADABLE_MESSAGE);
+    });
+
+    it.each(["free", "low", "high", "live-today", "live-interim", "unreadable"] as const)("the dev view %s: no standing, and the view's own answer", async (view) => {
+      settings({ live: "1", picker: "1" });
+      jar.values = { [TIER_VIEW_COOKIE]: view };
+      const [withMoment, without] = await withAndWithout();
+      expect(withMoment.view).toBe(view);
+      expect(withMoment.early).toBeNull();
+      expect(withMoment.heldForGood).toBe(false);
+      expectTheSamePlan(withMoment, without);
+    });
+
+    it("the dev picker with no view picked (My own account) is not a view: the early user is answered as themselves", async () => {
+      settings({ live: "1", picker: "1" });
+      readAccountEntitlement.mockResolvedValue(EARLY);
+      const resolved = await resolveEntitlementsNow();
+      expect(resolved.view).toBeNull();
+      expect(resolved.entitlements.tier).toBe("low");
+      expect(resolved.early?.freeUntil).toEqual(FREE_UNTIL);
+    });
+  });
+
+  describe("the site owner's own account (D-21): the top tier, held for good, and no free month", () => {
+    it.each([
+      ["one second before the launch moment", new Date(LAUNCH.getTime() - 1000)],
+      ["through the free month", TEN_DAYS_IN],
+      ["at the free month's end", FREE_UNTIL],
+      ["at the 60 days' end", HALF_PRICE_UNTIL],
+      ["a year on", new Date("2028-01-20T17:00:00.000Z")],
+    ])("%s", async (_name, now) => {
+      settings({ live: "1" });
+      vi.setSystemTime(now);
+      readAccountEntitlement.mockResolvedValue(OWNER);
+      const resolved = await resolveEntitlementsNow();
+      expect(resolved.entitlements.tier).toBe("high");
+      expect(featuresOf(resolved.entitlements)).toEqual(FEATURE_IDS);
+      expect(resolved.entitlements.limits).toEqual({ ...LIMITS.high });
+      expect(resolved.heldForGood).toBe(true);
+      expect(resolved.early?.freeUntil ?? null).toBeNull();
+    });
+
+    it("the same record with the same moment as the one path: on the top tier, held for good, with no free month", async () => {
+      settings({ live: "1" });
+      readAccountEntitlement.mockResolvedValue(OWNER);
+      const resolved = await resolveEntitlementsNow();
+      expect(resolved.entitlements.tier).toBe("high");
+      expect(resolved.heldForGood).toBe(true);
+      expect(resolved.early).toEqual({ freeUntil: null, halfPriceUntil: HALF_PRICE_UNTIL, halfPriceEndedAt: null });
+    });
+
+    it("held for good is a fact of the grant, whatever the switch says: off, interim and on all say so, and none gives a standing unless on", async () => {
+      readAccountEntitlement.mockResolvedValue(OWNER);
+      for (const live of [undefined, "interim", "1"]) {
+        settings({ live });
+        const resolved = await resolveEntitlementsNow();
+        expect(resolved.heldForGood, String(live)).toBe(true);
+        expect(resolved.entitlements.tier, String(live)).toBe("high");
+        expect(resolved.early === null, String(live)).toBe(live !== "1");
+      }
+    });
+
+    it.each([
+      ["the top tier with an end date", { grantTier: "high", grantEndsAt: new Date("2029-01-01T00:00:00.000Z") }],
+      ["the lower tier with no end date", { grantTier: "low", grantEndsAt: null }],
+      ["no grant", { grantTier: null, grantEndsAt: null }],
+    ] as [string, AccountRecord][])("a record with %s is not held for good", async (_name, record) => {
+      settings({ live: "1" });
+      readAccountEntitlement.mockResolvedValue({ ...record, foundingLaunchAt: LAUNCH });
+      expect((await resolveEntitlementsNow()).heldForGood).toBe(false);
+    });
+
+    it("in the browser suite, the brand stand-in's pretend Pro shaper is held for good by its pretend record, and has no standing", async () => {
+      session.userId = null;
+      settings({ live: "1", brandStandIn: "1" });
+      jar.values = { [BRAND_STAND_IN_COOKIE]: "wide" };
+      const resolved = await resolveEntitlementsNow();
+      expect(resolved.entitlements.tier).toBe("high");
+      expect(resolved.heldForGood).toBe(true);
+      expect(resolved.early).toBeNull();
+      expect(readAccountEntitlement).not.toHaveBeenCalled();
+    });
+  });
+
+  it("the answer's source asks the reader's two rules and works no date out for itself", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(new URL("./entitlements-server.ts", import.meta.url), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .split("\n")
+      .map((line) => line.replace(/\/\/.*$/, ""))
+      .join("\n");
+    expect(source.match(/\bearlyStanding\(/g) ?? []).toHaveLength(1);
+    expect(source.match(/\bheldForGood\(/g) ?? []).toHaveLength(1);
+    expect(source).not.toMatch(/foundingLaunchAt|foundingDates|foundingWindow|getUTCMonth|setUTCMonth/);
+    // One moment is taken for the plan and the standing beside it.
+    expect(source.match(/new Date\(\)/g) ?? []).toHaveLength(3);
+  });
+});

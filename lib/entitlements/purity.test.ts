@@ -13,6 +13,14 @@ import { describe, expect, it } from "vitest";
  * Why it matters: the reader takes a record, the switch's state, whether the caller is signed in, a view and the time,
  * and nothing else. If it could import Clerk, a session's claims would have a way in; if the server's reader could
  * write, the dev picker would stop being a view and become a grant.
+ *
+ * Phase 30 (plan 30-01) changed one rule here on purpose, in the open. The reader used to import the tier table and
+ * nothing else. It now also imports `./founding`, the one rule for an early user's dates, because the free month is
+ * worked out from the launch moment on the account's record and those dates must come from one place. That file is
+ * held to the strictest rule there is: like the tier table it imports nothing at all, so nothing new can reach the
+ * reader through it. The reader's allow-list below is therefore two files, and `founding.ts` is the fourth pure file.
+ * Every other rule stands as it was, the one that `entitlementsFor` takes only record, mode, signedIn, view and now
+ * included: the launch moment arrives on the record, not as a sixth thing passed in.
  */
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -20,6 +28,10 @@ const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const TIER_TABLE = "lib/entitlements/tier-table.ts";
 const READER = "lib/entitlements/reader.ts";
 const BOARD_LIMITS = "lib/entitlements/board-limits.ts";
+const FOUNDING = "lib/entitlements/founding.ts";
+
+/** Everything the reader may import (Phase 30): the tier table, and the early users' dates, which itself imports nothing. */
+const READER_MAY_IMPORT: readonly string[] = ["./tier-table", "./founding"];
 const SERVER_READER = "lib/entitlements-server.ts";
 
 function stripComments(source: string): string {
@@ -77,8 +89,8 @@ function importsOf(source: string): string[] {
 const IMPURE_NAMES = /\breact\b|drizzle|@clerk|\bnext\/|lib\/billing|\bbilling\//i;
 
 /**
- * Judges one of the two pure files. `allowed` is the complete list of modules it may import (none for the tier table,
- * the tier table alone for the reader). Answers a plain sentence, or null when the file is pure.
+ * Judges one of the pure files. `allowed` is the complete list of modules it may import (none for the tier table and
+ * for the early users' dates, those two alone for the reader). Answers a plain sentence, or null when the file is pure.
  */
 function pureFileViolation(path: string, source: string, allowed: readonly string[]): string | null {
   const strangers = importsOf(source).filter((spec) => !allowed.includes(spec));
@@ -128,14 +140,31 @@ describe("the tier table imports nothing", () => {
   });
 });
 
-describe("the reader imports only the tier table", () => {
-  it("lib/entitlements/reader.ts imports exactly ./tier-table", () => {
-    expect([...new Set(importsOf(read(READER)))]).toEqual(["./tier-table"]);
-    expect(pureFileViolation(READER, read(READER), ["./tier-table"])).toBeNull();
+describe("the reader imports only the tier table and the early users' dates", () => {
+  it("lib/entitlements/reader.ts imports exactly ./tier-table and ./founding", () => {
+    expect([...new Set(importsOf(read(READER)))].sort()).toEqual([...READER_MAY_IMPORT].sort());
+    expect(pureFileViolation(READER, read(READER), READER_MAY_IMPORT)).toBeNull();
   });
 
-  it("neither pure file names React, a database, Clerk, Next or the billing folder in its code", () => {
-    for (const file of [TIER_TABLE, READER]) expect(stripComments(read(file)), file).not.toMatch(IMPURE_NAMES);
+  it("the reader with only the tier table allowed is caught: ./founding is a rule that was changed, not one that lapsed", () => {
+    expect(pureFileViolation(READER, read(READER), ["./tier-table"])).toContain(`${READER} imports ./founding`);
+  });
+
+  it("no pure file names React, a database, Clerk, Next or the billing folder in its code", () => {
+    for (const file of [TIER_TABLE, READER, FOUNDING]) expect(stripComments(read(file)), file).not.toMatch(IMPURE_NAMES);
+  });
+
+  it("the early users' dates are the fourth pure file: lib/entitlements/founding.ts has no import at all (Phase 30)", () => {
+    const source = read(FOUNDING);
+    expect(importsOf(source)).toEqual([]);
+    expect(pureFileViolation(FOUNDING, source, [])).toBeNull();
+    expect(stripComments(source), FOUNDING).not.toMatch(IMPURE_NAMES);
+  });
+
+  it("an invented dates file that imports anything at all, the tier table included, is caught", () => {
+    const said = pureFileViolation(FOUNDING, 'import { TIER_IDS } from "./tier-table";\nexport const FREE_MONTHS = TIER_IDS.length;\n', []);
+    expect(said).toContain(`${FOUNDING} imports ./tier-table`);
+    expect(said).toContain("it may import nothing");
   });
 
   it("the saved-board rule is the third pure file: lib/entitlements/board-limits.ts imports exactly ./tier-table (Phase 28)", () => {
@@ -168,9 +197,9 @@ describe("the reader imports only the tier table", () => {
     ["a type from Clerk", 'import type { JwtPayload } from "@clerk/types";'],
   ])("an invented reader that imports %s is caught with a plain sentence", (_name, line) => {
     const invented = `import { FEATURES } from "./tier-table";\n${line}\nexport const x = FEATURES;\n`;
-    const said = pureFileViolation(READER, invented, ["./tier-table"]);
+    const said = pureFileViolation(READER, invented, READER_MAY_IMPORT);
     expect(said).toContain(`${READER} imports`);
-    expect(said).toContain("it may import only ./tier-table");
+    expect(said).toContain("it may import only ./tier-table, ./founding");
   });
 
   it("an invented tier table that imports anything at all is caught", () => {
@@ -181,12 +210,12 @@ describe("the reader imports only the tier table", () => {
 
   it("an invented reader that only names Clerk in its code, with no import, is caught too", () => {
     const invented = 'import { FEATURES } from "./tier-table";\nexport const from = "@clerk/nextjs";\nexport const x = FEATURES;\n';
-    expect(pureFileViolation(READER, invented, ["./tier-table"])).toContain("names @clerk");
+    expect(pureFileViolation(READER, invented, READER_MAY_IMPORT)).toContain("names @clerk");
   });
 
   it("a sentence in a comment is never mistaken for an import", () => {
     const commented = '/** Never import { auth } from "@clerk/nextjs/server" here. */\n// import React from "react";\nimport { FEATURES } from "./tier-table";\nexport const x = FEATURES;\n';
-    expect(pureFileViolation(READER, commented, ["./tier-table"])).toBeNull();
+    expect(pureFileViolation(READER, commented, READER_MAY_IMPORT)).toBeNull();
   });
 });
 
